@@ -564,6 +564,8 @@ pub struct Places {
 
 /// How many places a world's are kept for through loops (past it they're let go and worked out as asked again)
 const PLACES_KEPT: usize = 256;
+/// How many todays a place is kept unasked for
+const PLACES_UNASKED: u64 = 64;
 
 /// How many levels finer the world `now` is than `was`, if it is the same anchor's point at another level (a loop,
 /// or several: under 0 coarser), on faces that split k x k a level: each as (face, cells across, anchor)
@@ -622,11 +624,13 @@ impl Places {
             // all of them placed again each today, and made again from their texts each was an exact point as deep
             // as the dive, a thousand of them worked out at every loop a thousand levels down: placing them took a
             // third of the headset's frame and grew with the depth, 12 December 2026; the places as long again, as
-            // a dive adds one every loop and they were all let go every PLACES_KEPT loops)
+            // a dive adds one every loop and they were all let go every PLACES_KEPT loops: kept PLACES_UNASKED
+            // todays unasked, as some are asked only now and then, and let go after two they were worked out again
+            // and again: the headset's placing went up by half, 12 December 2026)
             self.todays += 1;
             let todays = self.todays;
             self.worlds.retain(|_, (_, _, asked)| *asked + 1 >= todays);
-            self.of.retain(|_, (_, _, asked)| *asked + 2 >= todays);
+            self.of.retain(|_, (_, _, asked)| *asked + PLACES_UNASKED >= todays);
         }
         let todays = self.todays;
         if let Some((offset, scale, asked)) = self.of.get_mut(world) {

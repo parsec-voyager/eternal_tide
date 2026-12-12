@@ -343,11 +343,12 @@ to three times the draw calls) and are not done. Where the triangles are (11 Dec
 settings, 2.45 million): the floor and the plain surface 0.96, the two levels kept whole 0.63, the other frames 1.03.
 A1 is the GPU's side; fast dives in the headset are bound by its CPU (section 1).
 
-#### [ ] 1. Levels kept whole, drawn only where seen
+#### [ ] 1. Nothing behind the body or past the fog drawn, at any level
 
-A level kept whole drawn only where it can be seen: not its pieces on the other side of the floor (the map's
-own surface as the occluder, on any shape: about half of every level kept whole), nor those past the fog (where it
-leaves under a 255th of their color, so the picture can't change).
+A frames piece not drawn where the map's own surface hides it (the far side of the body, on any shape: about half of
+every level kept whole now) or past where the fog hides it (where it leaves under a 255th of its color, so the
+picture can't change), for every level. Written for every level and not for the levels kept whole alone (the user,
+12 December: step 4 retires those, and its rule is built on these two tests).
 
 #### [ ] 2. The farthest pieces as boxes
 
@@ -539,8 +540,8 @@ Each Python module deleted once its Rust version has flown in Blender; `build_pr
 Once section 9 is done: the add-on moved into this repo as `blender/`, its history kept and its own GPL-3
 license beside the MIT of the rest; `eternal_tide_blender` archived. With it, the internal names: the extension
 id `eternal_return` (a new id is a new extension: its preferences start fresh), the operator prefix `er`, the
-crates and the Python module `eternal_return_core`, `eternal_return.gdextension`, and the Android package
-`org.eternalreturn.flight` (a new package is a new app on the Quest: `profile.json` and the map caches carried over).
+crates and the Python module `eternal_return_core`, and `eternal_return.gdextension`. (The Android package went
+ahead on 12 December, the user's choice: `org.eternaltide.flight`, the old app's files carried over and it removed.)
 
 ### [ ] The point below a camera far to the side of a many-faced vertex
 

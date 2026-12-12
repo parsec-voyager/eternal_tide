@@ -486,6 +486,13 @@ impl Map {
             if !kept.here.as_ref().is_some_and(|here| Arc::ptr_eq(here, today)) {
                 match kept.here.as_ref().and_then(|was| today.loops_from(was, self.k)) {
                     Some(loops) if self.k == 2 && kept.of.len() <= 256 => {
+                        // (and the last today itself, at its own place in itself: what was cut and built in it, the
+                        // floor's rungs and near cuts, the frames' levels, is asked for next, and each loop worked
+                        // it out exactly again)
+                        let was = kept.here.clone().expect("a loop from it");
+                        if !kept.of.iter().any(|(world, _)| Arc::ptr_eq(world, &was)) {
+                            kept.of.push((was, ([0.0; 3], 1.0)));
+                        }
                         let times = 2f64.powi(loops);
                         for (_, (offset, scale)) in kept.of.iter_mut() {
                             *offset = offset.map(|x| x * times);
