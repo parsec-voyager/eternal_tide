@@ -91,7 +91,9 @@ twice a tick: part of the tick growing with depth), and a loop's last world kept
 above by its own frames instead of exactly was tried and taken out: on curved maps it kept too few tiles, and the
 levels cut from those fewer still, till the Penrose torus's fine levels had none (the battery's fast dives blank).
 Left:
-- The headset: the speed work measured there, the smooth Darb torus's fast dive again.
+- The smooth Darb torus's fast dive with only the floor drawn, in the headset: 37 of 740 frames under a fifth of its
+  pattern before the speed work, 3 of 744 and 6 of 774 after (a pass, near its limit; one frame blank): its curved
+  levels are built, and land late while the headset's cores are busy. Mended for good by the next one.
 - A face across a side on a curved map is drawn by its own frame at its root (a smooth face past the patches'
   flatness is built as before: the smooth monkey's coarse levels, the smooth Darb torus's).
 - Blender's floor is built as before (its frame rate is parked, as for the cells maps).
@@ -109,6 +111,15 @@ app's three cores are 85 to 91% busy in that dive; a worker for the floor's cuts
 time, and Godot's render thread is experimental in 4.7). First the main thread's own work cut (the giant levels'
 walk placing worlds, 6%; the giant levels' tick, 9%; meshes swapped as a level's split changes, 3.5%), then A1 for
 the GPU; more cores looked at again only if fast dives are still bound by the CPU after that.
+Done since (3b0f4ed, 15b3271): places no longer worked out again (the two caches let everything go at every loop:
+13,000 a second in that dive, now some 9), the giant levels' builds placed once a tick, the run's arguments read
+once. 49 to 54 frames a second (the main thread 90%, our tick 52% of it; the GPU 13 ms of its 13.9). Left on the
+main thread: the floor's exact rung and near cuts (15%), placing its supertiles (10.6%, of it 3.6% MultiMesh counts
+set anew as a level's split changes), the frames (12%), the giant levels' tint answers worked out exactly (3.75%);
+and Godot's own drawing (some 45%): option B doubled the draw calls in that dive (282 a frame, 135 built), the
+floor's supertile nodes a level, face, kind, mirroring and outlined-or-not each; one node a kind, mirroring and
+outlined-or-not for every level at once (each level's colors, push and share by the instance's custom data) would
+take some 170 off.
 
 ### [ ] What the batteries found on 11 December
 
@@ -159,8 +170,8 @@ dive): from the first frame the drone's scale never followed its height, only do
 6.4), so the sight grew with it, the floor's plain level stood still while its finest went on (all of 0 to 613
 drawn as supertiles, two billion triangles) and the Mac's GPU timed out. Not in 10 runs of the same tests since,
 nor in the batteries before (some 100 runs); no window brought forward, no link. What it looks like: the map not
-selected (auto scale measures to it) or auto scale off at the start, a race. Next time: the stats line to say
-whether the map is selected and auto scale on, so the run explains itself.
+selected (auto scale measures to it) or auto scale off at the start, a race. The stats line says both now
+("selected true, auto scale on"), so the next run it happens in explains itself.
 
 ### [ ] The Penrose plane's floor changing in the slow floor dive
 

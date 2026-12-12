@@ -1090,8 +1090,12 @@ impl ErSurfaceMap {
         // (the levels in the picture: the built ones and those drawn with no builds, or under a bar that holds the
         // view: a flight's report takes the floor for behind where the finest is short of what's wanted)
         let levels: std::collections::BTreeSet<i64> = drawn.iter().map(|d| d.0).chain(self.patched.iter().copied()).collect();
+        // (whether the map is selected and auto scale on: a test drone that never shrank as it dived, 2 runs of 49 on
+        // 12 December, said neither)
+        let auto = self.live.flight.as_ref().map(|f| f.features.auto_scale).unwrap_or(false);
+        let selection = format!("selected {}, auto scale {}", self.selected, if auto { "on" } else { "off" });
         GString::from(format!(
-            "n {} ({} loops, {} recenters), height {:.3e}, levels {} (finest {:?}, placed {}{faint}, {wanted_note}), to write {}, builds waiting {} under way {} uploading {} ({} corners), tick {:.2} ms (below {:.2}, decide {:.2}, finish {:.2}, surface {:.2}, world {:.2}, writes {:.2}, ground {:.2}){frames}",
+            "n {} ({} loops, {} recenters), height {:.3e}, {selection}, levels {} (finest {:?}, placed {}{faint}, {wanted_note}), to write {}, builds waiting {} under way {} uploading {} ({} corners), tick {:.2} ms (below {:.2}, decide {:.2}, finish {:.2}, surface {:.2}, world {:.2}, writes {:.2}, ground {:.2}){frames}",
             self.levels,
             self.loops,
             self.recenters,
