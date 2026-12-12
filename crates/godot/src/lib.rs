@@ -2512,10 +2512,21 @@ fn surface_about(map: &Map, chart: &Chart, world: &World, base: V3, reach: f64) 
     // (only the faces that may reach the cube: below::faces_within())
     let faces = map.asked(|| faces_within(&map.search, world, chart, base, reach)).unwrap_or_else(|_| (0..map.corners.len()).collect());
     for f in faces {
-        let Ok(cells) = map.asked(|| world.face_about(chart, f, map.mesh.sides(f), base, reach, map.k as u32)) else { continue };
-        for p in &cells {
-            let normal = polygon_normal(p);
-            mesh.polygon(p.iter().map(|q| [q[0] as f32, q[1] as f32, q[2] as f32]), normal, Color::WHITE);
+        let Ok((cells, normals)) = map.asked(|| world.face_about_shaded(chart, f, map.mesh.sides(f), base, reach, map.k as u32)) else {
+            continue;
+        };
+        for (p, corner_normals) in cells.iter().zip(&normals) {
+            // (lit by the surface's own normals, smooth across the cells and the same however finely the face is cut;
+            // each turned to the side its cell faces, as its facet's was)
+            let facet = polygon_normal(p);
+            let turned: Vec<Vector3> = corner_normals
+                .iter()
+                .map(|n| {
+                    let n = Vector3::new(n[0] as f32, n[1] as f32, n[2] as f32);
+                    if !n.is_finite() || n.length_squared() < 0.5 { facet } else if n.dot(facet) < 0.0 { -n } else { n }
+                })
+                .collect();
+            mesh.polygon_shaded(p.iter().map(|q| [q[0] as f32, q[1] as f32, q[2] as f32]), &turned, Color::WHITE);
         }
         all.extend(cells);
     }

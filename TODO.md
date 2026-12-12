@@ -92,8 +92,8 @@ above by its own frames instead of exactly was tried and taken out: on curved ma
 levels cut from those fewer still, till the Penrose torus's fine levels had none (the battery's fast dives blank).
 Left:
 - The smooth Darb torus's fast dive with only the floor drawn, in the headset: 37 of 740 frames under a fifth of its
-  pattern before the speed work, 3 of 744 and 6 of 774 after (a pass, near its limit; one frame blank): its curved
-  levels are built, and land late while the headset's cores are busy. Mended for good by the next one.
+  pattern before the speed work, 3 of 744 and 6 of 774 after (a pass, near its limit; one frame blank). Not builds:
+  in such a dive every level is drawn with none (the stats' "0 built"); what goes thin is not yet looked at.
 - A face across a side on a curved map is drawn by its own frame at its root (a smooth face past the patches'
   flatness is built as before: the smooth monkey's coarse levels, the smooth Darb torus's).
 - Blender's floor is built as before (its frame rate is parked, as for the cells maps).
@@ -149,10 +149,14 @@ twice it; all the user's to have mended before A1), most seen first:
   Mac): the smooth Darb torus 7, the most 30% of the picture; the smooth Penrose monkey 11, the most 13%; the
   Penrose plane's most 20%. With option B (battery 18): the plane 4, the most 2.3% (its own item above); the smooth
   Darb torus 20, the most 45%; the smooth monkey 9, the most 19% (their curved levels still built). Looked at on
-  the smooth Darb torus (12 December, four runs of each build under a loaded Mac): the 45 to 56% is its first fine
-  level landing just past the test's first 3 s (the floor's plain blue under the pattern's dark tiles), the rest
-  at loops, 9 to 15%, the same on the build before the day's speed work: builds landing late at loops, mended with
-  the curved faces drawn with no builds (option B's last item).
+  the smooth Darb torus (12 December): the 45 to 56% is its first fine level landing just past the test's first 3 s
+  (the floor's plain blue under the pattern's dark tiles); the 9 to 15% at loops were the plain surface's shade: it
+  was lit by its cells' facets, and rebuilt a level finer at a loop every facet turned (unlit, they were gone). Now
+  it's lit by the surface's own normals (the chart's, at each corner: `World::face_about_shaded()`): over four runs
+  each, 3 changes of over 5% where there were 6. Left: the picture all one coarse bar's color for some frames and
+  back (the smooth Darb torus once before a loop, 27% when it cleared; the Penrose torus's floor dive swings its
+  whole picture's brightness so, 0.5 to 0.1, a few times a run, on the build before the normals too), and the first
+  level's landing.
 - A flight followed again isn't the flight: the user's torus and `ico_triangles` flights of 10 December ran 66.6
   and 59.3 frames a second in their own logs and 70 followed again. Their flights of 11 December on that day's
   build: at 72 Hz `ico_triangles` 64.1 (66.7 in its first 100 levels, 50 to 51 diving 100 to 800 down: the places

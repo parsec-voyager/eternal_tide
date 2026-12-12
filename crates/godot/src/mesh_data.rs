@@ -121,6 +121,15 @@ impl MeshBuilder {
 
     /// A flat polygon: its corners, one normal and color for them all, fanned into triangles from its first corner;
     /// in a surface of its own if it would take the last one past the builder's chunk of corners (CHUNK unless chunked())
+    /// A polygon whose corners each have their own normal (a curved surface's, smooth across its facets)
+    pub fn polygon_shaded(&mut self, corners: impl IntoIterator<Item = [f32; 3]>, normals: &[Vector3], color: Color) {
+        let first = self.positions.len();
+        self.polygon(corners, normals.first().copied().unwrap_or(Vector3::UP), color);
+        for (at, normal) in self.normals[first..].iter_mut().zip(normals) {
+            *at = normal_tangent(*normal);
+        }
+    }
+
     pub fn polygon(&mut self, corners: impl IntoIterator<Item = [f32; 3]>, normal: Vector3, color: Color) {
         let first = self.positions.len();
         self.positions.extend(corners);

@@ -176,6 +176,24 @@ fn clip_float(polygon: &[V3], axis: usize, sign: f64, reach: f64) -> Vec<V3> {
     out
 }
 
+/// clip_float() for corners that each carry their place on the face (u, v), a new corner's along the side as its point
+fn clip_placed(polygon: &[(V3, [f64; 2])], axis: usize, sign: f64, reach: f64) -> Vec<(V3, [f64; 2])> {
+    let inside = |p: &V3| reach - sign * p[axis];
+    let mut out = Vec::with_capacity(polygon.len() + 1);
+    for (k, (a, ua)) in polygon.iter().enumerate() {
+        let (b, ub) = &polygon[(k + 1) % polygon.len()];
+        let (da, db) = (inside(a), inside(b));
+        if da >= 0.0 {
+            out.push((*a, *ua));
+        }
+        if (da >= 0.0) != (db >= 0.0) {
+            let t = da / (da - db);
+            out.push(([0, 1, 2].map(|i| a[i] + (b[i] - a[i]) * t), [0, 1].map(|i| ua[i] + (ub[i] - ua[i]) * t)));
+        }
+    }
+    out
+}
+
 /// A float rounded as Python's round() does: halves to even
 fn round_even(x: f64) -> f64 {
     x.round_ties_even()
@@ -297,6 +315,35 @@ impl World {
         reach: f64,
         k: u32,
     ) -> Result<Vec<Vec<V3>>, Stop> {
+        Ok(self.cells_about(chart, f, sides, base, reach, k, false)?.0)
+    }
+
+    /// [`World::face_about`]'s cells and, for each corner, the surface's own normal there (the chart's, at its place on
+    /// the face as a float: a cell's facet turns with how finely the face is cut, a loop a level finer, and the
+    /// surface lit by its facets changed its shade at every loop, a tenth of the picture on a smooth torus)
+    pub fn face_about_shaded(
+        &self,
+        chart: &Chart,
+        f: usize,
+        sides: usize,
+        base: V3,
+        reach: f64,
+        k: u32,
+    ) -> Result<(Vec<Vec<V3>>, Vec<Vec<V3>>), Stop> {
+        self.cells_about(chart, f, sides, base, reach, k, true)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn cells_about(
+        &self,
+        chart: &Chart,
+        f: usize,
+        sides: usize,
+        base: V3,
+        reach: f64,
+        k: u32,
+        shaded: bool,
+    ) -> Result<(Vec<Vec<V3>>, Vec<Vec<V3>>), Stop> {
         type Corner = (IBig, IBig);
         let start: Vec<Corner> = if sides == 3 {
             vec![(IBig::ZERO, IBig::ZERO), (IBig::ONE, IBig::ZERO), (IBig::ZERO, IBig::ONE)]
@@ -337,6 +384,8 @@ impl World {
         };
         let mut cells: Vec<(Vec<Corner>, IBig)> = vec![(start, IBig::ONE)];
         let (mut out, mut looked) = (Vec::new(), 0);
+        // (each polygon's corners' places on the face, u and v, when shaded)
+        let mut places: Vec<Vec<[f64; 2]>> = Vec::new();
         while let Some((cell, m)) = cells.pop() {
             looked += 1;
             let corners = place(&cell.iter().map(|(i, j)| (i, j)).collect::<Vec<_>>(), &m)?;
@@ -456,6 +505,21 @@ impl World {
                 }
                 continue;
             }
+            if shaded {
+                // (each corner with its place on the face, cut at the cube's sides as its point is)
+                let mut polygon: Vec<(V3, [f64; 2])> =
+                    corners.iter().zip(&cell).map(|(p, (i, j))| (*p, [quotient(i, &m), quotient(j, &m)])).collect();
+                for axis in 0..3 {
+                    for sign in [1.0, -1.0] {
+                        polygon = clip_placed(&polygon, axis, sign, reach);
+                    }
+                }
+                if polygon.len() >= 3 {
+                    out.push(polygon.iter().map(|(p, _)| *p).collect());
+                    places.push(polygon.iter().map(|(_, uv)| *uv).collect());
+                }
+                continue;
+            }
             let mut polygon = corners;
             for axis in 0..3 {
                 for sign in [1.0, -1.0] {
@@ -466,7 +530,15 @@ impl World {
                 out.push(polygon);
             }
         }
-        Ok(out)
+        if !shaded {
+            return Ok((out, Vec::new()));
+        }
+        // The normals asked of the chart at once, and laid out as the polygons are
+        let (us, vs): (Vec<f64>, Vec<f64>) = places.iter().flatten().map(|[u, v]| (*u, *v)).unzip();
+        let found = chart.normals(&vec![f as i64; us.len()], &us, &vs)?;
+        let mut at = found.into_iter();
+        let normals = places.iter().map(|polygon| polygon.iter().filter_map(|_| at.next()).collect()).collect();
+        Ok((out, normals))
     }
 
     /// The anchor's point in the mesh's own units as whole numbers over one denominator (the add-on's
@@ -1095,6 +1167,30 @@ pub fn below(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_shaded_cell_has_the_surfaces_own_normal_at_each_corner() {
+        // A flat unit square and a bent one beside it (its far side lifted): the flat one's corners all have its plane's
+        // normal, the bent one's turn with it, every one a unit, as many as the polygons' corners
+        let positions = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [2.0, 0.0, 0.3], [0.0, 1.0, 0.0], [1.0, 1.0, 0.0], [2.0, 1.0, 0.3]];
+        let faces = vec![vec![0, 1, 4, 3], vec![1, 2, 5, 4]];
+        let flat = crate::chart::Bilinear::new(&positions, &faces).unwrap();
+        let chart = Chart::Flat(&flat);
+        let world = World::new(IBig::from(16), 1.0, 0, IBig::from(8), IBig::from(8));
+        for f in 0..2 {
+            let (cells, normals) = world.face_about_shaded(&chart, f, 4, [0.0, 0.0, 0.0], 40.0, 2).unwrap();
+            assert!(!cells.is_empty());
+            assert_eq!(cells.iter().map(Vec::len).collect::<Vec<_>>(), normals.iter().map(Vec::len).collect::<Vec<_>>());
+            for n in normals.iter().flatten() {
+                assert!((n[0] * n[0] + n[1] * n[1] + n[2] * n[2] - 1.0).abs() < 1e-9, "{n:?}");
+                if f == 0 {
+                    assert!(n[0].abs() < 1e-9 && n[1].abs() < 1e-9, "the flat face's normal: {n:?}");
+                } else {
+                    assert!(n[0].abs() > 1e-3, "the bent face's normal leans: {n:?}");
+                }
+            }
+        }
+    }
 
     #[test]
     fn a_worlds_place_kept_through_a_loop_is_the_one_worked_out_again() {
