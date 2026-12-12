@@ -309,7 +309,9 @@ pub struct Map {
     pub settings: Settings,
     pub tunables: Tunables,
     /// The worlds placed in today's, kept through loops (place())
-    places: Mutex<WorldPlaces>,
+    /// Each thread's places (the frames' giant levels are placed in their builds' todays on their own thread, and
+    /// one cache between them was a new today at every turn, its places let go or moved and worked out again)
+    places: Mutex<std::collections::HashMap<std::thread::ThreadId, WorldPlaces>>,
     pub fade_grain: f64,
     pub fade_steps: f64,
     pub push_step: f64,
@@ -442,8 +444,19 @@ pub fn asked_tally() -> AskedTally {
 #[derive(Default)]
 struct WorldPlaces {
     here: Option<Arc<World>>,
-    of: Vec<(Arc<World>, ([f64; 3], f64))>,
+    here_levels: i64,
+    /// Each world's place, and the today it was last asked in (todays' count), by the world's address (the world
+    /// held with it, so it isn't another's)
+    of: std::collections::HashMap<usize, (Arc<World>, ([f64; 3], f64), u64)>,
+    todays: u64,
 }
+
+/// How many worlds' places are kept at most (past it those asked for longest ago are let go), and for how many todays
+/// one is kept unasked. (A fast dive deep down asks for 300 and more a tick, the floor's rungs and near cuts and the
+/// frames' levels each of the world it was cut or built in: with 256 kept, those asked for the tick before were let go
+/// every tick and worked out again, 3,000 a second)
+const PLACES_KEPT: usize = 2048;
+const PLACES_UNASKED: u64 = 64;
 
 /// A smooth map's chart and its supplier (eternal_return_engine::supply): the chart's trees ask for their nodes as
 /// points are asked of them, and the supplier works them out from the mesh, one giver at a time
@@ -481,38 +494,81 @@ impl Map {
     /// frames' levels and the surface drawn are each of some world a few loops back, and each was an exact point of
     /// as many digits as the dive is deep, worked out again after every loop.
     pub fn place(&self, today: &Arc<World>, levels: i64, other: &Arc<World>, other_levels: i64) -> Result<([f64; 3], f64), Stop> {
-        {
-            let mut kept = self.places.lock().expect("the map's places");
+        // A new today: the last one's map in it (after a loop its origin, doubled; else, the anchor moved a cell on as
+        // the drone glides or a recenter, worked out once), every place kept moved by it and the last today kept at
+        // its own, as the engine's Places does (each was worked out again, a third of the loops in a fast dive)
+        let fresh = {
+            let mut all = self.places.lock().expect("the map's places");
+            let kept = all.entry(std::thread::current().id()).or_default();
+            (!kept.here.as_ref().is_some_and(|here| Arc::ptr_eq(here, today))).then(|| (kept.here.clone(), kept.here_levels))
+        };
+        if let Some((was, was_levels)) = fresh {
+            let step = match was.as_ref() {
+                Some(was) => match today.loops_from(was, self.k) {
+                    Some(loops) if self.k == 2 => Some((None, 2f64.powi(loops))),
+                    _ => {
+                        let chart = self.chart();
+                        self.asked(|| today.place_of(&chart, was, self.k, levels, was_levels)).ok().map(|(offset, scale)| (Some(offset), scale))
+                    }
+                },
+                _ => None,
+            };
+            let mut all = self.places.lock().expect("the map's places");
+            let kept = all.entry(std::thread::current().id()).or_default();
+            // (unless another thread's today has taken the places meanwhile)
+            let same = match (&kept.here, &was) {
+                (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+                (None, None) => true,
+                _ => false,
+            };
             if !kept.here.as_ref().is_some_and(|here| Arc::ptr_eq(here, today)) {
-                match kept.here.as_ref().and_then(|was| today.loops_from(was, self.k)) {
-                    Some(loops) if self.k == 2 && kept.of.len() <= 256 => {
-                        // (and the last today itself, at its own place in itself: what was cut and built in it, the
-                        // floor's rungs and near cuts, the frames' levels, is asked for next, and each loop worked
-                        // it out exactly again)
-                        let was = kept.here.clone().expect("a loop from it");
-                        if !kept.of.iter().any(|(world, _)| Arc::ptr_eq(world, &was)) {
-                            kept.of.push((was, ([0.0; 3], 1.0)));
-                        }
-                        let times = 2f64.powi(loops);
-                        for (_, (offset, scale)) in kept.of.iter_mut() {
-                            *offset = offset.map(|x| x * times);
+                match step.filter(|&(_, times)| same && times.is_finite() && times > 0.0) {
+                    Some((moved, times)) => {
+                        let was = was.expect("a step from it");
+                        let todays = kept.todays;
+                        kept.of.entry(Arc::as_ptr(&was) as usize).or_insert((was, ([0.0; 3], 1.0), todays));
+                        for (_, (offset, scale), _) in kept.of.values_mut() {
+                            *offset = match moved {
+                                None => offset.map(|x| x * times),
+                                Some(o) => [0, 1, 2].map(|a| o[a] + times * offset[a]),
+                            };
                             *scale *= times;
                         }
                     }
-                    _ => kept.of.clear(),
+                    None => kept.of.clear(),
                 }
                 kept.here = Some(today.clone());
+                kept.here_levels = levels;
+                // (kept PLACES_UNASKED todays unasked, and past PLACES_KEPT those asked for longest ago let go: they
+                // were all let go every loop once there were more, and each worked out again)
+                kept.todays += 1;
+                let todays = kept.todays;
+                kept.of.retain(|_, (_, _, asked)| *asked + PLACES_UNASKED >= todays);
+                if kept.of.len() > PLACES_KEPT {
+                    let mut asked: Vec<u64> = kept.of.values().map(|(_, _, asked)| *asked).collect();
+                    asked.sort_unstable_by(|a, b| b.cmp(a));
+                    let least = asked[PLACES_KEPT - 1];
+                    kept.of.retain(|_, (_, _, asked)| *asked >= least);
+                }
             }
-            if let Some((_, found)) = kept.of.iter().find(|(world, _)| Arc::ptr_eq(world, other)) {
+        }
+        {
+            let mut all = self.places.lock().expect("the map's places");
+            let kept = all.entry(std::thread::current().id()).or_default();
+            let todays = kept.todays;
+            if let Some((_, found, asked)) = kept.of.get_mut(&(Arc::as_ptr(other) as usize)) {
+                *asked = todays;
                 return Ok(*found);
             }
         }
         let chart = self.chart();
         let found = self.asked(|| today.place_of(&chart, other, self.k, levels, other_levels))?;
-        let mut kept = self.places.lock().expect("the map's places");
+        let mut all = self.places.lock().expect("the map's places");
+        let kept = all.entry(std::thread::current().id()).or_default();
         // (unless another thread's today has taken the places meanwhile)
         if kept.here.as_ref().is_some_and(|here| Arc::ptr_eq(here, today)) {
-            kept.of.push((other.clone(), found));
+            let todays = kept.todays;
+            kept.of.insert(Arc::as_ptr(other) as usize, (other.clone(), found, todays));
         }
         Ok(found)
     }

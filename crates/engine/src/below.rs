@@ -186,6 +186,12 @@ impl World {
         World { n, rho, face, u, v, anchor: OnceLock::new(), offsets: Mutex::new(Map::default()) }
     }
 
+    /// The same world, its anchor's exact point with it if it's been worked out (the walks' offsets not)
+    pub fn copied(&self) -> World {
+        let anchor = self.anchor.get().cloned().map(OnceLock::from).unwrap_or_default();
+        World { n: self.n.clone(), rho: self.rho, face: self.face, u: self.u.clone(), v: self.v.clone(), anchor, offsets: Mutex::new(Map::default()) }
+    }
+
     /// A world from its text (the add-on's World.text(), what a map and every record keep: its levels n, then its
     /// anchor's key (kind, a, b, c: Mesh::key()'s, the kind 0 a vertex, 1 an edge, 2 a point inside a face) in hex), on
     /// a mesh whose faces split k x k a level, its map's rho: its levels and the world, its anchor's place the first
@@ -560,10 +566,12 @@ pub struct Places {
     /// anchor's exact point worked out once, kept with it), and the today it was last asked in (`todays`' count)
     worlds: std::collections::BTreeMap<String, (i64, World, u64)>,
     todays: u64,
+    /// Today's world and its levels, for the next today's step from it
+    last: Option<(World, i64)>,
 }
 
-/// How many places a world's are kept for through loops (past it they're let go and worked out as asked again)
-const PLACES_KEPT: usize = 256;
+/// How many places a world's are kept for through loops at most (past it those asked for longest ago are let go)
+const PLACES_KEPT: usize = 2048;
 /// How many todays a place is kept unasked for
 const PLACES_UNASKED: u64 = 64;
 
@@ -602,17 +610,35 @@ impl Places {
             // out again each was an exact point of as many digits as the dive is deep: at 35 loops a second a
             // thousand levels down, a third of the Mac's tick and 4 ms of the headset's (11 December 2026).
             let now = (here.face, here.n.clone(), here.u.clone(), here.v.clone());
+            // The last today's map in this one: after a loop its origin, doubled; else (the anchor moved, as the
+            // drone glides on: a loop's anchor is the point below a level finer, the old one's doubled or a cell on
+            // from it, and that was a third of the loops in a fast dive; a recenter) worked out, once. Every place
+            // kept is moved by it, and the last today kept at its own (what was cut in it is asked for next). Through
+            // a loop bit for bit what working each out again gives; else to a rounding a step (each was worked out
+            // again, some 30 of as many digits as the dive is deep every few loops: 6% of the headset's frame)
             let was_here = self.here.take();
-            match self.at.as_ref().and_then(|was| loops_between(was, &now, k)) {
-                Some(levels) if k == 2 && self.of.len() <= PLACES_KEPT => {
-                    // (and the last today itself, at its own place in itself: what was cut in it is asked for next,
-                    // the rungs, cuts and pieces of the frames that just went by, and each was worked out exactly)
+            let step = match (&was_here, self.at.as_ref().and_then(|was| loops_between(was, &now, k))) {
+                (Some(_), Some(levels)) if k == 2 => Some((None, 2f64.powi(levels))),
+                (Some(_), _) => here_text
+                    .split_whitespace()
+                    .next()
+                    .and_then(|w| w.parse::<i64>().ok())
+                    .zip(self.last.as_ref())
+                    .and_then(|(levels, (other, then))| here.place_of(chart, other, k, levels, *then).ok())
+                    .map(|(offset, scale)| (Some(offset), scale)),
+                _ => None,
+            };
+            self.last = here_text.split_whitespace().next().and_then(|w| w.parse::<i64>().ok()).map(|levels| (here.copied(), levels));
+            match step {
+                Some((moved, times)) if times.is_finite() && times > 0.0 => {
                     if let Some(was_here) = was_here {
                         self.of.insert(was_here, ([0.0; 3], 1.0, self.todays));
                     }
-                    let times = 2f64.powi(levels);
                     for (offset, scale, _) in self.of.values_mut() {
-                        *offset = offset.map(|x| x * times);
+                        *offset = match moved {
+                            None => offset.map(|x| x * times),
+                            Some(o) => [0, 1, 2].map(|a| o[a] + times * offset[a]),
+                        };
                         *scale *= times;
                     }
                 }
@@ -631,6 +657,18 @@ impl Places {
             let todays = self.todays;
             self.worlds.retain(|_, (_, _, asked)| *asked + 1 >= todays);
             self.of.retain(|_, (_, _, asked)| *asked + PLACES_UNASKED >= todays);
+            // (past PLACES_KEPT the ones asked for longest ago let go, not all: the places were let go every loop once
+            // there were more, and each worked out again: 13,000 a second in the headset's fast dive)
+            if self.of.len() > PLACES_KEPT {
+                let mut asked: Vec<u64> = self.of.values().map(|(_, _, asked)| *asked).collect();
+                asked.sort_unstable_by(|a, b| b.cmp(a));
+                let least = asked[PLACES_KEPT - 1];
+                self.of.retain(|_, (_, _, asked)| *asked >= least);
+            }
+        }
+        // (today's own: where it is in itself)
+        if world == here_text {
+            return Ok(([0.0; 3], 1.0));
         }
         let todays = self.todays;
         if let Some((offset, scale, asked)) = self.of.get_mut(world) {
@@ -1069,18 +1107,23 @@ mod tests {
         let others = ["7 2 1 15 4f", "12 2 0 4b3 815", "10 2 0 12d 205", "3 0 4 0 0", "9 1 1 a1 0"];
         let today = |text: &str| World::from_text(text, 0.37, 2, &mesh).unwrap().1;
         let mut kept = Places::default();
-        // (a dive's loop, a second, a climb's back up two, then another anchor: a recenter; each today's earlier
-        // ones asked for too, kept at a loop without being worked out)
-        let todays = ["10 2 0 12c 205", "11 2 0 258 40a", "12 2 0 4b0 814", "10 2 0 12c 205", "10 2 0 12b 207"];
+        // (a dive's loop, a second, a climb's back up two, another anchor (a recenter), a loop whose anchor moved a
+        // cell, and back by another; each today's earlier ones asked for too: through a loop the same to the bit, else
+        // to a rounding)
+        let todays = ["10 2 0 12c 205", "11 2 0 258 40a", "12 2 0 4b0 814", "10 2 0 12c 205", "10 2 0 12b 207", "11 2 0 257 40f", "10 2 0 12b 207"];
+        let exact = [true, true, true, true, false, false, false];
         for (step, here) in todays.into_iter().enumerate() {
             let world = today(here);
             for other in others.into_iter().chain(todays[..step].iter().copied()) {
                 let found = kept.place(&mesh, &chart, 2, here, &world, other).unwrap();
                 let again = Places::default().place(&mesh, &chart, 2, here, &world, other).unwrap();
-                assert!(
-                    (0..3).all(|c| found.0[c].to_bits() == again.0[c].to_bits()) && found.1.to_bits() == again.1.to_bits(),
-                    "step {step}, {other} in {here}: kept {found:?}, worked out {again:?}"
-                );
+                let size = again.0.iter().fold(again.1, |m, x| m.max(x.abs()));
+                let same = if exact[step] {
+                    (0..3).all(|c| found.0[c].to_bits() == again.0[c].to_bits()) && found.1.to_bits() == again.1.to_bits()
+                } else {
+                    (0..3).all(|c| (found.0[c] - again.0[c]).abs() <= 1e-12 * size) && found.1 == again.1
+                };
+                assert!(same, "step {step}, {other} in {here}: kept {found:?}, worked out {again:?}");
             }
         }
         assert_eq!(loops_between(&(0, IBig::from(1024), IBig::from(300), IBig::from(517)), &(0, IBig::from(4096), IBig::from(1200), IBig::from(2068)), 2), Some(2));
