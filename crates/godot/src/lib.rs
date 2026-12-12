@@ -1763,7 +1763,9 @@ impl ErSurfaceMap {
                 left,
                 left_why
             );
-            if user_args().iter().any(|a| a == "--sub-debug") {
+            // (the run's arguments read once: each tick they were a GDScript call, 4% of the headset's main thread)
+            static SUB_DEBUG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+            if *SUB_DEBUG.get_or_init(|| user_args().iter().any(|a| a == "--sub-debug")) {
                 self.wanted_note.push_str(&self.sub_patches.debug());
             }
         }

@@ -2872,18 +2872,33 @@ impl Giants {
         }
         let growth = (descent.max(0.0) * map.climb_lead).min(30.0).exp();
         let mut due = Vec::new();
+        // (each build's place and the camera's distance from its middle worked out once: deep down the giant levels are
+        // hundreds, most of them of a build or two, and each level worked its build's out again, a share of the
+        // headset's frame that grew with the dive's depth)
+        let mut builds: std::collections::HashMap<u64, Option<(f64, f64)>> = std::collections::HashMap::new();
         for level in giant.clone().filter(|&l| map.drawn(l)) {
-            let Some(build) = self.exact.get(&level).cloned() else {
+            let Some(number) = self.exact.get(&level).map(|build| build.number) else {
                 due.push(level);
                 continue;
             };
-            let Some((offset, scale)) = self.place(here, &build) else {
+            let placed = match builds.get(&number) {
+                Some(&placed) => placed,
+                None => {
+                    let build = self.exact[&level].clone();
+                    let placed = self.place(here, &build).map(|(offset, scale)| {
+                        let c = here.camera;
+                        let own = [0, 1, 2].map(|i| (c[i] - offset[i]) / scale - build.center[i]);
+                        (scale, (own[0] * own[0] + own[1] * own[1] + own[2] * own[2]).sqrt())
+                    });
+                    builds.insert(number, placed);
+                    placed
+                }
+            };
+            let Some((scale, distance)) = placed else {
                 due.push(level);
                 continue;
             };
-            let c = here.camera;
-            let own = [0, 1, 2].map(|i| (c[i] - offset[i]) / scale - build.center[i]);
-            let distance = (own[0] * own[0] + own[1] * own[1] + own[2] * own[2]).sqrt();
+            let build = &self.exact[&level];
             let entry = &build.built[&level];
             // (The view while it stays giant: until its cells are exact_from drone heights)
             let grown = growth.min((entry.size * scale / (exact_from * here.h)).max(1.0));
