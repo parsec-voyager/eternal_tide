@@ -5,7 +5,7 @@
 # left. Half a gigabyte for the Blue Marble's seven levels: a minute or so over USB.
 set -u
 A=~/Library/Android/sdk/platform-tools/adb
-P=org.eternalreturn.flight
+P=org.eternaltide.flight
 folder=${1:?the pyramid folder}
 name=${folder:t}
 $A shell "run-as $P mkdir -p files/planets/$name" || exit 1

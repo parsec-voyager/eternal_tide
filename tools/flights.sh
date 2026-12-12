@@ -15,7 +15,7 @@
 # removed after.
 set -u
 A=~/Library/Android/sdk/platform-tools/adb
-P=org.eternalreturn.flight
+P=org.eternaltide.flight
 here=${0:A:h}
 root=${here:h}
 mac="$HOME/Library/Application Support/Godot/app_userdata/Eternal Tide Drone Sim/flights"

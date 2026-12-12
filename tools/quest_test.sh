@@ -13,7 +13,7 @@
 # for the test. Tracking (worn, or put down after), it is left on. All undone when this ends, however it ends but a
 # kill -9: a headset this woke then sleeps. (Held, the headset no longer says whether it is worn: tracking tells.)
 A=~/Library/Android/sdk/platform-tools/adb
-P=org.eternalreturn.flight
+P=org.eternaltide.flight
 out=$1; limit=$2; shift 2
 mkdir -p $out
 held=0; woke=0; paused=-

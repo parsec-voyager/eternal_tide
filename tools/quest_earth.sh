@@ -5,7 +5,7 @@
 # three places, pictures and frame rates; extra args after the timeout, as --dive=20). A billed request (Google's root)
 # each run. The headset awake and unlocked, on adb.
 A=~/Library/Android/sdk/platform-tools/adb
-P=org.eternalreturn.flight
+P=org.eternaltide.flight
 here=${0:A:h}
 out=${1:-/tmp/quest_earth}; limit=${2:-150}
 (( $# > 2 )) && shift 2 || shift $#

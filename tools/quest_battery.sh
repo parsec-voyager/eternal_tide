@@ -23,7 +23,7 @@
 # unlocked and held (tools/quest_hold.sh on). It's left stopped, its test profile removed.
 #   tools/quest_battery.sh /tmp/battery knot_smooth darb_torus_smooth_frames
 A=~/Library/Android/sdk/platform-tools/adb
-P=org.eternalreturn.flight
+P=org.eternaltide.flight
 here=${0:A:h}
 out=${1:?the folder for its output}
 shift
