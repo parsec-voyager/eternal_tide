@@ -103,10 +103,12 @@ before the speed work: 36 frames a second, the main thread 97% of its core). The
 six (the system, the compositor, tracking, the browser and every other app run on 0 to 2, so nothing the app does
 takes their CPU; only heat, the battery and memory's bandwidth are shared); in that dive cores 3 to 5 were 80 to 90%
 busy (the main thread, two builders at 81 and 29%, the giant levels' thread 16%). The main thread: our tick 60%,
-Godot's drawing and the driver 40%. Next: the speed work's build measured there; then, on the user's choice (they
-want the research's results and the costs first), using more of the app's cores (a worker cutting the floor's
-levels ahead of the dive; Godot's render thread, which 4.7 calls experimental), weighed against the frames' builds
-on the same cores; or fewer floor nodes (Godot's drawing goes by them).
+Godot's drawing and the driver 40%. Since the speed work (879a056): 45 to 52 frames a second, the main thread 91%, the
+GPU 12 to 14 ms a frame (at its budget). Decided (the user, 12 December, my recommendation): no new threads now (the
+app's three cores are 85 to 91% busy in that dive; a worker for the floor's cuts would take the frames' builders'
+time, and Godot's render thread is experimental in 4.7). First the main thread's own work cut (the giant levels'
+walk placing worlds, 6%; the giant levels' tick, 9%; meshes swapped as a level's split changes, 3.5%), then A1 for
+the GPU; more cores looked at again only if fast dives are still bound by the CPU after that.
 
 ### [ ] What the batteries found on 11 December
 
