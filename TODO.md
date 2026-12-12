@@ -126,16 +126,6 @@ take some 170 off.
 What the batteries found on 11 December (`tools/mac_battery.sh`, `tools/quest_battery.sh`: since that day
 they fly every map at the pilot's fastest and twice it, and the pilot's own flights again at their speed and
 twice it; all the user's to have mended before A1), most seen first:
-- The Penrose plane's floor past the user's fastest dive: `plane_penrose_frames` FAST FAIL on the Mac at 16
-  heights a second (35 loops, some 50 of its levels a second: one and a half times the user's fastest), 55 to 85
-  frames of 700 to 870 with under a fifth of the pattern; at 12 heights a second 5 of 931, at 8 and 4 none. The
-  headset's picture-read fast dive passes (its frame rate is lower, so the dive is slower). A substitution map's
-  floor is built, no lattice to place a patch by: two dozen of its 55 levels are being built again at once, a
-  million corners waiting for the uploads, which take two surfaces a tick before the renderer stalls. Most
-  rebuilds are the outlines following the drone and levels built higher up and now four times too big
-  ("overbuilt"). Tried and taken out on 11 December: no overbuilt rebuilds in a fast dive (worse at every speed:
-  those builds do more than draw less), uploads for a time budget a tick (the renderer stalls). The user chose the
-  build-free floor for substitution maps (above) over no outline rebuilds while diving.
 - The frames behind in fast dives, in the headset: the smooth Darb torus 7.8 s of 28 (its finest level up to 8
   behind), `ico_triangles` in the user's own flight 6.9 s of 117, the torus and `ico_triangles` in the
   autopilot's dive all the time (below). The user's smooth Penrose monkey flight of 11 December (20 minutes,
@@ -145,10 +135,10 @@ twice it; all the user's to have mended before A1), most seen first:
   autopilot's dive at 32 heights a second). Mended that day: placing worlds (the giant levels keep a world a loop,
   all placed again at every loop; now kept with their exact points, and powers of two by shifts): the end of a
   30 s dive some 1400 levels down, the strapwork torus 58 to 61 frames a second, `ico_triangles` 55 (30 before,
-  under the profiler). Left, by the profile: the frames' giant levels walk every level of the dive each tick
-  (`frames::Giants::tick`, 13% of the main thread, a level's checks each), their writes and MultiMesh counts (14%),
-  and the places themselves (14%: still a thousand differences and quotients a loop a thousand levels down, each
-  as long as the dive is deep). The Mac's decide at 1250 levels down 0.9 ms (4.4 before).
+  under the profiler). Since (12 December): the places kept through every change of today (none worked out again
+  but the last today's), powers of phi kept, the giant levels' builds placed once a tick, the MultiMesh counts set
+  only when outgrown; what's left of the main thread is in "The headset's main thread in fast dives" above. The
+  Mac's decide at 1250 levels down 0.9 ms (4.4 before).
 - The headset's refresh rate: in the user's flights of 11 December it went 72 -> 90 Hz by itself in stretches of
   15 s and more (18 of a smooth monkey's 20 minutes; Earth's 4 s), the app then at exactly half of 90. Since 12
   December the app asks for 72 from its first second (and again on any other): three test dives stayed at 72 where
@@ -157,7 +147,12 @@ twice it; all the user's to have mended before A1), most seen first:
   Mac).
 - One-frame changes of a substitution map's floor in the slow dive (3 heights a second, the floor alone, the
   Mac): the smooth Darb torus 7, the most 30% of the picture; the smooth Penrose monkey 11, the most 13%; the
-  Penrose plane's most 20%.
+  Penrose plane's most 20%. With option B (battery 18): the plane 4, the most 2.3% (its own item above); the smooth
+  Darb torus 20, the most 45%; the smooth monkey 9, the most 19% (their curved levels still built). Looked at on
+  the smooth Darb torus (12 December, four runs of each build under a loaded Mac): the 45 to 56% is its first fine
+  level landing just past the test's first 3 s (the floor's plain blue under the pattern's dark tiles), the rest
+  at loops, 9 to 15%, the same on the build before the day's speed work: builds landing late at loops, mended with
+  the curved faces drawn with no builds (option B's last item).
 - A flight followed again isn't the flight: the user's torus and `ico_triangles` flights of 10 December ran 66.6
   and 59.3 frames a second in their own logs and 70 followed again. Their flights of 11 December on that day's
   build: at 72 Hz `ico_triangles` 64.1 (66.7 in its first 100 levels, 50 to 51 diving 100 to 800 down: the places
@@ -175,22 +170,11 @@ selected (auto scale measures to it) or auto scale off at the start, a race. The
 
 ### [ ] The Penrose plane's floor changing in the slow floor dive
 
-The Penrose plane's changes in a fast dive (`plane_penrose_frames`, `--autopilot=50 --dive=3 --only=floor`,
-20 s: 3 of over 1% of the picture, the most 9%): not looked at. The cells maps have none since 11 December (the
-smooth knot and monkey, the strapwork torus and plane, `ico_triangles`: 0 each), two things mended that day:
-- The far bars' paints. A level's far cells are drawn with the design's cores alone and its near ones with the
-  outlined pieces, and the cores' paints were numbered apart from the colors' table: the strapwork's diamonds were
-  the palette's color far off and their own near, changing color as a level was built again (the knot: 12 to 29
-  changes in 20 s; the user's "strapwork pattern missing or flickering" in part). Taken for the outlines landing
-  late: with the map's outlines off there is one motif, so they went. Tried on that reading and taken out, each
-  with the count unchanged: outline faces faded by distance in the shader, a level keeping its window when built
-  again, a stepless fade, a fading level blended over what's under it, and the re-cut's margin, the shrinking
-  rebuilds and the quality builds' priority by the map's tunables. Kept: `settle::Tunables::dive_lead`.
-- The write budget. The add-on's tick writes so many faces at most, a fade's step counted as its level's; in the
-  Godot host a write costs nothing (the mesh is uploaded before the floor has it, a fade's step is a shader's
-  number), and under the budget a level's fade step used up the tick: on the triangles' strapwork 28 finished
-  builds stood waiting, coarse levels seconds late over the tint (5 to 12 changes, the most 13%), and the
-  strapwork plane's at its loops were the same (6 to 15). The host has no budget now.
+`plane_penrose_frames`, `--autopilot=50 --dive=3 --only=floor`: 3 changes of over 1% of the picture, the most 9%,
+when it was built (11 December). With option B (12 December, battery 18): 4, two at loops (2.3% and 2.0%), and two
+just over 1% (1.14% and 1.00%) that are the finest level's speckle in the test's small still view and one coarse
+bar's outlines switching off as the drone comes within their reach (by design, as builds do). Nothing to mend unless
+the outlines' switch is to go (the user's call: shader outlines were offered on 11 December).
 
 ### [ ] A rare 0.3 s stall in `monkey_smooth`'s dive
 
