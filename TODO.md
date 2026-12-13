@@ -185,8 +185,14 @@ causes, mended (12 December evening):
 - The floor and the frames went by the drone's height with the clip start far beyond it: now by the nearest the view
   draws (tick::Settings::near, the host's `nearest`, the frames' `h`): the knot flight followed again on the Mac, 7.5
   to some 40 frames a second there, 57 to 5 million triangles (what's left: step 4b of A1).
-Open: three maps the user flew that evening (the strapwork torus, the smooth Darb torus, the smooth monkey) have no
-flight log; asked whether they were flown or only looked at.
+The three maps the user flew that evening before the knot (the strapwork torus, the smooth Darb torus, the smooth
+monkey) logged nothing: an axis not reported yet reads NaN, and fly.gd's touched() kept those NaNs as the sticks'
+rest, so no move of them counted till the radio was found again (20:47:33; the knot's log began 4 s later). Now an
+axis reporting since counts as moved. Their glitches (the user: the floor an inch away, lens clip shrunk, the drone
+grown, "barreling towards the floor"): likely the headset's coarse depth with the clip start that small (the
+floor's levels are a fraction of a percent apart in depth; xr_depth: near 0.1 tells 1% apart nowhere past 30 km).
+Next: the user's next such flight, logged, to see the clip then; if so, the levels' depth apart widened as the
+clip start shrinks, or the clip's ratio held to what the headset tells apart.
 
 ### [ ] A test drone not shrinking as it dives (2 of 49 runs)
 

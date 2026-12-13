@@ -214,7 +214,14 @@ func touched(axes: PackedFloat64Array, effects: Dictionary) -> bool:
 	if rest_axes.size() != axes.size():
 		rest_axes = axes.duplicate()
 	for a in range(axes.size()):
-		if absf(axes[a] - rest_axes[a]) > 0.2:
+		# (an axis not reported yet reads NaN, axis(): one that reports since has been moved. Its NaN kept as its rest,
+		# no move of it ever counted, and a flight on the radio was never logged till the radio was found again: the
+		# user's strapwork torus, smooth Darb torus and smooth monkey flights of 12 December)
+		if is_nan(rest_axes[a]):
+			if not is_nan(axes[a]):
+				return true
+			continue
+		if not is_nan(axes[a]) and absf(axes[a] - rest_axes[a]) > 0.2:
 			return true
 	for control in effects:
 		if not str(control).begins_with("shift_") and absf(float(effects[control])) > 0.2:
