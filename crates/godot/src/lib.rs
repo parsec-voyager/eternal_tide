@@ -155,11 +155,14 @@ fn dives(height: f64, k: i64) -> i64 {
 /// scene about the camera's one point, as it was, the levels kept their places only from that point: a headset's two
 /// eyes sit either side of it, each saw the levels shifted its own way, and they stood at different depths (the user,
 /// on the monkey).
+///
+/// Its floor_color is the map's own, linear, as every color of the map's here is (the levels' vertex colors, the
+/// patches' tables): set as a Vector4 (linear_uniform()).
 const SHADER: &str = "shader_type spatial;
 render_mode cull_disabled;
 #include \"res://fog.gdshaderinc\"
 uniform float shown = 1.0;
-uniform vec4 floor_color : source_color;
+uniform vec4 floor_color;
 uniform float push = 0.0;
 void vertex() {
     POSITION = PROJECTION_MATRIX * MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
@@ -1284,10 +1287,7 @@ impl ErSurfaceMap {
         let mut material = ShaderMaterial::new_gd();
         material.set_shader(self.shader.as_ref().expect("made at ready"));
         material.set_shader_parameter("shown", &shown.to_variant());
-        material.set_shader_parameter(
-            "floor_color",
-            &Color::from_rgba(floor[0], floor[1], floor[2], floor[3]).to_variant(),
-        );
+        material.set_shader_parameter("floor_color", &linear_uniform(floor));
         material
     }
 
@@ -1907,7 +1907,7 @@ impl ErSurfaceMap {
                 let mut material = ShaderMaterial::new_gd();
                 material.set_shader(&shader);
                 material.set_shader_parameter("shown", &1.0f64.to_variant());
-                material.set_shader_parameter("floor_color", &Color::from_rgba(floor[0], floor[1], floor[2], floor[3]).to_variant());
+                material.set_shader_parameter("floor_color", &linear_uniform(floor));
                 material
             };
             patches.place_near(&mut self.base_mut(), camera, &near, &material);
@@ -2055,10 +2055,7 @@ impl ErSurfaceMap {
                 // (behind every level, and by as much as its floats may be off: see PLAIN_FLOATS)
                 let floats = self.surface_base.as_ref().map_or(0.0, |shown| PLAIN_FLOATS * shown.reach / self.height);
                 material.set_shader_parameter("push", &deepest.max(floats).to_variant());
-                material.set_shader_parameter(
-                    "floor_color",
-                    &Color::from_rgba(tint[0], tint[1], tint[2], tint[3]).to_variant(),
-                );
+                material.set_shader_parameter("floor_color", &linear_uniform(tint));
             }
         }
         // The 3D frames, standing on the floor's surface (not pushed)
@@ -2423,6 +2420,17 @@ fn set_push(node: &mut Gd<MeshInstance3D>, push: f64) {
     if let Some(material) = node.get_material_override() {
         material.cast::<ShaderMaterial>().set_shader_parameter("push", &push.to_variant());
     }
+}
+
+/// A map's color (linear, as all of them are: the levels' vertex colors, the patches' tables) for a vec4 uniform: as a
+/// Vector4, which Godot passes as it is. A Color set on a vec4 uniform it takes as sRGB and makes linear, source_color
+/// or not (a probe, 13 December 2026: (0.5, 0.25, 0.05) set so drawn as 0.5, as a vertex color or a Vector4 as 0.74),
+/// so the map's own surface tinted with a giant level's color (its bar holding the drone) was darker than the level
+/// drawn a frame before, and the picture stepped as the level went from drawn to giant: 15% of it in the smooth Darb
+/// torus's slow floor dive, its light 0.55 to 0.35; the level's orange (217, 171, 61) on the screen, the surface's
+/// (211, 122, 21).
+pub(crate) fn linear_uniform(color: [f32; 4]) -> Variant {
+    Vector4::new(color[0], color[1], color[2], color[3]).to_variant()
 }
 
 /// A lit material's shader code as this host draws it: in a headset (OpenXR running: the Quest's Mobile renderer, half

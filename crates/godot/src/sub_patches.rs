@@ -72,7 +72,7 @@ pub const SHADER: &str = "shader_type spatial;
 render_mode cull_disabled;
 #include \"res://fog.gdshaderinc\"
 uniform float shown = 1.0;
-uniform vec4 floor_color : source_color;
+uniform vec4 floor_color;
 uniform vec3 table[24];
 uniform float push = 0.0;
 uniform sampler2D rows : filter_nearest;
@@ -295,7 +295,7 @@ impl SubPatches {
         let mut made = ShaderMaterial::new_gd();
         made.set_shader(&*shader);
         let floor = map.colors.floor;
-        made.set_shader_parameter("floor_color", &Color::from_rgba(floor[0], floor[1], floor[2], floor[3]).to_variant());
+        made.set_shader_parameter("floor_color", &crate::linear_uniform(floor));
         let mut table = PackedVector3Array::new();
         for color in map.level_colors(d).iter().take(TABLE) {
             table.push(Vector3::new(color[0], color[1], color[2]));

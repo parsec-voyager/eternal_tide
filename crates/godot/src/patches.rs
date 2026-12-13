@@ -42,7 +42,7 @@ pub const SHADER: &str = "shader_type spatial;
 render_mode cull_disabled;
 #include \"res://fog.gdshaderinc\"
 uniform float shown = 1.0;
-uniform vec4 floor_color : source_color;
+uniform vec4 floor_color;
 uniform vec3 table[24];
 uniform float push = 0.0;
 void vertex() {
@@ -399,7 +399,7 @@ impl Patches {
                 let mut material = ShaderMaterial::new_gd();
                 material.set_shader(&*shader);
                 let floor = map.colors.floor;
-                material.set_shader_parameter("floor_color", &Color::from_rgba(floor[0], floor[1], floor[2], floor[3]).to_variant());
+                material.set_shader_parameter("floor_color", &crate::linear_uniform(floor));
                 let mut node = MeshInstance3D::new_alloc();
                 node.set_material_override(&material);
                 parent.add_child(&node);
