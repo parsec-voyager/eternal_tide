@@ -45,8 +45,9 @@ const NEAR_FINE: f64 = 0.125;
 const FADE_FRAMES: f64 = 4.0;
 /// How many codes a level's table of colors has room for (the patches' TABLE)
 const TABLE: usize = 24;
-/// A MultiMesh instance's floats: a 3 x 4 transform, row by row
-const INSTANCE: usize = 12;
+/// A MultiMesh instance's floats: a 3 x 4 transform, row by row (the identity: the shader places each corner), then its
+/// custom data: where it is from the node's origin (x, y: the node's units on the face) and its turn (cos, sin)
+const INSTANCE: usize = 16;
 
 /// The supertiles' material: the patches' (a face's color its level's for its bar's code, the share shown, the
 /// layers' push, the fog). On a map whose tiles are cut to their faces, a face whose sides come into a level's reach is
@@ -63,20 +64,31 @@ uniform vec4 floor_color : source_color;
 uniform vec3 table[24];
 uniform float push = 0.0;
 uniform bool clip = false;
-uniform mat4 to_face;
 uniform vec3 face_sides[4];
 uniform int side_count = 0;
-varying vec3 world;
+instance uniform vec3 g0;
+instance uniform vec3 g1;
+instance uniform vec3 q0;
+instance uniform vec3 q1;
+instance uniform vec3 q2;
+instance uniform vec2 from_root;
+varying vec2 face_p;
 void vertex() {
-    world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+    vec2 r = INSTANCE_CUSTOM.zw;
+    vec2 f = INSTANCE_CUSTOM.xy + vec2(r.x * VERTEX.x - r.y * VERTEX.y, r.y * VERTEX.x + r.x * VERTEX.y);
+    vec3 tx = g0 + q0 * f.x + q1 * f.y;
+    vec3 ty = g1 + q1 * f.x + q2 * f.y;
+    vec3 n = normalize(cross(tx, ty));
+    VERTEX = g0 * f.x + g1 * f.y + 0.5 * (q0 * f.x * f.x + 2.0 * q1 * f.x * f.y + q2 * f.y * f.y) + n * (VERTEX.z * length(g0));
+    NORMAL = n;
+    face_p = f + from_root;
     POSITION = PROJECTION_MATRIX * MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
     POSITION.z /= 1.0 + push;
 }
 void fragment() {
     if (clip) {
-        vec2 p = (to_face * vec4(world, 1.0)).xy;
         for (int i = 0; i < side_count; i++) {
-            if (dot(face_sides[i].xy, p) > face_sides[i].z) {
+            if (dot(face_sides[i].xy, face_p) > face_sides[i].z) {
                 discard;
             }
         }
@@ -116,6 +128,8 @@ struct Slot {
     dressed: Option<i64>,
     shown: bool,
     used: bool,
+    /// Its face's tangents and curve where it's from, as last set (its instance uniforms: g0, g1, q0, q1, q2, from_root)
+    bent: Option<[Vector3; 6]>,
 }
 
 /// What a supertile node's instances were written for: its rung (cut number), where they're from (the foot then, the
@@ -432,7 +446,8 @@ impl SubPatches {
                 // ... and flat enough out to its radius: the surface no further from the frame than the patches allow
                 // a cells map's (a share of what a bar may stray, of that distance)
                 let out_to = (radius + tile) / grown;
-                let stray = kept_rung.rung.faces.iter().map(|face| face.bend * out_to * out_to).fold(0.0, f64::max);
+                // (a face whose curve is the surface's own, a flat chart's, is drawn bent as it is: none strays)
+                let stray = kept_rung.rung.faces.iter().filter(|face| !face.exact).map(|face| face.bend * out_to * out_to).fold(0.0, f64::max);
                 let allowed = crate::PATCH_FLAT * flatness * ((radius + tile) * u).max(height);
                 if stray > allowed {
                     if out.why.is_empty() {
@@ -449,7 +464,7 @@ impl SubPatches {
             // Cut near the foot on each of the rung's faces (kept while it serves: patches.rs's near()), if the surface
             // is flat enough out to the box's corner
             let corner = radius * std::f64::consts::SQRT_2;
-            let stray = kept_rung.rung.faces.iter().map(|face| face.bend * corner * corner).fold(0.0, f64::max);
+            let stray = kept_rung.rung.faces.iter().filter(|face| !face.exact).map(|face| face.bend * corner * corner).fold(0.0, f64::max);
             let allowed = crate::PATCH_FLAT * flatness * (corner * u).max(height);
             if stray > allowed {
                 if out.why.is_empty() {
@@ -483,22 +498,31 @@ impl SubPatches {
                         continue;
                     };
                     let table = map.level_colors(d);
-                    let [ex, ey] = face.frame;
-                    let cross = [ex[1] * ey[2] - ex[2] * ey[1], ex[2] * ey[0] - ex[0] * ey[2], ex[0] * ey[1] - ex[1] * ey[0]];
-                    let normal = Vector3::new(cross[0] as f32, cross[1] as f32, cross[2] as f32).normalized();
+                    // (each corner on the surface as the face's frame and curve have it, from the foot's place there,
+                    // its normal the surface's at it)
+                    let base = face.surface_at(at);
                     let mut mesh = MeshBuilder::default();
                     let mut c = 0;
                     for (&size, &code) in found.sizes.iter().zip(&found.codes) {
-                        let corners = found.corners[c..c + size].iter().map(|p| [0, 1, 2].map(|a| (p[0] * ex[a] + p[1] * ey[a]) as f32));
+                        let mut corners = Vec::with_capacity(size);
+                        let mut normals = Vec::with_capacity(size);
+                        for p in &found.corners[c..c + size] {
+                            let on = [at[0] + p[0], at[1] + p[1]];
+                            let point = face.surface_at(on);
+                            corners.push([0, 1, 2].map(|a| (point[a] - base[a]) as f32));
+                            let [tx, ty] = face.tangents_at(on);
+                            let n = [tx[1] * ty[2] - tx[2] * ty[1], tx[2] * ty[0] - tx[0] * ty[2], tx[0] * ty[1] - tx[1] * ty[0]];
+                            normals.push(Vector3::new(n[0] as f32, n[1] as f32, n[2] as f32).normalized());
+                        }
                         c += size;
                         let color = table.get(code.max(0) as usize).copied().unwrap_or(map.colors.outline);
-                        mesh.polygon(corners, normal, Color::from_rgba(color[0], color[1], color[2], 1.0));
+                        mesh.polygon_shaded(corners, &normals, Color::from_rgba(color[0], color[1], color[2], 1.0));
                     }
                     let data = mesh.finish();
                     self.near_cuts = (self.near_cuts.0 + 1, self.near_cuts.1 + began.elapsed().as_secs_f64());
                     let node = self.near.remove(&key).and_then(|cut| cut.node);
                     // (the cut's corners are from the foot's place on the face, in the rung's world)
-                    let on = [0, 1, 2].map(|a| face.place[a] + at[0] * ex[a] + at[1] * ey[a]);
+                    let on = [0, 1, 2].map(|a| face.place[a] + base[a]);
                     let (world, levels) = (kept_rung.world.clone(), kept_rung.levels);
                     let cut = NearCut {
                         mesh: data.mesh(),
@@ -506,7 +530,7 @@ impl SubPatches {
                         world,
                         levels,
                         foot: on,
-                        reach: radius * norm(ex).min(norm(ey)),
+                        reach: radius * norm(face.frame[0]).min(norm(face.frame[1])),
                         fine: fine_units / scale,
                         cover: found.cover,
                         node,
@@ -571,19 +595,25 @@ impl SubPatches {
                 let split = (u * tile / (PIECE * height)).log2().ceil().clamp(0.0, 8.0) as u32;
                 let (faces, tiles, rel) = (kept_rung.rung.faces.clone(), Arc::clone(&kept_rung.rung.level.tiles), Arc::clone(&kept_rung.rung.level.rel));
                 for face in &faces {
-                    // The node: from the level's units (a supertile's: the rung's frame over LAMBDA^j) to the map's,
-                    // about the camera
-                    let [ex, ey] = face.frame;
-                    let column = |v: V3| Vector3::new((scale * v[0] / grown) as f32, (scale * v[1] / grown) as f32, (scale * v[2] / grown) as f32);
-                    let (cx, cy) = (column(ex), column(ey));
-                    let basis = Basis::from_cols(cx, cy, cx.cross(cy).normalized() * cx.length());
-                    // (a node's origin is where the foot was when its instances were written, the rung's level units
-                    // from the face's root, and its instances are from there: a root can be far from the drone, and a
-                    // corner a float's digits of that distance off: a coarse level a million of the drone's heights
-                    // off its root was drawn over the camera, the floor all its color)
+                    // The node: at the surface where the foot was when its instances were written (the rung's level
+                    // units from the face's root), about the camera, its corners placed by the shader from there: the
+                    // face's tangents and curve at that point, in the map's units a node unit (a supertile's: the
+                    // rung's level unit over LAMBDA^j). (From where the foot was: a root can be far from the drone, and
+                    // a corner a float's digits of that distance off: a coarse level a million of the drone's heights
+                    // off its root was drawn over the camera, the floor all its color. Each corner by the curve: a
+                    // flat chart's face is bilinear, and a torus's quads strayed from their frame across a level's
+                    // radius, so its coarse levels were built, and late.)
                     let placed_at = |from: [f64; 2]| {
-                        let at = [0, 1, 2].map(|a| (offset[a] + scale * (face.place[a] + from[0] * ex[a] + from[1] * ey[a]) - camera[a]) as f32);
-                        Transform3D::new(basis, Vector3::new(at[0], at[1], at[2]))
+                        let on = face.surface_at(from);
+                        let at = [0, 1, 2].map(|a| (offset[a] + scale * (face.place[a] + on[a]) - camera[a]) as f32);
+                        Transform3D::new(Basis::IDENTITY, Vector3::new(at[0], at[1], at[2]))
+                    };
+                    let bent_at = |from: [f64; 2]| -> [Vector3; 6] {
+                        let v = |w: V3, by: f64| Vector3::new((scale * w[0] / by) as f32, (scale * w[1] / by) as f32, (scale * w[2] / by) as f32);
+                        let [tx, ty] = face.tangents_at(from);
+                        let [xx, xy, yy] = face.curve;
+                        let from_root = Vector3::new((grown * from[0]) as f32, (grown * from[1]) as f32, 0.0);
+                        [v(tx, grown), v(ty, grown), v(xx, grown * grown), v(xy, grown * grown), v(yy, grown * grown), from_root]
                     };
                     let foot_at = sub_ground::from_root(face, there);
                     // (cut at its sides if one comes within the level's radius and a tile of the foot: level units)
@@ -609,10 +639,13 @@ impl SubPatches {
                             let slot = self.slots.entry(key).or_insert_with(|| {
                                 let mut multimesh = MultiMesh::new_gd();
                                 multimesh.set_transform_format(TransformFormat::TRANSFORM_3D);
+                                multimesh.set_use_custom_data(true);
                                 let mut node = MultiMeshInstance3D::new_alloc();
                                 node.set_multimesh(&multimesh);
+                                // (its corners are placed in the shader, out of its instances' reach: never culled)
+                                node.set_custom_aabb(Aabb::new(Vector3::splat(-1.0e30), Vector3::splat(2.0e30)));
                                 parent.add_child(&node);
-                                Slot { node, multimesh, filled: None, buffer: Vec::new(), triangles: 0, capacity: 0, dressed: None, shown: true, used: false }
+                                Slot { node, multimesh, filled: None, buffer: Vec::new(), triangles: 0, capacity: 0, dressed: None, shown: true, used: false, bent: None }
                             });
                             slot.used = true;
                             // (written again once the foot has moved on, the level's radius grown past what was
@@ -668,10 +701,12 @@ impl SubPatches {
                                     if cores && near != outlined {
                                         continue;
                                     }
+                                    // (its place from the node's origin and its turn, a rotation: the shader puts its
+                                    // corners on the face)
                                     let turn = rule.orient[tiles.rot[t] as usize][0];
                                     let (x, y) = ((grown * (rel[t][0] - from[0])) as f32, (grown * (rel[t][1] - from[1])) as f32);
-                                    let (a, b, c, e) = (turn[0][0] as f32, turn[0][1] as f32, turn[1][0] as f32, turn[1][1] as f32);
-                                    buffer.extend([a, b, 0.0, x, c, e, 0.0, y, 0.0, 0.0, 1.0, 0.0]);
+                                    let (cos, sin) = (turn[0][0] as f32, turn[1][0] as f32);
+                                    buffer.extend([1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, x, y, cos, sin]);
                                 }
                                 let same_mesh = slot.filled.is_some_and(|was| was.split == split);
                                 if buffer != slot.buffer || !same_mesh {
@@ -723,10 +758,20 @@ impl SubPatches {
                                 slot.node.set_material_override(&*material);
                                 slot.dressed = Some(material_face);
                             }
-                            // (a node Godot can't place, past a float's range, not shown)
-                            let placed = slot.filled.map(|was| placed_at(was.from)).filter(|t| t.origin.is_finite() && t.basis.col_a().is_finite() && t.basis.col_b().is_finite() && t.basis.col_c().is_finite());
+                            // (a node Godot can't place, past a float's range, not shown; its face's tangents and curve
+                            // where it's from set when they change: its origin or its world's scale, at a loop)
+                            let placed = slot.filled.map(|was| (placed_at(was.from), bent_at(was.from))).filter(|(t, bent)| t.origin.is_finite() && bent.iter().all(|v| v.is_finite()));
                             match placed {
-                                Some(transform) => slot.node.set_transform(transform),
+                                Some((transform, bent)) => {
+                                    slot.node.set_transform(transform);
+                                    if slot.bent != Some(bent) {
+                                        for (name, value) in ["g0", "g1", "q0", "q1", "q2"].iter().zip(&bent) {
+                                            slot.node.set_instance_shader_parameter(*name, &value.to_variant());
+                                        }
+                                        slot.node.set_instance_shader_parameter("from_root", &Vector2::new(bent[5].x, bent[5].y).to_variant());
+                                        slot.bent = Some(bent);
+                                    }
+                                }
                                 None => {
                                     slot.node.set_visible(false);
                                     slot.shown = false;
@@ -747,14 +792,10 @@ impl SubPatches {
                         }
                         let count = sides.len() as i32;
                         sides.resize(4);
-                        // (from the map, about the camera, to the face's frame from its root: worked out from the
-                        // foot's place, near the camera, and moved to the root in the level's units)
-                        let from_foot = placed_at(foot_at).affine_inverse();
-                        let to_face = Transform3D::new(from_foot.basis, from_foot.origin + Vector3::new((grown * foot_at[0]) as f32, (grown * foot_at[1]) as f32, 0.0));
+                        // (each corner's place on the face from its root, the node's units, is the shader's own)
                         for outlined in [true, false] {
                             if let Some(material) = self.materials.get_mut(&(d, outlined, face.face)) {
                                 material.set_shader_parameter("clip", &true.to_variant());
-                                material.set_shader_parameter("to_face", &to_face.to_variant());
                                 material.set_shader_parameter("face_sides", &sides.to_variant());
                                 material.set_shader_parameter("side_count", &count.to_variant());
                             }

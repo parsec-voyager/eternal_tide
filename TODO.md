@@ -94,17 +94,16 @@ Left:
 - The smooth Darb torus's fast dive with only the floor drawn, in the headset: 37 of 740 frames under a fifth of its
   pattern before the speed work, 3 of 744 and 6 of 774 after (a pass, near its limit; one frame blank). Not builds:
   in such a dive every level is drawn with none (the stats' "0 built"); what goes thin is not yet looked at.
-- A face across a side on a curved map is drawn by its own frame at its root (a smooth face past the patches'
-  flatness is built as before: the smooth monkey's coarse levels, the smooth Darb torus's, the Penrose torus's 0 to
-  11 of 36: "bent 1.29e3 of 2.68e1"). Those builds land late, and a coarse level is missing for frames meanwhile
-  (12 December: the Penrose torus's floor dive, the view's gaps black where a coarse level's tiles should be, then
-  filled as three builds land: half the picture in a frame). The plan, each step checked by the battery:
-  1. Supertiles on a bent face placed each by its own frame (the chart's derivatives at its middle, asked of the
-     chart for all of a node's at once when it's written): the bend then counts over a supertile (some 4 level
-     units: Penrose's j is 3) and not the level's radius.
-  2. A coarse level's cut near the foot on a bent face: its corners put on the surface through the chart (the
-     builds' way), the cut made off the main thread as a build is but small (a box round the foot), the last one
-     drawn till the next lands.
+- A curved face drawn with no builds. Done for a flat chart's faces (12 December): its faces are bilinear, so the
+  frame and the curve at the root (the chart's second derivatives: `sub_ground::face_model()`) are the surface to
+  rounding (tested on a twisted quad out to 40 level units); the supertiles' corners are placed by the shader from
+  each node's tangents and curve at its own origin (instance uniforms) and each instance's place on the face and turn
+  (its custom data), the near cuts' corners and normals the same way, the faces cut at their sides by that place,
+  and `from_root` steps onto the curved surface. The Penrose torus's 0 to 11 of 36 levels were built ("bent 1.29e3
+  of 2.68e1"), late, a coarse level missing for frames meanwhile (half the picture changing when they landed); now
+  none built, its floor dive 2 changes (one at the start) where it had 7 to 27. Left: a smooth chart's faces (the
+  smooth monkey's coarse levels, the smooth Darb torus's): their curve is the surface only near where it's taken,
+  so taken at the foot, and the bend checked by the third order past it.
 - Blender's floor is built as before (its frame rate is parked, as for the cells maps).
 
 ### [~] The headset's main thread in fast dives

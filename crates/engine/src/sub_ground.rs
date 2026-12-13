@@ -105,8 +105,38 @@ pub struct RungFace {
     /// How far the surface strays from the frame a level unit out, over that unit's square (map units: the chart's
     /// second derivatives at the root, the most of the three, times the level's unit in the face's parameters)
     pub bend: f64,
+    /// The surface's second order from the root in the face's ideal x and y (map units a level unit squared: xx, xy,
+    /// yy): the point (x, y) out is place + frame (x, y) + (xx x^2 + 2 xy x y + yy y^2) / 2. A flat chart's face is
+    /// bilinear, and this its whole bend (`exact`): a quad not a parallelogram, a torus's, strays from its frame
+    /// across its tiles, and its coarse levels were built for it. A smooth chart's: none taken (zeros, not exact).
+    pub curve: [V3; 3],
+    pub exact: bool,
     pub sides: Option<Vec<([f64; 2], f64)>>,
     pub rows: Vec<usize>,
+}
+
+impl RungFace {
+    /// The surface at (x, y) from the root (level units) as the face's frame and curve have it, from its root's place
+    /// (map units)
+    pub fn surface_at(&self, at: [f64; 2]) -> V3 {
+        let [ex, ey] = self.frame;
+        let [xx, xy, yy] = self.curve;
+        let (x, y) = (at[0], at[1]);
+        std::array::from_fn(|k| ex[k] * x + ey[k] * y + 0.5 * (xx[k] * x * x + 2.0 * xy[k] * x * y + yy[k] * y * y))
+    }
+
+    /// The surface's tangents at (x, y) from the root: map units a level unit along x and along y
+    pub fn tangents_at(&self, at: [f64; 2]) -> [V3; 2] {
+        let [ex, ey] = self.frame;
+        let [xx, xy, yy] = self.curve;
+        let (x, y) = (at[0], at[1]);
+        [std::array::from_fn(|k| ex[k] + xx[k] * x + xy[k] * y), std::array::from_fn(|k| ey[k] + xy[k] * x + yy[k] * y)]
+    }
+
+    /// Whether the face bends at all as drawn (a curve that isn't all zeros)
+    pub fn curved(&self) -> bool {
+        self.curve.iter().flatten().any(|c| *c != 0.0)
+    }
 }
 
 /// A level's tiles near the foot, placed (see the module's notes): the level as cut (its world, middle and window:
@@ -148,17 +178,9 @@ pub fn rung_of(map: &levels::Map, here: &Here, mut level: Kept) -> Result<Rung, 
         }
         let (place, u, v) = level.roots.get(&f).and_then(|root| root.placed).ok_or_else(|| Stop::Bad(format!("face {f}'s root unplaced")))?;
         let found = map.chart.derivatives(&[f], &[u], &[v])?;
-        let (ju, jv): (V3, V3) = (std::array::from_fn(|k| found[0][k]), std::array::from_fn(|k| found[1][k]));
         let (ex, ey) = (frames.ev_x[f as usize], frames.ev_y[f as usize]);
-        // (an ideal step (x, y) is (x - y ex / ey, y / ey) of the face's parameters: bars.rs's Job::map)
-        let scale = level.scale;
-        let frame = [ju.map(|a| scale * a), std::array::from_fn(|k| scale * (jv[k] / ey - ju[k] * ex / ey))];
-        // (a level unit is `small` of the face's parameters, times its skew's longest side; a second derivative's
-        // stray over a step of h is half its size times h squared, the three of them at most twice that)
-        let small = rule.shrink_float(level.d, 0);
-        let skew = (1.0f64 + (ex / ey).abs()).max(1.0 / ey.abs());
-        let second = (2..5).map(|which| (0..3).map(|k| found[which][k] * found[which][k]).sum::<f64>().sqrt()).fold(0.0, f64::max);
-        let bend = scale * small * second * skew * skew;
+        let exact = map.chart.flat();
+        let (frame, bend, curve) = face_model(&found, ex, ey, level.scale, rule.shrink_float(level.d, 0), exact);
         let sides = sides.as_ref().map(|(normals, offsets)| {
             let mut lines: Vec<([f64; 2], f64)> = Vec::new();
             for s in 0..4 {
@@ -170,20 +192,58 @@ pub fn rung_of(map: &levels::Map, here: &Here, mut level: Kept) -> Result<Rung, 
             }
             lines
         });
-        faces.push(RungFace { face: f, place, frame, bend, sides, rows: vec![t] });
+        faces.push(RungFace { face: f, place, frame, bend, curve, exact, sides, rows: vec![t] });
     }
     Ok(Rung { level, faces })
+}
+
+/// A face's frame, bend and curve at a point of it (the chart's derivatives there: d/du, d/dv, d2/du2, d2/du dv,
+/// d2/dv2; the face's skew ex, ey; the level's map units a level unit, `scale`, and its level unit in the face's
+/// parameters, `small`). An ideal step (x, y) is (x - y ex / ey, y / ey) of the face's parameters times `small` (bars.rs's
+/// Job::map), and a parameter `scale / small` map units: the frame the first derivatives so, the curve the second
+/// (a flat chart's, `exact`: its face is bilinear, the curve its whole bend; a smooth chart's none taken).
+pub fn face_model(found: &[Vec<f64>], ex: f64, ey: f64, scale: f64, small: f64, exact: bool) -> ([V3; 2], f64, [V3; 3]) {
+    let (ju, jv): (V3, V3) = (std::array::from_fn(|k| found[0][k]), std::array::from_fn(|k| found[1][k]));
+    let frame = [ju.map(|a| scale * a), std::array::from_fn(|k| scale * (jv[k] / ey - ju[k] * ex / ey))];
+    // (a level unit is `small` of the face's parameters, times its skew's longest side; a second derivative's stray
+    // over a step of h is half its size times h squared, the three of them at most twice that)
+    let skew = (1.0f64 + (ex / ey).abs()).max(1.0 / ey.abs());
+    let second = (2..5).map(|which| (0..3).map(|k| found[which][k] * found[which][k]).sum::<f64>().sqrt()).fold(0.0, f64::max);
+    let bend = scale * small * second * skew * skew;
+    let curve = if exact {
+        let h: [V3; 3] = std::array::from_fn(|which| std::array::from_fn(|k| scale * small * found[2 + which][k]));
+        [
+            h[0],
+            std::array::from_fn(|k| (h[1][k] - h[0][k] * ex) / ey),
+            std::array::from_fn(|k| (h[0][k] * ex * ex - 2.0 * h[1][k] * ex + h[2][k]) / (ey * ey)),
+        ]
+    } else {
+        [[0.0; 3]; 3]
+    };
+    (frame, bend, curve)
 }
 
 /// Where a map point (the rung's world's map units) is on a face of it, from its root, in level units: the frame's
 /// least squares (what's off the face's plane there dropped)
 pub fn from_root(face: &RungFace, point: V3) -> [f64; 2] {
     let dot = |p: V3, q: V3| p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
-    let [ex, ey] = face.frame;
     let r = [point[0] - face.place[0], point[1] - face.place[1], point[2] - face.place[2]];
-    let (a11, a12, a22, b1, b2) = (dot(ex, ex), dot(ex, ey), dot(ey, ey), dot(ex, r), dot(ey, r));
-    let det = (a11 * a22 - a12 * a12).max(1e-300);
-    [(a22 * b1 - a12 * b2) / det, (a11 * b2 - a12 * b1) / det]
+    // (the least squares in the tangents there, from the root's; on a curved face again from where that lands, a few
+    // times: Newton's steps onto the surface as its curve has it)
+    let mut at = [0.0, 0.0];
+    for _ in 0..if face.curved() { 6 } else { 1 } {
+        let [ex, ey] = face.tangents_at(at);
+        let on = face.surface_at(at);
+        let off = [r[0] - on[0], r[1] - on[1], r[2] - on[2]];
+        let (a11, a12, a22, b1, b2) = (dot(ex, ex), dot(ex, ey), dot(ey, ey), dot(ex, off), dot(ey, off));
+        let det = (a11 * a22 - a12 * a12).max(1e-300);
+        let step = [(a22 * b1 - a12 * b2) / det, (a11 * b2 - a12 * b1) / det];
+        at = [at[0] + step[0], at[1] + step[1]];
+        if !(at[0].is_finite() && at[1].is_finite()) || step[0].abs().max(step[1].abs()) < 1e-12 * (1.0 + at[0].abs().max(at[1].abs())) {
+            break;
+        }
+    }
+    at
 }
 
 /// A rung's bars on one of its faces near the foot (`foot`: from the face's root, level units), cut to the box of
@@ -241,6 +301,32 @@ mod tests {
             .collect();
         out.sort();
         out
+    }
+
+    #[test]
+    fn a_bilinear_faces_curve_is_its_surface_and_from_root_finds_a_point_back() {
+        // A quad out of its plane and not a parallelogram (as a torus's are): its frame and curve at a point of it are
+        // the surface there, to rounding, however far out (bilinear: no third order), and a point of it is found back
+        let positions = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.3, 1.1, 0.6], [-0.2, 0.9, 0.1]];
+        let faces = vec![vec![0, 1, 2, 3]];
+        let flat = crate::chart::Bilinear::new(&positions, &faces).unwrap();
+        let chart = crate::chart::Chart::Flat(&flat);
+        let (u0, v0, ex, ey, scale, small) = (0.3, 0.4, 0.3, 0.9, 2.0, 0.01);
+        let found = chart.derivatives(&[0], &[u0], &[v0]).unwrap();
+        let (frame, bend, curve) = face_model(&found, ex, ey, scale, small, true);
+        assert!(bend > 0.0);
+        let face = RungFace { face: 0, place: [0.0; 3], frame, bend, curve, exact: true, sides: None, rows: Vec::new() };
+        let root = chart.points(&[0], &[u0], &[v0]).unwrap()[0];
+        for (x, y) in [(0.0, 0.0), (3.0, -2.0), (-20.0, 15.0), (40.0, 30.0), (-35.0, -5.0)] {
+            let (u, v) = (u0 + small * (x - y * ex / ey), v0 + small * y / ey);
+            let p = chart.points(&[0], &[u], &[v]).unwrap()[0];
+            let want: V3 = std::array::from_fn(|k| scale / small * (p[k] - root[k]));
+            let got = face.surface_at([x, y]);
+            let off = (0..3).map(|k| (got[k] - want[k]).abs()).fold(0.0, f64::max);
+            assert!(off <= 1e-9 * (1.0 + want.iter().fold(0.0f64, |m, w| m.max(w.abs()))), "({x}, {y}): {got:?} for {want:?}");
+            let back = from_root(&face, want);
+            assert!((back[0] - x).abs() < 1e-7 && (back[1] - y).abs() < 1e-7, "({x}, {y}) found at {back:?}");
+        }
     }
 
     #[test]
