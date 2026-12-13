@@ -42,13 +42,11 @@ Left:
   reach at once (the top of every map).
 - A backdrop that changes color in one frame: `plane_2x2_triangles`, the battery's 30 s floor dive (3 heights a
   second), 6.7 s in: the part of the view behind the bars went from one level's color to the next's (16% of the
-  picture); `torus_strapwork`'s (13 December) a few times a run, 6 to 11%: the view behind the bars dark for some
-  8 frames and back. The map's own surface under the levels is one color, the giant level's the drone is in
-  (`Giants::tint()`): its paint, or the outline's where the drone is over a giant bar's outline strip, so as the
-  strip's edge passes under the drone the whole backdrop flips where the edge would sweep across (the tint taken
-  at each change, 13 December). Since that day's color fix (the tint as bright as the level drawn) its contrast is
-  the colors' own, larger than before. A mend: a giant level's bars drawn near the foot (cut as a coarse level's are)
-  while an edge of the one the drone is in is within the sight, the tint only past that.
+  picture); `torus_strapwork`'s (13 December) a few times a run, 6 to 11%: the view behind the bars going dark in two
+  steps over some 8 frames and back in one, with and without that day's color fix (there brighter, so more seen). Not
+  a giant level's strip passing under the drone, as first thought: a giant level's tiles are a million sights across
+  (tick.rs's GIANT), its strips far wider than the view. Most like the smooth Darb torus's slab below (a level drawn
+  over the rest a moment); open.
 - What's left in a slow dive on the Mac, 30 s with only the floor drawn: 0 to 5 changes of over 1% of the
   picture a map, the most 4 to 6% (the built floor's are as many there). Some are a cut level's outlined cells
   moving to where the drone is at a re-cut, all at once where a patch's move a cell at a time.
@@ -193,20 +191,22 @@ twice it; all the user's to have mended before A1), most seen first:
   to giant: the map's own surface, tinted with that level's color, was drawn darker than the level (its color set
   as a Godot Color, which Godot takes as sRGB; the levels' are linear): now as bright, the most after the start
   2.6% over five such switches. Left:
-  - A coarse level drawn over the finer ones away from the foot, mid-dive, about one run in three or four (batteries
-    17 and 19: 40 to 47%; 13 December: 42%): a slab of one level's color growing over the far view for a second or
-    so as the drone comes on (the finer pattern only round the foot), gone in a frame, at no loop. In the second of
-    it, 38 near cuts of the coarse levels where a second has some 4. Seen before the curved faces' fitting too.
-    Caught once with prints (13 December, the 42% one): the coarsest level cut near (7, nearly giant) was cut again
-    every frame, a core holding its box, yet the view under the finer bars stayed dark (the backdrop's), and as the
-    level went giant the backdrop took its red in a frame. Cut every frame: a cut serves while the sight is within
-    its reach, the box's half times the face frame's shorter side, which on a skewed face falls short of the sight
-    at once. Caught again with its node's place printed: a covering core (level 13's teal) placed right at the foot,
-    6 map units under the camera, the view dark all the same. So a coarse level's covering cut isn't seen where the
-    backdrop is: next, its depth (each near cut's push is looked up among the levels placed, with 0 for one not
-    there) against the plain surface's, and what the finer levels draw over it. Caught about one run in five to ten
-    (prints at the cut and its placing: a sub_patches.rs NEAR CUT print with the face's fit, base and place).
-  - The first fine level's landing, just past the test's first 3 s (40 to 53% in a frame).
+  - A level's color over the view for a second or so, mid-dive, option B only (the built floor flown the same way
+    has none): about one run in three of the slow dive (batteries 17 and 19: 40 to 47%; 13 December: 18 to 46%), the
+    color growing as the drone comes on, gone in a frame. Looked into all day 13 December, the cause not found. Not:
+    the color of the map's own surface (mended, above), the surface itself (pushed back 30%, still there), the built
+    levels or the near cuts (hidden, still there), the cut at a face's sides (off, still there), the supertiles'
+    face models (off the surface by under 0.06% of the eye's distance wherever they're drawn). Once, the coarsest
+    supertile level drew it and its near cut a frame later didn't. It starts and ends at recenters, comes only in a
+    live flight (the same flight followed again: none; the follower recenters a third as often) and not with heavy
+    per-frame logging: a race between the tick's parts or threads, likely. Mended on the way (13 December): a near
+    cut drawn by the surface's own second order at its foot (`sub_ground::local()`: the face's shared model, a fit
+    best over a face's width, was off at the foot by most of the drone's height on a thick-barred copy of the map), the
+    shared model anchored again at the foot when it's off there by more than a bar may be under the drone
+    (`fitted()`'s `foot`), and a coarse level's box as wide as the sight on a squeezed face (it was cut again every
+    frame there, 38 a second). Ways to go on: a recording of the tick's state each frame in a ring, written out only
+    when the picture jumps (no logging's cost till then), or the frames' builder threads paused to see if it goes.
+  - The first levels' landing at a flight's start (40 to 53% in a frame some 3 s in): the built floor has it too.
 - A flight followed again isn't the flight: the user's torus and `ico_triangles` flights of 10 December ran 66.6
   and 59.3 frames a second in their own logs and 70 followed again. Their flights of 11 December on that day's
   build: at 72 Hz `ico_triangles` 64.1 (66.7 in its first 100 levels, 50 to 51 diving 100 to 800 down: the places
