@@ -1784,12 +1784,15 @@ impl ErSurfaceMap {
                 if map.rule_floor.is_some() {
                     let (rungs, near) = (self.sub_patches.rung_cuts, self.sub_patches.near_cuts);
                     format!(
-                        "; rungs {} cut, {:.2} ms each; near {} cut, {:.2} ms each; placing {:.2} ms",
+                        "; rungs {} cut, {:.2} ms each; near {} cut, {:.2} ms each; placing {:.2} ms, {} nodes of {} supertiles shown, {}k floats sent",
                         rungs.0,
                         1000.0 * rungs.1 / rungs.0.max(1) as f64,
                         near.0,
                         1000.0 * near.1 / near.0.max(1) as f64,
-                        1000.0 * self.sub_patches.placing
+                        1000.0 * self.sub_patches.placing,
+                        self.sub_patches.shown.0,
+                        self.sub_patches.shown.1,
+                        self.sub_patches.sent / 1000
                     )
                 } else {
                     String::new()

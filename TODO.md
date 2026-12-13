@@ -126,9 +126,16 @@ once. 49 to 54 frames a second (the main thread 90%, our tick 52% of it; the GPU
 main thread: the floor's exact rung and near cuts (15%), placing its supertiles (10.6%, of it 3.6% MultiMesh counts
 set anew as a level's split changes), the frames (12%), the giant levels' tint answers worked out exactly (3.75%);
 and Godot's own drawing (some 45%): option B doubled the draw calls in that dive (282 a frame, 135 built), the
-floor's supertile nodes a level, face, kind, mirroring and outlined-or-not each; one node a kind, mirroring and
-outlined-or-not for every level at once (each level's colors, push and share by the instance's custom data) would
-take some 170 off.
+floor's supertile nodes a level, face, kind, mirroring and outlined-or-not each.
+Done (13 December): a node a level and mesh on all the level's faces, each face's place, tangents and curve its row of
+a texture sent each frame (`sub_patches.rs`). The user's Darb sphere at its shallow levels (12 December: the headset
+drawing 18 to 48 ms a frame, 33 to 37 frames a second): 885 floor nodes for 101 supertiles, 1,003 draw calls; followed
+again in the headset, 20 to 29 nodes, 28 to 54 draw calls, the drawing 0.3 to 4.5 ms, 64 to 72 frames a second. The
+plane is one face a level: its 178 nodes stay (the same speed, old and new back to back, on the Mac and in the
+headset). Tried and dropped: one node a mesh for every level at once (178 to 27 on the plane) sent three times the
+floats in a fast dive (each face's refill wrote every level's instances of its mesh again) and drew it slower; the
+levels' push, share and colors read from a texture too, 10% slower (they're the level's material's). The stats
+line says the floor's nodes, supertiles and floats sent each tick.
 
 ### [ ] What the batteries found on 11 December
 
