@@ -213,7 +213,9 @@ twice it; all the user's to have mended before A1), most seen first:
     more rungs and the floor's share of the tick went 0.65 to 0.98 ms on the Mac (some 1 ms a frame more in the
     headset): left out, the user's call. Not the floats of the old rung's places (some 10^5 map units here, far from
     their range). The other way: the tint going from none to a giant level's color as it goes giant (a level the
-    walk found nothing in for a few frames before).
+    walk found nothing in for a few frames before). In the headset too (13 December, afternoon, with the day's
+    mends): 1 of 6 slow floor dives, 42% of the picture in a frame at a recenter, then 10 frames under a fifth of
+    the pattern; the other 5 changed no more than 2.7% in a frame.
   - The first levels' landing at a flight's start (40 to 53% in a frame some 3 s in): the built floor has it too.
 - A flight followed again isn't the flight: the user's torus and `ico_triangles` flights of 10 December ran 66.6
   and 59.3 frames a second in their own logs and 70 followed again. Their flights of 11 December on that day's
@@ -330,6 +332,11 @@ flight followed again on the Mac: builds over 0.3 s, 35 to 45 in 75 s and up to 
 behind 1 s for 3 to 5. In the headset (13 December, the headset hot and unboosted most of each ride): that flight's
 frames' finest level behind 3.6 of 76 s (25 at first, 15 with the early builds), 0.06 levels on average and 2 at
 most, the floor 1 s; the user's Darb flight of 12 December 4.1 of 219 s (3.6 in its own log), the floor 0.
+The headset's battery of 13 December afternoon (unthrottled: the fast dives at 65 to 72 frames a second, 37 to 56
+the night before): every map passes, but the 32 heights a second dive's frames behind 14.1 of 30 s on
+`torus_strapwork` and 10.8 on `ico_triangles` (4.4 and 3.0 the night before), their finest level 0.7 to 0.9 levels
+behind on average, 2 at most. Not a change of theirs: the autopilot's dive goes as fast as the frame rate lets it
+(no more than 0.35 heights a frame), and the unthrottled headset dove some 25% deeper in the 30 s.
 
 ### [ ] The spectator view tried in the user's VJ software
 
