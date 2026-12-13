@@ -254,6 +254,16 @@ fn norm(a: V3) -> f64 {
     (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt()
 }
 
+/// How many times smaller a level unit may be where the faces round the foot are squeezed, at most (stretch in tick())
+const STRETCH_MOST: f64 = 4.0;
+
+/// A face's frame's narrowest way across a level unit (its rung world's map units): the parallelogram's least height
+fn narrowest(frame: &[V3; 2]) -> f64 {
+    let [a, b] = frame;
+    let cross = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    norm(cross) / norm(*a).max(norm(*b))
+}
+
 /// Where a world's map is in today's, and how many times bigger its units are there (None if the chart can't say now,
 /// or it's past a float's range: a world kept from a thousand loops ago)
 fn placed_in(today: &Today, world: &Arc<World>, levels: i64) -> Option<(V3, f64)> {
@@ -480,6 +490,17 @@ impl SubPatches {
         // cut near the foot from its own rung, out to its box's corner
         let mut ways: Vec<(i64, f64, bool, f64)> = Vec::new();
         let mut needs: BTreeMap<i64, f64> = BTreeMap::new();
+        // (and how many more of them the sight is across where the faces round the foot are squeezed: a torus's toward
+        // its inner ring hold a level's tiles closer together than its unit says. Each face's narrowest way across,
+        // from the rung kept last tick, 1 where there's none yet, STRETCH_MOST at most. A box of the level's own units
+        // fell short of the sight there: its cut served no frame and was cut again every one, 38 a second in the
+        // smooth Darb torus's slow dive, and its bars ended within the view)
+        let stretch = |r: i64| -> f64 {
+            let Some(kept_rung) = self.rungs.get(&r) else { return 1.0 };
+            let Some((_, scale)) = placed_in(today, &kept_rung.world, kept_rung.levels) else { return 1.0 };
+            let own = unit(r);
+            kept_rung.rung.faces.iter().map(|face| own / (scale * narrowest(&face.frame))).filter(|x| x.is_finite()).fold(1.0, f64::max).min(STRETCH_MOST)
+        };
         for &(d, _shown, _coarse) in wanted {
             let u = unit(d);
             if !(u > 0.0 && u.is_finite()) {
@@ -487,13 +508,13 @@ impl SubPatches {
             }
             let across = sight / u;
             if across >= SUPER_LEAST * tile && d >= j {
-                let radius = (across + tile).min(full);
+                let radius = (across * stretch(d - j) + tile).min(full);
                 ways.push((d, radius, true, u));
                 let need = radius * u + rule.pad * unit(d - j);
                 let at = needs.entry(d - j).or_insert(0.0);
                 *at = at.max(need);
             } else if across < SUPER_LEAST * tile {
-                let half = NEAR_REACH * across;
+                let half = NEAR_REACH * across * stretch(d);
                 ways.push((d, half, false, u));
                 let at = needs.entry(d).or_insert(0.0);
                 *at = at.max((half * std::f64::consts::SQRT_2 + tile) * u);
@@ -502,7 +523,9 @@ impl SubPatches {
         let ready = self.keep_rungs(of, here, below, kept, today, &needs, foot)?;
         // How far a rung's faces stray from their models out to `reach` round the foot (level units of the rung's
         // level; the faces whose own part comes that near), in today's map units (`scale`: the rung's world's units
-        // in today's): each smooth face's fitted where the floor is (sub_ground::fitted())
+        // in today's): each smooth face's fitted where the floor is (sub_ground::fitted()), and no further off at the
+        // foot than a bar may stray at the nearest it's seen from (the drone's height, or the clip start's)
+        let foot_off = crate::PATCH_FLAT * flatness * near;
         let stray_of = |kept_rung: &mut KeptRung, there: V3, reach: f64, scale: f64| -> Result<f64, Stop> {
             let Rung { level, faces } = &mut kept_rung.rung;
             let mut most = 0.0f64;
@@ -512,7 +535,7 @@ impl SubPatches {
                 if (at[0] - on[0]).hypot(at[1] - on[1]) > reach {
                     continue;
                 }
-                most = most.max(scale * sub_ground::fitted(of, level, face, at, reach)?);
+                most = most.max(scale * sub_ground::fitted(of, level, face, at, reach, foot_off / scale)?);
             }
             Ok(most)
         };
@@ -595,9 +618,10 @@ impl SubPatches {
                         continue;
                     };
                     let table = map.level_colors(d);
-                    // (each corner on the surface as the face's frame and curve have it, from the foot's place there,
-                    // its normal the surface's at it)
-                    let base = face.surface_at(at);
+                    // (each corner on the surface as it is at the foot to its second order, from the foot's place there,
+                    // its normal the surface's at it: sub_ground::local())
+                    let model = sub_ground::local(of, &kept_rung.rung.level, face, at)?;
+                    let base = model.surface_at(at);
                     let mut mesh = MeshBuilder::default();
                     let mut c = 0;
                     for (&size, &code) in found.sizes.iter().zip(&found.codes) {
@@ -605,9 +629,9 @@ impl SubPatches {
                         let mut normals = Vec::with_capacity(size);
                         for p in &found.corners[c..c + size] {
                             let on = [at[0] + p[0], at[1] + p[1]];
-                            let point = face.surface_at(on);
+                            let point = model.surface_at(on);
                             corners.push([0, 1, 2].map(|a| (point[a] - base[a]) as f32));
-                            let [tx, ty] = face.tangents_at(on);
+                            let [tx, ty] = model.tangents_at(on);
                             let n = [tx[1] * ty[2] - tx[2] * ty[1], tx[2] * ty[0] - tx[0] * ty[2], tx[0] * ty[1] - tx[1] * ty[0]];
                             normals.push(Vector3::new(n[0] as f32, n[1] as f32, n[2] as f32).normalized());
                         }
@@ -627,7 +651,7 @@ impl SubPatches {
                         world,
                         levels,
                         foot: on,
-                        reach: radius * norm(face.frame[0]).min(norm(face.frame[1])),
+                        reach: radius * narrowest(&model.frame),
                         fine: fine_units / scale,
                         cover: found.cover,
                         node,
