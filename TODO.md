@@ -92,8 +92,9 @@ above by its own frames instead of exactly was tried and taken out: on curved ma
 levels cut from those fewer still, till the Penrose torus's fine levels had none (the battery's fast dives blank).
 Left:
 - The smooth Darb torus's fast dive with only the floor drawn, in the headset: 37 of 740 frames under a fifth of its
-  pattern before the speed work, 3 of 744 and 6 of 774 after (a pass, near its limit; one frame blank). Not builds:
-  in such a dive every level is drawn with none (the stats' "0 built"); what goes thin is not yet looked at.
+  pattern before the speed work, 3 of 744 and 6 of 774 after, 2 of 757 and 0 of 762 with the curved faces and the
+  smooth surface (12 December, evening): passes. The Penrose torus's 0 of 508; the smooth monkey's fast dive 69
+  frames a second (64 that morning), the Penrose plane's 50 to 54.
 - A curved face drawn with no builds. Done for a flat chart's faces (12 December): its faces are bilinear, so the
   frame and the curve at the root (the chart's second derivatives: `sub_ground::face_model()`) are the surface to
   rounding (tested on a twisted quad out to 40 level units); the supertiles' corners are placed by the shader from
@@ -398,8 +399,9 @@ On a head too since (the user's flights of 11 December): the strapwork torus 42 
 1,064 of 1,203; the smooth Darb torus and `ico_triangles` none. Not the app falling behind (switched after 60 to 72
 frames a second as often as after fewer); at first 15 s at 90 each time and back (77 to 92 s, 137 to 152), later
 held. Asking for 72 every second (12 December) doesn't bring it back: a test dive that day went to 90 15 s in and
-stayed despite it. The app's own log says nothing of why: next, a few dives with the whole system log kept (the
-runtime's and compositor's lines, not the app's alone) to see what sets it.
+stayed despite it. The app's own log says nothing of why (the test's log kept the app's lines alone). Eight test
+dives that evening with the whole system log kept: all at 72. Next: the whole log kept through the user's own flight
+(it happens most there), pulled right after.
 
 ### [ ] View Reach's slow ticks on smooth maps
 
