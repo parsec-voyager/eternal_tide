@@ -500,6 +500,22 @@ impl SubPatches {
             }
         }
         let ready = self.keep_rungs(of, here, below, kept, today, &needs, foot)?;
+        // How far a rung's faces stray from their models out to `reach` round the foot (level units of the rung's
+        // level; the faces whose own part comes that near), in today's map units (`scale`: the rung's world's units
+        // in today's): each smooth face's fitted where the floor is (sub_ground::fitted())
+        let stray_of = |kept_rung: &mut KeptRung, there: V3, reach: f64, scale: f64| -> Result<f64, Stop> {
+            let Rung { level, faces } = &mut kept_rung.rung;
+            let mut most = 0.0f64;
+            for face in faces.iter_mut().filter(|face| !face.exact) {
+                let at = sub_ground::from_root(face, there);
+                let on = face.on_face(at);
+                if (at[0] - on[0]).hypot(at[1] - on[1]) > reach {
+                    continue;
+                }
+                most = most.max(scale * sub_ground::fitted(of, level, face, at, reach)?);
+            }
+            Ok(most)
+        };
         let mut covered = false;
         for &(d, radius, supers, u) in &ways {
             if covered {
@@ -524,11 +540,11 @@ impl SubPatches {
                 };
                 // (a face whose sides come in is cut at them as it's drawn: place())
                 let tight = kept_rung.rung.faces.iter().map(room).fold(f64::INFINITY, f64::min);
-                // ... and flat enough out to its radius: the surface no further from the frame than the patches allow
-                // a cells map's (a share of what a bar may stray, of that distance)
+                // ... and its model the surface out to its radius: no further from it than the patches allow a cells
+                // map's (a share of what a bar may stray, of that distance)
                 let out_to = (radius + tile) / grown;
-                // (a face whose curve is the surface's own, a flat chart's, is drawn bent as it is: none strays)
-                let stray = kept_rung.rung.faces.iter().filter(|face| !face.exact).map(|face| face.bend * out_to * out_to).fold(0.0, f64::max);
+                // (a face whose model is the surface's own, a flat chart's, is drawn bent as it is: none strays)
+                let stray = stray_of(self.rungs.get_mut(&from).expect("kept"), there, out_to, scale)?;
                 let allowed = crate::PATCH_FLAT * flatness * ((radius + tile) * u).max(near);
                 if stray > allowed {
                     if out.why.is_empty() {
@@ -545,7 +561,7 @@ impl SubPatches {
             // Cut near the foot on each of the rung's faces (kept while it serves: patches.rs's near()), if the surface
             // is flat enough out to the box's corner
             let corner = radius * std::f64::consts::SQRT_2;
-            let stray = kept_rung.rung.faces.iter().filter(|face| !face.exact).map(|face| face.bend * corner * corner).fold(0.0, f64::max);
+            let stray = stray_of(self.rungs.get_mut(&from).expect("kept"), there, corner, scale)?;
             let allowed = crate::PATCH_FLAT * flatness * (corner * u).max(near);
             if stray > allowed {
                 if out.why.is_empty() {
@@ -554,7 +570,7 @@ impl SubPatches {
                 continue;
             }
             let (mut held, mut drawn) = (true, false);
-            for f in kept_rung.rung.faces.iter().map(|face| face.face).collect::<Vec<_>>() {
+            for f in self.rungs[&from].rung.faces.iter().map(|face| face.face).collect::<Vec<_>>() {
                 let key = (d, f);
                 let serves = self.near.get(&key).is_some_and(|cut| {
                     placed_in(today, &cut.world, cut.levels).is_some_and(|(o, s)| {

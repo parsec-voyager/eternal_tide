@@ -102,9 +102,15 @@ Left:
   (its custom data), the near cuts' corners and normals the same way, the faces cut at their sides by that place,
   and `from_root` steps onto the curved surface. The Penrose torus's 0 to 11 of 36 levels were built ("bent 1.29e3
   of 2.68e1"), late, a coarse level missing for frames meanwhile (half the picture changing when they landed); now
-  none built, its floor dive 2 changes (one at the start) where it had 7 to 27. Left: a smooth chart's faces (the
-  smooth monkey's coarse levels, the smooth Darb torus's): their curve is the surface only near where it's taken,
-  so taken at the foot, and the bend checked by the third order past it.
+  none built, its floor dive 2 changes (one at the start) where it had 7 to 27. A smooth chart's faces (13
+  December): their curve is taken too (it had been none: the smooth monkey's coarse supertile levels flat, 12% of a
+  shallow moment's picture apart from the floor built, 1.3% now). Where the tiles are cut to the faces (the smooth Darb
+  torus), a face's model is fitted where the floor is (`sub_ground::fitted()`: taken again at the face's point nearest
+  the foot, its curve the best over two rings of the surface's points, its stray along the normal measured there),
+  so its coarse levels are drawn where its root's bend had them built: a slow dive's built level-seconds 24 to 28,
+  now 15. Where they aren't (the smooth monkey), a face's tiles run past its sides, a whole face out at a coarse
+  level, where no model of the face's own stands for the surface (measured, it strayed by faces): its root's bend
+  decides, as before.
 - Blender's floor is built as before (its frame rate is parked, as for the cells maps).
 
 ### [~] The headset's main thread in fast dives

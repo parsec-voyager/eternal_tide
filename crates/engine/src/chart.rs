@@ -519,6 +519,19 @@ impl Chart<'_> {
         }
     }
 
+    /// Faces' points at float (u, v) as deep as their derivatives are taken (derivatives(): a smooth chart's walked
+    /// down its irregular faces' trees as far as its own derivatives walk): what a face's model, taken from those, is
+    /// measured against (sub_ground::fitted())
+    pub fn points_deep(&self, face: &[i64], u: &[f64], v: &[f64]) -> Result<Vec<V3>, Stop> {
+        match self {
+            Chart::Flat(_) => self.points(face, u, v),
+            Chart::Smooth(chart) => {
+                let found = chart.evaluate(face, u, v, &[(0, 0)], None)?;
+                Ok(found[0].chunks_exact(3).map(|p| [p[0], p[1], p[2]]).collect())
+            }
+        }
+    }
+
     /// Face f's unit normal at (u, v), a point at a time (the add-on's chart.normal(): a smooth chart's
     /// [`crate::smooth::Smooth::normal`], NORMAL_DEPTH down with its corner walk; a flat one's as in normals())
     pub fn normal(&self, f: usize, u: f64, v: f64) -> Result<V3, Stop> {
