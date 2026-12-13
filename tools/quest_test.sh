@@ -10,7 +10,8 @@
 # awake as if worn for the test; under a session's hold (quest_hold.sh) it is already awake and stays held. Lying still
 # since it woke, it never starts tracking (its log says "Device is static" each second), so it has no boundary, and the
 # boundary's setup screen blocks every launch ("a Guardian dialog is currently showing"): then the boundary is paused
-# for the test. Tracking (worn, or put down after), it is left on. All undone when this ends, however it ends but a
+# for the test. Tracking (worn, or put down after), it is left on, unless the app then draws nothing for 30 s (the
+# launch held for a boundary it can't find): then it's paused too and the app launched again. All undone when this ends, however it ends but a
 # kill -9: a headset this woke then sleeps. (Held, the headset no longer says whether it is worn: tracking tells.)
 A=~/Library/Android/sdk/platform-tools/adb
 P=org.eternaltide.flight
@@ -74,6 +75,21 @@ while (( $(date +%s) - start < limit )); do
     continue
   fi
   $A logcat -d --pid=$PID 2>/dev/null > $out/all.txt
+  # The app running but its engine never started: the system holding the launch (13 December 2026: the headset just
+  # put down on a table, tracking, so its boundary left on, found no boundary to keep, "ANCHOR_QUERY_FAILED", and the
+  # app sat 4 minutes with no frame drawn and nothing logged). Its boundary paused and the app launched again
+  if (( ! follow && tries < 3 && $(date +%s) - start > 30 )) && [[ $paused == - ]] && ! grep -qE "godot\s*:" $out/all.txt; then
+    tries=$((tries + 1))
+    paused=$($A shell getprop debug.oculus.guardian_pause | tr -d '\r')
+    $A shell setprop debug.oculus.guardian_pause 1
+    echo "headset: the app drew nothing in 30 s (the launch held by its boundary): boundary paused, launched again ($tries)"
+    $A shell am force-stop $P
+    sleep 3
+    $A logcat -c
+    $A shell am start -n $P/com.godot.game.GodotAppLauncher > /dev/null
+    start=$(date +%s)
+    continue
+  fi
   grep -E "godot\s*:" $out/all.txt | grep -E "XR |ERROR|SCRIPT|launch args|ErScene|ErSurfaceMap|ErEarth|xr:" | sed 's/^.*godot *: //' > $out/log.txt
   grep "VrApi" $out/all.txt | grep "FPS=" > $out/vrapi.txt
   n=$(grep -c "^XR SHOT" $out/log.txt)
