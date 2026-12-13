@@ -423,11 +423,11 @@ func start(owner_main) -> void:
 
 
 ## The display's refresh rate as last seen (Hz), and when it was last looked at (s): a change is said in the log.
-## The headset raises it from 72 to 90 by itself, as it changes how it tracks input (its log's hand tracking line,
-## then "FPS=46/90"), and back, in stretches of 15 s and more: a map that holds 72 frames a second runs at exactly
-## half of 90 there. Seen on a table (7 December 2026), then in the user's flights (11 December: 18 of a smooth
-## monkey's 20 minutes at 45). The app never asked for a rate (Godot asks for none of its own): it asks for
-## REFRESH now, at its first look and whenever it finds another.
+## The headset raises it from 72 to 90 by itself when it runs hot, and holds the app to half of that, 45 frames a
+## second, till it has cooled (its system log: "perfmgr: New thermal state: 2", then the mitigation "+fps2" and the
+## display's mode changed; "-fps2" and back to 72 a while later). The user's flights of 11 and 12 December: 18 of a
+## smooth monkey's 20 minutes at 45, every second at 90 Hz in every flight at 45. Asking for 72 again then does
+## nothing; the app asks for REFRESH once, at its first look (Godot asks for none of its own).
 var refresh := 0.0
 var refresh_looked := 0.0
 ## Whether the app has asked for REFRESH yet
@@ -446,7 +446,7 @@ func watch_refresh(delta: float) -> void:
 	if now > 0.0 and absf(now - refresh) > 0.5:
 		print("xr: the display's refresh rate is %d Hz now (it was %d)" % [int(now), int(refresh)])
 		refresh = now
-	if now > 0.0 and (not refresh_asked or absf(now - REFRESH) > 0.5):
+	if now > 0.0 and not refresh_asked:
 		openxr.display_refresh_rate = REFRESH
 		refresh_asked = true
 		print("xr: asked for %d Hz (the display at %d)" % [int(REFRESH), int(now)])

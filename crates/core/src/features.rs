@@ -465,7 +465,10 @@ impl Features {
         before.between(pose, (self.left / STEP).clamp(0.0, 1.0))
     }
 
-    /// A frame of dt (s): as many STEPs as it has time for, each the physics then the features (step())
+    /// A frame of dt (s): as many STEPs as it has time for, each the physics then the features (step()). A step that
+    /// leaves the drone or its clip planes out of the numbers' range is undone, the drone stopped there and auto scale
+    /// started over (a drone not a number is never flown again: the user's smooth monkey of 12 December 2026 was gone
+    /// for the rest of the flight, nothing drawn)
     pub fn frame(
         &mut self,
         pose: &mut Pose,
@@ -480,8 +483,19 @@ impl Features {
         while self.left >= STEP {
             self.left -= STEP;
             self.before = Some(*pose);
+            let clip = (self.clip_start, self.clip_end);
             frame.distance = self.step(pose, drone, controls, settings, world);
             frame.steps += 1;
+            let finite = |x: f64| x.is_finite() && x > 0.0;
+            if !(finite(pose.scale) && finite(self.clip_start) && finite(self.clip_end))
+                || !pose.position.iter().chain(&pose.orientation).chain(&pose.frame).all(|x| x.is_finite())
+            {
+                (*pose, (self.clip_start, self.clip_end)) = (self.before.unwrap_or(*pose), clip);
+                drone.velocity = [0.0; 3];
+                (self.reference, self.remainder, self.carry, self.surface_start, self.aim) =
+                    (None, 1.0, 1.0, None, None);
+                frame.distance = None;
+            }
         }
         frame
     }
@@ -533,7 +547,14 @@ impl Features {
             self.read(pose, None, settings);
             return None;
         };
-        self.stop_at_surface(pose, &target, settings, world);
+        // Taken back from through the surface: measured again from where it stopped. Measured where the step had ended
+        // (past a fold of the surface, skimming it), auto scale grew the drone by how far that was, and the next step,
+        // longer by as much, ended further out still: the drone grew without end, held in place (the user's smooth
+        // monkey, 12 December 2026: 10^42 times in a second and a half, then not a number). The next step's approach
+        // share (the aim) measures from here too.
+        if self.stop_at_surface(pose, &target, settings, world) {
+            target = world.measure(pose.position)?;
+        }
         if settings.tidal_lock {
             self.tidal_lock(pose, drone, &target, settings);
         }
@@ -741,8 +762,14 @@ impl Features {
     /// Stop at surface (with auto scale): a step that carried the drone through the surface auto scale measures to
     /// (the selected object's, with the Mesh setting or on a surface map: the host's crossing(); a plane with Split Axes
     /// on one axis) is taken back to halfway to it, no nearer than half the lower bound, as auto scale keeping up would
-    /// have it.
-    fn stop_at_surface(&mut self, pose: &mut Pose, target: &Target, settings: &Settings, world: &mut dyn Surroundings) {
+    /// have it. Whether it was.
+    fn stop_at_surface(
+        &mut self,
+        pose: &mut Pose,
+        target: &Target,
+        settings: &Settings,
+        world: &mut dyn Surroundings,
+    ) -> bool {
         if settings.auto_scale
             && let Some((selection, start)) = self.surface_start
             && selection == target.selection
@@ -768,9 +795,11 @@ impl Features {
                     let halfway = s / (s + e) / 2.0;
                     let standoff = (s - self.lower_bound(pose, settings) / 2.0) / (s + e);
                     pose.position = add(start, times(sub(end, start), halfway.min(standoff).max(0.0)));
+                    return true;
                 }
             }
         }
+        false
     }
 
     /// Tidal lock: the drone turned about its camera with its flight around the selected object, so the object stays

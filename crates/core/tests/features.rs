@@ -534,3 +534,76 @@ fn a_fast_drone_never_flies_through_what_auto_scale_measures_to() {
         }
     }
 }
+
+/// A floor at Z = 0, selected (a surface map's: auto scale measures to the point below), with a fold of it standing
+/// across the way at X = 0.5: a step past it crosses the surface (the host's crossing()), though the point below is
+/// still the floor's
+struct Fold;
+
+impl Surroundings for Fold {
+    fn measure(&mut self, p: [f64; 3]) -> Option<Target> {
+        Some(Target {
+            origin: [0.0; 3],
+            nearest: Some([p[0], p[1], 0.0]),
+            surface_only: true,
+            rotation: NO_TURN,
+            selection: 1,
+        })
+    }
+
+    fn crossing(&mut self, a: [f64; 3], b: [f64; 3]) -> Option<(f64, f64)> {
+        ((a[0] - 0.5) * (b[0] - 0.5) < 0.0).then(|| (0.5 - a[0], 0.5 - b[0]))
+    }
+}
+
+#[test]
+fn a_step_stopped_at_the_surface_is_measured_from_where_it_stopped() {
+    // Skimming the floor 0.01 over it at 100 m/s, across the way to a fold: the step (1 long) crosses the fold, and
+    // stop at surface takes the drone back to where it started (no nearer than half the lower bound, 1). Auto scale
+    // measured where the step had ended, 1 away along the floor, and grew the drone 100 times for it; the next step,
+    // 100 times as long, was measured from 100 away, and the drone grew without end, frozen in place: the user's
+    // smooth monkey, 12 December 2026, flown at the floor (a scale of 10^42 in a second and a half, then not a number)
+    let s = Settings { auto_scale: true, auto_scale_mesh: true, default_clip_start: 2.0, ..vacuum() };
+    let (mut f, mut p) = (Features::new(0.1, 1e4), Pose { position: [0.0, 0.0, 0.01], ..pose() });
+    let mut d = DroneState::default();
+    f.frame(&mut p, &mut d, &controls(), &s, STEP, &mut Fold);
+    d.velocity = [100.0, 0.0, 0.0];
+    for _ in 0..10 {
+        f.frame(&mut p, &mut d, &controls(), &s, STEP, &mut Fold);
+    }
+    assert!(p.scale <= 1.0 + 1e-9, "the drone grew {} times", p.scale);
+    assert!(p.position[0] < 0.5, "stopped short of the fold: {:?}", p.position);
+}
+
+/// A selection measured as not a number from a step on (any host's bad measure)
+struct Broken(u32);
+
+impl Surroundings for Broken {
+    fn measure(&mut self, p: [f64; 3]) -> Option<Target> {
+        self.0 += 1;
+        let nearest = if self.0 > 3 { [f64::NAN; 3] } else { [p[0], p[1], 0.0] };
+        Some(Target { origin: [0.0; 3], nearest: Some(nearest), surface_only: true, rotation: NO_TURN, selection: 1 })
+    }
+}
+
+#[test]
+fn a_step_out_of_the_numbers_range_is_undone() {
+    // Auto scale measuring to a point that isn't a number: the drone held where it was, stopped, its scale and clip
+    // planes as they were, and flown on from there once the measure is a number again
+    let s = Settings { auto_scale: true, auto_scale_mesh: true, ..vacuum() };
+    let (mut f, mut p) = (Features::new(0.1, 1e4), Pose { position: [0.0, 0.0, 10.0], ..pose() });
+    let mut d = DroneState { velocity: [1.0, 0.0, 0.0], ..DroneState::default() };
+    let mut world = Broken(0);
+    for _ in 0..10 {
+        f.frame(&mut p, &mut d, &controls(), &s, STEP, &mut world);
+    }
+    let finite = |v: &[f64]| v.iter().all(|x| x.is_finite());
+    assert!(finite(&p.position) && p.scale.is_finite() && p.scale > 0.0, "{p:?}");
+    assert!(f.clip_start.is_finite() && f.clip_end.is_finite(), "{} {}", f.clip_start, f.clip_end);
+    assert_eq!(d.velocity, [0.0; 3], "stopped");
+    world.0 = 0;
+    d.velocity = [1.0, 0.0, 0.0];
+    let was = p.position;
+    f.frame(&mut p, &mut d, &controls(), &s, STEP, &mut world);
+    assert!(p.position[0] > was[0], "flown on: {:?} from {was:?}", p.position);
+}

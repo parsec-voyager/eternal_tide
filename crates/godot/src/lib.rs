@@ -618,6 +618,20 @@ impl ErSurfaceMap {
         GString::from(self.follow_state(&state.to_string()).err().unwrap_or_default().as_str())
     }
 
+    /// A test's (fly.gd's --replay-fly): a followed flight flown on from here, the drone this map's to fly again from the
+    /// pose and velocity followed last. Its features start over (a followed drone's are held): a step at rest first
+    /// has them measure from here, as the pilot's had from the step before, or the first step at the pilot's speed
+    /// would be made whole, no nearer the surface than its share and never stopped at it (approach_share(),
+    /// stop_at_surface(): from the last step's measure)
+    #[func]
+    fn take_flight(&mut self) {
+        self.following = false;
+        let velocity = self.drone.velocity();
+        self.drone.set_velocity([0.0; 3]);
+        self.fly_frame(&[], &BTreeMap::new(), eternal_return_core::features::STEP);
+        self.drone.set_velocity(velocity);
+    }
+
     /// The controller axis a control is mapped to (a flight stick or a feature control), -1 for none
     #[func]
     fn stick_axis(&self, stick: GString) -> i64 {

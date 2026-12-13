@@ -117,7 +117,10 @@ def main():
     behind = [r for r in flown if r["floor_behind"]]
     rates_seen = sorted({round(s.get("hz", 0)) for s in seconds if s.get("hz")})
     if len(rates_seen) > 1:
-        print(f"  THE DISPLAY'S RATE CHANGED in the flight: {rates_seen} Hz")
+        # (the headset raises it to 90 when it runs hot, and holds the app to half of that: xr.gd's watch_refresh())
+        hot = [s for s in seconds if round(s.get("hz", 0)) == 90]
+        print(f"  THE DISPLAY'S RATE CHANGED in the flight: {rates_seen} Hz; {len(hot)} s at 90, "
+              f"{sum(1 for s in hot if 40 <= s['fps'] <= 50)} of them at about 45 (the headset hot: its system held the app to half)")
     print(f"  {rows[-1]['t']:.0f} s, {states} states; frames a second: mean {sum(rates) / len(rates):.1f}, least {min(rates):.1f}, "
           f"{len(short)} of {len(flown)} s under {floor:.0f}; longest frame {max(r['worst'] for r in flown):.0f} ms; the floor behind "
           f"{len(behind)} s, the frames {rows[-1]['behind_time']:.1f} s (their finest level {rows[-1]['behind_sum'] / max(rows[-1]['t'], 1e-9):.2f} levels behind on average, {max(r['behind'] for r in flown)} at most by the seconds' samples); deepest n {max((r['n'] for r in flown if r['n'] is not None), default='-')}; most pieces "

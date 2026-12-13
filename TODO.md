@@ -148,10 +148,12 @@ twice it; all the user's to have mended before A1), most seen first:
   but the last today's), powers of phi kept, the giant levels' builds placed once a tick, the MultiMesh counts set
   only when outgrown; what's left of the main thread is in "The headset's main thread in fast dives" above. The
   Mac's decide at 1250 levels down 0.9 ms (4.4 before).
-- The headset's refresh rate: in the user's flights of 11 December it went 72 -> 90 Hz by itself in stretches of
-  15 s and more (18 of a smooth monkey's 20 minutes; Earth's 4 s), the app then at exactly half of 90. Since 12
-  December the app asks for 72 from its first second (and again on any other): three test dives stayed at 72 where
-  two had gone to 90 15 s in. The next flights' logs say whether it holds on a head (their seconds' "hz").
+- The headset's refresh rate: in the user's flights of 11 and 12 December it went 72 -> 90 Hz by itself in
+  stretches of 15 s and more (18 of a smooth monkey's 20 minutes), the app then at 45: the headset running hot. Its
+  system log (12 December, 23:21): the CPU at 92 C, "thermal state 2", the mitigation "+fps2", the display to 90 and
+  the app held to half; cooler 15 s later, back to 72 by itself. Every second at 90 in every flight was at about 45.
+  Not the app's to set (asking for 72 again does nothing): running cooler is (A1's cuts). `flight_report.py` names
+  it.
 - The smooth Darb torus's floor behind 3 to 4 s of the user's flight followed again in the headset (6 s on the
   Mac).
 - One-frame changes of a substitution map's floor in the slow dive (3 heights a second, the floor alone, the
@@ -188,11 +190,18 @@ causes, mended (12 December evening):
 The three maps the user flew that evening before the knot (the strapwork torus, the smooth Darb torus, the smooth
 monkey) logged nothing: an axis not reported yet reads NaN, and fly.gd's touched() kept those NaNs as the sticks'
 rest, so no move of them counted till the radio was found again (20:47:33; the knot's log began 4 s later). Now an
-axis reporting since counts as moved. Their glitches (the user: the floor an inch away, lens clip shrunk, the drone
-grown, "barreling towards the floor"): likely the headset's coarse depth with the clip start that small (the
-floor's levels are a fraction of a percent apart in depth; xr_depth: near 0.1 tells 1% apart nowhere past 30 km).
-Next: the user's next such flight, logged, to see the clip then; if so, the levels' depth apart widened as the
-clip start shrinks, or the clip's ratio held to what the headset tells apart.
+axis reporting since counts as moved.
+The same flight logged that night (the smooth monkey, 22:41: lens clip shrunk to 4e-5 drone meters, the drone
+grown some 10^5 times its height, flown at the floor): 268 s in, the drone stood still while its scale went from 10^5
+to 10^42 in 1.5 s, then not a number, and nothing was drawn for the flight's last 30 s. The core measured a step
+where it ended, and stop at surface then took the drone back (a sideways step across a fold of the surface, which
+the approach share doesn't hold): auto scale grew the drone by how far the step's end was, the next step was longer
+by as much, and so on, the drone held in place. Mended (12 December night): measured again from where it stopped
+(the add-on's own flight did it in that order), and a step that leaves the numbers' range undone
+(`crates/core/tests/features.rs`: the fold, the broken measure). A pilot's moment can be flown on from now:
+fly.gd's `--replay-fly`, `tests/replay_fly.gd`. Left: their glitches before it (the world 384 to 386 and back each
+tenth of a second at 266 to 268 s): the headset's coarse depth with the clip start that small, or the drone 10^5
+times its height flying 0.4 of its meters a step over a curved surface; the next logged flight says.
 
 ### [ ] A test drone not shrinking as it dives (2 of 49 runs)
 
@@ -374,7 +383,9 @@ up, at 37 to 55 frames a second (the GPU: 31 to 41 ms a frame in the flights' lo
 The view's culling stays by 3 x 3 chunks: finer chunks were measured on 11 December (3 to 5% fewer pieces for two
 to three times the draw calls) and are not done. Where the triangles are (11 December, the monkey under the headset's
 settings, 2.45 million): the floor and the plain surface 0.96, the two levels kept whole 0.63, the other frames 1.03.
-A1 is the GPU's side; fast dives in the headset are bound by its CPU (section 1).
+A1 is the GPU's side; fast dives in the headset are bound by its CPU (section 1). A cooler headset too: run hot (the
+user's long flights), it holds the app to 45 frames a second at 90 Hz till it has cooled, 18 minutes of a 20-minute
+flight on 11 December (section 1's refresh rate note).
 
 #### [ ] 1. Nothing behind the body or past the fog drawn, at any level
 
@@ -418,22 +429,6 @@ floor's side of step 4's detail by size on the screen.
 Antialiasing in the headset, a setting of its own: none on the 3D view now (each eye is drawn at 2064 x
 2208, some 25 pixels a degree; far thin lines stair-step and shimmer, which reads as grain); 2x or 4x, its cost
 measured.
-
-### [ ] The headset's display going from 72 to 90 Hz by itself
-
-The headset's display going from 72 to 90 Hz by itself: seen only lying on a table (7 December: some 35 s
-after a launch, the controllers asleep; the app then runs at 45 frames a second, and asked for 72 again the
-headset stays at 90). Not in the user's four flights of 10 December, 34 minutes on a head with the radio (no
-second over 74 frames a second). Each second of a flight's log says the display's rate now, and
-`flight_report.py` says a change: if one shows, find what holds 72 (the input mode, a hand tracking setting), or
-make 90 reachable.
-On a head too since (the user's flights of 11 December): the strapwork torus 42 of 177 s at 90, the smooth monkey
-1,064 of 1,203; the smooth Darb torus and `ico_triangles` none. Not the app falling behind (switched after 60 to 72
-frames a second as often as after fewer); at first 15 s at 90 each time and back (77 to 92 s, 137 to 152), later
-held. Asking for 72 every second (12 December) doesn't bring it back: a test dive that day went to 90 15 s in and
-stayed despite it. The app's own log says nothing of why (the test's log kept the app's lines alone). Eight test
-dives that evening with the whole system log kept: all at 72. Next: the whole log kept through the user's own flight
-(it happens most there), pulled right after.
 
 ### [ ] View Reach's slow ticks on smooth maps
 

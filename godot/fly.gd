@@ -90,6 +90,10 @@ var replayed := 0.0
 ## --replay-from=<s>: the replay begins that far into the flight (its state there followed from a standing start);
 ## --replay-hold=<s>: and stops there, the state then held (a test's: one moment of a flight looked at for a while)
 var replay_hold := 0.0
+## --replay-fly=<s>: the replay flown on from that far into the flight (a test's: tests/replay_fly.gd): there the map
+## takes the drone back from the states (take_flight()), and it flies on by this host's controls, or none, from the
+## pose and velocity followed last. A moment of the pilot's flight tried again: what the drone does from there.
+var replay_fly := -1.0
 
 
 func _ready() -> void:
@@ -117,6 +121,8 @@ func _ready() -> void:
 			replay_hold = float(argument.trim_prefix("--replay-hold="))
 		elif argument.begins_with("--replay-speed="):
 			replay_speed = float(argument.trim_prefix("--replay-speed="))
+		elif argument.begins_with("--replay-fly="):
+			replay_fly = float(argument.trim_prefix("--replay-fly="))
 		elif argument.begins_with("--replay-to="):
 			replay_to = float(argument.trim_prefix("--replay-to="))
 		elif argument.begins_with("--replay-state="):
@@ -172,6 +178,12 @@ func follow_frame(delta: float) -> void:
 		if problem != "":
 			push_error("following: %s" % problem)
 	global_transform.basis = map.camera_basis()
+	if replay_fly >= 0.0 and replayed >= replay_fly and problem == "" and map.has_method("take_flight"):
+		map.take_flight()
+		spectator = false
+		drone = true
+		replay_states.clear()
+		print("REPLAY FLY: flown from %.2f s: %s" % [replayed, map.stats()])
 
 
 func _input(event: InputEvent) -> void:

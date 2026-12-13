@@ -299,6 +299,11 @@ impl Drone {
         self.state.velocity
     }
 
+    /// The drone's velocity set (a test's: a followed flight flown on from where it was, at its speed then)
+    pub fn set_velocity(&mut self, velocity: V3) {
+        self.state.velocity = velocity;
+    }
+
     /// What the HUD's horizon is level with, from the camera shown (the add-on's get_horizon_level()), in the map's or
     /// Blender's axes: toward the selected object (target: its origin and its nearest surface point; with Horizon's
     /// Mesh the point, else the origin, a surface map's center) along auto scale's Split Axes, or with nothing selected
