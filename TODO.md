@@ -204,8 +204,16 @@ twice it; all the user's to have mended before A1), most seen first:
     best over a face's width, was off at the foot by most of the drone's height on a thick-barred copy of the map), the
     shared model anchored again at the foot when it's off there by more than a bar may be under the drone
     (`fitted()`'s `foot`), and a coarse level's box as wide as the sight on a squeezed face (it was cut again every
-    frame there, 38 a second). Ways to go on: a recording of the tick's state each frame in a ring, written out only
-    when the picture jumps (no logging's cost till then), or the frames' builder threads paused to see if it goes.
+    frame there, 38 a second). Then a recording of the floor's state each frame kept in a ring and written out when
+    the picture jumps (13 December, afternoon; taken out after): two ways it comes. Most often as a level goes from
+    supertiles to a near cut, and the next finer level's supertiles go from a rung kept 13 loops (8192 times its
+    units here) to one cut afresh: the picture changes in the next frame, though neither level's own color is the one
+    that comes or goes (a level three or four coarser's), and the map's own surface stays as it was. Re-cutting any
+    rung kept more than six loops (64 times) took it out of 7 of 8 slow dives (before: some 4 of 8), but cut 23%
+    more rungs and the floor's share of the tick went 0.65 to 0.98 ms on the Mac (some 1 ms a frame more in the
+    headset): left out, the user's call. Not the floats of the old rung's places (some 10^5 map units here, far from
+    their range). The other way: the tint going from none to a giant level's color as it goes giant (a level the
+    walk found nothing in for a few frames before).
   - The first levels' landing at a flight's start (40 to 53% in a frame some 3 s in): the built floor has it too.
 - A flight followed again isn't the flight: the user's torus and `ico_triangles` flights of 10 December ran 66.6
   and 59.3 frames a second in their own logs and 70 followed again. Their flights of 11 December on that day's
