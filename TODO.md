@@ -4,7 +4,7 @@ One list for the add-on (`eternal_tide_blender`) and the engine and Godot host (
 the top is worked on first. Nothing is parked, only lower down. The order follows what would be noticed most when
 flying, and changes as interests do. Kept current as items move.
 
-Last updated: 2026-12-12.
+Last updated: 2026-12-13.
 
 Marks: `[~]` under way, `[ ]` not started. A finished item is deleted (the user's rule, 6 December 2026: git's
 history has what was done).
@@ -40,11 +40,15 @@ Left:
 - Where it's still built: a level whose cells are too big for its face's bend (the top dozen levels of a torus
   of flat trapezoids, any smooth map's first few), and where two corners or opposite sides of a face are in
   reach at once (the top of every map).
-- A backdrop that changed color in one frame, once: `plane_2x2_triangles`, the battery's 30 s floor dive (3
-  heights a second), 6.7 s in: the part of the view behind the bars went from one level's color to the next's
-  (16% of the picture; `/tmp/er_mac_battery3` that day, gone with the folder). Not seen in two more runs. The plain
-  surface's tint is the engine's (the core it takes to hold the view), what's drawn over it the host's cuts: the
-  two may differ for a frame as the holding level changes.
+- A backdrop that changes color in one frame: `plane_2x2_triangles`, the battery's 30 s floor dive (3 heights a
+  second), 6.7 s in: the part of the view behind the bars went from one level's color to the next's (16% of the
+  picture); `torus_strapwork`'s (13 December) a few times a run, 6 to 11%: the view behind the bars dark for some
+  8 frames and back. The map's own surface under the levels is one color, the giant level's the drone is in
+  (`Giants::tint()`): its paint, or the outline's where the drone is over a giant bar's outline strip, so as the
+  strip's edge passes under the drone the whole backdrop flips where the edge would sweep across (the tint taken
+  at each change, 13 December). Since that day's color fix (the tint as bright as the level drawn) its contrast is
+  the colors' own, larger than before. A mend: a giant level's bars drawn near the foot (cut as a coarse level's are)
+  while an edge of the one the drone is in is within the sight, the tint only past that.
 - What's left in a slow dive on the Mac, 30 s with only the floor drawn: 0 to 5 changes of over 1% of the
   picture a map, the most 4 to 6% (the built floor's are as many there). Some are a cut level's outlined cells
   moving to where the drone is at a re-cut, all at once where a patch's move a cell at a time.
@@ -153,6 +157,13 @@ twice it; all the user's to have mended before A1), most seen first:
   autopilot's dive all the time (below). The user's smooth Penrose monkey flight of 11 December (20 minutes,
   some 250 levels down): a frames level behind a second or more in 110 of its 139 seconds at 72 Hz (and nearly
   all at 90), the longest 28.6 s, up to 75 levels behind; the floor behind 33 s, up to 164 builds waiting.
+  The headset battery of 13 December (its CPU and GPU held low all night, below): the floor behind 0 s in every
+  dive and every flight followed; the frames in the dives at 16 and 32 heights a second behind 0 to 4.8 s of 30, a
+  level at most two behind, 0.4 levels on average at most (the smooth Darb torus); the user's flights followed again,
+  the smooth Darb torus's of 12 December 1.7 s of 120, `ico_triangles`' of 11 December 12.9 s of 120 (7.4 in its
+  own log), `torus_strapwork`'s of 11 December 9.4 s of 120 (0.1 on 11 December): its fastest seconds, 160 levels in
+  two, up to 10 frame levels unbuilt with no build waiting (since 12 December a frames level pool grows past the
+  map's count, so finer levels are wanted than can be built at 80 levels a second).
 - The headset's tick in deep fast dives, still growing with the depth (profiled 12 December: simpleperf, the
   autopilot's dive at 32 heights a second). Mended that day: placing worlds (the giant levels keep a world a loop,
   all placed again at every loop; now kept with their exact points, and powers of two by shifts): the end of a
@@ -166,9 +177,10 @@ twice it; all the user's to have mended before A1), most seen first:
   system log (12 December, 23:21): the CPU at 92 C, "thermal state 2", the mitigation "+fps2", the display to 90 and
   the app held to half; cooler 15 s later, back to 72 by itself. Every second at 90 in every flight was at about 45.
   Not the app's to set (asking for 72 again does nothing): running cooler is (A1's cuts). `flight_report.py` names
-  it.
-- The smooth Darb torus's floor behind 3 to 4 s of the user's flight followed again in the headset (6 s on the
-  Mac).
+  it. On 13 December, charging on a table at 100%, the headset was at thermal state 1 within 6 s of a ride's start
+  and in and out of it all ride (its CPU and GPU levels 3 and 2, the GPU at 456 MHz a third of the time, where the
+  battery of 11 December ran at 4 and 5, 640 MHz): that night's frame rates in the headset are low by that much
+  (the smooth monkey of triangles' fast dive 42 frames a second, 68 on the 11th).
 - One-frame changes of a substitution map's floor in the slow dive (3 heights a second, the floor alone, the
   Mac): the smooth Darb torus 7, the most 30% of the picture; the smooth Penrose monkey 11, the most 13%; the
   Penrose plane's most 20%. With option B (battery 18): the plane 4, the most 2.3% (its own item above); the smooth
@@ -177,10 +189,24 @@ twice it; all the user's to have mended before A1), most seen first:
   (the floor's plain blue under the pattern's dark tiles); the 9 to 15% at loops were the plain surface's shade: it
   was lit by its cells' facets, and rebuilt a level finer at a loop every facet turned (unlit, they were gone). Now
   it's lit by the surface's own normals (the chart's, at each corner: `World::face_about_shaded()`): over four runs
-  each, 3 changes of over 5% where there were 6. Left: the picture all one coarse bar's color for some frames and
-  back (the smooth Darb torus once before a loop, 27% when it cleared; the Penrose torus's floor dive swings its
-  whole picture's brightness so, 0.5 to 0.1, a few times a run, on the build before the normals too), and the first
-  level's landing.
+  each, 3 changes of over 5% where there were 6. Then (13 December) the 13 to 15% steps as a level went from drawn
+  to giant: the map's own surface, tinted with that level's color, was drawn darker than the level (its color set
+  as a Godot Color, which Godot takes as sRGB; the levels' are linear): now as bright, the most after the start
+  2.6% over five such switches. Left:
+  - A coarse level drawn over the finer ones away from the foot, mid-dive, about one run in three or four (batteries
+    17 and 19: 40 to 47%; 13 December: 42%): a slab of one level's color growing over the far view for a second or
+    so as the drone comes on (the finer pattern only round the foot), gone in a frame, at no loop. In the second of
+    it, 38 near cuts of the coarse levels where a second has some 4. Seen before the curved faces' fitting too.
+    Caught once with prints (13 December, the 42% one): the coarsest level cut near (7, nearly giant) was cut again
+    every frame, a core holding its box, yet the view under the finer bars stayed dark (the backdrop's), and as the
+    level went giant the backdrop took its red in a frame. Cut every frame: a cut serves while the sight is within
+    its reach, the box's half times the face frame's shorter side, which on a skewed face falls short of the sight
+    at once. Caught again with its node's place printed: a covering core (level 13's teal) placed right at the foot,
+    6 map units under the camera, the view dark all the same. So a coarse level's covering cut isn't seen where the
+    backdrop is: next, its depth (each near cut's push is looked up among the levels placed, with 0 for one not
+    there) against the plain surface's, and what the finer levels draw over it. Caught about one run in five to ten
+    (prints at the cut and its placing: a sub_patches.rs NEAR CUT print with the face's fit, base and place).
+  - The first fine level's landing, just past the test's first 3 s (40 to 53% in a frame).
 - A flight followed again isn't the flight: the user's torus and `ico_triangles` flights of 10 December ran 66.6
   and 59.3 frames a second in their own logs and 70 followed again. Their flights of 11 December on that day's
   build: at 72 Hz `ico_triangles` 64.1 (66.7 in its first 100 levels, 50 to 51 diving 100 to 800 down: the places
@@ -293,8 +319,9 @@ regular piece, taking the trees' lock some ten times, six threads at it; each th
 walks ended on, and a point inside one is on it with no walk (the same leaf, the same numbers). The user's Darb
 flight followed again on the Mac: builds over 0.3 s, 35 to 45 in 75 s and up to 2 s before, 12 to 14 and up to
 0.8 s; the frames' finest level behind 1.6 and 2.4 of 75 s (7 to 8 before, 19 to 20 on 9 December), the floor
-behind 1 s for 3 to 5. Left: the same flight followed in the headset (25 s behind of 72 at first, 15 with the
-early builds; not measured since), whose cores are a third as fast.
+behind 1 s for 3 to 5. In the headset (13 December, the headset hot and unboosted most of each ride): that flight's
+frames' finest level behind 3.6 of 76 s (25 at first, 15 with the early builds), 0.06 levels on average and 2 at
+most, the floor 1 s; the user's Darb flight of 12 December 4.1 of 219 s (3.6 in its own log), the floor 0.
 
 ### [ ] The spectator view tried in the user's VJ software
 
