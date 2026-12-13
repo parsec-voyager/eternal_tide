@@ -81,6 +81,7 @@ fn settings(s: &Value, sight: f64, fade_steps: f64, fade_grain: f64) -> Settings
         fade: floats(&s["fade"]),
         fade_grain,
         fade_steps,
+        near: 0.0,
     }
 }
 

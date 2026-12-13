@@ -44,6 +44,14 @@ pub struct Drone {
     /// What orbit turns the drone about, while its switch is on with something selected (the selected object's
     /// origin as the host measures it; world units): the HUD's Orbit Pivot marker
     pivot: Option<V3>,
+    /// While the host's panel has the controller (hold_controls()): the flight sticks' commands as they were when it
+    /// took them, worked out then by the settings then (None till the first frame held), the drone flown by them and
+    /// every feature control at rest. The user's, 12 December 2026: the panel held the raw sticks and read them anew
+    /// each frame by the settings as they were being changed, and a control held as the panel opened went on (a lens
+    /// clip pushed out to 23 billion units on the smooth knot); "i dont want the changed controls to apply until you
+    /// exit the ui"
+    holding: bool,
+    held: Option<Commands>,
 }
 
 impl Default for Drone {
@@ -73,6 +81,18 @@ impl Drone {
             scene_clip_end: clip[1],
             camera_scale: 1.0,
             pivot: None,
+            holding: false,
+            held: None,
+        }
+    }
+
+    /// The controls held (the host's panel has the controller) or given back: held, the flight sticks fly on as they
+    /// are at the next frame, by the settings then, whatever the axes or the settings after, and every feature
+    /// control rests; given back, the controller's own again, by the settings then.
+    pub fn hold_controls(&mut self, on: bool) {
+        self.holding = on;
+        if !on {
+            self.held = None;
         }
     }
 
@@ -126,11 +146,20 @@ impl Drone {
         if let Some(thrust) = overrides("thrust") {
             commands.thrust = if three_d { thrust } else { thrust.max(0.0) };
         }
+        // (held: as they were at the first frame held, by the settings then)
+        if self.holding {
+            commands = *self.held.get_or_insert(commands);
+        }
+        let holding = self.holding;
         let position = |name: &str| -> Option<f64> {
             let (_, c) = flight.controls.iter().find(|(n, _)| n == name)?;
             Some(control_position(raw(name, c.axis, c.invert, c.one_way), c.invert, c.one_way, c.centered, c.deadzone))
         };
         let control = |name: &str| -> f64 {
+            // (at rest while held)
+            if holding {
+                return 1.0;
+            }
             let Some((_, c)) = flight.controls.iter().find(|(n, _)| n == name) else { return 1.0 };
             convert_control(
                 raw(name, c.axis, c.invert, c.one_way),
@@ -160,7 +189,7 @@ impl Drone {
             zoom: control("zoom"),
             lens_clip: control("lens_clip"),
             brake: control("brake"),
-            orbit: position("orbit").unwrap_or(0.0),
+            orbit: if holding { 0.0 } else { position("orbit").unwrap_or(0.0) },
         };
         let (level, limit) = flight_mode_params(s);
         let f = features;

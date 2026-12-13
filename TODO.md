@@ -171,6 +171,23 @@ twice it; all the user's to have mended before A1), most seen first:
   build: at 72 Hz `ico_triangles` 64.1 (66.7 in its first 100 levels, 50 to 51 diving 100 to 800 down: the places
   above), the torus 65.4; at 90 Hz 45. Their next flights, at 72 Hz with the places mended, say what's left.
 
+### [~] The panel holding the radio's controls, and lens clip pushed far out
+
+The user's smooth knot flight of 12 December: at 108 s the map was let go (auto scale off) and the clip went from
+0.8-40,000 to 460,000-23 billion units in 5 s, the drone's scale unchanged; the floor drew every level from the drone's
+size to the sight, 36 of them, 57 million triangles a frame, 7.5 frames a second till the flight was ended. Two
+causes, mended (12 December evening):
+- The panel, while it has the radio, kept its raw sticks and read them anew each frame by the settings being changed,
+  and a feature control held as it opened (lens clip) went on (the user: "i dont want the changed controls to apply
+  until you exit the ui"). Now `Drone::hold_controls()`: the flight sticks' commands as they were, by the settings
+  then, every feature control at rest, given back as the panel lets the radio go (fly.gd; each host's
+  hold_controls(); `crates/flight/tests/hold_controls.rs`). Waits on the user's flight to confirm.
+- The floor and the frames went by the drone's height with the clip start far beyond it: now by the nearest the view
+  draws (tick::Settings::near, the host's `nearest`, the frames' `h`): the knot flight followed again on the Mac, 7.5
+  to some 40 frames a second there, 57 to 5 million triangles (what's left: step 4b of A1).
+Open: three maps the user flew that evening (the strapwork torus, the smooth Darb torus, the smooth monkey) have no
+flight log; asked whether they were flown or only looked at.
+
 ### [ ] A test drone not shrinking as it dives (2 of 49 runs)
 
 Seen 12 December in `tools/mac_battery.sh` (`plane_penrose_frames`' floor dive, `torus_penrose_frames`' faster
@@ -380,6 +397,15 @@ Levels kept whole go (a special case for the user's frames vanishing far off, 7 
 level's pieces stand till they're a pixel or in the fog), and with them the split between the instanced levels and
 the giant ones, and the settings Whole Frame Levels, Most Pieces and Detail, one setting in their place (the size
 on the screen under which a piece is a box or not drawn). Then that setting as fine as 72 frames a second allows.
+
+#### [ ] 4b. The floor's patches cut finer only near the foot
+
+A patch level's bars are cut into parts by the nearest the view draws (the drone's height, or the clip start pushed
+out), every cell alike: the cells far from the foot cut as finely as the one under it. The user's smooth knot flight
+of 12 December with lens clip pushed out (clip start 460,000 units): even with the parts going by the clip start, the
+coarse patches (cells of a million to 170 million units, 12 cells out) were cut up to 256 ways, 5 million triangles
+(the map's usual 0.3 to 0.5). Each cell's parts by its own distance from the eye, as the near cuts already are: the
+floor's side of step 4's detail by size on the screen.
 
 #### [ ] 5. Antialiasing in the headset
 

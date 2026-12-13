@@ -60,7 +60,7 @@ fn a_start_is_the_hosts_and_a_finished_build_is_taken_in() {
         height: -0.25,
         foot: [0.5, 0.5, 0.0],
     };
-    let settings = Settings { focal: 1000.0, bar: 0.01, outline: 1.0, radius: 12.0, min_bar_px: 0.3, sight: 100.0, fade: vec![], fade_grain: 32.0, fade_steps: 8.0 };
+    let settings = Settings { focal: 1000.0, bar: 0.01, outline: 1.0, radius: 12.0, min_bar_px: 0.3, sight: 100.0, fade: vec![], fade_grain: 32.0, fade_steps: 8.0, near: 0.0 };
     let tunables = Tunables {
         fade_steps: 8.0,
         fade_grain: 32.0,

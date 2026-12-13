@@ -381,6 +381,7 @@ pub(crate) fn tick_settings(settings: &Bound<'_, PyAny>) -> PyResult<tick::Setti
         fade: settings.get_item(6)?.extract()?,
         fade_grain: g(7)?,
         fade_steps: g(8)?,
+        near: 0.0,
     })
 }
 

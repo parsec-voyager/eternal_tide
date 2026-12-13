@@ -92,6 +92,12 @@ pub struct Settings {
     pub radius: f64,
     pub min_bar_px: f64,
     pub sight: f64,
+    /// How near the view draws anything (map units: the camera's clip start; 0: as near as the drone's height): the
+    /// finest level wanted is the one whose bars are min_bar_px there or at the height, whichever is further. Lens clip
+    /// pushed out (its start and end together), every level finer was cut away by the clip start, and drawn: the
+    /// user's smooth knot flight of 12 December, clip start 460,000 units over a floor 8 under the drone, 36 levels of
+    /// patches and 57 million triangles a frame, 7.5 frames a second.
+    pub near: f64,
     pub fade: Vec<f64>,
     pub fade_grain: f64,
     pub fade_steps: f64,
@@ -176,7 +182,8 @@ pub fn measure<'a>(
     let px0 = settings.focal * settings.bar * tile0 / height;
     let strip = settings.outline * settings.bar;
     let log_level = |x: f64| py_max(x, 1e-300).ln() / shrink.log_loop();
-    let finest = 0.max(r + log_level(px0 / settings.min_bar_px).ceil() as i64);
+    let near_px = px0 * height / height.max(settings.near);
+    let finest = 0.max(r + log_level(near_px / settings.min_bar_px).ceil() as i64);
     let plain = finest.min(0.max(r + log_level(settings.radius * tile0 / settings.sight).ceil() as i64));
     let drawable = plain.min(0.max(r + log_level(tile0 / (GIANT * settings.sight)).ceil() as i64));
     let speed = (velocity[0] * velocity[0] + velocity[1] * velocity[1] + velocity[2] * velocity[2]).sqrt();

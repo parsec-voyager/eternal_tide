@@ -1133,6 +1133,14 @@ fn cell_mesh(shape: &Value, which: usize) -> Result<Gd<ArrayMesh>, String> {
 
 #[godot_api]
 impl ErFractal {
+    /// The controller's controls held while the panel has it (fly.gd: on as it takes the radio, off as it gives it
+    /// back): the drone flies on by the flight sticks as they were then, by the settings then, every feature control
+    /// at rest, and changes made meanwhile apply to the controls once they're given back (Drone::hold_controls())
+    #[func]
+    fn hold_controls(&mut self, on: bool) {
+        self.drone.hold_controls(on);
+    }
+
     /// The drone flown for dt by the controller's raw axes and the keyboard's overrides (ErSurfaceMap.fly_controls())
     #[func]
     fn fly_controls(&mut self, axes: PackedFloat64Array, keys: VarDictionary, dt: f64) {

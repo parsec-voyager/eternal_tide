@@ -577,6 +577,14 @@ impl ErSurfaceMap {
         self.fly_spent = began.elapsed().as_secs_f64();
     }
 
+    /// The controller's controls held while the panel has it (fly.gd: on as it takes the radio, off as it gives it
+    /// back): the drone flies on by the flight sticks as they were then, by the settings then, every feature control
+    /// at rest, and changes made meanwhile apply to the controls once they're given back (Drone::hold_controls())
+    #[func]
+    fn hold_controls(&mut self, on: bool) {
+        self.drone.hold_controls(on);
+    }
+
     /// The drone flown for dt by the controller's raw axes and the keyboard's overrides (a control's name to its
     /// effect, -1 to 1, one-way ones 0 to 1: the scene's inverts don't apply to them): drone::Drone::frame(), auto
     /// scale measuring to the surface below
@@ -1465,6 +1473,11 @@ impl ErSurfaceMap {
         self.under = under.unwrap_or(self.under);
         self.part(0, part);
         self.height = (found.height.abs() * map.rho).max(1e-300);
+        // (the nearest the view draws anything: the drone's height over the surface, or the camera's clip start if
+        // that's further, lens clip pushed out: the floor's detail goes by it, its parts no finer than there needs.
+        // Pushed out on the smooth knot (12 December), the patches' bars were cut 256 ways for a drone 8 units up while
+        // nothing nearer than 460,000 was drawn: 57 million triangles a frame)
+        let nearest = self.height.max(self.drone.features.clip_start);
         if !self.started {
             // The drone sized at the first point below: DRONE_HEIGHT of its meters over the surface
             self.drone =
@@ -1486,6 +1499,9 @@ impl ErSurfaceMap {
             fade: s.fade.clone(),
             fade_grain: map.fade_grain,
             fade_steps: map.fade_steps,
+            // (nothing nearer than the clip start is drawn: the finest level wanted is fine enough there, not under
+            // the drone)
+            near: self.drone.features.clip_start,
         };
         let at = cell_floor::Map {
             text: &text,
@@ -1583,7 +1599,7 @@ impl ErSurfaceMap {
                                 on.iter().all(|&g| lattices[g].room >= radius + spare && lattices[g].bend * (radius + spare).powi(2) <= allowed((radius + spare) * cell))
                             };
                             if fits(1.0) {
-                                let split = (cell / (PATCH_PIECE * self.height)).log2().ceil().clamp(0.0, 8.0) as u32;
+                                let split = (cell / (PATCH_PIECE * nearest)).log2().ceil().clamp(0.0, 8.0) as u32;
                                 for &g in &on {
                                     let lattice = lattices[g];
                                     let clip = lattice.sides.iter().any(|&side| side < radius + 2.0).then_some(lattice.sides);
@@ -1609,7 +1625,7 @@ impl ErSurfaceMap {
                                 let (mut held, mut drawn) = (true, false);
                                 for &g in &on {
                                     let ground = &grounds[g];
-                                    if let Some(cover) = patches.near(&map, &today, d, ground.face, ground.sides, &lattices[g], ground.place, half, sight, self.height) {
+                                    if let Some(cover) = patches.near(&map, &today, d, ground.face, ground.sides, &lattices[g], ground.place, half, sight, nearest) {
                                         near_levels.push((d, ground.face));
                                         held &= cover;
                                         drawn = true;
@@ -1643,7 +1659,7 @@ impl ErSurfaceMap {
             // (how far a level's outlines reach from the drone, if the drone is that near: a build's)
             let measured = self.floor.measured().cloned();
             let outlines = |d: i64| measured.as_ref().map(|m| m.outline_within(d)).filter(|&within| height < within);
-            match map.asked(|| subs.tick(&map, of, &sub.here, &found, &kept, &today, &decided.wanted, foot_place, sight, height, full, &outlines)) {
+            match map.asked(|| subs.tick(&map, of, &sub.here, &found, &kept, &today, &decided.wanted, foot_place, sight, height, nearest, full, &outlines)) {
                 Ok(drawn) => {
                     unbuilt.extend(drawn.unbuilt.iter().copied());
                     if left_why.is_empty() {
@@ -1902,7 +1918,7 @@ impl ErSurfaceMap {
                     .collect();
                 let (here_levels, height) = (self.levels, self.height);
                 let today = patches::Today { world: &world, levels: here_levels, place: &|other, levels| map.place(&world, here_levels, other, levels).ok() };
-                subs.place(&mut self.base_mut(), &map, &today, camera, foot_place, height, &placed, &material);
+                subs.place(&mut self.base_mut(), &map, &today, camera, foot_place, height, nearest, &placed, &material);
             }
             self.sub_patches = subs;
             self.part(7, part);
@@ -2045,7 +2061,8 @@ impl ErSurfaceMap {
                 levels: self.levels,
                 camera,
                 forward: self.drone.view(self.live.flight.as_ref().ok()),
-                h: self.height,
+                // (the nearest the view draws anything: the frames' detail goes by it as the floor's does)
+                h: nearest,
                 clip_end,
                 detail: self.detail,
                 reach: self.view_reach,

@@ -377,7 +377,7 @@ impl SubPatches {
     #[allow(clippy::too_many_arguments)]
     pub fn tick(
         &mut self, map: &Map, of: &levels::Map, here: &Here, below: &Below, kept: &Levels, today: &Today, wanted: &[(i64, f64, bool)], foot: V3,
-        sight: f64, height: f64, full: f64, outlines: &dyn Fn(i64) -> Option<f64>,
+        sight: f64, height: f64, near: f64, full: f64, outlines: &dyn Fn(i64) -> Option<f64>,
     ) -> Result<Drawn, Stop> {
         // (what a bar may stray from the surface, of its distance: the map's)
         let flatness = map.constants.measures[0];
@@ -448,7 +448,7 @@ impl SubPatches {
                 let out_to = (radius + tile) / grown;
                 // (a face whose curve is the surface's own, a flat chart's, is drawn bent as it is: none strays)
                 let stray = kept_rung.rung.faces.iter().filter(|face| !face.exact).map(|face| face.bend * out_to * out_to).fold(0.0, f64::max);
-                let allowed = crate::PATCH_FLAT * flatness * ((radius + tile) * u).max(height);
+                let allowed = crate::PATCH_FLAT * flatness * ((radius + tile) * u).max(near);
                 if stray > allowed {
                     if out.why.is_empty() {
                         out.why = format!(" ({d}: bent {stray:.2e} of {allowed:.2e})");
@@ -465,7 +465,7 @@ impl SubPatches {
             // is flat enough out to the box's corner
             let corner = radius * std::f64::consts::SQRT_2;
             let stray = kept_rung.rung.faces.iter().filter(|face| !face.exact).map(|face| face.bend * corner * corner).fold(0.0, f64::max);
-            let allowed = crate::PATCH_FLAT * flatness * (corner * u).max(height);
+            let allowed = crate::PATCH_FLAT * flatness * (corner * u).max(near);
             if stray > allowed {
                 if out.why.is_empty() {
                     out.why = format!(" ({d}: bent {stray:.2e} of {allowed:.2e} cut near)");
@@ -478,7 +478,7 @@ impl SubPatches {
                 let serves = self.near.get(&key).is_some_and(|cut| {
                     placed_in(today, &cut.world, cut.levels).is_some_and(|(o, s)| {
                         let apart = norm([0, 1, 2].map(|a| o[a] + s * cut.foot[a] - foot[a]));
-                        ((apart + sight) / (s * cut.reach)).max((s * cut.fine).max(apart) / (NEAR_COARSE * height)) <= 1.0
+                        ((apart + sight) / (s * cut.reach)).max((s * cut.fine).max(apart) / (NEAR_COARSE * near)) <= 1.0
                     })
                 });
                 if !serves {
@@ -487,7 +487,7 @@ impl SubPatches {
                     let at = sub_ground::from_root(face, there);
                     let began = std::time::Instant::now();
                     // (finer by the level's number, so levels cut in one tick don't wear out in one)
-                    let fine_units = NEAR_FINE * height / (1u32 << d.rem_euclid(4)) as f64;
+                    let fine_units = NEAR_FINE * near / (1u32 << d.rem_euclid(4)) as f64;
                     // (outlined where the drone is within its outlines' reach of a tile, as the supertiles and a build)
                     let reach = outlines(d).map_or(-1.0, |w| w / u);
                     let found = sub_ground::near(rule, &kept_rung.rung, face, floor.drawing.outlined(), floor.drawing.cores(), reach, height / u, at, radius, fine_units / u);
@@ -559,7 +559,7 @@ impl SubPatches {
     /// cut's node placed (`material` makes one: the built levels' material); the rest let go.
     #[allow(clippy::too_many_arguments)]
     pub fn place(
-        &mut self, parent: &mut Node3D, map: &Map, today: &Today, camera: V3, foot: V3, height: f64, placed: &[Placed],
+        &mut self, parent: &mut Node3D, map: &Map, today: &Today, camera: V3, foot: V3, height: f64, near: f64, placed: &[Placed],
         material: &dyn Fn() -> Gd<ShaderMaterial>,
     ) {
         self.triangles = 0;
@@ -592,7 +592,7 @@ impl SubPatches {
                 let Some((offset, scale)) = placed_in(today, &kept_rung.world, kept_rung.levels) else { continue };
                 let number = kept_rung.number;
                 let there = [0, 1, 2].map(|a| (foot[a] - offset[a]) / scale);
-                let split = (u * tile / (PIECE * height)).log2().ceil().clamp(0.0, 8.0) as u32;
+                let split = (u * tile / (PIECE * near)).log2().ceil().clamp(0.0, 8.0) as u32;
                 let (faces, tiles, rel) = (kept_rung.rung.faces.clone(), Arc::clone(&kept_rung.rung.level.tiles), Arc::clone(&kept_rung.rung.level.rel));
                 for face in &faces {
                     // The node: at the surface where the foot was when its instances were written (the rung's level

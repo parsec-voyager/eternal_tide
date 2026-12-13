@@ -57,6 +57,10 @@ var radio_rests := false
 ## commanding, gamepad.gd's): what the flight goes on with while the panel has the controller
 var kept_axes := PackedFloat64Array()
 var commanding := false
+## The map whose controls are held while the panel has the radio (its hold_controls(): the drone flies on by the flight
+## sticks as they were, every feature control at rest, a setting changed meanwhile applied once the panel gives the
+## radio back): the map then, or null
+var held_on: Object = null
 var shown_sticks := []
 var flown := 0.0
 var printed := 0.0
@@ -297,6 +301,15 @@ func _process(delta: float) -> void:
 		var effects := keys()
 		if not handled:
 			handled = touched(axes, effects)
+		# (held while the panel has the radio, a map chosen in it meanwhile too; given back as it does)
+		var hold: bool = radio_rests and map.has_method("hold_controls")
+		if hold and held_on != map:
+			map.hold_controls(true)
+			held_on = map
+		elif not hold and held_on != null:
+			if is_instance_valid(held_on):
+				held_on.hold_controls(false)
+			held_on = null
 		map.fly_controls(axes, effects, delta)
 		global_transform.basis = map.camera_basis()
 		if autopilot > 0.0:

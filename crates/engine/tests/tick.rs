@@ -13,7 +13,7 @@ fn cube() -> Mesh {
 }
 
 fn settings() -> Settings {
-    Settings { focal: 1000.0, bar: 0.01, outline: 1.0, radius: 12.0, min_bar_px: 0.3, sight: 100.0, fade: vec![], fade_grain: 32.0, fade_steps: 8.0 }
+    Settings { focal: 1000.0, bar: 0.01, outline: 1.0, radius: 12.0, min_bar_px: 0.3, sight: 100.0, fade: vec![], fade_grain: 32.0, fade_steps: 8.0, near: 0.0 }
 }
 
 #[test]
