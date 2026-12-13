@@ -95,7 +95,16 @@ Left:
   pattern before the speed work, 3 of 744 and 6 of 774 after (a pass, near its limit; one frame blank). Not builds:
   in such a dive every level is drawn with none (the stats' "0 built"); what goes thin is not yet looked at.
 - A face across a side on a curved map is drawn by its own frame at its root (a smooth face past the patches'
-  flatness is built as before: the smooth monkey's coarse levels, the smooth Darb torus's).
+  flatness is built as before: the smooth monkey's coarse levels, the smooth Darb torus's, the Penrose torus's 0 to
+  11 of 36: "bent 1.29e3 of 2.68e1"). Those builds land late, and a coarse level is missing for frames meanwhile
+  (12 December: the Penrose torus's floor dive, the view's gaps black where a coarse level's tiles should be, then
+  filled as three builds land: half the picture in a frame). The plan, each step checked by the battery:
+  1. Supertiles on a bent face placed each by its own frame (the chart's derivatives at its middle, asked of the
+     chart for all of a node's at once when it's written): the bend then counts over a supertile (some 4 level
+     units: Penrose's j is 3) and not the level's radius.
+  2. A coarse level's cut near the foot on a bent face: its corners put on the surface through the chart (the
+     builds' way), the cut made off the main thread as a build is but small (a box round the foot), the last one
+     drawn till the next lands.
 - Blender's floor is built as before (its frame rate is parked, as for the cells maps).
 
 ### [~] The headset's main thread in fast dives
@@ -386,6 +395,12 @@ headset stays at 90). Not in the user's four flights of 10 December, 34 minutes 
 second over 74 frames a second). Each second of a flight's log says the display's rate now, and
 `flight_report.py` says a change: if one shows, find what holds 72 (the input mode, a hand tracking setting), or
 make 90 reachable.
+On a head too since (the user's flights of 11 December): the strapwork torus 42 of 177 s at 90, the smooth monkey
+1,064 of 1,203; the smooth Darb torus and `ico_triangles` none. Not the app falling behind (switched after 60 to 72
+frames a second as often as after fewer); at first 15 s at 90 each time and back (77 to 92 s, 137 to 152), later
+held. Asking for 72 every second (12 December) doesn't bring it back: a test dive that day went to 90 15 s in and
+stayed despite it. The app's own log says nothing of why: next, a few dives with the whole system log kept (the
+runtime's and compositor's lines, not the app's alone) to see what sets it.
 
 ### [ ] View Reach's slow ticks on smooth maps
 
