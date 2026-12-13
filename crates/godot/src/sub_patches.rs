@@ -188,6 +188,8 @@ struct NearCut {
     node: Option<Gd<MeshInstance3D>>,
     fresh: bool,
     used: bool,
+    /// The face's model it was cut by (its corners the model's, from its foot)
+    model: RungFace,
 }
 
 /// What a tick draws with no builds: the levels as supertiles and those cut near (each a face), the levels not to be
@@ -243,6 +245,8 @@ pub struct SubPatches {
     placed_last: BTreeMap<i64, (f64, f64, f64)>,
     /// Each level's share of its colors as drawn, eased toward the floor's over FADE_FRAMES frames
     faded: BTreeMap<i64, f64>,
+    /// The face the drone is over this tick (the point below's)
+    over: i64,
     /// The sight and the drone's height the last tick had (map units: --sub-debug)
     sight_last: (f64, f64),
     /// Each level's unit (map units) in the world of so many levels (a rule's shrink to a level's power is worked out
@@ -524,8 +528,11 @@ impl SubPatches {
         // How far a rung's faces stray from their models out to `reach` round the foot (level units of the rung's
         // level; the faces whose own part comes that near), in today's map units (`scale`: the rung's world's units
         // in today's): each smooth face's fitted where the floor is (sub_ground::fitted()), and no further off at the
-        // foot than a bar may stray at the nearest it's seen from (the drone's height, or the clip start's)
+        // foot than a bar may stray at the nearest it's seen from (the drone's height, or the clip start's): the face
+        // the drone is over held to the point below (`there`, the foot in the rung's world)
         let foot_off = crate::PATCH_FLAT * flatness * near;
+        let over = below.face as i64;
+        self.over = over;
         let stray_of = |kept_rung: &mut KeptRung, there: V3, reach: f64, scale: f64| -> Result<f64, Stop> {
             let Rung { level, faces } = &mut kept_rung.rung;
             let mut most = 0.0f64;
@@ -535,7 +542,8 @@ impl SubPatches {
                 if (at[0] - on[0]).hypot(at[1] - on[1]) > reach {
                     continue;
                 }
-                most = most.max(scale * sub_ground::fitted(of, level, face, at, reach, foot_off / scale)?);
+                let point = (face.face == over).then_some(there);
+                most = most.max(scale * sub_ground::fitted(of, level, face, at, reach, foot_off / scale, point)?);
             }
             Ok(most)
         };
@@ -620,7 +628,7 @@ impl SubPatches {
                     let table = map.level_colors(d);
                     // (each corner on the surface as it is at the foot to its second order, from the foot's place there,
                     // its normal the surface's at it: sub_ground::local())
-                    let model = sub_ground::local(of, &kept_rung.rung.level, face, at)?;
+                    let model = sub_ground::local(of, &kept_rung.rung.level, face, at, (face.face == over).then_some(there))?;
                     let base = model.surface_at(at);
                     let mut mesh = MeshBuilder::default();
                     let mut c = 0;
@@ -657,6 +665,7 @@ impl SubPatches {
                         node,
                         fresh: true,
                         used: false,
+                        model,
                     };
                     self.near.insert(key, cut);
                 }
@@ -942,7 +951,23 @@ impl SubPatches {
             if let Some(material) = node.get_material_override() {
                 material.cast::<ShaderMaterial>().set_shader_parameter("push", &pushes.get(d).copied().unwrap_or(0.0).to_variant());
             }
-            let at = placed_in(today, &cut.world, cut.levels).map(|(o, s)| ([0, 1, 2].map(|a| (o[a] + s * cut.foot[a] - camera[a]) as f32), s as f32));
+            // (held to the point below where the drone is over its face: moved by what its model is off there. Taken
+            // at its own foot, the model's tangents are its chart's to some five digits, and a cut kept while the drone
+            // flies NEAR_COARSE heights on was off under it by that tilt times how far: a coarse level drawn over the
+            // finer ones round the drone, its color over the view till it was cut again (the smooth Darb torus's slow
+            // dive, 13 December 2026: 0.08 to 0.13% of the height in front, at a tilt of 1 to 7 in 100,000). Off
+            // that tilt elsewhere, a share of the distance a fifth of the step the levels are pushed apart by.)
+            let placed = placed_in(today, &cut.world, cut.levels);
+            let held = match placed {
+                Some((o, s)) if cut.model.face == self.over => {
+                    let there = [0, 1, 2].map(|a| (foot[a] - o[a]) / s);
+                    let on = cut.model.surface_at(sub_ground::from_root(&cut.model, there));
+                    [0, 1, 2].map(|a| o[a] + s * (cut.model.place[a] + on[a]) - foot[a])
+                }
+                _ => [0.0; 3],
+            };
+            let held = if held.iter().all(|x| x.is_finite()) { held } else { [0.0; 3] };
+            let at = placed.map(|(o, s)| ([0, 1, 2].map(|a| (o[a] + s * cut.foot[a] - held[a] - camera[a]) as f32), s as f32));
             match at.filter(|(at, s)| at.iter().all(|x| x.is_finite()) && s.is_finite()) {
                 Some((at, s)) => {
                     node.set_position(Vector3::new(at[0], at[1], at[2]));

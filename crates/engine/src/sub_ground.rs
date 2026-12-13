@@ -136,7 +136,8 @@ pub struct Fit {
     pub stray: f64,
 }
 
-/// A face's level unit in its parameters (`small`) under which its model stays its root's: the chart's points a
+/// A face's level unit in its parameters (`small`) under which its model stays its root's (held to the point below
+/// where the drone is over it: pin()): the chart's points a
 /// level apart there are too few of a float's digits apart to measure a stray by, and so small a part of a smooth
 /// surface bends less than a float's last digit across a level's radius
 pub const FIT_LEAST: f64 = 1e-6;
@@ -322,15 +323,50 @@ pub fn from_root(face: &RungFace, point: V3) -> [f64; 2] {
 /// went), or under the map's own surface and not seen at all (13 December 2026: its model 1.1 to 2.2 map units off
 /// at the foot, the drone 4 to 5 over it, the stray it reported nothing: measured at a reach a face across, scaled by
 /// the foot's distance over that).
-pub fn fitted(map: &levels::Map, level: &Kept, face: &mut RungFace, at: [f64; 2], reach: f64, foot: f64) -> Result<f64, Stop> {
+///
+/// The face the drone is over is then held to the point below itself (`below`: map units of the rung's world; None
+/// on every other face): pin().
+#[allow(clippy::too_many_arguments)]
+pub fn fitted(map: &levels::Map, level: &Kept, face: &mut RungFace, at: [f64; 2], reach: f64, foot: f64, below: Option<V3>) -> Result<f64, Stop> {
     if face.exact {
         return Ok(0.0);
     }
     let small = map.rule.shrink_float(level.d, 0);
-    let Some((_, ur, vr)) = level.roots.get(&face.face).and_then(|root| root.placed) else { return Ok(face.bend * reach * reach) };
-    let frames = &map.faces.frames;
-    let skew = (frames.ev_x[face.face as usize], frames.ev_y[face.face as usize]);
-    fit_face(map.chart, skew, (ur, vr), level.scale, small, face, at, reach, foot)
+    let stray = match level.roots.get(&face.face).and_then(|root| root.placed) {
+        Some((_, ur, vr)) => {
+            let frames = &map.faces.frames;
+            let skew = (frames.ev_x[face.face as usize], frames.ev_y[face.face as usize]);
+            fit_face(map.chart, skew, (ur, vr), level.scale, small, face, at, reach, foot)?
+        }
+        None => face.bend * reach * reach,
+    };
+    if let Some(point) = below {
+        pin(face, at, point, foot);
+    }
+    Ok(stray)
+}
+
+/// A face's model held to the point below the drone (`point`: map units of the rung's world, on this face; `at` its
+/// place on the face as the model has it, level units from the root): where the model is off it by more than `foot`,
+/// taken again about `at`, its tangents and curve its own there and its point the point below's (true if it was moved).
+/// Measured, not estimated: the point below is the surface under the drone, what the finer levels are drawn by. A
+/// chart's derivatives are some eight digits short of the surface's, and a model taken at a root was off where the
+/// drone was by that share of how far the root is: a coarse level deep in a dive has its root some hundred thousand of
+/// the drone's heights off, so it was off by thousandths of the height under the drone, past the step the levels are
+/// pushed apart by, and more each loop as the drone came down. It was drawn over every finer level, its color over
+/// the view for a second, gone as the level's drawing changed (the smooth Darb torus's slow dive, the slab of 12 and
+/// 13 December 2026: a level 8's model 0.02% of the height off at the foot growing to 1.4% over 40 frames).
+pub fn pin(face: &mut RungFace, at: [f64; 2], point: V3, foot: f64) -> bool {
+    let want: V3 = std::array::from_fn(|k| point[k] - face.place[k]);
+    let model = face.surface_at(at);
+    let off = (0..3).map(|k| (model[k] - want[k]).powi(2)).sum::<f64>().sqrt();
+    if off.is_nan() || off <= foot {
+        return false;
+    }
+    face.frame = face.tangents_at(at);
+    face.about = at;
+    face.base = want;
+    true
 }
 
 /// fitted()'s fit, given the chart, the face's skew (ex, ey), its root's parameters, the level's map units a level unit
@@ -339,8 +375,8 @@ pub fn fitted(map: &levels::Map, level: &Kept, face: &mut RungFace, at: [f64; 2]
 pub fn fit_face(
     chart: &Chart, (ex, ey): (f64, f64), (ur, vr): (f64, f64), scale: f64, small: f64, face: &mut RungFace, at: [f64; 2], reach: f64, foot: f64,
 ) -> Result<f64, Stop> {
-    // (a level unit too small a part of the face to measure: its root's, which is the surface to a float's last digit
-    // as far as the drone is from it)
+    // (a level unit too small a part of the face to measure by the chart's points: its root's, held to the point below
+    // where the drone is over it, fitted()'s pin())
     if small < FIT_LEAST {
         return Ok(face.bend * reach * reach);
     }
@@ -452,19 +488,26 @@ fn drift(a: &[V3; 3], b: &[V3; 3]) -> f64 {
 /// the surface to its third order, so across a box round the foot a coarse level's face is many times wider than it
 /// strays by a share of the distance a bar may; the face's own model, a fit best over a reach a face across, was off
 /// at the foot by most of the drone's height. The face as it is where its chart can't say more (a flat chart's, its
-/// model exact; a level unit under FIT_LEAST of its parameters; its root not placed).
-pub fn local(map: &levels::Map, level: &Kept, face: &RungFace, at: [f64; 2]) -> Result<RungFace, Stop> {
+/// model exact; a level unit under FIT_LEAST of its parameters; its root not placed). On the face the drone is over,
+/// its point there the point below's (`below`: map units of the rung's world), as pin() holds it.
+pub fn local(map: &levels::Map, level: &Kept, face: &RungFace, at: [f64; 2], below: Option<V3>) -> Result<RungFace, Stop> {
     let mut local = face.clone();
-    let small = map.rule.shrink_float(level.d, 0);
-    let Some((_, ur, vr)) = level.roots.get(&face.face).and_then(|root| root.placed) else { return Ok(local) };
-    if face.exact || small < FIT_LEAST {
+    if face.exact {
         return Ok(local);
     }
-    let frames = &map.faces.frames;
-    let skew = (frames.ev_x[face.face as usize], frames.ev_y[face.face as usize]);
+    let small = map.rule.shrink_float(level.d, 0);
     let on = face.on_face(at);
-    anchor(map.chart, skew, (ur, vr), level.scale, small, &mut local, on, true)?;
-    local.fit = None;
+    if small >= FIT_LEAST
+        && let Some((_, ur, vr)) = level.roots.get(&face.face).and_then(|root| root.placed)
+    {
+        let frames = &map.faces.frames;
+        let skew = (frames.ev_x[face.face as usize], frames.ev_y[face.face as usize]);
+        anchor(map.chart, skew, (ur, vr), level.scale, small, &mut local, on, true)?;
+        local.fit = None;
+    }
+    if let Some(point) = below {
+        pin(&mut local, on, point, 0.0);
+    }
     Ok(local)
 }
 
@@ -613,6 +656,35 @@ mod tests {
         assert_eq!(face.about, foot);
         for (x, y) in [(26.0, 13.0), (30.0, 15.0), (22.0, 9.0)] {
             assert!(apart(face.surface_at([x, y]), truth(x, y)) < 1e-9, "({x}, {y})");
+        }
+    }
+
+    #[test]
+    fn the_face_under_the_drone_is_held_to_the_point_below() {
+        // A face's model off the point below by more than the foot may be: taken again about the foot's place on it,
+        // its point the point below's, its tangents and curve its own there (the whole model moved by what it was off,
+        // nothing turned or bent); within what the foot may be, left as it was. (A root's model a float's digits off,
+        // far from the drone: here a plain tilted one, off by 0.3 at the foot.)
+        let frame = [[2.0, 0.0, 0.1], [0.0, 2.0, -0.2]];
+        let curve = [[0.0, 0.0, 0.01], [0.0, 0.0, 0.0], [0.0, 0.0, 0.02]];
+        let place = [100.0, 200.0, 300.0];
+        let mut face = RungFace { face: 0, place, about: [0.0; 2], base: [0.0; 3], frame, curve, bend: 0.0, drift: 0.0, exact: false, fit: None, sides: None, rows: Vec::new() };
+        let at = [40.0, -25.0];
+        let was = face.clone();
+        let on = face.surface_at(at);
+        let below: V3 = std::array::from_fn(|k| place[k] + on[k] + [0.0, 0.0, 0.3][k]);
+        let apart = |a: V3, b: V3| (0..3).map(|k| (a[k] - b[k]).powi(2)).sum::<f64>().sqrt();
+        assert!(!pin(&mut face, at, below, 0.5), "within what the foot may be");
+        assert_eq!(face.about, was.about);
+        assert!(pin(&mut face, at, below, 0.1));
+        assert_eq!(face.about, at);
+        let held = face.surface_at(at);
+        assert!(apart(std::array::from_fn(|k| place[k] + held[k]), below) < 1e-12);
+        assert_eq!(face.tangents_at(at), was.tangents_at(at));
+        assert_eq!(face.curve, curve);
+        for p in [[0.0, 0.0], [45.0, -20.0], [-10.0, 30.0]] {
+            let moved = apart(face.surface_at(p), was.surface_at(p));
+            assert!((moved - 0.3).abs() < 1e-9, "{p:?} moved {moved}");
         }
     }
 

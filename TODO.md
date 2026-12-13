@@ -192,30 +192,26 @@ twice it; all the user's to have mended before A1), most seen first:
   as a Godot Color, which Godot takes as sRGB; the levels' are linear): now as bright, the most after the start
   2.6% over five such switches. Left:
   - A level's color over the view for a second or so, mid-dive, option B only (the built floor flown the same way
-    has none): about one run in three of the slow dive (batteries 17 and 19: 40 to 47%; 13 December: 18 to 46%), the
-    color growing as the drone comes on, gone in a frame. Looked into all day 13 December, the cause not found. Not:
-    the color of the map's own surface (mended, above), the surface itself (pushed back 30%, still there), the built
-    levels or the near cuts (hidden, still there), the cut at a face's sides (off, still there), the supertiles'
-    face models (off the surface by under 0.06% of the eye's distance wherever they're drawn). Once, the coarsest
-    supertile level drew it and its near cut a frame later didn't. It starts and ends at recenters, comes only in a
-    live flight (the same flight followed again: none; the follower recenters a third as often) and not with heavy
-    per-frame logging: a race between the tick's parts or threads, likely. Mended on the way (13 December): a near
-    cut drawn by the surface's own second order at its foot (`sub_ground::local()`: the face's shared model, a fit
-    best over a face's width, was off at the foot by most of the drone's height on a thick-barred copy of the map), the
-    shared model anchored again at the foot when it's off there by more than a bar may be under the drone
-    (`fitted()`'s `foot`), and a coarse level's box as wide as the sight on a squeezed face (it was cut again every
-    frame there, 38 a second). Then a recording of the floor's state each frame kept in a ring and written out when
-    the picture jumps (13 December, afternoon; taken out after): two ways it comes. Most often as a level goes from
-    supertiles to a near cut, and the next finer level's supertiles go from a rung kept 13 loops (8192 times its
-    units here) to one cut afresh: the picture changes in the next frame, though neither level's own color is the one
-    that comes or goes (a level three or four coarser's), and the map's own surface stays as it was. Re-cutting any
-    rung kept more than six loops (64 times) took it out of 7 of 8 slow dives (before: some 4 of 8), but cut 23%
-    more rungs and the floor's share of the tick went 0.65 to 0.98 ms on the Mac (some 1 ms a frame more in the
-    headset): left out, the user's call. Not the floats of the old rung's places (some 10^5 map units here, far from
-    their range). The other way: the tint going from none to a giant level's color as it goes giant (a level the
-    walk found nothing in for a few frames before). In the headset too (13 December, afternoon, with the day's
-    mends): 1 of 6 slow floor dives, 42% of the picture in a frame at a recenter, then 10 frames under a fifth of
-    the pattern; the other 5 changed no more than 2.7% in a frame.
+    has none): about one run in three of the slow dive, the color growing as the drone comes on, gone in a frame; in
+    the headset too (1 of 6 slow floor dives, 13 December). The cause (found 13 December, evening): a coarse level
+    drawn in front of the finer ones, its face's model off the surface under the drone by a fixed amount in the map,
+    so twice as much of the drone's height each loop. A model taken at a face's root (where a level unit is under
+    FIT_LEAST of its face: every level from 7 on this map, never fitted again) is the surface to its chart's
+    derivatives' digits, some 1 in 10^8, times how far the root is: some hundred thousand heights for a coarse level
+    deep in a dive. Measured each frame against the point below, a level 8's model was off there by 0.02% of the
+    height, then 1.4% forty frames on, past the step the levels are pushed apart by (0.06% a level); a rung cut
+    afresh no better (the same root: the "rung kept 13 loops" a recording had found was the error's age, not its
+    cause). The near cuts the same, and by their tilt as well: pinned at their own foot and kept while the drone flew
+    up to NEAR_COARSE heights on, off under it by a tilt of 1 to 7 in 10^5 times that. Mended: the face the drone is
+    over held to the point below (`sub_ground::pin()`, from `fitted()` and `local()`: where its model is off there by
+    more than a bar may stray under the drone, taken again about the foot's place, its point the point below's), and
+    each near cut on it moved every frame by what it's off there. Flown in turn with and without (14 runs each, no
+    logging: the rate swung from batch to batch, and per-frame logging hid it): mid-dive, 1 run of 14 (one change,
+    16% of the picture, a coarse level showing near the horizon) against 3 of 14 (one of them twelve times over).
+    Left: that far band now and then (a model's error grows with the distance's square that far off), and changes
+    just past the start (frames 200 to 300, 3 runs of 14 either way: the first levels' landing, below). The tint's
+    switch as a level goes giant (the backdrop behind every bar changing color, the bars on top) is a backdrop flip,
+    as the cells maps' above.
   - The first levels' landing at a flight's start (40 to 53% in a frame some 3 s in): the built floor has it too.
 - A flight followed again isn't the flight: the user's torus and `ico_triangles` flights of 10 December ran 66.6
   and 59.3 frames a second in their own logs and 70 followed again. Their flights of 11 December on that day's
