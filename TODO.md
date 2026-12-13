@@ -532,11 +532,47 @@ MatCap of its Solid view, the map's "look".)
 
 ### [ ] Should the frames count as ground for auto scale?
 
-## 7. New combinations
+## 7. New combinations and engines
 
 ### [ ] Frames on the Earth maps (standing on the tiles' ground)
 
 ### [ ] Google's 3D tiles on a sphere map
+
+### [ ] A general fractal engine, copies of copies, in place of the digit fractals
+
+The user, 13 December: "i want the generality and dont want to limit myself, a forest of trees was just one
+example ... i ultimately want this to replace the existing fractal engine". A fractal as a set of copies of itself
+(an iterated function system): each copy its parent turned, scaled and moved, any number of them, each with its own
+ratio, overlapping or not. Written once in the engine and drawn by both hosts. Today's digit fractals
+(`crates/engine/src/fractal.rs`, the add-on's `fractal.py`: the Sierpinski tetrahedron and the gem galaxy) are the
+special case of copies on a cube lattice, never turned, scaled by a whole factor (2 or 3). So this replaces them:
+those two maps rebuilt on it and flown against the old ones till they look and measure the same, then the digit
+fractals deleted from the engine, both hosts and the map export.
+
+What it keeps from the digit fractals: endless both ways (a dive goes down into a copy; a climb makes up the bigger
+piece the current one is a copy of, by a seed, as the made-up digits do now), pieces opening up by their distance in
+their own size, the closest point on what's drawn (auto scale's mesh mode), stop at surface, loops anywhere. What's
+new: loops that turn as well as scale (a copy can lean), so the drone's place is a path of copies plus a place in
+the last copy's own frame (float64 there; exact where the copies allow it, as the lattice is now, or not: decided
+when it starts); pieces with a thickness to measure to (a branch a tube, not a line).
+
+The general form: a map has kinds of piece, each with its own copies of the other kinds (a graph-directed iterated
+function system): a forest whose copies are trees, a trunk whose copies are branches, trees picked from several by a
+seed so no two are alike. A map's top can be a place with an edge (a forest; auto scale's From the Start already
+keeps the drone from outgrowing its start) or endless upward like the digit fractals. Copies turn, mirror and scale
+evenly and never stretch: the drone loops by one even scale, and nothing may stretch as it nears (zoom realism).
+
+Made in Blender the way the user's `tree_fractals.blend` does it (in the Proton blender folder: a geometry nodes
+setup from a tutorial on the `curve` object, each branch a line from the root to an empty, the 9 branches put at
+every tip at 0.4 the size, 5 generations, about 1,000 variations baked as meshes): each copy an empty (where it
+is, its turn, its scale), each kind's look a mesh. Two things in that file the engine won't copy: Align Rotation to
+Vector points a child up its branch but drops the parent's twist, so only the trunk's own chain is an exact copy;
+and every copy takes the same 0.4, a short branch carrying as big a tree as a long one.
+
+First maps: that tree (its empties `branch` to `branch.008`, 0.4); a forest of varied trees to fly into, any tree
+endless, the fog scaling with the drone as it does now; the Sierpinski and the gem galaxy. Open for the tree maps
+(the user's call): branches only at the tips (endless detail at the canopy's edges, trunks plain tubes at every
+zoom) or along each branch too, so a dive anywhere finds finer branches.
 
 ## 8. Smaller port pieces
 
