@@ -157,6 +157,11 @@ func read_dive() -> void:
 
 
 ## Each of the map's drawn nodes on layer 1 if it's of the part kept (see only), else on none
+func _only_before_drawing() -> void:
+	if is_instance_valid(main) and main.map != null:
+		only_layers(main.map)
+
+
 func only_layers(node: Node) -> void:
 	for child in node.get_children():
 		if child is GeometryInstance3D:
@@ -199,6 +204,10 @@ func _process(delta: float) -> void:
 		stats_now = main.map.stats()
 	if only != "":
 		only_layers(main.map)
+		# (and again just before the frame is drawn: a node the map makes later this frame, a new frames level's, kept
+		# the default layer and was drawn for a frame, the floor-alone dive's "pops" as the frames grew, 14 December 2026)
+		if not RenderingServer.frame_pre_draw.is_connected(_only_before_drawing):
+			RenderingServer.frame_pre_draw.connect(_only_before_drawing)
 	var basis: Basis = main.camera.global_transform.basis.orthonormalized()
 	turned = rad_to_deg((last_basis.inverse() * basis).get_rotation_quaternion().get_angle())
 	last_basis = basis

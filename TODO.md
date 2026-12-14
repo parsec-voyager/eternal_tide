@@ -29,6 +29,13 @@ sees, `looked_floor()`). `--built-floor` flies the old way. Godot's alone: Blend
 Left:
 - Still built: a level whose cells are too big for its face's bend (a torus of flat trapezoids' top dozen levels, a
   smooth map's first few), and where two corners or opposite sides of a face are in reach (the top of every map).
+  These are now the slow dive's changes on the smooth cells maps (repeated dives, 14 December: 8 a map, the floor
+  alone): the triangles monkey 7 of 8 runs with a change over 2% of the picture (up to 15%), the smooth monkey 6 of
+  8 (7%), the knot 1 of 8 (9%), all at loops 14 to 29, where 17 levels are built and their re-builds land (a coarse
+  level's mesh swapped for one built loops later in the change's frame, `--pop-stats`). Every level built
+  (`--built-floor`): 43 to 56 changes a run, up to 12%, at half the frame rate; build-free 1 to 4. The substitution
+  floor bends its patches to a curved face (`fitted()`) and the smooth Darb torus was clean in 8 of 8: the same for
+  the cells' patches is the mend.
 - The slow dive on the Mac, the floor alone: 0 to 5 changes of over 1% of the picture a map, the most 4 to 6%, as
   many as the built floor's; some a cut level's outlined cells moving at a re-cut.
 - The coarse levels cut again every few levels of a dive: 0.3 to 0.7 ms of a tick.
@@ -76,7 +83,9 @@ headset's 97 to 124 ms frame on the Penrose monkey, now 71). The Penrose monkey'
 nothing over 0.7% of the picture (2 or 3 of 8 with 8 to 17% before).
 Left:
 - A one-frame flash of 6% of the picture at the 124th loop, 1 of 8 Penrose monkey dives: likely a fresh cut too bent,
-  its level dropped (0 to 4 times a dive) with no build ready.
+  its level dropped (0 to 4 times a dive) with no build ready. Repeated again (14 December evening): 6 of 8 clean, 2
+  with changes of 11 to 16% at loops 19 to 21, where the smooth monkey's whole faces out at a coarse level are built
+  (below): the same family as the cells maps' built levels.
 - Two changes of 31 and 32% in 24 dives (14 December, before the fixes above): one at the start, the light 0.07 to
   0.29 and back 25 frames on; one at a loop 23 s in. Not seen since; the repeated dives (`tools/floor_repeat.sh`)
   say whether they're gone.
