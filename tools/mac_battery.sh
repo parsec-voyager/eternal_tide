@@ -35,6 +35,14 @@ maps=("$@")
 (( $# )) || maps=(knot_smooth monkey_smooth monkey_triangles_smooth monkey_penrose_smooth darb_torus_frames darb_torus_smooth_frames darb_sphere_frames darb_torus torus_strapwork ico_triangles plane_2x2_strapwork plane_2x2_triangles plane_penrose_frames)
 : > $out/summary.txt
 say() { print -r -- "$*" | tee -a $out/summary.txt }
+# Godot's errors in a test's log, a line of their own that FAILs: a test passed by its own measure with Godot saying
+# something was wrong all through it is no pass (battery 29, 14 December 2026: 65 passes, and 41,151 lines of
+# "Condition !v.is_finite()" in five of its logs, a cells map's floor placing levels at no number)
+errors() {
+  local log=$1 what=$2 count
+  count=$(grep -cE '^(ERROR|SCRIPT ERROR|USER ERROR)' $log 2>/dev/null)
+  (( ${count:-0} > 0 )) && say "$what errors: $count of Godot's in its log FAIL (the most: $(grep -E '^(ERROR|SCRIPT ERROR|USER ERROR)' $log | sort | uniq -c | sort -rn | head -1 | sed 's/^ *//' | cut -c1-120))"
+}
 say "mac battery $(date '+%Y-%m-%d %H:%M'), maps: ${maps[*]}"
 for map in $maps; do
   for t in "order --test=res://tests/floor_order.gd --speed=0.03 --frames=1500" \
@@ -73,6 +81,7 @@ for map in $maps; do
     # (a window someone looked at: brought forward or resized, its frame rate isn't the test's own)
     grep -q "^WATCHED" $log && line="$line [WATCHED: $(grep -c '^WATCHED' $log) times, its frame rate is the window's]"
     say "$map $name: $line"
+    errors $log "$map $name"
   done
   # The pilot's own flights on this map, followed again
   n=0
@@ -84,6 +93,8 @@ for map in $maps; do
     say "$map pilot ${flight:t:r}: again (its busiest 120 s) $(grep 'frames a second' $out/$map/pilot_$n.txt | sed -n 2p | sed 's/^ *//' | cut -c1-230)"
     $here/flights.sh replay $flight mac $out/$map/pilot2_$n 120 2 > $out/$map/pilot2_$n.txt 2>&1
     say "$map pilot ${flight:t:r}: again at twice the speed $(grep 'frames a second' $out/$map/pilot2_$n.txt | sed -n 2p | sed 's/^ *//' | cut -c1-230)"
+    errors $out/$map/pilot_$n/log.txt "$map pilot ${flight:t:r} again"
+    errors $out/$map/pilot2_$n/log.txt "$map pilot ${flight:t:r} at twice the speed"
   done
 done
 rm -f "$HOME/Library/Application Support/Godot/app_userdata/Eternal Tide Drone Sim/test_profile_macbattery.json"

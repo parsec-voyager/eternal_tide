@@ -345,6 +345,12 @@ impl Patches {
             }
             let (foot, scale) = kept.placed;
             let at = [0, 1, 2].map(|a| (foot[a] - camera[a]) as f32);
+            // (past a float's range here, as Godot places it: not drawn. A spectator following a pilot many levels
+            // down placed one so on joining, "Condition !v.is_finite()" in the log every frame, 14 December 2026)
+            if !(at.iter().all(|x| x.is_finite()) && (scale as f32).is_finite()) {
+                node.set_visible(false);
+                continue;
+            }
             node.set_position(Vector3::new(at[0], at[1], at[2]));
             node.set_scale(Vector3::splat(scale as f32));
             node.set_visible(true);
@@ -434,6 +440,12 @@ impl Patches {
                 material.set_shader_parameter("triangle_face", &(level.sides == 3).to_variant());
             }
             *drawn = now;
+            // (a level's lattice past a float's range here, as Godot places it: not drawn, as the near cuts above)
+            let t = level.transform;
+            if ![t.basis.col_a(), t.basis.col_b(), t.basis.col_c(), t.origin].iter().all(|v| v.is_finite()) {
+                node.set_visible(false);
+                continue;
+            }
             node.set_transform(level.transform);
             node.set_visible(true);
         }

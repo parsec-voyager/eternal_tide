@@ -66,7 +66,11 @@ def main():
         for i, line in enumerate(lines):
             before = old.get(key, [None] * len(lines))
             if i >= len(before) or before[i] is None:
-                if show_all:
+                # (a line the earlier battery hadn't: a fail flagged, as Godot's errors in a log are)
+                if 'FAIL' in line:
+                    flagged += 1
+                    print(f"{key[0]:<26} {key[1][:34]:<34} [{i}] new FAIL: {line[:100]}")
+                elif show_all:
                     print(f"{key[0]} {key[1]} [{i}]: new")
                 continue
             # (a pilot's first line is the flight as flown: the same numbers in both)

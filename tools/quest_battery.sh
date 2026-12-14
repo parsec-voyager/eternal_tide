@@ -33,6 +33,12 @@ maps=("$@")
 $A shell "run-as $P cp files/profile.json files/test_profile_battery.json"
 : > $out/summary.txt
 say() { print -r -- "$*" | tee -a $out/summary.txt }
+# Godot's errors in a test's log (the app's logcat), a line of their own that FAILs (tools/mac_battery.sh's errors())
+errors() {
+  local log=$1 what=$2 count
+  count=$(grep -cE 'godot *: (ERROR|SCRIPT ERROR|USER ERROR)' $log 2>/dev/null)
+  (( ${count:-0} > 0 )) && say "$what errors: $count of Godot's in its log FAIL (the most: $(grep -oE 'godot *: (ERROR|SCRIPT ERROR|USER ERROR).*' $log | sed -E 's/^godot *: //' | sort | uniq -c | sort -rn | head -1 | sed 's/^ *//' | cut -c1-120))"
+}
 say "headset battery $(date '+%Y-%m-%d %H:%M'), maps: ${maps[*]}"
 fps() {  # the headset's frame rate through a run: mean and least a second (the first 15 s, loading, left out)
   sed -n 's/.*FPS=\([0-9]*\)\/.*/\1/p' $1/vrapi.txt | tail -n +16 | awk 'BEGIN{m=999} {s+=$1; n++; if ($1<m) m=$1} END{ if (n) printf "fps %.0f (least %d)", s/n, m; else printf "fps ?" }'
@@ -74,6 +80,7 @@ for map in $maps; do
     esac
     [[ -z $line ]] && line="NO RESULT (timed out, or the app didn't start: $(grep -m1 -E 'SCRIPT ERROR|ERROR' $log | sed 's/^.*godot *: //' | cut -c1-100))"
     say "$map $name: $line | $(fps $dir)"
+    errors $dir/all.txt "$map $name"
   done
   n=0
   flights=(${here:h}/flights/*/*_$map.jsonl(Nom[1,2]))   # (the two newest; none on a map the pilot hasn't flown)
@@ -84,6 +91,8 @@ for map in $maps; do
     say "$map pilot ${flight:t:r}: again (its busiest 120 s) $(grep 'frames a second' $out/$map/pilot_$n.txt | sed -n 2p | sed 's/^ *//' | cut -c1-230)"
     $here/flights.sh replay $flight quest $out/$map/pilot2_$n 120 2 > $out/$map/pilot2_$n.txt 2>&1
     say "$map pilot ${flight:t:r}: again at twice the speed $(grep 'frames a second' $out/$map/pilot2_$n.txt | sed -n 2p | sed 's/^ *//' | cut -c1-230)"
+    errors $out/$map/pilot_$n/all.txt "$map pilot ${flight:t:r} again"
+    errors $out/$map/pilot2_$n/all.txt "$map pilot ${flight:t:r} at twice the speed"
   done
 done
 $A shell am force-stop $P

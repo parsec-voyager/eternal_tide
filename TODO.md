@@ -172,6 +172,15 @@ but with the mountains' scale felt when skipping off their tops. Ideas, none bui
 - Sideways counts less: the nearest surface with level distances stretched, so walls beside the drone look
   further than the ground below. Fixes the city, not a summit.
 
+### [ ] A spectator following a pilot onto `ico_triangles`: a node placed at no number
+
+The user's spectator session of 14 December: joining their pilot on `ico_triangles`, Godot said "Condition
+!v.is_finite() is true" at instance_set_transform every frame till the pilot went on to the Earth (a node given a
+transform past a float's range or not a number). Two places on a cells map's floor had no check where every other
+path hides such a level: a near cut's place and a patch's transform (`patches.rs`); now hidden there too. Left: the
+user's ico_triangles flight followed again as a spectator, before and after, to see that was it (the spectator's
+stand-in dart, placed from the pilot's state, is the other suspect).
+
 ### [ ] The daily suite flying the maps it misses
 
 The batteries fly 13 of the 37 maps: none of the Earth, the spheres, the fractals, the scene maps or the
