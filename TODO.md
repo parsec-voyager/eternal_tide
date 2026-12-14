@@ -44,7 +44,11 @@ Left:
   swapped for a new build (about one frame in ten there), 5 of them with the near one too; in the largest (11.5%) the
   picture's ground went from the dark of a cell's inside to the gold of a bar across most of it. The tint is the
   tick's (`done.tint`), not the build's: what the swap changes in which of the plain surfaces, the near one or a
-  coarse level shows is the next look.
+  coarse level shows is the next look. Likely: the whole surface is flat cells of the face (`face_about_shaded()`, white,
+  the tint its color), pushed back only by its floats' error (`PLAIN_FLOATS`); where the surface is hollow their
+  chords stand in front of it, over a coarse level's dark insides, and each build's cells are cut elsewhere. The
+  patches now on the surface itself (the bend) leave nothing between. Its push by its chords' sag, or a level's
+  cells' insides drawn over it, would tell.
 - The slow dive on the Mac, the floor alone: 0 to 5 changes of over 1% of the picture a map, the most 4 to 6%, as
   many as the built floor's; some a cut level's outlined cells moving at a re-cut.
 - The coarse levels cut again every few levels of a dive: 0.3 to 0.7 ms of a tick.
