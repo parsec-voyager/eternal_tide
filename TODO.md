@@ -48,7 +48,11 @@ Left:
   its distance, the changes as before) and its tint (none in every change: the plain surfaces were the floor's
   own dark all through, so the gold over most of the largest picture is a coarse level's bar). The whole surface is
   built again at every loop, which is when the changes come: a coarse level's near cut at a loop (cut again, its
-  `cover`, the levels it hides) is the next suspect.
+  `cover`, the levels it hides) is the next suspect. And so (stats line, 8 dives): in every one of 4 runs the largest
+  change (7.5 to 12.5%) came at loop 23 in the frame of the 10th near cut, the first cut again after the first nine
+  were cut at once, its mesh 31,000 triangles more; the picture dark to a bar's gold over most of it. Likely the old
+  cut's box (`NEAR_REACH` sights round the foot it was cut at) had its edge in view, the plain surface's dark past
+  it, and the new one reaches past where the eye does: `sight` against what the view sees there is the look.
 - The slow dive on the Mac, the floor alone: 0 to 5 changes of over 1% of the picture a map, the most 4 to 6%, as
   many as the built floor's; some a cut level's outlined cells moving at a re-cut.
 - The coarse levels cut again every few levels of a dive: 0.3 to 0.7 ms of a tick.
