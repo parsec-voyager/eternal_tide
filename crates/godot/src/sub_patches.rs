@@ -553,8 +553,16 @@ impl SubPatches {
         let over = below.face as i64;
         self.over = over;
         // (where on that face: exactly, by the point below's own place on it, sub_ground::below_at(); a face's model
-        // has it only as well as the model is placed)
-        let seen = sub_ground::below_seen(of, here, below).ok().flatten();
+        // has it only as well as the model is placed. What the smooth chart needs given for it is asked for, the tick
+        // made again with it, as for the rest of its questions: taken as no answer, the point's place was had only once
+        // something else had asked the same, at the 24th loop of the smooth Penrose monkey's slow dive, and every near
+        // cut on the face below moved 5,000 to 11,000 of the drone's heights in a frame, from the model's place to the
+        // point's: the backdrop the next coarser level's bar or none, 5 to 12% of the picture, 14 December 2026)
+        let seen = match sub_ground::below_seen(of, here, below) {
+            Ok(seen) => seen,
+            Err(Stop::Need(need)) => return Err(Stop::Need(need)),
+            Err(_) => None,
+        };
         let exact_at = |level: &Kept, face: i64| -> Option<[f64; 2]> {
             let seen = seen.as_ref().filter(|_| face == over)?;
             Some(sub_ground::below_at(rule, seen, level.roots.get(&face)?, level.d))

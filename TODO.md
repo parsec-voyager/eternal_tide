@@ -253,18 +253,18 @@ twice it; all the user's to have mended before A1), most seen first:
     is measured before it's cut, the level's other faces neither measured nor cut once one is too bent: every face
     had been cut first, and the dive's start on the Penrose monkey (a few coarse levels of 25 faces each ruled too
     bent frame after frame) ran 29 to 35 ms a frame where it had been 18 to 21; now 19 to 21.
-    Left, open: the floor's backdrop another color for 5 to 20 frames, 8 to 17% of the picture, in 2 or 3 of 8
-    slow dives on the Penrose monkey (the battery's floor test: battery 23, of the committed code, had them too, on
-    the triangle monkey as well). Found so far: at loop 24 of the dive (always 24, 5 dives of 6) the point below's
-    exact place on its face (`sub_ground::below_seen()`: the face's (u, v) of `Below`'s base and offset, `centers()`)
-    jumps 8,800 to 10,500 of the drone's heights, 0.5 to 0.7 of the near cuts' box, while the foot in every rung's
-    world moves on smoothly; the near cuts held to it (`below_at()`) move with it, and the coarse level whose bar
-    was under the drone has a gap there, or the other way round: the backdrop the floor color, or the bar's. Next:
-    which is right at loop 24, the point below's (u, v) or the foot, and why one jumps (the search's lattice point
-    and float offset at that depth). The build-only floor (`--built-floor`) had one such change in 3 dives too.
-    Also left, 2 changes of 31 and 32% in 24 dives: one at the start the light going 0.07 to 0.29 and back 25
-    frames on (the sky through the floor, the start pop's kind, the near surface not covering for once), one at a
-    loop 23 s in (light 0.56).
+    Then the floor's backdrop another color for 5 to 20 frames, 8 to 17% of the picture, in 2 or 3 of 8 slow dives
+    on the Penrose monkey, always at its 24th loop: the point below's exact place (`below_seen()`) was asked of the
+    smooth chart with what it needed taken as no answer, so it had none till something else had asked the same, at
+    that loop, and every near cut on the face below moved 5,000 to 11,000 of the drone's heights in a frame, from
+    the model's place to the point's (the coarse level's bar under the drone, or its gap). Mended: what it needs is
+    given and the tick made again, as for the rest of its questions (`SubPatches::tick()`). 8 dives: 7 with nothing
+    over 0.7% of the picture, one with a one-frame flash of 6% at its 124th loop (left).
+    Left: one change of 11% in 3 build-only dives (`--built-floor`: the floor color to a coarse level's red as the
+    coarsest level was let go), a core's color under the drone to the floor's on `plane_2x2_triangles` (8% at its 40th
+    loop, battery 26; a tile is drawn outlined within its outlines' reach of the drone and as its core further: a
+    look to settle with the user if that's it); 2 changes of 31 and 32% in 24 dives: one at the start the light
+    going 0.07 to 0.29 and back 25 frames on, one at a loop 23 s in (light 0.56).
   - The start pop on the smooth maps (16 to 48% of the picture in a frame, 2 to 3 s into a dive): not the first
     levels' landing but the map's own surface going stale. Near the start its whole body is in reach, every face cut
     to its cells (the smooth Darb torus's 1,980 faces, 60,000 to 77,000 cells: 0.4 to 1 s a build, all of it the
