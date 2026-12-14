@@ -436,6 +436,9 @@ pub struct ErSurfaceMap {
     /// How many times the whole surface and the near one have been swapped for a new build (the stats line: a
     /// picture's change in the frame one lands)
     swaps: [u64; 2],
+    /// The giant level the plain surfaces take their color from this frame, and whether its strip or which paint
+    /// (the stats line)
+    tint_shown: Option<(i64, (bool, i64))>,
     /// The share of the map's own step the floor's levels are pushed apart by (PUSH_SHARE unless a test sets it)
     push_share: f64,
     /// How many of the frames' coarsest levels are kept whole (set_frames_whole())
@@ -519,6 +522,7 @@ impl INode3D for ErSurfaceMap {
             near_base: None,
             near_builder: None,
             swaps: [0; 2],
+            tint_shown: None,
             push_share: PUSH_SHARE,
             frames_whole: 1,
             surface_builds: (0, 0.0, 0.0, 0.0),
@@ -1148,7 +1152,12 @@ impl ErSurfaceMap {
         let selection = format!("selected {}, auto scale {}", self.selected, if auto { "on" } else { "off" });
         let hidden = HIDDEN.each_ref().map(|n| n.load(std::sync::atomic::Ordering::Relaxed));
         let hidden = if hidden == [0, 0] { String::new() } else { format!(", hidden {} far, {} not a number", hidden[0], hidden[1]) };
-        let hidden = format!("{hidden}, surfaces swapped {} whole {} near", self.swaps[0], self.swaps[1]);
+        let hidden = format!(
+            "{hidden}, surfaces swapped {} whole {} near, tinted by {}",
+            self.swaps[0],
+            self.swaps[1],
+            self.tint_shown.map_or("none".to_string(), |(d, (strip, paint))| if strip { format!("{d}'s strip") } else { format!("{d}'s paint {paint}") })
+        );
         GString::from(format!(
             "n {} ({} loops, {} recenters), height {:.3e}, {selection}, levels {} (finest {:?}, placed {}{faint}, {wanted_note}), to write {}, builds waiting {} under way {} uploading {} ({} corners), tick {:.2} ms (below {:.2}, decide {:.2}, finish {:.2}, surface {:.2}, world {:.2}, writes {:.2}, ground {:.2}){frames}{hidden}",
             self.levels,
@@ -2028,6 +2037,7 @@ impl ErSurfaceMap {
             }
             None => map.colors.floor,
         };
+        self.tint_shown = done.tint;
         // The map's own surface, built about the camera (again once it's left where it was built, or in another world),
         // pushed under every level: built on its own thread, the last one drawn till the next is in
         let part = std::time::Instant::now();
