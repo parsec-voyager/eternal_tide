@@ -925,7 +925,9 @@ impl SubPatches {
                     // from (the level's units from its root) and its sides in its frame
                     let Some(was) = row.filled else { continue };
                     let (at, bent) = (placed_at(was.from), bent_at(was.from));
-                    let shown = at.iter().chain(bent.iter().flatten()).all(|x| x.is_finite());
+                    // (counted when it isn't: a face a frame, so the list made only then)
+                    let values = || at.iter().chain(bent.iter().flatten()).copied();
+                    let shown = values().all(|x| x.is_finite()) || crate::placeable(&values().collect::<Vec<f32>>());
                     row.far = if shown { (at[0] * at[0] + at[1] * at[1] + at[2] * at[2]).sqrt() } else { f32::INFINITY };
                     let sides: Vec<[f32; 3]> = if clipped {
                         face.sides.iter().flatten().take(4).map(|&(a, c)| [a[0] as f32, a[1] as f32, (c * grown) as f32]).collect()
@@ -1063,7 +1065,7 @@ impl SubPatches {
             };
             let held = if held.iter().all(|x| x.is_finite()) { held } else { [0.0; 3] };
             let at = placed.map(|(o, s)| ([0, 1, 2].map(|a| (o[a] + s * cut.foot[a] - held[a] - camera[a]) as f32), s as f32));
-            match at.filter(|(at, s)| at.iter().all(|x| x.is_finite()) && s.is_finite()) {
+            match at.filter(|(at, s)| crate::placeable(&[at[0], at[1], at[2], *s])) {
                 Some((at, s)) => {
                     node.set_position(Vector3::new(at[0], at[1], at[2]));
                     node.set_scale(Vector3::splat(s));

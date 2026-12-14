@@ -2044,7 +2044,7 @@ impl Frames {
                     let size = (scale * p.scale) as f32;
                     // (as Godot's floats: a level built many levels up, in a dive faster than its builds, is past their
                     // range here)
-                    let finite = at.iter().all(|x| x.is_finite()) && size.is_finite() && size > 0.0;
+                    let finite = crate::placeable(&[at[0], at[1], at[2], size]) && size > 0.0;
                     if finite {
                         slot.node.set_position(Vector3::new(at[0], at[1], at[2]));
                         slot.node.set_scale(Vector3::splat(size));
@@ -3004,8 +3004,8 @@ impl Giants {
             });
             // (a build with no placing at all is one whose world today's can't be read from; one placed at no number is
             // the count's)
-            let unplaced = placed.is_some_and(|(at, scale)| !(at.is_finite() && scale.is_finite()));
-            match placed.filter(|(at, scale)| at.is_finite() && scale.is_finite()) {
+            let unplaced = placed.is_some_and(|(at, scale)| !crate::placeable(&[at.x, at.y, at.z, scale]));
+            match placed.filter(|_| !unplaced) {
                 Some((at, scale)) => {
                     node.set_position(at);
                     node.set_scale(Vector3::splat(scale));

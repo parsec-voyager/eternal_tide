@@ -347,7 +347,7 @@ impl Patches {
             let at = [0, 1, 2].map(|a| (foot[a] - camera[a]) as f32);
             // (past a float's range here, as Godot places it: not drawn. A spectator following a pilot many levels
             // down placed one so on joining, "Condition !v.is_finite()" in the log every frame, 14 December 2026)
-            if !(at.iter().all(|x| x.is_finite()) && (scale as f32).is_finite()) {
+            if !crate::placeable(&[at[0], at[1], at[2], scale as f32]) {
                 node.set_visible(false);
                 continue;
             }
@@ -442,7 +442,7 @@ impl Patches {
             *drawn = now;
             // (a level's lattice past a float's range here, as Godot places it: not drawn, as the near cuts above)
             let t = level.transform;
-            if ![t.basis.col_a(), t.basis.col_b(), t.basis.col_c(), t.origin].iter().all(|v| v.is_finite()) {
+            if !crate::placeable(&[t.basis.col_a(), t.basis.col_b(), t.basis.col_c(), t.origin].map(|v| [v.x, v.y, v.z]).concat()) {
                 node.set_visible(false);
                 continue;
             }

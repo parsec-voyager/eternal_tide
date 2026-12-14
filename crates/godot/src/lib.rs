@@ -1142,8 +1142,10 @@ impl ErSurfaceMap {
         // 12 December, said neither)
         let auto = self.live.flight.as_ref().map(|f| f.features.auto_scale).unwrap_or(false);
         let selection = format!("selected {}, auto scale {}", self.selected, if auto { "on" } else { "off" });
+        let hidden = HIDDEN.each_ref().map(|n| n.load(std::sync::atomic::Ordering::Relaxed));
+        let hidden = if hidden == [0, 0] { String::new() } else { format!(", hidden {} far, {} not a number", hidden[0], hidden[1]) };
         GString::from(format!(
-            "n {} ({} loops, {} recenters), height {:.3e}, {selection}, levels {} (finest {:?}, placed {}{faint}, {wanted_note}), to write {}, builds waiting {} under way {} uploading {} ({} corners), tick {:.2} ms (below {:.2}, decide {:.2}, finish {:.2}, surface {:.2}, world {:.2}, writes {:.2}, ground {:.2}){frames}",
+            "n {} ({} loops, {} recenters), height {:.3e}, {selection}, levels {} (finest {:?}, placed {}{faint}, {wanted_note}), to write {}, builds waiting {} under way {} uploading {} ({} corners), tick {:.2} ms (below {:.2}, decide {:.2}, finish {:.2}, surface {:.2}, world {:.2}, writes {:.2}, ground {:.2}){frames}{hidden}",
             self.levels,
             self.loops,
             self.recenters,
@@ -1903,8 +1905,14 @@ impl ErSurfaceMap {
                 .iter()
                 .map(|level| {
                     let column = |a: V3| Vector3::new(a[0] as f32, a[1] as f32, a[2] as f32);
-                    let (eu, ev) = (column(level.lattice.eu), column(level.lattice.ev));
-                    let normal = eu.cross(ev).normalized() * eu.length();
+                    let (u, v) = (level.lattice.eu, level.lattice.ev);
+                    let (eu, ev) = (column(u), column(v));
+                    // (the normal in f64: a far level's cell sides some 1e19 long, their cross product in floats
+                    // was past a float's range and came out not a number, the patch hidden and Godot's error every
+                    // frame; the user's strapwork torus followed again, 14 December 2026)
+                    let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+                    let length = |a: V3| (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt();
+                    let normal = column(n.map(|x| x * length(u) / length(n)));
                     let at = column([0, 1, 2].map(|a| level.lattice.origin[a] - camera[a]));
                     let transform = Transform3D::new(Basis::from_cols(eu, ev, normal), at);
                     patches::Placed {
@@ -1972,7 +1980,7 @@ impl ErSurfaceMap {
                 let (at, scale) = (Vector3::new(at[0] as f32, at[1] as f32, at[2] as f32), *scale as f32);
                 // (a level built many levels up, in a dive faster than its builds, placed past a float's range here:
                 // not drawn, as Godot can't place it)
-                if !(at.is_finite() && scale.is_finite()) {
+                if !placeable(&[at.x, at.y, at.z, scale]) {
                     node.set_visible(false);
                     continue;
                 }
@@ -2105,7 +2113,7 @@ impl ErSurfaceMap {
             let place = [0, 1, 2].map(|a| (shown.base[a] - camera[a]) as f32);
             (Vector3::new(place[0], place[1], place[2]), shown.scale as f32)
         });
-        let placed = placed.filter(|(at, scale)| at.is_finite() && scale.is_finite());
+        let placed = placed.filter(|(at, scale)| placeable(&[at.x, at.y, at.z, *scale]));
         if let Some(surface) = self.surface.as_mut() {
             surface.set_visible(placed.is_some());
         }
@@ -2113,7 +2121,7 @@ impl ErSurfaceMap {
             let place = [0, 1, 2].map(|a| (shown.base[a] - camera[a]) as f32);
             (Vector3::new(place[0], place[1], place[2]), shown.scale as f32)
         });
-        let near_placed = near_placed.filter(|(at, scale)| at.is_finite() && scale.is_finite());
+        let near_placed = near_placed.filter(|(at, scale)| placeable(&[at.x, at.y, at.z, *scale]));
         if let Some(near) = self.surface_near.as_mut() {
             near.set_visible(near_placed.is_some());
         }
@@ -2774,6 +2782,28 @@ impl SurfaceBuilder {
         self.busy = false;
         Some(done)
     }
+}
+
+/// What the guards hid instead of handing Godot a place it refuses ("Condition !v.is_finite()" every frame): far (an
+/// infinity: a level past a float's range from the camera, nowhere on the screen) and not a number (a bug upstream,
+/// said once as an error, which fails the batteries), for the stats line. Unsaid, a guard could hide a bug: battery 29
+/// (14 December 2026) passed with 41,151 of Godot's errors where two of them were missing.
+pub(crate) static HIDDEN: [std::sync::atomic::AtomicU64; 2] = [std::sync::atomic::AtomicU64::new(0), std::sync::atomic::AtomicU64::new(0)];
+
+/// Whether a node can be placed at these numbers (each finite as Godot's floats), what's hidden counted ([`HIDDEN`])
+pub(crate) fn placeable(values: &[f32]) -> bool {
+    use std::sync::atomic::Ordering::Relaxed;
+    if values.iter().all(|x| x.is_finite()) {
+        return true;
+    }
+    if values.iter().any(|x| x.is_nan()) {
+        if HIDDEN[1].fetch_add(1, Relaxed) == 0 {
+            godot_error!("a node placed at not a number, hidden (the first; the stats line counts them): {values:?}");
+        }
+    } else {
+        HIDDEN[0].fetch_add(1, Relaxed);
+    }
+    false
 }
 
 /// A panic's message (a build caught panicking on a worker thread: said as its error, the thread going on)
