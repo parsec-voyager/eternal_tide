@@ -14,6 +14,9 @@ extends Node
 ## the drone meters auto scale kept it at; passed by no nearer than that, it's a flight past it, which ends the
 ## trial), under a sphere (its own height negative) or under an Earth's ground. A surface's nearest point swung more
 ## than LOST off the thrust axis (a fractal's, finer levels drawn nearer as it dives) ends the trial too: "lost it".
+## --dive-for=<s>: the thrust held that long (DIVE by default); --tilt-after=<s>: straight at it till then, the tilt after;
+## --tilt=<degrees>: the thrust aimed that far off the way to what auto scale measures to, toward a fixed heading
+## across it (an Earth's ground ahead, a slope rising into the flight: auto scale measures straight down there),
 ## --thrusts= (newtons, default 30,100,300,1000), --fps= (frame rates, default 60,20), --starts= (far,near), --trace,
 ## --shots=<folder> (the view a second after each dive, a picture a trial)
 ## (every frame of the dives). Prints a line a trial, then APPROACH PASS or APPROACH FAIL (any trial through, or a
@@ -28,6 +31,8 @@ const DIVE := 3.0
 const NEAR := 0.25
 const AIMED := 0.02
 const LOST := 30.0
+## How long a drone the ground rose over may be under it before it's counted through (s)
+const UNDER_MOST := 0.5
 
 
 ## Godot's errors while it flies
@@ -56,6 +61,12 @@ var path := ""
 var thrusts := [30.0, 100.0, 300.0, 1000.0]
 var rates := [60.0, 20.0]
 var starts := ["far", "near"]
+## --tilt=: the thrust's way off the way to the target (degrees); --dive-for=: how long the thrust is held (s)
+var tilt := 0.0
+var dive_for := DIVE
+var tilt_after := 0.0
+## How long the trial's thrust has been held (s): the tilt waits for tilt_after
+var held_for := 0.0
 ## A scene's To Mesh for each round (null: the map's own, for a map that has no choice)
 var meshes := [null]
 ## The camera's turn on the drone (the rig's), and the rate curve and deadzone of the pitch and roll sticks
@@ -78,6 +89,12 @@ func _ready() -> void:
 			rates = Array(argument.trim_prefix("--fps=").split(",")).map(func(x): return float(x))
 		elif argument.begins_with("--starts="):
 			starts = Array(argument.trim_prefix("--starts=").split(","))
+		elif argument.begins_with("--tilt="):
+			tilt = float(argument.trim_prefix("--tilt="))
+		elif argument.begins_with("--dive-for="):
+			dive_for = float(argument.trim_prefix("--dive-for="))
+		elif argument.begins_with("--tilt-after="):
+			tilt_after = float(argument.trim_prefix("--tilt-after="))
 	run.call_deferred()
 
 
@@ -129,6 +146,19 @@ func target() -> Vector3:
 	return main.map.horizon_down()
 
 
+## The way the thrust is kept on: the target's, or with --tilt that far off it toward a heading across it (as long)
+func heading() -> Vector3:
+	var down := target()
+	if tilt <= 0.0 or down == Vector3.ZERO or held_for < tilt_after:
+		return down
+	var n := down.normalized()
+	var side := n.cross(Vector3(0.0, 0.0, 1.0))
+	if side.length() < 0.1:
+		side = n.cross(Vector3(1.0, 0.0, 0.0))
+	var ahead := side.normalized().cross(n).normalized()
+	return (n * cos(deg_to_rad(tilt)) + ahead * sin(deg_to_rad(tilt))) * down.length()
+
+
 ## The drone's own axes in Godot's (x, y, z): the camera's turn less its turn on the drone
 func drone_axes() -> Array:
 	var b: Basis = main.map.camera_basis()
@@ -157,7 +187,7 @@ func stick(rate: float) -> float:
 ## The sticks that turn the thrust axis (its back, if sign is -1) onto the way to the target within a frame of dt, and
 ## the angle between them now (degrees); empty sticks with no target
 func steer(sign: float, dt: float) -> Array:
-	var t := target()
+	var t := heading()
 	if t == Vector3.ZERO:
 		return [{}, 180.0]
 	t = t.normalized()
@@ -176,7 +206,7 @@ func steer(sign: float, dt: float) -> Array:
 ## shown is between the last two steps: a turn's last step shows only in part); the sign of the thrust that flies
 ## toward it, and the angle left (degrees)
 func aim() -> Array:
-	var t := target()
+	var t := heading()
 	var sign := 1.0 if t == Vector3.ZERO or drone_axes()[2].dot(t) >= 0.0 else -1.0
 	var angle := 180.0
 	for round in range(8):
@@ -204,6 +234,7 @@ func setting(prop: String, value: Variant) -> void:
 
 
 func trial(mesh: Variant, start: String, fps: float, thrust: float) -> void:
+	held_for = 0.0
 	trials += 1
 	main.load_map(path)
 	main.camera.set_process(false)
@@ -257,7 +288,10 @@ func trial(mesh: Variant, start: String, fps: float, thrust: float) -> void:
 	# it, within the frame's reach.
 	var point: bool = mesh != null and not mesh
 	var sphere := path.ends_with(".sphere.json")
-	while flown < DIVE:
+	held_for = 0.0
+	var under_for := 0.0
+	while flown < dive_for:
+		held_for = flown
 		var before_t := target()
 		var before_scale: float = map.drone_scale()
 		# Kept aimed at it: the sticks to turn the thrust axis onto it, with the thrust
@@ -302,7 +336,19 @@ func trial(mesh: Variant, start: String, fps: float, thrust: float) -> void:
 			else:
 				why = "the way to it turned round"
 		elif map.has_method("ground_distance") and map.ground_distance() < 0.0:
-			why = "under the ground"
+			# Deeper than the frame's step could have taken it: the ground rose over it (an Earth's finer tile come in,
+			# its ground meters over the coarse one's in the mountains), not a flight into it; the floor takes it out
+			# again, and only kept under longer than UNDER_MOST is it through. (Counted at once, a drone standing 10 m
+			# over a coarse tile failed the trial a second in, at 0 m/s, the user's Earth near the Matterhorn.)
+			var depth: float = -map.ground_distance()
+			if depth > 1.5 * speed * dt + 0.01:
+				under_for += dt
+				if under_for > UNDER_MOST:
+					why = "kept under the ground %.2f s (risen over it %s m)" % [under_for, num(depth)]
+			else:
+				why = "under the ground"
+		else:
+			under_for = 0.0
 		if why != "":
 			result = "THROUGH"
 			detail = "%s at %.3f s (frame %d): before it %s drone m from it (%s units, scale %s), %.1f m/s (%s drone m a step); after %s units, scale %s" % [
@@ -311,8 +357,9 @@ func trial(mesh: Variant, start: String, fps: float, thrust: float) -> void:
 			break
 		# Lost: the nearest point swung off the thrust axis faster than the sticks turn it (a fractal's, as finer levels
 		# are drawn nearer): no longer a flight straight at it, which ends the trial
-		var off := rad_to_deg((drone_axes()[2] * sign).angle_to(t)) if t != Vector3.ZERO else 0.0
-		if not point and not sphere and off > LOST:
+		var kept := heading()
+		var off := rad_to_deg((drone_axes()[2] * sign).angle_to(kept)) if kept != Vector3.ZERO else 0.0
+		if not point and not sphere and tilt <= 0.0 and off > LOST:
 			result = "lost it"
 			detail = "the way to it %.1f deg off the thrust at %.3f s: %s" % [off, flown, map.stats()]
 			break

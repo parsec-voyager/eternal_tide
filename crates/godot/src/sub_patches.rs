@@ -194,6 +194,8 @@ struct NearCut {
     world: Arc<World>,
     levels: i64,
     foot: V3,
+    /// Where the drone's foot was as it was cut (map units of the world it was cut in): what it serves while near
+    asked: V3,
     reach: f64,
     fine: f64,
     /// How far its model strays from the surface out to its box's corner (map units of the world it was cut in:
@@ -638,7 +640,12 @@ impl SubPatches {
                 // over it all (the smooth Penrose monkey's slow dive, 14 December 2026: 10 to 12% of the picture))
                 let serving = self.near.get(&key).and_then(|cut| {
                     placed_in(today, &cut.world, cut.levels).and_then(|(o, s)| {
-                        let apart = norm([0, 1, 2].map(|a| o[a] + s * cut.foot[a] - foot[a]));
+                        // (how far the foot has gone since it was cut: from the foot then, not the cut's own place, which on a
+                        // face the drone isn't over is its model's point carried past the face's side to the foot's
+                        // place, off it by the model's reach: those cuts served no frame, and were measured and cut
+                        // again every one, 20 to 27 ms of the headset's tick a frame on the Penrose monkey, 14 December
+                        // 2026)
+                        let apart = norm([0, 1, 2].map(|a| o[a] + s * cut.asked[a] - foot[a]));
                         let serves = ((apart + sight) / (s * cut.reach)).max((s * cut.fine).max(apart) / (NEAR_COARSE * near)) <= 1.0;
                         (serves && s * cut.stray <= HOLD * allowed).then_some(s * cut.stray)
                     })
@@ -726,6 +733,7 @@ impl SubPatches {
                     world,
                     levels,
                     foot: on,
+                    asked: there,
                     reach: radius * narrowest(&model.frame),
                     fine: fine_units / scale,
                     stray: own,

@@ -232,6 +232,13 @@ impl Ground {
         Some(d)
     }
 
+    /// How far the ground is from a point at least (meters), by the nearest ground measured last if it's fresh: its
+    /// distance less how far the point is from where it was measured. None with no fresh measure. A step shorter than
+    /// this can't reach the ground (what crossing()'s step along the tiles is spared).
+    pub fn clear_of(&self, point: V3) -> Option<f64> {
+        self.nearest.filter(|n| self.now() - n.made < NEAREST_FRESH).map(|n| n.distance - length(sub(point, n.point)))
+    }
+
     /// The flight's last measure of the drone's distance to the ground (meters), if it's fresh
     pub fn measured(&self) -> Option<f64> {
         self.nearest.filter(|n| self.now() - n.made < NEAREST_FRESH).map(|n| n.distance)

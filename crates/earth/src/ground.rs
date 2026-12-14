@@ -108,6 +108,26 @@ pub fn line_meets_box(point: V3, direction: V3, center: V3, axes: &[V3; 3], halv
     enter <= leave
 }
 
+/// Whether the stretch of the line from point along direction (a unit vector) out to reach meets a box (center, unit
+/// axes as rows, half lengths): line_meets_box() held to that stretch
+pub fn segment_meets_box(point: V3, direction: V3, reach: f64, center: V3, axes: &[V3; 3], halves: V3) -> bool {
+    let from = sub(point, center);
+    let (mut enter, mut leave) = (0.0f64, reach);
+    for k in 0..3 {
+        let (start, along) = (dot(axes[k], from), dot(axes[k], direction));
+        if along == 0.0 {
+            if start.abs() > halves[k] {
+                return false;
+            }
+            continue;
+        }
+        let (a, b) = ((-halves[k] - start) / along, (halves[k] - start) / along);
+        enter = enter.max(a.min(b));
+        leave = leave.min(a.max(b));
+    }
+    enter <= leave
+}
+
 /// How far a point is outside a box (0 inside)
 pub fn outside_box(point: V3, center: V3, axes: &[V3; 3], halves: V3) -> f64 {
     let from = sub(point, center);
@@ -226,6 +246,38 @@ impl TileMesh {
         (ahead.map(|h| h.0), behind.map(|h| h.0))
     }
 
+    /// Where a step from origin (meters from the tile's center) along direction (a unit vector) first meets the tile's
+    /// triangles, no further than reach (meters along it), if it does. Only the triangles whose boxes overlap the
+    /// step's own are tried: a step along the ground, nearly level, passes most of a tile's boxes by ground()'s test,
+    /// which holds a line to a stretch of the tile's depth across up, not to the step's length.
+    pub fn first_hit(&self, origin: V3, direction: V3, reach: f64) -> Option<f64> {
+        if self.triangles.is_empty() || !(reach > 0.0) {
+            return None;
+        }
+        let boxes = self.boxes();
+        let (o2, d2) = (to_frame(&boxes.frame, origin), to_frame(&boxes.frame, direction));
+        let end = [o2[0] + reach * d2[0], o2[1] + reach * d2[1], o2[2] + reach * d2[2]];
+        let (low, high): (V3, V3) = (std::array::from_fn(|k| o2[k].min(end[k])), std::array::from_fn(|k| o2[k].max(end[k])));
+        let (whole_low, whole_high) = boxes.whole;
+        if (0..3).any(|k| high[k] < whole_low[k] || low[k] > whole_high[k]) {
+            return None;
+        }
+        let mut first: Option<f64> = None;
+        for t in 0..self.triangles.len() {
+            let (tl, th) = (boxes.low[t], boxes.high[t]);
+            if (0..3).any(|k| (tl[k] as f64) > high[k] || (th[k] as f64) < low[k]) {
+                continue;
+            }
+            let [a, b, c] = self.corners(t);
+            if let Some(hit) = triangle_hit(a, b, c, origin, direction).filter(|hit| (0.0..=reach).contains(hit))
+                && first.is_none_or(|best| hit < best)
+            {
+                first = Some(hit);
+            }
+        }
+        first
+    }
+
     /// The distance from point (meters from the tile's center) to the nearest of the tile's triangles, and that
     /// nearest point (from the tile's center), if it's under limit: only the triangles whose boxes are within limit
     /// are measured
@@ -288,6 +340,29 @@ mod tests {
         let (d, q) = mesh.nearest([60.0, 20.0, 10.0], 100.0).unwrap();
         assert!((d - 10.0).abs() < 1e-9 && (q[0] - 50.0).abs() < 1e-9 && (q[1] - 20.0).abs() < 1e-9);
         assert!(mesh.nearest([60.0, 20.0, 10.0], 5.0).is_none());
+    }
+
+    #[test]
+    fn a_step_meets_the_tile_where_it_first_crosses_it() {
+        let mesh = slab();
+        let unit = |v: V3| {
+            let n = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+            [v[0] / n, v[1] / n, v[2] / n]
+        };
+        // Down and nearly level through the slab (10 m over the center): a step from 15 m up to 5 m, 40 m along, meets
+        // it halfway, where it crosses z = 10
+        let (o, e) = ([0.0, 0.0, 15.0], [40.0, 0.0, -10.0]);
+        let len = (40.0f64 * 40.0 + 100.0).sqrt();
+        let hit = mesh.first_hit(o, unit(e), len).unwrap();
+        assert!((hit - len / 2.0).abs() < 1e-9, "{hit}");
+        // Short of it, nothing
+        assert!(mesh.first_hit(o, unit(e), 0.4 * len).is_none());
+        // Over it the whole way, nothing; off its edge, nothing
+        assert!(mesh.first_hit([0.0, 0.0, 15.0], unit([40.0, 0.0, 1.0]), 50.0).is_none());
+        assert!(mesh.first_hit([60.0, 0.0, 15.0], [0.0, 0.0, -1.0], 20.0).is_none());
+        let axes = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+        assert!(segment_meets_box([0.5, 0.5, 10.0], [0.0, 0.0, -1.0], 9.5, [0.0; 3], &axes, [1.0, 1.0, 1.0]));
+        assert!(!segment_meets_box([0.5, 0.5, 10.0], [0.0, 0.0, -1.0], 8.5, [0.0; 3], &axes, [1.0, 1.0, 1.0]));
     }
 
     #[test]

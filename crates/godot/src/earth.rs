@@ -214,9 +214,21 @@ impl Surroundings for Around<'_> {
         })
     }
 
-    /// With no floor (the floor setting 0), a step down through the ground stops at it (the add-on's
-    /// sphere.crossing()): the ground under the step's start taken as level across it, the heights of its ends over it
+    /// A step through the ground stops at it (the add-on's sphere.crossing()): where the step itself first meets the
+    /// drawn tiles (Tileset::step_meets_ground()), whatever its way and the floor on or not, as its distances from the
+    /// step's two ends. The floor holds a drone off the ground where a step ends, not along it, and the ground under a
+    /// step's start taken as level across it missed a slope rising ahead: at 1000 newtons a drone went into a
+    /// mountainside (14 December 2026). Where the step meets no drawn tile (a hole), with no floor, the ground under
+    /// its start taken as level across it, the heights of its ends over it, as before.
     fn crossing(&mut self, a: V3, b: V3) -> Option<(f64, f64)> {
+        // (not along a step no longer than half what the ground's nearest last measured leaves clear: a drone well
+        // over the ground, most steps, spares the tiles' triangles that)
+        let reach = length(sub(b, a));
+        let clear = self.ground.clear_of(a).is_some_and(|c| reach < 0.5 * c);
+        let swept = if !clear && self.ground.ground_height(self.tiles, a).is_some_and(|h| h > 0.0) { self.tiles.step_meets_ground(a, b) } else { None };
+        if let Some(hit) = swept {
+            return Some((hit, hit - reach));
+        }
         if self.ground.settings.floor > 0.0 {
             return None;
         }

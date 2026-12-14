@@ -27,7 +27,7 @@
 
 use crate::content::Content;
 use crate::geo::{LOWEST, V3, WGS84_B, add, dot, length, sub, times, unit, up_and_height};
-use crate::ground::{TileMesh, line_meets_box, outside_box};
+use crate::ground::{TileMesh, line_meets_box, outside_box, segment_meets_box};
 use crate::loader::{Failed, Loaded, Loader};
 use crate::records::{GLB, JSON, NONE, Records};
 use crate::geo::M4;
@@ -1194,6 +1194,36 @@ impl Tileset {
         let (t, found) = self.first_surface(met, point, direction, reach)?;
         self.ground_tile = Some(found);
         Some(t)
+    }
+
+    /// Where a step from one point to another (meters) first meets the selection's ground tiles, as the distance along
+    /// it from the first, if it does; None as well where it meets none of them (a hole among them: what's drawn there
+    /// is a stand-in's). The step's own stretch tried against each tile's box and triangles (TileMesh::first_hit()),
+    /// whatever its way: the ground straight down from its start, taken as level across it, missed a slope rising
+    /// ahead, and a fast drone went into a mountainside (the Earth at 1000 newtons, 14 December 2026).
+    pub fn step_meets_ground(&self, from: V3, to: V3) -> Option<f64> {
+        let selection = self.latest.as_ref()?;
+        let step = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
+        let reach = (step[0] * step[0] + step[1] * step[1] + step[2] * step[2]).sqrt();
+        if !(reach > 0.0 && reach.is_finite()) {
+            return None;
+        }
+        let direction = [step[0] / reach, step[1] / reach, step[2] / reach];
+        let mut first: Option<f64> = None;
+        for &i in &selection.ground {
+            let node = &self.nodes[i];
+            let Some(tile) = self.tiles.get(&i) else { continue };
+            if !segment_meets_box(from, direction, reach, node.center, &node.axes, node.halves) {
+                continue;
+            }
+            let origin = [from[0] - tile.mesh.center[0], from[1] - tile.mesh.center[1], from[2] - tile.mesh.center[2]];
+            if let Some(hit) = tile.mesh.first_hit(origin, direction, reach)
+                && first.is_none_or(|best| hit < best)
+            {
+                first = Some(hit);
+            }
+        }
+        first
     }
 
     /// ground() where the drawn tiles have a hole: of the stand-ins drawn there, the one with a hole whose footprint
