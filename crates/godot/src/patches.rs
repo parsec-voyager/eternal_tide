@@ -52,7 +52,7 @@ void vertex() {
 void fragment() {
     ErMaterialFog fog = er_material_fog(VERTEX, INV_VIEW_MATRIX);
     ALBEDO = mix(floor_color.rgb, table[int(COLOR.r * 255.0 + 0.5)], shown) * fog.tint;
-    if (!FRONT_FACING) { NORMAL = -NORMAL; }
+    if (dot(NORMAL, VIEW) < 0.0) { NORMAL = -NORMAL; }
     FOG = fog.fog;
 }
 ";

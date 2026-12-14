@@ -171,7 +171,7 @@ void vertex() {
 void fragment() {
     ErMaterialFog fog = er_material_fog(VERTEX, INV_VIEW_MATRIX);
     ALBEDO = mix(floor_color.rgb, COLOR.rgb, shown) * fog.tint;
-    if (!FRONT_FACING) { NORMAL = -NORMAL; }
+    if (dot(NORMAL, VIEW) < 0.0) { NORMAL = -NORMAL; }
     FOG = fog.fog;
 }
 ";
@@ -533,10 +533,10 @@ impl INode3D for ErSurfaceMap {
         // The map's axes are Blender's (z up): turned to Godot's (y up)
         self.base_mut().set_rotation_degrees(Vector3::new(-90.0, 0.0, 0.0));
         let mut shader = Shader::new_gd();
-        shader.set_code(&material_code(&looked(SHADER)));
+        shader.set_code(&material_code(&looked_floor(SHADER)));
         self.shader = Some(shader);
-        self.patches = patches::Patches::new(material_code(&looked(patches::SHADER)));
-        self.sub_patches = sub_patches::SubPatches::new(material_code(&looked(sub_patches::SHADER)));
+        self.patches = patches::Patches::new(material_code(&looked_floor(patches::SHADER)));
+        self.sub_patches = sub_patches::SubPatches::new(material_code(&looked_floor(sub_patches::SHADER)));
         self.drone = Drone::new(self.live.flight.as_ref().ok(), map.camera.unwrap_or([0.0, -3.0, 2.0]), 1.0);
         self.drone.set_host_clip_start(self.host_clip_start);
         self.surface = Some(self.surface_node(&map));
@@ -2456,10 +2456,20 @@ pub(crate) fn material_code(code: &str) -> String {
 /// written so, and for a run with --lit among its arguments (a test's: the old light, for what the look costs the
 /// headset's GPU beside it).
 pub(crate) fn looked(code: &str) -> String {
-    look_code(code).unwrap_or_else(|| code.to_string())
+    look_code(code, "FRONT_FACING ? NORMAL : -NORMAL").unwrap_or_else(|| code.to_string())
 }
 
-fn look_code(code: &str) -> Option<String> {
+/// [`looked`] for the floor's levels: lit on the side the eye sees, whichever way a polygon's normal was made. A coarse
+/// level's bars cut near the drone, or a patch, take their normal from the face's lattice, and on a face whose lattice
+/// runs the other way round it pointed into the body: lit from behind, a level's colors drawn a fifth as bright as the
+/// map's own surface draws them, and the view behind the bars stepped that much as the level went giant and the surface
+/// took its color (the cells maps' backdrop flips, torus_strapwork, 13 December 2026: 12% of the picture). The frames'
+/// pieces keep [`looked`]'s: a smooth one's normals turn from the eye near its outline.
+pub(crate) fn looked_floor(code: &str) -> String {
+    look_code(code, "(dot(NORMAL, VIEW) < 0.0 ? -NORMAL : NORMAL)").unwrap_or_else(|| code.to_string())
+}
+
+fn look_code(code: &str, normal: &str) -> Option<String> {
     static LIT: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     const FOG: &str = "#include \"res://fog.gdshaderinc\"";
     if *LIT.get_or_init(|| user_args().iter().any(|a| a == "--lit")) || code.contains("look.gdshaderinc") || !code.contains(FOG) {
@@ -2468,7 +2478,7 @@ fn look_code(code: &str) -> Option<String> {
     let from = code.find("    ALBEDO = ")?;
     let to = from + code[from..].find(" * fog.tint;")?;
     let color = &code[from + "    ALBEDO = ".len()..to];
-    let lit = format!("    ALBEDO = er_look({color}, FRONT_FACING ? NORMAL : -NORMAL, INV_VIEW_MATRIX)");
+    let lit = format!("    ALBEDO = er_look({color}, {normal}, INV_VIEW_MATRIX)");
     let code = format!("{}{lit}{}", &code[..from], &code[to..]);
     let code = code.replacen(FOG, &format!("{FOG}\n#include \"res://look.gdshaderinc\""), 1);
     Some(code.replacen("render_mode ", "render_mode unshaded, ", 1))

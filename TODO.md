@@ -41,12 +41,15 @@ Left:
   of flat trapezoids, any smooth map's first few), and where two corners or opposite sides of a face are in
   reach at once (the top of every map).
 - A backdrop that changes color in one frame: `plane_2x2_triangles`, the battery's 30 s floor dive (3 heights a
-  second), 6.7 s in: the part of the view behind the bars went from one level's color to the next's (16% of the
-  picture); `torus_strapwork`'s (13 December) a few times a run, 6 to 11%: the view behind the bars going dark in two
-  steps over some 8 frames and back in one, with and without that day's color fix (there brighter, so more seen). Not
-  a giant level's strip passing under the drone, as first thought: a giant level's tiles are a million sights across
-  (tick.rs's GIANT), its strips far wider than the view. Most like the smooth Darb torus's slab below (a level drawn
-  over the rest a moment); open.
+  second), 6.7 s in, 16% of the picture; `torus_strapwork`'s a few times every run, 5 to 12%. Found (13 December,
+  evening): a coarse level's bars cut near the drone (and the patches) take their normal from the face's lattice,
+  which on some faces runs the other way round, so it pointed into the body and the look lit them from behind: the
+  same paint a fifth as bright (40, 0, 48 against 192, 32, 240) as the map's own surface draws it. The view behind
+  the bars stepped as the near cut took a bar over the box and again as its level went giant and the surface took its
+  color (the giant tint). Mended: the floor's materials lit on the side the eye sees (`looked_floor()`), whichever
+  way a polygon's normal was made (the frames keep the winding's: a smooth piece's normals turn from the eye at its
+  outline). Four strapwork dives: no change over 4% of the picture (2 to 6 a run before, 5 to 12%), 0 to 4 over 1%
+  (4 to 6); three of the triangle plane's: none. Godot's alone (Blender's floor is built, no near cuts or patches).
 - What's left in a slow dive on the Mac, 30 s with only the floor drawn: 0 to 5 changes of over 1% of the
   picture a map, the most 4 to 6% (the built floor's are as many there). Some are a cut level's outlined cells
   moving to where the drone is at a re-cut, all at once where a patch's move a cell at a time.
@@ -209,9 +212,11 @@ twice it; all the user's to have mended before A1), most seen first:
     logging: the rate swung from batch to batch, and per-frame logging hid it): mid-dive, 1 run of 14 (one change,
     16% of the picture, a coarse level showing near the horizon) against 3 of 14 (one of them twelve times over).
     Left: that far band now and then (a model's error grows with the distance's square that far off), and changes
-    just past the start (frames 200 to 300, 3 runs of 14 either way: the first levels' landing, below). The tint's
-    switch as a level goes giant (the backdrop behind every bar changing color, the bars on top) is a backdrop flip,
-    as the cells maps' above.
+    just past the start (frames 200 to 300, 3 runs of 14 either way: the first levels' landing, below), and the
+    growing color now and then all the same: 20 dives recorded that evening, one with three (each gone as the coarsest
+    level drawn went giant), not seen again following that flight (a follower ticks and recenters otherwise: as
+    before, only live). The tint's switch as a level goes giant (the backdrop behind every bar changing color, the
+    bars on top) is a backdrop flip, as the cells maps' above.
   - The first levels' landing at a flight's start (40 to 53% in a frame some 3 s in): the built floor has it too.
 - A flight followed again isn't the flight: the user's torus and `ico_triangles` flights of 10 December ran 66.6
   and 59.3 frames a second in their own logs and 70 followed again. Their flights of 11 December on that day's
