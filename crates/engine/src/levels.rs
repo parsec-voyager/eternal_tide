@@ -102,6 +102,8 @@ struct Inner {
     /// The levels being cut by a build, each with its cut's number
     cutting: BTreeMap<i64, u64>,
     cuts: u64,
+    /// How many cuts have ended (a build's look at the kept levels is stale once one has: [`Levels::tiles`])
+    ended: u64,
     /// Where one world's map is in another's, by their texts (here, then)
     places: BTreeMap<(String, String), (V3, f64)>,
 }
@@ -121,7 +123,10 @@ struct Cutting<'a> {
 
 impl Drop for Cutting<'_> {
     fn drop(&mut self) {
-        self.levels.lock().cutting.retain(|_, id| *id != self.id);
+        let mut inner = self.levels.lock();
+        inner.cutting.retain(|_, id| *id != self.id);
+        inner.ended += 1;
+        drop(inner);
         self.levels.cut.notify_all();
     }
 }
@@ -393,6 +398,7 @@ impl Levels {
             return Err(Stop::Bad(format!("level {d}")));
         }
         let (k, parent, cutting) = loop {
+            let seen = self.lock().ended;
             if let Some(found) = self.kept(map, here, d, center, window)? {
                 return Ok(Taken { level: Kept::clone(&found), source: found });
             }
@@ -409,6 +415,12 @@ impl Levels {
                 break (k, parent, None);
             }
             let mut inner = self.lock();
+            if inner.ended != seen {
+                // (another build's cut ended since the kept levels were looked at, unlocked: it may have kept this
+                // one. Cut again, the level was cut twice and the first build's copy never kept: 1 in 13 runs of
+                // two_builds_cut_a_level_once on the CI's Windows arm64, 14 December 2026)
+                continue;
+            }
             if (k + 1..=d).any(|j| inner.cutting.contains_key(&j)) {
                 // Another build's cut of one of these: once it's done, looked at afresh
                 drop(self.cut.wait(inner).unwrap_or_else(|poisoned| poisoned.into_inner()));
