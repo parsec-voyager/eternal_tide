@@ -733,7 +733,13 @@ impl ErEarth {
         self.selected.nearest(&mut self.live);
         let (Ok(flight), Some(tiles)) = (self.live.flight.as_ref(), self.tiles.as_mut()) else { return };
         self.ground.follow_base(tiles, self.drone.pose.position);
-        let clip_reach = self.drone.features.clip_start * self.corner;
+        // (the floor by the lens clip as it is, but never past its rest: the floor is a share of the clip's reach, the
+        // clip goes with the drone's scale and auto scale sizes the drone by its height, so a lens made long enough
+        // had the floor outgrow the height, lift the drone and grow with it: the user's Earth flight of 14 December,
+        // the lens at 9.4 times its rest, the drone lifted 2.8 km in 1.3 s. Made longer, the lens cuts into the
+        // ground, as it's meant to; made shorter, the drone may come that much nearer)
+        let rest = self.drone.clip_rest() * self.drone.camera_scale * self.drone.pose.scale;
+        let clip_reach = self.drone.features.clip_start.min(rest) * self.corner;
         let mut around = Around {
             tiles,
             ground: &mut self.ground,
@@ -813,6 +819,18 @@ impl ErEarth {
     #[func]
     fn follow(&mut self, state: GString) -> GString {
         GString::from(self.follow_state(&state.to_string()).err().unwrap_or_default().as_str())
+    }
+
+    /// A test's (fly.gd's --replay-fly): a followed flight flown on from here, as the surface maps' take_flight(): the
+    /// drone this Earth's to fly again from the pose and velocity followed last, a step at rest first so its features
+    /// measure from here. (Without it a replay on the Earth followed to the moment and stood there.)
+    #[func]
+    fn take_flight(&mut self) {
+        self.following = false;
+        let velocity = self.drone.velocity();
+        self.drone.set_velocity([0.0; 3]);
+        self.fly_frame(&[], &BTreeMap::new(), eternal_return_core::features::STEP);
+        self.drone.set_velocity(velocity);
     }
 
     /// The click pressed (the add-on's click()): the Earth selected if the view points at it within the clip end, its

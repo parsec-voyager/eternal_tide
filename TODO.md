@@ -269,8 +269,8 @@ twice it; all the user's to have mended before A1), most seen first:
     start, the face's fit anchored again at it (`fitted()`, the chart's points at a new place on the frame's thread).
     Left: one change of 11% in 3 build-only dives (`--built-floor`: the floor color to a coarse level's red as the
     coarsest level was let go), a core's color under the drone to the floor's on `plane_2x2_triangles` (8% at its 40th
-    loop, battery 26; a tile is drawn outlined within its outlines' reach of the drone and as its core further: a
-    look to settle with the user if that's it); 2 changes of 31 and 32% in 24 dives: one at the start the light
+    loop, battery 26; a tile is drawn outlined within its outlines' reach of the drone and as its core further: left
+    as it is, the user's call of 14 December, unless they see it again); 2 changes of 31 and 32% in 24 dives: one at the start the light
     going 0.07 to 0.29 and back 25 frames on, one at a loop 23 s in (light 0.56).
   - The start pop on the smooth maps (16 to 48% of the picture in a frame, 2 to 3 s into a dive): not the first
     levels' landing but the map's own surface going stale. Near the start its whole body is in reach, every face cut
@@ -289,36 +289,6 @@ twice it; all the user's to have mended before A1), most seen first:
   build: at 72 Hz `ico_triangles` 64.1 (66.7 in its first 100 levels, 50 to 51 diving 100 to 800 down: the places
   above), the torus 65.4; at 90 Hz 45. Their next flights, at 72 Hz with the places mended, say what's left.
 
-### [~] The panel holding the radio's controls, and lens clip pushed far out
-
-The user's smooth knot flight of 12 December: at 108 s the map was let go (auto scale off) and the clip went from
-0.8-40,000 to 460,000-23 billion units in 5 s, the drone's scale unchanged; the floor drew every level from the drone's
-size to the sight, 36 of them, 57 million triangles a frame, 7.5 frames a second till the flight was ended. Two
-causes, mended (12 December evening):
-- The panel, while it has the radio, kept its raw sticks and read them anew each frame by the settings being changed,
-  and a feature control held as it opened (lens clip) went on (the user: "i dont want the changed controls to apply
-  until you exit the ui"). Now `Drone::hold_controls()`: the flight sticks' commands as they were, by the settings
-  then, every feature control at rest, given back as the panel lets the radio go (fly.gd; each host's
-  hold_controls(); `crates/flight/tests/hold_controls.rs`). Waits on the user's flight to confirm.
-- The floor and the frames went by the drone's height with the clip start far beyond it: now by the nearest the view
-  draws (tick::Settings::near, the host's `nearest`, the frames' `h`): the knot flight followed again on the Mac, 7.5
-  to some 40 frames a second there, 57 to 5 million triangles (what's left: step 4b of A1).
-The three maps the user flew that evening before the knot (the strapwork torus, the smooth Darb torus, the smooth
-monkey) logged nothing: an axis not reported yet reads NaN, and fly.gd's touched() kept those NaNs as the sticks'
-rest, so no move of them counted till the radio was found again (20:47:33; the knot's log began 4 s later). Now an
-axis reporting since counts as moved.
-The same flight logged that night (the smooth monkey, 22:41: lens clip shrunk to 4e-5 drone meters, the drone
-grown some 10^5 times its height, flown at the floor): 268 s in, the drone stood still while its scale went from 10^5
-to 10^42 in 1.5 s, then not a number, and nothing was drawn for the flight's last 30 s. The core measured a step
-where it ended, and stop at surface then took the drone back (a sideways step across a fold of the surface, which
-the approach share doesn't hold): auto scale grew the drone by how far the step's end was, the next step was longer
-by as much, and so on, the drone held in place. Mended (12 December night): measured again from where it stopped
-(the add-on's own flight did it in that order), and a step that leaves the numbers' range undone
-(`crates/core/tests/features.rs`: the fold, the broken measure). A pilot's moment can be flown on from now:
-fly.gd's `--replay-fly`, `tests/replay_fly.gd`. Left: their glitches before it (the world 384 to 386 and back each
-tenth of a second at 266 to 268 s): the headset's coarse depth with the clip start that small, or the drone 10^5
-times its height flying 0.4 of its meters a step over a curved surface; the next logged flight says.
-
 ### [ ] A test drone not shrinking as it dives (2 of 49 runs)
 
 Seen 12 December in `tools/mac_battery.sh` (`plane_penrose_frames`' floor dive, `torus_penrose_frames`' faster
@@ -334,8 +304,8 @@ selected (auto scale measures to it) or auto scale off at the start, a race. The
 `plane_penrose_frames`, `--autopilot=50 --dive=3 --only=floor`: 3 changes of over 1% of the picture, the most 9%,
 when it was built (11 December). With option B (12 December, battery 18): 4, two at loops (2.3% and 2.0%), and two
 just over 1% (1.14% and 1.00%) that are the finest level's speckle in the test's small still view and one coarse
-bar's outlines switching off as the drone comes within their reach (by design, as builds do). Nothing to mend unless
-the outlines' switch is to go (the user's call: shader outlines were offered on 11 December).
+bar's outlines switching off as the drone comes within their reach (by design, as builds do). Left as it is (the
+user, 14 December: they'll say if they see the switch again; shader outlines and a fade were offered).
 
 ### [ ] A rare 0.3 s stall in `monkey_smooth`'s dive
 
@@ -422,9 +392,10 @@ finest wanted now and the finest wanted then, aimed at when a build lands from i
 build's time alone. Three rides: 0.2 to 0.6 s of 30 behind, 0.02 to 0.04 levels on average (11.6 the same day
 without). Headset battery 25, the 32 heights a second dive's frames behind: the strapwork torus 12.1 s to 0.6,
 `ico_triangles` 8.2 to 0.5, the Darb torus's frames 4.5 to 0.1, the Darb sphere 4.0 to 0.2; but the smooth Darb torus
-4.7 to 6.6 (16 heights a second 3.8 to 5.1) and the Penrose monkey's 16 heights a second 1.3 to 2.5. Next: those
-maps' builds are slow and queue, and the ask-to-landing wait counts the queue, so their early levels are aimed too far
-on: a build's time and a tick instead. The add-on's `parts.py` changed the same way (its early levels the soonest
+4.7 to 6.6 (16 heights a second 3.8 to 5.1) and the Penrose monkey's 16 heights a second 1.3 to 2.5: those maps'
+builds queue, and the ask-to-landing wait counted the queue, aiming their early levels too far on. Now a build's own
+time and a tick (the ticks' time measured): one ride each, the smooth Darb torus 4.1 and 4.9 s, the Penrose monkey 2.1
+and 3.4, the strapwork torus 0.6. The add-on's `parts.py` changed the same way (its early levels the soonest
 between), not yet flown in Blender: uncommitted there.
 
 ### [ ] The spectator view tried in the user's VJ software
@@ -438,10 +409,31 @@ steady 60, the delay beside the music. Left after it: the Syphon framework signe
 A fast drone no longer flies through what auto scale measures to (the user's, 5 December; the gamepad's 100
 newtons made it reachable): a step carries it at most half the way there (the core's `approach_share()`; an
 ordinary flight the same to the bit), and a surface map's world keeps up with a dive that fast.
-`tests/fast_approach.gd`: none through on the torus, the scenes or a sphere at 30 to 1000 newtons. Left, the
-user's to say: the Earth at 20 frames a second and 1000 newtons, grown up to a slope, still slides under it
-(closing it would cap skimming along a surface at 50 clearances a second); the add-on's own flight has the
-same hold since add-on 4b6b172 (a recorded input, so replays stay exact).
+`tests/fast_approach.gd`: none through on the torus, the scenes or a sphere at 30 to 1000 newtons; the add-on's own
+flight has the same hold since add-on 4b6b172 (a recorded input, so replays stay exact). The Earth's leftover (a step
+through a slope rising ahead): its own item below.
+
+### [ ] The headset's display going to 90 Hz in a flight
+
+The user's flights of 14 December in the headset: on `darb_torus_smooth_frames` (10:27) and `monkey_penrose_smooth`
+(10:43) the display's rate went from 72 to 90 Hz partway through; the Penrose monkey's 351 s at 90 were 343 at
+about 45 frames a second (the system holding the app to half of 90 when it misses), its flight 53.2 frames a second
+on average where its 72 Hz stretches ran at 65 to 70. The app asks for 72 as it starts (xr.gd: "asked for 72 Hz").
+Next: what changed it (the system's own switch, a setting, or the app), and the app holding 72 (asking again when the
+rate changes, or refusing 90).
+
+### [ ] The Earth: a fast step through ground rising ahead
+
+The Earth at 20 frames a second and 1000 newtons, grown up to a slope, slides under it: the approach share holds a
+step only toward the point auto scale measured to last (straight down on the Earth), and the Earth's crossing()
+takes the ground under a step's start as level across the step, so a slope rising ahead is never looked for along
+the step. Wanted (the user, 14 December: before A1): a swept test, the step itself traced against the tiles
+(`Tileset::ground()` along the step, from its start to its end: the first place it meets the ground), so
+stop_at_surface() takes the drone back from the real contact, as on the surface maps; no cap on skimming, whatever
+the frame rate. The approach share stays for auto scale's smoothness. Cost to watch: the tiles' line test scans a
+tile's triangles by their boxes, and a step along the ground passes most boxes: reject by the step's own box first,
+and a grid of each tile's triangles (made as it loads) if that's still measurable; the Earth's fast approach and fps
+tour in the headset before and after. The add-on's Earth the same.
 
 ### [ ] The Earth's scaling beyond the nearest surface
 

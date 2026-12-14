@@ -1029,6 +1029,8 @@ pub struct Frames {
     pub behind: i64,
     /// A level's build's time lately (s, the builder's thread's own: smoothed), what a dive's early levels are led by
     ran_mean: f64,
+    /// The time between ticks lately (s, smoothed): a worker's build lands at a tick
+    tick_mean: f64,
     /// How long the frames have been behind the drone since the map began (s: the ticks with behind over 0), and
     /// the sum of behind over that time (levels times s): pieces_text()'s, for a flight's log
     pub behind_time: f64,
@@ -1349,6 +1351,7 @@ impl Frames {
             unbuilt: 0,
             behind: 0,
             ran_mean: 0.05,
+            tick_mean: 1.0 / 72.0,
             behind_time: 0.0,
             behind_sum: 0.0,
             behind_at: None,
@@ -1546,11 +1549,15 @@ impl Frames {
         let mut early: BTreeMap<i64, f64> = BTreeMap::new();
         let rate = motion.descent;
         let on_worker = matches!(here.on, Lattice::Surface(_));
-        // (a worker's build asked now lands as long after as builds have lately, from the ask to the tick that takes it
-        // in, Motion::wait(): a build in the headset's fast dive is under a millisecond of the builder's, its landing the
-        // next tick's 12 to 19 ms; by the build's time alone the levels built early were those wanted the next
-        // millisecond)
-        let landing = if on_worker { (LANDING_BUILDS * self.ran_mean).max(motion.wait("parts")) } else { LANDING_BUILDS * self.ran_mean };
+        // (a worker's build lands at the first tick after it's done: its time and a tick. A build in the headset's fast
+        // dive is under a millisecond, its landing the next tick's 12 to 19 ms, and by the build's time alone the
+        // levels built early were those wanted the next millisecond. By the asks' whole wait, Motion::wait(), a map
+        // whose builds queue aimed its early levels by the queue's wait too: the smooth Darb torus's frames behind 4.7
+        // to 6.6 s of 30 in the headset's fast dive, 14 December 2026)
+        if let Some(dt) = self.behind_at.map(|at| at.elapsed().as_secs_f64()).filter(|&dt| dt > 0.0 && dt < 0.25) {
+            self.tick_mean += 0.1 * (dt - self.tick_mean);
+        }
+        let landing = LANDING_BUILDS * self.ran_mean + if on_worker { self.tick_mean } else { 0.0 };
         let fine = map.fade.map_or(map.fine, |f| f[1]);
         // (how long until a level is wanted, s; under 0: it has been that long)
         let until = |k: i64| -> f64 {
