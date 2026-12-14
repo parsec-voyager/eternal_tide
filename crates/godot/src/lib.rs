@@ -2743,7 +2743,13 @@ impl SurfaceBuilder {
                 let chart = job.map.chart();
                 let began = std::time::Instant::now();
                 map::asked_tally();
-                let (mesh, cells) = surface_about(&job.map, &chart, &job.world, job.base, job.reach);
+                // (a panic caught: no surface this time, the builder going on, or it was never asked again)
+                let (mesh, cells) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| surface_about(&job.map, &chart, &job.world, job.base, job.reach)))
+                    .unwrap_or_else(|panic| {
+                        // (said on stdout: Godot's own print is the frame's thread's)
+                        println!("the surface's build panicked: {}", panic_message(&*panic));
+                        (None, Vec::new())
+                    });
                 let SurfaceJob { world, text, levels, base, reach, .. } = job;
                 let rays = Arc::new(rays::Rays::new(&cells));
                 let (ran, asked) = (began.elapsed().as_secs_f64(), map::asked_tally());
@@ -2768,6 +2774,11 @@ impl SurfaceBuilder {
         self.busy = false;
         Some(done)
     }
+}
+
+/// A panic's message (a build caught panicking on a worker thread: said as its error, the thread going on)
+pub(crate) fn panic_message(payload: &(dyn std::any::Any + Send)) -> String {
+    payload.downcast_ref::<&str>().map(|s| s.to_string()).or_else(|| payload.downcast_ref::<String>().cloned()).unwrap_or_else(|| "a panic".into())
 }
 
 pub(crate) fn polygon_normal(p: &[V3]) -> Vector3 {

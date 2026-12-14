@@ -146,7 +146,12 @@ impl Workers {
                             job
                         };
                         let began = Instant::now();
-                        let result = run(&map, &kept, clock, &job).map(|(bars, built)| (level_mesh(&map, job.d, &bars), built, bars.sizes.len()));
+                        // (a panic caught: the build's error, and the worker goes on; uncaught, the thread ended, the level
+                        // stayed "running" and was never asked again, and the floor stood still with nothing said)
+                        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                            run(&map, &kept, clock, &job).map(|(bars, built)| (level_mesh(&map, job.d, &bars), built, bars.sizes.len()))
+                        }))
+                        .unwrap_or_else(|panic| Err(format!("the build panicked: {}", crate::panic_message(&*panic))));
                         let ran = began.elapsed().as_secs_f64();
                         let mut queue = lock.lock().expect("the queue's lock");
                         queue.running.remove(&job.d);

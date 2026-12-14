@@ -2694,7 +2694,15 @@ impl LevelBuilder {
                 };
                 let began = Instant::now();
                 let _ = crate::map::asked_tally();
-                let built = job.build(&mut wholes, &mut worlds);
+                // (a panic caught: the build's error and what it kept let go, the builder going on, not the frames
+                // standing still for the rest of the flight with nothing said)
+                let built = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| job.build(&mut wholes, &mut worlds))) {
+                    Ok(built) => built,
+                    Err(panic) => {
+                        (wholes, worlds) = (std::collections::BTreeMap::new(), SphereWorlds::default());
+                        Err(format!("the build panicked: {}", crate::panic_message(&*panic)))
+                    }
+                };
                 // (the build's own time, what the frames' scheduling rates builds by; the instances made after it)
                 let ran = began.elapsed().as_secs_f64();
                 // A build over SLOW_BUILD s said in the log, with what its questions of the chart cost it (a test's or a
