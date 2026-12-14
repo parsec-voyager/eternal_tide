@@ -181,6 +181,26 @@ path hides such a level: a near cut's place and a patch's transform (`patches.rs
 user's ico_triangles flight followed again as a spectator, before and after, to see that was it (the spectator's
 stand-in dart, placed from the pilot's state, is the other suspect).
 
+### [ ] The test gaps of 14 December plugged
+
+The user's go (14 December), before A1, in this order:
+1. The verdict tests rerun: 66 of the 92 test scripts print PASS or FAIL, and the batteries run 4 of them
+   (floor_order, hover_flicker, surface_level, xr_loops). A regression runner (`tools/regress.sh`) flies every verdict
+   test with its own arguments and compares with the last run: the Mac's in the daily suite, the headset's (xr_*) in
+   the overnight one. Would have caught the spectator's errors following a pilot onto `ico_triangles`.
+2. The app's own warnings counted: a build or the giant levels' windows failing is said as a warning
+   ("ErSurfaceMap: ... failed"), which the batteries' error check doesn't count (2 in battery 29).
+3. A climb in the batteries: every autopilot test dives; `xr_yoyo` (a dive and a climb, with a verdict) on each map.
+4. Long flights: nothing tested runs over 2 minutes and no flight log keeps memory or node counts, so what grows
+   over a 20-minute flight goes unseen (the slab was stale nodes piling up). Memory and node counts in every flight
+   log; a 15-minute dive-and-climb overnight that fails if they keep growing.
+5. Right, not only steady: a floor drawn wrong but steadily passes every change test (the near cuts 10,000 heights
+   off till loop 24). The build-free floor's pictures against the built floor's (`--built-floor`) at held moments of
+   the user's flights (`--replay-hold`), the share of pixels apart.
+6. The add-on in the daily suite on days it changes: `tools/keeping_up.sh`'s dive on 2 or 3 maps.
+Also the guards' counts (what a guard hides, a float's range or not a number, the latter a FAIL) with the
+`ico_triangles` fix below, and the maps the batteries miss (next item).
+
 ### [ ] The daily suite flying the maps it misses
 
 The batteries fly 13 of the 37 maps: none of the Earth, the spheres, the fractals, the scene maps or the
