@@ -1,0 +1,85 @@
+"""Two batteries' summaries side by side, the changes worth a look flagged (tools/mac_battery.sh's or
+tools/quest_battery.sh's summary.txt, the earlier first):
+
+    python3 tools/battery_compare.py /tmp/er_mac_battery28/summary.txt /tmp/er_mac_battery29/summary.txt [--all]
+
+Flagged: a pass turned to a fail; a floor or loops test's most in a frame over 2% and twice what it was; a fast dive's
+frames with under a fifth of the pattern where there were none, or many more under half; a flight followed again
+(pilot) with its least frames a second down by more than a fifth, its longest frame over 50 ms and half again as long
+(a hitch: a battery's frame rates alone missed a 97 ms frame in the headset, 14 December 2026), or its frames behind a
+second longer and half again as long. --all prints every line's numbers too. Battery-to-battery noise is real: a flag
+is a line to look at, not a verdict."""
+import re
+import sys
+
+
+def load(path):
+    """Each line's (map, test) and its numbers, a test's several lines (a pilot's runs) in order"""
+    out = {}
+    for line in open(path):
+        m = re.match(r'(\S+) (\S+?)( \S+)?: (.*)', line)
+        if not m or m.group(1) == 'mac' and m.group(2) == 'battery':
+            continue
+        out.setdefault((m.group(1), m.group(2) + (m.group(3) or '')), []).append(m.group(4))
+    return out
+
+
+def numbers(s):
+    n = {'pass': 'PASS' in s, 'fail': 'FAIL' in s}
+    for pattern, name in [(r'(\d+) pops in', 'pops'), (r'the most ([\d.]+) of the picture', 'most'),
+                          (r'(\d+) with under a fifth', 'fifth'), (r'(\d+) of \d+ frames with under half', 'half'),
+                          (r'least ([\d.]+)', 'least'), (r'longest frame ([\d.]+) ms', 'longest'),
+                          (r'the frames ([\d.]+) s', 'behind')]:
+        m = re.search(pattern, s)
+        if m:
+            n[name] = float(m.group(1))
+    return n
+
+
+def flags(test, a, b):
+    out = []
+    if a['pass'] and b['fail']:
+        out.append('PASS to FAIL')
+    if 'most' in a and 'most' in b and b['most'] > 0.02 and b['most'] > 2 * a['most']:
+        out.append(f"most in a frame {a['most']:.4f} to {b['most']:.4f}")
+    if b.get('fifth', 0) > 0 and a.get('fifth', 0) == 0:
+        out.append(f"{b['fifth']:.0f} frames under a fifth (none)")
+    if 'half' in a and 'half' in b and b['half'] > max(10, 2 * a['half']):
+        out.append(f"under half {a['half']:.0f} to {b['half']:.0f}")
+    if 'least' in a and 'least' in b and b['least'] < 0.8 * a['least']:
+        out.append(f"least frames a second {a['least']:.1f} to {b['least']:.1f}")
+    if 'longest' in a and 'longest' in b and b['longest'] > 50 and b['longest'] > 1.5 * a['longest']:
+        out.append(f"HITCH: longest frame {a['longest']:.0f} to {b['longest']:.0f} ms")
+    if 'behind' in a and 'behind' in b and b['behind'] > a['behind'] + 1 and b['behind'] > 1.5 * a['behind']:
+        out.append(f"frames behind {a['behind']:.1f} to {b['behind']:.1f} s")
+    return out
+
+
+def main():
+    paths = [x for x in sys.argv[1:] if not x.startswith('--')]
+    if len(paths) != 2:
+        sys.exit(__doc__)
+    show_all = '--all' in sys.argv
+    old, new = load(paths[0]), load(paths[1])
+    flagged = 0
+    for key, lines in new.items():
+        for i, line in enumerate(lines):
+            before = old.get(key, [None] * len(lines))
+            if i >= len(before) or before[i] is None:
+                if show_all:
+                    print(f"{key[0]} {key[1]} [{i}]: new")
+                continue
+            # (a pilot's first line is the flight as flown: the same numbers in both)
+            if 'pilot' in key[1] and i == 0:
+                continue
+            a, b = numbers(before[i]), numbers(line)
+            found = flags(key[1], a, b)
+            if found:
+                flagged += 1
+            if found or show_all:
+                print(f"{key[0]:<26} {key[1][:34]:<34} [{i}] {'; '.join(found) if found else ''}")
+    print(f"{flagged} lines flagged of {sum(len(v) for v in new.values())}")
+
+
+if __name__ == '__main__':
+    main()
