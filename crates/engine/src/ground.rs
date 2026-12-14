@@ -46,6 +46,11 @@ pub struct Ground {
     pub eu: V3,
     pub ev: V3,
     pub bend: f64,
+    /// The surface's second order at the foot, a step squared (map units): along u twice, u and v, v twice. A patch
+    /// bent by it ([`Lattice::curve`]) strays from the surface only by the third order, `third` (map units a step
+    /// cubed: the most of the chart's third derivatives, from its second a little way off)
+    pub curve: [V3; 3],
+    pub third: f64,
     /// The world's level and its cells across a face (k to the level), and k
     pub levels: i64,
     pub n: IBig,
@@ -60,7 +65,8 @@ pub struct Ground {
 /// of the face's sides is from the point (`sides`, the mesh's order of sides; under 0 where the point is past it,
 /// off the face; a triangle's fourth infinite) and from the foot (`foot_sides`), the least of those among the sides
 /// that aren't open (`room`, `foot_room`: infinite if all are), and how far the surface strays from the frame a cell
-/// out (`bend`, map units: times the square of how many cells out).
+/// out (`bend`, map units: times the square of how many cells out), the surface's second order a cell squared
+/// (`curve`: the patch bent by it, [`Ground::curve`]) and its third a cell cubed (`third`).
 ///
 /// The face in the point's own cells (x along `eu`, y along `ev`): a square's y >= -sides[0], x <= sides[1],
 /// y <= sides[2], x >= -sides[3]; a triangle's y >= -sides[0], x + y <= sides[1], x >= -sides[2].
@@ -75,6 +81,16 @@ pub struct Lattice {
     pub room: f64,
     pub foot_room: f64,
     pub bend: f64,
+    pub curve: [V3; 3],
+    pub third: f64,
+}
+
+impl Lattice {
+    /// The most a patch `r` cells round the point strays from the surface bent by its curve: the third order's
+    /// remainder, a sixth of it times (|x| + |y|) cubed, x and y up to r
+    pub fn stray(&self, r: f64) -> f64 {
+        self.third * (2.0 * r).powi(3) / 6.0
+    }
 }
 
 fn norm(a: V3) -> f64 {
@@ -93,6 +109,7 @@ pub fn ground(mesh: &Mesh, chart: &Chart, world: &World, levels: i64, k: i64, be
     let rho = world.rho;
     let scaled = |a: V3| [rho * a[0], rho * a[1], rho * a[2]];
     let second = [2, 3, 4].map(|which| norm(vector(which))).into_iter().fold(0.0, f64::max);
+    let (curve, third) = second_order(chart, below.face, u, v, &found, rho, inv_n)?;
     Ok(Ground {
         face: below.face,
         sides: mesh.sides(below.face),
@@ -103,6 +120,8 @@ pub fn ground(mesh: &Mesh, chart: &Chart, world: &World, levels: i64, k: i64, be
         ev: scaled(vector(1)),
         // (a step each way: the three second derivatives' most, twice over, halved)
         bend: rho * second * inv_n,
+        curve,
+        third,
         levels,
         n: world.n.clone(),
         k,
@@ -196,6 +215,7 @@ fn beside(mesh: &Mesh, chart: &Chart, world: &World, levels: i64, k: i64, g: usi
     let det = (a11 * a22 - a12 * a12).max(1e-300);
     let foot = [(a22 * b1 - a12 * b2) / det, (a11 * b2 - a12 * b1) / det];
     let second = [2, 3, 4].map(|which| norm(vector(which))).into_iter().fold(0.0, f64::max);
+    let (curve, third) = second_order(chart, g, u, v, &found, rho, inv_n)?;
     Ok(Ground {
         face: g,
         sides: mesh.sides(g),
@@ -205,11 +225,23 @@ fn beside(mesh: &Mesh, chart: &Chart, world: &World, levels: i64, k: i64, g: usi
         eu,
         ev,
         bend: rho * second * inv_n,
+        curve,
+        third,
         levels,
         n: world.n.clone(),
         k,
         open: [false; 4],
     })
+}
+
+/// The surface's second order at (u, v) of face g a step squared, and its third's most a step cubed (map units):
+/// the chart's second derivatives there (`found`, as chart.derivatives() gives them) and its third. (A step is 1 / n
+/// of the face's parameter: a derivative a step to the j is the parameter's times n to the -j, the map's units rho n.)
+fn second_order(chart: &Chart, g: usize, u: f64, v: f64, found: &[Vec<f64>], rho: f64, inv_n: f64) -> Result<([V3; 3], f64), Stop> {
+    let curve = [2, 3, 4].map(|which| [0, 1, 2].map(|k| rho * found[which][k] * inv_n));
+    let third = chart.third_derivatives(&[g as i64], &[u], &[v])?;
+    let most = third.iter().map(|d| norm([d[0], d[1], d[2]])).fold(0.0, f64::max);
+    Ok((curve, rho * most * inv_n * inv_n))
 }
 
 impl Ground {
@@ -261,6 +293,8 @@ impl Ground {
             room: closed(&sides),
             foot_room: closed(&foot_sides),
             bend: self.bend * cell * cell,
+            curve: self.curve.map(|c| c.map(|x| x * cell * cell)),
+            third: self.third * cell * cell * cell,
         }
     }
 }
@@ -536,6 +570,8 @@ mod tests {
             eu: [0.5, 0.0, 0.0],
             ev: [0.0, 0.5, 0.0],
             bend: 0.0,
+            curve: [[0.0; 3]; 3],
+            third: 0.0,
             levels,
             n: IBig::from(2).pow(levels as usize),
             k: 2,

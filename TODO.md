@@ -35,12 +35,11 @@ Left:
   level's mesh swapped for one built loops later in the change's frame, `--pop-stats`). Every level built
   (`--built-floor`): 43 to 56 changes a run, up to 12%, at half the frame rate; build-free 1 to 4. The substitution
   floor bends its patches to a curved face (`fitted()`) and the smooth Darb torus was clean in 8 of 8: the same for
-  the cells' patches is the mend. The plan: `Ground` keeps the chart's three second derivatives a step squared
-  (`curve`, beside `bend`, their most) and a third-order estimate (the second derivatives a little way off, apart from
-  the foot's, as the substitution floor's `drift`); `Lattice` scales them by the cell's square and cube; a patch's
-  shader adds half its curve (x^2 xx + 2xy xy + y^2 yy, in the patch's own units: the world's through the transform's
-  inverse) to each corner and bends its normal to match; `lib.rs`'s rule takes the third-order stray where it took
-  `bend` r^2. The near cuts the same after. Measured by 8 slow dives a smooth cells map against today's.
+  the cells' patches was tried (14 December evening, commit "A cells level's patches and near cuts bent"): built
+  levels at the dive's start 17 to 10 or 11, none from loop 28, the frame rate up (120 against 105 in one view), the
+  changes much as they were (8 dives each: the triangles monkey 7 to 6 runs over 2%, the smooth monkey 6 to 3, the
+  knot 1 to 4, the strapwork torus 1). The biggest left came with nothing built at all, two uploads landing in its
+  frame: the plain surface's builds under the floor are the next suspect (`NEAR_SURFACE`, its push).
 - The slow dive on the Mac, the floor alone: 0 to 5 changes of over 1% of the picture a map, the most 4 to 6%, as
   many as the built floor's; some a cut level's outlined cells moving at a re-cut.
 - The coarse levels cut again every few levels of a dive: 0.3 to 0.7 ms of a tick.

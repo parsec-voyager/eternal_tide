@@ -488,6 +488,15 @@ impl Chart<'_> {
         }
     }
 
+    /// Faces' third derivatives at (u, v): d3/du3, d3/du2 dv, d3/du dv2, d3/dv3, three numbers a point each (a flat
+    /// chart's face is bilinear: none). On the face: past its sides a smooth chart's go only to the second.
+    pub fn third_derivatives(&self, face: &[i64], u: &[f64], v: &[f64]) -> Result<Vec<Vec<f64>>, Stop> {
+        match self {
+            Chart::Smooth(chart) => chart.evaluate(face, u, v, &[(3, 0), (2, 1), (1, 2), (0, 3)], None),
+            Chart::Flat(_) => Ok((0..4).map(|_| vec![0.0; face.len() * 3]).collect()),
+        }
+    }
+
     /// Faces' first and second derivatives at (u, v): d/du, d/dv, d2/du2, d2/du dv, d2/dv2, three numbers a point
     /// each.
     pub fn derivatives(&self, face: &[i64], u: &[f64], v: &[f64]) -> Result<Vec<Vec<f64>>, Stop> {

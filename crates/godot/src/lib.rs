@@ -1635,7 +1635,8 @@ impl ErSurfaceMap {
                             // (a patch's cells reach two past its radius: the faces any of it is on)
                             let on: Vec<usize> = (0..grounds.len()).filter(|&g| face_within(&lattices[g].sides, grounds[g].sides == 3, radius + 2.0)).collect();
                             let fits = |spare: f64| {
-                                on.iter().all(|&g| lattices[g].room >= radius + spare && lattices[g].bend * (radius + spare).powi(2) <= allowed((radius + spare) * cell))
+                                // (the patch bent by the surface's second order: what's left is its third, stray())
+                                on.iter().all(|&g| lattices[g].room >= radius + spare && lattices[g].stray(radius + spare) <= allowed((radius + spare) * cell))
                             };
                             if fits(1.0) {
                                 let split = (cell / (PATCH_PIECE * nearest)).log2().ceil().clamp(0.0, 8.0) as u32;
@@ -1649,7 +1650,7 @@ impl ErSurfaceMap {
                                 }
                             } else if left_why.is_empty() {
                                 let worst = on.iter().map(|&g| lattices[g]).min_by(|a, b| a.room.total_cmp(&b.room)).unwrap_or(lattices[0]);
-                                left_why = format!(" ({d}: {:.3} cells to a side for {radius}, bent {:.2e} of {:.2e})", worst.room, worst.bend * (radius + 1.0).powi(2), allowed((radius + 1.0) * cell));
+                                left_why = format!(" ({d}: {:.3} cells to a side for {radius}, bent {:.2e} of {:.2e})", worst.room, worst.stray(radius + 1.0), allowed((radius + 1.0) * cell));
                             }
                         } else {
                             // (the box the sight and a quarter each way: it's cut again once the drone has flown that
@@ -1657,7 +1658,8 @@ impl ErSurfaceMap {
                             let half = patches::NEAR_REACH * sight / cell;
                             let on: Vec<usize> = (0..grounds.len()).filter(|&g| face_within(&lattices[g].foot_sides, grounds[g].sides == 3, half)).collect();
                             let fits = |spare: f64| {
-                                on.iter().all(|&g| lattices[g].foot_room >= spare * half && lattices[g].bend * (spare * half).powi(2) <= allowed(spare * half * cell))
+                                // (a cut bent by the surface's second order: what's left is its third, stray())
+                                on.iter().all(|&g| lattices[g].foot_room >= spare * half && lattices[g].stray(spare * half) <= allowed(spare * half * cell))
                             };
                             if fits(1.0) {
                                 // (held by a bar on every face it's on: nothing coarser is seen)
@@ -1676,7 +1678,7 @@ impl ErSurfaceMap {
                                 }
                             } else if left_why.is_empty() {
                                 let worst = on.iter().map(|&g| lattices[g]).min_by(|a, b| a.foot_room.total_cmp(&b.foot_room)).unwrap_or(lattices[0]);
-                                left_why = format!(" ({d}: {:.3} cells to a side for {half:.3}, bent {:.2e} of {:.2e})", worst.foot_room, worst.bend * half.powi(2), allowed(half * cell));
+                                left_why = format!(" ({d}: {:.3} cells to a side for {half:.3}, bent {:.2e} of {:.2e})", worst.foot_room, worst.stray(half), allowed(half * cell));
                             }
                         }
                     }
@@ -1912,7 +1914,24 @@ impl ErSurfaceMap {
                     // frame; the user's strapwork torus followed again, 14 December 2026)
                     let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
                     let length = |a: V3| (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt();
-                    let normal = column(n.map(|x| x * length(u) / length(n)));
+                    let w = n.map(|x| x * length(u) / length(n));
+                    let normal = column(w);
+                    // The surface's second order in the patch's own units: each of the lattice's curve terms through
+                    // the inverse of the columns (eu, ev, the normal as long as eu), all over |eu| first so their
+                    // products stay within a float's range however big the level
+                    let s = length(u).max(1e-300);
+                    let (a, b, c) = (u.map(|x| x / s), v.map(|x| x / s), w.map(|x| x / s));
+                    let cross = |p: V3, q: V3| [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]];
+                    let dot = |p: V3, q: V3| p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
+                    let (bc, ca, ab) = (cross(b, c), cross(c, a), cross(a, b));
+                    let det = dot(a, bc);
+                    let own = |t: V3| {
+                        let t = t.map(|x| x / s);
+                        let x = [dot(bc, t), dot(ca, t), dot(ab, t)].map(|x| if det != 0.0 { x / det } else { 0.0 });
+                        Vector3::new(x[0] as f32, x[1] as f32, x[2] as f32)
+                    };
+                    let curve = level.lattice.curve.map(own);
+                    let curve = if curve.iter().all(|c| c.is_finite()) { curve } else { [Vector3::ZERO; 3] };
                     let at = column([0, 1, 2].map(|a| level.lattice.origin[a] - camera[a]));
                     let transform = Transform3D::new(Basis::from_cols(eu, ev, normal), at);
                     patches::Placed {
@@ -1920,6 +1939,8 @@ impl ErSurfaceMap {
                         sides: level.sides,
                         radius: level.radius,
                         split: level.split,
+                        curve,
+                        curve_at: Vector2::new(level.lattice.foot[0] as f32, level.lattice.foot[1] as f32),
                         clip: level.clip,
                         transform,
                         push: push.get(&level.d).copied().unwrap_or(0.0),

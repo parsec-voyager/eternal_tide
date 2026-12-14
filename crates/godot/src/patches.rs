@@ -45,7 +45,18 @@ uniform float shown = 1.0;
 uniform vec4 floor_color;
 uniform vec3 table[24];
 uniform float push = 0.0;
+uniform vec3 curve_xx = vec3(0.0);
+uniform vec3 curve_xy = vec3(0.0);
+uniform vec3 curve_yy = vec3(0.0);
+uniform vec2 curve_at = vec2(0.0);
 void vertex() {
+    // (bent onto the surface by its second order at the foot, the patch's own units, and its normal with it: about the
+    // foot, curve_at in the patch's cells, where the place and tangents were taken)
+    vec2 at = VERTEX.xy - curve_at;
+    VERTEX += 0.5 * (at.x * at.x * curve_xx + 2.0 * at.x * at.y * curve_xy + at.y * at.y * curve_yy);
+    vec3 along_x = vec3(1.0, 0.0, 0.0) + at.x * curve_xx + at.y * curve_xy;
+    vec3 along_y = vec3(0.0, 1.0, 0.0) + at.x * curve_xy + at.y * curve_yy;
+    NORMAL = (NORMAL.z < 0.0 ? -1.0 : 1.0) * normalize(cross(along_x, along_y));
     POSITION = PROJECTION_MATRIX * MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
     POSITION.z /= 1.0 + push;
 }
@@ -65,6 +76,11 @@ pub struct Placed {
     pub radius: i64,
     /// Its bars in parts no more than 2^-split of a cell across
     pub split: u32,
+    /// The surface's second order at the foot in the patch's own units (a cell a unit, its transform's columns):
+    /// along x twice, x and y, y twice
+    pub curve: [Vector3; 3],
+    /// The foot in the patch's cells from its point, where the curve was taken
+    pub curve_at: Vector2,
     /// The face's sides from the patch's point, in cells (the engine's Lattice::sides), where the patch reaches
     /// past one: it's drawn up to them and no further (the faces across them have patches of their own)
     pub clip: Option<[f64; 4]>,
@@ -80,6 +96,8 @@ struct Drawn {
     patch: (usize, i64, u32, u8),
     push: f64,
     shown: f64,
+    curve: [Vector3; 3],
+    curve_at: Vector2,
 }
 
 /// A coarse level drawn from the bars near the drone (the engine's ground::near()): its mesh, each corner from the
@@ -278,19 +296,30 @@ impl Patches {
         let mut mesh = MeshBuilder::default();
         let mut at = 0;
         for (&size, &code) in found.sizes.iter().zip(&found.codes) {
-            let corners = found.corners[at..at + size].iter().map(|c| {
-                [0, 1, 2].map(|a| (c[0] * lattice.eu[a] + c[1] * lattice.ev[a]) as f32)
+            // Each corner on the surface to its second order about the foot (the lattice's curve: the cut is a piece
+            // of the surface, kept as the drone flies on), its normal bent with it
+            let [xx, xy, yy] = lattice.curve;
+            let polygon = &found.corners[at..at + size];
+            let corners = polygon.iter().map(|c| {
+                let (x, y) = (c[0], c[1]);
+                [0, 1, 2].map(|a| (x * lattice.eu[a] + y * lattice.ev[a] + 0.5 * (x * x * xx[a] + 2.0 * x * y * xy[a] + y * y * yy[a])) as f32)
             });
             at += size;
             let c = table.get(code.max(0) as usize).copied().unwrap_or(map.colors.outline);
-            let (eu, ev) = (lattice.eu, lattice.ev);
-            let normal = Vector3::new(
-                (eu[1] * ev[2] - eu[2] * ev[1]) as f32,
-                (eu[2] * ev[0] - eu[0] * ev[2]) as f32,
-                (eu[0] * ev[1] - eu[1] * ev[0]) as f32,
-            )
-            .normalized();
-            mesh.polygon(corners, normal, Color::from_rgba(c[0], c[1], c[2], 1.0));
+            let normals: Vec<Vector3> = polygon
+                .iter()
+                .map(|c| {
+                    let (x, y) = (c[0], c[1]);
+                    let eu: [f64; 3] = std::array::from_fn(|a| lattice.eu[a] + x * xx[a] + y * xy[a]);
+                    let ev: [f64; 3] = std::array::from_fn(|a| lattice.ev[a] + x * xy[a] + y * yy[a]);
+                    // (over the larger side first: a coarse level's are far past a float's range squared)
+                    let s = eu.iter().chain(&ev).fold(0.0f64, |m, x| m.max(x.abs())).max(1e-300);
+                    let (eu, ev) = (eu.map(|x| x / s), ev.map(|x| x / s));
+                    Vector3::new((eu[1] * ev[2] - eu[2] * ev[1]) as f32, (eu[2] * ev[0] - eu[0] * ev[2]) as f32, (eu[0] * ev[1] - eu[1] * ev[0]) as f32)
+                        .normalized()
+                })
+                .collect();
+            mesh.polygon_shaded(corners, &normals, Color::from_rgba(c[0], c[1], c[2], 1.0));
         }
         let data = mesh.finish();
         let made = data.mesh();
@@ -414,7 +443,7 @@ impl Patches {
             let (node, drawn) = &mut self.slots[kind][slot];
             let Some(material) = node.get_material_override() else { continue };
             let mut material = material.cast::<ShaderMaterial>();
-            let now = Drawn { d: Some(level.d), patch: (level.sides, level.radius, level.split, keep), push: level.push, shown: level.shown };
+            let mut now = Drawn { d: Some(level.d), patch: (level.sides, level.radius, level.split, keep), push: level.push, shown: level.shown, curve: level.curve, curve_at: level.curve_at };
             if drawn.patch != now.patch || drawn.d.is_none() {
                 node.set_mesh(&mesh);
             }
@@ -432,6 +461,25 @@ impl Patches {
             }
             if drawn.shown != now.shown || drawn.d.is_none() {
                 material.set_shader_parameter("shown", &level.shown.to_variant());
+            }
+            // (the curve moves a little every frame as the foot does: sent again once it's moved by a hundredth, or
+            // the foot by a 64th of a cell where the bend is a thousandth of a cell or more at the patch's edge; a
+            // flatter one is sent as none, once)
+            let edge = level.radius as f32 + 2.0;
+            if now.curve.iter().map(|c| 0.5 * c.length() * edge * edge).fold(0.0, f32::max) < 1e-3 {
+                now.curve = [Vector3::ZERO; 3];
+                now.curve_at = Vector2::ZERO;
+            }
+            let moved = (0..3).any(|i| (now.curve[i] - drawn.curve[i]).length() > 0.01 * now.curve[i].length().max(drawn.curve[i].length()))
+                || (now.curve != [Vector3::ZERO; 3] && (now.curve_at - drawn.curve_at).length() > 1.0 / 64.0);
+            if moved || drawn.d != now.d {
+                for (name, c) in [("curve_xx", now.curve[0]), ("curve_xy", now.curve[1]), ("curve_yy", now.curve[2])] {
+                    material.set_shader_parameter(name, &c.to_variant());
+                }
+                material.set_shader_parameter("curve_at", &now.curve_at.to_variant());
+            } else {
+                // (what's on the material: the curve last sent)
+                (now.curve, now.curve_at) = (drawn.curve, drawn.curve_at);
             }
             if let Some(sides) = level.clip {
                 // (a side too far to matter as far as a float goes)
