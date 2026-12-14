@@ -122,6 +122,8 @@ pub struct World {
     pub u: IBig,
     pub v: IBig,
     anchor: OnceLock<Exact>,
+    /// A smooth chart's anchor point as floats (the chart's units: cells_about()'s, the same for every face)
+    float_anchor: OnceLock<V3>,
     offsets: Mutex<Map<(usize, IBig, IBig, IBig), V3>>,
 }
 
@@ -201,13 +203,14 @@ fn round_even(x: f64) -> f64 {
 
 impl World {
     pub fn new(n: IBig, rho: f64, face: usize, u: IBig, v: IBig) -> World {
-        World { n, rho, face, u, v, anchor: OnceLock::new(), offsets: Mutex::new(Map::default()) }
+        World { n, rho, face, u, v, anchor: OnceLock::new(), float_anchor: OnceLock::new(), offsets: Mutex::new(Map::default()) }
     }
 
     /// The same world, its anchor's exact point with it if it's been worked out (the walks' offsets not)
     pub fn copied(&self) -> World {
         let anchor = self.anchor.get().cloned().map(OnceLock::from).unwrap_or_default();
-        World { n: self.n.clone(), rho: self.rho, face: self.face, u: self.u.clone(), v: self.v.clone(), anchor, offsets: Mutex::new(Map::default()) }
+        let float_anchor = self.float_anchor.get().copied().map(OnceLock::from).unwrap_or_default();
+        World { n: self.n.clone(), rho: self.rho, face: self.face, u: self.u.clone(), v: self.v.clone(), anchor, float_anchor, offsets: Mutex::new(Map::default()) }
     }
 
     /// A world from its text (the add-on's World.text(), what a map and every record keep: its levels n, then its
@@ -354,8 +357,14 @@ impl World {
         let smooth = !chart.flat();
         // A smooth chart's float points (mesh units, from the anchor's own, times the world's units a mesh unit)
         let floats = if !chart.flat() && self.n.bit_len() <= FLOAT_BITS {
-            let anchor =
-                smooth_points(chart, &[self.face as i64], &[quotient(&self.u, &self.n)], &[quotient(&self.v, &self.n)])?[0];
+            // (the same for every face: worked out once a world, a surface build asks it of every face in reach)
+            let anchor = match self.float_anchor.get() {
+                Some(&anchor) => anchor,
+                None => {
+                    let anchor = smooth_points(chart, &[self.face as i64], &[quotient(&self.u, &self.n)], &[quotient(&self.v, &self.n)])?[0];
+                    *self.float_anchor.get_or_init(|| anchor)
+                }
+            };
             Some((anchor, int_float(&self.n)))
         } else {
             None

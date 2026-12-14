@@ -98,7 +98,9 @@ print(int(max(0.0, -best[1] - 2.0)))" $flight $most)
       after=$(ls "$mac" 2>/dev/null | sort | tail -1)
       [[ -n $after && $after != $before ]] && mv "$mac/$after" $out/replay.jsonl
     fi
-    print "the flight:"; python3 $here/flight_report.py $flight | sed -n 2,3p
+    # (its header, then its lines down to its numbers: a flight whose display's rate changed says so between them,
+    # and the batteries' summaries take the first "frames a second" line for the pilot's, the second the replay's)
+    print "the flight:"; python3 $here/flight_report.py $flight | sed -n '2,/frames a second/p'
     if [[ -f $out/replay.jsonl ]]; then
       print "followed again ($where):"; python3 $here/flight_report.py $out/replay.jsonl | tail -n +2
     else

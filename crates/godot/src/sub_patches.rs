@@ -15,6 +15,7 @@ use crate::mesh_data::MeshBuilder;
 use crate::patches::{NEAR_COARSE, NEAR_REACH, Today};
 use eternal_return_engine::below::{Below, World};
 use eternal_return_engine::chart::V3;
+use eternal_return_engine::keep;
 use eternal_return_engine::kept::{In, Kept};
 use eternal_return_engine::levels::{self, Here, Levels};
 use eternal_return_engine::rule::Rule;
@@ -32,6 +33,17 @@ use std::sync::Arc;
 const SUPER_LEAST: f64 = 2.5;
 /// A rung is cut this many times as wide as it's needed: it's kept till the foot has flown the difference
 const RUNG_SLACK: f64 = 1.5;
+/// A level drawn with no build is left unbuilt only while its faces stray from their models by under this share of
+/// what's allowed: nearer that, it's built as well (its build not drawn while it's drawn so), and there when it can't
+/// be (the patches' PATCH_ROOM). Its build let go the moment it was drawn, a level ruled too bent went from drawn to
+/// nothing for as long as a build took (a coarse level's near cut, the drone over its bar: the floor's whole backdrop
+/// another color for up to a second, the smooth Darb torus's slow dive, 14 December 2026)
+const SPARE: f64 = 0.5;
+/// A level drawn so last frame is drawn so while its faces stray by up to this many times what's allowed (one that
+/// wasn't, up to what's allowed): at a dive's start a coarse level's near cuts stood at the limit (1.05 to 1.4 times
+/// it), cut again every few frames as the sight came in, and each cut measured afresh went in and out by turns, a
+/// level drawn by nothing a frame at a time some ten times a dive (the smooth Darb torus, 14 December 2026)
+const HOLD: f64 = 2.0;
 /// A level's supertiles are placed again (its instances written) once the foot has moved this share of its radius
 /// since they were
 const REFILL: f64 = 0.25;
@@ -184,12 +196,19 @@ struct NearCut {
     foot: V3,
     reach: f64,
     fine: f64,
+    /// How far its model strays from the surface out to its box's corner (map units of the world it was cut in:
+    /// sub_ground::local_stray())
+    stray: f64,
     cover: bool,
     node: Option<Gd<MeshInstance3D>>,
     fresh: bool,
     used: bool,
     /// The face's model it was cut by (its corners the model's, from its foot)
     model: RungFace,
+    /// Its level's root on that face, and where the point below is from it this tick, exactly (level units:
+    /// sub_ground::below_at(); None off the face below)
+    root: Option<keep::Root>,
+    below_at: Option<[f64; 2]>,
 }
 
 /// What a tick draws with no builds: the levels as supertiles and those cut near (each a face), the levels not to be
@@ -533,11 +552,18 @@ impl SubPatches {
         let foot_off = crate::PATCH_FLAT * flatness * near;
         let over = below.face as i64;
         self.over = over;
+        // (where on that face: exactly, by the point below's own place on it, sub_ground::below_at(); a face's model
+        // has it only as well as the model is placed)
+        let seen = sub_ground::below_seen(of, here, below).ok().flatten();
+        let exact_at = |level: &Kept, face: i64| -> Option<[f64; 2]> {
+            let seen = seen.as_ref().filter(|_| face == over)?;
+            Some(sub_ground::below_at(rule, seen, level.roots.get(&face)?, level.d))
+        };
         let stray_of = |kept_rung: &mut KeptRung, there: V3, reach: f64, scale: f64| -> Result<f64, Stop> {
             let Rung { level, faces } = &mut kept_rung.rung;
             let mut most = 0.0f64;
             for face in faces.iter_mut().filter(|face| !face.exact) {
-                let at = sub_ground::from_root(face, there);
+                let at = exact_at(level, face.face).unwrap_or_else(|| sub_ground::from_root(face, there));
                 let on = face.on_face(at);
                 if (at[0] - on[0]).hypot(at[1] - on[1]) > reach {
                     continue;
@@ -577,7 +603,8 @@ impl SubPatches {
                 // (a face whose model is the surface's own, a flat chart's, is drawn bent as it is: none strays)
                 let stray = stray_of(self.rungs.get_mut(&from).expect("kept"), there, out_to, scale)?;
                 let allowed = crate::PATCH_FLAT * flatness * ((radius + tile) * u).max(near);
-                if stray > allowed {
+                let held = if self.rows.keys().any(|&(level, _)| level == d) { HOLD } else { 1.0 };
+                if stray > held * allowed {
                     if out.why.is_empty() {
                         out.why = format!(" ({d}: bent {stray:.2e} of {allowed:.2e})");
                     }
@@ -586,98 +613,145 @@ impl SubPatches {
                 self.plan.insert(d, radius);
                 out.supers.push(d);
                 let _ = tight;
-                out.unbuilt.insert(d);
+                if stray <= SPARE * allowed {
+                    out.unbuilt.insert(d);
+                }
                 continue;
             }
             // Cut near the foot on each of the rung's faces (kept while it serves: patches.rs's near()), if the surface
-            // is flat enough out to the box's corner
+            // is flat enough out to the box's corner: by each cut's own model (sub_ground::local(), the surface at the
+            // foot to its second order), measured before it's cut (sub_ground::local_stray()) and kept with it
             let corner = radius * std::f64::consts::SQRT_2;
-            let stray = stray_of(self.rungs.get_mut(&from).expect("kept"), there, corner, scale)?;
             let allowed = crate::PATCH_FLAT * flatness * (corner * u).max(near);
-            if stray > allowed {
+            // (its cuts drawn last frame: those not used were let go in place())
+            let was_near = self.near.keys().any(|&(level, _)| level == d);
+            let limit = if was_near { HOLD * allowed } else { allowed };
+            let mut stray = 0.0f64;
+            let mut fresh: Vec<(i64, RungFace, [f64; 2], f64)> = Vec::new();
+            let faces: Vec<i64> = self.rungs[&from].rung.faces.iter().map(|face| face.face).collect();
+            for &f in &faces {
+                let key = (d, f);
+                // (and while it strays by no more than a level drawn so may, HOLD: what it strays by is of the box it
+                // was cut for, what's allowed of the sight now, less every frame of a dive. Kept past that, the level
+                // was ruled too bent and drawn by nothing for a frame, then cut again within what's allowed: a level
+                // of the near ones every few frames, and where its bar held the view the next coarser one's color
+                // over it all (the smooth Penrose monkey's slow dive, 14 December 2026: 10 to 12% of the picture))
+                let serving = self.near.get(&key).and_then(|cut| {
+                    placed_in(today, &cut.world, cut.levels).and_then(|(o, s)| {
+                        let apart = norm([0, 1, 2].map(|a| o[a] + s * cut.foot[a] - foot[a]));
+                        let serves = ((apart + sight) / (s * cut.reach)).max((s * cut.fine).max(apart) / (NEAR_COARSE * near)) <= 1.0;
+                        (serves && s * cut.stray <= HOLD * allowed).then_some(s * cut.stray)
+                    })
+                });
+                if let Some(kept) = serving {
+                    stray = stray.max(kept);
+                    continue;
+                }
+                let kept_rung = &self.rungs[&from];
+                let Some(face) = kept_rung.rung.faces.iter().find(|face| face.face == f) else { continue };
+                let at = exact_at(&kept_rung.rung.level, f).unwrap_or_else(|| sub_ground::from_root(face, there));
+                // (none of its box on the face: nothing of the level there)
+                if !sub_ground::reaches(face, at, radius) {
+                    if let Some(mut node) = self.near.remove(&key).and_then(|cut| cut.node) {
+                        node.queue_free();
+                    }
+                    continue;
+                }
+                let began = std::time::Instant::now();
+                // (each corner on the surface as it is at the foot to its second order, from the foot's place there,
+                // its normal the surface's at it: sub_ground::local())
+                let model = sub_ground::local(of, &kept_rung.rung.level, face, at, (face.face == over).then_some(there))?;
+                let own = sub_ground::local_stray(of, &kept_rung.rung.level, &model, at, corner)?;
+                stray = stray.max(scale * own);
+                self.near_cuts.1 += began.elapsed().as_secs_f64();
+                fresh.push((f, model, at, own));
+                // (past what it may stray by, the level isn't drawn so: its other faces neither measured nor cut. Each
+                // face cut before it was measured, a level ruled too bent cost every frame what drawing it would: the
+                // dive's start on the smooth Penrose monkey, a few coarse levels of 25 faces each ruled so frame after
+                // frame, 29 to 35 ms a frame where it had been 18 to 21)
+                if stray > limit {
+                    break;
+                }
+            }
+            if stray > limit {
                 if out.why.is_empty() {
                     out.why = format!(" ({d}: bent {stray:.2e} of {allowed:.2e} cut near)");
                 }
                 continue;
             }
-            let (mut held, mut drawn) = (true, false);
-            for f in self.rungs[&from].rung.faces.iter().map(|face| face.face).collect::<Vec<_>>() {
+            for (f, model, at, own) in fresh {
                 let key = (d, f);
-                let serves = self.near.get(&key).is_some_and(|cut| {
-                    placed_in(today, &cut.world, cut.levels).is_some_and(|(o, s)| {
-                        let apart = norm([0, 1, 2].map(|a| o[a] + s * cut.foot[a] - foot[a]));
-                        ((apart + sight) / (s * cut.reach)).max((s * cut.fine).max(apart) / (NEAR_COARSE * near)) <= 1.0
-                    })
-                });
-                if !serves {
-                    let kept_rung = &self.rungs[&from];
-                    let Some(face) = kept_rung.rung.faces.iter().find(|face| face.face == f) else { continue };
-                    let at = sub_ground::from_root(face, there);
-                    let began = std::time::Instant::now();
-                    // (finer by the level's number, so levels cut in one tick don't wear out in one)
-                    let fine_units = NEAR_FINE * near / (1u32 << d.rem_euclid(4)) as f64;
-                    // (outlined where the drone is within its outlines' reach of a tile, as the supertiles and a build)
-                    let reach = outlines(d).map_or(-1.0, |w| w / u);
-                    let found = sub_ground::near(rule, &kept_rung.rung, face, floor.drawing.outlined(), floor.drawing.cores(), reach, height / u, at, radius, fine_units / u);
-                    let Some(found) = found else {
-                        if let Some(mut node) = self.near.remove(&key).and_then(|cut| cut.node) {
-                            node.queue_free();
-                        }
-                        continue;
-                    };
-                    let table = map.level_colors(d);
-                    // (each corner on the surface as it is at the foot to its second order, from the foot's place there,
-                    // its normal the surface's at it: sub_ground::local())
-                    let model = sub_ground::local(of, &kept_rung.rung.level, face, at, (face.face == over).then_some(there))?;
-                    let base = model.surface_at(at);
-                    let mut mesh = MeshBuilder::default();
-                    let mut c = 0;
-                    for (&size, &code) in found.sizes.iter().zip(&found.codes) {
-                        let mut corners = Vec::with_capacity(size);
-                        let mut normals = Vec::with_capacity(size);
-                        for p in &found.corners[c..c + size] {
-                            let on = [at[0] + p[0], at[1] + p[1]];
-                            let point = model.surface_at(on);
-                            corners.push([0, 1, 2].map(|a| (point[a] - base[a]) as f32));
-                            let [tx, ty] = model.tangents_at(on);
-                            let n = [tx[1] * ty[2] - tx[2] * ty[1], tx[2] * ty[0] - tx[0] * ty[2], tx[0] * ty[1] - tx[1] * ty[0]];
-                            normals.push(Vector3::new(n[0] as f32, n[1] as f32, n[2] as f32).normalized());
-                        }
-                        c += size;
-                        let color = table.get(code.max(0) as usize).copied().unwrap_or(map.colors.outline);
-                        mesh.polygon_shaded(corners, &normals, Color::from_rgba(color[0], color[1], color[2], 1.0));
+                let kept_rung = &self.rungs[&from];
+                let Some(face) = kept_rung.rung.faces.iter().find(|face| face.face == f) else { continue };
+                let began = std::time::Instant::now();
+                // (finer by the level's number, so levels cut in one tick don't wear out in one)
+                let fine_units = NEAR_FINE * near / (1u32 << d.rem_euclid(4)) as f64;
+                // (outlined where the drone is within its outlines' reach of a tile, as the supertiles and a build)
+                let reach = outlines(d).map_or(-1.0, |w| w / u);
+                let found = sub_ground::near(rule, &kept_rung.rung, face, floor.drawing.outlined(), floor.drawing.cores(), reach, height / u, at, radius, fine_units / u);
+                let Some(found) = found else {
+                    if let Some(mut node) = self.near.remove(&key).and_then(|cut| cut.node) {
+                        node.queue_free();
                     }
-                    let data = mesh.finish();
-                    self.near_cuts = (self.near_cuts.0 + 1, self.near_cuts.1 + began.elapsed().as_secs_f64());
-                    let node = self.near.remove(&key).and_then(|cut| cut.node);
-                    // (the cut's corners are from the foot's place on the face, in the rung's world)
-                    let on = [0, 1, 2].map(|a| face.place[a] + base[a]);
-                    let (world, levels) = (kept_rung.world.clone(), kept_rung.levels);
-                    let cut = NearCut {
-                        mesh: data.mesh(),
-                        triangles: data.triangles(),
-                        world,
-                        levels,
-                        foot: on,
-                        reach: radius * narrowest(&model.frame),
-                        fine: fine_units / scale,
-                        cover: found.cover,
-                        node,
-                        fresh: true,
-                        used: false,
-                        model,
-                    };
-                    self.near.insert(key, cut);
+                    continue;
+                };
+                let table = map.level_colors(d);
+                let base = model.surface_at(at);
+                let mut mesh = MeshBuilder::default();
+                let mut c = 0;
+                for (&size, &code) in found.sizes.iter().zip(&found.codes) {
+                    let mut corners = Vec::with_capacity(size);
+                    let mut normals = Vec::with_capacity(size);
+                    for p in &found.corners[c..c + size] {
+                        let on = [at[0] + p[0], at[1] + p[1]];
+                        let point = model.surface_at(on);
+                        corners.push([0, 1, 2].map(|a| (point[a] - base[a]) as f32));
+                        let [tx, ty] = model.tangents_at(on);
+                        let n = [tx[1] * ty[2] - tx[2] * ty[1], tx[2] * ty[0] - tx[0] * ty[2], tx[0] * ty[1] - tx[1] * ty[0]];
+                        normals.push(Vector3::new(n[0] as f32, n[1] as f32, n[2] as f32).normalized());
+                    }
+                    c += size;
+                    let color = table.get(code.max(0) as usize).copied().unwrap_or(map.colors.outline);
+                    mesh.polygon_shaded(corners, &normals, Color::from_rgba(color[0], color[1], color[2], 1.0));
                 }
+                let data = mesh.finish();
+                self.near_cuts = (self.near_cuts.0 + 1, self.near_cuts.1 + began.elapsed().as_secs_f64());
+                let node = self.near.remove(&key).and_then(|cut| cut.node);
+                // (the cut's corners are from the foot's place on the face, in the rung's world)
+                let on = [0, 1, 2].map(|a| face.place[a] + base[a]);
+                let (world, levels) = (kept_rung.world.clone(), kept_rung.levels);
+                let cut = NearCut {
+                    mesh: data.mesh(),
+                    triangles: data.triangles(),
+                    world,
+                    levels,
+                    foot: on,
+                    reach: radius * narrowest(&model.frame),
+                    fine: fine_units / scale,
+                    stray: own,
+                    cover: found.cover,
+                    node,
+                    fresh: true,
+                    used: false,
+                    model,
+                    root: kept_rung.rung.level.roots.get(&f).cloned(),
+                    below_at: None,
+                };
+                self.near.insert(key, cut);
+            }
+            let (mut held, mut drawn) = (true, false);
+            for &f in &faces {
+                let key = (d, f);
                 if let Some(cut) = self.near.get_mut(&key) {
                     cut.used = true;
+                    cut.below_at = seen.as_ref().filter(|_| f == over).zip(cut.root.as_ref()).map(|(seen, root)| sub_ground::below_at(rule, seen, root, d));
                     held &= cut.cover;
                     drawn = true;
                     out.near.push(key);
                 }
             }
             covered = drawn && held;
-            if drawn {
+            if drawn && stray <= SPARE * allowed {
                 out.unbuilt.insert(d);
             }
         }
@@ -876,6 +950,16 @@ impl SubPatches {
         }
         let drawn: BTreeSet<i64> = placed.iter().map(|p| p.d).collect();
         self.materials.retain(|d, _| drawn.contains(d));
+        // (a level no longer drawn its nodes let go with its material: kept, its instances stood drawn as last written,
+        // on rows other levels' faces had taken since, and a level drawn again had them still, with the material it
+        // had, its push and share frozen)
+        self.batches.retain(|key, batch| {
+            let keep = drawn.contains(&key.0);
+            if !keep {
+                batch.node.clone().queue_free();
+            }
+            keep
+        });
         // The batches whose instances changed: each written again whole, every row's instances of its mesh in turn
         for key in dirty {
             let Some(supers) = self.materials.get(&key.0).cloned() else { continue };
@@ -956,12 +1040,15 @@ impl SubPatches {
             // flies NEAR_COARSE heights on was off under it by that tilt times how far: a coarse level drawn over the
             // finer ones round the drone, its color over the view till it was cut again (the smooth Darb torus's slow
             // dive, 13 December 2026: 0.08 to 0.13% of the height in front, at a tilt of 1 to 7 in 100,000). Off
-            // that tilt elsewhere, a share of the distance a fifth of the step the levels are pushed apart by.)
+            // that tilt elsewhere, a share of the distance a fifth of the step the levels are pushed apart by. Moved
+            // by the model's point at the point below's exact place (sub_ground::below_at()), so aside as well as
+            // up or down: by its own inverse it was held along the normal alone.)
             let placed = placed_in(today, &cut.world, cut.levels);
             let held = match placed {
                 Some((o, s)) if cut.model.face == self.over => {
                     let there = [0, 1, 2].map(|a| (foot[a] - o[a]) / s);
-                    let on = cut.model.surface_at(sub_ground::from_root(&cut.model, there));
+                    let at = cut.below_at.unwrap_or_else(|| sub_ground::from_root(&cut.model, there));
+                    let on = cut.model.surface_at(at);
                     [0, 1, 2].map(|a| o[a] + s * (cut.model.place[a] + on[a]) - foot[a])
                 }
                 _ => [0.0; 3],

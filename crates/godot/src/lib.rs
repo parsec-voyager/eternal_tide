@@ -101,6 +101,20 @@ const UPLOAD_TICKS: usize = 16;
 /// built again once the camera is a clip end from it, or the clip end has outgrown it or shrunk to a tenth of it: its
 /// floats are never more than a few clip ends, however big the map is or how deep the drone flies
 const SURFACE_REACH: f64 = 4.0;
+/// ... and near the drone, out to this many of its heights each way, built again at every loop on a thread of its own
+/// (a few faces' cells: some milliseconds) and drawn in front of the whole one (NEAR_OVER). The whole surface is
+/// every face in reach: near a smooth map's start its whole body, 0.4 to 1 s a build, the smooth Darb torus's 1,980
+/// faces (a smooth chart's point is a walk down its tree); in a fast dive it landed some loops late, its cells sized
+/// for a drone that much higher, and in a hollow they stood above the drone, the sky showing through the floor till the
+/// next came in (the smooth maps' start pop, 13 December 2026: 16 to 48% of the picture in a frame, 2 or 3 s in).
+/// Further off than this the old one's cells are as fine as a new one's would be. Not built where it would reach the
+/// whole one's (high over a small body, where the whole one is a few faces' cells too)
+const NEAR_SURFACE: f64 = 64.0;
+/// The near surface is built again once the camera is this share of its reach from where it was built
+const NEAR_MOVE: f64 = 0.25;
+/// Where the near surface is drawn, the whole one is pushed this share of its distance further back: both are flat to
+/// the engine's FLAT of the distance, so the near one is in front where both are
+const NEAR_OVER: f64 = 0.005;
 /// The floor's levels are pushed apart in depth by this share of the map's own step (0.006 of the distance a level:
 /// 0.0006 with it). A trial of the user's, 7 December 2026: a headset's depth buffer tells 0.0006 apart to some 600
 /// drone meters with the lens's clip start at half a meter (tests/xr_depth.gd: a thousandth at a kilometer), so
@@ -414,6 +428,11 @@ pub struct ErSurfaceMap {
     /// A surface built, its mesh on its way to the renderer (None: an empty one)
     surface_pending: Option<(SurfaceDone, Option<Upload>)>,
     surface_rays: Option<RaysShown>,
+    /// The map's own surface near the drone (NEAR_SURFACE): its node, what it was last built for (placed in the world
+    /// now) and its builder
+    surface_near: Option<Gd<MeshInstance3D>>,
+    near_base: Option<SurfaceShown>,
+    near_builder: Option<SurfaceBuilder>,
     /// The share of the map's own step the floor's levels are pushed apart by (PUSH_SHARE unless a test sets it)
     push_share: f64,
     /// How many of the frames' coarsest levels are kept whole (set_frames_whole())
@@ -493,6 +512,9 @@ impl INode3D for ErSurfaceMap {
             surface_builder: None,
             surface_pending: None,
             surface_rays: None,
+            surface_near: None,
+            near_base: None,
+            near_builder: None,
             push_share: PUSH_SHARE,
             frames_whole: 1,
             surface_builds: (0, 0.0, 0.0, 0.0),
@@ -540,6 +562,7 @@ impl INode3D for ErSurfaceMap {
         self.drone = Drone::new(self.live.flight.as_ref().ok(), map.camera.unwrap_or([0.0, -3.0, 2.0]), 1.0);
         self.drone.set_host_clip_start(self.host_clip_start);
         self.surface = Some(self.surface_node(&map));
+        self.surface_near = Some(self.surface_node(&map));
         if let Some(frames) = map.frames.as_ref() {
             let made = frames::Frames::new(frames, &mut self.base_mut(), "ErSurfaceMap");
             self.frames = Some(made);
@@ -2036,6 +2059,45 @@ impl ErSurfaceMap {
                 reach: SURFACE_REACH * clip_end,
             });
         }
+        // ... and near the drone (NEAR_SURFACE), its mesh a few faces' cells, drawn whole as it comes in
+        if let Some(mut done) = self.near_builder.as_mut().and_then(|b| b.finished()) {
+            let placed = if done.text == self.text {
+                Some(([0.0; 3], 1.0))
+            } else {
+                map.place(&world, self.levels, &done.world, done.levels).ok()
+            };
+            if let (Some((offset, scale)), Some(near)) = (placed, self.surface_near.as_mut()) {
+                near.set_mesh(&done.mesh.take().map_or_else(ArrayMesh::new_gd, |data| data.mesh()));
+                let base = [0, 1, 2].map(|a| offset[a] + scale * done.base[a]);
+                self.near_base = Some(SurfaceShown { built: done.text, base, reach: scale * done.reach, scale });
+            }
+        }
+        let near_reach = NEAR_SURFACE * self.height;
+        if near_reach < SURFACE_REACH * clip_end {
+            let stale = self.near_base.as_ref().is_none_or(|shown| {
+                let (base, reach) = (shown.base, shown.reach);
+                let moved =
+                    ((base[0] - camera[0]).powi(2) + (base[1] - camera[1]).powi(2) + (base[2] - camera[2]).powi(2)).sqrt();
+                shown.built != self.text
+                    || moved.is_nan()
+                    || moved > NEAR_MOVE * reach
+                    || reach.is_nan()
+                    || reach > 2.0 * near_reach
+                    || 2.0 * reach < near_reach
+            });
+            if stale {
+                self.near_builder.get_or_insert_with(SurfaceBuilder::new).ask(SurfaceJob {
+                    map: map.clone(),
+                    world: world.clone(),
+                    text: text.clone(),
+                    levels: self.levels,
+                    base: camera,
+                    reach: near_reach,
+                });
+            }
+        } else {
+            self.near_base = None;
+        }
         self.part(3, part);
         // (the last surface built, in a dive faster than its builds a hundred levels up, scaled here past a float's
         // range: not drawn till the next is in, as Godot can't place it)
@@ -2047,14 +2109,27 @@ impl ErSurfaceMap {
         if let Some(surface) = self.surface.as_mut() {
             surface.set_visible(placed.is_some());
         }
-        if let (Some(surface), Some((at, scale))) = (self.surface.as_mut(), placed) {
-            surface.set_position(at);
-            surface.set_scale(Vector3::splat(scale));
-            if let Some(material) = surface.get_material_override() {
+        let near_placed = self.near_base.as_ref().map(|shown| {
+            let place = [0, 1, 2].map(|a| (shown.base[a] - camera[a]) as f32);
+            (Vector3::new(place[0], place[1], place[2]), shown.scale as f32)
+        });
+        let near_placed = near_placed.filter(|(at, scale)| at.is_finite() && scale.is_finite());
+        if let Some(near) = self.surface_near.as_mut() {
+            near.set_visible(near_placed.is_some());
+        }
+        // (each behind every level, and by as much as its floats may be off: see PLAIN_FLOATS; the whole one behind the
+        // near one where that's drawn, NEAR_OVER)
+        let height = self.height;
+        let push_of = |shown: Option<&SurfaceShown>| deepest.max(shown.map_or(0.0, |shown| PLAIN_FLOATS * shown.reach / height));
+        let over = if near_placed.is_some() { NEAR_OVER } else { 0.0 };
+        let pushes = [push_of(self.surface_base.as_ref()) + over, push_of(self.near_base.as_ref())];
+        for ((node, placed), push) in [(self.surface.as_mut(), placed), (self.surface_near.as_mut(), near_placed)].into_iter().zip(pushes) {
+            let (Some(node), Some((at, scale))) = (node, placed) else { continue };
+            node.set_position(at);
+            node.set_scale(Vector3::splat(scale));
+            if let Some(material) = node.get_material_override() {
                 let mut material = material.cast::<ShaderMaterial>();
-                // (behind every level, and by as much as its floats may be off: see PLAIN_FLOATS)
-                let floats = self.surface_base.as_ref().map_or(0.0, |shown| PLAIN_FLOATS * shown.reach / self.height);
-                material.set_shader_parameter("push", &deepest.max(floats).to_variant());
+                material.set_shader_parameter("push", &push.to_variant());
                 material.set_shader_parameter("floor_color", &linear_uniform(tint));
             }
         }
@@ -2352,18 +2427,20 @@ impl ErSurfaceMap {
                     shown.base = [0, 1, 2].map(|a| offset[a] + scale * shown.base[a]);
                     shown.scale *= scale;
                 }
-                if let Some(shown) = self.surface_base.as_mut() {
-                    shown.base = [0, 1, 2].map(|a| offset[a] + scale * shown.base[a]);
-                    shown.reach *= scale;
-                    shown.scale *= scale;
-                    if !(shown.scale.is_finite() && shown.scale > 0.0) {
-                        self.surface_base = None;
+                for kept in [&mut self.surface_base, &mut self.near_base] {
+                    if let Some(shown) = kept.as_mut() {
+                        shown.base = [0, 1, 2].map(|a| offset[a] + scale * shown.base[a]);
+                        shown.reach *= scale;
+                        shown.scale *= scale;
+                        if !(shown.scale.is_finite() && shown.scale > 0.0) {
+                            *kept = None;
+                        }
                     }
                 }
             }
             Err(error) if carry_drone => return Err(error),
             _ => {
-                (self.surface_base, self.surface_rays) = (None, None);
+                (self.surface_base, self.near_base, self.surface_rays) = (None, None, None);
                 (self.view_last, self.view_before) = (None, None);
             }
         }
@@ -2381,25 +2458,29 @@ impl ErSurfaceMap {
         let Some(map) = self.map.clone() else { return Err("no map loaded".into()) };
         let state = drone::read_state(text, "surface", &map.name)?;
         let world = state.get("world").and_then(|w| w.as_str()).ok_or("no world's text")?;
-        // Where the last state had the drone, in the world of this one
-        let mut was = self.following.then(|| self.drone.shown().position);
+        // Where the last state had the drone, and how big, in the world of this one
+        let mut was = self.following.then(|| (self.drone.shown().position, self.drone.shown().scale));
         if world != self.text {
             let (levels, new) =
                 World::from_text(world, map.rho, map.k, &map.mesh).ok_or_else(|| format!("a world {world} unread"))?;
             let chart = map.chart();
             // (never an Err for a follower: unplaced, it's entered all the same)
             let placing = self.enter_world(&map, &chart, world.to_string(), levels, new, false).ok().flatten();
-            was = was.zip(placing).map(|(p, (offset, scale))| [0, 1, 2].map(|a| offset[a] + scale * p[a]));
+            was = was.zip(placing).map(|((p, size), (offset, scale))| ([0, 1, 2].map(|a| offset[a] + scale * p[a]), scale * size));
         }
         self.drone.follow(state.get("drone").ok_or("no drone")?)?;
         // A jump (the first state followed, one from a standing start, or states lost or late: the drone more than
         // DRONE_HEIGHT of its meters from where the last state had it): the drone's motion over the surface forgotten,
         // which the floor and the frames build ahead by. Measured across the jump, it was a flight of thousands of
         // heights a second, every level was built round a point that far ahead, and those builds, round where the
-        // drone would be, stood (a jump from a Penrose sphere's bottom halfway back up drew no frames).
+        // drone would be, stood (a jump from a Penrose sphere's bottom halfway back up drew no frames). Its meters
+        // the bigger of the two states' (a dive that shrank it: in the user's torus flight of 11 December, 75 loops
+        // a second, each state a tenth of a second on was some 8 levels down, the drone some 250 times smaller and
+        // many of its new heights from where it was: every state taken for a jump, the motion forgotten, and the
+        // frames followed so built no level ahead of the dive, 4.7 s of 120 behind)
         let shown = self.drone.shown();
         let apart = |p: V3| (0..3).map(|a| (shown.position[a] - p[a]).powi(2)).sum::<f64>().sqrt();
-        if !was.is_some_and(|p| apart(p) <= DRONE_HEIGHT * shown.scale) {
+        if !was.is_some_and(|(p, size)| apart(p) <= DRONE_HEIGHT * shown.scale.max(size)) {
             (self.motion.last, self.motion.descent) = (None, 0.0);
         }
         // (the pilot's drone is sized already: the first point below doesn't size this one)

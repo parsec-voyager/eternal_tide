@@ -749,7 +749,7 @@ impl ErEarth {
     fn follow_state(&mut self, text: &str) -> Result<(), String> {
         let state = drone::read_state(text, "earth", &self.name)?;
         // Where the last state had the drone (in the same world: the Earth's never changes)
-        let was = self.following.then(|| self.drone.shown().position);
+        let was = self.following.then(|| (self.drone.shown().position, self.drone.shown().scale));
         self.drone.follow(state.get("drone").ok_or("no drone")?)?;
         self.following = true;
         self.selected.follow(&mut self.live, &state);
@@ -757,8 +757,10 @@ impl ErEarth {
         // DRONE_HEIGHT of its meters from where the last state had it): the view's motion forgotten, by which the
         // tiles' selection leaves out the detail it smears. Measured across the jump, it was a flight of the jump's
         // length in a frame, and the selections till it had died down loaded nothing finer than what was in already.
+        // (Its meters the bigger of the two states', as the surface maps' follower has them: a fast dive's states are
+        // each about as far apart as the drone was tall)
         let shown = self.drone.shown();
-        if !was.is_some_and(|p| length(sub(shown.position, p)) <= DRONE_HEIGHT * shown.scale)
+        if !was.is_some_and(|(p, size)| length(sub(shown.position, p)) <= DRONE_HEIGHT * shown.scale.max(size))
             && let Some(tiles) = self.tiles.as_mut()
         {
             tiles.forget_motion();

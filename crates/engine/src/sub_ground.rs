@@ -369,6 +369,30 @@ pub fn pin(face: &mut RungFace, at: [f64; 2], point: V3, foot: f64) -> bool {
     true
 }
 
+/// Where the point below is in level d, on the face it's on, from the level's root there (level units): exactly, as
+/// the giant levels' answer has it (rule_giants::inside_bar(): the point's (u, v), exact, as its face's ideal point,
+/// times the level's size, less the root's), not as the face's model has it (from_root()). A model is off the surface
+/// by an amount fixed in the map, and from_root() puts the point aside by that much: pinned there (pin()), a model
+/// agreed with itself under the drone and laid the level's bars that much aside, more of the view each loop, and a
+/// near cut held to the point below (sub_patches.rs's place()) was held along the surface's normal only (the smooth
+/// Darb torus's slow dive, 13 December 2026: a coarse level's bar over the view in one dive of three, gone in a frame
+/// when the level was cut again; held so, two of eighteen, fainter). `seen`: the point below as its face sees it
+/// ([`below_seen`]); `root`: level d's root on that face.
+pub fn below_at(rule: &Rule, seen: &keep::Center, root: &keep::Root, d: i64) -> [f64; 2] {
+    let (x, y) = keep::exact_xy(rule, &root.tau);
+    let grow = rule.q_grow(d);
+    [seen.x.mul(&grow).sub(&x).float(), seen.y.mul(&grow).sub(&y).float() * rule.ring.stretch]
+}
+
+/// The point below as its own face sees it, exactly (centers(): its (u, v) as the face's ideal point), for
+/// [`below_at`]; None if the face has no frame
+pub fn below_seen(map: &levels::Map, here: &Here, below: &Below) -> Result<Option<keep::Center>, Stop> {
+    let world = keep::World::of(here.world, map.chart, here.levels)?;
+    // (the face below alone: those across its sides are within no window)
+    let mut found = crate::centers::centers(map.mesh, map.chart, map.faces, &world, &levels::under(below), below.foot, 0.0)?;
+    Ok(found.seen.remove(&(below.face as i64)))
+}
+
 /// fitted()'s fit, given the chart, the face's skew (ex, ey), its root's parameters, the level's map units a level unit
 /// and its level unit in the face's parameters
 #[allow(clippy::too_many_arguments)]
@@ -511,6 +535,54 @@ pub fn local(map: &levels::Map, level: &Kept, face: &RungFace, at: [f64; 2], bel
     Ok(local)
 }
 
+/// How far a near cut's model ([`local`]'s, about `at`: level units from the root) strays from the surface out to
+/// `reach` round it (level units), along its normal (map units of the rung's world): the surface at two rings, at the
+/// reach and half of it, each point as far out as the face goes that way. Where the chart can't say (a level unit
+/// under FIT_LEAST of its parameters, its root not placed), the model's bend out there; a flat chart's face, exact,
+/// none. (A near cut was judged by the face's shared model, a fit best over the reach of the level a step finer drawn
+/// as supertiles from it, its stray scaled only by how far the foot had gone from where it was fitted: a coarse level
+/// whose own model was the surface to a hair over its box was ruled too bent, its cut let go and nothing drawn of it
+/// for as long as its build took, the drone over its bar: the floor's backdrop another color, 27 to 44% of the
+/// picture, in the smooth Darb torus's slow dive, 14 December 2026.)
+pub fn local_stray(map: &levels::Map, level: &Kept, model: &RungFace, at: [f64; 2], reach: f64) -> Result<f64, Stop> {
+    if model.exact {
+        return Ok(0.0);
+    }
+    let small = map.rule.shrink_float(level.d, 0);
+    let Some((_, ur, vr)) = level.roots.get(&model.face).and_then(|root| root.placed).filter(|_| small >= FIT_LEAST) else {
+        return Ok(model.bend * reach * reach);
+    };
+    let frames = &map.faces.frames;
+    let (ex, ey) = (frames.ev_x[model.face as usize], frames.ev_y[model.face as usize]);
+    let params = |p: [f64; 2]| (ur + small * (p[0] - p[1] * ex / ey), vr + small * p[1] / ey);
+    let at = model.on_face(at);
+    // (the root first: the surface's points are measured from it, as the model is)
+    let mut points: Vec<[f64; 2]> = vec![[0.0; 2]];
+    for ring in [reach, 0.5 * reach] {
+        for k in 0..FIT_RING {
+            let angle = std::f64::consts::TAU * (k as f64 + 0.5 * (ring < reach) as u8 as f64) / FIT_RING as f64;
+            let way = [angle.cos(), angle.sin()];
+            let out = model.on_face_along(at, way, ring);
+            points.push([at[0] + out * way[0], at[1] + out * way[1]]);
+        }
+    }
+    let (us, vs): (Vec<f64>, Vec<f64>) = points.iter().map(|&p| params(p)).unzip();
+    let surface = map.chart.points_deep(&vec![model.face; points.len()], &us, &vs)?;
+    let to_map = level.scale / small;
+    let from_root = |q: V3| -> V3 { std::array::from_fn(|k| to_map * (q[k] - surface[0][k])) };
+    Ok(points[1..]
+        .iter()
+        .zip(&surface[1..])
+        .map(|(&p, &q)| {
+            let (on, truth) = (model.surface_at(p), from_root(q));
+            let [tx, ty] = model.tangents_at(p);
+            let n = [tx[1] * ty[2] - tx[2] * ty[1], tx[2] * ty[0] - tx[0] * ty[2], tx[0] * ty[1] - tx[1] * ty[0]];
+            let length = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
+            ((0..3).map(|k| (on[k] - truth[k]) * n[k]).sum::<f64>() / length).abs()
+        })
+        .fold(0.0, f64::max))
+}
+
 /// The curve (xx, xy, yy) whose model, about `at` with `base` and `frame`, comes nearest the surface's points (`truth`
 /// of each of `points`, level units from the root) in least squares; None if the points don't tell the three apart
 fn best_curve(points: &[[f64; 2]], truth: &[V3], at: [f64; 2], base: V3, frame: [V3; 2], from_root: &dyn Fn(V3) -> V3) -> Option<[V3; 3]> {
@@ -553,6 +625,17 @@ fn best_curve(points: &[[f64; 2]], truth: &[V3], at: [f64; 2], base: V3, frame: 
     curve.iter().flatten().all(|x| x.is_finite()).then_some(curve)
 }
 
+/// A face's sides from the foot (level units from its root): each its normal and how far it is along it
+fn sides_about(face: &RungFace, foot: [f64; 2]) -> Vec<([f64; 2], f64)> {
+    face.sides.iter().flatten().map(|&(a, c)| (a, c - (a[0] * foot[0] + a[1] * foot[1]))).collect()
+}
+
+/// Whether any of the box of half side `half` round the foot (level units from the face's root) is on the face: where
+/// [`near`] cuts something, a box past the face's sides having nothing of it
+pub fn reaches(face: &RungFace, foot: [f64; 2], half: f64) -> bool {
+    Cutter::new(half, 0.0, sides_about(face, foot)).is_some()
+}
+
 /// A rung's bars on one of its faces near the foot (`foot`: from the face's root, level units), cut to the box of
 /// half side `half` round it and to the face's sides, and finer toward the foot from `fine` out (the cells' coarse
 /// levels' cut, [`crate::ground::near`]'s): each tile's motif (`outlined` where the drone, `height` over the foot,
@@ -563,8 +646,7 @@ pub fn near(
     rule: &Rule, rung: &Rung, face: &RungFace, outlined: &[LevelBars], cores: Option<&[LevelBars]>, within: f64, height: f64, foot: [f64; 2], half: f64,
     fine: f64,
 ) -> Option<Near> {
-    let lines: Vec<([f64; 2], f64)> = face.sides.iter().flatten().map(|&(a, c)| (a, c - (a[0] * foot[0] + a[1] * foot[1]))).collect();
-    let mut cutter = Cutter::new(half, fine, lines)?;
+    let mut cutter = Cutter::new(half, fine, sides_about(face, foot))?;
     let tiles = &rung.level.tiles;
     let reach = half * std::f64::consts::SQRT_2;
     for &t in &face.rows {
