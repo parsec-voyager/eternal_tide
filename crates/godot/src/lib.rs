@@ -433,6 +433,9 @@ pub struct ErSurfaceMap {
     surface_near: Option<Gd<MeshInstance3D>>,
     near_base: Option<SurfaceShown>,
     near_builder: Option<SurfaceBuilder>,
+    /// How many times the whole surface and the near one have been swapped for a new build (the stats line: a
+    /// picture's change in the frame one lands)
+    swaps: [u64; 2],
     /// The share of the map's own step the floor's levels are pushed apart by (PUSH_SHARE unless a test sets it)
     push_share: f64,
     /// How many of the frames' coarsest levels are kept whole (set_frames_whole())
@@ -515,6 +518,7 @@ impl INode3D for ErSurfaceMap {
             surface_near: None,
             near_base: None,
             near_builder: None,
+            swaps: [0; 2],
             push_share: PUSH_SHARE,
             frames_whole: 1,
             surface_builds: (0, 0.0, 0.0, 0.0),
@@ -1144,6 +1148,7 @@ impl ErSurfaceMap {
         let selection = format!("selected {}, auto scale {}", self.selected, if auto { "on" } else { "off" });
         let hidden = HIDDEN.each_ref().map(|n| n.load(std::sync::atomic::Ordering::Relaxed));
         let hidden = if hidden == [0, 0] { String::new() } else { format!(", hidden {} far, {} not a number", hidden[0], hidden[1]) };
+        let hidden = format!("{hidden}, surfaces swapped {} whole {} near", self.swaps[0], self.swaps[1]);
         GString::from(format!(
             "n {} ({} loops, {} recenters), height {:.3e}, {selection}, levels {} (finest {:?}, placed {}{faint}, {wanted_note}), to write {}, builds waiting {} under way {} uploading {} ({} corners), tick {:.2} ms (below {:.2}, decide {:.2}, finish {:.2}, surface {:.2}, world {:.2}, writes {:.2}, ground {:.2}){frames}{hidden}",
             self.levels,
@@ -2060,6 +2065,7 @@ impl ErSurfaceMap {
             };
             if let (Some((offset, scale)), Some(surface)) = (placed, self.surface.as_mut()) {
                 surface.set_mesh(&upload.and_then(|u| u.finished().flatten()).unwrap_or_else(ArrayMesh::new_gd));
+                self.swaps[0] += 1;
                 let base = [0, 1, 2].map(|a| offset[a] + scale * done.base[a]);
                 self.surface_base =
                     Some(SurfaceShown { built: done.text, base, reach: scale * done.reach, scale });
@@ -2097,6 +2103,7 @@ impl ErSurfaceMap {
             };
             if let (Some((offset, scale)), Some(near)) = (placed, self.surface_near.as_mut()) {
                 near.set_mesh(&done.mesh.take().map_or_else(ArrayMesh::new_gd, |data| data.mesh()));
+                self.swaps[1] += 1;
                 let base = [0, 1, 2].map(|a| offset[a] + scale * done.base[a]);
                 self.near_base = Some(SurfaceShown { built: done.text, base, reach: scale * done.reach, scale });
             }
