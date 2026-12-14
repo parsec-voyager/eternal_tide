@@ -259,7 +259,10 @@ twice it; all the user's to have mended before A1), most seen first:
     that loop, and every near cut on the face below moved 5,000 to 11,000 of the drone's heights in a frame, from
     the model's place to the point's (the coarse level's bar under the drone, or its gap). Mended: what it needs is
     given and the tick made again, as for the rest of its questions (`SubPatches::tick()`). 8 dives: 7 with nothing
-    over 0.7% of the picture, one with a one-frame flash of 6% at its 124th loop (left).
+    over 0.7% of the picture, one with a one-frame flash of 6% at its 124th loop (left). Its cost, in the headset:
+    where a dive first reaches 2^36 cells across a face (past the surface's floats, FLOAT_BITS), the chart's tree for
+    the world's exact anchor is made on the frame's thread, one frame of 97 to 126 ms (the Penrose monkey's replays,
+    headset battery 24; no other map). Next: the anchor asked ahead off the frame's thread (the chart's warmer).
     Left: one change of 11% in 3 build-only dives (`--built-floor`: the floor color to a coarse level's red as the
     coarsest level was let go), a core's color under the drone to the floor's on `plane_2x2_triangles` (8% at its 40th
     loop, battery 26; a tile is drawn outlined within its outlines' reach of the drone and as its core further: a
