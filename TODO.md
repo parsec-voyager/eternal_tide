@@ -260,9 +260,13 @@ twice it; all the user's to have mended before A1), most seen first:
     the model's place to the point's (the coarse level's bar under the drone, or its gap). Mended: what it needs is
     given and the tick made again, as for the rest of its questions (`SubPatches::tick()`). 8 dives: 7 with nothing
     over 0.7% of the picture, one with a one-frame flash of 6% at its 124th loop (left). Its cost, in the headset:
-    where a dive first reaches 2^36 cells across a face (past the surface's floats, FLOAT_BITS), the chart's tree for
-    the world's exact anchor is made on the frame's thread, one frame of 97 to 126 ms (the Penrose monkey's replays,
-    headset battery 24; no other map). Next: the anchor asked ahead off the frame's thread (the chart's warmer).
+    where a dive first reached 2^36 cells across a face, the chart's trees made on the frame's thread, one frame of
+    97 to 126 ms (the Penrose monkey's replays, headset battery 24). Then the point below's place worked out from
+    the search's own lattice point and offset alone (`below_seen()`): `centers()` had worked out the world's exact
+    anchor and the points across every side of the face too, and thrown them away. The same answer in every frame
+    the old one had one (1,371 of a dive), and in the 210 it hadn't. But not the hitch's cause: headset battery 25
+    has the same frame at n 36 (19.6 frames a second that second). Next suspect: with the exact place there from the
+    start, the face's fit anchored again at it (`fitted()`, the chart's points at a new place on the frame's thread).
     Left: one change of 11% in 3 build-only dives (`--built-floor`: the floor color to a coarse level's red as the
     coarsest level was let go), a core's color under the drone to the floor's on `plane_2x2_triangles` (8% at its 40th
     loop, battery 26; a tile is drawn outlined within its outlines' reach of the drone and as its core further: a
@@ -410,8 +414,18 @@ bigger of the two states' meters); followed again, the frames' finest level at m
 frame) had its two finest levels unbuilt through its whole fastest stretch, the same with a second builder thread
 (11.4 and 11.8 s of 30). Tried: a dive's early levels aimed two ticks further than a build's time on (1.5 times its
 mean), since a build is drawn at the first tick after it's done: worse, 15.2 to 16.2 s of 30 behind (0.96 to 0.99
-levels on average) in three rides. Taken out. Next: which levels the builder takes in that stretch, and when each
-lands against when it's wanted (the headset's log; Rust's prints don't reach logcat, godot_print!'s do).
+levels on average) in three rides. Taken out. Then the headset's own log of the dive: a build there is under a
+millisecond of the builder's, and lands at the next tick, 12 to 19 ms after it's asked, a level a tick at 65 levels a
+second; the levels built early were the two soonest of those wanted 0.4 s on, 26 levels on, so the five between were
+each asked only once wanted, and stood a tick late. Mended: the early levels are chosen from every level between the
+finest wanted now and the finest wanted then, aimed at when a build lands from its ask (`Motion::wait()`), not the
+build's time alone. Three rides: 0.2 to 0.6 s of 30 behind, 0.02 to 0.04 levels on average (11.6 the same day
+without). Headset battery 25, the 32 heights a second dive's frames behind: the strapwork torus 12.1 s to 0.6,
+`ico_triangles` 8.2 to 0.5, the Darb torus's frames 4.5 to 0.1, the Darb sphere 4.0 to 0.2; but the smooth Darb torus
+4.7 to 6.6 (16 heights a second 3.8 to 5.1) and the Penrose monkey's 16 heights a second 1.3 to 2.5. Next: those
+maps' builds are slow and queue, and the ask-to-landing wait counts the queue, so their early levels are aimed too far
+on: a build's time and a tick instead. The add-on's `parts.py` changed the same way (its early levels the soonest
+between), not yet flown in Blender: uncommitted there.
 
 ### [ ] The spectator view tried in the user's VJ software
 

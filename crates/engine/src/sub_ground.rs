@@ -24,6 +24,8 @@ use crate::levels::{self, Here, cut_levels};
 use crate::motif::LevelBars;
 use crate::rule::Rule;
 use crate::smooth::Stop;
+use dashu::integer::IBig;
+use dashu::rational::RBig;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -384,13 +386,25 @@ pub fn below_at(rule: &Rule, seen: &keep::Center, root: &keep::Root, d: i64) -> 
     [seen.x.mul(&grow).sub(&x).float(), seen.y.mul(&grow).sub(&y).float() * rule.ring.stretch]
 }
 
-/// The point below as its own face sees it, exactly (centers(): its (u, v) as the face's ideal point), for
-/// [`below_at`]; None if the face has no frame
+/// The point below as its own face sees it, exactly, for [`below_at`]: its (u, v), the search's lattice point and its
+/// offset in the world's level steps (as centers() takes it), as the face's ideal point; None if the face has no frame.
+/// Asked of nothing but the face's frame. By centers(), with no window, the world's exact anchor and the points across
+/// every side of the face were worked out as well and thrown away: on a smooth chart what they needed was taken as no
+/// answer, and the place was had only from the 24th loop of the Penrose monkey's slow dive, every near cut on the face
+/// below moving 5,000 to 11,000 of the drone's heights in a frame there; given it, the chart's trees were made down to
+/// each new world's depth on the frame's thread, 97 to 126 ms in the headset where a dive first reached 2^36 cells
+/// across a face (14 December 2026)
 pub fn below_seen(map: &levels::Map, here: &Here, below: &Below) -> Result<Option<keep::Center>, Stop> {
-    let world = keep::World::of(here.world, map.chart, here.levels)?;
-    // (the face below alone: those across its sides are within no window)
-    let mut found = crate::centers::centers(map.mesh, map.chart, map.faces, &world, &levels::under(below), below.foot, 0.0)?;
-    Ok(found.seen.remove(&(below.face as i64)))
+    if below.face >= map.faces.frames.q_ev_y.len() || here.levels < 0 {
+        return Err(Stop::Bad(format!("the point below on face {} of a world of {} levels", below.face, here.levels)));
+    }
+    let two_n = RBig::from(IBig::ONE << here.levels as usize);
+    let step = |base: &IBig, d: f64| -> Result<RBig, Stop> {
+        let d = crate::numbers::float_rational(d).ok_or_else(|| Stop::Bad(format!("the point below's offset isn't a number: {d}")))?;
+        Ok((RBig::from(base.clone()) + d) / &two_n)
+    };
+    let (u, v) = (step(&below.base.0, below.d[0])?, step(&below.base.1, below.d[1])?);
+    Ok(map.faces.ideal_exact(below.face, &u, &v).map(|(x, y)| keep::Center { x, y, extra: 0.0 }))
 }
 
 /// fitted()'s fit, given the chart, the face's skew (ex, ey), its root's parameters, the level's map units a level unit

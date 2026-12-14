@@ -1546,7 +1546,11 @@ impl Frames {
         let mut early: BTreeMap<i64, f64> = BTreeMap::new();
         let rate = motion.descent;
         let on_worker = matches!(here.on, Lattice::Surface(_));
-        let landing = LANDING_BUILDS * self.ran_mean;
+        // (a worker's build asked now lands as long after as builds have lately, from the ask to the tick that takes it
+        // in, Motion::wait(): a build in the headset's fast dive is under a millisecond of the builder's, its landing the
+        // next tick's 12 to 19 ms; by the build's time alone the levels built early were those wanted the next
+        // millisecond)
+        let landing = if on_worker { (LANDING_BUILDS * self.ran_mean).max(motion.wait("parts")) } else { LANDING_BUILDS * self.ran_mean };
         let fine = map.fade.map_or(map.fine, |f| f[1]);
         // (how long until a level is wanted, s; under 0: it has been that long)
         let until = |k: i64| -> f64 {
@@ -1558,10 +1562,13 @@ impl Frames {
         if let (true, Some(&finest)) = (diving, wanted.last()) {
             let horizon = (2.0 * landing).clamp(early_time(), EARLY_HORIZON);
             let soon_h = h * (rate * horizon).exp();
-            let mut ahead: Vec<i64> = wanted_levels(map, size, from, ratio, soon_h, 2.0 * exact_from * soon_h)
-                .into_iter()
-                .filter(|&k| k > finest && map.drawn(k))
-                .collect();
+            // (every level from the finest wanted now to the finest wanted then: those wanted then alone, in a dive
+            // faster than their range a horizon (the headset's 32 heights a second, 65 levels a second, 26 levels in
+            // its 0.4 s, the range 21), left out the next five, and each of them was asked only once wanted and stood a
+            // tick late: the finest one or two levels unbuilt through the whole dive, 11.4 s of 30 on the strapwork
+            // torus, 14 December 2026)
+            let soonest = wanted_levels(map, size, from, ratio, soon_h, 2.0 * exact_from * soon_h).last().copied().unwrap_or(finest);
+            let mut ahead: Vec<i64> = (finest + 1..=soonest).filter(|&k| map.drawn(k)).collect();
             ahead.sort_by(|&a, &b| (until(a) - landing).abs().total_cmp(&(until(b) - landing).abs()));
             for k in ahead.into_iter().take(EARLY_MOST) {
                 early.insert(k, until(k).max(0.0));
