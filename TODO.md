@@ -133,8 +133,8 @@ torus 4.1 to 4.9 and the Penrose monkey 2.1 to 3.4, whose builds are slow (0.3 t
 `lay()`).
 Left:
 - The smooth maps' slow builds, the frames' finest level a few seconds behind in their fastest dives.
-- The add-on's `parts.py` changed the same way (its early levels the soonest between), uncommitted till it's flown in
-  Blender.
+- The add-on's the same way (its early levels the soonest between: add-on 939f1b3); its dive on the Darb torus with
+  frames at 36 heights a second the same as before (it never outruns the range there).
 
 ### [ ] The spectator view tried in the user's VJ software
 
@@ -154,10 +154,8 @@ level into the Matterhorn's face stops at it, at some 2.5 ms a second in the hea
 lens clip made longer no longer lifts the drone (the floor by the lens at most at its rest). `fast_approach.gd`'s
 `--tilt`, `--tilt-after` and `--dive-for` fly along the ground, and a drone the ground rose over (a finer tile come in,
 meters higher in the mountains) is counted through only if kept under it.
-Left:
-- The add-on's Earth: its crossing still takes the ground under a step's start as level (`sphere.crossing()`): the
-  same step along the tiles; its floor by the lens at most at its rest is changed (`sphere.rest_clip_reach()`),
-  uncommitted till it's run in Blender.
+The add-on's Earth the same (add-on 939f1b3: `Tileset.step_meets_ground()`, `sphere.rest_clip_reach()`), checked
+headless and by the same tile test; left, flown there with streamed tiles.
 
 ### [ ] The Earth's scaling beyond the nearest surface
 
