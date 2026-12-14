@@ -1,0 +1,85 @@
+#!/bin/zsh
+# regress.sh <out folder> <mac|quest> [name ...]: the verdict tests (tools/regress_tests.txt) run again, for what a
+# change broke away from the maps and tests the batteries fly. 66 of the 92 test scripts print PASS or FAIL, and the
+# batteries ran 4 of them: a spectator following a pilot onto ico_triangles drew errors every frame for a day with
+# every battery passing (14 December 2026). Per test, its own profile (removed after) and folder; its verdict:
+#   PASS       a PASS printed and no FAIL
+#   FAIL       a FAIL printed (its first FAIL line given)
+#   NO VERDICT neither (timed out, or the app didn't start: its first error given)
+# and Godot's errors in its log counted, any of them a FAIL of its own (as the batteries' errors()). The summary's
+# lines are "regress <name>: ...", so tools/battery_compare.py holds two runs side by side (a pass turned fail).
+# Mac tests windowed and out of the way (tools/godot_test.sh); not during a battery (their frame rates). The headset
+# unlocked and held for quest (tools/quest_hold.sh).
+#   tools/regress.sh /tmp/er_regress1 mac
+#   tools/regress.sh /tmp/er_regress1 mac ui_keys spectator_switch
+here=${0:A:h}
+out=${1:?the folder for its output}
+where=${2:?mac or quest}
+shift 2
+mkdir -p $out
+: > $out/summary.txt
+say() { print -r -- "$*" | tee -a $out/summary.txt }
+A=~/Library/Android/sdk/platform-tools/adb
+P=org.eternaltide.flight
+user_dir="$HOME/Library/Application Support/Godot/app_userdata/Eternal Tide Drone Sim"
+# The newest recorded flight of a map (for @flight:<map>)
+flight_of() { print -r -- ${here:h}/flights/*/*_$1.jsonl(Nom[1]) }
+say "regress run: $(date '+%Y-%m-%d %H:%M'), $where, $(git -C ${here:h} log --oneline -1 | cut -c1-60)"
+while IFS='|' read -r -u 3 name host seconds args; do
+  name=${name// /}; host=${host// /}; seconds=${seconds// /}
+  [[ -z $name || $name == \#* ]] && continue
+  # (a spectator's test on the Mac: mac!, skipped while the headset's app runs, whose pilot it would follow)
+  if [[ $host == mac! && $where == mac ]]; then
+    if [[ -n $($A shell pidof $P 2>/dev/null | tr -d '\r') ]]; then
+      (( $# )) && (( ! ${argv[(Ie)$name]} )) && continue
+      say "regress $name: SKIPPED (the headset is flying: its pilot would be followed)"
+      continue
+    fi
+    host=mac
+  fi
+  # (a radio's or Syphon's: only by name)
+  [[ $host == radio || $host == syphon ]] && (( $# )) && (( ${argv[(Ie)$name]} )) && host=$where
+  [[ $host != $where ]] && continue
+  (( $# )) && (( ! ${argv[(Ie)$name]} )) && continue
+  dir=$out/$name
+  rm -rf $dir; mkdir -p $dir/out
+  flight_args=(); godot_args=()
+  for word in ${=args}; do
+    [[ $word == @res=* ]] && { godot_args=(--resolution ${word#@res=}); continue }
+    word=${word//@out/$dir/out}
+    if [[ $word == *@flight:* ]]; then
+      map=${word##*@flight:}
+      word=${word%@flight:*}$(flight_of $map)
+    fi
+    flight_args+=($word)
+  done
+  profile=test_profile_regress_$name
+  s=$SECONDS
+  if [[ $where == mac ]]; then
+    timeout $seconds $here/godot_test.sh $dir $godot_args -- $flight_args --test=res://tests/$name.gd --profile=user://$profile.json > $dir.run 2>&1
+    log=$dir/log.txt
+    rm -rf "$user_dir/$profile.json" "$user_dir/${profile}_thumbnails"
+    errors_pattern='^(ERROR|SCRIPT ERROR|USER ERROR)'
+  else
+    $here/quest_test.sh $dir $seconds $flight_args --test=res://tests/$name.gd --profile=user://$profile.json > $dir.run 2>&1
+    log=$dir/all.txt
+    $A shell "run-as $P rm -rf files/$profile.json files/${profile}_thumbnails"
+    errors_pattern='godot *: (ERROR|SCRIPT ERROR|USER ERROR)'
+  fi
+  took=$(( SECONDS - s ))
+  passes=$(grep -cE '\bPASS' $log 2>/dev/null)
+  # (Godot's own leak notes as a test quits mid-frame aren't the flight's: "N RID allocations ... leaked at exit")
+  fails=$(grep -cE '\bFAIL' $log 2>/dev/null)
+  errors=$(grep -E "$errors_pattern" $log 2>/dev/null | grep -vc 'leaked at exit')
+  if (( ${fails:-0} > 0 )); then
+    verdict="FAIL ($(grep -m1 -E '\bFAIL' $log | sed -E 's/^.*godot *: //' | cut -c1-140))"
+  elif (( ${passes:-0} > 0 )); then
+    verdict="PASS"
+  else
+    verdict="NO VERDICT ($(grep -m1 -E "$errors_pattern" $log 2>/dev/null | sed -E 's/^.*godot *: //' | cut -c1-140))"
+  fi
+  say "regress $name: $verdict, $took s"
+  (( ${errors:-0} > 0 )) && say "regress $name errors: $errors of Godot's in its log FAIL (the most: $(grep -E "$errors_pattern" $log | grep -v 'leaked at exit' | sed -E 's/^.*godot *: //' | sort | uniq -c | sort -rn | head -1 | sed 's/^ *//' | cut -c1-120))"
+done 3< $here/regress_tests.txt
+[[ $where == quest ]] && $A shell am force-stop $P
+say "regress done: $(grep -c ': PASS' $out/summary.txt) pass, $(grep -cE ': FAIL|FAIL \(' $out/summary.txt) fail lines, $(grep -c 'NO VERDICT' $out/summary.txt) without a verdict"
