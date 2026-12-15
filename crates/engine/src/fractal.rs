@@ -282,6 +282,8 @@ impl Fractal {
 /// How open a cell is, 0 (closed) to 1, r cells from it: smoothstep from r_out down to r_in (the map's geometry nodes
 /// work it out the same way)
 pub fn openness(r: f64, r_in: f64, r_out: f64) -> f64 {
+    // (max then min, not clamp: a radius span of none, 0 over 0, comes out 0, where clamp would pass the NaN on)
+    #[allow(clippy::manual_clamp)]
     let t = ((r_out - r) / (r_out - r_in)).max(0.0).min(1.0);
     t * t * (3.0 - 2.0 * t)
 }

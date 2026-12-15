@@ -503,7 +503,7 @@ fn phi_power_parts(k: u64) -> (f64, i64) {
     }
     // 2 phi^k = a + b sqrt 5 > 0, as a mantissa in [0.5, 1) and a power of 2
     let shift_bits = 64 + 2 * a.bit_len().max(b.bit_len());
-    let big = (a << shift_bits) + (&five * &b * &b << (2 * shift_bits)).sqrt();
+    let big = (a << shift_bits) + ((&five * &b * &b) << (2 * shift_bits)).sqrt();
     let e = big.bit_len();
     let top = u64::try_from(big >> e.saturating_sub(64)).unwrap_or(u64::MAX);
     let mantissa = top as f64 / 2f64.powi(e.min(64) as i32);

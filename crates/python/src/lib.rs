@@ -9,6 +9,7 @@
 //! the core's math itself never panics. All objects are immutable: a validated `DroneParams` can't be broken
 //! afterwards by assigning a bad field.
 
+
 #![forbid(unsafe_code)]
 
 use pyo3::buffer::PyBuffer;

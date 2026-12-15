@@ -93,7 +93,7 @@ fn read_npy(path: &Path) -> Result<(Vec<usize>, Vec<i64>), String> {
     if data.len() < 8 * count {
         return Err(bad("fewer numbers than its shape"));
     }
-    Ok((shape, data.chunks_exact(8).take(count).map(|c| i64::from_le_bytes(c.try_into().unwrap())).collect()))
+    Ok((shape, data.as_chunks::<8>().0.iter().take(count).map(|c| i64::from_le_bytes(*c)).collect()))
 }
 
 impl Pyramid {
@@ -124,7 +124,7 @@ impl Pyramid {
             if shape != [rows as usize, columns as usize, 2] {
                 return Err(format!("level {k}'s index: {shape:?}, not {rows} x {columns} x 2"));
             }
-            indexes.push(numbers.chunks_exact(2).map(|p| (p[0].max(0) as u64, p[1].max(0) as u64)).collect());
+            indexes.push(numbers.as_chunks::<2>().0.iter().map(|p| (p[0].max(0) as u64, p[1].max(0) as u64)).collect());
         }
         let text = |key: &str| meta.get(key).and_then(Value::as_str).unwrap_or("").to_string();
         Ok(Pyramid { folder: folder.to_path_buf(), grid, name: text("name"), credit: text("credit"), indexes })

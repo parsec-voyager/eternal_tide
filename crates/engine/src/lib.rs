@@ -83,6 +83,7 @@
 //! Nothing here panics on bad numbers (NaN and infinity flow through as they would in the math), and the shapes of
 //! the arrays are checked by the functions that take them, because a panic must never cross into the host.
 
+
 #![forbid(unsafe_code)]
 
 pub mod bars;

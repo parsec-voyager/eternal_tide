@@ -34,7 +34,7 @@ impl Maker<'_> {
         let size = span / (1u32 << level) as f64;
         let (south, west) = (self.focus.0 - span / 2.0 + y as f64 * size, self.focus.1 - span / 2.0 + x as f64 * size);
         let name = format!("{level}_{x}_{y}");
-        if !top && level % LINK_EVERY == 0 {
+        if !top && level.is_multiple_of(LINK_EVERY) {
             // A tileset of its own, whose root is this tile
             let inner = json!({"asset": {"version": "1.0"}, "geometricError": 0.0, "root": self.tile(level, x, y, span, true)?});
             std::fs::write(self.folder.join(format!("{name}.json")), inner.to_string()).map_err(|e| e.to_string())?;

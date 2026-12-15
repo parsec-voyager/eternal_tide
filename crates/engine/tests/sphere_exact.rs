@@ -69,7 +69,9 @@ impl Tally {
             self.exact += 1;
             return;
         }
-        assert!(!SAME_STARTS, "{what}: {:?} where {want} is wanted", got.text());
+        if SAME_STARTS {
+            panic!("{what}: {:?} where {want} is wanted", got.text());
+        }
         let off = Digits(4 * digits).sub(got, &decimal(want));
         let most = Decimal { digits: IBig::ONE, exponent: top + LOOSE_DIGITS - digits as i64, nan: false };
         let size = if off.compare(&Decimal::ZERO) == Some(Ordering::Less) { off.neg() } else { off };

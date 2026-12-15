@@ -62,6 +62,8 @@ pub struct Failed {
     pub status: Option<u16>,
 }
 
+// (a tileset's records beside a tile's content: one handed over a load, not kept in bulk)
+#[allow(clippy::large_enum_variant)]
 pub enum Loaded {
     /// A tileset, with its root's tile if it has one and it came
     Tileset(Records, Option<Content>),

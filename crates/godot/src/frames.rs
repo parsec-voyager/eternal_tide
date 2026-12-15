@@ -152,7 +152,7 @@ fn sliced(mesh: &Gd<ArrayMesh>) -> Gd<ArrayMesh> {
         }
         out
     };
-    for t in ix.chunks_exact(3) {
+    for t in ix.as_chunks::<3>().0 {
         let tri: Vec<Corner> = t.iter().map(|&i| (c[i as usize], n[i as usize], k[i as usize])).collect();
         let (lo, hi) = tri.iter().fold((f32::INFINITY, f32::NEG_INFINITY), |(lo, hi), p| (lo.min(p.0.x), hi.max(p.0.x)));
         // (each slab between two cuts, the first and the last open-ended; a triangle within one kept whole)
@@ -275,7 +275,7 @@ fn under_shader() -> String {
 /// floor)
 fn under_mesh(solid: &Solid) -> Option<Gd<ArrayMesh>> {
     let mut part = Solid::default();
-    for t in solid.indices.chunks_exact(3) {
+    for t in solid.indices.as_chunks::<3>().0 {
         let corners = [0, 1, 2].map(|k| solid.corners[t[k] as usize]);
         let mut polygon: Vec<Vector3> = Vec::new();
         for i in 0..3 {
@@ -1284,7 +1284,7 @@ impl Frames {
         material.set_shader(&shaders[0]);
         // (a beam's levels of detail cut across its length so the shader can bend it: refs are each level color's
         // posts then beams. A test's --uncut-beams: uncut, what the cut costs)
-        let cut = !godot::classes::Os::singleton().get_cmdline_user_args().as_slice().iter().any(|a| a.to_string() == "--uncut-beams");
+        let cut = !godot::classes::Os::singleton().get_cmdline_user_args().as_slice().iter().any(|a| *a == "--uncut-beams");
         let meshes: Vec<Vec<Detail>> = map
             .refs
             .iter()

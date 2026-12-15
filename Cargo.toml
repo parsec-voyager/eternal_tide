@@ -7,6 +7,16 @@ members = ["crates/core", "crates/engine", "crates/earth", "crates/flight", "cra
 default-members = ["crates/core", "crates/engine", "crates/flight"]
 resolver = "3"
 
+# Clippy's lints this code keeps as its own way (TODO's "Clippy at none", 15 December 2026), everything else mended:
+# neg_cmp_op_on_partial_ord: `!(a <= b)` is how a NaN fails a test here, on purpose (`a > b` would let it pass);
+# type_complexity, too_many_arguments, needless_range_loop: the geometry's tuples, a build's many inputs and its
+# indices into arrays kept side by side read as the math they are. Every crate takes these (`[lints] workspace`).
+[workspace.lints.clippy]
+neg_cmp_op_on_partial_ord = "allow"
+type_complexity = "allow"
+too_many_arguments = "allow"
+needless_range_loop = "allow"
+
 [workspace.package]
 version = "0.31.0"
 license = "MIT"

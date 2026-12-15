@@ -8,6 +8,7 @@
 //! apart (in depth alone, by its shader: as if scaled about the eye by 1 + its push, the picture unchanged, the depths
 //! apart), the floor tinted by the giant level the drone is in. A script flies the camera (fly(), height()).
 
+
 mod drone;
 mod earth;
 mod fractal;
@@ -261,7 +262,7 @@ const WARM_AHEAD: [f64; 4] = [0.1, 0.25, 0.5, 1.0];
 /// - the point below where the drone will be over the next second (Ahead: its points, map units, walked to from the
 ///   drone's foot), each tick the drone moves: what a dive needs under it, deeper than the whole map's asking went.
 ///   Only the latest is answered, and before the whole map's next face.
-/// Asked a need at a time (Map::asked_apart()), so the frame's own questions wait for one node's making at most.
+///   Asked a need at a time (Map::asked_apart()), so the frame's own questions wait for one node's making at most.
 struct Warmer {
     asks: std::sync::mpsc::Sender<WarmJob>,
 }
@@ -960,7 +961,6 @@ impl ErSurfaceMap {
 
 
     /// The view's size: world units a meter of the viewer's (the drone's times its camera's own, the Camera
-
     /// control's): the host draws the map at one over it
 
     #[func]
@@ -2079,10 +2079,10 @@ impl ErSurfaceMap {
         }
         // The one built last is uploaded a surface a tick (a smooth map's is tens of thousands of triangles: whole, 13
         // to 15 ms of a frame on this Mac), then drawn in the one before's place
-        if let Some(upload) = self.surface_pending.as_mut().and_then(|(_, upload)| upload.as_mut()) {
-            if upload.finished().is_none() {
-                upload.step();
-            }
+        if let Some(upload) = self.surface_pending.as_mut().and_then(|(_, upload)| upload.as_mut())
+            && upload.finished().is_none()
+        {
+            upload.step();
         }
         if self.surface_pending.as_ref().is_some_and(|(_, upload)| upload.as_ref().is_none_or(|u| u.finished().is_some())) {
             let (done, upload) = self.surface_pending.take().expect("a pending surface");

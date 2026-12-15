@@ -316,7 +316,7 @@ pub fn decode_content(data: &[u8], transform: Option<&M4>) -> Result<Content, St
             if width != 3 {
                 return Err("positions that aren't three numbers each".into());
             }
-            let points: Vec<V3> = values.chunks_exact(3).map(|p| transform_point(&m, [p[0], p[1], p[2]])).collect();
+            let points: Vec<V3> = values.as_chunks::<3>().0.iter().map(|p| transform_point(&m, [p[0], p[1], p[2]])).collect();
             let uv_name = format!("/attributes/TEXCOORD_{}", image.map_or(0, |i| i.1));
             let mut uv: Vec<[f32; 2]> = match primitive.pointer(&uv_name).and_then(|u| u.as_u64()) {
                 Some(index) => {
@@ -324,7 +324,7 @@ pub fn decode_content(data: &[u8], transform: Option<&M4>) -> Result<Content, St
                     if width != 2 {
                         return Err("texture coordinates that aren't two numbers each".into());
                     }
-                    values.chunks_exact(2).map(|t| [t[0] as f32, t[1] as f32]).collect()
+                    values.as_chunks::<2>().0.iter().map(|t| [t[0] as f32, t[1] as f32]).collect()
                 }
                 None => vec![[0.0, 0.0]; points.len()],
             };
@@ -349,7 +349,7 @@ pub fn decode_content(data: &[u8], transform: Option<&M4>) -> Result<Content, St
             if indices.iter().any(|i| *i as usize >= points.len()) {
                 return Err("a triangle's corner past the points".into());
             }
-            let triangles = indices.chunks_exact(3).map(|t| [t[0], t[1], t[2]]).collect();
+            let triangles = indices.as_chunks::<3>().0.iter().map(|t| [t[0], t[1], t[2]]).collect();
             pieces.push((points, uv, triangles, image.map(|i| i.0)));
         }
     }
@@ -386,7 +386,7 @@ pub fn encode_glb(center: V3, points: &[V3], triangles: &[[u32; 3]], copyright: 
             binary.extend_from_slice(&(*i as u16).to_le_bytes());
         }
     }
-    while binary.len() % 4 != 0 {
+    while !binary.len().is_multiple_of(4) {
         binary.push(0);
     }
     let positions_at = binary.len();
@@ -421,7 +421,7 @@ pub fn encode_glb(center: V3, points: &[V3], triangles: &[[u32; 3]], copyright: 
         "scenes": [{"nodes": [0]}],
     });
     let mut json = serde_json::to_vec(&gltf).unwrap_or_default();
-    while json.len() % 4 != 0 {
+    while !json.len().is_multiple_of(4) {
         json.push(b' ');
     }
     let mut out = Vec::with_capacity(28 + json.len() + binary.len());

@@ -263,51 +263,6 @@ under 65; the Earth's lens clip lift), and the Earth's fixes that day were tried
 (hover, one fast dive, the user's newest flights followed again), some 30 minutes more a day; and the battery's
 summaries compared each day (`tools/battery_compare.py`: hitches flagged, a frame over 50 ms half again as long).
 
-### [ ] Clippy at none
-
-Some 120 warnings across the crates (the engine 64, Godot's 36, the Earth's 12, the flight's 2, the bindings' 6),
-most of them style, so a new real one is lost among them: the cheap ones mended, the deliberate ones allowed where
-they stand with why, and none from then on.
-
-## 2. Spectator view: the flight at 1080p60 on the Mac, for VJ output
-
-The Mac runs the app as a follower (`--spectator`). The pilot (the headset, or a second window for tests) sends its
-flight's state every frame: the map, the world's exact text, the drone's pose, size and clip, what's selected, the
-head's turn. The Mac's map follows it and builds at the Mac's own detail. It never flies the drone itself, so the two
-can't drift apart (their math libraries, their builds' timing and the Earth's tile loads all differ).
-
-### [~] Spectator mode
-
-Spectator mode (`spectator.gd`; the panel's Spectators section, or `--spectator`): 1920 x 1080 at 60 frames
-a second (50 a setting) whatever the window, full screen on a display chosen, no HUD, out over Syphon while an
-app reads. Smoothed by showing the flight one update and the packets' unevenness behind, between the states
-either side of each frame's moment (not predicting): a pilot at 72 a second turning steadily, four fifths of the
-spectator's frames within 0.2% of its rate (32% spread as they came). Four views: the drone's camera, the
-pilot's head, chase, head orbit (keys 1 to 4 and C, the panel, or a Quest button: Spectators' View, unassigned
-till the user picks one), a dart standing in for the drone. Frame times at 1080p on the M1 Air (recorded
-flights followed): a steady 60 on the torus, a scene, a fractal and the Mandelbrot at half resolution; a sphere
-with frames 1.7% of its frames over 25 ms. Thirty minutes of the torus's flight followed, the Mac doing nothing
-else: 60.0 frames a second every minute, no frame over 17 ms after the first, no thermal warning (flying the
-pilot's deep dive as well on the same Mac, it followed at 51 to 59). The panel's switches checked
-(`tests/spectator_switch.gd`). Left: the views tuned by the user's eye
-(how far behind, how fast the chase turns); tried in Resolume or VDMX; holding a view from the Quest button.
-
-### [~] Syphon out to VJ software
-
-Syphon out to Resolume or VDMX, written in the extension. The spike works (4 December): Godot's own Metal
-texture handed to a Syphon server each frame with no copy through the CPU, 1920x1080, about 0.2 ms of a 10.6 ms
-frame on the M1; a Syphon client received the app's picture, the right way up and colours (`ErSyphon`,
-`tools/fetch_syphon.sh` builds Syphon without Xcode, `tests/syphon_out.gd`). Left: wired into spectator mode
-(published only while an app is reading), tried in Resolume or VDMX itself, the framework signed for a
-distributed app. Spout or NDI later for the Framework Desktop (no Syphon on Windows or Linux).
-
-### [~] The headset sending its flight to spectators
-
-In the headset: the Quest sends its state and the head's turn (Send to Spectators in its panel): done, at
-no cost to its frame rate (72 on the torus and a sphere with frames while sending). Left: flown by the user with
-the Mac beside it, the delay judged by eye (the two clocks differ, so it can't be read off the packets), the
-views tuned.
-
 ### [ ] The Mac's long frames in repeated dives and climbs
 
 The first 15-minute soak (`tools/soak.sh`, 14 December, the smooth monkey on the Mac, 135 rounds of a dive 16

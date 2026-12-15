@@ -122,6 +122,8 @@ impl Kind {
     }
 
     /// The face's point nearest (u, v).
+    // (max then min, not clamp: a NaN parameter comes out 0, on the face, where clamp would pass it on)
+    #[allow(clippy::manual_clamp)]
     pub fn clamp(self, u: f64, v: f64) -> (f64, f64) {
         match self {
             Kind::Quad => (u.max(0.0).min(1.0), v.max(0.0).min(1.0)),

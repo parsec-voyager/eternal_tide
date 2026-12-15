@@ -410,10 +410,10 @@ fn rhombs_near(rule: &Rule, mesh: &Rhombs, level: &Level, source: &Source, rows:
     let long = [small(&length2.0), small(&length2.1)];
     let mut sides: BTreeMap<i64, FaceSides> = BTreeMap::new();
     for &f in &copies.face {
-        if !sides.contains_key(&f) {
+        if let std::collections::btree_map::Entry::Vacant(e) = sides.entry(f) {
             let k2 = *mesh.k2.get(f as usize).ok_or_else(|| Stop::Bad(format!("face {f} of the mesh's {}", mesh.k2.len())))?;
             let root = &level.roots.get(&f).ok_or_else(|| Stop::Bad(format!("no root for face {f}")))?.tau;
-            sides.insert(f, face_sides(rule, k2, root, &length.c, &length2, mesh.quick));
+            e.insert(face_sides(rule, k2, root, &length.c, &length2, mesh.quick));
         }
     }
     let tables: BTreeMap<i64, [[i64; 4]; 4]> = [2i64, 4].iter().map(|&k2| (k2, turn_table(rule, -k2))).collect();

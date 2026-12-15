@@ -737,6 +737,8 @@ pub struct ErMandelbrot {
 /// take another meanwhile); drawn by from the frame it's whole, the reference before drawn until then (it still holds:
 /// one that doesn't is replaced at once). One taken meanwhile is made next, so the drawing keeps up however often
 /// references are taken.
+// (Making's buffers beside a unit Wanted: one at a time, moved rarely)
+#[allow(clippy::large_enum_variant)]
 enum Next {
     Wanted,
     Making { drawn: Drawn, values: Vec<[f64; 2]>, then: bool },
@@ -1469,7 +1471,7 @@ impl ErMandelbrot {
     /// The palette ("earth", or any other name for the rainbow, as the add-on's setting)
     #[func]
     fn set_palette(&mut self, palette: GString) {
-        self.look.rainbow = palette.to_string() != "earth";
+        self.look.rainbow = palette != "earth";
     }
 
     /// The rainbow's color of filaments and bands finer than a pixel (its gray, 0, to white, 1), and whether filaments
@@ -1595,7 +1597,6 @@ impl ErMandelbrot {
 
 
     /// The view's size: world units a meter of the viewer's (the drone's times its camera's own, the Camera
-
     /// control's): the host draws the map at one over it
 
     #[func]
@@ -1681,7 +1682,7 @@ impl ErMandelbrot {
         let result = serde_json::from_str(&value.to_string())
             .map_err(|e| e.to_string())
             .and_then(|v| self.live.set(&group.to_string(), &prop.to_string(), v));
-        if result.is_ok() && group.to_string() == "mandelbrot" {
+        if result.is_ok() && group == "mandelbrot" {
             self.apply_own(&prop.to_string());
         }
         GString::from(result.err().unwrap_or_default().as_str())

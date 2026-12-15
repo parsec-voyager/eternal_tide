@@ -764,7 +764,7 @@ impl<M: Motif<World>> Plan<M> {
             let distance = norm([0, 1, 2].map(|i| point[i] - camera[i]));
             let stretch = norm(jacobian.map(|z| z.abs())) / (sample_scale * world.rho) / SQRT_2;
             let footprint = pixel_angle * distance * stretch;
-            if footprint.is_finite() && footprint > 0.0 && least.map_or(true, |l| footprint < l) {
+            if footprint.is_finite() && footprint > 0.0 && least.is_none_or(|l| footprint < l) {
                 least = Some(footprint);
             }
         }
@@ -923,7 +923,7 @@ pub fn level_buffer<M: Motif<World>>(plan: &Plan<M>) -> Option<Vec<[f32; 4]>> {
     for (level, data) in plan.levels.iter().zip(&plan.data) {
         let kappa = |reference: &Reference| {
             let k = ldexp(1.0, reference.e_delta + *level as i64);
-            k.is_finite().then(|| CHART_SIGN as f64 * k)
+            k.is_finite().then_some(CHART_SIGN as f64 * k)
         };
         let rows = M::level_rows(data, kappa(anchor)?, kappa(corner)?, *level as i64 >= plan.fine_from);
         for k in 0..LEVEL_ROWS {

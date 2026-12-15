@@ -21,3 +21,6 @@ serde_json = "1.0.154"
 [dev-dependencies]
 serde_json = "1.0.154"
 dashu = "0.6.2"
+
+[lints]
+workspace = true

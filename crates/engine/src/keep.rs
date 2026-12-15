@@ -393,8 +393,8 @@ pub fn keep_near(
         let mut mine = Vec::with_capacity(rows.len());
         for &t in &rows {
             let f = tiles.face[t];
-            if !offsets.contains_key(&f) {
-                offsets.insert(f, ctx.side_offsets(level, f, &grow.c)?);
+            if let std::collections::btree_map::Entry::Vacant(e) = offsets.entry(f) {
+                e.insert(ctx.side_offsets(level, f, &grow.c)?);
             }
             let (normals, offset) = (&frames.side_normals[f as usize], offsets[&f]);
             let p = cent(t);

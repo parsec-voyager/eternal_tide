@@ -1285,7 +1285,6 @@ impl ErFractal {
 
 
     /// The view's size: world units a meter of the viewer's (the drone's times its camera's own, the Camera
-
     /// control's): the host draws the map at one over it
 
     #[func]

@@ -528,7 +528,7 @@ pub fn transform(world: &mut IcoWorld, then_text: &str) -> Option<(V3, f64)> {
         } else {
             RBig::from(IBig::ONE) / RBig::from(IBig::ONE << shift.unsigned_abs() as usize)
         };
-        let point: Point = (then.anchor.0, then.anchor.1.clone().map(|w| RBig::from(w)));
+        let point: Point = (then.anchor.0, then.anchor.1.clone().map(RBig::from));
         placed(world, &[scaled(&point, &factor)])?.0[0]
     };
     Some((offset, ldexp(1.0, shift)))

@@ -146,7 +146,7 @@ pub fn grounds(mesh: &Mesh, chart: &Chart, world: &World, levels: i64, k: i64, b
     let first = ground(mesh, chart, world, levels, k, below)?;
     let (f, sides, n) = (first.face, first.sides, &world.n);
     // How far the foot is from each side, in steps, and a step's size (the lesser: a side counts as near sooner)
-    let from = first.from_sides(below.d[0], below.d[1]);
+    let from = first.steps_to_sides(below.d[0], below.d[1]);
     let step = norm(first.eu).min(norm(first.ev));
     let near: Vec<usize> = (0..sides).filter(|&s| from[s] * step <= reach).collect();
     let mut out = vec![first];
@@ -258,7 +258,7 @@ impl Ground {
     /// How many steps each of the face's sides is from the base and so many steps on (the mesh's order of sides;
     /// a triangle's fourth infinite): the base from each side exactly (near a side the number is small, and far
     /// from one its last digits don't matter)
-    fn from_sides(&self, du: f64, dv: f64) -> [f64; 4] {
+    fn steps_to_sides(&self, du: f64, dv: f64) -> [f64; 4] {
         let steps = |x: &IBig| quotient(x, &IBig::ONE);
         let (i, j) = (&self.base.0, &self.base.1);
         if self.sides == 3 {
@@ -291,7 +291,7 @@ impl Ground {
         // (the level's point: the foot's place less the foot's own place in its cell)
         let origin = [0, 1, 2].map(|c| self.place[c] - cell * (fu * self.eu[c] + fv * self.ev[c]));
         // How many cells the face's sides are from the point and from the foot
-        let (sides, foot_sides) = (self.from_sides(du, dv).map(|x| x / cell), self.from_sides(self.foot[0], self.foot[1]).map(|x| x / cell));
+        let (sides, foot_sides) = (self.steps_to_sides(du, dv).map(|x| x / cell), self.steps_to_sides(self.foot[0], self.foot[1]).map(|x| x / cell));
         let closed = |from: &[f64; 4]| (0..4).filter(|&s| !self.open[s]).map(|s| from[s]).fold(f64::INFINITY, f64::min);
         Lattice {
             origin,

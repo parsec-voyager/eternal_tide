@@ -696,13 +696,14 @@ impl SubPatches {
                 // cut was outgrown within frames and all of them cut again at once, the ground 55 ms of the headset's
                 // frame on the smooth Penrose monkey; a new one, where nothing of the level is drawn yet, is cut all
                 // the same)
-                if why != 0 && self.near_cuts.1 - spent_before > NEAR_RECUT_BUDGET {
-                    if let Some(cut) = self.near.get(&key) {
-                        let held = placed_in(today, &cut.world, cut.levels).map_or(0.0, |(_, s)| s * cut.stray);
-                        stray = stray.max(held);
-                        self.recut_put_off += 1;
-                        continue;
-                    }
+                if why != 0
+                    && self.near_cuts.1 - spent_before > NEAR_RECUT_BUDGET
+                    && let Some(cut) = self.near.get(&key)
+                {
+                    let held = placed_in(today, &cut.world, cut.levels).map_or(0.0, |(_, s)| s * cut.stray);
+                    stray = stray.max(held);
+                    self.recut_put_off += 1;
+                    continue;
                 }
                 self.recut[why] += 1;
                 let kept_rung = &self.rungs[&from];
