@@ -15,6 +15,8 @@
 #                                   pattern, a floor gone flat or black (FAST PASS under 1% of them and the
 #                                   median no less than 0.6 of the slow dive's, else FAIL)
 #   faster tests/xr_loops.gd        the same at 32, twice the pilot's fastest: what breaks next
+#   yoyo   tests/xr_yoyo.gd         three dives and climbs back to the top: long frames on the way back up (YOYO
+#                                   PASS/FAIL; the batteries flew only dives till 14 December 2026)
 #   pilot  tools/flights.sh replay  the pilot's own flights on the map (flights/quest and flights/mac, the two
 #                                   newest, the busiest 120 s of each) followed again: frames a second, and how long the floor
 #                                   and the frames were behind, beside the flight's own (tools/flight_report.py);
@@ -35,6 +37,7 @@ maps=("$@")
 (( $# )) || maps=(knot_smooth monkey_smooth monkey_triangles_smooth monkey_penrose_smooth darb_torus_frames darb_torus_smooth_frames darb_sphere_frames darb_torus torus_strapwork ico_triangles plane_2x2_strapwork plane_2x2_triangles plane_penrose_frames)
 : > $out/summary.txt
 say() { print -r -- "$*" | tee -a $out/summary.txt }
+user_dir="$HOME/Library/Application Support/Godot/app_userdata/Eternal Tide Drone Sim"
 # Godot's errors in a test's log, a line of their own that FAILs: a test passed by its own measure with Godot saying
 # something was wrong all through it is no pass (battery 29, 14 December 2026: 65 passes, and 41,151 lines of
 # "Condition !v.is_finite()" in five of its logs, a cells map's floor placing levels at no number)
@@ -59,14 +62,22 @@ for map in $maps; do
            "loops --test=res://tests/xr_loops.gd --autopilot=70 --dive=0.3 --span=60 --quit-after" \
            "floor --test=res://tests/xr_loops.gd --autopilot=50 --dive=3 --span=30 --quit-after --only=floor" \
            "fast --test=res://tests/xr_loops.gd --autopilot=50 --dive=16 --span=20 --quit-after --only=floor" \
-           "faster --test=res://tests/xr_loops.gd --autopilot=50 --dive=32 --span=20 --quit-after --only=floor"; do
+           "faster --test=res://tests/xr_loops.gd --autopilot=50 --dive=32 --span=20 --quit-after --only=floor" \
+           "yoyo --test=res://tests/xr_yoyo.gd --flight-log"; do
     name=${t%% *}; args=${t#* }
     dir=$out/$map/$name
     rm -rf $dir; mkdir -p $dir
+    flights_before=("$user_dir"/flights/*(N))
     timeout 200 $here/godot_test.sh $dir --resolution 1280x720 -- --map=res://maps/$map.json --window ${=args} --profile=user://test_profile_macbattery.json > /dev/null 2>&1
     log=$dir/log.txt
+    # (a test's own flight log, --flight-log's, moved into its folder: the Mac's flights are the pilot's)
+    for flight in "$user_dir"/flights/*(N); do
+      (( ${flights_before[(Ie)$flight]} )) || mv "$flight" $dir/
+    done
     case $name in
       order) line=$(grep -E "ORDER [0-9]+ frames|ORDER (PASS|FAIL)" $log | tr '\n' ' ');;
+      # (a dive and a climb back, three times: the batteries' other tests only dive, 14 December 2026)
+      yoyo) line=$(grep -E "^YOYO (PASS|FAIL)" $log | tr '\n' ' ');;
       level) line=$(grep -E "^LEVEL (the surface|the floor|[0-9]+ frames|PASS|FAIL)" $log | tr '\n' ' ');;
       hover) line=$(grep -E "HOVER (the frames|[0-9]+ frames|PASS|FAIL)" $log | tr '\n' ' ');;
       floor) slow=$(grep -oE "XR LOOPS FLAT: .*" $log | sed -nE 's/.*the median ([0-9.]+).*/\1/p')
