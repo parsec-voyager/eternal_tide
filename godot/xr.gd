@@ -147,6 +147,12 @@ const PIVOT_PX := 128
 var translucent := false
 ## How far the HUD stands with no clip start to go by (room meters: a stand-in head's, in a test)
 const HUD_FAR := 1000.0
+## The furthest the HUD's quad layers stand (room meters: the crosshairs, the velocity marker, the horizon's dots,
+## orbit's pivot; quad_distance()), however far the clip start: the headset's compositor drops a quad somewhere past
+## 4 km (shown at 4.4 km, gone at 36: the user's Earth flight of 15 December 2026, "crosshairs disappear after i
+## expand lens clip length enough"; tests/xr_hud_far.gd), and past 1 km the two eyes see one within a tenth of a
+## pixel of each other, so no nearer to the eye than the rest of the HUD as far as anyone can see
+const QUAD_FAR := 1000.0
 ## The furthest the headset's view reaches (room meters): its far plane no further, whatever the clip end, the fog
 ## brought in with it (main.gd's scale_view()). Past some 500 km Godot's culling for the two eyes together (its
 ## light culler's create_frustum_points, and with it every instance) fails and the whole map is gone: the lens clip
@@ -174,6 +180,8 @@ var font: FontVariation
 ## wrap width], in degrees)
 var shapes := []
 var texts := []
+## How many gimbal deadzone bands the screen layer drew this frame (a test's: tests/xr_hud_far.gd)
+var deadzone_bands := 0
 var panel_view: SubViewport
 ## The panel as a composition layer (the headset's compositor draws it, at the display's own resolution and pace: the
 ## app's dropped frames don't blur it), over the scene and the HUD's layers (behind the scene with a hole punched for it,
@@ -955,6 +963,7 @@ func draw_velocity(canvas: Control) -> void:
 func draw_hud() -> void:
 	var settings: Dictionary = main.map.hud() if main.map.has_method("hud") else {}
 	shapes.clear()
+	deadzone_bands = 0
 	texts.clear()
 	var to_local: Basis = origin.global_transform.basis.orthonormalized().inverse()
 	# Toward the pivot from the eyes (off the drone's camera by however the head leans), in world units (the map is drawn
@@ -1016,8 +1025,8 @@ func draw_hud() -> void:
 		up = up.normalized() if up.length() > 1e-6 else Vector3.BACK
 		# (Its face, the quad's +z, toward the eyes)
 		var face := -ahead
-		velocity_layer.quad_size = Vector2.ONE * 2.0 * hud_distance() * tan(velocity_reach())
-		velocity_layer.transform = Transform3D(Basis(up.cross(face), up, face), head.transform.origin + ahead * hud_distance())
+		velocity_layer.quad_size = Vector2.ONE * 2.0 * quad_distance() * tan(velocity_reach())
+		velocity_layer.transform = Transform3D(Basis(up.cross(face), up, face), head.transform.origin + ahead * quad_distance())
 	# A map of Google's tiles says whose they are always (their terms; and its tiles' trouble, a missing key, is told
 	# there too): with no flight and so no HUD as well
 	var credit: String = main.map.attribution() if main.map.has_method("attribution") else ""
@@ -1032,17 +1041,29 @@ func draw_hud() -> void:
 	show_layer(cross_layer, settings.get("crosshairs", false))
 	if cross_layer.visible:
 		# (straight ahead of the drone's camera, from the head)
-		cross_layer.quad_size = Vector2.ONE * 2.0 * hud_distance() * tan(CROSS_REACH * HUD.CROSSHAIR_LENGTH / HUD.SHAPE_DEPTH)
-		cross_layer.transform = Transform3D(Basis.IDENTITY, head.transform.origin + Vector3(0.0, 0.0, -hud_distance()))
+		cross_layer.quad_size = Vector2.ONE * 2.0 * quad_distance() * tan(CROSS_REACH * HUD.CROSSHAIR_LENGTH / HUD.SHAPE_DEPTH)
+		cross_layer.transform = Transform3D(Basis.IDENTITY, head.transform.origin + Vector3(0.0, 0.0, -quad_distance()))
 	var travel: float = HUD.GIMBAL_HALF - HUD.GIMBAL_DOT_HALF
 	var line: float = 2.0 * HUD.GIMBAL_LINE / z
 	var gimbals := [[-1.0, 3, 2], [1.0, 0, 1]] if settings.get("gimbals", false) else []
 	for g in gimbals:
 		var middle := Vector2(g[0] * -HUD.GIMBAL_CENTER.x, HUD.GIMBAL_CENTER.y)
 		shapes.append([rectangle(middle, HUD.GIMBAL_HALF, HUD.GIMBAL_HALF, z), HUD.COLOR, 0.0, true])
-		if settings.get("deadzones", false) and dead > 0.0 and quest_flies:
-			shapes.append([rectangle(middle, travel * dead, HUD.GIMBAL_HALF, z), HUD.BANDS, 0.0, true])
-			shapes.append([rectangle(middle, HUD.GIMBAL_HALF, travel * dead, z), HUD.BANDS, 0.0, true])
+		if settings.get("deadzones", false):
+			var bands: Array = settings.get("bands", [])
+			for pair in [[g[1], true], [g[2], false]]:
+				# (each axis's band: the Quest sticks' own deadzone while they fly, else the radio's or gamepad's,
+				# the control's on that axis, as the screen's HUD has it: hud.gd's. Shown only with the Quest's
+				# till 15 December 2026: "gimbal deadzones dont show", the user flying the radio)
+				var band: Vector2 = Vector2(-dead, dead) if quest_flies else (bands[pair[0]] if pair[0] < bands.size() else Vector2(NAN, NAN))
+				if is_nan(band.x) or band.x == band.y:
+					continue
+				var low := signf(band.x) * HUD.GIMBAL_HALF if absf(band.x) >= 1.0 else travel * band.x
+				var high := signf(band.y) * HUD.GIMBAL_HALF if absf(band.y) >= 1.0 else travel * band.y
+				var across := Vector2((low + high) / 2.0, 0.0) if pair[1] else Vector2(0.0, (low + high) / 2.0)
+				var halves := Vector2((high - low) / 2.0, HUD.GIMBAL_HALF) if pair[1] else Vector2(HUD.GIMBAL_HALF, (high - low) / 2.0)
+				shapes.append([rectangle(middle + across, halves.x, halves.y, z), HUD.BANDS, 0.0, true])
+				deadzone_bands += 1
 		shapes.append([[Vector3(middle.x, middle.y - HUD.GIMBAL_HALF, z), Vector3(middle.x, middle.y + HUD.GIMBAL_HALF, z)], HUD.MARKS, line, false])
 		shapes.append([[Vector3(middle.x - HUD.GIMBAL_HALF, middle.y, z), Vector3(middle.x + HUD.GIMBAL_HALF, middle.y, z)], HUD.MARKS, line, false])
 		var dot := middle + Vector2(travel * sticks[g[1]], travel * sticks[g[2]])
@@ -1101,13 +1122,18 @@ func hud_distance() -> float:
 	return head.near if head.near > 0.0 else HUD_FAR
 
 
+## How far a quad layer of the HUD stands: as the rest of it, but no further than QUAD_FAR
+func quad_distance() -> float:
+	return minf(hud_distance(), QUAD_FAR)
+
+
 ## An equirect layer at the HUD's distance about the head
 func stand(layer: OpenXRCompositionLayerEquirect) -> void:
 	layer.radius = hud_distance()
 	layer.transform.origin = head.transform.origin
 
 
-## A mark's layer stood the way its point is, as far off as the rest of the HUD (hud_distance()): to, from the head
+## A mark's layer stood the way its point is, as far off as the rest of the HUD (quad_distance()): to, from the head
 ## (the origin's axes, world units: the map is drawn at render_scale), angle (radians) across as the head sees it,
 ## facing the head, its picture's right along side (the origin's axes; zero: level). A mark of a place in the map
 ## (placed: the down dot on a selected object, orbit's pivot) isn't shown with its place nearer than the view starts:
@@ -1117,7 +1143,7 @@ func mark(layer: OpenXRCompositionLayerQuad, to: Vector3, angle: float, side: Ve
 	if placed and to.length() * main.render_scale < head.near:
 		layer.visible = false
 		return
-	var far := hud_distance()
+	var far := quad_distance()
 	var over := Vector3.UP - way * way.y
 	over = over.normalized() if over.length() > 1e-6 else Vector3.BACK
 	var right := over.cross(-way)
