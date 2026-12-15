@@ -49,6 +49,8 @@ func run() -> void:
 	# (a finger on each: since 8 December a controller's beam is drawn only while it's in use, and the stand-ins
 	# neither move nor have a finger on them)
 	xr.test_touch = {"left": true, "right": true}
+	# (and counted as tracked: a stand-in has no tracker, and a hand the headset doesn't track points at nothing)
+	xr.test_tracked = true
 	xr.left = stand_in(xr, -0.15)
 	xr.right = stand_in(xr, 0.15)
 	var middle: float = xr.PANEL_SIZE.x / 2.0

@@ -67,19 +67,24 @@ while IFS='|' read -r -u 3 name host seconds args; do
     errors_pattern='godot *: (ERROR|SCRIPT ERROR|USER ERROR)'
   fi
   took=$(( SECONDS - s ))
-  passes=$(grep -cE '\bPASS' $log 2>/dev/null)
+  # (the app's own lines: in the headset's log every process's are there, one's "WaitFor... FAIL" decided xr_earth's)
+  own=$dir/own.txt
+  if [[ $where == mac ]]; then cp $log $own 2>/dev/null; else grep -E 'godot *: ' $log 2>/dev/null | sed -E 's/^.*godot *: //' > $own; fi
+  raw=$log; log=$own
+  # (a test whose verdict is DONE, or FAIL, as xr_inside's and xr_earth's: DONE a pass)
+  passes=$(grep -cE '\bPASS|^[A-Z][A-Z ]+ DONE\b' $log 2>/dev/null)
   # (Godot's own leak notes as a test quits mid-frame aren't the flight's: "N RID allocations ... leaked at exit")
   fails=$(grep -cE '\bFAIL' $log 2>/dev/null)
-  errors=$(grep -E "$errors_pattern" $log 2>/dev/null | grep -vc 'leaked at exit')
+  errors=$(grep -E "$errors_pattern" $raw 2>/dev/null | grep -vc 'leaked at exit')
   if (( ${fails:-0} > 0 )); then
     verdict="FAIL ($(grep -m1 -E '\bFAIL' $log | sed -E 's/^.*godot *: //' | cut -c1-140))"
   elif (( ${passes:-0} > 0 )); then
     verdict="PASS"
   else
-    verdict="NO VERDICT ($(grep -m1 -E "$errors_pattern" $log 2>/dev/null | sed -E 's/^.*godot *: //' | cut -c1-140))"
+    verdict="NO VERDICT ($(grep -m1 -E "$errors_pattern" $raw 2>/dev/null | sed -E 's/^.*godot *: //' | cut -c1-140))"
   fi
   say "regress $name: $verdict, $took s"
-  (( ${errors:-0} > 0 )) && say "regress $name errors: $errors of Godot's in its log FAIL (the most: $(grep -E "$errors_pattern" $log | grep -v 'leaked at exit' | sed -E 's/^.*godot *: //' | sort | uniq -c | sort -rn | head -1 | sed 's/^ *//' | cut -c1-120))"
+  (( ${errors:-0} > 0 )) && say "regress $name errors: $errors of Godot's in its log FAIL (the most: $(grep -E "$errors_pattern" $raw | grep -v 'leaked at exit' | sed -E 's/^.*godot *: //' | sort | uniq -c | sort -rn | head -1 | sed 's/^ *//' | cut -c1-120))"
 done 3< $here/regress_tests.txt
 [[ $where == quest ]] && $A shell am force-stop $P
 say "regress done: $(grep -c ': PASS' $out/summary.txt) pass, $(grep -cE ': FAIL|FAIL \(' $out/summary.txt) fail lines, $(grep -c 'NO VERDICT' $out/summary.txt) without a verdict"
