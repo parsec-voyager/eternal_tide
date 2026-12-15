@@ -226,43 +226,6 @@ but with the mountains' scale felt when skipping off their tops. Ideas, none bui
 - Sideways counts less: the nearest surface with level distances stretched, so walls beside the drone look
   further than the ground below. Fixes the city, not a summit.
 
-### [ ] The test gaps of 14 December plugged
-
-The user's go (14 December), before A1, in this order:
-1. The verdict tests rerun: 66 of the 92 test scripts print PASS or FAIL, and the batteries run 4 of them
-   (floor_order, hover_flicker, surface_level, xr_loops). A regression runner (`tools/regress.sh`) flies every verdict
-   test with its own arguments and compares with the last run: the Mac's in the daily suite, the headset's (xr_*) in
-   the overnight one. Would have caught the spectator's errors following a pilot onto `ico_triangles`.
-2. Done (14 December): the batteries fail on the app's warnings that say a part failed; the first catch, the giant
-   levels' windows asking for a level let go (mended the same night).
-3. Done on the Mac (14 December): `tools/mac_battery.sh`'s yoyo, `xr_yoyo` on each map (three dives and climbs back,
-   YOYO PASS/FAIL), its flight log moved into its folder; the headset battery's the same (15 December).
-4. Done (14 December): every flight log keeps the app's memory, video memory, nodes and objects each second, and
-   `tools/flight_report.py` says their first quarter's median against their last's (GROWING past a fifth);
-   `tools/soak.sh <out> <map> <minutes> [mac|quest]` flies dives and climbs that long, SOAK PASS or FAIL; a
-   15-minute one in the overnight suite (the headset's first, 15 December: PASS, nothing grown, no long frames).
-5. Right, not only steady: a floor drawn wrong but steadily passes every change test (the near cuts 10,000 heights
-   off till loop 24). The build-free floor's pictures against the built floor's (`--built-floor`) at held moments of
-   the user's flights (`--replay-hold`), the share of pixels apart.
-6. The add-on in the daily suite on days it changes: `tools/keeping_up.sh`'s dive on 2 or 3 maps.
-Item 1 done (`tools/regress.sh`, 14 December): the Mac's 44 tests all pass or are the runner's own to mend, the
-headset's 14 pass but two, to look at with the headset: `xr_follow` (orbit's pivot mark in the headset's HUD 13.4
-degrees off the map's center) and `xr_hands` (the hand's dot never on the panel, (-1, -1): the user used the panel
-that day, so likely the test's hand against the panel's place since 5 December). Item 5 done: `tools/floor_truth.sh` (a recorded flight's moments held and drawn build-free and built, the share of
-8 x 8 blocks apart, `tools/png_diff.py --block=8`). Its first catch, the same evening: the bend's faces beside the
-drone's bent about the foot, their curve taken on their rim (4 to 5% of the picture wrong at the triangles monkey's
-loop 23, 0.03% before the bend; mended, 0.2 to 1.5%: what's left is the patches' reach, finer levels' speckle at the
-surface's limb drawn by the builds only).
-The maps the batteries miss: the next item.
-
-### [ ] The daily suite flying the maps it misses
-
-The batteries fly 13 of the 37 maps: none of the Earth, the spheres, the fractals, the scene maps or the
-Mandelbrot, two of which the user flew on 14 December (`sphere_penrose_frames` at 68.6 frames a second, 52 of 270 s
-under 65; the Earth's lens clip lift), and the Earth's fixes that day were tried by hand. A short set for each kind
-(hover, one fast dive, the user's newest flights followed again), some 30 minutes more a day; and the battery's
-summaries compared each day (`tools/battery_compare.py`: hitches flagged, a frame over 50 ms half again as long).
-
 ### [ ] The Mac's long frames in repeated dives and climbs
 
 The first 15-minute soak (`tools/soak.sh`, 14 December, the smooth monkey on the Mac, 135 rounds of a dive 16
