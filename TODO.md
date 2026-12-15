@@ -58,7 +58,10 @@ Left:
   too (boxes three times as big, `NEAR_REACH` 4: those levels built instead, the changes as before, one of them with
   only a patch's mesh changed, 4,865 triangles more). Several things change at loops 17 to 29 and which picture is
   right, the dark or the gold, the logs can't say: the build-free floor's picture against the built one's at one held
-  moment (the test gaps' item 5) is what will. That first, then this.
+  moment (the test gaps' item 5) is what will. Done (`tools/floor_truth.sh`): before the bend and after (its beside
+  faces mended), held at loops 17 to 29, fresh or flown from the start to them, the build-free floor is the built
+  one's to under 1.5%. So these are no wrong floor but the live dive's own: what lands late in a dive (builds, cuts)
+  and is in by a held moment, "Pops where builds land late" (below) the item that has them.
 - The slow dive on the Mac, the floor alone: 0 to 5 changes of over 1% of the picture a map, the most 4 to 6%, as
   many as the built floor's; some a cut level's outlined cells moving at a re-cut.
 - The coarse levels cut again every few levels of a dive: 0.3 to 0.7 ms of a tick.
