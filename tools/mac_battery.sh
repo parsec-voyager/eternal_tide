@@ -45,6 +45,10 @@ errors() {
   # it dives, battery 31's darb_torus; every stats line saying so)
   local on=$(grep -c 'auto scale on' $log 2>/dev/null) off=$(grep -c 'auto scale off' $log 2>/dev/null)
   (( ${off:-0} > 0 && ${on:-0} == 0 )) && say "$what no flight: auto scale off all through ($(grep -m1 -oE 'auto scale off[^,]*' $log)) FAIL"
+  # (the app's own warnings that say a part of it failed: a build, the giant levels' windows; said, not raised, so
+  # the errors above never counted them: 2 in battery 29)
+  local failed=$(grep -E '^WARNING: Er' $log 2>/dev/null | grep -ci 'fail')
+  (( ${failed:-0} > 0 )) && say "$what failed: $failed of the app's warnings say a part failed FAIL (the most: $(grep -E '^WARNING: Er' $log | grep -i 'fail' | sed -E 's/^.*WARNING: //; s/[0-9]+/N/g' | sort | uniq -c | sort -rn | head -1 | sed 's/^ *//' | cut -c1-120))"
   (( ${count:-0} > 0 )) && say "$what errors: $count of Godot's in its log FAIL (the most: $(grep -E '^(ERROR|SCRIPT ERROR|USER ERROR)' $log | sort | uniq -c | sort -rn | head -1 | sed 's/^ *//' | cut -c1-120))"
 }
 say "mac battery $(date '+%Y-%m-%d %H:%M'), maps: ${maps[*]}"
