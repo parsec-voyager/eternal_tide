@@ -60,6 +60,7 @@ say "mac battery $(date '+%Y-%m-%d %H:%M'), maps: ${maps[*]}"
 # sphere_penrose_frames darb_sphere sphere_cube_sierpinski_planet.sphere gem_galaxy.fractal r6c_looper.scene
 # r6c_configs.scene torus_3x3` (the batteries flew 13 of 37 maps till 15 December 2026)
 for map in $maps; do
+  mkdir -p $out/$map
   [[ -n ${PILOTS_ONLY:-} ]] && tests=() || tests=("order --test=res://tests/floor_order.gd --speed=0.03 --frames=1500" \
            "level --test=res://tests/surface_level.gd --speed=0.05 --frames=1500" \
            "hover --test=res://tests/hover_flicker.gd --hover=15 --quit-after" \

@@ -52,15 +52,19 @@ say "headset battery $(date '+%Y-%m-%d %H:%M'), maps: ${maps[*]}"
 fps() {  # the headset's frame rate through a run: mean and least a second (the first 15 s, loading, left out)
   sed -n 's/.*FPS=\([0-9]*\)\/.*/\1/p' $1/vrapi.txt | tail -n +16 | awk 'BEGIN{m=999} {s+=$1; n++; if ($1<m) m=$1} END{ if (n) printf "fps %.0f (least %d)", s/n, m; else printf "fps ?" }'
 }
+# PILOTS_ONLY=1: only the pilot's own flights followed again (the Earth, the spheres, the fractals, the scene maps:
+# tools/mac_battery.sh's PILOTS_ONLY)
 for map in $maps; do
-  for t in "order --test=res://tests/floor_order.gd --speed=0.03 --frames=1500|150" \
+  mkdir -p $out/$map
+  [[ -n ${PILOTS_ONLY:-} ]] && tests=() || tests=("order --test=res://tests/floor_order.gd --speed=0.03 --frames=1500|150" \
            "level --test=res://tests/surface_level.gd --speed=0.05 --frames=1500|150" \
            "hover --test=res://tests/hover_flicker.gd --hover=15|180" \
            "loops --test=res://tests/xr_loops.gd --dive --span=60|100" \
            "fast --test=res://tests/xr_loops.gd --light --dive=16 --span=30 --flight-log|80" \
            "faster --test=res://tests/xr_loops.gd --light --dive=32 --span=30 --flight-log|80" \
            "fastpic --test=res://tests/xr_loops.gd --dive=16 --span=20 --only=floor|70" \
-           "yoyo --test=res://tests/xr_yoyo.gd --flight-log|120"; do
+           "yoyo --test=res://tests/xr_yoyo.gd --flight-log|120")
+  for t in $tests; do
     name=${t%% *}; rest=${t#* }; args=${rest%|*}; limit=${rest#*|}
     dir=$out/$map/$name
     rm -rf $dir
