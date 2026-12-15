@@ -79,6 +79,8 @@ print(int(max(0.0, -best[1] - 2.0)))" $flight $most); fi
       print "its busiest $most s, from $from s"
     fi
     if [[ $speed != 1 ]]; then extra+=(--replay-speed=$speed); seconds=$(( seconds / speed + 5 )); fi
+    # (EXTRA_ARGS: more switches for the replay, a test's)
+    [[ -n ${EXTRA_ARGS:-} ]] && extra+=(${=EXTRA_ARGS})
     rm -rf $out; mkdir -p $out
     if [[ $where == quest ]]; then
       $A shell "run-as $P mkdir -p files/tests"

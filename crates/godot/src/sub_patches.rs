@@ -276,8 +276,6 @@ pub struct SubPatches {
     over: i64,
     /// The sight and the drone's height the last tick had (map units: --sub-debug)
     sight_last: (f64, f64),
-    /// The sight last tick, and the world it was in (how fast it grows: ahead())
-    sight_before: Option<(Arc<World>, i64, f64)>,
     /// Each level's unit (map units) in the world of so many levels (a rule's shrink to a level's power is worked out
     /// exactly each time it's asked: a tick asks it of every level several times)
     units: (i64, BTreeMap<i64, f64>),
@@ -289,10 +287,6 @@ fn norm(a: V3) -> f64 {
 
 /// How many times smaller a level unit may be where the faces round the foot are squeezed, at most (stretch in tick())
 const STRETCH_MOST: f64 = 4.0;
-/// A near cut is sized for the sight this many ticks on, at the rate it grows now (climbing) ...
-const GROW_AHEAD: i32 = 12;
-/// ... and at most this many times today's
-const GROW_MOST: f64 = 2.0;
 /// The near cuts cut again in a tick, as long as this (s) of cutting has gone into them (a new one always)
 const NEAR_RECUT_BUDGET: f64 = 0.002;
 
@@ -513,19 +507,6 @@ impl SubPatches {
         let flatness = map.constants.measures[0];
         let mut out = Drawn::default();
         self.sight_last = (sight, height);
-        // How much bigger the sight will be GROW_AHEAD ticks on, at the rate it grew since the last (climbing, it grows
-        // every frame: a near cut with a quarter of the sight to spare was outgrown a dozen frames on and cut again,
-        // all of them, 1,500 a second where the user's flight climbed the smooth Penrose monkey), GROW_MOST at most;
-        // in last tick's world placed in today's, so a loop isn't growth
-        let grew = self
-            .sight_before
-            .as_ref()
-            .and_then(|(world, levels, before)| placed_in(today, world, *levels).map(|(_, scale)| sight / (scale * before)))
-            .filter(|g| g.is_finite())
-            .unwrap_or(1.0)
-            .max(1.0);
-        let ahead = grew.powi(GROW_AHEAD).min(GROW_MOST);
-        self.sight_before = Some((Arc::clone(today.world), today.levels, sight));
         self.plan.clear();
         for near in self.near.values_mut() {
             near.used = false;
@@ -568,7 +549,7 @@ impl SubPatches {
             } else if across < SUPER_LEAST * tile {
                 // (all told no more than STRETCH_MOST times the sight and a quarter: wider, a coarse level's cut was
                 // a mesh too big to make in a frame, 82 ms of the headset's climbing back up the smooth Penrose monkey)
-                let half = (NEAR_REACH * ahead * across * stretch(d)).min(STRETCH_MOST * NEAR_REACH * across);
+                let half = (NEAR_REACH * across * stretch(d)).min(STRETCH_MOST * NEAR_REACH * across);
                 ways.push((d, half, false, u));
                 let at = needs.entry(d).or_insert(0.0);
                 *at = at.max((half * std::f64::consts::SQRT_2 + tile) * u);
@@ -726,7 +707,7 @@ impl SubPatches {
                 // a second climbing the smooth Penrose monkey, the ground 55 ms of the headset's frame, the user's
                 // flight of 14 December 2026. Its stray against what a box that wide may stray by, in this level's
                 // terms)
-                let own_radius = radius.max(NEAR_REACH * ahead * sight / narrowest(&model.frame)).min(STRETCH_MOST * NEAR_REACH * sight / u);
+                let own_radius = radius.max(NEAR_REACH * sight / narrowest(&model.frame)).min(STRETCH_MOST * NEAR_REACH * sight / u);
                 let own_allowed = crate::PATCH_FLAT * flatness * (own_radius * std::f64::consts::SQRT_2 * u).max(near);
                 let own = sub_ground::local_stray(of, &kept_rung.rung.level, &model, at, own_radius * std::f64::consts::SQRT_2)? * allowed / own_allowed;
                 stray = stray.max(scale * own);

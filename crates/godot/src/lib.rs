@@ -434,6 +434,8 @@ pub struct ErSurfaceMap {
     surface_near: Option<Gd<MeshInstance3D>>,
     near_base: Option<SurfaceShown>,
     near_builder: Option<SurfaceBuilder>,
+    /// The near surface built, its mesh on its way to the renderer (as surface_pending)
+    near_pending: Option<(SurfaceDone, Option<Upload>)>,
     /// How many times the whole surface and the near one have been swapped for a new build (the stats line: a
     /// picture's change in the frame one lands)
     swaps: [u64; 2],
@@ -525,6 +527,7 @@ impl INode3D for ErSurfaceMap {
             surface_near: None,
             near_base: None,
             near_builder: None,
+            near_pending: None,
             swaps: [0; 2],
             surface_asked: None,
             near_asked: None,
@@ -2127,14 +2130,29 @@ impl ErSurfaceMap {
             });
         }
         // ... and near the drone (NEAR_SURFACE), its mesh a few faces' cells, drawn whole as it comes in
-        if let Some(mut done) = self.near_builder.as_mut().and_then(|b| b.finished()) {
+        // (uploaded a surface a tick as the whole one is, then drawn: made whole as it came in, 34,000 triangles were
+        // 6 ms of a Mac's frame and several times that of the headset's, and since its builds came quicker (15 December
+        // 2026) the Darb sphere's climbs had three times the long frames)
+        if self.near_pending.is_none()
+            && let Some(mut done) = self.near_builder.as_mut().and_then(|b| b.finished())
+        {
+            let upload = done.mesh.take().map(Upload::new);
+            self.near_pending = Some((done, upload));
+        }
+        if let Some(upload) = self.near_pending.as_mut().and_then(|(_, upload)| upload.as_mut())
+            && upload.finished().is_none()
+        {
+            upload.step();
+        }
+        if self.near_pending.as_ref().is_some_and(|(_, upload)| upload.as_ref().is_none_or(|u| u.finished().is_some())) {
+            let (done, upload) = self.near_pending.take().expect("a pending near surface");
             let placed = if done.text == self.text {
                 Some(([0.0; 3], 1.0))
             } else {
                 map.place(&world, self.levels, &done.world, done.levels).ok()
             };
             if let (Some((offset, scale)), Some(near)) = (placed, self.surface_near.as_mut()) {
-                near.set_mesh(&done.mesh.take().map_or_else(ArrayMesh::new_gd, |data| data.mesh()));
+                near.set_mesh(&upload.and_then(|u| u.finished().flatten()).unwrap_or_else(ArrayMesh::new_gd));
                 self.swaps[1] += 1;
                 let base = [0, 1, 2].map(|a| offset[a] + scale * done.base[a]);
                 self.near_base = Some(SurfaceShown { built: done.text, base, reach: scale * done.reach, scale });
@@ -2154,7 +2172,8 @@ impl ErSurfaceMap {
                     || 2.0 * reach < near_reach
             });
             let rested = self.near_asked.is_none_or(|at| at.elapsed().as_secs_f64() >= surface_every());
-            if stale && rested {
+            // (not while the last one is still being uploaded, as the whole one)
+            if stale && rested && self.near_pending.is_none() {
                 self.near_asked = Some(std::time::Instant::now());
                 self.near_builder.get_or_insert_with(SurfaceBuilder::new).ask(SurfaceJob {
                     map: map.clone(),
