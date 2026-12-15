@@ -255,19 +255,6 @@ loop 23, 0.03% before the bend; mended, 0.2 to 1.5%: what's left is the patches'
 surface's limb drawn by the builds only).
 The maps the batteries miss: the next item.
 
-### [ ] Long frames in repeated dives and climbs
-
-The first 15-minute soak (`tools/soak.sh`, 14 December, the smooth monkey on the Mac, 135 rounds of a dive 16
-levels down and the climb back): nothing the app holds grew (memory 99 MB, 2,750 nodes all through), but frames
-over 60 ms came again and again after the first round: 57 before the bend (65 frames a second on average, 412 of
-926 s under 54, the floor behind 7 s), 25 with it (72; 273 of 829; 2 s), the longest 134 and 137 ms. The 3-round
-`xr_yoyo` passes on most runs: it takes the long flight to see. They're the Mac's: the same 15 minutes in the
-headset (15 December) had none after the first round, the longest 53 ms, nothing grown (memory 105 MB, 3,060 nodes),
-66 frames a second on average (316 of 914 s under 65: "72 frames a second in the headset" above). On the Mac they
-come at the map's top after a climb (n 0, 1.2 to 2.4 million triangles in view), the app's work 17 to 26 ms of 72 to
-133: the rest the Mac's drawing, which its flight log can't time (its GPU reads 0). Matters for the Mac's spectator
-view at 60; Godot's own frame timing (RenderingServer's GPU time on Metal) is the next look.
-
 ### [ ] The daily suite flying the maps it misses
 
 The batteries fly 13 of the 37 maps: none of the Earth, the spheres, the fractals, the scene maps or the
@@ -320,6 +307,20 @@ In the headset: the Quest sends its state and the head's turn (Send to Spectator
 no cost to its frame rate (72 on the torus and a sphere with frames while sending). Left: flown by the user with
 the Mac beside it, the delay judged by eye (the two clocks differ, so it can't be read off the packets), the
 views tuned.
+
+### [ ] The Mac's long frames in repeated dives and climbs
+
+The first 15-minute soak (`tools/soak.sh`, 14 December, the smooth monkey on the Mac, 135 rounds of a dive 16
+levels down and the climb back): nothing the app holds grew (memory 99 MB, 2,750 nodes all through), but frames
+over 60 ms came again and again after the first round: 57 before the bend (65 frames a second on average, 412 of
+926 s under 54, the floor behind 7 s), 25 with it (72; 273 of 829; 2 s), the longest 134 and 137 ms. The 3-round
+`xr_yoyo` passes on most runs: it takes the long flight to see. They're the Mac's: the same 15 minutes in the
+headset (15 December) had none after the first round, the longest 53 ms, nothing grown (memory 105 MB, 3,060 nodes),
+66 frames a second on average (316 of 914 s under 65: "72 frames a second in the headset" above). On the Mac they
+come at the map's top after a climb (n 0, 1.2 to 2.4 million triangles in view), the app's work 17 to 26 ms of 72 to
+133: the rest the Mac's drawing, which its flight log can't time (its GPU reads 0). Matters for the Mac's spectator
+view at 60; Godot's own frame timing (RenderingServer's GPU time on Metal) is the next look. Moved here 15 December: the headset has none, so it's the spectator view's (60 on the Mac), not the
+pilot's.
 
 ### [ ] The drone's body for the chase views, chosen once spectator mode works
 
