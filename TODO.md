@@ -116,7 +116,9 @@ Left:
 - The headset's 71 ms frame where the Penrose monkey's dive first reaches 2^36 cells across a face: the map's tick 13
   ms of it, the app's work 26, some 30 outside it. Again 15 December (16 heights a second, 37c3b55): 88 ms at n 36,
   the app's work 50 ms (the tick 14.8: the ground 12.5, the flight's calls 9.0); flight_report's summary leaves the
-  first 3 s out, where it is (`--all` shows it).
+  first 3 s out, where it is (`--all` shows it). On the Mac the same moment (n 37, the same dive with --autopilot):
+  the tick 29.1 ms, the plain surface's part 21.5 of it (the ground 5.8): two of the tick's parts spike once as the
+  dive first passes 2^36; what of them starts there is the look.
 - The start of a smooth map: the map's own surface whole near the start is 0.4 to 1 s a build (every face in reach),
   so a second surface near the drone (`NEAR_SURFACE`) covers the dive; left, the first build at a map's load, half a
   second in (27 to 31% of the picture on the smooth Darb torus, the sky till it's in): waits on the user's choice of
