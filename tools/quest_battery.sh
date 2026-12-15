@@ -17,6 +17,7 @@
 #                                   with under a fifth of the usual pattern, a floor gone flat or black in the
 #                                   headset alone, whose CPU builds and uploads several times slower than a Mac's
 #                                   (FASTPIC PASS under 1% of them; the picture's reading halves this run's rate)
+#   yoyo   tests/xr_yoyo.gd         three dives and climbs back to the top: long frames on the way back up
 # (fast and faster draw no second view: their rates are the headset's own)
 # with the headset's frame rate through each (the VrApi lines; the hover and loops tests draw the view a second time
 # offscreen each frame to compare pictures, so their rates are about half of the headset's own). <out>/summary.txt is the table. The headset must be
@@ -58,7 +59,8 @@ for map in $maps; do
            "loops --test=res://tests/xr_loops.gd --dive --span=60|100" \
            "fast --test=res://tests/xr_loops.gd --light --dive=16 --span=30 --flight-log|80" \
            "faster --test=res://tests/xr_loops.gd --light --dive=32 --span=30 --flight-log|80" \
-           "fastpic --test=res://tests/xr_loops.gd --dive=16 --span=20 --only=floor|70"; do
+           "fastpic --test=res://tests/xr_loops.gd --dive=16 --span=20 --only=floor|70" \
+           "yoyo --test=res://tests/xr_yoyo.gd --flight-log|120"; do
     name=${t%% *}; rest=${t#* }; args=${rest%|*}; limit=${rest#*|}
     dir=$out/$map/$name
     rm -rf $dir
@@ -75,6 +77,8 @@ for map in $maps; do
     fi
     case $name in
       order) line=$(grep -E "ORDER [0-9]+ frames|ORDER (PASS|FAIL)" $log | sed 's/^.*godot *: //' | tr '\n' ' ');;
+      # (three dives and climbs back: the battery flew only dives till 14 December 2026)
+      yoyo) line=$(grep -E "godot *: YOYO (PASS|FAIL)" $log | sed 's/^.*godot *: //' | tr '\n' ' ');;
       level) line=$(grep -E "LEVEL [0-9]+ frames|LEVEL the floor|LEVEL (PASS|FAIL)" $log | sed 's/^.*godot *: //' | tr '\n' ' ');;
       hover) line=$(grep -E "HOVER (the frames|[0-9]+ frames|PASS|FAIL)" $log | sed 's/^.*godot *: //' | tr '\n' ' ');;
       loops) events=$(grep -c "XR LOOPS event" $log); jumps=$(grep -c "the picture jumped" $log)

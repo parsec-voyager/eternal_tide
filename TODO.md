@@ -223,11 +223,11 @@ The user's go (14 December), before A1, in this order:
 2. Done (14 December): the batteries fail on the app's warnings that say a part failed; the first catch, the giant
    levels' windows asking for a level let go (mended the same night).
 3. Done on the Mac (14 December): `tools/mac_battery.sh`'s yoyo, `xr_yoyo` on each map (three dives and climbs back,
-   YOYO PASS/FAIL), its flight log moved into its folder. The headset battery's the same, left.
+   YOYO PASS/FAIL), its flight log moved into its folder; the headset battery's the same (15 December).
 4. Done (14 December): every flight log keeps the app's memory, video memory, nodes and objects each second, and
    `tools/flight_report.py` says their first quarter's median against their last's (GROWING past a fifth);
-   `tools/soak.sh <out> <map> <minutes> [mac|quest]` flies dives and climbs that long, SOAK PASS or FAIL. Left: a
-   15-minute soak in the overnight suite.
+   `tools/soak.sh <out> <map> <minutes> [mac|quest]` flies dives and climbs that long, SOAK PASS or FAIL; a
+   15-minute one in the overnight suite (the headset's first, 15 December: PASS, nothing grown, no long frames).
 5. Right, not only steady: a floor drawn wrong but steadily passes every change test (the near cuts 10,000 heights
    off till loop 24). The build-free floor's pictures against the built floor's (`--built-floor`) at held moments of
    the user's flights (`--replay-hold`), the share of pixels apart.
@@ -248,8 +248,12 @@ The first 15-minute soak (`tools/soak.sh`, 14 December, the smooth monkey on the
 levels down and the climb back): nothing the app holds grew (memory 99 MB, 2,750 nodes all through), but frames
 over 60 ms came again and again after the first round: 57 before the bend (65 frames a second on average, 412 of
 926 s under 54, the floor behind 7 s), 25 with it (72; 273 of 829; 2 s), the longest 134 and 137 ms. The 3-round
-`xr_yoyo` passes on most runs: it takes the long flight to see. Which part of a climb they're in is the next look
-(the soak's flight log's worst frames by second, `--all`).
+`xr_yoyo` passes on most runs: it takes the long flight to see. They're the Mac's: the same 15 minutes in the
+headset (15 December) had none after the first round, the longest 53 ms, nothing grown (memory 105 MB, 3,060 nodes),
+66 frames a second on average (316 of 914 s under 65: "72 frames a second in the headset" above). On the Mac they
+come at the map's top after a climb (n 0, 1.2 to 2.4 million triangles in view), the app's work 17 to 26 ms of 72 to
+133: the rest the Mac's drawing, which its flight log can't time (its GPU reads 0). Matters for the Mac's spectator
+view at 60; Godot's own frame timing (RenderingServer's GPU time on Metal) is the next look.
 
 ### [ ] The daily suite flying the maps it misses
 
