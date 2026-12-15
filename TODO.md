@@ -222,8 +222,11 @@ The user's go (14 December), before A1, in this order:
 Item 1 done (`tools/regress.sh`, 14 December): the Mac's 44 tests all pass or are the runner's own to mend, the
 headset's 14 pass but two, to look at with the headset: `xr_follow` (orbit's pivot mark in the headset's HUD 13.4
 degrees off the map's center) and `xr_hands` (the hand's dot never on the panel, (-1, -1): the user used the panel
-that day, so likely the test's hand against the panel's place since 5 December). Item 5 under way:
-`tools/png_diff.py` (two pictures' share of pixels apart).
+that day, so likely the test's hand against the panel's place since 5 December). Item 5 done: `tools/floor_truth.sh` (a recorded flight's moments held and drawn build-free and built, the share of
+8 x 8 blocks apart, `tools/png_diff.py --block=8`). Its first catch, the same evening: the bend's faces beside the
+drone's bent about the foot, their curve taken on their rim (4 to 5% of the picture wrong at the triangles monkey's
+loop 23, 0.03% before the bend; mended, 0.2 to 1.5%: what's left is the patches' reach, finer levels' speckle at the
+surface's limb drawn by the builds only).
 The maps the batteries miss: the next item.
 
 ### [ ] The daily suite flying the maps it misses

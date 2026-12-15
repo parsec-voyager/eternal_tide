@@ -51,6 +51,9 @@ pub struct Ground {
     /// cubed: the most of the chart's third derivatives, from its second a little way off)
     pub curve: [V3; 3],
     pub third: f64,
+    /// Where they were taken, in steps from `place`: the foot itself on the drone's face, the frame's point on its
+    /// rim on a face beside it (its derivatives are that point's)
+    pub curve_from: [f64; 2],
     /// The world's level and its cells across a face (k to the level), and k
     pub levels: i64,
     pub n: IBig,
@@ -83,13 +86,17 @@ pub struct Lattice {
     pub bend: f64,
     pub curve: [V3; 3],
     pub third: f64,
+    /// Where the curve was taken, in cells from the point (a patch is bent about it: [`Ground::curve_from`])
+    pub curve_at: [f64; 2],
 }
 
 impl Lattice {
     /// The most a patch `r` cells round the point strays from the surface bent by its curve: the third order's
-    /// remainder, a sixth of it times (|x| + |y|) cubed, x and y up to r
+    /// remainder about where the curve was taken, a sixth of it times (|x| + |y|) cubed, x and y up to r and that
+    /// point's own distance
     pub fn stray(&self, r: f64) -> f64 {
-        self.third * (2.0 * r).powi(3) / 6.0
+        let off = self.curve_at[0].abs() + self.curve_at[1].abs();
+        self.third * (2.0 * r + off).powi(3) / 6.0
     }
 }
 
@@ -122,6 +129,7 @@ pub fn ground(mesh: &Mesh, chart: &Chart, world: &World, levels: i64, k: i64, be
         bend: rho * second * inv_n,
         curve,
         third,
+        curve_from: [0.0, 0.0],
         levels,
         n: world.n.clone(),
         k,
@@ -227,6 +235,8 @@ fn beside(mesh: &Mesh, chart: &Chart, world: &World, levels: i64, k: i64, g: usi
         bend: rho * second * inv_n,
         curve,
         third,
+        // (the frame's point, its derivatives': the foot dropped on the frame is `foot` steps from it)
+        curve_from: [-foot[0], -foot[1]],
         levels,
         n: world.n.clone(),
         k,
@@ -295,6 +305,7 @@ impl Ground {
             bend: self.bend * cell * cell,
             curve: self.curve.map(|c| c.map(|x| x * cell * cell)),
             third: self.third * cell * cell * cell,
+            curve_at: [fu + self.curve_from[0] / cell, fv + self.curve_from[1] / cell],
         }
     }
 }
@@ -572,6 +583,7 @@ mod tests {
             bend: 0.0,
             curve: [[0.0; 3]; 3],
             third: 0.0,
+            curve_from: [0.0; 2],
             levels,
             n: IBig::from(2).pow(levels as usize),
             k: 2,

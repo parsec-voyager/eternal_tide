@@ -299,17 +299,20 @@ impl Patches {
             // Each corner on the surface to its second order about the foot (the lattice's curve: the cut is a piece
             // of the surface, kept as the drone flies on), its normal bent with it
             let [xx, xy, yy] = lattice.curve;
+            // (about where the curve was taken: its cells from the foot)
+            let from = [lattice.curve_at[0] - lattice.foot[0], lattice.curve_at[1] - lattice.foot[1]];
             let polygon = &found.corners[at..at + size];
             let corners = polygon.iter().map(|c| {
                 let (x, y) = (c[0], c[1]);
-                [0, 1, 2].map(|a| (x * lattice.eu[a] + y * lattice.ev[a] + 0.5 * (x * x * xx[a] + 2.0 * x * y * xy[a] + y * y * yy[a])) as f32)
+                let (bx, by) = (x - from[0], y - from[1]);
+                [0, 1, 2].map(|a| (x * lattice.eu[a] + y * lattice.ev[a] + 0.5 * (bx * bx * xx[a] + 2.0 * bx * by * xy[a] + by * by * yy[a])) as f32)
             });
             at += size;
             let c = table.get(code.max(0) as usize).copied().unwrap_or(map.colors.outline);
             let normals: Vec<Vector3> = polygon
                 .iter()
                 .map(|c| {
-                    let (x, y) = (c[0], c[1]);
+                    let (x, y) = (c[0] - from[0], c[1] - from[1]);
                     let eu: [f64; 3] = std::array::from_fn(|a| lattice.eu[a] + x * xx[a] + y * xy[a]);
                     let ev: [f64; 3] = std::array::from_fn(|a| lattice.ev[a] + x * xy[a] + y * yy[a]);
                     // (over the larger side first: a coarse level's are far past a float's range squared)

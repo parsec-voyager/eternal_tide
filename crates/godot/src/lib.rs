@@ -1954,7 +1954,7 @@ impl ErSurfaceMap {
                         radius: level.radius,
                         split: level.split,
                         curve,
-                        curve_at: Vector2::new(level.lattice.foot[0] as f32, level.lattice.foot[1] as f32),
+                        curve_at: Vector2::new(level.lattice.curve_at[0] as f32, level.lattice.curve_at[1] as f32),
                         clip: level.clip,
                         transform,
                         push: push.get(&level.d).copied().unwrap_or(0.0),

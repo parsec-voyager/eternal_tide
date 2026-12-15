@@ -3,6 +3,11 @@ against the built one's at a held moment). A pixel is apart where a channel diff
 Standard library only (no imaging package on the Mac): an 8-bit RGB or RGBA PNG, not interlaced, as Godot saves.
 
     python3 tools/png_diff.py a.png b.png        prints "apart 0.0123 (of 921600 pixels)"
+    python3 tools/png_diff.py --block=8 --skip-top=90 a.png b.png
+
+--block=N: the pictures' N x N blocks averaged first, each block a pixel: a bar or a cell's inside there in one and
+not the other counts, sub-pixel lines that fall on other pixels (cells drawn as a patch or as a build's polygons)
+don't. --skip-top=P: the top P rows left out (a test's text lines).
 """
 import struct
 import sys
@@ -55,19 +60,36 @@ def read_png(path):
     return width, height, channels, rows
 
 
+def blocks(width, height, channels, rows, n, top):
+    """The picture's n x n blocks' mean colors from row `top` down: a list of rows of (r, g, b)"""
+    out = []
+    for by in range(top, height - n + 1, n):
+        line = []
+        for bx in range(0, width - n + 1, n):
+            total = [0, 0, 0]
+            for y in range(by, by + n):
+                row = rows[y]
+                for x in range(bx, bx + n):
+                    for k in range(3):
+                        total[k] += row[x * channels + k]
+            line.append(tuple(t / (n * n) for t in total))
+        out.append(line)
+    return out
+
+
 def main():
-    if len(sys.argv) != 3:
+    options = {a.split('=')[0]: int(a.split('=')[1]) for a in sys.argv[1:] if a.startswith('--')}
+    paths = [a for a in sys.argv[1:] if not a.startswith('--')]
+    if len(paths) != 2:
         sys.exit(__doc__)
-    (w1, h1, c1, a), (w2, h2, c2, b) = read_png(sys.argv[1]), read_png(sys.argv[2])
+    (w1, h1, c1, a), (w2, h2, c2, b) = read_png(paths[0]), read_png(paths[1])
     if (w1, h1) != (w2, h2):
         sys.exit(f'sizes differ: {w1}x{h1} and {w2}x{h2}')
-    apart = 0
-    for ra, rb in zip(a, b):
-        for x in range(w1):
-            pa, pb = ra[x * c1:x * c1 + 3], rb[x * c2:x * c2 + 3]
-            if max(abs(pa[k] - pb[k]) for k in range(3)) > THRESHOLD:
-                apart += 1
-    print(f'apart {apart / (w1 * h1):.4f} (of {w1 * h1} pixels)')
+    n, top = options.get('--block', 1), options.get('--skip-top', 0)
+    ba, bb = blocks(w1, h1, c1, a, n, top), blocks(w2, h2, c2, b, n, top)
+    apart = sum(1 for ra, rb in zip(ba, bb) for pa, pb in zip(ra, rb) if max(abs(pa[k] - pb[k]) for k in range(3)) > THRESHOLD)
+    count = sum(len(r) for r in ba)
+    print(f'apart {apart / count:.4f} (of {count} {"blocks of " + str(n) + "x" + str(n) if n > 1 else "pixels"})')
 
 
 if __name__ == '__main__':

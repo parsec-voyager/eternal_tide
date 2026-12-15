@@ -1,0 +1,34 @@
+#!/bin/zsh
+# floor_truth.sh <out folder> <map> <recorded flight> <seconds>...: whether the build-free floor draws what the built
+# one does, not only steadily. The change tests (tests/xr_loops.gd's pops) see a floor that's wrong but steady as
+# right, and a change can't say which side of it was wrong (the smooth maps' slow dive, 14 December 2026: the picture
+# dark, then a bar's gold over most of it). Each moment of a recorded flight (main.gd's --record-state, or a flight's
+# log) held till its builds are in (SETTLE s, 4 by default), its floor drawn alone both ways (tests/replay_shots.gd,
+# --built-floor the second time), and the share of pixels apart (tools/png_diff.py). Small where both are right: a
+# few hundredths from cells drawn as a patch or as a build's polygons.
+#   tools/floor_truth.sh /tmp/truth monkey_triangles_smooth /tmp/dive.jsonl 4.0 4.2 4.4
+here=${0:A:h}
+out=${1:?the folder for its output}
+map=${2:?the map}
+flight=${3:?the recorded flight}
+shift 3
+mkdir -p $out
+: > $out/summary.txt
+say() { print -r -- "$*" | tee -a $out/summary.txt }
+user_dir="$HOME/Library/Application Support/Godot/app_userdata/Eternal Tide Drone Sim"
+for t in "$@"; do
+  for mode in free built; do
+    dir=$out/${mode}_$t
+    rm -rf $dir; mkdir -p $dir
+    extra=(); [[ $mode == built ]] && extra=(--built-floor)
+    # (--no-link: the file alone is followed, never a pilot that's flying)
+    timeout 150 $here/godot_test.sh $dir --resolution 1280x720 -- --map=res://maps/$map.json --window --spectator --no-link --replay-state=$flight --replay-from=$t --replay-hold=$t --settle=${SETTLE:-4} --test=res://tests/replay_shots.gd --at=$t --shots=$dir --only=floor $extra --profile=user://test_profile_truth.json > $dir.run 2>&1
+    rm -rf "$user_dir/test_profile_truth.json" "$user_dir/test_profile_truth_thumbnails"
+  done
+  shot=shot_$(printf '%.1f' $t).png
+  if [[ -f $out/free_$t/$shot && -f $out/built_$t/$shot ]]; then
+    say "$map at $t s: $(python3 $here/png_diff.py $out/free_$t/$shot $out/built_$t/$shot)"
+  else
+    say "$map at $t s: NO PICTURE ($(ls $out/free_$t $out/built_$t 2>/dev/null | grep -c png) of 2)"
+  fi
+done
