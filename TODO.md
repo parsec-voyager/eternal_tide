@@ -281,13 +281,15 @@ surface (whole and near), the floor (the cells' patches, the substitution's supe
 the flight and its following. No change to what's drawn or flown: the battery the same to the bit before and after.
 Under way (15 December): the plain surfaces done (`plain.rs`'s PlainSurfaces, 6706968: held pictures the same to the
 pixel). The cells' floor decisions done (`Patches::decide()`, 8274443, the same to the pixel). The substitution's
-was its own already (`SubPatches::tick()`, some 25 lines of glue left). Left: the builds' part (acting on the floor's
-decisions: asks to the workers, writes, drops, frees; take_builds(), write_level(), set_shown(); the built levels'
-placing and the levels' order and pushes) into a struct of its own with its state (workers, uploads, ready, nodes,
-built_from, patched, placed); then the point below (the tick's first 120 lines: the warmer, the nearer part, under,
-the drone's height and start).
-The frames (frames.rs) and the flight (fly_frame(), follow_state()) have their own already. Proof each time: held
-pictures before and after (`tools/floor_truth.sh`'s way: the replay held, the picture compared to the pixel).
+was its own already (`SubPatches::tick()`, some 25 lines of glue left). 2a's move broke loops (a closure's
+parameter shadowed the levels it was given: every other world's build placed as today's; the Mac battery's loops 0
+to 10 pops), fixed in d200837. The surface map's tick is 563 lines now (741). Its builds' part stays the node's own
+(it adds the level nodes as its children, their materials from its shader, its costs): split out it would need a
+container node or the node handed round, for no A1 step. Left, and worth more to A1: `Frames::tick()`, 651 lines
+(frames.rs 1422 to 2073), in parts: the asks (reach, budget, detail, order: some 310 lines, what step 4 rewrites)
+first, then the levels wanted with the boundary and the early levels. The pieces each level draws are chosen in
+`instances()`/`write()` already (step 1's culling goes there). Proof each time: held pictures before and after
+(`tools/floor_truth.sh`'s way) AND the loops test on a cells map and a smooth one (a held moment crosses no loop).
 
 #### [ ] 1. Nothing behind the body or past the fog drawn, at any level
 
