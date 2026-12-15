@@ -55,15 +55,20 @@ errors() {
   (( ${count:-0} > 0 )) && say "$what errors: $count of Godot's in its log FAIL (the most: $(grep -E '^(ERROR|SCRIPT ERROR|USER ERROR)' $log | sort | uniq -c | sort -rn | head -1 | sed 's/^ *//' | cut -c1-120))"
 }
 say "mac battery $(date '+%Y-%m-%d %H:%M'), maps: ${maps[*]}"
+# PILOTS_ONLY=1: only the pilot's own flights followed again, for the maps the tests above don't fit (the Earth, the
+# spheres, the fractals, the scene maps): the daily suite's second part, `PILOTS_ONLY=1 tools/mac_battery.sh <out>
+# sphere_penrose_frames darb_sphere sphere_cube_sierpinski_planet.sphere gem_galaxy.fractal r6c_looper.scene
+# r6c_configs.scene torus_3x3` (the batteries flew 13 of 37 maps till 15 December 2026)
 for map in $maps; do
-  for t in "order --test=res://tests/floor_order.gd --speed=0.03 --frames=1500" \
+  [[ -n ${PILOTS_ONLY:-} ]] && tests=() || tests=("order --test=res://tests/floor_order.gd --speed=0.03 --frames=1500" \
            "level --test=res://tests/surface_level.gd --speed=0.05 --frames=1500" \
            "hover --test=res://tests/hover_flicker.gd --hover=15 --quit-after" \
            "loops --test=res://tests/xr_loops.gd --autopilot=70 --dive=0.3 --span=60 --quit-after" \
            "floor --test=res://tests/xr_loops.gd --autopilot=50 --dive=3 --span=30 --quit-after --only=floor" \
            "fast --test=res://tests/xr_loops.gd --autopilot=50 --dive=16 --span=20 --quit-after --only=floor" \
            "faster --test=res://tests/xr_loops.gd --autopilot=50 --dive=32 --span=20 --quit-after --only=floor" \
-           "yoyo --test=res://tests/xr_yoyo.gd --flight-log"; do
+           "yoyo --test=res://tests/xr_yoyo.gd --flight-log")
+  for t in $tests; do
     name=${t%% *}; args=${t#* }
     dir=$out/$map/$name
     rm -rf $dir; mkdir -p $dir
