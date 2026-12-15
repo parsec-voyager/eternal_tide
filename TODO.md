@@ -97,6 +97,17 @@ The user's Darb torus flight of 15 December (smooth, frames; 64 frames a second,
 its slow seconds the floor's rung cuts, 30 to 40 a second at 5 to 10 ms each on the main thread (the ground 23 to 49
 ms of a tick), climbing to the top (n 5 to 1) and diving through n 18 to 20; the near cuts' "new" count there (5,000
 a second) is attempts, most of them levels ruled too bent to cut near, some 2 ms a second in all.
+Where a rung cut's time goes (measured 15 December, the user's climb replayed on the Mac, timed in place): all
+of it in cut_levels' keep_near, placing every child of the parent's tiles near the foot exactly on the smooth chart
+(map_points, ~1.5 us a tile here, several times that in the headset): a level-1 cut placed 7,500 tiles to keep 330,
+a level-2 15,000 to keep 70 (rung_of and the rest under 0.3 ms). Recut because the window outgrew the cut climbing
+(coarse levels, 1.3 to 1.6 times a loop) or the foot moved (fine ones); 65 of 96 just after a loop. Tried and not
+it: the parent trimmed at 1.5 times the reach instead of overbuilt's 4 (no change: the reach is the window plus
+4 parent pads, the candidates are the few parents under the foot, up to 211 children each); a wider RUNG_SLACK
+(with a window growing exponentially and the cost going as its area, 1.5 is near the cheapest, ~1.65). The way: a
+cheap test of each child before it's placed exactly, as the deep worlds' branch has (the foot in each face's ideal
+units, centers()), made sound for shallow worlds' big curved faces (a bound on the chart's bend over the face, so
+nothing near the foot across a fold is dropped), the kept tiles the same as now (engine tests, pictures held).
 
 ### [~] The substitution floor's changes in a slow dive
 
