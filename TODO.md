@@ -154,6 +154,10 @@ which went to the builder's thread that day. Seen again, the flight's log says w
 
 ### [ ] 72 frames a second in the headset on every map
 
+Folded into A1 (the user's call, 15 December: pre-A1's bugs done, the frame rate's work A1's): this item, "The
+headset's main thread in fast dives" and the frames' build cost on smooth maps ("The frames behind a fast dive in the
+headset") are measured by the batteries, the soak, the climb test and the pilots' replays, A1's steps the fixes.
+
 The user's goal (10 December: "60 on Mac, 72 on Quest for everything"). Their long flights are bound by the GPU,
 not hitches: a second holds 72 where its frames' GPU time is 11 to 12 ms, 45 to 60 at 17 to 19, the pieces drawn
 the same in every band (it's what fills the view). Done: the app asks the headset for its sustained high performance
