@@ -120,7 +120,9 @@ func run() -> void:
 	xr.test_inputs = {}
 	await wait(0.6)
 	var pivot: Vector3 = map.hud().get("pivot", Vector3.ZERO)
-	var way: Vector3 = xr.pivot_layer.transform.origin.normalized()
+	# (the way from the head: a mark is placed from it, at the HUD's distance, since 7 December; from the origin under
+	# it the head's height was a dozen degrees at that distance)
+	var way: Vector3 = (xr.pivot_layer.transform.origin - xr.head.transform.origin).normalized()
 	var wanted: Vector3 = (xr.origin.global_transform.basis.orthonormalized().inverse() * pivot).normalized()
 	check("orbit on: the mark's layer shown, the way the map's center is", xr.pivot_layer.visible and pivot != Vector3.ZERO and rad_to_deg(way.angle_to(wanted)) < 3.0,
 		[xr.pivot_layer.visible, pivot, rad_to_deg(way.angle_to(wanted))])

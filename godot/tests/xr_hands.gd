@@ -46,6 +46,9 @@ func run() -> void:
 	await wait(1.5)
 	var real := [xr.left, xr.right]
 	xr.test_pull = {"left": 0.0, "right": 0.0}
+	# (a finger on each: since 8 December a controller's beam is drawn only while it's in use, and the stand-ins
+	# neither move nor have a finger on them)
+	xr.test_touch = {"left": true, "right": true}
 	xr.left = stand_in(xr, -0.15)
 	xr.right = stand_in(xr, 0.15)
 	var middle: float = xr.PANEL_SIZE.x / 2.0
