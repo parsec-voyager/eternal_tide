@@ -41,6 +41,10 @@ say() { print -r -- "$*" | tee -a $out/summary.txt }
 errors() {
   local log=$1 what=$2 count
   count=$(grep -cE '^(ERROR|SCRIPT ERROR|USER ERROR)' $log 2>/dev/null)
+  # (a surface map's drone that never had auto scale: its flight never made or never started, the drone growing as
+  # it dives, battery 31's darb_torus; every stats line saying so)
+  local on=$(grep -c 'auto scale on' $log 2>/dev/null) off=$(grep -c 'auto scale off' $log 2>/dev/null)
+  (( ${off:-0} > 0 && ${on:-0} == 0 )) && say "$what no flight: auto scale off all through ($(grep -m1 -oE 'auto scale off[^,]*' $log)) FAIL"
   (( ${count:-0} > 0 )) && say "$what errors: $count of Godot's in its log FAIL (the most: $(grep -E '^(ERROR|SCRIPT ERROR|USER ERROR)' $log | sort | uniq -c | sort -rn | head -1 | sed 's/^ *//' | cut -c1-120))"
 }
 say "mac battery $(date '+%Y-%m-%d %H:%M'), maps: ${maps[*]}"

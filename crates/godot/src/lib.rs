@@ -1149,7 +1149,15 @@ impl ErSurfaceMap {
         // (whether the map is selected and auto scale on: a test drone that never shrank as it dived, 2 runs of 49 on
         // 12 December, said neither)
         let auto = self.live.flight.as_ref().map(|f| f.features.auto_scale).unwrap_or(false);
-        let selection = format!("selected {}, auto scale {}", self.selected, if auto { "on" } else { "off" });
+        // (and why not, when there's no flight or it hasn't started: the drone that never shrank, battery 31's
+        // darb_torus floor dive, "selected false, auto scale off" all through with nothing more to go on)
+        let why = match self.live.flight.as_ref() {
+            Err(error) => format!(" (no flight: {})", if error.is_empty() { "none made" } else { error.as_str() }),
+            Ok(_) if !self.started => " (not started)".to_string(),
+            Ok(_) if self.following => " (following)".to_string(),
+            Ok(_) => String::new(),
+        };
+        let selection = format!("selected {}, auto scale {}{why}", self.selected, if auto { "on" } else { "off" });
         let hidden = HIDDEN.each_ref().map(|n| n.load(std::sync::atomic::Ordering::Relaxed));
         let hidden = if hidden == [0, 0] { String::new() } else { format!(", hidden {} far, {} not a number", hidden[0], hidden[1]) };
         let hidden = format!(
