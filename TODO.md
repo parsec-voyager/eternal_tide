@@ -272,31 +272,18 @@ A1 is the GPU's side; fast dives in the headset are bound by its CPU (section 1)
 user's long flights), it holds the app to 45 frames a second at 90 Hz till it has cooled, 18 minutes of a 20-minute
 flight on 11 December (section 1's refresh rate note).
 
-#### [ ] 0. The surface map's tick in parts
-
-The user's go (14 December), first of A1. `ErSurfaceMap::tick()` is 741 lines over a node of 60 fields and 94
-functions, `Frames::tick()` 655: every regression of 14 December lived in pieces of them meeting (the near cuts, the
-exact place, the frames' early levels), and A1 adds to the same paths. Each part its own state and tick: the plain
-surface (whole and near), the floor (the cells' patches, the substitution's supertiles and near cuts), the frames,
-the flight and its following. No change to what's drawn or flown: the battery the same to the bit before and after.
-Under way (15 December): the plain surfaces done (`plain.rs`'s PlainSurfaces, 6706968: held pictures the same to the
-pixel). The cells' floor decisions done (`Patches::decide()`, 8274443, the same to the pixel). The substitution's
-was its own already (`SubPatches::tick()`, some 25 lines of glue left). 2a's move broke loops (a closure's
-parameter shadowed the levels it was given: every other world's build placed as today's; the Mac battery's loops 0
-to 10 pops), fixed in d200837. The surface map's tick is 563 lines now (741). Its builds' part stays the node's own
-(it adds the level nodes as its children, their materials from its shader, its costs): split out it would need a
-container node or the node handed round, for no A1 step. Left, and worth more to A1: `Frames::tick()`, 651 lines
-(frames.rs 1422 to 2073), in parts: the asks (reach, budget, detail, order: some 310 lines, what step 4 rewrites)
-first, then the levels wanted with the boundary and the early levels. The pieces each level draws are chosen in
-`instances()`/`write()` already (step 1's culling goes there). Proof each time: held pictures before and after
-(`tools/floor_truth.sh`'s way) AND the loops test on a cells map and a smooth one (a held moment crosses no loop).
-
 #### [ ] 1. Nothing behind the body or past the fog drawn, at any level
 
 A frames piece not drawn where the map's own surface hides it (the far side of the body, on any shape: about half of
 every level kept whole now) or past where the fog hides it (where it leaves under a 255th of its color, so the
 picture can't change), for every level. Written for every level and not for the levels kept whole alone (the user,
 12 December: step 4 retires those, and its rule is built on these two tests).
+
+Each step writes what it rewrites as a function of its own (step 0's lesson, 15 December: the surface map's tick
+split where its parts held their own state, plain.rs and Patches::decide(), 741 lines to 563; `Frames::tick()`'s
+parts share some 15 of its locals, so split ahead of need each would take them all as arguments). Step 1's culling in
+`instances()`/`write()`, step 4's reach and budget out of the tick's asks. Proof of a move with nothing meant to
+change: held pictures before and after and the loops test on a cells map and a smooth one (test-gaps).
 
 #### [ ] 2. The farthest pieces as boxes
 
