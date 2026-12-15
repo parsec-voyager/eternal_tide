@@ -219,6 +219,11 @@ The user's go (14 December), before A1, in this order:
    off till loop 24). The build-free floor's pictures against the built floor's (`--built-floor`) at held moments of
    the user's flights (`--replay-hold`), the share of pixels apart.
 6. The add-on in the daily suite on days it changes: `tools/keeping_up.sh`'s dive on 2 or 3 maps.
+Item 1 done (`tools/regress.sh`, 14 December): the Mac's 44 tests all pass or are the runner's own to mend, the
+headset's 14 pass but two, to look at with the headset: `xr_follow` (orbit's pivot mark in the headset's HUD 13.4
+degrees off the map's center) and `xr_hands` (the hand's dot never on the panel, (-1, -1): the user used the panel
+that day, so likely the test's hand against the panel's place since 5 December). Item 5 under way:
+`tools/png_diff.py` (two pictures' share of pixels apart).
 The maps the batteries miss: the next item.
 
 ### [ ] The daily suite flying the maps it misses
