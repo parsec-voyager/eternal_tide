@@ -61,10 +61,8 @@ Left:
   many as the built floor's; some a cut level's outlined cells moving at a re-cut.
 - The coarse levels cut again every few levels of a dive: 0.3 to 0.7 ms of a tick.
 - The user's eye on their own fast dives.
-- `knot_smooth`'s slow loops test (battery 29, 14 December): at its end, the drone grown to a scale of 1.3e11, the
-  dark surface beside it gone in a frame (15.5% of the picture) and not back; two runs after reached only 1,220 of
-  its 1,732 frames and were clean. Likely the near surface let go as the drone outgrew it (`NEAR_SURFACE` built only
-  where it wouldn't reach the whole one's) with the whole one not covering there.
+- `knot_smooth`'s slow loops test (battery 29, 14 December), the drone grown to 1.3e11: the race of "A test drone not
+  shrinking as it dives" (auto scale off all through), not the floor.
 
 ### [~] Build-free floor: substitution maps (option B)
 
@@ -127,7 +125,15 @@ dive): from the first frame the drone's scale never followed its height, only do
 drawn as supertiles, two billion triangles) and the Mac's GPU timed out. Not in 10 runs of the same tests since,
 nor in the batteries before (some 100 runs); no window brought forward, no link. What it looks like: the map not
 selected (auto scale measures to it) or auto scale off at the start, a race. The stats line says both now
-("selected true, auto scale on"), so the next run it happens in explains itself.
+("selected true, auto scale on"), so the next run it happens in explains itself. It did (battery 31, 14 December:
+`darb_torus`' floor dive; and battery 29's `knot_smooth` loops, the "drone grown to 1.3e11" below): "selected false,
+auto scale off" from the first frame to the last, the drone 13.6 to 8e55 till Godot's camera planes failed (728
+errors, which now fail the battery). Both say the scene's flight (`scene.rs`'s `flight`) was an error all through:
+the stats line's auto scale is off when it isn't Ok, and fly_frame() selects nothing and flies nothing then. So the
+map's settings never made a flight: `derive()`'s "none exported" (no settings given) or `flight_of()` refusing
+them. The run's tests before and after on the same map started fine. Next: say the flight's error on the stats line
+and in the log once, and where the settings come in at a map's start (main.gd giving the profile's settings to the
+map) against the map's own start.
 
 ### [ ] A rare 0.3 s stall in `monkey_smooth`'s dive
 
