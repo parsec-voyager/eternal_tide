@@ -549,7 +549,7 @@ impl Patches {
                 let today = Today {
                     world,
                     levels,
-                    place: &|other, levels| map.place(world, levels, other, levels).ok(),
+                    place: &|other, other_levels| map.place(world, levels, other, other_levels).ok(),
                 };
                 // (finest first: wanted's order)
                 for &(d, shown, _coarse) in wanted {
