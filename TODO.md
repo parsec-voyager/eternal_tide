@@ -242,6 +242,15 @@ loop 23, 0.03% before the bend; mended, 0.2 to 1.5%: what's left is the patches'
 surface's limb drawn by the builds only).
 The maps the batteries miss: the next item.
 
+### [ ] Long frames in repeated dives and climbs
+
+The first 15-minute soak (`tools/soak.sh`, 14 December, the smooth monkey on the Mac, 135 rounds of a dive 16
+levels down and the climb back): nothing the app holds grew (memory 99 MB, 2,750 nodes all through), but frames
+over 60 ms came again and again after the first round: 57 before the bend (65 frames a second on average, 412 of
+926 s under 54, the floor behind 7 s), 25 with it (72; 273 of 829; 2 s), the longest 134 and 137 ms. The 3-round
+`xr_yoyo` passes on most runs: it takes the long flight to see. Which part of a climb they're in is the next look
+(the soak's flight log's worst frames by second, `--all`).
+
 ### [ ] The daily suite flying the maps it misses
 
 The batteries fly 13 of the 37 maps: none of the Earth, the spheres, the fractals, the scene maps or the
