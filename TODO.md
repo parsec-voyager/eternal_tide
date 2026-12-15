@@ -38,7 +38,9 @@ Left:
   the cells' patches was tried (14 December evening, commit "A cells level's patches and near cuts bent"): built
   levels at the dive's start 17 to 10 or 11, none from loop 28, the frame rate up (120 against 105 in one view), the
   changes much as they were (8 dives each: the triangles monkey 7 to 6 runs over 2%, the smooth monkey 6 to 3, the
-  knot 1 to 4, the strapwork torus 1). The biggest left came with nothing built at all, two uploads landing in its
+  knot 1 to 4, the strapwork torus 1; with the beside faces mended: 5, 6, 0 and 0 of 8, and the floor as the builds
+  draw it at held moments, `tools/floor_truth.sh`: the smooth monkey 0.00% apart, the knot under 1%, the triangles
+  monkey under 1.5%, what's left the patches' reach). The biggest left came with nothing built at all, two uploads landing in its
   frame: the plain surface's builds under the floor are the next suspect (`NEAR_SURFACE`, its push). Found (the stats
   line's "surfaces swapped", `--pop-stats`): 7 of 8 changes over 1% in 4 dives came in the frame the whole surface was
   swapped for a new build (about one frame in ten there), 5 of them with the near one too; in the largest (11.5%) the
