@@ -52,7 +52,11 @@ Left:
   change (7.5 to 12.5%) came at loop 23 in the frame of the 10th near cut, the first cut again after the first nine
   were cut at once, its mesh 31,000 triangles more; the picture dark to a bar's gold over most of it. Likely the old
   cut's box (`NEAR_REACH` sights round the foot it was cut at) had its edge in view, the plain surface's dark past
-  it, and the new one reaches past where the eye does: `sight` against what the view sees there is the look.
+  it, and the new one reaches past where the eye does: `sight` against what the view sees there is the look. Ruled out
+  too (boxes three times as big, `NEAR_REACH` 4: those levels built instead, the changes as before, one of them with
+  only a patch's mesh changed, 4,865 triangles more). Several things change at loops 17 to 29 and which picture is
+  right, the dark or the gold, the logs can't say: the build-free floor's picture against the built one's at one held
+  moment (the test gaps' item 5) is what will. That first, then this.
 - The slow dive on the Mac, the floor alone: 0 to 5 changes of over 1% of the picture a map, the most 4 to 6%, as
   many as the built floor's; some a cut level's outlined cells moving at a re-cut.
 - The coarse levels cut again every few levels of a dive: 0.3 to 0.7 ms of a tick.
