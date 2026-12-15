@@ -57,7 +57,10 @@ func _process(_delta: float) -> void:
 		await RenderingServer.frame_post_draw
 		var image: Image = get_viewport().get_texture().get_image()
 		image.save_png(folder.path_join("shot_%.1f.png" % times[taken]))
-		print("REPLAY SHOT %.1f s: %s" % [times[taken], String(main.map.stats())])
+		# (and what the frame drew: A1's measure, the same picture from fewer objects)
+		print("REPLAY SHOT %.1f s: %s | drawn: %d objects, %d draws, %d primitives" % [times[taken], String(main.map.stats()),
+			Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
+			Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)])
 		taken += 1
 		busy = false
 	if taken >= times.size() or camera.replayed > camera.replay_end() + 1.0:
