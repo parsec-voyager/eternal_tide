@@ -646,4 +646,7 @@ strapwork bends on arbitrary meshes.
   would not).
 - The outline switch under the drone (a tile outlined within its outlines' reach of the drone, its core further: the
   Penrose plane's coarse bars, `plane_2x2_triangles`' 8% in one frame): left as it is, the user's call of 14
-  December, unless they see it again (shader outlines and a fade offered).
+  December, unless they see it again (shader outlines and a fade offered). It's most of what's left of the smooth
+  maps' slow-dive changes (15 December, `--pop-stats`): the Penrose monkey's 10.9% came in the frame level 14 went
+  from fine to coarse (drawn by its supertiles, then cut near the drone), the picture's ground dark to the teal of
+  that level's tile; the triangles monkey's in the frames the wanted levels moved on by one.
