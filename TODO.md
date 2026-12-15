@@ -287,26 +287,6 @@ A1 is the GPU's side; fast dives in the headset are bound by its CPU (section 1)
 user's long flights), it holds the app to 45 frames a second at 90 Hz till it has cooled, 18 minutes of a 20-minute
 flight on 11 December (section 1's refresh rate note).
 
-#### [ ] 1. Nothing behind the body or past the fog drawn, at any level
-
-A frames piece not drawn where the map's own surface hides it (the far side of the body, on any shape: about half of
-every level kept whole now) or past where the fog hides it (where it leaves under a 255th of its color, so the
-picture can't change), for every level. Written for every level and not for the levels kept whole alone (the user,
-12 December: step 4 retires those, and its rule is built on these two tests).
-
-Tried 15 December, and not the way: Godot's occlusion culling with the whole plain surface as the occluder (its
-buffer drew the body right) culled nothing, 0 objects of ~1,600 on the Penrose monkey's and the Darb torus's starts and
-a dive, with the frames' chunks 3 or 6 a side and a level's far half (by depth from the point it's built round, 1,388
-of 2,622 pieces) a layer of its own. Godot culls a whole instance only where its box's every pixel is behind; a
-chunk's pieces are fixed at its build, the camera isn't, and "far" from where the level was built is in view from
-elsewhere (the monkey's start: built round the top of its head, looked at from the front). The way to try next: on a
-closed body a point whose outward normal faces away from the camera is always hidden by the body (a ray to it has
-crossed the surface already), so the pieces binned by their surface normal's way too (a few directions, per chunk),
-and a bin culled each frame where every piece in it faces away by more than its height can peek over (a margin by the
-piece's size over the surface's curve there); off from under the surface (the user's frames seen from inside). A
-test of the camera against each bin's cone of normals, on the frame's thread, no occluder. Measured by
-replay_shots.gd's "drawn:" (objects, draws, primitives) at held moments, the picture the same to the pixel.
-
 Each step writes what it rewrites as a function of its own (step 0's lesson, 15 December: the surface map's tick
 split where its parts held their own state, plain.rs and Patches::decide(), 741 lines to 563; `Frames::tick()`'s
 parts share some 15 of its locals, so split ahead of need each would take them all as arguments). Step 1's culling in
@@ -324,6 +304,14 @@ The floor's far levels cheaper: a substitution map's supertiles (option B) can t
 they're far, chosen per supertile as outlined or not is now.
 
 #### [ ] 4. One rule for every level
+
+Step 1 folded in here (15 December): past the fog nothing much is drawn already (things fade under a 255th of
+their light at ~1.94 fog distances, the view ends at the clip end, 2.17); behind the body, Godot's occlusion culling
+culled nothing (fixed chunks against a moving camera), and binning by the surface's normal for a per-frame test
+would save a few percent of the monkey's triangles (the far side of the two levels kept whole) for more draw calls,
+the headset's dearest; this step retires those levels. Its test for "behind the body" when it's built: on a closed
+body a point whose outward normal faces away from the camera is hidden by the body (a ray to it has crossed the
+surface already), with a margin for a piece's height over the surface's curve near the outline; off from under.
 
 One rule for every level (the user, 12 December): a piece drawn where it's in view, not behind the body,
 short of where the fog hides it, and over about a pixel across; its detail by its size on the screen. A level's
@@ -345,9 +333,9 @@ floor's side of step 4's detail by size on the screen.
 
 #### [ ] 5. Antialiasing in the headset
 
-Antialiasing in the headset, a setting of its own: none on the 3D view now (each eye is drawn at 2064 x
-2208, some 25 pixels a degree; far thin lines stair-step and shimmer, which reads as grain); 2x or 4x, its cost
-measured.
+The setting is in (4984995: Antialiasing off, 2x, 4x under Performance, off by default; tests/xr_bind.gd --aa
+measures it). Left: its cost in the headset (the GPU's ms off, 2x, 4x on a frames map and a floor map), said in
+its description, and the user's eye on how it looks.
 
 ### [ ] View Reach's slow ticks on smooth maps
 
