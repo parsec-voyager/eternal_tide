@@ -107,7 +107,8 @@ headset's 97 to 124 ms frame on the Penrose monkey, now 71). The Penrose monkey'
 nothing over 0.7% of the picture (2 or 3 of 8 with 8 to 17% before).
 Left:
 - A one-frame flash of 6% of the picture at the 124th loop, 1 of 8 Penrose monkey dives: likely a fresh cut too bent,
-  its level dropped (0 to 4 times a dive) with no build ready. Repeated again (14 December evening): 6 of 8 clean, 2
+  its level dropped (0 to 4 times a dive) with no build ready. Not seen in 20 dives since the near cuts' storm mend
+  (15 December): every change over 2% since at loops 19 to 28, the outline switch's (below). Repeated again (14 December evening): 6 of 8 clean, 2
   with changes of 11 to 16% at loops 19 to 21, where the smooth monkey's whole faces out at a coarse level are built
   (below): the same family as the cells maps' built levels.
 - Two changes of 31 and 32% in 24 dives (14 December, before the fixes above): one at the start, the light 0.07 to
