@@ -18,6 +18,8 @@ mod mandelbrot;
 mod map;
 mod mesh_data;
 mod patches;
+mod plain;
+use plain::{SURFACE_OFF, nearer_part};
 mod sub_patches;
 mod rays;
 mod planet;
@@ -31,7 +33,7 @@ use crate::drone::GodotDrone;
 use dashu::integer::IBig;
 use drone::{DRONE_HEIGHT, Drone, godot_axes, map_axes, overrides};
 use eternal_return_core::features::{Surroundings, Target};
-use eternal_return_engine::below::{Below, World, below, below_anywhere, cell_place, faces_within, nearest_point_exact};
+use eternal_return_engine::below::{Below, World, below, below_anywhere, cell_place, nearest_point_exact};
 use eternal_return_engine::cell_floor::{self, BuildAsk, Finished, Ticked};
 use eternal_return_engine::chart::{Chart, V3};
 use eternal_return_engine::levels::{Here, Levels};
@@ -45,7 +47,7 @@ use godot::classes::{ArrayMesh, INode3D, MeshInstance3D, Node3D, Shader, ShaderM
 use godot::init::InitStage;
 use godot::prelude::*;
 use map::Map;
-use mesh_data::{MeshData, Upload};
+use mesh_data::Upload;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Instant;
@@ -103,24 +105,6 @@ const WORKERS: usize = 4;
 /// where the renderer stalled, 20 to 28 ms.)
 const UPLOAD_TICKS: usize = 16;
 
-/// The map's own surface is built about a base point out to this many clip ends each way (World::face_about()), and
-/// built again once the camera is a clip end from it, or the clip end has outgrown it or shrunk to a tenth of it: its
-/// floats are never more than a few clip ends, however big the map is or how deep the drone flies
-const SURFACE_REACH: f64 = 4.0;
-/// ... and near the drone, out to this many of its heights each way, built again at every loop on a thread of its own
-/// (a few faces' cells: some milliseconds) and drawn in front of the whole one (NEAR_OVER). The whole surface is
-/// every face in reach: near a smooth map's start its whole body, 0.4 to 1 s a build, the smooth Darb torus's 1,980
-/// faces (a smooth chart's point is a walk down its tree); in a fast dive it landed some loops late, its cells sized
-/// for a drone that much higher, and in a hollow they stood above the drone, the sky showing through the floor till the
-/// next came in (the smooth maps' start pop, 13 December 2026: 16 to 48% of the picture in a frame, 2 or 3 s in).
-/// Further off than this the old one's cells are as fine as a new one's would be. Not built where it would reach the
-/// whole one's (high over a small body, where the whole one is a few faces' cells too)
-const NEAR_SURFACE: f64 = 64.0;
-/// The near surface is built again once the camera is this share of its reach from where it was built
-const NEAR_MOVE: f64 = 0.25;
-/// Where the near surface is drawn, the whole one is pushed this share of its distance further back: both are flat to
-/// the engine's FLAT of the distance, so the near one is in front where both are
-const NEAR_OVER: f64 = 0.005;
 /// The floor's levels are pushed apart in depth by this share of the map's own step (0.006 of the distance a level:
 /// 0.0006 with it). A trial of the user's, 7 December 2026: a headset's depth buffer tells 0.0006 apart to some 600
 /// drone meters with the lens's clip start at half a meter (tests/xr_depth.gd: a thousandth at a kilometer), so
@@ -134,24 +118,8 @@ const PUSH_SHARE: f64 = 0.1;
 /// with the old pushes (tests/surface_under_design.gd, 7 December 2026). What's sunk under the floor shows through
 /// it by this much (it was 0.006 a level: 0.06 ten levels down).
 const PLAIN_BEHIND: f64 = 0.02;
-/// ... and by as much as its floats may be off, over the drone's height: its corners are floats out to its reach
-/// (SURFACE_REACH clip ends), a polygon of it that holds the view has its depth under the drone from corners that
-/// far, and the renderer's own sums are floats of that size too, so it's drawn off its place by some two floats'
-/// steps there. In the world it was built in that's a hundredth of the drone's height and PLAIN_BEHIND covers it.
-/// In a dive faster than its builds (a smooth map's take longer than a level at the user's 16 levels a second) the
-/// one drawn is some levels old, its units that many times k bigger: eight levels back it stood several heights
-/// off, in front of every level, and the floor was its one color for a frame or a few (the knot and the monkey,
-/// 14 levels a second, 11 December 2026: 12 and 34 of some 690 frames; the flat plane's is built in no time).
-/// Pushed by that share it's behind them however old it is.
-const PLAIN_FLOATS: f64 = 2.0 * f32::EPSILON as f64;
-/// A step of flight stops this share of the surface's distance from where it was built about short of it as it's
-/// drawn (MapAround's crossing()): twice the share its cells may be off the chart's own surface by (the engine's FLAT)
-/// and a half more
-const SURFACE_OFF: f64 = 0.005;
 /// How many ticks a nearer part of the body isn't searched for again, once the search of every face found none
 const NEARER_WAIT: u32 = 30;
-/// The map's own surface is uploaded this many corners a tick (some 0.3 ms of one on this Mac)
-const SURFACE_CHUNK: usize = 8192;
 /// The drone's height is kept between LOW and LOW k^2 map units by loops (a dive under it, a climb over), so the
 /// numbers stay near 1 however deep it flies
 const LOW: f64 = 4.0;
@@ -425,28 +393,10 @@ pub struct ErSurfaceMap {
     /// Finished builds in the order they finished, their meshes being uploaded, till they're handed to the floor
     uploads: std::collections::VecDeque<Pending>,
     nodes: BTreeMap<i64, Gd<MeshInstance3D>>,
-    surface: Option<Gd<MeshInstance3D>>,
+    /// The map's own surfaces, the whole one and the near one (plain.rs)
+    plain: plain::PlainSurfaces,
     /// The map's 3D frames (frames.rs), if it has them
     frames: Option<frames::Frames>,
-    /// What it was last built for, placed in the world now (None: none built yet, or lost)
-    surface_base: Option<SurfaceShown>,
-    surface_builder: Option<SurfaceBuilder>,
-    /// A surface built, its mesh on its way to the renderer (None: an empty one)
-    surface_pending: Option<(SurfaceDone, Option<Upload>)>,
-    surface_rays: Option<RaysShown>,
-    /// The map's own surface near the drone (NEAR_SURFACE): its node, what it was last built for (placed in the world
-    /// now) and its builder
-    surface_near: Option<Gd<MeshInstance3D>>,
-    near_base: Option<SurfaceShown>,
-    near_builder: Option<SurfaceBuilder>,
-    /// The near surface built, its mesh on its way to the renderer (as surface_pending)
-    near_pending: Option<(SurfaceDone, Option<Upload>)>,
-    /// How many times the whole surface and the near one have been swapped for a new build (the stats line: a
-    /// picture's change in the frame one lands)
-    swaps: [u64; 2],
-    /// When the whole surface and the near one were last asked for
-    surface_asked: Option<std::time::Instant>,
-    near_asked: Option<std::time::Instant>,
     /// The giant level the plain surfaces take their color from this frame, and whether its strip or which paint
     /// (the stats line)
     tint_shown: Option<(i64, (bool, i64))>,
@@ -454,9 +404,6 @@ pub struct ErSurfaceMap {
     push_share: f64,
     /// How many of the frames' coarsest levels are kept whole (set_frames_whole())
     frames_whole: i64,
-    /// The map's own surface's builds so far: how many, their time in all and the longest (s), and of that the smooth
-    /// chart's supplier giving (which every other build waits for)
-    surface_builds: (u64, f64, f64, f64),
     /// How many ticks until a nearer part of the body is searched for again (tick())
     nearer_wait: u32,
     /// The chart asked ahead of the drone, off the frame (Warmer), and where the camera was the tick before and
@@ -523,23 +470,11 @@ impl INode3D for ErSurfaceMap {
             patched: Default::default(),
             uploads: Default::default(),
             nodes: BTreeMap::new(),
-            surface: None,
+            plain: plain::PlainSurfaces::default(),
             frames: None,
-            surface_base: None,
-            surface_builder: None,
-            surface_pending: None,
-            surface_rays: None,
-            surface_near: None,
-            near_base: None,
-            near_builder: None,
-            near_pending: None,
-            swaps: [0; 2],
-            surface_asked: None,
-            near_asked: None,
             tint_shown: None,
             push_share: PUSH_SHARE,
             frames_whole: 1,
-            surface_builds: (0, 0.0, 0.0, 0.0),
             nearer_wait: 0,
             warmer: None,
             warm_from: None,
@@ -583,8 +518,8 @@ impl INode3D for ErSurfaceMap {
         self.sub_patches = sub_patches::SubPatches::new(material_code(&looked_floor(sub_patches::SHADER)));
         self.drone = Drone::new(self.live.flight.as_ref().ok(), map.camera.unwrap_or([0.0, -3.0, 2.0]), 1.0);
         self.drone.set_host_clip_start(self.host_clip_start);
-        self.surface = Some(self.surface_node(&map));
-        self.surface_near = Some(self.surface_node(&map));
+        self.plain.whole = Some(self.surface_node(&map));
+        self.plain.near = Some(self.surface_node(&map));
         if let Some(frames) = map.frames.as_ref() {
             let made = frames::Frames::new(frames, &mut self.base_mut(), "ErSurfaceMap");
             self.frames = Some(made);
@@ -729,7 +664,7 @@ impl ErSurfaceMap {
     fn side_met(&self, way: Vector3) -> i64 {
         let w = map_axes(way);
         let length = (w[0] * w[0] + w[1] * w[1] + w[2] * w[2]).sqrt();
-        let Some(shown) = self.surface_rays.as_ref().filter(|shown| shown.scale > 0.0 && length > 0.0) else { return 0 };
+        let Some(shown) = self.plain.rays.as_ref().filter(|shown| shown.scale > 0.0 && length > 0.0) else { return 0 };
         let from = self.drone.shown().position;
         let o = [0, 1, 2].map(|a| (from[a] - shown.base[a]) / shown.scale);
         let way = [w[0] / length, w[1] / length, w[2] / length];
@@ -744,7 +679,7 @@ impl ErSurfaceMap {
     /// test's measure of how near any part of the body is (tests/nearest_part.gd)
     #[func]
     fn nearest_drawn(&self) -> f64 {
-        let Some(shown) = self.surface_rays.as_ref().filter(|shown| shown.scale > 0.0) else { return -1.0 };
+        let Some(shown) = self.plain.rays.as_ref().filter(|shown| shown.scale > 0.0) else { return -1.0 };
         let from = self.drone.shown().position;
         let o = [0, 1, 2].map(|a| (from[a] - shown.base[a]) / shown.scale);
         shown.rays.nearest(o, f64::INFINITY).map_or(-1.0, |(near, _)| near * shown.scale)
@@ -754,7 +689,7 @@ impl ErSurfaceMap {
     /// giving in them (ms)] (a test's: tests/frames_glide.gd)
     #[func]
     fn surface_builds(&self) -> PackedFloat64Array {
-        let b = self.surface_builds;
+        let b = self.plain.builds;
         PackedFloat64Array::from(&[b.0 as f64, 1000.0 * b.1, 1000.0 * b.2, 1000.0 * b.3])
     }
 
@@ -787,7 +722,7 @@ impl ErSurfaceMap {
     /// there (a test's check: tests/surface_under_design.gd)
     #[func]
     fn surface_triangles(&self) -> i64 {
-        self.surface_rays.as_ref().map_or(-1, |shown| shown.rays.triangles() as i64)
+        self.plain.rays.as_ref().map_or(-1, |shown| shown.rays.triangles() as i64)
     }
 
     /// Whether the camera is under the surface (inside the body), as of the last point below found
@@ -1175,8 +1110,8 @@ impl ErSurfaceMap {
         let hidden = if hidden == [0, 0] { String::new() } else { format!(", hidden {} far, {} not a number", hidden[0], hidden[1]) };
         let hidden = format!(
             "{hidden}, surfaces swapped {} whole {} near, tinted by {}",
-            self.swaps[0],
-            self.swaps[1],
+            self.plain.swaps[0],
+            self.plain.swaps[1],
             self.tint_shown.map_or("none".to_string(), |(d, (strip, paint))| if strip { format!("{d}'s strip") } else { format!("{d}'s paint {paint}") })
         );
         GString::from(format!(
@@ -1216,7 +1151,7 @@ impl ErSurfaceMap {
     #[func]
     fn frames_bend(&self, reach: f64) -> PackedFloat64Array {
         let mut out = Vec::new();
-        let (Some(frames), Some(shown)) = (self.frames.as_ref(), self.surface_rays.as_ref().filter(|s| s.scale > 0.0)) else {
+        let (Some(frames), Some(shown)) = (self.frames.as_ref(), self.plain.rays.as_ref().filter(|s| s.scale > 0.0)) else {
             return PackedFloat64Array::from(out.as_slice());
         };
         let camera = self.drone.shown().position;
@@ -1521,7 +1456,7 @@ impl ErSurfaceMap {
         let mut found = found;
         self.nearer_wait = self.nearer_wait.saturating_sub(1);
         if self.nearer_wait == 0
-            && let Some(drawn) = self.surface_rays.as_ref().filter(|shown| shown.scale > 0.0)
+            && let Some(drawn) = self.plain.rays.as_ref().filter(|shown| shown.scale > 0.0)
             && nearer_part(&drawn.rays, drawn.base, drawn.scale, camera, found.height.abs() * map.rho).is_some()
         {
             match map.asked(|| below_anywhere(&map.mesh, &chart, &map.search, &world, camera)) {
@@ -2064,169 +1999,14 @@ impl ErSurfaceMap {
             None => map.colors.floor,
         };
         self.tint_shown = done.tint;
-        // The map's own surface, built about the camera (again once it's left where it was built, or in another world),
-        // pushed under every level: built on its own thread, the last one drawn till the next is in
-        let part = std::time::Instant::now();
-        if let Some(mut done) = self.surface_builder.as_mut().and_then(|b| b.finished()) {
-            self.surface_builds.0 += 1;
-            self.surface_builds.1 += done.ran;
-            self.surface_builds.2 = self.surface_builds.2.max(done.ran);
-            self.surface_builds.3 += done.asked.given;
-            // Its polygons for rays at once (a click, a step of flight: they don't wait for the renderer)
-            let placed = if done.text == self.text {
-                Some(([0.0; 3], 1.0))
-            } else {
-                map.place(&world, self.levels, &done.world, done.levels).ok()
-            };
-            if let Some((offset, scale)) = placed {
-                let base = [0, 1, 2].map(|a| offset[a] + scale * done.base[a]);
-                self.surface_rays = Some(RaysShown { rays: done.rays.clone(), base, scale });
-            }
-            let upload = done.mesh.take().map(Upload::new);
-            self.surface_pending = Some((done, upload));
-        }
-        // The one built last is uploaded a surface a tick (a smooth map's is tens of thousands of triangles: whole, 13
-        // to 15 ms of a frame on this Mac), then drawn in the one before's place
-        if let Some(upload) = self.surface_pending.as_mut().and_then(|(_, upload)| upload.as_mut())
-            && upload.finished().is_none()
-        {
-            upload.step();
-        }
-        if self.surface_pending.as_ref().is_some_and(|(_, upload)| upload.as_ref().is_none_or(|u| u.finished().is_some())) {
-            let (done, upload) = self.surface_pending.take().expect("a pending surface");
-            let placed = if done.text == self.text {
-                Some(([0.0; 3], 1.0))
-            } else {
-                map.place(&world, self.levels, &done.world, done.levels).ok()
-            };
-            if let (Some((offset, scale)), Some(surface)) = (placed, self.surface.as_mut()) {
-                surface.set_mesh(&upload.and_then(|u| u.finished().flatten()).unwrap_or_else(ArrayMesh::new_gd));
-                self.swaps[0] += 1;
-                let base = [0, 1, 2].map(|a| offset[a] + scale * done.base[a]);
-                self.surface_base =
-                    Some(SurfaceShown { built: done.text, base, reach: scale * done.reach, scale });
-            }
-        }
+        // The map's own surfaces, the whole one and the near one: their builds taken, uploaded and asked for again, then
+        // placed under every level (plain.rs)
         let clip_end = self.drone.features.clip_end;
-        let stale = self.surface_base.as_ref().is_none_or(|shown| {
-            let (base, reach) = (shown.base, shown.reach);
-            let moved =
-                ((base[0] - camera[0]).powi(2) + (base[1] - camera[1]).powi(2) + (base[2] - camera[2]).powi(2)).sqrt();
-            shown.built != self.text
-                || moved > clip_end
-                || moved.is_nan()
-                || 2.0 * clip_end > reach
-                || reach > 10.0 * SURFACE_REACH * clip_end
-        });
-        // (not while the last build is still being uploaded: it would be asked for again; nor sooner than
-        // --surface-every=<s> after the last ask, a test's: what the builders' cores cost the rest)
-        let every = surface_every();
-        let rested = self.surface_asked.is_none_or(|at| at.elapsed().as_secs_f64() >= every);
-        if stale && self.surface_pending.is_none() && rested {
-            self.surface_asked = Some(std::time::Instant::now());
-            let builder = self.surface_builder.get_or_insert_with(SurfaceBuilder::new);
-            builder.ask(SurfaceJob {
-                map: map.clone(),
-                world: world.clone(),
-                text: text.clone(),
-                levels: self.levels,
-                base: camera,
-                reach: SURFACE_REACH * clip_end,
-            });
-        }
-        // ... and near the drone (NEAR_SURFACE), its mesh a few faces' cells, drawn whole as it comes in
-        // (uploaded a surface a tick as the whole one is, then drawn: made whole as it came in, 34,000 triangles were
-        // 6 ms of a Mac's frame and several times that of the headset's, and since its builds came quicker (15 December
-        // 2026) the Darb sphere's climbs had three times the long frames)
-        if self.near_pending.is_none()
-            && let Some(mut done) = self.near_builder.as_mut().and_then(|b| b.finished())
-        {
-            let upload = done.mesh.take().map(Upload::new);
-            self.near_pending = Some((done, upload));
-        }
-        if let Some(upload) = self.near_pending.as_mut().and_then(|(_, upload)| upload.as_mut())
-            && upload.finished().is_none()
-        {
-            upload.step();
-        }
-        if self.near_pending.as_ref().is_some_and(|(_, upload)| upload.as_ref().is_none_or(|u| u.finished().is_some())) {
-            let (done, upload) = self.near_pending.take().expect("a pending near surface");
-            let placed = if done.text == self.text {
-                Some(([0.0; 3], 1.0))
-            } else {
-                map.place(&world, self.levels, &done.world, done.levels).ok()
-            };
-            if let (Some((offset, scale)), Some(near)) = (placed, self.surface_near.as_mut()) {
-                near.set_mesh(&upload.and_then(|u| u.finished().flatten()).unwrap_or_else(ArrayMesh::new_gd));
-                self.swaps[1] += 1;
-                let base = [0, 1, 2].map(|a| offset[a] + scale * done.base[a]);
-                self.near_base = Some(SurfaceShown { built: done.text, base, reach: scale * done.reach, scale });
-            }
-        }
-        let near_reach = NEAR_SURFACE * self.height;
-        if near_reach < SURFACE_REACH * clip_end {
-            let stale = self.near_base.as_ref().is_none_or(|shown| {
-                let (base, reach) = (shown.base, shown.reach);
-                let moved =
-                    ((base[0] - camera[0]).powi(2) + (base[1] - camera[1]).powi(2) + (base[2] - camera[2]).powi(2)).sqrt();
-                shown.built != self.text
-                    || moved.is_nan()
-                    || moved > NEAR_MOVE * reach
-                    || reach.is_nan()
-                    || reach > 2.0 * near_reach
-                    || 2.0 * reach < near_reach
-            });
-            let rested = self.near_asked.is_none_or(|at| at.elapsed().as_secs_f64() >= surface_every());
-            // (not while the last one is still being uploaded, as the whole one)
-            if stale && rested && self.near_pending.is_none() {
-                self.near_asked = Some(std::time::Instant::now());
-                self.near_builder.get_or_insert_with(SurfaceBuilder::new).ask(SurfaceJob {
-                    map: map.clone(),
-                    world: world.clone(),
-                    text: text.clone(),
-                    levels: self.levels,
-                    base: camera,
-                    reach: near_reach,
-                });
-            }
-        } else {
-            self.near_base = None;
-        }
+        let part = std::time::Instant::now();
+        let around = plain::Around { map: &map, world: &world, text: &text, today: &self.text, levels: self.levels, camera, clip_end: self.drone.features.clip_end, height: self.height };
+        self.plain.tick(&around);
         self.part(3, part);
-        // (the last surface built, in a dive faster than its builds a hundred levels up, scaled here past a float's
-        // range: not drawn till the next is in, as Godot can't place it)
-        let placed = self.surface_base.as_ref().map(|shown| {
-            let place = [0, 1, 2].map(|a| (shown.base[a] - camera[a]) as f32);
-            (Vector3::new(place[0], place[1], place[2]), shown.scale as f32)
-        });
-        let placed = placed.filter(|(at, scale)| placeable(&[at.x, at.y, at.z, *scale]));
-        if let Some(surface) = self.surface.as_mut() {
-            surface.set_visible(placed.is_some());
-        }
-        let near_placed = self.near_base.as_ref().map(|shown| {
-            let place = [0, 1, 2].map(|a| (shown.base[a] - camera[a]) as f32);
-            (Vector3::new(place[0], place[1], place[2]), shown.scale as f32)
-        });
-        let near_placed = near_placed.filter(|(at, scale)| placeable(&[at.x, at.y, at.z, *scale]));
-        if let Some(near) = self.surface_near.as_mut() {
-            near.set_visible(near_placed.is_some());
-        }
-        // (each behind every level, and by as much as its floats may be off: see PLAIN_FLOATS; the whole one behind the
-        // near one where that's drawn, NEAR_OVER)
-        let height = self.height;
-        let push_of = |shown: Option<&SurfaceShown>| deepest.max(shown.map_or(0.0, |shown| PLAIN_FLOATS * shown.reach / height));
-        let over = if near_placed.is_some() { NEAR_OVER } else { 0.0 };
-        let pushes = [push_of(self.surface_base.as_ref()) + over, push_of(self.near_base.as_ref())];
-        for ((node, placed), push) in [(self.surface.as_mut(), placed), (self.surface_near.as_mut(), near_placed)].into_iter().zip(pushes) {
-            let (Some(node), Some((at, scale))) = (node, placed) else { continue };
-            node.set_position(at);
-            node.set_scale(Vector3::splat(scale));
-            if let Some(material) = node.get_material_override() {
-                let mut material = material.cast::<ShaderMaterial>();
-                material.set_shader_parameter("push", &push.to_variant());
-                material.set_shader_parameter("floor_color", &linear_uniform(tint));
-            }
-        }
+        self.plain.place(camera, self.height, deepest, tint);
         // The 3D frames, standing on the floor's surface (not pushed)
         if let (Some(frames_map), Some(frames)) = (map.frames.as_ref(), self.frames.as_mut()) {
             frames.set_under(self.under);
@@ -2272,7 +2052,7 @@ impl ErSurfaceMap {
     fn meets(&self, way: V3) -> bool {
         let from = self.drone.shown().position;
         let reach = self.drone.features.clip_end;
-        if let Some(shown) = self.surface_rays.as_ref().filter(|shown| shown.scale > 0.0) {
+        if let Some(shown) = self.plain.rays.as_ref().filter(|shown| shown.scale > 0.0) {
             let o = [0, 1, 2].map(|a| (from[a] - shown.base[a]) / shown.scale);
             return shown.rays.first(o, way, reach / shown.scale).is_some();
         }
@@ -2318,7 +2098,7 @@ impl ErSurfaceMap {
         // can't be turned about a point further out (pivoting about one 10^301 away flung the drone out of range)
         let center = Some(origin).filter(|c| c.iter().all(|x| x.abs() <= f32::MAX as f64));
         let Ok(flight) = self.live.flight.as_ref() else { return };
-        let drawn = self.surface_rays.as_ref().filter(|shown| shown.scale > 0.0).map(|s| (s.rays.clone(), s.base, s.scale));
+        let drawn = self.plain.rays.as_ref().filter(|shown| shown.scale > 0.0).map(|s| (s.rays.clone(), s.base, s.scale));
         let mut around = MapAround { map: &map, chart, world: &world, start, center, selected: self.selected, drawn };
         self.drone.frame(flight, &flight.features, axes, &|name: &str| keys.get(name).copied(), dt, &mut around);
     }
@@ -2517,11 +2297,11 @@ impl ErSurfaceMap {
                 for view in [&mut self.view_last, &mut self.view_before].into_iter().flatten() {
                     *view = ([0, 1, 2].map(|a| offset[a] + scale * view.0[a]), scale * view.1);
                 }
-                if let Some(shown) = self.surface_rays.as_mut() {
+                if let Some(shown) = self.plain.rays.as_mut() {
                     shown.base = [0, 1, 2].map(|a| offset[a] + scale * shown.base[a]);
                     shown.scale *= scale;
                 }
-                for kept in [&mut self.surface_base, &mut self.near_base] {
+                for kept in [&mut self.plain.whole_base, &mut self.plain.near_base] {
                     if let Some(shown) = kept.as_mut() {
                         shown.base = [0, 1, 2].map(|a| offset[a] + scale * shown.base[a]);
                         shown.reach *= scale;
@@ -2534,7 +2314,7 @@ impl ErSurfaceMap {
             }
             Err(error) if carry_drone => return Err(error),
             _ => {
-                (self.surface_base, self.near_base, self.surface_rays) = (None, None, None);
+                (self.plain.whole_base, self.plain.near_base, self.plain.rays) = (None, None, None);
                 (self.view_last, self.view_before) = (None, None);
             }
         }
@@ -2730,145 +2510,10 @@ fn world_text(levels: i64, key: &Key) -> String {
     }
 }
 
-/// The map's own surface about base: each face within the cube reach map units each way, as its lattice's cells about
-/// the camera (World::face_about(): flat however deep, a bent face too), in map units from base; None if none of it is
-/// there
-fn surface_about(map: &Map, chart: &Chart, world: &World, base: V3, reach: f64) -> (Option<MeshData>, Vec<Vec<V3>>) {
-    let mut mesh = mesh_data::MeshBuilder::chunked(SURFACE_CHUNK);
-    let mut all = Vec::new();
-    // (only the faces that may reach the cube: below::faces_within())
-    let faces = map.asked(|| faces_within(&map.search, world, chart, base, reach)).unwrap_or_else(|_| (0..map.corners.len()).collect());
-    for f in faces {
-        let Ok((cells, normals)) = map.asked(|| world.face_about_shaded(chart, f, map.mesh.sides(f), base, reach, map.k as u32)) else {
-            continue;
-        };
-        for (p, corner_normals) in cells.iter().zip(&normals) {
-            // (lit by the surface's own normals, smooth across the cells and the same however finely the face is cut;
-            // each turned to the side its cell faces, as its facet's was)
-            let facet = polygon_normal(p);
-            let turned: Vec<Vector3> = corner_normals
-                .iter()
-                .map(|n| {
-                    let n = Vector3::new(n[0] as f32, n[1] as f32, n[2] as f32);
-                    if !n.is_finite() || n.length_squared() < 0.5 { facet } else if n.dot(facet) < 0.0 { -n } else { n }
-                })
-                .collect();
-            mesh.polygon_shaded(p.iter().map(|q| [q[0] as f32, q[1] as f32, q[2] as f32]), &turned, Color::WHITE);
-        }
-        all.extend(cells);
-    }
-    if mesh.triangles() == 0 {
-        return (None, all);
-    }
-    (Some(mesh.finish()), all)
-}
 
-/// The nearest point of the surface as it's drawn (its polygons, its base and its units' size in the world now) to
-/// p, if it's clearly nearer than far, the point below's distance: by more than twice what the drawn surface may be
-/// off the chart's own there (SURFACE_OFF of its distance from where it was built about) and a tenth of far. Auto
-/// scale measures to the point below the part of the body the drone is over (the add-on's way); beside another part,
-/// a knot's next strand a hair away, it left the drone a hundred times too big for where it was, and when the search
-/// came round to the nearer part the drone shrank 128 times in a frame (6 December 2026).
-fn nearer_part(rays: &rays::Rays, base: V3, scale: f64, p: V3, far: f64) -> Option<V3> {
-    let from = [0, 1, 2].map(|a| (p[a] - base[a]) / scale);
-    let (near, at) = rays.nearest(from, 0.9 * far / scale)?;
-    let band = SURFACE_OFF * at.iter().map(|x| x * x).sum::<f64>().sqrt();
-    (near + 2.0 * band < 0.9 * far / scale).then(|| [0, 1, 2].map(|a| base[a] + scale * at[a]))
-}
 
-/// The map's own surface as drawn: the world it was built in (its text), and its base point and reach placed in the
-/// world now, and how many times bigger its mesh's units are here (1 in the world it was built in)
-struct SurfaceShown {
-    built: String,
-    base: V3,
-    reach: f64,
-    scale: f64,
-}
 
-/// The map's own surface for rays (the last one built, drawn yet or not): its polygons as built (its own units, from
-/// its base), and where its base is and how many times bigger its units are in the world now. What a click selects
-/// (meets()) and what a step of flight would pass through (MapAround's crossing()).
-struct RaysShown {
-    rays: Arc<rays::Rays>,
-    base: V3,
-    scale: f64,
-}
 
-/// A surface build asked for: the map, the world (its text and levels), the base point and the reach (map units)
-struct SurfaceJob {
-    map: Arc<Map>,
-    world: Arc<World>,
-    text: String,
-    levels: i64,
-    base: V3,
-    reach: f64,
-}
-
-/// A surface built: what it was asked for, and its mesh's surface (None: none of it is there)
-struct SurfaceDone {
-    world: Arc<World>,
-    text: String,
-    levels: i64,
-    base: V3,
-    reach: f64,
-    mesh: Option<MeshData>,
-    rays: Arc<rays::Rays>,
-    /// How long the build ran (s), and of that how long it waited for the smooth chart's supplier and was given by it
-    ran: f64,
-    asked: map::AskedTally,
-}
-
-/// The map's own surface built on a thread of its own, one build at a time: on a smooth map its faces' cells about the
-/// camera follow its curve (World::face_about(), every face's: tens of thousands of them), 70 to 420 ms a build on this
-/// Mac in a dive
-/// and asked again at every loop; built on the frame's thread, they were a dive's worst frames by far
-struct SurfaceBuilder {
-    jobs: std::sync::mpsc::Sender<SurfaceJob>,
-    done: std::sync::mpsc::Receiver<SurfaceDone>,
-    busy: bool,
-}
-
-impl SurfaceBuilder {
-    fn new() -> SurfaceBuilder {
-        let (jobs, asked) = std::sync::mpsc::channel::<SurfaceJob>();
-        let (finished, done) = std::sync::mpsc::channel();
-        std::thread::spawn(move || {
-            while let Ok(job) = asked.recv() {
-                let chart = job.map.chart();
-                let began = std::time::Instant::now();
-                map::asked_tally();
-                // (a panic caught: no surface this time, the builder going on, or it was never asked again)
-                let (mesh, cells) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| surface_about(&job.map, &chart, &job.world, job.base, job.reach)))
-                    .unwrap_or_else(|panic| {
-                        // (said on stdout: Godot's own print is the frame's thread's)
-                        println!("the surface's build panicked: {}", panic_message(&*panic));
-                        (None, Vec::new())
-                    });
-                let SurfaceJob { world, text, levels, base, reach, .. } = job;
-                let rays = Arc::new(rays::Rays::new(&cells));
-                let (ran, asked) = (began.elapsed().as_secs_f64(), map::asked_tally());
-                if finished.send(SurfaceDone { world, text, levels, base, reach, mesh, rays, ran, asked }).is_err() {
-                    return;
-                }
-            }
-        });
-        SurfaceBuilder { jobs, done, busy: false }
-    }
-
-    /// A build asked for, unless one is under way (the next tick asks again if it's still wanted)
-    fn ask(&mut self, job: SurfaceJob) {
-        if !self.busy {
-            self.busy = self.jobs.send(job).is_ok();
-        }
-    }
-
-    /// The build finished since the last look, if one has
-    fn finished(&mut self) -> Option<SurfaceDone> {
-        let done = self.done.try_recv().ok()?;
-        self.busy = false;
-        Some(done)
-    }
-}
 
 /// What the guards hid instead of handing Godot a place it refuses ("Condition !v.is_finite()" every frame): far (an
 /// infinity: a level past a float's range from the camera, nowhere on the screen) and not a number (a bug upstream,
@@ -2892,11 +2537,6 @@ pub(crate) fn placeable(values: &[f32]) -> bool {
     false
 }
 
-/// The least time between two asks of a plain surface's builder (--surface-every=<s>, a test's; 0 by default)
-fn surface_every() -> f64 {
-    static EVERY: std::sync::OnceLock<f64> = std::sync::OnceLock::new();
-    *EVERY.get_or_init(|| user_args().iter().find_map(|a| a.strip_prefix("--surface-every=").and_then(|v| v.parse().ok())).unwrap_or(0.0))
-}
 
 /// A panic's message (a build caught panicking on a worker thread: said as its error, the thread going on)
 pub(crate) fn panic_message(payload: &(dyn std::any::Any + Send)) -> String {
