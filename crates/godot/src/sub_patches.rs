@@ -197,6 +197,8 @@ struct NearCut {
     /// Where the drone's foot was as it was cut (map units of the world it was cut in): what it serves while near
     asked: V3,
     reach: f64,
+    /// The sight it was cut for (map units of its world)
+    sight: f64,
     fine: f64,
     /// How far its model strays from the surface out to its box's corner (map units of the world it was cut in:
     /// sub_ground::local_stray())
@@ -258,6 +260,10 @@ pub struct SubPatches {
     pub triangles: usize,
     pub rung_cuts: (usize, f64),
     pub near_cuts: (usize, f64),
+    /// Why the near cuts were cut again, so far: none kept there, its box outgrown, its finest part, its model's stray
+    pub recut: [u64; 4],
+    /// The cuts outgrown but kept a tick longer, its cutting over NEAR_RECUT_BUDGET
+    pub recut_put_off: u64,
     /// How long the last place() took (s); the supertiles' instances it sent (floats), their nodes and instances shown
     pub placing: f64,
     pub sent: usize,
@@ -270,6 +276,8 @@ pub struct SubPatches {
     over: i64,
     /// The sight and the drone's height the last tick had (map units: --sub-debug)
     sight_last: (f64, f64),
+    /// The sight last tick, and the world it was in (how fast it grows: ahead())
+    sight_before: Option<(Arc<World>, i64, f64)>,
     /// Each level's unit (map units) in the world of so many levels (a rule's shrink to a level's power is worked out
     /// exactly each time it's asked: a tick asks it of every level several times)
     units: (i64, BTreeMap<i64, f64>),
@@ -281,6 +289,12 @@ fn norm(a: V3) -> f64 {
 
 /// How many times smaller a level unit may be where the faces round the foot are squeezed, at most (stretch in tick())
 const STRETCH_MOST: f64 = 4.0;
+/// A near cut is sized for the sight this many ticks on, at the rate it grows now (climbing) ...
+const GROW_AHEAD: i32 = 12;
+/// ... and at most this many times today's
+const GROW_MOST: f64 = 2.0;
+/// The near cuts cut again in a tick, as long as this (s) of cutting has gone into them (a new one always)
+const NEAR_RECUT_BUDGET: f64 = 0.002;
 
 /// A face's frame's narrowest way across a level unit (its rung world's map units): the parallelogram's least height
 fn narrowest(frame: &[V3; 2]) -> f64 {
@@ -499,6 +513,19 @@ impl SubPatches {
         let flatness = map.constants.measures[0];
         let mut out = Drawn::default();
         self.sight_last = (sight, height);
+        // How much bigger the sight will be GROW_AHEAD ticks on, at the rate it grew since the last (climbing, it grows
+        // every frame: a near cut with a quarter of the sight to spare was outgrown a dozen frames on and cut again,
+        // all of them, 1,500 a second where the user's flight climbed the smooth Penrose monkey), GROW_MOST at most;
+        // in last tick's world placed in today's, so a loop isn't growth
+        let grew = self
+            .sight_before
+            .as_ref()
+            .and_then(|(world, levels, before)| placed_in(today, world, *levels).map(|(_, scale)| sight / (scale * before)))
+            .filter(|g| g.is_finite())
+            .unwrap_or(1.0)
+            .max(1.0);
+        let ahead = grew.powi(GROW_AHEAD).min(GROW_MOST);
+        self.sight_before = Some((Arc::clone(today.world), today.levels, sight));
         self.plan.clear();
         for near in self.near.values_mut() {
             near.used = false;
@@ -539,12 +566,15 @@ impl SubPatches {
                 let at = needs.entry(d - j).or_insert(0.0);
                 *at = at.max(need);
             } else if across < SUPER_LEAST * tile {
-                let half = NEAR_REACH * across * stretch(d);
+                // (all told no more than STRETCH_MOST times the sight and a quarter: wider, a coarse level's cut was
+                // a mesh too big to make in a frame, 82 ms of the headset's climbing back up the smooth Penrose monkey)
+                let half = (NEAR_REACH * ahead * across * stretch(d)).min(STRETCH_MOST * NEAR_REACH * across);
                 ways.push((d, half, false, u));
                 let at = needs.entry(d).or_insert(0.0);
                 *at = at.max((half * std::f64::consts::SQRT_2 + tile) * u);
             }
         }
+        let spent_before = self.near_cuts.1;
         let ready = self.keep_rungs(of, here, below, kept, today, &needs, foot)?;
         // How far a rung's faces stray from their models out to `reach` round the foot (level units of the rung's
         // level; the faces whose own part comes that near), in today's map units (`scale`: the rung's world's units
@@ -629,7 +659,7 @@ impl SubPatches {
             let was_near = self.near.keys().any(|&(level, _)| level == d);
             let limit = if was_near { HOLD * allowed } else { allowed };
             let mut stray = 0.0f64;
-            let mut fresh: Vec<(i64, RungFace, [f64; 2], f64)> = Vec::new();
+            let mut fresh: Vec<(i64, RungFace, [f64; 2], f64, f64)> = Vec::new();
             let faces: Vec<i64> = self.rungs[&from].rung.faces.iter().map(|face| face.face).collect();
             for &f in &faces {
                 let key = (d, f);
@@ -638,6 +668,7 @@ impl SubPatches {
                 // was ruled too bent and drawn by nothing for a frame, then cut again within what's allowed: a level
                 // of the near ones every few frames, and where its bar held the view the next coarser one's color
                 // over it all (the smooth Penrose monkey's slow dive, 14 December 2026: 10 to 12% of the picture))
+                let mut why = 0;
                 let serving = self.near.get(&key).and_then(|cut| {
                     placed_in(today, &cut.world, cut.levels).and_then(|(o, s)| {
                         // (how far the foot has gone since it was cut: from the foot then, not the cut's own place, which on a
@@ -646,14 +677,34 @@ impl SubPatches {
                         // again every one, 20 to 27 ms of the headset's tick a frame on the Penrose monkey, 14 December
                         // 2026)
                         let apart = norm([0, 1, 2].map(|a| o[a] + s * cut.asked[a] - foot[a]));
-                        let serves = ((apart + sight) / (s * cut.reach)).max((s * cut.fine).max(apart) / (NEAR_COARSE * near)) <= 1.0;
-                        (serves && s * cut.stray <= HOLD * allowed).then_some(s * cut.stray)
+                        // (why one's cut again, counted for the stats line: its box outgrown, its finest part, its
+                        // model's stray)
+                        // (its box as wide as it reached, or, where it couldn't reach the sight it was cut for
+                        // (STRETCH_MOST), that sight and a quarter: cut again, it would reach no further)
+                        let cover = (s * cut.reach).max(NEAR_REACH * s * cut.sight);
+                        let (reach, fine, strays) = ((apart + sight) / cover > 1.0, (s * cut.fine).max(apart) / (NEAR_COARSE * near) > 1.0, s * cut.stray > HOLD * allowed);
+                        why = if reach { 1 } else if fine { 2 } else if strays { 3 } else { 0 };
+                        (!(reach || fine || strays)).then_some(s * cut.stray)
                     })
                 });
                 if let Some(kept) = serving {
                     stray = stray.max(kept);
                     continue;
                 }
+                // (one outgrown and cut again only while this tick's cutting is within NEAR_RECUT_BUDGET: past it, drawn
+                // as it is till a later tick, its box a frame or two short of the sight. Climbing fast, every level's
+                // cut was outgrown within frames and all of them cut again at once, the ground 55 ms of the headset's
+                // frame on the smooth Penrose monkey; a new one, where nothing of the level is drawn yet, is cut all
+                // the same)
+                if why != 0 && self.near_cuts.1 - spent_before > NEAR_RECUT_BUDGET {
+                    if let Some(cut) = self.near.get(&key) {
+                        let held = placed_in(today, &cut.world, cut.levels).map_or(0.0, |(_, s)| s * cut.stray);
+                        stray = stray.max(held);
+                        self.recut_put_off += 1;
+                        continue;
+                    }
+                }
+                self.recut[why] += 1;
                 let kept_rung = &self.rungs[&from];
                 let Some(face) = kept_rung.rung.faces.iter().find(|face| face.face == f) else { continue };
                 let at = exact_at(&kept_rung.rung.level, f).unwrap_or_else(|| sub_ground::from_root(face, there));
@@ -668,10 +719,18 @@ impl SubPatches {
                 // (each corner on the surface as it is at the foot to its second order, from the foot's place there,
                 // its normal the surface's at it: sub_ground::local())
                 let model = sub_ground::local(of, &kept_rung.rung.level, face, at, (face.face == over).then_some(there))?;
-                let own = sub_ground::local_stray(of, &kept_rung.rung.level, &model, at, corner)?;
+                // (the box the sight and a quarter by this cut's own model, the surface at the foot: the stretch
+                // above is the rung's faces' fitted frames', and where the surface at the foot is narrower the box
+                // fell short of the sight as it was cut: it served no frame and was cut again every one, 18,000 cuts
+                // a second climbing the smooth Penrose monkey, the ground 55 ms of the headset's frame, the user's
+                // flight of 14 December 2026. Its stray against what a box that wide may stray by, in this level's
+                // terms)
+                let own_radius = radius.max(NEAR_REACH * ahead * sight / narrowest(&model.frame)).min(STRETCH_MOST * NEAR_REACH * sight / u);
+                let own_allowed = crate::PATCH_FLAT * flatness * (own_radius * std::f64::consts::SQRT_2 * u).max(near);
+                let own = sub_ground::local_stray(of, &kept_rung.rung.level, &model, at, own_radius * std::f64::consts::SQRT_2)? * allowed / own_allowed;
                 stray = stray.max(scale * own);
                 self.near_cuts.1 += began.elapsed().as_secs_f64();
-                fresh.push((f, model, at, own));
+                fresh.push((f, model, at, own, own_radius));
                 // (past what it may stray by, the level isn't drawn so: its other faces neither measured nor cut. Each
                 // face cut before it was measured, a level ruled too bent cost every frame what drawing it would: the
                 // dive's start on the smooth Penrose monkey, a few coarse levels of 25 faces each ruled so frame after
@@ -686,7 +745,7 @@ impl SubPatches {
                 }
                 continue;
             }
-            for (f, model, at, own) in fresh {
+            for (f, model, at, own, radius) in fresh {
                 let key = (d, f);
                 let kept_rung = &self.rungs[&from];
                 let Some(face) = kept_rung.rung.faces.iter().find(|face| face.face == f) else { continue };
@@ -734,6 +793,7 @@ impl SubPatches {
                     levels,
                     foot: on,
                     asked: there,
+                    sight: sight / scale,
                     reach: radius * narrowest(&model.frame),
                     fine: fine_units / scale,
                     stray: own,

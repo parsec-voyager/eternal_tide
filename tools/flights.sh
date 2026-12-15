@@ -55,7 +55,8 @@ case $what in
     extra=()
     if (( most > 0 && seconds > most )); then
       # (its busiest stretch of that length: the one with the most loops, by the flight's own seconds)
-      from=$(python3 -c "
+      # (FROM=<s>: that stretch instead, a moment to look at again)
+      if [[ -n ${FROM:-} ]]; then from=$FROM; else from=$(python3 -c "
 import json, re, sys
 loops = []
 for line in open(sys.argv[1]):
@@ -72,7 +73,7 @@ most, best = float(sys.argv[2]), (0, 0.0)
 for at, (s, n) in enumerate(loops):
     end = next((m for t, m in loops[at:] if t >= s + most), loops[-1][1] if loops else 0)
     best = max(best, (end - n, -s))
-print(int(max(0.0, -best[1] - 2.0)))" $flight $most)
+print(int(max(0.0, -best[1] - 2.0)))" $flight $most); fi
       seconds=$most
       extra+=(--replay-from=$from --replay-to=$(( from + most )))
       print "its busiest $most s, from $from s"
