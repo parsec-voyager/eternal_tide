@@ -280,9 +280,12 @@ exact place, the frames' early levels), and A1 adds to the same paths. Each part
 surface (whole and near), the floor (the cells' patches, the substitution's supertiles and near cuts), the frames,
 the flight and its following. No change to what's drawn or flown: the battery the same to the bit before and after.
 Under way (15 December): the plain surfaces done (`plain.rs`'s PlainSurfaces, 6706968: held pictures the same to the
-pixel). Left: the floor, lines 1532 to 1988 of the tick (the substitution view, the cells' patches, the supertiles and
-near cuts, the stats note, the levels' order and placing) with its state (floor, patches, sub_patches, nodes,
-uploads, built_from, patched, placed, wanted_note), into a Floor of its own; the point below (1409 to 1531) after.
+pixel). The cells' floor decisions done (`Patches::decide()`, 8274443, the same to the pixel). The substitution's
+was its own already (`SubPatches::tick()`, some 25 lines of glue left). Left: the builds' part (acting on the floor's
+decisions: asks to the workers, writes, drops, frees; take_builds(), write_level(), set_shown(); the built levels'
+placing and the levels' order and pushes) into a struct of its own with its state (workers, uploads, ready, nodes,
+built_from, patched, placed); then the point below (the tick's first 120 lines: the warmer, the nearer part, under,
+the drone's height and start).
 The frames (frames.rs) and the flight (fly_frame(), follow_state()) have their own already. Proof each time: held
 pictures before and after (`tools/floor_truth.sh`'s way: the replay held, the picture compared to the pixel).
 
