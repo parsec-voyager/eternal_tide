@@ -283,6 +283,19 @@ every level kept whole now) or past where the fog hides it (where it leaves unde
 picture can't change), for every level. Written for every level and not for the levels kept whole alone (the user,
 12 December: step 4 retires those, and its rule is built on these two tests).
 
+Tried 15 December, and not the way: Godot's occlusion culling with the whole plain surface as the occluder (its
+buffer drew the body right) culled nothing, 0 objects of ~1,600 on the Penrose monkey's and the Darb torus's starts and
+a dive, with the frames' chunks 3 or 6 a side and a level's far half (by depth from the point it's built round, 1,388
+of 2,622 pieces) a layer of its own. Godot culls a whole instance only where its box's every pixel is behind; a
+chunk's pieces are fixed at its build, the camera isn't, and "far" from where the level was built is in view from
+elsewhere (the monkey's start: built round the top of its head, looked at from the front). The way to try next: on a
+closed body a point whose outward normal faces away from the camera is always hidden by the body (a ray to it has
+crossed the surface already), so the pieces binned by their surface normal's way too (a few directions, per chunk),
+and a bin culled each frame where every piece in it faces away by more than its height can peek over (a margin by the
+piece's size over the surface's curve there); off from under the surface (the user's frames seen from inside). A
+test of the camera against each bin's cone of normals, on the frame's thread, no occluder. Measured by
+replay_shots.gd's "drawn:" (objects, draws, primitives) at held moments, the picture the same to the pixel.
+
 Each step writes what it rewrites as a function of its own (step 0's lesson, 15 December: the surface map's tick
 split where its parts held their own state, plain.rs and Patches::decide(), 741 lines to 563; `Frames::tick()`'s
 parts share some 15 of its locals, so split ahead of need each would take them all as arguments). Step 1's culling in
