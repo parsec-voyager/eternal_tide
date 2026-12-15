@@ -114,7 +114,9 @@ Left:
   0.29 and back 25 frames on; one at a loop 23 s in. Not seen since; the repeated dives (`tools/floor_repeat.sh`)
   say whether they're gone.
 - The headset's 71 ms frame where the Penrose monkey's dive first reaches 2^36 cells across a face: the map's tick 13
-  ms of it, the app's work 26, some 30 outside it.
+  ms of it, the app's work 26, some 30 outside it. Again 15 December (16 heights a second, 37c3b55): 88 ms at n 36,
+  the app's work 50 ms (the tick 14.8: the ground 12.5, the flight's calls 9.0); flight_report's summary leaves the
+  first 3 s out, where it is (`--all` shows it).
 - The start of a smooth map: the map's own surface whole near the start is 0.4 to 1 s a build (every face in reach),
   so a second surface near the drone (`NEAR_SURFACE`) covers the dive; left, the first build at a map's load, half a
   second in (27 to 31% of the picture on the smooth Darb torus, the sky till it's in): waits on the user's choice of
@@ -173,7 +175,11 @@ build's own time and a tick on. The headset's 32 heights a second dive, frames b
 torus 4.1 to 4.9 and the Penrose monkey 2.1 to 3.4, whose builds are slow (0.3 to 2 s on an M1: the level's tiles cut,
 `lay()`).
 Left:
-- The smooth maps' slow builds, the frames' finest level a few seconds behind in their fastest dives.
+- The smooth maps' slow builds, the frames' finest level a few seconds behind in their fastest dives. Measured 15
+  December in the headset (30 s dives): the smooth Darb torus 4.3 s behind at 16 heights a second and 4.9 at 32
+  (0.32 of a level on average, at most 1), the knot 0.9 and 1.5 to 1.9, the smooth monkey 1.4 and 2.2 to 2.7, all at
+  71 to 72 frames a second; the Mac's Darb torus 0.6 to 1.3 s. The Darb torus's doesn't grow with speed: its frames'
+  builds on a smooth chart against the headset's CPU, the cost of one build the look.
 - The add-on's the same way (its early levels the soonest between: add-on 939f1b3); its dive on the Darb torus with
   frames at 36 heights a second the same as before (it never outruns the range there).
 
