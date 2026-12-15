@@ -93,6 +93,10 @@ worked out again, the giant levels' builds placed once a tick, a floor node a le
 the main thread 90%, the GPU 13 of its 13.9 ms.
 Left on the main thread: the floor's exact rung and near cuts (15%), placing its supertiles (10.6%), the frames
 (12%), the giant levels' tint answers worked out exactly (3.75%), Godot's own drawing (some 45%).
+The user's Darb torus flight of 15 December (smooth, frames; 64 frames a second, the least 27, the longest 146 ms):
+its slow seconds the floor's rung cuts, 30 to 40 a second at 5 to 10 ms each on the main thread (the ground 23 to 49
+ms of a tick), climbing to the top (n 5 to 1) and diving through n 18 to 20; the near cuts' "new" count there (5,000
+a second) is attempts, most of them levels ruled too bent to cut near, some 2 ms a second in all.
 
 ### [~] The substitution floor's changes in a slow dive
 
