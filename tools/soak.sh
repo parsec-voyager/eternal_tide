@@ -47,7 +47,7 @@ if (( ! $#flight )); then
   exit 1
 fi
 report=$(python3 $here/flight_report.py $flight[1])
-held=$(print -r -- $report | grep -m1 'held')
+held=$(print -r -- $report | grep -m1 'held (first quarter')
 yoyo=$(grep -m1 -oE 'YOYO (PASS|FAIL)[^"]*' $log)
 verdict=PASS
 [[ $held == *GROWING* || -z $held ]] && verdict=FAIL
