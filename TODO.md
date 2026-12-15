@@ -221,7 +221,7 @@ The user's go (14 December), before A1, in this order:
    test with its own arguments and compares with the last run: the Mac's in the daily suite, the headset's (xr_*) in
    the overnight one. Would have caught the spectator's errors following a pilot onto `ico_triangles`.
 2. Done (14 December): the batteries fail on the app's warnings that say a part failed; the first catch, the giant
-   levels' windows (its own item).
+   levels' windows asking for a level let go (mended the same night).
 3. A climb in the batteries: every autopilot test dives; `xr_yoyo` (a dive and a climb, with a verdict) on each map.
 4. Long flights: nothing tested runs over 2 minutes and no flight log keeps memory or node counts, so what grows
    over a 20-minute flight goes unseen (the slab was stale nodes piling up). Memory and node counts in every flight
@@ -239,14 +239,6 @@ drone's bent about the foot, their curve taken on their rim (4 to 5% of the pict
 loop 23, 0.03% before the bend; mended, 0.2 to 1.5%: what's left is the patches' reach, finer levels' speckle at the
 surface's limb drawn by the builds only).
 The maps the batteries miss: the next item.
-
-### [ ] The giant levels' windows asking for a level let go
-
-Battery 29 and 31 (14 December), the smooth Penrose monkey's flight followed at twice its speed: "the giant levels'
-windows (1 failed): Bad(\"level 102 isn't kept\")", a few times a run (levels 40 to 102). A giant level's window is
-worked out from the kept levels, and the store let that level go first; that level's window is missing that frame.
-Said as a warning till 14 December, which the batteries now fail on (`errors()`: the app's warnings that say a part
-failed).
 
 ### [ ] The daily suite flying the maps it misses
 

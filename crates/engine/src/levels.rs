@@ -294,11 +294,17 @@ impl Levels {
             None => (finest - KEPT_ASKED).max(0),
             Some(lowest) => lowest.min(finest).max(0),
         };
-        let covering = |k: i64| -> Result<bool, Stop> {
-            match self.get(k) {
-                Some(level) => self.covers(map, here, &level, center, need(k)),
-                None => Ok(false),
+        // (each level that covers held as it was looked at: the tick lets finer levels go on its own thread, and one
+        // looked up again for a parent below was gone, "level 102 isn't kept", the smooth Penrose monkey's flight
+        // followed at twice its speed, battery 29 and 31)
+        let mut covering_now: BTreeMap<i64, Arc<Kept>> = BTreeMap::new();
+        let mut covering = |k: i64| -> Result<bool, Stop> {
+            let Some(level) = self.get(k) else { return Ok(false) };
+            let covers = self.covers(map, here, &level, center, need(k))?;
+            if covers {
+                covering_now.insert(k, level);
             }
+            Ok(covers)
         };
         let mut now = Vec::new();
         for k in (0..lowest).rev() {
@@ -330,7 +336,10 @@ impl Levels {
         let mut parents = BTreeMap::new();
         for &k in &now {
             if k > 0 && !now.contains(&(k - 1)) {
-                let parent = self.level(map, here, k - 1)?.ok_or_else(|| Stop::Bad(format!("level {} isn't kept", k - 1)))?;
+                let parent = match covering_now.remove(&(k - 1)) {
+                    Some(level) => self.todays(map, here, level)?,
+                    None => self.level(map, here, k - 1)?.ok_or_else(|| Stop::Bad(format!("level {} isn't kept", k - 1)))?,
+                };
                 parents.insert(k - 1, parent);
             }
         }

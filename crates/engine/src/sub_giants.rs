@@ -206,7 +206,13 @@ pub fn build(map: &Map, lattice: &near::Mesh, levels: &Levels, here: &Here, belo
     let reach_cells = giant.plan[0].max(giant.plan[1]).max(giant.past).max(giant.reach[0].max(giant.reach[1]));
     for &(d, window, cell) in ask.windows {
         let mut made = Giant { level: Level { level: d, reach: window, faces: None, size: cell }, reaching: 0, floats: 0 };
-        let kept = levels.level(map, here, d)?.ok_or_else(|| Stop::Bad(format!("level {d} isn't kept")))?;
+        // (a level the tick let go meanwhile, on its own thread: one finer than it now wants, the drone climbed past it;
+        // its window is nothing to draw, as a level with no corner near the foot. Said as a failure, "level 68 isn't
+        // kept", the smooth Penrose monkey's flight followed at twice its speed, batteries 29 and 31)
+        let Some(kept) = levels.level(map, here, d)? else {
+            out.push(made);
+            continue;
+        };
         let mut tiles = trimmed(map, here, &world, below, &kept, foot, window)?;
         let radius = (1.5 + 1.25 * window / cell + reach_cells).ceil();
         let built = match sub_pieces::lay(map, lattice, &world, &mut tiles, foot, radius, &giant.solids, giant.posts, giant.beams) {
