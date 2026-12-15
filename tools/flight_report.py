@@ -127,6 +127,19 @@ def main():
           f"{max((r['pieces'] for r in flown if r['pieces'] is not None), default='-')}, least reach "
           f"x{min((r['reach'] for r in flown if r['reach'] is not None), default='-')}; most builds waiting "
           f"{max((r['waiting'] for r in flown if r['waiting'] is not None), default='-')}")
+    # What the app held through the flight (logged since 14 December 2026): its first quarter's median against its
+    # last's, GROWING where one rose by a fifth and by more than a little (a long flight's leak or pile-up: the slab's
+    # stale instances were found by their pictures, not their count)
+    held = [s for s in seconds[3:] if "mem_mb" in s]
+    if len(held) >= 8:
+        quarter = max(len(held) // 4, 1)
+        median = lambda values: sorted(values)[len(values) // 2]
+        parts = []
+        for key, unit, least in (("mem_mb", " MB", 50.0), ("video_mb", " MB", 50.0), ("nodes", "", 500), ("objects", "", 2000)):
+            first, last = median([h[key] for h in held[:quarter]]), median([h[key] for h in held[-quarter:]])
+            growing = last > 1.2 * first and last - first > least
+            parts.append(f"{key.split('_')[0]} {first:.0f} to {last:.0f}{unit}{' GROWING' if growing else ''}")
+        print(f"  held (first quarter's median to the last's): " + ", ".join(parts))
     if everything:
         chosen = rows
     elif around:

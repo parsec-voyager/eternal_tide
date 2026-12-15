@@ -513,6 +513,12 @@ func log_flight(delta: float) -> void:
 			# (the headset's display's rate this second: it has gone from 72 to 90 Hz by itself on a table)
 			"hz": xr.refresh if xr != null else DisplayServer.screen_get_refresh_rate(),
 			"prims_most": flight_prims, "draws_most": flight_draws,
+			# (what the app holds: memory, nodes, objects and the renderer's video memory, for what grows over a long
+			# flight; nothing tested ran past 2 minutes nor kept these till 14 December 2026)
+			"mem_mb": Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0,
+			"nodes": int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)),
+			"objects": int(Performance.get_monitor(Performance.OBJECT_COUNT)),
+			"video_mb": Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0,
 			"worst": flight_worst_cost,
 			"stats": String(map.stats()) if map.has_method("stats") else ""}) + "\n")
 		flight_log.flush()

@@ -224,9 +224,10 @@ The user's go (14 December), before A1, in this order:
    levels' windows asking for a level let go (mended the same night).
 3. Done on the Mac (14 December): `tools/mac_battery.sh`'s yoyo, `xr_yoyo` on each map (three dives and climbs back,
    YOYO PASS/FAIL), its flight log moved into its folder. The headset battery's the same, left.
-4. Long flights: nothing tested runs over 2 minutes and no flight log keeps memory or node counts, so what grows
-   over a 20-minute flight goes unseen (the slab was stale nodes piling up). Memory and node counts in every flight
-   log; a 15-minute dive-and-climb overnight that fails if they keep growing.
+4. Done (14 December): every flight log keeps the app's memory, video memory, nodes and objects each second, and
+   `tools/flight_report.py` says their first quarter's median against their last's (GROWING past a fifth);
+   `tools/soak.sh <out> <map> <minutes> [mac|quest]` flies dives and climbs that long, SOAK PASS or FAIL. Left: a
+   15-minute soak in the overnight suite.
 5. Right, not only steady: a floor drawn wrong but steadily passes every change test (the near cuts 10,000 heights
    off till loop 24). The build-free floor's pictures against the built floor's (`--built-floor`) at held moments of
    the user's flights (`--replay-hold`), the share of pixels apart.
