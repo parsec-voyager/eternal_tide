@@ -279,6 +279,12 @@ functions, `Frames::tick()` 655: every regression of 14 December lived in pieces
 exact place, the frames' early levels), and A1 adds to the same paths. Each part its own state and tick: the plain
 surface (whole and near), the floor (the cells' patches, the substitution's supertiles and near cuts), the frames,
 the flight and its following. No change to what's drawn or flown: the battery the same to the bit before and after.
+Under way (15 December): the plain surfaces done (`plain.rs`'s PlainSurfaces, 6706968: held pictures the same to the
+pixel). Left: the floor, lines 1532 to 1988 of the tick (the substitution view, the cells' patches, the supertiles and
+near cuts, the stats note, the levels' order and placing) with its state (floor, patches, sub_patches, nodes,
+uploads, built_from, patched, placed, wanted_note), into a Floor of its own; the point below (1409 to 1531) after.
+The frames (frames.rs) and the flight (fly_frame(), follow_state()) have their own already. Proof each time: held
+pictures before and after (`tools/floor_truth.sh`'s way: the replay held, the picture compared to the pixel).
 
 #### [ ] 1. Nothing behind the body or past the fog drawn, at any level
 
