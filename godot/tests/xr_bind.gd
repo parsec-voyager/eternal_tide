@@ -345,6 +345,19 @@ func run() -> void:
 		print("XR BIND DONE")
 		get_tree().quit()
 		return
+	# (--aa: the headset's antialiasing alone, off, 2x and 4x: what each costs the GPU, A1 step 5)
+	if "--aa" in main.Args.user():
+		var view := get_viewport()
+		var before := view.msaa_3d
+		for level in [[Viewport.MSAA_DISABLED, "off"], [Viewport.MSAA_2X, "2x"], [Viewport.MSAA_4X, "4x"], [Viewport.MSAA_DISABLED, "off again"]]:
+			view.msaa_3d = level[0]
+			await segment("antialiasing %s" % level[1])
+			print("XR SHOT aa_%s" % level[1].replace(" ", "_"))
+			await wait(2.0)
+		view.msaa_3d = before
+		print("XR BIND DONE")
+		get_tree().quit()
+		return
 	# (--pixels: the pieces' pixels and their order alone)
 	if "--pixels" in main.Args.user():
 		rewrite("half")

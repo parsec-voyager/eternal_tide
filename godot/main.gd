@@ -298,6 +298,9 @@ func app_changed(id: String, value: Variant) -> void:
 		"quest_foveation":
 			if xr != null:
 				xr.foveate()
+		"quest_antialiasing":
+			if xr != null:
+				xr.antialias()
 
 
 ## The map at path flown from its start, in place of the one before
@@ -473,7 +476,7 @@ func log_flight(delta: float) -> void:
 	# (the header with the first frame: the headset's side is up by then, and says its display's rate)
 	if flight_header != "":
 		var settings := {}
-		for id in ["detail", "pieces_most", "far_arches", "view_reach", "whole_levels", "quest_foveation", "fog"]:
+		for id in ["detail", "pieces_most", "far_arches", "view_reach", "whole_levels", "quest_foveation", "quest_antialiasing", "fog"]:
 			settings[id] = ui.app(id)
 		flight_log.store_string(JSON.stringify({"h": {"map": map_path.get_file(), "when": flight_header, "headset": xr != null,
 			"device": OS.get_model_name(), "app": settings,

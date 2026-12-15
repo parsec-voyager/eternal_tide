@@ -258,6 +258,7 @@ func start(owner_main) -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	get_viewport().use_xr = true
 	foveate()
+	antialias()
 	perform()
 	var openxr := XRServer.find_interface("OpenXR")
 	if openxr != null and not openxr.session_begun.is_connected(perform):
@@ -840,6 +841,14 @@ func foveate() -> void:
 	var level := maxi(["off", "low", "medium", "high"].find(String(main.ui.app("quest_foveation"))), 0)
 	get_viewport().vrs_mode = Viewport.VRS_XR if level > 0 else Viewport.VRS_DISABLED
 	XRServer.find_interface("OpenXR").foveation_level = level
+
+
+## The headset's antialiasing as the panel has it (Antialiasing: off, 2x, 4x): the map's picture multisampled, its
+## far thin lines' stairs and shimmer smoothed (each eye 2064 x 2208, some 25 pixels a degree; A1 step 5). The HUD
+## and the panel are the compositor's layers, drawn sharp already.
+func antialias() -> void:
+	var level := maxi(["off", "2x", "4x"].find(String(main.ui.app("quest_antialiasing"))), 0)
+	get_viewport().msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][level]
 
 
 # ----- the HUD -----
