@@ -21,9 +21,9 @@ use crate::chart::{Nearest, V3};
 use crate::numbers::{Q5, int_float, integer_ratio, quotient};
 use crate::hash::Map;
 use crate::patch;
-use dashu::base::BitTest;
+use dashu::base::{BitTest, UnsignedAbs};
 use dashu::integer::IBig;
-use dashu::rational::RBig;
+use dashu::rational::{RBig, Relaxed};
 use std::collections::BTreeMap;
 use std::sync::{Arc, RwLock};
 
@@ -1106,6 +1106,57 @@ impl Number for RBig {
         }
         let under = RBig::from(&patch.d * qs.pow(n - 1) * qt.pow(n - 1));
         total.map(|x| RBig::from(x) / &under)
+    }
+}
+
+/// Fractions never brought to lowest terms (dashu's Relaxed): a point wanted only as a float of its difference from
+/// another, a plain surface's corner deep down (below.rs's offset_at()). In lowest terms each corner's last division
+/// and its difference from the anchor were GCDs of numbers hundreds of digits long: the two surface builders 97% of
+/// a core each in a fast dive on the smooth Darb torus, 15 December 2026, beside the frames' builder on the
+/// headset's three cores. The same value, so the same float.
+impl Number for Relaxed {
+    fn of(r: &RBig) -> Relaxed {
+        r.clone().relax()
+    }
+    fn plus(&self, y: &Relaxed) -> Relaxed {
+        self + y
+    }
+    fn minus(&self, y: &Relaxed) -> Relaxed {
+        self - y
+    }
+    fn times(&self, k: &RBig) -> Relaxed {
+        self * k.clone().relax()
+    }
+    fn product(&self, y: &Relaxed) -> Relaxed {
+        self * y
+    }
+    fn less(&self, y: &Relaxed) -> bool {
+        self < y
+    }
+    fn den_bits(&self) -> usize {
+        self.denominator().bit_len()
+    }
+    fn value(patch: &ExactPatch, n: usize, s: &Relaxed, t: &Relaxed) -> [Relaxed; 3] {
+        let part = |x: &Relaxed| (x.numerator().clone(), IBig::from(x.denominator().clone()));
+        let ((ps, qs), (pt, qt)) = (part(s), part(t));
+        let sp = level_powers(&ps, &qs, n, IBig::ONE, |a, b| a * b, |a, k| a * k);
+        let tp = level_powers(&pt, &qt, n, IBig::ONE, |a, b| a * b, |a, k| a * k);
+        let mut total = [IBig::ZERO, IBig::ZERO, IBig::ZERO];
+        for a in 0..n {
+            for b in 0..n {
+                let cell = &patch.c[(a * n + b) * 3..(a * n + b) * 3 + 3];
+                if cell.iter().all(|c| *c == IBig::ZERO) {
+                    continue;
+                }
+                let power = &sp[a] * &tp[b];
+                for k in 0..3 {
+                    total[k] += &power * &cell[k];
+                }
+            }
+        }
+        let under = &patch.d * qs.pow(n - 1) * qt.pow(n - 1);
+        let (sign, under) = (under.signum(), under.unsigned_abs());
+        total.map(|x| Relaxed::from_parts(x * &sign, under.clone()))
     }
 }
 

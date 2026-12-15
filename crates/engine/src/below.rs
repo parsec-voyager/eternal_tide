@@ -15,9 +15,9 @@ use crate::mesh::{Key, Mesh};
 use crate::numbers::{ExactPoint, int_float, quotient};
 use crate::patch;
 use crate::smooth::{self, Stop};
-use dashu::base::{BitTest, Gcd};
+use dashu::base::{BitTest, Gcd, UnsignedAbs};
 use dashu::integer::IBig;
-use dashu::rational::RBig;
+use dashu::rational::{RBig, Relaxed};
 use std::sync::{Mutex, OnceLock};
 
 /// The walk crosses at most this many faces (the add-on's surface.WALK_HOPS)
@@ -602,8 +602,25 @@ impl World {
         if let Some(found) = self.offsets.lock().unwrap().get(&key) {
             return Ok(*found);
         }
-        let point = Self::exact(chart, f, i, j, m)?;
-        let found = self.offset_of(&point, self.anchor(chart)?)?;
+        let found = match chart {
+            // (in fractions never brought to lowest terms: only the float of its difference from the anchor's is
+            // wanted, and lowest terms were most of a surface build deep down: smooth.rs's Relaxed)
+            Chart::Smooth(smooth) => {
+                let Exact::Fractions(anchor) = self.anchor(chart)? else { return bad("an anchor of another chart") };
+                let den = m.unsigned_abs();
+                let (u, v) = (Relaxed::from_parts(i.clone() * m.signum(), den.clone()), Relaxed::from_parts(j.clone() * m.signum(), den));
+                let point = smooth.exact_point(f, &u, &v)?;
+                let n = Relaxed::from_parts(self.n.clone(), dashu::integer::UBig::ONE);
+                [0, 1, 2].map(|k| {
+                    let x = (&point[k] - anchor[k].clone().relax()) * &n;
+                    quotient(x.numerator(), &IBig::from(x.denominator().clone()))
+                })
+            }
+            _ => {
+                let point = Self::exact(chart, f, i, j, m)?;
+                self.offset_of(&point, self.anchor(chart)?)?
+            }
+        };
         let mut offsets = self.offsets.lock().unwrap();
         if offsets.len() >= OFFSETS_KEPT {
             offsets.clear();

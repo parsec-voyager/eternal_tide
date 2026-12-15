@@ -436,6 +436,9 @@ pub struct ErSurfaceMap {
     /// How many times the whole surface and the near one have been swapped for a new build (the stats line: a
     /// picture's change in the frame one lands)
     swaps: [u64; 2],
+    /// When the whole surface and the near one were last asked for
+    surface_asked: Option<std::time::Instant>,
+    near_asked: Option<std::time::Instant>,
     /// The giant level the plain surfaces take their color from this frame, and whether its strip or which paint
     /// (the stats line)
     tint_shown: Option<(i64, (bool, i64))>,
@@ -522,6 +525,8 @@ impl INode3D for ErSurfaceMap {
             near_base: None,
             near_builder: None,
             swaps: [0; 2],
+            surface_asked: None,
+            near_asked: None,
             tint_shown: None,
             push_share: PUSH_SHARE,
             frames_whole: 1,
@@ -2105,8 +2110,12 @@ impl ErSurfaceMap {
                 || 2.0 * clip_end > reach
                 || reach > 10.0 * SURFACE_REACH * clip_end
         });
-        // (not while the last build is still being uploaded: it would be asked for again)
-        if stale && self.surface_pending.is_none() {
+        // (not while the last build is still being uploaded: it would be asked for again; nor sooner than
+        // --surface-every=<s> after the last ask, a test's: what the builders' cores cost the rest)
+        let every = surface_every();
+        let rested = self.surface_asked.is_none_or(|at| at.elapsed().as_secs_f64() >= every);
+        if stale && self.surface_pending.is_none() && rested {
+            self.surface_asked = Some(std::time::Instant::now());
             let builder = self.surface_builder.get_or_insert_with(SurfaceBuilder::new);
             builder.ask(SurfaceJob {
                 map: map.clone(),
@@ -2144,7 +2153,9 @@ impl ErSurfaceMap {
                     || reach > 2.0 * near_reach
                     || 2.0 * reach < near_reach
             });
-            if stale {
+            let rested = self.near_asked.is_none_or(|at| at.elapsed().as_secs_f64() >= surface_every());
+            if stale && rested {
+                self.near_asked = Some(std::time::Instant::now());
                 self.near_builder.get_or_insert_with(SurfaceBuilder::new).ask(SurfaceJob {
                     map: map.clone(),
                     world: world.clone(),
@@ -2855,6 +2866,12 @@ pub(crate) fn placeable(values: &[f32]) -> bool {
         HIDDEN[0].fetch_add(1, Relaxed);
     }
     false
+}
+
+/// The least time between two asks of a plain surface's builder (--surface-every=<s>, a test's; 0 by default)
+fn surface_every() -> f64 {
+    static EVERY: std::sync::OnceLock<f64> = std::sync::OnceLock::new();
+    *EVERY.get_or_init(|| user_args().iter().find_map(|a| a.strip_prefix("--surface-every=").and_then(|v| v.parse().ok())).unwrap_or(0.0))
 }
 
 /// A panic's message (a build caught panicking on a worker thread: said as its error, the thread going on)

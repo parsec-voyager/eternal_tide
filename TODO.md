@@ -181,7 +181,12 @@ Left:
   December in the headset (30 s dives): the smooth Darb torus 4.3 s behind at 16 heights a second and 4.9 at 32
   (0.32 of a level on average, at most 1), the knot 0.9 and 1.5 to 1.9, the smooth monkey 1.4 and 2.2 to 2.7, all at
   71 to 72 frames a second; the Mac's Darb torus 0.6 to 1.3 s. The Darb torus's doesn't grow with speed: its frames'
-  builds on a smooth chart against the headset's CPU, the cost of one build the look.
+  builds on a smooth chart against the headset's CPU, the cost of one build the look. Profiled (15 December, macOS
+  `sample` through the Mac's fast dive): the frames' level builder 91% busy, nearly all of it laying pieces
+  (`sub_pieces::lay`: `near::pieces_near`, `near::finish`, `near::distinct`, the chart's points); the plain surfaces'
+  two builders were 97% busy each besides, in exact corners' GCDs, now without them (Relaxed fractions: their builds
+  some 40% quicker) but as busy (a fast dive outdates each as it lands). Their asks spaced a second apart
+  (`--surface-every=1`) took the headset's lag from 3.8 to 4.3 s to 2.7 to 3.1: the laying is the cost to cut.
 - The add-on's the same way (its early levels the soonest between: add-on 939f1b3); its dive on the Darb torus with
   frames at 36 heights a second the same as before (it never outruns the range there).
 
