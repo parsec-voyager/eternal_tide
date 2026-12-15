@@ -44,6 +44,45 @@ pub fn hide_app() {
     }
 }
 
+/// The application never made the front one (macOS; nothing elsewhere): NSApplication's `activateIgnoringOtherApps:`
+/// and `activate` made to do nothing, before Godot calls them as it starts. Hidden after (hide_app()), a test's window
+/// was still the front one for some 0.3 s, long enough to take the user's typing and the focus from their windows: a
+/// space typed then was the test's click, the map deselected with its default config, auto scale off, a test drone
+/// that never shrank (four times in three batteries, 14 and 15 December 2026). A test's runs only (is_test()), at the
+/// extension's first stage, on Godot's main thread.
+pub fn keep_in_back() {
+    #[cfg(target_os = "macos")]
+    {
+        use std::ffi::{c_char, c_void};
+        #[link(name = "objc")]
+        unsafe extern "C" {
+            fn objc_getClass(name: *const c_char) -> *mut c_void;
+            fn sel_registerName(name: *const c_char) -> *mut c_void;
+            fn class_getInstanceMethod(class: *mut c_void, selector: *mut c_void) -> *mut c_void;
+            fn method_setImplementation(method: *mut c_void, imp: *mut c_void) -> *mut c_void;
+        }
+        extern "C" fn stay(_this: *mut c_void, _cmd: *mut c_void, _others: u8) {}
+        extern "C" fn stay_put(_this: *mut c_void, _cmd: *mut c_void) {}
+        // SAFETY: the Objective-C runtime's own calls: an instance method's implementation swapped for a function of
+        // its own signature (self, _cmd and its one BOOL, or none), which does nothing; a method the class hasn't
+        // (activate before macOS 14) is left alone
+        unsafe {
+            let class = objc_getClass(c"NSApplication".as_ptr());
+            if class.is_null() {
+                return;
+            }
+            let swaps: [(&std::ffi::CStr, *mut c_void); 2] =
+                [(c"activateIgnoringOtherApps:", stay as *mut c_void), (c"activate", stay_put as *mut c_void)];
+            for (name, imp) in swaps {
+                let method = class_getInstanceMethod(class, sel_registerName(name.as_ptr()));
+                if !method.is_null() {
+                    method_setImplementation(method, imp);
+                }
+            }
+        }
+    }
+}
+
 /// For main.gd: `ErWindow.hide_app()`
 #[derive(GodotClass)]
 #[class(base = Object, no_init)]

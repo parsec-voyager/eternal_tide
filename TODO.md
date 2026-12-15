@@ -127,24 +127,6 @@ Left:
 - Built only (`--built-floor`), 1 change of 11% in 3 dives: the floor color to a coarse level's red as the coarsest
   level was let go.
 
-### [ ] A test drone not shrinking as it dives (2 of 49 runs)
-
-Seen 12 December in `tools/mac_battery.sh` (`plane_penrose_frames`' floor dive, `torus_penrose_frames`' faster
-dive): from the first frame the drone's scale never followed its height, only doubled at each loop (0.8, 1.6, 3.2,
-6.4), so the sight grew with it, the floor's plain level stood still while its finest went on (all of 0 to 613
-drawn as supertiles, two billion triangles) and the Mac's GPU timed out. Not in 10 runs of the same tests since,
-nor in the batteries before (some 100 runs); no window brought forward, no link. What it looks like: the map not
-selected (auto scale measures to it) or auto scale off at the start, a race. The stats line says both now
-("selected true, auto scale on"), so the next run it happens in explains itself. It did (battery 31, 14 December:
-`darb_torus`' floor dive; and battery 29's `knot_smooth` loops, the "drone grown to 1.3e11" below): "selected false,
-auto scale off" from the first frame to the last, the drone 13.6 to 8e55 till Godot's camera planes failed (728
-errors, which now fail the battery). Both say the scene's flight (`scene.rs`'s `flight`) was an error all through:
-the stats line's auto scale is off when it isn't Ok, and fly_frame() selects nothing and flies nothing then. So the
-map's settings never made a flight: `derive()`'s "none exported" (no settings given) or `flight_of()` refusing
-them. The run's tests before and after on the same map started fine. Next: say the flight's error on the stats line
-and in the log once, and where the settings come in at a map's start (main.gd giving the profile's settings to the
-map) against the map's own start.
-
 ### [ ] A rare 0.3 s stall in `monkey_smooth`'s dive
 
 A 0.3 to 0.4 s stall in `monkey_smooth`'s autopilot dive, some 21 to 25 s in: 2 of 18 runs on 10 December

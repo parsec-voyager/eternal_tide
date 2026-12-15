@@ -67,6 +67,11 @@ unsafe impl ExtensionLibrary for EternalReturn {
             // SAFETY: Godot's main thread at its first stage: no thread reads the environment yet
             unsafe { std::env::set_var("SDL_JOYSTICK_MFI", "0") };
         }
+        // A test flight's application never made the front one (window.rs's keep_in_back(): before Godot activates
+        // itself as it starts)
+        if stage == InitStage::Core && window::is_test() {
+            window::keep_in_back();
+        }
         // A test flight's window out of the way as early as an extension can (window.rs; main.gd hides it again once
         // the application has finished coming to the front)
         if stage == InitStage::Scene && window::is_test() {
