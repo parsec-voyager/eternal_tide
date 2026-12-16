@@ -315,7 +315,7 @@ floor dives (tools/floor_repeat.sh) after.
 
 Status, 16 December midday (the user: "keep working on the rest of a1 until you finish or i stop you"): steps 1 and 2
 folded into 4 (no gain on their own); step 4 (a) in (Piece Size, the headset's ceiling and reach cap), (b) and (d) need
-nothing now, (c) only if the GPU asks; step 5's setting in (the default waits on the user's eye); 4b and 3 open. Of
+nothing now, (c) only if the GPU asks; step 5's setting in (the default waits on the user's eye); 4b and 3 open (3 folded since, below). Of
 the folded items: the Darb stalls (rung cuts from placed children: worst second 27 to 69 frames a second in the
 headset), the substitution floor's exact arithmetic (the Penrose plane's tick 14.5 to 11.8 ms, its dive 36 to 41
 frames a second), the frames builder (normals, corners' bookkeeping: a level's lay-out ~2x quicker). Left for 72 every-
@@ -327,6 +327,11 @@ off, 18.0 at 2x; the eye pass at 4x: frames binning 4.9 and render 4.0, floor bi
 ~2, the compositor's turns 2 to 3 ms in a frame that long). Done since: Plainer Far Arches by the eye's height
 (b01bbbb: in the headset it had drawn no beam plainer at all; the frames' triangles -8%), the point below's place
 from one exact anchor (8b99a98: below_at 13.6% of the floor's tick to 0.7%).
+Step 3 folded (16 December, measured): the substitution floor already draws each supertile outlined only within the
+outlines' reach of the drone and its cores alone past it (as the cells floor does a cell); in the headset the
+floor's render held at 4.5 to 6.1 ms whatever its triangles (draw order, no discard, no fog, no parts, only the
+finest 20 or 8 levels drawn), its binning 2.1 ms, the coarse levels' some 1 ms of it: a plainer mesh than the cores
+for far supertiles could win under 1 ms, for a mesh of its own and the picture's risk. Not now.
 
 Waits on the user's word. The rule (the user, 12 December): no frames outside the view drawn, wherever not drawing
 them makes it faster. In order, each measured in the headset before the next (the steps below).
@@ -350,19 +355,6 @@ split where its parts held their own state, plain.rs and Patches::decide(), 741 
 parts share some 15 of its locals, so split ahead of need each would take them all as arguments). Step 1's culling in
 `instances()`/`write()`, step 4's reach and budget out of the tick's asks. Proof of a move with nothing meant to
 change: held pictures before and after and the loops test on a cells map and a smooth one (test-gaps).
-
-#### [ ] 3. The floor's far levels cheaper
-
-The floor's far levels cheaper: a substitution map's supertiles (option B) can take a plainer mesh where
-they're far, chosen per supertile as outlined or not is now.
-
-Measured first (16 December, the Penrose plane's fast dive in the headset at 4x, ovrgpuprofiler's render-stage trace,
-`tests/xr_loops.gd --light --only=floor`): the floor's eye pass is binning 2.1 ms (its triangles) and render 4.8 ms
-(its pixels). The render held at 4.5 to 6.1 ms whatever was tried: the levels drawn nearest first (render_priority;
-Godot's depth is reversed, a push moves a level back), no discard in the shader, no fog, no parts (split 0: 503k to
-448k triangles), only the finest 20 or 8 levels drawn (0.37M, 0.14M triangles). Binning went with the triangles:
-2.1, 1.7, 0.9 ms. So this step can win at most about 1 ms on the plane (the far supertiles' share of the binning);
-the floor's render is the cost of covering half the view at 4x, not its levels or shader.
 
 #### [ ] 4. One rule for every level
 
