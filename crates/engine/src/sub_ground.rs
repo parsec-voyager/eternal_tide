@@ -247,7 +247,25 @@ pub fn cut_rung_keeping(map: &levels::Map, here: &Here, parent: &Kept, window: f
 pub fn cut_rung_placed(map: &levels::Map, here: &Here, parent: &Kept, whole: Kept, places: &[V3], window: f64, foot: V3) -> Result<Rung, Stop> {
     let world = keep::World::of(here.world, map.chart, here.levels)?;
     let mut level = whole;
-    level.keep_near_placing(map.rule, map.chart, map.faces, &world, &BTreeMap::new(), window, foot, Some(places))?;
+    // (first the tiles keep_near() would keep by its own test, the same sums: the rest of what it does, its tiles
+    // checked, its faces' sides worked out and sorted, is then a few hundred tiles' work, not ~29,000's)
+    let frames = &map.faces.frames;
+    let tiles = Arc::clone(&level.tiles);
+    let near: Vec<usize> = (0..tiles.face.len())
+        .filter(|&t| {
+            let p = places[t];
+            let off = ((p[0] - foot[0]) * (p[0] - foot[0]) + (p[1] - foot[1]) * (p[1] - foot[1]) + (p[2] - foot[2]) * (p[2] - foot[2])).sqrt();
+            let reach = map.rule.radii[tiles.kind[t] as usize] * level.scale * frames.sigma_hi[tiles.face[t] as usize];
+            off - reach <= window
+        })
+        .collect();
+    let given: Vec<V3> = if near.is_empty() {
+        places.to_vec()
+    } else {
+        level.take(&near).map_err(|error| Stop::Bad(error.0))?;
+        near.iter().map(|&t| places[t]).collect()
+    };
+    level.keep_near_placing(map.rule, map.chart, map.faces, &world, &BTreeMap::new(), window, foot, Some(&given))?;
     within_parent(parent, &mut level, foot);
     rung_of(map, here, level)
 }
