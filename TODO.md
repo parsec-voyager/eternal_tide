@@ -348,6 +348,13 @@ coarse patches (cells of a million to 170 million units, 12 cells out) were cut 
 (the map's usual 0.3 to 0.5). Each cell's parts by its own distance from the eye, as the near cuts already are: the
 floor's side of step 4's detail by size on the screen.
 
+Tried 15 December (b33089a, reverted): every cell past 2 cells from the lattice point drawn whole: the pushed-lens
+knot's patch triangles 6.7 to 1.0 million, the held pictures the same, but the loops test on the triangles monkey
+showed a coarse level's gold bar over the whole view for a frame (one run in three): the parts also carry the bend
+(the shader bends at their corners; a whole bar over a coarse cell is the chord, off the curved surface by curve x
+cell^2 / 8, past the layers' push). The rule wants each cell's parts by its distance from the eye AND by the bend:
+part^2 x |curve| / 8 under the push between layers at that distance (the patch's curve_xx/xy/yy, in its units).
+
 #### [ ] 5. Antialiasing in the headset
 
 The setting is in (4984995: Antialiasing off, 2x, 4x under Performance, off by default; tests/xr_bind.gd --aa
