@@ -176,6 +176,39 @@ fn distinct<K: Ord + Clone + std::hash::Hash>(keys: &[K]) -> (Vec<usize>, Vec<us
     (number, first)
 }
 
+/// Each key's first row's number among the first rows (in the order they come), and the first rows
+fn first_seen<K: Eq + Clone + std::hash::Hash>(keys: &[K]) -> (Vec<usize>, Vec<usize>) {
+    let mut first: Map<K, usize> = map_with(keys.len());
+    let mut own = Vec::new();
+    let copy_of = keys
+        .iter()
+        .enumerate()
+        .map(|(c, key)| {
+            *first.entry(key.clone()).or_insert_with(|| {
+                own.push(c);
+                own.len() - 1
+            })
+        })
+        .collect();
+    (copy_of, own)
+}
+
+/// The corners' keys (a face group, a ring element) each packed in a u128 in the same order (the group's 16 bits, then
+/// each coordinate's 28, offset), where they all fit: distinct() of them gives what it gives of the keys, its map a
+/// third the size (a 300,000-copy level's corners 12 to 6.6 ms on the Mac: a smooth Darb torus level's lay-out was a
+/// third its map of the 40-byte keys, 16 December 2026). None where any doesn't fit.
+fn packed_corners(keys: &[(i64, [i64; 4])]) -> Option<Vec<u128>> {
+    const HALF: i64 = 1 << 27;
+    keys.iter()
+        .map(|&(group, z)| {
+            if !(0..1 << 16).contains(&group) || z.iter().any(|&v| !(-HALF..HALF).contains(&v)) {
+                return None;
+            }
+            Some(z.iter().fold(group as u128, |packed, &v| (packed << 28) | (v + HALF) as u128))
+        })
+        .collect()
+}
+
 /// Each (corner, face) of the `held` copies once, its first copy (an index into held), in (corner, face) order:
 /// distinct()'s firsts for those keys, made by the corners' numbers (0..count) in buckets, each corner's few faces
 /// sorted. distinct()'s map and sort of all of them were most of a smooth map's level lay-out (finish() 21 to 30 ms a
@@ -287,16 +320,12 @@ impl Copies {
         // A corner is three or four tiles' copies of one ring point from one face's root, so one place and one
         // normal: each worked out once, for the first of its copies (every copy's own were three times the chart's
         // work, a smooth chart's tree walks the most of it), and handed to them all
-        let mut first: Map<(i64, [i64; 4]), usize> = map_with(face.len());
-        let mut own = Vec::new();
-        let copy_of: Vec<usize> = (0..face.len())
-            .map(|c| {
-                *first.entry((face[c], rel[c])).or_insert_with(|| {
-                    own.push(c);
-                    own.len() - 1
-                })
-            })
-            .collect();
+        // (by the keys packed where they fit: packed_corners())
+        let keys: Vec<(i64, [i64; 4])> = (0..face.len()).map(|c| (face[c], rel[c])).collect();
+        let (copy_of, own) = match packed_corners(&keys) {
+            Some(packed) => first_seen(&packed),
+            None => first_seen(&keys),
+        };
         // Their places, and normals at their (u, v), kept on their faces (a smooth chart's moved off its
         // extraordinary corners), each from the chart in one walk
         let own_face: Vec<i64> = own.iter().map(|&c| face[c]).collect();
@@ -703,7 +732,10 @@ fn pieces_near(rule: &Rule, frames: &Frames, mesh: &Girih, level: &Level, source
     let group = |c: usize| mesh.group[copies.face[c] as usize];
     let real_copies: Vec<usize> = (0..total).filter(|&c| real[c]).collect();
     let corner_keys: Vec<(i64, [i64; 4])> = real_copies.iter().map(|&c| (group(c), keys[c])).collect();
-    let (number, first) = distinct(&corner_keys);
+    let (number, first) = match packed_corners(&corner_keys) {
+        Some(packed) => distinct(&packed),
+        None => distinct(&corner_keys),
+    };
     let mut count = first.len();
     let mut corner_of = vec![-1i64; total];
     let mut of_corner: Vec<Vec<usize>> = vec![Vec::new(); count];
@@ -968,4 +1000,38 @@ pub fn lattice_given(
         Mesh::Girih(mesh) => pieces_near(rule, frames, mesh, level, &source, rows),
     }
     .map_err(bad_of)
+}
+
+#[cfg(test)]
+mod packed_tests {
+    use super::*;
+
+    /// distinct() of the corners' keys packed (packed_corners()) gives what it gives of the keys themselves: random
+    /// keys, the packing's edge values among them, each seen a few times
+    #[test]
+    fn packed_corners_number_as_the_keys_do() {
+        let mut seed = 5u64;
+        let mut next = |m: i64| {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            ((seed >> 20) as i64).rem_euclid(m)
+        };
+        let edge = [-(1i64 << 27), (1 << 27) - 1, -1, 0, 1];
+        let corners: Vec<(i64, [i64; 4])> = (0..8_000)
+            .map(|k| {
+                let mut z = [0i64; 4].map(|_| next(1 << 28) - (1 << 27));
+                if k % 7 == 0 {
+                    z[k % 4] = edge[k % edge.len()];
+                }
+                (if k % 11 == 0 { 65_535 } else { next(40) }, z)
+            })
+            .collect();
+        let keys: Vec<(i64, [i64; 4])> = (0..30_000).map(|_| corners[next(8_000) as usize]).collect();
+        let packed = packed_corners(&keys).expect("in range");
+        assert_eq!(distinct(&keys), distinct(&packed));
+        assert_eq!(first_seen(&keys), first_seen(&packed));
+        // (out of range: none)
+        assert!(packed_corners(&[(0, [1 << 27, 0, 0, 0])]).is_none());
+        assert!(packed_corners(&[(65_536, [0, 0, 0, 0])]).is_none());
+        assert!(packed_corners(&[(-1, [0, 0, 0, 0])]).is_none());
+    }
 }
