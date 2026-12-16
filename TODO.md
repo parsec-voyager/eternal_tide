@@ -301,17 +301,18 @@ parts share some 15 of its locals, so split ahead of need each would take them a
 `instances()`/`write()`, step 4's reach and budget out of the tick's asks. Proof of a move with nothing meant to
 change: held pictures before and after and the loops test on a cells map and a smooth one (test-gaps).
 
-#### [ ] 2. The farthest pieces as boxes
-
-The farthest pieces as boxes (some 85 triangles a piece now, 12 then), held to the same picture by
-comparing the two.
-
 #### [ ] 3. The floor's far levels cheaper
 
 The floor's far levels cheaper: a substitution map's supertiles (option B) can take a plainer mesh where
 they're far, chosen per supertile as outlined or not is now.
 
 #### [ ] 4. One rule for every level
+
+Step 2 folded in too (15 December): with Plainer Far Arches on, at held moments of the user's flights (the Penrose
+monkey's start, the strapwork torus, the smooth Darb torus), 0 to 12% of posts and 0 to 1% of beams were at their
+coarsest solid (some 85 triangles): under the 14-pixel limit the pieces are near, and a box (12 triangles, a bigger
+error) would be chosen less still. Boxes pay once this step draws pieces out to a distance by their size: then the
+box (or nothing) for a piece of a pixel or so, chosen as the solids' levels of detail are (Detail's error).
 
 Step 1 folded in here (15 December): past the fog nothing much is drawn already (things fade under a 255th of
 their light at ~1.94 fog distances, the view ends at the clip end, 2.17); behind the body, Godot's occlusion culling
