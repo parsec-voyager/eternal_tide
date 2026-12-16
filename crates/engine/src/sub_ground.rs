@@ -449,7 +449,12 @@ fn grown_less(p: &Q5, grow: &Q5, q: &Q5) -> f64 {
     let five = Relaxed::from_parts(IBig::from(5u8), dashu::integer::UBig::ONE);
     let a = &pa * &ga + &five * &pb * &gb - r(&q.a);
     let b = &pb * &ga + &pa * &gb - r(&q.b);
-    Q5::new(a.canonicalize(), b.canonicalize()).float()
+    // (the float of a + b sqrt 5 from the fractions as they are: sqrt_quotient() is good to 2^-64 of the value however
+    // it's written, so it's the float of the lowest terms but where the value is within that of halfway between two
+    // floats; bringing them to lowest terms, a gcd of numbers a few thousand bits long each, was most of this)
+    let (an, ad) = (a.numerator(), IBig::from(a.denominator().clone()));
+    let (bn, bd) = (b.numerator(), IBig::from(b.denominator().clone()));
+    crate::numbers::sqrt_quotient(&(an * &bd), &(bn * &ad), 5, &(&ad * &bd), 64)
 }
 
 /// The point below as its own face sees it, exactly, for [`below_at`]: its (u, v), the search's lattice point and its
@@ -1048,7 +1053,7 @@ mod grown_tests {
     use crate::numbers::q_phi;
 
     /// grown_less() against Q5's own mul() and sub() and float(): the same float, bit for bit, for fractions of every
-    /// size (the point below as a face sees it, LAMBDA^d of every sign and depth, a root's place)
+    /// size (the point below as a face sees it, LAMBDA^d of every sign and depth, a root's place): 800 of them
     #[test]
     fn grown_less_is_q5s_own() {
         let mut seed = 12345u64;
@@ -1060,7 +1065,7 @@ mod grown_tests {
             }
             if seed & 1 == 1 { -x } else { x }
         };
-        for d in [-700i64, -100, -3, 0, 2, 50, 300, 900] {
+        for d in [-700i64, -100, -3, 0, 2, 50, 300, 900].into_iter().cycle().take(8 * 25) {
             let grow = q_phi(d);
             for bits in [8u32, 64, 400, 1500] {
                 let frac = |n: IBig, den: IBig| {
