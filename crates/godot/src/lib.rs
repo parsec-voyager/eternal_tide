@@ -327,8 +327,10 @@ pub struct ErSurfaceMap {
     /// The host's Pieces Most (main.gd's, the panel's: thousands of pieces at Detail 100%, 0 none): the frames' budget;
     /// and the pixels a coarser solid of theirs may be off by (Plainer Far Arches, a test's --frames-lod; 0: in full)
     pieces_most: f64,
-    /// The frames' Piece Size, pixels of a headset's eye (set_piece_px())
+    /// The frames' Piece Size, pixels of a headset's eye (set_piece_px()), and the furthest a level is built, cells
+    /// (set_frames_reach_most(): the device's)
     piece_px: f64,
+    reach_most: f64,
     frames_lod: f64,
     /// The drone as the core flies it (its place is the camera's)
     drone: Drone,
@@ -421,6 +423,7 @@ impl INode3D for ErSurfaceMap {
             view_reach: false,
             pieces_most: 0.0,
             piece_px: PIECE_PX,
+            reach_most: f64::INFINITY,
             frames_lod: 0.0,
             drone: Drone::default(),
             workers: None,
@@ -922,6 +925,12 @@ impl ErSurfaceMap {
     #[func]
     fn set_piece_px(&mut self, pixels: f64) {
         self.piece_px = if pixels.is_finite() { pixels.clamp(4.0, 400.0) } else { PIECE_PX };
+    }
+
+    /// The furthest a level of the frames is built, in its cells (frames.rs's Here::reach_most: the device's); 0: none
+    #[func]
+    fn set_frames_reach_most(&mut self, cells: f64) {
+        self.reach_most = if cells > 0.0 { cells } else { f64::INFINITY };
     }
 
     #[func]
@@ -1925,6 +1934,7 @@ impl ErSurfaceMap {
                 h: nearest,
                 clip_end,
                 piece_cells: frames::PIXELS_A_RADIAN / self.piece_px,
+                reach_most: self.reach_most,
                 reach: self.view_reach,
                 most: self.pieces_most,
                 lod: self.frames_lod,

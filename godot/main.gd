@@ -62,6 +62,9 @@ var render_scale := 1.0
 ## the headset's what Most Pieces 24 at Detail 70% gave, the screen's some twice what it drew with none
 const PIECES_MOST_HEADSET := 11.8
 const PIECES_MOST_SCREEN := 40.0
+## The furthest a level of the frames is built in the headset, its cells (14 x Detail 70%: the reach it had before Piece
+## Size; its builds over twice as long further out, the smooth Darb torus's frames 7.5 s behind in a fast dive)
+const REACH_MOST_HEADSET := 9.8
 var fog_drawn := 0.0
 ## The Earth's sky's material (its stars' size follows the view's pixels), and the line Google's terms require of a map
 ## of its tiles (ErEarth.attribution()), at the bottom left
@@ -438,6 +441,10 @@ func load_map(path: String) -> void:
 		# (the panel's own word for the device: at the first map's load the headset's xr isn't made yet, and the headset
 		# drew to the screen's ceiling, 32,700 pieces on the smooth knot, 16 December 2026)
 		var most := PIECES_MOST_HEADSET if ui.headset else PIECES_MOST_SCREEN
+		# (and in the headset each level no further out than Detail 70% built it: its builder can't keep up with more
+		# on a smooth map yet)
+		if map.has_method("set_frames_reach_most"):
+			map.set_frames_reach_most(REACH_MOST_HEADSET if ui.headset else 0.0)
 		for argument in Args.user():
 			if argument.begins_with("--pieces-most="):
 				most = float(argument.trim_prefix("--pieces-most="))

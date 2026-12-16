@@ -1139,6 +1139,11 @@ pub struct Here<'a> {
     /// drone's height or more (straight below, that size): PIXELS_A_RADIAN over the pixels. (Till then the map's
     /// "build" times the host's Detail for the first, its "fine" for the second: 9.8 cells against 32 in the headset)
     pub piece_cells: f64,
+    /// The furthest a level is built, cells (the device's, main.gd's; infinite: no limit): the headset's builds were
+    /// over twice as long at Piece Size's reach under its ceiling (some 15 cells for 9.8), and the smooth Darb torus's
+    /// frames fell 7.5 s behind in a fast dive for 3.5 (16 December 2026): till the builder is quicker it keeps the
+    /// reach Detail 70% gave it, the finest level Piece Size's all the same
+    pub reach_most: f64,
     /// The host's View Reach: whether a worker's levels are built out to the map's "ahead" (the add-on's view reach)
     pub reach: bool,
     /// The most instanced pieces drawn (the host's, by the device: a ceiling, no longer a setting); 0: no limit
@@ -1736,7 +1741,8 @@ impl Frames {
         // How far each level reaches as Detail asks (cells): "build", "ahead" with the view's reach, and the coarsest
         // its own (lattice.first_radius(): the cells the view needs of it, or whole if it's kept whole; a sphere's
         // whole if it's kept whole, else out to "build", as the add-on's SphereLattice.first_radius())
-        let (build, ahead) = (here.piece_cells, here.piece_cells * map.ahead / map.build);
+        let reach = here.piece_cells.min(here.reach_most);
+        let (build, ahead) = (reach, reach * map.ahead / map.build);
         let full_radius = |level: i64| -> f64 {
             if level != first {
                 // (one of the first here.whole levels, small enough to be kept whole as the coarsest is: all of it)
