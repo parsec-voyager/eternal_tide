@@ -1828,9 +1828,22 @@ impl ExactPlace {
 // ----- tiles' steps -----
 
 impl Smooth {
+    /// A face's point at (u, v): evaluate()'s for one point, without its arrays (a coarse irregular face's tiles
+    /// are stepped a point at a time: the arrays, three allocations a point, were a third of the frames builder's
+    /// time on the smooth Darb torus, 15 December 2026). Past the face's sides, the surface's there.
     fn point(&self, face: usize, u: f64, v: f64, depth: usize) -> Result<V3, Stop> {
-        let found = self.evaluate(&[face as i64], &[u], &[v], &[(0, 0)], Some(depth))?;
-        Ok([found[0][0], found[0][1], found[0][2]])
+        if face >= self.len() {
+            return bad(format!("face {face} of {}", self.len()));
+        }
+        let depth = if self.border { depth } else { FLOAT_DEPTH };
+        let mut found = [[0.0; 3]];
+        if self.past_sides(face, u, v) {
+            let (g, gu, gv, _) = self.relocated(face, u, v);
+            self.at(g, gu, gv, &[(0, 0)], depth, &mut found)?;
+        } else {
+            self.at(face, u, v, &[(0, 0)], depth, &mut found)?;
+        }
+        Ok(found[0])
     }
 
     /// Faces' points at (ur + small du, vr + small dv) from their points at (ur, vr), over small: for each face

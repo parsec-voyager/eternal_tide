@@ -25,14 +25,25 @@ fn falling(k: usize, d: usize) -> f64 {
 /// `(d/dt)^derivative` of `(1, t, t^2, ...)`, `order` of them.
 pub fn powers(t: f64, derivative: usize, order: usize) -> Vec<f64> {
     let mut out = vec![0.0; order];
+    powers_into(t, derivative, &mut out);
+    out
+}
+
+/// [`powers`] into `out` (its length the order), every one of them written
+fn powers_into(t: f64, derivative: usize, out: &mut [f64]) {
+    out.fill(0.0);
     // t^(k - derivative), built up, times the factor the derivative brings down
     let mut power = 1.0;
-    for k in derivative..order {
+    for k in derivative..out.len() {
         out[k] = falling(k, derivative) * power;
         power *= t;
     }
-    out
 }
+
+/// The patches' orders [`value`] takes its powers of on the stack, not the heap: it's called for every point of a
+/// smooth chart (a frames level's tens of thousands, each tile of a rung cut), and its two arrays a point were most
+/// of the allocations that took a third of the frames builder's time (the smooth Darb torus, 15 December 2026)
+const STACK_ORDER: usize = 8;
 
 fn patch_at(c: &[f64], n: usize, a: usize, b: usize) -> &[f64] {
     &c[(a * n + b) * 3..(a * n + b) * 3 + 3]
@@ -58,7 +69,17 @@ pub fn values(c: &[f64], n: usize, u: &[f64], v: &[f64], a: usize, b: usize) -> 
 
 /// `(d/du)^a (d/dv)^b` of one patch (`n * n * 3` numbers) at one point.
 pub fn value(patch: &[f64], n: usize, u: f64, v: f64, a: usize, b: usize) -> V3 {
-    let (pu, pv) = (powers(u, a, n), powers(v, b, n));
+    let mut stack = [0.0; 2 * STACK_ORDER];
+    let mut heap = Vec::new();
+    let both: &mut [f64] = if n <= STACK_ORDER {
+        &mut stack[..2 * n]
+    } else {
+        heap.resize(2 * n, 0.0);
+        &mut heap
+    };
+    let (pu, pv) = both.split_at_mut(n);
+    powers_into(u, a, pu);
+    powers_into(v, b, pv);
     let mut point = [0.0; 3];
     for j in 0..n {
         // The patch's column j at this u, then its share at this v
