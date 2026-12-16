@@ -147,13 +147,15 @@ fn turned(z: &[i64; 4], table: &[[i64; 4]; 4]) -> [i64; 4] {
 fn distinct<K: Ord + Clone + std::hash::Hash>(keys: &[K]) -> (Vec<usize>, Vec<usize>) {
     // Each key's first row by a hash, then only the distinct keys sorted (a corner's three or four copies sorted
     // with it were a third of a smooth map's corner finding)
-    let mut seen: Map<&K, usize> = map_with(keys.len());
+    // (the keys copied into the map, not referred to: a probe compared keys through their references, a jump to the
+    // key's own place each, most of a smooth map's level lay-out, 16 December 2026)
+    let mut seen: Map<K, usize> = map_with(keys.len());
     let mut firsts: Vec<usize> = Vec::new();
     let provisional: Vec<usize> = keys
         .iter()
         .enumerate()
         .map(|(row, key)| {
-            *seen.entry(key).or_insert_with(|| {
+            *seen.entry(key.clone()).or_insert_with(|| {
                 firsts.push(row);
                 firsts.len() - 1
             })
@@ -172,6 +174,83 @@ fn distinct<K: Ord + Clone + std::hash::Hash>(keys: &[K]) -> (Vec<usize>, Vec<us
     let number = provisional.iter().map(|&p| rank[p]).collect();
     let first = order.iter().map(|&p| firsts[p]).collect();
     (number, first)
+}
+
+/// Each (corner, face) of the `held` copies once, its first copy (an index into held), in (corner, face) order:
+/// distinct()'s firsts for those keys, made by the corners' numbers (0..count) in buckets, each corner's few faces
+/// sorted. distinct()'s map and sort of all of them were most of a smooth map's level lay-out (finish() 21 to 30 ms a
+/// level of 45,000 to 95,000 corners on the Mac, 16 December 2026).
+fn first_of_each_face(held: &[usize], vertex_of: &[i64], face: &[i64], count: usize) -> Vec<usize> {
+    if held.iter().any(|&c| vertex_of[c] < 0 || vertex_of[c] as usize >= count) {
+        let keys: Vec<(i64, i64)> = held.iter().map(|&c| (vertex_of[c], face[c])).collect();
+        return distinct(&keys).1;
+    }
+    let mut start = vec![0usize; count + 1];
+    for &c in held {
+        start[vertex_of[c] as usize + 1] += 1;
+    }
+    for v in 0..count {
+        start[v + 1] += start[v];
+    }
+    let mut fill = start.clone();
+    let mut rows = vec![0usize; held.len()];
+    for (i, &c) in held.iter().enumerate() {
+        let v = vertex_of[c] as usize;
+        rows[fill[v]] = i;
+        fill[v] += 1;
+    }
+    let mut out = Vec::with_capacity(held.len());
+    let mut faces: Vec<(i64, usize)> = Vec::new();
+    for v in 0..count {
+        faces.clear();
+        // (a corner's copies in held's order: the first of each face is the one kept)
+        for &i in &rows[start[v]..start[v + 1]] {
+            let f = face[held[i]];
+            if !faces.iter().any(|&(g, _)| g == f) {
+                faces.push((f, i));
+            }
+        }
+        faces.sort_unstable_by_key(|&(f, _)| f);
+        out.extend(faces.iter().map(|&(_, i)| i));
+    }
+    out
+}
+
+/// The legs' edges once each, as [least, most], sorted: distinct()'s, made by their least ends (0..count) in buckets,
+/// each corner's few other ends sorted (first_of_each_face()'s way)
+fn edges_once(legs: &[[i64; 2]], count: usize) -> Vec<[i64; 2]> {
+    if legs.iter().flatten().any(|&c| c < 0 || c as usize >= count) {
+        let sorted: Vec<[i64; 2]> = legs.iter().map(|l| [l[0].min(l[1]), l[0].max(l[1])]).collect();
+        let (_number, first) = distinct(&sorted);
+        return first.iter().map(|&i| sorted[i]).collect();
+    }
+    let mut start = vec![0usize; count + 1];
+    for l in legs {
+        start[l[0].min(l[1]) as usize + 1] += 1;
+    }
+    for a in 0..count {
+        start[a + 1] += start[a];
+    }
+    let mut fill = start.clone();
+    let mut ends = vec![0i64; legs.len()];
+    for l in legs {
+        let a = l[0].min(l[1]) as usize;
+        ends[fill[a]] = l[0].max(l[1]);
+        fill[a] += 1;
+    }
+    let mut out = Vec::with_capacity(legs.len());
+    for a in 0..count {
+        let these = &mut ends[start[a]..start[a + 1]];
+        these.sort_unstable();
+        let mut last = None;
+        for &b in these.iter() {
+            if last != Some(b) {
+                out.push([a as i64, b]);
+                last = Some(b);
+            }
+        }
+    }
+    out
 }
 
 /// What every copy of a corner carries: its face, its ring point from the face's root, its map place and the
@@ -251,8 +330,7 @@ fn finish(
     let count = out.home.len();
     // Each (corner, face) once, in order: the first copy of each
     let held: Vec<usize> = (0..vertex_of.len()).filter(|&c| vertex_of[c] >= 0).collect();
-    let pair_keys: Vec<(i64, i64)> = held.iter().map(|&c| (vertex_of[c], copies.face[c])).collect();
-    let (_number, first) = distinct(&pair_keys);
+    let first = first_of_each_face(&held, vertex_of, &copies.face, count);
     let pairs: Vec<(usize, V3)> = first.iter().map(|&i| (vertex_of[held[i]] as usize, copies.normal[held[i]])).collect();
     let mut total = vec![[0.0f64; 3]; count];
     let mut faces_on = vec![0usize; count];
@@ -283,9 +361,7 @@ fn finish(
         out.slopes[v] = if tilt.is_nan() || now.is_nan() { f64::NAN } else { now.max(tilt) };
     }
     // Edges, each once
-    let sorted: Vec<[i64; 2]> = legs.iter().map(|l| [l[0].min(l[1]), l[0].max(l[1])]).collect();
-    let (_number, first) = distinct(&sorted);
-    out.edges = first.iter().map(|&i| sorted[i]).collect();
+    out.edges = edges_once(legs, count);
     // Each corner's first neighbor: along the least of the directions (zeta^k, from it) of its edges in its home face
     // (each leg from either end: its tail, whether it's away from the tail's home, its direction, its place in the
     // list, its head; in that order)
