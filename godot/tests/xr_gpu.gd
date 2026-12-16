@@ -54,6 +54,17 @@ func show_part(node: Node, floor_part: bool, shown: bool) -> void:
 		show_part(child, floor_part, shown)
 
 
+## The floor's MultiMeshes (multi) or its other meshes but the plain surfaces (not multi), shown or not
+func show_floor_kind(node: Node, multi: bool, shown: bool) -> void:
+	for child in node.get_children():
+		if child is GeometryInstance3D and not String(child.name).begins_with("Plain"):
+			var material = child.material_override
+			var is_floor: bool = material is ShaderMaterial and material.get_shader_parameter("floor_color") != null
+			if is_floor and (child is MultiMeshInstance3D) == multi:
+				child.layers = 1 if shown else 0
+		show_floor_kind(child, multi, shown)
+
+
 func run() -> void:
 	var openxr = XRServer.find_interface("OpenXR")
 	# The GPU's clock held at its sustained top, so its use compares from segment to segment
@@ -93,6 +104,24 @@ func run() -> void:
 		show_part(main.map, false, false)
 		await segment("frames hidden")
 		show_part(main.map, false, true)
+		# (the map's own surfaces under every floor level: the whole one and the near one, lib.rs's surface_node()s)
+		for name in ["PlainWhole", "PlainNear"]:
+			var plain = main.map.find_child(name, false, false)
+			if plain != null:
+				plain.layers = 0
+		await segment("plain surfaces hidden")
+		for name in ["PlainWhole", "PlainNear"]:
+			var plain = main.map.find_child(name, false, false)
+			if plain != null:
+				plain.layers = 1
+		# (the floor's levels by how they're drawn: a substitution map's supertiles, MultiMeshes, and its levels cut
+		# near the drone, MeshInstances, the plain surfaces' kind but not them)
+		show_floor_kind(main.map, true, false)
+		await segment("floor supertiles hidden")
+		show_floor_kind(main.map, true, true)
+		show_floor_kind(main.map, false, false)
+		await segment("floor near cuts hidden")
+		show_floor_kind(main.map, false, true)
 		RenderingServer.global_shader_parameter_set("er_fog_in_materials", false)
 		await segment("fog off")
 		RenderingServer.global_shader_parameter_set("er_fog_in_materials", true)

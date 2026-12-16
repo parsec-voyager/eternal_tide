@@ -130,6 +130,13 @@ void fragment() {
 }
 ";
 
+/// The supertiles' shader with no fragment thrown away (Batch's key): the loop over a row's sides taken out
+fn unclipped(code: &str) -> String {
+    let Some(from) = code.find("    for (int i = 0; i < sides; i++) {") else { return code.to_string() };
+    let Some(to) = code[from..].find("    ErMaterialFog").map(|to| from + to) else { return code.to_string() };
+    format!("{}{}", &code[..from], &code[to..])
+}
+
 /// How many levels down a rule's supertiles are: Penrose's three (some 18 half rhombs each), Darb-i Imam's one (its
 /// loop factor is 2 phi^3: some 70 tiles)
 pub fn levels_down(rule: &Rule) -> u32 {
@@ -156,8 +163,11 @@ struct PlacedChildren {
     levels: i64,
 }
 
-/// A batch: its level, and its mesh (a supertile's kind, mirroring, outlined or the cores alone, and split)
-type BatchKey = (i64, usize, bool, bool, u32);
+/// A batch: its level, its mesh (a supertile's kind, mirroring, outlined or the cores alone, and split), and whether its
+/// faces are cut at their sides (its material's shader throws fragments away past them: one that can throw any away
+/// keeps the GPU from dropping what's hidden before shading it, and a face's tiles cut at its sides are few; drawn so
+/// every supertile was 2.2 ms of the headset's 14.5 at the slow seconds of the user's Penrose monkey, 16 December 2026)
+type BatchKey = (i64, usize, bool, bool, u32, bool);
 
 /// A node of a level's supertiles of one mesh, on every face: its instances (their count, and how many its multimesh
 /// holds: some spare, as setting the count makes its buffers anew, and a dive changes it every few frames), each
@@ -192,6 +202,7 @@ struct Filled {
     number: u64,
     from: [f64; 2],
     split: u32,
+    clipped: bool,
     window: f64,
     outline: Option<f64>,
     band: (f64, f64),
@@ -265,9 +276,10 @@ pub struct SubPatches {
     pushes: BTreeMap<i64, f64>,
     near: BTreeMap<(i64, i64), NearCut>,
     shader_code: String,
-    shader: Option<Gd<Shader>>,
+    /// The supertiles' shaders: their faces not cut at their sides', and those cut (unclipped(): no fragment thrown away)
+    shaders: [Option<Gd<Shader>>; 2],
     /// Each level's material, shared by its nodes: its settings set once a frame
-    materials: BTreeMap<i64, Gd<ShaderMaterial>>,
+    materials: BTreeMap<(i64, bool), Gd<ShaderMaterial>>,
     /// The levels drawn as supertiles this tick, each with its radius (its own level units)
     plan: BTreeMap<i64, f64>,
     /// Triangles placed last; rungs cut so far (how many, the time they took, s); cuts near so far (the same)
@@ -343,14 +355,14 @@ fn send_texels(texture: &mut Option<Gd<ImageTexture>>, width: usize, texels: &[f
 impl SubPatches {
     /// Level d's material, its nodes': made as it's first drawn, its colors and the floor's color (its share where the
     /// level isn't shown), and the rows' texture
-    fn material(&mut self, map: &Map, d: i64) -> Gd<ShaderMaterial> {
-        if let Some(material) = self.materials.get(&d) {
+    fn material(&mut self, map: &Map, d: i64, clipped: bool) -> Gd<ShaderMaterial> {
+        if let Some(material) = self.materials.get(&(d, clipped)) {
             return material.clone();
         }
         let code = &self.shader_code;
-        let shader = self.shader.get_or_insert_with(|| {
+        let shader = self.shaders[clipped as usize].get_or_insert_with(|| {
             let mut shader = Shader::new_gd();
-            shader.set_code(code);
+            shader.set_code(&if clipped { code.clone() } else { unclipped(code) });
             shader
         });
         let mut made = ShaderMaterial::new_gd();
@@ -366,7 +378,7 @@ impl SubPatches {
         if let Some(rows) = self.rows_texture.as_ref() {
             made.set_shader_parameter("rows", &rows.to_variant());
         }
-        self.materials.insert(d, made.clone());
+        self.materials.insert((d, clipped), made.clone());
         made
     }
 
@@ -914,9 +926,12 @@ impl SubPatches {
                 let split = (u * tile / (PIECE * near)).log2().ceil().clamp(0.0, 8.0) as u32;
                 let (faces, tiles, rel) = (kept_rung.rung.faces.clone(), Arc::clone(&kept_rung.rung.level.tiles), Arc::clone(&kept_rung.rung.level.rel));
                 // The level's material: its push and share shown, once a frame
-                let mut material = self.material(map, d);
-                material.set_shader_parameter("push", &level.push.to_variant());
-                material.set_shader_parameter("shown", &self.faded.get(&d).copied().unwrap_or(level.shown).to_variant());
+                let shown = self.faded.get(&d).copied().unwrap_or(level.shown);
+                for clipped in [false, true] {
+                    let mut material = self.material(map, d, clipped);
+                    material.set_shader_parameter("push", &level.push.to_variant());
+                    material.set_shader_parameter("shown", &shown.to_variant());
+                }
                 self.pushes.insert(d, level.push);
                 for face in &faces {
                     // The face's place: at the surface where the foot was when its instances were written (the rung's
@@ -964,7 +979,7 @@ impl SubPatches {
                     // all outlined or none; where its instances are from moved only with the foot or the radius, so
                     // the same tiles are the same floats, and aren't sent)
                     let (refill, from) = match row.filled {
-                        Some(was) if was.number == number && was.split == split && was.outline.is_some() == outline.is_some() => {
+                        Some(was) if was.number == number && was.split == split && was.clipped == clipped && was.outline.is_some() == outline.is_some() => {
                             let moved = (foot_at[0] - was.from[0]).hypot(foot_at[1] - was.from[1]) * grown;
                             let anew = moved > REFILL * was.window || moved + window > (1.0 + REFILL) * was.window || 2.0 * window < was.window;
                             let crossed = q.is_some_and(|q| !(was.band.0 < q && q <= was.band.1));
@@ -1009,7 +1024,7 @@ impl SubPatches {
                             let (x, y) = ((grown * (rel[t][0] - from[0])) as f32, (grown * (rel[t][1] - from[1])) as f32);
                             let angle = turn[1][0].atan2(turn[0][0]) as f32;
                             blocks
-                                .entry((d, kind, mirror, near || !cores, split))
+                                .entry((d, kind, mirror, near || !cores, split, clipped))
                                 .or_default()
                                 .extend([1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, x, y, angle, index]);
                         }
@@ -1020,7 +1035,7 @@ impl SubPatches {
                         }
                         row.blocks = blocks;
                         let window = if from == foot_at { window } else { written };
-                        row.filled = Some(Filled { number, from, split, window, outline, band });
+                        row.filled = Some(Filled { number, from, split, clipped, window, outline, band });
                     }
                     // Its texels: where it is about the camera and its level's row; its tangents and how many sides it's
                     // cut at (-1: not shown, a face Godot can't place, past a float's range); its curve, where it's
@@ -1061,7 +1076,7 @@ impl SubPatches {
             }
         }
         let drawn: BTreeSet<i64> = placed.iter().map(|p| p.d).collect();
-        self.materials.retain(|d, _| drawn.contains(d));
+        self.materials.retain(|(d, _), _| drawn.contains(d));
         // (a level no longer drawn its nodes let go with its material: kept, its instances stood drawn as last written,
         // on rows other levels' faces had taken since, and a level drawn again had them still, with the material it
         // had, its push and share frozen)
@@ -1074,7 +1089,7 @@ impl SubPatches {
         });
         // The batches whose instances changed: each written again whole, every row's instances of its mesh in turn
         for key in dirty {
-            let Some(supers) = self.materials.get(&key.0).cloned() else { continue };
+            let Some(supers) = self.materials.get(&(key.0, key.5)).cloned() else { continue };
             let Some((mesh, triangles)) = self.mesh(map, key.1, key.2, key.3, key.4) else { continue };
             let buffer: Vec<f32> =
                 self.rows.range((key.0, i64::MIN)..=(key.0, i64::MAX)).filter_map(|(_, row)| row.blocks.get(&key)).flatten().copied().collect();

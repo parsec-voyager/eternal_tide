@@ -492,6 +492,11 @@ impl INode3D for ErSurfaceMap {
         self.drone.set_host_clip_start(self.host_clip_start);
         self.plain.whole = Some(self.surface_node(&map));
         self.plain.near = Some(self.surface_node(&map));
+        // (named for a test's segments: tests/xr_gpu.gd's "plain surfaces hidden")
+        if let (Some(whole), Some(near)) = (self.plain.whole.as_mut(), self.plain.near.as_mut()) {
+            whole.set_name("PlainWhole");
+            near.set_name("PlainNear");
+        }
         if let Some(frames) = map.frames.as_ref() {
             let made = frames::Frames::new(frames, &mut self.base_mut(), "ErSurfaceMap");
             self.frames = Some(made);
