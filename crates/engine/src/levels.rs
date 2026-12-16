@@ -73,7 +73,7 @@ pub struct Here<'a> {
 }
 
 impl Here<'_> {
-    fn within(&self) -> In<'_> {
+    pub(crate) fn within(&self) -> In<'_> {
         In { text: self.text, levels: self.levels, rho: self.world.rho }
     }
 }

@@ -361,6 +361,18 @@ pub fn keep_near(
     rule: &Rule, chart: &Chart, frames: &Frames, world: &World, level: &mut Level, centers: &BTreeMap<i64, Center>,
     window: f64, center: V3,
 ) -> Result<Kept, Stop> {
+    keep_near_placing(rule, chart, frames, world, level, centers, window, center, None).map(|(kept, _)| kept)
+}
+
+/// [`keep_near`], with its tiles' map places (where floats hold the world: the shallow way, each tile's middle placed
+/// on the chart) given or handed back: `given`, each tile's place as the level's rows are (a level placed before, its
+/// places moved into this world), used in place of placing them where it has every one this needs; handed back, each
+/// tile's place, NaN for those not placed (cut to their faces before, or deep: none)
+#[allow(clippy::too_many_arguments)]
+pub fn keep_near_placing(
+    rule: &Rule, chart: &Chart, frames: &Frames, world: &World, level: &mut Level, centers: &BTreeMap<i64, Center>,
+    window: f64, center: V3, given: Option<&[V3]>,
+) -> Result<(Kept, Option<Vec<V3>>), Stop> {
     let tiles = level.tiles;
     tiles.validate(rule).map_err(|error| Stop::Bad(error.0))?;
     if level.rel.len() != tiles.len() {
@@ -411,7 +423,7 @@ pub fn keep_near(
         rows = mine;
     }
     if rows.is_empty() {
-        return Ok(Kept { rows, window: 0.0, placed, none_its_own: true });
+        return Ok((Kept { rows, window: 0.0, placed, none_its_own: true }, None));
     }
     // The faces these tiles are of, in order
     let faces: Vec<i64> = {
@@ -424,14 +436,26 @@ pub fn keep_near(
     let mut away = vec![f64::INFINITY; tiles.len()];
     let mut covered;
     let off = |place: V3| norm3([place[0] - center[0], place[1] - center[1], place[2] - center[2]]);
+    let mut handed = None;
     if world.n < FLOAT_N {
-        let mut params = BTreeMap::new();
-        for &f in &faces {
-            params.insert(f, ctx.place_root(level, f, &mut placed)?);
+        let known = given.filter(|g| g.len() == tiles.len() && rows.iter().all(|&t| g[t].iter().all(|x| x.is_finite())));
+        let places: Vec<V3> = match known {
+            Some(g) => rows.iter().map(|&t| g[t]).collect(),
+            None => {
+                let mut params = BTreeMap::new();
+                for &f in &faces {
+                    params.insert(f, ctx.place_root(level, f, &mut placed)?);
+                }
+                let faces_of: Vec<i64> = rows.iter().map(|&t| tiles.face[t]).collect();
+                let cents: Vec<[f64; 2]> = rows.iter().map(|&t| cent(t)).collect();
+                ctx.map_points(level, &faces_of, &params, &cents)?
+            }
+        };
+        let mut all = vec![[f64::NAN; 3]; tiles.len()];
+        for (i, &t) in rows.iter().enumerate() {
+            all[t] = places[i];
         }
-        let faces_of: Vec<i64> = rows.iter().map(|&t| tiles.face[t]).collect();
-        let cents: Vec<[f64; 2]> = rows.iter().map(|&t| cent(t)).collect();
-        let places = ctx.map_points(level, &faces_of, &params, &cents)?;
+        handed = Some(all);
         for (i, &t) in rows.iter().enumerate() {
             let reach = radius(t) * level.scale * frames.sigma_hi[tiles.face[t] as usize];
             away[t] = off(places[i]) - reach;
@@ -519,5 +543,5 @@ pub fn keep_near(
         }
     }
     let window = if kept.is_empty() { 0.0 } else { covered };
-    Ok(Kept { rows: kept, window, placed, none_its_own: false })
+    Ok((Kept { rows: kept, window, placed, none_its_own: false }, handed))
 }

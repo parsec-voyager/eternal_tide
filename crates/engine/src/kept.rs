@@ -232,21 +232,31 @@ impl Kept {
     pub fn keep_near(
         &mut self, rule: &Rule, chart: &Chart, faces: &Faces, world: &keep::World, seen: &BTreeMap<i64, Center>, window: f64, center: V3,
     ) -> Result<(), Stop> {
+        self.keep_near_placing(rule, chart, faces, world, seen, window, center, None).map(|_| ())
+    }
+
+    /// [`Kept::keep_near`] with its tiles' places given or handed back ([`keep::keep_near_placing`]: each tile's as
+    /// the level's rows were before it's cut, NaN where not placed)
+    #[allow(clippy::too_many_arguments)]
+    pub fn keep_near_placing(
+        &mut self, rule: &Rule, chart: &Chart, faces: &Faces, world: &keep::World, seen: &BTreeMap<i64, Center>, window: f64, center: V3,
+        given: Option<&[V3]>,
+    ) -> Result<Option<Vec<V3>>, Stop> {
         let mut level = keep::Level { d: self.d, scale: self.scale, tiles: &self.tiles, rel: &self.rel, roots: std::mem::take(&mut self.roots) };
-        let found = keep::keep_near(rule, chart, &faces.frames, world, &mut level, seen, window, center);
+        let found = keep::keep_near_placing(rule, chart, &faces.frames, world, &mut level, seen, window, center, given);
         self.roots = level.roots;
-        let found = found?;
+        let (found, places) = found?;
         self.take(&found.rows).map_err(|error| Stop::Bad(error.0))?;
         if found.none_its_own {
             self.window = 0.0;
-            return Ok(());
+            return Ok(places);
         }
         self.center = center;
         let tiles = &self.tiles;
         self.roots.retain(|f, _| tiles.face.contains(f));
         self.window = found.window;
         self.reroot(rule, COEF_LIMIT);
-        Ok(())
+        Ok(places)
     }
 
     /// Faces whose tiles have a coefficient as big as `limit` get the tile nearest their tiles' middle as their
@@ -385,6 +395,22 @@ impl Kept {
             rel: Arc::clone(&self.rel),
             indexed: self.indexed.clone(),
         }
+    }
+
+    /// The level's tiles as they are in any world, from any roots: each one's face, place in the ring (its root's plus
+    /// its own from it), kind, turn and mirroring, sorted. Two levels with the same are the same tiles, however they
+    /// were cut (a rung cut again from the faces at every loop is the same 270 tiles near the top: sub_patches.rs)
+    pub fn identity(&self, rule: &Rule) -> Vec<(i64, Element, i8, i8, bool)> {
+        let t = &self.tiles;
+        let mut out: Vec<(i64, Element, i8, i8, bool)> = (0..t.face.len())
+            .filter_map(|r| {
+                let root = self.roots.get(&t.face[r])?;
+                let coef: Element = std::array::from_fn(|k| IBig::from(t.coef[4 * r + k]));
+                Some((t.face[r], rule.ring.add(&root.tau, &coef), t.kind[r], t.rot[r], t.mirror[r]))
+            })
+            .collect();
+        out.sort_unstable();
+        out
     }
 
     /// Whether the two levels are the same tiles (one a copy of the other, or the other's in another world, neither

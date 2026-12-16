@@ -226,6 +226,40 @@ pub fn cut_rung(map: &levels::Map, here: &Here, below: &Below, parent: Option<Ar
     rung_of(map, here, Arc::unwrap_or_clone(level))
 }
 
+/// Level d's rung cut from `parent` (level d - 1, today's) as cut_rung() cuts it, and every child of the parent's tiles
+/// handed back with each one's map place (NaN where its face's sides drop it), so a cut from the same tiles again
+/// places none of them ([`cut_rung_placed`]). Climbing near the top, level 1 was cut again every loop from the same
+/// 270 tiles of level 0, all ~28,000 of their children placed to keep ~300: 17 to 33 ms of the headset's main thread
+/// a cut (the user's smooth Darb torus, 15 December 2026).
+pub fn cut_rung_keeping(map: &levels::Map, here: &Here, parent: &Kept, window: f64, foot: V3) -> Result<(Rung, Kept, Vec<V3>), Stop> {
+    let world = keep::World::of(here.world, map.chart, here.levels)?;
+    let whole = parent.below(map.rule, &here.within(), foot).map_err(|error| Stop::Bad(error.0))?;
+    let mut level = whole.clone();
+    let places = level
+        .keep_near_placing(map.rule, map.chart, map.faces, &world, &BTreeMap::new(), window, foot, None)?
+        .ok_or_else(|| Stop::Bad(format!("level {} placed deep", level.d)))?;
+    within_parent(parent, &mut level, foot);
+    Ok((rung_of(map, here, level)?, whole, places))
+}
+
+/// [`cut_rung_keeping`]'s cut made again from the children it handed back (`whole`, today's: rebased if they were
+/// placed in another world) and their places (moved into today's map with them): the same tiles kept, none placed
+pub fn cut_rung_placed(map: &levels::Map, here: &Here, parent: &Kept, whole: Kept, places: &[V3], window: f64, foot: V3) -> Result<Rung, Stop> {
+    let world = keep::World::of(here.world, map.chart, here.levels)?;
+    let mut level = whole;
+    level.keep_near_placing(map.rule, map.chart, map.faces, &world, &BTreeMap::new(), window, foot, Some(places))?;
+    within_parent(parent, &mut level, foot);
+    rung_of(map, here, level)
+}
+
+/// A level cut from its parent covers no further round the foot than the parent does (cut_levels()'s)
+fn within_parent(parent: &Kept, level: &mut Kept, foot: V3) {
+    let held = parent.window - levels::apart(parent.center, foot);
+    if held.is_finite() {
+        level.window = crate::settle::py_min(level.window, held);
+    }
+}
+
 /// A level (today's world's) made a rung: each face's root moved among its tiles ([`ROOT_NEAR`]), placed, and the
 /// face's frame and sides there
 pub fn rung_of(map: &levels::Map, here: &Here, mut level: Kept) -> Result<Rung, Stop> {

@@ -144,6 +144,18 @@ struct KeptRung {
     number: u64,
 }
 
+/// Every child of a rung's tiles, placed once when the level below it was cut (the 270 tiles rung 0 holds near the top,
+/// their ~28,000 children on the smooth Darb torus), each child's map place (NaN where its face's sides drop it), the
+/// parent's tiles (Kept::identity()) and the world and levels they're placed in: the level's next cuts from the same
+/// tiles filter these (moved into today's map), none placed again (sub_ground::cut_rung_placed())
+struct PlacedChildren {
+    parent: Vec<(i64, eternal_return_engine::numbers::Element, i8, i8, bool)>,
+    level: Kept,
+    places: Arc<Vec<V3>>,
+    world: Arc<World>,
+    levels: i64,
+}
+
 /// A batch: its level, and its mesh (a supertile's kind, mirroring, outlined or the cores alone, and split)
 type BatchKey = (i64, usize, bool, bool, u32);
 
@@ -238,6 +250,8 @@ pub struct Placed {
 #[derive(Default)]
 pub struct SubPatches {
     rungs: BTreeMap<i64, KeptRung>,
+    /// Each level's children of its last parent rung, placed (PlacedChildren), by level
+    placed_children: BTreeMap<i64, PlacedChildren>,
     cut: u64,
     /// The supertiles' meshes by kind, mirroring, outlined (or the cores alone) and split
     meshes: BTreeMap<(usize, bool, bool, u32), (Gd<ArrayMesh>, usize)>,
@@ -431,13 +445,50 @@ impl SubPatches {
             // from each face's root, kept too few tiles on a curved map's faces, and the levels cut from those fewer
             // still, till a dive's fine levels had none: the Penrose torus blank, 12 December 2026)
             let began = std::time::Instant::now();
-            let rung = sub_ground::cut_rung(of, here, below, parent, d, w * RUNG_SLACK, foot)?;
+            // (its parent's children placed once, and the cuts from the same tiles after it a filter of them
+            // (cut_from_placed()): climbing near the top, level 1 was cut from scratch every loop from the same 270
+            // tiles of level 0, all ~28,000 of their children placed to keep ~300, 17 to 33 ms of the headset's main
+            // thread a cut)
+            let from_whole = here.levels < keep::FLOAT_N && parent.is_some();
+            let rung = if from_whole {
+                let parent = parent.expect("a parent");
+                self.cut_from_placed(of, here, today, &parent, d, w * RUNG_SLACK, foot)?
+            } else {
+                sub_ground::cut_rung(of, here, below, parent, d, w * RUNG_SLACK, foot)?
+            };
             self.rung_cuts = (self.rung_cuts.0 + 1, self.rung_cuts.1 + began.elapsed().as_secs_f64());
             self.cut += 1;
             self.rungs.insert(d, KeptRung { rung, world: today.world.clone(), levels: today.levels, number: self.cut });
             ready.insert(d);
         }
         Ok(ready)
+    }
+
+    /// Level d's rung cut from its parent rung: from the parent's children placed before if it's the same tiles
+    /// (PlacedChildren, rebased into today's world with their places), or with them placed now and kept
+    #[allow(clippy::too_many_arguments)]
+    fn cut_from_placed(
+        &mut self, of: &levels::Map, here: &Here, today: &Today, parent: &Arc<Kept>, d: i64, window: f64, foot: V3,
+    ) -> Result<Rung, Stop> {
+        let identity = parent.identity(of.rule);
+        let rung = if let Some(kept) = self.placed_children.get(&d).filter(|kept| kept.parent == identity)
+            && let Some((offset, scale)) = placed_in(today, &kept.world, kept.levels)
+        {
+            let whole = if Arc::ptr_eq(&kept.world, today.world) {
+                kept.level.clone()
+            } else {
+                let within = In { text: here.text, levels: here.levels, rho: here.world.rho };
+                kept.level.rebased(of.rule, &within, offset, scale)
+            };
+            let places: Vec<V3> = kept.places.iter().map(|p| [0, 1, 2].map(|a| offset[a] + scale * p[a])).collect();
+            sub_ground::cut_rung_placed(of, here, parent, whole, &places, window, foot)?
+        } else {
+            let (rung, whole, places) = sub_ground::cut_rung_keeping(of, here, parent, window, foot)?;
+            self.placed_children
+                .insert(d, PlacedChildren { parent: identity, level: whole, places: Arc::new(places), world: today.world.clone(), levels: today.levels });
+            rung
+        };
+        Ok(rung)
     }
 
     /// A supertile's mesh (kind, mirroring, outlined or the cores alone, its bars in parts no more than 2^-split of a
