@@ -1026,7 +1026,7 @@ pub struct Frames {
     /// "behind": 0, the frames are with the drone)
     pub behind: i64,
     /// A level's build's time lately (s, the builder's thread's own: smoothed), what a dive's early levels are led by
-    ran_mean: f64,
+    pub ran_mean: f64,
     /// The time between ticks lately (s, smoothed): a worker's build lands at a tick
     tick_mean: f64,
     /// How long the frames have been behind the drone since the map began (s: the ticks with behind over 0), and

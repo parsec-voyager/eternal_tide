@@ -1988,9 +1988,9 @@ impl ErSphere {
             let mean = if f.ticks > 0 { f.total_ms / f.ticks as f64 } else { 0.0 };
             let (giants, pieces) = (f.giant_stats(), f.pieces_text());
             format!(
-                ", frames {} levels {pieces}, frames tick {mean:.2} ms (most {:.1}), build most {:.1} ms, giant levels {} \
+                ", frames {} levels {pieces}, frames tick {mean:.2} ms (most {:.1}), build most {:.1} ms, mean {:.1} ms, giant levels {} \
                  ({} windows, most {:.1} ms)",
-                f.shown, f.most_ms, f.most_build_ms, giants.0, giants.1, giants.2
+                f.shown, f.most_ms, f.most_build_ms, 1000.0 * f.ran_mean, giants.0, giants.1, giants.2
             )
         });
         let (n, units) = self.world.as_ref().map_or((-1, f64::NAN), |w| (w.n(), self.height() / w.rho()));
