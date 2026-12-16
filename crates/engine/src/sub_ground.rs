@@ -24,8 +24,9 @@ use crate::levels::{self, Here, cut_levels};
 use crate::motif::LevelBars;
 use crate::rule::Rule;
 use crate::smooth::Stop;
-use dashu::integer::IBig;
-use crate::numbers::Q5;
+use dashu::base::BitTest;
+use dashu::integer::{IBig, UBig};
+use crate::numbers::{Element, Q5};
 use dashu::rational::{RBig, Relaxed};
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -437,6 +438,122 @@ pub fn below_at(rule: &Rule, seen: &keep::Center, root: &keep::Root, d: i64) -> 
     let (x, y) = keep::exact_xy(rule, &root.tau);
     let grow = rule.q_grow(d);
     [grown_less(&seen.x, &grow, &x), grown_less(&seen.y, &grow, &y) * rule.ring.stretch]
+}
+
+/// [`below_at`] for every level near the drone each tick, from one exact anchor: each level's answer worked out exactly
+/// at the anchor (the point below as it was seen then, on the face it was on), and the point's move since (one exact
+/// difference a tick, as a float) times the level's growth (a float) added: below_at() is linear in the point. Exactly
+/// at every level each tick it was 8% of the headset's main thread on the Penrose plane's fast dive (16 December 2026:
+/// a hundred products of numbers hundreds of digits long a tick). Off from the exact answer by some 2^-52 of the move in
+/// the level's units; anchored again where that's past ANCHOR_REACH (2^-32 of a level unit off at most), as at each of
+/// a dive's loops (the point below jumps to its place a level down: the Penrose plane's fast dive loops nearly every
+/// tick, and gains nothing).
+#[derive(Default)]
+pub struct BelowAt {
+    /// The anchor: the face it's on and the point below there, exactly
+    anchor: Option<(i64, keep::Center)>,
+    /// This tick's point below, its move from the anchor exactly, and that move times 2^-bits as floats (x, y)
+    now: Option<keep::Center>,
+    delta: Option<(Q5, Q5)>,
+    moved: [f64; 2],
+    /// The anchor's power of two (the first level asked's growth's, its exponent): the moves and growths kept as
+    /// floats about it, a deep level's growth past a float's range (phi^1600 at the Penrose plane's 1,600th level,
+    /// its moves under it: their product a NaN, 16 December 2026)
+    bits: Option<i64>,
+    /// Each level's (d, face): its root's tau, the answer at the anchor, its growth times 2^bits as a float; and the
+    /// most such growth among them (a move times it past ANCHOR_REACH: anchored again before any is asked)
+    levels: std::collections::HashMap<(i64, i64), (Element, [f64; 2], f64)>,
+    grow_most: f64,
+}
+
+/// How far (a level's units) the point below may move from the anchor before [`BelowAt`] is anchored again
+const ANCHOR_REACH: f64 = 1048576.0;
+/// update() anchors again at this share of ANCHOR_REACH (its most growth is the cached levels' only: a finer level asked
+/// later has the rest)
+const ANCHOR_SHARE: f64 = 0.5;
+
+/// x times 2^bits, exactly
+fn times_two_to(x: &Q5, bits: i64) -> Q5 {
+    let power = UBig::ONE << bits.unsigned_abs() as usize;
+    x.scale(&if bits >= 0 { RBig::from(power) } else { RBig::from_parts(IBig::ONE, power) })
+}
+
+impl BelowAt {
+    /// This tick's point below as the face it's on sees it (None: none): its move from the anchor, or the anchor
+    pub fn update(&mut self, face: i64, seen: Option<&keep::Center>) {
+        let Some(seen) = seen else {
+            (self.anchor, self.now, self.delta) = (None, None, None);
+            self.levels.clear();
+            return;
+        };
+        match &self.anchor {
+            Some((f, at)) if *f == face => {
+                self.delta = Some((seen.x.sub(&at.x), seen.y.sub(&at.y)));
+                self.scale_move();
+            }
+            _ => self.anchor_at(face, seen),
+        }
+        // (a loop's jump, or a long way in the finest level's units: anchored here, each level worked out once again)
+        if !(self.moved[0].abs().max(self.moved[1].abs()) * self.grow_most <= ANCHOR_SHARE * ANCHOR_REACH) {
+            self.anchor_at(face, seen);
+        }
+        self.now = Some(seen.clone());
+    }
+
+    /// Anchored at `seen`: every level's answer worked out again as it's asked
+    fn anchor_at(&mut self, face: i64, seen: &keep::Center) {
+        self.anchor = Some((face, seen.clone()));
+        self.levels.clear();
+        (self.delta, self.bits, self.moved, self.grow_most) = (None, None, [0.0; 2], 0.0);
+    }
+
+    /// The move as floats about the anchor's power of two (none yet: no level asked since the anchor)
+    fn scale_move(&mut self) {
+        if let (Some((dx, dy)), Some(bits)) = (&self.delta, self.bits) {
+            self.moved = [times_two_to(dx, -bits).float(), times_two_to(dy, -bits).float()];
+        }
+    }
+
+    /// [`below_at`] of this tick's point below for level d's root on `face` (None off the anchor's face)
+    pub fn at(&mut self, rule: &Rule, face: i64, root: &keep::Root, d: i64) -> Option<[f64; 2]> {
+        if self.anchor.as_ref()?.0 != face {
+            return None;
+        }
+        for again in [false, true] {
+            let fresh = self.levels.get(&(d, face)).is_some_and(|(tau, _, _)| *tau == root.tau);
+            if !fresh {
+                let at = below_at(rule, &self.anchor.as_ref()?.1, root, d);
+                let grow = rule.q_grow(d);
+                if self.bits.is_none() {
+                    // (the growth's power of two, from its parts' lengths: never its float, which may be infinite)
+                    let a = if grow.a == RBig::ZERO { &grow.b } else { &grow.a };
+                    self.bits = Some(a.denominator().bit_len() as i64 - a.numerator().bit_len() as i64);
+                    self.scale_move();
+                }
+                let grow = times_two_to(&grow, self.bits.unwrap_or(0)).float();
+                self.levels.insert((d, face), (root.tau.clone(), at, grow));
+                if at.iter().all(|a| a.is_finite()) && grow.is_finite() {
+                    self.grow_most = self.grow_most.max(grow * rule.ring.stretch.max(1.0));
+                }
+            }
+            let (_, at, grow) = self.levels[&(d, face)];
+            // (a level so much finer than the point's place that its answer is past a float's range: as below_at()
+            // has it, not a NaN of infinities)
+            if !(at.iter().all(|a| a.is_finite()) && grow.is_finite()) {
+                return self.now.as_ref().map(|now| below_at(rule, now, root, d));
+            }
+            let off = [self.moved[0] * grow, self.moved[1] * grow * rule.ring.stretch];
+            if off[0].abs().max(off[1].abs()) <= ANCHOR_REACH {
+                return Some([at[0] + off[0], at[1] + off[1]]);
+            }
+            // (a level new since the anchor, finer than any before, moved too far in its units: anchored here, and asked
+            // again)
+            if !again && let Some(now) = self.now.clone() {
+                self.anchor_at(face, &now);
+            }
+        }
+        self.now.as_ref().map(|now| below_at(rule, now, root, d))
+    }
 }
 
 /// `p grow - q` as a float: Q5's mul() and sub() worked in fractions never brought to lowest terms (dashu's Relaxed),
@@ -1077,6 +1194,57 @@ mod grown_tests {
                 let want = p.mul(&grow).sub(&q).float();
                 let got = grown_less(&p, &grow, &q);
                 assert!(want.to_bits() == got.to_bits(), "d {d} bits {bits}: {want} against {got}");
+            }
+        }
+    }
+
+    /// BelowAt against below_at() itself: the point below a few level units from a root (deep and shallow levels, roots
+    /// hundreds of digits long), moved tick by tick out to 20,000 units (past ANCHOR_REACH's anchoring nowhere, then a
+    /// move that is): each answer within 2^-30 of a level unit of the exact one, and a root changed on a level heeded
+    #[test]
+    fn below_at_anchored_is_below_at() {
+        let rule = Rule::penrose();
+        let mut seed = 777u64;
+        let mut next = |bits: u32| -> IBig {
+            let mut x = IBig::ZERO;
+            for _ in 0..bits.div_ceil(60) {
+                seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                x = (x << 60) + IBig::from(seed >> 4);
+            }
+            if seed & 1 == 1 { -x } else { x }
+        };
+        let small = |n: i64, den: u64| Q5::new(RBig::from_parts(IBig::from(n), dashu::integer::UBig::from(den)), RBig::ZERO);
+        // (the point a few units off a level's root: level 120, and level 1600, whose growth is past a float's range)
+        for base in [120i64, 1600] {
+            let levels: Vec<i64> = vec![base - 300, base - 40, base, base + 7, base + 60, base + 600];
+            let roots: Vec<keep::Root> = levels.iter().map(|_| keep::Root { tau: [next(900), next(900), next(900), next(900)], placed: None }).collect();
+            let (rx, ry) = keep::exact_xy(&rule, &roots[2].tau);
+            let grow = rule.q_grow(base);
+            let start = keep::Center { x: rx.add(&small(3, 7)).div(&grow).unwrap(), y: ry.add(&small(-5, 3)).div(&grow).unwrap(), extra: 0.0 };
+            let mut cache = BelowAt::default();
+            let mut point = start.clone();
+            let mut roots_now = roots.clone();
+            for tick in 0..12 {
+                // (a move of up to 20,000 of the base level's units, then one far past the anchor's reach)
+                let step = if tick == 11 { small(1 << 40, 1) } else { small(1700 * tick + 13, 9) };
+                point = keep::Center { x: point.x.add(&step.div(&grow).unwrap()), y: point.y.sub(&step.div(&grow).unwrap()), extra: 0.0 };
+                if tick == 6 {
+                    roots_now[1] = keep::Root { tau: [next(700), next(700), next(700), next(700)], placed: None };
+                }
+                cache.update(3, Some(&point));
+                for (k, &d) in levels.iter().enumerate() {
+                    let want = below_at(&rule, &point, &roots_now[k], d);
+                    let got = cache.at(&rule, 3, &roots_now[k], d).unwrap();
+                    for c in 0..2 {
+                        let same = if want[c].is_finite() {
+                            (got[c] - want[c]).abs() <= 2f64.powi(-30) * want[c].abs().max(1.0)
+                        } else {
+                            got[c].to_bits() == want[c].to_bits()
+                        };
+                        assert!(same, "base {base} tick {tick} level {d}: {got:?} against {want:?}");
+                    }
+                }
+                assert!(cache.at(&rule, 4, &roots_now[0], 0).is_none(), "another face's answer from this face's anchor");
             }
         }
     }

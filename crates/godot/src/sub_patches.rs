@@ -290,6 +290,8 @@ pub struct SubPatches {
     faded: BTreeMap<i64, f64>,
     /// The face the drone is over this tick (the point below's)
     over: i64,
+    /// Each level's place of the point below, from one exact anchor (sub_ground::BelowAt)
+    below_at: sub_ground::BelowAt,
     /// The sight and the drone's height the last tick had (map units: --sub-debug)
     sight_last: (f64, f64),
     /// Each level's unit (map units) in the world of so many levels (a rule's shrink to a level's power is worked out
@@ -622,9 +624,11 @@ impl SubPatches {
         // (where on that face: exactly, by the point below's own place on it, sub_ground::below_at(); a face's model
         // has it only as well as the model is placed)
         let seen = sub_ground::below_seen(of, here, below).ok().flatten();
+        // (each level's from one exact anchor and the point's move since: sub_ground::BelowAt)
+        self.below_at.update(over, seen.as_ref());
+        let below_at = std::cell::RefCell::new(std::mem::take(&mut self.below_at));
         let exact_at = |level: &Kept, face: i64| -> Option<[f64; 2]> {
-            let seen = seen.as_ref().filter(|_| face == over)?;
-            Some(sub_ground::below_at(rule, seen, level.roots.get(&face)?, level.d))
+            below_at.borrow_mut().at(rule, face, level.roots.get(&face)?, level.d)
         };
         let stray_of = |kept_rung: &mut KeptRung, there: V3, reach: f64, scale: f64| -> Result<f64, Stop> {
             let Rung { level, faces } = &mut kept_rung.rung;
@@ -848,7 +852,7 @@ impl SubPatches {
                 let key = (d, f);
                 if let Some(cut) = self.near.get_mut(&key) {
                     cut.used = true;
-                    cut.below_at = seen.as_ref().filter(|_| f == over).zip(cut.root.as_ref()).map(|(seen, root)| sub_ground::below_at(rule, seen, root, d));
+                    cut.below_at = cut.root.as_ref().and_then(|root| below_at.borrow_mut().at(rule, f, root, d));
                     held &= cut.cover;
                     drawn = true;
                     out.near.push(key);
@@ -859,6 +863,8 @@ impl SubPatches {
                 out.unbuilt.insert(d);
             }
         }
+        // (kept for the next tick: a tick that stopped early lost it, anchored again then)
+        self.below_at = below_at.into_inner();
         Ok(out)
     }
 
