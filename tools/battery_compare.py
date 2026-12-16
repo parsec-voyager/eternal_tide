@@ -18,10 +18,18 @@ def load(path):
     out = {}
     for line in open(path):
         m = re.match(r'(\S+) (\S+?)( \S+)?: (.*)', line)
-        if not m or m.group(1) == 'mac' and m.group(2) == 'battery':
+        if not m or m.group(1) in ('mac', 'headset') and m.group(2) in ('battery', 'settings'):
             continue
         out.setdefault((m.group(1), m.group(2) + (m.group(3) or '')), []).append(m.group(4))
     return out
+
+
+def settings(path):
+    """The battery's settings line, if it has one (tools/quest_battery.sh's: the user's own, copied)"""
+    for line in open(path):
+        if line.startswith('headset settings: '):
+            return line.strip()[len('headset settings: '):]
+    return None
 
 
 def numbers(s):
@@ -61,6 +69,10 @@ def main():
         sys.exit(__doc__)
     show_all = '--all' in sys.argv
     old, new = load(paths[0]), load(paths[1])
+    # (frame rates compare only between batteries flown with the same settings: say when they weren't)
+    was, now = settings(paths[0]), settings(paths[1])
+    if was != now:
+        print(f"SETTINGS DIFFER: {was or 'not recorded'} -> {now or 'not recorded'}: frame rates don't compare")
     flagged = 0
     for key, lines in new.items():
         for i, line in enumerate(lines):
