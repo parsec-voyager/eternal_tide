@@ -366,6 +366,18 @@ level's pieces stand till they're a pixel or in the fog), and with them the spli
 the giant ones, and the settings Whole Frame Levels, Most Pieces and Detail, one setting in their place (the size
 on the screen under which a piece is a box or not drawn). Then that setting as fine as 72 frames a second allows.
 
+Where it stands (16 December, read from frames.rs and the maps): each instanced level is built out to "build" (14) of
+its own cells round the drone, times Detail, and a level is wanted while its cells are 1/"fine" (1/32) of the drone's
+height or more: that is the rule already, a level's pieces out to a distance in proportion to their size, at about
+45 px a piece straight below and 100 px at a level's edge in the headset (25 px a degree). A literal pixel would be
+~1,500 cells a level (millions of pieces), so the one setting lands at tens of pixels. What the step changes, then:
+(a) the one setting, a piece's size on the screen, in place of Detail, Most Pieces and Whole Frame Levels, setting
+build and fine from it (Most Pieces kept inside as a ceiling, not a setting); (b) the coarse levels by the same rule:
+kept whole only where R cells cover the body anyway, the giant levels' windows the same R where they're the
+precision's (exact_from), not a reach of their own; (c) behind the body, once (a) and (b) leave levels a distance
+round the drone (the normal test, written in step 1's note); (d) the box for a piece near the size limit (step 2).
+Each stage measured in the headset (pieces, GPU ms, the user's flights), the picture held at the same setting.
+
 #### [ ] 4b. The floor's patches cut finer only near the foot
 
 Then 5b46d66 (by distance and bend; the pushed-lens knot 6.7 to 1.0 million patch triangles), reverted: Mac battery
