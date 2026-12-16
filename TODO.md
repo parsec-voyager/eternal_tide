@@ -350,6 +350,14 @@ change: held pictures before and after and the loops test on a cells map and a s
 The floor's far levels cheaper: a substitution map's supertiles (option B) can take a plainer mesh where
 they're far, chosen per supertile as outlined or not is now.
 
+Measured first (16 December, the Penrose plane's fast dive in the headset at 4x, ovrgpuprofiler's render-stage trace,
+`tests/xr_loops.gd --light --only=floor`): the floor's eye pass is binning 2.1 ms (its triangles) and render 4.8 ms
+(its pixels). The render held at 4.5 to 6.1 ms whatever was tried: the levels drawn nearest first (render_priority;
+Godot's depth is reversed, a push moves a level back), no discard in the shader, no fog, no parts (split 0: 503k to
+448k triangles), only the finest 20 or 8 levels drawn (0.37M, 0.14M triangles). Binning went with the triangles:
+2.1, 1.7, 0.9 ms. So this step can win at most about 1 ms on the plane (the far supertiles' share of the binning);
+the floor's render is the cost of covering half the view at 4x, not its levels or shader.
+
 #### [ ] 4. One rule for every level
 
 Step 2 folded in too (15 December): with Plainer Far Arches on, at held moments of the user's flights (the Penrose
@@ -428,6 +436,10 @@ measures it). Measured 15 December, the head still on the start view (each eye d
 Darb torus 7.1 ms of GPU off, 7.7 at 2x, 8.6 at 4x; the strapwork torus (1.73 million triangles) 9.6, 10.8, and 19.7
 at 4x (39 frames a second). The pictures: off, the pattern grainy dots; 2x smooth; 4x the strapwork's lines clean.
 Left: the user's eye on 2x and 4x, and whether 2x becomes the default (a dive's frame costs more than a start's).
+In a dive (16 December, the Penrose plane's fast dive, the GPU's mean a frame): off 16.9 ms, 2x 18.0, 4x 20.0. Of
+the 20 at 4x (the eye pass's render-stage trace): frames binning 4.9 (their 1.05M triangles) and render 4.0, floor
+binning 2.1 and render 4.8, the sky and fixed passes ~2, and the compositor's turns 2 to 3 ms in a frame this long
+(Godot's GPU time counts them). The frames' triangles are the biggest share we choose.
 
 ### [ ] View Reach's slow ticks on smooth maps
 
