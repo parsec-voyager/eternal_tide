@@ -338,6 +338,17 @@ server", Godot 4.7: it ran on the main thread all the same). The smooth Darb tor
 cells 71.2 frames a second (least 62), frames behind at most 2.9 s; at 14, 69.7 (least 44.7), 8.0 s behind: the cap
 stays. Left for 72 in that dive: the map's tick (cut_levels, the near cuts, placing), the frames' nodes (moved through
 the RenderingServer, not as nodes), the GPU (the frames' triangles; Piece Size the user's).
+The finish line (the user, 16 December): their own flights holding 72, not the 16x dive. Their six substantial
+recent flights' busiest 120 s replayed in the headset (HEAD dada1da, 2x): Earth 72.0, the smooth knot 71.8, the
+strapwork torus 71.6, ico triangles 71.2, the smooth Darb torus 70.9 (its frames up to 9.6 s behind still), each 0 or
+1 second under 65; the Penrose monkey 62.3 (68 of 117 under 65), GPU-bound (16 to 19 ms at its slow seconds, the tick
+2.4). Held at its slowest (tests/xr_gpu.gd): the floor's supertiles 5.9 ms of 14.5, their fragment's loop over the
+sides (a shader that can discard keeps the GPU from dropping hidden fragments, every supertile) 2.2: 72b406b draws the
+faces not cut at their sides with a shader without it: held 14.5 to 12.5 ms, the flight 62.3 to 67.6 (58.5 least, 30
+under 65). Left at the held moment (12.5): the floor ~4.9 (supertiles ~4.2, near cuts 1.6, plain surfaces 0.6), the
+frames ~3.2, the sky and the rest ~2.5. Tried, no gain: a bar's color once a corner (the table's 0.4 went with the
+fragments early depth now drops). Not tried (it changes the picture a little): the look (matcap) a corner, 1.4 ms
+before 72b406b.
 Step 3 folded (16 December, measured): the substitution floor already draws each supertile outlined only within the
 outlines' reach of the drone and its cores alone past it (as the cells floor does a cell); in the headset the
 floor's render held at 4.5 to 6.1 ms whatever its triangles (draw order, no discard, no fog, no parts, only the
