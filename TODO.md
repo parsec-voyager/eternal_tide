@@ -145,6 +145,12 @@ own test, with no placing. Engine: keep::keep_near_placing() (the shallow branch
 tile, NaN for those it didn't place), Kept::keep_near_placing(); sub_ground::cut_rung() takes the whole child
 level and its places when it has them. Checked by cutting both ways over the user's climb (the same rows and window
 every cut), then the main thread's rung ms on the replay and in the headset.
+Done (23:10, b7fed0c), keyed better than planned: rung 0 isn't all of level 0 (270 of its 1,980 tiles) but the same
+270 every loop, so the children are kept by the parent's tiles as they are in any world (Kept::identity()): level
+1's cuts there 25 of 31 from the same tiles, 1.8 ms on the Mac against 7.8; the replay's rung cuts 390 to 257 ms
+climbing, 777 to 331 diving; checked both ways, the same tiles and window 188 of 188. Left: the misses (a new parent
+set, 6 of 31 at level 1, and most of the finer levels'), the hit's own 1.8 ms (rebasing 29,000 tiles, moving their
+places, keep_near's side offsets), and the headset's figures (the night's battery).
 
 ### [~] The substitution floor's changes in a slow dive
 
