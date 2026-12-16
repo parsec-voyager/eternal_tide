@@ -382,8 +382,13 @@ Each stage measured in the headset (pieces, GPU ms, the user's flights), the pic
 Detail: 9.8 in the headset); Most Pieces a ceiling by device (headset 11.8k, what 24 at 70% gave; screen 40k), Whole
 Frame Levels 1 (the next level by the longer reach); Detail now the floor's and the Earth's only ("Floor Detail").
 Mac, held: the Darb torus 22.5k to 34.6k pieces (its fine level further out, 117 to 92 frames a second), strapwork
-torus 33.9k to 37.1k, triangles monkey 39.2k to 35.4k (the ceiling). Left for (a): the headset (pieces under its
-ceiling, GPU ms, a battery), then the ceiling and the size tuned to 72 frames a second.
+torus 33.9k to 37.1k, triangles monkey 39.2k to 35.4k (the ceiling). In the headset (16 December): the first battery
+collapsed (the headset had the screen's ceiling: xr not made at the first map's load; fixed 22649ad, with the budget
+counting levels not built yet); then the smooth Darb torus builder-bound at the longer reach (frames 7.5 s behind in a
+fast dive for 3.5), so the headset's reach is capped at 9.8 cells (REACH_MOST_HEADSET, before's) with the finest
+level Piece Size's: battery 40, nothing flagged against the night before. (b) and (d) need nothing now (the giant
+levels' windows reach past the clip end; at 36 px no piece is small enough for a box); (c) only if the GPU asks. The
+headset's longer reach waits on the frames builder (the folded item: builds up to 2 s a level on smooth maps).
 
 #### [ ] 4b. The floor's patches cut finer only near the foot
 
