@@ -96,7 +96,7 @@ pub struct Placed {
 #[derive(Default, PartialEq, Clone, Copy)]
 struct Drawn {
     d: Option<i64>,
-    patch: (usize, i64, u32, u8),
+    patch: (usize, i64, u32, u8, i32),
     push: f64,
     shown: f64,
     curve: [Vector3; 3],
@@ -156,7 +156,7 @@ pub struct Patches {
     cuts: usize,
     /// Every cut so far: how many, the time they took (s), the polygons they made
     pub cut: (usize, f64, usize),
-    meshes: BTreeMap<(usize, i64, u32, u8), (Gd<ArrayMesh>, usize)>,
+    meshes: BTreeMap<(usize, i64, u32, u8, i32), (Gd<ArrayMesh>, usize)>,
     /// The patches' nodes: those inside their face, and those cut at its sides (each kind its own material)
     slots: [Vec<(Gd<MeshInstance3D>, Drawn)>; 2],
     /// The coarse levels cut, by level and face
@@ -187,8 +187,12 @@ impl Patches {
     /// the cells that reach the face's side of it are in the mesh. A drone over an edge or a corner has its point
     /// on it at every level, and each face there got the whole patch to throw most of away: round a corner of
     /// six triangles 17 million triangles a frame (the triangles' monkey from its start, 11 December 2026).
-    fn mesh(&mut self, map: &Map, sides: usize, radius: i64, split: u32, keep: u8) -> (Gd<ArrayMesh>, usize) {
-        if let Some(found) = self.meshes.get(&(sides, radius, split, keep)) {
+    ///
+    /// `bend`: how finely the cells away from the point are cut for the surface's bend (bend_of()): a part 2^-bend/2
+    /// of a cell across a cell from the drone, 2^(1/2) times longer for every doubling of the distance
+    #[allow(clippy::too_many_arguments)]
+    fn mesh(&mut self, map: &Map, sides: usize, radius: i64, split: u32, keep: u8, bend: i32) -> (Gd<ArrayMesh>, usize) {
+        if let Some(found) = self.meshes.get(&(sides, radius, split, keep, bend)) {
             return found.clone();
         }
         // (a side a cell from the point at most: the cells two short of the point and beyond are past it)
@@ -226,6 +230,18 @@ impl Patches {
                         let mut add = |part: &mut dyn Iterator<Item = [f64; 2]>| {
                             mesh.polygon(part.map(|c| [c[0] as f32, c[1] as f32, 0.0]), Vector3::new(0.0, 0.0, 1.0), Color::from_rgba(code, 0.0, 0.0, 1.0));
                         };
+                        // (each cell's parts: as fine as split under the drone, for the depth there (a cell whose middle is
+                        // SPLIT_NEAR cells off has its nearest point half a cell from the drone at least, where a
+                        // whole bar's depth is as good as any); further off only as fine as the bend needs (the
+                        // shader bends a part at its corners: in between it's the chord, off the surface by its curve
+                        // times its length squared over 8, which must stay under the push behind the finer levels),
+                        // never finer than split)
+                        let split = if far <= SPLIT_NEAR || bend == i32::MAX {
+                            split
+                        } else {
+                            let needed = (0.5 * bend as f64 - 0.5 * (far - SPLIT_FOOT).log2()).ceil();
+                            (needed.max(0.0) as u32).min(split)
+                        };
                         if split == 0 {
                             add(&mut { corners });
                         } else {
@@ -240,7 +256,7 @@ impl Patches {
         }
         let data = mesh.finish();
         let made = (data.mesh(), data.triangles());
-        self.meshes.insert((sides, radius, split, keep), made.clone());
+        self.meshes.insert((sides, radius, split, keep, bend), made.clone());
         made
     }
 
@@ -418,14 +434,17 @@ impl Patches {
 
     /// The levels drawn as patches this frame, each in a slot (a node of the map's, made when first wanted); the
     /// slots left over hidden. A patch cut at its face's sides takes a slot of the other kind (clipped()).
-    pub fn place(&mut self, parent: &mut Node3D, map: &Map, placed: &[Placed]) {
+    ///
+    /// `step`: how far each level is pushed behind the next finer one, a share of its depth (the shader's push)
+    pub fn place(&mut self, parent: &mut Node3D, map: &Map, placed: &[Placed], step: f64) {
         self.triangles = 0;
         self.cuts = 0;
         let mut used = [0usize; 2];
         for level in placed {
             // (the sides within a cell of the point: the engine's Lattice::sides)
             let keep = level.clip.map_or(0, |from| (0..4).filter(|&s| from[s] <= 1.0).fold(0u8, |bits, s| bits | 1 << s));
-            let (mesh, triangles) = self.mesh(map, level.sides, level.radius, level.split, keep);
+            let bend = bend_of(level, step);
+            let (mesh, triangles) = self.mesh(map, level.sides, level.radius, level.split, keep, bend);
             self.triangles += triangles;
             let kind = level.clip.is_some() as usize;
             let slot = used[kind];
@@ -449,7 +468,7 @@ impl Patches {
             let (node, drawn) = &mut self.slots[kind][slot];
             let Some(material) = node.get_material_override() else { continue };
             let mut material = material.cast::<ShaderMaterial>();
-            let mut now = Drawn { d: Some(level.d), patch: (level.sides, level.radius, level.split, keep), push: level.push, shown: level.shown, curve: level.curve, curve_at: level.curve_at };
+            let mut now = Drawn { d: Some(level.d), patch: (level.sides, level.radius, level.split, keep, bend), push: level.push, shown: level.shown, curve: level.curve, curve_at: level.curve_at };
             if drawn.patch != now.patch || drawn.d.is_none() {
                 node.set_mesh(&mesh);
             }
@@ -640,6 +659,34 @@ const PATCH_LEAST: f64 = 2.5;
 /// A patch's bars are in parts no more than this many of the drone's heights across (halved till they are:
 /// ground::split()), so each part under the drone has its corners near (see ground::near())
 pub(crate) const PATCH_PIECE: f64 = 1024.0;
+/// ... in the cells whose middles are within this many cells of the patch's lattice point; further off as the bend
+/// needs (bend_of()). Every cell was cut alike till 15 December 2026: the user's smooth knot with the lens clip pushed
+/// out (12 December) had its coarse patches, cells of a million to 170 million units, cut up to 256 ways, 5 to 7
+/// million triangles; cut by distance alone (b33089a, reverted), a coarse bar's chord stood over the finer levels
+const SPLIT_NEAR: f64 = 2.0;
+/// How far the drone may be from a cell's middle, at most, short of how far the patch's point is (cells): the foot
+/// is within half a cell's diagonal of the point, the cell's nearest point within that of its middle
+const SPLIT_FOOT: f64 = 1.5;
+
+/// How finely a patch's cells away from the drone are cut for its bend (Patches::mesh()): twice -log2 of A, a part's
+/// most length (cells) a cell from the drone, rounded up. A part L cells long is the chord of the bent surface, off it
+/// by K L^2 / 8 (K: the curve's most along any way, |xx| + |xy| + |yy|, world units a cell squared), which at D cells
+/// off must stay under the push behind the finer levels, step D cells of depth: L <= A sqrt(D), A = sqrt(8 step / K)
+/// in cells (a cell's length in the world from the patch's transform). i32::MAX: as fine as split everywhere (no
+/// push to stay under).
+fn bend_of(level: &Placed, step: f64) -> i32 {
+    let basis = level.transform.basis;
+    let cell = basis.col_a().length().min(basis.col_b().length()) as f64;
+    let k: f64 = level.curve.iter().map(|c| (basis * *c).length() as f64).sum();
+    if !(step > 0.0) || !(cell > 0.0) || !k.is_finite() {
+        return i32::MAX;
+    }
+    if k <= 0.0 {
+        return i32::MIN;
+    }
+    let a = (8.0 * step * cell / k).sqrt();
+    (-2.0 * a.log2()).ceil().clamp(-1000.0, 1000.0) as i32
+}
 /// The faces across the sides of the drone's that are within this many sights of the foot are drawn with it
 /// (ground::grounds()): as far as the coarsest patch and its cells to spare reach (PATCH_ROOM), and a cut level's
 /// box twice over

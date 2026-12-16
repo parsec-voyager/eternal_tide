@@ -1810,7 +1810,7 @@ impl ErSurfaceMap {
                 near_levels.iter().map(|&(d, face)| patches::PlacedNear { d, face, push: push.get(&d).copied().unwrap_or(0.0) }).collect();
             let part = std::time::Instant::now();
             let mut patches = std::mem::take(&mut self.patches);
-            patches.place(&mut self.base_mut(), &map, &placed);
+            patches.place(&mut self.base_mut(), &map, &placed, step);
             // (a level's node is made when it's first cut, with the built levels' material)
             let (shader, floor) = (self.shader.clone().expect("made at ready"), map.colors.floor);
             let material = || {
