@@ -130,6 +130,12 @@ and scale. Keep, per world and rebased across loops, level d's full candidate se
 Kept that carries places: take() keeps them in order, rebased() moves them, set_tiles() drops them, keep_near()'s
 shallow branch fills them and uses them when there): a recut is then a distance test over stored places. Held in
 SubPatches beside the rungs (keyed by d, valid while the parent is the same tiles).
+But (21:15): climbing near the top rung 0 is cut again too, from the faces, every loop: level 1's parent is never
+the same tiles across those recuts, so a cache keyed on the parent misses just there. What would hold: a Kept that
+carries its tiles' map places (set by keep_near()'s shallow branch, kept by take() and clone, moved by rebased(),
+used by keep_near() in place of map_points when there), so trimming a big level costs no placing, and the coarsest
+rungs (whole levels at the top) cut whole once and held across loops: then level 1's cuts are a trim of a placed
+whole. A redesign of the rungs (how whole rungs weigh on placing supertiles, 10.6% of the main thread): a session.
 
 ### [~] The substitution floor's changes in a slow dive
 
@@ -346,6 +352,9 @@ the giant ones, and the settings Whole Frame Levels, Most Pieces and Detail, one
 on the screen under which a piece is a box or not drawn). Then that setting as fine as 72 frames a second allows.
 
 #### [ ] 4b. The floor's patches cut finer only near the foot
+
+In: 5b46d66 (by distance and bend; the pushed-lens knot 6.7 to 1.0 million patch triangles), pending the night's
+batteries (the loops and floor tests on every map; the headset's): deleted from here once they pass.
 
 A patch level's bars are cut into parts by the nearest the view draws (the drone's height, or the clip start pushed
 out), every cell alike: the cells far from the foot cut as finely as the one under it. The user's smooth knot flight
