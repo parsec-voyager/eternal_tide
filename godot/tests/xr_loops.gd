@@ -95,6 +95,16 @@ var light_only := false
 var last_size := 0.0
 ## The frame's time (s), printed with each frame's line: a picture that jumps on a frame as long as three is a hitch, not a pop
 var last_dt := 0.0
+## --probe (light): the main thread's time each frame between Godot's groups of _process callbacks, by priority (stamps
+## at PROBES' priorities, this node last, at 1001): xr.gd's, link.gd's and gamepad.gd's (-10, -9), the default ones'
+## (0: the map's own tick among them, fly.gd, hud.gd, ui.gd), main.gd's (10), xr.gd's late node's (1000), and the rest
+## of the frame outside them (Godot's drawing, the headset's frame wait, input): their means a second (XR LOOPS PROBE)
+const PROBES := [-1000, -8, 9, 11, 999]
+var probes := []
+var probe_sums := PackedFloat64Array()
+var probe_frames := 0
+var probe_last := 0
+var probe_second := 0
 ## --only=floor|frames|nothing: only the floor's levels and plain surface (the materials with a floor_color), only the
 ## rest drawn (the frames), or none of the map (the sky and the HUD alone: what a frame costs the GPU before the map),
 ## by their render layers: which of the two a picture's jump is in
@@ -116,6 +126,14 @@ func _ready() -> void:
 			# (a light dive with a part hidden: the GPU's time split between the floor and the frames, 16 December)
 			elif argument.begins_with("--only="):
 				only = argument.trim_prefix("--only=")
+		if Args.user().has("--probe"):
+			for priority in PROBES:
+				var probe := Node.new()
+				probe.set_script(load("res://tests/probe.gd"))
+				probe.process_priority = priority
+				probe.process_mode = Node.PROCESS_MODE_ALWAYS
+				add_child(probe)
+				probes.append(probe)
 		read_dive()
 		return
 	view = SubViewport.new()
@@ -242,6 +260,8 @@ func _process(delta: float) -> void:
 		return
 	if light_only:
 		watch_loops()
+		if not probes.is_empty():
+			sum_probes()
 		return
 	follow()
 	var image := view.get_texture().get_image()
@@ -409,3 +429,30 @@ func watch_loops() -> void:
 	loops = l
 	recenters = r
 
+
+## This frame's stamps summed by group (ms), and their means a second printed: before the probes (from the last frame's
+## end), the groups between them, and the map's own tick among the default ones
+func sum_probes() -> void:
+	var now := Time.get_ticks_usec()
+	if probe_sums.is_empty():
+		# (the six spans between the stamps, then the map's tick)
+		probe_sums.resize(PROBES.size() + 2)
+		probe_second = now
+	if probe_last > 0:
+		var marks := [probe_last]
+		for probe in probes:
+			marks.append(probe.stamp)
+		marks.append(now)
+		# (outside: last frame's end to this frame's first stamp; then each group)
+		for k in range(marks.size() - 1):
+			probe_sums[k] += (marks[k + 1] - marks[k]) / 1000.0
+		probe_sums[PROBES.size() + 1] += main.map.tick_ms() if main.map.has_method("tick_ms") else 0.0
+		probe_frames += 1
+	probe_last = now
+	if now - probe_second >= 1000000 and probe_frames > 0:
+		var m := func(k): return probe_sums[k] / probe_frames
+		print("XR LOOPS PROBE %d frames: outside %.2f ms, xr/link/gamepad %.2f, default %.2f (the map's tick %.2f), main %.2f, to late %.2f, late %.2f" % [
+			probe_frames, m.call(0), m.call(1), m.call(2), m.call(PROBES.size() + 1), m.call(3), m.call(4), m.call(5)])
+		probe_sums.fill(0.0)
+		probe_frames = 0
+		probe_second = now
