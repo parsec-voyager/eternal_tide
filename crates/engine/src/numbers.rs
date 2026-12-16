@@ -446,18 +446,27 @@ impl Q5 {
     }
 }
 
-/// phi^d exactly, d of either sign.
+/// phi^d exactly, d of either sign: (L_k + F_k sqrt 5) / 2 for k = d >= 0, and (-1)^k (L_k - F_k sqrt 5) / 2 for
+/// k = -d, the Lucas and Fibonacci numbers by fast doubling in whole numbers. (By squaring phi as a fraction in Q(sqrt
+/// 5), each product reduced by its gcd, a deep level's phi^1000 was most of the point below's place on a rung's face,
+/// sub_ground::below_at(), several times a frame on the Penrose plane's fast dive: 15 December 2026.)
 pub fn q_phi(d: i64) -> Q5 {
-    let mut factor = if d >= 0 { Q5::phi() } else { Q5::phi_inverse() };
-    let (mut result, mut left) = (Q5::one(), d.unsigned_abs());
-    while left > 0 {
-        if left & 1 == 1 {
-            result = result.mul(&factor);
-        }
-        factor = factor.mul(&factor);
-        left >>= 1;
+    let k = d.unsigned_abs();
+    // (F_k, F_k+1), from the top bit down: F_2n = F_n (2 F_n+1 - F_n), F_2n+1 = F_n^2 + F_n+1^2
+    let (mut f, mut g) = (IBig::ZERO, IBig::ONE);
+    for bit in (0..u64::BITS - k.leading_zeros()).rev() {
+        let two_n = &f * (&g * 2 - &f);
+        let two_n1 = &f * &f + &g * &g;
+        (f, g) = if (k >> bit) & 1 == 1 { (two_n1.clone(), two_n + two_n1) } else { (two_n, two_n1) };
     }
-    result
+    let lucas = &g * 2 - &f;
+    let half = |x: IBig| RBig::from_parts(x, UBig::from(2u8));
+    let sign = if d < 0 && k % 2 == 1 { -IBig::ONE } else { IBig::ONE };
+    if d >= 0 {
+        Q5 { a: half(lucas), b: half(f) }
+    } else {
+        Q5 { a: half(&sign * lucas), b: half(-sign * f) }
+    }
 }
 
 /// `2^shift phi^-d` as a float accurate to its last bit, however big `d` (of either sign) and `shift` are (each

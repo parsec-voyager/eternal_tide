@@ -25,7 +25,8 @@ use crate::motif::LevelBars;
 use crate::rule::Rule;
 use crate::smooth::Stop;
 use dashu::integer::IBig;
-use dashu::rational::RBig;
+use crate::numbers::Q5;
+use dashu::rational::{RBig, Relaxed};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -435,7 +436,20 @@ pub fn pin(face: &mut RungFace, at: [f64; 2], point: V3, foot: f64) -> bool {
 pub fn below_at(rule: &Rule, seen: &keep::Center, root: &keep::Root, d: i64) -> [f64; 2] {
     let (x, y) = keep::exact_xy(rule, &root.tau);
     let grow = rule.q_grow(d);
-    [seen.x.mul(&grow).sub(&x).float(), seen.y.mul(&grow).sub(&y).float() * rule.ring.stretch]
+    [grown_less(&seen.x, &grow, &x), grown_less(&seen.y, &grow, &y) * rule.ring.stretch]
+}
+
+/// `p grow - q` as a float: Q5's mul() and sub() worked in fractions never brought to lowest terms (dashu's Relaxed),
+/// brought to them once at the end, so the float is the one they gave (Q5::float() of the same fractions). Each of
+/// their steps reduced by a gcd, of numbers hundreds of digits long a deep level down, was most of the point below's
+/// place on a face (below_at(), every level near the drone every tick: the Penrose plane's fast dive, 15 December 2026)
+fn grown_less(p: &Q5, grow: &Q5, q: &Q5) -> f64 {
+    let r = |x: &RBig| Relaxed::from_parts(x.numerator().clone(), x.denominator().clone());
+    let (pa, pb, ga, gb) = (r(&p.a), r(&p.b), r(&grow.a), r(&grow.b));
+    let five = Relaxed::from_parts(IBig::from(5u8), dashu::integer::UBig::ONE);
+    let a = &pa * &ga + &five * &pb * &gb - r(&q.a);
+    let b = &pb * &ga + &pa * &gb - r(&q.b);
+    Q5::new(a.canonicalize(), b.canonicalize()).float()
 }
 
 /// The point below as its own face sees it, exactly, for [`below_at`]: its (u, v), the search's lattice point and its
@@ -1027,3 +1041,38 @@ mod tests {
     }
 }
 
+
+#[cfg(test)]
+mod grown_tests {
+    use super::*;
+    use crate::numbers::q_phi;
+
+    /// grown_less() against Q5's own mul() and sub() and float(): the same float, bit for bit, for fractions of every
+    /// size (the point below as a face sees it, LAMBDA^d of every sign and depth, a root's place)
+    #[test]
+    fn grown_less_is_q5s_own() {
+        let mut seed = 12345u64;
+        let mut next = |bits: u32| -> IBig {
+            let mut x = IBig::ZERO;
+            for _ in 0..bits.div_ceil(60) {
+                seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                x = (x << 60) + IBig::from(seed >> 4);
+            }
+            if seed & 1 == 1 { -x } else { x }
+        };
+        for d in [-700i64, -100, -3, 0, 2, 50, 300, 900] {
+            let grow = q_phi(d);
+            for bits in [8u32, 64, 400, 1500] {
+                let frac = |n: IBig, den: IBig| {
+                    let (_, magnitude) = den.into_parts();
+                    RBig::from_parts(n, magnitude + dashu::integer::UBig::ONE)
+                };
+                let p = Q5::new(frac(next(bits), next(bits / 2 + 1)), frac(next(bits), next(bits / 2 + 1)));
+                let q = Q5::new(frac(next(bits), next(9)), frac(next(bits), next(9)));
+                let want = p.mul(&grow).sub(&q).float();
+                let got = grown_less(&p, &grow, &q);
+                assert!(want.to_bits() == got.to_bits(), "d {d} bits {bits}: {want} against {got}");
+            }
+        }
+    }
+}

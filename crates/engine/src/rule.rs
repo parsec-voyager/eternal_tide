@@ -153,6 +153,12 @@ fn small(place: &[i64; 4]) -> Element {
     place.map(IBig::from)
 }
 
+/// Each thread's LAMBDA^d (Rule::q_grow()) by the rule's (phi_power, two_power) and d, cleared once it holds GROWN_MOST
+const GROWN_MOST: usize = 4096;
+thread_local! {
+    static GROWN: std::cell::RefCell<std::collections::HashMap<(i64, i64, i64), Q5>> = std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
 impl Rule {
     /// Penrose's rhombs, as Robinson half rhombs.
     pub fn penrose() -> Rule {
@@ -392,8 +398,25 @@ impl Rule {
         shift as f64 * std::f64::consts::LN_2 - d as f64 * self.log_loop
     }
 
-    /// LAMBDA^d exactly in Q(sqrt 5), d of either sign.
+    /// LAMBDA^d exactly in Q(sqrt 5), d of either sign: worked out once a level and kept (GROWN, by the rule's powers
+    /// and d: what it depends on), each tick asks it of every level near the drone (sub_ground::below_at())
     pub fn q_grow(&self, d: i64) -> Q5 {
+        let key = (self.phi_power, self.two_power, d);
+        if let Some(found) = GROWN.with(|grown| grown.borrow().get(&key).cloned()) {
+            return found;
+        }
+        let found = self.q_grow_anew(d);
+        GROWN.with(|grown| {
+            let mut grown = grown.borrow_mut();
+            if grown.len() >= GROWN_MOST {
+                grown.clear();
+            }
+            grown.insert(key, found.clone());
+        });
+        found
+    }
+
+    fn q_grow_anew(&self, d: i64) -> Q5 {
         let found = q_phi(self.phi_power * d);
         let two = self.two_power * d;
         if two == 0 {
