@@ -100,6 +100,10 @@ pub(crate) const PIXELS_A_RADIAN: f64 = 1146.0;
 /// from some 4.5 of its lengths away, under some 256 pixels across ("visibly more angular there").
 pub const FAR_PIXELS: f64 = 14.0;
 
+/// The share of the drone's height a level's pieces' levels of detail are chosen for (the eye's least height over the
+/// surface till the level is laid out again: frames' Slot.eye)
+const EYE_SHARE: f64 = 0.5;
+
 /// The angle (radians) a coarser solid's error may fill on the screen at so many pixels; 0: full detail everywhere
 fn detail_angle(pixels: f64) -> f64 {
     if pixels > 0.0 { pixels / PIXELS_A_RADIAN } else { 0.0 }
@@ -932,14 +936,16 @@ impl Bins {
 
 /// What a level's pieces' levels of detail are chosen by (instances()): each kind's levels of detail's errors (its
 /// level color's solid's, the full one's 0 first), how far a piece's corners reach from where its distance is measured
-/// (its sizes), the angle an error may fill (radians, 0: every piece in full), and how far from the point the level is
-/// built round the camera may come before the level is built again (roam(): its cells)
+/// (its sizes), the angle an error may fill (radians, 0: every piece in full), how far from the point the level is
+/// built round the camera may come before the level is built again (roam(): its cells), and how low over the surface
+/// the eye may come before it's laid out again (its cells: half the drone's height at the lay-out)
 #[derive(Clone)]
 struct Choice {
     errors: [Vec<f64>; 2],
     reach: [f64; 2],
     limit: f64,
     roam: f64,
+    eye: f64,
     bins: Bins,
 }
 
@@ -966,7 +972,7 @@ fn new_slot(parent: &mut Gd<Node3D>, bins: usize, material: &Gd<ShaderMaterial>)
             chunk
         })
         .collect();
-    Slot { level: None, node, chunks, counts: vec![0; bins], capacity: vec![0; bins], limit: 0.0, built: None, failed: None, solids: 0, laid: None, laid_off: 0.0 }
+    Slot { level: None, node, chunks, counts: vec![0; bins], capacity: vec![0; bins], limit: 0.0, eye: f64::NAN, built: None, failed: None, solids: 0, laid: None, laid_off: 0.0 }
 }
 
 struct Slot {
@@ -982,6 +988,9 @@ struct Slot {
     capacity: Vec<usize>,
     /// The angle the instances were laid out for (Choice.limit): laid out again when it's changed
     limit: f64,
+    /// The eye's least height over the surface they were laid out for (Choice.eye, cells; NaN: none): laid out again
+    /// when the drone comes lower, or climbs past four times it (its pieces may be plainer then)
+    eye: f64,
     /// Its level color's posts' solid among the meshes (its beams' next)
     solids: usize,
     /// The point its pieces' levels of detail were last chosen about, if not the one built round (a level kept
@@ -1659,7 +1668,7 @@ impl Frames {
                             if done.radius.is_infinite() { ("parts whole", 1.0) } else { ("parts", done.radius * done.radius) };
                         motion.costs.took(kind, Some(done.ran), units);
                         let writing = Instant::now();
-                        write(slot, &self.meshes, self.bins, &buffers, map.phase(done.level) * 2, done.limit, if self.under && self.grounded { Some(&self.under_meshes[..]) } else { None });
+                        write(slot, &self.meshes, self.bins, &buffers, map.phase(done.level) * 2, done.limit, done.eye, if self.under && self.grounded { Some(&self.under_meshes[..]) } else { None });
                         self.write_ms += 1000.0 * writing.elapsed().as_secs_f64();
                         slot.built = Some(Built {
                             pieces: made.pieces,
@@ -1837,6 +1846,13 @@ impl Frames {
         for slot in &mut self.slots {
             let (Some(level), Some(built)) = (slot.level, slot.built.as_ref()) else { continue };
             let roams = roam(&tick, worker, level);
+            // (the eye's height now in the level's cells: laid out again lower than it was laid out for, or past four
+            // times that, one level a tick; only where the eye's height chose anything, a cell or more up: under that a
+            // piece's own reach takes it all, and a coarse level would be laid out again each halving of a dive)
+            let eye_now = h / size(level);
+            let eye_off = limit > 0.0
+                && slot.eye.is_finite()
+                && ((slot.eye > 1.0 && eye_now < slot.eye) || (EYE_SHARE * eye_now > 1.0 && eye_now > 4.0 * slot.eye));
             let mut about = None;
             if built.pieces.radius.is_infinite()
                 && limit > 0.0
@@ -1852,12 +1868,12 @@ impl Frames {
                     about = Some(foot);
                 }
             }
-            if slot.limit != limit || about.is_some() {
+            if slot.limit != limit || about.is_some() || (eye_off && !again) {
                 let writing = Instant::now();
-                let choice = choice(&self.meshes, self.bins, map, level, limit, roams);
+                let choice = choice(&self.meshes, self.bins, map, level, limit, roams, EYE_SHARE * eye_now);
                 let about = about.or(slot.laid.filter(|_| built.pieces.radius.is_infinite()));
                 let buffers = instances(&built.pieces, &choice, about);
-                write(slot, &self.meshes, self.bins, &buffers, map.phase(level) * 2, limit, if self.under && self.grounded { Some(&self.under_meshes[..]) } else { None });
+                write(slot, &self.meshes, self.bins, &buffers, map.phase(level) * 2, limit, choice.eye, if self.under && self.grounded { Some(&self.under_meshes[..]) } else { None });
                 slot.laid = about;
                 slot.laid_off = 0.0;
                 again = true;
@@ -1945,7 +1961,7 @@ impl Frames {
                 replace = true;
             }
             // (what its pieces' levels of detail are chosen by, wherever it's built)
-            let choice = choice(&self.meshes, self.bins, map, asked.level, limit, roam(&tick, worker, asked.level));
+            let choice = choice(&self.meshes, self.bins, map, asked.level, limit, roam(&tick, worker, asked.level), EYE_SHARE * h / size(asked.level));
             // A worker's build is round where the drone will be when it lands, two leads on along its flight (the
             // add-on's LEAD_MOST): the point below there, found here as the add-on finds it (once a build asked)
             let ahead = if wait > 0.0 || facing > 0.0 {
@@ -2146,11 +2162,11 @@ fn roam(tick: &due::Tick, worker: bool, level: i64) -> f64 {
 /// What a level's pieces' levels of detail are chosen by (instances()): its level color's solids' errors (meshes:
 /// each solid's levels of detail), each kind's reach, the angle an error may fill and how far the drone may roam
 /// (cells)
-fn choice(meshes: &[Vec<Detail>], bins: Bins, map: &FramesMap, level: i64, limit: f64, roam: f64) -> Choice {
+fn choice(meshes: &[Vec<Detail>], bins: Bins, map: &FramesMap, level: i64, limit: f64, roam: f64, eye: f64) -> Choice {
     let solids = map.phase(level) * 2;
     let errors =
         [0, 1].map(|kind| meshes.get(solids + kind).map_or(Vec::new(), |d| d.iter().map(|d| d.error).collect()));
-    Choice { errors, reach: map.reaches, limit, roam, bins }
+    Choice { errors, reach: map.reaches, limit, roam, eye, bins }
 }
 
 /// A level's pieces as its slot's instances (parts.write_level()): its posts' and its beams', each its place and its
@@ -2191,15 +2207,20 @@ fn instances(pieces: &Pieces, choice: &Choice, about: Option<V3>) -> Vec<Vec<f32
     let extent = plan.iter().map(|(u, v)| u.abs().max(v.abs())).fold(1e-300, f64::max);
     let (bins, grid) = (choice.bins, choice.bins.grid);
     let bin = |x: f64| (((x / extent + 1.0) * grid as f64 / 2.0).floor() as i64).clamp(0, grid as i64 - 1) as usize;
-    let roam = choice.roam * pieces.center.2;
+    let (roam, eye) = (choice.roam * pieces.center.2, choice.eye * pieces.center.2);
     let mut buffers: Vec<Vec<f32>> = vec![Vec::new(); bins.len()];
     for (n, &kind) in pieces.kinds.iter().enumerate() {
         let (f, s, p, kind) = (pieces.frames[n], pieces.sizes[n], pieces.places[n], kind as usize);
         let detail = if choice.limit > 0.0 {
             let d = pieces.distance_points.get(n).unwrap_or(&p);
-            let away = ((d[0] - near[0]).powi(2) + (d[1] - near[1]).powi(2) + (d[2] - near[2]).powi(2)).sqrt()
-                - roam
-                - choice.reach[kind] * s;
+            // (along the surface past where the drone may roam, and up to the eye's least height, each less the
+            // piece's own reach toward it: a level's pieces seen from the drone's height, its finest some 32 of its
+            // cells up, all its pieces far; along the surface only, Plainer Far Arches drew none plainer in the
+            // headset, its levels 9.8 cells round a roam of 6: 16 December 2026)
+            let reach = choice.reach[kind] * s;
+            let along = ((d[0] - near[0]).powi(2) + (d[1] - near[1]).powi(2) + (d[2] - near[2]).powi(2)).sqrt() - roam - reach;
+            let up = if eye.is_finite() { eye - reach } else { 0.0 };
+            let away = if up > 0.0 { (along.max(0.0).powi(2) + up * up).sqrt() } else { along };
             // (the full solid's error is 0: in full wherever the camera may come nearer than that)
             choice.errors[kind].iter().rposition(|&error| error * s <= choice.limit * away).unwrap_or(0)
         } else {
@@ -2227,10 +2248,12 @@ fn write(
     buffers: &[Vec<f32>],
     solids: usize,
     limit: f64,
+    eye: f64,
     under: Option<&[Option<Gd<ArrayMesh>>]>,
 ) {
     slot.solids = solids;
     slot.limit = limit;
+    slot.eye = eye;
     // (laid out about the point built round, unless the caller says otherwise after)
     slot.laid = None;
     slot.laid_off = 0.0;
@@ -2662,6 +2685,7 @@ struct LevelDone {
     camera: Option<V3>,
     built: Result<(Made, Vec<Vec<f32>>), String>,
     limit: f64,
+    eye: f64,
     ran: f64,
 }
 
@@ -2768,6 +2792,7 @@ impl LevelBuilder {
                     camera,
                     built,
                     limit: job.choice.limit,
+                    eye: job.choice.eye,
                     ran,
                 };
                 if answers.send(answer).is_err() {

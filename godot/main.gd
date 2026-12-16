@@ -448,11 +448,15 @@ func load_map(path: String) -> void:
 		var most := PIECES_MOST_HEADSET if ui.headset else PIECES_MOST_SCREEN
 		# (and in the headset each level no further out than Detail 70% built it: its builder can't keep up with more
 		# on a smooth map yet)
-		if map.has_method("set_frames_reach_most"):
-			map.set_frames_reach_most(REACH_MOST_HEADSET if ui.headset else 0.0)
+		# (a test's --reach-most=<cells> in its place: the headset's frames flown on the Mac)
+		var reach_most := REACH_MOST_HEADSET if ui.headset else 0.0
 		for argument in Args.user():
 			if argument.begins_with("--pieces-most="):
 				most = float(argument.trim_prefix("--pieces-most="))
+			elif argument.begins_with("--reach-most="):
+				reach_most = float(argument.trim_prefix("--reach-most="))
+		if map.has_method("set_frames_reach_most"):
+			map.set_frames_reach_most(reach_most)
 		map.set_pieces_most(most)
 	# And their Plainer Far Arches (a test's --frames-lod=<pixels> in its place: the error a coarser solid may show)
 	if map.has_method("set_far_arches"):
