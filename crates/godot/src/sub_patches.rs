@@ -273,6 +273,8 @@ pub struct SubPatches {
     /// Triangles placed last; rungs cut so far (how many, the time they took, s); cuts near so far (the same)
     pub triangles: usize,
     pub rung_cuts: (usize, f64),
+    /// ... and how many of them were cut from children placed before (cut_from_placed(): the same parent tiles)
+    pub rung_reused: usize,
     pub near_cuts: (usize, f64),
     /// Why the near cuts were cut again, so far: none kept there, its box outgrown, its finest part, its model's stray
     pub recut: [u64; 4],
@@ -481,6 +483,7 @@ impl SubPatches {
                 kept.level.rebased(of.rule, &within, offset, scale)
             };
             let places: Vec<V3> = kept.places.iter().map(|p| [0, 1, 2].map(|a| offset[a] + scale * p[a])).collect();
+            self.rung_reused += 1;
             sub_ground::cut_rung_placed(of, here, parent, whole, &places, window, foot)?
         } else {
             let (rung, whole, places) = sub_ground::cut_rung_keeping(of, here, parent, window, foot)?;
