@@ -313,6 +313,15 @@ floor dives (tools/floor_repeat.sh) after.
 
 ### [ ] A1: Only what's seen drawn
 
+Status, 16 December midday (the user: "keep working on the rest of a1 until you finish or i stop you"): steps 1 and 2
+folded into 4 (no gain on their own); step 4 (a) in (Piece Size, the headset's ceiling and reach cap), (b) and (d) need
+nothing now, (c) only if the GPU asks; step 5's setting in (the default waits on the user's eye); 4b and 3 open. Of
+the folded items: the Darb stalls (rung cuts from placed children: worst second 27 to 69 frames a second in the
+headset), the substitution floor's exact arithmetic (the Penrose plane's tick 14.5 to 11.8 ms, its dive 36 to 41
+frames a second), the frames builder (normals, corners' bookkeeping: a level's lay-out ~2x quicker). Left for 72 every-
+where: the Penrose plane's main thread outside the map's tick (Godot's own work, ~12 ms: a profile in the headset),
+the frames builder's remaining corner map and the smooth Darb torus's frames behind (2.7 to 12 s), then the reach cap.
+
 Waits on the user's word. The rule (the user, 12 December): no frames outside the view drawn, wherever not drawing
 them makes it faster. In order, each measured in the headset before the next (the steps below).
 
