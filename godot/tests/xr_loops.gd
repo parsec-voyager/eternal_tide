@@ -126,6 +126,9 @@ func _ready() -> void:
 			# (a light dive with a part hidden: the GPU's time split between the floor and the frames, 16 December)
 			elif argument.begins_with("--only="):
 				only = argument.trim_prefix("--only=")
+		# (--hud-off: every HUD item off in the test's own profile, for what the HUD's layers cost the main thread)
+		if Args.user().has("--hud-off"):
+			hud_off.call_deferred()
 		if Args.user().has("--probe"):
 			for priority in PROBES:
 				var probe := Node.new()
@@ -456,3 +459,12 @@ func sum_probes() -> void:
 		probe_sums.fill(0.0)
 		probe_frames = 0
 		probe_second = now
+
+
+## Every HUD item off (--hud-off), in the test's profile
+func hud_off() -> void:
+	for id in ["ring", "crosshairs", "gimbals", "gimbal_values", "deadzones", "orbit_pivot", "altitude", "speed", "scale", "scale_speed", "date_time"]:
+		main.ui.change("drone_hud", id, false)
+	for id in ["fps", "horizon_dots", "horizon_line", "horizon_rings", "readouts", "text"]:
+		main.ui.change("app", id, false)
+	print("XR LOOPS the HUD off")
