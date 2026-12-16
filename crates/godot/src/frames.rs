@@ -1349,6 +1349,7 @@ impl Frames {
             most_ms: 0.0,
             unplaced: 0,
             landed: BTreeMap::new(),
+            sweep: 0,
             write_ms: 0.0,
         };
         Frames {
@@ -2416,6 +2417,8 @@ struct Giants {
     unplaced: u64,
     /// The levels taken in and not yet written: their meshes' surfaces, laid out on the thread
     landed: BTreeMap<i64, MeshData>,
+    /// The ticks so far: which share of the coarse giant levels is looked at this tick (tick())
+    sweep: u64,
     /// The last tick's writes of their meshes (ms)
     pub write_ms: f64,
 }
@@ -2954,11 +2957,20 @@ impl Giants {
         // hundreds, most of them of a build or two, and each level worked its build's out again, a share of the
         // headset's frame that grew with the dive's depth)
         let mut builds: std::collections::HashMap<u64, Option<(f64, f64)>> = std::collections::HashMap::new();
+        // (the levels near the giant ones' end, those with faces and those never built looked at each tick, the
+        // coarser ones a share of them a tick in turn: a level GIANTS_NEAR coarser moves through its own cells 64
+        // levels' growth as slowly (phi^64 on the Penrose plane), and a dive a thousand levels down walked them all,
+        // each build placed again in each new world, and compared every place kept with every level: 680,000
+        // comparisons a tick at level 2,247, 16 December 2026)
+        self.sweep = self.sweep.wrapping_add(1);
         for level in giant.clone().filter(|&l| map.drawn(l)) {
             let Some(number) = self.exact.get(&level).map(|build| build.number) else {
                 due.push(level);
                 continue;
             };
+            if giant.end - level > GIANTS_NEAR && !self.nodes.contains_key(&level) && level.rem_euclid(GIANTS_SWEEP) as u64 != self.sweep % GIANTS_SWEEP as u64 {
+                continue;
+            }
             let placed = match builds.get(&number) {
                 Some(&placed) => placed,
                 None => {
@@ -3071,9 +3083,15 @@ impl Giants {
             }
             self.unplaced += unplaced as u64;
         }
-        self.places.retain(|number, _| self.exact.values().any(|b| b.number == *number));
+        let live: std::collections::HashSet<u64> = self.exact.values().map(|b| b.number).collect();
+        self.places.retain(|number, _| live.contains(number));
     }
 }
+
+/// The giant levels this near their end looked at every tick, and the coarser ones one in GIANTS_SWEEP a tick
+/// (Giants::tick())
+const GIANTS_NEAR: i64 = 64;
+const GIANTS_SWEEP: i64 = 16;
 
 /// A giant level's faces as a mesh's surface: each face (convex: a solid's side or cap triangle, cut to cubes) fanned
 /// from its first corner, its normal flat, its piece's color at the level's phase
