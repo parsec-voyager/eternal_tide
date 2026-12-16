@@ -136,6 +136,15 @@ carries its tiles' map places (set by keep_near()'s shallow branch, kept by take
 used by keep_near() in place of map_points when there), so trimming a big level costs no placing, and the coarsest
 rungs (whole levels at the top) cut whole once and held across loops: then level 1's cuts are a trim of a placed
 whole. A redesign of the rungs (how whole rungs weigh on placing supertiles, 10.6% of the main thread): a session.
+The plan (21:40), rungs kept to their windows (a rung's tiles are what its supertiles draw: a whole rung draws them
+all): where rung d-1 holds all of its level (at the top, rung 0 is level 0's ~270 tiles), its children are all of
+level d, the same tiles in every world. SubPatches holds that whole child level once placed: the Kept of all of
+them, each tile's map place, the world and levels they're placed in. A cut of level d with a whole parent filters it
+(Kept::rebased() to today's world, the places moved by placed_in()'s offset and scale) by the window, keep_near()'s
+own test, with no placing. Engine: keep::keep_near_placing() (the shallow branch's places given or handed back, per
+tile, NaN for those it didn't place), Kept::keep_near_placing(); sub_ground::cut_rung() takes the whole child
+level and its places when it has them. Checked by cutting both ways over the user's climb (the same rows and window
+every cut), then the main thread's rung ms on the replay and in the headset.
 
 ### [~] The substitution floor's changes in a slow dive
 
