@@ -226,10 +226,7 @@ impl Patches {
                         let mut add = |part: &mut dyn Iterator<Item = [f64; 2]>| {
                             mesh.polygon(part.map(|c| [c[0] as f32, c[1] as f32, 0.0]), Vector3::new(0.0, 0.0, 1.0), Color::from_rgba(code, 0.0, 0.0, 1.0));
                         };
-                        // (cut only near the lattice point: the foot is within half a cell's diagonal of it, so a cell
-                        // whose middle is SPLIT_NEAR cells off has its nearest point half a cell from the drone at
-                        // least, and a bar of it drawn whole has its depth as good as any there)
-                        if split == 0 || far > SPLIT_NEAR {
+                        if split == 0 {
                             add(&mut { corners });
                         } else {
                             let whole: Vec<[f64; 2]> = corners.collect();
@@ -643,10 +640,6 @@ const PATCH_LEAST: f64 = 2.5;
 /// A patch's bars are in parts no more than this many of the drone's heights across (halved till they are:
 /// ground::split()), so each part under the drone has its corners near (see ground::near())
 pub(crate) const PATCH_PIECE: f64 = 1024.0;
-/// ... in the cells whose middles are within this many cells of the patch's lattice point; the others whole. Every
-/// cell was cut alike till 15 December 2026: the user's smooth knot with the lens clip pushed out (12 December) had
-/// its coarse patches, cells of a million to 170 million units, cut up to 256 ways: 5 million triangles.
-const SPLIT_NEAR: f64 = 2.0;
 /// The faces across the sides of the drone's that are within this many sights of the foot are drawn with it
 /// (ground::grounds()): as far as the coarsest patch and its cells to spare reach (PATCH_ROOM), and a cut level's
 /// box twice over
