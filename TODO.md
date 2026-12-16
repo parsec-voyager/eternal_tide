@@ -124,6 +124,12 @@ up to 33): no gain in all, reverted. Smooth charts' points without an allocation
 The way now: level 1's places (any level's) kept for the world they're placed in and carried across loops by the
 loop's offset and scale (a level's tiles are the same tiles after a loop: Kept::rebased()), so a recut climbing
 places only tiles not placed before; or a local stretch for each parent (its chart's derivatives) in the trim.
+Design (21:10): level 0 is whole, so level 1's candidates (all its ~28,000 tiles) are the same tiles every cut;
+Kept::rebased() keeps a level's tiles (Arc-shared, same_tiles()) across a loop, its places moved by the loop's offset
+and scale. Keep, per world and rebased across loops, level d's full candidate set with each tile's map place (a
+Kept that carries places: take() keeps them in order, rebased() moves them, set_tiles() drops them, keep_near()'s
+shallow branch fills them and uses them when there): a recut is then a distance test over stored places. Held in
+SubPatches beside the rungs (keyed by d, valid while the parent is the same tiles).
 
 ### [~] The substitution floor's changes in a slow dive
 
