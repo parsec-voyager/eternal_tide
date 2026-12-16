@@ -1101,6 +1101,9 @@ const CUT_STEP: f64 = 1.090_507_732_665_257_7;
 const CUT_ROOM: f64 = 0.5;
 /// The most steps cut: a sixteenth of the reach
 const CUT_MOST: i32 = 32;
+/// Where the budget starts a map's levels (cells, under a ceiling): what Detail 70% gave them in the headset (14 x 0.7),
+/// grown back from as the budget finds room
+const START_REACH: f64 = 9.8;
 
 /// The budget's cut (steps of CUT_STEP less reach) from cut, for most pieces drawn at most (0: no budget), when the
 /// levels built as far as Detail asks would draw fixed pieces whatever their reach (those kept whole) and growing
@@ -1760,13 +1763,24 @@ impl Frames {
         // that much less far as keeps them under it: by steps (budget_cut()), so a count that wavers doesn't build
         // them all again and again. Under it every level is as Detail asks, to the piece.
         let (mut fixed, mut growing) = (0.0, 0.0);
+        // (and a level wanted but not built yet as many pieces a cell squared as those built have, out to its full
+        // reach: counted only once built, in a dive the budget was always behind the levels it asked for, and at
+        // Piece Size's reach the headset drew 32,700 pieces for a ceiling of 11,800 on the smooth knot, 16 December
+        // 2026)
+        let (mut unbuilt, mut density, mut measured) = (0.0f64, 0.0f64, 0usize);
         for &level in instanced.iter().filter(|level| !sinking.contains(level)) {
+            let full = full_radius(level);
             let Some(built) = self.slots.iter().find(|s| s.level == Some(level)).and_then(|s| s.built.as_ref()) else {
+                if full.is_finite() {
+                    unbuilt += full * full;
+                }
                 continue;
             };
-            let (pieces, radius, full) = (built.pieces.kinds.len() as f64, built.pieces.radius, full_radius(level));
+            let (pieces, radius) = (built.pieces.kinds.len() as f64, built.pieces.radius);
             if radius.is_finite() && full.is_finite() && radius > 0.0 {
                 growing += pieces * (full / radius).powi(2);
+                density += pieces / (radius * radius);
+                measured += 1;
             } else if level == first {
                 fixed += pieces;
             }
@@ -1775,8 +1789,18 @@ impl Frames {
             // 10, and flying along the surface the frames stood only close by: "frames now load pretty slowly when
             // moving horizontally after a deep dive", 7 December 2026)
         }
+        if measured > 0 {
+            growing += density / measured as f64 * unbuilt;
+        }
         self.unbudgeted = fixed + growing;
-        let cut = budget_cut(self.cut, here.most, fixed, growing);
+        // (from the first tick no further than START_REACH cells: what's built is what the budget learns from, and a
+        // fresh map's first builds out at Piece Size's whole reach, ten times the pieces, were the headset's start)
+        if self.ticks == 0 && here.most > 0.0 {
+            self.cut = ((here.piece_cells / START_REACH).ln() / CUT_STEP.ln()).ceil().clamp(0.0, CUT_MOST as f64) as i32;
+        }
+        // (and kept till a level's built to learn from: with none, the count is only the whole levels', and the cut
+        // came off at once)
+        let cut = if measured == 0 { self.cut } else { budget_cut(self.cut, here.most, fixed, growing) };
         self.cuts += u64::from(cut != self.cut);
         self.cut = cut;
         let share = self.reach_share();

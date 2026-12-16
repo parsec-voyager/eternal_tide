@@ -435,7 +435,9 @@ func load_map(path: String) -> void:
 	# Detail 70%, some 11,800; the screen's none at 100%, some 17,000 to 25,000 drawn), a test's --pieces-most=<thousands>
 	# in its place
 	if map.has_method("set_pieces_most"):
-		var most := PIECES_MOST_HEADSET if xr != null else PIECES_MOST_SCREEN
+		# (the panel's own word for the device: at the first map's load the headset's xr isn't made yet, and the headset
+		# drew to the screen's ceiling, 32,700 pieces on the smooth knot, 16 December 2026)
+		var most := PIECES_MOST_HEADSET if ui.headset else PIECES_MOST_SCREEN
 		for argument in Args.user():
 			if argument.begins_with("--pieces-most="):
 				most = float(argument.trim_prefix("--pieces-most="))
