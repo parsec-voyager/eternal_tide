@@ -108,6 +108,14 @@ it: the parent trimmed at 1.5 times the reach instead of overbuilt's 4 (no chang
 cheap test of each child before it's placed exactly, as the deep worlds' branch has (the foot in each face's ideal
 units, centers()), made sound for shallow worlds' big curved faces (a bound on the chart's bend over the face, so
 nothing near the foot across a fold is dropped), the kept tiles the same as now (engine tests, pictures held).
+Then (same evening): the parent rung is already narrower than cut_levels' reach (its window 1.7e7 against a reach of
+2.5e7 for level 2), so the candidates are every child of its ~72 tiles (~83 each), ~1% kept; a bound sound on every
+face is no use here: the faces near the foot stretch a level unit from 0.175 to 33 map units per unit (sigma, sigma_hi),
+so the parent cut by its faces' sigma_hi reached ~20 times further than PAD_STRETCH's rule of thumb (4 parent pads
+at the stretch under the drone). Checked: cut both ways, the kept tiles the same 163 of 163 (the trim never fired).
+What's left to try: each parent tile's own stretch where it is (the chart's derivatives at its place, a few dozen a
+cut), its children kept only if its place less its pads at that stretch is within the window, with a margin for the
+stretch changing across a tile; checked by cutting both ways over the user's flights (the same tiles every cut).
 
 ### [~] The substitution floor's changes in a slow dive
 
