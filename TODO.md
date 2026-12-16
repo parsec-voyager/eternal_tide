@@ -334,8 +334,10 @@ floor's side of step 4's detail by size on the screen.
 #### [ ] 5. Antialiasing in the headset
 
 The setting is in (4984995: Antialiasing off, 2x, 4x under Performance, off by default; tests/xr_bind.gd --aa
-measures it). Left: its cost in the headset (the GPU's ms off, 2x, 4x on a frames map and a floor map), said in
-its description, and the user's eye on how it looks.
+measures it). Measured 15 December, the head still on the start view (each eye drawn at 1680 x 1760): the smooth
+Darb torus 7.1 ms of GPU off, 7.7 at 2x, 8.6 at 4x; the strapwork torus (1.73 million triangles) 9.6, 10.8, and 19.7
+at 4x (39 frames a second). The pictures: off, the pattern grainy dots; 2x smooth; 4x the strapwork's lines clean.
+Left: the user's eye on 2x and 4x, and whether 2x becomes the default (a dive's frame costs more than a start's).
 
 ### [ ] View Reach's slow ticks on smooth maps
 
