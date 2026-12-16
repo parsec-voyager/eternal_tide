@@ -112,6 +112,11 @@ var flight_worst_cost := {}
 var flight_wanted := false
 var flight_prims := 0
 var flight_draws := 0
+## The second's frames' costs summed (ms): the renderer's CPU, the GPU and the map's tick, their means logged, where the
+## worst frame alone couldn't say what a second's frames spent (the Penrose plane's dive in the headset, 16 December
+## 2026: the GPU 20 ms a frame on average at 4x). (Not Godot's process time: its monitor is the last second's longest.)
+## In the headset the GPU's includes the compositor's turns in the middle of a long frame, 2 to 3 ms of it.
+var flight_sums := [0.0, 0.0, 0.0]
 
 
 func _ready() -> void:
@@ -503,6 +508,11 @@ func log_flight(delta: float) -> void:
 	# tick_cost(): the tick that ran in the frame just drawn), all the frame's work before drawing (Godot's process
 	# time), and the drawing (the renderer's CPU time and the GPU's, measured for the log)
 	# (the most triangles and draw calls of the second's frames)
+	var view_rid := get_viewport().get_viewport_rid()
+	flight_sums[0] += RenderingServer.viewport_get_measured_render_time_cpu(view_rid) + RenderingServer.get_frame_setup_time_cpu()
+	flight_sums[1] += RenderingServer.viewport_get_measured_render_time_gpu(view_rid)
+	if map.has_method("tick_ms"):
+		flight_sums[2] += map.tick_ms()
 	flight_prims = maxi(flight_prims, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME))
 	flight_draws = maxi(flight_draws, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
 	if delta > flight_worst:
@@ -538,6 +548,8 @@ func log_flight(delta: float) -> void:
 			"objects": int(Performance.get_monitor(Performance.OBJECT_COUNT)),
 			"video_mb": Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0,
 			"worst": flight_worst_cost,
+			"means": {"render_ms": flight_sums[0] / maxi(flight_frames, 1), "gpu_ms": flight_sums[1] / maxi(flight_frames, 1),
+				"tick_ms": flight_sums[2] / maxi(flight_frames, 1)},
 			"stats": String(map.stats()) if map.has_method("stats") else ""}) + "\n")
 		flight_log.flush()
 		flight_second = flight_flown
@@ -546,6 +558,7 @@ func log_flight(delta: float) -> void:
 		flight_worst_cost = {}
 		flight_prims = 0
 		flight_draws = 0
+		flight_sums = [0.0, 0.0, 0.0]
 
 
 ## The fog shown or hidden (the map's, if it has one, as the panel's Fog has it): on the screen fog.gdshader's, drawn

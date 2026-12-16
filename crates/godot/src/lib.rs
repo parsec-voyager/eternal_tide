@@ -1017,6 +1017,12 @@ impl ErSurfaceMap {
         )
     }
 
+    /// The last tick's time (ms): the flight log's every frame (main.gd), without tick_cost()'s dictionary
+    #[func]
+    fn tick_ms(&self) -> f64 {
+        1000.0 * self.cost.total
+    }
+
     /// The last tick's cost (ms; tests/dive_cost.gd): its total and parts (below, decide, finish, surface, world,
     /// writes, frames), the levels written and their triangles and time, the corners uploaded and their time (their
     /// bytes copied, taken by the renderer) and those left, the frames' writes, the drone's last frame (fly),

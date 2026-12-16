@@ -95,8 +95,9 @@ var light_only := false
 var last_size := 0.0
 ## The frame's time (s), printed with each frame's line: a picture that jumps on a frame as long as three is a hitch, not a pop
 var last_dt := 0.0
-## --only=floor|frames: only the floor's levels and plain surface (the materials with a floor_color) or only the rest
-## drawn (the frames), by their render layers: which of the two a picture's jump is in
+## --only=floor|frames|nothing: only the floor's levels and plain surface (the materials with a floor_color), only the
+## rest drawn (the frames), or none of the map (the sky and the HUD alone: what a frame costs the GPU before the map),
+## by their render layers: which of the two a picture's jump is in
 var only := ""
 ## How far the camera turned this frame (degrees): a picture that jumps on a frame that turned it far is the autopilot's aim snapping, not a pop
 var last_basis := Basis.IDENTITY
@@ -112,6 +113,9 @@ func _ready() -> void:
 		for argument in Args.user():
 			if argument.begins_with("--span="):
 				span = float(argument.trim_prefix("--span="))
+			# (a light dive with a part hidden: the GPU's time split between the floor and the frames, 16 December)
+			elif argument.begins_with("--only="):
+				only = argument.trim_prefix("--only=")
 		read_dive()
 		return
 	view = SubViewport.new()
@@ -167,7 +171,7 @@ func only_layers(node: Node) -> void:
 		if child is GeometryInstance3D:
 			var material = child.material_override
 			var floor_part: bool = material is ShaderMaterial and material.get_shader_parameter("floor_color") != null
-			child.layers = 1 if floor_part == (only == "floor") else 0
+			child.layers = 1 if only != "nothing" and floor_part == (only == "floor") else 0
 		only_layers(child)
 
 
@@ -404,3 +408,4 @@ func watch_loops() -> void:
 			main.map.clip_start() / size, main.map.clip_end() / size, main.map.fog_distance() / size])
 	loops = l
 	recenters = r
+

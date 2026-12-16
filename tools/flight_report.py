@@ -65,6 +65,9 @@ def row(second):
         "build_most": number(r"build most ([0-9.]+) ms", stats), "giant": number(r"giant levels (\d+)", stats, int),
         "windows": number(r"giant levels \d+ \((\d+) windows", stats, int), "stats": stats,
         "cost": second.get("worst") or {},
+        # (the second's frames' mean GPU time, ms: logged since 16 December 2026; in the headset the compositor's turns in
+        # a long frame are in it)
+        "gpu_mean": (second.get("means") or {}).get("gpu_ms"),
     }
 
 
@@ -86,7 +89,7 @@ def where(r):
 
 def text(r):
     show = lambda v, f="{}": "-" if v is None else f.format(v)
-    return (f"{r['t']:7.1f} s {clock(r['wall'])}  fps {r['fps']:5.1f} worst {r['worst']:5.1f} ms  n {show(r['n'])}  floor "
+    return (f"{r['t']:7.1f} s {clock(r['wall'])}  fps {r['fps']:5.1f} worst {r['worst']:5.1f} ms{'' if not r['gpu_mean'] else f'  gpu {r["gpu_mean"]:4.1f} ms'}  n {show(r['n'])}  floor "
             f"{show(r['finest'])}/{show(r['wants'])}{' BEHIND' if r['floor_behind'] else ''}  frames {show(r['pieces'])} of "
             f"{show(r['unbudgeted'])} (reach x{show(r['reach'])}){' ' + str(r['unbuilt']) + ' UNBUILT ' + str(r['behind']) + ' BEHIND' if r['unbuilt'] else ''}  builds {show(r['waiting'])}+{show(r['under_way'])}  tick "
             f"{show(r['tick'])} ms (frames' most {show(r['frames_tick_most'])}, a build's {show(r['build_most'])})  giant "
