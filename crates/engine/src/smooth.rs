@@ -945,6 +945,10 @@ impl Smooth {
         if self.regular[face] {
             let size = n * n * 3;
             let patch = &self.patches[face * size..(face + 1) * size];
+            if wanted == [(1, 0), (0, 1)] {
+                (out[0], out[1]) = patch::first_derivatives(patch, n, u, v);
+                return Ok(());
+            }
             for (slot, &(a, b)) in out.iter_mut().zip(wanted) {
                 *slot = patch::value(patch, n, u, v, a, b);
             }
@@ -953,6 +957,13 @@ impl Smooth {
         let leaf = self.float_leaf(face, u, v, depth)?;
         let step = leaf.sign / leaf.size;
         let (s, t) = ((u - leaf.u0) * step, (v - leaf.v0) * step);
+        if wanted == [(1, 0), (0, 1)] {
+            let (by_u, by_v) = patch::first_derivatives(&leaf.q, n, s, t);
+            let scale = step.powi(1);
+            out[0] = [scale * by_u[0], scale * by_u[1], scale * by_u[2]];
+            out[1] = [scale * by_v[0], scale * by_v[1], scale * by_v[2]];
+            return Ok(());
+        }
         for (slot, &(a, b)) in out.iter_mut().zip(wanted) {
             let value = patch::value(&leaf.q, n, s, t, a, b);
             let scale = step.powi((a + b) as i32);

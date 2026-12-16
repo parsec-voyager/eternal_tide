@@ -97,6 +97,44 @@ pub fn value(patch: &[f64], n: usize, u: f64, v: f64, a: usize, b: usize) -> V3 
     point
 }
 
+/// [`value`]'s (1, 0) and (0, 1) of one patch at one point, in one pass over it: each sum in value()'s own order, so
+/// each the same float. A surface's normals ask both at every corner (Chart::normals(): a smooth map's frames lay-out,
+/// a third of it the two passes over each patch, 16 December 2026).
+pub fn first_derivatives(patch: &[f64], n: usize, u: f64, v: f64) -> (V3, V3) {
+    let mut stack = [0.0; 4 * STACK_ORDER];
+    let mut heap = Vec::new();
+    let all: &mut [f64] = if n <= STACK_ORDER {
+        &mut stack[..4 * n]
+    } else {
+        heap.resize(4 * n, 0.0);
+        &mut heap
+    };
+    let (pu, rest) = all.split_at_mut(n);
+    let (du_powers, rest) = rest.split_at_mut(n);
+    let (pv, dv_powers) = rest.split_at_mut(n);
+    powers_into(u, 0, pu);
+    powers_into(u, 1, du_powers);
+    powers_into(v, 0, pv);
+    powers_into(v, 1, dv_powers);
+    let (mut by_u, mut by_v) = ([0.0; 3], [0.0; 3]);
+    for j in 0..n {
+        // (the patch's column j at this u, for d/du and for the plain u, then each's share at this v)
+        let (mut column_u, mut column_v) = ([0.0; 3], [0.0; 3]);
+        for i in 0..n {
+            let coefficient = patch_at(patch, n, i, j);
+            for k in 0..3 {
+                column_u[k] += du_powers[i] * coefficient[k];
+                column_v[k] += pu[i] * coefficient[k];
+            }
+        }
+        for k in 0..3 {
+            by_u[k] += pv[j] * column_u[k];
+            by_v[k] += dv_powers[j] * column_v[k];
+        }
+    }
+    (by_u, by_v)
+}
+
 fn binomial(n: usize, k: usize) -> f64 {
     (0..k).fold(1.0, |c, i| c * (n - i) as f64 / (i + 1) as f64).round()
 }
