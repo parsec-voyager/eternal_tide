@@ -753,6 +753,8 @@ pub struct ErSphere {
     /// The host's Pieces Most (thousands of pieces at Detail 100%, 0 none): the frames' budget; and the pixels a coarser
     /// solid of theirs may be off by (Plainer Far Arches, a test's --frames-lod; 0: in full)
     pieces_most: f64,
+    /// The frames' Piece Size, pixels of a headset's eye (set_piece_px(): lib.rs's)
+    piece_px: f64,
     frames_lod: f64,
     /// The planet under the motif (None: a map without one, or one that couldn't be read), whether it's shown (a test's
     /// set_planet()), its handoff and level bias (the map's "planet_handoff" and "planet_level_bias"), and the frame's
@@ -858,6 +860,7 @@ impl INode3D for ErSphere {
             frames: None,
             detail: 1.0,
             pieces_most: 0.0,
+            piece_px: crate::PIECE_PX,
             frames_lod: 0.0,
             planet: None,
             planet_shown: true,
@@ -1185,7 +1188,7 @@ impl ErSphere {
             // drone's height: the frames' detail goes by it)
             h: world.height(camera).abs().max(1e-300).max(self.drone.features.clip_start),
             clip_end: self.drone.features.clip_end,
-            detail: self.detail,
+            piece_cells: crate::frames::PIXELS_A_RADIAN / self.piece_px,
             reach: false,
             most: self.pieces_most,
             lod: self.frames_lod,
@@ -1590,6 +1593,12 @@ impl ErSphere {
 
     /// The host's Pieces Most, in thousands: the frames' instanced pieces drawn at most at Detail 100%
     /// (ErSurfaceMap.set_pieces_most()'s). 0: no limit.
+    /// The frames' Piece Size (lib.rs's ErSurfaceMap::set_piece_px())
+    #[func]
+    fn set_piece_px(&mut self, pixels: f64) {
+        self.piece_px = if pixels.is_finite() { pixels.clamp(4.0, 400.0) } else { crate::PIECE_PX };
+    }
+
     #[func]
     fn set_pieces_most(&mut self, thousands: f64) {
         self.pieces_most = if thousands > 0.0 { 1000.0 * thousands } else { 0.0 };

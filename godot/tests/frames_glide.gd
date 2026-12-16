@@ -87,12 +87,16 @@ func run() -> void:
 	# (Plainer Far Arches, as the headset has it: the pieces' levels of detail are what the last check is about)
 	main.ui.change("app", "far_arches", true)
 	for argument in Args.user():
+		# (the frames' Piece Size and ceiling, and how many of the coarsest kept whole: the map's own, no longer
+		# settings but Piece Size, A1 step 4)
 		if argument.begins_with("--whole="):
-			main.ui.change("app", "whole_levels", int(argument.trim_prefix("--whole=")))
+			main.map.set_frames_whole(int(argument.trim_prefix("--whole=")))
 		elif argument.begins_with("--detail="):
 			main.ui.change("app", "detail", float(argument.trim_prefix("--detail=")))
 		elif argument.begins_with("--most="):
-			main.ui.change("app", "pieces_most", int(argument.trim_prefix("--most=")))
+			main.map.set_pieces_most(float(argument.trim_prefix("--most=")))
+		elif argument.begins_with("--piece-px="):
+			main.ui.change("app", "piece_px", int(argument.trim_prefix("--piece-px=")))
 	var map = main.map
 	await frames(60)
 	for depth in range(levels):

@@ -52,7 +52,7 @@ say "headset battery $(date '+%Y-%m-%d %H:%M'), maps: ${maps[*]}"
 # (the settings it flies with: the user's own, copied above, so its frame rates compare only with a battery's that had
 # the same: the battery of 16 December 2026 ran with Antialiasing 4x the user had left on, every map's least frame rate
 # lower, and nothing said why)
-say "headset settings: $($A exec-out run-as $P cat files/test_profile_battery.json | python3 -c 'import json, sys; app = json.load(sys.stdin).get("app", {}); print(", ".join(f"{k} {app[k]}" for k in sorted(app) if k in ("detail", "pieces_most", "far_arches", "view_reach", "whole_levels", "quest_foveation", "quest_antialiasing", "fog")))' 2>/dev/null)"
+say "headset settings: $($A exec-out run-as $P cat files/test_profile_battery.json | python3 -c 'import json, sys; app = json.load(sys.stdin).get("app", {}); print(", ".join(f"{k} {app[k]}" for k in sorted(app) if k in ("detail", "piece_px", "far_arches", "view_reach", "quest_foveation", "quest_antialiasing", "fog")))' 2>/dev/null)"
 fps() {  # the headset's frame rate through a run: mean and least a second (the first 15 s, loading, left out)
   sed -n 's/.*FPS=\([0-9]*\)\/.*/\1/p' $1/vrapi.txt | tail -n +16 | awk 'BEGIN{m=999} {s+=$1; n++; if ($1<m) m=$1} END{ if (n) printf "fps %.0f (least %d)", s/n, m; else printf "fps ?" }'
 }

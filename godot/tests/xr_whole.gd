@@ -44,7 +44,7 @@ func pieces() -> String:
 func run() -> void:
 	# (the headset's log is followed from a few seconds in)
 	await wait(9.0)
-	main.ui.change("app", "whole_levels", whole)
+	main.map.set_frames_whole(whole)
 	await wait(4.0)
 	print("XR WHOLE start: %d whole, %s" % [whole, pieces()])
 	await wait(HOLD / 2.0)

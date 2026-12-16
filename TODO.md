@@ -377,6 +377,13 @@ kept whole only where R cells cover the body anyway, the giant levels' windows t
 precision's (exact_from), not a reach of their own; (c) behind the body, once (a) and (b) leave levels a distance
 round the drone (the normal test, written in step 1's note); (d) the box for a piece near the size limit (step 2).
 Each stage measured in the headset (pieces, GPU ms, the user's flights), the picture held at the same setting.
+(a) built (16 December, the user's choice: keep the fine detail): Piece Size, 36 px of a headset's eye by default
+(the finest level as before: cells a 32nd of the height), each level out to 1146/36 = 32 of its cells (was 14 x
+Detail: 9.8 in the headset); Most Pieces a ceiling by device (headset 11.8k, what 24 at 70% gave; screen 40k), Whole
+Frame Levels 1 (the next level by the longer reach); Detail now the floor's and the Earth's only ("Floor Detail").
+Mac, held: the Darb torus 22.5k to 34.6k pieces (its fine level further out, 117 to 92 frames a second), strapwork
+torus 33.9k to 37.1k, triangles monkey 39.2k to 35.4k (the ceiling). Left for (a): the headset (pieces under its
+ceiling, GPU ms, a battery), then the ceiling and the size tuned to 72 frames a second.
 
 #### [ ] 4b. The floor's patches cut finer only near the foot
 

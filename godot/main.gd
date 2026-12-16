@@ -58,6 +58,10 @@ var fog_scale := 1.0
 ## following a flight grown that large, 7 December 2026)
 var render_scale := 1.0
 ## The fog's distance as last set for the frame (drawn units: scale_view())
+## The most of the 3D frames' pieces drawn at once, thousands (the frames' ceiling: no longer a setting, A1 step 4):
+## the headset's what Most Pieces 24 at Detail 70% gave, the screen's some twice what it drew with none
+const PIECES_MOST_HEADSET := 11.8
+const PIECES_MOST_SCREEN := 40.0
 var fog_drawn := 0.0
 ## The Earth's sky's material (its stars' size follows the view's pixels), and the line Google's terms require of a map
 ## of its tiles (ErEarth.attribution()), at the bottom left
@@ -280,15 +284,12 @@ func app_changed(id: String, value: Variant) -> void:
 		"view_reach":
 			if map != null and map.has_method("set_view_reach"):
 				map.set_view_reach(bool(value))
-		"pieces_most":
-			if map != null and map.has_method("set_pieces_most"):
-				map.set_pieces_most(float(value))
+		"piece_px":
+			if map != null and map.has_method("set_piece_px"):
+				map.set_piece_px(float(value))
 		"far_arches":
 			if map != null and map.has_method("set_far_arches"):
 				map.set_far_arches(bool(value))
-		"whole_levels":
-			if map != null and map.has_method("set_frames_whole"):
-				map.set_frames_whole(int(value))
 		"fps":
 			hud.show_fps = value
 		"fog":
@@ -425,10 +426,16 @@ func load_map(path: String) -> void:
 	# (a test's --view-reach in place of the panel's)
 	if map.has_method("set_view_reach"):
 		map.set_view_reach(bool(ui.app("view_reach")) or "--view-reach" in Args.user())
-	# And its frames' budget, Most Pieces: thousands of pieces at Detail 100% (a test's --pieces-most=<thousands> in
-	# place of the panel's)
+	# And its frames' Piece Size: a piece drawn while it's that many pixels of a headset's eye or more, each level out
+	# to where its pieces are that size (A1 step 4, one rule for every level: in place of Detail's share of the map's
+	# reach, Whole Frame Levels and Most Pieces)
+	if map.has_method("set_piece_px"):
+		map.set_piece_px(float(ui.app("piece_px")))
+	# And the most of their pieces drawn: the device's ceiling, no longer a setting (the headset's was Most Pieces 24 at
+	# Detail 70%, some 11,800; the screen's none at 100%, some 17,000 to 25,000 drawn), a test's --pieces-most=<thousands>
+	# in its place
 	if map.has_method("set_pieces_most"):
-		var most := float(ui.app("pieces_most"))
+		var most := PIECES_MOST_HEADSET if xr != null else PIECES_MOST_SCREEN
 		for argument in Args.user():
 			if argument.begins_with("--pieces-most="):
 				most = float(argument.trim_prefix("--pieces-most="))
@@ -436,8 +443,7 @@ func load_map(path: String) -> void:
 	# And their Plainer Far Arches (a test's --frames-lod=<pixels> in its place: the error a coarser solid may show)
 	if map.has_method("set_far_arches"):
 		map.set_far_arches(bool(ui.app("far_arches")))
-	if map.has_method("set_frames_whole"):
-		map.set_frames_whole(int(ui.app("whole_levels")))
+	if map.has_method("set_frames_lod"):
 		for argument in Args.user():
 			if argument.begins_with("--frames-lod="):
 				map.set_frames_lod(float(argument.trim_prefix("--frames-lod=")))
@@ -476,7 +482,7 @@ func log_flight(delta: float) -> void:
 	# (the header with the first frame: the headset's side is up by then, and says its display's rate)
 	if flight_header != "":
 		var settings := {}
-		for id in ["detail", "pieces_most", "far_arches", "view_reach", "whole_levels", "quest_foveation", "quest_antialiasing", "fog"]:
+		for id in ["detail", "piece_px", "far_arches", "view_reach", "quest_foveation", "quest_antialiasing", "fog"]:
 			settings[id] = ui.app(id)
 		flight_log.store_string(JSON.stringify({"h": {"map": map_path.get_file(), "when": flight_header, "headset": xr != null,
 			"device": OS.get_model_name(), "app": settings,

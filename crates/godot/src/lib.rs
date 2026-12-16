@@ -121,6 +121,9 @@ const PUSH_SHARE: f64 = 0.1;
 const PLAIN_BEHIND: f64 = 0.02;
 /// How many ticks a nearer part of the body isn't searched for again, once the search of every face found none
 const NEARER_WAIT: u32 = 30;
+/// The frames' Piece Size by default (pixels of a headset's eye): the finest level they were drawn down to till A1 step
+/// 4 (the map's "fine", 32: cells of a 32nd of the drone's height), kept as the user chose (16 December 2026)
+pub(crate) const PIECE_PX: f64 = 36.0;
 /// The drone's height is kept between LOW and LOW k^2 map units by loops (a dive under it, a climb over), so the
 /// numbers stay near 1 however deep it flies
 const LOW: f64 = 4.0;
@@ -324,6 +327,8 @@ pub struct ErSurfaceMap {
     /// The host's Pieces Most (main.gd's, the panel's: thousands of pieces at Detail 100%, 0 none): the frames' budget;
     /// and the pixels a coarser solid of theirs may be off by (Plainer Far Arches, a test's --frames-lod; 0: in full)
     pieces_most: f64,
+    /// The frames' Piece Size, pixels of a headset's eye (set_piece_px())
+    piece_px: f64,
     frames_lod: f64,
     /// The drone as the core flies it (its place is the camera's)
     drone: Drone,
@@ -415,6 +420,7 @@ impl INode3D for ErSurfaceMap {
             detail: 1.0,
             view_reach: false,
             pieces_most: 0.0,
+            piece_px: PIECE_PX,
             frames_lod: 0.0,
             drone: Drone::default(),
             workers: None,
@@ -909,8 +915,15 @@ impl ErSurfaceMap {
     }
 
     /// The host's Pieces Most (main.gd's: the panel's, a test's --pieces-most), in thousands: the frames' instanced
-    /// pieces drawn at most at Detail 100%, times Detail squared at another (frames::Here::most): over it every level
-    /// of them is built less far, alike. 0: no limit.
+    /// pieces drawn at most (frames::Here::most: the device's ceiling, main.gd's, no longer a setting): over it every
+    /// level of them is built less far, alike. 0: no limit.
+    /// The frames' Piece Size: a piece drawn while it's this many pixels of a headset's eye or more, each level out to
+    /// where its pieces are that size (frames.rs's Here::piece_cells)
+    #[func]
+    fn set_piece_px(&mut self, pixels: f64) {
+        self.piece_px = if pixels.is_finite() { pixels.clamp(4.0, 400.0) } else { PIECE_PX };
+    }
+
     #[func]
     fn set_pieces_most(&mut self, thousands: f64) {
         self.pieces_most = if thousands > 0.0 { 1000.0 * thousands } else { 0.0 };
@@ -1911,7 +1924,7 @@ impl ErSurfaceMap {
                 // (the nearest the view draws anything: the frames' detail goes by it as the floor's does)
                 h: nearest,
                 clip_end,
-                detail: self.detail,
+                piece_cells: frames::PIXELS_A_RADIAN / self.piece_px,
                 reach: self.view_reach,
                 most: self.pieces_most,
                 lod: self.frames_lod,

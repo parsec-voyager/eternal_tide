@@ -92,7 +92,7 @@ pub fn set_grid(chunks: usize) {
 }
 
 /// A headset eye's pixels a radian (20 a degree), which the level of detail's error is told in
-const PIXELS_A_RADIAN: f64 = 1146.0;
+pub(crate) const PIXELS_A_RADIAN: f64 = 1146.0;
 
 /// The host's Plainer Far Arches: the pixels of a headset's eye a coarser solid's surface may be off from the full
 /// one's (Here::lod). A headset's GPU goes with the triangles sent (some 4 ms a million, 2026-12-04), and a plane map's
@@ -382,7 +382,6 @@ pub struct FramesMap {
     pub build: f64,
     pub ahead: f64,
     pub margin: f64,
-    pub fine: f64,
     pub exact_from: f64,
     pub window: f64,
     pub count: usize,
@@ -510,7 +509,6 @@ pub fn load(data: &Value) -> Result<Option<FramesMap>, String> {
         build: number(s, "build")?,
         ahead: number(s, "ahead")?,
         margin: number(s, "margin")?,
-        fine: number(s, "fine")?,
         exact_from: number(s, "exact_from")?,
         window: number(s, "window")?,
         count: number(s, "count")?.max(1.0) as usize,
@@ -1132,12 +1130,15 @@ pub struct Here<'a> {
     pub forward: V3,
     pub h: f64,
     pub clip_end: f64,
-    /// The host's Detail (a share of 1): each level built out to that share of its cells
-    pub detail: f64,
+    /// The host's Piece Size (A1 step 4: one rule for every level, the user's of 12 December 2026), as cells: a piece
+    /// is drawn while it's that many pixels of a headset's eye or more, so each level is built out to this many of its
+    /// own cells round the drone (where its pieces are that size) and is wanted while its cells are this share of the
+    /// drone's height or more (straight below, that size): PIXELS_A_RADIAN over the pixels. (Till then the map's
+    /// "build" times the host's Detail for the first, its "fine" for the second: 9.8 cells against 32 in the headset)
+    pub piece_cells: f64,
     /// The host's View Reach: whether a worker's levels are built out to the map's "ahead" (the add-on's view reach)
     pub reach: bool,
-    /// The host's Pieces Most: the instanced pieces drawn at most at Detail 100% (at another Detail, times its square);
-    /// 0: no limit
+    /// The most instanced pieces drawn (the host's, by the device: a ceiling, no longer a setting); 0: no limit
     pub most: f64,
     /// The pieces' level of detail: the pixels of a headset's eye a coarser solid's surface may be off from the full
     /// one's (the host's Plainer Far Arches: FAR_PIXELS; a test's --frames-lod); 0: every piece in full
@@ -1466,7 +1467,7 @@ impl Frames {
             }
         };
         let size = &*size;
-        let mut wanted = wanted_levels(map, size, from, ratio, h, 2.0 * exact_from * h);
+        let mut wanted = wanted_levels(map, size, from, ratio, h, 2.0 * exact_from * h, here.piece_cells);
         let (first, kept_low) = (map.first, exact_from * h);
         // The levels kept whole stand however far off the drone is. By its height alone a level is wanted only
         // while its cells are 1 / fade[1] of the height or more (wanted_levels()), so past a few of the coarsest
@@ -1488,7 +1489,7 @@ impl Frames {
                             .is_infinite()
                 }
                 (Lattice::Sphere(_), _) => {
-                    level == first && Layout::of(here.text).first_radius(level, map.build * here.detail).is_infinite()
+                    level == first && Layout::of(here.text).first_radius(level, here.piece_cells).is_infinite()
                 }
             }
         };
@@ -1558,7 +1559,7 @@ impl Frames {
             self.tick_mean += 0.1 * (dt - self.tick_mean);
         }
         let landing = LANDING_BUILDS * self.ran_mean + if on_worker { self.tick_mean } else { 0.0 };
-        let fine = map.fade.map_or(map.fine, |f| f[1]);
+        let fine = map.fade.map_or(here.piece_cells, |f| f[1]);
         // (how long until a level is wanted, s; under 0: it has been that long)
         let until = |k: i64| -> f64 {
             let cell = size(k - map.step);
@@ -1574,7 +1575,7 @@ impl Frames {
             // its 0.4 s, the range 21), left out the next five, and each of them was asked only once wanted and stood a
             // tick late: the finest one or two levels unbuilt through the whole dive, 11.4 s of 30 on the strapwork
             // torus, 14 December 2026)
-            let soonest = wanted_levels(map, size, from, ratio, soon_h, 2.0 * exact_from * soon_h).last().copied().unwrap_or(finest);
+            let soonest = wanted_levels(map, size, from, ratio, soon_h, 2.0 * exact_from * soon_h, here.piece_cells).last().copied().unwrap_or(finest);
             let mut ahead: Vec<i64> = (finest + 1..=soonest).filter(|&k| map.drawn(k)).collect();
             ahead.sort_by(|&a, &b| (until(a) - landing).abs().total_cmp(&(until(b) - landing).abs()));
             for k in ahead.into_iter().take(EARLY_MOST) {
@@ -1732,7 +1733,7 @@ impl Frames {
         // How far each level reaches as Detail asks (cells): "build", "ahead" with the view's reach, and the coarsest
         // its own (lattice.first_radius(): the cells the view needs of it, or whole if it's kept whole; a sphere's
         // whole if it's kept whole, else out to "build", as the add-on's SphereLattice.first_radius())
-        let (build, ahead) = (map.build * here.detail, map.ahead * here.detail);
+        let (build, ahead) = (here.piece_cells, here.piece_cells * map.ahead / map.build);
         let full_radius = |level: i64| -> f64 {
             if level != first {
                 // (one of the first here.whole levels, small enough to be kept whole as the coarsest is: all of it)
@@ -1775,7 +1776,7 @@ impl Frames {
             // moving horizontally after a deep dive", 7 December 2026)
         }
         self.unbudgeted = fixed + growing;
-        let cut = budget_cut(self.cut, here.most * here.detail * here.detail, fixed, growing);
+        let cut = budget_cut(self.cut, here.most, fixed, growing);
         self.cuts += u64::from(cut != self.cut);
         self.cut = cut;
         let share = self.reach_share();
@@ -2263,8 +2264,8 @@ fn exact_ratio(map: &FramesMap, window: f64) -> f64 {
 /// with frames: FramesMap::drawn()), no coarser than the first (parts.wanted_levels()); size(level) its cells where the
 /// drone is, levels the one they're measured from (the world's; a rule's map's level of tiles about a map unit), ratio
 /// how many times a level's cells are the next finer's
-fn wanted_levels(map: &FramesMap, size: &dyn Fn(i64) -> f64, levels: i64, ratio: f64, h: f64, high: f64) -> Vec<i64> {
-    let low = h / map.fade.map_or(map.fine, |f| f[1]);
+fn wanted_levels(map: &FramesMap, size: &dyn Fn(i64) -> f64, levels: i64, ratio: f64, h: f64, high: f64, fine: f64) -> Vec<i64> {
+    let low = h / map.fade.map_or(fine, |f| f[1]);
     let unit = size(levels);
     let steps = if ratio == 2.0 { (high / unit).log2() } else { (high / unit).ln() / ratio.ln() };
     if !steps.is_finite() || !low.is_finite() {
