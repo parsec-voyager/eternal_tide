@@ -269,6 +269,11 @@ pub struct SubPatches {
     /// The supertiles' nodes by level and mesh; the rows by level and face (their indices, those free and how many there
     /// have been); the rows' texels as last sent; each level's push as drawn (pushes())
     batches: BTreeMap<BatchKey, Batch>,
+    /// A test's (the map's set_floor_order()): each level's materials drawn in its place from the nearest (the least
+    /// pushed) out, render_priority 1 up (Godot draws opaque materials by it, the frames' 0 first), so the GPU drops
+    /// what's hidden behind a finer level before shading it; 0 every one when off. Measured in the headset before it's
+    /// kept (tests/xr_gpu.gd's "floor ordered").
+    pub order: bool,
     rows: BTreeMap<(i64, i64), Row>,
     free_rows: Vec<usize>,
     row_count: usize,
@@ -904,6 +909,15 @@ impl SubPatches {
         for row in self.rows.values_mut() {
             row.used = false;
         }
+        // (each level's draw order where a test asks: from the least pushed, the nearest)
+        let mut rank: BTreeMap<i64, i32> = BTreeMap::new();
+        if self.order {
+            let mut by_push: Vec<(f64, i64)> = placed.iter().map(|l| (l.push, l.d)).collect();
+            by_push.sort_by(|a, b| a.0.total_cmp(&b.0));
+            for (k, &(_, d)) in by_push.iter().enumerate() {
+                rank.insert(d, (1 + k as i32).min(126));
+            }
+        }
         // Each row's texels this frame (its index, ROW_TEXELS of four floats), and the batches whose instances changed
         let mut texels: Vec<(usize, [f32; 4 * ROW_TEXELS])> = Vec::new();
         let mut dirty: BTreeSet<BatchKey> = BTreeSet::new();
@@ -927,10 +941,14 @@ impl SubPatches {
                 let (faces, tiles, rel) = (kept_rung.rung.faces.clone(), Arc::clone(&kept_rung.rung.level.tiles), Arc::clone(&kept_rung.rung.level.rel));
                 // The level's material: its push and share shown, once a frame
                 let shown = self.faded.get(&d).copied().unwrap_or(level.shown);
+                let priority = rank.get(&d).copied().unwrap_or(0);
                 for clipped in [false, true] {
                     let mut material = self.material(map, d, clipped);
                     material.set_shader_parameter("push", &level.push.to_variant());
                     material.set_shader_parameter("shown", &shown.to_variant());
+                    if material.get_render_priority() != priority {
+                        material.set_render_priority(priority);
+                    }
                 }
                 self.pushes.insert(d, level.push);
                 for face in &faces {
@@ -1160,7 +1178,12 @@ impl SubPatches {
                 cut.fresh = false;
             }
             if let Some(material) = node.get_material_override() {
-                material.cast::<ShaderMaterial>().set_shader_parameter("push", &pushes.get(d).copied().unwrap_or(0.0).to_variant());
+                let mut material = material.cast::<ShaderMaterial>();
+                material.set_shader_parameter("push", &pushes.get(d).copied().unwrap_or(0.0).to_variant());
+                let priority = rank.get(d).copied().unwrap_or(0);
+                if material.get_render_priority() != priority {
+                    material.set_render_priority(priority);
+                }
             }
             // (held to the point below where the drone is over its face: moved by what its model is off there. Taken
             // at its own foot, the model's tangents are its chart's to some five digits, and a cut kept while the drone

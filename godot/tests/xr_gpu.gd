@@ -122,6 +122,11 @@ func run() -> void:
 		show_floor_kind(main.map, false, false)
 		await segment("floor near cuts hidden")
 		show_floor_kind(main.map, false, true)
+		# (the floor's levels drawn from the nearest out: the map's set_floor_order())
+		if main.map.has_method("set_floor_order"):
+			main.map.set_floor_order(true)
+			await segment("floor ordered")
+			main.map.set_floor_order(false)
 		RenderingServer.global_shader_parameter_set("er_fog_in_materials", false)
 		await segment("fog off")
 		RenderingServer.global_shader_parameter_set("er_fog_in_materials", true)
