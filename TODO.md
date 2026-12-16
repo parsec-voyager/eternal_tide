@@ -116,6 +116,14 @@ at the stretch under the drone). Checked: cut both ways, the kept tiles the same
 What's left to try: each parent tile's own stretch where it is (the chart's derivatives at its place, a few dozen a
 cut), its children kept only if its place less its pads at that stretch is within the window, with a margin for the
 stretch changing across a tile; checked by cutting both ways over the user's flights (the same tiles every cut).
+Then (20:45): the expensive cuts are level 1's from the whole of level 0 (~250 parents, all of level 1's ~28,000
+tiles placed to keep ~300, 7 to 18 ms on the Mac, 5 to 7 a second climbing near the top); the mid levels' are under
+a millisecond. A parent trim by each tile's radius widened by its pad and a child (keep_near()'s own test, sigma_hi)
+kept every cut the same (331 of 331) and cut the mid levels' parents 2 to 3 times, but none of level 0's (sigma_hi
+up to 33): no gain in all, reverted. Smooth charts' points without an allocation each (af0886e) took ~13% off.
+The way now: level 1's places (any level's) kept for the world they're placed in and carried across loops by the
+loop's offset and scale (a level's tiles are the same tiles after a loop: Kept::rebased()), so a recut climbing
+places only tiles not placed before; or a local stretch for each parent (its chart's derivatives) in the trim.
 
 ### [~] The substitution floor's changes in a slow dive
 
