@@ -327,6 +327,17 @@ off, 18.0 at 2x; the eye pass at 4x: frames binning 4.9 and render 4.0, floor bi
 ~2, the compositor's turns 2 to 3 ms in a frame that long). Done since: Plainer Far Arches by the eye's height
 (b01bbbb: in the headset it had drawn no beam plainer at all; the frames' triangles -8%), the point below's place
 from one exact anchor (8b99a98: below_at 13.6% of the floor's tick to 0.7%).
+In the headset, late afternoon (HEAD d30763a+, Antialiasing 2x): the Penrose plane's fast dive 41.4 frames a second
+(this morning, 4x) to 45.5 to 48.8; its map tick 11.7 to 9.0 ms; GPU 17 to 17.6 ms. The main thread still 88% busy
+(simpleperf), ~19 ms a frame: the map's tick ~9, the scripts ~1.2 (tests/xr_loops.gd --probe: xr/link/gamepad 0.3,
+main 0.3, xr's late node 0.6), Godot's own ~9 outside _process, drawing or not (with none of the map drawn, 11 ms):
+the HUD's layers 1 to 1.5 ms (--hud-off), the frames' level nodes moved about the camera each frame some 2 ms (frozen
+for a test: 52 to 60 frames a second; each level's node carries a multimesh per kind, detail and chunk, its move
+handed to each). Godot's separate render thread: not on the Quest ("Rendering thread not supported by this display
+server", Godot 4.7: it ran on the main thread all the same). The smooth Darb torus's fast dive: the reach cap at 9.8
+cells 71.2 frames a second (least 62), frames behind at most 2.9 s; at 14, 69.7 (least 44.7), 8.0 s behind: the cap
+stays. Left for 72 in that dive: the map's tick (cut_levels, the near cuts, placing), the frames' nodes (moved through
+the RenderingServer, not as nodes), the GPU (the frames' triangles; Piece Size the user's).
 Step 3 folded (16 December, measured): the substitution floor already draws each supertile outlined only within the
 outlines' reach of the drone and its cores alone past it (as the cells floor does a cell); in the headset the
 floor's render held at 4.5 to 6.1 ms whatever its triangles (draw order, no discard, no fog, no parts, only the
