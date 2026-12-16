@@ -362,8 +362,11 @@ on the screen under which a piece is a box or not drawn). Then that setting as f
 
 #### [ ] 4b. The floor's patches cut finer only near the foot
 
-In: 5b46d66 (by distance and bend; the pushed-lens knot 6.7 to 1.0 million patch triangles), pending the night's
-batteries (the loops and floor tests on every map; the headset's): deleted from here once they pass.
+Then 5b46d66 (by distance and bend; the pushed-lens knot 6.7 to 1.0 million patch triangles), reverted: Mac battery
+37's floor test on the flat plane_2x2_triangles 9.5% of the picture in a frame (before: 0.8 to 1.3%); A/B 3 runs
+each, 6.6/1.0/3.7% against 1.1/1.1/1.3%. Flat, so not the bend: cells drawn whole past 2 change what's drawn some
+other way (their depth against the near cuts' or the coarser levels'?). Test any next try with the floor test on
+the plane and the loops test on the triangles monkey, several runs each, before anything else.
 
 A patch level's bars are cut into parts by the nearest the view draws (the drone's height, or the clip start pushed
 out), every cell alike: the cells far from the foot cut as finely as the one under it. The user's smooth knot flight
