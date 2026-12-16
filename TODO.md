@@ -321,6 +321,12 @@ headset), the substitution floor's exact arithmetic (the Penrose plane's tick 14
 frames a second), the frames builder (normals, corners' bookkeeping: a level's lay-out ~2x quicker). Left for 72 every-
 where: the Penrose plane's main thread outside the map's tick (Godot's own work, ~12 ms: a profile in the headset),
 the frames builder's remaining corner map and the smooth Darb torus's frames behind (2.7 to 12 s), then the reach cap.
+Afternoon: step 5 done (Antialiasing 2x by default, the user's word; 19dbb78). The Penrose plane's fast dive in the
+headset is bound by both: the main thread ~22 ms a frame (the map's tick ~12 of it) and the GPU 20 ms at 4x (16.9
+off, 18.0 at 2x; the eye pass at 4x: frames binning 4.9 and render 4.0, floor binning 2.1 and render 4.8, the sky
+~2, the compositor's turns 2 to 3 ms in a frame that long). Done since: Plainer Far Arches by the eye's height
+(b01bbbb: in the headset it had drawn no beam plainer at all; the frames' triangles -8%), the point below's place
+from one exact anchor (8b99a98: below_at 13.6% of the floor's tick to 0.7%).
 
 Waits on the user's word. The rule (the user, 12 December): no frames outside the view drawn, wherever not drawing
 them makes it faster. In order, each measured in the headset before the next (the steps below).
@@ -428,18 +434,6 @@ showed a coarse level's gold bar over the whole view for a frame (one run in thr
 (the shader bends at their corners; a whole bar over a coarse cell is the chord, off the curved surface by curve x
 cell^2 / 8, past the layers' push). The rule wants each cell's parts by its distance from the eye AND by the bend:
 part^2 x |curve| / 8 under the push between layers at that distance (the patch's curve_xx/xy/yy, in its units).
-
-#### [ ] 5. Antialiasing in the headset
-
-The setting is in (4984995: Antialiasing off, 2x, 4x under Performance, off by default; tests/xr_bind.gd --aa
-measures it). Measured 15 December, the head still on the start view (each eye drawn at 1680 x 1760): the smooth
-Darb torus 7.1 ms of GPU off, 7.7 at 2x, 8.6 at 4x; the strapwork torus (1.73 million triangles) 9.6, 10.8, and 19.7
-at 4x (39 frames a second). The pictures: off, the pattern grainy dots; 2x smooth; 4x the strapwork's lines clean.
-Left: the user's eye on 2x and 4x, and whether 2x becomes the default (a dive's frame costs more than a start's).
-In a dive (16 December, the Penrose plane's fast dive, the GPU's mean a frame): off 16.9 ms, 2x 18.0, 4x 20.0. Of
-the 20 at 4x (the eye pass's render-stage trace): frames binning 4.9 (their 1.05M triangles) and render 4.0, floor
-binning 2.1 and render 4.8, the sky and fixed passes ~2, and the compositor's turns 2 to 3 ms in a frame this long
-(Godot's GPU time counts them). The frames' triangles are the biggest share we choose.
 
 ### [ ] View Reach's slow ticks on smooth maps
 
