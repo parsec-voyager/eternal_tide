@@ -159,8 +159,12 @@ fn distinct<K: Ord + Clone + std::hash::Hash>(keys: &[K]) -> (Vec<usize>, Vec<us
             })
         })
         .collect();
-    let mut order: Vec<usize> = (0..firsts.len()).collect();
-    order.sort_unstable_by(|&a, &b| keys[firsts[a]].cmp(&keys[firsts[b]]));
+    // (sorted as copies beside their numbers, together in memory: each comparison through firsts and keys was a
+    // jump to two far places, a third of a smooth map's level lay-out, 15 December 2026; the keys are distinct, so
+    // the order is the same)
+    let mut sorted: Vec<(K, usize)> = firsts.iter().enumerate().map(|(p, &row)| (keys[row].clone(), p)).collect();
+    sorted.sort_unstable_by(|a, b| a.0.cmp(&b.0));
+    let order: Vec<usize> = sorted.into_iter().map(|(_, p)| p).collect();
     let mut rank = vec![0usize; firsts.len()];
     for (r, &p) in order.iter().enumerate() {
         rank[p] = r;
