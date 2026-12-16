@@ -407,6 +407,15 @@ headset's longer reach waits on the frames builder (the folded item: builds up t
 
 #### [ ] 4b. The floor's patches cut finer only near the foot
 
+16 December, 5b46d66 again on the day's code (Mac, plane_2x2_triangles' floor test, 9 runs; the triangles monkey's
+loops test, 3): the floor pops 1.0 to 1.4% in 7 runs (as before it), but 15.3% in one; the monkey 3 to 6 pops (at
+most 2.8%) where battery 39 had 1. The 15% pop's pictures (tools/godot_test.sh gives the test its own folder as
+--out: pop01_before/after.png there): the cyan tile cores of one level gone gold, the bars' lines unchanged on top:
+the coarsest level (1004) let go the frame before, as levels are, and where it had covered, the plain surface's tint
+(the giant level's gold) shows, not the next finer level. So the next finer level's whole cells (past SPLIT_NEAR)
+lose to the plain surface pushed behind everything: a depth question (whole cells' depth against the plain surface's,
+not the bend: the plane is flat). Start there: the next level's whole cells and the plain surface in one held frame.
+
 Then 5b46d66 (by distance and bend; the pushed-lens knot 6.7 to 1.0 million patch triangles), reverted: Mac battery
 37's floor test on the flat plane_2x2_triangles 9.5% of the picture in a frame (before: 0.8 to 1.3%); A/B 3 runs
 each, 6.6/1.0/3.7% against 1.1/1.1/1.3%. Flat, so not the bend: cells drawn whole past 2 change what's drawn some
