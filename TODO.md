@@ -192,42 +192,6 @@ morning, none in the 12 since that evening's fixes (the longest frame after the 
 flight log kept by second). Most likely the frames' lead, a walk of 100 to 460 ms in the tick on a far start,
 which went to the builder's thread that day. Seen again, the flight's log says where the frame's time went.
 
-### [ ] The code review's cleanups, splits and test gaps (16 December)
-
-A broad read-only review (two agents, the host and the engine; each finding checked against the code). Fixed at once:
-72976e4, 63ce292 (an empty parent rung's error, the headset's first builds' reach, a build's eye at landing, the giant
-sweep, BelowAt's scale and test, the flight log's sums). Left, in this order:
-- Test gaps (done since: the Mac battery's hsyoyo, the headset's frames settings and their start, ca2822d; q_grow
-  against its working out and finish()'s buckets against distinct(), af43e25; the three rung cuts the same rung and
-  identity across re-root and rebase, bcaaf75; the start's ceiling in the stats, checked by quest_battery's fast dive,
-  260dcd6; floor_order.gd holds the draw order, b4459a6, which found the built levels drawn first on substitution
-  maps, fixed there: one ranking for the whole floor, to measure in the headset on the Penrose monkey; Piece Size
-  changed live, tests/piece_size_live.gd, regress, which found a girih build's reach in its nearest corner's steps: the mean edge since).
-- Stale and misplaced comments: frames.rs, lib.rs and sphere.rs still describe Detail, Most Pieces and Whole Frame
-  Levels for the frames (frames.rs 3-5, 1059-61, 1073, 1117-20, 1751, 1776-80, 1803-06; lib.rs 323-29, 907-11,
-  925-27, 968-71; sphere.rs 753-54, 1591-92; ui_layout.json 555); docs on the wrong item (frames.rs 952, 1031, 1221;
-  lib.rs 925, 1149; sphere.rs 1597, 1628; main.gd 60); engine: near.rs 145 (rows/keys), packed_corners' "group",
-  numbers.rs 16 (Relaxed), lib.rs's module list.
-- Dead code (Frames::built, ErSphere's Detail and tile_pass() out since, 4b63186; uv_float on keep::Frames at its
-  copies and exact_offset gone, a8d07c9): engine test-only pub functions behind #[cfg(test)] (only those used by the
-  crate's own unit tests: crates/engine/tests/ use the public API from outside); test switches --lit (the old light, a GPU comparison's) and --surface-every (its
-  removal frees plain.rs's ask times too) only if nothing will measure with them again.
-- Duplicated logic: the frames' host settings in lib.rs and sphere.rs (one frames::HostSettings and
-  Frames::stats_text(): today's three commits each edited both); ~22 flight #[func]s in six map classes (a macro);
-  plain.rs's whole and near surfaces (one PlainSurface twice); p LAMBDA^d - root three ways (below_at, keep.rs,
-  rule_giants: one on grown_less, quicker for keep_near too). (fit_face and local_stray's ring sampling one
-  RungFace::rings() since. frames.rs's three `under &&
-  grounded` stay: two are inside a slot's mutable borrow, where a method on self can't be called.)
-- Splits (where a part holds its own state): frames.rs to frames/{solids, map, sphere_worlds, builder, giants,
-  layout} (Frames::tick stays whole, ~35 locals; its budget a Budget::update()); lib.rs: warmer.rs, util.rs,
-  built_levels.rs, a second #[godot_api] block for readouts and tests; sphere.rs: globe, passes; engine smooth.rs to
-  smooth/{exact, steps, nearest}; sub_ground.rs: below_at.rs, face_model.rs, supertiles.rs; below.rs: surface_about,
-  places; near.rs: keys, rhombs, girih.
-- Small perf: Smooth's past-sides path never takes first_derivatives (its `needed` in the other order) and one past
-  point sends a whole normals batch down it; BelowAt keeps one tau per (d, face) (a kept near cut's root and the
-  rung's may both be worked out each tick); a substitution map's built levels (priority 0) drawn before its ordered
-  supertiles.
-
 ### [ ] 72 frames a second in the headset on every map
 
 A1 closed (16 December, the user: their own flights the finish line, not the 16x test dive; the returns small now).
