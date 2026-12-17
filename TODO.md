@@ -198,10 +198,11 @@ A broad read-only review (two agents, the host and the engine; each finding chec
 72976e4, 63ce292 (an empty parent rung's error, the headset's first builds' reach, a build's eye at landing, the giant
 sweep, BelowAt's scale and test, the flight log's sums). Left, in this order:
 - Test gaps (done since: the Mac battery's hsyoyo, the headset's frames settings and their start, ca2822d; q_grow
-  against its working out and finish()'s buckets against distinct(), af43e25): the device's ceiling at a map's first
-  load (print `most` and `reach_most` in the stats for quest_battery to check); cut_rung_placed == cut_rung_keeping ==
-  cut_rung, and Kept::identity across rebase and re-root, in an engine test; floor_order.gd asserting the supertiles'
-  priorities rise with push; Piece Size changed live.
+  against its working out and finish()'s buckets against distinct(), af43e25; the three rung cuts the same rung and
+  identity across re-root and rebase, bcaaf75; the start's ceiling in the stats, checked by quest_battery's fast dive,
+  260dcd6; floor_order.gd holds the draw order, b4459a6, which found the built levels drawn first on substitution
+  maps, fixed there: one ranking for the whole floor, to measure in the headset on the Penrose monkey): Piece Size
+  changed live.
 - Stale and misplaced comments: frames.rs, lib.rs and sphere.rs still describe Detail, Most Pieces and Whole Frame
   Levels for the frames (frames.rs 3-5, 1059-61, 1073, 1117-20, 1751, 1776-80, 1803-06; lib.rs 323-29, 907-11,
   925-27, 968-71; sphere.rs 753-54, 1591-92; ui_layout.json 555); docs on the wrong item (frames.rs 952, 1031, 1221;
