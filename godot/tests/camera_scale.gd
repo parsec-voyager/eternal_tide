@@ -12,6 +12,9 @@ const HELD := 60
 var main: Node
 var failures := 0
 var held := 0.0
+## How long it's been held each way (s): the control's a rate, so held the other way as long, not as many frames (by
+## frames, it came back 1.09 to 1.10 times the drone's size as the frames' lengths went, the Mac busy: 17 December 2026)
+var held_for := {1.0: 0.0, -1.0: 0.0}
 
 
 func _ready() -> void:
@@ -21,9 +24,10 @@ func _ready() -> void:
 	run.call_deferred()
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if held != 0.0:
 		main.camera.extra["camera"] = held
+		held_for[held] += delta
 
 
 func check(what: String, ok: bool, got = null) -> void:
@@ -69,7 +73,8 @@ func run() -> void:
 	# Flown ahead the same: the drone's speed its own
 	main.camera.extra = {"pitch": 0.0}
 	held = -1.0
-	await frames(HELD)
+	while held_for[-1.0] < held_for[1.0]:
+		await get_tree().process_frame
 	held = 0.0
 	main.camera.extra.erase("camera")
 	await frames(10)
