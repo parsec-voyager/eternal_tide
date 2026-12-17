@@ -24,7 +24,6 @@ use crate::levels::{self, Here, cut_levels};
 use crate::motif::LevelBars;
 use crate::rule::Rule;
 use crate::smooth::Stop;
-use dashu::base::BitTest;
 use dashu::integer::{IBig, UBig};
 use crate::numbers::{Element, Q5};
 use dashu::rational::{RBig, Relaxed};
@@ -525,9 +524,10 @@ impl BelowAt {
                 let at = below_at(rule, &self.anchor.as_ref()?.1, root, d);
                 let grow = rule.q_grow(d);
                 if self.bits.is_none() {
-                    // (the growth's power of two, from its parts' lengths: never its float, which may be infinite)
-                    let a = if grow.a == RBig::ZERO { &grow.b } else { &grow.a };
-                    self.bits = Some(a.denominator().bit_len() as i64 - a.numerator().bit_len() as i64);
+                    // (the growth's power of two, from its logarithm, never its float, which may be infinite; not its
+                    // parts' lengths: a level above the root's growth is phi^-k as (L_k - F_k sqrt 5) / 2, its parts
+                    // phi^k each: the engine's review of 16 December 2026)
+                    self.bits = Some((rule.log_shrink(d, 0) / std::f64::consts::LN_2).round() as i64);
                     self.scale_move();
                 }
                 let grow = times_two_to(&grow, self.bits.unwrap_or(0)).float();
@@ -1247,5 +1247,37 @@ mod grown_tests {
                 assert!(cache.at(&rule, 4, &roots_now[0], 0).is_none(), "another face's answer from this face's anchor");
             }
         }
+        // The anchored answers themselves: levels within ten of each other, moves of a few hundred of the finest one's
+        // units, the anchor the first tick's all through (above, the finest level's move re-anchors every tick); then
+        // another face, and no point at all
+        let levels: Vec<i64> = vec![70, 74, 78, 80];
+        let roots: Vec<keep::Root> = levels.iter().map(|_| keep::Root { tau: [next(400), next(400), next(400), next(400)], placed: None }).collect();
+        let (rx, ry) = keep::exact_xy(&rule, &roots[3].tau);
+        let grow = rule.q_grow(80);
+        let mut point = keep::Center { x: rx.add(&small(1, 3)).div(&grow).unwrap(), y: ry.add(&small(2, 5)).div(&grow).unwrap(), extra: 0.0 };
+        let mut cache = BelowAt::default();
+        let mut anchored = None;
+        for tick in 0..10 {
+            let step = small(37 * tick - 120, 7);
+            point = keep::Center { x: point.x.add(&step.div(&grow).unwrap()), y: point.y.add(&step.div(&grow).unwrap()), extra: 0.0 };
+            cache.update(2, Some(&point));
+            for (k, &d) in levels.iter().enumerate() {
+                let want = below_at(&rule, &point, &roots[k], d);
+                let got = cache.at(&rule, 2, &roots[k], d).unwrap();
+                for c in 0..2 {
+                    assert!((got[c] - want[c]).abs() <= 2f64.powi(-30) * want[c].abs().max(1.0), "small moves, tick {tick} level {d}: {got:?} against {want:?}");
+                }
+            }
+            let x = cache.anchor.as_ref().map(|(_, at)| at.x.clone());
+            if tick == 0 {
+                anchored = x;
+            } else {
+                assert!(x == anchored, "anchored again at tick {tick}, the moves small");
+            }
+        }
+        cache.update(5, Some(&point));
+        assert!(cache.at(&rule, 2, &roots[0], 70).is_none(), "the old face's answer after the point's face changed");
+        cache.update(2, None);
+        assert!(cache.at(&rule, 2, &roots[0], 70).is_none(), "an answer with no point below");
     }
 }

@@ -920,8 +920,9 @@ impl Smooth {
                 }
             }
             let beyond = self.sides.beyond[f][side];
+            // (no face beyond: every hop after would be this one again)
             if beyond < 0 {
-                continue;
+                break;
             }
             let a = self.sides.map[f][side];
             let (nu, nv) = (a[0][0] * u + a[0][1] * v + a[0][2], a[1][0] * u + a[1][1] * v + a[1][2]);
@@ -959,9 +960,8 @@ impl Smooth {
         let (s, t) = ((u - leaf.u0) * step, (v - leaf.v0) * step);
         if wanted == [(1, 0), (0, 1)] {
             let (by_u, by_v) = patch::first_derivatives(&leaf.q, n, s, t);
-            let scale = step.powi(1);
-            out[0] = [scale * by_u[0], scale * by_u[1], scale * by_u[2]];
-            out[1] = [scale * by_v[0], scale * by_v[1], scale * by_v[2]];
+            out[0] = [step * by_u[0], step * by_u[1], step * by_u[2]];
+            out[1] = [step * by_v[0], step * by_v[1], step * by_v[2]];
             return Ok(());
         }
         for (slot, &(a, b)) in out.iter_mut().zip(wanted) {

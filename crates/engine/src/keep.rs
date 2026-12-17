@@ -423,7 +423,11 @@ pub fn keep_near_placing(
         rows = mine;
     }
     if rows.is_empty() {
-        return Ok((Kept { rows, window: 0.0, placed, none_its_own: true }, None));
+        // (no tile of the level is its face's, by the tiles alone, wherever the drone is: none placed, as the cut below
+        // has a tile its face's sides drop. None here was a rung cut's "placed deep" error, the plain cut's empty
+        // level before: the engine's review of 16 December 2026)
+        let none = given.is_none().then(|| vec![[f64::NAN; 3]; tiles.len()]);
+        return Ok((Kept { rows, window: 0.0, placed, none_its_own: true }, none));
     }
     // The faces these tiles are of, in order
     let faces: Vec<i64> = {
