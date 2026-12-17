@@ -269,10 +269,11 @@ pub struct SubPatches {
     /// The supertiles' nodes by level and mesh; the rows by level and face (their indices, those free and how many there
     /// have been); the rows' texels as last sent; each level's push as drawn (pushes())
     batches: BTreeMap<BatchKey, Batch>,
-    /// A test's (the map's set_floor_order()): each level's materials drawn in its place from the nearest (the least
-    /// pushed) out, render_priority 1 up (Godot draws opaque materials by it, the frames' 0 first), so the GPU drops
-    /// what's hidden behind a finer level before shading it; 0 every one when off. Measured in the headset before it's
-    /// kept (tests/xr_gpu.gd's "floor ordered").
+    /// Each level's materials drawn from the nearest (the least pushed) out, render_priority 1 up (Godot draws opaque
+    /// materials by it, the frames' 0 first), so the GPU drops what's hidden behind a finer level before shading it;
+    /// 0 every one when off (a test's: the map's set_floor_order()). The user's Penrose monkey held at its slowest, in
+    /// the headset: the GPU 12.4 to 10.8 ms a frame (16 December 2026; drawn so with every supertile's shader able to
+    /// throw fragments away, before 72b406b, it had changed nothing: the GPU can't drop what such a shader draws).
     pub order: bool,
     rows: BTreeMap<(i64, i64), Row>,
     free_rows: Vec<usize>,
@@ -389,7 +390,7 @@ impl SubPatches {
 
     /// With the patches' material's code as the host draws it (lib.rs's material_code() of patches::SHADER)
     pub fn new(shader_code: String) -> SubPatches {
-        SubPatches { shader_code, ..Default::default() }
+        SubPatches { shader_code, order: true, ..Default::default() }
     }
 
     /// Level d's unit (map units a level unit) in a world of `levels` levels and that rho: kept a level

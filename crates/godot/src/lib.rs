@@ -1022,7 +1022,7 @@ impl ErSurfaceMap {
         )
     }
 
-    /// A test's: the floor's levels drawn from the nearest out, the plain surfaces last (SubPatches::order)
+    /// The floor's levels drawn from the nearest out and the plain surfaces last, or not (a test's: SubPatches::order)
     #[func]
     fn set_floor_order(&mut self, on: bool) {
         self.sub_patches.order = on;
@@ -1297,7 +1297,10 @@ impl ErSurfaceMap {
     /// camera as it flies (surface_about())
     fn surface_node(&mut self, map: &Map) -> Gd<MeshInstance3D> {
         let mut node = MeshInstance3D::new_alloc();
-        node.set_material_override(&self.material(0.0, map.colors.floor));
+        let mut material = self.material(0.0, map.colors.floor);
+        // (drawn after every floor level, behind them all: SubPatches::order)
+        material.set_render_priority(127);
+        node.set_material_override(&material);
         self.base_mut().add_child(&node);
         node
     }
