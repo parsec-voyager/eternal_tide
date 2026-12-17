@@ -499,3 +499,28 @@ impl Rule {
         found
     }
 }
+
+#[cfg(test)]
+mod grown_memo_tests {
+    use super::*;
+
+    /// q_grow() (kept in GROWN) is q_grow_anew(), for both rules, levels of either sign, asked again from the memo,
+    /// and after the memo has filled and been cleared (GROWN_MOST)
+    #[test]
+    fn q_grow_is_its_own_working_out() {
+        for rule in [Rule::penrose(), Rule::darb_imam()] {
+            for d in [-40i64, -7, -1, 0, 1, 2, 13, 90, 400] {
+                let want = rule.q_grow_anew(d);
+                assert!(rule.q_grow(d) == want, "level {d} at first");
+                assert!(rule.q_grow(d) == want, "level {d} from the memo");
+            }
+            // (past the memo's room: it clears, and answers as before)
+            for d in 1000..1000 + GROWN_MOST as i64 + 10 {
+                rule.q_grow(d);
+            }
+            for d in [-7i64, 13, 1000, 1000 + GROWN_MOST as i64 + 9] {
+                assert!(rule.q_grow(d) == rule.q_grow_anew(d), "level {d} after the clear");
+            }
+        }
+    }
+}

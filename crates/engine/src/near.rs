@@ -1029,6 +1029,36 @@ mod packed_tests {
         let packed = packed_corners(&keys).expect("in range");
         assert_eq!(distinct(&keys), distinct(&packed));
         assert_eq!(first_seen(&keys), first_seen(&packed));
+    }
+
+    /// finish()'s first_of_each_face() and edges_once() give what distinct() gives of the same keys: corners in
+    /// buckets by number, each one's few faces or ends sorted; and their fallbacks (a corner out of 0..count) too
+    #[test]
+    fn finish_buckets_are_distinct() {
+        let mut seed = 9u64;
+        let mut next = |m: i64| {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            ((seed >> 20) as i64).rem_euclid(m)
+        };
+        let count = 500usize;
+        let copies = 3_000usize;
+        let vertex_of: Vec<i64> = (0..copies).map(|c| if c % 13 == 0 { -1 } else { next(count as i64) }).collect();
+        let face: Vec<i64> = (0..copies).map(|_| next(9)).collect();
+        let held: Vec<usize> = (0..copies).filter(|&c| vertex_of[c] >= 0).collect();
+        let keys: Vec<(i64, i64)> = held.iter().map(|&c| (vertex_of[c], face[c])).collect();
+        assert_eq!(first_of_each_face(&held, &vertex_of, &face, count), distinct(&keys).1);
+        let legs: Vec<[i64; 2]> = (0..4_000).map(|_| [next(count as i64), next(count as i64)]).collect();
+        let sorted: Vec<[i64; 2]> = legs.iter().map(|l| [l[0].min(l[1]), l[0].max(l[1])]).collect();
+        let (_, first) = distinct(&sorted);
+        let want: Vec<[i64; 2]> = first.iter().map(|&i| sorted[i]).collect();
+        assert_eq!(edges_once(&legs, count), want);
+        // (a corner past count: the fallbacks, distinct() itself)
+        assert_eq!(edges_once(&legs, count / 2), want);
+        let mut past = vertex_of.clone();
+        past[1] = count as i64 + 3;
+        let held_past: Vec<usize> = (0..copies).filter(|&c| past[c] >= 0).collect();
+        let keys_past: Vec<(i64, i64)> = held_past.iter().map(|&c| (past[c], face[c])).collect();
+        assert_eq!(first_of_each_face(&held_past, &past, &face, count), distinct(&keys_past).1);
         // (out of range: none)
         assert!(packed_corners(&[(0, [1 << 27, 0, 0, 0])]).is_none());
         assert!(packed_corners(&[(65_536, [0, 0, 0, 0])]).is_none());
