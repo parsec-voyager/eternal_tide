@@ -345,7 +345,11 @@ changes over 1%, 2 runs over 2%, the most 6.5%):
   cut to the same box would end every coarse level at 1.25 sights, where now each reaches 1.4 to 2.4 as it grows
   and draws back at the hand-over: a look change (how far out the coarse pattern goes), the user's to choose.
 - The start's built levels (the top's, before the dive) handed to near cuts or patches as the dive takes them on,
-  loops 20 to 27: a build of a few loops up against what's drawn without builds.
+  loops 20 to 27: a build of a few loops up against what's drawn without builds. Seen closer (17 December, 6 dives
+  with `--pop-stats`, 3 with a change over 2%, the most 6%, all at loops 21 to 24): two kinds. A coarse level's build
+  from 5 loops up swapped for its build from 2 up (4.5%); and every coarse level (0 to 8) built while the near cut's
+  box reaches the faces beside the drone's, then all cut near in one tick once it doesn't (the nine cut at once:
+  3 to 6%). A build's window was placed for where the foot was when it was asked, the cut's for where it is.
 - The substitution floor too (17 December, the suite's floor dives): on the smooth Darb torus, a coarse level's strap
   under the drone fills the view (the strap's color, the finer pattern over it: as drawn, in half of the dives some
   loops, battery 31 on), and once in some 20 dives it went and came back in a frame (red to the floor's dark and back
