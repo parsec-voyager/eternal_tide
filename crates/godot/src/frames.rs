@@ -284,6 +284,10 @@ pub struct Frames {
     /// so many levels away that today's map can't say where it is), summed over the ticks: drawn()'s "unplaced". None
     /// met in any flight so far (sphere_frames_flight.gd fails on one): exact places would be owed if one were.
     pub unplaced: u64,
+    /// The device's ceiling at the first tick (Here's most and reach_most: pieces, cells), for the stats: the headset
+    /// once began at the screen's, its xr not made yet at the first map's load (16 December 2026), and
+    /// quest_battery.sh checks the start's
+    pub start_ceiling: (f64, f64),
     /// The ticks' time (ms): all of them, the most a tick took, the most a build took and the last tick's
     pub ticks: u64,
     pub total_ms: f64,
@@ -455,10 +459,18 @@ impl Frames {
     pub fn stats_text(&self) -> String {
         let mean = if self.ticks > 0 { self.total_ms / self.ticks as f64 } else { 0.0 };
         let (giants, pieces) = (self.giant_stats(), self.pieces_text());
+        let (most, reach) = self.start_ceiling;
         format!(
             ", frames {} levels {pieces}, frames tick {mean:.2} ms (most {:.1}), build most {:.1} ms, mean {:.1} ms, giant levels {} \
-             ({} windows, most {:.1} ms)",
-            self.shown, self.most_ms, self.most_build_ms, 1000.0 * self.ran_mean, giants.0, giants.1, giants.2
+             ({} windows, most {:.1} ms), ceiling at the start {:.1}k pieces, reach {reach:.1} cells",
+            self.shown,
+            self.most_ms,
+            self.most_build_ms,
+            1000.0 * self.ran_mean,
+            giants.0,
+            giants.1,
+            giants.2,
+            most / 1000.0
         )
     }
 
@@ -623,6 +635,7 @@ impl Frames {
             behind_at: None,
             again: 0,
             unplaced: 0,
+            start_ceiling: (0.0, f64::INFINITY),
             ticks: 0,
             total_ms: 0.0,
             most_ms: 0.0,
@@ -1064,6 +1077,9 @@ impl Frames {
         // fresh map's first builds out at Piece Size's whole reach, ten times the pieces, were the headset's start;
         // the reach as capped, the device's: from Piece Size's own, the headset's first builds reached 2.9 cells and
         // were all built again as the first landed, the host's review of 16 December 2026)
+        if self.ticks == 0 {
+            self.start_ceiling = (here.most, here.reach_most);
+        }
         if self.ticks == 0 && here.most > 0.0 {
             self.cut = ((reach / START_REACH).ln() / CUT_STEP.ln()).ceil().clamp(0.0, CUT_MOST as f64) as i32;
         }

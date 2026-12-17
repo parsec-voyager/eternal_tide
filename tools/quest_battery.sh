@@ -9,7 +9,9 @@
 #   hover  tests/hover_flicker.gd   a still drone's picture holds still, and how long the frames' pieces take to come
 #   loops  tests/xr_loops.gd        a 60 s autopilot dive: pictures that jump outside a loop or recenter (flicker)
 #   fast   tests/xr_loops.gd        30 s at 16 heights a second, the pilot's fastest: the flight's own log read
-#                                   (tools/flight_report.py: frames a second, the floor and the frames behind)
+#                                   (tools/flight_report.py: frames a second, the floor and the frames behind), and
+#                                   on a map with frames the device's ceiling they began with (CEILING FAIL if it isn't
+#                                   main.gd's headset's: the headset once began at the screen's, 16 December 2026)
 #   faster tests/xr_loops.gd        the same at 32, twice the pilot's fastest
 #   pilot  tools/flights.sh replay  the pilot's own flights on the map (the two newest, the busiest 120 s of each) followed
 #                                   again in the headset, beside the flight's own numbers, then at twice the speed
@@ -92,7 +94,12 @@ for map in $maps; do
       loops) events=$(grep -c "XR LOOPS event" $log); jumps=$(grep -c "the picture jumped" $log)
              lone=$(grep -cE "XR LOOPS +jump [0-9]+: lone" $log)
              line="$events loop/recenter events, $jumps picture jumps outside them, $lone lone (pop-ins?)";;
-      fast|faster) line=$(python3 $here/flight_report.py $dir/flight.jsonl 2>/dev/null | grep -m1 "frames a second" | sed 's/^ *//' | cut -c1-260);;
+      fast|faster) line=$(python3 $here/flight_report.py $dir/flight.jsonl 2>/dev/null | grep -m1 "frames a second" | sed 's/^ *//' | cut -c1-260)
+             ceiling=$(grep -m1 -oE "ceiling at the start [0-9.]+k pieces, reach [0-9.inf]+ cells" $dir/flight.jsonl 2>/dev/null)
+             if [[ $name == fast && -n $ceiling ]]; then
+               want="ceiling at the start $(sed -nE 's/^const PIECES_MOST_HEADSET := ([0-9.]+)$/\1/p' $here/../godot/main.gd)k pieces, reach $(sed -nE 's/^const REACH_MOST_HEADSET := ([0-9.]+)$/\1/p' $here/../godot/main.gd) cells"
+               [[ $ceiling == $want ]] && line="$line; $ceiling" || line="$line; $ceiling CEILING FAIL (want $want)"
+             fi;;
       fastpic)
              flat=$(grep -oE "XR LOOPS FLAT: .*" $log | sed 's/XR LOOPS FLAT: //')
              under=$(print -r -- $flat | sed -nE 's/.*, ([0-9]+) with under a fifth.*/\1/p'); of=$(print -r -- $flat | sed -nE 's/^[0-9]+ of ([0-9]+) frames.*/\1/p')
