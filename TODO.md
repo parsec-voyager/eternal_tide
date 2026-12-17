@@ -215,8 +215,8 @@ sweep, BelowAt's scale and test, the flight log's sums). Left, in this order:
 - Duplicated logic: the frames' host settings in lib.rs and sphere.rs (one frames::HostSettings and
   Frames::stats_text(): today's three commits each edited both); ~22 flight #[func]s in six map classes (a macro);
   plain.rs's whole and near surfaces (one PlainSurface twice); p LAMBDA^d - root three ways (below_at, keep.rs,
-  rule_giants: one on grown_less, quicker for keep_near too); fit_face and local_stray's ring sampling (one
-  RungFace::rings(at, reach): the far ring and the half ring turned half a step). (frames.rs's three `under &&
+  rule_giants: one on grown_less, quicker for keep_near too). (fit_face and local_stray's ring sampling one
+  RungFace::rings() since. frames.rs's three `under &&
   grounded` stay: two are inside a slot's mutable borrow, where a method on self can't be called.)
 - Splits (where a part holds its own state): frames.rs to frames/{solids, map, sphere_worlds, builder, giants,
   layout} (Frames::tick stays whole, ~35 locals; its budget a Budget::update()); lib.rs: warmer.rs, util.rs,

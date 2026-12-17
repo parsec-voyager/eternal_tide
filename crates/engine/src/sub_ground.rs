@@ -193,6 +193,21 @@ impl RungFace {
 
     /// How far from p along the unit `way` the face goes, at most `most` (level units; `most` where it isn't cut to its
     /// face)
+    /// Two rings of points round `at` (level units from the face's root): FIT_RING at `reach`, then FIT_RING at half
+    /// of it turned half a step, each point as far out as the face goes that way (fit_face()'s and local_stray()'s)
+    fn rings(&self, at: [f64; 2], reach: f64) -> Vec<[f64; 2]> {
+        let mut points = Vec::with_capacity(2 * FIT_RING);
+        for ring in [reach, 0.5 * reach] {
+            for k in 0..FIT_RING {
+                let angle = std::f64::consts::TAU * (k as f64 + 0.5 * (ring < reach) as u8 as f64) / FIT_RING as f64;
+                let way = [angle.cos(), angle.sin()];
+                let out = self.on_face_along(at, way, ring);
+                points.push([at[0] + out * way[0], at[1] + out * way[1]]);
+            }
+        }
+        points
+    }
+
     fn on_face_along(&self, p: [f64; 2], way: [f64; 2], most: f64) -> f64 {
         let Some(sides) = self.sides.as_ref() else { return most };
         sides
@@ -473,14 +488,7 @@ pub fn fit_face(
     // The root, where it's taken, and two rings, at the fit's reach and half of it (each point as far out as the face
     // goes that way)
     let mut points: Vec<[f64; 2]> = vec![[0.0; 2], at];
-    for ring in [far, 0.5 * far] {
-        for k in 0..FIT_RING {
-            let angle = std::f64::consts::TAU * (k as f64 + 0.5 * (ring < far) as u8 as f64) / FIT_RING as f64;
-            let way = [angle.cos(), angle.sin()];
-            let out = face.on_face_along(at, way, ring);
-            points.push([at[0] + out * way[0], at[1] + out * way[1]]);
-        }
-    }
+    points.extend(face.rings(at, far));
     let (us, vs): (Vec<f64>, Vec<f64>) = points.iter().map(|&p| params(p)).unzip();
     let surface = chart.points_deep(&vec![face.face; points.len()], &us, &vs)?;
     let found = chart.derivatives(&[face.face], &[us[1]], &[vs[1]])?;
@@ -592,14 +600,7 @@ pub fn local_stray(map: &levels::Map, level: &Kept, model: &RungFace, at: [f64; 
     let at = model.on_face(at);
     // (the root first: the surface's points are measured from it, as the model is)
     let mut points: Vec<[f64; 2]> = vec![[0.0; 2]];
-    for ring in [reach, 0.5 * reach] {
-        for k in 0..FIT_RING {
-            let angle = std::f64::consts::TAU * (k as f64 + 0.5 * (ring < reach) as u8 as f64) / FIT_RING as f64;
-            let way = [angle.cos(), angle.sin()];
-            let out = model.on_face_along(at, way, ring);
-            points.push([at[0] + out * way[0], at[1] + out * way[1]]);
-        }
-    }
+    points.extend(model.rings(at, reach));
     let (us, vs): (Vec<f64>, Vec<f64>) = points.iter().map(|&p| params(p)).unzip();
     let surface = map.chart.points_deep(&vec![model.face; points.len()], &us, &vs)?;
     let to_map = level.scale / small;
