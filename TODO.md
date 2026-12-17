@@ -194,9 +194,26 @@ which went to the builder's thread that day. Seen again, the flight's log says w
 
 ### [ ] 72 frames a second in the headset on every map
 
-Folded into A1 (the user's call, 15 December: pre-A1's bugs done, the frame rate's work A1's): this item, "The
-headset's main thread in fast dives" and the frames' build cost on smooth maps ("The frames behind a fast dive in the
-headset") are measured by the batteries, the soak, the climb test and the pilots' replays, A1's steps the fixes.
+A1 closed (16 December, the user: their own flights the finish line, not the 16x test dive; the returns small now).
+Their six recent flights' busiest 120 s replayed in the headset at 2x: Earth 72.0, the smooth knot 71.8, the
+strapwork torus 71.6, ico triangles 71.2, the smooth Darb torus 70.9 (1 second or none under 65 each); the Penrose
+monkey 62.3 to 68.6 (18 of 117 under 65) by 72b406b and 5849da8. Their flights of 16 December evening (2b34ad4, the
+headset hot from a suite): the strapwork torus 71.2 (12 of 297 under 65), the smooth Darb torus 71.6 (1 of 100), the
+smooth monkey 69.1 at 72 Hz (124 of 699 under 65; 203 s at 90 Hz, the thermal guard). Taken up only where the user's
+flights show them, in this order:
+- The cells floor's levels drawn from the nearest out, as the substitution floor's are (5849da8: the Penrose
+  monkey's held slow moment 12.4 to 10.8 ms of GPU): the smooth monkey first, measured held as that was
+  (`tests/xr_gpu.gd` at a replayed moment, `--replay-hold`).
+- The Penrose monkey's GPU at its slow seconds, 13 to 15 ms: its near cuts 1.6 ms; the floor's look (matcap) a
+  corner, not a fragment, ~1 ms before 72b406b (changes the shading a little: the user's eye first); Piece Size
+  coarser in the headset (the user's call).
+- The frames' level nodes moved through the RenderingServer, not as Godot's nodes: moving them each frame is ~2 ms of
+  the headset's main thread where a dive is CPU-bound (frozen for a test: the Penrose plane's 16x dive 47 to 52-60
+  frames a second; ~270 chunks moved a frame there, 135 on the smooth Darb torus). Godot's separate render thread
+  doesn't run on the Quest (Godot 4.7).
+Tools: `tests/xr_gpu.gd` (held segments: floor, frames, plain surfaces, supertiles, near cuts hidden, floor ordered),
+`ovrgpuprofiler` traces, flight logs' per-second GPU means, `tests/xr_loops.gd --light --probe/--only/--hud-off`
+(memory quest-gpu-findings).
 
 The user's goal (10 December: "60 on Mac, 72 on Quest for everything"). Their long flights are bound by the GPU,
 not hitches: a second holds 72 where its frames' GPU time is 11 to 12 ms, 45 to 60 at 17 to 19, the pieces drawn
@@ -232,6 +249,10 @@ Left:
   two builders were 97% busy each besides, in exact corners' GCDs, now without them (Relaxed fractions: their builds
   some 40% quicker) but as busy (a fast dive outdates each as it lands). Their asks spaced a second apart
   (`--surface-every=1`) took the headset's lag from 3.8 to 4.3 s to 2.7 to 3.1: the laying is the cost to cut.
+- 16 December: the laying 2x quicker (f203d3b the normals' derivatives in one pass, 736f3f3 finish()'s buckets,
+  61f5b01 the corners' keys packed): the smooth Darb torus's fast dive in the headset 3.5 to 2.7 s behind, the
+  user's dive replayed 4.9 to 6.1 s (cool headset; hot, 13 s). Left in the laying: the chart's points
+  (`Smooth::point`, half of it `relocated()`: 7.6 million calls in a 20 s dive, past a face's sides).
 - The add-on's the same way (its early levels the soonest between: add-on 939f1b3); its dive on the Darb torus with
   frames at 36 heights a second the same as before (it never outruns the range there).
 
@@ -311,123 +332,7 @@ rule for a cut's life (when it's made, kept, made again, let go, and what stands
 small state diagram at the top of sub_patches.rs, the same pictures and numbers in the battery and the repeated
 floor dives (tools/floor_repeat.sh) after.
 
-### [ ] A1: Only what's seen drawn
-
-Status, 16 December midday (the user: "keep working on the rest of a1 until you finish or i stop you"): steps 1 and 2
-folded into 4 (no gain on their own); step 4 (a) in (Piece Size, the headset's ceiling and reach cap), (b) and (d) need
-nothing now, (c) only if the GPU asks; step 5's setting in (the default waits on the user's eye); 4b and 3 open (3 folded since, below). Of
-the folded items: the Darb stalls (rung cuts from placed children: worst second 27 to 69 frames a second in the
-headset), the substitution floor's exact arithmetic (the Penrose plane's tick 14.5 to 11.8 ms, its dive 36 to 41
-frames a second), the frames builder (normals, corners' bookkeeping: a level's lay-out ~2x quicker). Left for 72 every-
-where: the Penrose plane's main thread outside the map's tick (Godot's own work, ~12 ms: a profile in the headset),
-the frames builder's remaining corner map and the smooth Darb torus's frames behind (2.7 to 12 s), then the reach cap.
-Afternoon: step 5 done (Antialiasing 2x by default, the user's word; 19dbb78). The Penrose plane's fast dive in the
-headset is bound by both: the main thread ~22 ms a frame (the map's tick ~12 of it) and the GPU 20 ms at 4x (16.9
-off, 18.0 at 2x; the eye pass at 4x: frames binning 4.9 and render 4.0, floor binning 2.1 and render 4.8, the sky
-~2, the compositor's turns 2 to 3 ms in a frame that long). Done since: Plainer Far Arches by the eye's height
-(b01bbbb: in the headset it had drawn no beam plainer at all; the frames' triangles -8%), the point below's place
-from one exact anchor (8b99a98: below_at 13.6% of the floor's tick to 0.7%).
-In the headset, late afternoon (HEAD d30763a+, Antialiasing 2x): the Penrose plane's fast dive 41.4 frames a second
-(this morning, 4x) to 45.5 to 48.8; its map tick 11.7 to 9.0 ms; GPU 17 to 17.6 ms. The main thread still 88% busy
-(simpleperf), ~19 ms a frame: the map's tick ~9, the scripts ~1.2 (tests/xr_loops.gd --probe: xr/link/gamepad 0.3,
-main 0.3, xr's late node 0.6), Godot's own ~9 outside _process, drawing or not (with none of the map drawn, 11 ms):
-the HUD's layers 1 to 1.5 ms (--hud-off), the frames' level nodes moved about the camera each frame some 2 ms (frozen
-for a test: 52 to 60 frames a second; each level's node carries a multimesh per kind, detail and chunk, its move
-handed to each). Godot's separate render thread: not on the Quest ("Rendering thread not supported by this display
-server", Godot 4.7: it ran on the main thread all the same). The smooth Darb torus's fast dive: the reach cap at 9.8
-cells 71.2 frames a second (least 62), frames behind at most 2.9 s; at 14, 69.7 (least 44.7), 8.0 s behind: the cap
-stays. Left for 72 in that dive: the map's tick (cut_levels, the near cuts, placing), the frames' nodes (moved through
-the RenderingServer, not as nodes), the GPU (the frames' triangles; Piece Size the user's).
-The finish line (the user, 16 December): their own flights holding 72, not the 16x dive. Their six substantial
-recent flights' busiest 120 s replayed in the headset (HEAD dada1da, 2x): Earth 72.0, the smooth knot 71.8, the
-strapwork torus 71.6, ico triangles 71.2, the smooth Darb torus 70.9 (its frames up to 9.6 s behind still), each 0 or
-1 second under 65; the Penrose monkey 62.3 (68 of 117 under 65), GPU-bound (16 to 19 ms at its slow seconds, the tick
-2.4). Held at its slowest (tests/xr_gpu.gd): the floor's supertiles 5.9 ms of 14.5, their fragment's loop over the
-sides (a shader that can discard keeps the GPU from dropping hidden fragments, every supertile) 2.2: 72b406b draws the
-faces not cut at their sides with a shader without it: held 14.5 to 12.5 ms, the flight 62.3 to 67.6 (58.5 least, 30
-under 65). Left at the held moment (12.5): the floor ~4.9 (supertiles ~4.2, near cuts 1.6, plain surfaces 0.6), the
-frames ~3.2, the sky and the rest ~2.5. Tried, no gain: a bar's color once a corner (the table's 0.4 went with the
-fragments early depth now drops). Not tried (it changes the picture a little): the look (matcap) a corner, 1.4 ms
-before 72b406b.
-Step 3 folded (16 December, measured): the substitution floor already draws each supertile outlined only within the
-outlines' reach of the drone and its cores alone past it (as the cells floor does a cell); in the headset the
-floor's render held at 4.5 to 6.1 ms whatever its triangles (draw order, no discard, no fog, no parts, only the
-finest 20 or 8 levels drawn), its binning 2.1 ms, the coarse levels' some 1 ms of it: a plainer mesh than the cores
-for far supertiles could win under 1 ms, for a mesh of its own and the picture's risk. Not now.
-
-Waits on the user's word. The rule (the user, 12 December): no frames outside the view drawn, wherever not drawing
-them makes it faster. In order, each measured in the headset before the next (the steps below).
-
-Background. The user's plan of 10 December: "all frames load that are in view in front of the fog, facing me, and I
-facing them", lower detail as they get further and go into the fog, at 72 frames a second in the headset and 60 at
-1080p for the spectator's picture; nothing seen may change, only what couldn't be seen stops being drawn. Where it
-stands: a level's pieces are in 3 x 3 chunks the view culls whole; a level kept whole stands all over the shape, the
-far side of the body too, hidden only by depth; pieces a little way off have half their triangles in the headset
-(Plainer Far Arches); the headset draws 20,000 to 22,700 pieces on the smooth knot and monkey from 15 levels down and
-up, at 37 to 55 frames a second (the GPU: 31 to 41 ms a frame in the flights' logs), under Detail 70% and Most Pieces 24.
-The view's culling stays by 3 x 3 chunks: finer chunks were measured on 11 December (3 to 5% fewer pieces for two
-to three times the draw calls) and are not done. Where the triangles are (11 December, the monkey under the headset's
-settings, 2.45 million): the floor and the plain surface 0.96, the two levels kept whole 0.63, the other frames 1.03.
-A1 is the GPU's side; fast dives in the headset are bound by its CPU (section 1). A cooler headset too: run hot (the
-user's long flights), it holds the app to 45 frames a second at 90 Hz till it has cooled, 18 minutes of a 20-minute
-flight on 11 December (section 1's refresh rate note).
-
-Each step writes what it rewrites as a function of its own (step 0's lesson, 15 December: the surface map's tick
-split where its parts held their own state, plain.rs and Patches::decide(), 741 lines to 563; `Frames::tick()`'s
-parts share some 15 of its locals, so split ahead of need each would take them all as arguments). Step 1's culling in
-`instances()`/`write()`, step 4's reach and budget out of the tick's asks. Proof of a move with nothing meant to
-change: held pictures before and after and the loops test on a cells map and a smooth one (test-gaps).
-
-#### [ ] 4. One rule for every level
-
-Step 2 folded in too (15 December): with Plainer Far Arches on, at held moments of the user's flights (the Penrose
-monkey's start, the strapwork torus, the smooth Darb torus), 0 to 12% of posts and 0 to 1% of beams were at their
-coarsest solid (some 85 triangles): under the 14-pixel limit the pieces are near, and a box (12 triangles, a bigger
-error) would be chosen less still. Boxes pay once this step draws pieces out to a distance by their size: then the
-box (or nothing) for a piece of a pixel or so, chosen as the solids' levels of detail are (Detail's error).
-
-Step 1 folded in here (15 December): past the fog nothing much is drawn already (things fade under a 255th of
-their light at ~1.94 fog distances, the view ends at the clip end, 2.17); behind the body, Godot's occlusion culling
-culled nothing (fixed chunks against a moving camera), and binning by the surface's normal for a per-frame test
-would save a few percent of the monkey's triangles (the far side of the two levels kept whole) for more draw calls,
-the headset's dearest; this step retires those levels. Its test for "behind the body" when it's built: on a closed
-body a point whose outward normal faces away from the camera is hidden by the body (a ray to it has crossed the
-surface already), with a margin for a piece's height over the surface's curve near the outline; off from under.
-
-One rule for every level (the user, 12 December): a piece drawn where it's in view, not behind the body,
-short of where the fog hides it, and over about a pixel across; its detail by its size on the screen. A level's
-pieces are then drawn out to a distance in proportion to their size, about as many pieces for every level, so the
-cost goes with the levels in view and not the map's size; looking straight down, only the levels that can be seen.
-Levels kept whole go (a special case for the user's frames vanishing far off, 7 December: under the rule a coarse
-level's pieces stand till they're a pixel or in the fog), and with them the split between the instanced levels and
-the giant ones, and the settings Whole Frame Levels, Most Pieces and Detail, one setting in their place (the size
-on the screen under which a piece is a box or not drawn). Then that setting as fine as 72 frames a second allows.
-
-Where it stands (16 December, read from frames.rs and the maps): each instanced level is built out to "build" (14) of
-its own cells round the drone, times Detail, and a level is wanted while its cells are 1/"fine" (1/32) of the drone's
-height or more: that is the rule already, a level's pieces out to a distance in proportion to their size, at about
-45 px a piece straight below and 100 px at a level's edge in the headset (25 px a degree). A literal pixel would be
-~1,500 cells a level (millions of pieces), so the one setting lands at tens of pixels. What the step changes, then:
-(a) the one setting, a piece's size on the screen, in place of Detail, Most Pieces and Whole Frame Levels, setting
-build and fine from it (Most Pieces kept inside as a ceiling, not a setting); (b) the coarse levels by the same rule:
-kept whole only where R cells cover the body anyway, the giant levels' windows the same R where they're the
-precision's (exact_from), not a reach of their own; (c) behind the body, once (a) and (b) leave levels a distance
-round the drone (the normal test, written in step 1's note); (d) the box for a piece near the size limit (step 2).
-Each stage measured in the headset (pieces, GPU ms, the user's flights), the picture held at the same setting.
-(a) built (16 December, the user's choice: keep the fine detail): Piece Size, 36 px of a headset's eye by default
-(the finest level as before: cells a 32nd of the height), each level out to 1146/36 = 32 of its cells (was 14 x
-Detail: 9.8 in the headset); Most Pieces a ceiling by device (headset 11.8k, what 24 at 70% gave; screen 40k), Whole
-Frame Levels 1 (the next level by the longer reach); Detail now the floor's and the Earth's only ("Floor Detail").
-Mac, held: the Darb torus 22.5k to 34.6k pieces (its fine level further out, 117 to 92 frames a second), strapwork
-torus 33.9k to 37.1k, triangles monkey 39.2k to 35.4k (the ceiling). In the headset (16 December): the first battery
-collapsed (the headset had the screen's ceiling: xr not made at the first map's load; fixed 22649ad, with the budget
-counting levels not built yet); then the smooth Darb torus builder-bound at the longer reach (frames 7.5 s behind in a
-fast dive for 3.5), so the headset's reach is capped at 9.8 cells (REACH_MOST_HEADSET, before's) with the finest
-level Piece Size's: battery 40, nothing flagged against the night before. (b) and (d) need nothing now (the giant
-levels' windows reach past the clip end; at 36 px no piece is small enough for a box); (c) only if the GPU asks. The
-headset's longer reach waits on the frames builder (the folded item: builds up to 2 s a level on smooth maps).
-
-#### [ ] 4b. The floor's patches cut finer only near the foot
+### [ ] The floor's patches cut finer only near the foot (A1's 4b: a pushed lens's millions of triangles)
 
 16 December, 5b46d66 again on the day's code (Mac, plane_2x2_triangles' floor test, 9 runs; the triangles monkey's
 loops test, 3): the floor pops 1.0 to 1.4% in 7 runs (as before it), but 15.3% in one; the monkey 3 to 6 pops (at
@@ -457,7 +362,6 @@ showed a coarse level's gold bar over the whole view for a frame (one run in thr
 (the shader bends at their corners; a whole bar over a coarse cell is the chord, off the curved surface by curve x
 cell^2 / 8, past the layers' push). The rule wants each cell's parts by its distance from the eye AND by the bend:
 part^2 x |curve| / 8 under the push between layers at that distance (the patch's curve_xx/xy/yy, in its units).
-
 ### [ ] View Reach's slow ticks on smooth maps
 
 View Reach on a smooth map: its slow ticks. Found (10 December, `tests/dive_cost.gd` on `monkey_smooth`, the
@@ -493,6 +397,10 @@ Pops where builds land late (10 December, the Mac's battery run with other work 
 `surface_level.gd` on `monkey_triangles_smooth` failing 1 run in 4 quiet ones (7 frames 25 to 35% off early in the
 dive, a surface build of 1.3 to 1.7 s at the start). Both are late builds: what the headset's slower CPU sees more
 of.
+16 December (the Mac after a long run of tests): `monkey_smooth`'s floor test 0 to 5 pops a run, up to 12% of the
+picture in a frame (a coarse level, 2, let go a frame before its area was covered: the plain surface's tint shows),
+in 8 runs each at 1c9fa03 (the push before), b01bbbb and 2b34ad4 alike; battery 39 that morning none. Not today's
+work; worse with the Mac busy or warm.
 
 ### [ ] A fine frames level changing as its build lands
 
