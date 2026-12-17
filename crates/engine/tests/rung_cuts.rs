@@ -1,0 +1,124 @@
+//! The floor's three ways of cutting a level's rung from its parent agree (sub_patches.rs takes whichever is quickest:
+//! cut_rung() from scratch, cut_rung_keeping() handing its parent's children back placed, cut_rung_placed() cutting
+//! again from those): the same tiles, window, middle and faces, to the bit. And a level's tiles are the same tiles
+//! (Kept::identity()) after it's re-rooted or rebased into another world, which is how a rung kept across a loop is
+//! known for the same one. The code review's test gap (16 December 2026): each was checked only in place, in flight.
+
+mod common;
+#[path = "common/sub_map.rs"]
+mod sub_map;
+
+use eternal_return_engine::below::{World, below};
+use eternal_return_engine::chart::Chart;
+use eternal_return_engine::keep::FLOAT_N;
+use eternal_return_engine::kept::In;
+use eternal_return_engine::levels::{Here, Levels, Map};
+use eternal_return_engine::sub_ground::{self, ROOT_NEAR, Rung};
+use std::sync::Arc;
+use sub_map::{SubMap, float, level_hash, point, read, sub_map};
+
+/// The host's slack on a rung's window (sub_patches.rs's RUNG_SLACK is in the host; any window will do here)
+const WINDOW_SLACK: f64 = 1.5;
+
+fn map_of<'a>(map: &'a SubMap, chart: &'a Chart<'a>) -> Map<'a> {
+    Map { rule: map.rule, mesh: &map.mesh, chart, search: &map.search, faces: &map.faces, corner_edges: &map.corner_edges, overbuilt: 4.0 }
+}
+
+/// A rung's level and faces as numbers to hold another's to: its tiles in order, window and middle to the bit, and
+/// each face's number, rows and place
+fn summary(rung: &Rung) -> (u64, u64, [u64; 3], Vec<(i64, Vec<usize>, [u64; 3])>) {
+    let level = &rung.level;
+    let faces = rung.faces.iter().map(|face| (face.face, face.rows.clone(), face.place.map(f64::to_bits))).collect();
+    (level_hash(level, true), level.window.to_bits(), level.center.map(f64::to_bits), faces)
+}
+
+#[test]
+fn the_three_rung_cuts_are_the_same_rung() {
+    let runs = read("levels.json");
+    let (mut cuts, mut tiles, mut empty, mut short) = (0, 0, 0, 0);
+    for name in ["sphere_penrose", "darb_torus"] {
+        let map = sub_map(name);
+        let chart = Chart::Flat(&map.chart);
+        let of = map_of(&map, &chart);
+        for run in runs["runs"].as_array().unwrap().iter().filter(|run| run["map"] == name) {
+            for text in run["worlds"].as_array().unwrap().iter().map(|t| t.as_str().unwrap()) {
+                let (levels, world) = World::from_text(text, map.rho, 2, &map.mesh).unwrap();
+                // (the host cuts from placed children only in a world shallow enough to place them as floats)
+                if levels >= FLOAT_N {
+                    continue;
+                }
+                let here = Here { text, world: &world, levels };
+                for ask in run["ops"].as_array().unwrap().iter().filter(|op| op["op"] == "tiles" && op["d"].as_i64().unwrap() >= 1) {
+                    let (d, foot, window) = (ask["d"].as_i64().unwrap(), point(&ask["center"]), float(&ask["window"]));
+                    let what = format!("{name}, world {text:.12}…, level {d}");
+                    let below = below(&map.mesh, &chart, &map.search, &world, foot, None).unwrap();
+                    // Its parent as the floor gets it: the kept levels' (Levels::kept_levels(), then kept())
+                    let store = Levels::default();
+                    let need = WINDOW_SLACK * window + 2.0 * map.rule.radii.iter().fold(0.0f64, |a, &b| a.max(b)) * map.rho;
+                    store.kept_levels(&of, &here, &below, d - 1, foot, &|_| need, Some(d - 1)).unwrap();
+                    // (a parent capped at MAX_TILES short of the need isn't kept for it: the floor cuts no further there)
+                    let Some(parent) = store.kept(&of, &here, d - 1, foot, need).unwrap() else {
+                        short += 1;
+                        continue;
+                    };
+                    let w = WINDOW_SLACK * window;
+                    let plain = sub_ground::cut_rung(&of, &here, &below, Some(Arc::clone(&parent)), d, w, foot).unwrap();
+                    let (keeping, whole, places) = sub_ground::cut_rung_keeping(&of, &here, &parent, w, foot).unwrap();
+                    let placed = sub_ground::cut_rung_placed(&of, &here, &parent, whole.clone(), &places, w, foot).unwrap();
+                    assert_eq!(summary(&keeping), summary(&plain), "{what}: cut_rung_keeping() against cut_rung()");
+                    assert_eq!(summary(&placed), summary(&plain), "{what}: cut_rung_placed() against cut_rung()");
+                    assert_eq!(placed.level.identity(map.rule), plain.level.identity(map.rule), "{what}: the tiles' identity");
+                    // From the same children with the foot moved off the parent's tiles: an empty level, the same either way
+                    let far = [foot[0] + 1e3 * need, foot[1], foot[2]];
+                    if let (Ok(a), Ok(b)) = (
+                        sub_ground::cut_rung_keeping(&of, &here, &parent, w, far).map(|(rung, _, _)| rung),
+                        sub_ground::cut_rung_placed(&of, &here, &parent, whole, &places, w, far),
+                    ) {
+                        assert_eq!(summary(&a), summary(&b), "{what}: an empty cut, kept and placed");
+                        empty += usize::from(a.level.tiles.face.is_empty());
+                    }
+                    cuts += 1;
+                    tiles += plain.level.tiles.face.len();
+                }
+            }
+        }
+    }
+    println!("{cuts} levels cut three ways ({tiles} tiles), {empty} empty cuts the same, {short} parents short of the need (not cut)");
+    assert!(cuts >= 20 && tiles >= 50 * cuts, "only {cuts} levels cut, {tiles} tiles");
+}
+
+#[test]
+fn a_levels_tiles_are_the_same_tiles_re_rooted_and_rebased() {
+    let map = sub_map("darb_torus");
+    let chart = Chart::Flat(&map.chart);
+    let of = map_of(&map, &chart);
+    let run = read("levels.json")["runs"].as_array().unwrap().iter().find(|run| run["map"] == "darb_torus").unwrap().clone();
+    let texts: Vec<&str> = run["worlds"].as_array().unwrap().iter().map(|t| t.as_str().unwrap()).collect();
+    let worlds: Vec<(i64, World)> = texts.iter().map(|text| World::from_text(text, map.rho, 2, &map.mesh).unwrap()).collect();
+    let here = Here { text: texts[0], world: &worlds[0].1, levels: worlds[0].0 };
+    let ask = run["ops"].as_array().unwrap().iter().find(|op| op["op"] == "tiles").unwrap();
+    let (d, foot, window) = (ask["d"].as_i64().unwrap(), point(&ask["center"]), float(&ask["window"]));
+    let below = below(&map.mesh, &chart, &map.search, here.world, foot, None).unwrap();
+    let rung = sub_ground::cut_rung(&of, &here, &below, None, 0, window.max(10.0), foot).unwrap();
+    let level = if d == 0 { rung.level } else { sub_ground::cut_rung(&of, &here, &below, Some(Arc::new(rung.level)), 1, window, foot).unwrap().level };
+    assert!(!level.tiles.face.is_empty(), "no tiles cut");
+    let tiles = level.identity(map.rule);
+    // Re-rooted: its roots moved among its tiles, each tile's place from them with it
+    let mut rerooted = level.clone();
+    rerooted.reroot(map.rule, 1);
+    rerooted.reroot(map.rule, ROOT_NEAR);
+    assert_eq!(rerooted.identity(map.rule), tiles, "re-rooted");
+    // Rebased into the run's other world (deeper: its map places from there), and back
+    let (other_levels, other) = &worlds[1];
+    let (offset, scale) = other.place_of(&chart, here.world, 2, *other_levels, here.levels).unwrap();
+    let there = level.rebased(map.rule, &In { text: texts[1], levels: *other_levels, rho: map.rho }, offset, scale);
+    assert_eq!(there.identity(map.rule), tiles, "rebased into another world");
+    let (offset, scale) = here.world.place_of(&chart, other, 2, here.levels, *other_levels).unwrap();
+    let back = there.rebased(map.rule, &In { text: texts[0], levels: here.levels, rho: map.rho }, offset, scale);
+    assert_eq!(back.identity(map.rule), tiles, "rebased back");
+    assert!(back.same_tiles(&level), "rebased levels share their tiles");
+    // And a level that isn't these tiles isn't: one tile fewer
+    let mut fewer = level.clone();
+    fewer.take(&(1..level.tiles.face.len()).collect::<Vec<_>>()).unwrap();
+    assert_ne!(fewer.identity(map.rule), tiles, "a tile fewer");
+}
