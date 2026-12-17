@@ -5,7 +5,10 @@ extends Node
 ## shrinking it through loops; each frame the levels shown with their pushes as their nodes have them
 ## (floor_pushes()): a level with a bigger push than another and a bigger number is a finer level behind a coarser
 ## one, its design hidden under the coarser one's bars. ORDER PASS if none in any frame, else the first few are
-## printed. (A level's number is its size, whatever world it was built in. From 9 to 11 December 2026 this held the
+## printed. And where the floor is drawn in order (its materials' render_priority: a substitution map's, the GPU
+## dropping what a finer level hides before shading it), the order rises with the push, the built levels' with the
+## rest, and the map's own surface is drawn after them all (16 December 2026: the built levels were drawn first,
+## whatever their push). (A level's number is its size, whatever world it was built in. From 9 to 11 December 2026 this held the
 ## pushes to the node's scale over k to the number instead, taken for the size, and the host ranked by that: both
 ## wrong together, the test passing on the very thing the user saw. What tells is the picture:
 ## tests/xr_loops.gd --only=floor in a fast dive, its pops.)
@@ -40,6 +43,8 @@ func run() -> void:
 	var up: Vector3 = map.up()
 	var ahead: Vector3 = up.cross(Vector3.RIGHT if absf(up.x) < 0.9 else Vector3.UP).normalized()
 	var bad := 0
+	var drawn_wrong := 0
+	var ordered := 0
 	var read := 0
 	var shown := 0
 	for f in range(1, frames_total + 1):
@@ -47,23 +52,38 @@ func run() -> void:
 		await get_tree().process_frame
 		var flat: PackedFloat64Array = map.floor_pushes()
 		var levels := []
-		for i in range(0, flat.size(), 3):
-			levels.append([flat[i], flat[i + 1], flat[i + 2]])
+		for i in range(0, flat.size(), 4):
+			levels.append([flat[i], flat[i + 1], flat[i + 2], flat[i + 3]])
 		if levels.size() < 2:
 			continue
 		read += 1
 		shown += levels.size()
 		levels.sort_custom(func(a, b): return a[1] < b[1])
 		var wrong := false
+		var drawn := false
+		var most := 0.0
 		for i in range(1, levels.size()):
 			if levels[i][0] > levels[i - 1][0]:
 				wrong = true
+			# (drawn before a nearer level: a bigger push, a smaller draw order)
+			if levels[i][1] > levels[i - 1][1] and levels[i][3] < levels[i - 1][3]:
+				drawn = true
+		for l in levels:
+			most = maxf(most, l[3])
+		if most > 0.0:
+			ordered += 1
+			if map.has_method("surface_priority") and map.surface_priority() >= 0 and map.surface_priority() <= most:
+				drawn = true
 		if wrong:
 			bad += 1
 			if bad <= 3:
 				print("ORDER frame %d: (level, push, ln size) by push: %s" % [f, str(levels.map(func(l): return [int(l[0]), snappedf(l[1], 0.00001), snappedf(l[2], 0.01)]))])
-	print("ORDER %d frames read (%d levels shown in all), %d with a finer level pushed behind a coarser" % [read, shown, bad])
-	print("ORDER PASS" if bad == 0 and read > 100 else "ORDER FAIL")
+		if drawn:
+			drawn_wrong += 1
+			if drawn_wrong <= 3:
+				print("ORDER frame %d drawn out of order: (level, push, draw order) by push: %s, the surface's %d" % [f, str(levels.map(func(l): return [int(l[0]), snappedf(l[1], 0.00001), int(l[3])])), map.surface_priority() if map.has_method("surface_priority") else -1])
+	print("ORDER %d frames read (%d levels shown in all), %d with a finer level pushed behind a coarser; %d drawn in order, %d of them out of it" % [read, shown, bad, ordered, drawn_wrong])
+	print("ORDER PASS" if bad == 0 and drawn_wrong == 0 and read > 100 else "ORDER FAIL")
 	print("XR ORDER DONE")
 	if Args.user().has("--quit-after") or main.xr == null:
 		get_tree().quit()

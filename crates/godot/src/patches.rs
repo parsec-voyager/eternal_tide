@@ -71,6 +71,12 @@ void fragment() {
 }
 ";
 
+/// A floor level's material's push and draw order (render_priority), NaN and 0 without one (floor_pushes())
+pub(crate) fn push_of(material: Option<Gd<godot::classes::Material>>) -> (f64, f64) {
+    let push = material.as_ref().and_then(|m| m.clone().try_cast::<ShaderMaterial>().ok()).map_or(f64::NAN, |m| m.get_shader_parameter("push").try_to::<f64>().unwrap_or(f64::NAN));
+    (push, material.map_or(0.0, |m| m.get_render_priority() as f64))
+}
+
 /// A material's render_priority set where it isn't already (Patches::rank)
 pub(crate) fn ordered(material: &mut Gd<ShaderMaterial>, priority: i32) {
     if material.get_render_priority() != priority {
@@ -405,15 +411,11 @@ impl Patches {
         }
     }
 
-    /// Each level drawn this frame as its node has it: its number, its material's push and the node's size (a
+    /// Each level drawn this frame as its node has it: its number, its material's push and draw order, and the node's size (a
     /// patch's cell, or how many times bigger a cut level's units are now): what the host's floor_pushes() adds to
     /// the built levels' for a test (tests/floor_order.gd)
-    pub fn pushes(&self) -> Vec<(i64, f64, f64)> {
-        let push = |node: &Gd<MeshInstance3D>| {
-            node.get_material_override()
-                .and_then(|m| m.try_cast::<ShaderMaterial>().ok())
-                .map_or(f64::NAN, |m| m.get_shader_parameter("push").try_to::<f64>().unwrap_or(f64::NAN))
-        };
+    pub fn pushes(&self) -> Vec<(i64, (f64, f64), f64)> {
+        let push = |node: &Gd<MeshInstance3D>| push_of(node.get_material_override());
         let mut out = Vec::new();
         for (node, drawn) in self.slots.iter().flatten() {
             if let (true, Some(d)) = (node.is_visible(), drawn.d) {

@@ -242,8 +242,11 @@ pub struct ErSurfaceMap {
     patches: patches::Patches,
     /// A substitution map's (sub_patches.rs)
     sub_patches: sub_patches::SubPatches,
-    /// The cells floor's levels drawn from the nearest out (render_priority by rank, as SubPatches::order's): off till
-    /// it's measured in the headset (a test's set_floor_order(true): tests/xr_gpu.gd's "floor ordered")
+    /// The floor's levels drawn from the nearest out (render_priority by their push's rank, one ranking for the built
+    /// levels, the patches and the supertiles: SubPatches::rank): on a substitution map's floor (sub_order), off on
+    /// a cells map's till it's measured in the headset (cells_order; both a test's set_floor_order(): tests/xr_gpu.gd's
+    /// "floor ordered")
+    sub_order: bool,
     cells_order: bool,
     patched: std::collections::BTreeSet<i64>,
     /// Finished builds in the order they finished, their meshes being uploaded, till they're handed to the floor
@@ -322,6 +325,7 @@ impl INode3D for ErSurfaceMap {
             built_from: BTreeMap::new(),
             patches: Default::default(),
             sub_patches: Default::default(),
+            sub_order: true,
             cells_order: false,
             patched: Default::default(),
             uploads: Default::default(),
@@ -554,10 +558,11 @@ impl ErSurfaceMap {
         PackedFloat64Array::from(&[b.0 as f64, 1000.0 * b.1, 1000.0 * b.2, 1000.0 * b.3])
     }
 
-    /// The floor levels shown now as the nodes have them, flat: each level's number, the push its material has and the
+    /// The floor levels shown now as the nodes have them, flat: each level's number, the push its material has, the
     /// log of its node's scale over k to its number (how many levels back its world is, times ln k, less its number's:
-    /// a test tells from it which levels are kept from earlier worlds), read off the nodes (a test's: the pushes
-    /// must grow as the numbers fall, finest nearest)
+    /// a test tells from it which levels are kept from earlier worlds) and its material's draw order (render_priority),
+    /// read off the nodes (a test's: the pushes must grow as the numbers fall, finest nearest, and the draw order with
+    /// them where it's ordered)
     #[func]
     fn floor_pushes(&self) -> PackedFloat64Array {
         let ln_k = self.map.as_ref().map_or(0.0, |m| (m.k as f64).ln());
@@ -566,17 +571,27 @@ impl ErSurfaceMap {
             if !node.is_visible() {
                 continue;
             }
-            let push = node
-                .get_material_override()
-                .and_then(|m| m.try_cast::<ShaderMaterial>().ok())
-                .map_or(f64::NAN, |m| m.get_shader_parameter("push").try_to::<f64>().unwrap_or(f64::NAN));
-            flat.extend([*d as f64, push, (node.get_scale().x as f64).ln() - *d as f64 * ln_k]);
+            let (push, priority) = patches::push_of(node.get_material_override());
+            flat.extend([*d as f64, push, (node.get_scale().x as f64).ln() - *d as f64 * ln_k, priority]);
         }
         // (and the levels drawn with no builds, patches.rs)
-        for (d, push, size) in self.patches.pushes().into_iter().chain(self.sub_patches.pushes()) {
-            flat.extend([d as f64, push, size.ln() - d as f64 * ln_k]);
+        for (d, (push, priority), size) in self.patches.pushes().into_iter().chain(self.sub_patches.pushes()) {
+            flat.extend([d as f64, push, size.ln() - d as f64 * ln_k, priority]);
         }
         PackedFloat64Array::from(flat.as_slice())
+    }
+
+    /// The map's own surface's draw order (render_priority: the most of its whole and near parts; -1 with neither):
+    /// after the floor's ordered levels, as tests/floor_order.gd holds it
+    #[func]
+    fn surface_priority(&self) -> i64 {
+        [self.plain.whole.as_ref(), self.plain.near.as_ref()]
+            .into_iter()
+            .flatten()
+            .filter_map(|node| node.get_material_override())
+            .map(|material| material.get_render_priority() as i64)
+            .max()
+            .unwrap_or(-1)
     }
 
     /// How many triangles the map's own surface was last built with (-1 with none built): 0 is a surface that isn't
@@ -907,7 +922,7 @@ impl ErSurfaceMap {
     /// The floor's levels drawn from the nearest out and the plain surfaces last, or not (a test's: SubPatches::order)
     #[func]
     fn set_floor_order(&mut self, on: bool) {
-        self.sub_patches.order = on;
+        self.sub_order = on;
         self.cells_order = on;
         for node in [self.plain.whole.as_ref(), self.plain.near.as_ref()].into_iter().flatten() {
             if let Some(material) = node.get_material_override() {
@@ -1674,9 +1689,12 @@ impl ErSurfaceMap {
             push.insert(*d, rank as f64 * step);
         }
         let deepest = (order.len() as f64 * step).max(PLAIN_BEHIND);
-        // (and each one's draw order where the cells floor's is ordered: 1 up from the finest, as SubPatches::order's)
+        // (and each one's draw order where the floor's is ordered: 1 up from the finest, the built levels with the rest:
+        // a substitution map's ranked only its supertiles, built levels drawn first at 0 whatever their push, the
+        // code review of 16 December 2026)
+        let ordered = if map.rule_floor.is_some() { self.sub_order } else { self.cells_order };
         let priority: BTreeMap<i64, i32> =
-            if self.cells_order { order.iter().enumerate().map(|(k, d)| (*d, (1 + k as i32).min(126))).collect() } else { BTreeMap::new() };
+            if ordered { order.iter().enumerate().map(|(k, d)| (*d, (1 + k as i32).min(126))).collect() } else { BTreeMap::new() };
         let shown: Vec<i64> = done.places.iter().map(|(d, _, _)| *d).filter(|d| !self.patched.contains(d)).collect();
         for (d, node) in self.nodes.iter_mut() {
             if !shown.contains(d) {
@@ -1751,6 +1769,7 @@ impl ErSurfaceMap {
             self.patches = patches;
             // A substitution map's (sub_patches.rs)
             let mut subs = std::mem::take(&mut self.sub_patches);
+            subs.rank = priority.clone();
             if map.rule_floor.is_some() {
                 let shown = |d: i64| decided.wanted.iter().find(|w| w.0 == d).map_or(1.0, |w| w.1);
                 let mut levels: Vec<i64> = sub_levels.clone();

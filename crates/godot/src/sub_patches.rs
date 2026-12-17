@@ -287,12 +287,13 @@ pub struct SubPatches {
     /// The supertiles' nodes by level and mesh; the rows by level and face (their indices, those free and how many there
     /// have been); the rows' texels as last sent; each level's push as drawn (pushes())
     batches: BTreeMap<BatchKey, Batch>,
-    /// Each level's materials drawn from the nearest (the least pushed) out, render_priority 1 up (Godot draws opaque
-    /// materials by it, the frames' 0 first), so the GPU drops what's hidden behind a finer level before shading it;
-    /// 0 every one when off (a test's: the map's set_floor_order()). The user's Penrose monkey held at its slowest, in
-    /// the headset: the GPU 12.4 to 10.8 ms a frame (16 December 2026; drawn so with every supertile's shader able to
-    /// throw fragments away, before 72b406b, it had changed nothing: the GPU can't drop what such a shader draws).
-    pub order: bool,
+    /// Each level's draw order this frame (render_priority: Godot draws opaque materials by it, the frames' 0 first),
+    /// from the nearest (the least pushed) out, 1 up: lib.rs's one ranking of the whole floor, its built levels with
+    /// it. So the GPU drops what's hidden behind a finer level before shading it. Empty: 0 every one (off, a test's
+    /// set_floor_order(false)). The user's Penrose monkey held at its slowest, in the headset: the GPU 12.4 to 10.8 ms
+    /// a frame (16 December 2026; drawn so with every supertile's shader able to throw fragments away, before 72b406b,
+    /// it had changed nothing: the GPU can't drop what such a shader draws).
+    pub rank: BTreeMap<i64, i32>,
     rows: BTreeMap<(i64, i64), Row>,
     free_rows: Vec<usize>,
     row_count: usize,
@@ -408,7 +409,7 @@ impl SubPatches {
 
     /// With the patches' material's code as the host draws it (lib.rs's material_code() of patches::SHADER)
     pub fn new(shader_code: String) -> SubPatches {
-        SubPatches { shader_code, order: true, ..Default::default() }
+        SubPatches { shader_code, ..Default::default() }
     }
 
     /// Level d's unit (map units a level unit) in a world of `levels` levels and that rho: kept a level
@@ -928,15 +929,7 @@ impl SubPatches {
         for row in self.rows.values_mut() {
             row.used = false;
         }
-        // (each level's draw order where a test asks: from the least pushed, the nearest)
-        let mut rank: BTreeMap<i64, i32> = BTreeMap::new();
-        if self.order {
-            let mut by_push: Vec<(f64, i64)> = placed.iter().map(|l| (l.push, l.d)).collect();
-            by_push.sort_by(|a, b| a.0.total_cmp(&b.0));
-            for (k, &(_, d)) in by_push.iter().enumerate() {
-                rank.insert(d, (1 + k as i32).min(126));
-            }
-        }
+        let rank = self.rank.clone();
         // Each row's texels this frame (its index, ROW_TEXELS of four floats), and the batches whose instances changed
         let mut texels: Vec<(usize, [f32; 4 * ROW_TEXELS])> = Vec::new();
         let mut dirty: BTreeSet<BatchKey> = BTreeSet::new();
@@ -965,9 +958,7 @@ impl SubPatches {
                     let mut material = self.material(map, d, clipped);
                     material.set_shader_parameter("push", &level.push.to_variant());
                     material.set_shader_parameter("shown", &shown.to_variant());
-                    if material.get_render_priority() != priority {
-                        material.set_render_priority(priority);
-                    }
+                    crate::patches::ordered(&mut material, priority);
                 }
                 self.pushes.insert(d, level.push);
                 for face in &faces {
@@ -1199,10 +1190,7 @@ impl SubPatches {
             if let Some(material) = node.get_material_override() {
                 let mut material = material.cast::<ShaderMaterial>();
                 material.set_shader_parameter("push", &pushes.get(d).copied().unwrap_or(0.0).to_variant());
-                let priority = rank.get(d).copied().unwrap_or(0);
-                if material.get_render_priority() != priority {
-                    material.set_render_priority(priority);
-                }
+                crate::patches::ordered(&mut material, rank.get(d).copied().unwrap_or(0));
             }
             // (held to the point below where the drone is over its face: moved by what its model is off there. Taken
             // at its own foot, the model's tangents are its chart's to some five digits, and a cut kept while the drone
@@ -1259,23 +1247,19 @@ impl SubPatches {
         format!(" [sight {:.4e} height {:.4e} ratio {:.4} | supers {} | near {} | levels {}]", self.sight_last.0, self.sight_last.1, self.sight_last.0 / self.sight_last.1, supers.join(" "), near.join(" "), levels.join(" "))
     }
 
-    /// Each level drawn: its number, push and size (tests/floor_order.gd, as patches.rs's): a supertile level's face as
+    /// Each level drawn: its number, push and draw order, and size (tests/floor_order.gd, as patches.rs's): a supertile level's face as
     /// its row has it (the size 1: its corners placed by the shader), a cut one as its node has it
-    pub fn pushes(&self) -> Vec<(i64, f64, f64)> {
-        let push = |material: Option<Gd<godot::classes::Material>>| {
-            material
-                .and_then(|m| m.try_cast::<ShaderMaterial>().ok())
-                .map_or(f64::NAN, |m| m.get_shader_parameter("push").try_to::<f64>().unwrap_or(f64::NAN))
-        };
+    pub fn pushes(&self) -> Vec<(i64, (f64, f64), f64)> {
         let mut out = Vec::new();
         for ((d, _), row) in &self.rows {
             if row.far.is_finite() && !row.blocks.is_empty() {
-                out.push((*d, self.pushes.get(d).copied().unwrap_or(f64::NAN), 1.0));
+                let priority = self.materials.get(&(*d, false)).map_or(0.0, |m| m.get_render_priority() as f64);
+                out.push((*d, (self.pushes.get(d).copied().unwrap_or(f64::NAN), priority), 1.0));
             }
         }
         for ((d, _), cut) in &self.near {
             if let Some(node) = cut.node.as_ref().filter(|node| node.is_visible()) {
-                out.push((*d, push(node.get_material_override()), node.get_scale().x as f64));
+                out.push((*d, crate::patches::push_of(node.get_material_override()), node.get_scale().x as f64));
             }
         }
         out
