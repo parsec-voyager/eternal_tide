@@ -332,6 +332,20 @@ rule for a cut's life (when it's made, kept, made again, let go, and what stands
 small state diagram at the top of sub_patches.rs, the same pictures and numbers in the battery and the repeated
 floor dives (tools/floor_repeat.sh) after.
 
+Cells maps too (17 December, the smooth monkey's floor dive, 6 runs each, levels told apart by a hue each): a level
+is drawn three ways, a patch, a near cut or its build, and every pop left is one handed to another. Mended that day
+(79f7190): a near cut's bend measured round the lattice point, not the foot (a coarse level flipped between its cut
+and a build of up to 7 loops up, up to 11% of the picture), and near cuts cut again every tick (their box by the
+face's longer side, two thirds of the sight on the monkey's faces: 25,400 cuts a dive, now 1,600). Left (6 dives: 6
+changes over 1%, 2 runs over 2%, the most 6.5%):
+- A level's patch handed to its near cut (its cells under PATCH_LEAST of the sight): the patch's whole cells reach
+  some 4 cells round its lattice point, the cut's box 1.25 sights by the face's shorter side round the foot (2.2 to
+  4 cells by the face's shape): what one covers and the other doesn't changes in a frame.
+- The start's built levels (the top's, before the dive) handed to near cuts or patches as the dive takes them on,
+  loops 20 to 27: a build of a few loops up against what's drawn without builds.
+One rule for both floors: which way draws a level, when it hands over, a margin either side so it can't flip back
+and forth, and what stands in while the next one isn't there.
+
 ### [ ] The floor's patches cut finer only near the foot (A1's 4b: a pushed lens's millions of triangles)
 
 16 December, 5b46d66 again on the day's code (Mac, plane_2x2_triangles' floor test, 9 runs; the triangles monkey's
@@ -398,9 +412,9 @@ Pops where builds land late (10 December, the Mac's battery run with other work 
 dive, a surface build of 1.3 to 1.7 s at the start). Both are late builds: what the headset's slower CPU sees more
 of.
 16 December (the Mac after a long run of tests): `monkey_smooth`'s floor test 0 to 5 pops a run, up to 12% of the
-picture in a frame (a coarse level, 2, let go a frame before its area was covered: the plain surface's tint shows),
-in 8 runs each at 1c9fa03 (the push before), b01bbbb and 2b34ad4 alike; battery 39 that morning none. Not today's
-work; worse with the Mac busy or warm.
+picture in a frame, in 8 runs each at 1c9fa03 (the push before), b01bbbb and 2b34ad4 alike. Found 17 December: not
+late builds but a level handed between its patch, its near cut and its build (one mended, 79f7190; the rest under
+"The near cuts' rules made one").
 
 ### [ ] A fine frames level changing as its build lands
 
