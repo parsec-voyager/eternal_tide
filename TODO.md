@@ -74,9 +74,6 @@ Left:
   some 6 times a cut's polygons; the coarse patches cut to the same box would end every coarse level at 1.25 sights:
   a look change, the user's to choose. The same where a coarse patch grows by a ring of its cells (its radius, whole
   cells): the smooth knot's slow dive at loops 20 to 24, 7 to 9% of the picture (17 December, 3 of 10 dives).
-- The near cuts' hand-over margin (PATCH_BACK) keeps a level cut near up to 1.25 times further out: its box some 1.8
-  times the polygons on a cells map, 1.6 on a substitution one, the biggest cuts in a climb; NEAR_RECUT_BUDGET is the
-  same 2 ms in the headset, where fewer fit: its frame in a fast climb to be measured (the review of 17 December).
 
 ### [~] Build-free floor: substitution maps (option B)
 
@@ -362,8 +359,15 @@ headset. Two ways:
   smooth monkey 1 of 8 with a change over 2% (3%; drawn by depth 1 of 8, 7.3%), the smooth knot 1 of 6 (by depth 2 of
   4, up to 9%), the smooth Darb torus, the Penrose monkey and the Penrose plane 0 of 4 each; frames as quick or
   quicker (the smooth monkey's 16.3 ms against 17.6). The one left on the knot a coarse patch grown a ring of cells
-  in a frame (the cells item's hand-over, its look). Left: the headset (the Quest's GPU, its multisampling, its
-  frame), the user's eye, then the default, and the pushes' code (`push_share`, `POSITION.z /= 1.0 + push`) gone.
+  in a frame (the cells item's hand-over, its look). The headset (17 December, 2x multisampling): no stencil errors;
+  the 32 heights a second dive twice each way, the smooth monkey 71.0 frames a second against 71.6, the smooth Darb
+  torus 71.0 both, the Penrose monkey 57.7 against 59.0 (its GPU the bound there, by depth too); the slow floor dive
+  3 times each way on the smooth monkey, 3 changes of 7 to 8% against 2 of 8 to 9%, all at loops 20 to 23, where the
+  coarse patches' edges change (the hand-over's look), not the depth. So since the near cuts' review fixes it's no
+  longer what flashes; what it still gives: no sag limit on the parts' size (fewer triangles possible: PATCH_PIECE),
+  and the frames' feet at the floor exactly. Left: the user's eye (a headset run with `--stencil-floor` in
+  user://launch_args), then the default or not, and with it the pushes' code (`push_share`, `POSITION.z /= 1.0 +
+  push`) gone.
 Also seen: a dive down near a corner of faces (9 faces near, 1 run in 10) flashed at loops 17 to 25 where its
 levels didn't change at all (the coarse levels' builds swapped, same size): look again once the above is done.
 
