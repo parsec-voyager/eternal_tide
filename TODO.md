@@ -339,12 +339,16 @@ and a build of up to 7 loops up, up to 11% of the picture), and near cuts cut ag
 face's longer side, two thirds of the sight on the monkey's faces: 25,400 cuts a dive, now 1,600). Left (6 dives: 6
 changes over 1%, 2 runs over 2%, the most 6.5%):
 - A level's patch handed to its near cut (its cells under PATCH_LEAST of the sight): the patch's whole cells reach
-  some 4 cells round its lattice point, the cut's box 1.25 sights by the face's shorter side round the foot (2.2 to
-  4 cells by the face's shape): what one covers and the other doesn't changes in a frame.
+  some 4 cells round its lattice point, 2.4 sights from the foot at the hand-over, the cut's box 1.25 sights by the
+  face's shorter side (2.2 to 4 cells by the face's shape): what one covers and the other doesn't changes in a
+  frame. The box grown to match is some 6 times the polygons a cut (too dear in the headset); the coarse patches
+  cut to the same box would end every coarse level at 1.25 sights, where now each reaches 1.4 to 2.4 as it grows
+  and draws back at the hand-over: a look change (how far out the coarse pattern goes), the user's to choose.
 - The start's built levels (the top's, before the dive) handed to near cuts or patches as the dive takes them on,
   loops 20 to 27: a build of a few loops up against what's drawn without builds.
 One rule for both floors: which way draws a level, when it hands over, a margin either side so it can't flip back
-and forth, and what stands in while the next one isn't there.
+and forth, and what stands in while the next one isn't there. The cells floor has none of the substitution floor's
+HOLD (a level drawn one way kept so while it strays under twice what's allowed) nor its recut budget: those first.
 
 ### [ ] The floor's patches cut finer only near the foot (A1's 4b: a pushed lens's millions of triangles)
 
