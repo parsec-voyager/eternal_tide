@@ -1,8 +1,9 @@
 //! A surface map's 3D frames in Godot (the add-on's parts.py on a flat-faced map): posts on a level's lattice points
 //! and beams or arches on the edges between them, a level of them for each scale the drone sees, from the finest
-//! (cells "fine" times under the drone's height) to those whose cells are exact_from drone heights. Each level is built
-//! round the lattice point below the drone out to "build" of its cells (the coarsest kept whole when it's small; the
-//! host's Detail times that, and every level alike less far when they'd draw more pieces than the host's budget), on
+//! (its cells Piece Size's share of the drone's height) to those whose cells are exact_from drone heights. Each level is
+//! built round the lattice point below the drone out to Piece Size's reach of its cells (the coarsest kept whole when
+//! it's small; capped by the device's reach, and every level alike less far when they'd draw more pieces than the
+//! device's ceiling), on
 //! the main thread within the add-on's budget a tick as Blender builds a flat map's, rated by the core's
 //! frames::due(), and drawn as instances of its pieces' solids (its posts' and its beams' MultiMeshes, in chunks the
 //! view culls; each piece in the coarsest of its solid's levels of detail the host's limit allows from wherever the
@@ -949,7 +950,6 @@ struct Choice {
     bins: Bins,
 }
 
-/// A level object (the add-on's pool of them, "count"): the level it holds, its posts' and beams' instances, its build
 /// The most level objects the frames make (the map's "count" at first, more as more levels are wanted at once)
 const SLOTS_MOST: usize = 64;
 
@@ -975,6 +975,8 @@ fn new_slot(parent: &mut Gd<Node3D>, bins: usize, material: &Gd<ShaderMaterial>)
     Slot { level: None, node, chunks, counts: vec![0; bins], capacity: vec![0; bins], limit: 0.0, eye: f64::NAN, built: None, failed: None, solids: 0, laid: None, laid_off: 0.0 }
 }
 
+/// A level object (the add-on's pool of them, "count"): the level it holds, its posts' and beams' instances, its build
+/// and how its instances were laid out
 struct Slot {
     level: Option<i64>,
     /// The level's node (its transform: where it is about the camera), and under it its instances: a MultiMesh for
@@ -1027,7 +1029,6 @@ pub struct Frames {
     builder: Option<LevelBuilder>,
     pub shown: usize,
     pub pieces: usize,
-    /// A substitution map's builds that found no corner near the drone (asked again, as the add-on's are)
     /// The instanced levels wanted this tick with nothing built yet (pieces_text()'s "unbuilt")
     pub unbuilt: usize,
     /// How many levels finer the finest wanted level is than the finest with something built (pieces_text()'s
@@ -1042,6 +1043,7 @@ pub struct Frames {
     pub behind_time: f64,
     pub behind_sum: f64,
     behind_at: Option<Instant>,
+    /// A substitution map's builds that found no corner near the drone (asked again, as the add-on's are)
     pub again: u64,
     /// Built levels hidden for a tick because their place about the camera isn't a number in Godot's floats (one built
     /// so many levels away that today's map can't say where it is), summed over the ticks: drawn()'s "unplaced". None
@@ -1055,9 +1057,9 @@ pub struct Frames {
     pub last_ms: f64,
     /// The last tick's writes of its instanced levels (ms)
     pub write_ms: f64,
-    /// The budget's cut (budget_cut()): every instanced level built out to CUT_STEP^-cut of what Detail asks; the
-    /// pieces the levels built would draw built as far as Detail asks (the last tick's estimate); and how many times
-    /// the cut has changed
+    /// The budget's cut (budget_cut()): every instanced level built out to CUT_STEP^-cut of its reach (Piece Size's,
+    /// the device's cap); the pieces the levels built would draw built out to their reach (the last tick's estimate);
+    /// and how many times the cut has changed
     cut: i32,
     pub unbudgeted: f64,
     pub cuts: u64,
@@ -1069,7 +1071,7 @@ impl Frames {
         (self.write_ms, self.giants.write_ms)
     }
 
-    /// The share of what Detail asks every instanced level is built out to (the budget's: 1 under it)
+    /// The share of its reach every instanced level is built out to (the budget's: 1 under it)
     pub fn reach_share(&self) -> f64 {
         CUT_STEP.powi(-self.cut)
     }
@@ -1109,12 +1111,12 @@ const CUT_STEP: f64 = 1.090_507_732_665_257_7;
 const CUT_ROOM: f64 = 0.5;
 /// The most steps cut: a sixteenth of the reach
 const CUT_MOST: i32 = 32;
-/// Where the budget starts a map's levels (cells, under a ceiling): what Detail 70% gave them in the headset (14 x 0.7),
-/// grown back from as the budget finds room
+/// Where the budget starts a map's levels (cells, under a ceiling): what Detail 70% gave them in the headset before
+/// Piece Size (14 x 0.7), grown back from as the budget finds room
 const START_REACH: f64 = 9.8;
 
 /// The budget's cut (steps of CUT_STEP less reach) from cut, for most pieces drawn at most (0: no budget), when the
-/// levels built as far as Detail asks would draw fixed pieces whatever their reach (those kept whole) and growing
+/// levels built out to their reach would draw fixed pieces whatever their reach (those kept whole) and growing
 /// pieces more that go with its square: the fewest steps that keep under most if it's over, and back toward none only
 /// with CUT_ROOM of a step to spare
 fn budget_cut(cut: i32, most: f64, fixed: f64, growing: f64) -> i32 {
@@ -1144,8 +1146,9 @@ pub struct Here<'a> {
     /// The host's Piece Size (A1 step 4: one rule for every level, the user's of 12 December 2026), as cells: a piece
     /// is drawn while it's that many pixels of a headset's eye or more, so each level is built out to this many of its
     /// own cells round the drone (where its pieces are that size) and is wanted while its cells are this share of the
-    /// drone's height or more (straight below, that size): PIXELS_A_RADIAN over the pixels. (Till then the map's
-    /// "build" times the host's Detail for the first, its "fine" for the second: 9.8 cells against 32 in the headset)
+    /// drone's height or more (straight below, that size): PIXELS_A_RADIAN over the pixels. (Before Piece Size, 16
+    /// December 2026: the map's "build" times the host's Detail for the first, its "fine" for the second: 9.8 cells
+    /// against 32 in the headset)
     pub piece_cells: f64,
     /// The furthest a level is built, cells (the device's, main.gd's; infinite: no limit): the headset's builds were
     /// over twice as long at Piece Size's reach under its ceiling (some 15 cells for 9.8), and the smooth Darb torus's
@@ -1217,9 +1220,6 @@ impl Frames {
         (self.giants.nodes.len(), self.giants.built, self.giants.most_ms)
     }
 
-    /// What's drawn now (ErSurfaceMap.frames_drawn()): each instanced level shown with its posts and beams (and each
-    /// kind's at each of its levels of detail, the full one first), each giant level drawn with its faces, the boundary
-    /// between them, the builds' numbers, and the budget's share of the reach with the pieces there'd be without it
     /// Each beam drawn now of the instanced levels: its level, its length, and (map units) its ground's points at
     /// its first end, its middle straight, its middle bent as the shader bends it, its second end: a test of how
     /// it follows the floor
@@ -1244,6 +1244,9 @@ impl Frames {
         out
     }
 
+    /// What's drawn now (ErSurfaceMap.frames_drawn()): each instanced level shown with its posts and beams (and each
+    /// kind's at each of its levels of detail, the full one first), each giant level drawn with its faces, the boundary
+    /// between them, the builds' numbers, and the budget's share of the reach with the pieces there'd be without it
     pub fn drawn(&self) -> serde_json::Value {
         let shown: Vec<serde_json::Value> = self
             .slots
@@ -1748,7 +1751,7 @@ impl Frames {
         // not for now, a fast dive's height halving many times over a build's wait and run: the host's review of 16
         // December 2026; a climb's as now)
         let eye_h = h * (motion.descent.min(0.0) * (wait + self.ran_mean)).exp();
-        // How far each level reaches as Detail asks (cells): "build", "ahead" with the view's reach, and the coarsest
+        // How far each level reaches (cells: Piece Size's, the device's cap): "build", "ahead" with the view's reach, the coarsest
         // its own (lattice.first_radius(): the cells the view needs of it, or whole if it's kept whole; a sphere's
         // whole if it's kept whole, else out to "build", as the add-on's SphereLattice.first_radius())
         let reach = here.piece_cells.min(here.reach_most);
@@ -1773,11 +1776,11 @@ impl Frames {
                 (Lattice::Sphere(_), _) => Layout::of(here.text).first_radius(level, build),
             }
         };
-        // The budget (here.most, times Detail squared): what the levels would draw built as far as Detail asks, from
+        // The budget (here.most, the device's ceiling): what the levels would draw built out to their reach, from
         // what each has built (its pieces, times the square of the reach asked over the reach built: a level's
         // pieces go with its area; a level kept whole, capped by the map's own size, as it is), and every level built
         // that much less far as keeps them under it: by steps (budget_cut()), so a count that wavers doesn't build
-        // them all again and again. Under it every level is as Detail asks, to the piece.
+        // them all again and again. Under it every level is built out to its reach, to the piece.
         let (mut fixed, mut growing) = (0.0, 0.0);
         // (and a level wanted but not built yet as many pieces a cell squared as those built have, out to its full
         // reach: counted only once built, in a dive the budget was always behind the levels it asked for, and at
@@ -1800,7 +1803,8 @@ impl Frames {
             } else if level == first {
                 fixed += pieces;
             }
-            // (a level past the first kept whole, the host's Whole Frame Levels, is outside the budget: counted in
+            // (a level past the first kept whole, Whole Frame Levels' before Piece Size, a test's set_frames_whole()
+            // now, is outside the budget: counted in
             // it, its 8,640 pieces of a torus left the levels round the drone a third of their reach, 3 cells for
             // 10, and flying along the surface the frames stood only close by: "frames now load pretty slowly when
             // moving horizontally after a deep dive", 7 December 2026)

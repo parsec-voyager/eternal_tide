@@ -142,7 +142,7 @@ fn turned(z: &[i64; 4], table: &[[i64; 4]; 4]) -> [i64; 4] {
     [0, 1, 2, 3].map(|l| (0..4).fold(0i64, |sum, j| sum.wrapping_add(z[j].wrapping_mul(table[j][l]))))
 }
 
-/// The distinct rows among `rows` (whole-number keys), in order: each row's distinct one's number, and each distinct
+/// The distinct keys among `keys` (whole-number keys), in order: each key's distinct one's number, and each distinct
 /// one's first row.
 fn distinct<K: Ord + Clone + std::hash::Hash>(keys: &[K]) -> (Vec<usize>, Vec<usize>) {
     // Each key's first row by a hash, then only the distinct keys sorted (a corner's three or four copies sorted
@@ -193,7 +193,8 @@ fn first_seen<K: Eq + Clone + std::hash::Hash>(keys: &[K]) -> (Vec<usize>, Vec<u
     (copy_of, own)
 }
 
-/// The corners' keys (a face group, a ring element) each packed in a u128 in the same order (the group's 16 bits, then
+/// The corners' keys (a face group, or a face: Copies::new(), and a ring element) each packed in a u128 in the same
+/// order (the group's or face's 16 bits, then
 /// each coordinate's 28, offset), where they all fit: distinct() of them gives what it gives of the keys, its map a
 /// third the size (a 300,000-copy level's corners 12 to 6.6 ms on the Mac: a smooth Darb torus level's lay-out was a
 /// third its map of the 40-byte keys, 16 December 2026). None where any doesn't fit.

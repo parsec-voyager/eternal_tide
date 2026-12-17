@@ -13,7 +13,8 @@
 //!   [`phi_power_float`]).
 //! - [`ExactPoint`]: a point of a mesh's lattice, whole numbers over a whole number.
 //!
-//! Whole numbers are [`dashu`]'s (`IBig`, `UBig`), fractions its `RBig` (always in lowest terms).
+//! Whole numbers are [`dashu`]'s (`IBig`, `UBig`), fractions its `RBig` (always in lowest terms), and its `Relaxed`
+//! where a product's reduction can wait till the end (sub_ground's grown_less(): a gcd of thousands of bits a step).
 
 use dashu::base::{BitTest, DivRem, Gcd, Sign, SquareRoot, UnsignedAbs};
 use dashu::integer::{IBig, UBig};

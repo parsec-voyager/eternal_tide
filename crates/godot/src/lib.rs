@@ -320,12 +320,12 @@ pub struct ErSurfaceMap {
     motion: Motion,
     /// The host's clip start (drone meters; None: the scene's: set_clip_start())
     host_clip_start: Option<f64>,
-    /// The host's Detail (main.gd's, a share of 1): each level of the floor and of the frames drawn out to that share
-    /// of its cells
+    /// The host's Floor Detail (main.gd's, a share of 1): each level of the floor drawn out to that share of its cells
+    /// (the frames' since Piece Size, 16 December 2026, by pixels: piece_px)
     detail: f64,
     view_reach: bool,
-    /// The host's Pieces Most (main.gd's, the panel's: thousands of pieces at Detail 100%, 0 none): the frames' budget;
-    /// and the pixels a coarser solid of theirs may be off by (Plainer Far Arches, a test's --frames-lod; 0: in full)
+    /// The frames' ceiling (main.gd's, the device's: the pieces drawn at most, 0 none): their budget; and the pixels a
+    /// coarser solid of theirs may be off by (Plainer Far Arches, a test's --frames-lod; 0: in full)
     pieces_most: f64,
     /// The frames' Piece Size, pixels of a headset's eye (set_piece_px()), and the furthest a level is built, cells
     /// (set_frames_reach_most(): the device's)
@@ -572,7 +572,7 @@ impl ErSurfaceMap {
     /// carried through it: enter_world()), the drone held at the pilot's pose (drone::Drone::follow()), the map
     /// selected as the pilot's is (its scaling config applied as a click applies it); from then on nothing flies the
     /// drone here and the world changes only by the pilot's. The tick carries on as ever round it, at this host's own
-    /// Detail.
+    /// settings (Floor Detail, Piece Size).
     #[func]
     fn follow(&mut self, state: GString) -> GString {
         GString::from(self.follow_state(&state.to_string()).err().unwrap_or_default().as_str())
@@ -904,11 +904,9 @@ impl ErSurfaceMap {
         self.drone.set_host_clip_start(self.host_clip_start);
     }
 
-    /// The host's Detail (a share of 1, main.gd's: the panel's): each level of the floor and of the frames is drawn
-    /// out to that share of the cells the map gives it round the drone, so every level thins out alike, at every
-    /// scale, and what's drawn falls as the share's square. A dive draws a dozen levels and more at once, each out
-    /// to its own cells whatever the view's reach: where the frame rate matters more than the levels' far cells (a
-    /// headset), this is what there is less of.
+    /// The host's Floor Detail (a share of 1, main.gd's: the panel's): each level of the floor is drawn out to that
+    /// share of the cells the map gives it round the drone, so every level thins out alike, at every scale, and what's
+    /// drawn falls as the share's square (the frames' too till Piece Size, 16 December 2026: set_piece_px()).
     #[func]
     fn set_detail(&mut self, share: f64) {
         self.detail = if share.is_finite() { share.clamp(0.05, 1.0) } else { 1.0 };
@@ -922,9 +920,6 @@ impl ErSurfaceMap {
         self.view_reach = on;
     }
 
-    /// The host's Pieces Most (main.gd's: the panel's, a test's --pieces-most), in thousands: the frames' instanced
-    /// pieces drawn at most (frames::Here::most: the device's ceiling, main.gd's, no longer a setting): over it every
-    /// level of them is built less far, alike. 0: no limit.
     /// The frames' Piece Size: a piece drawn while it's this many pixels of a headset's eye or more, each level out to
     /// where its pieces are that size (frames.rs's Here::piece_cells)
     #[func]
@@ -938,6 +933,8 @@ impl ErSurfaceMap {
         self.reach_most = if cells > 0.0 { cells } else { f64::INFINITY };
     }
 
+    /// The frames' ceiling, in thousands (main.gd's: the device's, a test's --pieces-most): their instanced pieces drawn
+    /// at most (frames::Here::most): over it every level of them is built less far, alike. 0: no limit.
     #[func]
     fn set_pieces_most(&mut self, thousands: f64) {
         self.pieces_most = if thousands > 0.0 { 1000.0 * thousands } else { 0.0 };
@@ -967,8 +964,9 @@ impl ErSurfaceMap {
 
     /// How many of the frames' coarsest levels are kept whole, where they're small enough (1: the coarsest alone, as
     /// the add-on has it): the levels after it stand all over the body from the start, not only round the drone
-    /// (the panel's Whole Frame Levels, 2 unless set: in the headset the next level whole costs no frames, 7
-    /// December 2026; a third takes up Most Pieces in a dive and the finer levels reach next to nothing)
+    /// (a test's now: the panel's Whole Frame Levels till Piece Size, 16 December 2026, when one, the coarsest, became
+    /// the rule; in the headset the next level whole had cost no frames, 7 December 2026, a third took up the budget in
+    /// a dive and the finer levels reached next to nothing)
     #[func]
     fn set_frames_whole(&mut self, levels: i64) {
         self.frames_whole = levels.max(1);
@@ -1146,12 +1144,6 @@ impl ErSurfaceMap {
         ).as_str())
     }
 
-    /// The 3D frames drawn now, as JSON (tests/sub_floor_flight.gd): each instanced level shown (its posts, beams and
-    /// reach in cells: null if whole; what it was built from: its world, on a substitution map the drone's foot and the
-    /// corner nearest it, and where it stands: floats as their 64 bits, which tools/sub_frames_compare.py builds again
-    /// with the add-on's Python), each giant level drawn (its faces), the boundary between them, and the builds' numbers
-    /// (window builds taken in, a substitution map's builds that found no corner near and are asked again, the longest
-    /// build and tick in ms); null for a map with no frames
     /// How the frames' beams follow the floor as it's drawn, by level (tests/frames_bend.gd): for each level shown,
     /// [level, beams measured, the worst of (the middle's height over the floor less its ends' mean) over the beam's
     /// length, straight, then bent as drawn], beams within reach drone heights of the camera only
@@ -1186,6 +1178,12 @@ impl ErSurfaceMap {
         PackedFloat64Array::from(out.as_slice())
     }
 
+    /// The 3D frames drawn now, as JSON (tests/sub_floor_flight.gd): each instanced level shown (its posts, beams and
+    /// reach in cells: null if whole; what it was built from: its world, on a substitution map the drone's foot and the
+    /// corner nearest it, and where it stands: floats as their 64 bits, which tools/sub_frames_compare.py builds again
+    /// with the add-on's Python), each giant level drawn (its faces), the boundary between them, and the builds' numbers
+    /// (window builds taken in, a substitution map's builds that found no corner near and are asked again, the longest
+    /// build and tick in ms); null for a map with no frames
     #[func]
     fn frames_drawn(&self) -> GString {
         let drawn = self.frames.as_ref().map_or(serde_json::Value::Null, |f| f.drawn());
@@ -1193,7 +1191,7 @@ impl ErSurfaceMap {
     }
 
     /// The levels drawn now, as JSON (tests/sub_floor_flight.gd): the world (its text and levels), the camera and its
-    /// height (map units), the clip end (map units: the sight is the map's window of it) and the Detail, the builds
+    /// height (map units), the clip end (map units: the sight is the map's window of it) and the Floor Detail, the builds
     /// waiting and under way, and each level drawn, coarsest first: whether it has an object, how much of its colors it
     /// shows, how many bars and triangles it drew, and what it was built from (its world's text, coarse or not, its
     /// middle and reach, the drone's height and foot, the camera it was cut for and the camera when it was asked, its

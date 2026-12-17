@@ -87,7 +87,7 @@
 //!
 //! A follower (the spectator view: flight_state(), follow()) is in its pilot's world, the world's exact text, with the
 //! drone at the pilot's pose and the sphere selected as the pilot's is; it neither loops nor recenters on its own, and
-//! draws the floor and builds the frames round that drone at this host's own resolution and Detail.
+//! draws the floor and builds the frames round that drone at this host's own resolution and Piece Size.
 
 use crate::drone::GodotDrone;
 use crate::drone::{DRONE_HEIGHT, Drone, godot_axes, map_axes, overrides};
@@ -748,8 +748,8 @@ pub struct ErSphere {
     frozen: bool,
     /// The 3D frames (None: a map without them)
     frames: Option<SphereFrames>,
-    /// The host's Pieces Most (thousands of pieces at Detail 100%, 0 none): the frames' budget; and the pixels a coarser
-    /// solid of theirs may be off by (Plainer Far Arches, a test's --frames-lod; 0: in full)
+    /// The frames' ceiling (the device's, main.gd's: the pieces drawn at most, 0 none): their budget; and the pixels a
+    /// coarser solid of theirs may be off by (Plainer Far Arches, a test's --frames-lod; 0: in full)
     pieces_most: f64,
     /// The frames' Piece Size, pixels of a headset's eye (set_piece_px(): lib.rs's)
     piece_px: f64,
@@ -1542,7 +1542,7 @@ impl ErSphere {
     /// world the world's text (exact: Globe::from_text() reads it back: N and the anchor, the icosahedron's with its
     /// layout's name), its selection the map's name while the sphere is selected. Besides the pose and the world, what
     /// the frame draws differently by is the clip end (the floor's plan, the frames' reach), which the drone's state
-    /// has; the resolution, the tile pass, the planet shown and the frames' Detail are each host's own.
+    /// has; the resolution, the tile pass, the planet shown and the frames' Piece Size are each host's own.
     #[func]
     fn flight_state(&self) -> GString {
         if self.world.is_none() {
@@ -1558,7 +1558,7 @@ impl ErSphere {
     /// carried through it: enter_world()), the drone held at the pilot's pose (drone::Drone::follow()), the sphere
     /// selected as the pilot's is (its scaling config applied as a click applies it); from then on nothing flies the
     /// drone here and the world changes only by the pilot's. The floor's plan and the frames' tick carry on as ever
-    /// round it, at this host's own resolution and Detail.
+    /// round it, at this host's own resolution and Piece Size.
     #[func]
     fn follow(&mut self, state: GString) -> GString {
         GString::from(self.follow_state(&state.to_string()).err().unwrap_or_default().as_str())
@@ -1584,9 +1584,6 @@ impl ErSphere {
     #[func]
     fn set_skip_ahead(&mut self, _on: bool) {}
 
-
-    /// The host's Pieces Most, in thousands: the frames' instanced pieces drawn at most at Detail 100%
-    /// (ErSurfaceMap.set_pieces_most()'s). 0: no limit.
     /// The frames' Piece Size (lib.rs's ErSurfaceMap::set_piece_px())
     #[func]
     fn set_piece_px(&mut self, pixels: f64) {
@@ -1599,6 +1596,7 @@ impl ErSphere {
         self.reach_most = if cells > 0.0 { cells } else { f64::INFINITY };
     }
 
+    /// The frames' ceiling, thousands of pieces (the device's, main.gd's: ErSurfaceMap.set_pieces_most()'s). 0: no limit.
     #[func]
     fn set_pieces_most(&mut self, thousands: f64) {
         self.pieces_most = if thousands > 0.0 { 1000.0 * thousands } else { 0.0 };
@@ -1616,9 +1614,6 @@ impl ErSphere {
         self.frames_lod = pixels.max(0.0);
     }
 
-    /// The 3D frames drawn now, as JSON (tests/sphere_frames_flight.gd): ErSurfaceMap.frames_drawn()'s, each instanced
-    /// level with the camera it was built for and the lattice point it's round (its key as the add-on writes keys), and
-    /// the level and window builds asked and not back; null for a map without frames
     /// How the frames' beams follow the sphere, by level (tests/frames_bend.gd, the surface maps' frames_bend()): for
     /// each level shown, [level, beams measured, the worst of (the middle's height over the sphere less its ends'
     /// mean) over the beam's length, straight, then bent as drawn], within reach drone heights of the camera; the
@@ -1649,6 +1644,9 @@ impl ErSphere {
         PackedFloat64Array::from(out.as_slice())
     }
 
+    /// The 3D frames drawn now, as JSON (tests/sphere_frames_flight.gd): ErSurfaceMap.frames_drawn()'s, each instanced
+    /// level with the camera it was built for and the lattice point it's round (its key as the add-on writes keys), and
+    /// the level and window builds asked and not back; null for a map without frames
     #[func]
     fn frames_drawn(&self) -> GString {
         let drawn = self.frames.as_ref().map_or(Value::Null, |f| f.frames.drawn());

@@ -57,7 +57,6 @@ var fog_scale := 1.0
 ## cannot be normalized" and its light culler's create_frustum_points, a frame each: the user's log of a spectator
 ## following a flight grown that large, 7 December 2026)
 var render_scale := 1.0
-## The fog's distance as last set for the frame (drawn units: scale_view())
 ## The most of the 3D frames' pieces drawn at once, thousands (the frames' ceiling: no longer a setting, A1 step 4):
 ## the headset's what Most Pieces 24 at Detail 70% gave, the screen's some twice what it drew with none
 const PIECES_MOST_HEADSET := 11.8
@@ -65,6 +64,7 @@ const PIECES_MOST_SCREEN := 40.0
 ## The furthest a level of the frames is built in the headset, its cells (14 x Detail 70%: the reach it had before Piece
 ## Size; its builds over twice as long further out, the smooth Darb torus's frames 7.5 s behind in a fast dive)
 const REACH_MOST_HEADSET := 9.8
+## The fog's distance as last set for the frame (drawn units: scale_view())
 var fog_drawn := 0.0
 ## The Earth's sky's material (its stars' size follows the view's pixels), and the line Google's terms require of a map
 ## of its tiles (ErEarth.attribution()), at the bottom left

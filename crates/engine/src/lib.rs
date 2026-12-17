@@ -47,8 +47,6 @@
 //!   offsets to the sphere and back with no cancellation at any depth, the domain's walls and folds.
 //! - [`sphere_exact`]: the cube's points placed on the sphere with as many digits as a depth needs, in decimal
 //!   arithmetic that is Python's to the last digit: what a giant level's pieces next to the drone stand on.
-//! - [`sphere_world`]: a cube sphere map's world (its anchor, fold and charts kept) and placement: the surface's
-//!   offsets, heights and ray hits from the anchor, the nearest lattice point, recenters, dives and climbs.
 //! - [`sphere_giants`]: the cube sphere map's giant frames levels: the pieces reaching a window round the camera, in floats
 //!   or with digits, and cut to it.
 //! - [`sphere_pieces`]: the cube sphere map's 3D frames level built round a lattice point: the cube's lattice walked and
@@ -63,7 +61,6 @@
 //! - [`sphere_ico`]: an icosahedron sphere map's world, stars and plan, as the cube's three are: the lattice anchor on a
 //!   face, the nearest lattice point, the rosettes' levels, the plan of either motif (the stars, the gasket), and the
 //!   rows of its two uniform buffers.
-//!   face, the nearest lattice point, the rosettes' levels, and the rows of its two uniform buffers.
 //! - [`sphere_ico_pieces`]: the icosahedron sphere map's 3D frames level built round a lattice point: its 20 triangles
 //!   walked, points placed from their weights through the chart's walls, in floats or decimals, the pieces laid out.
 //! - [`sphere_ico_giants`]: the icosahedron sphere map's giant frames levels, as the cube's: the pieces reaching a window
@@ -78,6 +75,20 @@
 //! - [`sub_tick`]: a substitution map's floor kept from tick to tick: the tick measured with the rule's levels, the kept
 //!   levels and giant levels' edge and tint it reads, and the builds it asks for registered with the kept levels.
 //! - [`tiling`]: convex polygons kept as padded corner arrays, and cut near the camera for depth precision.
+//! - [`ground`]: a cells map's lattice levels drawn with no builds (patches, cuts near the drone: [`ground::Cutter`]).
+//! - [`sub_ground`]: a substitution map's levels drawn with no builds: supertiles, rungs cut near the drone (and from
+//!   placed children), faces' models fitted to the surface, the point below's place at every level from one exact
+//!   anchor ([`sub_ground::BelowAt`]).
+//! - [`cell_floor`]: a cells map's floor kept from tick to tick (records, giant levels, builds).
+//! - [`giants`]: a cells map's giant floor levels' answers: the edge and tint of the level the drone is in.
+//! - [`records`]: a floor's levels and builds as recorded between ticks.
+//! - [`tick`]: a floor tick's measurement: the levels wanted, by the drone's height and the sight.
+//! - [`motion`]: the drone's motion over the surface, smoothed: its descent (d ln h / dt), speed and the builds' costs.
+//! - [`closest`]: the nearest triangle and ray hits on a scene's meshes.
+//! - [`subdivide`]: a face's exact subdivision.
+//! - [`supply`], [`supply_bounds`]: a smooth chart's needs answered from the mesh, and the faces' balls, sigmas and
+//!   bends.
+//! - [`hash`]: the Fx hash map the engine's maps of whole-number keys use.
 //! - [`view`]: which of a frames level's pieces are shown: near the point below the camera, or in its view.
 //!
 //! Nothing here panics on bad numbers (NaN and infinity flow through as they would in the math), and the shapes of
