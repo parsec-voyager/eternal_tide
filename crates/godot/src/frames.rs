@@ -1301,15 +1301,14 @@ impl Frames {
         let mut material = ShaderMaterial::new_gd();
         material.set_shader(&shaders[0]);
         // (a beam's levels of detail cut across its length so the shader can bend it: refs are each level color's
-        // posts then beams. A test's --uncut-beams: uncut, what the cut costs)
-        let cut = !godot::classes::Os::singleton().get_cmdline_user_args().as_slice().iter().any(|a| *a == "--uncut-beams");
+        // posts then beams)
         let meshes: Vec<Vec<Detail>> = map
             .refs
             .iter()
             .enumerate()
             .map(|(r, solid)| {
                 let made = details(solid);
-                if r % 2 == 0 || !cut { made } else { made.into_iter().map(|d| Detail { error: d.error, mesh: sliced(&d.mesh) }).collect() }
+                if r % 2 == 0 { made } else { made.into_iter().map(|d| Detail { error: d.error, mesh: sliced(&d.mesh) }).collect() }
             })
             .collect();
         let under_meshes: Vec<Option<Gd<ArrayMesh>>> = map
@@ -1748,6 +1747,10 @@ impl Frames {
         // aim() shows a piece or hides it). The host's to switch (here.reach): a Penrose sphere's dive drew 177,000
         // pieces for 14,000, at 37 frames a second for 54 on an M1
         let in_view = here.reach && worker && map.fade.is_none() && map.ahead > map.build;
+        // (the drone's height when a build asked now lands, a dive's: its pieces' levels of detail chosen for that,
+        // not for now, a fast dive's height halving many times over a build's wait and run: the host's review of 16
+        // December 2026; a climb's as now)
+        let eye_h = h * (motion.descent.min(0.0) * (wait + self.ran_mean)).exp();
         // How far each level reaches as Detail asks (cells): "build", "ahead" with the view's reach, and the coarsest
         // its own (lattice.first_radius(): the cells the view needs of it, or whole if it's kept whole; a sphere's
         // whole if it's kept whole, else out to "build", as the add-on's SphereLattice.first_radius())
@@ -1810,9 +1813,11 @@ impl Frames {
         }
         self.unbudgeted = fixed + growing;
         // (from the first tick no further than START_REACH cells: what's built is what the budget learns from, and a
-        // fresh map's first builds out at Piece Size's whole reach, ten times the pieces, were the headset's start)
+        // fresh map's first builds out at Piece Size's whole reach, ten times the pieces, were the headset's start;
+        // the reach as capped, the device's: from Piece Size's own, the headset's first builds reached 2.9 cells and
+        // were all built again as the first landed, the host's review of 16 December 2026)
         if self.ticks == 0 && here.most > 0.0 {
-            self.cut = ((here.piece_cells / START_REACH).ln() / CUT_STEP.ln()).ceil().clamp(0.0, CUT_MOST as f64) as i32;
+            self.cut = ((reach / START_REACH).ln() / CUT_STEP.ln()).ceil().clamp(0.0, CUT_MOST as f64) as i32;
         }
         // (and kept till a level's built to learn from: with none, the count is only the whole levels', and the cut
         // came off at once)
@@ -1962,7 +1967,7 @@ impl Frames {
                 replace = true;
             }
             // (what its pieces' levels of detail are chosen by, wherever it's built)
-            let choice = choice(&self.meshes, self.bins, map, asked.level, limit, roam(&tick, worker, asked.level), EYE_SHARE * h / size(asked.level));
+            let choice = choice(&self.meshes, self.bins, map, asked.level, limit, roam(&tick, worker, asked.level), EYE_SHARE * eye_h / size(asked.level));
             // A worker's build is round where the drone will be when it lands, two leads on along its flight (the
             // add-on's LEAD_MOST): the point below there, found here as the add-on finds it (once a build asked)
             let ahead = if wait > 0.0 || facing > 0.0 {
@@ -2725,10 +2730,6 @@ impl LevelBuilder {
         let (answers, done) = std::sync::mpsc::channel::<LevelDone>();
         // BUILDERS threads take the jobs (a run's --builders=<n> another number: a test's): one built a level at a
         // time, and in a dive of several levels a second each waited behind the last, its own build 0.3 to 2 s
-        // (a test's --cut-wait: the frames' builds wait for the floor's cuts of their levels, as they did)
-        if crate::user_args().iter().any(|a| a == "--cut-wait") {
-            sub_pieces::CUT_APART.store(false, std::sync::atomic::Ordering::Relaxed);
-        }
         for _ in 0..builders() {
         let taken = queue.clone();
         let answers = answers.clone();
@@ -2962,14 +2963,20 @@ impl Giants {
         // levels' growth as slowly (phi^64 on the Penrose plane), and a dive a thousand levels down walked them all,
         // each build placed again in each new world, and compared every place kept with every level: 680,000
         // comparisons a tick at level 2,247, 16 December 2026)
+        // (the coarse ones by their count among them, not their numbers: a map with frames every other level has them
+        // all of one parity, and half the turns looked at none)
         self.sweep = self.sweep.wrapping_add(1);
+        let mut coarse = 0u64;
         for level in giant.clone().filter(|&l| map.drawn(l)) {
             let Some(number) = self.exact.get(&level).map(|build| build.number) else {
                 due.push(level);
                 continue;
             };
-            if giant.end - level > GIANTS_NEAR && !self.nodes.contains_key(&level) && level.rem_euclid(GIANTS_SWEEP) as u64 != self.sweep % GIANTS_SWEEP as u64 {
-                continue;
+            if giant.end - level > GIANTS_NEAR && !self.nodes.contains_key(&level) {
+                coarse += 1;
+                if coarse % GIANTS_SWEEP as u64 != self.sweep % GIANTS_SWEEP as u64 {
+                    continue;
+                }
             }
             let placed = match builds.get(&number) {
                 Some(&placed) => placed,

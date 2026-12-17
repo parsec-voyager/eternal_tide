@@ -132,9 +132,27 @@ void fragment() {
 
 /// The supertiles' shader with no fragment thrown away (Batch's key): the loop over a row's sides taken out
 fn unclipped(code: &str) -> String {
-    let Some(from) = code.find("    for (int i = 0; i < sides; i++) {") else { return code.to_string() };
-    let Some(to) = code[from..].find("    ErMaterialFog").map(|to| from + to) else { return code.to_string() };
+    let from = code.find("    for (int i = 0; i < sides; i++) {");
+    let to = from.and_then(|from| code[from..].find("    ErMaterialFog").map(|to| from + to));
+    let (Some(from), Some(to)) = (from, to) else {
+        // (the shader's text changed under it: every supertile would throw fragments away again, the GPU's 2 ms a
+        // frame back at the user's Penrose monkey's slow seconds, and nothing else says so)
+        godot_warn!("sub_patches: the supertiles' shader has no loop over its sides to take out: unclipped() drew them as clipped");
+        return code.to_string();
+    };
     format!("{}{}", &code[..from], &code[to..])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The unclipped shader throws no fragment away, the clipped one does (unclipped()'s text anchors still in SHADER)
+    #[test]
+    fn unclipped_has_no_discard() {
+        assert!(SHADER.contains("discard"), "the clipped shader throws fragments away past a row's sides");
+        assert!(!unclipped(SHADER).contains("discard"), "the unclipped shader throws none away");
+    }
 }
 
 /// How many levels down a rule's supertiles are: Penrose's three (some 18 half rhombs each), Darb-i Imam's one (its

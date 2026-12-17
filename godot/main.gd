@@ -480,6 +480,11 @@ func start_flight_log() -> void:
 	flight_second = 0.0
 	flight_frames = 0
 	flight_worst = 0.0
+	# (and the second's other sums: a new map's first second had the old one's partial second in them)
+	flight_worst_cost = {}
+	flight_prims = 0
+	flight_draws = 0
+	flight_sums = [0.0, 0.0, 0.0]
 
 
 ## The flight's file made, the oldest let go past FLIGHTS_KEPT
@@ -517,6 +522,8 @@ func log_flight(delta: float) -> void:
 	flight_sums[1] += RenderingServer.viewport_get_measured_render_time_gpu(view_rid)
 	if map.has_method("tick_ms"):
 		flight_sums[2] += map.tick_ms()
+	else:
+		flight_sums[2] = NAN
 	flight_prims = maxi(flight_prims, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME))
 	flight_draws = maxi(flight_draws, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
 	if delta > flight_worst:
@@ -552,8 +559,9 @@ func log_flight(delta: float) -> void:
 			"objects": int(Performance.get_monitor(Performance.OBJECT_COUNT)),
 			"video_mb": Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0,
 			"worst": flight_worst_cost,
+			# (no tick time where the map tells none: null, not 0 as if free)
 			"means": {"render_ms": flight_sums[0] / maxi(flight_frames, 1), "gpu_ms": flight_sums[1] / maxi(flight_frames, 1),
-				"tick_ms": flight_sums[2] / maxi(flight_frames, 1)},
+				"tick_ms": null if is_nan(flight_sums[2]) else flight_sums[2] / maxi(flight_frames, 1)},
 			"stats": String(map.stats()) if map.has_method("stats") else ""}) + "\n")
 		flight_log.flush()
 		flight_second = flight_flown
