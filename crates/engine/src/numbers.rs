@@ -14,11 +14,11 @@
 //! - [`ExactPoint`]: a point of a mesh's lattice, whole numbers over a whole number.
 //!
 //! Whole numbers are [`dashu`]'s (`IBig`, `UBig`), fractions its `RBig` (always in lowest terms), and its `Relaxed`
-//! where a product's reduction can wait till the end (sub_ground's grown_less(): a gcd of thousands of bits a step).
+//! where a product's reduction can wait till the end ([`Q5::times_less`]: a gcd of thousands of bits a step).
 
 use dashu::base::{BitTest, DivRem, Gcd, Sign, SquareRoot, UnsignedAbs};
 use dashu::integer::{IBig, UBig};
-use dashu::rational::RBig;
+use dashu::rational::{RBig, Relaxed};
 
 // ----- to floats -----
 
@@ -440,6 +440,25 @@ impl Q5 {
         float_sqrt(&self.a, &self.b, 5, 64)
     }
 
+    /// `self times - less` as a float, good to its last bits as [`Q5::float`] is: mul() and sub() worked in fractions
+    /// never brought to lowest terms (dashu's Relaxed), so the float is the one they gave, bit for bit. Each of their
+    /// steps reduced by a gcd, of numbers hundreds of digits long a deep level down, was most of the point below's place
+    /// in a level (`keep::place_from_root()`: every level near the drone every tick, the Penrose plane's fast dive, 15
+    /// December 2026)
+    pub fn times_less(&self, times: &Q5, less: &Q5) -> f64 {
+        let r = |x: &RBig| Relaxed::from_parts(x.numerator().clone(), x.denominator().clone());
+        let (pa, pb, ga, gb) = (r(&self.a), r(&self.b), r(&times.a), r(&times.b));
+        let five = Relaxed::from_parts(IBig::from(5u8), UBig::ONE);
+        let a = &pa * &ga + &five * &pb * &gb - r(&less.a);
+        let b = &pb * &ga + &pa * &gb - r(&less.b);
+        // (the float of a + b sqrt 5 from the fractions as they are: sqrt_quotient() is good to 2^-64 of the value however
+        // it's written, so it's the float of the lowest terms but where the value is within that of halfway between two
+        // floats; bringing them to lowest terms, a gcd of numbers a few thousand bits long each, was most of this)
+        let (an, ad) = (a.numerator(), IBig::from(a.denominator().clone()));
+        let (bn, bd) = (b.numerator(), IBig::from(b.denominator().clone()));
+        sqrt_quotient(&(an * &bd), &(bn * &ad), 5, &(&ad * &bd), 64)
+    }
+
     /// As a fraction, sqrt 5 taken to `bits` bits (rounded down).
     pub fn fraction(&self, bits: usize) -> RBig {
         let root = RBig::from_parts(IBig::from((UBig::from(5u8) << (2 * bits)).sqrt()), UBig::ONE << bits);
@@ -616,6 +635,35 @@ pub fn numpy_sum(values: &[f64]) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Q5::times_less() against Q5's own mul() and sub() and float(): the same float, bit for bit, for fractions of every
+    /// size (the point below as a face sees it, LAMBDA^d of every sign and depth, a root's place): 800 of them
+    #[test]
+    fn times_less_is_mul_sub_float() {
+        let mut seed = 12345u64;
+        let mut next = |bits: u32| -> IBig {
+            let mut x = IBig::ZERO;
+            for _ in 0..bits.div_ceil(60) {
+                seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                x = (x << 60) + IBig::from(seed >> 4);
+            }
+            if seed & 1 == 1 { -x } else { x }
+        };
+        for d in [-700i64, -100, -3, 0, 2, 50, 300, 900].into_iter().cycle().take(8 * 25) {
+            let grow = q_phi(d);
+            for bits in [8u32, 64, 400, 1500] {
+                let frac = |n: IBig, den: IBig| {
+                    let (_, magnitude) = den.into_parts();
+                    RBig::from_parts(n, magnitude + UBig::ONE)
+                };
+                let p = Q5::new(frac(next(bits), next(bits / 2 + 1)), frac(next(bits), next(bits / 2 + 1)));
+                let q = Q5::new(frac(next(bits), next(9)), frac(next(bits), next(9)));
+                let want = p.mul(&grow).sub(&q).float();
+                let got = p.times_less(&grow, &q);
+                assert!(want.to_bits() == got.to_bits(), "d {d} bits {bits}: {want} against {got}");
+            }
+        }
+    }
 
     #[test]
     fn over_a_power_of_two_the_shifts_give_what_the_general_way_does() {

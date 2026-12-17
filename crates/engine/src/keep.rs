@@ -153,6 +153,15 @@ pub(crate) fn exact_xy(rule: &Rule, z: &Element) -> (Q5, Q5) {
     (Q5::new(quarter(&px), quarter(&qx)), Q5::new(quarter(&py), quarter(&qy)))
 }
 
+/// A face's ideal point `seen` (the point below as that face sees it) in level d's own units from the level's root
+/// on the face, `tau` (`grow` = LAMBDA^d): exactly, rounded once (x, and y times the stretch). The point below's
+/// place on a face for every level near it each tick (sub_ground::below_at()), for the giant levels' bars
+/// (rule_giants), and for the tiles a deep level keeps (keep_near()).
+pub(crate) fn place_from_root(rule: &Rule, seen: &Center, tau: &Element, grow: &Q5) -> [f64; 2] {
+    let (x, y) = exact_xy(rule, tau);
+    [seen.x.times_less(grow, &x), seen.y.times_less(grow, &y) * rule.ring.stretch]
+}
+
 fn norm3(a: V3) -> f64 {
     (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt()
 }
@@ -476,8 +485,7 @@ pub fn keep_near_placing(
         for &f in &faces {
             let Some(seen) = centers.get(&f) else { continue };
             let root = &level.roots.get(&f).ok_or_else(|| Stop::Bad(format!("no root for face {f}")))?.tau;
-            let (x, y) = exact_xy(rule, root);
-            let here = [seen.x.mul(&grow).sub(&x).float(), seen.y.mul(&grow).sub(&y).float() * rule.ring.stretch];
+            let here = place_from_root(rule, seen, root, &grow);
             // Map units an ideal level unit, at least
             let per = level.scale * frames.sigma[f as usize].max(1e-300);
             let mut margin = (if per > 0.0 { window / per } else { 0.0 }).max(MIN_KEEP);

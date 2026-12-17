@@ -15,7 +15,7 @@ use crate::centers::{Centers, centers};
 use crate::chart::V3;
 use crate::giants::{Found, Source};
 use crate::inside::{self, Bars};
-use crate::keep::{self, exact_xy};
+use crate::keep;
 use crate::kept::Kept;
 use crate::levels::{Here, Levels, Map, under};
 use crate::numbers::{ldexp, quotient};
@@ -70,9 +70,7 @@ pub fn inside_bar(
     let clearance = py_min(side, level.window);
     let Some(root) = level.roots.get(&f) else { return Ok((None, clearance)) };
     // The point in the level's own units from its face's root, exactly, then as floats
-    let (x, y) = exact_xy(rule, &root.tau);
-    let grow = rule.q_grow(d);
-    let place = [seen.x.mul(&grow).sub(&x).float(), seen.y.mul(&grow).sub(&y).float() * rule.ring.stretch];
+    let place = keep::place_from_root(rule, seen, &root.tau, &rule.q_grow(d));
     let indexed = level.index(rule, inside_reach(rule));
     let kinds: Vec<i64> = (0..rule.kinds as i64).collect();
     let (found, clearance) = inside::bar_indexed(&indexed.index, &indexed.tiles(), f, place, per, clearance, &indexed.rule(&kinds), bars);

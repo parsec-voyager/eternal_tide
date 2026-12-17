@@ -14,9 +14,7 @@ use super::*;
 /// when the level was cut again; held so, two of eighteen, fainter). `seen`: the point below as its face sees it
 /// ([`below_seen`]); `root`: level d's root on that face.
 pub fn below_at(rule: &Rule, seen: &keep::Center, root: &keep::Root, d: i64) -> [f64; 2] {
-    let (x, y) = keep::exact_xy(rule, &root.tau);
-    let grow = rule.q_grow(d);
-    [grown_less(&seen.x, &grow, &x), grown_less(&seen.y, &grow, &y) * rule.ring.stretch]
+    keep::place_from_root(rule, seen, &root.tau, &rule.q_grow(d))
 }
 
 /// [`below_at`] for every level near the drone each tick, from one exact anchor: each level's answer worked out exactly
@@ -39,14 +37,19 @@ pub struct BelowAt {
     /// floats about it, a deep level's growth past a float's range (phi^1600 at the Penrose plane's 1,600th level,
     /// its moves under it: their product a NaN, 16 December 2026)
     bits: Option<i64>,
-    /// Each level's (d, face): its root's tau, the answer at the anchor, its growth times 2^bits as a float; and the
-    /// most such growth among them (a move times it past ANCHOR_REACH: anchored again before any is asked)
-    levels: std::collections::HashMap<(i64, i64), (Element, [f64; 2], f64)>,
+    /// Each level's (d, face): the roots it was asked from (ROOTS_KEPT at most, the latest last), each with its tau, the
+    /// answer at the anchor and its growth times 2^bits as a float; and the most such growth among them (a move times it
+    /// past ANCHOR_REACH: anchored again before any is asked). More than one root: a near cut keeps the root it was cut
+    /// from (sub_patches.rs's NearCut), the rung its own, and a tick asks both: with one kept, each pushed the other out
+    /// and both were worked out exactly every tick until the cut was made again
+    levels: std::collections::HashMap<(i64, i64), Vec<(Element, [f64; 2], f64)>>,
     grow_most: f64,
 }
 
 /// How far (a level's units) the point below may move from the anchor before [`BelowAt`] is anchored again
 const ANCHOR_REACH: f64 = 1048576.0;
+/// How many roots a level's (d, face) keeps answers for (the rung's, a near cut's, one more)
+const ROOTS_KEPT: usize = 3;
 /// update() anchors again at this share of ANCHOR_REACH (its most growth is the cached levels' only: a finer level asked
 /// later has the rest)
 const ANCHOR_SHARE: f64 = 0.5;
@@ -99,24 +102,30 @@ impl BelowAt {
             return None;
         }
         for again in [false, true] {
-            let fresh = self.levels.get(&(d, face)).is_some_and(|(tau, _, _)| *tau == root.tau);
-            if !fresh {
-                let at = below_at(rule, &self.anchor.as_ref()?.1, root, d);
-                let grow = rule.q_grow(d);
-                if self.bits.is_none() {
-                    // (the growth's power of two, from its logarithm, never its float, which may be infinite; not its
-                    // parts' lengths: a level above the root's growth is phi^-k as (L_k - F_k sqrt 5) / 2, its parts
-                    // phi^k each: the engine's review of 16 December 2026)
-                    self.bits = Some((rule.log_shrink(d, 0) / std::f64::consts::LN_2).round() as i64);
-                    self.scale_move();
+            let kept = self.levels.get(&(d, face)).and_then(|roots| roots.iter().find(|(tau, _, _)| *tau == root.tau));
+            let (at, grow) = match kept {
+                Some(&(_, at, grow)) => (at, grow),
+                None => {
+                    let at = below_at(rule, &self.anchor.as_ref()?.1, root, d);
+                    if self.bits.is_none() {
+                        // (the growth's power of two, from its logarithm, never its float, which may be infinite; not
+                        // its parts' lengths: a level above the root's growth is phi^-k as (L_k - F_k sqrt 5) / 2, its
+                        // parts phi^k each: the engine's review of 16 December 2026)
+                        self.bits = Some((rule.log_shrink(d, 0) / std::f64::consts::LN_2).round() as i64);
+                        self.scale_move();
+                    }
+                    let grow = times_two_to(&rule.q_grow(d), self.bits.unwrap_or(0)).float();
+                    let roots = self.levels.entry((d, face)).or_default();
+                    if roots.len() >= ROOTS_KEPT {
+                        roots.remove(0);
+                    }
+                    roots.push((root.tau.clone(), at, grow));
+                    if at.iter().all(|a| a.is_finite()) && grow.is_finite() {
+                        self.grow_most = self.grow_most.max(grow * rule.ring.stretch.max(1.0));
+                    }
+                    (at, grow)
                 }
-                let grow = times_two_to(&grow, self.bits.unwrap_or(0)).float();
-                self.levels.insert((d, face), (root.tau.clone(), at, grow));
-                if at.iter().all(|a| a.is_finite()) && grow.is_finite() {
-                    self.grow_most = self.grow_most.max(grow * rule.ring.stretch.max(1.0));
-                }
-            }
-            let (_, at, grow) = self.levels[&(d, face)];
+            };
             // (a level so much finer than the point's place that its answer is past a float's range: as below_at()
             // has it, not a NaN of infinities)
             if !(at.iter().all(|a| a.is_finite()) && grow.is_finite()) {
@@ -134,24 +143,6 @@ impl BelowAt {
         }
         self.now.as_ref().map(|now| below_at(rule, now, root, d))
     }
-}
-
-/// `p grow - q` as a float: Q5's mul() and sub() worked in fractions never brought to lowest terms (dashu's Relaxed),
-/// brought to them once at the end, so the float is the one they gave (Q5::float() of the same fractions). Each of
-/// their steps reduced by a gcd, of numbers hundreds of digits long a deep level down, was most of the point below's
-/// place on a face (below_at(), every level near the drone every tick: the Penrose plane's fast dive, 15 December 2026)
-fn grown_less(p: &Q5, grow: &Q5, q: &Q5) -> f64 {
-    let r = |x: &RBig| Relaxed::from_parts(x.numerator().clone(), x.denominator().clone());
-    let (pa, pb, ga, gb) = (r(&p.a), r(&p.b), r(&grow.a), r(&grow.b));
-    let five = Relaxed::from_parts(IBig::from(5u8), dashu::integer::UBig::ONE);
-    let a = &pa * &ga + &five * &pb * &gb - r(&q.a);
-    let b = &pb * &ga + &pa * &gb - r(&q.b);
-    // (the float of a + b sqrt 5 from the fractions as they are: sqrt_quotient() is good to 2^-64 of the value however
-    // it's written, so it's the float of the lowest terms but where the value is within that of halfway between two
-    // floats; bringing them to lowest terms, a gcd of numbers a few thousand bits long each, was most of this)
-    let (an, ad) = (a.numerator(), IBig::from(a.denominator().clone()));
-    let (bn, bd) = (b.numerator(), IBig::from(b.denominator().clone()));
-    crate::numbers::sqrt_quotient(&(an * &bd), &(bn * &ad), 5, &(&ad * &bd), 64)
 }
 
 /// The point below as its own face sees it, exactly, for [`below_at`]: its (u, v), the search's lattice point and its
@@ -178,36 +169,6 @@ pub fn below_seen(map: &levels::Map, here: &Here, below: &Below) -> Result<Optio
 #[cfg(test)]
 mod grown_tests {
     use super::*;
-    use crate::numbers::q_phi;
-
-    /// grown_less() against Q5's own mul() and sub() and float(): the same float, bit for bit, for fractions of every
-    /// size (the point below as a face sees it, LAMBDA^d of every sign and depth, a root's place): 800 of them
-    #[test]
-    fn grown_less_is_q5s_own() {
-        let mut seed = 12345u64;
-        let mut next = |bits: u32| -> IBig {
-            let mut x = IBig::ZERO;
-            for _ in 0..bits.div_ceil(60) {
-                seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
-                x = (x << 60) + IBig::from(seed >> 4);
-            }
-            if seed & 1 == 1 { -x } else { x }
-        };
-        for d in [-700i64, -100, -3, 0, 2, 50, 300, 900].into_iter().cycle().take(8 * 25) {
-            let grow = q_phi(d);
-            for bits in [8u32, 64, 400, 1500] {
-                let frac = |n: IBig, den: IBig| {
-                    let (_, magnitude) = den.into_parts();
-                    RBig::from_parts(n, magnitude + dashu::integer::UBig::ONE)
-                };
-                let p = Q5::new(frac(next(bits), next(bits / 2 + 1)), frac(next(bits), next(bits / 2 + 1)));
-                let q = Q5::new(frac(next(bits), next(9)), frac(next(bits), next(9)));
-                let want = p.mul(&grow).sub(&q).float();
-                let got = grown_less(&p, &grow, &q);
-                assert!(want.to_bits() == got.to_bits(), "d {d} bits {bits}: {want} against {got}");
-            }
-        }
-    }
 
     /// BelowAt against below_at() itself: the point below a few level units from a root (deep and shallow levels, roots
     /// hundreds of digits long), moved tick by tick out to 20,000 units (past ANCHOR_REACH's anchoring nowhere, then a
@@ -285,6 +246,21 @@ mod grown_tests {
             } else {
                 assert!(x == anchored, "anchored again at tick {tick}, the moves small");
             }
+        }
+        // Two roots asked of one level in turn (a near cut's own and the rung's): both kept, neither worked out again
+        let other = keep::Root { tau: [next(400), next(400), next(400), next(400)], placed: None };
+        for tick in 0..4 {
+            let step = small(5 * tick + 1, 11);
+            point = keep::Center { x: point.x.add(&step.div(&grow).unwrap()), y: point.y.clone(), extra: 0.0 };
+            cache.update(2, Some(&point));
+            for root in [&roots[0], &other] {
+                let (want, got) = (below_at(&rule, &point, root, 70), cache.at(&rule, 2, root, 70).unwrap());
+                for c in 0..2 {
+                    assert!((got[c] - want[c]).abs() <= 2f64.powi(-30) * want[c].abs().max(1.0), "two roots, tick {tick}: {got:?} against {want:?}");
+                }
+            }
+            let taus: Vec<&Element> = cache.levels[&(70, 2)].iter().map(|(tau, _, _)| tau).collect();
+            assert!(taus == vec![&roots[0].tau, &other.tau], "two roots, tick {tick}: kept as they were first asked");
         }
         cache.update(5, Some(&point));
         assert!(cache.at(&rule, 2, &roots[0], 70).is_none(), "the old face's answer after the point's face changed");

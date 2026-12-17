@@ -26,7 +26,7 @@ use crate::rule::Rule;
 use crate::smooth::Stop;
 use dashu::integer::{IBig, UBig};
 use crate::numbers::{Element, Q5};
-use dashu::rational::{RBig, Relaxed};
+use dashu::rational::RBig;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
