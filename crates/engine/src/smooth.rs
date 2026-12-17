@@ -985,47 +985,46 @@ impl Smooth {
         }
         let depth = if self.border { depth.unwrap_or(BORDER_DEPTH) } else { FLOAT_DEPTH };
         let mut outs: Vec<Vec<f64>> = wanted.iter().map(|_| Vec::with_capacity(3 * faces.len())).collect();
-        let past = (0..faces.len()).any(|i| self.past_sides(faces[i] as usize, u[i], v[i]));
-        if !past {
-            let mut found = vec![[0.0; 3]; wanted.len()];
-            for i in 0..faces.len() {
-                self.at(faces[i] as usize, u[i], v[i], wanted, depth, &mut found)?;
-                for (out, value) in outs.iter_mut().zip(&found) {
-                    out.extend_from_slice(value);
-                }
-            }
-            return Ok(outs);
-        }
-        // Some past their faces' sides: every point where it is on the surface, its derivatives back in its own
-        // face's parameters (d/dp_i = sum_x d/dq_x L[x][i], q the new face's parameters, L = dq/dp)
-        let most = wanted.iter().map(|&(a, b)| a + b).max().unwrap_or(0);
-        if most > 2 {
-            return bad("derivatives past a face's sides only to the second");
-        }
+        let mut found = vec![[0.0; 3]; wanted.len()];
+        // A point past its face's sides is the surface's where it is, its derivatives back in its own face's
+        // parameters (d/dp_i = sum_x d/dq_x L[x][i], q the new face's parameters, L = dq/dp): each of the orders
+        // `wanted` asks, all of it (the higher first, so first derivatives come as at()'s one-pass (1, 0), (0, 1)).
+        // Each point goes its own way: one past its sides leaves the rest of a batch the plain one.
         let mut needed: Vec<(usize, usize)> = Vec::new();
         for &(a, b) in wanted {
-            for first in 0..=a + b {
+            for first in (0..=a + b).rev() {
                 if !needed.contains(&(first, a + b - first)) {
                     needed.push((first, a + b - first));
                 }
             }
         }
         let slot = |a: usize, b: usize| needed.iter().position(|&x| x == (a, b)).unwrap();
-        let mut found = vec![[0.0; 3]; needed.len()];
+        let mut moved = vec![[0.0; 3]; needed.len()];
         for i in 0..faces.len() {
-            let (g, gu, gv, l) = self.relocated(faces[i] as usize, u[i], v[i]);
-            self.at(g, gu, gv, &needed, depth, &mut found)?;
+            let face = faces[i] as usize;
+            if !self.past_sides(face, u[i], v[i]) {
+                self.at(face, u[i], v[i], wanted, depth, &mut found)?;
+                for (out, value) in outs.iter_mut().zip(&found) {
+                    out.extend_from_slice(value);
+                }
+                continue;
+            }
+            if wanted.iter().any(|&(a, b)| a + b > 2) {
+                return bad("derivatives past a face's sides only to the second");
+            }
+            let (g, gu, gv, l) = self.relocated(face, u[i], v[i]);
+            self.at(g, gu, gv, &needed, depth, &mut moved)?;
             for (out, &(a, b)) in outs.iter_mut().zip(wanted) {
                 let value: V3 = match a + b {
-                    0 => found[slot(0, 0)],
+                    0 => moved[slot(0, 0)],
                     1 => {
                         let i = if a == 1 { 0 } else { 1 };
-                        let (by_u, by_v) = (found[slot(1, 0)], found[slot(0, 1)]);
+                        let (by_u, by_v) = (moved[slot(1, 0)], moved[slot(0, 1)]);
                         [0, 1, 2].map(|k| l[0][i] * by_u[k] + l[1][i] * by_v[k])
                     }
                     _ => {
                         let (i, j) = if a == 2 { (0, 0) } else if b == 2 { (1, 1) } else { (0, 1) };
-                        let second = [[found[slot(2, 0)], found[slot(1, 1)]], [found[slot(1, 1)], found[slot(0, 2)]]];
+                        let second = [[moved[slot(2, 0)], moved[slot(1, 1)]], [moved[slot(1, 1)], moved[slot(0, 2)]]];
                         let mut sum = [0.0; 3];
                         for x in 0..2 {
                             for y in 0..2 {
