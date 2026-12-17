@@ -341,7 +341,7 @@ fn norm(a: V3) -> f64 {
 }
 
 /// How many times smaller a level unit may be where the faces round the foot are squeezed, at most (stretch in tick())
-const STRETCH_MOST: f64 = 4.0;
+pub(crate) const STRETCH_MOST: f64 = 4.0;
 /// The near cuts cut again in a tick, as long as this (s) of cutting has gone into them (a new one always)
 const NEAR_RECUT_BUDGET: f64 = 0.002;
 

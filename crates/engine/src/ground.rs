@@ -91,11 +91,15 @@ pub struct Lattice {
 }
 
 impl Lattice {
-    /// The most a patch `r` cells round the point strays from the surface bent by its curve: the third order's
+    /// The most what's drawn `r` cells round `middle` (cells from the point: a patch's [0, 0], round the lattice
+    /// point; a near cut's `foot`, cut round the foot) strays from the surface bent by its curve: the third order's
     /// remainder about where the curve was taken, a sixth of it times (|x| + |y|) cubed, x and y up to r and that
-    /// point's own distance
-    pub fn stray(&self, r: f64) -> f64 {
-        let off = self.curve_at[0].abs() + self.curve_at[1].abs();
+    /// place's own distance from the middle. (A near cut measured round the lattice point, as a patch, counted the
+    /// foot's place in its cell: up to a cell, where its box was a few hundredths of one, so a coarse level was left
+    /// to its build or not by where in its cell the drone was, and flew back and forth between the two, 17 December
+    /// 2026.)
+    pub fn stray(&self, r: f64, middle: [f64; 2]) -> f64 {
+        let off = (self.curve_at[0] - middle[0]).abs() + (self.curve_at[1] - middle[1]).abs();
         self.third * (2.0 * r + off).powi(3) / 6.0
     }
 }
@@ -613,6 +617,29 @@ mod tests {
             let room = (nearest[0] / cell).min((1024.0 - nearest[1]) / cell).min(nearest[1] / cell).min((1024.0 - nearest[0]) / cell);
             assert!((found.room - room).abs() < 1e-9, "level {d}: {} cells to a side, not {room}", found.room);
         }
+    }
+
+    #[test]
+    fn a_near_cuts_stray_is_measured_round_the_foot_not_its_cell() {
+        // A bent surface (a third order of 1e-6 a step cubed) at the base, the foot a third of a step on: a coarse
+        // level (4 levels over the world's, a cell 16 steps) whose box is a hundredth of a cell
+        let mut ground = ground_of((300, 517), [0.3, 0.2], 10);
+        ground.third = 1e-6;
+        ground.curve_from = [-0.3, -0.2];
+        let half = 0.01;
+        let mut seen = Vec::new();
+        for base in [(300, 517), (306, 523), (311, 512)] {
+            ground.base = (IBig::from(base.0), IBig::from(base.1));
+            let lattice = ground.level(6);
+            // Round the foot: the box and the curve's point (the base, a third of a step off: 1/48 of a cell) alone
+            let about_foot = lattice.stray(half, lattice.foot);
+            let wanted = lattice.third * (2.0 * half + (0.3 + 0.2) / 16.0).powi(3) / 6.0;
+            assert!((about_foot - wanted).abs() <= 1e-12 * wanted, "{about_foot} not {wanted}");
+            seen.push((about_foot, lattice.stray(half, [0.0; 2])));
+        }
+        // ... the same wherever the foot is in its cell, where round the lattice point it was the foot's own place
+        assert!(seen.iter().all(|s| (s.0 - seen[0].0).abs() <= 1e-12 * seen[0].0), "{seen:?}");
+        assert!(seen.iter().any(|s| s.1 > 100.0 * s.0), "{seen:?}");
     }
 
     #[test]
