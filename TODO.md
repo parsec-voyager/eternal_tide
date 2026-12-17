@@ -192,6 +192,16 @@ morning, none in the 12 since that evening's fixes (the longest frame after the 
 flight log kept by second). Most likely the frames' lead, a walk of 100 to 460 ms in the tick on a far start,
 which went to the builder's thread that day. Seen again, the flight's log says where the frame's time went.
 
+### [ ] A drone held still after a dive keeps fewer frames pieces than a still drone's builds there (17 December)
+Found by tests/piece_size_live.gd: on the smooth Darb torus with frames, a second's dive (`--descend=60`) and then
+held still at Piece Size 36: 6,815 pieces, steady for 8 s; the same spot after Piece Size 72 and back to 36 (every
+level built again): 9,660 (a still start's too: 9,660, the same). Level 1 both times built out to the same 31.8
+cells, round feet 0.33 map units apart (some 3 cells: inside its margin, so not built again while still) but
+1,918 posts and 2,667 beams against 3,102 and 4,328. The same reach can't account for 38% fewer: a substitution
+map's build places pieces only from the kept level's tiles round its corner, so look first at whether the level
+it was given (Levels::tiles(), cut for an earlier window, or capped at MAX_TILES) covered the build's reach. The
+user sees it as the frames' reach falling short on a hover after a dive, till the drone moves on.
+
 ### [ ] The code review's cleanups, splits and test gaps (16 December)
 
 A broad read-only review (two agents, the host and the engine; each finding checked against the code). Fixed at once:
@@ -201,8 +211,8 @@ sweep, BelowAt's scale and test, the flight log's sums). Left, in this order:
   against its working out and finish()'s buckets against distinct(), af43e25; the three rung cuts the same rung and
   identity across re-root and rebase, bcaaf75; the start's ceiling in the stats, checked by quest_battery's fast dive,
   260dcd6; floor_order.gd holds the draw order, b4459a6, which found the built levels drawn first on substitution
-  maps, fixed there: one ranking for the whole floor, to measure in the headset on the Penrose monkey): Piece Size
-  changed live.
+  maps, fixed there: one ranking for the whole floor, to measure in the headset on the Penrose monkey; Piece Size
+  changed live, tests/piece_size_live.gd, regress, which found the next item).
 - Stale and misplaced comments: frames.rs, lib.rs and sphere.rs still describe Detail, Most Pieces and Whole Frame
   Levels for the frames (frames.rs 3-5, 1059-61, 1073, 1117-20, 1751, 1776-80, 1803-06; lib.rs 323-29, 907-11,
   925-27, 968-71; sphere.rs 753-54, 1591-92; ui_layout.json 555); docs on the wrong item (frames.rs 952, 1031, 1221;
