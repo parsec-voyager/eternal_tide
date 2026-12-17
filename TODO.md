@@ -192,16 +192,6 @@ morning, none in the 12 since that evening's fixes (the longest frame after the 
 flight log kept by second). Most likely the frames' lead, a walk of 100 to 460 ms in the tick on a far start,
 which went to the builder's thread that day. Seen again, the flight's log says where the frame's time went.
 
-### [ ] A girih map's frames build reaches a quarter further or shorter by which corner is nearest (17 December): proposal, needs the user's go
-Found by tests/piece_size_live.gd (`--descend=60` shows it): on the smooth Darb torus with frames, held still at
-Piece Size 36 after a second's dive, 6,815 pieces; the same spot built again, 9,660. Every level-1 build had tiles
-to spare (the level's window 59.4 for 38.6 asked), but at the same 31.8 cells a build placed 7,430 pieces round one
-corner and 4,585 round another. sub_pieces::lay() (as the add-on's SubstitutionPieces) measures a build's reach in
-steps, the mean distance from the corner nearest the foot to its neighbors: girih corners' edges differ, so the reach
-jumps some 27% (pieces 60%) as the nearest corner changes; Penrose's rhombs' edges are all one length, unaffected.
-Proposal: a steady unit (the level's cell, as due() and Piece Size reckon cells, or the rule's mean edge), so a
-build reaches as far whichever corner it's round. Both hosts (the add-on's too); the sub_pieces vectors made again.
-
 ### [ ] The code review's cleanups, splits and test gaps (16 December)
 
 A broad read-only review (two agents, the host and the engine; each finding checked against the code). Fixed at once:
@@ -212,7 +202,7 @@ sweep, BelowAt's scale and test, the flight log's sums). Left, in this order:
   identity across re-root and rebase, bcaaf75; the start's ceiling in the stats, checked by quest_battery's fast dive,
   260dcd6; floor_order.gd holds the draw order, b4459a6, which found the built levels drawn first on substitution
   maps, fixed there: one ranking for the whole floor, to measure in the headset on the Penrose monkey; Piece Size
-  changed live, tests/piece_size_live.gd, regress, which found the girih reach item above).
+  changed live, tests/piece_size_live.gd, regress, which found a girih build's reach in its nearest corner's steps: the mean edge since).
 - Stale and misplaced comments: frames.rs, lib.rs and sphere.rs still describe Detail, Most Pieces and Whole Frame
   Levels for the frames (frames.rs 3-5, 1059-61, 1073, 1117-20, 1751, 1776-80, 1803-06; lib.rs 323-29, 907-11,
   925-27, 968-71; sphere.rs 753-54, 1591-92; ui_layout.json 555); docs on the wrong item (frames.rs 952, 1031, 1221;

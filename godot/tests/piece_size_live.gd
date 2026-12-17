@@ -10,16 +10,18 @@ extends Node
 ## had (within BACK_SHARE). PIECESIZE PASS if so and each size settled, else FAIL. The code review's test gap (16
 ## December 2026): the setting was only ever flown at its default.
 ##
-## (--descend: held still after a dive, a girih map's builds may be round another corner than a still start's, and a
-## build's reach is in that corner's steps: some 60% fewer or more pieces, found by this test, 17 December 2026, in
-## TODO. Held still from the start, the test is of the setting alone.)
+## (--descend: held still after a dive. On a girih map a build's reach was in its nearest corner's steps, and one
+## built round another corner than a still start's had some 30% fewer pieces at the same spot (the smooth Darb
+## torus: 6,815 against 9,660), found by this test, 17 December 2026; measured in the mean edge since, 10,291 against
+## 10,272.)
 
 const Args := preload("res://args.gd")
 const SIZES := [36, 72, 36, 18]
 ## The longest a size may take to settle (s)
 const SETTLE_MOST := 30.0
-## Twice the size: at most this share of the pieces wanted
-const FEWER_MOST := 0.4
+## Twice the size: at most this share of the pieces wanted (a quarter but for the whole levels, the same at any size:
+## after a dive on the smooth Darb torus 0.40)
+const FEWER_MOST := 0.5
 ## Half the size: at least this many times the pieces wanted
 const MORE_LEAST := 2.5
 ## Back at a size it had: the pieces drawn within this share of what they were

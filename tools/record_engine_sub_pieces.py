@@ -135,7 +135,7 @@ def answer_of(pieces):
                        "kinds": [int(k) for k in pieces.kinds[at]]}}
 
 
-def make(name, folder, number, whole_level=None, synth=None):
+def make(name, folder, number, whole_level=None, synth=None, kept=None):
     path = os.path.join(recorded, folder)
     found = [(file, call) for file, call in engine_maps.calls(bg, path, f"parts_substitution.built_pieces_0{number}")]
     assert len(found) == 1, (folder, number)
@@ -148,6 +148,13 @@ def make(name, folder, number, whole_level=None, synth=None):
         world = surface.World.from_text(text, world.rho, world.topology, world.k)
         tiles = types.SimpleNamespace(d=level_d)
         center = lattice.cell_sizes(world, [level_d])[level_d] * np.asarray(cells, dtype=float)
+    if kept is not None:
+        # (a case whose recording is gone: the map's faces, settings and shape from another of its recordings, the
+        # case's own world, level, center and radius as the vectors last held them: KEPT below)
+        text, level_d, center, radius = kept
+        world = surface.World.from_text(text, world.rho, world.topology, world.k)
+        tiles = types.SimpleNamespace(d=level_d)
+        center = np.asarray(center, dtype=float)
     mapfile = os.path.join(here, f"map_{name}.json")
     if SMOOTH:
         # A smooth map's faces' sigma and sigma_hi are the add-on's own measures of its chart, and come out some 5e-12 apart from
@@ -181,14 +188,33 @@ def make(name, folder, number, whole_level=None, synth=None):
     pieces = PS.SubstitutionPieces(world, faces, level, center, radius, settings, shape)
     answer = answer_of(pieces)
     vertex, edge = parts._has(settings, "vertex"), parts._has(settings, "edge")
-    return {"map": name, "from": f"{folder} {number}" + ("" if whole_level is None else f" whole level {d}") + ("" if synth is None else f" as world {world.text()}"), "world": text_of(world),
+    origin = f"{folder} {number}" + ("" if whole_level is None else f" whole level {d}") + ("" if synth is None else f" as world {world.text()}")
+    return {"map": name, "from": origin if kept is None else KEPT_FROM[(text, level_d)], "world": text_of(world),
             "levels": int(world.n), "d": d, "center": B(center), "radius": "inf" if math.isinf(radius) else bits(radius),
             "posts": bool(vertex), "beams": bool(edge), "cell": bits(cell), "window": "inf" if math.isinf(window) else bits(window),
             "went_in": went_in[1:], "answer": answer}
 
 
+# A recording gone (the lean ~/blender_tests: near_darb_torus_smooth_frames_deep, by 17 December 2026): its cases made
+# again from the vectors' own world, level, center and radius, the map's faces, settings and shape from its first
+# recorded build
+f64 = lambda b: struct.unpack("<d", struct.pack("<Q", int(b)))[0]
+KEPT, KEPT_FROM = {}, {}
+if os.path.exists(out):
+    before = json.load(open(out))
+    for case in before["cases"]:
+        folder, number = case["from"].split()[:2]
+        if case["from"].count(" ") == 1 and not os.path.isdir(os.path.join(recorded, folder)):
+            text = before["worlds"][case["world"]]
+            radius = math.inf if case["radius"] == "inf" else f64(case["radius"])
+            KEPT[(folder, number)] = (text, case["d"], [f64(x) for x in case["center"]], radius)
+            KEPT_FROM[(text, case["d"])] = case["from"] if case["from"].endswith("(kept)") else case["from"] + " (kept)"
 for name, folder, number in CASES:
-    case = make(name, folder, number)
+    if (folder, number) in KEPT:
+        first = next(c for c in CASES if c[0] == name and os.path.isdir(os.path.join(recorded, c[1])))
+        case = make(name, first[1], first[2], None, None, KEPT[(folder, number)])
+    else:
+        case = make(name, folder, number)
     cases.append(case)
     a = case["answer"]
     print(f"{name:15s} {case['from']:45s} n {case['levels']:5d} d {case['d']:5d} {a['posts']:6d} posts {a['beams']:6d} beams, {a['corners']} corners", flush=True)

@@ -269,8 +269,8 @@ fn norm3(a: V3) -> f64 {
     (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt()
 }
 
-/// The pieces of `level` round the corner nearest `center` (map units), out to `radius` of its cells (the mean distance
-/// from that corner to its neighbors; infinite: every corner and edge the level has), laid out for `solids`; posts if
+/// The pieces of `level` round the corner nearest `center` (map units), out to `radius` of its cells (the mean length
+/// of the level's edges found round it; infinite: every corner and edge the level has), laid out for `solids`; posts if
 /// `posts`, beams if `beams` (the add-on's SubstitutionPieces). A finite radius first re-roots the level's faces
 /// ([`REROOT`]), so the level's roots are placed and moved: give it a copy of its own. Corners are looked for out to
 /// `radius + 2` cells. A level with no corner near is an error (the add-on raises: the build is made again).
@@ -298,10 +298,20 @@ pub fn lay(
     let middle_place = found.places[middle];
     let scale = level.scale;
     let points: Vec<V3> = found.places.iter().map(|p| [(p[0] - middle_place[0]) / scale, (p[1] - middle_place[1]) / scale, (p[2] - middle_place[2]) / scale]).collect();
-    // Within radius of the mean step from the middle corner to its neighbors
+    // Within radius of the mean step: the mean length of every edge found, not the middle corner's to its neighbors (a
+    // girih level's corners' edges differ: from one corner's, a build's reach came some 27% further or shorter by
+    // which corner was nearest, its pieces 60% more or fewer: tests/piece_size_live.gd, 17 December 2026; a rhomb
+    // level's edges are all one length, as before)
     let width = found.width;
-    let around: Vec<f64> = found.neighbors[middle * width..(middle + 1) * width].iter().filter(|&&r| r >= 0).map(|&r| norm3(points[r as usize])).collect();
-    let step = if around.is_empty() { 1.0 } else { numpy_sum(&around) / around.len() as f64 };
+    let lengths: Vec<f64> = found
+        .edges
+        .iter()
+        .map(|e| {
+            let (a, b) = (points[e[0] as usize], points[e[1] as usize]);
+            norm3([b[0] - a[0], b[1] - a[1], b[2] - a[2]])
+        })
+        .collect();
+    let step = if lengths.is_empty() { 1.0 } else { numpy_sum(&lengths) / lengths.len() as f64 };
     let reach = radius * step;
     let inside: Vec<bool> = (0..points.len()).map(|r| r == middle || norm3(points[r]) <= reach).collect();
     let inner: Vec<usize> = (0..points.len()).filter(|&r| inside[r]).collect();
