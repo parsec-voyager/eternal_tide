@@ -8,7 +8,9 @@ extends Node
 ## drone's true height (its zoom) without a jump at the loops. At a few depths on the way the drone is held
 ## (set_frozen), looking toward the horizon, and the view saved twice: without the HUD and the text (<map>_<name>.png,
 ## the map's name, as sphere_cube_globe.png), checked not to be one flat color, and with them (<map>_<name>_hud.png), to
-## see the floor's horizon against the HUD's horizon line. Prints the frame rate of the dive and of the climb (the
+## see the floor's horizon against the HUD's horizon line; both of the floor alone, the frames hidden (a frames map's
+## pieces: held where the dive left it, the camera sometimes sat against one's faces, a flat picture of the frames, 2
+## runs of some 10 by 17 December 2026). Prints the frame rate of the dive and of the climb (the
 ## display's sync off), then SPHERE PASS or FAIL, and quits.
 
 const Args := preload("res://args.gd")
@@ -177,6 +179,11 @@ func shoot(title: String, look: float) -> void:
 	var shown := [main.readout.visible, main.hud.visible]
 	main.show_text(false)
 	main.hud.visible = false
+	# (the frames off the camera's layer just before each frame is drawn: a level's node made later in a frame
+	# starts on it)
+	var frames: Node = map.get_node_or_null("frames")
+	var hide_frames := func() -> void: _frames_layer(frames, 0)
+	RenderingServer.frame_pre_draw.connect(hide_frames)
 	for i in SETTLE:
 		await get_tree().process_frame
 	await RenderingServer.frame_post_draw
@@ -203,10 +210,22 @@ func shoot(title: String, look: float) -> void:
 		DirAccess.make_dir_recursive_absolute(out)
 		image.save_png(out.path_join("%s_%s.png" % [map.selected_name(), title]))
 		with_hud.save_png(out.path_join("%s_%s_hud.png" % [map.selected_name(), title]))
+	RenderingServer.frame_pre_draw.disconnect(hide_frames)
+	_frames_layer(frames, 1)
 	main.show_text(shown[0])
 	main.hud.visible = shown[1]
 	camera.look = looked
 	map.set_frozen(false)
+
+
+## Every piece of the frames (under the map's frames node, if it has one) on these render layers
+func _frames_layer(node: Node, layers: int) -> void:
+	if node == null:
+		return
+	for child in node.get_children():
+		if child is GeometryInstance3D:
+			child.layers = layers
+		_frames_layer(child, layers)
 
 
 func finish() -> void:
