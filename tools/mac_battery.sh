@@ -17,6 +17,11 @@
 #   faster tests/xr_loops.gd        the same at 32, twice the pilot's fastest: what breaks next
 #   yoyo   tests/xr_yoyo.gd         three dives and climbs back to the top: long frames on the way back up (YOYO
 #                                   PASS/FAIL; the batteries flew only dives till 14 December 2026)
+#   hsyoyo tests/xr_yoyo.gd         the same with the headset's frames settings (Plainer Far Arches' 14 px, its
+#                                   ceiling and reach cap: --frames-lod --pieces-most --reach-most), and the frames'
+#                                   reach share least and budget changes most in its first 10 s: the Mac's battery
+#                                   flew only the screen's, and two headset bugs of 16 December showed only there (its
+#                                   first builds at 0.30 of the reach, a build's detail for the eye's height when asked)
 #   pilot  tools/flights.sh replay  the pilot's own flights on the map (flights/quest and flights/mac, the two
 #                                   newest, the busiest 120 s of each) followed again: frames a second, and how long the floor
 #                                   and the frames were behind, beside the flight's own (tools/flight_report.py);
@@ -68,7 +73,8 @@ for map in $maps; do
            "floor --test=res://tests/xr_loops.gd --autopilot=50 --dive=3 --span=30 --quit-after --only=floor" \
            "fast --test=res://tests/xr_loops.gd --autopilot=50 --dive=16 --span=20 --quit-after --only=floor" \
            "faster --test=res://tests/xr_loops.gd --autopilot=50 --dive=32 --span=20 --quit-after --only=floor" \
-           "yoyo --test=res://tests/xr_yoyo.gd --flight-log")
+           "yoyo --test=res://tests/xr_yoyo.gd --flight-log" \
+           "hsyoyo --test=res://tests/xr_yoyo.gd --flight-log --frames-lod=14 --pieces-most=11.8 --reach-most=9.8")
   for t in $tests; do
     name=${t%% *}; args=${t#* }
     dir=$out/$map/$name
@@ -84,6 +90,24 @@ for map in $maps; do
       order) line=$(grep -E "ORDER [0-9]+ frames|ORDER (PASS|FAIL)" $log | tr '\n' ' ');;
       # (a dive and a climb back, three times: the batteries' other tests only dive, 14 December 2026)
       yoyo) line=$(grep -E "^YOYO (PASS|FAIL)" $log | tr '\n' ' ');;
+      # (and from its flight log the frames' start: a map's first builds at their device's reach, the budget settled)
+      hsyoyo) start=$(python3 - $dir/*.jsonl(N[1]) <<'PY'
+import json, re, sys
+shares, changes = [], []
+for line in open(sys.argv[1]) if len(sys.argv) > 1 else []:
+    try:
+        r = json.loads(line)
+    except ValueError:
+        continue
+    if r.get('s', 99) > 10 or 'stats' not in r:
+        continue
+    # (no "reach x" in the stats: the budget cuts nothing, the whole reach; no "changes" then either)
+    m = re.search(r'reach x([0-9.]+)', r['stats']); shares += [float(m.group(1)) if m else 1.0]
+    m = re.search(r'(\d+) changes', r['stats']); changes += [int(m.group(1)) if m else 0]
+print(f"the first 10 s: reach share least {min(shares) if shares else '-'}, budget changes most {max(changes) if changes else '-'}")
+PY
+)
+             line="$(grep -E "^YOYO (PASS|FAIL)" $log | tr '\n' ' ')| $start";;
       level) line=$(grep -E "^LEVEL (the surface|the floor|[0-9]+ frames|PASS|FAIL)" $log | tr '\n' ' ');;
       hover) line=$(grep -E "HOVER (the frames|[0-9]+ frames|PASS|FAIL)" $log | tr '\n' ' ');;
       floor) slow=$(grep -oE "XR LOOPS FLAT: .*" $log | sed -nE 's/.*the median ([0-9.]+).*/\1/p')
