@@ -346,6 +346,11 @@ changes over 1%, 2 runs over 2%, the most 6.5%):
   and draws back at the hand-over: a look change (how far out the coarse pattern goes), the user's to choose.
 - The start's built levels (the top's, before the dive) handed to near cuts or patches as the dive takes them on,
   loops 20 to 27: a build of a few loops up against what's drawn without builds.
+- The substitution floor too (17 December, the suite's floor dives): on the smooth Darb torus, a coarse level's strap
+  under the drone fills the view (the strap's color, the finer pattern over it: as drawn, in half of the dives some
+  loops, battery 31 on), and once in some 20 dives it went and came back in a frame (red to the floor's dark and back
+  two loops on, 43% of the picture; then held to the dive's end): a coarse level let go and taken back while it filled
+  the view.
 One rule for both floors: which way draws a level, when it hands over, a margin either side so it can't flip back
 and forth, and what stands in while the next one isn't there. The cells floor has none of the substitution floor's
 HOLD (a level drawn one way kept so while it strays under twice what's allowed) nor its recut budget: those first.
