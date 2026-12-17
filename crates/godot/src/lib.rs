@@ -378,10 +378,10 @@ impl INode3D for ErSurfaceMap {
         self.sub_patches = sub_patches::SubPatches::new(material_code(&looked_floor(sub_patches::SHADER)));
         self.drone = Drone::new(self.live.flight.as_ref().ok(), map.camera.unwrap_or([0.0, -3.0, 2.0]), 1.0);
         self.drone.set_host_clip_start(self.host_clip_start);
-        self.plain.whole = Some(self.surface_node(&map));
-        self.plain.near = Some(self.surface_node(&map));
+        self.plain.whole.node = Some(self.surface_node(&map));
+        self.plain.near.node = Some(self.surface_node(&map));
         // (named for a test's segments: tests/xr_gpu.gd's "plain surfaces hidden")
-        if let (Some(whole), Some(near)) = (self.plain.whole.as_mut(), self.plain.near.as_mut()) {
+        if let (Some(whole), Some(near)) = (self.plain.whole.node.as_mut(), self.plain.near.node.as_mut()) {
             whole.set_name("PlainWhole");
             near.set_name("PlainNear");
         }
@@ -408,6 +408,9 @@ impl INode3D for ErSurfaceMap {
     }
 }
 
+// (and the flight #[func]s every map class has alike: drone::flight_funcs!)
+crate::drone::flight_funcs!(ErSurfaceMap);
+
 #[godot_api]
 impl ErSurfaceMap {
     /// Free flight: the camera moved by delta (Godot's axes, map units), then a frame of dt with the controls at rest
@@ -423,14 +426,6 @@ impl ErSurfaceMap {
         self.fly_frame(&[], &BTreeMap::new(), dt);
         FLY_LAST.with(|l| l.set(FLY_CALLS.with(|c| c.get())));
         self.fly_spent = began.elapsed().as_secs_f64();
-    }
-
-    /// The controller's controls held while the panel has it (fly.gd: on as it takes the radio, off as it gives it
-    /// back): the drone flies on by the flight sticks as they were then, by the settings then, every feature control
-    /// at rest, and changes made meanwhile apply to the controls once they're given back (Drone::hold_controls())
-    #[func]
-    fn hold_controls(&mut self, on: bool) {
-        self.drone.hold_controls(on);
     }
 
     /// The drone flown for dt by the controller's raw axes and the keyboard's overrides (a control's name to its
@@ -455,17 +450,6 @@ impl ErSurfaceMap {
         GString::from(drone::flight_state("surface", &map.name, &self.drone, world, selected).as_str())
     }
 
-    /// The map made to follow a pilot's flight state (flight_state()'s, the pilot's each frame): "" if it's taken,
-    /// else what's wrong with it. In the pilot's world (entered as a loop or recenter enters one, everything built
-    /// carried through it: enter_world()), the drone held at the pilot's pose (drone::Drone::follow()), the map
-    /// selected as the pilot's is (its scaling config applied as a click applies it); from then on nothing flies the
-    /// drone here and the world changes only by the pilot's. The tick carries on as ever round it, at this host's own
-    /// settings (Floor Detail, Piece Size).
-    #[func]
-    fn follow(&mut self, state: GString) -> GString {
-        GString::from(self.follow_state(&state.to_string()).err().unwrap_or_default().as_str())
-    }
-
     /// A test's (fly.gd's --replay-fly): a followed flight flown on from here, the drone this map's to fly again from the
     /// pose and velocity followed last. Its features start over (a followed drone's are held): a step at rest first
     /// has them measure from here, as the pilot's had from the step before, or the first step at the pilot's speed
@@ -478,31 +462,6 @@ impl ErSurfaceMap {
         self.drone.set_velocity([0.0; 3]);
         self.fly_frame(&[], &BTreeMap::new(), eternal_return_core::features::STEP);
         self.drone.set_velocity(velocity);
-    }
-
-    /// The controller axis a control is mapped to (a flight stick or a feature control), -1 for none
-    #[func]
-    fn stick_axis(&self, stick: GString) -> i64 {
-        let Ok(f) = self.live.flight.as_ref() else { return -1 };
-        let name = stick.to_string();
-        stick_index(&name)
-            .and_then(|i| f.axes[i])
-            .or_else(|| f.controls.iter().find(|(n, _)| *n == name).and_then(|(_, c)| c.axis))
-            .unwrap_or(-1)
-    }
-
-    /// The camera's horizontal field of view (degrees: the scene's lens), 0 if the map has none
-    #[func]
-    fn fov(&self) -> f64 {
-        self.live.flight.as_ref().ok().and_then(|f| f.fov).unwrap_or(0.0)
-    }
-
-    /// The click read from its axis's raw position (-1 to 1) as the scene converts it: pressed past half
-    #[func]
-    fn click_pressed(&self, raw: f64) -> bool {
-        let Ok(f) = self.live.flight.as_ref() else { return false };
-        eternal_return_core::features::control_position(raw, f.click_invert, true, f.click_centered, f.click_deadzone)
-            > 0.5
     }
 
     /// The click pressed (the add-on's click()): the map selected if the view points at its surface (points_at()), its
@@ -585,7 +544,7 @@ impl ErSurfaceMap {
     /// after the floor's ordered levels, as tests/floor_order.gd holds it
     #[func]
     fn surface_priority(&self) -> i64 {
-        [self.plain.whole.as_ref(), self.plain.near.as_ref()]
+        [self.plain.whole.node.as_ref(), self.plain.near.node.as_ref()]
             .into_iter()
             .flatten()
             .filter_map(|node| node.get_material_override())
@@ -629,37 +588,11 @@ impl ErSurfaceMap {
         }
     }
 
-    /// The click's controller axis, -1 for none
-    #[func]
-    fn click_axis(&self) -> i64 {
-        self.live.flight.as_ref().ok().and_then(|f| f.click).unwrap_or(-1)
-    }
-
-    /// Whether the map came with a flight to fly (the scene's sticks and physics)
-    #[func]
-    fn has_flight(&self) -> bool {
-        self.live.flight.is_ok()
-    }
-
     /// The scene's sky (empty: the host's own): color (linear), and with a sun its direction (Godot's axes), color,
     /// whole and starts (the cosines where its disc is whole and starts), brightness, and glow strengths and widths
     #[func]
     fn sky(&self) -> VarDictionary {
         self.map.as_ref().and_then(|m| m.sky.as_ref()).map(sky_dictionary).unwrap_or_default()
-    }
-
-    /// The flight's settings as they are now (JSON: the scene's settings groups, by the add-on's names; "" for none)
-    #[func]
-    fn settings_json(&self) -> GString {
-        GString::from(
-            if self.live.settings.is_null() { String::new() } else { self.live.settings.to_string() }.as_str(),
-        )
-    }
-
-    /// The map's own settings, as exported (JSON, as settings_json()): what "reset to the map's defaults" goes back to
-    #[func]
-    fn defaults_json(&self) -> GString {
-        GString::from(self.live.defaults().map(|d| d.to_string()).unwrap_or_default().as_str())
     }
 
     /// Settings the map was exported without, at defaults (JSON, group -> property -> value: the settings schema's);
@@ -678,12 +611,6 @@ impl ErSurfaceMap {
             .map_err(|e| e.to_string())
             .and_then(|v| self.live.set(&group.to_string(), &prop.to_string(), v));
         GString::from(result.err().unwrap_or_default().as_str())
-    }
-
-    /// The HUD's settings (drone::hud_dictionary())
-    #[func]
-    fn hud(&self) -> VarDictionary {
-        self.live.flight.as_ref().map(|f| drone::hud_dictionary(f, &f.features, &self.drone)).unwrap_or_default()
     }
 
     /// What the HUD's horizon is level with (Godot's axes; zero while hidden): the map's surface below (Horizon's Mesh)
@@ -722,12 +649,6 @@ impl ErSurfaceMap {
         self.drone.horizon_down(flight, &flight.features, target, e).map_or(Vector3::ZERO, godot_axes)
     }
 
-    /// The drone's velocity (Godot's axes, drone meters a second): the HUD's velocity marker
-    #[func]
-    fn velocity(&self) -> Vector3 {
-        godot_axes(self.drone.velocity())
-    }
-
     /// How far the fog's distances reach now (world units): the scene's fog distance at the drone's scale and its
     /// lens clip (Drone::fog_distance()), so it grows and shrinks with the drone and with where the view ends, as
     /// Blender's does; 0 without fog
@@ -759,48 +680,10 @@ impl ErSurfaceMap {
         PackedFloat64Array::from(&[d[0], d[2], -d[1], size][..])
     }
 
-    /// The camera's rotation (Godot's axes): the drone's, then the camera's own on it
-    #[func]
-    fn camera_basis(&self) -> Basis {
-        self.drone.camera_basis(self.live.flight.as_ref().ok())
-    }
-
     /// The camera's height over the surface (map units)
     #[func]
     fn height(&self) -> f64 {
         self.height
-    }
-
-    /// The drone's size: map units a drone meter (its shown pose's scale), what a VR host's world scale follows so a
-    /// real meter of head movement is a meter of the drone's
-    #[func]
-    fn drone_scale(&self) -> f64 {
-        self.drone.shown().scale
-    }
-
-
-    /// The view's size: world units a meter of the viewer's (the drone's times its camera's own, the Camera
-    /// control's): the host draws the map at one over it
-
-    #[func]
-
-    fn view_scale(&self) -> f64 {
-
-        self.drone.view_scale()
-
-    }
-
-    #[func]
-    fn clip_start(&self) -> f64 {
-        self.drone.shown_clip().0
-    }
-
-    /// The host's clip start (drone meters, Godot's own: main.gd's Clip Start), in place of the scene's: its Clip Start
-    /// (Bounded's lower bound) and the clip start now and whenever the drone starts over; the clip end as it is
-    #[func]
-    fn set_clip_start(&mut self, drone_meters: f64) {
-        self.host_clip_start = (drone_meters > 0.0).then_some(drone_meters);
-        self.drone.set_host_clip_start(self.host_clip_start);
     }
 
     /// The host's Floor Detail (a share of 1, main.gd's: the panel's): each level of the floor is drawn out to that
@@ -887,11 +770,6 @@ impl ErSurfaceMap {
         self.frames_host.set_lod(pixels);
     }
 
-    #[func]
-    fn clip_end(&self) -> f64 {
-        self.drone.shown_clip().1
-    }
-
     /// Up from the camera's point below: toward the camera (Godot's axes); zero before the first tick
     #[func]
     fn up(&self) -> Vector3 {
@@ -924,7 +802,7 @@ impl ErSurfaceMap {
     fn set_floor_order(&mut self, on: bool) {
         self.sub_order = on;
         self.cells_order = on;
-        for node in [self.plain.whole.as_ref(), self.plain.near.as_ref()].into_iter().flatten() {
+        for node in [self.plain.whole.node.as_ref(), self.plain.near.node.as_ref()].into_iter().flatten() {
             if let Some(material) = node.get_material_override() {
                 material.cast::<ShaderMaterial>().set_render_priority(if on { 127 } else { 0 });
             }
@@ -1007,8 +885,8 @@ impl ErSurfaceMap {
         let hidden = if hidden == [0, 0] { String::new() } else { format!(", hidden {} far, {} not a number", hidden[0], hidden[1]) };
         let hidden = format!(
             "{hidden}, surfaces swapped {} whole {} near, tinted by {}",
-            self.plain.swaps[0],
-            self.plain.swaps[1],
+            self.plain.whole.swaps,
+            self.plain.near.swaps,
             self.tint_shown.map_or("none".to_string(), |(d, (strip, paint))| if strip { format!("{d}'s strip") } else { format!("{d}'s paint {paint}") })
         );
         GString::from(format!(
@@ -2134,7 +2012,7 @@ impl ErSurfaceMap {
                     shown.base = [0, 1, 2].map(|a| offset[a] + scale * shown.base[a]);
                     shown.scale *= scale;
                 }
-                for kept in [&mut self.plain.whole_base, &mut self.plain.near_base] {
+                for kept in [&mut self.plain.whole.shown, &mut self.plain.near.shown] {
                     if let Some(shown) = kept.as_mut() {
                         shown.base = [0, 1, 2].map(|a| offset[a] + scale * shown.base[a]);
                         shown.reach *= scale;
@@ -2147,7 +2025,7 @@ impl ErSurfaceMap {
             }
             Err(error) if carry_drone => return Err(error),
             _ => {
-                (self.plain.whole_base, self.plain.near_base, self.plain.rays) = (None, None, None);
+                (self.plain.whole.shown, self.plain.near.shown, self.plain.rays) = (None, None, None);
                 (self.view_last, self.view_before) = (None, None);
             }
         }

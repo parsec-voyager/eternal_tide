@@ -1351,16 +1351,11 @@ impl ErMandelbrot {
     }
 }
 
+// (and the flight #[func]s every map class has alike: drone::flight_funcs!)
+crate::drone::flight_funcs!(ErMandelbrot);
+
 #[godot_api]
 impl ErMandelbrot {
-    /// The controller's controls held while the panel has it (fly.gd: on as it takes the radio, off as it gives it
-    /// back): the drone flies on by the flight sticks as they were then, by the settings then, every feature control
-    /// at rest, and changes made meanwhile apply to the controls once they're given back (Drone::hold_controls())
-    #[func]
-    fn hold_controls(&mut self, on: bool) {
-        self.drone.hold_controls(on);
-    }
-
     /// The drone flown for dt by the controller's raw axes and the keyboard's overrides (ErSurfaceMap.fly_controls());
     /// a follower's never (follow())
     #[func]
@@ -1391,17 +1386,6 @@ impl ErMandelbrot {
         let mut state = drone::state_frame("mandelbrot", &self.name, &self.drone, world, selected);
         state["look"] = self.look_state();
         GString::from(state.to_string().as_str())
-    }
-
-    /// The floor made to follow a pilot's flight state (flight_state()'s, the pilot's each frame): "" if it's taken,
-    /// else what's wrong with it. In the pilot's world (the mapping, read only when it's another), the drone held at
-    /// the pilot's pose (drone::Drone::follow()), with the pilot's look and clock, so the colors at a moment are the
-    /// pilot's, and the floor selected as the pilot's is (its scaling config applied as a click applies it); from then
-    /// on nothing flies the drone here and the world never scales on its own. The references are this host's: searched
-    /// for round the point below as ever, the next orbit iterated within this host's budget.
-    #[func]
-    fn follow(&mut self, state: GString) -> GString {
-        GString::from(self.follow_state(&state.to_string()).err().unwrap_or_default().as_str())
     }
 
     /// Right before a frame is drawn (the rendering server's frame_pre_draw), once every node has moved the view's
@@ -1565,64 +1549,12 @@ impl ErMandelbrot {
         GString::from(self.selected.name(&self.name).unwrap_or_default())
     }
 
-    /// The camera's horizontal field of view (degrees: the scene's lens), 0 if none
-    #[func]
-    fn fov(&self) -> f64 {
-        self.live.flight.as_ref().ok().and_then(|f| f.fov).unwrap_or(0.0)
-    }
-
-    #[func]
-    fn click_axis(&self) -> i64 {
-        self.live.flight.as_ref().ok().and_then(|f| f.click).unwrap_or(-1)
-    }
-
-    #[func]
-    fn click_pressed(&self, raw: f64) -> bool {
-        let Ok(f) = self.live.flight.as_ref() else { return false };
-        eternal_return_core::features::control_position(raw, f.click_invert, true, f.click_centered, f.click_deadzone)
-            > 0.5
-    }
-
     /// How far the camera is over the floor (map units)
     #[func]
     fn height(&self) -> f64 {
         self.drone.shown().position[2]
     }
 
-    /// The drone's size: map units a drone meter (its shown pose's scale)
-    #[func]
-    fn drone_scale(&self) -> f64 {
-        self.drone.shown().scale
-    }
-
-
-    /// The view's size: world units a meter of the viewer's (the drone's times its camera's own, the Camera
-    /// control's): the host draws the map at one over it
-
-    #[func]
-
-    fn view_scale(&self) -> f64 {
-
-        self.drone.view_scale()
-
-    }
-
-    #[func]
-    fn clip_start(&self) -> f64 {
-        self.drone.shown_clip().0
-    }
-
-    /// The host's clip start (drone meters, Godot's own), in place of the scene's
-    #[func]
-    fn set_clip_start(&mut self, drone_meters: f64) {
-        self.host_clip_start = (drone_meters > 0.0).then_some(drone_meters);
-        self.drone.set_host_clip_start(self.host_clip_start);
-    }
-
-    #[func]
-    fn clip_end(&self) -> f64 {
-        self.drone.shown_clip().1
-    }
 
     /// The way up (Godot's axes)
     #[func]
@@ -1630,44 +1562,11 @@ impl ErMandelbrot {
         godot_axes([0.0, 0.0, 1.0])
     }
 
-    /// The controller axis a control is mapped to (a flight stick or a feature control), -1 for none
-    #[func]
-    fn stick_axis(&self, stick: GString) -> i64 {
-        let Ok(f) = self.live.flight.as_ref() else { return -1 };
-        let name = stick.to_string();
-        crate::stick_index(&name)
-            .and_then(|i| f.axes[i])
-            .or_else(|| f.controls.iter().find(|(n, _)| *n == name).and_then(|(_, c)| c.axis))
-            .unwrap_or(-1)
-    }
-
-    #[func]
-    fn has_flight(&self) -> bool {
-        self.live.flight.is_ok()
-    }
-
-    #[func]
-    fn camera_basis(&self) -> Basis {
-        self.drone.camera_basis(self.live.flight.as_ref().ok())
-    }
-
     /// The sky's color: the fog's, which the floor fades into toward its horizon
     #[func]
     fn background(&self) -> Color {
         let [r, g, b] = self.fog_color.map(|c| linear_to_srgb(c) as f32);
         Color::from_rgba(r, g, b, 1.0)
-    }
-
-    #[func]
-    fn settings_json(&self) -> GString {
-        GString::from(
-            if self.live.settings.is_null() { String::new() } else { self.live.settings.to_string() }.as_str(),
-        )
-    }
-
-    #[func]
-    fn defaults_json(&self) -> GString {
-        GString::from(self.live.defaults().map(|d| d.to_string()).unwrap_or_default().as_str())
     }
 
     #[func]
@@ -1688,11 +1587,6 @@ impl ErMandelbrot {
         GString::from(result.err().unwrap_or_default().as_str())
     }
 
-    #[func]
-    fn hud(&self) -> VarDictionary {
-        self.live.flight.as_ref().map(|f| crate::drone::hud_dictionary(f, &f.features, &self.drone)).unwrap_or_default()
-    }
-
     /// What the HUD's horizon is level with (Godot's axes; zero while hidden): the point below, else with the floor let
     /// go the drone's gravity
     #[func]
@@ -1710,12 +1604,6 @@ impl ErMandelbrot {
         let below = [p[0] + e[0], p[1] + e[1], 0.0];
         let target = self.selected.on.then_some((below, Some(below)));
         self.drone.horizon_down(flight, &flight.features, target, e).map_or(Vector3::ZERO, godot_axes)
-    }
-
-    /// The drone's velocity (Godot's axes, drone meters a second): the HUD's velocity marker
-    #[func]
-    fn velocity(&self) -> Vector3 {
-        godot_axes(self.drone.velocity())
     }
 
     /// No sky of its own: the background's color (the floor's shader fogs itself)

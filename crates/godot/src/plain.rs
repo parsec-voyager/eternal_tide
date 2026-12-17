@@ -61,26 +61,28 @@ pub(crate) struct Around<'a> {
     pub height: f64,
 }
 
-/// The two surfaces: each one's node, what it was last built for placed in the world now (None: none built yet, or
-/// lost), its builder and its build on its way to the renderer; the whole one's rays, how many times each has been
-/// swapped for a new build (the stats line: a picture's change in the frame one lands), when each was last asked for,
-/// and the whole one's builds so far (how many, their time in all and the longest, s, and of that the smooth chart's
-/// supplier giving, which every other build waits for)
+/// The two surfaces (the whole one and the near one), the whole one's rays, and the whole one's builds so far (how
+/// many, their time in all and the longest, s, and of that the smooth chart's supplier giving, which every other build
+/// waits for)
 #[derive(Default)]
 pub(crate) struct PlainSurfaces {
-    pub whole: Option<Gd<MeshInstance3D>>,
-    pub whole_base: Option<SurfaceShown>,
-    whole_builder: Option<SurfaceBuilder>,
-    whole_pending: Option<(SurfaceDone, Option<Upload>)>,
+    pub whole: PlainSurface,
+    pub near: PlainSurface,
     pub rays: Option<RaysShown>,
-    pub near: Option<Gd<MeshInstance3D>>,
-    pub near_base: Option<SurfaceShown>,
-    near_builder: Option<SurfaceBuilder>,
-    near_pending: Option<(SurfaceDone, Option<Upload>)>,
-    pub swaps: [u64; 2],
-    whole_asked: Option<std::time::Instant>,
-    near_asked: Option<std::time::Instant>,
     pub builds: (u64, f64, f64, f64),
+}
+
+/// One of the map's own surfaces: its node, what it was last built for placed in the world now (None: none built yet,
+/// or lost), its builder and its build on its way to the renderer, when it was last asked for, and how many times it
+/// has been swapped for a new build (the stats line: a picture's change in the frame one lands)
+#[derive(Default)]
+pub(crate) struct PlainSurface {
+    pub node: Option<Gd<MeshInstance3D>>,
+    pub shown: Option<SurfaceShown>,
+    builder: Option<SurfaceBuilder>,
+    pending: Option<(SurfaceDone, Option<Upload>)>,
+    asked: Option<std::time::Instant>,
+    pub swaps: u64,
 }
 
 impl PlainSurfaces {
@@ -89,130 +91,48 @@ impl PlainSurfaces {
     pub fn tick(&mut self, a: &Around) {
         // The map's own surface, built about the camera (again once it's left where it was built, or in another world),
         // pushed under every level: built on its own thread, the last one drawn till the next is in
-        if let Some(mut done) = self.whole_builder.as_mut().and_then(|b| b.finished()) {
+        if let Some(done) = self.whole.take() {
             self.builds.0 += 1;
             self.builds.1 += done.ran;
             self.builds.2 = self.builds.2.max(done.ran);
             self.builds.3 += done.asked.given;
             // Its polygons for rays at once (a click, a step of flight: they don't wait for the renderer)
-            let placed = if done.text == a.today {
-                Some(([0.0; 3], 1.0))
-            } else {
-                a.map.place(a.world, a.levels, &done.world, done.levels).ok()
-            };
-            if let Some((offset, scale)) = placed {
+            if let Some((offset, scale)) = placed_now(a, done) {
                 let base = [0, 1, 2].map(|a| offset[a] + scale * done.base[a]);
                 self.rays = Some(RaysShown { rays: done.rays.clone(), base, scale });
             }
-            let upload = done.mesh.take().map(Upload::new);
-            self.whole_pending = Some((done, upload));
         }
-        // The one built last is uploaded a surface a tick (a smooth map's is tens of thousands of triangles: whole, 13
-        // to 15 ms of a frame on this Mac), then drawn in the one before's place
-        if let Some(upload) = self.whole_pending.as_mut().and_then(|(_, upload)| upload.as_mut())
-            && upload.finished().is_none()
-        {
-            upload.step();
-        }
-        if self.whole_pending.as_ref().is_some_and(|(_, upload)| upload.as_ref().is_none_or(|u| u.finished().is_some())) {
-            let (done, upload) = self.whole_pending.take().expect("a pending surface");
-            let placed = if done.text == a.today {
-                Some(([0.0; 3], 1.0))
-            } else {
-                a.map.place(a.world, a.levels, &done.world, done.levels).ok()
-            };
-            if let (Some((offset, scale)), Some(surface)) = (placed, self.whole.as_mut()) {
-                surface.set_mesh(&upload.and_then(|u| u.finished().flatten()).unwrap_or_else(ArrayMesh::new_gd));
-                self.swaps[0] += 1;
-                let base = [0, 1, 2].map(|a| offset[a] + scale * done.base[a]);
-                self.whole_base =
-                    Some(SurfaceShown { built: done.text, base, reach: scale * done.reach, scale });
-            }
-        }
+        self.whole.upload(a);
         let clip_end = a.clip_end;
-        let stale = self.whole_base.as_ref().is_none_or(|shown| {
-            let (base, reach) = (shown.base, shown.reach);
-            let moved =
-                ((base[0] - a.camera[0]).powi(2) + (base[1] - a.camera[1]).powi(2) + (base[2] - a.camera[2]).powi(2)).sqrt();
+        let stale = self.whole.shown.as_ref().is_none_or(|shown| {
+            let moved = shown.away(a.camera);
             shown.built != a.today
                 || moved > clip_end
                 || moved.is_nan()
-                || 2.0 * clip_end > reach
-                || reach > 10.0 * SURFACE_REACH * clip_end
+                || 2.0 * clip_end > shown.reach
+                || shown.reach > 10.0 * SURFACE_REACH * clip_end
         });
-        // (not while the last build is still being uploaded: it would be asked for again; nor sooner than
-        // --surface-every=<s> after the last ask, a test's: what the builders' cores cost the rest)
-        let every = surface_every();
-        let rested = self.whole_asked.is_none_or(|at| at.elapsed().as_secs_f64() >= every);
-        if stale && self.whole_pending.is_none() && rested {
-            self.whole_asked = Some(std::time::Instant::now());
-            let builder = self.whole_builder.get_or_insert_with(SurfaceBuilder::new);
-            builder.ask(SurfaceJob {
-                map: Arc::clone(a.map),
-                world: Arc::clone(a.world),
-                text: a.text.clone(),
-                levels: a.levels,
-                base: a.camera,
-                reach: SURFACE_REACH * clip_end,
-            });
-        }
+        self.whole.ask(a, stale, SURFACE_REACH * clip_end);
         // ... and near the drone (NEAR_SURFACE), its mesh a few faces' cells, drawn whole as it comes in
         // (uploaded a surface a tick as the whole one is, then drawn: made whole as it came in, 34,000 triangles were
         // 6 ms of a Mac's frame and several times that of the headset's, and since its builds came quicker (15 December
         // 2026) the Darb sphere's climbs had three times the long frames)
-        if self.near_pending.is_none()
-            && let Some(mut done) = self.near_builder.as_mut().and_then(|b| b.finished())
-        {
-            let upload = done.mesh.take().map(Upload::new);
-            self.near_pending = Some((done, upload));
-        }
-        if let Some(upload) = self.near_pending.as_mut().and_then(|(_, upload)| upload.as_mut())
-            && upload.finished().is_none()
-        {
-            upload.step();
-        }
-        if self.near_pending.as_ref().is_some_and(|(_, upload)| upload.as_ref().is_none_or(|u| u.finished().is_some())) {
-            let (done, upload) = self.near_pending.take().expect("a pending near surface");
-            let placed = if done.text == a.today {
-                Some(([0.0; 3], 1.0))
-            } else {
-                a.map.place(a.world, a.levels, &done.world, done.levels).ok()
-            };
-            if let (Some((offset, scale)), Some(near)) = (placed, self.near.as_mut()) {
-                near.set_mesh(&upload.and_then(|u| u.finished().flatten()).unwrap_or_else(ArrayMesh::new_gd));
-                self.swaps[1] += 1;
-                let base = [0, 1, 2].map(|a| offset[a] + scale * done.base[a]);
-                self.near_base = Some(SurfaceShown { built: done.text, base, reach: scale * done.reach, scale });
-            }
-        }
+        self.near.take();
+        self.near.upload(a);
         let near_reach = NEAR_SURFACE * a.height;
         if near_reach < SURFACE_REACH * clip_end {
-            let stale = self.near_base.as_ref().is_none_or(|shown| {
-                let (base, reach) = (shown.base, shown.reach);
-                let moved =
-                    ((base[0] - a.camera[0]).powi(2) + (base[1] - a.camera[1]).powi(2) + (base[2] - a.camera[2]).powi(2)).sqrt();
+            let stale = self.near.shown.as_ref().is_none_or(|shown| {
+                let moved = shown.away(a.camera);
                 shown.built != a.today
                     || moved.is_nan()
-                    || moved > NEAR_MOVE * reach
-                    || reach.is_nan()
-                    || reach > 2.0 * near_reach
-                    || 2.0 * reach < near_reach
+                    || moved > NEAR_MOVE * shown.reach
+                    || shown.reach.is_nan()
+                    || shown.reach > 2.0 * near_reach
+                    || 2.0 * shown.reach < near_reach
             });
-            let rested = self.near_asked.is_none_or(|at| at.elapsed().as_secs_f64() >= surface_every());
-            // (not while the last one is still being uploaded, as the whole one)
-            if stale && rested && self.near_pending.is_none() {
-                self.near_asked = Some(std::time::Instant::now());
-                self.near_builder.get_or_insert_with(SurfaceBuilder::new).ask(SurfaceJob {
-                    map: Arc::clone(a.map),
-                    world: Arc::clone(a.world),
-                    text: a.text.clone(),
-                    levels: a.levels,
-                    base: a.camera,
-                    reach: near_reach,
-                });
-            }
+            self.near.ask(a, stale, near_reach);
         } else {
-            self.near_base = None;
+            self.near.shown = None;
         }
     }
 
@@ -220,31 +140,15 @@ impl PlainSurfaces {
     /// and the levels' pushes below it), in the giant level's color the drone is in (`tint`), or hidden where its
     /// place is past a float's range
     pub fn place(&mut self, camera: V3, height: f64, deepest: f64, tint: [f32; 4]) {
-        // (the last surface built, in a dive faster than its builds a hundred levels up, scaled here past a float's
-        // range: not drawn till the next is in, as Godot can't place it)
-        let placed = self.whole_base.as_ref().map(|shown| {
-            let place = [0, 1, 2].map(|a| (shown.base[a] - camera[a]) as f32);
-            (Vector3::new(place[0], place[1], place[2]), shown.scale as f32)
-        });
-        let placed = placed.filter(|(at, scale)| placeable(&[at.x, at.y, at.z, *scale]));
-        if let Some(surface) = self.whole.as_mut() {
-            surface.set_visible(placed.is_some());
-        }
-        let near_placed = self.near_base.as_ref().map(|shown| {
-            let place = [0, 1, 2].map(|a| (shown.base[a] - camera[a]) as f32);
-            (Vector3::new(place[0], place[1], place[2]), shown.scale as f32)
-        });
-        let near_placed = near_placed.filter(|(at, scale)| placeable(&[at.x, at.y, at.z, *scale]));
-        if let Some(near) = self.near.as_mut() {
-            near.set_visible(near_placed.is_some());
-        }
         // (each behind every level, and by as much as its floats may be off: see PLAIN_FLOATS; the whole one behind the
         // near one where that's drawn, NEAR_OVER)
-        let push_of = |shown: Option<&SurfaceShown>| deepest.max(shown.map_or(0.0, |shown| PLAIN_FLOATS * shown.reach / height));
-        let over = if near_placed.is_some() { NEAR_OVER } else { 0.0 };
-        let pushes = [push_of(self.whole_base.as_ref()) + over, push_of(self.near_base.as_ref())];
-        for ((node, placed), push) in [(self.whole.as_mut(), placed), (self.near.as_mut(), near_placed)].into_iter().zip(pushes) {
-            let (Some(node), Some((at, scale))) = (node, placed) else { continue };
+        let (whole_at, near_at) = (self.whole.placed(camera), self.near.placed(camera));
+        let over = if near_at.is_some() { NEAR_OVER } else { 0.0 };
+        for (surface, placed, over) in [(&mut self.whole, whole_at, over), (&mut self.near, near_at, 0.0)] {
+            let push = deepest.max(surface.shown.as_ref().map_or(0.0, |shown| PLAIN_FLOATS * shown.reach / height)) + over;
+            let Some(node) = surface.node.as_mut() else { continue };
+            node.set_visible(placed.is_some());
+            let Some((at, scale)) = placed else { continue };
             node.set_position(at);
             node.set_scale(Vector3::splat(scale));
             if let Some(material) = node.get_material_override() {
@@ -254,6 +158,74 @@ impl PlainSurfaces {
             }
         }
     }
+}
+
+impl PlainSurface {
+    /// The build its builder finished since the last tick, if one has, its mesh to be uploaded (none finishes while one
+    /// is on its way: none is asked for then)
+    fn take(&mut self) -> Option<&SurfaceDone> {
+        if self.pending.is_some() {
+            return None;
+        }
+        let mut done = self.builder.as_mut()?.finished()?;
+        let upload = done.mesh.take().map(Upload::new);
+        self.pending = Some((done, upload));
+        self.pending.as_ref().map(|(done, _)| done)
+    }
+
+    /// The build on its way uploaded a surface a tick (a smooth map's is tens of thousands of triangles: whole, 13 to 15
+    /// ms of a frame on this Mac), then drawn in the one before's place, placed in the world now
+    fn upload(&mut self, a: &Around) {
+        if let Some(upload) = self.pending.as_mut().and_then(|(_, upload)| upload.as_mut())
+            && upload.finished().is_none()
+        {
+            upload.step();
+        }
+        if !self.pending.as_ref().is_some_and(|(_, upload)| upload.as_ref().is_none_or(|u| u.finished().is_some())) {
+            return;
+        }
+        let (done, upload) = self.pending.take().expect("a pending surface");
+        if let (Some((offset, scale)), Some(node)) = (placed_now(a, &done), self.node.as_mut()) {
+            node.set_mesh(&upload.and_then(|u| u.finished().flatten()).unwrap_or_else(ArrayMesh::new_gd));
+            self.swaps += 1;
+            let base = [0, 1, 2].map(|a| offset[a] + scale * done.base[a]);
+            self.shown = Some(SurfaceShown { built: done.text, base, reach: scale * done.reach, scale });
+        }
+    }
+
+    /// Asked for again about the camera out to `reach` (map units) if it's `stale`: not while the last build is still
+    /// being uploaded (it would be asked for again), nor sooner than --surface-every=<s> after the last ask (a test's:
+    /// what the builders' cores cost the rest)
+    fn ask(&mut self, a: &Around, stale: bool, reach: f64) {
+        let rested = self.asked.is_none_or(|at| at.elapsed().as_secs_f64() >= surface_every());
+        if !(stale && rested && self.pending.is_none()) {
+            return;
+        }
+        self.asked = Some(std::time::Instant::now());
+        self.builder.get_or_insert_with(SurfaceBuilder::new).ask(SurfaceJob {
+            map: Arc::clone(a.map),
+            world: Arc::clone(a.world),
+            text: a.text.clone(),
+            levels: a.levels,
+            base: a.camera,
+            reach,
+        });
+    }
+
+    /// Where it's drawn about the camera (map units): its place and scale, None with none built or past a float's range
+    /// (the last one built, in a dive faster than its builds a hundred levels up, scaled past one: not drawn till the
+    /// next is in, as Godot can't place it)
+    fn placed(&self, camera: V3) -> Option<(Vector3, f32)> {
+        let shown = self.shown.as_ref()?;
+        let place = [0, 1, 2].map(|a| (shown.base[a] - camera[a]) as f32);
+        let scale = shown.scale as f32;
+        placeable(&[place[0], place[1], place[2], scale]).then(|| (Vector3::new(place[0], place[1], place[2]), scale))
+    }
+}
+
+/// A build's world placed in the world now: (offset, scale) of its units, None where it can't be
+fn placed_now(a: &Around, done: &SurfaceDone) -> Option<(V3, f64)> {
+    if done.text == a.today { Some(([0.0; 3], 1.0)) } else { a.map.place(a.world, a.levels, &done.world, done.levels).ok() }
 }
 
 /// The map's own surface about base: each face within the cube reach map units each way, as its lattice's cells about
@@ -309,6 +281,13 @@ pub(crate) struct SurfaceShown {
     pub base: V3,
     pub reach: f64,
     pub scale: f64,
+}
+
+impl SurfaceShown {
+    /// How far a point (the camera) is from its base (map units)
+    fn away(&self, at: V3) -> f64 {
+        ((self.base[0] - at[0]).powi(2) + (self.base[1] - at[1]).powi(2) + (self.base[2] - at[2]).powi(2)).sqrt()
+    }
 }
 
 /// The map's own surface for rays (the last one built, drawn yet or not): its polygons as built (its own units, from

@@ -154,3 +154,137 @@ impl ErFlight {
         GString::from(blend_states(&a.to_string(), &b.to_string(), t.max(0.0)).as_str())
     }
 }
+
+/// The flight #[func]s every map class has alike (ErSurfaceMap, ErSphere, ErEarth, ErFractal, ErMandelbrot, ErScene),
+/// written once as a second #[godot_api] block of the class's: each class has a `live` (map::Live), a `drone` and a
+/// `host_clip_start`, a follow_state(), and GodotDrone and godot's prelude in scope where it's called. (Six copies of
+/// each had been edited one by one: the code review of 16 December 2026.)
+macro_rules! flight_funcs {
+    ($class:ty) => {
+        #[godot_api(secondary)]
+        impl $class {
+            /// The controller's controls held while the panel has it (fly.gd: on as it takes the radio, off as it
+            /// gives it back): the drone flies on by the flight sticks as they were then, by the settings then, every
+            /// feature control at rest, and changes made meanwhile apply to the controls once they're given back
+            /// (Drone::hold_controls())
+            #[func]
+            fn hold_controls(&mut self, on: bool) {
+                self.drone.hold_controls(on);
+            }
+
+            /// The map made to follow a pilot's flight state (flight_state()'s, the pilot's each frame): "" if it's
+            /// taken, else what's wrong with it (the class's follow_state())
+            #[func]
+            fn follow(&mut self, state: GString) -> GString {
+                GString::from(self.follow_state(&state.to_string()).err().unwrap_or_default().as_str())
+            }
+
+            /// The controller axis a control is mapped to (a flight stick or a feature control), -1 for none
+            #[func]
+            fn stick_axis(&self, stick: GString) -> i64 {
+                let Ok(f) = self.live.flight.as_ref() else { return -1 };
+                let name = stick.to_string();
+                $crate::util::stick_index(&name)
+                    .and_then(|i| f.axes[i])
+                    .or_else(|| f.controls.iter().find(|(n, _)| *n == name).and_then(|(_, c)| c.axis))
+                    .unwrap_or(-1)
+            }
+
+            /// The camera's horizontal field of view (degrees: the scene's lens), 0 if the map has none
+            #[func]
+            fn fov(&self) -> f64 {
+                self.live.flight.as_ref().ok().and_then(|f| f.fov).unwrap_or(0.0)
+            }
+
+            /// The click read from its axis's raw position (-1 to 1) as the scene converts it: pressed past half
+            #[func]
+            fn click_pressed(&self, raw: f64) -> bool {
+                let Ok(f) = self.live.flight.as_ref() else { return false };
+                eternal_return_core::features::control_position(raw, f.click_invert, true, f.click_centered, f.click_deadzone)
+                    > 0.5
+            }
+
+            /// The click's controller axis, -1 for none
+            #[func]
+            fn click_axis(&self) -> i64 {
+                self.live.flight.as_ref().ok().and_then(|f| f.click).unwrap_or(-1)
+            }
+
+            /// Whether the map came with a flight to fly (the scene's sticks and physics)
+            #[func]
+            fn has_flight(&self) -> bool {
+                self.live.flight.is_ok()
+            }
+
+            /// The flight's settings as they are now (JSON: the scene's settings groups, by the add-on's names; ""
+            /// for none)
+            #[func]
+            fn settings_json(&self) -> GString {
+                GString::from(
+                    if self.live.settings.is_null() { String::new() } else { self.live.settings.to_string() }.as_str(),
+                )
+            }
+
+            /// The map's own settings, as exported (JSON, as settings_json()): what "reset to the map's defaults" goes
+            /// back to
+            #[func]
+            fn defaults_json(&self) -> GString {
+                GString::from(self.live.defaults().map(|d| d.to_string()).unwrap_or_default().as_str())
+            }
+
+            /// The HUD's settings (drone::hud_dictionary())
+            #[func]
+            fn hud(&self) -> VarDictionary {
+                self.live.flight.as_ref().map(|f| $crate::drone::hud_dictionary(f, &f.features, &self.drone)).unwrap_or_default()
+            }
+
+            /// The drone's velocity (Godot's axes, drone meters a second): the HUD's velocity marker
+            #[func]
+            fn velocity(&self) -> Vector3 {
+                $crate::drone::godot_axes(self.drone.velocity())
+            }
+
+            /// The camera's rotation (Godot's axes): the drone's, then the camera's own on it
+            #[func]
+            fn camera_basis(&self) -> Basis {
+                self.drone.camera_basis(self.live.flight.as_ref().ok())
+            }
+
+            /// The drone's size: map units a drone meter (its shown pose's scale), what a VR host's world scale follows
+            /// so a real meter of head movement is a meter of the drone's
+            #[func]
+            fn drone_scale(&self) -> f64 {
+                self.drone.shown().scale
+            }
+
+            /// The view's size: world units a meter of the viewer's (the drone's times its camera's own, the Camera
+            /// control's): the host draws the map at one over it
+            #[func]
+            fn view_scale(&self) -> f64 {
+                self.drone.view_scale()
+            }
+
+            /// The camera's clip start at the pose shown (world units)
+            #[func]
+            fn clip_start(&self) -> f64 {
+                self.drone.shown_clip().0
+            }
+
+            /// The camera's clip end at the pose shown (world units)
+            #[func]
+            fn clip_end(&self) -> f64 {
+                self.drone.shown_clip().1
+            }
+
+            /// The host's clip start (drone meters, Godot's own: main.gd's Clip Start), in place of the scene's: its
+            /// Clip Start (Bounded's lower bound) and the clip start now and whenever the drone starts over; the clip
+            /// end as it is
+            #[func]
+            fn set_clip_start(&mut self, drone_meters: f64) {
+                self.host_clip_start = (drone_meters > 0.0).then_some(drone_meters);
+                self.drone.set_host_clip_start(self.host_clip_start);
+            }
+        }
+    };
+}
+pub(crate) use flight_funcs;

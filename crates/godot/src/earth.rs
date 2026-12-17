@@ -787,16 +787,11 @@ impl ErEarth {
     }
 }
 
+// (and the flight #[func]s every map class has alike: drone::flight_funcs!)
+crate::drone::flight_funcs!(ErEarth);
+
 #[godot_api]
 impl ErEarth {
-    /// The controller's controls held while the panel has it (fly.gd: on as it takes the radio, off as it gives it
-    /// back): the drone flies on by the flight sticks as they were then, by the settings then, every feature control
-    /// at rest, and changes made meanwhile apply to the controls once they're given back (Drone::hold_controls())
-    #[func]
-    fn hold_controls(&mut self, on: bool) {
-        self.drone.hold_controls(on);
-    }
-
     /// The drone flown for dt by the controller's raw axes and the keyboard's overrides (ErSurfaceMap.fly_controls())
     #[func]
     fn fly_controls(&mut self, axes: PackedFloat64Array, keys: VarDictionary, dt: f64) {
@@ -822,15 +817,6 @@ impl ErEarth {
     fn flight_state(&self) -> GString {
         let selected = self.selected.name(&self.name);
         GString::from(drone::flight_state("earth", &self.name, &self.drone, Value::Null, selected).as_str())
-    }
-
-    /// The Earth made to follow a pilot's flight state (flight_state()'s, the pilot's each frame): "" if it's taken,
-    /// else what's wrong with it. The drone held at the pilot's pose (drone::Drone::follow()), the Earth selected as
-    /// the pilot's is (its scaling config applied as a click applies it); from then on nothing flies it here. The
-    /// tiles stream round it as ever, at this host's own Tile Error, the view's motion forgotten at a jump.
-    #[func]
-    fn follow(&mut self, state: GString) -> GString {
-        GString::from(self.follow_state(&state.to_string()).err().unwrap_or_default().as_str())
     }
 
     /// A test's (fly.gd's --replay-fly): a followed flight flown on from here, as the surface maps' take_flight(): the
@@ -879,64 +865,12 @@ impl ErEarth {
         GString::from(self.selected.name(&self.name).unwrap_or_default())
     }
 
-    /// The camera's horizontal field of view (degrees: the scene's lens), 0 if none
-    #[func]
-    fn fov(&self) -> f64 {
-        self.live.flight.as_ref().ok().and_then(|f| f.fov).unwrap_or(0.0)
-    }
-
-    #[func]
-    fn click_axis(&self) -> i64 {
-        self.live.flight.as_ref().ok().and_then(|f| f.click).unwrap_or(-1)
-    }
-
-    #[func]
-    fn click_pressed(&self, raw: f64) -> bool {
-        let Ok(f) = self.live.flight.as_ref() else { return false };
-        eternal_return_core::features::control_position(raw, f.click_invert, true, f.click_centered, f.click_deadzone)
-            > 0.5
-    }
-
     /// How far the camera is over the valley level (meters): what auto scale measures
     #[func]
     fn height(&self) -> f64 {
         self.ground.base_height(self.drone.shown().position)
     }
 
-    /// The drone's size: meters a drone meter (its shown pose's scale)
-    #[func]
-    fn drone_scale(&self) -> f64 {
-        self.drone.shown().scale
-    }
-
-
-    /// The view's size: world units a meter of the viewer's (the drone's times its camera's own, the Camera
-    /// control's): the host draws the map at one over it
-
-    #[func]
-
-    fn view_scale(&self) -> f64 {
-
-        self.drone.view_scale()
-
-    }
-
-    #[func]
-    fn clip_start(&self) -> f64 {
-        self.drone.shown_clip().0
-    }
-
-    /// The host's clip start (drone meters, Godot's own), in place of the scene's
-    #[func]
-    fn set_clip_start(&mut self, drone_meters: f64) {
-        self.host_clip_start = (drone_meters > 0.0).then_some(drone_meters);
-        self.drone.set_host_clip_start(self.host_clip_start);
-    }
-
-    #[func]
-    fn clip_end(&self) -> f64 {
-        self.drone.shown_clip().1
-    }
 
     /// The way up at the camera (Godot's axes)
     #[func]
@@ -944,43 +878,10 @@ impl ErEarth {
         godot_axes(up_and_height(self.drone.shown().position).0)
     }
 
-    /// The controller axis a control is mapped to (a flight stick or a feature control), -1 for none
-    #[func]
-    fn stick_axis(&self, stick: GString) -> i64 {
-        let Ok(f) = self.live.flight.as_ref() else { return -1 };
-        let name = stick.to_string();
-        crate::stick_index(&name)
-            .and_then(|i| f.axes[i])
-            .or_else(|| f.controls.iter().find(|(n, _)| *n == name).and_then(|(_, c)| c.axis))
-            .unwrap_or(-1)
-    }
-
-    #[func]
-    fn has_flight(&self) -> bool {
-        self.live.flight.is_ok()
-    }
-
-    #[func]
-    fn camera_basis(&self) -> Basis {
-        self.drone.camera_basis(self.live.flight.as_ref().ok())
-    }
-
     /// The sky's color where there's no air to see (space)
     #[func]
     fn background(&self) -> Color {
         Color::from_rgba(0.0, 0.0, 0.0, 1.0)
-    }
-
-    #[func]
-    fn settings_json(&self) -> GString {
-        GString::from(
-            if self.live.settings.is_null() { String::new() } else { self.live.settings.to_string() }.as_str(),
-        )
-    }
-
-    #[func]
-    fn defaults_json(&self) -> GString {
-        GString::from(self.live.defaults().map(|d| d.to_string()).unwrap_or_default().as_str())
     }
 
     #[func]
@@ -998,11 +899,6 @@ impl ErEarth {
             .and_then(|v| self.live.set(&group.to_string(), &prop.to_string(), v));
         self.apply_earth();
         GString::from(result.err().unwrap_or_default().as_str())
-    }
-
-    #[func]
-    fn hud(&self) -> VarDictionary {
-        self.live.flight.as_ref().map(|f| crate::drone::hud_dictionary(f, &f.features, &self.drone)).unwrap_or_default()
     }
 
     /// What the HUD's horizon is level with (Godot's axes; zero while hidden): straight down, else with the Earth let go
@@ -1071,12 +967,6 @@ impl ErEarth {
         let below = sub(at, times(up, self.ground.base_height(at)));
         let target = self.selected.on.then_some(([0.0; 3], Some(below)));
         self.drone.horizon_down(flight, &flight.features, target, e).map_or(Vector3::ZERO, godot_axes)
-    }
-
-    /// The drone's velocity (Godot's axes, drone meters a second): the HUD's velocity marker
-    #[func]
-    fn velocity(&self) -> Vector3 {
-        godot_axes(self.drone.velocity())
     }
 
     /// The Earth's sky for main.gd: its air's color, and that it's the Earth's (drawn by earth_sky.gdshader from the
