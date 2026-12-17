@@ -197,20 +197,20 @@ which went to the builder's thread that day. Seen again, the flight's log says w
 A broad read-only review (two agents, the host and the engine; each finding checked against the code). Fixed at once:
 72976e4, 63ce292 (an empty parent rung's error, the headset's first builds' reach, a build's eye at landing, the giant
 sweep, BelowAt's scale and test, the flight log's sums). Left, in this order:
-- Test gaps: the Mac battery never flies the headset's frames settings (add a line with `--frames-lod=14
-  --pieces-most=11.8 --reach-most=9.8`); nothing checks a map's first second (built reach, budget changes <= 1) or the
-  device's ceiling (print `most` and `reach_most` in the stats); cut_rung_placed == cut_rung_keeping == cut_rung, and
-  Kept::identity across rebase and re-root, in an engine test; q_grow == q_grow_anew for both rules and across
-  GROWN's clear; first_of_each_face and edges_once tested directly; floor_order.gd asserting the supertiles'
+- Test gaps (done since: the Mac battery's hsyoyo, the headset's frames settings and their start, ca2822d; q_grow
+  against its working out and finish()'s buckets against distinct(), af43e25): the device's ceiling at a map's first
+  load (print `most` and `reach_most` in the stats for quest_battery to check); cut_rung_placed == cut_rung_keeping ==
+  cut_rung, and Kept::identity across rebase and re-root, in an engine test; floor_order.gd asserting the supertiles'
   priorities rise with push; Piece Size changed live.
 - Stale and misplaced comments: frames.rs, lib.rs and sphere.rs still describe Detail, Most Pieces and Whole Frame
   Levels for the frames (frames.rs 3-5, 1059-61, 1073, 1117-20, 1751, 1776-80, 1803-06; lib.rs 323-29, 907-11,
   925-27, 968-71; sphere.rs 753-54, 1591-92; ui_layout.json 555); docs on the wrong item (frames.rs 952, 1031, 1221;
   lib.rs 925, 1149; sphere.rs 1597, 1628; main.gd 60); engine: near.rs 145 (rows/keys), packed_corners' "group",
   numbers.rs 16 (Relaxed), lib.rs's module list.
-- Dead code: Frames::built, ErSphere.detail/set_detail, sphere.rs tile_pass(); engine: faces.rs uv_float (use it at its
-  four inline copies), keep.rs exact_offset (the python binding re-implements it); engine test-only pub functions
-  behind #[cfg(test)]; test switches --lit and --surface-every.
+- Dead code (Frames::built, ErSphere's Detail and tile_pass() out since, 4b63186): engine: faces.rs uv_float (use it
+  at its four inline copies), keep.rs exact_offset (the python binding re-implements it); engine test-only pub
+  functions behind #[cfg(test)]; test switches --lit (the old light, a GPU comparison's) and --surface-every (its
+  removal frees plain.rs's ask times too) only if nothing will measure with them again.
 - Duplicated logic: the frames' host settings in lib.rs and sphere.rs (one frames::HostSettings and
   Frames::stats_text(): today's three commits each edited both); ~22 flight #[func]s in six map classes (a macro);
   plain.rs's whole and near surfaces (one PlainSurface twice); p LAMBDA^d - root three ways (below_at, keep.rs,
