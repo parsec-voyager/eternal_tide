@@ -242,6 +242,9 @@ pub struct ErSurfaceMap {
     patches: patches::Patches,
     /// A substitution map's (sub_patches.rs)
     sub_patches: sub_patches::SubPatches,
+    /// The cells floor's levels drawn from the nearest out (render_priority by rank, as SubPatches::order's): off till
+    /// it's measured in the headset (a test's set_floor_order(true): tests/xr_gpu.gd's "floor ordered")
+    cells_order: bool,
     patched: std::collections::BTreeSet<i64>,
     /// Finished builds in the order they finished, their meshes being uploaded, till they're handed to the floor
     uploads: std::collections::VecDeque<Pending>,
@@ -319,6 +322,7 @@ impl INode3D for ErSurfaceMap {
             built_from: BTreeMap::new(),
             patches: Default::default(),
             sub_patches: Default::default(),
+            cells_order: false,
             patched: Default::default(),
             uploads: Default::default(),
             nodes: BTreeMap::new(),
@@ -904,6 +908,7 @@ impl ErSurfaceMap {
     #[func]
     fn set_floor_order(&mut self, on: bool) {
         self.sub_patches.order = on;
+        self.cells_order = on;
         for node in [self.plain.whole.as_ref(), self.plain.near.as_ref()].into_iter().flatten() {
             if let Some(material) = node.get_material_override() {
                 material.cast::<ShaderMaterial>().set_render_priority(if on { 127 } else { 0 });
@@ -1669,6 +1674,9 @@ impl ErSurfaceMap {
             push.insert(*d, rank as f64 * step);
         }
         let deepest = (order.len() as f64 * step).max(PLAIN_BEHIND);
+        // (and each one's draw order where the cells floor's is ordered: 1 up from the finest, as SubPatches::order's)
+        let priority: BTreeMap<i64, i32> =
+            if self.cells_order { order.iter().enumerate().map(|(k, d)| (*d, (1 + k as i32).min(126))).collect() } else { BTreeMap::new() };
         let shown: Vec<i64> = done.places.iter().map(|(d, _, _)| *d).filter(|d| !self.patched.contains(d)).collect();
         for (d, node) in self.nodes.iter_mut() {
             if !shown.contains(d) {
@@ -1728,6 +1736,7 @@ impl ErSurfaceMap {
                 near_levels.iter().map(|&(d, face)| patches::PlacedNear { d, face, push: push.get(&d).copied().unwrap_or(0.0) }).collect();
             let part = std::time::Instant::now();
             let mut patches = std::mem::take(&mut self.patches);
+            patches.rank = priority.clone();
             patches.place(&mut self.base_mut(), &map, &placed);
             // (a level's node is made when it's first cut, with the built levels' material)
             let (shader, floor) = (self.shader.clone().expect("made at ready"), map.colors.floor);
@@ -1785,6 +1794,9 @@ impl ErSurfaceMap {
                 node.set_scale(Vector3::splat(scale));
                 node.set_visible(true);
                 set_push(node, push.get(d).copied().unwrap_or(0.0));
+                if let Some(material) = node.get_material_override() {
+                    patches::ordered(&mut material.cast::<ShaderMaterial>(), priority.get(d).copied().unwrap_or(0));
+                }
             }
         }
         // The map's own surface, under them all: the giant level's color the drone is in, else the floor's

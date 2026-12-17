@@ -71,6 +71,13 @@ void fragment() {
 }
 ";
 
+/// A material's render_priority set where it isn't already (Patches::rank)
+pub(crate) fn ordered(material: &mut Gd<ShaderMaterial>, priority: i32) {
+    if material.get_render_priority() != priority {
+        material.set_render_priority(priority);
+    }
+}
+
 /// A level drawn as a patch this frame: which patch (its face's sides, its radius in cells), where (the patch's own
 /// units to the map's, from the camera), its push and the share of its colors it shows
 pub struct Placed {
@@ -152,6 +159,9 @@ fn clipped(code: &str) -> String {
 
 #[derive(Default)]
 pub struct Patches {
+    /// Each level's draw order this tick where the cells floor's is ordered (render_priority, 1 up from the finest:
+    /// lib.rs's, a test's set_floor_order() for now; empty: none, every one 0)
+    pub rank: BTreeMap<i64, i32>,
     /// How many coarse levels were cut this tick (near())
     cuts: usize,
     /// Every cut so far: how many, the time they took (s), the polygons they made
@@ -376,7 +386,9 @@ impl Patches {
                 kept.fresh = false;
             }
             if let Some(material) = node.get_material_override() {
-                material.cast::<ShaderMaterial>().set_shader_parameter("push", &level.push.to_variant());
+                let mut material = material.cast::<ShaderMaterial>();
+                material.set_shader_parameter("push", &level.push.to_variant());
+                ordered(&mut material, self.rank.get(&level.d).copied().unwrap_or(0));
             }
             let (foot, scale) = kept.placed;
             let at = [0, 1, 2].map(|a| (foot[a] - camera[a]) as f32);
@@ -465,6 +477,7 @@ impl Patches {
             if drawn.push != now.push || drawn.d.is_none() {
                 material.set_shader_parameter("push", &level.push.to_variant());
             }
+            ordered(&mut material, self.rank.get(&level.d).copied().unwrap_or(0));
             if drawn.shown != now.shown || drawn.d.is_none() {
                 material.set_shader_parameter("shown", &level.shown.to_variant());
             }
