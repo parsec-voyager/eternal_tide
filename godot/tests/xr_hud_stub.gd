@@ -81,7 +81,14 @@ func run() -> void:
 	for argument in OS.get_cmdline_user_args():
 		if argument.begins_with("--sticks="):
 			xr.sticks = Array(argument.trim_prefix("--sticks=").split(",")).map(func(x): return float(x))
+	# (the run's own folder, godot_test.sh's --out=, where OUT isn't set: from the regression suite, with neither, the
+	# picture was saved into the project's folder, 16 December 2026)
 	var out := OS.get_environment("OUT")
+	for argument in OS.get_cmdline_user_args():
+		if out == "" and argument.begins_with("--out="):
+			out = argument.trim_prefix("--out=")
+	if out == "":
+		out = OS.get_user_data_dir()
 	var size := Vector2i(roundi(2.0 * xr.SCREEN_SIDE * xr.SCREEN_PPD), roundi((xr.SCREEN_UP + xr.SCREEN_DOWN) * xr.SCREEN_PPD))
 	var whole := Image.create(size.x, size.y, false, Image.FORMAT_RGBA8)
 	whole.fill(Color.BLACK)
