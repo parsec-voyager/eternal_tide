@@ -746,10 +746,8 @@ pub struct ErSphere {
     low_lens: Option<(f64, f64, Vector3)>,
     /// A test's: the drone held where it is, so the same view is drawn every frame
     frozen: bool,
-    /// The 3D frames (None: a map without them), and the host's Detail (a share of 1: each level of them built out to
-    /// that share of its cells)
+    /// The 3D frames (None: a map without them)
     frames: Option<SphereFrames>,
-    detail: f64,
     /// The host's Pieces Most (thousands of pieces at Detail 100%, 0 none): the frames' budget; and the pixels a coarser
     /// solid of theirs may be off by (Plainer Far Arches, a test's --frames-lod; 0: in full)
     pieces_most: f64,
@@ -859,7 +857,6 @@ impl INode3D for ErSphere {
             low_lens: None,
             frozen: false,
             frames: None,
-            detail: 1.0,
             pieces_most: 0.0,
             piece_px: crate::PIECE_PX,
             reach_most: f64::INFINITY,
@@ -1587,12 +1584,6 @@ impl ErSphere {
     #[func]
     fn set_skip_ahead(&mut self, _on: bool) {}
 
-    /// The host's Detail (a share of 1, main.gd's: the panel's): each level of the frames built out to that share of its
-    /// cells (the floor's shader draws every level it sees)
-    #[func]
-    fn set_detail(&mut self, share: f64) {
-        self.detail = if share.is_finite() { share.clamp(0.05, 1.0) } else { 1.0 };
-    }
 
     /// The host's Pieces Most, in thousands: the frames' instanced pieces drawn at most at Detail 100%
     /// (ErSurfaceMap.set_pieces_most()'s). 0: no limit.
@@ -1760,11 +1751,6 @@ impl ErSphere {
     #[func]
     fn set_tile_pass(&mut self, on: bool) {
         self.tile_pass = on;
-    }
-
-    #[func]
-    fn tile_pass(&self) -> bool {
-        self.tile_pass
     }
 
     /// A test's: the drone straight down toward the sphere, 2^octaves times nearer it and as many times smaller

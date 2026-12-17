@@ -1027,7 +1027,6 @@ pub struct Frames {
     builder: Option<LevelBuilder>,
     pub shown: usize,
     pub pieces: usize,
-    pub built: usize,
     /// A substitution map's builds that found no corner near the drone (asked again, as the add-on's are)
     /// The instanced levels wanted this tick with nothing built yet (pieces_text()'s "unbuilt")
     pub unbuilt: usize,
@@ -1365,7 +1364,6 @@ impl Frames {
             builder: None,
             shown: 0,
             pieces: 0,
-            built: 0,
             unbuilt: 0,
             behind: 0,
             ran_mean: 0.05,
@@ -1682,7 +1680,6 @@ impl Frames {
                             key: made.key,
                         });
                         slot.failed = None;
-                        self.built += 1;
                     }
                     Err(error) => {
                         godot_warn!("{}: frames level {} failed: {error}", self.host, done.level);
@@ -1921,7 +1918,6 @@ impl Frames {
                 Some(due::Level { level, size: size(level), early: early.get(&level).copied(), first_radius, built })
             })
             .collect();
-        self.built = 0;
         // The builds due, the most worth first (the engine's rule, the add-on's). In a dive, the levels with nothing
         // built come before the rest, the one wanted nearest the moment a build asked now lands first: by the
         // engine's rule a level's worth is its share of the view now, so the coarsest wanted one came first, and in a
