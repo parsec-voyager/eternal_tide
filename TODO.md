@@ -218,14 +218,16 @@ sweep, BelowAt's scale and test, the flight log's sums). Left, in this order:
   925-27, 968-71; sphere.rs 753-54, 1591-92; ui_layout.json 555); docs on the wrong item (frames.rs 952, 1031, 1221;
   lib.rs 925, 1149; sphere.rs 1597, 1628; main.gd 60); engine: near.rs 145 (rows/keys), packed_corners' "group",
   numbers.rs 16 (Relaxed), lib.rs's module list.
-- Dead code (Frames::built, ErSphere's Detail and tile_pass() out since, 4b63186): engine: faces.rs uv_float (use it
-  at its four inline copies), keep.rs exact_offset (the python binding re-implements it); engine test-only pub
-  functions behind #[cfg(test)]; test switches --lit (the old light, a GPU comparison's) and --surface-every (its
+- Dead code (Frames::built, ErSphere's Detail and tile_pass() out since, 4b63186; uv_float on keep::Frames at its
+  copies and exact_offset gone, a8d07c9): engine test-only pub functions behind #[cfg(test)] (only those used by the
+  crate's own unit tests: crates/engine/tests/ use the public API from outside); test switches --lit (the old light, a GPU comparison's) and --surface-every (its
   removal frees plain.rs's ask times too) only if nothing will measure with them again.
 - Duplicated logic: the frames' host settings in lib.rs and sphere.rs (one frames::HostSettings and
   Frames::stats_text(): today's three commits each edited both); ~22 flight #[func]s in six map classes (a macro);
   plain.rs's whole and near surfaces (one PlainSurface twice); p LAMBDA^d - root three ways (below_at, keep.rs,
-  rule_giants: one on grown_less, quicker for keep_near too); fit_face and local_stray's ring sampling.
+  rule_giants: one on grown_less, quicker for keep_near too); fit_face and local_stray's ring sampling (one
+  RungFace::rings(at, reach): the far ring and the half ring turned half a step). (frames.rs's three `under &&
+  grounded` stay: two are inside a slot's mutable borrow, where a method on self can't be called.)
 - Splits (where a part holds its own state): frames.rs to frames/{solids, map, sphere_worlds, builder, giants,
   layout} (Frames::tick stays whole, ~35 locals; its budget a Budget::update()); lib.rs: warmer.rs, util.rs,
   built_levels.rs, a second #[godot_api] block for readouts and tests; sphere.rs: globe, passes; engine smooth.rs to
