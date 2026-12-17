@@ -1,0 +1,518 @@
+//! A smooth chart's points exactly: the [`Number`]s the exact questions are asked in (fractions, unreduced ones, and
+//! Q(sqrt 5)'s), the trees' exact leaves, and a face's point and frame at exact (u, v). Out of smooth.rs (the code
+//! review's split of 16 December 2026), moved as it was.
+
+use super::*;
+
+/// A number the exact questions are asked in: a fraction, or `a + b sqrt 5` (a Penrose or girih point of a face).
+pub trait Number: Clone {
+    fn of(r: &RBig) -> Self;
+    fn plus(&self, y: &Self) -> Self;
+    fn minus(&self, y: &Self) -> Self;
+    fn times(&self, k: &RBig) -> Self;
+    fn product(&self, y: &Self) -> Self;
+    fn less(&self, y: &Self) -> bool;
+    /// How many halvings its denominator holds at most
+    fn den_bits(&self) -> usize;
+    /// A patch's point at (s, t): in whole numbers over one denominator, brought to lowest terms once at the end
+    /// (as fractions, each of a quartic's few hundred products and sums was brought to lowest terms: with numbers
+    /// of a thousand digits that was most of an exact point, and more than the Python took)
+    fn value(patch: &ExactPatch, n: usize, s: &Self, t: &Self) -> [Self; 3];
+}
+
+/// (p, q) with x = p / q, q > 0.
+fn parts(x: &RBig) -> (IBig, IBig) {
+    (x.numerator().clone(), IBig::from(x.denominator().clone()))
+}
+
+/// p^a q^(n - 1 - a) for a = 0 .. n - 1: the powers of p / q over one denominator, q^(n - 1).
+fn level_powers<T: Clone>(p: &T, q: &IBig, n: usize, one: T, times: impl Fn(&T, &T) -> T, scale: impl Fn(&T, &IBig) -> T) -> Vec<T> {
+    let mut ps = vec![one];
+    let mut qs = vec![IBig::ONE];
+    for k in 1..n {
+        ps.push(times(&ps[k - 1], p));
+        qs.push(&qs[k - 1] * q);
+    }
+    (0..n).map(|a| scale(&ps[a], &qs[n - 1 - a])).collect()
+}
+
+impl Number for RBig {
+    fn of(r: &RBig) -> RBig {
+        r.clone()
+    }
+    fn plus(&self, y: &RBig) -> RBig {
+        self + y
+    }
+    fn minus(&self, y: &RBig) -> RBig {
+        self - y
+    }
+    fn times(&self, k: &RBig) -> RBig {
+        self * k
+    }
+    fn product(&self, y: &RBig) -> RBig {
+        self * y
+    }
+    fn less(&self, y: &RBig) -> bool {
+        self < y
+    }
+    fn den_bits(&self) -> usize {
+        self.denominator().bit_len()
+    }
+    fn value(patch: &ExactPatch, n: usize, s: &RBig, t: &RBig) -> [RBig; 3] {
+        let ((ps, qs), (pt, qt)) = (parts(s), parts(t));
+        let sp = level_powers(&ps, &qs, n, IBig::ONE, |a, b| a * b, |a, k| a * k);
+        let tp = level_powers(&pt, &qt, n, IBig::ONE, |a, b| a * b, |a, k| a * k);
+        let mut total = [IBig::ZERO, IBig::ZERO, IBig::ZERO];
+        for a in 0..n {
+            for b in 0..n {
+                let cell = &patch.c[(a * n + b) * 3..(a * n + b) * 3 + 3];
+                if cell.iter().all(|c| *c == IBig::ZERO) {
+                    continue;
+                }
+                let power = &sp[a] * &tp[b];
+                for k in 0..3 {
+                    total[k] += &power * &cell[k];
+                }
+            }
+        }
+        let under = RBig::from(&patch.d * qs.pow(n - 1) * qt.pow(n - 1));
+        total.map(|x| RBig::from(x) / &under)
+    }
+}
+
+/// Fractions never brought to lowest terms (dashu's Relaxed): a point wanted only as a float of its difference from
+/// another, a plain surface's corner deep down (below.rs's offset_at()). In lowest terms each corner's last division
+/// and its difference from the anchor were GCDs of numbers hundreds of digits long: the two surface builders 97% of
+/// a core each in a fast dive on the smooth Darb torus, 15 December 2026, beside the frames' builder on the
+/// headset's three cores. The same value, so the same float.
+impl Number for Relaxed {
+    fn of(r: &RBig) -> Relaxed {
+        r.clone().relax()
+    }
+    fn plus(&self, y: &Relaxed) -> Relaxed {
+        self + y
+    }
+    fn minus(&self, y: &Relaxed) -> Relaxed {
+        self - y
+    }
+    fn times(&self, k: &RBig) -> Relaxed {
+        self * k.clone().relax()
+    }
+    fn product(&self, y: &Relaxed) -> Relaxed {
+        self * y
+    }
+    fn less(&self, y: &Relaxed) -> bool {
+        self < y
+    }
+    fn den_bits(&self) -> usize {
+        self.denominator().bit_len()
+    }
+    fn value(patch: &ExactPatch, n: usize, s: &Relaxed, t: &Relaxed) -> [Relaxed; 3] {
+        let part = |x: &Relaxed| (x.numerator().clone(), IBig::from(x.denominator().clone()));
+        let ((ps, qs), (pt, qt)) = (part(s), part(t));
+        let sp = level_powers(&ps, &qs, n, IBig::ONE, |a, b| a * b, |a, k| a * k);
+        let tp = level_powers(&pt, &qt, n, IBig::ONE, |a, b| a * b, |a, k| a * k);
+        let mut total = [IBig::ZERO, IBig::ZERO, IBig::ZERO];
+        for a in 0..n {
+            for b in 0..n {
+                let cell = &patch.c[(a * n + b) * 3..(a * n + b) * 3 + 3];
+                if cell.iter().all(|c| *c == IBig::ZERO) {
+                    continue;
+                }
+                let power = &sp[a] * &tp[b];
+                for k in 0..3 {
+                    total[k] += &power * &cell[k];
+                }
+            }
+        }
+        let under = &patch.d * qs.pow(n - 1) * qt.pow(n - 1);
+        let (sign, under) = (under.signum(), under.unsigned_abs());
+        total.map(|x| Relaxed::from_parts(x * &sign, under.clone()))
+    }
+}
+
+/// a + b sqrt 5 in whole numbers over one denominator: ((A, B), q) with x = (A + B sqrt 5) / q.
+fn q5_parts(x: &Q5) -> ((IBig, IBig), IBig) {
+    let ((pa, qa), (pb, qb)) = (parts(&x.a), parts(&x.b));
+    ((&pa * &qb, &pb * &qa), qa * qb)
+}
+
+/// The sign of `a + b sqrt 5`, exactly.
+fn q5_sign(x: &Q5) -> i8 {
+    let zero = RBig::ZERO;
+    if x.a >= zero && x.b >= zero {
+        return if x.a == zero && x.b == zero { 0 } else { 1 };
+    }
+    if x.a <= zero && x.b <= zero {
+        return -1;
+    }
+    // Opposite signs: whichever of a^2 and 5 b^2 is bigger wins
+    let big = &x.a * &x.a - RBig::from(5) * &x.b * &x.b;
+    if big > zero {
+        if x.a > zero { 1 } else { -1 }
+    } else if big < zero {
+        if x.b > zero { 1 } else { -1 }
+    } else {
+        0
+    }
+}
+
+impl Number for Q5 {
+    fn of(r: &RBig) -> Q5 {
+        Q5::new(r.clone(), RBig::ZERO)
+    }
+    fn plus(&self, y: &Q5) -> Q5 {
+        self.add(y)
+    }
+    fn minus(&self, y: &Q5) -> Q5 {
+        self.sub(y)
+    }
+    fn times(&self, k: &RBig) -> Q5 {
+        self.scale(k)
+    }
+    fn product(&self, y: &Q5) -> Q5 {
+        self.mul(y)
+    }
+    fn less(&self, y: &Q5) -> bool {
+        q5_sign(&self.sub(y)) < 0
+    }
+    fn den_bits(&self) -> usize {
+        self.a.denominator().bit_len().max(self.b.denominator().bit_len())
+    }
+    fn value(patch: &ExactPatch, n: usize, s: &Q5, t: &Q5) -> [Q5; 3] {
+        // In Z[sqrt 5]: (A, B) (C, D) = (A C + 5 B D, A D + B C)
+        type Pair = (IBig, IBig);
+        let times = |x: &Pair, y: &Pair| -> Pair { (&x.0 * &y.0 + IBig::from(5) * &x.1 * &y.1, &x.0 * &y.1 + &x.1 * &y.0) };
+        let scale = |x: &Pair, k: &IBig| -> Pair { (&x.0 * k, &x.1 * k) };
+        let ((ps, qs), (pt, qt)) = (q5_parts(s), q5_parts(t));
+        let one: Pair = (IBig::ONE, IBig::ZERO);
+        let sp = level_powers(&ps, &qs, n, one.clone(), times, scale);
+        let tp = level_powers(&pt, &qt, n, one, times, scale);
+        let mut total = [(IBig::ZERO, IBig::ZERO), (IBig::ZERO, IBig::ZERO), (IBig::ZERO, IBig::ZERO)];
+        for a in 0..n {
+            for b in 0..n {
+                let cell = &patch.c[(a * n + b) * 3..(a * n + b) * 3 + 3];
+                if cell.iter().all(|c| *c == IBig::ZERO) {
+                    continue;
+                }
+                let power = times(&sp[a], &tp[b]);
+                for k in 0..3 {
+                    total[k].0 += &power.0 * &cell[k];
+                    total[k].1 += &power.1 * &cell[k];
+                }
+            }
+        }
+        let under = RBig::from(&patch.d * qs.pow(n - 1) * qt.pow(n - 1));
+        total.map(|(a, b)| Q5::new(RBig::from(a) / &under, RBig::from(b) / &under))
+    }
+}
+
+pub(super) fn whole(x: i64) -> RBig {
+    RBig::from(x)
+}
+
+pub(super) fn half() -> RBig {
+    RBig::from_parts(IBig::ONE, dashu::integer::UBig::from(2u8))
+}
+
+impl Kind {
+    /// The corners' places as whole numbers.
+    fn corners_whole(self) -> &'static [(i64, i64)] {
+        match self {
+            Kind::Quad => &[(0, 0), (1, 0), (1, 1), (0, 1)],
+            Kind::Triangle => &[(0, 0), (1, 0), (0, 1)],
+        }
+    }
+
+    /// Whether the face holds the exact point (s, t) of its parameters.
+    pub(super) fn holds<N: Number>(self, s: &N, t: &N) -> bool {
+        let (zero, one) = (N::of(&RBig::ZERO), N::of(&RBig::ONE));
+        match self {
+            Kind::Quad => !(s.less(&zero) || t.less(&zero) || one.less(s) || one.less(t)),
+            Kind::Triangle => !(s.less(&zero) || t.less(&zero) || one.less(&s.plus(t))),
+        }
+    }
+
+    /// [`Kind::child`] for exact numbers.
+    fn child_exactly<N: Number>(self, s: &N, t: &N) -> usize {
+        let half = N::of(&half());
+        match self {
+            Kind::Quad => [[0, 3], [1, 2]][!s.less(&half) as usize][!t.less(&half) as usize],
+            Kind::Triangle => {
+                if !s.less(&half) {
+                    1
+                } else if !t.less(&half) {
+                    2
+                } else if s.plus(t).less(&half) {
+                    0
+                } else {
+                    3
+                }
+            }
+        }
+    }
+}
+
+/// The affine map from a face's parameters to those of the face beyond its side k, whose side j that is: ((L, a
+/// 2 x 2), t), q = L p + t, exactly. The two joined as the regular lattice joins them: a quad's neighbor the square
+/// beside it, a triangle's the triangle completing a parallelogram; a triangle beside a quad stands on its side, as
+/// far out as the quad's other side is in.
+fn side_map(here: Kind, k: usize, there: Kind, j: usize) -> ([[RBig; 2]; 2], [RBig; 2]) {
+    let corners = |kind: Kind| -> Vec<[RBig; 2]> { kind.corners_whole().iter().map(|&(a, b)| [whole(a), whole(b)]).collect() };
+    let (p, g) = (corners(here), corners(there));
+    let (m, n) = (p.len(), g.len());
+    let (a, b) = (&p[k], &p[(k + 1) % m]);
+    let half = half();
+    let out: [RBig; 2] = if m == 4 {
+        let before = &p[(k + m - 1) % m];
+        [&a[0] - &before[0], &a[1] - &before[1]]
+    } else {
+        let third = &p[(k + 2) % m];
+        [(&a[0] + &b[0]) * &half - &third[0], (&a[1] + &b[1]) * &half - &third[1]]
+    };
+    let far: [RBig; 2] = if n == 4 { [&a[0] + &out[0], &a[1] + &out[1]] } else { [(&a[0] + &b[0]) * &half + &out[0], (&a[1] + &b[1]) * &half + &out[1]] };
+    // Columns: the side back (a - b) and out to the far corner (far - b), here; their images there
+    let (f00, f10, f01, f11) = (&a[0] - &b[0], &a[1] - &b[1], &far[0] - &b[0], &far[1] - &b[1]);
+    let (g0, g1, g2) = (&g[j], &g[(j + 1) % n], &g[(j + 2) % n]);
+    let (h00, h10, h01, h11) = (&g1[0] - &g0[0], &g1[1] - &g0[1], &g2[0] - &g0[0], &g2[1] - &g0[1]);
+    let det = &f00 * &f11 - &f01 * &f10;
+    let (i00, i01, i10, i11) = (&f11 / &det, -&f01 / &det, -&f10 / &det, &f00 / &det);
+    let l = [[&h00 * &i00 + &h01 * &i10, &h00 * &i01 + &h01 * &i11], [&h10 * &i00 + &h11 * &i10, &h10 * &i01 + &h11 * &i11]];
+    let t = [&g0[0] - &l[0][0] * &b[0] - &l[0][1] * &b[1], &g0[1] - &l[1][0] * &b[0] - &l[1][1] * &b[1]];
+    (l, t)
+}
+
+/// A leaf of an exact tree where a walk found it: its patch, and where it is in the face's parameters (its own
+/// s = sign (u - u0) / size).
+#[derive(Debug, Clone)]
+pub struct ExactLeaf {
+    pub patch: Arc<ExactPatch>,
+    pub u0: RBig,
+    pub v0: RBig,
+    pub size: RBig,
+    pub sign: i64,
+}
+
+impl ExactLeaf {
+    /// The face's exact (u, v) in the leaf's own parameters.
+    pub(super) fn local<N: Number>(&self, u: &N, v: &N) -> (N, N) {
+        let scale = whole(self.sign) / &self.size;
+        (u.minus(&N::of(&self.u0)).times(&scale), v.minus(&N::of(&self.v0)).times(&scale))
+    }
+}
+
+/// A patch's point at exact (s, t).
+pub(super) fn exact_value<N: Number>(patch: &ExactPatch, n: usize, s: &N, t: &N) -> [N; 3] {
+    N::value(patch, n, s, t)
+}
+
+impl Smooth {
+    // ----- what the exact questions are given -----
+
+    fn patch_fits(&self, d: &IBig, c: &[IBig]) -> Result<(), Stop> {
+        if *d == IBig::ZERO || c.len() != self.order * self.order * 3 {
+            return bad("an exact patch that doesn't fit the chart's order");
+        }
+        Ok(())
+    }
+
+    /// A regular face's patch exactly: its coefficients times d.
+    pub fn set_patch(&self, face: usize, d: IBig, c: Vec<IBig>) -> Result<(), Stop> {
+        self.patch_fits(&d, &c)?;
+        if face >= self.len() {
+            return bad("no such face");
+        }
+        self.trees.write().unwrap().exact_patches.insert(face, Arc::new(ExactPatch { d, c }));
+        Ok(())
+    }
+
+    /// What's at a node of an irregular face's exact tree: its patch (its coefficients times d) if it's a regular
+    /// piece; else, where there are no borders, its corner that's an extraordinary vertex and the vertex's limit
+    /// point, if it has one.
+    pub fn set_node(&self, face: usize, path: &[u8], leaf: Option<(IBig, Vec<IBig>)>, corner: Option<(usize, [RBig; 3])>) -> Result<(), Stop> {
+        if face >= self.len() || path.iter().any(|&c| c >= 4) || corner.as_ref().is_some_and(|(k, _)| *k >= self.kinds[face].corners().len()) {
+            return bad("no such face, child or corner");
+        }
+        let node = match leaf {
+            Some((d, c)) => {
+                self.patch_fits(&d, &c)?;
+                ExactNode::Leaf(Arc::new(ExactPatch { d, c }))
+            }
+            None => ExactNode::Split(corner),
+        };
+        self.trees.write().unwrap().exact.insert((face, path.to_vec()), node);
+        Ok(())
+    }
+
+    /// By a border: the limit point of a corner of a node of a face's exact tree.
+    pub fn set_corner(&self, face: usize, path: &[u8], corner: usize, point: [RBig; 3]) -> Result<(), Stop> {
+        if face >= self.len() || corner >= self.kinds[face].corners().len() {
+            return bad("no such face or corner");
+        }
+        self.trees.write().unwrap().exact_corners.insert((face, path.to_vec(), corner), point);
+        Ok(())
+    }
+
+    // ----- the exact questions -----
+
+    /// [`Smooth::relocated`] exactly: face f's point (u, v) as (the face it's on, its u and v there).
+    pub fn relocated_exactly<N: Number>(&self, face: usize, u: &N, v: &N) -> Result<(usize, N, N), Stop> {
+        let (mut f, mut u, mut v) = (face, u.clone(), v.clone());
+        let zero = N::of(&RBig::ZERO);
+        for _ in 0..=MOST_HOPS {
+            let kind = self.kinds[f];
+            if kind.holds(&u, &v) {
+                return Ok((f, u, v));
+            }
+            let p = kind.corners_whole();
+            let m = p.len();
+            let (mu, mv) = (whole(p.iter().map(|c| c.0).sum::<i64>()) / whole(m as i64), whole(p.iter().map(|c| c.1).sum::<i64>()) / whole(m as i64));
+            // The side the way from the middle leaves by: the least room / toward
+            let mut best: Option<(usize, N, RBig)> = None;
+            for k in 0..m {
+                let (a, b) = (p[k], p[(k + 1) % m]);
+                let (n0, n1) = (whole(b.1 - a.1), whole(a.0 - b.0));
+                let toward = u.minus(&N::of(&mu)).times(&n0).plus(&v.minus(&N::of(&mv)).times(&n1));
+                if !zero.less(&toward) {
+                    continue;
+                }
+                let room = &n0 * (whole(a.0) - &mu) + &n1 * (whole(a.1) - &mv);
+                if best.as_ref().is_none_or(|(_, most, least)| most.times(&room).less(&toward.times(least))) {
+                    best = Some((k, toward, room));
+                }
+            }
+            let Some((k, _, _)) = best else { return bad(format!("face {f}: a point off it past no side")) };
+            let g = self.sides.beyond[f][k];
+            if g < 0 {
+                break;
+            }
+            let j = self.sides.beyond_side[f][k];
+            if j < 0 || j as usize >= self.kinds[g as usize].corners().len() {
+                return bad(format!("face {f}: no side of the face beyond its side {k}"));
+            }
+            let (l, t) = side_map(kind, k, self.kinds[g as usize], j as usize);
+            let moved = (u.times(&l[0][0]).plus(&v.times(&l[0][1])).plus(&N::of(&t[0])), u.times(&l[1][0]).plus(&v.times(&l[1][1])).plus(&N::of(&t[1])));
+            (u, v) = moved;
+            f = g as usize;
+        }
+        bad(format!("face {f}: a point past its sides too far to place"))
+    }
+
+    /// An irregular face's point at exact (u, v): the leaf it's in, or its point if it's an extraordinary vertex's.
+    pub(super) fn exact_at<N: Number>(&self, face: usize, u: &N, v: &N) -> Result<(Option<ExactLeaf>, Option<[RBig; 3]>), Stop> {
+        let kind = self.kinds[face];
+        if !kind.holds(u, v) {
+            // Off the face, the walk toward an extraordinary corner beside it never ends
+            return bad(format!("face {face}: a point that is off it"));
+        }
+        // A split puts a vertex at every multiple of its pieces' size: by a border a point a whole number over 2^k
+        // is a corner by k levels down or in a regular piece before; any other may walk along a border for ever
+        let deepest = if self.border { u.den_bits().max(v.den_bits()) + 64 } else { EXACT_DEPTH };
+        let same = |a: &N, b: &N| !a.less(b) && !b.less(a);
+        let (two, children) = (whole(2), kind.children());
+        let (mut path, mut s, mut t) = (Vec::new(), u.clone(), v.clone());
+        let (mut u0, mut v0, mut size, mut sign) = (RBig::ZERO, RBig::ZERO, RBig::ONE, 1i64);
+        while path.len() < deepest {
+            let node = self.trees.read().unwrap().exact.get(&(face, path.clone())).cloned().ok_or_else(|| Stop::Need(Need::Node(face, path.clone())))?;
+            match node {
+                ExactNode::Leaf(patch) => return Ok((Some(ExactLeaf { patch, u0, v0, size, sign }), None)),
+                ExactNode::Split(corner) => {
+                    if self.border {
+                        for (k, &(cs, ct)) in kind.corners_whole().iter().enumerate() {
+                            if same(&s, &N::of(&whole(cs))) && same(&t, &N::of(&whole(ct))) {
+                                let point = self.trees.read().unwrap().exact_corners.get(&(face, path.clone(), k)).cloned();
+                                return Ok((None, Some(point.ok_or(Stop::Need(Need::Corner(face, path, k)))?)));
+                            }
+                        }
+                    } else if let Some((k, point)) = corner {
+                        let (cs, ct) = kind.corners_whole()[k];
+                        if same(&s, &N::of(&whole(cs))) && same(&t, &N::of(&whole(ct))) {
+                            return Ok((None, Some(point)));
+                        }
+                    }
+                }
+            }
+            let c = kind.child_exactly(&s, &t);
+            let ((ou, ov), turn) = children[c];
+            let (ou, ov, turn) = (whole(ou as i64), whole(ov as i64), whole(turn as i64));
+            s = s.times(&two).minus(&N::of(&ou)).times(&turn);
+            t = t.times(&two).minus(&N::of(&ov)).times(&turn);
+            let step = whole(sign) * &size / &two;
+            u0 += &step * &ou;
+            v0 += &step * &ov;
+            size /= &two;
+            sign *= turn_sign(&turn);
+            path.push(c as u8);
+        }
+        if self.border {
+            return bad(format!("face {face}: no exact point there: near a border between quads and triangles, only at halves, quarters, ... of the face"));
+        }
+        bad(format!("face {face}: no leaf within {EXACT_DEPTH} levels"))
+    }
+
+    fn exact_patch(&self, face: usize) -> Result<Arc<ExactPatch>, Stop> {
+        self.trees.read().unwrap().exact_patches.get(&face).cloned().ok_or(Stop::Need(Need::Patch(face)))
+    }
+
+    /// Face f's point at exact (u, v), in fractions or in Q(sqrt 5): past its sides, the surface's there.
+    pub fn exact_point<N: Number>(&self, face: usize, u: &N, v: &N) -> Result<[N; 3], Stop> {
+        if face >= self.len() {
+            return bad(format!("face {face} of {}", self.len()));
+        }
+        let (f, u, v) = self.relocated_exactly(face, u, v)?;
+        if self.regular[f] {
+            return Ok(exact_value(&*self.exact_patch(f)?, self.order, &u, &v));
+        }
+        match self.exact_at(f, &u, &v)? {
+            (Some(leaf), _) => {
+                let (s, t) = leaf.local(&u, &v);
+                Ok(exact_value(&leaf.patch, self.order, &s, &t))
+            }
+            (None, Some(point)) => Ok(point.map(|c| N::of(&c))),
+            (None, None) => bad("an exact walk that found nothing"),
+        }
+    }
+}
+
+impl Smooth {
+    /// Face f's Jacobian's columns at its point (I, J) of a level of M cells across, and its mixed second derivative
+    /// there (the add-on's SubdivisionChart.frame(); a flat chart's is [`crate::chart::Bilinear::frame`]): how a step
+    /// of its parameters moves its point. Right at an extraordinary vertex there is no such thing (the surface's
+    /// parameters pinch there: a piece deep by it has columns of any size): its are the leaf's beside it, half a
+    /// step of the level in toward the face's middle, carried to the vertex. What a level's cells are sized by
+    /// where the drone is, and the drone is over a face's corner as often as not.
+    pub fn frame(&self, face: usize, i: &IBig, j: &IBig, m: &IBig) -> Result<(V3, V3, V3), Stop> {
+        if face >= self.len() || *m <= IBig::ZERO {
+            return bad(format!("face {face} of {}, or a level of no cells", self.len()));
+        }
+        let (u, v) = (RBig::from(i.clone()) / RBig::from(m.clone()), RBig::from(j.clone()) / RBig::from(m.clone()));
+        let float_at = |u: &RBig, v: &RBig| -> Result<(V3, V3, V3), Stop> {
+            let d = self.evaluate(&[face as i64], &[to_float(u)], &[to_float(v)], &[(1, 0), (0, 1), (1, 1)], None)?;
+            Ok(([d[0][0], d[0][1], d[0][2]], [d[1][0], d[1][1], d[1][2]], [d[2][0], d[2][1], d[2][2]]))
+        };
+        if self.regular[face] {
+            return float_at(&u, &v);
+        }
+        let h = RBig::ONE / RBig::from(m.clone());
+        let (mut leaf, _point) = self.exact_at(face, &u, &v)?;
+        if leaf.is_none() {
+            let middle = match self.kinds[face] {
+                Kind::Quad => half(),
+                Kind::Triangle => RBig::ONE / whole(3),
+            };
+            let inward = |x: &RBig| if *x < middle { x + &h * half() } else { x - &h * half() };
+            leaf = self.exact_at(face, &inward(&u), &inward(&v))?.0;
+        }
+        let Some(leaf) = leaf else {
+            let fit = self.difference_fit(face, &u, &v, &h)?;
+            let scale = crate::numbers::int_float(m);
+            return Ok((fit[0], fit[1], fit[3].map(|x| x * scale)));
+        };
+        let n = self.order;
+        let s0 = self.exact_point(face, &u, &v)?;
+        let (e, _c) = leaf.expansion(n, &u, &v, &h, &s0, [0.0, 0.0])?;
+        let at = |a: usize, b: usize| [0, 1, 2].map(|x| e[(a * n + b) * 3 + x]);
+        let scale = crate::numbers::int_float(m);
+        Ok((at(1, 0), at(0, 1), at(1, 1).map(|x| x * scale)))
+    }
+}

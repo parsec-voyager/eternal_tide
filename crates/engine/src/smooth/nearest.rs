@@ -1,0 +1,577 @@
+//! The point of a face nearest a point, in a level's steps (Smooth::nearest()): Newton's steps on the face's
+//! expansion, held to its sides. Out of smooth.rs (the code review's split of 16 December 2026), moved as it was.
+
+use super::*;
+
+/// A face's sides in level-N steps from its point (I, J): each as (a point on it, its direction, the range of the
+/// parameter along it), in the order walks number them (a quad's v = 0, u = 1, v = 1, u = 0; a triangle's v = 0,
+/// u + v = 1, u = 0), and the box: lo_u, hi_u, lo_v, hi_v (a triangle's hi_u, hi_v its long side's room, N - I - J).
+type Side = ([f64; 2], [f64; 2], f64, f64);
+
+fn sides_in_steps(kind: Kind, i: &IBig, j: &IBig, n: &IBig) -> (Vec<Side>, [f64; 4]) {
+    let (lo_u, lo_v) = (-int_float(i), -int_float(j));
+    match kind {
+        Kind::Quad => {
+            let (hi_u, hi_v) = (int_float(&(n - i)), int_float(&(n - j)));
+            (
+                vec![([0.0, lo_v], [1.0, 0.0], lo_u, hi_u), ([hi_u, 0.0], [0.0, 1.0], lo_v, hi_v), ([0.0, hi_v], [1.0, 0.0], lo_u, hi_u), ([lo_u, 0.0], [0.0, 1.0], lo_v, hi_v)],
+                [lo_u, hi_u, lo_v, hi_v],
+            )
+        }
+        Kind::Triangle => {
+            let room = int_float(&(n - i - j));
+            (
+                vec![([0.0, lo_v], [1.0, 0.0], lo_u, room - lo_v), ([0.0, room], [1.0, -1.0], lo_u, room - lo_v), ([lo_u, 0.0], [0.0, 1.0], lo_v, room - lo_u)],
+                [lo_u, room, lo_v, room],
+            )
+        }
+    }
+}
+
+/// Offsets d (steps) onto the face.
+fn clip_steps(kind: Kind, d: [f64; 2], limits: [f64; 4]) -> [f64; 2] {
+    let [lo_u, hi_u, lo_v, hi_v] = limits;
+    let mut d = [d[0].max(lo_u).min(hi_u), d[1].max(lo_v).min(hi_v)];
+    if kind == Kind::Triangle && d[0] + d[1] > hi_u {
+        let over = d[0] + d[1] - hi_u;
+        d = [(d[0] - over / 2.0).max(lo_u), (d[1] - over / 2.0).max(lo_v)];
+        let over = d[0] + d[1] - hi_u;
+        if over > 0.0 {
+            d = if d[0] - lo_u > d[1] - lo_v { [d[0] - over, d[1]] } else { [d[0], d[1] - over] };
+        }
+    }
+    d
+}
+
+/// Which sides offsets d (steps) is past, the furthest first. With a gradient (the step's derivatives of half the
+/// distance squared to the target: the target nearer across a side if they point out), the sides d sits on with the
+/// surface still nearer across them; without, by d alone (ju, jv: units a step).
+fn past_sides_of(kind: Kind, d: [f64; 2], limits: [f64; 4], gradient: Option<[f64; 2]>, units: [f64; 2], slack: f64) -> Vec<usize> {
+    let [lo_u, hi_u, lo_v, hi_v] = limits;
+    let mut past: Vec<(usize, f64)> = Vec::new();
+    match (kind, gradient) {
+        (Kind::Quad, None) => {
+            let values = [(lo_v - d[1]) * units[1], (d[0] - hi_u) * units[0], (d[1] - hi_v) * units[1], (lo_u - d[0]) * units[0]];
+            past.extend(values.iter().enumerate().filter(|(_, x)| **x > 0.0).map(|(s, x)| (s, *x)));
+        }
+        (Kind::Triangle, None) => {
+            let values = [(lo_v - d[1]) * units[1], (d[0] + d[1] - hi_u) * units[0].min(units[1]), (lo_u - d[0]) * units[0]];
+            past.extend(values.iter().enumerate().filter(|(_, x)| **x > 0.0).map(|(s, x)| (s, *x)));
+        }
+        (Kind::Quad, Some([gu, gv])) => {
+            if d[1] <= lo_v && gv > 0.0 {
+                past.push((0, gv));
+            }
+            if d[0] >= hi_u && gu < 0.0 {
+                past.push((1, -gu));
+            }
+            if d[1] >= hi_v && gv < 0.0 {
+                past.push((2, -gv));
+            }
+            if d[0] <= lo_u && gu > 0.0 {
+                past.push((3, gu));
+            }
+        }
+        (Kind::Triangle, Some([gu, gv])) => {
+            if d[1] <= lo_v && gv > 0.0 {
+                past.push((0, gv));
+            }
+            // (on the long side to within rounding: clipped onto it, d's two parts add up to its room or a last
+            // bit less)
+            // (slack: what d's own rounding is worth, where it comes of float parameters: steps)
+            if d[0] + d[1] >= hi_u - (ON_LONG_SIDE * hi_u.abs().max(1.0)).max(slack) && gu + gv < 0.0 {
+                past.push((1, -(gu + gv)));
+            }
+            if d[0] <= lo_u && gu > 0.0 {
+                past.push((2, gu));
+            }
+        }
+    }
+    past.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+    past.into_iter().map(|(s, _)| s).collect()
+}
+
+fn dot3(a: V3, b: V3) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+impl Smooth {
+    fn newton_error(error: patch::BadShape) -> Stop {
+        Stop::Bad(error.0)
+    }
+
+    /// The leaf an irregular face's lattice point (U, V) is in; right at an extraordinary vertex, the one half a
+    /// step h in toward the face's middle (its patch stands in for the vertex's expansion, which there isn't).
+    fn leaf_near(&self, face: usize, u: &RBig, v: &RBig, h: &RBig) -> Result<Option<ExactLeaf>, Stop> {
+        if let (Some(leaf), _) = self.exact_at(face, u, v)? {
+            return Ok(Some(leaf));
+        }
+        let (mu, mv) = self.kinds[face].middle();
+        let inward = |x: &RBig, m: f64| -> Result<RBig, Stop> { Ok(if *x < of_float(m)? { x + h / whole(2) } else { x - h / whole(2) }) };
+        Ok(self.exact_at(face, &inward(u, mu)?, &inward(v, mv)?)?.0)
+    }
+
+    /// An irregular face's expansion in steps of h about its lattice point (U, V) (its exact point s0), from the patch
+    /// the point d steps further is in: (E, c) with the point d' steps out c + sum E[a][b] d'^a d'^b. The expansion
+    /// depends on the patch alone, not on where in it d is: worked out only for a patch not in known (by its path in
+    /// the tree; None, the one by an extraordinary vertex), and added to it. A deep point below on an irregular face
+    /// took 130 us, most of it the base's exact point and the same expansion again every Newton round. The lattice
+    /// point is also given as whole numbers (I, J, N): U = I / N, V = J / N, h = 1 / N.
+    #[allow(clippy::too_many_arguments)]
+    fn steps_expansion(
+        &self,
+        face: usize,
+        (u, v, h): (&RBig, &RBig, &RBig),
+        (i, j, n): (&IBig, &IBig, &IBig),
+        s0: &[RBig; 3],
+        d: [f64; 2],
+        known: &mut Expansions,
+    ) -> Result<(Vec<f64>, V3), Stop> {
+        let kind = self.kinds[face];
+        // Down the tree toward the point d steps out, while the nodes are bigger than a quarter step: a node's own
+        // parameters of it are A + B d, kept as whole numbers over N (A = (a_s, a_t) / N, B = b / N): each level
+        // a shift and a subtraction, and the two middles' offsets in steps two divisions to the nearest float, where
+        // fractions took a gcd at each of their operations (with vertex_fix a search by an extraordinary vertex
+        // walks down here some hundreds of times, through as many levels as the level's bits: 400 levels deep a
+        // walk down took some milliseconds). The same floats as the fractions' to the bit: a quotient is the exact
+        // one's nearest float however it's written
+        let (mut path, mut a_s, mut a_t, mut b) = (Vec::new(), i.clone(), j.clone(), IBig::ONE);
+        let four_n = IBig::from(4) * n;
+        let leaf = loop {
+            if let Some(patch) = self.exact_leaf(face, &path)? {
+                break Some(patch);
+            }
+            let positive = b > IBig::ZERO;
+            let size = if positive { b.clone() } else { -b.clone() };
+            if size > four_n {
+                // (A node under h / 4 with a child that isn't regular: the point is taken as by an extraordinary
+                // vertex, whichever child it's in)
+                let mut all = true;
+                for c in 0..4u8 {
+                    let mut down = path.clone();
+                    down.push(c);
+                    all &= self.exact_leaf(face, &down)?.is_some();
+                }
+                if !all {
+                    break None;
+                }
+            }
+            let sign = if positive { 1.0 } else { -1.0 };
+            // (the middle's offset in steps: (1/2 - A) / B = (N - 2 a) / 2b; + 0.0, a zero's sign as a fraction's)
+            let twice_b = &b << 1;
+            let middle = |a: &IBig| quotient(&(n - (a << 1)), &twice_b) + 0.0;
+            let (ds, dt) = (sign * (d[0] - middle(&a_s)), sign * (d[1] - middle(&a_t)));
+            let c = match kind {
+                Kind::Quad => match (ds >= 0.0, dt >= 0.0) {
+                    (true, true) => 2,
+                    (true, false) => 1,
+                    (false, true) => 3,
+                    (false, false) => 0,
+                },
+                Kind::Triangle => {
+                    if ds >= 0.0 {
+                        1
+                    } else if dt >= 0.0 {
+                        2
+                    } else if ds + dt < -quotient(n, &(&size << 1)) {
+                        0
+                    } else {
+                        3
+                    }
+                }
+            };
+            let ((ou, ov), turn) = kind.children()[c];
+            let turn = IBig::from(turn as i64);
+            (a_s, a_t, b) = (&turn * ((&a_s << 1) - IBig::from(ou as i64) * n), &turn * ((&a_t << 1) - IBig::from(ov as i64) * n), &turn * (&b << 1));
+            path.push(c as u8);
+        };
+        let key = leaf.as_ref().map(|_| path.clone());
+        if let Some((_, found)) = known.iter().find(|(path, _)| *path == key) {
+            return Ok(found.clone());
+        }
+        let leaf = match leaf {
+            // (the leaf's place in its face, exactly: only for a patch not worked out yet)
+            Some(patch) => {
+                let mut place = ExactPlace::root();
+                for &c in &path {
+                    let ((ou, ov), turn) = kind.children()[c as usize];
+                    place = place.child(&whole(ou as i64), &whole(ov as i64), &whole(turn as i64));
+                }
+                Some(place.leaf(patch))
+            }
+            None => self.leaf_near(face, u, v, h)?,
+        };
+        // (No regular piece there at all, by a border: an expansion fitted to exact points, not this module's)
+        let Some(leaf) = leaf else { return Err(Stop::NotHere) };
+        let found = leaf.expansion(self.order, u, v, h, s0, [0.0, 0.0])?;
+        known.push((key, found.clone()));
+        Ok(found)
+    }
+
+    /// A point's place and Jacobian in its face (not past its sides), as a walk's Newton steps want them.
+    fn point_frame(&self, face: usize, u: f64, v: f64, depth: usize) -> Result<(V3, V3, V3), Stop> {
+        let mut found = [[0.0; 3]; 3];
+        let depth = if self.border { depth } else { FLOAT_DEPTH };
+        self.at(face, u, v, &[(0, 0), (1, 0), (0, 1)], depth, &mut found)?;
+        Ok((found[0], found[1], found[2]))
+    }
+
+    /// Face f's point nearest r (units from its point (I, J) of a level of N cells across): Newton's steps on the
+    /// patch's expansion there, then, if that's past the face's sides, the best point along the sides it's past. An
+    /// irregular face's patch is piecewise: from the surface itself in the face's parameters where the level's steps
+    /// are big enough for floats to tell apart (N < 2^40), else on the leaf the point is in, in steps.
+    pub fn nearest(&self, face: usize, i: &IBig, j: &IBig, n: &IBig, r: V3) -> Result<Nearest, Stop> {
+        if face >= self.len() || *n <= IBig::ZERO {
+            return bad("a face the chart hasn't, or a level of no cells");
+        }
+        let (kind, order) = (self.kinds[face], self.order);
+        let (u, v, h) = (RBig::from(i.clone()) / RBig::from(n.clone()), RBig::from(j.clone()) / RBig::from(n.clone()), RBig::ONE / RBig::from(n.clone()));
+        let (sides, limits) = sides_in_steps(kind, i, j, n);
+        if self.regular[face] {
+            let size = order * order * 3;
+            let mut e = shifted(&self.patches[face * size..(face + 1) * size], order, to_float(&u), to_float(&v));
+            let inverse = to_float(&h);
+            for a in 0..order {
+                for b in 0..order {
+                    let k = if a + b > 0 { inverse.powf((a + b) as f64 - 1.0) } else { 0.0 };
+                    for x in 0..3 {
+                        e[(a * order + b) * 3 + x] *= k;
+                    }
+                }
+            }
+            let free = patch::newton(&e, order, r, [0.0, 0.0]).map_err(Self::newton_error)?;
+            let mut d = free;
+            let length = |x: V3| dot3(x, x).sqrt();
+            let units = [length([e[order * 3], e[order * 3 + 1], e[order * 3 + 2]]), length([e[3], e[4], e[5]])];
+            let past = past_sides_of(kind, d, limits, None, units, 0.0);
+            if !past.is_empty() {
+                let mut best: Option<([f64; 2], f64)> = None;
+                for (origin, direction, low, high) in &sides {
+                    if !(origin[0].is_finite() && origin[1].is_finite() && low.is_finite() && high.is_finite()) {
+                        continue;
+                    }
+                    let along = ((free[0] - origin[0]) * direction[0] + (free[1] - origin[1]) * direction[1]) / (direction[0] * direction[0] + direction[1] * direction[1]);
+                    let t = patch::side_newton(&e, order, r, *origin, *direction, *low, *high, along.max(*low).min(*high)).map_err(Self::newton_error)?;
+                    let candidate = [origin[0] + t * direction[0], origin[1] + t * direction[1]];
+                    let at = patch::evaluate(&e, order, candidate, 0, 0).map_err(Self::newton_error)?;
+                    let square = (at[0] - r[0]).powi(2) + (at[1] - r[1]).powi(2) + (at[2] - r[2]).powi(2);
+                    if square.is_finite() && best.is_none_or(|(_, least)| square < least) {
+                        best = Some((candidate, square));
+                    }
+                }
+                if let Some((candidate, _)) = best {
+                    d = candidate;
+                }
+            }
+            let place = patch::evaluate(&e, order, d, 0, 0).map_err(Self::newton_error)?;
+            return Ok(Nearest { d, free, past, place });
+        }
+        // By a border, the float walks as deep as the level's steps need: half the level's bits and some
+        let depth = BORDER_DEPTH.min(COARSE_DEPTH.max(n.bit_len() / 2 + 12));
+        // (vertex_fix: the floats' stand-in for the surface is good to 3e-5 of a height at 2^33 cells across a face, 7e-4
+        // at 2^37 and 1e-2 at 2^39, by a corner or 2e-2 of the face from one, where the exact leaves' answer is right:
+        // the exact search from CORNER_BITS, wherever the base is in the face. Up to 2^40 the floats' search is still
+        // made first, and the exact one starts from its point: the exact search alone goes a leaf at a time, and from
+        // a base millions of cells off (a search of every face's start, a host's last foot) it ended far short)
+        let floats = n.bit_len() <= 40;
+        let shallow = n.bit_len() <= if self.vertex_fix { CORNER_BITS } else { 40 };
+        let (uf, vf, count) = (to_float(&u), to_float(&v), int_float(n));
+        let mut d = [0.0, 0.0];
+        let mut uv = [uf, vf];
+        let mut base = [0.0; 3];
+        if floats {
+            base = self.point_frame(face, uf, vf, depth)?.0;
+            let target = [base[0] + r[0] / count, base[1] + r[1] / count, base[2] + r[2] / count];
+            let mut best: Option<(f64, [f64; 2])> = None;
+            // Where the face's point is by one of its corners (an extraordinary vertex of the chart is at one: the surface
+            // there goes as a power of the distance from it, its derivatives at the corner itself a stand-in), a start more:
+            // of points a level's cell off it, then three, nine, ... cells, into the face, the one nearest the target.
+            // From the corner itself or from the face's middle, Newton's 24 steps didn't reach a target a few cells off it
+            // (the smooth Darb torus over a vertex, depth 15 and down: the point below was the vertex, 7 units off, with the
+            // drone on the surface a few cells from it: held still above a floor it was in)
+            let corners: &[(f64, f64)] = match kind {
+                Kind::Quad => &[(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)],
+                Kind::Triangle => &[(0.0, 0.0), (1.0, 0.0), (0.0, 1.0)],
+            };
+            let corner = corners.iter().copied().min_by(|a, b| ((uf - a.0).abs() + (vf - a.1).abs()).total_cmp(&((uf - b.0).abs() + (vf - b.1).abs()))).unwrap();
+            let mut starts: Vec<(bool, (f64, f64))> = vec![(true, (uf, vf))];
+            if self.vertex_fix && (uf - corner.0).abs() + (vf - corner.1).abs() < 1e-2 {
+                let (du, dv) = (if corner.0 < 0.5 { 1.0 } else { -1.0 }, if corner.1 < 0.5 { 1.0 } else { -1.0 });
+                let mut nearest_start: Option<(f64, (f64, f64))> = None;
+                // (out to a hundredth of the face: the window this start is tried in)
+                let mut cells = 1.0;
+                while cells <= 1e-2 * count {
+                    for (a, b) in [(1.0, 1.0), (1.0, 0.0), (0.0, 1.0)] {
+                        let (cs, ct) = kind.clamp(corner.0 + du * a * cells / count, corner.1 + dv * b * cells / count);
+                        let x = self.point_frame(face, cs, ct, depth)?.0;
+                        let square = (x[0] - target[0]).powi(2) + (x[1] - target[1]).powi(2) + (x[2] - target[2]).powi(2);
+                        if square.is_finite() && nearest_start.is_none_or(|(least, _)| square < least) {
+                            nearest_start = Some((square, (cs, ct)));
+                        }
+                    }
+                    cells *= 3.0;
+                }
+                if let Some((_, start)) = nearest_start {
+                    starts.push((false, start));
+                }
+            }
+            starts.push((false, kind.middle()));
+            for (first, start) in starts {
+                let (mut s, mut t) = kind.clamp(start.0, start.1);
+                for _ in 0..24 {
+                    let (x, ju, jv) = self.point_frame(face, s, t, depth)?;
+                    let e = [x[0] - target[0], x[1] - target[1], x[2] - target[2]];
+                    let (g11, g12, g22) = (dot3(ju, ju), dot3(ju, jv), dot3(jv, jv));
+                    let (c1, c2) = (dot3(ju, e), dot3(jv, e));
+                    let det = g11 * g22 - g12 * g12;
+                    if !(det > 1e-300) {
+                        break;
+                    }
+                    let (du, dv) = (-(g22 * c1 - g12 * c2) / det, -(g11 * c2 - g12 * c1) / det);
+                    // A step is taken only if it brings the surface no further from the target, halved till it does (where
+                    // the derivatives are a stand-in, by an extraordinary vertex, a whole step went far off the surface and
+                    // was kept: the smooth Darb torus's point below 5e5 units for 3, 9 December 2026; checked only from the
+                    // start by the corner, the other starts' runs still ended there). A step too small to move the
+                    // parameters ends the search, and a rounding's worth further is no further
+                    let mut moved = None;
+                    if self.vertex_fix {
+                        let here = dot3(e, e);
+                        let mut share = 1.0;
+                        while (share * du).abs().max((share * dv).abs()) > 1e-15 {
+                            let (cs, ct) = kind.clamp(s + share * du, t + share * dv);
+                            let y = self.point_frame(face, cs, ct, depth)?.0;
+                            let there = (y[0] - target[0]).powi(2) + (y[1] - target[1]).powi(2) + (y[2] - target[2]).powi(2);
+                            if there <= here * (1.0 + 1e-12) {
+                                moved = Some((cs, ct));
+                                break;
+                            }
+                            share *= 0.5;
+                        }
+                    } else {
+                        moved = Some(kind.clamp(s + du, t + dv));
+                    }
+                    let Some((nu, nv)) = moved else { break };
+                    let done = !((nu - s).abs().max((nv - t).abs()) > 1e-15);
+                    (s, t) = (nu, nv);
+                    if done {
+                        break;
+                    }
+                }
+                let x = self.point_frame(face, s, t, depth)?.0;
+                let square = (x[0] - target[0]).powi(2) + (x[1] - target[1]).powi(2) + (x[2] - target[2]).powi(2);
+                if best.is_none_or(|(least, _)| square < least) {
+                    best = Some((square, [s, t]));
+                }
+                // From the base it came out on the surface's own point, with the target over it: no need of another
+                let inside = match kind {
+                    Kind::Quad => 0.0 < s && s < 1.0 && 0.0 < t && t < 1.0,
+                    Kind::Triangle => s > 0.0 && t > 0.0 && s + t < 1.0,
+                };
+                if square <= 1e-24 * (1.0 + dot3(target, target)) || (inside && first) {
+                    break;
+                }
+            }
+            uv = best.map(|(_, at)| at).unwrap_or(uv);
+            let steps = |x: f64, from: &RBig| -> Result<f64, Stop> { Ok(to_float(&((of_float(x)? - from) * RBig::from(n.clone())))) };
+            d = [steps(uv[0], &u)?, steps(uv[1], &v)?];
+        }
+        // Deep down, polished on the leaf it's in (again if a step crosses into the next leaf); shallower, the
+        // surface's own point stands
+        let mut free = d;
+        // (Deep: the base's exact point and its patches' expansions, each once, and kept for the next search from it)
+        let base_key = (face, i.clone(), j.clone(), n.clone());
+        let kept = if shallow {
+            None
+        } else {
+            let found = self.trees.read().unwrap().searches.get(&base_key).cloned();
+            match found {
+                Some(kept) => Some(kept),
+                None => Some(Base { s0: self.exact_point(face, &u, &v)?, expansions: Vec::new(), answers: Vec::new() }),
+            }
+        };
+        // (The same question again, the answer it had: a call that stops for what the trees haven't been given is
+        // made again whole, and below() asks each face round a vertex in turn, so each node a later face's search
+        // asks for made every face's search before it again, to the end; 400 levels down over a vertex of three
+        // faces, two thirds of the first point below's time)
+        let target = (r.map(f64::to_bits), self.vertex_fix);
+        if let Some((_, found)) = kept.as_ref().and_then(|kept| kept.answers.iter().find(|(bits, _)| *bits == target)) {
+            return Ok(found.clone());
+        }
+        let (s0, mut known, mut answers) = match kept {
+            Some(Base { s0, expansions, answers }) => (Some(s0), expansions, answers),
+            None => (None, Vec::new(), Vec::new()),
+        };
+        let had = known.len();
+        // (Kept also when the search stops for what the trees haven't been given: the call is made again whole once
+        // it's given, and each expansion is exact arithmetic deep down; by an extraordinary vertex a search asks for
+        // a node at each new leaf it tries, and worked every expansion before it out again each time)
+        let keep = |known: Expansions, answers: Vec<(([u64; 3], bool), Nearest)>| {
+            if let Some(s0) = &s0 {
+                let mut trees = self.trees.write().unwrap();
+                if trees.searches.len() >= SEARCHES_KEPT {
+                    trees.searches.clear();
+                }
+                trees.searches.insert(base_key.clone(), Base { s0: s0.clone(), expansions: known, answers });
+            }
+        };
+        if let Some(s0) = &s0 {
+            let searched = (|| -> Result<(), Stop> {
+                // How far the surface d steps out is from the target (squared), on the leaf it's in
+                let far = |d: [f64; 2], known: &mut Expansions| -> Result<f64, Stop> {
+                    let (e, c) = self.steps_expansion(face, (&u, &v, &h), (i, j, n), s0, d, known)?;
+                    let at = patch::evaluate(&e, order, d, 0, 0).map_err(Self::newton_error)?;
+                    Ok((c[0] + at[0] - r[0]).powi(2) + (c[1] + at[1] - r[1]).powi(2) + (c[2] + at[2] - r[2]).powi(2))
+                };
+                let mut passes = 3;
+                // By a corner (vertex_fix), as on the shallow side: a start from the points 3^k cells off it into
+                // the face (along its diagonal and its two sides), each on its own leaf (the corner's own expansion
+                // is a stand-in where an extraordinary vertex is: Newton from it went millions of units off, the
+                // smooth Darb torus's point below over such a vertex from depth 32), with more passes, each step
+                // only taken if it brings the surface no further from the target.
+                //
+                // The rung whose points come nearest the target, found by a golden-section search over k, not by
+                // trying every rung from a cell to a hundredth of the face: that was 3 log3(n / 100) points, each a
+                // leaf of its own to ask the trees for and expand exactly, for each face round the vertex (the smooth
+                // Darb torus 2^50 levels down over a valence-3 vertex: 5.5 s for the first point below, 42 s at
+                // 2^100, none within minutes at 2^200; and past 2^1024 cells the ladder's top, n / 100 as a float,
+                // was infinite: no end). Which rung is nearest the target can't be told from the cell count alone:
+                // by an extraordinary vertex the surface goes as a power of the distance from it in cells, the power
+                // the vertex's own (the camera 3 units over that vertex at 2^50: the nearest point 10^7 cells off
+                // it). But along the rungs the distance to the target is one valley: about the vertex's point while
+                // the rungs are well inside the target's distance, least about where they reach it, then growing as
+                // the rungs leave it behind, so a search of the valley finds the rung in some log1.6(top) rungs.
+                // Ties go to the farther rung: inside the target's distance the rungs' points are the vertex's to the
+                // last bit, and the valley is further out
+                if self.vertex_fix {
+                    let (uf, vf) = (to_float(&u), to_float(&v));
+                    let corners: &[(f64, f64)] = match kind {
+                        Kind::Quad => &[(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)],
+                        Kind::Triangle => &[(0.0, 0.0), (1.0, 0.0), (0.0, 1.0)],
+                    };
+                    let corner = corners.iter().copied().min_by(|a, b| ((uf - a.0).abs() + (vf - a.1).abs()).total_cmp(&((uf - b.0).abs() + (vf - b.1).abs()))).unwrap();
+                    if (uf - corner.0).abs() + (vf - corner.1).abs() < 1e-2 {
+                        // (the corner in steps from the base: exact, a whole number of steps, n - i or -i)
+                        let at_corner = [
+                            if corner.0 < 0.5 { quotient(&-i, &IBig::ONE) } else { quotient(&(n - i), &IBig::ONE) },
+                            if corner.1 < 0.5 { quotient(&-j, &IBig::ONE) } else { quotient(&(n - j), &IBig::ONE) },
+                        ];
+                        let (du, dv) = (if corner.0 < 0.5 { 1.0 } else { -1.0 }, if corner.1 < 0.5 { 1.0 } else { -1.0 });
+                        // (the rungs out to a hundredth of the face, as before; a float's range past 2^1024 cells)
+                        let top = (1e-2 * count.min(1e300)).max(1.0).log(3.0).floor() as usize;
+                        let mut rungs: Vec<Option<(f64, [f64; 2])>> = vec![None; top + 1];
+                        let mut rung = |k: usize, known: &mut Expansions| -> Result<f64, Stop> {
+                            if let Some((square, _)) = rungs[k] {
+                                return Ok(square);
+                            }
+                            let cells = 3f64.powi(k as i32);
+                            let mut nearest = (f64::INFINITY, at_corner);
+                            for (a, b) in [(1.0, 1.0), (1.0, 0.0), (0.0, 1.0)] {
+                                let start = clip_steps(kind, [at_corner[0] + du * a * cells, at_corner[1] + dv * b * cells], limits);
+                                let square = far(start, known)?;
+                                if square.is_finite() && square < nearest.0 {
+                                    nearest = (square, start);
+                                }
+                            }
+                            rungs[k] = Some(nearest);
+                            Ok(nearest.0)
+                        };
+                        // Golden section over [low, high] (rounded to rungs), then every rung left between them
+                        let (mut low, mut high) = (0.0f64, top as f64);
+                        let golden = 0.381_966_011_250_105_1;
+                        while high - low > 3.0 {
+                            let (x1, x2) = (low + golden * (high - low), high - golden * (high - low));
+                            if rung(x1.round() as usize, &mut known)? < rung(x2.round() as usize, &mut known)? {
+                                high = x2;
+                            } else {
+                                low = x1;
+                            }
+                        }
+                        for k in (low.floor() as usize)..=(high.ceil() as usize).min(top) {
+                            rung(k, &mut known)?;
+                        }
+                        // The nearest point of all tried (the base's own first, as every rung did before)
+                        let mut best = (far(d, &mut known)?, d);
+                        for (square, start) in rungs.iter().flatten() {
+                            if *square < best.0 {
+                                best = (*square, *start);
+                            }
+                        }
+                        d = best.1;
+                        passes = 12;
+                    }
+                }
+                // (with vertex_fix, the distance at d: the last step's, once one's taken)
+                let mut here: Option<f64> = None;
+                for _ in 0..passes {
+                    let (e, c) = self.steps_expansion(face, (&u, &v, &h), (i, j, n), s0, d, &mut known)?;
+                    free = patch::newton(&e, order, [r[0] - c[0], r[1] - c[1], r[2] - c[2]], d).map_err(Self::newton_error)?;
+                    let mut moved = clip_steps(kind, free, limits);
+                    if self.vertex_fix {
+                        let now = match here {
+                            Some(square) => square,
+                            None => far(d, &mut known)?,
+                        };
+                        let mut share = 1.0;
+                        let mut there = far(moved, &mut known)?;
+                        while !(there <= now * (1.0 + 1e-12)) {
+                            share *= 0.5;
+                            if share < 1e-9 {
+                                (moved, there) = (d, now);
+                                break;
+                            }
+                            moved = clip_steps(kind, [d[0] + share * (free[0] - d[0]), d[1] + share * (free[1] - d[1])], limits);
+                            there = far(moved, &mut known)?;
+                        }
+                        here = Some(there);
+                        // (By a corner, the passes end where a step no longer brings the surface nearer the target
+                        // by more than a rounding: one held at a face's side crept along it by halved steps, all 12
+                        // passes of some 15 points each, each point a leaf of its own)
+                        if passes > 3 && !(now - there > 1e-12 * now) {
+                            d = moved;
+                            break;
+                        }
+                    }
+                    let room = 1e-12 * (1.0 + d[0].abs().max(d[1].abs()));
+                    let same = (moved[0] - d[0]).abs() <= room && (moved[1] - d[1]).abs() <= room;
+                    d = moved;
+                    if same {
+                        break;
+                    }
+                }
+                Ok(())
+            })();
+            if let Err(stop) = searched {
+                if matches!(stop, Stop::Need(_)) && known.len() > had {
+                    keep(known, answers);
+                }
+                return Err(stop);
+            }
+        }
+        let (place, gradient) = if shallow {
+            // From the surface's own point (the leaf's expansion about the base, stretched to a far leaf, cancels)
+            let (p, ju, jv) = self.point_frame(face, uv[0], uv[1], depth)?;
+            let x = [(p[0] - base[0]) * count, (p[1] - base[1]) * count, (p[2] - base[2]) * count];
+            let off = [x[0] - r[0], x[1] - r[1], x[2] - r[2]];
+            (x, [dot3(ju, off), dot3(jv, off)])
+        } else {
+            let s0 = s0.as_ref().ok_or_else(|| Stop::Bad("a deep search without its base".into()))?;
+            let (e, c) = self.steps_expansion(face, (&u, &v, &h), (i, j, n), s0, d, &mut known)?;
+            let at = patch::evaluate(&e, order, d, 0, 0).map_err(Self::newton_error)?;
+            let x = [c[0] + at[0], c[1] + at[1], c[2] + at[2]];
+            let off = [x[0] - r[0], x[1] - r[1], x[2] - r[2]];
+            let (by_u, by_v) = (patch::evaluate(&e, order, d, 1, 0).map_err(Self::newton_error)?, patch::evaluate(&e, order, d, 0, 1).map_err(Self::newton_error)?);
+            (x, [dot3(by_u, off), dot3(by_v, off)])
+        };
+        // (Shallow, d is the float parameters' difference in steps: good to the face's 2^-53, a few of them)
+        let past = past_sides_of(kind, d, limits, Some(gradient), [0.0, 0.0], if shallow { count * (0.5f64).powi(50) } else { 0.0 });
+        let found = Nearest { d, free, past, place };
+        if !shallow {
+            if answers.len() >= ANSWERS_KEPT {
+                answers.remove(0);
+            }
+            answers.push((target, found.clone()));
+            keep(known, answers);
+        }
+        Ok(found)
+    }
+}
