@@ -10,9 +10,9 @@ extends Node
 ## had (within BACK_SHARE). PIECESIZE PASS if so and each size settled, else FAIL. The code review's test gap (16
 ## December 2026): the setting was only ever flown at its default.
 ##
-## (--descend: a drone held still after a dive keeps the levels built round where it was going, some fewer pieces
-## than a still drone's builds there, till it moves or a setting builds them again; found by this test, 17 December
-## 2026, in TODO. Held still from the start, the test is of the setting alone.)
+## (--descend: held still after a dive, a girih map's builds may be round another corner than a still start's, and a
+## build's reach is in that corner's steps: some 60% fewer or more pieces, found by this test, 17 December 2026, in
+## TODO. Held still from the start, the test is of the setting alone.)
 
 const Args := preload("res://args.gd")
 const SIZES := [36, 72, 36, 18]
