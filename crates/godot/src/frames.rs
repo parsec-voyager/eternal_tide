@@ -695,6 +695,64 @@ impl Frames {
         }
     }
 
+    /// The budget (here.most, the device's ceiling) for this tick's instanced `levels` (`first` the coarsest; `reach`
+    /// the cells each is built out to, `full_radius` each one's full reach): the cut every level's reach takes, how
+    /// many pieces they'd draw without it, and the ceiling the map started under (its first tick's). Out of tick() (the
+    /// code review's split of 16 December 2026): its own state, nothing else's.
+    fn budget(&mut self, here: &Here, levels: impl Iterator<Item = i64>, first: i64, reach: f64, full_radius: &dyn Fn(i64) -> f64) {
+        // What the levels would draw built out to their reach, from what each has built (its pieces, times the square
+        // of the reach asked over the reach built: a level's pieces go with its area; a level kept whole, capped by the
+        // map's own size, as it is), and every level built that much less far as keeps them under the ceiling: by
+        // steps (budget_cut()), so a count that wavers doesn't build them all again and again. Under it every level is
+        // built out to its reach, to the piece.
+        let (mut fixed, mut growing) = (0.0, 0.0);
+        // (and a level wanted but not built yet as many pieces a cell squared as those built have, out to its full
+        // reach: counted only once built, in a dive the budget was always behind the levels it asked for, and at
+        // Piece Size's reach the headset drew 32,700 pieces for a ceiling of 11,800 on the smooth knot, 16 December
+        // 2026)
+        let (mut unbuilt, mut density, mut measured) = (0.0f64, 0.0f64, 0usize);
+        for level in levels {
+            let full = full_radius(level);
+            let Some(built) = self.slots.iter().find(|s| s.level == Some(level)).and_then(|s| s.built.as_ref()) else {
+                if full.is_finite() {
+                    unbuilt += full * full;
+                }
+                continue;
+            };
+            let (pieces, radius) = (built.pieces.kinds.len() as f64, built.pieces.radius);
+            if radius.is_finite() && full.is_finite() && radius > 0.0 {
+                growing += pieces * (full / radius).powi(2);
+                density += pieces / (radius * radius);
+                measured += 1;
+            } else if level == first {
+                fixed += pieces;
+            }
+            // (a level past the first kept whole, Whole Frame Levels' before Piece Size, a test's set_frames_whole()
+            // now, is outside the budget: counted in it, its 8,640 pieces of a torus left the levels round the drone a
+            // third of their reach, 3 cells for 10, and flying along the surface the frames stood only close by:
+            // "frames now load pretty slowly when moving horizontally after a deep dive", 7 December 2026)
+        }
+        if measured > 0 {
+            growing += density / measured as f64 * unbuilt;
+        }
+        self.unbudgeted = fixed + growing;
+        // (from the first tick no further than START_REACH cells: what's built is what the budget learns from, and a
+        // fresh map's first builds out at Piece Size's whole reach, ten times the pieces, were the headset's start;
+        // the reach as capped, the device's: from Piece Size's own, the headset's first builds reached 2.9 cells and
+        // were all built again as the first landed, the host's review of 16 December 2026)
+        if self.ticks == 0 {
+            self.start_ceiling = (here.most, here.reach_most);
+        }
+        if self.ticks == 0 && here.most > 0.0 {
+            self.cut = ((reach / START_REACH).ln() / CUT_STEP.ln()).ceil().clamp(0.0, CUT_MOST as f64) as i32;
+        }
+        // (and kept till a level's built to learn from: with none, the count is only the whole levels', and the cut
+        // came off at once)
+        let cut = if measured == 0 { self.cut } else { budget_cut(self.cut, here.most, fixed, growing) };
+        self.cuts += u64::from(cut != self.cut);
+        self.cut = cut;
+    }
+
     /// A tick (parts.settle() for a flat map, its builds here): the levels the drone's height wants, the boundary
     /// between the giant levels and the instanced ones, the builds due within the budget, and every built level placed
     /// in today's map about the camera
@@ -1036,58 +1094,9 @@ impl Frames {
                 (Lattice::Sphere(_), _) => Layout::of(here.text).first_radius(level, build),
             }
         };
-        // The budget (here.most, the device's ceiling): what the levels would draw built out to their reach, from
-        // what each has built (its pieces, times the square of the reach asked over the reach built: a level's
-        // pieces go with its area; a level kept whole, capped by the map's own size, as it is), and every level built
-        // that much less far as keeps them under it: by steps (budget_cut()), so a count that wavers doesn't build
-        // them all again and again. Under it every level is built out to its reach, to the piece.
-        let (mut fixed, mut growing) = (0.0, 0.0);
-        // (and a level wanted but not built yet as many pieces a cell squared as those built have, out to its full
-        // reach: counted only once built, in a dive the budget was always behind the levels it asked for, and at
-        // Piece Size's reach the headset drew 32,700 pieces for a ceiling of 11,800 on the smooth knot, 16 December
-        // 2026)
-        let (mut unbuilt, mut density, mut measured) = (0.0f64, 0.0f64, 0usize);
-        for &level in instanced.iter().filter(|level| !sinking.contains(level)) {
-            let full = full_radius(level);
-            let Some(built) = self.slots.iter().find(|s| s.level == Some(level)).and_then(|s| s.built.as_ref()) else {
-                if full.is_finite() {
-                    unbuilt += full * full;
-                }
-                continue;
-            };
-            let (pieces, radius) = (built.pieces.kinds.len() as f64, built.pieces.radius);
-            if radius.is_finite() && full.is_finite() && radius > 0.0 {
-                growing += pieces * (full / radius).powi(2);
-                density += pieces / (radius * radius);
-                measured += 1;
-            } else if level == first {
-                fixed += pieces;
-            }
-            // (a level past the first kept whole, Whole Frame Levels' before Piece Size, a test's set_frames_whole()
-            // now, is outside the budget: counted in
-            // it, its 8,640 pieces of a torus left the levels round the drone a third of their reach, 3 cells for
-            // 10, and flying along the surface the frames stood only close by: "frames now load pretty slowly when
-            // moving horizontally after a deep dive", 7 December 2026)
-        }
-        if measured > 0 {
-            growing += density / measured as f64 * unbuilt;
-        }
-        self.unbudgeted = fixed + growing;
-        // (from the first tick no further than START_REACH cells: what's built is what the budget learns from, and a
-        // fresh map's first builds out at Piece Size's whole reach, ten times the pieces, were the headset's start;
-        // the reach as capped, the device's: from Piece Size's own, the headset's first builds reached 2.9 cells and
-        // were all built again as the first landed, the host's review of 16 December 2026)
-        if self.ticks == 0 {
-            self.start_ceiling = (here.most, here.reach_most);
-        }
-        if self.ticks == 0 && here.most > 0.0 {
-            self.cut = ((reach / START_REACH).ln() / CUT_STEP.ln()).ceil().clamp(0.0, CUT_MOST as f64) as i32;
-        }
-        // (and kept till a level's built to learn from: with none, the count is only the whole levels', and the cut
-        // came off at once)
-        let cut = if measured == 0 { self.cut } else { budget_cut(self.cut, here.most, fixed, growing) };
-        self.cuts += u64::from(cut != self.cut);
-        self.cut = cut;
+        // The budget (here.most, the device's ceiling): every level built that much less far as keeps what they'd draw
+        // under it (budget())
+        self.budget(here, instanced.iter().copied().filter(|level| !sinking.contains(level)), first, reach, &full_radius);
         let share = self.reach_share();
         let tick = due::Tick {
             h,
