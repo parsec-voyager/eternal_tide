@@ -28,6 +28,7 @@ mod scene;
 mod sphere;
 mod syphon;
 mod window;
+mod warmer;
 mod workers;
 
 use crate::drone::GodotDrone;
@@ -52,6 +53,7 @@ use mesh_data::Upload;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Instant;
+use warmer::{WARM_AHEAD, WarmJob, Warmer};
 use workers::{Asked, Job, Workers};
 
 struct EternalReturn;
@@ -184,121 +186,6 @@ fn self_drawn(patches: &[PatchLevel], near: &[(i64, usize)], unbuilt: &std::coll
 }
 
 
-
-/// How far ahead along the drone's flight the chart is asked for the point below (s)
-const WARM_AHEAD: [f64; 4] = [0.1, 0.25, 0.5, 1.0];
-
-/// A smooth chart asked ahead of the drone, on a thread of its own, for what the asking leaves in the chart's trees
-/// and the world's offsets. The first time a chart is asked about a face it works out the face's pieces (the
-/// supplier's give: exact arithmetic, 20 to 45 ms a face in the headset), and each piece it lacks starts the question
-/// over. Flying fast high over a smooth map the drone's foot crosses faces every tick, and three things ask in the
-/// frame: the map's tick's point below, the flight's measure of the surface (auto scale), and till this the frames'
-/// lead. As a climb reached a smooth Darb torus's top that was 135 to 150 ms frames, four seconds at 27 to 54 frames
-/// a second (the user's flight of 10 December 2026, followed again from its log; tests/xr_yoyo.gd flies it). Two
-/// kinds of ask:
-/// - the whole map once (Whole): every face asked for the point below a point on it, nearest the drone first, so
-///   that a face's first visit is this thread's;
-/// - the point below where the drone will be over the next second (Ahead: its points, map units, walked to from the
-///   drone's foot), each tick the drone moves: what a dive needs under it, deeper than the whole map's asking went.
-///   Only the latest is answered, and before the whole map's next face.
-///   Asked a need at a time (Map::asked_apart()), so the frame's own questions wait for one node's making at most.
-struct Warmer {
-    asks: std::sync::mpsc::Sender<WarmJob>,
-}
-
-enum WarmJob {
-    Ahead { map: std::sync::Arc<Map>, world: std::sync::Arc<World>, points: Vec<V3>, start: (usize, IBig, IBig) },
-    Whole { map: std::sync::Arc<Map>, world: std::sync::Arc<World>, from: usize, host: String },
-}
-
-impl Warmer {
-    fn new() -> Warmer {
-        let (asks, taken) = std::sync::mpsc::channel::<WarmJob>();
-        std::thread::Builder::new()
-            .name("er chart warmer".into())
-            .spawn(move || {
-                // The whole map's asking under way: the map, its world, the faces still to ask (the last first), when
-                // it began
-                let mut whole: Option<(std::sync::Arc<Map>, std::sync::Arc<World>, Vec<usize>, std::time::Instant, String)> = None;
-                loop {
-                    // (an ask waited for only with nothing of the whole map left to do)
-                    let mut job = if whole.is_some() {
-                        match taken.try_recv() {
-                            Ok(job) => Some(job),
-                            Err(std::sync::mpsc::TryRecvError::Empty) => None,
-                            Err(std::sync::mpsc::TryRecvError::Disconnected) => return,
-                        }
-                    } else {
-                        match taken.recv() {
-                            Ok(job) => Some(job),
-                            Err(_) => return,
-                        }
-                    };
-                    // (the latest of the asks ahead waiting; a whole map's kept)
-                    while let Ok(newer) = taken.try_recv() {
-                        if let Some(WarmJob::Whole { map, world, from, host }) = job.take() {
-                            whole = Some(Self::faces(map, world, from, host));
-                        }
-                        job = Some(newer);
-                    }
-                    match job {
-                        Some(WarmJob::Whole { map, world, from, host }) => whole = Some(Self::faces(map, world, from, host)),
-                        Some(WarmJob::Ahead { map, world, points, start }) => {
-                            let chart = map.chart();
-                            let mut start = start;
-                            for p in &points {
-                                let found = map.asked_apart(|| below(&map.mesh, &chart, &map.search, &world, *p, Some(start.clone())));
-                                // (each from the one before: along the flight)
-                                if let Ok(found) = found {
-                                    start = (found.face, found.base.0.clone(), found.base.1.clone());
-                                }
-                            }
-                        }
-                        None => {}
-                    }
-                    // The whole map's next face: the point below a point a little over its middle, from its middle
-                    if let Some((map, world, faces, began, host)) = whole.as_mut() {
-                        match faces.pop() {
-                            Some(f) => {
-                                let chart = map.chart();
-                                let third = world.n.clone() / IBig::from(3);
-                                let asked = map.asked_apart(|| world.offset(&chart, f, &third, &third)).and_then(|offset| {
-                                    let p = offset.map(|x| x * world.rho);
-                                    map.asked_apart(|| below(&map.mesh, &chart, &map.search, world, p, Some((f, third.clone(), third.clone()))))
-                                });
-                                // (a face the chart leaves to the host, by a border: nothing to make ahead)
-                                let _ = asked;
-                            }
-                            None => {
-                                godot_print!("{host}: the chart asked about every face ahead of the drone in {:.1} s", began.elapsed().as_secs_f64());
-                                whole = None;
-                            }
-                        }
-                    }
-                }
-            })
-            .expect("a thread for the chart's warmer");
-        Warmer { asks }
-    }
-
-    /// The whole map's faces to ask, the nearest to face from's middle last (taken from the end)
-    fn faces(
-        map: std::sync::Arc<Map>,
-        world: std::sync::Arc<World>,
-        from: usize,
-        host: String,
-    ) -> (std::sync::Arc<Map>, std::sync::Arc<World>, Vec<usize>, std::time::Instant, String) {
-        let middle = map.search.middle[from];
-        let away = |f: usize| (0..3).map(|i| (map.search.middle[f][i] - middle[i]).powi(2)).sum::<f64>();
-        let mut faces: Vec<usize> = (0..map.mesh.len()).collect();
-        faces.sort_by(|a, b| away(*b).total_cmp(&away(*a)));
-        (map, world, faces, std::time::Instant::now(), host)
-    }
-
-    fn ask(&self, job: WarmJob) {
-        let _ = self.asks.send(job);
-    }
-}
 
 #[derive(GodotClass)]
 #[class(base=Node3D)]
