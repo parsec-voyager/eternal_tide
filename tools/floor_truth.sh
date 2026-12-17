@@ -7,6 +7,7 @@
 # --built-floor the second time), and the share of pixels apart (tools/png_diff.py). Small where both are right: a
 # few hundredths from cells drawn as a patch or as a build's polygons.
 #   tools/floor_truth.sh /tmp/truth monkey_triangles_smooth /tmp/dive.jsonl 4.0 4.2 4.4
+# FREE_EXTRA, BUILT_EXTRA: more switches for the build-free side or the built one (FREE_EXTRA=--stencil-floor).
 # FROM=<s>: the replay started there and flown to each moment (0: the whole flight), so what the floor kept from
 # before (a near cut cut hundreds of heights back) is in its picture; by default each moment is started at, fresh.
 # Flown from before, a replay can land on another state (its recenters are the frames' timing: one run at height 6.5
@@ -25,7 +26,8 @@ for t in "$@"; do
   for mode in free built; do
     dir=$out/${mode}_$t
     rm -rf $dir; mkdir -p $dir
-    extra=(); [[ $mode == built ]] && extra=(--built-floor)
+    # (FREE_EXTRA, BUILT_EXTRA: switches for one side alone, a trial's against the floor as it was)
+    if [[ $mode == built ]]; then extra=(--built-floor ${=BUILT_EXTRA:-}); else extra=(${=FREE_EXTRA:-}); fi
     # (--no-link: the file alone is followed, never a pilot that's flying)
     timeout 150 $here/godot_test.sh $dir --resolution 1280x720 -- --map=res://maps/$map.json --window --spectator --no-link --replay-state=$flight --replay-from=${FROM:-$t} --replay-hold=$t --settle=${SETTLE:-4} --test=res://tests/replay_shots.gd --at=$t --shots=$dir --only=floor $extra --profile=user://test_profile_truth.json > $dir.run 2>&1
     rm -rf "$user_dir/test_profile_truth.json" "$user_dir/test_profile_truth_thumbnails"

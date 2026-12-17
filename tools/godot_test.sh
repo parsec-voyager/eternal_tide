@@ -24,18 +24,54 @@ while (( $# )) && [[ $1 != -- ]]; do
 done
 (( $# )) && shift
 # (open adds to the files it is given: a folder used again kept the last flight's output above this one's)
-rm -f "$out/log.txt" "$out/errors.txt"
+rm -f "$out/log.txt" "$out/errors.txt" "$out/stuck.txt"
 # Stopped (a `timeout` around this script, Ctrl-C), the flight is stopped too: Godot is LaunchServices' child, not in
 # this script's process group, so a signal to the group reaches only open and this shell, and a test that never quit
 # (a script error, a hang) went on hidden, on the GPU, under every later test's numbers. Found by its --out= (the
 # last of its arguments, this flight's own folder). open runs in the background so the trap runs at once, not after it.
-trap 'pkill -f -- "--out=$out\$"; exit 143' TERM INT HUP
+watcher=""
+trap 'pkill -f -- "--out=$out\$"; [[ -n $watcher ]] && kill $watcher 2> /dev/null; exit 143' TERM INT HUP
 # (RUST_BACKTRACE handed to the app if it's set: open gives it no environment of this shell's)
 envs=()
 [[ -n ${RUST_BACKTRACE:-} ]] && envs=(--env RUST_BACKTRACE=$RUST_BACKTRACE)
 open -g -n -W -a "$app" "${envs[@]}" --stdout "$out/log.txt" --stderr "$out/errors.txt" --args --path "$project" "${own[@]}" -- "$@" --out="$out" &
-wait $!
+flight=$!
+# A flight that uses next to no CPU for GODOT_STUCK seconds (60) is stuck (a deadlock, a wait that never ends: a
+# running one draws every frame, hidden or not, some tenths of a core; a stuck one's audio thread still runs, so not
+# none): its threads are sampled into <out>/stuck.txt, it's killed, and the log says so.
+# Asked to quit it wouldn't hear it, as Godot quits through its main loop, and would go on hidden under every later
+# test. The app's own process, not open's (which waits on it, as idle as a stuck one). (A run that just stops mid-log
+# with no STUCK line was stopped from outside: a shell watchdog that can't see Godot, outside the shell's processes,
+# takes a batch of flights for idle unless told WATCHDOG_QUIET=0.)
+stuck=${GODOT_STUCK:-60}
+# (ended with the flight: watching for open, its own pid; the newest Godot of this --out, not a stale one's)
+{
+    seconds() { local t=(${(s.:.)1}) s=0 part; for part in $t; do (( s = s * 60 + part )); done; print $s; }
+    last="" same=0
+    while kill -0 $flight 2> /dev/null && sleep 10; do
+        pid=$(pgrep -n -f -- "$app/Contents/MacOS/.*--out=$out\$")
+        [[ -n $pid ]] || continue
+        now=$(ps -o time= -p $pid 2> /dev/null | tr -d ' ')
+        [[ -n $now ]] || continue
+        now=$(seconds $now)
+        # (under a hundredth of a core over the 10 s)
+        if [[ -n $last ]] && (( now - last < 0.1 )); then
+            (( (same += 10) >= stuck )) || { last=$now; continue; }
+            sample $pid 5 -file "$out/stuck.txt"
+            kill -9 $pid
+            break
+        fi
+        last=$now same=0
+    done
+} > /dev/null 2>&1 &!
+watcher=$!
+wait $flight
 code=$?
+kill $watcher 2> /dev/null
 [[ -s $out/errors.txt ]] && cat "$out/errors.txt" >> "$out/log.txt"
 rm -f "$out/errors.txt"
+if [[ -e $out/stuck.txt ]]; then
+    print "GODOT_TEST STUCK: next to no CPU for ${stuck} s, killed; its threads in $out/stuck.txt" >> "$out/log.txt"
+    code=124
+fi
 exit $code

@@ -24,6 +24,8 @@ for map in "$@"; do
     most=$(grep -oE 'the most in a frame [0-9.]+' $log | grep -oE '[0-9.]+$')
     pops=$(grep -E "XR LOOPS pop [0-9]+:" $log | sed -E 's/.*changed ([0-9.]+) of the picture in a frame.*: frame ([0-9]+) .*loops ([0-9]+).*/\1@F\2(L\3)/' | tr '\n' ' ')
     (( ${most:-0} > 0.02 )) && big=$((big + 1))
+    # (a flight that stopped: tools/godot_test.sh sampled its threads into stuck.txt)
+    grep -q 'GODOT_TEST STUCK' $log && pops="STUCK, its threads in $dir/stuck.txt $pops"
     say "$map $r: ${still:-NO RESULT}, the most ${most:--} | $pops"
   done
   say "$map: $big of $runs runs with a change over 2% of the picture$( (( big )) && print ' BIG')"
