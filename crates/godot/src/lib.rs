@@ -243,9 +243,9 @@ pub struct ErSurfaceMap {
     /// A substitution map's (sub_patches.rs)
     sub_patches: sub_patches::SubPatches,
     /// The floor's levels drawn from the nearest out (render_priority by their push's rank, one ranking for the built
-    /// levels, the patches and the supertiles: SubPatches::rank): on a substitution map's floor (sub_order), off on
-    /// a cells map's till it's measured in the headset (cells_order; both a test's set_floor_order(): tests/xr_gpu.gd's
-    /// "floor ordered")
+    /// levels, the patches and the supertiles: SubPatches::rank), a substitution map's and a cells map's (the user's
+    /// smooth monkey held at its heaviest moment in the headset: 13.6 to 13.2 ms of GPU a frame, 17 December 2026);
+    /// both off by a test's set_floor_order(false) (tests/xr_gpu.gd's "floor unordered")
     sub_order: bool,
     cells_order: bool,
     patched: std::collections::BTreeSet<i64>,
@@ -326,7 +326,7 @@ impl INode3D for ErSurfaceMap {
             patches: Default::default(),
             sub_patches: Default::default(),
             sub_order: true,
-            cells_order: false,
+            cells_order: true,
             patched: Default::default(),
             uploads: Default::default(),
             nodes: BTreeMap::new(),
@@ -919,7 +919,7 @@ impl ErSurfaceMap {
         )
     }
 
-    /// The floor's levels drawn from the nearest out and the plain surfaces last, or not (a test's: SubPatches::order)
+    /// The floor's levels drawn from the nearest out and the plain surfaces last (the default), or not (a test's)
     #[func]
     fn set_floor_order(&mut self, on: bool) {
         self.sub_order = on;
