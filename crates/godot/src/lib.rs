@@ -324,14 +324,8 @@ pub struct ErSurfaceMap {
     /// (the frames' since Piece Size, 16 December 2026, by pixels: piece_px)
     detail: f64,
     view_reach: bool,
-    /// The frames' ceiling (main.gd's, the device's: the pieces drawn at most, 0 none): their budget; and the pixels a
-    /// coarser solid of theirs may be off by (Plainer Far Arches, a test's --frames-lod; 0: in full)
-    pieces_most: f64,
-    /// The frames' Piece Size, pixels of a headset's eye (set_piece_px()), and the furthest a level is built, cells
-    /// (set_frames_reach_most(): the device's)
-    piece_px: f64,
-    reach_most: f64,
-    frames_lod: f64,
+    /// What the host tells its frames: Piece Size, the device's reach cap and ceiling, Plainer Far Arches' pixels
+    frames_host: frames::HostSettings,
     /// The drone as the core flies it (its place is the camera's)
     drone: Drone,
     workers: Option<Workers>,
@@ -421,10 +415,7 @@ impl INode3D for ErSurfaceMap {
             host_clip_start: None,
             detail: 1.0,
             view_reach: false,
-            pieces_most: 0.0,
-            piece_px: PIECE_PX,
-            reach_most: f64::INFINITY,
-            frames_lod: 0.0,
+            frames_host: frames::HostSettings::default(),
             drone: Drone::default(),
             workers: None,
             started: false,
@@ -924,20 +915,20 @@ impl ErSurfaceMap {
     /// where its pieces are that size (frames.rs's Here::piece_cells)
     #[func]
     fn set_piece_px(&mut self, pixels: f64) {
-        self.piece_px = if pixels.is_finite() { pixels.clamp(4.0, 400.0) } else { PIECE_PX };
+        self.frames_host.set_piece_px(pixels);
     }
 
     /// The furthest a level of the frames is built, in its cells (frames.rs's Here::reach_most: the device's); 0: none
     #[func]
     fn set_frames_reach_most(&mut self, cells: f64) {
-        self.reach_most = if cells > 0.0 { cells } else { f64::INFINITY };
+        self.frames_host.set_reach_most(cells);
     }
 
     /// The frames' ceiling, in thousands (main.gd's: the device's, a test's --pieces-most): their instanced pieces drawn
     /// at most (frames::Here::most): over it every level of them is built less far, alike. 0: no limit.
     #[func]
     fn set_pieces_most(&mut self, thousands: f64) {
-        self.pieces_most = if thousands > 0.0 { 1000.0 * thousands } else { 0.0 };
+        self.frames_host.set_pieces_most(thousands);
     }
 
     /// The frames' chunks a side (frames::set_grid(): a test's --frames-grid), for the maps loaded after, a sphere's
@@ -952,7 +943,7 @@ impl ErSurfaceMap {
     /// ones (frames::Here::lod); off, every piece in full
     #[func]
     fn set_far_arches(&mut self, on: bool) {
-        self.frames_lod = if on { frames::FAR_PIXELS } else { 0.0 };
+        self.frames_host.set_far_arches(on);
     }
 
     /// The share of the map's own step the floor's levels are pushed apart in depth by (PUSH_SHARE; a test's: 1 is
@@ -985,7 +976,7 @@ impl ErSurfaceMap {
     /// Arches'): how far a coarser solid's surface may be off from the full one's; 0 every piece in full
     #[func]
     fn set_frames_lod(&mut self, pixels: f64) {
-        self.frames_lod = pixels.max(0.0);
+        self.frames_host.set_lod(pixels);
     }
 
     #[func]
@@ -1082,15 +1073,7 @@ impl ErSurfaceMap {
         let (drawn, ready) = self.floor.floor.records.summary();
         let (waiting, running) = self.workers.as_ref().map(|w| w.load()).unwrap_or((0, 0));
         let ms = if self.ticks > 0 { 1000.0 * self.spent / self.ticks as f64 } else { 0.0 };
-        let frames = self.frames.as_ref().map_or(String::new(), |f| {
-            let mean = if f.ticks > 0 { f.total_ms / f.ticks as f64 } else { 0.0 };
-            let (giants, pieces) = (f.giant_stats(), f.pieces_text());
-            format!(
-                ", frames {} levels {pieces}, frames tick {mean:.2} ms (most {:.1}), build most {:.1} ms, mean {:.1} ms, giant levels {} \
-                 ({} windows, most {:.1} ms)",
-                f.shown, f.most_ms, f.most_build_ms, 1000.0 * f.ran_mean, giants.0, giants.1, giants.2
-            )
-        });
+        let frames = self.frames.as_ref().map_or(String::new(), |f| f.stats_text());
         // The floor's levels placed in the picture, and those drawn that show less than their colors (a level that's in
         // the picture but shows the floor's own color: the user's knot, 9 December 2026), as level:share
         let faint: Vec<String> = drawn.iter().filter(|l| l.1 && l.3 < 0.995).take(8).map(|l| format!("{}:{:.2}", l.0, l.3)).collect();
@@ -1956,11 +1939,11 @@ impl ErSurfaceMap {
                 // (the nearest the view draws anything: the frames' detail goes by it as the floor's does)
                 h: nearest,
                 clip_end,
-                piece_cells: frames::PIXELS_A_RADIAN / self.piece_px,
-                reach_most: self.reach_most,
+                piece_cells: self.frames_host.piece_cells(),
+                reach_most: self.frames_host.reach_most,
                 reach: self.view_reach,
-                most: self.pieces_most,
-                lod: self.frames_lod,
+                most: self.frames_host.pieces_most,
+                lod: self.frames_host.lod,
                 whole: self.frames_whole,
             };
             let part = std::time::Instant::now();

@@ -748,13 +748,8 @@ pub struct ErSphere {
     frozen: bool,
     /// The 3D frames (None: a map without them)
     frames: Option<SphereFrames>,
-    /// The frames' ceiling (the device's, main.gd's: the pieces drawn at most, 0 none): their budget; and the pixels a
-    /// coarser solid of theirs may be off by (Plainer Far Arches, a test's --frames-lod; 0: in full)
-    pieces_most: f64,
-    /// The frames' Piece Size, pixels of a headset's eye (set_piece_px(): lib.rs's)
-    piece_px: f64,
-    reach_most: f64,
-    frames_lod: f64,
+    /// What the host tells its frames (lib.rs's, frames::HostSettings)
+    frames_host: frames::HostSettings,
     /// The planet under the motif (None: a map without one, or one that couldn't be read), whether it's shown (a test's
     /// set_planet()), its handoff and level bias (the map's "planet_handoff" and "planet_level_bias"), and the frame's
     /// plan's say: whether it's under the levels drawn, and the first level walked
@@ -857,10 +852,7 @@ impl INode3D for ErSphere {
             low_lens: None,
             frozen: false,
             frames: None,
-            pieces_most: 0.0,
-            piece_px: crate::PIECE_PX,
-            reach_most: f64::INFINITY,
-            frames_lod: 0.0,
+            frames_host: frames::HostSettings::default(),
             planet: None,
             planet_shown: true,
             planet_handoff: PLANET_HANDOFF,
@@ -1187,11 +1179,11 @@ impl ErSphere {
             // drone's height: the frames' detail goes by it)
             h: world.height(camera).abs().max(1e-300).max(self.drone.features.clip_start),
             clip_end: self.drone.features.clip_end,
-            piece_cells: crate::frames::PIXELS_A_RADIAN / self.piece_px,
-            reach_most: self.reach_most,
+            piece_cells: self.frames_host.piece_cells(),
+            reach_most: self.frames_host.reach_most,
             reach: false,
-            most: self.pieces_most,
-            lod: self.frames_lod,
+            most: self.frames_host.pieces_most,
+            lod: self.frames_host.lod,
             whole: 1,
         };
         frames.frames.tick(&frames.map, &here, &mut frames.motion, &frames.tunables);
@@ -1587,31 +1579,31 @@ impl ErSphere {
     /// The frames' Piece Size (lib.rs's ErSurfaceMap::set_piece_px())
     #[func]
     fn set_piece_px(&mut self, pixels: f64) {
-        self.piece_px = if pixels.is_finite() { pixels.clamp(4.0, 400.0) } else { crate::PIECE_PX };
+        self.frames_host.set_piece_px(pixels);
     }
 
     /// The furthest a level of the frames is built (lib.rs's ErSurfaceMap::set_frames_reach_most())
     #[func]
     fn set_frames_reach_most(&mut self, cells: f64) {
-        self.reach_most = if cells > 0.0 { cells } else { f64::INFINITY };
+        self.frames_host.set_reach_most(cells);
     }
 
     /// The frames' ceiling, thousands of pieces (the device's, main.gd's: ErSurfaceMap.set_pieces_most()'s). 0: no limit.
     #[func]
     fn set_pieces_most(&mut self, thousands: f64) {
-        self.pieces_most = if thousands > 0.0 { 1000.0 * thousands } else { 0.0 };
+        self.frames_host.set_pieces_most(thousands);
     }
 
     /// The host's Plainer Far Arches (ErSurfaceMap.set_far_arches()'s)
     #[func]
     fn set_far_arches(&mut self, on: bool) {
-        self.frames_lod = if on { frames::FAR_PIXELS } else { 0.0 };
+        self.frames_host.set_far_arches(on);
     }
 
     /// The frames' level of detail in pixels (a test's --frames-lod: ErSurfaceMap.set_frames_lod()'s)
     #[func]
     fn set_frames_lod(&mut self, pixels: f64) {
-        self.frames_lod = pixels.max(0.0);
+        self.frames_host.set_lod(pixels);
     }
 
     /// How the frames' beams follow the sphere, by level (tests/frames_bend.gd, the surface maps' frames_bend()): for
@@ -1967,16 +1959,7 @@ impl ErSphere {
     #[func]
     fn stats(&self) -> GString {
         let ms = if self.ticks > 0 { 1000.0 * self.spent / self.ticks as f64 } else { 0.0 };
-        let frames = self.frames.as_ref().map_or(String::new(), |f| {
-            let f = &f.frames;
-            let mean = if f.ticks > 0 { f.total_ms / f.ticks as f64 } else { 0.0 };
-            let (giants, pieces) = (f.giant_stats(), f.pieces_text());
-            format!(
-                ", frames {} levels {pieces}, frames tick {mean:.2} ms (most {:.1}), build most {:.1} ms, mean {:.1} ms, giant levels {} \
-                 ({} windows, most {:.1} ms)",
-                f.shown, f.most_ms, f.most_build_ms, 1000.0 * f.ran_mean, giants.0, giants.1, giants.2
-            )
-        });
+        let frames = self.frames.as_ref().map_or(String::new(), |f| f.frames.stats_text());
         let (n, units) = self.world.as_ref().map_or((-1, f64::NAN), |w| (w.n(), self.height() / w.rho()));
         let levels = self.drawn.as_ref().map_or(String::from("no plan"), |d| {
             let (levels, finest, newton) = d.plan.summary();

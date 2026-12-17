@@ -101,6 +101,56 @@ pub(crate) const PIXELS_A_RADIAN: f64 = 1146.0;
 /// from some 4.5 of its lengths away, under some 256 pixels across ("visibly more angular there").
 pub const FAR_PIXELS: f64 = 14.0;
 
+/// What a host tells its frames, ErSurfaceMap's and ErSphere's alike (each one's #[func]s a line into this; three
+/// commits of 16 December each changed both hosts' copies): Piece Size (pixels of a headset's eye), the furthest a
+/// level is built (cells, the device's; infinite: none), the device's ceiling (pieces; 0: none), and the pixels a
+/// coarser solid may be off by (Plainer Far Arches' FAR_PIXELS, a test's --frames-lod; 0: every piece in full)
+#[derive(Clone, Copy, Debug)]
+pub struct HostSettings {
+    pub piece_px: f64,
+    pub reach_most: f64,
+    pub pieces_most: f64,
+    pub lod: f64,
+}
+
+impl Default for HostSettings {
+    fn default() -> Self {
+        HostSettings { piece_px: crate::PIECE_PX, reach_most: f64::INFINITY, pieces_most: 0.0, lod: 0.0 }
+    }
+}
+
+impl HostSettings {
+    /// Piece Size, pixels (4 to 400; not a number: the default)
+    pub fn set_piece_px(&mut self, pixels: f64) {
+        self.piece_px = if pixels.is_finite() { pixels.clamp(4.0, 400.0) } else { crate::PIECE_PX };
+    }
+
+    /// The furthest a level is built, cells (0 or less: no limit)
+    pub fn set_reach_most(&mut self, cells: f64) {
+        self.reach_most = if cells > 0.0 { cells } else { f64::INFINITY };
+    }
+
+    /// The ceiling, thousands of pieces (0 or less: none)
+    pub fn set_pieces_most(&mut self, thousands: f64) {
+        self.pieces_most = if thousands > 0.0 { 1000.0 * thousands } else { 0.0 };
+    }
+
+    /// Plainer Far Arches on or off
+    pub fn set_far_arches(&mut self, on: bool) {
+        self.lod = if on { FAR_PIXELS } else { 0.0 };
+    }
+
+    /// The pixels a coarser solid may be off by (a test's)
+    pub fn set_lod(&mut self, pixels: f64) {
+        self.lod = pixels.max(0.0);
+    }
+
+    /// A level's reach in its cells by Piece Size (Here::piece_cells)
+    pub fn piece_cells(&self) -> f64 {
+        PIXELS_A_RADIAN / self.piece_px
+    }
+}
+
 /// The share of the drone's height a level's pieces' levels of detail are chosen for (the eye's least height over the
 /// surface till the level is laid out again: frames' Slot.eye)
 const EYE_SHARE: f64 = 0.5;
@@ -1215,6 +1265,18 @@ impl Here<'_> {
 }
 
 impl Frames {
+    /// The stats line's part for the frames (the hosts' stats()): the levels shown, the pieces, the tick's mean and
+    /// most, the builds' longest and mean, and the giant levels with their windows
+    pub fn stats_text(&self) -> String {
+        let mean = if self.ticks > 0 { self.total_ms / self.ticks as f64 } else { 0.0 };
+        let (giants, pieces) = (self.giant_stats(), self.pieces_text());
+        format!(
+            ", frames {} levels {pieces}, frames tick {mean:.2} ms (most {:.1}), build most {:.1} ms, mean {:.1} ms, giant levels {} \
+             ({} windows, most {:.1} ms)",
+            self.shown, self.most_ms, self.most_build_ms, 1000.0 * self.ran_mean, giants.0, giants.1, giants.2
+        )
+    }
+
     /// The giant levels drawn (those with faces), their window builds taken in and the longest one (ms)
     pub fn giant_stats(&self) -> (usize, u64, f64) {
         (self.giants.nodes.len(), self.giants.built, self.giants.most_ms)
