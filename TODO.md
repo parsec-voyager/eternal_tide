@@ -4,7 +4,7 @@ One list for the add-on (`eternal_tide_blender`) and the engine and Godot host (
 the top is worked on first. Nothing is parked, only lower down. The order follows what would be noticed most when
 flying, and changes as interests do. Kept current as items move.
 
-Last updated: 2026-12-14.
+Last updated: 2026-12-17.
 
 Marks: `[~]` under way, `[ ]` not started. A finished item is deleted (the user's rule, 6 December 2026: git's
 history has what was done).
@@ -68,6 +68,15 @@ Left:
 - The user's eye on their own fast dives.
 - `knot_smooth`'s slow loops test (battery 29, 14 December), the drone grown to 1.3e11: the race of "A test drone not
   shrinking as it dives" (auto scale off all through), not the floor.
+- A coarse level's patch handed to its near cut (its cells under PATCH_LEAST of the sight): the patch's whole cells
+  reach 1.4 to 2.4 sights from the foot as it grows, the cut's box 1.25: what one covers and the other doesn't
+  changes in a frame (some 4 to 7% of the picture with every level a hue of its own). The box grown to match is
+  some 6 times a cut's polygons; the coarse patches cut to the same box would end every coarse level at 1.25 sights:
+  a look change, the user's to choose. The same where a coarse patch grows by a ring of its cells (its radius, whole
+  cells): the smooth knot's slow dive at loops 20 to 24, 7 to 9% of the picture (17 December, 3 of 10 dives).
+- The near cuts' hand-over margin (PATCH_BACK) keeps a level cut near up to 1.25 times further out: its box some 1.8
+  times the polygons on a cells map, 1.6 on a substitution one, the biggest cuts in a climb; NEAR_RECUT_BUDGET is the
+  same 2 ms in the headset, where fewer fit: its frame in a fast climb to be measured (the review of 17 December).
 
 ### [~] Build-free floor: substitution maps (option B)
 
@@ -77,7 +86,7 @@ once) placed at the tiles j levels up near the foot (rungs), a level whose tiles
 the foot, curved faces placed by the shader from each face's tangents and curve (a flat chart's exactly, a smooth
 chart's fitted where the floor is, `fitted()`), a node a level and mesh with each face's place a row of a texture.
 The Mac's fast dives clean on every substitution map; in the headset the smooth Darb torus's fast dive passes. The
-near cuts' rules: their own item, "The near cuts' rules made one" (after this list). Godot's alone: Blender's floor
+near cuts' rules: one rule for both floors, written at the top of `sub_patches.rs`. Godot's alone: Blender's floor
 is built.
 Left:
 - Where a map's tiles aren't cut to its faces (the smooth monkey) a whole face can be out at a coarse level, and no
@@ -184,6 +193,10 @@ Left:
   a short wait at load or a rough first surface.
 - Built only (`--built-floor`), 1 change of 11% in 3 dives: the floor color to a coarse level's red as the coarsest
   level was let go.
+- The smooth Darb torus (17 December, the suite's floor dives): a coarse level's strap under the drone fills the view
+  (as drawn, half the dives some loops, battery 31 on), and once in some 20 dives it went and came back in a frame
+  (red to the floor's dark and back two loops on, 43% of the picture): a coarse level let go and taken back while it
+  filled the view. Supertiles and near cuts now hand over with a margin (PATCH_BACK): see if it's still there.
 
 ### [ ] A rare 0.3 s stall in `monkey_smooth`'s dive
 
@@ -321,48 +334,39 @@ every level drawn). Waiting on the user's flights: do they like it, and do far l
 their ground up from outside too, which is exact; a floor of one layer (the design painted in the surface's
 shader) is the experiment offered beyond that.
 
-### [ ] The near cuts' rules made one
+### [ ] The floor's parts within the push between its levels (A1's 4b: a pushed lens's millions of triangles)
 
-The user's go (14 December), after the pre-A1 list. A substitution level's near cuts are kept, made again or let go
-by rules that grew one bug at a time: SPARE (left unbuilt only well inside what's allowed), HOLD (a level drawn so
-kept so up to twice it), the serving test (the sight within the cut's reach, the foot within its fineness, the stray
-within HOLD), the cut's own stray (local_stray()), the exact place of the point below, outlined or cores by the
-drone's height; 13 tunables in sub_patches.rs. Every one of 14 December's floor bugs was in how two of them met. One
-rule for a cut's life (when it's made, kept, made again, let go, and what stands in for it then), written once as a
-small state diagram at the top of sub_patches.rs, the same pictures and numbers in the battery and the repeated
-floor dives (tools/floor_repeat.sh) after.
+What's left of the smooth monkey's floor flashes (17 December, after the near cuts' rules were made one: one rule
+for both floors at the top of `sub_patches.rs`, a margin at each hand-over, the recut budget, and a cut no longer
+made again almost every frame). The floor's levels are told apart only by their push in depth, 0.06% of the
+distance a level since the trial of 7 December ("a tenth as far apart"), and every level is flat parts over a curved
+surface: a part sags off it by curve x part^2 / 8. A coarse patch's parts are up to PATCH_PIECE (1024) of the
+drone's heights across: on the smooth monkey at loop 26 (the surface's curve some 1.5e7 heights) that's 0.009 of a
+height, 15 times the push between two levels there. So wherever a level's parts change (a patch split finer as the
+dive comes down, a near cut made again, a build swapped for a cut) the depth there moves by several levels' push,
+and in a hollow a coarser level comes out over finer ones for a frame (with every level a hue of its own,
+`--id-levels`: a whole region another level's color, then back). Measured: the patches' parts 16 times smaller
+(PATCH_PIECE 64), 9 of 10 dives clean (7 of 10 before), but 1.25 million patch triangles for 0.31: too dear in the
+headset. Two ways:
+- Each part by its distance from the eye and the bend (below): fine near the drone only. Tried twice, reverted for
+  pops on the flat plane (below): start there.
+- The floor's levels not told apart by depth at all: drawn finest first, each marking the pixels it covers (the
+  stencil), a coarser one drawn only where none finer is; the plain surface, pushed back 2% as now, keeps what's
+  behind a hill hidden. The sag no longer matters, nor the parts' size, and the pushes are 0 (the frames' feet on the
+  floor exactly: the "tenth as far apart" item's question).
+  Tried (17 December, `--stencil-floor`, off by default). Godot reads the stencil only in a material that writes no
+  depth (it draws those after every solid thing, lowest render_priority first: a probe, the Mac's renderer and the
+  headset's alike, solid things still meeting the floor by depth); the Mac's screen fog is taken before those, so the
+  switch gives the Mac the headset's fog, each material's own. The Mac: the floor's picture the built one's (3% of
+  pixels apart, all thin lines; 0.1% by 2x2 blocks); the slow floor dives (after the near cuts' review fixes) the
+  smooth monkey 1 of 8 with a change over 2% (3%; drawn by depth 1 of 8, 7.3%), the smooth knot 1 of 6 (by depth 2 of
+  4, up to 9%), the smooth Darb torus, the Penrose monkey and the Penrose plane 0 of 4 each; frames as quick or
+  quicker (the smooth monkey's 16.3 ms against 17.6). The one left on the knot a coarse patch grown a ring of cells
+  in a frame (the cells item's hand-over, its look). Left: the headset (the Quest's GPU, its multisampling, its
+  frame), the user's eye, then the default, and the pushes' code (`push_share`, `POSITION.z /= 1.0 + push`) gone.
+Also seen: a dive down near a corner of faces (9 faces near, 1 run in 10) flashed at loops 17 to 25 where its
+levels didn't change at all (the coarse levels' builds swapped, same size): look again once the above is done.
 
-Cells maps too (17 December, the smooth monkey's floor dive, 6 runs each, levels told apart by a hue each): a level
-is drawn three ways, a patch, a near cut or its build, and every pop left is one handed to another. Mended that day
-(79f7190): a near cut's bend measured round the lattice point, not the foot (a coarse level flipped between its cut
-and a build of up to 7 loops up, up to 11% of the picture), and near cuts cut again every tick (their box by the
-face's longer side, two thirds of the sight on the monkey's faces: 25,400 cuts a dive, now 1,600). Left (6 dives: 6
-changes over 1%, 2 runs over 2%, the most 6.5%):
-- A level's patch handed to its near cut (its cells under PATCH_LEAST of the sight): the patch's whole cells reach
-  some 4 cells round its lattice point, 2.4 sights from the foot at the hand-over, the cut's box 1.25 sights by the
-  face's shorter side (2.2 to 4 cells by the face's shape): what one covers and the other doesn't changes in a
-  frame. The box grown to match is some 6 times the polygons a cut (too dear in the headset); the coarse patches
-  cut to the same box would end every coarse level at 1.25 sights, where now each reaches 1.4 to 2.4 as it grows
-  and draws back at the hand-over: a look change (how far out the coarse pattern goes), the user's to choose.
-- The start's built levels (the top's, before the dive) handed to near cuts or patches as the dive takes them on,
-  loops 20 to 27: a build of a few loops up against what's drawn without builds. Seen closer (17 December, 6 dives
-  with `--pop-stats`, 3 with a change over 2%, the most 6%, all at loops 21 to 24): two kinds. A coarse level's build
-  from 5 loops up swapped for its build from 2 up (4.5%); and every coarse level (0 to 8) built while the near cut's
-  box reaches the faces beside the drone's, then all cut near in one tick once it doesn't (the nine cut at once:
-  3 to 6%). A build's window was placed for where the foot was when it was asked, the cut's for where it is. Why
-all at once: a coarse level's cut is held back by the surface's bend over its box (level 4: 4,260 of 57 allowed,
-then 56 of 54 as the dive comes down), and every coarse level's box is 1.25 sights on the ground, so the bend is
-the same number for them all and they pass it in the same tick.
-- The substitution floor too (17 December, the suite's floor dives): on the smooth Darb torus, a coarse level's strap
-  under the drone fills the view (the strap's color, the finer pattern over it: as drawn, in half of the dives some
-  loops, battery 31 on), and once in some 20 dives it went and came back in a frame (red to the floor's dark and back
-  two loops on, 43% of the picture; then held to the dive's end): a coarse level let go and taken back while it filled
-  the view.
-One rule for both floors: which way draws a level, when it hands over, a margin either side so it can't flip back
-and forth, and what stands in while the next one isn't there. The cells floor has none of the substitution floor's
-HOLD (a level drawn one way kept so while it strays under twice what's allowed) nor its recut budget: those first.
-
-### [ ] The floor's patches cut finer only near the foot (A1's 4b: a pushed lens's millions of triangles)
 
 16 December, 5b46d66 again on the day's code (Mac, plane_2x2_triangles' floor test, 9 runs; the triangles monkey's
 loops test, 3): the floor pops 1.0 to 1.4% in 7 runs (as before it), but 15.3% in one; the monkey 3 to 6 pops (at
@@ -429,8 +433,8 @@ dive, a surface build of 1.3 to 1.7 s at the start). Both are late builds: what 
 of.
 16 December (the Mac after a long run of tests): `monkey_smooth`'s floor test 0 to 5 pops a run, up to 12% of the
 picture in a frame, in 8 runs each at 1c9fa03 (the push before), b01bbbb and 2b34ad4 alike. Found 17 December: not
-late builds but a level handed between its patch, its near cut and its build (one mended, 79f7190; the rest under
-"The near cuts' rules made one").
+late builds but a level handed between its patch, its near cut and its build (79f7190 and the near cuts' rules,
+17 December; the rest under "The floor's parts within the push between its levels").
 
 ### [ ] A fine frames level changing as its build lands
 

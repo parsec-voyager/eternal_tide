@@ -168,6 +168,10 @@ func _ready() -> void:
 			only = argument.trim_prefix("--only=")
 		elif argument.begins_with("--flat-shots="):
 			flat_shots = argument.trim_prefix("--flat-shots=")
+		elif argument.begins_with("--share=") and main.map != null and main.map.has_method("set_push_share"):
+			# (the levels' depth apart, as tests/xr_far_floor.gd's: 1 the map's own step; the flight's is lib.rs's
+			# PUSH_SHARE)
+			main.map.set_push_share(float(argument.trim_prefix("--share=")))
 	read_dive()
 
 

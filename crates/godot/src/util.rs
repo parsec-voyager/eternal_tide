@@ -16,6 +16,30 @@ pub(crate) fn linear_uniform(color: [f32; 4]) -> Variant {
     Vector4::new(color[0], color[1], color[2], color[3]).to_variant()
 }
 
+/// The floor's levels ordered by the stencil instead of their push in depth (`--stencil-floor`, a trial, 17 December
+/// 2026): drawn finest first (render_priority, lib.rs's one ranking), each marking the pixels it covers, a coarser level
+/// drawn only where no finer one has. Their pushes were 0.06% of the distance a level apart, and a level's flat parts
+/// over a curved surface sag off it by more (the smooth monkey's coarse patches 15 times that at loop 26): wherever a
+/// level's parts changed, a coarser one came out over finer ones for a frame. Godot reads the stencil only in a
+/// material that doesn't write depth (it draws them after every solid thing, by render_priority, lowest first: a probe,
+/// 17 December, the Mac's renderer and the headset's alike); the map's own surface still does, pushed back as before,
+/// so what's behind a hill stays hidden, and the frames meet the floor by depth as they did. Set from the run's
+/// arguments in ready(), on the main thread: the levels' shaders are made there.
+pub(crate) static STENCIL_FLOOR: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// A floor level's shader code ordered by the stencil where STENCIL_FLOOR is on (not the map's own surface's: it keeps
+/// writing depth)
+pub(crate) fn stenciled(code: &str) -> String {
+    if !STENCIL_FLOOR.load(std::sync::atomic::Ordering::Relaxed) {
+        return code.to_string();
+    }
+    let Some(end) = code.find("render_mode ").and_then(|from| code[from..].find(';').map(|to| from + to)) else {
+        godot_warn!("stenciled: a floor shader with no render_mode: drawn by depth");
+        return code.to_string();
+    };
+    format!("{}, depth_draw_never;\nstencil_mode read, write, compare_not_equal, 1;{}", &code[..end], &code[end + 1..])
+}
+
 /// A lit material's shader code as this host draws it: in a headset (OpenXR running: the Quest's Mobile renderer, half
 /// floats) without the sun's specular, whose half-float math overflowed on far pieces and, with the fog's share there
 /// rounded to all of it, came out NaN: black specks on the arches the fog had all but hidden against the sky

@@ -359,6 +359,14 @@ impl INode3D for ErSurfaceMap {
 
     fn ready(&mut self) {
         mesh_data::prime();
+        map::ID_LEVELS.store(user_args().iter().any(|a| a == "--id-levels"), std::sync::atomic::Ordering::Relaxed);
+        let stencil = user_args().iter().any(|a| a == "--stencil-floor");
+        STENCIL_FLOOR.store(stencil, std::sync::atomic::Ordering::Relaxed);
+        if stencil {
+            // (the levels ordered by the stencil need no push apart: at the surface's own depth, the frames' feet meet
+            // it where they stand; the map's own surface still PLAIN_BEHIND back, below them all)
+            self.push_share = 0.0;
+        }
         let map = match Map::load(&self.map_path.to_string()) {
             Ok(map) => Arc::new(map),
             Err(error) => {
@@ -375,10 +383,10 @@ impl INode3D for ErSurfaceMap {
         // The map's axes are Blender's (z up): turned to Godot's (y up)
         self.base_mut().set_rotation_degrees(Vector3::new(-90.0, 0.0, 0.0));
         let mut shader = Shader::new_gd();
-        shader.set_code(&material_code(&looked_floor(SHADER)));
+        shader.set_code(&stenciled(&material_code(&looked_floor(SHADER))));
         self.shader = Some(shader);
-        self.patches = patches::Patches::new(material_code(&looked_floor(patches::SHADER)));
-        self.sub_patches = sub_patches::SubPatches::new(material_code(&looked_floor(sub_patches::SHADER)));
+        self.patches = patches::Patches::new(stenciled(&material_code(&looked_floor(patches::SHADER))));
+        self.sub_patches = sub_patches::SubPatches::new(stenciled(&material_code(&looked_floor(sub_patches::SHADER))));
         self.drone = Drone::new(self.live.flight.as_ref().ok(), map.camera.unwrap_or([0.0, -3.0, 2.0]), 1.0);
         self.drone.set_host_clip_start(self.host_clip_start);
         self.plain.whole.node = Some(self.surface_node(&map));
@@ -660,6 +668,12 @@ impl ErSurfaceMap {
         let mut material = self.material(0.0, map.colors.floor);
         // (drawn after every floor level, behind them all: SubPatches::order)
         material.set_render_priority(127);
+        if STENCIL_FLOOR.load(std::sync::atomic::Ordering::Relaxed) {
+            // (writing depth, as before: the levels ordered by the stencil don't)
+            let mut shader = Shader::new_gd();
+            shader.set_code(&material_code(&looked_floor(SHADER)));
+            material.set_shader(&shader);
+        }
         node.set_material_override(&material);
         self.base_mut().add_child(&node);
         node
@@ -977,7 +991,7 @@ impl ErSurfaceMap {
                         self.sub_patches.sent / 1000
                     )
                 } else {
-                    String::new()
+                    format!(", {} put off", self.patches.put_off)
                 },
                 left,
                 left_why
@@ -1177,15 +1191,12 @@ impl ErSurfaceMap {
                 }
             }
         }
-        // The map's own surface, under them all: the giant level's color the drone is in, else the floor's
+        // The map's own surface, under them all: the giant level's color the drone is in (its paint's, or its strip's:
+        // the outline), else the floor's
         let tint = match done.tint {
             Some((source, (strip, paint))) => {
-                if strip {
-                    map.colors.outline
-                } else {
-                    let table = map.level_colors(source);
-                    table.get(3 * paint.max(0) as usize).copied().unwrap_or(map.colors.floor)
-                }
+                let table = map.level_colors(source);
+                table.get(3 * paint.max(0) as usize + strip as usize).copied().unwrap_or(map.colors.floor)
             }
             None => map.colors.floor,
         };

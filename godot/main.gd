@@ -245,7 +245,9 @@ func _ready() -> void:
 			for k in range(ui.tab_buttons.size()):
 				if str(k) == tab or ui.tab_buttons[k].text == tab:
 					ui.tab_buttons[k].button_pressed = true
-		elif argument == "--headset-fog":
+		elif argument == "--headset-fog" or argument == "--stencil-floor":
+			# (the floor's levels ordered by the stencil, not depth, are drawn after the screen's fog is taken from the
+			# depth: their fog their own, as the headset's)
 			headset_fog_shown = true
 			show_fog()
 		elif argument.begins_with("--test="):

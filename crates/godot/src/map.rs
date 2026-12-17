@@ -79,6 +79,11 @@ pub struct Settings {
     pub fade: Vec<f64>,
 }
 
+/// --id-levels, read once on the main thread as a map loads (ErSurfaceMap::ready()): level_colors() gives every level a
+/// hue of its own. Read by the build workers too, which may not ask Godot for the command line (a worker that did
+/// panicked, and every build with it).
+pub(crate) static ID_LEVELS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// The scene's flight (moved to eternal_return_flight::scene, shared with Blender's add-on)
 pub use eternal_return_flight::scene::*;
 
@@ -807,7 +812,9 @@ impl Map {
     }
 
     /// Level d's colors by bar code (the add-on's face_colors() fully shown): each paint's color (the palette's for the
-    /// level, or the paint's own), the outline, and their mix as a bar with outline strips shows it
+    /// level, or the paint's own), the outline, and their mix as a bar with outline strips shows it. With --id-levels
+    /// (ID_LEVELS) every paint is a hue of the level's own and its strips that hue darkened, so a test's pictures say
+    /// which level is which.
     pub fn level_colors(&self, d: i64) -> Vec<[f32; 4]> {
         let c = &self.colors;
         let cycle = |colors: &[[f32; 4]]| colors[d.rem_euclid(colors.len() as i64) as usize];
@@ -815,10 +822,22 @@ impl Map {
             None => vec![cycle(&c.palette)],
             Some(paints) => paints.iter().map(|p| cycle(p.as_deref().unwrap_or(&c.palette))).collect(),
         };
+        let id = ID_LEVELS.load(std::sync::atomic::Ordering::Relaxed);
+        let paints = if id {
+            // (each level a step of the golden ratio round the hues from the last, so neighbors are far apart)
+            let h = (d as f32 * 0.618_034).rem_euclid(1.0) * 6.0;
+            let f = |n: f32| (((n + h) % 6.0 - 3.0).abs() - 1.0).clamp(0.0, 1.0);
+            vec![[f(0.0), f(4.0), f(2.0), 1.0]; paints.len()]
+        } else {
+            paints
+        };
         let mut table = Vec::with_capacity(paints.len() * 3);
+        // (told apart, a level's strips are its hue darkened, not the outline's color every level shares)
+        let outline = |color: [f32; 4]| if id { [0.35 * color[0], 0.35 * color[1], 0.35 * color[2], 1.0] } else { c.outline };
         for color in paints {
-            let mix: [f32; 4] = std::array::from_fn(|i| color[i] + (c.outline[i] - color[i]) * c.share);
-            table.extend([color, c.outline, mix]);
+            let outline = outline(color);
+            let mix: [f32; 4] = std::array::from_fn(|i| color[i] + (outline[i] - color[i]) * c.share);
+            table.extend([color, outline, mix]);
         }
         table
     }

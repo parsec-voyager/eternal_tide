@@ -9,6 +9,31 @@
 //! its instances (a face's written again only when the rung is cut again, or the foot has moved a share of the level's
 //! radius); each face's place about the camera, its tangents and curve are its row of a texture sent every frame. The
 //! patches' material draws them: a bar's code read against the level's colors.
+//!
+//! How a level is drawn, and when that changes: one rule for both floors (this one and a cells map's, patches.rs),
+//! each tick, the levels finest first.
+//!
+//! ```text
+//!                 many tiles / cells in sight                    few (under SUPER_LEAST / PATCH_LEAST)
+//!   WHOLE  (supertiles, or a patch of whole cells)  <------>  NEAR CUT  (its bars cut to a box round the foot)
+//!      ^      back to WHOLE only past PATCH_BACK times the least      |
+//!      |                                                              |  a bar of it holds the whole box
+//!      |  bend within what's allowed                                  v
+//!      |  (HOLD times it for a level drawn so last frame)          NOTHING for every coarser level (unbuilt)
+//!      v
+//!   BUILT  (the engine's builds: settle())
+//! ```
+//!
+//! - A level is drawn without builds (whole or near) while the surface's bend over what it draws strays by no more
+//!   than what's allowed (PATCH_FLAT of a bar's stray, at that reach), HOLD times that for one drawn so last frame;
+//!   past it, by its build. Room to the face's sides is never held: past them what's drawn isn't the surface.
+//! - What stands in: a level with little to spare (SPARE of what's allowed; PATCH_ROOM cells; a cut's box twice
+//!   over) is built as well, its build not drawn while it's drawn some other way, so it's there when it's needed.
+//! - A near cut is made when the level is first drawn near, kept while it serves (the foot within the part of its
+//!   box past the sight, its finest part under NEAR_COARSE heights; here also its own stray within HOLD), made again
+//!   once it doesn't (a cells map's ahead of that too, NEAR_SOON of the way, in a tick no other level is cut in), but
+//!   only within NEAR_RECUT_BUDGET a tick: past it, drawn as it is a tick longer. It's let go the first frame it isn't
+//!   drawn.
 
 use crate::map::Map;
 use crate::mesh_data::MeshBuilder;
@@ -43,7 +68,7 @@ const SPARE: f64 = 0.5;
 /// wasn't, up to what's allowed): at a dive's start a coarse level's near cuts stood at the limit (1.05 to 1.4 times
 /// it), cut again every few frames as the sight came in, and each cut measured afresh went in and out by turns, a
 /// level drawn by nothing a frame at a time some ten times a dive (the smooth Darb torus, 14 December 2026)
-const HOLD: f64 = 2.0;
+pub(crate) const HOLD: f64 = 2.0;
 /// A level's supertiles are placed again (its instances written) once the foot has moved this share of its radius
 /// since they were
 const REFILL: f64 = 0.25;
@@ -343,7 +368,7 @@ fn norm(a: V3) -> f64 {
 /// How many times smaller a level unit may be where the faces round the foot are squeezed, at most (stretch in tick())
 pub(crate) const STRETCH_MOST: f64 = 4.0;
 /// The near cuts cut again in a tick, as long as this (s) of cutting has gone into them (a new one always)
-const NEAR_RECUT_BUDGET: f64 = 0.002;
+pub(crate) const NEAR_RECUT_BUDGET: f64 = 0.002;
 
 /// A face's frame's narrowest way across a level unit (its rung world's map units): the parallelogram's least height
 fn narrowest(frame: &[V3; 2]) -> f64 {
@@ -633,13 +658,16 @@ impl SubPatches {
                 continue;
             }
             let across = sight / u;
-            if across >= SUPER_LEAST * tile && d >= j {
+            // (a level cut near last frame drawn as supertiles again only past PATCH_BACK times the least, as a cells
+            // map's patches: hovering where it's handed over, it went back and forth)
+            let least = if self.near.keys().any(|&(level, _)| level == d) { crate::patches::PATCH_BACK * SUPER_LEAST } else { SUPER_LEAST };
+            if across >= least * tile && d >= j {
                 let radius = (across * stretch(d - j) + tile).min(full);
                 ways.push((d, radius, true, u));
                 let need = radius * u + rule.pad * unit(d - j);
                 let at = needs.entry(d - j).or_insert(0.0);
                 *at = at.max(need);
-            } else if across < SUPER_LEAST * tile {
+            } else if across < least * tile {
                 // (all told no more than STRETCH_MOST times the sight and a quarter: wider, a coarse level's cut was
                 // a mesh too big to make in a frame, 82 ms of the headset's climbing back up the smooth Penrose monkey)
                 let half = (NEAR_REACH * across * stretch(d)).min(STRETCH_MOST * NEAR_REACH * across);
@@ -744,7 +772,7 @@ impl SubPatches {
                 // was ruled too bent and drawn by nothing for a frame, then cut again within what's allowed: a level
                 // of the near ones every few frames, and where its bar held the view the next coarser one's color
                 // over it all (the smooth Penrose monkey's slow dive, 14 December 2026: 10 to 12% of the picture))
-                let mut why = 0;
+                let (mut why, mut inside) = (0, false);
                 let serving = self.near.get(&key).and_then(|cut| {
                     placed_in(today, &cut.world, cut.levels).and_then(|(o, s)| {
                         // (how far the foot has gone since it was cut: from the foot then, not the cut's own place, which on a
@@ -758,6 +786,7 @@ impl SubPatches {
                         // (its box as wide as it reached, or, where it couldn't reach the sight it was cut for
                         // (STRETCH_MOST), that sight and a quarter: cut again, it would reach no further)
                         let cover = (s * cut.reach).max(NEAR_REACH * s * cut.sight);
+                        inside = apart < cover;
                         let (reach, fine, strays) = ((apart + sight) / cover > 1.0, (s * cut.fine).max(apart) / (NEAR_COARSE * near) > 1.0, s * cut.stray > HOLD * allowed);
                         why = if reach { 1 } else if fine { 2 } else if strays { 3 } else { 0 };
                         (!(reach || fine || strays)).then_some(s * cut.stray)
@@ -772,7 +801,10 @@ impl SubPatches {
                 // cut was outgrown within frames and all of them cut again at once, the ground 55 ms of the headset's
                 // frame on the smooth Penrose monkey; a new one, where nothing of the level is drawn yet, is cut all
                 // the same)
+                // (and only while the foot is still in its box: one left far behind (a reset, a replay's seek) would draw
+                // nothing under the drone, and its cover hide every coarser level, the review of 17 December 2026)
                 if why != 0
+                    && inside
                     && self.near_cuts.1 - spent_before > NEAR_RECUT_BUDGET
                     && let Some(cut) = self.near.get(&key)
                 {

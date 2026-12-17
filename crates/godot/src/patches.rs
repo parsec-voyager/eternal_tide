@@ -12,6 +12,8 @@
 //! round the foot (near(): a few hundred polygons, kept while the drone stays by them, loops and all). And near a
 //! side of the drone's face a level is drawn on each face there (the engine's grounds()): a patch cut at its
 //! face's sides by its material (clipped()), a cut level's bars by the cut itself.
+//!
+//! Which way draws a level, and when it hands over to another: one rule for both floors, at the top of sub_patches.rs.
 
 use eternal_return_engine::below::{Below, World};
 use eternal_return_engine::chart::{Chart, V3};
@@ -168,8 +170,11 @@ pub struct Patches {
     /// Each level's draw order this tick where the cells floor's is ordered (render_priority, 1 up from the finest:
     /// lib.rs's, a test's set_floor_order() for now; empty: none, every one 0)
     pub rank: BTreeMap<i64, i32>,
-    /// How many coarse levels were cut this tick (near())
+    /// How many coarse levels were cut this tick (near()), and the time it took (s)
     cuts: usize,
+    spent: f64,
+    /// How many outgrown cuts were drawn as they were a tick longer, this tick's cutting over NEAR_RECUT_BUDGET
+    pub put_off: usize,
     /// Every cut so far: how many, the time they took (s), the polygons they made
     pub cut: (usize, f64, usize),
     meshes: BTreeMap<(usize, i64, u32, u8), (Gd<ArrayMesh>, usize)>,
@@ -177,6 +182,8 @@ pub struct Patches {
     slots: [Vec<(Gd<MeshInstance3D>, Drawn)>; 2],
     /// The coarse levels cut, by level and face
     near: BTreeMap<(i64, usize), Near>,
+    /// The levels drawn as patches last tick (decide())
+    patched: std::collections::BTreeSet<i64>,
     shader_code: String,
     shaders: [Option<Gd<Shader>>; 2],
     /// How many triangles the patches placed last have
@@ -279,10 +286,22 @@ impl Patches {
             if let Some((origin, scale)) = placed {
                 let at = [0, 1, 2].map(|a| origin[a] + scale * kept.foot[a]);
                 let apart = (0..3).map(|a| (at[a] - foot[a]).powi(2)).sum::<f64>().sqrt();
-                // (how much of what they're good for is used: of their reach, and of how coarse they may be under
-                // the drone)
-                let used = ((apart + sight) / (scale * kept.reach)).max((scale * kept.fine).max(apart) / (NEAR_COARSE * height));
-                if used <= 1.0 && (used <= NEAR_SOON || cuts > 0) {
+                // (how much of what they're good for is used: of the way the foot may go before the box's edge comes
+                // into sight, and of how coarse they may be under the drone. As the sight's share of the reach, a cut
+                // was 0.8 used as it was made, past NEAR_SOON: in every tick no other level was cut in, the first one
+                // was cut again, a cut almost every frame of a dive (the smooth monkey's, 17 December 2026))
+                let spare = scale * kept.reach - sight;
+                let used = if spare > 0.0 { apart / spare } else { f64::INFINITY }.max((scale * kept.fine).max(apart) / (NEAR_COARSE * height));
+                // (outgrown, but cut again only while this tick's cutting is within the substitution floor's
+                // NEAR_RECUT_BUDGET: past it, drawn as it is till a later tick, its box a frame or two short of the
+                // sight (a cut reaches NEAR_REACH sights, the view clip_end, a fifth less). Every coarse level's box
+                // is the same size on the ground, so a dive outgrows them in the same tick: nine cut at once at the
+                // smooth monkey's loop 24, 4 ms of the tick)
+                // (and only while the foot is still in its box: one left far behind (a reset, a replay's seek) would
+                // draw nothing under the drone, and its cover hide every coarser level (the review of 17 December))
+                let put_off = used > 1.0 && apart < scale * kept.reach && self.spent > crate::sub_patches::NEAR_RECUT_BUDGET;
+                self.put_off += put_off as usize;
+                if put_off || used <= 1.0 && (used <= NEAR_SOON || cuts > 0) {
                     kept.placed = (at, scale);
                     return Some(kept.cover);
                 }
@@ -345,7 +364,9 @@ impl Patches {
         }
         let data = mesh.finish();
         let made = data.mesh();
-        self.cut = (self.cut.0 + 1, self.cut.1 + began.elapsed().as_secs_f64(), self.cut.2 + found.sizes.len());
+        let took = began.elapsed().as_secs_f64();
+        self.spent += took;
+        self.cut = (self.cut.0 + 1, self.cut.1 + took, self.cut.2 + found.sizes.len());
         let node = self.near.remove(&(d, face)).and_then(|kept| kept.node);
         self.near.insert(
             (d, face),
@@ -355,7 +376,11 @@ impl Patches {
                 world: today.world.clone(),
                 levels: today.levels,
                 foot,
-                reach: half * side(lattice.eu).min(side(lattice.ev)),
+                // (as far as its narrowest width reaches (a triangle face's cells lean 60 degrees: by their sides, a
+                // 1.25 sights' box was taken for 1.08's, the review of 17 December 2026), or, where the face is too
+                // stretched for it to reach the sight (STRETCH_MOST), that sight and a quarter: cut again, it would
+                // reach no further (as the substitution floor's))
+                reach: (half * width(lattice)).max(NEAR_REACH * sight),
                 fine: fine_units,
                 cover: found.cover,
                 node,
@@ -435,6 +460,7 @@ impl Patches {
     pub fn place(&mut self, parent: &mut Node3D, map: &Map, placed: &[Placed]) {
         self.triangles = 0;
         self.cuts = 0;
+        self.spent = 0.0;
         let mut used = [0usize; 2];
         for level in placed {
             // (the sides within a cell of the point: the engine's Lattice::sides)
@@ -581,22 +607,31 @@ impl Patches {
                     let cell = norm3(lattices[0].eu).max(norm3(lattices[0].ev)).max(1e-300);
                     // (as far as the sight from the foot, which is up to a cell's half diagonal from the point)
                     let cells = sight / cell + 0.75;
-                    if cells >= PATCH_LEAST || cells >= full {
+                    // (a level cut near last frame drawn as a patch again only past PATCH_BACK times the cells: a
+                    // drone hovering where a level is handed from one to the other otherwise flips it back and forth)
+                    let was_near = self.near.keys().any(|&(level, _)| level == d);
+                    let least = if was_near { PATCH_BACK * PATCH_LEAST } else { PATCH_LEAST };
+                    if cells >= least || cells >= full {
                         let radius = cells.ceil().min(full);
                         // (a patch's cells reach two past its radius: the faces any of it is on)
                         let on: Vec<usize> = (0..grounds.len()).filter(|&g| face_within(&lattices[g].sides, grounds[g].sides == 3, radius + 2.0)).collect();
-                        let fits = |spare: f64| {
+                        // (a level drawn as a patch last tick kept so while its bend is up to the substitution floor's
+                        // HOLD times what's allowed, as a near cut is: the one rule, sub_patches.rs)
+                        let held = if self.patched.contains(&d) { crate::sub_patches::HOLD } else { 1.0 };
+                        let fits = |spare: f64, held: f64| {
                             // (the patch bent by the surface's second order: what's left is its third, stray())
-                            on.iter().all(|&g| lattices[g].room >= radius + spare && lattices[g].stray(radius + spare, [0.0; 2]) <= allowed((radius + spare) * cell))
+                            on.iter().all(|&g| {
+                                lattices[g].room >= radius + spare && lattices[g].stray(radius + spare, [0.0; 2]) <= held * allowed((radius + spare) * cell)
+                            })
                         };
-                        if fits(1.0) {
+                        if fits(1.0, held) {
                             let split = (cell / (PATCH_PIECE * nearest)).log2().ceil().clamp(0.0, 8.0) as u32;
                             for &g in &on {
                                 let lattice = lattices[g];
                                 let clip = lattice.sides.iter().any(|&side| side < radius + 2.0).then_some(lattice.sides);
                                 patch_levels.push(PatchLevel { d, lattice, radius: radius as i64, shown, split, sides: grounds[g].sides, clip });
                             }
-                            if fits(PATCH_ROOM) {
+                            if fits(PATCH_ROOM, 1.0) {
                                 unbuilt.insert(d);
                             }
                         } else if left_why.is_empty() {
@@ -610,19 +645,25 @@ impl Patches {
                         // smooth monkey's faces, half as long one way as the other, it reached two thirds of the sight
                         // and was cut again every tick, every level.)
                         let half_on = |g: usize| {
-                            let sides = [norm3(lattices[g].eu), norm3(lattices[g].ev)];
-                            NEAR_REACH * sight / sides[0].min(sides[1]).max(sides[0].max(sides[1]) / crate::sub_patches::STRETCH_MOST).max(1e-300)
+                            let longer = norm3(lattices[g].eu).max(norm3(lattices[g].ev));
+                            NEAR_REACH * sight / width(&lattices[g]).max(longer / crate::sub_patches::STRETCH_MOST).max(1e-300)
                         };
                         let on: Vec<usize> = (0..grounds.len()).filter(|&g| face_within(&lattices[g].foot_sides, grounds[g].sides == 3, half_on(g))).collect();
-                        let fits = |spare: f64| {
+                        // (a level cut near last frame kept so while its bend is up to the substitution floor's HOLD
+                        // times what's allowed, one that wasn't up to what's allowed: each tick measured afresh, a
+                        // level at the limit went from its cut to its build and back, and as the dive came down every
+                        // coarse level's box, the same size on the ground, passed in the same tick. Its room to the
+                        // face's sides isn't held: past them the cut isn't the surface.)
+                        let fits = |spare: f64, held: f64| {
                             // (a cut bent by the surface's second order about the foot, where it's cut and bent: what's
                             // left is its third, stray())
                             on.iter().all(|&g| {
                                 let half = half_on(g);
-                                lattices[g].foot_room >= spare * half && lattices[g].stray(spare * half, lattices[g].foot) <= allowed(spare * half * cell)
+                                lattices[g].foot_room >= spare * half
+                                    && lattices[g].stray(spare * half, lattices[g].foot) <= held * allowed(spare * half * cell)
                             })
                         };
-                        if fits(1.0) {
+                        if fits(1.0, if was_near { crate::sub_patches::HOLD } else { 1.0 }) {
                             // (held by a bar on every face it's on: nothing coarser is seen)
                             let (mut held, mut drawn) = (true, false);
                             for &g in &on {
@@ -634,7 +675,7 @@ impl Patches {
                                 }
                             }
                             covered = drawn && held;
-                            if fits(2.0) {
+                            if fits(2.0, 1.0) {
                                 unbuilt.insert(d);
                             }
                         } else if left_why.is_empty() {
@@ -647,6 +688,7 @@ impl Patches {
             }
             Err(error) => godot_warn!("ErSurfaceMap: the ground: {error:?}"),
         }
+        self.patched = patch_levels.iter().map(|level| level.d).collect();
         Decided { patch_levels, near_levels, left_why, unbuilt, faces_near }
     }
 }
@@ -663,6 +705,8 @@ pub(crate) const PATCH_ROOM: f64 = 4.0;
 /// levels of a dive, or seconds of flight (Patches::near()), and with the levels of up to eight cells out among
 /// them that was 4,000 polygons and over a millisecond a cut, most ticks.
 const PATCH_LEAST: f64 = 2.5;
+/// ... and a level cut near drawn as a patch again once its patch is this many times PATCH_LEAST out
+pub(crate) const PATCH_BACK: f64 = 1.25;
 /// A patch's bars are in parts no more than this many of the drone's heights across (halved till they are:
 /// ground::split()), so each part under the drone has its corners near (see ground::near())
 pub(crate) const PATCH_PIECE: f64 = 1024.0;
@@ -681,6 +725,14 @@ pub(crate) struct PatchLevel {
     pub sides: usize,
     pub clip: Option<[f64; 4]>,
 }
+/// How far a box of a lattice's cells reaches from its middle, a cell each way: its narrowest width, the cells' area
+/// over their longer side (as the substitution floor's narrowest())
+fn width(lattice: &eternal_return_engine::ground::Lattice) -> f64 {
+    let (a, b) = (lattice.eu, lattice.ev);
+    let cross = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    norm3(cross) / norm3(a).max(norm3(b)).max(1e-300)
+}
+
 /// Whether any of a face is within `reach` cells of a point: its sides from there (the engine's Lattice::sides,
 /// or foot_sides). A triangle's long side is counted along both of the lattice's ways at once, so twice as far.
 fn face_within(sides: &[f64; 4], triangle: bool, reach: f64) -> bool {
