@@ -80,10 +80,4 @@ impl Faces {
         let (ev_x, ev_y) = (self.frames.q_ev_x.get(f)?, self.frames.q_ev_y.get(f)?);
         Some((Q5::new(u.clone(), RBig::ZERO).add(&ev_x.scale(v)), ev_y.scale(v)))
     }
-
-    /// Ideal offsets (floats, any units) as offsets of face f's (u, v) in the same units
-    pub fn uv_float(&self, f: usize, dx: f64, dy: f64) -> (f64, f64) {
-        let dv = dy / self.frames.ev_y[f];
-        (dx - dv * self.frames.ev_x[f], dv)
-    }
 }

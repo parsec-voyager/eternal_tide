@@ -194,8 +194,7 @@ impl Copies {
         for (i, &f) in own_face.iter().enumerate() {
             let at = params[&f];
             let fi = f as usize;
-            let dv = own_ideal[i][1] / ctx.frames.ev_y[fi];
-            let du = own_ideal[i][0] - dv * ctx.frames.ev_x[fi];
+            let (du, dv) = ctx.frames.uv_float(fi, own_ideal[i][0], own_ideal[i][1]);
             u.push((at.1 + ctx.small * du).clamp(0.0, 1.0));
             v.push((at.2 + ctx.small * dv).clamp(0.0, 1.0));
         }

@@ -53,6 +53,15 @@ pub struct Frames {
     pub side_lengths: Vec<[f64; 4]>,
 }
 
+impl Frames {
+    /// Ideal offsets (floats, any units) as offsets of face f's (u, v) in the same units: across the face's skewed
+    /// frame (its ev_x, ev_y), as each level's places and roots are stepped onto the chart
+    pub fn uv_float(&self, f: usize, dx: f64, dy: f64) -> (f64, f64) {
+        let dv = dy / self.ev_y[f];
+        (dx - dv * self.ev_x[f], dv)
+    }
+}
+
 /// Where the drone's world is: its level, its units, and its anchor's exact place in the mesh's units.
 #[derive(Debug, Clone)]
 pub struct World {
@@ -83,15 +92,6 @@ pub(crate) fn offset_of(point: &[Q5; 3], anchor: &[RBig; 3], n: i64, rho: f64) -
         let a = &point[k].a - &anchor[k];
         rho * float_sqrt(&(a * &two_n), &(&point[k].b * &two_n), 5, 64)
     })
-}
-
-/// Face f's point at exact (u, v) from the world's anchor's, in map units, as floats (the add-on's exact_offset();
-/// a smooth chart's asks for what it lacks)
-pub fn exact_offset(chart: &Chart, world: &World, f: usize, u: &Q5, v: &Q5) -> Result<V3, Stop> {
-    if f >= chart.len() {
-        return Err(Stop::Bad(format!("face {f} of {}", chart.len())));
-    }
-    Ok(offset_of(&chart.point_q5(f, u, v)?, &world.anchor_rational(), world.n, world.rho))
 }
 
 /// A face's root: an exact point of the level, and once placed, its map place and the face's (u, v) there.
@@ -201,8 +201,7 @@ impl<'a> Ctx<'a> {
         if self.world.n < FLOAT_N {
             let (x, y) = self.rule.ring.xy_float(tau);
             let scale = self.small;
-            let dv = y / self.frames.ev_y[face];
-            let du = x - dv * self.frames.ev_x[face];
+            let (du, dv) = self.frames.uv_float(face, x, y);
             let (ur, vr) = (du * scale, dv * scale);
             let mesh = self.chart.points(&[f], &[ur], &[vr])?[0];
             let anchor = self.world.anchor.float(&IBig::ONE);
@@ -244,9 +243,9 @@ impl<'a> Ctx<'a> {
             let (_place, u, v) = params[&face];
             ur.push(u);
             vr.push(v);
-            let step_v = ideal[t][1] / self.frames.ev_y[f];
+            let (step_u, step_v) = self.frames.uv_float(f, ideal[t][0], ideal[t][1]);
             dv.push(step_v);
-            du.push(ideal[t][0] - step_v * self.frames.ev_x[f]);
+            du.push(step_u);
         }
         let offsets = self.chart.steps(faces, &ur, &vr, &du, &dv, 1, self.small, None)?;
         Ok((0..count)
