@@ -188,9 +188,8 @@ struct Job {
 /// closed shapes, those near enough to show their middle for the middles), and how long it took (s)
 struct Done {
     id: u64,
-    build: Build,
-    closed: Vec<f32>,
-    middle: Vec<f32>,
+    /// (none: the build panicked. Its level is asked again: land())
+    built: Option<(Build, Vec<f32>, Vec<f32>)>,
     ran: f64,
 }
 
@@ -250,19 +249,29 @@ impl Builder {
                             queue.jobs.pop_front().expect("a job")
                         };
                         let began = Instant::now();
-                        let lat = match lattice.take() {
-                            Some(lat) if lat.anchor == job.anchor => lat,
-                            Some(lat) => lat.moved(job.anchor.clone()),
-                            None => Lattice::new(fractal.clone(), job.anchor.clone()),
-                        };
-                        let build = engine::build_level(&lat, job.level, job.eye);
-                        let reach = fractal.r_out + 2.0 * fractal.margin + MIDDLE_SLACK;
-                        let (closed, middle) = instances(&fractal, &build, reach);
-                        lattice = Some(lat);
+                        // (a build that panics answers so and the worker lives on, its lattice made anew: unguarded,
+                        // the thread ended with the build counted as running and its level asked for good, the map
+                        // never settled. None has been seen; the planet's and the giants' workers have the same guard)
+                        let kept = lattice.take();
+                        let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                            let lat = match kept {
+                                Some(lat) if lat.anchor == job.anchor => lat,
+                                Some(lat) => lat.moved(job.anchor.clone()),
+                                None => Lattice::new(fractal.clone(), job.anchor.clone()),
+                            };
+                            let build = engine::build_level(&lat, job.level, job.eye);
+                            let reach = fractal.r_out + 2.0 * fractal.margin + MIDDLE_SLACK;
+                            let (closed, middle) = instances(&fractal, &build, reach);
+                            (lat, (build, closed, middle))
+                        }));
                         let ran = began.elapsed().as_secs_f64();
+                        let built = caught.ok().map(|(lat, built)| {
+                            lattice = Some(lat);
+                            built
+                        });
                         let mut queue = lock.lock().expect("the queue's lock");
                         queue.running -= 1;
-                        queue.done.push(Done { id: job.id, build, closed, middle, ran });
+                        queue.done.push(Done { id: job.id, built, ran });
                     }
                 })
             })
@@ -815,12 +824,17 @@ impl ErFractal {
         let (coarse, fine) = self.range;
         for done in finished {
             let Some(asked) = self.asked.remove(&done.id) else { continue };
+            // (a build that panicked: no longer waited for, so the next refresh asks its level again)
+            let Some((build, closed, middle)) = done.built else {
+                godot_warn!("ErFractal: a level's build panicked (level {}): asked again", asked.level);
+                continue;
+            };
             let ms = 1000.0 * done.ran;
             self.builds += 1;
             self.build_ms += ms;
             self.build_most_ms = self.build_most_ms.max(ms);
-            let mut frame = done.build.frame.clone();
-            let mut level = done.build.level;
+            let mut frame = build.frame.clone();
+            let mut level = build.level;
             for change in &self.changes[asked.changes.saturating_sub(self.changes_dropped).min(self.changes.len())..] {
                 match change {
                     Change::Loop { power, before } => {
@@ -833,7 +847,7 @@ impl ErFractal {
             if !(coarse - 1..=fine + 1).contains(&level) {
                 continue;
             }
-            self.hold(level, frame, [&done.closed, &done.middle], &fractal);
+            self.hold(level, frame, [&closed, &middle], &fractal);
         }
         // The changes no build waits for any more let go
         let oldest = self.asked.values().map(|a| a.changes).min().unwrap_or(self.changes_dropped + self.changes.len());
