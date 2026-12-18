@@ -45,8 +45,6 @@ Bugs, the host:
   every cut's `used`, the `?`s return before; `lib.rs:870` goes on with nothing placed). Only a Stop that isn't Need.
 - A cells floor's cut tried every tick and found empty beside a triangle face's long side (`patches.rs:730`,
   `:321`): its `cuts > 0` stops every other level's early re-cut. To reproduce first.
-- `warmer.rs:97` prints through Godot from its own thread, with no panic guard: if that's refused the warmer dies
-  after its first pass. A headset log's "chart asked about every face" line says.
 
 Bugs, the sphere, planet and the other map classes (the first five re-read by the reviewer, the rest as reported):
 - A planet's decoded tile with no free slot is dropped and decoded again (`planet.rs:320`; more than 306 tiles
