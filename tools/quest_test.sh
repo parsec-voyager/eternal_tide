@@ -104,6 +104,9 @@ while (( $(date +%s) - start < limit )); do
 done
 if (( ! follow )); then
   $A shell am force-stop $P
+  # (the test's arguments, if the app never started to read and delete them: the plain start below would run the test
+  # again with nobody watching, the review of 18 December 2026)
+  $A shell "run-as $P rm -f files/launch_args" 2> /dev/null
   $A shell am start -n $P/com.godot.game.GodotAppLauncher > /dev/null
 fi
 cat $out/log.txt
