@@ -221,7 +221,7 @@ flights show them, in this order:
   the headset's main thread where a dive is CPU-bound (frozen for a test: the Penrose plane's 16x dive 47 to 52-60
   frames a second; ~270 chunks moved a frame there, 135 on the smooth Darb torus). Godot's separate render thread
   doesn't run on the Quest (Godot 4.7).
-Tools: `tests/xr_gpu.gd` (held segments: floor, frames, plain surfaces, supertiles, near cuts hidden, floor ordered),
+Tools: `tests/xr_gpu.gd` (held segments: floor, frames, plain surfaces, supertiles, near cuts hidden),
 `ovrgpuprofiler` traces, flight logs' per-second GPU means, `tests/xr_loops.gd --light --probe/--only/--hud-off`
 (memory quest-gpu-findings).
 
@@ -351,23 +351,31 @@ headset. Two ways:
   stencil), a coarser one drawn only where none finer is; the plain surface, pushed back 2% as now, keeps what's
   behind a hill hidden. The sag no longer matters, nor the parts' size, and the pushes are 0 (the frames' feet on the
   floor exactly: the "tenth as far apart" item's question).
-  Tried (17 December, `--stencil-floor`, off by default). Godot reads the stencil only in a material that writes no
+  The default since 17 December (the user's decision; `--depth-floor` the old drawing, a test's, till they've flown
+  this one: in the headset a line in user://launch_args). Godot reads the stencil only in a material that writes no
   depth (it draws those after every solid thing, lowest render_priority first: a probe, the Mac's renderer and the
   headset's alike, solid things still meeting the floor by depth); the Mac's screen fog is taken before those, so the
-  switch gives the Mac the headset's fog, each material's own. The Mac: the floor's picture the built one's (3% of
-  pixels apart, all thin lines; 0.1% by 2x2 blocks); the slow floor dives (after the near cuts' review fixes) the
-  smooth monkey 1 of 8 with a change over 2% (3%; drawn by depth 1 of 8, 7.3%), the smooth knot 1 of 6 (by depth 2 of
-  4, up to 9%), the smooth Darb torus, the Penrose monkey and the Penrose plane 0 of 4 each; frames as quick or
-  quicker (the smooth monkey's 16.3 ms against 17.6). The one left on the knot a coarse patch grown a ring of cells
-  in a frame (the cells item's hand-over, its look). The headset (17 December, 2x multisampling): no stencil errors;
-  the 32 heights a second dive twice each way, the smooth monkey 71.0 frames a second against 71.6, the smooth Darb
-  torus 71.0 both, the Penrose monkey 57.7 against 59.0 (its GPU the bound there, by depth too); the slow floor dive
-  3 times each way on the smooth monkey, 3 changes of 7 to 8% against 2 of 8 to 9%, all at loops 20 to 23, where the
-  coarse patches' edges change (the hand-over's look), not the depth. So since the near cuts' review fixes it's no
-  longer what flashes; what it still gives: no sag limit on the parts' size (fewer triangles possible: PATCH_PIECE),
-  and the frames' feet at the floor exactly. Left: the user's eye (a headset run with `--stencil-floor` in
-  user://launch_args), then the default or not, and with it the pushes' code (`push_share`, `POSITION.z /= 1.0 +
-  push`) gone.
+  Mac's fog is the headset's now, each material's own. The Mac: the floor's picture the built one's (3% of pixels
+  apart, all thin lines; 0.1% by 2x2 blocks); the slow floor dives 8 times a map: the smooth knot, the smooth Darb
+  torus and the Penrose plane none over 2% of the picture, the smooth monkey 2 of 8 (3% and 9% at loop 23, a coarse
+  patch's edge: the cells item's hand-over, its look), the Penrose monkey 1 of 8 (4%, the floor dark for three frames
+  at loop 28 as a giant window came in, the levels unchanged: the outline switch's family).
+  Its price in the headset, found after the decision (taken on the fast dive's 57.7 frames a second against 59.0):
+  at the user's Penrose monkey flight's held slow moment (`tests/xr_gpu.gd`) 12.3 ms of GPU a frame against 10.8 by
+  depth, 63 frames a second against 71. Pushed apart in depth and drawn nearest first, a coarser level's hidden parts
+  are dropped by the GPU's coarse depth test before they're filled in; a level that reads and writes the stencil is
+  filled in and refused pixel by pixel (the levels writing depth as well, tried: 12.2, and Godot reads the stencil
+  only in the pass where that needs blending on). Trimmed to 11.5 ms, 68 a second: the plain surface drawn twice
+  (its depth alone first, its look after the levels where none is: 0.6 ms) and the floor's parts 4 times as far
+  across (0.3 ms: `piece_times()`), the pictures the same pixel for pixel at seven held moments of three flights. The
+  flights' busiest 60 s followed again, once each way: the Penrose monkey 65.9 against 67.8 (22 of 57 s under 65
+  against 14), the smooth Darb torus 71.4 against 71.5, the smooth monkey 71.2 against 71.3. The 32 heights a second
+  dive on the Penrose monkey, twice each way: 60.9 and 60.7 against 58.9 and 59.7 (fewer triangles: quicker where
+  the dive isn't bound by filling in). The slow floor dives in the headset: no errors, none of the stencil's.
+  Left: the user's flight and their word on the price; then the old drawing's switch and the pushes' code
+  (`push_share`, `POSITION.z /= 1.0 + push`, `floor_pushes()`, `--share`) gone, the screen's fog pass
+  (`fog.gdshader`) with them, the tests that read pushes rewritten (`xr_far_floor.gd`, `xr_stereo.gd`), and the
+  "tenth as far apart" item closed.
 Also seen: a dive down near a corner of faces (9 faces near, 1 run in 10) flashed at loops 17 to 25 where its
 levels didn't change at all (the coarse levels' builds swapped, same size): look again once the above is done.
 
