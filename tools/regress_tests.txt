@@ -4,7 +4,8 @@
 # December 2026); radio and syphon need a radio plugged in or a Syphon reader open (run by name, by hand). The arguments as each test was
 # last run when it was written or mended (its command line in the sessions' transcripts), the test's own profile and
 # --test= added by the runner; @flight:<map> is the newest recorded flight of that map (flights/), @out a folder of the
-# test's own (--out= is godot_test.sh's); @res=WxH the window's size (Godot's --resolution). Nothing else is added:
+# test's own (--out= is godot_test.sh's); @res=WxH the window's size (Godot's --resolution). @script: a test that
+# is a script of its own with no flight (extends SceneTree), run headless. Nothing else is added:
 # --window gives a smaller window than none, and a test's pixel counts were set at the one it was verified in
 # (drone_shift's pivot mark: 112 pixels without, 20 with). Tests a battery already runs (floor_order, hover_flicker, surface_level, xr_loops) are left to it.
 
@@ -51,6 +52,7 @@ radio_panel           | radio | 120 | --map=res://maps/torus_strapwork.json
 spectator_eyes        | mac!  | 120 | @res=1280x720 --window --spectator --replay-state=@flight:google_earth.earth --map=res://maps/google_earth.earth.json --tiles=synthetic
 spectator_order       | mac!  | 120 | @res=1280x720 --window --map=res://maps/darb_torus_smooth_frames.json --spectator --replay-state=@flight:darb_torus_smooth_frames
 spectator_switch      | mac!  | 60  | @res=1280x720 --window --map=res://maps/torus_strapwork.json
+link_switch           | mac!  | 60  | @script
 syphon_out            | syphon | 120 | --map=res://maps/torus_strapwork.json --seconds=12 --shot=6
 ui_controller         | mac   | 90  | --map=res://maps/torus_strapwork.json
 ui_fits               | mac   | 120 | --map=res://maps/torus_strapwork.json

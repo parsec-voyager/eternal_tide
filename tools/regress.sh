@@ -52,8 +52,9 @@ for line in $chosen; do
   progress_step $name
   dir=$out/$name
   rm -rf $dir; mkdir -p $dir/out
-  flight_args=(); godot_args=(); no_flight=
+  flight_args=(); godot_args=(); no_flight=; script=
   for word in ${=args}; do
+    [[ $word == @script ]] && { script=1; continue }
     [[ $word == @res=* ]] && { godot_args=(--resolution ${word#@res=}); continue }
     word=${word//@out/$dir/out}
     if [[ $word == *@flight:* ]]; then
@@ -71,7 +72,12 @@ for line in $chosen; do
   fi
   profile=test_profile_regress_$name
   s=$SECONDS
-  if [[ $where == mac ]]; then
+  if [[ $where == mac && -n $script ]]; then
+    # (a script of its own, no flight: headless, so no window)
+    timeout $seconds ${GODOT_APP:-/Applications/Godot.app}/Contents/MacOS/Godot --headless --path ${here:h}/godot --script res://tests/$name.gd > $dir/log.txt 2> $dir.run
+    log=$dir/log.txt
+    errors_pattern='^(ERROR|SCRIPT ERROR|USER ERROR)'
+  elif [[ $where == mac ]]; then
     timeout $seconds $here/godot_test.sh $dir $godot_args -- $flight_args --test=res://tests/$name.gd --profile=user://$profile.json > $dir.run 2>&1
     log=$dir/log.txt
     rm -rf "$user_dir/$profile.json" "$user_dir/${profile}_thumbnails"

@@ -125,6 +125,22 @@ func start_spectator() -> void:
 	hearing.bind(BEACON_PORT)
 
 
+## The link's ports let go at once, before its node is freed at the frame's end: the link started in its place in the
+## same frame (Send to Spectators switched to Follow a Pilot in the panel, or back) binds the same ones. Left open, the
+## new spectator never heard a pilot's announcements and the new pilot never heard a spectator's (the code review of
+## 17 December 2026; tests/link_switch.gd)
+func stop() -> void:
+	set_process(false)
+	socket.close()
+	beacon.close()
+	hearing.close()
+	cable.disconnect_from_host()
+	server.stop()
+	for stream in streams:
+		stream[0].disconnect_from_host()
+	streams.clear()
+
+
 func _process(delta: float) -> void:
 	clock += delta
 	if pilot:

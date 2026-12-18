@@ -2,7 +2,8 @@ extends SceneTree
 ## The spectator's link when the pilot changes map within one session (godot --headless --path godot --script
 ## res://tests/link_switch.gd): the states of the map before are gone once the first of the next one's has come in, so
 ## the new map is never followed with an old map's state. LINK SWITCH PASS if so (and the backlog thrown away after a
-## stall keeps the newest states).
+## stall keeps the newest states; and a link started as another stops, the panel's switch from sending to following
+## or back, has its ports). Not while another flight of this Mac sends or follows: the ports are theirs.
 
 var failed := 0
 
@@ -47,6 +48,23 @@ func _init() -> void:
 	check(waiting >= 495, "500 states sent in a stall are all kept (%d)" % waiting)
 	listener.close()
 	sender.close()
+	# Send to Spectators switched to Follow a Pilot and back in one run: main.gd starts the new link in the frame the
+	# old one is stopped in, its node still there until the frame's end, and the new one has the ports all the same
+	var flying: Node = load("res://link.gd").new()
+	flying.start_pilot("")
+	var beacon_port: int = flying.socket.get_local_port()
+	check(beacon_port == flying.BEACON_PORT, "a pilot listens for spectators on the beacons' port (%d)" % beacon_port)
+	flying.stop()
+	var following: Node = load("res://link.gd").new()
+	following.start_spectator()
+	check(following.hearing.is_bound() and following.socket.is_bound(), "a spectator started as the pilot's link stops hears pilots, and takes states in")
+	following.stop()
+	var again: Node = load("res://link.gd").new()
+	again.start_pilot("")
+	check(again.socket.get_local_port() == again.BEACON_PORT, "a pilot started as the spectator's link stops listens for spectators (port %d)" % again.socket.get_local_port())
+	again.stop()
+	for node in [flying, following, again]:
+		node.free()
 	print("LINK SWITCH PASS" if failed == 0 else "LINK SWITCH FAIL")
 	link.free()
 	quit()

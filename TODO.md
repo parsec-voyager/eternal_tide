@@ -32,12 +32,11 @@ Tests that can't fail at what they test:
   regress (billed); `xr_stereo` only reaches DONE (its picture is for `tools/stereo_pairs.gd`, which no runner
   calls), and its `level_shader()` now takes the depth-only shader.
 - `grown_view`'s "Plane cannot be normalized" warnings are counted by nobody (regress counts ERROR lines).
-- `xr_glide` (mended 18 December: to run in the headset); `sub_floor_flight` reads `levels_drawn()` (built records only: a floor
-  drawn with no builds can read "no level drawn"); `xr_hud_stub` expects 0 redraws "at once" (a frame over 0.1 s
+- `xr_glide` (mended 18 December: to run in the headset); `xr_hud_stub` expects 0 redraws "at once" (a frame over 0.1 s
   fails it); `bindings_check` skips its switch, slider and scroll checks where the widget isn't found;
   `sphere_modes`, `sphere_tiles_check`, `sphere_frames_flight` near their time limits.
-The tests no list runs, the reviewer's sorting: into regress: `link_switch` (a SceneTree script: regress needs
-that kind); as verdict tests: `xr_clip`, `xr_panel`; out: `xr_hud_pictures` (stale), `xr_specks`, `xr_fov`,
+The tests no list runs, the reviewer's sorting: into regress: `link_switch` (in, 18 December: `@script`);
+as verdict tests: `xr_clip`, `xr_panel`; out: `xr_hud_pictures` (stale), `xr_specks`, `xr_fov`,
 `xr_eyes`, `flight_trace`, `inside_view`; by hand, kept: `dive_cost`, `earth_view` (billed), `mandelbrot_dive`,
 `mandelbrot_modes`, `piece_sizes`, `spectator_cost`, `replay_fly`, `shots`, `xr_axes`, `xr_bind`, `xr_depth`,
 `xr_floor`, `xr_input_mode`, `xr_whole`.
@@ -55,8 +54,6 @@ Bugs, the scripts:
   with the panel open (`426afc4`: click the right stick in the panel, orbit stays as it was), a gamepad's stale
   taps (`99ac199`); the headset's auto resolution lowered one step where one mends it (`low_pass.rs`, two unit
   tests: a sphere map or the Mandelbrot in the headset, the stats' resolution through a heavy view).
-- Send to Spectators and Follow a Pilot switched in one run: the old link's sockets are still open when the new one
-  binds (`main.gd:634-652`, `link.gd:125` unchecked, `:105` falls back): to run before believing.
 - A gamepad's throttle carried into a map chosen in the panel (`gamepad.gd:344-356`), perhaps.
 - Map names keep ".sphere" and ".fractal" on their cards (`ui.gd:1691`, `main.gd:403`): the saved per-map settings
   and pictures are under those names.
@@ -117,7 +114,7 @@ Left from the levels' depth pushes (the stencil orders them now), each a look to
   `sub_patches.rs:725-746` works out `room` and `tight` and drops them.
 
 Tests and comments:
-- No tool or list runs: `earth_view`, `flight_trace`, `link_switch`, `mandelbrot_modes`, `piece_sizes`,
+- No tool or list runs: `earth_view`, `flight_trace`, `mandelbrot_modes`, `piece_sizes`,
   `spectator_cost`, `xr_axes`, `xr_clip`, `xr_eyes`, `xr_floor`, `xr_fov`, `xr_hud_pictures`, `xr_input_mode`,
   `xr_whole`, `inside_view`, `replay_fly`, `xr_bind`, `xr_depth`, `xr_panel`: into the regress list or out.
   `surface_glide.gd.uid` and `xr_hud_parts.gd.uid` have no script. `xr_yoyo` is in the list twice and in both

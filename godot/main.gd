@@ -643,6 +643,7 @@ func apply_link() -> void:
 	var wants := 2 if follows else 1 if sends else 0
 	if has != wants:
 		if link != null:
+			link.stop()
 			link.queue_free()
 			link = null
 		if spectating != null:
