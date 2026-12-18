@@ -137,7 +137,7 @@ pub(super) fn giant_worker(jobs: mpsc::Receiver<GiantJob>, done: mpsc::Sender<Gi
     let mut worlds = SphereWorlds::default();
     while let Ok(job) = jobs.recv() {
         let began = Instant::now();
-        let built = (|| {
+        let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             let frames: &FramesMap = match &job.on {
                 GiantOn::Surface { map, .. } => map.frames.as_ref().ok_or("a map with no frames")?,
                 GiantOn::Sphere { frames, .. } => frames,
@@ -190,7 +190,17 @@ pub(super) fn giant_worker(jobs: mpsc::Receiver<GiantJob>, done: mpsc::Sender<Gi
                 .map_err(|e| format!("{e:?}"))?;
             let laid = meshes(&levels);
             Ok((levels, laid))
-        })();
+        }));
+        // (a panic caught, as the level builder's (frames/builder.rs): the build's error answered and what the thread
+        // kept let go, the next window built. Uncaught, the thread ended with no answer sent: the giants' `pending`
+        // stayed set and no window was asked for again in that map, nothing said. The code review of 17 December 2026)
+        let built = match caught {
+            Ok(built) => built,
+            Err(panic) => {
+                (wholes, worlds) = (BTreeMap::new(), SphereWorlds::default());
+                Err(format!("the build panicked: {}", crate::panic_message(&*panic)))
+            }
+        };
         let ran = began.elapsed().as_secs_f64();
         let world = match &job.on {
             GiantOn::Surface { world, .. } => Some(world.clone()),

@@ -41,8 +41,6 @@ Bugs, the scripts:
   and pictures are under those names.
 
 Bugs, the host:
-- The giant windows' worker has no panic guard (`frames/giants.rs:135-212`; the floor's, the plain surface's and the
-  frames' builders have): a build that panics leaves `pending` set, no giant asked again in that map, nothing said.
 - A substitution floor's tick that fails frees the whole build-free floor for a frame (`sub_patches.rs:625` clears
   every cut's `used`, the `?`s return before; `lib.rs:870` goes on with nothing placed). Only a Stop that isn't Need.
 - The cells floor's cut counters aren't reset when the tick returns early (`lib.rs:853`, `:1015`): the next tick's
