@@ -94,6 +94,10 @@ for map in $maps; do
     for flight in "$user_dir"/flights/*(N); do
       (( ${flights_before[(Ie)$flight]} )) || mv "$flight" $dir/
     done
+    # (each test's line from its own log alone: left from the test before, a fast dive with no result printed the
+    # floor test's line as its own, and one built from counts read a run that never started as a clean one: the
+    # review of 18 December 2026)
+    line=
     case $name in
       order) line=$(grep -E "ORDER [0-9]+ frames|ORDER (PASS|FAIL)" $log | tr '\n' ' ');;
       # (a dive and a climb back, three times: the batteries' other tests only dive, 14 December 2026)
@@ -115,11 +119,12 @@ for line in open(sys.argv[1]) if len(sys.argv) > 1 else []:
 print(f"the first 10 s: reach share least {min(shares) if shares else '-'}, budget changes most {max(changes) if changes else '-'}")
 PY
 )
-             line="$(grep -E "^YOYO (PASS|FAIL)" $log | tr '\n' ' ')| $start";;
+             line=$(grep -E "^YOYO (PASS|FAIL)" $log | tr '\n' ' ')
+             [[ -n $line ]] && line="$line| $start";;
       level) line=$(grep -E "^LEVEL (the surface|the floor|[0-9]+ frames|PASS|FAIL)" $log | tr '\n' ' ');;
       hover) line=$(grep -E "HOVER (the frames|[0-9]+ frames|PASS|FAIL)" $log | tr '\n' ' ');;
       floor) slow=$(grep -oE "XR LOOPS FLAT: .*" $log | sed -nE 's/.*the median ([0-9.]+).*/\1/p')
-             line="a fast dive, the floor alone: $(grep -oE 'XR LOOPS STILL: [0-9]+ pops in [0-9]+ frames' $log | sed 's/XR LOOPS STILL: //'), $(grep -oE '[0-9]+ of them at a loop or recenter' $log), the most $(grep -oE 'the most in a frame [0-9.]+' $log | grep -oE '[0-9.]+$') of the picture";;
+             grep -q "XR LOOPS DONE" $log && line="a fast dive, the floor alone: $(grep -oE 'XR LOOPS STILL: [0-9]+ pops in [0-9]+ frames' $log | sed 's/XR LOOPS STILL: //'), $(grep -oE '[0-9]+ of them at a loop or recenter' $log), the most $(grep -oE 'the most in a frame [0-9.]+' $log | grep -oE '[0-9.]+$') of the picture";;
       fast|faster)
              flat=$(grep -oE "XR LOOPS FLAT: .*" $log | sed 's/XR LOOPS FLAT: //')
              under=$(print -r -- $flat | sed -nE 's/.*, ([0-9]+) with under a fifth.*/\1/p'); of=$(print -r -- $flat | sed -nE 's/^[0-9]+ of ([0-9]+) frames.*/\1/p')
@@ -132,9 +137,10 @@ PY
              lone=$(grep -cE "XR LOOPS +jump [0-9]+: lone" $log)
              still=$(grep -oE "XR LOOPS STILL: [0-9]+ pops in [0-9]+ frames" $log | sed 's/XR LOOPS STILL: //')
              most=$(grep -oE "the most in a frame [0-9.]+" $log | grep -oE "[0-9.]+$")
-             line="$events loop/recenter events, $jumps picture jumps outside them, $lone lone; the view's motion taken out: ${still:-no still view}, the most ${most:--} of the picture";;
+             grep -q "XR LOOPS DONE" $log && line="$events loop/recenter events, $jumps picture jumps outside them, $lone lone; the view's motion taken out: ${still:-no still view}, the most ${most:--} of the picture";;
     esac
     [[ -z $line ]] && line="NO RESULT ($(grep -m1 -E 'SCRIPT ERROR|ERROR' $log | cut -c1-100))"
+    grep -q 'GODOT_TEST STUCK' $log && line="$line [STUCK: next to no CPU, killed; its threads in $dir/stuck.txt]"
     # (a window someone looked at: brought forward or resized, its frame rate isn't the test's own)
     grep -q "^WATCHED" $log && line="$line [WATCHED: $(grep -c '^WATCHED' $log) times, its frame rate is the window's]"
     say "$map $name: $line"

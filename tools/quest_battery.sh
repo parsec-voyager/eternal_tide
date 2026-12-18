@@ -93,6 +93,8 @@ for map in $maps; do
       $A exec-out run-as $P cat files/flights/$after > $dir/flight.jsonl
       $A shell "run-as $P rm -f files/flights/$after"
     fi
+    # (each test's line from its own log alone, as mac_battery.sh's)
+    line=
     case $name in
       order) line=$(grep -E "ORDER [0-9]+ frames|ORDER (PASS|FAIL)" $log | sed 's/^.*godot *: //' | tr '\n' ' ');;
       # (three dives and climbs back: the battery flew only dives till 14 December 2026)
@@ -101,7 +103,7 @@ for map in $maps; do
       hover) line=$(grep -E "HOVER (the frames|[0-9]+ frames|PASS|FAIL)" $log | sed 's/^.*godot *: //' | tr '\n' ' ');;
       loops) events=$(grep -c "XR LOOPS event" $log); jumps=$(grep -c "the picture jumped" $log)
              lone=$(grep -cE "XR LOOPS +jump [0-9]+: lone" $log)
-             line="$events loop/recenter events, $jumps picture jumps outside them, $lone lone (pop-ins?)";;
+             grep -q "XR LOOPS DONE" $log && line="$events loop/recenter events, $jumps picture jumps outside them, $lone lone (pop-ins?)";;
       fast|faster) line=$(python3 $here/flight_report.py $dir/flight.jsonl 2>/dev/null | grep -m1 "frames a second" | sed 's/^ *//' | cut -c1-260)
              ceiling=$(grep -m1 -oE "ceiling at the start [0-9.]+k pieces, reach [0-9.inf]+ cells" $dir/flight.jsonl 2>/dev/null)
              if [[ $name == fast && -n $ceiling ]]; then
