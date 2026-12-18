@@ -242,8 +242,15 @@ func _ready() -> void:
 					ui.tab_buttons[k].button_pressed = true
 		elif argument.begins_with("--test="):
 			# --test=<script>: a test of the app (tests/*.gd), a node added here that drives it and quits
+			# (one that doesn't load, a parse error, says so and ends the run: with a node of no script the app flew on
+			# to the runner's time limit, 420 s for "NO VERDICT ()", 18 December 2026)
+			var script: Script = load(argument.trim_prefix("--test="))
+			if script == null:
+				print("TEST FAIL: %s didn't load (a parse error? --check-only --script shows it)" % argument.trim_prefix("--test="))
+				get_tree().quit(1)
+				return
 			var test := Node.new()
-			test.set_script(load(argument.trim_prefix("--test=")))
+			test.set_script(script)
 			add_child(test)
 		elif argument.begins_with("--set="):
 			# --set=<group>.<id>=<JSON>: a change made as the panel makes it (with --profile=<path>, saved there)
