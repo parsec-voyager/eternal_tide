@@ -408,7 +408,7 @@ func load_map(path: String) -> void:
 	camera.basis = Basis()
 	since_load = 0.0
 	pictured = false
-	ui.attach(map, map_path.get_file().trim_suffix(".json").trim_suffix(".scene").trim_suffix(".earth").trim_suffix(".mandelbrot"), map_path)
+	ui.attach(map, ui.name_of(map_path), map_path)
 	# Godot's own clip start on every map (the panel's Clip Start, drone lengths), in place of the scene's
 	if map.has_method("set_clip_start"):
 		map.set_clip_start(float(ui.app("clip_start")))
@@ -778,4 +778,4 @@ func _process(delta: float) -> void:
 		line = "%s   %s" % [Input.get_joy_name(pads[0]), "  ".join(axes)]
 		for stick in ["throttle", "yaw", "pitch", "roll"]:
 			line += "\n%s on axis %d" % [stick, map.stick_axis(stick)] if stick == "throttle" else ", %s on %d" % [stick, map.stick_axis(stick)]
-	readout.text = "%s   (N: next map, F1: hide these lines)\n%s\n%s" % [map_path.get_file().trim_suffix(".json").trim_suffix(".scene").trim_suffix(".earth").trim_suffix(".mandelbrot"), line, map.stats()]
+	readout.text = "%s   (N: next map, F1: hide these lines)\n%s\n%s" % [ui.name_of(map_path), line, map.stats()]

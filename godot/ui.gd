@@ -222,6 +222,7 @@ func _ready() -> void:
 		profile["maps"] = saved.get("maps", {})
 		profile["devices"] = saved.get("devices", {})
 		profile["app"] = saved.get("app", {})
+	adopt_old_names()
 	build()
 	build_pad()
 	nav_mark = Panel.new()
@@ -1701,8 +1702,34 @@ func thumbnail_path(name: String) -> String:
 	return "%s/%s.png" % [thumbnails_dir(), name]
 
 
+## A map's name, from its file's: what its card shows, and what its settings and its picture are kept under (without
+## the kind its file's name ends in)
 func name_of(path: String) -> String:
-	return path.get_file().trim_suffix(".json").trim_suffix(".scene").trim_suffix(".earth").trim_suffix(".mandelbrot")
+	var name := path.get_file().trim_suffix(".json")
+	for kind in [".scene", ".earth", ".mandelbrot", ".sphere", ".fractal"]:
+		name = name.trim_suffix(kind)
+	return name
+
+
+## A sphere's and a fractal's settings and pictures were kept with the kind in their names ("sierpinski.fractal", as
+## their cards showed them) until 18 December 2026: taken over under the names without it, once
+func adopt_old_names() -> void:
+	for old in profile["maps"].keys():
+		var name := name_of(String(old) + ".json")
+		if name != old:
+			if not profile["maps"].has(name):
+				profile["maps"][name] = profile["maps"][old]
+			profile["maps"].erase(old)
+			dirty = true
+	if borrowed:
+		return
+	var folder := DirAccess.open(thumbnails_dir())
+	if folder == null:
+		return
+	for file in folder.get_files():
+		var name := name_of(file.trim_suffix(".png") + ".json")
+		if file.ends_with(".png") and name + ".png" != file and not folder.file_exists(name + ".png"):
+			folder.rename(file, name + ".png")
 
 
 ## A card for every map: its picture (once one's taken) and its name; the one flown lit

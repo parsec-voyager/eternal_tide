@@ -54,12 +54,12 @@ Bugs, the scripts:
   with the panel open (`426afc4`: click the right stick in the panel, orbit stays as it was), a gamepad's stale
   taps (`99ac199`); the headset's auto resolution lowered one step where one mends it (`low_pass.rs`, two unit
   tests: a sphere map or the Mandelbrot in the headset, the stats' resolution through a heavy view).
-- Map names keep ".sphere" and ".fractal" on their cards (`ui.gd:1691`, `main.gd:403`): the saved per-map settings
-  and pictures are under those names.
 
 Bugs, the host:
 - A cells floor's cut tried every tick and found empty beside a triangle face's long side (`patches.rs:730`,
-  `:321`): its `cuts > 0` stops every other level's early re-cut. To reproduce first.
+  `:321`): its `cuts > 0` stops every other level's early re-cut. Not seen 18 December: a drone flown down and along
+  in legs and held still after each, 23 spots on `monkey_triangles_smooth`, `ico_triangles` and
+  `plane_2x2_triangles`, made no cut while still. To reproduce at a face's long side itself before anything.
 
 Bugs, the sphere, planet and the other map classes (the first five re-read by the reviewer, the rest as reported):
 - A planet's decoded tile with no free slot is dropped and decoded again (`planet.rs:320`; more than 306 tiles

@@ -176,6 +176,11 @@ func run() -> void:
 	ui.map_cards[other].emit_signal("pressed")
 	await get_tree().create_timer(0.3).timeout
 	check("a map's card flies it", main.map_path == other and ui.map_name == "plane_2x2_strapwork")
+	# (a sphere's and a fractal's cards showed "sphere cube.sphere" and "sierpinski.fractal" until 18 December 2026)
+	var plain := true
+	for path in ["res://maps/sphere_cube.sphere.json", "res://maps/sierpinski.fractal.json", "res://maps/zoom.scene.json", "res://maps/google_earth.earth.json", "res://maps/mandelbrot.mandelbrot.json"]:
+		plain = plain and not "." in ui.name_of(path)
+	check("a map's name is its file's without its kind", plain and ui.name_of("res://maps/sphere_cube.sphere.json") == "sphere_cube")
 	check("its card lit, the last one's not", ui.map_cards[other].button_pressed
 		and not ui.map_cards["res://maps/%s.json" % name].button_pressed)
 	var flown = main.map
