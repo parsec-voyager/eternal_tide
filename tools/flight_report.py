@@ -81,7 +81,11 @@ def where(r):
     if not cost or r["worst"] < 30.0:
         return ""
     tick = ", ".join(f"{k} {v}" for k, v in sorted(cost.get("tick", {}).items(), key=lambda kv: -kv[1]) if k != "total")
-    return (f"  | its longest frame: the app's work {cost.get('process_ms', 0):.0f} ms"
+    # (process_ms: the logs before 18 December 2026, Godot's process time: the last second's longest, the renderer's
+    # work and the headset's wait in it, and the tick of the frame after)
+    work = (f"its scripts {cost['scripts_ms']:.0f} ms" if "scripts_ms" in cost
+            else f"Godot's process step {cost.get('process_ms', 0):.0f} ms (the second before's longest)")
+    return (f"  | its longest frame: {work}"
             f"{' (the map' + chr(39) + 's tick ' + str(cost['tick'].get('total', '?')) + ': ' + tick + ')' if cost.get('tick') else ''}"
             f", drawing {cost.get('render_ms', 0):.0f} ms, the GPU {cost.get('gpu_ms', 0):.0f} ms"
             f"{' (' + format(cost['prims'] / 1e6, '.2f') + ' million triangles in ' + str(int(cost['draws'])) + ' draws)' if cost.get('prims') else ''}")

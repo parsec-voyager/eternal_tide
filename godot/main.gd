@@ -113,11 +113,39 @@ var flight_draws := 0
 ## 2026: the GPU 20 ms a frame on average at 4x). (Not Godot's process time: its monitor is the last second's longest.)
 ## In the headset the GPU's includes the compositor's turns in the middle of a long frame, 2 to 3 ms of it.
 var flight_sums := [0.0, 0.0, 0.0]
+## A frame's scripts timed, for the flight's log: a node first in each frame's processing and one last (FrameMark, by
+## their process_priority), the time between them every script's and the map's own work in that frame (ms), and the
+## map's tick's cost, taken at the end of a frame whose scripts were long (SCRIPTS_LONG ms). A long frame is seen a
+## frame later, by its delta: what the log said of it till 18 December 2026 was Godot's process time, which is the last
+## second's longest and has the renderer's work and the headset's wait for its frame in it, and the tick of the frame
+## after (the Darb sphere's yoyo in the headset: a frame of 70 ms, "the app's work 17 ms, the map's tick 1.8").
+const SCRIPTS_LONG := 20.0
+var frame_began := 0
+var frame_scripts := 0.0
+var frame_tick := {}
+
+
+class FrameMark extends Node:
+	var work: Callable
+
+	func _process(_delta: float) -> void:
+		work.call()
+
+
+## The end of a frame's scripts (the last FrameMark's work)
+func frame_end() -> void:
+	frame_scripts = (Time.get_ticks_usec() - frame_began) / 1000.0
+	frame_tick = map.tick_cost() if frame_scripts > SCRIPTS_LONG and map != null and map.has_method("tick_cost") else {}
 
 
 func _ready() -> void:
 	# After the camera's flight and the map's tick, every frame (_process)
 	process_priority = 10
+	for mark in [[-2000, func() -> void: frame_began = Time.get_ticks_usec()], [2000, frame_end]]:
+		var node := FrameMark.new()
+		node.process_priority = mark[0]
+		node.work = mark[1]
+		add_child(node)
 	# Maximized, filling the screen as Blender does; a recording (--write-movie: the "movie" feature) keeps its size, as
 	# does a test flight given --window (the frame rate at a size of its own)
 	if not OS.has_feature("movie") and not Args.user().has("--window"):
@@ -521,18 +549,18 @@ func log_flight(delta: float) -> void:
 	if delta > flight_worst:
 		flight_worst = delta
 		var view := get_viewport().get_viewport_rid()
-		flight_worst_cost = {"process_ms": 1000.0 * Performance.get_monitor(Performance.TIME_PROCESS),
+		# (the frame that took delta is the one before this: its scripts' time, and its tick's cost if they were long)
+		flight_worst_cost = {"scripts_ms": frame_scripts,
 			"render_ms": RenderingServer.viewport_get_measured_render_time_cpu(view) + RenderingServer.get_frame_setup_time_cpu(),
 			"gpu_ms": RenderingServer.viewport_get_measured_render_time_gpu(view),
 			# (what that frame drew: the same pieces cost the headset's GPU twice as long on a dive's first pass)
 			"prims": RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME),
 			"draws": RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)}
-		if map.has_method("tick_cost"):
-			var cost: Dictionary = map.tick_cost()
+		if not frame_tick.is_empty():
 			var parts := {}
-			for part in cost:
-				if cost[part] is float and cost[part] >= 1.0:
-					parts[part] = snappedf(cost[part], 0.1)
+			for part in frame_tick:
+				if frame_tick[part] is float and frame_tick[part] >= 1.0:
+					parts[part] = snappedf(frame_tick[part], 0.1)
 			flight_worst_cost["tick"] = parts
 	if flight_flown - flight_state_at >= FLIGHT_STATE:
 		flight_state_at = flight_flown

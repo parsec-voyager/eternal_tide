@@ -633,6 +633,9 @@ impl ErSurfaceMap {
 struct TickCost {
     total: f64,
     parts: [f64; 8],
+    /// Of the ground part, a substitution floor's rungs cut and near cuts made this tick (s); its placing is
+    /// SubPatches' own
+    sub_cuts: [f64; 2],
     /// Levels written and their triangles, and the time they took (their nodes set); the corners uploaded and the
     /// time that took
     written: usize,
@@ -867,8 +870,10 @@ impl ErSurfaceMap {
             // (how far a level's outlines reach from the drone, if the drone is that near: a build's)
             let measured = self.floor.measured().cloned();
             let outlines = |d: i64| measured.as_ref().map(|m| m.outline_within(d)).filter(|&within| height < within);
+            let cut_before = [subs.rung_cuts.1, subs.near_cuts.1];
             match map.asked(|| subs.tick(&map, of, &sub.here, &found, &kept, &today, &decided.wanted, foot_place, sight, height, nearest, full, &outlines)) {
                 Ok(drawn) => {
+                    self.cost.sub_cuts = [subs.rung_cuts.1 - cut_before[0], subs.near_cuts.1 - cut_before[1]];
                     unbuilt.extend(drawn.unbuilt.iter().copied());
                     if left_why.is_empty() {
                         left_why = drawn.why.clone();

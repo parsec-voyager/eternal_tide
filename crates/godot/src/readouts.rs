@@ -194,6 +194,10 @@ impl ErSurfaceMap {
         for (name, value) in ["below", "decide", "finish", "surface", "world", "writes", "frames", "ground"].iter().zip(c.parts) {
             out.set(*name, 1000.0 * value);
         }
+        // (the ground part's own, on a substitution floor: its rungs cut, its near cuts, its supertiles placed)
+        out.set("sub_rungs", 1000.0 * c.sub_cuts[0]);
+        out.set("sub_near", 1000.0 * c.sub_cuts[1]);
+        out.set("sub_placing", 1000.0 * self.sub_patches.placing);
         out.set("written", c.written as i64);
         out.set("triangles", c.triangles as i64);
         out.set("write_set", 1000.0 * c.set);
