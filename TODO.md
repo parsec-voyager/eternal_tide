@@ -140,7 +140,9 @@ Left from the levels' depth pushes (the stencil orders them now), each a look to
 - A substitution floor's near cuts held to the point below (`sub_patches.rs:1217-1236`, a `BelowAt` a cut a tick,
   the engine's three roots kept): for a tilt of 0.1% of the height that can't come out in front now.
 - `PATCH_PIECE` 4096 may go higher (it cuts only the 16 cells by a patch's point since 18 December: little left
-  to gain); the substitution floor's `PIECE` the same; the levels' shader still has the plain surface's `push` (`lib.rs:161`);
+  to gain). The substitution floor's `PIECE` sizes a supertile's parts by the height alone, as the patches' did:
+  flat between their corners, they could be under a bent surface in a dive's first loops too (`sub_patches.rs:978`;
+  not seen: the Penrose monkey's 5% jump at loop 19 is built levels landing). The levels' shader still has the plain surface's `push` (`lib.rs:161`);
   `sub_patches.rs:725-746` works out `room` and `tight` and drops them.
 
 Tests and comments:
