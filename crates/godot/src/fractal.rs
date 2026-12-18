@@ -733,7 +733,9 @@ impl ErFractal {
         }
         let number = |k: &str| s.get(k).and_then(Value::as_f64);
         let (factor, low, high) = (number("loop_factor")?, number("min_scale")?, number("max_scale")?);
-        (factor > 1.0 && low > 0.0 && high > low).then_some((factor, low, high))
+        // (the factor no more than the limits' ratio, as the core's loop keeps it (flight's drone.rs): a loop then lands
+        // within them. A bigger one sent the scale past the other limit and back, MOST_LOOPS times a frame)
+        (factor > 1.0 && low > 0.0 && high > low).then(|| (factor.min(high / low), low, high))
     }
 
     /// The world kept about the drone (see the module's docs): the loops the drone's scale calls for, by the loop the
