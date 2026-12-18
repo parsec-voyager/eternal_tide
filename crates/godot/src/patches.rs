@@ -166,7 +166,7 @@ pub struct Patches {
     /// How many coarse levels were cut this tick (near()), and the time it took (s)
     cuts: usize,
     spent: f64,
-    /// How many outgrown cuts were drawn as they were a tick longer so far (their tick's cutting over
+    /// How many outgrown cuts were drawn as they were a tick longer, all flight (their tick's cutting over
     /// NEAR_RECUT_BUDGET): the stats' count
     pub put_off: usize,
     /// Every cut so far: how many, the time they took (s), the polygons they made
@@ -715,7 +715,7 @@ impl Patches {
 }
 
 /// A level is drawn as a patch where the surface strays from the patch's plane by no more than this share of what a
-/// bar may stray (the map's bar_flatness of the drone's height)
+/// bar may stray (the map's bar_flatness of the patch's reach, or of the drone's height where that's more)
 pub(crate) const PATCH_FLAT: f64 = 0.25;
 /// A level drawn as a patch is built as well once it has fewer cells than this to spare
 pub(crate) const PATCH_ROOM: f64 = 4.0;
@@ -777,11 +777,61 @@ fn width(lattice: &eternal_return_engine::ground::Lattice) -> f64 {
     norm3(cross) / norm3(a).max(norm3(b)).max(1e-300)
 }
 
-/// Whether any of a face is within `reach` cells of a point: its sides from there (the engine's Lattice::sides,
-/// or foot_sides). A triangle's long side is counted along both of the lattice's ways at once, so twice as far.
+/// Whether any of a face is in the box `reach` cells each way about a point: its sides from there (the engine's
+/// Lattice::sides, or foot_sides). A triangle's long side is counted along both of the lattice's ways at once: the box's
+/// corner nearest it is the one to hold, of the box's part within the two short sides. (Each side held by itself, the
+/// long one at twice the reach, as it was till 18 December 2026, a box past an end of the long side was taken as on
+/// the face: a level cut there every tick and found empty, its `cuts > 0` cutting every other level early.)
 fn face_within(sides: &[f64; 4], triangle: bool, reach: f64) -> bool {
-    (0..4).all(|s| sides[s] > -reach * if triangle && s == 1 { 2.0 } else { 1.0 })
+    if triangle {
+        sides[0] > -reach && sides[2] > -reach && (-sides[2]).max(-reach) + (-sides[0]).max(-reach) < sides[1]
+    } else {
+        (0..4).all(|s| sides[s] > -reach)
+    }
 }
 fn norm3(a: V3) -> f64 {
     (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::face_within;
+
+    /// face_within() against a look at the box point by point: a triangle's and a square's sides from points on the
+    /// face, beside each side and past each corner. (Past an end of a triangle's long side the sides held one by one
+    /// took the box as on the face: [5, -1.8, -0.5] at a reach of 1.)
+    #[test]
+    fn a_face_in_a_box() {
+        assert!(!face_within(&[5.0, -1.8, -0.5, f64::INFINITY], true, 1.0));
+        const STEPS: i32 = 80;
+        let mut seen = [0usize; 2];
+        for case in 0..4000u32 {
+            // (a spread of numbers in -3..9, no two cases alike)
+            let number = |k: u32| ((case.wrapping_mul(2654435761).wrapping_add(k.wrapping_mul(40503)) >> 8) % 12001) as f64 / 1000.0 - 3.0;
+            let triangle = case % 2 == 0;
+            let reach = 0.25 + 0.5 * (case % 7) as f64;
+            // (the point from the face's first corner, and the face's size: 0.5 to 6.5 cells)
+            let (x, y, size) = (number(1), number(2), 0.5 + (number(3) + 3.0) / 2.0);
+            let sides = if triangle { [y, size - x - y, x, f64::INFINITY] } else { [y, size - x, size - y, x] };
+            // (how far the box's best point is inside the face, or outside it: under a step, the look can't tell)
+            let mut most = f64::NEG_INFINITY;
+            for i in 0..=STEPS {
+                for j in 0..=STEPS {
+                    let (x, y) = (reach * (2.0 * i as f64 / STEPS as f64 - 1.0), reach * (2.0 * j as f64 / STEPS as f64 - 1.0));
+                    let inside = if triangle {
+                        (y + sides[0]).min(sides[1] - x - y).min(x + sides[2])
+                    } else {
+                        (y + sides[0]).min(sides[1] - x).min(sides[2] - y).min(x + sides[3])
+                    };
+                    most = most.max(inside);
+                }
+            }
+            if most.abs() < 4.0 * reach / STEPS as f64 {
+                continue;
+            }
+            assert_eq!(face_within(&sides, triangle, reach), most > 0.0, "case {case}: {sides:?} at {reach}, {most}");
+            seen[(most > 0.0) as usize] += 1;
+        }
+        assert!(seen[0] > 500 && seen[1] > 500, "{seen:?}");
+    }
 }
