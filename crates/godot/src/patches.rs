@@ -167,8 +167,7 @@ fn clipped(code: &str) -> String {
 
 #[derive(Default)]
 pub struct Patches {
-    /// Each level's draw order this tick where the cells floor's is ordered (render_priority, 1 up from the finest:
-    /// lib.rs's, a test's set_floor_order() for now; empty: none, every one 0)
+    /// Each level's draw order this tick (render_priority, 1 up from the finest: lib.rs's one ranking)
     pub rank: BTreeMap<i64, i32>,
     /// How many coarse levels were cut this tick (near()), and the time it took (s)
     cuts: usize,
@@ -625,7 +624,7 @@ impl Patches {
                             })
                         };
                         if fits(1.0, held) {
-                            let split = (cell / (PATCH_PIECE * nearest)).log2().ceil().clamp(0.0, 8.0) as u32;
+                            let split = (cell / (crate::piece_times() * PATCH_PIECE * nearest)).log2().ceil().clamp(0.0, 8.0) as u32;
                             for &g in &on {
                                 let lattice = lattices[g];
                                 let clip = lattice.sides.iter().any(|&side| side < radius + 2.0).then_some(lattice.sides);

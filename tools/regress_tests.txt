@@ -17,7 +17,7 @@ deselect_through      | mac   | 300 | --map=res://maps/sphere_cube_sierpinski.sp
 drone_shift           | mac   | 120 | --map=res://maps/torus_strapwork.json
 fast_at_what_you_see  | mac   | 240 | --map=res://maps/torus_strapwork.json --thrusts=100
 fog_lens_clip         | mac   | 180 | --map=res://maps/torus_strapwork.json
-fog_match             | mac   | 400 | --map=res://maps/torus_strapwork.json
+fog_match             | mac   | 400 | --map=res://maps/torus_strapwork.json --depth-floor
 frames_bend           | mac   | 240 | --map=res://maps/torus_strapwork.json
 frames_far            | mac   | 120 | --map=res://maps/torus_strapwork.json
 frames_glide          | mac   | 200 | --map=res://maps/darb_torus_smooth_frames.json --speed=4

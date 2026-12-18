@@ -155,6 +155,11 @@ impl PlainSurfaces {
                 let mut material = material.cast::<ShaderMaterial>();
                 material.set_shader_parameter("push", &push.to_variant());
                 material.set_shader_parameter("floor_color", &linear_uniform(tint));
+                // (its second drawing's, after the levels: lib.rs's surface_node())
+                if let Some(mut after) = material.get_next_pass().and_then(|next| next.try_cast::<ShaderMaterial>().ok()) {
+                    after.set_shader_parameter("push", &push.to_variant());
+                    after.set_shader_parameter("floor_color", &linear_uniform(tint));
+                }
             }
         }
     }

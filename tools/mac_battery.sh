@@ -3,7 +3,7 @@
 # on every smooth and Darb map by default, so a change is tried on all of them and not only the map being touched
 # (the floor not keeping up with a dive on darb_torus_smooth_frames went unseen for weeks because no test ran there).
 # Per map, windowed and kept out of the way (tools/godot_test.sh):
-#   order  tests/floor_order.gd     the floor's levels pushed finest nearest, through a dive (ORDER PASS/FAIL)
+#   order  tests/floor_order.gd     the floor's levels drawn finest first, through a dive (ORDER PASS/FAIL)
 #   level  tests/surface_level.gd   the map's own surface drawn where the drone's height says (LEVEL PASS/FAIL)
 #   hover  tests/hover_flicker.gd   a still drone's picture holds still, and how long the frames' pieces take to come
 #   loops  tests/xr_loops.gd        a 60 s autopilot dive: pictures that jump outside a loop or recenter

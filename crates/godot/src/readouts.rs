@@ -182,18 +182,6 @@ impl ErSurfaceMap {
         )
     }
 
-    /// The floor's levels drawn from the nearest out and the plain surfaces last (the default), or not (a test's)
-    #[func]
-    fn set_floor_order(&mut self, on: bool) {
-        self.sub_order = on;
-        self.cells_order = on;
-        for node in [self.plain.whole.node.as_ref(), self.plain.near.node.as_ref()].into_iter().flatten() {
-            if let Some(material) = node.get_material_override() {
-                material.cast::<ShaderMaterial>().set_render_priority(if on { 127 } else { 0 });
-            }
-        }
-    }
-
     /// The last tick's time (ms): the flight log's every frame (main.gd), without tick_cost()'s dictionary
     #[func]
     fn tick_ms(&self) -> f64 {

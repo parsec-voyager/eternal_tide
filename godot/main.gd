@@ -46,9 +46,11 @@ var taking := false
 var xr: Node
 ## A gamepad's flight by the panel's Gamepad bindings, and what flies (gamepad.gd)
 var gamepad: Node
-## The headset's fog on the screen too (a test's --headset-fog: tests/fog_match.gd compares the two), and the fog's
-## distance times fog_scale (that test's: things deep in the fog from where the map starts)
-var headset_fog_shown := false
+## The headset's fog on the screen too, each material's own: the floor's levels, ordered by the stencil, are drawn after
+## every solid thing, and aren't in the picture the screen's fog (fog.gdshader) is taken from. Off with a run's
+## --depth-floor (the floor drawn by depth, the old way: a test's, and tests/fog_match.gd's, which compares the two
+## fogs). And the fog's distance times fog_scale (that test's: things deep in the fog from where the map starts)
+var headset_fog_shown := true
 var fog_scale := 1.0
 ## The map drawn this many times its size about the camera: 1 / the drone's scale, so a drone meter is a drawn unit,
 ## its clip planes and fog with it (scale_view()). In the headset that's the room's meter, and OpenXR's world scale
@@ -245,10 +247,9 @@ func _ready() -> void:
 			for k in range(ui.tab_buttons.size()):
 				if str(k) == tab or ui.tab_buttons[k].text == tab:
 					ui.tab_buttons[k].button_pressed = true
-		elif argument == "--headset-fog" or argument == "--stencil-floor":
-			# (the floor's levels ordered by the stencil, not depth, are drawn after the screen's fog is taken from the
-			# depth: their fog their own, as the headset's)
-			headset_fog_shown = true
+		elif argument == "--depth-floor":
+			# (the floor's levels in the picture the screen's fog is taken from: the screen's fog, as it was)
+			headset_fog_shown = false
 			show_fog()
 		elif argument.begins_with("--test="):
 			# --test=<script>: a test of the app (tests/*.gd), a node added here that drives it and quits
@@ -575,9 +576,9 @@ func log_flight(delta: float) -> void:
 		flight_sums = [0.0, 0.0, 0.0]
 
 
-## The fog shown or hidden (the map's, if it has one, as the panel's Fog has it): on the screen fog.gdshader's, drawn
-## over the view from its depth; in the headset (or with --headset-fog) each material's own (fog.gdshaderinc's
-## er_material_fog(): two eyes, no one screen's depth to read), the same fog
+## The fog shown or hidden (the map's, if it has one, as the panel's Fog has it): each material's own (fog.gdshaderinc's
+## er_material_fog(): a headset's two eyes have no one screen's depth to read, and the floor's levels aren't in a
+## screen's); with --depth-floor, on the screen, fog.gdshader's, drawn over the view from its depth: the same fog
 func show_fog() -> void:
 	var wanted: bool = map_fog and ui.app("fog")
 	var headset := xr != null or headset_fog_shown

@@ -312,12 +312,11 @@ pub struct SubPatches {
     /// The supertiles' nodes by level and mesh; the rows by level and face (their indices, those free and how many there
     /// have been); the rows' texels as last sent; each level's push as drawn (pushes())
     batches: BTreeMap<BatchKey, Batch>,
-    /// Each level's draw order this frame (render_priority: Godot draws opaque materials by it, the frames' 0 first),
-    /// from the nearest (the least pushed) out, 1 up: lib.rs's one ranking of the whole floor, its built levels with
-    /// it. So the GPU drops what's hidden behind a finer level before shading it. Empty: 0 every one (off, a test's
-    /// set_floor_order(false)). The user's Penrose monkey held at its slowest, in the headset: the GPU 12.4 to 10.8 ms
-    /// a frame (16 December 2026; drawn so with every supertile's shader able to throw fragments away, before 72b406b,
-    /// it had changed nothing: the GPU can't drop what such a shader draws).
+    /// Each level's draw order this frame (render_priority), from the finest out, 1 up: lib.rs's one ranking of the whole
+    /// floor, its built levels with it. (Drawn by depth, before the stencil, it let the GPU drop what a finer level
+    /// hides before shading it: the user's Penrose monkey held at its slowest, in the headset, 12.4 to 10.8 ms a frame,
+    /// 16 December 2026; with every supertile's shader able to throw fragments away, before 72b406b, it had changed
+    /// nothing: the GPU can't drop what such a shader draws.)
     pub rank: BTreeMap<i64, i32>,
     rows: BTreeMap<(i64, i64), Row>,
     free_rows: Vec<usize>,
@@ -981,7 +980,7 @@ impl SubPatches {
                 let Some((offset, scale)) = placed_in(today, &kept_rung.world, kept_rung.levels) else { continue };
                 let number = kept_rung.number;
                 let there = [0, 1, 2].map(|a| (foot[a] - offset[a]) / scale);
-                let split = (u * tile / (PIECE * near)).log2().ceil().clamp(0.0, 8.0) as u32;
+                let split = (u * tile / (crate::piece_times() * PIECE * near)).log2().ceil().clamp(0.0, 8.0) as u32;
                 let (faces, tiles, rel) = (kept_rung.rung.faces.clone(), Arc::clone(&kept_rung.rung.level.tiles), Arc::clone(&kept_rung.rung.level.rel));
                 // The level's material: its push and share shown, once a frame
                 let shown = self.faded.get(&d).copied().unwrap_or(level.shown);

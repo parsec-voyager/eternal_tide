@@ -4,7 +4,7 @@
 # slowly than the Mac's, and what only shows with a build still under way never does on the Mac; some twelve minutes a
 # map, two and a half hours for them all). The user's own profile is copied to a test profile first (their Detail, Clip Start...: the test never
 # writes theirs). Per map:
-#   order  tests/floor_order.gd     the floor's levels pushed finest nearest, through a dive (ORDER PASS/FAIL)
+#   order  tests/floor_order.gd     the floor's levels drawn finest first, through a dive (ORDER PASS/FAIL)
 #   level  tests/surface_level.gd   the map's own surface drawn where the drone's height says (LEVEL PASS/FAIL)
 #   hover  tests/hover_flicker.gd   a still drone's picture holds still, and how long the frames' pieces take to come
 #   loops  tests/xr_loops.gd        a 60 s autopilot dive: pictures that jump outside a loop or recenter (flicker)

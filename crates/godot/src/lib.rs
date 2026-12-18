@@ -4,9 +4,11 @@
 //! add-on exported (tools/export_map.py), keeps the camera's place in map units as f64 and draws everything about it (the camera stays
 //! at the origin: a float32 scene however deep the drone flies), builds levels on worker threads of its own, and each
 //! frame carries out the floor's decisions: a level written as a mesh, its fade a shader parameter (its colors are the
-//! floor's mixed with its own by how much it shows: one uniform, not its colors rewritten), let go, placed, pushed
-//! apart (in depth alone, by its shader: as if scaled about the eye by 1 + its push, the picture unchanged, the depths
-//! apart), the floor tinted by the giant level the drone is in. A script flies the camera (fly(), height()).
+//! floor's mixed with its own by how much it shows: one uniform, not its colors rewritten), let go, placed, drawn
+//! finest first (each level marking the pixels it covers in the stencil, a coarser one drawn only where none finer is:
+//! util.rs's STENCIL_FLOOR; with a test's --depth-floor, the way it was, pushed apart in depth alone by its shader, as
+//! if scaled about the eye by 1 + its push), the floor tinted by the giant level the drone is in. A script flies the
+//! camera (fly(), height()).
 
 
 mod built_levels;
@@ -148,7 +150,8 @@ fn dives(height: f64, k: i64) -> i64 {
 /// A level's material: its colors (the vertices') shown by `shown` over the floor's, lit from both sides; the headset's
 /// fog in it (the Godot project's fog.gdshaderinc).
 ///
-/// Its push: the levels are ordered in depth (a coarser one behind a finer) as if each were scaled about the eye by
+/// Its push (the levels' own 0 unless they're drawn by depth, a test's --depth-floor; the map's own surface's always,
+/// PLAIN_BEHIND): the levels are ordered in depth (a coarser one behind a finer) as if each were scaled about the eye by
 /// 1 + its push: the same place on the screen, farther in depth. Done here, on the depth alone (Godot's is reversed,
 /// near / distance: a point 1 + push times as far has it divided by that), so it's about EACH eye. Scaled in the
 /// scene about the camera's one point, as it was, the levels kept their places only from that point: a headset's two
@@ -175,6 +178,22 @@ void fragment() {
 }
 ";
 
+
+/// The map's own surface for its depth alone, where SHADER puts it: its first drawing where the levels are ordered by
+/// the stencil (surface_node()), a plain color no pixel keeps
+const PLAIN_DEPTH: &str = "shader_type spatial;
+render_mode unshaded, cull_disabled;
+uniform float shown = 1.0;
+uniform vec4 floor_color;
+uniform float push = 0.0;
+void vertex() {
+    POSITION = PROJECTION_MATRIX * MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
+    POSITION.z /= 1.0 + push;
+}
+void fragment() {
+    ALBEDO = floor_color.rgb;
+}
+";
 
 /// Whether levels are drawn as patches where they can be: not with --built-floor among the run's arguments (a
 /// test's, for a flight flown both ways)
@@ -245,12 +264,6 @@ pub struct ErSurfaceMap {
     patches: patches::Patches,
     /// A substitution map's (sub_patches.rs)
     sub_patches: sub_patches::SubPatches,
-    /// The floor's levels drawn from the nearest out (render_priority by their push's rank, one ranking for the built
-    /// levels, the patches and the supertiles: SubPatches::rank), a substitution map's and a cells map's (the user's
-    /// smooth monkey held at its heaviest moment in the headset: 13.6 to 13.2 ms of GPU a frame, 17 December 2026);
-    /// both off by a test's set_floor_order(false) (tests/xr_gpu.gd's "floor unordered")
-    sub_order: bool,
-    cells_order: bool,
     patched: std::collections::BTreeSet<i64>,
     /// Finished builds in the order they finished, their meshes being uploaded, till they're handed to the floor
     uploads: std::collections::VecDeque<Pending>,
@@ -328,8 +341,6 @@ impl INode3D for ErSurfaceMap {
             built_from: BTreeMap::new(),
             patches: Default::default(),
             sub_patches: Default::default(),
-            sub_order: true,
-            cells_order: true,
             patched: Default::default(),
             uploads: Default::default(),
             nodes: BTreeMap::new(),
@@ -360,7 +371,7 @@ impl INode3D for ErSurfaceMap {
     fn ready(&mut self) {
         mesh_data::prime();
         map::ID_LEVELS.store(user_args().iter().any(|a| a == "--id-levels"), std::sync::atomic::Ordering::Relaxed);
-        let stencil = user_args().iter().any(|a| a == "--stencil-floor");
+        let stencil = !user_args().iter().any(|a| a == "--depth-floor");
         STENCIL_FLOOR.store(stencil, std::sync::atomic::Ordering::Relaxed);
         if stencil {
             // (the levels ordered by the stencil need no push apart: at the surface's own depth, the frames' feet meet
@@ -669,10 +680,20 @@ impl ErSurfaceMap {
         // (drawn after every floor level, behind them all: SubPatches::order)
         material.set_render_priority(127);
         if STENCIL_FLOOR.load(std::sync::atomic::Ordering::Relaxed) {
-            // (writing depth, as before: the levels ordered by the stencil don't)
-            let mut shader = Shader::new_gd();
-            shader.set_code(&material_code(&looked_floor(SHADER)));
-            material.set_shader(&shader);
+            // (drawn twice where the levels are ordered by the stencil, which write no depth: first with the solid
+            // things, for its depth alone (PLAIN_DEPTH), so what's behind a hill stays hidden and the frames meet the
+            // floor; then after the levels, where none of them is, lit and in the fog. Drawn once, lit and in the fog
+            // under every bar: 0.6 ms of the headset's GPU a frame at the user's Penrose monkey's slow moment, 12.3 ms
+            // against 11.7, 17 December 2026; the pictures the same)
+            let mut depth = Shader::new_gd();
+            depth.set_code(PLAIN_DEPTH);
+            let mut after = Shader::new_gd();
+            after.set_code(&after_levels(&material_code(&looked_floor(SHADER))));
+            let mut colored = self.material(0.0, map.colors.floor);
+            colored.set_shader(&after);
+            colored.set_render_priority(127);
+            material.set_shader(&depth);
+            material.set_next_pass(&colored);
         }
         node.set_material_override(&material);
         self.base_mut().add_child(&node);
@@ -1014,9 +1035,10 @@ impl ErSurfaceMap {
             }
         };
         self.part(2, part);
-        // Each level placed about the camera, and pushed in depth by its shader (1 + its push), finer on top: the
-        // finest at its true depth, each coarser one a step further and the map's own surface furthest, behind them
-        // all. From under the surface (the camera inside the body) the same: the floor is where it is from both
+        // Each level placed about the camera, finer on top: drawn finest first, a coarser one only where none finer is
+        // (the stencil: util.rs's STENCIL_FLOOR), every level at its true depth and the map's own surface behind them
+        // all; by depth (a test's --depth-floor, the way it was) pushed by its shader (1 + its push), the finest at its
+        // true depth, each coarser one a step further. From under the surface (the camera inside the body) the same: the floor is where it is from both
         // sides, and of the 3D frames, which stand on its far side, one sees from inside what reaches through it,
         // their sunk feet. That's the frames' own doing (Frames::set_under(): each piece drawn up to its own ground
         // and no further), not the floor's depth: the surface as it's drawn is off the chart's own by a share of its
@@ -1025,7 +1047,7 @@ impl ErSurfaceMap {
         // high, "the floor moves as i get closer to it"; at its true depth their feet were "growing out of the
         // floor"; far back they stood whole, which isn't what's there).
         //
-        // The pushes are PUSH_SHARE of the map's own (the add-on's, for Blender's depth): what's sunk under the
+        // By depth, the pushes are PUSH_SHARE of the map's own (the add-on's, for Blender's depth): what's sunk under the
         // floor, a frame's foot, shows through it as far as the plain surface is pushed, by a share of its distance
         // (posts that run on under the design's lines, longer the further off), and the user is trying them ten
         // times smaller (7 December 2026: "ill see how i like it"). The surface no nearer than PLAIN_BEHIND all the
@@ -1062,12 +1084,13 @@ impl ErSurfaceMap {
             push.insert(*d, rank as f64 * step);
         }
         let deepest = (order.len() as f64 * step).max(PLAIN_BEHIND);
-        // (and each one's draw order where the floor's is ordered: 1 up from the finest, the built levels with the rest:
-        // a substitution map's ranked only its supertiles, built levels drawn first at 0 whatever their push, the
-        // code review of 16 December 2026)
-        let ordered = if map.rule_floor.is_some() { self.sub_order } else { self.cells_order };
-        let priority: BTreeMap<i64, i32> =
-            if ordered { order.iter().enumerate().map(|(k, d)| (*d, (1 + k as i32).min(126))).collect() } else { BTreeMap::new() };
+        // (and each one's draw order, 1 up from the finest, the built levels with the rest: by the stencil it's what puts
+        // a finer level over a coarser one, each drawn where none before it was (util.rs's STENCIL_FLOOR); drawn by
+        // depth, a test's, the GPU drops what a finer level hides before shading it: the user's smooth monkey held at
+        // its heaviest in the headset 13.6 to 13.2 ms of GPU a frame, 17 December 2026. A substitution map's ranked
+        // only its supertiles once, its built levels drawn first at 0: the code review of 16 December 2026. Past 126
+        // levels drawn at once, which no map comes near, the coarsest would share the last place.)
+        let priority: BTreeMap<i64, i32> = order.iter().enumerate().map(|(k, d)| (*d, (1 + k as i32).min(126))).collect();
         let shown: Vec<i64> = done.places.iter().map(|(d, _, _)| *d).filter(|d| !self.patched.contains(d)).collect();
         for (d, node) in self.nodes.iter_mut() {
             if !shown.contains(d) {
