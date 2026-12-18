@@ -54,7 +54,6 @@ Bugs, the scripts:
   with the panel open (`426afc4`: click the right stick in the panel, orbit stays as it was), a gamepad's stale
   taps (`99ac199`); the headset's auto resolution lowered one step where one mends it (`low_pass.rs`, two unit
   tests: a sphere map or the Mandelbrot in the headset, the stats' resolution through a heavy view).
-- A gamepad's throttle carried into a map chosen in the panel (`gamepad.gd:344-356`), perhaps.
 - Map names keep ".sphere" and ".fractal" on their cards (`ui.gd:1691`, `main.gd:403`): the saved per-map settings
   and pictures are under those names.
 

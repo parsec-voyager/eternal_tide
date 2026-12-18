@@ -85,6 +85,20 @@ func run() -> void:
 	var same: bool = not flown or (gained[0][1] > 0.0 and absf(gained[1][1] / gained[0][1] - 1.0) < 0.1)
 	print("PAD SWITCHES %s: the throttle's button gives 33.3 newtons, and the same speed after a second with Maximum Thrust at 30 and at 5 (%s)%s" % [
 		"ok" if thirds and same else "FAIL", str(gained), "" if flown else " (no controller connected: nothing flew, the speeds not held)"])
+	# The throttle on, the panel opened and a map chosen in it: the new flight starts with the throttle off, the panel
+	# still open (it flew on with the old flight's throttle until the panel shut: the code review of 17 December 2026)
+	if not main.ui.is_open:
+		main.toggle_panel()
+	await frames(3)
+	var held = main.camera.extra.get("thrust")
+	main.load_map(main.map_path)
+	await frames(5)
+	var carried = main.camera.extra.get("thrust")
+	var off: bool = held != null and carried == null
+	print("PAD SWITCHES %s: a map chosen in the panel with the throttle on starts with it off (thrust %s with the panel open, %s in the new flight)" % ["ok" if off else "FAIL", str(held), str(carried)])
+	if main.ui.is_open:
+		main.toggle_panel()
+	await frames(3)
 	var hidden := false
 	var shown_for_radio := false
 	for pair in main.ui.by_input:
@@ -96,7 +110,7 @@ func run() -> void:
 		if String(pair[1]).begins_with("!gamepad"):
 			shown_for_radio = pair[0].visible
 	print("PAD SWITCHES %s: the panel's Maximum Thrust is hidden while a gamepad flies, and back for a radio" % ("ok" if hidden and shown_for_radio else "FAIL"))
-	filled = filled and thirds and same and hidden and shown_for_radio
+	filled = filled and thirds and same and off and hidden and shown_for_radio
 	OS.remove_logger(errors)
 	var clean := errors.found.is_empty()
 	print("PAD SWITCHES %s: no script error on the way%s" % ["ok" if clean else "FAIL", "" if clean else " (%d, the first: %s)" % [errors.found.size(), errors.found[0]]])

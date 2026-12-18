@@ -353,6 +353,13 @@ func _process(delta: float) -> void:
 	var now: Dictionary = inputs(pad) if test_inputs.is_empty() else test_inputs.duplicate()
 	# The HUD's gimbals: the sticks as they are (the radio's axes: the right gimbal's x, y, the left's y, x)
 	main.camera.shown_sticks = [now["right_x"], now["right_y"], now["left_y"], now["left_x"]]
+	# The throttle's switch, by its two buttons, is off in a new flight: one started with the panel open too (a map
+	# chosen in it flew on with what the pad had on, its throttle, until the panel shut: the code review of 17
+	# December 2026; tests/pad_switches.gd)
+	if flight != main.loads:
+		flight = main.loads
+		direction = 0
+		kept_effects = {}
 	# Its Panel button opens and shuts the panel; while it's open the pad works it and flies nothing
 	if pad_panel(now, delta):
 		binds.rest(now)
@@ -363,10 +370,6 @@ func _process(delta: float) -> void:
 		now["throttle"] = float(kept_effects.get("thrust", 0.0)) / Bindings.THRUST_FULL
 		main.ui.pad_state = now
 		return
-	# The throttle's switch, by its two buttons (off in a new flight)
-	if flight != main.loads:
-		flight = main.loads
-		direction = 0
 	var forward: bool = binds.just_pressed("throttle_forward", now)
 	var back: bool = binds.just_pressed("throttle_back", now)
 	if forward or back:
