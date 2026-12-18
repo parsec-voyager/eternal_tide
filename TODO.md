@@ -371,17 +371,11 @@ state 2", "+fps2"; asking for 72 again does nothing; `flight_report.py` names it
 of 14 December spent 343 of 562 s so, flown minutes after a 2.5 h headset battery: let it cool after a battery
 before handing it back. Running cooler is A1's.
 
-A frame of 60 to 76 ms as a dive is flown again (18 December): `darb_sphere_frames`' yoyo in the headset, one
-long frame on the third dive's way down (some 17 s in, n 15) in 6 runs of 6 with the floor's code of the morning
-and 5 of 8 with the day's (the uploads held to two surfaces a tick: 2 of 4, no better, taken out); the second
-dive's is 42 to 53 ms at the same place, the first's 63 to 91 (allowed: the first of anything). The flight's log
-had "the app's work 17 ms, the map's tick 1.8" for that frame, which says nothing: the first is Godot's process
-time, the last second's longest (61 to 65 ms a second later, with the renderer's work and the headset's wait for
-its frame in it), the second the tick of the frame after. No build waiting; the GPU 10 ms. The frames' third giant
-window comes in that second (one a dive: 0, 1, 2, 3; its build 20 ms at most, the second's no longer). The Mac
-flies the same test with no frame over 17 ms. The suite's yoyo passed it once in the morning at 50 ms: the test's
-60 ms line is in the middle of it. Next: the long frame's own scripts' time and its own tick's cost in the log
-(`main.gd`'s `flight_worst_cost`), and the yoyo flown again in the headset with it.
+The first dive of a flight on a substitution map, one long frame as its levels are first drawn as supertiles: the
+supertiles' meshes made at first use (`sub_patches.rs`'s `mesh()`, a kind, mirroring, outlines and split each), all
+in the one tick: the floor's placing 65 to 77 ms of the headset's frame on the Darb sphere (72 to 103 ms the frame; 23
+ms on the Mac), every flight of 18 December. The yoyo's test lets its first round's long frames by. The way: the
+meshes' corners worked out ahead on a worker (or as the map loads), the tick only making the mesh of them.
 
 ### [~] The frames behind a fast dive in the headset
 

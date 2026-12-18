@@ -34,6 +34,8 @@
 //!   once it doesn't (a cells map's ahead of that too, NEAR_SOON of the way, in a tick no other level is cut in), but
 //!   only within NEAR_RECUT_BUDGET a tick: past it, drawn as it is a tick longer. It's let go the first frame it isn't
 //!   drawn.
+//! - A level's first near cuts, where its build is drawn, are made within that budget a tick too, and the build drawn
+//!   till every face's is there: the sight may hold hundreds of the map's faces, each face its own cut and mesh.
 
 use crate::map::Map;
 use crate::mesh_data::MeshBuilder;
@@ -271,6 +273,8 @@ struct NearCut {
     node: Option<Gd<MeshInstance3D>>,
     fresh: bool,
     used: bool,
+    /// Kept but not drawn: others of its level's cuts are still to come (its build drawn meanwhile)
+    waiting: bool,
     /// The face's model it was cut by (its corners the model's, from its foot)
     model: RungFace,
     /// Its level's root on that face, and where the point below is from it this tick, exactly (level units:
@@ -362,7 +366,8 @@ fn norm(a: V3) -> f64 {
 
 /// How many times smaller a level unit may be where the faces round the foot are squeezed, at most (stretch in tick())
 pub(crate) const STRETCH_MOST: f64 = 4.0;
-/// The near cuts cut again in a tick, as long as this (s) of cutting has gone into them (a new one always)
+/// The near cuts cut again in a tick, as long as this (s) of cutting has gone into them (a new one always, but
+/// where its level's build is drawn: then the level's first cuts as well)
 pub(crate) const NEAR_RECUT_BUDGET: f64 = 0.002;
 
 /// A face's frame's narrowest way across a level unit (its rung world's map units): the parallelogram's least height
@@ -614,7 +619,7 @@ impl SubPatches {
     #[allow(clippy::too_many_arguments)]
     pub fn tick(
         &mut self, map: &Map, of: &levels::Map, here: &Here, below: &Below, kept: &Levels, today: &Today, wanted: &[(i64, f64, bool)], foot: V3,
-        sight: f64, height: f64, near: f64, full: f64, outlines: &dyn Fn(i64) -> Option<f64>,
+        sight: f64, height: f64, near: f64, full: f64, outlines: &dyn Fn(i64) -> Option<f64>, built: &dyn Fn(i64) -> bool,
     ) -> Result<Drawn, Stop> {
         // (what a bar may stray from the surface, of its distance: the map's)
         let flatness = map.constants.measures[0];
@@ -849,8 +854,17 @@ impl SubPatches {
                 }
                 continue;
             }
+            // (a level whose build is drawn (`built`) has its first cuts made within NEAR_RECUT_BUDGET a tick, the
+            // build drawn till every face's is there: where the sight holds hundreds of the map's faces, each its own
+            // cut and mesh, all were made in the tick the level was first cut near: 200 to 374 on the Darb sphere, its
+            // coarsest level on every dive of a yoyo, 26 to 43 ms of the headset's tick, 18 December 2026)
+            let mut owed = 0;
             for (f, model, at, own, radius) in fresh {
                 let key = (d, f);
+                if !self.near.contains_key(&key) && self.near_cuts.1 - spent_before > NEAR_RECUT_BUDGET && built(d) {
+                    owed += 1;
+                    continue;
+                }
                 let kept_rung = &self.rungs[&from];
                 let Some(face) = kept_rung.rung.faces.iter().find(|face| face.face == f) else { continue };
                 let began = std::time::Instant::now();
@@ -885,7 +899,6 @@ impl SubPatches {
                     mesh.polygon_shaded(corners, &normals, Color::from_rgba(color[0], color[1], color[2], 1.0));
                 }
                 let data = mesh.finish();
-                self.near_cuts = (self.near_cuts.0 + 1, self.near_cuts.1 + began.elapsed().as_secs_f64());
                 let node = self.near.remove(&key).and_then(|cut| cut.node);
                 // (the cut's corners are from the foot's place on the face, in the rung's world)
                 let on = [0, 1, 2].map(|a| face.place[a] + base[a]);
@@ -905,17 +918,30 @@ impl SubPatches {
                     node,
                     fresh: true,
                     used: false,
+                    waiting: false,
                     model,
                     root: kept_rung.rung.level.roots.get(&f).cloned(),
                     below_at: None,
                 };
                 self.near.insert(key, cut);
+                // (its mesh's making with it: most of a cut's time in the headset)
+                self.near_cuts = (self.near_cuts.0 + 1, self.near_cuts.1 + began.elapsed().as_secs_f64());
+            }
+            if owed > 0 {
+                for (_, cut) in self.near.iter_mut().filter(|(key, _)| key.0 == d && faces.contains(&key.1)) {
+                    (cut.used, cut.waiting) = (true, true);
+                }
+                if out.why.is_empty() {
+                    out.why = format!(" ({d}: {owed} faces' cuts to come)");
+                }
+                continue;
             }
             let (mut held, mut drawn) = (true, false);
             for &f in &faces {
                 let key = (d, f);
                 if let Some(cut) = self.near.get_mut(&key) {
                     cut.used = true;
+                    cut.waiting = false;
                     cut.below_at = cut.root.as_ref().and_then(|root| below_at.borrow_mut().at(rule, f, root, d));
                     held &= cut.cover;
                     drawn = true;
@@ -1209,6 +1235,11 @@ impl SubPatches {
             if cut.fresh {
                 node.set_mesh(&cut.mesh);
                 cut.fresh = false;
+            }
+            // (one waiting for the rest of its level's: its node made, not shown)
+            if cut.waiting {
+                node.set_visible(false);
+                continue;
             }
             if let Some(material) = node.get_material_override() {
                 let mut material = material.cast::<ShaderMaterial>();

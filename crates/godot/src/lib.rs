@@ -871,7 +871,10 @@ impl ErSurfaceMap {
             let measured = self.floor.measured().cloned();
             let outlines = |d: i64| measured.as_ref().map(|m| m.outline_within(d)).filter(|&within| height < within);
             let cut_before = [subs.rung_cuts.1, subs.near_cuts.1];
-            match map.asked(|| subs.tick(&map, of, &sub.here, &found, &kept, &today, &decided.wanted, foot_place, sight, height, nearest, full, &outlines)) {
+            // (a level whose build was drawn last tick)
+            let nodes = &self.nodes;
+            let built = |d: i64| nodes.get(&d).is_some_and(|node| node.is_visible());
+            match map.asked(|| subs.tick(&map, of, &sub.here, &found, &kept, &today, &decided.wanted, foot_place, sight, height, nearest, full, &outlines, &built)) {
                 Ok(drawn) => {
                     self.cost.sub_cuts = [subs.rung_cuts.1 - cut_before[0], subs.near_cuts.1 - cut_before[1]];
                     unbuilt.extend(drawn.unbuilt.iter().copied());
