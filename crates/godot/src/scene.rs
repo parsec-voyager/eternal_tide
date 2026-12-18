@@ -305,7 +305,10 @@ fn meshes(name: &str, glb: &str, text: &str) -> Result<(Gd<Node>, bool), String>
     let saved = if packed.pack(&root) == godot::global::Error::OK {
         DirAccess::make_dir_recursive_absolute(MESH_CACHE);
         for old in DirAccess::get_files_at(MESH_CACHE).as_slice() {
-            if old.to_string().starts_with(&format!("{name}.")) {
+            // (this map's alone, "<name>.<length>.<hash>.scn": by its start alone, map "a" dropped "a.b"'s too)
+            let old_name = old.to_string();
+            let parts: Vec<&str> = old_name.strip_prefix(&format!("{name}.")).map_or(Vec::new(), |rest| rest.split('.').collect());
+            if parts.len() == 3 && parts[0].bytes().all(|b| b.is_ascii_digit()) && parts[2] == "scn" {
                 DirAccess::remove_absolute(&format!("{MESH_CACHE}/{old}"));
             }
         }
