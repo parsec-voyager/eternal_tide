@@ -424,7 +424,8 @@ impl INode3D for ErSphere {
         let began = Instant::now();
         self.keep_world();
         if let Some(world) = self.world.as_ref() {
-            let h = world.height(self.drone.shown().position);
+            // (how far from the surface, over it or under: the height's log under it was not a number, in the stats)
+            let h = world.height(self.drone.shown().position).abs().max(f64::MIN_POSITIVE);
             self.zoom_log10 = world.n() as f64 * std::f64::consts::LOG10_2 + (world.rho() / h).log10();
         }
         self.tick_frames();
