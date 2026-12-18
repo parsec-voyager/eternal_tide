@@ -88,8 +88,9 @@ pub struct Placed {
     pub d: i64,
     pub sides: usize,
     pub radius: i64,
-    /// Its bars in parts no more than 2^-split of a cell across
+    /// Its bars in parts no more than 2^-split of a cell across by the point, 2^-far further out (PatchLevel's)
     pub split: u32,
+    pub far: u32,
     /// The surface's second order at the foot in the patch's own units (a cell a unit, its transform's columns):
     /// along x twice, x and y, y twice
     pub curve: [Vector3; 3],
@@ -170,7 +171,7 @@ pub struct Patches {
     pub put_off: usize,
     /// Every cut so far: how many, the time they took (s), the polygons they made
     pub cut: (usize, f64, usize),
-    meshes: BTreeMap<(usize, i64, u32, u8), (Gd<ArrayMesh>, usize)>,
+    meshes: BTreeMap<(usize, i64, u32, u32, u8), (Gd<ArrayMesh>, usize)>,
     /// The patches' nodes: those inside their face, and those cut at its sides (each kind its own material)
     slots: [Vec<(Gd<MeshInstance3D>, Drawn)>; 2],
     /// The coarse levels cut, by level and face
@@ -197,14 +198,15 @@ impl Patches {
     }
 
     /// The patch of `radius` cells round a lattice point of a face of so many sides, its bars in parts no more
-    /// than 2^-split of a cell across (the engine's ground::split(): whole if 0): made once.
+    /// than 2^-split of a cell across in the cells by the point (PATCH_NEAR) and 2^-far_split in the rest (the engine's
+    /// ground::split(): whole if 0): made once.
     ///
     /// `keep`: a bit for each of the face's sides (the mesh's order) that runs within a cell of the point: only
     /// the cells that reach the face's side of it are in the mesh. A drone over an edge or a corner has its point
     /// on it at every level, and each face there got the whole patch to throw most of away: round a corner of
     /// six triangles 17 million triangles a frame (the triangles' monkey from its start, 11 December 2026).
-    fn mesh(&mut self, map: &Map, sides: usize, radius: i64, split: u32, keep: u8) -> (Gd<ArrayMesh>, usize) {
-        if let Some(found) = self.meshes.get(&(sides, radius, split, keep)) {
+    fn mesh(&mut self, map: &Map, sides: usize, radius: i64, split: u32, far_split: u32, keep: u8) -> (Gd<ArrayMesh>, usize) {
+        if let Some(found) = self.meshes.get(&(sides, radius, split, far_split, keep)) {
             return found.clone();
         }
         // (a side a cell from the point at most: the cells two short of the point and beyond are past it)
@@ -231,6 +233,8 @@ impl Patches {
                     Some(cores) if far > near => cores,
                     _ => &map.outlined,
                 };
+                let by_point = (-PATCH_NEAR..PATCH_NEAR).contains(&i) && (-PATCH_NEAR..PATCH_NEAR).contains(&j);
+                let split = if by_point { split } else { far_split };
                 for bars in motif.iter().filter(|bars| kinds.contains(&bars.kind)) {
                     for (p, &count) in bars.counts.iter().enumerate() {
                         let corners = (0..count.max(0) as usize).map(|c| {
@@ -256,7 +260,7 @@ impl Patches {
         }
         let data = mesh.finish();
         let made = (data.mesh(), data.triangles());
-        self.meshes.insert((sides, radius, split, keep), made.clone());
+        self.meshes.insert((sides, radius, split, far_split, keep), made.clone());
         made
     }
 
@@ -455,7 +459,7 @@ impl Patches {
         for level in placed {
             // (the sides within a cell of the point: the engine's Lattice::sides)
             let keep = level.clip.map_or(0, |from| (0..4).filter(|&s| from[s] <= 1.0).fold(0u8, |bits, s| bits | 1 << s));
-            let (mesh, triangles) = self.mesh(map, level.sides, level.radius, level.split, keep);
+            let (mesh, triangles) = self.mesh(map, level.sides, level.radius, level.split, level.far, keep);
             self.triangles += triangles;
             let kind = level.clip.is_some() as usize;
             let slot = used[kind];
@@ -617,11 +621,23 @@ impl Patches {
                             })
                         };
                         if fits(1.0, held) {
-                            let split = (cell / (PATCH_PIECE * nearest)).log2().ceil().clamp(0.0, 8.0) as u32;
+                            // (its bars in parts by the drone's height, PATCH_PIECE, and by the surface's bend: the
+                            // shader bends a part's corners onto the surface and the part is flat between them, off
+                            // the surface by the bend (a cell out: times the square of the cells out) across its half
+                            // diagonal. By the point, no more than a bar may stray under the drone, the map's
+                            // bar_flatness of the height; further out, PATCH_NEAR, no more than keeps it over the
+                            // map's own surface, drawn behind by PLAIN_BEHIND of the distance and up to half of that
+                            // off itself (plain.rs). Each up to its most: a level that wants more is drawn so still,
+                            // not left to its build, which a level drawn as a patch till then hasn't got)
+                            let bend = on.iter().map(|&g| lattices[g].bend).fold(0.0, f64::max);
+                            let halvings = |stray: f64| ((bend / (2.0 * stray)).log2() / 2.0).ceil().max(0.0);
+                            let split = (cell / (PATCH_PIECE * nearest)).log2().ceil().max(halvings(map.constants.measures[0] * nearest)).min(PATCH_SPLIT_MOST);
+                            let far = halvings(0.5 * crate::PLAIN_BEHIND * nearest).min(PATCH_FAR_MOST).min(split);
+                            let (split, far) = (split as u32, far as u32);
                             for &g in &on {
                                 let lattice = lattices[g];
                                 let clip = lattice.sides.iter().any(|&side| side < radius + 2.0).then_some(lattice.sides);
-                                patch_levels.push(PatchLevel { d, lattice, radius: radius as i64, shown, split, sides: grounds[g].sides, clip });
+                                patch_levels.push(PatchLevel { d, lattice, radius: radius as i64, shown, split, far, sides: grounds[g].sides, clip });
                             }
                             if fits(PATCH_ROOM, 1.0) {
                                 unbuilt.insert(d);
@@ -705,7 +721,23 @@ pub(crate) const PATCH_BACK: f64 = 1.25;
 /// pushed apart in depth, 0.06% a level; 4 times that with the stencil's order, the pictures the same pixel for
 /// pixel at seven held moments of three flights, 5 to 9% fewer triangles, 0.3 ms of the headset's GPU a frame at the
 /// user's Penrose monkey's slow moment, 17 December 2026.)
+///
+/// And no more than the surface's bend lets a flat part span (decide()): by the height alone, a coarse level's patch
+/// in a dive's first loops, the surface still bent under it, had parts thousands of heights long whose middles were
+/// under the surface, hidden by it: handed from its build to a patch and on to its near cut, the level's widest bars
+/// were out of the picture for the few frames between (4 to 10% of it, the smooth monkey's and knot's slow dives at
+/// loops 17 to 26, one dive in four; taken for the patch's reach past its cut's box till 18 December 2026).
 pub(crate) const PATCH_PIECE: f64 = 4096.0;
+/// The cells this many each way from a patch's point have their parts as fine as a bar under the drone wants (it's
+/// over one of the four at the point: PatchLevel's split); the rest only as fine as keeps them in the picture (far):
+/// every cell cut as the ones under the drone was three to five times the triangles for a moment (the smooth knot's
+/// 280,000 were 800,000)
+const PATCH_NEAR: i64 = 2;
+/// The most halvings of a patch's parts by the point (4^5 parts a cell, 16 cells) and further out (four times the
+/// parts, every other cell): the triangles a patch may cost. A level bent past them, a dive's first loops' coarsest
+/// patch, is drawn with parts that long still.
+const PATCH_SPLIT_MOST: f64 = 5.0;
+const PATCH_FAR_MOST: f64 = 1.0;
 /// The faces across the sides of the drone's that are within this many sights of the foot are drawn with it
 /// (ground::grounds()): as far as the coarsest patch and its cells to spare reach (PATCH_ROOM), and a cut level's
 /// box twice over
@@ -717,7 +749,10 @@ pub(crate) struct PatchLevel {
     pub lattice: eternal_return_engine::ground::Lattice,
     pub radius: i64,
     pub shown: f64,
+    /// Its bars' parts 2^-split of a cell across at most in the cells by the point (PATCH_NEAR), 2^-far further out
+    /// (decide())
     pub split: u32,
+    pub far: u32,
     pub sides: usize,
     pub clip: Option<[f64; 4]>,
 }

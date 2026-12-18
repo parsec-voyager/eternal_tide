@@ -121,7 +121,7 @@ const UPLOAD_TICKS: usize = 16;
 /// its design at one depth for 56%, a Penrose sphere 20 points less; at 0.012 the sphere 10 less; at 0.02 both as
 /// with the old pushes (tests/surface_under_design.gd, 7 December 2026). What's sunk under the floor shows through
 /// it by this much (it was 0.006 a level: 0.06 ten levels down).
-const PLAIN_BEHIND: f64 = 0.02;
+pub(crate) const PLAIN_BEHIND: f64 = 0.02;
 /// How many ticks a nearer part of the body isn't searched for again, once the search of every face found none
 const NEARER_WAIT: u32 = 30;
 /// The frames' Piece Size by default (pixels of a headset's eye): the finest level they were drawn down to till A1 step
@@ -971,11 +971,12 @@ impl ErSurfaceMap {
             let sub_level = |d: i64| sub_drawn.supers.contains(&d) || sub_drawn.near.iter().any(|level| level.0 == d);
             let left = decided.wanted.iter().filter(|w| !self_drawn(&patch_levels, &near_levels, &unbuilt, w.0) && !sub_level(w.0)).count();
             self.wanted_note = format!(
-                "wants fine {} coarse {}{}, {} as patches {} cut near on {} faces ({} triangles; {} cuts so far, {:.2} ms and {:.0} polygons each{}) {} built{}",
+                "wants fine {} coarse {}{}, {} as patches (split {}) {} cut near on {} faces ({} triangles; {} cuts so far, {:.2} ms and {:.0} polygons each{}) {} built{}",
                 range(false),
                 range(true),
                 if decided.covered { " covered" } else { "" },
                 patch_levels.iter().map(|level| level.d).chain(sub_drawn.supers.iter().copied()).collect::<std::collections::BTreeSet<_>>().len(),
+                patch_levels.iter().map(|level| format!("{}/{}", level.split, level.far)).max().unwrap_or_default(),
                 near_levels.iter().map(|level| level.0).chain(sub_drawn.near.iter().map(|level| level.0)).collect::<std::collections::BTreeSet<_>>().len(),
                 faces_near,
                 self.patches.triangles + self.sub_patches.triangles,
@@ -1112,6 +1113,7 @@ impl ErSurfaceMap {
                         sides: level.sides,
                         radius: level.radius,
                         split: level.split,
+                        far: level.far,
                         curve,
                         curve_at: Vector2::new(level.lattice.curve_at[0] as f32, level.lattice.curve_at[1] as f32),
                         clip: level.clip,

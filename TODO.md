@@ -139,7 +139,8 @@ Left from the levels' depth pushes (the stencil orders them now), each a look to
   step: looser, fewer levels wait on builds, so fewer pops where builds land late.
 - A substitution floor's near cuts held to the point below (`sub_patches.rs:1217-1236`, a `BelowAt` a cut a tick,
   the engine's three roots kept): for a tilt of 0.1% of the height that can't come out in front now.
-- `PATCH_PIECE` 4096 may go higher; the levels' shader still has the plain surface's `push` (`lib.rs:161`);
+- `PATCH_PIECE` 4096 may go higher (it cuts only the 16 cells by a patch's point since 18 December: little left
+  to gain); the substitution floor's `PIECE` the same; the levels' shader still has the plain surface's `push` (`lib.rs:161`);
   `sub_patches.rs:725-746` works out `room` and `tight` and drops them.
 
 Tests and comments:
@@ -215,13 +216,16 @@ Left:
 - The user's eye on their own fast dives.
 - `knot_smooth`'s slow loops test (battery 29, 14 December), the drone grown to 1.3e11: the race of "A test drone not
   shrinking as it dives" (auto scale off all through), not the floor.
-- A coarse level's patch handed to its near cut (its cells under PATCH_LEAST of the sight): the patch's whole cells
-  reach 1.4 to 2.4 sights from the foot as it grows, the cut's box 1.25: what one covers and the other doesn't
-  changes in a frame (some 4 to 7% of the picture with every level a hue of its own). The box grown to match is
-  some 6 times a cut's polygons; the coarse patches cut to the same box would end every coarse level at 1.25 sights:
-  a look change, THE USER'S GO 17 December ("do the coarse patch edges fix when the time comes"): next after the
-  code review's findings. The same where a coarse patch grows by a ring of its cells (its radius, whole
-  cells): the smooth knot's slow dive at loops 20 to 24, 7 to 9% of the picture (17 December, 3 of 10 dives).
+- A coarse level's patch handed to its near cut: the jumps of 4 to 10% of the picture at loops 17 to 26 (the smooth
+  monkey's and knot's slow dives, one in four) were not the patch's reach past its cut's box (the box clip built
+  18 December, on the user's go for "the coarse patch edges": the dives the same, taken out again; no look change
+  made). A patch's parts were flat between their corners and thousands of heights long, their middles under the
+  surface while it's still bent: mended (`patches.rs`, PATCH_PIECE's note), 0 jumps over 2% in 16 dives. Left: a
+  patch's cells past the two by its point have parts halved once at most (PATCH_FAR_MOST: the triangles), so on a
+  surface bent more than that their bars can still be under it (not seen in a test: far off, at loops 20 to 23).
+- A built level shown where it was last placed, for a frame, when its level goes from a patch back to its build
+  (seen 18 December with a rule, not kept, that left a patch too bent to its build: level 10 drawn 14 levels' size
+  out for a frame, 2 to 3% of the picture). No rule sends a level that way in a dive now; a climb might.
 
 ### [~] Build-free floor: substitution maps (option B)
 
