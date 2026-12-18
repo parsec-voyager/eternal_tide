@@ -1,5 +1,5 @@
-//! A sphere map's world (Globe: the cube's, the icosahedron's or the flat plane's levels, the camera's point below and
-//! the map's center) and its plan of tiles for the shader (Planned). Out of sphere.rs (the code review's split of 16
+//! A sphere map's world (Globe: the cube's or the icosahedron's levels, the camera's point below and the map's
+//! center) and a frame's plan of its levels for the shader (Planned). Out of sphere.rs (the code review's split of 16
 //! December 2026), moved as it was.
 
 use super::*;

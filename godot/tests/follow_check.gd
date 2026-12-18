@@ -770,10 +770,10 @@ func replay() -> void:
 				line += ", %d levels drawn" % count
 				empty = count == 0
 			elif not scene:
-				var levels = JSON.parse_string(map.levels_drawn())
-				var count := 0
-				for level in (levels.get("drawn", []) if levels is Dictionary else []):
-					count += 1 if level["object"] else 0
+				# (the levels shown any way, floor_drawn()'s three numbers each: a build's node in view, or one drawn with
+				# no build. Counted by their builds' objects alone, as till 18 December 2026, a floor drawn whole with
+				# no builds was "no level drawn" every second.)
+				var count: int = map.floor_drawn().size() / 3
 				line += ", %d levels drawn" % count
 				empty = count == 0
 			await RenderingServer.frame_post_draw

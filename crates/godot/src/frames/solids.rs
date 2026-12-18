@@ -127,8 +127,8 @@ pub(super) fn details(solid: &Solid) -> Vec<Detail> {
     made
 }
 
-/// The pieces' material: their colors (linear, as the add-on's), lit, both sides (a solid's open caps); the headset's
-/// fog in it (the Godot project's fog.gdshaderinc)
+/// The pieces' material: their colors (linear, as the add-on's), lit, both sides (a solid's open caps); the fog in
+/// it (the Godot project's fog.gdshaderinc)
 pub(super) const SHADER: &str = "shader_type spatial;
 render_mode cull_disabled;
 #include \"res://fog.gdshaderinc\"

@@ -9,7 +9,7 @@
 //! 10^15 times its size. The nearest geometry (auto scale's, tidal lock's and gravity's with their Mesh settings) is
 //! the triangles' nearest point (closest::Triangles), and a step through a surface is the first triangle a ray along it
 //! hits (stop at surface). Auto scale measures to the selected object: its origin, or with the scene's Mesh setting
-//! its surface (here, the nearest geometry); orbit and zoom turn and scale about its origin; the click selects what the
+//! the nearest point of its own surface (Around::measure()); orbit and zoom turn and scale about its origin; the click selects what the
 //! view points at (the first triangle a ray from the camera hits). Each object takes its color (the palette's for its size's power of two) with
 //! dark outlines. The drone stops SURFACE_FLOOR of an object's size off its surface: a mesh's corners are float32 in
 //! its own units, so a face of an object 10^15 across can't be drawn a hair from the camera (nearer, the screen went
@@ -45,10 +45,6 @@ const SURFACE_FLOOR: f64 = 1e-5;
 /// the stage's offset (float32, good to 6e-8 of itself) is then never more than a ten-thousandth of a clip start off
 const REBASE: f64 = 1e3;
 
-/// The objects' material: the object's color (Blender's Solid mode's, as the export has it), a little metallic and
-/// glossy, a little of its own light, both sides (flown inside an object, its inside shows, shaded: Blender's Solid mode,
-/// no backface culling); the headset's fog in it (the Godot project's fog.gdshaderinc). The render modes as a
-/// StandardMaterial3D's (Godot's defaults for a shader differ: up to 14 levels darker or lighter on some faces)
 /// OBJECT lit by a MatCap instead (look.gdshaderinc's er_look_with(): unshaded, the color times the MatCap's diffuse
 /// layer plus its specular one, the sun's term where the scene has a sun), its normal toward the camera (a flat
 /// face's already is)
@@ -67,6 +63,10 @@ fn looked_object() -> String {
         )
 }
 
+/// The objects' material: the object's color (Blender's Solid mode's, as the export has it), a little metallic and
+/// glossy, a little of its own light, both sides (flown inside an object, its inside shows, shaded: Blender's Solid mode,
+/// no backface culling); the fog in it (the Godot project's fog.gdshaderinc). The render modes as a
+/// StandardMaterial3D's (Godot's defaults for a shader differ: up to 14 levels darker or lighter on some faces)
 const OBJECT: &str = "shader_type spatial;
 render_mode blend_mix, depth_draw_opaque, cull_disabled, diffuse_burley, specular_schlick_ggx;
 #include \"res://fog.gdshaderinc\"
@@ -90,7 +90,7 @@ void fragment() {
 ";
 
 /// The outlines: each object's back faces drawn again a few pixels wider, unlit, a hair behind the object's own faces;
-/// the headset's fog in them
+/// the fog in them
 const OUTLINE: &str = "shader_type spatial;
 render_mode unshaded, cull_front;
 #include \"res://fog.gdshaderinc\"

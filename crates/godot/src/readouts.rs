@@ -22,7 +22,7 @@ impl ErSurfaceMap {
 
     /// Which side of the surface as it's drawn a ray from the camera that way (Godot's axes) meets first: 1 the side
     /// its polygons face (their corners counterclockwise), -1 the other, 0 if it meets none within the clip end. A
-    /// test's: the side seen from where a flight starts, and after it (tests/fast_approach.gd)
+    /// test's: the side seen from where a flight starts, and after it (tests/fast_at_what_you_see.gd)
     #[func]
     fn side_met(&self, way: Vector3) -> i64 {
         let w = map_axes(way);

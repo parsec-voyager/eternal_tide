@@ -471,7 +471,7 @@ ENGINE SIDE, as built (`sub_pieces.rs` 400 lines, `sub_giants.rs` 245, 8 lines i
   round. All 533 sampled pieces' places, ups, sizes, frames, tops and distance points and every sum are the Python's to
   the bit (the test allows 1e-12 of 1 and the number's size, and a billionth of the sum of absolute values, for another
   platform's numpy); the recorded Python runs the same core kernels (`lattice_near`, the lay-out: held by `near.json` and
-  `layout.json`), so what these hold is the glue: the tiles, the middle corner, the step, the inner corners and edges,
+  the engine's `tests/layout.rs`), so what these hold is the glue: the tiles, the middle corner, the step, the inner corners and edges,
   the assembly. A smooth chart: held on the monkey (`sub_pieces_smooth.json`, "Smooth charts" below), where the cells'
   size needed `Chart::edge_size`.
 
@@ -728,7 +728,7 @@ Not covered on a smooth chart:
   Selected Object" button lays a Penrose map out as quads even when triangles are asked for (the note "laid out as quads");
   a rule whose tiles are cut to the faces (Darb-i Imam: `Faces.pieces()`) takes triangles and parallelogram quads, so the
   Darb torus flies on Loop's chart (`--chart loop`, held above), and a girih mesh of quads and triangles on Stam and Loop's
-  would be allowed too, but none exists (`darb_mesh.py` cuts every tile into triangles; the quads would be parallelogram
+  would be allowed too, but none exists (the Darb torus's mesh has every tile cut into triangles; the quads would be parallelogram
   tiles) and nothing here holds one. `tile_monkey_triangles.blend` is a cells map (its recorded builds are
   `built_from_cells`), not a rule map. So the engine refuses what the add-on does: `Faces::fits` (`faces.rs`,
   `tests/faces_fit.rs`) takes a rhomb rule's data on quads only and a girih rule's polygon the face's own corners, the host

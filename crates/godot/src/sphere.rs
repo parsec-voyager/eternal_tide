@@ -32,7 +32,7 @@
 //! it was made (the add-on's plan_for()), and its rows go to the shader's uniforms (sphere_head.gdshaderinc lists them).
 //!
 //! The tile pass (the add-on's, sphere_tile_pass.gdshaderinc) is drawn before the view, into a SubViewport of its own
-//! (TilePass): a texel for each tile of TILE x TILE of the view's pixels, which levels can show anything there, so the
+//! (PassViewport): a texel for each tile of TILE x TILE of the view's pixels, which levels can show anything there, so the
 //! main pass walks only those. The levels it leaves out are the ones every pixel of a tile would leave at its first
 //! test, so what it saves is those tests: a tenth to a fifth of a deep view's frame at a Quest eye's size on an M1
 //! (sphere_tiles_check.gd), less on the icosahedron's, whose tiles keep more levels. Its tiles are worked out
@@ -45,7 +45,7 @@
 //! draw at is under 1, the floor is drawn at that share in a SubViewport with a world of its own ("low"), by the same
 //! shader on a quad of its own, seen by a camera put where the view's is right before the frame is drawn (a headset's:
 //! its head, through a lens wide enough for both eyes: low_pass::lens()). The main pass still meets the sphere at every
-//! pixel, so its depth and the headset's fog are its own, and takes the color from where that camera saw the same point
+//! pixel, so its depth and its fog are its own, and takes the color from where that camera saw the same point
 //! (sphere_pass.gdshaderinc's lowColor()), so one pass serves both eyes; where the pass's picture has nothing for the
 //! point (outside it, next to the sphere's limb) it draws the pixel itself. The pass's pixels are bigger, but it draws
 //! the view's levels and fades their thin lines as the view's pixels would (er_low_fine: sphere_head.gdshaderinc), so
@@ -62,8 +62,8 @@
 //! them (its "frames", as a surface map's export writes them: tools/sphere_map.py carries them over): frames.rs's
 //! machinery on its sphere lattice, which tells the layout by the world's text, the level objects and giant levels
 //! under a node of the map's axes (Blender's, as a surface map's node is), ticked once the world is kept (process())
-//! about the drone's camera, and that node moved right before the frame is drawn by how far the camera has moved since
-//! (sync_view()), so the frames stand where the floor's shader draws the floor's lattice.
+//! about the drone's camera, and that node moved in the same frame's processing by how far the camera has moved since
+//! (follow_frames()), so the frames stand where the floor's shader draws the floor's lattice.
 //!
 //! A planet under the motif (the add-on's planet.py), if the map names a tile pyramid's folder ("planet": a path, "~/"
 //! for the home folder's, else from the map file's folder): the planet's image drawn as the sphere's surface where it

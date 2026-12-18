@@ -133,8 +133,6 @@ impl RungFace {
         at
     }
 
-    /// How far from p along the unit `way` the face goes, at most `most` (level units; `most` where it isn't cut to its
-    /// face)
     /// Two rings of points round `at` (level units from the face's root): FIT_RING at `reach`, then FIT_RING at half
     /// of it turned half a step, each point as far out as the face goes that way (fit_face()'s and local_stray()'s)
     fn rings(&self, at: [f64; 2], reach: f64) -> Vec<[f64; 2]> {
@@ -150,6 +148,8 @@ impl RungFace {
         points
     }
 
+    /// How far from p along the unit `way` the face goes, at most `most` (level units; `most` where it isn't cut to its
+    /// face)
     fn on_face_along(&self, p: [f64; 2], way: [f64; 2], most: f64) -> f64 {
         let Some(sides) = self.sides.as_ref() else { return most };
         sides

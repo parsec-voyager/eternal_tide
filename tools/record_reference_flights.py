@@ -5,7 +5,8 @@ This only drives DroneCam's rig from the outside, the way any user can: it sets 
 gravity, ground height, flight mode switches), steps frames, and reads back where the drone went. It contains none of
 DroneCam's code. The vectors it writes describe behavior, which is what the core's physics is checked against.
 
-Run headlessly, from the repo root, with the fork's rig file (zero_gravity_drone/blend/DroneCam.blend). DroneCam's own
+Run headlessly, from the repo root, with the fork's rig file (blend/DroneCam.blend of the add-on's repo when it was
+zero_gravity_drone: the add-on flies by the core now and no longer has it). DroneCam's own
 rig works too, but its drag is explicit (v - drag x dt) where the fork's is v^2 / (v + drag x dt):
 
     /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup <DroneCam.blend> \

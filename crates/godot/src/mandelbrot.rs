@@ -46,7 +46,7 @@
 //!
 //! Left out: the add-on's info line in the view's corner (show_info), whose numbers are the readout's stats here, without
 //! its frame time or its word past float64's range (a zoom of about 1e300: climb back up). The map's own settings are
-//! the map file's; the settings panel doesn't show them.
+//! the map file's, changed in the settings panel's Mandelbrot section.
 //!
 //! The floor is selected as a surface map's is (map::Selection): a click whose ray meets it within the clip end selects
 //! it, one at the sky lets go of it, and so does letting go of the click with Auto Deselect; let go, nothing is

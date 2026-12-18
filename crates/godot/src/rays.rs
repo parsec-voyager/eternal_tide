@@ -217,7 +217,7 @@ impl Rays {
                 let along = dot(e2, q) / det;
                 if along > 0.0 && along <= nearest {
                     nearest = along;
-                    found = Some(det < 0.0);
+                    found = Some(det > 0.0);
                 }
             }
         }
@@ -263,6 +263,9 @@ mod tests {
             }
         }
         assert!(hits > 100, "{hits} hits");
+        // The floor's cells are counterclockwise seen from above: met from there they face the ray's start, from below not
+        assert_eq!(rays.first_facing([0.5, 0.5, 2.0], [0.0, 0.0, -1.0], f64::INFINITY), Some((2.0, true)));
+        assert_eq!(rays.first_facing([0.5, 0.5, -2.0], [0.0, 0.0, 1.0], f64::INFINITY), Some((2.0, false)));
         // The nearest point: as looking at every triangle finds it
         for k in 0..200 {
             let a = k as f64 * 0.61;

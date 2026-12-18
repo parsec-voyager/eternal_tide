@@ -4,7 +4,7 @@ One list for the add-on (`eternal_tide_blender`) and the engine and Godot host (
 the top is worked on first. Nothing is parked, only lower down. The order follows what would be noticed most when
 flying, and changes as interests do. Kept current as items move.
 
-Last updated: 2026-12-17.
+Last updated: 2026-12-18.
 
 Marks: `[~]` under way, `[ ]` not started. A finished item is deleted (the user's rule, 6 December 2026: git's
 history has what was done).
@@ -31,22 +31,18 @@ Tests that can't fail at what they test:
 - `xr_earth --near` (the quest list) has no failure but "not the Earth", and asks Google's tiles at every quest
   regress (billed); `xr_stereo` only reaches DONE (its picture is for `tools/stereo_pairs.gd`, which no runner
   calls), and its `level_shader()` now takes the depth-only shader.
-- `grown_view`'s "Plane cannot be normalized" warnings are counted by nobody (regress counts ERROR lines).
 - `xr_glide` (mended 18 December: to run in the headset); `xr_hud_stub` expects 0 redraws "at once" (a frame over 0.1 s
   fails it); `bindings_check` skips its switch, slider and scroll checks where the widget isn't found;
   `sphere_modes`, `sphere_tiles_check`, `sphere_frames_flight` near their time limits.
-The tests no list runs, the reviewer's sorting: into regress: `link_switch` (in, 18 December: `@script`);
-as verdict tests: `xr_clip`, `xr_panel`; out: `xr_hud_pictures` (stale), `xr_specks`, `xr_fov`,
-`xr_eyes`, `flight_trace`, `inside_view`; by hand, kept: `dive_cost`, `earth_view` (billed), `mandelbrot_dive`,
-`mandelbrot_modes`, `piece_sizes`, `spectator_cost`, `replay_fly`, `shots`, `xr_axes`, `xr_bind`, `xr_depth`,
-`xr_floor`, `xr_input_mode`, `xr_whole`.
+The tests no list runs, the reviewer's sorting: as verdict tests, to make: `xr_clip`, `xr_panel`; by hand, kept:
+`dive_cost`, `earth_view` (billed), `inside_view` (the user's standard test), `mandelbrot_dive`, `mandelbrot_modes`,
+`piece_sizes`, `spectator_cost`, `replay_fly`, `shots`, `xr_axes`, `xr_bind`, `xr_depth`, `xr_floor`,
+`xr_input_mode`, `xr_specks` (the headset's left Y runs it), `xr_whole`.
 The tools:
 - `quest_test.sh`'s `launch_args` removal and `quest_battery.sh`'s lines (mended 18 December) to see in the headset.
-- `tools/addon/` holds only a `__pycache__`;
-  `record_reference_flights.py:8` names the old repo's folder.
-The docs (the README's mended 18 December): this file's `SPLIT_NEAR` (gone), "The floor's parts within the push between its levels" (now "by their
-distance from the eye"), no section 2, 9 `worktree-agent-*` branches left of "Old agent worktrees cleared out";
-`spec/substitution-in-godot.md:474` (`layout.json`: no such vector file), `:731` (`darb_mesh.py`: in neither repo).
+- `follow_compare.sh` on `mandelbrot.mandelbrot` with no arguments dives into the plain sea beside the set, and its
+  pictures of one color fail it (18 December): a dive's place for it (as `mandelbrot_dive`'s), or the flat check
+  left out there.
 
 Bugs, the scripts:
 - Fixed 18 December, to check in the headset at the next unlock (Mac: `bindings_check.gd`, the regress tests): Head
@@ -54,12 +50,6 @@ Bugs, the scripts:
   with the panel open (`426afc4`: click the right stick in the panel, orbit stays as it was), a gamepad's stale
   taps (`99ac199`); the headset's auto resolution lowered one step where one mends it (`low_pass.rs`, two unit
   tests: a sphere map or the Mandelbrot in the headset, the stats' resolution through a heavy view).
-
-Bugs, the host:
-- A cells floor's cut tried every tick and found empty beside a triangle face's long side (`patches.rs:730`,
-  `:321`): its `cuts > 0` stops every other level's early re-cut. Not seen 18 December: a drone flown down and along
-  in legs and held still after each, 23 spots on `monkey_triangles_smooth`, `ico_triangles` and
-  `plane_2x2_triangles`, made no cut while still. To reproduce at a face's long side itself before anything.
 
 Bugs, the sphere, planet and the other map classes (the first five re-read by the reviewer, the rest as reported):
 - A planet's decoded tile with no free slot is dropped and decoded again (`planet.rs:320`). No view gets there:
@@ -111,11 +101,6 @@ Left from the levels' depth pushes (the stencil orders them now), each a look to
   `sub_patches.rs:725-746` works out `room` and `tight` and drops them.
 
 Tests and comments:
-- No tool or list runs: `earth_view`, `flight_trace`, `mandelbrot_modes`, `piece_sizes`,
-  `spectator_cost`, `xr_axes`, `xr_clip`, `xr_eyes`, `xr_floor`, `xr_fov`, `xr_hud_pictures`, `xr_input_mode`,
-  `xr_whole`, `inside_view`, `replay_fly`, `xr_bind`, `xr_depth`, `xr_panel`: into the regress list or out.
-  `surface_glide.gd.uid` and `xr_hud_parts.gd.uid` have no script. `xr_yoyo` is in the list twice and in both
-  batteries.
 - `fog_match.gd` on `darb_torus_smooth_frames`: 28 pixels in 8 views show through the fog, the worst 206 off the
   sky (4 of them at the map's own fog; 207 a view allowed, so it passes): whose they are (a frame's edge, or the
   surface's depth pass's color where its lit pass lost the depth test) not looked at; `--out=` saves the pictures.
@@ -125,12 +110,9 @@ Tests and comments:
   remade at 0.6% of a height is the review's.)
 - `surface_under_design.gd`'s `mark()` looks for the fog's line in the surface's first material, the depth pass
   now: to run.
-- A scene map's mesh its map file doesn't name keeps its glTF material, unfogged (`scene.rs:497`).
-- Comments: "the headset's fog" (`sphere_pass.gdshaderinc:13`, `:32`, `:113`, `scene.rs:52`, `:92`,
-  `frames/solids.rs:130`, `xr.gd:30`); `sub_patches.rs:312` (`rank`'s gain is the depth way's); `sub_ground.rs`'s
-  `rings()` has `on_face_along()`'s doc; `rays.rs:169` (`first_facing`'s flag is its doc's opposite, `:220`);
-  `sphere.rs:61`, `:704`, `:732` (the frames moved in `process()`), `:35`; `low_pass.rs:127`; `sphere/globe.rs:1`;
-  `mandelbrot.rs:48`; `fractal.rs:652`, `:329`, `:1330`, `:178`; `scene.rs:9`, `:48`; `syphon.rs:47`; `mesh_data.rs:122`; `patches.rs:684` (of the reach, not the height); `gamepad.gd:86`; `main.gd:226`'s second `show_fog()`.
+- A scene map's mesh its map file doesn't name keeps its glTF material, unfogged (`scene.rs:497`). No map has
+  one: the four scene maps' models and files name the same meshes, as the exporter writes them (18 December).
+  Left as it is.
 
 ### [~] Build-free floor: cells maps
 
@@ -734,8 +716,6 @@ sideways from it. Rungs inside a cell (3^-k) would mend it.
 ### [ ] A 72 to 90 Hz budget as a formal target
 
 ### [ ] PC VR confirmed
-
-### [ ] Old agent worktrees cleared out
 
 ## 11. Later ideas
 

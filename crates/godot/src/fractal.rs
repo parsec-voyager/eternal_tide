@@ -98,7 +98,7 @@ const JUMP_STEPS: f64 = 0.5;
 const MIDDLE_SLACK: f64 = 2.0;
 
 /// The cells' material: a cell's shapes as the map's geometry nodes draw them (see the module's docs), lit as Blender's
-/// Rendered look lights them (look.gdshaderinc), both sides; the headset's fog in it (the Godot project's fog.gdshaderinc). A vertex's UV is its
+/// Rendered look lights them (look.gdshaderinc), both sides; the fog in it (the Godot project's fog.gdshaderinc). A vertex's UV is its
 /// face's accent ("part") and which shape it's of (0 the closed shape, 1 the middle); its color the face's tint. An
 /// instance's custom data: its parent's center from its own (cells) and its palette colors, digit + 64 x the parent's.
 const SHADER: &str = "shader_type spatial;
@@ -175,8 +175,7 @@ void fragment() {
 }
 ";
 
-/// A level's build asked of the workers: its level then, the anchor and the eye it's built for, and the world change
-/// it was asked after (an index into the node's changes)
+/// A level's build asked of the workers: its level then, and the anchor and the eye it's built for
 struct Job {
     id: u64,
     level: i64,
@@ -596,7 +595,9 @@ impl INode3D for ErFractal {
             // reaches the renderer a frame late (Godot hands the frame's transforms over before it), and a build
             // landed this frame, its cells written at once, was drawn a frame where the build before it stood: a level
             // of cells flashed out of place some ten times a second in flight
+            let t = Instant::now();
             self.place_levels();
+            self.cost.place = t.elapsed().as_secs_f64();
         }
         let total = began.elapsed().as_secs_f64();
         self.spent += total;
@@ -658,8 +659,8 @@ impl ErFractal {
         // (the map's axes are Blender's, z up: turned to Godot's, y up)
         root.set_rotation_degrees(Vector3::new(-90.0, 0.0, 0.0));
         self.base_mut().add_child(&root);
-        // The levels' places and the cells' uniforms set once every node has moved the view's camera, right before
-        // the frame is drawn
+        // The cells' uniforms set once every node has moved the view's camera, right before the frame is drawn (the
+        // levels' nodes are placed in process())
         let draw = self.base().callable("sync_view");
         RenderingServer::singleton().connect("frame_pre_draw", &draw);
         godot_print!(
@@ -1202,7 +1203,7 @@ impl ErFractal {
         let began = Instant::now();
         self.place();
         let spent = began.elapsed().as_secs_f64();
-        self.cost.place = spent;
+        self.cost.place += spent;
         self.spent += spent;
     }
 
@@ -1350,7 +1351,7 @@ impl ErFractal {
 
     /// The last tick's cost (ms; tests/fractal_flight.gd): its total (the drone's frame of flight with it) and parts
     /// (fly: the drone's frame, its searches; world: loops and recenter; landed: the builds written into the levels'
-    /// MultiMeshes; refresh: the levels' decisions; place: the levels placed before the frame is drawn), and the
+    /// MultiMeshes; refresh: the levels' decisions; place: the levels' nodes placed, and the cells' uniforms set before the frame is drawn), and the
     /// builds' (how many landed, their mean and longest, waiting and under way)
     #[func]
     fn tick_cost(&self) -> VarDictionary {
