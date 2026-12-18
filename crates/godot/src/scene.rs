@@ -667,7 +667,7 @@ impl ErScene {
     }
 
     /// The click pressed (the add-on's click()): the object the view points at selected (the first triangle a ray from
-    /// the camera along the view hits; an object's scaling target in its place), its scaling config applied; nothing
+    /// the camera along the view hits before the clip end; an object's scaling target in its place), its scaling config applied; nothing
     /// hit, nothing selected. A selection the scene pins stays, its config applied again. A follower's selection is its
     /// pilot's (follow()): nothing.
     #[func]
@@ -676,7 +676,10 @@ impl ErScene {
         if self.following {
             return;
         }
-        let hit = triangles.ray(self.drone.shown().position, self.drone.view(Some(flight)));
+        // (as far as the view reaches: what's past the clip end isn't drawn, and the add-on's click picks only what
+        // is, as the other map classes' do. It had no reach: the code review of 17 December 2026)
+        let reach = self.drone.shown_clip().1;
+        let hit = triangles.ray(self.drone.shown().position, self.drone.view(Some(flight))).filter(|(along, _)| *along <= reach);
         let owner = hit.and_then(|(_, t)| self.owners.get(t).copied());
         let selected = self.pinned.or(owner.map(|o| self.targets[o].unwrap_or(o)));
         self.select(selected);

@@ -62,13 +62,12 @@ Bugs, the host:
   `plane_2x2_triangles`, made no cut while still. To reproduce at a face's long side itself before anything.
 
 Bugs, the sphere, planet and the other map classes (the first five re-read by the reviewer, the rest as reported):
-- A planet's decoded tile with no free slot is dropped and decoded again (`planet.rs:320`; more than 306 tiles
-  wanted at once: `planet_state()`'s needed says whether a view gets there).
+- A planet's decoded tile with no free slot is dropped and decoded again (`planet.rs:320`). No view gets there:
+  the planet test's 24 views want 6 to 42 tiles at once of the atlas's 324 (18 December). Left as it is.
 - A Mandelbrot resolution under 20% is drawn at 20% (`mandelbrot.rs:1448` against `low_pass.rs:26`), as the add-on
   draws it (`auto_resolution.py:86`): the panel's slider starts at 5% (`ui_layout.json`). The slider from 20%, or
   the floor lower for a set resolution: THE USER'S to say.
-- A scene map's click has no reach (`scene.rs:676`: the other classes' ends at the clip end): meant? A follower's
-  packet with a good world and a bad drone leaves the new world with the old pose (`sphere.rs:1023`).
+- A follower's packet with a good world and a bad drone leaves the new world with the old pose (`sphere.rs:1023`).
 
 Each frame's work that needn't be, the headset first (to measure before and after):
 - A HUD mark nearer than the clip start is shown, redrawn (a new swapchain) and hidden every frame (`xr.gd:1008`,
