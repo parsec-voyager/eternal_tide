@@ -70,10 +70,9 @@ Bugs, the host:
 Bugs, the sphere, planet and the other map classes (the first five re-read by the reviewer, the rest as reported):
 - A planet's decoded tile with no free slot is dropped and decoded again (`planet.rs:320`; more than 306 tiles
   wanted at once: `planet_state()`'s needed says whether a view gets there).
-- A fractal's worker that panics leaves its level asked for good, the map never settled (`fractal.rs:237`): no
-  guard, and its answer has no way to say a build failed (the planet's and the giants' workers have theirs since
-  18 December).
-- A Mandelbrot resolution under 20% is drawn at 20% (`mandelbrot.rs:1448` against `low_pass.rs:26`).
+- A Mandelbrot resolution under 20% is drawn at 20% (`mandelbrot.rs:1448` against `low_pass.rs:26`), as the add-on
+  draws it (`auto_resolution.py:86`): the panel's slider starts at 5% (`ui_layout.json`). The slider from 20%, or
+  the floor lower for a set resolution: THE USER'S to say.
 - A let-go drone over the Mandelbrot or the Earth: the module docs say it's still held over the floor, the code
   lets it through (`mandelbrot.rs:53` against `:816`, `earth.rs:15` against `:240`): which is meant.
 - A scene map's click has no reach (`scene.rs:676`: the other classes' ends at the clip end): meant? A follower's
