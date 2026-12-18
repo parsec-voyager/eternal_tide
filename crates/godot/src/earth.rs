@@ -1095,6 +1095,11 @@ impl ErEarth {
         self.selection += 1;
         self.drone.rescale_about_camera(after / before);
         self.origin = None;
+        // (the jump isn't the view's motion: measured across it, the tiles' selections left detail out till it died
+        // down, as a follower's first state did)
+        if let Some(tiles) = self.tiles.as_mut() {
+            tiles.forget_motion();
+        }
     }
 
     /// The host's Detail (a share of 1, main.gd's: the panel's): the tiles' error that much bigger, so fewer and
@@ -1116,7 +1121,12 @@ impl ErEarth {
         self.selection += 1;
         self.origin = None;
         match self.load() {
-            Ok(()) => true,
+            Ok(()) => {
+                if let Some(tiles) = self.tiles.as_mut() {
+                    tiles.forget_motion();
+                }
+                true
+            }
             Err(error) => {
                 godot_error!("ErEarth: {error}");
                 false
