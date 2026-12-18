@@ -47,7 +47,7 @@ func frames(n: int) -> void:
 
 
 func of_floor(node: Node) -> bool:
-	return node is MeshInstance3D and node.material_override is ShaderMaterial and node.material_override.get_shader_parameter("push") != null
+	return node is MeshInstance3D and node.material_override is ShaderMaterial and node.material_override.get_shader_parameter("floor_color") != null
 
 
 func hide_frames(node: Node, hidden: bool) -> void:

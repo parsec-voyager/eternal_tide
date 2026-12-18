@@ -3,8 +3,11 @@ extends Node
 ## nothing; with --rendering-method mobile, the Quest's renderer). From where the map starts, its things (the pixels
 ## that aren't the sky) found and the sun put behind them, on their middle and beside it; the fog brought in
 ## (main.gd's fog_scale) so they're partly, then wholly in it. Each view drawn three ways: the sky alone (the map
-## hidden), the screen's fog (fog.gdshader), the headset's (each material's own, fog.gdshaderinc's er_material_fog()). Where the screen's fog
-## has left only the sky (within SKY_MATCH of it), the headset's should too: a pixel there more than SHOWS off the sky
+## hidden), a screen's fog (tests/fog_screen.gdshader: drawn over the solid things' picture from its depth, as the
+## Mac's was till 17 December 2026, and here the last thing drawn: the floor is in it as its own surface's depth and
+## plain color, its levels, drawn after the solid things, not at all), the materials' own (fog.gdshaderinc's
+## er_material_fog(), the headset's and the screen's alike). Where the screen's fog has left only the sky (within
+## SKY_MATCH of it), the headset's should too: a pixel there more than SHOWS off the sky
 ## is a thing showing through the fog (a silhouette against the sun's glow, then gone at the clip end). Prints each
 ## view's count of those and how far off the worst is, saves the pictures (--out=<folder>: each view's sky, screen and
 ## headset, and the headset's with those pixels red), then PASS or FAIL and quits.
@@ -19,12 +22,16 @@ const SKY_MATCH := 1
 const SHOWS := 3
 ## Pixels allowed showing through, a share of each picture (stray edge pixels)
 const ALLOWED := 1e-4
+## The share of the picture the last view's fog (the deepest) must leave as the sky in the screen's picture
+const HIDES := 0.98
 ## The views: the fog's distance times this, the sun turned this many degrees from the things' middle (about the view's
 ## up), or the map's own sun (NAN)
 const VIEWS := [[1.0, NAN], [0.01, 0.0], [0.003, 0.0], [0.003, 6.0], [0.001, 0.0], [0.001, 3.0], [0.001, 15.0], [0.0003, 0.0]]
 
 var main
 var out := ""
+## The screen's fog: a quad over the whole view (never culled: its vertex shader puts it there), shown for its picture
+var screen_fog: MeshInstance3D
 
 
 func _ready() -> void:
@@ -52,10 +59,10 @@ func pictures() -> Array:
 	main.map.visible = false
 	var alone := await picture()
 	main.map.visible = true
-	main.headset_fog_shown = false
-	main.show_fog()
+	RenderingServer.global_shader_parameter_set("er_fog_in_materials", false)
+	screen_fog.visible = true
 	var screen := await picture()
-	main.headset_fog_shown = true
+	screen_fog.visible = false
 	main.show_fog()
 	var headset := await picture()
 	return [alone, screen, headset]
@@ -80,6 +87,19 @@ func run() -> void:
 	var started := Time.get_ticks_msec()
 	while Time.get_ticks_msec() - started < SETTLE * 1000.0:
 		await get_tree().process_frame
+	screen_fog = MeshInstance3D.new()
+	var quad := QuadMesh.new()
+	quad.size = Vector2(2.0, 2.0)
+	screen_fog.mesh = quad
+	screen_fog.extra_cull_margin = 16384.0
+	screen_fog.material_override = ShaderMaterial.new()
+	screen_fog.material_override.shader = load("res://tests/fog_screen.gdshader")
+	# (after the floor's levels and its surface's lit pass, lib.rs's 1 to 127, which would be drawn over it unfogged:
+	# of the 127s the nearest is drawn last, this quad on the camera. Without this the floor's pixels were never the
+	# sky in the screen's picture, and nothing of the floor was compared: the review of 17 December 2026)
+	screen_fog.material_override.render_priority = 127
+	screen_fog.visible = false
+	main.camera.add_child(screen_fog)
 	# Held where it is from here
 	main.camera.set_process(false)
 	main.hud.get_parent().visible = false
@@ -107,6 +127,7 @@ func run() -> void:
 	var worst := 0
 	var allowed := int(ALLOWED * a.size() / 3)
 	var failed := false
+	var last_hidden := 0
 	for k in range(VIEWS.size()):
 		var fog_scale: float = VIEWS[k][0]
 		var turn: float = VIEWS[k][1]
@@ -141,6 +162,7 @@ func run() -> void:
 		var sun := "the map's sun" if is_nan(turn) else "the sun %+.0f deg from the things' middle" % turn
 		print("view %d (fog x%s, %s): %d of the %d pixels the screen's fog leaves as the sky show in the headset's (worst %d off); screen vs headset %.2f a channel on average" % [k, fog_scale, sun, showing, hidden, off, mean])
 		total += showing
+		last_hidden = hidden
 		worst = maxi(worst, off)
 		failed = failed or showing > allowed
 		if out != "":
@@ -149,5 +171,9 @@ func run() -> void:
 			screen.save_png("%s/view%d_screen.png" % [out, k])
 			headset.save_png("%s/view%d_headset.png" % [out, k])
 			marked.save_png("%s/view%d_showing.png" % [out, k])
+	# (the deepest fog hides every thing in the screen's picture, or the comparison above was of nothing)
+	if last_hidden < HIDES * a.size() / 3:
+		print("the screen's fog at its deepest left %d of %d pixels as the sky: under %d%%, too few to compare" % [last_hidden, a.size() / 3, int(HIDES * 100)])
+		failed = true
 	print("FOG MATCH %s: %d pixels showing through in %d views (allowed %d a view), worst %d off the sky" % ["FAIL" if failed else "PASS", total, VIEWS.size(), allowed, worst])
 	get_tree().quit(1 if failed else 0)

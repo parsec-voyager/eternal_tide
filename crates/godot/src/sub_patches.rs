@@ -73,7 +73,7 @@ pub(crate) const HOLD: f64 = 2.0;
 /// since they were
 const REFILL: f64 = 0.25;
 /// A supertile's bars are in parts no more than this many of the drone's heights across (the patches' PATCH_PIECE)
-const PIECE: f64 = 1024.0;
+const PIECE: f64 = crate::patches::PATCH_PIECE;
 /// A coarse level's bars are cut finest within this many of the drone's heights of the foot (the patches' NEAR_FINE)
 const NEAR_FINE: f64 = 0.125;
 /// Over how many frames a level's share of its colors goes to what the floor wants of it (a new level from nothing):
@@ -93,12 +93,12 @@ const INSTANCE: usize = 16;
 const ROW_TEXELS: usize = 10;
 
 /// The supertiles' material: the patches' (a face's color its level's for its bar's code, the share shown, the
-/// layers' push, the fog), a level's own. A supertile's row (`rows`: its level and face) says where its face is about
+/// fog), a level's own. A supertile's row (`rows`: its level and face) says where its face is about
 /// the camera and its tangents and curve there; the shader puts each corner on the face. On a map whose tiles are cut
 /// to their faces, a face whose sides come into a level's reach is cut at them (a fragment past one of its row's sides
 /// in the face's frame, the level's units from its root, is thrown away). A node a level and mesh on every face (a node
 /// a level, face and mesh before: on a sphere's shallow levels some 900 nodes for 100 supertiles, 1,000 to 2,000 draw
-/// calls, the headset's drawing 18 to 48 ms a frame: the user's Darb sphere, 12 December 2026). (The level's push,
+/// calls, the headset's drawing 18 to 48 ms a frame: the user's Darb sphere, 12 December 2026). (The level's
 /// share and colors its material's: read from a texture of the levels as well, the Penrose plane's floor drew 15%
 /// slower.)
 /// What's drawn of a level is chosen as its instances are written (place()), not each frame: a
@@ -111,7 +111,6 @@ render_mode cull_disabled;
 uniform float shown = 1.0;
 uniform vec4 floor_color;
 uniform vec3 table[24];
-uniform float push = 0.0;
 uniform sampler2D rows : filter_nearest;
 varying vec2 face_p;
 varying flat int row;
@@ -136,7 +135,6 @@ void vertex() {
     NORMAL = n;
     face_p = f + vec2(t2.w, t3.w);
     POSITION = PROJECTION_MATRIX * MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
-    POSITION.z /= 1.0 + push;
     if (sides < 0) {
         POSITION = vec4(2.0, 2.0, 2.0, 1.0);
     }
@@ -292,11 +290,10 @@ pub struct Drawn {
     pub why: String,
 }
 
-/// A level drawn this frame: its push, the share of its colors it shows and how far from the drone its tiles are
+/// A level drawn this frame: the share of its colors it shows and how far from the drone its tiles are
 /// outlined (map units; None: the cores alone everywhere)
 pub struct Placed {
     pub d: i64,
-    pub push: f64,
     pub shown: f64,
     pub outline_within: Option<f64>,
 }
@@ -310,7 +307,7 @@ pub struct SubPatches {
     /// The supertiles' meshes by kind, mirroring, outlined (or the cores alone) and split
     meshes: BTreeMap<(usize, bool, bool, u32), (Gd<ArrayMesh>, usize)>,
     /// The supertiles' nodes by level and mesh; the rows by level and face (their indices, those free and how many there
-    /// have been); the rows' texels as last sent; each level's push as drawn (pushes())
+    /// have been); the rows' texels as last sent
     batches: BTreeMap<BatchKey, Batch>,
     /// Each level's draw order this frame (render_priority), from the finest out, 1 up: lib.rs's one ranking of the whole
     /// floor, its built levels with it. (Drawn by depth, before the stencil, it let the GPU drop what a finer level
@@ -322,7 +319,6 @@ pub struct SubPatches {
     free_rows: Vec<usize>,
     row_count: usize,
     rows_texture: Option<Gd<ImageTexture>>,
-    pushes: BTreeMap<i64, f64>,
     near: BTreeMap<(i64, i64), NearCut>,
     shader_code: String,
     /// The supertiles' shaders: their faces not cut at their sides', and those cut (unclipped(): no fragment thrown away)
@@ -345,8 +341,8 @@ pub struct SubPatches {
     pub placing: f64,
     pub sent: usize,
     pub shown: (usize, usize),
-    /// Each level placed last: its outlines' reach (its own units), push and share shown (--sub-debug)
-    placed_last: BTreeMap<i64, (f64, f64, f64)>,
+    /// Each level placed last: its outlines' reach (its own units) and share shown (--sub-debug)
+    placed_last: BTreeMap<i64, (f64, f64)>,
     /// Each level's share of its colors as drawn, eased toward the floor's over FADE_FRAMES frames
     faded: BTreeMap<i64, f64>,
     /// The face the drone is over this tick (the point below's)
@@ -964,7 +960,6 @@ impl SubPatches {
         // Each row's texels this frame (its index, ROW_TEXELS of four floats), and the batches whose instances changed
         let mut texels: Vec<(usize, [f32; 4 * ROW_TEXELS])> = Vec::new();
         let mut dirty: BTreeSet<BatchKey> = BTreeSet::new();
-        self.pushes.clear();
         if let Some(floor) = map.rule_floor.as_ref() {
             let rule = floor.rule;
             let cores = floor.drawing.cores().is_some();
@@ -975,23 +970,21 @@ impl SubPatches {
                 let d = level.d;
                 let Some(&radius) = self.plan.get(&d) else { continue };
                 let u = self.unit(rule, map.rho, today.levels, d);
-                self.placed_last.insert(d, (level.outline_within.map_or(-1.0, |w| w / u), level.push, level.shown));
+                self.placed_last.insert(d, (level.outline_within.map_or(-1.0, |w| w / u), level.shown));
                 let Some(kept_rung) = self.rungs.get(&(d - j)) else { continue };
                 let Some((offset, scale)) = placed_in(today, &kept_rung.world, kept_rung.levels) else { continue };
                 let number = kept_rung.number;
                 let there = [0, 1, 2].map(|a| (foot[a] - offset[a]) / scale);
-                let split = (u * tile / (crate::piece_times() * PIECE * near)).log2().ceil().clamp(0.0, 8.0) as u32;
+                let split = (u * tile / (PIECE * near)).log2().ceil().clamp(0.0, 8.0) as u32;
                 let (faces, tiles, rel) = (kept_rung.rung.faces.clone(), Arc::clone(&kept_rung.rung.level.tiles), Arc::clone(&kept_rung.rung.level.rel));
-                // The level's material: its push and share shown, once a frame
+                // The level's material: its share shown and draw order, once a frame
                 let shown = self.faded.get(&d).copied().unwrap_or(level.shown);
                 let priority = rank.get(&d).copied().unwrap_or(0);
                 for clipped in [false, true] {
                     let mut material = self.material(map, d, clipped);
-                    material.set_shader_parameter("push", &level.push.to_variant());
                     material.set_shader_parameter("shown", &shown.to_variant());
                     crate::patches::ordered(&mut material, priority);
                 }
-                self.pushes.insert(d, level.push);
                 for face in &faces {
                     // The face's place: at the surface where the foot was when its instances were written (the rung's
                     // level units from the face's root), about the camera, its corners placed by the shader from there:
@@ -1138,7 +1131,7 @@ impl SubPatches {
         self.materials.retain(|(d, _), _| drawn.contains(d));
         // (a level no longer drawn its nodes let go with its material: kept, its instances stood drawn as last written,
         // on rows other levels' faces had taken since, and a level drawn again had them still, with the material it
-        // had, its push and share frozen)
+        // had, its share frozen)
         self.batches.retain(|key, batch| {
             let keep = drawn.contains(&key.0);
             if !keep {
@@ -1206,7 +1199,6 @@ impl SubPatches {
             }
         }
         // The near cuts placed
-        let pushes: BTreeMap<i64, f64> = placed.iter().map(|p| (p.d, p.push)).collect();
         for ((d, _f), cut) in self.near.iter_mut().filter(|(_, cut)| cut.used) {
             let node = cut.node.get_or_insert_with(|| {
                 let mut node = MeshInstance3D::new_alloc();
@@ -1220,7 +1212,6 @@ impl SubPatches {
             }
             if let Some(material) = node.get_material_override() {
                 let mut material = material.cast::<ShaderMaterial>();
-                material.set_shader_parameter("push", &pushes.get(d).copied().unwrap_or(0.0).to_variant());
                 crate::patches::ordered(&mut material, rank.get(d).copied().unwrap_or(0));
             }
             // (held to the point below where the drone is over its face: moved by what its model is off there. Taken
@@ -1228,7 +1219,7 @@ impl SubPatches {
             // flies NEAR_COARSE heights on was off under it by that tilt times how far: a coarse level drawn over the
             // finer ones round the drone, its color over the view till it was cut again (the smooth Darb torus's slow
             // dive, 13 December 2026: 0.08 to 0.13% of the height in front, at a tilt of 1 to 7 in 100,000). Off
-            // that tilt elsewhere, a share of the distance a fifth of the step the levels are pushed apart by. Moved
+            // that tilt elsewhere, a share of the distance a fifth of the step the levels were pushed apart by then. Moved
             // by the model's point at the point below's exact place (sub_ground::below_at()), so aside as well as
             // up or down: by its own inverse it was held along the normal alone.)
             let placed = placed_in(today, &cut.world, cut.levels);
@@ -1274,23 +1265,23 @@ impl SubPatches {
             .map(|((d, f), row)| format!("{d}/{f}:{}@{:.2e}", row.blocks.values().map(|b| b.len() / INSTANCE).sum::<usize>(), row.far))
             .collect();
         let near: Vec<String> = self.near.iter().map(|((d, f), cut)| format!("{d}/{f}:{}{}", cut.triangles, if cut.cover { "C" } else { "" })).collect();
-        let levels: Vec<String> = self.placed_last.iter().map(|(d, (o, p, sh))| format!("{d}:o{o:.2}p{p:.4}s{sh:.2}")).collect();
+        let levels: Vec<String> = self.placed_last.iter().map(|(d, (o, sh))| format!("{d}:o{o:.2}s{sh:.2}")).collect();
         format!(" [sight {:.4e} height {:.4e} ratio {:.4} | supers {} | near {} | levels {}]", self.sight_last.0, self.sight_last.1, self.sight_last.0 / self.sight_last.1, supers.join(" "), near.join(" "), levels.join(" "))
     }
 
-    /// Each level drawn: its number, push and draw order, and size (tests/floor_order.gd, as patches.rs's): a supertile level's face as
+    /// Each level drawn: its number, draw order and size (tests/floor_order.gd, as patches.rs's): a supertile level's face as
     /// its row has it (the size 1: its corners placed by the shader), a cut one as its node has it
-    pub fn pushes(&self) -> Vec<(i64, (f64, f64), f64)> {
+    pub fn drawn(&self) -> Vec<(i64, f64, f64)> {
         let mut out = Vec::new();
         for ((d, _), row) in &self.rows {
             if row.far.is_finite() && !row.blocks.is_empty() {
                 let priority = self.materials.get(&(*d, false)).map_or(0.0, |m| m.get_render_priority() as f64);
-                out.push((*d, (self.pushes.get(d).copied().unwrap_or(f64::NAN), priority), 1.0));
+                out.push((*d, priority, 1.0));
             }
         }
         for ((d, _), cut) in &self.near {
             if let Some(node) = cut.node.as_ref().filter(|node| node.is_visible()) {
-                out.push((*d, crate::patches::push_of(node.get_material_override()), node.get_scale().x as f64));
+                out.push((*d, crate::patches::order_of(node.get_material_override()), node.get_scale().x as f64));
             }
         }
         out

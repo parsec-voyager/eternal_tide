@@ -40,15 +40,15 @@ func look(pitch: float) -> void:
 	main.camera.global_transform.basis = Basis.looking_at(way, up)
 
 
-## What the map draws: a line a mesh child (its place among them, shown or not, its depth push, its box's size)
+## What the map draws: a line a mesh child (its place among them, shown or not, its draw order, its box's size)
 func nodes() -> void:
 	var k := 0
 	for child in main.map.get_children():
 		if child is MeshInstance3D:
 			var material = child.material_override
-			var push = material.get_shader_parameter("push") if material is ShaderMaterial else null
+			var order = material.render_priority if material is Material else null
 			var color = material.get_shader_parameter("floor_color") if material is ShaderMaterial else null
-			print("  mesh %d: %s push %s floor %s shown %s, at %s scale %s, box %s" % [k, "shown" if child.visible else "hidden", push, color,
+			print("  mesh %d: %s order %s floor %s shown %s, at %s scale %s, box %s" % [k, "shown" if child.visible else "hidden", order, color,
 				material.get_shader_parameter("shown") if material is ShaderMaterial else null, child.position, child.scale.x, child.mesh.get_aabb().size if child.mesh else null])
 			k += 1
 

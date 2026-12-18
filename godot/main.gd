@@ -3,7 +3,7 @@ extends Node3D
 ## ErEarth: the Earth's 3D tiles, a map named *.earth.json, ErMandelbrot: a Mandelbrot floor, *.mandelbrot.json, ErSphere:
 ## a sphere map, *.sphere.json, or ErFractal: an endless fractal, *.fractal.json), a
 ## camera flown about it (fly.gd), a sun, the scene's sky (sky.gdshader: its fog color, the sun's disc and glow) and
-## fog (fog.gdshader: Blender's Rendered fog), a readout (the map, the controller and its axes as Godot reads them, and
+## fog (fog.gdshaderinc: Blender's Rendered fog, each material's own), a readout (the map, the controller and its axes as Godot reads them, and
 ## the floor's stats), and the drone's HUD (hud.gd: the add-on's ring, gimbals, horizon, velocity marker and readouts,
 ## the frame rate first). F1 shows or hides the text at the top left (the panel's Engine Stats; the HUD's readouts are its
 ## Readouts), remembered from run to run. The maps are those the add-on's
@@ -22,8 +22,6 @@ const SKY := Color(0.55, 0.62, 0.72)
 var readout: Label
 ## The drone's HUD (hud.gd): its ring, gimbals, horizon, velocity marker and readouts
 var hud: Control
-## The scene's fog, drawn over the whole screen (fog.gdshader), if it has one
-var fog: MeshInstance3D
 ## Whether the text is shown (F1), and where that's remembered
 var text_shown := true
 ## The settings panel (ui.gd): the map's settings and Godot's own, saved for you
@@ -46,11 +44,7 @@ var taking := false
 var xr: Node
 ## A gamepad's flight by the panel's Gamepad bindings, and what flies (gamepad.gd)
 var gamepad: Node
-## The headset's fog on the screen too, each material's own: the floor's levels, ordered by the stencil, are drawn after
-## every solid thing, and aren't in the picture the screen's fog (fog.gdshader) is taken from. Off with a run's
-## --depth-floor (the floor drawn by depth, the old way: a test's, and tests/fog_match.gd's, which compares the two
-## fogs). And the fog's distance times fog_scale (that test's: things deep in the fog from where the map starts)
-var headset_fog_shown := true
+## The fog's distance times fog_scale (tests/fog_match.gd's: things deep in the fog from where the map starts)
 var fog_scale := 1.0
 ## The map drawn this many times its size about the camera: 1 / the drone's scale, so a drone meter is a drawn unit,
 ## its clip planes and fog with it (scale_view()). In the headset that's the room's meter, and OpenXR's world scale
@@ -229,7 +223,6 @@ func _ready() -> void:
 		xr.set_script(load("res://xr.gd"))
 		add_child(xr)
 		xr.start(self)
-		show_fog()
 	gamepad = Node.new()
 	gamepad.set_script(load("res://gamepad.gd"))
 	add_child(gamepad)
@@ -247,10 +240,6 @@ func _ready() -> void:
 			for k in range(ui.tab_buttons.size()):
 				if str(k) == tab or ui.tab_buttons[k].text == tab:
 					ui.tab_buttons[k].button_pressed = true
-		elif argument == "--depth-floor":
-			# (the floor's levels in the picture the screen's fog is taken from: the screen's fog, as it was)
-			headset_fog_shown = false
-			show_fog()
 		elif argument.begins_with("--test="):
 			# --test=<script>: a test of the app (tests/*.gd), a node added here that drives it and quits
 			var test := Node.new()
@@ -380,17 +369,6 @@ func load_map(path: String) -> void:
 			whole_sky.sky_material = material
 			environment.sky = whole_sky
 			environment.background_mode = Environment.BG_SKY
-	# Its fog, as Blender's Rendered viewport has it
-	if fog == null:
-		fog = MeshInstance3D.new()
-		var quad := QuadMesh.new()
-		quad.size = Vector2(2.0, 2.0)
-		fog.mesh = quad
-		# (Drawn over the whole screen from its vertex shader: never culled where the camera looks)
-		fog.extra_cull_margin = 16384.0
-		fog.material_override = ShaderMaterial.new()
-		fog.material_override.shader = load("res://fog.gdshader")
-		camera.add_child(fog)
 	# The sun that lights the materials (look.gdshaderinc): the sky's, none on a map without one; how much, the scene's
 	var lighting: Color = sky.get("sun_color", Color.WHITE)
 	RenderingServer.global_shader_parameter_set("er_sun_direction", sky.get("sun_direction", Vector3.ZERO))
@@ -398,7 +376,7 @@ func load_map(path: String) -> void:
 	RenderingServer.global_shader_parameter_set("er_sun_light", sky.get("sun_light", 0.5))
 	map_fog = sky.has("fog_extinction")
 	if map_fog:
-		# The fog's global uniforms (fog.gdshaderinc's: the screen's fog and the headset's materials read them), the sky's
+		# The fog's global uniforms (fog.gdshaderinc's, which every material's fog reads), the sky's
 		# sun in them too: the fog builds up to the sky's own light, its glow toward the sun
 		var color: Color = sky["color"]
 		var sun: Color = sky.get("sun_color", Color.WHITE)
@@ -577,14 +555,12 @@ func log_flight(delta: float) -> void:
 
 
 ## The fog shown or hidden (the map's, if it has one, as the panel's Fog has it): each material's own (fog.gdshaderinc's
-## er_material_fog(): a headset's two eyes have no one screen's depth to read, and the floor's levels aren't in a
-## screen's); with --depth-floor, on the screen, fog.gdshader's, drawn over the view from its depth: the same fog
+## er_material_fog()), on the screen as in the headset. A headset's two eyes have no one screen's depth to read, and
+## the floor's levels, ordered by the stencil, are drawn after every solid thing: a fog drawn over the screen from its
+## depth, as it was on the Mac till 17 December 2026, has neither (tests/fog_match.gd still draws that one, to hold
+## the materials' against)
 func show_fog() -> void:
-	var wanted: bool = map_fog and ui.app("fog")
-	var headset := xr != null or headset_fog_shown
-	if fog != null:
-		fog.visible = wanted and not headset
-	RenderingServer.global_shader_parameter_set("er_fog_in_materials", wanted and headset)
+	RenderingServer.global_shader_parameter_set("er_fog_in_materials", map_fog and ui.app("fog"))
 
 
 ## The view as the map's picture in the panel's Maps: drawn once without the panel, the HUD and the text

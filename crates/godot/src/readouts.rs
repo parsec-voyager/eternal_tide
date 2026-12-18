@@ -1,5 +1,5 @@
 //! ErSurfaceMap's readouts and what tests ask of it and set: the stats line and the trace, the floor's and the surface's
-//! state as drawn (pushes, draw order, builds, rays), the frames' state, a tick's cost, and the test switches; a second
+//! state as drawn (draw order, builds, rays), the frames' state, a tick's cost, and the test switches; a second
 //! #[godot_api] block of the class's. Out of lib.rs (the code review's split of 16 December 2026), moved as it was.
 
 use super::*;
@@ -56,25 +56,24 @@ impl ErSurfaceMap {
         PackedFloat64Array::from(&[b.0 as f64, 1000.0 * b.1, 1000.0 * b.2, 1000.0 * b.3])
     }
 
-    /// The floor levels shown now as the nodes have them, flat: each level's number, the push its material has, the
-    /// log of its node's scale over k to its number (how many levels back its world is, times ln k, less its number's:
-    /// a test tells from it which levels are kept from earlier worlds) and its material's draw order (render_priority),
-    /// read off the nodes (a test's: the pushes must grow as the numbers fall, finest nearest, and the draw order with
-    /// them where it's ordered)
+    /// The floor levels shown now as the nodes have them, flat: each level's number, the log of its node's scale over
+    /// k to its number (how many levels back its world is, times ln k, less its number's: a test tells from it which
+    /// levels are kept from earlier worlds) and its material's draw order (render_priority), read off the nodes (a
+    /// test's: the draw order must grow as the numbers fall, finest first)
     #[func]
-    fn floor_pushes(&self) -> PackedFloat64Array {
+    fn floor_drawn(&self) -> PackedFloat64Array {
         let ln_k = self.map.as_ref().map_or(0.0, |m| (m.k as f64).ln());
         let mut flat = Vec::new();
         for (d, node) in self.nodes.iter() {
             if !node.is_visible() {
                 continue;
             }
-            let (push, priority) = patches::push_of(node.get_material_override());
-            flat.extend([*d as f64, push, (node.get_scale().x as f64).ln() - *d as f64 * ln_k, priority]);
+            let order = patches::order_of(node.get_material_override());
+            flat.extend([*d as f64, (node.get_scale().x as f64).ln() - *d as f64 * ln_k, order]);
         }
         // (and the levels drawn with no builds, patches.rs)
-        for (d, (push, priority), size) in self.patches.pushes().into_iter().chain(self.sub_patches.pushes()) {
-            flat.extend([d as f64, push, size.ln() - d as f64 * ln_k, priority]);
+        for (d, order, size) in self.patches.drawn().into_iter().chain(self.sub_patches.drawn()) {
+            flat.extend([d as f64, size.ln() - d as f64 * ln_k, order]);
         }
         PackedFloat64Array::from(flat.as_slice())
     }
@@ -87,7 +86,8 @@ impl ErSurfaceMap {
             .into_iter()
             .flatten()
             .filter_map(|node| node.get_material_override())
-            .map(|material| material.get_render_priority() as i64)
+            .filter_map(|depth| depth.get_next_pass())
+            .map(|lit| lit.get_render_priority() as i64)
             .max()
             .unwrap_or(-1)
     }
@@ -136,13 +136,6 @@ impl ErSurfaceMap {
         frames::set_grid(chunks.max(1) as usize);
     }
 
-    /// The share of the map's own step the floor's levels are pushed apart in depth by (PUSH_SHARE; a test's: 1 is
-    /// the map's own step, to see what the smaller one changes, tests/xr_far_floor.gd)
-    #[func]
-    fn set_push_share(&mut self, share: f64) {
-        self.push_share = share.max(0.0);
-    }
-
     /// How many of the frames' coarsest levels are kept whole, where they're small enough (1: the coarsest alone, as
     /// the add-on has it): the levels after it stand all over the body from the start, not only round the drone
     /// (a test's now: the panel's Whole Frame Levels till Piece Size, 16 December 2026, when one, the coarsest, became
@@ -154,7 +147,7 @@ impl ErSurfaceMap {
     }
 
     /// Whether the frames are cut at their ground seen from under the surface (a test's: off shows what the cut is
-    /// for, the frames whole behind the floor as its depth pushes leave them)
+    /// for, the frames drawn whole from there too)
     #[func]
     fn set_frames_cut(&mut self, cut: bool) {
         if let Some(frames) = self.frames.as_mut() {

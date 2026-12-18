@@ -16,40 +16,28 @@ pub(crate) fn linear_uniform(color: [f32; 4]) -> Variant {
     Vector4::new(color[0], color[1], color[2], color[3]).to_variant()
 }
 
-/// The floor's levels ordered by the stencil, not by a push apart in depth (the default since 17 December 2026; a
-/// run's `--depth-floor` the old way, a test's, till the user has flown this one): drawn finest first (render_priority,
-/// lib.rs's one ranking), each marking the pixels it covers, a coarser level drawn only where no finer one has. Their
-/// pushes were 0.06% of the distance a level apart, and a level's flat parts over a curved surface sag off it by more
-/// (the smooth monkey's coarse patches 15 times that at loop 26): wherever a level's parts changed, a coarser one came
-/// out over finer ones for a frame; and the frames' feet met a floor that wasn't where it's drawn. Godot reads the
-/// stencil only in a material that doesn't write depth (it draws them after every solid thing, by render_priority,
-/// lowest first: a probe, 17 December, the Mac's renderer and the headset's alike); the map's own surface still does,
-/// pushed back as before, so what's behind a hill stays hidden, and the frames meet the floor by depth, at its own.
-/// Drawn after every solid thing, the levels aren't in the picture a screen's fog would be taken from: their fog is
-/// each material's own on the screen too (main.gd's show_fog()). Set from the run's arguments in ready(), on the main
-/// thread: the levels' shaders are made there.
-pub(crate) static STENCIL_FLOOR: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
-
-/// A floor level's shader code ordered by the stencil where STENCIL_FLOOR is on (not the map's own surface's: it keeps
-/// writing depth)
+/// A floor level's shader code as its level is drawn: ordered by the stencil, not by depth. The levels are drawn
+/// finest first (render_priority, lib.rs's one ranking), each marking the pixels it covers, a coarser level drawn only
+/// where no finer one has, every one at the surface's own depth, so the frames' feet meet the floor where they stand.
+/// (Till 17 December 2026 they were pushed apart in depth, 0.06% of the distance a level, and a level's flat parts over
+/// a curved surface sag off it by more, the smooth monkey's coarse patches 15 times that at loop 26: wherever a level's
+/// parts changed, a coarser one came out over finer ones for a frame.) Godot reads the stencil only in a material that
+/// doesn't write depth (it draws them after every solid thing, by render_priority, lowest first: a probe, the Mac's
+/// renderer and the headset's alike); the map's own surface writes it for them (lib.rs's surface_node()), so what's
+/// behind a hill stays hidden. Drawn after every solid thing, the levels aren't in a picture taken of the screen
+/// before them: their fog is each material's own (fog.gdshaderinc).
+///
+/// Its price, the headset's GPU at the user's Penrose monkey flight's slowest moment: 11.5 ms a frame against 10.8 by
+/// depth. Pushed apart in depth and drawn nearest first, a coarser level's hidden parts were dropped by the GPU's
+/// coarse depth test before they were filled in; a level that reads and writes the stencil is filled in and refused
+/// pixel by pixel (the levels writing depth as well: the same, 12.2 against 12.3 as first built). The user's choice,
+/// 17 December 2026: their flights' frame rates the same on every other map.
 pub(crate) fn stenciled(code: &str) -> String {
-    if !STENCIL_FLOOR.load(std::sync::atomic::Ordering::Relaxed) {
-        return code.to_string();
-    }
     let Some(end) = code.find("render_mode ").and_then(|from| code[from..].find(';').map(|to| from + to)) else {
         godot_warn!("stenciled: a floor shader with no render_mode: drawn by depth");
         return code.to_string();
     };
     format!("{}, depth_draw_never;\nstencil_mode read, write, compare_not_equal, 1;{}", &code[..end], &code[end + 1..])
-}
-
-/// How many times PATCH_PIECE and the supertiles' PIECE the floor's parts are across: 4 where the levels are ordered by
-/// the stencil (4096 of the drone's heights: a part's corners that far off are a float's digits of it out under the
-/// drone, 0.04% of the height at most, which a push apart of 0.06% a level couldn't have and the stencil's order
-/// can: the pictures the same pixel for pixel at seven held moments of three flights, 5 to 9% fewer triangles, 0.3 ms
-/// of the headset's GPU a frame at the user's Penrose monkey's slow moment, 17 December 2026), 1 by depth
-pub(crate) fn piece_times() -> f64 {
-    if STENCIL_FLOOR.load(std::sync::atomic::Ordering::Relaxed) { 4.0 } else { 1.0 }
 }
 
 /// The map's own surface's code for its second drawing (lib.rs's surface_node()): after every level (its material's
@@ -140,7 +128,7 @@ pub(crate) fn user_args() -> Vec<String> {
     words.as_slice().iter().map(|word| word.to_string()).collect()
 }
 
-/// A scene's sky for main.gd's sky and fog (sky.gdshader, fog.gdshader): color (linear), and with a sun its direction
+/// A scene's sky for main.gd's sky and fog (sky.gdshader, fog.gdshaderinc): color (linear), and with a sun its direction
 /// (Godot's axes), color, whole and starts (the cosines where its disc is whole and starts), brightness, how much it
 /// lights the surfaces (sun_light), and glow strengths and widths; with fog, its extinction and airlight distances (fog distances)
 pub(crate) fn sky_dictionary(sky: &map::Sky) -> VarDictionary {

@@ -28,8 +28,8 @@ use std::collections::BTreeMap;
 /// `fine`; a level's own share of it, by its number, down to an eighth) ...
 const NEAR_FINE: f64 = 0.125;
 /// ... and cut again once the drone is this many heights from that foot, or has dived till that finest part is as
-/// many across: a part under the drone is then some thousand heights across, and its depth there a float's
-/// digits of that, a sixth of what the levels are pushed apart by
+/// many across: a part under the drone is then some thousand heights across, and its place there a float's
+/// digits of that
 pub const NEAR_COARSE: f64 = 512.0;
 /// ... and ahead of that, this share of the way there (or of the way to the end of its reach), in a tick no other
 /// level is cut in
@@ -42,14 +42,13 @@ pub const NEAR_REACH: f64 = 1.25;
 const TABLE: usize = 24;
 
 /// The patches' material: a face's color its level's for its bar's code (`table`), the rest as the built levels'
-/// (lib.rs's SHADER: the share of its colors a level shows, the layers' push, the fog)
+/// (lib.rs's SHADER: the share of its colors a level shows, the fog)
 pub const SHADER: &str = "shader_type spatial;
 render_mode cull_disabled;
 #include \"res://fog.gdshaderinc\"
 uniform float shown = 1.0;
 uniform vec4 floor_color;
 uniform vec3 table[24];
-uniform float push = 0.0;
 uniform vec3 curve_xx = vec3(0.0);
 uniform vec3 curve_xy = vec3(0.0);
 uniform vec3 curve_yy = vec3(0.0);
@@ -62,8 +61,6 @@ void vertex() {
     vec3 along_x = vec3(1.0, 0.0, 0.0) + at.x * curve_xx + at.y * curve_xy;
     vec3 along_y = vec3(0.0, 1.0, 0.0) + at.x * curve_xy + at.y * curve_yy;
     NORMAL = (NORMAL.z < 0.0 ? -1.0 : 1.0) * normalize(cross(along_x, along_y));
-    POSITION = PROJECTION_MATRIX * MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
-    POSITION.z /= 1.0 + push;
 }
 void fragment() {
     ErMaterialFog fog = er_material_fog(VERTEX, INV_VIEW_MATRIX);
@@ -73,10 +70,9 @@ void fragment() {
 }
 ";
 
-/// A floor level's material's push and draw order (render_priority), NaN and 0 without one (floor_pushes())
-pub(crate) fn push_of(material: Option<Gd<godot::classes::Material>>) -> (f64, f64) {
-    let push = material.as_ref().and_then(|m| m.clone().try_cast::<ShaderMaterial>().ok()).map_or(f64::NAN, |m| m.get_shader_parameter("push").try_to::<f64>().unwrap_or(f64::NAN));
-    (push, material.map_or(0.0, |m| m.get_render_priority() as f64))
+/// A floor level's material's draw order (render_priority), 0 without one (floor_drawn())
+pub(crate) fn order_of(material: Option<Gd<godot::classes::Material>>) -> f64 {
+    material.map_or(0.0, |m| m.get_render_priority() as f64)
 }
 
 /// A material's render_priority set where it isn't already (Patches::rank)
@@ -87,7 +83,7 @@ pub(crate) fn ordered(material: &mut Gd<ShaderMaterial>, priority: i32) {
 }
 
 /// A level drawn as a patch this frame: which patch (its face's sides, its radius in cells), where (the patch's own
-/// units to the map's, from the camera), its push and the share of its colors it shows
+/// units to the map's, from the camera) and the share of its colors it shows
 pub struct Placed {
     pub d: i64,
     pub sides: usize,
@@ -103,7 +99,6 @@ pub struct Placed {
     /// past one: it's drawn up to them and no further (the faces across them have patches of their own)
     pub clip: Option<[f64; 4]>,
     pub transform: Transform3D,
-    pub push: f64,
     pub shown: f64,
 }
 
@@ -112,7 +107,6 @@ pub struct Placed {
 struct Drawn {
     d: Option<i64>,
     patch: (usize, i64, u32, u8),
-    push: f64,
     shown: f64,
     curve: [Vector3; 3],
     curve_at: Vector2,
@@ -145,11 +139,10 @@ pub struct Today<'a> {
     pub place: &'a dyn Fn(&std::sync::Arc<eternal_return_engine::below::World>, i64) -> Option<([f64; 3], f64)>,
 }
 
-/// A coarse level placed this frame, on one of the faces near the drone: its push
+/// A coarse level placed this frame, on one of the faces near the drone
 pub struct PlacedNear {
     pub d: i64,
     pub face: usize,
-    pub push: f64,
 }
 
 /// The patches' material cut at a face's sides: the same code with each fragment's place in the patch's cells
@@ -417,7 +410,6 @@ impl Patches {
             }
             if let Some(material) = node.get_material_override() {
                 let mut material = material.cast::<ShaderMaterial>();
-                material.set_shader_parameter("push", &level.push.to_variant());
                 ordered(&mut material, self.rank.get(&level.d).copied().unwrap_or(0));
             }
             let (foot, scale) = kept.placed;
@@ -435,20 +427,20 @@ impl Patches {
         }
     }
 
-    /// Each level drawn this frame as its node has it: its number, its material's push and draw order, and the node's size (a
-    /// patch's cell, or how many times bigger a cut level's units are now): what the host's floor_pushes() adds to
+    /// Each level drawn this frame as its node has it: its number, its material's draw order, and the node's size (a
+    /// patch's cell, or how many times bigger a cut level's units are now): what the host's floor_drawn() adds to
     /// the built levels' for a test (tests/floor_order.gd)
-    pub fn pushes(&self) -> Vec<(i64, (f64, f64), f64)> {
-        let push = |node: &Gd<MeshInstance3D>| push_of(node.get_material_override());
+    pub fn drawn(&self) -> Vec<(i64, f64, f64)> {
+        let order = |node: &Gd<MeshInstance3D>| order_of(node.get_material_override());
         let mut out = Vec::new();
         for (node, drawn) in self.slots.iter().flatten() {
             if let (true, Some(d)) = (node.is_visible(), drawn.d) {
-                out.push((d, push(node), node.get_transform().basis.col_a().length() as f64));
+                out.push((d, order(node), node.get_transform().basis.col_a().length() as f64));
             }
         }
         for ((d, _), kept) in &self.near {
             if let Some(node) = kept.node.as_ref().filter(|node| node.is_visible()) {
-                out.push((*d, push(node), node.get_scale().x as f64));
+                out.push((*d, order(node), node.get_scale().x as f64));
             }
         }
         out
@@ -488,7 +480,7 @@ impl Patches {
             let (node, drawn) = &mut self.slots[kind][slot];
             let Some(material) = node.get_material_override() else { continue };
             let mut material = material.cast::<ShaderMaterial>();
-            let mut now = Drawn { d: Some(level.d), patch: (level.sides, level.radius, level.split, keep), push: level.push, shown: level.shown, curve: level.curve, curve_at: level.curve_at };
+            let mut now = Drawn { d: Some(level.d), patch: (level.sides, level.radius, level.split, keep), shown: level.shown, curve: level.curve, curve_at: level.curve_at };
             if drawn.patch != now.patch || drawn.d.is_none() {
                 node.set_mesh(&mesh);
             }
@@ -500,9 +492,6 @@ impl Patches {
                 }
                 table.resize(TABLE);
                 material.set_shader_parameter("table", &table.to_variant());
-            }
-            if drawn.push != now.push || drawn.d.is_none() {
-                material.set_shader_parameter("push", &level.push.to_variant());
             }
             ordered(&mut material, self.rank.get(&level.d).copied().unwrap_or(0));
             if drawn.shown != now.shown || drawn.d.is_none() {
@@ -624,7 +613,7 @@ impl Patches {
                             })
                         };
                         if fits(1.0, held) {
-                            let split = (cell / (crate::piece_times() * PATCH_PIECE * nearest)).log2().ceil().clamp(0.0, 8.0) as u32;
+                            let split = (cell / (PATCH_PIECE * nearest)).log2().ceil().clamp(0.0, 8.0) as u32;
                             for &g in &on {
                                 let lattice = lattices[g];
                                 let clip = lattice.sides.iter().any(|&side| side < radius + 2.0).then_some(lattice.sides);
@@ -707,8 +696,12 @@ const PATCH_LEAST: f64 = 2.5;
 /// ... and a level cut near drawn as a patch again once its patch is this many times PATCH_LEAST out
 pub(crate) const PATCH_BACK: f64 = 1.25;
 /// A patch's bars are in parts no more than this many of the drone's heights across (halved till they are:
-/// ground::split()), so each part under the drone has its corners near (see ground::near())
-pub(crate) const PATCH_PIECE: f64 = 1024.0;
+/// ground::split()), so each part under the drone has its corners near (see ground::near()): a part's corners that
+/// far off are a float's digits of it out under the drone, 0.04% of the height at most. (1024 while the levels were
+/// pushed apart in depth, 0.06% a level; 4 times that with the stencil's order, the pictures the same pixel for
+/// pixel at seven held moments of three flights, 5 to 9% fewer triangles, 0.3 ms of the headset's GPU a frame at the
+/// user's Penrose monkey's slow moment, 17 December 2026.)
+pub(crate) const PATCH_PIECE: f64 = 4096.0;
 /// The faces across the sides of the drone's that are within this many sights of the foot are drawn with it
 /// (ground::grounds()): as far as the coarsest patch and its cells to spare reach (PATCH_ROOM), and a cut level's
 /// box twice over

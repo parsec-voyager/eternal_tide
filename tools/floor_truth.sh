@@ -7,7 +7,7 @@
 # --built-floor the second time), and the share of pixels apart (tools/png_diff.py). Small where both are right: a
 # few hundredths from cells drawn as a patch or as a build's polygons.
 #   tools/floor_truth.sh /tmp/truth monkey_triangles_smooth /tmp/dive.jsonl 4.0 4.2 4.4
-# FREE_EXTRA, BUILT_EXTRA: more switches for the build-free side or the built one (FREE_EXTRA=--depth-floor).
+# FREE_EXTRA, BUILT_EXTRA: more switches for the build-free side or the built one.
 # FROM=<s>: the replay started there and flown to each moment (0: the whole flight), so what the floor kept from
 # before (a near cut cut hundreds of heights back) is in its picture; by default each moment is started at, fresh.
 # Flown from before, a replay can land on another state (its recenters are the frames' timing: one run at height 6.5

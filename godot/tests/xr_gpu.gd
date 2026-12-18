@@ -104,7 +104,9 @@ func run() -> void:
 		show_part(main.map, false, false)
 		await segment("frames hidden")
 		show_part(main.map, false, true)
-		# (the map's own surfaces under every floor level: the whole one and the near one, lib.rs's surface_node()s)
+		# (the map's own surfaces under every floor level: the whole one and the near one, lib.rs's surface_node()s.
+		# Their depth goes with them, the only depth the floor has: the levels' far sides are then drawn too, so the
+		# segment's time is the surfaces' less what they hid)
 		for name in ["PlainWhole", "PlainNear"]:
 			var plain = main.map.find_child(name, false, false)
 			if plain != null:

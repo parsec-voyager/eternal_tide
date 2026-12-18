@@ -90,7 +90,7 @@ func frames(n: int) -> void:
 		await get_tree().process_frame
 
 
-## The map's own surface's node: of the meshes the map draws with a depth push, the one pushed deepest
+## The map's own surface's node: of the meshes the map draws with a depth push (its two surfaces), the one pushed deepest
 func surface_node() -> MeshInstance3D:
 	var found: MeshInstance3D = null
 	var deepest := -1.0
@@ -149,9 +149,9 @@ func picture() -> Image:
 	return image
 
 
-## Whether a node is one of the floor's (the surface or a level: drawn with a depth push)
+## Whether a node is one of the floor's (the surface or a level: its material has the floor's color)
 func of_floor(node: Node) -> bool:
-	return node is MeshInstance3D and node.material_override is ShaderMaterial and node.material_override.get_shader_parameter("push") != null
+	return node is MeshInstance3D and node.material_override is ShaderMaterial and node.material_override.get_shader_parameter("floor_color") != null
 
 
 ## Everything the map draws but its floor (the 3D frames) out of the camera's layers (without the surface they'd
@@ -199,8 +199,7 @@ func mark(on: bool) -> bool:
 	code = code.replace("    FOG = fog.fog;",
 		"    FOG = vec4(0.0);\n    ALBEDO = vec3(0.0);\n    EMISSION = height > 0.0 ? vec3(1.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);")
 	marked_shader.code = code
-	if main.fog:
-		main.fog.visible = false
+	RenderingServer.global_shader_parameter_set("er_fog_in_materials", false)
 	return true
 
 

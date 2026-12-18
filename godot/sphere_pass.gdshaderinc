@@ -1,9 +1,8 @@
 // A sphere map's floor's main pass, whatever its layout and motif (the add-on's sphere shader's main(),
 // sphere_main.gdshaderinc's floorColor()), drawn by a quad over the whole view: each pixel's ray meets the sphere or the
 // pixel is left to the sky,
-// and its depth is the sphere's there (the add-on's write_depth), so frames and the HUD order against it and the
-// screen's fog (fog.gdshader, from the depth) covers it as it does a mesh. The headset's fog is its own, as every
-// material's (fog.gdshaderinc), in place of the add-on's fogged(); the Earth's air (the add-on's tiles3d.FOG_SOURCE)
+// and its depth is the sphere's there (the add-on's write_depth), so frames and the HUD order against it. Its fog is
+// its own, as every material's (fog.gdshaderinc), in place of the add-on's fogged(); the Earth's air (the add-on's tiles3d.FOG_SOURCE)
 // isn't here. The quad: any mesh whose vertices' x and y span -1 to 1 (a QuadMesh of size 2), never culled (a custom
 // AABB or extra_cull_margin), on a node whose place doesn't matter. A floor's shader (sphere.gdshader, the cube's
 // stars'; sphere_head.gdshaderinc lists them all) includes its layout's include, its motif's and
@@ -111,8 +110,7 @@ void fragment() {
 		}
 		color = floorColor(m, dm1, dm2, nn, words, every);
 	}
-	// The headset's fog (the screen's is drawn over the view from this depth): each channel's light times its share
-	// left, plus the air, as the screen's; not on the low pass's picture, whose colors get the fog where they're shown
+	// Its fog, as every material's: each channel's light times its share left, plus the air; not on the low pass's picture, whose colors get the fog where they're shown
 	if (er_low_mode != 2 && er_fog_in_materials && er_fog_distance > 0.0) {
 		ErFog fog = er_fog_at(at, INV_VIEW_MATRIX);
 		color = color * fog.left + fog.air;

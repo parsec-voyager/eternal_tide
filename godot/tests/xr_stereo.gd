@@ -1,8 +1,8 @@
 extends Node
-## The floor levels' ordering seen by two eyes (main.gd --test=res://tests/xr_stereo.gd via user://launch_args, the
+## The map's own surface's push behind the floor's levels seen by two eyes (main.gd --test=res://tests/xr_stereo.gd via user://launch_args, the
 ## headset worn or held awake): two pairs of quads a meter in front of the head, each a small quad with a bigger one
-## behind it at the same place, in the levels' own shader (taken from a level of the map, which is then hidden):
-## - left, the levels' way now: the big one pushed back by the shader (push PUSHED: in depth alone, at each eye);
+## behind it at the same place, in the surface's own shader (taken from the map, which is then hidden):
+## - left, the surface's way: the big one pushed back by the shader (push PUSHED: in depth alone, at each eye);
 ## - right, the way it was: the big one scaled in the scene about the camera's point by 1 + PUSHED.
 ## "XR SHOT stereo_pairs": in the picture's two eyes, the small quad sits the same way on the big one in both for the
 ## left pair; for the right pair it's shifted between the eyes (the levels standing at different depths). Read by
@@ -30,7 +30,8 @@ func wait(seconds: float) -> void:
 		await get_tree().process_frame
 
 
-## The levels' shader: a mesh under the map whose material has a push
+## The surface's shader: a mesh under the map whose material has a push and writes depth (the levels' don't: they're
+## ordered by the stencil, and two quads in theirs would be drawn far one first, the near one refused)
 func level_shader() -> Shader:
 	var stack: Array = [main.map]
 	while not stack.is_empty():
@@ -38,7 +39,7 @@ func level_shader() -> Shader:
 		stack.append_array(node.get_children())
 		if node is MeshInstance3D and node.material_override is ShaderMaterial:
 			var shader: Shader = node.material_override.shader
-			if shader != null and shader.code.contains("uniform float push"):
+			if shader != null and shader.code.contains("uniform float push") and not shader.code.contains("stencil_mode"):
 				return shader
 	return null
 
@@ -62,7 +63,7 @@ func run() -> void:
 	await wait(6.0)
 	var shader := level_shader()
 	if shader == null:
-		print("XR STEREO FAIL: no level with a push in its material")
+		print("XR STEREO FAIL: no surface with a push in its material")
 		return
 	main.map.visible = false
 	var head: Transform3D = main.xr.head.global_transform

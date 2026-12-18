@@ -107,5 +107,5 @@ func run() -> void:
 		var bad := off > TOLERANCE
 		failed += int(bad)
 		print("XR FAR square %d: %.0f drone m (%.0f world units): got (%d,%d,%d), the fog says (%d,%d,%d)%s" % [i, DRONE_METERS[i], d, got.r8, got.g8, got.b8, want.r8, want.g8, want.b8, "  WRONG" if bad else ""])
-	RenderingServer.global_shader_parameter_set("er_fog_in_materials", main.xr != null or main.headset_fog_shown)
+	main.show_fog()
 	print("XR FAR %s: %d of %d squares wrong" % ["PASS" if failed == 0 else "FAIL", failed, squares.size()])

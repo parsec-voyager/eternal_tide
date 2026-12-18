@@ -38,7 +38,7 @@ func frames(n: int) -> void:
 
 
 func of_floor(node: Node) -> bool:
-	return node is MeshInstance3D and node.material_override is ShaderMaterial and node.material_override.get_shader_parameter("push") != null
+	return node is MeshInstance3D and node.material_override is ShaderMaterial and node.material_override.get_shader_parameter("floor_color") != null
 
 
 ## The map's floor in the camera's layers or out of them; everything else it draws (the 3D frames: a click goes

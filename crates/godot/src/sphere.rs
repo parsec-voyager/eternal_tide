@@ -75,8 +75,8 @@
 //! settings; read and decoded on workers, put in the atlas within a small budget a frame. Its credit is the node's
 //! attribution().
 //!
-//! Left out, in the add-on: 3D tiles. The fog is the screen's (fog.gdshader, from the sphere's depth) and the
-//! headset's (fog.gdshaderinc), the add-on's fog rows unset.
+//! Left out, in the add-on: 3D tiles. The fog is the pass's own, as every material's (fog.gdshaderinc), the add-on's
+//! fog rows unset.
 //!
 //! The sphere is selected as a surface map's floor is (map::Selection): a click whose ray meets the sphere within the
 //! clip end selects it, one at the sky lets go of it, and so does letting go of the click with Auto Deselect; let go,

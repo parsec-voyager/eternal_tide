@@ -5,9 +5,10 @@
 // and toward the sun its glow), so what's far enough is the sky exactly, and nothing shows as a silhouette against the
 // sun's glow as the clip end takes it. The sun's disc comes in only once a thing's own light is all but gone (DISC_FROM
 // to DISC_WHOLE of it left): never through something still seen, and whole by the clip end. Colors linear, as Blender's
-// are. Shared by the screen's fog (fog.gdshader, drawn over the view from its depth) and the headset's (each material's
-// own: two eyes, no one screen's depth to read), main.gd setting these global uniforms (project.godot's shader_globals)
-// for both: er_fog_in_materials the headset's.
+// are. Each material's own (er_material_fog() below: a headset's two eyes have no one screen's depth to read, and the
+// floor's levels are drawn after a screen's picture is taken), main.gd setting these global uniforms (project.godot's
+// shader_globals): er_fog_in_materials whether the fog is on. (A test holds it against a fog drawn over the screen from
+// its depth: tests/fog_screen.gdshader, er_fog_at() there.)
 
 global uniform bool er_fog_in_materials;
 global uniform vec3 er_fog_color;
@@ -62,7 +63,7 @@ ErFog er_fog_at(vec3 at, mat4 inv_view) {
 	return er_fog;
 }
 
-// The headset's fog in a material's fragment() (none on the screen, where fog.gdshader draws it): tint its colors
+// The fog in a material's fragment(): tint its colors
 // (ALBEDO, EMISSION) and set FOG to fog. Godot's FOG mixes the lit color toward FOG.rgb by FOG.a, one share for all three
 // channels: FOG.a takes away all but the brightest channel's share left, the tint the rest of each channel's, and
 // FOG.rgb is the air over FOG.a, so the result is the screen's: each channel's light times its share left, plus the air.

@@ -168,10 +168,6 @@ func _ready() -> void:
 			only = argument.trim_prefix("--only=")
 		elif argument.begins_with("--flat-shots="):
 			flat_shots = argument.trim_prefix("--flat-shots=")
-		elif argument.begins_with("--share=") and main.map != null and main.map.has_method("set_push_share"):
-			# (the levels' depth apart, as tests/xr_far_floor.gd's: 1 the map's own step; the flight's is lib.rs's
-			# PUSH_SHARE)
-			main.map.set_push_share(float(argument.trim_prefix("--share=")))
 	read_dive()
 
 
@@ -365,14 +361,14 @@ func _process(delta: float) -> void:
 		still_frames += int(still >= 0.0)
 	# (the floor's levels shown each frame, by their cells' size, the last three frames': a pop's line says them, so a
 	# level that came or went with it is seen)
-	if main.map.has_method("floor_pushes"):
-		var flat: PackedFloat64Array = main.map.floor_pushes()
+	if main.map.has_method("floor_drawn"):
+		var flat: PackedFloat64Array = main.map.floor_drawn()
 		var sizes := []
 		# (each level as its number and how many levels bigger its place's scale makes it: "12+3" is level 12 of a
 		# world three levels up, its cells those of today's level 9)
-		for i in range(0, flat.size(), 4):
+		for i in range(0, flat.size(), 3):
 			var d := int(flat[i])
-			var up := int(round((flat[i + 2] + d * log(2.0)) / log(2.0)))
+			var up := int(round((flat[i + 1] + d * log(2.0)) / log(2.0)))
 			sizes.append("%d%s" % [d, ("+%d" % up) if up != 0 else ""])
 		floors.append(sizes)
 		if floors.size() > 3:

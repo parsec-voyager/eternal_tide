@@ -7,8 +7,7 @@ extends Node
 ## app's GPU ms for each second (tools/quest_test.sh keeps them: vrapi.txt). The segments separate the three things a
 ## frame's GPU time can go on: triangles (half of every chunk's pieces: half the frames' triangles in the same draw
 ## calls), draw calls (every other chunk hidden: half of both), pixels (the foveation off and at its strongest: more
-## and fewer shaded, the same triangles; and the floor's levels drawn front to back or back to front: fewer or more
-## shaded twice), and say what the frames and the floor each cost (one hidden, the other).
+## and fewer shaded, the same triangles), and say what the frames and the floor each cost (one hidden, the other).
 
 const SETTLE := 10.0
 const SEGMENT := 8.0
@@ -48,29 +47,6 @@ func apply() -> void:
 		chunk.layers = 0 if mode.contains("no frames") or (mode == "half the chunks" and k % 2 == 1) else 1
 	for level in nodes(false):
 		level.layers = 0 if mode.ends_with("no floor") else 1
-
-
-## The floor's levels given a drawing order (a material's render priority: the lower drawn first), by their push (the
-## finer a level the less pushed in depth, the more on top): order 1 the finest first (front to back: what a coarser
-## level has under a finer one fails the depth test unshaded), -1 the coarsest first, 0 as the app has it. With
-## frames_first the frames' pieces before any of the floor.
-func order(by: int, frames_first: bool) -> void:
-	var levels := nodes(false)
-	levels.sort_custom(func(a, b): return pushed(a) < pushed(b))
-	for k in range(levels.size()):
-		var material: Material = levels[k].material_override
-		if material != null:
-			material.render_priority = clampi(by * (k - levels.size() / 2), -100, 100)
-	for chunk in nodes(true):
-		var material: Material = chunk.material_override
-		if material != null:
-			material.render_priority = -120 if frames_first else 0
-
-
-func pushed(level: MeshInstance3D) -> float:
-	var material := level.material_override as ShaderMaterial
-	var push = material.get_shader_parameter("push") if material != null else null
-	return push if push != null else 0.0
 
 
 ## Every chunk's instances written over (their buffers kept for restore()): "half" each piece half its size where it
@@ -393,17 +369,6 @@ func run() -> void:
 		openxr.foveation_level = 3
 		await segment("foveation high")
 		openxr.foveation_level = foveation
-	order(1, false)
-	await segment("floor finest first")
-	order(-1, false)
-	await segment("floor coarsest first")
-	order(1, true)
-	await segment("frames first, floor finest first")
-	order(1, false)
-	await segment("floor finest first, no frames")
-	order(-1, false)
-	await segment("floor coarsest first, no frames")
-	order(0, false)
 	await segment("baseline again")
 	print("XR BIND DONE")
 	get_tree().quit()

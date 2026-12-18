@@ -319,7 +319,6 @@ pub struct Map {
     places: Mutex<std::collections::HashMap<std::thread::ThreadId, WorldPlaces>>,
     pub fade_grain: f64,
     pub fade_steps: f64,
-    pub push_step: f64,
     /// A recenter when the drone is further from the anchor than so many units, or heights (the add-on's surface.py's)
     pub recenter_units: f64,
     pub recenter_heights: f64,
@@ -791,7 +790,6 @@ impl Map {
             tunables,
             fade_grain: number(k_, "fade_grain")?,
             fade_steps: number(k_, "fade_steps")?,
-            push_step: number(k_, "push_step")?,
             recenter_units: number(k_, "recenter_units")?,
             recenter_heights: number(k_, "recenter_heights")?,
             constants,

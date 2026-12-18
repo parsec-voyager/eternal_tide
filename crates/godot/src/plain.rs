@@ -136,16 +136,16 @@ impl PlainSurfaces {
         }
     }
 
-    /// Each placed about the camera (map units) and pushed behind every level (`deepest`: the finest level's share
-    /// and the levels' pushes below it), in the giant level's color the drone is in (`tint`), or hidden where its
+    /// Each placed about the camera (map units) and pushed behind the levels (`behind`: that share of its
+    /// distance at least), in the giant level's color the drone is in (`tint`), or hidden where its
     /// place is past a float's range
-    pub fn place(&mut self, camera: V3, height: f64, deepest: f64, tint: [f32; 4]) {
+    pub fn place(&mut self, camera: V3, height: f64, behind: f64, tint: [f32; 4]) {
         // (each behind every level, and by as much as its floats may be off: see PLAIN_FLOATS; the whole one behind the
         // near one where that's drawn, NEAR_OVER)
         let (whole_at, near_at) = (self.whole.placed(camera), self.near.placed(camera));
         let over = if near_at.is_some() { NEAR_OVER } else { 0.0 };
         for (surface, placed, over) in [(&mut self.whole, whole_at, over), (&mut self.near, near_at, 0.0)] {
-            let push = deepest.max(surface.shown.as_ref().map_or(0.0, |shown| PLAIN_FLOATS * shown.reach / height)) + over;
+            let push = behind.max(surface.shown.as_ref().map_or(0.0, |shown| PLAIN_FLOATS * shown.reach / height)) + over;
             let Some(node) = surface.node.as_mut() else { continue };
             node.set_visible(placed.is_some());
             let Some((at, scale)) = placed else { continue };

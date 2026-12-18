@@ -658,7 +658,7 @@ impl Frames {
     }
 
     /// Whether the frames are cut at their ground from under the surface (a test's: off, they're drawn whole from
-    /// there too, behind the floor as far as its depth pushes leave them, as they were before)
+    /// there too, as they were before)
     pub fn set_cut(&mut self, cut: bool) {
         if cut != self.grounded {
             self.grounded = cut;
