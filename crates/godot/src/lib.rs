@@ -875,7 +875,14 @@ impl ErSurfaceMap {
                     }
                     sub_drawn = drawn;
                 }
-                Err(error) => godot_warn!("ErSurfaceMap: the substitution floor's levels: {error:?}"),
+                Err(error) => {
+                    // (the floor left as the last frame drew it, as the finish's error below leaves it: gone on with
+                    // nothing placed, every supertile and near cut was freed for a frame and cut again the next. The
+                    // code review of 17 December 2026)
+                    godot_warn!("ErSurfaceMap: the substitution floor's levels: {error:?}");
+                    self.sub_patches = subs;
+                    return;
+                }
             }
             self.sub_patches = subs;
         }
