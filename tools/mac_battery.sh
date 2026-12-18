@@ -64,19 +64,27 @@ say "mac battery $(date '+%Y-%m-%d %H:%M'), maps: ${maps[*]}"
 # spheres, the fractals, the scene maps): the daily suite's second part, `PILOTS_ONLY=1 tools/mac_battery.sh <out>
 # sphere_penrose_frames darb_sphere sphere_cube_sierpinski_planet.sphere gem_galaxy.fractal r6c_looper.scene
 # r6c_configs.scene torus_3x3` (the batteries flew 13 of 37 maps till 15 December 2026)
+[[ -n ${PILOTS_ONLY:-} ]] && tests=() || tests=("order --test=res://tests/floor_order.gd --speed=0.03 --frames=1500" \
+         "level --test=res://tests/surface_level.gd --speed=0.05 --frames=1500" \
+         "hover --test=res://tests/hover_flicker.gd --hover=15 --quit-after" \
+         "loops --test=res://tests/xr_loops.gd --autopilot=70 --dive=0.3 --span=60 --quit-after" \
+         "floor --test=res://tests/xr_loops.gd --autopilot=50 --dive=3 --span=30 --quit-after --only=floor" \
+         "fast --test=res://tests/xr_loops.gd --autopilot=50 --dive=16 --span=20 --quit-after --only=floor" \
+         "faster --test=res://tests/xr_loops.gd --autopilot=50 --dive=32 --span=20 --quit-after --only=floor" \
+         "yoyo --test=res://tests/xr_yoyo.gd --flight-log" \
+         "hsyoyo --test=res://tests/xr_yoyo.gd --flight-log --frames-lod=14 --pieces-most=11.8 --reach-most=9.8")
+# The progress bar's steps (tools/progress.sh): each map's tests, then its pilot's two newest flights again, twice each
+source $here/progress.sh
+steps=()
+for map in $maps; do
+  steps+=(${tests%% *})
+  for flight in ${here:h}/flights/*/*_$map.jsonl(Nom[1,2]); do steps+=(pilot pilot2); done
+done
+progress_begin "Mac battery" $steps
 for map in $maps; do
   mkdir -p $out/$map
-  [[ -n ${PILOTS_ONLY:-} ]] && tests=() || tests=("order --test=res://tests/floor_order.gd --speed=0.03 --frames=1500" \
-           "level --test=res://tests/surface_level.gd --speed=0.05 --frames=1500" \
-           "hover --test=res://tests/hover_flicker.gd --hover=15 --quit-after" \
-           "loops --test=res://tests/xr_loops.gd --autopilot=70 --dive=0.3 --span=60 --quit-after" \
-           "floor --test=res://tests/xr_loops.gd --autopilot=50 --dive=3 --span=30 --quit-after --only=floor" \
-           "fast --test=res://tests/xr_loops.gd --autopilot=50 --dive=16 --span=20 --quit-after --only=floor" \
-           "faster --test=res://tests/xr_loops.gd --autopilot=50 --dive=32 --span=20 --quit-after --only=floor" \
-           "yoyo --test=res://tests/xr_yoyo.gd --flight-log" \
-           "hsyoyo --test=res://tests/xr_yoyo.gd --flight-log --frames-lod=14 --pieces-most=11.8 --reach-most=9.8")
   for t in $tests; do
-    name=${t%% *}; args=${t#* }
+    name=${t%% *}; progress_step $name; args=${t#* }
     dir=$out/$map/$name
     rm -rf $dir; mkdir -p $dir
     flights_before=("$user_dir"/flights/*(N))
@@ -137,9 +145,11 @@ PY
   flights=(${here:h}/flights/*/*_$map.jsonl(Nom[1,2]))   # (the two newest; none on a map the pilot hasn't flown)
   for flight in $flights; do
     n=$(( n + 1 ))
+    progress_step pilot
     $here/flights.sh replay $flight mac $out/$map/pilot_$n 120 > $out/$map/pilot_$n.txt 2>&1
     say "$map pilot ${flight:t:r}: flown $(grep -m1 'frames a second' $out/$map/pilot_$n.txt | sed 's/^ *//' | cut -c1-230)"
     say "$map pilot ${flight:t:r}: again (its busiest 120 s) $(grep 'frames a second' $out/$map/pilot_$n.txt | sed -n 2p | sed 's/^ *//' | cut -c1-230)"
+    progress_step pilot2
     $here/flights.sh replay $flight mac $out/$map/pilot2_$n 120 2 > $out/$map/pilot2_$n.txt 2>&1
     say "$map pilot ${flight:t:r}: again at twice the speed $(grep 'frames a second' $out/$map/pilot2_$n.txt | sed -n 2p | sed 's/^ *//' | cut -c1-230)"
     errors $out/$map/pilot_$n/log.txt "$map pilot ${flight:t:r} again"

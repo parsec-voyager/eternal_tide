@@ -25,6 +25,8 @@ user_dir="$HOME/Library/Application Support/Godot/app_userdata/Eternal Tide Dron
 # The newest recorded flight of a map (for @flight:<map>)
 flight_of() { print -r -- ${here:h}/flights/*/*_$1.jsonl(Nom[1]) }
 say "regress run: $(date '+%Y-%m-%d %H:%M'), $where, $(git -C ${here:h} log --oneline -1 | cut -c1-60)"
+# The tests this run takes, chosen first: their count is the progress bar's (tools/progress.sh)
+chosen=()
 while IFS='|' read -r -u 3 name host seconds args; do
   name=${name// /}; host=${host// /}; seconds=${seconds// /}
   [[ -z $name || $name == \#* ]] && continue
@@ -41,6 +43,13 @@ while IFS='|' read -r -u 3 name host seconds args; do
   [[ $host == radio || $host == syphon ]] && (( $# )) && (( ${argv[(Ie)$name]} )) && host=$where
   [[ $host != $where ]] && continue
   (( $# )) && (( ! ${argv[(Ie)$name]} )) && continue
+  chosen+=("$name|$seconds|$args")
+done 3< $here/regress_tests.txt
+source $here/progress.sh
+progress_begin "${(C)where} regression" ${chosen%%|*}
+for line in $chosen; do
+  name=${line%%|*}; line=${line#*|}; seconds=${line%%|*}; args=${line#*|}
+  progress_step $name
   dir=$out/$name
   rm -rf $dir; mkdir -p $dir/out
   flight_args=(); godot_args=()
@@ -85,6 +94,7 @@ while IFS='|' read -r -u 3 name host seconds args; do
   fi
   say "regress $name: $verdict, $took s"
   (( ${errors:-0} > 0 )) && say "regress $name errors: $errors of Godot's in its log FAIL (the most: $(grep -E "$errors_pattern" $raw | grep -v 'leaked at exit' | sed -E 's/^.*godot *: //' | sort | uniq -c | sort -rn | head -1 | sed 's/^ *//' | cut -c1-120))"
-done 3< $here/regress_tests.txt
+done
+progress_end
 [[ $where == quest ]] && $A shell am force-stop $P
 say "regress done: $(grep -c ': PASS' $out/summary.txt) pass, $(grep -cE ': FAIL|FAIL \(' $out/summary.txt) fail lines, $(grep -c 'NO VERDICT' $out/summary.txt) without a verdict"

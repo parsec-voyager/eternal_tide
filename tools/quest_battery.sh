@@ -60,18 +60,26 @@ fps() {  # the headset's frame rate through a run: mean and least a second (the 
 }
 # PILOTS_ONLY=1: only the pilot's own flights followed again (the Earth, the spheres, the fractals, the scene maps:
 # tools/mac_battery.sh's PILOTS_ONLY)
+[[ -n ${PILOTS_ONLY:-} ]] && tests=() || tests=("order --test=res://tests/floor_order.gd --speed=0.03 --frames=1500|150" \
+         "level --test=res://tests/surface_level.gd --speed=0.05 --frames=1500|150" \
+         "hover --test=res://tests/hover_flicker.gd --hover=15|180" \
+         "loops --test=res://tests/xr_loops.gd --dive --span=60|100" \
+         "fast --test=res://tests/xr_loops.gd --light --dive=16 --span=30 --flight-log|80" \
+         "faster --test=res://tests/xr_loops.gd --light --dive=32 --span=30 --flight-log|80" \
+         "fastpic --test=res://tests/xr_loops.gd --dive=16 --span=20 --only=floor|70" \
+         "yoyo --test=res://tests/xr_yoyo.gd --flight-log|120")
+# The progress bar's steps (tools/progress.sh): each map's tests, then its pilot's two newest flights again, twice each
+source $here/progress.sh
+steps=()
+for map in $maps; do
+  steps+=(${tests%% *})
+  for flight in ${here:h}/flights/*/*_$map.jsonl(Nom[1,2]); do steps+=(pilot pilot2); done
+done
+progress_begin "Quest battery" $steps
 for map in $maps; do
   mkdir -p $out/$map
-  [[ -n ${PILOTS_ONLY:-} ]] && tests=() || tests=("order --test=res://tests/floor_order.gd --speed=0.03 --frames=1500|150" \
-           "level --test=res://tests/surface_level.gd --speed=0.05 --frames=1500|150" \
-           "hover --test=res://tests/hover_flicker.gd --hover=15|180" \
-           "loops --test=res://tests/xr_loops.gd --dive --span=60|100" \
-           "fast --test=res://tests/xr_loops.gd --light --dive=16 --span=30 --flight-log|80" \
-           "faster --test=res://tests/xr_loops.gd --light --dive=32 --span=30 --flight-log|80" \
-           "fastpic --test=res://tests/xr_loops.gd --dive=16 --span=20 --only=floor|70" \
-           "yoyo --test=res://tests/xr_yoyo.gd --flight-log|120")
   for t in $tests; do
-    name=${t%% *}; rest=${t#* }; args=${rest%|*}; limit=${rest#*|}
+    name=${t%% *}; progress_step $name; rest=${t#* }; args=${rest%|*}; limit=${rest#*|}
     dir=$out/$map/$name
     rm -rf $dir
     mkdir -p $out/$map
@@ -113,9 +121,11 @@ for map in $maps; do
   flights=(${here:h}/flights/*/*_$map.jsonl(Nom[1,2]))   # (the two newest; none on a map the pilot hasn't flown)
   for flight in $flights; do
     n=$(( n + 1 ))
+    progress_step pilot
     $here/flights.sh replay $flight quest $out/$map/pilot_$n 120 > $out/$map/pilot_$n.txt 2>&1
     say "$map pilot ${flight:t:r}: flown $(grep -m1 'frames a second' $out/$map/pilot_$n.txt | sed 's/^ *//' | cut -c1-230)"
     say "$map pilot ${flight:t:r}: again (its busiest 120 s) $(grep 'frames a second' $out/$map/pilot_$n.txt | sed -n 2p | sed 's/^ *//' | cut -c1-230)"
+    progress_step pilot2
     $here/flights.sh replay $flight quest $out/$map/pilot2_$n 120 2 > $out/$map/pilot2_$n.txt 2>&1
     say "$map pilot ${flight:t:r}: again at twice the speed $(grep 'frames a second' $out/$map/pilot2_$n.txt | sed -n 2p | sed 's/^ *//' | cut -c1-230)"
     errors $out/$map/pilot_$n/all.txt "$map pilot ${flight:t:r} again"

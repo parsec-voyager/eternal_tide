@@ -13,11 +13,15 @@ shift 2
 mkdir -p $out
 : > $out/summary.txt
 say() { print -r -- "$*" | tee -a $out/summary.txt }
+# (the progress bar's steps, tools/progress.sh: a dive a map a run, timed by its map)
+source $here/progress.sh
+progress_begin "Floor dives" $(for map in "$@"; do repeat $runs print -r -- $map; done)
 for map in "$@"; do
   big=0
   for r in $(seq 1 $runs); do
     dir=$out/${map}_$r
     rm -rf $dir; mkdir -p $dir
+    progress_step $map
     timeout 200 $here/godot_test.sh $dir --resolution 1280x720 -- --map=res://maps/$map.json --window --test=res://tests/xr_loops.gd --autopilot=50 --dive=3 --span=30 --quit-after --only=floor --profile=user://test_profile_macbattery.json ${=EXTRA} > /dev/null 2>&1
     log=$dir/log.txt
     still=$(grep -oE 'XR LOOPS STILL: [0-9]+ pops in [0-9]+ frames' $log | sed 's/XR LOOPS STILL: //')
