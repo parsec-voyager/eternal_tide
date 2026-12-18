@@ -24,14 +24,10 @@ and `spec/` against the code; the earth crate's `loader.rs`, `select()` and grou
 `fractal.rs` in part; the core crate. (The earth, flight and core crates haven't changed since 4b63186.)
 
 Bugs, the scripts:
-- Head Moves Drone does nothing with a gamepad flying in the headset: `xr.gd` puts the head's move in the camera's
-  `extra` (priority -10), `gamepad.gd` (-9) then replaces it whole (`:372`, `:347`); the origin is still set back,
-  so leaning moves nothing. A radio isn't touched.
-- A gamepad's buttons pressed while a radio or the Quest controllers flew fire on the first frame it flies
-  (`gamepad.gd`'s `tapped`, filled in `_input` whatever the mode, cleared only in `inputs()`): the panel shuts, a
-  stale RB starts the throttle.
-- The Quest controllers' orbit switch flips while the panel is open (`xr.gd:493` calls `binds.effects()` with the
-  panel open; `bindings.gd` flips `orbiting` there). The gamepad's path rests the bindings first.
+- Fixed 18 December, to check in the headset at the next unlock (Mac: `bindings_check.gd`, the regress tests): Head
+  Moves Drone with a gamepad flying (`f66339b`: lean with a gamepad on, the drone moves), the Quest's orbit switch
+  with the panel open (`426afc4`: click the right stick in the panel, orbit stays as it was), a gamepad's stale
+  taps (`99ac199`).
 - Send to Spectators and Follow a Pilot switched in one run: the old link's sockets are still open when the new one
   binds (`main.gd:634-652`, `link.gd:125` unchecked, `:105` falls back): to run before believing.
 - `gamepad.gd:103` reads the test switch from the command line, not `Args.user()`: in a headset test with a radio
@@ -124,6 +120,10 @@ Tests and comments:
 - `fog_match.gd` on `darb_torus_smooth_frames`: 28 pixels in 8 views show through the fog, the worst 206 off the
   sky (4 of them at the map's own fog; 207 a view allowed, so it passes): whose they are (a frame's edge, or the
   surface's depth pass's color where its lit pass lost the depth test) not looked at; `--out=` saves the pictures.
+- `sphere_modes.gd` failed once in four runs of 17 and 18 December: `sphere_ico` at 2^20, 1280x720, the full
+  picture after the lower resolution passes 897,257 pixels off the one before them (by up to 237 of 255), 0 in
+  every other case and run. A plan remade or a tile landing between the two pictures? (`sphere.rs:803`'s plan
+  remade at 0.6% of a height is the review's.)
 - `surface_under_design.gd`'s `mark()` looks for the fog's line in the surface's first material, the depth pass
   now: to run.
 - A scene map's mesh its map file doesn't name keeps its glTF material, unfogged (`scene.rs:497`).
