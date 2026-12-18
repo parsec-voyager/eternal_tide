@@ -82,8 +82,9 @@ Each frame's work that needn't be, the headset first (to measure before and afte
 
 Left from the levels' depth pushes (the stencil orders them now), each a look to compare first:
 - The built bars are still cut shorter on a bent face to stand within the push's room, and rebuilt as the drone
-  sinks (`bars.rs`'s `push_room`, `cell_floor.rs:420`'s holds): the host could load its maps with the room off.
-  Likely the most to gain: fewer triangles, fewer rebuilds.
+  sinks (`bars.rs`'s `push_room`, `cell_floor.rs:420`'s holds). Looked at 18 December: nothing to gain in the
+  picture, no built level is drawn in the slow dives (`monkey_smooth`, `knot_smooth`: 0 built of 39 levels all
+  through; the build-free floor draws them all). Only the workers' time on builds kept as a way back.
 - `PATCH_FLAT` (a level drawn without a build while it strays under 0.05% of the reach) was sized to the push's
   step: looser, fewer levels wait on builds, so fewer pops where builds land late.
 - A substitution floor's near cuts held to the point below (`sub_patches.rs:1217-1236`, a `BelowAt` a cut a tick,
