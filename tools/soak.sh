@@ -49,9 +49,25 @@ fi
 report=$(python3 $here/flight_report.py $flight[1])
 held=$(print -r -- $report | grep -m1 'held (first quarter')
 yoyo=$(grep -m1 -oE 'YOYO (PASS|FAIL)[^"]*' $log)
+# (a soak is stopped by its minutes, mid-round, before the yoyo's own verdict: said "no yoyo verdict" and passed with
+# 187 and 211 frames over its limit in the headset's log, the suites of 17 and 18 December 2026. Judged then by its
+# rounds' lines, as the test would: the long frames after the first round)
+if [[ -z $yoyo ]]; then
+  rounds=("${(@f)$(grep -oE 'YOYO round [0-9]+: .*' $log)}")
+  if (( $#rounds > 1 )); then
+    first=$(print -r -- $rounds[1] | grep -oE '[0-9]+ over' | grep -oE '[0-9]+')
+    last=$(print -r -- $rounds[-1] | grep -oE '[0-9]+ over' | grep -oE '[0-9]+')
+    longest=$(print -r -- $rounds[-1] | grep -oE 'so far [0-9]+ ms' | grep -oE '[0-9]+')
+    later=$(( ${last:-0} - ${first:-0} ))
+    yoyo="YOYO $( (( later > 0 )) && print FAIL || print PASS) (by its $#rounds rounds, stopped before its verdict): $later long frames after the first round, the longest of the flight $longest ms"
+  fi
+fi
 verdict=PASS
 [[ $held == *GROWING* || -z $held ]] && verdict=FAIL
 # (the yoyo's long frames fail it too, as the header says: its verdict was printed and not judged, the review of 18
 # December 2026)
 [[ $yoyo == "YOYO FAIL"* ]] && verdict=FAIL
-print -r -- "soak $map $minutes min ($where): SOAK $verdict |${held#*:} | ${yoyo:-no yoyo verdict}"
+# (a hot headset's system holds the app to half its rate, long frames with it: the report's line said beside the
+# verdict, so a soak run after a battery isn't read as the app's own)
+hot=$(print -r -- $report | grep -m1 -oE "THE DISPLAY'S RATE CHANGED.*")
+print -r -- "soak $map $minutes min ($where): SOAK $verdict |${held#*:} | ${yoyo:-no yoyo verdict}${hot:+ | $hot}"

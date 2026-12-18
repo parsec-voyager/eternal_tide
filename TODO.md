@@ -329,6 +329,12 @@ which went to the builder's thread that day. Seen again, the flight's log says w
 
 ### [ ] 72 frames a second in the headset on every map
 
+A 15-minute soak after a battery is a hot headset's (18 December: `darb_torus_smooth_frames`, 50 degrees, its
+system holding the app to half rate 489 of 1,185 s, the display flipping 72 to 90 Hz and back every 15 s: 210
+frames over 60 ms after the first round, 186 in the suite of 17 December, the longest 147 ms both; `tools/soak.sh`
+said PASS with no yoyo verdict both times, and now judges its rounds). Nothing held grew. To tell the app's long
+frames from the heat's: the soak first in a suite, the headset cool.
+
 A1 closed (16 December, the user: their own flights the finish line, not the 16x test dive; the returns small now).
 Their six recent flights' busiest 120 s replayed in the headset at 2x: Earth 72.0, the smooth knot 71.8, the
 strapwork torus 71.6, ico triangles 71.2, the smooth Darb torus 70.9 (1 second or none under 65 each); the Penrose
@@ -531,6 +537,17 @@ of.
 picture in a frame, in 8 runs each at 1c9fa03 (the push before), b01bbbb and 2b34ad4 alike. Found 17 December: not
 late builds but a level handed between its patch, its near cut and its build (79f7190 and the near cuts' rules,
 17 December; the rest under "The floor's parts within the push between its levels").
+18 December (the suite; the Mac quiet): `monkey_triangles_smooth`'s slow floor dive jumps 2 to 9% of the picture in
+about half its dives, loops 17 to 26, at the last push (b79b94c: 0 of 6 dives then 4 of 6) and at every commit
+since alike (3 to 6 of 6 at five of them, and with the near cuts' rules each put back: not theirs). Its faces'
+coarse levels (0 to 10) are builds there, 5 to 13 loops old (12 to 16 meshes uploading, 2 to 3 million corners):
+a jump is one swapped for a newer build (level 0 from 11 loops old to 5: 9%), or levels 0 to 8 handed from those
+builds to their near cuts in one tick at loop 23 (2 to 9%). Held still at those moments the floor is right both
+ways (`tools/floor_truth.sh`, 0.0001 apart). The smooth monkey's last jump at a dive's start (1 dive in 8, a wide
+fill gone from a band for five frames after a loop, no level changing: the near surface's build after a loop?) is
+the same hour of the dive. Next: why a build many loops old draws so far from a new one (its flat parts sized for
+a drone that many times higher), and levels of cells many sights wide drawn with no build at all. The suite's
+repeated dives now fly this map too.
 
 ### [ ] A fine frames level changing as its build lands
 
