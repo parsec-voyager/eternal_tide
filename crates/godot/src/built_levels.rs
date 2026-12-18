@@ -101,7 +101,12 @@ impl ErSurfaceMap {
         let budget = mesh_data::CHUNK.max(waiting / UPLOAD_TICKS);
         let mut uploaded = 0;
         let mut order: Vec<usize> = (0..self.uploads.len()).collect();
-        order.sort_by_key(|&at| self.nodes.contains_key(&self.uploads[at].d));
+        // (and before either, the ones of a surface or less: a coarse level's few bars, in at once whatever waits, where
+        // one of 21 corners waited 200 ms behind a fine level's 400,000)
+        order.sort_by_key(|&at| {
+            let pending = &self.uploads[at];
+            (pending.upload().is_some_and(|upload| upload.waiting() > mesh_data::CHUNK), self.nodes.contains_key(&pending.d))
+        });
         for at in order {
             let Ok((Some(upload), _, _)) = &mut self.uploads[at].result else { continue };
             while uploaded < budget {

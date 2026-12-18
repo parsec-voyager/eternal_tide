@@ -6,7 +6,7 @@ extends Node
 ## climbs back to the world and height it started at (at most CLIMB_LIMIT s), the frame rate of each printed (the
 ## display's sync on unless --disable-vsync is given before the --). Every frame its tick is watched
 ## (tick_cost()) and the node's errors and warnings; every second the levels drawn are printed (how many, their range
-## of d, the bars of each). At a few times on the way (SHOTS: seconds into the dive; the middle of the climb and its
+## of d, the builds' bars). At a few times on the way (SHOTS: seconds into the dive; the middle of the climb and its
 ## top) the drone is held (the camera's speed 0) until its floor has settled (no build waiting or under way, at most
 ## HOLD_LIMIT s), and the view saved (<map>_<name>.png), checked not to be one flat color, with the levels drawn there
 ## (<map>_<name>.json: levels_drawn(), what each level was built from, which the add-on's tools/sub_floor_compare.py
@@ -152,17 +152,26 @@ func frames_line(frames: Dictionary) -> String:
 	return text + "; %d windows, %d asked again" % [int(frames.get("windows", 0)), int(frames.get("again", 0))]
 
 
-## The levels drawn in a line: how many with an object, their d range, each one's bars
+## The levels drawn in a line: how many are shown (floor_drawn(): a build's node in view, or drawn with no build), their
+## d range, and the bars of each one built. Until 18 December 2026 the builds alone were counted, most of them hidden
+## under levels drawn with no build: a floor with none built read as "no level drawn" with its picture whole.
 func levels_line(levels: Dictionary) -> String:
 	var ds := []
+	if main.map.has_method("floor_drawn"):
+		var flat: PackedFloat64Array = main.map.floor_drawn()
+		for at in range(0, flat.size(), 3):
+			# (a level drawn as supertiles is listed once for each)
+			if not ds.has(int(flat[at])):
+				ds.append(int(flat[at]))
 	var bars := []
 	for level in levels.get("drawn", []):
 		if level["object"]:
-			ds.append(int(level["d"]))
 			bars.append(int(level.get("bars", -1)))
+			if not main.map.has_method("floor_drawn"):
+				ds.append(int(level["d"]))
 	if ds.is_empty():
 		return "no level drawn"
-	return "%d levels drawn (d %d..%d), bars %s" % [ds.size(), ds.min(), ds.max(), ",".join(bars.map(func(b): return str(b)))]
+	return "%d levels drawn (d %d..%d), %d built, bars %s" % [ds.size(), ds.min(), ds.max(), bars.size(), ",".join(bars.map(func(b): return str(b)))]
 
 
 func run() -> void:

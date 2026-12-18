@@ -901,8 +901,13 @@ impl ErSurfaceMap {
                 }
                 Action::Recolor { d, shown } => self.set_shown(*d, *shown),
                 Action::Ask { d, priority, urgent, coarse, center, reach, .. } => {
-                    // (a level drawn as a patch, with room to spare, is not built)
-                    if unbuilt.contains(d) {
+                    // (a level drawn as a patch, with room to spare, is not built; nor one finer than any wanted yet,
+                    // asked ahead of a dive, while the finest wanted is such a patch: finer, it has the room too. It
+                    // was built at every loop of a dive, 400,000 corners the smooth triangles monkey's, never drawn,
+                    // and uploaded ahead of the coarse levels' builds, which landed 2 to 5 loops late behind it: the
+                    // jumps early in its slow dive, 18 December 2026)
+                    let finest = decided.wanted.iter().map(|w| w.0).max();
+                    if unbuilt.contains(d) || finest.is_some_and(|finest| *d > finest && unbuilt.contains(&finest)) {
                         continue;
                     }
                     let (Some(ask), Some(workers)) = (self.floor.floor.build_ask(action), self.workers.as_ref()) else {
