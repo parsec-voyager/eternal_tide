@@ -73,8 +73,6 @@ Bugs, the sphere, planet and the other map classes (the first five re-read by th
 - A Mandelbrot resolution under 20% is drawn at 20% (`mandelbrot.rs:1448` against `low_pass.rs:26`), as the add-on
   draws it (`auto_resolution.py:86`): the panel's slider starts at 5% (`ui_layout.json`). The slider from 20%, or
   the floor lower for a set resolution: THE USER'S to say.
-- A let-go drone over the Mandelbrot or the Earth: the module docs say it's still held over the floor, the code
-  lets it through (`mandelbrot.rs:53` against `:816`, `earth.rs:15` against `:240`): which is meant.
 - A scene map's click has no reach (`scene.rs:676`: the other classes' ends at the clip end): meant? A follower's
   packet with a good world and a bad drone leaves the new world with the old pose (`sphere.rs:1023`).
 
