@@ -27,7 +27,7 @@ extends Node
 ## where it meets it: the one whose trigger was pulled last) and its trigger clicks; either one's stick moves through
 ## it as a radio's or a gamepad's does (ui.gd's nav(): left to the panels' list, right back into the open panel, up
 ## and down, each a round of its own), A or X presses what it's on and B or Y steps back, or shuts it; while it's
-## open, the triggers, the sticks, A, B, X and Y are the panel's. The fog is each material's own in the headset (fog.gdshaderinc, main.gd's show_fog()), and the lit
+## open, the triggers, the sticks, A, B, X and Y are the panel's. The fog is each material's own, as on the screen (fog.gdshaderinc, main.gd's show_fog()), and the lit
 ## materials leave specular out there (the Rust crate's material_code(): its half floats went NaN on far pieces).
 
 const HUD := preload("res://hud.gd")
@@ -180,6 +180,8 @@ var font: FontVariation
 ## wrap width], in degrees)
 var shapes := []
 var texts := []
+## The ring's points, the HUD's space (made once)
+var ring_points := []
 ## How many gimbal deadzone bands the screen layer drew this frame (a test's: tests/xr_hud_far.gd)
 var deadzone_bands := 0
 var panel_view: SubViewport
@@ -315,6 +317,10 @@ func start(owner_main) -> void:
 	velocity_marker = marker
 	velocity_layer = OpenXRCompositionLayerQuad.new()
 	velocity_layer.layer_viewport = velocity_view
+	# (its picture drawn as it's shown and as its X comes and goes, show_layer() and draw_hud(): left drawing every
+	# frame, as it was till 18 December 2026, it was drawn 72 times a second to change a few times a flight)
+	velocity_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	XRServer.find_interface("OpenXR").session_visible.connect(func() -> void: draw_once(velocity_view))
 	velocity_layer.quad_size = Vector2.ONE * 2.0 * VELOCITY_LAYER_DISTANCE * tan(velocity_reach())
 	velocity_layer.alpha_blend = true
 	velocity_layer.sort_order = 3
@@ -1013,20 +1019,21 @@ func draw_hud() -> void:
 	# a way alone, as far as can be), up's the other way as far as can be
 	var dotted: bool = horizon_layer.visible and main.hud.horizon_parts.get("dots", true)
 	for k in range(2):
-		show_layer(dot_layers[k], dotted)
-		if dotted:
-			var side: Vector3 = to_local * HUD.horizon_side(-down.normalized())
-			# (down with nothing selected is a way alone, as long as can be: drone.rs's FAR)
-			# (the down dot on a selected object is a mark of a place: gone with its place nearer than the view starts)
-			mark(dot_layers[k], to_local * (down if k == 0 else -down), HUD.DOT_ANGLE, side, k == 0 and down.length() < HUD.PLACELESS)
+		var to: Vector3 = to_local * (down if k == 0 else -down)
+		# (down with nothing selected is a way alone, as long as can be: drone.rs's FAR)
+		# (the down dot on a selected object is a mark of a place: gone with its place nearer than the view starts)
+		var seen: bool = dotted and (k == 1 or down.length() >= HUD.PLACELESS or place_seen(to))
+		show_layer(dot_layers[k], seen)
+		if seen:
+			mark(dot_layers[k], to, HUD.DOT_ANGLE, to_local * HUD.horizon_side(-down.normalized()))
 	# Orbit's pivot, while orbit is on with something selected: where it is from the eyes (the map's "pivot" is from
 	# the drone's camera, world units)
 	var pivot: Vector3 = settings.get("pivot", Vector3.ZERO)
-	show_layer(pivot_layer, settings.get("orbit_pivot", true) and pivot != Vector3.ZERO and (pivot - eyes).length() > 0.0)
+	show_layer(pivot_layer, settings.get("orbit_pivot", true) and pivot != Vector3.ZERO and (pivot - eyes).length() > 0.0 and place_seen(pivot - eyes))
 	if pivot_layer.visible:
 		mark(pivot_layer, to_local * (pivot - eyes), HUD.PIVOT_ANGLE / 0.96, Vector3.ZERO)
 	var velocity: Vector3 = main.map.velocity() if not settings.is_empty() else Vector3.ZERO
-	velocity_layer.visible = settings.get("velocity", false) and velocity.length() > HUD.MIN_SPEED
+	show_layer(velocity_layer, settings.get("velocity", false) and velocity.length() > HUD.MIN_SPEED)
 	if velocity_layer.visible:
 		var ahead := (to_local * velocity).normalized()
 		# Flying backward (the way it flies is behind the drone's camera, which looks along -z here), the marker
@@ -1036,6 +1043,7 @@ func draw_hud() -> void:
 		if behind != velocity_behind:
 			velocity_behind = behind
 			velocity_marker.queue_redraw()
+			draw_once(velocity_layer.layer_viewport)
 		if behind:
 			ahead = -ahead
 		var up := Vector3.UP - ahead * ahead.y
@@ -1086,11 +1094,11 @@ func draw_hud() -> void:
 		var dot := middle + Vector2(travel * sticks[g[1]], travel * sticks[g[2]])
 		shapes.append([rectangle(dot, HUD.GIMBAL_DOT_HALF, HUD.GIMBAL_DOT_HALF, z), HUD.MARKS, line, true])
 	if settings.get("ring", false):
-		var ring := []
-		for i in range(HUD.RING_SEGMENTS):
-			var angle := TAU * i / HUD.RING_SEGMENTS
-			ring.append(Vector3(HUD.RING_RADIUS * cos(angle), HUD.RING_RADIUS * sin(angle), z))
-		shapes.append([ring, HUD.COLOR, 2.0 * HUD.RING_TUBE / z, true])
+		if ring_points.is_empty():
+			for i in range(HUD.RING_SEGMENTS):
+				var angle := TAU * i / HUD.RING_SEGMENTS
+				ring_points.append(Vector3(HUD.RING_RADIUS * cos(angle), HUD.RING_RADIUS * sin(angle), z))
+		shapes.append([ring_points, HUD.COLOR, 2.0 * HUD.RING_TUBE / z, true])
 	for g in gimbals:
 		if not settings.get("gimbal_values", false):
 			break
@@ -1152,14 +1160,9 @@ func stand(layer: OpenXRCompositionLayerEquirect) -> void:
 
 ## A mark's layer stood the way its point is, as far off as the rest of the HUD (quad_distance()): to, from the head
 ## (the origin's axes, world units: the map is drawn at render_scale), angle (radians) across as the head sees it,
-## facing the head, its picture's right along side (the origin's axes; zero: level). A mark of a place in the map
-## (placed: the down dot on a selected object, orbit's pivot) isn't shown with its place nearer than the view starts:
-## nothing nearer than that is seen.
-func mark(layer: OpenXRCompositionLayerQuad, to: Vector3, angle: float, side: Vector3, placed := true) -> void:
+## facing the head, its picture's right along side (the origin's axes; zero: level).
+func mark(layer: OpenXRCompositionLayerQuad, to: Vector3, angle: float, side: Vector3) -> void:
 	var way := to.normalized()
-	if placed and to.length() * main.render_scale < head.near:
-		layer.visible = false
-		return
 	var far := quad_distance()
 	var over := Vector3.UP - way * way.y
 	over = over.normalized() if over.length() > 1e-6 else Vector3.BACK
@@ -1169,6 +1172,14 @@ func mark(layer: OpenXRCompositionLayerQuad, to: Vector3, angle: float, side: Ve
 		over = (-way).cross(right)
 	layer.quad_size = Vector2.ONE * 2.0 * far * tan(angle)
 	layer.transform = Transform3D(Basis(right, over, -way), head.transform.origin + way * far)
+
+
+## Whether a mark of a place in the map (the down dot on a selected object, orbit's pivot: to, from the head, world
+## units) is seen: not with its place nearer than the view starts, as nothing nearer than that is. Asked before its
+## layer is shown: shown first and hidden by mark(), as it was till 18 December 2026, a mark that near had its picture
+## drawn again (a new swapchain) and was hidden again every frame.
+func place_seen(to: Vector3) -> bool:
+	return to.length() * main.render_scale >= head.near
 
 
 ## The HUD's Translucent switch (the scene's): every layer's picture at hud.gd's OPACITY, or whole again, drawn anew
