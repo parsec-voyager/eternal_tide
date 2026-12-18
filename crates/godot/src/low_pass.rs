@@ -54,6 +54,8 @@ pub(crate) struct AutoResolution {
     /// Frames since the resolution last changed, and the last frames' lengths (s) (a headset's)
     since_change: usize,
     intervals: VecDeque<f64>,
+    /// The last judgement lowered it: the next is of the new share's first half second alone (a headset's)
+    stepping: bool,
 }
 
 impl AutoResolution {
@@ -68,6 +70,7 @@ impl AutoResolution {
             headset: None,
             since_change: 0,
             intervals: VecDeque::new(),
+            stepping: false,
         }
     }
 
@@ -115,23 +118,32 @@ impl AutoResolution {
             }
             self.intervals.push_back(interval);
             self.since_change += 1;
-            if self.intervals.len() < HEADSET_FRAMES {
+            // Judged on a second's frames; after a step down on the new share's first half second alone, so a view far
+            // too heavy comes down two steps a second, not one
+            let needed = if self.stepping { HEADSET_FRAMES / 2 } else { HEADSET_FRAMES };
+            if self.intervals.len() < needed {
                 return;
             }
-            let mean = self.intervals.iter().sum::<f64>() / HEADSET_FRAMES as f64;
+            let mean = self.intervals.iter().sum::<f64>() / self.intervals.len() as f64;
             if mean > HEADSET_SLOW * refresh && current > MIN_RESOLUTION {
                 let lower = ((current - RESOLUTION_STEP) / RESOLUTION_STEP).round() * RESOLUTION_STEP;
                 self.resolution = Some(lower.max(MIN_RESOLUTION));
                 self.raise_wait = if self.raised { (self.raise_wait * 2).min(HEADSET_MAX_RAISE_WAIT) } else { HEADSET_RAISE };
                 self.raised = false;
-                // (half a second of the new share's frames before it's judged: a step at a time, but not a second each)
-                self.intervals.drain(..HEADSET_FRAMES / 2);
+                // (the old share's frames forgotten: half of them kept, as till 18 December 2026, were half of the next
+                // judgement, and a view 9% slow that one step mended was lowered a second step; the code review of 17
+                // December)
+                self.intervals.clear();
+                self.stepping = true;
                 self.since_change = 0;
             } else if self.since_change >= self.raise_wait && mean <= HEADSET_KEPT * refresh && current < top {
                 self.resolution = Some((current + RESOLUTION_STEP).min(top));
                 self.raised = true;
                 self.intervals.clear();
+                self.stepping = false;
                 self.since_change = 0;
+            } else {
+                self.stepping = false;
             }
             return;
         }
@@ -181,4 +193,42 @@ pub(crate) fn lens(viewport: &Gd<Viewport>, camera: &Gd<Camera3D>, eye: Option<V
     let (across, up) =
         if camera.get_keep_aspect_mode() == KeepAspect::WIDTH { (half, half / aspect) } else { (half * aspect, half) };
     Some(Lens { across, up, pixels: 0.5 * size.y as f64 / up })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn headset() -> AutoResolution {
+        let mut auto = AutoResolution::new();
+        auto.headset(Some(72.0));
+        auto
+    }
+
+    fn frames(auto: &mut AutoResolution, count: usize, slow: f64) {
+        for _ in 0..count {
+            auto.adjust(slow / 72.0, 1.0);
+        }
+    }
+
+    /// A headset's view 9% slow that one step mends is lowered that one step: the second's frames after it are
+    /// judged alone, not half with the slow ones before it
+    #[test]
+    fn one_step_where_one_mends_it() {
+        let mut auto = headset();
+        frames(&mut auto, HEADSET_FRAMES, 1.09);
+        assert!((auto.current(1.0, true) - (1.0 - RESOLUTION_STEP)).abs() < 1e-9);
+        // (two seconds at the display's rate: short of HEADSET_RAISE, which would bring it back up)
+        frames(&mut auto, 2 * HEADSET_FRAMES, 1.0);
+        assert!((auto.current(1.0, true) - (1.0 - RESOLUTION_STEP)).abs() < 1e-9);
+    }
+
+    /// A view that stays slow comes down a step each half second after the first
+    #[test]
+    fn two_steps_a_second_while_slow() {
+        let mut auto = headset();
+        frames(&mut auto, HEADSET_FRAMES, 1.2);
+        frames(&mut auto, HEADSET_FRAMES, 1.2);
+        assert!((auto.current(1.0, true) - (1.0 - 3.0 * RESOLUTION_STEP)).abs() < 1e-9);
+    }
 }

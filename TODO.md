@@ -27,7 +27,8 @@ Bugs, the scripts:
 - Fixed 18 December, to check in the headset at the next unlock (Mac: `bindings_check.gd`, the regress tests): Head
   Moves Drone with a gamepad flying (`f66339b`: lean with a gamepad on, the drone moves), the Quest's orbit switch
   with the panel open (`426afc4`: click the right stick in the panel, orbit stays as it was), a gamepad's stale
-  taps (`99ac199`).
+  taps (`99ac199`); the headset's auto resolution lowered one step where one mends it (`low_pass.rs`, two unit
+  tests: a sphere map or the Mandelbrot in the headset, the stats' resolution through a heavy view).
 - Send to Spectators and Follow a Pilot switched in one run: the old link's sockets are still open when the new one
   binds (`main.gd:634-652`, `link.gd:125` unchecked, `:105` falls back): to run before believing.
 - `gamepad.gd:103` reads the test switch from the command line, not `Args.user()`: in a headset test with a radio
@@ -55,8 +56,6 @@ Bugs, the sphere, planet and the other map classes (the first five re-read by th
 - A planet tile that can't be read is asked again every frame for good (`planet.rs:303-311`, `:336`): one bad JPEG
   or a missing pack, both workers decoding it while it's in view, the map never settled (no picture of it taken).
   And a decoded tile with no free slot is dropped and decoded again (`:320`; more than 306 tiles wanted at once).
-- The headset's auto resolution steps down twice where once was enough (`low_pass.rs:122-129`: the judged window
-  after a step is half the old share's frames; 66 frames a second of 72 drops 0.05 twice, then waits 3 s).
 - A sphere's zoom is NaN with the camera under it (`sphere.rs:427`: the stats' text only).
 - The Syphon output's Metal texture check holds for the first frame alone (`syphon.rs:420`); its `failed` stays set
   after frames publish again (`:124`).
