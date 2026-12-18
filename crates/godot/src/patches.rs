@@ -165,7 +165,8 @@ pub struct Patches {
     /// How many coarse levels were cut this tick (near()), and the time it took (s)
     cuts: usize,
     spent: f64,
-    /// How many outgrown cuts were drawn as they were a tick longer, this tick's cutting over NEAR_RECUT_BUDGET
+    /// How many outgrown cuts were drawn as they were a tick longer so far (their tick's cutting over
+    /// NEAR_RECUT_BUDGET): the stats' count
     pub put_off: usize,
     /// Every cut so far: how many, the time they took (s), the polygons they made
     pub cut: (usize, f64, usize),
@@ -450,8 +451,6 @@ impl Patches {
     /// slots left over hidden. A patch cut at its face's sides takes a slot of the other kind (clipped()).
     pub fn place(&mut self, parent: &mut Node3D, map: &Map, placed: &[Placed]) {
         self.triangles = 0;
-        self.cuts = 0;
-        self.spent = 0.0;
         let mut used = [0usize; 2];
         for level in placed {
             // (the sides within a cell of the point: the engine's Lattice::sides)
@@ -564,6 +563,11 @@ impl Patches {
         &mut self, map: &Map, chart: &Chart, world: &Arc<World>, levels: i64, found: &Below, sight: f64, full: f64, height: f64, nearest: f64,
         wanted: &[(i64, f64, bool)],
     ) -> Decided {
+        // (this tick's cuts counted from none: reset in place() till 18 December 2026, which a tick that returned
+        // early never reached, so the next began with the last one's count and budget spent, its early re-cuts off.
+        // The code review of 17 December)
+        self.cuts = 0;
+        self.spent = 0.0;
         let mut patch_levels: Vec<PatchLevel> = Vec::new();
         let mut near_levels: Vec<(i64, usize)> = Vec::new();
         let mut left_why = String::new();

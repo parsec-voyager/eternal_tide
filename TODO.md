@@ -43,8 +43,6 @@ Bugs, the scripts:
 Bugs, the host:
 - A substitution floor's tick that fails frees the whole build-free floor for a frame (`sub_patches.rs:625` clears
   every cut's `used`, the `?`s return before; `lib.rs:870` goes on with nothing placed). Only a Stop that isn't Need.
-- The cells floor's cut counters aren't reset when the tick returns early (`lib.rs:853`, `:1015`): the next tick's
-  early re-cuts off.
 - A cells floor's cut tried every tick and found empty beside a triangle face's long side (`patches.rs:730`,
   `:321`): its `cuts > 0` stops every other level's early re-cut. To reproduce first.
 - `warmer.rs:97` prints through Godot from its own thread, with no panic guard: if that's refused the warmer dies
@@ -127,8 +125,7 @@ Tests and comments:
   `frames/solids.rs:130`, `xr.gd:30`); `sub_patches.rs:312` (`rank`'s gain is the depth way's); `sub_ground.rs`'s
   `rings()` has `on_face_along()`'s doc; `rays.rs:169` (`first_facing`'s flag is its doc's opposite, `:220`);
   `sphere.rs:61`, `:704`, `:732` (the frames moved in `process()`), `:35`; `low_pass.rs:127`; `sphere/globe.rs:1`;
-  `mandelbrot.rs:48`; `fractal.rs:652`, `:329`, `:1330`, `:178`; `scene.rs:9`, `:48`; `syphon.rs:47`; `mesh_data.rs:122`; `patches.rs:684` (of the reach, not the height),
-  `:168`; `gamepad.gd:86`; `main.gd:226`'s second `show_fog()`.
+  `mandelbrot.rs:48`; `fractal.rs:652`, `:329`, `:1330`, `:178`; `scene.rs:9`, `:48`; `syphon.rs:47`; `mesh_data.rs:122`; `patches.rs:684` (of the reach, not the height); `gamepad.gd:86`; `main.gd:226`'s second `show_fog()`.
 
 ### [~] Build-free floor: cells maps
 
