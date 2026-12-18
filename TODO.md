@@ -548,9 +548,14 @@ fill gone from a band for five frames after a loop, no level changing: the near 
 the same hour of the dive. Next: why a build many loops old draws so far from a new one (its flat parts sized for
 a drone that many times higher), and levels of cells many sights wide drawn with no build at all. The suite's
 repeated dives now fly this map too.
-A thought for the second: a near cut is put on the surface by its bend about the foot (second order), and isn't
-made where the surface strays from that over its box (the triangles monkey's coarse levels till loop 23: "bent 7.0
-of 3.1"); its few hundred corners each put on the chart itself would need no such limit, and no build.
+Where to look next (18 December, read not built): some 11 levels are builds there at once, 12 to 16 meshes and 2
+to 3 million corners waiting to upload all through (a sixteenth of what waits a tick, `UPLOAD_TICKS`: 8 ms of
+every tick), each level built again as the dive goes on and landing 5 to 13 loops old. A coarse build is boxed to
+the sight already (`settle.rs`'s plan(), `cell_floor.rs`'s `box_corner`) and its bars' pieces grow with their
+distance (`bars.rs`, bar_flatness of the distance), so it isn't simply too big a box: to measure first, per level
+there, its build's time, its corners, and how long it waits (for a worker, for its upload), and which of the three
+makes it late. Then either fewer corners (the levels of a dozen cells out are 250,000 each: their far cells by
+their cores alone?) or the levels nearest the drone's size built and uploaded first.
 The suite's other small flag: the Mac's dive at twice the pilot's fastest on `darb_torus_smooth_frames`, frames
 with under half the usual pattern 0, 27 and 33 of some 900 (1 under a fifth) against 0, 4 and 0 of some 600 at the
 last push (half again as many frames a second now; a pass both ways; the Darb torus itself as good or better).
