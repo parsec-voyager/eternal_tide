@@ -339,6 +339,9 @@ func _process(delta: float) -> void:
 		main.camera.radio_rests = false
 	var pad := device() if test_inputs.is_empty() else 0
 	if mode != "gamepad" or pad < 0:
+		# (its buttons pressed meanwhile aren't presses once it flies: kept, they shut the panel that switched to it
+		# and started the throttle on its first frame; the code review of 17 December 2026)
+		tapped.clear()
 		if flying:
 			flying = false
 			direction = 0
