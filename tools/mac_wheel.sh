@@ -39,11 +39,15 @@ if (( tests )); then
   (( ${pipestatus[1]} == 0 )) || { print -u2 "mac_wheel.sh: the Rust tests failed"; exit 1; }
 fi
 print "mac_wheel: the Python reference's tests"
+# (each test's own status, not the tail's that shows its last line: a wheel that failed its tests was attached to the
+# release all the same, the review of 18 December 2026)
 ERC_IMPL=reference $python -I python/tests/test_vectors.py | tail -1
+(( ${pipestatus[1]} == 0 )) || { print -u2 "mac_wheel.sh: the Python reference's tests failed"; exit 1; }
 
 print "mac_wheel: the wheel"
 rm -rf target/wheels
 MACOSX_DEPLOYMENT_TARGET=11.0 maturin build --release --target aarch64-apple-darwin --interpreter $python --out target/wheels 2>&1 | tail -2
+(( ${pipestatus[1]} == 0 )) || { print -u2 "mac_wheel.sh: the wheel's build failed"; exit 1; }
 wheel=(target/wheels/eternal_return_core-$version-*-macosx_11_0_arm64.whl(N))
 (( ${#wheel} == 1 )) || { print -u2 "mac_wheel.sh: no wheel of $version for macosx_11_0_arm64 in target/wheels: $(ls target/wheels)"; exit 1; }
 wheel=${wheel[1]}
@@ -57,8 +61,11 @@ rm -f $scratch/python/eternal_return_core/_native*.so
 $python -m zipfile -e $wheel $scratch/python/
 cp -R vectors $scratch/vectors
 ERC_IMPL=native $python -I $scratch/python/tests/test_vectors.py | tail -1
+vectors_status=${pipestatus[1]}
 $python -I $scratch/python/tests/test_engine.py | tail -1
+engine_status=${pipestatus[1]}
 rm -rf "${scratch:?}"
+(( vectors_status == 0 && engine_status == 0 )) || { print -u2 "mac_wheel.sh: the wheel's tests failed (vectors $vectors_status, engine $engine_status): $wheel is not attached"; exit 1; }
 
 if (( ! upload )); then
   print "mac_wheel: built and tested, not attached (--no-upload): $wheel"
