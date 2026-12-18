@@ -223,6 +223,8 @@ var test_inputs := {}
 ## Head Moves Drone: whether it's on as of the last frame, where the head was then (the origin's space, room meters),
 ## the most it moves in a frame, and a test's head in place of the headset's (tests/xr_follow.gd)
 var following := false
+## This frame's move of the head as the flight's effects (shift_x, shift_y, shift_z: follow_head()); empty with none
+var head_shift := {}
 var follow_at := Vector3.ZERO
 const FOLLOW_MOST := 0.5
 var test_follow = null
@@ -504,9 +506,13 @@ func _process(delta: float) -> void:
 		effects = kept_effects
 	elif quest_flies:
 		kept_effects = effects
-	# Head Moves Drone: the head's own move since the last frame given to the drone (follow_head())
+	# Head Moves Drone: the head's own move since the last frame given to the drone (follow_head()), with whichever
+	# controller flies: the Quest controllers' effects here, a gamepad's in its own turn after this (gamepad.gd's
+	# fly(), which takes head_shift with it)
+	head_shift = {}
+	follow_head(head_shift)
 	effects = effects.duplicate()
-	follow_head(effects)
+	effects.merge(head_shift)
 	main.camera.extra = effects
 	# The panel's Quest controllers table, live
 	inputs["click"] = binds.clicked

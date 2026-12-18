@@ -125,6 +125,16 @@ func down(pad: int, button: JoyButton) -> bool:
 	return Input.is_joy_button_pressed(pad, button) or tapped.has(button)
 
 
+## The pad's effects given to the flight, and in the headset the head's own move this frame with them (Head Moves
+## Drone: xr.gd's head_shift, worked out in its turn before this one). Given alone they replaced it: the head stayed
+## pinned on the drone and leaning moved nothing (the code review of 17 December 2026)
+func fly(effects: Dictionary) -> void:
+	var given := effects.duplicate()
+	if main.xr != null:
+		given.merge(main.xr.head_shift)
+	main.camera.extra = given
+
+
 ## The pad's controls this frame: the sticks (up and right positive), the D-pad as two axes, the triggers (0 to 1), the
 ## buttons
 func inputs(pad: int) -> Dictionary:
@@ -344,7 +354,7 @@ func _process(delta: float) -> void:
 	if pad_panel(now, delta):
 		binds.rest(now)
 		# (the flight goes on as the pad's controls were when the panel took it: its throttle, if it was on)
-		main.camera.extra = kept_effects
+		fly(kept_effects)
 		now["click"] = binds.clicked
 		now["orbit"] = binds.orbiting
 		now["throttle"] = float(kept_effects.get("thrust", 0.0)) / Bindings.THRUST_FULL
@@ -369,7 +379,7 @@ func _process(delta: float) -> void:
 	effects.erase("throttle")
 	if throttle != 0.0:
 		effects["thrust"] = throttle * Bindings.THRUST_FULL
-	main.camera.extra = effects
+	fly(effects)
 	kept_effects = effects
 	binds.switches(now)
 	# The panel's Gamepad table, live
