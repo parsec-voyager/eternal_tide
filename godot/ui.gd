@@ -31,6 +31,9 @@ const SCHEMA := "res://settings_schema.json"
 const LAYOUT := "res://ui_layout.json"
 ## Where your settings are saved (a test flight's --profile=<path> keeps its own)
 var profile_path := "user://profile.json"
+## A test flight with no profile of its own (--test without --profile): it flies with your settings and writes none
+## of its own changes or pictures into them (nothing kept it from that till 18 December 2026)
+var borrowed := false
 ## The panel's width and the space round it, in units of a window UNIT_HEIGHT high (scaled to the window: the panel is
 ## as much of it at any size or pixel density)
 const UNIT_HEIGHT := 1000.0
@@ -211,6 +214,8 @@ func _ready() -> void:
 			profile_path = argument.trim_prefix("--profile=")
 		elif argument == "--number-pad":
 			pad_always = true
+	var arguments := Array(Args.user())
+	borrowed = arguments.any(func(a: String) -> bool: return a.begins_with("--test=")) and not arguments.any(func(a: String) -> bool: return a.begins_with("--profile="))
 	var saved = read_json(profile_path)
 	if saved is Dictionary:
 		profile["settings"] = saved.get("settings", {})
@@ -461,8 +466,17 @@ func _process(delta: float) -> void:
 		write_profile()
 
 
+## Your settings written at once where the app closes or is set aside (Quit, the window closed, the headset taken
+## off), not SAVE_AFTER on: a change made in that last half second was lost
+func _notification(what: int) -> void:
+	if dirty and what in [NOTIFICATION_EXIT_TREE, NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED]:
+		write_profile()
+
+
 func write_profile() -> void:
 	dirty = false
+	if borrowed:
+		return
 	var file := FileAccess.open(profile_path, FileAccess.WRITE)
 	if file != null:
 		file.store_string(JSON.stringify(profile, " "))
@@ -1723,11 +1737,14 @@ func build_maps() -> void:
 
 ## Whether the map flown has a picture yet
 func has_thumbnail() -> bool:
-	return FileAccess.file_exists(thumbnail_path(map_name))
+	# (a borrowed profile's map counts as having one: none is taken into it)
+	return borrowed or FileAccess.file_exists(thumbnail_path(map_name))
 
 
 ## A picture of the view (main.gd's, without the panel, HUD or text) kept as the map flown's
 func keep_thumbnail(image: Image) -> void:
+	if borrowed:
+		return
 	DirAccess.make_dir_recursive_absolute(thumbnails_dir())
 	image.resize(320, maxi(1, roundi(320.0 * image.get_height() / image.get_width())), Image.INTERPOLATE_LANCZOS)
 	image.save_png(thumbnail_path(map_name))
