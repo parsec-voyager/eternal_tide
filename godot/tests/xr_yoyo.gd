@@ -65,6 +65,9 @@ func run() -> void:
 		await get_tree().process_frame
 	var top: float = map.height()
 	var after_first := 0
+	# (the rounds that gave up on their dive or their climb: one that never got down passed in silence, the depth
+	# aimed at printed as the one reached, till the review of 18 December 2026)
+	var short_rounds := 0
 	for r in range(rounds):
 		counting = true
 		part = "round %d down" % (r + 1)
@@ -73,6 +76,7 @@ func run() -> void:
 			map.fly(-map.up() * rate * map.height(), 1.0 / 60.0)
 			await get_tree().process_frame
 			frames += 1
+		var reached := depth()
 		part = "round %d low" % (r + 1)
 		await glide(72)
 		part = "round %d up" % (r + 1)
@@ -81,15 +85,18 @@ func run() -> void:
 			map.fly(map.up() * rate * map.height(), 1.0 / 60.0)
 			await get_tree().process_frame
 			frames += 1
+		var back: bool = map.height() >= top
 		part = "round %d top" % (r + 1)
 		await glide(72)
-		print("YOYO round %d: down to n %d and back, the longest frame so far %.0f ms, %d over %.0f ms" % [r + 1, down, longest, long_frames.size(), LONG])
+		if reached < down or not back:
+			short_rounds += 1
+		print("YOYO round %d: down to n %d of %d and %s, the longest frame so far %.0f ms, %d over %.0f ms" % [r + 1, reached, down, "back" if back else "NOT back up in 2000 frames", longest, long_frames.size(), LONG])
 		if r == 0:
 			after_first = long_frames.size()
 	counting = false
 	var later: Array = long_frames.slice(after_first)
 	print("YOYO frames over %.0f ms: %s" % [LONG, long_frames])
-	print("YOYO %s: %d long frames after the first round, the longest of the flight %.0f ms" % ["PASS" if later.is_empty() else "FAIL", later.size(), longest])
+	print("YOYO %s: %d long frames after the first round, the longest of the flight %.0f ms%s" % ["PASS" if later.is_empty() and short_rounds == 0 else "FAIL", later.size(), longest, "" if short_rounds == 0 else "; %d of %d rounds never got down or back" % [short_rounds, rounds]])
 	print("XR YOYO DONE")
 	if Args.user().has("--quit-after") or main.xr == null:
 		get_tree().quit()
