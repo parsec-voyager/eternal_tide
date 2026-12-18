@@ -10,7 +10,7 @@
 //
 // The lower resolution pass (ErSphere's, as the Mandelbrot floor's): the same shader on a quad in a SubViewport of its
 // own, at a share of the view's pixels, seen by a camera where the view's is (a headset's: between its eyes, through
-// a lens wide enough for both), its picture the floor's color before the headset's fog (the view's levels, their thin
+// a lens wide enough for both), its picture the floor's color before the fog (the view's levels, their thin
 // lines as faint as the view's: sphere_head.gdshaderinc's er_low_fine), its alpha 1 where its rays met the sphere and 0
 // where they didn't. The main pass then still meets the sphere itself at every pixel (one ray, cheap),
 // so its depth and its fog are its own, and takes the color from where the low pass's camera saw that same point
@@ -29,7 +29,7 @@ uniform sampler2D tileMask : filter_nearest, repeat_disable;
 const float BEHIND_DEPTH = 0.0000005;
 
 // The lower resolution pass: er_low_mode 0, none (every pixel drawn here); 1, this pass takes its colors from the low
-// pass's picture er_low where it has them (lowColor()); 2, this is the low pass (no headset fog: the main pass's own)
+// pass's picture er_low where it has them (lowColor()); 2, this is the low pass (no fog: the main pass's own)
 uniform int er_low_mode = 0;
 uniform sampler2D er_low : filter_linear, repeat_disable;
 // The low pass's camera: a world point's offset from its place er_low_eye to its clip space (its projection times its

@@ -18,6 +18,8 @@ var syphon = null
 var server_name := "Eternal Tide"
 var toggle := 0.0
 var publishing := false
+## Whether the server started (the verdict's)
+var started := false
 ## --toggle's halves: frames and their summed times (ms), publishing and not; frames after a switch left out
 var halves := {true: [0, 0.0], false: [0, 0.0]}
 var settle := 0
@@ -58,6 +60,7 @@ func _ready() -> void:
 		syphon = ClassDB.instantiate("ErSyphon")
 		add_child(syphon)
 		publishing = syphon.start(server_name, get_viewport())
+		started = publishing
 		print("SYPHON server \"%s\": %s" % [server_name, "started" if publishing else "NOT started: " + syphon.stats()["failed"]])
 	# (with --no-syphon too: then nothing keeps a hidden window drawing, the frames drawn a second say so)
 	if Args.user().has("--own-output"):
@@ -106,4 +109,10 @@ func _exit_tree() -> void:
 	if syphon != null:
 		var stats: Dictionary = syphon.stats()
 		print("SYPHON published %d frames (%s): cpu %.3f ms, gpu %.3f ms a frame" % [stats["frames"], stats.get("texture", ""), stats["cpu_ms"], stats["gpu_ms"]])
+		# (the verdict: the server started and no publish failed. With no app reading, nothing is published: 0 frames
+		# is no failure)
+		if started and stats["failed"] == "":
+			print("SYPHON PASS")
+		else:
+			print("SYPHON FAIL (%s)" % (stats["failed"] if stats["failed"] != "" else "the server didn't start"))
 		syphon.stop()

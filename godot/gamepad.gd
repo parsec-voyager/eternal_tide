@@ -83,9 +83,9 @@ const RADIO_NOTES := 120
 var testing := false
 var radio_notes := 0
 var radio_note_wait := 0.0
-## A test's radio sticks in place of a radio's ([right x, right y, left y, left x], as the HUD's gimbals)
 ## The pad's effects as they last were while it flew: what the flight goes on with while the panel has the pad
 var kept_effects := {}
+## A test's radio sticks in place of a radio's ([right x, right y, left y, left x], as the HUD's gimbals)
 var test_sticks := []
 ## A test's gamepad flown by its axes when none is connected (tests/pad_by_axes.gd: the joypad whose events it makes)
 var test_pad := -1

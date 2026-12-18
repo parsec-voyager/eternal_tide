@@ -200,6 +200,7 @@ func run() -> void:
 		if node is CheckButton and (node as Control).is_visible_in_tree():
 			switch = node
 		stack.append_array(node.get_children())
+	check("a switch on this tab to try", switch != null, main.ui.current_tab())
 	if switch != null:
 		switch.grab_focus()
 		var was_on := switch.button_pressed
@@ -289,7 +290,7 @@ func run() -> void:
 		await frames(2)
 		check("OK: the pad shuts, back on the number", not main.ui.pad.visible and radio_view.gui_get_focus_owner() == slider, radio_view.gui_get_focus_owner())
 	else:
-		print("BINDINGS: no number on this tab to try the pad on")
+		check("a number on this tab to try the pad on", false, main.ui.current_tab())
 	# The Maps tab: left and right move between the maps' cards
 	for k in range(main.ui.tab_buttons.size()):
 		if main.ui.tab_buttons[k].text == "Maps":
