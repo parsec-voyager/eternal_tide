@@ -477,12 +477,14 @@ func start_flight_log() -> void:
 	flight_sums = [0.0, 0.0, 0.0]
 
 
-## The flight's file made, the oldest let go past FLIGHTS_KEPT
+## The flight's file made, the oldest let go past FLIGHTS_KEPT. (Not for a test's own log, --flight-log's, which its
+## runner takes away again: each one made with 12 kept let go of the pilot's oldest flight, pulled or not, the review
+## of 18 December 2026.)
 func begin_flight_log() -> void:
 	DirAccess.make_dir_recursive_absolute("user://flights")
 	var kept: Array = Array(DirAccess.get_files_at("user://flights")).filter(func(f): return f.ends_with(".jsonl"))
 	kept.sort()
-	while kept.size() >= FLIGHTS_KEPT:
+	while kept.size() >= FLIGHTS_KEPT and not Args.user().has("--flight-log"):
 		DirAccess.remove_absolute("user://flights".path_join(kept.pop_front()))
 	var when := Time.get_datetime_string_from_system().replace("-", "").replace(":", "").replace("T", "-")
 	flight_log = FileAccess.open("user://flights/%s_%s.jsonl" % [when, map_path.get_file().get_basename()], FileAccess.WRITE)
