@@ -51,7 +51,8 @@
 //! The floor is selected as a surface map's is (map::Selection): a click whose ray meets it within the clip end selects
 //! it, one at the sky lets go of it, and so does letting go of the click with Auto Deselect; let go, nothing is
 //! measured (no auto scale, tidal lock, gravity toward it or horizon level with it) and the drone flies free at its
-//! size, still held over the floor (Around's floor). The world's scaling by powers of two goes on either way: it's by
+//! size, through the floor too (Around's floor holds it only while selected: tests/deselect_through.gd). The world's
+//! scaling by powers of two goes on either way: it's by
 //! the drone's height, not its scale, and relabels the world without moving the drone.
 //!
 //! A follower (the spectator view) takes a pilot's world (the mapping), pose, look and selection each frame

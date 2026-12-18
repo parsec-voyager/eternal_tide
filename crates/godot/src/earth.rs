@@ -13,7 +13,8 @@
 //! the ground (eternal_return_earth::flight). The Earth is selected as a surface map's floor is (map::Selection): a
 //! click whose ray meets its tiles' ground or its ellipsoid within the clip end selects it, one at the sky lets go of
 //! it, and so does letting go of the click with Auto Deselect; let go, nothing is measured (no auto scale, tidal lock,
-//! gravity toward it or horizon level with it) and the drone flies free at its size, the floor still under it. The
+//! gravity toward it or horizon level with it) and the drone flies free at its size, through the ground too (the floor
+//! holds it only while selected: tests/deselect_through.gd). The
 //! air is the Earth's own whatever the drone's size (the Godot project's air.gdshaderinc, the add-on's FOG_SOURCE):
 //! haze and clear air thinning with height, in each tile's material.
 //!
