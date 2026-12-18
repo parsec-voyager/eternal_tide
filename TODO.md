@@ -59,8 +59,6 @@ Bugs, the scripts:
   tests: a sphere map or the Mandelbrot in the headset, the stats' resolution through a heavy view).
 - Send to Spectators and Follow a Pilot switched in one run: the old link's sockets are still open when the new one
   binds (`main.gd:634-652`, `link.gd:125` unchecked, `:105` falls back): to run before believing.
-- The profile isn't written on quit: a change in the last half second is lost (`ui.gd:430`, `main.gd:180`). First:
-  whether a test run with no `--profile` then writes the user's own profile more often (nothing keeps a test from it).
 - A gamepad's throttle carried into a map chosen in the panel (`gamepad.gd:344-356`), perhaps.
 - Map names keep ".sphere" and ".fractal" on their cards (`ui.gd:1691`, `main.gd:403`): the saved per-map settings
   and pictures are under those names.
