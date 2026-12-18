@@ -52,8 +52,9 @@ Bugs, the sphere, planet and the other map classes (the first five re-read by th
 - A sphere's zoom is NaN with the camera under it (`sphere.rs:427`: the stats' text only).
 - The Syphon output's Metal texture check holds for the first frame alone (`syphon.rs:420`); its `failed` stays set
   after frames publish again (`:124`).
-- A planet's or a fractal's worker that panics leaves its tile or level asked for good, the map never settled
-  (`planet.rs:178`, `fractal.rs:237`): no guard, nothing said.
+- A fractal's worker that panics leaves its level asked for good, the map never settled (`fractal.rs:237`): no
+  guard, and its answer has no way to say a build failed (the planet's and the giants' workers have theirs since
+  18 December).
 - A fractal's loop goes back and forth 64 times a frame where Max over Min Scale is under the loop's factor
   (`fractal.rs:751-766`; the core's loop is guarded, `flight/src/drone.rs:203`): whether the panel can set such.
 - A Mandelbrot resolution under 20% is drawn at 20% (`mandelbrot.rs:1448` against `low_pass.rs:26`).

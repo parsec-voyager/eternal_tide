@@ -194,7 +194,11 @@ fn work(pyramid: Arc<Pyramid>, asks: Arc<(Mutex<Asks>, Condvar)>, back: Sender<D
                 };
             }
         };
-        if back.send((key, pyramid.tile_pixels(key, &mut packs))).is_err() {
+        // (a panic caught: the tile answered as one that couldn't be read, the worker going on. Uncaught, the worker
+        // ended and its tile stayed asked for good, the map never settled: the code review of 17 December 2026)
+        let pixels = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| pyramid.tile_pixels(key, &mut packs)))
+            .unwrap_or_else(|panic| Err(format!("reading the tile panicked: {}", crate::panic_message(&*panic))));
+        if back.send((key, pixels)).is_err() {
             return;
         }
     }
