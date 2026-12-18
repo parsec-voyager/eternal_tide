@@ -67,7 +67,6 @@ Bugs, the sphere, planet and the other map classes (the first five re-read by th
 - A Mandelbrot resolution under 20% is drawn at 20% (`mandelbrot.rs:1448` against `low_pass.rs:26`), as the add-on
   draws it (`auto_resolution.py:86`): the panel's slider starts at 5% (`ui_layout.json`). The slider from 20%, or
   the floor lower for a set resolution: THE USER'S to say.
-- A follower's packet with a good world and a bad drone leaves the new world with the old pose (`sphere.rs:1023`).
 
 Each frame's work that needn't be, the headset first (to measure before and after):
 - A HUD mark nearer than the clip start is shown, redrawn (a new swapchain) and hidden every frame (`xr.gd:1008`,
@@ -482,7 +481,7 @@ loops test, 3): the floor pops 1.0 to 1.4% in 7 runs (as before it), but 15.3% i
 most 2.8%) where battery 39 had 1. The 15% pop's pictures (tools/godot_test.sh gives the test its own folder as
 --out: pop01_before/after.png there): the cyan tile cores of one level gone gold, the bars' lines unchanged on top:
 the coarsest level (1004) let go the frame before, as levels are, and where it had covered, the plain surface's tint
-(the giant level's gold) shows, not the next finer level. So the next finer level's whole cells (past SPLIT_NEAR)
+(the giant level's gold) shows, not the next finer level. So the next finer level's whole cells (past the cells cut near)
 lose to the plain surface pushed behind everything: a depth question (whole cells' depth against the plain surface's,
 not the bend: the plane is flat). Start there: the next level's whole cells and the plain surface in one held frame.
 
@@ -536,7 +535,7 @@ of.
 16 December (the Mac after a long run of tests): `monkey_smooth`'s floor test 0 to 5 pops a run, up to 12% of the
 picture in a frame, in 8 runs each at 1c9fa03 (the push before), b01bbbb and 2b34ad4 alike. Found 17 December: not
 late builds but a level handed between its patch, its near cut and its build (79f7190 and the near cuts' rules,
-17 December; the rest under "The floor's parts within the push between its levels").
+17 December; the rest under "The floor's parts by their distance from the eye").
 18 December (the suite; the Mac quiet): `monkey_triangles_smooth`'s slow floor dive jumps 2 to 9% of the picture in
 about half its dives, loops 17 to 26, at the last push (b79b94c: 0 of 6 dives then 4 of 6) and at every commit
 since alike (3 to 6 of 6 at five of them, and with the near cuts' rules each put back: not theirs). Its faces'

@@ -1329,22 +1329,24 @@ impl ErMandelbrot {
         let world = state.get("world").filter(|w| w.is_object()).ok_or("no world")?;
         // (read only when it's another, at the pilot's loops: the state's text of it is compared as it is, and a
         // center thousands of digits long isn't read every frame)
-        if self.world_state.get() != Some(world) {
-            let mapping = mapping_of(world).map_err(|e| format!("a world unread: {e}"))?;
-            self.world_state = OnceCell::from(world_of(&mapping));
-            self.mapping = Some(mapping);
-        }
-        self.drone.follow(state.get("drone").ok_or("no drone")?)?;
+        // (a state is taken whole or not at all, as a surface map's (ErSurfaceMap's follow_state()): its world and its
+        // look read, its drone taken, then the rest)
+        let mapping = if self.world_state.get() != Some(world) { Some(mapping_of(world).map_err(|e| format!("a world unread: {e}"))?) } else { None };
         let look = state.get("look").filter(|l| l.is_object()).ok_or("no look")?;
         let palette = look.get("palette").and_then(|p| p.as_str()).ok_or("look: no palette")?;
         let smooth = look.get("smooth_filaments").and_then(|s| s.as_bool()).ok_or("look: no smooth_filaments")?;
-        self.look = Look { rainbow: palette != "earth", smooth_filaments: smooth };
-        self.filament_glow = drone::float(look, "filament_glow")?;
-        self.color_density = drone::float(look, "color_density")?;
-        self.color_speed = drone::float(look, "color_speed")?;
+        let (glow, density, speed) = (drone::float(look, "filament_glow")?, drone::float(look, "color_density")?, drone::float(look, "color_speed")?);
         // (no clock: the colors are still, at any clock)
-        if look.get("clock").is_some_and(|c| !c.is_null()) {
-            self.clock = drone::float(look, "clock")?;
+        let clock = if look.get("clock").is_some_and(|c| !c.is_null()) { Some(drone::float(look, "clock")?) } else { None };
+        self.drone.follow(state.get("drone").ok_or("no drone")?)?;
+        if let Some(mapping) = mapping {
+            self.world_state = OnceCell::from(world_of(&mapping));
+            self.mapping = Some(mapping);
+        }
+        self.look = Look { rainbow: palette != "earth", smooth_filaments: smooth };
+        (self.filament_glow, self.color_density, self.color_speed) = (glow, density, speed);
+        if let Some(clock) = clock {
+            self.clock = clock;
         }
         self.following = true;
         self.selected.follow(&mut self.live, &state);

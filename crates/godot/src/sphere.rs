@@ -1016,15 +1016,20 @@ impl ErSphere {
         let world = state.get("world").and_then(|w| w.as_str()).ok_or("no world's text")?;
         // Where the last state had the drone, in the world of this one
         let mut was = self.following.then(|| self.drone.shown().position);
+        // (a state is taken whole or not at all, as a surface map's: ErSurfaceMap's follow_state())
+        let mut entering = None;
         if world != self.text {
             let new = Globe::from_text(world, rho).ok_or_else(|| format!("a world {world} unread"))?;
             if self.world.as_ref().is_some_and(|w| w.layout() != new.layout()) {
                 return Err(format!("a world {world} of another layout"));
             }
+            entering = Some(new);
+        }
+        self.drone.follow(state.get("drone").ok_or("no drone")?)?;
+        if let Some(new) = entering {
             let placing = self.enter_world(new, world.to_string());
             was = was.zip(placing).map(|(p, (offset, scale))| [0, 1, 2].map(|a| offset[a] + scale * p[a]));
         }
-        self.drone.follow(state.get("drone").ok_or("no drone")?)?;
         // A jump (the first state followed, one from a standing start, or states lost or late: the drone more than
         // DRONE_HEIGHT of its meters from where the last state had it): the drone's motion over the sphere forgotten,
         // which the frames build ahead by, as a surface map's follower forgets it (ErSurfaceMap's follow_state():

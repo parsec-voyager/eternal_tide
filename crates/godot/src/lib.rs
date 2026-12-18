@@ -1561,15 +1561,21 @@ impl ErSurfaceMap {
         let world = state.get("world").and_then(|w| w.as_str()).ok_or("no world's text")?;
         // Where the last state had the drone, and how big, in the world of this one
         let mut was = self.following.then(|| (self.drone.shown().position, self.drone.shown().scale));
-        if world != self.text {
-            let (levels, new) =
-                World::from_text(world, map.rho, map.k, &map.mesh).ok_or_else(|| format!("a world {world} unread"))?;
+        // (a state is taken whole or not at all: its world read, its drone taken, the world entered then. Entered
+        // before the drone was read, a state with a good world and a bad drone left the follower in the pilot's new
+        // world with its drone where it was in the old one: the code review of 17 December 2026, every map's alike)
+        let entering = if world != self.text {
+            Some(World::from_text(world, map.rho, map.k, &map.mesh).ok_or_else(|| format!("a world {world} unread"))?)
+        } else {
+            None
+        };
+        self.drone.follow(state.get("drone").ok_or("no drone")?)?;
+        if let Some((levels, new)) = entering {
             let chart = map.chart();
             // (never an Err for a follower: unplaced, it's entered all the same)
             let placing = self.enter_world(&map, &chart, world.to_string(), levels, new, false).ok().flatten();
             was = was.zip(placing).map(|((p, size), (offset, scale))| ([0, 1, 2].map(|a| offset[a] + scale * p[a]), scale * size));
         }
-        self.drone.follow(state.get("drone").ok_or("no drone")?)?;
         // A jump (the first state followed, one from a standing start, or states lost or late: the drone more than
         // DRONE_HEIGHT of its meters from where the last state had it): the drone's motion over the surface forgotten,
         // which the floor and the frames build ahead by. Measured across the jump, it was a flight of thousands of

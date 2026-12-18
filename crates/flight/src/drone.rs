@@ -451,10 +451,11 @@ impl Drone {
         };
         let [start, end] = floats(state, "clip")?;
         let rest = float(state, "clip_rest")?;
-        self.camera_scale = float(state, "camera_scale").unwrap_or(1.0);
         if !(pose.scale > 0.0 && pose.scale.is_finite() && pose.position.iter().all(|x| x.is_finite())) {
             return Err(format!("a drone of scale {} at {:?}", pose.scale, pose.position));
         }
+        // (nothing of the drone set before here: a state refused leaves it as it was)
+        self.camera_scale = float(state, "camera_scale").unwrap_or(1.0);
         self.pose = pose;
         self.features.hold();
         self.features.clip_end = end;

@@ -1,0 +1,129 @@
+extends Node
+## A pilot's state refused leaves a follower as it was (main.gd --map=<a map> --test=res://tests/follow_refused.gd
+## --profile=<a test's own> [--maps=<name>,...: more maps of godot/maps, in turn after it], in a window). A state is
+## taken whole or not at all: one with a good world and a bad drone left a follower in the pilot's new world with the
+## drone where it was in the old one (the code review of 17 December 2026: the world entered before the drone was
+## read), on every kind of map whose world changes.
+## The map node is flown by the test itself (fly.gd and the controllers' node stopped): straight at the surface by a
+## share of its distance a frame till its world is another (a loop or a recenter), its states before and after kept.
+## A second node of the map (as the spectator view's) follows the first state; then is handed the second with its
+## drone's position gone, and on a Mandelbrot the second with its look gone: each refused, the follower's state what
+## it was before; then the second as it is: taken, the follower's state the pilot's.
+## Prints REFUSED lines, a check each, and REFUSED PASS or FAIL (with how many failed), then quits.
+
+const Args := preload("res://args.gd")
+
+## The free flight's share of the distance a frame toward the surface
+const SHARE := 0.05
+## The longest a map is waited for, and its world for another (s)
+const LOAD_LIMIT := 20.0
+const WORLD_LIMIT := 30.0
+
+var main: Node
+var failures := 0
+var title := ""
+
+
+func _ready() -> void:
+	main = get_parent()
+	run.call_deferred()
+
+
+func check(what: String, ok: bool, detail := "") -> void:
+	print("REFUSED %s %s: %s%s" % [title, "ok" if ok else "FAILED", what, "" if detail == "" else " (%s)" % detail])
+	if not ok:
+		failures += 1
+
+
+func run() -> void:
+	main.camera.set_process(false)
+	main.gamepad.set_process(false)
+	var paths: Array[String] = [main.map_path]
+	for argument in Args.user():
+		if argument.begins_with("--maps="):
+			for name in argument.trim_prefix("--maps=").split(",", false):
+				paths.append("res://maps/%s.json" % name)
+	for path in paths:
+		if path != main.map_path:
+			main.load_map(path)
+		title = path.get_file().trim_suffix(".json")
+		await map_check()
+	print("REFUSED PASS" if failures == 0 else "REFUSED FAIL (%d)" % failures)
+	get_tree().quit(0 if failures == 0 else 1)
+
+
+## A node's state: what a follower is held to, as text
+func held(node: Node) -> String:
+	return held_of(node.flight_state())
+
+
+## The state's text with a key renamed, so the state has none of that name (the text itself: read and written again,
+## its whole numbers would come back as floats, and be refused for that)
+func without(state: String, key: String) -> String:
+	return state.replace("\"%s\":" % key, "\"%s_gone\":" % key)
+
+
+func loaded(node: Node) -> bool:
+	var waited := 0.0
+	while waited < LOAD_LIMIT and not (node.has_flight() and node.flight_state() != ""):
+		await get_tree().process_frame
+		waited += get_process_delta_time()
+	return waited < LOAD_LIMIT
+
+
+func map_check() -> void:
+	var map = main.map
+	if not await loaded(map):
+		check("the map loaded", false)
+		return
+	# The pilot's state at the start, and once its world is another
+	var first: String = map.flight_state()
+	var world := str(JSON.parse_string(first).get("world"))
+	var second := first
+	var waited := 0.0
+	while waited < WORLD_LIMIT and str(JSON.parse_string(second).get("world")) == world:
+		var distance: float = map.ground_distance() if map.has_method("ground_distance") else map.height()
+		map.fly(-map.up() * SHARE * distance, get_process_delta_time())
+		await get_tree().process_frame
+		waited += get_process_delta_time()
+		second = map.flight_state()
+	if not check_world(waited < WORLD_LIMIT, waited):
+		return
+	var follower = ClassDB.instantiate(map.get_class())
+	follower.map_path = main.map_path
+	add_child(follower)
+	if not await loaded(follower):
+		check("the follower's map loaded", false)
+		follower.queue_free()
+		return
+	var taken: String = follower.follow(first)
+	await get_tree().process_frame
+	var before := held(follower)
+	check("the first state taken", taken == "" and before == held_of(first), taken)
+	var bad := {"position": "its drone's position"}
+	if map.get_class() == "ErMandelbrot":
+		bad["look"] = "its look"
+	for key in bad:
+		taken = follower.follow(without(second, key))
+		await get_tree().process_frame
+		var after := held(follower)
+		check("the next world's state without %s: refused, the follower as it was" % bad[key], taken != "" and after == before,
+				"%s%s" % ["taken" if taken == "" else taken, "" if after == before else "; its state changed"])
+	taken = follower.follow(second)
+	await get_tree().process_frame
+	check("the next world's state as it is: taken", taken == "" and held(follower) == held_of(second), taken)
+	follower.queue_free()
+
+
+func check_world(found: bool, waited: float) -> bool:
+	check("the pilot's world another after %.1f s of flight at the surface" % waited, found)
+	return found
+
+
+## What a state holds a follower to: its world and its drone's pose (the clip is the follower's own host's in part)
+func held_of(state: String) -> String:
+	var read = JSON.parse_string(state)
+	if not (read is Dictionary and read.get("drone") is Dictionary):
+		return ""
+	var drone: Dictionary = read["drone"]
+	return "%s %s %s %s %s" % [read.get("world"), drone.get("position"), drone.get("orientation"), drone.get("frame"), drone.get("scale")]

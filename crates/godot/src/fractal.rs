@@ -1074,12 +1074,17 @@ impl ErFractal {
         let loops = world.get("loops").and_then(Value::as_i64).ok_or("no loops")?;
         // Where the last state had the drone, in the world of this one
         let mut was = self.following.then(|| self.drone.shown().position);
-        if anchor != self.anchor_text || loops != self.loops() {
-            let parsed = engine::parse_anchor(anchor).ok_or_else(|| format!("an anchor {anchor} unread"))?;
+        // (a state is taken whole or not at all, as a surface map's: ErSurfaceMap's follow_state())
+        let entering = if anchor != self.anchor_text || loops != self.loops() {
+            Some(engine::parse_anchor(anchor).ok_or_else(|| format!("an anchor {anchor} unread"))?)
+        } else {
+            None
+        };
+        self.drone.follow(state.get("drone").ok_or("no drone")?)?;
+        if let Some(parsed) = entering {
             let placing = self.enter_world(&fractal, parsed, loops, self.following);
             was = was.zip(placing).map(|(p, (offset, scale))| [0, 1, 2].map(|k| offset[k] + scale * p[k]));
         }
-        self.drone.follow(state.get("drone").ok_or("no drone")?)?;
         // A jump (the first state followed, one from a standing start, states lost or late, or a world that couldn't
         // be placed from the last: the drone more than JUMP_STEPS from where the last state had it): everything built
         // let go, built again round the pilot's drone. Placed wrong, what was built would be drawn where it isn't.
