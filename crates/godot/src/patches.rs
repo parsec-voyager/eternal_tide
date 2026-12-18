@@ -190,6 +190,25 @@ impl Patches {
         Patches { shader_code, ..Default::default() }
     }
 
+    /// The patches' shader, whole (0) or cut at its face's sides (1): made once
+    fn shader(&mut self, kind: usize) -> Gd<Shader> {
+        let code = &self.shader_code;
+        self.shaders[kind]
+            .get_or_insert_with(|| {
+                let mut shader = Shader::new_gd();
+                shader.set_code(&if kind == 1 { clipped(code) } else { code.clone() });
+                shader
+            })
+            .clone()
+    }
+
+    /// Its shaders made and compiled as the map loads (crate::warmed()), not in the tick its first patch is drawn
+    pub fn warm(&mut self) {
+        for kind in [0, 1] {
+            crate::warmed(&self.shader(kind));
+        }
+    }
+
     /// How far from the patch's point its cells are outlined, in cells: where a strip is the engine's OUTLINE_PX wide
     /// seen from a cell's distance (tick.rs's outline_within(), in the level's own cells: the same at every level)
     pub fn outlined_within(map: &Map) -> f64 {
@@ -465,14 +484,8 @@ impl Patches {
             let slot = used[kind];
             used[kind] += 1;
             if slot == self.slots[kind].len() {
-                let code = &self.shader_code;
-                let shader = self.shaders[kind].get_or_insert_with(|| {
-                    let mut shader = Shader::new_gd();
-                    shader.set_code(&if kind == 1 { clipped(code) } else { code.clone() });
-                    shader
-                });
                 let mut material = ShaderMaterial::new_gd();
-                material.set_shader(&*shader);
+                material.set_shader(&self.shader(kind));
                 let floor = map.colors.floor;
                 material.set_shader_parameter("floor_color", &crate::linear_uniform(floor));
                 let mut node = MeshInstance3D::new_alloc();

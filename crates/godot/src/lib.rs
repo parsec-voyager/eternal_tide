@@ -381,6 +381,12 @@ impl INode3D for ErSurfaceMap {
         self.shader = Some(shader);
         self.patches = patches::Patches::new(stenciled(&material_code(&looked_floor(patches::SHADER))));
         self.sub_patches = sub_patches::SubPatches::new(stenciled(&material_code(&looked_floor(sub_patches::SHADER))));
+        // (the floor's own shaders compiled now, the ones its map draws with)
+        if patches_on() && map.rule_floor.is_some() {
+            self.sub_patches.warm();
+        } else if patches_on() && !map.outlined.is_empty() {
+            self.patches.warm();
+        }
         self.drone = Drone::new(self.live.flight.as_ref().ok(), map.camera.unwrap_or([0.0, -3.0, 2.0]), 1.0);
         self.drone.set_host_clip_start(self.host_clip_start);
         self.plain.whole.node = Some(self.surface_node(&map));
@@ -626,6 +632,13 @@ impl ErSurfaceMap {
         godot_axes([d[0] / length, d[1] / length, d[2] / length])
     }
 
+}
+
+/// A shader compiled now: set on a material, which is when Godot compiles it. One first set in the tick its level was
+/// first drawn held that frame: the supertiles' two, 65 to 77 ms of the headset's tick at the start of a flight's first
+/// dive (the Darb sphere, 18 December 2026; 17 ms on the Mac).
+pub(crate) fn warmed(shader: &Gd<Shader>) {
+    ShaderMaterial::new_gd().set_shader(shader);
 }
 
 /// A tick's cost (s), part by part (ErSurfaceMap::tick_cost())

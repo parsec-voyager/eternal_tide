@@ -371,11 +371,10 @@ state 2", "+fps2"; asking for 72 again does nothing; `flight_report.py` names it
 of 14 December spent 343 of 562 s so, flown minutes after a 2.5 h headset battery: let it cool after a battery
 before handing it back. Running cooler is A1's.
 
-The first dive of a flight on a substitution map, one long frame as its levels are first drawn as supertiles: the
-supertiles' meshes made at first use (`sub_patches.rs`'s `mesh()`, a kind, mirroring, outlines and split each), all
-in the one tick: the floor's placing 65 to 77 ms of the headset's frame on the Darb sphere (72 to 103 ms the frame; 23
-ms on the Mac), every flight of 18 December. The yoyo's test lets its first round's long frames by. The way: the
-meshes' corners worked out ahead on a worker (or as the map loads), the tick only making the mesh of them.
+A tick of 57 ms back at the top of a yoyo's first round (`monkey_triangles_smooth` in the headset, 18 December,
+one flight of one; a frame of 80 ms): none of its timed parts over 2.2 ms (the flight's log, `worst.tick`), so the
+time is in the tick outside them, or in a part `tick_cost()` doesn't tell. Next: flown again a few times with the
+log, and the tick's untimed stretches timed if it comes back.
 
 ### [~] The frames behind a fast dive in the headset
 

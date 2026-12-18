@@ -409,14 +409,8 @@ impl SubPatches {
         if let Some(material) = self.materials.get(&(d, clipped)) {
             return material.clone();
         }
-        let code = &self.shader_code;
-        let shader = self.shaders[clipped as usize].get_or_insert_with(|| {
-            let mut shader = Shader::new_gd();
-            shader.set_code(&if clipped { code.clone() } else { unclipped(code) });
-            shader
-        });
         let mut made = ShaderMaterial::new_gd();
-        made.set_shader(&*shader);
+        made.set_shader(&self.shader(clipped));
         let floor = map.colors.floor;
         made.set_shader_parameter("floor_color", &crate::linear_uniform(floor));
         let mut table = PackedVector3Array::new();
@@ -432,9 +426,28 @@ impl SubPatches {
         made
     }
 
+    /// The supertiles' shader, cut at its faces' sides or not: made once
+    fn shader(&mut self, clipped: bool) -> Gd<Shader> {
+        let code = &self.shader_code;
+        self.shaders[clipped as usize]
+            .get_or_insert_with(|| {
+                let mut shader = Shader::new_gd();
+                shader.set_code(&if clipped { code.clone() } else { unclipped(code) });
+                shader
+            })
+            .clone()
+    }
+
     /// With the patches' material's code as the host draws it (lib.rs's material_code() of patches::SHADER)
     pub fn new(shader_code: String) -> SubPatches {
         SubPatches { shader_code, ..Default::default() }
+    }
+
+    /// Its shaders made and compiled as the map loads (crate::warmed()), not in the tick its first level is drawn
+    pub fn warm(&mut self) {
+        for clipped in [false, true] {
+            crate::warmed(&self.shader(clipped));
+        }
     }
 
     /// Level d's unit (map units a level unit) in a world of `levels` levels and that rho: kept a level
