@@ -28,13 +28,11 @@ The second round, 18 December (one reviewer, read-only: the regress list's tests
 `README.md`, `spec/maps-and-hosts.md`), each to check before fixing.
 Tests that can't fail at what they test:
 - `syphon_out` prints no verdict line: NO VERDICT always.
-- `fast_approach`: a trial with no horizon aims 180 degrees off, changes nothing and counts as held; 16 trials'
-  worst case is past its 300 s.
 - `xr_earth --near` (the quest list) has no failure but "not the Earth", and asks Google's tiles at every quest
   regress (billed); `xr_stereo` only reaches DONE (its picture is for `tools/stereo_pairs.gd`, which no runner
   calls), and its `level_shader()` now takes the depth-only shader.
 - `grown_view`'s "Plane cannot be normalized" warnings are counted by nobody (regress counts ERROR lines).
-- `xr_glide` passes with nothing laid; `sub_floor_flight` reads `levels_drawn()` (built records only: a floor
+- `xr_glide` (mended 18 December: to run in the headset); `sub_floor_flight` reads `levels_drawn()` (built records only: a floor
   drawn with no builds can read "no level drawn"); `xr_hud_stub` expects 0 redraws "at once" (a frame over 0.1 s
   fails it); `bindings_check` skips its switch, slider and scroll checks where the widget isn't found;
   `sphere_modes`, `sphere_tiles_check`, `sphere_frames_flight` near their time limits.
