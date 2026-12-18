@@ -114,6 +114,7 @@ impl ErSyphon {
         let handle = RenderingServer::singleton().texture_get_native_handle(texture.get_rid());
         match server.publish(handle) {
             Ok(gpu) => {
+                self.failed.clear();
                 self.frames += 1;
                 self.cpu_ms += 1000.0 * started.elapsed().as_secs_f64();
                 if let Some(gpu) = gpu {
@@ -420,10 +421,12 @@ mod mac {
             if texture as u64 != self.texture_handle {
                 // (a new render target: the window resized, the content scale changed)
                 self.texture = describe(texture as u64);
-                self.texture_handle = texture as u64;
+                // (its handle kept only once it's known to be a texture: kept before, the frame after skipped this
+                // check and sent a texture's messages to whatever it was)
                 if !self.texture.contains(" pixel format ") {
                     return Err(format!("the viewport's native handle isn't a Metal texture: {}", self.texture));
                 }
+                self.texture_handle = texture as u64;
             }
             // SAFETY: Metal's and Syphon's documented messages on Godot's main thread: the texture checked to be one
             // above (its class kept until it changes); the command buffer autoreleased in this pool, retained as
