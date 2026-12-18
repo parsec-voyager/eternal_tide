@@ -90,23 +90,21 @@ func frames(n: int) -> void:
 		await get_tree().process_frame
 
 
-## The map's own surface's node: of the meshes the map draws with a depth push (its two surfaces), the one pushed deepest
-func surface_node() -> MeshInstance3D:
-	var found: MeshInstance3D = null
-	var deepest := -1.0
-	for child in main.map.get_children():
-		if child is MeshInstance3D and child.material_override is ShaderMaterial:
-			var push = child.material_override.get_shader_parameter("push")
-			if push != null and float(push) > deepest:
-				deepest = float(push)
-				found = child
+## The map's own surfaces' nodes, the whole one and the near one, by their names (lib.rs's surface_node()s). (By the
+## deepest depth push it was always the whole one: the near one counted as design, so a near surface standing over
+## the design, what this test is for, was in the pictures with it and without alike: the review of 18 December 2026.)
+func surface_nodes() -> Array:
+	var found := []
+	for part in ["PlainWhole", "PlainNear"]:
+		var node: Node = main.map.find_child(part, false, false)
+		if node != null:
+			found.append(node)
 	return found
 
 
 ## The surface in the camera's layers or out of them
 func show_surface(shown: bool) -> void:
-	var node := surface_node()
-	if node:
+	for node in surface_nodes():
 		node.layers = 1 if shown else 0
 
 
@@ -131,9 +129,9 @@ func design(image: Image, without: Image) -> int:
 
 ## The levels (the design) in the camera's layers or out of them
 func show_levels(shown: bool) -> void:
-	var surface := surface_node()
+	var surfaces := surface_nodes()
 	for child in main.map.get_children():
-		if of_floor(child) and child != surface:
+		if of_floor(child) and not surfaces.has(child):
 			child.layers = 1 if shown else 0
 
 
