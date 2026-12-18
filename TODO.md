@@ -45,8 +45,6 @@ that kind); as verdict tests: `xr_clip`, `xr_panel`; out: `xr_hud_pictures` (sta
 `xr_floor`, `xr_input_mode`, `xr_whole`.
 The tools:
 - `quest_test.sh`'s `launch_args` removal and `quest_battery.sh`'s lines (mended 18 December) to see in the headset.
-- A test's or a replay's flight log in the headset prunes the oldest kept flight at 12 (`main.gd:476`): a battery
-  can drop one of the user's flights not yet pulled.
 - `tools/addon/` holds only a `__pycache__`;
   `record_reference_flights.py:8` names the old repo's folder.
 The docs (the README's mended 18 December): this file's `SPLIT_NEAR` (gone), "The floor's parts within the push between its levels" (now "by their
