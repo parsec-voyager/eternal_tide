@@ -18,7 +18,7 @@ drone_shift           | mac   | 120 | --map=res://maps/torus_strapwork.json
 fast_at_what_you_see  | mac   | 240 | --map=res://maps/torus_strapwork.json --thrusts=100
 fog_lens_clip         | mac   | 180 | --map=res://maps/torus_strapwork.json
 fog_match             | mac   | 400 | --map=res://maps/torus_strapwork.json
-frames_bend           | mac   | 240 | --map=res://maps/torus_strapwork.json
+frames_bend           | mac   | 240 | --map=res://maps/sphere_cube_sierpinski.sphere.json
 frames_far            | mac   | 120 | --map=res://maps/torus_strapwork.json
 frames_glide          | mac   | 200 | --map=res://maps/darb_torus_smooth_frames.json --speed=4
 grown_view            | mac   | 180 | --map=res://maps/torus_strapwork.json
@@ -26,7 +26,7 @@ nearest_part          | mac   | 300 | --map=res://maps/monkey_triangles_smooth.j
 piece_size_live       | mac   | 180 | @res=1280x720 --window --map=res://maps/darb_torus_smooth_frames.json
 sub_floor_flight      | mac   | 300 | --map=res://maps/darb_torus_frames.json
 surface_under_design  | mac   | 420 | @res=1280x720 --window --map=res://maps/knot_smooth.json --levels=12 --shots=@out
-xr_yoyo               | mac   | 200 | @res=1280x720 --window --map=res://maps/monkey_smooth.json --detail=70 --pieces-most=24 --far-arches
+xr_yoyo               | mac   | 200 | @res=1280x720 --window --map=res://maps/monkey_smooth.json --detail=70 --pieces-most=24 --frames-lod=14
 
 # The other map kinds
 earth_synthetic       | mac   | 300 | @res=1280x720 --window --map=res://maps/google_earth.earth.json --tiles=synthetic
@@ -44,7 +44,7 @@ xr_maps               | mac   | 700 | @res=1280x720 --window
 # The spectator, the HUD, the panel and the controls
 attribution_wrap      | mac   | 300 | @res=1280x720 --window --map=res://maps/google_earth.earth.json --tiles=/nowhere/a/long/path/to/tiles/that/are/not/there/for/the/attribution/line/to/run/past/the/window/edge/and/then/some/more/folders/deeper/still/so/that/it/wraps/onto/a/second/line/at/any/window/width/tileset.json
 bindings_check        | mac   | 120 | --map=res://maps/torus_strapwork.json
-hud_clock             | mac   | 120 | @res=1280x720 --window --map=res://maps/darb_torus_smooth_frames.json --quit-after
+hud_clock             | mac   | 120 | @res=1280x720 --window --map=res://maps/darb_torus_smooth_frames.json
 pad_by_axes           | mac   | 120 | --map=res://maps/torus_strapwork.json
 pad_switches          | mac   | 120 | --map=res://maps/torus_strapwork.json
 radio_panel           | radio | 120 | --map=res://maps/torus_strapwork.json

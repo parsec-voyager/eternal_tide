@@ -1,6 +1,6 @@
 #!/bin/zsh
 # regress.sh <out folder> <mac|quest> [name ...]: the verdict tests (tools/regress_tests.txt) run again, for what a
-# change broke away from the maps and tests the batteries fly. 66 of the 92 test scripts print PASS or FAIL, and the
+# change broke away from the maps and tests the batteries fly. 68 of the 94 test scripts print PASS or FAIL, and the
 # batteries ran 4 of them: a spectator following a pilot onto ico_triangles drew errors every frame for a day with
 # every battery passing (14 December 2026). Per test, its own profile (removed after) and folder; its verdict:
 #   PASS       a PASS printed and no FAIL
@@ -52,16 +52,23 @@ for line in $chosen; do
   progress_step $name
   dir=$out/$name
   rm -rf $dir; mkdir -p $dir/out
-  flight_args=(); godot_args=()
+  flight_args=(); godot_args=(); no_flight=
   for word in ${=args}; do
     [[ $word == @res=* ]] && { godot_args=(--resolution ${word#@res=}); continue }
     word=${word//@out/$dir/out}
     if [[ $word == *@flight:* ]]; then
       map=${word##*@flight:}
+      [[ -z $(flight_of $map) ]] && no_flight=$map
       word=${word%@flight:*}$(flight_of $map)
     fi
     flight_args+=($word)
   done
+  # (no recorded flight to replay: with an empty path the camera stood still and a test of what follows it passed
+  # by construction, spectator_order's: the review of 18 December 2026)
+  if [[ -n $no_flight ]]; then
+    say "regress $name: NO VERDICT (no recorded flight of $no_flight in flights/: tools/flights.sh pull), 0 s"
+    continue
+  fi
   profile=test_profile_regress_$name
   s=$SECONDS
   if [[ $where == mac ]]; then
