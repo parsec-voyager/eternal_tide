@@ -38,30 +38,20 @@ Bugs, the scripts:
   and pictures are under those names.
 
 Bugs, the host:
-- A substitution floor's tick that fails frees the whole build-free floor for a frame (`sub_patches.rs:625` clears
-  every cut's `used`, the `?`s return before; `lib.rs:870` goes on with nothing placed). Only a Stop that isn't Need.
 - A cells floor's cut tried every tick and found empty beside a triangle face's long side (`patches.rs:730`,
   `:321`): its `cuts > 0` stops every other level's early re-cut. To reproduce first.
 
 Bugs, the sphere, planet and the other map classes (the first five re-read by the reviewer, the rest as reported):
 - A planet's decoded tile with no free slot is dropped and decoded again (`planet.rs:320`; more than 306 tiles
   wanted at once: `planet_state()`'s needed says whether a view gets there).
-- A sphere's zoom is NaN with the camera under it (`sphere.rs:427`: the stats' text only).
-- The Syphon output's Metal texture check holds for the first frame alone (`syphon.rs:420`); its `failed` stays set
-  after frames publish again (`:124`).
 - A fractal's worker that panics leaves its level asked for good, the map never settled (`fractal.rs:237`): no
   guard, and its answer has no way to say a build failed (the planet's and the giants' workers have theirs since
   18 December).
-- A fractal's loop goes back and forth 64 times a frame where Max over Min Scale is under the loop's factor
-  (`fractal.rs:751-766`; the core's loop is guarded, `flight/src/drone.rs:203`): whether the panel can set such.
 - A Mandelbrot resolution under 20% is drawn at 20% (`mandelbrot.rs:1448` against `low_pass.rs:26`).
-- The Earth's Back to Start or a far `look_from` is measured as the view's motion (`earth.rs:1056`, `:1111` don't
-  call `forget_motion()`): detail left out for a second, perhaps.
 - A let-go drone over the Mandelbrot or the Earth: the module docs say it's still held over the floor, the code
   lets it through (`mandelbrot.rs:53` against `:816`, `earth.rs:15` against `:240`): which is meant.
-- A scene map's click has no reach (`scene.rs:676`: the other classes' ends at the clip end); its mesh cache drops
-  by a name's start (`:307`: map "a" drops "a.b"'s); a follower's packet with a good world and a bad drone
-  (`sphere.rs:1023`).
+- A scene map's click has no reach (`scene.rs:676`: the other classes' ends at the clip end): meant? A follower's
+  packet with a good world and a bad drone leaves the new world with the old pose (`sphere.rs:1023`).
 
 Each frame's work that needn't be, the headset first (to measure before and after):
 - A HUD mark nearer than the clip start is shown, redrawn (a new swapchain) and hidden every frame (`xr.gd:1008`,
