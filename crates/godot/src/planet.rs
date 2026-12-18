@@ -235,6 +235,10 @@ pub struct Planet {
     /// the last frame's update took (ms)
     pub missing: usize,
     pub failures: usize,
+    /// The tiles that couldn't be read (a pack missing, a picture that doesn't decode): not asked again, and not
+    /// waited for (the coarser tile over each is drawn there). Asked every frame they were in view till 18 December
+    /// 2026, both workers reading them again and the map never settled: the code review of 17 December
+    failed: HashSet<Key>,
     pub error: Option<String>,
     pub update_ms: f64,
 }
@@ -289,6 +293,7 @@ impl Planet {
             view: None,
             missing: 0,
             failures: 0,
+            failed: HashSet::new(),
             error: None,
             update_ms: 0.0,
         })
@@ -306,6 +311,7 @@ impl Planet {
                 Ok(pixels) => self.ready.push((key, pixels)),
                 Err(error) => {
                     self.failures += 1;
+                    self.failed.insert(key);
                     self.error.get_or_insert(error);
                 }
             }
@@ -340,6 +346,7 @@ impl Planet {
                     if !self.slots.has(key)
                         && !self.asked.contains(key)
                         && !waiting.contains(key)
+                        && !self.failed.contains(key)
                         && self.pyramid.grid.has(*key)
                     {
                         asks.tiles.push_back(*key);
@@ -349,7 +356,7 @@ impl Planet {
                 wake.notify_all();
             }
         }
-        self.missing = needed.iter().filter(|key| !self.slots.has(key)).count();
+        self.missing = needed.iter().filter(|key| !self.slots.has(key) && !self.failed.contains(key)).count();
         if self.slots.changed
             && let Some(image) = pages_image(&mut self.slots)
         {

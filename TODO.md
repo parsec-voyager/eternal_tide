@@ -53,9 +53,8 @@ Bugs, the host:
   after its first pass. A headset log's "chart asked about every face" line says.
 
 Bugs, the sphere, planet and the other map classes (the first five re-read by the reviewer, the rest as reported):
-- A planet tile that can't be read is asked again every frame for good (`planet.rs:303-311`, `:336`): one bad JPEG
-  or a missing pack, both workers decoding it while it's in view, the map never settled (no picture of it taken).
-  And a decoded tile with no free slot is dropped and decoded again (`:320`; more than 306 tiles wanted at once).
+- A planet's decoded tile with no free slot is dropped and decoded again (`planet.rs:320`; more than 306 tiles
+  wanted at once: `planet_state()`'s needed says whether a view gets there).
 - A sphere's zoom is NaN with the camera under it (`sphere.rs:427`: the stats' text only).
 - The Syphon output's Metal texture check holds for the first frame alone (`syphon.rs:420`); its `failed` stays set
   after frames publish again (`:124`).
