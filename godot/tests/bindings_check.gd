@@ -336,16 +336,33 @@ func run() -> void:
 	check("Quest: yaw through the deadzone and expo", near(out.get("yaw"), 0.5 * 0.375 + 0.5 * 0.375 ** 3), out)
 	out = quest.effects(controls, 0.5, func(id: String) -> bool: return id.begins_with("right_"))
 	check("Quest: the right stick taken (the panel's) flies nothing", not out.has("pitch") and not out.has("yaw") and out.has("scale"), out)
+	# A frame as xr.gd's and gamepad.gd's: the effects, then the switches (orbit's among them: it flies from the frame
+	# after its press)
+	var frame := func() -> Dictionary:
+		var flown: Dictionary = quest.effects(controls, 0.0, func(_id: String) -> bool: return false)
+		quest.switches(controls)
+		return flown
 	controls["right_stick"] = true
-	out = quest.effects(controls, 0.0, func(_id: String) -> bool: return false)
+	frame.call()
+	out = frame.call()
 	check("Quest: the right stick's click turns orbit on", near(out.get("orbit"), 1.0), out)
-	out = quest.effects(controls, 0.0, func(_id: String) -> bool: return false)
+	out = frame.call()
 	check("Quest: held, orbit stays on", near(out.get("orbit"), 1.0), out)
 	controls["right_stick"] = false
-	quest.effects(controls, 0.0, func(_id: String) -> bool: return false)
+	frame.call()
 	controls["right_stick"] = true
-	out = quest.effects(controls, 0.0, func(_id: String) -> bool: return false)
+	frame.call()
+	out = frame.call()
 	check("Quest: pressed again, orbit off", not out.has("orbit"), out)
+	# The panel open, as xr.gd has it: the effects worked out (and kept as they were), the bindings at rest, no
+	# switches. A stick clicked there switched orbit behind the panel (the code review of 17 December 2026)
+	controls["right_stick"] = false
+	frame.call()
+	controls["right_stick"] = true
+	quest.effects(controls, 0.0, func(_id: String) -> bool: return false)
+	quest.rest(controls)
+	out = frame.call()
+	check("Quest: clicked with the panel open, and still held as it shuts: orbit stays off", not out.has("orbit") and not quest.orbiting, out)
 	main.ui.change("app", "fly_with", was)
 	print("BINDINGS PASS" if wrong == 0 else "BINDINGS FAIL (%d)" % wrong)
 	get_tree().quit()
