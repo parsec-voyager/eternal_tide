@@ -17,6 +17,123 @@ opens it as a side panel that stays while scrolling (VS Code's Outline view show
 Before A1, the user's: everything here mended or decided. Each item says where it stands and what's left; how it
 got there is in the commits.
 
+### [ ] The code review of 17 December: its findings (two read-only reviewers, cut short; each to check before fixing)
+
+Not reached, to review still: the 94 tests' bodies (which can no longer fail), every tool, `TODO.md`, `README.md`
+and `spec/` against the code; the earth crate's `loader.rs`, `select()` and ground functions; the engine's
+`fractal.rs` in part; the core crate. (The earth, flight and core crates haven't changed since 4b63186.)
+
+Bugs, the scripts:
+- Head Moves Drone does nothing with a gamepad flying in the headset: `xr.gd` puts the head's move in the camera's
+  `extra` (priority -10), `gamepad.gd` (-9) then replaces it whole (`:372`, `:347`); the origin is still set back,
+  so leaning moves nothing. A radio isn't touched.
+- A gamepad's buttons pressed while a radio or the Quest controllers flew fire on the first frame it flies
+  (`gamepad.gd`'s `tapped`, filled in `_input` whatever the mode, cleared only in `inputs()`): the panel shuts, a
+  stale RB starts the throttle.
+- The Quest controllers' orbit switch flips while the panel is open (`xr.gd:493` calls `binds.effects()` with the
+  panel open; `bindings.gd` flips `orbiting` there). The gamepad's path rests the bindings first.
+- Send to Spectators and Follow a Pilot switched in one run: the old link's sockets are still open when the new one
+  binds (`main.gd:634-652`, `link.gd:125` unchecked, `:105` falls back): to run before believing.
+- `gamepad.gd:103` reads the test switch from the command line, not `Args.user()`: in a headset test with a radio
+  in, `radio_note()` writes `radio_panel.txt`.
+- The profile isn't written on quit: a change in the last half second is lost (`ui.gd:430`, `main.gd:180`).
+- Left from the map before: the Earth's sky material when the next map has no sky (`main.gd:333`), the lens of a
+  map with a rig when the next has none (`fly.gd:269`). A gamepad's throttle carried into a map chosen in the panel
+  (`gamepad.gd:344-356`), perhaps.
+- Map names keep ".sphere" and ".fractal" on their cards (`ui.gd:1691`, `main.gd:403`): the saved per-map settings
+  and pictures are under those names.
+
+Bugs, the host:
+- The giant windows' worker has no panic guard (`frames/giants.rs:135-212`; the floor's, the plain surface's and the
+  frames' builders have): a build that panics leaves `pending` set, no giant asked again in that map, nothing said.
+- A substitution floor's tick that fails frees the whole build-free floor for a frame (`sub_patches.rs:625` clears
+  every cut's `used`, the `?`s return before; `lib.rs:870` goes on with nothing placed). Only a Stop that isn't Need.
+- The cells floor's cut counters aren't reset when the tick returns early (`lib.rs:853`, `:1015`): the next tick's
+  early re-cuts off.
+- A cells floor's cut tried every tick and found empty beside a triangle face's long side (`patches.rs:730`,
+  `:321`): its `cuts > 0` stops every other level's early re-cut. To reproduce first.
+- `warmer.rs:97` prints through Godot from its own thread, with no panic guard: if that's refused the warmer dies
+  after its first pass. A headset log's "chart asked about every face" line says.
+
+Bugs, the sphere, planet and the other map classes (the first five re-read by the reviewer, the rest as reported):
+- A planet tile that can't be read is asked again every frame for good (`planet.rs:303-311`, `:336`): one bad JPEG
+  or a missing pack, both workers decoding it while it's in view, the map never settled (no picture of it taken).
+  And a decoded tile with no free slot is dropped and decoded again (`:320`; more than 306 tiles wanted at once).
+- The headset's auto resolution steps down twice where once was enough (`low_pass.rs:122-129`: the judged window
+  after a step is half the old share's frames; 66 frames a second of 72 drops 0.05 twice, then waits 3 s).
+- A sphere's zoom is NaN with the camera under it (`sphere.rs:427`: the stats' text only).
+- The Syphon output's Metal texture check holds for the first frame alone (`syphon.rs:420`); its `failed` stays set
+  after frames publish again (`:124`).
+- A planet's or a fractal's worker that panics leaves its tile or level asked for good, the map never settled
+  (`planet.rs:178`, `fractal.rs:237`): no guard, nothing said.
+- A fractal's loop goes back and forth 64 times a frame where Max over Min Scale is under the loop's factor
+  (`fractal.rs:751-766`; the core's loop is guarded, `flight/src/drone.rs:203`): whether the panel can set such.
+- A Mandelbrot resolution under 20% is drawn at 20% (`mandelbrot.rs:1448` against `low_pass.rs:26`).
+- The Earth's Back to Start or a far `look_from` is measured as the view's motion (`earth.rs:1056`, `:1111` don't
+  call `forget_motion()`): detail left out for a second, perhaps.
+- A let-go drone over the Mandelbrot or the Earth: the module docs say it's still held over the floor, the code
+  lets it through (`mandelbrot.rs:53` against `:816`, `earth.rs:15` against `:240`): which is meant.
+- A scene map's click has no reach (`scene.rs:676`: the other classes' ends at the clip end); its mesh cache drops
+  by a name's start (`:307`: map "a" drops "a.b"'s); a follower's packet with a good world and a bad drone
+  (`sphere.rs:1023`).
+
+Each frame's work that needn't be, the headset first (to measure before and after):
+- A HUD mark nearer than the clip start is shown, redrawn (a new swapchain) and hidden every frame (`xr.gd:1008`,
+  `:1017`, `:1150`); the velocity marker's viewport is drawn every frame (`xr.gd:308`: nothing stops it).
+- The headset's HUD rebuilds its ring's 96 points, its text and a hash of it all every frame to find it unchanged
+  (`xr.gd:972-1116`); Engine Stats' text is put together every frame though shown ten times a second
+  (`main.gd:759`); `Pads.connected()` some ten times a frame; the bindings' setting names built every frame
+  (`bindings.gd:46`, `:82`, `:89`); `ui.app()` two dictionaries a call.
+- The plain surfaces' 8 uniforms written every frame (`plain.rs:142`); a supertile level's two materials written
+  every frame and the clipped one made though never used (`sub_patches.rs:983`); a rung's faces cloned a level a
+  frame (`:979`); the rows texture through three copies (`:1183`); a clipped patch's two uniforms and a Vec
+  (`patches.rs:519`); a level's material fetched from its node every frame (`lib.rs:1178`); the stats' note
+  formatted every tick (`lib.rs:956`); some ten small Vecs and maps a tick.
+- The giants' levels walked three times a tick, 2,000 and more deep down (`frames/giants.rs`); crossing the
+  surface sets every chunk's mesh, which reads its instances back (`frames.rs:670`).
+
+- A sphere map: a planet's whole update every frame, changed or not (`planet.rs:300-352`: some 5 hash operations a
+  tile in view, both workers woken to an empty queue); the world's text formatted 3 to 5 times a frame
+  (`sphere.rs:710`, `:738`, `:806`, `:882`); `follow_frames()` a frame for an offset of zero (`:735`); 9 to 11
+  shader parameters a frame, the 4.6 KB rows among them unchanged (`:912-974`); the plan remade at a 0.6% change
+  of height, not PLAN_MOVE's 5% (`:803`), perhaps; every auto resolution step one frame at full resolution
+  (`sphere/passes.rs:206`).
+- The Earth: each arriving tile copied whole twice on the frame's thread (`earth.rs:579`, `:537`: some 1.4 MB);
+  `set_air()` twice a frame in the headset, six globals and three Vecs each (`:704`).
+- The fractal and the scene maps: a nearest-point search every frame for a horizon that may be off
+  (`fractal.rs:1289`, `scene.rs:755`); a selection's BVH rebuilt on the frame's thread at every change, Select
+  Nearest's every 0.1 s (`scene.rs:564`). The Mandelbrot: some 20 shader writes a frame, 12 unchanged (`:1243`).
+
+Left from the levels' depth pushes (the stencil orders them now), each a look to compare first:
+- The built bars are still cut shorter on a bent face to stand within the push's room, and rebuilt as the drone
+  sinks (`bars.rs`'s `push_room`, `cell_floor.rs:420`'s holds): the host could load its maps with the room off.
+  Likely the most to gain: fewer triangles, fewer rebuilds.
+- `PATCH_FLAT` (a level drawn without a build while it strays under 0.05% of the reach) was sized to the push's
+  step: looser, fewer levels wait on builds, so fewer pops where builds land late.
+- A substitution floor's near cuts held to the point below (`sub_patches.rs:1217-1236`, a `BelowAt` a cut a tick,
+  the engine's three roots kept): for a tilt of 0.1% of the height that can't come out in front now.
+- `PATCH_PIECE` 4096 may go higher; the levels' shader still has the plain surface's `push` (`lib.rs:161`);
+  `sub_patches.rs:725-746` works out `room` and `tight` and drops them.
+
+Tests and comments:
+- No tool or list runs: `earth_view`, `flight_trace`, `link_switch`, `mandelbrot_modes`, `piece_sizes`,
+  `spectator_cost`, `xr_axes`, `xr_clip`, `xr_eyes`, `xr_floor`, `xr_fov`, `xr_hud_pictures`, `xr_input_mode`,
+  `xr_whole`, `inside_view`, `replay_fly`, `xr_bind`, `xr_depth`, `xr_panel`: into the regress list or out.
+  `surface_glide.gd.uid` and `xr_hud_parts.gd.uid` have no script. `xr_yoyo` is in the list twice and in both
+  batteries.
+- `fog_match.gd` on `darb_torus_smooth_frames`: 28 pixels in 8 views show through the fog, the worst 206 off the
+  sky (4 of them at the map's own fog; 207 a view allowed, so it passes): whose they are (a frame's edge, or the
+  surface's depth pass's color where its lit pass lost the depth test) not looked at; `--out=` saves the pictures.
+- `surface_under_design.gd`'s `mark()` looks for the fog's line in the surface's first material, the depth pass
+  now: to run.
+- A scene map's mesh its map file doesn't name keeps its glTF material, unfogged (`scene.rs:497`).
+- Comments: "the headset's fog" (`sphere_pass.gdshaderinc:13`, `:32`, `:113`, `scene.rs:52`, `:92`,
+  `frames/solids.rs:130`, `xr.gd:30`); `sub_patches.rs:312` (`rank`'s gain is the depth way's); `sub_ground.rs`'s
+  `rings()` has `on_face_along()`'s doc; `rays.rs:169` (`first_facing`'s flag is its doc's opposite, `:220`);
+  `sphere.rs:61`, `:704`, `:732` (the frames moved in `process()`), `:35`; `low_pass.rs:127`; `sphere/globe.rs:1`;
+  `mandelbrot.rs:48`; `fractal.rs:652`, `:329`, `:1330`, `:178`; `scene.rs:9`, `:48`; `syphon.rs:47`; `mesh_data.rs:122`; `patches.rs:684` (of the reach, not the height),
+  `:168`; `gamepad.gd:86`; `main.gd:226`'s second `show_fog()`.
+
 ### [~] Build-free floor: cells maps
 
 A cells map's levels drawn with no builds (11 December, the Godot host: `crates/engine/src/ground.rs`,
@@ -72,7 +189,8 @@ Left:
   reach 1.4 to 2.4 sights from the foot as it grows, the cut's box 1.25: what one covers and the other doesn't
   changes in a frame (some 4 to 7% of the picture with every level a hue of its own). The box grown to match is
   some 6 times a cut's polygons; the coarse patches cut to the same box would end every coarse level at 1.25 sights:
-  a look change, the user's to choose. The same where a coarse patch grows by a ring of its cells (its radius, whole
+  a look change, THE USER'S GO 17 December ("do the coarse patch edges fix when the time comes"): next after the
+  code review's findings. The same where a coarse patch grows by a ring of its cells (its radius, whole
   cells): the smooth knot's slow dive at loops 20 to 24, 7 to 9% of the picture (17 December, 3 of 10 dives).
 
 ### [~] Build-free floor: substitution maps (option B)
@@ -214,6 +332,13 @@ flights show them, in this order:
 - The cells floor's levels drawn from the nearest out, as the substitution floor's are (5849da8: the Penrose
   monkey's held slow moment 12.4 to 10.8 ms of GPU): the smooth monkey first, measured held as that was
   (`tests/xr_gpu.gd` at a replayed moment, `--replay-hold`).
+- The stencil floor's price at the Penrose monkey's slow seconds (17 December, the user's choice, kept: their other
+  flights' frame rates the same): 11.5 ms of GPU a frame against 10.8 with the levels pushed apart in depth, 68
+  frames a second against 71 at the held moment, 65.9 against 67.8 over the flight's busiest minute (a level that
+  reads and writes the stencil is filled in and refused pixel by pixel, where the GPU's coarse depth test dropped a
+  hidden level's parts whole). Not yet tried: the levels' fog worked out at their corners (the fog is 0.6 ms there);
+  the surface's depth pass drawn first of the solid things, not last (`surface_node()`'s 127), so frames behind the
+  floor are dropped before they're lit.
 - The Penrose monkey's GPU at its slow seconds, 13 to 15 ms: its near cuts 1.6 ms; the floor's look (matcap) a
   corner, not a fragment, ~1 ms before 72b406b (changes the shading a little: the user's eye first); Piece Size
   coarser in the headset (the user's call).
@@ -322,60 +447,19 @@ pilot's.
 
 Frames maps are bound by the GPU in the headset (Detail at 70% there to hold 72 frames a second).
 
-### [~] The floor's levels a tenth as far apart in depth
+### [ ] The floor's parts by their distance from the eye (A1's 4b: a pushed lens's millions of triangles)
 
-The floor's levels a tenth as far apart in depth (7 December, the user's trial: "ill see how i like it"): a
-frame's sunk foot shows through the floor less (the plain surface 2% of its distance back, where it was 0.6% for
-every level drawn). Waiting on the user's flights: do they like it, and do far lines flicker in the headset
-(levels 0.06% apart are told apart to some 600 drone meters there)? If the feet still show: frames drawn from
-their ground up from outside too, which is exact; a floor of one layer (the design painted in the surface's
-shader) is the experiment offered beyond that.
-
-### [ ] The floor's parts within the push between its levels (A1's 4b: a pushed lens's millions of triangles)
-
-What's left of the smooth monkey's floor flashes (17 December, after the near cuts' rules were made one: one rule
-for both floors at the top of `sub_patches.rs`, a margin at each hand-over, the recut budget, and a cut no longer
-made again almost every frame). The floor's levels are told apart only by their push in depth, 0.06% of the
-distance a level since the trial of 7 December ("a tenth as far apart"), and every level is flat parts over a curved
-surface: a part sags off it by curve x part^2 / 8. A coarse patch's parts are up to PATCH_PIECE (1024) of the
-drone's heights across: on the smooth monkey at loop 26 (the surface's curve some 1.5e7 heights) that's 0.009 of a
-height, 15 times the push between two levels there. So wherever a level's parts change (a patch split finer as the
-dive comes down, a near cut made again, a build swapped for a cut) the depth there moves by several levels' push,
-and in a hollow a coarser level comes out over finer ones for a frame (with every level a hue of its own,
-`--id-levels`: a whole region another level's color, then back). Measured: the patches' parts 16 times smaller
-(PATCH_PIECE 64), 9 of 10 dives clean (7 of 10 before), but 1.25 million patch triangles for 0.31: too dear in the
-headset. Two ways:
-- Each part by its distance from the eye and the bend (below): fine near the drone only. Tried twice, reverted for
-  pops on the flat plane (below): start there.
-- The floor's levels not told apart by depth at all: drawn finest first, each marking the pixels it covers (the
-  stencil), a coarser one drawn only where none finer is; the plain surface, pushed back 2% as now, keeps what's
-  behind a hill hidden. The sag no longer matters, nor the parts' size, and the pushes are 0 (the frames' feet on the
-  floor exactly: the "tenth as far apart" item's question).
-  The default since 17 December (the user's decision; `--depth-floor` the old drawing, a test's, till they've flown
-  this one: in the headset a line in user://launch_args). Godot reads the stencil only in a material that writes no
-  depth (it draws those after every solid thing, lowest render_priority first: a probe, the Mac's renderer and the
-  headset's alike, solid things still meeting the floor by depth); the Mac's screen fog is taken before those, so the
-  Mac's fog is the headset's now, each material's own. The Mac: the floor's picture the built one's (3% of pixels
-  apart, all thin lines; 0.1% by 2x2 blocks); the slow floor dives 8 times a map: the smooth knot, the smooth Darb
-  torus and the Penrose plane none over 2% of the picture, the smooth monkey 2 of 8 (3% and 9% at loop 23, a coarse
-  patch's edge: the cells item's hand-over, its look), the Penrose monkey 1 of 8 (4%, the floor dark for three frames
-  at loop 28 as a giant window came in, the levels unchanged: the outline switch's family).
-  Its price in the headset, found after the decision (taken on the fast dive's 57.7 frames a second against 59.0):
-  at the user's Penrose monkey flight's held slow moment (`tests/xr_gpu.gd`) 12.3 ms of GPU a frame against 10.8 by
-  depth, 63 frames a second against 71. Pushed apart in depth and drawn nearest first, a coarser level's hidden parts
-  are dropped by the GPU's coarse depth test before they're filled in; a level that reads and writes the stencil is
-  filled in and refused pixel by pixel (the levels writing depth as well, tried: 12.2, and Godot reads the stencil
-  only in the pass where that needs blending on). Trimmed to 11.5 ms, 68 a second: the plain surface drawn twice
-  (its depth alone first, its look after the levels where none is: 0.6 ms) and the floor's parts 4 times as far
-  across (0.3 ms: `piece_times()`), the pictures the same pixel for pixel at seven held moments of three flights. The
-  flights' busiest 60 s followed again, once each way: the Penrose monkey 65.9 against 67.8 (22 of 57 s under 65
-  against 14), the smooth Darb torus 71.4 against 71.5, the smooth monkey 71.2 against 71.3. The 32 heights a second
-  dive on the Penrose monkey, twice each way: 60.9 and 60.7 against 58.9 and 59.7 (fewer triangles: quicker where
-  the dive isn't bound by filling in). The slow floor dives in the headset: no errors, none of the stencil's.
-  Left: the user's flight and their word on the price; then the old drawing's switch and the pushes' code
-  (`push_share`, `POSITION.z /= 1.0 + push`, `floor_pushes()`, `--share`) gone, the screen's fog pass
-  (`fog.gdshader`) with them, the tests that read pushes rewritten (`xr_far_floor.gd`, `xr_stereo.gd`), and the
-  "tenth as far apart" item closed.
+A patch level's bars are cut into parts by the nearest the view draws (the drone's height, or the clip start pushed
+out), every cell alike: the cells far from the foot cut as finely as the one under it. The user's smooth knot flight
+of 12 December with lens clip pushed out (clip start 460,000 units): the coarse patches (cells of a million to 170
+million units, 12 cells out) were cut up to 256 ways, 5 million triangles (the map's usual 0.3 to 0.5). Each cell's
+parts by its own distance from the eye, as the near cuts already are.
+Open again since 17 December: the floor's levels are ordered by the stencil now, not pushed apart in depth (the
+user's choice; `util.rs`'s `stenciled()`), so a part's sag off a curved surface (curve x part^2 / 8) no longer has to
+stay within a level's push: only within the plain surface's 2% of the distance behind, and what the eye sees of a
+chord. Both earlier tries (below) were reverted for what that sag did in depth; the parts are 4 times as far across
+already (`PATCH_PIECE` 4096). Test any next try with the floor test on the flat plane and the loops test on the
+triangles monkey, several runs each, before anything else.
 Also seen: a dive down near a corner of faces (9 faces near, 1 run in 10) flashed at loops 17 to 25 where its
 levels didn't change at all (the coarse levels' builds swapped, same size): look again once the above is done.
 
@@ -394,13 +478,6 @@ Then 5b46d66 (by distance and bend; the pushed-lens knot 6.7 to 1.0 million patc
 each, 6.6/1.0/3.7% against 1.1/1.1/1.3%. Flat, so not the bend: cells drawn whole past 2 change what's drawn some
 other way (their depth against the near cuts' or the coarser levels'?). Test any next try with the floor test on
 the plane and the loops test on the triangles monkey, several runs each, before anything else.
-
-A patch level's bars are cut into parts by the nearest the view draws (the drone's height, or the clip start pushed
-out), every cell alike: the cells far from the foot cut as finely as the one under it. The user's smooth knot flight
-of 12 December with lens clip pushed out (clip start 460,000 units): even with the parts going by the clip start, the
-coarse patches (cells of a million to 170 million units, 12 cells out) were cut up to 256 ways, 5 million triangles
-(the map's usual 0.3 to 0.5). Each cell's parts by its own distance from the eye, as the near cuts already are: the
-floor's side of step 4's detail by size on the screen.
 
 Tried 15 December (b33089a, reverted): every cell past 2 cells from the lattice point drawn whole: the pushed-lens
 knot's patch triangles 6.7 to 1.0 million, the held pictures the same, but the loops test on the triangles monkey
@@ -623,6 +700,22 @@ sideways from it. Rungs inside a cell (3^-k) would mend it.
 ## 11. Later ideas
 
 ### [ ] Faces of five or more sides taken as they are (today a build script cuts them into triangles)
+
+### [ ] The floor's levels with no surface under them have no depth
+
+The levels write no depth since 17 December (the stencil orders them); the map's own surface's depth pass is all
+that hides a hill's far side or a body's back. Where neither surface is drawn (`plain.rs`: a smooth map's first 0.4 to
+1 s, before the first whole build; a dive faster than its builds, scaled past a float's range), the far bars are
+drawn among the near ones by level, not by distance. Not seen in a flight or a test yet (the review of 17 December
+read it from the code): look at a smooth map's first second, and if it shows, hold the levels till a surface is.
+
+### [ ] A fractal map's pieces black where the fog has taken all their light
+
+`tests/fog_match.gd` on `sierpinski.fractal` (17 December): with the fog brought in 100 times or more, the pieces
+whose own light is all gone are drawn black, not the sky's color (the Mac's renderer and the headset's alike; the
+surface and sphere maps pass). Not in flight: a fractal draws nothing past the fog's reach, where 0.2% of a piece's
+light is left, and at the map's own fog the picture is the screen fog's to 0.01 a channel. Its shader's alone
+(`fractal.rs`): the cause not found yet (a color or normal not a number where the tint is 0?).
 
 ### [ ] Cosmetics, if seen
 
