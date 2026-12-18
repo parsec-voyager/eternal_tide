@@ -3,12 +3,15 @@ extends Node
 ## --test=res://tests/spectator_order.gd --profile=<a test's own>, in a window): a node added after the map, as the
 ## maps' own frames are, sees the camera each frame; another, run last (main.gd's priority), sees what the frame
 ## drew from. The chase view's camera turns off the drone's, so a map reading the drone's would differ from the
-## drawn one. ORDER PASS if every frame's two agree and the chase view differed from the drone's camera.
+## drawn one. ORDER PASS if every frame's two agree, the chase view differed from the drone's camera (the stand-in
+## body's turn: spectator.gd) and the drone turned over the frames (a replay that flew: with none the camera stands
+## still and the two agree whatever reads it; neither was held till the review of 18 December 2026).
 
 var main: Node
 var seen := Basis.IDENTITY
 var worst := 0.0
 var apart := 0.0
+var turned := 0.0
 var frames := 0
 
 
@@ -34,8 +37,15 @@ func _ready() -> void:
 
 
 func compare(read: Basis, drawn: Basis) -> void:
+	if main.spectating == null:
+		return
+	var drone: Basis = main.spectating.body.global_transform.basis.orthonormalized()
+	if frames == 0:
+		seen = drone
 	frames += 1
 	worst = maxf(worst, (read.inverse() * drawn).get_rotation_quaternion().get_angle())
+	apart = maxf(apart, (drone.inverse() * drawn.orthonormalized()).get_rotation_quaternion().get_angle())
+	turned = maxf(turned, (seen.inverse() * drone).get_rotation_quaternion().get_angle())
 
 
 func run() -> void:
@@ -50,7 +60,7 @@ func run() -> void:
 	last.process_priority = 20
 	main.add_child(last)
 	await get_tree().create_timer(3.0).timeout
-	print("ORDER %d frames, the most a map's read of the camera was off the drawn: %.6f deg" % [frames, rad_to_deg(worst)])
-	var passed: bool = frames > 60 and worst < 1e-4 and main.spectating != null and main.spectating.view == "chase"
+	print("ORDER %d frames, the most a map's read of the camera was off the drawn: %.6f deg; the chase view up to %.2f deg off the drone's, the drone turned %.2f deg" % [frames, rad_to_deg(worst), rad_to_deg(apart), rad_to_deg(turned)])
+	var passed: bool = frames > 60 and worst < 1e-4 and main.spectating != null and main.spectating.view == "chase" and apart > deg_to_rad(1.0) and turned > deg_to_rad(1.0)
 	print("ORDER PASS" if passed else "ORDER FAIL")
 	get_tree().quit()
