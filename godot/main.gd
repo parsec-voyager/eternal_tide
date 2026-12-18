@@ -330,6 +330,8 @@ func load_map(path: String) -> void:
 		earth_sky.queue_free()
 		earth_sky = null
 	if sky.is_empty():
+		# (the map before's sky let go: kept, each frame went on setting a material nothing draws)
+		sky_material = null
 		environment.background_mode = Environment.BG_COLOR
 		environment.background_color = map.background() if map.has_method("background") else SKY
 	else:

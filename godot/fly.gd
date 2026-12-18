@@ -27,6 +27,8 @@ var map
 @export var speed := 1.0
 @export var turn := 0.003
 var autopilot := 0.0
+## The camera's own lens (its aspect kept, its field of view), as the scene has it: a map with no rig's (view())
+var own_lens := [Camera3D.KEEP_HEIGHT, 75.0]
 ## The autopilot's view (degrees under the horizon) and how fast it dives (heights a second; it glides along the view
 ## half that)
 var look := 51.3
@@ -97,6 +99,7 @@ var replay_fly := -1.0
 
 
 func _ready() -> void:
+	own_lens = [keep_aspect, fov]
 	for argument in Args.user():
 		if argument.begins_with("--autopilot"):
 			autopilot = float(argument.trim_prefix("--autopilot=")) if "=" in argument else 20.0
@@ -269,6 +272,10 @@ func view(render_scale: float) -> void:
 	if map.has_method("fov") and map.fov() > 0.0:
 		keep_aspect = Camera3D.KEEP_WIDTH
 		fov = map.fov()
+	else:
+		# (a map with no rig: the camera's own lens, not the map before's)
+		keep_aspect = own_lens[0]
+		fov = own_lens[1]
 
 
 func _process(delta: float) -> void:

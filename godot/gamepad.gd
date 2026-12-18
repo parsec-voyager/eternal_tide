@@ -100,9 +100,9 @@ func start(owner_main) -> void:
 	# After xr.gd's controls (-10: it clears the effects while the Quest controllers don't fly), before fly.gd reads them
 	process_priority = -9
 	binds = Bindings.new(main, "pad_", CONTROLS)
-	for argument in OS.get_cmdline_user_args():
-		if argument.begins_with("--test="):
-			testing = true
+	# (main.gd's, read from the headset's launch file too: the command line alone left a headset's test writing
+	# radio_panel.txt with a radio in. The code review of 17 December 2026)
+	testing = main.testing
 
 
 ## The pad that flies: the first Godot knows as a gamepad (a radio connected too is a joystick it doesn't), else the
