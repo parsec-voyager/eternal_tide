@@ -34,7 +34,8 @@ pkill -f "record-state=$out/flight.jsonl" 2>/dev/null
 wait 2>/dev/null
 grep -E "^LINK|^link:|ERROR" $out/spectator/log.txt | tail -12
 grep -E "^link:" $out/pilot/log.txt | head -4
-[[ -f $out/spectator/errors.txt ]] && grep -E "^(ERROR|SCRIPT ERROR)" $out/spectator/errors.txt | sort | uniq -c | head -5
+# (the spectator's errors, which godot_test.sh puts at its log's end: an errors.txt it had deleted was read here)
+grep -E "^(ERROR|SCRIPT ERROR)" $out/spectator/log.txt | sort | uniq -c | head -5
 # The spectator's last state among the pilot's last 60 (a second's)
 last=$(head -1 $out/spectator/last_state.txt 2>/dev/null)
 if [[ -n $last ]] && tail -60 $out/flight.jsonl | grep -qF -- "$last"; then

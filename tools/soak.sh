@@ -51,4 +51,7 @@ held=$(print -r -- $report | grep -m1 'held (first quarter')
 yoyo=$(grep -m1 -oE 'YOYO (PASS|FAIL)[^"]*' $log)
 verdict=PASS
 [[ $held == *GROWING* || -z $held ]] && verdict=FAIL
+# (the yoyo's long frames fail it too, as the header says: its verdict was printed and not judged, the review of 18
+# December 2026)
+[[ $yoyo == "YOYO FAIL"* ]] && verdict=FAIL
 print -r -- "soak $map $minutes min ($where): SOAK $verdict |${held#*:} | ${yoyo:-no yoyo verdict}"
