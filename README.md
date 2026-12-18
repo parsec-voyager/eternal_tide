@@ -48,21 +48,23 @@ scale (its floors and frames at every level), worked out as flat arrays for the 
 - **Numbers:** exact numbers and their way back to floats (`numbers`): the tilings' rings Z[zeta8] and Z[zeta10],
   Q(sqrt 5) and the golden ratio's powers, exact points, and correctly rounded quotients of whole numbers of any size.
 
-Not here yet: the sphere maps' charts, and the builds the add-on still makes in Python.
+Not here yet: the builds the add-on still makes in Python.
 
 ## Layout
 
 - `spec/`: what the core does, as math. The implementations are written from this.
 - `vectors/`: golden test vectors recorded from the add-on's current behavior ([spec/vectors.md](spec/vectors.md));
   `vectors/engine/` holds the engine's, which must match to the bit.
-- `crates/core`: physics, rates and flight features. `crates/engine`: the endless-map engine. Neither knows of any
-  host. `crates/python`: the binding Blender loads (`eternal_return_core._native`). `crates/godot`: the Godot
-  extension (the maps' nodes, the drone, the HUD's data, the settings panel's settings).
+- `crates/core`: physics, rates and flight features. `crates/engine`: the endless-map engine. `crates/flight`: the
+  flight's front end the hosts share. `crates/earth`: the Earth map's tiles. None knows of any host.
+  `crates/python`: the binding Blender loads (`eternal_return_core._native`). `crates/godot`: the Godot extension
+  (the maps' nodes, the drone, the HUD's data, the settings panel's settings).
 - `godot/`: the Godot project (main scene, fly script, HUD, fog, settings panel, its tests; maps exported into
   `godot/maps/` by the add-on's tools).
 - `python/`: the pure-Python reference implementation and the vector tests. It's the readable spec in code, and the
   fallback when no compiled wheel is available.
-- `tools/`: scripts that record the vectors by driving the add-on in headless Blender.
+- `tools/`: scripts that record the vectors by driving the add-on in headless Blender, and the Godot game's test
+  runners (`regress.sh`, the batteries, the headset's).
 
 ## Tests
 
@@ -75,8 +77,9 @@ python3 -I python/tests/test_engine.py      (needs the compiled module)
 ## Wheels
 
 GitHub Actions ([.github/workflows/wheels.yml](.github/workflows/wheels.yml)) builds and tests an abi3 wheel on
-every platform Blender 5.2 ships for: macos-arm64, windows-x64, windows-arm64 and linux-x64 (manylinux_2_28). Each
-run keeps the wheels as artifacts, and a `v*` tag publishes them as a release.
+Blender 5.2's platforms windows-x64, windows-arm64 and linux-x64 (manylinux_2_28). Each run keeps the wheels as
+artifacts, and a `v*` tag publishes them as a release. The Mac's wheel (macos-arm64) is built and tested on a Mac by
+`tools/mac_wheel.sh`, which attaches it to that release.
 
 ## License
 
