@@ -76,6 +76,7 @@ var max_rate := 9.3
 var expo := 0.5
 var deadzone := 0.1
 var through := 0
+var unaimed := 0
 var trials := 0
 
 
@@ -136,8 +137,8 @@ func run() -> void:
 	var problems := errors.found.duplicate()
 	for problem in problems:
 		print("APPROACH error: %s" % problem)
-	var passed := through == 0 and problems.is_empty()
-	print("APPROACH %s: %d of %d trials through, %d errors" % ["PASS" if passed else "FAIL", through, trials, problems.size()])
+	var passed := through == 0 and unaimed == 0 and problems.is_empty()
+	print("APPROACH %s: %d of %d trials through, %d never aimed, %d errors" % ["PASS" if passed else "FAIL", through, trials, unaimed, problems.size()])
 	get_tree().quit(0 if passed else 1)
 
 
@@ -272,6 +273,11 @@ func trial(mesh: Variant, start: String, fps: float, thrust: float) -> void:
 			await wait_frames(1)
 	var aimed: Array = await aim()
 	var sign: float = aimed[0]
+	# (a trial that never aimed at anything, no target to head for, flew at nothing and counted as held: the review of
+	# 18 December 2026)
+	if aimed[1] > 90.0:
+		unaimed += 1
+		print("APPROACH not aimed: %s start, %d fps, thrust %s: %.0f deg off, nothing to head for" % [start, fps, thrust, aimed[1]])
 	var t0 := target()
 	var k0: float = t0.length() / map.drone_scale()
 	var start_scale: float = map.drone_scale()

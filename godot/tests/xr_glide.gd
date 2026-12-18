@@ -57,4 +57,4 @@ func run() -> void:
 			laid = maxf(laid, float(level.get("laid_off", 0.0)))
 			lines.append("L%d: %s" % [level["level"], level["details"]])
 	print("XR GLIDE %s: the whole levels' detail chosen about a point %.1f cells from the drone at most; pieces by level of detail (posts, beams): %s" % [
-		"PASS" if laid <= LAID else "FAIL", laid, "; ".join(lines)])
+		"PASS" if laid <= LAID and not lines.is_empty() else "FAIL", laid, "; ".join(lines) if not lines.is_empty() else "NO whole level shown: nothing judged"])
