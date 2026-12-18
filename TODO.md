@@ -17,11 +17,63 @@ opens it as a side panel that stays while scrolling (VS Code's Outline view show
 Before A1, the user's: everything here mended or decided. Each item says where it stands and what's left; how it
 got there is in the commits.
 
-### [ ] The code review of 17 December: its findings (two read-only reviewers, cut short; each to check before fixing)
+### [ ] The code reviews of 17 and 18 December: their findings (read-only reviewers; each to check before fixing)
 
-Not reached, to review still: the 94 tests' bodies (which can no longer fail), every tool, `TODO.md`, `README.md`
-and `spec/` against the code; the earth crate's `loader.rs`, `select()` and ground functions; the engine's
-`fractal.rs` in part; the core crate. (The earth, flight and core crates haven't changed since 4b63186.)
+Not reached, to review still: the earth crate's `loader.rs`, `select()` and ground functions; the engine's
+`fractal.rs` in part; the core crate (the earth, flight and core crates haven't changed since 4b63186); the bodies
+of the tests no list runs; the Python tools' logic (`png_diff`, `gpu_segments`, `earth_rim`, `record_*`); the math
+of `spec/features.md`, `physics.md` and `rates.md` against the code.
+
+The second round, 18 December (one reviewer, read-only: the regress list's tests in full, the runners, `TODO.md`,
+`README.md`, `spec/maps-and-hosts.md`), each to check before fixing.
+Tests that can't fail at what they test:
+- `--far-arches` (the Mac's `xr_yoyo` line of `regress_tests.txt`) is read by nothing: it flies with Plainer Far
+  Arches off. `xr_yoyo.gd:72-86` gives up a dive or a climb after 2000 frames in silence and prints the depth
+  aimed at, not the one reached: a dive that never got down passes.
+- `frames_bend` on the list's map (`torus_strapwork`) judges nothing: its failure counts only for an `ErSphere`
+  (`frames_bend.gd:54`).
+- `spectator_order` never uses `apart` and `seen` (its doc: the chase view must differ from the drone's camera);
+  with no flight file `regress.sh`'s `flight_of` passes an empty `--replay-state=`, the camera stays still and the
+  test passes by construction. `flight_of` takes the newest of the Mac's and the headset's flights: two runs can
+  replay different ones.
+- `syphon_out` prints no verdict line: NO VERDICT always.
+- `surface_under_design`: `surface_node()` takes the deepest `push` (always PlainWhole), so PlainNear counts as
+  design: a near surface over the design, the failure it's for, is in both pictures alike. By the nodes' names
+  instead (as `xr_gpu.gd:110`).
+- `fast_approach`: a trial with no horizon aims 180 degrees off, changes nothing and counts as held; 16 trials'
+  worst case is past its 300 s.
+- `xr_earth --near` (the quest list) has no failure but "not the Earth", and asks Google's tiles at every quest
+  regress (billed); `xr_stereo` only reaches DONE (its picture is for `tools/stereo_pairs.gd`, which no runner
+  calls), and its `level_shader()` now takes the depth-only shader.
+- `grown_view`'s "Plane cannot be normalized" warnings are counted by nobody (regress counts ERROR lines).
+- `xr_glide` passes with nothing laid; `sub_floor_flight` reads `levels_drawn()` (built records only: a floor
+  drawn with no builds can read "no level drawn"); `xr_hud_stub` expects 0 redraws "at once" (a frame over 0.1 s
+  fails it); `bindings_check` skips its switch, slider and scroll checks where the widget isn't found;
+  `sphere_modes`, `sphere_tiles_check`, `sphere_frames_flight` near their time limits; `--quit-after` on
+  `hud_clock` read by nothing.
+The tests no list runs, the reviewer's sorting: into regress: `link_switch` (a SceneTree script: regress needs
+that kind); as verdict tests: `xr_clip`, `xr_panel`; out: `xr_hud_pictures` (stale), `xr_specks`, `xr_fov`,
+`xr_eyes`, `flight_trace`, `inside_view`; by hand, kept: `dive_cost`, `earth_view` (billed), `mandelbrot_dive`,
+`mandelbrot_modes`, `piece_sizes`, `spectator_cost`, `replay_fly`, `shots`, `xr_axes`, `xr_bind`, `xr_depth`,
+`xr_floor`, `xr_input_mode`, `xr_whole`.
+The tools:
+- `mac_battery.sh`: `line` isn't reset a test: a fast or faster run with no FLAT line prints the test before's
+  (even its "FAST PASS"); `loops` and `floor` lines are built from counts, so a run that never started reads as a
+  clean one; `GODOT_TEST STUCK` isn't looked for. `quest_battery.sh` the same (fastpic, loops).
+- `mac_wheel.sh`: the tests' output is piped to `tail -1` with no pipefail: a wheel that fails its tests is still
+  attached to the release.
+- `soak.sh` passes with a "YOYO FAIL"; `link_check.sh:37` reads an `errors.txt` that `godot_test.sh` has deleted.
+- `quest_test.sh`: `files/launch_args` stays in the headset if the app never started, and the plain restart at the
+  end then runs the test again with nobody watching.
+- A test's or a replay's flight log in the headset prunes the oldest kept flight at 12 (`main.gd:476`): a battery
+  can drop one of the user's flights not yet pulled.
+- `regress.sh:3`'s counts (66 of 92: now 68 of 94); `tools/addon/` holds only a `__pycache__`;
+  `record_reference_flights.py:8` names the old repo's folder.
+The docs: `README.md:77` (the Mac wheel isn't built by GitHub Actions: `tools/mac_wheel.sh`), `:51` ("Not here
+yet: the sphere maps' charts": they are), `:58-65` (no `crates/flight`, `crates/earth`; `tools/` is the runners
+too); this file's `SPLIT_NEAR` (gone), "The floor's parts within the push between its levels" (now "by their
+distance from the eye"), no section 2, 9 `worktree-agent-*` branches left of "Old agent worktrees cleared out";
+`spec/substitution-in-godot.md:474` (`layout.json`: no such vector file), `:731` (`darb_mesh.py`: in neither repo).
 
 Bugs, the scripts:
 - Fixed 18 December, to check in the headset at the next unlock (Mac: `bindings_check.gd`, the regress tests): Head
