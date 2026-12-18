@@ -69,9 +69,7 @@ The tools:
   can drop one of the user's flights not yet pulled.
 - `regress.sh:3`'s counts (66 of 92: now 68 of 94); `tools/addon/` holds only a `__pycache__`;
   `record_reference_flights.py:8` names the old repo's folder.
-The docs: `README.md:77` (the Mac wheel isn't built by GitHub Actions: `tools/mac_wheel.sh`), `:51` ("Not here
-yet: the sphere maps' charts": they are), `:58-65` (no `crates/flight`, `crates/earth`; `tools/` is the runners
-too); this file's `SPLIT_NEAR` (gone), "The floor's parts within the push between its levels" (now "by their
+The docs (the README's mended 18 December): this file's `SPLIT_NEAR` (gone), "The floor's parts within the push between its levels" (now "by their
 distance from the eye"), no section 2, 9 `worktree-agent-*` branches left of "Old agent worktrees cleared out";
 `spec/substitution-in-godot.md:474` (`layout.json`: no such vector file), `:731` (`darb_mesh.py`: in neither repo).
 
