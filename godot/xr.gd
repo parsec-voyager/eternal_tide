@@ -558,6 +558,8 @@ func _process(delta: float) -> void:
 			trigger_was[side] = pulled
 		point(inputs)
 		work_panel(inputs, delta)
+		# (the switches' buttons as they are, nothing done: one held as the panel shuts isn't a press the frame after)
+		binds.rest(inputs)
 		return
 	beam.visible = false
 	if not quest_flies:

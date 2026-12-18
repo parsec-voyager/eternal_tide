@@ -91,9 +91,7 @@ func effects(inputs: Dictionary, throttle: float, taken: Callable) -> Dictionary
 	if brake_id != "":
 		var amount = inputs[brake_id]
 		out["brake"] = (1.0 if amount else 0.0) if amount is bool else clampf(float(amount), 0.0, 1.0)
-	# Orbit on and off by its button, as the click (the turns turn the drone about the selected object while it's on)
-	if just_pressed("orbit", inputs):
-		orbiting = not orbiting
+	# (orbit's switch is switches()'s: the turns turn the drone about the selected object while it's on)
 	if orbiting:
 		out["orbit"] = 1.0
 	for key in out.keys():
@@ -102,10 +100,15 @@ func effects(inputs: Dictionary, throttle: float, taken: Callable) -> Dictionary
 	return out
 
 
-## The switches by their buttons: the click, on and off as the radio's switch (pressed once: on, selecting what the view
+## The switches by their buttons: orbit, the click, on and off as the radio's switch (pressed once: on, selecting what the view
 ## points at; again: off, letting go as the scene's Auto Deselect has it), and the next map (the switches off)
 func switches(inputs: Dictionary) -> void:
 	renew()
+	# Orbit on and off by its button, as the click. Here, not in effects(): the Quest controllers' effects are worked
+	# out with the panel open too (kept as they were), and a stick clicked in the panel switched orbit behind it (the
+	# code review of 17 December 2026)
+	if just_pressed("orbit", inputs):
+		orbiting = not orbiting
 	if just_pressed("click", inputs):
 		clicked = not clicked
 		if clicked and main.map.has_method("select_center"):
