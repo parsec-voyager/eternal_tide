@@ -6,8 +6,12 @@
 # map, the runs with a change over 2% (BIG). The daily suite runs it on the maps a floor or frames change can reach.
 #   tools/floor_repeat.sh /tmp/floor_repeat 8 monkey_penrose_smooth darb_torus_smooth_frames
 #   EXTRA="--built-floor" tools/floor_repeat.sh ...      (more switches for every run)
-#   EXTRA="--build-slow=4 --pop-stats" tools/floor_repeat.sh ...   (the builders' work 4 times as slow, as the headset's
-#       processor: the jumps of late builds, which a quiet Mac shows in none of 16 dives, in 2 of 8; each jump's stats)
+#   EXTRA="--pop-stats" tools/floor_repeat.sh ...        (each jump's stats, the frame before and after)
+# The builders' work is flown SLOW times as long (--build-slow, 4 by default: the headset's processor against the
+# Mac's), so a jump from a build that lands late doesn't hang on how busy the Mac is: quiet, the triangles monkey
+# jumped in none of 16 dives, busy in one of four, and a count taken one way was held against one taken the other
+# (19 December 2026). SLOW=1 flies the Mac as it is; the summary's first line says which, and two runs are compared
+# only at the same.
 here=${0:A:h}
 out=${1:?the folder for its output}
 runs=${2:?how many runs a map}
@@ -15,6 +19,8 @@ shift 2
 mkdir -p $out
 : > $out/summary.txt
 say() { print -r -- "$*" | tee -a $out/summary.txt }
+slow=${SLOW:-4}
+say "floor dives $(date '+%Y-%m-%d %H:%M'), builds x$slow slow, $(git -C ${here:h} log --oneline -1 | cut -c1-60)"
 # (the progress bar's steps, tools/progress.sh: a dive a map a run, timed by its map)
 source $here/progress.sh
 progress_begin "Floor dives" $(for map in "$@"; do repeat $runs print -r -- $map; done)
@@ -24,7 +30,7 @@ for map in "$@"; do
     dir=$out/${map}_$r
     rm -rf $dir; mkdir -p $dir
     progress_step $map
-    timeout 200 $here/godot_test.sh $dir --resolution 1280x720 -- --map=res://maps/$map.json --window --test=res://tests/xr_loops.gd --autopilot=50 --dive=3 --span=30 --quit-after --only=floor --profile=user://test_profile_macbattery.json ${=EXTRA} > /dev/null 2>&1
+    timeout 200 $here/godot_test.sh $dir --resolution 1280x720 -- --map=res://maps/$map.json --window --test=res://tests/xr_loops.gd --autopilot=50 --dive=3 --span=30 --quit-after --only=floor --build-slow=$slow --profile=user://test_profile_macbattery.json ${=EXTRA} > /dev/null 2>&1
     log=$dir/log.txt
     still=$(grep -oE 'XR LOOPS STILL: [0-9]+ pops in [0-9]+ frames' $log | sed 's/XR LOOPS STILL: //')
     most=$(grep -oE 'the most in a frame [0-9.]+' $log | grep -oE '[0-9.]+$')
