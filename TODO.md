@@ -4,7 +4,7 @@ One list for the add-on (`eternal_tide_blender`) and the engine and Godot host (
 the top is worked on first. Nothing is parked, only lower down. The order follows what would be noticed most when
 flying, and changes as interests do. Kept current as items move.
 
-Last updated: 2026-12-18.
+Last updated: 2026-12-19.
 
 Marks: `[~]` under way, `[ ]` not started. A finished item is deleted (the user's rule, 6 December 2026: git's
 history has what was done).
@@ -107,8 +107,6 @@ Tests and comments:
   picture after the lower resolution passes 897,257 pixels off the one before them (by up to 237 of 255), 0 in
   every other case and run. A plan remade or a tile landing between the two pictures? (`sphere.rs:803`'s plan
   remade at 0.6% of a height is the review's.)
-- `surface_under_design.gd`'s `mark()` looks for the fog's line in the surface's first material, the depth pass
-  now: to run.
 - A scene map's mesh its map file doesn't name keeps its glTF material, unfogged (`scene.rs:497`). No map has
   one: the four scene maps' models and files name the same meshes, as the exporter writes them (18 December).
   Left as it is.
