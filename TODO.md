@@ -41,9 +41,6 @@ The tests no list runs, the reviewer's sorting: as verdict tests, to make: `xr_c
 `xr_whole`.
 The tools:
 - `quest_test.sh`'s `launch_args` removal and `quest_battery.sh`'s lines (mended 18 December) to see in the headset.
-- `follow_compare.sh` on `mandelbrot.mandelbrot` with no arguments dives into the plain sea beside the set, and its
-  pictures of one color fail it (18 December): a dive's place for it (as `mandelbrot_dive`'s), or the flat check
-  left out there.
 
 Bugs, the scripts:
 - Fixed 18 December, to check in the headset at the next unlock (Mac: `bindings_check.gd`, the regress tests): Head

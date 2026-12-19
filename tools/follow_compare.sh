@@ -13,6 +13,8 @@
 # of the way (tools/godot_test.sh), at most FOLLOW_LIMIT s (default 400), its own Godot killed past that.
 #   tools/follow_compare.sh torus_strapwork /tmp/follow/torus
 #   tools/follow_compare.sh plane_2x2_strapwork /tmp/follow/plane --dive-look=60
+#   tools/follow_compare.sh mandelbrot.mandelbrot /tmp/follow/mandelbrot      (held over c = i: --over=<re>,<im> for another)
+#   tools/follow_compare.sh google_earth.earth /tmp/follow/earth --tiles=synthetic --dive-look=10   (never Google's: billed)
 set -u
 here=${0:A:h}
 map=$1
@@ -21,6 +23,13 @@ shift 2
 [[ $map == res://* ]] || map=res://maps/$map
 [[ $map == *.json ]] || map=$map.json
 size=(--resolution 1280x720)
+# (a Mandelbrot floor dives where it starts, in the plain sea beside the set, pictures of one color that fail the
+# check: held over a point of the set's edge, c = i, a branch's tip, unless a place is given; its resolution set, so
+# the pilot and the followers draw at one)
+if [[ $map == *.mandelbrot.json ]]; then
+    (( ${argv[(I)--over=*]} )) || set -- "$@" --over=0,1
+    (( ${argv[(I)--resolution=*]} )) || set -- "$@" --resolution=0.5
+fi
 flight=(--map=$map --test=res://tests/follow_check.gd --window --no-link "$@")
 limit=${FOLLOW_LIMIT:-400}
 
