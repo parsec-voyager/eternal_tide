@@ -588,10 +588,14 @@ pieces, the surface's and the frames'; `EXTRA="--build-slow=4 --pop-stats" tools
 dives with a jump of 4.8 to 5.8%, loops 16 to 23. Each of the 8 jumps read came in a frame an upload ended or began
 (the stats' uploading corners): a coarse level's build swapped for a newer one. Not the patches' meshes: a dive wants
 64 of them (radius 3 to 12, split 0 to 5), each stood in for by its neighbor a frame or two even slowed, by a finer
-one after the first loops. So what's left is the levels built at loops 14 to 28, too bent for a near cut at their
-box ("bent 2.76e1 of 1.24e1"), each build's parts sized for the height it was asked at and seconds old when it's
-drawn. Next: those levels cut near all the same, the cut's corners placed by the chart itself where the bent model
-strays (the box is a few sights round the foot: cut on the CPU), so nothing past the first levels waits on a build.
+one after the first loops. So what's left is the levels built at loops 14 to 28: the coarse ones still seen far
+off across the body (the stats' reason is a patch's, "10: 347 cells to a side for 12, bent 2.76e1 of 1.24e1": a
+patch of the whole reach, 12 cells out, strays from a surface that curves away that far, in its third order), each
+build's parts sized for the height it was asked at and seconds old when it's drawn; what jumps is such a level's
+bar near the drone, big in the picture, where the old build's parts are too long for the bend. Next, to try with
+`--build-slow=4`: such a level drawn near the foot by a near cut (exact there, cut on the CPU, no build) with its
+build kept for the far part alone, where an old one is right, the build's own bars inside the cut's box not drawn
+(the one rule for which of the two draws a place: no coplanar pair).
 18 December (the suite; the Mac quiet): `monkey_triangles_smooth`'s slow floor dive jumps 2 to 9% of the picture in
 about half its dives, loops 17 to 26, at the last push (b79b94c: 0 of 6 dives then 4 of 6) and at every commit
 since alike (3 to 6 of 6 at five of them, and with the near cuts' rules each put back: not theirs). Its faces'
