@@ -38,9 +38,6 @@ its drawing), `inside_view` (the user's standard test), `mandelbrot_dive`, `mand
 `piece_sizes`, `spectator_cost`, `replay_fly`, `shots`, `xr_axes`, `xr_bind`, `xr_depth`, `xr_floor`,
 `xr_input_mode`, `xr_specks` (the headset's left Y runs it), `xr_turn` (a frame's stretches at a held depth),
 `xr_whole`.
-The tools:
-- `quest_battery.sh`'s lines (mended 18 December) to see in the headset (`quest_test.sh` leaves no `launch_args`
-  there: seen 19 December).
 
 Bugs, the core's flight features (the review of 19 December; its other findings mended that day, with tests):
 - Bounded lens clip measures along auto scale's Split Axes (`features.rs`, `lens_clip()`), the add-on to the whole
@@ -56,8 +53,9 @@ Bugs, the scripts:
 - Fixed 18 December, to check in the headset at the next unlock (Mac: `bindings_check.gd`, the regress tests): Head
   Moves Drone with a gamepad flying (`f66339b`: lean with a gamepad on, the drone moves), the Quest's orbit switch
   with the panel open (`426afc4`: click the right stick in the panel, orbit stays as it was), a gamepad's stale
-  taps (`99ac199`); the headset's auto resolution lowered one step where one mends it (`low_pass.rs`, two unit
-  tests: a sphere map or the Mandelbrot in the headset, the stats' resolution through a heavy view).
+  taps (`99ac199`): the user's hands on a gamepad and the controllers. (Seen in the headset 19 December: the auto
+  resolution a step of 5% a second while the launch's frames are slow, 0.50 to 0.40, and back at 0.50 eight seconds
+  on, 72 fps: the icosahedron Sierpinski sphere.)
 
 Bugs, the sphere, planet and the other map classes (the first five re-read by the reviewer, the rest as reported):
 - A planet's decoded tile with no free slot is dropped and decoded again (`planet.rs:320`). No view gets there:
