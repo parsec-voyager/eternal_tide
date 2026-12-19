@@ -329,6 +329,12 @@ system holding the app to half rate 489 of 1,185 s, the display flipping 72 to 9
 frames over 60 ms after the first round, 186 in the suite of 17 December, the longest 147 ms both; `tools/soak.sh`
 said PASS with no yoyo verdict both times, and now judges its rounds). Nothing held grew. To tell the app's long
 frames from the heat's: the soak first in a suite, the headset cool.
+The first soak on a cool headset (19 December, 38 degrees at its start, 135 rounds): SOAK FAIL by its rounds, 46
+frames over 60 ms after the first round, in 22 of its 1,164 seconds, every one a dive's (n 12 to 16) and every one
+the substitution floor's rung cuts in the map's tick (`ground`, `sub_rungs`: 90 to 357 ms a frame; the rungs'
+redesign under "The headset's main thread in fast dives"); 16 s held to half rate by the heat near the end.
+Nothing held grew (memory 100 MB, video 392 MB, nodes and objects as they began). The battery's three rounds on
+the map pass: a rung cut that long comes about one dive in six.
 
 A1 closed (16 December, the user: their own flights the finish line, not the 16x test dive; the returns small now).
 Their six recent flights' busiest 120 s replayed in the headset at 2x: Earth 72.0, the smooth knot 71.8, the
