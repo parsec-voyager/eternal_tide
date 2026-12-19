@@ -34,7 +34,8 @@ Tests that can't fail at what they test:
   fails it); `bindings_check` skips its switch, slider and scroll checks where the widget isn't found;
   `sphere_modes`, `sphere_tiles_check`, `sphere_frames_flight` near their time limits.
 The tests no list runs, the reviewer's sorting: as verdict tests, to make: `xr_clip`, `xr_panel`; by hand, kept:
-`dive_cost`, `earth_view` (billed), `inside_view` (the user's standard test), `mandelbrot_dive`, `mandelbrot_modes`,
+`dive_cost`, `earth_view` (billed), `hud_pictures` (the screen's HUD alone, to the byte: before and after a change of
+its drawing), `inside_view` (the user's standard test), `mandelbrot_dive`, `mandelbrot_modes`,
 `piece_sizes`, `spectator_cost`, `replay_fly`, `shots`, `xr_axes`, `xr_bind`, `xr_depth`, `xr_floor`,
 `xr_input_mode`, `xr_specks` (the headset's left Y runs it), `xr_turn` (a frame's stretches at a held depth),
 `xr_whole`.
@@ -397,9 +398,12 @@ What the 30 to 57 ms frames were:
   bound by the GPU anyway; 6 in the first second (the load). Not seen to hold a frame; the log counts them now.
 With the user's HUD (the stats off) the Darb torus's dive and climb is 0.5 ms from the scripts to the drawing and
 every second's longest frame 14.5 to 16 ms after the launch's; with the stats shown 3 to 4 ms (their 20 lines drawn
-again ten times a second). Left: the Mac's HUD (`hud.gd`), drawn again every frame: 1.1 ms a frame from the scripts
-to the drawing as a second's longest, 4 to 16 at most (0.3 and 1 with the HUD hidden); a `sample` of the main thread
-has GPU buffers made there, one for each line and fill of it, each frame.
+again ten times a second). The Mac's HUD (`hud.gd`) was drawn whole every frame, 1.05 ms of the main thread (28
+lines and fills, an antialiased line three GPU buffers made there): in layers since 19 December, each drawn again
+only when what it shows changes, the velocity marker and the gimbals' dots moved, a horizon circle one striped line,
+a layer's fills one drawing: 0.35 ms a frame in the triangles monkey's dive and climb, the horizon's own (its 300
+points worked out in the script: in Rust if it's to go lower). The pictures the same but where two stripes of the
+horizon meet (a cut where two rounded ends overlapped).
 
 ### [~] The frames behind a fast dive in the headset
 

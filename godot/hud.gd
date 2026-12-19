@@ -75,9 +75,71 @@ const MARKS := Color(0.25, 0.25, 0.25)
 const BANDS := Color(0.52, 0.52, 0.52)
 
 
+## The HUD's layers, bottom to top, each drawn again only when what it shows changes, and the marks that only move
+## (the velocity marker, the gimbals' dots) drawn once and moved: every line and fill drawn is a GPU buffer made on
+## the main thread, and drawn whole every frame the HUD was 28 of them and a millisecond a frame, 4 at times (19
+## December 2026). This node draws nothing: its _draw(), every frame where its own drawing was (after every script has
+## moved the camera), sets the layers.
+##   under   the horizon and orbit's pivot's mark
+##   fills   the crosshairs' spikes, the gimbals' squares and their deadzones
+##   marker  the velocity marker
+##   lines   the ring and the gimbals' cross marks
+##   dots    the gimbals' dots
+##   words   the gimbals' values and the readouts
+var under: Control
+var fills: Control
+var marker: Node2D
+var lines: Control
+var dots: Array[Node2D] = []
+var words: Control
+## What each layer was last drawn from, and what the layers draw: the map's HUD settings, the way down
+## (the world's), the pivot's (zero for none), whether the marks of places are drawn (placed()), the velocity marker's
+## X (flying backward), and the texts (each its words, anchor, height, align and middle)
+var drawn_from := {}
+var settings := {}
+var down := Vector3.ZERO
+var pivot := Vector3.ZERO
+var down_placed := true
+var backward := false
+var texts := []
+
+
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	under = Control.new()
+	fills = Control.new()
+	marker = Node2D.new()
+	lines = Control.new()
+	words = Control.new()
+	layer(under, draw_under)
+	layer(fills, draw_fills)
+	layer(marker, draw_marker)
+	layer(lines, draw_lines)
+	for k in range(2):
+		var dot := Node2D.new()
+		dots.append(dot)
+		layer(dot, draw_dot.bind(dot))
+	layer(words, draw_words)
+
+
+## A layer added over those before it, drawn by drawing once the map's HUD settings are known (a layer is drawn as
+## it's first shown, whatever is there yet)
+func layer(node: CanvasItem, drawing: Callable) -> void:
+	if node is Control:
+		node.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		node.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	node.draw.connect(func() -> void:
+		if not settings.is_empty():
+			drawing.call())
+	add_child(node)
+
+
+## A layer drawn again if what it's drawn from (from) has changed
+func redraw(node: CanvasItem, from: Array) -> void:
+	if drawn_from.get(node) != from:
+		drawn_from[node] = from
+		node.queue_redraw()
 
 
 func _process(_delta: float) -> void:
@@ -106,34 +168,62 @@ func in_hud(direction: Vector3) -> Vector3:
 	return Vector3(local.x, local.y, -local.z)
 
 
-func polyline(points: PackedVector3Array, radius: float, color: Color) -> void:
+## Points of the HUD's space on the screen, as at() has each (the lens worked out once for them all: a frame's
+## horizon is some 300 points), or (a moved mark's own) from the screen's middle
+func on_screen(points: PackedVector3Array, moved := false) -> PackedVector2Array:
+	var lens := focal()
+	var middle := Vector2.ZERO if moved else size / 2.0
 	var screen := PackedVector2Array()
-	for p in points:
-		screen.append(at(p))
-	draw_polyline(screen, color, 2.0 * pixels(radius, points[0].z), true)
+	screen.resize(points.size())
+	for i in range(points.size()):
+		var p := points[i]
+		screen[i] = middle + Vector2(p.x / p.z, -p.y / p.z) * lens
+	return screen
 
 
-func fill(points: PackedVector3Array, color: Color) -> void:
+## A line through points (the HUD's space) on a layer, from the screen's corner or (a moved mark's) its middle
+func polyline(on: CanvasItem, points: PackedVector3Array, radius: float, color: Color, moved := false) -> void:
+	on.draw_polyline(on_screen(points, moved), color, 2.0 * pixels(radius, points[0].z), true)
+
+
+## A line through points on a layer, each point its own color (a change of color at a point given twice)
+func striped(on: CanvasItem, points: PackedVector3Array, radius: float, colors: PackedColorArray) -> void:
+	on.draw_polyline_colors(on_screen(points), colors, 2.0 * pixels(radius, points[0].z), true)
+
+
+## Filled shapes on a layer (each its points, convex, and its color), a later one over an earlier: all of them one
+## drawing, a fan of triangles a shape (each shape drawn alone was triangulated and a GPU buffer of its own)
+func fill(on: CanvasItem, shapes: Array) -> void:
 	var screen := PackedVector2Array()
-	for p in points:
-		screen.append(at(p))
-	draw_colored_polygon(screen, color)
+	var colors := PackedColorArray()
+	var corners := PackedInt32Array()
+	for shape in shapes:
+		var first := screen.size()
+		screen.append_array(on_screen(shape[0]))
+		for p in shape[0]:
+			colors.append(shape[1])
+		for k in range(1, shape[0].size() - 1):
+			corners.append(first)
+			corners.append(first + k)
+			corners.append(first + k + 1)
+	if not corners.is_empty():
+		RenderingServer.canvas_item_add_triangle_array(on.get_canvas_item(), corners, screen, colors)
 
 
 ## A text at anchor (the HUD's space), size its height in HUD units, aligned LEFT, CENTER or RIGHT on it, its baseline
 ## or its digits' middle there (hud_draw.draw_texts())
-func text(words: String, anchor: Vector3, height: float, align: String, middle: bool) -> void:
+func text(said: String, anchor: Vector3, height: float, align: String, middle: bool) -> void:
 	var font := ThemeDB.fallback_font
 	var font_size := maxi(1, int(round(pixels(height, anchor.z))))
 	var place := at(anchor)
-	var width := font.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	var width := font.get_string_size(said, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 	if align == "RIGHT":
 		place.x -= width
 	elif align == "CENTER":
 		place.x -= width / 2.0
 	if middle:
 		place.y += font.get_ascent(font_size) * 0.36
-	draw_string(font, place, words, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, COLOR)
+	words.draw_string(font, place, said, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, COLOR)
 
 
 ## The square of side 2 half about center at depth z, counterclockwise from bottom left
@@ -171,8 +261,9 @@ static func stripe(a: float, count: int) -> int:
 	return int(floor(fposmod(0.75 + a / TAU, 1.0) * count)) % count
 
 
-## The horizon's circles (each piece a polyline with its thickness and color), then the down dot's sectors and the up
-## dot's (each a filled wedge with its color), level with down (the world's; horizon.lines(), striped)
+## The horizon's circles (each one's arc in view a polyline with its thickness and its points' colors), then the down
+## dot's sectors and the up dot's (each a filled wedge with its color), level with down (the world's;
+## horizon.lines(), striped)
 func horizon(down_world: Vector3) -> Array:
 	var up_world := -down_world.normalized()
 	var side_world := horizon_side(up_world)
@@ -191,21 +282,24 @@ func horizon(down_world: Vector3) -> Array:
 		var sweep := acos(clampf((MIN_VIEW_Z - middle) / maxf(swing, 1e-6), -1.0, 1.0))
 		if sweep < 1e-5:
 			continue
-		# The arc in view, a piece of one color at a time
+		# The arc in view as one line, a piece of one color at a time: where two meet, the point twice, once in each
+		# color (a line a piece was three GPU buffers a piece, a frame)
 		var a := widest - sweep
 		var to := widest + sweep
+		var points := PackedVector3Array()
+		var colors := PackedColorArray()
 		while a < to - 1e-9:
 			var along := fposmod(0.75 + a / TAU, 1.0) * STRIPE_SEGMENTS
 			var end := minf(a + (floor(along + 1e-7) + 1.0 - along) * TAU / STRIPE_SEGMENTS, to)
 			var count := maxi(2, ceili((end - a) / (2.0 * sweep) * (2 * ARC_POINTS - 2)) + 1)
-			var points := PackedVector3Array()
+			var dark := (stripe((a + end) / 2.0, STRIPE_SEGMENTS) % 2 == 0) == line
 			for i in range(count):
 				var angle := lerpf(a, end, float(i) / (count - 1))
 				var direction := cos(latitude) * down + sin(latitude) * (cos(angle) * across + sin(angle) * across_too)
 				points.append(direction * (HORIZON_DEPTH / direction.z))
-			var dark := (stripe((a + end) / 2.0, STRIPE_SEGMENTS) % 2 == 0) == line
-			curves.append([points, HORIZON_RADIUS if line else LATITUDE_RADIUS, STRIPE_DARK if dark else STRIPE_LIGHT])
+				colors.append(STRIPE_DARK if dark else STRIPE_LIGHT)
 			a = end
+		curves.append([points, HORIZON_RADIUS if line else LATITUDE_RADIUS, colors])
 	var dots := [[], []]
 	for k in range(2):
 		var pole: Vector3 = down if k == 0 else -down
@@ -249,14 +343,10 @@ func pivot_marker(pole: Vector3) -> Array:
 	return disks
 
 
-## The velocity marker's lines for velocity (the HUD's space) at speed (velocity.lines())
-func velocity_marker(direction: Vector3) -> Array:
-	direction = direction.normalized()
-	var behind := direction.z < 0.0
-	var marked := -direction if behind else direction
-	if marked.z <= MIN_VIEW_Z:
-		return []
-	var center := marked * (VELOCITY_DEPTH / marked.z)
+## The velocity marker's lines (velocity.lines()), about the screen's middle (its layer is moved to where the drone
+## flies): its ring and ticks, and flying backward (behind) an X on it
+func velocity_marker(behind: bool) -> Array:
+	var center := Vector3(0.0, 0.0, VELOCITY_DEPTH)
 	var shapes := []
 	var ring := PackedVector3Array()
 	for i in range(VELOCITY_RESOLUTION + 1):
@@ -275,34 +365,102 @@ func velocity_marker(direction: Vector3) -> Array:
 	return shapes
 
 
+## The gimbals in the map's HUD settings: each its side (-1 left, 1 right), its axis across and its axis up
+func gimbals() -> Array:
+	return [[-1.0, 3, 2], [1.0, 0, 1]] if settings["gimbals"] else []
+
+
+## Every frame: what the layers show taken from the map and the camera as they are now, each layer drawn again if
+## its own has changed, the moved marks put in place
 func _draw() -> void:
-	if map == null or camera == null or not map.has_method("hud"):
-		return
-	var settings: Dictionary = map.hud()
-	if settings.is_empty():
+	var on: bool = map != null and camera != null and map.has_method("hud")
+	settings = map.hud() if on else {}
+	on = not settings.is_empty()
+	# (each layer's visible set once a frame: shown again, a layer is drawn again)
+	for node in [under, fills, lines, words]:
+		node.visible = on
+	if not on:
+		marker.visible = false
+		for dot in dots:
+			dot.visible = false
 		return
 	modulate.a = OPACITY if settings.get("translucent", false) else 1.0
 	var z := SHAPE_DEPTH
+	var lens := focal()
 	var travel := GIMBAL_HALF - GIMBAL_DOT_HALF
 	var axes := [stick(0), stick(1), stick(2), stick(3)]
-	# The horizon first, under the rest of the HUD where they meet (the headset's layers the same): its lines, its
-	# dots, and orbit's pivot's mark, while orbit is on with something selected. A mark of a place in the map (the
-	# down dot on a selected object, the pivot) not with its place nearer than the view starts: nothing nearer than
-	# that is seen (placed())
-	var down: Vector3 = map.horizon_down()
-	var drawn := horizon(down) if down != Vector3.ZERO else [[], [], []]
-	for curve in drawn[0]:
-		polyline(curve[0], curve[1], curve[2])
-	if down.length() >= PLACELESS or placed(down):
-		for wedge in drawn[1]:
-			fill(wedge[0], wedge[1])
-	for wedge in drawn[2]:
-		fill(wedge[0], wedge[1])
-	var pivot: Vector3 = settings.get("pivot", Vector3.ZERO)
-	if settings.get("orbit_pivot", true) and pivot != Vector3.ZERO and placed(pivot):
-		for disk in pivot_marker(in_hud(pivot.normalized())):
-			fill(disk[0], disk[1])
-	# Fills: the crosshairs' spikes and the gimbals' squares; then the deadzones on them
+	# The horizon, its dots and orbit's pivot's mark (while orbit is on with something selected). A mark of a place in
+	# the map (the down dot on a selected object, the pivot) not with its place nearer than the view starts: nothing
+	# nearer than that is seen (placed())
+	down = map.horizon_down()
+	down_placed = down.length() >= PLACELESS or placed(down)
+	var to_pivot: Vector3 = settings.get("pivot", Vector3.ZERO)
+	pivot = to_pivot.normalized() if settings.get("orbit_pivot", true) and to_pivot != Vector3.ZERO and placed(to_pivot) else Vector3.ZERO
+	redraw(under, [size, lens, camera.global_transform.basis, down, down_placed, pivot,
+		horizon_parts["line"], horizon_parts["dots"], horizon_parts["rings"]])
+	# The crosshairs, the gimbals' squares and deadzones, the ring and the gimbals' marks: the settings' own (a band
+	# that isn't a number, an axis with none, as one that never matches itself would draw them every frame)
+	var bands := []
+	for band in settings["bands"] if settings["gimbals"] and settings["deadzones"] else []:
+		bands.append(Vector2.INF if is_nan(band.x) else band)
+	var fixed := [size, lens, settings["crosshairs"], settings["gimbals"], settings["deadzones"], bands, settings["ring"]]
+	redraw(fills, fixed)
+	redraw(lines, fixed)
+	# The velocity marker where the drone flies (an X on it flying backward), and the gimbals' dots where the sticks are
+	var velocity: Vector3 = map.velocity()
+	var marked := Vector3.ZERO
+	if settings["velocity"] and velocity.length() > MIN_SPEED:
+		var direction := in_hud(velocity).normalized()
+		backward = direction.z < 0.0
+		marked = -direction if backward else direction
+	marker.visible = marked.z > MIN_VIEW_Z
+	if marker.visible:
+		marker.position = at(marked * (VELOCITY_DEPTH / marked.z))
+		redraw(marker, [lens, backward])
+	var boxes := gimbals()
+	for k in range(dots.size()):
+		dots[k].visible = k < boxes.size()
+		if dots[k].visible:
+			var g: Array = boxes[k]
+			dots[k].position = at(Vector3(g[0] * -GIMBAL_CENTER.x + travel * axes[g[1]], GIMBAL_CENTER.y + travel * axes[g[2]], z))
+			redraw(dots[k], [lens])
+	# The texts: the gimbals' values, then the readouts
+	texts = []
+	for g in boxes:
+		if not settings["gimbal_values"]:
+			break
+		var middle := Vector2(g[0] * -GIMBAL_CENTER.x, GIMBAL_CENTER.y)
+		texts.append([str(int(round(100.0 * axes[g[2]]))), Vector3(middle.x, middle.y + GIMBAL_HALF + VALUE_GAP, TEXT_DEPTH), VALUE_SIZE, "CENTER", false])
+		texts.append([str(int(round(100.0 * axes[g[1]]))), Vector3(middle.x + g[0] * (GIMBAL_HALF + VALUE_GAP), middle.y, TEXT_DEPTH), VALUE_SIZE,
+			"LEFT" if g[0] > 0.0 else "RIGHT", true])
+	if readouts_shown:
+		var rows := ["FPS: %d" % Engine.get_frames_per_second()] if show_fps else []
+		var readouts: String = map.readouts() if map.has_method("readouts") else ""
+		if readouts != "":
+			rows.append_array(readouts.split("\n"))
+		for row in range(rows.size()):
+			texts.append([rows[row], Vector3(READOUTS_RIGHT, READOUTS_TOP + row * READOUTS_LINE, TEXT_DEPTH), READOUTS_SIZE, "RIGHT", false])
+	redraw(words, [size, lens, texts])
+
+
+## The horizon, under the rest of the HUD where they meet (the headset's layers the same): its lines, its dots, and
+## orbit's pivot's mark
+func draw_under() -> void:
+	var shapes := horizon(down) if down != Vector3.ZERO else [[], [], []]
+	for curve in shapes[0]:
+		striped(under, curve[0], curve[1], curve[2])
+	var filled: Array = shapes[1] if down_placed else []
+	filled.append_array(shapes[2])
+	if pivot != Vector3.ZERO:
+		filled.append_array(pivot_marker(in_hud(pivot)))
+	fill(under, filled)
+
+
+## The crosshairs' spikes and the gimbals' squares; then the deadzones on them
+func draw_fills() -> void:
+	var z := SHAPE_DEPTH
+	var travel := GIMBAL_HALF - GIMBAL_DOT_HALF
+	var filled := []
 	if settings["crosshairs"]:
 		var half := CROSSHAIR_TIP_WIDTH / 2.0
 		for turn in range(4):
@@ -311,11 +469,10 @@ func _draw() -> void:
 			var spike := PackedVector3Array()
 			for p in [Vector2(0.0, 0.0), Vector2(-half, CROSSHAIR_LENGTH), Vector2(half, CROSSHAIR_LENGTH)]:
 				spike.append(Vector3(c * p.x - s * p.y, s * p.x + c * p.y, z))
-			fill(spike, COLOR)
-	var gimbals := [[-1.0, 3, 2], [1.0, 0, 1]] if settings["gimbals"] else []
-	for g in gimbals:
+			filled.append([spike, COLOR])
+	for g in gimbals():
 		var middle := Vector2(g[0] * -GIMBAL_CENTER.x, GIMBAL_CENTER.y)
-		fill(square(middle, GIMBAL_HALF, z), COLOR)
+		filled.append([square(middle, GIMBAL_HALF, z), COLOR])
 		if settings["deadzones"]:
 			for pair in [[g[1], true], [g[2], false]]:
 				var band: Vector2 = settings["bands"][pair[0]]
@@ -330,38 +487,38 @@ func _draw() -> void:
 				else:
 					corners = PackedVector3Array([Vector3(middle.x - GIMBAL_HALF, middle.y + low, z), Vector3(middle.x + GIMBAL_HALF, middle.y + low, z),
 						Vector3(middle.x + GIMBAL_HALF, middle.y + high, z), Vector3(middle.x - GIMBAL_HALF, middle.y + high, z)])
-				fill(corners, BANDS)
-	# The velocity marker, the ring, then the gimbals' marks
-	var velocity: Vector3 = map.velocity()
-	if settings["velocity"] and velocity.length() > MIN_SPEED:
-		for shape in velocity_marker(in_hud(velocity)):
-			polyline(shape, VELOCITY_LINE, COLOR)
+				filled.append([corners, BANDS])
+	fill(fills, filled)
+
+
+## The velocity marker, about its layer's own place
+func draw_marker() -> void:
+	for shape in velocity_marker(backward):
+		polyline(marker, shape, VELOCITY_LINE, COLOR, true)
+
+
+## The ring, then the gimbals' cross marks
+func draw_lines() -> void:
+	var z := SHAPE_DEPTH
 	if settings["ring"]:
 		var ring := PackedVector3Array()
 		for i in range(RING_SEGMENTS + 1):
 			var angle := TAU * i / RING_SEGMENTS
 			ring.append(Vector3(RING_RADIUS * cos(angle), RING_RADIUS * sin(angle), z))
-		polyline(ring, RING_TUBE, COLOR)
-	for g in gimbals:
+		polyline(lines, ring, RING_TUBE, COLOR)
+	for g in gimbals():
 		var middle := Vector2(g[0] * -GIMBAL_CENTER.x, GIMBAL_CENTER.y)
-		polyline(PackedVector3Array([Vector3(middle.x, middle.y - GIMBAL_HALF, z), Vector3(middle.x, middle.y + GIMBAL_HALF, z)]), GIMBAL_LINE, MARKS)
-		polyline(PackedVector3Array([Vector3(middle.x - GIMBAL_HALF, middle.y, z), Vector3(middle.x + GIMBAL_HALF, middle.y, z)]), GIMBAL_LINE, MARKS)
-		var dot := middle + Vector2(travel * axes[g[1]], travel * axes[g[2]])
-		var outline := square(dot, GIMBAL_DOT_HALF, z)
-		outline.append(outline[0])
-		polyline(outline, GIMBAL_LINE, MARKS)
-	for g in gimbals:
-		if not settings["gimbal_values"]:
-			break
-		var middle := Vector2(g[0] * -GIMBAL_CENTER.x, GIMBAL_CENTER.y)
-		text(str(int(round(100.0 * axes[g[2]]))), Vector3(middle.x, middle.y + GIMBAL_HALF + VALUE_GAP, TEXT_DEPTH), VALUE_SIZE, "CENTER", false)
-		text(str(int(round(100.0 * axes[g[1]]))), Vector3(middle.x + g[0] * (GIMBAL_HALF + VALUE_GAP), middle.y, TEXT_DEPTH), VALUE_SIZE,
-			"LEFT" if g[0] > 0.0 else "RIGHT", true)
-	if not readouts_shown:
-		return
-	var lines := ["FPS: %d" % Engine.get_frames_per_second()] if show_fps else []
-	var readouts: String = map.readouts() if map.has_method("readouts") else ""
-	if readouts != "":
-		lines.append_array(readouts.split("\n"))
-	for row in range(lines.size()):
-		text(lines[row], Vector3(READOUTS_RIGHT, READOUTS_TOP + row * READOUTS_LINE, TEXT_DEPTH), READOUTS_SIZE, "RIGHT", false)
+		polyline(lines, PackedVector3Array([Vector3(middle.x, middle.y - GIMBAL_HALF, z), Vector3(middle.x, middle.y + GIMBAL_HALF, z)]), GIMBAL_LINE, MARKS)
+		polyline(lines, PackedVector3Array([Vector3(middle.x - GIMBAL_HALF, middle.y, z), Vector3(middle.x + GIMBAL_HALF, middle.y, z)]), GIMBAL_LINE, MARKS)
+
+
+## A gimbal's dot, about its layer's own place
+func draw_dot(dot: Node2D) -> void:
+	var outline := square(Vector2.ZERO, GIMBAL_DOT_HALF, SHAPE_DEPTH)
+	outline.append(outline[0])
+	polyline(dot, outline, GIMBAL_LINE, MARKS, true)
+
+
+func draw_words() -> void:
+	for t in texts:
+		text(t[0], t[1], t[2], t[3], t[4])
