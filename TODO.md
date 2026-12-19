@@ -563,6 +563,9 @@ of.
 picture in a frame, in 8 runs each at 1c9fa03 (the push before), b01bbbb and 2b34ad4 alike. Found 17 December: not
 late builds but a level handed between its patch, its near cut and its build (79f7190 and the near cuts' rules,
 17 December; the rest under "The floor's parts by their distance from the eye").
+19 December (the suite): the same jumps, 2 to 7% at loops 17 and 21 to 23, in 9 of 40 dives at 1d74033 and 2 of 12
+at a14cd76 (the evening before's code, flown in turn with it: 2 of 12 beside it): the night's flight and HUD
+changes are none of it.
 18 December (the suite; the Mac quiet): `monkey_triangles_smooth`'s slow floor dive jumps 2 to 9% of the picture in
 about half its dives, loops 17 to 26, at the last push (b79b94c: 0 of 6 dives then 4 of 6) and at every commit
 since alike (3 to 6 of 6 at five of them, and with the near cuts' rules each put back: not theirs). Its faces'
