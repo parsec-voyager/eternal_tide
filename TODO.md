@@ -517,21 +517,13 @@ showed a coarse level's gold bar over the whole view for a frame (one run in thr
 (the shader bends at their corners; a whole bar over a coarse cell is the chord, off the curved surface by curve x
 cell^2 / 8, past the layers' push). The rule wants each cell's parts by its distance from the eye AND by the bend:
 part^2 x |curve| / 8 under the push between layers at that distance (the patch's curve_xx/xy/yy, in its units).
-### [ ] View Reach's slow ticks on smooth maps
-
-View Reach on a smooth map: its slow ticks. Found (10 December, `tests/dive_cost.gd` on `monkey_smooth`, the
-autopilot's dive, 1280x720 on the M1): with View Reach the frame rate falls to 22 a second and stays (61 to 121
-without), the GPU drawing the bigger levels; 24 to 67 ticks a dive over 20 ms (worst 46), each a renderer call
-waiting a frame for the saturated render thread, not the upload's size (126k corners take it 0.8 ms without View
-Reach; capping uploads at two surfaces a tick changed nothing). So the fix is the GPU's cost: the item above
-(cheaper far frames).
-18 December: that wait is the renderer's staging for uploads outgrown (`mesh_data.rs`, `STAGING`), grown ahead
-since. To measure again: `tests/dive_cost.gd` on `monkey_smooth` with View Reach, its ticks over 20 ms.
-
 ### [ ] View Reach on by default; the icosahedron Sierpinski sphere at 72
 
-Then: View Reach on by default if it fits, the icosahedron Sierpinski sphere from 67 to 72 frames a second
-(Detail's way back toward 100% is A1's step 4).
+View Reach on by default if it fits, the icosahedron Sierpinski sphere from 67 to 72 frames a second
+(Detail's way back toward 100% is A1's step 4). Its slow ticks on a smooth map are gone on the Mac (19 December,
+`tests/dive_cost.gd` on `monkey_smooth`, the autopilot's dive at 1280x720: 85 frames a second with it and without,
+no tick over 20 ms, the worst 4.6; 22 a second and 24 to 67 such ticks a dive on 10 December, before the frames'
+budget and the uploads' staging). In the headset its cost isn't measured; the default is the user's call.
 
 ## 4. Plane maps' slow start in the headset
 
