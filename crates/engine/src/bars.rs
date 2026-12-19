@@ -85,7 +85,10 @@ pub struct View {
     pub height: f64,
 }
 
-/// The host's measures: how far a bar may stray from the surface (a share of its distance), and the layers' push.
+/// The host's measures: how far a bar may stray from the surface (a share of its distance), and the layers' push. A
+/// push_share of 0: the host doesn't push its levels apart in depth (Godot's, which orders them by the stencil), so a
+/// bar needn't stand within a push's room toward the camera: it's cut by its stray from the surface alone, and its
+/// build holds however low the drone comes for that (its lift -inf).
 pub struct Measures {
     pub bar_flatness: f64,
     pub push_share: f64,
@@ -93,6 +96,13 @@ pub struct Measures {
     pub push_least_height: f64,
     pub push_least_sin: f64,
     pub split_ahead: f64,
+}
+
+impl Measures {
+    /// Whether the host pushes its levels apart in depth (a push_share over 0: the add-on's)
+    fn pushed(&self) -> bool {
+        self.push_share > 0.0
+    }
 }
 
 /// What [`level_bars`] drew: polygons as corners in a row (three numbers each), how many corners each has, each
@@ -449,6 +459,8 @@ impl Job<'_> {
             let mut bad = vec![false; now.len()];
             let (mut up, mut room) = (vec![0.0; now.len()], vec![0.0; now.len()]);
             let (mut towards, mut distances) = (vec![0.0; now.len()], vec![0.0; now.len()]);
+            // (how many times its stray a piece is off: what puts the worst first where there's no push room)
+            let mut strays = vec![0.0; now.len()];
             for (i, piece) in now.iter().enumerate() {
                 let n = piece.places.len();
                 let weight = 1.0 / most(n as f64, 1.0);
@@ -475,6 +487,7 @@ impl Job<'_> {
                 let distance = most(away(truth[i], camera) - reach, height);
                 room[i] = push_room(m, toward.abs(), distance, height);
                 (towards[i], distances[i]) = (toward.abs(), distance);
+                strays[i] = norm(off) / (m.bar_flatness * distance);
                 // Cut for the drone come down to height, measured for it as it is
                 let ahead = push_room(m, most(toward.abs() - height * (1.0 / m.split_ahead - 1.0), 0.0), distance, height);
                 bad[i] = (up[i] > ahead || norm(off) > m.bar_flatness * distance) && n >= 3;
@@ -483,7 +496,8 @@ impl Job<'_> {
             let room_for = (HALVED_MOST * given).max(HALVED_LEAST).saturating_sub(done.len() + now.len());
             let mut worst: Vec<usize> = (0..now.len()).filter(|&i| bad[i]).collect();
             if worst.len() > room_for {
-                worst.sort_by(|&a, &b| (-(up[a] / room[a])).partial_cmp(&-(up[b] / room[b])).unwrap_or(std::cmp::Ordering::Equal));
+                let share = |i: usize| if m.pushed() { up[i] / room[i] } else { strays[i] };
+                worst.sort_by(|&a, &b| (-share(a)).partial_cmp(&-share(b)).unwrap_or(std::cmp::Ordering::Equal));
                 worst.truncate(room_for);
                 bad = vec![false; now.len()];
                 for &i in &worst {
@@ -564,6 +578,9 @@ impl Job<'_> {
 
 /// How far a flat piece of a layer may stand off the surface toward the camera and keep under the layer over it.
 fn push_room(m: &Measures, height_over: f64, distance: f64, near: f64) -> f64 {
+    if !m.pushed() {
+        return f64::INFINITY;
+    }
     let low = most(m.push_least_height * near, m.push_least_sin * distance);
     m.push_share * m.push_step * most(least(height_over, distance), low)
 }
@@ -577,6 +594,9 @@ fn push_room(m: &Measures, height_over: f64, distance: f64, near: f64) -> f64 {
 /// where a bar's room is a floor's, a build was due again a sixth of the way down instead of the whole way, and the
 /// smooth triangles' monkey's top levels were built again every tick of a slow dive, 11 December 2026.)
 fn descent_room(m: &Measures, toward: f64, distance: f64, height: f64, up: f64) -> f64 {
+    if !m.pushed() {
+        return f64::INFINITY;
+    }
     let r = up / (m.push_share * m.push_step);
     let mut down = least(toward, distance) - r;
     if m.push_least_height > 0.0 {
@@ -614,7 +634,7 @@ fn push_rooms(m: &Measures, frame: &Frame, camera: V3, distance: f64, height: f6
     let (a, bb, c) = (b[0][0] * fb[0][0] + b[1][0] * fb[1][0], b[0][0] * fb[0][1] + b[1][0] * fb[1][1], b[0][1] * fb[0][1] + b[1][1] * fb[1][1]);
     let rise = most((a + c) / 2.0 + (((a - c) / 2.0) * ((a - c) / 2.0) + bb * bb).sqrt(), 0.0);
     let room = push_room(m, most(toward.abs() - drop, 0.0), distance, height);
-    let over = push_room(m, toward.abs(), distance, height) / (m.push_share * m.push_step);
+    let over = if m.pushed() { push_room(m, toward.abs(), distance, height) / (m.push_share * m.push_step) } else { f64::INFINITY };
     (room, rise, over, toward.abs())
 }
 

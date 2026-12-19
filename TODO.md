@@ -40,15 +40,29 @@ a frame or two even slowed, by a finer one after the first loops); the near cuts
 uploads waiting (mended 18 December: a coarse build in 17 ms of its asking where it was 230, the finer level built
 ahead and never drawn no longer asked); uploads four times as fast (`UPLOAD_TICKS` 4: no fewer jumps, a fifth of
 the dive's frame rate).
-Next, each tried with `--build-slow=4` over 16 dives:
-- `PATCH_FLAT` looser, so fewer levels are built at all: a quarter of a bar's stray was sized to the depth push's
-  step, gone since the stencil orders the levels (at 2.2 times it, level 10 above is a patch). The look to compare
-  first (`tools/floor_truth.sh`).
+Tried 19 December, the builders slowed 8 times (today's code: 12 of 40 dives with a change over 2%, up to 12%):
+`PATCH_FLAT` looser (0.5, 1 and 2 times a bar's stray: 3 of 8 each, as many or more); the levels not hidden by
+depth (`depth_test_disabled`: 2 of 8, the most 3%, but steady 1 to 2% pops of the body seen through); every build
+led by a second of the dive (2 of 8); no rebuild for a build reaching past 4 times its window (overbuilt: 3 of 8,
+and a level with no bar cut into pieces is then built again only 64 times lower, 2 loops); a bending level's build
+urgent at 10 times lower, not 64 (`stale_height`: 6 of 16); the depth push's room gone (below: 2 of 8, then 3 of 16).
+A trial of overbuilt and the push both gone gave 1 of 17, then 4 of 16 built for real: at a base of 3 dives in 10
+a count of 16 can't tell 30% from 15% (32 a side to tell 30 from 10).
+What the stats say (`--pop-stats`): at every jump the workers' queue is full (6 or 7 builds waiting, 4 under way),
+every coarse level drawn from a build at least 2 loops old, the one swapped in for 2 to 4 loops older still. A
+rebuild for a drone come lower (a level's bar cut into pieces for a higher one, or overbuilt) is worth a refresh,
+0.001 of a missing level's, till the drone is 64 times lower than it was asked at (urgent, 0.1). So it's the
+workers' throughput against a dive's asks; which waits first only moves the lag between levels.
+Kept: Godot's levels no longer cut for a depth push they don't have (the stencil orders them, `map.rs`: the
+engine's `Measures` with push_share 0): bars cut by their stray alone, no build due again for the push. Fewer
+pieces, the same jumps.
+Next:
 - Such a level drawn near the foot by a near cut (exact there, cut on the CPU, no build) with its build kept for
   the far part alone, where an old one is right, the build's own bars inside the cut's box not drawn (one rule for
   which of the two draws a place: no coplanar pair).
-- A patch's parts split further where the bend asks (`PATCH_SPLIT_MOST`'s cap), or a level built again less often
-  than every loop.
+- A patch's parts split further where the bend asks (`PATCH_SPLIT_MOST`'s cap), so fewer levels are built at all.
+- A metric with less spread than jumps counted: how many loops old the coarse levels drawn are, frame by frame
+  (the stats' level list, `xr_loops.gd`).
 Late builds elsewhere: the Darb torus's floor, flat and smooth (`darb_torus_frames`, `darb_torus_smooth_frames`),
 with the builders slowed 4 times: no change over 2%, but ones of 1.1 to 1.5% in 3 and 5 of 8 dives, deep down
 (loops 35 to 174), often some 19 to 22 loops apart in a dive; a quiet Mac's most is 0.4%. Not looked into (which

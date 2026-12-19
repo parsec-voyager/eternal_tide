@@ -733,7 +733,13 @@ impl Map {
         };
         let k_ = field(&data, "constants")?;
         let tunables = tunables(k_)?;
-        let measures = floats(k_, "measures")?;
+        let mut measures = floats(k_, "measures")?;
+        // (the levels' push: none here, they're ordered by the stencil (util.rs's stenciled()), so a bar is cut by
+        // its stray from the surface alone (the engine's Measures): the push's room cut a coarse level's bars finer
+        // and made its build due again as the drone came down by it, work for a push the levels no longer have)
+        if let Some(push_share) = measures.get_mut(1) {
+            *push_share = 0.0;
+        }
         let constants = BuildConstants {
             cell_reach: number(k_, "cell_reach")? as i64,
             coarse_coef: number(k_, "coarse_coef")? as i64,

@@ -1363,6 +1363,55 @@ mod level_bars {
         // to their box, and a bar that holds the view)
         assert!(cut >= 1 && clipped >= 1 && boxed >= 1 && covered >= 1);
     }
+
+    #[test]
+    fn with_no_push_a_levels_bars_are_cut_by_their_stray_alone() {
+        // A host that doesn't push its levels apart in depth (push_share 0: Godot's, ordered by the stencil): no bar
+        // is cut for a push's room, so no case draws more polygons than with it, those whose push room held a bar
+        // back fewer, and no build is due again for it (its lift -inf)
+        let cases = vectors("bars.json");
+        let (mut fewer, mut pushed_held) = (0, 0);
+        for (number, case) in cases.iter().enumerate() {
+            let (chart, _frames) = surface_of(&case["surface"]);
+            let t = &case["tiles"];
+            let (face, kind, rot) = (ints(&t["face"]), ints(&t["kind"]), ints(&t["rot"]));
+            let mirror: Vec<u8> = ints(&t["mirror"]).iter().map(|&m| m as u8).collect();
+            let (rel, place, ur, vr) = (floats(&t["rel"]), floats(&t["place"]), floats(&t["ur"]), floats(&t["vr"]));
+            let (ev_x, ev_y, sigma, sigma_hi, twist) = (floats(&t["ev_x"]), floats(&t["ev_y"]), floats(&t["sigma"]), floats(&t["sigma_hi"]), floats(&t["twist"]));
+            let sides = if t["sides"].is_null() { None } else { Some((floats(&t["sides"][0]), floats(&t["sides"][1]))) };
+            let tiles = Tiles {
+                face: &face, kind: &kind, rot: &rot, mirror: &mirror, rel: &rel, place: &place, ur: &ur, vr: &vr, ev_x: &ev_x, ev_y: &ev_y,
+                sigma: &sigma, sigma_hi: &sigma_hi, twist: &twist, sides: sides.as_ref().map(|(normals, offsets)| (normals.as_slice(), offsets.as_slice())),
+            };
+            let (kinds, orient, middles, radii) = (ints(&case["tables"]["kinds"]), floats(&case["tables"]["orient"]), floats(&case["tables"]["middles"]), floats(&case["tables"]["radii"]));
+            let tables = Tables { kinds: &kinds, rots: orient.len() / 8, orient: &orient, middles: &middles, radii: &radii };
+            let level = Level { scale: float(&case["level"]["scale"]), small: float(&case["level"]["small"]), unit: Some(float(&case["level"]["unit"])) };
+            let outlined = motif(&case["outlined"]);
+            let cores = if case["cores"].is_null() { None } else { Some(motif(&case["cores"])) };
+            let (outlined, cores) = (borrowed(&outlined), cores.as_deref().map(borrowed));
+            let v = &case["view"];
+            let triple = |value: &Value| -> [f64; 3] { floats(value).try_into().unwrap() };
+            let view = View {
+                center: triple(&v["center"]),
+                window: float(&v["window"]),
+                boxed: v["boxed"].as_bool().unwrap(),
+                cover_reach: if v["cover_reach"].is_null() { None } else { Some(float(&v["cover_reach"])) },
+                camera: if v["camera"].is_null() { None } else { Some(triple(&v["camera"])) },
+                outline_within: float(&v["outline_within"]),
+                height: float(&v["height"]),
+            };
+            let m = floats(&case["measures"]);
+            let measures = |push_share: f64| Measures { bar_flatness: m[0], push_share, push_step: m[2], push_least_height: m[3], push_least_sin: m[4], split_ahead: m[5] };
+            let draw = |push_share: f64| bars::level_bars(&Chart::Flat(&chart), &tiles, &tables, &level, &outlined, cores.as_deref(), &view, &measures(push_share)).unwrap();
+            let (with, without) = (draw(m[1]), draw(0.0));
+            assert_eq!(without.lift, f64::NEG_INFINITY, "case {number}: due again for a push");
+            assert!(without.sizes.len() <= with.sizes.len(), "case {number}: {} polygons with no push, {} with", without.sizes.len(), with.sizes.len());
+            fewer += (without.sizes.len() < with.sizes.len()) as usize;
+            pushed_held += with.lift.is_finite() as usize;
+        }
+        // (some cases' bars were held by a push's room)
+        assert!(pushed_held >= 1 && fewer >= 1, "push held {pushed_held} cases, fewer polygons in {fewer}");
+    }
 }
 
 mod giant_pieces {
