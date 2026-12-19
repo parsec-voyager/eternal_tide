@@ -19,8 +19,10 @@ those. Each item says where it stands and what's left; how it got there is in th
 
 ### [~] Pops where builds land late (the slow dive's jumps)
 
-A jump of 2 to 9% of the picture in one frame of a slow dive, at loops 14 to 28, on the smooth cells maps
-(`monkey_triangles_smooth` most, `monkey_smooth` and `knot_smooth` less). How often is the Mac's load: quiet, 0 of
+A jump of 2 to 9% of the picture in one frame of a slow dive, at loops 14 to 28, on `monkey_triangles_smooth`. With
+the builders slowed 4 times (19 December, 8 dives a map, `tools/floor_repeat.sh`'s way since): `monkey_smooth`,
+`knot_smooth`, `monkey_penrose_smooth` and `torus_strapwork` 0 of 8 with a change over 2%, the most 0.6% (their
+jumps of 14 to 18 December stay mended so; 8 dives don't rule out a 1 in 20). How often is the Mac's load: quiet, 0 of
 16 dives (19 December; the headset's slow dive none that morning); busy, one dive in four (9 of 40 in that morning's
 suite, and as many at the evening before's code flown in turn). `--build-slow=<n>` shows them on demand (the
 builders' work n times as long, as on the headset's processor: `workers.rs` `slowed()`, the floor's builds and
@@ -47,8 +49,10 @@ Next, each tried with `--build-slow=4` over 16 dives:
   which of the two draws a place: no coplanar pair).
 - A patch's parts split further where the bend asks (`PATCH_SPLIT_MOST`'s cap), or a level built again less often
   than every loop.
-Late builds elsewhere: `darb_torus_frames` 5 pops in 60 s, up to 7%, on a loaded Mac where a quiet run has none
-(10 December); `surface_level.gd` on `monkey_triangles_smooth` failing 1 quiet run in 4 (7 frames 25 to 35% off
+Late builds elsewhere: the Darb torus's floor, flat and smooth (`darb_torus_frames`, `darb_torus_smooth_frames`),
+with the builders slowed 4 times: no change over 2%, but ones of 1.1 to 1.5% in 3 and 5 of 8 dives, deep down
+(loops 35 to 174), often some 19 to 22 loops apart in a dive; a quiet Mac's most is 0.4%. Not looked into (which
+level's build: `--pop-stats`). `darb_torus_frames` on a loaded Mac, 10 December, had 5 pops in 60 s, up to 7%; `surface_level.gd` on `monkey_triangles_smooth` failing 1 quiet run in 4 (7 frames 25 to 35% off
 early in the dive, a surface build of 1.3 to 1.7 s at the start); the smooth monkey's jump at a dive's start (1
 dive in 8: a wide fill gone from a band for five frames after a loop, no level changing: the near surface's build
 after a loop?); the Mac's dive at twice the pilot's fastest on `darb_torus_smooth_frames`, frames with under half
