@@ -62,6 +62,8 @@ const SCREEN_SIDE := 66.0
 const SCREEN_UP := 30.0
 const SCREEN_DOWN := 42.0
 const TEXT_EVERY := 0.1
+## The words whose widths are kept at one font size, for the text's wrapping (wrapped()): past it they're forgotten
+const WORDS_KEPT := 4096
 const HORIZON_PPD := 20.0
 const HORIZON_COLUMNS := 720
 ## The layers' vertical angles stay this short of 90 degrees (Godot's setter takes a float32, whose pi / 2 rounds past
@@ -175,6 +177,8 @@ const CROSS_REACH := 1.15
 var velocity_marker: Control
 var velocity_behind := false
 var font: FontVariation
+## Each word's width in pixels, by the font's size (wrapped())
+var word_widths := {}
 ## The screen layer's this frame: shapes (each [points in the HUD's space, color, width in radians (0: filled),
 ## closed]) and text (each [words, its anchor's azimuth and elevation, letters' height, alignment, vertical alignment,
 ## wrap width], in degrees)
@@ -1303,23 +1307,51 @@ func draw_screen() -> void:
 	screen_canvas.draw_set_transform(Vector2.ZERO)
 
 
-## words' lines, each broken at spaces to fit width pixels at font size px (no width: as they are)
+## words' lines, each broken at spaces to fit width pixels at font size px (no width: as they are). A line's width is
+## its words' and the spaces between them, each word measured once and kept (word_widths, by the size): till 19
+## December 2026 every word was tried by measuring the whole line up to it again, the Engine Stats' 200 words some 9
+## ms of the headset's frame at each drawing, ten times a second, and a frame slipped each time (the tests fly with
+## the stats shown, as a new profile has them).
 func wrapped(words: String, width: float, px: int) -> PackedStringArray:
+	if width <= 0.0:
+		return words.split("\n")
 	var out := PackedStringArray()
+	var widths: Dictionary = word_widths.get_or_add(px, {})
+	# (the numbers among the words are new ones at every drawing)
+	if widths.size() > WORDS_KEPT:
+		widths.clear()
+	var space := word_width(" ", px, widths)
 	for line in words.split("\n"):
-		if width <= 0.0 or font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x <= width:
+		var parts := line.split(" ")
+		var whole := space * (parts.size() - 1)
+		for word in parts:
+			whole += word_width(word, px, widths)
+		if whole <= width:
 			out.append(line)
 			continue
 		var current := ""
-		for word in line.split(" "):
-			var tried := word if current == "" else current + " " + word
-			if current != "" and font.get_string_size(tried, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > width:
+		var filled := 0.0
+		for word in parts:
+			var wide := word_width(word, px, widths)
+			if current != "" and filled + space + wide > width:
 				out.append(current)
 				current = word
+				filled = wide
+			elif current == "":
+				current = word
+				filled = wide
 			else:
-				current = tried
+				current += " " + word
+				filled += space + wide
 		out.append(current)
 	return out
+
+
+## A word's width in pixels at font size px, from those kept (widths) or measured now
+func word_width(word: String, px: int, widths: Dictionary) -> float:
+	if not widths.has(word):
+		widths[word] = font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+	return widths[word]
 
 
 ## A node that does work last in the frame's processing (its process_priority set high)
