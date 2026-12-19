@@ -93,8 +93,10 @@ var record_flushed := 0.0
 ## {"t":<s>,"state":<the map's flight_state()>} every FLIGHT_STATE s, as --record-state's (the replay reads these);
 ## {"o":<s>,"own":<own_line(): the view, the head's turn>} beside each; and every second
 ## {"s":<s>,"wall":<unix time>,"fps":<frames drawn that second>,"worst_ms":<its longest frame>,"worst":<where that
-## frame's time went: log_flight()>,"stats":<the map's stats()>}. Until 10 December 2026 nothing of a flight was kept: the user's reports of a frame rate or of frames
-## not keeping up on one map had nothing to be held against, and the tests' own dives flew clean.
+## frame's time went: log_flight()>,"most":<the second's longest of each of a frame's stretches>,"pipelines":<those the
+## renderer has compiled>,"stats":<the map's stats()>}. Until 10 December 2026 nothing of a flight was kept: the
+## user's reports of a frame rate or of frames not keeping up on one map had nothing to be held against, and the
+## tests' own dives flew clean.
 const FLIGHTS_KEPT := 12
 const FLIGHT_STATE := 0.1
 var flight_log: FileAccess
@@ -113,6 +115,10 @@ var flight_draws := 0
 ## 2026: the GPU 20 ms a frame on average at 4x). (Not Godot's process time: its monitor is the last second's longest.)
 ## In the headset the GPU's includes the compositor's turns in the middle of a long frame, 2 to 3 ms of it.
 var flight_sums := [0.0, 0.0, 0.0]
+## The second's longest of each of a frame's stretches (ms: its scripts, the time to its drawing, the renderer's turn
+## and the wait after, frame_begin()'s), whichever frames they were: the longest frame's own parts say nothing of a
+## second whose frames were each a little long somewhere else.
+var flight_most := [0.0, 0.0, 0.0, 0.0]
 ## A frame's scripts timed, for the flight's log: a node first in each frame's processing and one last (FrameMark, by
 ## their process_priority), the time between them every script's and the map's own work in that frame (ms), and the
 ## map's tick's cost, taken at the end of a frame whose scripts were long (SCRIPTS_LONG ms). A long frame is seen a
@@ -123,6 +129,29 @@ const SCRIPTS_LONG := 20.0
 var frame_began := 0
 var frame_scripts := 0.0
 var frame_tick := {}
+## The rest of a frame on this thread, for the same log (the headset's dive and climb of 18 December 2026: frames of 42
+## to 57 ms with 1.5 to 3.4 ms of scripts and 2 to 9 ms of the GPU's, and nothing to say whose the rest was). A frame
+## here runs from its scripts' start to the next frame's (frame_took, ms): its scripts, then
+##   frame_between  from their end to the drawing's start: Godot's deferred calls, the canvases drawn again (the
+##                  headset's HUD text: xr.gd's wrapped() was 9 ms of it), the nodes freed;
+##   frame_draw     the renderer's whole turn (RenderingServer's frame_pre_draw to frame_post_draw: the headset's frame
+##                  begun, the scene's update, the viewports drawn, the frame handed to the GPU and to the headset);
+##   frame_wait     from the drawing done to the next frame's scripts: Godot's loop round again, the headset's wait
+##                  for its next frame (xrWaitFrame, where the headset paces the app), a physics step;
+##   frame_paced    of that wait, what came before the physics step, where there was one (there is after a long
+##                  frame; NAN without): the loop round and the headset's wait alone.
+## All told at the next frame's start, for the frame before (frame_begin()), from the stamps below (usec).
+## (Godot's own delta runs from before one frame's wait for the headset to before the next's, so a long wait is in the
+## delta of the frame after the one it follows: the log's longest frame is by this count where the frame was drawn.)
+var frame_ended := 0
+var frame_drawing := 0
+var frame_drawn := 0
+var frame_stepped := 0
+var frame_took := 0.0
+var frame_between := 0.0
+var frame_draw := 0.0
+var frame_wait := 0.0
+var frame_paced := NAN
 
 
 class FrameMark extends Node:
@@ -132,20 +161,41 @@ class FrameMark extends Node:
 		work.call()
 
 
+## The start of a frame's scripts (the first FrameMark's work): the frame before's whole time and its stretches
+func frame_begin() -> void:
+	var now := Time.get_ticks_usec()
+	# (a frame not drawn, a window that can't be: nothing told of it)
+	frame_took = (now - frame_began) / 1000.0 if frame_drawn > frame_began else 0.0
+	frame_between = (frame_drawing - frame_ended) / 1000.0
+	frame_draw = (frame_drawn - frame_drawing) / 1000.0
+	frame_wait = (now - frame_drawn) / 1000.0
+	frame_paced = (frame_stepped - frame_drawn) / 1000.0 if frame_stepped > frame_drawn else NAN
+	frame_began = now
+
+
+## The first physics step since the last frame drawn: where the wait for the headset's frame ended (frame_paced)
+func _physics_process(_delta: float) -> void:
+	if frame_stepped <= frame_drawn:
+		frame_stepped = Time.get_ticks_usec()
+
+
 ## The end of a frame's scripts (the last FrameMark's work)
 func frame_end() -> void:
-	frame_scripts = (Time.get_ticks_usec() - frame_began) / 1000.0
+	frame_ended = Time.get_ticks_usec()
+	frame_scripts = (frame_ended - frame_began) / 1000.0
 	frame_tick = map.tick_cost() if frame_scripts > SCRIPTS_LONG and map != null and map.has_method("tick_cost") else {}
 
 
 func _ready() -> void:
 	# After the camera's flight and the map's tick, every frame (_process)
 	process_priority = 10
-	for mark in [[-2000, func() -> void: frame_began = Time.get_ticks_usec()], [2000, frame_end]]:
+	for mark in [[-2000, frame_begin], [2000, frame_end]]:
 		var node := FrameMark.new()
 		node.process_priority = mark[0]
 		node.work = mark[1]
 		add_child(node)
+	RenderingServer.frame_pre_draw.connect(func() -> void: frame_drawing = Time.get_ticks_usec())
+	RenderingServer.frame_post_draw.connect(func() -> void: frame_drawn = Time.get_ticks_usec())
 	# Maximized, filling the screen as Blender does; a recording (--write-movie: the "movie" feature) keeps its size, as
 	# does a test flight given --window (the frame rate at a size of its own)
 	if not OS.has_feature("movie") and not Args.user().has("--window"):
@@ -505,6 +555,7 @@ func start_flight_log() -> void:
 	flight_prims = 0
 	flight_draws = 0
 	flight_sums = [0.0, 0.0, 0.0]
+	flight_most = [0.0, 0.0, 0.0, 0.0]
 
 
 ## The flight's file made, the oldest let go past FLIGHTS_KEPT. (Not for a test's own log, --flight-log's, which its
@@ -548,14 +599,28 @@ func log_flight(delta: float) -> void:
 		flight_sums[2] = NAN
 	flight_prims = maxi(flight_prims, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME))
 	flight_draws = maxi(flight_draws, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
-	if delta > flight_worst:
-		flight_worst = delta
+	# (the frame just over by its own count, frame_begin()'s; Godot's where it wasn't drawn)
+	var took := frame_took / 1000.0 if frame_took > 0.0 else delta
+	if frame_took > 0.0:
+		flight_most[0] = maxf(flight_most[0], frame_scripts)
+		flight_most[1] = maxf(flight_most[1], frame_between)
+		flight_most[2] = maxf(flight_most[2], frame_draw)
+		flight_most[3] = maxf(flight_most[3], frame_wait)
+	if took > flight_worst:
+		flight_worst = took
 		var view := get_viewport().get_viewport_rid()
-		# (the frame that took delta is the one before this: its scripts' time, and its tick's cost if they were long)
-		flight_worst_cost = {"scripts_ms": frame_scripts,
+		# (the frame that took it is the one before this: its scripts' time, and its tick's cost if they were long;
+		# when it was, to the millisecond, to find it in the headset's own log)
+		flight_worst_cost = {"scripts_ms": frame_scripts, "between_ms": frame_between, "draw_ms": frame_draw,
+			"wait_ms": frame_wait, "paced_ms": null if is_nan(frame_paced) else frame_paced,
+			"at": Time.get_unix_time_from_system() - frame_wait / 1000.0,
+			# (of the renderer's turn: the headset's frame begun and the scene's update, that frame's; with the
+			# viewport's own time, as the renderer measured it some frames back)
+			"setup_ms": RenderingServer.get_frame_setup_time_cpu(),
 			"render_ms": RenderingServer.viewport_get_measured_render_time_cpu(view) + RenderingServer.get_frame_setup_time_cpu(),
 			"gpu_ms": RenderingServer.viewport_get_measured_render_time_gpu(view),
-			# (what that frame drew: the same pieces cost the headset's GPU twice as long on a dive's first pass)
+			# (what that frame drew, to hold the GPU's time against: by the triangles it's steady, tests/xr_yoyo.gd's
+			# rounds each at a place of their own, a held view's 7.9 ms for 45 s, 19 December 2026)
 			"prims": RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME),
 			"draws": RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)}
 		if not frame_tick.is_empty():
@@ -580,7 +645,14 @@ func log_flight(delta: float) -> void:
 			"nodes": int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)),
 			"objects": int(Performance.get_monitor(Performance.OBJECT_COUNT)),
 			"video_mb": Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0,
+			# (the pipelines the renderer has compiled so far: as a mesh or a surface came, ahead of their drawing;
+			# at a draw, which holds the frame for it; and each one's special version, behind the frames)
+			"pipelines": [RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_MESH),
+				RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SURFACE),
+				RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_DRAW),
+				RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SPECIALIZATION)],
 			"worst": flight_worst_cost,
+			"most": {"scripts_ms": flight_most[0], "between_ms": flight_most[1], "draw_ms": flight_most[2], "wait_ms": flight_most[3]},
 			# (no tick time where the map tells none: null, not 0 as if free)
 			"means": {"render_ms": flight_sums[0] / maxi(flight_frames, 1), "gpu_ms": flight_sums[1] / maxi(flight_frames, 1),
 				"tick_ms": null if is_nan(flight_sums[2]) else flight_sums[2] / maxi(flight_frames, 1)},
@@ -593,6 +665,7 @@ func log_flight(delta: float) -> void:
 		flight_prims = 0
 		flight_draws = 0
 		flight_sums = [0.0, 0.0, 0.0]
+		flight_most = [0.0, 0.0, 0.0, 0.0]
 
 
 ## The fog shown or hidden (the map's, if it has one, as the panel's Fog has it): each material's own (fog.gdshaderinc's

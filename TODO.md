@@ -37,7 +37,8 @@ Tests that can't fail at what they test:
 The tests no list runs, the reviewer's sorting: as verdict tests, to make: `xr_clip`, `xr_panel`; by hand, kept:
 `dive_cost`, `earth_view` (billed), `inside_view` (the user's standard test), `mandelbrot_dive`, `mandelbrot_modes`,
 `piece_sizes`, `spectator_cost`, `replay_fly`, `shots`, `xr_axes`, `xr_bind`, `xr_depth`, `xr_floor`,
-`xr_input_mode`, `xr_specks` (the headset's left Y runs it), `xr_whole`.
+`xr_input_mode`, `xr_specks` (the headset's left Y runs it), `xr_turn` (a frame's stretches at a held depth),
+`xr_whole`.
 The tools:
 - `quest_test.sh`'s `launch_args` removal and `quest_battery.sh`'s lines (mended 18 December) to see in the headset.
 - `follow_compare.sh` on `mandelbrot.mandelbrot` with no arguments dives into the plain sea beside the set, and its
@@ -362,11 +363,33 @@ state 2", "+fps2"; asking for 72 again does nothing; `flight_report.py` names it
 of 14 December spent 343 of 562 s so, flown minutes after a 2.5 h headset battery: let it cool after a battery
 before handing it back. Running cooler is A1's.
 
-Long frames that aren't the scripts' (18 December, the headset, after the day's hitches were mended): the
-triangles monkey's dive and climb has frames of 42 to 57 ms at its seconds 3, 21 and 24 with 1.5 to 3.4 ms of
-scripts and 2 to 9 ms of the GPU's, and the user's Inferno torus flight one of 90 ms at second 3 with 1.2 ms of
-scripts. The renderer's own (a pipeline made at a material's first draw?) or the compositor's: not looked into.
-Next: which frame it is by the flight log's marks, and `logcat` around it (a pipeline's compile is logged).
+Long frames that aren't the scripts' (looked into 19 December). The flight log now cuts every frame in four: its
+scripts, from them to the drawing (Godot's own work after the nodes: a canvas redrawn, nodes freed), the renderer's
+turn, and the wait for the next frame, with each second's longest of each, its longest frame's clock time and the
+pipelines compiled (`flight_report.py`; `tests/xr_turn.gd` cuts the renderer's turn about the viewport, by hand).
+What the 30 to 57 ms frames were:
+- The Engine Stats' text (mended): wrapping its 200 words measured every line again at each word, 9 ms of the frame
+  at each drawing, ten a second, and a frame slipped. The tests fly with the stats shown (a new profile's); the
+  user's are off. The Darb torus's dive and climb after: every second's longest frame 15 to 19 ms (30 to 37 before).
+- The GPU's: where a view takes it over 13.9 ms the renderer's turn waits for it (the turn 23 to 31 ms, the GPU's
+  time; at a light view the turn is 2 to 3 ms with the GPU's 11 beside it, the two overlapping: 2 frames in the
+  renderer's queue). The triangles monkey's first levels are so, 35 to 45 frames a second at n 1 to 12 with 1.3 to
+  1.9 million triangles: the item above's, not a hitch.
+- The headset's pacing: a frame whose scripts and renderer's turn are 2 to 4 ms waits 28 ms for its start (the
+  compositor counts 2 to 4 stale frames that second, with "early" frames before): seen where the load swings from
+  heavy to light in a second, the test's own doing; none in a steady flight (the Darb torus's second run: 0). The
+  user's flights of 17 and 18 December: a second at full rate has its longest frame under 20 ms in 95 to 100% of
+  seconds.
+- The app's first seconds: one wait of 23 to 57 ms at second 3 (the user's Inferno torus flight's 90 ms was there
+  too), half a second after the headset's shell ends its own launch transition (its pictures remade, its
+  performance levels set: the headset's log). Once a launch, the headset's.
+- A pipeline compiled at a draw: 1 at the first patches (n 8) and 1 at ~12 s on the triangles monkey, in seconds
+  bound by the GPU anyway; 6 in the first second (the load). Not seen to hold a frame; the log counts them now.
+With the user's HUD (the stats off) the Darb torus's dive and climb is 0.5 ms from the scripts to the drawing and
+every second's longest frame 14.5 to 16 ms after the launch's; with the stats shown 3 to 4 ms (their 20 lines drawn
+again ten times a second). Left: the Mac's HUD (`hud.gd`), drawn again every frame: 1.1 ms a frame from the scripts
+to the drawing as a second's longest, 4 to 16 at most (0.3 and 1 with the HUD hidden); a `sample` of the main thread
+has GPU buffers made there, one for each line and fill of it, each frame.
 
 ### [~] The frames behind a fast dive in the headset
 

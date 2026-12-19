@@ -7,7 +7,9 @@ The header (the map, the settings flown with, the device), then the flight's num
 (their mean, their least, how many seconds fell short of SHORT of the display's rate), the longest frame; and from
 the map's stats line each second, where it has them: how deep (n), the floor's finest level against the finest it
 wants (a second it is 2 or more short is the floor behind), the frames' pieces against what they'd be without the
-budget and their reach, the builds waiting and under way, the tick's cost. Then the seconds that fell short, in runs,
+budget and their reach, the builds waiting and under way, the tick's cost; a frame's stretches on its thread at their
+longest (its scripts, the time to its drawing, the renderer's turn, the wait for the next frame: the headset's own
+pacing is in the last). Then the seconds that fell short, in runs,
 each with its stats; --all prints every second; --around a wall clock time (a screenshot's name) the ten either side.
 """
 import datetime
@@ -64,15 +66,18 @@ def row(second):
         "tick": number(r"tick ([0-9.]+) ms", stats), "frames_tick_most": number(r"frames tick [0-9.]+ ms \(most ([0-9.]+)\)", stats),
         "build_most": number(r"build most ([0-9.]+) ms", stats), "giant": number(r"giant levels (\d+)", stats, int),
         "windows": number(r"giant levels \d+ \((\d+) windows", stats, int), "stats": stats,
-        "cost": second.get("worst") or {},
+        "cost": second.get("worst") or {}, "most": second.get("most") or {},
         # (the second's frames' mean GPU time, ms: logged since 16 December 2026; in the headset the compositor's turns in
         # a long frame are in it)
         "gpu_mean": (second.get("means") or {}).get("gpu_ms"),
     }
 
 
-def clock(wall):
-    return datetime.datetime.fromtimestamp(wall).strftime("%H:%M:%S") if wall else "?"
+def clock(wall, fine=False):
+    """A logged unix time as the clock's (to the millisecond with fine, as the headset's log has its lines)"""
+    if not wall:
+        return "?"
+    return datetime.datetime.fromtimestamp(wall).strftime("%H:%M:%S.%f" if fine else "%H:%M:%S")[:12 if fine else 8]
 
 
 def where(r):
@@ -85,9 +90,18 @@ def where(r):
     # work and the headset's wait in it, and the tick of the frame after)
     work = (f"its scripts {cost['scripts_ms']:.0f} ms" if "scripts_ms" in cost
             else f"Godot's process step {cost.get('process_ms', 0):.0f} ms (the second before's longest)")
-    return (f"  | its longest frame: {work}"
+    # (the frame's stretches on its thread, logged since 19 December 2026, main.gd's frame_begin(): after its scripts
+    # the time to the drawing's start, the renderer's whole turn, and the wait for the next frame's scripts, the
+    # headset's own for its frame in it)
+    rest = ""
+    if "wait_ms" in cost:
+        paced = cost.get("paced_ms")
+        rest = (f", then {cost['between_ms']:.0f} ms to the renderer's turn of {cost['draw_ms']:.0f} ms (its setup "
+                f"{cost.get('setup_ms', 0):.0f}) and a wait of {cost['wait_ms']:.0f} ms"
+                f"{'' if paced is None else f' ({paced:.0f} before the physics step)'}; measured")
+    return (f"  | its longest frame{' at ' + clock(cost['at'], True) if cost.get('at') else ''}: {work}"
             f"{' (the map' + chr(39) + 's tick ' + str(cost['tick'].get('total', '?')) + ': ' + tick + ')' if cost.get('tick') else ''}"
-            f", drawing {cost.get('render_ms', 0):.0f} ms, the GPU {cost.get('gpu_ms', 0):.0f} ms"
+            f"{rest}, drawing {cost.get('render_ms', 0):.0f} ms, the GPU {cost.get('gpu_ms', 0):.0f} ms"
             f"{' (' + format(cost['prims'] / 1e6, '.2f') + ' million triangles in ' + str(int(cost['draws'])) + ' draws)' if cost.get('prims') else ''}")
 
 
@@ -97,7 +111,7 @@ def text(r):
             f"{show(r['finest'])}/{show(r['wants'])}{' BEHIND' if r['floor_behind'] else ''}  frames {show(r['pieces'])} of "
             f"{show(r['unbudgeted'])} (reach x{show(r['reach'])}){' ' + str(r['unbuilt']) + ' UNBUILT ' + str(r['behind']) + ' BEHIND' if r['unbuilt'] else ''}  builds {show(r['waiting'])}+{show(r['under_way'])}  tick "
             f"{show(r['tick'])} ms (frames' most {show(r['frames_tick_most'])}, a build's {show(r['build_most'])})  giant "
-            f"{show(r['giant'])} ({show(r['windows'])} windows){where(r)}")
+            f"{show(r['giant'])} ({show(r['windows'])} windows){r.get('compiled', '')}{where(r)}")
 
 
 def main():
@@ -107,6 +121,12 @@ def main():
     path = next(a for a in arguments if not a.startswith("--") and a != around)
     header, seconds, states = read(path)
     rows = [row(s) for s in seconds]
+    # (the pipelines the renderer compiled in each second, logged since 19 December 2026 as counts so far: at a draw,
+    # which holds its frame, and the special versions made behind the frames)
+    for r, s, before in zip(rows, seconds, [{}] + seconds):
+        now, was = s.get("pipelines"), before.get("pipelines") or [0, 0, 0, 0]
+        r["compiled"] = "" if not now or (now[2] == was[2] and now[3] == was[3]) else (
+            f"  pipelines compiled: {int(now[2] - was[2])} at a draw, {int(now[3] - was[3])} special")
     print(f"{path}")
     print(f"  {header.get('map')} flown {header.get('when')} on {header.get('device')} ({'the headset' if header.get('headset') else 'a screen'}"
           f", {header.get('refresh')} Hz), settings {header.get('app')}")
@@ -147,6 +167,18 @@ def main():
             growing = last > 1.2 * first and last - first > least
             parts.append(f"{key.split('_')[0]} {first:.0f} to {last:.0f}{unit}{' GROWING' if growing else ''}")
         print(f"  held (first quarter's median to the last's): " + ", ".join(parts))
+    # A frame's stretches on its thread (logged since 19 December 2026, main.gd's frame_begin()): each second's longest
+    # of each, their median over the flight and their most; and the pipelines compiled at a draw (each holds its frame)
+    told = [r["most"] for r in flown if r["most"]]
+    if told:
+        middle = lambda key: sorted(m[key] for m in told)[len(told) // 2]
+        print("  a second's longest (the flight's median, its most): " + ", ".join(
+            f"{name} {middle(key):.1f}, {max(m[key] for m in told):.0f} ms" for key, name in (
+                ("scripts_ms", "scripts"), ("between_ms", "from them to the drawing"), ("draw_ms", "the renderer's turn"),
+                ("wait_ms", "the wait for the next frame"))))
+        drawn = [s["pipelines"][2] for s in seconds if s.get("pipelines")]
+        if len(drawn) > 3 and drawn[-1] > drawn[2]:
+            print(f"  pipelines compiled at a draw after the first seconds: {int(drawn[-1] - drawn[2])}")
     if everything:
         chosen = rows
     elif around:
