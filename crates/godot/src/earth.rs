@@ -320,6 +320,7 @@ impl INode3D for ErEarth {
         self.set_air();
         self.spent += began.elapsed().as_secs_f64();
         self.ticks += 1;
+        crate::mesh_data::frame_end();
     }
 
     fn exit_tree(&mut self) {

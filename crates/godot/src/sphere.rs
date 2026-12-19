@@ -435,6 +435,7 @@ impl INode3D for ErSphere {
         self.follow_frames();
         self.spent += began.elapsed().as_secs_f64();
         self.ticks += 1;
+        crate::mesh_data::frame_end();
     }
 }
 

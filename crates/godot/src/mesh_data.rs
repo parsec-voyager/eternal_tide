@@ -14,8 +14,10 @@
 //! indices 16-bit up to 65,536 corners. check() holds it against Godot's own conversion.
 
 use godot::classes::mesh::{ArrayFormat, PrimitiveType};
-use godot::classes::{ArrayMesh, RenderingServer};
+use godot::classes::{ArrayMesh, Engine, Os, RenderingServer};
 use godot::prelude::*;
+use std::sync::atomic::Ordering::Relaxed;
+use std::sync::atomic::{AtomicU64, AtomicUsize};
 
 /// The most corners a surface has: as many as 16-bit indices reach (Godot's renderer takes them up to 65,536)
 pub const CHUNK: usize = 65536;
@@ -259,16 +261,28 @@ impl Upload {
         Upload { data, mesh, next: 0 }
     }
 
-    /// Its next surface uploaded: its corners (none if it's all there), and the time (s) its bytes took to copy into
-    /// Godot's arrays and the renderer took to take them
+    /// Its next surface uploaded: its corners (none if it's all there, or if this frame's uploads are as many bytes
+    /// as the renderer takes without a wait: STAGING), and the time (s) its bytes took to copy into Godot's arrays
+    /// and the renderer took to take them
     pub fn step(&mut self) -> (usize, f64, f64) {
         let Some(surface) = self.data.surfaces.get(self.next) else { return (0, 0.0, 0.0) };
+        // (no more a frame than the renderer's staging holds, STAGING, less a little for its buffers' alignment: a
+        // surface alone in its frame goes whatever its size)
+        let (bytes, sent) = (surface.bytes(), sent());
+        if sent > 0 && sent + bytes > STAGING - (1 << 16) {
+            return (0, 0.0, 0.0);
+        }
+        SENT.1.store(sent + bytes, Relaxed);
         let began = std::time::Instant::now();
         let dictionary = surface.dictionary();
         let copied = began.elapsed().as_secs_f64();
         RenderingServer::singleton().mesh_add_surface(self.mesh.get_rid(), &dictionary);
         self.next += 1;
-        (surface.vertices, copied, began.elapsed().as_secs_f64() - copied)
+        let taken = began.elapsed().as_secs_f64() - copied;
+        if taken > WAIT {
+            WAITS.fetch_add(1, Relaxed);
+        }
+        (surface.vertices, copied, taken)
     }
 
     /// The corners still to upload
@@ -290,28 +304,77 @@ impl Upload {
     }
 }
 
-/// One big mesh made the way Godot's own ArrayMesh makes them (add_surface_from_arrays) and dropped, once, before any
-/// surface is handed to the renderer directly (Upload): until one has been, each direct upload waits on the renderer
-/// for about a frame (15 ms measured on a 60 Hz screen, whatever the surface's size; under 2 ms after), which a
-/// dive's level a tick turned into a missed frame each. Found by measuring, not from Godot's source: a mesh of
-/// PRIME_QUADS quads made that way is enough and lasts the flight; a single triangle made that way isn't, nor is a
-/// mesh as big handed over directly, nor reading one back. (So most likely the renderer's memory for buffers that
-/// size, set up by the first that asks in one piece: not known.)
-const PRIME_QUADS: usize = 40_000;
+/// The renderer's staging memory for uploads, as frame_end() grows it, and the most bytes a frame's uploads hand it
+/// (Upload::step()).
+///
+/// Godot's renderer copies each new buffer to the GPU through a staging buffer kept by an upload worker (the
+/// RenderingDevice's TransferWorker: a pool of them, one in use a frame on this thread), which is as big as the
+/// largest single buffer that worker has been handed, rounded up to a power of two. A frame's buffers that outgrow
+/// it are sent off at once and waited for, behind whatever the GPU is drawing: about a frame, 8 to 10 ms on this Mac
+/// and 17 in the headset (Godot 4.7's _acquire_transfer_worker()). A surface is three buffers of up to 1.3 MB, so a
+/// tick's second or third surface stalled: 28 and 55 times in a 25 s dive and climb of the triangles' monkey on the
+/// Mac, 0.37 and 0.67 s of its frames' thread (18 December 2026); grown ahead, none. (Till then one mesh of 40,000
+/// quads was made at load, found by measuring to help: it grew one worker's staging to 4 MB.)
+pub const STAGING: usize = 16 << 20;
 
-pub fn prime() {
-    static PRIMED: std::sync::Once = std::sync::Once::new();
-    PRIMED.call_once(|| {
-        let (mut vertices, mut indices) = (Vec::with_capacity(4 * PRIME_QUADS), Vec::with_capacity(6 * PRIME_QUADS));
-        for quad in 0..PRIME_QUADS {
-            let (x, first) = (quad as f32, 4 * quad as i32);
-            vertices.extend([(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)].map(|(a, b)| Vector3::new(x + a, b, 0.0)));
-            indices.extend([first, first + 1, first + 2, first, first + 2, first + 3]);
-        }
-        let normals = vec![Vector3::new(0.0, 0.0, 1.0); vertices.len()];
-        let colors = vec![Color::from_rgba(1.0, 1.0, 1.0, 1.0); vertices.len()];
-        drop(crate::array_mesh(vertices, normals, colors, indices));
-    });
+/// A surface the renderer took this long to take (s) was waited for (it takes one in under a millisecond), and how
+/// many have been since the app started (waits(): the tick's cost tells it, and tests/xr_yoyo.gd)
+const WAIT: f64 = 0.004;
+static WAITS: AtomicUsize = AtomicUsize::new(0);
+
+pub fn waits() -> usize {
+    WAITS.load(Relaxed)
+}
+
+/// The frame's uploads so far: the frame, and its bytes
+static SENT: (AtomicU64, AtomicUsize) = (AtomicU64::new(u64::MAX), AtomicUsize::new(0));
+
+/// The bytes uploaded in this frame so far
+fn sent() -> usize {
+    let frame = Engine::singleton().get_process_frames();
+    if SENT.0.swap(frame, Relaxed) != frame {
+        SENT.1.store(0, Relaxed);
+    }
+    SENT.1.load(Relaxed)
+}
+
+/// A frame's end, for the renderer's uploads (called by every map as its frame's work ends).
+///
+/// A frame that uploaded has its uploads sent to the GPU with it: the renderer sends a worker's copies along with a
+/// frame only if the frame draws something of them, and a mesh uploaded ahead of its drawing (a build's, hidden
+/// under a patch; a mesh of several surfaces, a surface a tick) stayed in the worker's staging, frame after frame,
+/// till it was full and waited for (STAGING): one tick of 17 to 19 ms at the same second of the user's Inferno torus
+/// flight, replayed in the headset with the staging at 16 MB. A buffer of a few bytes made through the same worker
+/// and written to again is something of them the frame needs (Godot 4.7's _buffer_update()).
+///
+/// A frame with no upload grows a worker's staging to STAGING, till each has had its turn: a buffer that size made
+/// and sent likewise (in a frame with uploads it would be the buffer that doesn't fit). No worker has room for it
+/// beside what it last held, so the renderer takes the first in its line, and a worker used goes to the line's end.
+/// As many frames as there can be workers, a processor each.
+pub fn frame_end() {
+    static LEFT: AtomicUsize = AtomicUsize::new(usize::MAX);
+    let left = match LEFT.load(Relaxed) {
+        usize::MAX => Os::singleton().get_processor_count().max(1) as usize,
+        left => left,
+    };
+    let uploaded = sent() > 0;
+    if !uploaded && left == 0 {
+        return;
+    }
+    // (a renderer with no RenderingDevice, the Compatibility one, has no such staging)
+    let Some(mut device) = RenderingServer::singleton().get_rendering_device() else {
+        LEFT.store(0, Relaxed);
+        return;
+    };
+    let mut bytes = PackedByteArray::new();
+    bytes.resize(if uploaded { 16 } else { STAGING });
+    let buffer = device.vertex_buffer_create_ex(bytes.len() as u32).data(&bytes).done();
+    device.buffer_update(buffer, 0, 16, &bytes);
+    device.free_rid(buffer);
+    if !uploaded {
+        SENT.1.store(STAGING, Relaxed);
+        LEFT.store(left - 1, Relaxed);
+    }
 }
 
 /// This layout held against Godot's own conversion (tests/dive_cost.gd prints it): polygons of 3 to 8 corners with

@@ -219,6 +219,8 @@ impl ErSurfaceMap {
         out.set("upload_copy", 1000.0 * c.copy);
         out.set("upload_take", 1000.0 * c.take);
         out.set("upload_waiting", c.waiting as i64);
+        // (surfaces the renderer waited on the GPU to take, since the app started: mesh_data::STAGING)
+        out.set("upload_waits", crate::mesh_data::waits() as i64);
         out.set("fly", 1000.0 * self.fly_spent);
         out.set("fly_calls", FLY_LAST.with(|c| c.get()) as f64);
         let (instanced, giant) = self.frames.as_ref().map_or((0.0, 0.0), |f| f.writes_ms());

@@ -603,6 +603,7 @@ impl INode3D for ErFractal {
         self.spent += total;
         self.ticks += 1;
         self.tick_most = self.tick_most.max(total + self.cost.fly);
+        crate::mesh_data::frame_end();
     }
 }
 

@@ -94,8 +94,9 @@ impl ErSurfaceMap {
         // in the picture yet first, then the rest as they finished. In a fast dive half the levels wanted are in this
         // line at once, built again as the drone moves on, and a new fine level waited its turn behind them, ten
         // ticks: the Penrose plane at 50 levels a second was drawn 8 to 11 levels short of what it wanted, its
-        // pattern gone from a fifth of the frames (the Mac battery's fast dive, 11 December 2026). More surfaces a
-        // tick is no way out: past two the renderer stalls (uploads for 1.5 ms of every tick took 10).
+        // pattern gone from a fifth of the frames (the Mac battery's fast dive, 11 December 2026). (More surfaces a
+        // tick stalled the renderer past two, uploads for 1.5 ms of every tick taking 10: its staging outgrown,
+        // mesh_data::STAGING, since grown ahead. More a tick is to try again: TODO.md.)
         let began = Instant::now();
         let waiting: usize = self.uploads.iter().filter_map(|p| p.upload()).map(|u| u.waiting()).sum();
         let budget = mesh_data::CHUNK.max(waiting / UPLOAD_TICKS);

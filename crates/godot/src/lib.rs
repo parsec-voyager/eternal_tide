@@ -112,7 +112,7 @@ const WORKERS: usize = 4;
 /// some 20,000 a tick, so a surface a tick keeps up but for bursts (a loop's levels finishing together), which this
 /// drains in a quarter of a second without uploading more than a couple of surfaces in a tick. (More a tick while
 /// there was time, under 1.5 ms of uploads, made the worst ticks worse on this Mac: a third surface in a tick was
-/// where the renderer stalled, 20 to 28 ms.)
+/// where the renderer stalled, 20 to 28 ms. That was its staging outgrown, mesh_data::STAGING, since grown ahead.)
 const UPLOAD_TICKS: usize = 16;
 
 /// The map's own surface is drawn this share of its distance behind the levels (which are at the surface's own
@@ -360,7 +360,6 @@ impl INode3D for ErSurfaceMap {
     }
 
     fn ready(&mut self) {
-        mesh_data::prime();
         map::ID_LEVELS.store(user_args().iter().any(|a| a == "--id-levels"), std::sync::atomic::Ordering::Relaxed);
         let map = match Map::load(&self.map_path.to_string()) {
             Ok(map) => Arc::new(map),
@@ -419,6 +418,7 @@ impl INode3D for ErSurfaceMap {
         self.cost.asked = map::asked_tally();
         self.spent += took;
         self.ticks += 1;
+        mesh_data::frame_end();
     }
 }
 

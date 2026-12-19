@@ -97,6 +97,10 @@ func run() -> void:
 	var later: Array = long_frames.slice(after_first)
 	print("YOYO frames over %.0f ms: %s" % [LONG, long_frames])
 	print("YOYO %s: %d long frames after the first round, the longest of the flight %.0f ms%s" % ["PASS" if later.is_empty() and short_rounds == 0 else "FAIL", later.size(), longest, "" if short_rounds == 0 else "; %d of %d rounds never got down or back" % [short_rounds, rounds]])
+	# (surfaces the renderer waited on the GPU to take, a frame each: none, with its staging grown, mesh_data.rs's
+	# STAGING)
+	if main.map.has_method("tick_cost"):
+		print("YOYO uploads waited for: %d" % main.map.tick_cost().get("upload_waits", 0))
 	print("XR YOYO DONE")
 	if Args.user().has("--quit-after") or main.xr == null:
 		get_tree().quit()
