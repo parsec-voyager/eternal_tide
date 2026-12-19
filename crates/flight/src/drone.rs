@@ -509,8 +509,15 @@ pub const STATE_VERSION: i64 = 1;
 /// A map node's flight state (each node's flight_state(), the spectator view's): one line of JSON, the same frame on
 /// every node kind: the version, the node's kind ("surface", "scene", ...), the map's name, the drone as drawn
 /// (Drone::state()), the world the drone's pose is in, as the node's own exact text or value (null: one that never
-/// changes), and the selected object's name (null: nothing selected)
-pub fn flight_state(kind: &str, map: &str, drone: &Drone, world: serde_json::Value, selected: Option<&str>) -> String {
+/// changes), and the selection: the selected object's name (null: nothing selected) and whether Auto Deselect let go,
+/// the scene's default config applied ("released": a follower applies it too, scene::selection_of())
+pub fn flight_state(
+    kind: &str,
+    map: &str,
+    drone: &Drone,
+    world: serde_json::Value,
+    selected: (Option<&str>, bool),
+) -> String {
     state_frame(kind, map, drone, world, selected).to_string()
 }
 
@@ -521,10 +528,11 @@ pub fn state_frame(
     map: &str,
     drone: &Drone,
     world: serde_json::Value,
-    selected: Option<&str>,
+    selected: (Option<&str>, bool),
 ) -> serde_json::Value {
     serde_json::json!({
-        "v": STATE_VERSION, "kind": kind, "map": map, "drone": drone.state(), "world": world, "selected": selected,
+        "v": STATE_VERSION, "kind": kind, "map": map, "drone": drone.state(), "world": world,
+        "selected": selected.0, "released": selected.1,
     })
 }
 

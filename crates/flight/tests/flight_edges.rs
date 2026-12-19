@@ -1,10 +1,10 @@
 //! The flight around the core at its edges (the review of 19 December 2026): a spectator's blend across a loop, a
 //! centered one-way control's key, the Camera control over a long frame, the host's clip start under a scaled
-//! camera, a scaling config's value of the wrong kind.
+//! camera, a scaling config's value of the wrong kind, a spectator of a selection its pilot's Auto Deselect let go.
 
 use eternal_return_core::features::Target;
 use eternal_return_flight::drone::{Drone, blend_states, state_frame};
-use eternal_return_flight::scene::{Live, configs};
+use eternal_return_flight::scene::{Live, Selection, configs};
 use serde_json::{Value, json};
 
 /// The monkey map's scene (vectors/flight: its export; it loops by 8)
@@ -33,7 +33,7 @@ fn a_spectators_blend_stops_at_the_scenes_loop() {
     };
     let shrink = |name: &str| (name == "scale").then_some(-1.0);
     let mut drone = Drone::new(Some(flight), [0.0, 0.0, 10.0], 1.0);
-    let state = |drone: &Drone| state_frame("scene", "monkey", drone, Value::Null, None);
+    let state = |drone: &Drone| state_frame("scene", "monkey", drone, Value::Null, (None, false));
     let (mut before, mut loops, mut blends) = (state(&drone), 0, 0);
     for _ in 0..6000 {
         drone.frame(flight, &flight.features, &[], &shrink, DT, &mut selected);
@@ -120,4 +120,39 @@ fn a_configs_value_of_the_wrong_kind_is_left_out() {
     assert_eq!(flight.features.min_scale, min_scale);
     assert!(!flight.features.auto_scale && flight.features.max_scale == 1e9);
     live.set("control_settings", "min_scale", json!(0.5)).unwrap();
+}
+
+#[test]
+fn a_spectator_lets_go_as_its_pilots_auto_deselect_did() {
+    // The pilot's Auto Deselect lets go of the map at the click's release, the scene's default config applied (auto
+    // scale off, here); a spectator whose own Auto Deselect is off applies it too, by the pilot's flight state, and
+    // the map's own config again once the pilot clicks it. A click at empty sky applies none, on either. The
+    // spectator let go with no config: it kept what the map's config had set (its HUD's horizon, on maps with
+    // gravity) until the next selection.
+    let data = json!({"config": {"auto_scale": true}, "configs": {"default": {"auto_scale": false}}});
+    let (mut pilot, mut spectator) = (live(), live());
+    pilot.set("control_settings", "auto_deselect", json!(true)).unwrap();
+    spectator.set("control_settings", "auto_deselect", json!(false)).unwrap();
+    let (mut flown, mut followed) = (Selection::new(&data), Selection::new(&data));
+    let drone = Drone::new(pilot.flight.as_ref().ok(), [0.0, 0.0, 10.0], 1.0);
+    let auto_scale = |live: &Live| live.flight.as_ref().unwrap().features.auto_scale;
+    let mut follow = |flown: &Selection, spectator: &mut Live| {
+        let state = state_frame("sphere", "ball", &drone, Value::Null, flown.state("ball"));
+        followed.follow(spectator, &serde_json::from_str(&state.to_string()).unwrap());
+        (followed.on, auto_scale(spectator))
+    };
+    flown.click(&mut pilot, true);
+    assert_eq!(follow(&flown, &mut spectator), (true, true));
+    flown.release(&mut pilot);
+    assert_eq!((flown.on, auto_scale(&pilot)), (false, false), "the pilot's");
+    assert_eq!(follow(&flown, &mut spectator), (false, false), "let go by Auto Deselect");
+    flown.click(&mut pilot, true);
+    assert_eq!(follow(&flown, &mut spectator), (true, true), "clicked again");
+    flown.click(&mut pilot, false);
+    assert_eq!((flown.on, auto_scale(&pilot)), (false, true), "the pilot's, at empty sky");
+    assert_eq!(follow(&flown, &mut spectator), (false, true), "let go at empty sky");
+    // (a state from before it said how the pilot let go: let go, no config applied, as it was)
+    followed.follow(&mut spectator, &json!({"selected": "ball"}));
+    followed.follow(&mut spectator, &json!({"selected": null}));
+    assert_eq!((followed.on, auto_scale(&spectator)), (false, true));
 }

@@ -42,10 +42,6 @@ its drawing), `inside_view` (the user's standard test), `mandelbrot_dive`, `mand
 Bugs, the core's flight features (the review of 19 December; its other findings mended that day, with tests):
 - Bounded lens clip measures along auto scale's Split Axes (`features.rs`, `lens_clip()`), the add-on to the whole
   way (`flight.py`'s `lens_clip`): the spec has the core's. Which is meant?
-- A spectator keeps the gravity horizon its pilot's Auto Deselect hid: let go by Auto Deselect, the pilot applies the
-  scene's default config (`horizon` off in most), the follower lets go with no config (`scene.rs`,
-  `Selection::follow()`: the state doesn't say which way the pilot let go). Until the next selection, on maps with
-  gravity.
 - A map exported with the camera's sensor fit VERTICAL gets its field of view from the sensor's width
   (`scene.rs`, `field_of_view()`; the exporter writes only `sensor_width`). All 37 maps are AUTO.
 

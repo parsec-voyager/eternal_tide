@@ -1385,7 +1385,7 @@ impl ErMandelbrot {
     fn flight_state(&self) -> GString {
         let Some(mapping) = self.mapping.as_ref() else { return GString::new() };
         let world = self.world_state.get_or_init(|| world_of(mapping)).clone();
-        let selected = self.selected.name(&self.name);
+        let selected = self.selected.state(&self.name);
         let mut state = drone::state_frame("mandelbrot", &self.name, &self.drone, world, selected);
         state["look"] = self.look_state();
         GString::from(state.to_string().as_str())

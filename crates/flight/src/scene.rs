@@ -420,6 +420,9 @@ impl Live {
 /// follower's is its pilot's (follow()).
 pub struct Selection {
     pub on: bool,
+    /// Let go by Auto Deselect, the scene's default config applied (a flight state's "released": a follower applies
+    /// it too; let go by a click at empty sky, no config is)
+    released: bool,
     /// The map's scaling config (a click on it applies it) and the scene's default config (letting go applies it)
     config: Option<Value>,
     default: Option<Value>,
@@ -430,6 +433,7 @@ impl Selection {
     pub fn new(data: &Value) -> Selection {
         Selection {
             on: true,
+            released: false,
             config: data.get("config").filter(|c| c.is_object()).cloned(),
             default: configs(data.get("configs")).default,
         }
@@ -438,7 +442,7 @@ impl Selection {
     /// The click pressed, its ray having met the map or not (hit): selected and the map's config applied again, else
     /// let go (no config applied: the click's own, at empty sky)
     pub fn click(&mut self, live: &mut Live, hit: bool) {
-        self.on = hit;
+        (self.on, self.released) = (hit, false);
         if let (true, Some(config)) = (hit, self.config.as_ref()) {
             live.apply_config(config);
         }
@@ -447,10 +451,14 @@ impl Selection {
     /// The click let go: with Auto Deselect, let go and the scene's default config applied
     pub fn release(&mut self, live: &mut Live) {
         if live.flight.as_ref().is_ok_and(|f| f.auto_deselect) {
-            self.on = false;
-            if let Some(config) = self.default.as_ref() {
-                live.apply_config(config);
-            }
+            self.let_go(live);
+        }
+    }
+
+    fn let_go(&mut self, live: &mut Live) {
+        (self.on, self.released) = (false, true);
+        if let Some(config) = self.default.as_ref() {
+            live.apply_config(config);
         }
     }
 
@@ -463,18 +471,34 @@ impl Selection {
     }
 
     /// A follower's: selected as its pilot's flight state says (its "selected": the map's name, or null), the map's
-    /// config applied as a click applies it
+    /// config applied as a click applies it, or let go as the pilot's Auto Deselect let go ("released"), the scene's
+    /// default config applied as it was there (the follower's own Auto Deselect has no say)
     pub fn follow(&mut self, live: &mut Live, state: &Value) {
-        let selected = state.get("selected").is_some_and(|s| s.is_string());
-        if selected != self.on {
-            self.click(live, selected);
+        let (selected, released) = selection_of(state);
+        if (selected.is_some(), released) != (self.on, self.released) {
+            match released {
+                true => self.let_go(live),
+                false => self.click(live, selected.is_some()),
+            }
         }
     }
 
-    /// The selected object's name (a flight state's "selected", selected_name()): the map's while it's selected
+    /// The selected object's name (selected_name()): the map's while it's selected
     pub fn name<'a>(&self, map: &'a str) -> Option<&'a str> {
         self.on.then_some(map)
     }
+
+    /// A flight state's selection (drone::flight_state()'s): the selected object's name, and whether Auto Deselect
+    /// let go
+    pub fn state<'a>(&self, map: &'a str) -> (Option<&'a str>, bool) {
+        (self.name(map), self.released)
+    }
+}
+
+/// A flight state's selection: its selected object's name (None: nothing selected) and whether the pilot's Auto
+/// Deselect let go, the scene's default config applied ("released"; a state from before it had the key: not)
+pub fn selection_of(state: &Value) -> (Option<&str>, bool) {
+    (state.get("selected").and_then(|s| s.as_str()), state.get("released").and_then(|r| r.as_bool()).unwrap_or(false))
 }
 
 /// Whether the ray from `from` along `way` (a unit vector) meets a surface within reach, sphere traced by its distance

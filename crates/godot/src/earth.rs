@@ -821,7 +821,7 @@ impl ErEarth {
     /// own eyes; Scale By, the valley level and the floor only change how the pilot flies.
     #[func]
     fn flight_state(&self) -> GString {
-        let selected = self.selected.name(&self.name);
+        let selected = self.selected.state(&self.name);
         GString::from(drone::flight_state("earth", &self.name, &self.drone, Value::Null, selected).as_str())
     }
 

@@ -149,6 +149,8 @@ pub struct ErScene {
     own: Option<Triangles>,
     config_frame: Configs,
     pinned: Option<usize>,
+    /// Let go by Auto Deselect, the scene's default config applied (a flight state's "released": a follower's too)
+    released: bool,
     /// The flight's settings as they are now and the flight from them
     live: Live,
     /// The host's clip start (drone meters; None: the scene's: set_clip_start())
@@ -190,6 +192,7 @@ impl INode3D for ErScene {
             own: None,
             config_frame: configs(None),
             pinned: None,
+            released: false,
             live: Live::none(),
             host_clip_start: None,
             drone: Drone::default(),
@@ -604,6 +607,7 @@ impl ErScene {
             return;
         }
         self.select(Some(best));
+        self.released = false;
         self.apply_config(self.configs[best].clone());
     }
 
@@ -619,14 +623,20 @@ impl ErScene {
         let state = crate::drone::read_state(text, "scene", &self.name)?;
         self.drone.follow(state.get("drone").ok_or("no drone")?)?;
         self.following = true;
-        let selected = match state.get("selected").and_then(|s| s.as_str()) {
+        // (selected as the pilot is, the object's config applied as a click applies it, or let go as the pilot's Auto
+        // Deselect let go: what the scene pins selected, the scene's default config applied as it was there)
+        let (selected, released) = crate::map::selection_of(&state);
+        let selected = match selected {
             Some(name) => Some(self.names.iter().position(|n| n == name).ok_or_else(|| format!("no object {name}"))?),
             None => None,
         };
-        if selected != self.selected {
+        if (selected, released) != (self.selected, self.released) {
             self.select(selected);
-            if let Some(o) = selected {
-                self.apply_config(self.configs[o].clone());
+            self.released = released;
+            match (released, selected) {
+                (true, _) => self.apply_config(self.config_frame.default.clone()),
+                (false, Some(o)) => self.apply_config(self.configs[o].clone()),
+                (false, None) => (),
             }
         }
         Ok(())
@@ -662,7 +672,7 @@ impl ErScene {
     /// draws differently by is the selected object: its scaling config (the HUD's horizon and what it's level with)
     #[func]
     fn flight_state(&self) -> GString {
-        let selected = self.selected.map(|o| self.names[o].as_str());
+        let selected = (self.selected.map(|o| self.names[o].as_str()), self.released);
         GString::from(crate::drone::flight_state("scene", &self.name, &self.drone, Value::Null, selected).as_str())
     }
 
@@ -683,6 +693,7 @@ impl ErScene {
         let owner = hit.and_then(|(_, t)| self.owners.get(t).copied());
         let selected = self.pinned.or(owner.map(|o| self.targets[o].unwrap_or(o)));
         self.select(selected);
+        self.released = false;
         if let Some(o) = selected {
             self.apply_config(self.configs[o].clone());
         }
@@ -694,6 +705,7 @@ impl ErScene {
     fn click_released(&mut self) {
         if self.live.flight.as_ref().is_ok_and(|f| f.auto_deselect) && !self.following {
             self.select(self.pinned);
+            self.released = true;
             self.apply_config(self.config_frame.default.clone());
         }
     }

@@ -1193,7 +1193,7 @@ impl ErFractal {
             return GString::new();
         }
         let world = serde_json::json!({"anchor": self.anchor_text, "loops": self.loops()});
-        let selected = self.selected.name(&self.name);
+        let selected = self.selected.state(&self.name);
         GString::from(crate::drone::flight_state("fractal", &self.name, &self.drone, world, selected).as_str())
     }
 

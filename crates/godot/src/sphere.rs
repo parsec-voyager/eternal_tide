@@ -1082,7 +1082,7 @@ impl ErSphere {
             return GString::new();
         }
         let (name, world) = (self.name.as_str(), self.text.as_str().into());
-        let selected = self.selected.name(name);
+        let selected = self.selected.state(name);
         GString::from(crate::drone::flight_state("sphere", name, &self.drone, world, selected).as_str())
     }
 

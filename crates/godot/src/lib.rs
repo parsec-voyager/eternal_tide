@@ -246,6 +246,8 @@ pub struct ErSurfaceMap {
     /// the rest measure to it; a click on empty sky, or letting go with Auto Deselect, lets go of it)
     live: map::Live,
     selected: bool,
+    /// Let go by Auto Deselect, the scene's default config applied (a flight state's "released": a follower's too)
+    released: bool,
     below: Option<Below>,
     /// Whether the camera was under the surface at the last point below found (the frames are drawn by it: set_under())
     under: bool,
@@ -327,6 +329,7 @@ impl INode3D for ErSurfaceMap {
             center: None,
             live: map::Live::none(),
             selected: true,
+            released: false,
             below: None,
             under: false,
             height: 1.0,
@@ -461,7 +464,8 @@ impl ErSurfaceMap {
     #[func]
     fn flight_state(&self) -> GString {
         let Some(map) = self.map.as_ref() else { return GString::new() };
-        let (world, selected) = (self.text.as_str().into(), self.selected.then_some(map.name.as_str()));
+        let selected = (self.selected.then_some(map.name.as_str()), self.released);
+        let world = self.text.as_str().into();
         GString::from(drone::flight_state("surface", &map.name, &self.drone, world, selected).as_str())
     }
 
@@ -476,22 +480,19 @@ impl ErSurfaceMap {
             return;
         }
         let hit = self.meets(self.drone.view(Some(flight)));
-        self.selected = hit;
+        (self.selected, self.released) = (hit, false);
         if hit && let Some(config) = map.config.as_ref() {
             self.live.apply_config(config);
         }
     }
 
     /// The click let go (the add-on's click(), released): with Auto Deselect, the map let go and the scene's default
-    /// config applied; a follower's, nothing
+    /// config applied (release()); a follower's, nothing
     #[func]
     fn click_released(&mut self) {
         let Some(map) = self.map.clone() else { return };
         if self.live.flight.as_ref().is_ok_and(|f| f.auto_deselect) && !self.following {
-            self.selected = false;
-            if let Some(config) = map.configs.default.as_ref() {
-                self.live.apply_config(config);
-            }
+            self.release(&map);
         }
     }
 
@@ -1305,6 +1306,14 @@ impl ErSurfaceMap {
     /// surface is: on the monkey a third of the rays over the view were wrong (most met the sky), and on a smooth
     /// chart a step landed just past the surface and ran on inside (the user couldn't select the monkey, 6 December
     /// 2026; tests/click_what_you_see.gd). Before the first surface is built, traced that way still.
+    /// The map let go as Auto Deselect lets go of it: the scene's default config applied
+    fn release(&mut self, map: &Map) {
+        (self.selected, self.released) = (false, true);
+        if let Some(config) = map.configs.default.as_ref() {
+            self.live.apply_config(config);
+        }
+    }
+
     fn meets(&self, way: V3) -> bool {
         let from = self.drone.shown().position;
         let reach = self.drone.features.clip_end;
@@ -1341,7 +1350,7 @@ impl ErSurfaceMap {
         }
         // Select Nearest: the map is the one object there is, selected (its config applied) whenever it's let go
         if !self.selected && self.live.flight.as_ref().is_ok_and(|f| f.select_nearest) {
-            self.selected = true;
+            (self.selected, self.released) = (true, false);
             if let Some(config) = map.config.as_ref() {
                 self.live.apply_config(config);
             }
@@ -1621,11 +1630,18 @@ impl ErSurfaceMap {
         }
         // (the pilot's drone is sized already: the first point below doesn't size this one)
         (self.started, self.following) = (true, true);
-        let selected = state.get("selected").is_some_and(|s| s.is_string());
-        if selected != self.selected {
-            self.selected = selected;
-            if let (true, Some(config)) = (selected, map.config.as_ref()) {
-                self.live.apply_config(config);
+        // (selected as the pilot is, the map's config applied as a click applies it, or let go as the pilot's Auto
+        // Deselect let go, the scene's default config applied as it was there)
+        let (selected, released) = map::selection_of(&state);
+        if (selected.is_some(), released) != (self.selected, self.released) {
+            match released {
+                true => self.release(&map),
+                false => {
+                    (self.selected, self.released) = (selected.is_some(), false);
+                    if let (true, Some(config)) = (self.selected, map.config.as_ref()) {
+                        self.live.apply_config(config);
+                    }
+                }
             }
         }
         Ok(())

@@ -232,7 +232,7 @@ The triangles file must hold exactly as many triangles as `order`'s objects coun
 | `apply_config(config)` | a scaling config applied as a click applies it (below) |
 | `set(group, prop, value)` | one setting changed; refused (and undone) if the type differs or the flight fails |
 | `fill(defaults)` | settings the map lacks, at defaults (group to property to value) |
-| `Selection::{new, click, release, nearest, follow}` | a whole-world map's selection: selected at the start; a click on it applies `config`, at empty sky lets go; release with Auto Deselect lets go and applies `configs.default`; Select Nearest reselects |
+| `Selection::{new, click, release, nearest, follow}` | a whole-world map's selection: selected at the start; a click on it applies `config`, at empty sky lets go; release with Auto Deselect lets go and applies `configs.default`; Select Nearest reselects; a follower's is its pilot's by the flight state's `selected` (a name or null) and `released` (let go by Auto Deselect: the follower applies `configs.default` too, whatever its own Auto Deselect; `selection_of()` reads them, a state without `released` as not) |
 
 Binding: `_native.Scene(settings, rig, configs=None, surface=False, hold_limits=False)` (JSON text in), with `error`
 (None or the reason), `hold_limits`, `settings` (JSON text), `set(group, prop, value_json)`, `apply_config(json)`,

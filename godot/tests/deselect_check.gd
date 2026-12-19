@@ -19,7 +19,8 @@ extends Node
 ## - aimed OVER degrees over the horizon (a fractal: the first of a few ways round the drone it finds clear) and
 ##   clicked: nothing selected; and with Select Nearest on, a frame of flight selects it again
 ## - a follower (a second node of the map following its states, as the spectator view's does): selected as the pilot
-##   is, let go as the pilot is let go, and a click of its own selects nothing
+##   is, let go as the pilot is let go (the scene's default config applied as the pilot's Auto Deselect applied it),
+##   and a click of its own selects nothing
 ## Prints DESELECT lines, a check each, and DESELECT PASS or FAIL (with how many failed), then quits.
 
 const Args := preload("res://args.gd")
@@ -356,6 +357,11 @@ func map_check() -> void:
 	await frame()
 	followed = JSON.parse_string(follower.flight_state())
 	check("the pilot let go: the follower's nothing selected too", taken == "" and followed is Dictionary and followed.get("selected") == null, "%s %s" % [taken, followed.get("selected") if followed is Dictionary else followed])
+	# (let go by the pilot's Auto Deselect, whatever the follower's own: the scene's default config applied there too.
+	# It let go with no config, and kept the map's: its HUD's horizon, where the pilot's had none)
+	var follower_settings = JSON.parse_string(follower.settings_json())
+	var follower_scales = follower_settings.get("control_settings", {}).get("auto_scale") if follower_settings is Dictionary else null
+	check("and the default config applied on the follower too (its auto scale off, as the pilot's)", setting("control_settings", "auto_scale") == false and follower_scales == false, "the pilot's %s, the follower's %s" % [setting("control_settings", "auto_scale"), follower_scales])
 	if follower.has_method("click_released"):
 		follower.select_center()
 		await frame()
