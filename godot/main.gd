@@ -272,8 +272,10 @@ func _ready() -> void:
 			# --test=<script>: a test of the app (tests/*.gd), a node added here that drives it and quits
 			# (one that doesn't load, a parse error, says so and ends the run: with a node of no script the app flew on
 			# to the runner's time limit, 420 s for "NO VERDICT ()", 18 December 2026)
+			# (a script with a parse error still loads, as one that can't be made: xr_turn.gd's first run, 19 December
+			# 2026, flew on to its watchdog)
 			var script: Script = load(argument.trim_prefix("--test="))
-			if script == null:
+			if script == null or not script.can_instantiate():
 				print("TEST FAIL: %s didn't load (a parse error? --check-only --script shows it)" % argument.trim_prefix("--test="))
 				get_tree().quit(1)
 				return
