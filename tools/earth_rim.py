@@ -7,6 +7,9 @@ from the same place they are concentric, and the rim is as thick on the left as 
 A sky worked out from one point for both eyes (main.gd --sky-one-eye: what a sky shader did) shows as a rim that
 differs between the eyes (4 December 2026, 8,900 km up: 5 and 5 px in the left eye, 2 and 7 in the right; each eye
 its own: 4 and 7 in both, the ellipsoid's own lopsidedness). A headset's own screenshot is one view and can't show it.
+--verdict: RIM PASS while no side's rim is over RIM_MOST px, in either eye of every picture, RIM FAIL otherwise (the
+sky's planet beside the globe: 0 and 56 px, 19 December 2026, the sky's rays by the pixel's place on screen under the
+headset's dynamic resolution; 3 and 3 with them by the quad's corners, on tools/regress.sh's xr_sky).
 Needs ffmpeg."""
 import statistics
 import subprocess
@@ -59,6 +62,16 @@ def measure(image, width=4128, rows=range(760, 1360, 24)):
     return out
 
 
-for image in sys.argv[1:]:
+# A side's rim at its thickest where the sky's planet is under the globe (8 px on Google's tiles, 3 on the made-up
+# globe's; the scan ends at 60)
+RIM_MOST = 15
+
+images = [word for word in sys.argv[1:] if word != "--verdict"]
+wrong = [] if images else ["no picture"]
+for image in images:
     for eye, found in measure(image).items():
         print(f"{image}: {eye}: " + ("no globe found" if found is None else f"rim {found[0]} px on the left, {found[1]} on the right ({found[2]} rows)"))
+        if found is None or max(found[:2]) > RIM_MOST:
+            wrong.append(f"the {eye}'s " + ("globe not found" if found is None else f"rim {found[0]} and {found[1]} px"))
+if "--verdict" in sys.argv:
+    print(f"RIM FAIL: {', '.join(wrong)} (at most {RIM_MOST})" if wrong else "RIM PASS")

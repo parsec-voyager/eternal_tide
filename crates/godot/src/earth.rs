@@ -412,10 +412,16 @@ impl ErEarth {
                 source = other.to_string();
             }
         }
-        if source == "synthetic" {
-            let folder = ProjectSettings::singleton().globalize_path("user://synthetic_tiles").to_string();
+        // ("synthetic-globe": with the whole planet under the patch, eight coarse tiles at sea level, for what's seen
+        // from space: the sky's planet against the tiles' globe. In a folder of its own.)
+        if source == "synthetic" || source == "synthetic-globe" {
+            let globe = source == "synthetic-globe";
+            let folder = ProjectSettings::singleton()
+                .globalize_path(if globe { "user://synthetic_globe" } else { "user://synthetic_tiles" })
+                .to_string();
             let (lat, lon, _) = eternal_return_earth::geo::geodetic(camera);
-            source = eternal_return_earth::synthetic::write(std::path::Path::new(&folder), (lat.to_degrees(), lon.to_degrees()), 2.0, 7)?;
+            let write = if globe { eternal_return_earth::synthetic::write_globe } else { eternal_return_earth::synthetic::write };
+            source = write(std::path::Path::new(&folder), (lat.to_degrees(), lon.to_degrees()), 2.0, 7)?;
         }
         let key = if source == GOOGLE { google_key() } else { None };
         if source == GOOGLE && key.is_none() {

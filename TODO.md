@@ -17,27 +17,6 @@ opens it as a side panel that stays while scrolling (VS Code's Outline view show
 Before A1, the user's: everything here mended or decided. Each item says where it stands and what's left; how it
 got there is in the commits.
 
-### [ ] The Earth's sky in the headset: the fog orb beside the globe at the start, the stars moving with the head
-
-The user's, 19 December, of the Earth flight of 17 December (`flights/quest/20261217-215036_google_earth.earth`):
-"the fog orb was misaligned again when i started the map. also the stars seemed to move when my head moved". Not
-reproduced: the headset was handed back. From the flight's log: its start 8,915 km up, the drone x625,472 (the
-Earth a ball 20 room m across, 14 away, whole in view: the one stretch the sky's disc shows its rim; stars only
-show in space); Head Moves Drone on (the drone moved 2 to 5 room mm a state at zero speed), as in 6 of the 8
-Earth flights before; Antialiasing 2x, in no Earth flight before (the setting is of 15 December); the headset hot,
-45 frames a second at 90 Hz its first 5 s. `earth.rs` between the flights: only the flight functions' macro.
-Suspects, in order: the sky's ray is the one thing drawn from a pixel's place on screen (`earth_sky.gdshader`,
-`SCREEN_UV`), the tiles by their vertices: multisampled, with the headset's foveation, is that place still the
-pixel's? (the stars and the sky's disc would both stand off the globe: the user's two); Head Moves Drone with the
-Earth's tidal lock turns the view by the head's move over the distance to the planet's middle (0.24 degrees a
-10 cm at the start: small); a start's coarse tiles (rough shapes, the sky's disc showing past them till finer
-ones land). To run at the next unlock (real tiles: a few billed requests a run): the scratchpad's
-`earth_sky_runs.sh` (`xr_earth.gd --head=0.3,0.1,0`, both eyes' pictures: Antialiasing off, 2x, 2x with Head
-Moves Drone, the user's own profile). `xr_earth` on the made-up tiles can't see it (one tile, no globe: its
-picture is the sky's disc alone): a made-up globe would make it a free test with a verdict. The sky's ray now
-comes from the quad's corners (a varying), not `SCREEN_UV` (the Mac's picture the same but for some 25 star-edge
-pixels; `--sky-from-screen` is the way it was): NOT yet seen in the headset, where the runs compare the two.
-
 ### [ ] The code reviews of 17 and 18 December: their findings (read-only reviewers; each to check before fixing)
 
 Not reached, to review still: the engine's
@@ -424,6 +403,20 @@ only when what it shows changes, the velocity marker and the gimbals' dots moved
 a layer's fills one drawing: 0.35 ms a frame in the triangles monkey's dive and climb, the horizon's own (its 300
 points worked out in the script: in Rust if it's to go lower). The pictures the same but where two stripes of the
 horizon meet (a cut where two rounded ends overlapped).
+
+
+The headset's dynamic resolution (found 19 December, behind the Earth's sky standing beside the globe): the vendors
+plugin's `xr/openxr/extensions/meta/dynamic_resolution` is on by default, and the headset's system has each eye drawn
+into a part of its 1680 x 1760 picture, as small as it asks for by the GPU's load: 88% each way at the Earth's light
+start on a cool headset (78% of the pixels), how small on a heavy map not measured (no call gives it: measured by a
+shader's color, `SCREEN_UV` over the quad's own place). Every frame rate measured in the headset so far rode on it.
+With it off (a test build, the same hour, 45 degrees): the fast dive 50.1 to 33.0 frames a second on
+`plane_penrose_frames`, 61.1 to 42.9 on `monkey_triangles_smooth`. So it stays on; what's open: how small the
+picture gets on the heavy maps (their sharpness is the system's choice, and a GPU saving shows as a sharper picture
+before it shows as frames), and a panel switch for it if the user wants the full picture on light maps. Under it
+Godot 4.7's `SCREEN_UV` and `VIEWPORT_SIZE` still count across the whole picture: nothing is placed by them any more
+(the sky was the one); the sphere maps' pixel size (`er_view()`) and the scene maps' line widths are a pixel of the
+whole picture's, so some 12% finer than drawn.
 
 ### [~] The frames behind a fast dive in the headset
 

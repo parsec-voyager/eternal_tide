@@ -3,7 +3,8 @@
 # the Mac only while the headset isn't flying (its pilot's packets, its view among them, are followed instead: 14
 # December 2026); radio and syphon need a radio plugged in or a Syphon reader open (run by name, by hand). The arguments as each test was
 # last run when it was written or mended (its command line in the sessions' transcripts), the test's own profile and
-# --test= added by the runner; @flight:<map> is the newest recorded flight of that map (flights/), @out a folder of the
+# --test= added by the runner (@test=<name>: another test's script, flown this entry's way; @after=<tool>: a tool
+# of tools/ run on the Mac with --verdict and the test's pictures, its lines the test's too); @flight:<map> is the newest recorded flight of that map (flights/), @out a folder of the
 # test's own (--out= is godot_test.sh's); @res=WxH the window's size (Godot's --resolution). @script: a test that
 # is a script of its own with no flight (extends SceneTree), run headless. Nothing else is added:
 # --window gives a smaller window than none, and a test's pixel counts were set at the one it was verified in
@@ -67,6 +68,8 @@ xr_hud_stub           | mac   | 120 | --map=res://maps/torus_strapwork.json
 xr_air                | quest | 120 | --map=res://maps/google_earth.earth.json --tiles=synthetic
 xr_camera             | quest | 150 | --map=res://maps/torus_strapwork.json
 xr_earth              | quest | 100 | --map=res://maps/google_earth.earth.json --near=1.0 --tiles=synthetic
+# (the sky's planet under the tiles' globe at the Earth's start, in each eye: the made-up tiles with a globe)
+xr_sky                | quest | 120 | @test=xr_earth @after=earth_rim.py --map=res://maps/google_earth.earth.json --tiles=synthetic-globe --head=0.3,0.1,0
 xr_far                | quest | 75  | --map=res://maps/torus_strapwork.json
 xr_follow             | quest | 240 | --map=res://maps/torus_strapwork.json
 xr_glide              | quest | 120 | --map=res://maps/darb_torus_smooth_frames.json

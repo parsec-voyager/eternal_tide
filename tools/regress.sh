@@ -52,9 +52,11 @@ for line in $chosen; do
   progress_step $name
   dir=$out/$name
   rm -rf $dir; mkdir -p $dir/out
-  flight_args=(); godot_args=(); no_flight=; script=
+  flight_args=(); godot_args=(); no_flight=; script=; test=$name; after=
   for word in ${=args}; do
     [[ $word == @script ]] && { script=1; continue }
+    [[ $word == @test=* ]] && { test=${word#@test=}; continue }
+    [[ $word == @after=* ]] && { after=${word#@after=}; continue }
     [[ $word == @res=* ]] && { godot_args=(--resolution ${word#@res=}); continue }
     word=${word//@out/$dir/out}
     if [[ $word == *@flight:* ]]; then
@@ -78,12 +80,12 @@ for line in $chosen; do
     log=$dir/log.txt
     errors_pattern='^(ERROR|SCRIPT ERROR|USER ERROR)'
   elif [[ $where == mac ]]; then
-    timeout $seconds $here/godot_test.sh $dir $godot_args -- $flight_args --test=res://tests/$name.gd --profile=user://$profile.json > $dir.run 2>&1
+    timeout $seconds $here/godot_test.sh $dir $godot_args -- $flight_args --test=res://tests/$test.gd --profile=user://$profile.json > $dir.run 2>&1
     log=$dir/log.txt
     rm -rf "$user_dir/$profile.json" "$user_dir/${profile}_thumbnails"
     errors_pattern='^(ERROR|SCRIPT ERROR|USER ERROR)'
   else
-    $here/quest_test.sh $dir $seconds $flight_args --test=res://tests/$name.gd --profile=user://$profile.json > $dir.run 2>&1
+    $here/quest_test.sh $dir $seconds $flight_args --test=res://tests/$test.gd --profile=user://$profile.json > $dir.run 2>&1
     log=$dir/all.txt
     $A shell "run-as $P rm -rf files/$profile.json files/${profile}_thumbnails"
     errors_pattern='godot *: (ERROR|SCRIPT ERROR|USER ERROR)'
@@ -93,6 +95,8 @@ for line in $chosen; do
   own=$dir/own.txt
   if [[ $where == mac ]]; then cp $log $own 2>/dev/null; else grep -E 'godot *: ' $log 2>/dev/null | sed -E 's/^.*godot *: //' > $own; fi
   raw=$log; log=$own
+  # (a test whose verdict is read off its pictures on the Mac: the tool's lines join the test's own)
+  [[ -n $after ]] && { python3 $here/$after --verdict $dir/*.full.png(N) >> $own 2>&1 || print "AFTER FAIL: $after ended with an error" >> $own }
   # (a test whose verdict is DONE, or FAIL, as xr_inside's and xr_earth's: DONE a pass)
   passes=$(grep -cE '\bPASS|^[A-Z][A-Z ]+ DONE\b' $log 2>/dev/null)
   # (Godot's own leak notes as a test quits mid-frame aren't the flight's: "N RID allocations ... leaked at exit")

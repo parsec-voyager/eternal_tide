@@ -106,9 +106,12 @@ void vertex() {
 	// The way each corner looks from its eye (the view's origin: one eye's offset is zero on the screen), for the
 	// pixels between them: across a plane of one depth the way is a straight blend of its corners', so each pixel's
 	// is exact. It was worked out in each pixel from where the pixel is on screen (SCREEN_UV), the one thing in the
-	// picture placed that way (the tiles are by their vertices): right only while a fragment's screen place is
-	// its pixel's, which a headset's foveated, multisampled picture needn't keep (the user's flight of 17 December
-	// 2026, the first with Antialiasing: the sky's planet beside the globe again, the stars moving with the head)
+	// picture placed that way (the tiles are by their vertices): right only while the view is drawn over the whole
+	// of its picture. The headset's dynamic resolution (the vendors plugin's, on by default) draws each eye into a
+	// part of it, as small as its system asks for by the GPU's load (88% each way at the Earth's start), and
+	// Godot 4.7's SCREEN_UV still counts across the whole: the sky drawn was the true sky's corner stretched over the
+	// view, its planet bigger than the globe and beside it, its stars sliding as the head turned (the user's
+	// flight of 17 December 2026; measured in the headset on the 19th, --sky-from-screen the old way)
 	vec4 corner = INV_PROJECTION_MATRIX * vec4(VERTEX.xy, 1.0, 1.0);
 	ray = corner.xyz / corner.w - EYE_OFFSET;
 }

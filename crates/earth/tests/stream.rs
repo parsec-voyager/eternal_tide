@@ -5,7 +5,7 @@
 use eternal_return_earth::flight::{Ground, Settings};
 use eternal_return_earth::geo::{V3, across, add, ecef, length, sub, times, up_and_height};
 use eternal_return_earth::loader::Loader;
-use eternal_return_earth::synthetic::{height, write};
+use eternal_return_earth::synthetic::{height, write, write_globe};
 use eternal_return_earth::tileset::{Limits, Tileset, View};
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Write};
@@ -232,5 +232,37 @@ fn a_refused_tile_asked_again() {
     settle(&mut tiles, &view(high, down, 16.0), 0.0);
     assert_eq!(asked.lock().unwrap().refuse, 0, "the server refused nothing: the test tests nothing");
     assert!(!tiles.latest().unwrap().draw.is_empty(), "nothing drawn: {}", tiles.info());
+    std::fs::remove_dir_all(&folder).ok();
+}
+
+#[test]
+fn a_globe_under_the_patch() {
+    // The made-up tiles with the whole planet under them (write_globe()): from space every one of the eight octants
+    // facing the camera is drawn, and the ground is sea level the planet round, the far side too; over the patch the
+    // ground is still the patch's
+    let folder = std::env::temp_dir().join(format!("eternal_return_earth_globe_{}", std::process::id()));
+    let root = write_globe(&folder, FOCUS, 2.0, 7).unwrap();
+    let limits = Limits { workers: 8, decoders: 2, in_flight: 16, memory: 100_000_000 };
+    let mut tiles = Tileset::new(&root, None, limits);
+    let high = ecef(FOCUS.0.to_radians(), FOCUS.1.to_radians(), 8_900_000.0);
+    let down = times(up_and_height(high).0, -1.0);
+    settle(&mut tiles, &view(high, down, 16.0), 0.0);
+    let drawn = tiles.latest().unwrap().draw.len();
+    assert!(drawn >= 4, "{drawn} tiles drawn from 8,900 km: {}", tiles.info());
+    let mut ground = Ground::new(Settings::default());
+    for (lat, lon) in [(10.0, 100.0), (-60.0, -120.0), (89.0, 10.0), (-89.5, 45.0), (20.0, -170.0)] {
+        let over = ecef(f64::to_radians(lat), f64::to_radians(lon), 50_000.0);
+        let down = times(up_and_height(over).0, -1.0);
+        settle(&mut tiles, &view(over, down, 16.0), 50_000.0);
+        let height = ground.ground_height(&mut tiles, over).unwrap_or_else(|| panic!("no ground at {lat}, {lon}"));
+        // (a cell's triangles sag up to 1.7 km under the sphere)
+        assert!((49_990.0..52_000.0).contains(&height), "the ground {height} m under 50 km at {lat}, {lon}");
+    }
+    let (lat, lon) = (FOCUS.0 + 0.3, FOCUS.1);
+    let low = ecef(lat.to_radians(), lon.to_radians(), height(FOCUS, lat, lon) + 2000.0);
+    let down = times(up_and_height(low).0, -1.0);
+    settle(&mut tiles, &view(low, down, 16.0), 2000.0);
+    let over = ground.ground_height(&mut tiles, low).expect("ground under the camera");
+    assert!((over - 2000.0).abs() < 20.0, "the ground {over} m under a camera 2000 m over the patch");
     std::fs::remove_dir_all(&folder).ok();
 }
