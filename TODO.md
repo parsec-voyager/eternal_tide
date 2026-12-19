@@ -40,7 +40,8 @@ The tests no list runs, the reviewer's sorting: as verdict tests, to make: `xr_c
 `xr_input_mode`, `xr_specks` (the headset's left Y runs it), `xr_turn` (a frame's stretches at a held depth),
 `xr_whole`.
 The tools:
-- `quest_test.sh`'s `launch_args` removal and `quest_battery.sh`'s lines (mended 18 December) to see in the headset.
+- `quest_battery.sh`'s lines (mended 18 December) to see in the headset (`quest_test.sh` leaves no `launch_args`
+  there: seen 19 December).
 
 Bugs, the scripts:
 - Fixed 18 December, to check in the headset at the next unlock (Mac: `bindings_check.gd`, the regress tests): Head
@@ -103,7 +104,8 @@ Tests and comments:
 - `sphere_modes.gd` failed once in four runs of 17 and 18 December: `sphere_ico` at 2^20, 1280x720, the full
   picture after the lower resolution passes 897,257 pixels off the one before them (by up to 237 of 255), 0 in
   every other case and run. A plan remade or a tile landing between the two pictures? (`sphere.rs:803`'s plan
-  remade at 0.6% of a height is the review's.)
+  remade at 0.6% of a height is the review's.) Not seen again on 19 December: that case alone 12 times, and the
+  whole test in the day's regress.
 - A scene map's mesh its map file doesn't name keeps its glTF material, unfogged (`scene.rs:497`). No map has
   one: the four scene maps' models and files name the same meshes, as the exporter writes them (18 December).
   Left as it is.
