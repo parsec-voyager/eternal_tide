@@ -17,6 +17,26 @@ opens it as a side panel that stays while scrolling (VS Code's Outline view show
 Before A1, the user's: everything here mended or decided. Each item says where it stands and what's left; how it
 got there is in the commits.
 
+### [ ] The Earth's sky in the headset: the fog orb beside the globe at the start, the stars moving with the head
+
+The user's, 19 December, of the Earth flight of 17 December (`flights/quest/20261217-215036_google_earth.earth`):
+"the fog orb was misaligned again when i started the map. also the stars seemed to move when my head moved". Not
+reproduced: the headset was handed back. From the flight's log: its start 8,915 km up, the drone x625,472 (the
+Earth a ball 20 room m across, 14 away, whole in view: the one stretch the sky's disc shows its rim; stars only
+show in space); Head Moves Drone on (the drone moved 2 to 5 room mm a state at zero speed), as in 6 of the 8
+Earth flights before; Antialiasing 2x, in no Earth flight before (the setting is of 15 December); the headset hot,
+45 frames a second at 90 Hz its first 5 s. `earth.rs` between the flights: only the flight functions' macro.
+Suspects, in order: the sky's ray is the one thing drawn from a pixel's place on screen (`earth_sky.gdshader`,
+`SCREEN_UV`), the tiles by their vertices: multisampled, with the headset's foveation, is that place still the
+pixel's? (the stars and the sky's disc would both stand off the globe: the user's two); Head Moves Drone with the
+Earth's tidal lock turns the view by the head's move over the distance to the planet's middle (0.24 degrees a
+10 cm at the start: small); a start's coarse tiles (rough shapes, the sky's disc showing past them till finer
+ones land). To run at the next unlock (real tiles: a few billed requests a run): the scratchpad's
+`earth_sky_runs.sh` (`xr_earth.gd --head=0.3,0.1,0`, both eyes' pictures: Antialiasing off, 2x, 2x with Head
+Moves Drone, the user's own profile). `xr_earth` on the made-up tiles can't see it (one tile, no globe: its
+picture is the sky's disc alone): a made-up globe would make it a free test with a verdict. If the screen place
+is it: the ray from the quad's corners (a varying), not `SCREEN_UV`.
+
 ### [ ] The code reviews of 17 and 18 December: their findings (read-only reviewers; each to check before fixing)
 
 Not reached, to review still: the engine's
