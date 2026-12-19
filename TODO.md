@@ -452,6 +452,11 @@ lens clip made longer no longer lifts the drone (the floor by the lens at most a
 meters higher in the mountains) is counted through only if kept under it.
 The add-on's Earth the same (add-on 939f1b3: `Tileset.step_meets_ground()`, `sphere.rest_clip_reach()`), checked
 headless and by the same tile test; left, flown there with streamed tiles.
+Open (19 December): `deselect_through.gd`'s Earth (the made-up tiles), selected, a step of 1.5 times the ground's
+distance: stopped 5 to 7 m over the ground in 28 of 32 runs of 18 and 19 December, and 70 to 180 m past where it was
+measured in 4 (928, 974, 996 and 1041 m down, the ground 858 m away: the last over the test's 1.2 times, its one
+FAIL in 32; the three before from 18 December, passing). Which ground stopped it there (a coarser tile's, a finer
+one landing between the measure and the step?) not looked at.
 
 ### [ ] The Earth's scaling beyond the nearest surface
 
