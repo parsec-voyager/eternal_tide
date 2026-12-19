@@ -1,5 +1,10 @@
 # Substitution maps (Penrose, Darb-i Imam) in the Godot host: what's missing, in order
 
+**Status, 19 December 2026: a record of the port.** Every piece below is in, 9 and 10 too: the Godot host flies the
+Penrose and Darb-i Imam maps. "Cells maps only" and "what's missing" are as it stood when this was written. Since
+then most of a substitution map's levels are drawn with no build (`crates/engine/src/sub_ground.rs`,
+`crates/godot/src/sub_patches.rs`, whose top comment has the rules); what's open is in `TODO.md`.
+
 The Godot host (`crates/godot`: `ErSurfaceMap`) flies cells maps only. Their whole in-flight floor lives in the
 engine: `cell_floor::CellFloor` (tick, collect, finish), `tick::measure`, `settle::decide`, `records::Records`,
 `giants::Giants`, and the build `cell_floor::build` -> `cells::floor`. A substitution map's floor is driven by the

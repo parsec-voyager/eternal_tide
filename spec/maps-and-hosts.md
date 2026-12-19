@@ -200,6 +200,10 @@ join the flight's as a settings group `mandelbrot` (the panel edits them alike).
 | `air` | {`color`, `distance`, `extinction`, `haze_height`, `clear`, `clear_height`} | the Earth's air | no (the node's own) |
 | `kind`, `format`, flight block | | `rig.drone_scale` is in meters | |
 
+A run's `--tiles=<source>` takes another source in place of the map's. `synthetic` and `synthetic-globe` are made-up
+tilesets for tests (`crates/earth/src/synthetic.rs`: a patch of terrain 2 degrees across about the start; with
+`-globe`, the whole planet at sea level under it), so a test makes no request to Google.
+
 The `earth` table becomes a settings group `earth` (`tiles_error`, `tiles_motion`, `tiles_scale_by`, `tiles_valley`,
 `tiles_floor`, `tiles_base`: `ErEarth::apply_earth`).
 
@@ -353,13 +357,20 @@ Godot's surface map (`crates/godot/src/lib.rs`, `workers.rs`, `frames.rs`), each
 4. Worker threads build (`cell_floor::build`, or `sub_floor::build` with levels cut by the shared `levels::Levels`) on
    the map shared read-only; finished builds are taken up on the main thread (`workers.finished()`) and drawn as
    meshes about the camera.
-5. Frames (`frames.rs:Frames::tick`): levels the drone's height wants, builds due within the budget (`frames::due`),
+5. Most levels are drawn with no build (`patches.rs`, `sub_patches.rs`; a run's `--built-floor` builds them all): a
+   cells map's fine levels one shared mesh of the cells' motif placed by the lattice under the drone each frame (a
+   patch), its coarse ones their bars cut to a box round the foot (a near cut: `engine::ground`); a substitution
+   map's levels their rule's supertiles placed at the tiles some levels up near the foot (rungs:
+   `engine::sub_ground`). A level is built (3 and 4) where neither fits: its face bends too much at its cells' size,
+   or two sides of the face are in reach. The levels are ordered by the stencil, the finest on top
+   (`util.rs:stenciled`), over the map's plain surface (`plain.rs`).
+6. Frames (`frames.rs:Frames::tick`): levels the drone's height wants, builds due within the budget (`frames::due`),
    instanced pieces placed exactly from the anchor; giant levels' windows (`mesh_giants`, `sub_giants`) built on a
    thread of their own; a substitution map's frame levels on the level builder's thread.
 
 Blender's add-on calls the same engine through the binding a piece at a time (`surface_below`, `floor_decide`,
 `frames_due`, `cells_floor`, `giant_level`, `surface_floor`, `lay_out_pieces`, `view_shown`, ...: `crates/python/src/
-py_surface.rs`, `py_floor.rs`); the tick as one call into the engine is still to do (`TODO.md` section 9).
+py_surface.rs`, `py_floor.rs`); the tick as one call into the engine is still to do (`TODO.md` section 6).
 
 ## Vectors
 

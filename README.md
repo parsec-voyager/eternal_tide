@@ -48,7 +48,17 @@ scale (its floors and frames at every level), worked out as flat arrays for the 
 - **Numbers:** exact numbers and their way back to floats (`numbers`): the tilings' rings Z[zeta8] and Z[zeta10],
   Q(sqrt 5) and the golden ratio's powers, exact points, and correctly rounded quotients of whole numbers of any size.
 
-Not here yet: the builds the add-on still makes in Python.
+- **The floor in flight:** a map's floor from tick to tick: the levels the drone's height wants and what to build,
+  recolor and let go (`tick`, `settle`, `records`, `cell_floor`, `sub_tick`), a level's build in one call
+  (`cell_floor::build`, `sub_floor::build`), the levels kept between them (`kept`, `levels`), and the levels drawn
+  with no build at all: a cells map's patches and near cuts (`ground`), a substitution map's supertiles and rungs
+  (`sub_ground`).
+- **Sphere maps:** the cube's and the icosahedron's charts, worlds, plans, frames' pieces and giant levels
+  (`sphere_*`), and a planet's tiles (`planet`).
+- **Fractals:** the endless digit fractals (`fractal`) and the Mandelbrot floor (`mandelbrot`).
+
+Not here yet: the builds the add-on still makes in Python, and its tick, which calls the engine a piece at a time
+([TODO.md](TODO.md), section 6).
 
 ## Layout
 
@@ -66,12 +76,33 @@ Not here yet: the builds the add-on still makes in Python.
 - `tools/`: scripts that record the vectors by driving the add-on in headless Blender, and the Godot game's test
   runners (`regress.sh`, the batteries, the headset's).
 
+## The Godot game
+
+Godot 4.7, the project in `godot/`. Its extension is built and copied in, and its maps are exported into
+`godot/maps/` by the add-on's tools (neither is kept in git):
+
+```
+cargo build --release -p eternal_return_godot
+cp target/release/libeternal_return_godot.dylib godot/bin/      (.so on Linux, eternal_return_godot.dll on Windows; Godot closed)
+```
+
+For the Quest 3 (Android, arm64), `tools/fetch_godot_addons.sh` once (the OpenXR Vendors plugin: without it the
+headset shows the game as a flat window), then:
+
+```
+cargo ndk -t arm64-v8a -P 29 build --release -p eternal_return_godot
+cp target/aarch64-linux-android/release/libeternal_return_godot.so godot/bin/android/arm64/
+godot --headless --path godot --export-debug "Quest" build/eternal_return_quest.apk      (it lands in godot/build/)
+```
+
 ## Tests
 
 ```
 cargo test
 python3 -I python/tests/test_vectors.py
 python3 -I python/tests/test_engine.py      (needs the compiled module)
+tools/regress.sh <out folder> mac           (the game's verdict tests, in windows kept out of the way; quest: the headset's)
+tools/mac_battery.sh <out folder>           (the flight tests on thirteen maps; tools/quest_battery.sh: in the headset)
 ```
 
 ## Wheels
@@ -80,6 +111,8 @@ GitHub Actions ([.github/workflows/wheels.yml](.github/workflows/wheels.yml)) bu
 Blender 5.2's platforms windows-x64, windows-arm64 and linux-x64 (manylinux_2_28). Each run keeps the wheels as
 artifacts, and a `v*` tag publishes them as a release. The Mac's wheel (macos-arm64) is built and tested on a Mac by
 `tools/mac_wheel.sh`, which attaches it to that release.
+A fourth job builds the Godot extension for the Quest (android-arm64) and compiles the tests for Android, so a break
+that's Android's alone shows there before it does in the headset; the Quest's app itself is built on the Mac.
 
 ## License
 

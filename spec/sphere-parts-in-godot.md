@@ -1,5 +1,8 @@
 # The sphere maps' 3D frames in the Godot host: what to call, what to keep, what's left
 
+**Status, 19 December 2026:** as written on 4 December; its "Still left" hasn't been gone through since. What's open
+now is in `TODO.md`.
+
 ## Done: the host draws them, on both layouts
 
 `ErSphere` (`crates/godot/src/sphere.rs`) draws the cube's frames and the icosahedron's (below: "The icosahedron in the
