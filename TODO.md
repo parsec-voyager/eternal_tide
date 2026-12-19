@@ -26,10 +26,10 @@ of the tests no list runs; the Python tools' logic (`png_diff`, `gpu_segments`, 
 The second round, 18 December (one reviewer, read-only: the regress list's tests in full, the runners, `TODO.md`,
 `README.md`, `spec/maps-and-hosts.md`), each to check before fixing.
 Tests that can't fail at what they test:
-- `xr_earth --near` (the quest list) has no failure but "not the Earth", and asks Google's tiles at every quest
-  regress (billed); `xr_stereo` only reaches DONE (its picture is for `tools/stereo_pairs.gd`, which no runner
+- `xr_earth --near` (the quest list) has no failure but "not the Earth" (on the made-up tiles since 19 December:
+  no request to Google at a quest regress); `xr_stereo` only reaches DONE (its picture is for `tools/stereo_pairs.gd`, which no runner
   calls), and its `level_shader()` now takes the depth-only shader.
-- `xr_glide` (mended 18 December: to run in the headset); `xr_hud_stub` expects 0 redraws "at once" (a frame over 0.1 s
+- `xr_hud_stub` expects 0 redraws "at once" (a frame over 0.1 s
   fails it);
   `sphere_modes`, `sphere_tiles_check`, `sphere_frames_flight` near their time limits.
 The tests no list runs, the reviewer's sorting: as verdict tests, to make: `xr_clip`, `xr_panel`; by hand, kept:

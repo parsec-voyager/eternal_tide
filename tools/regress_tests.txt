@@ -66,7 +66,7 @@ xr_hud_stub           | mac   | 120 | --map=res://maps/torus_strapwork.json
 # The headset's (the overnight suite)
 xr_air                | quest | 120 | --map=res://maps/google_earth.earth.json --tiles=synthetic
 xr_camera             | quest | 150 | --map=res://maps/torus_strapwork.json
-xr_earth              | quest | 100 | --map=res://maps/google_earth.earth.json --near=1.0
+xr_earth              | quest | 100 | --map=res://maps/google_earth.earth.json --near=1.0 --tiles=synthetic
 xr_far                | quest | 75  | --map=res://maps/torus_strapwork.json
 xr_follow             | quest | 240 | --map=res://maps/torus_strapwork.json
 xr_glide              | quest | 120 | --map=res://maps/darb_torus_smooth_frames.json
