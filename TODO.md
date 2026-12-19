@@ -572,9 +572,9 @@ now, its picture the built floor's (`tools/floor_truth.sh` on `darb_torus_frames
 Left: levels 5 to 10 there are builds of 66,000 to 135,000 bars each, 270,000 to 630,000 corners (plain levels
 whose patch is too bent to draw: "bent 3.5 of 1.5"), made again at every loop of a dive of 7 to 9 loops a second,
 3 million corners waiting all through (8 ms of every tick; 18 December: much of that the renderer's staging
-outgrown, a frame's wait each time, `mesh_data.rs`'s `STAGING`, grown ahead since: more surfaces a tick, `lib.rs`'s
-`UPLOAD_TICKS`, to try against these jumps) and each shown 4 to 10 loops old, one swapped for a
-newer one a jump. So either those levels' patches drawn however bent (parts split further where the bend asks:
+outgrown, a frame's wait each time, `mesh_data.rs`'s `STAGING`, grown ahead since) and each shown 4 to 10 loops
+old, one swapped for a newer one a jump. 19 December: 0 of 16 dives with a jump over 2% (the most 1.5%, at loop
+21); the uploads four times as fast (`UPLOAD_TICKS` 4) jump no less and cost a fifth of the dive's frame rate. So either those levels' patches drawn however bent (parts split further where the bend asks:
 PATCH_SPLIT_MOST's cap, under "Build-free floor: cells maps"), or a build drawn right however old (its pieces are
 flat for the height it was made at), or made again less often than every loop.
 The suite's other small flag: the Mac's dive at twice the pilot's fastest on `darb_torus_smooth_frames`, frames

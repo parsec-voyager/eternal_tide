@@ -96,7 +96,9 @@ impl ErSurfaceMap {
         // ticks: the Penrose plane at 50 levels a second was drawn 8 to 11 levels short of what it wanted, its
         // pattern gone from a fifth of the frames (the Mac battery's fast dive, 11 December 2026). (More surfaces a
         // tick stalled the renderer past two, uploads for 1.5 ms of every tick taking 10: its staging outgrown,
-        // mesh_data::STAGING, since grown ahead. More a tick is to try again: TODO.md.)
+        // mesh_data::STAGING, since grown ahead. Tried again on 19 December 2026, all of it in 4 ticks: the smooth
+        // triangles monkey's dives jumped no less, 0 of 8 over 2% either way, and its 3 heights a second dive's
+        // frames were 15.2 ms where they are 12.6.)
         let began = Instant::now();
         let waiting: usize = self.uploads.iter().filter_map(|p| p.upload()).map(|u| u.waiting()).sum();
         let budget = mesh_data::CHUNK.max(waiting / UPLOAD_TICKS);
