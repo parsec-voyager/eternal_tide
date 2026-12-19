@@ -61,10 +61,12 @@ Bugs, the sphere, planet and the other map classes (the first five re-read by th
   the floor lower for a set resolution: THE USER'S to say.
 
 Each frame's work that needn't be, the headset first (to measure before and after):
-- The headset's HUD rebuilds its text and a hash of it all every frame to find it unchanged (`xr.gd`, `mark()` and
-  on); Engine Stats' text is put together every frame though shown ten times a second
-  (`main.gd:759`); `Pads.connected()` some ten times a frame; the bindings' setting names built every frame
-  (`bindings.gd:46`, `:82`, `:89`); `ui.app()` two dictionaries a call.
+- The HUD's own costs are done (18 and 19 December: the headset's pictures and marks no longer drawn every frame,
+  its text wrapped once, 9 ms a drawing; the screen's HUD in layers, 1.05 to 0.35 ms a frame). Left, small and not
+  measured: the headset's HUD still puts its shapes and texts together and hashes them every frame to find them
+  unchanged (`xr.gd`, `redraw_screen()`); Engine Stats' text is put together every frame it's shown though drawn
+  ten times a second (`main.gd`, the readout); `Pads.connected()` some ten times a frame; the bindings' setting
+  names built every frame (`bindings.gd`, `bound()` and `effects()`); `ui.app()` two dictionaries a call.
 - The plain surfaces' 8 uniforms written every frame (`plain.rs:142`); a supertile level's two materials written
   every frame and the clipped one made though never used (`sub_patches.rs:983`); a rung's faces cloned a level a
   frame (`:979`); the rows texture through three copies (`:1183`); a clipped patch's two uniforms and a Vec
