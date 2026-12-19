@@ -67,7 +67,7 @@ pub(super) fn new_slot(parent: &mut Gd<Node3D>, bins: usize, material: &Gd<Shade
             chunk
         })
         .collect();
-    Slot { level: None, node, chunks, counts: vec![0; bins], capacity: vec![0; bins], limit: 0.0, eye: f64::NAN, built: None, failed: None, solids: 0, laid: None, laid_off: 0.0 }
+    Slot { level: None, node, chunks, counts: vec![0; bins], capacity: vec![0; bins], sent: vec![PackedFloat32Array::new(); bins], limit: 0.0, eye: f64::NAN, built: None, failed: None, solids: 0, laid: None, laid_off: 0.0 }
 }
 
 /// A level object (the add-on's pool of them, "count"): the level it holds, its posts' and beams' instances, its build
@@ -83,6 +83,8 @@ pub(super) struct Slot {
     /// its buffers anew, and a level is written again every few frames in a dive)
     pub(super) counts: Vec<usize>,
     pub(super) capacity: Vec<usize>,
+    /// Each bin's instances as last sent (Godot's own array, shared with nothing: kept, not copied), for remesh()
+    pub(super) sent: Vec<PackedFloat32Array>,
     /// The angle the instances were laid out for (Choice.limit): laid out again when it's changed
     pub(super) limit: f64,
     /// The eye's least height over the surface they were laid out for (Choice.eye, cells; NaN: none): laid out again
@@ -111,6 +113,7 @@ pub(super) fn clear(slot: &mut Slot) {
         chunk.set_visible(false);
         (*count, *capacity) = (0, 0);
     }
+    slot.sent.fill(PackedFloat32Array::new());
     slot.node.set_visible(false);
 }
 
@@ -269,5 +272,22 @@ pub(super) fn write(
         let mut sent = PackedFloat32Array::from(buffer.as_slice());
         sent.resize(slot.capacity[b] * INSTANCE_FLOATS);
         multimesh.set_buffer(&sent);
+        slot.sent[b] = sent;
     }
+}
+
+/// A bin's instances given another mesh (the camera gone under the surface, or back over it: Frames::dress()):
+/// emptied first and sent again as they last were. A mesh set where there are instances reads them back from the
+/// GPU, a wait each (Godot's _multimesh_set_mesh(): "calling this has a penalty"): every chunk's at once held the
+/// tick the camera first went under 22 ms in the headset, the triangles monkey's first climb, 18 December 2026.
+pub(super) fn remesh(slot: &mut Slot, b: usize, mesh: &Gd<ArrayMesh>) {
+    let Some(mut multimesh) = slot.chunks[b].get_multimesh() else { return };
+    if multimesh.get_mesh().map(|m| m.instance_id()) == Some(mesh.instance_id()) {
+        return;
+    }
+    multimesh.set_instance_count(0);
+    multimesh.set_mesh(mesh);
+    multimesh.set_instance_count(slot.capacity[b] as i32);
+    multimesh.set_visible_instance_count(slot.counts[b] as i32);
+    multimesh.set_buffer(&slot.sent[b]);
 }

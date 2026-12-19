@@ -561,6 +561,9 @@ impl Frames {
         });
         let mut material = ShaderMaterial::new_gd();
         material.set_shader(&shaders[0]);
+        // (the one from under the surface compiled now too: first set as the camera first went under, dress(), it
+        // held that tick 49 to 52 ms in the headset, the triangles monkey's first climb, 18 December 2026)
+        crate::warmed(&shaders[1]);
         // (a beam's levels of detail cut across its length so the shader can bend it: refs are each level color's
         // posts then beams)
         let meshes: Vec<Vec<Detail>> = map
@@ -671,23 +674,22 @@ impl Frames {
         let on = self.under && self.grounded;
         self.giants.material.set_shader(&self.shaders[on as usize]);
         for slot in &mut self.slots {
-            for (b, chunk) in slot.chunks.iter_mut().enumerate() {
+            for b in 0..slot.chunks.len() {
                 if slot.counts[b] == 0 {
                     continue;
                 }
                 let (kind, detail) = self.bins.of(b);
-                let Some(mut multimesh) = chunk.get_multimesh() else { continue };
                 let over = self.meshes.get(slot.solids + kind).and_then(|d| d.get(detail));
                 let under = self.under_meshes.get(slot.solids + kind).and_then(|m| m.as_ref());
                 match (on, under, over) {
                     (true, Some(mesh), _) => {
-                        multimesh.set_mesh(mesh);
-                        chunk.set_visible(true);
+                        layout::remesh(slot, b, mesh);
+                        slot.chunks[b].set_visible(true);
                     }
-                    (true, None, _) => chunk.set_visible(false),
+                    (true, None, _) => slot.chunks[b].set_visible(false),
                     (false, _, Some(solid)) => {
-                        multimesh.set_mesh(&solid.mesh);
-                        chunk.set_visible(true);
+                        layout::remesh(slot, b, &solid.mesh);
+                        slot.chunks[b].set_visible(true);
                     }
                     _ => {}
                 }
