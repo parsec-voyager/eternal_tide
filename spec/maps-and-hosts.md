@@ -300,7 +300,7 @@ point below's heights.
 | `view_scale()` | world units a viewer's meter (`shown().scale * camera_scale`) |
 | `fog_distance(scene)` | the fog's distance for the scene's (drone m), following lens clip |
 | `readouts_with(flight, clock)` | the HUD's readout lines |
-| `state()` / `follow(state)` | the drone as drawn, as JSON (the spectator view's), and set to one (held: no step flown) |
+| `state()` / `follow(state)` | the drone as drawn, as JSON (the spectator view's), and set to one (held: no step flown); with `jumps`, the core's count of its wraps and loops: `blend_states()` blends no two states with one between them |
 
 Binding: `pose`, `shown()`, `clip`, `shown_clip()`, `view(scene)`, `readouts(scene, clock)`, `state()`,
 `follow(json)`.

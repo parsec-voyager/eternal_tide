@@ -20,9 +20,8 @@ got there is in the commits.
 ### [ ] The code reviews of 17 and 18 December: their findings (read-only reviewers; each to check before fixing)
 
 Not reached, to review still: the engine's
-`fractal.rs` in part; the core crate (the earth, flight and core crates haven't changed since 4b63186); the bodies
-of the tests no list runs; the Python tools' logic (`png_diff`, `gpu_segments`, `earth_rim`, `record_*`); the math
-of `spec/features.md`, `physics.md` and `rates.md` against the code.
+`fractal.rs` in part; the bodies
+of the tests no list runs; the Python tools' logic (`png_diff`, `gpu_segments`, `earth_rim`, `record_*`).
 
 The second round, 18 December (one reviewer, read-only: the regress list's tests in full, the runners, `TODO.md`,
 `README.md`, `spec/maps-and-hosts.md`), each to check before fixing.
@@ -42,6 +41,16 @@ The tests no list runs, the reviewer's sorting: as verdict tests, to make: `xr_c
 The tools:
 - `quest_battery.sh`'s lines (mended 18 December) to see in the headset (`quest_test.sh` leaves no `launch_args`
   there: seen 19 December).
+
+Bugs, the core's flight features (the review of 19 December; its other findings mended that day, with tests):
+- Bounded lens clip measures along auto scale's Split Axes (`features.rs`, `lens_clip()`), the add-on to the whole
+  way (`flight.py`'s `lens_clip`): the spec has the core's. Which is meant?
+- A spectator keeps the gravity horizon its pilot's Auto Deselect hid: let go by Auto Deselect, the pilot applies the
+  scene's default config (`horizon` off in most), the follower lets go with no config (`scene.rs`,
+  `Selection::follow()`: the state doesn't say which way the pilot let go). Until the next selection, on maps with
+  gravity.
+- A map exported with the camera's sensor fit VERTICAL gets its field of view from the sensor's width
+  (`scene.rs`, `field_of_view()`; the exporter writes only `sensor_width`). All 37 maps are AUTO.
 
 Bugs, the scripts:
 - Fixed 18 December, to check in the headset at the next unlock (Mac: `bindings_check.gd`, the regress tests): Head

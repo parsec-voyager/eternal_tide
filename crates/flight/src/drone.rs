@@ -13,7 +13,7 @@
 use crate::V3;
 use crate::scene::{Features as SceneFeatures, Flight};
 use eternal_return_core::features::{
-    Controls, Features, Frame, Pose, Readings, Settings, Surroundings, control_position, convert_control,
+    Controls, Features, Frame, MOST_FRAME, Pose, Readings, Settings, Surroundings, control_position, convert_control,
 };
 use eternal_return_core::physics::{quat_multiply, rotation_matrix};
 use eternal_return_core::rates::{FlightMode, Sticks, flight_mode_params, sticks_to_commands};
@@ -100,7 +100,9 @@ impl Drone {
     pub fn set_host_clip_start(&mut self, drone_meters: Option<f64>) {
         self.host_clip_start = drone_meters;
         if let Some(c) = drone_meters {
-            self.features.clip_start = c * self.pose.scale;
+            // (at the camera's own size, the Camera control's: as frame()'s lower bound has it. Without, a camera a
+            // hundredth its size had its clip start a hundred times too far, everything nearer cut away)
+            self.features.clip_start = c * self.camera_scale * self.pose.scale;
         }
     }
 
@@ -153,7 +155,10 @@ impl Drone {
         let holding = self.holding;
         let position = |name: &str| -> Option<f64> {
             let (_, c) = flight.controls.iter().find(|(n, _)| n == name)?;
-            Some(control_position(raw(name, c.axis, c.invert, c.one_way), c.invert, c.one_way, c.centered, c.deadzone))
+            // (a centered one-way control rests at its stick's middle and reads its upper half, as the throttle's:
+            // a key's or a trigger's 0 to 1 is that half, where taken for the whole stick a half-pulled trigger braked
+            // nothing)
+            Some(control_position(raw(name, c.axis, c.invert, c.one_way && !c.centered), c.invert, c.one_way, c.centered, c.deadzone))
         };
         let control = |name: &str| -> f64 {
             // (at rest while held)
@@ -162,7 +167,7 @@ impl Drone {
             }
             let Some((_, c)) = flight.controls.iter().find(|(n, _)| n == name) else { return 1.0 };
             convert_control(
-                raw(name, c.axis, c.invert, c.one_way),
+                raw(name, c.axis, c.invert, c.one_way && !c.centered),
                 c.invert,
                 c.one_way,
                 c.centered,
@@ -176,7 +181,9 @@ impl Drone {
         // the drone scale or speed"
         let camera = control("camera");
         if camera != 1.0 && camera.is_finite() && camera > 0.0 && dt > 0.0 {
-            let k = camera.powf(dt);
+            // (no more of a long frame than the flight takes of it: a second's stall with the control held doubled
+            // the camera's size at once)
+            let k = camera.powf(dt.min(MOST_FRAME));
             self.camera_scale *= k;
             if features.scale_lens_clip_with_camera {
                 self.features.clip_start *= k;
@@ -433,7 +440,7 @@ impl Drone {
         json!({
             "position": p.position.map(exact), "orientation": p.orientation.map(exact), "frame": p.frame.map(exact),
             "scale": exact(p.scale), "clip": [exact(start), exact(end)], "clip_rest": exact(self.clip_rest()),
-            "camera_scale": exact(self.camera_scale),
+            "camera_scale": exact(self.camera_scale), "jumps": self.features.jumps,
             "velocity": self.state.velocity.map(exact), "readings": readings,
         })
     }
@@ -456,6 +463,7 @@ impl Drone {
         }
         // (nothing of the drone set before here: a state refused leaves it as it was)
         self.camera_scale = float(state, "camera_scale").unwrap_or(1.0);
+        self.features.jumps = state.get("jumps").and_then(|j| j.as_u64()).unwrap_or(0);
         self.pose = pose;
         self.features.hold();
         self.features.clip_end = end;
@@ -616,12 +624,20 @@ fn factor(log10: f64, unit: &str) -> String {
 /// (the pilot's frames and the spectator's don't fall together: shown as they come, a 72-a-second flight on a
 /// 60-a-second screen stutters): the drone's pose and clip planes between the two (Pose::between(), the planes by
 /// the same share of their ratios), all else b's. Two states of different worlds (a loop or a recenter between them:
-/// their numbers aren't of one space), maps or kinds give b as it is, as does anything unread.
+/// their numbers aren't of one space), maps or kinds, or with a jump of the core's between them (a wrap, a scene's
+/// loop), give b as it is, as does anything unread.
 pub fn blend_states(a: &str, b: &str, t: f64) -> String {
     let blended = || -> Option<String> {
         let from: serde_json::Value = serde_json::from_str(a).ok()?;
         let mut to: serde_json::Value = serde_json::from_str(b).ok()?;
         if ["v", "kind", "map", "world"].iter().any(|key| from.get(key) != to.get(key)) {
+            return None;
+        }
+        // (nor two with a wrap or a scene's loop between them, the core's own jumps, which leave the world as it was:
+        // halfway through a loop of 64 the camera was 32 times as far and 8 times as big, a frame's view four times
+        // zoomed out, at most of a scene map's loops on a spectator's screen)
+        let jumps = |state: &serde_json::Value| state.get("drone").and_then(|d| d.get("jumps")).cloned();
+        if jumps(&from) != jumps(&to) {
             return None;
         }
         let pose = |state: &serde_json::Value| -> Option<(Pose, [f64; 2])> {
