@@ -76,6 +76,8 @@ pub enum Asked {
 
 #[derive(Default)]
 struct Queue {
+    /// Small pieces of work for the same threads, taken before the builds (Lane::run(): a floor's meshes)
+    tasks: std::collections::VecDeque<Box<dyn FnOnce() + Send>>,
     pending: Vec<Job>,
     running: BTreeSet<i64>,
     done: Vec<Done>,
@@ -85,6 +87,18 @@ struct Queue {
 pub struct Workers {
     shared: Arc<(Mutex<Queue>, Condvar)>,
     threads: Vec<JoinHandle<()>>,
+}
+
+/// The workers' queue of small tasks (Workers::lane()): each run by the first worker free, before any build
+pub struct Lane {
+    shared: Arc<(Mutex<Queue>, Condvar)>,
+}
+
+impl Lane {
+    pub fn run(&self, task: Box<dyn FnOnce() + Send>) {
+        self.shared.0.lock().expect("the queue's lock").tasks.push_back(task);
+        self.shared.1.notify_one();
+    }
 }
 
 /// A substitution map's build (sub_floor::build()): its level's tiles from the kept levels (cut there if they're not
@@ -134,11 +148,19 @@ impl Workers {
                     loop {
                         let job = {
                             let mut queue = lock.lock().expect("the queue's lock");
-                            while queue.pending.is_empty() && !queue.stop {
+                            while queue.pending.is_empty() && queue.tasks.is_empty() && !queue.stop {
                                 queue = ready.wait(queue).expect("the queue's lock");
                             }
                             if queue.stop {
                                 return;
+                            }
+                            if let Some(task) = queue.tasks.pop_front() {
+                                drop(queue);
+                                // (a panic caught: the worker goes on, the task's result never sent)
+                                if let Err(panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(task)) {
+                                    eprintln!("a worker's task panicked: {}", crate::panic_message(&*panic));
+                                }
+                                continue;
                             }
                             let first = (0..queue.pending.len()).fold(0, |best, i| if queue.pending[i].priority < queue.pending[best].priority { i } else { best });
                             let job = queue.pending.remove(first);
@@ -161,6 +183,11 @@ impl Workers {
             })
             .collect();
         Workers { shared, threads }
+    }
+
+    /// A way to hand the workers small pieces of work, kept apart from the Workers themselves
+    pub fn lane(&self) -> Lane {
+        Lane { shared: self.shared.clone() }
     }
 
     /// A build asked for: in place of its level's still waiting, or left to one under way

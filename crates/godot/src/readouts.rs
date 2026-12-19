@@ -181,8 +181,9 @@ impl ErSurfaceMap {
         1000.0 * self.cost.total
     }
 
-    /// The last tick's cost (ms; tests/dive_cost.gd): its total and parts (below, decide, finish, surface, world,
-    /// writes, frames), the levels written and their triangles and time, the corners uploaded and their time (their
+    /// The last tick's cost (ms; tests/dive_cost.gd): its total, its parts (below, decide, finish, surface, world,
+    /// writes, frames, ground) and the stretches between them no part timed (untimed_<its place in the tick>_<the
+    /// part it came before>), the levels written and their triangles and time, the corners uploaded and their time (their
     /// bytes copied, taken by the renderer) and those left, the frames' writes, the drone's last frame (fly),
     /// and the frame thread's questions of a smooth chart asked again (retries) and their waits for the supplier's
     /// lock and its gives
@@ -191,13 +192,25 @@ impl ErSurfaceMap {
         let c = &self.cost;
         let mut out = VarDictionary::new();
         out.set("total", 1000.0 * c.total);
-        for (name, value) in ["below", "decide", "finish", "surface", "world", "writes", "frames", "ground"].iter().zip(c.parts) {
+        for (name, value) in crate::PARTS.iter().zip(c.parts) {
             out.set(*name, 1000.0 * value);
+        }
+        // (the stretches no part timed, each named for its place in the tick and the part it came before)
+        for (k, (before, gap)) in c.untimed[..c.laps].iter().enumerate() {
+            let name = crate::PARTS.get(*before as usize).copied().unwrap_or("end");
+            out.set(format!("untimed_{k}_{name}").as_str(), 1000.0 * gap);
         }
         // (the ground part's own, on a substitution floor: its rungs cut, its near cuts, its supertiles placed)
         out.set("sub_rungs", 1000.0 * c.sub_cuts[0]);
         out.set("sub_near", 1000.0 * c.sub_cuts[1]);
         out.set("sub_placing", 1000.0 * self.sub_patches.placing);
+        out.set("sub_meshes", 1000.0 * self.sub_patches.meshing);
+        out.set("sub_meshes_at_once", self.sub_patches.meshed as f64);
+        // (and a cells floor's: its near cuts, its patches placed, their meshes made)
+        out.set("cells_near", 1000.0 * self.patches.spent);
+        out.set("cells_placing", 1000.0 * self.patches.placing);
+        out.set("cells_meshes", 1000.0 * self.patches.meshing);
+        out.set("cells_meshes_at_once", self.patches.meshed as f64);
         out.set("written", c.written as i64);
         out.set("triangles", c.triangles as i64);
         out.set("write_set", 1000.0 * c.set);

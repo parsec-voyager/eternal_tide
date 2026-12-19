@@ -434,9 +434,13 @@ impl ErEarth {
         self.stage = Some(stage);
         let mut shader = Shader::new_gd();
         shader.set_code(TILE);
+        let shader_made = shader.clone();
         self.shader = Some(shader);
         let mut clip = Shader::new_gd();
         clip.set_code(&TILE.replace("//CLIP ", ""));
+        // (both compiled now, not in the tick their first tile lands)
+        crate::warmed(&shader_made);
+        crate::warmed(&clip);
         self.clip_shader = Some(clip);
         let pixel = PackedByteArray::from([255u8, 255, 255, 255].as_slice());
         self.white = Image::create_from_data(1, 1, false, Format::RGBA8, &pixel).and_then(|i| ImageTexture::create_from_image(&i));

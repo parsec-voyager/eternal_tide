@@ -19,6 +19,7 @@ mod low_pass;
 mod mandelbrot;
 mod map;
 mod mesh_data;
+mod meshes;
 mod patches;
 mod plain;
 pub(crate) use patches::{PATCH_FLAT, PatchLevel};
@@ -409,9 +410,11 @@ impl INode3D for ErSurfaceMap {
 
     fn process(&mut self, _delta: f64) {
         let began = Instant::now();
-        self.cost = TickCost::default();
+        self.cost = TickCost { lap: Some(began), ..TickCost::default() };
         self.tick();
-        let took = began.elapsed().as_secs_f64();
+        let ended = Instant::now();
+        self.cost.lap_to(PARTS.len(), ended, ended);
+        let took = (ended - began).as_secs_f64();
         self.cost.total = took;
         self.cost.asked = map::asked_tally();
         self.spent += took;
@@ -661,14 +664,37 @@ struct TickCost {
     take: f64,
     waiting: usize,
     asked: map::AskedTally,
+    /// The stretches of the tick no part timed, in the order they came: the part each came before (its index in
+    /// PARTS; past them: the tick's end) and how long it took (s); how many, and when the last part ended. (A tick of
+    /// 50 to 59 ms with no part over 2.2: the triangles monkey's first climb in the headset, 18 December 2026.)
+    untimed: [(u8, f64); 12],
+    laps: usize,
+    lap: Option<Instant>,
+}
+
+/// The tick's parts by their index in TickCost's parts, as tick_cost() names them
+pub(crate) const PARTS: [&str; 8] = ["below", "decide", "finish", "surface", "world", "writes", "frames", "ground"];
+
+impl TickCost {
+    /// A timed part of this index from began to now: the stretch before it, since the last part ended, is one nobody
+    /// timed
+    fn lap_to(&mut self, index: usize, began: Instant, now: Instant) {
+        if let (Some(last), Some(slot)) = (self.lap, self.untimed.get_mut(self.laps)) {
+            *slot = (index as u8, began.saturating_duration_since(last).as_secs_f64());
+            self.laps += 1;
+        }
+        self.lap = Some(now);
+    }
 }
 
 impl ErSurfaceMap {
     /// A part of the tick (its index in parts) since began, added to the means and to this tick's cost
     fn part(&mut self, index: usize, began: Instant) {
-        let took = began.elapsed().as_secs_f64();
+        let now = Instant::now();
+        let took = (now - began).as_secs_f64();
         self.parts[index] += took;
         self.cost.parts[index] += took;
+        self.cost.lap_to(index, began, now);
     }
 
     /// The map's own surface's node, under every level: the floor's color (or the tint); its mesh is built about the
@@ -1153,7 +1179,9 @@ impl ErSurfaceMap {
             let part = std::time::Instant::now();
             let mut patches = std::mem::take(&mut self.patches);
             patches.rank = priority.clone();
-            patches.place(&mut self.base_mut(), &map, &placed);
+            // (the floors' meshes are made on the builds' workers: meshes.rs)
+            let lane = self.workers.as_ref().map(|workers| workers.lane());
+            patches.place(&mut self.base_mut(), &map, lane.as_ref(), &placed);
             // (a level's node is made when it's first cut, with the built levels' material)
             let (shader, floor) = (self.shader.clone().expect("made at ready"), map.colors.floor);
             let material = || {
@@ -1189,7 +1217,7 @@ impl ErSurfaceMap {
                     .collect();
                 let (here_levels, height) = (self.levels, self.height);
                 let today = patches::Today { world: &world, levels: here_levels, place: &|other, levels| map.place(&world, here_levels, other, levels).ok() };
-                subs.place(&mut self.base_mut(), &map, &today, camera, foot_place, height, nearest, &placed, &material);
+                subs.place(&mut self.base_mut(), &map, lane.as_ref(), &today, camera, foot_place, height, nearest, &placed, &material);
             }
             self.sub_patches = subs;
             self.part(7, part);

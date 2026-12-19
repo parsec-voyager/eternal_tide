@@ -187,6 +187,10 @@ impl MeshBuilder {
 }
 
 impl Surface {
+    fn bytes(&self) -> usize {
+        self.vertex.len() + self.attribute.len() + self.index.len()
+    }
+
     /// The surface as Godot's renderer takes it (RenderingServer.mesh_add_surface()'s dictionary), its bytes copied
     /// into Godot's arrays
     pub fn dictionary(&self) -> VarDictionary {
@@ -212,6 +216,11 @@ impl MeshData {
     /// The triangles in it
     pub fn triangles(&self) -> usize {
         self.surfaces.iter().map(|s| s.indices / 3).sum()
+    }
+
+    /// Its bytes, as the renderer holds them
+    pub fn bytes(&self) -> usize {
+        self.surfaces.iter().map(Surface::bytes).sum()
     }
 
     /// An ArrayMesh of it, all at once (on the frame's thread): its bytes copied into Godot's arrays and given to the
@@ -243,6 +252,10 @@ impl Upload {
     pub fn new(data: MeshData) -> Upload {
         let mut mesh = ArrayMesh::new_gd();
         mesh.set_meta("triangles", &(data.triangles() as i64).to_variant());
+        // (and its bounds, "aabb": the ArrayMesh's own get_aabb() is empty with no surfaces of its own)
+        if let Some(aabb) = data.surfaces.iter().map(|s| s.aabb).reduce(|a, b| a.merge(b)) {
+            mesh.set_meta("aabb", &aabb.to_variant());
+        }
         Upload { data, mesh, next: 0 }
     }
 
@@ -270,6 +283,10 @@ impl Upload {
 
     pub fn triangles(&self) -> usize {
         self.data.triangles()
+    }
+
+    pub fn bytes(&self) -> usize {
+        self.data.bytes()
     }
 }
 

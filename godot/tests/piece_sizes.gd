@@ -51,14 +51,16 @@ func _ready() -> void:
 		if multimesh.instance_count == 0 or multimesh.mesh == null:
 			continue
 		var mesh: ArrayMesh = multimesh.mesh
-		var each := 0
+		# (a mesh uploaded a surface at a time has no surfaces of its own: its triangles and bounds are its metadata,
+		# mesh_data.rs's Upload)
+		var each: int = mesh.get_meta("triangles", 0)
 		for surface in range(mesh.get_surface_count()):
 			var indices := mesh.surface_get_array_index_len(surface)
 			each += (indices if indices > 0 else mesh.surface_get_array_len(surface)) / 3
 		var triangles := each * multimesh.instance_count
 		# A piece's longest side in the world: its mesh's, by its instance's scale and its node's
 		var to_world: Transform3D = node.global_transform * multimesh.get_instance_transform(0)
-		var side: float = mesh.get_aabb().get_longest_axis_size() * to_world.basis.get_scale().x
+		var side: float = (mesh.get_meta("aabb", mesh.get_aabb()) as AABB).get_longest_axis_size() * to_world.basis.get_scale().x
 		var box: AABB = node.global_transform * multimesh.get_aabb()
 		var away: float = maxf(box.get_center().distance_to(eye) - 0.5 * box.get_longest_axis_size(), 0.0)
 		var middle: float = box.get_center().distance_to(eye)

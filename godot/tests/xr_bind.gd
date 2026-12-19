@@ -94,7 +94,8 @@ func drop(pixels: float) -> void:
 		var buffer: PackedFloat32Array = kept[multimesh]
 		var count := buffer.size() / 12
 		var out := buffer.duplicate()
-		var long: float = multimesh.mesh.get_aabb().get_longest_axis_size() * chunk.global_transform.basis.get_scale().x
+		# (a mesh uploaded a surface at a time carries its bounds as metadata: mesh_data.rs's Upload)
+		var long: float = (multimesh.mesh.get_meta("aabb", multimesh.mesh.get_aabb()) as AABB).get_longest_axis_size() * chunk.global_transform.basis.get_scale().x
 		var stay := 0
 		for i in range(count):
 			var at: Vector3 = chunk.global_transform * Vector3(buffer[i * 12 + 3], buffer[i * 12 + 7], buffer[i * 12 + 11])

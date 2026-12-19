@@ -38,7 +38,8 @@
 //!   till every face's is there: the sight may hold hundreds of the map's faces, each face its own cut and mesh.
 
 use crate::map::Map;
-use crate::mesh_data::MeshBuilder;
+use crate::mesh_data::{MeshBuilder, MeshData};
+use crate::workers::Lane;
 use crate::patches::{NEAR_COARSE, NEAR_REACH, Today};
 use eternal_return_engine::below::{Below, World};
 use eternal_return_engine::chart::V3;
@@ -219,6 +220,8 @@ struct Batch {
     node: Gd<MultiMeshInstance3D>,
     multimesh: Gd<MultiMesh>,
     triangles: usize,
+    /// The mesh it has: its own, or till that's made another split's of the same supertile (SubPatches::mesh())
+    mesh: SuperKey,
     capacity: usize,
     count: usize,
 }
@@ -302,6 +305,43 @@ pub struct Placed {
     pub outline_within: Option<f64>,
 }
 
+/// A supertile's mesh's key: its kind, mirroring, outlined (or the cores alone) and its split (super_mesh())
+type SuperKey = (usize, bool, bool, u32);
+
+/// A supertile's mesh (kind, mirroring, outlined or the cores alone, its bars in parts no more than 2^-split of a
+/// level unit across), as a mesh's bytes: made once (SubPatches::mesh()), on a worker. None for the cores on a map
+/// without them.
+fn super_mesh(map: &Map, kind: usize, mirror: bool, outlined: bool, split: u32) -> Option<MeshData> {
+    let floor = map.rule_floor.as_ref()?;
+    let rule = floor.rule;
+    let motif = if outlined { floor.drawing.outlined() } else { floor.drawing.cores()? };
+    let j = levels_down(rule);
+    let tiles = sub_ground::descendants(rule, kind, 0, mirror, j).ok()?;
+    let grown = rule.loop_factor.powi(j as i32);
+    let m = sub_ground::tile_middle(rule, kind, 0, mirror);
+    let bars = sub_ground::super_bars(rule, motif, &tiles, [grown * m[0], grown * m[1]]);
+    // (its bytes made here, as the cells' patches' are: given to Godot as arrays, a vertex a call and the mesh
+    // made of them vertex by vertex on the frame's thread, a supertile first wanted deep in a flight held its
+    // tick: 35 and 53 ms in the headset, the user's Darb torus, 18 December 2026)
+    let mut mesh = MeshBuilder::default();
+    let mut at = 0;
+    for (&size, &code) in bars.sizes.iter().zip(&bars.codes) {
+        let corners = &bars.corners[at..at + size];
+        at += size;
+        // (the bar's code as the face's color: a byte, read back whole by the shader)
+        let color = Color::from_rgba((code.max(0) as f32 + 0.5) / 255.0, 0.0, 0.0, 1.0);
+        let mut add = |part: &[[f64; 2]]| mesh.polygon(part.iter().map(|c| [c[0] as f32, c[1] as f32, 0.0]), Vector3::new(0.0, 0.0, 1.0), color);
+        if split == 0 {
+            add(corners);
+        } else {
+            for part in eternal_return_engine::ground::split(corners, 0.5f64.powi(split as i32)) {
+                add(&part);
+            }
+        }
+    }
+    Some(mesh.finish())
+}
+
 #[derive(Default)]
 pub struct SubPatches {
     rungs: BTreeMap<i64, KeptRung>,
@@ -309,7 +349,7 @@ pub struct SubPatches {
     placed_children: BTreeMap<i64, PlacedChildren>,
     cut: u64,
     /// The supertiles' meshes by kind, mirroring, outlined (or the cores alone) and split
-    meshes: BTreeMap<(usize, bool, bool, u32), (Gd<ArrayMesh>, usize)>,
+    meshes: crate::meshes::Meshes<SuperKey>,
     /// The supertiles' nodes by level and mesh; the rows by level and face (their indices, those free and how many there
     /// have been); the rows' texels as last sent
     batches: BTreeMap<BatchKey, Batch>,
@@ -343,6 +383,10 @@ pub struct SubPatches {
     pub recut_put_off: u64,
     /// How long the last place() took (s); the supertiles' instances it sent (floats), their nodes and instances shown
     pub placing: f64,
+    /// Of it, its meshes' share (those made at once and the uploads of those the workers made: meshes.rs), and how
+    /// many were made at once
+    pub meshing: f64,
+    pub meshed: usize,
     pub sent: usize,
     pub shown: (usize, usize),
     /// Each level placed last: its outlines' reach (its own units) and share shown (--sub-debug)
@@ -571,57 +615,30 @@ impl SubPatches {
         Ok(rung)
     }
 
-    /// A supertile's mesh (kind, mirroring, outlined or the cores alone, its bars in parts no more than 2^-split of a
-    /// level unit across): made once
-    fn mesh(&mut self, map: &Map, kind: usize, mirror: bool, outlined: bool, split: u32) -> Option<(Gd<ArrayMesh>, usize)> {
-        if let Some(found) = self.meshes.get(&(kind, mirror, outlined, split)) {
-            return Some(found.clone());
+    /// A supertile's mesh (super_mesh(): its key the kind, mirroring, outlined or the cores alone, and its split) and
+    /// the key of the one given. One not made yet is asked of the workers, and till it's there the one of the same
+    /// supertile with the nearest split is drawn in its place (its bars' parts a little longer or shorter, a frame or
+    /// two); with none of that supertile, made at once. None for a mesh of the cores on a map without them.
+    fn mesh(&mut self, map: &Arc<Map>, lane: Option<&Lane>, key: SuperKey) -> Option<(Gd<ArrayMesh>, usize, SuperKey)> {
+        if let Some((mesh, triangles)) = self.meshes.get(&key) {
+            return Some((mesh, triangles, key));
         }
-        let floor = map.rule_floor.as_ref()?;
-        let rule = floor.rule;
-        let motif = if outlined { floor.drawing.outlined() } else { floor.drawing.cores()? };
-        let j = levels_down(rule);
-        let tiles = sub_ground::descendants(rule, kind, 0, mirror, j).ok()?;
-        let grown = rule.loop_factor.powi(j as i32);
-        let m = sub_ground::tile_middle(rule, kind, 0, mirror);
-        let bars = sub_ground::super_bars(rule, motif, &tiles, [grown * m[0], grown * m[1]]);
-        let (mut vertices, mut colors) = (PackedVector3Array::new(), PackedColorArray::new());
-        let mut add = |corners: &[[f64; 2]], color: Color| {
-            for k in 1..corners.len().saturating_sub(1) {
-                for c in [corners[0], corners[k], corners[k + 1]] {
-                    vertices.push(Vector3::new(c[0] as f32, c[1] as f32, 0.0));
-                    colors.push(color);
-                }
-            }
-        };
-        let mut at = 0;
-        for (&size, &code) in bars.sizes.iter().zip(&bars.codes) {
-            let corners = &bars.corners[at..at + size];
-            at += size;
-            // (the bar's code as the face's color: a byte, read back whole by the shader)
-            let color = Color::from_rgba((code.max(0) as f32 + 0.5) / 255.0, 0.0, 0.0, 1.0);
-            if split == 0 {
-                add(corners, color);
-            } else {
-                for part in eternal_return_engine::ground::split(corners, 0.5f64.powi(split as i32)) {
-                    add(&part, color);
-                }
+        let (kind, mirror, outlined, split) = key;
+        if !outlined {
+            map.rule_floor.as_ref()?.drawing.cores()?;
+        }
+        let other = self.meshes.keys().filter(|k| (k.0, k.1, k.2) == (kind, mirror, outlined)).min_by_key(|k| (k.3.abs_diff(split), k.3 < split)).copied();
+        if let Some(other) = other {
+            let owned = Arc::clone(map);
+            if self.meshes.ask(lane, key, move || super_mesh(&owned, kind, mirror, outlined, split).unwrap_or(MeshData { surfaces: Vec::new() }))
+                && let Some((mesh, triangles)) = self.meshes.get(&other)
+            {
+                return Some((mesh, triangles, other));
             }
         }
-        let triangles = vertices.len() / 3;
-        let normals = PackedVector3Array::from(vec![Vector3::new(0.0, 0.0, 1.0); vertices.len()].as_slice());
-        let mut arrays = VarArray::new();
-        arrays.resize(godot::classes::mesh::ArrayType::MAX.ord() as usize, &Variant::nil());
-        arrays.set(godot::classes::mesh::ArrayType::VERTEX.ord() as usize, &vertices.to_variant());
-        arrays.set(godot::classes::mesh::ArrayType::NORMAL.ord() as usize, &normals.to_variant());
-        arrays.set(godot::classes::mesh::ArrayType::COLOR.ord() as usize, &colors.to_variant());
-        let mut mesh = ArrayMesh::new_gd();
-        if triangles > 0 {
-            mesh.add_surface_from_arrays(godot::classes::mesh::PrimitiveType::TRIANGLES, &arrays);
-        }
-        let made = (mesh, triangles);
-        self.meshes.insert((kind, mirror, outlined, split), made.clone());
-        Some(made)
+        let data = super_mesh(map, kind, mirror, outlined, split)?;
+        let (mesh, triangles) = self.meshes.make(key, || data);
+        Some((mesh, triangles, key))
     }
 
     /// The tick's levels drawn with no builds (`wanted`: the floor's, finest first, (d, shown, coarse)): the rungs they
@@ -976,12 +993,13 @@ impl SubPatches {
     /// cut's node placed (`material` makes one: the built levels' material); the rest let go.
     #[allow(clippy::too_many_arguments)]
     pub fn place(
-        &mut self, parent: &mut Node3D, map: &Map, today: &Today, camera: V3, foot: V3, height: f64, near: f64, placed: &[Placed],
-        material: &dyn Fn() -> Gd<ShaderMaterial>,
+        &mut self, parent: &mut Node3D, map: &Arc<Map>, lane: Option<&Lane>, today: &Today, camera: V3, foot: V3, height: f64, near: f64,
+        placed: &[Placed], material: &dyn Fn() -> Gd<ShaderMaterial>,
     ) {
         self.triangles = 0;
         self.placed_last.clear();
         (self.sent, self.shown) = (0, (0, 0));
+        self.meshes.tick();
         let began = std::time::Instant::now();
         let faded: BTreeMap<i64, f64> = placed
             .iter()
@@ -1178,10 +1196,24 @@ impl SubPatches {
             }
             keep
         });
+        // (one drawn with another's mesh, its own asked of the workers, given its own once that's made: emptied
+        // first and written again whole, as a mesh set where there are instances reads them back from the GPU,
+        // frames/layout.rs's remesh())
+        for (key, batch) in self.batches.iter_mut() {
+            let own = (key.1, key.2, key.3, key.4);
+            if batch.mesh != own
+                && let Some((mesh, triangles)) = self.meshes.get(&own)
+            {
+                batch.multimesh.set_instance_count(0);
+                batch.multimesh.set_mesh(&mesh);
+                (batch.triangles, batch.mesh, batch.capacity) = (triangles, own, 0);
+                dirty.insert(*key);
+            }
+        }
         // The batches whose instances changed: each written again whole, every row's instances of its mesh in turn
         for key in dirty {
             let Some(supers) = self.materials.get(&(key.0, key.5)).cloned() else { continue };
-            let Some((mesh, triangles)) = self.mesh(map, key.1, key.2, key.3, key.4) else { continue };
+            let Some((mesh, triangles, given)) = self.mesh(map, lane, (key.1, key.2, key.3, key.4)) else { continue };
             let buffer: Vec<f32> =
                 self.rows.range((key.0, i64::MIN)..=(key.0, i64::MAX)).filter_map(|(_, row)| row.blocks.get(&key)).flatten().copied().collect();
             let batch = self.batches.entry(key).or_insert_with(|| {
@@ -1195,7 +1227,7 @@ impl SubPatches {
                 // (its corners are placed in the shader, out of its instances' reach: never culled)
                 node.set_custom_aabb(Aabb::new(Vector3::splat(-1.0e30), Vector3::splat(2.0e30)));
                 parent.add_child(&node);
-                Batch { node, multimesh, triangles, capacity: 0, count: 0 }
+                Batch { node, multimesh, triangles, mesh: given, capacity: 0, count: 0 }
             });
             let count = buffer.len() / INSTANCE;
             // (room for twice as many, kept till it's four times too big: setting the count makes its buffers anew)
@@ -1297,7 +1329,7 @@ impl SubPatches {
             }
             cut.used
         });
-        self.placing = began.elapsed().as_secs_f64();
+        (self.placing, self.meshing, self.meshed) = (began.elapsed().as_secs_f64(), self.meshes.spent, self.meshes.at_once);
     }
 
     /// Each level drawn last (the stats line's with --sub-debug): a supertile level's instances on each face and its

@@ -20,6 +20,7 @@ use eternal_return_engine::chart::{Chart, V3};
 use std::sync::Arc;
 use crate::map::Map;
 use crate::mesh_data::MeshBuilder;
+use crate::workers::Lane;
 use godot::classes::{ArrayMesh, MeshInstance3D, Node3D, Shader, ShaderMaterial};
 use godot::prelude::*;
 use std::collections::BTreeMap;
@@ -107,7 +108,7 @@ pub struct Placed {
 #[derive(Default, PartialEq, Clone, Copy)]
 struct Drawn {
     d: Option<i64>,
-    patch: (usize, i64, u32, u8),
+    patch: PatchKey,
     shown: f64,
     curve: [Vector3; 3],
     curve_at: Vector2,
@@ -165,13 +166,18 @@ pub struct Patches {
     pub rank: BTreeMap<i64, i32>,
     /// How many coarse levels were cut this tick (near()), and the time it took (s)
     cuts: usize,
-    spent: f64,
+    pub spent: f64,
+    /// How long the last place() took (s); of it, its meshes' share (those made at once and the uploads of those the
+    /// workers made: meshes.rs), and how many were made at once
+    pub placing: f64,
+    pub meshing: f64,
+    pub meshed: usize,
     /// How many outgrown cuts were drawn as they were a tick longer, all flight (their tick's cutting over
     /// NEAR_RECUT_BUDGET): the stats' count
     pub put_off: usize,
     /// Every cut so far: how many, the time they took (s), the polygons they made
     pub cut: (usize, f64, usize),
-    meshes: BTreeMap<(usize, i64, u32, u32, u8), (Gd<ArrayMesh>, usize)>,
+    meshes: crate::meshes::Meshes<PatchKey>,
     /// The patches' nodes: those inside their face, and those cut at its sides (each kind its own material)
     slots: [Vec<(Gd<MeshInstance3D>, Drawn)>; 2],
     /// The coarse levels cut, by level and face
@@ -216,71 +222,29 @@ impl Patches {
         s.focal * s.outline * 2.0 * s.half_width / eternal_return_engine::tick::OUTLINE_PX
     }
 
-    /// The patch of `radius` cells round a lattice point of a face of so many sides, its bars in parts no more
-    /// than 2^-split of a cell across in the cells by the point (PATCH_NEAR) and 2^-far_split in the rest (the engine's
-    /// ground::split(): whole if 0): made once.
-    ///
-    /// `keep`: a bit for each of the face's sides (the mesh's order) that runs within a cell of the point: only
-    /// the cells that reach the face's side of it are in the mesh. A drone over an edge or a corner has its point
-    /// on it at every level, and each face there got the whole patch to throw most of away: round a corner of
-    /// six triangles 17 million triangles a frame (the triangles' monkey from its start, 11 December 2026).
-    fn mesh(&mut self, map: &Map, sides: usize, radius: i64, split: u32, far_split: u32, keep: u8) -> (Gd<ArrayMesh>, usize) {
-        if let Some(found) = self.meshes.get(&(sides, radius, split, far_split, keep)) {
-            return found.clone();
+    /// A patch's mesh (patch_mesh(): its key the face's sides, the radius, the two splits and the sides kept) and the
+    /// key of the one given. One not made yet is asked of the workers, and till it's there the nearest of those made
+    /// is drawn in its place: the same face's sides, the same sides kept or all of them (the cells past a side are
+    /// thrown away by the material), and the nearest radius above the one wanted (its cells further out are past the
+    /// sight: more triangles a frame or two, the same picture) or, with none, one no more than a quarter under it.
+    /// With none like it, made at once.
+    fn mesh(&mut self, map: &Arc<Map>, lane: Option<&Lane>, key: PatchKey) -> (Gd<ArrayMesh>, usize, PatchKey) {
+        if let Some((mesh, triangles)) = self.meshes.get(&key) {
+            return (mesh, triangles, key);
         }
-        // (a side a cell from the point at most: the cells two short of the point and beyond are past it)
-        let kept = |i: i64, j: i64| {
-            let bit = |s: u8| keep & (1 << s) != 0;
-            if sides == 3 {
-                !(bit(0) && j < -2) && !(bit(1) && i + j > 0) && !(bit(2) && i < -2)
-            } else {
-                !(bit(0) && j < -2) && !(bit(1) && i > 1) && !(bit(2) && j > 1) && !(bit(3) && i < -2)
-            }
-        };
-        let kinds: &[i64] = if sides == 3 { &[1, 2] } else { &[0] };
-        let near = Self::outlined_within(map);
-        let away = |x: f64, y: f64| eternal_return_engine::ground::away(x, y, sides == 3);
-        let mut mesh = MeshBuilder::default();
-        for i in -radius - 2..=radius + 1 {
-            for j in -radius - 2..=radius + 1 {
-                let far = away(i as f64 + 0.5, j as f64 + 0.5);
-                // (every cell that comes within the radius: its middle up to its half diagonal further)
-                if far > radius as f64 + 0.75 || !kept(i, j) {
-                    continue;
-                }
-                let motif = match map.cores.as_ref() {
-                    Some(cores) if far > near => cores,
-                    _ => &map.outlined,
-                };
-                let by_point = (-PATCH_NEAR..PATCH_NEAR).contains(&i) && (-PATCH_NEAR..PATCH_NEAR).contains(&j);
-                let split = if by_point { split } else { far_split };
-                for bars in motif.iter().filter(|bars| kinds.contains(&bars.kind)) {
-                    for (p, &count) in bars.counts.iter().enumerate() {
-                        let corners = (0..count.max(0) as usize).map(|c| {
-                            let at = 2 * (p * bars.width + c);
-                            [bars.polygons[at] + i as f64, bars.polygons[at + 1] + j as f64]
-                        });
-                        // (the bar's code as the face's color: a byte, read back whole by the shader)
-                        let code = (bars.codes[p].max(0) as f32 + 0.5) / 255.0;
-                        let mut add = |part: &mut dyn Iterator<Item = [f64; 2]>| {
-                            mesh.polygon(part.map(|c| [c[0] as f32, c[1] as f32, 0.0]), Vector3::new(0.0, 0.0, 1.0), Color::from_rgba(code, 0.0, 0.0, 1.0));
-                        };
-                        if split == 0 {
-                            add(&mut { corners });
-                        } else {
-                            let whole: Vec<[f64; 2]> = corners.collect();
-                            for part in eternal_return_engine::ground::split(&whole, 0.5f64.powi(split as i32)) {
-                                add(&mut part.into_iter());
-                            }
-                        }
-                    }
-                }
+        let (sides, radius, split, far_split, keep) = key;
+        let near = |k: &&PatchKey| k.0 == sides && (k.4 == keep || k.4 == 0) && 4 * (radius - k.1) <= radius.max(4);
+        let other = self.meshes.keys().filter(near).min_by_key(|k| (k.1 < radius, (k.1 - radius).abs(), k.4 != keep, k.2.abs_diff(split), k.3.abs_diff(far_split))).copied();
+        if let Some(other) = other {
+            let owned = Arc::clone(map);
+            if self.meshes.ask(lane, key, move || patch_mesh(&owned, sides, radius, split, far_split, keep))
+                && let Some((mesh, triangles)) = self.meshes.get(&other)
+            {
+                return (mesh, triangles, other);
             }
         }
-        let data = mesh.finish();
-        let made = (data.mesh(), data.triangles());
-        self.meshes.insert((sides, radius, split, far_split, keep), made.clone());
-        made
+        let (mesh, triangles) = self.meshes.make(key, || patch_mesh(map, sides, radius, split, far_split, keep));
+        (mesh, triangles, key)
     }
 
     /// A coarse level's bars near the drone, cut again if the ones kept no longer reach the sight from where the foot
@@ -472,13 +436,15 @@ impl Patches {
 
     /// The levels drawn as patches this frame, each in a slot (a node of the map's, made when first wanted); the
     /// slots left over hidden. A patch cut at its face's sides takes a slot of the other kind (clipped()).
-    pub fn place(&mut self, parent: &mut Node3D, map: &Map, placed: &[Placed]) {
+    pub fn place(&mut self, parent: &mut Node3D, map: &Arc<Map>, lane: Option<&Lane>, placed: &[Placed]) {
+        let began = std::time::Instant::now();
         self.triangles = 0;
+        self.meshes.tick();
         let mut used = [0usize; 2];
         for level in placed {
             // (the sides within a cell of the point: the engine's Lattice::sides)
             let keep = level.clip.map_or(0, |from| (0..4).filter(|&s| from[s] <= 1.0).fold(0u8, |bits, s| bits | 1 << s));
-            let (mesh, triangles) = self.mesh(map, level.sides, level.radius, level.split, level.far, keep);
+            let (mesh, triangles, given) = self.mesh(map, lane, (level.sides, level.radius, level.split, level.far, keep));
             self.triangles += triangles;
             let kind = level.clip.is_some() as usize;
             let slot = used[kind];
@@ -496,7 +462,8 @@ impl Patches {
             let (node, drawn) = &mut self.slots[kind][slot];
             let Some(material) = node.get_material_override() else { continue };
             let mut material = material.cast::<ShaderMaterial>();
-            let mut now = Drawn { d: Some(level.d), patch: (level.sides, level.radius, level.split, keep), shown: level.shown, curve: level.curve, curve_at: level.curve_at };
+            // (the mesh it has: the one given, its own or till that's made one in its place)
+            let mut now = Drawn { d: Some(level.d), patch: given, shown: level.shown, curve: level.curve, curve_at: level.curve_at };
             if drawn.patch != now.patch || drawn.d.is_none() {
                 node.set_mesh(&mesh);
             }
@@ -553,8 +520,73 @@ impl Patches {
                 node.set_visible(false);
             }
         }
+        (self.placing, self.meshing, self.meshed) = (began.elapsed().as_secs_f64(), self.meshes.spent, self.meshes.at_once);
     }
 
+}
+
+/// A patch's mesh's key: its face's sides, its radius in cells, its two splits and the sides kept (patch_mesh())
+type PatchKey = (usize, i64, u32, u32, u8);
+
+/// The patch of `radius` cells round a lattice point of a face of so many sides, its bars in parts no more
+/// than 2^-split of a cell across in the cells by the point (PATCH_NEAR) and 2^-far_split in the rest (the engine's
+/// ground::split(): whole if 0), as a mesh's bytes: made once (Patches::mesh()), on a worker.
+///
+/// `keep`: a bit for each of the face's sides (the mesh's order) that runs within a cell of the point: only
+/// the cells that reach the face's side of it are in the mesh. A drone over an edge or a corner has its point
+/// on it at every level, and each face there got the whole patch to throw most of away: round a corner of
+/// six triangles 17 million triangles a frame (the triangles' monkey from its start, 11 December 2026).
+fn patch_mesh(map: &Map, sides: usize, radius: i64, split: u32, far_split: u32, keep: u8) -> crate::mesh_data::MeshData {
+    // (a side a cell from the point at most: the cells two short of the point and beyond are past it)
+    let kept = |i: i64, j: i64| {
+        let bit = |s: u8| keep & (1 << s) != 0;
+        if sides == 3 {
+            !(bit(0) && j < -2) && !(bit(1) && i + j > 0) && !(bit(2) && i < -2)
+        } else {
+            !(bit(0) && j < -2) && !(bit(1) && i > 1) && !(bit(2) && j > 1) && !(bit(3) && i < -2)
+        }
+    };
+    let kinds: &[i64] = if sides == 3 { &[1, 2] } else { &[0] };
+    let near = Patches::outlined_within(map);
+    let away = |x: f64, y: f64| eternal_return_engine::ground::away(x, y, sides == 3);
+    let mut mesh = MeshBuilder::default();
+    for i in -radius - 2..=radius + 1 {
+        for j in -radius - 2..=radius + 1 {
+            let far = away(i as f64 + 0.5, j as f64 + 0.5);
+            // (every cell that comes within the radius: its middle up to its half diagonal further)
+            if far > radius as f64 + 0.75 || !kept(i, j) {
+                continue;
+            }
+            let motif = match map.cores.as_ref() {
+                Some(cores) if far > near => cores,
+                _ => &map.outlined,
+            };
+            let by_point = (-PATCH_NEAR..PATCH_NEAR).contains(&i) && (-PATCH_NEAR..PATCH_NEAR).contains(&j);
+            let split = if by_point { split } else { far_split };
+            for bars in motif.iter().filter(|bars| kinds.contains(&bars.kind)) {
+                for (p, &count) in bars.counts.iter().enumerate() {
+                    let corners = (0..count.max(0) as usize).map(|c| {
+                        let at = 2 * (p * bars.width + c);
+                        [bars.polygons[at] + i as f64, bars.polygons[at + 1] + j as f64]
+                    });
+                    // (the bar's code as the face's color: a byte, read back whole by the shader)
+                    let code = (bars.codes[p].max(0) as f32 + 0.5) / 255.0;
+                    let mut add = |part: &mut dyn Iterator<Item = [f64; 2]>| {
+                        mesh.polygon(part.map(|c| [c[0] as f32, c[1] as f32, 0.0]), Vector3::new(0.0, 0.0, 1.0), Color::from_rgba(code, 0.0, 0.0, 1.0));
+                    };
+                    if split == 0 {
+                        add(&mut { corners });
+                    } else {
+                        let whole: Vec<[f64; 2]> = corners.collect();
+                        for part in eternal_return_engine::ground::split(&whole, 0.5f64.powi(split as i32)) {
+                            add(&mut part.into_iter());
+                        }
+                    }
+                }
+            }
+        }
+    }
+    mesh.finish()
 }
 
 /// What a cells map's floor draws with no builds this tick (Patches::decide()): its levels drawn as patches and those
