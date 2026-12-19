@@ -275,6 +275,9 @@ pub struct Tileset {
     /// Counts the tree's and the tiles' changes
     version: u64,
     failures_in_a_row: u32,
+    /// When the soonest of the failed loads may be asked for again (s; infinite with none to come): a selection is
+    /// made then, the view moved or not (selection())
+    retry_next: f64,
     session_started: f64,
     pub loaded: u64,
     pruned: u64,
@@ -327,6 +330,7 @@ impl Tileset {
             eye: None,
             version: 0,
             failures_in_a_row: 0,
+            retry_next: f64::INFINITY,
             session_started: 0.0,
             loaded: 0,
             pruned: 0,
@@ -352,6 +356,7 @@ impl Tileset {
         (self.size, self.live) = (0, 0);
         self.transforms.clear();
         self.retries.clear();
+        self.retry_next = f64::INFINITY;
         self.free.clear();
         self.blocks.clear();
         self.next_block = 0;
@@ -575,10 +580,19 @@ impl Tileset {
                         // The root itself refused (no key, no API enabled): ask much less often, it's the billed request
                         retry_at = now + RETRY_MAX;
                     }
-                    if status.is_some_and(|s| (400..500).contains(&s)) && index != 0 {
+                    // (a refusal for asking too much, 429, is not the session's: counted as one, a quota run out
+                    // threw every tile away and asked for the root again, the billed request. The code review of 19
+                    // December 2026)
+                    if status.is_some_and(|s| (400..500).contains(&s) && s != 429) && index != 0 {
                         self.failures_in_a_row += 1;
                     }
+                    if index == 0 {
+                        // (a root that came whole and can't be read is kept for the run, loader.rs's KEPT_ROOTS: not
+                        // that one again)
+                        self.loader.forget_session(&self.root_url);
+                    }
                     self.retries.insert(index, (failures, retry_at));
+                    self.retry_next = self.retry_next.min(retry_at);
                     self.nodes[index].state = FAILED;
                     continue;
                 }
@@ -592,6 +606,7 @@ impl Tileset {
                             if self.nodes[index].kind != JSON || records.is_empty() {
                                 self.nodes[index].state = FAILED;
                                 self.retries.insert(index, (1, now + RETRY_MAX));
+                                self.retry_next = self.retry_next.min(now + RETRY_MAX);
                                 continue;
                             }
                             self.add_records(index, records);
@@ -1097,6 +1112,10 @@ impl Tileset {
             Some(last) => {
                 last.key != key
                     || (last.version != self.version && now - last.made >= SELECT_INTERVAL)
+                    // A failed load's turn to be asked for again: a selection's loads are walked once, so with the
+                    // view still (a hover, the map's start) nothing asked again, and a tile refused once, or the
+                    // root itself, stayed missing till the drone moved. The code review of 19 December 2026.
+                    || now >= self.retry_next
                     || (now - last.made >= SELECT_MIN_INTERVAL
                         && (length(sub(view.camera, last.camera)) >= SELECT_MOVE * nearest
                             || length(sub(view.forward, last.forward)) >= SELECT_TURN
@@ -1107,6 +1126,8 @@ impl Tileset {
         if again {
             let version = self.version;
             self.selections += 1;
+            // (the next of the failed loads still to come due, if any)
+            self.retry_next = self.retries.values().map(|r| r.1).filter(|at| *at > now).fold(f64::INFINITY, f64::min);
             let mut selection = self.select(view, around, moving.then_some((velocity, turning)));
             (selection.camera, selection.forward, selection.key) = (view.camera, view.forward, key);
             (selection.made, selection.version, selection.smear) = (self.now(), version, smear);

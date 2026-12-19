@@ -103,6 +103,8 @@ fn streamed_and_measured() {
 struct Asked {
     files: BTreeMap<String, usize>,
     sessions: BTreeMap<String, usize>,
+    /// Tiles still to refuse (503), as a server in trouble does
+    refuse: usize,
 }
 
 /// A folder served over HTTP on this machine as Google's tiles are: each request for its root (tileset.json) starts a
@@ -158,7 +160,14 @@ fn answer(mut stream: TcpStream, folder: &Path, asked: &Mutex<Asked>) {
                 *asked.sessions.entry(session.to_string()).or_default() += 1;
             }
         }
+        let refused = file.ends_with(".glb") && {
+            let mut asked = asked.lock().unwrap();
+            let refused = asked.refuse > 0;
+            asked.refuse -= refused as usize;
+            refused
+        };
         let (status, body) = match body {
+            _ if refused => ("503 Service Unavailable", Vec::new()),
             Some(body) => ("200 OK", body),
             None => ("404 Not Found", Vec::new()),
         };
@@ -204,5 +213,24 @@ fn a_session_a_run() {
     let asked = asked.lock().unwrap();
     assert_eq!(asked.files.get("tileset.json"), Some(&2), "no new session once forgotten: {:?}", asked.files);
     assert!(asked.sessions.get("2").is_some_and(|n| *n > 0), "the tiles not in the new session: {:?}", asked.sessions);
+    std::fs::remove_dir_all(&folder).ok();
+}
+
+/// A tile the server refuses once is asked for again when its wait is over, with the view held still: the view
+/// completes (till 19 December 2026 a failed load was only asked again by a selection, and a still view made none)
+#[test]
+fn a_refused_tile_asked_again() {
+    let folder = std::env::temp_dir().join(format!("eternal_return_earth_refused_{}", std::process::id()));
+    write(&folder, FOCUS, 2.0, 7).unwrap();
+    let (port, asked) = serve(folder.clone());
+    asked.lock().unwrap().refuse = 3;
+    let root = format!("http://127.0.0.1:{port}/tileset.json");
+    let limits = Limits { workers: 4, decoders: 2, in_flight: 8, memory: 100_000_000 };
+    let high = ecef(FOCUS.0.to_radians(), FOCUS.1.to_radians(), 300_000.0);
+    let down = times(up_and_height(high).0, -1.0);
+    let mut tiles = Tileset::new(&root, None, limits);
+    settle(&mut tiles, &view(high, down, 16.0), 0.0);
+    assert_eq!(asked.lock().unwrap().refuse, 0, "the server refused nothing: the test tests nothing");
+    assert!(!tiles.latest().unwrap().draw.is_empty(), "nothing drawn: {}", tiles.info());
     std::fs::remove_dir_all(&folder).ok();
 }

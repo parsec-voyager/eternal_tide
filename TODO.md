@@ -19,7 +19,7 @@ got there is in the commits.
 
 ### [ ] The code reviews of 17 and 18 December: their findings (read-only reviewers; each to check before fixing)
 
-Not reached, to review still: the earth crate's `loader.rs`, `select()` and ground functions; the engine's
+Not reached, to review still: the engine's
 `fractal.rs` in part; the core crate (the earth, flight and core crates haven't changed since 4b63186); the bodies
 of the tests no list runs; the Python tools' logic (`png_diff`, `gpu_segments`, `earth_rim`, `record_*`); the math
 of `spec/features.md`, `physics.md` and `rates.md` against the code.
@@ -175,10 +175,14 @@ Left:
   (seen 18 December with a rule, not kept, that left a patch too bent to its build: level 10 drawn 14 levels' size
   out for a frame, 2 to 3% of the picture). No rule sends a level that way in a dive now; a climb might.
 - The uploads of a map drawn by patches: the user's Inferno torus flight of 18 December, replayed, hands the
-  renderer 370 MB of meshes in its first 30 s on the Mac (172 MB by its 16th second in the headset), the levels'
-  builds for the most part, behind a floor that patches draw. Which levels' are they, are they ever drawn, and are
-  they needed? (Their making is the workers', but each is 0.3 to 1 ms of the frame's thread to upload, and the
-  GPU's memory to hold.)
+  renderer 290 MB of built levels in its first 30 s on the Mac (131 builds, 2 to 3 MB each; counted by level, 19
+  December). Four fifths are the three coarsest levels (0 to 2, too bent at their cells' size for a patch), all
+  drawn, each made again 1.3 to 2.2 times a second while the drone is within the first ten levels, as its height
+  changes (a build's parts are cut by it); none at depth (n 16 to 19: 0 built). The other fifth (levels 3 and 4,
+  37 builds, 60 MB) is never drawn: a level a patch draws without room to spare (`PATCH_ROOM`) keeps a build
+  asked, for the tick the patch no longer fits, and each is made again as the drone moves. Uploading it only when
+  it's to be written would leave the level undrawn for the upload's ticks; not done (0.3 to 1 ms of a tick a
+  build, 2 a second). Fewer builds of the coarse levels is "Pops where builds land late"'s.
 - A patch's meshes are many: 99 made in 16 s of that flight (a mesh for every radius, the two splits and the sides
   kept), some 100 MB. Kept to 32 MB since (`meshes.rs`, the ones longest unused let go: the GPU's memory for
   buffers grew a block at a time with them, 17 ms of a tick in the headset at the third). Fewer would do: a radius
