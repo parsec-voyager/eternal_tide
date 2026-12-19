@@ -34,8 +34,9 @@ Earth's tidal lock turns the view by the head's move over the distance to the pl
 ones land). To run at the next unlock (real tiles: a few billed requests a run): the scratchpad's
 `earth_sky_runs.sh` (`xr_earth.gd --head=0.3,0.1,0`, both eyes' pictures: Antialiasing off, 2x, 2x with Head
 Moves Drone, the user's own profile). `xr_earth` on the made-up tiles can't see it (one tile, no globe: its
-picture is the sky's disc alone): a made-up globe would make it a free test with a verdict. If the screen place
-is it: the ray from the quad's corners (a varying), not `SCREEN_UV`.
+picture is the sky's disc alone): a made-up globe would make it a free test with a verdict. The sky's ray now
+comes from the quad's corners (a varying), not `SCREEN_UV` (the Mac's picture the same but for some 25 star-edge
+pixels; `--sky-from-screen` is the way it was): NOT yet seen in the headset, where the runs compare the two.
 
 ### [ ] The code reviews of 17 and 18 December: their findings (read-only reviewers; each to check before fixing)
 

@@ -440,6 +440,7 @@ func load_map(path: String) -> void:
 			sky_pixel_angle = 0.0
 			material.set_shader_parameter("one_eye", 1.0 if "--sky-one-eye" in Args.user() else 0.0)
 			material.set_shader_parameter("from_view", 1.0 if "--sky-from-view" in Args.user() else 0.0)
+			material.set_shader_parameter("from_screen", 1.0 if "--sky-from-screen" in Args.user() else 0.0)
 			earth_sky = MeshInstance3D.new()
 			var quad := QuadMesh.new()
 			quad.size = Vector2(2.0, 2.0)

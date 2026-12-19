@@ -28,6 +28,11 @@ uniform float pixel_angle = 0.001;
 uniform float one_eye = 0.0;
 // A test's (main.gd --sky-from-view): 1 takes an eye's place from the view's own origin, as it was (see fragment())
 uniform float from_view = 0.0;
+// A test's (main.gd --sky-from-screen): 1 takes a pixel's ray from its place on screen, as it was (see vertex())
+uniform float from_screen = 0.0;
+
+// A pixel's ray from its eye, the view's axes (vertex())
+varying vec3 ray;
 
 const float SKY_K = 4.0;
 const float STAR_SIZE = 0.65;
@@ -98,13 +103,20 @@ void vertex() {
 	// The whole view, whatever the camera, a hair nearer than the far plane (the depth is reversed: 0 is the far
 	// plane, and what's drawn at the clip end is some 1e-5): behind everything drawn
 	POSITION = vec4(VERTEX.xy, 1.0e-7, 1.0);
+	// The way each corner looks from its eye (the view's origin: one eye's offset is zero on the screen), for the
+	// pixels between them: across a plane of one depth the way is a straight blend of its corners', so each pixel's
+	// is exact. It was worked out in each pixel from where the pixel is on screen (SCREEN_UV), the one thing in the
+	// picture placed that way (the tiles are by their vertices): right only while a fragment's screen place is
+	// its pixel's, which a headset's foveated, multisampled picture needn't keep (the user's flight of 17 December
+	// 2026, the first with Antialiasing: the sky's planet beside the globe again, the stars moving with the head)
+	vec4 corner = INV_PROJECTION_MATRIX * vec4(VERTEX.xy, 1.0, 1.0);
+	ray = corner.xyz / corner.w - EYE_OFFSET;
 }
 
 void fragment() {
-	// The way this pixel looks from its eye, and the eye from the point between the eyes (the view's origin: one
-	// eye's offset is zero on the screen), in the world's axes
+	// The way this pixel looks from its eye (vertex()'s ray), in the world's axes
 	vec4 near = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, 1.0, 1.0);
-	vec3 dir = normalize((INV_VIEW_MATRIX * vec4(near.xyz / near.w - EYE_OFFSET, 0.0)).xyz);
+	vec3 dir = normalize((INV_VIEW_MATRIX * vec4(mix(ray, near.xyz / near.w - EYE_OFFSET, from_screen), 0.0)).xyz);
 	// The eye from the head (the air's numbers are the head's: er_air_at), by where the eye is in the world. Not by
 	// its offset from the view's origin: with two eyes that origin is the one camera's whose view holds both of
 	// theirs, some centimeters behind the head, and the sky's planet was that far off the tiles' globe. Nothing to
