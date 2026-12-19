@@ -59,10 +59,8 @@ Bugs, the sphere, planet and the other map classes (the first five re-read by th
   the floor lower for a set resolution: THE USER'S to say.
 
 Each frame's work that needn't be, the headset first (to measure before and after):
-- A HUD mark nearer than the clip start is shown, redrawn (a new swapchain) and hidden every frame (`xr.gd:1008`,
-  `:1017`, `:1150`); the velocity marker's viewport is drawn every frame (`xr.gd:308`: nothing stops it).
-- The headset's HUD rebuilds its ring's 96 points, its text and a hash of it all every frame to find it unchanged
-  (`xr.gd:972-1116`); Engine Stats' text is put together every frame though shown ten times a second
+- The headset's HUD rebuilds its text and a hash of it all every frame to find it unchanged (`xr.gd`, `mark()` and
+  on); Engine Stats' text is put together every frame though shown ten times a second
   (`main.gd:759`); `Pads.connected()` some ten times a frame; the bindings' setting names built every frame
   (`bindings.gd:46`, `:82`, `:89`); `ui.app()` two dictionaries a call.
 - The plain surfaces' 8 uniforms written every frame (`plain.rs:142`); a supertile level's two materials written
@@ -175,6 +173,18 @@ Left:
 - A built level shown where it was last placed, for a frame, when its level goes from a patch back to its build
   (seen 18 December with a rule, not kept, that left a patch too bent to its build: level 10 drawn 14 levels' size
   out for a frame, 2 to 3% of the picture). No rule sends a level that way in a dive now; a climb might.
+- The uploads of a map drawn by patches: the user's Inferno torus flight of 18 December, replayed, hands the
+  renderer 370 MB of meshes in its first 30 s on the Mac (172 MB by its 16th second in the headset), the levels'
+  builds for the most part, behind a floor that patches draw. Which levels' are they, are they ever drawn, and are
+  they needed? (Their making is the workers', but each is 0.3 to 1 ms of the frame's thread to upload, and the
+  GPU's memory to hold.)
+- A patch's meshes are many: 99 made in 16 s of that flight (a mesh for every radius, the two splits and the sides
+  kept), some 100 MB. Kept to 32 MB since (`meshes.rs`, the ones longest unused let go: the GPU's memory for
+  buffers grew a block at a time with them, 17 ms of a tick in the headset at the third). Fewer would do: a radius
+  rounded up to a few sizes draws the same picture with the cells past the sight thrown away.
+- The renderer's staging for uploads is 16 MB a worker (`mesh_data.rs`, `STAGING`: up to a processor's count of
+  workers, though only those the renderer has made, about five on the Mac). Smaller if the headset's memory is
+  short: a frame's uploads are held to it either way.
 
 ### [~] Build-free floor: substitution maps (option B)
 
@@ -352,10 +362,11 @@ state 2", "+fps2"; asking for 72 again does nothing; `flight_report.py` names it
 of 14 December spent 343 of 562 s so, flown minutes after a 2.5 h headset battery: let it cool after a battery
 before handing it back. Running cooler is A1's.
 
-A tick of 57 ms back at the top of a yoyo's first round (`monkey_triangles_smooth` in the headset, 18 December,
-one flight of one; a frame of 80 ms): none of its timed parts over 2.2 ms (the flight's log, `worst.tick`), so the
-time is in the tick outside them, or in a part `tick_cost()` doesn't tell. Next: flown again a few times with the
-log, and the tick's untimed stretches timed if it comes back.
+Long frames that aren't the scripts' (18 December, the headset, after the day's hitches were mended): the
+triangles monkey's dive and climb has frames of 42 to 57 ms at its seconds 3, 21 and 24 with 1.5 to 3.4 ms of
+scripts and 2 to 9 ms of the GPU's, and the user's Inferno torus flight one of 90 ms at second 3 with 1.2 ms of
+scripts. The renderer's own (a pipeline made at a material's first draw?) or the compositor's: not looked into.
+Next: which frame it is by the flight log's marks, and `logcat` around it (a pipeline's compile is logged).
 
 ### [~] The frames behind a fast dive in the headset
 
@@ -487,6 +498,8 @@ without), the GPU drawing the bigger levels; 24 to 67 ticks a dive over 20 ms (w
 waiting a frame for the saturated render thread, not the upload's size (126k corners take it 0.8 ms without View
 Reach; capping uploads at two surfaces a tick changed nothing). So the fix is the GPU's cost: the item above
 (cheaper far frames).
+18 December: that wait is the renderer's staging for uploads outgrown (`mesh_data.rs`, `STAGING`), grown ahead
+since. To measure again: `tests/dive_cost.gd` on `monkey_smooth` with View Reach, its ticks over 20 ms.
 
 ### [ ] View Reach on by default; the icosahedron Sierpinski sphere at 72
 
@@ -539,7 +552,9 @@ them. A substitution map's floor drew through the same hidden builds, a dozen le
 now, its picture the built floor's (`tools/floor_truth.sh` on `darb_torus_frames`, 0.0000 to 0.0007 apart).
 Left: levels 5 to 10 there are builds of 66,000 to 135,000 bars each, 270,000 to 630,000 corners (plain levels
 whose patch is too bent to draw: "bent 3.5 of 1.5"), made again at every loop of a dive of 7 to 9 loops a second,
-3 million corners waiting all through (8 ms of every tick) and each shown 4 to 10 loops old, one swapped for a
+3 million corners waiting all through (8 ms of every tick; 18 December: much of that the renderer's staging
+outgrown, a frame's wait each time, `mesh_data.rs`'s `STAGING`, grown ahead since: more surfaces a tick, `lib.rs`'s
+`UPLOAD_TICKS`, to try against these jumps) and each shown 4 to 10 loops old, one swapped for a
 newer one a jump. So either those levels' patches drawn however bent (parts split further where the bend asks:
 PATCH_SPLIT_MOST's cap, under "Build-free floor: cells maps"), or a build drawn right however old (its pieces are
 flat for the height it was made at), or made again less often than every loop.
