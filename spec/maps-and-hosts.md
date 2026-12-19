@@ -370,7 +370,7 @@ Godot's surface map (`crates/godot/src/lib.rs`, `workers.rs`, `frames.rs`), each
 
 Blender's add-on calls the same engine through the binding a piece at a time (`surface_below`, `floor_decide`,
 `frames_due`, `cells_floor`, `giant_level`, `surface_floor`, `lay_out_pieces`, `view_shown`, ...: `crates/python/src/
-py_surface.rs`, `py_floor.rs`); the tick as one call into the engine is still to do (`TODO.md` section 6).
+py_surface.rs`, `py_floor.rs`); the tick as one call into the engine is still to do (`TODO.md`, "Blender on the Rust engine").
 
 ## Vectors
 

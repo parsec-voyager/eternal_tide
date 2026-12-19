@@ -1,7 +1,7 @@
 //! The flight as Godot's host flies it (eternal_return_flight), for Blender's add-on: Scene (a scene's settings
 //! groups, its rig and its scaling configs made into the flight the core flies: flight::scene::Live) and Drone (the
 //! drone flown by the controller's raw axes and the keyboard's overrides, measuring the selection through the host's
-//! surroundings: flight::drone::Drone). The thin caller's next piece after Features (TODO.md section 9): the add-on
+//! surroundings: flight::drone::Drone). The thin caller's next piece after Features (TODO.md, "Blender on the Rust engine"): the add-on
 //! hands over what Godot's host is handed (its exporter's JSON: tools/export_common.scene_settings(), rig()), so the
 //! two fly by the same code.
 //!

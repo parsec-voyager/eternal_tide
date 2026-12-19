@@ -58,7 +58,7 @@ scale (its floors and frames at every level), worked out as flat arrays for the 
 - **Fractals:** the endless digit fractals (`fractal`) and the Mandelbrot floor (`mandelbrot`).
 
 Not here yet: the builds the add-on still makes in Python, and its tick, which calls the engine a piece at a time
-([TODO.md](TODO.md), section 6).
+([TODO.md](TODO.md), "Blender on the Rust engine").
 
 ## Layout
 

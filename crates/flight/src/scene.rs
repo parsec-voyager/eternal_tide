@@ -3,7 +3,7 @@
 //! into the flight the core flies (flight_of(): the stick settings, which controller axis is each stick and feature
 //! control, the physics, the camera on the drone, the flight features' settings and the HUD's switches), the scaling
 //! configs a click applies (apply_config(), configs()), and the selection's rules (Live, Selection). Moved here from
-//! the Godot host (its map.rs), 10 December 2026, so Blender's add-on flies by the same code (TODO.md section 9).
+//! the Godot host (its map.rs), 10 December 2026, so Blender's add-on flies by the same code (TODO.md, "Blender on the Rust engine").
 
 use crate::V3;
 use eternal_return_core::Quat;

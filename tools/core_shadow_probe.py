@@ -1,5 +1,5 @@
 """A flight harness probe (the add-on's tools/flight_sim.py --probe) flying the core's flight beside the add-on's own:
-TODO.md section 9's shadow run, the step before Blender's add-on flies by the core (the thin caller).
+TODO.md, "Blender on the Rust engine"'s shadow run, the step before Blender's add-on flies by the core (the thin caller).
 
 Each tick of the add-on's ER_OT_Fly, a Drone of the core's flight (eternal_return_flight, as Godot's host flies:
 the binding's _native.Scene and _native.Drone) is set to the add-on's pose at the start of the tick (Drone.follow())
