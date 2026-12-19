@@ -42,28 +42,29 @@ A jump (a wrap, a loop, the host's own rescale) moves the pose a step ago with i
 3. **The host's floor**: no nearer the surface than `floor` allows, the speed into it removed.
 4. **Measure** the selected object. Nothing selected: the scale control (unbounded) and zoom (about the camera: the
    add-on's selection falls back to the drone camera), then lens clip, wrap about the world's origin (or the Pivot),
-   and the readouts; nothing else.
+   and the readouts; a scale outside its limits brought within them. Nothing else.
 5. **Stop at surface** (with auto scale): a step that crossed the surface auto scale measures to (the host's `crossing`
    with the Mesh setting or on a surface map; a plane with Split Axes on one axis) goes back to halfway to it, no
    nearer than half the lower bound (`default_clip_start` x scale).
 6. **Tidal lock**: the drone turned about its camera by how much the way to its point (origin, or nearest point with
    its Mesh setting, along its Split Axes) changed since the last step; not across a selection change or more than
-   `TIDAL_LOCK_MOST` (90 degrees).
+   `TIDAL_LOCK_MOST` (90 degrees), nor when its Mesh setting or Split Axes are switched (the way jumps then).
 7. Another selection: auto scale starts over. **Outside the scale's limits** (a click's config changed them): within
    them at once, looping if the scene loops, else held in place (the add-on's `fit_scale_range`).
 8. **Wrap**, before measuring too: back within the ranges by whole ranges, a jump; the selected object measured again.
 9. **Auto scale** (on): the drone's scale kept in step with its distance (to the origin, or the nearest point with its
-   Mesh setting, along its Split Axes) since the selection; within the lower bound, shrunk until it's that far;
-   nothing while zoom is held. With **Max Distance** (`auto_scale_max_distance`, 0 for none) both distances of a step
+   Mesh setting, along its Split Axes) since the selection, starting over when its Mesh setting or Split Axes are
+   switched (another measure); nothing while zoom is held (within the lower bound it goes on in step too: the user
+   grows the drone past there by hand). With **Max Distance** (`auto_scale_max_distance`, 0 for none) both distances of a step
    are taken at most that far: past it the scale holds, back within it auto scale goes on from there. It's measured
    where the object was selected: loops, the scale limits' fit and the host's rescales carry it, as they carry the
    reference distance (zoom, which moves the drone, doesn't). With **From the Start** (`auto_scale_max_at_start`, the add-on's default) the cap is
    instead the distance auto scale first measured in the flight, carried the same way and kept when another object is
    selected: the drone grows no bigger than it started.
-10. **Scale control**: about the camera; Bounded with auto scale, grown only until the distance is a lower bound away;
-    what auto scale still owes scales with it.
-11. **Zoom**: about the selected object's origin; the distance and auto scale's reference scale with it (measured
-    again toward a surface).
+10. **Scale control**: about the camera (Bounded holds the clip start alone, no nearer than the lower bound); what
+    auto scale still owes scales with it.
+11. **Zoom**: about the selected object's origin; the distance and auto scale's reference scale with it (toward a
+    surface the distance is measured again, and the reference goes by how it changed).
 12. A **loop** in 9-11 (the scale past its limits, the scene looping): the drone scaled by the loop factor's power that
     brings it within them, about auto scale's point, the clip planes with it, a jump; auto scale's reference scaled by
     the jump.
@@ -81,6 +82,10 @@ A jump (a wrap, a loop, the host's own rescale) moves the pose a step ago with i
 
 Composed quaternions are renormalized every step: a turn's rounding fed through the frame and the camera into the
 next turn grew without bound.
+
+A step that leaves the numbers' range (a pose, a scale or a clip plane that isn't a finite number, a scale or clip
+plane not above zero) is undone whole: the pose, the clip planes and the readouts' path as the step found them (a
+wrap's or a loop's jump in it too), the drone stopped, auto scale, tidal lock and gravity's pull starting over.
 
 ## The host
 

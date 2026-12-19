@@ -607,3 +607,131 @@ fn a_step_out_of_the_numbers_range_is_undone() {
     f.frame(&mut p, &mut d, &controls(), &s, STEP, &mut world);
     assert!(p.position[0] > was[0], "flown on: {:?} from {was:?}", p.position);
 }
+
+/// A point at the origin that can't be measured from farther than 50 away
+struct NearOnly;
+
+impl Surroundings for NearOnly {
+    fn measure(&mut self, p: [f64; 3]) -> Option<Target> {
+        let origin = if distance(p, [0.0; 3]) > 50.0 { [f64::NAN; 3] } else { [0.0; 3] };
+        Some(Target { origin, nearest: None, surface_only: false, rotation: NO_TURN, selection: 1 })
+    }
+}
+
+#[test]
+fn a_step_that_looped_and_went_out_of_range_is_undone_whole() {
+    // Shrunk by the scale control to the Min Scale of a scene that loops by 8: the loop takes the drone 8 times as
+    // far out, where the measure isn't a number (orbit turns it about that), and the step is undone: the drone where it was and the size it
+    // was, its clip planes as they were. The pose was taken back to the loop's far side, 8 times the size its clip
+    // planes were for.
+    let s = Settings { auto_scale: true, min_scale: 1.0, max_scale: 8.0, loop_factor: Some(8.0), ..settings() };
+    let (mut f, mut p, mut d) = (Features::new(0.1, 1e4), Pose { scale: 1.001, ..pose() }, DroneState::default());
+    // (orbit on: it turns the drone about what's measured after the loop)
+    let c = Controls { commands: Commands { yaw_rate: 1.0, ..Commands::default() }, scale: 0.5, orbit: 1.0, ..controls() };
+    let mut steps = 0;
+    loop {
+        let (was, clip) = (p, f.clip_start);
+        f.frame(&mut p, &mut d, &c, &s, STEP, &mut NearOnly);
+        steps += 1;
+        assert!(steps < 100, "never looped: {p:?}");
+        if p.scale >= was.scale {
+            assert_eq!((p.position, p.scale, f.clip_start), (was.position, was.scale, clip), "after {steps} steps");
+            assert_eq!(f.shown(&p).position, was.position, "shown there too");
+            break;
+        }
+    }
+}
+
+#[test]
+fn scale_limits_the_wrong_way_round_hold_nothing_up() {
+    // A Max Scale under the Min Scale (the panel sets each alone): auto scale and the scale control go on, where the
+    // most auto scale may owe was clamped between crossed bounds, a panic out through the host's call
+    let s = Settings { auto_scale: true, min_scale: 1e4, max_scale: 1e3, ..settings() };
+    let (mut f, mut p, mut d) = (Features::new(0.1, 1e4), pose(), DroneState::default());
+    f.frame(&mut p, &mut d, &controls(), &s, STEP, &mut sel(0.0, 1));
+    f.frame(&mut p, &mut d, &controls(), &s, STEP, &mut sel(5.0, 1));
+    f.frame(&mut p, &mut d, &Controls { scale: 2.0, ..controls() }, &s, STEP, &mut sel(5.0, 1));
+    assert!(p.scale.is_finite() && p.scale > 0.0, "{}", p.scale);
+}
+
+#[test]
+fn the_hosts_rescale_leaves_the_speed_as_it_was() {
+    // 10 m/s along x, the host's world made 1024 times bigger in the middle of a readout's window (a Mandelbrot
+    // floor's loop): the speed reads 10 m/s still. The stretch after it was counted in the old unit, 1024 times over.
+    let (mut f, mut p) = (Features::new(0.1, 1e4), pose());
+    let mut d = DroneState { velocity: [10.0, 0.0, 0.0], ..DroneState::default() };
+    let s = vacuum();
+    for step in 0..2 * READ_STEPS {
+        if step == READ_STEPS + READ_STEPS / 2 {
+            f.rescale(1024.0, [0.0; 3]);
+            (p.position, p.scale) = (p.position.map(|x| x * 1024.0), p.scale * 1024.0);
+        }
+        f.frame(&mut p, &mut d, &controls(), &s, STEP, &mut nothing());
+    }
+    let r = f.readings.expect("read after READ_STEPS steps");
+    assert!((r.speed.unwrap() - 1.0).abs() < 1e-6, "log10 of 10 m/s: {r:?}");
+}
+
+/// A ball of radius 100 about the origin as a host measures a surface: always measured to, the point below the drone
+struct Ball;
+
+impl Surroundings for Ball {
+    fn measure(&mut self, p: [f64; 3]) -> Option<Target> {
+        let far = distance(p, [0.0; 3]);
+        Some(Target { origin: [0.0; 3], nearest: Some(p.map(|x| x * 100.0 / far)), surface_only: true, rotation: NO_TURN, selection: 1 })
+    }
+}
+
+#[test]
+fn a_zoom_over_a_surface_leaves_auto_scale_nothing_to_catch_up() {
+    // 10 over a ball of radius 100, zoomed in about its center to 0.95 of the way: 4.5 over it, the drone 0.95 its
+    // size. The zoom let go, auto scale holds it there: its reference went by the height's change, as the add-on's
+    // (by the zoom's, 9.5, the drone was halved in the first step after)
+    let s = Settings { auto_scale: true, ..settings() };
+    let (mut f, mut p, mut d) = (Features::new(0.1, 1e4), Pose { position: [110.0, 0.0, 0.0], ..pose() }, DroneState::default());
+    f.frame(&mut p, &mut d, &controls(), &s, STEP, &mut Ball);
+    while p.position[0] > 104.5 {
+        f.frame(&mut p, &mut d, &Controls { zoom: 0.5, ..controls() }, &s, STEP, &mut Ball);
+    }
+    let zoomed = p.scale;
+    assert!(near(zoomed, p.position[0] / 110.0), "{p:?}");
+    f.frame(&mut p, &mut d, &controls(), &s, STEP, &mut Ball);
+    assert!(near(p.scale, zoomed), "after the zoom {}, a step on {}", zoomed, p.scale);
+}
+
+#[test]
+fn a_measure_switched_in_flight_is_no_flight() {
+    // An object's origin 1000 away, its surface 1 away. Auto scale's Mesh switched on: the drone keeps its size (held
+    // against the origin's reference it shrank a thousand times in a step)
+    let both = |_: [f64; 3]| {
+        Some(Target { origin: [-990.0, 0.0, 0.0], nearest: Some([10.0, 1.0, 0.0]), surface_only: false, rotation: NO_TURN, selection: 1 })
+    };
+    let mut s = Settings { auto_scale: true, ..settings() };
+    let (mut f, mut p, mut d) = (Features::new(0.1, 1e4), pose(), DroneState::default());
+    for _ in 0..3 {
+        f.frame(&mut p, &mut d, &controls(), &s, STEP, &mut { both });
+    }
+    s.auto_scale_mesh = true;
+    f.frame(&mut p, &mut d, &controls(), &s, STEP, &mut { both });
+    f.frame(&mut p, &mut d, &controls(), &s, STEP, &mut { both });
+    assert!(near(p.scale, 1.0), "Mesh switched on: {}", p.scale);
+}
+
+#[test]
+fn tidal_locks_measure_switched_in_flight_turns_nothing() {
+    // The same object, the way to its surface a quarter turn from the way to its origin: tidal lock's Mesh switched
+    // on, the drone isn't turned by the angle between the two
+    let both = |_: [f64; 3]| {
+        Some(Target { origin: [-990.0, 0.0, 0.0], nearest: Some([10.0, 1.0, 0.0]), surface_only: false, rotation: NO_TURN, selection: 1 })
+    };
+    let mut s = Settings { tidal_lock: true, ..settings() };
+    let (mut f, mut p, mut d) = (Features::new(0.1, 1e4), pose(), DroneState::default());
+    for _ in 0..3 {
+        f.frame(&mut p, &mut d, &controls(), &s, STEP, &mut { both });
+    }
+    let turned_by = |p: &Pose| distance(turned(p.frame, [1.0, 0.0, 0.0]), [1.0, 0.0, 0.0]);
+    s.tidal_lock_mesh = true;
+    f.frame(&mut p, &mut d, &controls(), &s, STEP, &mut { both });
+    f.frame(&mut p, &mut d, &controls(), &s, STEP, &mut { both });
+    assert!(turned_by(&p) < 1e-12, "tidal lock's Mesh switched on: the frame {:?}", p.frame);
+}

@@ -280,7 +280,12 @@ pub struct Features {
     pub clip_start: f64,
     pub clip_end: f64,
     pub readings: Option<Readings>,
+    /// How often the pose has jumped in a step, by a wrap or a loop: two poses with a jump between them aren't
+    /// blended (a spectator's view between two of its pilot's states)
+    pub jumps: u64,
     reference: Option<f64>,
+    /// What the reference was measured by (auto scale's Mesh and Split Axes): by another, it's taken anew
+    measured_by: (bool, Option<SplitAxes>),
     remainder: f64,
     /// How much loops and the host's rescales have relabeled the world since auto scale's reference was taken: Max
     /// Distance is measured there
@@ -293,7 +298,8 @@ pub struct Features {
     pull: Option<Vec3>,
     surface_start: Option<(u64, Vec3)>,
     aim: Option<Vec3>,
-    tidal: Option<(u64, Vec3)>,
+    /// Tidal lock's last way to what it measures to, with what that was: the selection, its Mesh and Split Axes
+    tidal: Option<((u64, bool, Option<SplitAxes>), Vec3)>,
     relabel: f64,
     looped: bool,
     odometer: Odometer,
@@ -413,7 +419,9 @@ impl Features {
             clip_start,
             clip_end,
             readings: None,
+            jumps: 0,
             reference: None,
+            measured_by: (false, None),
             remainder: 1.0,
             carry: 1.0,
             start: None,
@@ -450,6 +458,9 @@ impl Features {
             before.scale *= s;
         }
         self.odometer.last = self.odometer.last.map(moved);
+        // (its unit with it: left at the old one, the first stretch after a host's loop counted s times over, the
+        // Speed readout a hundred times the drone's for a tenth of a second past a Mandelbrot floor's loop)
+        self.odometer.unit -= s.log2();
         self.relabel -= s.log2();
     }
 
@@ -482,18 +493,24 @@ impl Features {
         let mut frame = Frame { steps: 0, distance: None };
         while self.left >= STEP {
             self.left -= STEP;
-            self.before = Some(*pose);
-            let clip = (self.clip_start, self.clip_end);
+            let start = *pose;
+            self.before = Some(start);
+            let (clip, odometer) = ((self.clip_start, self.clip_end), self.odometer.clone());
             frame.distance = self.step(pose, drone, controls, settings, world);
             frame.steps += 1;
             let finite = |x: f64| x.is_finite() && x > 0.0;
             if !(finite(pose.scale) && finite(self.clip_start) && finite(self.clip_end))
                 || !pose.position.iter().chain(&pose.orientation).chain(&pose.frame).all(|x| x.is_finite())
             {
-                (*pose, (self.clip_start, self.clip_end)) = (self.before.unwrap_or(*pose), clip);
+                // (the pose the step started from, not the one shown from, which a wrap or a loop in the step has
+                // moved with its jump: back to that with the clip planes of before it, the drone was a loop's factor
+                // off its clip planes from then on. The readouts' path as it was too, the jump out of it.)
+                (*pose, self.before, (self.clip_start, self.clip_end)) = (start, Some(start), clip);
+                self.odometer = odometer;
                 drone.velocity = [0.0; 3];
                 (self.reference, self.remainder, self.carry, self.surface_start, self.aim) =
                     (None, 1.0, 1.0, None, None);
+                (self.tidal, self.pull) = (None, None);
                 frame.distance = None;
             }
         }
@@ -591,6 +608,14 @@ impl Features {
         }
         let mut distance = self.distance(pose, &target, settings);
         let looping = Some(target.point(settings.auto_scale_mesh));
+        // Mesh or Split Axes switched in flight: the distance is another measure now (an object's origin 1000 away, its
+        // surface 1), and held against the old one's reference the drone was scaled by their ratio in a step. Auto
+        // scale starts over from the distance now, as the add-on skips that tick (the code review of 19 December 2026)
+        let measured_by = (settings.auto_scale_mesh, settings.auto_scale_axes);
+        if measured_by != self.measured_by {
+            self.measured_by = measured_by;
+            (self.reference, self.remainder, self.carry) = (None, 1.0, 1.0);
+        }
         if settings.auto_scale {
             self.auto_scale(pose, distance, controls, settings, looping);
         } else {
@@ -628,15 +653,22 @@ impl Features {
             let applied = factor / held;
             if target.fixed(settings.auto_scale_mesh) {
                 distance *= applied;
+                // Zooming moves the drone and its size alike: auto scale's reference goes with it
+                self.reference = self.reference.map(|r| r * applied);
             } else if !self.looped
                 && let Some(again) = world.measure(pose.position)
             {
-                // A surface moves relative to the camera as it zooms: measured again
+                // A surface moves relative to the camera as it zooms: measured again, and the reference goes by how
+                // the distance changed (the add-on's remeasure_selected_obj()), not by the zoom: over a sphere zoomed
+                // about its center the height halves while the zoom is a twentieth, and by the zoom auto scale read
+                // the rest as flight, the drone halved in the step the zoom was let go (the code review of 19
+                // December 2026)
+                let old = distance;
                 target = again;
                 distance = self.distance(pose, &target, settings);
+                self.reference = self.reference.map(|r| if old > 0.0 { r * distance / old } else { r * applied });
             }
-            // Zooming moves the drone and its size alike: auto scale's reference goes with it
-            self.reference = self.reference.map(|r| r * applied);
+            // (looped about a surface: measured below, the reference by that)
         }
         if self.looped {
             // A loop jumped the drone: measured again, and auto scale's reference scaled by the jump, which isn't
@@ -663,7 +695,9 @@ impl Features {
         }
         self.surface_start = settings.auto_scale.then_some((target.selection, pose.position));
         self.aim = settings.auto_scale.then(|| target.point(settings.auto_scale_mesh));
-        self.tidal = settings.tidal_lock.then(|| (target.selection, self.tidal_direction(pose, &target, settings)));
+        self.tidal = settings.tidal_lock.then(|| {
+            ((target.selection, settings.tidal_lock_mesh, settings.tidal_lock_axes), self.tidal_direction(pose, &target, settings))
+        });
         self.pull = Some(self.gravity_pull(pose, &target, settings));
         self.read(pose, Some(distance), settings);
         Some(distance)
@@ -806,8 +840,9 @@ impl Features {
     /// at the same angle in its view (a tidally locked moon), by how much the way to it changed since the last step;
     /// a change of more than TIDAL_LOCK_MOST, or of selection, is a jump, not flight
     fn tidal_lock(&mut self, pose: &mut Pose, drone: &mut DroneState, target: &Target, settings: &Settings) {
-        let Some((selection, old)) = self.tidal else { return };
-        if selection != target.selection {
+        let Some((measured, old)) = self.tidal else { return };
+        // (its Mesh or Split Axes switched is a jump of the way too, up to a quarter turn: the add-on's key)
+        if measured != (target.selection, settings.tidal_lock_mesh, settings.tidal_lock_axes) {
             return;
         }
         let new = self.tidal_direction(pose, target, settings);
@@ -817,7 +852,8 @@ impl Features {
             return;
         }
         let angle = sin.atan2(dot(old, new));
-        if angle > TIDAL_LOCK_MOST {
+        // (a way that isn't a number turns nothing: it passed the test and every step after was undone)
+        if angle.is_nan() || angle > TIDAL_LOCK_MOST {
             return;
         }
         let camera = pose.position;
@@ -882,6 +918,7 @@ impl Features {
             b.position = add(b.position, jump);
         }
         let unit = settings.unit_log2 + self.relabel;
+        self.jumps += 1;
         self.odometer.jump(before, pose.position, unit, 0.0);
         true
     }
@@ -942,7 +979,9 @@ impl Features {
     /// either way (owing more is only a longer wait for nothing)
     fn owed(&self, held: f64, settings: &Settings) -> f64 {
         let most = settings.max_scale / settings.min_scale;
-        held.clamp(1.0 / most, most)
+        // (not clamp(): limits set the wrong way round, a Max Scale under the Min Scale, made its bounds cross, and it
+        // panics on that, out through the host's call. The add-on's min and max: the code review of 19 December 2026)
+        held.max(1.0 / most).min(most)
     }
 
     /// The drone scaled by factor about pivot (None: its camera), the clip planes with it if asked (Bounded: the clip
@@ -1020,12 +1059,13 @@ impl Features {
             factor.log2()
         };
         let unit = settings.unit_log2 + self.relabel;
+        self.jumps += 1;
         self.odometer.jump(before, pose.position, unit, scale_change);
         self.looped = true;
     }
 
     /// Auto scale: the drone's scale kept in step with its distance from what it measures to, since the selection
-    /// (the reference); within a clip start of it, shrunk until it's that far; nothing while the zoom control is held
+    /// (the reference); nothing while the zoom control is held
     fn auto_scale(
         &mut self,
         pose: &mut Pose,
