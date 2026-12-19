@@ -18,6 +18,30 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
 use std::time::Instant;
 
+/// A test's slower processor (--build-slow=<n> among the run's arguments, read at the map's load: slow_from()): how
+/// many times as long the builders' work takes (slowed()). 1 without the switch.
+static SLOW: std::sync::OnceLock<f64> = std::sync::OnceLock::new();
+
+/// The run's --build-slow=<n>, kept for the builders' threads (the frame's thread reads the arguments: Godot's)
+pub fn slow_from(args: &[String]) {
+    let _ = SLOW.set(args.iter().find_map(|a| a.strip_prefix("--build-slow=")?.parse().ok()).unwrap_or(1.0));
+}
+
+/// A builder's piece of work, on a test's slower processor (--build-slow=<n>) held back n - 1 times what it ran:
+/// every build of the floor, the surface and the frames then lands as late as on a processor n times slower, the
+/// headset's against the Mac's (some 4 to 5 times), on the Mac, where a dive's pictures are read and a jump from a
+/// late build came in one dive of four when other work loaded it and in none of sixteen when it was quiet (19 December
+/// 2026). The frame's own work isn't slowed: the tick's.
+pub fn slowed<T>(work: impl FnOnce() -> T) -> T {
+    let began = Instant::now();
+    let out = work();
+    let slow = SLOW.get().copied().unwrap_or(1.0);
+    if slow > 1.0 {
+        std::thread::sleep(began.elapsed().mul_f64(slow - 1.0));
+    }
+    out
+}
+
 /// A build asked for: its level, priority (lower first), what to build and the world it was asked in (its text, its
 /// levels: a loop or a recenter makes another while it waits), the camera then (map units) and on a substitution map
 /// the point below it (a deep level kept far wider than the build wants is trimmed round it)
@@ -157,7 +181,7 @@ impl Workers {
                             if let Some(task) = queue.tasks.pop_front() {
                                 drop(queue);
                                 // (a panic caught: the worker goes on, the task's result never sent)
-                                if let Err(panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(task)) {
+                                if let Err(panic) = slowed(|| std::panic::catch_unwind(std::panic::AssertUnwindSafe(task))) {
                                     eprintln!("a worker's task panicked: {}", crate::panic_message(&*panic));
                                 }
                                 continue;
@@ -170,9 +194,11 @@ impl Workers {
                         let began = Instant::now();
                         // (a panic caught: the build's error, and the worker goes on; uncaught, the thread ended, the level
                         // stayed "running" and was never asked again, and the floor stood still with nothing said)
-                        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                            run(&map, &kept, clock, &job).map(|(bars, built)| (level_mesh(&map, job.d, &bars), built, bars.sizes.len()))
-                        }))
+                        let result = slowed(|| {
+                            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                                run(&map, &kept, clock, &job).map(|(bars, built)| (level_mesh(&map, job.d, &bars), built, bars.sizes.len()))
+                            }))
+                        })
                         .unwrap_or_else(|panic| Err(format!("the build panicked: {}", crate::panic_message(&*panic))));
                         let ran = began.elapsed().as_secs_f64();
                         let mut queue = lock.lock().expect("the queue's lock");

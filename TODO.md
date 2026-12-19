@@ -581,6 +581,17 @@ late builds but a level handed between its patch, its near cut and its build (79
 19 December (the suite): the same jumps, 2 to 7% at loops 17 and 21 to 23, in 9 of 40 dives at 1d74033 and 2 of 12
 at a14cd76 (the evening before's code, flown in turn with it: 2 of 12 beside it): the night's flight and HUD
 changes are none of it.
+19 December, noon: the Mac's load decides them. Quiet, 0 of 16 dives (and the headset's slow dive none that
+morning); right after a compile, 1 of 2 (7.8% and 5.7% at loops 21 and 23). `--build-slow=<n>` shows them on demand
+(the builders' work n times as long, as on the headset's processor: `workers.rs` `slowed()`, the floor's builds and
+pieces, the surface's and the frames'; `EXTRA="--build-slow=4 --pop-stats" tools/floor_repeat.sh`): at 4, 4 of 19
+dives with a jump of 4.8 to 5.8%, loops 16 to 23. Each of the 8 jumps read came in a frame an upload ended or began
+(the stats' uploading corners): a coarse level's build swapped for a newer one. Not the patches' meshes: a dive wants
+64 of them (radius 3 to 12, split 0 to 5), each stood in for by its neighbor a frame or two even slowed, by a finer
+one after the first loops. So what's left is the levels built at loops 14 to 28, too bent for a near cut at their
+box ("bent 2.76e1 of 1.24e1"), each build's parts sized for the height it was asked at and seconds old when it's
+drawn. Next: those levels cut near all the same, the cut's corners placed by the chart itself where the bent model
+strays (the box is a few sights round the foot: cut on the CPU), so nothing past the first levels waits on a build.
 18 December (the suite; the Mac quiet): `monkey_triangles_smooth`'s slow floor dive jumps 2 to 9% of the picture in
 about half its dives, loops 17 to 26, at the last push (b79b94c: 0 of 6 dives then 4 of 6) and at every commit
 since alike (3 to 6 of 6 at five of them, and with the near cuts' rules each put back: not theirs). Its faces'

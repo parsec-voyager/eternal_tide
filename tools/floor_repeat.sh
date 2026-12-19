@@ -6,6 +6,8 @@
 # map, the runs with a change over 2% (BIG). The daily suite runs it on the maps a floor or frames change can reach.
 #   tools/floor_repeat.sh /tmp/floor_repeat 8 monkey_penrose_smooth darb_torus_smooth_frames
 #   EXTRA="--built-floor" tools/floor_repeat.sh ...      (more switches for every run)
+#   EXTRA="--build-slow=4 --pop-stats" tools/floor_repeat.sh ...   (the builders' work 4 times as slow, as the headset's
+#       processor: the jumps of late builds, which a quiet Mac shows in none of 16 dives, in 2 of 8; each jump's stats)
 here=${0:A:h}
 out=${1:?the folder for its output}
 runs=${2:?how many runs a map}

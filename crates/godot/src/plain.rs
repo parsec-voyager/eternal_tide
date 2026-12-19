@@ -348,7 +348,7 @@ impl SurfaceBuilder {
                 let began = std::time::Instant::now();
                 map::asked_tally();
                 // (a panic caught: no surface this time, the builder going on, or it was never asked again)
-                let (mesh, cells) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| surface_about(&job.map, &chart, &job.world, job.base, job.reach)))
+                let (mesh, cells) = crate::workers::slowed(|| std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| surface_about(&job.map, &chart, &job.world, job.base, job.reach))))
                     .unwrap_or_else(|panic| {
                         // (said on stdout: Godot's own print is the frame's thread's)
                         println!("the surface's build panicked: {}", panic_message(&*panic));

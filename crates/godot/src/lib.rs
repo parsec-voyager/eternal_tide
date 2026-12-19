@@ -405,6 +405,7 @@ impl INode3D for ErSurfaceMap {
             self.frames = Some(made);
         }
         self.kept = Arc::new(Levels::default());
+        workers::slow_from(&user_args());
         self.workers = Some(Workers::new(map.clone(), self.kept.clone(), self.clock, WORKERS));
         let Some((levels, world)) = World::from_text(&map.text, map.rho, map.k, &map.mesh) else { return };
         (self.world, self.text, self.levels) = (Some(Arc::new(world)), map.text.clone(), levels);

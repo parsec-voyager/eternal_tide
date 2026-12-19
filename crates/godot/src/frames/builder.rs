@@ -198,7 +198,7 @@ impl LevelBuilder {
                 let _ = crate::map::asked_tally();
                 // (a panic caught: the build's error and what it kept let go, the builder going on, not the frames
                 // standing still for the rest of the flight with nothing said)
-                let built = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| job.build(&mut wholes, &mut worlds))) {
+                let built = match crate::workers::slowed(|| std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| job.build(&mut wholes, &mut worlds)))) {
                     Ok(built) => built,
                     Err(panic) => {
                         (wholes, worlds) = (std::collections::BTreeMap::new(), SphereWorlds::default());
