@@ -203,6 +203,60 @@ pub fn cut_rung(map: &levels::Map, here: &Here, below: &Below, parent: Option<Ar
     rung_of(map, here, Arc::unwrap_or_clone(level))
 }
 
+/// Level 0's tiles' places, by face (each face's tiles in the map's order, Kept::zero()'s; NaN for one not placed), in
+/// the world its holder says: rung 0's cuts in a shallow world ([`cut_zero`]) place only the tiles of faces no cut has
+/// placed before. Near the top of the smooth Darb torus, rung 0 was cut again at every loop and near n 13 for the
+/// dive's coarse level drawn out to the sight, from the same tiles each time, every one placed again (2 to 14 ms of
+/// the Mac's tick, 20 December 2026).
+#[derive(Debug, Clone, Default)]
+pub struct ZeroPlaces(Vec<Option<Box<[V3]>>>);
+
+impl ZeroPlaces {
+    /// Moved into a world this one's map is at `offset` and `scale` in (Kept::rebased()'s)
+    pub fn moved(&mut self, offset: V3, scale: f64) {
+        for p in self.0.iter_mut().flatten().flat_map(|places| places.iter_mut()) {
+            *p = [0, 1, 2].map(|a| offset[a] + scale * p[a]);
+        }
+    }
+
+    /// How many faces' tiles are held
+    pub fn faces(&self) -> usize {
+        self.0.iter().flatten().count()
+    }
+}
+
+/// Rung 0 as cut_rung() cuts it in a shallow world (cut_levels()' level 0: the tiles of the faces the window reaches,
+/// kept within it, then rung_of()), its tiles' places taken from `held` (this world's) where it has them, the rest
+/// placed and held
+pub fn cut_zero(map: &levels::Map, here: &Here, held: &mut ZeroPlaces, window: f64, foot: V3) -> Result<Rung, Stop> {
+    let rule = map.rule;
+    let world = keep::World::of(here.world, map.chart, here.levels)?;
+    if world.n >= keep::FLOAT_N {
+        return Err(Stop::Bad(format!("rung 0 cut from held places deep (n {})", world.n)));
+    }
+    let tiles = &map.faces.tiles;
+    let near = map.faces.near(&world, foot, window);
+    let mut level = Kept::zero(rule, &here.within(), foot, tiles, &near, !map.chart.flat()).map_err(|error| Stop::Bad(error.0))?;
+    held.0.resize(tiles.len(), None);
+    let given: Vec<V3> = near
+        .iter()
+        .flat_map(|&f| match &held.0[f as usize] {
+            Some(places) => places.to_vec(),
+            None => vec![[f64::NAN; 3]; tiles[f as usize].len()],
+        })
+        .collect();
+    let (_, handed) = level.keep_near_placing(rule, map.chart, map.faces, &world, &BTreeMap::new(), window, foot, Some(&given))?;
+    if let Some(all) = handed {
+        let mut at = 0;
+        for &f in &near {
+            let n = tiles[f as usize].len();
+            held.0[f as usize] = Some(all[at..at + n].into());
+            at += n;
+        }
+    }
+    rung_of(map, here, level)
+}
+
 /// A rung's children (its parent level's, d - 1), listed and placed as the cuts of level d from them need them: a
 /// parent tile's children once it can have one within a cut's window, each child once and placed only once its
 /// parent's ring (keep::Ring) can't rule it out of a cut's window, so none far from the foot is listed or placed at all.

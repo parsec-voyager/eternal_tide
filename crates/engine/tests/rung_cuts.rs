@@ -16,7 +16,7 @@ use eternal_return_engine::chart::Chart;
 use eternal_return_engine::keep::{self, FLOAT_N};
 use eternal_return_engine::kept::In;
 use eternal_return_engine::levels::{Here, Levels, Map};
-use eternal_return_engine::sub_ground::{self, Children, ROOT_NEAR, Rung};
+use eternal_return_engine::sub_ground::{self, Children, ROOT_NEAR, Rung, ZeroPlaces};
 use std::collections::BTreeSet;
 use std::sync::Arc;
 use sub_map::{SubMap, float, level_hash, point, read, sub_map};
@@ -403,5 +403,61 @@ fn a_new_parent_set_takes_the_same_tiles_from_the_sets_before() {
     }
     println!("{sets} new sets from the sets before: {rings} rings and {taken} children's places taken, not placed");
     assert!(sets >= 20 && taken > 0, "only {sets} sets, {taken} children's places taken");
+}
+
+/// Rung 0 cut from level 0's places held (sub_ground::cut_zero(), the host's in shallow worlds) is rung 0 as cut_rung()
+/// cuts it: placed fresh, from places held in the same world (to the bit, the foot moved too), and from places held in
+/// another world and moved back (the same tiles). Near the top of the smooth Darb torus rung 0 was cut again at every
+/// loop from the same tiles, every one placed each time (20 December 2026).
+#[test]
+fn rung_zero_from_held_places_is_rung_zero() {
+    let (mut cuts, mut held_faces) = (0, 0);
+    for (name, file) in [("sphere_penrose", "levels.json"), ("darb_torus", "levels.json"), ("darb_torus_smooth", "levels_smooth_darb.json")] {
+        let map = sub_map(name);
+        let chart = map.chart();
+        let of = map_of(&map, &chart);
+        let rule = map.rule;
+        for run in read(file)["runs"].as_array().unwrap().iter().filter(|run| run["map"].as_str().is_none_or(|m| m == name)) {
+            let texts_of: Vec<&str> = run["worlds"].as_array().unwrap().iter().map(|t| t.as_str().unwrap()).collect();
+            let (other_levels, other) = World::from_text(texts_of.last().unwrap(), map.rho, 2, &map.mesh).unwrap();
+            for text in texts_of.iter().copied() {
+                let (levels, world) = World::from_text(text, map.rho, 2, &map.mesh).unwrap();
+                if levels >= FLOAT_N {
+                    continue;
+                }
+                let here = Here { text, world: &world, levels };
+                let moves = (other.place_of(&chart, here.world, 2, other_levels, here.levels).ok(), here.world.place_of(&chart, &other, 2, here.levels, other_levels).ok());
+                for ask in run["ops"].as_array().unwrap().iter().filter(|op| op["op"] == "tiles") {
+                    let (foot, window) = (point(&ask["center"]), float(&ask["window"]));
+                    let below = map.asked(|| below(&map.mesh, &chart, &map.search, &world, foot, None)).unwrap();
+                    // (the ask's window, and one a thousand times wider: rung 0 drawn out to the sight)
+                    for w in [WINDOW_SLACK * window, 1e3 * window] {
+                        let what = format!("{name}, world {text:.12}…, rung 0 at a window of {w:.3e}");
+                        let Ok(plain) = map.asked(|| sub_ground::cut_rung(&of, &here, &below, None, 0, w, foot)) else { continue };
+                        let mut held = ZeroPlaces::default();
+                        let fresh = map.asked(|| sub_ground::cut_zero(&of, &here, &mut held, w, foot)).unwrap();
+                        assert_eq!(summary(&fresh), summary(&plain), "{what}: placed fresh");
+                        let again = map.asked(|| sub_ground::cut_zero(&of, &here, &mut held, w, foot)).unwrap();
+                        assert_eq!(summary(&again), summary(&plain), "{what}: from places held");
+                        let moved = [foot[0] + 0.5 * w, foot[1], foot[2]];
+                        if let Ok(scratch) = map.asked(|| sub_ground::cut_rung(&of, &here, &below, None, 0, w, moved)) {
+                            let there = map.asked(|| sub_ground::cut_zero(&of, &here, &mut held, w, moved)).unwrap();
+                            assert_eq!(summary(&there), summary(&scratch), "{what}: from places held, the foot moved");
+                        }
+                        if let (Some((offset, scale)), Some((back, back_scale))) = moves {
+                            let mut round = held.clone();
+                            round.moved(offset, scale);
+                            round.moved(back, back_scale);
+                            let cut = map.asked(|| sub_ground::cut_zero(&of, &here, &mut round, w, foot)).unwrap();
+                            assert_eq!(cut.level.identity(rule), plain.level.identity(rule), "{what}: from places held in another world and moved back");
+                        }
+                        (cuts, held_faces) = (cuts + 1, held_faces + held.faces());
+                    }
+                }
+            }
+        }
+    }
+    println!("{cuts} rung 0 cuts from places held, {held_faces} faces' places held in all");
+    assert!(cuts >= 20 && held_faces > 0, "only {cuts} cuts, {held_faces} faces held");
 }
 

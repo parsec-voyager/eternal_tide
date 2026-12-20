@@ -369,6 +369,8 @@ pub struct SubPatches {
     /// Each level's children of its last parent rung, placed (PlacedChildren), and of the rungs before it most of whose
     /// rings weren't carried from the rung above, HELD_SETS in all, newest first, by level
     placed_children: BTreeMap<i64, VecDeque<PlacedChildren>>,
+    /// Level 0's tiles placed (sub_ground::ZeroPlaces), and the world and levels they're placed in
+    zero: Option<(sub_ground::ZeroPlaces, Arc<World>, i64)>,
     cut: u64,
     /// The supertiles' meshes by kind, mirroring, outlined (or the cores alone) and split
     meshes: crate::meshes::Meshes<SuperKey>,
@@ -603,6 +605,9 @@ impl SubPatches {
             let mut rung = if from_whole {
                 let parent = parent.expect("a parent");
                 self.cut_from_placed(of, here, today, &parent, d, w * RUNG_SLACK, foot)?
+            } else if d == 0 && here.levels < keep::FLOAT_N {
+                // (level 0's tiles placed once, held across loops: sub_ground::cut_zero())
+                self.cut_zero(of, here, today, w * RUNG_SLACK, foot)?
             } else {
                 sub_ground::cut_rung(of, here, below, parent, d, w * RUNG_SLACK, foot)?
             };
@@ -617,6 +622,26 @@ impl SubPatches {
             ready.insert(d);
         }
         Ok(ready)
+    }
+
+    /// Rung 0 cut in a shallow world by the places of level 0's tiles held (sub_ground::cut_zero()), moved into today's
+    /// world, those of faces not held placed and held
+    fn cut_zero(&mut self, of: &levels::Map, here: &Here, today: &Today, window: f64, foot: V3) -> Result<Rung, Stop> {
+        let mut held = match self.zero.take() {
+            Some((held, world, _)) if Arc::ptr_eq(&world, today.world) => held,
+            Some((mut held, world, levels)) => match placed_in(today, &world, levels) {
+                Some((offset, scale)) => {
+                    held.moved(offset, scale);
+                    held
+                }
+                None => sub_ground::ZeroPlaces::default(),
+            },
+            None => sub_ground::ZeroPlaces::default(),
+        };
+        // (held again also where the cut stopped short, a smooth chart's supplier asked: it's made again)
+        let rung = sub_ground::cut_zero(of, here, &mut held, window, foot);
+        self.zero = Some((held, today.world.clone(), today.levels));
+        rung
     }
 
     /// Level d's rung cut from its parent rung by its children (sub_ground::Children): those placed before if it's the

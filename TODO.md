@@ -382,8 +382,14 @@ n 9 (drawing 65 ms, 1.6 million primitives; no pipeline compiled, video memory a
 in "Godot renderer stalls"), and the headset's own wait (44 ms, scripts 3 ms). Over 45 ms otherwise: a level's rung
 cut at n 4 (28 ms) with the point below (11 ms), and at n 16 the floor's tick 44 ms of which the rung cuts 9 (the
 patches' 214,944 near triangles drawn, 21,850 near cuts tried: to time on the Mac).
-Left, in the order worth doing: rung 0's cut (each loop's top and near n 13, 2 to 14 ms: cut from scratch, the
-faces, where the rung before is a level-0 rung that could be grown or filtered); the smooth chart's supplier waits
+Rung 0's cut in a shallow world now takes level 0's tiles' places from those it placed before (held across loops,
+moved into the new world: sub_ground::cut_zero()): the first 300 s of the 01:08 soak replayed on the Mac, flown
+held, as before, as before, held, rung 0's 100 cuts 119, 192, 213 and 145 ms in all, the longest 9.3, 12.3, 15.6
+and 9.8 ms; checked in flight against a cut from scratch on 5 maps, 280 cuts, the same tiles every time. What's left
+of it is each face's own work (every face near the drone has one level-0 tile on the smooth Darb torus): its root
+placed, its model and its sides (of 100 cuts' ~120 ms: 29, 25 and 14). Those could be held by face too, if rung 0
+still shows in the headset.
+Left, in the order worth doing: the smooth chart's supplier waits
 (a frame's question behind a build's give ahead, or giving ahead itself: the frame's questions asked apart, or a give
 ahead letting go of the lock between nodes); the n 16 recuts (the drone outruns the rung's slack ten times a second;
 level 5 is now ~4,000 tiles, not 24,500: to measure again; a rung cut ahead of the drone along its flight would hold
