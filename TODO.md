@@ -4,7 +4,7 @@ One list for the add-on (`eternal_tide_blender`) and the engine and Godot host (
 the top is worked on first. Nothing is parked, only lower down. The order follows what would be noticed most when
 flying, and changes as interests do. Kept current as items move.
 
-Last updated: 2026-12-19.
+Last updated: 2026-12-20.
 
 Marks: `[~]` under way, `[ ]` not started. A finished item is deleted (the user's rule, 6 December 2026: git's
 history has what was done).
@@ -294,6 +294,28 @@ children made (`Children::of()`, every parent tile's middle and 8 points round i
 tile at that depth) and the cut placing the near parents' children (~20,000: 6 to 9 ms). Next: the parents' places
 taken from the parent rung's own cut (no placing in `Children::of()`), or the rung cuts off the main thread (a rung
 cut ahead of the slack running out, on a worker, as the meshes are).
+Then (20 December, the next session; that soak replayed on the Mac, each rung cut timed): two kinds of long frame.
+Each loop's top: level 1 cut from rung 0's ~490 tiles (10 to 17 ms on the Mac; its rings, a mesh face each, are no
+quadratic, so every listed child is placed: ~20,000 to keep ~250). A dive's bottom (n 11 to 16): new parent sets of
+6,000 and 18,000 tiles (levels 4 and 5, 22 to 50 ms), then level 5 cut again ten times a second at n 16 (the drone
+flies past the rung's slack each 0.1 s: 7 to 17 ms each). Correction: the night before's "35 us a tile, per-face exact
+root placing" was wrong. Root placing is ~1 ms per 500 roots; the time is the points (the smooth Darb torus is all
+border, so each point is a tree walk ending on a rough piece: 1 to 3 us a point at levels 1 and 2, 0.15 us deeper). A
+cache of the last rough pieces was tried: no gain, a coarse level's points each on a different piece.
+Done (465529d): each parent's ring fitted as a quadratic (`keep::Ring`), a child placed only where its parent's ring
+can't rule it out; a kept parent set known by being the same tiles before its exact identity, its children moved into
+a new world in place. The n 16 recuts 177 to 59 ms in all over the replay's two dives, the longest 17.3 to 9.5 ms.
+Done (bc7d2ce): parents' rings carried down from the rung above's (`Ring::carried()`: the parent's quadratic about the
+child, off by what its guesses may be; a ring carried twice and too loose has its parent's placed again and carried
+from), identity worked out only for a parent set of the same count. In the same moment, level 5's 18,233 rings 3.8 ms
+carried against 22.5 placed, level 4's 6,084 1.0 against 9.8; in flight 55 of 55 cuts the same both ways. Replay of
+110-230 s against 465529d: rung-cut ticks over 4 ms 24 to 19, 312 to 218 ms in all, the longest 51 to 27 ms (the
+dives' level 5 cuts 36 and 47 to 19 and 22 ms). Left, in the order worth doing: the headset's soak with these (the
+replay's long ticks, 4.4 times as long there, are still 2 to 3 frames); level 1 at each loop's top (10 to 17 ms:
+its children kept by parent tile across loops, 1,780 of 2,813 parents seen before in that flight); the dives' first
+level 5 cut (~20 ms: 64,000 children of 832 parents listed, the 24,500 near placed; those sure to be in by their
+guess need no place); the n 16 recuts (3 to 5 ms each, its 24,500 tiles cut again: a rung cut ahead of the drone
+along its flight would hold twice as long).
 
 ### [ ] 72 frames a second in the headset on every map
 
@@ -824,8 +846,8 @@ strapwork bends on arbitrary meshes.
 ## Waiting on a verdict
 
 The user's to say or to try (each written out in its item above):
-- The headset unlocked for its soak on the smooth Darb torus with the newest build installed: the rung listing's
-  mend (850a6fa) in the headset (the headset's main thread item).
+- The headset unlocked for its soak on the smooth Darb torus with the newest build installed: the rung cuts' rings
+  (465529d, bc7d2ce) in the headset (the headset's main thread item).
 - The smooth Darb torus flown in a slow dive: the strap piece under the drone no longer gone at some 40 s (32188f0,
   the substitution floor's slow-dive item).
 - By hand in the headset: Head Moves Drone with a gamepad flying, the orbit switch with the panel open, a gamepad's
