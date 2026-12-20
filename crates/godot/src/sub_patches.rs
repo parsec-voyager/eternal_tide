@@ -1070,7 +1070,7 @@ impl SubPatches {
                 let number = kept_rung.number;
                 let there = [0, 1, 2].map(|a| (foot[a] - offset[a]) / scale);
                 let split = (u * tile / (PIECE * near)).log2().ceil().clamp(0.0, 8.0) as u32;
-                let (faces, tiles, rel) = (kept_rung.rung.faces.clone(), Arc::clone(&kept_rung.rung.level.tiles), Arc::clone(&kept_rung.rung.level.rel));
+                let (tiles, rel) = (Arc::clone(&kept_rung.rung.level.tiles), Arc::clone(&kept_rung.rung.level.rel));
                 // The level's material: its share shown and draw order, once a frame
                 let shown = self.faded.get(&d).copied().unwrap_or(level.shown);
                 let priority = rank.get(&d).copied().unwrap_or(0);
@@ -1079,7 +1079,11 @@ impl SubPatches {
                     material.set_shader_parameter("shown", &shown.to_variant());
                     crate::patches::ordered(&mut material, priority);
                 }
-                for face in &faces {
+                // (the rung's faces read where they are, not copied: a copy a frame of every face's rows, up to 49,000
+                // of them, and where the Mac's memory was short that copy's allocating alone was 55 to 63 ms of a
+                // frame, 20 December 2026)
+                let faces = &self.rungs[&(d - j)].rung.faces;
+                for face in faces {
                     // The face's place: at the surface where the foot was when its instances were written (the rung's
                     // level units from the face's root), about the camera, its corners placed by the shader from there:
                     // the face's tangents and curve at that point, in the map's units a supertile unit (the rung's
