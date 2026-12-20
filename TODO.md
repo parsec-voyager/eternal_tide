@@ -64,14 +64,16 @@ Next:
 - A metric with less spread than jumps counted: how many loops old the coarse levels drawn are, frame by frame
   (the stats' level list, `xr_loops.gd`).
 Late builds elsewhere: the Darb torus's floor, flat and smooth (`darb_torus_frames`, `darb_torus_smooth_frames`),
-with the builders slowed 4 times: no change over 2%, but ones of 1.1 to 1.5% in 3 and 5 of 8 dives, deep down
-(loops 35 to 174), often some 19 to 22 loops apart in a dive; a quiet Mac's most is 0.4%. Not looked into (which
-level's build: `--pop-stats`). `darb_torus_frames` on a loaded Mac, 10 December, had 5 pops in 60 s, up to 7%; `surface_level.gd` on `monkey_triangles_smooth` failing 1 quiet run in 4 (7 frames 25 to 35% off
-early in the dive, a surface build of 1.3 to 1.7 s at the start); the smooth monkey's jump at a dive's start (1
-dive in 8: a wide fill gone from a band for five frames after a loop, no level changing: the near surface's build
-after a loop?); the Mac's dive at twice the pilot's fastest on `darb_torus_smooth_frames`, frames with under half
-the usual pattern 0, 27 and 33 of some 900 against 0, 4 and 0 of 600 at the push before (19 December, a pass both
-ways).
+with the builders slowed 4 times: no change over 2%, but small ones of 1.0 to 1.5% of the picture, deep down (loops
+35 to 174), often some 19 to 22 loops apart in a dive (the smooth one 17 in 8 dives, 20 December; the flat one not
+dived slowed since 19 December's 3 of 8 dives); a quiet Mac's most is 0.4%. Not looked into (which level's build:
+`--pop-stats`).
+Last checked: 2026-12-20, c575d49: the triangles monkey's slow dive (builds 4 times slow) 3 of 8 over 2% (the suite
+at e8c615a 3 of 8; that Mac's back-to-back runs, 10bd246 3 of 8 and e8c615a 1 of 8): present. The smooth Darb torus
+0 of 8 over 2%, the small ones as above. Gone, taken out: `surface_level.gd` failing 1 run in 4 on the triangles
+monkey (9 of 9 PASS, the worst 11% off), the smooth monkey's band at a dive's start (0 in 32 dives since 19
+December), `darb_torus_frames`' pops on a loaded Mac (the battery's loop test: 0 in 1,660 frames), the Mac's
+twice-fastest dive's thin frames on the smooth Darb torus (0 of 839 and 5 of 900, a pass).
 
 ### [~] Build-free floor: cells maps
 
@@ -85,43 +87,15 @@ sees, `looked_floor()`). `--built-floor` flies the old way. Godot's alone: Blend
 Left:
 - Still built: a level whose cells are too big for its face's bend (a torus of flat trapezoids' top dozen levels, a
   smooth map's first few), and where two corners or opposite sides of a face are in reach (the top of every map).
-  These are now the slow dive's changes on the smooth cells maps (repeated dives, 14 December: 8 a map, the floor
-  alone): the triangles monkey 7 of 8 runs with a change over 2% of the picture (up to 15%), the smooth monkey 6 of
-  8 (7%), the knot 1 of 8 (9%), all at loops 14 to 29, where 17 levels are built and their re-builds land (a coarse
-  level's mesh swapped for one built loops later in the change's frame, `--pop-stats`). Every level built
-  (`--built-floor`): 43 to 56 changes a run, up to 12%, at half the frame rate; build-free 1 to 4. The substitution
-  floor bends its patches to a curved face (`fitted()`) and the smooth Darb torus was clean in 8 of 8: the same for
-  the cells' patches was tried (14 December evening, commit "A cells level's patches and near cuts bent"): built
-  levels at the dive's start 17 to 10 or 11, none from loop 28, the frame rate up (120 against 105 in one view), the
-  changes much as they were (8 dives each: the triangles monkey 7 to 6 runs over 2%, the smooth monkey 6 to 3, the
-  knot 1 to 4, the strapwork torus 1; with the beside faces mended: 5, 6, 0 and 0 of 8, and the floor as the builds
-  draw it at held moments, `tools/floor_truth.sh`: the smooth monkey 0.00% apart, the knot under 1%, the triangles
-  monkey under 1.5%, what's left the patches' reach). The biggest left came with nothing built at all, two uploads landing in its
-  frame: the plain surface's builds under the floor are the next suspect (`NEAR_SURFACE`, its push). Found (the stats
-  line's "surfaces swapped", `--pop-stats`): 7 of 8 changes over 1% in 4 dives came in the frame the whole surface was
-  swapped for a new build (about one frame in ten there), 5 of them with the near one too; in the largest (11.5%) the
-  picture's ground went from the dark of a cell's inside to the gold of a bar across most of it. The tint is the
-  tick's (`done.tint`), not the build's: what the swap changes in which of the plain surfaces, the near one or a
-  coarse level shows is the next look. Ruled out the same evening: the whole surface's depth (pushed back by 5% of
-  its distance, the changes as before) and its tint (none in every change: the plain surfaces were the floor's
-  own dark all through, so the gold over most of the largest picture is a coarse level's bar). The whole surface is
-  built again at every loop, which is when the changes come: a coarse level's near cut at a loop (cut again, its
-  `cover`, the levels it hides) is the next suspect. And so (stats line, 8 dives): in every one of 4 runs the largest
-  change (7.5 to 12.5%) came at loop 23 in the frame of the 10th near cut, the first cut again after the first nine
-  were cut at once, its mesh 31,000 triangles more; the picture dark to a bar's gold over most of it. Likely the old
-  cut's box (`NEAR_REACH` sights round the foot it was cut at) had its edge in view, the plain surface's dark past
-  it, and the new one reaches past where the eye does: `sight` against what the view sees there is the look. Ruled out
-  too (boxes three times as big, `NEAR_REACH` 4: those levels built instead, the changes as before, one of them with
-  only a patch's mesh changed, 4,865 triangles more). Several things change at loops 17 to 29 and which picture is
-  right, the dark or the gold, the logs can't say: the build-free floor's picture against the built one's at one held
-  moment (the test gaps' item 5) is what will. Done (`tools/floor_truth.sh`): before the bend and after (its beside
-  faces mended), held at loops 17 to 29, fresh or flown from the start to them, the build-free floor is the built
-  one's to under 1.5%. So these are no wrong floor but the live dive's own: what lands late in a dive (builds, cuts)
-  and is in by a held moment, "Pops where builds land late" (above) the item that has them.
-- The slow dive on the Mac, the floor alone: 0 to 5 changes of over 1% of the picture a map, the most 4 to 6%, as
-  many as the built floor's; some a cut level's outlined cells moving at a re-cut.
+  Held at loops 17 to 29, fresh or flown from the start to them, the build-free floor is the built one's to under
+  1.5% (`tools/floor_truth.sh`), so the slow dive's changes on the smooth cells maps are no wrong floor but what
+  lands late in a live dive (builds, cuts): "Pops where builds land late" (above) has them. With the builders slowed
+  4 times the smooth monkey, the knot and the strapwork torus 0 of 8 dives over 2% (19 December; 0 over 1% in 32
+  dives each since), the triangles monkey 3 of 8 (20 December).
 - The coarse levels cut again every few levels of a dive: 0.3 to 0.7 ms of a tick.
-- The user's eye on their own fast dives.
+- The user's eye on their own fast dives, the knot's among them (the pattern missing in some frames that the user saw
+  on 9 December, on the floor built then; the headset's battery on `knot_smooth`, 20 December: 0 of 649 fast-dive
+  frames with under half the pattern, held still 0 changes, every level drawn in order).
 - A coarse level's patch handed to its near cut: the jumps of 4 to 10% of the picture at loops 17 to 26 (the smooth
   monkey's and knot's slow dives, one in four) were not the patch's reach past its cut's box (the box clip built
   18 December, on the user's go for "the coarse patch edges": the dives the same, taken out again; no look change
@@ -132,15 +106,15 @@ Left:
 - A built level shown where it was last placed, for a frame, when its level goes from a patch back to its build
   (seen 18 December with a rule, not kept, that left a patch too bent to its build: level 10 drawn 14 levels' size
   out for a frame, 2 to 3% of the picture). No rule sends a level that way in a dive now; a climb might.
-- The uploads of a map drawn by patches: the user's Inferno torus flight of 18 December, replayed, hands the
-  renderer 290 MB of built levels in its first 30 s on the Mac (131 builds, 2 to 3 MB each; counted by level, 19
-  December). Four fifths are the three coarsest levels (0 to 2, too bent at their cells' size for a patch), all
-  drawn, each made again 1.3 to 2.2 times a second while the drone is within the first ten levels, as its height
-  changes (a build's parts are cut by it); none at depth (n 16 to 19: 0 built). The other fifth (levels 3 and 4,
-  37 builds, 60 MB) is never drawn: a level a patch draws without room to spare (`PATCH_ROOM`) keeps a build
-  asked, for the tick the patch no longer fits, and each is made again as the drone moves. Uploading it only when
-  it's to be written would leave the level undrawn for the upload's ticks; not done (0.3 to 1 ms of a tick a
-  build, 2 a second). Fewer builds of the coarse levels is "Pops where builds land late"'s.
+- The builds of a map drawn by patches: the user's Inferno torus flight of 18 December, replayed on the Mac, builds
+  287 MB of levels in its first 30 s (130 builds, 2 to 3 MB each) and hands the renderer 235 MB of them (counted by
+  level, 20 December). 87% are the three coarsest levels (0 to 2: 106 builds, 249 MB, too bent at their cells' size
+  for a patch), nearly all drawn (97 of 106), each made again as the drone's height changes while it is within the
+  first ten levels (a build's parts are cut by it); none at depth (n 16 to 19: 0 built). Levels 3 and 4 (24 builds,
+  38 MB) are never drawn: a level a patch draws without room to spare (`PATCH_ROOM`) keeps a build asked, for the
+  tick the patch no longer fits, and each is made again as the drone moves. Most of them are no longer handed to the
+  renderer (uploaded and never drawn: 4 MB in 30 s, 60 MB on 19 December), but they're still built. Fewer builds of
+  the coarse levels is "Pops where builds land late"'s.
 - A patch's meshes are many: 99 made in 16 s of that flight (a mesh for every radius, the two splits and the sides
   kept), some 100 MB. Kept to 32 MB since (`meshes.rs`, the ones longest unused let go: the GPU's memory for
   buffers grew a block at a time with them, 17 ms of a tick in the headset at the third). Fewer would do: a radius
@@ -148,6 +122,8 @@ Left:
 - The renderer's staging for uploads is 16 MB a worker (`mesh_data.rs`, `STAGING`: up to a processor's count of
   workers, though only those the renderer has made, about five on the Mac). Smaller if the headset's memory is
   short: a frame's uploads are held to it either way.
+Last checked: 2026-12-20, c575d49: the slow dives and the Inferno torus's builds as above (counted again today);
+the rest no test since, no change to it.
 
 ### [~] Build-free floor: substitution maps (option B)
 
@@ -162,6 +138,8 @@ is built.
 Left:
 - Where a map's tiles aren't cut to its faces (the smooth monkey) a whole face can be out at a coarse level, and no
   model of the face's own stands for the surface: its root's bend decides, and those levels are built.
+Last checked: 2026-12-20, c575d49: unchanged (no change to it since; the Mac's fast dives clean in the suite at
+e8c615a, the headset's smooth Darb torus fast dive PASS).
 
 ### [~] The substitution floor's changes in a slow dive
 
@@ -180,26 +158,25 @@ of the height under the surface and went, 98% of the picture for a third of a se
 held moments 0.1 to 0.2% apart from the build since, 0 of 8 dives over 2% (the suite 1 of 8), the Penrose monkey 0
 of 8 (the suite 2 of 8). Godot's alone (the add-on has no build-free floor).
 Left:
-- A one-frame flash of 6% of the picture at the 124th loop, 1 of 8 Penrose monkey dives: likely a fresh cut too bent,
-  its level dropped (0 to 4 times a dive) with no build ready. Not seen in 20 dives since the near cuts' storm mend
-  (15 December): every change over 2% since at loops 19 to 28, the outline switch's (below). Repeated again (14 December evening): 6 of 8 clean, 2
-  with changes of 11 to 16% at loops 19 to 21, where the smooth monkey's whole faces out at a coarse level are built
-  (below): the same family as the cells maps' built levels.
-- Two changes of 31 and 32% in 24 dives (14 December, before the fixes above): one at the start, the light 0.07 to
-  0.29 and back 25 frames on; one at a loop 23 s in. Not seen since; the repeated dives (`tools/floor_repeat.sh`)
-  say whether they're gone.
-- The headset's 71 ms frame where the Penrose monkey's dive first reaches 2^36 cells across a face: the map's tick 13
-  ms of it, the app's work 26, some 30 outside it. Again 15 December (16 heights a second, 37c3b55): 88 ms at n 36,
-  the app's work 50 ms (the tick 14.8: the ground 12.5, the flight's calls 9.0); flight_report's summary leaves the
-  first 3 s out, where it is (`--all` shows it). On the Mac the same moment (n 37, the same dive with --autopilot):
-  the tick 29.1 ms, the plain surface's part 21.5 of it (the ground 5.8): two of the tick's parts spike once as the
-  dive first passes 2^36; what of them starts there is the look.
+- The Penrose monkey's changes at loops 19 to 32 (the suite of 19 December: 2 of 8 dives, 3.7 to 10.3% of the
+  picture; 20 December's 0 of 8), where the smooth monkey's whole faces out at a coarse level are built (below): the
+  same family as the cells maps' built levels.
+- The headset's long frame where the Penrose monkey's dive first reaches 2^36 cells across a face: 83 ms at 16 heights
+  a second and 48 at 32 in the headset's battery of 20 December (e8c615a; of the 83, the near cuts 14.8 ms and placing
+  the supertiles 26.8); 88 ms on 15 December. flight_report's summary leaves the first 3 s out, where it is (`--all`
+  shows it). On the Mac the same moment (15 December, n 37, the same dive with --autopilot): the tick 29.1 ms, the
+  plain surface's part 21.5 of it (the ground 5.8): two of the tick's parts spike once as the dive first passes 2^36;
+  what of them starts there is the look.
 - The start of a smooth map: the map's own surface whole near the start is 0.4 to 1 s a build (every face in reach),
   so a second surface near the drone (`NEAR_SURFACE`) covers the dive; left, the first build at a map's load, half a
-  second in (27 to 31% of the picture on the smooth Darb torus, the sky till it's in): waits on the user's choice of
-  a short wait at load or a rough first surface.
+  second in (the sky till it's in: on the smooth Darb torus 53 to 54% of the picture changing in one frame in its
+  first 3 s, the other smooth maps 3 to 19%; 20 December): waits on the user's choice of a short wait at load or a
+  rough first surface.
 - Built only (`--built-floor`), 1 change of 11% in 3 dives: the floor color to a coarse level's red as the coarsest
   level was let go.
+Last checked: 2026-12-20, c575d49: as above. Gone, taken out: the Penrose monkey's flash at its 124th loop (0 in 52
+dives since 15 December) and the two changes of 31 and 32% (0 in 408 dives kept since 14 December; one of 43.6% on 19
+December was `PIECE_SAG`'s, mended). The built-only change not flown again (the old floor, `--built-floor` alone).
 
 ### [~] The headset's main thread in fast dives
 
@@ -396,6 +373,13 @@ level 5 is now ~4,000 tiles, not 24,500: to measure again; a rung cut ahead of t
 twice as long); the builds' working memory (the bars' corners as float32 or sized ahead, a worker's vectors kept for
 its next build) and the drawing's 4 million triangles in that swing, the 8 GB Mac's more than the headset's. Seen
 once: the 3D frames' part 83 ms in one replay (27 s in), not in the 22 others; the GPU's 7 frames at n 12 above.
+The Mac's replay alone (20 December): the e8c615a soak's flight replayed whole (0 to 830 s) has rung cuts of 71 to 88
+ms in a frame at n 3 to 5 late in it (525 to 645 s), where the headset flying it had none over 31 ms. Its 480 to 660
+s replayed with c575d49 and with e8c615a both have them (the worst frames' rung cuts 84 to 114 and 62 to 134 ms), so
+not rung 0's change: what the replay's late cuts do that the flight's didn't (the held sets, the supplier's trees
+grown by then) is to look into. The soak's n 16 frame of 44 ms didn't come again in it (scripts 17.9 ms at most there).
+Last checked: 2026-12-20, c575d49: rung 0 timed as above, the late replay cuts measured; the headset's soak of
+e8c615a as above (SOAK FAIL by 3 frames); c575d49's soak waits on a cool headset.
 
 ### [ ] 72 frames a second in the headset on every map
 
@@ -488,6 +472,12 @@ before it shows as frames), and a panel switch for it if the user wants the full
 Godot 4.7's `SCREEN_UV` and `VIEWPORT_SIZE` still count across the whole picture: nothing is placed by them any more
 (the sky was the one); the sphere maps' pixel size (`er_view()`) and the scene maps' line widths are a pixel of the
 whole picture's, so some 12% finer than drawn.
+Last checked: 2026-12-20, e8c615a: the headset's soak (38 degrees at its start) SOAK FAIL by 3 frames over 60 ms
+after the first round (the GPU's 67 ms at n 9, the headset's display wait of 44 ms, n 16's floor tick of 44 ms;
+under "The headset's main thread in fast dives"): present. The battery's fast dives (16 and 32 heights a second):
+72 on the Darb maps, 69 to 72 on the knot, the smooth monkey and the strapwork torus; under 65 for most of the dive
+on the Penrose plane (53.8 to 53.9), `ico_triangles` (61.9 to 63.7), the triangles monkey (63.6 to 64.2) and the
+Penrose monkey (65.2 to 65.6, 8 and 10 of 27 s). c575d49's soak waits on a cool headset.
 
 ### [~] The frames behind a fast dive in the headset
 
@@ -500,10 +490,11 @@ build's own time and a tick on. The headset's 32 heights a second dive, frames b
 torus 4.1 to 4.9 and the Penrose monkey 2.1 to 3.4, whose builds are slow (0.3 to 2 s on an M1: the level's tiles cut,
 `lay()`).
 Left:
-- The smooth maps' slow builds, the frames' finest level a few seconds behind in their fastest dives. Measured 15
-  December in the headset (30 s dives): the smooth Darb torus 4.3 s behind at 16 heights a second and 4.9 at 32
-  (0.32 of a level on average, at most 1), the knot 0.9 and 1.5 to 1.9, the smooth monkey 1.4 and 2.2 to 2.7, all at
-  71 to 72 frames a second; the Mac's Darb torus 0.6 to 1.3 s. The Darb torus's doesn't grow with speed: its frames'
+- The smooth maps' slow builds, the frames' finest level a few seconds behind in their fastest dives. In the headset
+  (30 s dives, the battery of 20 December at e8c615a): the smooth Darb torus 2.3 s behind at 16 heights a second and
+  2.6 at 32 (0.26 of a level on average, at most 1), the Penrose monkey 1.7 and 2.4, the smooth monkey 1.0 and 1.3,
+  the knot 1.0 and 1.1 (15 December: the Darb torus 4.3 and 4.9, the smooth monkey 1.4 and 2.2 to 2.7, the knot 0.9
+  and 1.5 to 1.9); the Mac's Darb torus 0.6 to 1.3 s. The Darb torus's doesn't grow with speed: its frames'
   builds on a smooth chart against the headset's CPU, the cost of one build the look. Profiled (15 December, macOS
   `sample` through the Mac's fast dive): the frames' level builder 91% busy, nearly all of it laying pieces
   (`sub_pieces::lay`: `near::pieces_near`, `near::finish`, `near::distinct`, the chart's points); the plain surfaces'
@@ -524,6 +515,8 @@ Left:
   cuts, either to be measured in the headset.
 - The add-on's the same way (its early levels the soonest between: add-on 939f1b3); its dive on the Darb torus with
   frames at 36 heights a second the same as before (it never outruns the range there).
+Last checked: 2026-12-20, e8c615a: the headset's fast dives as above (the smooth Darb torus 2.3 and 2.6 s behind):
+present, about half 15 December's.
 
 ### [~] A fast drone no longer flying through auto scale's target
 
@@ -547,6 +540,8 @@ back out; it showed whenever the move's own frame was too short for a step. The 
 drone itself (`Features::hold()`: free flight, a jump) is now shown where it ended (the core's `held`; the add-on never
 moves the core's drone so, nothing changes there). The regress line (sphere, Mandelbrot, Earth) 24 times since:
 24 PASS, the Earth's stop 851 to 860 m down with the ground 857 to 865 away, none past.
+Last checked: 2026-12-20, e8c615a: the Mac's regress `fast_approach` and `deselect_through` PASS; left as above (the
+add-on's Earth flown with streamed tiles).
 
 ### [ ] The code reviews of 17 and 18 December: their findings (read-only reviewers; each to check before fixing)
 
