@@ -635,6 +635,7 @@ func log_flight(delta: float) -> void:
 		flight_log.store_string("{\"t\":%s,\"state\":%s}\n" % [flight_flown, map.flight_state()])
 		flight_log.store_string("{\"o\":%s,\"own\":%s}\n" % [flight_flown, own_line()])
 	if flight_flown - flight_second >= 1.0:
+		var process_mb := ErProcess.memory_mb()
 		flight_log.store_string(JSON.stringify({"s": flight_flown, "wall": Time.get_unix_time_from_system(),
 			"fps": flight_frames / (flight_flown - flight_second), "worst_ms": 1000.0 * flight_worst,
 			# (the headset's display's rate this second: it has gone from 72 to 90 Hz by itself on a table)
@@ -643,6 +644,9 @@ func log_flight(delta: float) -> void:
 			# (what the app holds: memory, nodes, objects and the renderer's video memory, for what grows over a long
 			# flight; nothing tested ran past 2 minutes nor kept these till 14 December 2026)
 			"mem_mb": Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0,
+			# (and the whole process's, the engine's heap with it, which Godot's count never sees: null where it
+			# can't be read)
+			"process_mb": process_mb if process_mb >= 0.0 else null,
 			"nodes": int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)),
 			"objects": int(Performance.get_monitor(Performance.OBJECT_COUNT)),
 			"video_mb": Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0,

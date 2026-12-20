@@ -31,9 +31,11 @@ rm -f "$out/log.txt" "$out/errors.txt" "$out/stuck.txt"
 # last of its arguments, this flight's own folder). open runs in the background so the trap runs at once, not after it.
 watcher=""
 trap 'pkill -f -- "--out=$out\$"; [[ -n $watcher ]] && kill $watcher 2> /dev/null; exit 143' TERM INT HUP
-# (RUST_BACKTRACE handed to the app if it's set: open gives it no environment of this shell's)
+# (RUST_BACKTRACE handed to the app if it's set, and any ER_ variable, a diagnostic's switch: open gives it no
+# environment of this shell's)
 envs=()
 [[ -n ${RUST_BACKTRACE:-} ]] && envs=(--env RUST_BACKTRACE=$RUST_BACKTRACE)
+for name in ${(k)parameters[(I)ER_*]}; do envs+=(--env "$name=${(P)name}"); done
 open -g -n -W -a "$app" "${envs[@]}" --stdout "$out/log.txt" --stderr "$out/errors.txt" --args --path "$project" "${own[@]}" -- "$@" --out="$out" &
 flight=$!
 # A flight that uses next to no CPU for GODOT_STUCK seconds (60) is stuck (a deadlock, a wait that never ends: a

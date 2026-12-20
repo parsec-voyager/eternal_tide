@@ -166,6 +166,15 @@ def main():
             first, last = median([h[key] for h in held[:quarter]]), median([h[key] for h in held[-quarter:]])
             growing = last > 1.2 * first and last - first > least
             parts.append(f"{key.split('_')[0]} {first:.0f} to {last:.0f}{unit}{' GROWING' if growing else ''}")
+        # The whole process's (logged since 20 December 2026; mem_mb is Godot's own, blind to the engine's heap),
+        # judged by each quarter's low (its tenth from the bottom): its builds swing it by half a gigabyte and more a
+        # few seconds at a time, while what it keeps shows in what it falls back to; and its most
+        whole = [h["process_mb"] for h in held if h.get("process_mb") is not None]
+        if len(whole) >= 8:
+            low = lambda values: sorted(values)[len(values) // 10]
+            first, last = low(whole[:quarter]), low(whole[-quarter:])
+            growing = last > 1.2 * first and last - first > 100.0
+            parts.append(f"process {first:.0f} to {last:.0f} MB (lows; most {max(whole):.0f}){' GROWING' if growing else ''}")
         print(f"  held (first quarter's median to the last's): " + ", ".join(parts))
     # A frame's stretches on its thread (logged since 19 December 2026, main.gd's frame_begin()): each second's longest
     # of each, their median over the flight and their most; and the pipelines compiled at a draw (each holds its frame)

@@ -22,6 +22,7 @@ mod mesh_data;
 mod meshes;
 mod patches;
 mod plain;
+mod process;
 pub(crate) use patches::{PATCH_FLAT, PatchLevel};
 use plain::{SURFACE_OFF, nearer_part};
 mod sub_patches;
