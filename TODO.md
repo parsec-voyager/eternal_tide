@@ -441,6 +441,9 @@ moves the core's drone so, nothing changes there). The regress line (sphere, Man
 
 ### [ ] The code reviews of 17 and 18 December: their findings (read-only reviewers; each to check before fixing)
 
+The line numbers below are as of 17 to 19 December: nearly every file they name has changed since (looked at 20
+December), so each finding is found again in the code before it's checked.
+
 Not reached, to review still: the engine's
 `fractal.rs` in part; the bodies
 of the tests no list runs; the Python tools' logic (`png_diff`, `gpu_segments`, `earth_rim`, `record_*`).
@@ -498,8 +501,7 @@ Each frame's work that needn't be, the headset first (to measure before and afte
   frame (`:979`); the rows texture through three copies (`:1183`); a clipped patch's two uniforms and a Vec
   (`patches.rs:519`); a level's material fetched from its node every frame (`lib.rs:1178`); the stats' note
   formatted every tick (`lib.rs:956`); some ten small Vecs and maps a tick.
-- The giants' levels walked three times a tick, 2,000 and more deep down (`frames/giants.rs`); crossing the
-  surface sets every chunk's mesh, which reads its instances back (`frames.rs:670`).
+- The giants' levels walked three times a tick, 2,000 and more deep down (`frames/giants.rs`).
 
 - A sphere map: a planet's whole update every frame, changed or not (`planet.rs:300-352`: some 5 hash operations a
   tile in view, both workers woken to an empty queue); the world's text formatted 3 to 5 times a frame
@@ -523,9 +525,7 @@ Left from the levels' depth pushes (the stencil orders them now), each a look to
 - A substitution floor's near cuts held to the point below (`sub_patches.rs:1217-1236`, a `BelowAt` a cut a tick,
   the engine's three roots kept): for a tilt of 0.1% of the height that can't come out in front now.
 - `PATCH_PIECE` 4096 may go higher (it cuts only the 16 cells by a patch's point since 18 December: little left
-  to gain). The substitution floor's `PIECE` sizes a supertile's parts by the height alone, as the patches' did:
-  flat between their corners, they could be under a bent surface in a dive's first loops too (`sub_patches.rs:978`;
-  not seen: the Penrose monkey's 5% jump at loop 19 is built levels landing). The levels' shader still has the plain surface's `push` (`lib.rs:161`);
+  to gain). The levels' shader still has the plain surface's `push` (`lib.rs:161`);
   `sub_patches.rs:725-746` works out `room` and `tight` and drops them.
 
 Tests and comments:
@@ -817,6 +817,10 @@ strapwork bends on arbitrary meshes.
 ## Waiting on a verdict
 
 The user's to say or to try (each written out in its item above):
+- The headset unlocked for its soak on the smooth Darb torus with the newest build installed: the rung listing's
+  mend (850a6fa) in the headset (the headset's main thread item).
+- The smooth Darb torus flown in a slow dive: the strap piece under the drone no longer gone at some 40 s (32188f0,
+  the substitution floor's slow-dive item).
 - By hand in the headset: Head Moves Drone with a gamepad flying, the orbit switch with the panel open, a gamepad's
   stale taps (the reviews' item); the Earth's sky from its start (the orb under the globe, the stars still).
 - The Mandelbrot Resolution slider: from 20%, or the floor lower (the reviews' item).
