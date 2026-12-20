@@ -535,6 +535,30 @@ fn a_fast_drone_never_flies_through_what_auto_scale_measures_to() {
     }
 }
 
+#[test]
+fn a_host_move_through_the_surface_is_never_shown_under_it() {
+    // The host moves the drone itself (free flight, a test's jump) from 1 over a plane to 4 under it, and the next
+    // frame's step takes it back out (stop at surface: halfway to the plane from where the last step left it): shown
+    // where that step ended, not between there and where the host put it (the Earth's drone drawn 90 m under the ground
+    // for a frame: deselect_through.gd, 19 December 2026). The frames a step and a half: the step, and half the next.
+    let s = Settings { auto_scale: true, ..vacuum() };
+    let mut world = Floor { crossing: true };
+    let (mut f, mut d) = (Features::new(0.1, 1e4), DroneState::default());
+    let mut p = Pose { position: [0.0, 0.0, 1.0], ..pose() };
+    f.frame(&mut p, &mut d, &controls(), &s, STEP, &mut world);
+    p.position[2] = -4.0;
+    f.hold();
+    f.frame(&mut p, &mut d, &controls(), &s, 1.5 * STEP, &mut world);
+    assert!(near(p.position[2], 0.5), "taken back halfway to the plane: {p:?}");
+    let shown = f.shown(&p);
+    assert!(shown.position[2] > 0.0, "shown under the plane: {shown:?}");
+    // The steps after it shown between as ever: climbing at 10 m/s, the pose shown half a step back
+    d.velocity = [0.0, 0.0, 10.0];
+    let was = p.position[2];
+    f.frame(&mut p, &mut d, &controls(), &s, STEP, &mut world);
+    assert!(near(f.shown(&p).position[2], (was + p.position[2]) / 2.0), "{:?} {p:?}", f.shown(&p));
+}
+
 /// A floor at Z = 0, selected (a surface map's: auto scale measures to the point below), with a fold of it standing
 /// across the way at X = 0.5: a step past it crosses the surface (the host's crossing()), though the point below is
 /// still the floor's

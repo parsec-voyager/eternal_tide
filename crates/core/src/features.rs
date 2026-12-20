@@ -305,6 +305,8 @@ pub struct Features {
     odometer: Odometer,
     left: f64,
     before: Option<Pose>,
+    /// The host moved the drone itself since the last step (hold())
+    held: bool,
 }
 
 fn sub(a: Vec3, b: Vec3) -> Vec3 {
@@ -436,6 +438,7 @@ impl Features {
             odometer: Odometer::default(),
             left: 0.0,
             before: None,
+            held: false,
         }
     }
 
@@ -467,6 +470,7 @@ impl Features {
     /// The pose moved by the host itself (not stepped: free flight, a jump): nothing to show between
     pub fn hold(&mut self) {
         self.before = None;
+        self.held = true;
     }
 
     /// The pose to show now: between the last two steps, by how far the frame got toward the next (positions in a
@@ -497,6 +501,14 @@ impl Features {
             self.before = Some(start);
             let (clip, odometer) = ((self.clip_start, self.clip_end), self.odometer.clone());
             frame.distance = self.step(pose, drone, controls, settings, world);
+            // (the first step after the host moved the drone itself starts where the host put it, which may be through
+            // the surface the step's floor and stop at surface take it back out of: nothing to show between there and
+            // where the step ended either. Shown from there, the Earth's drone moved 1.5 times the ground's distance
+            // down was drawn 90 m under the ground for a frame, whenever the move's own frame had been too short for a
+            // step: deselect_through.gd's one failure in 32, 19 December 2026)
+            if std::mem::take(&mut self.held) {
+                self.before = Some(*pose);
+            }
             frame.steps += 1;
             let finite = |x: f64| x.is_finite() && x > 0.0;
             if !(finite(pose.scale) && finite(self.clip_start) && finite(self.clip_end))
