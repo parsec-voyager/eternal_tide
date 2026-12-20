@@ -286,7 +286,14 @@ Mac's frame, the cut itself 4 ms). Older than the mend: the soak's flight replay
 the whole listing's order kept, each child's place in it, a straddling one's the first of its parents'); a cut with
 no child near lists them all, as before (an empty cut, off its parent's tiles). The soak's first 280 s replayed on
 the Mac: the longest rung cut 1,315 to 32 ms, those in the seconds' longest frames 2,010 to 121 ms; the engine's
-test the same to the bit. Left: the headset's soak.
+test the same to the bit. The headset's soak with it (20 December, 37 degrees at the start): SOAK FAIL still, but 9
+frames over 60 ms after the first round (34 and 35 the day before), the longest 144 ms (2.6 s), 7 of 1,158 s under
+65 (200); 6 of the 9 rung cuts at n 12 to 15 (50 to 140 ms), 3 the headset's own waits. That soak replayed on the
+Mac: a frame's rung cuts 25 ms at most (the headset 4.4 times that), each the two halves of a new parent's cut: its
+children made (`Children::of()`, every parent tile's middle and 8 points round it placed: 5 to 16 ms, some 35 us a
+tile at that depth) and the cut placing the near parents' children (~20,000: 6 to 9 ms). Next: the parents' places
+taken from the parent rung's own cut (no placing in `Children::of()`), or the rung cuts off the main thread (a rung
+cut ahead of the slack running out, on a worker, as the meshes are).
 
 ### [ ] 72 frames a second in the headset on every map
 
