@@ -393,18 +393,24 @@ const RING_MARGIN: f64 = 1.5;
 /// the most seen was 2.2 times, where the ring is a face of the mesh and its quadratic no use (rings of level 0 on the
 /// smooth Darb torus), 1.2 times elsewhere (some 500 cuts of the soak of 20 December 2026, its flight followed again)
 const RING_SLACK: f64 = 3.0;
+/// ... and the least it's taken to be off, in times the ring's farthest point: its points are placed in floats, off by
+/// some 5e-9 of that at the finest a test cuts (level 35 of the sphere Penrose map), more than the misfit there
+const RING_NOISE: f64 = 1e-3;
 
 /// A tile's surroundings as the RING points round it found them ([`tile_reaches`]): its middle's place (map units), how
-/// far what lies within the ring reaches from there (RING_MARGIN times its farthest point), and the surface about the
-/// middle as the ring has it, a quadratic in level units from it (`frame`: map units a level unit along the face's
-/// ideal x and y; `curve`: xx, xy, yy, map units a level unit squared), off the ring's points by `stray` at most
+/// far what lies within the ring reaches from there (RING_MARGIN times its farthest point, `far`), and the surface about
+/// the middle as the ring has it, a quadratic in level units from it (`frame`: map units a level unit along the face's
+/// ideal x and y; `curve`: xx, xy, yy, map units a level unit squared), off the ring's points by `stray` at most. Or
+/// a ring carried down from its parent tile's ([`Ring::carried`]: `carried`).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Ring {
     pub at: V3,
     pub reach: f64,
+    pub far: f64,
     pub frame: [V3; 2],
     pub curve: [V3; 3],
     pub stray: f64,
+    pub carried: bool,
 }
 
 impl Ring {
@@ -420,12 +426,56 @@ impl Ring {
     /// ring itself past its farthest point (None past that: a tile across several of the mesh's faces, whose
     /// parameters bend where they meet, is no quadratic)
     pub fn guess(&self, d: [f64; 2]) -> Option<(V3, f64)> {
-        self.trusted().then(|| (self.surface_at(d), RING_SLACK * self.stray))
+        self.trusted().then(|| (self.surface_at(d), self.slack()))
     }
 
-    /// Whether the ring's quadratic places a point within it ([`Ring::guess`]: its stray small enough)
+    /// How far a point within the ring may be off its quadratic: RING_SLACK times its stray, RING_NOISE of its
+    /// farthest point at least
+    fn slack(&self) -> f64 {
+        (RING_SLACK * self.stray).max(RING_NOISE * self.far)
+    }
+
+    /// Whether the ring's quadratic places a point within it ([`Ring::guess`]: its slack small enough)
     pub fn trusted(&self) -> bool {
-        RING_SLACK * self.stray <= (RING_MARGIN - 1.0) * self.reach / RING_MARGIN
+        self.slack() <= (RING_MARGIN - 1.0) * self.far
+    }
+
+    /// The ring of a tile within this one's (a child's, a level down), as this one's quadratic has it: its middle `f`
+    /// level units from this one's, a level unit of its own `up` times one of this one's (a turn and a scale), its ring
+    /// `out` of its own level units round. Its quadratic is this one's, so it's off the surface by what this one's
+    /// guesses may be (`off`), and its reach RING_MARGIN times its farthest point by that quadratic and 2 `off` (what
+    /// the point and its middle may each be off), and `off` more (its middle's): all the ring placed would reach
+    /// lies within it. None if this ring isn't trusted, or that one wouldn't be (its off grows with each level carried,
+    /// against a tile smaller each time: its parent's ring placed again, its own carried from that, sub_ground's
+    /// Children::of()).
+    pub fn carried(&self, f: [f64; 2], up: [[f64; 2]; 2], out: f64) -> Option<Ring> {
+        if !self.trusted() {
+            return None;
+        }
+        let [xx, xy, yy] = self.curve;
+        let second = |k: usize, l: usize| match (k, l) {
+            (0, 0) => xx,
+            (1, 1) => yy,
+            _ => xy,
+        };
+        // (the quadratic's slope at f, then the tile's own units' (p = up e): its frame up^T slope, its curve up^T C up)
+        let slope = [0, 1].map(|k| [0, 1, 2].map(|a| self.frame[k][a] + second(k, 0)[a] * f[0] + second(k, 1)[a] * f[1]));
+        let frame = [0, 1].map(|j| [0, 1, 2].map(|a| slope[0][a] * up[0][j] + slope[1][a] * up[1][j]));
+        let turned = |p: usize, q: usize| -> V3 {
+            [0, 1, 2].map(|a| (0..2).map(|k| (0..2).map(|l| up[k][p] * second(k, l)[a] * up[l][q]).sum::<f64>()).sum())
+        };
+        let off = self.slack();
+        let curve = [turned(0, 0), turned(0, 1), turned(1, 1)];
+        let mut ring = Ring { at: self.surface_at(f), reach: 0.0, far: 0.0, frame, curve, stray: off / RING_SLACK, carried: true };
+        ring.far = (0..RING)
+            .map(|k| {
+                let (sin, cos) = (std::f64::consts::TAU * k as f64 / RING as f64).sin_cos();
+                let p = ring.surface_at([out * cos, out * sin]);
+                norm3([p[0] - ring.at[0], p[1] - ring.at[1], p[2] - ring.at[2]])
+            })
+            .fold(0.0, f64::max);
+        ring.reach = RING_MARGIN * (ring.far + 2.0 * off) + off;
+        ring.trusted().then_some(ring)
     }
 
     /// The same in a map this one's is at `offset` and `scale` in (Kept::rebased()'s)
@@ -434,9 +484,11 @@ impl Ring {
         Ring {
             at: [0, 1, 2].map(|k| offset[k] + scale * self.at[k]),
             reach: scale * self.reach,
+            far: scale * self.far,
             frame: self.frame.each_ref().map(times),
             curve: self.curve.each_ref().map(times),
             stray: scale * self.stray,
+            carried: self.carried,
         }
     }
 
@@ -459,7 +511,7 @@ impl Ring {
         let square = radius * radius;
         let curve = [e0.map(|x| 2.0 * x / square), [0, 1, 2].map(|a| (e1[a] - e3[a]) / square), e2.map(|x| 2.0 * x / square)];
         let far = ring.iter().map(|p| norm3(*p)).fold(0.0, f64::max);
-        let mut fit = Ring { at: [0.0; 3], reach: RING_MARGIN * far, frame, curve, stray: 0.0 };
+        let mut fit = Ring { at: [0.0; 3], reach: RING_MARGIN * far, far, frame, curve, stray: 0.0, carried: false };
         fit.stray = ring
             .iter()
             .enumerate()

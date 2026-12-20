@@ -37,6 +37,7 @@ fn the_two_rung_cuts_are_the_same_rung() {
     let runs = read("levels.json");
     let (mut cuts, mut tiles, mut empty, mut short) = (0, 0, 0, 0);
     let (mut placed_first, mut placed_moved, mut all) = (0, 0, 0);
+    let (mut next_cuts, mut rings_carried) = (0, 0);
     for name in ["sphere_penrose", "darb_torus"] {
         let map = sub_map(name);
         let chart = Chart::Flat(&map.chart);
@@ -66,12 +67,29 @@ fn the_two_rung_cuts_are_the_same_rung() {
                     };
                     let w = WINDOW_SLACK * window;
                     let plain = sub_ground::cut_rung(&of, &here, &below, Some(Arc::clone(&parent)), d, w, foot).unwrap();
-                    let mut children = Children::of(&of, &here, &parent).unwrap();
+                    let mut children = Children::of(&of, &here, &parent, None).unwrap();
                     let first = children.cut(&of, &here, &parent, w, foot).unwrap();
                     assert_eq!(summary(&first), summary(&plain), "{what}: Children::cut() against cut_rung()");
                     assert_eq!(first.level.identity(map.rule), plain.level.identity(map.rule), "{what}: the tiles' identity");
                     let (count, placed) = children.counts();
                     (placed_first, all) = (placed_first + placed, all + count);
+                    // The next level cut from this rung, its parents' rings carried down from these children's: the
+                    // same rung as from rings placed, and as cut_rung()'s; each carried ring round its placed one
+                    let next = Arc::new(first.level.clone());
+                    let nw = 0.5 * w;
+                    if !next.tiles.face.is_empty() && let Ok(scratch) = sub_ground::cut_rung(&of, &here, &below, Some(Arc::clone(&next)), d + 1, nw, foot) {
+                        let mut carried = Children::of(&of, &here, &next, Some((&children, [0.0; 3], 1.0))).unwrap();
+                        let mut placed = Children::of(&of, &here, &next, None).unwrap();
+                        for (a, b) in carried.rings().iter().zip(placed.rings()) {
+                            let apart = (0..3).map(|k| (a.at[k] - b.at[k]).powi(2)).sum::<f64>().sqrt();
+                            assert!(apart + b.reach <= a.reach * (1.0 + 1e-9), "{what}: a carried ring {a:?} not round its placed one {b:?}");
+                            rings_carried += usize::from(a != b);
+                        }
+                        let from_carried = carried.cut(&of, &here, &next, nw, foot).unwrap();
+                        assert_eq!(summary(&from_carried), summary(&placed.cut(&of, &here, &next, nw, foot).unwrap()), "{what}: the next level from rings carried and placed");
+                        assert_eq!(summary(&from_carried), summary(&scratch), "{what}: the next level from rings carried, against cut_rung()");
+                        next_cuts += 1;
+                    }
                     // Again from the same children, the foot moved (more of them placed): the same as from scratch
                     let moved = [foot[0] + 0.5 * w, foot[1], foot[2]];
                     if let Ok(scratch) = sub_ground::cut_rung(&of, &here, &below, Some(Arc::clone(&parent)), d, w, moved) {
@@ -89,12 +107,13 @@ fn the_two_rung_cuts_are_the_same_rung() {
                         // (the parent moved there is still the children's parent tiles: known without what they are)
                         assert!(children.same_parent(&parent.rebased(map.rule, &there, offset, scale)), "{what}: the parent moved into another world");
                         let mut round = children.clone().rebased(map.rule, &there, offset, scale).rebased(map.rule, &In { text, levels, rho: map.rho }, back_offset, back_scale);
+                        assert_eq!(round.parent_identity(map.rule), parent.identity(map.rule), "{what}: the parent tiles after a rebase there and back");
                         let again = round.cut(&of, &here, &parent, w, foot).unwrap();
                         assert_eq!(again.level.identity(map.rule), plain.level.identity(map.rule), "{what}: cut after a rebase there and back");
                     }
                     // With the foot moved off the parent's tiles: an empty level, the same as from children fresh
                     let far = [foot[0] + 1e3 * need, foot[1], foot[2]];
-                    if let (Ok(a), Ok(b)) = (children.cut(&of, &here, &parent, w, far), Children::of(&of, &here, &parent).and_then(|mut c| c.cut(&of, &here, &parent, w, far))) {
+                    if let (Ok(a), Ok(b)) = (children.cut(&of, &here, &parent, w, far), Children::of(&of, &here, &parent, None).and_then(|mut c| c.cut(&of, &here, &parent, w, far))) {
                         assert_eq!(summary(&a), summary(&b), "{what}: an empty cut, from children placed and fresh");
                         if let Ok(scratch) = sub_ground::cut_rung(&of, &here, &below, Some(Arc::clone(&parent)), d, w, far) {
                             assert_eq!(summary(&a), summary(&scratch), "{what}: an empty cut against cut_rung()");
@@ -108,8 +127,9 @@ fn the_two_rung_cuts_are_the_same_rung() {
         }
     }
     println!(
-        "{cuts} levels cut both ways ({tiles} tiles), children placed {placed_first} of {all} at the first cut, {placed_moved} after the second; {empty} empty cuts the same, {short} parents short of the need (not cut)"
+        "{cuts} levels cut both ways ({tiles} tiles), children placed {placed_first} of {all} at the first cut, {placed_moved} after the second; {empty} empty cuts the same, {short} parents short of the need (not cut); {next_cuts} next levels from rings carried ({rings_carried} carried rings not the placed ones to the bit)"
     );
+    assert!(next_cuts >= 10, "only {next_cuts} next levels cut from rings carried");
     assert!(cuts >= 20 && tiles >= 50 * cuts, "only {cuts} levels cut, {tiles} tiles");
     assert!(placed_first * 2 <= all, "{placed_first} of {all} children placed: the parents far from the foot not left out");
 }

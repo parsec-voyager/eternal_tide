@@ -248,12 +248,12 @@ impl Kept {
     }
 
     /// [`Kept::keep_near`] with its tiles' places given or handed back ([`keep::keep_near_placing`]: each tile's as
-    /// the level's rows were before it's cut, NaN where not placed)
+    /// the level's rows were before it's cut, NaN where not placed), and which of those rows it kept, in order
     #[allow(clippy::too_many_arguments)]
     pub fn keep_near_placing(
         &mut self, rule: &Rule, chart: &Chart, faces: &Faces, world: &keep::World, seen: &BTreeMap<i64, Center>, window: f64, center: V3,
         given: Option<&[V3]>,
-    ) -> Result<Option<Vec<V3>>, Stop> {
+    ) -> Result<(Vec<usize>, Option<Vec<V3>>), Stop> {
         let mut level = keep::Level { d: self.d, scale: self.scale, tiles: &self.tiles, rel: &self.rel, roots: std::mem::take(&mut self.roots) };
         let found = keep::keep_near_placing(rule, chart, &faces.frames, world, &mut level, seen, window, center, given);
         self.roots = level.roots;
@@ -261,14 +261,14 @@ impl Kept {
         self.take(&found.rows).map_err(|error| Stop::Bad(error.0))?;
         if found.none_its_own {
             self.window = 0.0;
-            return Ok(places);
+            return Ok((found.rows, places));
         }
         self.center = center;
         let tiles = &self.tiles;
         self.roots.retain(|f, _| tiles.face.contains(f));
         self.window = found.window;
         self.reroot(rule, COEF_LIMIT);
-        Ok(places)
+        Ok((found.rows, places))
     }
 
     /// Each tile placed at its middle, and how far what lies within `out` level units of it on its face reaches on the

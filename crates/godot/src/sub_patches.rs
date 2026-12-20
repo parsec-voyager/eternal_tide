@@ -203,12 +203,11 @@ struct KeptRung {
     number: u64,
 }
 
-/// A rung's parent's children (sub_ground::Children: each placed when a cut first needs it), the parent's tiles
-/// (Kept::identity()) and the world and levels they're placed in: the level's next cuts from the same tiles (near the
-/// top, the 270 tiles rung 0 holds on the smooth Darb torus, their ~28,000 children) place only children no cut has
-/// needed before (moved into today's map)
+/// A rung's parent's children (sub_ground::Children: each placed when a cut first needs it, with their parent tiles)
+/// and the world and levels they're placed in: the level's next cuts from the same tiles (near the top, the 270 tiles
+/// rung 0 holds on the smooth Darb torus, their ~28,000 children) place only children no cut has needed before (moved
+/// into today's map)
 struct PlacedChildren {
-    parent: Vec<(i64, eternal_return_engine::numbers::Element, i8, i8, bool)>,
     children: sub_ground::Children,
     world: Arc<World>,
     levels: i64,
@@ -600,19 +599,15 @@ impl SubPatches {
     fn cut_from_placed(
         &mut self, of: &levels::Map, here: &Here, today: &Today, parent: &Arc<Kept>, d: i64, window: f64, foot: V3,
     ) -> Result<Rung, Stop> {
-        // (the parent tiles the children were kept for are known by what they are, or, a copy of them or they moved
-        // into today's world, by being them: at a dive's bottom on the smooth Darb torus a rung of 18,000 parents was
-        // cut ten times a second, the drone flying past its slack each time, and what they are, in exact numbers, with
-        // their children copied into each new world, was 3 to 13 ms of each cut on the Mac, 20 December 2026)
-        let mut kept = self.placed_children.remove(&d);
-        let identity = match &mut kept {
-            Some(kept) if kept.children.same_parent(parent) => std::mem::take(&mut kept.parent),
-            _ => {
-                let identity = parent.identity(of.rule);
-                kept = kept.filter(|kept| kept.parent == identity);
-                identity
-            }
-        };
+        // (the parent tiles the children were kept for: these themselves, a copy of them or they moved into today's
+        // world, or as many tiles that are the same by what they are in exact numbers, a rung cut again from the same
+        // tiles (rung 0's 270 near the top, every loop). At a dive's bottom on the smooth Darb torus a rung of 18,000
+        // parents was cut ten times a second, the drone flying past its slack each time, and what they are, worked out
+        // every cut, with their children copied into each new world, was 3 to 13 ms of each cut on the Mac, 20 December
+        // 2026)
+        let kept = self.placed_children.remove(&d).filter(|kept| {
+            kept.children.same_parent(parent) || (kept.children.parents() == parent.tiles.len() && kept.children.parent_identity(of.rule) == parent.identity(of.rule))
+        });
         let children = match kept.and_then(|kept| placed_in(today, &kept.world, kept.levels).map(|moved| (kept, moved))) {
             Some((kept, _)) if Arc::ptr_eq(&kept.world, today.world) => {
                 self.rung_reused += 1;
@@ -623,9 +618,13 @@ impl SubPatches {
                 let within = In { text: here.text, levels: here.levels, rho: here.world.rho };
                 kept.children.rebased(of.rule, &within, offset, scale)
             }
-            None => sub_ground::Children::of(of, here, parent)?,
+            None => {
+                // (the rung above's children, if they cut the parent: its tiles' rings carried down from theirs)
+                let above = self.placed_children.get(&(d - 1)).and_then(|above| placed_in(today, &above.world, above.levels).map(|(offset, scale)| (&above.children, offset, scale)));
+                sub_ground::Children::of(of, here, parent, above)?
+            }
         };
-        let mut placed = PlacedChildren { parent: identity, children, world: today.world.clone(), levels: today.levels };
+        let mut placed = PlacedChildren { children, world: today.world.clone(), levels: today.levels };
         let rung = placed.children.cut(of, here, parent, window, foot)?;
         self.placed_children.insert(d, placed);
         Ok(rung)
