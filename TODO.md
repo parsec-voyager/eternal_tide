@@ -318,21 +318,30 @@ dives' level 5 cuts 36 and 47 to 19 and 22 ms).
 Done (b97f548): a rung's faces take the fitted models of the same faces from the rungs before (`sub_ground::FaceModels`,
 by level, face and root). The same replay with it on and off: face fits 192 to 78 ms in all, ticks with over 1.5 ms of
 them 47 to 14, floor ticks over 2 ms 628 to 483 ms in all.
-Left, in the order worth doing: the headset's soak with these (the dives' 22 to 27 ms on the Mac may be 40 to 75 ms
-there); the process's memory: in that replay the Godot process's footprint is 1.9 GB 14 s in and 2.8 GB 27 s in,
-4.2 GB at its peak (`vmmap --summary`): nearly all malloc's (0.5 to 0.8 GB of it swapped out, 0.8 GB let go but held),
-the GPU's some 0.2 GB, Godot's own count 131 MB, so the rest is the engine's heap; its resident share swings by up to a
-gigabyte within seconds round the dive's bottom (2.25 to 0.95 to 2.26 GB in three). On the 8 GB Mac with 2.4 GB of swap in use, whatever allocates then
-stalls: a supertile placing of 44 to 80 ms 25 s into the replay (13 of the night's 23 replays, the code's before the
-night's changes too) was all a per-frame copy of the rung's faces (2696e2a reads them in place); without it the stall
-lands in the surface part (32 to 89 ms) or in 85 to 144 ms frames with little script time. What holds 1.5 GB and
-what's made and let go by the gigabyte is to be found (allocations counted by where they're made), and the headset's
-memory over a flight read (the Quest's 8 GB is shared with the system); level 1 at each loop's top (10 to 17 ms: its children kept by parent tile
+The headset's soak with these (20 December, 15 min of the yoyo on darb_torus_smooth_frames, tonight's build against
+the night before's): seconds with a frame over 50 ms 10 to 3, over 80 ms 5 to 1 (the load), the rung cuts' most in a
+worst frame 140 to 43 ms, seconds with over 20 ms of ground 82 to 52; SOAK PASS, the yoyo's longest 52 ms. Of the 314
+seconds with a frame over 30 ms, 271 are the headset's pacing (scripts 2.3 ms, the GPU 6, then 26 ms waiting for the
+display: one frame dropped; 296 the night before, the longest 78 to 43 ms; see "72 frames a second in the headset"),
+40 the scripts (median 39 ms, most 51: the rung cuts as the dives change level, the items below).
+The process's memory (20 December): Godot's count in the flight log never saw the engine's heap (b49d5b3: the whole
+process's now, `process_mb`, the soak judged by its lows). Counted by where it's made (malloc_history, the Mac's
+replays): 0.9 to 1.1 GB the engine's own. The smooth chart's shapes 360 MB, made in the first seconds (each child's
+matrix was kept twice: d9550ff shares it, 299 to 172 MB); the supplier's exact trees growing 23 MB a minute without end
+(d9550ff keeps two generations of 1,024: 225 MB to under 30 at 290 s, 8 ms of nodes worked out again in 300 s); the
+chart's nodes and leaves 140 to 175 MB (their own cap). The swings are builds' working memory: four bar floors at once
+(`level_bars`: 2.3 million corners as float64, 52 MB a build and half again while its vector grows), the near pieces
+(165 to 300 MB), the rung cut's 57 MB, then held by the allocator (footprint 2.9 GB with 1.34 GB of it live). On the
+Mac the swing (2.0 to 3.85 GB in seven seconds, 130 s into the soak's flight) comes with 53 to 98 ms frames in the
+drawing (3.6 to 4 million triangles); the headset's peaks (2.0 GB) come with its rung-cut frames, no stalls of their
+own. Left, in the order worth doing: level 1 at each loop's top (10 to 17 ms: its children kept by parent tile
 across loops, 1,780 of 2,813 parents seen before in that flight); rung 0's cut near n 13 itself (2 to 12 ms: cut from
 scratch, the faces, where the rung before is a level-0 rung of fewer tiles that could be grown); the dives' first level
 5 cut (~20 ms: 64,000 children of 832 parents listed, the 24,500 near placed; those sure to be in by their guess need
 no place); the n 16 recuts (3 to 5 ms each, its 24,500 tiles cut again: a rung cut ahead of the drone along its flight
-would hold twice as long). Seen once: the 3D frames' part 83 ms in one replay (27 s in), not in the 22 others.
+would hold twice as long); the builds' working memory (the bars' corners as float32 or sized ahead, a worker's
+vectors kept for its next build) and the drawing's 4 million triangles in that swing, the 8 GB Mac's more than the
+headset's. Seen once: the 3D frames' part 83 ms in one replay (27 s in), not in the 22 others.
 
 ### [ ] 72 frames a second in the headset on every map
 
@@ -863,8 +872,8 @@ strapwork bends on arbitrary meshes.
 ## Waiting on a verdict
 
 The user's to say or to try (each written out in its item above):
-- The headset unlocked for its soak on the smooth Darb torus with the newest build installed: the rung cuts' rings
-  (465529d, bc7d2ce) in the headset (the headset's main thread item).
+- The smooth Darb torus's dives flown in the headset: the rung cuts' frames, 140 ms at worst the night before, 43 at
+  most in the soak (465529d, bc7d2ce, b97f548; the headset's main thread item).
 - The smooth Darb torus flown in a slow dive: the strap piece under the drone no longer gone at some 40 s (32188f0,
   the substitution floor's slow-dive item).
 - By hand in the headset: Head Moves Drone with a gamepad flying, the orbit switch with the panel open, a gamepad's
