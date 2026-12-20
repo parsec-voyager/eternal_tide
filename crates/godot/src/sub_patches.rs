@@ -72,6 +72,14 @@ const SPARE: f64 = 0.5;
 /// it), cut again every few frames as the sight came in, and each cut measured afresh went in and out by turns, a
 /// level drawn by nothing a frame at a time some ten times a dive (the smooth Darb torus, 14 December 2026)
 pub(crate) const HOLD: f64 = 2.0;
+/// A level is drawn as supertiles only while their pieces under the drone sag by no more than this share of the map's
+/// own surface's room (it's drawn PLAIN_BEHIND of the distance behind): a supertile's polygons are drawn flat between
+/// their corners on the face's model, and one sunk past that room is behind the surface, not drawn. (Its pieces whole,
+/// a strap of the smooth Darb torus's coarsest supertiles a dive's 22nd loop under the drone was 1.9% of the height
+/// under the model, drawn, and then 2.5%, gone: 98% of the picture another color for a third of a second; by the
+/// worst a piece of its width could sag, 27% of the height. Split finer, each supertile was up to 18 times the
+/// triangles: the level is built instead, its build cut as fine as each bar's distance wants.)
+const PIECE_SAG: f64 = 0.25;
 /// A level's supertiles are placed again (its instances written) once the foot has moved this share of its radius
 /// since they were
 const REFILL: f64 = 0.25;
@@ -760,6 +768,16 @@ impl SubPatches {
                 };
                 // (a face whose sides come in is cut at them as it's drawn: place())
                 let tight = kept_rung.rung.faces.iter().map(room).fold(f64::INFINITY, f64::min);
+                // ... its pieces under the drone flat enough: the faces within a tile of the foot, a piece as wide as
+                // the motif's widest polygon (the level's units: the rung's over LAMBDA^j)
+                let by_foot = |face: &&RungFace| {
+                    let at = sub_ground::from_root(face, there);
+                    let on = face.on_face(at);
+                    (at[0] - on[0]).hypot(at[1] - on[1]) * grown <= tile
+                };
+                let widest = floor.drawing.widest() / grown;
+                let sag = kept_rung.rung.faces.iter().filter(by_foot).map(|face| scale * face.piece_sag() * widest * widest).fold(0.0, f64::max);
+                let sag_allowed = PIECE_SAG * crate::PLAIN_BEHIND * near;
                 // ... and its model the surface out to its radius: no further from it than the patches allow a cells
                 // map's (a share of what a bar may stray, of that distance)
                 let out_to = (radius + tile) / grown;
@@ -767,16 +785,16 @@ impl SubPatches {
                 let stray = stray_of(self.rungs.get_mut(&from).expect("kept"), there, out_to, scale)?;
                 let allowed = crate::PATCH_FLAT * flatness * ((radius + tile) * u).max(near);
                 let held = if self.rows.keys().any(|&(level, _)| level == d) { HOLD } else { 1.0 };
-                if stray > held * allowed {
+                if stray > held * allowed || sag > held * sag_allowed {
                     if out.why.is_empty() {
-                        out.why = format!(" ({d}: bent {stray:.2e} of {allowed:.2e})");
+                        out.why = format!(" ({d}: bent {stray:.2e} of {allowed:.2e}, sags {sag:.2e} of {sag_allowed:.2e})");
                     }
                     continue;
                 }
                 self.plan.insert(d, radius);
                 out.supers.push(d);
                 let _ = tight;
-                if stray <= SPARE * allowed {
+                if stray <= SPARE * allowed && sag <= SPARE * sag_allowed {
                     out.unbuilt.insert(d);
                 }
                 continue;

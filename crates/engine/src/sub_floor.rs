@@ -43,6 +43,7 @@ pub struct Drawing {
     radii: Vec<f64>,
     outlined: Vec<LevelBars>,
     cores: Option<Vec<LevelBars>>,
+    widest: f64,
 }
 
 impl Drawing {
@@ -51,15 +52,23 @@ impl Drawing {
         let bars_of = |motif: &Motif| -> Vec<LevelBars> {
             (0..rule.kinds).flat_map(|kind| [false, true].map(|mirror| motif.kinds[kind].level(kind as i64, mirror))).collect()
         };
+        let (outlined, cores) = (bars_of(outlined), cores.map(bars_of));
+        let widest = outlined.iter().chain(cores.iter().flatten()).map(LevelBars::widest).fold(0.0, f64::max);
         Drawing {
             kinds: (0..rule.kinds as i64).collect(),
             rots: rule.orient.len(),
             orient: rule.orient.iter().flatten().flatten().flatten().copied().collect(),
             middles: rule.middles.iter().flatten().copied().collect(),
             radii: rule.radii.clone(),
-            outlined: bars_of(outlined),
-            cores: cores.map(bars_of),
+            outlined,
+            cores,
+            widest,
         }
+    }
+
+    /// How wide its widest polygon is, of either motif (level units): a supertile's flat pieces are no wider
+    pub fn widest(&self) -> f64 {
+        self.widest
     }
 
     /// The outlined motif's bars, a kind and mirroring each

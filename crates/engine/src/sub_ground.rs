@@ -103,6 +103,22 @@ impl RungFace {
         std::array::from_fn(|k| self.base[k] + ex[k] * x + ey[k] * y + 0.5 * (xx[k] * x * x + 2.0 * xy[k] * x * y + yy[k] * y * y))
     }
 
+    /// How far a flat piece of the face, its corners on the model, can be off the model, over its width squared
+    /// (map units a level unit squared): the model's curve along its normal, the larger way, over six. A flat
+    /// triangle on a quadratic is off it at a point by half the curve times the corners' mean square distance from
+    /// that point, at most the square of its circumradius, a third of its width's (an equilateral triangle's, at its
+    /// middle). The supertiles' polygons are drawn so: their corners bent onto the model, flat between.
+    pub fn piece_sag(&self) -> f64 {
+        let [ex, ey] = self.frame;
+        let n = [ex[1] * ey[2] - ex[2] * ey[1], ex[2] * ey[0] - ex[0] * ey[2], ex[0] * ey[1] - ex[1] * ey[0]];
+        let length = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
+        if !(length > 0.0) {
+            return 0.0;
+        }
+        let [xx, xy, yy] = self.curve.map(|w| (w[0] * n[0] + w[1] * n[1] + w[2] * n[2]) / length);
+        (((xx + yy) / 2.0).abs() + (((xx - yy) / 2.0).powi(2) + xy * xy).sqrt()) / 6.0
+    }
+
     /// The surface's tangents at (x, y) from the root: map units a level unit along x and along y
     pub fn tangents_at(&self, at: [f64; 2]) -> [V3; 2] {
         let [ex, ey] = self.frame;
@@ -416,6 +432,44 @@ mod tests {
             .collect();
         out.sort();
         out
+    }
+
+    #[test]
+    fn a_flat_piece_is_off_the_model_by_no_more_than_its_sag() {
+        // A bowl and a saddle, their frames stretched and turned: an equilateral triangle a unit wide, its corners on
+        // the model, flat between, is off it at its middle by piece_sag() (the bowl's: exactly), and no triangle
+        // or point in it by more
+        let model = |frame: [V3; 2], curve: [V3; 3]| RungFace {
+            face: 0, place: [0.0; 3], about: [0.0; 2], base: [0.0; 3], frame, curve, bend: 0.0, drift: 0.0, exact: false, fit: None, sides: None, rows: Vec::new(),
+        };
+        let off = |face: &RungFace, corners: [[f64; 2]; 3], l: [f64; 3]| -> f64 {
+            let p = [0, 1].map(|a| (0..3).map(|i| l[i] * corners[i][a]).sum::<f64>());
+            let flat: V3 = std::array::from_fn(|k| (0..3).map(|i| l[i] * face.surface_at(corners[i])[k]).sum::<f64>());
+            let on = face.surface_at(p);
+            let [ex, ey] = face.frame;
+            let n = [ex[1] * ey[2] - ex[2] * ey[1], ex[2] * ey[0] - ex[0] * ey[2], ex[0] * ey[1] - ex[1] * ey[0]];
+            let length = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
+            ((0..3).map(|k| (flat[k] - on[k]) * n[k]).sum::<f64>() / length).abs()
+        };
+        let bowl = model([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]], [[0.0, 0.0, 2.0], [0.0; 3], [0.0, 0.0, 2.0]]);
+        let h = 3f64.sqrt() / 2.0;
+        let equilateral = [[0.0, 0.0], [1.0, 0.0], [0.5, h]];
+        assert!((off(&bowl, equilateral, [1.0 / 3.0; 3]) - bowl.piece_sag()).abs() < 1e-12, "the bowl's at the middle");
+        let saddle = model([[2.0, 0.3, 0.1], [-0.4, 1.5, 0.2]], [[0.3, -0.2, 1.7], [0.1, 0.4, -0.6], [-0.2, 0.1, -2.3]]);
+        let mut seed = 7u64;
+        let mut next = || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 11) as f64 / (1u64 << 53) as f64
+        };
+        for face in [&bowl, &saddle] {
+            for _ in 0..2000 {
+                let corners = [[next(), next()], [next(), next()], [next(), next()]].map(|c| [4.0 * c[0] - 2.0, 4.0 * c[1] - 2.0]);
+                let width = (0..3).map(|i| (corners[i][0] - corners[(i + 1) % 3][0]).hypot(corners[i][1] - corners[(i + 1) % 3][1])).fold(0.0, f64::max);
+                let (a, b) = (next(), next());
+                let l = if a + b <= 1.0 { [a, b, 1.0 - a - b] } else { [1.0 - a, 1.0 - b, a + b - 1.0] };
+                assert!(off(face, corners, l) <= face.piece_sag() * width * width * (1.0 + 1e-9), "a piece off by more than its sag");
+            }
+        }
     }
 
     #[test]

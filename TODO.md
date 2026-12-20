@@ -173,7 +173,12 @@ served while within HOLD and cut again past it; the point below's exact place th
 come only at the Penrose monkey's 24th loop, every near cut jumping thousands of heights then); a cut serving by
 how far the foot has gone since (the cuts round the face below were measured and cut again every frame: the
 headset's 97 to 124 ms frame on the Penrose monkey, now 71). The Penrose monkey's slow dive: 7 of 8 runs with
-nothing over 0.7% of the picture (2 or 3 of 8 with 8 to 17% before).
+nothing over 0.7% of the picture (2 or 3 of 8 with 8 to 17% before). 19 December: a level is drawn as supertiles
+only while their flat pieces under the drone sag by no more than a quarter of the plain surface's room (`PIECE_SAG`),
+past that by its build: the smooth Darb torus's coarsest strap under the drone at its 22nd loop sank from 1.9 to 2.5%
+of the height under the surface and went, 98% of the picture for a third of a second (once in some 20 dives); the
+held moments 0.1 to 0.2% apart from the build since, 0 of 8 dives over 2% (the suite 1 of 8), the Penrose monkey 0
+of 8 (the suite 2 of 8). Godot's alone (the add-on has no build-free floor).
 Left:
 - A one-frame flash of 6% of the picture at the 124th loop, 1 of 8 Penrose monkey dives: likely a fresh cut too bent,
   its level dropped (0 to 4 times a dive) with no build ready. Not seen in 20 dives since the near cuts' storm mend
@@ -195,10 +200,6 @@ Left:
   a short wait at load or a rough first surface.
 - Built only (`--built-floor`), 1 change of 11% in 3 dives: the floor color to a coarse level's red as the coarsest
   level was let go.
-- The smooth Darb torus (17 December, the suite's floor dives): a coarse level's strap under the drone fills the view
-  (as drawn, half the dives some loops, battery 31 on), and once in some 20 dives it went and came back in a frame
-  (red to the floor's dark and back two loops on, 43% of the picture): a coarse level let go and taken back while it
-  filled the view. Supertiles and near cuts now hand over with a margin (PATCH_BACK): see if it's still there.
 
 ### [~] The headset's main thread in fast dives
 

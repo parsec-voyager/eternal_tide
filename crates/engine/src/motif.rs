@@ -518,6 +518,22 @@ pub struct LevelBars {
 }
 
 impl LevelBars {
+    /// Its widest polygon: the most two corners of one polygon are apart (level units)
+    pub fn widest(&self) -> f64 {
+        let mut most = 0.0f64;
+        for (p, &count) in self.counts.iter().enumerate() {
+            let corner = |k: usize| [self.polygons[2 * (p * self.width + k)], self.polygons[2 * (p * self.width + k) + 1]];
+            let size = count.max(0) as usize;
+            for a in 0..size {
+                for b in a + 1..size {
+                    let (x, y) = (corner(a), corner(b));
+                    most = most.max((x[0] - y[0]).hypot(x[1] - y[1]));
+                }
+            }
+        }
+        most
+    }
+
     pub fn borrowed(&self) -> bars::Bars<'_> {
         bars::Bars {
             kind: self.kind,
