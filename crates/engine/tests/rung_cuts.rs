@@ -169,3 +169,79 @@ fn a_levels_tiles_are_the_same_tiles_re_rooted_and_rebased() {
     fewer.take(&(1..level.tiles.face.len()).collect::<Vec<_>>()).unwrap();
     assert_ne!(fewer.identity(map.rule), tiles, "a tile fewer");
 }
+
+#[test]
+fn a_faces_fitted_model_is_carried_into_the_next_rung_from_the_same_root() {
+    // Rung 0 cut in the run's first world and its faces fitted round the foot (as smooth faces: a flat chart's are
+    // exact, its model its whole surface), kept (FaceModels::keep()), then rung 0 cut again in the run's other world
+    // and given them (carry()): each face from the same root has the fitted model, its map units scaled into the new
+    // world, the same model a fit there makes; and fitted() at the same place takes it as it is, its stray the same
+    // scaled. (The floor cuts a level's rung again as the drone moves on, and fitted its faces from the start: 4 to
+    // 16 ms of the Mac's tick every loop of the smooth Darb torus, 20 December 2026)
+    let map = sub_map("darb_torus");
+    let chart = Chart::Flat(&map.chart);
+    let of = map_of(&map, &chart);
+    let run = read("levels.json")["runs"].as_array().unwrap().iter().find(|run| run["map"] == "darb_torus").unwrap().clone();
+    let texts: Vec<&str> = run["worlds"].as_array().unwrap().iter().map(|t| t.as_str().unwrap()).collect();
+    let worlds: Vec<(i64, World)> = texts.iter().map(|text| World::from_text(text, map.rho, 2, &map.mesh).unwrap()).collect();
+    let ask = run["ops"].as_array().unwrap().iter().find(|op| op["op"] == "tiles").unwrap();
+    let (foot, window) = (point(&ask["center"]), float(&ask["window"]).max(10.0));
+    let (reach, place_round) = (2.0, [[0.0, 0.0], [1.5, -0.5], [-2.0, 1.0]]);
+    let here = Here { text: texts[0], world: &worlds[0].1, levels: worlds[0].0 };
+    let below_here = below(&map.mesh, &chart, &map.search, here.world, foot, None).unwrap();
+    let mut first = sub_ground::cut_rung(&of, &here, &below_here, None, 0, window, foot).unwrap();
+    let mut fitted_at = std::collections::HashMap::new();
+    for face in &mut first.faces {
+        face.exact = false;
+        let at = sub_ground::from_root(face, foot);
+        let stray = sub_ground::fitted(&of, &first.level, face, at, reach, f64::INFINITY, None).unwrap();
+        if face.fit.is_some() {
+            fitted_at.insert(face.face, (at, stray, face.clone()));
+        }
+    }
+    assert!(fitted_at.len() >= 3, "only {} faces fitted", fitted_at.len());
+    let mut models = sub_ground::FaceModels::default();
+    models.keep(&first);
+    // The run's other world, the foot there
+    let (other_levels, other) = &worlds[1];
+    let there = Here { text: texts[1], world: other, levels: *other_levels };
+    let (offset, scale) = other.place_of(&chart, here.world, 2, *other_levels, here.levels).unwrap();
+    let moved: [f64; 3] = std::array::from_fn(|k| offset[k] + scale * foot[k]);
+    let below_there = below(&map.mesh, &chart, &map.search, there.world, moved, None).unwrap();
+    let mut next = sub_ground::cut_rung(&of, &there, &below_there, None, 0, scale * window, moved).unwrap();
+    for face in &mut next.faces {
+        face.exact = false;
+    }
+    let fresh = next.clone();
+    let carried = models.carry(&mut next);
+    assert!(carried >= 3, "only {carried} faces' models carried of {}", fitted_at.len());
+    let r = next.level.scale / first.level.scale;
+    assert!((r / scale - 1.0).abs() < 1e-9, "the levels' units {r} apart, the worlds' {scale}");
+    let close = |a: [f64; 3], b: [f64; 3], size: f64| (0..3).all(|k| (a[k] - b[k]).abs() <= 1e-9 * size);
+    let mut checked = 0;
+    for (face, unfitted) in next.faces.iter_mut().zip(&fresh.faces) {
+        let Some((at, stray, before)) = fitted_at.get(&face.face) else { continue };
+        let Some(fit) = face.fit else { continue };
+        // The model the fitted one, scaled
+        assert_eq!((face.about, fit.about, fit.reach), (before.about, before.fit.unwrap().about, before.fit.unwrap().reach), "face {}", face.face);
+        let size = r * (0..3).map(|k| before.frame[0][k].abs() + before.frame[1][k].abs()).sum::<f64>();
+        for p in place_round {
+            let p = [at[0] + p[0], at[1] + p[1]];
+            assert!(close(face.surface_at(p), before.surface_at(p).map(|x| r * x), size), "face {}: the model at {p:?}", face.face);
+        }
+        // ... the same model a fit makes there
+        let mut own = unfitted.clone();
+        sub_ground::fitted(&of, &next.level, &mut own, *at, reach, f64::INFINITY, None).unwrap();
+        for p in place_round {
+            let p = [at[0] + p[0], at[1] + p[1]];
+            assert!(close(face.surface_at(p), own.surface_at(p), size), "face {}: carried and fitted at {p:?}", face.face);
+        }
+        // ... and taken as it is at the same place, its stray the same scaled
+        let again = sub_ground::fitted(&of, &next.level, face, *at, reach, f64::INFINITY, None).unwrap();
+        assert_eq!(face.fit.unwrap().about, fit.about, "face {}: fitted again", face.face);
+        assert!((again - r * stray).abs() <= 1e-9 * r * stray.max(1e-300) + 1e-300, "face {}: stray {again} against {}", face.face, r * stray);
+        checked += 1;
+    }
+    println!("{} faces fitted, {carried} carried into the other world's rung, {checked} checked (scale {scale:.3e})", fitted_at.len());
+    assert_eq!(checked, carried);
+}

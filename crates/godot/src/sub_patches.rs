@@ -351,6 +351,8 @@ fn super_mesh(map: &Map, kind: usize, mirror: bool, outlined: bool, split: u32) 
 #[derive(Default)]
 pub struct SubPatches {
     rungs: BTreeMap<i64, KeptRung>,
+    /// The fitted models of the faces of rungs let go or cut again, for the next rungs' same faces (FaceModels)
+    face_models: sub_ground::FaceModels,
     /// Each level's children of its last parent rung, placed (PlacedChildren), by level
     placed_children: BTreeMap<i64, PlacedChildren>,
     cut: u64,
@@ -534,7 +536,12 @@ impl SubPatches {
             window.insert(d, w);
             finer = w + past(d);
         }
-        self.rungs.retain(|d, _| (lo..=hi).contains(d));
+        let gone: Vec<i64> = self.rungs.keys().copied().filter(|d| !(lo..=hi).contains(d)).collect();
+        for d in gone {
+            if let Some(kept_rung) = self.rungs.remove(&d) {
+                self.face_models.keep(&kept_rung.rung);
+            }
+        }
         for d in lo..=hi {
             let w = window[&d];
             let holds = self
@@ -579,12 +586,17 @@ impl SubPatches {
             // tiles of level 0, all ~28,000 of their children placed to keep ~300, 17 to 33 ms of the headset's main
             // thread a cut)
             let from_whole = here.levels < keep::FLOAT_N && parent.is_some();
-            let rung = if from_whole {
+            let mut rung = if from_whole {
                 let parent = parent.expect("a parent");
                 self.cut_from_placed(of, here, today, &parent, d, w * RUNG_SLACK, foot)?
             } else {
                 sub_ground::cut_rung(of, here, below, parent, d, w * RUNG_SLACK, foot)?
             };
+            // (its faces' models those of the rung before, or of one let go, where they're the same faces)
+            if let Some(before) = self.rungs.get(&d) {
+                self.face_models.keep(&before.rung);
+            }
+            self.face_models.carry(&mut rung);
             self.rung_cuts = (self.rung_cuts.0 + 1, self.rung_cuts.1 + began.elapsed().as_secs_f64());
             self.cut += 1;
             self.rungs.insert(d, KeptRung { rung, world: today.world.clone(), levels: today.levels, number: self.cut });

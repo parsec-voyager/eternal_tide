@@ -33,7 +33,7 @@ use std::sync::Arc;
 mod face_model;
 mod point_below;
 mod supertiles;
-pub use face_model::{face_model, fit_face, fitted, from_root, local, local_stray, pin};
+pub use face_model::{FaceModels, face_model, fit_face, fitted, from_root, local, local_stray, pin};
 pub use point_below::{BelowAt, below_at, below_seen};
 pub use supertiles::{SuperBars, descendants, super_bars, tile_middle};
 

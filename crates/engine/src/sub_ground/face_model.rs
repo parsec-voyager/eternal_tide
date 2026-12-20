@@ -330,3 +330,69 @@ fn best_curve(points: &[[f64; 2]], truth: &[V3], at: [f64; 2], base: V3, frame: 
     }
     curve.iter().flatten().all(|x| x.is_finite()).then_some(curve)
 }
+
+/// Rung faces' fitted models kept past their rungs. A level's rung is cut again as the drone flies past its slack or
+/// its window grows, and each new rung's faces were fitted from the start, though a face from the same root is the
+/// same model: fitted() takes a kept one again where its fit still reaches round the foot, as it would have on the
+/// rung before. (On the smooth Darb torus rung 0 is cut every loop as the dive's coarse level draws out to the sight,
+/// 260 to 330 faces fitted each time, 26 of the chart's points each: 4 to 16 ms of the Mac's tick, a single face's
+/// 20 ms where the chart's trees were cold, 20 December 2026.) By level and face, each with its root's place on the
+/// chart (the same root, the same level units) and its level's map units a level unit (its map units scaled into the
+/// next rung's world)
+#[derive(Debug, Default)]
+pub struct FaceModels(crate::hash::Map<(i64, i64), KeptModel>);
+
+#[derive(Debug, Clone)]
+struct KeptModel {
+    root: (f64, f64),
+    scale: f64,
+    about: [f64; 2],
+    base: V3,
+    frame: [V3; 2],
+    curve: [V3; 3],
+    bend: f64,
+    drift: f64,
+    fit: Fit,
+}
+
+impl FaceModels {
+    /// A rung's fitted faces' models kept, in place of any kept before for the same level and face
+    pub fn keep(&mut self, rung: &Rung) {
+        for face in &rung.faces {
+            let (Some(fit), Some((_, ur, vr))) = (face.fit, rung.level.roots.get(&face.face).and_then(|root| root.placed)) else { continue };
+            let model = KeptModel {
+                root: (ur, vr),
+                scale: rung.level.scale,
+                about: face.about,
+                base: face.base,
+                frame: face.frame,
+                curve: face.curve,
+                bend: face.bend,
+                drift: face.drift,
+                fit,
+            };
+            self.0.insert((rung.level.d, face.face), model);
+        }
+    }
+
+    /// A new rung's unfitted faces given the models kept for them where their roots are the same, their map units
+    /// scaled into the rung's world: how many
+    pub fn carry(&self, rung: &mut Rung) -> usize {
+        let Rung { level, faces } = rung;
+        let mut carried = 0;
+        for face in faces.iter_mut().filter(|face| !face.exact && face.fit.is_none()) {
+            let Some((_, ur, vr)) = level.roots.get(&face.face).and_then(|root| root.placed) else { continue };
+            let Some(kept) = self.0.get(&(level.d, face.face)).filter(|kept| kept.root == (ur, vr)) else { continue };
+            let r = level.scale / kept.scale;
+            if !(r.is_finite() && r > 0.0) {
+                continue;
+            }
+            let by = |p: V3| p.map(|x| r * x);
+            (face.about, face.base, face.frame, face.curve) = (kept.about, by(kept.base), kept.frame.map(by), kept.curve.map(by));
+            (face.bend, face.drift) = (r * kept.bend, r * kept.drift);
+            face.fit = Some(Fit { stray: r * kept.fit.stray, ..kept.fit });
+            carried += 1;
+        }
+        carried
+    }
+}
