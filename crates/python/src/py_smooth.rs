@@ -278,7 +278,7 @@ impl SmoothChart {
     #[pyo3(signature = (shape, child, to=None, matrix=None))]
     pub(crate) fn set_child(&self, shape: usize, child: usize, to: Option<usize>, matrix: Option<&Bound<'_, PyAny>>) -> PyResult<()> {
         let found = match (to, matrix) {
-            (Some(to), Some(matrix)) => Some((to, numbers::<f64>(matrix, "matrix", "float64")?)),
+            (Some(to), Some(matrix)) => Some((to, std::sync::Arc::new(numbers::<f64>(matrix, "matrix", "float64")?))),
             (None, None) => None,
             _ => return Err(PyValueError::new_err("a child's shape and matrix come together")),
         };

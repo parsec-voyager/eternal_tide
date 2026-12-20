@@ -1139,7 +1139,7 @@ mod smooth_chart {
                     for entry in ints(&found[1]).chunks_exact(3) {
                         matrix[entry[0] as usize * columns + entry[1] as usize] = weights[entry[2] as usize];
                     }
-                    chart.set_child(*shape, *child, Some((to, matrix))).unwrap();
+                    chart.set_child(*shape, *child, Some((to, matrix.into()))).unwrap();
                 }
             }
             Need::Limits(shape) => {

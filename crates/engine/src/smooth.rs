@@ -473,8 +473,9 @@ impl Smooth {
     }
 
     /// A shape's child: None if it can't be worked out from the node's rings, else its shape and the matrix taking
-    /// the node's points to its (the child's points' count by the node's, row by row).
-    pub fn set_child(&self, shape: usize, child: usize, found: Option<(usize, Vec<f64>)>) -> Result<(), Stop> {
+    /// the node's points to its (the child's points' count by the node's, row by row), kept as it's given: the
+    /// supplier's own, shared (Supplier::child()).
+    pub fn set_child(&self, shape: usize, child: usize, found: Option<(usize, Arc<Vec<f64>>)>) -> Result<(), Stop> {
         let mut trees = self.trees.write().unwrap();
         if shape >= trees.shapes.len() || child >= 4 {
             return bad("no such shape or child");
@@ -485,7 +486,7 @@ impl Smooth {
                 if to >= trees.shapes.len() || matrix.len() != trees.shapes[to].n * trees.shapes[shape].n {
                     return bad("a child's matrix doesn't fit the two shapes");
                 }
-                Child::Is { shape: to, matrix: Arc::new(matrix) }
+                Child::Is { shape: to, matrix }
             }
         };
         trees.shapes[shape].children[child] = entry;

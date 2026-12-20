@@ -17,6 +17,7 @@ use crate::subdivide::{LocalMesh, SchemePatch, Shape, ShapeKey, catmull_clark_pa
 use dashu::integer::IBig;
 use dashu::rational::RBig;
 use std::collections::{BTreeSet, HashMap};
+use std::sync::Arc;
 
 /// A node of a face's exact tree: the faces round it as a mesh of their own, and its face there
 type Node = (LocalMesh<IBig>, usize);
@@ -42,10 +43,18 @@ pub struct Supplier {
     pub controls: Vec<Option<Vec<usize>>>,
     nodes: HashMap<(usize, Vec<u8>), Node>,
     splits: HashMap<(usize, Vec<u8>), Split>,
+    /// The nodes and splits kept before the last time there were too many (Supplier::turn()): what's found here goes
+    /// back among today's, the rest goes at the next turn
+    old_nodes: HashMap<(usize, Vec<u8>), Node>,
+    old_splits: HashMap<(usize, Vec<u8>), Split>,
+    /// How many nodes are kept before a turn (EXACT_NODES_KEPT)
+    exact_kept: usize,
     /// The shapes given to the chart, as it numbers them, each with its children once worked out
     shapes: Vec<Shape>,
     shape_ids: HashMap<ShapeKey, usize>,
-    children: HashMap<usize, Vec<Option<(ShapeKey, Vec<Vec<f64>>)>>>,
+    /// (each child's matrix row after row, the one the chart is given: it was copied for the chart, and kept here
+    /// row by row as well, some 150 MB of the smooth Darb torus's 300 by its 5,101 shapes, 20 December 2026)
+    children: HashMap<usize, Vec<Option<(ShapeKey, Arc<Vec<f64>>)>>>,
 }
 
 /// A float's value as a whole number over a power of two: (the number, the power's exponent)
@@ -122,6 +131,9 @@ impl Supplier {
             controls: Vec::new(),
             nodes: HashMap::new(),
             splits: HashMap::new(),
+            old_nodes: HashMap::new(),
+            old_splits: HashMap::new(),
+            exact_kept: EXACT_NODES_KEPT,
             shapes: Vec::new(),
             shape_ids: HashMap::new(),
             children: HashMap::new(),
@@ -217,13 +229,14 @@ impl Supplier {
     }
 
     /// A shape's child: its shape's number and its matrix (row after row), or None if it can't be worked out
-    pub fn child(&mut self, shape: usize, child: usize, chart: Option<&Smooth>) -> Result<Option<(usize, Vec<f64>)>, Stop> {
+    pub fn child(&mut self, shape: usize, child: usize, chart: Option<&Smooth>) -> Result<Option<(usize, Arc<Vec<f64>>)>, Stop> {
         if !self.children.contains_key(&shape) {
             let found = self.shapes.get(shape).ok_or_else(|| Stop::Bad("a shape the supplier hasn't".into()))?.children();
+            let found = found.into_iter().map(|c| c.map(|(key, rows)| (key, Arc::new(rows.into_iter().flatten().collect())))).collect();
             self.children.insert(shape, found);
         }
         let Some((key, matrix)) = self.children[&shape].get(child).cloned().flatten() else { return Ok(None) };
-        Ok(Some((self.shape_number(key, chart)?, matrix.into_iter().flatten().collect())))
+        Ok(Some((self.shape_number(key, chart)?, matrix)))
     }
 
     /// A shape's corners' limit masks, row after row
@@ -267,6 +280,11 @@ impl Supplier {
     /// The node of irregular face f's exact tree down path: the faces round it as a mesh, and its face there
     fn node(&mut self, f: usize, path: &[u8]) -> Result<&Node, Stop> {
         let key = (f, path.to_vec());
+        if !self.nodes.contains_key(&key)
+            && let Some(kept) = self.old_nodes.remove(&key)
+        {
+            self.nodes.insert(key.clone(), kept);
+        }
         if !self.nodes.contains_key(&key) {
             let found = match path.split_last() {
                 None => {
@@ -278,7 +296,8 @@ impl Supplier {
                     // The parent's split, kept for its other children
                     let above_key = (f, above.to_vec());
                     if !self.splits.contains_key(&above_key) {
-                        self.splits.insert(above_key.clone(), mesh.subdivide());
+                        let split = self.old_splits.remove(&above_key).unwrap_or_else(|| mesh.subdivide());
+                        self.splits.insert(above_key.clone(), split);
                     }
                     let (finer, children) = &self.splits[&above_key];
                     let child = children[t]
@@ -301,6 +320,7 @@ impl Supplier {
         let border = self.border();
         let sides = self.loops[f].len();
         let regular = if sides == 4 { 4 } else { 6 };
+        self.turn();
         let (mesh, t) = self.node(f, path)?.clone();
         if let Some(control) = mesh.control(t) {
             let points: Vec<&Vec<IBig>> = control.iter().map(|x| &mesh.points[x]).collect();
@@ -315,9 +335,23 @@ impl Supplier {
 
     /// The limit point of corner k of the node down face f's path, exactly
     pub fn corner(&mut self, f: usize, path: &[u8], k: usize) -> Result<[RBig; 3], Stop> {
+        self.turn();
         let (mesh, t) = self.node(f, path)?;
         let x = *mesh.loops[*t].get(k).ok_or_else(|| Stop::Bad("a corner a face hasn't".into()))?;
         Ok(three(mesh.limit(x)))
+    }
+
+    /// With more nodes of the exact trees than are kept, today's become the old ones and the old ones are let go:
+    /// they were never let go, and a flight over the smooth Darb torus kept some 23 MB more of them a minute (the
+    /// Mac's replays of the headset's soak of 20 December 2026: 120 MB at its 30th second, 225 MB at its 290th; the
+    /// headset's lowest rose 13 MB a minute), each a mesh of whole numbers that grow a bit a level down. A node let
+    /// go is worked out again from the nearest one kept above it, as it was the first time: in that replay 836 of
+    /// 8,336 nodes were worked out again, the nodes' work 1,860 ms in all against 1,852 with every one kept.
+    fn turn(&mut self) {
+        if self.nodes.len() > self.exact_kept {
+            self.old_nodes = std::mem::take(&mut self.nodes);
+            self.old_splits = std::mem::take(&mut self.splits);
+        }
     }
 
     /// What the chart's trees asked for, given
@@ -469,6 +503,11 @@ impl Supplier {
     }
 }
 
+/// How many nodes of the faces' exact trees are kept before those not used since the last time there were as many
+/// are let go (Supplier::turn()): some 30 MB of them, each with its split. A flight asks for new ones nearly every
+/// time (the chart keeps its answers, and asks for those further down): 7,736 in 300 s of the headset's soak of 20
+/// December 2026 replayed on the Mac, 500 a time for every 500 asked.
+const EXACT_NODES_KEPT: usize = 1024;
 /// How many levels of a face's exact tree are given ahead of the node a walk asked for, at least
 const AHEAD_LEAST: usize = 4;
 /// How many levels of shapes below the roots' are given ahead at most: past the deepest a float walk goes (60)
@@ -606,4 +645,51 @@ impl Supplier {
 fn three(point: Vec<RBig>) -> [RBig; 3] {
     let mut point = point.into_iter();
     [point.next().unwrap_or(RBig::ZERO), point.next().unwrap_or(RBig::ZERO), point.next().unwrap_or(RBig::ZERO)]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The exact trees' nodes kept are bounded (they were all kept, a flight's whole, Supplier::turn()), and a node let
+    /// go and worked out again gives what it gave the first time, to the bit: a cube (every corner of three faces, an
+    /// extraordinary one, every face irregular), each face's chains toward each corner 24 levels down, asked of a
+    /// supplier that keeps them all and of one that keeps 64, and asked again from the top after the turns.
+    #[test]
+    fn exact_nodes_kept_are_bounded_and_answer_the_same_once_worked_out_again() {
+        let mut positions = Vec::new();
+        for x in [-1.0, 1.0] {
+            for y in [-1.0, 1.0] {
+                for z in [-1.0, 1.0] {
+                    positions.push([x, y, z]);
+                }
+            }
+        }
+        let loops = vec![vec![0, 1, 3, 2], vec![4, 6, 7, 5], vec![0, 4, 5, 1], vec![2, 3, 7, 6], vec![0, 2, 6, 4], vec![1, 5, 7, 3]];
+        let mut all = Supplier::new(positions.clone(), loops.clone()).unwrap();
+        all.exact_kept = usize::MAX;
+        let mut few = Supplier::new(positions, loops).unwrap();
+        few.exact_kept = 64;
+        let mut questions = Vec::new();
+        for f in 0..6 {
+            for c in 0..4u8 {
+                for depth in 0..24 {
+                    questions.push((f, vec![c; depth]));
+                }
+            }
+        }
+        // (and again from the top: by then the first ones were let go)
+        let again: Vec<_> = questions.iter().step_by(7).cloned().collect();
+        let mut most = 0;
+        for (f, path) in questions.iter().chain(&again) {
+            let want = (all.at_node(*f, path).unwrap(), all.corner(*f, path, 0).unwrap(), all.corner(*f, path, 2).unwrap());
+            let got = (few.at_node(*f, path).unwrap(), few.corner(*f, path, 0).unwrap(), few.corner(*f, path, 2).unwrap());
+            assert_eq!(got, want, "face {f} down {path:?}");
+            most = most.max(few.nodes.len() + few.old_nodes.len()).max(few.splits.len() + few.old_splits.len());
+        }
+        // (a call adds at most its path's nodes past the kept ones, one a level and the root)
+        assert!(most <= 2 * (64 + 25), "{most} nodes or splits kept");
+        assert!(all.nodes.len() > 4 * 64, "the cube's chains ({}) are too few to turn the trees over", all.nodes.len());
+        eprintln!("exact nodes: all {}, kept at most {most} of them", all.nodes.len());
+    }
 }
