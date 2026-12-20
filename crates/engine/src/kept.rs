@@ -35,6 +35,10 @@ use std::sync::{Arc, OnceLock};
 /// split, so the tiles near the drone get further from it in their own units, by the loop factor a level)
 pub const COEF_LIMIT: i64 = 1 << 40;
 
+/// What a tile is in any world, from any roots: its face, its place in the ring (its root's plus its own from it), its
+/// kind, turn and mirroring (Kept::identity_of())
+pub type Identity = (i64, Element, i8, i8, bool);
+
 /// A level's tiles near where the drone was: level `d` of the world `world` (its text), round `center` out to
 /// `window` (that world's map units; 0 until [`crate::keep::keep_near`] says how far the tiles kept cover), a level
 /// unit `scale` map units. A clone is a level of its own (a build trims and re-roots what it's given) that shares
@@ -421,17 +425,18 @@ impl Kept {
     /// The level's tiles as they are in any world, from any roots: each one's face, place in the ring (its root's plus
     /// its own from it), kind, turn and mirroring, sorted. Two levels with the same are the same tiles, however they
     /// were cut (a rung cut again from the faces at every loop is the same 270 tiles near the top: sub_patches.rs)
-    pub fn identity(&self, rule: &Rule) -> Vec<(i64, Element, i8, i8, bool)> {
-        let t = &self.tiles;
-        let mut out: Vec<(i64, Element, i8, i8, bool)> = (0..t.face.len())
-            .filter_map(|r| {
-                let root = self.roots.get(&t.face[r])?;
-                let coef: Element = std::array::from_fn(|k| IBig::from(t.coef[4 * r + k]));
-                Some((t.face[r], rule.ring.add(&root.tau, &coef), t.kind[r], t.rot[r], t.mirror[r]))
-            })
-            .collect();
+    pub fn identity(&self, rule: &Rule) -> Vec<Identity> {
+        let mut out: Vec<Identity> = (0..self.tiles.len()).filter_map(|r| self.identity_of(rule, r)).collect();
         out.sort_unstable();
         out
+    }
+
+    /// What tile r is, in any world (None if its face has no root here)
+    pub fn identity_of(&self, rule: &Rule, r: usize) -> Option<Identity> {
+        let t = &self.tiles;
+        let root = self.roots.get(&t.face[r])?;
+        let coef: Element = std::array::from_fn(|k| IBig::from(t.coef[4 * r + k]));
+        Some((t.face[r], rule.ring.add(&root.tau, &coef), t.kind[r], t.rot[r], t.mirror[r]))
     }
 
     /// Whether the two levels are the same tiles (one a copy of the other, or the other's in another world, neither

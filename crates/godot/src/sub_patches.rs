@@ -53,7 +53,7 @@ use godot::classes::multi_mesh::TransformFormat;
 use godot::classes::image::Format;
 use godot::classes::{ArrayMesh, Image, ImageTexture, MeshInstance3D, MultiMesh, MultiMeshInstance3D, Node3D, Shader, ShaderMaterial};
 use godot::prelude::*;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
 
 /// A level is supertiles when the sight is at least this many of its tiles' radii, and cut near the foot when it's
@@ -213,6 +213,19 @@ struct PlacedChildren {
     levels: i64,
 }
 
+/// The most sets of a level's children held (PlacedChildren), the last and those before it a new set takes the same
+/// tiles' rings and children's places from (sub_ground::Children::of()'s `before`): near the top of the smooth Darb
+/// torus, a new parent set's tiles were 0 to 3% in the set just before, 46 to 48% in the last four, 53 to 62% in any
+/// set before (levels 1 and 2, the soak's flight replayed on the Mac, 20 December 2026)
+const HELD_SETS: usize = 4;
+
+impl PlacedChildren {
+    /// These children, with the map their world's is at in today's (placed_in()), if today places their world
+    fn in_today(&self, today: &Today) -> Option<(&sub_ground::Children, V3, f64)> {
+        placed_in(today, &self.world, self.levels).map(|(offset, scale)| (&self.children, offset, scale))
+    }
+}
+
 /// A batch: its level, its mesh (a supertile's kind, mirroring, outlined or the cores alone, and split), and whether its
 /// faces are cut at their sides (its material's shader throws fragments away past them: one that can throw any away
 /// keeps the GPU from dropping what's hidden before shading it, and a face's tiles cut at its sides are few; drawn so
@@ -353,8 +366,9 @@ pub struct SubPatches {
     rungs: BTreeMap<i64, KeptRung>,
     /// The fitted models of the faces of rungs let go or cut again, for the next rungs' same faces (FaceModels)
     face_models: sub_ground::FaceModels,
-    /// Each level's children of its last parent rung, placed (PlacedChildren), by level
-    placed_children: BTreeMap<i64, PlacedChildren>,
+    /// Each level's children of its last parent rung, placed (PlacedChildren), and of the rungs before it most of whose
+    /// rings weren't carried from the rung above, HELD_SETS in all, newest first, by level
+    placed_children: BTreeMap<i64, VecDeque<PlacedChildren>>,
     cut: u64,
     /// The supertiles' meshes by kind, mirroring, outlined (or the cores alone) and split
     meshes: crate::meshes::Meshes<SuperKey>,
@@ -617,9 +631,11 @@ impl SubPatches {
         // parents was cut ten times a second, the drone flying past its slack each time, and what they are, worked out
         // every cut, with their children copied into each new world, was 3 to 13 ms of each cut on the Mac, 20 December
         // 2026)
-        let kept = self.placed_children.remove(&d).filter(|kept| {
+        let held = self.placed_children.entry(d).or_default();
+        let same = held.front().is_some_and(|kept| {
             kept.children.same_parent(parent) || (kept.children.parents() == parent.tiles.len() && kept.children.parent_identity(of.rule) == parent.identity(of.rule))
         });
+        let kept = if same { held.pop_front() } else { None };
         let children = match kept.and_then(|kept| placed_in(today, &kept.world, kept.levels).map(|moved| (kept, moved))) {
             Some((kept, _)) if Arc::ptr_eq(&kept.world, today.world) => {
                 self.rung_reused += 1;
@@ -631,14 +647,21 @@ impl SubPatches {
                 kept.children.rebased(of.rule, &within, offset, scale)
             }
             None => {
-                // (the rung above's children, if they cut the parent: its tiles' rings carried down from theirs)
-                let above = self.placed_children.get(&(d - 1)).and_then(|above| placed_in(today, &above.world, above.levels).map(|(offset, scale)| (&above.children, offset, scale)));
-                sub_ground::Children::of(of, here, parent, above)?
+                // (the rung above's children, if they cut the parent: its tiles' rings carried down from theirs; else
+                // the same tiles' from the sets held at this level)
+                let above = self.placed_children.get(&(d - 1)).and_then(VecDeque::front).and_then(|held| held.in_today(today));
+                let before: Vec<_> = self.placed_children.get(&d).into_iter().flatten().filter_map(|held| held.in_today(today)).collect();
+                sub_ground::Children::of(of, here, parent, above, &before)?
             }
         };
         let mut placed = PlacedChildren { children, world: today.world.clone(), levels: today.levels };
         let rung = placed.children.cut(of, here, parent, window, foot)?;
-        self.placed_children.insert(d, placed);
+        // (a set most of whose rings came from the rung above is held no longer: a new one takes them from there too,
+        // and asks the sets before only where it can't: Children::of())
+        let held = self.placed_children.entry(d).or_default();
+        held.retain(|older| 2 * older.children.ring_counts()[0] < older.children.parents());
+        held.push_front(placed);
+        held.truncate(HELD_SETS);
         Ok(rung)
     }
 

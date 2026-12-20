@@ -18,7 +18,7 @@ use crate::below::Below;
 use crate::chart::{Chart, V3};
 use crate::ground::{Cutter, Near};
 use crate::keep;
-use crate::kept::{In, Kept, places};
+use crate::kept::{Identity, In, Kept, places};
 use crate::level::{self, BadTiles, Child, Tiles, children, children_listed};
 use crate::levels::{self, Here, cut_levels};
 use crate::motif::LevelBars;
@@ -224,6 +224,14 @@ pub struct Children {
     rings: Vec<keep::Ring>,
     listed: Vec<bool>,
     all: usize,
+    /// How many of the rings were carried from the rung above, taken from an earlier set and placed; where an earlier
+    /// set of this level had the same parent tile, its children's places there (by slot; None where not placed), moved
+    /// into today's world, taken as they're listed (Children::of()'s `before`), and how many have been; and the parent
+    /// tiles by what they are (Kept::identity_of()), worked out the first time a later set asks
+    ring_counts: [usize; 3],
+    waiting: Vec<Option<Box<[Option<V3>]>>>,
+    taken: usize,
+    ids: std::sync::OnceLock<crate::hash::Map<Identity, usize>>,
     /// A child's place from the root in its parent's units: its own (its level's units) times this (1 / LAMBDA, a turn
     /// and a scale)
     up: [[f64; 2]; 2],
@@ -252,9 +260,16 @@ pub struct Children {
 impl Children {
     /// `parent`'s children (today's), none listed yet, and each parent tile's ring: carried down from its own parent's
     /// where that's trusted, if `above` is the children `parent` was cut from (its last cut, with the map their world's
-    /// is at in today's: `offset` and `scale`), else placed (at a dive's first cuts of its deep levels, 18,000 parents'
-    /// rings placed were 24 ms of the Mac's frame: the smooth Darb torus, 20 December 2026)
-    pub fn of(map: &levels::Map, here: &Here, parent: &Kept, above: Option<(&Children, V3, f64)>) -> Result<Children, Stop> {
+    /// is at in today's: `offset` and `scale`), else the same tile's from the earliest of the sets `before` (this
+    /// level's children of other parent tiles, newest first, each with its offset and scale) that has it, with its
+    /// children's places there, else placed. At a dive's first cuts of its deep levels, 18,000 parents' rings placed
+    /// were 24 ms of the Mac's frame; near the top, level 0's rings are no quadratic to carry and rung 0 isn't cut from
+    /// a rung above, so levels 1 and 2 placed every ring of each new set (240 to 590, 10 to 18 ms) and level 1 every
+    /// child listed (~18,000) though half their tiles and more were in one of the last four sets (the smooth Darb
+    /// torus, 20 December 2026). A set taken from is the same tiles moved, as a set kept whole is (rebased()). The sets
+    /// before are asked only where the rung above carries fewer than half the rings: a ring is 9 points placed, and a
+    /// tile's identity a few sums of big numbers, so where the rest are few, what they are costs about what it saves.
+    pub fn of(map: &levels::Map, here: &Here, parent: &Kept, above: Option<(&Children, V3, f64)>, before: &[(&Children, V3, f64)]) -> Result<Children, Stop> {
         let world = keep::World::of(here.world, map.chart, here.levels)?;
         let rule = map.rule;
         // (what a tile's children cover lies within its radius and the rule's pad of its middle)
@@ -289,7 +304,39 @@ impl Children {
                 }
             }
         }
+        let carried = rings.iter().filter(|ring| ring.is_some()).count();
+        let mut waiting: Vec<Option<Box<[Option<V3>]>>> = vec![None; parent.tiles.len()];
+        if !before.is_empty() && 2 * carried < rings.len() {
+            // (each set's parent tiles taken from, and the tile each is here)
+            let mut from: Vec<Vec<(usize, usize)>> = vec![Vec::new(); before.len()];
+            for t in 0..rings.len() {
+                if rings[t].is_some() {
+                    continue;
+                }
+                let Some(id) = parent.identity_of(rule, t) else { continue };
+                if let Some((b, u)) = before.iter().enumerate().find_map(|(b, (older, ..))| older.ids(rule).get(&id).map(|&u| (b, u))) {
+                    let (older, offset, scale) = before[b];
+                    rings[t] = Some(older.rings[u].moved(offset, scale));
+                    from[b].push((u, t));
+                }
+            }
+            for (&(older, offset, scale), from) in before.iter().zip(from).filter(|(_, from)| !from.is_empty()) {
+                let mut to = vec![usize::MAX; older.parents()];
+                for (u, t) in from {
+                    to[u] = t;
+                }
+                for (c, &(kind, slot, u)) in older.order.iter().enumerate() {
+                    if to[u] == usize::MAX || !older.placed[c] {
+                        continue;
+                    }
+                    let p = older.places[c];
+                    let slots = waiting[to[u]].get_or_insert_with(|| vec![None; rule.child_kind[kind].len()].into_boxed_slice());
+                    slots[slot] = Some([0, 1, 2].map(|a| offset[a] + scale * p[a]));
+                }
+            }
+        }
         let placing: Vec<usize> = (0..rings.len()).filter(|&t| rings[t].is_none()).collect();
+        let ring_counts = [carried, rings.len() - carried - placing.len(), placing.len()];
         if !placing.is_empty() {
             let mut some = parent.clone();
             some.take(&placing).map_err(|error| Stop::Bad(error.0))?;
@@ -306,6 +353,10 @@ impl Children {
             rings: rings.into_iter().map(|ring| ring.expect("every ring carried or placed")).collect(),
             listed: vec![false; parent.tiles.len()],
             all: parent.tiles.kind.iter().map(|&k| rule.child_kind.get(k as usize).map_or(0, Vec::len)).sum(),
+            ring_counts,
+            waiting,
+            taken: 0,
+            ids: std::sync::OnceLock::new(),
             up: [[x / size, y / size], [-y / size, x / size]],
             level: parent.below_empty(rule, &here.within(), parent.center),
             tiles: Tiles::default(),
@@ -348,7 +399,24 @@ impl Children {
         }
         self.reaches.iter_mut().for_each(|reach| *reach *= scale);
         self.places.iter_mut().for_each(moved);
+        self.waiting.iter_mut().flatten().for_each(|slots| slots.iter_mut().flatten().for_each(moved));
         self
+    }
+
+    /// The parent tiles by what they are, to their rows
+    fn ids(&self, rule: &Rule) -> &crate::hash::Map<Identity, usize> {
+        self.ids.get_or_init(|| (0..self.parent.tiles.len()).filter_map(|u| self.parent.identity_of(rule, u).map(|id| (id, u))).collect())
+    }
+
+    /// How many of the parent tiles' rings were carried from the rung above, taken from an earlier set and placed
+    /// (Children::of())
+    pub fn ring_counts(&self) -> [usize; 3] {
+        self.ring_counts
+    }
+
+    /// How many children's places were taken from an earlier set's (Children::of()'s `before`)
+    pub fn taken(&self) -> usize {
+        self.taken
     }
 
     /// Whether `parent` is these children's parent tiles themselves: a copy of the level they're of, or it in another
@@ -473,10 +541,10 @@ impl Children {
             let (face, kind, rot, mirror, place) = child;
             new.push(face, kind, rot, mirror, place);
             order.push(at);
-            of.push(t);
+            of.push((t, slot));
         })
         .map_err(|error| Stop::Bad(error.0))?;
-        for (c, &t) in of.iter().enumerate() {
+        for (c, &(t, _)) in of.iter().enumerate() {
             let ring = &self.rings[t];
             let (guess, reach) = if ring.trusted() {
                 let f = self.off_parent(rule, &new, c, t);
@@ -491,10 +559,18 @@ impl Children {
         self.placed.resize(all, false);
         self.places.resize(all, [f64::NAN; 3]);
         self.tiles.append(new);
+        // (those an earlier set of the same parent tiles placed, placed)
+        for (c, &(t, slot)) in (first..all).zip(&of) {
+            if let Some(at) = self.waiting[t].as_ref().and_then(|slots| slots[slot]) {
+                (self.places[c], self.placed[c]) = (at, true);
+                self.taken += 1;
+            }
+        }
         for &t in rows {
             self.listed[t] = true;
+            self.waiting[t] = None;
         }
-        let unguessed: Vec<usize> = (first..all).filter(|&c| self.guesses[c].1.is_nan()).collect();
+        let unguessed: Vec<usize> = (first..all).filter(|&c| !self.placed[c] && self.guesses[c].1.is_nan()).collect();
         self.place(map, world, &unguessed, window, foot)
     }
 
