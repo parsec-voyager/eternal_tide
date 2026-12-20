@@ -319,9 +319,10 @@ Done (b97f548): a rung's faces take the fitted models of the same faces from the
 by level, face and root). The same replay with it on and off: face fits 192 to 78 ms in all, ticks with over 1.5 ms of
 them 47 to 14, floor ticks over 2 ms 628 to 483 ms in all.
 Left, in the order worth doing: the headset's soak with these (the dives' 22 to 27 ms on the Mac may be 40 to 75 ms
-there); the process's memory: in that replay the Godot process holds 1.3 to 2.3 GB on the Mac (Godot counts
-131 MB its own: the rest is mostly the engine's), and round the dive's bottom it swings by up to a gigabyte within
-seconds (2.25 to 0.95 to 2.26 GB in three). On the 8 GB Mac with 2.4 GB of swap in use, whatever allocates then
+there); the process's memory: in that replay the Godot process's footprint is 1.9 GB 14 s in and 2.8 GB 27 s in,
+4.2 GB at its peak (`vmmap --summary`): nearly all malloc's (0.5 to 0.8 GB of it swapped out, 0.8 GB let go but held),
+the GPU's some 0.2 GB, Godot's own count 131 MB, so the rest is the engine's heap; its resident share swings by up to a
+gigabyte within seconds round the dive's bottom (2.25 to 0.95 to 2.26 GB in three). On the 8 GB Mac with 2.4 GB of swap in use, whatever allocates then
 stalls: a supertile placing of 44 to 80 ms 25 s into the replay (13 of the night's 23 replays, the code's before the
 night's changes too) was all a per-frame copy of the rung's faces (2696e2a reads them in place); without it the stall
 lands in the surface part (32 to 89 ms) or in 85 to 144 ms frames with little script time. What holds 1.5 GB and
