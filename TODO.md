@@ -349,15 +349,40 @@ same to the bit. Pictures built against build-free at 8 moments in those levels 
 16 dives each way, 0 over 2% (small pops 16 against 12, the same pops, 0 to 6 a dive either way). Tried and dropped:
 a carried ring too loose to bound its children well (level 5's, carried twice: its children's reach 16 times their
 own) placed again: 0.2 ms more a cut on average, and a 29 ms cut where there was none.
-Left, in the order worth doing: level 1 at each loop's top (6 to 9 ms on the Mac: rung 0's rings, a mesh face each,
-are no quadratic, so all ~20,000 listed children are placed to keep ~250; its children kept by parent tile across
-loops, 1,780 of 2,813 parents seen before in that flight); rung 0's cut near n 13 itself (2 to 12 ms: cut from
-scratch, the faces, where the rung before is a level-0 rung of fewer tiles that could be grown); the n 16 recuts
-(the drone outruns the rung's slack ten times a second; level 5 is now ~4,000 tiles, not 24,500: to measure again;
-a rung cut ahead of the drone along its flight would hold twice as long); the builds' working memory (the bars'
-corners as float32 or sized ahead, a worker's vectors kept for its next build) and the drawing's 4 million triangles
-in that swing, the 8 GB Mac's more than the headset's. Seen once: the 3D frames' part 83 ms in one replay (27 s in),
-not in the 22 others.
+The headset's soak with it (20 December, 31 degrees at the start, against that morning's): the rung cuts' most in a
+second's worst frame 43 to 31 ms, seconds with over 20 ms of them 51 to 50. SOAK FAIL by the yoyo's 8 frames over 60
+ms, none of them rung cuts: 7 in one round at n 12 the GPU's (drawing 109 ms, the GPU 119; the frames' pieces 22,772
+of 63,856 wanted, reach x0.39: no other soak drew more than 15,186), 1 the headset's wait for the display (scripts 1
+ms). Two frames of 54 and 56 ms on the smooth chart's supplier (`below` in the map's tick): one waiting 37 ms for its
+lock behind another thread's give ahead, one giving ahead 40 ms itself (`Map::asked()`).
+That soak's flight replayed on the Mac, each part of a slow rung cut timed: over 300 s the cuts over 5 ms were level
+1's (228 ms: 96 its new sets' rings, 132 placing children), level 2's (190: 125 rings), rung 0's (124), little else.
+Level 1 is cut from rung 0's plain cut, so no rung above carries its rings, and level 2's rung above is level 0's,
+whose rings are no quadratic: both placed every ring of each new set, and level 1 every child it listed. No new set
+was a set seen before, but its tiles were: 0 to 3% in the set just before, 46 to 48% in the last four, 53 to 62% in
+any. Tried and not it: cut_levels()' parent trim (to the window and 4 parent pads) for the children's cut too: the
+parents listed 185 to 175, the trim itself 6 to 13 ms.
+Done (e8c615a): a new set takes the rings of the tiles a held set at its level had, with their children's places,
+moved into today's world (`Children::of()`'s `before`, tiles known by `Kept::identity_of()`), asked only where the
+rung above carries fewer than half its rings; the host holds 4 sets a level, the last and those most of whose rings
+weren't carried from the rung above. The same replay timed: level 1's slow cuts 228 to 43 ms in all (the longest 35
+to 14), level 2's 190 to 39 (23 to 9). Untimed, against 10bd246: the worst frame's rung cuts 34 to 12 ms, a cut 0.82
+to 0.65 ms on average, the worst scripts frame 38 to 27 ms. Checked: the engine's test (the flat maps and the smooth
+Darb torus: in the same world the same rings and rung to the bit, no ring placed; from a set in another world, the
+same tiles), and in flight both ways, the same tiles and window in 152 of 152 cuts (54 with children taken).
+Pictures built against build-free at the same 16 moments as 10bd246's (n 1 to 18): 0.06% apart at most (0.04 then).
+The slow dives (builds 4 times slow), 16 each way back to back: 0 over 2% either way; small pops (1.0 to 1.4% of the
+picture in a frame) 24 in 11 dives against 19 in 8 for 10bd246 (30 and 16 in the runs before), more of them early in
+the dive (loops 35 to 69), where these cuts change: the tiles cut are the same both ways in flight, so likely their
+timing (the main thread's cuts shorter, the slow builds landing at other frames); to watch in the suite's dives.
+Left, in the order worth doing: rung 0's cut (each loop's top and near n 13, 2 to 14 ms: cut from scratch, the
+faces, where the rung before is a level-0 rung that could be grown or filtered); the smooth chart's supplier waits
+(a frame's question behind a build's give ahead, or giving ahead itself: the frame's questions asked apart, or a give
+ahead letting go of the lock between nodes); the n 16 recuts (the drone outruns the rung's slack ten times a second;
+level 5 is now ~4,000 tiles, not 24,500: to measure again; a rung cut ahead of the drone along its flight would hold
+twice as long); the builds' working memory (the bars' corners as float32 or sized ahead, a worker's vectors kept for
+its next build) and the drawing's 4 million triangles in that swing, the 8 GB Mac's more than the headset's. Seen
+once: the 3D frames' part 83 ms in one replay (27 s in), not in the 22 others; the GPU's 7 frames at n 12 above.
 
 ### [ ] 72 frames a second in the headset on every map
 
