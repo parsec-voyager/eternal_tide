@@ -600,8 +600,19 @@ impl SubPatches {
     fn cut_from_placed(
         &mut self, of: &levels::Map, here: &Here, today: &Today, parent: &Arc<Kept>, d: i64, window: f64, foot: V3,
     ) -> Result<Rung, Stop> {
-        let identity = parent.identity(of.rule);
-        let kept = self.placed_children.remove(&d).filter(|kept| kept.parent == identity);
+        // (the parent tiles the children were kept for are known by what they are, or, a copy of them or they moved
+        // into today's world, by being them: at a dive's bottom on the smooth Darb torus a rung of 18,000 parents was
+        // cut ten times a second, the drone flying past its slack each time, and what they are, in exact numbers, with
+        // their children copied into each new world, was 3 to 13 ms of each cut on the Mac, 20 December 2026)
+        let mut kept = self.placed_children.remove(&d);
+        let identity = match &mut kept {
+            Some(kept) if kept.children.same_parent(parent) => std::mem::take(&mut kept.parent),
+            _ => {
+                let identity = parent.identity(of.rule);
+                kept = kept.filter(|kept| kept.parent == identity);
+                identity
+            }
+        };
         let children = match kept.and_then(|kept| placed_in(today, &kept.world, kept.levels).map(|moved| (kept, moved))) {
             Some((kept, _)) if Arc::ptr_eq(&kept.world, today.world) => {
                 self.rung_reused += 1;

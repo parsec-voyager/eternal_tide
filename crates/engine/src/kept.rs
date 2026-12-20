@@ -273,7 +273,7 @@ impl Kept {
 
     /// Each tile placed at its middle, and how far what lies within `out` level units of it on its face reaches on the
     /// chart ([`keep::tile_reaches`]: where floats hold the world)
-    pub fn tile_reaches(&mut self, rule: &Rule, chart: &Chart, faces: &Faces, world: &keep::World, out: &[f64]) -> Result<Vec<(V3, f64)>, Stop> {
+    pub fn tile_reaches(&mut self, rule: &Rule, chart: &Chart, faces: &Faces, world: &keep::World, out: &[f64]) -> Result<Vec<keep::Ring>, Stop> {
         let mut level = keep::Level { d: self.d, scale: self.scale, tiles: &self.tiles, rel: &self.rel, roots: std::mem::take(&mut self.roots) };
         let found = keep::tile_reaches(rule, chart, &faces.frames, world, &mut level, out);
         self.roots = level.roots;

@@ -204,30 +204,39 @@ pub fn cut_rung(map: &levels::Map, here: &Here, below: &Below, parent: Option<Ar
 }
 
 /// A rung's children (its parent level's, d - 1), listed and placed as the cuts of level d from them need them: a
-/// parent tile's children once it can have one within a cut's window, each child once, so none far from the foot is
-/// listed or placed at all. Climbing near the top, level 1 was cut again every loop from the same 270 tiles of level
-/// 0, all ~28,000 of their children placed to keep ~300: 17 to 33 ms of the headset's main thread a cut (the user's
-/// smooth Darb torus, 15 December 2026); kept placed (the host holds these for its parent's tiles, Kept::identity(),
-/// across loops: rebased()), a dive's first cuts of its new levels still placed every child, 50 to 480 ms of the
-/// headset's frame (the soak, 19 December 2026), and every child was still listed: a level 4 rung of 38,813 tiles had
-/// 3.7 million, 1 s of the Mac's frame and 2.6 s of the headset's to list (the soak again, that night). Where floats
-/// hold the world (shallow) alone.
+/// parent tile's children once it can have one within a cut's window, each child once and placed only once its
+/// parent's ring (keep::Ring) can't rule it out of a cut's window, so none far from the foot is listed or placed at all.
+/// Climbing near the top, level 1 was cut again every loop from the same 270 tiles of level 0, all ~28,000 of their
+/// children placed to keep ~300: 17 to 33 ms of the headset's main thread a cut (the user's smooth Darb torus, 15
+/// December 2026); kept placed (the host holds these for its parent's tiles, Kept::identity(), across loops:
+/// rebased()), a dive's first cuts of its new levels still placed every child, 50 to 480 ms of the headset's frame (the
+/// soak, 19 December 2026), and every child was still listed: a level 4 rung of 38,813 tiles had 3.7 million, 1 s of
+/// the Mac's frame and 2.6 s of the headset's to list (the soak again, that night). With every child of a parent near
+/// placed, a level 2 cut placed 14,000 to keep 800 (the next night's soak followed again on the Mac). Where floats hold
+/// the world (shallow) alone.
 #[derive(Debug, Clone)]
 pub struct Children {
-    /// The parent tiles; each one's middle's place and how far what its children cover reaches from there
-    /// (keep::tile_reaches()); whether its children are listed; and how many children they have in all (a straddling
-    /// one under each of its parents)
+    /// The parent tiles; each one's middle (its level's units from its face's root) and its ring (its middle's place,
+    /// how far what its children cover reaches from there and the surface about it: keep::tile_reaches()); whether its
+    /// children are listed; and how many children they have in all (a straddling one under each of its parents)
     parent: Arc<Tiles>,
-    reaches: Vec<(V3, f64)>,
+    middles: Vec<[f64; 2]>,
+    rings: Vec<keep::Ring>,
     listed: Vec<bool>,
     all: usize,
+    /// A child's place from the root in its parent's units: its own (its level's units) times this (1 / LAMBDA, a turn
+    /// and a scale)
+    up: [[f64; 2]; 2],
     /// Their level, its tiles not given (Kept::below_empty())
     level: Kept,
     /// The children listed; each one's order in the whole listing (children_listed()'s: its parent's kind, its slot,
-    /// its parent's row; a straddling child's that of the first of its parents) and its place (map units; NaN where
-    /// its face's sides drop it)
+    /// its parent's row; a straddling child's that of the first of its parents); where its parent's ring has it and how
+    /// far off that may be (Ring::guess(), NaN where the ring can't say: placed when listed); and once placed, its place
+    /// (map units; NaN where its face's sides drop it)
     tiles: Tiles,
     order: Vec<(usize, usize, usize)>,
+    guesses: Vec<(V3, f64)>,
+    placed: Vec<bool>,
     places: Vec<V3>,
     /// Each straddling child listed, to where it is (a rule whose children straddle their parents' edges has some
     /// under two parents)
@@ -235,47 +244,65 @@ pub struct Children {
 }
 
 impl Children {
-    /// `parent`'s children (today's), none listed yet, and each parent tile's place and reach
+    /// `parent`'s children (today's), none listed yet, and each parent tile's ring
     pub fn of(map: &levels::Map, here: &Here, parent: &Kept) -> Result<Children, Stop> {
         let world = keep::World::of(here.world, map.chart, here.levels)?;
         let rule = map.rule;
         // (what a tile's children cover lies within its radius and the rule's pad of its middle)
         let out: Vec<f64> = parent.tiles.kind.iter().map(|&k| rule.radii[k as usize] + rule.pad).collect();
-        let reaches = parent.clone().tile_reaches(rule, map.chart, map.faces, &world, &out)?;
+        let rings = parent.clone().tile_reaches(rule, map.chart, map.faces, &world, &out)?;
+        let (x, y) = rule.ring.xy_float(&rule.lambda);
+        let size = x * x + y * y;
         Ok(Children {
             parent: Arc::clone(&parent.tiles),
-            reaches,
+            middles: (0..parent.tiles.len()).map(|t| keep::middle_of(rule, &parent.tiles, &parent.rel, t)).collect(),
+            rings,
             listed: vec![false; parent.tiles.len()],
             all: parent.tiles.kind.iter().map(|&k| rule.child_kind.get(k as usize).map_or(0, Vec::len)).sum(),
+            up: [[x / size, y / size], [-y / size, x / size]],
             level: parent.below_empty(rule, &here.within(), parent.center),
             tiles: Tiles::default(),
             order: Vec::new(),
+            guesses: Vec::new(),
+            placed: Vec::new(),
             places: Vec::new(),
             seen: Default::default(),
         })
     }
 
-    /// The same children, their places worked out in another world (Kept::rebased()'s `world`, `offset` and `scale`)
-    pub fn rebased(&self, rule: &Rule, world: &In, offset: V3, scale: f64) -> Children {
-        let moved = |p: &V3| [0, 1, 2].map(|a| offset[a] + scale * p[a]);
-        Children {
-            level: self.level.rebased(rule, world, offset, scale),
-            places: self.places.iter().map(moved).collect(),
-            reaches: self.reaches.iter().map(|(at, own)| (moved(at), scale * own)).collect(),
-            ..self.clone()
+    /// The same children, their places worked out in another world (Kept::rebased()'s `world`, `offset` and `scale`):
+    /// moved, not copied (at a dive's bottom the host moved some 65,000 children into a new world ten times a second)
+    pub fn rebased(mut self, rule: &Rule, world: &In, offset: V3, scale: f64) -> Children {
+        let moved = |p: &mut V3| *p = [0, 1, 2].map(|a| offset[a] + scale * p[a]);
+        self.level = self.level.rebased(rule, world, offset, scale);
+        for ring in &mut self.rings {
+            *ring = ring.moved(offset, scale);
         }
+        for (at, slack) in &mut self.guesses {
+            moved(at);
+            *slack *= scale;
+        }
+        self.places.iter_mut().for_each(moved);
+        self
+    }
+
+    /// Whether `parent` is these children's parent tiles themselves: a copy of the level they're of, or it in another
+    /// world, not trimmed or re-rooted since (Kept::same_tiles()), so the same tiles with no need to ask what they are
+    pub fn same_parent(&self, parent: &Kept) -> bool {
+        Arc::ptr_eq(&self.parent, &parent.tiles)
     }
 
     /// How many children the parent tiles have (a straddling one counted under each of its parents), and how many of
-    /// them are listed and placed
+    /// them are placed
     pub fn counts(&self) -> (usize, usize) {
-        (self.all, self.places.len())
+        (self.all, self.placed.iter().filter(|&&p| p).count())
     }
 
     /// Level d's rung cut from `parent` (these children's parent tiles, today's; this today's world's) as cut_rung()
-    /// cuts it: the children of the parent tiles that can have one within `window` of `foot` listed and placed if they
-    /// aren't (keep_near()'s own test of a child: its radius at its face's greatest stretch past the window), then cut
-    /// by their places, in the whole listing's order
+    /// cuts it: the children of the parent tiles that can have one within `window` of `foot` listed if they aren't
+    /// (keep_near()'s own test of a child, its radius at its face's greatest stretch past the window, against its
+    /// parent's ring's reach), those of them their parents' rings can't rule out by that test placed if they aren't,
+    /// then cut by their places, in the whole listing's order
     pub fn cut(&mut self, map: &levels::Map, here: &Here, parent: &Kept, window: f64, foot: V3) -> Result<Rung, Stop> {
         let world = keep::World::of(here.world, map.chart, here.levels)?;
         let rule = map.rule;
@@ -284,19 +311,26 @@ impl Children {
         let off = |p: V3| ((p[0] - foot[0]).powi(2) + (p[1] - foot[1]).powi(2) + (p[2] - foot[2]).powi(2)).sqrt();
         let child_radius = rule.radii.iter().fold(0.0f64, |a, &b| a.max(b)) * within.rho * rule.shrink_float(self.level.d, within.levels);
         // (a place that isn't a number is near: placing its children says where they are)
-        let rows: Vec<usize> = (0..self.reaches.len())
+        let rows: Vec<usize> = (0..self.rings.len())
             .filter(|&t| {
-                let (at, own) = self.reaches[t];
-                !self.listed[t] && !(off(at) - own - child_radius * frames.sigma_hi[self.parent.face[t] as usize] > window)
+                let ring = &self.rings[t];
+                !self.listed[t] && !(off(ring.at) - ring.reach - child_radius * frames.sigma_hi[self.parent.face[t] as usize] > window)
             })
             .collect();
         if !rows.is_empty() {
             self.list(map, &world, &rows, window, foot)?;
         }
         let scale = self.level.scale;
-        let mut near: Vec<usize> = (0..self.places.len())
-            .filter(|&c| off(self.places[c]) - rule.radii[self.tiles.kind[c] as usize] * scale * frames.sigma_hi[self.tiles.face[c] as usize] <= window)
+        let reach = |tiles: &Tiles, c: usize| rule.radii[tiles.kind[c] as usize] * scale * frames.sigma_hi[tiles.face[c] as usize];
+        // (a guess that isn't a number can't rule its child out)
+        let maybe: Vec<usize> = (0..self.places.len())
+            .filter(|&c| {
+                let (at, slack) = self.guesses[c];
+                !self.placed[c] && !(off(at) - reach(&self.tiles, c) - slack > window)
+            })
             .collect();
+        self.place(map, &world, &maybe, window, foot)?;
+        let mut near: Vec<usize> = (0..self.places.len()).filter(|&c| off(self.places[c]) - reach(&self.tiles, c) <= window).collect();
         near.sort_unstable_by_key(|&c| self.order[c]);
         let (mut level, given): (Kept, Vec<V3>) = if near.is_empty() {
             // (none near: the level as every child leaves it, none placed (infinitely far), so it comes out as it
@@ -315,12 +349,14 @@ impl Children {
         rung_of(map, here, level)
     }
 
-    /// The children of the parent tiles `rows` (ascending) listed, each once, and placed
+    /// The children of the parent tiles `rows` (ascending) listed, each once, with where its parent's ring has it; those
+    /// it can't, placed
     fn list(&mut self, map: &levels::Map, world: &keep::World, rows: &[usize], window: f64, foot: V3) -> Result<(), Stop> {
         let rule = map.rule;
-        let Children { parent, listed, level, tiles, order, places, seen, .. } = self;
+        let Children { parent, middles, rings, listed, up, tiles, order, guesses, placed, places, seen, .. } = self;
         let parent: &Tiles = parent;
-        let (first, mut new) = (places.len(), Tiles::default());
+        let first = places.len();
+        let (mut new, mut of) = (Tiles::default(), Vec::new());
         level::each_child(rule, parent, rows, |t, slot, child| {
             let at = (parent.kind[t] as usize, slot, t);
             if rule.straddle {
@@ -339,18 +375,42 @@ impl Children {
             let (face, kind, rot, mirror, place) = child;
             new.push(face, kind, rot, mirror, place);
             order.push(at);
+            of.push(t);
         })
         .map_err(|error| Stop::Bad(error.0))?;
-        if !new.is_empty() {
-            let mut placing = level.with_tiles(rule, new.clone());
-            let found = placing
-                .keep_near_placing(rule, map.chart, map.faces, world, &BTreeMap::new(), window, foot, None)?
-                .ok_or_else(|| Stop::Bad(format!("level {} placed deep", placing.d)))?;
-            places.extend(found);
-            tiles.append(new);
+        // (each child's middle from the root, its own level's units, as its parent's: the root is the same point)
+        for (c, &t) in of.iter().enumerate() {
+            let guess = if rings[t].trusted() {
+                let rel = crate::kept::places(rule, &new.coef[4 * c..4 * c + 4])[0];
+                let m = keep::middle_at(rule, new.kind[c], new.rot[c], new.mirror[c], rel);
+                rings[t].guess([0, 1].map(|a| up[a][0] * m[0] + up[a][1] * m[1] - middles[t][a]))
+            } else {
+                None
+            };
+            guesses.push(guess.unwrap_or(([f64::NAN; 3], f64::NAN)));
         }
+        placed.resize(first + new.len(), false);
+        places.resize(first + new.len(), [f64::NAN; 3]);
+        tiles.append(new);
         for &t in rows {
             listed[t] = true;
+        }
+        let unguessed: Vec<usize> = (first..places.len()).filter(|&c| guesses[c].1.is_nan()).collect();
+        self.place(map, world, &unguessed, window, foot)
+    }
+
+    /// The children `cs` placed
+    fn place(&mut self, map: &levels::Map, world: &keep::World, cs: &[usize], window: f64, foot: V3) -> Result<(), Stop> {
+        if cs.is_empty() {
+            return Ok(());
+        }
+        let rule = map.rule;
+        let mut placing = self.level.with_tiles(rule, self.tiles.rows(cs));
+        let found = placing
+            .keep_near_placing(rule, map.chart, map.faces, world, &BTreeMap::new(), window, foot, None)?
+            .ok_or_else(|| Stop::Bad(format!("level {} placed deep", placing.d)))?;
+        for (&c, at) in cs.iter().zip(found) {
+            (self.places[c], self.placed[c]) = (at, true);
         }
         Ok(())
     }

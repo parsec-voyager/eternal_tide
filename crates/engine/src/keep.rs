@@ -373,10 +373,15 @@ pub fn keep_near(
 }
 
 /// A tile's middle from its face's root (level units)
-fn middle_of(rule: &Rule, tiles: &Tiles, rel: &[[f64; 2]], t: usize) -> [f64; 2] {
-    let turn = rule.orient[tiles.rot[t] as usize][tiles.mirror[t] as usize];
-    let middle = rule.middles[tiles.kind[t] as usize];
-    [rel[t][0] + (turn[0][0] * middle[0] + turn[0][1] * middle[1]), rel[t][1] + (turn[1][0] * middle[0] + turn[1][1] * middle[1])]
+pub(crate) fn middle_of(rule: &Rule, tiles: &Tiles, rel: &[[f64; 2]], t: usize) -> [f64; 2] {
+    middle_at(rule, tiles.kind[t], tiles.rot[t], tiles.mirror[t], rel[t])
+}
+
+/// The middle of a tile of that kind, turn and mirroring at `rel` from its face's root (level units)
+pub(crate) fn middle_at(rule: &Rule, kind: i8, rot: i8, mirror: bool, rel: [f64; 2]) -> [f64; 2] {
+    let turn = rule.orient[rot as usize][mirror as usize];
+    let middle = rule.middles[kind as usize];
+    [rel[0] + (turn[0][0] * middle[0] + turn[0][1] * middle[1]), rel[1] + (turn[1][0] * middle[0] + turn[1][1] * middle[1])]
 }
 
 /// How many points round a tile's middle [`tile_reaches`] places, evenly round it
@@ -384,13 +389,98 @@ const RING: usize = 8;
 /// ... and how many times the farthest of them its reach is taken as: what lies between them (an eighth of a turn
 /// off a straight stretch's longest way, 8% more) and the surface's bend across the tile
 const RING_MARGIN: f64 = 1.5;
+/// How far a point within a ring may be off the ring's quadratic ([`Ring::guess`]), in times the most its points are:
+/// the most seen was 2.2 times, where the ring is a face of the mesh and its quadratic no use (rings of level 0 on the
+/// smooth Darb torus), 1.2 times elsewhere (some 500 cuts of the soak of 20 December 2026, its flight followed again)
+const RING_SLACK: f64 = 3.0;
+
+/// A tile's surroundings as the RING points round it found them ([`tile_reaches`]): its middle's place (map units), how
+/// far what lies within the ring reaches from there (RING_MARGIN times its farthest point), and the surface about the
+/// middle as the ring has it, a quadratic in level units from it (`frame`: map units a level unit along the face's
+/// ideal x and y; `curve`: xx, xy, yy, map units a level unit squared), off the ring's points by `stray` at most
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Ring {
+    pub at: V3,
+    pub reach: f64,
+    pub frame: [V3; 2],
+    pub curve: [V3; 3],
+    pub stray: f64,
+}
+
+impl Ring {
+    /// The surface (x, y) level units from the middle as the ring has it (map units)
+    pub fn surface_at(&self, d: [f64; 2]) -> V3 {
+        let ([ex, ey], [xx, xy, yy]) = (self.frame, self.curve);
+        let (x, y) = (d[0], d[1]);
+        std::array::from_fn(|k| self.at[k] + ex[k] * x + ey[k] * y + 0.5 * (xx[k] * x * x + 2.0 * xy[k] * x * y + yy[k] * y * y))
+    }
+
+    /// Where a point `d` level units from the middle is as the ring has it, and how far off that may be (map units):
+    /// RING_SLACK times the most its points are off its quadratic, while that's no more than RING_MARGIN allows the
+    /// ring itself past its farthest point (None past that: a tile across several of the mesh's faces, whose
+    /// parameters bend where they meet, is no quadratic)
+    pub fn guess(&self, d: [f64; 2]) -> Option<(V3, f64)> {
+        self.trusted().then(|| (self.surface_at(d), RING_SLACK * self.stray))
+    }
+
+    /// Whether the ring's quadratic places a point within it ([`Ring::guess`]: its stray small enough)
+    pub fn trusted(&self) -> bool {
+        RING_SLACK * self.stray <= (RING_MARGIN - 1.0) * self.reach / RING_MARGIN
+    }
+
+    /// The same in a map this one's is at `offset` and `scale` in (Kept::rebased()'s)
+    pub fn moved(&self, offset: V3, scale: f64) -> Ring {
+        let times = |v: &V3| v.map(|x| scale * x);
+        Ring {
+            at: [0, 1, 2].map(|k| offset[k] + scale * self.at[k]),
+            reach: scale * self.reach,
+            frame: self.frame.each_ref().map(times),
+            curve: self.curve.each_ref().map(times),
+            stray: scale * self.stray,
+        }
+    }
+
+    /// The ring's quadratic from its points (`ring[k]`, RING of them evenly round the middle at `radius` level units,
+    /// the first along x), each from the middle (map units): the frame from their first harmonic, the curve from their
+    /// even part's (a point and the one across from it averaged), and how far the quadratic is off them at most
+    fn fitted(at: V3, ring: &[V3; RING], radius: f64) -> Ring {
+        let angle = |k: usize| std::f64::consts::TAU * k as f64 / RING as f64;
+        let mut frame = [[0.0; 3]; 2];
+        for (k, p) in ring.iter().enumerate() {
+            let (sin, cos) = angle(k).sin_cos();
+            for a in 0..3 {
+                frame[0][a] += p[a] * cos / (0.5 * RING as f64 * radius);
+                frame[1][a] += p[a] * sin / (0.5 * RING as f64 * radius);
+            }
+        }
+        // (along x, y and the two diagonals: the even part there is half the curve times the radius squared that way)
+        let even = |k: usize| -> V3 { [0, 1, 2].map(|a| 0.5 * (ring[k][a] + ring[k + RING / 2][a])) };
+        let (e0, e1, e2, e3) = (even(0), even(RING / 8), even(RING / 4), even(3 * RING / 8));
+        let square = radius * radius;
+        let curve = [e0.map(|x| 2.0 * x / square), [0, 1, 2].map(|a| (e1[a] - e3[a]) / square), e2.map(|x| 2.0 * x / square)];
+        let far = ring.iter().map(|p| norm3(*p)).fold(0.0, f64::max);
+        let mut fit = Ring { at: [0.0; 3], reach: RING_MARGIN * far, frame, curve, stray: 0.0 };
+        fit.stray = ring
+            .iter()
+            .enumerate()
+            .map(|(k, p)| {
+                let (sin, cos) = angle(k).sin_cos();
+                let q = fit.surface_at([radius * cos, radius * sin]);
+                norm3([p[0] - q[0], p[1] - q[1], p[2] - q[2]])
+            })
+            .fold(0.0, f64::max);
+        fit.at = at;
+        fit
+    }
+}
 
 /// Each tile of a level placed at its middle (map units), and how far from there what lies within `out` level units of
-/// it on its face does on the chart: the farthest of RING points that far round it, RING_MARGIN times. Where floats
-/// hold the world (shallow). A face's stretch there, not its greatest anywhere (sigma_hi): the smooth Darb torus's
-/// faces near the foot stretch a level unit from 0.175 to 33 map units, so a bound by the greatest kept every tile
-/// of a level near the top (sub_ground's Children, the parents near the foot found before their children are placed).
-pub fn tile_reaches(rule: &Rule, chart: &Chart, frames: &Frames, world: &World, level: &mut Level, out: &[f64]) -> Result<Vec<(V3, f64)>, Stop> {
+/// it on its face does on the chart: the farthest of RING points that far round it, RING_MARGIN times, with the surface
+/// there as they have it ([`Ring`]). Where floats hold the world (shallow). A face's stretch there, not its greatest
+/// anywhere (sigma_hi): the smooth Darb torus's faces near the foot stretch a level unit from 0.175 to 33 map units, so
+/// a bound by the greatest kept every tile of a level near the top (sub_ground's Children, the parents near the foot
+/// found before their children are placed).
+pub fn tile_reaches(rule: &Rule, chart: &Chart, frames: &Frames, world: &World, level: &mut Level, out: &[f64]) -> Result<Vec<Ring>, Stop> {
     let tiles = level.tiles;
     let n = tiles.len();
     if world.n >= FLOAT_N {
@@ -420,10 +510,11 @@ pub fn tile_reaches(rule: &Rule, chart: &Chart, frames: &Frames, world: &World, 
     let places = ctx.map_points(level, &faces, &params, &ideal)?;
     Ok(places
         .chunks_exact(RING + 1)
-        .map(|ring| {
+        .zip(out)
+        .map(|(ring, &radius)| {
             let at = ring[0];
-            let far = ring[1..].iter().map(|p| norm3([p[0] - at[0], p[1] - at[1], p[2] - at[2]])).fold(0.0, f64::max);
-            (at, RING_MARGIN * far)
+            let from: [V3; RING] = std::array::from_fn(|k| [0, 1, 2].map(|a| ring[k + 1][a] - at[a]));
+            Ring::fitted(at, &from, radius)
         })
         .collect())
 }

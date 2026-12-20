@@ -86,7 +86,9 @@ fn the_two_rung_cuts_are_the_same_rung() {
                         other.place_of(&chart, here.world, 2, *other_levels, here.levels).ok(),
                         here.world.place_of(&chart, other, 2, here.levels, *other_levels).ok(),
                     ) {
-                        let mut round = children.rebased(map.rule, &there, offset, scale).rebased(map.rule, &In { text, levels, rho: map.rho }, back_offset, back_scale);
+                        // (the parent moved there is still the children's parent tiles: known without what they are)
+                        assert!(children.same_parent(&parent.rebased(map.rule, &there, offset, scale)), "{what}: the parent moved into another world");
+                        let mut round = children.clone().rebased(map.rule, &there, offset, scale).rebased(map.rule, &In { text, levels, rho: map.rho }, back_offset, back_scale);
                         let again = round.cut(&of, &here, &parent, w, foot).unwrap();
                         assert_eq!(again.level.identity(map.rule), plain.level.identity(map.rule), "{what}: cut after a rebase there and back");
                     }
