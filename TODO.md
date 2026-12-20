@@ -395,6 +395,14 @@ Left:
   61f5b01 the corners' keys packed): the smooth Darb torus's fast dive in the headset 3.5 to 2.7 s behind, the
   user's dive replayed 4.9 to 6.1 s (cool headset; hot, 13 s). Left in the laying: the chart's points
   (`Smooth::point`, half of it `relocated()`: 7.6 million calls in a 20 s dive, past a face's sides).
+- 19 December, the Mac's 32 heights a second dive on the smooth Darb torus (frames 0.9 s behind, 0.11 of a level on
+  average; at 16, 0.9 and 0.08): the frames' level builder busy 96%, the laying 77% of it, nearly all
+  `pieces_near` (girih.rs). Its parts summed through the dive (12 s in 1,300 calls): the copies' places and normals
+  from the chart 41% (`Copies::new`: the normals' derivatives, `map_points`, the copies told apart), `finish()` 16%,
+  the corners told apart (`distinct`) 13%, the rest 1 to 5% each; `relocated()` no longer counts (1%). Each level is
+  laid about once in a fast dive, so keeping corners from one build to the next would save little: what's left is a
+  second frames builder (two levels at once; the headset's cores shared with the plain surfaces' two) or many small
+  cuts, either to be measured in the headset.
 - The add-on's the same way (its early levels the soonest between: add-on 939f1b3); its dive on the Darb torus with
   frames at 36 heights a second the same as before (it never outruns the range there).
 
