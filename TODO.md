@@ -319,8 +319,14 @@ Done (b97f548): a rung's faces take the fitted models of the same faces from the
 by level, face and root). The same replay with it on and off: face fits 192 to 78 ms in all, ticks with over 1.5 ms of
 them 47 to 14, floor ticks over 2 ms 628 to 483 ms in all.
 Left, in the order worth doing: the headset's soak with these (the dives' 22 to 27 ms on the Mac may be 40 to 75 ms
-there); a supertile placing of 44 to 80 ms in one frame, 25 s into the replay, in 13 of the night's 23 Mac
-replays of that window, the committed code's before any of the night's changes too (not yet looked into); level 1 at each loop's top (10 to 17 ms: its children kept by parent tile
+there); the process's memory: in that replay the Godot process holds 1.3 to 2.3 GB on the Mac (Godot counts
+131 MB its own: the rest is mostly the engine's), and round the dive's bottom it swings by up to a gigabyte within
+seconds (2.25 to 0.95 to 2.26 GB in three). On the 8 GB Mac with 2.4 GB of swap in use, whatever allocates then
+stalls: a supertile placing of 44 to 80 ms 25 s into the replay (13 of the night's 23 replays, the code's before the
+night's changes too) was all a per-frame copy of the rung's faces (2696e2a reads them in place); without it the stall
+lands in the surface part (32 to 89 ms) or in 85 to 144 ms frames with little script time. What holds 1.5 GB and
+what's made and let go by the gigabyte is to be found (allocations counted by where they're made), and the headset's
+memory over a flight read (the Quest's 8 GB is shared with the system); level 1 at each loop's top (10 to 17 ms: its children kept by parent tile
 across loops, 1,780 of 2,813 parents seen before in that flight); rung 0's cut near n 13 itself (2 to 12 ms: cut from
 scratch, the faces, where the rung before is a level-0 rung of fewer tiles that could be grown); the dives' first level
 5 cut (~20 ms: 64,000 children of 832 parents listed, the 24,500 near placed; those sure to be in by their guess need
