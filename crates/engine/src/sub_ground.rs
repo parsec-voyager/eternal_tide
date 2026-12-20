@@ -18,7 +18,7 @@ use crate::below::Below;
 use crate::chart::{Chart, V3};
 use crate::ground::{Cutter, Near};
 use crate::keep;
-use crate::kept::{Kept, places};
+use crate::kept::{In, Kept, places};
 use crate::level::{BadTiles, Tiles, children};
 use crate::levels::{self, Here, cut_levels};
 use crate::motif::LevelBars;
@@ -187,29 +187,103 @@ pub fn cut_rung(map: &levels::Map, here: &Here, below: &Below, parent: Option<Ar
     rung_of(map, here, Arc::unwrap_or_clone(level))
 }
 
-/// Level d's rung cut from `parent` (level d - 1, today's) as cut_rung() cuts it, and every child of the parent's tiles
-/// handed back with each one's map place (NaN where its face's sides drop it), so a cut from the same tiles again
-/// places none of them ([`cut_rung_placed`]). Climbing near the top, level 1 was cut again every loop from the same
-/// 270 tiles of level 0, all ~28,000 of their children placed to keep ~300: 17 to 33 ms of the headset's main thread
-/// a cut (the user's smooth Darb torus, 15 December 2026).
-pub fn cut_rung_keeping(map: &levels::Map, here: &Here, parent: &Kept, window: f64, foot: V3) -> Result<(Rung, Kept, Vec<V3>), Stop> {
-    let world = keep::World::of(here.world, map.chart, here.levels)?;
-    let whole = parent.below(map.rule, &here.within(), foot).map_err(|error| Stop::Bad(error.0))?;
-    let mut level = whole.clone();
-    let places = level
-        .keep_near_placing(map.rule, map.chart, map.faces, &world, &BTreeMap::new(), window, foot, None)?
-        .ok_or_else(|| Stop::Bad(format!("level {} placed deep", level.d)))?;
-    within_parent(parent, &mut level, foot);
-    Ok((rung_of(map, here, level)?, whole, places))
+/// Every child of a rung's tiles (its parent level's, d - 1), placed as the cuts of level d from them need them: each
+/// child's map place once its parent can have a child within a cut's window (NaN till then, and where its face's
+/// sides drop it), so no child is placed twice and none far from the foot at all. Climbing near the top, level 1 was
+/// cut again every loop from the same 270 tiles of level 0, all ~28,000 of their children placed to keep ~300: 17 to
+/// 33 ms of the headset's main thread a cut (the user's smooth Darb torus, 15 December 2026); kept placed (the host
+/// holds these for its parent's tiles, Kept::identity(), across loops: rebased()), a dive's first cuts of its new
+/// levels still placed every child, 50 to 480 ms of the headset's frame (the soak, 19 December 2026). Where floats
+/// hold the world (shallow) alone.
+#[derive(Debug, Clone)]
+pub struct Children {
+    /// The children, the parent row each is listed under, and each one's place (map units)
+    whole: Kept,
+    parent_of: Vec<u32>,
+    places: Vec<V3>,
+    /// Each parent tile's middle's place, how far what its children cover reaches from there (keep::tile_reaches()),
+    /// its face, and whether its children are placed
+    reaches: Vec<(V3, f64)>,
+    faces: Vec<i64>,
+    placed: Vec<bool>,
 }
 
-/// [`cut_rung_keeping`]'s cut made again from the children it handed back (`whole`, today's: rebased if they were
-/// placed in another world) and their places (moved into today's map with them): the same tiles kept, none placed
-pub fn cut_rung_placed(map: &levels::Map, here: &Here, parent: &Kept, whole: Kept, places: &[V3], window: f64, foot: V3) -> Result<Rung, Stop> {
+impl Children {
+    /// `parent`'s children (today's), none placed yet, and each parent tile's place and reach
+    pub fn of(map: &levels::Map, here: &Here, parent: &Kept) -> Result<Children, Stop> {
+        let world = keep::World::of(here.world, map.chart, here.levels)?;
+        let rule = map.rule;
+        let (whole, parent_of) = parent.below_listed(rule, &here.within(), parent.center).map_err(|error| Stop::Bad(error.0))?;
+        // (what a tile's children cover lies within its radius and the rule's pad of its middle)
+        let out: Vec<f64> = parent.tiles.kind.iter().map(|&k| rule.radii[k as usize] + rule.pad).collect();
+        let reaches = parent.clone().tile_reaches(rule, map.chart, map.faces, &world, &out)?;
+        let places = vec![[f64::NAN; 3]; whole.tiles.len()];
+        Ok(Children { whole, parent_of, places, reaches, faces: parent.tiles.face.clone(), placed: vec![false; parent.tiles.len()] })
+    }
+
+    /// The same children, their places worked out in another world (Kept::rebased()'s `world`, `offset` and `scale`)
+    pub fn rebased(&self, rule: &Rule, world: &In, offset: V3, scale: f64) -> Children {
+        let moved = |p: &V3| [0, 1, 2].map(|a| offset[a] + scale * p[a]);
+        Children {
+            whole: self.whole.rebased(rule, world, offset, scale),
+            parent_of: self.parent_of.clone(),
+            places: self.places.iter().map(moved).collect(),
+            reaches: self.reaches.iter().map(|(at, own)| (moved(at), scale * own)).collect(),
+            faces: self.faces.clone(),
+            placed: self.placed.clone(),
+        }
+    }
+
+    /// How many children there are, and how many of them are placed
+    pub fn counts(&self) -> (usize, usize) {
+        (self.whole.tiles.len(), self.parent_of.iter().filter(|&&p| self.placed[p as usize]).count())
+    }
+
+    /// Level d's rung cut from `parent` (these children's parent tiles, today's; this today's world's) as cut_rung()
+    /// cuts it: the children of the parent tiles that can have one within `window` of `foot` placed if they aren't
+    /// (keep_near()'s own test of a child: its radius at its face's greatest stretch past the window), then cut by
+    /// their places
+    pub fn cut(&mut self, map: &levels::Map, here: &Here, parent: &Kept, window: f64, foot: V3) -> Result<Rung, Stop> {
+        let world = keep::World::of(here.world, map.chart, here.levels)?;
+        let rule = map.rule;
+        let within = here.within();
+        let child_radius = rule.radii.iter().fold(0.0f64, |a, &b| a.max(b)) * within.rho * rule.shrink_float(self.whole.d, within.levels);
+        let sigma_hi = &map.faces.frames.sigma_hi;
+        let near: Vec<bool> = (0..self.reaches.len())
+            .map(|t| {
+                let (at, own) = self.reaches[t];
+                let off = ((at[0] - foot[0]).powi(2) + (at[1] - foot[1]).powi(2) + (at[2] - foot[2]).powi(2)).sqrt();
+                // (a place that isn't a number is near: placing its children says where they are)
+                !(off - own - child_radius * sigma_hi[self.faces[t] as usize] > window)
+            })
+            .collect();
+        let new: Vec<usize> = (0..self.parent_of.len()).filter(|&c| near[self.parent_of[c] as usize] && !self.placed[self.parent_of[c] as usize]).collect();
+        if !new.is_empty() {
+            let mut level = self.whole.clone();
+            level.take(&new).map_err(|error| Stop::Bad(error.0))?;
+            let places = level
+                .keep_near_placing(rule, map.chart, map.faces, &world, &BTreeMap::new(), window, foot, None)?
+                .ok_or_else(|| Stop::Bad(format!("level {} placed deep", level.d)))?;
+            for (&c, p) in new.iter().zip(places) {
+                self.places[c] = p;
+            }
+        }
+        for (placed, near) in self.placed.iter_mut().zip(&near) {
+            *placed |= near;
+        }
+        cut_placed(map, here, parent, &self.whole, &self.places, window, foot)
+    }
+}
+
+/// Level d's rung cut from its parent's children and their places (NaN: not placed, too far from the foot to keep,
+/// or dropped by its face's sides), none placed: first the tiles keep_near() would keep by its own test, the same
+/// sums; the rest of what it does, its tiles checked, its faces' sides worked out and sorted, is then a few hundred
+/// tiles' work, not ~29,000's
+fn cut_placed(map: &levels::Map, here: &Here, parent: &Kept, whole: &Kept, places: &[V3], window: f64, foot: V3) -> Result<Rung, Stop> {
     let world = keep::World::of(here.world, map.chart, here.levels)?;
-    let mut level = whole;
-    // (first the tiles keep_near() would keep by its own test, the same sums: the rest of what it does, its tiles
-    // checked, its faces' sides worked out and sorted, is then a few hundred tiles' work, not ~29,000's)
+    let mut level = whole.clone();
+    // (cut round today's foot, as one from scratch is: where it's empty of its own, its middle is the foot still)
+    level.center = foot;
     let frames = &map.faces.frames;
     let tiles = Arc::clone(&level.tiles);
     let near: Vec<usize> = (0..tiles.face.len())
@@ -220,8 +294,10 @@ pub fn cut_rung_placed(map: &levels::Map, here: &Here, parent: &Kept, whole: Kep
             off - reach <= window
         })
         .collect();
+    // (none near: every tile, those not placed as infinitely far, so the level comes out as it would, empty with the
+    // window cut, or empty of its own where no tile is its face's)
     let given: Vec<V3> = if near.is_empty() {
-        places.to_vec()
+        places.iter().map(|p| if p.iter().any(|x| x.is_nan()) { [f64::INFINITY; 3] } else { *p }).collect()
     } else {
         level.take(&near).map_err(|error| Stop::Bad(error.0))?;
         near.iter().map(|&t| places[t]).collect()

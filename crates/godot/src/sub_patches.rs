@@ -195,14 +195,13 @@ struct KeptRung {
     number: u64,
 }
 
-/// Every child of a rung's tiles, placed once when the level below it was cut (the 270 tiles rung 0 holds near the top,
-/// their ~28,000 children on the smooth Darb torus), each child's map place (NaN where its face's sides drop it), the
-/// parent's tiles (Kept::identity()) and the world and levels they're placed in: the level's next cuts from the same
-/// tiles filter these (moved into today's map), none placed again (sub_ground::cut_rung_placed())
+/// A rung's parent's children (sub_ground::Children: each placed when a cut first needs it), the parent's tiles
+/// (Kept::identity()) and the world and levels they're placed in: the level's next cuts from the same tiles (near the
+/// top, the 270 tiles rung 0 holds on the smooth Darb torus, their ~28,000 children) place only children no cut has
+/// needed before (moved into today's map)
 struct PlacedChildren {
     parent: Vec<(i64, eternal_return_engine::numbers::Element, i8, i8, bool)>,
-    level: Kept,
-    places: Arc<Vec<V3>>,
+    children: sub_ground::Children,
     world: Arc<World>,
     levels: i64,
 }
@@ -587,31 +586,29 @@ impl SubPatches {
         Ok(ready)
     }
 
-    /// Level d's rung cut from its parent rung: from the parent's children placed before if it's the same tiles
-    /// (PlacedChildren, rebased into today's world with their places), or with them placed now and kept
+    /// Level d's rung cut from its parent rung by its children (sub_ground::Children): those placed before if it's the
+    /// same tiles (PlacedChildren, rebased into today's world), else made now; kept for the next cut either way
     #[allow(clippy::too_many_arguments)]
     fn cut_from_placed(
         &mut self, of: &levels::Map, here: &Here, today: &Today, parent: &Arc<Kept>, d: i64, window: f64, foot: V3,
     ) -> Result<Rung, Stop> {
         let identity = parent.identity(of.rule);
-        let rung = if let Some(kept) = self.placed_children.get(&d).filter(|kept| kept.parent == identity)
-            && let Some((offset, scale)) = placed_in(today, &kept.world, kept.levels)
-        {
-            let whole = if Arc::ptr_eq(&kept.world, today.world) {
-                kept.level.clone()
-            } else {
+        let kept = self.placed_children.remove(&d).filter(|kept| kept.parent == identity);
+        let children = match kept.and_then(|kept| placed_in(today, &kept.world, kept.levels).map(|moved| (kept, moved))) {
+            Some((kept, _)) if Arc::ptr_eq(&kept.world, today.world) => {
+                self.rung_reused += 1;
+                kept.children
+            }
+            Some((kept, (offset, scale))) => {
+                self.rung_reused += 1;
                 let within = In { text: here.text, levels: here.levels, rho: here.world.rho };
-                kept.level.rebased(of.rule, &within, offset, scale)
-            };
-            let places: Vec<V3> = kept.places.iter().map(|p| [0, 1, 2].map(|a| offset[a] + scale * p[a])).collect();
-            self.rung_reused += 1;
-            sub_ground::cut_rung_placed(of, here, parent, whole, &places, window, foot)?
-        } else {
-            let (rung, whole, places) = sub_ground::cut_rung_keeping(of, here, parent, window, foot)?;
-            self.placed_children
-                .insert(d, PlacedChildren { parent: identity, level: whole, places: Arc::new(places), world: today.world.clone(), levels: today.levels });
-            rung
+                kept.children.rebased(of.rule, &within, offset, scale)
+            }
+            None => sub_ground::Children::of(of, here, parent)?,
         };
+        let mut placed = PlacedChildren { parent: identity, children, world: today.world.clone(), levels: today.levels };
+        let rung = placed.children.cut(of, here, parent, window, foot)?;
+        self.placed_children.insert(d, placed);
         Ok(rung)
     }
 

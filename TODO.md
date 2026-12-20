@@ -268,6 +268,16 @@ Done (23:10, b7fed0c), keyed better than planned: rung 0 isn't all of level 0 (2
 climbing, 777 to 331 diving; checked both ways, the same tiles and window 188 of 188. Left: the misses (a new parent
 set, 6 of 31 at level 1, and most of the finer levels'), the hit's own 1.8 ms (rebasing 29,000 tiles, moving their
 places, keep_near's side offsets), and the headset's figures (the night's battery).
+The misses (19 December): the soaks' long frames (50 to 480 ms in the headset, dives at n 10 to 16) were all a new
+parent set's cut placing every child of it. Mended (`sub_ground::Children`): each parent tile's middle and reach
+placed once (`keep::tile_reaches()`: 8 points round it at its radius and pad, the farthest 1.5 times), and only the
+children of parents that can have one within the cut's window (keep_near()'s own test: a child's radius at its face's
+greatest stretch) placed, each once, as the cuts need them; held per parent set across loops as before. A trim by a
+reach of twice the window, placing again past it, was tried first: each miss cheaper, but 390 misses for 175, the
+whole 3 times slower. The user's Darb torus climb replayed on the Mac: the rung cuts 1,249 to 663 ms, the misses' 935
+to 359 (the longest 81 to 13 ms), cuts over 10 ms 22 to 5, over 20 ms 12 to 0; cut both ways in flight, the same
+tiles and window 555 of 555 (and the engine's test, to the bit, the foot moved, empty, rebased there and back); the
+battery's yoyo there 3 of 3 PASS each way (it failed in the day's two suites). Left: the headset's soak.
 
 ### [ ] 72 frames a second in the headset on every map
 
@@ -281,7 +291,9 @@ frames over 60 ms after the first round, in 22 of its 1,164 seconds, every one a
 the substitution floor's rung cuts in the map's tick (`ground`, `sub_rungs`: 90 to 357 ms a frame; the rungs'
 redesign under "The headset's main thread in fast dives"); 16 s held to half rate by the heat near the end.
 Nothing held grew (memory 100 MB, video 392 MB, nodes and objects as they began). The battery's three rounds on
-the map pass: a rung cut that long comes about one dive in six.
+the map pass: a rung cut that long comes about one dive in six. Again that evening (46 degrees at the start): SOAK
+FAIL, 34 frames over 60 ms after the first round, the longest 150 ms, all rung cuts; the misses' mend since (above):
+the soak again in the headset says.
 
 A1 closed (16 December, the user: their own flights the finish line, not the 16x test dive; the returns small now).
 Their six recent flights' busiest 120 s replayed in the headset at 2x: Earth 72.0, the smooth knot 71.8, the

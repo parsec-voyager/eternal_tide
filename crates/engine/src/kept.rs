@@ -22,7 +22,7 @@ use crate::chart::{Chart, V3};
 use crate::faces::Faces;
 use crate::inside;
 use crate::keep::{self, Center, Root};
-use crate::level::{BadTiles, Tiles, children};
+use crate::level::{BadTiles, Tiles, children_listed};
 use crate::numbers::Element;
 use crate::rule::{Rule, Tile};
 use crate::settle::py_dist;
@@ -191,10 +191,16 @@ impl Kept {
     /// The next level, in a world (this level's, or one it's been placed in): every tile's children, each once
     /// ([`children`]), and the roots LAMBDA times this level's (the same points), not placed yet
     pub fn below(&self, rule: &Rule, world: &In, center: V3) -> Result<Kept, BadTiles> {
+        self.below_listed(rule, world, center).map(|(level, _)| level)
+    }
+
+    /// [`Kept::below`], and the row of this level each child is listed under ([`children_listed`])
+    pub fn below_listed(&self, rule: &Rule, world: &In, center: V3) -> Result<(Kept, Vec<u32>), BadTiles> {
         let mut level = Kept::empty(rule, self.d + 1, world, center);
         level.roots = self.roots.iter().map(|(&f, root)| (f, Root { tau: rule.ring.mul(&rule.lambda, &root.tau), placed: None })).collect();
-        level.set_tiles(rule, children(rule, &self.tiles)?);
-        Ok(level)
+        let (tiles, listed) = children_listed(rule, &self.tiles)?;
+        level.set_tiles(rule, tiles);
+        Ok((level, listed))
     }
 
     /// Only the tiles `rows`, in that order (the roots stay: the caller drops those of faces with no tile left
@@ -257,6 +263,15 @@ impl Kept {
         self.window = found.window;
         self.reroot(rule, COEF_LIMIT);
         Ok(places)
+    }
+
+    /// Each tile placed at its middle, and how far what lies within `out` level units of it on its face reaches on the
+    /// chart ([`keep::tile_reaches`]: where floats hold the world)
+    pub fn tile_reaches(&mut self, rule: &Rule, chart: &Chart, faces: &Faces, world: &keep::World, out: &[f64]) -> Result<Vec<(V3, f64)>, Stop> {
+        let mut level = keep::Level { d: self.d, scale: self.scale, tiles: &self.tiles, rel: &self.rel, roots: std::mem::take(&mut self.roots) };
+        let found = keep::tile_reaches(rule, chart, &faces.frames, world, &mut level, out);
+        self.roots = level.roots;
+        found
     }
 
     /// Faces whose tiles have a coefficient as big as `limit` get the tile nearest their tiles' middle as their

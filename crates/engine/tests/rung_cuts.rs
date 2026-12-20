@@ -1,6 +1,6 @@
-//! The floor's three ways of cutting a level's rung from its parent agree (sub_patches.rs takes whichever is quickest:
-//! cut_rung() from scratch, cut_rung_keeping() handing its parent's children back placed, cut_rung_placed() cutting
-//! again from those): the same tiles, window, middle and faces, to the bit. And a level's tiles are the same tiles
+//! The floor's two ways of cutting a level's rung from its parent agree (sub_patches.rs takes the quicker: cut_rung()
+//! from scratch, or by the parent's children placed as the cuts need them, sub_ground::Children, kept from cut to cut
+//! and rebased across loops): the same tiles, window, middle and faces, to the bit. And a level's tiles are the same tiles
 //! (Kept::identity()) after it's re-rooted or rebased into another world, which is how a rung kept across a loop is
 //! known for the same one. The code review's test gap (16 December 2026): each was checked only in place, in flight.
 
@@ -13,7 +13,7 @@ use eternal_return_engine::chart::Chart;
 use eternal_return_engine::keep::FLOAT_N;
 use eternal_return_engine::kept::In;
 use eternal_return_engine::levels::{Here, Levels, Map};
-use eternal_return_engine::sub_ground::{self, ROOT_NEAR, Rung};
+use eternal_return_engine::sub_ground::{self, Children, ROOT_NEAR, Rung};
 use std::sync::Arc;
 use sub_map::{SubMap, float, level_hash, point, read, sub_map};
 
@@ -33,15 +33,18 @@ fn summary(rung: &Rung) -> (u64, u64, [u64; 3], Vec<(i64, Vec<usize>, [u64; 3])>
 }
 
 #[test]
-fn the_three_rung_cuts_are_the_same_rung() {
+fn the_two_rung_cuts_are_the_same_rung() {
     let runs = read("levels.json");
     let (mut cuts, mut tiles, mut empty, mut short) = (0, 0, 0, 0);
+    let (mut placed_first, mut placed_moved, mut all) = (0, 0, 0);
     for name in ["sphere_penrose", "darb_torus"] {
         let map = sub_map(name);
         let chart = Chart::Flat(&map.chart);
         let of = map_of(&map, &chart);
         for run in runs["runs"].as_array().unwrap().iter().filter(|run| run["map"] == name) {
-            for text in run["worlds"].as_array().unwrap().iter().map(|t| t.as_str().unwrap()) {
+            let texts_of: Vec<&str> = run["worlds"].as_array().unwrap().iter().map(|t| t.as_str().unwrap()).collect();
+            let worlds_of: Vec<(i64, World)> = texts_of.iter().map(|text| World::from_text(text, map.rho, 2, &map.mesh).unwrap()).collect();
+            for text in texts_of.iter().copied() {
                 let (levels, world) = World::from_text(text, map.rho, 2, &map.mesh).unwrap();
                 // (the host cuts from placed children only in a world shallow enough to place them as floats)
                 if levels >= FLOAT_N {
@@ -63,18 +66,37 @@ fn the_three_rung_cuts_are_the_same_rung() {
                     };
                     let w = WINDOW_SLACK * window;
                     let plain = sub_ground::cut_rung(&of, &here, &below, Some(Arc::clone(&parent)), d, w, foot).unwrap();
-                    let (keeping, whole, places) = sub_ground::cut_rung_keeping(&of, &here, &parent, w, foot).unwrap();
-                    let placed = sub_ground::cut_rung_placed(&of, &here, &parent, whole.clone(), &places, w, foot).unwrap();
-                    assert_eq!(summary(&keeping), summary(&plain), "{what}: cut_rung_keeping() against cut_rung()");
-                    assert_eq!(summary(&placed), summary(&plain), "{what}: cut_rung_placed() against cut_rung()");
-                    assert_eq!(placed.level.identity(map.rule), plain.level.identity(map.rule), "{what}: the tiles' identity");
-                    // From the same children with the foot moved off the parent's tiles: an empty level, the same either way
-                    let far = [foot[0] + 1e3 * need, foot[1], foot[2]];
-                    if let (Ok(a), Ok(b)) = (
-                        sub_ground::cut_rung_keeping(&of, &here, &parent, w, far).map(|(rung, _, _)| rung),
-                        sub_ground::cut_rung_placed(&of, &here, &parent, whole, &places, w, far),
+                    let mut children = Children::of(&of, &here, &parent).unwrap();
+                    let first = children.cut(&of, &here, &parent, w, foot).unwrap();
+                    assert_eq!(summary(&first), summary(&plain), "{what}: Children::cut() against cut_rung()");
+                    assert_eq!(first.level.identity(map.rule), plain.level.identity(map.rule), "{what}: the tiles' identity");
+                    let (count, placed) = children.counts();
+                    (placed_first, all) = (placed_first + placed, all + count);
+                    // Again from the same children, the foot moved (more of them placed): the same as from scratch
+                    let moved = [foot[0] + 0.5 * w, foot[1], foot[2]];
+                    if let Ok(scratch) = sub_ground::cut_rung(&of, &here, &below, Some(Arc::clone(&parent)), d, w, moved) {
+                        let again = children.cut(&of, &here, &parent, w, moved).unwrap();
+                        assert_eq!(summary(&again), summary(&scratch), "{what}: Children::cut() with the foot moved, against cut_rung()");
+                    }
+                    placed_moved += children.counts().1;
+                    // ... and back where it was, rebased into the run's other world and back (the host's across loops)
+                    let (other_levels, other) = worlds_of.last().unwrap();
+                    let there = In { text: texts_of.last().unwrap(), levels: *other_levels, rho: map.rho };
+                    if let (Some((offset, scale)), Some((back_offset, back_scale))) = (
+                        other.place_of(&chart, here.world, 2, *other_levels, here.levels).ok(),
+                        here.world.place_of(&chart, other, 2, here.levels, *other_levels).ok(),
                     ) {
-                        assert_eq!(summary(&a), summary(&b), "{what}: an empty cut, kept and placed");
+                        let mut round = children.rebased(map.rule, &there, offset, scale).rebased(map.rule, &In { text, levels, rho: map.rho }, back_offset, back_scale);
+                        let again = round.cut(&of, &here, &parent, w, foot).unwrap();
+                        assert_eq!(again.level.identity(map.rule), plain.level.identity(map.rule), "{what}: cut after a rebase there and back");
+                    }
+                    // With the foot moved off the parent's tiles: an empty level, the same as from children fresh
+                    let far = [foot[0] + 1e3 * need, foot[1], foot[2]];
+                    if let (Ok(a), Ok(b)) = (children.cut(&of, &here, &parent, w, far), Children::of(&of, &here, &parent).and_then(|mut c| c.cut(&of, &here, &parent, w, far))) {
+                        assert_eq!(summary(&a), summary(&b), "{what}: an empty cut, from children placed and fresh");
+                        if let Ok(scratch) = sub_ground::cut_rung(&of, &here, &below, Some(Arc::clone(&parent)), d, w, far) {
+                            assert_eq!(summary(&a), summary(&scratch), "{what}: an empty cut against cut_rung()");
+                        }
                         empty += usize::from(a.level.tiles.face.is_empty());
                     }
                     cuts += 1;
@@ -83,8 +105,11 @@ fn the_three_rung_cuts_are_the_same_rung() {
             }
         }
     }
-    println!("{cuts} levels cut three ways ({tiles} tiles), {empty} empty cuts the same, {short} parents short of the need (not cut)");
+    println!(
+        "{cuts} levels cut both ways ({tiles} tiles), children placed {placed_first} of {all} at the first cut, {placed_moved} after the second; {empty} empty cuts the same, {short} parents short of the need (not cut)"
+    );
     assert!(cuts >= 20 && tiles >= 50 * cuts, "only {cuts} levels cut, {tiles} tiles");
+    assert!(placed_first * 2 <= all, "{placed_first} of {all} children placed: the parents far from the foot not left out");
 }
 
 #[test]

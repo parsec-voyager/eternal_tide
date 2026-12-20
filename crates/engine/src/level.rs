@@ -61,6 +61,11 @@ impl Tiles {
 /// straddle their parents' edges lists some under two parents, with the same face, kind, turn and place: the first
 /// of each is kept.
 pub fn children(rule: &Rule, parent: &Tiles) -> Result<Tiles, BadTiles> {
+    children_listed(rule, parent).map(|(tiles, _)| tiles)
+}
+
+/// [`children`], and the parent row each child is listed under (a straddling child under the first of its parents)
+pub fn children_listed(rule: &Rule, parent: &Tiles) -> Result<(Tiles, Vec<u32>), BadTiles> {
     parent.validate(rule)?;
     let n = parent.len();
     // LAMBDA times each parent's place: coef @ lambda_matrix^T
@@ -73,6 +78,7 @@ pub fn children(rule: &Rule, parent: &Tiles) -> Result<Tiles, BadTiles> {
         }
     }
     let mut out = Tiles::default();
+    let mut listed = Vec::new();
     let mut seen: Set<(i64, i8, i8, bool, [i64; 4])> = Set::default();
     for kind in 0..rule.kinds {
         let rows: Vec<usize> = (0..n).filter(|&t| parent.kind[t] as usize == kind).collect();
@@ -89,10 +95,11 @@ pub fn children(rule: &Rule, parent: &Tiles) -> Result<Tiles, BadTiles> {
                     continue;
                 }
                 out.push(parent.face[t], child_kind, rot, mirror, place);
+                listed.push(t as u32);
             }
         }
     }
-    Ok(out)
+    Ok((out, listed))
 }
 
 #[cfg(test)]

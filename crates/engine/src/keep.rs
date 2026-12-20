@@ -372,10 +372,67 @@ pub fn keep_near(
     keep_near_placing(rule, chart, frames, world, level, centers, window, center, None).map(|(kept, _)| kept)
 }
 
+/// A tile's middle from its face's root (level units)
+fn middle_of(rule: &Rule, tiles: &Tiles, rel: &[[f64; 2]], t: usize) -> [f64; 2] {
+    let turn = rule.orient[tiles.rot[t] as usize][tiles.mirror[t] as usize];
+    let middle = rule.middles[tiles.kind[t] as usize];
+    [rel[t][0] + (turn[0][0] * middle[0] + turn[0][1] * middle[1]), rel[t][1] + (turn[1][0] * middle[0] + turn[1][1] * middle[1])]
+}
+
+/// How many points round a tile's middle [`tile_reaches`] places, evenly round it
+const RING: usize = 8;
+/// ... and how many times the farthest of them its reach is taken as: what lies between them (an eighth of a turn
+/// off a straight stretch's longest way, 8% more) and the surface's bend across the tile
+const RING_MARGIN: f64 = 1.5;
+
+/// Each tile of a level placed at its middle (map units), and how far from there what lies within `out` level units of
+/// it on its face does on the chart: the farthest of RING points that far round it, RING_MARGIN times. Where floats
+/// hold the world (shallow). A face's stretch there, not its greatest anywhere (sigma_hi): the smooth Darb torus's
+/// faces near the foot stretch a level unit from 0.175 to 33 map units, so a bound by the greatest kept every tile
+/// of a level near the top (sub_ground's Children, the parents near the foot found before their children are placed).
+pub fn tile_reaches(rule: &Rule, chart: &Chart, frames: &Frames, world: &World, level: &mut Level, out: &[f64]) -> Result<Vec<(V3, f64)>, Stop> {
+    let tiles = level.tiles;
+    let n = tiles.len();
+    if world.n >= FLOAT_N {
+        return Err(Stop::Bad(format!("level {}'s reaches asked deep (n {})", level.d, world.n)));
+    }
+    if level.rel.len() != n || out.len() != n {
+        return Err(Stop::Bad(format!("{n} tiles, {} places, {} reaches", level.rel.len(), out.len())));
+    }
+    let ctx = Ctx::new(rule, chart, frames, world, level.d);
+    let mut placed = Vec::new();
+    let mut params = BTreeMap::new();
+    let (mut faces, mut ideal) = (Vec::with_capacity(n * (RING + 1)), Vec::with_capacity(n * (RING + 1)));
+    for t in 0..n {
+        let f = tiles.face[t];
+        if let std::collections::btree_map::Entry::Vacant(e) = params.entry(f) {
+            e.insert(ctx.place_root(level, f, &mut placed)?);
+        }
+        let c = middle_of(rule, tiles, level.rel, t);
+        faces.push(f);
+        ideal.push(c);
+        for k in 0..RING {
+            let (sin, cos) = (std::f64::consts::TAU * k as f64 / RING as f64).sin_cos();
+            faces.push(f);
+            ideal.push([c[0] + out[t] * cos, c[1] + out[t] * sin]);
+        }
+    }
+    let places = ctx.map_points(level, &faces, &params, &ideal)?;
+    Ok(places
+        .chunks_exact(RING + 1)
+        .map(|ring| {
+            let at = ring[0];
+            let far = ring[1..].iter().map(|p| norm3([p[0] - at[0], p[1] - at[1], p[2] - at[2]])).fold(0.0, f64::max);
+            (at, RING_MARGIN * far)
+        })
+        .collect())
+}
+
 /// [`keep_near`], with its tiles' map places (where floats hold the world: the shallow way, each tile's middle placed
 /// on the chart) given or handed back: `given`, each tile's place as the level's rows are (a level placed before, its
-/// places moved into this world), used in place of placing them where it has every one this needs; handed back, each
-/// tile's place, NaN for those not placed (cut to their faces before, or deep: none)
+/// places moved into this world), used in place of placing it where it's a number (an infinite one is a tile known to
+/// be too far to keep), the rest placed; handed back, each tile's place, NaN for those not placed (cut to their faces
+/// before, or deep: none)
 #[allow(clippy::too_many_arguments)]
 pub fn keep_near_placing(
     rule: &Rule, chart: &Chart, frames: &Frames, world: &World, level: &mut Level, centers: &BTreeMap<i64, Center>,
@@ -391,15 +448,7 @@ pub fn keep_near_placing(
     }
     let ctx = Ctx::new(rule, chart, frames, world, level.d);
     let mut placed = Vec::new();
-    // Each tile's middle from its face's root
-    let cent = |t: usize| {
-        let turn = rule.orient[tiles.rot[t] as usize][tiles.mirror[t] as usize];
-        let middle = rule.middles[tiles.kind[t] as usize];
-        [
-            level.rel[t][0] + (turn[0][0] * middle[0] + turn[0][1] * middle[1]),
-            level.rel[t][1] + (turn[1][0] * middle[0] + turn[1][1] * middle[1]),
-        ]
-    };
+    let cent = |t: usize| middle_of(rule, tiles, level.rel, t);
     let radius = |t: usize| rule.radii[tiles.kind[t] as usize];
     let mut rows: Vec<usize> = (0..tiles.len()).collect();
     if frames.clip && !rows.is_empty() {
@@ -450,23 +499,30 @@ pub fn keep_near_placing(
     let off = |place: V3| norm3([place[0] - center[0], place[1] - center[1], place[2] - center[2]]);
     let mut handed = None;
     if world.n < FLOAT_N {
-        let known = given.filter(|g| g.len() == tiles.len() && rows.iter().all(|&t| g[t].iter().all(|x| x.is_finite())));
-        let places: Vec<V3> = match known {
-            Some(g) => rows.iter().map(|&t| g[t]).collect(),
-            None => {
-                let mut params = BTreeMap::new();
-                for &f in &faces {
-                    params.insert(f, ctx.place_root(level, f, &mut placed)?);
-                }
-                let faces_of: Vec<i64> = rows.iter().map(|&t| tiles.face[t]).collect();
-                let cents: Vec<[f64; 2]> = rows.iter().map(|&t| cent(t)).collect();
-                ctx.map_points(level, &faces_of, &params, &cents)?
-            }
-        };
+        let given = given.filter(|g| g.len() == tiles.len());
         let mut all = vec![[f64::NAN; 3]; tiles.len()];
-        for (i, &t) in rows.iter().enumerate() {
-            all[t] = places[i];
+        let mut missing = Vec::new();
+        for &t in &rows {
+            match given.map(|g| g[t]).filter(|p| !p.iter().any(|x| x.is_nan())) {
+                Some(p) => all[t] = p,
+                None => missing.push(t),
+            }
         }
+        if !missing.is_empty() {
+            let mut params = BTreeMap::new();
+            let mut of_missing: Vec<i64> = missing.iter().map(|&t| tiles.face[t]).collect();
+            of_missing.sort_unstable();
+            of_missing.dedup();
+            for &f in &of_missing {
+                params.insert(f, ctx.place_root(level, f, &mut placed)?);
+            }
+            let faces_of: Vec<i64> = missing.iter().map(|&t| tiles.face[t]).collect();
+            let cents: Vec<[f64; 2]> = missing.iter().map(|&t| cent(t)).collect();
+            for (&t, p) in missing.iter().zip(ctx.map_points(level, &faces_of, &params, &cents)?) {
+                all[t] = p;
+            }
+        }
+        let places: Vec<V3> = rows.iter().map(|&t| all[t]).collect();
         handed = Some(all);
         for (i, &t) in rows.iter().enumerate() {
             let reach = radius(t) * level.scale * frames.sigma_hi[tiles.face[t] as usize];
