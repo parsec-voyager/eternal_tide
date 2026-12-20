@@ -45,14 +45,38 @@ impl Tiles {
         Ok(())
     }
 
-    fn push(&mut self, face: i64, kind: i8, rot: i8, mirror: bool, coef: [i64; 4]) {
+    pub fn push(&mut self, face: i64, kind: i8, rot: i8, mirror: bool, coef: [i64; 4]) {
         self.face.push(face);
         self.kind.push(kind);
         self.rot.push(rot);
         self.mirror.push(mirror);
         self.coef.extend_from_slice(&coef);
     }
+
+    /// The tiles `rows`, in that order
+    pub fn rows(&self, rows: &[usize]) -> Tiles {
+        Tiles {
+            face: rows.iter().map(|&r| self.face[r]).collect(),
+            kind: rows.iter().map(|&r| self.kind[r]).collect(),
+            rot: rows.iter().map(|&r| self.rot[r]).collect(),
+            mirror: rows.iter().map(|&r| self.mirror[r]).collect(),
+            coef: rows.iter().flat_map(|&r| self.coef[4 * r..4 * r + 4].iter().copied()).collect(),
+        }
+    }
+
+    /// `other`'s tiles after these
+    pub fn append(&mut self, mut other: Tiles) {
+        self.face.append(&mut other.face);
+        self.kind.append(&mut other.kind);
+        self.rot.append(&mut other.rot);
+        self.mirror.append(&mut other.mirror);
+        self.coef.append(&mut other.coef);
+    }
 }
+
+/// A child as [`children_listed`] lists it: its face, kind, turn, mirroring and place (its ring coefficients from its
+/// face's root)
+pub type Child = (i64, i8, i8, bool, [i64; 4]);
 
 /// The next level's tiles: every tile's children, each once. A child's place is LAMBDA times its parent's plus its
 /// own in the parent (the next level's roots are LAMBDA times this one's: the same points).
@@ -66,40 +90,56 @@ pub fn children(rule: &Rule, parent: &Tiles) -> Result<Tiles, BadTiles> {
 
 /// [`children`], and the parent row each child is listed under (a straddling child under the first of its parents)
 pub fn children_listed(rule: &Rule, parent: &Tiles) -> Result<(Tiles, Vec<u32>), BadTiles> {
+    let all: Vec<usize> = (0..parent.len()).collect();
+    let (mut out, mut listed) = (Tiles::default(), Vec::new());
+    let mut seen: Set<Child> = Set::default();
+    each_child(rule, parent, &all, |t, _, child| {
+        if rule.straddle && !seen.insert(child) {
+            return;
+        }
+        let (face, kind, rot, mirror, place) = child;
+        out.push(face, kind, rot, mirror, place);
+        listed.push(t as u32);
+    })?;
+    Ok((out, listed))
+}
+
+/// Each child of the parent tiles `rows` (in their order: ascending, for [`children_listed`]'s), as `each(row, slot,
+/// child)`: in order of the parents' kinds, then the kind's slots, then the parents as they come. A straddling child
+/// comes under each of its parents.
+pub fn each_child(rule: &Rule, parent: &Tiles, rows: &[usize], mut each: impl FnMut(usize, usize, Child)) -> Result<(), BadTiles> {
     parent.validate(rule)?;
     let n = parent.len();
-    // LAMBDA times each parent's place: coef @ lambda_matrix^T
-    let mut grown = vec![[0i64; 4]; n];
-    for (t, row) in grown.iter_mut().enumerate() {
-        let c = &parent.coef[4 * t..4 * t + 4];
-        for i in 0..4 {
-            let m = &rule.lambda_matrix[i];
-            row[i] = (0..4).fold(0i64, |sum, j| sum.wrapping_add(c[j].wrapping_mul(m[j])));
-        }
+    if let Some(bad) = rows.iter().find(|&&t| t >= n) {
+        return Err(BadTiles(format!("tile {bad} of {n}")));
     }
-    let mut out = Tiles::default();
-    let mut listed = Vec::new();
-    let mut seen: Set<(i64, i8, i8, bool, [i64; 4])> = Set::default();
+    // LAMBDA times each parent's place: coef @ lambda_matrix^T
+    let grown: Vec<[i64; 4]> = rows
+        .iter()
+        .map(|&t| {
+            let c = &parent.coef[4 * t..4 * t + 4];
+            std::array::from_fn(|i| {
+                let m = &rule.lambda_matrix[i];
+                (0..4).fold(0i64, |sum, j| sum.wrapping_add(c[j].wrapping_mul(m[j])))
+            })
+        })
+        .collect();
     for kind in 0..rule.kinds {
-        let rows: Vec<usize> = (0..n).filter(|&t| parent.kind[t] as usize == kind).collect();
-        if rows.is_empty() {
+        let of_kind: Vec<usize> = (0..rows.len()).filter(|&i| parent.kind[rows[i]] as usize == kind).collect();
+        if of_kind.is_empty() {
             continue;
         }
         for slot in 0..rule.child_kind[kind].len() {
             let child_kind = rule.child_kind[kind][slot] as i8;
-            for &t in &rows {
+            for &i in &of_kind {
+                let t = rows[i];
                 let pose = &rule.poses[kind][slot][parent.rot[t] as usize][parent.mirror[t] as usize];
-                let place = [0, 1, 2, 3].map(|i| grown[t][i].wrapping_add(pose.place[i]));
-                let (rot, mirror) = (pose.rot as i8, pose.mirror);
-                if rule.straddle && !seen.insert((parent.face[t], child_kind, rot, mirror, place)) {
-                    continue;
-                }
-                out.push(parent.face[t], child_kind, rot, mirror, place);
-                listed.push(t as u32);
+                let place = [0, 1, 2, 3].map(|k| grown[i][k].wrapping_add(pose.place[k]));
+                each(t, slot, (parent.face[t], child_kind, pose.rot as i8, pose.mirror, place));
             }
         }
     }
-    Ok((out, listed))
+    Ok(())
 }
 
 #[cfg(test)]

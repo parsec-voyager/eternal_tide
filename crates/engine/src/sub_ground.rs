@@ -19,7 +19,7 @@ use crate::chart::{Chart, V3};
 use crate::ground::{Cutter, Near};
 use crate::keep;
 use crate::kept::{In, Kept, places};
-use crate::level::{BadTiles, Tiles, children};
+use crate::level::{self, BadTiles, Child, Tiles, children, children_listed};
 use crate::levels::{self, Here, cut_levels};
 use crate::motif::LevelBars;
 use crate::rule::Rule;
@@ -203,124 +203,157 @@ pub fn cut_rung(map: &levels::Map, here: &Here, below: &Below, parent: Option<Ar
     rung_of(map, here, Arc::unwrap_or_clone(level))
 }
 
-/// Every child of a rung's tiles (its parent level's, d - 1), placed as the cuts of level d from them need them: each
-/// child's map place once its parent can have a child within a cut's window (NaN till then, and where its face's
-/// sides drop it), so no child is placed twice and none far from the foot at all. Climbing near the top, level 1 was
-/// cut again every loop from the same 270 tiles of level 0, all ~28,000 of their children placed to keep ~300: 17 to
-/// 33 ms of the headset's main thread a cut (the user's smooth Darb torus, 15 December 2026); kept placed (the host
-/// holds these for its parent's tiles, Kept::identity(), across loops: rebased()), a dive's first cuts of its new
-/// levels still placed every child, 50 to 480 ms of the headset's frame (the soak, 19 December 2026). Where floats
+/// A rung's children (its parent level's, d - 1), listed and placed as the cuts of level d from them need them: a
+/// parent tile's children once it can have one within a cut's window, each child once, so none far from the foot is
+/// listed or placed at all. Climbing near the top, level 1 was cut again every loop from the same 270 tiles of level
+/// 0, all ~28,000 of their children placed to keep ~300: 17 to 33 ms of the headset's main thread a cut (the user's
+/// smooth Darb torus, 15 December 2026); kept placed (the host holds these for its parent's tiles, Kept::identity(),
+/// across loops: rebased()), a dive's first cuts of its new levels still placed every child, 50 to 480 ms of the
+/// headset's frame (the soak, 19 December 2026), and every child was still listed: a level 4 rung of 38,813 tiles had
+/// 3.7 million, 1 s of the Mac's frame and 2.6 s of the headset's to list (the soak again, that night). Where floats
 /// hold the world (shallow) alone.
 #[derive(Debug, Clone)]
 pub struct Children {
-    /// The children, the parent row each is listed under, and each one's place (map units)
-    whole: Kept,
-    parent_of: Vec<u32>,
-    places: Vec<V3>,
-    /// Each parent tile's middle's place, how far what its children cover reaches from there (keep::tile_reaches()),
-    /// its face, and whether its children are placed
+    /// The parent tiles; each one's middle's place and how far what its children cover reaches from there
+    /// (keep::tile_reaches()); whether its children are listed; and how many children they have in all (a straddling
+    /// one under each of its parents)
+    parent: Arc<Tiles>,
     reaches: Vec<(V3, f64)>,
-    faces: Vec<i64>,
-    placed: Vec<bool>,
+    listed: Vec<bool>,
+    all: usize,
+    /// Their level, its tiles not given (Kept::below_empty())
+    level: Kept,
+    /// The children listed; each one's order in the whole listing (children_listed()'s: its parent's kind, its slot,
+    /// its parent's row; a straddling child's that of the first of its parents) and its place (map units; NaN where
+    /// its face's sides drop it)
+    tiles: Tiles,
+    order: Vec<(usize, usize, usize)>,
+    places: Vec<V3>,
+    /// Each straddling child listed, to where it is (a rule whose children straddle their parents' edges has some
+    /// under two parents)
+    seen: crate::hash::Map<Child, usize>,
 }
 
 impl Children {
-    /// `parent`'s children (today's), none placed yet, and each parent tile's place and reach
+    /// `parent`'s children (today's), none listed yet, and each parent tile's place and reach
     pub fn of(map: &levels::Map, here: &Here, parent: &Kept) -> Result<Children, Stop> {
         let world = keep::World::of(here.world, map.chart, here.levels)?;
         let rule = map.rule;
-        let (whole, parent_of) = parent.below_listed(rule, &here.within(), parent.center).map_err(|error| Stop::Bad(error.0))?;
         // (what a tile's children cover lies within its radius and the rule's pad of its middle)
         let out: Vec<f64> = parent.tiles.kind.iter().map(|&k| rule.radii[k as usize] + rule.pad).collect();
         let reaches = parent.clone().tile_reaches(rule, map.chart, map.faces, &world, &out)?;
-        let places = vec![[f64::NAN; 3]; whole.tiles.len()];
-        Ok(Children { whole, parent_of, places, reaches, faces: parent.tiles.face.clone(), placed: vec![false; parent.tiles.len()] })
+        Ok(Children {
+            parent: Arc::clone(&parent.tiles),
+            reaches,
+            listed: vec![false; parent.tiles.len()],
+            all: parent.tiles.kind.iter().map(|&k| rule.child_kind.get(k as usize).map_or(0, Vec::len)).sum(),
+            level: parent.below_empty(rule, &here.within(), parent.center),
+            tiles: Tiles::default(),
+            order: Vec::new(),
+            places: Vec::new(),
+            seen: Default::default(),
+        })
     }
 
     /// The same children, their places worked out in another world (Kept::rebased()'s `world`, `offset` and `scale`)
     pub fn rebased(&self, rule: &Rule, world: &In, offset: V3, scale: f64) -> Children {
         let moved = |p: &V3| [0, 1, 2].map(|a| offset[a] + scale * p[a]);
         Children {
-            whole: self.whole.rebased(rule, world, offset, scale),
-            parent_of: self.parent_of.clone(),
+            level: self.level.rebased(rule, world, offset, scale),
             places: self.places.iter().map(moved).collect(),
             reaches: self.reaches.iter().map(|(at, own)| (moved(at), scale * own)).collect(),
-            faces: self.faces.clone(),
-            placed: self.placed.clone(),
+            ..self.clone()
         }
     }
 
-    /// How many children there are, and how many of them are placed
+    /// How many children the parent tiles have (a straddling one counted under each of its parents), and how many of
+    /// them are listed and placed
     pub fn counts(&self) -> (usize, usize) {
-        (self.whole.tiles.len(), self.parent_of.iter().filter(|&&p| self.placed[p as usize]).count())
+        (self.all, self.places.len())
     }
 
     /// Level d's rung cut from `parent` (these children's parent tiles, today's; this today's world's) as cut_rung()
-    /// cuts it: the children of the parent tiles that can have one within `window` of `foot` placed if they aren't
-    /// (keep_near()'s own test of a child: its radius at its face's greatest stretch past the window), then cut by
-    /// their places
+    /// cuts it: the children of the parent tiles that can have one within `window` of `foot` listed and placed if they
+    /// aren't (keep_near()'s own test of a child: its radius at its face's greatest stretch past the window), then cut
+    /// by their places, in the whole listing's order
     pub fn cut(&mut self, map: &levels::Map, here: &Here, parent: &Kept, window: f64, foot: V3) -> Result<Rung, Stop> {
         let world = keep::World::of(here.world, map.chart, here.levels)?;
         let rule = map.rule;
         let within = here.within();
-        let child_radius = rule.radii.iter().fold(0.0f64, |a, &b| a.max(b)) * within.rho * rule.shrink_float(self.whole.d, within.levels);
-        let sigma_hi = &map.faces.frames.sigma_hi;
-        let near: Vec<bool> = (0..self.reaches.len())
-            .map(|t| {
+        let frames = &map.faces.frames;
+        let off = |p: V3| ((p[0] - foot[0]).powi(2) + (p[1] - foot[1]).powi(2) + (p[2] - foot[2]).powi(2)).sqrt();
+        let child_radius = rule.radii.iter().fold(0.0f64, |a, &b| a.max(b)) * within.rho * rule.shrink_float(self.level.d, within.levels);
+        // (a place that isn't a number is near: placing its children says where they are)
+        let rows: Vec<usize> = (0..self.reaches.len())
+            .filter(|&t| {
                 let (at, own) = self.reaches[t];
-                let off = ((at[0] - foot[0]).powi(2) + (at[1] - foot[1]).powi(2) + (at[2] - foot[2]).powi(2)).sqrt();
-                // (a place that isn't a number is near: placing its children says where they are)
-                !(off - own - child_radius * sigma_hi[self.faces[t] as usize] > window)
+                !self.listed[t] && !(off(at) - own - child_radius * frames.sigma_hi[self.parent.face[t] as usize] > window)
             })
             .collect();
-        let new: Vec<usize> = (0..self.parent_of.len()).filter(|&c| near[self.parent_of[c] as usize] && !self.placed[self.parent_of[c] as usize]).collect();
-        if !new.is_empty() {
-            let mut level = self.whole.clone();
-            level.take(&new).map_err(|error| Stop::Bad(error.0))?;
-            let places = level
-                .keep_near_placing(rule, map.chart, map.faces, &world, &BTreeMap::new(), window, foot, None)?
-                .ok_or_else(|| Stop::Bad(format!("level {} placed deep", level.d)))?;
-            for (&c, p) in new.iter().zip(places) {
-                self.places[c] = p;
-            }
+        if !rows.is_empty() {
+            self.list(map, &world, &rows, window, foot)?;
         }
-        for (placed, near) in self.placed.iter_mut().zip(&near) {
-            *placed |= near;
-        }
-        cut_placed(map, here, parent, &self.whole, &self.places, window, foot)
+        let scale = self.level.scale;
+        let mut near: Vec<usize> = (0..self.places.len())
+            .filter(|&c| off(self.places[c]) - rule.radii[self.tiles.kind[c] as usize] * scale * frames.sigma_hi[self.tiles.face[c] as usize] <= window)
+            .collect();
+        near.sort_unstable_by_key(|&c| self.order[c]);
+        let (mut level, given): (Kept, Vec<V3>) = if near.is_empty() {
+            // (none near: the level as every child leaves it, none placed (infinitely far), so it comes out as it
+            // would, empty with the window cut, or empty of its own where no tile is its face's: every child listed,
+            // as rare as a cut off its parent's tiles)
+            let (tiles, _) = children_listed(rule, &self.parent).map_err(|error| Stop::Bad(error.0))?;
+            let far = vec![[f64::INFINITY; 3]; tiles.len()];
+            (self.level.with_tiles(rule, tiles), far)
+        } else {
+            (self.level.with_tiles(rule, self.tiles.rows(&near)), near.iter().map(|&c| self.places[c]).collect())
+        };
+        // (cut round today's foot, as one from scratch is: where it's empty of its own, its middle is the foot still)
+        level.center = foot;
+        level.keep_near_placing(rule, map.chart, map.faces, &world, &BTreeMap::new(), window, foot, Some(&given))?;
+        within_parent(parent, &mut level, foot);
+        rung_of(map, here, level)
     }
-}
 
-/// Level d's rung cut from its parent's children and their places (NaN: not placed, too far from the foot to keep,
-/// or dropped by its face's sides), none placed: first the tiles keep_near() would keep by its own test, the same
-/// sums; the rest of what it does, its tiles checked, its faces' sides worked out and sorted, is then a few hundred
-/// tiles' work, not ~29,000's
-fn cut_placed(map: &levels::Map, here: &Here, parent: &Kept, whole: &Kept, places: &[V3], window: f64, foot: V3) -> Result<Rung, Stop> {
-    let world = keep::World::of(here.world, map.chart, here.levels)?;
-    let mut level = whole.clone();
-    // (cut round today's foot, as one from scratch is: where it's empty of its own, its middle is the foot still)
-    level.center = foot;
-    let frames = &map.faces.frames;
-    let tiles = Arc::clone(&level.tiles);
-    let near: Vec<usize> = (0..tiles.face.len())
-        .filter(|&t| {
-            let p = places[t];
-            let off = ((p[0] - foot[0]) * (p[0] - foot[0]) + (p[1] - foot[1]) * (p[1] - foot[1]) + (p[2] - foot[2]) * (p[2] - foot[2])).sqrt();
-            let reach = map.rule.radii[tiles.kind[t] as usize] * level.scale * frames.sigma_hi[tiles.face[t] as usize];
-            off - reach <= window
+    /// The children of the parent tiles `rows` (ascending) listed, each once, and placed
+    fn list(&mut self, map: &levels::Map, world: &keep::World, rows: &[usize], window: f64, foot: V3) -> Result<(), Stop> {
+        let rule = map.rule;
+        let Children { parent, listed, level, tiles, order, places, seen, .. } = self;
+        let parent: &Tiles = parent;
+        let (first, mut new) = (places.len(), Tiles::default());
+        level::each_child(rule, parent, rows, |t, slot, child| {
+            let at = (parent.kind[t] as usize, slot, t);
+            if rule.straddle {
+                // (listed under another parent, here or before: where the whole listing has it, under the first)
+                match seen.entry(child) {
+                    std::collections::hash_map::Entry::Occupied(found) => {
+                        let c = *found.get();
+                        order[c] = order[c].min(at);
+                        return;
+                    }
+                    std::collections::hash_map::Entry::Vacant(free) => {
+                        free.insert(first + new.len());
+                    }
+                }
+            }
+            let (face, kind, rot, mirror, place) = child;
+            new.push(face, kind, rot, mirror, place);
+            order.push(at);
         })
-        .collect();
-    // (none near: every tile, those not placed as infinitely far, so the level comes out as it would, empty with the
-    // window cut, or empty of its own where no tile is its face's)
-    let given: Vec<V3> = if near.is_empty() {
-        places.iter().map(|p| if p.iter().any(|x| x.is_nan()) { [f64::INFINITY; 3] } else { *p }).collect()
-    } else {
-        level.take(&near).map_err(|error| Stop::Bad(error.0))?;
-        near.iter().map(|&t| places[t]).collect()
-    };
-    level.keep_near_placing(map.rule, map.chart, map.faces, &world, &BTreeMap::new(), window, foot, Some(&given))?;
-    within_parent(parent, &mut level, foot);
-    rung_of(map, here, level)
+        .map_err(|error| Stop::Bad(error.0))?;
+        if !new.is_empty() {
+            let mut placing = level.with_tiles(rule, new.clone());
+            let found = placing
+                .keep_near_placing(rule, map.chart, map.faces, world, &BTreeMap::new(), window, foot, None)?
+                .ok_or_else(|| Stop::Bad(format!("level {} placed deep", placing.d)))?;
+            places.extend(found);
+            tiles.append(new);
+        }
+        for &t in rows {
+            listed[t] = true;
+        }
+        Ok(())
+    }
 }
 
 /// A level cut from its parent covers no further round the foot than the parent does (cut_levels()'s)

@@ -279,6 +279,14 @@ whole 3 times slower. The user's Darb torus climb replayed on the Mac: the rung 
 to 359 (the longest 81 to 13 ms), cuts over 10 ms 22 to 5, over 20 ms 12 to 0; cut both ways in flight, the same
 tiles and window 555 of 555 (and the engine's test, to the bit, the foot moved, empty, rebased there and back); the
 battery's yoyo there 3 of 3 PASS each way (it failed in the day's two suites). Left: the headset's soak.
+That night's soak, after the mend: two frames of 1.4 and 2.6 s, rung cuts from a big parent rung (level 4's 38,813
+tiles at n 14): only the children near were placed, but all of them were still listed (3.7 million: 1 s of the
+Mac's frame, the cut itself 4 ms). Older than the mend: the soak's flight replayed on the Mac at b5eb27d, a cut of
+2.6 s. Mended: a parent's children listed only once it can have one within a cut's window (`level::each_child()`;
+the whole listing's order kept, each child's place in it, a straddling one's the first of its parents'); a cut with
+no child near lists them all, as before (an empty cut, off its parent's tiles). The soak's first 280 s replayed on
+the Mac: the longest rung cut 1,315 to 32 ms, those in the seconds' longest frames 2,010 to 121 ms; the engine's
+test the same to the bit. Left: the headset's soak.
 
 ### [ ] 72 frames a second in the headset on every map
 
@@ -293,8 +301,10 @@ the substitution floor's rung cuts in the map's tick (`ground`, `sub_rungs`: 90 
 redesign under "The headset's main thread in fast dives"); 16 s held to half rate by the heat near the end.
 Nothing held grew (memory 100 MB, video 392 MB, nodes and objects as they began). The battery's three rounds on
 the map pass: a rung cut that long comes about one dive in six. Again that evening (46 degrees at the start): SOAK
-FAIL, 34 frames over 60 ms after the first round, the longest 150 ms, all rung cuts; the misses' mend since (above):
-the soak again in the headset says.
+FAIL, 34 frames over 60 ms after the first round, the longest 150 ms, all rung cuts; the misses' mend since (above).
+Again that night, after it (47 degrees at the start): SOAK FAIL, 35 frames over 60 ms, two of 1.4 and 2.6 s (rung
+cuts listing a big parent's every child: mended since, above), the display at 90 Hz and half rate 178 s (the heat).
+The soak again in the headset says.
 
 A1 closed (16 December, the user: their own flights the finish line, not the 16x test dive; the returns small now).
 Their six recent flights' busiest 120 s replayed in the headset at 2x: Earth 72.0, the smooth knot 71.8, the

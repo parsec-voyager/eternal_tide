@@ -196,11 +196,24 @@ impl Kept {
 
     /// [`Kept::below`], and the row of this level each child is listed under ([`children_listed`])
     pub fn below_listed(&self, rule: &Rule, world: &In, center: V3) -> Result<(Kept, Vec<u32>), BadTiles> {
-        let mut level = Kept::empty(rule, self.d + 1, world, center);
-        level.roots = self.roots.iter().map(|(&f, root)| (f, Root { tau: rule.ring.mul(&rule.lambda, &root.tau), placed: None })).collect();
         let (tiles, listed) = children_listed(rule, &self.tiles)?;
+        let mut level = self.below_empty(rule, world, center);
         level.set_tiles(rule, tiles);
         Ok((level, listed))
+    }
+
+    /// [`Kept::below`] with no tiles yet (its tiles given after: [`Kept::with_tiles`])
+    pub fn below_empty(&self, rule: &Rule, world: &In, center: V3) -> Kept {
+        let mut level = Kept::empty(rule, self.d + 1, world, center);
+        level.roots = self.roots.iter().map(|(&f, root)| (f, Root { tau: rule.ring.mul(&rule.lambda, &root.tau), placed: None })).collect();
+        level
+    }
+
+    /// This level (its world, middle, window and roots) with the tiles `tiles` in place of its own
+    pub fn with_tiles(&self, rule: &Rule, tiles: Tiles) -> Kept {
+        let mut level = Kept { tiles: Arc::default(), rel: Arc::default(), indexed: Shared::default(), ..self.clone() };
+        level.set_tiles(rule, tiles);
+        level
     }
 
     /// Only the tiles `rows`, in that order (the roots stay: the caller drops those of faces with no tile left
@@ -214,14 +227,7 @@ impl Kept {
         if rows.len() == n && rows.iter().enumerate().all(|(at, &r)| at == r) {
             return Ok(());
         }
-        let t = &self.tiles;
-        self.tiles = Arc::new(Tiles {
-            face: rows.iter().map(|&r| t.face[r]).collect(),
-            kind: rows.iter().map(|&r| t.kind[r]).collect(),
-            rot: rows.iter().map(|&r| t.rot[r]).collect(),
-            mirror: rows.iter().map(|&r| t.mirror[r]).collect(),
-            coef: rows.iter().flat_map(|&r| t.coef[4 * r..4 * r + 4].iter().copied()).collect(),
-        });
+        self.tiles = Arc::new(self.tiles.rows(rows));
         self.rel = Arc::new(rows.iter().map(|&r| self.rel[r]).collect());
         self.indexed = Shared::default();
         Ok(())
