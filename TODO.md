@@ -334,14 +334,30 @@ chart's nodes and leaves 140 to 175 MB (their own cap). The swings are builds' w
 (165 to 300 MB), the rung cut's 57 MB, then held by the allocator (footprint 2.9 GB with 1.34 GB of it live). On the
 Mac the swing (2.0 to 3.85 GB in seven seconds, 130 s into the soak's flight) comes with 53 to 98 ms frames in the
 drawing (3.6 to 4 million triangles); the headset's peaks (2.0 GB) come with its rung-cut frames, no stalls of their
-own. Left, in the order worth doing: level 1 at each loop's top (10 to 17 ms: its children kept by parent tile
-across loops, 1,780 of 2,813 parents seen before in that flight); rung 0's cut near n 13 itself (2 to 12 ms: cut from
-scratch, the faces, where the rung before is a level-0 rung of fewer tiles that could be grown); the dives' first level
-5 cut (~20 ms: 64,000 children of 832 parents listed, the 24,500 near placed; those sure to be in by their guess need
-no place); the n 16 recuts (3 to 5 ms each, its 24,500 tiles cut again: a rung cut ahead of the drone along its flight
-would hold twice as long); the builds' working memory (the bars' corners as float32 or sized ahead, a worker's
-vectors kept for its next build) and the drawing's 4 million triangles in that swing, the 8 GB Mac's more than the
-headset's. Seen once: the 3D frames' part 83 ms in one replay (27 s in), not in the 22 others.
+own.
+Done (10bd246): a rung's children kept by their parents' rings too, not only by their faces' greatest stretch
+(`Ring::child_reach()`: a child's reach from where its parent's trusted quadratic has it, by the quadratic's slope and
+curve there; the parents cut by the most of it over their children). The faces' stretch had kept some 30 times the
+tiles that reach a rung's window by their own rings (level 5 24,500 where ~50 reach, level 4 18,000, level 3 6,000),
+every one a parent of the next cut. In the replay since: level 3 29 kept (25 reach), level 4 364, level 5 3,992 (315
+parents, 15,000 children listed against 832 and 64,000; 2.7 ms); level 2 300 to 800 against 880 to 950; level 1 as
+before. The soak's 110-230 s on the Mac against 30ba819: the worst frame's rung cuts 25 to 12 ms, a cut 1.54 to 0.90
+ms on average, the worst scripts frame 39 to 25 ms. The engine's test (the smooth Darb torus's recorded asks, at the
+flight's window of 1.5 child radii): never a tile cut_rung() doesn't keep, none left out whose own ring reaches the
+window, from level 3 down 67 kept against 356 (51 reach; 356 against 356 with the bound off); the flat maps' cuts the
+same to the bit. Pictures built against build-free at 8 moments in those levels (n 1 to 18): 0.01% apart at most;
+16 dives each way, 0 over 2% (small pops 16 against 12, the same pops, 0 to 6 a dive either way). Tried and dropped:
+a carried ring too loose to bound its children well (level 5's, carried twice: its children's reach 16 times their
+own) placed again: 0.2 ms more a cut on average, and a 29 ms cut where there was none.
+Left, in the order worth doing: level 1 at each loop's top (6 to 9 ms on the Mac: rung 0's rings, a mesh face each,
+are no quadratic, so all ~20,000 listed children are placed to keep ~250; its children kept by parent tile across
+loops, 1,780 of 2,813 parents seen before in that flight); rung 0's cut near n 13 itself (2 to 12 ms: cut from
+scratch, the faces, where the rung before is a level-0 rung of fewer tiles that could be grown); the n 16 recuts
+(the drone outruns the rung's slack ten times a second; level 5 is now ~4,000 tiles, not 24,500: to measure again;
+a rung cut ahead of the drone along its flight would hold twice as long); the builds' working memory (the bars'
+corners as float32 or sized ahead, a worker's vectors kept for its next build) and the drawing's 4 million triangles
+in that swing, the 8 GB Mac's more than the headset's. Seen once: the 3D frames' part 83 ms in one replay (27 s in),
+not in the 22 others.
 
 ### [ ] 72 frames a second in the headset on every map
 
