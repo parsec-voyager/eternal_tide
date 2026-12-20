@@ -891,6 +891,11 @@ sideways from it. Rungs inside a cell (3^-k) would mend it.
 
 ### [ ] PC VR confirmed
 
+### [ ] The README's pitch, with a demo video
+
+Open from the housekeeping list of 2 December: the README opens with a pitch for the game and a demo video. It
+waited on the name, decided 11 December ("Eternal Tide Drone Sim by Parsec Voyager").
+
 ## 8. Later ideas
 
 ### [ ] Faces of five or more sides taken as they are (today a build script cuts them into triangles)
