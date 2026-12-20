@@ -294,14 +294,18 @@ children made (`Children::of()`, every parent tile's middle and 8 points round i
 tile at that depth) and the cut placing the near parents' children (~20,000: 6 to 9 ms). Next: the parents' places
 taken from the parent rung's own cut (no placing in `Children::of()`), or the rung cuts off the main thread (a rung
 cut ahead of the slack running out, on a worker, as the meshes are).
-Then (20 December, the next session; that soak replayed on the Mac, each rung cut timed): two kinds of long frame.
-Each loop's top: level 1 cut from rung 0's ~490 tiles (10 to 17 ms on the Mac; its rings, a mesh face each, are no
-quadratic, so every listed child is placed: ~20,000 to keep ~250). A dive's bottom (n 11 to 16): new parent sets of
-6,000 and 18,000 tiles (levels 4 and 5, 22 to 50 ms), then level 5 cut again ten times a second at n 16 (the drone
-flies past the rung's slack each 0.1 s: 7 to 17 ms each). Correction: the night before's "35 us a tile, per-face exact
-root placing" was wrong. Root placing is ~1 ms per 500 roots; the time is the points (the smooth Darb torus is all
-border, so each point is a tree walk ending on a rough piece: 1 to 3 us a point at levels 1 and 2, 0.15 us deeper). A
-cache of the last rough pieces was tried: no gain, a coarse level's points each on a different piece.
+Then (20 December, the next session; that soak replayed on the Mac, each part of the floor's tick timed): three
+kinds of long frame. Each loop's top: level 1 cut from rung 0's ~490 tiles (10 to 17 ms on the Mac; its rings, a mesh
+face each, are no quadratic, so every listed child is placed: ~20,000 to keep ~250). Each loop near n 13: rung 0 cut
+again for the dive's coarse level drawn out to the sight (2 to 12 ms), its 300 to 540 faces then fitted to the surface
+(4 to 16 ms, one face 20 ms where the chart's trees were cold): these are the headset's regular 19 to 26 ms ground
+ticks. A dive's bottom (n 11 to 16): new parent sets of 6,000 and 18,000 tiles (levels 4 and 5, 22 to 50 ms), then level
+5 cut again ten times a second at n 16 (the drone flies past the rung's slack each 0.1 s: 7 to 17 ms each). Correction:
+the night before's "35 us a tile, per-face exact root placing" was wrong. Root placing is ~1 ms per 500 roots; the time
+is the points (the smooth Darb torus is all border, so each point is a tree walk ending on a rough piece: 1 to 3 us a
+point at levels 1 and 2, 0.15 us deeper). A cache of the last rough pieces was tried: no gain, a coarse level's points
+each on a different piece. The headset took 1.7 to 3 times the Mac's time over the same cuts (85 and 109 ms at the
+soak's dives where the Mac's replay of the same moments took 51 and 40).
 Done (465529d): each parent's ring fitted as a quadratic (`keep::Ring`), a child placed only where its parent's ring
 can't rule it out; a kept parent set known by being the same tiles before its exact identity, its children moved into
 a new world in place. The n 16 recuts 177 to 59 ms in all over the replay's two dives, the longest 17.3 to 9.5 ms.
@@ -310,12 +314,18 @@ child, off by what its guesses may be; a ring carried twice and too loose has it
 from), identity worked out only for a parent set of the same count. In the same moment, level 5's 18,233 rings 3.8 ms
 carried against 22.5 placed, level 4's 6,084 1.0 against 9.8; in flight 55 of 55 cuts the same both ways. Replay of
 110-230 s against 465529d: rung-cut ticks over 4 ms 24 to 19, 312 to 218 ms in all, the longest 51 to 27 ms (the
-dives' level 5 cuts 36 and 47 to 19 and 22 ms). Left, in the order worth doing: the headset's soak with these (the
-replay's long ticks, 4.4 times as long there, are still 2 to 3 frames); level 1 at each loop's top (10 to 17 ms:
-its children kept by parent tile across loops, 1,780 of 2,813 parents seen before in that flight); the dives' first
-level 5 cut (~20 ms: 64,000 children of 832 parents listed, the 24,500 near placed; those sure to be in by their
-guess need no place); the n 16 recuts (3 to 5 ms each, its 24,500 tiles cut again: a rung cut ahead of the drone
-along its flight would hold twice as long).
+dives' level 5 cuts 36 and 47 to 19 and 22 ms).
+Done (b97f548): a rung's faces take the fitted models of the same faces from the rungs before (`sub_ground::FaceModels`,
+by level, face and root). The same replay with it on and off: face fits 192 to 78 ms in all, ticks with over 1.5 ms of
+them 47 to 14, floor ticks over 2 ms 628 to 483 ms in all.
+Left, in the order worth doing: the headset's soak with these (the dives' 22 to 27 ms on the Mac may be 40 to 75 ms
+there); a supertile placing of 44 to 80 ms in one frame, 25 s into the replay, in 13 of the night's 23 Mac
+replays of that window, the committed code's before any of the night's changes too (not yet looked into); level 1 at each loop's top (10 to 17 ms: its children kept by parent tile
+across loops, 1,780 of 2,813 parents seen before in that flight); rung 0's cut near n 13 itself (2 to 12 ms: cut from
+scratch, the faces, where the rung before is a level-0 rung of fewer tiles that could be grown); the dives' first level
+5 cut (~20 ms: 64,000 children of 832 parents listed, the 24,500 near placed; those sure to be in by their guess need
+no place); the n 16 recuts (3 to 5 ms each, its 24,500 tiles cut again: a rung cut ahead of the drone along its flight
+would hold twice as long). Seen once: the 3D frames' part 83 ms in one replay (27 s in), not in the 22 others.
 
 ### [ ] 72 frames a second in the headset on every map
 
