@@ -236,6 +236,9 @@ pub struct Children {
     tiles: Tiles,
     order: Vec<(usize, usize, usize)>,
     guesses: Vec<(V3, f64)>,
+    /// ... how far from its guess what it covers reaches, as its parent's ring has it (Ring::child_reach(); NaN where
+    /// the ring can't say)
+    reaches: Vec<f64>,
     placed: Vec<bool>,
     places: Vec<V3>,
     /// Each straddling child listed, to where it is (a rule whose children straddle their parents' edges has some
@@ -308,6 +311,7 @@ impl Children {
             tiles: Tiles::default(),
             order: Vec::new(),
             guesses: Vec::new(),
+            reaches: Vec::new(),
             placed: Vec::new(),
             places: Vec::new(),
             seen: Default::default(),
@@ -342,6 +346,7 @@ impl Children {
             moved(at);
             *slack *= scale;
         }
+        self.reaches.iter_mut().for_each(|reach| *reach *= scale);
         self.places.iter_mut().for_each(moved);
         self
     }
@@ -374,10 +379,13 @@ impl Children {
     }
 
     /// Level d's rung cut from `parent` (these children's parent tiles, today's; this today's world's) as cut_rung()
-    /// cuts it: the children of the parent tiles that can have one within `window` of `foot` listed if they aren't
-    /// (keep_near()'s own test of a child, its radius at its face's greatest stretch past the window, against its
-    /// parent's ring's reach), those of them their parents' rings can't rule out by that test placed if they aren't,
-    /// then cut by their places, in the whole listing's order
+    /// cuts it, less what its parents' rings rule out: the children of the parent tiles that can have one within
+    /// `window` of `foot` listed if they aren't (keep_near()'s own test of a child, its radius at its face's greatest
+    /// stretch past the window, or where its parent's ring is trusted its reach by that ring if less, against its
+    /// parent's ring's reach), those of them their parents' rings can't rule out by either test placed if they aren't,
+    /// then cut by their places and by the second test, in the whole listing's order. Where the faces' greatest stretch
+    /// is a good bound (a flat chart), the same tiles as cut_rung()'s; where it isn't, fewer by far: never one whose own
+    /// ring reaches the window (rung_cuts.rs)
     pub fn cut(&mut self, map: &levels::Map, here: &Here, parent: &Kept, window: f64, foot: V3) -> Result<Rung, Stop> {
         let world = keep::World::of(here.world, map.chart, here.levels)?;
         let rule = map.rule;
@@ -385,11 +393,20 @@ impl Children {
         let frames = &map.faces.frames;
         let off = |p: V3| ((p[0] - foot[0]).powi(2) + (p[1] - foot[1]).powi(2) + (p[2] - foot[2]).powi(2)).sqrt();
         let child_radius = rule.radii.iter().fold(0.0f64, |a, &b| a.max(b)) * within.rho * rule.shrink_float(self.level.d, within.levels);
-        // (a place that isn't a number is near: placing its children says where they are)
+        // (a place that isn't a number is near: placing its children says where they are. A child reaches past its middle
+        // by its face's greatest stretch, or by its parent's ring where that's trusted (Ring::child_reach()), whichever
+        // is less: each is the most it can)
+        let most_child = rule.radii.iter().fold(0.0f64, |a, &b| a.max(b));
+        let children_reach = |t: usize| {
+            let ring = &self.rings[t];
+            let by_face = child_radius * frames.sigma_hi[self.parent.tiles.face[t] as usize];
+            let within = rule.radii[self.parent.tiles.kind[t] as usize] + rule.pad;
+            ring.children_reach(within, self.up, most_child).map_or(by_face, |by_ring| by_ring.min(by_face))
+        };
         let rows: Vec<usize> = (0..self.rings.len())
             .filter(|&t| {
                 let ring = &self.rings[t];
-                !self.listed[t] && !(off(ring.at) - ring.reach - child_radius * frames.sigma_hi[self.parent.tiles.face[t] as usize] > window)
+                !self.listed[t] && !(off(ring.at) - ring.reach - children_reach(t) > window)
             })
             .collect();
         if !rows.is_empty() {
@@ -397,15 +414,17 @@ impl Children {
         }
         let scale = self.level.scale;
         let reach = |tiles: &Tiles, c: usize| rule.radii[tiles.kind[c] as usize] * scale * frames.sigma_hi[tiles.face[c] as usize];
-        // (a guess that isn't a number can't rule its child out)
+        // (a guess that isn't a number can't rule its child out; one that is, by its face's stretch or by its parent's
+        // ring: a reach that isn't a number rules out none)
+        let by_ring = |guesses: &[(V3, f64)], reaches: &[f64], c: usize| !(off(guesses[c].0) - reaches[c] > window);
         let maybe: Vec<usize> = (0..self.places.len())
             .filter(|&c| {
                 let (at, slack) = self.guesses[c];
-                !self.placed[c] && !(off(at) - reach(&self.tiles, c) - slack > window)
+                !self.placed[c] && !(off(at) - reach(&self.tiles, c) - slack > window) && by_ring(&self.guesses, &self.reaches, c)
             })
             .collect();
         self.place(map, &world, &maybe, window, foot)?;
-        let mut near: Vec<usize> = (0..self.places.len()).filter(|&c| off(self.places[c]) - reach(&self.tiles, c) <= window).collect();
+        let mut near: Vec<usize> = (0..self.places.len()).filter(|&c| off(self.places[c]) - reach(&self.tiles, c) <= window && by_ring(&self.guesses, &self.reaches, c)).collect();
         near.sort_unstable_by_key(|&c| self.order[c]);
         let empty = near.is_empty();
         let (mut level, given): (Kept, Vec<V3>) = if empty {
@@ -458,8 +477,15 @@ impl Children {
         })
         .map_err(|error| Stop::Bad(error.0))?;
         for (c, &t) in of.iter().enumerate() {
-            let guess = if self.rings[t].trusted() { self.rings[t].guess(self.off_parent(rule, &new, c, t)) } else { None };
+            let ring = &self.rings[t];
+            let (guess, reach) = if ring.trusted() {
+                let f = self.off_parent(rule, &new, c, t);
+                (ring.guess(f), ring.child_reach(f, self.up, rule.radii[new.kind[c] as usize]))
+            } else {
+                (None, None)
+            };
             self.guesses.push(guess.unwrap_or(([f64::NAN; 3], f64::NAN)));
+            self.reaches.push(reach.unwrap_or(f64::NAN));
         }
         let all = first + new.len();
         self.placed.resize(all, false);

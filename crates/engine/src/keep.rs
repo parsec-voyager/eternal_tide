@@ -162,6 +162,18 @@ pub(crate) fn place_from_root(rule: &Rule, seen: &Center, tau: &Element, grow: &
     [seen.x.times_less(grow, &x), seen.y.times_less(grow, &y) * rule.ring.stretch]
 }
 
+/// A 3 x 2 matrix's (two columns') greatest singular value: the most it stretches a unit vector
+fn greatest(columns: [V3; 2]) -> f64 {
+    let dot = |a: V3, b: V3| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    let (a, b, c) = (dot(columns[0], columns[0]), dot(columns[0], columns[1]), dot(columns[1], columns[1]));
+    ((a + c) / 2.0 + (((a - c) / 2.0).powi(2) + b * b).sqrt()).sqrt()
+}
+
+/// A 2 x 2 matrix's (rows') greatest singular value
+fn greatest_2(m: [[f64; 2]; 2]) -> f64 {
+    greatest([[m[0][0], m[1][0], 0.0], [m[0][1], m[1][1], 0.0]])
+}
+
 fn norm3(a: V3) -> f64 {
     (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt()
 }
@@ -476,6 +488,43 @@ impl Ring {
             .fold(0.0, f64::max);
         ring.reach = RING_MARGIN * (ring.far + 2.0 * off) + off;
         ring.trusted().then_some(ring)
+    }
+
+    /// How far from where this ring's quadratic has a child's middle ([`Ring::guess`]; `f` and `up` as for
+    /// [`Ring::carried`]) what lies within `out` of the child's own level units reaches at most: the quadratic's slope
+    /// there times `out` (its greatest stretch) and its curve, which is more than the farthest of the points
+    /// Ring::carried() samples, RING_MARGIN times with 2 `off` and `off` more as there. Whether the child's own ring
+    /// would be trusted for its own children's guesses doesn't matter to how far it reaches. None if this ring isn't
+    /// trusted.
+    ///
+    /// A tile's reach by its face's greatest stretch anywhere (sigma_hi) kept some 30 times the tiles a rung's window
+    /// holds, by their own rings, on the smooth Darb torus (24,500 kept at level 5 where some 50 reach the window;
+    /// 18,000 at level 4, 6,000 at level 3: a level unit there stretches from 0.175 to 33 map units within a face);
+    /// those kept were the next level's parents, every one listed, ringed and cut again (20 December 2026).
+    pub fn child_reach(&self, f: [f64; 2], up: [[f64; 2]; 2], out: f64) -> Option<f64> {
+        if !self.trusted() {
+            return None;
+        }
+        let [xx, xy, yy] = self.curve;
+        let slope = [0, 1].map(|k| [0, 1, 2].map(|a| self.frame[k][a] + [xx, xy][k][a] * f[0] + [xy, yy][k][a] * f[1]));
+        let far = greatest(slope) * greatest_2(up) * out + 0.5 * (greatest_2(up) * out).powi(2) * (norm3(xx).max(norm3(yy)) + norm3(xy));
+        let off = self.slack();
+        Some(RING_MARGIN * (far + 2.0 * off) + off)
+    }
+
+    /// The most [`Ring::child_reach`] can be for a child of this tile, its middle within `within` of this one's level
+    /// units of this one's middle: the slope's greatest stretch anywhere there (the frame's and the curve's most over
+    /// `within`). None if this ring isn't trusted.
+    pub fn children_reach(&self, within: f64, up: [[f64; 2]; 2], out: f64) -> Option<f64> {
+        if !self.trusted() {
+            return None;
+        }
+        let [xx, xy, yy] = self.curve;
+        let bend = ((norm3(xx) + norm3(xy)).powi(2) + (norm3(xy) + norm3(yy)).powi(2)).sqrt();
+        let stretch = (greatest(self.frame) + within * bend) * greatest_2(up);
+        let far = stretch * out + 0.5 * (greatest_2(up) * out).powi(2) * (norm3(xx).max(norm3(yy)) + norm3(xy));
+        let off = self.slack();
+        Some(RING_MARGIN * (far + 2.0 * off) + off)
     }
 
     /// The same in a map this one's is at `offset` and `scale` in (Kept::rebased()'s)

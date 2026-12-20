@@ -1,8 +1,11 @@
 //! The floor's two ways of cutting a level's rung from its parent agree (sub_patches.rs takes the quicker: cut_rung()
 //! from scratch, or by the parent's children placed as the cuts need them, sub_ground::Children, kept from cut to cut
-//! and rebased across loops): the same tiles, window, middle and faces, to the bit. And a level's tiles are the same tiles
-//! (Kept::identity()) after it's re-rooted or rebased into another world, which is how a rung kept across a loop is
-//! known for the same one. The code review's test gap (16 December 2026): each was checked only in place, in flight.
+//! and rebased across loops): where a face's greatest stretch bounds a tile well (the flat maps here), the same tiles,
+//! window, middle and faces, to the bit; where it doesn't (the smooth Darb torus), the children's cut keeps fewer, by
+//! their parents' rings, never one the other doesn't nor one that reaches the window by its own ring. And a level's
+//! tiles are the same tiles (Kept::identity()) after it's re-rooted or rebased into another world, which is how a rung
+//! kept across a loop is known for the same one. The code review's test gap (16 December 2026): each was checked only in
+//! place, in flight.
 
 mod common;
 #[path = "common/sub_map.rs"]
@@ -10,10 +13,11 @@ mod sub_map;
 
 use eternal_return_engine::below::{World, below};
 use eternal_return_engine::chart::Chart;
-use eternal_return_engine::keep::FLOAT_N;
+use eternal_return_engine::keep::{self, FLOAT_N};
 use eternal_return_engine::kept::In;
 use eternal_return_engine::levels::{Here, Levels, Map};
 use eternal_return_engine::sub_ground::{self, Children, ROOT_NEAR, Rung};
+use std::collections::BTreeSet;
 use std::sync::Arc;
 use sub_map::{SubMap, float, level_hash, point, read, sub_map};
 
@@ -245,3 +249,92 @@ fn a_faces_fitted_model_is_carried_into_the_next_rung_from_the_same_root() {
     println!("{} faces fitted, {carried} carried into the other world's rung, {checked} checked (scale {scale:.3e})", fitted_at.len());
     assert_eq!(checked, carried);
 }
+
+/// On the smooth Darb torus a face's greatest stretch is no bound worth having (a level unit stretches from 0.175 to 33
+/// map units within a face near the top): cut_rung() keeps by it some 30 times the tiles that reach a rung's window by
+/// their own rings, and the next level's parents were all of those (24,500 kept at level 5 where some 50 reach it, the
+/// soak of 20 December 2026). The cut by the parents' children keeps a child only where its parent's ring, if that's
+/// trusted, has it reach the window as well (Ring::child_reach()): of cut_rung()'s tiles, never one more, never one
+/// less whose own ring (placed round it, as the parents' are) reaches the window, and in a window as narrow as the
+/// floor's rungs have in flight (half again a child's greatest radius: some 50 tiles reach it) fewer by far from level
+/// 3 down (level 0's tiles are too big for their rings to be trusted, and some of level 1's: levels 1 and 2 are cut
+/// much as before). At the first cut its parents' rings are placed; the next level's carried down from its children
+/// (the host's way down a dive).
+#[test]
+fn a_cut_by_the_parents_rings_keeps_what_reaches_and_no_more() {
+    let map = sub_map("darb_torus_smooth");
+    let chart = map.chart();
+    let of = map_of(&map, &chart);
+    let rule = map.rule;
+    let biggest = rule.radii.iter().fold(0.0f64, |a, &b| a.max(b));
+    // (the recorded asks' windows, the flight's, and the flight's from level 3 down: cuts, then tiles kept by the
+    // parents' rings, by the faces' stretch and reaching by their own rings, each)
+    let mut counts = [[0usize; 4]; 3];
+    // (each cut by the children against cut_rung()'s from the same parents, in the same window)
+    let mut hold = |what: &str, narrow: bool, level: i64, here: &Here, cut: &Rung, plain: &Rung, window: f64, foot: [f64; 3]| {
+        let mine: BTreeSet<_> = cut.level.identity(rule).into_iter().collect();
+        let theirs: BTreeSet<_> = plain.level.identity(rule).into_iter().collect();
+        assert!(mine.is_subset(&theirs), "{what}: {} of its tiles cut_rung() didn't keep", mine.difference(&theirs).count());
+        let world = map.asked(|| keep::World::of(here.world, &chart, here.levels)).unwrap();
+        let mut own = plain.level.clone();
+        let outs: Vec<f64> = own.tiles.kind.iter().map(|&k| rule.radii[k as usize]).collect();
+        let rings = map.asked(|| own.tile_reaches(rule, &chart, &map.faces, &world, &outs)).unwrap();
+        let off = |p: [f64; 3]| ((p[0] - foot[0]).powi(2) + (p[1] - foot[1]).powi(2) + (p[2] - foot[2]).powi(2)).sqrt();
+        let rows: Vec<usize> = (0..rings.len()).filter(|&r| off(rings[r].at) - rings[r].reach <= window).collect();
+        let mut near = plain.level.clone();
+        near.take(&rows).unwrap();
+        let left_out = near.identity(rule).into_iter().filter(|tile| !mine.contains(tile)).count();
+        assert_eq!(left_out, 0, "{what}: {left_out} of the {} tiles whose own rings reach the window left out", rows.len());
+        for (which, count) in counts.iter_mut().enumerate() {
+            if [!narrow, narrow, narrow && level >= 3][which] {
+                for (k, n) in [1, mine.len(), theirs.len(), rows.len()].into_iter().enumerate() {
+                    count[k] += n;
+                }
+            }
+        }
+    };
+    for run in read("levels_smooth_darb.json")["runs"].as_array().unwrap() {
+        for text in run["worlds"].as_array().unwrap().iter().map(|t| t.as_str().unwrap()) {
+            let (levels, world) = World::from_text(text, map.rho, 2, &map.mesh).unwrap();
+            if levels >= FLOAT_N {
+                continue;
+            }
+            let here = Here { text, world: &world, levels };
+            for ask in run["ops"].as_array().unwrap().iter().filter(|op| op["op"] == "tiles" && op["d"].as_i64().unwrap() >= 1) {
+                let (d, foot, window) = (ask["d"].as_i64().unwrap(), point(&ask["center"]), float(&ask["window"]));
+                let what = format!("world {text:.12}…, level {d}");
+                let below = map.asked(|| below(&map.mesh, &chart, &map.search, &world, foot, None)).unwrap();
+                let store = Levels::default();
+                let need = WINDOW_SLACK * window + 2.0 * biggest * map.rho;
+                map.asked(|| store.kept_levels(&of, &here, &below, d - 1, foot, &|_| need, Some(d - 1))).unwrap();
+                let Some(parent) = map.asked(|| store.kept(&of, &here, d - 1, foot, need)).unwrap() else { continue };
+                let child = |d: i64| 1.5 * biggest * map.rho * rule.shrink_float(d, levels);
+                for narrow in [false, true] {
+                    let w = if narrow { child(d) } else { WINDOW_SLACK * window };
+                    let what = format!("{what}{}", if narrow { ", a narrow window" } else { "" });
+                    let mut children = map.asked(|| Children::of(&of, &here, &parent, None)).unwrap();
+                    let first = map.asked(|| children.cut(&of, &here, &parent, w, foot)).unwrap();
+                    let plain = map.asked(|| sub_ground::cut_rung(&of, &here, &below, Some(Arc::clone(&parent)), d, w, foot)).unwrap();
+                    hold(&what, narrow, d, &here, &first, &plain, w, foot);
+                    let next = Arc::new(first.level.clone());
+                    if next.tiles.face.is_empty() {
+                        continue;
+                    }
+                    let nw = if narrow { child(d + 1) } else { 0.5 * w };
+                    let scratch = map.asked(|| sub_ground::cut_rung(&of, &here, &below, Some(Arc::clone(&next)), d + 1, nw, foot)).unwrap();
+                    let mut carried = map.asked(|| Children::of(&of, &here, &next, Some((&children, [0.0; 3], 1.0)))).unwrap();
+                    let cut = map.asked(|| carried.cut(&of, &here, &next, nw, foot)).unwrap();
+                    hold(&format!("{what}, the next level by rings carried"), narrow, d + 1, &here, &cut, &scratch, nw, foot);
+                }
+            }
+        }
+    }
+    for (which, [cuts, by_rings, by_stretch, reaching]) in counts.into_iter().enumerate() {
+        let windows = ["the recorded windows", "the flight's windows", "the flight's windows from level 3 down"][which];
+        println!("{cuts} cuts in {windows}: {by_rings} tiles kept by the parents' rings, {by_stretch} by the faces' stretch, {reaching} reaching by their own rings");
+        assert!(cuts >= 4 && reaching > 0, "{windows}: only {cuts} cuts, {reaching} tiles reaching");
+    }
+    let [_, by_rings, by_stretch, _] = counts[2];
+    assert!(4 * by_rings <= by_stretch, "from level 3 down, {by_rings} tiles kept by the parents' rings against {by_stretch} by the faces' stretch");
+}
+
