@@ -375,6 +375,13 @@ The slow dives (builds 4 times slow), 16 each way back to back: 0 over 2% either
 picture in a frame) 24 in 11 dives against 19 in 8 for 10bd246 (30 and 16 in the runs before), more of them early in
 the dive (loops 35 to 69), where these cuts change: the tiles cut are the same both ways in flight, so likely their
 timing (the main thread's cuts shorter, the slow builds landing at other frames); to watch in the suite's dives.
+The headset's soak with e8c615a (20 December, 38 degrees at the start, against 10bd246's that morning): seconds
+whose worst frame had over 20 ms of rung cuts 50 to 8 (the most 31 to 30 ms), frames over 60 ms after the first
+round 8 to 3, the longest 122 to 69 ms. SOAK FAIL still, by the yoyo's 3 (one round, 240 s): the GPU's 67 ms frame at
+n 9 (drawing 65 ms, 1.6 million primitives; no pipeline compiled, video memory at no new high: neither of the stalls
+in "Godot renderer stalls"), and the headset's own wait (44 ms, scripts 3 ms). Over 45 ms otherwise: a level's rung
+cut at n 4 (28 ms) with the point below (11 ms), and at n 16 the floor's tick 44 ms of which the rung cuts 9 (the
+patches' 214,944 near triangles drawn, 21,850 near cuts tried: to time on the Mac).
 Left, in the order worth doing: rung 0's cut (each loop's top and near n 13, 2 to 14 ms: cut from scratch, the
 faces, where the rung before is a level-0 rung that could be grown or filtered); the smooth chart's supplier waits
 (a frame's question behind a build's give ahead, or giving ahead itself: the frame's questions asked apart, or a give
