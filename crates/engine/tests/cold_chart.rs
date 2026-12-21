@@ -41,11 +41,33 @@ fn cold(data: &Value) -> (Smooth, Mutex<Supplier>) {
 }
 
 /// A call made until it's answered, what it needs given ahead, the asks counted
-fn asked<T>(chart: &Smooth, supplier: &Mutex<Supplier>, asks: &Cell<usize>, mut ask: impl FnMut() -> Result<T, Stop>) -> Result<T, Stop> {
+fn asked<T>(chart: &Smooth, supplier: &Mutex<Supplier>, asks: &Cell<usize>, ask: impl FnMut() -> Result<T, Stop>) -> Result<T, Stop> {
+    asked_by(Giving::Whole, chart, supplier, asks, ask)
+}
+
+/// How a call's needs are given: ahead, held whole; ahead, a split at a time with the supplier let go between them
+/// (the host's builders, its map.rs asked()); a need at a time (the host's frame)
+#[derive(Clone, Copy)]
+enum Giving {
+    Whole,
+    Steps,
+    Apart,
+}
+
+fn asked_by<T>(giving: Giving, chart: &Smooth, supplier: &Mutex<Supplier>, asks: &Cell<usize>, mut ask: impl FnMut() -> Result<T, Stop>) -> Result<T, Stop> {
     loop {
         match ask() {
             Err(Stop::Need(need)) => {
-                supplier.lock().unwrap().give_ahead(chart, &need)?;
+                match giving {
+                    Giving::Whole => supplier.lock().unwrap().give_ahead(chart, &need)?,
+                    Giving::Steps => {
+                        let ahead = supplier.lock().unwrap().give_ahead_from(chart, &need)?;
+                        if let Some(mut ahead) = ahead {
+                            while supplier.lock().unwrap().give_ahead_step(chart, &mut ahead) {}
+                        }
+                    }
+                    Giving::Apart => supplier.lock().unwrap().give(chart, &need)?,
+                }
                 asks.set(asks.get() + 1);
             }
             other => return other,
@@ -140,7 +162,56 @@ fn the_recorded_builds_on_a_cold_chart_given_ahead_are_pythons_in_a_few_asks() {
 fn a_coarse_level_0_kept_from_the_start_world_builds_deep_down() {
     let map: SubMap = sub_map(NAME);
     let (made, supplier) = cold(&map.data);
-    let chart = Chart::Smooth(&made);
+    let (sizes, asks) = deep_build(&map, &made, &supplier, Giving::Whole);
+    assert!(sizes.len() < 100, "a coarse level 0 that deep: the few bars round the drone, not {}", sizes.len());
+    // (13 when this was written: the faces round the drone's exact trees, fifty levels deep by a corner)
+    assert!(asks <= 40, "{asks} asks for the deep build");
+}
+
+/// A give ahead let go between its splits (the host's builders: map.rs asked()) while another thread asks the same
+/// trees a need at a time (the host's frame): the deep coarse build and the point below the drone come out to the
+/// bit as one thread alone has them, given whole
+#[test]
+fn a_give_ahead_let_go_between_its_splits_answers_as_one_given_whole() {
+    let map: SubMap = sub_map(NAME);
+    let (made, supplier) = cold(&map.data);
+    let below_alone = deep_below(&map, &made, &supplier, Giving::Whole);
+    let (sizes_alone, _) = deep_build(&map, &made, &supplier, Giving::Whole);
+    let (made, supplier) = cold(&map.data);
+    let done = std::sync::atomic::AtomicBool::new(false);
+    let (sizes, belows) = std::thread::scope(|s| {
+        // (the frame's question asked as the build gives, and again till the build is done: the first asks for what
+        // the build's give ahead hasn't reached, between its splits; the rest read the trees as the build fills them)
+        let frame = s.spawn(|| {
+            let mut found = Vec::new();
+            while !done.load(std::sync::atomic::Ordering::Relaxed) || found.is_empty() {
+                found.push(deep_below(&map, &made, &supplier, Giving::Apart));
+            }
+            found
+        });
+        let built = deep_build(&map, &made, &supplier, Giving::Steps);
+        done.store(true, std::sync::atomic::Ordering::Relaxed);
+        (built.0, frame.join().unwrap())
+    });
+    assert_eq!(sizes, sizes_alone, "the deep build's bars, given a split at a time beside the frame's questions");
+    for (k, b) in belows.iter().enumerate() {
+        assert_eq!(b, &below_alone, "the frame's point below, its {k}th asking");
+    }
+}
+
+/// The drone's point below at world n 33 (the deep build's), asked of a chart as given
+fn deep_below(map: &SubMap, made: &Smooth, supplier: &Mutex<Supplier>, giving: Giving) -> String {
+    let chart = Chart::Smooth(made);
+    let (_, world) = World::from_text("33 2 248 59392d41 f2a164db", map.rho, 2, &map.mesh).unwrap();
+    let foot = [1.5946531984955072, 3.507614880800247, 1.751859188079834];
+    let found = asked_by(giving, made, supplier, &Cell::new(0), || below(&map.mesh, &chart, &map.search, &world, foot, None));
+    format!("{:?}", found.map(|b| (b.face, b.base, b.d, b.base_offset, b.foot, b.height)))
+}
+
+/// The host's coarse build of level 0 at world n 33 (below), its needs given as asked: its bars' sizes, and the
+/// asks the build itself made
+fn deep_build(map: &SubMap, made: &Smooth, supplier: &Mutex<Supplier>, giving: Giving) -> (Vec<u32>, usize) {
+    let chart = Chart::Smooth(made);
     let data = read("built_smooth_darb.json");
     let constants = constants(&data["constants"]);
     let overbuilt = float(&data["constants"]["overbuilt"]);
@@ -155,7 +226,7 @@ fn a_coarse_level_0_kept_from_the_start_world_builds_deep_down() {
     let start = "0 0 1e8 0 0";
     let (start_n, start_world) = World::from_text(start, map.rho, 2, &map.mesh).unwrap();
     let here = Here { text: start, world: &start_world, levels: start_n };
-    let first = asked(&made, &supplier, &asks, || store.tiles(&of, &here, 0, [0.0; 3], 150.0, 0.0)).unwrap();
+    let first = asked_by(giving, made, supplier, &asks, || store.tiles(&of, &here, 0, [0.0; 3], 150.0, 0.0)).unwrap();
     assert_eq!(first.level.tiles.len(), 1980, "level 0 at the start world");
     // Thirty-three levels down, the drone over face 584
     let text = "33 2 248 59392d41 f2a164db";
@@ -181,16 +252,14 @@ fn a_coarse_level_0_kept_from_the_start_world_builds_deep_down() {
         normal: Some([0.017022205076700728, -0.4529154241126744, 0.8913909709746689]),
         height: bits(4621842524687106514),
     };
-    let kept = asked(&made, &supplier, &asks, || store.tiles(&of, &here, 0, ask.center, ask.reach * constants.box_corner, 0.0)).unwrap();
+    let kept = asked_by(giving, made, supplier, &asks, || store.tiles(&of, &here, 0, ask.center, ask.reach * constants.box_corner, 0.0)).unwrap();
     assert_eq!(kept.level.tiles.len(), 1980, "level 0 kept from the start world");
     drop(kept);
     let before = asks.get();
-    let built = asked(&made, &supplier, &asks, || build(&at, &store, &here, &under, &ask, 0.0));
+    let built = asked_by(giving, made, supplier, &asks, || build(&at, &store, &here, &under, &ask, 0.0));
     let (floor, record) = built.unwrap_or_else(|stop| panic!("the deep coarse build of level 0: {stop:?}"));
-    assert!(floor.sizes.len() < 100, "a coarse level 0 that deep: the few bars round the drone, not {}", floor.sizes.len());
     assert!(record.coarse, "a coarse build's record");
-    // (13 when this was written: the faces round the drone's exact trees, fifty levels deep by a corner)
-    assert!(asks.get() - before <= 40, "{} asks for the deep build", asks.get() - before);
+    (floor.sizes.iter().map(|&s| s as u32).collect(), asks.get() - before)
 }
 
 /// How far the origin is from a triangle

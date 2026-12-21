@@ -317,6 +317,9 @@ pub struct Map {
     /// Each thread's places (the frames' giant levels are placed in their builds' todays on their own thread, and
     /// one cache between them was a new today at every turn, its places let go or moved and worked out again)
     places: Mutex<std::collections::HashMap<std::thread::ThreadId, WorldPlaces>>,
+    /// The frame's thread, the one that loaded the map (Godot's main thread: ErSurfaceMap's load and its ticks), whose
+    /// questions of a smooth chart give only what they asked for (asked())
+    frame: std::thread::ThreadId,
     pub fade_grain: f64,
     pub fade_steps: f64,
     /// A recenter when the drone is further from the anchor than so many units, or heights (the add-on's surface.py's)
@@ -578,16 +581,17 @@ impl Map {
     }
 
     /// A question of the chart asked until it's answered: what a smooth chart's trees lack (Stop::Need) given by the
-    /// supplier with what they'll ask for next (Supplier::give_ahead(): the question starts over at each need, and
-    /// given one need at a time, a build started over thousands of times), and the question asked again (a flat map's
-    /// chart never asks)
+    /// supplier, and the question asked again (a flat map's chart never asks). On a builder's thread with what
+    /// they'll ask for next (Supplier::give_ahead(): the question starts over at each need, and given one need at a
+    /// time, a build started over thousands of times); on the frame's thread a need at a time (asked_apart()), as a
+    /// give ahead there held the frame up to 40 ms (the headset's soaks of 20 December 2026: 39 to 40 ms twice in
+    /// 19 minutes, a few of 6 to 9 ms, 20 to 25 ms in each one's first second)
     pub fn asked<T>(&self, ask: impl FnMut() -> Result<T, Stop>) -> Result<T, Stop> {
-        self.asked_by(true, ask)
+        self.asked_by(std::thread::current().id() != self.frame, ask)
     }
 
     /// asked(), a need at a time (Supplier::give(): no more than what was asked for each time the supplier is
-    /// locked): for a thread that asks ahead of the frame (the chart's warmer), which the frame's own questions then
-    /// wait behind for one node's making at most, where a give ahead held the supplier 20 to 45 ms in the headset
+    /// locked): the frame's own questions, and a thread that asks ahead of the frame (the chart's warmer)
     pub fn asked_apart<T>(&self, ask: impl FnMut() -> Result<T, Stop>) -> Result<T, Stop> {
         self.asked_by(false, ask)
     }
@@ -599,11 +603,26 @@ impl Map {
                     let smooth = self.smooth.as_ref().ok_or_else(|| Stop::Bad("a flat chart asked for a tree".into()))?;
                     let began = std::time::Instant::now();
                     let mut supplier = smooth.supplier.lock().unwrap_or_else(|e| e.into_inner());
-                    let locked = began.elapsed().as_secs_f64();
-                    if ahead {
-                        supplier.give_ahead(&smooth.chart, &need)?;
+                    let mut locked = began.elapsed().as_secs_f64();
+                    let mut ahead = if ahead {
+                        supplier.give_ahead_from(&smooth.chart, &need)?
                     } else {
                         supplier.give(&smooth.chart, &need)?;
+                        None
+                    };
+                    drop(supplier);
+                    // (what's ahead of an exact node given a split at a time, the supplier let go between them: a
+                    // question of the frame's waited 37 ms behind a give ahead held whole, the headset's soak of 20
+                    // December 2026)
+                    if let Some(ahead) = ahead.as_mut() {
+                        loop {
+                            let asked = std::time::Instant::now();
+                            let mut supplier = smooth.supplier.lock().unwrap_or_else(|e| e.into_inner());
+                            locked += asked.elapsed().as_secs_f64();
+                            if !supplier.give_ahead_step(&smooth.chart, ahead) {
+                                break;
+                            }
+                        }
                     }
                     ASKED.with(|a| {
                         let mut tally = a.get();
@@ -770,6 +789,7 @@ impl Map {
         }
         Ok(Map {
             places: Default::default(),
+            frame: std::thread::current().id(),
             name: field(&data, "name")?.as_str().unwrap_or("map").to_string(),
             corners,
             mesh,

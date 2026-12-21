@@ -407,15 +407,56 @@ impl Supplier {
                 self.give(chart, need)?;
                 self.give_shapes(chart, vec![*shape])
             }
-            Need::Node(f, path) => {
-                self.give(chart, need)?;
-                if !self.border() {
-                    self.nodes_ahead(chart, *f, path);
+            Need::Node(..) => {
+                if let Some(mut ahead) = self.give_ahead_from(chart, need)? {
+                    while self.give_ahead_step(chart, &mut ahead) {}
                 }
                 Ok(())
             }
             _ => self.give(chart, need),
         }
+    }
+
+    /// [`Supplier::give_ahead`], with the nodes it gives ahead of an exact node left to give a split at a time
+    /// ([`Supplier::give_ahead_step`]): what was asked is given now, and what's ahead of it handed back, so a host can
+    /// let go of the supplier between the splits (a question of the frame's waited 37 ms behind a give ahead in the
+    /// headset's soak of 20 December 2026; one split's making is under a millisecond there). None where there's
+    /// nothing more ahead to give, or it was given all at once here (a root's, a shape's: given with the map).
+    pub fn give_ahead_from(&mut self, chart: &Smooth, need: &Need) -> Result<Option<Ahead>, Stop> {
+        match need {
+            Need::Node(f, path) => {
+                self.give(chart, need)?;
+                // (by a border every piece is a split: there only what was asked)
+                Ok((!self.border()).then(|| Ahead { f: *f, deepest: (2 * path.len()).max(path.len() + AHEAD_LEAST), splits: vec![path.clone()] }))
+            }
+            _ => self.give_ahead(chart, need).map(|_| None),
+        }
+    }
+
+    /// The next split of a give ahead given: its four children, each worked out unless the chart has it already;
+    /// false once none is left. Each split of face f's exact tree under the node asked for, down to twice its depth
+    /// ([`AHEAD_LEAST`] levels at least). What can't be worked out is left for a walk to ask for, if one ever does
+    /// (and hear why then).
+    pub fn give_ahead_step(&mut self, chart: &Smooth, ahead: &mut Ahead) -> bool {
+        let f = ahead.f;
+        while let Some(at) = ahead.splits.pop() {
+            if at.len() >= ahead.deepest || chart.exact_split(f, &at) != Some(true) {
+                continue;
+            }
+            for c in 0..4u8 {
+                let mut down = at.clone();
+                down.push(c);
+                if chart.exact_split(f, &down).is_none() {
+                    let Ok((leaf, corner)) = self.at_node(f, &down) else { continue };
+                    if chart.set_node(f, &down, leaf, corner).is_err() {
+                        continue;
+                    }
+                }
+                ahead.splits.push(down);
+            }
+            return !ahead.splits.is_empty();
+        }
+        false
     }
 
     /// Every irregular face's float tree as deep as a walk goes, given at once: each one's root, and from the roots'
@@ -478,29 +519,13 @@ impl Supplier {
         Ok(())
     }
 
-    /// The splits of face f's exact tree under the node down path, given ahead: each split's four children, down to
-    /// twice the path's depth (AHEAD_LEAST levels at least). What can't be worked out is left for the walk to ask
-    /// for, if it ever does (and hear why then).
-    fn nodes_ahead(&mut self, chart: &Smooth, f: usize, path: &[u8]) {
-        let deepest = (2 * path.len()).max(path.len() + AHEAD_LEAST);
-        let mut splits = vec![path.to_vec()];
-        while let Some(at) = splits.pop() {
-            if at.len() >= deepest || chart.exact_split(f, &at) != Some(true) {
-                continue;
-            }
-            for c in 0..4u8 {
-                let mut down = at.clone();
-                down.push(c);
-                if chart.exact_split(f, &down).is_none() {
-                    let Ok((leaf, corner)) = self.at_node(f, &down) else { continue };
-                    if chart.set_node(f, &down, leaf, corner).is_err() {
-                        continue;
-                    }
-                }
-                splits.push(down);
-            }
-        }
-    }
+}
+
+/// A give ahead's splits still to give, face f's exact tree under a node asked for ([`Supplier::give_ahead_from`])
+pub struct Ahead {
+    f: usize,
+    deepest: usize,
+    splits: Vec<Vec<u8>>,
 }
 
 /// How many nodes of the faces' exact trees are kept before those not used since the last time there were as many
