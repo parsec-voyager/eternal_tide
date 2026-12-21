@@ -35,9 +35,13 @@ What a jump is: a coarse level's build swapped for a newer one (each of the 8 re
 or began). The levels are the coarse ones still seen far off across the body, built because a patch of their whole
 reach strays from a surface that curves away that far (the stats' reason, "10: 347 cells to a side for 12, bent
 2.76e1 of 1.24e1"): levels 0 to 10 on the triangles monkey, 66,000 to 135,000 bars and 270,000 to 630,000 corners
-each, made again at every loop of a dive of 7 to 9 loops a second and drawn 4 to 13 loops old. A build's parts are
-sized for the height it was asked at, so an old one's bar near the drone, big in the picture, is too long for the
-bend. Held still the floor is right both ways (`tools/floor_truth.sh`, 0.0001 apart).
+each, made again at every loop of a dive of 7 to 9 loops a second. A build's parts are sized for the height it was
+asked at, so an old one's bar near the drone, big in the picture, is too long for the bend. How old the builds drawn
+are, read every frame (ef68710: `floor_ages()`, the loops the drone came down since each was asked; the dives' XR
+LOOPS AGE and `floor_repeat.sh`'s lines), 21 December: at the Mac's speed 0.38 loops on average, each frame's oldest
+2.03 (4 dives, 1 small pop); with the builders 4 times slow 1.32 and 4.97 (8 dives, 1 over 2%). (The "4 to 13 loops
+old" read 18 December was how many levels up each level's world is: 4.7 on average and 14 the oldest at either
+speed, so not the age.) Held still the floor is right both ways (`tools/floor_truth.sh`, 0.0001 apart).
 Ruled out: the patches' meshes (a dive wants 64, radius 3 to 12 and split 0 to 5, each stood in for by its neighbor
 a frame or two even slowed, by a finer one after the first loops); the near cuts' rules (each put back: the same);
 uploads waiting (mended 18 December: a coarse build in 17 ms of its asking where it was 230, the finer level built
@@ -64,8 +68,6 @@ Next:
   the far part alone, where an old one is right, the build's own bars inside the cut's box not drawn (one rule for
   which of the two draws a place: no coplanar pair).
 - A patch's parts split further where the bend asks (`PATCH_SPLIT_MOST`'s cap), so fewer levels are built at all.
-- A metric with less spread than jumps counted: how many loops old the coarse levels drawn are, frame by frame
-  (the stats' level list, `xr_loops.gd`).
 Late builds elsewhere: the Darb torus's floor, flat and smooth (`darb_torus_frames`, `darb_torus_smooth_frames`),
 with the builders slowed 4 times: no change over 2%, but small ones of 1.0 to 1.5% of the picture, deep down (loops
 35 to 174), often some 19 to 22 loops apart in a dive (the smooth one 17 in 8 dives, 20 December; the flat one not
@@ -74,8 +76,8 @@ dived slowed since 19 December's 3 of 8 dives); a quiet Mac's most is 0.4%. Not 
 Origin: the triangles monkey's jumps found by the repeated slow dives (`tools/floor_repeat.sh`), 14 December (the
 built floor had more); the smooth Darb torus's small pops found by the dives with the builders slowed
 (`--build-slow`), 19 December.
-Last checked: 2026-12-20, c575d49: the triangles monkey's slow dive (builds 4 times slow) 3 of 8 over 2% (the suite
-at e8c615a 3 of 8; that Mac's back-to-back runs, 10bd246 3 of 8 and e8c615a 1 of 8): present. The smooth Darb torus
+Last checked: 2026-12-21, ef68710: the triangles monkey's slow dive (builds 4 times slow) 1 of 8 over 2% (5.9%), the
+builds drawn 1.32 loops old (c575d49: 3 of 8; the suite at e8c615a 3 of 8): present. The smooth Darb torus
 0 of 8 over 2%, the small ones as above. Gone, taken out: `surface_level.gd` failing 1 run in 4 on the triangles
 monkey (9 of 9 PASS, the worst 11% off), the smooth monkey's band at a dive's start (0 in 32 dives since 19
 December), `darb_torus_frames`' pops on a loaded Mac (the battery's loop test: 0 in 1,660 frames), the Mac's
