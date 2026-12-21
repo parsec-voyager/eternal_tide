@@ -109,13 +109,63 @@ SCENARIOS = {
 }
 
 
+def problem(vector, name, duration):
+    """Why a recording isn't the scenario's flight, or None"""
+    if vector.get("name") != name:
+        return f"it's {vector.get('name')!r}'s"
+    ticks = len(vector.get("steps", []))
+    if abs(ticks - duration / vector["dt"]) > 2:
+        return f"{ticks} ticks for {duration} s"
+    if not vector.get("settings") or not vector.get("initial"):
+        return "no settings or start in it"
+    return None
+
+
+def fly(scene, plan, work, path, name, description, duration, moved):
+    """A scenario flown in Blender and its recording put at path. Written beside it first and put in its place only
+    once it's whole: a flight that failed ends the script and leaves the recording there was as it was"""
+    fresh = path + ".new"
+    if os.path.exists(fresh):
+        os.remove(fresh)
+    env = dict(os.environ, FEATURES_VECTOR=fresh, FEATURES_NAME=name, FEATURES_DESCRIPTION=description)
+    try:
+        # (--python-exit-code: Blender exits 0 after a script's error without it)
+        run = subprocess.run([BLENDER, "-b", scene, "--python-exit-code", "1", "--python",
+                              os.path.join(ADDON, "tools", "flight_sim.py"), "--", plan, "--out", work, "--every", "100000",
+                              "--timing", "--addon", "working", "--probe", os.path.join(HERE, "features_probe.py")],
+                             env=env, capture_output=True, text=True)
+        wrong = f"Blender exited {run.returncode}" if run.returncode else None
+        if wrong is None and not os.path.exists(fresh):
+            wrong = "nothing recorded"
+        if wrong is None:
+            try:
+                with open(fresh) as f:
+                    vector = json.load(f)
+                wrong = problem(vector, name, duration)
+            except (ValueError, KeyError) as error:
+                wrong = f"not a recording ({error!r})"
+        if wrong:
+            sys.exit(f"{run.stdout[-2000:]}{run.stderr[-2000:]}\nFEATURES FAIL {name}: {wrong}; {path} left as it was")
+        if moved:
+            vector["moved"] = True
+            with open(fresh, "w") as f:
+                json.dump(vector, f, indent=1)
+        os.replace(fresh, path)
+    finally:
+        if os.path.exists(fresh):
+            os.remove(fresh)
+    print("\n".join(line for line in run.stdout.splitlines() if line.startswith("FEATURES")))
+
+
 def main():
     out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "..", "vectors", "features")
+    only = set(sys.argv[2:])
+    if only - set(SCENARIOS):
+        sys.exit(f"no scenario {', '.join(sorted(only - set(SCENARIOS)))} (there are {', '.join(SCENARIOS)})")
     os.makedirs(out, exist_ok=True)
     if not os.path.exists(SCENE):
         os.makedirs(os.path.dirname(SCENE), exist_ok=True)
-        subprocess.run([BLENDER, "-b", TEMPLATE, "--python-expr", MAKE_SCENE], check=True, capture_output=True)
-    only = set(sys.argv[2:])
+        subprocess.run([BLENDER, "-b", TEMPLATE, "--python-exit-code", "1", "--python-expr", MAKE_SCENE], check=True, capture_output=True)
     with tempfile.TemporaryDirectory() as work:
         for name, (description, settings, sticks, duration, axes) in SCENARIOS.items():
             if only and name not in only:
@@ -125,28 +175,15 @@ def main():
                 scene = os.path.join(work, name + ".blend")
                 expr = ("import bpy\n" + "".join(f"bpy.context.scene.control_axes.{k} = {v!r}\n" for k, v in axes.items())
                         + f"bpy.ops.wm.save_as_mainfile(filepath={scene!r})\n")
-                subprocess.run([BLENDER, "-b", SCENE, "--python-expr", expr], check=True, capture_output=True)
+                subprocess.run([BLENDER, "-b", SCENE, "--python-exit-code", "1", "--python-expr", expr], check=True, capture_output=True)
             plan = os.path.join(work, name + ".json")
             with open(plan, "w") as f:
                 json.dump({"start": STARTS.get(name, START), "settings": settings, "duration": duration, "sticks": sticks}, f)
-            env = dict(os.environ, FEATURES_VECTOR=os.path.join(out, name + ".json"), FEATURES_NAME=name,
-                       FEATURES_DESCRIPTION=description)
-            run = subprocess.run([BLENDER, "-b", scene, "--python", os.path.join(ADDON, "tools", "flight_sim.py"), "--",
-                                  plan, "--out", os.path.join(work, name), "--every", "100000", "--timing",
-                                  "--addon", "working", "--probe", os.path.join(HERE, "features_probe.py")],
-                                 env=env, capture_output=True, text=True)
-            lines = [line for line in run.stdout.splitlines() if line.startswith(("FEATURES", "Traceback", "Error"))]
-            print("\n".join(lines) or run.stdout[-2000:] + run.stderr[-2000:])
-            # Flown by the thrust: the add-on steps its physics a frame at a time (60 a second), the core a tick at a
-            # time, so the core replays such a flight along the add-on's own path ("moved": the replay takes each
-            # tick's place from the recording, and checks what the features made of it)
-            if any(key.get("throttle") for key in sticks):
-                path = os.path.join(out, name + ".json")
-                with open(path) as f:
-                    vector = json.load(f)
-                vector["moved"] = True
-                with open(path, "w") as f:
-                    json.dump(vector, f, indent=1)
+            fly(scene, plan, os.path.join(work, name), os.path.join(out, name + ".json"), name, description, duration,
+                # Flown by the thrust: the add-on steps its physics a frame at a time (60 a second), the core a tick at
+                # a time, so the core replays such a flight along the add-on's own path ("moved": the replay takes each
+                # tick's place from the recording, and checks what the features made of it)
+                moved=any(key.get("throttle") for key in sticks))
 
 
 if __name__ == "__main__":
