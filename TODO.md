@@ -382,7 +382,8 @@ seconds whose worst frame had over 20 ms of rung cuts 8 to 7 (the most 29.8 to 2
 average: a little better, within a soak's spread. SOAK FAIL by 2 frames, neither the floor's: the GPU's 59 ms at n 10
 (drawing 50 ms, 1.4 million primitives, as e8c615a's 67 ms at n 9) and the renderer's turn 58 ms at n 5 with the GPU
 at 8.8 (no pipeline compiled, video memory 404 MB, under its high of 415: neither of the stalls in "Godot renderer
-stalls" so far named; an upload's staging or a mesh read back are the suspects). The floor's longest frame 56 ms at
+stalls" so far named; an upload's staging or a mesh read back are the suspects, or the GPU's own frame read a frame
+late: "72 frames a second in the headset" has what's known of it). The floor's longest frame 56 ms at
 n 5 (rung cuts 26, the point below 7).
 Left, in the order worth doing: the smooth chart's supplier waits
 (a frame's question behind a build's give ahead, or giving ahead itself: the frame's questions asked apart, or a give
@@ -391,16 +392,21 @@ level 5 is now ~4,000 tiles, not 24,500: to measure again; a rung cut ahead of t
 twice as long); the builds' working memory (the bars' corners as float32 or sized ahead, a worker's vectors kept for
 its next build) and the drawing's 4 million triangles in that swing, the 8 GB Mac's more than the headset's. Seen
 once: the 3D frames' part 83 ms in one replay (27 s in), not in the 22 others; the GPU's 7 frames at n 12 above.
-The Mac's replay alone (20 December): the e8c615a soak's flight replayed whole (0 to 830 s) has rung cuts of 71 to 88
-ms in a frame at n 3 to 5 late in it (525 to 645 s), where the headset flying it had none over 31 ms. Its 480 to 660
-s replayed with c575d49 and with e8c615a both have them (the worst frames' rung cuts 84 to 114 and 62 to 134 ms), so
-not rung 0's change: what the replay's late cuts do that the flight's didn't (the held sets, the supplier's trees
-grown by then) is to look into. The soak's n 16 frame of 44 ms didn't come again in it (scripts 17.9 ms at most there).
+The Mac's replays of the e8c615a soak's flight: its heaviest rung cuts come at the same 4 moments late in it (525,
+543, 629 and 645 s, at n 3 to 5) in every build back to b5eb27d, and how long they take is the Mac's state more than
+the code's. Its 480 to 660 s from a cool Mac (20 December, 19:25 to 19:44): c575d49 twice 10 and 16 ms at most,
+d9550ff 22, b5eb27d 188 (before the rung cuts of 19 and 20 December); the whole flight from a cool Mac, c575d49: 44 ms
+at 629 s, 3 frames over 20 (the Mac's thermal state, logged beside it, at "fair" from its third minute, never
+"serious"); the same replays on 20 December's afternoon, after a day of builds and replays on this fanless Mac: 71 to
+88 ms whole and 84 to 134 in the window, c575d49 and e8c615a alike. The headset flying it had none over 31 ms. Not a
+late or a separate cost, then: the flight's heaviest rung cuts, which the work above is about. The soak's n 16 frame
+of 44 ms didn't come again in it (scripts 17.9 ms at most there).
 Origin: the main thread found bound by the headset's fast dive, 12 December (the rung cuts timed 15 December); the
 supplier waits, the n 16 recuts and the builds' working memory by the soak's frame timing and memory count, 20
-December; the Mac replay's late rung cuts unknown: to bisect (e8c615a and c575d49 both have them).
-Last checked: 2026-12-20, c575d49: rung 0 timed as above, the late replay cuts measured; the headset's soak of
-c575d49 as above (SOAK FAIL by 2 frames, both the renderer's; the rung cuts' seconds over 20 ms 7).
+December; the Mac replay's late rung cuts by the Mac's long replay, 20 December (not a regression: the same moments
+in every build back to b5eb27d, their length the Mac's state's).
+Last checked: 2026-12-20, 3d76fb4: rung 0 timed as above, the late replay cuts measured again from a cool Mac; the
+headset's soak of c575d49 as above (SOAK FAIL by 2 frames, both the renderer's; the rung cuts' seconds over 20 ms 7).
 
 ### [ ] 72 frames a second in the headset on every map
 
@@ -494,9 +500,16 @@ Godot 4.7's `SCREEN_UV` and `VIEWPORT_SIZE` still count across the whole picture
 (the sky was the one); the sphere maps' pixel size (`er_view()`) and the scene maps' line widths are a pixel of the
 whole picture's, so some 12% finer than drawn.
 Origin: the soak's long frames found by the soak, 17 December; the GPU's frames deep in a dive by the soak, 20
-December; the renderer's turn of 58 ms at n 5 unknown: to bisect (first seen in c575d49's soak; the flight log has
-split a frame into its parts only since 19 December); the fast dives under 65 by the battery's fast dives, 11 December.
-Last checked: 2026-12-20, c575d49: the headset's soak (35 degrees at its start, 46 at its end) SOAK FAIL by 2 frames
+December; the renderer's turn of 58 ms at n 5 unknown: to bisect once it's seen with the GPU's late readings (first
+seen in c575d49's soak, in none of the 7 soaks since 19 December, when the log first split a frame into its parts; in
+1 of 6 replays of that soak's 545 to 605 s in the headset, 49 ms beside a GPU of 14 at n 15, on the log before
+3d76fb4). A frame's GPU time reaches the log frames late, so the log now keeps the readings of the 5 frames after the
+second's longest (3d76fb4): in the 3 replays with them, each long turn (45 to 60 ms, at n 7) had a GPU reading as long
+at the frame itself or one frame after, so the 58 ms turn's 8.8 may have been the frame before's. Next: some 10 replays of
+it on a cool headset; a long turn with every reading short is the renderer's own, then bisected against e8c615a's
+APK); the fast dives under 65 by the battery's fast dives, 11 December.
+Last checked: 2026-12-20, 3d76fb4: 6 headset replays of the c575d49 soak's 545 to 605 s (40 to 45 degrees), as in the
+Origin line; before them, c575d49: the headset's soak (35 degrees at its start, 46 at its end) SOAK FAIL by 2 frames
 over 60 ms after the first round, both the renderer's (the GPU's 59 ms at n 10; the renderer's turn 58 ms at n 5:
 under "The headset's main thread in fast dives"); e8c615a's that morning by 3 (the GPU's 67 ms at n 9, a display wait
 of 44 ms, a floor tick of 44 ms): present. Its frames a second 71.5 on average, 5 of 1,150 s under 65. The battery's
