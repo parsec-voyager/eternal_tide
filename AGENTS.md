@@ -25,8 +25,8 @@ engine useful for other kinds of flight too.
   (where things live), [docs/testing.md](docs/testing.md) (what to run for a change, the flight recorder, the test
   gaps), [docs/quest.md](docs/quest.md) (the headset's build, tests and measuring),
   [docs/godot-pitfalls.md](docs/godot-pitfalls.md) (the renderer's stalls, shader traps),
-  [docs/earth.md](docs/earth.md) (Google's 3D tiles). Keep them current like this file: a fact learned the hard way
-  goes there the same day.
+  [docs/earth.md](docs/earth.md) (Google's 3D tiles), [docs/design.md](docs/design.md) (the user's design
+  rules). Keep them current like this file: a fact learned the hard way goes there the same day.
 - Several agents and the user work here, all on `main`: look at `git status` and `git log` before starting, and
   expect changes you didn't make. A tree that's unexpectedly clean may be the user's `git stash -u` to fly the last
   commit: look in `git stash list` before assuming work is lost, and don't pop it unasked.
@@ -41,7 +41,8 @@ engine useful for other kinds of flight too.
   new maps when the task invites it.
 - Nothing morphs, stretches or slides with distance. Pieces stay drawn when flown into: only the clip end or fog
   removes them. Frames seen from inside a surface stay. Levels are static, every motif reachable by scale; one floor
-  visible at a time. Confirm a new look with the user before building it.
+  visible at a time. Confirm a new look with the user before building it. All the design rules (tidal lock, color,
+  arches, Godot matching Blender) are in [docs/design.md](docs/design.md).
 - For flight experiments, tell recorded controller input from authored replay poses, native rendering from offline
   effects, and visual gates from collision geometry; check clearance and playback where practical. Earlier
   experiments live under `~/Movies/TideSessions/` (Slipstream introduced the ring course, whose peak speed and abrupt
