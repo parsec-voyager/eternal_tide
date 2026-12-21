@@ -71,8 +71,8 @@ A jump (a wrap, a loop, the host's own rescale) moves the pose a step ago with i
 13. **Orbit** (the switch past 0): the sticks' turns this step (yaw, pitch, roll, as euler (pitch, -roll, -yaw) with the
     camera tilted past 45 degrees, else (pitch, yaw, -roll)) turn the drone about the selected object's origin, in the
     camera's, the object's or the world's axes.
-14. **Lens clip**: the clip start moved by the control (Bounded: only toward a little short of the distance, never
-    nearer than the lower bound; else the clip end with it).
+14. **Lens clip**: the clip start moved by the control (Bounded: only toward a little short of the distance, auto
+    scale's, along its Split Axes; never nearer than the lower bound; else the clip end with it).
 15. **Wrap** again. Then what the next step reads: where it ended (stop at surface), the way tidal lock keeps,
     gravity's pull (its strength toward the origin, or the surface with its Mesh setting, along auto scale's Split
     Axes; negative pulls in).
