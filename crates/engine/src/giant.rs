@@ -17,7 +17,7 @@ use crate::keep::{Frames, exact_point_on};
 use crate::layout::{Solids, foot_stretch};
 use crate::mesh::{Key, Mesh};
 use crate::near::NORMALS_CANCEL;
-use crate::numbers::{Element, Q5, numpy_sum, quotient};
+use crate::numbers::{Element, Q5, bits_of, numpy_sum, quotient};
 use crate::pieces::{self, Camera, Cameras, Faces, Given, Shape};
 use crate::rule::Rule;
 use crate::smooth::{Stop, of_float};
@@ -223,10 +223,15 @@ pub fn giant_level(mesh: &Mesh, chart: &Chart, world: &World, shape: &Shape, ask
 
 // ----- a substitution map's (Penrose's, Darb-i Imam's) -----
 
+/// How many bits a flat chart's corner's coefficients may have past LAMBDA^2d's (the map's own size) before its camera
+/// offset is taken to more bits than asked ([`ring_level`])
+const FLAT_SLACK: i64 = 32;
+
 /// What's asked of a substitution map's giant level, d: each face's root (a ring point of the level), its pieces
 /// (each one's kind and how many corners it stands on, those corners in a row: each one's face and ring offsets from
 /// that face's root; their normals, a vertex piece's stretch and an edge piece's scales, as its layout has them), the
-/// camera exactly (three rationals, the mesh's units), how many bits of sqrt 5 the camera's offsets are taken to, the
+/// camera exactly (three rationals, the mesh's units), how many bits of sqrt 5 the camera's offsets are taken to (at least: more
+/// where a corner's coefficients need them, a smooth chart's), the
 /// window (map units), rho and N.
 pub struct RingAsked<'a> {
     pub d: i64,
@@ -268,6 +273,14 @@ pub fn ring_level(rule: &Rule, frames: &Frames, chart: &Chart, shape: &Shape, as
     };
     let mut points = Vec::with_capacity(3 * asked.corners.len());
     let mut relative = Vec::with_capacity(asked.kind.len());
+    // (`bits` are asked for a first corner whose coefficients are a ring point's times LAMBDA^-d's, about LAMBDA^2d, grow's
+    // squared: a flat chart's point, linear in its parameters. A smooth chart's is its patch's polynomial in them, its
+    // coefficients several times as long and cancelling to the mesh's size all the same: with sqrt 5 to `bits`, the
+    // camera's offset from it was 10^245 map units out, the smooth Penrose monkey's level 456 340 levels down on its
+    // fastest dive, and the build failed on a number that isn't one (21 December 2026). Each offset is taken to as many
+    // bits more as its corner's coefficients have past a flat chart's, FLAT_SLACK over (a map's size): a flat chart's
+    // are as they were.)
+    let flat = 2 * bits_of(&grow.a).max(bits_of(&grow.b)) + FLAT_SLACK;
     let mut start = 0;
     for &count in asked.counts {
         let piece = &asked.corners[start..start + count as usize];
@@ -277,7 +290,8 @@ pub fn ring_level(rule: &Rule, frames: &Frames, chart: &Chart, shape: &Shape, as
             let p = point(f, rel)?;
             points.extend((0..3).map(|k| p[k].sub(&first[k]).mul(&grow).float()));
         }
-        relative.push([0, 1, 2].map(|k| Q5::new(&asked.camera[k] - &first[k].a, -first[k].b.clone()).fraction(asked.bits)));
+        let past = usize::try_from(first.iter().map(|c| bits_of(&c.b).saturating_sub(flat)).max().unwrap_or(0)).unwrap_or(0);
+        relative.push([0, 1, 2].map(|k| Q5::new(&asked.camera[k] - &first[k].a, -first[k].b.clone()).fraction(asked.bits + past)));
     }
     let given = Given { kind: asked.kind, counts: asked.counts, points: &points, normals: asked.normals, stretch: asked.stretch, scales: asked.scales };
     let unit = shrink.fraction(asked.bits);

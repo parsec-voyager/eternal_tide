@@ -83,6 +83,38 @@ fn the_giant_levels_on_the_smooth_darb_torus_are_pythons_in_floats_and_exact_spl
     assert!(c.with_faces >= 5, "{} levels with faces, {} split, {} mixed, {} all exact, {} all float", c.with_faces, c.split, c.mixed, c.all_exact, c.all_float);
 }
 
+/// The smooth monkey's giant levels deep down: a window build of its fastest dive (the Mac battery's, 32 drone heights a
+/// second) at its 340th loop, levels 456 and 462 in a world 340 levels down. Their pieces' corners are exact points of a
+/// smooth patch, whose coefficients are several times as long as a flat chart's: with sqrt 5 taken to a flat chart's bits
+/// the camera's offset from a piece came out 10^245 map units off and the build failed on a number that isn't one
+/// (21 December 2026). Built: pieces worked out exactly reach each window, and their faces are numbers.
+#[test]
+fn a_smooth_charts_giant_levels_deep_down_are_built_round_the_camera() {
+    let data = read("sub_giants_smooth.json");
+    let map = sub_map("monkey_penrose");
+    let giant = GiantShape::of(&pieces(&data["maps"]["monkey_penrose"]["pieces"]));
+    let chart = map.chart();
+    let text = "340 2 336 423dad5a2aa2852f82c9bc24f66ab985eb6fcc2ea79d4fd1d2f693929cd41e1295cde971e34a7b1d85aa \
+                7f6948265b57af350ba303f9ed339a53537e496e346aef773ea41d13e2bb18fe264a201565e05075c39f0";
+    let (levels_n, world) = World::from_text(text, map.rho, 2, &map.mesh).unwrap();
+    assert_eq!(levels_n, 340);
+    let here = Here { text, world: &world, levels: levels_n };
+    let of = Map { rule: map.rule, mesh: &map.mesh, chart: &chart, search: &map.search, faces: &map.faces, corner_edges: &map.corner_edges, overbuilt: float(&data["overbuilt"]) };
+    let lattice = lattice_of(&map);
+    let camera = [-0.34674907287429857, -1.4675841250712698, -1.6341529762248035];
+    let windows = [(456, 104682.55366277928, 8800269.437566081), (462, 104682.55366277928, 490422.2072483349)];
+    let ask = Ask { windows: &windows, camera, h: 2.1566070040804592, view: 26170.63841569482 };
+    let under = map.asked(|| below(&map.mesh, &chart, &map.search, &world, camera, None)).unwrap();
+    let made = map.asked(|| sub_giants::build(&of, &lattice, &Levels::default(), &here, &under, &giant, &ask)).unwrap();
+    let counts: Vec<_> = made.iter().map(|g| (g.level.level, g.reaching, g.floats, g.level.faces.as_ref().map_or(0, |f| f.1.len()))).collect();
+    println!("level, pieces reaching, of them in floats, faces: {counts:?}");
+    assert!(made.iter().any(|g| g.reaching > g.floats && g.level.faces.is_some()), "no level with faces worked out exactly: {counts:?}");
+    for got in &made {
+        let Some((corners, _, _)) = &got.level.faces else { continue };
+        assert!(corners.iter().all(|x| x.is_finite()), "level {}: a corner that isn't a number", got.level.level);
+    }
+}
+
 struct Counted {
     with_faces: usize,
     split: usize,

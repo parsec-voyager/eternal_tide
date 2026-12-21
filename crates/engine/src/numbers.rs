@@ -115,6 +115,12 @@ pub fn quotient(a: &IBig, b: &IBig) -> f64 {
     rounded(negative, u64::try_from(whole).unwrap_or(u64::MAX), !rest.is_zero(), -shift)
 }
 
+/// About log2 |x|, as it's written: its numerator's bits less its denominator's (within one of it); i64::MIN for 0. What
+/// a rounding of sqrt 5 is multiplied by in [`Q5::fraction`]: x's b to `bits` bits is out by under 2^(this - bits + 2).
+pub fn bits_of(x: &RBig) -> i64 {
+    if x.is_zero() { i64::MIN } else { x.numerator().bit_len() as i64 - x.denominator().bit_len() as i64 }
+}
+
 /// A finite float as the exact rational it is (Python's Fraction(x)); None for an infinity or NaN.
 pub fn float_rational(x: f64) -> Option<RBig> {
     if !x.is_finite() {
