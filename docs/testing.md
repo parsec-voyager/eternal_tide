@@ -241,3 +241,6 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-19 late-build jumps depend on the Mac's load -> `--build-slow=<n>` (`floor_repeat.sh` defaults to 4).
 - 12-20 the soak's memory check read only Godot's own count, blind to the Rust heap -> `process_mb` each second in
   the flight log (the Mac's footprint, the headset's VmRSS plus VmSwap), judged by each quarter's low.
+- 12-21 nothing read pushes for private details: the cloud folder's full path, the user's account name in it, went
+  into a script of each public repo on 2 December -> Claude's own push hook refuses such added lines (the repo's git
+  hook in TODO.md would check every agent's).
