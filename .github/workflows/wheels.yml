@@ -96,6 +96,23 @@ jobs:
           path: target/wheels/*.whl
           if-no-files-found: error
 
+  rustfmt:
+    # The crates laid out as crates/rustfmt.toml says, every agent's Rust alike, so no change carries another's
+    # reformatting (the whole of them formatted once, 21 December 2026: the layout had drifted from it, 1,850 lines past
+    # its width). The release doesn't wait on it: the layout changes no wheel.
+    name: rustfmt
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+
+      - name: cargo fmt --check
+        run: cargo fmt --all --check
+
   quest:
     # The Godot extension for the Quest (Android, arm64) built as the Mac builds it, by cargo-ndk with the same NDK and
     # API level, and the tests compiled for Android without running them (no runner has an arm64 Android to run

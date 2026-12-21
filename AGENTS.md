@@ -109,6 +109,9 @@ engine useful for other kinds of flight too.
 
 - `main` only, no branches. One local commit per fix, its numbers in the message, so any fix can be reverted alone.
   A fix's message says where the bug came from (its Origin, as TODO.md's below).
+- Rust is formatted with `cargo fmt --all` (`crates/rustfmt.toml`: 120 wide) before every commit; CI's rustfmt job
+  fails a push that isn't. The one-time format of 21 December 2026 is in `.git-blame-ignore-revs`: in a new checkout,
+  `git config blame.ignoreRevsFile .git-blame-ignore-revs` so `git blame` looks past it (GitHub's blame does).
 - The full suite and the push wait for the user's word that they're stepping away (to bed, to work). Then: the
   suite, every TODO.md item rechecked, `gh run list --limit 1` (wait while a run is in progress: a push cancels it),
   push, and watch CI to the end (`gh run watch <id> --exit-status`). A job cancelled after some 15 minutes with "not
