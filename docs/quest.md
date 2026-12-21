@@ -1,0 +1,102 @@
+# The Quest 3
+
+How the headset's build is made, installed, tested and measured. The rules for using the headset (the hold, handing
+it back, cooling) are in [AGENTS.md](../AGENTS.md); its battery is in [testing.md](testing.md).
+
+## Building and installing
+
+From the repo's root:
+
+1. The extension for Android: `ANDROID_NDK_HOME=~/Library/Android/sdk/ndk/28.1.13356709 cargo ndk -t arm64-v8a -P 29
+   build --release -p eternal_return_godot`, then copy
+   `target/aarch64-linux-android/release/libeternal_return_godot.so` to `godot/bin/android/arm64/`. Always before
+   an export: the export packs whatever `.so` is there, so a GDScript-only export after Rust changes installs the old
+   Rust (a "clean" headset test once ran the old core this way). Check the `.so`'s date against the last Rust change.
+2. `tools/fetch_godot_addons.sh`, once: the OpenXR Vendors plugin into `godot/addons/` (git-ignored). Without it the
+   Quest runs the app as a flat window.
+3. Parse-check the scripts on the desktop first (a `--test` script that `load()`s each `.gd` and checks
+   `can_instantiate()`): Godot's export doesn't fail on GDScript parse errors, it ships them.
+4. `Godot --headless --path godot --export-debug "Quest" build/eternal_return_quest.apk`. The path is relative to
+   `--path`, so the APK lands in `godot/build/`. The first time, add `--install-android-build-template`.
+5. `~/Library/Android/sdk/platform-tools/adb install -r godot/build/eternal_return_quest.apk`; launch with `adb shell
+   am start -n org.eternaltide.flight/com.godot.game.GodotAppLauncher`.
+
+- Raw files Godot would import (`.glb`) need a `<file>.import` with `importer="keep"`, or the APK carries only
+  Godot's converted scene (the add-on's `export_scene.py` writes it).
+- The Mac's own build of the extension goes in by copy to `.new` and `mv` ([testing.md](testing.md)).
+
+**The Mac's setup** (done once): Homebrew's `openjdk@17`; the Android SDK in `~/Library/Android/sdk` (platform-tools,
+build-tools 35.0.1, android-35, NDK 28.1.13356709); `cargo-ndk`; Godot 4.7.2's Android export templates; a debug
+keystore.
+
+**adb:** only the SDK's adb (Homebrew's and the SDK's restart each other's server). Godot's editor setting
+`export/android/shutdown_adb_on_exit = false`. The headset has "Always allow from this computer" ticked. A bigger
+log buffer: `adb logcat -G 16M`.
+
+## Testing in the headset
+
+- `tools/quest_test.sh <out> <timeout s> --test=res://tests/xr_<name>.gd [--map=...]` writes the launch arguments
+  over `adb shell run-as` (Android strips an intent's extras), restarts the app, follows logcat and takes a capture
+  at every `XR SHOT <name>` line. The left controller's X prints `XR SHOT markN`: the wearer marking a moment.
+- Run a headset test on the desktop first.
+- Captures: `adb exec-out screencap` is 4128x2208, both eyes side by side, each eye rotated (the displays are
+  canted: measure by corners and diagonals). `.eye.png`/`.png` are the middle crop, `.full.png` the whole. A capture
+  is black while the headset is off a face. For anything placed by where the eye is (sky shaders, things at
+  infinity, composition layers), look at both eyes in `.full.png`.
+- `xr_loops.gd` without `--light` costs about 40 fps: its fps means nothing then.
+- The RadioMaster Pocket works on the Quest by USB-C (as "EdgeTX Radiomaster Pocket Joystick", the same mapping as
+  the Mac). To test it while the Mac reaches the headset: with the Mac's cable in, `adb tcpip 5555` and `adb connect`,
+  then swap the cable for the radio's. Tell the user plainly which cable goes where, one step at a time.
+- The layout flown with the Quest controllers (all rebindable in the panel's Quest bindings): left stick throttle
+  (up = forward thrust) and roll; right stick pitch (pulled back = nose up) and yaw; triggers scale, grips zoom, A
+  clicks, B the next map.
+
+## Facts
+
+- The headset's clip start is 1 m. Its depth buffer is coarse: at a near of 0.5 it tells apart 0.1% at 1 km and 1%
+  at 10 to 45 km.
+- Godot clamps `XRServer.world_scale` to 0.01 to 1000, so the map node is scaled by 1/drone about the camera instead.
+- Fog in the headset is the screen's exact formula in every material (`fog.gdshaderinc`), not Godot's Environment
+  fog (which reads the light at about half on the Mobile renderer).
+- Godot 4.7's separate render thread doesn't run on the Quest ("Rendering thread not supported by this display
+  server"): rendering falls back to the main thread.
+- The Quest's display can switch from 72 to 90 Hz by itself (stretches of 15 s or more), the app then at exactly 45
+  fps; `xr.gd` asks for 72 from its first second (`watch_refresh`). Check the refresh rate before reading fps.
+- Dynamic resolution (the vendors plugin's default, `xr/openxr/extensions/meta/dynamic_resolution`) is on, and
+  every headset frame rate rides on it: off, the fast dives fell from 50.1 to 33.0 fps (plane_penrose_frames) and
+  61.1 to 42.9 (monkey_triangles_smooth). The system picks the drawn size by GPU load (88% each way at light load).
+  A GPU saving may show as a sharper picture before it shows as fps. Shaders: see
+  [godot-pitfalls.md](godot-pitfalls.md) (never place anything by `SCREEN_UV` in the headset).
+- A viewport drawn with `UPDATE_ONCE` into an OpenXR composition layer gets a new static swapchain each draw: use
+  `draw_now()` (`UPDATE_ALWAYS` one frame, then `DISABLED`) for anything redrawn often.
+
+## Measuring the frame rate
+
+- **Performance levels:** the app asks for OpenXR's SUSTAINED_HIGH for the CPU and GPU (`xr.gd perform()`; levels 4
+  to 5, 545 to 640 MHz). Before it did, the GPU flew at 456 MHz. VrApi's logcat line gives the clocks each second
+  (`CPU4/GPU=a/b,x/yMHz`) and the app's GPU time (`App=..ms`): `adb logcat -d | grep "<pid> .*VrApi"`, by the app's
+  own pid. Pin the GPU level before comparing GPU percentages.
+- **Lighting:** Godot's lit materials were half the GPU's frame (23.9 ms against 12.1 ms for the unlit look,
+  `look.gdshaderinc`). The look is the frames' and floors' default; `--lit` runs the old lighting.
+- **A held moment of a flight on the GPU:** push the flight to `files/tests/replay.jsonl` (as `tools/flights.sh
+  replay` does), then `tools/quest_test.sh <out> 200 --map=... --spectator --no-link
+  --replay-state=user://tests/replay.jsonl --replay-from=<s> --replay-hold=<s> --test=res://tests/xr_gpu.gd` and
+  `python3 tools/gpu_segments.py <out>`. Find the heavy seconds in the flight log (`worst.gpu_ms`).
+- **The GPU by render stage** (the tool to use): `adb shell ovrgpuprofiler -e org.eternaltide.flight` (detailed mode,
+  before the app starts; `-d` after, `-i` to check), then mid-flight `adb shell "ovrgpuprofiler -t 0.3 -v"`. Per
+  surface (an eye pass is 1680x1760 MSAA 4x, 66 bins, 13 rendered with foveation): Binning (vertex and triangle
+  cost), Render (pixels and per-bin vertex work), Preempt (the compositor's turns, 2 to 3 ms in a long frame,
+  counted in Godot's GPU time), StoreDepthStencil. The realtime counters (`ovrgpuprofiler -r=<ids>`) are GPU-wide,
+  the compositor's work included: useless for the app's share. Split by part with `tests/xr_loops.gd --light
+  --only=floor|frames|nothing`.
+- **The CPU:** `simpleperf record --app org.eternaltide.flight -e cpu-cycles:u --call-graph fp` (SELinux denies
+  kernel counting; cpu-clock is unsupported); report on the device (`--tids <Godot's thread> --children --sort
+  symbol`); the APK's `.so` has symbols. `tests/xr_loops.gd --probe` splits the main thread's frame by groups of
+  `_process` callbacks; `--hud-off` and `--only=nothing` isolate the HUD (1 to 1.5 ms) and drawing the map.
+- In the flight logs, "the app's work" (TIME_PROCESS) includes the wait for the compositor's next frame (40 to 55 ms
+  there means GPU-throttled, not CPU), and Godot's TIME_PROCESS monitor is the last second's maximum, not a frame's.
+  The logs have per-second means (`gpu_ms`, `render_ms`, `tick_ms`).
+- A replay's fps in the headset is lower than the pilot's (following costs): take fps from the pilot's own log.
+- `scaling_3d_scale` on the XR viewport costs an upscale pass: not a way to save GPU time.
+- The headset's settings change its frame rates (antialiasing above all): compare fps only between runs with the
+  same settings ([testing.md](testing.md)).

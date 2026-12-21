@@ -1,0 +1,122 @@
+# Where things live
+
+One line per source file, from each file's own opening comment (checked against the tree on 21 December 2026). A
+file's comment is the authority: when this list and the code disagree, the code is right and this list is updated.
+Several big files were split by the code review of 16 December 2026 into child modules (`mod x; use x::*;` in the
+parent, `use super::*` in the child, `pub(super)` on what crosses).
+
+## crates/core (physics, rates, flight features)
+
+- `physics.rs`: the drone's flight model as one pure `step(state, commands, params, dt)`
+  ([spec/physics.md](../spec/physics.md)).
+- `rates.rs`: sticks to commands, thrust and rotation rates ([spec/rates.md](../spec/rates.md)).
+- `features.rs`: the flight features (brake, auto scale, scale and zoom, lens clip, stop at surface, tidal lock,
+  gravity, orbit, wrap, loop, the HUD's readouts; [spec/features.md](../spec/features.md)).
+
+## crates/flight (the flight both hosts share)
+
+- `scene.rs`: a scene's settings groups (the add-on's names) made into the flight the core flies.
+- `drone.rs`: the drone as the core flies it for any host: its pose, the controller's raw axes, the features.
+
+## crates/engine (the endless-map engine)
+
+The floor's tick and decisions:
+- `tick.rs`: the floor's tick measured (where the drone is in the floor's levels, up to the giant levels' edge).
+- `settle.rs`: the tick's decisions in flight (which finished builds to write, which drawn levels to keep).
+- `records.rs`: each level drawn and each finished build still to write.
+- `frames.rs`: the 3D frames' builds due in a tick (which levels, how many cells, round where, at what priority).
+- `motion.rs`: the drone over its surface, smoothed, for building ahead of it.
+- `cell_floor.rs`: a cells map's floor kept from tick to tick. `sub_tick.rs`: the same for a substitution map.
+- `giants.rs`: a floor's giant levels (too big to draw), their edge and answers. `rule_giants.rs`: a substitution
+  map's giant levels' answers. `inside.rs`: which of a level's bars a point is in (the giant levels' tint).
+
+The point below and the map's surface:
+- `below.rs`: the point of a mesh's surface nearest a point; `below/places.rs` (where each world's map is in
+  today's), `below/surface_about.rs` (the map's own surface about a point as cells).
+- `chart.rs`: charts (the shape a mesh's faces stand for); `patch.rs`: polynomial patches.
+- `smooth.rs`: a smooth chart's points in floats (subdivision limit surfaces); `smooth/exact.rs` (exactly),
+  `smooth/steps.rs` (a lattice's steps on it), `smooth/nearest.rs` (a face's nearest point).
+- `subdivide.rs`: a few faces split by their scheme's rules, exactly. `supply.rs`, `supply_bounds.rs`: what a
+  smooth chart's trees ask for, and its faces' bounds, answered from the mesh itself.
+- `numbers.rs`: exact numbers (for scales no float can hold) and their way back to floats.
+- `closest.rs`: the nearest point of a set of triangles, and the first a ray hits.
+- `faces.rs`, `centers.rs`: a labeled mesh's faces and the point below as each face sees it.
+
+Floors:
+- `floor.rs`: a surface map's plain floor near the camera.
+- `cells.rs`: a square or triangle map's cells near a point. `ground.rs`: a cells map's levels with no build.
+- `rule.rs`: substitution rules (the data in `crates/engine/rules/*.json`). `keep.rs`, `kept.rs`, `level.rs`,
+  `levels.rs`: a substitution map's tiles near the drone and its levels kept between builds.
+- `sub_ground.rs`: a substitution map's levels with no build; `sub_ground/face_model.rs`,
+  `sub_ground/point_below.rs`, `sub_ground/supertiles.rs`. `sub_floor.rs`: a substitution floor level in one call.
+- `bars.rs`: a level's bars as polygons; `motif.rs`: the floors' motifs; `tiling.rs`: convex polygons and their
+  cuts.
+
+3D frames:
+- `near.rs`: a level's corners and edges near a point; `near/keys.rs`, `near/rhombs.rs` (Penrose),
+  `near/girih.rs`.
+- `mesh.rs`: a mesh's lattice near a point; `mesh_pieces.rs`, `mesh_giants.rs`: a surface map's frames levels and
+  giant levels. `giant.rs`: a giant level's pieces on a mesh's lattice, exactly.
+- `sub_pieces.rs`, `sub_giants.rs`: a substitution map's frames levels and giant levels.
+- `layout.rs`: pieces laid out on lattice points; `solids.rs`: pieces as solids; `pieces.rs`: giant pieces cut to
+  a window; `view.rs`: which pieces are shown.
+
+Sphere maps:
+- `sphere_chart.rs`: conformal charts of the sphere, exact at any depth. `sphere_exact.rs`: points of the cube on
+  the sphere with as many digits as a depth needs.
+- `sphere_world.rs`, `sphere_plan.rs`, `sphere_pieces.rs`, `sphere_giants.rs`: the cube sphere map's world, its
+  shader's plan, its frames and giant frames. `sphere_ico.rs`, `sphere_ico_pieces.rs`, `sphere_ico_giants.rs`: the
+  icosahedron's. `sphere_sierpinski.rs`: the Sierpinski motifs. `planet.rs`: a planet's image under the motif.
+
+Others: `fractal.rs` (endless digit fractals), `mandelbrot.rs` (the Mandelbrot floor's exact numbers), `hash.rs`
+(the engine's fast hash).
+
+## crates/earth (Google's 3D tiles)
+
+`tileset.rs` (the tileset streamed: its tree, tiles loaded, what a view draws, the ground), `loader.rs` (fetching
+and decoding threads), `records.rs` (a tileset's JSON flattened), `content.rs` (a tile's glTF decoded), `ground.rs`
+(a tile's ground for rays and nearest points), `flight.rs` (what the flight asks of the tiles), `geo.rs` (the
+Earth's shape), `synthetic.rs` (a made-up tileset for tests). See [earth.md](earth.md).
+
+## crates/godot (the Godot extension)
+
+Surface maps (`ErSurfaceMap`):
+- `lib.rs`: the node: the engine's floor, its tick, the builds' uploads. `util.rs`: shared helpers (including
+  `placeable()`, `drawn_within()`, `linear_uniform()`). `readouts.rs`: the stats line, the trace, what tests ask.
+- `map.rs`: a map file as the add-on's `tools/export_map.py` writes it, loaded.
+- `patches.rs`: a cells map's floor levels drawn with no builds. `sub_patches.rs`: a substitution map's.
+- `built_levels.rs`: the floor's built levels, uploaded as they land. `workers.rs`: the floor's build threads.
+- `plain.rs`: the map's own surfaces under every floor level. `rays.rs`: rays against a surface's triangles.
+- `frames.rs`: the 3D frames; `frames/builder.rs` (the build thread and queue), `frames/frames_map.rs` (the
+  exported frames), `frames/layout.rs` (level objects, LODs), `frames/solids.rs`, `frames/giants.rs`,
+  `frames/sphere_worlds.rs`.
+- `mesh_data.rs`: meshes as Godot's renderer keeps them, made off the main thread and uploaded in chunks.
+  `meshes.rs`: meshes made once and kept by key. `warmer.rs`: a smooth chart asked ahead of the drone.
+- `low_pass.rs`: a floor drawn through a lower-resolution pass (auto resolution).
+
+Other map kinds: `sphere.rs` (`ErSphere`; `sphere/globe.rs`, `sphere/passes.rs`), `planet.rs` (a sphere map's planet
+tiles), `fractal.rs` (`ErFractal`), `mandelbrot.rs` (`ErMandelbrot`), `earth.rs` (`ErEarth`), `scene.rs` (`ErScene`:
+a Blender scene of objects).
+
+The rest: `drone.rs` (the drone's Godot side; the flight functions every map class has), `syphon.rs` (Syphon out on
+the Mac), `window.rs` (test windows kept behind), `process.rs` (the process's memory for the flight log).
+
+## crates/python (the Blender add-on's binding)
+
+`eternal_return_core._native`: `lib.rs`, with `py_flight.rs` (physics and rates), `py_features.rs`, `py_drone.rs`
+(the shared flight), `py_floor.rs`, `py_levels.rs`, `py_surface.rs`, `py_smooth.rs`, `py_pieces.rs`,
+`py_shapes.rs`, `py_convert.rs`.
+
+## godot/ (the game's scripts)
+
+- `main.gd`: the scene's root: loading maps (`ErSurfaceMap`, `ErScene`, `ErEarth`, ...), settings, the flight log,
+  sky and fog.
+- `fly.gd`: the camera's flight (the camera stays at the origin and the map is drawn about it), autopilot, replay.
+- `xr.gd`: the headset (OpenXR): the rig, the controllers, the layered HUD and panel, performance levels.
+- `ui.gd`: the settings panel, from `ui_layout.json`; profiles. `hud.gd`: the screen's HUD.
+- `gamepad.gd`, `bindings.gd`, `pads.gd`: controllers and their bindings.
+- `link.gd`, `spectator.gd`: a pilot's flight sent to those watching (the spectator view).
+- `args.gd`: the run's arguments (on the Quest also `user://launch_args`).
+- Shaders: `fog.gdshaderinc` (the fog, the same formula in every material), `look.gdshaderinc` (the unlit look),
+  `air.gdshaderinc` and `earth_sky.gdshader` (the Earth), `sky.gdshader`, `sphere*.gdshader*` (sphere maps).
+- `tests/`: about 190 test scripts; [testing.md](testing.md) says which to run when.

@@ -995,14 +995,17 @@ id `eternal_return` (a new id is a new extension: its preferences start fresh), 
 crates and the Python module `eternal_return_core`, and `eternal_return.gdextension`. (The Android package went
 ahead on 12 December, the user's choice: `org.eternaltide.flight`, the old app's files carried over and it removed.)
 
-### [ ] Claude's project notes into the repos' docs, for every agent
+### [~] Claude's project notes into the repos' docs, for every agent
 
 Since 21 December the repos' `AGENTS.md` hold the working rules every AI agent reads (Claude Code and GPT alike), out
-of the user's global Claude file. Claude's memory notes still hold project facts only Claude sees: the headset's
-build recipe, the module map, the test gaps' registry, the renderer's stalls, the Godot shader quirks, the flight
-recorder's use, the Earth port. Those move into the repos' docs (`spec/`), leaving Claude's notes the user's
-preferences alone. With them, the TODO push check (Claude's hook) as a git hook in the repo, so every agent's pushes
-and the user's are checked alike.
+of the user's global Claude file, and `docs/` the project facts that were in Claude's memory notes alone: where things
+live, the tests and their gaps, the flight recorder, the Mac's timings, the headset's build and measuring, Godot's
+pitfalls, the Earth. Left in Claude's notes: the add-on's (Blender's tests and flight harness, Fly by the Core, map
+building, sky and fog, loops and wraps, the Blender-era Earth and frame-rate lessons) for the add-on repo's docs; the
+user's design rules for the maps (nothing stretches with distance, one floor, static motifs, inside frames, tidal
+lock, the color cube) for a design doc here; and what history-lessons holds that's still in force. Then Claude's notes
+keep only the user's own preferences and Claude's own tools. With them, the TODO push check (Claude's hook) as a git
+hook in the repo, so every agent's pushes and the user's are checked alike.
 
 ### [ ] The point below a camera far to the side of a many-faced vertex
 

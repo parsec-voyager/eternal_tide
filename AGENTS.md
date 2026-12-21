@@ -21,6 +21,12 @@ engine useful for other kinds of flight too.
   are built, headlessly by an agent or by the user in their studio; it stays flyable, and gets the same changes as
   Godot unless the user says otherwise or there's a good reason (say which when skipping). The add-on moves in here as
   `blender/` once Blender runs on the Rust engine.
+- `docs/`: how the project is built, tested and measured, for any agent: [docs/modules.md](docs/modules.md)
+  (where things live), [docs/testing.md](docs/testing.md) (what to run for a change, the flight recorder, the test
+  gaps), [docs/quest.md](docs/quest.md) (the headset's build, tests and measuring),
+  [docs/godot-pitfalls.md](docs/godot-pitfalls.md) (the renderer's stalls, shader traps),
+  [docs/earth.md](docs/earth.md) (Google's 3D tiles). Keep them current like this file: a fact learned the hard way
+  goes there the same day.
 - Several agents and the user work here, all on `main`: look at `git status` and `git log` before starting, and
   expect changes you didn't make. A tree that's unexpectedly clean may be the user's `git stash -u` to fly the last
   commit: look in `git stash list` before assuming work is lost, and don't pop it unasked.
@@ -107,6 +113,8 @@ engine useful for other kinds of flight too.
 
 ## Testing
 
+What to run for each kind of change, how the tests run, and every gap they've had: [docs/testing.md](docs/testing.md).
+
 - Run Godot only through `tools/godot_test.sh` or `tools/flights.sh` and the tools built on them (their windows stay
   hidden), never the bare binary.
 - The Mac's extension: copy a new build in as `godot/bin/libeternal_return_godot.dylib.new`, then `mv` it over.
@@ -130,5 +138,5 @@ engine useful for other kinds of flight too.
 - Handing it back: `adb shell am force-stop org.eternaltide.flight`, `tools/quest_hold.sh off`, and tell the user.
   Let it cool when it's hot (a running app keeps it at 46 to 47 degrees); never suggest unplugging it while it's held.
 - No drastic adb moves (reconnects, reboots, installs) while another agent is using it.
-- A headset build: the extension for Android first (`cargo ndk -t arm64-v8a -P 29 build --release -p
-  eternal_return_godot`), then the export; `tools/quest_test.sh` runs a test there and captures its logs.
+- Building, installing, testing and measuring in the headset: [docs/quest.md](docs/quest.md). The extension for
+  Android is rebuilt before every export (the export packs whatever `.so` is there).

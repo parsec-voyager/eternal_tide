@@ -63,6 +63,8 @@ Not here yet: the builds the add-on still makes in Python, and its tick, which c
 ## Layout
 
 - `spec/`: what the core does, as math. The implementations are written from this.
+- `docs/`: how the project is built, tested and measured (where things live, the tests, the headset, Godot's
+  pitfalls, the Earth).
 - `vectors/`: golden test vectors recorded from the add-on's current behavior ([spec/vectors.md](spec/vectors.md));
   `vectors/engine/` holds the engine's, which must match to the bit.
 - `crates/core`: physics, rates and flight features. `crates/engine`: the endless-map engine. `crates/flight`: the

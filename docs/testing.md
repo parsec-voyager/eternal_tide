@@ -1,0 +1,215 @@
+# Testing
+
+What to run for a change, how the tests run, how to read a pilot's flight, and every gap the tests have had. The
+rules for when the full suite runs (only when the user steps away) and what it holds are in
+[AGENTS.md](../AGENTS.md) ("Git"); the headset's own tools are in [quest.md](quest.md). The Blender add-on's lighter
+set is in its own repo's AGENTS.md; its checks and oracles are in that repo's `tools/checks/`.
+
+## Measure what the pilot sees
+
+Frame rates and build times can improve while the picture stays broken (once fps went from 19 to 28 while arches
+were missing in about 90% of a fast dive's ticks, plain in every test window). For any change to builds, scheduling,
+layering or performance:
+
+- Report the picture's numbers first (the floor and frames keeping up, pops, flat frames, missing levels), then fps.
+- Fly dives and fast climbs and glides, at the pilot's real speeds: their dives reach 16 levels a second at 40
+  heights a second over the floor. Read their flight logs (below) for the numbers.
+- Look at the worst pictures yourself before claiming anything.
+- When a bug is reported, reproduce it in the pilot's setup first: the headset, their profile, the real scale and
+  place. It's fixed only once a test that failed before passes after. Timing-dependent counts (pops, late builds,
+  long frames) are compared only under `--build-slow=4` (the builders' work flown 4 times as long, as slow as the
+  headset's processor), since the Mac's load changes them.
+
+## What to run for a change
+
+- **Anything the floor or frames draw:** `tools/mac_battery.sh <out>` (unpiped, in the background: 13 maps, about 4
+  minutes each plus 2 a pilot flight). Its runs: order, level, hover, loops, floor (3 heights a second), `fast` (16
+  heights a second, the pilot's fastest: flat frames under 1% pass), `faster` (32, twice the pilot's) and `pilot`
+  (the pilot's two newest flights on the map replayed 120 s, reported beside the flight's own). `tools/flights.sh
+  pull` first so new flights are in. A battery without the fast and pilot lines is not a pass. In the headset,
+  `tools/quest_battery.sh` has the same three (fast and faster read the run's own flight log).
+- **The floor or the frames changed:** `tools/floor_repeat.sh` (8 dives a map, `--build-slow=4` by default), always
+  with `monkey_triangles_smooth`. Intermittent floor changes pass a single dive.
+- **What a patch or near cut draws:** held pictures can't see a pop. The floor test on the flat plane
+  (`--map=res://maps/plane_2x2_triangles.json --test=res://tests/xr_loops.gd --autopilot=50 --dive=3 --span=30
+  --quit-after --only=floor`) and the loops test on the triangles monkey, 3 or more runs each, alternating with the
+  build before (pops are intermittent: one run proves nothing). A floor change is verified on all the substitution
+  maps, not only the plane.
+- **Refactors of Godot host code:** held pictures before and after (`tools/floor_truth.sh`: held moments of a
+  recorded flight, compared by `tools/png_diff.py`; a cells map and a smooth one; the run-to-run noise is about
+  0.02%) plus the loops test on a map: `tools/godot_test.sh <dir> --resolution 1280x720 --
+  --map=res://maps/torus_strapwork.json --window --test=res://tests/xr_loops.gd --autopilot=70 --dive=0.3 --span=60
+  --quit-after --profile=user://test_profile_macbattery.json` (about 90 s; 0 pops). A held moment never crosses a
+  loop: a mechanical rename once let a closure's own parameter shadow an argument, every other world's build placed
+  wrong, with held pictures identical and the loops test at 10 pops. Watch for name collisions in renames into
+  closures.
+- **Built against build-free floors:** `tools/floor_truth.sh`.
+- **Engine optimizations meant to keep results:** cut both ways in place over a pilot's flight replay and compare
+  (tiles and window); the engine's tests for pure arithmetic.
+- **The core's level calls or a walk over a mesh's faces:** every recorded set replayed with the new wheel (the
+  add-on's `tools/checks/replay_builds.py`, all of `~/blender_tests/recorded_builds`, `--tolerance 1e-7 --floor
+  1e-12 --ignore _face_sides`) and the add-on's oracles (`keep_near.py`, `lattice_near.py`, `giant_pieces.py`,
+  `mesh_lattice.py`, `cells.py`, `below.py`; `face_grids.py` for grid sizing). Subdivision or chart math:
+  `subdivision_check.py`; the point below across a loop: `below_after_loop.py`. And fly a cells map and a Penrose map
+  back to back: a speedup of one kind of build can starve another.
+- **Threaded code:** run concurrency tests 24 copies at once on the Mac before pushing (a race once showed only on
+  CI's slow Windows arm64).
+- **Anything at all:** `tools/regress.sh <out> mac` (the verdict tests the batteries don't fly; `quest` in the
+  headset).
+- **Over time:** `tools/soak.sh <out> <map> <minutes> [mac|quest]` (memory, video memory, nodes: FAIL where one
+  grows).
+
+**Comparing runs:** `tools/battery_compare.py` holds two runs side by side. The headset battery copies the user's
+profile, so their settings (antialiasing above all) change its frame rates: its summary's second line says the
+settings and the comparison prints SETTINGS DIFFER. Compare pass and fail always, fps only between runs with the
+same settings; CPU-side numbers (rung ms, stats) compare regardless. One run can't tell a fast dive's flat-frame
+count apart: 4 or more runs a side. A "regression" from 6 dives a side isn't one until the baseline has run twice.
+
+## Running the tests
+
+- **Godot only through `tools/godot_test.sh`** (`<out> [Godot options] -- --map=... --test=...`; it writes
+  `<out>/log.txt` and adds `--out=`) or the tools built on it. Godot brings itself to the front as it starts,
+  whatever the launch options (`open -g` isn't enough), so a `--test=` run hides the app from inside
+  (`crates/godot/src/window.rs`) and keeps drawing hidden: frame rates hidden and shown are the same. `--show` among
+  the flight's arguments leaves a test's window up. To check which app is in front: `lsappinfo info -only pid,name
+  "$(lsappinfo front)"`. A window someone brings forward and maximizes skews its fps (pass and fail still hold).
+- **A test script with a parse error leaves a hidden Godot running forever** (godot_test.sh waits on it): run
+  `--check-only` on every new test script before flying it.
+- **A leftover test Godot** (from a killed run) blocks the next launches: stop it (only test Godots, never the
+  user's own) before a new batch. `godot_test.sh` traps TERM, INT and HUP and stops its Godot.
+- **The Mac's extension:** `cp target/release/libeternal_return_godot.dylib
+  godot/bin/libeternal_return_godot.dylib.new && mv -f godot/bin/libeternal_return_godot.dylib.new
+  godot/bin/libeternal_return_godot.dylib`. Copied in place, macOS kills Godot as it loads it (it caches a binary's
+  signature per file: `SIGKILL (Code Signature Invalid)`, intermittently). A batch whose runs all end within seconds
+  with empty logs: look in `~/Library/Logs/DiagnosticReports/Godot-*.ips` first.
+- **Godot's own errors in any test's log are a FAIL**, as are script errors (every test counts them into its
+  verdict; read `errors.txt`). GDScript has no `%e` or `%g`: use `String.num_scientific()`.
+
+## The Mac's timings
+
+The Mac is a fanless MacBook Air M1 with 8 GB. Its main-thread timings swing 2 to 10 times with heat, earlier load and
+memory: the same replay's heaviest rung cuts took 84 to 134 ms on a warm afternoon and 10 to 16 ms that evening from a
+cool Mac. A/B runs back to back on a hot Mac once read as a regression of their own. The battery warms the Mac by
+itself: its smooth maps' climbs 30 to 45 minutes in have failed by a frame or two that passed by turns on a cool Mac
+right after.
+
+- Before a Mac timing A/B, check the thermal state is nominal (`ProcessInfo.thermalState`, from a small Swift
+  sampler logged every 10 s beside the runs; `pmset -g therm` says nothing on this Mac).
+- Fly the builds by turns (A B A B), not A A then B B.
+- Rerun a "bad" result on a cool Mac before calling it a regression or bisecting it.
+- No compiles or other heavy work beside a battery or a timing test.
+- The headset's numbers count most.
+
+## Suite lessons
+
+- The headset's soak runs first, on a cool headset: after a 3-hour battery it's at 50 °C, held to half rate, with
+  some 200 long frames whatever the build.
+- A fresh APK's first fast dive on a map may hitch once (41 to 72 ms): rerun before calling it a regression.
+- A flight soon after a headset battery isn't a fair frame-rate reading (once 4 minutes after one, the thermal guard
+  put the display at 90 Hz and the app at 45 fps): let it cool, and say so.
+- When the local commits pile up past what targeted runs can cover (big refactors, 15 or so floor or frames
+  commits), say so rather than letting them wait for the next suite.
+
+## The flight recorder
+
+The game logs every flight to `user://flights/<when>_<map>.jsonl`, from the pilot's first touch of a control; the last
+12 are kept. It records the drone's state 10 times a second (what `--replay-state` follows) and, each second, fps,
+the longest frame and where its time went (tick parts, the flight's step, process, render and GPU ms), the process's
+memory (`process_mb`), triangles and draw calls, and the map's stats line.
+
+- `tools/flights.sh pull` copies the headset's flights (it must be awake) to `flights/quest/` and the Mac's to
+  `flights/mac/` (git-ignored); `list`; `report [<flight>]` (`tools/flight_report.py`: `--all`, or `--around
+  HH:MM:SS`, a screenshot's clock time, for the ten seconds either side); `replay <flight> mac|quest [out]`.
+- Pictures at moments of a replay: `--test=res://tests/replay_shots.gd --at=<s,...> --shots=<folder>`.
+- A replay's own fps in the headset is lower than the pilot's: frame rates come from the pilot's log; replays are
+  for behavior and for the Mac's view of the same flight.
+- The frames' builder logs `SLOW BUILD` for a build over 0.3 s: look for it in a replay's log.
+- The wearer's own headset screenshots cost 2 to 3 s at about 20 fps in the log (the system's capture, not the app).
+- A pilot's report of low fps, lag or something odd: pull, report around their screenshot's time, replay on the
+  Mac, then fix. Replay their flight with the pop detector: `--replay-state=<flight.jsonl>
+  --test=res://tests/xr_loops.gd --only=floor`.
+
+## Test gaps
+
+A gap is anything the pilot sees that the tests passed, or a test that lied (passed broken, or failed on an artifact
+of its own). When one is found:
+
+- **Plug it:** build the test that would have caught it, in `tools/` or `godot/tests/` (not a scratch folder), and
+  rerun the case that exposed it to prove the plug catches it. A gap found by a hand-run check goes into a battery
+  the same day, with the pilot's real numbers as its parameters (from the flight logs) and a faster-than-pilot twin.
+- **Record it:** one line below (date, what was missed, the plug).
+- **Keep it plugged:** before reporting a change, run every plug that applies and say which ran. Never drop one
+  silently: mark a moot one retired, with why.
+
+The same kind of gap has come back again and again (arches missing in fast dives, backward climbs, glides and turns,
+the pilot's real dive speed, Godot's own errors), each time plugged only for that case: plug the kind.
+
+### The registry (Godot and the headset, from 2 December 2026)
+
+- 12-02 the headset's fog showed silhouettes the desktop's hid -> `tests/fog_match.gd`.
+- 12-02 the headset had no tests -> `tests/xr_*.gd` through `tools/quest_test.sh`.
+- 12-03 no test pointed a controller at the panel -> `tests/xr_panel.gd`'s stand-in controller.
+- 12-03 the Earth had no network-free test -> `--tiles=synthetic`, `tests/earth_synthetic.gd`, crates/earth's tests.
+- 12-04 one picture is not two eyes (the Earth's orb at different angles per eye) -> look at both halves of the
+  headset's `.full.png` for anything placed by where the eye is.
+- 12-04 a controller's whole way in was never tested -> `tests/radio_panel.gd` moves a connected joystick's real axes.
+- 12-05 per-frame script errors hidden behind a PASS -> every test counts script errors into its verdict.
+- 12-05 nothing compared the plain surface with the design -> `tests/surface_under_design.gd`.
+- 12-06 one map, one aim -> `tests/click_what_you_see.gd` on all maps of a kind before saying a kind works.
+- 12-06 only straight at the nearest point -> `tests/fast_at_what_you_see.gd`.
+- 12-06 only at rest (the Earth's orb shows while the drone's size changes) -> `tests/xr_air.gd`; the orb a third
+  time: test the pilot's own moment.
+- 12-06 only from outside -> `surface_under_design.gd --inside`.
+- 12-06 GDScript's missing `%e`/`%g` and a test went on to PASS -> `String.num_scientific()`; errors counted.
+- 12-06 the headset's HUD (`xr.gd`) lacked features of the screen's (`hud.gd`) -> touching one HUD, diff the other.
+- 12-07 a surface that isn't there passed `surface_under_design` -> it fails on no drawn surface; `nearest_part.gd`
+  fails when over 10% of a dive has none (an excuse in a test is a bug report unread).
+- 12-07 a shader change shipped unmeasured in the headset (2.3 ms of GPU) -> shader changes measured in the headset.
+- 12-07 headset fps polluted by the display's own 72 to 90 Hz switch -> check the refresh rate before reading fps.
+- 12-07 nothing grew the drone huge on the Mac (float32 clip planes past about 1e18) -> `tests/grown_view.gd`.
+- 12-08 nothing pushed the headset's clip planes far (multiview culling fails past about 500 km) ->
+  `tests/xr_lens_clip.gd`.
+- 12-09 no test asserted the floor's finest level follows a dive on smooth and Darb maps -> `surface_level` in the
+  headset battery.
+- 12-10 float differences on Linux and Android that the Mac's libm hides (a runaway split ran CI and the Quest out
+  of memory) -> the engine's test binaries also run on the Quest (`cargo ndk test --no-run`, `adb push`, run with
+  `ERC_VECTORS`).
+- 12-10 tests counted uploaded floor levels as empty -> ask `RenderingServer.mesh_get_surface_count(rid)`; uploaded
+  meshes carry the meta "triangles".
+- 12-10 `timeout N tools/godot_test.sh` never stopped Godot -> godot_test.sh traps TERM, INT and HUP.
+- 12-10 nothing flew across a many-faced vertex deep down -> the engine's `darb_corner_ticks.rs`
+  (`a_flight_across_a_vertex`).
+- 12-10 Fly by the Core read a stale `matrix_world` at flight start -> `matrix_basis`; a moved-world scenario in the
+  add-on's `core_flight_check.py`.
+- 12-10 no test flew as the pilot does (autopilot 0.3 heights a second against their 2 to 40) -> fast, faster and
+  pilot runs in both batteries.
+- 12-10 pop-ins couldn't be told from the view's own motion -> `xr_loops.gd`'s still view.
+- 12-10 sphere frames flown only 120 halvings deep -> `sphere_frames_flight` past 2^1041.
+- 12-11 "72 fps on later passes" was fewer triangles drawn, not speed -> the flight log records each second's
+  triangles and draw calls.
+- 12-11 three fixes built on a guessed cause of pops -> switch features off in a copy first; when a switch removes a
+  symptom, list everything else it changes.
+- 12-11 the autopilot's pop test isn't the pilot's flying -> replay their flight with the detector.
+- 12-11 a floor blank in every fast dive passed everything -> "XR LOOPS FLAT" (frames under half or a fifth of the
+  median pattern) and the fast, faster and pilot runs. Still open: fast climbs at the pilot's speed, fast dives with
+  fast sideways flight.
+- 12-11 hours of theory on a flat frame -> print each drawn node's color beside the picture's pixel; difference
+  pictures.
+- 12-11 the stats line counted only built levels -> a new way of drawing goes into every instrument that counts.
+- 12-11 Blender's n-gon fill breaks on a repeated corner -> dedupe corners after any cut.
+- 12-12 an approximated keep_near cut blanked the smooth and Darb floors in fast dives while the flat plane passed
+  -> never approximate keep_near; floor changes verified on all the substitution maps.
+- 12-14 the batteries ignored Godot's own errors (41,151 lines in a PASS) -> Godot's errors in any test log FAIL.
+- 12-14 intermittent floor changes passed a single dive -> `tools/floor_repeat.sh` in the suite.
+- 12-14 the code review's gaps: 66 of 92 verdict tests never rerun -> `tools/regress.sh`; the app's own warnings
+  uncounted -> counted; no climb in any battery -> `xr_yoyo` per map; nothing over 2 minutes -> `tools/soak.sh`.
+- 12-14 a race only CI's slow Windows arm64 hit -> concurrency tests 24 copies at once on the Mac before a push.
+- 12-14 one run can't tell a fast dive's flat-frame count apart -> 4 or more runs a side.
+- 12-14 built and build-free floors never compared -> `tools/floor_truth.sh`.
+- 12-15 a rename into a closure placed every other world's build wrong, held pictures identical -> the loops test
+  beside held pictures for host refactors.
+- 12-19 nothing free saw the Earth's sky against the globe in the headset -> `--tiles=synthetic-globe`, regress
+  `xr_sky`.
+- 12-19 late-build jumps depend on the Mac's load -> `--build-slow=<n>` (`floor_repeat.sh` defaults to 4).
+- 12-20 the soak's memory check read only Godot's own count, blind to the Rust heap -> `process_mb` each second in
+  the flight log (the Mac's footprint, the headset's VmRSS plus VmSwap), judged by each quarter's low.
