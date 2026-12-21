@@ -207,21 +207,28 @@ Left:
   shows it). On the Mac the same moment (15 December, n 37, the same dive with --autopilot): the tick 29.1 ms, the
   plain surface's part 21.5 of it (the ground 5.8): two of the tick's parts spike once as the dive first passes 2^36;
   what of them starts there is the look.
-- The start of a smooth map in the headset: a new map is held, hidden over black and not flown, till its own surface's
-  first build is in (main.gd's `load_hold`, 21 December, the user's call: a short wait at load). On the Mac the
-  biggest change in a frame of the first 3 s fell from 13-14% to 0.5% on the smooth Darb torus (held 0.48 s), from
-  1.1 and 2.5% to 0.5% on the knot and the Penrose monkey (0.19 s); flat and cells maps are held 0.1 to 0.2 s. Left:
-  the headset (its view following the head over the black, the panel drawn, how long a hold is there).
 - Built only (`--built-floor`), 1 change of 11% in 3 dives: the floor color to a coarse level's red as the coarsest
   level was let go.
 Origin: the Penrose monkey's changes found by the repeated slow dives, 14 December (on the build-free floor of 12
 December; the built floor wasn't dived that way then); the 2^36 frame by the headset battery's dive, 14 December; the
-smooth map's load and the built-only change by the dives' first seconds, 14 December.
+built-only change by the dives' first seconds, 14 December.
 Last checked: 2026-12-21, 383010a: the suite's slow dives (6d8f79e) and the headset's battery as above (the Penrose
 monkey 1 of 8 over 2%, the smooth Darb torus 0 of 8), present; the Mac battery's Penrose floor dive at 383010a too.
 Gone, taken out: the Penrose monkey's flash at its 124th loop (0 in 52 dives since 15 December) and the two changes of
 31 and 32% (0 in 408 dives kept since 14 December; one of 43.6% on 19 December was `PIECE_SAG`'s, mended). The
 built-only change not flown again (the old floor, `--built-floor` alone).
+
+### [ ] A map's load stops the app before it's held
+
+`load_map()` runs whole on the main thread, before the hold over black starts (main.gd's `load_hold`): no frame is
+drawn till it's done, so in the headset the picture before should stand still (inferred from the timing, not yet
+looked at). In the headset (`tests/xr_load.gd`, 21 December, two loads each): `darb_torus_smooth_frames` 2,547 and
+2,533 ms, `knot_smooth` 453 and 294, `monkey_penrose_smooth` 376 and 374, `plane_penrose_frames` 276 and 269,
+`darb_torus` 200 and 211; on the Mac the smooth Darb torus 1,245 and 1,198, the others 33 to 182. The hold after it is
+0.02 to 0.75 s. First: time load_map's parts on the Mac (what the smooth Darb torus does there that the smooth knot
+doesn't), then move the long part to a worker, the map held over black meanwhile, or keep it between loads.
+Origin: found by tests/xr_load.gd, 21 December.
+Last checked: 2026-12-21, b7b5953: as above, present.
 
 ### [~] The headset's main thread in fast dives
 
