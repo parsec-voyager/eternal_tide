@@ -1020,14 +1020,12 @@ id `eternal_return` (a new id is a new extension: its preferences start fresh), 
 crates and the Python module `eternal_return_core`, and `eternal_return.gdextension`. (The Android package went
 ahead on 12 December, the user's choice: `org.eternaltide.flight`, the old app's files carried over and it removed.)
 
-### [~] Claude's project notes into the repos' docs, for every agent
+### [ ] The TODO push check as a git hook in the repo
 
-Since 21 December the repos' `AGENTS.md` hold the working rules every AI agent reads (Claude Code and GPT alike), and
-their `docs/` the project facts and the user's design rules that were in Claude's memory notes alone (here: modules,
-testing, quest, pitfalls, earth, design, maps, research; the add-on's: testing, maps). Left: the built features'
-notes (the spectator view, the settings panel) and what of Claude's notes on working with the user isn't already in
-`AGENTS.md`; then the TODO push check (Claude's hook) as a git hook in the repo, so every agent's pushes and the
-user's are checked alike.
+The rule that a push must touch TODO.md and every item above the code-review item must have been checked in the last
+two days is enforced only for Claude (a hook of its own). As a git hook kept in the repo (`core.hooksPath`), every
+agent's pushes and the user's would be checked alike. Waiting on the user's go: it would refuse their own pushes too,
+unless they override it. (The rest of this item, the notes moved into `AGENTS.md` and `docs/`, was done 21 December.)
 
 ### [ ] The point below a camera far to the side of a many-faced vertex
 
