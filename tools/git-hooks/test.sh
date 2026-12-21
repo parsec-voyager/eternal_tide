@@ -1,12 +1,13 @@
 #!/usr/bin/env zsh
-# Tests tools/git-hooks/pre-push on throwaway repos (an origin and a clone, the hook installed by core.hooksPath), in
-# a second or two: what a push passes and what it's refused for. Run it after editing the hook. Prints a line per
+# Tests tools/git-hooks/pre-push and pre-commit on throwaway repos (an origin and a clone, the hooks installed by
+# core.hooksPath), in a few seconds: what a push or a commit passes and what it's refused for. Run it after editing
+# either hook. Prints a line per
 # check, and exits 1 if any failed.
 here=${0:A:h}
 tmp=$(mktemp -d)
 trap 'rm -rf $tmp' EXIT
 integer failed=0
-check() {  # name, the push's expected outcome (pass/refused), the push command's output, its exit status
+check() {  # name, the push's or commit's expected outcome (pass/refused), the command's output, its exit status
   local got=pass
   (( $4 )) && got=refused
   if [[ $got == $2 ]]; then print -r -- "ok    $1"; else print -r -- "FAIL  $1: $got ($3)"; failed+=1; fi
@@ -72,6 +73,38 @@ print 'two' >> a.txt; git commit -qam two; push
 check "a repo without TODO.md: a clean push passes" pass "$out" $rc
 print "p = \"$pd-someone@example.org-folder\"" >> a.txt; git commit -qam leak; push
 check "a repo without TODO.md: a private detail is refused" refused "$out" $rc
+
+# pre-commit: the Rust format, on a workspace of its own (edition 2024, its crates' rustfmt.toml 120 wide)
+setup rust
+print -r -- $'[workspace]\nmembers = []\n\n[workspace.package]\nedition = "2024"' > Cargo.toml
+mkdir -p crates/c/src; print 'max_width = 120' > crates/rustfmt.toml
+commit() { out=$(env $@ git commit -qm c 2>&1); rc=$? }
+tidy=$'pub fn g() -> u64 {\n    1\n}'
+messy='pub fn g()->u64{1}'
+# (110 wide: formatted at the crates' 120, wrapped at rustfmt's default 100)
+wide=$'pub fn f(alpha_alpha_alpha: u64, beta_beta_beta: u64, gamma_gamma_gamma: u64, delta_delta_delta: u64) -> u64 {\n'
+wide+=$'    alpha_alpha_alpha + beta_beta_beta + gamma_gamma_gamma + delta_delta_delta\n}'
+print -r -- $tidy > crates/c/src/a.rs; git add -A; commit
+check "a commit of formatted Rust passes" pass "$out" $rc
+print -r -- $messy > crates/c/src/b.rs; git add -A; commit
+check "a commit of unformatted Rust is refused" refused "$out" $rc
+[[ $out == *crates/c/src/b.rs* ]] || { print "FAIL  ... naming the file: $out"; failed+=1 }
+print -r -- $tidy > crates/c/src/b.rs; git add -A; commit
+check "formatted, it passes" pass "$out" $rc
+print -r -- $messy > crates/c/src/a.rs; print -r -- $tidy > crates/c/src/c.rs; git add crates/c/src/c.rs; commit
+check "unformatted Rust in the working tree, not staged, doesn't block a commit" pass "$out" $rc
+print -r -- $messy > crates/c/src/d.rs; git add crates/c/src/d.rs; print -r -- $tidy > crates/c/src/d.rs; commit
+check "the staged copy counts, not the working tree's" refused "$out" $rc
+git add crates/c/src/d.rs; commit
+check "... staged again formatted, it passes" pass "$out" $rc
+print -r -- $wide > crates/c/src/e.rs; git add crates/c/src/e.rs; commit
+check "the crates' own rustfmt.toml is read (a 110-wide line, under its 120)" pass "$out" $rc
+print 'pub fn h({' > crates/c/src/f.rs; git add crates/c/src/f.rs; commit
+check "staged Rust that doesn't parse is refused" refused "$out" $rc
+git reset -q crates/c/src/f.rs; git checkout -q -- crates/c/src/a.rs 2>/dev/null
+setup addon2
+print -r -- $messy > x.rs; git add x.rs; commit
+check "a repo without a Cargo.toml (the add-on's) isn't checked" pass "$out" $rc
 
 (( failed )) && { print "$failed failed"; exit 1 }
 print "all passed"

@@ -1,0 +1,38 @@
+#!/usr/bin/env zsh
+# The Rust format check, for every agent and the user alike (AGENTS.md, "Git"): a commit that stages Rust files is
+# refused while rustfmt would change any of them, so CI's rustfmt job (`cargo fmt --all --check`) never fails a push.
+# Git runs it before a commit in a checkout whose core.hooksPath is this folder: this repo's, and the add-on's, which
+# has no Rust (nothing staged in Rust, nothing run).
+#
+# Only what's staged counts: each staged .rs file's staged copy through `rustfmt --check`, from the file's own folder
+# so it finds the crates' rustfmt.toml as cargo fmt does, with the workspace's edition. (Read from its input, rustfmt
+# --check prints the diff but exits 0 all the same: a file is unformatted if it prints anything, or fails, as a file
+# that doesn't parse does.) A file in the working tree that isn't staged, another agent's work in progress, never
+# blocks a commit. Refused: run `cargo fmt --all`, stage again (`git add -u`), commit. No rustfmt on the machine: let
+# through with a word (CI's job still checks).
+#
+# Never `git commit --no-verify`: it skips this. Install in a checkout: `git config core.hooksPath <this folder>`.
+# Tests: tools/git-hooks/test.sh.
+emulate -L zsh
+top=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
+staged=(${(f)"$(git diff --cached --name-only --diff-filter=ACMR -- '*.rs')"})
+(( ${#staged} )) || exit 0
+[[ -f $top/Cargo.toml ]] || exit 0
+rustfmt=$(command -v rustfmt || print -r -- ~/.cargo/bin/rustfmt)
+if [[ ! -x $rustfmt ]]; then
+  print -u2 "pre-commit: no rustfmt here to check the staged Rust with; CI's rustfmt job will"
+  exit 0
+fi
+# The workspace's edition (Cargo.toml's [workspace.package] or [package]): rustfmt's style follows it
+edition=$(sed -nE 's/^edition *= *"([0-9]+)".*/\1/p' $top/Cargo.toml | head -1)
+bad=()
+for file in $staged; do
+  out=$(git show ":$file" | (cd $top/${file:h} && $rustfmt --check --edition ${edition:-2021} 2>&1)) && [[ -z $out ]] ||
+    bad+=($file)
+done
+(( ${#bad} )) || exit 0
+print -u2 "pre-commit: ${#bad} staged Rust file(s) not formatted as rustfmt would (CI's rustfmt job would fail the push):"
+print -u2 -l -- "  "${^bad[1,10]}
+(( ${#bad} > 10 )) && print -u2 "  ... and $(( ${#bad} - 10 )) more"
+print -u2 "Run \`cargo fmt --all\`, stage again (\`git add -u\`), and commit."
+exit 1
