@@ -1,5 +1,5 @@
 # progress.sh: a runner's progress, for the bar a watching terminal draws (sourced by regress.sh, the batteries and
-# floor_repeat.sh; read by claude-config's progress.py, its shell-watch band and its `progress` command). A run
+# floor_repeat.sh; read by agents-config's progress.py, its shell-watch band and its `progress` command). A run
 # writes ~/.claude/progress/<its pid>.json at each step: how many steps are done of how many, the step it's on and
 # when that began, how long that step took the last time and how long the steps left took (the time left is theirs,
 # counted down by the reader); each step's time is kept by its name in ~/.claude/progress/times/<label>.tsv for the
