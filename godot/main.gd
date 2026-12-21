@@ -411,7 +411,6 @@ func app_changed(id: String, value: Variant) -> void:
 				xr.antialias()
 
 
-## The map at path flown from its start, in place of the one before
 ## A new map held (hidden over black, not flown: LOAD_HOLD_MOST), or let go
 func hold_load(on: bool) -> void:
 	if hold_environment == null:
@@ -424,6 +423,7 @@ func hold_load(on: bool) -> void:
 		world_environment.environment = hold_environment if on else environment
 
 
+## The map at path flown from its start, in place of the one before
 func load_map(path: String) -> void:
 	# (a new flight: the controllers' switches off, bindings.gd and gamepad.gd)
 	loads += 1
