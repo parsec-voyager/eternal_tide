@@ -99,9 +99,13 @@ def where(r):
         rest = (f", then {cost['between_ms']:.0f} ms to the renderer's turn of {cost['draw_ms']:.0f} ms (its setup "
                 f"{cost.get('setup_ms', 0):.0f}) and a wait of {cost['wait_ms']:.0f} ms"
                 f"{'' if paced is None else f' ({paced:.0f} before the physics step)'}; measured")
+    # (the GPU's time as read back in the frames after, logged since 20 December 2026: the frame's own is among them,
+    # the reading at the frame itself an earlier frame's)
+    late = cost.get("gpu_next")
+    late = f" (read in the {len(late)} frames after: {', '.join(f'{g:.0f}' for g in late)})" if late else ""
     return (f"  | its longest frame{' at ' + clock(cost['at'], True) if cost.get('at') else ''}: {work}"
             f"{' (the map' + chr(39) + 's tick ' + str(cost['tick'].get('total', '?')) + ': ' + tick + ')' if cost.get('tick') else ''}"
-            f"{rest}, drawing {cost.get('render_ms', 0):.0f} ms, the GPU {cost.get('gpu_ms', 0):.0f} ms"
+            f"{rest}, drawing {cost.get('render_ms', 0):.0f} ms, the GPU {cost.get('gpu_ms', 0):.0f} ms{late}"
             f"{' (' + format(cost['prims'] / 1e6, '.2f') + ' million triangles in ' + str(int(cost['draws'])) + ' draws)' if cost.get('prims') else ''}")
 
 

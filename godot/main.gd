@@ -119,6 +119,16 @@ var flight_sums := [0.0, 0.0, 0.0]
 ## and the wait after, frame_begin()'s), whichever frames they were: the longest frame's own parts say nothing of a
 ## second whose frames were each a little long somewhere else.
 var flight_most := [0.0, 0.0, 0.0, 0.0]
+## A frame's GPU time reaches the log frames after the frame: the renderer reads a frame's timestamps back once the GPU
+## is done with it, and viewport_get_measured_render_time_gpu() gives the last read. So the second's longest frame
+## keeps the readings of the GPU_LATE frames after it too (its "gpu_next"), its own among them; the reading taken at
+## the frame itself is an earlier frame's. Till 20 December 2026 the log had only that one: a renderer's turn of 58 ms
+## beside "the GPU 8.8" (the headset's soak of c575d49, 576.8 s) could have been a GPU frame read a frame later.
+const GPU_LATE := 5
+## Those still taking theirs: [the readings so far, how many more] for each longest frame of the last GPU_LATE frames
+var gpu_late := []
+## The second just ended, its line held till its longest frame's late readings are in (at most GPU_LATE frames)
+var flight_held := {}
 ## A frame's scripts timed, for the flight's log: a node first in each frame's processing and one last (FrameMark, by
 ## their process_priority), the time between them every script's and the map's own work in that frame (ms), and the
 ## map's tick's cost, taken at the end of a frame whose scripts were long (SCRIPTS_LONG ms). A long frame is seen a
@@ -543,6 +553,9 @@ func load_map(path: String) -> void:
 ## (begin_flight_log()), so an app left idle (a test's plain restart of it, the headset on a table) logs no flight and
 ## pushes none out. (Not when the drone first moves: auto scale sizes it at once on its own.)
 func start_flight_log() -> void:
+	# (the last flight's held second written as it is, its late readings or not)
+	write_held(true)
+	gpu_late = []
 	flight_log = null
 	flight_wanted = Args.user().has("--flight-log") or (not testing and spectating == null and camera != null and not camera.spectator)
 	flight_wanted = flight_wanted and map != null and map.has_method("flight_state")
@@ -593,7 +606,13 @@ func log_flight(delta: float) -> void:
 	# (the most triangles and draw calls of the second's frames)
 	var view_rid := get_viewport().get_viewport_rid()
 	flight_sums[0] += RenderingServer.viewport_get_measured_render_time_cpu(view_rid) + RenderingServer.get_frame_setup_time_cpu()
-	flight_sums[1] += RenderingServer.viewport_get_measured_render_time_gpu(view_rid)
+	var gpu := RenderingServer.viewport_get_measured_render_time_gpu(view_rid)
+	flight_sums[1] += gpu
+	for late in gpu_late:
+		late[0].append(snappedf(gpu, 0.01))
+		late[1] -= 1
+	gpu_late = gpu_late.filter(func(late: Array) -> bool: return late[1] > 0)
+	write_held(false)
 	if map.has_method("tick_ms"):
 		flight_sums[2] += map.tick_ms()
 	else:
@@ -630,13 +649,18 @@ func log_flight(delta: float) -> void:
 				if frame_tick[part] is float and frame_tick[part] >= 1.0:
 					parts[part] = snappedf(frame_tick[part], 0.1)
 			flight_worst_cost["tick"] = parts
+		var next := []
+		flight_worst_cost["gpu_next"] = next
+		gpu_late.append([next, GPU_LATE])
 	if flight_flown - flight_state_at >= FLIGHT_STATE:
 		flight_state_at = flight_flown
 		flight_log.store_string("{\"t\":%s,\"state\":%s}\n" % [flight_flown, map.flight_state()])
 		flight_log.store_string("{\"o\":%s,\"own\":%s}\n" % [flight_flown, own_line()])
 	if flight_flown - flight_second >= 1.0:
 		var process_mb := ErProcess.memory_mb()
-		flight_log.store_string(JSON.stringify({"s": flight_flown, "wall": Time.get_unix_time_from_system(),
+		# (a second whose longest frame's late readings aren't in yet is held for them, write_held())
+		write_held(true)
+		flight_held = {"s": flight_flown, "wall": Time.get_unix_time_from_system(),
 			"fps": flight_frames / (flight_flown - flight_second), "worst_ms": 1000.0 * flight_worst,
 			# (the headset's display's rate this second: it has gone from 72 to 90 Hz by itself on a table)
 			"hz": xr.refresh if xr != null else DisplayServer.screen_get_refresh_rate(),
@@ -661,8 +685,8 @@ func log_flight(delta: float) -> void:
 			# (no tick time where the map tells none: null, not 0 as if free)
 			"means": {"render_ms": flight_sums[0] / maxi(flight_frames, 1), "gpu_ms": flight_sums[1] / maxi(flight_frames, 1),
 				"tick_ms": null if is_nan(flight_sums[2]) else flight_sums[2] / maxi(flight_frames, 1)},
-			"stats": String(map.stats()) if map.has_method("stats") else ""}) + "\n")
-		flight_log.flush()
+			"stats": String(map.stats()) if map.has_method("stats") else ""}
+		write_held(false)
 		flight_second = flight_flown
 		flight_frames = 0
 		flight_worst = 0.0
@@ -671,6 +695,19 @@ func log_flight(delta: float) -> void:
 		flight_draws = 0
 		flight_sums = [0.0, 0.0, 0.0]
 		flight_most = [0.0, 0.0, 0.0, 0.0]
+
+
+## The second held (flight_held) written to the flight's log once its longest frame's late GPU readings are in, or
+## now with all: the next second's line is due, or the log is let go
+func write_held(all: bool) -> void:
+	if flight_held.is_empty() or flight_log == null:
+		flight_held = {}
+		return
+	if not all and flight_held["worst"].get("gpu_next", []).size() < GPU_LATE:
+		return
+	flight_log.store_string(JSON.stringify(flight_held) + "\n")
+	flight_log.flush()
+	flight_held = {}
 
 
 ## The fog shown or hidden (the map's, if it has one, as the panel's Fog has it): each material's own (fog.gdshaderinc's
