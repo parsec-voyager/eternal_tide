@@ -528,8 +528,9 @@ Godot 4.7's `SCREEN_UV` and `VIEWPORT_SIZE` still count across the whole picture
 (the sky was the one); the sphere maps' pixel size (`er_view()`) and the scene maps' line widths are a pixel of the
 whole picture's, so some 12% finer than drawn.
 Origin: the soak's long frames found by the soak, 17 December; the GPU's frames deep in a dive by the soak, 20
-December; the renderer's turn of 58 ms at n 5 unknown: to bisect once it's seen with the GPU's late readings (first
-seen in c575d49's soak, in none of the 7 soaks since 19 December, when the log first split a frame into its parts; in
+December; the renderer's turn of 58 ms at n 5 found by c575d49's soak, 20 December, and there before it (below: the
+day before's e8c615a has it as often; not bisected further back, as the log before 3d76fb4 can't tell it from the
+GPU's) (first seen in c575d49's soak, in none of the 7 soaks since 19 December, when the log first split a frame into its parts; in
 1 of 6 replays of that soak's 545 to 605 s in the headset, 49 ms beside a GPU of 14 at n 15, on the log before
 3d76fb4). A frame's GPU time reaches the log frames late, so the log now keeps the readings of the 5 frames after the
 second's longest (3d76fb4). In 6 replays of that stretch with them (c575d49's build, 20 December 23:09 to 23:19, 40
@@ -538,10 +539,11 @@ s in (n 12 to 16: the soak's 573 to 575 s, where its 58 ms came): the renderer's
 no floor upload that second (2 near surfaces swapped, as in the rides without it); the headset's memory reclaimed hard
 in one of the 3 (kswapd 93,000 pages a second, 680 MB free) and harder in a ride with none (direct reclaim, swapping
 out): not memory pressure alone. The other long turns there (45 to 60 ms at n 6 and 7, 26 s in, every ride) have the
-GPU as long. Next: the same 6 rides on e8c615a's build (none in its soak), to bisect it); the fast dives under 65 by
-the battery's fast dives, 11 December.
-Last checked: 2026-12-20, 5a23181: the 6 headset replays with the GPU's late readings as in the Origin line (c575d49's
-build), and 6 before them on the log before 3d76fb4 (40 to 45 degrees); before them, c575d49: the headset's soak (35 degrees at its start, 46 at its end) SOAK FAIL by 2 frames
+GPU as long. The same stretch by turns, 6 rides each (21 December 01:46 to 02:03, 32 to 45 degrees): e8c615a's build
+2 of 6 (66.6 and 64.5 ms, the GPU's 11 to 17, 32 s in), c575d49's 1 of 6 (46.9 ms, the GPU's 11 to 14): not a
+regression of 20 December's work.) The fast dives under 65 found by the battery's fast dives, 11 December.
+Last checked: 2026-12-21, 64bf0f5: the 12 headset replays by turns as in the Origin line (e8c615a 2 of 6, c575d49 1 of
+6); 2026-12-20: the 6 headset replays with the GPU's late readings as in the Origin line (c575d49's build), and 6 before them on the log before 3d76fb4 (40 to 45 degrees); before them, c575d49: the headset's soak (35 degrees at its start, 46 at its end) SOAK FAIL by 2 frames
 over 60 ms after the first round, both the renderer's (the GPU's 59 ms at n 10; the renderer's turn 58 ms at n 5:
 under "The headset's main thread in fast dives"); e8c615a's that morning by 3 (the GPU's 67 ms at n 9, a display wait
 of 44 ms, a floor tick of 44 ms): present. Its frames a second 71.5 on average, 5 of 1,150 s under 65. The battery's
