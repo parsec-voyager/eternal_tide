@@ -872,6 +872,23 @@ MatCap of its Solid view, the map's "look".)
 
 ### [ ] Should the frames count as ground for auto scale?
 
+### [ ] Map changes seen as they happen
+
+The user keeps creative control of the maps' design and wants to see an agent's map changes as they happen (14
+December; added to the list 21 December, in this order).
+
+#### A map reloaded in Godot when its file changes
+
+First, since the user flies and judges in Godot (the flown look differs from Blender's viewport): the game notices
+that the open map's file changed (a new export) and loads it again in place, the drone where it was.
+
+#### A live bridge into the user's open Blender
+
+At the start of the next session of map design with the user, where it pays off: a small bridge of the add-on's own
+(in place of the third-party Blender MCP server: an open port running any code, asset services not needed, Blender
+5.2 unverified) that runs a change in their open Blender as one named undo step, checks the file, sends back a
+viewport screenshot and leaves saving to them. Also: panel sliders for the design settings they change often.
+
 ## 5. New combinations and engines
 
 ### [ ] Frames on the Earth maps (standing on the tiles' ground)
@@ -1051,28 +1068,21 @@ strapwork bends on arbitrary meshes.
 
 ### [ ] A hyperbolic map, as a separate place to fly
 
-### [ ] Map changes seen live in the user's open Blender
-
-The user keeps creative control of the maps' design and wants to see an agent's map changes as they happen (14
-December). Proposed, waiting on the user's go and a slot after the bug work: a small live bridge of the add-on's own
-(in place of the third-party Blender MCP server: an open port running any code, asset services not needed, Blender
-5.2 unverified) that runs a change in their open Blender as one named undo step, checks the file, sends back a
-viewport screenshot and leaves saving to them. Also: panel sliders for the design settings they change often, and
-Godot reloading a map when its file changes (the flown look differs from Blender's viewport).
-
 ### [ ] Smooth videos of any logged flight
 
 A logged surface flight replays at 9 steps a second (the flight state isn't carried across a change of world: see
-`docs/testing.md`, the flight recorder), so only the Earth's flights make smooth videos. Proposed, waiting on the
-user's go: carry a state across a world change in the engine, so every logged flight renders smooth; log the state
-every frame; and a `tools/flights.sh movie` in the repo (today's script is outside it).
+`docs/testing.md`, the flight recorder), so only the Earth's flights make smooth videos. Proposed: carry a state
+across a world change in the engine, so every logged flight renders smooth; log the state every frame; and a
+`tools/flights.sh movie` in the repo (today's script is outside it). Held off (the user, 21 December): a live flight
+recorded from the spectator view makes a smooth video today, the README's demo included.
 
 ### [ ] More controls than the radio's switches
 
 The radio's switches now limit how many features the user can use at once (auto scale, tidal lock, ...). Offered,
 not decided (12 December): presets (one switch, one bundle of feature settings); more decided by context, like a
 clicked object's scaling config; every feature a bindable action, with several devices at once (MIDI, foot pedals);
-tap and hold; voice.
+tap and hold; voice. Claude's pick: presets first (any controller, no new hardware; the panel's layers can store
+them). The user will bring it up when the work gets there (21 December).
 
 ## Waiting on a verdict
 
@@ -1090,8 +1100,6 @@ The user's to say or to try (each written out in its item above):
   frames a second's item).
 - View Reach on by default (section 2).
 - The spectator view in Resolume or VDMX; the tree maps' branches at the tips or along each branch (section 5).
-- A live bridge into the user's open Blender; smooth videos of any logged flight; more controls than the radio's
-  switches (section 8).
 
 Older, unchanged:
 - Detail at 70% in the headset; half-resolution sphere maps.
