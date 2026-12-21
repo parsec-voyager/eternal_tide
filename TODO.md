@@ -403,10 +403,13 @@ steps ~250 MB a build). Done: they're placed 65,536 at a time (`PLACE_BATCH`, th
 by turns with 749226d, twice: the process's most 3.0 to 2.6-2.7 GB, the compressor's work 8-9 to 4.6-5.0 GB, the
 longest turns 27 and 77 to 14 and 26 ms; builds as fast; slow dives the same (Darb 0 of 8 both, the triangles monkey 4
 of 8 against 3). The headset's long turns don't follow its kernel's reclaim ("72 frames a second in the headset").
-Left, in the order worth doing: the rest of the swing (the largest second's change still 650 to 780 MB on the Mac:
-each bar piece's corners and places in vectors of its own, half a million small blocks from clip(); the bars'
-corners as float64, 52 MB a build, grown as they come; the near pieces, 165 to 300 MB; a worker's vectors kept for
-its next build), to count again by where it's made. Seen
+Left, in the order worth doing: the rest of the swing (the largest second's change still 650 to 780 MB on the Mac,
+its longest turns 14 and 26 ms now). Counted again by where it's made (bbb9be6): the footprint's swing is now more
+the allocator's freed pages than live blocks (at a footprint of 1.9 GB 855 MB live, at 1.4 GB 986 MB: the freed
+pages of the builds' many small blocks stay dirty till the system takes them back, and the compressor squeezes them
+as if they were data). What churns them: each bar piece's corners and places in vectors of its own (half a million
+small blocks from clip()), the near cut's tables (near::new 56 MB), the bars' corners as float64 grown as they come;
+pieces kept inline or a worker's vectors kept for its next build would leave fewer. Seen
 once: the 3D frames' part 83 ms in one replay (27 s in), not in the 22 others; the GPU's 7 frames at n 12 above.
 The Mac's replays of the e8c615a soak's flight: its heaviest rung cuts come at the same 4 moments late in it (525,
 543, 629 and 645 s, at n 3 to 5) in every build back to b5eb27d, and how long they take is the Mac's state more than
