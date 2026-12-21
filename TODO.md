@@ -63,10 +63,14 @@ workers' throughput against a dive's asks; which waits first only moves the lag 
 Kept: Godot's levels no longer cut for a depth push they don't have (the stencil orders them, `map.rs`: the
 engine's `Measures` with push_share 0): bars cut by their stray alone, no build due again for the push. Fewer
 pieces, the same jumps.
+Tried 21 December, the builders slowed 4 times, dives taken by turns against the same code without it: such a level
+cut near the foot as well, over its build (the biggest box round the foot that fits the bend, as a near cut's), the
+build drawn with a hole there (its shader throwing those fragments away). With the cut from 8 heights each way: 2 of 8
+dives over 2% against 0 of 8; from 1 height, the cut kept while its level is built: 3 of 5 against 0 of 5 (3.4 to
+5.9%). The jumps came as a level's cut first came (loops 13 and 14) or as nine levels went from build to cut (loop 23,
+where its first version drew a small box for a frame): a cut put in where the build is some loops old is the same jump
+as a newer build landing. Not kept.
 Next:
-- Such a level drawn near the foot by a near cut (exact there, cut on the CPU, no build) with its build kept for
-  the far part alone, where an old one is right, the build's own bars inside the cut's box not drawn (one rule for
-  which of the two draws a place: no coplanar pair).
 - A patch's parts split further where the bend asks (`PATCH_SPLIT_MOST`'s cap), so fewer levels are built at all.
 Late builds elsewhere: the Darb torus's floor, flat and smooth (`darb_torus_frames`, `darb_torus_smooth_frames`),
 with the builders slowed 4 times: no change over 2%, but small ones of 1.0 to 1.5% of the picture, deep down (loops
@@ -76,8 +80,9 @@ dived slowed since 19 December's 3 of 8 dives); a quiet Mac's most is 0.4%. Not 
 Origin: the triangles monkey's jumps found by the repeated slow dives (`tools/floor_repeat.sh`), 14 December (the
 built floor had more); the smooth Darb torus's small pops found by the dives with the builders slowed
 (`--build-slow`), 19 December.
-Last checked: 2026-12-21, ef68710: the triangles monkey's slow dive (builds 4 times slow) 1 of 8 over 2% (5.9%), the
-builds drawn 1.32 loops old (c575d49: 3 of 8; the suite at e8c615a 3 of 8): present. The smooth Darb torus
+Last checked: 2026-12-21, 6ac4d4d: the triangles monkey's slow dive (builds 4 times slow) 1 of 21 over 2% on a quiet
+Mac (5.9%; 8, 8 and 5 dives), the builds drawn 1.1 to 1.6 loops old (c575d49: 3 of 8; the suite at e8c615a 3 of 8):
+present, rarer. The smooth Darb torus
 0 of 8 over 2%, the small ones as above. Gone, taken out: `surface_level.gd` failing 1 run in 4 on the triangles
 monkey (9 of 9 PASS, the worst 11% off), the smooth monkey's band at a dive's start (0 in 32 dives since 19
 December), `darb_torus_frames`' pops on a loaded Mac (the battery's loop test: 0 in 1,660 frames), the Mac's
