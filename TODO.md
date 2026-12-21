@@ -6,6 +6,9 @@ flying, and changes as interests do. Kept current as items move.
 
 Last updated: 2026-12-20.
 
+Every bug says where it came from, in its item's `Origin:` line: a regression from a commit (bisected), found by a
+test or flight (there before anything saw it), or unknown, to bisect before it's worked (the user's rule, 20 December).
+
 Marks: `[~]` under way, `[ ]` not started. A finished item is deleted (the user's rule, 6 December 2026: git's
 history has what was done).
 
@@ -68,6 +71,9 @@ with the builders slowed 4 times: no change over 2%, but small ones of 1.0 to 1.
 35 to 174), often some 19 to 22 loops apart in a dive (the smooth one 17 in 8 dives, 20 December; the flat one not
 dived slowed since 19 December's 3 of 8 dives); a quiet Mac's most is 0.4%. Not looked into (which level's build:
 `--pop-stats`).
+Origin: the triangles monkey's jumps found by the repeated slow dives (`tools/floor_repeat.sh`), 14 December (the
+built floor had more); the smooth Darb torus's small pops found by the dives with the builders slowed
+(`--build-slow`), 19 December.
 Last checked: 2026-12-20, c575d49: the triangles monkey's slow dive (builds 4 times slow) 3 of 8 over 2% (the suite
 at e8c615a 3 of 8; that Mac's back-to-back runs, 10bd246 3 of 8 and e8c615a 1 of 8): present. The smooth Darb torus
 0 of 8 over 2%, the small ones as above. Gone, taken out: `surface_level.gd` failing 1 run in 4 on the triangles
@@ -122,6 +128,9 @@ Left:
 - The renderer's staging for uploads is 16 MB a worker (`mesh_data.rs`, `STAGING`: up to a processor's count of
   workers, though only those the renderer has made, about five on the Mac). Smaller if the headset's memory is
   short: a frame's uploads are held to it either way.
+Origin: the Inferno torus's never-drawn builds found by counting its uploads by level, 18 December; the patch's far
+cells under a bent surface and a built level shown where it was last placed found 18 December (by reading the code,
+and with a rule not kept), never seen in a test.
 Last checked: 2026-12-20, c575d49: the slow dives and the Inferno torus's builds as above (counted again today);
 the rest no test since, no change to it.
 
@@ -174,6 +183,9 @@ Left:
   rough first surface.
 - Built only (`--built-floor`), 1 change of 11% in 3 dives: the floor color to a coarse level's red as the coarsest
   level was let go.
+Origin: the Penrose monkey's changes found by the repeated slow dives, 14 December (on the build-free floor of 12
+December; the built floor wasn't dived that way then); the 2^36 frame by the headset battery's dive, 14 December; the
+smooth map's load and the built-only change by the dives' first seconds, 14 December.
 Last checked: 2026-12-20, c575d49: as above. Gone, taken out: the Penrose monkey's flash at its 124th loop (0 in 52
 dives since 15 December) and the two changes of 31 and 32% (0 in 408 dives kept since 14 December; one of 43.6% on 19
 December was `PIECE_SAG`'s, mended). The built-only change not flown again (the old floor, `--built-floor` alone).
@@ -384,6 +396,9 @@ ms in a frame at n 3 to 5 late in it (525 to 645 s), where the headset flying it
 s replayed with c575d49 and with e8c615a both have them (the worst frames' rung cuts 84 to 114 and 62 to 134 ms), so
 not rung 0's change: what the replay's late cuts do that the flight's didn't (the held sets, the supplier's trees
 grown by then) is to look into. The soak's n 16 frame of 44 ms didn't come again in it (scripts 17.9 ms at most there).
+Origin: the main thread found bound by the headset's fast dive, 12 December (the rung cuts timed 15 December); the
+supplier waits, the n 16 recuts and the builds' working memory by the soak's frame timing and memory count, 20
+December; the Mac replay's late rung cuts unknown: to bisect (e8c615a and c575d49 both have them).
 Last checked: 2026-12-20, c575d49: rung 0 timed as above, the late replay cuts measured; the headset's soak of
 c575d49 as above (SOAK FAIL by 2 frames, both the renderer's; the rung cuts' seconds over 20 ms 7).
 
@@ -478,6 +493,9 @@ before it shows as frames), and a panel switch for it if the user wants the full
 Godot 4.7's `SCREEN_UV` and `VIEWPORT_SIZE` still count across the whole picture: nothing is placed by them any more
 (the sky was the one); the sphere maps' pixel size (`er_view()`) and the scene maps' line widths are a pixel of the
 whole picture's, so some 12% finer than drawn.
+Origin: the soak's long frames found by the soak, 17 December; the GPU's frames deep in a dive by the soak, 20
+December; the renderer's turn of 58 ms at n 5 unknown: to bisect (first seen in c575d49's soak; the flight log has
+split a frame into its parts only since 19 December); the fast dives under 65 by the battery's fast dives, 11 December.
 Last checked: 2026-12-20, c575d49: the headset's soak (35 degrees at its start, 46 at its end) SOAK FAIL by 2 frames
 over 60 ms after the first round, both the renderer's (the GPU's 59 ms at n 10; the renderer's turn 58 ms at n 5:
 under "The headset's main thread in fast dives"); e8c615a's that morning by 3 (the GPU's 67 ms at n 9, a display wait
@@ -522,6 +540,7 @@ Left:
   cuts, either to be measured in the headset.
 - The add-on's the same way (its early levels the soonest between: add-on 939f1b3); its dive on the Darb torus with
   frames at 36 heights a second the same as before (it never outruns the range there).
+Origin: found by the headset's fast dives, 10 December.
 Last checked: 2026-12-20, e8c615a: the headset's fast dives as above (the smooth Darb torus 2.3 and 2.6 s behind):
 present, about half 15 December's.
 
@@ -551,6 +570,9 @@ Last checked: 2026-12-20, e8c615a: the Mac's regress `fast_approach` and `desele
 add-on's Earth flown with streamed tiles).
 
 ### [ ] The code reviews of 17 and 18 December: their findings (read-only reviewers; each to check before fixing)
+
+Reviewed through 52a26f8 (18 December). The next review comes due after 100 code commits since then (65 on 20
+December, at 1eb8356), once these findings are worked: the files changed since, one reviewer.
 
 The line numbers below are as of 17 to 19 December: nearly every file they name has changed since (looked at 20
 December), so each finding is found again in the code before it's checked.
