@@ -93,8 +93,30 @@ Next:
   - Its cost: with one shader for all patches 0.2 to 0.8 ms of a frame on the smooth monkey and the knot through much
     of a dive. With a shader of its own for the levels that need it, the knot's two dives timed so were at today's
     rate; the smooth monkey isn't timed again.
-  - Next: log what each level is drawn from every frame of a dive (patch, cut or build, its mesh and its shader), and
-    fly the knot till it jumps.
+  - The knot's jump found (21 December: each level's way of being drawn, and how much of it lies under the map's own
+    surface, logged every frame of a dive). A patch's parts are halved `PATCH_SPLIT_MOST` times at most; past that a
+    coarse level's flat parts sag under the map's own surface (drawn `PLAIN_BEHIND` behind) even under the drone, and
+    the whole level is hidden by it till its cells are big enough to be cut near: the knot's levels 2 to 4 for two or
+    three loops each, at loops 13 to 16, in 7 of 7 dives logged. Where a wide bar of such a level is in view, its
+    coming back in one frame is the jump. Main builds those levels, so it's the full fit's, which draws them as
+    patches.
+  - Mended on the branch `claude/project-thread-eyakfl` (the full fit and this over it; not in main, still being
+    tested): such a level is cut near the drone as soon as its finest parts would sag by `PATCH_SAG` (0.9) of that
+    room, while its cut holds. No level sunk at those loops since (3 of 3 dives logged, and 6 of 6 at a threshold of
+    0.5); the knot's level changes there 0.4% of the picture at most, 1.1% before.
+  - Dives by pairs, main's code and the branch's at the same time (so the Mac twice as busy as for a dive alone: not
+    to be held against the counts above), the builders 4 times slow, 12 to 14 s each. Over 2% of the picture: the knot
+    0 of 10 either way (the most 1.3 and 1.2%); the smooth monkey 1 of 5 (5.3% at loop 23) and 0 of 5; the triangles
+    monkey 10 of 10 (2.0 to 3.0% at loops 6 to 10 in each, and 5.1, 4.8, 2.4, 2.4 and 2.3% at loops 16 to 27) and 4 of
+    10. Levels built at loops 8 to 30: the knot 5.3 to 1.5, the smooth monkey 8.3 to 3.4, the triangles monkey 8.8 to
+    5.8.
+  - One of the triangles monkey's 4 jumped 10.3 and 10.2% at loops 20 and 22, in a dive with frames up to 125 ms
+    (three loops in three frames): levels 0, 3 and 4 swapped for newer builds, then levels 0 to 7, left to their
+    builds till then and drawn from builds of worlds up to 15 loops up, all handed to near cuts in one frame. Old
+    builds swapped for what's new, as every jump before: what's left on that map is the builds' lag where its levels 0
+    to 7 can't be drawn without them.
+  - Not done yet for the branch: the pictures held still against the built floor (`tools/floor_truth.sh`), a dive's
+    frame times by turns on a quiet Mac, `tools/floor_repeat.sh`'s 8 dives a map, the headset.
 - A patch on a face that touches the drone's only at a corner is taken for the surface unmeasured where the corner is
   irregular and the surface has an open edge (its frame there has no third order, so its bound is 0). Today another
   face nearly always refuses the level: 2 of 861 levels drawn as patches were off the surface on such a face
