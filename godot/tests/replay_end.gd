@@ -2,9 +2,14 @@ extends Node
 ## A recorded flight followed to its end (main.gd --spectator --replay-state=<a flight's log> --flight-log
 ## --test=res://tests/replay_end.gd: tools/flights.sh replay): nothing is measured here, the run's own flight log is
 ## (main.gd's, read by tools/flight_report.py); this ends the run once the replay has, prints REPLAY DONE and quits.
+## It prints with it what the frame's questions of a smooth chart cost over the run (a surface map's tick_cost(): asked
+## again for what the chart's trees lacked, waiting for the supplier's lock, the supplier's giving): the log has a
+## tick's parts only for a frame whose scripts ran over 20 ms.
 
 var main: Node
 var waited := 0.0
+## The frame's supplier work summed over the replay: retries, ms waited for the lock, ms given, and the most of a tick
+var asked := {"retries": 0, "lock_wait": 0.0, "give": 0.0, "most": 0.0}
 
 
 func _ready() -> void:
@@ -22,8 +27,16 @@ func _process(_delta: float) -> void:
 			set_process(false)
 			get_tree().quit()
 		return
+	var map = main.map
+	if map != null and map.has_method("tick_cost"):
+		var cost: Dictionary = map.tick_cost()
+		asked["retries"] += int(cost.get("retries", 0))
+		asked["lock_wait"] += cost.get("lock_wait", 0.0)
+		asked["give"] += cost.get("give", 0.0)
+		asked["most"] = maxf(asked["most"], cost.get("lock_wait", 0.0) + cost.get("give", 0.0))
 	if camera.replayed > camera.replay_end() + 1.0:
 		print("REPLAY DONE: %d states over %.1f s followed" % [camera.replay_states.size(), camera.replay_end()])
+		print("REPLAY ASKED: the frame's questions asked again %d times, %.1f ms waiting for the supplier, %.1f ms giving, the most in a tick %.1f ms" % [asked["retries"], asked["lock_wait"], asked["give"], asked["most"]])
 		print("XR REPLAY DONE")
 		set_process(false)
 		get_tree().quit()
