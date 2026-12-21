@@ -365,7 +365,13 @@ held, as before, as before, held, rung 0's 100 cuts 119, 192, 213 and 145 ms in 
 and 9.8 ms; checked in flight against a cut from scratch on 5 maps, 280 cuts, the same tiles every time. What's left
 of it is each face's own work (every face near the drone has one level-0 tile on the smooth Darb torus): its root
 placed, its model and its sides (of 100 cuts' ~120 ms: 29, 25 and 14). Those could be held by face too, if rung 0
-still shows in the headset.
+still shows in the headset. The headset's soak with it (20 December, 35 degrees at the start, against e8c615a's):
+seconds whose worst frame had over 20 ms of rung cuts 8 to 7 (the most 29.8 to 27.6 ms), a cut 1.01 to 0.87 ms on
+average: a little better, within a soak's spread. SOAK FAIL by 2 frames, neither the floor's: the GPU's 59 ms at n 10
+(drawing 50 ms, 1.4 million primitives, as e8c615a's 67 ms at n 9) and the renderer's turn 58 ms at n 5 with the GPU
+at 8.8 (no pipeline compiled, video memory 404 MB, under its high of 415: neither of the stalls in "Godot renderer
+stalls" so far named; an upload's staging or a mesh read back are the suspects). The floor's longest frame 56 ms at
+n 5 (rung cuts 26, the point below 7).
 Left, in the order worth doing: the smooth chart's supplier waits
 (a frame's question behind a build's give ahead, or giving ahead itself: the frame's questions asked apart, or a give
 ahead letting go of the lock between nodes); the n 16 recuts (the drone outruns the rung's slack ten times a second;
@@ -379,7 +385,7 @@ s replayed with c575d49 and with e8c615a both have them (the worst frames' rung 
 not rung 0's change: what the replay's late cuts do that the flight's didn't (the held sets, the supplier's trees
 grown by then) is to look into. The soak's n 16 frame of 44 ms didn't come again in it (scripts 17.9 ms at most there).
 Last checked: 2026-12-20, c575d49: rung 0 timed as above, the late replay cuts measured; the headset's soak of
-e8c615a as above (SOAK FAIL by 3 frames); c575d49's soak waits on a cool headset.
+c575d49 as above (SOAK FAIL by 2 frames, both the renderer's; the rung cuts' seconds over 20 ms 7).
 
 ### [ ] 72 frames a second in the headset on every map
 
@@ -472,12 +478,13 @@ before it shows as frames), and a panel switch for it if the user wants the full
 Godot 4.7's `SCREEN_UV` and `VIEWPORT_SIZE` still count across the whole picture: nothing is placed by them any more
 (the sky was the one); the sphere maps' pixel size (`er_view()`) and the scene maps' line widths are a pixel of the
 whole picture's, so some 12% finer than drawn.
-Last checked: 2026-12-20, e8c615a: the headset's soak (38 degrees at its start) SOAK FAIL by 3 frames over 60 ms
-after the first round (the GPU's 67 ms at n 9, the headset's display wait of 44 ms, n 16's floor tick of 44 ms;
-under "The headset's main thread in fast dives"): present. The battery's fast dives (16 and 32 heights a second):
-72 on the Darb maps, 69 to 72 on the knot, the smooth monkey and the strapwork torus; under 65 for most of the dive
-on the Penrose plane (53.8 to 53.9), `ico_triangles` (61.9 to 63.7), the triangles monkey (63.6 to 64.2) and the
-Penrose monkey (65.2 to 65.6, 8 and 10 of 27 s). c575d49's soak waits on a cool headset.
+Last checked: 2026-12-20, c575d49: the headset's soak (35 degrees at its start, 46 at its end) SOAK FAIL by 2 frames
+over 60 ms after the first round, both the renderer's (the GPU's 59 ms at n 10; the renderer's turn 58 ms at n 5:
+under "The headset's main thread in fast dives"); e8c615a's that morning by 3 (the GPU's 67 ms at n 9, a display wait
+of 44 ms, a floor tick of 44 ms): present. Its frames a second 71.5 on average, 5 of 1,150 s under 65. The battery's
+fast dives (e8c615a; 16 and 32 heights a second): 72 on the Darb maps, 69 to 72 on the knot, the smooth monkey and the
+strapwork torus; under 65 for most of the dive on the Penrose plane (53.8 to 53.9), `ico_triangles` (61.9 to 63.7),
+the triangles monkey (63.6 to 64.2) and the Penrose monkey (65.2 to 65.6, 8 and 10 of 27 s).
 
 ### [~] The frames behind a fast dive in the headset
 
