@@ -71,9 +71,37 @@ dives over 2% against 0 of 8; from 1 height, the cut kept while its level is bui
 where its first version drew a small box for a frame): a cut put in where the build is some loops old is the same jump
 as a newer build landing. Not kept.
 Next:
-- A patch's parts split further where the bend asks (`PATCH_SPLIT_MOST`'s cap), so fewer levels are built at all. To
-  weigh first: `PATCH_FLAT` looser (19 December, above) built fewer levels too and jumped as often; a patch is bent
-  by the surface's second order, so its parts' split doesn't decide the stray (third order) that has it built.
+- A patch bent by all of the surface's polynomial at the foot, not its second order alone (tried 21 December, not in:
+  the code is kept as a patch against e54d8a1). A smooth map's face is pieces that are each one polynomial, so a patch
+  inside the foot's piece is on the surface exactly, and past it its stray is measured at 32 points instead of bounded
+  (the bound is some 6 times too much). By turns with today's code, the builders 4 times slow:
+  - Levels built at loops 8 to 30: the triangles monkey 8.3 to 4.0 (10 dives each), the smooth monkey 7.5 to 2.5, the
+    knot 4.5 to 1.0 (4 each). Held still, within 0.0005 of the built floor's picture on the triangles monkey.
+  - The jumps: the triangles monkey's changes over 1% at loops 13 to 22 went from 6 to 1; its dives over 2% 2 of 10 to
+    1 of 10, too few to tell. What's left there is levels 0 to 6, still built to loop 19 or so: by an irregular corner
+    their patches reach over faces and pieces no one polynomial fits.
+  - Why it isn't in: the knot, which didn't jump in 15 dives of today's code flown the same evening, jumped 7.4%
+    (loop 16) and 4.6% (loop 15) in 2 of 39 dives. Both the same: one coarse level's wide bar goes out of the picture
+    over a few frames and is back in one, the floor's triangles down by 87,000 and 90,000 in that frame, nothing being
+    built. So most likely a level handed from its patch to its near cut, the patch under the map's own surface just
+    before (`PATCH_PIECE`'s note: a patch's flat parts at their most halvings, `PATCH_SPLIT_MOST`, on a surface bent
+    more than they follow); not shown yet. 0 of 12 before the higher orders had a shader of their own, too few to
+    clear it or blame it. Tried: such a level cut near the foot as well, over its patch (eight held moments the same,
+    none of them a moment with the bar out; 0 of 8 dives, too few to tell). Ruled out: the plain surface late in front
+    of the floor (the second jump had no new one). Not likely: a mesh stood in for by one cut coarser (each held back
+    90 frames: 0 of 6).
+  - Its cost: with one shader for all patches 0.2 to 0.8 ms of a frame on the smooth monkey and the knot through much
+    of a dive. With a shader of its own for the levels that need it, the knot's two dives timed so were at today's
+    rate; the smooth monkey isn't timed again.
+  - Next: log what each level is drawn from every frame of a dive (patch, cut or build, its mesh and its shader), and
+    fly the knot till it jumps.
+- A patch on a face that touches the drone's only at a corner is taken for the surface unmeasured where the corner is
+  irregular and the surface has an open edge (its frame there has no third order, so its bound is 0). Today another
+  face nearly always refuses the level: 2 of 861 levels drawn as patches were off the surface on such a face
+  (the triangles monkey, 400 places, half of them by a corner). Any looser rule draws them: 544 of 2,067. Mended in the
+  same patch, with a test (`patch_ground.rs`).
+- `PATCH_FLAT` looser (19 December, above) built fewer levels too and jumped as often: it let those corners in, which
+  may be why.
 Late builds elsewhere: the Darb torus's floor, flat and smooth (`darb_torus_frames`, `darb_torus_smooth_frames`),
 with the builders slowed 4 times: no change over 2%, but small ones of 1.0 to 1.5% of the picture, deep down (loops
 35 to 174), often some 19 to 22 loops apart in a dive (the smooth one 17 in 8 dives, 20 December; 21 December's
@@ -87,7 +115,9 @@ frames' giant levels' edge, `CellFloor::tick`'s `drawable`, is the first to look
 Origin: the triangles monkey's jumps found by the repeated slow dives (`tools/floor_repeat.sh`), 14 December (the
 built floor had more); the smooth Darb torus's small pops found by the dives with the builders slowed
 (`--build-slow`), 19 December.
-Last checked: 2026-12-21, 6d8f79e: the suite's slow dives (builds 4 times slow, 8 a map): the triangles monkey 3 of 8
+Last checked: 2026-12-21, e54d8a1: 10 slow dives of the triangles monkey (builds 4 times slow): 2 over 2% (5.6 and
+3.5%, loops 18 and 19), present; the smooth monkey and the knot 0 of 4 each. Before that, 6d8f79e:
+the suite's slow dives (builds 4 times slow, 8 a map): the triangles monkey 3 of 8
 over 2% (5.4, 4.9 and 3.9%; the builds drawn 1.32 loops old on average, each frame's oldest 4.59), present (6ac4d4d
 on a quiet Mac 1 of 21, c575d49 3 of 8); the smooth monkey 1 of 8 (4.9% at its 17th loop; 0 in 32 since 19 December
 before it), the knot and the strapwork torus 0 of 8; the Darb torus, flat and smooth, 0 of 8 over 2%, the small ones
