@@ -853,7 +853,18 @@ budget and the uploads' staging). In the headset its cost isn't measured; the de
 
 ### [ ] The squeezed grip's hand points the throttle
 
-The hand whose grip is squeezed points the throttle; grip pressure is the amount, the triggers add more.
+The hand whose grip is squeezed points the throttle; grip pressure is the amount, the triggers add more. As the user
+described EarthQuest's (World Lens's) scheme, 28 November:
+- Either controller can be the throttle: whichever one's grip is squeezed; that controller's pointing is the thrust's
+  direction, how tightly the grip is squeezed the amount.
+- Either index trigger adds more on top: top speed is one grip fully squeezed and both index triggers fully squeezed.
+- Both grips squeezed do nothing more: the one squeezed first sets the direction; when it lets go while the second
+  is held, the direction switches to the second.
+- The thumbsticks keep their gimbal roles. Not said: how much each index trigger adds (the curve): try EarthQuest's
+  own and ask when building it.
+- In the core: the physics thrusts along the drone's local +Z, so this needs an optional thrust direction in the
+  simulation frame (local +Z by default, so today's test vectors stay valid); the host turns the controller's
+  direction into that frame.
 
 ## 4. The look
 
@@ -1063,6 +1074,29 @@ strapwork bends on arbitrary meshes.
 
 ### [ ] A hyperbolic map, as a separate place to fly
 
+### [ ] Map changes seen live in the user's open Blender
+
+The user keeps creative control of the maps' design and wants to see an agent's map changes as they happen (14
+December). Proposed, waiting on the user's go and a slot after the bug work: a small live bridge of the add-on's own
+(in place of the third-party Blender MCP server: an open port running any code, asset services not needed, Blender
+5.2 unverified) that runs a change in their open Blender as one named undo step, checks the file, sends back a
+viewport screenshot and leaves saving to them. Also: panel sliders for the design settings they change often, and
+Godot reloading a map when its file changes (the flown look differs from Blender's viewport).
+
+### [ ] Smooth videos of any logged flight
+
+A logged surface flight replays at 9 steps a second (the flight state isn't carried across a change of world: see
+`docs/testing.md`, the flight recorder), so only the Earth's flights make smooth videos. Proposed, waiting on the
+user's go: carry a state across a world change in the engine, so every logged flight renders smooth; log the state
+every frame; and a `tools/flights.sh movie` in the repo (today's script is outside it).
+
+### [ ] More controls than the radio's switches
+
+The radio's switches now limit how many features the user can use at once (auto scale, tidal lock, ...). Offered,
+not decided (12 December): presets (one switch, one bundle of feature settings); more decided by context, like a
+clicked object's scaling config; every feature a bindable action, with several devices at once (MIDI, foot pedals);
+tap and hold; voice.
+
 ## Waiting on a verdict
 
 The user's to say or to try (each written out in its item above):
@@ -1079,6 +1113,8 @@ The user's to say or to try (each written out in its item above):
   frames a second's item).
 - View Reach on by default (section 2).
 - The spectator view in Resolume or VDMX; the tree maps' branches at the tips or along each branch (section 5).
+- A live bridge into the user's open Blender; smooth videos of any logged flight; more controls than the radio's
+  switches (section 8).
 
 Older, unchanged:
 - Detail at 70% in the headset; half-resolution sphere maps.

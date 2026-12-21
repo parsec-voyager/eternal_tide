@@ -19,8 +19,10 @@ engine useful for other kinds of flight too.
   `spec/`: the architecture. `TODO.md`: the one to-do list (below).
 - The Blender add-on is its own repo for now (`eternal_tide_blender`, with its own AGENTS.md). Blender is where maps
   are built, headlessly by an agent or by the user in their studio; it stays flyable, and gets the same changes as
-  Godot unless the user says otherwise or there's a good reason (say which when skipping). The add-on moves in here as
-  `blender/` once Blender runs on the Rust engine.
+  Godot unless the user says otherwise or there's a good reason (say which when skipping). The user flies only the
+  Godot game: flight smoothness, keeping up and frame rate are judged there, and Blender's own frame rate is parked
+  for good (what's left is Blender's own work). Each new map feature needs an export test: the export is the link.
+  The add-on moves in here as `blender/` once Blender runs on the Rust engine.
 - `docs/`: how the project is built, tested and measured, for any agent: [docs/modules.md](docs/modules.md)
   (where things live), [docs/testing.md](docs/testing.md) (what to run for a change, the flight recorder, the test
   gaps), [docs/quest.md](docs/quest.md) (the headset's build, tests and measuring),
@@ -30,7 +32,8 @@ engine useful for other kinds of flight too.
   (prior art, designs studied). Keep them current like this file: a fact learned the hard way goes there the same day.
 - Several agents and the user work here, all on `main`: look at `git status` and `git log` before starting, and
   expect changes you didn't make. A tree that's unexpectedly clean may be the user's `git stash -u` to fly the last
-  commit: look in `git stash list` before assuming work is lost, and don't pop it unasked.
+  commit: look in `git stash list` before assuming work is lost, and don't pop it unasked (work on in a `git
+  worktree` of the stash's commit until they say). Leave the tree flyable at each pause.
 
 ## Flight and look
 
@@ -54,11 +57,20 @@ engine useful for other kinds of flight too.
 
 - The user doesn't read code: AI is their abstraction over it. You are your code's only reviewer: run the tests and
   flights and review your own diff before calling anything done, and say plainly what you verified and what you
-  couldn't. Report behavior (what changed in flight and in the picture), not code.
+  couldn't. Report behavior (what changed in flight and in the picture), not code. Don't build tools or workflows
+  around the user reading code (no "review this script" steps).
 - Changes to how the game or the add-on is designed to behave or look need the user's go. Keeping up better or running
   faster doesn't.
-- Priorities for code: 1. frame rate, 2. elegance, generality, no bloat, 3. legibility. General mechanisms over
-  per-map hacks: say whether a change helps every map on a shared engine; skip machinery only one map's design needs.
+- Priorities for code: 1. frame rate, 2. elegance, generality, no bloat, 3. legibility (a fair test of 2). General
+  mechanisms over per-map hacks: say whether a change helps every map on a shared engine; skip machinery only one
+  map's design needs, and say so with the numbers.
+  - Never trade frame rate for elegance: a specialized fast path stays, even inside a general engine.
+  - Find the general form first, then make the current map one instance of it: a map's specifics in its build or
+    export script, the mechanism in the shared engine. When proposing, mention the other uses the general version
+    opens up.
+  - Merge code only where it removes duplicated math or duplicated fixes; if a merge would spread "if this kind ...
+    else" branches through shared code, keep the parts separate and share the interfaces and the core math. Don't
+    combine things for their own sake. Of two equally fast designs, pick the easier one to read.
 - Bugs first, then enhancements, then new things. Missing 60 frames a second on the Mac or 72 in the headset, on any
   map, counts as a bug.
 - A bug the user reports is fixed only once a test that reproduces it in their setup (the headset, their profile,
@@ -70,6 +82,23 @@ engine useful for other kinds of flight too.
   the maps to fly: only what needs their eye (the look, the feel) or what they'd fly for the first time, with what to
   do and look for. On the Mac `fly <map>` (the names of `godot/maps/` without `.json`), in the headset the names its
   Maps tab shows. Name the last fully tested commit. Anything you can measure yourself, measure; don't ask them to.
+  - Build the next steps fresh each time and write each list out whole: never "the earlier list still stands" or "as
+    before". An order agreed with the user is kept: if you'd change it, say so and why.
+  - The maps to fly, split Mac and headset when both apply: the changes since their last flight, not only the last
+    step, and one regression map when shared code they already flew changed. Say whether the Mac's extension was
+    rebuilt and whether the headset's app has the change. If a check of yours needs the headset, say "unlock the
+    headset and tell me" instead of listing it.
+- The user hands over small requests in batches between the list's items: do the whole batch before going on down
+  the list; a piece that can't be done right away goes into TODO.md.
+- "cpr" from the user means commit, push and release if needed, then carry on with your recommendation (open
+  decisions default to it). The push goes the usual way (CI checked, TODO.md current); say if what's local hasn't had
+  the full suite. Add-on releases stay drafts.
+- For a visual decision, build a quick local page from real renders (side by side, differences marked) and open it
+  in Firefox, the user's browser.
+- After an interrupted or refused command, check what it may have done before anything else (a test left running
+  in the headset, a half-applied edit, stray processes): an interrupted test once left its session on the headset,
+  which the user then flew and reported as a regression. When the user reports something odd from the headset, check
+  the log's launch arguments first: their own launch or a test's.
 - Don't bring up TODO's "Blender on the Rust engine" or the add-on's move into this repo until the user does.
 - Don't send the user's personal details (name, email, their projects) to outside services.
 
@@ -86,17 +115,27 @@ engine useful for other kinds of flight too.
   changed (always with `monkey_triangles_smooth`); in the headset, when its code changed, the soak first on a cool
   headset (`tools/soak.sh <out> <smooth map> 15 quest`), then `tools/quest_battery.sh` and `tools/regress.sh <out>
   quest`. Godot errors in any test's log are a FAIL.
+- When the local commits pile up past what targeted runs can cover (big refactors, 15 or so floor or frames
+  commits), say so in a report rather than starting the suite unasked.
+- CI runs take 20 to 40 minutes (windows-x64 is the slow job), and each failed run emails the user: fewer, batched
+  pushes. Never register the Mac as a self-hosted runner (the repos are public). Each repo sets its own commit
+  identity; don't set a global one. Ask before changing a repo's visibility or deleting anything on GitHub.
 - A regression found: bisect the local commits with targeted runs, not full suites.
 - Core releases, when verified work needs one (the suite passed, CI green): bump the version (`Cargo.toml`'s
   workspace and `pyproject.toml`), commit, tag `vX.Y.Z`, one push of main and the tag (the tag's CI run makes the
   release from the Linux and Windows wheels), then `tools/mac_wheel.sh vX.Y.Z` from the tag's checkout adds the
-  Mac's. The add-on then takes the new wheels (its AGENTS.md). Add-on releases are GitHub drafts the user publishes.
+  Mac's (it waits for CI's release; maturin is in `~/.cargo/bin`). The add-on then takes the new wheels (its
+  AGENTS.md). Add-on releases are GitHub drafts the user publishes: a public release is a build they have flown.
 
 ## The to-do list (TODO.md)
 
-- One list for everything (add-on, engine, game, headset), worked from the top, bugs first. A finished item is
-  deleted, not ticked (git keeps it). Every item is a `### [ ]` or `### [~]` heading, so GitHub's outline shows them
-  as a side panel.
+- One list for everything (add-on, engine, game, headset), worked from the top, bugs first. Everything on it is
+  meant to be done: there's no parked, only an order, which the user changes as their interests do. A new to-do
+  goes in at the place its gain earns, never into an agent's own notes. A finished item is deleted, not ticked (git
+  keeps it); tell the user when one is done, and if it still needs their eye, it goes in your report's maps to fly.
+- Every item is a `### [ ]` or `### [~]` heading (sections `##`, sub-items `####`, never a `- [ ]` bullet), so
+  GitHub's outline shows them as a side panel. The user likes vertical stacking in general: prefer it in the pages
+  and panels you make for them.
 - TODO.md is the source of truth and must be current. Each item above the code-review item ends with a line
   `Last checked: YYYY-MM-DD, <commit>: <result>`. After every suite, and before any report on what's left, recheck
   every one of those items against the newest results, and update or delete it. A stale number counts as wrong.
@@ -132,13 +171,20 @@ What to run for each kind of change, how the tests run, and every gap they've ha
 - Use only the Android SDK's adb, `~/Library/Android/sdk/platform-tools/adb`. It reaches the headset only on the
   Mac's cable; a script stops when an adb read comes back empty (the headset may be on a wall charger).
 - When the user unlocks it: run `tools/quest_hold.sh on` first (the headset stays awake; it has an 8-hour safety
-  stop, run `on` again before it), and tell them at once that they can take it off. Never work around the lock
-  screen or ask for the passcode.
+  stop, run `on` again before it), and tell them at once, in your first line, that the hold is on and they can take
+  it off; look at anything else only after. If headset tests are coming, start the hold the moment they say
+  unlocked: a headset left to sleep locks again. Under the hold it reads as worn though nobody wears it; don't send
+  `automation_disable` under a hold. Before a test, `adb shell dumpsys trust | grep -c deviceLocked=1`: locked, ask
+  the user to unlock it. Never work around the lock screen, ask for the passcode, or dismiss system dialogs blindly.
 - Once the user has given you work, the headset is yours to use: install or restart builds without asking, and say
-  so. Describe each test ride before it starts (what it does, how long), flagging rough ones (fast dives): the user
-  often rides along.
+  so, even while they're flying it. Don't open the app for them after an install. Describe each test ride before it
+  starts (what it does, how long), flagging rough ones (fast dives, fast replays): the user often rides along.
 - Handing it back: `adb shell am force-stop org.eternaltide.flight`, `tools/quest_hold.sh off`, and tell the user.
-  Let it cool when it's hot (a running app keeps it at 46 to 47 degrees); never suggest unplugging it while it's held.
-- No drastic adb moves (reconnects, reboots, installs) while another agent is using it.
+  Let it cool when it's hot (a running app keeps it at 46 to 47 degrees; a flight right after a long battery ran at
+  45 fps behind the thermal guard): after long batteries tell the user and let it cool, the app stopped and the hold
+  off. Never suggest unplugging or moving it while it's held or about to be used; after an adb drop, say the hold is
+  still on and when its safety stop comes.
+- No drastic adb moves (reconnects, kill-server, tcpip, reboots, force-stops, installs) while another agent is using
+  it: read-only adb (status, dumpsys, getprop, `logcat -d`) is fine; offer the drastic test for a quiet moment.
 - Building, installing, testing and measuring in the headset: [docs/quest.md](docs/quest.md). The extension for
   Android is rebuilt before every export (the export packs whatever `.so` is there).

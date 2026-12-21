@@ -3,7 +3,8 @@
 The user's rules for how the maps look and fly. The user owns the maps' design: a change to how something looks or
 behaves needs their go ([AGENTS.md](../AGENTS.md)). When a look is at stake, restate it in words and, where readings
 differ, render the candidates side by side before building: a look built on a misreading has been rejected four
-times running.
+times running. Show map changes as they happen, in small visible steps they can steer, rather than as big finished
+rebuilds.
 
 ## The aim
 
@@ -113,6 +114,51 @@ convert to linear for materials and shader uniforms.
 Arches default to horseshoe arches between octagonal pillars: a spandrel wall above a horseshoe arc (jamb 0.06,
 springing 0.32, radius 0.46), reaching into octagonal ivory pillars, each level's arches lapis, turquoise, saffron or
 rose in turn (the sphere maps' `parts_settings()`), rather than the older Inferno maps' arches.
+
+## The headset
+
+- **The goal:** the game standalone on the Quest 3 (built, since 2 December 2026) and on PC VR (Link or Steam Link
+  from a Windows PC: not yet tried). 72 fps in the headset on every map counts as a bug fix
+  ([AGENTS.md](../AGENTS.md)).
+- **Perceived scale:** the Camera control scales the viewer relative to the drone; in the headset that's the
+  viewer's size (the distance between the eyes and the head's motion), without changing the drone's size or speed.
+  Scale about the eyes, not the floor's origin.
+- **The Quest's budget:** one of its cores is about 3.9 times slower than an M1 performance core (all six together
+  about one), and stereo frames are due every 11 to 14 ms, so builds keeping up is tighter there: the Quest needs a
+  detail budget, and the engine's build efficiency is Quest work, not the Mac's alone.
+- The HUD in the headset is fixed to the world (a cockpit), not to the face. The core stays free of any host's code,
+  so every host flies the same.
+- **Every setup the user might fly with:** radios by USB (the RadioMaster Pocket works on the Quest by USB-C),
+  gamepads, the Quest's own controllers, all rebindable in the panel. The Quest controllers' thumbsticks are short
+  and self-centering, with no accessory that makes them gimbal-like, so the Quest gets a throttle scheme of its own:
+  the pointed throttle ([TODO.md](../TODO.md), section 3).
+
+## The spectator view
+
+For VJ shows: the Mac shows the headset's flight at 1920x1080 and 60 fps (50 where the mains are 50 Hz), the VJ norm,
+while the headset stays at 72 Hz. Meta's own casting runs at half the headset's rate and costs its GPU, so it was
+ruled out. Latency matters only to the audience (the pilot never watches the screen). The same app on the Mac with
+`--spectator` follows the pilot's flight state and builds its own floor and frames at the Mac's detail; it doesn't
+replay inputs in lockstep (the two machines' libm differ, builds land at different times, the Earth's tiles load
+differently). The picture goes out by Syphon ("Eternal Tide") to VJ software. The user's plan for shows: a minimal
+HUD on the Mac (crosshairs and the velocity marker, an anchor against nausea for the audience), the full HUD in the
+headset. The mechanics are in `godot/link.gd` and `godot/spectator.gd`.
+
+## The settings panel
+
+Godot gets what Blender's side panel offers, not a copy of it.
+- **Saved in layers:** the user's own settings for every map (controller profiles per device, rates, the view) and
+  per-map overrides of the map's exported defaults (physics, scaling tools, feature factors, the HUD), with "reset to
+  map defaults". Each device keeps its own `user://profile.json`.
+- Flying goes on with the panel open, edits applying live, as in Blender, with a pause toggle in it.
+- **Its look:** a translucent dark glass panel sliding in from the side (Tab, or a controller's menu button); its
+  tabs a vertical list to the left of the open panel, each with an accent from the B = 127 palette; instruments over
+  bare numbers (rate curves, live gimbals, "learn axis"). In the headset it's a panel in the world, worked by the
+  pointer and by the sticks of whatever flies.
+- **One schema drives every widget:** the add-on's `tools/export_settings_schema.py` reads Blender's properties
+  (names, descriptions as tooltips, ranges, defaults, enums, groups) into `godot/settings_schema.json`;
+  `godot/ui_layout.json` lays the panel out and adds Godot's own settings (tags show sections per device). The panel
+  edits the same settings the map's export wrote; a clicked object's scaling config still applies on top.
 
 ## The two hosts
 

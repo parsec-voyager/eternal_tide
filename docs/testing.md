@@ -58,6 +58,10 @@ layering or performance:
   headset).
 - **Over time:** `tools/soak.sh <out> <map> <minutes> [mac|quest]` (memory, video memory, nodes: FAIL where one
   grows).
+- **The spectator view and the link:** `tools/link_check.sh`, `tools/follow_compare.sh`, `tests/spectator_cost.gd`
+  (`--no-link` for a plain follower). Measured: Wi-Fi lost 1 packet in 1751, the cable none; the Quest at 72 fps
+  while sending; 30-minute soaks with the spectator alone at 60.0 fps every minute, pilot and spectator on one Mac 55
+  to 59.
 
 **Comparing runs:** `tools/battery_compare.py` holds two runs side by side. The headset battery copies the user's
 profile, so their settings (antialiasing above all) change its frame rates: its summary's second line says the
@@ -67,6 +71,8 @@ count apart: 4 or more runs a side. A "regression" from 6 dives a side isn't one
 
 ## Running the tests
 
+- **Every test runs with a test profile** (`--profile=user://test_profile_<name>.json`), never the user's own
+  `profile.json`: a test that changed a setting once wrote the user's real profile.
 - **Godot only through `tools/godot_test.sh`** (`<out> [Godot options] -- --map=... --test=...`; it writes
   `<out>/log.txt` and adds `--out=`) or the tools built on it. Godot brings itself to the front as it starts,
   whatever the launch options (`open -g` isn't enough), so a `--test=` run hides the app from inside
@@ -137,6 +143,16 @@ memory (`process_mb`), triangles and draw calls, and the map's stats line.
   for behavior and for the Mac's view of the same flight.
 - The frames' builder logs `SLOW BUILD` for a build over 0.3 s: look for it in a replay's log.
 - The wearer's own headset screenshots cost 2 to 3 s at about 20 fps in the log (the system's capture, not the app).
+- The log records the drone's pose, not the raw sticks: a stick's range can only be inferred from turn rates. The
+  user's RadioMaster Pocket's roll gimbal at times reads only about -80 to 80 of -100 to 100 (a fault of the radio,
+  not the code; about 297 degrees a second of roll at their settings instead of the full rate): when the user
+  reports odd roll handling, ask which controller they flew first.
+- Videos: the states are logged about 9 times a second (every 0.111 s), and `ErFlight.blend` gives the later state
+  when two states' worlds differ, which on surface maps is 26 to 70% of consecutive states (every loop or recenter),
+  so a replay of a surface flight steps at 9 a second: no good as video. The Earth's states have no world and blend
+  smoothly (an Earth flight's video has been made, 1080p60, from a script kept outside the repo). Until a state can
+  be carried across a world change, a smooth video of a surface map is a live flight with the Mac following and its
+  picture recorded.
 - A pilot's report of low fps, lag or something odd: pull, report around their screenshot's time, replay on the
   Mac, then fix. Replay their flight with the pop detector: `--replay-state=<flight.jsonl>
   --test=res://tests/xr_loops.gd --only=floor`.
