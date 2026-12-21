@@ -71,13 +71,19 @@ dives over 2% against 0 of 8; from 1 height, the cut kept while its level is bui
 where its first version drew a small box for a frame): a cut put in where the build is some loops old is the same jump
 as a newer build landing. Not kept.
 Next:
-- A patch's parts split further where the bend asks (`PATCH_SPLIT_MOST`'s cap), so fewer levels are built at all.
+- A patch's parts split further where the bend asks (`PATCH_SPLIT_MOST`'s cap), so fewer levels are built at all. To
+  weigh first: `PATCH_FLAT` looser (19 December, above) built fewer levels too and jumped as often; a patch is bent
+  by the surface's second order, so its parts' split doesn't decide the stray (third order) that has it built.
 Late builds elsewhere: the Darb torus's floor, flat and smooth (`darb_torus_frames`, `darb_torus_smooth_frames`),
 with the builders slowed 4 times: no change over 2%, but small ones of 1.0 to 1.5% of the picture, deep down (loops
 35 to 174), often some 19 to 22 loops apart in a dive (the smooth one 17 in 8 dives, 20 December; 21 December's
 suite: 1.2 to 1.4% on the smooth one, 1.1 to 1.5% on the flat one, 0 of 8 dives each over 2%); a quiet Mac's most is
-0.4%. Not looked into (which level's build:
-`--pop-stats`).
+0.4%. Which level (21 December, 93a6d42, 8 dives of the smooth one with `--pop-stats`: 13 changes of 1.2 to 1.4%):
+7 came in the frame a build of a world 19 to 22 levels up was let go (the stats' level list, `3+22`, `38+19`: the
+oldest-placed drawn), the other 6 with no level coming or going in the three frames before (3 of them at a loop).
+Such a build goes as its level leaves the wanted ones (dive 1's levels 3 and 4, with the coarse ones wanted from 5
+on). Next: what moves the wanted levels' coarse end two levels at once while they're still in the picture (the
+frames' giant levels' edge, `CellFloor::tick`'s `drawable`, is the first to look at), and what's drawn there after.
 Origin: the triangles monkey's jumps found by the repeated slow dives (`tools/floor_repeat.sh`), 14 December (the
 built floor had more); the smooth Darb torus's small pops found by the dives with the builders slowed
 (`--build-slow`), 19 December.
