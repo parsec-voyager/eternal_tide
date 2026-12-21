@@ -51,7 +51,8 @@ share of their size).
 
 The user's standard test, for any change to the floor or frames: on a surface map, let go of the selection, fly
 through the surface into the solid, select the map again from inside, and let auto scale dive toward the surface
-from inside. Both hosts draw floor and frames right from there.
+from inside. Both hosts draw floor and frames right from there. (With Select Nearest on, a surface map can't be let
+go of, so the test needs it off.)
 
 ## Settings
 
@@ -61,6 +62,41 @@ from inside. Both hosts draw floor and frames right from there.
 - **Loop** (scale the drone by the loop factor about the selected object) stays in both hosts' settings for plain
   meshes, whose look it makes. The endless engines loop by their own relabeling, however works best.
 - **The spectator view leaves the Mac's HUD alone:** the HUD settings say what the Mac shows; no switch over them.
+- **Auto scale's cap** (Max Distance; From the Start, on by default): From the Start caps auto scale at the flight's
+  first measured distance, which is what's selected when the flight starts (Blender files often start with nothing
+  selected; Godot's exports select the map). [spec/features.md](../spec/features.md) has the rules.
+
+## The HUD and the panel
+
+- Names everywhere: the HUD is the drone's displays (horizon, velocity, gimbals, readouts); the UI is Godot's
+  translucent settings panel. In Blender the HUD and Drone subpanels are closed by default.
+- A new feature's options in Blender's side panel go under their own toggle (`ui_features.feature_options()`:
+  indented, greyed while off), never on the same row as other toggles. Auto Scale's options are never greyed.
+- The horizon's "down": the selected object (its origin, or with the Horizon's own Mesh switch its closest surface
+  point), else the physics' gravity; latitude circles every 15 degrees and a zenith dot.
+- The velocity marker is on by default on every map; an X when flying backward.
+- Gravity: the drone's own Gravity input is the only strength; negative pulls toward the selected object (its own
+  Mesh switch).
+- The HUD in renders: both, switchable.
+- Orbit's and zoom's pivot on sphere and surface maps is the map's true center (the planet's core, the mesh's
+  origin), not the crosshair's point.
+- A click never picks the drone's own parts (Drone, Drone_Camera, the clip objects); nor does Select Nearest.
+- A helper mesh the add-on adds to a scene is hidden or has no loose vertices (loose vertices drew as black squares).
+- A flight starts where the last one left off: position, orientation and velocity.
+- The Scale readout relabels at a loop only on maps whose loops go deeper (anchored, endless, Mandelbrot); a plain
+  mesh's loop doesn't shrink it.
+
+## Looks and engines decided
+
+- Surfaces: open frames, not solid walls (coarser levels' walls loomed over a diving drone). Smaller shapes on top
+  of larger; no crossfades between levels.
+- Sphere maps: the Sierpinski globe (icosahedron) and the binary carpet (cube).
+- Smooth shapes: generality over exact squares (conformal corners come free); triangles all the way down (Loop's
+  scheme with Warren's weights, Catmull-Clark for quads, Stam-Loop for mixed meshes); the conformal layout solved
+  once when the map is built; at extraordinary vertices exact, left to drift. Aperiodic designs stay Penrose and
+  Darb-i Imam.
+- The endless Inferno: round columns over square piers, random rather than steered, a random start.
+- The Earth's haze: real air (clear-air Rayleigh scattering plus a haze layer).
 
 ## Color
 

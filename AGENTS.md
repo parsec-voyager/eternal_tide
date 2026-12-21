@@ -24,9 +24,10 @@ engine useful for other kinds of flight too.
 - `docs/`: how the project is built, tested and measured, for any agent: [docs/modules.md](docs/modules.md)
   (where things live), [docs/testing.md](docs/testing.md) (what to run for a change, the flight recorder, the test
   gaps), [docs/quest.md](docs/quest.md) (the headset's build, tests and measuring),
-  [docs/godot-pitfalls.md](docs/godot-pitfalls.md) (the renderer's stalls, shader traps),
+  [docs/pitfalls.md](docs/pitfalls.md) (Godot's, Rust's, CI's and the shell's traps),
   [docs/earth.md](docs/earth.md) (Google's 3D tiles), [docs/design.md](docs/design.md) (the user's design
-  rules). Keep them current like this file: a fact learned the hard way goes there the same day.
+  rules), [docs/maps.md](docs/maps.md) (particular maps and their lessons), [docs/research.md](docs/research.md)
+  (prior art, designs studied). Keep them current like this file: a fact learned the hard way goes there the same day.
 - Several agents and the user work here, all on `main`: look at `git status` and `git log` before starting, and
   expect changes you didn't make. A tree that's unexpectedly clean may be the user's `git stash -u` to fly the last
   commit: look in `git stash list` before assuming work is lost, and don't pop it unasked.

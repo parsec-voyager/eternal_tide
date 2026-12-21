@@ -100,6 +100,18 @@ right after.
 - No compiles or other heavy work beside a battery or a timing test.
 - The headset's numbers count most.
 
+## Lessons
+
+- Ask what the pilot sees in a screenshot before analysing it (one was read for lines and warnings when it was about
+  layering and missing frames).
+- Any change to when things are built or tagged needs a test that follows the real tick's order.
+- A pop check sees only changes from one settle to the next: slow drift needs a fresh build compared with the kept
+  one.
+- When a measurement says something is free, check that the thing measured is actually drawn.
+- Never microbenchmark while A/B flights run; time a candidate's whole cost without probe wrappers inside it (they
+  inflated a function called 70 times a frame).
+- Never edit the code while flights are in the air (flights launched mid-edit fail).
+
 ## Suite lessons
 
 - The headset's soak runs first, on a cool headset: after a 3-hour battery it's at 50 °C, held to half rate, with

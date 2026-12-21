@@ -1,8 +1,10 @@
-# Godot pitfalls
+# Pitfalls
 
-Traps of Godot 4.7.2 found the hard way, and how to tell them apart. For an unexplained long time inside a Godot
-call, read Godot's own source for the installed version rather than guessing:
-`https://raw.githubusercontent.com/godotengine/godot/4.7.2-stable/<path>` (e.g.
+Traps found the hard way: Godot 4.7.2's, Rust's and the Python binding's, CI's, the shell's. For Blender's, see the
+add-on repo's docs.
+
+For an unexplained long time inside a Godot call, read Godot's own source for the installed version rather than
+guessing: `https://raw.githubusercontent.com/godotengine/godot/4.7.2-stable/<path>` (e.g.
 `servers/rendering/rendering_device.cpp`, `drivers/vulkan/rendering_device_driver_vulkan.cpp`), or `gh api -H
 "Accept: application/vnd.github.raw" repos/godotengine/godot/contents/<path>?ref=4.7.2-stable`.
 
@@ -60,3 +62,43 @@ depth, then their children by name, for the map tick's callees. The headset's pr
   count across the whole picture. Never place anything by `SCREEN_UV` in a headset shader: take rays from the quad's
   corners in `vertex()` (a varying). The test: `tools/regress.sh <out> quest xr_sky`.
 - Any shader change is measured in the headset before it's called done (one once cost 2.3 ms of GPU unnoticed).
+
+## Godot scripting
+
+- Godot strips `--write-movie` from `OS.get_cmdline_args()`.
+- A big glTF load lets frames run before `main._ready` ends: guard `_process`.
+- A Control made in code needs `set_anchors_and_offsets_preset(PRESET_FULL_RECT)` (`set_anchors_preset` alone
+  leaves it 0 by 0).
+- Unindexed MultiMesh meshes cost twice the vertices.
+- A `--test`'s runtime errors land in `<out>/errors.txt`, not `log.txt`.
+  `RenderingServer.global_shader_parameter_get` errors at run time (it's the editor's only).
+- GDScript has no `%e` or `%g` format: `String.num_scientific()`.
+
+## Rust, the binding and CI
+
+- libm differs across platforms by an ulp (`expm1`, `exp`, `ln`, `pow`): vector tests on such numbers need a
+  tolerance of a few ulps. Python's `x ** 2` is libm's `pow`, which on macOS differs from `x * x` in about 1 case in
+  750. Float differences the Mac's libm hides once ran CI and the Quest out of memory (a runaway split): the
+  engine's tests also run on the Quest ([testing.md](testing.md)).
+- `cargo build --release` at the root doesn't build the Python crate: after binding changes, build it with maturin.
+  A pyclass read inside `py.detach` must be `frozen` and read with `.get()`. Never `py.detach` a main-thread call
+  under about 1 ms.
+- Run `python/tests/test_engine.py` under Blender's Python 3.13 too, not only the venv's (an empty `array.array('q')`
+  passed locally and failed on CI).
+- Gate a commit on `if cargo test ...; then git commit ...` (`cargo test | grep` takes grep's status). `cargo test
+  <filter>` filters test names: use `--test <file>` for a file.
+- `cargo fmt --all` reformats the whole repo: format only the files changed (`rustfmt --edition 2024 <files>`), and
+  revert files rustfmt touched only through `mod`.
+- Renormalize composed quaternions every step (an orbit's compounded norm error overflowed to NaN in about 37
+  steps).
+- Any literal exact point needs a denominator, never 0.
+- When porting a feature, read the add-on's callers too, not only the method.
+- The native module can't be reloaded in Blender: a core change needs a build, an install and a Blender restart, and
+  a Rust panic crashes Blender, so test outside Blender first.
+- Watch CI to the end after pushing engine tests (one failed for two days unseen); `gh run view --log-failed` is
+  empty until the whole run completes.
+
+## The shell
+
+- The Mac's shell is zsh: an unquoted `$var` is never split into words, so spell out multi-word build flags.
+- zsh refuses float tests like `(( $(...) < 1.5 ))`: use `awk '{exit !($2 < 1.5)}'`.

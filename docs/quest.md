@@ -66,7 +66,7 @@ log buffer: `adb logcat -G 16M`.
   every headset frame rate rides on it: off, the fast dives fell from 50.1 to 33.0 fps (plane_penrose_frames) and
   61.1 to 42.9 (monkey_triangles_smooth). The system picks the drawn size by GPU load (88% each way at light load).
   A GPU saving may show as a sharper picture before it shows as fps. Shaders: see
-  [godot-pitfalls.md](godot-pitfalls.md) (never place anything by `SCREEN_UV` in the headset).
+  [pitfalls.md](pitfalls.md) (never place anything by `SCREEN_UV` in the headset).
 - A viewport drawn with `UPDATE_ONCE` into an OpenXR composition layer gets a new static swapchain each draw: use
   `draw_now()` (`UPDATE_ALWAYS` one frame, then `DISABLED`) for anything redrawn often.
 

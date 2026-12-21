@@ -1,0 +1,62 @@
+# The maps
+
+Facts about particular maps: how they're made, what they're made of, and the lessons each taught. How maps are built
+in Blender in general is in the add-on repo's `docs/maps.md`; the design rules are in [design.md](design.md).
+The Godot game's maps are exported from Blender into `godot/maps/` (git-ignored); on the Mac `fly <map>` flies one.
+
+## Scene maps (a Blender scene of objects)
+
+Exported by the add-on's `tools/export_scene.py` (the meshes as glTF, each object's place and color, the scene's
+flight settings) and flown by `ErScene` (`crates/godot/src/scene.rs`). Godot makes levels of detail for every mesh of
+a scene map as it loads (`add_lods()`, cached): on the user's vr_drone_simple map they took the headset from 38 to 72
+fps at the start view.
+
+**zoom** (the user's own `zoom.blend`): loops by 64 about Cube.051's origin, C = (-384, -192, -256). Four families
+nested on C, each repeating exactly every 64 times: `spiral` (pairs of cubes per sqrt 2 step, turning 15 degrees
+about a diagonal axis each step: 180 degrees per 64 times, a symmetry of the cube), `chain` (twisted tori), `cone`,
+`icospheres`; other nests 500 to 770 units off. Each object has its own mesh with its size baked in. Exported with
+`--start -634,-150,-176 --look -384,-192,-256 --drone-scale 10 --auto-scale`.
+- The seamless center: linked copies of each family member scaled by 1/64^k about C fill the center down to 1e-8
+  (`~/blender_scripts/zoom_seamless_loop.py`, idempotent), every object colored by its octave (six colors round the
+  B = 127 plane). The small originals were off by about 1e-7 to 8e-7 world units (float32 at about 384 when made: up
+  to 15% of a small link), and copies placed with `mathutils` (float32) sat about 3e-5 off: every member below a
+  reference band is rebuilt from its band twin's mesh and turn, placed in float64. Check such geometry in float64,
+  never with `mathutils` matrix math. Measured: frames one loop apart 71.5 dB alike (20.8 before).
+
+**vr_drone_simple** (the user's own `vr_drone_simple.blend`, about 205 MB): loops by 8, auto scale about the
+origin, 376 meshes. Families: Sphere (304: rings of small low-poly UV spheres, a main nest of sizes 2^(1/6) apart),
+sphere_zoom (27 perforated lattice shells, 70 thousand triangles each), TwistedTorus (24, nested), Spiral,
+HoneyComb, Cone, Cylinder, Suzanne; 4.27 million triangles in all. Colored by `round(3 log2 size) mod 9`, nine
+colors walking the inset B = 127 square once per 8 times loop (`~/blender_scripts/vr_drone_simple_colors.py`).
+Decimation was tried and dropped: it fills the lattices' holes and coarsens near spheres visibly; the LODs do the
+job. Loops are seamless when diving into TwistedTorus.002's nest by zoom; shrinking in place off-center flings the
+drone outward each loop (loops relabel about the nest's center), as in Blender.
+
+## The digit fractals
+
+`sierpinski` (the Sierpinski tetrahedron: factor 2, the even-parity corners kept, the middle octahedron shrinking
+away) and `gem_galaxy` (Cantor cubes: factor 3, 8 corners, a cross of 3 slabs shrinking away until the cube splits
+into 8), drawn as solid faces colored by direction (gems: +x magenta, -x violet, +y gold, -y orange, +z cyan, -z
+blue), the corners shading the value. The engine: `crates/engine/src/fractal.rs` (a cube lattice, kept digits, every
+level built from the anchor exactly) and `ErFractal`; the add-on's `fractal.py`. Built in Blender by
+`~/blender_tests/fractals/build_fractal.py -- <out> --shape sierpinski|gems`, exported as `*.fractal.json`. Auto
+scale in mesh mode on all three axes, loop by the factor. The gem galaxy should feel like zooming into a real object,
+not one that transforms as you get closer.
+
+To be replaced by a general fractal engine (copies of copies: [TODO.md](../TODO.md), "A general fractal engine");
+the digit fractals stay until both fly the same on it. Lessons that hold for any endless fractal:
+
+- Measure auto scale to the closest point on the shapes drawn (a branch and bound over them: continuous, and the
+  same across a loop).
+- The mirror-image seam: above an anchor's digits every digit is 0 (or factor - 1), and in Cantor dust both are
+  kept, so the all-0 and all-2 cells meet at the lattice's origin planes at every scale. Background digits are kept
+  in the lattice's own digits (`keep_background`), checked below the top period in either phase, so the phase never
+  flips.
+- Pick the finest level by the larger of the surface's distance and the camera's clip start in map units, and cap
+  the range at the pool (growing the drone near the fractal had asked for 24 levels down to 15 micrometers).
+- Within clip start times scale of the surface, auto scale shrinks the drone (to 0.99 of distance over bound), never
+  holds still: holding, with stop at surface, deadlocked the drone.
+
+## The Earth
+
+See [earth.md](earth.md).
