@@ -385,9 +385,12 @@ at 8.8 (no pipeline compiled, video memory 404 MB, under its high of 415: neithe
 stalls" so far named; an upload's staging or a mesh read back are the suspects, or the GPU's own frame read a frame
 late: "72 frames a second in the headset" has what's known of it). The floor's longest frame 56 ms at
 n 5 (rung cuts 26, the point below 7).
-Left, in the order worth doing: the smooth chart's supplier waits
-(a frame's question behind a build's give ahead, or giving ahead itself: the frame's questions asked apart, or a give
-ahead letting go of the lock between nodes); the n 16 recuts (the drone outruns the rung's slack ten times a second;
+The smooth chart's supplier (20 December, 749226d): the frame's questions now give only what they asked for, and a
+build's give ahead lets go of the supplier between splits (the frame waits for one split's making at most). On the
+Mac, c575d49's soak replayed at 1060 and 180 s, interleaved: the frame's giving 95 to 18-24 ms and 65-71 to 9-10, the
+most of a tick 6-17 to 1.4-6.4 ms; the slow dives the same both ways. The headset's own figures (its 39 to 40 ms
+gives) to measure at the next cool unlock: the 1060 s replay both ways, REPLAY ASKED in each run's log.
+Left, in the order worth doing: the n 16 recuts (the drone outruns the rung's slack ten times a second;
 level 5 is now ~4,000 tiles, not 24,500: to measure again; a rung cut ahead of the drone along its flight would hold
 twice as long); the builds' working memory (the bars' corners as float32 or sized ahead, a worker's vectors kept for
 its next build) and the drawing's 4 million triangles in that swing, the 8 GB Mac's more than the headset's. Seen
@@ -405,7 +408,8 @@ Origin: the main thread found bound by the headset's fast dive, 12 December (the
 supplier waits, the n 16 recuts and the builds' working memory by the soak's frame timing and memory count, 20
 December; the Mac replay's late rung cuts by the Mac's long replay, 20 December (not a regression: the same moments
 in every build back to b5eb27d, their length the Mac's state's).
-Last checked: 2026-12-20, 3d76fb4: rung 0 timed as above, the late replay cuts measured again from a cool Mac; the
+Last checked: 2026-12-20, 749226d: the supplier's change measured on the Mac as above; rung 0 timed as above, the
+late replay cuts measured again from a cool Mac; the
 headset's soak of c575d49 as above (SOAK FAIL by 2 frames, both the renderer's; the rung cuts' seconds over 20 ms 7).
 
 ### [ ] 72 frames a second in the headset on every map
