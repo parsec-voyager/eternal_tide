@@ -9,6 +9,12 @@
 # after its own sleep timer. quest_test.sh leaves a hold on.
 A=~/Library/Android/sdk/platform-tools/adb
 F=/data/local/tmp/er_hold
+# (the headset off the Mac's cable, on a wall charger, isn't there for adb: every step then fails, and `off` said "hold
+# off" with the hold running on to its safety stop, 21 December 2026; so a headset adb can't reach is said, not acted on)
+if [[ $($A get-state 2>/dev/null) != device ]]; then
+  echo "quest_hold.sh: adb doesn't reach the headset (off the Mac's cable?): nothing done; a hold on stays on to its safety stop" >&2
+  exit 2
+fi
 # (kill -9: the headset's sh doesn't die of a TERM while it waits on its sleep)
 stop_timer() { $A shell "kill -9 \$(cat $F.pid 2>/dev/null) 2>/dev/null; rm -f $F $F.pid" }
 case $1 in
