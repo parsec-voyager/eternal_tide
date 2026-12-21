@@ -126,6 +126,12 @@ const SLIVER: f64 = 1e-9;
 /// Cutting a bar along its length: at most this many pieces a band, and bands.
 const MAX_PIECES: f64 = 64.0;
 const MAX_BANDS: usize = 8;
+/// Points put on the surface at most this many at a time (Job::map(), Job::place()): each batch's working arrays,
+/// the chart's steps among them, are some 140 bytes a point, and a level's 2 million corners placed at once were some
+/// 250 MB of a build. Two or three of those at once, at a dive's bottom on the smooth Darb torus, swung the process
+/// by a gigabyte in a second, and the 8 GB Mac's memory compressor took the renderer's turn to 50 to 95 ms (20
+/// December 2026).
+const PLACE_BATCH: usize = 1 << 16;
 /// Halving pieces that stand off the surface: at most this many rounds, and this many times the pieces given
 /// (HALVED_LEAST at least).
 const HALVINGS: usize = 16;
@@ -379,6 +385,8 @@ struct Job<'a> {
     tiles: &'a Tiles<'a>,
     tables: &'a Tables<'a>,
     level: &'a Level,
+    /// Points put on the surface at most this many at a time (PLACE_BATCH)
+    batch: usize,
 }
 
 impl Job<'_> {
@@ -388,42 +396,55 @@ impl Job<'_> {
         [[m[0], m[1]], [m[2], m[3]]]
     }
 
-    /// Tiles' map points at `per` ideal points each (level units from their faces' roots).
+    /// Tiles' map points at `per` ideal points each (level units from their faces' roots), the tiles of `batch`
+    /// points at a time.
     fn map(&self, rows: &[usize], ideal: &[[f64; 2]], per: usize) -> Result<Vec<V3>, Stop> {
         let tiles = self.tiles;
-        let face: Vec<i64> = rows.iter().map(|&t| tiles.face[t]).collect();
-        let ur: Vec<f64> = rows.iter().map(|&t| tiles.ur[t]).collect();
-        let vr: Vec<f64> = rows.iter().map(|&t| tiles.vr[t]).collect();
-        let (mut du, mut dv) = (Vec::with_capacity(ideal.len()), Vec::with_capacity(ideal.len()));
-        for (i, &t) in rows.iter().enumerate() {
-            for p in &ideal[i * per..(i + 1) * per] {
-                let y = p[1] / tiles.ev_y[t];
-                dv.push(y);
-                du.push(p[0] - y * tiles.ev_x[t]);
-            }
-        }
-        let steps = self.chart.steps(&face, &ur, &vr, &du, &dv, per, self.level.small, self.level.unit)?;
+        let batch = (self.batch / per.max(1)).max(1);
         let mut out = Vec::with_capacity(ideal.len());
-        for (i, &t) in rows.iter().enumerate() {
-            for q in i * per..(i + 1) * per {
-                out.push([0, 1, 2].map(|k| tiles.place[3 * t + k] + self.level.scale * steps[3 * q + k]));
+        for (b, rows) in rows.chunks(batch).enumerate() {
+            let ideal = &ideal[b * batch * per..(b * batch + rows.len()) * per];
+            let face: Vec<i64> = rows.iter().map(|&t| tiles.face[t]).collect();
+            let ur: Vec<f64> = rows.iter().map(|&t| tiles.ur[t]).collect();
+            let vr: Vec<f64> = rows.iter().map(|&t| tiles.vr[t]).collect();
+            let (mut du, mut dv) = (Vec::with_capacity(ideal.len()), Vec::with_capacity(ideal.len()));
+            for (i, &t) in rows.iter().enumerate() {
+                for p in &ideal[i * per..(i + 1) * per] {
+                    let y = p[1] / tiles.ev_y[t];
+                    dv.push(y);
+                    du.push(p[0] - y * tiles.ev_x[t]);
+                }
+            }
+            let steps = self.chart.steps(&face, &ur, &vr, &du, &dv, per, self.level.small, self.level.unit)?;
+            for (i, &t) in rows.iter().enumerate() {
+                for q in i * per..(i + 1) * per {
+                    out.push([0, 1, 2].map(|k| tiles.place[3 * t + k] + self.level.scale * steps[3 * q + k]));
+                }
             }
         }
         Ok(out)
     }
 
-    /// Pieces' corners put on the surface.
+    /// Pieces' corners put on the surface, `batch` of them at a time (a piece's all in one batch).
     fn place(&self, pieces: &mut [Piece]) -> Result<(), Stop> {
         let (mut tiles, mut ideal) = (Vec::new(), Vec::new());
-        for piece in pieces.iter() {
-            for p in &piece.ideal {
-                tiles.push(piece.tile);
-                ideal.push([number(p[0]), number(p[1])]);
+        let mut start = 0;
+        while start < pieces.len() {
+            let mut end = start;
+            tiles.clear();
+            ideal.clear();
+            while end < pieces.len() && (end == start || ideal.len() + pieces[end].ideal.len() <= self.batch) {
+                for p in &pieces[end].ideal {
+                    tiles.push(pieces[end].tile);
+                    ideal.push([number(p[0]), number(p[1])]);
+                }
+                end += 1;
             }
-        }
-        let mut places = self.map(&tiles, &ideal, 1)?.into_iter();
-        for piece in pieces.iter_mut() {
-            piece.places = places.by_ref().take(piece.ideal.len()).collect();
+            let mut places = self.map(&tiles, &ideal, 1)?.into_iter();
+            for piece in &mut pieces[start..end] {
+                piece.places = places.by_ref().take(piece.ideal.len()).collect();
+            }
+            start = end;
         }
         Ok(())
     }
@@ -665,7 +686,7 @@ pub fn level_bars(
             return bad("a motif's bars that don't fit");
         }
     }
-    let job = Job { chart, tiles, tables, level };
+    let job = Job { chart, tiles, tables, level, batch: PLACE_BATCH };
     let mut out = Plain { corners: Vec::new(), sizes: Vec::new(), codes: Vec::new(), lift: f64::NEG_INFINITY, split: false, cover: None, left: Vec::new() };
     let bars_of = |motif: &'_ [Bars<'_>], kind: i64, mirror: bool| motif.iter().position(|b| b.kind == kind && b.mirror == mirror);
     for &kind in tables.kinds {
@@ -1086,6 +1107,49 @@ mod tests {
         // Out of the window: nothing, and nothing left
         let out = drawn([2.0, 0.0], None, 0.1);
         assert!(out.sizes.is_empty() && out.left.is_empty());
+    }
+
+    #[test]
+    fn points_placed_in_batches_are_those_placed_at_once() {
+        // A bent face (a corner off the others' plane), a dozen tiles on it with their own roots, places and lattices
+        let chart = Bilinear::new(&[[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 1.0, 0.5], [0.0, 1.0, 0.0]], &[vec![0, 1, 2, 3]]).unwrap();
+        let n = 12;
+        let at = |t: usize, k: f64| k * t as f64;
+        let (face, kind, rot, mirror) = (vec![0i64; n], vec![0i64; n], vec![0i64; n], vec![0u8; n]);
+        let rel: Vec<f64> = (0..n).flat_map(|t| [at(t, 1.0), at(t, 0.5)]).collect();
+        let place: Vec<f64> = (0..n).flat_map(|t| [at(t, 0.01), 0.0, at(t, -0.02)]).collect();
+        let (ur, vr): (Vec<f64>, Vec<f64>) = (0..n).map(|t| (at(t, 0.05), 0.9 - at(t, 0.07))).unzip();
+        let (ev_x, ev_y): (Vec<f64>, Vec<f64>) = (0..n).map(|t| (at(t, 0.03), 1.0 - at(t, 0.01))).unzip();
+        let ones = vec![1.0; n];
+        let tiles = Tiles {
+            face: &face, kind: &kind, rot: &rot, mirror: &mirror, rel: &rel, place: &place, ur: &ur, vr: &vr, ev_x: &ev_x, ev_y: &ev_y,
+            sigma: &ones, sigma_hi: &ones, twist: &ones, sides: None,
+        };
+        let tables = Tables { kinds: &[0], rots: 1, orient: &[1.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, -1.0], middles: &[0.5, 0.5], radii: &[0.75] };
+        let level = Level { scale: 0.125, small: 0.125, unit: None };
+        let chart = Chart::Flat(&chart);
+        let job = |batch: usize| Job { chart: &chart, tiles: &tiles, tables: &tables, level: &level, batch };
+        // Three points a tile (a batch of 7 is two tiles' and some over), the rows out of order and one twice
+        let rows: Vec<usize> = vec![3, 0, 11, 5, 5, 7, 1, 2, 10];
+        let ideal: Vec<[f64; 2]> = (0..3 * rows.len()).map(|q| [0.1 * q as f64, 0.3 - 0.05 * q as f64]).collect();
+        let whole = job(usize::MAX).map(&rows, &ideal, 3).unwrap();
+        assert_eq!(whole.len(), ideal.len());
+        for batch in [1, 3, 7] {
+            assert_eq!(job(batch).map(&rows, &ideal, 3).unwrap(), whole, "batch {batch}");
+        }
+        // Pieces of 3 to 5 corners, never split across batches
+        let pieces = || -> Vec<Piece> {
+            (0..9).map(|i| Piece { tile: rows[i], j: i, code: i as i8, ideal: ideal[i..i + 3 + i % 3].to_vec(), places: Vec::new() }).collect()
+        };
+        let mut at_once = pieces();
+        job(usize::MAX).place(&mut at_once).unwrap();
+        for batch in [1, 4, 8] {
+            let mut batched = pieces();
+            job(batch).place(&mut batched).unwrap();
+            for (a, b) in batched.iter().zip(&at_once) {
+                assert_eq!((a.places.len(), &a.places), (a.ideal.len(), &b.places), "batch {batch}");
+            }
+        }
     }
 
     #[test]
