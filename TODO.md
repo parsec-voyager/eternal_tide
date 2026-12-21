@@ -1006,15 +1006,6 @@ id `eternal_return` (a new id is a new extension: its preferences start fresh), 
 crates and the Python module `eternal_return_core`, and `eternal_return.gdextension`. (The Android package went
 ahead on 12 December, the user's choice: `org.eternaltide.flight`, the old app's files carried over and it removed.)
 
-### [ ] The TODO push check as a git hook in the repo
-
-The rule that a push must touch TODO.md and every item above the code-review item must have been checked in the last
-two days is enforced only for Claude (a hook of its own). As a git hook kept in the repo (`core.hooksPath`), every
-agent's pushes and the user's would be checked alike. The same hook could refuse a push that adds private details,
-as Claude's does since 21 December (a cloud folder's full path, an API key; the user's address read from a file git
-doesn't track, so it isn't written here). Waiting on the user's go: it would refuse their own pushes too, unless they
-override it. (The rest of this item, the notes moved into `AGENTS.md` and `docs/`, was done 21 December.)
-
 ### [ ] The point below a camera far to the side of a many-faced vertex
 
 The point below a camera far to the side of a vertex of many faces, still inside its first cell, deep down: from

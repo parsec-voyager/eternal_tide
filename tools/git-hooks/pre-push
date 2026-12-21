@@ -1,0 +1,71 @@
+#!/usr/bin/env zsh
+# The push check, for every agent and the user alike (AGENTS.md, "Git" and "The to-do list"). Git runs it before a
+# push of a checkout whose core.hooksPath is this folder: this repo's, and the add-on's, which points here.
+#
+#   - Private details: no line the pushed commits add (in any of them, not only the end result: history is public)
+#     may hold a cloud folder's full name, a Google API key, or a pattern of the checkout's own
+#     `.git/info/private_patterns` (one extended regex a line, case ignored; git doesn't track it, so the user's
+#     address is never written into a repo). Override, only once the user has said the line may go public:
+#     `PRIVATE_CHECKED=1 git push ...`.
+#   - The to-do list, for a push of main where TODO.md is: the pushed commits change TODO.md, and every item above the
+#     code-review item (the first `###` heading naming a code review, else the end of section 1) has a
+#     `Last checked: YYYY-MM-DD, <commit>: <result>` line from the last two days. Override, only once every item was
+#     rechecked and really needed no change: `TODO_CHECKED=1 git push ...`.
+#
+# Never `git push --no-verify`: it skips this. Install in a checkout: `git config core.hooksPath <this folder>`.
+# Tests: tools/git-hooks/test.sh.
+emulate -L zsh
+zero=0000000000000000000000000000000000000000
+problems=()
+ranges=()
+main_tip=""
+while read -r local_ref local_sha remote_ref remote_sha; do
+  [[ $local_sha == $zero ]] && continue  # a deletion
+  if [[ $remote_sha == $zero ]]; then
+    ranges+=("$local_sha --not --remotes")  # a new ref: what no remote branch has
+  else
+    ranges+=("$remote_sha..$local_sha")
+  fi
+  [[ $remote_ref == refs/heads/main ]] && main_tip=$local_sha main_range=$ranges[-1]
+done
+(( $#ranges )) || exit 0
+
+if [[ -z $PRIVATE_CHECKED ]]; then
+  pattern='ProtonDrive-[^*/"[ ]*@|AIza[0-9A-Za-z_-]{35}'  # a folder named by its account's address, not by a pattern
+  local_patterns=$(git rev-parse --git-common-dir)/info/private_patterns
+  if [[ -r $local_patterns ]]; then
+    for line in ${(f)"$(<$local_patterns)"}; do [[ -n $line ]] && pattern+="|$line"; done
+  fi
+  hits=$(for range in $ranges; do git log -p -U0 --no-merges --format='commit %h' ${=range}; done |
+    awk '/^commit /{c = $2; next} /^\+\+\+ /{f = substr($0, 7); next} /^\+/{print c " " f ": " substr($0, 2)}' |
+    grep -i -E -- $pattern | cut -c1-160 | sort -u | head -5)
+  [[ -n $hits ]] && problems+=("the pushed commits add lines with private details (a cloud folder's full name, an API key, or a pattern of .git/info/private_patterns):"$'\n'"$hits"$'\n'"Take them out of those commits (a cloud folder is found by pattern, ProtonDrive-*-folder, as the add-on's tools/make_template.py does), then push. Only if the user has said such a line may go public: PRIVATE_CHECKED=1 git push ...")
+fi
+
+top=$(git rev-parse --show-toplevel)
+if [[ -z $TODO_CHECKED && -n $main_tip && -f $top/TODO.md ]]; then
+  [[ -n $(git log --format=%h ${=main_range} -- TODO.md) ]] || problems+=("none of the commits pushed to main changes TODO.md")
+  cutoff=$(date -v-2d +%F 2>/dev/null || date -d '2 days ago' +%F)
+  stale=$(git show $main_tip:TODO.md 2>/dev/null | awk -v cutoff=$cutoff '
+    function report() {
+      if (title == "") return
+      if (seen == "") print "- " title ": no Last checked line"
+      else if (seen < cutoff) print "- " title ": last checked " seen
+    }
+    /^### / {
+      report(); title = ""
+      if (tolower($0) ~ /code review/) { done = 1; exit }
+      title = substr($0, 5); seen = ""; next
+    }
+    /^## / { if (title != "") { report(); done = 1; exit } }
+    title != "" && match($0, /Last checked: [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]/) {
+      d = substr($0, RSTART + 14, 10); if (d > seen) seen = d
+    }
+    END { if (!done) report() }')
+  [[ -n $stale ]] && problems+=("items above the code-review item not rechecked since $cutoff:"$'\n'"$stale"$'\n'"Recheck every item above the code-review item against the newest suite results: update it (its last line \`Last checked: YYYY-MM-DD, <commit>: <result>\`), or delete it if it's fixed. Commit, then push. If every item was rechecked and really needed no change: TODO_CHECKED=1 git push ...")
+fi
+
+(( $#problems )) || exit 0
+print -u2 -r -- "Push refused (tools/git-hooks/pre-push, AGENTS.md's rules):"
+for p in $problems; do print -u2 -r -- "- $p"; done
+exit 1

@@ -100,7 +100,10 @@ engine useful for other kinds of flight too.
   which the user then flew and reported as a regression. When the user reports something odd from the headset, check
   the log's launch arguments first: their own launch or a test's.
 - Don't bring up TODO's "Blender on the Rust engine" or the add-on's move into this repo until the user does.
-- Don't send the user's personal details (name, email, their projects) to outside services.
+- Don't send the user's personal details (name, email, their projects) to outside services. Both repos are public:
+  nothing private goes into them, in any commit (history is public too). The pre-push hook refuses a line that adds
+  a cloud folder's full name (it holds the user's address: find it by pattern, `ProtonDrive-*-folder`), an API key,
+  or a pattern of the checkout's own `.git/info/private_patterns`, which git doesn't track.
 
 ## Git
 
@@ -149,8 +152,10 @@ engine useful for other kinds of flight too.
   time, read-only; its findings become a TODO item, each checked before it's fixed. The code-review item says what
   the last review covered, up to which commit. Stop at that item until the user says go.
 - At push time a push of this repo is refused while the commits being pushed don't touch TODO.md, or any item above
-  the code-review item has no `Last checked` line from the last two days (Claude's hook enforces it; every agent
-  keeps it).
+  the code-review item has no `Last checked` line from the last two days. `tools/git-hooks/pre-push` enforces it
+  (with the private-details check below), for every agent and the user: a checkout installs it once with `git config
+  core.hooksPath tools/git-hooks` (the add-on's checkout points at the same folder). Never `git push --no-verify`;
+  the refusal names its one-word override, for when every item was rechecked and really needed no change.
 
 ## Testing
 
