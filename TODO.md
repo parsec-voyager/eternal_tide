@@ -652,6 +652,8 @@ back out; it showed whenever the move's own frame was too short for a step. The 
 drone itself (`Features::hold()`: free flight, a jump) is now shown where it ended (the core's `held`; the add-on never
 moves the core's drone so, nothing changes there). The regress line (sphere, Mandelbrot, Earth) 24 times since:
 24 PASS, the Earth's stop 851 to 860 m down with the ground 857 to 865 away, none past.
+Origin: found by the user's flight, 5 December (there before: no step was held short of auto scale's target; the
+gamepad's 100 newtons made it reachable); the Earth's told-past step by `deselect_through.gd`, 19 December.
 Last checked: 2026-12-21, 383010a: the Mac's regress `fast_approach` and `deselect_through` PASS (46 of 46, at 6d8f79e
 too); left as above (the add-on's Earth flown with streamed tiles).
 
