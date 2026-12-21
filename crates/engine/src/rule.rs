@@ -134,7 +134,8 @@ fn whole(value: &Value, what: &str) -> Result<i64, BadRule> {
 }
 
 fn element(value: &Value, what: &str) -> Result<Element, BadRule> {
-    let parts = value.as_array().filter(|a| a.len() == 4).ok_or_else(|| BadRule(format!("{what} isn't four numbers")))?;
+    let parts =
+        value.as_array().filter(|a| a.len() == 4).ok_or_else(|| BadRule(format!("{what} isn't four numbers")))?;
     let mut out = [IBig::ZERO, IBig::ZERO, IBig::ZERO, IBig::ZERO];
     for (k, part) in parts.iter().enumerate() {
         out[k] = match part {
@@ -204,12 +205,17 @@ impl Rule {
         };
         let mut prototile = Vec::new();
         for kind in list(field(&data, "prototile")?, "prototile")? {
-            prototile.push(list(kind, "a prototile")?.iter().map(|v| element(v, "a corner")).collect::<Result<Vec<_>, _>>()?);
+            prototile.push(
+                list(kind, "a prototile")?.iter().map(|v| element(v, "a corner")).collect::<Result<Vec<_>, _>>()?,
+            );
         }
         let (mut child_kind, mut poses) = (Vec::new(), Vec::new());
         for kind in list(field(&data, "children")?, "children")? {
             child_kind.push(
-                list(field(kind, "kind")?, "children's kinds")?.iter().map(|v| whole(v, "a child's kind").map(|k| k as usize)).collect::<Result<Vec<_>, _>>()?,
+                list(field(kind, "kind")?, "children's kinds")?
+                    .iter()
+                    .map(|v| whole(v, "a child's kind").map(|k| k as usize))
+                    .collect::<Result<Vec<_>, _>>()?,
             );
             let mut slots = Vec::new();
             for slot in list(field(kind, "poses")?, "poses")? {
@@ -248,10 +254,8 @@ impl Rule {
             color_class.push(turns);
         }
         let flat = floats(field(&data, "orient")?, "orient")?;
-        let orient = flat
-            .chunks_exact(8)
-            .map(|m| [[[m[0], m[1]], [m[2], m[3]]], [[m[4], m[5]], [m[6], m[7]]]])
-            .collect();
+        let orient =
+            flat.chunks_exact(8).map(|m| [[[m[0], m[1]], [m[2], m[3]]], [[m[4], m[5]], [m[6], m[7]]]]).collect();
         let pairs = |value: &Value, what: &str| -> Result<Vec<[f64; 2]>, BadRule> {
             Ok(floats(value, what)?.chunks_exact(2).map(|p| [p[0], p[1]]).collect())
         };
@@ -311,18 +315,23 @@ impl Rule {
             (self.basis_x[j], self.basis_y[j]) = (x, y);
             let column = ring.mul(&self.lambda, &power);
             for i in 0..4 {
-                self.lambda_matrix[i][j] = i64::try_from(&column[i]).map_err(|_| BadRule("LAMBDA is too big".into()))?;
+                self.lambda_matrix[i][j] =
+                    i64::try_from(&column[i]).map_err(|_| BadRule("LAMBDA is too big".into()))?;
             }
         }
         self.most_children = self.child_kind.iter().map(Vec::len).max().unwrap_or(0);
         let width = self.prototile.iter().map(Vec::len).max().unwrap_or(0);
         for kind in 0..self.kinds {
-            let mut points: Vec<[f64; 2]> = self.prototile[kind].iter().map(|v| ring.xy_small(v)).map(|(x, y)| [x, y]).collect();
+            let mut points: Vec<[f64; 2]> =
+                self.prototile[kind].iter().map(|v| ring.xy_small(v)).map(|(x, y)| [x, y]).collect();
             // Their middle, and how far they are from it
             let count = points.len() as f64;
             let sum = points.iter().fold([0.0, 0.0], |s, p| [s[0] + p[0], s[1] + p[1]]);
             let middle = [sum[0] / count, sum[1] / count];
-            let radius = points.iter().map(|p| ((p[0] - middle[0]).powi(2) + (p[1] - middle[1]).powi(2)).sqrt()).fold(0.0, f64::max);
+            let radius = points
+                .iter()
+                .map(|p| ((p[0] - middle[0]).powi(2) + (p[1] - middle[1]).powi(2)).sqrt())
+                .fold(0.0, f64::max);
             self.middles.push(middle);
             self.radii.push(radius);
             if let Some(&last) = points.last() {
@@ -336,15 +345,23 @@ impl Rule {
                 let mut boxes_by_mirror: [Vec<[f64; 4]>; 2] = [Vec::new(), Vec::new()];
                 for mirror in 0..2 {
                     for slot in 0..self.child_kind[kind].len() {
-                        let pose = &self.poses[kind][slot].get(rot).ok_or_else(|| BadRule("a slot with too few turns".into()))?[mirror];
+                        let pose = &self.poses[kind][slot]
+                            .get(rot)
+                            .ok_or_else(|| BadRule("a slot with too few turns".into()))?[mirror];
                         let place = small(&pose.place);
                         let (x, y) = ring.xy_small(&place);
                         by_mirror[mirror].push([x, y]);
-                        let child = Tile { kind: self.child_kind[kind][slot], rot: pose.rot, mirror: pose.mirror, tau: place };
+                        let child =
+                            Tile { kind: self.child_kind[kind][slot], rot: pose.rot, mirror: pose.mirror, tau: place };
                         let corners = self.corners_float(&child);
                         let mut span = [f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::NEG_INFINITY];
                         for corner in corners {
-                            span = [span[0].min(corner[0]), span[1].max(corner[0]), span[2].min(corner[1]), span[3].max(corner[1])];
+                            span = [
+                                span[0].min(corner[0]),
+                                span[1].max(corner[0]),
+                                span[2].min(corner[1]),
+                                span[3].max(corner[1]),
+                            ];
                         }
                         boxes_by_mirror[mirror].push(span);
                     }
@@ -368,8 +385,11 @@ impl Rule {
     pub fn corners_float(&self, tile: &Tile) -> Vec<[f64; 2]> {
         if self.exact_corners {
             // Its corners' ring points (counterclockwise: a mirrored tile's the other way round)
-            let mut corners: Vec<[f64; 2]> =
-                self.prototile[tile.kind].iter().map(|v| self.ring.xy_float(&self.place(tile, v))).map(|(x, y)| [x, y]).collect();
+            let mut corners: Vec<[f64; 2]> = self.prototile[tile.kind]
+                .iter()
+                .map(|v| self.ring.xy_float(&self.place(tile, v)))
+                .map(|(x, y)| [x, y])
+                .collect();
             if tile.mirror {
                 corners.reverse();
             }

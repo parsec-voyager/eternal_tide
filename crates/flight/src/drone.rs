@@ -19,7 +19,6 @@ use eternal_return_core::physics::{quat_multiply, rotation_matrix};
 use eternal_return_core::rates::{FlightMode, Sticks, flight_mode_params, sticks_to_commands};
 use eternal_return_core::{Commands, DroneParams, DroneState};
 
-
 /// A surface map's drone starts this high over the surface in its own meters (auto scale keeps it there)
 pub const DRONE_HEIGHT: f64 = 10.0;
 
@@ -158,7 +157,13 @@ impl Drone {
             // (a centered one-way control rests at its stick's middle and reads its upper half, as the throttle's:
             // a key's or a trigger's 0 to 1 is that half, where taken for the whole stick a half-pulled trigger braked
             // nothing)
-            Some(control_position(raw(name, c.axis, c.invert, c.one_way && !c.centered), c.invert, c.one_way, c.centered, c.deadzone))
+            Some(control_position(
+                raw(name, c.axis, c.invert, c.one_way && !c.centered),
+                c.invert,
+                c.one_way,
+                c.centered,
+                c.deadzone,
+            ))
         };
         let control = |name: &str| -> f64 {
             // (at rest while held)
@@ -415,7 +420,11 @@ impl Drone {
     /// close ended the view short of the fog: the far side of a map cut off sharp. The user's, 7 December 2026:
     /// "have the fog follow the lens clip"; the add-on's fog the same, its solid_sky.fog_distance().)
     pub fn fog_distance(&self, scene: f64) -> f64 {
-        if self.scene_clip_end > 0.0 { scene * self.shown_clip().1 / self.scene_clip_end } else { scene * self.shown().scale }
+        if self.scene_clip_end > 0.0 {
+            scene * self.shown_clip().1 / self.scene_clip_end
+        } else {
+            scene * self.shown().scale
+        }
     }
 
     /// The clip start's rest (drone meters): the host's own, else the scene's Clip Start. Lens clip pushes the clip
@@ -497,11 +506,9 @@ impl Drone {
     }
 }
 
-
 /// The furthest a point the HUD marks is told to be (world units): what's further is given this far the same way
 /// (Godot's float32 Vector3 squares its numbers to measure it: past 10^19 they overflow)
 pub const FAR: f64 = 1e15;
-
 
 /// The flight states' version: a follower takes only its own
 pub const STATE_VERSION: i64 = 1;
@@ -582,7 +589,6 @@ pub fn floats<const N: usize>(value: &serde_json::Value, key: &str) -> Result<[f
     Ok(out)
 }
 
-
 /// SI prefixes by thousands from yocto to yotta (the add-on's readouts.PREFIXES: ronto, quecto, ronna and quetta left
 /// out, as "320 rm" reads as nothing)
 const PREFIXES: [&str; 17] = ["y", "z", "a", "f", "p", "n", "µ", "m", "", "k", "M", "G", "T", "P", "E", "Z", "Y"];
@@ -602,7 +608,6 @@ fn figures(log10: f64) -> (f64, i32) {
 fn plain(mantissa: f64, power: i32) -> String {
     format!("{:.*}", (2 - power).max(0) as usize, mantissa * 10f64.powi(power))
 }
-
 
 /// A length (or a speed, unit "m/s") from its log10 in meters with an SI prefix, to three figures (12.3 km); past the
 /// prefixes in powers of ten (1.23e45 m); None is 0
@@ -626,7 +631,6 @@ fn factor(log10: f64, unit: &str) -> String {
     }
     format!("{mantissa:.2}e{power}{unit}")
 }
-
 
 /// A flight state a share t of the way from one (a) to the next (b), for a spectator's picture between two that came
 /// (the pilot's frames and the spectator's don't fall together: shown as they come, a 72-a-second flight on a

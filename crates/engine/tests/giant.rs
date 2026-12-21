@@ -19,7 +19,14 @@ use serde_json::Value;
 
 fn cube() -> (Vec<V3>, Vec<Vec<usize>>) {
     let positions = (0..8).map(|v| [(v & 1) as f64, ((v >> 1) & 1) as f64, ((v >> 2) & 1) as f64]).collect();
-    let faces = vec![vec![0, 2, 3, 1], vec![4, 5, 7, 6], vec![0, 1, 5, 4], vec![2, 6, 7, 3], vec![0, 4, 6, 2], vec![1, 3, 7, 5]];
+    let faces = vec![
+        vec![0, 2, 3, 1],
+        vec![4, 5, 7, 6],
+        vec![0, 1, 5, 4],
+        vec![2, 6, 7, 3],
+        vec![0, 4, 6, 2],
+        vec![1, 3, 7, 5],
+    ];
     (positions, faces)
 }
 
@@ -30,7 +37,12 @@ fn shape() -> Shape {
     let value = &whole["cases"][0]["shape"];
     let float = |v: &Value| f64::from_bits(v.as_u64().unwrap());
     let floats = |v: &Value| v.as_array().unwrap().iter().map(float).collect::<Vec<f64>>();
-    let mut shape = Shape { meet: float(&value["meet"]), top: float(&value["top"]), kinds: [Kind::default(), Kind::default()], bend: None };
+    let mut shape = Shape {
+        meet: float(&value["meet"]),
+        top: float(&value["top"]),
+        kinds: [Kind::default(), Kind::default()],
+        bend: None,
+    };
     for face in value["faces"].as_array().unwrap() {
         let kind = &mut shape.kinds[face[0].as_u64().unwrap() as usize];
         kind.index.push(face[1].as_i64().unwrap());
@@ -70,7 +82,14 @@ fn a_cubes_giant_pieces_stand_as_worked_out_by_hand() {
     let asked_pieces = vec![(0i64, vertex_keys.clone()), (1i64, vec![Key::Vertex(0), Key::Vertex(1)])];
     let camera = [100.0, -300.0, -200.0];
     let window = 2000.0;
-    let found = giant_level(&mesh, &flat, &world, &shape, &Asked { m: &m, pieces: &asked_pieces, camera, foot: &foot, window, float_within: 0.0 }).unwrap();
+    let found = giant_level(
+        &mesh,
+        &flat,
+        &world,
+        &shape,
+        &Asked { m: &m, pieces: &asked_pieces, camera, foot: &foot, window, float_within: 0.0 },
+    )
+    .unwrap();
     assert!(!found.sizes.is_empty());
 
     // By hand: a corner's place is its position (one cell a face: the level's units are the mesh's)
@@ -107,13 +126,18 @@ fn a_cubes_giant_pieces_stand_as_worked_out_by_hand() {
     let anchor = [RBig::from(1) / RBig::from(2), RBig::from(1) / RBig::from(2), RBig::ZERO];
     let at = |x: f64| RBig::try_from(x).unwrap() / RBig::from(n.clone());
     let exact_camera: Vec<RBig> = (0..3).map(|k| &anchor[k] + at(camera[k])).collect();
-    let relative: Vec<[RBig; 3]> = vec![
-        [0, 1, 2].map(|k| exact_camera[k].clone()),
-        [0, 1, 2].map(|k| exact_camera[k].clone()),
-    ];
+    let relative: Vec<[RBig; 3]> =
+        vec![[0, 1, 2].map(|k| exact_camera[k].clone()), [0, 1, 2].map(|k| exact_camera[k].clone())];
     let (kind, counts) = (vec![0, 1], vec![vertex_keys.len() as i64, 2]);
-    let given = Given { kind: &kind, counts: &counts, points: &points, normals: &normals, stretch: &stretch, scales: &scales };
-    let wanted = pieces::giant_pieces(&shape, &given, &Cameras::Exact { relative: &relative, unit: &RBig::ONE, rho: 1.0, n: &n }, window).unwrap();
+    let given =
+        Given { kind: &kind, counts: &counts, points: &points, normals: &normals, stretch: &stretch, scales: &scales };
+    let wanted = pieces::giant_pieces(
+        &shape,
+        &given,
+        &Cameras::Exact { relative: &relative, unit: &RBig::ONE, rho: 1.0, n: &n },
+        window,
+    )
+    .unwrap();
     assert_eq!(found, wanted);
 }
 
@@ -134,16 +158,29 @@ fn pieces_in_floats_where_they_hold_come_out_as_worked_out_exactly() {
     let neighbors: Vec<Key> = mesh.neighbors(&Key::Vertex(0), &m).into_iter().map(|(key, ..)| key).collect();
     let mut vertex_keys = vec![Key::Vertex(0)];
     vertex_keys.extend(neighbors);
-    let asked_pieces = vec![(0i64, vertex_keys), (1i64, vec![Key::Vertex(0), Key::Vertex(1)]), (1i64, vec![Key::Vertex(1), Key::Vertex(3)])];
+    let asked_pieces = vec![
+        (0i64, vertex_keys),
+        (1i64, vec![Key::Vertex(0), Key::Vertex(1)]),
+        (1i64, vec![Key::Vertex(1), Key::Vertex(3)]),
+    ];
     let window = 2000.0;
     for camera in [[100.0, -300.0, -200.0], [512.0, 512.0, 40.0], [-700.0, 260.0, 900.0]] {
-        let asked = |float_within: f64| Asked { m: &m, pieces: &asked_pieces, camera, foot: &foot, window, float_within };
+        let asked =
+            |float_within: f64| Asked { m: &m, pieces: &asked_pieces, camera, foot: &foot, window, float_within };
         let exactly = giant_level(&mesh, &flat, &world, &shape, &asked(0.0)).unwrap();
         assert!(!exactly.sizes.is_empty(), "the camera at {camera:?} sees some faces");
         let floats = giant_level(&mesh, &flat, &world, &shape, &asked(1e-6)).unwrap();
-        assert_eq!((&floats.sizes, &floats.index, &floats.row), (&exactly.sizes, &exactly.index, &exactly.row), "the same faces at {camera:?}");
+        assert_eq!(
+            (&floats.sizes, &floats.index, &floats.row),
+            (&exactly.sizes, &exactly.index, &exactly.row),
+            "the same faces at {camera:?}"
+        );
         let most = exactly.corners.iter().zip(&floats.corners).fold(0.0f64, |most, (a, b)| most.max((a - b).abs()));
         assert!(most <= 1e-9 * window, "corners {most:e} apart at {camera:?}");
-        assert_eq!(giant_level(&mesh, &flat, &world, &shape, &asked(1e-12)).unwrap(), exactly, "too fine for floats at {camera:?}");
+        assert_eq!(
+            giant_level(&mesh, &flat, &world, &shape, &asked(1e-12)).unwrap(),
+            exactly,
+            "too fine for floats at {camera:?}"
+        );
     }
 }

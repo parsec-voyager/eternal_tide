@@ -149,8 +149,18 @@ fn the_charts_measures_match() {
         // The point below: its base exactly, its offset within the chart's rounding
         let below = Below::new(&mut world, floats(&c["camera"]).try_into().unwrap()).expect("a point below");
         let base = &c["below"]["base"];
-        assert_eq!([below.base[0].to_string(), below.base[1].to_string()], [base[0].as_str().unwrap(), base[1].as_str().unwrap()], "{at}: the base");
-        tally.close("below d", &at, &[below.d.re, below.d.im], &[float(&c["below"]["d"][0]), float(&c["below"]["d"][1])], 1.0);
+        assert_eq!(
+            [below.base[0].to_string(), below.base[1].to_string()],
+            [base[0].as_str().unwrap(), base[1].as_str().unwrap()],
+            "{at}: the base"
+        );
+        tally.close(
+            "below d",
+            &at,
+            &[below.d.re, below.d.im],
+            &[float(&c["below"]["d"][0]), float(&c["below"]["d"][1])],
+            1.0,
+        );
         let to_corner = sp::to_corner(&world, &below);
         tally.close("to corner", &at, &[to_corner], &[float(&c["to_corner"])], 1.0);
         for l in c["levels"].as_array().unwrap() {
@@ -166,7 +176,11 @@ fn the_charts_measures_match() {
             assert_eq!(world_point.to_vec(), point(&l["world_point"]).to_vec(), "{at}: the key as a world point");
             assert_eq!(sp::on_level(&world, &lattice_point, &cell), l["on_level"].as_bool().unwrap(), "{at}: on level");
             assert_eq!(sp::near(&world, &lattice_point), l["near"].as_bool().unwrap(), "{at}: near");
-            assert_eq!(cube.first_radius(level, 11.0) == f64::INFINITY, l["first_radius"].as_str() == Some("inf"), "{at}: the first radius");
+            assert_eq!(
+                cube.first_radius(level, 11.0) == f64::INFINITY,
+                l["first_radius"].as_str() == Some("inf"),
+                "{at}: the first radius"
+            );
             let (corners, side) = sp::cell_place(&world, &below, &cell, level).expect("a cell place");
             tally.close("corners", &at, &corners, &floats(&l["corners"]), 1.0);
             tally.close("side", &at, &[side], &[float(&l["side"])], 1.0);
@@ -224,7 +238,11 @@ fn instanced_levels_match() {
                 .unwrap_or_else(|e| panic!("{at}: {e:?}"));
             let b = &p.built;
             let count = |kind: u8| b.kinds.iter().filter(|&&x| x == kind).count() as u64;
-            assert_eq!((count(0), count(1)), (case["posts"].as_u64().unwrap(), case["beams"].as_u64().unwrap()), "{at}: posts and beams");
+            assert_eq!(
+                (count(0), count(1)),
+                (case["posts"].as_u64().unwrap(), case["beams"].as_u64().unwrap()),
+                "{at}: posts and beams"
+            );
             assert!(b.kinds.iter().take_while(|&&k| k == 0).count() as u64 == count(0), "{at}: posts first");
             // Where the point is in the map
             match (&p.origin, case["origin"].as_object().unwrap().iter().next().unwrap()) {
@@ -235,7 +253,12 @@ fn instanced_levels_match() {
                 (Origin::Exact(o), (kind, want)) if kind == "exact" => {
                     exact += 1;
                     for k in 0..3 {
-                        assert!(decimal_is(&o[k], &want[k]), "{at}: origin {k}: {:?} where {} is wanted", o[k].text(), want[k]);
+                        assert!(
+                            decimal_is(&o[k], &want[k]),
+                            "{at}: origin {k}: {:?} where {} is wanted",
+                            o[k].text(),
+                            want[k]
+                        );
                     }
                 }
                 (got, (kind, _)) => panic!("{at}: the origin is {got:?}, where {kind} is wanted"),
@@ -251,7 +274,10 @@ fn instanced_levels_match() {
             tally.close("camera rounding", &at, &[rounding], &[float(&case["rounding"])], 1e-300);
             let apart = local.iter().zip(&want).map(|(g, w)| (g - w).abs()).fold(0.0f64, f64::max);
             let size = want.iter().fold(0.0f64, |m, x| m.max(x.abs()));
-            assert!(apart <= rounding + TOLERANCE * size, "{at}: camera {local:?} where {want:?} is wanted (rounding {rounding:e})");
+            assert!(
+                apart <= rounding + TOLERANCE * size,
+                "{at}: camera {local:?} where {want:?} is wanted (rounding {rounding:e})"
+            );
             tally.close("camera", &at, &local, &want, rounding / TOLERANCE);
             // The pieces, in the level's own units (a cell's 2^40): sampled whole and summed
             let c = &case["center"];
@@ -260,9 +286,12 @@ fn instanced_levels_match() {
             tally.close("center cell", &at, &[b.center.2], &[float(&c["cell"])], 1.0);
             assert_eq!(p.middle_piece.map(|m| m as i64), case["middle_piece"].as_i64(), "{at}: the middle piece");
             let sample = &case["sample"];
-            let rows: Vec<usize> = sample["rows"].as_array().unwrap().iter().map(|r| r.as_u64().unwrap() as usize).collect();
-            let (places, sizes, frames) = (floats(&sample["places"]), floats(&sample["sizes"]), floats(&sample["frames"]));
-            let (ups, tops, distances) = (floats(&sample["ups"]), floats(&sample["tops"]), floats(&sample["distance_points"]));
+            let rows: Vec<usize> =
+                sample["rows"].as_array().unwrap().iter().map(|r| r.as_u64().unwrap() as usize).collect();
+            let (places, sizes, frames) =
+                (floats(&sample["places"]), floats(&sample["sizes"]), floats(&sample["frames"]));
+            let (ups, tops, distances) =
+                (floats(&sample["ups"]), floats(&sample["tops"]), floats(&sample["distance_points"]));
             for (n, &r) in rows.iter().enumerate() {
                 let reach = p.built.places[r].iter().fold(0.0f64, |m, x| m.max(x.abs()));
                 tally.close("places", &at, &b.places[r], &places[3 * n..3 * n + 3], reach);
@@ -277,7 +306,8 @@ fn instanced_levels_match() {
                 }
             }
             // Each piece's lattice rows: the keys exactly, the points on the sphere in the level's units
-            let stand_rows: Vec<usize> = sample["stand_rows"].as_array().unwrap().iter().map(|r| r.as_u64().unwrap() as usize).collect();
+            let stand_rows: Vec<usize> =
+                sample["stand_rows"].as_array().unwrap().iter().map(|r| r.as_u64().unwrap() as usize).collect();
             for (n, &r) in stand_rows.iter().enumerate() {
                 let stand = p.piece_rows(r);
                 let keys: Vec<Vec<String>> = stand.iter().map(|&row| key_text(&p.key(row))).collect();
@@ -303,13 +333,20 @@ fn instanced_levels_match() {
             tally.close("sum of sizes", &at, &[total(&|r| b.sizes[r])], &[float(&sums["sizes"])], 1e-300);
             let sum_points = floats(&sums["points"]);
             for i in 0..3 {
-                tally.close("sum of lattice points", &at, &[p.points.iter().map(|q| q[i]).sum::<f64>()], &[sum_points[i]], p.points.len() as f64 * reach);
+                tally.close(
+                    "sum of lattice points",
+                    &at,
+                    &[p.points.iter().map(|q| q[i]).sum::<f64>()],
+                    &[sum_points[i]],
+                    p.points.len() as f64 * reach,
+                );
             }
             // A level's point placed exactly: a piece's lattice points with the placer's digits, to the last digit
             if let Some(stand) = case.get("exact_stand") {
                 let row = stand["row"].as_u64().unwrap() as usize;
                 assert_eq!(placer.digits as u64, stand["digits"].as_u64().unwrap(), "{at}: digits");
-                let (points, normals) = p.exact_placed(&cube, &world, &mut placer, &p.piece_rows(row)).expect("exact points");
+                let (points, normals) =
+                    p.exact_placed(&cube, &world, &mut placer, &p.piece_rows(row)).expect("exact points");
                 for (n, (pt, nr)) in points.iter().zip(&normals).enumerate() {
                     for k in 0..3 {
                         assert!(decimal_is(&pt[k], &stand["points"][n][k]), "{at}: exact point {n}.{k}");
@@ -331,7 +368,14 @@ fn keys_round_trip() {
         let m = IBig::ONE << level as usize;
         let cell = RBig::from(IBig::from(2)) / RBig::from(m.clone());
         // Every lattice point of a few faces' grids, and the cube's corners and edges' points
-        for (f, i, j) in [(0, IBig::ZERO, IBig::ZERO), (1, m.clone(), IBig::ZERO), (2, IBig::ONE, m.clone()), (3, m.clone() - IBig::ONE, IBig::ONE), (4, IBig::ZERO, IBig::ZERO), (5, m.clone(), m.clone())] {
+        for (f, i, j) in [
+            (0, IBig::ZERO, IBig::ZERO),
+            (1, m.clone(), IBig::ZERO),
+            (2, IBig::ONE, m.clone()),
+            (3, m.clone() - IBig::ONE, IBig::ONE),
+            (4, IBig::ZERO, IBig::ZERO),
+            (5, m.clone(), m.clone()),
+        ] {
             let key = cube.mesh().key(f, &i, &j, &m);
             // (the cube's own units: its cells at this level are 2 / M of them)
             let p = cube.world_point(&key, level, &cell);

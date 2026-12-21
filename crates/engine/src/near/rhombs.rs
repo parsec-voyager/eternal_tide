@@ -19,7 +19,14 @@ struct FaceSides {
 
 const SIGNS: [i64; 4] = [1, 1, -1, -1];
 
-fn face_sides(rule: &Rule, k2: i64, root: &Element, length: &Element, length2: &(IBig, IBig), quick: bool) -> FaceSides {
+fn face_sides(
+    rule: &Rule,
+    k2: i64,
+    root: &Element,
+    length: &Element,
+    length2: &(IBig, IBig),
+    quick: bool,
+) -> FaceSides {
     let ring = &rule.ring;
     let zero: Element = [IBig::ZERO, IBig::ZERO, IBig::ZERO, IBig::ZERO];
     let turns = [0, -k2, 0, -k2];
@@ -50,7 +57,13 @@ fn face_sides(rule: &Rule, k2: i64, root: &Element, length: &Element, length2: &
 
 /// A rhomb mesh's corners and edges: each half's corners A, B, C and its legs AB and AC, the rhombs' edges (its base
 /// BC is the rhomb's inside).
-pub(super) fn rhombs_near(rule: &Rule, mesh: &Rhombs, level: &Level, source: &Source, rows: &[usize]) -> Result<Near, Stop> {
+pub(super) fn rhombs_near(
+    rule: &Rule,
+    mesh: &Rhombs,
+    level: &Level,
+    source: &Source,
+    rows: &[usize],
+) -> Result<Near, Stop> {
     let tiles = level.tiles;
     let n = rule.ring.n as i64;
     let pose = |t: usize| (tiles.kind[t] as usize * n as usize + tiles.rot[t] as usize) * 2 + tiles.mirror[t] as usize;
@@ -58,7 +71,8 @@ pub(super) fn rhombs_near(rule: &Rule, mesh: &Rhombs, level: &Level, source: &So
     let mut fu = Vec::with_capacity(3 * rows.len());
     let mut rel = Vec::with_capacity(3 * rows.len());
     for &t in rows {
-        let (own, corners) = (coef(t), mesh.corners.get(pose(t)).ok_or_else(|| Stop::Bad("a tile the mesh's table hasn't".into()))?);
+        let (own, corners) =
+            (coef(t), mesh.corners.get(pose(t)).ok_or_else(|| Stop::Bad("a tile the mesh's table hasn't".into()))?);
         for corner in corners {
             fu.push(tiles.face[t]);
             rel.push([0, 1, 2, 3].map(|j| own[j].wrapping_add(corner[j])));
@@ -76,7 +90,10 @@ pub(super) fn rhombs_near(rule: &Rule, mesh: &Rhombs, level: &Level, source: &So
     let mut sides: BTreeMap<i64, FaceSides> = BTreeMap::new();
     for &f in &copies.face {
         if let std::collections::btree_map::Entry::Vacant(e) = sides.entry(f) {
-            let k2 = *mesh.k2.get(f as usize).ok_or_else(|| Stop::Bad(format!("face {f} of the mesh's {}", mesh.k2.len())))?;
+            let k2 = *mesh
+                .k2
+                .get(f as usize)
+                .ok_or_else(|| Stop::Bad(format!("face {f} of the mesh's {}", mesh.k2.len())))?;
             let root = &level.roots.get(&f).ok_or_else(|| Stop::Bad(format!("no root for face {f}")))?.tau;
             e.insert(face_sides(rule, k2, root, &length.c, &length2, mesh.quick));
         }
@@ -117,15 +134,22 @@ pub(super) fn rhombs_near(rule: &Rule, mesh: &Rhombs, level: &Level, source: &So
         // Along their sides in int64, where the numbers fit: 2 t = sign 2 Re(zeta^a rel) + base, from the side's
         // start, then from its mesh edge's smaller vertex
         let mut by_key: Map<(i64, i64, IBig, IBig), i64> = Map::default();
-        let quick: Vec<usize> = boundary.iter().copied().filter(|&c| sides[&copies.face[c]].quick[side_of[c] as usize]).collect();
+        let quick: Vec<usize> =
+            boundary.iter().copied().filter(|&c| sides[&copies.face[c]].quick[side_of[c] as usize]).collect();
         let mut codes = Vec::with_capacity(quick.len());
         for &c in &quick {
             let (f, s) = (copies.face[c] as usize, side_of[c] as usize);
             let face = &sides[&copies.face[c]];
             let z = about(c, s);
-            let re2 = [2i64.wrapping_mul(z[0]).wrapping_sub(z[2]).wrapping_add(z[3]), z[1].wrapping_add(z[2]).wrapping_sub(z[3])];
+            let re2 = [
+                2i64.wrapping_mul(z[0]).wrapping_sub(z[2]).wrapping_add(z[3]),
+                z[1].wrapping_add(z[2]).wrapping_sub(z[3]),
+            ];
             let base = face.bases_small[s];
-            let mut t = [SIGNS[s].wrapping_mul(re2[0]).wrapping_add(base[0]), SIGNS[s].wrapping_mul(re2[1]).wrapping_add(base[1])];
+            let mut t = [
+                SIGNS[s].wrapping_mul(re2[0]).wrapping_add(base[0]),
+                SIGNS[s].wrapping_mul(re2[1]).wrapping_add(base[1]),
+            ];
             let (e, forward) = (mesh.side_edge[f][s], mesh.side_forward[f][s]);
             if !forward {
                 t = [long[0].wrapping_sub(t[0]), long[1].wrapping_sub(t[1])];

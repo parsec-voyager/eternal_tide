@@ -310,7 +310,8 @@ fn meshes(name: &str, glb: &str, text: &str) -> Result<(Gd<Node>, bool), String>
         for old in DirAccess::get_files_at(MESH_CACHE).as_slice() {
             // (this map's alone, "<name>.<length>.<hash>.scn": by its start alone, map "a" dropped "a.b"'s too)
             let old_name = old.to_string();
-            let parts: Vec<&str> = old_name.strip_prefix(&format!("{name}.")).map_or(Vec::new(), |rest| rest.split('.').collect());
+            let parts: Vec<&str> =
+                old_name.strip_prefix(&format!("{name}.")).map_or(Vec::new(), |rest| rest.split('.').collect());
             if parts.len() == 3 && parts[0].bytes().all(|b| b.is_ascii_digit()) && parts[2] == "scn" {
                 DirAccess::remove_absolute(&format!("{MESH_CACHE}/{old}"));
             }
@@ -444,8 +445,9 @@ impl ErScene {
         // Selected at the start: the one the scene pins, else the export's choice (its config is in the flight already)
         self.selected = self.pinned.or(data.get("selected").and_then(|n| n.as_str()).and_then(index));
         // The triangles, every three corners nine f64s
-        let bytes = crate::read_file(&format!("{folder}{}", field(&data, "triangles")?.as_str().ok_or("the triangles' file")?))
-            .map_err(|e| format!("the triangles: {e}"))?;
+        let bytes =
+            crate::read_file(&format!("{folder}{}", field(&data, "triangles")?.as_str().ok_or("the triangles' file")?))
+                .map_err(|e| format!("the triangles: {e}"))?;
         let values: Vec<f64> = bytes.as_chunks::<8>().0.iter().map(|b| f64::from_le_bytes(*b)).collect();
         let triangles: Vec<[V3; 3]> = values
             .as_chunks::<9>()
@@ -488,10 +490,17 @@ impl ErScene {
             Some((diffuse, shine))
         });
         if data.get("look").is_some_and(|l| !l.is_null()) && look.is_none() {
-            godot_warn!("ErScene {}: its look's MatCap isn't among the project's (res://look): lit as a glTF's materials", self.name);
+            godot_warn!(
+                "ErScene {}: its look's MatCap isn't among the project's (res://look): lit as a glTF's materials",
+                self.name
+            );
         }
         let mut object_shader = Shader::new_gd();
-        object_shader.set_code(&crate::material_code(&if look.is_some() { looked_object() } else { OBJECT.to_string() }));
+        object_shader.set_code(&crate::material_code(&if look.is_some() {
+            looked_object()
+        } else {
+            OBJECT.to_string()
+        }));
         let mut found = 0;
         let mut stack: Vec<Gd<Node>> = vec![root];
         while let Some(node) = stack.pop() {
@@ -518,7 +527,10 @@ impl ErScene {
             if let Some((diffuse, shine)) = &look {
                 material.set_shader_parameter("matcap_diffuse", &diffuse.to_variant());
                 material.set_shader_parameter("matcap_shine", &shine.as_ref().unwrap_or(diffuse).to_variant());
-                material.set_shader_parameter("matcap_specular", &(if shine.is_some() { 1.0f32 } else { 0.0 }).to_variant());
+                material.set_shader_parameter(
+                    "matcap_specular",
+                    &(if shine.is_some() { 1.0f32 } else { 0.0 }).to_variant(),
+                );
             }
             material.set_next_pass(&outline_material);
             mesh.set_material_override(&material);
@@ -689,7 +701,9 @@ impl ErScene {
         // (as far as the view reaches: what's past the clip end isn't drawn, and the add-on's click picks only what
         // is, as the other map classes' do. It had no reach: the code review of 17 December 2026)
         let reach = self.drone.shown_clip().1;
-        let hit = triangles.ray(self.drone.shown().position, self.drone.view(Some(flight))).filter(|(along, _)| *along <= reach);
+        let hit = triangles
+            .ray(self.drone.shown().position, self.drone.view(Some(flight)))
+            .filter(|(along, _)| *along <= reach);
         let owner = hit.and_then(|(_, t)| self.owners.get(t).copied());
         let selected = self.pinned.or(owner.map(|o| self.targets[o].unwrap_or(o)));
         self.select(selected);
@@ -721,7 +735,6 @@ impl ErScene {
     fn height(&self) -> f64 {
         self.height_now()
     }
-
 
     /// Away from the nearest geometry (Godot's axes); zero before the first frame
     #[func]

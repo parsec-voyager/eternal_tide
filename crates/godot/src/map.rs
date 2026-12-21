@@ -199,7 +199,8 @@ fn q5(value: &Value) -> Result<Q5, String> {
 /// rule_faces() writes them: each face's frame and tiles as one of the distinct shapes and tile sets, and where the
 /// tiles are cut to the faces, each face's frame's turn and first corner's label), and its motif's settings
 fn rule_floor(name: &str, faces: &Value, motif: &Value, count: usize) -> Result<RuleFloor, String> {
-    let rule = Rule::shared(name).ok_or_else(|| format!("the rule {name}: not one this host has (penrose, darb_imam)"))?;
+    let rule =
+        Rule::shared(name).ok_or_else(|| format!("the rule {name}: not one this host has (penrose, darb_imam)"))?;
     let clip = field(faces, "clip")?.as_bool().ok_or("clip: not true or false")?;
     let shapes = field(faces, "shapes")?.as_array().ok_or("shapes: not a list")?;
     let of = ints(faces, "shape_of")?
@@ -232,7 +233,9 @@ fn rule_floor(name: &str, faces: &Value, motif: &Value, count: usize) -> Result<
         },
         side_lengths: if clip {
             of.iter()
-                .map(|s| floats(s, "side_lengths")?.try_into().map_err(|_| "side_lengths: not four numbers".to_string()))
+                .map(|s| {
+                    floats(s, "side_lengths")?.try_into().map_err(|_| "side_lengths: not four numbers".to_string())
+                })
                 .collect::<Result<_, _>>()?
         } else {
             Vec::new()
@@ -246,7 +249,9 @@ fn rule_floor(name: &str, faces: &Value, motif: &Value, count: usize) -> Result<
     };
     let tiles = ints(faces, "tiles_of")?
         .into_iter()
-        .map(|s| sets.get(s as usize).and_then(|set| set.as_array()).ok_or("a face's tile set")?.iter().map(tile).collect())
+        .map(|s| {
+            sets.get(s as usize).and_then(|set| set.as_array()).ok_or("a face's tile set")?.iter().map(tile).collect()
+        })
         .collect::<Result<Vec<Vec<Tile>>, String>>()?;
     // (a file exported before the labels were has none: its floor flies, but frames can't stand on its girih mesh)
     let labels = match (clip, faces.get("turn"), faces.get("first")) {
@@ -500,14 +505,21 @@ impl Map {
     /// its own (a place doubled is the place a level down, exactly). The floor's levels cut near the drone, the
     /// frames' levels and the surface drawn are each of some world a few loops back, and each was an exact point of
     /// as many digits as the dive is deep, worked out again after every loop.
-    pub fn place(&self, today: &Arc<World>, levels: i64, other: &Arc<World>, other_levels: i64) -> Result<([f64; 3], f64), Stop> {
+    pub fn place(
+        &self,
+        today: &Arc<World>,
+        levels: i64,
+        other: &Arc<World>,
+        other_levels: i64,
+    ) -> Result<([f64; 3], f64), Stop> {
         // A new today: the last one's map in it (after a loop its origin, doubled; else, the anchor moved a cell on as
         // the drone glides or a recenter, worked out once), every place kept moved by it and the last today kept at
         // its own, as the engine's Places does (each was worked out again, a third of the loops in a fast dive)
         let fresh = {
             let mut all = self.places.lock().expect("the map's places");
             let kept = all.entry(std::thread::current().id()).or_default();
-            (!kept.here.as_ref().is_some_and(|here| Arc::ptr_eq(here, today))).then(|| (kept.here.clone(), kept.here_levels))
+            (!kept.here.as_ref().is_some_and(|here| Arc::ptr_eq(here, today)))
+                .then(|| (kept.here.clone(), kept.here_levels))
         };
         if let Some((was, was_levels)) = fresh {
             let step = match was.as_ref() {
@@ -515,7 +527,9 @@ impl Map {
                     Some(loops) if self.k == 2 => Some((None, 2f64.powi(loops))),
                     _ => {
                         let chart = self.chart();
-                        self.asked(|| today.place_of(&chart, was, self.k, levels, was_levels)).ok().map(|(offset, scale)| (Some(offset), scale))
+                        self.asked(|| today.place_of(&chart, was, self.k, levels, was_levels))
+                            .ok()
+                            .map(|(offset, scale)| (Some(offset), scale))
                     }
                 },
                 _ => None,
@@ -600,7 +614,8 @@ impl Map {
         loop {
             match ask() {
                 Err(Stop::Need(need)) => {
-                    let smooth = self.smooth.as_ref().ok_or_else(|| Stop::Bad("a flat chart asked for a tree".into()))?;
+                    let smooth =
+                        self.smooth.as_ref().ok_or_else(|| Stop::Bad("a flat chart asked for a tree".into()))?;
                     let began = std::time::Instant::now();
                     let mut supplier = smooth.supplier.lock().unwrap_or_else(|e| e.into_inner());
                     let mut locked = began.elapsed().as_secs_f64();
@@ -706,7 +721,8 @@ impl Map {
         let b = if cells { field(&data, "bars")? } else { &none };
         let cores = if cells { field(b, "cores")? } else { &none };
         let mut motif = CellMotif::default();
-        for item in if cells { field(&data, "pieces")?.as_array().ok_or("pieces: not a list")?.as_slice() } else { &[] } {
+        for item in if cells { field(&data, "pieces")?.as_array().ok_or("pieces: not a list")?.as_slice() } else { &[] }
+        {
             let kind = number(item, "kind")? as i64;
             motif.bars.insert(
                 kind,
@@ -857,7 +873,8 @@ impl Map {
         };
         let mut table = Vec::with_capacity(paints.len() * 3);
         // (told apart, a level's strips are its hue darkened, not the outline's color every level shares)
-        let outline = |color: [f32; 4]| if id { [0.35 * color[0], 0.35 * color[1], 0.35 * color[2], 1.0] } else { c.outline };
+        let outline =
+            |color: [f32; 4]| if id { [0.35 * color[0], 0.35 * color[1], 0.35 * color[2], 1.0] } else { c.outline };
         for color in paints {
             let outline = outline(color);
             let mix: [f32; 4] = std::array::from_fn(|i| color[i] + (outline[i] - color[i]) * c.share);

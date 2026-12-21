@@ -259,7 +259,13 @@ impl Ground {
     /// rings out to reach meters across the planet's surface (samples: which of them, numbered ring by ring), or None
     /// where none's loaded. The finest tile loaded at each, in view or not: behind the drone, the valley it came from
     /// is still loaded.
-    fn valley_ground(&self, tiles: &mut Tileset, point: V3, reach: f64, samples: std::ops::Range<usize>) -> Option<f64> {
+    fn valley_ground(
+        &self,
+        tiles: &mut Tileset,
+        point: V3,
+        reach: f64,
+        samples: std::ops::Range<usize>,
+    ) -> Option<f64> {
         let up = up_and_height(point).0;
         let (side, other) = across(up);
         let among = tiles.loaded_around(point, VALLEY_RINGS[VALLEY_RINGS.len() - 1] * reach);

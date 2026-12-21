@@ -646,11 +646,8 @@ impl ErSphere {
         for _ in 0..MOST_LOOPS {
             let Some(world) = self.world.as_ref() else { return };
             let units = world.height(self.drone.pose.position) / world.rho();
-            let looped = if units > 0.0 && units < LOW {
-                self.dive_loop(power)
-            } else {
-                units > high && self.climb_loop(power)
-            };
+            let looped =
+                if units > 0.0 && units < LOW { self.dive_loop(power) } else { units > high && self.climb_loop(power) };
             if !looped {
                 break;
             }
@@ -1150,7 +1147,10 @@ impl ErSphere {
         let within = reach * world.height(camera).abs();
         let mut worst: std::collections::BTreeMap<i64, (usize, f64, f64)> = std::collections::BTreeMap::new();
         for (level, length, [start, straight, bent, end]) in frames.frames.beam_grounds() {
-            let off = ((straight[0] - camera[0]).powi(2) + (straight[1] - camera[1]).powi(2) + (straight[2] - camera[2]).powi(2)).sqrt();
+            let off = ((straight[0] - camera[0]).powi(2)
+                + (straight[1] - camera[1]).powi(2)
+                + (straight[2] - camera[2]).powi(2))
+            .sqrt();
             if !(off <= within) || !(length > 0.0) {
                 continue;
             }
@@ -1321,7 +1321,6 @@ impl ErSphere {
     fn height(&self) -> f64 {
         self.world.as_ref().map_or(0.0, |world| world.height(self.drone.shown().position))
     }
-
 
     /// The way up from the camera (Godot's axes): away from the sphere's center; zero without a world
     #[func]

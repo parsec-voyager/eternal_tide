@@ -145,7 +145,16 @@ impl Measured<'_> {
 /// corners' (corner_edges: each mesh vertex's, the mean of its faces' sizes: the host's, a map's constant), on a
 /// world of n cells across a face (levels of them), its map's rho
 #[allow(clippy::too_many_arguments)]
-pub fn surface_tile(mesh: &Mesh, corner_edges: &[f64], n: &IBig, levels: i64, rho: f64, under: &Under, shrink: &Shrink, level: i64) -> f64 {
+pub fn surface_tile(
+    mesh: &Mesh,
+    corner_edges: &[f64],
+    n: &IBig,
+    levels: i64,
+    rho: f64,
+    under: &Under,
+    shrink: &Shrink,
+    level: i64,
+) -> f64 {
     let corners = mesh.face_corners(under.face);
     let inv_n = quotient(&IBig::ONE, n);
     let u = py_min(py_max(quotient(under.base.0, n) + under.d[0] * inv_n, 0.0), 1.0);
@@ -169,8 +178,18 @@ pub fn drone(under: &Under, rho: f64) -> (f64, V3) {
 /// of n cells across a face (levels of them), its map's rho
 #[allow(clippy::too_many_arguments)]
 pub fn measure<'a>(
-    mesh: &Mesh, corner_edges: &[f64], n: &IBig, levels: i64, rho: f64, shrink: Shrink<'a>, under: &Under, camera: V3, velocity: V3, flown: f64,
-    descent: f64, settings: Settings,
+    mesh: &Mesh,
+    corner_edges: &[f64],
+    n: &IBig,
+    levels: i64,
+    rho: f64,
+    shrink: Shrink<'a>,
+    under: &Under,
+    camera: V3,
+    velocity: V3,
+    flown: f64,
+    descent: f64,
+    settings: Settings,
 ) -> Measured<'a> {
     let (height, foot) = drone(under, rho);
     let mut r = 0;
@@ -191,5 +210,22 @@ pub fn measure<'a>(
     let foot_soon = [foot[0] + ahead[0], foot[1] + ahead[1], foot[2] + ahead[2]];
     let camera_soon = [camera[0] + ahead[0], camera[1] + ahead[1], camera[2] + ahead[2]];
     let sight_ahead = settings.sight * py_min(py_max(descent, 0.0) * CLIMB_AHEAD, 30.0).exp();
-    Measured { shrink, r, tile0, px0, height, foot, speed, foot_soon, camera_soon, sight: settings.sight, sight_ahead, finest, plain, drawable, strip, settings }
+    Measured {
+        shrink,
+        r,
+        tile0,
+        px0,
+        height,
+        foot,
+        speed,
+        foot_soon,
+        camera_soon,
+        sight: settings.sight,
+        sight_ahead,
+        finest,
+        plain,
+        drawable,
+        strip,
+        settings,
+    }
 }

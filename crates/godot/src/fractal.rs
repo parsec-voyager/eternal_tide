@@ -687,14 +687,10 @@ impl ErFractal {
     fn prepare(&mut self) {
         let (Some(fractal), Some(lat)) = (self.fractal.clone(), self.lat.as_ref()) else { return };
         let random = &mut self.random;
-        let (anchor, horizon) = engine::make_up_digits(
-            &fractal,
-            &lat.anchor,
-            self.horizon,
-            self.drone.pose.position,
-            None,
-            &mut |count| pick(random, count),
-        );
+        let (anchor, horizon) =
+            engine::make_up_digits(&fractal, &lat.anchor, self.horizon, self.drone.pose.position, None, &mut |count| {
+                pick(random, count)
+            });
         if anchor != lat.anchor {
             self.move_anchor(anchor);
         }
@@ -797,8 +793,7 @@ impl ErFractal {
         let p = self.drone.pose.position;
         let camera = p.map(|x| x * factor);
         let random = &mut self.random;
-        let scaled =
-            scale_anchor(fractal, &lat.anchor, self.horizon, factor, camera, &mut |count| pick(random, count));
+        let scaled = scale_anchor(fractal, &lat.anchor, self.horizon, factor, camera, &mut |count| pick(random, count));
         let Some(scaled) = scaled else {
             self.drone.rescale(factor, [0.0; 3]);
             return;
@@ -1266,7 +1261,6 @@ impl ErFractal {
         self.closest.map_or(0.0, |c| c.1)
     }
 
-
     /// The way up from the camera (Godot's axes): away from the closest point on what's drawn; zero with nothing drawn
     /// within the window
     #[func]
@@ -1359,7 +1353,9 @@ impl ErFractal {
         let c = &self.cost;
         let mut out = VarDictionary::new();
         out.set("total", 1000.0 * (c.fly + c.world + c.landed + c.refresh + c.place));
-        for (name, value) in [("fly", c.fly), ("world", c.world), ("landed", c.landed), ("refresh", c.refresh), ("place", c.place)] {
+        for (name, value) in
+            [("fly", c.fly), ("world", c.world), ("landed", c.landed), ("refresh", c.refresh), ("place", c.place)]
+        {
             out.set(name, 1000.0 * value);
         }
         out.set("builds", self.builds as i64);
@@ -1381,7 +1377,9 @@ impl ErFractal {
             .map(|(level, held)| serde_json::json!({"level": level, "cells": held.cells, "frame": held.frame_f}))
             .collect();
         let cells: usize = self.levels.values().map(|h| h.cells).sum();
-        GString::from(serde_json::json!({"levels": levels, "cells": cells, "asked": self.asked.len()}).to_string().as_str())
+        GString::from(
+            serde_json::json!({"levels": levels, "cells": cells, "asked": self.asked.len()}).to_string().as_str(),
+        )
     }
 
     #[func]
@@ -1420,8 +1418,15 @@ impl ErFractal {
     fn trace(&self) -> GString {
         let c = self.drone.shown().position;
         GString::from(
-            format!("camera ({:.6e}, {:.6e}, {:.6e}) x{:.4e}, {} loops", c[0], c[1], c[2], self.drone.pose.scale, self.loops())
-                .as_str(),
+            format!(
+                "camera ({:.6e}, {:.6e}, {:.6e}) x{:.4e}, {} loops",
+                c[0],
+                c[1],
+                c[2],
+                self.drone.pose.scale,
+                self.loops()
+            )
+            .as_str(),
         )
     }
 

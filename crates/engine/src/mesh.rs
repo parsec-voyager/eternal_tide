@@ -197,13 +197,23 @@ fn bad<T>(text: impl Into<String>) -> Result<T, Stop> {
 impl Mesh {
     /// From each face's corners (vertex numbers, in its loop's order) and the chart's bounds of each face (sigma_lo,
     /// sigma_hi, bend), as the add-on's surface.Topology makes it: edges numbered as faces first meet them.
-    pub fn new(faces: Vec<Vec<usize>>, sigma_lo: Vec<f64>, sigma_hi: Vec<f64>, bend: Vec<f64>) -> Result<Mesh, BadMesh> {
+    pub fn new(
+        faces: Vec<Vec<usize>>,
+        sigma_lo: Vec<f64>,
+        sigma_hi: Vec<f64>,
+        bend: Vec<f64>,
+    ) -> Result<Mesh, BadMesh> {
         let count = faces.len();
         if faces.iter().any(|f| f.len() != 3 && f.len() != 4) {
             return Err(BadMesh("a face that isn't a triangle or a quad".into()));
         }
         if sigma_lo.len() != count || sigma_hi.len() != count || bend.len() != count {
-            return Err(BadMesh(format!("{count} faces, bounds for {}, {} and {}", sigma_lo.len(), sigma_hi.len(), bend.len())));
+            return Err(BadMesh(format!(
+                "{count} faces, bounds for {}, {} and {}",
+                sigma_lo.len(),
+                sigma_hi.len(),
+                bend.len()
+            )));
         }
         let vertices = faces.iter().flatten().max().map_or(0, |&v| v + 1);
         let mut edge_index: Map<(usize, usize), usize> = Map::default();
@@ -306,7 +316,15 @@ impl Mesh {
         } else {
             let (on0, on1, on2) = (*j == zero, &(i + j) == m, *i == zero);
             if on0 as u8 + on1 as u8 + on2 as u8 >= 2 {
-                return Key::Vertex(self.corners[f][if on2 && on0 { 0 } else if on0 { 1 } else { 2 }]);
+                return Key::Vertex(
+                    self.corners[f][if on2 && on0 {
+                        0
+                    } else if on0 {
+                        1
+                    } else {
+                        2
+                    }],
+                );
             }
             if !(on0 || on1 || on2) {
                 return Key::Face(f, i.clone(), j.clone());
@@ -410,8 +428,10 @@ impl Mesh {
                 if forward { [a, b] } else { [b, a] }
             })
             .collect();
-        let edge_home = self.edge_sides.iter().map(|sides| sides.iter().map(|&(g, _, _)| g as i64).min().unwrap_or(-1)).collect();
-        let vertex_home = self.vertex_faces.iter().map(|around| around.iter().map(|&(g, _)| g as i64).min().unwrap_or(-1)).collect();
+        let edge_home =
+            self.edge_sides.iter().map(|sides| sides.iter().map(|&(g, _, _)| g as i64).min().unwrap_or(-1)).collect();
+        let vertex_home =
+            self.vertex_faces.iter().map(|around| around.iter().map(|&(g, _)| g as i64).min().unwrap_or(-1)).collect();
         Some((side_edge, side_forward, edges, edge_home, vertex_home))
     }
 
@@ -479,7 +499,15 @@ impl Mesh {
     /// expansion about (I, J), an irregular one's from its leaves (in floats on a level of 2^24 cells or fewer,
     /// exactly past that), as the add-on's charts' grid_offsets() work them out.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn grid_offsets(chart: &Chart, f: usize, i: &IBig, j: &IBig, m: &IBig, gi: &[f64], gj: &[f64]) -> Result<Vec<V3>, Stop> {
+    pub(crate) fn grid_offsets(
+        chart: &Chart,
+        f: usize,
+        i: &IBig,
+        j: &IBig,
+        m: &IBig,
+        gi: &[f64],
+        gj: &[f64],
+    ) -> Result<Vec<V3>, Stop> {
         match chart {
             Chart::Flat(flat) => Ok(gi.iter().zip(gj).map(|(&x, &y)| flat.grid_offset(f, i, j, m, x, y)).collect()),
             Chart::Smooth(smooth) => {
@@ -515,8 +543,11 @@ impl Mesh {
                         .map(|p| [(p[0] - base[0]) / step, (p[1] - base[1]) / step, (p[2] - base[2]) / step])
                         .collect());
                 }
-                let (u, v, h) = (RBig::from(i.clone()) / RBig::from(m.clone()), RBig::from(j.clone()) / RBig::from(m.clone()),
-                                 RBig::ONE / RBig::from(m.clone()));
+                let (u, v, h) = (
+                    RBig::from(i.clone()) / RBig::from(m.clone()),
+                    RBig::from(j.clone()) / RBig::from(m.clone()),
+                    RBig::ONE / RBig::from(m.clone()),
+                );
                 smooth.offsets(f, &u, &v, &h, gi, gj)
             }
         }
@@ -530,7 +561,12 @@ impl Mesh {
             Chart::Smooth(smooth) => {
                 let found = smooth.evaluate(faces, u, v, &[(1, 0), (0, 1)], Some(COARSE_DEPTH))?;
                 Ok((0..faces.len())
-                    .map(|t| ([found[0][3 * t], found[0][3 * t + 1], found[0][3 * t + 2]], [found[1][3 * t], found[1][3 * t + 1], found[1][3 * t + 2]]))
+                    .map(|t| {
+                        (
+                            [found[0][3 * t], found[0][3 * t + 1], found[0][3 * t + 2]],
+                            [found[1][3 * t], found[1][3 * t + 1], found[1][3 * t + 2]],
+                        )
+                    })
                     .collect())
             }
         }
@@ -541,7 +577,15 @@ impl Mesh {
     /// the face's Jacobian there, LOCAL_MARGIN wider and a step more; None where the Jacobian may change across it by
     /// more than LOCAL_BEND of its least stretch, or is degenerate there.
     #[allow(clippy::too_many_arguments)]
-    fn local_steps(&self, chart: &Chart, f: usize, i: &IBig, j: &IBig, m: &IBig, far: f64) -> Result<Option<(i64, i64, f64)>, Stop> {
+    fn local_steps(
+        &self,
+        chart: &Chart,
+        f: usize,
+        i: &IBig,
+        j: &IBig,
+        m: &IBig,
+        far: f64,
+    ) -> Result<Option<(i64, i64, f64)>, Stop> {
         let (a, b) = Self::jacobians(chart, &[f as i64], &[quotient(i, m)], &[quotient(j, m)])?[0];
         let (aa, ab, bb) = (dot(a, a), dot(a, b), dot(b, b));
         let det = aa * bb - ab * ab;
@@ -569,7 +613,18 @@ impl Mesh {
     /// units: scale times the level's own), cut at the face's sides; a curved triangle's points past its long side
     /// NaN (a subdivision surface has no piece there)
     #[allow(clippy::too_many_arguments)]
-    fn grid(&self, chart: &Chart, f: usize, i: &IBig, j: &IBig, m: &IBig, reference: V3, di: i64, dj: i64, scale: f64) -> Result<Grid, Stop> {
+    fn grid(
+        &self,
+        chart: &Chart,
+        f: usize,
+        i: &IBig,
+        j: &IBig,
+        m: &IBig,
+        reference: V3,
+        di: i64,
+        dj: i64,
+        scale: f64,
+    ) -> Result<Grid, Stop> {
         let span = |at: &IBig, d: i64| -> (i64, i64) {
             let d_big = whole(d);
             let low = if at < &d_big { small(at).unwrap_or(d) } else { d };
@@ -608,7 +663,16 @@ impl Mesh {
     /// sides is within reach; else as many as its least stretch anywhere takes; no more than cap
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn face_grid(
-        &self, chart: &Chart, f: usize, i: &IBig, j: &IBig, m: &IBig, reference: V3, reach: f64, cap: i64, scale: f64,
+        &self,
+        chart: &Chart,
+        f: usize,
+        i: &IBig,
+        j: &IBig,
+        m: &IBig,
+        reference: V3,
+        reach: f64,
+        cap: i64,
+        scale: f64,
     ) -> Result<Grid, Stop> {
         let distance = norm(reference) + reach;
         let sigma = self.sigma_lo[f].max(1e-12 * self.sigma_hi[f]).max(1e-300) * scale;
@@ -970,7 +1034,9 @@ pub struct Whole {
 impl Mesh {
     /// The whole lattice of a level of m cells across ([`Whole`])
     pub fn whole(&self, chart: &Chart, m: &IBig) -> Result<Whole, Stop> {
-        let size = small(m).filter(|&s| s > 0 && s <= 1 << 20).ok_or_else(|| Stop::Bad("a whole level too fine to keep".into()))?;
+        let size = small(m)
+            .filter(|&s| s > 0 && s <= 1 << 20)
+            .ok_or_else(|| Stop::Bad("a whole level too fine to keep".into()))?;
         let mf = size as f64;
         let mut keys: Vec<Key> = Vec::new();
         let mut index: Map<Key, usize> = Map::default();
@@ -1007,7 +1073,11 @@ impl Mesh {
             rows_of.push(rows);
         }
         let count = keys.len();
-        let points = chart.points(&first.iter().map(|&o| faces[o]).collect::<Vec<_>>(), &first.iter().map(|&o| us[o]).collect::<Vec<_>>(), &first.iter().map(|&o| vs[o]).collect::<Vec<_>>())?;
+        let points = chart.points(
+            &first.iter().map(|&o| faces[o]).collect::<Vec<_>>(),
+            &first.iter().map(|&o| us[o]).collect::<Vec<_>>(),
+            &first.iter().map(|&o| vs[o]).collect::<Vec<_>>(),
+        )?;
         let mut total = vec![[0.0; 3]; count];
         let mut counts = vec![0usize; count];
         for (o, (ju, jv)) in Self::jacobians(chart, &faces, &us, &vs)?.into_iter().enumerate() {
@@ -1019,10 +1089,17 @@ impl Mesh {
             }
             counts[r] += 1;
         }
-        let mut normals: Vec<V3> = total.iter().map(|t| { let l = norm(*t).max(1e-300); [t[0] / l, t[1] / l, t[2] / l] }).collect();
+        let mut normals: Vec<V3> = total
+            .iter()
+            .map(|t| {
+                let l = norm(*t).max(1e-300);
+                [t[0] / l, t[1] / l, t[2] / l]
+            })
+            .collect();
         // (Not "<=": a NaN sum cancels too)
         #[allow(clippy::neg_cmp_op_on_partial_ord)]
-        let cancelled: Vec<usize> = (0..count).filter(|&r| !(norm(total[r]) > NORMALS_CANCEL * counts[r] as f64)).collect();
+        let cancelled: Vec<usize> =
+            (0..count).filter(|&r| !(norm(total[r]) > NORMALS_CANCEL * counts[r] as f64)).collect();
         if !cancelled.is_empty() {
             let found = self.key_normals(chart, &cancelled.iter().map(|&r| &keys[r]).collect::<Vec<_>>(), m)?;
             for (&r, n) in cancelled.iter().zip(found) {
@@ -1038,8 +1115,16 @@ impl Mesh {
             .filter(|(_, key)| !matches!(key, Key::Face(..)))
             .map(|(row, key)| (row, self.neighbors(key, m).into_iter().map(|(nb, ..)| nb).collect()))
             .collect();
-        let inside_sides: Vec<usize> = keys.iter().filter_map(|key| if let Key::Face(f, ..) = key { Some(self.sides[*f]) } else { None }).collect();
-        let width = around.iter().map(|(_, nbs)| nbs.len()).chain(inside_sides.iter().map(|&k| steps(k).len())).max().unwrap_or(4);
+        let inside_sides: Vec<usize> = keys
+            .iter()
+            .filter_map(|key| if let Key::Face(f, ..) = key { Some(self.sides[*f]) } else { None })
+            .collect();
+        let width = around
+            .iter()
+            .map(|(_, nbs)| nbs.len())
+            .chain(inside_sides.iter().map(|&k| steps(k).len()))
+            .max()
+            .unwrap_or(4);
         let mut neighbors = vec![-1i64; count * width];
         for (row, nbs) in &around {
             for (slot, nb) in nbs.iter().enumerate() {
@@ -1076,7 +1161,8 @@ impl Whole {
         let c = *self.index.get(center).ok_or_else(|| Stop::Bad("the center isn't a point of the level".into()))?;
         let mf = crate::numbers::int_float(m);
         let from = self.places[c];
-        let all: Vec<V3> = self.places.iter().map(|p| [(p[0] - from[0]) * mf, (p[1] - from[1]) * mf, (p[2] - from[2]) * mf]).collect();
+        let all: Vec<V3> =
+            self.places.iter().map(|p| [(p[0] - from[0]) * mf, (p[1] - from[1]) * mf, (p[2] - from[2]) * mf]).collect();
         let rows: Vec<usize> = (0..all.len()).filter(|&r| norm(all[r]) <= r_out).collect();
         let mut new = vec![-1i64; all.len()];
         for (n, &r) in rows.iter().enumerate() {

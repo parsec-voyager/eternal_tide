@@ -34,7 +34,8 @@ fn ints(value: &Value) -> Vec<i64> {
 fn same(level: &Kept, wanted: &Value, what: &str) -> usize {
     assert_eq!(level.d, wanted["d"].as_i64().unwrap(), "{what}: d");
     assert_eq!(level.scale.to_bits(), wanted["scale"].as_u64().unwrap(), "{what}: scale");
-    let roots: Vec<(i64, Element)> = wanted["roots"].as_array().unwrap().iter().map(|r| (r[0].as_i64().unwrap(), element(&r[1]))).collect();
+    let roots: Vec<(i64, Element)> =
+        wanted["roots"].as_array().unwrap().iter().map(|r| (r[0].as_i64().unwrap(), element(&r[1]))).collect();
     assert_eq!(level.roots.len(), roots.len(), "{what}: how many roots");
     for (f, tau) in &roots {
         let root = level.roots.get(f).unwrap_or_else(|| panic!("{what}: no root for face {f}"));
@@ -76,7 +77,12 @@ fn a_kept_levels_walk_down_is_pythons() {
                 face.as_array()
                     .unwrap()
                     .iter()
-                    .map(|t| Tile { kind: t[0].as_u64().unwrap() as usize, rot: t[1].as_u64().unwrap() as u8, mirror: t[2].as_bool().unwrap(), tau: element(&t[3]) })
+                    .map(|t| Tile {
+                        kind: t[0].as_u64().unwrap() as usize,
+                        rot: t[1].as_u64().unwrap() as u8,
+                        mirror: t[2].as_bool().unwrap(),
+                        tau: element(&t[3]),
+                    })
                     .collect()
             })
             .collect();
@@ -87,7 +93,9 @@ fn a_kept_levels_walk_down_is_pythons() {
             let op = step["op"].as_str().unwrap();
             let what = format!("case {number} ({name}), step {at} ({op})");
             let next = match (op, level.take()) {
-                ("zero", None) => Kept::zero(rule, &world, center, &faces, &near, case["on_face"].as_bool().unwrap()).unwrap(),
+                ("zero", None) => {
+                    Kept::zero(rule, &world, center, &faces, &near, case["on_face"].as_bool().unwrap()).unwrap()
+                }
                 ("below", Some(parent)) => parent.below(rule, &world, center).unwrap(),
                 ("take", Some(mut kept)) => {
                     let rows: Vec<usize> = ints(&step["rows"]).into_iter().map(|r| r as usize).collect();
@@ -133,7 +141,18 @@ fn walked() -> (&'static Rule, Kept) {
         .as_array()
         .unwrap()
         .iter()
-        .map(|face| face.as_array().unwrap().iter().map(|t| Tile { kind: t[0].as_u64().unwrap() as usize, rot: t[1].as_u64().unwrap() as u8, mirror: t[2].as_bool().unwrap(), tau: element(&t[3]) }).collect())
+        .map(|face| {
+            face.as_array()
+                .unwrap()
+                .iter()
+                .map(|t| Tile {
+                    kind: t[0].as_u64().unwrap() as usize,
+                    rot: t[1].as_u64().unwrap() as u8,
+                    mirror: t[2].as_bool().unwrap(),
+                    tau: element(&t[3]),
+                })
+                .collect()
+        })
         .collect();
     let mut level = Kept::zero(rule, &world, [0.5, -2.0, 3.0], &faces, &ints(&case["near"]), false).unwrap();
     for _ in 0..3 {
@@ -156,11 +175,21 @@ fn a_level_in_another_world_is_the_same_tiles_placed_there() {
     assert_eq!(fresh.scale.to_bits(), (3.0 * rule.shrink_float(level.d, 31)).to_bits());
     assert!(fresh.same_tiles(&level) && fresh.tiles == level.tiles && fresh.rel == level.rel);
     assert_eq!(fresh.roots.len(), level.roots.len());
-    assert!(fresh.roots.iter().all(|(f, root)| root.placed.is_none() && root.tau == level.roots[f].tau), "the roots are the same points, to be placed again");
+    assert!(
+        fresh.roots.iter().all(|(f, root)| root.placed.is_none() && root.tau == level.roots[f].tau),
+        "the roots are the same points, to be placed again"
+    );
     // Where it is today is where it was, seen from today's map: it covers there what it covered
     assert_eq!(level.placed_at(offset, scale), (fresh.center, fresh.window));
     assert_eq!(fresh.placed_at([0.0; 3], 1.0), (fresh.center, fresh.window));
-    for (center, window, held) in [([0.5, -2.0, 3.0], 40.0, true), ([0.5, -2.0, 3.0], 40.5, false), ([0.5, 1.0, 7.0], 35.0, true), ([0.5, 1.0, 7.0], 35.5, false), ([0.5, -2.0, 3.0], f64::NAN, false), ([f64::INFINITY, 0.0, 0.0], 1.0, false)] {
+    for (center, window, held) in [
+        ([0.5, -2.0, 3.0], 40.0, true),
+        ([0.5, -2.0, 3.0], 40.5, false),
+        ([0.5, 1.0, 7.0], 35.0, true),
+        ([0.5, 1.0, 7.0], 35.5, false),
+        ([0.5, -2.0, 3.0], f64::NAN, false),
+        ([f64::INFINITY, 0.0, 0.0], 1.0, false),
+    ] {
         assert_eq!(level.covers([0.0; 3], 1.0, center, window), held, "its own world, {center:?} out to {window}");
         let there = [0, 1, 2].map(|k| offset[k] + scale * center[k]);
         assert_eq!(fresh.covers([0.0; 3], 1.0, there, scale * window), held, "today's, {there:?}");

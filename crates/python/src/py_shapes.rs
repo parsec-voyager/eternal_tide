@@ -104,7 +104,11 @@ pub(crate) fn clip_half_planes<'py>(
     let pieces = py
         .detach(|| tiling::clip_half_planes(&polygons, &normals, &offsets))
         .map_err(|error| PyValueError::new_err(error.0))?;
-    Ok((bytearray_of(py, &pieces.points, f64::to_ne_bytes)?, pieces.width, bytearray_of(py, &pieces.counts, i64::to_ne_bytes)?))
+    Ok((
+        bytearray_of(py, &pieces.points, f64::to_ne_bytes)?,
+        pieces.width,
+        bytearray_of(py, &pieces.counts, i64::to_ne_bytes)?,
+    ))
 }
 
 // Polynomial patches (a smooth chart's pieces): arrays of float64 in, a bytearray of float64 out, three numbers a
@@ -122,7 +126,8 @@ pub(crate) fn patch_values<'py>(
     a: usize,
     b: usize,
 ) -> PyResult<Bound<'py, PyByteArray>> {
-    let (c, u, v) = (numbers::<f64>(c, "c", "float64")?, numbers::<f64>(u, "u", "float64")?, numbers::<f64>(v, "v", "float64")?);
+    let (c, u, v) =
+        (numbers::<f64>(c, "c", "float64")?, numbers::<f64>(u, "u", "float64")?, numbers::<f64>(v, "v", "float64")?);
     let out = py.detach(|| patch::values(&c, n, &u, &v, a, b)).map_err(bad_shape)?;
     floats_out(py, &out)
 }
@@ -152,7 +157,13 @@ pub(crate) fn patch_taylor_steps<'py>(
 /// `patch::derivatives`: an expansion's value (less its constant term) and derivatives up to the second at the
 /// offset `(d0, d1)`, as 27 numbers: `[i][j][k]` for `d^(i + j) / du^i dv^j`'s coordinate k.
 #[pyfunction]
-pub(crate) fn patch_derivatives<'py>(py: Python<'py>, e: &Bound<'py, PyAny>, n: usize, d0: f64, d1: f64) -> PyResult<Bound<'py, PyByteArray>> {
+pub(crate) fn patch_derivatives<'py>(
+    py: Python<'py>,
+    e: &Bound<'py, PyAny>,
+    n: usize,
+    d0: f64,
+    d1: f64,
+) -> PyResult<Bound<'py, PyByteArray>> {
     let e = numbers::<f64>(e, "e", "float64")?;
     let at = patch::derivatives(&e, n, [d0, d1]).map_err(bad_shape)?;
     let flat: Vec<f64> = at.iter().flatten().flatten().copied().collect();
@@ -161,7 +172,14 @@ pub(crate) fn patch_derivatives<'py>(py: Python<'py>, e: &Bound<'py, PyAny>, n: 
 
 /// `patch::evaluate`: an expansion at the offset `(d0, d1)` (less its constant term), or its derivative.
 #[pyfunction]
-pub(crate) fn patch_evaluate(e: &Bound<'_, PyAny>, n: usize, d0: f64, d1: f64, du: usize, dv: usize) -> PyResult<(f64, f64, f64)> {
+pub(crate) fn patch_evaluate(
+    e: &Bound<'_, PyAny>,
+    n: usize,
+    d0: f64,
+    d1: f64,
+    du: usize,
+    dv: usize,
+) -> PyResult<(f64, f64, f64)> {
     let e = numbers::<f64>(e, "e", "float64")?;
     let at = patch::evaluate(&e, n, [d0, d1], du, dv).map_err(bad_shape)?;
     Ok((at[0], at[1], at[2]))
@@ -169,7 +187,13 @@ pub(crate) fn patch_evaluate(e: &Bound<'_, PyAny>, n: usize, d0: f64, d1: f64, d
 
 /// `patch::newton`: the offset nearest `r` on an expansion's whole patch, from `(d0, d1)`.
 #[pyfunction]
-pub(crate) fn patch_newton(e: &Bound<'_, PyAny>, n: usize, r: &Bound<'_, PyAny>, d0: f64, d1: f64) -> PyResult<(f64, f64)> {
+pub(crate) fn patch_newton(
+    e: &Bound<'_, PyAny>,
+    n: usize,
+    r: &Bound<'_, PyAny>,
+    d0: f64,
+    d1: f64,
+) -> PyResult<(f64, f64)> {
     let e = numbers::<f64>(e, "e", "float64")?;
     let d = patch::newton(&e, n, floats::<3>(r, "r")?, [d0, d1]).map_err(bad_shape)?;
     Ok((d[0], d[1]))
@@ -190,8 +214,17 @@ pub(crate) fn patch_side_newton(
     t: f64,
 ) -> PyResult<f64> {
     let e = numbers::<f64>(e, "e", "float64")?;
-    patch::side_newton(&e, n, floats::<3>(r, "r")?, floats::<2>(origin, "origin")?, floats::<2>(direction, "direction")?, low, high, t)
-        .map_err(bad_shape)
+    patch::side_newton(
+        &e,
+        n,
+        floats::<3>(r, "r")?,
+        floats::<2>(origin, "origin")?,
+        floats::<2>(direction, "direction")?,
+        low,
+        high,
+        t,
+    )
+    .map_err(bad_shape)
 }
 
 // A level's tiles (surface_substitution.Level's arrays): face int64, kind and rot int8, mirror as bytes (0 or 1),

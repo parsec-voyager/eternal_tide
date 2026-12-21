@@ -171,14 +171,32 @@ fn round_even(x: f64) -> f64 {
 
 impl World {
     pub fn new(n: IBig, rho: f64, face: usize, u: IBig, v: IBig) -> World {
-        World { n, rho, face, u, v, anchor: OnceLock::new(), float_anchor: OnceLock::new(), offsets: Mutex::new(Map::default()) }
+        World {
+            n,
+            rho,
+            face,
+            u,
+            v,
+            anchor: OnceLock::new(),
+            float_anchor: OnceLock::new(),
+            offsets: Mutex::new(Map::default()),
+        }
     }
 
     /// The same world, its anchor's exact point with it if it's been worked out (the walks' offsets not)
     pub fn copied(&self) -> World {
         let anchor = self.anchor.get().cloned().map(OnceLock::from).unwrap_or_default();
         let float_anchor = self.float_anchor.get().copied().map(OnceLock::from).unwrap_or_default();
-        World { n: self.n.clone(), rho: self.rho, face: self.face, u: self.u.clone(), v: self.v.clone(), anchor, float_anchor, offsets: Mutex::new(Map::default()) }
+        World {
+            n: self.n.clone(),
+            rho: self.rho,
+            face: self.face,
+            u: self.u.clone(),
+            v: self.v.clone(),
+            anchor,
+            float_anchor,
+            offsets: Mutex::new(Map::default()),
+        }
     }
 
     /// A world from its text (the add-on's World.text(), what a map and every record keep: its levels n, then its
@@ -228,7 +246,11 @@ impl World {
     /// several; under 0 coarser; 0 the same world), on faces that split k x k a level. A world's place in this one
     /// is then its place in `was` times k to that, as is its scale (see [`Places`]).
     pub fn loops_from(&self, was: &World, k: i64) -> Option<i32> {
-        loops_between(&(was.face, was.n.clone(), was.u.clone(), was.v.clone()), &(self.face, self.n.clone(), self.u.clone(), self.v.clone()), k)
+        loops_between(
+            &(was.face, was.n.clone(), was.u.clone(), was.v.clone()),
+            &(self.face, self.n.clone(), self.u.clone(), self.v.clone()),
+            k,
+        )
     }
 
     /// Where another world's map is in this one's (the add-on's surface.transform()): its origin, the other world's
@@ -273,7 +295,10 @@ impl World {
                     let shared = IBig::from((&d).gcd(&den));
                     d / shared * den
                 });
-                ExactPoint { x: point.iter().map(|x| x.numerator() * (&d / IBig::from(x.denominator().clone()))).collect(), d }
+                ExactPoint {
+                    x: point.iter().map(|x| x.numerator() * (&d / IBig::from(x.denominator().clone()))).collect(),
+                    d,
+                }
             }
         })
     }
@@ -315,7 +340,9 @@ impl World {
     /// lowest terms it's one key a point, its numbers smaller to work it out with, the same point rounded the same.
     pub(crate) fn offset_at(&self, chart: &Chart, f: usize, i: &IBig, j: &IBig, m: &IBig) -> Result<V3, Stop> {
         // (from the size, never 0: dashu has no divisor of two zeros, and a corner of the face is 0 one way or both)
-        let shared = IBig::from([i, j].into_iter().filter(|x| !x.is_zero()).fold(m.unsigned_abs(), |g, x| g.gcd(&x.unsigned_abs())));
+        let shared = IBig::from(
+            [i, j].into_iter().filter(|x| !x.is_zero()).fold(m.unsigned_abs(), |g, x| g.gcd(&x.unsigned_abs())),
+        );
         let lowest;
         let (i, j, m) = if shared > IBig::ONE {
             lowest = (i / &shared, j / &shared, m / &shared);
@@ -675,7 +702,8 @@ pub fn below(
             let square = (x[0] - r[0]).powi(2) + (x[1] - r[1]).powi(2) + (x[2] - r[2]).powi(2);
             Ok(Looked { square, face: g, base: (i.clone(), j.clone()), d: found.d, base_offset: offset, place: x })
         };
-        let far = |at: &Looked| deep && !(at.d[0].abs().max(at.d[1].abs()) <= REBASE_CELLS && norm(at.place) <= REBASE_UNITS);
+        let far =
+            |at: &Looked| deep && !(at.d[0].abs().max(at.d[1].abs()) <= REBASE_CELLS && norm(at.place) <= REBASE_UNITS);
         // A look found from far off made again from the level's point nearest its foot, in its face
         let settled = |mut at: Looked| -> Result<Looked, Stop> {
             for _pass in 0..REBASE_PASSES {
@@ -706,7 +734,8 @@ pub fn below(
             let count = int_float(n);
             let (fu, fv) = (quotient(&at.base.0, n) + at.d[0] / count, quotient(&at.base.1, n) + at.d[1] / count);
             let (ru, rv) = (if fu < 0.5 { 0.0 } else { 1.0 }, if fv < 0.5 { 0.0 } else { 1.0 });
-            let (cu, cv) = (if ru == 0.0 { IBig::ZERO } else { n.clone() }, if rv == 0.0 { IBig::ZERO } else { n.clone() });
+            let (cu, cv) =
+                (if ru == 0.0 { IBig::ZERO } else { n.clone() }, if rv == 0.0 { IBig::ZERO } else { n.clone() });
             let corner = !(mesh.sides(at.face) == 3 && ru == 1.0 && rv == 1.0);
             let on_corner = corner
                 && at.base.0.clone() + IBig::from(round_even(at.d[0]) as i64) == cu
@@ -735,7 +764,10 @@ pub fn below(
                     }
                     let Some((gi, gj)) = mesh.param_in(&key, n, g) else { continue };
                     let offset = world.offset(chart, g, &gi, &gj)?;
-                    let apart = ((offset[0] - vertex[0]).powi(2) + (offset[1] - vertex[1]).powi(2) + (offset[2] - vertex[2]).powi(2)).sqrt();
+                    let apart = ((offset[0] - vertex[0]).powi(2)
+                        + (offset[1] - vertex[1]).powi(2)
+                        + (offset[2] - vertex[2]).powi(2))
+                    .sqrt();
                     if !(apart <= 1e-3 + 1e-9 * norm(vertex)) {
                         continue;
                     }
@@ -784,7 +816,8 @@ mod tests {
     fn a_shaded_cell_has_the_surfaces_own_normal_at_each_corner() {
         // A flat unit square and a bent one beside it (its far side lifted): the flat one's corners all have its plane's
         // normal, the bent one's turn with it, every one a unit, as many as the polygons' corners
-        let positions = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [2.0, 0.0, 0.3], [0.0, 1.0, 0.0], [1.0, 1.0, 0.0], [2.0, 1.0, 0.3]];
+        let positions =
+            [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [2.0, 0.0, 0.3], [0.0, 1.0, 0.0], [1.0, 1.0, 0.0], [2.0, 1.0, 0.3]];
         let faces = vec![vec![0, 1, 4, 3], vec![1, 2, 5, 4]];
         let flat = crate::chart::Bilinear::new(&positions, &faces).unwrap();
         let chart = Chart::Flat(&flat);
@@ -792,7 +825,10 @@ mod tests {
         for f in 0..2 {
             let (cells, normals) = world.face_about_shaded(&chart, f, 4, [0.0, 0.0, 0.0], 40.0, 2).unwrap();
             assert!(!cells.is_empty());
-            assert_eq!(cells.iter().map(Vec::len).collect::<Vec<_>>(), normals.iter().map(Vec::len).collect::<Vec<_>>());
+            assert_eq!(
+                cells.iter().map(Vec::len).collect::<Vec<_>>(),
+                normals.iter().map(Vec::len).collect::<Vec<_>>()
+            );
             for n in normals.iter().flatten() {
                 assert!((n[0] * n[0] + n[1] * n[1] + n[2] * n[2] - 1.0).abs() < 1e-9, "{n:?}");
                 if f == 0 {
@@ -807,7 +843,8 @@ mod tests {
     #[test]
     fn a_worlds_place_kept_through_a_loop_is_the_one_worked_out_again() {
         // Two unit squares side by side; today's world a point of the first, others here and there at other levels
-        let positions = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [2.0, 0.0, 0.3], [0.0, 1.0, 0.0], [1.0, 1.0, 0.0], [2.0, 1.0, 0.3]];
+        let positions =
+            [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [2.0, 0.0, 0.3], [0.0, 1.0, 0.0], [1.0, 1.0, 0.0], [2.0, 1.0, 0.3]];
         let faces = vec![vec![0, 1, 4, 3], vec![1, 2, 5, 4]];
         let flat = crate::chart::Bilinear::new(&positions, &faces).unwrap();
         let mesh = Mesh::new(faces, flat.sigma_lo.clone(), flat.sigma_hi.clone(), vec![0.0; 2]).unwrap();
@@ -818,7 +855,15 @@ mod tests {
         // (a dive's loop, a second, a climb's back up two, another anchor (a recenter), a loop whose anchor moved a
         // cell, and back by another; each today's earlier ones asked for too: through a loop the same to the bit, else
         // to a rounding)
-        let todays = ["10 2 0 12c 205", "11 2 0 258 40a", "12 2 0 4b0 814", "10 2 0 12c 205", "10 2 0 12b 207", "11 2 0 257 40f", "10 2 0 12b 207"];
+        let todays = [
+            "10 2 0 12c 205",
+            "11 2 0 258 40a",
+            "12 2 0 4b0 814",
+            "10 2 0 12c 205",
+            "10 2 0 12b 207",
+            "11 2 0 257 40f",
+            "10 2 0 12b 207",
+        ];
         let exact = [true, true, true, true, false, false, false];
         for (step, here) in todays.into_iter().enumerate() {
             let world = today(here);
@@ -827,16 +872,45 @@ mod tests {
                 let again = Places::default().place(&mesh, &chart, 2, here, &world, other).unwrap();
                 let size = again.0.iter().fold(again.1, |m, x| m.max(x.abs()));
                 let same = if exact[step] {
-                    (0..3).all(|c| found.0[c].to_bits() == again.0[c].to_bits()) && found.1.to_bits() == again.1.to_bits()
+                    (0..3).all(|c| found.0[c].to_bits() == again.0[c].to_bits())
+                        && found.1.to_bits() == again.1.to_bits()
                 } else {
                     (0..3).all(|c| (found.0[c] - again.0[c]).abs() <= 1e-12 * size) && found.1 == again.1
                 };
                 assert!(same, "step {step}, {other} in {here}: kept {found:?}, worked out {again:?}");
             }
         }
-        assert_eq!(loops_between(&(0, IBig::from(1024), IBig::from(300), IBig::from(517)), &(0, IBig::from(4096), IBig::from(1200), IBig::from(2068)), 2), Some(2));
-        assert_eq!(loops_between(&(0, IBig::from(4096), IBig::from(1200), IBig::from(2068)), &(0, IBig::from(1024), IBig::from(300), IBig::from(517)), 2), Some(-2));
-        assert_eq!(loops_between(&(0, IBig::from(1024), IBig::from(300), IBig::from(517)), &(0, IBig::from(2048), IBig::from(601), IBig::from(1034)), 2), None);
-        assert_eq!(loops_between(&(0, IBig::from(1024), IBig::from(300), IBig::from(517)), &(1, IBig::from(2048), IBig::from(600), IBig::from(1034)), 2), None);
+        assert_eq!(
+            loops_between(
+                &(0, IBig::from(1024), IBig::from(300), IBig::from(517)),
+                &(0, IBig::from(4096), IBig::from(1200), IBig::from(2068)),
+                2
+            ),
+            Some(2)
+        );
+        assert_eq!(
+            loops_between(
+                &(0, IBig::from(4096), IBig::from(1200), IBig::from(2068)),
+                &(0, IBig::from(1024), IBig::from(300), IBig::from(517)),
+                2
+            ),
+            Some(-2)
+        );
+        assert_eq!(
+            loops_between(
+                &(0, IBig::from(1024), IBig::from(300), IBig::from(517)),
+                &(0, IBig::from(2048), IBig::from(601), IBig::from(1034)),
+                2
+            ),
+            None
+        );
+        assert_eq!(
+            loops_between(
+                &(0, IBig::from(1024), IBig::from(300), IBig::from(517)),
+                &(1, IBig::from(2048), IBig::from(600), IBig::from(1034)),
+                2
+            ),
+            None
+        );
     }
 }

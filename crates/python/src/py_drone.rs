@@ -117,7 +117,8 @@ impl PyDrone {
         }
         let flight = flight_of(scene)?;
         let mut around = PySurroundings::new(surroundings);
-        let flown = self.0.frame(flight, &flight.features, &axes, &|name: &str| keys.get(name).copied(), dt, &mut around);
+        let flown =
+            self.0.frame(flight, &flight.features, &axes, &|name: &str| keys.get(name).copied(), dt, &mut around);
         around.raise()?;
         Ok((flown.steps, flown.distance))
     }

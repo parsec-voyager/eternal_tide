@@ -166,7 +166,8 @@ impl TileMesh {
             let up = if length(up) > 0.0 { up } else { [0.0, 0.0, 1.0] };
             let (e1, e2) = across(up);
             let frame = [e1, e2, up];
-            let (mut low, mut high) = (Vec::with_capacity(self.triangles.len()), Vec::with_capacity(self.triangles.len()));
+            let (mut low, mut high) =
+                (Vec::with_capacity(self.triangles.len()), Vec::with_capacity(self.triangles.len()));
             let (mut whole_low, mut whole_high) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
             for t in 0..self.triangles.len() {
                 let (mut least, mut most) = ([f32::INFINITY; 3], [f32::NEG_INFINITY; 3]);
@@ -220,13 +221,21 @@ impl TileMesh {
         let at = [o2[0] + t_mid * d2[0], o2[1] + t_mid * d2[1]];
         let pad = if steep { (depth / d2[2]).abs() * d2[0].hypot(d2[1]) } else { f64::INFINITY } + 1e-3;
         // Not over the tile at all (a neighbor's box often reaches the line)
-        if at[0] + pad < whole_low[0] || at[0] - pad > whole_high[0] || at[1] + pad < whole_low[1] || at[1] - pad > whole_high[1] {
+        if at[0] + pad < whole_low[0]
+            || at[0] - pad > whole_high[0]
+            || at[1] + pad < whole_low[1]
+            || at[1] - pad > whole_high[1]
+        {
             return (None, None);
         }
         let (mut ahead, mut behind): (Option<(f64, usize)>, Option<(f64, usize)>) = (None, None);
         for t in 0..self.triangles.len() {
             let (low, high) = (boxes.low[t], boxes.high[t]);
-            if (low[0] as f64) > at[0] + pad || (high[0] as f64) < at[0] - pad || (low[1] as f64) > at[1] + pad || (high[1] as f64) < at[1] - pad {
+            if (low[0] as f64) > at[0] + pad
+                || (high[0] as f64) < at[0] - pad
+                || (low[1] as f64) > at[1] + pad
+                || (high[1] as f64) < at[1] - pad
+            {
                 continue;
             }
             let [a, b, c] = self.corners(t);
@@ -257,7 +266,8 @@ impl TileMesh {
         let boxes = self.boxes();
         let (o2, d2) = (to_frame(&boxes.frame, origin), to_frame(&boxes.frame, direction));
         let end = [o2[0] + reach * d2[0], o2[1] + reach * d2[1], o2[2] + reach * d2[2]];
-        let (low, high): (V3, V3) = (std::array::from_fn(|k| o2[k].min(end[k])), std::array::from_fn(|k| o2[k].max(end[k])));
+        let (low, high): (V3, V3) =
+            (std::array::from_fn(|k| o2[k].min(end[k])), std::array::from_fn(|k| o2[k].max(end[k])));
         let (whole_low, whole_high) = boxes.whole;
         if (0..3).any(|k| high[k] < whole_low[k] || low[k] > whole_high[k]) {
             return None;
@@ -370,6 +380,8 @@ mod tests {
         let axes = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
         assert!(line_meets_box([0.5, 0.5, 10.0], [0.0, 0.0, -1.0], [0.0; 3], &axes, [1.0, 1.0, 1.0]));
         assert!(!line_meets_box([1.5, 0.5, 10.0], [0.0, 0.0, -1.0], [0.0; 3], &axes, [1.0, 1.0, 1.0]));
-        assert!((outside_box([3.0, 0.0, 5.0], [0.0; 3], &axes, [1.0, 1.0, 1.0]) - (4.0f64 + 16.0).sqrt()).abs() < 1e-12);
+        assert!(
+            (outside_box([3.0, 0.0, 5.0], [0.0; 3], &axes, [1.0, 1.0, 1.0]) - (4.0f64 + 16.0).sqrt()).abs() < 1e-12
+        );
     }
 }

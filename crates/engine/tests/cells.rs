@@ -11,7 +11,14 @@ use eternal_return_engine::mesh::Mesh;
 
 fn cube() -> (Vec<V3>, Vec<Vec<usize>>) {
     let positions = (0..8).map(|v| [(v & 1) as f64, ((v >> 1) & 1) as f64, ((v >> 2) & 1) as f64]).collect();
-    let faces = vec![vec![0, 2, 3, 1], vec![4, 5, 7, 6], vec![0, 1, 5, 4], vec![2, 6, 7, 3], vec![0, 4, 6, 2], vec![1, 3, 7, 5]];
+    let faces = vec![
+        vec![0, 2, 3, 1],
+        vec![4, 5, 7, 6],
+        vec![0, 1, 5, 4],
+        vec![2, 6, 7, 3],
+        vec![0, 4, 6, 2],
+        vec![1, 3, 7, 5],
+    ];
     (positions, faces)
 }
 
@@ -23,7 +30,15 @@ fn point(positions: &[V3], face: &[usize], u: f64, v: f64) -> V3 {
 
 /// Every cell of every face (M across) whose middle is within its radius of the window round center (map units:
 /// the mesh's from the anchor's point, times N), as (face, I, J)
-fn brute_force(positions: &[V3], faces: &[Vec<usize>], m: usize, n: f64, anchor: V3, center: V3, window: f64) -> Vec<(i64, i64, i64)> {
+fn brute_force(
+    positions: &[V3],
+    faces: &[Vec<usize>],
+    m: usize,
+    n: f64,
+    anchor: V3,
+    center: V3,
+    window: f64,
+) -> Vec<(i64, i64, i64)> {
     let mut out = Vec::new();
     for (f, face) in faces.iter().enumerate() {
         for x in 0..m {
@@ -34,7 +49,10 @@ fn brute_force(positions: &[V3], faces: &[Vec<usize>], m: usize, n: f64, anchor:
                 });
                 let middle = [0, 1, 2].map(|k| corners.iter().map(|c| c[k]).sum::<f64>() / 4.0);
                 let length = |p: V3| (p[0] * p[0] + p[1] * p[1] + p[2] * p[2]).sqrt();
-                let radius = corners.iter().map(|c| length([c[0] - middle[0], c[1] - middle[1], c[2] - middle[2]])).fold(0.0, f64::max);
+                let radius = corners
+                    .iter()
+                    .map(|c| length([c[0] - middle[0], c[1] - middle[1], c[2] - middle[2]]))
+                    .fold(0.0, f64::max);
                 // (A hair of slack either way: the walk's places come from the chart's steps, not these)
                 if length(middle) - radius <= window + 1e-9 {
                     out.push((f as i64, x as i64, y as i64));

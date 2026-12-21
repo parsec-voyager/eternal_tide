@@ -20,7 +20,7 @@
 //! Slow next to floats (a point takes hundreds of long multiplications), so it's only for a few points: a placer
 //! keeps the directions it has worked out by point.
 
-use crate::numbers::{integer_ratio, int_float, quotient};
+use crate::numbers::{int_float, integer_ratio, quotient};
 use crate::sphere_chart::{self as chart, Complex};
 use dashu::base::{BitTest, DivRem, SquareRootRem, UnsignedAbs};
 use dashu::integer::{IBig, UBig};
@@ -104,9 +104,11 @@ impl Decimal {
     /// 10). Not a number for an infinity or a NaN.
     pub fn of_float(x: f64) -> Decimal {
         match integer_ratio(x) {
-            Some((numerator, twos)) => {
-                Decimal { digits: numerator * IBig::from(UBig::from(5u8).pow(twos)), exponent: -(twos as i64), nan: false }
-            }
+            Some((numerator, twos)) => Decimal {
+                digits: numerator * IBig::from(UBig::from(5u8).pow(twos)),
+                exponent: -(twos as i64),
+                nan: false,
+            },
             None => Decimal::NAN,
         }
     }
@@ -129,7 +131,15 @@ impl Decimal {
         if self.nan || other.nan {
             return None;
         }
-        let sign = |x: &Decimal| if x.digits.is_zero() { 0 } else if is_negative(&x.digits) { -1 } else { 1 };
+        let sign = |x: &Decimal| {
+            if x.digits.is_zero() {
+                0
+            } else if is_negative(&x.digits) {
+                -1
+            } else {
+                1
+            }
+        };
         let (mine, theirs) = (sign(self), sign(other));
         if mine != theirs || mine == 0 {
             return Some(mine.cmp(&theirs));

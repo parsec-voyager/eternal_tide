@@ -8,10 +8,10 @@ use std::collections::{BTreeSet, VecDeque};
 
 use dashu::integer::IBig;
 
+use crate::bars;
 use crate::below::World;
 use crate::chart::{Chart, V3};
 use crate::mesh::Mesh;
-use crate::bars;
 use crate::numbers::quotient;
 use crate::smooth::Stop;
 use crate::tiling::split_near_flat;
@@ -105,7 +105,11 @@ pub fn cells(mesh: &Mesh, chart: &Chart, world: &World, ask: &Ask) -> Result<Cel
         if k == 4 {
             for x in 0..rows - 1 {
                 for y in 0..width - 1 {
-                    found.push((SQUARE, [x * width + y, (x + 1) * width + y, (x + 1) * width + y + 1, x * width + y + 1], 4));
+                    found.push((
+                        SQUARE,
+                        [x * width + y, (x + 1) * width + y, (x + 1) * width + y + 1, x * width + y + 1],
+                        4,
+                    ));
                 }
             }
         } else {
@@ -243,7 +247,8 @@ pub fn floor(mesh: &Mesh, chart: &Chart, world: &World, ask: &Ask, floor: &Floor
     let mut coef = found.coef;
     // Each face's root as the walk placed it, those of faces with cells, in the walk's order
     let with_cells: BTreeSet<i64> = found.face.iter().copied().collect();
-    let mut roots: Vec<Root> = found.roots.into_iter().filter(|root| with_cells.contains(&(root.face as i64))).collect();
+    let mut roots: Vec<Root> =
+        found.roots.into_iter().filter(|root| with_cells.contains(&(root.face as i64))).collect();
     let far = |c: &[i64; 2]| c[0].abs().max(c[1].abs());
     if floor.coarse && coef.iter().map(far).max().is_some_and(|most| most > floor.coarse_coef) {
         for root in roots.iter_mut() {
@@ -285,7 +290,8 @@ pub fn floor(mesh: &Mesh, chart: &Chart, world: &World, ask: &Ask, floor: &Floor
     let (mut sigma, mut sigma_hi, mut twist) = (Vec::with_capacity(n), Vec::with_capacity(n), Vec::with_capacity(n));
     for &f in &found.face {
         let f = f as usize;
-        let (p, u, v) = placed[f].ok_or_else(|| Stop::Bad(format!("cells on face {f}, which the walk gave no root")))?;
+        let (p, u, v) =
+            placed[f].ok_or_else(|| Stop::Bad(format!("cells on face {f}, which the walk gave no root")))?;
         place.extend_from_slice(&p);
         ur.push(u);
         vr.push(v);
@@ -297,8 +303,20 @@ pub fn floor(mesh: &Mesh, chart: &Chart, world: &World, ask: &Ask, floor: &Floor
     let rel: Vec<f64> = coef.iter().flat_map(|c| [c[0] as f64, c[1] as f64]).collect();
     let (rot, mirror, ev_x, ev_y) = (vec![0i64; n], vec![0u8; n], vec![0.0; n], vec![1.0; n]);
     let tiles = bars::Tiles {
-        face: &found.face, kind: &kind, rot: &rot, mirror: &mirror, rel: &rel, place: &place, ur: &ur, vr: &vr, ev_x: &ev_x,
-        ev_y: &ev_y, sigma: &sigma, sigma_hi: &sigma_hi, twist: &twist, sides: None,
+        face: &found.face,
+        kind: &kind,
+        rot: &rot,
+        mirror: &mirror,
+        rel: &rel,
+        place: &place,
+        ur: &ur,
+        vr: &vr,
+        ev_x: &ev_x,
+        ev_y: &ev_y,
+        sigma: &sigma,
+        sigma_hi: &sigma_hi,
+        twist: &twist,
+        sides: None,
     };
     let ask = BarsAsk {
         tables: floor.tables,
@@ -339,12 +357,25 @@ pub fn bars_floor(chart: &Chart, tiles: &bars::Tiles, ask: &BarsAsk) -> Result<F
     let (corners, sizes, codes) = if plain.sizes.is_empty() {
         (plain.corners, plain.sizes, plain.codes)
     } else {
-        let (corners, sizes, rows) = split_near_flat(&plain.corners, &plain.sizes, 3, ask.split_middle, ask.split_tile, ask.split_ratio)
-            .map_err(|error| Stop::Bad(error.0))?;
+        let (corners, sizes, rows) =
+            split_near_flat(&plain.corners, &plain.sizes, 3, ask.split_middle, ask.split_tile, ask.split_ratio)
+                .map_err(|error| Stop::Bad(error.0))?;
         let codes = rows.iter().map(|&r| plain.codes[r as usize]).collect();
         (corners, sizes, codes)
     };
     let c = ask.view.center;
-    let corners = corners.chunks_exact(3).flat_map(|p| [(p[0] - c[0]) as f32, (p[1] - c[1]) as f32, (p[2] - c[2]) as f32]).collect();
-    Ok(Floor { corners, sizes, codes, lift: plain.lift, split: plain.split, cover: plain.cover, bends, left: plain.left })
+    let corners = corners
+        .chunks_exact(3)
+        .flat_map(|p| [(p[0] - c[0]) as f32, (p[1] - c[1]) as f32, (p[2] - c[2]) as f32])
+        .collect();
+    Ok(Floor {
+        corners,
+        sizes,
+        codes,
+        lift: plain.lift,
+        split: plain.split,
+        cover: plain.cover,
+        bends,
+        left: plain.left,
+    })
 }

@@ -60,8 +60,10 @@ fn asks_recorded_in_flight_come_out_as_the_add_on_answered_them() {
         let (face, rel, rot, mirror, kind) =
             (ints(&case["face"]), floats(&case["rel"]), ints(&case["rot"]), ints(&case["mirror"]), ints(&case["kind"]));
         let tiles = Tiles { face: &face, rel: &rel, rot: &rot, mirror: &mirror, kind: &kind };
-        let (orient, middles, radii, kinds) = (floats(&case["orient"]), floats(&case["middles"]), floats(&case["radii"]), ints(&case["kinds"]));
-        let rule = Rule { orient: &orient, middles: &middles, radii: &radii, kinds: &kinds, reach: float(&case["reach"]) };
+        let (orient, middles, radii, kinds) =
+            (floats(&case["orient"]), floats(&case["middles"]), floats(&case["radii"]), ints(&case["kinds"]));
+        let rule =
+            Rule { orient: &orient, middles: &middles, radii: &radii, kinds: &kinds, reach: float(&case["reach"]) };
         let bars: BTreeMap<i64, Bars> = case["bars"]
             .as_array()
             .unwrap()
@@ -78,16 +80,40 @@ fn asks_recorded_in_flight_come_out_as_the_add_on_answered_them() {
             })
             .collect();
         let here = floats(&case["here"]);
-        let (found, clearance) = bar(&tiles, case["f"].as_i64().unwrap(), [here[0], here[1]], float(&case["per"]), float(&case["clearance"]), &rule, &bars);
+        let (found, clearance) = bar(
+            &tiles,
+            case["f"].as_i64().unwrap(),
+            [here[0], here[1]],
+            float(&case["per"]),
+            float(&case["clearance"]),
+            &rule,
+            &bars,
+        );
         assert_eq!(found, case["found"].as_bool(), "case {number}: the bar");
         in_bar += found.is_some() as usize;
         // To within 4 in the last place: recorded on macOS, whose hypot may be a last bit off other platforms', which a
         // division and a multiplication after it can make 2
         let want = float(&case["out_clearance"]);
-        assert!(clearance == want || (clearance.to_bits() as i64 - want.to_bits() as i64).abs() <= 4, "case {number}: clearance {clearance:e} against {want:e}");
+        assert!(
+            clearance == want || (clearance.to_bits() as i64 - want.to_bits() as i64).abs() <= 4,
+            "case {number}: clearance {clearance:e} against {want:e}"
+        );
         // And from an index of the tiles: the same, to the bit
         let index = Index::new(&rule);
-        assert_eq!(bar_indexed(&index, &tiles, case["f"].as_i64().unwrap(), [here[0], here[1]], float(&case["per"]), float(&case["clearance"]), &rule, &bars), (found, clearance), "case {number}: indexed");
+        assert_eq!(
+            bar_indexed(
+                &index,
+                &tiles,
+                case["f"].as_i64().unwrap(),
+                [here[0], here[1]],
+                float(&case["per"]),
+                float(&case["clearance"]),
+                &rule,
+                &bars
+            ),
+            (found, clearance),
+            "case {number}: indexed"
+        );
     }
     assert!(in_bar > 0, "some recorded asks are in a bar");
 }
@@ -115,7 +141,8 @@ fn an_index_finds_what_a_look_at_every_tile_finds() {
             [c, -s, s, c, c, s, s, -c]
         })
         .collect();
-    let rule = Rule { orient: &orient, middles: &[0.3, 0.1, -0.2, 0.4], radii: &[1.5, 1.0], kinds: &[0, 1], reach: 3.5 };
+    let rule =
+        Rule { orient: &orient, middles: &[0.3, 0.1, -0.2, 0.4], radii: &[1.5, 1.0], kinds: &[0, 1], reach: 3.5 };
     let bars = squares_of_two_kinds();
     let index = Index::new(&rule);
     let mut found = 0;
@@ -129,20 +156,29 @@ fn an_index_finds_what_a_look_at_every_tile_finds() {
     assert!(found > 0, "some points are in a bar");
     // A face whose tiles are in two clumps far apart (squares widened till there are few enough), asked near both
     let far_face: Vec<i64> = vec![7; n];
-    let far_rel: Vec<f64> = (0..n).flat_map(|t| {
-        let away = if t % 2 == 0 { 0.0 } else { 3e6 };
-        [rel[2 * t] + away, rel[2 * t + 1] - away]
-    }).collect();
+    let far_rel: Vec<f64> = (0..n)
+        .flat_map(|t| {
+            let away = if t % 2 == 0 { 0.0 } else { 3e6 };
+            [rel[2 * t] + away, rel[2 * t + 1] - away]
+        })
+        .collect();
     let spread = Tiles { face: &far_face, rel: &far_rel, rot: &rot, mirror: &mirror, kind: &kind };
     let spread_index = Index::new(&rule);
     for _ in 0..500 {
         let away = if next() < 0.5 { 0.0 } else { 3e6 };
         let here = [next() * 220.0 - 110.0 + away, next() * 220.0 - 110.0 - away];
-        assert_eq!(bar_indexed(&spread_index, &spread, 7, here, 2.0, 50.0, &rule, &bars), bar(&spread, 7, here, 2.0, 50.0, &rule, &bars), "spread at {here:?}");
+        assert_eq!(
+            bar_indexed(&spread_index, &spread, 7, here, 2.0, 50.0, &rule, &bars),
+            bar(&spread, 7, here, 2.0, 50.0, &rule, &bars),
+            "spread at {here:?}"
+        );
     }
     // Points past a whole number's range: every tile on the face looked at, the same answer
     for here in [[1e300, 0.0], [f64::INFINITY, 1.0], [f64::NAN, 0.0]] {
-        assert_eq!(bar_indexed(&index, &tiles, 1, here, 2.0, 50.0, &rule, &bars).0, bar(&tiles, 1, here, 2.0, 50.0, &rule, &bars).0);
+        assert_eq!(
+            bar_indexed(&index, &tiles, 1, here, 2.0, 50.0, &rule, &bars).0,
+            bar(&tiles, 1, here, 2.0, 50.0, &rule, &bars).0
+        );
     }
 }
 
@@ -162,7 +198,9 @@ fn a_cells_maps_piece_and_its_clearance() {
     // of 2), rho and sigma 1: level 0's cell the face, 4 units across
     let mut motif = CellMotif::default();
     let square = vec![0.25, 0.25, 0.75, 0.25, 0.75, 0.75, 0.25, 0.75];
-    motif.bars.insert(0, Bars { polygons: square, reversed: Vec::new(), width: 4, counts: vec![4], edges: vec![false] });
+    motif
+        .bars
+        .insert(0, Bars { polygons: square, reversed: Vec::new(), width: 4, counts: vec![4], edges: vec![false] });
     motif.paints.insert(0, vec![3]);
     let (n, one) = (IBig::from(4), IBig::from(1));
     // The middle of cell (1, 1): in the piece, a quarter of a cell (1 unit at level 2) from its edges; the face's

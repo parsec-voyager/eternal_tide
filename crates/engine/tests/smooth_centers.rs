@@ -38,12 +38,22 @@ fn as_float(x: &RBig) -> f64 {
 fn world_of(map: &SubMap, case: &Value) -> World {
     let world = &case["world"];
     let n = world["n"].as_i64().unwrap();
-    let ticked = below::World::new(IBig::ONE << n as usize, float(&world["rho"]), world["face"].as_u64().unwrap() as usize, big(&world["U"]), big(&world["V"]));
+    let ticked = below::World::new(
+        IBig::ONE << n as usize,
+        float(&world["rho"]),
+        world["face"].as_u64().unwrap() as usize,
+        big(&world["U"]),
+        big(&world["V"]),
+    );
     let found = map.asked(|| World::of(&ticked, &map.chart(), n)).unwrap();
     let d = RBig::from(big(&world["anchor"][1]));
     for k in 0..3 {
         let wanted = RBig::from(big(&world["anchor"][0][k])) / &d;
-        assert_eq!(RBig::from(found.anchor.x[k].clone()) / RBig::from(found.anchor.d.clone()), wanted, "the anchor's coordinate {k}");
+        assert_eq!(
+            RBig::from(found.anchor.x[k].clone()) / RBig::from(found.anchor.d.clone()),
+            wanted,
+            "the anchor's coordinate {k}"
+        );
     }
     assert_eq!((found.n, found.rho.to_bits()), (n, float(&world["rho"]).to_bits()));
     found
@@ -112,12 +122,22 @@ fn point_below(map: &str, file: &str, least_cases: usize) -> usize {
         let (base, d) = ((big(&case["below"]["base"][0]), big(&case["below"]["base"][1])), floats(&case["below"]["d"]));
         let foot = floats(&case["foot"]);
         let foot = [foot[0], foot[1], foot[2]];
-        let under = Under { face: case["below"]["face"].as_u64().unwrap() as usize, base: (&base.0, &base.1), d: [d[0], d[1]], height: 0.0, foot };
+        let under = Under {
+            face: case["below"]["face"].as_u64().unwrap() as usize,
+            base: (&base.0, &base.1),
+            d: [d[0], d[1]],
+            height: 0.0,
+            foot,
+        };
         let window = float(&case["window"]);
         let found = map.asked(|| centers(&map.mesh, &map.chart(), &map.faces, &world, &under, foot, window)).unwrap();
         let wanted = case["out"].as_array().unwrap();
         // The same faces, placed in the same order (a deep level 0 takes their tiles in it)
-        assert_eq!(found.order, wanted.iter().map(|row| row[0].as_i64().unwrap()).collect::<Vec<i64>>(), "{name}: the faces placed");
+        assert_eq!(
+            found.order,
+            wanted.iter().map(|row| row[0].as_i64().unwrap()).collect::<Vec<i64>>(),
+            "{name}: the faces placed"
+        );
         assert_eq!((found.uv.len(), found.seen.len()), (wanted.len(), wanted.len()), "{name}: how many");
         // Map units a unit of a face's (u, v)
         let unit = world.rho * 2f64.powi(world.n as i32);
@@ -129,7 +149,11 @@ fn point_below(map: &str, file: &str, least_cases: usize) -> usize {
             if at == 0 {
                 // The point's own face: exact, its ideal point too
                 assert_eq!((got_u, got_v), (&u, &v), "{name}: the point below in its own face");
-                assert_eq!((&seen.x, &seen.y), (&sub_map::q5(&row[4]), &sub_map::q5(&row[5])), "{name}: its ideal point");
+                assert_eq!(
+                    (&seen.x, &seen.y),
+                    (&sub_map::q5(&row[4]), &sub_map::q5(&row[5])),
+                    "{name}: its ideal point"
+                );
                 assert_eq!(seen.extra.to_bits(), 0f64.to_bits(), "{name}: nothing left over in its own face");
             } else {
                 let off = (as_float(&(got_u - &u)).abs().max(as_float(&(got_v - &v)).abs()) * unit) / window;
@@ -142,21 +166,35 @@ fn point_below(map: &str, file: &str, least_cases: usize) -> usize {
                 // holds the levels' tiles to the Python's on this map); its place is the Python's to a share of
                 // itself (the worst seen is 2e-5), what is left over to a billionth of the window
                 let far = as_float(&u).abs().max(as_float(&v).abs()) >= SINGULAR;
-                let (allowed, allowed_extra) = if far { (1e-3 * as_float(&u).abs().max(as_float(&v).abs()) * unit / window, 1e-9) } else { (TOLERANCE, TOLERANCE) };
+                let (allowed, allowed_extra) = if far {
+                    (1e-3 * as_float(&u).abs().max(as_float(&v).abs()) * unit / window, 1e-9)
+                } else {
+                    (TOLERANCE, TOLERANCE)
+                };
                 singular += far as usize;
                 if !far {
                     worst_uv = worst_uv.max(off);
                     worst_extra = worst_extra.max(off_extra);
                 }
                 assert!(off <= allowed, "{name}: face {f}'s (u, v) is {off} windows off");
-                assert!(off_extra <= allowed_extra, "{name}: face {f}'s left over is {off_extra} windows off: {} for {extra}", seen.extra);
-                assert_eq!(map.faces.ideal_exact(f as usize, got_u, got_v).unwrap(), (seen.x.clone(), seen.y.clone()), "{name}: face {f}'s ideal point");
+                assert!(
+                    off_extra <= allowed_extra,
+                    "{name}: face {f}'s left over is {off_extra} windows off: {} for {extra}",
+                    seen.extra
+                );
+                assert_eq!(
+                    map.faces.ideal_exact(f as usize, got_u, got_v).unwrap(),
+                    (seen.x.clone(), seen.y.clone()),
+                    "{name}: face {f}'s ideal point"
+                );
                 across += 1;
             }
             placed += 1;
         }
     }
-    println!("{placed} faces placed, {across} across sides, {singular} of them far in their own frames; worst (u, v) {worst_uv:e} windows, worst left over {worst_extra:e} windows");
+    println!(
+        "{placed} faces placed, {across} across sides, {singular} of them far in their own frames; worst (u, v) {worst_uv:e} windows, worst left over {worst_extra:e} windows"
+    );
     across
 }
 

@@ -111,7 +111,10 @@ fn refine(cells: Vec<Cell>, near: f64, ask: &FloorAsk) -> (Vec<Cell>, bool) {
     let mut cells = cells;
     for _ in 0..ask.splits {
         rounds += 1;
-        let split: Vec<bool> = cells.iter().map(|cell| bulging(&cell.corners, mean(&cell.corners), quad_twist(&cell.corners).1, near, ask.flatness)).collect();
+        let split: Vec<bool> = cells
+            .iter()
+            .map(|cell| bulging(&cell.corners, mean(&cell.corners), quad_twist(&cell.corners).1, near, ask.flatness))
+            .collect();
         out.extend(cells.iter().zip(&split).filter(|(_, s)| !**s).map(|(cell, _)| cell.clone()));
         if !split.iter().any(|&s| s) {
             return (out, rounds > 1);
@@ -123,7 +126,12 @@ fn refine(cells: Vec<Cell>, near: f64, ask: &FloorAsk) -> (Vec<Cell>, bool) {
             let [c0, c1, c2, c3] = [cell.corners[0], cell.corners[1], cell.corners[2], cell.corners[3]];
             let (m01, m12, m23, m30) = (half(c0, c1), half(c1, c2), half(c2, c3), half(c3, c0));
             let mid = [0, 1, 2].map(|k| (c0[k] + c1[k] + c2[k] + c3[k]) / 4.0);
-            for (child, corners) in children.iter_mut().zip([[c0, m01, mid, m30], [m01, c1, m12, mid], [mid, m12, c2, m23], [m30, mid, m23, c3]]) {
+            for (child, corners) in children.iter_mut().zip([
+                [c0, m01, mid, m30],
+                [m01, c1, m12, mid],
+                [mid, m12, c2, m23],
+                [m30, mid, m23, c3],
+            ]) {
                 child.push(Cell { corners: corners.to_vec(), at: Vec::new() });
             }
         }
@@ -137,7 +145,10 @@ fn refine(cells: Vec<Cell>, near: f64, ask: &FloorAsk) -> (Vec<Cell>, bool) {
 /// A curved chart's cells split into four while their true middle (or a quad's corners' twist) bulges (the add-on's
 /// refine_smooth()), their new corners the surface's own: place() puts a face's offsets from its root on the surface
 fn refine_smooth(
-    cells: Vec<Cell>, near: f64, ask: &FloorAsk, place: &dyn Fn(&[[f64; 2]]) -> Result<Vec<V3>, Stop>,
+    cells: Vec<Cell>,
+    near: f64,
+    ask: &FloorAsk,
+    place: &dyn Fn(&[[f64; 2]]) -> Result<Vec<V3>, Stop>,
 ) -> Result<(Vec<Cell>, bool), Stop> {
     let k = cells.first().map_or(4, |cell| cell.corners.len());
     let (mut out, mut rounds) = (Vec::new(), 0);

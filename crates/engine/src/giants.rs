@@ -75,7 +75,18 @@ struct CellSource<'a, 'b>(&'a Here<'b>);
 impl Source for CellSource<'_, '_> {
     fn answer(&mut self, d: i64) -> Result<(Found, f64), Stop> {
         let here = self.0;
-        Ok(cell(&here.world.n, here.levels, here.k, here.world.rho, d, here.sides, here.base, here.d, here.sigma, here.motif))
+        Ok(cell(
+            &here.world.n,
+            here.levels,
+            here.k,
+            here.world.rho,
+            d,
+            here.sides,
+            here.base,
+            here.d,
+            here.sigma,
+            here.motif,
+        ))
     }
 }
 
@@ -115,7 +126,8 @@ impl Walked {
     fn place(&mut self, places: &mut Places, here: &Here) -> Result<(), Stop> {
         if self.text != here.text {
             for row in 0..self.worlds.len() {
-                let (offset, scale) = places.place(here.mesh, here.chart, here.k, here.text, here.world, &self.worlds[row])?;
+                let (offset, scale) =
+                    places.place(here.mesh, here.chart, here.k, here.text, here.world, &self.worlds[row])?;
                 let c = self.centers[row];
                 self.places[row] = [offset[0] + scale * c[0], offset[1] + scale * c[1], offset[2] + scale * c[2]];
                 self.reaches[row] = scale * self.windows[row];
@@ -185,7 +197,13 @@ impl Giants {
     }
 
     /// [`Giants::answer`] with the answer, where the one kept doesn't hold, from `source`
-    pub fn answer_with(&mut self, places: &mut Places, here: &Here, d: i64, source: &mut dyn Source) -> Result<(Found, f64), Stop> {
+    pub fn answer_with(
+        &mut self,
+        places: &mut Places,
+        here: &Here,
+        d: i64,
+        source: &mut dyn Source,
+    ) -> Result<(Found, f64), Stop> {
         let kept = self.answers.get(&d).map(|(_, held)| held.clone());
         let holds = match kept {
             Some(held) => Self::covers(places, here, &held, here.foot, here.sight)?,
@@ -204,12 +222,25 @@ impl Giants {
 
     /// The coarsest level drawn, from drawable (tick::Measured's): a giant level one of whose pieces' edges is within
     /// EDGE_DRAW sights (EDGE_KEEP if it's drawn: drawn(d)) is drawn as a coarse level, up to EDGE_LEVELS of them
-    pub fn edge(&mut self, places: &mut Places, here: &Here, drawable: i64, drawn: impl Fn(i64) -> bool) -> Result<i64, Stop> {
+    pub fn edge(
+        &mut self,
+        places: &mut Places,
+        here: &Here,
+        drawable: i64,
+        drawn: impl Fn(i64) -> bool,
+    ) -> Result<i64, Stop> {
         self.edge_with(places, here, drawable, drawn, &mut CellSource(here))
     }
 
     /// [`Giants::edge`] with the answers from `source`, which is asked to `ensure` each level first
-    pub fn edge_with(&mut self, places: &mut Places, here: &Here, drawable: i64, drawn: impl Fn(i64) -> bool, source: &mut dyn Source) -> Result<i64, Stop> {
+    pub fn edge_with(
+        &mut self,
+        places: &mut Places,
+        here: &Here,
+        drawable: i64,
+        drawn: impl Fn(i64) -> bool,
+        source: &mut dyn Source,
+    ) -> Result<i64, Stop> {
         let mut drawable = drawable;
         if here.levels < FLOAT_N {
             return Ok(drawable);
@@ -238,7 +269,13 @@ impl Giants {
     }
 
     /// [`Giants::tint`] with the answers from `answers`
-    pub fn tint_with(&mut self, places: &mut Places, here: &Here, top: i64, answers: &mut dyn Source) -> Result<Tint, Stop> {
+    pub fn tint_with(
+        &mut self,
+        places: &mut Places,
+        here: &Here,
+        top: i64,
+        answers: &mut dyn Source,
+    ) -> Result<Tint, Stop> {
         if here.levels < FLOAT_N || top <= 0 {
             return Ok(None);
         }
@@ -314,7 +351,13 @@ impl Giants {
             room = 0.0;
         }
         (walked.first, walked.found_last) = (top - 1, found_last);
-        self.walk = Some(Walk { top, found, source, held: Held { world: here.text.to_owned(), center: here.foot, window: here.sight + py_max(room, 0.0) }, walked });
+        self.walk = Some(Walk {
+            top,
+            found,
+            source,
+            held: Held { world: here.text.to_owned(), center: here.foot, window: here.sight + py_max(room, 0.0) },
+            walked,
+        });
         Ok(source.zip(found))
     }
 }

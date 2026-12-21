@@ -226,7 +226,11 @@ impl Surroundings for Around<'_> {
         // over the ground, most steps, spares the tiles' triangles that)
         let reach = length(sub(b, a));
         let clear = self.ground.clear_of(a).is_some_and(|c| reach < 0.5 * c);
-        let swept = if !clear && self.ground.ground_height(self.tiles, a).is_some_and(|h| h > 0.0) { self.tiles.step_meets_ground(a, b) } else { None };
+        let swept = if !clear && self.ground.ground_height(self.tiles, a).is_some_and(|h| h > 0.0) {
+            self.tiles.step_meets_ground(a, b)
+        } else {
+            None
+        };
         if let Some(hit) = swept {
             return Some((hit, hit - reach));
         }
@@ -384,7 +388,8 @@ impl ErEarth {
         if let Some(groups) = scene.as_mut().and_then(|s| s.as_object_mut()) {
             groups.insert("earth".into(), earth);
         }
-        self.live = Live::new(scene, data.get("rig").cloned().unwrap_or(Value::Null), configs(data.get("configs")), true);
+        self.live =
+            Live::new(scene, data.get("rig").cloned().unwrap_or(Value::Null), configs(data.get("configs")), true);
         self.ground = Ground::new(Settings::default());
         self.apply_earth();
         if let Err(problem) = &self.live.flight {
@@ -420,12 +425,18 @@ impl ErEarth {
                 .globalize_path(if globe { "user://synthetic_globe" } else { "user://synthetic_tiles" })
                 .to_string();
             let (lat, lon, _) = eternal_return_earth::geo::geodetic(camera);
-            let write = if globe { eternal_return_earth::synthetic::write_globe } else { eternal_return_earth::synthetic::write };
+            let write = if globe {
+                eternal_return_earth::synthetic::write_globe
+            } else {
+                eternal_return_earth::synthetic::write
+            };
             source = write(std::path::Path::new(&folder), (lat.to_degrees(), lon.to_degrees()), 2.0, 7)?;
         }
         let key = if source == GOOGLE { google_key() } else { None };
         if source == GOOGLE && key.is_none() {
-            godot_warn!("ErEarth: no Google Maps key (GOOGLE_MAPS_API_KEY, ~/.config/eternal_return/google_maps_key or user://google_maps_key)");
+            godot_warn!(
+                "ErEarth: no Google Maps key (GOOGLE_MAPS_API_KEY, ~/.config/eternal_return/google_maps_key or user://google_maps_key)"
+            );
         }
         // The headset's processor is a phone's: fewer connections, and less kept
         let headset = Os::singleton().has_feature("android");
@@ -450,7 +461,8 @@ impl ErEarth {
         crate::warmed(&clip);
         self.clip_shader = Some(clip);
         let pixel = PackedByteArray::from([255u8, 255, 255, 255].as_slice());
-        self.white = Image::create_from_data(1, 1, false, Format::RGBA8, &pixel).and_then(|i| ImageTexture::create_from_image(&i));
+        self.white = Image::create_from_data(1, 1, false, Format::RGBA8, &pixel)
+            .and_then(|i| ImageTexture::create_from_image(&i));
         let (lat, lon, height) = eternal_return_earth::geo::geodetic(camera);
         godot_print!(
             "ErEarth: {} (tiles {}, over {:.4}, {:.4} at {:.0} m, drone {:.3e} m)",
@@ -484,7 +496,8 @@ impl ErEarth {
     fn view(&mut self) -> Option<View> {
         let camera: Gd<Camera3D> = self.base().get_viewport()?.get_camera_3d()?;
         let basis = camera.get_global_transform().basis;
-        let (right, above, ahead) = (unit(map_axes(basis.col_a())), unit(map_axes(basis.col_b())), unit(map_axes(-basis.col_c())));
+        let (right, above, ahead) =
+            (unit(map_axes(basis.col_a())), unit(map_axes(basis.col_b())), unit(map_axes(-basis.col_c())));
         let headset = XrServer::singleton().find_interface("OpenXR").filter(|x| x.is_initialized());
         let headset_view = headset.is_some();
         let (tangent_x, tangent_y, pixels) = match headset {
@@ -523,7 +536,13 @@ impl ErEarth {
         // From where the screen's camera is: off the drone's by the eyes (the spectators' chase view stands behind it).
         // The headset's tiles are chosen from the drone's, its head covered by their margin (HEADSET_TANGENTS)
         let eyes = if headset_view { [0.0; 3] } else { self.eyes };
-        Some(View { camera: add(self.drone.shown().position, eyes), forward: ahead, planes, k: pixels, target: self.target })
+        Some(View {
+            camera: add(self.drone.shown().position, eyes),
+            forward: ahead,
+            planes,
+            k: pixels,
+            target: self.target,
+        })
     }
 
     /// A tile that came in made its node: a mesh of its parts in Godot's axes from its center, each part's texture in
@@ -535,7 +554,8 @@ impl ErEarth {
         for part in &content.parts {
             let vertices: Vec<Vector3> = part.positions.iter().map(|p| Vector3::new(p[0], p[2], -p[1])).collect();
             let uv: Vec<Vector2> = part.uv.iter().map(|t| Vector2::new(t[0], t[1])).collect();
-            let indices: Vec<i32> = part.triangles.iter().flat_map(|t| [t[0] as i32, t[1] as i32, t[2] as i32]).collect();
+            let indices: Vec<i32> =
+                part.triangles.iter().flat_map(|t| [t[0] as i32, t[1] as i32, t[2] as i32]).collect();
             let mut arrays = VarArray::new();
             arrays.resize(ArrayType::MAX.ord() as usize, &Variant::nil());
             arrays.set(ArrayType::VERTEX.ord() as usize, &PackedVector3Array::from(vertices.as_slice()).to_variant());
@@ -727,10 +747,16 @@ impl ErEarth {
         let clear: Vec<f64> = (0..3).map(|c| a.clear[c].min(fog[c])).collect();
         let haze: Vec<f64> = (0..3).map(|c| fog[c] - clear[c]).collect();
         let row = |layer: &[f64], scale_height: f64| {
-            Vector4::new(fit(layer[0] / per_meter), fit(layer[1] / per_meter), fit(layer[2] / per_meter), fit(scale_height * per_meter))
+            Vector4::new(
+                fit(layer[0] / per_meter),
+                fit(layer[1] / per_meter),
+                fit(layer[2] / per_meter),
+                fit(scale_height * per_meter),
+            )
         };
         let error = self.target / self.pixels.max(1.0);
-        self.air_set = Vector4::new(fit(height * per_meter), fit((length(camera) * per_meter).min(1e18)), fit(error), 1.0);
+        self.air_set =
+            Vector4::new(fit(height * per_meter), fit((length(camera) * per_meter).min(1e18)), fit(error), 1.0);
         server.global_shader_parameter_set("er_air", &self.air_set.to_variant());
         self.air_up = godot_axes(up);
         server.global_shader_parameter_set("er_air_up", &self.air_up.to_variant());
@@ -857,8 +883,7 @@ impl ErEarth {
         let (from, way) = (self.drone.shown().position, self.drone.view(Some(flight)));
         let reach = self.drone.features.clip_end;
         let ground = tiles.ground(from, way).is_some_and(|t| t > 0.0 && t <= reach);
-        let hit = ground
-            || up_and_height(from).1 > 0.0 && ray_meets(from, way, reach, |p| Some(up_and_height(p).1));
+        let hit = ground || up_and_height(from).1 > 0.0 && ray_meets(from, way, reach, |p| Some(up_and_height(p).1));
         self.selected.click(&mut self.live, hit);
     }
 
@@ -882,7 +907,6 @@ impl ErEarth {
     fn height(&self) -> f64 {
         self.ground.base_height(self.drone.shown().position)
     }
-
 
     /// The way up at the camera (Godot's axes)
     #[func]
@@ -1166,6 +1190,8 @@ impl ErEarth {
     /// Whether the latest selection covers the view and wants nothing more loaded
     #[func]
     fn settled(&self) -> bool {
-        self.tiles.as_ref().is_some_and(|t| t.latest().is_some_and(|s| s.complete && s.wanted() == 0) && t.requests().1 == 0)
+        self.tiles
+            .as_ref()
+            .is_some_and(|t| t.latest().is_some_and(|s| s.complete && s.wanted() == 0) && t.requests().1 == 0)
     }
 }

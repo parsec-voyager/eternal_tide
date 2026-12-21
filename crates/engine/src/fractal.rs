@@ -386,11 +386,7 @@ impl Lattice {
     /// Level's cell size, exactly
     pub fn size(&self, level: i64) -> RBig {
         let f = self.fractal.power(level.unsigned_abs() as usize);
-        if level >= 0 {
-            self.fractal.cell.clone() / RBig::from(f)
-        } else {
-            self.fractal.cell.clone() * RBig::from(f)
-        }
+        if level >= 0 { self.fractal.cell.clone() / RBig::from(f) } else { self.fractal.cell.clone() * RBig::from(f) }
     }
 
     fn with_base<T>(&self, level: i64, then: impl FnOnce(&Base) -> T) -> T {
@@ -664,8 +660,7 @@ pub fn drawn(lat: &Lattice, level: i64, cell: [i64; 3], digit: usize, eye: V3) -
     let open = openness(norm(sub(center, eye)) / size, fractal.r_in, fractal.r_out);
     let offset = fractal.parent_offset(digit);
     let parent: V3 = std::array::from_fn(|k| center[k] + offset[k] * size);
-    let parent_open =
-        openness(norm(sub(parent, eye)) / (fractal.factor as f64 * size), fractal.r_in, fractal.r_out);
+    let parent_open = openness(norm(sub(parent, eye)) / (fractal.factor as f64 * size), fractal.r_in, fractal.r_out);
     let closed = (parent_open > 0.0 && open <= 0.0).then(|| {
         if fractal.bud {
             let at: V3 = std::array::from_fn(|k| parent[k] + (center[k] - parent[k]) * parent_open);
@@ -824,8 +819,7 @@ pub fn build_level(lat: &Lattice, level: i64, eye: V3) -> Build {
     let (size_f, into) = (lat.size_f(level), lat.into(level));
     let into_exact = lat.into_exact(level);
     let corner: [i64; 3] = std::array::from_fn(|k| (eye[k] / size_f + into[k]).floor() as i64);
-    let frame: [RBig; 3] =
-        std::array::from_fn(|k| (RBig::from(corner[k]) - into_exact[k].clone()) * size.clone());
+    let frame: [RBig; 3] = std::array::from_fn(|k| (RBig::from(corner[k]) - into_exact[k].clone()) * size.clone());
     let frame_float = [float(&frame[0]), float(&frame[1]), float(&frame[2])];
     let radius_cells = build_reach(&lat.fractal);
     let radius = radius_cells * size_f;

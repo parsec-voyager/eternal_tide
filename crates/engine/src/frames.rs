@@ -203,7 +203,10 @@ pub fn due(tick: &Tick, tunables: &Tunables, levels: &[Level]) -> Vec<Due> {
         if moved > step {
             // Worth the share of the view it adds to what's still in reach of the last build round the drone, wanted
             // once the drone will be near its edge when it lands
-            let stake = py_max(share(size, radius) - share(size, py_max(radius - moved, 0.0)), tunables.refresh * share(size, radius));
+            let stake = py_max(
+                share(size, radius) - share(size, py_max(radius - moved, 0.0)),
+                tunables.refresh * share(size, radius),
+            );
             due.push((stake, cells_away(size, radius - step - moved), level, radius, led, None));
         }
     }

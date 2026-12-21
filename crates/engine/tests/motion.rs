@@ -36,9 +36,14 @@ fn a_flights_calls_come_out_as_the_add_on_answered_them() {
                     ([p[0], p[1], p[2]], p[3])
                 });
                 across += placed.is_some() as usize;
-                let v = motion.velocity(args[0].as_str().unwrap(), [point[0], point[1], point[2]], float(&args[2]), float(&args[3]), args[4].as_bool().unwrap(), |_last| {
-                    placed.expect("placed given whenever the last point was another world's")
-                });
+                let v = motion.velocity(
+                    args[0].as_str().unwrap(),
+                    [point[0], point[1], point[2]],
+                    float(&args[2]),
+                    float(&args[3]),
+                    args[4].as_bool().unwrap(),
+                    |_last| placed.expect("placed given whenever the last point was another world's"),
+                );
                 vec![v[0], v[1], v[2], motion.descent]
             }
             "wait" => vec![motion.wait(args[0].as_str().unwrap())],
@@ -57,7 +62,11 @@ fn a_flights_calls_come_out_as_the_add_on_answered_them() {
             other => panic!("a call of {other}"),
         };
         assert_eq!(got.len(), want.len());
-        assert!(got.iter().zip(&want).all(|(a, b)| near(*a, *b)), "call {number} ({}): {got:?} against {want:?}", case["call"]);
+        assert!(
+            got.iter().zip(&want).all(|(a, b)| near(*a, *b)),
+            "call {number} ({}): {got:?} against {want:?}",
+            case["call"]
+        );
         exact += got.iter().zip(&want).all(|(a, b)| a.to_bits() == b.to_bits()) as usize;
     }
     assert!(across > 0, "some calls after a loop or a recenter");

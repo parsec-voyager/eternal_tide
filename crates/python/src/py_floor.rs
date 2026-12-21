@@ -146,7 +146,9 @@ pub(crate) fn settle_tick(tick: &Bound<'_, PyAny>) -> PyResult<settle::Tick> {
         cost_coarse: f(21)?,
         cost_plain: f(22)?,
     };
-    if finest >= drawable && (tick.shrink.len() as i64) < finest - drawable + 1 || tick.outline_within.len() != tick.shrink.len() {
+    if finest >= drawable && (tick.shrink.len() as i64) < finest - drawable + 1
+        || tick.outline_within.len() != tick.shrink.len()
+    {
         return Err(PyValueError::new_err("shrink and outline_within: a level each from drawable to finest"));
     }
     Ok(tick)
@@ -206,7 +208,11 @@ pub(crate) fn floor_decide<'py>(
     let mut drawn_levels = Vec::new();
     for item in drawn.try_iter()? {
         let item = item?;
-        drawn_levels.push((item.get_item(0)?.extract::<i64>()?, item.get_item(1)?.extract::<bool>()?, settle_record(&item.get_item(2)?)?));
+        drawn_levels.push((
+            item.get_item(0)?.extract::<i64>()?,
+            item.get_item(1)?.extract::<bool>()?,
+            settle_record(&item.get_item(2)?)?,
+        ));
     }
     let mut ready_levels = Vec::new();
     for item in ready.try_iter()? {
@@ -262,12 +268,20 @@ impl FloorRecords {
         here: &Bound<'py, SurfaceWorld>,
         topology: &Bound<'py, MeshTopology>,
         chart: Option<&Bound<'py, SmoothChart>>,
-        f: impl FnOnce(&mut records::Records, &mut below::Places, &mesh::Mesh, &chart::Chart, &below::World) -> Result<Bound<'py, PyAny>, smooth::Stop>,
+        f: impl FnOnce(
+            &mut records::Records,
+            &mut below::Places,
+            &mesh::Mesh,
+            &chart::Chart,
+            &below::World,
+        ) -> Result<Bound<'py, PyAny>, smooth::Stop>,
     ) -> PyResult<Bound<'py, PyAny>> {
         let topology = topology.get();
         let handle = match chart {
             Some(chart) => chart::Chart::Smooth(&chart.get().chart),
-            None => chart::Chart::Flat(topology.flat.as_ref().ok_or_else(|| PyValueError::new_err("a mesh made without its positions"))?),
+            None => chart::Chart::Flat(
+                topology.flat.as_ref().ok_or_else(|| PyValueError::new_err("a mesh made without its positions"))?,
+            ),
         };
         let here = here.borrow();
         let mut records = self.records.lock().map_err(|_| PyValueError::new_err("the records' lock was poisoned"))?;
@@ -290,7 +304,10 @@ impl FloorRecords {
     /// Level d drawn (with an object or not), built in the world of that text: built_of()'s tuple
     pub(crate) fn set_drawn(&self, d: i64, has_object: bool, world: &str, built: &Bound<'_, PyAny>) -> PyResult<()> {
         let built = built_of(built)?;
-        self.records.lock().map_err(|_| PyValueError::new_err("the records' lock was poisoned"))?.set_drawn(d, has_object, world, built);
+        self.records
+            .lock()
+            .map_err(|_| PyValueError::new_err("the records' lock was poisoned"))?
+            .set_drawn(d, has_object, world, built);
         Ok(())
     }
 
@@ -303,7 +320,10 @@ impl FloorRecords {
     /// Level d's build finished, still to write, built in the world of that text: built_of()'s tuple
     pub(crate) fn set_ready(&self, d: i64, world: &str, built: &Bound<'_, PyAny>) -> PyResult<()> {
         let built = built_of(built)?;
-        self.records.lock().map_err(|_| PyValueError::new_err("the records' lock was poisoned"))?.set_ready(d, world, built);
+        self.records
+            .lock()
+            .map_err(|_| PyValueError::new_err("the records' lock was poisoned"))?
+            .set_ready(d, world, built);
         Ok(())
     }
 
@@ -335,7 +355,10 @@ impl FloorRecords {
             let (drawn, ready) = records.placed(places, mesh, chart, k, here_text, world)?;
             let tuple = |r: settle::Record| {
                 let triple = |x: [f64; 3]| (x[0], x[1], x[2]);
-                ((triple(r.center), r.camera.map(triple), r.scale, r.window, r.shown, r.coarse), (r.cover, r.empty, r.split_height, r.holds, r.urgent, r.faces))
+                (
+                    (triple(r.center), r.camera.map(triple), r.scale, r.window, r.shown, r.coarse),
+                    (r.cover, r.empty, r.split_height, r.holds, r.urgent, r.faces),
+                )
             };
             let drawn: Vec<_> = drawn.into_iter().map(|(d, has_object, r)| (d, has_object, tuple(r))).collect();
             let ready: Vec<_> = ready.into_iter().map(|(d, r)| (d, tuple(r))).collect();
@@ -415,7 +438,9 @@ pub(crate) fn floor_measure<'py>(
         tick::Shrink::Cells(k)
     } else {
         let name: String = shrink.extract()?;
-        tick::Shrink::Rule(rule::Rule::shared(&name).ok_or_else(|| PyValueError::new_err(format!("no rule named {name}")))?)
+        tick::Shrink::Rule(
+            rule::Rule::shared(&name).ok_or_else(|| PyValueError::new_err(format!("no rule named {name}")))?,
+        )
     };
     let mesh = &topology.get().mesh;
     let (i, j) = (big(&under.get_item(1)?)?, big(&under.get_item(2)?)?);
@@ -430,10 +455,27 @@ pub(crate) fn floor_measure<'py>(
         return Err(PyValueError::new_err("a face or a corner the mesh or corner_edges hasn't"));
     }
     let settings = tick_settings(settings)?;
-    let m = tick::measure(mesh, &corner_edges, &big(n)?, levels, rho, shrink, &under, floats::<3>(camera, "camera")?, floats::<3>(velocity, "velocity")?, flown, descent, settings);
+    let m = tick::measure(
+        mesh,
+        &corner_edges,
+        &big(n)?,
+        levels,
+        rho,
+        shrink,
+        &under,
+        floats::<3>(camera, "camera")?,
+        floats::<3>(velocity, "velocity")?,
+        flown,
+        descent,
+        settings,
+    );
     let triple = |x: [f64; 3]| (x[0], x[1], x[2]);
     let range = lo..=m.finest;
-    let per = (range.clone().map(|d| m.shrink(d)).collect::<Vec<_>>(), range.clone().map(|d| m.outline_within(d)).collect::<Vec<_>>(), range.map(|d| m.fade_steps(d)).collect::<Vec<_>>());
+    let per = (
+        range.clone().map(|d| m.shrink(d)).collect::<Vec<_>>(),
+        range.clone().map(|d| m.outline_within(d)).collect::<Vec<_>>(),
+        range.map(|d| m.fade_steps(d)).collect::<Vec<_>>(),
+    );
     Ok((
         (m.r, m.tile0, m.px0, m.height, triple(m.foot), m.speed, triple(m.foot_soon), triple(m.camera_soon)),
         (m.sight, m.sight_ahead, m.finest, m.plain, m.drawable),
@@ -469,7 +511,9 @@ impl CellMotif {
             };
             let paints = numbers::<i64>(&item.get_item(5)?, "paints", "int64")?;
             let pieces = bars.counts.len();
-            if bars.polygons.len() != pieces * width * 2 || bars.edges.len() != pieces || paints.len() != pieces
+            if bars.polygons.len() != pieces * width * 2
+                || bars.edges.len() != pieces
+                || paints.len() != pieces
                 || bars.counts.iter().any(|&c| c < 3 || c as usize > width)
             {
                 return Err(PyValueError::new_err("a kind's pieces don't fit their width, counts, edges and paints"));
@@ -534,7 +578,9 @@ impl CellGiants {
         let topology = topology.get();
         let handle = match &smooth_chart {
             Some(chart) => chart::Chart::Smooth(&chart.get().chart),
-            None => chart::Chart::Flat(topology.flat.as_ref().ok_or_else(|| PyValueError::new_err("a mesh made without its positions"))?),
+            None => chart::Chart::Flat(
+                topology.flat.as_ref().ok_or_else(|| PyValueError::new_err("a mesh made without its positions"))?,
+            ),
         };
         let (i, j) = (big(&item(9)?)?, big(&item(10)?)?);
         let world = world.borrow();
@@ -585,7 +631,13 @@ impl CellGiants {
     }
 
     /// The coarsest level drawn from drawable (giants::Giants::edge()), drawn: the levels drawn now
-    pub(crate) fn edge<'py>(&self, py: Python<'py>, here: &Bound<'py, PyAny>, drawable: i64, drawn: Vec<i64>) -> PyResult<Bound<'py, PyAny>> {
+    pub(crate) fn edge<'py>(
+        &self,
+        py: Python<'py>,
+        here: &Bound<'py, PyAny>,
+        drawable: i64,
+        drawn: Vec<i64>,
+    ) -> PyResult<Bound<'py, PyAny>> {
         self.with(py, here, |giants, places, at| giants.edge(places, at, drawable, |d| drawn.contains(&d)))
     }
 
@@ -624,12 +676,15 @@ impl CellFloor {
         let topology = topology.get();
         let handle = match &smooth_chart {
             Some(chart) => chart::Chart::Smooth(&chart.get().chart),
-            None => chart::Chart::Flat(topology.flat.as_ref().ok_or_else(|| PyValueError::new_err("a mesh made without its positions"))?),
+            None => chart::Chart::Flat(
+                topology.flat.as_ref().ok_or_else(|| PyValueError::new_err("a mesh made without its positions"))?,
+            ),
         };
         let (i, j) = (big(&item(9)?)?, big(&item(10)?)?);
         let world = world.borrow();
         let face: usize = item(6)?.extract()?;
-        if face >= topology.mesh.len() || topology.mesh.face_corners(face).iter().any(|&v| v >= self.corner_edges.len()) {
+        if face >= topology.mesh.len() || topology.mesh.face_corners(face).iter().any(|&v| v >= self.corner_edges.len())
+        {
             return Err(PyValueError::new_err("a face or a corner the mesh or corner_edges hasn't"));
         }
         let motif = self.motif.bind(py).get();
@@ -698,7 +753,8 @@ impl CellFloor {
         workers: bool,
         finished: &Bound<'py, PyAny>,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let (camera, settings, tunables) = (floats::<3>(camera, "camera")?, tick_settings(settings)?, settle_tunables(tunables)?);
+        let (camera, settings, tunables) =
+            (floats::<3>(camera, "camera")?, tick_settings(settings)?, settle_tunables(tunables)?);
         let mut done = Vec::new();
         for item in finished.try_iter()? {
             let item = item?;
@@ -718,19 +774,28 @@ impl CellFloor {
         }
         let motion = self.motion.bind(py).get().motion.clone();
         let mut motion = motion.lock().map_err(|_| PyValueError::new_err("the motion's lock was poisoned"))?;
-        self.with_map(py, map, |floor, at| match floor.tick(&mut motion, at, camera, settings, &tunables, now, collected_at, start, workers, done)? {
-            cell_floor::Ticked::Start => "start".into_bound_py_any(py).map_err(bad),
-            cell_floor::Ticked::Flight(decided) => settle_answer(py, decided).map_err(bad),
+        self.with_map(py, map, |floor, at| {
+            match floor.tick(&mut motion, at, camera, settings, &tunables, now, collected_at, start, workers, done)? {
+                cell_floor::Ticked::Start => "start".into_bound_py_any(py).map_err(bad),
+                cell_floor::Ticked::Flight(decided) => settle_answer(py, decided).map_err(bad),
+            }
         })
     }
 
     /// After the tick's writes and builds (cell_floor::CellFloor::finish()): the map, the levels wanted ((d, shown,
     /// coarse), finest first) and whether a coarse level's bar holds the view. Returns (places: [(d, middle, scale)],
     /// tint: None or (level, (strip, paint)), the levels with objects finest first).
-    pub(crate) fn finish<'py>(&self, py: Python<'py>, map: &Bound<'py, PyAny>, wanted: Vec<(i64, f64, bool)>, covered: bool) -> PyResult<Bound<'py, PyAny>> {
+    pub(crate) fn finish<'py>(
+        &self,
+        py: Python<'py>,
+        map: &Bound<'py, PyAny>,
+        wanted: Vec<(i64, f64, bool)>,
+        covered: bool,
+    ) -> PyResult<Bound<'py, PyAny>> {
         self.with_map(py, map, |floor, at| {
             let done = floor.finish(at, &wanted, covered)?;
-            let places: Vec<(i64, (f64, f64, f64), f64)> = done.places.into_iter().map(|(d, c, scale)| (d, (c[0], c[1], c[2]), scale)).collect();
+            let places: Vec<(i64, (f64, f64, f64), f64)> =
+                done.places.into_iter().map(|(d, c, scale)| (d, (c[0], c[1], c[2]), scale)).collect();
             (places, done.tint, done.pushed).into_bound_py_any(py).map_err(bad)
         })
     }
@@ -738,7 +803,16 @@ impl CellFloor {
     /// A build asked of the workers: level d, asked at (s), priority, center (map units), its world's text, coarse,
     /// urgent
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn submitted(&self, d: i64, asked: f64, priority: f64, center: &Bound<'_, PyAny>, world: String, coarse: bool, urgent: bool) -> PyResult<()> {
+    pub(crate) fn submitted(
+        &self,
+        d: i64,
+        asked: f64,
+        priority: f64,
+        center: &Bound<'_, PyAny>,
+        world: String,
+        coarse: bool,
+        urgent: bool,
+    ) -> PyResult<()> {
         let center = floats::<3>(center, "center")?;
         self.lock()?.submitted(d, cell_floor::Job { asked, priority, center, world, coarse, urgent });
         Ok(())
@@ -785,10 +859,19 @@ impl CellFloor {
     /// The floor's state: (each level drawn as (d, has an object, its world's text, shown), the levels with builds to
     /// write, each job as (d, asked, priority, center, world text, coarse, urgent))
     #[allow(clippy::type_complexity)]
-    pub(crate) fn summary(&self) -> PyResult<(Vec<(i64, bool, String, f64)>, Vec<i64>, Vec<(i64, f64, f64, (f64, f64, f64), String, bool, bool)>)> {
+    pub(crate) fn summary(
+        &self,
+    ) -> PyResult<(Vec<(i64, bool, String, f64)>, Vec<i64>, Vec<(i64, f64, f64, (f64, f64, f64), String, bool, bool)>)>
+    {
         let floor = self.lock()?;
         let (drawn, ready) = floor.records.summary();
-        let jobs = floor.jobs.iter().map(|(d, j)| (*d, j.asked, j.priority, (j.center[0], j.center[1], j.center[2]), j.world.clone(), j.coarse, j.urgent)).collect();
+        let jobs = floor
+            .jobs
+            .iter()
+            .map(|(d, j)| {
+                (*d, j.asked, j.priority, (j.center[0], j.center[1], j.center[2]), j.world.clone(), j.coarse, j.urgent)
+            })
+            .collect();
         Ok((drawn, ready, jobs))
     }
 }
@@ -858,8 +941,15 @@ pub(crate) fn mesh_lattice_near<'py>(
                     base.1 = third.clone();
                 }
             }
-            let (mut kinds, mut a, mut b, mut c) = (Vec::with_capacity(count), Vec::with_capacity(count), Vec::with_capacity(count), Vec::with_capacity(count));
-            let offset = |x: &IBig, from: &IBig| i64::try_from(x - from).map_err(|_| PyValueError::new_err("a lattice wider than int64 round its face"));
+            let (mut kinds, mut a, mut b, mut c) = (
+                Vec::with_capacity(count),
+                Vec::with_capacity(count),
+                Vec::with_capacity(count),
+                Vec::with_capacity(count),
+            );
+            let offset = |x: &IBig, from: &IBig| {
+                i64::try_from(x - from).map_err(|_| PyValueError::new_err("a lattice wider than int64 round its face"))
+            };
             for (kind, first, second, third) in &parts {
                 kinds.push((*kind).min(2));
                 a.push(*first as i64);
@@ -878,21 +968,25 @@ pub(crate) fn mesh_lattice_near<'py>(
             }
             let inner: Vec<u8> = found.inner.iter().map(|&x| x as u8).collect();
             let edges: Vec<i64> = found.edges.iter().flatten().copied().collect();
-            Ok(PyTuple::new(py, [
-                bytearray_of(py, &kinds, i8::to_ne_bytes)?.into_any(),
-                bytearray_of(py, &a, i64::to_ne_bytes)?.into_any(),
-                bytearray_of(py, &b, i64::to_ne_bytes)?.into_any(),
-                bytearray_of(py, &c, i64::to_ne_bytes)?.into_any(),
-                given.into_any(),
-                bytearray_of(py, &found.places.concat(), f64::to_ne_bytes)?.into_any(),
-                bytearray_of(py, &found.normals.concat(), f64::to_ne_bytes)?.into_any(),
-                bytearray_of(py, &found.slopes, f64::to_ne_bytes)?.into_any(),
-                bytearray_of(py, &inner, u8::to_ne_bytes)?.into_any(),
-                bytearray_of(py, &found.neighbors, i64::to_ne_bytes)?.into_any(),
-                found.width.into_pyobject(py)?.into_any(),
-                bytearray_of(py, &edges, i64::to_ne_bytes)?.into_any(),
-                found.center_row.into_pyobject(py)?.into_any(),
-            ])?.into_any())
+            Ok(PyTuple::new(
+                py,
+                [
+                    bytearray_of(py, &kinds, i8::to_ne_bytes)?.into_any(),
+                    bytearray_of(py, &a, i64::to_ne_bytes)?.into_any(),
+                    bytearray_of(py, &b, i64::to_ne_bytes)?.into_any(),
+                    bytearray_of(py, &c, i64::to_ne_bytes)?.into_any(),
+                    given.into_any(),
+                    bytearray_of(py, &found.places.concat(), f64::to_ne_bytes)?.into_any(),
+                    bytearray_of(py, &found.normals.concat(), f64::to_ne_bytes)?.into_any(),
+                    bytearray_of(py, &found.slopes, f64::to_ne_bytes)?.into_any(),
+                    bytearray_of(py, &inner, u8::to_ne_bytes)?.into_any(),
+                    bytearray_of(py, &found.neighbors, i64::to_ne_bytes)?.into_any(),
+                    found.width.into_pyobject(py)?.into_any(),
+                    bytearray_of(py, &edges, i64::to_ne_bytes)?.into_any(),
+                    found.center_row.into_pyobject(py)?.into_any(),
+                ],
+            )?
+            .into_any())
         }
         Err(smooth::Stop::Need(need)) => needed(py, need),
         Err(error) => Err(stop(error)),
@@ -931,26 +1025,34 @@ pub(crate) fn lay_out_pieces<'py>(
     let (points, normals) = (triples(points, "points")?, triples(normals, "normals")?);
     let inner: Vec<usize> = numbers::<i64>(inner, "inner", "int64")?.iter().map(|&r| r.max(0) as usize).collect();
     let neighbors = numbers::<i64>(neighbors, "neighbors", "int64")?;
-    let edges: Vec<[usize; 2]> = numbers::<i64>(edges, "edges", "int64")?.chunks_exact(2).map(|e| [e[0].max(0) as usize, e[1].max(0) as usize]).collect();
+    let edges: Vec<[usize; 2]> = numbers::<i64>(edges, "edges", "int64")?
+        .chunks_exact(2)
+        .map(|e| [e[0].max(0) as usize, e[1].max(0) as usize])
+        .collect();
     let slopes = slopes.map(|s| numbers::<f64>(s, "slopes", "float64")).transpose()?;
     let solids = layout::Solids { vertex_top, vertex_low, vertex_plan, edge_top, meet };
     let found = py
-        .detach(|| layout::lay_out(&points, &normals, &inner, &neighbors, width, &edges, middle, slopes.as_deref(), &solids))
+        .detach(|| {
+            layout::lay_out(&points, &normals, &inner, &neighbors, width, &edges, middle, slopes.as_deref(), &solids)
+        })
         .map_err(|error| PyValueError::new_err(error.0))?;
     let flat9 = |rows: &[[f64; 9]]| rows.concat();
-    PyTuple::new(py, [
-        bytearray_of(py, &found.sizes, f64::to_ne_bytes)?.into_any(),
-        bytearray_of(py, &flat9(&found.frames), f64::to_ne_bytes)?.into_any(),
-        bytearray_of(py, &found.places.concat(), f64::to_ne_bytes)?.into_any(),
-        found.middle.into_pyobject(py)?.into_any(),
-        bytearray_of(py, &found.edge_scales.concat(), f64::to_ne_bytes)?.into_any(),
-        bytearray_of(py, &flat9(&found.edge_frames), f64::to_ne_bytes)?.into_any(),
-        bytearray_of(py, &found.edge_places.concat(), f64::to_ne_bytes)?.into_any(),
-        bytearray_of(py, &found.edge_lengths, f64::to_ne_bytes)?.into_any(),
-        bytearray_of(py, &found.edge_ups.concat(), f64::to_ne_bytes)?.into_any(),
-        bytearray_of(py, &found.edge_tops, f64::to_ne_bytes)?.into_any(),
-        bytearray_of(py, &found.edge_bends, f64::to_ne_bytes)?.into_any(),
-    ])
+    PyTuple::new(
+        py,
+        [
+            bytearray_of(py, &found.sizes, f64::to_ne_bytes)?.into_any(),
+            bytearray_of(py, &flat9(&found.frames), f64::to_ne_bytes)?.into_any(),
+            bytearray_of(py, &found.places.concat(), f64::to_ne_bytes)?.into_any(),
+            found.middle.into_pyobject(py)?.into_any(),
+            bytearray_of(py, &found.edge_scales.concat(), f64::to_ne_bytes)?.into_any(),
+            bytearray_of(py, &flat9(&found.edge_frames), f64::to_ne_bytes)?.into_any(),
+            bytearray_of(py, &found.edge_places.concat(), f64::to_ne_bytes)?.into_any(),
+            bytearray_of(py, &found.edge_lengths, f64::to_ne_bytes)?.into_any(),
+            bytearray_of(py, &found.edge_ups.concat(), f64::to_ne_bytes)?.into_any(),
+            bytearray_of(py, &found.edge_tops, f64::to_ne_bytes)?.into_any(),
+            bytearray_of(py, &found.edge_bends, f64::to_ne_bytes)?.into_any(),
+        ],
+    )
 }
 
 // ----- the drone's motion over its surface (schedule.Motion) -----
@@ -980,7 +1082,15 @@ impl PyMotion {
     /// units), h, now (s), enabled (builds on worker threads), and placed: where the last point's world's map is in
     /// this one ((offset, scale)), needed only when the last point was another world's (last_world())
     #[pyo3(signature = (world, point, h, now, enabled, placed=None))]
-    pub(crate) fn velocity(&self, world: &str, point: &Bound<'_, PyAny>, h: f64, now: f64, enabled: bool, placed: Option<(Bound<'_, PyAny>, f64)>) -> PyResult<(f64, f64, f64)> {
+    pub(crate) fn velocity(
+        &self,
+        world: &str,
+        point: &Bound<'_, PyAny>,
+        h: f64,
+        now: f64,
+        enabled: bool,
+        placed: Option<(Bound<'_, PyAny>, f64)>,
+    ) -> PyResult<(f64, f64, f64)> {
         let point = floats::<3>(point, "point")?;
         let placed = match &placed {
             Some((offset, scale)) => Some((floats::<3>(offset, "offset")?, *scale)),
@@ -1038,7 +1148,13 @@ impl PyMotion {
         costs: BTreeMap<String, f64>,
     ) -> PyResult<()> {
         let mut motion = self.lock()?;
-        motion.last = last.map(|(world, p, when, r, h)| motion::Last { world, point: [p.0, p.1, p.2], when, relative: [r.0, r.1, r.2], h });
+        motion.last = last.map(|(world, p, when, r, h)| motion::Last {
+            world,
+            point: [p.0, p.1, p.2],
+            when,
+            relative: [r.0, r.1, r.2],
+            h,
+        });
         motion.latency = latency;
         motion.descent = descent;
         motion.costs.per = costs;
@@ -1066,7 +1182,8 @@ pub(crate) fn view_shown<'py>(
     near: f64,
     steps: i16,
 ) -> PyResult<Bound<'py, PyByteArray>> {
-    let points: Vec<[f64; 3]> = numbers::<f64>(points, "points", "float64")?.chunks_exact(3).map(|p| [p[0], p[1], p[2]]).collect();
+    let points: Vec<[f64; 3]> =
+        numbers::<f64>(points, "points", "float64")?.chunks_exact(3).map(|p| [p[0], p[1], p[2]]).collect();
     let axes = numbers::<f64>(axes, "axes", "float64")?;
     let axes: [f64; 9] = axes.try_into().map_err(|_| PyValueError::new_err("axes must be nine numbers"))?;
     let reach = view::Reach {

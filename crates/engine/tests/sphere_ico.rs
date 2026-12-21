@@ -74,7 +74,9 @@ fn fraction(v: &Value) -> RBig {
 /// A string of float32s as 8 hex digits each.
 fn hex32(v: &Value) -> Vec<f32> {
     let text = v.as_str().expect("float32s in hex");
-    (0..text.len() / 8).map(|i| f32::from_bits(u32::from_str_radix(&text[8 * i..8 * i + 8], 16).expect("hex"))).collect()
+    (0..text.len() / 8)
+        .map(|i| f32::from_bits(u32::from_str_radix(&text[8 * i..8 * i + 8], 16).expect("hex")))
+        .collect()
 }
 
 fn bits(v: &Value) -> Vec<u64> {
@@ -141,7 +143,10 @@ impl Tally {
                 differing += usize::from(steps != 0.0);
                 if steps > 1.0 || steps.is_nan() {
                     let off = (f64::from(*g) - f64::from(*w)).abs();
-                    assert!(off <= TOLERANCE * size, "{kind} at {at}: row {r} number {i} is {g:e} where {w:e} is wanted");
+                    assert!(
+                        off <= TOLERANCE * size,
+                        "{kind} at {at}: row {r} number {i} is {g:e} where {w:e} is wanted"
+                    );
                 } else {
                     worst = worst.max(steps);
                 }
@@ -155,7 +160,9 @@ impl Tally {
 
     fn report(&self) {
         for (kind, (count, worst)) in &self.0 {
-            println!("{kind}: {count}, the worst off by {worst:.1e} of its size (of its tolerance's, where that is wider)");
+            println!(
+                "{kind}: {count}, the worst off by {worst:.1e} of its size (of its tolerance's, where that is wider)"
+            );
         }
     }
 }
@@ -173,7 +180,10 @@ fn same_anchor(at: &str, got: &Anchor, want: &Anchor, from: &Anchor) -> bool {
     assert!(got.0 == want.0 && want.0 == from.0, "{at}: {got:?} where {want:?} is wanted, from {from:?}");
     let size = (0..3).map(|i| int_float(&(&want.1[i] - &from.1[i])).abs()).fold(0.0, f64::max);
     let off = (0..3).map(|i| int_float(&(&got.1[i] - &want.1[i])).abs()).fold(0.0, f64::max);
-    assert!(size > 9007199254740992.0 && off <= size * TOLERANCE, "{at}: {got:?} where {want:?} is wanted, from {from:?}");
+    assert!(
+        size > 9007199254740992.0 && off <= size * TOLERANCE,
+        "{at}: {got:?} where {want:?} is wanted, from {from:?}"
+    );
     false
 }
 
@@ -200,7 +210,12 @@ fn constants_and_helpers() {
     assert_eq!(ico::UNIT_ANGLE, 2.0f64.atan());
     assert_eq!(chart::ICO_FOLD_STEPS as u64, c["fold_steps"].as_u64().unwrap());
     assert_eq!(ico::ROSETTE_POINTS, c["ROSETTE_POINTS"].as_i64().unwrap());
-    for (name, got) in [("ROSETTE_OUTER", ico::ROSETTE_OUTER), ("ROSETTE_INNER", ico::ROSETTE_INNER), ("BAR_SKEW", ico::BAR_SKEW), ("BAR_FROM", ico::BAR_FROM)] {
+    for (name, got) in [
+        ("ROSETTE_OUTER", ico::ROSETTE_OUTER),
+        ("ROSETTE_INNER", ico::ROSETTE_INNER),
+        ("BAR_SKEW", ico::BAR_SKEW),
+        ("BAR_FROM", ico::BAR_FROM),
+    ] {
         assert_eq!(got.to_bits(), c[name].as_u64().unwrap(), "{name}");
     }
     assert_eq!(ico::LEVEL_ROWS as u64, c["LEVEL_ROWS"].as_u64().unwrap());
@@ -227,7 +242,9 @@ fn constants_and_helpers() {
     }
     let mut tally = Tally::default();
     let own = &c["star_defines"];
-    let same = |name: &str, got: &[f64]| assert_eq!(got.iter().map(|x| x.to_bits()).collect::<Vec<_>>(), bits(&own[name]), "the define {name}");
+    let same = |name: &str, got: &[f64]| {
+        assert_eq!(got.iter().map(|x| x.to_bits()).collect::<Vec<_>>(), bits(&own[name]), "the define {name}")
+    };
     same("ROSETTE_OUTER", &[defines.rosette_outer]);
     same("ROSETTE_INNER", &[defines.rosette_inner]);
     same("BAR_SKEW", &[defines.bar_skew]);
@@ -258,7 +275,14 @@ fn constants_and_helpers() {
         assert_eq!(got.to_bits(), bits(&shared[name])[0], "the define {name}");
     }
     for p in 0..4 {
-        tally.close("square color", &p.to_string(), &s.square[p], &floats(&shared[format!("SQUARE{p}")]), 1.0, TOLERANCE);
+        tally.close(
+            "square color",
+            &p.to_string(),
+            &s.square[p],
+            &floats(&shared[format!("SQUARE{p}")]),
+            1.0,
+            TOLERANCE,
+        );
         tally.close("tip color", &p.to_string(), &s.tip[p], &floats(&shared[format!("TIP{p}")]), 1.0, TOLERANCE);
     }
     tally.close("gold color", "", &s.gold, &floats(&shared["GOLD"]), 1.0, TOLERANCE);
@@ -297,7 +321,11 @@ fn constants_and_helpers() {
         let got = ico::nearest_corner(&fraction(&case[0]), &fraction(&case[1]));
         assert_eq!(got, (whole(&case[2]), whole(&case[3])), "the corner nearest {} {}", case[0], case[1]);
     }
-    println!("{} canonical anchors, {rosettes} rosette distances, {} corners", all["canonical"].as_array().unwrap().len(), all["nearest_corner"].as_array().unwrap().len());
+    println!(
+        "{} canonical anchors, {rosettes} rosette distances, {} corners",
+        all["canonical"].as_array().unwrap().len(),
+        all["nearest_corner"].as_array().unwrap().len()
+    );
     tally.report();
 }
 
@@ -315,7 +343,11 @@ fn worlds_and_texts() {
         let read = IcoWorld::from_text(case["text"].as_str().unwrap(), world.rho).expect("a world from its text");
         assert_eq!((read.n, &read.anchor), (world.n, &world.anchor), "{at}: read back from its text");
         assert_eq!(world.folded, [0, 1, 2].map(|i| whole(&case["A_f"][i])), "{at}: the folded anchor");
-        assert_eq!(world.corners.to_vec(), ints(&case["corners"]).iter().map(|c| *c as usize).collect::<Vec<_>>(), "{at}: the fold's corners");
+        assert_eq!(
+            world.corners.to_vec(),
+            ints(&case["corners"]).iter().map(|c| *c as usize).collect::<Vec<_>>(),
+            "{at}: the fold's corners"
+        );
         assert_eq!(world.big_n(), IBig::ONE << n);
         assert_eq!(world.kappa().to_bits(), case["kappa"].as_u64().unwrap(), "{at}: kappa");
         tally.close("a world's fold", &at, &world.g.concat(), &floats(&case["G"]), 1.0, TOLERANCE);
@@ -323,32 +355,67 @@ fn worlds_and_texts() {
         tally.close("a world's normal", &at, &world.normal(), &floats(&case["normal"]), 1.0, TOLERANCE);
         if !case["to_corner"].is_null() {
             let got = world.to_corner();
-            assert_eq!([got.re.to_bits(), got.im.to_bits()], [case["to_corner"][0].as_u64().unwrap(), case["to_corner"][1].as_u64().unwrap()], "{at}: to its corner");
+            assert_eq!(
+                [got.re.to_bits(), got.im.to_bits()],
+                [case["to_corner"][0].as_u64().unwrap(), case["to_corner"][1].as_u64().unwrap()],
+                "{at}: to its corner"
+            );
         }
         for cell in case["cells"].as_array().unwrap() {
-            assert_eq!(world.cell(cell[0].as_u64().unwrap() as usize), fraction(&cell[1]), "{at}: the cell of level {}", cell[0]);
+            assert_eq!(
+                world.cell(cell[0].as_u64().unwrap() as usize),
+                fraction(&cell[1]),
+                "{at}: the cell of level {}",
+                cell[0]
+            );
         }
         for cell in case["level_cells"].as_array().unwrap() {
-            let (c, [(ki, ri), (kj, rj)]) = world.level_cell(cell[0].as_u64().unwrap() as usize).expect("a level's cell");
-            assert_eq!((c, ki, ri, kj, rj), (fraction(&cell[1]), whole(&cell[2]), fraction(&cell[3]), whole(&cell[4]), fraction(&cell[5])), "{at}: level {}'s place", cell[0]);
+            let (c, [(ki, ri), (kj, rj)]) =
+                world.level_cell(cell[0].as_u64().unwrap() as usize).expect("a level's cell");
+            assert_eq!(
+                (c, ki, ri, kj, rj),
+                (fraction(&cell[1]), whole(&cell[2]), fraction(&cell[3]), whole(&cell[4]), fraction(&cell[5])),
+                "{at}: level {}'s place",
+                cell[0]
+            );
         }
         assert_eq!(world.dived_anchor(7), anchor_of(&case["dived"]), "{at}: dived");
         assert_eq!(IcoWorld::climbed_anchor(&world.anchor, n.min(2)), anchor_of(&case["climbed"]), "{at}: climbed");
     }
     // What isn't a world: weights that don't sum to N, a negative depth, the cube's text, a broken one
     let anchor = |face: [usize; 3], w: [i64; 3]| (face, w.map(IBig::from));
-    assert!(IcoWorld::new(3, &anchor([0, 1, 2], [4, 3, 0]), 1.0).is_none() && IcoWorld::new(3, &anchor([0, 1, 2], [9, 0, 0]), 1.0).is_none());
-    assert!(IcoWorld::new(3, &anchor([0, 1, 2], [9, -1, 0]), 1.0).is_none() && IcoWorld::new(3, &anchor([0, 1, 2], [5, 3, 0]), 1.0).is_some());
-    assert!(IcoWorld::new(-1, &anchor([0, 1, 2], [1, 0, 0]), 1.0).is_none() && IcoWorld::new(0, &anchor([0, 1, 2], [0, 0, 1]), 1.0).is_some());
+    assert!(
+        IcoWorld::new(3, &anchor([0, 1, 2], [4, 3, 0]), 1.0).is_none()
+            && IcoWorld::new(3, &anchor([0, 1, 2], [9, 0, 0]), 1.0).is_none()
+    );
+    assert!(
+        IcoWorld::new(3, &anchor([0, 1, 2], [9, -1, 0]), 1.0).is_none()
+            && IcoWorld::new(3, &anchor([0, 1, 2], [5, 3, 0]), 1.0).is_some()
+    );
+    assert!(
+        IcoWorld::new(-1, &anchor([0, 1, 2], [1, 0, 0]), 1.0).is_none()
+            && IcoWorld::new(0, &anchor([0, 1, 2], [0, 0, 1]), 1.0).is_some()
+    );
     // (corner 0 and the one across the sphere from it share no face)
     let vertices = &chart::ico_geometry().vertices;
-    let across = (1..12).find(|k| (0..3).map(|i| vertices[0][i] * vertices[*k][i]).sum::<f64>() < -0.9).expect("a corner across");
+    let across = (1..12)
+        .find(|k| (0..3).map(|i| vertices[0][i] * vertices[*k][i]).sum::<f64>() < -0.9)
+        .expect("a corner across");
     assert!(IcoWorld::new(3, &anchor([0, across, 1], [4, 4, 0]), 1.0).is_none(), "corners no face holds");
     assert!(IcoWorld::new(3, &anchor([0, 1, 12], [0, 0, 8]), 1.0).is_none(), "a corner that is none of the 12");
-    assert!(IcoWorld::new(3, &anchor([0, 1, 12], [8, 0, 0]), 1.0).is_some(), "(a corner without weight is none: it is not asked)");
-    assert!(IcoWorld::new(1 << 40, &anchor([0, 1, 2], [8, 0, 0]), 1.0).is_none(), "2^n of any size is not made to be refused");
+    assert!(
+        IcoWorld::new(3, &anchor([0, 1, 12], [8, 0, 0]), 1.0).is_some(),
+        "(a corner without weight is none: it is not asked)"
+    );
+    assert!(
+        IcoWorld::new(1 << 40, &anchor([0, 1, 2], [8, 0, 0]), 1.0).is_none(),
+        "2^n of any size is not made to be refused"
+    );
     assert!(IcoWorld::from_text("3 8 0 -8", 1.0).is_none() && IcoWorld::from_text("ico 3 0 1 2 8 0", 1.0).is_none());
-    assert!(IcoWorld::from_text("ico 3 0 1 2 8 0 0 0", 1.0).is_none() && IcoWorld::from_text("ico 3 0 1 2 8 0 0", 1.0).is_some());
+    assert!(
+        IcoWorld::from_text("ico 3 0 1 2 8 0 0 0", 1.0).is_none()
+            && IcoWorld::from_text("ico 3 0 1 2 8 0 0", 1.0).is_some()
+    );
     assert!(IcoWorld::from_text("ico 3 0 1 two 8 0 0", 1.0).is_none() && IcoWorld::from_text("", 1.0).is_none());
     tally.report();
     println!("{} worlds", worlds.len());
@@ -368,7 +435,14 @@ fn surface_rays_and_nearest_points() {
             let size = chart::length(p);
             // The offset along the surface is the point's less its lift along the normal: by the point's size, in
             // units
-            tally.close("surface_offset", &at, &ico::surface_offset(&world, p), &floats(&point["offset"]), size / world.rho, TOLERANCE);
+            tally.close(
+                "surface_offset",
+                &at,
+                &ico::surface_offset(&world, p),
+                &floats(&point["offset"]),
+                size / world.rho,
+                TOLERANCE,
+            );
             tally.close("height", &at, &[ico::height(&world, p)], &[float(&point["height"])], size, TOLERANCE);
             tally.close("down", &at, &ico::down(&world, p), &floats(&point["down"]), 1.0, TOLERANCE);
             let below = IcoBelow::new(&mut world, p);
@@ -384,18 +458,31 @@ fn surface_rays_and_nearest_points() {
                 let floor = size.max(world.rho * (1u64 << k) as f64);
                 tally.close("nearest_vertex's offset", &at, &offset, &floats(&nearest[2]), floor, TOLERANCE);
                 // The point below, rounded to the same lattice, is the same point (the one inverse, split)
-                assert_eq!(below.as_ref().expect("a point below").lattice_point(&step), Some(anchor), "{at}: from the point below");
+                assert_eq!(
+                    below.as_ref().expect("a point below").lattice_point(&step),
+                    Some(anchor),
+                    "{at}: from the point below"
+                );
                 belows += 1;
             }
         }
         for ray in case["rays"].as_array().unwrap() {
             let (c, r) = (v3(&ray[0]), v3(&ray[1]));
             let got = ico::ray_hit(&world, c, r);
-            tally.close("ray_hit", &format!("{at}, the ray from {c:?} along {r:?}"), &[got], &[float(&ray[2])], 0.0, TOLERANCE);
+            tally.close(
+                "ray_hit",
+                &format!("{at}, the ray from {c:?} along {r:?}"),
+                &[got],
+                &[float(&ray[2])],
+                0.0,
+                TOLERANCE,
+            );
         }
     }
     tally.report();
-    println!("{lattice_points} nearest lattice points ({belows} again from the point below), {same} the same and the rest within D's rounding");
+    println!(
+        "{lattice_points} nearest lattice points ({belows} again from the point below), {same} the same and the rest within D's rounding"
+    );
     assert!(lattice_points > 50);
 }
 
@@ -410,11 +497,19 @@ fn inverse_from_guesses() {
             let at = format!("{}, inverse {k}", at_of(case));
             let ms = points(&inverse["m"]);
             let jacobian = inverse["jacobian"].as_bool().unwrap();
-            let found = ico::inverse_from_guess(&mut world, &ms, float(&inverse["guess"]), jacobian, inverse["estimate"].as_bool().unwrap()).expect("charts");
+            let found = ico::inverse_from_guess(
+                &mut world,
+                &ms,
+                float(&inverse["guess"]),
+                jacobian,
+                inverse["estimate"].as_bool().unwrap(),
+            )
+            .expect("charts");
             // The charts it settled on: the same views
             let views = [found.charts.anchor.e_delta, found.charts.corner.e_delta];
             assert_eq!(views.to_vec(), ints(&inverse["e_delta"]), "{at}: its views");
-            let corners: Vec<bool> = inverse["corner"].as_array().unwrap().iter().map(|c| c.as_bool().unwrap()).collect();
+            let corners: Vec<bool> =
+                inverse["corner"].as_array().unwrap().iter().map(|c| c.as_bool().unwrap()).collect();
             assert_eq!(found.corner, corners, "{at}: which reference");
             let folded = points(&inverse["mf"]);
             let reflections = floats(&inverse["R"]);
@@ -422,7 +517,14 @@ fn inverse_from_guesses() {
             for (i, m) in ms.iter().enumerate() {
                 let at = format!("{at}, point {i}");
                 tally.close("a folded offset", &at, &found.folded[i], &folded[i], chart::length(*m), TOLERANCE);
-                tally.close("a fold's reflection", &at, &found.reflections[i].concat(), &reflections[9 * i..9 * i + 9], 1.0, TOLERANCE);
+                tally.close(
+                    "a fold's reflection",
+                    &at,
+                    &found.reflections[i].concat(),
+                    &reflections[9 * i..9 * i + 9],
+                    1.0,
+                    TOLERANCE,
+                );
                 // The way back loses digits next to V (see tests/sphere_chart.rs): a point measured from the anchor
                 // keeps the anchor's digits, (|z0| / |z1|)^5 fewer than its own (z the distances from V, the
                 // series' 6th root and its fifth power); one measured from V, as many fewer as it's nearer V than
@@ -444,8 +546,12 @@ fn inverse_from_guesses() {
                 let got = found.d[i];
                 tally.close("D", &at, &[got.re, got.im], &[want.re, want.im], 0.0, TOLERANCE * loss);
                 if jacobian {
-                    let rows: Vec<f64> = found.jacobians.as_ref().unwrap()[i].iter().flat_map(|z| [z.re, z.im]).collect();
-                    let wanted: Vec<f64> = inverse["J"].as_array().unwrap()[3 * i..3 * i + 3].iter().flat_map(|z| [float(&z[0]), float(&z[1])]).collect();
+                    let rows: Vec<f64> =
+                        found.jacobians.as_ref().unwrap()[i].iter().flat_map(|z| [z.re, z.im]).collect();
+                    let wanted: Vec<f64> = inverse["J"].as_array().unwrap()[3 * i..3 * i + 3]
+                        .iter()
+                        .flat_map(|z| [float(&z[0]), float(&z[1])])
+                        .collect();
                     tally.close("D's Jacobian", &at, &rows, &wanted, 0.0, TOLERANCE * loss);
                 }
                 count += 1;
@@ -471,7 +577,14 @@ fn moves() {
                 "recenter" => ico::recenter(&mut world, v3(&step["p"]), float(&step["reach"])),
                 "dive" => {
                     ico::dive(&mut world, step["k"].as_u64().unwrap() as usize);
-                    tally.close("a dived world's normal", &at, &world.normal(), &floats(&step["normal"]), 1.0, TOLERANCE);
+                    tally.close(
+                        "a dived world's normal",
+                        &at,
+                        &world.normal(),
+                        &floats(&step["normal"]),
+                        1.0,
+                        TOLERANCE,
+                    );
                     None
                 }
                 _ => {
@@ -486,7 +599,7 @@ fn moves() {
             let want = IcoWorld::from_text(step["text"].as_str().unwrap(), world.rho).expect("a recorded world");
             assert_eq!(world.n, want.n, "{at}: the depth after it");
             let from = if want.n >= before.0 {
-                (before.1 .0, before.1 .1.clone().map(|c| c << (want.n - before.0) as usize))
+                (before.1.0, before.1.1.clone().map(|c| c << (want.n - before.0) as usize))
             } else {
                 IcoWorld::climbed_anchor(&before.1, (before.0 - want.n) as usize)
             };
@@ -504,7 +617,9 @@ fn moves() {
         }
     }
     tally.report();
-    println!("{count} moves ({moved_by} that move the map's origin), {same} to the same anchor and the rest within D's rounding");
+    println!(
+        "{count} moves ({moved_by} that move the map's origin), {same} to the same anchor and the rest within D's rounding"
+    );
     assert!(moved_by > 20);
 }
 
@@ -530,7 +645,11 @@ fn levels_rows_and_uniforms() {
             let got = IcoStars::level_data_exact(&world, level).expect("a level's data");
             assert_eq!(got.words.to_vec(), hex32(&want["words"]), "{at}: the words of level {level}");
             assert_eq!(got.modulo.to_vec(), ints(&want["mod"]), "{at}: the indices mod 4 of level {level}");
-            assert_eq!(got.to_corner.to_bits(), want["to_corner"].as_u64().unwrap(), "{at}: the cells from V of level {level}");
+            assert_eq!(
+                got.to_corner.to_bits(),
+                want["to_corner"].as_u64().unwrap(),
+                "{at}: the cells from V of level {level}"
+            );
             assert_eq!(got.cell, Some(fraction(&want["cell"])), "{at}: the cells of level {level}");
             levels += 1;
         }
@@ -540,10 +659,22 @@ fn levels_rows_and_uniforms() {
             let data = IcoStars::level_data_exact(&world, level).expect("a level's data");
             let rows = IcoStars::level_rows(&data, 0.25 * (level + 1) as f64, -0.5, level % 2 == 1);
             let wanted: Vec<Vec<u64>> = want["rows"].as_array().unwrap().iter().map(bits).collect();
-            assert_eq!(rows.iter().map(|r| r.iter().map(|x| x.to_bits()).collect::<Vec<_>>()).collect::<Vec<_>>(), wanted, "{at}: the rows of level {level}");
+            assert_eq!(
+                rows.iter().map(|r| r.iter().map(|x| x.to_bits()).collect::<Vec<_>>()).collect::<Vec<_>>(),
+                wanted,
+                "{at}: the rows of level {level}"
+            );
             let corner = IcoStars::corner_level_data(level);
-            assert_eq!(corner.words.to_vec(), hex32(&want["corner_words"]), "{at}: the corner's words at level {level}");
-            assert_eq!(corner.modulo.to_vec(), ints(&want["corner_mod"]), "{at}: the corner's indices at level {level}");
+            assert_eq!(
+                corner.words.to_vec(),
+                hex32(&want["corner_words"]),
+                "{at}: the corner's words at level {level}"
+            );
+            assert_eq!(
+                corner.modulo.to_vec(),
+                ints(&want["corner_mod"]),
+                "{at}: the corner's indices at level {level}"
+            );
             assert_eq!(corner.to_corner.to_bits(), want["corner_to_corner"].as_u64().unwrap());
             assert_eq!(corner.cell, None);
         }
@@ -575,7 +706,8 @@ fn plans_and_buffers() {
         let mut world = world_of(case);
         for want in case["plans"].as_array().unwrap() {
             let at = format!("{at}, camera {:?}", v3(&want["camera"]));
-            let got = IcoPlan::new(&mut world, v3(&want["camera"]), float(&want["pixel_angle"]), float(&want["clip_end"]));
+            let got =
+                IcoPlan::new(&mut world, v3(&want["camera"]), float(&want["pixel_angle"]), float(&want["clip_end"]));
             if want.get("none").is_some() {
                 assert!(got.is_none(), "{at}: the add-on raises");
                 nones += 1;
@@ -587,14 +719,23 @@ fn plans_and_buffers() {
             assert_eq!(got.finest, want["finest"].as_i64().unwrap(), "{at}: the finest level");
             assert_eq!(got.fine_from, want["fine_from"].as_i64().unwrap(), "{at}: the first fine level");
             assert_eq!(got.first, want["first"].as_i64().unwrap(), "{at}: the first level");
-            assert_eq!(got.levels.iter().map(|l| *l as i64).collect::<Vec<_>>(), ints(&want["levels"]), "{at}: the levels");
+            assert_eq!(
+                got.levels.iter().map(|l| *l as i64).collect::<Vec<_>>(),
+                ints(&want["levels"]),
+                "{at}: the levels"
+            );
             assert_eq!(got.base_cuts, want["base_cuts"].as_i64().unwrap(), "{at}: the base's cuts");
             assert_eq!(got.on_planet, want["on_planet"].as_bool().unwrap(), "{at}: on the planet");
             assert_eq!(vec![got.newton.0 as i64, got.newton.1 as i64], ints(&want["newton"]), "{at}: the Newton steps");
-            assert_eq!(vec![got.charts.anchor.e_delta, got.charts.corner.e_delta], ints(&want["e_delta"]), "{at}: the references' views");
+            assert_eq!(
+                vec![got.charts.anchor.e_delta, got.charts.corner.e_delta],
+                ints(&want["e_delta"]),
+                "{at}: the references' views"
+            );
             // (the base is the floor's color or a piece's: a color of the add-on's palette, to the last bit)
             assert_eq!(got.base.map(f64::to_bits).to_vec(), bits(&want["base"]), "{at}: the base color");
-            let data: Vec<_> = got.levels.iter().map(|l| ico::level_data_exact(&world, *l).expect("a level's data")).collect();
+            let data: Vec<_> =
+                got.levels.iter().map(|l| ico::level_data_exact(&world, *l).expect("a level's data")).collect();
             assert_eq!(got.data, data, "{at}: the levels' data");
             assert_eq!(got.corner_data, got.levels.iter().map(|l| ico::corner_level_data(*l)).collect::<Vec<_>>());
             // Floats, from the chart's and the sphere's arithmetic
@@ -602,7 +743,10 @@ fn plans_and_buffers() {
             tally.close("extent", &at, &[got.extent], &[float(&want["extent"])], 0.0, TOLERANCE);
             tally.close("walls", &at, &got.walls, &floats(&want["walls"]), 0.0, TOLERANCE);
             tally.close("corner offset", &at, &got.charts.m_corner, &floats(&want["m_corner"]), 0.0, TOLERANCE);
-            for (name, reference, steps) in [("reference_anchor", &got.charts.anchor, got.newton.0), ("reference_corner", &got.charts.corner, got.newton.1)] {
+            for (name, reference, steps) in [
+                ("reference_anchor", &got.charts.anchor, got.newton.0),
+                ("reference_corner", &got.charts.corner, got.newton.1),
+            ] {
                 let Some(wanted) = want.get(name) else { continue };
                 let rows: Vec<f64> = ico::reference_rows(reference, steps).iter().flatten().copied().collect();
                 // (a row's own size: its parts are different powers of the view's size, which a flat norm would swamp)
@@ -621,7 +765,11 @@ fn plans_and_buffers() {
                 for k in 0..4 {
                     assert_eq!(rows[1 + k].to_vec(), d.words[4 * k..4 * k + 4].to_vec(), "{at}: level {level}'s words");
                 }
-                assert_eq!(rows[5].to_vec(), vec![d.words[16], d.words[17], d.modulo[0] as f32, d.modulo[1] as f32], "{at}: level {level}'s last row");
+                assert_eq!(
+                    rows[5].to_vec(),
+                    vec![d.words[16], d.words[17], d.modulo[0] as f32, d.modulo[1] as f32],
+                    "{at}: level {level}'s last row"
+                );
             }
             // The sphere buffer's rows for the frames recorded
             for frame in want["frames"].as_array().unwrap() {

@@ -1,10 +1,10 @@
 //! The Godot host's side of the drone (eternal_return_flight::drone: the drone as the core flies it, shared with
 //! Blender's add-on): Godot's axes and Basis, its clock for the readouts, the HUD's dictionary, and the gdext class.
 
-pub use eternal_return_flight::drone::*;
 use crate::map::Flight;
 use eternal_return_core::rates::FlightMode;
 use eternal_return_engine::chart::V3;
+pub use eternal_return_flight::drone::*;
 use godot::prelude::*;
 
 /// What the Godot host adds to the drone: its camera as a Basis in Godot's axes, and the readouts with Godot's clock
@@ -41,7 +41,6 @@ pub fn map_axes(v: Vector3) -> V3 {
     [v.x as f64, -v.z as f64, v.y as f64]
 }
 
-
 /// The keyboard's overrides as the fly script hands them (a control's name to its effect)
 pub fn overrides(keys: &godot::prelude::VarDictionary) -> std::collections::BTreeMap<String, f64> {
     use godot::prelude::GString;
@@ -49,7 +48,6 @@ pub fn overrides(keys: &godot::prelude::VarDictionary) -> std::collections::BTre
         .filter_map(|(k, v)| Some((k.try_to::<GString>().ok()?.to_string(), v.try_to::<f64>().ok()?)))
         .collect()
 }
-
 
 /// This machine's date and time, local, as YYYY-MM-DD Www HH:MM:SS, the day of the week (Wed) between the date and the
 /// time (Godot's Time: the system's clock and zone; its weekday counts from Sunday = 0)
@@ -69,11 +67,14 @@ fn clock() -> String {
     )
 }
 
-
 /// The HUD's settings for main.gd's hud.gd: its switches, the velocity marker's, and each gimbal axis's (0-3)
 /// deadzone band (the stick positions the deadzone of the control on that axis takes in, low to high, NaN for none:
 /// the add-on's hud.deadzone_band())
-pub fn hud_dictionary(flight: &Flight, features: &crate::map::Features, drone: &Drone) -> godot::prelude::VarDictionary {
+pub fn hud_dictionary(
+    flight: &Flight,
+    features: &crate::map::Features,
+    drone: &Drone,
+) -> godot::prelude::VarDictionary {
     use godot::prelude::{Array, ToGodot, Variant, Vector2};
     let mut out = godot::prelude::VarDictionary::new();
     let h = flight.hud;
@@ -140,7 +141,6 @@ fn deadzone_band(flight: &Flight, axis: i64) -> Option<(f64, f64)> {
     Some((-deadzone, deadzone))
 }
 
-
 /// For link.gd: `ErFlight.blend(a, b, t)`
 #[derive(GodotClass)]
 #[class(base = Object, no_init)]
@@ -200,8 +200,13 @@ macro_rules! flight_funcs {
             #[func]
             fn click_pressed(&self, raw: f64) -> bool {
                 let Ok(f) = self.live.flight.as_ref() else { return false };
-                eternal_return_core::features::control_position(raw, f.click_invert, true, f.click_centered, f.click_deadzone)
-                    > 0.5
+                eternal_return_core::features::control_position(
+                    raw,
+                    f.click_invert,
+                    true,
+                    f.click_centered,
+                    f.click_deadzone,
+                ) > 0.5
             }
 
             /// The click's controller axis, -1 for none
@@ -235,7 +240,11 @@ macro_rules! flight_funcs {
             /// The HUD's settings (drone::hud_dictionary())
             #[func]
             fn hud(&self) -> VarDictionary {
-                self.live.flight.as_ref().map(|f| $crate::drone::hud_dictionary(f, &f.features, &self.drone)).unwrap_or_default()
+                self.live
+                    .flight
+                    .as_ref()
+                    .map(|f| $crate::drone::hud_dictionary(f, &f.features, &self.drone))
+                    .unwrap_or_default()
             }
 
             /// The drone's velocity (Godot's axes, drone meters a second): the HUD's velocity marker

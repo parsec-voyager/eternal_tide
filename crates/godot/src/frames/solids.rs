@@ -29,7 +29,8 @@ pub(super) fn sliced(mesh: &Gd<ArrayMesh>) -> Gd<ArrayMesh> {
     let index: PackedInt32Array = arrays.at(ArrayType::INDEX.ord() as usize).to();
     let (c, n, k, ix) = (corners.as_slice(), normals.as_slice(), colors.as_slice(), index.as_slice());
     let cuts: Vec<f32> = (1..BEAM_LENGTHS).map(|i| i as f32 / BEAM_LENGTHS as f32).collect();
-    let (mut oc, mut on, mut ok, mut oi): (Vec<Vector3>, Vec<Vector3>, Vec<Color>, Vec<i32>) = (vec![], vec![], vec![], vec![]);
+    let (mut oc, mut on, mut ok, mut oi): (Vec<Vector3>, Vec<Vector3>, Vec<Color>, Vec<i32>) =
+        (vec![], vec![], vec![], vec![]);
     type Corner = (Vector3, Vector3, Color);
     let lerp = |a: &Corner, b: &Corner, t: f32| -> Corner {
         (a.0 + (b.0 - a.0) * t, (a.1 + (b.1 - a.1) * t).normalized(), a.2.lerp(b.2, t as f64))
@@ -51,7 +52,8 @@ pub(super) fn sliced(mesh: &Gd<ArrayMesh>) -> Gd<ArrayMesh> {
     };
     for t in ix.as_chunks::<3>().0 {
         let tri: Vec<Corner> = t.iter().map(|&i| (c[i as usize], n[i as usize], k[i as usize])).collect();
-        let (lo, hi) = tri.iter().fold((f32::INFINITY, f32::NEG_INFINITY), |(lo, hi), p| (lo.min(p.0.x), hi.max(p.0.x)));
+        let (lo, hi) =
+            tri.iter().fold((f32::INFINITY, f32::NEG_INFINITY), |(lo, hi), p| (lo.min(p.0.x), hi.max(p.0.x)));
         // (each slab between two cuts, the first and the last open-ended; a triangle within one kept whole)
         let mut edges: Vec<f32> = vec![f32::NEG_INFINITY];
         edges.extend(cuts.iter().copied());
@@ -95,12 +97,8 @@ pub(super) struct Detail {
 /// scenes' meshes get), kept apart as meshes of their own, since a MultiMesh's pieces are the frames' to choose for:
 /// Godot would pick one for a whole chunk by its box, not by its pieces' size.
 pub(super) fn details(solid: &Solid) -> Vec<Detail> {
-    let full = crate::array_mesh(
-        solid.corners.clone(),
-        solid.normals.clone(),
-        solid.colors.clone(),
-        solid.indices.clone(),
-    );
+    let full =
+        crate::array_mesh(solid.corners.clone(), solid.normals.clone(), solid.colors.clone(), solid.indices.clone());
     let mut made = vec![Detail { error: 0.0, mesh: full.clone() }];
     if solid.indices.len() < 3 {
         return made;

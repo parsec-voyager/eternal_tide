@@ -67,7 +67,21 @@ pub(super) fn new_slot(parent: &mut Gd<Node3D>, bins: usize, material: &Gd<Shade
             chunk
         })
         .collect();
-    Slot { level: None, node, chunks, counts: vec![0; bins], capacity: vec![0; bins], sent: vec![PackedFloat32Array::new(); bins], limit: 0.0, eye: f64::NAN, built: None, failed: None, solids: 0, laid: None, laid_off: 0.0 }
+    Slot {
+        level: None,
+        node,
+        chunks,
+        counts: vec![0; bins],
+        capacity: vec![0; bins],
+        sent: vec![PackedFloat32Array::new(); bins],
+        limit: 0.0,
+        eye: f64::NAN,
+        built: None,
+        failed: None,
+        solids: 0,
+        laid: None,
+        laid_off: 0.0,
+    }
 }
 
 /// A level object (the add-on's pool of them, "count"): the level it holds, its posts' and beams' instances, its build
@@ -132,7 +146,15 @@ pub(super) fn roam(tick: &due::Tick, worker: bool, level: i64) -> f64 {
 /// What a level's pieces' levels of detail are chosen by (instances()): its level color's solids' errors (meshes:
 /// each solid's levels of detail), each kind's reach, the angle an error may fill and how far the drone may roam
 /// (cells)
-pub(super) fn choice(meshes: &[Vec<Detail>], bins: Bins, map: &FramesMap, level: i64, limit: f64, roam: f64, eye: f64) -> Choice {
+pub(super) fn choice(
+    meshes: &[Vec<Detail>],
+    bins: Bins,
+    map: &FramesMap,
+    level: i64,
+    limit: f64,
+    roam: f64,
+    eye: f64,
+) -> Choice {
     let solids = map.phase(level) * 2;
     let errors =
         [0, 1].map(|kind| meshes.get(solids + kind).map_or(Vec::new(), |d| d.iter().map(|d| d.error).collect()));
@@ -188,7 +210,8 @@ pub(super) fn instances(pieces: &Pieces, choice: &Choice, about: Option<V3>) -> 
             // cells up, all its pieces far; along the surface only, Plainer Far Arches drew none plainer in the
             // headset, its levels 9.8 cells round a roam of 6: 16 December 2026)
             let reach = choice.reach[kind] * s;
-            let along = ((d[0] - near[0]).powi(2) + (d[1] - near[1]).powi(2) + (d[2] - near[2]).powi(2)).sqrt() - roam - reach;
+            let along =
+                ((d[0] - near[0]).powi(2) + (d[1] - near[1]).powi(2) + (d[2] - near[2]).powi(2)).sqrt() - roam - reach;
             let up = if eye.is_finite() { eye - reach } else { 0.0 };
             let away = if up > 0.0 { (along.max(0.0).powi(2) + up * up).sqrt() } else { along };
             // (the full solid's error is 0: in full wherever the camera may come nearer than that)

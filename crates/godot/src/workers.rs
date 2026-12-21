@@ -134,15 +134,25 @@ fn run_rule(map: &Map, kept: &Levels, clock: Instant, job: &Job) -> Result<(Floo
     let of = map.levels_map(&chart).ok_or("not a substitution map")?;
     let at = sub_floor::BuildMap { levels: &of, twist: &map.twist, drawing: &floor.drawing, constants: &map.constants };
     let here = Here { text: &job.text, world: &job.world, levels: job.levels };
-    map.asked(|| sub_floor::build(&at, kept, &here, below, &job.ask, clock.elapsed().as_secs_f64())).map_err(|e| format!("{e:?}"))
+    map.asked(|| sub_floor::build(&at, kept, &here, below, &job.ask, clock.elapsed().as_secs_f64()))
+        .map_err(|e| format!("{e:?}"))
 }
 
 fn run(map: &Map, kept: &Levels, clock: Instant, job: &Job) -> Result<(Floor, Built), String> {
     if map.rule_floor.is_some() {
         return run_rule(map, kept, clock, job);
     }
-    let (outlined, cores): (Vec<_>, Option<Vec<_>>) = (map.outlined.iter().map(|b| b.borrowed()).collect(), map.cores.as_ref().map(|c| c.iter().map(|b| b.borrowed()).collect()));
-    let tables = eternal_return_engine::bars::Tables { kinds: &map.kinds, rots: map.orient.len() / 8, orient: &map.orient, middles: &map.middles, radii: &map.radii };
+    let (outlined, cores): (Vec<_>, Option<Vec<_>>) = (
+        map.outlined.iter().map(|b| b.borrowed()).collect(),
+        map.cores.as_ref().map(|c| c.iter().map(|b| b.borrowed()).collect()),
+    );
+    let tables = eternal_return_engine::bars::Tables {
+        kinds: &map.kinds,
+        rots: map.orient.len() / 8,
+        orient: &map.orient,
+        middles: &map.middles,
+        radii: &map.radii,
+    };
     let chart = map.chart();
     let at = BuildMap {
         mesh: &map.mesh,
@@ -181,12 +191,16 @@ impl Workers {
                             if let Some(task) = queue.tasks.pop_front() {
                                 drop(queue);
                                 // (a panic caught: the worker goes on, the task's result never sent)
-                                if let Err(panic) = slowed(|| std::panic::catch_unwind(std::panic::AssertUnwindSafe(task))) {
+                                if let Err(panic) =
+                                    slowed(|| std::panic::catch_unwind(std::panic::AssertUnwindSafe(task)))
+                                {
                                     eprintln!("a worker's task panicked: {}", crate::panic_message(&*panic));
                                 }
                                 continue;
                             }
-                            let first = (0..queue.pending.len()).fold(0, |best, i| if queue.pending[i].priority < queue.pending[best].priority { i } else { best });
+                            let first = (0..queue.pending.len()).fold(0, |best, i| {
+                                if queue.pending[i].priority < queue.pending[best].priority { i } else { best }
+                            });
                             let job = queue.pending.remove(first);
                             queue.running.insert(job.d);
                             job
@@ -196,14 +210,22 @@ impl Workers {
                         // stayed "running" and was never asked again, and the floor stood still with nothing said)
                         let result = slowed(|| {
                             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                                run(&map, &kept, clock, &job).map(|(bars, built)| (level_mesh(&map, job.d, &bars), built, bars.sizes.len()))
+                                run(&map, &kept, clock, &job)
+                                    .map(|(bars, built)| (level_mesh(&map, job.d, &bars), built, bars.sizes.len()))
                             }))
                         })
                         .unwrap_or_else(|panic| Err(format!("the build panicked: {}", crate::panic_message(&*panic))));
                         let ran = began.elapsed().as_secs_f64();
                         let mut queue = lock.lock().expect("the queue's lock");
                         queue.running.remove(&job.d);
-                        queue.done.push(Done { d: job.d, text: job.text, result, ran, ask: job.ask, camera: job.camera });
+                        queue.done.push(Done {
+                            d: job.d,
+                            text: job.text,
+                            result,
+                            ran,
+                            ask: job.ask,
+                            camera: job.camera,
+                        });
                     }
                 })
             })

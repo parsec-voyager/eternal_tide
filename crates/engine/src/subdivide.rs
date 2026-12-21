@@ -262,8 +262,12 @@ impl<N: Coordinate> LocalMesh<N> {
             (c3, (1, 3), (0, 2), (0, 3)),
         ] {
             let (ga, gb) = (g[a.0][a.1]?, g[b.0][b.1]?);
-            let round: Vec<usize> =
-                self.faces(corner).iter().copied().filter(|t| *t != f && self.faces(ga).contains(t) && self.faces(gb).contains(t)).collect();
+            let round: Vec<usize> = self
+                .faces(corner)
+                .iter()
+                .copied()
+                .filter(|t| *t != f && self.faces(ga).contains(t) && self.faces(gb).contains(t))
+                .collect();
             if round.len() != 1 {
                 return None;
             }
@@ -360,7 +364,8 @@ impl<N: Coordinate> LocalMesh<N> {
     /// (n v + sum of its neighbors) / (2 n), (2 v + sum) / 5 where three meet; on the boundary, its rim's cubic
     /// B-spline's, (p + 4 x + q) / 6.
     pub fn limit(&self, x: usize) -> Vec<N::Limit> {
-        let over = |sums: Vec<N>, under: u64| -> Vec<N::Limit> { sums.iter().map(|c| c.over(&self.scale, under)).collect() };
+        let over =
+            |sums: Vec<N>, under: u64| -> Vec<N::Limit> { sums.iter().map(|c| c.over(&self.scale, under)).collect() };
         if let Some(rim) = self.rim.get(&x) {
             return over(self.sum(&[(rim[0], 1), (x, 4), (rim[1], 1)]), 6);
         }
@@ -378,7 +383,8 @@ impl<N: Coordinate> LocalMesh<N> {
             let Some((mask, roles)) = mixed_mask(self, x) else { return Vec::new() };
             return (0..self.dims())
                 .map(|k| {
-                    let terms: Vec<(&N, &RBig)> = roles.iter().zip(&mask).map(|(y, m)| (&self.points[y][k], m)).collect();
+                    let terms: Vec<(&N, &RBig)> =
+                        roles.iter().zip(&mask).map(|(y, m)| (&self.points[y][k], m)).collect();
                     N::mix(&terms, &self.scale)
                 })
                 .collect();
@@ -419,7 +425,8 @@ impl<N: Coordinate> LocalMesh<N> {
         });
         let common_big = IBig::from(common);
         let scale = if N::EXACT { &self.scale * &common_big } else { IBig::ONE };
-        let weighted = |sums: Vec<N>, under: u64| -> Vec<N> { sums.iter().map(|c| c.weighted(&common_big, under)).collect() };
+        let weighted =
+            |sums: Vec<N>, under: u64| -> Vec<N> { sums.iter().map(|c| c.weighted(&common_big, under)).collect() };
         let (mut points, mut valence, mut ids): (HashMap<usize, Vec<N>>, HashMap<usize, usize>, HashMap<Made, usize>) =
             (HashMap::new(), HashMap::new(), HashMap::new());
         let mut add = |key: Made, point: Vec<N>, n: usize| {
@@ -581,7 +588,10 @@ impl<N: Coordinate> LocalMesh<N> {
             }
             if let Some(rim) = self.rim.get(&x) {
                 // On the boundary: smoothed along the rim alone (the rim's B-spline, (p + 6 x + q) / 8)
-                smooth.push((Made::Vertex(x), (vec![key_e(x, rim[0]), key_e(x, rim[1])], Vec::new(), self.valence[&x], 0, None)));
+                smooth.push((
+                    Made::Vertex(x),
+                    (vec![key_e(x, rim[0]), key_e(x, rim[1])], Vec::new(), self.valence[&x], 0, None),
+                ));
                 continue;
             }
             let (mut along, mut diagonal, mut kinds) = (Vec::new(), Vec::new(), BTreeSet::new());
@@ -608,18 +618,25 @@ impl<N: Coordinate> LocalMesh<N> {
                 }
                 continue;
             }
-            let (mut along, mut diagonal, mut kinds, mut quads) = (vec![Made::Vertex(a), Made::Vertex(b)], Vec::new(), BTreeSet::new(), 0);
+            let (mut along, mut diagonal, mut kinds, mut quads) =
+                (vec![Made::Vertex(a), Made::Vertex(b)], Vec::new(), BTreeSet::new(), 0);
             for &t in faces {
                 let face = &loops[t];
                 let n = face.len();
                 kinds.insert(n);
                 if n == 4 {
                     along.push(Made::Face(t));
-                    let (ka, kb) = (face.iter().position(|v| *v == a).unwrap_or(0), face.iter().position(|v| *v == b).unwrap_or(0));
+                    let (ka, kb) = (
+                        face.iter().position(|v| *v == a).unwrap_or(0),
+                        face.iter().position(|v| *v == b).unwrap_or(0),
+                    );
                     // The quad's other corners: the one beside b, and the one beside a
                     let forward = (kb + 4 - ka) % 4 == 1;
-                    let (beside_b, beside_a) =
-                        if forward { (face[(kb + 1) % 4], face[(ka + 3) % 4]) } else { (face[(kb + 3) % 4], face[(ka + 1) % 4]) };
+                    let (beside_b, beside_a) = if forward {
+                        (face[(kb + 1) % 4], face[(ka + 3) % 4])
+                    } else {
+                        (face[(kb + 3) % 4], face[(ka + 1) % 4])
+                    };
                     diagonal.push(key_e(b, beside_b));
                     diagonal.push(key_e(a, beside_a));
                     quads += 2;
@@ -645,12 +662,17 @@ impl<N: Coordinate> LocalMesh<N> {
                 None => (2, 1, 0, 4),
                 Some(k) if k.len() == 1 && k.contains(&4) => (n * (n - 3), 2, 1, (n * n) as u64),
                 Some(k) if k.len() == 1 && k.contains(&3) => {
-                    if n == 3 { (-1, 3, 0, 8) } else { (n, 3, 0, (4 * n) as u64) }
+                    if n == 3 {
+                        (-1, 3, 0, 8)
+                    } else {
+                        (n, 3, 0, (4 * n) as u64)
+                    }
                 }
                 Some(_) => (4, 2, 1, (4 + 2 * n + quads as i64) as u64),
             }
         };
-        let found: Vec<(i64, i64, i64, u64)> = smooth.iter().map(|(_, (_, _, n, quads, kinds))| weights(*n, *quads, kinds)).collect();
+        let found: Vec<(i64, i64, i64, u64)> =
+            smooth.iter().map(|(_, (_, _, n, quads, kinds))| weights(*n, *quads, kinds)).collect();
         let common = found.iter().fold(1u64, |l, w| lcm(l, w.3));
         let common_big = IBig::from(common);
         let scale = if N::EXACT { &self.scale * IBig::from(4) * &common_big } else { IBig::ONE };
@@ -684,10 +706,20 @@ impl<N: Coordinate> LocalMesh<N> {
             let pieces: [Vec<Option<usize>>; 4] = if face.len() == 4 {
                 let (a, b, c, d) = (face[0], face[1], face[2], face[3]);
                 let f = ids.get(&Made::Face(t)).copied();
-                [vec![v(a), e(a, b), f, e(d, a)], vec![e(a, b), v(b), e(b, c), f], vec![f, e(b, c), v(c), e(c, d)], vec![e(d, a), f, e(c, d), v(d)]]
+                [
+                    vec![v(a), e(a, b), f, e(d, a)],
+                    vec![e(a, b), v(b), e(b, c), f],
+                    vec![f, e(b, c), v(c), e(c, d)],
+                    vec![e(d, a), f, e(c, d), v(d)],
+                ]
             } else {
                 let (a, b, c) = (face[0], face[1], face[2]);
-                [vec![v(a), e(a, b), e(c, a)], vec![e(a, b), v(b), e(b, c)], vec![e(c, a), e(b, c), v(c)], vec![e(b, c), e(c, a), e(a, b)]]
+                [
+                    vec![v(a), e(a, b), e(c, a)],
+                    vec![e(a, b), v(b), e(b, c)],
+                    vec![e(c, a), e(b, c), v(c)],
+                    vec![e(b, c), e(c, a), e(a, b)],
+                ]
             };
             let mut row = [None; 4];
             for (k, piece) in pieces.into_iter().enumerate() {
@@ -757,7 +789,8 @@ fn mixed_mask<N: Coordinate>(mesh: &LocalMesh<N>, x: usize) -> Option<(Vec<RBig>
         })
         .collect();
     let count = 1 + m + quads.len();
-    let points: HashMap<usize, Vec<IBig>> = (0..count).map(|r| (r, (0..count).map(|c| IBig::from((r == c) as u8)).collect())).collect();
+    let points: HashMap<usize, Vec<IBig>> =
+        (0..count).map(|r| (r, (0..count).map(|c| IBig::from((r == c) as u8)).collect())).collect();
     let mut valence: HashMap<usize, usize> = (0..count).map(|r| (r, 99)).collect();
     valence.insert(0, m);
     let (finer, _, ids) = LocalMesh::new(0, points, valence, loops, IBig::ONE, BTreeSet::new()).split();
@@ -769,10 +802,15 @@ fn mixed_mask<N: Coordinate>(mesh: &LocalMesh<N>, x: usize) -> Option<(Vec<RBig>
         new.push(*ids.get(&Made::Face(*i))?);
     }
     let below: dashu::integer::UBig = finer.scale.clone().try_into().ok()?;
-    let rows: Vec<Vec<RBig>> = new.iter().map(|y| finer.points[y].iter().map(|c| RBig::from_parts(c.clone(), below.clone())).collect()).collect();
+    let rows: Vec<Vec<RBig>> = new
+        .iter()
+        .map(|y| finer.points[y].iter().map(|c| RBig::from_parts(c.clone(), below.clone())).collect())
+        .collect();
     // l S = l, sum l = 1: (S^T - I) l = 0, the last row swapped for the sum
     let one = RBig::ONE;
-    let mut a: Vec<Vec<RBig>> = (0..count).map(|i| (0..count).map(|j| if i == j { &rows[j][i] - &one } else { rows[j][i].clone() }).collect()).collect();
+    let mut a: Vec<Vec<RBig>> = (0..count)
+        .map(|i| (0..count).map(|j| if i == j { &rows[j][i] - &one } else { rows[j][i].clone() }).collect())
+        .collect();
     a[count - 1] = vec![RBig::ONE; count];
     let mut b = vec![vec![RBig::ZERO]; count];
     b[count - 1] = vec![RBig::ONE];
@@ -860,8 +898,12 @@ pub fn loop_patch() -> Option<SchemePatch> {
     }
     // The split's vertices by their lattice places, in quarters (the two splits' scale is its quarters' times 4)
     let quarter = &mesh.scale / IBig::from(4);
-    let by_place: HashMap<(IBig, IBig), usize> =
-        mesh.points.iter().filter(|(_, p)| &p[0] % &quarter == IBig::ZERO && &p[1] % &quarter == IBig::ZERO).map(|(x, p)| ((&p[0] / &quarter, &p[1] / &quarter), *x)).collect();
+    let by_place: HashMap<(IBig, IBig), usize> = mesh
+        .points
+        .iter()
+        .filter(|(_, p)| &p[0] % &quarter == IBig::ZERO && &p[1] % &quarter == IBig::ZERO)
+        .map(|(x, p)| ((&p[0] / &quarter, &p[1] / &quarter), *x))
+        .collect();
     let monomials: Vec<(u32, u32)> = (0..5).flat_map(|a| (0..5 - a).map(move |b| (a, b))).collect();
     let power = |x: &RBig, k: u32| (0..k).fold(RBig::ONE, |p, _| p * x);
     let (mut rows, mut values) = (Vec::new(), Vec::new());

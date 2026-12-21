@@ -10,9 +10,9 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use serde_json::Value;
 use eternal_return_core::physics::{Commands, DroneParams, DroneState, Quat, Vec3, step};
 use eternal_return_core::rates::{FlightMode, RotationAxes, StickAxes, StickSettings, Sticks, sticks_to_commands};
+use serde_json::Value;
 
 /// `|Δp| ≤ 1e-4·(1 + |p|)` and the same for velocity.
 const LINEAR_TOLERANCE: f64 = 1e-4;
@@ -31,7 +31,9 @@ macro_rules! row {
 }
 
 fn vectors_dir() -> PathBuf {
-    std::env::var_os("ERC_VECTORS").map(PathBuf::from).unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../vectors"))
+    std::env::var_os("ERC_VECTORS")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../vectors"))
 }
 
 fn load(path: &Path) -> Value {

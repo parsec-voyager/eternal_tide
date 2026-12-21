@@ -80,7 +80,8 @@ impl ErSurfaceMap {
         for done in self.workers.as_ref().map(|w| w.finished()).unwrap_or_default() {
             let result = match done.result {
                 Ok((mesh, built, bars)) => {
-                    let from = BuiltFrom { ask: done.ask, text: done.text.clone(), camera: done.camera, bars, triangles: 0 };
+                    let from =
+                        BuiltFrom { ask: done.ask, text: done.text.clone(), camera: done.camera, bars, triangles: 0 };
                     Ok((jobs.contains(&done.d).then(|| Upload::new(mesh)), built, from))
                 }
                 Err(error) => {
@@ -108,7 +109,10 @@ impl ErSurfaceMap {
         // one of 21 corners waited 200 ms behind a fine level's 400,000)
         order.sort_by_key(|&at| {
             let pending = &self.uploads[at];
-            (pending.upload().is_some_and(|upload| upload.waiting() > mesh_data::CHUNK), self.nodes.contains_key(&pending.d))
+            (
+                pending.upload().is_some_and(|upload| upload.waiting() > mesh_data::CHUNK),
+                self.nodes.contains_key(&pending.d),
+            )
         });
         for at in order {
             let Ok((Some(upload), _, _)) = &mut self.uploads[at].result else { continue };
@@ -142,7 +146,10 @@ impl ErSurfaceMap {
                         && jobs.contains(&pending.d)
                     {
                         let triangles = upload.triangles();
-                        self.ready.insert(pending.d, (upload.finished().flatten(), triangles, BuiltFrom { triangles, ..from }));
+                        self.ready.insert(
+                            pending.d,
+                            (upload.finished().flatten(), triangles, BuiltFrom { triangles, ..from }),
+                        );
                     }
                     finished.push(Finished::Built { d: pending.d, world: pending.text, built, ran: Some(pending.ran) });
                 }

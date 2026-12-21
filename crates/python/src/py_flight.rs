@@ -12,7 +12,11 @@ pub(crate) struct PyDroneState(pub(crate) physics::DroneState);
 impl PyDroneState {
     /// `position` and `velocity` are 3 numbers, `orientation` a unit quaternion (w, x, y, z).
     #[new]
-    pub(crate) fn new(position: &Bound<'_, PyAny>, velocity: &Bound<'_, PyAny>, orientation: &Bound<'_, PyAny>) -> PyResult<Self> {
+    pub(crate) fn new(
+        position: &Bound<'_, PyAny>,
+        velocity: &Bound<'_, PyAny>,
+        orientation: &Bound<'_, PyAny>,
+    ) -> PyResult<Self> {
         let orientation: physics::Quat = floats(orientation, "orientation")?;
         // `step` renormalizes the orientation, which a zero quaternion can't survive (it isn't a rotation).
         if orientation.iter().all(|&c| c == 0.0) {
@@ -212,7 +216,12 @@ impl PyDroneParams {
 
 /// Advances the drone by `dt` seconds (>= 0). Pure: returns a new state, the input is unchanged.
 #[pyfunction]
-pub(crate) fn step(state: &PyDroneState, commands: &PyCommands, params: &PyDroneParams, dt: f64) -> PyResult<PyDroneState> {
+pub(crate) fn step(
+    state: &PyDroneState,
+    commands: &PyCommands,
+    params: &PyDroneParams,
+    dt: f64,
+) -> PyResult<PyDroneState> {
     if !(dt.is_finite() && dt >= 0.0) {
         return Err(PyValueError::new_err(format!("dt must be a finite number >= 0, got {dt}")));
     }
@@ -302,7 +311,10 @@ pub(crate) fn stick_axes_dict<'py, T: Copy + IntoPyObject<'py>>(
     Ok(dict)
 }
 
-pub(crate) fn rotation_axes_dict<'py>(py: Python<'py>, axes: &rates::RotationAxes<f64>) -> PyResult<Bound<'py, PyDict>> {
+pub(crate) fn rotation_axes_dict<'py>(
+    py: Python<'py>,
+    axes: &rates::RotationAxes<f64>,
+) -> PyResult<Bound<'py, PyDict>> {
     let dict = PyDict::new(py);
     for (name, value) in ROTATION_AXIS_NAMES.into_iter().zip([axes.yaw, axes.pitch, axes.roll]) {
         dict.set_item(name, value)?;

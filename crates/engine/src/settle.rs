@@ -123,22 +123,14 @@ pub(crate) fn py_max(a: f64, b: f64) -> f64 {
 
 /// 2^k as a float, exactly (k from -1074 to 1023)
 fn two_to(k: i32) -> f64 {
-    if k >= -1022 {
-        f64::from_bits(((k + 1023) as u64) << 52)
-    } else {
-        f64::from_bits(1u64 << (k + 1074))
-    }
+    if k >= -1022 { f64::from_bits(((k + 1023) as u64) << 52) } else { f64::from_bits(1u64 << (k + 1074)) }
 }
 
 /// C's frexp's exponent: x = m 2^e with m in [0.5, 1) (x finite, not 0)
 fn frexp_exponent(x: f64) -> i32 {
     let bits = x.abs().to_bits();
     let biased = ((bits >> 52) & 0x7ff) as i32;
-    if biased == 0 {
-        frexp_exponent(x * two_to(64)) - 64
-    } else {
-        biased - 1022
-    }
+    if biased == 0 { frexp_exponent(x * two_to(64)) - 64 } else { biased - 1022 }
 }
 
 /// The norm of a vector's differences as CPython's math.dist works it out (vector_norm(): scaled to the largest,
@@ -319,7 +311,10 @@ impl Levels<'_> {
         // (by the drone's height when a build asked for now lands, as a build is made for: sinking())
         let height = t.height * (-self.sinking()).exp();
         let below = |mark: Option<f64>, k: f64| mark.is_some_and(|m| height < k * record.scale * m);
-        if below(record.split_height, self.tunables.split_follow) || below(record.holds, 1.0) || below(record.urgent, 1.0) {
+        if below(record.split_height, self.tunables.split_follow)
+            || below(record.holds, 1.0)
+            || below(record.urgent, 1.0)
+        {
             return true;
         }
         let outline = self.outline_within(d);
@@ -356,7 +351,11 @@ impl Levels<'_> {
         let window = self.window(d);
         let sinking = sinking(t.descent, t.floor_wait);
         let height_then = t.height * (-sinking).exp();
-        let shown = if d >= t.plain { py_max(shown, fade(&t.fade, t.px0 * self.shrink(d) * sinking.exp(), u.fade_grain)) } else { shown };
+        let shown = if d >= t.plain {
+            py_max(shown, fade(&t.fade, t.px0 * self.shrink(d) * sinking.exp(), u.fade_grain))
+        } else {
+            shown
+        };
         let stake = u.ink * view_share(window, height_then, u.view_reach) * shown;
         let Some((_, record)) = self.drawn.get(&d) else { return (stake, 0.0) };
         if record.urgent.is_some_and(|m| height_then < record.scale * m) {
@@ -423,7 +422,13 @@ pub fn sinking(descent: f64, floor_wait: f64) -> f64 {
 
 /// The tick's decisions in flight (FloorTick.act(), the worker threads building): drawn and ready by level, jobs the
 /// levels with builds under way.
-pub fn decide(tick: &Tick, tunables: &Tunables, drawn: Vec<(i64, bool, Record)>, ready: Vec<(i64, Record)>, jobs: &[i64]) -> Decided {
+pub fn decide(
+    tick: &Tick,
+    tunables: &Tunables,
+    drawn: Vec<(i64, bool, Record)>,
+    ready: Vec<(i64, Record)>,
+    jobs: &[i64],
+) -> Decided {
     let mut levels = Levels {
         tick,
         tunables,
@@ -478,7 +483,9 @@ pub fn decide(tick: &Tick, tunables: &Tunables, drawn: Vec<(i64, bool, Record)>,
         let entry = levels.drawn.get(&d).map(|(_, record)| record.clone());
         match &entry {
             None => levels.ask(&mut actions, d, 1.0, true, levels.worth(d, 1.0, false)),
-            Some(record) if levels.due(d, record) => levels.ask(&mut actions, d, 1.0, true, levels.worth(d, 1.0, false)),
+            Some(record) if levels.due(d, record) => {
+                levels.ask(&mut actions, d, 1.0, true, levels.worth(d, 1.0, false))
+            }
             Some(record) if !record.coarse => levels.ask(&mut actions, d, 1.0, true, levels.worth(d, 1.0, true)),
             _ => {}
         }
@@ -527,7 +534,8 @@ pub fn decide(tick: &Tick, tunables: &Tunables, drawn: Vec<(i64, bool, Record)>,
         if ready.as_ref().is_none_or(|record| levels.due(finest, record)) {
             let px = tick.px0 * levels.shrink(finest);
             let rate = tick.descent;
-            let needed_in = if rate < 0.0 && 0.0 < px && px < tick.min_bar_px { (tick.min_bar_px / px).ln() / -rate } else { 1.0 };
+            let needed_in =
+                if rate < 0.0 && 0.0 < px && px < tick.min_bar_px { (tick.min_bar_px / px).ln() / -rate } else { 1.0 };
             let stake = levels.worth(finest, 1.0 / tunables.fade_steps, false).0;
             levels.ask(&mut actions, finest, 0.0, false, (stake, py_max(needed_in, 0.0)));
         }

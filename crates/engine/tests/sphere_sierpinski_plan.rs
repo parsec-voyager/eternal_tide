@@ -41,7 +41,9 @@ fn whole(v: &Value) -> IBig {
 /// A string of float32s as 8 hex digits each.
 fn hex32(v: &Value) -> Vec<f32> {
     let text = v.as_str().expect("float32s in hex");
-    (0..text.len() / 8).map(|i| f32::from_bits(u32::from_str_radix(&text[8 * i..8 * i + 8], 16).expect("hex"))).collect()
+    (0..text.len() / 8)
+        .map(|i| f32::from_bits(u32::from_str_radix(&text[8 * i..8 * i + 8], 16).expect("hex")))
+        .collect()
 }
 
 fn ints(v: &Value) -> Vec<i64> {
@@ -55,7 +57,8 @@ fn vectors() -> Value {
 
 fn cube_world(case: &Value) -> World {
     let a = &case["A"];
-    World::new(case["n"].as_i64().unwrap(), [whole(&a[0]), whole(&a[1]), whole(&a[2])], float(&case["rho"])).expect("a world")
+    World::new(case["n"].as_i64().unwrap(), [whole(&a[0]), whole(&a[1]), whole(&a[2])], float(&case["rho"]))
+        .expect("a world")
 }
 
 fn ico_world(case: &Value) -> IcoWorld {
@@ -110,7 +113,10 @@ impl Tally {
                 differing += usize::from(steps != 0.0);
                 if steps > 1.0 || steps.is_nan() {
                     let off = (f64::from(*g) - f64::from(*w)).abs();
-                    assert!(off <= TOLERANCE * size, "{kind} at {at}: row {r} number {i} is {g:e} where {w:e} is wanted");
+                    assert!(
+                        off <= TOLERANCE * size,
+                        "{kind} at {at}: row {r} number {i} is {g:e} where {w:e} is wanted"
+                    );
                 } else {
                     worst = worst.max(steps);
                 }
@@ -173,7 +179,10 @@ fn carpet_plan(world: &mut World, camera: V3, pixel_angle: f64, clip_end: f64) -
         extent: got.extent,
         walls: got.walls,
         m_corner: got.charts.m_corner,
-        references: [flat(plan::reference_rows(&got.charts.anchor, got.newton.0)), flat(plan::reference_rows(&got.charts.corner, got.newton.1))],
+        references: [
+            flat(plan::reference_rows(&got.charts.anchor, got.newton.0)),
+            flat(plan::reference_rows(&got.charts.corner, got.newton.1)),
+        ],
         buffer: plan::level_buffer(&got).expect("a level buffer"),
         fold: plan::fold_matrix(&got.fold).to_vec(),
         rows: Box::new(move |frame| plan::sphere_rows(&got, frame)),
@@ -185,7 +194,8 @@ fn gasket_plan(world: &mut IcoWorld, camera: V3, pixel_angle: f64, clip_end: f64
     let got = IcoPlan::<Gasket>::with_motif(world, camera, pixel_angle, clip_end)?;
     let data: Vec<_> = got.levels.iter().map(|l| <Gasket as Motif<IcoWorld>>::level_data(world, *l).unwrap()).collect();
     assert_eq!(got.data, data, "the levels' data");
-    let corner: Vec<_> = got.levels.iter().map(|l| <Gasket as Motif<IcoWorld>>::corner_level_data(*l).unwrap()).collect();
+    let corner: Vec<_> =
+        got.levels.iter().map(|l| <Gasket as Motif<IcoWorld>>::corner_level_data(*l).unwrap()).collect();
     assert_eq!(got.corner_data, corner, "the levels' data from the corner");
     let flat = |rows: [[f64; 4]; 5]| rows.iter().flatten().copied().collect::<Vec<f64>>();
     Some(Got {
@@ -202,7 +212,10 @@ fn gasket_plan(world: &mut IcoWorld, camera: V3, pixel_angle: f64, clip_end: f64
         extent: got.extent,
         walls: got.walls,
         m_corner: got.charts.m_corner,
-        references: [flat(ico::reference_rows(&got.charts.anchor, got.newton.0)), flat(ico::reference_rows(&got.charts.corner, got.newton.1))],
+        references: [
+            flat(ico::reference_rows(&got.charts.anchor, got.newton.0)),
+            flat(ico::reference_rows(&got.charts.corner, got.newton.1)),
+        ],
         buffer: ico::level_buffer(&got).expect("a level buffer"),
         fold: ico::fold_matrix(&got.fold).to_vec(),
         rows: Box::new(move |frame| ico::sphere_rows(&got, frame)),
@@ -219,8 +232,20 @@ fn constants() {
     assert_eq!(MOTIF, c["default"].as_str().unwrap());
     let bits = |v: &Value| v.as_array().unwrap().iter().map(|x| x.as_u64().unwrap()).collect::<Vec<_>>();
     for (key, name, first, footprint, base) in [
-        ("carpet", <Carpet as Motif<World>>::name(), <Carpet as Motif<World>>::first_level(), <Carpet as Motif<World>>::finest_footprint(), <Carpet as Motif<World>>::base()),
-        ("gasket", <Gasket as Motif<IcoWorld>>::name(), <Gasket as Motif<IcoWorld>>::first_level(), <Gasket as Motif<IcoWorld>>::finest_footprint(), <Gasket as Motif<IcoWorld>>::base()),
+        (
+            "carpet",
+            <Carpet as Motif<World>>::name(),
+            <Carpet as Motif<World>>::first_level(),
+            <Carpet as Motif<World>>::finest_footprint(),
+            <Carpet as Motif<World>>::base(),
+        ),
+        (
+            "gasket",
+            <Gasket as Motif<IcoWorld>>::name(),
+            <Gasket as Motif<IcoWorld>>::first_level(),
+            <Gasket as Motif<IcoWorld>>::finest_footprint(),
+            <Gasket as Motif<IcoWorld>>::base(),
+        ),
     ] {
         let want = &c[key];
         assert_eq!(name, want["name"].as_str().unwrap(), "{key}: its name");
@@ -239,10 +264,12 @@ fn plans_and_buffers() {
     for layout in ["cube", "ico"] {
         for case in all[layout].as_array().unwrap() {
             let at = format!("the {layout} world 2^{} at {}, rho {}", case["n"], case["text"], float(&case["rho"]));
-            let (mut cube, mut icosahedron) = if layout == "cube" { (Some(cube_world(case)), None) } else { (None, Some(ico_world(case))) };
+            let (mut cube, mut icosahedron) =
+                if layout == "cube" { (Some(cube_world(case)), None) } else { (None, Some(ico_world(case))) };
             for want in case["plans"].as_array().unwrap() {
                 let at = format!("{at}, camera {:?}", v3(&want["camera"]));
-                let (camera, pixel_angle, clip_end) = (v3(&want["camera"]), float(&want["pixel_angle"]), float(&want["clip_end"]));
+                let (camera, pixel_angle, clip_end) =
+                    (v3(&want["camera"]), float(&want["pixel_angle"]), float(&want["clip_end"]));
                 let got = match (cube.as_mut(), icosahedron.as_mut()) {
                     (Some(world), _) => carpet_plan(world, camera, pixel_angle, clip_end),
                     (_, Some(world)) => gasket_plan(world, camera, pixel_angle, clip_end),
@@ -259,10 +286,18 @@ fn plans_and_buffers() {
                 assert_eq!(got.finest, want["finest"].as_i64().unwrap(), "{at}: the finest level");
                 assert_eq!(got.fine_from, want["fine_from"].as_i64().unwrap(), "{at}: the first fine level");
                 assert_eq!(got.first, want["first"].as_i64().unwrap(), "{at}: the first level");
-                assert_eq!(got.levels.iter().map(|l| *l as i64).collect::<Vec<_>>(), ints(&want["levels"]), "{at}: the levels");
+                assert_eq!(
+                    got.levels.iter().map(|l| *l as i64).collect::<Vec<_>>(),
+                    ints(&want["levels"]),
+                    "{at}: the levels"
+                );
                 assert_eq!(got.base_cuts, want["base_cuts"].as_i64().unwrap(), "{at}: the base's cuts");
                 assert_eq!(got.on_planet, want["on_planet"].as_bool().unwrap(), "{at}: on the planet");
-                assert_eq!(vec![got.newton.0 as i64, got.newton.1 as i64], ints(&want["newton"]), "{at}: the Newton steps");
+                assert_eq!(
+                    vec![got.newton.0 as i64, got.newton.1 as i64],
+                    ints(&want["newton"]),
+                    "{at}: the Newton steps"
+                );
                 assert_eq!(got.e_delta.to_vec(), ints(&want["e_delta"]), "{at}: the references' views");
                 // (the base is the motif's or a cut-out's color, to the last bit)
                 let base: Vec<u64> = want["base"].as_array().unwrap().iter().map(|x| x.as_u64().unwrap()).collect();
@@ -286,12 +321,21 @@ fn plans_and_buffers() {
                 assert_eq!(got.buffer.len(), got.levels.len() * LEVEL_ROWS, "{at}: the level buffer's rows");
                 let heads = hex32(&want["level_heads"]);
                 for (i, level) in got.levels.iter().enumerate() {
-                    let rows: Vec<f32> = got.buffer[i * LEVEL_ROWS..(i + 1) * LEVEL_ROWS].iter().flatten().copied().collect();
+                    let rows: Vec<f32> =
+                        got.buffer[i * LEVEL_ROWS..(i + 1) * LEVEL_ROWS].iter().flatten().copied().collect();
                     let bits = |values: &[f32]| values.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
                     assert_eq!(bits(&rows[0..4]), bits(&heads[4 * i..4 * i + 4]), "{at}: level {level}'s first row");
-                    assert_eq!(bits(&rows[4..16]), bits(&hex32(&case["level_rows"][level.to_string()])), "{at}: level {level}'s place");
+                    assert_eq!(
+                        bits(&rows[4..16]),
+                        bits(&hex32(&case["level_rows"][level.to_string()])),
+                        "{at}: level {level}'s place"
+                    );
                     let index = if layout == "cube" { *level as i64 - 1 } else { *level as i64 };
-                    assert_eq!(bits(&rows[16..24]), bits(&hex32(&colors[index.to_string()])), "{at}: level {level}'s colors");
+                    assert_eq!(
+                        bits(&rows[16..24]),
+                        bits(&hex32(&colors[index.to_string()])),
+                        "{at}: level {level}'s colors"
+                    );
                 }
                 // The sphere buffer's rows for the frames recorded
                 for frame in want["frames"].as_array().unwrap() {
@@ -315,7 +359,9 @@ fn plans_and_buffers() {
             }
         }
     }
-    println!("{plans} plans ({covered} under a coarser level's cut-out, {counted} of them counted odd), {nones} the add-on raises for, {frames} frames' rows");
+    println!(
+        "{plans} plans ({covered} under a coarser level's cut-out, {counted} of them counted odd), {nones} the add-on raises for, {frames} frames' rows"
+    );
     tally.report();
     // (the vectors have views under cut-outs of both counts, and plans that the add-on raises for)
     assert!(plans > 150 && frames > 60 && covered > 40 && counted > 10 && nones >= 8);
@@ -325,7 +371,9 @@ fn plans_and_buffers() {
 /// the Newton steps, and every row of both buffers.
 fn fixture_views(file: &str) {
     let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../godot/tests").join(file);
-    let fixture: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))).unwrap();
+    let fixture: Value =
+        serde_json::from_str(&std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display())))
+            .unwrap();
     let mut tally = Tally::default();
     for view in fixture["views"].as_array().unwrap() {
         let name = view["name"].as_str().unwrap();
@@ -363,7 +411,13 @@ fn fixture_views(file: &str) {
             behind: false,
         };
         let rows: Vec<f32> = (got.rows)(&input).iter().flatten().copied().collect();
-        let wanted = |rows: &Value| -> Vec<f32> { rows.as_array().unwrap().iter().flat_map(|r| r.as_array().unwrap().iter().map(|x| x.as_f64().unwrap() as f32)).collect() };
+        let wanted = |rows: &Value| -> Vec<f32> {
+            rows.as_array()
+                .unwrap()
+                .iter()
+                .flat_map(|r| r.as_array().unwrap().iter().map(|x| x.as_f64().unwrap() as f32))
+                .collect()
+        };
         tally.close32(&format!("{name}: sphere rows"), name, &rows, &wanted(&view["rows"]));
         let buffer: Vec<f32> = got.buffer.iter().flatten().copied().collect();
         let want_levels = wanted(&view["levels"]);

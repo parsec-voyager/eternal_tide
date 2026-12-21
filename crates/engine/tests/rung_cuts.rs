@@ -25,7 +25,15 @@ use sub_map::{SubMap, float, level_hash, point, read, sub_map};
 const WINDOW_SLACK: f64 = 1.5;
 
 fn map_of<'a>(map: &'a SubMap, chart: &'a Chart<'a>) -> Map<'a> {
-    Map { rule: map.rule, mesh: &map.mesh, chart, search: &map.search, faces: &map.faces, corner_edges: &map.corner_edges, overbuilt: 4.0 }
+    Map {
+        rule: map.rule,
+        mesh: &map.mesh,
+        chart,
+        search: &map.search,
+        faces: &map.faces,
+        corner_edges: &map.corner_edges,
+        overbuilt: 4.0,
+    }
 }
 
 /// A rung's level and faces as numbers to hold another's to: its tiles in order, window and middle to the bit, and
@@ -48,7 +56,8 @@ fn the_two_rung_cuts_are_the_same_rung() {
         let of = map_of(&map, &chart);
         for run in runs["runs"].as_array().unwrap().iter().filter(|run| run["map"] == name) {
             let texts_of: Vec<&str> = run["worlds"].as_array().unwrap().iter().map(|t| t.as_str().unwrap()).collect();
-            let worlds_of: Vec<(i64, World)> = texts_of.iter().map(|text| World::from_text(text, map.rho, 2, &map.mesh).unwrap()).collect();
+            let worlds_of: Vec<(i64, World)> =
+                texts_of.iter().map(|text| World::from_text(text, map.rho, 2, &map.mesh).unwrap()).collect();
             for text in texts_of.iter().copied() {
                 let (levels, world) = World::from_text(text, map.rho, 2, &map.mesh).unwrap();
                 // (the host cuts from placed children only in a world shallow enough to place them as floats)
@@ -56,13 +65,19 @@ fn the_two_rung_cuts_are_the_same_rung() {
                     continue;
                 }
                 let here = Here { text, world: &world, levels };
-                for ask in run["ops"].as_array().unwrap().iter().filter(|op| op["op"] == "tiles" && op["d"].as_i64().unwrap() >= 1) {
+                for ask in run["ops"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .filter(|op| op["op"] == "tiles" && op["d"].as_i64().unwrap() >= 1)
+                {
                     let (d, foot, window) = (ask["d"].as_i64().unwrap(), point(&ask["center"]), float(&ask["window"]));
                     let what = format!("{name}, world {text:.12}…, level {d}");
                     let below = below(&map.mesh, &chart, &map.search, &world, foot, None).unwrap();
                     // Its parent as the floor gets it: the kept levels' (Levels::kept_levels(), then kept())
                     let store = Levels::default();
-                    let need = WINDOW_SLACK * window + 2.0 * map.rule.radii.iter().fold(0.0f64, |a, &b| a.max(b)) * map.rho;
+                    let need =
+                        WINDOW_SLACK * window + 2.0 * map.rule.radii.iter().fold(0.0f64, |a, &b| a.max(b)) * map.rho;
                     store.kept_levels(&of, &here, &below, d - 1, foot, &|_| need, Some(d - 1)).unwrap();
                     // (a parent capped at MAX_TILES short of the need isn't kept for it: the floor cuts no further there)
                     let Some(parent) = store.kept(&of, &here, d - 1, foot, need).unwrap() else {
@@ -70,35 +85,61 @@ fn the_two_rung_cuts_are_the_same_rung() {
                         continue;
                     };
                     let w = WINDOW_SLACK * window;
-                    let plain = sub_ground::cut_rung(&of, &here, &below, Some(Arc::clone(&parent)), d, w, foot).unwrap();
+                    let plain =
+                        sub_ground::cut_rung(&of, &here, &below, Some(Arc::clone(&parent)), d, w, foot).unwrap();
                     let mut children = Children::of(&of, &here, &parent, None, &[]).unwrap();
                     let first = children.cut(&of, &here, &parent, w, foot).unwrap();
                     assert_eq!(summary(&first), summary(&plain), "{what}: Children::cut() against cut_rung()");
-                    assert_eq!(first.level.identity(map.rule), plain.level.identity(map.rule), "{what}: the tiles' identity");
+                    assert_eq!(
+                        first.level.identity(map.rule),
+                        plain.level.identity(map.rule),
+                        "{what}: the tiles' identity"
+                    );
                     let (count, placed) = children.counts();
                     (placed_first, all) = (placed_first + placed, all + count);
                     // The next level cut from this rung, its parents' rings carried down from these children's: the
                     // same rung as from rings placed, and as cut_rung()'s; each carried ring round its placed one
                     let next = Arc::new(first.level.clone());
                     let nw = 0.5 * w;
-                    if !next.tiles.face.is_empty() && let Ok(scratch) = sub_ground::cut_rung(&of, &here, &below, Some(Arc::clone(&next)), d + 1, nw, foot) {
-                        let mut carried = Children::of(&of, &here, &next, Some((&children, [0.0; 3], 1.0)), &[]).unwrap();
+                    if !next.tiles.face.is_empty()
+                        && let Ok(scratch) =
+                            sub_ground::cut_rung(&of, &here, &below, Some(Arc::clone(&next)), d + 1, nw, foot)
+                    {
+                        let mut carried =
+                            Children::of(&of, &here, &next, Some((&children, [0.0; 3], 1.0)), &[]).unwrap();
                         let mut placed = Children::of(&of, &here, &next, None, &[]).unwrap();
                         for (a, b) in carried.rings().iter().zip(placed.rings()) {
                             let apart = (0..3).map(|k| (a.at[k] - b.at[k]).powi(2)).sum::<f64>().sqrt();
-                            assert!(apart + b.reach <= a.reach * (1.0 + 1e-9), "{what}: a carried ring {a:?} not round its placed one {b:?}");
+                            assert!(
+                                apart + b.reach <= a.reach * (1.0 + 1e-9),
+                                "{what}: a carried ring {a:?} not round its placed one {b:?}"
+                            );
                             rings_carried += usize::from(a != b);
                         }
                         let from_carried = carried.cut(&of, &here, &next, nw, foot).unwrap();
-                        assert_eq!(summary(&from_carried), summary(&placed.cut(&of, &here, &next, nw, foot).unwrap()), "{what}: the next level from rings carried and placed");
-                        assert_eq!(summary(&from_carried), summary(&scratch), "{what}: the next level from rings carried, against cut_rung()");
+                        assert_eq!(
+                            summary(&from_carried),
+                            summary(&placed.cut(&of, &here, &next, nw, foot).unwrap()),
+                            "{what}: the next level from rings carried and placed"
+                        );
+                        assert_eq!(
+                            summary(&from_carried),
+                            summary(&scratch),
+                            "{what}: the next level from rings carried, against cut_rung()"
+                        );
                         next_cuts += 1;
                     }
                     // Again from the same children, the foot moved (more of them placed): the same as from scratch
                     let moved = [foot[0] + 0.5 * w, foot[1], foot[2]];
-                    if let Ok(scratch) = sub_ground::cut_rung(&of, &here, &below, Some(Arc::clone(&parent)), d, w, moved) {
+                    if let Ok(scratch) =
+                        sub_ground::cut_rung(&of, &here, &below, Some(Arc::clone(&parent)), d, w, moved)
+                    {
                         let again = children.cut(&of, &here, &parent, w, moved).unwrap();
-                        assert_eq!(summary(&again), summary(&scratch), "{what}: Children::cut() with the foot moved, against cut_rung()");
+                        assert_eq!(
+                            summary(&again),
+                            summary(&scratch),
+                            "{what}: Children::cut() with the foot moved, against cut_rung()"
+                        );
                     }
                     placed_moved += children.counts().1;
                     // ... and back where it was, rebased into the run's other world and back (the host's across loops)
@@ -109,17 +150,39 @@ fn the_two_rung_cuts_are_the_same_rung() {
                         here.world.place_of(&chart, other, 2, here.levels, *other_levels).ok(),
                     ) {
                         // (the parent moved there is still the children's parent tiles: known without what they are)
-                        assert!(children.same_parent(&parent.rebased(map.rule, &there, offset, scale)), "{what}: the parent moved into another world");
-                        let mut round = children.clone().rebased(map.rule, &there, offset, scale).rebased(map.rule, &In { text, levels, rho: map.rho }, back_offset, back_scale);
-                        assert_eq!(round.parent_identity(map.rule), parent.identity(map.rule), "{what}: the parent tiles after a rebase there and back");
+                        assert!(
+                            children.same_parent(&parent.rebased(map.rule, &there, offset, scale)),
+                            "{what}: the parent moved into another world"
+                        );
+                        let mut round = children.clone().rebased(map.rule, &there, offset, scale).rebased(
+                            map.rule,
+                            &In { text, levels, rho: map.rho },
+                            back_offset,
+                            back_scale,
+                        );
+                        assert_eq!(
+                            round.parent_identity(map.rule),
+                            parent.identity(map.rule),
+                            "{what}: the parent tiles after a rebase there and back"
+                        );
                         let again = round.cut(&of, &here, &parent, w, foot).unwrap();
-                        assert_eq!(again.level.identity(map.rule), plain.level.identity(map.rule), "{what}: cut after a rebase there and back");
+                        assert_eq!(
+                            again.level.identity(map.rule),
+                            plain.level.identity(map.rule),
+                            "{what}: cut after a rebase there and back"
+                        );
                     }
                     // With the foot moved off the parent's tiles: an empty level, the same as from children fresh
                     let far = [foot[0] + 1e3 * need, foot[1], foot[2]];
-                    if let (Ok(a), Ok(b)) = (children.cut(&of, &here, &parent, w, far), Children::of(&of, &here, &parent, None, &[]).and_then(|mut c| c.cut(&of, &here, &parent, w, far))) {
+                    if let (Ok(a), Ok(b)) = (
+                        children.cut(&of, &here, &parent, w, far),
+                        Children::of(&of, &here, &parent, None, &[])
+                            .and_then(|mut c| c.cut(&of, &here, &parent, w, far)),
+                    ) {
                         assert_eq!(summary(&a), summary(&b), "{what}: an empty cut, from children placed and fresh");
-                        if let Ok(scratch) = sub_ground::cut_rung(&of, &here, &below, Some(Arc::clone(&parent)), d, w, far) {
+                        if let Ok(scratch) =
+                            sub_ground::cut_rung(&of, &here, &below, Some(Arc::clone(&parent)), d, w, far)
+                        {
                             assert_eq!(summary(&a), summary(&scratch), "{what}: an empty cut against cut_rung()");
                         }
                         empty += usize::from(a.level.tiles.face.is_empty());
@@ -135,7 +198,10 @@ fn the_two_rung_cuts_are_the_same_rung() {
     );
     assert!(next_cuts >= 10, "only {next_cuts} next levels cut from rings carried");
     assert!(cuts >= 20 && tiles >= 50 * cuts, "only {cuts} levels cut, {tiles} tiles");
-    assert!(placed_first * 2 <= all, "{placed_first} of {all} children placed: the parents far from the foot not left out");
+    assert!(
+        placed_first * 2 <= all,
+        "{placed_first} of {all} children placed: the parents far from the foot not left out"
+    );
 }
 
 #[test]
@@ -143,15 +209,21 @@ fn a_levels_tiles_are_the_same_tiles_re_rooted_and_rebased() {
     let map = sub_map("darb_torus");
     let chart = Chart::Flat(&map.chart);
     let of = map_of(&map, &chart);
-    let run = read("levels.json")["runs"].as_array().unwrap().iter().find(|run| run["map"] == "darb_torus").unwrap().clone();
+    let run =
+        read("levels.json")["runs"].as_array().unwrap().iter().find(|run| run["map"] == "darb_torus").unwrap().clone();
     let texts: Vec<&str> = run["worlds"].as_array().unwrap().iter().map(|t| t.as_str().unwrap()).collect();
-    let worlds: Vec<(i64, World)> = texts.iter().map(|text| World::from_text(text, map.rho, 2, &map.mesh).unwrap()).collect();
+    let worlds: Vec<(i64, World)> =
+        texts.iter().map(|text| World::from_text(text, map.rho, 2, &map.mesh).unwrap()).collect();
     let here = Here { text: texts[0], world: &worlds[0].1, levels: worlds[0].0 };
     let ask = run["ops"].as_array().unwrap().iter().find(|op| op["op"] == "tiles").unwrap();
     let (d, foot, window) = (ask["d"].as_i64().unwrap(), point(&ask["center"]), float(&ask["window"]));
     let below = below(&map.mesh, &chart, &map.search, here.world, foot, None).unwrap();
     let rung = sub_ground::cut_rung(&of, &here, &below, None, 0, window.max(10.0), foot).unwrap();
-    let level = if d == 0 { rung.level } else { sub_ground::cut_rung(&of, &here, &below, Some(Arc::new(rung.level)), 1, window, foot).unwrap().level };
+    let level = if d == 0 {
+        rung.level
+    } else {
+        sub_ground::cut_rung(&of, &here, &below, Some(Arc::new(rung.level)), 1, window, foot).unwrap().level
+    };
     assert!(!level.tiles.face.is_empty(), "no tiles cut");
     let tiles = level.identity(map.rule);
     // Re-rooted: its roots moved among its tiles, each tile's place from them with it
@@ -185,9 +257,11 @@ fn a_faces_fitted_model_is_carried_into_the_next_rung_from_the_same_root() {
     let map = sub_map("darb_torus");
     let chart = Chart::Flat(&map.chart);
     let of = map_of(&map, &chart);
-    let run = read("levels.json")["runs"].as_array().unwrap().iter().find(|run| run["map"] == "darb_torus").unwrap().clone();
+    let run =
+        read("levels.json")["runs"].as_array().unwrap().iter().find(|run| run["map"] == "darb_torus").unwrap().clone();
     let texts: Vec<&str> = run["worlds"].as_array().unwrap().iter().map(|t| t.as_str().unwrap()).collect();
-    let worlds: Vec<(i64, World)> = texts.iter().map(|text| World::from_text(text, map.rho, 2, &map.mesh).unwrap()).collect();
+    let worlds: Vec<(i64, World)> =
+        texts.iter().map(|text| World::from_text(text, map.rho, 2, &map.mesh).unwrap()).collect();
     let ask = run["ops"].as_array().unwrap().iter().find(|op| op["op"] == "tiles").unwrap();
     let (foot, window) = (point(&ask["center"]), float(&ask["window"]).max(10.0));
     let (reach, place_round) = (2.0, [[0.0, 0.0], [1.5, -0.5], [-2.0, 1.0]]);
@@ -227,26 +301,47 @@ fn a_faces_fitted_model_is_carried_into_the_next_rung_from_the_same_root() {
         let Some((at, stray, before)) = fitted_at.get(&face.face) else { continue };
         let Some(fit) = face.fit else { continue };
         // The model the fitted one, scaled
-        assert_eq!((face.about, fit.about, fit.reach), (before.about, before.fit.unwrap().about, before.fit.unwrap().reach), "face {}", face.face);
+        assert_eq!(
+            (face.about, fit.about, fit.reach),
+            (before.about, before.fit.unwrap().about, before.fit.unwrap().reach),
+            "face {}",
+            face.face
+        );
         let size = r * (0..3).map(|k| before.frame[0][k].abs() + before.frame[1][k].abs()).sum::<f64>();
         for p in place_round {
             let p = [at[0] + p[0], at[1] + p[1]];
-            assert!(close(face.surface_at(p), before.surface_at(p).map(|x| r * x), size), "face {}: the model at {p:?}", face.face);
+            assert!(
+                close(face.surface_at(p), before.surface_at(p).map(|x| r * x), size),
+                "face {}: the model at {p:?}",
+                face.face
+            );
         }
         // ... the same model a fit makes there
         let mut own = unfitted.clone();
         sub_ground::fitted(&of, &next.level, &mut own, *at, reach, f64::INFINITY, None).unwrap();
         for p in place_round {
             let p = [at[0] + p[0], at[1] + p[1]];
-            assert!(close(face.surface_at(p), own.surface_at(p), size), "face {}: carried and fitted at {p:?}", face.face);
+            assert!(
+                close(face.surface_at(p), own.surface_at(p), size),
+                "face {}: carried and fitted at {p:?}",
+                face.face
+            );
         }
         // ... and taken as it is at the same place, its stray the same scaled
         let again = sub_ground::fitted(&of, &next.level, face, *at, reach, f64::INFINITY, None).unwrap();
         assert_eq!(face.fit.unwrap().about, fit.about, "face {}: fitted again", face.face);
-        assert!((again - r * stray).abs() <= 1e-9 * r * stray.max(1e-300) + 1e-300, "face {}: stray {again} against {}", face.face, r * stray);
+        assert!(
+            (again - r * stray).abs() <= 1e-9 * r * stray.max(1e-300) + 1e-300,
+            "face {}: stray {again} against {}",
+            face.face,
+            r * stray
+        );
         checked += 1;
     }
-    println!("{} faces fitted, {carried} carried into the other world's rung, {checked} checked (scale {scale:.3e})", fitted_at.len());
+    println!(
+        "{} faces fitted, {carried} carried into the other world's rung, {checked} checked (scale {scale:.3e})",
+        fitted_at.len()
+    );
     assert_eq!(checked, carried);
 }
 
@@ -271,28 +366,39 @@ fn a_cut_by_the_parents_rings_keeps_what_reaches_and_no_more() {
     // parents' rings, by the faces' stretch and reaching by their own rings, each)
     let mut counts = [[0usize; 4]; 3];
     // (each cut by the children against cut_rung()'s from the same parents, in the same window)
-    let mut hold = |what: &str, narrow: bool, level: i64, here: &Here, cut: &Rung, plain: &Rung, window: f64, foot: [f64; 3]| {
-        let mine: BTreeSet<_> = cut.level.identity(rule).into_iter().collect();
-        let theirs: BTreeSet<_> = plain.level.identity(rule).into_iter().collect();
-        assert!(mine.is_subset(&theirs), "{what}: {} of its tiles cut_rung() didn't keep", mine.difference(&theirs).count());
-        let world = map.asked(|| keep::World::of(here.world, &chart, here.levels)).unwrap();
-        let mut own = plain.level.clone();
-        let outs: Vec<f64> = own.tiles.kind.iter().map(|&k| rule.radii[k as usize]).collect();
-        let rings = map.asked(|| own.tile_reaches(rule, &chart, &map.faces, &world, &outs)).unwrap();
-        let off = |p: [f64; 3]| ((p[0] - foot[0]).powi(2) + (p[1] - foot[1]).powi(2) + (p[2] - foot[2]).powi(2)).sqrt();
-        let rows: Vec<usize> = (0..rings.len()).filter(|&r| off(rings[r].at) - rings[r].reach <= window).collect();
-        let mut near = plain.level.clone();
-        near.take(&rows).unwrap();
-        let left_out = near.identity(rule).into_iter().filter(|tile| !mine.contains(tile)).count();
-        assert_eq!(left_out, 0, "{what}: {left_out} of the {} tiles whose own rings reach the window left out", rows.len());
-        for (which, count) in counts.iter_mut().enumerate() {
-            if [!narrow, narrow, narrow && level >= 3][which] {
-                for (k, n) in [1, mine.len(), theirs.len(), rows.len()].into_iter().enumerate() {
-                    count[k] += n;
+    let mut hold =
+        |what: &str, narrow: bool, level: i64, here: &Here, cut: &Rung, plain: &Rung, window: f64, foot: [f64; 3]| {
+            let mine: BTreeSet<_> = cut.level.identity(rule).into_iter().collect();
+            let theirs: BTreeSet<_> = plain.level.identity(rule).into_iter().collect();
+            assert!(
+                mine.is_subset(&theirs),
+                "{what}: {} of its tiles cut_rung() didn't keep",
+                mine.difference(&theirs).count()
+            );
+            let world = map.asked(|| keep::World::of(here.world, &chart, here.levels)).unwrap();
+            let mut own = plain.level.clone();
+            let outs: Vec<f64> = own.tiles.kind.iter().map(|&k| rule.radii[k as usize]).collect();
+            let rings = map.asked(|| own.tile_reaches(rule, &chart, &map.faces, &world, &outs)).unwrap();
+            let off =
+                |p: [f64; 3]| ((p[0] - foot[0]).powi(2) + (p[1] - foot[1]).powi(2) + (p[2] - foot[2]).powi(2)).sqrt();
+            let rows: Vec<usize> = (0..rings.len()).filter(|&r| off(rings[r].at) - rings[r].reach <= window).collect();
+            let mut near = plain.level.clone();
+            near.take(&rows).unwrap();
+            let left_out = near.identity(rule).into_iter().filter(|tile| !mine.contains(tile)).count();
+            assert_eq!(
+                left_out,
+                0,
+                "{what}: {left_out} of the {} tiles whose own rings reach the window left out",
+                rows.len()
+            );
+            for (which, count) in counts.iter_mut().enumerate() {
+                if [!narrow, narrow, narrow && level >= 3][which] {
+                    for (k, n) in [1, mine.len(), theirs.len(), rows.len()].into_iter().enumerate() {
+                        count[k] += n;
+                    }
                 }
             }
-        }
-    };
+        };
     for run in read("levels_smooth_darb.json")["runs"].as_array().unwrap() {
         for text in run["worlds"].as_array().unwrap().iter().map(|t| t.as_str().unwrap()) {
             let (levels, world) = World::from_text(text, map.rho, 2, &map.mesh).unwrap();
@@ -300,7 +406,9 @@ fn a_cut_by_the_parents_rings_keeps_what_reaches_and_no_more() {
                 continue;
             }
             let here = Here { text, world: &world, levels };
-            for ask in run["ops"].as_array().unwrap().iter().filter(|op| op["op"] == "tiles" && op["d"].as_i64().unwrap() >= 1) {
+            for ask in
+                run["ops"].as_array().unwrap().iter().filter(|op| op["op"] == "tiles" && op["d"].as_i64().unwrap() >= 1)
+            {
                 let (d, foot, window) = (ask["d"].as_i64().unwrap(), point(&ask["center"]), float(&ask["window"]));
                 let what = format!("world {text:.12}…, level {d}");
                 let below = map.asked(|| below(&map.mesh, &chart, &map.search, &world, foot, None)).unwrap();
@@ -314,28 +422,47 @@ fn a_cut_by_the_parents_rings_keeps_what_reaches_and_no_more() {
                     let what = format!("{what}{}", if narrow { ", a narrow window" } else { "" });
                     let mut children = map.asked(|| Children::of(&of, &here, &parent, None, &[])).unwrap();
                     let first = map.asked(|| children.cut(&of, &here, &parent, w, foot)).unwrap();
-                    let plain = map.asked(|| sub_ground::cut_rung(&of, &here, &below, Some(Arc::clone(&parent)), d, w, foot)).unwrap();
+                    let plain = map
+                        .asked(|| sub_ground::cut_rung(&of, &here, &below, Some(Arc::clone(&parent)), d, w, foot))
+                        .unwrap();
                     hold(&what, narrow, d, &here, &first, &plain, w, foot);
                     let next = Arc::new(first.level.clone());
                     if next.tiles.face.is_empty() {
                         continue;
                     }
                     let nw = if narrow { child(d + 1) } else { 0.5 * w };
-                    let scratch = map.asked(|| sub_ground::cut_rung(&of, &here, &below, Some(Arc::clone(&next)), d + 1, nw, foot)).unwrap();
-                    let mut carried = map.asked(|| Children::of(&of, &here, &next, Some((&children, [0.0; 3], 1.0)), &[])).unwrap();
+                    let scratch = map
+                        .asked(|| sub_ground::cut_rung(&of, &here, &below, Some(Arc::clone(&next)), d + 1, nw, foot))
+                        .unwrap();
+                    let mut carried =
+                        map.asked(|| Children::of(&of, &here, &next, Some((&children, [0.0; 3], 1.0)), &[])).unwrap();
                     let cut = map.asked(|| carried.cut(&of, &here, &next, nw, foot)).unwrap();
-                    hold(&format!("{what}, the next level by rings carried"), narrow, d + 1, &here, &cut, &scratch, nw, foot);
+                    hold(
+                        &format!("{what}, the next level by rings carried"),
+                        narrow,
+                        d + 1,
+                        &here,
+                        &cut,
+                        &scratch,
+                        nw,
+                        foot,
+                    );
                 }
             }
         }
     }
     for (which, [cuts, by_rings, by_stretch, reaching]) in counts.into_iter().enumerate() {
         let windows = ["the recorded windows", "the flight's windows", "the flight's windows from level 3 down"][which];
-        println!("{cuts} cuts in {windows}: {by_rings} tiles kept by the parents' rings, {by_stretch} by the faces' stretch, {reaching} reaching by their own rings");
+        println!(
+            "{cuts} cuts in {windows}: {by_rings} tiles kept by the parents' rings, {by_stretch} by the faces' stretch, {reaching} reaching by their own rings"
+        );
         assert!(cuts >= 4 && reaching > 0, "{windows}: only {cuts} cuts, {reaching} tiles reaching");
     }
     let [_, by_rings, by_stretch, _] = counts[2];
-    assert!(4 * by_rings <= by_stretch, "from level 3 down, {by_rings} tiles kept by the parents' rings against {by_stretch} by the faces' stretch");
+    assert!(
+        4 * by_rings <= by_stretch,
+        "from level 3 down, {by_rings} tiles kept by the parents' rings against {by_stretch} by the faces' stretch"
+    );
 }
 
 /// A new parent set takes the rings of the tiles an earlier set at its level had, and their children's places, from
@@ -347,13 +474,19 @@ fn a_cut_by_the_parents_rings_keeps_what_reaches_and_no_more() {
 #[test]
 fn a_new_parent_set_takes_the_same_tiles_from_the_sets_before() {
     let (mut sets, mut rings, mut taken) = (0, 0, 0);
-    for (name, file) in [("sphere_penrose", "levels.json"), ("darb_torus", "levels.json"), ("darb_torus_smooth", "levels_smooth_darb.json")] {
+    for (name, file) in [
+        ("sphere_penrose", "levels.json"),
+        ("darb_torus", "levels.json"),
+        ("darb_torus_smooth", "levels_smooth_darb.json"),
+    ] {
         let map = sub_map(name);
         let chart = map.chart();
         let of = map_of(&map, &chart);
         let rule = map.rule;
         let biggest = rule.radii.iter().fold(0.0f64, |a, &b| a.max(b));
-        for run in read(file)["runs"].as_array().unwrap().iter().filter(|run| run["map"].as_str().is_none_or(|m| m == name)) {
+        for run in
+            read(file)["runs"].as_array().unwrap().iter().filter(|run| run["map"].as_str().is_none_or(|m| m == name))
+        {
             let texts_of: Vec<&str> = run["worlds"].as_array().unwrap().iter().map(|t| t.as_str().unwrap()).collect();
             let (other_levels, other) = World::from_text(texts_of.last().unwrap(), map.rho, 2, &map.mesh).unwrap();
             for text in texts_of.iter().copied() {
@@ -363,8 +496,16 @@ fn a_new_parent_set_takes_the_same_tiles_from_the_sets_before() {
                 }
                 let here = Here { text, world: &world, levels };
                 let there = In { text: texts_of.last().unwrap(), levels: other_levels, rho: map.rho };
-                let moves = (other.place_of(&chart, here.world, 2, other_levels, here.levels).ok(), here.world.place_of(&chart, &other, 2, here.levels, other_levels).ok());
-                for ask in run["ops"].as_array().unwrap().iter().filter(|op| op["op"] == "tiles" && op["d"].as_i64().unwrap() >= 1) {
+                let moves = (
+                    other.place_of(&chart, here.world, 2, other_levels, here.levels).ok(),
+                    here.world.place_of(&chart, &other, 2, here.levels, other_levels).ok(),
+                );
+                for ask in run["ops"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .filter(|op| op["op"] == "tiles" && op["d"].as_i64().unwrap() >= 1)
+                {
                     let (d, foot, window) = (ask["d"].as_i64().unwrap(), point(&ask["center"]), float(&ask["window"]));
                     let what = format!("{name}, world {text:.12}…, level {d}");
                     let below = map.asked(|| below(&map.mesh, &chart, &map.search, &world, foot, None)).unwrap();
@@ -372,7 +513,9 @@ fn a_new_parent_set_takes_the_same_tiles_from_the_sets_before() {
                     let w = WINDOW_SLACK * window;
                     let need = w + 2.0 * biggest * map.rho;
                     map.asked(|| store.kept_levels(&of, &here, &below, d - 1, foot, &|_| need, Some(d - 1))).unwrap();
-                    let Some(parent) = map.asked(|| store.kept(&of, &here, d - 1, foot, need)).unwrap() else { continue };
+                    let Some(parent) = map.asked(|| store.kept(&of, &here, d - 1, foot, need)).unwrap() else {
+                        continue;
+                    };
                     if parent.tiles.len() < 2 {
                         continue;
                     }
@@ -382,20 +525,34 @@ fn a_new_parent_set_takes_the_same_tiles_from_the_sets_before() {
                     let mut fewer = (*parent).clone();
                     fewer.take(&(0..parent.tiles.len()).step_by(2).collect::<Vec<_>>()).unwrap();
                     let mut fresh = map.asked(|| Children::of(&of, &here, &fewer, None, &[])).unwrap();
-                    let mut from = map.asked(|| Children::of(&of, &here, &fewer, None, &[(&earlier, [0.0; 3], 1.0)])).unwrap();
+                    let mut from =
+                        map.asked(|| Children::of(&of, &here, &fewer, None, &[(&earlier, [0.0; 3], 1.0)])).unwrap();
                     assert_eq!(from.rings(), fresh.rings(), "{what}: the rings taken");
                     let n = fewer.tiles.len();
-                    assert_eq!((fresh.ring_counts(), from.ring_counts()), ([0, 0, n], [0, n, 0]), "{what}: the rings placed and taken");
+                    assert_eq!(
+                        (fresh.ring_counts(), from.ring_counts()),
+                        ([0, 0, n], [0, n, 0]),
+                        "{what}: the rings placed and taken"
+                    );
                     let cut = map.asked(|| from.cut(&of, &here, &fewer, w, foot)).unwrap();
                     let plain = map.asked(|| fresh.cut(&of, &here, &fewer, w, foot)).unwrap();
-                    assert_eq!(summary(&cut), summary(&plain), "{what}: the rung from the set before, against its own placing");
+                    assert_eq!(
+                        summary(&cut),
+                        summary(&plain),
+                        "{what}: the rung from the set before, against its own placing"
+                    );
                     (sets, rings, taken) = (sets + 1, rings + n, taken + from.taken());
                     // ... and from it moved into another world
                     if let (Some((offset, scale)), Some((back, back_scale))) = moves {
                         let away = earlier.clone().rebased(rule, &there, offset, scale);
-                        let mut from = map.asked(|| Children::of(&of, &here, &fewer, None, &[(&away, back, back_scale)])).unwrap();
+                        let mut from =
+                            map.asked(|| Children::of(&of, &here, &fewer, None, &[(&away, back, back_scale)])).unwrap();
                         let cut = map.asked(|| from.cut(&of, &here, &fewer, w, foot)).unwrap();
-                        assert_eq!(cut.level.identity(rule), plain.level.identity(rule), "{what}: the rung from the set before in another world");
+                        assert_eq!(
+                            cut.level.identity(rule),
+                            plain.level.identity(rule),
+                            "{what}: the rung from the set before in another world"
+                        );
                     }
                 }
             }
@@ -412,12 +569,18 @@ fn a_new_parent_set_takes_the_same_tiles_from_the_sets_before() {
 #[test]
 fn rung_zero_from_held_places_is_rung_zero() {
     let (mut cuts, mut held_faces) = (0, 0);
-    for (name, file) in [("sphere_penrose", "levels.json"), ("darb_torus", "levels.json"), ("darb_torus_smooth", "levels_smooth_darb.json")] {
+    for (name, file) in [
+        ("sphere_penrose", "levels.json"),
+        ("darb_torus", "levels.json"),
+        ("darb_torus_smooth", "levels_smooth_darb.json"),
+    ] {
         let map = sub_map(name);
         let chart = map.chart();
         let of = map_of(&map, &chart);
         let rule = map.rule;
-        for run in read(file)["runs"].as_array().unwrap().iter().filter(|run| run["map"].as_str().is_none_or(|m| m == name)) {
+        for run in
+            read(file)["runs"].as_array().unwrap().iter().filter(|run| run["map"].as_str().is_none_or(|m| m == name))
+        {
             let texts_of: Vec<&str> = run["worlds"].as_array().unwrap().iter().map(|t| t.as_str().unwrap()).collect();
             let (other_levels, other) = World::from_text(texts_of.last().unwrap(), map.rho, 2, &map.mesh).unwrap();
             for text in texts_of.iter().copied() {
@@ -426,14 +589,19 @@ fn rung_zero_from_held_places_is_rung_zero() {
                     continue;
                 }
                 let here = Here { text, world: &world, levels };
-                let moves = (other.place_of(&chart, here.world, 2, other_levels, here.levels).ok(), here.world.place_of(&chart, &other, 2, here.levels, other_levels).ok());
+                let moves = (
+                    other.place_of(&chart, here.world, 2, other_levels, here.levels).ok(),
+                    here.world.place_of(&chart, &other, 2, here.levels, other_levels).ok(),
+                );
                 for ask in run["ops"].as_array().unwrap().iter().filter(|op| op["op"] == "tiles") {
                     let (foot, window) = (point(&ask["center"]), float(&ask["window"]));
                     let below = map.asked(|| below(&map.mesh, &chart, &map.search, &world, foot, None)).unwrap();
                     // (the ask's window, and one a thousand times wider: rung 0 drawn out to the sight)
                     for w in [WINDOW_SLACK * window, 1e3 * window] {
                         let what = format!("{name}, world {text:.12}…, rung 0 at a window of {w:.3e}");
-                        let Ok(plain) = map.asked(|| sub_ground::cut_rung(&of, &here, &below, None, 0, w, foot)) else { continue };
+                        let Ok(plain) = map.asked(|| sub_ground::cut_rung(&of, &here, &below, None, 0, w, foot)) else {
+                            continue;
+                        };
                         let mut held = ZeroPlaces::default();
                         let fresh = map.asked(|| sub_ground::cut_zero(&of, &here, &mut held, w, foot)).unwrap();
                         assert_eq!(summary(&fresh), summary(&plain), "{what}: placed fresh");
@@ -449,7 +617,11 @@ fn rung_zero_from_held_places_is_rung_zero() {
                             round.moved(offset, scale);
                             round.moved(back, back_scale);
                             let cut = map.asked(|| sub_ground::cut_zero(&of, &here, &mut round, w, foot)).unwrap();
-                            assert_eq!(cut.level.identity(rule), plain.level.identity(rule), "{what}: from places held in another world and moved back");
+                            assert_eq!(
+                                cut.level.identity(rule),
+                                plain.level.identity(rule),
+                                "{what}: from places held in another world and moved back"
+                            );
                         }
                         (cuts, held_faces) = (cuts + 1, held_faces + held.faces());
                     }
@@ -460,4 +632,3 @@ fn rung_zero_from_held_places_is_rung_zero() {
     println!("{cuts} rung 0 cuts from places held, {held_faces} faces' places held in all");
     assert!(cuts >= 20 && held_faces > 0, "only {cuts} cuts, {held_faces} faces held");
 }
-

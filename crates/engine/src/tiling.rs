@@ -37,7 +37,11 @@ impl Polygons {
         if wanted != Some(self.points.len()) {
             return Err(BadShape(format!(
                 "{} polygons of {} corners of {} coordinates need {:?} numbers, got {}",
-                self.counts.len(), self.width, self.d, wanted, self.points.len()
+                self.counts.len(),
+                self.width,
+                self.d,
+                wanted,
+                self.points.len()
             )));
         }
         if let Some(bad) = self.counts.iter().find(|&&c| c < 0 || c as usize > self.width) {
@@ -53,7 +57,11 @@ impl Polygons {
         if wanted != Some(self.points.len()) {
             return Err(BadShape(format!(
                 "{} polygons of {} corners of {} coordinates need {:?} numbers, got {}",
-                self.counts.len(), self.width, self.d, wanted, self.points.len()
+                self.counts.len(),
+                self.width,
+                self.d,
+                wanted,
+                self.points.len()
             )));
         }
         if let Some(bad) = self.counts.iter().find(|&&c| c < 0 || c as usize > self.width) {
@@ -79,7 +87,12 @@ pub fn clip_half_planes(polygons: &Polygons, normals: &[f64], offsets: &[f64]) -
     polygons.fits()?;
     let (n, d) = (polygons.len(), polygons.d);
     if normals.len() != n * d || offsets.len() != n {
-        return Err(BadShape(format!("{n} polygons of {d} coordinates need {} normals' numbers and {n} offsets, got {} and {}", n * d, normals.len(), offsets.len())));
+        return Err(BadShape(format!(
+            "{n} polygons of {d} coordinates need {} normals' numbers and {n} offsets, got {} and {}",
+            n * d,
+            normals.len(),
+            offsets.len()
+        )));
     }
     if n == 0 {
         return Ok(polygons.clone());
@@ -254,7 +267,12 @@ fn cut_pieces(mut work: Vec<Piece>, d: usize, middle: [f64; 3], tile: f64, reach
 /// Returns the pieces and, for each, the polygon of `polygons` it's a piece of. Polygons that needed no cut come
 /// first, in their order; then the pieces, in the order the cuts made them (each cut: the untouched pieces, the
 /// parts below the plane, the parts above). The pieces' padding is zeros.
-pub fn split_near(polygons: &Polygons, middle: [f64; 3], tile: f64, ratio: f64) -> Result<(Polygons, Vec<i64>), BadShape> {
+pub fn split_near(
+    polygons: &Polygons,
+    middle: [f64; 3],
+    tile: f64,
+    ratio: f64,
+) -> Result<(Polygons, Vec<i64>), BadShape> {
     polygons.validate()?;
     let (n, width, d) = (polygons.len(), polygons.width, polygons.d);
     let unchanged = || Ok((polygons.clone(), (0..n as i64).collect()));
@@ -304,7 +322,12 @@ pub type FlatPieces = (Vec<f64>, Vec<i64>, Vec<i64>);
 /// add-on's floors and levels hold their bars flat, and padding them for the cut and taking it off again was a
 /// quarter of a floor build.
 pub fn split_near_flat(
-    corners: &[f64], sizes: &[i64], d: usize, middle: [f64; 3], tile: f64, ratio: f64,
+    corners: &[f64],
+    sizes: &[i64],
+    d: usize,
+    middle: [f64; 3],
+    tile: f64,
+    ratio: f64,
 ) -> Result<FlatPieces, BadShape> {
     if d < 3 {
         return Err(BadShape(format!("corners need at least 3 coordinates, got {d}")));
@@ -314,7 +337,11 @@ pub fn split_near_flat(
     }
     let total: usize = sizes.iter().map(|&c| c as usize).sum();
     if total.checked_mul(d) != Some(corners.len()) {
-        return Err(BadShape(format!("{} polygons of {total} corners of {d} coordinates, got {} numbers", sizes.len(), corners.len())));
+        return Err(BadShape(format!(
+            "{} polygons of {total} corners of {d} coordinates, got {} numbers",
+            sizes.len(),
+            corners.len()
+        )));
     }
     let n = sizes.len();
     let mut starts = Vec::with_capacity(n + 1);
@@ -323,13 +350,16 @@ pub fn split_near_flat(
         starts.push(starts.last().unwrap() + c as usize * d);
     }
     let own = |i: usize| &corners[starts[i]..starts[i + 1]];
-    let reaches: Vec<Option<f64>> = (0..n).map(|i| too_big(own(i), sizes[i] as usize, d, middle, tile, ratio)).collect();
+    let reaches: Vec<Option<f64>> =
+        (0..n).map(|i| too_big(own(i), sizes[i] as usize, d, middle, tile, ratio)).collect();
     if reaches.iter().all(Option::is_none) {
         return Ok((corners.to_vec(), sizes.to_vec(), (0..n as i64).collect()));
     }
     let reach = reaches.iter().flatten().fold(f64::NEG_INFINITY, |a, &b| most(a, b));
-    let work: Vec<Piece> =
-        (0..n).filter(|&i| reaches[i].is_some()).map(|i| Piece::new(own(i).to_vec(), sizes[i] as usize, i as i64, d)).collect();
+    let work: Vec<Piece> = (0..n)
+        .filter(|&i| reaches[i].is_some())
+        .map(|i| Piece::new(own(i).to_vec(), sizes[i] as usize, i as i64, d))
+        .collect();
     let (work, _made) = cut_pieces(work, d, middle, tile, reach);
     let mut out = Vec::with_capacity(corners.len() + work.iter().map(|p| p.count * d).sum::<usize>());
     let mut out_sizes = Vec::with_capacity(n + work.len());
@@ -477,7 +507,8 @@ mod tests {
                 }
             }
             assert!(used.iter().all(|&u| u), "fan {fan}: an edge no face uses");
-            let mut pairs: Vec<[i32; 2]> = found.edges.chunks_exact(2).map(|e| [e[0].min(e[1]), e[0].max(e[1])]).collect();
+            let mut pairs: Vec<[i32; 2]> =
+                found.edges.chunks_exact(2).map(|e| [e[0].min(e[1]), e[0].max(e[1])]).collect();
             pairs.sort();
             pairs.dedup();
             assert_eq!(pairs.len(), found.edges.len() / 2, "fan {fan}: an edge twice");
@@ -554,7 +585,8 @@ mod tests {
         assert_eq!(&out.points[..8], &[0.0, 0.0, 0.25, 0.0, 0.25, 1.0, 0.0, 1.0]);
         assert!(out.points[8..].iter().all(|&x| x == 0.0));
         // A corner cut off: a pentagon, wider than what came in
-        let polygons = Polygons { points: vec![0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0], counts: vec![4], width: 4, d: 2 };
+        let polygons =
+            Polygons { points: vec![0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0], counts: vec![4], width: 4, d: 2 };
         let out = clip_half_planes(&polygons, &[1.0, 1.0], &[1.5]).unwrap();
         assert_eq!((out.counts[0], out.width), (5, 5));
         assert!(clip_half_planes(&polygons, &[1.0], &[1.5]).is_err());
@@ -576,7 +608,8 @@ mod tests {
         // as the add-on's floors give them: flat, and padded as split_near takes them (the last corner repeated)
         let mut flat = Vec::new();
         let mut sizes = Vec::new();
-        let shapes: [(f64, f64, usize); 6] = [(0.0, 1.0, 4), (-50.0, 80.0, 4), (30.0, 31.0, 3), (-200.0, 5.0, 5), (2.0, 2.5, 3), (-9.0, 9.0, 4)];
+        let shapes: [(f64, f64, usize); 6] =
+            [(0.0, 1.0, 4), (-50.0, 80.0, 4), (30.0, 31.0, 3), (-200.0, 5.0, 5), (2.0, 2.5, 3), (-9.0, 9.0, 4)];
         for &(low, high, count) in &shapes {
             for k in 0..count {
                 let angle = std::f64::consts::TAU * k as f64 / count as f64;
@@ -597,7 +630,8 @@ mod tests {
             at += 4 * count;
         }
         let middle = [1.0, -2.0, 0.5];
-        let (padded, rows) = split_near(&Polygons { points, counts: sizes.clone(), width, d: 4 }, middle, 0.5, 4.0).unwrap();
+        let (padded, rows) =
+            split_near(&Polygons { points, counts: sizes.clone(), width, d: 4 }, middle, 0.5, 4.0).unwrap();
         let (pieces, piece_sizes, flat_rows) = split_near_flat(&flat, &sizes, 4, middle, 0.5, 4.0).unwrap();
         assert!(piece_sizes.len() > sizes.len(), "nothing was cut");
         assert_eq!((piece_sizes.clone(), flat_rows), (padded.counts.clone(), rows));

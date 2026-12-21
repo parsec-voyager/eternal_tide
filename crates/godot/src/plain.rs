@@ -145,7 +145,8 @@ impl PlainSurfaces {
         let (whole_at, near_at) = (self.whole.placed(camera), self.near.placed(camera));
         let over = if near_at.is_some() { NEAR_OVER } else { 0.0 };
         for (surface, placed, over) in [(&mut self.whole, whole_at, over), (&mut self.near, near_at, 0.0)] {
-            let push = behind.max(surface.shown.as_ref().map_or(0.0, |shown| PLAIN_FLOATS * shown.reach / height)) + over;
+            let push =
+                behind.max(surface.shown.as_ref().map_or(0.0, |shown| PLAIN_FLOATS * shown.reach / height)) + over;
             let Some(node) = surface.node.as_mut() else { continue };
             node.set_visible(placed.is_some());
             let Some((at, scale)) = placed else { continue };
@@ -156,7 +157,9 @@ impl PlainSurfaces {
                 material.set_shader_parameter("push", &push.to_variant());
                 material.set_shader_parameter("floor_color", &linear_uniform(tint));
                 // (its second drawing's, after the levels: lib.rs's surface_node())
-                if let Some(mut after) = material.get_next_pass().and_then(|next| next.try_cast::<ShaderMaterial>().ok()) {
+                if let Some(mut after) =
+                    material.get_next_pass().and_then(|next| next.try_cast::<ShaderMaterial>().ok())
+                {
                     after.set_shader_parameter("push", &push.to_variant());
                     after.set_shader_parameter("floor_color", &linear_uniform(tint));
                 }
@@ -230,7 +233,11 @@ impl PlainSurface {
 
 /// A build's world placed in the world now: (offset, scale) of its units, None where it can't be
 fn placed_now(a: &Around, done: &SurfaceDone) -> Option<(V3, f64)> {
-    if done.text == a.today { Some(([0.0; 3], 1.0)) } else { a.map.place(a.world, a.levels, &done.world, done.levels).ok() }
+    if done.text == a.today {
+        Some(([0.0; 3], 1.0))
+    } else {
+        a.map.place(a.world, a.levels, &done.world, done.levels).ok()
+    }
 }
 
 /// The map's own surface about base: each face within the cube reach map units each way, as its lattice's cells about
@@ -240,9 +247,13 @@ fn surface_about(map: &Map, chart: &Chart, world: &World, base: V3, reach: f64) 
     let mut mesh = mesh_data::MeshBuilder::chunked(SURFACE_CHUNK);
     let mut all = Vec::new();
     // (only the faces that may reach the cube: below::faces_within())
-    let faces = map.asked(|| faces_within(&map.search, world, chart, base, reach)).unwrap_or_else(|_| (0..map.corners.len()).collect());
+    let faces = map
+        .asked(|| faces_within(&map.search, world, chart, base, reach))
+        .unwrap_or_else(|_| (0..map.corners.len()).collect());
     for f in faces {
-        let Ok((cells, normals)) = map.asked(|| world.face_about_shaded(chart, f, map.mesh.sides(f), base, reach, map.k as u32)) else {
+        let Ok((cells, normals)) =
+            map.asked(|| world.face_about_shaded(chart, f, map.mesh.sides(f), base, reach, map.k as u32))
+        else {
             continue;
         };
         for (p, corner_normals) in cells.iter().zip(&normals) {
@@ -253,7 +264,13 @@ fn surface_about(map: &Map, chart: &Chart, world: &World, base: V3, reach: f64) 
                 .iter()
                 .map(|n| {
                     let n = Vector3::new(n[0] as f32, n[1] as f32, n[2] as f32);
-                    if !n.is_finite() || n.length_squared() < 0.5 { facet } else if n.dot(facet) < 0.0 { -n } else { n }
+                    if !n.is_finite() || n.length_squared() < 0.5 {
+                        facet
+                    } else if n.dot(facet) < 0.0 {
+                        -n
+                    } else {
+                        n
+                    }
                 })
                 .collect();
             mesh.polygon_shaded(p.iter().map(|q| [q[0] as f32, q[1] as f32, q[2] as f32]), &turned, Color::WHITE);
@@ -348,12 +365,16 @@ impl SurfaceBuilder {
                 let began = std::time::Instant::now();
                 map::asked_tally();
                 // (a panic caught: no surface this time, the builder going on, or it was never asked again)
-                let (mesh, cells) = crate::workers::slowed(|| std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| surface_about(&job.map, &chart, &job.world, job.base, job.reach))))
-                    .unwrap_or_else(|panic| {
-                        // (said on stdout: Godot's own print is the frame's thread's)
-                        println!("the surface's build panicked: {}", panic_message(&*panic));
-                        (None, Vec::new())
-                    });
+                let (mesh, cells) = crate::workers::slowed(|| {
+                    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                        surface_about(&job.map, &chart, &job.world, job.base, job.reach)
+                    }))
+                })
+                .unwrap_or_else(|panic| {
+                    // (said on stdout: Godot's own print is the frame's thread's)
+                    println!("the surface's build panicked: {}", panic_message(&*panic));
+                    (None, Vec::new())
+                });
                 let SurfaceJob { world, text, levels, base, reach, .. } = job;
                 let rays = Arc::new(rays::Rays::new(&cells));
                 let (ran, asked) = (began.elapsed().as_secs_f64(), map::asked_tally());
@@ -382,5 +403,7 @@ impl SurfaceBuilder {
 /// The least time between two asks of a plain surface's builder (--surface-every=<s>, a test's; 0 by default)
 fn surface_every() -> f64 {
     static EVERY: std::sync::OnceLock<f64> = std::sync::OnceLock::new();
-    *EVERY.get_or_init(|| user_args().iter().find_map(|a| a.strip_prefix("--surface-every=").and_then(|v| v.parse().ok())).unwrap_or(0.0))
+    *EVERY.get_or_init(|| {
+        user_args().iter().find_map(|a| a.strip_prefix("--surface-every=").and_then(|v| v.parse().ok())).unwrap_or(0.0)
+    })
 }

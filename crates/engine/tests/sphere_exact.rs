@@ -7,7 +7,7 @@ mod common;
 use dashu::integer::{IBig, UBig};
 use dashu::rational::RBig;
 use eternal_return_engine::sphere_chart::{self as chart, Complex};
-use eternal_return_engine::sphere_exact::{self as exact, Constants, Decimal, Digits, Placer, C, D3};
+use eternal_return_engine::sphere_exact::{self as exact, C, Constants, D3, Decimal, Digits, Placer};
 use serde_json::Value;
 use std::cmp::Ordering;
 
@@ -116,7 +116,13 @@ fn decimal_arithmetic() {
         same(&format!("the square root {at}"), &k.sqrt(&size), &case["sqrt"]);
         // Comparing: by the difference's sign
         let sign = parts(&case["sub"]).0;
-        let want = if sign == "0" { Ordering::Equal } else if sign.starts_with('-') { Ordering::Less } else { Ordering::Greater };
+        let want = if sign == "0" {
+            Ordering::Equal
+        } else if sign.starts_with('-') {
+            Ordering::Less
+        } else {
+            Ordering::Greater
+        };
         // (a difference that rounds to 0 is 0: decimal sums never underflow to it)
         assert_eq!(a.compare(&b), Some(want), "comparing {at}");
     }
@@ -148,7 +154,12 @@ fn decimal_arithmetic() {
     assert_eq!(exact::DIGITS_PER_BIT.to_bits(), constants[1].as_u64().unwrap());
     assert_eq!(exact::DIGITS_STEP, constants[2].as_f64().unwrap());
     assert_eq!(chart::FOLD_STEPS as u64, all["fold_steps"].as_u64().unwrap());
-    println!("{} sums, differences, products, quotients and square roots, {} powers, {} fractions: every digit", cases.len(), powers.len(), fractions.len());
+    println!(
+        "{} sums, differences, products, quotients and square roots, {} powers, {} fractions: every digit",
+        cases.len(),
+        powers.len(),
+        fractions.len()
+    );
 }
 
 /// The icosahedron's fifth root's start (the add-on's parts_ico._fifth_root()): the argument in (-90, 270] degrees.
@@ -182,7 +193,8 @@ fn roots_and_directions() {
     for case in all["directions"].as_array().unwrap() {
         let digits = case["prec"].as_u64().unwrap() as usize;
         let n = case["n"].as_u64().unwrap() as usize;
-        let got = Constants::new(Digits(digits)).direction(&(IBig::ONE << n), &fraction(&case["a"]), &fraction(&case["b"]));
+        let got =
+            Constants::new(Digits(digits)).direction(&(IBig::ONE << n), &fraction(&case["a"]), &fraction(&case["b"]));
         let at = format!("the direction of ({}, {}) of 2^{n} at {digits} digits", case["a"], case["b"]);
         tally.vector(&at, &got, &case["direction"], 1, digits);
     }
@@ -205,7 +217,12 @@ fn placers() {
         // The anchor's fold is the chart's
         let (folded, g) = chart::fold_point(&anchor);
         assert_eq!((&folded[1], &folded[2]), (&whole(&case["a"]), &whole(&case["b"])), "{at}: the folded anchor");
-        let rows: Vec<Vec<i64>> = case["G"].as_array().unwrap().iter().map(|r| r.as_array().unwrap().iter().map(|x| x.as_i64().unwrap()).collect()).collect();
+        let rows: Vec<Vec<i64>> = case["G"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| r.as_array().unwrap().iter().map(|x| x.as_i64().unwrap()).collect())
+            .collect();
         assert_eq!(g.iter().map(|r| r.to_vec()).collect::<Vec<_>>(), rows, "{at}: the fold");
         let mut placer = Placer::new(n, &folded[1], &folded[2], g, rho, digits).expect("a placer");
         // Sizes: a direction's is 1, an offset's N's (N times a difference of directions), a point's rho N's
@@ -214,7 +231,12 @@ fn placers() {
         tally.vector(&format!("{at}: n0"), &placer.n0, &case["n0"], 1, digits);
         tally.vector(&format!("{at}: nA"), &placer.n_a, &case["nA"], 1, digits);
         tally.vector(&format!("{at}: the walls"), &placer.walls, &case["walls"], size_n, digits);
-        let deltas: Vec<[RBig; 3]> = case["deltas"].as_array().unwrap().iter().map(|d| [fraction(&d[0]), fraction(&d[1]), fraction(&d[2])]).collect();
+        let deltas: Vec<[RBig; 3]> = case["deltas"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|d| [fraction(&d[0]), fraction(&d[1]), fraction(&d[2])])
+            .collect();
         let offsets = placer.offsets(&deltas);
         let (placed, normals) = placer.placed(&deltas);
         assert_eq!(offsets.len(), deltas.len());

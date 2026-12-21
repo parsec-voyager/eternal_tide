@@ -8,7 +8,14 @@ use super::*;
 /// in their group's frame, placed from the copy whose face holds it, and a corner past its group's edge is the next
 /// group's, through the gluing (its own tiles have it too, if they're kept). A corner on a gluing is the lowest
 /// group's.
-pub(super) fn pieces_near(rule: &Rule, frames: &Frames, mesh: &Girih, level: &Level, source: &Source, rows: &[usize]) -> Result<Near, Stop> {
+pub(super) fn pieces_near(
+    rule: &Rule,
+    frames: &Frames,
+    mesh: &Girih,
+    level: &Level,
+    source: &Source,
+    rows: &[usize],
+) -> Result<Near, Stop> {
     let tiles = level.tiles;
     let ring = &rule.ring;
     let n = ring.n as i64;
@@ -19,7 +26,11 @@ pub(super) fn pieces_near(rule: &Rule, frames: &Frames, mesh: &Girih, level: &Le
     let mut rel = Vec::with_capacity(width * rows.len());
     let mut real = Vec::with_capacity(width * rows.len());
     for &t in rows {
-        let corners = mesh.corners.get(pose(t)).filter(|c| c.len() == width).ok_or_else(|| Stop::Bad("a tile the mesh's table hasn't".into()))?;
+        let corners = mesh
+            .corners
+            .get(pose(t))
+            .filter(|c| c.len() == width)
+            .ok_or_else(|| Stop::Bad("a tile the mesh's table hasn't".into()))?;
         for (i, corner) in corners.iter().enumerate() {
             fu.push(tiles.face[t]);
             rel.push([0, 1, 2, 3].map(|j| tiles.coef[4 * t + j].wrapping_add(corner[j])));
@@ -55,7 +66,10 @@ pub(super) fn pieces_near(rule: &Rule, frames: &Frames, mesh: &Girih, level: &Le
         let frame = frame_of.entry(mesh.group[fi]).or_insert_with(|| z.clone());
         let shift = ring.sub(&z, frame);
         if !shift.iter().all(fits) {
-            return Err(Stop::Bad(format!("parts_substitution: face {f}'s root is too far from its group's ({})", level.d)));
+            return Err(Stop::Bad(format!(
+                "parts_substitution: face {f}'s root is too far from its group's ({})",
+                level.d
+            )));
         }
         shifts.insert(f, shift.map(|c| small(&c)));
     }
@@ -63,15 +77,20 @@ pub(super) fn pieces_near(rule: &Rule, frames: &Frames, mesh: &Girih, level: &Le
     let mut outside = Vec::with_capacity(total);
     for c in 0..total {
         let (normals, offset) = (&frames.side_normals[copies.face[c] as usize], offsets[&copies.face[c]]);
-        let each = [0, 1, 2, 3].map(|s| normals[s][0] * copies.ideal[c][0] + normals[s][1] * copies.ideal[c][1] - offset[s]);
-        outside.push(each.iter().fold(f64::NEG_INFINITY, |most, &p| if p.is_nan() || most.is_nan() { f64::NAN } else { most.max(p) }));
+        let each =
+            [0, 1, 2, 3].map(|s| normals[s][0] * copies.ideal[c][0] + normals[s][1] * copies.ideal[c][1] - offset[s]);
+        outside.push(
+            each.iter()
+                .fold(f64::NEG_INFINITY, |most, &p| if p.is_nan() || most.is_nan() { f64::NAN } else { most.max(p) }),
+        );
         past.push(each);
     }
     let tables: Vec<[[i64; 4]; 4]> = (0..n).map(|a| turn_table(rule, a)).collect();
     let keys: Vec<[i64; 4]> = (0..total)
         .map(|c| {
             let f = copies.face[c];
-            let (z, shift) = (turned(&copies.rel[c], &tables[mesh.turn[f as usize].rem_euclid(n) as usize]), shifts[&f]);
+            let (z, shift) =
+                (turned(&copies.rel[c], &tables[mesh.turn[f as usize].rem_euclid(n) as usize]), shifts[&f]);
             [0, 1, 2, 3].map(|l| z[l].wrapping_add(shift[l]))
         })
         .collect();
@@ -90,8 +109,10 @@ pub(super) fn pieces_near(rule: &Rule, frames: &Frames, mesh: &Girih, level: &Le
         of_corner[number[i]].push(c);
     }
     // Each corner's best copy: the one most inside its face
-    let best: Vec<usize> =
-        of_corner.iter().map(|list| *list.iter().min_by(|&&a, &&b| float_order(outside[a], outside[b]).then(a.cmp(&b))).unwrap()).collect();
+    let best: Vec<usize> = of_corner
+        .iter()
+        .map(|list| *list.iter().min_by(|&&a, &&b| float_order(outside[a], outside[b]).then(a.cmp(&b))).unwrap())
+        .collect();
     let mut target: Vec<usize> = (0..count).collect();
     let mut keep = vec![true; count];
     let beyond: Vec<bool> = best.iter().map(|&c| outside[c] > ON_SIDE).collect();
@@ -102,7 +123,8 @@ pub(super) fn pieces_near(rule: &Rule, frames: &Frames, mesh: &Girih, level: &Le
     } else {
         // Corners past a gluing, or on one to a lower group, are the other group's (if it has them here): through the
         // gluing of a side any copy of theirs is on, or past (the nearest past first)
-        let by_key: Map<(i64, [i64; 4]), usize> = best.iter().enumerate().map(|(i, &c)| ((group(c), keys[c]), i)).collect();
+        let by_key: Map<(i64, [i64; 4]), usize> =
+            best.iter().enumerate().map(|(i, &c)| ((group(c), keys[c]), i)).collect();
         for i in 0..count {
             let on_side = outside[best[i]].abs() <= ON_SIDE;
             let glued = of_corner[i].iter().any(|&c| mesh.glued[copies.face[c] as usize]);
@@ -167,7 +189,13 @@ pub(super) fn pieces_near(rule: &Rule, frames: &Frames, mesh: &Girih, level: &Le
         }
     }
     let vertex_of: Vec<i64> = (0..total)
-        .map(|c| if corner_of[c] >= 0 && alive[last[corner_of[c] as usize]] { numbers[last[corner_of[c] as usize]] } else { -1 })
+        .map(|c| {
+            if corner_of[c] >= 0 && alive[last[corner_of[c] as usize]] {
+                numbers[last[corner_of[c] as usize]]
+            } else {
+                -1
+            }
+        })
         .collect();
     count = kept as usize;
     // Places from each corner's best copy over all its copies; homes: the lowest face holding it

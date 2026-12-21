@@ -212,7 +212,16 @@ fn uv_exact(rule: &Rule, frames: &Frames, f: usize, z: &Element, shrink: &Q5) ->
 
 impl<'a> Ctx<'a> {
     pub(crate) fn new(rule: &'a Rule, chart: &'a Chart<'a>, frames: &'a Frames, world: &'a World, d: i64) -> Self {
-        Ctx { rule, chart, frames, world, d, small: rule.shrink_float(d, 0), shrink: OnceCell::new(), anchor: OnceCell::new() }
+        Ctx {
+            rule,
+            chart,
+            frames,
+            world,
+            d,
+            small: rule.shrink_float(d, 0),
+            shrink: OnceCell::new(),
+            anchor: OnceCell::new(),
+        }
     }
 
     /// A root's (face f's, the ring point tau) map place and (u, v): exactly from the anchor deep down, in float64
@@ -255,10 +264,19 @@ impl<'a> Ctx<'a> {
     /// map points, all in one walk of the chart (a smooth chart steps a face's tiles from one point of it at once,
     /// in the order given, as the host's do).
     pub(crate) fn map_points(
-        &self, level: &Level, faces: &[i64], params: &BTreeMap<i64, (V3, f64, f64)>, ideal: &[[f64; 2]],
+        &self,
+        level: &Level,
+        faces: &[i64],
+        params: &BTreeMap<i64, (V3, f64, f64)>,
+        ideal: &[[f64; 2]],
     ) -> Result<Vec<V3>, Stop> {
         let count = faces.len();
-        let (mut ur, mut vr, mut du, mut dv) = (Vec::with_capacity(count), Vec::with_capacity(count), Vec::with_capacity(count), Vec::with_capacity(count));
+        let (mut ur, mut vr, mut du, mut dv) = (
+            Vec::with_capacity(count),
+            Vec::with_capacity(count),
+            Vec::with_capacity(count),
+            Vec::with_capacity(count),
+        );
         for (t, &face) in faces.iter().enumerate() {
             let f = face as usize;
             let (_place, u, v) = params[&face];
@@ -288,7 +306,13 @@ impl<'a> Ctx<'a> {
 
 /// A face's sides' distances from a root of its (see [`side_offsets`]); `grow` is the loop factor to the level's
 /// power.
-pub(crate) fn sides_from(rule: &Rule, frames: &Frames, f: i64, root: &Element, grow: &Element) -> Result<[f64; 4], BadLevel> {
+pub(crate) fn sides_from(
+    rule: &Rule,
+    frames: &Frames,
+    f: i64,
+    root: &Element,
+    grow: &Element,
+) -> Result<[f64; 4], BadLevel> {
     let face = f as usize;
     let polygon = frames.polygon.get(face).ok_or_else(|| BadLevel(format!("no polygon for face {f}")))?;
     let ring = &rule.ring;
@@ -327,11 +351,19 @@ fn face_of(f: i64, chart: &Bilinear, frames: &Frames) -> Result<usize, BadLevel>
 /// Roots of level d (each a face and its ring point) placed: each one's map place and its face's (u, v) there.
 /// Deep down this is exact work, a face at a time: the most of a giant level's frames.
 pub fn place_roots(
-    rule: &Rule, chart: &Bilinear, frames: &Frames, world: &World, d: i64, roots: &[(i64, Element)],
+    rule: &Rule,
+    chart: &Bilinear,
+    frames: &Frames,
+    world: &World,
+    d: i64,
+    roots: &[(i64, Element)],
 ) -> Result<Vec<(V3, f64, f64)>, BadLevel> {
     let flat = Chart::Flat(chart);
     let ctx = Ctx::new(rule, &flat, frames, world, d);
-    roots.iter().map(|(f, tau)| face_of(*f, chart, frames).and_then(|_| ctx.root_place(*f, tau).map_err(bad_of))).collect()
+    roots
+        .iter()
+        .map(|(f, tau)| face_of(*f, chart, frames).and_then(|_| ctx.root_place(*f, tau).map_err(bad_of)))
+        .collect()
 }
 
 /// For roots of level d of a rule whose tiles are cut to their faces: each one's face's sides' distances from it
@@ -344,12 +376,23 @@ pub fn side_offsets(rule: &Rule, frames: &Frames, d: i64, roots: &[(i64, Element
     }
     roots
         .iter()
-        .map(|(f, tau)| if *f < 0 { Err(BadLevel(format!("face {f}"))) } else { sides_from(rule, frames, *f, tau, &grow.c) })
+        .map(
+            |(f, tau)| {
+                if *f < 0 { Err(BadLevel(format!("face {f}"))) } else { sides_from(rule, frames, *f, tau, &grow.c) }
+            },
+        )
         .collect()
 }
 
 /// A ring point of level d on face f (z: its root and its place from it, added) in the mesh's units, exactly.
-pub fn exact_point(rule: &Rule, chart: &Bilinear, frames: &Frames, d: i64, f: i64, z: &Element) -> Result<[Q5; 3], BadLevel> {
+pub fn exact_point(
+    rule: &Rule,
+    chart: &Bilinear,
+    frames: &Frames,
+    d: i64,
+    f: i64,
+    z: &Element,
+) -> Result<[Q5; 3], BadLevel> {
     let face = face_of(f, chart, frames)?;
     let (u, v) = uv_exact(rule, frames, face, z, &rule.q_grow(-d))?;
     Ok(chart.point_q5(face, &u, &v))
@@ -357,7 +400,14 @@ pub fn exact_point(rule: &Rule, chart: &Bilinear, frames: &Frames, d: i64, f: i6
 
 /// A ring point of level d on face f (z: its root and its place from it, added) in the mesh's units, exactly, on any
 /// chart (a smooth one's asks for what it lacks)
-pub fn exact_point_on(rule: &Rule, chart: &Chart, frames: &Frames, d: i64, f: i64, z: &Element) -> Result<[Q5; 3], Stop> {
+pub fn exact_point_on(
+    rule: &Rule,
+    chart: &Chart,
+    frames: &Frames,
+    d: i64,
+    f: i64,
+    z: &Element,
+) -> Result<[Q5; 3], Stop> {
     if f < 0 || f as usize >= chart.len() || f as usize >= frames.ev_y.len() {
         return Err(Stop::Bad(format!("face {f} of {}", chart.len())));
     }
@@ -368,7 +418,13 @@ pub fn exact_point_on(rule: &Rule, chart: &Chart, frames: &Frames, d: i64, f: i6
 /// A point of the mesh's units (three fractions: the camera) from a ring point of level d on face f, in the level's
 /// units: both exact, rounded once.
 pub fn from_point(
-    rule: &Rule, chart: &Bilinear, frames: &Frames, d: i64, f: i64, z: &Element, point: &[RBig; 3],
+    rule: &Rule,
+    chart: &Bilinear,
+    frames: &Frames,
+    d: i64,
+    f: i64,
+    z: &Element,
+    point: &[RBig; 3],
 ) -> Result<V3, BadLevel> {
     let at = exact_point(rule, chart, frames, d, f, z)?;
     let grow = rule.q_grow(d);
@@ -378,8 +434,14 @@ pub fn from_point(
 /// The tiles of a level whose pieces come within `window` (map units) of the point below (`center`, map units; deep
 /// down also `centers`: the point below as each face near it sees it).
 pub fn keep_near(
-    rule: &Rule, chart: &Chart, frames: &Frames, world: &World, level: &mut Level, centers: &BTreeMap<i64, Center>,
-    window: f64, center: V3,
+    rule: &Rule,
+    chart: &Chart,
+    frames: &Frames,
+    world: &World,
+    level: &mut Level,
+    centers: &BTreeMap<i64, Center>,
+    window: f64,
+    center: V3,
 ) -> Result<Kept, Stop> {
     keep_near_placing(rule, chart, frames, world, level, centers, window, center, None).map(|(kept, _)| kept)
 }
@@ -393,7 +455,10 @@ pub(crate) fn middle_of(rule: &Rule, tiles: &Tiles, rel: &[[f64; 2]], t: usize) 
 pub(crate) fn middle_at(rule: &Rule, kind: i8, rot: i8, mirror: bool, rel: [f64; 2]) -> [f64; 2] {
     let turn = rule.orient[rot as usize][mirror as usize];
     let middle = rule.middles[kind as usize];
-    [rel[0] + (turn[0][0] * middle[0] + turn[0][1] * middle[1]), rel[1] + (turn[1][0] * middle[0] + turn[1][1] * middle[1])]
+    [
+        rel[0] + (turn[0][0] * middle[0] + turn[0][1] * middle[1]),
+        rel[1] + (turn[1][0] * middle[0] + turn[1][1] * middle[1]),
+    ]
 }
 
 /// How many points round a tile's middle [`tile_reaches`] places, evenly round it
@@ -430,7 +495,9 @@ impl Ring {
     pub fn surface_at(&self, d: [f64; 2]) -> V3 {
         let ([ex, ey], [xx, xy, yy]) = (self.frame, self.curve);
         let (x, y) = (d[0], d[1]);
-        std::array::from_fn(|k| self.at[k] + ex[k] * x + ey[k] * y + 0.5 * (xx[k] * x * x + 2.0 * xy[k] * x * y + yy[k] * y * y))
+        std::array::from_fn(|k| {
+            self.at[k] + ex[k] * x + ey[k] * y + 0.5 * (xx[k] * x * x + 2.0 * xy[k] * x * y + yy[k] * y * y)
+        })
     }
 
     /// Where a point `d` level units from the middle is as the ring has it, and how far off that may be (map units):
@@ -471,14 +538,16 @@ impl Ring {
             _ => xy,
         };
         // (the quadratic's slope at f, then the tile's own units' (p = up e): its frame up^T slope, its curve up^T C up)
-        let slope = [0, 1].map(|k| [0, 1, 2].map(|a| self.frame[k][a] + second(k, 0)[a] * f[0] + second(k, 1)[a] * f[1]));
+        let slope =
+            [0, 1].map(|k| [0, 1, 2].map(|a| self.frame[k][a] + second(k, 0)[a] * f[0] + second(k, 1)[a] * f[1]));
         let frame = [0, 1].map(|j| [0, 1, 2].map(|a| slope[0][a] * up[0][j] + slope[1][a] * up[1][j]));
         let turned = |p: usize, q: usize| -> V3 {
             [0, 1, 2].map(|a| (0..2).map(|k| (0..2).map(|l| up[k][p] * second(k, l)[a] * up[l][q]).sum::<f64>()).sum())
         };
         let off = self.slack();
         let curve = [turned(0, 0), turned(0, 1), turned(1, 1)];
-        let mut ring = Ring { at: self.surface_at(f), reach: 0.0, far: 0.0, frame, curve, stray: off / RING_SLACK, carried: true };
+        let mut ring =
+            Ring { at: self.surface_at(f), reach: 0.0, far: 0.0, frame, curve, stray: off / RING_SLACK, carried: true };
         ring.far = (0..RING)
             .map(|k| {
                 let (sin, cos) = (std::f64::consts::TAU * k as f64 / RING as f64).sin_cos();
@@ -507,7 +576,8 @@ impl Ring {
         }
         let [xx, xy, yy] = self.curve;
         let slope = [0, 1].map(|k| [0, 1, 2].map(|a| self.frame[k][a] + [xx, xy][k][a] * f[0] + [xy, yy][k][a] * f[1]));
-        let far = greatest(slope) * greatest_2(up) * out + 0.5 * (greatest_2(up) * out).powi(2) * (norm3(xx).max(norm3(yy)) + norm3(xy));
+        let far = greatest(slope) * greatest_2(up) * out
+            + 0.5 * (greatest_2(up) * out).powi(2) * (norm3(xx).max(norm3(yy)) + norm3(xy));
         let off = self.slack();
         Some(RING_MARGIN * (far + 2.0 * off) + off)
     }
@@ -558,7 +628,8 @@ impl Ring {
         let even = |k: usize| -> V3 { [0, 1, 2].map(|a| 0.5 * (ring[k][a] + ring[k + RING / 2][a])) };
         let (e0, e1, e2, e3) = (even(0), even(RING / 8), even(RING / 4), even(3 * RING / 8));
         let square = radius * radius;
-        let curve = [e0.map(|x| 2.0 * x / square), [0, 1, 2].map(|a| (e1[a] - e3[a]) / square), e2.map(|x| 2.0 * x / square)];
+        let curve =
+            [e0.map(|x| 2.0 * x / square), [0, 1, 2].map(|a| (e1[a] - e3[a]) / square), e2.map(|x| 2.0 * x / square)];
         let far = ring.iter().map(|p| norm3(*p)).fold(0.0, f64::max);
         let mut fit = Ring { at: [0.0; 3], reach: RING_MARGIN * far, far, frame, curve, stray: 0.0, carried: false };
         fit.stray = ring
@@ -581,7 +652,14 @@ impl Ring {
 /// anywhere (sigma_hi): the smooth Darb torus's faces near the foot stretch a level unit from 0.175 to 33 map units, so
 /// a bound by the greatest kept every tile of a level near the top (sub_ground's Children, the parents near the foot
 /// found before their children are placed).
-pub fn tile_reaches(rule: &Rule, chart: &Chart, frames: &Frames, world: &World, level: &mut Level, out: &[f64]) -> Result<Vec<Ring>, Stop> {
+pub fn tile_reaches(
+    rule: &Rule,
+    chart: &Chart,
+    frames: &Frames,
+    world: &World,
+    level: &mut Level,
+    out: &[f64],
+) -> Result<Vec<Ring>, Stop> {
     let tiles = level.tiles;
     let n = tiles.len();
     if world.n >= FLOAT_N {
@@ -627,15 +705,24 @@ pub fn tile_reaches(rule: &Rule, chart: &Chart, frames: &Frames, world: &World, 
 /// before, or deep: none)
 #[allow(clippy::too_many_arguments)]
 pub fn keep_near_placing(
-    rule: &Rule, chart: &Chart, frames: &Frames, world: &World, level: &mut Level, centers: &BTreeMap<i64, Center>,
-    window: f64, center: V3, given: Option<&[V3]>,
+    rule: &Rule,
+    chart: &Chart,
+    frames: &Frames,
+    world: &World,
+    level: &mut Level,
+    centers: &BTreeMap<i64, Center>,
+    window: f64,
+    center: V3,
+    given: Option<&[V3]>,
 ) -> Result<(Kept, Option<Vec<V3>>), Stop> {
     let tiles = level.tiles;
     tiles.validate(rule).map_err(|error| Stop::Bad(error.0))?;
     if level.rel.len() != tiles.len() {
         return Err(Stop::Bad(format!("{} tiles, {} places", tiles.len(), level.rel.len())));
     }
-    if let Some(bad) = tiles.face.iter().find(|&&f| f < 0 || f as usize >= chart.len() || f as usize >= frames.ev_y.len()) {
+    if let Some(bad) =
+        tiles.face.iter().find(|&&f| f < 0 || f as usize >= chart.len() || f as usize >= frames.ev_y.len())
+    {
         return Err(Stop::Bad(format!("face {bad} of {}", chart.len())));
     }
     let ctx = Ctx::new(rule, chart, frames, world, level.d);

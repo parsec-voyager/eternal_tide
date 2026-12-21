@@ -17,8 +17,8 @@ use eternal_return_engine::near;
 use eternal_return_engine::numbers::Q5;
 use eternal_return_engine::rule::{Rule, Tile};
 use eternal_return_engine::smooth::{Smooth, Stop};
-use eternal_return_engine::supply::Supplier;
 use eternal_return_engine::sub_pieces::{self, Labels};
+use eternal_return_engine::supply::Supplier;
 use serde_json::Value;
 use std::sync::Mutex;
 
@@ -90,7 +90,10 @@ fn mixed(x: u64) -> u64 {
 
 /// The recorders' hash of whole numbers in order: each mixed with its place, all summed, wrapping
 pub fn hash_words(words: &[u64]) -> u64 {
-    words.iter().enumerate().fold(0u64, |sum, (at, &word)| sum.wrapping_add(mixed(word ^ (at as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15))))
+    words
+        .iter()
+        .enumerate()
+        .fold(0u64, |sum, (at, &word)| sum.wrapping_add(mixed(word ^ (at as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15))))
 }
 
 /// A level's tiles as one number whatever their order, as the recorders': each tile's eight numbers hashed, that
@@ -99,7 +102,16 @@ fn tiles_sum(level: &Kept) -> u64 {
     let tiles = &level.tiles;
     (0..tiles.len()).fold(0u64, |sum, t| {
         let c = &tiles.coef[4 * t..4 * t + 4];
-        let words = [tiles.face[t] as u64, tiles.kind[t] as i64 as u64, tiles.rot[t] as i64 as u64, tiles.mirror[t] as u64, c[0] as u64, c[1] as u64, c[2] as u64, c[3] as u64];
+        let words = [
+            tiles.face[t] as u64,
+            tiles.kind[t] as i64 as u64,
+            tiles.rot[t] as i64 as u64,
+            tiles.mirror[t] as u64,
+            c[0] as u64,
+            c[1] as u64,
+            c[2] as u64,
+            c[3] as u64,
+        ];
         sum.wrapping_add(mixed(hash_words(&words)))
     })
 }
@@ -107,7 +119,8 @@ fn tiles_sum(level: &Kept) -> u64 {
 /// A level but for its window as one number, as the recorders': its center and scale, its tiles' arrays in order, then its
 /// roots by face (each coefficient's low 64 bits, length in bits and sign)
 pub fn level_hash(level: &Kept, ordered: bool) -> u64 {
-    let mut words = vec![level.center[0].to_bits(), level.center[1].to_bits(), level.center[2].to_bits(), level.scale.to_bits()];
+    let mut words =
+        vec![level.center[0].to_bits(), level.center[1].to_bits(), level.center[2].to_bits(), level.scale.to_bits()];
     let tiles = &level.tiles;
     words.push(tiles.len() as u64);
     if ordered {
@@ -125,7 +138,11 @@ pub fn level_hash(level: &Kept, ordered: bool) -> u64 {
         for c in &root.tau {
             let (sign, size) = c.clone().into_parts();
             let low = u64::try_from(&size & UBig::from(u64::MAX)).unwrap();
-            words.extend([low, size.bit_len() as u64, (sign == dashu::base::Sign::Negative && size != UBig::ZERO) as u64]);
+            words.extend([
+                low,
+                size.bit_len() as u64,
+                (sign == dashu::base::Sign::Negative && size != UBig::ZERO) as u64,
+            ]);
         }
     }
     hash_words(&words)
@@ -136,14 +153,35 @@ pub fn level_hash(level: &Kept, ordered: bool) -> u64 {
 pub type Summary = (i64, usize, usize, u64, [u64; 3], u64, u64, u64);
 
 pub fn summary(level: &Kept) -> Summary {
-    (level.d, level.tiles.len(), level.roots.len(), level.window.to_bits(), level.center.map(f64::to_bits), level.scale.to_bits(), level_hash(level, true), level_hash(level, false))
+    (
+        level.d,
+        level.tiles.len(),
+        level.roots.len(),
+        level.window.to_bits(),
+        level.center.map(f64::to_bits),
+        level.scale.to_bits(),
+        level_hash(level, true),
+        level_hash(level, false),
+    )
 }
 
 /// The same of a recorded summary (its world's place in the run's list first)
 pub fn summary_of(row: &Value) -> (usize, Summary) {
     let center = row[5].as_array().unwrap();
     let whole = |v: &Value| v.as_u64().unwrap();
-    (whole(&row[0]) as usize, (row[1].as_i64().unwrap(), whole(&row[2]) as usize, whole(&row[3]) as usize, whole(&row[4]), [whole(&center[0]), whole(&center[1]), whole(&center[2])], whole(&row[6]), whole(&row[7]), whole(&row[8])))
+    (
+        whole(&row[0]) as usize,
+        (
+            row[1].as_i64().unwrap(),
+            whole(&row[2]) as usize,
+            whole(&row[3]) as usize,
+            whole(&row[4]),
+            [whole(&center[0]), whole(&center[1]), whole(&center[2])],
+            whole(&row[6]),
+            whole(&row[7]),
+            whole(&row[8]),
+        ),
+    )
 }
 
 /// A smooth map's chart and what answers its trees' needs: the chart is made from the mesh alone (`Supplier`), as the
@@ -184,7 +222,8 @@ impl SubMap {
         loop {
             match ask() {
                 Err(Stop::Need(need)) => {
-                    let smooth = self.smooth.as_ref().ok_or_else(|| Stop::Bad("a flat chart asked for a tree".into()))?;
+                    let smooth =
+                        self.smooth.as_ref().ok_or_else(|| Stop::Bad("a flat chart asked for a tree".into()))?;
                     smooth.supplier.lock().unwrap().give(&smooth.chart, &need)?;
                 }
                 other => return other,
@@ -197,12 +236,17 @@ pub fn sub_map(name: &str) -> SubMap {
     let data = read(&format!("map_{name}.json"));
     let rule = Rule::shared(data["rule"].as_str().unwrap()).unwrap();
     let positions: Vec<[f64; 3]> = floats(&data["positions"]).chunks_exact(3).map(|p| [p[0], p[1], p[2]]).collect();
-    let corners: Vec<Vec<usize>> = data["faces"].as_array().unwrap().iter().map(|f| ints(f).into_iter().map(|v| v as usize).collect()).collect();
+    let corners: Vec<Vec<usize>> =
+        data["faces"].as_array().unwrap().iter().map(|f| ints(f).into_iter().map(|v| v as usize).collect()).collect();
     let chart = Bilinear::new(&positions, &corners).unwrap();
     let bend = floats(&data["bend"]);
     // A smooth map: the bounds are the chart's own (the file's), its chart and the search's polynomials made from the mesh
     let smooth = data.get("chart").is_some();
-    let (sigma_lo, sigma_hi) = if smooth { (floats(&data["mesh_sigma_lo"]), floats(&data["mesh_sigma_hi"])) } else { (chart.sigma_lo.clone(), chart.sigma_hi.clone()) };
+    let (sigma_lo, sigma_hi) = if smooth {
+        (floats(&data["mesh_sigma_lo"]), floats(&data["mesh_sigma_hi"]))
+    } else {
+        (chart.sigma_lo.clone(), chart.sigma_hi.clone())
+    };
     let mesh = Mesh::new(corners.clone(), sigma_lo, sigma_hi, bend.clone()).unwrap();
     let clip = data["clip"].as_bool().unwrap();
     let shapes = data["shapes"].as_array().unwrap();
@@ -215,13 +259,24 @@ pub fn sub_map(name: &str) -> SubMap {
         q_ev_y: of.iter().map(|s| q5(&s["q_ev_y"])).collect(),
         sigma: floats(&data["sigma"]),
         sigma_hi: floats(&data["sigma_hi"]),
-        polygon: if clip { of.iter().map(|s| s["polygon"].as_array().unwrap().iter().map(element).collect()).collect() } else { Vec::new() },
-        side_normals: if clip {
-            of.iter().map(|s| floats(&s["side_normals"])).map(|n| [[n[0], n[1]], [n[2], n[3]], [n[4], n[5]], [n[6], n[7]]]).collect()
+        polygon: if clip {
+            of.iter().map(|s| s["polygon"].as_array().unwrap().iter().map(element).collect()).collect()
         } else {
             Vec::new()
         },
-        side_lengths: if clip { of.iter().map(|s| floats(&s["side_lengths"])).map(|l| [l[0], l[1], l[2], l[3]]).collect() } else { Vec::new() },
+        side_normals: if clip {
+            of.iter()
+                .map(|s| floats(&s["side_normals"]))
+                .map(|n| [[n[0], n[1]], [n[2], n[3]], [n[4], n[5]], [n[6], n[7]]])
+                .collect()
+        } else {
+            Vec::new()
+        },
+        side_lengths: if clip {
+            of.iter().map(|s| floats(&s["side_lengths"])).map(|l| [l[0], l[1], l[2], l[3]]).collect()
+        } else {
+            Vec::new()
+        },
     };
     let sets = data["tile_sets"].as_array().unwrap();
     let tiles = ints(&data["tiles_of"])
@@ -231,7 +286,12 @@ pub fn sub_map(name: &str) -> SubMap {
                 .as_array()
                 .unwrap()
                 .iter()
-                .map(|t| Tile { kind: t[0].as_u64().unwrap() as usize, rot: t[1].as_u64().unwrap() as u8, mirror: t[2].as_bool().unwrap(), tau: element(&t[3]) })
+                .map(|t| Tile {
+                    kind: t[0].as_u64().unwrap() as usize,
+                    rot: t[1].as_u64().unwrap() as u8,
+                    mirror: t[2].as_bool().unwrap(),
+                    tau: element(&t[3]),
+                })
                 .collect()
         })
         .collect();
@@ -251,10 +311,26 @@ pub fn sub_map(name: &str) -> SubMap {
             }
         };
         let balls = floats(&data["ball_middle"]);
-        search = Search { middle: balls.chunks_exact(3).map(|p| [p[0], p[1], p[2]]).collect(), radius: floats(&data["ball_radius"]), order: made.order, patches: Some(patches) };
+        search = Search {
+            middle: balls.chunks_exact(3).map(|p| [p[0], p[1], p[2]]).collect(),
+            radius: floats(&data["ball_radius"]),
+            order: made.order,
+            patches: Some(patches),
+        };
         SmoothPart { chart: made, supplier: Mutex::new(supplier) }
     });
-    SubMap { rule, rho: float(&data["rho"]), chart, mesh, search, faces, corner_edges: floats(&data["corner_edges"]), bend, data, smooth }
+    SubMap {
+        rule,
+        rho: float(&data["rho"]),
+        chart,
+        mesh,
+        search,
+        faces,
+        corner_edges: floats(&data["corner_edges"]),
+        bend,
+        data,
+        smooth,
+    }
 }
 
 /// A clipped map's faces' frames' turns and first corners' labels, as its file has them (None for a rhomb map's)

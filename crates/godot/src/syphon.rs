@@ -23,11 +23,11 @@
 //! against it, so the extension builds and runs without it, and elsewhere than macOS (the Quest) ErSyphon starts
 //! nothing. Objective-C is sent through the runtime's objc_msgSend, as window.rs does: a handful of messages.
 
+#[cfg(not(target_os = "macos"))]
+use elsewhere::{Server, describe};
 use godot::classes::rendering_device::DriverResource;
 use godot::classes::{DisplayServer, INode, Node, RenderingServer, Viewport};
 use godot::prelude::*;
-#[cfg(not(target_os = "macos"))]
-use elsewhere::{Server, describe};
 #[cfg(target_os = "macos")]
 use mac::{Server, describe};
 use std::time::Instant;
@@ -292,7 +292,11 @@ mod mac {
                 unsafe {
                     if dlopen(c_path.as_ptr(), RTLD_NOW | RTLD_LOCAL).is_null() {
                         let why = dlerror();
-                        let why = if why.is_null() { String::new() } else { CStr::from_ptr(why).to_string_lossy().into_owned() };
+                        let why = if why.is_null() {
+                            String::new()
+                        } else {
+                            CStr::from_ptr(why).to_string_lossy().into_owned()
+                        };
                         return Err(format!(
                             "Syphon.framework not loaded from {} (tools/fetch_syphon.sh builds it): {why}",
                             path.display()

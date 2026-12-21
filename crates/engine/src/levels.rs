@@ -137,7 +137,16 @@ pub(crate) fn under(below: &Below) -> Under<'_> {
 
 /// Level d's tile edge at a point below (map units)
 fn tile(map: &Map, here: &Here, below: &Below, d: i64) -> f64 {
-    surface_tile(map.mesh, map.corner_edges, &here.world.n, here.levels, here.world.rho, &under(below), &Shrink::Rule(map.rule), d)
+    surface_tile(
+        map.mesh,
+        map.corner_edges,
+        &here.world.n,
+        here.levels,
+        here.world.rho,
+        &under(below),
+        &Shrink::Rule(map.rule),
+        d,
+    )
 }
 
 /// The distance of two points as numpy's norm of their difference sums it (the squares left to right)
@@ -158,11 +167,21 @@ fn cut_window(map: &Map, here: &Here, below: &Below, d: i64, wanted: f64) -> f64
 /// deep down the point as the faces within `centers_window` of it see it is worked out once for all the cuts.
 /// Nothing given is changed.
 pub fn cut_levels(
-    map: &Map, here: &Here, below: &Below, parents: &BTreeMap<i64, Arc<Kept>>, cuts: &[(i64, f64)], center: V3, centers_window: f64,
+    map: &Map,
+    here: &Here,
+    below: &Below,
+    parents: &BTreeMap<i64, Arc<Kept>>,
+    cuts: &[(i64, f64)],
+    center: V3,
+    centers_window: f64,
 ) -> Result<BTreeMap<i64, Arc<Kept>>, Stop> {
     let rule = map.rule;
     let world = keep::World::of(here.world, map.chart, here.levels)?;
-    let seen_from = if here.levels >= FLOAT_N { Some(centers(map.mesh, map.chart, map.faces, &world, &under(below), center, centers_window)?) } else { None };
+    let seen_from = if here.levels >= FLOAT_N {
+        Some(centers(map.mesh, map.chart, map.faces, &world, &under(below), center, centers_window)?)
+    } else {
+        None
+    };
     let nothing = BTreeMap::new();
     let seen = seen_from.as_ref().map_or(&nothing, |found| &found.seen);
     let within = here.within();
@@ -175,25 +194,30 @@ pub fn cut_levels(
                 Some(found) => found.order.clone(),
                 None => map.faces.near(&world, center, window),
             };
-            let mut level = Kept::zero(rule, &within, center, &map.faces.tiles, &near, !map.chart.flat()).map_err(bad)?;
+            let mut level =
+                Kept::zero(rule, &within, center, &map.faces.tiles, &near, !map.chart.flat()).map_err(bad)?;
             level.keep_near(rule, map.chart, map.faces, &world, seen, window, center)?;
             level
         } else {
-            let source = out.get(&(k - 1)).or_else(|| parents.get(&(k - 1))).ok_or_else(|| Stop::Bad(format!("level {k} cut with no level above it")))?;
+            let source = out
+                .get(&(k - 1))
+                .or_else(|| parents.get(&(k - 1)))
+                .ok_or_else(|| Stop::Bad(format!("level {k} cut with no level above it")))?;
             // A parent kept far wider than this window (a coarse level the floor keeps out to the clip end) is cut
             // to what its children can reach first: they straddle it by its rule's pad at most (stretched faces
             // allowed for). Cut whole, a Darb-i Imam parent's 211 children a tile were made and thrown away, up to a
             // million a cut.
             let reach = window + PAD_STRETCH * rule.pad * tile(map, here, below, k - 1);
             let trimmed;
-            let parent: &Kept = if source.tiles.len() * rule.most_children > TRIM_MIN && source.window > map.overbuilt * reach {
-                let mut own = Kept::clone(source);
-                own.keep_near(rule, map.chart, map.faces, &world, seen, reach, center)?;
-                trimmed = own;
-                &trimmed
-            } else {
-                source
-            };
+            let parent: &Kept =
+                if source.tiles.len() * rule.most_children > TRIM_MIN && source.window > map.overbuilt * reach {
+                    let mut own = Kept::clone(source);
+                    own.keep_near(rule, map.chart, map.faces, &world, seen, reach, center)?;
+                    trimmed = own;
+                    &trimmed
+                } else {
+                    source
+                };
             let mut level = parent.below(rule, &within, center).map_err(bad)?;
             level.keep_near(rule, map.chart, map.faces, &world, seen, window, center)?;
             let held = source.window - apart(source.center, center);
@@ -232,7 +256,8 @@ impl Levels {
         if let Some(&found) = self.lock().places.get(&key) {
             return Ok(found);
         }
-        let (then, other) = below::World::from_text(text, here.world.rho, K, map.mesh).ok_or_else(|| Stop::Bad(format!("a world's text: {text}")))?;
+        let (then, other) = below::World::from_text(text, here.world.rho, K, map.mesh)
+            .ok_or_else(|| Stop::Bad(format!("a world's text: {text}")))?;
         let found = here.world.place_of(map.chart, &other, K, here.levels, then)?;
         let mut inner = self.lock();
         if inner.places.len() >= PLACES_KEPT {
@@ -289,7 +314,16 @@ impl Levels {
     /// Only for the levels read in the tick, the giant ones: the levels the builds draw are cut where they're built
     /// ([`Levels::tiles`]).
     #[allow(clippy::too_many_arguments)]
-    pub fn kept_levels(&self, map: &Map, here: &Here, below: &Below, finest: i64, center: V3, need: &dyn Fn(i64) -> f64, lowest: Option<i64>) -> Result<(), Stop> {
+    pub fn kept_levels(
+        &self,
+        map: &Map,
+        here: &Here,
+        below: &Below,
+        finest: i64,
+        center: V3,
+        need: &dyn Fn(i64) -> f64,
+        lowest: Option<i64>,
+    ) -> Result<(), Stop> {
         let lowest = match lowest {
             None => (finest - KEPT_ASKED).max(0),
             Some(lowest) => lowest.min(finest).max(0),
@@ -338,7 +372,9 @@ impl Levels {
             if k > 0 && !now.contains(&(k - 1)) {
                 let parent = match covering_now.remove(&(k - 1)) {
                     Some(level) => self.todays(map, here, level)?,
-                    None => self.level(map, here, k - 1)?.ok_or_else(|| Stop::Bad(format!("level {} isn't kept", k - 1)))?,
+                    None => {
+                        self.level(map, here, k - 1)?.ok_or_else(|| Stop::Bad(format!("level {} isn't kept", k - 1)))?
+                    }
                 };
                 parents.insert(k - 1, parent);
             }
@@ -365,9 +401,19 @@ impl Levels {
 
     /// How far round `center` (map units, today's) level d's tiles are wanted: `window`, or as far as the builds
     /// asking for the level lately need ([`Levels::want_tiles`])
-    pub fn wanted_window(&self, map: &Map, here: &Here, d: i64, center: V3, window: f64, now: f64) -> Result<f64, Stop> {
+    pub fn wanted_window(
+        &self,
+        map: &Map,
+        here: &Here,
+        d: i64,
+        center: V3,
+        window: f64,
+        now: f64,
+    ) -> Result<f64, Stop> {
         let lately: Vec<Need> = match self.lock().needs.get(&d) {
-            Some(needs) => needs.values().filter(|(_, when)| now - when <= NEED_TIME).map(|(need, _)| need.clone()).collect(),
+            Some(needs) => {
+                needs.values().filter(|(_, when)| now - when <= NEED_TIME).map(|(need, _)| need.clone()).collect()
+            }
             None => Vec::new(),
         };
         let mut widest = window;
@@ -397,12 +443,29 @@ impl Levels {
     /// it round the drone: waiting for the floor's cut, a frames build stood idle a third of its time (the level
     /// builder's thread sampled through a dive on the smooth Darb torus, 10 December 2026), and following that flight
     /// again the frames' finest level was behind the drone twice as long as with the builds cutting their own.
-    pub fn tiles_apart(&self, map: &Map, here: &Here, d: i64, center: V3, window: f64, now: f64) -> Result<Taken, Stop> {
+    pub fn tiles_apart(
+        &self,
+        map: &Map,
+        here: &Here,
+        d: i64,
+        center: V3,
+        window: f64,
+        now: f64,
+    ) -> Result<Taken, Stop> {
         self.tiles_by(map, here, d, center, window, now, false)
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn tiles_by(&self, map: &Map, here: &Here, d: i64, center: V3, window: f64, now: f64, wait: bool) -> Result<Taken, Stop> {
+    fn tiles_by(
+        &self,
+        map: &Map,
+        here: &Here,
+        d: i64,
+        center: V3,
+        window: f64,
+        now: f64,
+        wait: bool,
+    ) -> Result<Taken, Stop> {
         if d < 0 {
             return Err(Stop::Bad(format!("level {d}")));
         }

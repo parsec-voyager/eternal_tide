@@ -18,8 +18,8 @@
 //! leaves by, into the face there (a face's own polynomial carried on past its sides is nowhere near the surface).
 
 use crate::chart::{Nearest, V3};
-use crate::numbers::{Q5, int_float, integer_ratio, quotient};
 use crate::hash::Map;
+use crate::numbers::{Q5, int_float, integer_ratio, quotient};
 use crate::patch;
 use dashu::base::{BitTest, UnsignedAbs};
 use dashu::integer::IBig;
@@ -31,8 +31,8 @@ mod exact;
 mod nearest;
 mod steps;
 use exact::*;
-use steps::*;
 pub use exact::{ExactLeaf, Number};
+use steps::*;
 pub(crate) use steps::{of_float, shifted};
 
 /// How many levels toward an extraordinary corner floats look.
@@ -406,14 +406,24 @@ pub const CORNER_BITS: usize = 32;
 
 impl Smooth {
     pub fn new(
-        order: usize, border: bool, kinds: Vec<Kind>, regular: Vec<bool>, patches: Vec<f64>, sides: Sides, quad: Option<Patch>,
+        order: usize,
+        border: bool,
+        kinds: Vec<Kind>,
+        regular: Vec<bool>,
+        patches: Vec<f64>,
+        sides: Sides,
+        quad: Option<Patch>,
         triangle: Option<Patch>,
     ) -> Result<Smooth, Stop> {
         let faces = kinds.len();
         if order == 0 || regular.len() != faces || patches.len() != faces * order * order * 3 {
             return bad("a smooth chart's patches don't fit its faces");
         }
-        if sides.normal.len() != faces || sides.point.len() != faces || sides.beyond.len() != faces || sides.map.len() != faces {
+        if sides.normal.len() != faces
+            || sides.point.len() != faces
+            || sides.beyond.len() != faces
+            || sides.map.len() != faces
+        {
             return bad("a smooth chart's sides don't fit its faces");
         }
         if sides.beyond.iter().flatten().any(|&g| g >= faces as i64) || sides.beyond_side.len() != faces {
@@ -427,7 +437,21 @@ impl Smooth {
                 return bad("a scheme's patch doesn't fit the chart's order");
             }
         }
-        Ok(Smooth { order, border, kinds, regular, patches, sides, quad, triangle, off_corners: None, vertex_fix: false, trees: RwLock::new(Trees::default()), points: Mutex::default(), id: CHARTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed) })
+        Ok(Smooth {
+            order,
+            border,
+            kinds,
+            regular,
+            patches,
+            sides,
+            quad,
+            triangle,
+            off_corners: None,
+            vertex_fix: false,
+            trees: RwLock::new(Trees::default()),
+            points: Mutex::default(),
+            id: CHARTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
+        })
     }
 
     pub fn len(&self) -> usize {
@@ -439,7 +463,8 @@ impl Smooth {
     /// corner (right at it: toward the face's middle); the first such corner.
     pub fn off_corner(&self, f: usize, u: f64, v: f64) -> (f64, f64) {
         let Some(off) = &self.off_corners else { return (u, v) };
-        let (Some(corners), Some(middle), Some(nudge)) = (off.corner.get(f), off.middle.get(f), off.nudge.get(f)) else {
+        let (Some(corners), Some(middle), Some(nudge)) = (off.corner.get(f), off.middle.get(f), off.nudge.get(f))
+        else {
             return (u, v);
         };
         for k in 0..4 {
@@ -473,7 +498,12 @@ impl Smooth {
             return bad("a shape's control points aren't its own");
         }
         let mut trees = self.trees.write().unwrap();
-        trees.shapes.push(Shape { n, control, children: [Child::Unknown, Child::Unknown, Child::Unknown, Child::Unknown], limits: None });
+        trees.shapes.push(Shape {
+            n,
+            control,
+            children: [Child::Unknown, Child::Unknown, Child::Unknown, Child::Unknown],
+            limits: None,
+        });
         Ok(trees.shapes.len() - 1)
     }
 
@@ -586,7 +616,9 @@ impl Smooth {
             let trees = self.trees.read().unwrap();
             match &trees.shapes[parent.shape].children[child] {
                 Child::Unknown => return Err(Stop::Need(Need::Child(parent.shape, child))),
-                Child::None => return bad(format!("face {face}: a child down its tree can't be worked out from its rings")),
+                Child::None => {
+                    return bad(format!("face {face}: a child down its tree can't be worked out from its rings"));
+                }
                 Child::Is { shape, matrix } => (*shape, matrix.clone(), trees.shapes[*shape].n),
             }
         };
@@ -643,7 +675,11 @@ impl Smooth {
             Some(control) => {
                 let patch = self.patch_of(face)?;
                 if control.len() != patch.controls {
-                    return bad(format!("face {face}: a regular piece of {} control points, its patch of {}", control.len(), patch.controls));
+                    return bad(format!(
+                        "face {face}: a regular piece of {} control points, its patch of {}",
+                        control.len(),
+                        patch.controls
+                    ));
                 }
                 let n = self.order;
                 let mut q = vec![0.0; n * n * 3];
@@ -670,7 +706,8 @@ impl Smooth {
 
     /// A node's corners' limit points.
     fn limits(&self, node: &Node, corners: usize) -> Result<Vec<V3>, Stop> {
-        let masks = self.trees.read().unwrap().shapes[node.shape].limits.clone().ok_or(Stop::Need(Need::Limits(node.shape)))?;
+        let masks =
+            self.trees.read().unwrap().shapes[node.shape].limits.clone().ok_or(Stop::Need(Need::Limits(node.shape)))?;
         let n = node.points.len();
         if masks.len() < corners * n {
             return bad("a shape's limit masks are fewer than its face's corners");
@@ -784,7 +821,14 @@ impl Smooth {
     /// An irregular face's leaf for the point (u, v); with corner, by a border, a walk that comes right to a corner of
     /// a piece goes on toward it ([`CORNER_NORMAL`]: so many levels further, and down to so many at least) and takes
     /// the piece there, or its rough blend
-    fn float_leaf_toward(&self, face: usize, u: f64, v: f64, depth: usize, corner: Option<(usize, usize)>) -> Result<Arc<Leaf>, Stop> {
+    fn float_leaf_toward(
+        &self,
+        face: usize,
+        u: f64,
+        v: f64,
+        depth: usize,
+        corner: Option<(usize, usize)>,
+    ) -> Result<Arc<Leaf>, Stop> {
         let kind = self.kinds[face];
         if let Some(corner) = kind.corners().iter().position(|&c| c == (u, v)) {
             if let Some(leaf) = self.corner_leaf(face, corner)? {
@@ -872,7 +916,13 @@ impl Smooth {
         let (q, s, t, scale): (&[f64], f64, f64, f64) = if self.regular[f] {
             (&self.patches[f * size..(f + 1) * size], u, v, 1.0)
         } else {
-            leaf = self.float_leaf_toward(f, u, v, if self.border { NORMAL_DEPTH } else { FLOAT_DEPTH }, Some(CORNER_NORMAL))?;
+            leaf = self.float_leaf_toward(
+                f,
+                u,
+                v,
+                if self.border { NORMAL_DEPTH } else { FLOAT_DEPTH },
+                Some(CORNER_NORMAL),
+            )?;
             let scale = leaf.sign / leaf.size;
             (&leaf.q, (u - leaf.u0) * scale, (v - leaf.v0) * scale, scale)
         };
@@ -955,7 +1005,15 @@ impl Smooth {
     // ----- points -----
 
     /// A point in its face (not past its sides): each of `wanted`'s derivatives there.
-    fn at(&self, face: usize, u: f64, v: f64, wanted: &[(usize, usize)], depth: usize, out: &mut [V3]) -> Result<(), Stop> {
+    fn at(
+        &self,
+        face: usize,
+        u: f64,
+        v: f64,
+        wanted: &[(usize, usize)],
+        depth: usize,
+        out: &mut [V3],
+    ) -> Result<(), Stop> {
         let n = self.order;
         if self.regular[face] {
             let size = n * n * 3;
@@ -990,7 +1048,14 @@ impl Smooth {
     /// sides), three numbers a point. `depth`: by a border, how many levels down a regular piece is looked for
     /// (BORDER_DEPTH unless given); elsewhere FLOAT_DEPTH whatever it says. A point past its face's sides is the
     /// surface's beyond them, its derivatives still in its own face's parameters.
-    pub fn evaluate(&self, faces: &[i64], u: &[f64], v: &[f64], wanted: &[(usize, usize)], depth: Option<usize>) -> Result<Vec<Vec<f64>>, Stop> {
+    pub fn evaluate(
+        &self,
+        faces: &[i64],
+        u: &[f64],
+        v: &[f64],
+        wanted: &[(usize, usize)],
+        depth: Option<usize>,
+    ) -> Result<Vec<Vec<f64>>, Stop> {
         if u.len() != faces.len() || v.len() != faces.len() {
             return bad(format!("{} faces, {} and {} parameters", faces.len(), u.len(), v.len()));
         }
@@ -1037,7 +1102,13 @@ impl Smooth {
                         [0, 1, 2].map(|k| l[0][i] * by_u[k] + l[1][i] * by_v[k])
                     }
                     _ => {
-                        let (i, j) = if a == 2 { (0, 0) } else if b == 2 { (1, 1) } else { (0, 1) };
+                        let (i, j) = if a == 2 {
+                            (0, 0)
+                        } else if b == 2 {
+                            (1, 1)
+                        } else {
+                            (0, 1)
+                        };
                         let second = [[moved[slot(2, 0)], moved[slot(1, 1)]], [moved[slot(1, 1)], moved[slot(0, 2)]]];
                         let mut sum = [0.0; 3];
                         for x in 0..2 {

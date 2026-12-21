@@ -159,7 +159,8 @@ impl MeshBuilder {
     pub fn finish(self) -> MeshData {
         let mut surfaces = Vec::with_capacity(self.starts.len());
         for (s, &(first, first_index)) in self.starts.iter().enumerate() {
-            let (end, end_index) = self.starts.get(s + 1).copied().unwrap_or((self.positions.len(), self.indices.len()));
+            let (end, end_index) =
+                self.starts.get(s + 1).copied().unwrap_or((self.positions.len(), self.indices.len()));
             if end_index == first_index {
                 continue;
             }
@@ -460,7 +461,9 @@ pub fn check() -> String {
             let far = a.iter().zip(&b).filter(|(x, y)| (*x - *y).abs() > 1).count();
             near += a.iter().zip(&b).filter(|(x, y)| (*x - *y).abs() == 1).count();
             if far > 0 {
-                out.push(format!("{polygons} polygons: {far} normal or tangent coordinates differ by more than a unit"));
+                out.push(format!(
+                    "{polygons} polygons: {far} normal or tangent coordinates differ by more than a unit"
+                ));
             }
         }
         if bytes(&theirs, "attribute_data") != colors {

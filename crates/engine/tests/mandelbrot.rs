@@ -6,7 +6,8 @@ mod common;
 
 use dashu::integer::IBig;
 use eternal_return_engine::mandelbrot::{
-    CENTER_MARGIN, Fixed, Mapping, Orbit, SKIP_WIDTH, decimal, float_parts, frexp, needed_bits, shifted, skip_tables, to_float,
+    CENTER_MARGIN, Fixed, Mapping, Orbit, SKIP_WIDTH, decimal, float_parts, frexp, needed_bits, shifted, skip_tables,
+    to_float,
 };
 use serde_json::Value;
 
@@ -161,7 +162,10 @@ fn orbits_match_many_more_bits() {
         for value in case["values"].as_array().unwrap() {
             let (index, want) = (value[0].as_u64().unwrap() as usize, [float(&value[1]), float(&value[2])]);
             let got = orbit.values[index];
-            assert!((got[0] - want[0]).abs() < 1e-13 && (got[1] - want[1]).abs() < 1e-13, "{re} {im} at {index}: {got:?} for {want:?}");
+            assert!(
+                (got[0] - want[0]).abs() < 1e-13 && (got[1] - want[1]).abs() < 1e-13,
+                "{re} {im} at {index}: {got:?} for {want:?}"
+            );
             compared += 1;
         }
     }
@@ -170,7 +174,11 @@ fn orbits_match_many_more_bits() {
 
 /// The orbit a table's case is made from
 fn case_orbit(case: &Value) -> Orbit {
-    let c = Fixed { re: decimal(text(&case["c"][0]), 200).unwrap(), im: decimal(text(&case["c"][1]), 200).unwrap(), bits: 200 };
+    let c = Fixed {
+        re: decimal(text(&case["c"][0]), 200).unwrap(),
+        im: decimal(text(&case["c"][1]), 200).unwrap(),
+        bits: 200,
+    };
     let mut orbit = Orbit::new(&c, 200, case["limit"].as_u64().unwrap() as usize);
     orbit.step(1000000);
     orbit
@@ -185,21 +193,31 @@ fn skip_tables_match_the_add_on() {
         let orbit = case_orbit(&case);
         let tables = skip_tables(&orbit.values, float(&case["c_max"])).expect("tables");
         let count = |name: &str| case[name].as_u64().unwrap() as usize;
-        assert_eq!((tables.count, tables.span, tables.levels, tables.rows), (count("count"), count("span"), count("levels"), count("rows")));
+        assert_eq!(
+            (tables.count, tables.span, tables.levels, tables.rows),
+            (count("count"), count("span"), count("levels"), count("rows"))
+        );
         assert_eq!((tables.ab.len(), tables.log_r.len()), (4 * tables.rows * SKIP_WIDTH, tables.rows * SKIP_WIDTH));
         assert!((tables.max_log_r - float(&case["max_log_r"])).abs() < 1e-9);
         // As many entries hold a jump (or a single step) as the add-on's
-        let filled = (0..tables.log_r.len()).filter(|i| tables.log_r[*i] > -1.0e29 || tables.ab[4 * i..4 * i + 4].iter().any(|x| *x != 0.0)).count();
+        let filled = (0..tables.log_r.len())
+            .filter(|i| tables.log_r[*i] > -1.0e29 || tables.ab[4 * i..4 * i + 4].iter().any(|x| *x != 0.0))
+            .count();
         assert_eq!(filled, count("filled"));
         let close = |a: f32, b: f64, size: f64| (a as f64 - b).abs() <= 2e-6 * size.max(1e-30);
         for entry in case["entries"].as_array().unwrap() {
             let index = entry[0].as_u64().unwrap() as usize;
-            let (got, want): (&[f32], Vec<f64>) = (&tables.ab[4 * index..4 * index + 4], (1..5).map(|i| float(&entry[i])).collect());
+            let (got, want): (&[f32], Vec<f64>) =
+                (&tables.ab[4 * index..4 * index + 4], (1..5).map(|i| float(&entry[i])).collect());
             // A factor's parts next to its size (one part may be what's left of a cancellation)
             let sizes = [want[0].hypot(want[1]), want[2].hypot(want[3])];
             assert!((0..4).all(|i| close(got[i], want[i], sizes[i / 2])), "entry {index}: {got:?} for {want:?}");
             let log_r = float(&entry[5]);
-            assert!(close(tables.log_r[index], log_r, log_r.abs()), "entry {index}: {} for {log_r}", tables.log_r[index]);
+            assert!(
+                close(tables.log_r[index], log_r, log_r.abs()),
+                "entry {index}: {} for {log_r}",
+                tables.log_r[index]
+            );
             compared += 1;
         }
         assert!(skip_tables(&orbit.values[..3], 1.0).is_none());

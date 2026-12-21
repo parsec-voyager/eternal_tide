@@ -94,7 +94,11 @@ fn box_entry(origin: V3, inverse: V3, lo: V3, hi: V3, most: f64) -> Option<f64> 
 /// How far along a ray (origin, direction) it hits triangle abc, if it does ahead of it (Moller and Trumbore's test)
 pub fn ray_triangle(origin: V3, direction: V3, a: V3, b: V3, c: V3) -> Option<f64> {
     let (ab, ac) = (sub(b, a), sub(c, a));
-    let p = [direction[1] * ac[2] - direction[2] * ac[1], direction[2] * ac[0] - direction[0] * ac[2], direction[0] * ac[1] - direction[1] * ac[0]];
+    let p = [
+        direction[1] * ac[2] - direction[2] * ac[1],
+        direction[2] * ac[0] - direction[0] * ac[2],
+        direction[0] * ac[1] - direction[1] * ac[0],
+    ];
     let det = dot(ab, p);
     if det == 0.0 || det.is_nan() {
         return None;
@@ -170,7 +174,8 @@ impl Triangles {
         let middle = |t: &[V3; 3], k: usize| (t[0][k] + t[1][k] + t[2][k]) / 3.0;
         let k = (0..3).max_by(|&a, &b| (hi[a] - lo[a]).total_cmp(&(hi[b] - lo[b]))).unwrap_or(0);
         let triangles = &self.triangles;
-        self.order[start..start + count].sort_unstable_by(|&a, &b| middle(&triangles[a], k).total_cmp(&middle(&triangles[b], k)));
+        self.order[start..start + count]
+            .sort_unstable_by(|&a, &b| middle(&triangles[a], k).total_cmp(&middle(&triangles[b], k)));
         let half = count / 2;
         self.build(start, half);
         let right = self.build(start + half, count - half);
@@ -210,7 +215,10 @@ impl Triangles {
             } else {
                 // The nearer child searched first (pushed last)
                 let (left, right) = (n + 1, node.right);
-                let (dl, dr) = (box_distance2(p, self.nodes[left].lo, self.nodes[left].hi), box_distance2(p, self.nodes[right].lo, self.nodes[right].hi));
+                let (dl, dr) = (
+                    box_distance2(p, self.nodes[left].lo, self.nodes[left].hi),
+                    box_distance2(p, self.nodes[right].lo, self.nodes[right].hi),
+                );
                 if dl < dr {
                     stack.extend([right, left]);
                 } else {
@@ -246,7 +254,9 @@ impl Triangles {
                 }
             } else {
                 let (left, right) = (n + 1, node.right);
-                let entry = |i: usize| box_entry(origin, inverse, self.nodes[i].lo, self.nodes[i].hi, best).unwrap_or(f64::INFINITY);
+                let entry = |i: usize| {
+                    box_entry(origin, inverse, self.nodes[i].lo, self.nodes[i].hi, best).unwrap_or(f64::INFINITY)
+                };
                 if entry(left) < entry(right) {
                     stack.extend([right, left]);
                 } else {

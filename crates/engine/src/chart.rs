@@ -107,10 +107,7 @@ impl Bilinear {
             ratios.push(one);
         }
         let e = ratios.iter().flatten().map(|(_, under)| *under).max().unwrap_or(0);
-        let whole: Vec<[IBig; 3]> = ratios
-            .iter()
-            .map(|one| [0, 1, 2].map(|k| &one[k].0 << (e - one[k].1)))
-            .collect();
+        let whole: Vec<[IBig; 3]> = ratios.iter().map(|one| [0, 1, 2].map(|k| &one[k].0 << (e - one[k].1))).collect();
 
         let n = faces.len();
         let mut chart = Bilinear {
@@ -153,7 +150,12 @@ impl Bilinear {
             } else {
                 [IBig::ZERO, IBig::ZERO, IBig::ZERO]
             };
-            chart.exact.push([p0.clone(), [0, 1, 2].map(|k| &p1[k] - &p0[k]), [0, 1, 2].map(|k| &pl[k] - &p0[k]), twist]);
+            chart.exact.push([
+                p0.clone(),
+                [0, 1, 2].map(|k| &p1[k] - &p0[k]),
+                [0, 1, 2].map(|k| &pl[k] - &p0[k]),
+                twist,
+            ]);
         }
         // The Jacobian's singular values on a grid over each face, give or take what it can change between the
         // grid's points (by |w| times the way to the nearest: Weyl's inequality). A triangle's is the same all over.
@@ -313,7 +315,13 @@ pub(crate) fn least_squares(a: V3, b: V3, r: V3) -> [f64; 2] {
         return [(g22 * c1 - g12 * c2) / det, (g11 * c2 - g12 * c1) / det];
     }
     // One direction only: along the Gram matrix's leading eigenvector
-    let v = if g12.abs() > 0.0 { [big - g22, g12] } else if g11 >= g22 { [1.0, 0.0] } else { [0.0, 1.0] };
+    let v = if g12.abs() > 0.0 {
+        [big - g22, g12]
+    } else if g11 >= g22 {
+        [1.0, 0.0]
+    } else {
+        [0.0, 1.0]
+    };
     let length = (v[0] * v[0] + v[1] * v[1]).sqrt();
     let v = [v[0] / length, v[1] / length];
     let along = (v[0] * c1 + v[1] * c2) / big;
@@ -334,7 +342,11 @@ fn plane_slope(a: V3, b: V3) -> f64 {
 
 /// The best of a face's sides' nearest points to `r`: each side as (its point at t = 0, its direction, t's range,
 /// (d0, d1) at t). A side 2^1000 units off overflows: not it.
-fn best_on_sides(sides: &[Option<(V3, V3, f64, f64, [f64; 2], [f64; 2])>], place: impl Fn([f64; 2]) -> V3, r: V3) -> Option<[f64; 2]> {
+fn best_on_sides(
+    sides: &[Option<(V3, V3, f64, f64, [f64; 2], [f64; 2])>],
+    place: impl Fn([f64; 2]) -> V3,
+    r: V3,
+) -> Option<[f64; 2]> {
     let (mut best, mut best_square) = (None, f64::INFINITY);
     for side in sides.iter().flatten() {
         let &(origin, direction, low, high, at0, per_t) = side;
@@ -472,7 +484,15 @@ impl Chart<'_> {
     /// [`Smooth::step`]).
     #[allow(clippy::too_many_arguments)]
     pub fn steps(
-        &self, face: &[i64], ur: &[f64], vr: &[f64], du: &[f64], dv: &[f64], per: usize, small: f64, unit: Option<f64>,
+        &self,
+        face: &[i64],
+        ur: &[f64],
+        vr: &[f64],
+        du: &[f64],
+        dv: &[f64],
+        per: usize,
+        small: f64,
+        unit: Option<f64>,
     ) -> Result<Vec<f64>, Stop> {
         match self {
             Chart::Smooth(chart) => chart.step(face, ur, vr, du, dv, per, small, unit),
@@ -558,10 +578,12 @@ impl Chart<'_> {
             [n[0] / length, n[1] / length, n[2] / length]
         };
         match self {
-            Chart::Flat(chart) => Ok((0..face.len()).map(|t| {
-                let (ju, jv) = chart.jacobian(face[t] as usize, u[t], v[t]);
-                unit(cross(ju, jv))
-            }).collect()),
+            Chart::Flat(chart) => Ok((0..face.len())
+                .map(|t| {
+                    let (ju, jv) = chart.jacobian(face[t] as usize, u[t], v[t]);
+                    unit(cross(ju, jv))
+                })
+                .collect()),
             Chart::Smooth(chart) => {
                 let (mut us, mut vs) = (Vec::with_capacity(face.len()), Vec::with_capacity(face.len()));
                 for t in 0..face.len() {
@@ -570,11 +592,13 @@ impl Chart<'_> {
                     vs.push(b);
                 }
                 let found = chart.evaluate(face, &us, &vs, &[(1, 0), (0, 1)], Some(COARSE_DEPTH))?;
-                Ok((0..face.len()).map(|t| {
-                    let ju = [found[0][3 * t], found[0][3 * t + 1], found[0][3 * t + 2]];
-                    let jv = [found[1][3 * t], found[1][3 * t + 1], found[1][3 * t + 2]];
-                    unit(cross(ju, jv))
-                }).collect())
+                Ok((0..face.len())
+                    .map(|t| {
+                        let ju = [found[0][3 * t], found[0][3 * t + 1], found[0][3 * t + 2]];
+                        let jv = [found[1][3 * t], found[1][3 * t + 1], found[1][3 * t + 2]];
+                        unit(cross(ju, jv))
+                    })
+                    .collect())
             }
         }
     }

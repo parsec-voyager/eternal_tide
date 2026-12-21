@@ -26,7 +26,11 @@ fn grid(n: usize) -> Lattice {
         for j in 0..n {
             for (di, dj) in [(1i64, 0i64), (0, 1), (-1, 0), (0, -1)] {
                 let (a, b) = (i as i64 + di, j as i64 + dj);
-                neighbors.push(if a < 0 || b < 0 || a >= n as i64 || b >= n as i64 { -1 } else { at(a as usize, b as usize) as i64 });
+                neighbors.push(if a < 0 || b < 0 || a >= n as i64 || b >= n as i64 {
+                    -1
+                } else {
+                    at(a as usize, b as usize) as i64
+                });
             }
         }
     }
@@ -89,7 +93,8 @@ fn posts_stretch_down_to_a_floor_that_falls_away() {
 #[test]
 fn a_beam_over_a_fold_stands_on_its_first_end() {
     // Normals folded back (opposite): no lean, z its first end's normal made perpendicular to the edge
-    let (frame, place, length) = edge_frame([0.0; 3], [2.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, 0.0, -1.0], 0.75, [0.5, 0.5]);
+    let (frame, place, length) =
+        edge_frame([0.0; 3], [2.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, 0.0, -1.0], 0.75, [0.5, 0.5]);
     assert!((length - 2.0).abs() < 1e-12);
     assert!(close(&place, &[0.0; 3]));
     assert!(close(&[frame[0], frame[3], frame[6]], &[1.0, 0.0, 0.0]));

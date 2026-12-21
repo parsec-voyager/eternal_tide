@@ -34,21 +34,29 @@ impl MeshTopology {
         search_order: usize,
         search_patches: Option<&Bound<'_, PyAny>>,
     ) -> PyResult<Self> {
-        let (lo, hi, bend) = (numbers::<f64>(sigma_lo, "sigma_lo", "float64")?, numbers::<f64>(sigma_hi, "sigma_hi", "float64")?,
-                              numbers::<f64>(bend, "bend", "float64")?);
+        let (lo, hi, bend) = (
+            numbers::<f64>(sigma_lo, "sigma_lo", "float64")?,
+            numbers::<f64>(sigma_hi, "sigma_hi", "float64")?,
+            numbers::<f64>(bend, "bend", "float64")?,
+        );
         let triples = |value: &Bound<'_, PyAny>, name: &str| -> PyResult<Vec<[f64; 3]>> {
             Ok(numbers::<f64>(value, name, "float64")?.chunks_exact(3).map(|p| [p[0], p[1], p[2]]).collect())
         };
         let flat = match positions {
-            Some(positions) => Some(chart::Bilinear::new(&triples(positions, "positions")?, &faces).map_err(|error| PyValueError::new_err(format!("{error:?}")))?),
+            Some(positions) => Some(
+                chart::Bilinear::new(&triples(positions, "positions")?, &faces)
+                    .map_err(|error| PyValueError::new_err(format!("{error:?}")))?,
+            ),
             None => None,
         };
         let search = match (middle, radius) {
             (Some(middle), Some(radius)) => {
                 let patches = search_patches.map(|p| numbers::<f64>(p, "search_patches", "float64")).transpose()?;
                 let (middle, radius) = (triples(middle, "middle")?, numbers::<f64>(radius, "radius", "float64")?);
-                if middle.len() != faces.len() || radius.len() != faces.len()
-                    || patches.as_ref().is_some_and(|p| p.len() != faces.len() * search_order * search_order * 3) {
+                if middle.len() != faces.len()
+                    || radius.len() != faces.len()
+                    || patches.as_ref().is_some_and(|p| p.len() != faces.len() * search_order * search_order * 3)
+                {
                     return Err(PyValueError::new_err("a search that doesn't fit the mesh's faces"));
                 }
                 Some(below::Search { middle, radius, order: search_order, patches })
@@ -74,7 +82,13 @@ pub(crate) struct SurfaceWorld {
 #[pymethods]
 impl SurfaceWorld {
     #[new]
-    pub(crate) fn new(n: &Bound<'_, PyAny>, rho: f64, face: usize, u: &Bound<'_, PyAny>, v: &Bound<'_, PyAny>) -> PyResult<Self> {
+    pub(crate) fn new(
+        n: &Bound<'_, PyAny>,
+        rho: f64,
+        face: usize,
+        u: &Bound<'_, PyAny>,
+        v: &Bound<'_, PyAny>,
+    ) -> PyResult<Self> {
         Ok(SurfaceWorld { world: below::World::new(big(n)?, rho, face, big(u)?, big(v)?) })
     }
 
@@ -96,7 +110,9 @@ impl SurfaceWorld {
         let topology = topology.get();
         let handle = match chart {
             Some(chart) => chart::Chart::Smooth(&chart.get().chart),
-            None => chart::Chart::Flat(topology.flat.as_ref().ok_or_else(|| PyValueError::new_err("a mesh made without its positions"))?),
+            None => chart::Chart::Flat(
+                topology.flat.as_ref().ok_or_else(|| PyValueError::new_err("a mesh made without its positions"))?,
+            ),
         };
         let other = other.borrow();
         match self.world.place_of(&handle, &other.world, k, levels, other_levels) {
@@ -125,22 +141,34 @@ pub(crate) fn surface_below<'py>(
 ) -> PyResult<Bound<'py, PyAny>> {
     let p = floats::<3>(p, "p")?;
     let start = match start {
-        Some(start) => Some((start.get_item(0)?.extract::<usize>()?, big(&start.get_item(1)?)?, big(&start.get_item(2)?)?)),
+        Some(start) => {
+            Some((start.get_item(0)?.extract::<usize>()?, big(&start.get_item(1)?)?, big(&start.get_item(2)?)?))
+        }
         None => None,
     };
     let (topology, world) = (topology.get(), world.get());
     let search = topology.search.as_ref().ok_or_else(|| PyValueError::new_err("a mesh made without its search"))?;
     let handle = match chart {
         Some(chart) => chart::Chart::Smooth(&chart.get().chart),
-        None => chart::Chart::Flat(topology.flat.as_ref().ok_or_else(|| PyValueError::new_err("a mesh made without its positions"))?),
+        None => chart::Chart::Flat(
+            topology.flat.as_ref().ok_or_else(|| PyValueError::new_err("a mesh made without its positions"))?,
+        ),
     };
     // (Python's lock kept: a dozen of these a tick, short, and the tick's thread let go of it waits for a worker thread to give it back,
     // often longer than the call took)
     match below::below(&topology.mesh, &handle, search, &world.world, p, start) {
         Ok(found) => {
             let triple = |x: [f64; 3]| (x[0], x[1], x[2]);
-            Ok((found.face, int_out(py, &found.base.0)?, int_out(py, &found.base.1)?, (found.d[0], found.d[1]),
-                triple(found.base_offset), triple(found.foot), found.normal.map(triple), found.height)
+            Ok((
+                found.face,
+                int_out(py, &found.base.0)?,
+                int_out(py, &found.base.1)?,
+                (found.d[0], found.d[1]),
+                triple(found.base_offset),
+                triple(found.foot),
+                found.normal.map(triple),
+                found.height,
+            )
                 .into_pyobject(py)?
                 .into_any())
         }
@@ -177,7 +205,9 @@ pub(crate) fn surface_cells<'py>(
     let (topology, world) = (topology.get(), world.get());
     let handle = match chart {
         Some(chart) => chart::Chart::Smooth(&chart.get().chart),
-        None => chart::Chart::Flat(topology.flat.as_ref().ok_or_else(|| PyValueError::new_err("a mesh made without its positions"))?),
+        None => chart::Chart::Flat(
+            topology.flat.as_ref().ok_or_else(|| PyValueError::new_err("a mesh made without its positions"))?,
+        ),
     };
     let ask = cells::Ask { m: &m, scale, center, window, cap, start };
     match py.detach(|| cells::cells(&topology.mesh, &handle, &world.world, &ask)) {
@@ -187,7 +217,12 @@ pub(crate) fn surface_cells<'py>(
                 .roots
                 .iter()
                 .map(|root| -> PyResult<_> {
-                    Ok((root.face, int_out(py, &root.i)?, int_out(py, &root.j)?, (root.place[0], root.place[1], root.place[2])))
+                    Ok((
+                        root.face,
+                        int_out(py, &root.i)?,
+                        int_out(py, &root.j)?,
+                        (root.place[0], root.place[1], root.place[2]),
+                    ))
                 })
                 .collect::<PyResult<Vec<_>>>()?;
             Ok((
@@ -208,7 +243,16 @@ pub(crate) fn surface_cells<'py>(
 pub(crate) fn borrowed(motif: &[OwnedBars]) -> Vec<bars::Bars<'_>> {
     motif
         .iter()
-        .map(|b| bars::Bars { kind: b.kind, mirror: b.mirror, polygons: &b.polygons, counts: &b.counts, codes: &b.codes, width: b.width, span: b.span, probe: &b.probe })
+        .map(|b| bars::Bars {
+            kind: b.kind,
+            mirror: b.mirror,
+            polygons: &b.polygons,
+            counts: &b.counts,
+            codes: &b.codes,
+            width: b.width,
+            span: b.span,
+            probe: &b.probe,
+        })
         .collect()
 }
 
@@ -262,8 +306,10 @@ pub(crate) fn cells_floor<'py>(
     let center = floats::<3>(center, "center")?;
     let start = (start.get_item(0)?.extract::<usize>()?, big(&start.get_item(1)?)?, big(&start.get_item(2)?)?);
     let floats_of = |value: &Bound<'py, PyAny>, name: &str| numbers::<f64>(value, name, "float64");
-    let (sigma, sigma_hi, twist) = (floats_of(sigma, "sigma")?, floats_of(sigma_hi, "sigma_hi")?, floats_of(twist, "twist")?);
-    let (orient, middles, radii) = (floats_of(orient, "orient")?, floats_of(middles, "middles")?, floats_of(radii, "radii")?);
+    let (sigma, sigma_hi, twist) =
+        (floats_of(sigma, "sigma")?, floats_of(sigma_hi, "sigma_hi")?, floats_of(twist, "twist")?);
+    let (orient, middles, radii) =
+        (floats_of(orient, "orient")?, floats_of(middles, "middles")?, floats_of(radii, "radii")?);
     let outlined = bars_of(outlined)?;
     let cores = match &cores {
         Some(cores) => Some(bars_of(cores)?),
@@ -293,9 +339,12 @@ pub(crate) fn cells_floor<'py>(
     let (topology, world) = (topology.get(), world.get());
     let handle = match chart {
         Some(chart) => chart::Chart::Smooth(&chart.get().chart),
-        None => chart::Chart::Flat(topology.flat.as_ref().ok_or_else(|| PyValueError::new_err("a mesh made without its positions"))?),
+        None => chart::Chart::Flat(
+            topology.flat.as_ref().ok_or_else(|| PyValueError::new_err("a mesh made without its positions"))?,
+        ),
     };
-    let tables = bars::Tables { kinds: &kinds, rots: orient.len() / 8, orient: &orient, middles: &middles, radii: &radii };
+    let tables =
+        bars::Tables { kinds: &kinds, rots: orient.len() / 8, orient: &orient, middles: &middles, radii: &radii };
     let level = bars::Level { scale, small, unit };
     let ask = cells::Ask { m: &m, scale, center, window, cap, start };
     let floor = cells::FloorAsk {
@@ -371,7 +420,11 @@ pub(crate) fn giant_level<'py>(
         all.push(key_of(&key?)?);
     }
     if counts.iter().sum::<i64>() as usize != all.len() {
-        return Err(PyValueError::new_err(format!("{} keys for counts adding up to {}", all.len(), counts.iter().sum::<i64>())));
+        return Err(PyValueError::new_err(format!(
+            "{} keys for counts adding up to {}",
+            all.len(),
+            counts.iter().sum::<i64>()
+        )));
     }
     let mut pieces = Vec::with_capacity(kinds.len());
     let mut rest = all.into_iter();
@@ -380,11 +433,14 @@ pub(crate) fn giant_level<'py>(
     }
     let camera = floats::<3>(camera, "camera")?;
     let foot = floats::<3>(foot, "foot")?;
-    let solids = layout::Solids { vertex_top: foot[0], vertex_low: foot[1], vertex_plan: foot[2], edge_top: 0.0, meet: 0.0 };
+    let solids =
+        layout::Solids { vertex_top: foot[0], vertex_low: foot[1], vertex_plan: foot[2], edge_top: 0.0, meet: 0.0 };
     let (topology, world) = (topology.get(), world.get());
     let handle = match chart {
         Some(chart) => chart::Chart::Smooth(&chart.get().chart),
-        None => chart::Chart::Flat(topology.flat.as_ref().ok_or_else(|| PyValueError::new_err("a mesh made without its positions"))?),
+        None => chart::Chart::Flat(
+            topology.flat.as_ref().ok_or_else(|| PyValueError::new_err("a mesh made without its positions"))?,
+        ),
     };
     let shape = &shape.get().shape;
     let asked = giant::Asked { m: &m, pieces: &pieces, camera, foot: &solids, window, float_within };
@@ -433,7 +489,9 @@ pub(crate) fn surface_floor<'py>(
     let (topology, world) = (topology.get(), world.get());
     let handle = match chart {
         Some(chart) => chart::Chart::Smooth(&chart.get().chart),
-        None => chart::Chart::Flat(topology.flat.as_ref().ok_or_else(|| PyValueError::new_err("a mesh made without its positions"))?),
+        None => chart::Chart::Flat(
+            topology.flat.as_ref().ok_or_else(|| PyValueError::new_err("a mesh made without its positions"))?,
+        ),
     };
     let ask = floor::FloorAsk { m: &m, scale, camera, window, cap, start, height, most_cells, flatness, splits };
     match py.detach(|| floor::floor(&topology.mesh, &handle, &world.world, &ask)) {
@@ -489,7 +547,8 @@ pub(crate) fn ring_giant_level<'py>(
     if rels.len() != 4 * faces.len() {
         return Err(PyValueError::new_err(format!("{} corners' faces, {} ring numbers", faces.len(), rels.len())));
     }
-    let corners: Vec<(i64, [i64; 4])> = faces.iter().zip(rels.chunks_exact(4)).map(|(&f, r)| (f, [r[0], r[1], r[2], r[3]])).collect();
+    let corners: Vec<(i64, [i64; 4])> =
+        faces.iter().zip(rels.chunks_exact(4)).map(|(&f, r)| (f, [r[0], r[1], r[2], r[3]])).collect();
     let (normals, stretch, scales) = (
         numbers::<f64>(normals, "normals", "float64")?,
         numbers::<f64>(stretch, "stretch", "float64")?,
@@ -504,8 +563,19 @@ pub(crate) fn ring_giant_level<'py>(
     };
     let shape = &shape.get().shape;
     let asked = giant::RingAsked {
-        d, roots: &face_roots, kind: &kind, counts: &counts, corners: &corners, normals: &normals, stretch: &stretch,
-        scales: &scales, camera: &camera, bits, window, rho, n: &n,
+        d,
+        roots: &face_roots,
+        kind: &kind,
+        counts: &counts,
+        corners: &corners,
+        normals: &normals,
+        stretch: &stretch,
+        scales: &scales,
+        camera: &camera,
+        bits,
+        window,
+        rho,
+        n: &n,
     };
     match py.detach(|| giant::ring_level(surface.rule, &surface.frames, &handle, shape, &asked)) {
         Ok(found) => Ok((
@@ -563,7 +633,9 @@ pub(crate) fn bar_at<'py>(
         numbers::<f64>(radii, "radii", "float64")?,
     );
     let rots = orient.len() / 8;
-    if orient.len() != 8 * rots || rot.iter().any(|&r| r < 0 || r as usize >= rots) || mirror.iter().any(|&m| m != 0 && m != 1)
+    if orient.len() != 8 * rots
+        || rot.iter().any(|&r| r < 0 || r as usize >= rots)
+        || mirror.iter().any(|&m| m != 0 && m != 1)
         || kind.iter().any(|&k| k < 0 || 2 * k as usize + 1 >= middles.len() || k as usize >= radii.len())
     {
         return Err(PyValueError::new_err("a tile's turn, mirror or kind isn't the rule's"));
@@ -590,7 +662,9 @@ pub(crate) fn motif_bars(bars: &Bound<'_, PyAny>) -> PyResult<std::collections::
             edges: numbers::<i64>(&item.get_item(5)?, "edges", "int64")?.into_iter().map(|e| e != 0).collect(),
         };
         let polygons = found.counts.len();
-        if found.polygons.len() != polygons * width * 2 || found.reversed.len() != found.polygons.len() || found.edges.len() != polygons
+        if found.polygons.len() != polygons * width * 2
+            || found.reversed.len() != found.polygons.len()
+            || found.edges.len() != polygons
             || found.counts.iter().any(|&c| c < 3 || c as usize > width)
         {
             return Err(PyValueError::new_err("a kind's bars don't fit their width and counts"));

@@ -107,11 +107,8 @@ pub fn quotient(a: &IBig, b: &IBig) -> f64 {
         };
         return rounded(negative, u64::try_from(whole).unwrap_or(u64::MAX), rest, -shift);
     }
-    let (whole, rest) = if shift >= 0 {
-        (top << shift as usize).div_rem(&bottom)
-    } else {
-        top.div_rem(&(bottom << (-shift) as usize))
-    };
+    let (whole, rest) =
+        if shift >= 0 { (top << shift as usize).div_rem(&bottom) } else { top.div_rem(&(bottom << (-shift) as usize)) };
     rounded(negative, u64::try_from(whole).unwrap_or(u64::MAX), !rest.is_zero(), -shift)
 }
 
@@ -130,7 +127,11 @@ pub fn float_rational(x: f64) -> Option<RBig> {
     let (exponent, fraction) = (((bits >> 52) & 0x7ff) as i64, bits & ((1u64 << 52) - 1));
     let (mantissa, power) = if exponent == 0 { (fraction, -1074) } else { (fraction | (1u64 << 52), exponent - 1075) };
     let whole = if bits >> 63 == 1 { -IBig::from(mantissa) } else { IBig::from(mantissa) };
-    Some(if power >= 0 { RBig::from(whole << power as usize) } else { RBig::from_parts(whole, UBig::ONE << power.unsigned_abs() as usize) })
+    Some(if power >= 0 {
+        RBig::from(whole << power as usize)
+    } else {
+        RBig::from_parts(whole, UBig::ONE << power.unsigned_abs() as usize)
+    })
 }
 
 /// A whole number of any size as the nearest float, infinity past a float's range.
@@ -161,11 +162,8 @@ pub fn integer_ratio(value: f64) -> Option<(IBig, usize)> {
         return Some((IBig::ZERO, 0));
     }
     let bits = value.abs().to_bits();
-    let (mut mantissa, mut exponent) = if bits >> 52 == 0 {
-        (bits, -1074)
-    } else {
-        (bits & ((1 << 52) - 1) | 1 << 52, (bits >> 52) as i64 - 1075)
-    };
+    let (mut mantissa, mut exponent) =
+        if bits >> 52 == 0 { (bits, -1074) } else { (bits & ((1 << 52) - 1) | 1 << 52, (bits >> 52) as i64 - 1075) };
     let spare = (mantissa.trailing_zeros() as i64).min((-exponent).max(0));
     mantissa >>= spare;
     exponent += spare;
@@ -347,7 +345,9 @@ impl Ring {
     /// `a`'s x and y over 4, as whole numbers `(p, q)` each: `4 x = p + q sqrt d`, `4 y = (p + q sqrt d) stretch`.
     pub fn xy_parts(&self, a: &Element) -> ((IBig, IBig), (IBig, IBig)) {
         let dot = |weights: &[i8; 4]| {
-            &a[0] * IBig::from(weights[0]) + &a[1] * IBig::from(weights[1]) + &a[2] * IBig::from(weights[2])
+            &a[0] * IBig::from(weights[0])
+                + &a[1] * IBig::from(weights[1])
+                + &a[2] * IBig::from(weights[2])
                 + &a[3] * IBig::from(weights[3])
         };
         ((dot(&self.xp), dot(&self.xq)), (dot(&self.yp), dot(&self.yq)))
@@ -435,10 +435,7 @@ impl Q5 {
         if norm == RBig::ZERO {
             return None;
         }
-        Some(Q5 {
-            a: (&self.a * &y.a - &five * &self.b * &y.b) / &norm,
-            b: (&self.b * &y.a - &self.a * &y.b) / &norm,
-        })
+        Some(Q5 { a: (&self.a * &y.a - &five * &self.b * &y.b) / &norm, b: (&self.b * &y.a - &self.a * &y.b) / &norm })
     }
 
     /// As a float good to its last bits ([`float_sqrt`]).
@@ -488,11 +485,7 @@ pub fn q_phi(d: i64) -> Q5 {
     let lucas = &g * 2 - &f;
     let half = |x: IBig| RBig::from_parts(x, UBig::from(2u8));
     let sign = if d < 0 && k % 2 == 1 { -IBig::ONE } else { IBig::ONE };
-    if d >= 0 {
-        Q5 { a: half(lucas), b: half(f) }
-    } else {
-        Q5 { a: half(&sign * lucas), b: half(-sign * f) }
-    }
+    if d >= 0 { Q5 { a: half(lucas), b: half(f) } } else { Q5 { a: half(&sign * lucas), b: half(-sign * f) } }
 }
 
 /// `2^shift phi^-d` as a float accurate to its last bit, however big `d` (of either sign) and `shift` are (each
@@ -694,7 +687,11 @@ mod tests {
             }
             let power = (next() % 1500) as usize;
             let b = IBig::ONE << power;
-            assert_eq!(quotient(&a, &b).to_bits(), quotient(&(&a * &three), &(&b * &three)).to_bits(), "{a} / 2^{power}");
+            assert_eq!(
+                quotient(&a, &b).to_bits(),
+                quotient(&(&a * &three), &(&b * &three)).to_bits(),
+                "{a} / 2^{power}"
+            );
             let p = ExactPoint { x: vec![a.clone(), -&a, IBig::from(next())], d: b.clone() };
             let q = ExactPoint {
                 x: vec![IBig::from(next()) << bits, a.clone(), IBig::ONE],

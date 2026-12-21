@@ -12,7 +12,14 @@ use eternal_return_engine::mesh::Mesh;
 
 fn cube() -> (Vec<V3>, Vec<Vec<usize>>) {
     let positions = (0..8).map(|v| [(v & 1) as f64, ((v >> 1) & 1) as f64, ((v >> 2) & 1) as f64]).collect();
-    let faces = vec![vec![0, 2, 3, 1], vec![4, 5, 7, 6], vec![0, 1, 5, 4], vec![2, 6, 7, 3], vec![0, 4, 6, 2], vec![1, 3, 7, 5]];
+    let faces = vec![
+        vec![0, 2, 3, 1],
+        vec![4, 5, 7, 6],
+        vec![0, 1, 5, 4],
+        vec![2, 6, 7, 3],
+        vec![0, 4, 6, 2],
+        vec![1, 3, 7, 5],
+    ];
     (positions, faces)
 }
 
@@ -38,7 +45,10 @@ fn brute_force(positions: &[V3], faces: &[Vec<usize>], camera: V3, window: f64) 
                     .collect();
                 let middle = [0, 1, 2].map(|k| corners.iter().map(|c| c[k]).sum::<f64>() / 4.0);
                 let length = |p: V3| (p[0] * p[0] + p[1] * p[1] + p[2] * p[2]).sqrt();
-                let radius = corners.iter().map(|c| length([c[0] - middle[0], c[1] - middle[1], c[2] - middle[2]])).fold(0.0, f64::max);
+                let radius = corners
+                    .iter()
+                    .map(|c| length([c[0] - middle[0], c[1] - middle[1], c[2] - middle[2]]))
+                    .fold(0.0, f64::max);
                 if length(middle) - radius <= window {
                     out.push((f as i64, corners.iter().map(|c| c.map(|x| x as i64)).collect()));
                 }
@@ -74,7 +84,15 @@ fn a_cubes_floor_near_the_camera() {
         assert!(!found.split, "a flat face's cells split");
         assert!(found.sizes.iter().all(|&k| k == 4));
         let mut got: Vec<(i64, Vec<[i64; 3]>)> = (0..found.sizes.len())
-            .map(|c| (found.faces[c], found.corners[12 * c..12 * c + 12].chunks_exact(3).map(|p| [p[0] as i64, p[1] as i64, p[2] as i64]).collect()))
+            .map(|c| {
+                (
+                    found.faces[c],
+                    found.corners[12 * c..12 * c + 12]
+                        .chunks_exact(3)
+                        .map(|p| [p[0] as i64, p[1] as i64, p[2] as i64])
+                        .collect(),
+                )
+            })
             .collect();
         got.sort();
         let wanted = brute_force(&positions, &faces, camera, window);

@@ -64,7 +64,11 @@ fn distance_to_polygon(p: &[V3]) -> f64 {
                             } else {
                                 let denom = 1.0 / (va + vb + vc);
                                 let (v, w) = (vb * denom, vc * denom);
-                                [a[0] + ab[0] * v + ac[0] * w, a[1] + ab[1] * v + ac[1] * w, a[2] + ab[2] * v + ac[2] * w]
+                                [
+                                    a[0] + ab[0] * v + ac[0] * w,
+                                    a[1] + ab[1] * v + ac[1] * w,
+                                    a[2] + ab[2] * v + ac[2] * w,
+                                ]
                             }
                         }
                     }
@@ -94,12 +98,18 @@ fn the_smooth_darb_torus_drawn_surface_and_its_point_below_agree_at_every_depth(
         let cells = map.asked(|| world.face_about(&chart, 0, map.mesh.sides(0), camera, reach, 2)).unwrap();
         let nearest = cells.iter().map(|c| distance_to_polygon(c)).fold(f64::INFINITY, f64::min);
         let height = found.height.abs() * map.rho;
-        println!("depth {levels:>2}: the point below says {height:.6}, the cells' nearest point {nearest:.6} ({} cells)", cells.len());
+        println!(
+            "depth {levels:>2}: the point below says {height:.6}, the cells' nearest point {nearest:.6} ({} cells)",
+            cells.len()
+        );
         worst = worst.min(nearest / height);
     }
-    assert!(worst > 0.9, "the drawn cells come nearer to the camera than the point below by up to {:.1}% of its height", 100.0 * (1.0 - worst));
+    assert!(
+        worst > 0.9,
+        "the drawn cells come nearer to the camera than the point below by up to {:.1}% of its height",
+        100.0 * (1.0 - worst)
+    );
 }
-
 
 /// The same at depth 21 over many faces and places on them (the middle, near the sides and the corners): the point
 /// below 3 units, walked from the anchor or searched, and the drawn surface no nearer
@@ -109,7 +119,19 @@ fn the_same_over_many_faces_and_places_at_depth_21() {
     let chart = map.chart();
     let faces = map.mesh.len();
     let n = IBig::from(488) * IBig::from(2).pow(21);
-    let places: [(f64, f64); 11] = [(0.5, 0.5), (0.5, 0.02), (0.9, 0.05), (0.02, 0.02), (0.6, 0.35), (0.3, 0.6), (0.001, 0.5), (0.0, 0.0), (1e-6, 1e-6), (1e-3, 1e-3), (1.0, 0.0)];
+    let places: [(f64, f64); 11] = [
+        (0.5, 0.5),
+        (0.5, 0.02),
+        (0.9, 0.05),
+        (0.02, 0.02),
+        (0.6, 0.35),
+        (0.3, 0.6),
+        (0.001, 0.5),
+        (0.0, 0.0),
+        (1e-6, 1e-6),
+        (1e-3, 1e-3),
+        (1.0, 0.0),
+    ];
     let (mut tried, mut off) = (0, Vec::new());
     for face in (0..faces).step_by(29) {
         for &(u, v) in &places {
@@ -125,8 +147,14 @@ fn the_same_over_many_faces_and_places_at_depth_21() {
             let camera = [3.0 * normal[0] / length, 3.0 * normal[1] / length, 3.0 * normal[2] / length];
             // (the walk from where the world is anchored, as in flight, and the search of every face, as for a camera
             // with no point below yet: both must find the surface 3 under it)
-            let Ok(walked) = map.asked(|| below(&map.mesh, &chart, &map.search, &world, camera, Some((face, ui.clone(), vi.clone())))) else { continue };
-            let Ok(searched) = map.asked(|| below(&map.mesh, &chart, &map.search, &world, camera, None)) else { continue };
+            let Ok(walked) = map
+                .asked(|| below(&map.mesh, &chart, &map.search, &world, camera, Some((face, ui.clone(), vi.clone()))))
+            else {
+                continue;
+            };
+            let Ok(searched) = map.asked(|| below(&map.mesh, &chart, &map.search, &world, camera, None)) else {
+                continue;
+            };
             let (height, searched) = (walked.height.abs() * map.rho, searched.height.abs() * map.rho);
             let sides = map.mesh.sides(face);
             let Ok(cells) = map.asked(|| world.face_about(&chart, face, sides, camera, 6.0, 2)) else { continue };
@@ -143,7 +171,6 @@ fn the_same_over_many_faces_and_places_at_depth_21() {
     }
     assert!(off.is_empty(), "{} of {tried} places off", off.len());
 }
-
 
 /// The surface beyond the reach (the user's dive: the build's cube 1.3 units a side half, the surface 7 below the camera,
 /// the drone's clip end shrunk under its height): nothing of the surface is inside the cube, so none of it is drawn;
@@ -167,7 +194,10 @@ fn no_surface_is_drawn_inside_a_reach_the_surface_is_beyond() {
                 // inside the cube the surface can only be if it's within reach of the camera (a corner of the cube is
                 // reach x sqrt 3 away at most): a polygon nearer than the height minus that has no business there
                 if nearest < height - 1.8 * reach {
-                    phantoms.push(format!("depth {levels}, camera {height} over, reach {reach}: a polygon {nearest:.4} away ({} cells)", cells.len()));
+                    phantoms.push(format!(
+                        "depth {levels}, camera {height} over, reach {reach}: a polygon {nearest:.4} away ({} cells)",
+                        cells.len()
+                    ));
                 }
             }
         }
@@ -178,7 +208,6 @@ fn no_surface_is_drawn_inside_a_reach_the_surface_is_beyond() {
     }
     assert!(phantoms.is_empty(), "{} phantom polygons", phantoms.len());
 }
-
 
 /// The point below over a mesh vertex (the corner (0, 0) of faces round extraordinary vertices and ordinary ones) at
 /// each depth to 50, searched and walked from the corner: 3 units, as the camera is. (Before the deep search's corner
@@ -217,7 +246,6 @@ fn the_point_below_over_a_vertex_at_each_depth() {
     }
     assert!(off.is_empty(), "the point below over a vertex off: {off:?}");
 }
-
 
 /// The same over face 1363's corner (an extraordinary vertex) far deeper, each point below a first question of its
 /// level, as a host's each level change in a dive over the vertex is: an answer within a time bound, 3 units, searched
@@ -283,7 +311,6 @@ fn the_point_below_over_an_extraordinary_vertex_far_down_in_time() {
     assert!(off.is_empty(), "over the vertex far down: {off:?}");
 }
 
-
 /// The dive's world and camera at the moment the drawn surface was at the camera and the point below said 6.96 (captured in
 /// flight, 9 December 2026): the world n = 2^21 anchored on the corner (u = n, v = 0) of face 592, the camera 6.959 from
 /// it. Every face's cells against the point below.
@@ -294,13 +321,25 @@ fn the_dives_stuck_moment_replayed() {
     let n = IBig::from(2).pow(21);
     let world = World::new(n.clone(), map.rho, 592, n.clone(), IBig::ZERO);
     let camera: V3 = [-4.795698757593128e-16, 2.8559860304409197, 6.345637129624324];
-    let walk = map.asked(|| below(&map.mesh, &chart, &map.search, &world, camera, Some((1648, IBig::ZERO, IBig::ZERO)))).unwrap();
+    let walk = map
+        .asked(|| below(&map.mesh, &chart, &map.search, &world, camera, Some((1648, IBig::ZERO, IBig::ZERO))))
+        .unwrap();
     let fresh = map.asked(|| below(&map.mesh, &chart, &map.search, &world, camera, None)).unwrap();
-    println!("the point below: from the foot {:.6} (face {}, d {:?}), from nothing {:.6} (face {}, d {:?})", walk.height * map.rho, walk.face, walk.d, fresh.height * map.rho, fresh.face, fresh.d);
+    println!(
+        "the point below: from the foot {:.6} (face {}, d {:?}), from nothing {:.6} (face {}, d {:?})",
+        walk.height * map.rho,
+        walk.face,
+        walk.d,
+        fresh.height * map.rho,
+        fresh.face,
+        fresh.d
+    );
     // the drawn surface's nearest point: every face's cells in a cube 2 units about the camera
     let mut best: Option<(f64, usize)> = None;
     for face in 0..map.mesh.len() {
-        let Ok(cells) = map.asked(|| world.face_about(&chart, face, map.mesh.sides(face), camera, 2.0, 2)) else { continue };
+        let Ok(cells) = map.asked(|| world.face_about(&chart, face, map.mesh.sides(face), camera, 2.0, 2)) else {
+            continue;
+        };
         for c in &cells {
             let d = distance_to_polygon(c);
             if best.is_none_or(|(b, _)| d < b) {
@@ -311,8 +350,16 @@ fn the_dives_stuck_moment_replayed() {
     println!("the cells' nearest point {best:?} (distance, face)");
     // the drone is on the surface a few cells from the vertex: the point below must say so too (it was the vertex, 6.96 off)
     let nearest = best.unwrap().0;
-    assert!((walk.height * map.rho).abs() < 1e-3 + 2.0 * nearest, "the point below {} against the cells' {nearest}", walk.height * map.rho);
-    assert!((fresh.height * map.rho).abs() < 1e-3 + 2.0 * nearest, "the point below from nothing {} against the cells' {nearest}", fresh.height * map.rho);
+    assert!(
+        (walk.height * map.rho).abs() < 1e-3 + 2.0 * nearest,
+        "the point below {} against the cells' {nearest}",
+        walk.height * map.rho
+    );
+    assert!(
+        (fresh.height * map.rho).abs() < 1e-3 + 2.0 * nearest,
+        "the point below from nothing {} against the cells' {nearest}",
+        fresh.height * map.rho
+    );
 }
 
 /// The point below from a start far from it (a host starts each call from its last foot, and a drone high over a map
@@ -337,7 +384,8 @@ fn the_point_below_from_a_start_far_from_it() {
             let normal = map.asked(|| chart.normal(f, 0.5, 0.5)).unwrap();
             let length = (normal[0] * normal[0] + normal[1] * normal[1] + normal[2] * normal[2]).sqrt();
             let p = [0, 1, 2].map(|i| offset[i] * map.rho + up * normal[i] / length);
-            let found = map.asked(|| below(&map.mesh, &chart, &map.search, &world, p, Some((0, half.clone(), half.clone()))));
+            let found =
+                map.asked(|| below(&map.mesh, &chart, &map.search, &world, p, Some((0, half.clone(), half.clone()))));
             asked += 1;
             match found {
                 Ok(b) if (b.height.abs() * map.rho - up).abs() <= 1e-3 * up.max(1.0) => {}

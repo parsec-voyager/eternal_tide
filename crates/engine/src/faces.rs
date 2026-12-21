@@ -42,7 +42,9 @@ impl Faces {
                     return Err(format!("face {f}: {sides} sides, its tile cut to a polygon of {corners} corners"));
                 }
             } else if sides != 4 {
-                return Err(format!("face {f} has {sides} sides: a rule whose tiles are the faces (rhombs) is drawn on quads only"));
+                return Err(format!(
+                    "face {f} has {sides} sides: a rule whose tiles are the faces (rhombs) is drawn on quads only"
+                ));
             }
         }
         Ok(())

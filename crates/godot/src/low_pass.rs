@@ -130,7 +130,8 @@ impl AutoResolution {
             if mean > HEADSET_SLOW * refresh && current > MIN_RESOLUTION {
                 let lower = ((current - RESOLUTION_STEP) / RESOLUTION_STEP).round() * RESOLUTION_STEP;
                 self.resolution = Some(lower.max(MIN_RESOLUTION));
-                self.raise_wait = if self.raised { (self.raise_wait * 2).min(HEADSET_MAX_RAISE_WAIT) } else { HEADSET_RAISE };
+                self.raise_wait =
+                    if self.raised { (self.raise_wait * 2).min(HEADSET_MAX_RAISE_WAIT) } else { HEADSET_RAISE };
                 self.raised = false;
                 // (the old share's frames forgotten: half of them kept, as till 18 December 2026, were half of the next
                 // judgement, and a view 9% slow that one step mended was lowered a second step; the code review of 17

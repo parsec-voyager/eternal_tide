@@ -23,7 +23,7 @@ use crate::mesh::Key;
 use crate::mesh_giants::{GiantShape, Level, QUICK_LIMIT, piece_distance, window_tolerance};
 use crate::mesh_pieces;
 use crate::numbers::ldexp;
-use crate::pieces::{self, BadPiece, Camera, Number, Stands, Shape, inverse, window_faces};
+use crate::pieces::{self, BadPiece, Camera, Number, Shape, Stands, inverse, window_faces};
 use crate::smooth::Stop;
 use crate::sphere_exact::{D3, Decimal, Digits};
 use crate::sphere_pieces::{self as sp, Cube, DISTORTION_LIMIT, LazyPlacer, Pieces, SAG};
@@ -134,8 +134,11 @@ fn perpendicular(k: Digits, v: &D3, axis: &D3) -> D3 {
     let mut out = sub(k, v, &scale(k, axis, &dot(k, v, axis)));
     if !greater(&k.sqrt(&dot(k, &out, &out)), &k.mul(&Decimal::of_float(1e-9), &k.sqrt(&dot(k, v, v)))) {
         // The axis along which `axis` is least, the first of equals (Python's min() by absolute value)
-        let magnitude = |d: &Decimal| if d.compare(&Decimal::ZERO) == Some(Ordering::Less) { d.neg() } else { d.clone() };
-        let least = (0..3).fold(0, |best, i| if magnitude(&axis[i]).compare(&magnitude(&axis[best])) == Some(Ordering::Less) { i } else { best });
+        let magnitude =
+            |d: &Decimal| if d.compare(&Decimal::ZERO) == Some(Ordering::Less) { d.neg() } else { d.clone() };
+        let least = (0..3).fold(0, |best, i| {
+            if magnitude(&axis[i]).compare(&magnitude(&axis[best])) == Some(Ordering::Less) { i } else { best }
+        });
         let other = [0, 1, 2].map(|i| Decimal::small(i64::from(i == least)));
         out = sub(k, &other, &scale(k, axis, &dot(k, &other, axis)));
     }
@@ -145,7 +148,13 @@ fn perpendicular(k: Digits, v: &D3, axis: &D3) -> D3 {
 /// A piece's place, size and axes (columns) from the lattice points it stands on and their normals, in decimals
 /// (parts.piece_axes() with Decimals): [`pieces::piece_axes`]'s, at the precision, with no stretch (a sphere has no
 /// folds); a beam's ends at their posts' scales
-fn piece_axes(kind: usize, points: &[D3], normals: &[D3], meet: &Decimal, scales: Option<[Decimal; 2]>) -> Result<(D3, Decimal, [D3; 3]), BadPiece> {
+fn piece_axes(
+    kind: usize,
+    points: &[D3],
+    normals: &[D3],
+    meet: &Decimal,
+    scales: Option<[Decimal; 2]>,
+) -> Result<(D3, Decimal, [D3; 3]), BadPiece> {
     let k = digits();
     if points.len() < 2 || normals.len() != points.len() {
         return Err(BadPiece("a piece on fewer than two points, or without their normals".into()));
@@ -361,8 +370,16 @@ pub fn exact_piece(
 /// Which of a level's laid-out pieces are within the window (map units) of the camera, there `local` in their own
 /// units, float64's rounding of their point's place `rounding` (parts.window_rows()): (rows, each piece's distance
 /// outside it in its own units, negative inside, and how far float64's rounding could take that)
-pub(crate) fn window_rows(giant: &GiantShape, b: &mesh_pieces::Pieces, scale: f64, local: V3, rounding: f64, window: f64) -> (Vec<usize>, Vec<f64>, Vec<f64>) {
-    let (mut rows, mut distances, mut tolerances) = (Vec::new(), Vec::with_capacity(b.kinds.len()), Vec::with_capacity(b.kinds.len()));
+pub(crate) fn window_rows(
+    giant: &GiantShape,
+    b: &mesh_pieces::Pieces,
+    scale: f64,
+    local: V3,
+    rounding: f64,
+    window: f64,
+) -> (Vec<usize>, Vec<f64>, Vec<f64>) {
+    let (mut rows, mut distances, mut tolerances) =
+        (Vec::new(), Vec::with_capacity(b.kinds.len()), Vec::with_capacity(b.kinds.len()));
     for (n, &kind) in b.kinds.iter().enumerate() {
         let distance = piece_distance(&giant.shape, kind, b.frames[n], b.sizes[n], b.places[n], local);
         let tolerance = window_tolerance(b.places[n], b.sizes[n], local) + rounding;
@@ -424,7 +441,8 @@ pub fn add_levels(
         let eps = sp::distortion(world.n, level, to_corner);
         let mut on_nested = nested.as_ref().is_some_and(|p| sp::on_level(world, p, &cell));
         let uncertain = eps > DISTORTION_LIMIT;
-        let (corners, side) = sp::cell_place(world, &below, &cell, level).ok_or_else(|| Stop::Bad("the point below isn't finite".into()))?;
+        let (corners, side) = sp::cell_place(world, &below, &cell, level)
+            .ok_or_else(|| Stop::Bad("the point below isn't finite".into()))?;
         let mut corners = corners.to_vec();
         let mut check = false;
         if has_vertex && !on_nested {
@@ -432,7 +450,9 @@ pub fn add_levels(
                 check = true;
             } else {
                 let deep = core.is_some_and(|(radius, bottom, top)| {
-                    corners[0] < radius * (1.0 - eps) - rho - eps && bottom + rho + eps + SAG < 0.0 && hc * (1.0 + eps) + rho + eps < top
+                    corners[0] < radius * (1.0 - eps) - rho - eps
+                        && bottom + rho + eps + SAG < 0.0
+                        && hc * (1.0 + eps) + rho + eps < top
                 });
                 if deep {
                     nested = below.lattice_point(&cell);
@@ -455,7 +475,8 @@ pub fn add_levels(
             continue;
         }
         let point = below.lattice_point(&cell).ok_or_else(|| Stop::Bad("no lattice point below".into()))?;
-        let center = cube.key_of(&point, &cell, level).ok_or_else(|| Stop::Bad("a lattice point off the cube".into()))?;
+        let center =
+            cube.key_of(&point, &cell, level).ok_or_else(|| Stop::Bad("a lattice point off the cube".into()))?;
         // The drone is within half a cell of the center on each axis; a vertex piece in reach is within its plan reach
         // and the window of it, an edge piece's edge within that, past the edge's ends, of a cell next to it
         let radius = (1.5 + 1.25 * rho + reach_v.max(reach_e).max(giant.past)).ceil();
@@ -467,7 +488,17 @@ pub fn add_levels(
         for &row in &rows {
             // float64 is enough while its rounding is well under the drone's height
             let exact = !(tolerance[row] * scale < EXACT_SHARE * h);
-            let faces = exact_piece(cube, world, &pieces, row, camera, local, window, &giant.shape, exact.then_some(&mut *placer))?;
+            let faces = exact_piece(
+                cube,
+                world,
+                &pieces,
+                row,
+                camera,
+                local,
+                window,
+                &giant.shape,
+                exact.then_some(&mut *placer),
+            )?;
             found.push(Piece {
                 level,
                 kind: pieces.built.kinds[row],
@@ -521,7 +552,8 @@ pub fn levels_of(found: &[Piece], levels: &[(i64, f64, f64)], view: f64) -> Resu
         let faces = if joined.sizes.is_empty() {
             None
         } else if view < window {
-            let (corners, sizes, of) = pieces::split_shells(&joined.corners, &joined.sizes, view, window).map_err(|e| Stop::Bad(e.0))?;
+            let (corners, sizes, of) =
+                pieces::split_shells(&joined.corners, &joined.sizes, view, window).map_err(|e| Stop::Bad(e.0))?;
             let index = of.iter().map(|&o| joined.index[o as usize]).collect();
             Some((corners, sizes, index))
         } else {

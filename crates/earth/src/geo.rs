@@ -131,7 +131,9 @@ mod tests {
 
     #[test]
     fn geodetic_round_trip() {
-        for (lat, lon, h) in [(45.98f64, 7.66f64, 4478.0), (-33.9, 151.2, 0.0), (89.9, -120.0, -430.0), (0.0, 0.0, 4.0e7)] {
+        for (lat, lon, h) in
+            [(45.98f64, 7.66f64, 4478.0), (-33.9, 151.2, 0.0), (89.9, -120.0, -430.0), (0.0, 0.0, 4.0e7)]
+        {
             let p = ecef(lat.to_radians(), lon.to_radians(), h);
             let (a, b, c) = geodetic(p);
             assert!((a.to_degrees() - lat).abs() < 1e-9 && (b.to_degrees() - lon).abs() < 1e-9 && (c - h).abs() < 1e-6);

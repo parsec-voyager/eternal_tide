@@ -117,13 +117,15 @@ pub fn edge_frame(start: V3, end: V3, up_start: V3, up_end: V3, meet: f64, scale
     #[allow(clippy::neg_cmp_op_on_partial_ord)]
     let folded = !(norm(mean) > 2.0 * FOLDED_BACK);
     let (a_start, a_end) = (scaled(up_start, scales[0]), scaled(up_end, scales[1]));
-    let (mut turn, mut z) = (sub(a_end, a_start), scaled([a_start[0] + a_end[0], a_start[1] + a_end[1], a_start[2] + a_end[2]], 0.5));
+    let (mut turn, mut z) =
+        (sub(a_end, a_start), scaled([a_start[0] + a_end[0], a_start[1] + a_end[1], a_start[2] + a_end[2]], 0.5));
     if folded {
         // Where the surface folds back on itself between the ends: rigid on the first one's
         turn = [0.0; 3];
         z = scaled(perpendicular(up_start, divided(along, length)), scales[0]);
     }
-    let x = [along[0] / length + meet * turn[0], along[1] / length + meet * turn[1], along[2] / length + meet * turn[2]];
+    let x =
+        [along[0] / length + meet * turn[0], along[1] / length + meet * turn[1], along[2] / length + meet * turn[2]];
     let mut y = cross(z, x);
     let mut across = norm(y);
     #[allow(clippy::neg_cmp_op_on_partial_ord)]
@@ -177,18 +179,24 @@ pub fn lay_out(
 ) -> Result<Layout, BadLayout> {
     let count = points.len();
     if normals.len() != count || neighbors.len() != count * width || width == 0 || count == 0 {
-        return Err(BadLayout(format!("{count} points, {} normals, {} neighbors of {width}", normals.len(), neighbors.len())));
+        return Err(BadLayout(format!(
+            "{count} points, {} normals, {} neighbors of {width}",
+            normals.len(),
+            neighbors.len()
+        )));
     }
     if slopes.is_some_and(|s| s.len() != count) || inner.iter().chain(edges.iter().flatten()).any(|&r| r >= count) {
         return Err(BadLayout("slopes or rows that don't fit the points".into()));
     }
     let row = |r: i64| -> usize { if r < 0 { (count as i64 + r).max(0) as usize } else { r as usize } };
-    let (mut sizes, mut frames, mut places) = (Vec::with_capacity(inner.len()), Vec::with_capacity(inner.len()), Vec::with_capacity(inner.len()));
+    let (mut sizes, mut frames, mut places) =
+        (Vec::with_capacity(inner.len()), Vec::with_capacity(inner.len()), Vec::with_capacity(inner.len()));
     let mut size_of = vec![0.0; count];
     for &r in inner {
         let around = &neighbors[r * width..(r + 1) * width];
         // (A missing neighbor counts as 0 at the point it stands in for: numpy's sum over all of them, in its order)
-        let gaps: Vec<f64> = around.iter().map(|&nb| if nb >= 0 { norm(sub(points[nb as usize], points[r])) } else { 0.0 }).collect();
+        let gaps: Vec<f64> =
+            around.iter().map(|&nb| if nb >= 0 { norm(sub(points[nb as usize], points[r])) } else { 0.0 }).collect();
         let valid = around.iter().filter(|&&nb| nb >= 0).count();
         let size = numpy_sum(&gaps) / valid.max(1) as f64;
         let up = normals[r];
@@ -212,7 +220,8 @@ pub fn lay_out(
             }
         }
     }
-    let middle = inner.iter().position(|&r| r == middle).ok_or_else(|| BadLayout("the middle isn't an inner point".into()))?;
+    let middle =
+        inner.iter().position(|&r| r == middle).ok_or_else(|| BadLayout("the middle isn't an inner point".into()))?;
     let mut layout = Layout {
         sizes,
         frames,

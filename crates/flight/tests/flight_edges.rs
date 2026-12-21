@@ -29,7 +29,13 @@ fn a_spectators_blend_stops_at_the_scenes_loop() {
     let live = live();
     let flight = live.flight.as_ref().unwrap();
     let mut selected = |_: [f64; 3]| -> Option<Target> {
-        Some(Target { origin: [0.0; 3], nearest: None, surface_only: false, rotation: [1.0, 0.0, 0.0, 0.0], selection: 1 })
+        Some(Target {
+            origin: [0.0; 3],
+            nearest: None,
+            surface_only: false,
+            rotation: [1.0, 0.0, 0.0, 0.0],
+            selection: 1,
+        })
     };
     let shrink = |name: &str| (name == "scale").then_some(-1.0);
     let mut drone = Drone::new(Some(flight), [0.0, 0.0, 10.0], 1.0);

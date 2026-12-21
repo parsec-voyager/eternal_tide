@@ -122,12 +122,36 @@ fn math_dist_to_the_bit() {
     // CPython 3.13's math.dist (its vector_norm(), compensated) on points where a plain square root of the sum of
     // squares comes out a bit off, as bits
     let cases: [([u64; 3], [u64; 3], u64); 6] = [
-        ([13814570889743902982, 13809596957344515043, 4650368752495614016], [4593348409472805372, 13843996446009793157, 13776715360244006555], 4650369092019439870),
-        ([4608476599592046807, 13917779099438342515, 4737934335405659690], [4730017968573370992, 13851857475164274116, 4633482863080063210], 4738150820249758262),
-        ([4753629128407201414, 13853363358319469256, 4612281764620726272], [4708330998533099850, 4631948642591876276, 13976459220116147542], 4755940753396388212),
-        ([13982992372771946214, 13813357719754995006, 4512480164322779281], [4604891088166412339, 4581914970292025551, 13977037431581160005], 4760301595445899005),
-        ([4729749511778077420, 4609661073293424436, 4645716972284991148], [4620949745119800699, 4589564333936111139, 13923283670896994593], 4729749797521166513),
-        ([4636280524777480344, 4572338123931509879, 13969693676795454552], [13857818189860189352, 13947688171968423261, 4711566674883416723], 4746367786172530642),
+        (
+            [13814570889743902982, 13809596957344515043, 4650368752495614016],
+            [4593348409472805372, 13843996446009793157, 13776715360244006555],
+            4650369092019439870,
+        ),
+        (
+            [4608476599592046807, 13917779099438342515, 4737934335405659690],
+            [4730017968573370992, 13851857475164274116, 4633482863080063210],
+            4738150820249758262,
+        ),
+        (
+            [4753629128407201414, 13853363358319469256, 4612281764620726272],
+            [4708330998533099850, 4631948642591876276, 13976459220116147542],
+            4755940753396388212,
+        ),
+        (
+            [13982992372771946214, 13813357719754995006, 4512480164322779281],
+            [4604891088166412339, 4581914970292025551, 13977037431581160005],
+            4760301595445899005,
+        ),
+        (
+            [4729749511778077420, 4609661073293424436, 4645716972284991148],
+            [4620949745119800699, 4589564333936111139, 13923283670896994593],
+            4729749797521166513,
+        ),
+        (
+            [4636280524777480344, 4572338123931509879, 13969693676795454552],
+            [13857818189860189352, 13947688171968423261, 4711566674883416723],
+            4746367786172530642,
+        ),
     ];
     for (p, q, want) in cases {
         let (p, q) = (p.map(f64::from_bits), q.map(f64::from_bits));
@@ -233,7 +257,12 @@ fn ticks_recorded_in_flight_decide_as_the_add_on_did() {
     assert!(cases.len() >= 40);
     let mut asks = 0;
     for (number, case) in cases.iter().enumerate() {
-        let drawn = case["drawn"].as_array().unwrap().iter().map(|e| (int(&e[0]), e[1].as_bool().unwrap(), recorded(&e[2]))).collect();
+        let drawn = case["drawn"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| (int(&e[0]), e[1].as_bool().unwrap(), recorded(&e[2])))
+            .collect();
         let ready = case["ready"].as_array().unwrap().iter().map(|e| (int(&e[0]), recorded(&e[1]))).collect();
         let jobs: Vec<i64> = case["jobs"].as_array().unwrap().iter().map(int).collect();
         let decided = decide(&recorded_tick(&case["tick"]), &recorded_tunables(&case["tunables"]), drawn, ready, &jobs);
@@ -257,7 +286,12 @@ fn ticks_recorded_in_flight_decide_as_the_add_on_did() {
             })
             .collect();
         asks += ordered.iter().filter(|a| matches!(a, Action::Ask { .. })).count();
-        let got: Vec<Action> = decided.actions.iter().filter(|a| matches!(a, Action::Write { .. } | Action::Recolor { .. } | Action::Ask { .. })).cloned().collect();
+        let got: Vec<Action> = decided
+            .actions
+            .iter()
+            .filter(|a| matches!(a, Action::Write { .. } | Action::Recolor { .. } | Action::Ask { .. }))
+            .cloned()
+            .collect();
         assert_eq!(got, ordered, "case {number}: writes, recolors and requests");
         let set = |kind: fn(&Action) -> Option<i64>| {
             let mut found: Vec<i64> = decided.actions.iter().filter_map(kind).collect();
@@ -265,9 +299,21 @@ fn ticks_recorded_in_flight_decide_as_the_add_on_did() {
             found
         };
         let want = |key: &str| case[key].as_array().unwrap().iter().map(int).collect::<Vec<i64>>();
-        assert_eq!(set(|a| if let Action::Cancel { d } = a { Some(*d) } else { None }), want("cancel"), "case {number}: cancels");
-        assert_eq!(set(|a| if let Action::Drop { d } = a { Some(*d) } else { None }), want("drop"), "case {number}: drops");
-        assert_eq!(set(|a| if let Action::Free { d } = a { Some(*d) } else { None }), want("free"), "case {number}: frees");
+        assert_eq!(
+            set(|a| if let Action::Cancel { d } = a { Some(*d) } else { None }),
+            want("cancel"),
+            "case {number}: cancels"
+        );
+        assert_eq!(
+            set(|a| if let Action::Drop { d } = a { Some(*d) } else { None }),
+            want("drop"),
+            "case {number}: drops"
+        );
+        assert_eq!(
+            set(|a| if let Action::Free { d } = a { Some(*d) } else { None }),
+            want("free"),
+            "case {number}: frees"
+        );
         assert_eq!(decided.covered, case["covered"].as_bool().unwrap(), "case {number}: covered");
     }
     assert!(asks > 100, "the recorded ticks ask for builds");

@@ -65,8 +65,8 @@ use eternal_return_engine::sphere_pieces::{self, Cube, LazyPlacer};
 use eternal_return_engine::sphere_plan::Below as CubeBelow;
 use eternal_return_engine::sphere_world::{self as cube_world, World as CubeWorld};
 use eternal_return_engine::{sphere_giants, sphere_ico_giants, sub_giants, sub_pieces};
-use godot::classes::multi_mesh::TransformFormat;
 use godot::classes::mesh::{ArrayType, PrimitiveType};
+use godot::classes::multi_mesh::TransformFormat;
 use godot::classes::{
     ArrayMesh, ImporterMesh, MeshInstance3D, MultiMesh, MultiMeshInstance3D, Node3D, Shader, ShaderMaterial,
 };
@@ -84,13 +84,13 @@ mod giants;
 mod layout;
 mod solids;
 mod sphere_worlds;
-pub use frames_map::{FramesMap, load};
-pub use solids::Solid;
-pub use sphere_worlds::SphereKept;
 use builder::*;
+pub use frames_map::{FramesMap, load};
 use giants::*;
 use layout::*;
+pub use solids::Solid;
 use solids::*;
+pub use sphere_worlds::SphereKept;
 use sphere_worlds::*;
 
 /// A level's instances in grid() x grid() chunks of each kind across the surface (write()): the more of them, the
@@ -330,7 +330,11 @@ impl Frames {
             )
         };
         // (the levels wanted now with nothing built to show yet: the frames behind the drone, a flight's log's count)
-        let pieces = if self.unbuilt > 0 { format!("{pieces}, {} unbuilt {} behind", self.unbuilt, self.behind) } else { pieces };
+        let pieces = if self.unbuilt > 0 {
+            format!("{pieces}, {} unbuilt {} behind", self.unbuilt, self.behind)
+        } else {
+            pieces
+        };
         // (and since the map began: how long behind, and levels times seconds)
         if self.behind_time > 0.0 {
             format!("{pieces}, behind for {:.1} s ({:.1} level s)", self.behind_time, self.behind_sum)
@@ -445,9 +449,7 @@ impl Here<'_> {
     /// map's from the world it was built in (its levels), a sphere's from its world's text, exactly from the anchors
     fn place(&self, world: Option<&Arc<World>>, levels: i64, text: &str) -> Option<(V3, f64)> {
         match &self.on {
-            Lattice::Surface(s) => {
-                s.map.place(s.world, self.levels, world?, levels).ok()
-            }
+            Lattice::Surface(s) => s.map.place(s.world, self.levels, world?, levels).ok(),
             Lattice::Sphere(s) => s.kept.transform(self.text, s.rho, text),
         }
     }
@@ -497,7 +499,11 @@ impl Frames {
                         offset[r] + scale * (p.origin[r] + p.scale * local)
                     })
                 };
-                out.push((level, scale * p.scale * size, [point(0.0, 0.0), point(0.5, 0.0), point(0.5, bend), point(1.0, 0.0)]));
+                out.push((
+                    level,
+                    scale * p.scale * size,
+                    [point(0.0, 0.0), point(0.5, 0.0), point(0.5, bend), point(1.0, 0.0)],
+                ));
             }
         }
         out
@@ -538,7 +544,8 @@ impl Frames {
             .iter()
             .filter(|(_, node)| node.is_visible())
             .map(|(&level, _)| {
-                let faces = self.giants.exact.get(&level).and_then(|b| b.built[&level].faces.as_ref()).map_or(0, |f| f.1.len());
+                let faces =
+                    self.giants.exact.get(&level).and_then(|b| b.built[&level].faces.as_ref()).map_or(0, |f| f.1.len());
                 serde_json::json!({"level": level, "faces": faces})
             })
             .collect();
@@ -572,7 +579,11 @@ impl Frames {
             .enumerate()
             .map(|(r, solid)| {
                 let made = details(solid);
-                if r % 2 == 0 { made } else { made.into_iter().map(|d| Detail { error: d.error, mesh: sliced(&d.mesh) }).collect() }
+                if r % 2 == 0 {
+                    made
+                } else {
+                    made.into_iter().map(|d| Detail { error: d.error, mesh: sliced(&d.mesh) }).collect()
+                }
             })
             .collect();
         let under_meshes: Vec<Option<Gd<ArrayMesh>>> = map
@@ -701,7 +712,14 @@ impl Frames {
     /// the cells each is built out to, `full_radius` each one's full reach): the cut every level's reach takes, how
     /// many pieces they'd draw without it, and the ceiling the map started under (its first tick's). Out of tick() (the
     /// code review's split of 16 December 2026): its own state, nothing else's.
-    fn budget(&mut self, here: &Here, levels: impl Iterator<Item = i64>, first: i64, reach: f64, full_radius: &dyn Fn(i64) -> f64) {
+    fn budget(
+        &mut self,
+        here: &Here,
+        levels: impl Iterator<Item = i64>,
+        first: i64,
+        reach: f64,
+        full_radius: &dyn Fn(i64) -> f64,
+    ) {
         // What the levels would draw built out to their reach, from what each has built (its pieces, times the square
         // of the reach asked over the reach built: a level's pieces go with its area; a level kept whole, capped by the
         // map's own size, as it is), and every level built that much less far as keeps them under the ceiling: by
@@ -818,13 +836,25 @@ impl Frames {
             match (&here.on, rule) {
                 (Lattice::Surface(s), None) => {
                     level - first < here.whole.max(1)
-                        && mesh_pieces::is_whole(s.mesh, &dashu::integer::IBig::from(s.k).pow(level.max(0) as usize), map.global_points)
+                        && mesh_pieces::is_whole(
+                            s.mesh,
+                            &dashu::integer::IBig::from(s.k).pow(level.max(0) as usize),
+                            map.global_points,
+                        )
                 }
                 (Lattice::Surface(s), Some(rule)) => {
                     let cells = window / size(level) + map.margin;
                     level == first
-                        && sub_pieces::first_radius(rule, here.levels, s.mesh.len(), level, map.build, cells, map.first_reach)
-                            .is_infinite()
+                        && sub_pieces::first_radius(
+                            rule,
+                            here.levels,
+                            s.mesh.len(),
+                            level,
+                            map.build,
+                            cells,
+                            map.first_reach,
+                        )
+                        .is_infinite()
                 }
                 (Lattice::Sphere(_), _) => {
                     level == first && Layout::of(here.text).first_radius(level, here.piece_cells).is_infinite()
@@ -913,7 +943,10 @@ impl Frames {
             // its 0.4 s, the range 21), left out the next five, and each of them was asked only once wanted and stood a
             // tick late: the finest one or two levels unbuilt through the whole dive, 11.4 s of 30 on the strapwork
             // torus, 14 December 2026)
-            let soonest = wanted_levels(map, size, from, ratio, soon_h, 2.0 * exact_from * soon_h, here.piece_cells).last().copied().unwrap_or(finest);
+            let soonest = wanted_levels(map, size, from, ratio, soon_h, 2.0 * exact_from * soon_h, here.piece_cells)
+                .last()
+                .copied()
+                .unwrap_or(finest);
             let mut ahead: Vec<i64> = (finest + 1..=soonest).filter(|&k| map.drawn(k)).collect();
             ahead.sort_by(|&a, &b| (until(a) - landing).abs().total_cmp(&(until(b) - landing).abs()));
             for k in ahead.into_iter().take(EARLY_MOST) {
@@ -950,12 +983,21 @@ impl Frames {
         // plane's finest two or three wanted levels with none, never built: the frames nearest the drone, missing
         // in every dive, slow or fast, and the levels built early in a dive, which use the same objects, never
         // built on the smooth Darb torus, its frames behind 8 s of 28 in the headset's fast dive, 11 December 2026)
-        let needed = instanced.iter().chain(&soonest).filter(|&&level| !self.slots.iter().any(|s| s.level == Some(level))).count();
+        let needed = instanced
+            .iter()
+            .chain(&soonest)
+            .filter(|&&level| !self.slots.iter().any(|s| s.level == Some(level)))
+            .count();
         let free = self.slots.iter().filter(|s| s.level.is_none()).count();
         if needed > free && self.slots.len() < SLOTS_MOST {
             let made = (needed - free).min(SLOTS_MOST - self.slots.len());
             let parent = self.slots.first().and_then(|s| s.node.get_parent()).and_then(|p| p.try_cast::<Node3D>().ok());
-            let material = self.slots.first().and_then(|s| s.chunks.first()).and_then(|c| c.get_material_override()).and_then(|m| m.try_cast::<ShaderMaterial>().ok());
+            let material = self
+                .slots
+                .first()
+                .and_then(|s| s.chunks.first())
+                .and_then(|c| c.get_material_override())
+                .and_then(|m| m.try_cast::<ShaderMaterial>().ok());
             if let (Some(mut parent), Some(material)) = (parent, material) {
                 for _ in 0..made {
                     self.slots.push(new_slot(&mut parent, self.bins.len(), &material));
@@ -985,11 +1027,23 @@ impl Frames {
                     // (a substitution map's level with no corner near the drone: built again, as the add-on's is)
                     Err(error) if error.starts_with(sub_pieces::NO_CORNERS) => self.again += 1,
                     Ok((made, buffers)) => {
-                        let (kind, units) =
-                            if done.radius.is_infinite() { ("parts whole", 1.0) } else { ("parts", done.radius * done.radius) };
+                        let (kind, units) = if done.radius.is_infinite() {
+                            ("parts whole", 1.0)
+                        } else {
+                            ("parts", done.radius * done.radius)
+                        };
                         motion.costs.took(kind, Some(done.ran), units);
                         let writing = Instant::now();
-                        write(slot, &self.meshes, self.bins, &buffers, map.phase(done.level) * 2, done.limit, done.eye, if self.under && self.grounded { Some(&self.under_meshes[..]) } else { None });
+                        write(
+                            slot,
+                            &self.meshes,
+                            self.bins,
+                            &buffers,
+                            map.phase(done.level) * 2,
+                            done.limit,
+                            done.eye,
+                            if self.under && self.grounded { Some(&self.under_meshes[..]) } else { None },
+                        );
                         self.write_ms += 1000.0 * writing.elapsed().as_secs_f64();
                         slot.built = Some(Built {
                             pieces: made.pieces,
@@ -1058,7 +1112,8 @@ impl Frames {
         let wait = if worker { motion.wait("parts") } else { 0.0 };
         let gone = velocity.map(|v| v * motion.travel(wait));
         let facing = if worker && speed > 0.0 {
-            ((here.forward[0] * velocity[0] + here.forward[1] * velocity[1] + here.forward[2] * velocity[2]) / speed).max(0.0)
+            ((here.forward[0] * velocity[0] + here.forward[1] * velocity[1] + here.forward[2] * velocity[2]) / speed)
+                .max(0.0)
         } else {
             0.0
         };
@@ -1081,7 +1136,11 @@ impl Frames {
                 // (one of the first here.whole levels, small enough to be kept whole as the coarsest is: all of it)
                 if let (Lattice::Surface(s), None) = (&here.on, rule)
                     && level - first < here.whole
-                    && mesh_pieces::is_whole(s.mesh, &dashu::integer::IBig::from(s.k).pow(level.max(0) as usize), map.global_points)
+                    && mesh_pieces::is_whole(
+                        s.mesh,
+                        &dashu::integer::IBig::from(s.k).pow(level.max(0) as usize),
+                        map.global_points,
+                    )
                 {
                     return f64::INFINITY;
                 }
@@ -1098,7 +1157,13 @@ impl Frames {
         };
         // The budget (here.most, the device's ceiling): every level built that much less far as keeps what they'd draw
         // under it (budget())
-        self.budget(here, instanced.iter().copied().filter(|level| !sinking.contains(level)), first, reach, &full_radius);
+        self.budget(
+            here,
+            instanced.iter().copied().filter(|level| !sinking.contains(level)),
+            first,
+            reach,
+            &full_radius,
+        );
         let share = self.reach_share();
         let tick = due::Tick {
             h,
@@ -1154,7 +1219,16 @@ impl Frames {
                 let choice = choice(&self.meshes, self.bins, map, level, limit, roams, EYE_SHARE * eye_now);
                 let about = about.or(slot.laid.filter(|_| built.pieces.radius.is_infinite()));
                 let buffers = instances(&built.pieces, &choice, about);
-                write(slot, &self.meshes, self.bins, &buffers, map.phase(level) * 2, limit, choice.eye, if self.under && self.grounded { Some(&self.under_meshes[..]) } else { None });
+                write(
+                    slot,
+                    &self.meshes,
+                    self.bins,
+                    &buffers,
+                    map.phase(level) * 2,
+                    limit,
+                    choice.eye,
+                    if self.under && self.grounded { Some(&self.under_meshes[..]) } else { None },
+                );
                 slot.laid = about;
                 slot.laid_off = 0.0;
                 again = true;
@@ -1229,7 +1303,9 @@ impl Frames {
             // the newer point once the drone has gone FRESH of its reach from where it was asked, or the world's
             // another: after a fast stretch a queued level was built round where the drone had been, and shown late)
             let mut replace = false;
-            if let Some(b) = self.builder.as_ref() && b.asked.contains(&asked.level) {
+            if let Some(b) = self.builder.as_ref()
+                && b.asked.contains(&asked.level)
+            {
                 let reach = asked.radius * size(asked.level);
                 let gone = b.asked_at.get(&asked.level).is_none_or(|(text, at)| {
                     let d = (0..3).map(|i| (here.camera[i] - at[i]).powi(2)).sum::<f64>().sqrt();
@@ -1241,7 +1317,15 @@ impl Frames {
                 replace = true;
             }
             // (what its pieces' levels of detail are chosen by, wherever it's built)
-            let choice = choice(&self.meshes, self.bins, map, asked.level, limit, roam(&tick, worker, asked.level), EYE_SHARE * eye_h / size(asked.level));
+            let choice = choice(
+                &self.meshes,
+                self.bins,
+                map,
+                asked.level,
+                limit,
+                roam(&tick, worker, asked.level),
+                EYE_SHARE * eye_h / size(asked.level),
+            );
             // A worker's build is round where the drone will be when it lands, two leads on along its flight (the
             // add-on's LEAD_MOST): the point below there, found here as the add-on finds it (once a build asked)
             let ahead = if wait > 0.0 || facing > 0.0 {
@@ -1290,8 +1374,7 @@ impl Frames {
                     lead,
                 },
                 (Lattice::Surface(s), None) => {
-                    let Some(point) = mesh_pieces::lattice_point(s.mesh, s.below, here.levels, s.k, asked.level)
-                    else {
+                    let Some(point) = mesh_pieces::lattice_point(s.mesh, s.below, here.levels, s.k, asked.level) else {
                         continue;
                     };
                     On::Surface { map: s.map.clone(), world: s.world.clone(), round: Round::Point(point), lead }
@@ -1424,7 +1507,15 @@ fn exact_ratio(map: &FramesMap, window: f64) -> f64 {
 /// with frames: FramesMap::drawn()), no coarser than the first (parts.wanted_levels()); size(level) its cells where the
 /// drone is, levels the one they're measured from (the world's; a rule's map's level of tiles about a map unit), ratio
 /// how many times a level's cells are the next finer's
-fn wanted_levels(map: &FramesMap, size: &dyn Fn(i64) -> f64, levels: i64, ratio: f64, h: f64, high: f64, fine: f64) -> Vec<i64> {
+fn wanted_levels(
+    map: &FramesMap,
+    size: &dyn Fn(i64) -> f64,
+    levels: i64,
+    ratio: f64,
+    h: f64,
+    high: f64,
+    fine: f64,
+) -> Vec<i64> {
     let low = h / map.fade.map_or(fine, |f| f[1]);
     let unit = size(levels);
     let steps = if ratio == 2.0 { (high / unit).log2() } else { (high / unit).ln() / ratio.ln() };
@@ -1463,7 +1554,9 @@ fn level_cell(surface: &Surface, f: usize, i: &dashu::integer::IBig, j: &dashu::
     match surface.map.chart() {
         Chart::Flat(flat) => mesh_pieces::level_cell(flat, surface.world, f, i, j),
         Chart::Smooth(smooth) => {
-            let Ok((a, b, _twist)) = surface.map.asked(|| smooth.frame(f, i, j, &surface.world.n)) else { return f64::NAN };
+            let Ok((a, b, _twist)) = surface.map.asked(|| smooth.frame(f, i, j, &surface.world.n)) else {
+                return f64::NAN;
+            };
             let norm = |d: [f64; 3]| (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
             surface.world.rho * (norm(a) * norm(b)).sqrt()
         }

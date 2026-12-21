@@ -108,7 +108,12 @@ impl World {
             let anchor = match self.float_anchor.get() {
                 Some(&anchor) => anchor,
                 None => {
-                    let anchor = smooth_points(chart, &[self.face as i64], &[quotient(&self.u, &self.n)], &[quotient(&self.v, &self.n)])?[0];
+                    let anchor = smooth_points(
+                        chart,
+                        &[self.face as i64],
+                        &[quotient(&self.u, &self.n)],
+                        &[quotient(&self.v, &self.n)],
+                    )?[0];
                     *self.float_anchor.get_or_init(|| anchor)
                 }
             };
@@ -123,7 +128,9 @@ impl World {
             let Some((anchor, n)) = floats else {
                 return at
                     .iter()
-                    .map(|(i, j)| self.offset_at(chart, f, i, j, m).map(|u| [0, 1, 2].map(|a| self.rho * u[a] - base[a])))
+                    .map(|(i, j)| {
+                        self.offset_at(chart, f, i, j, m).map(|u| [0, 1, 2].map(|a| self.rho * u[a] - base[a]))
+                    })
                     .collect();
             };
             let uv: Vec<(f64, f64)> = at.iter().map(|(i, j)| (quotient(i, m), quotient(j, m))).collect();
@@ -133,7 +140,10 @@ impl World {
                 let (us, vs): (Vec<f64>, Vec<f64>) = new.iter().copied().unzip();
                 let points = smooth_points(chart, &vec![f as i64; new.len()], &us, &vs)?;
                 for ((u, v), p) in new.iter().zip(points) {
-                    kept.insert((u.to_bits(), v.to_bits()), [0, 1, 2].map(|a| self.rho * n * (p[a] - anchor[a]) - base[a]));
+                    kept.insert(
+                        (u.to_bits(), v.to_bits()),
+                        [0, 1, 2].map(|a| self.rho * n * (p[a] - anchor[a]) - base[a]),
+                    );
                 }
             }
             Ok(uv.iter().map(|(u, v)| kept[&(u.to_bits(), v.to_bits())]).collect())
@@ -160,7 +170,9 @@ impl World {
             // levels down on a smooth map (the user's maps, 6 and 7 December 2026: no floor between the design's
             // lines there, and nothing for a click or a step of flight to meet).
             let swell = if smooth { across } else { 0.0 };
-            if (0..3).any(|a| corners.iter().all(|c| c[a] > reach + swell) || corners.iter().all(|c| c[a] < -reach - swell)) {
+            if (0..3)
+                .any(|a| corners.iter().all(|c| c[a] > reach + swell) || corners.iter().all(|c| c[a] < -reach - swell))
+            {
                 continue;
             }
             // Its cells on the next lattice, k times finer: corner + a e1 + b e2 from the corner k times over
@@ -197,7 +209,9 @@ impl World {
                         let off = (0..3)
                             .map(|x| {
                                 let flat = if sides == 3 {
-                                    corners[0][x] + s * (corners[1][x] - corners[0][x]) + t * (corners[2][x] - corners[0][x])
+                                    corners[0][x]
+                                        + s * (corners[1][x] - corners[0][x])
+                                        + t * (corners[2][x] - corners[0][x])
                                 } else if a == b {
                                     corners[0][x] + s * (corners[2][x] - corners[0][x])
                                 } else {

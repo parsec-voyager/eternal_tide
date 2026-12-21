@@ -183,7 +183,9 @@ pub fn piece_axes(stands: &Stands, meet: f64, top: f64) -> Result<(V3, f64, [V3;
         let z = normals[0];
         let x = perpendicular(gaps[0], z);
         return Ok(match stands.stretch {
-            Some(stretch) if stretch != 1.0 => (add(p, scale(z, (1.0 - stretch) * top * size)), size, [x, cross(z, x), scale(z, stretch)]),
+            Some(stretch) if stretch != 1.0 => {
+                (add(p, scale(z, (1.0 - stretch) * top * size)), size, [x, cross(z, x), scale(z, stretch)])
+            }
             _ => (p, size, [x, cross(z, x), z]),
         });
     }
@@ -320,7 +322,12 @@ fn cut_to_window<N: Number>(mut polygon: Vec<[N; 3]>, half: &N) -> Result<Vec<[N
 /// (the camera's place less its float, so the corners from it are as good as floats get); only a face reaching far
 /// past it cut in the numbers themselves. The corners are scaled to map units before they're floats: a giant
 /// piece's own units can be far past a float's range, the window's corners never.
-pub(crate) fn window_faces<N: Number>(kind: &Kind, u: &[N; 3], half: &N, size: &N) -> Result<Vec<(Vec<V3>, i64)>, BadPiece> {
+pub(crate) fn window_faces<N: Number>(
+    kind: &Kind,
+    u: &[N; 3],
+    half: &N,
+    size: &N,
+) -> Result<Vec<(Vec<V3>, i64)>, BadPiece> {
     let u_float = [u[0].float(), u[1].float(), u[2].float()];
     let half_float = half.float();
     let size_float = size.float();
@@ -371,7 +378,12 @@ pub(crate) fn window_faces<N: Number>(kind: &Kind, u: &[N; 3], half: &N, size: &
         }
         let cut = cut_to_window(exact, half)?;
         if cut.len() >= 3 {
-            out.push((cut.iter().map(|p| [p[0].times(size).float(), p[1].times(size).float(), p[2].times(size).float()]).collect(), index));
+            out.push((
+                cut.iter()
+                    .map(|p| [p[0].times(size).float(), p[1].times(size).float(), p[2].times(size).float()])
+                    .collect(),
+                index,
+            ));
         }
     }
     Ok(out)
@@ -396,7 +408,11 @@ fn split(polygon: &[V3], axis: usize, sign: f64, side: f64) -> (Vec<V3>, Vec<V3>
             within.push(crossing);
             past.push(crossing);
         }
-        if corner_in { within.push(corner) } else { past.push(corner) }
+        if corner_in {
+            within.push(corner)
+        } else {
+            past.push(corner)
+        }
         previous = corner;
         previous_in = corner_in;
     }
@@ -474,7 +490,17 @@ pub fn piece_bend(shape: &Shape, stands: &Stands, frame: &[[f64; 3]; 3], size: f
     if shape.bend.is_none() || stands.kind != 1 || stands.points.len() < 2 || stands.normals.len() < 2 {
         return 0.0;
     }
-    let rows = [frame[0][0], frame[0][1], frame[0][2], frame[1][0], frame[1][1], frame[1][2], frame[2][0], frame[2][1], frame[2][2]];
+    let rows = [
+        frame[0][0],
+        frame[0][1],
+        frame[0][2],
+        frame[1][0],
+        frame[1][1],
+        frame[1][2],
+        frame[2][0],
+        frame[2][1],
+        frame[2][2],
+    ];
     crate::layout::edge_bend(stands.points[0], stands.points[1], stands.normals[0], stands.normals[1], &rows, size)
 }
 
@@ -526,7 +552,8 @@ pub fn giant_piece(shape: &Shape, stands: &Stands, camera: &Camera, window: f64)
             let relative = sub(*relative, place);
             let size_map = size * unit;
             let back = inverse::<f64>(&frame);
-            let u = [0, 1, 2].map(|c| (0.0 + back[c][0] * relative[0] + back[c][1] * relative[1] + back[c][2] * relative[2]) / size);
+            let u = [0, 1, 2]
+                .map(|c| (0.0 + back[c][0] * relative[0] + back[c][1] * relative[1] + back[c][2] * relative[2]) / size);
             (u, window_faces::<f64>(kind, &u, &(window / size_map), &size_map)?, size_map)
         }
         Camera::Exact { relative, unit, rho, n } => {
@@ -545,7 +572,13 @@ pub fn giant_piece(shape: &Shape, stands: &Stands, camera: &Camera, window: f64)
             let rows: [[RBig; 3]; 3] = rows.try_into().map_err(|_| BadPiece("a frame that isn't three rows".into()))?;
             let back = inverse::<RBig>(&rows);
             let exact_size = RBig::of(size)?;
-            let u = [0, 1, 2].map(|c| back[c][0].times(&from[0]).plus(&back[c][1].times(&from[1])).plus(&back[c][2].times(&from[2])).over(&exact_size));
+            let u = [0, 1, 2].map(|c| {
+                back[c][0]
+                    .times(&from[0])
+                    .plus(&back[c][1].times(&from[1]))
+                    .plus(&back[c][2].times(&from[2]))
+                    .over(&exact_size)
+            });
             let half = RBig::of(window)?.over(&size_map);
             let faces = window_faces::<RBig>(kind, &u, &half, &size_map)?;
             ([u[0].float(), u[1].float(), u[2].float()], faces, size_map.float())
@@ -565,7 +598,15 @@ pub fn giant_piece(shape: &Shape, stands: &Stands, camera: &Camera, window: f64)
     // Each face from the piece's axes to the map's
     let faces = faces
         .into_iter()
-        .map(|(corners, index)| (corners.iter().map(|p| [0, 1, 2].map(|i| p[0] * frame[i][0] + p[1] * frame[i][1] + p[2] * frame[i][2])).collect(), index))
+        .map(|(corners, index)| {
+            (
+                corners
+                    .iter()
+                    .map(|p| [0, 1, 2].map(|i| p[0] * frame[i][0] + p[1] * frame[i][1] + p[2] * frame[i][2]))
+                    .collect(),
+                index,
+            )
+        })
         .collect();
     Ok(Some(Built { frame, size: size_map, u: u_float, distance: distance * size_map, faces }))
 }
@@ -603,7 +644,10 @@ pub struct Faces {
 /// [`giant_piece`] of every piece given, their faces in a row.
 pub fn giant_pieces(shape: &Shape, given: &Given, cameras: &Cameras, window: f64) -> Result<Faces, BadPiece> {
     let count = given.kind.len();
-    let fits = given.counts.len() == count && given.stretch.len() == count && given.scales.len() == 2 * count && given.points.len() == given.normals.len();
+    let fits = given.counts.len() == count
+        && given.stretch.len() == count
+        && given.scales.len() == 2 * count
+        && given.points.len() == given.normals.len();
     let cameras_fit = match cameras {
         Cameras::Float { relative, .. } => relative.len() == 3 * count,
         Cameras::Exact { relative, .. } => relative.len() == count,
@@ -617,7 +661,8 @@ pub fn giant_pieces(shape: &Shape, given: &Given, cameras: &Cameras, window: f64
     let mut out = Faces::default();
     let mut start = 0;
     for row in 0..count {
-        let on = usize::try_from(given.counts[row]).map_err(|_| BadPiece("a piece on fewer points than none".into()))?;
+        let on =
+            usize::try_from(given.counts[row]).map_err(|_| BadPiece("a piece on fewer points than none".into()))?;
         if start + on > points.len() || !(0..=1).contains(&given.kind[row]) {
             return bad("a piece on points there aren't, or of a kind there isn't");
         }
@@ -633,11 +678,19 @@ pub fn giant_pieces(shape: &Shape, given: &Given, cameras: &Cameras, window: f64
         let made;
         let camera = match cameras {
             Cameras::Float { relative, scale } => {
-                made = Camera::Float { relative: [relative[3 * row], relative[3 * row + 1], relative[3 * row + 2]], scale: *scale };
+                made = Camera::Float {
+                    relative: [relative[3 * row], relative[3 * row + 1], relative[3 * row + 2]],
+                    scale: *scale,
+                };
                 &made
             }
             Cameras::Exact { relative, unit, rho, n } => {
-                made = Camera::Exact { relative: relative[row].clone(), unit: (*unit).clone(), rho: *rho, n: (*n).clone() };
+                made = Camera::Exact {
+                    relative: relative[row].clone(),
+                    unit: (*unit).clone(),
+                    rho: *rho,
+                    n: (*n).clone(),
+                };
                 &made
             }
             Cameras::Each(each) => &each[row],
@@ -665,10 +718,12 @@ pub fn split_shells(corners: &[f64], sizes: &[i64], fine: f64, window: f64) -> R
     if sizes.iter().any(|&n| n < 0) || corners.len() as i64 != 3 * total {
         return bad("faces whose corners and sizes don't fit each other");
     }
-    let (mut out, mut out_sizes, mut of) = (Vec::with_capacity(corners.len()), Vec::with_capacity(sizes.len()), Vec::with_capacity(sizes.len()));
+    let (mut out, mut out_sizes, mut of) =
+        (Vec::with_capacity(corners.len()), Vec::with_capacity(sizes.len()), Vec::with_capacity(sizes.len()));
     let (mut start, mut parts) = (0, Vec::new());
     for (face, &n) in sizes.iter().enumerate() {
-        let polygon: Vec<V3> = corners[3 * start..3 * (start + n as usize)].chunks_exact(3).map(|p| [p[0], p[1], p[2]]).collect();
+        let polygon: Vec<V3> =
+            corners[3 * start..3 * (start + n as usize)].chunks_exact(3).map(|p| [p[0], p[1], p[2]]).collect();
         start += n as usize;
         shells(polygon, fine, window, &mut parts);
         for part in parts.drain(..) {
@@ -687,11 +742,18 @@ mod tests {
     /// A unit cube post on a vertex: its four sides and its two caps as squares.
     fn post() -> Shape {
         let square = |z: f64| vec![[-0.5, -0.5, z], [0.5, -0.5, z], [0.5, 0.5, z], [-0.5, 0.5, z]];
-        let side = |a: [f64; 2], b: [f64; 2]| vec![[a[0], a[1], 0.0], [b[0], b[1], 0.0], [b[0], b[1], 1.0], [a[0], a[1], 1.0]];
+        let side =
+            |a: [f64; 2], b: [f64; 2]| vec![[a[0], a[1], 0.0], [b[0], b[1], 0.0], [b[0], b[1], 1.0], [a[0], a[1], 1.0]];
         let c = [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]];
-        let faces = vec![side(c[0], c[1]), side(c[1], c[2]), side(c[2], c[3]), side(c[3], c[0]), square(0.0), square(1.0)];
+        let faces =
+            vec![side(c[0], c[1]), side(c[1], c[2]), side(c[2], c[3]), side(c[3], c[0]), square(0.0), square(1.0)];
         let prism = Prism { a: 0, b: 1, k: 2, polygon: c.to_vec(), low: 0.0, high: 1.0 };
-        Shape { kinds: [Kind { index: vec![7; faces.len()], faces, prisms: vec![prism] }, Kind::default()], meet: 0.0, top: 1.0, bend: None }
+        Shape {
+            kinds: [Kind { index: vec![7; faces.len()], faces, prisms: vec![prism] }, Kind::default()],
+            meet: 0.0,
+            top: 1.0,
+            bend: None,
+        }
     }
 
     /// A beam's giant piece bent as the instanced one is (Shape::bend): over a floor that bows like a bowl between
@@ -712,7 +774,8 @@ mod tests {
         let beam = Kind { index: vec![3; faces.len()], faces, prisms: Vec::new() };
         let mut shape = Shape { kinds: [Kind::default(), beam], meet: 0.0, top: 1.0, bend: Some(Bend::Curve) };
         let lean = 0.3f64;
-        let (points, normals) = ([[0.0; 3], [8.0, 0.0, 0.0]], [[lean.sin(), 0.0, lean.cos()], [-lean.sin(), 0.0, lean.cos()]]);
+        let (points, normals) =
+            ([[0.0; 3], [8.0, 0.0, 0.0]], [[lean.sin(), 0.0, lean.cos()], [-lean.sin(), 0.0, lean.cos()]]);
         let stands = Stands { kind: 1, points: &points, normals: &normals, stretch: None, scales: Some([0.25, 0.25]) };
         let camera = Camera::Float { relative: [4.0, 0.0, 3.0], scale: 10.0 };
         let bent_piece = giant_piece(&shape, &stands, &camera, 1000.0).unwrap().unwrap();
@@ -727,7 +790,9 @@ mod tests {
         // Each corner back in the piece's own units (from the camera there), unbent, is a corner of the straight box
         let back = inverse::<f64>(&bent_piece.frame);
         let local = |p: &V3| -> V3 {
-            [0, 1, 2].map(|c| (back[c][0] * p[0] + back[c][1] * p[1] + back[c][2] * p[2]) / bent_piece.size + bent_piece.u[c])
+            [0, 1, 2].map(|c| {
+                (back[c][0] * p[0] + back[c][1] * p[1] + back[c][2] * p[2]) / bent_piece.size + bent_piece.u[c]
+            })
         };
         let (mut middle, mut ends) = (0, 0);
         for (corners, index) in &bent_piece.faces {
@@ -735,7 +800,10 @@ mod tests {
             for p in corners {
                 let q = unbent(local(p), bend, Bend::Curve);
                 assert!([0.0, 0.5, 1.0].iter().any(|x| (q[0] - x).abs() < 1e-12), "a corner at x {}", q[0]);
-                assert!((q[1].abs() - y).abs() < 1e-12 && [0.0, z].iter().any(|h| (q[2] - h).abs() < 1e-12), "a corner off the box: {q:?}");
+                assert!(
+                    (q[1].abs() - y).abs() < 1e-12 && [0.0, z].iter().any(|h| (q[2] - h).abs() < 1e-12),
+                    "a corner off the box: {q:?}"
+                );
                 middle += usize::from((q[0] - 0.5).abs() < 1e-12);
                 ends += usize::from((q[0] - 0.5).abs() > 0.4);
             }
@@ -755,16 +823,27 @@ mod tests {
         // units along x from it, 1 up, a level unit 10 map units: 10 from its side, in the middle of its height
         let (points, normals) = ([[0.0, 0.0, 0.0], [2.0, 0.0, 0.0], [0.0, 2.0, 0.0]], [[0.0, 0.0, 1.0]; 3]);
         let shape = post();
-        let float = giant_piece(&shape, &stands(&points, &normals), &Camera::Float { relative: [2.0, 0.0, 1.0], scale: 10.0 }, 1000.0).unwrap().unwrap();
+        let float = giant_piece(
+            &shape,
+            &stands(&points, &normals),
+            &Camera::Float { relative: [2.0, 0.0, 1.0], scale: 10.0 },
+            1000.0,
+        )
+        .unwrap()
+        .unwrap();
         assert_eq!((float.size, float.u, float.distance), (20.0, [1.0, 0.0, 0.5], 10.0));
         assert_eq!(float.faces.len(), 6);
         // Its side toward the camera: at x = -10 from it, 20 across and 20 high, half below the camera
         let (toward, index) = &float.faces[1];
         assert_eq!(*index, 7);
-        assert_eq!(toward, &vec![[-10.0, -10.0, -10.0], [-10.0, 10.0, -10.0], [-10.0, 10.0, 10.0], [-10.0, -10.0, 10.0]]);
+        assert_eq!(
+            toward,
+            &vec![[-10.0, -10.0, -10.0], [-10.0, 10.0, -10.0], [-10.0, 10.0, 10.0], [-10.0, -10.0, 10.0]]
+        );
         // The same exactly: a level unit a tenth of the mesh's, the mesh's a hundred map units (rho n)
         let tenth = |x: i64| RBig::from(IBig::from(x)) / RBig::from(IBig::from(10));
-        let exact = Camera::Exact { relative: [tenth(2), tenth(0), tenth(1)], unit: tenth(1), rho: 1.0, n: IBig::from(100) };
+        let exact =
+            Camera::Exact { relative: [tenth(2), tenth(0), tenth(1)], unit: tenth(1), rho: 1.0, n: IBig::from(100) };
         let exact = giant_piece(&shape, &stands(&points, &normals), &exact, 1000.0).unwrap().unwrap();
         assert_eq!((exact.size, exact.u, exact.distance), (20.0, [1.0, 0.0, 0.5], 10.0));
         assert_eq!(exact.faces[1].0, float.faces[1].0);
@@ -774,13 +853,29 @@ mod tests {
     fn a_window_cuts_the_faces_it_crosses_and_drops_the_rest() {
         let (points, normals) = ([[0.0, 0.0, 0.0], [2.0, 0.0, 0.0], [0.0, 2.0, 0.0]], [[0.0, 0.0, 1.0]; 3]);
         // A window of 12 map units' half side: the near side is cut to 12 up and down, the far side is out of it
-        let built = giant_piece(&post(), &stands(&points, &normals), &Camera::Float { relative: [2.0, 0.0, 1.0], scale: 10.0 }, 12.0).unwrap().unwrap();
+        let built = giant_piece(
+            &post(),
+            &stands(&points, &normals),
+            &Camera::Float { relative: [2.0, 0.0, 1.0], scale: 10.0 },
+            12.0,
+        )
+        .unwrap()
+        .unwrap();
         let near = built.faces.iter().find(|(corners, _)| corners.iter().all(|p| p[0] == -10.0)).unwrap();
         assert!(near.0.iter().all(|p| p[1].abs() <= 10.0 && p[2].abs() <= 10.0));
         assert!(built.faces.iter().all(|(corners, _)| corners.iter().all(|p| p.iter().all(|x| x.abs() <= 12.0))));
         assert!(!built.faces.iter().any(|(corners, _)| corners.iter().all(|p| p[0] == -30.0)));
         // Nothing in reach: no piece
-        assert!(giant_piece(&post(), &stands(&points, &normals), &Camera::Float { relative: [2.0, 0.0, 1.0], scale: 10.0 }, 5.0).unwrap().is_none());
+        assert!(
+            giant_piece(
+                &post(),
+                &stands(&points, &normals),
+                &Camera::Float { relative: [2.0, 0.0, 1.0], scale: 10.0 },
+                5.0
+            )
+            .unwrap()
+            .is_none()
+        );
     }
 
     fn area(polygon: &[V3]) -> f64 {
@@ -795,9 +890,24 @@ mod tests {
     fn shells_split_a_face_without_losing_any_of_it() {
         let (points, normals) = ([[0.0, 0.0, 0.0], [2.0, 0.0, 0.0], [0.0, 2.0, 0.0]], [[0.0, 0.0, 1.0]; 3]);
         // The batch: one post's faces in a row
-        let given = Given { kind: &[0], counts: &[3], points: &[0.0, 0.0, 0.0, 2.0, 0.0, 0.0, 0.0, 2.0, 0.0], normals: &[0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0], stretch: &[f64::NAN], scales: &[0.0, 0.0] };
-        let whole = giant_pieces(&post(), &given, &Cameras::Float { relative: &[2.0, 0.0, 1.0], scale: 10.0 }, 1000.0).unwrap();
-        let one = giant_piece(&post(), &stands(&points, &normals), &Camera::Float { relative: [2.0, 0.0, 1.0], scale: 10.0 }, 1000.0).unwrap().unwrap();
+        let given = Given {
+            kind: &[0],
+            counts: &[3],
+            points: &[0.0, 0.0, 0.0, 2.0, 0.0, 0.0, 0.0, 2.0, 0.0],
+            normals: &[0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0],
+            stretch: &[f64::NAN],
+            scales: &[0.0, 0.0],
+        };
+        let whole =
+            giant_pieces(&post(), &given, &Cameras::Float { relative: &[2.0, 0.0, 1.0], scale: 10.0 }, 1000.0).unwrap();
+        let one = giant_piece(
+            &post(),
+            &stands(&points, &normals),
+            &Camera::Float { relative: [2.0, 0.0, 1.0], scale: 10.0 },
+            1000.0,
+        )
+        .unwrap()
+        .unwrap();
         assert_eq!(whole.sizes.len(), one.faces.len());
         assert!(whole.index.iter().all(|&i| i == 7) && whole.row.iter().all(|&r| r == 0));
         // Cubes of 2.5, 10 and 40: the side toward the camera (10 from it, reaching 10 up, down and to each side)
@@ -806,16 +916,23 @@ mod tests {
         assert!(sizes.len() > whole.sizes.len() && of.len() == sizes.len());
         let faces = |corners: &[f64], sizes: &[i64]| -> Vec<Vec<V3>> {
             let mut start = 0;
-            sizes.iter().map(|&n| {
-                let face = corners[3 * start..3 * (start + n as usize)].chunks_exact(3).map(|p| [p[0], p[1], p[2]]).collect();
-                start += n as usize;
-                face
-            }).collect()
+            sizes
+                .iter()
+                .map(|&n| {
+                    let face = corners[3 * start..3 * (start + n as usize)]
+                        .chunks_exact(3)
+                        .map(|p| [p[0], p[1], p[2]])
+                        .collect();
+                    start += n as usize;
+                    face
+                })
+                .collect()
         };
         let (before, after) = (faces(&whole.corners, &whole.sizes), faces(&corners, &sizes));
         // No area lost, face by face
         for (face, polygon) in before.iter().enumerate() {
-            let parts: f64 = after.iter().zip(&of).filter(|&(_, &o)| o == face as i64).map(|(part, _)| area(part)).sum();
+            let parts: f64 =
+                after.iter().zip(&of).filter(|&(_, &o)| o == face as i64).map(|(part, _)| area(part)).sum();
             assert!((parts - area(polygon)).abs() < 1e-9 * area(polygon));
         }
         // Every part within one cube and outside the one inside it

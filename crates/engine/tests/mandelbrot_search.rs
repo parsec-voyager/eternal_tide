@@ -13,7 +13,8 @@ use eternal_return_engine::mandelbrot::{
 use serde_json::Value;
 
 fn vectors() -> Value {
-    let text = std::fs::read_to_string(common::vectors("mandelbrot_search.json")).expect("vectors/engine/mandelbrot_search.json");
+    let text = std::fs::read_to_string(common::vectors("mandelbrot_search.json"))
+        .expect("vectors/engine/mandelbrot_search.json");
     serde_json::from_str(&text).unwrap()
 }
 
@@ -58,7 +59,11 @@ fn checksum(values: &[[f64; 2]]) -> String {
 /// An orbit held as the recorder holds it (its length, whether it escaped, the sum of its bits, and a search's its first
 /// values) against the engine's
 fn check_orbit(orbit: &Orbit, record: &Value, what: &str) {
-    assert_eq!((orbit.values.len(), orbit.escaped), (whole(&record["length"]), record["escaped"].as_bool().unwrap()), "{what}");
+    assert_eq!(
+        (orbit.values.len(), orbit.escaped),
+        (whole(&record["length"]), record["escaped"].as_bool().unwrap()),
+        "{what}"
+    );
     for (i, z) in record["first"].as_array().into_iter().flatten().enumerate() {
         assert!(same(orbit.values[i], pair(z)), "{what}: value {i}, {:?} for {:?}", orbit.values[i], pair(z));
     }
@@ -103,7 +108,12 @@ fn searches_find_what_the_add_on_finds() {
         let reference = orbit(&case["orbit"]);
         let mut search = Search::new(pair(&case["center"]), float(&case["radius"]), whole(&case["iterations"]));
         for (i, offset) in case["offsets"].as_array().unwrap().iter().enumerate() {
-            assert!(same(search.offsets[i], pair(offset)), "case {n}: candidate {i} at {:?}, not {:?}", search.offsets[i], pair(offset));
+            assert!(
+                same(search.offsets[i], pair(offset)),
+                "case {n}: candidate {i} at {:?}, not {:?}",
+                search.offsets[i],
+                pair(offset)
+            );
         }
         let steps = case["steps"].as_array().unwrap();
         for (frame, want) in steps.iter().enumerate() {
@@ -112,12 +122,18 @@ fn searches_find_what_the_add_on_finds() {
                 let state = &case["state"];
                 for i in 0..SEARCH_CANDIDATES {
                     assert!(same(search.d[i], pair(&state["d"][i])), "case {n}: candidate {i}'s offset after a frame");
-                    assert_eq!((search.m[i], search.alive[i]), (whole(&state["m"][i]), state["alive"][i].as_bool().unwrap()), "case {n}: candidate {i}");
+                    assert_eq!(
+                        (search.m[i], search.alive[i]),
+                        (whole(&state["m"][i]), state["alive"][i].as_bool().unwrap()),
+                        "case {n}: candidate {i}"
+                    );
                 }
             }
             match (found, want.is_null()) {
                 (None, true) => {}
-                (Some(found), false) => assert!(same(found, pair(want)), "case {n}: found {found:?}, not {:?}", pair(want)),
+                (Some(found), false) => {
+                    assert!(same(found, pair(want)), "case {n}: found {found:?}, not {:?}", pair(want))
+                }
                 _ => panic!("case {n}, frame {frame}: found {found:?}, the add-on {want}"),
             }
         }
@@ -176,7 +192,11 @@ fn a_flight_does_what_the_add_on_did() {
             assert_eq!(whole(&event["frame"]), f);
             if state == 'F' {
                 let job = references.job.as_ref().expect("the next orbit");
-                assert_eq!((&job.c, job.limit), (&fixed(&event["job"]), whole(&event["limit"])), "frame {f}: the candidate found");
+                assert_eq!(
+                    (&job.c, job.limit),
+                    (&fixed(&event["job"]), whole(&event["limit"])),
+                    "frame {f}: the candidate found"
+                );
             } else {
                 let reference = references.reference.as_ref().expect("a reference");
                 assert_eq!(reference.c, fixed(&event["c"]), "frame {f}: the reference");

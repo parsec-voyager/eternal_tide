@@ -60,7 +60,12 @@ impl Known<'_> {
         if let Some(found) = self.points.get(key) {
             return Ok(found.clone());
         }
-        let (f, i, j) = self.mesh.params(key, self.m).into_iter().next().ok_or_else(|| Stop::Bad(format!("a key on no face: {key:?}")))?;
+        let (f, i, j) = self
+            .mesh
+            .params(key, self.m)
+            .into_iter()
+            .next()
+            .ok_or_else(|| Stop::Bad(format!("a key on no face: {key:?}")))?;
         let found = World::point_rational(self.chart, f, &i, &j, self.m)?;
         self.points.insert(key.clone(), found.clone());
         Ok(found)
@@ -81,7 +86,8 @@ impl Known<'_> {
         let first = *faces.first().ok_or_else(|| Stop::Bad(format!("a key on no face: {key:?}")))?;
         // (Not "<=": a NaN length takes the first face's)
         #[allow(clippy::neg_cmp_op_on_partial_ord)]
-        let mean = if !(length > NORMALS_CANCEL * faces.len() as f64) { first } else { [x / length, y / length, z / length] };
+        let mean =
+            if !(length > NORMALS_CANCEL * faces.len() as f64) { first } else { [x / length, y / length, z / length] };
         Ok((mean, faces))
     }
 
@@ -169,7 +175,8 @@ pub fn giant_level(mesh: &Mesh, chart: &Chart, world: &World, shape: &Shape, ask
     let count = asked.pieces.len();
     let (mut kind, mut counts) = (Vec::with_capacity(count), Vec::with_capacity(count));
     let (mut points, mut piece_normals) = (Vec::new(), Vec::new());
-    let (mut stretch, mut scales, mut relative) = (Vec::with_capacity(count), Vec::with_capacity(2 * count), Vec::with_capacity(count));
+    let (mut stretch, mut scales, mut relative) =
+        (Vec::with_capacity(count), Vec::with_capacity(2 * count), Vec::with_capacity(count));
     for (piece_kind, piece) in asked.pieces {
         let first = known.point(&piece[0])?;
         let mut offsets = Vec::with_capacity(piece.len());
@@ -217,7 +224,14 @@ pub fn giant_level(mesh: &Mesh, chart: &Chart, world: &World, shape: &Shape, ask
             n: world.n.clone(),
         }));
     }
-    let given = Given { kind: &kind, counts: &counts, points: &points, normals: &piece_normals, stretch: &stretch, scales: &scales };
+    let given = Given {
+        kind: &kind,
+        counts: &counts,
+        points: &points,
+        normals: &piece_normals,
+        stretch: &stretch,
+        scales: &scales,
+    };
     pieces::giant_pieces(shape, &given, &Cameras::Each(&relative), asked.window).map_err(|error| Stop::Bad(error.0))
 }
 
@@ -254,9 +268,18 @@ pub struct RingAsked<'a> {
 /// worked out once), their differences from the piece's first in the level's own units, rounded once, and the
 /// camera's exact offset from that first corner with sqrt 5 to `bits` bits; then the pieces. In Python, Fractions a
 /// corner at a time.
-pub fn ring_level(rule: &Rule, frames: &Frames, chart: &Chart, shape: &Shape, asked: &RingAsked) -> Result<Faces, Stop> {
+pub fn ring_level(
+    rule: &Rule,
+    frames: &Frames,
+    chart: &Chart,
+    shape: &Shape,
+    asked: &RingAsked,
+) -> Result<Faces, Stop> {
     let total: i64 = asked.counts.iter().sum();
-    if asked.counts.len() != asked.kind.len() || asked.counts.iter().any(|&c| c < 1) || total as usize != asked.corners.len() {
+    if asked.counts.len() != asked.kind.len()
+        || asked.counts.iter().any(|&c| c < 1)
+        || total as usize != asked.corners.len()
+    {
         return Err(Stop::Bad(format!("{} corners for counts adding up to {total}", asked.corners.len())));
     }
     let (grow, shrink) = (rule.q_grow(asked.d), rule.q_grow(-asked.d));
@@ -290,11 +313,26 @@ pub fn ring_level(rule: &Rule, frames: &Frames, chart: &Chart, shape: &Shape, as
             let p = point(f, rel)?;
             points.extend((0..3).map(|k| p[k].sub(&first[k]).mul(&grow).float()));
         }
-        let past = usize::try_from(first.iter().map(|c| bits_of(&c.b).saturating_sub(flat)).max().unwrap_or(0)).unwrap_or(0);
-        relative.push([0, 1, 2].map(|k| Q5::new(&asked.camera[k] - &first[k].a, -first[k].b.clone()).fraction(asked.bits + past)));
+        let past =
+            usize::try_from(first.iter().map(|c| bits_of(&c.b).saturating_sub(flat)).max().unwrap_or(0)).unwrap_or(0);
+        relative.push(
+            [0, 1, 2].map(|k| Q5::new(&asked.camera[k] - &first[k].a, -first[k].b.clone()).fraction(asked.bits + past)),
+        );
     }
-    let given = Given { kind: asked.kind, counts: asked.counts, points: &points, normals: asked.normals, stretch: asked.stretch, scales: asked.scales };
+    let given = Given {
+        kind: asked.kind,
+        counts: asked.counts,
+        points: &points,
+        normals: asked.normals,
+        stretch: asked.stretch,
+        scales: asked.scales,
+    };
     let unit = shrink.fraction(asked.bits);
-    pieces::giant_pieces(shape, &given, &Cameras::Exact { relative: &relative, unit: &unit, rho: asked.rho, n: asked.n }, asked.window)
-        .map_err(|error| Stop::Bad(error.0))
+    pieces::giant_pieces(
+        shape,
+        &given,
+        &Cameras::Exact { relative: &relative, unit: &unit, rho: asked.rho, n: asked.n },
+        asked.window,
+    )
+    .map_err(|error| Stop::Bad(error.0))
 }

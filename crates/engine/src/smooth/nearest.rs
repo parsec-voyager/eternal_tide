@@ -14,14 +14,23 @@ fn sides_in_steps(kind: Kind, i: &IBig, j: &IBig, n: &IBig) -> (Vec<Side>, [f64;
         Kind::Quad => {
             let (hi_u, hi_v) = (int_float(&(n - i)), int_float(&(n - j)));
             (
-                vec![([0.0, lo_v], [1.0, 0.0], lo_u, hi_u), ([hi_u, 0.0], [0.0, 1.0], lo_v, hi_v), ([0.0, hi_v], [1.0, 0.0], lo_u, hi_u), ([lo_u, 0.0], [0.0, 1.0], lo_v, hi_v)],
+                vec![
+                    ([0.0, lo_v], [1.0, 0.0], lo_u, hi_u),
+                    ([hi_u, 0.0], [0.0, 1.0], lo_v, hi_v),
+                    ([0.0, hi_v], [1.0, 0.0], lo_u, hi_u),
+                    ([lo_u, 0.0], [0.0, 1.0], lo_v, hi_v),
+                ],
                 [lo_u, hi_u, lo_v, hi_v],
             )
         }
         Kind::Triangle => {
             let room = int_float(&(n - i - j));
             (
-                vec![([0.0, lo_v], [1.0, 0.0], lo_u, room - lo_v), ([0.0, room], [1.0, -1.0], lo_u, room - lo_v), ([lo_u, 0.0], [0.0, 1.0], lo_v, room - lo_u)],
+                vec![
+                    ([0.0, lo_v], [1.0, 0.0], lo_u, room - lo_v),
+                    ([0.0, room], [1.0, -1.0], lo_u, room - lo_v),
+                    ([lo_u, 0.0], [0.0, 1.0], lo_v, room - lo_u),
+                ],
                 [lo_u, room, lo_v, room],
             )
         }
@@ -46,16 +55,29 @@ fn clip_steps(kind: Kind, d: [f64; 2], limits: [f64; 4]) -> [f64; 2] {
 /// Which sides offsets d (steps) is past, the furthest first. With a gradient (the step's derivatives of half the
 /// distance squared to the target: the target nearer across a side if they point out), the sides d sits on with the
 /// surface still nearer across them; without, by d alone (ju, jv: units a step).
-fn past_sides_of(kind: Kind, d: [f64; 2], limits: [f64; 4], gradient: Option<[f64; 2]>, units: [f64; 2], slack: f64) -> Vec<usize> {
+fn past_sides_of(
+    kind: Kind,
+    d: [f64; 2],
+    limits: [f64; 4],
+    gradient: Option<[f64; 2]>,
+    units: [f64; 2],
+    slack: f64,
+) -> Vec<usize> {
     let [lo_u, hi_u, lo_v, hi_v] = limits;
     let mut past: Vec<(usize, f64)> = Vec::new();
     match (kind, gradient) {
         (Kind::Quad, None) => {
-            let values = [(lo_v - d[1]) * units[1], (d[0] - hi_u) * units[0], (d[1] - hi_v) * units[1], (lo_u - d[0]) * units[0]];
+            let values = [
+                (lo_v - d[1]) * units[1],
+                (d[0] - hi_u) * units[0],
+                (d[1] - hi_v) * units[1],
+                (lo_u - d[0]) * units[0],
+            ];
             past.extend(values.iter().enumerate().filter(|(_, x)| **x > 0.0).map(|(s, x)| (s, *x)));
         }
         (Kind::Triangle, None) => {
-            let values = [(lo_v - d[1]) * units[1], (d[0] + d[1] - hi_u) * units[0].min(units[1]), (lo_u - d[0]) * units[0]];
+            let values =
+                [(lo_v - d[1]) * units[1], (d[0] + d[1] - hi_u) * units[0].min(units[1]), (lo_u - d[0]) * units[0]];
             past.extend(values.iter().enumerate().filter(|(_, x)| **x > 0.0).map(|(s, x)| (s, *x)));
         }
         (Kind::Quad, Some([gu, gv])) => {
@@ -107,7 +129,9 @@ impl Smooth {
             return Ok(Some(leaf));
         }
         let (mu, mv) = self.kinds[face].middle();
-        let inward = |x: &RBig, m: f64| -> Result<RBig, Stop> { Ok(if *x < of_float(m)? { x + h / whole(2) } else { x - h / whole(2) }) };
+        let inward = |x: &RBig, m: f64| -> Result<RBig, Stop> {
+            Ok(if *x < of_float(m)? { x + h / whole(2) } else { x - h / whole(2) })
+        };
         Ok(self.exact_at(face, &inward(u, mu)?, &inward(v, mv)?)?.0)
     }
 
@@ -182,7 +206,11 @@ impl Smooth {
             };
             let ((ou, ov), turn) = kind.children()[c];
             let turn = IBig::from(turn as i64);
-            (a_s, a_t, b) = (&turn * ((&a_s << 1) - IBig::from(ou as i64) * n), &turn * ((&a_t << 1) - IBig::from(ov as i64) * n), &turn * (&b << 1));
+            (a_s, a_t, b) = (
+                &turn * ((&a_s << 1) - IBig::from(ou as i64) * n),
+                &turn * ((&a_t << 1) - IBig::from(ov as i64) * n),
+                &turn * (&b << 1),
+            );
             path.push(c as u8);
         };
         let key = leaf.as_ref().map(|_| path.clone());
@@ -225,7 +253,11 @@ impl Smooth {
             return bad("a face the chart hasn't, or a level of no cells");
         }
         let (kind, order) = (self.kinds[face], self.order);
-        let (u, v, h) = (RBig::from(i.clone()) / RBig::from(n.clone()), RBig::from(j.clone()) / RBig::from(n.clone()), RBig::ONE / RBig::from(n.clone()));
+        let (u, v, h) = (
+            RBig::from(i.clone()) / RBig::from(n.clone()),
+            RBig::from(j.clone()) / RBig::from(n.clone()),
+            RBig::ONE / RBig::from(n.clone()),
+        );
         let (sides, limits) = sides_in_steps(kind, i, j, n);
         if self.regular[face] {
             let size = order * order * 3;
@@ -250,8 +282,11 @@ impl Smooth {
                     if !(origin[0].is_finite() && origin[1].is_finite() && low.is_finite() && high.is_finite()) {
                         continue;
                     }
-                    let along = ((free[0] - origin[0]) * direction[0] + (free[1] - origin[1]) * direction[1]) / (direction[0] * direction[0] + direction[1] * direction[1]);
-                    let t = patch::side_newton(&e, order, r, *origin, *direction, *low, *high, along.max(*low).min(*high)).map_err(Self::newton_error)?;
+                    let along = ((free[0] - origin[0]) * direction[0] + (free[1] - origin[1]) * direction[1])
+                        / (direction[0] * direction[0] + direction[1] * direction[1]);
+                    let t =
+                        patch::side_newton(&e, order, r, *origin, *direction, *low, *high, along.max(*low).min(*high))
+                            .map_err(Self::newton_error)?;
                     let candidate = [origin[0] + t * direction[0], origin[1] + t * direction[1]];
                     let at = patch::evaluate(&e, order, candidate, 0, 0).map_err(Self::newton_error)?;
                     let square = (at[0] - r[0]).powi(2) + (at[1] - r[1]).powi(2) + (at[2] - r[2]).powi(2);
@@ -293,7 +328,11 @@ impl Smooth {
                 Kind::Quad => &[(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)],
                 Kind::Triangle => &[(0.0, 0.0), (1.0, 0.0), (0.0, 1.0)],
             };
-            let corner = corners.iter().copied().min_by(|a, b| ((uf - a.0).abs() + (vf - a.1).abs()).total_cmp(&((uf - b.0).abs() + (vf - b.1).abs()))).unwrap();
+            let corner = corners
+                .iter()
+                .copied()
+                .min_by(|a, b| ((uf - a.0).abs() + (vf - a.1).abs()).total_cmp(&((uf - b.0).abs() + (vf - b.1).abs())))
+                .unwrap();
             let mut starts: Vec<(bool, (f64, f64))> = vec![(true, (uf, vf))];
             if self.vertex_fix && (uf - corner.0).abs() + (vf - corner.1).abs() < 1e-2 {
                 let (du, dv) = (if corner.0 < 0.5 { 1.0 } else { -1.0 }, if corner.1 < 0.5 { 1.0 } else { -1.0 });
@@ -304,7 +343,8 @@ impl Smooth {
                     for (a, b) in [(1.0, 1.0), (1.0, 0.0), (0.0, 1.0)] {
                         let (cs, ct) = kind.clamp(corner.0 + du * a * cells / count, corner.1 + dv * b * cells / count);
                         let x = self.point_frame(face, cs, ct, depth)?.0;
-                        let square = (x[0] - target[0]).powi(2) + (x[1] - target[1]).powi(2) + (x[2] - target[2]).powi(2);
+                        let square =
+                            (x[0] - target[0]).powi(2) + (x[1] - target[1]).powi(2) + (x[2] - target[2]).powi(2);
                         if square.is_finite() && nearest_start.is_none_or(|(least, _)| square < least) {
                             nearest_start = Some((square, (cs, ct)));
                         }
@@ -340,7 +380,8 @@ impl Smooth {
                         while (share * du).abs().max((share * dv).abs()) > 1e-15 {
                             let (cs, ct) = kind.clamp(s + share * du, t + share * dv);
                             let y = self.point_frame(face, cs, ct, depth)?.0;
-                            let there = (y[0] - target[0]).powi(2) + (y[1] - target[1]).powi(2) + (y[2] - target[2]).powi(2);
+                            let there =
+                                (y[0] - target[0]).powi(2) + (y[1] - target[1]).powi(2) + (y[2] - target[2]).powi(2);
                             if there <= here * (1.0 + 1e-12) {
                                 moved = Some((cs, ct));
                                 break;
@@ -372,7 +413,9 @@ impl Smooth {
                 }
             }
             uv = best.map(|(_, at)| at).unwrap_or(uv);
-            let steps = |x: f64, from: &RBig| -> Result<f64, Stop> { Ok(to_float(&((of_float(x)? - from) * RBig::from(n.clone())))) };
+            let steps = |x: f64, from: &RBig| -> Result<f64, Stop> {
+                Ok(to_float(&((of_float(x)? - from) * RBig::from(n.clone()))))
+            };
             d = [steps(uv[0], &u)?, steps(uv[1], &v)?];
         }
         // Deep down, polished on the leaf it's in (again if a step crosses into the next leaf); shallower, the
@@ -448,14 +491,21 @@ impl Smooth {
                         Kind::Quad => &[(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)],
                         Kind::Triangle => &[(0.0, 0.0), (1.0, 0.0), (0.0, 1.0)],
                     };
-                    let corner = corners.iter().copied().min_by(|a, b| ((uf - a.0).abs() + (vf - a.1).abs()).total_cmp(&((uf - b.0).abs() + (vf - b.1).abs()))).unwrap();
+                    let corner = corners
+                        .iter()
+                        .copied()
+                        .min_by(|a, b| {
+                            ((uf - a.0).abs() + (vf - a.1).abs()).total_cmp(&((uf - b.0).abs() + (vf - b.1).abs()))
+                        })
+                        .unwrap();
                     if (uf - corner.0).abs() + (vf - corner.1).abs() < 1e-2 {
                         // (the corner in steps from the base: exact, a whole number of steps, n - i or -i)
                         let at_corner = [
                             if corner.0 < 0.5 { quotient(&-i, &IBig::ONE) } else { quotient(&(n - i), &IBig::ONE) },
                             if corner.1 < 0.5 { quotient(&-j, &IBig::ONE) } else { quotient(&(n - j), &IBig::ONE) },
                         ];
-                        let (du, dv) = (if corner.0 < 0.5 { 1.0 } else { -1.0 }, if corner.1 < 0.5 { 1.0 } else { -1.0 });
+                        let (du, dv) =
+                            (if corner.0 < 0.5 { 1.0 } else { -1.0 }, if corner.1 < 0.5 { 1.0 } else { -1.0 });
                         // (the rungs out to a hundredth of the face, as before; a float's range past 2^1024 cells)
                         let top = (1e-2 * count.min(1e300)).max(1.0).log(3.0).floor() as usize;
                         let mut rungs: Vec<Option<(f64, [f64; 2])>> = vec![None; top + 1];
@@ -466,7 +516,11 @@ impl Smooth {
                             let cells = 3f64.powi(k as i32);
                             let mut nearest = (f64::INFINITY, at_corner);
                             for (a, b) in [(1.0, 1.0), (1.0, 0.0), (0.0, 1.0)] {
-                                let start = clip_steps(kind, [at_corner[0] + du * a * cells, at_corner[1] + dv * b * cells], limits);
+                                let start = clip_steps(
+                                    kind,
+                                    [at_corner[0] + du * a * cells, at_corner[1] + dv * b * cells],
+                                    limits,
+                                );
                                 let square = far(start, known)?;
                                 if square.is_finite() && square < nearest.0 {
                                     nearest = (square, start);
@@ -504,7 +558,8 @@ impl Smooth {
                 let mut here: Option<f64> = None;
                 for _ in 0..passes {
                     let (e, c) = self.steps_expansion(face, (&u, &v, &h), (i, j, n), s0, d, &mut known)?;
-                    free = patch::newton(&e, order, [r[0] - c[0], r[1] - c[1], r[2] - c[2]], d).map_err(Self::newton_error)?;
+                    free = patch::newton(&e, order, [r[0] - c[0], r[1] - c[1], r[2] - c[2]], d)
+                        .map_err(Self::newton_error)?;
                     let mut moved = clip_steps(kind, free, limits);
                     if self.vertex_fix {
                         let now = match here {
@@ -519,7 +574,11 @@ impl Smooth {
                                 (moved, there) = (d, now);
                                 break;
                             }
-                            moved = clip_steps(kind, [d[0] + share * (free[0] - d[0]), d[1] + share * (free[1] - d[1])], limits);
+                            moved = clip_steps(
+                                kind,
+                                [d[0] + share * (free[0] - d[0]), d[1] + share * (free[1] - d[1])],
+                                limits,
+                            );
                             there = far(moved, &mut known)?;
                         }
                         here = Some(there);
@@ -559,11 +618,21 @@ impl Smooth {
             let at = patch::evaluate(&e, order, d, 0, 0).map_err(Self::newton_error)?;
             let x = [c[0] + at[0], c[1] + at[1], c[2] + at[2]];
             let off = [x[0] - r[0], x[1] - r[1], x[2] - r[2]];
-            let (by_u, by_v) = (patch::evaluate(&e, order, d, 1, 0).map_err(Self::newton_error)?, patch::evaluate(&e, order, d, 0, 1).map_err(Self::newton_error)?);
+            let (by_u, by_v) = (
+                patch::evaluate(&e, order, d, 1, 0).map_err(Self::newton_error)?,
+                patch::evaluate(&e, order, d, 0, 1).map_err(Self::newton_error)?,
+            );
             (x, [dot3(by_u, off), dot3(by_v, off)])
         };
         // (Shallow, d is the float parameters' difference in steps: good to the face's 2^-53, a few of them)
-        let past = past_sides_of(kind, d, limits, Some(gradient), [0.0, 0.0], if shallow { count * (0.5f64).powi(50) } else { 0.0 });
+        let past = past_sides_of(
+            kind,
+            d,
+            limits,
+            Some(gradient),
+            [0.0, 0.0],
+            if shallow { count * (0.5f64).powi(50) } else { 0.0 },
+        );
         let found = Nearest { d, free, past, place };
         if !shallow {
             if answers.len() >= ANSWERS_KEPT {

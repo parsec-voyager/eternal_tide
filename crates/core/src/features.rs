@@ -61,7 +61,8 @@ impl Pose {
             let n = (q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]).sqrt();
             q.map(|x| x / n)
         };
-        let scale = if self.scale > 0.0 && to.scale > 0.0 { self.scale * (to.scale / self.scale).powf(t) } else { to.scale };
+        let scale =
+            if self.scale > 0.0 && to.scale > 0.0 { self.scale * (to.scale / self.scale).powf(t) } else { to.scale };
         Pose {
             position: [p(0), p(1), p(2)],
             orientation: between(self.orientation, to.orientation),
@@ -708,7 +709,10 @@ impl Features {
         self.surface_start = settings.auto_scale.then_some((target.selection, pose.position));
         self.aim = settings.auto_scale.then(|| target.point(settings.auto_scale_mesh));
         self.tidal = settings.tidal_lock.then(|| {
-            ((target.selection, settings.tidal_lock_mesh, settings.tidal_lock_axes), self.tidal_direction(pose, &target, settings))
+            (
+                (target.selection, settings.tidal_lock_mesh, settings.tidal_lock_axes),
+                self.tidal_direction(pose, &target, settings),
+            )
         });
         self.pull = Some(self.gravity_pull(pose, &target, settings));
         self.read(pose, Some(distance), settings);

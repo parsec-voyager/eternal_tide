@@ -206,15 +206,8 @@ pub(super) fn giant_worker(jobs: mpsc::Receiver<GiantJob>, done: mpsc::Sender<Gi
             GiantOn::Surface { world, .. } => Some(world.clone()),
             GiantOn::Sphere { .. } => None,
         };
-        let answer = GiantDone {
-            world,
-            levels: job.levels,
-            text: job.text,
-            camera: job.camera,
-            view: job.view,
-            built,
-            ran,
-        };
+        let answer =
+            GiantDone { world, levels: job.levels, text: job.text, camera: job.camera, view: job.view, built, ran };
         if done.send(answer).is_err() {
             return;
         }

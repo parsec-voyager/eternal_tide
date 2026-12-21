@@ -11,7 +11,7 @@ use dashu::rational::RBig;
 use eternal_return_engine::numbers::quotient;
 use eternal_return_engine::sphere_chart::V3;
 use eternal_return_engine::sphere_plan::{self as plan, Frame, Plan};
-use eternal_return_engine::sphere_sierpinski::{Uniform, LEVEL_ROWS};
+use eternal_return_engine::sphere_sierpinski::{LEVEL_ROWS, Uniform};
 use eternal_return_engine::sphere_world::{self as sphere, World};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -53,7 +53,9 @@ fn fraction(v: &Value) -> RBig {
 /// A string of float32s as 8 hex digits each.
 fn hex32(v: &Value) -> Vec<f32> {
     let text = v.as_str().expect("float32s in hex");
-    (0..text.len() / 8).map(|i| f32::from_bits(u32::from_str_radix(&text[8 * i..8 * i + 8], 16).expect("hex"))).collect()
+    (0..text.len() / 8)
+        .map(|i| f32::from_bits(u32::from_str_radix(&text[8 * i..8 * i + 8], 16).expect("hex")))
+        .collect()
 }
 
 fn ints(v: &Value) -> Vec<i64> {
@@ -120,7 +122,10 @@ impl Tally {
                 differing += usize::from(steps != 0.0);
                 if steps > 1.0 || steps.is_nan() {
                     let off = (f64::from(*g) - f64::from(*w)).abs();
-                    assert!(off <= TOLERANCE * size, "{kind} at {at}: row {r} number {i} is {g:e} where {w:e} is wanted");
+                    assert!(
+                        off <= TOLERANCE * size,
+                        "{kind} at {at}: row {r} number {i} is {g:e} where {w:e} is wanted"
+                    );
                 } else {
                     worst = worst.max(steps);
                 }
@@ -172,7 +177,10 @@ fn constants_and_motif() {
     assert_eq!(plan::CubeStars::NAME, c["name"].as_str().unwrap());
     assert_eq!(plan::CubeStars::LAYOUT, c["layout"].as_str().unwrap());
     // (plain arithmetic in the add-on's order: the same to the last bit)
-    assert_eq!(plan::CubeStars::base().map(f64::to_bits).to_vec(), c["base"].as_array().unwrap().iter().map(|x| x.as_u64().unwrap()).collect::<Vec<_>>());
+    assert_eq!(
+        plan::CubeStars::base().map(f64::to_bits).to_vec(),
+        c["base"].as_array().unwrap().iter().map(|x| x.as_u64().unwrap()).collect::<Vec<_>>()
+    );
     let names: Vec<&str> = c["sphere_rows"].as_array().unwrap().iter().map(|x| x.as_str().unwrap()).collect();
     assert_eq!(names, plan::SPHERE_ROWS.to_vec());
     let d = plan::defines();
@@ -204,13 +212,25 @@ fn constants_and_motif() {
         let level = want[0].as_u64().unwrap() as usize;
         let got = plan::corner_level_data(level);
         let words: Vec<u32> = got.words.iter().map(|w| w.to_bits()).collect();
-        assert_eq!(words, want.as_array().unwrap()[1..13].iter().map(|x| x.as_u64().unwrap() as u32).collect::<Vec<_>>(), "the corner's words at level {level}");
-        assert_eq!(got.parity.to_vec(), ints(&serde_json::Value::Array(want.as_array().unwrap()[13..16].to_vec())), "the corner's parities at level {level}");
+        assert_eq!(
+            words,
+            want.as_array().unwrap()[1..13].iter().map(|x| x.as_u64().unwrap() as u32).collect::<Vec<_>>(),
+            "the corner's words at level {level}"
+        );
+        assert_eq!(
+            got.parity.to_vec(),
+            ints(&serde_json::Value::Array(want.as_array().unwrap()[13..16].to_vec())),
+            "the corner's parities at level {level}"
+        );
         assert_eq!(got.corner, [0.0, 0.0]);
         assert_eq!(got.cell, None);
     }
     for want in c["sides"].as_array().unwrap() {
-        assert_eq!(plan::interval_side(&fraction(&want[0]), &fraction(&want[1])), side_wanted(want[2].as_str().unwrap()), "the side of {want}");
+        assert_eq!(
+            plan::interval_side(&fraction(&want[0]), &fraction(&want[1])),
+            side_wanted(want[2].as_str().unwrap()),
+            "the side of {want}"
+        );
     }
     tally.report();
 }
@@ -228,7 +248,11 @@ fn levels_uniforms_and_newton_steps() {
             let got = plan::level_data_exact(&world, level);
             assert_eq!(got.words.to_vec(), hex32(&want["words"]), "{at}: the words of level {level}");
             assert_eq!(got.parity.to_vec(), ints(&want["parity"]), "{at}: the parities of level {level}");
-            assert_eq!(got.corner.map(f64::to_bits).to_vec(), want["corner"].as_array().unwrap().iter().map(|x| x.as_u64().unwrap()).collect::<Vec<_>>(), "{at}: the corner of level {level}");
+            assert_eq!(
+                got.corner.map(f64::to_bits).to_vec(),
+                want["corner"].as_array().unwrap().iter().map(|x| x.as_u64().unwrap()).collect::<Vec<_>>(),
+                "{at}: the corner of level {level}"
+            );
             assert_eq!(got.cell, Some(world.cell(level)), "{at}: the cells of level {level}");
             levels += 1;
         }
@@ -245,17 +269,35 @@ fn levels_uniforms_and_newton_steps() {
         // The fewest Newton steps for the samples of a view
         for want in case["newton"].as_array().unwrap() {
             let m: Vec<V3> = floats(&want["m"]).chunks(3).map(|c| [c[0], c[1], c[2]]).collect();
-            let found = sphere::inverse_from_guess(&mut world, &m, float(&want["guess"]), false, false).expect("charts");
-            let anchor: Vec<V3> = found.folded.iter().zip(&found.corner).filter(|(_, c)| !**c).map(|(mf, _)| *mf).collect();
-            assert_eq!(plan::newton_steps(&found.charts.anchor, &anchor) as u64, want["anchor"].as_u64().unwrap(), "{at}: the anchor's Newton steps");
+            let found =
+                sphere::inverse_from_guess(&mut world, &m, float(&want["guess"]), false, false).expect("charts");
+            let anchor: Vec<V3> =
+                found.folded.iter().zip(&found.corner).filter(|(_, c)| !**c).map(|(mf, _)| *mf).collect();
+            assert_eq!(
+                plan::newton_steps(&found.charts.anchor, &anchor) as u64,
+                want["anchor"].as_u64().unwrap(),
+                "{at}: the anchor's Newton steps"
+            );
             if !want["corner"].is_null() {
-                let corner: Vec<V3> = found.folded.iter().zip(&found.corner).filter(|(_, c)| **c).map(|(mf, _)| [0, 1, 2].map(|i| mf[i] - found.charts.m_corner[i])).collect();
-                assert_eq!(plan::newton_steps(&found.charts.corner, &corner) as u64, want["corner"].as_u64().unwrap(), "{at}: the corner's Newton steps");
+                let corner: Vec<V3> = found
+                    .folded
+                    .iter()
+                    .zip(&found.corner)
+                    .filter(|(_, c)| **c)
+                    .map(|(mf, _)| [0, 1, 2].map(|i| mf[i] - found.charts.m_corner[i]))
+                    .collect();
+                assert_eq!(
+                    plan::newton_steps(&found.charts.corner, &corner) as u64,
+                    want["corner"].as_u64().unwrap(),
+                    "{at}: the corner's Newton steps"
+                );
             }
             newtons += 1;
         }
     }
-    println!("{levels} levels' data, {uniforms} uniform answers ({colors} of them a color), {newtons} Newton steps' views");
+    println!(
+        "{levels} levels' data, {uniforms} uniform answers ({colors} of them a color), {newtons} Newton steps' views"
+    );
     assert!(colors > 50 && levels > 100);
 }
 
@@ -290,12 +332,21 @@ fn the_point_below() {
             let below = plan::Below::new(&mut world, v3(&want["p"])).expect("a point below");
             tally.close("D", &at, &[below.d.re, below.d.im], &floats(&want["D"]));
             let unfold: Vec<Vec<i64>> = want["unfold"].as_array().unwrap().iter().map(ints).collect();
-            assert_eq!(below.unfold.iter().map(|r| r.to_vec()).collect::<Vec<_>>(), unfold, "{at}: the fold's way back");
+            assert_eq!(
+                below.unfold.iter().map(|r| r.to_vec()).collect::<Vec<_>>(),
+                unfold,
+                "{at}: the fold's way back"
+            );
             for step in want["points"].as_array().unwrap() {
                 let got = below.lattice_point(&fraction(&step[0])).expect("a lattice point");
                 for k in 0..3 {
                     let from_anchor = &got[k] - RBig::from(world.anchor[k].clone());
-                    inexact += usize::from(!same_lattice_point(&at, &from_anchor, &fraction(&step[1][k]), &fraction(&step[0])));
+                    inexact += usize::from(!same_lattice_point(
+                        &at,
+                        &from_anchor,
+                        &fraction(&step[1][k]),
+                        &fraction(&step[0]),
+                    ));
                     points += 1;
                 }
             }
@@ -331,14 +382,30 @@ fn plans_and_buffers() {
             assert_eq!(got.finest, want["finest"].as_i64().unwrap(), "{at}: the finest level");
             assert_eq!(got.fine_from, want["fine_from"].as_i64().unwrap(), "{at}: the first fine level");
             assert_eq!(got.first, want["first"].as_i64().unwrap(), "{at}: the first level");
-            assert_eq!(got.levels.iter().map(|l| *l as i64).collect::<Vec<_>>(), ints(&want["levels"]), "{at}: the levels");
+            assert_eq!(
+                got.levels.iter().map(|l| *l as i64).collect::<Vec<_>>(),
+                ints(&want["levels"]),
+                "{at}: the levels"
+            );
             assert_eq!(got.base_cuts, want["base_cuts"].as_i64().unwrap(), "{at}: the base's cuts");
             assert_eq!(got.on_planet, want["on_planet"].as_bool().unwrap(), "{at}: on the planet");
             assert_eq!(vec![got.newton.0 as i64, got.newton.1 as i64], ints(&want["newton"]), "{at}: the Newton steps");
-            assert_eq!(vec![got.charts.anchor.e_delta, got.charts.corner.e_delta], ints(&want["e_delta"]), "{at}: the references' views");
+            assert_eq!(
+                vec![got.charts.anchor.e_delta, got.charts.corner.e_delta],
+                ints(&want["e_delta"]),
+                "{at}: the references' views"
+            );
             // (the base is the floor's color or a piece's: a color of the add-on's palette, to the last bit)
-            assert_eq!(got.base.map(f64::to_bits).to_vec(), want["base"].as_array().unwrap().iter().map(|x| x.as_u64().unwrap()).collect::<Vec<_>>(), "{at}: the base color");
-            assert_eq!(got.data, got.levels.iter().map(|l| plan::level_data(&world, *l)).collect::<Vec<_>>(), "{at}: the levels' data");
+            assert_eq!(
+                got.base.map(f64::to_bits).to_vec(),
+                want["base"].as_array().unwrap().iter().map(|x| x.as_u64().unwrap()).collect::<Vec<_>>(),
+                "{at}: the base color"
+            );
+            assert_eq!(
+                got.data,
+                got.levels.iter().map(|l| plan::level_data(&world, *l)).collect::<Vec<_>>(),
+                "{at}: the levels' data"
+            );
             // Floats, from the chart's and the sphere's arithmetic
             tally.close("height", &at, &[got.height], &[float(&want["height"])]);
             tally.close("extent", &at, &[got.extent], &[float(&want["extent"])]);
@@ -349,7 +416,10 @@ fn plans_and_buffers() {
                 continue;
             }
             let flat = |rows: [[f64; 4]; 5]| rows.iter().flatten().copied().collect::<Vec<f64>>();
-            for (name, reference, steps) in [("reference_anchor", &got.charts.anchor, got.newton.0), ("reference_corner", &got.charts.corner, got.newton.1)] {
+            for (name, reference, steps) in [
+                ("reference_anchor", &got.charts.anchor, got.newton.0),
+                ("reference_corner", &got.charts.corner, got.newton.1),
+            ] {
                 let rows = flat(plan::reference_rows(reference, steps));
                 let wanted = lists(&want[name]);
                 // (a row's own size: its parts are different powers of the view's size, which a flat norm would swamp)
@@ -371,7 +441,11 @@ fn plans_and_buffers() {
                 }
                 let parity = ints(&data["parity"]);
                 let corner = floats(&data["corner"]);
-                assert_eq!(rows[4].to_vec(), vec![parity[0] as f32, parity[1] as f32, corner[0] as f32, corner[1] as f32], "{at}: level {level}'s last row");
+                assert_eq!(
+                    rows[4].to_vec(),
+                    vec![parity[0] as f32, parity[1] as f32, corner[0] as f32, corner[1] as f32],
+                    "{at}: level {level}'s last row"
+                );
                 assert_eq!(rows[5], [0.0; 4]);
             }
             // The sphere buffer's rows for the frames recorded
@@ -402,8 +476,11 @@ fn plans_and_buffers() {
 
 #[test]
 fn the_fixtures_views() {
-    let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../godot/tests/sphere_shader_fixture.json");
-    let fixture: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))).unwrap();
+    let path =
+        std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../godot/tests/sphere_shader_fixture.json");
+    let fixture: Value =
+        serde_json::from_str(&std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display())))
+            .unwrap();
     let mut tally = Tally::default();
     for view in fixture["views"].as_array().unwrap() {
         let name = view["name"].as_str().unwrap();
@@ -433,10 +510,21 @@ fn the_fixtures_views() {
             behind: false,
         };
         let rows: Vec<f32> = plan::sphere_rows(&got, &input).iter().flatten().copied().collect();
-        let wanted = |rows: &Value| -> Vec<f32> { rows.as_array().unwrap().iter().flat_map(|r| r.as_array().unwrap().iter().map(|x| x.as_f64().unwrap() as f32)).collect() };
+        let wanted = |rows: &Value| -> Vec<f32> {
+            rows.as_array()
+                .unwrap()
+                .iter()
+                .flat_map(|r| r.as_array().unwrap().iter().map(|x| x.as_f64().unwrap() as f32))
+                .collect()
+        };
         tally.close32(&format!("{name}: sphere rows"), name, &rows, &wanted(&view["rows"]));
         let buffer: Vec<f32> = plan::level_buffer(&got).expect("levels").iter().flatten().copied().collect();
-        let want_levels: Vec<f32> = view["levels"].as_array().unwrap().iter().flat_map(|r| r.as_array().unwrap().iter().map(|x| x.as_f64().unwrap() as f32)).collect();
+        let want_levels: Vec<f32> = view["levels"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|r| r.as_array().unwrap().iter().map(|x| x.as_f64().unwrap() as f32))
+            .collect();
         assert_eq!(buffer.len(), want_levels.len(), "{name}: the levels' rows");
         assert_eq!(buffer, want_levels, "{name}: the levels' rows");
         let fold: Vec<f64> = view["fold"].as_array().unwrap().iter().map(|x| x.as_f64().unwrap()).collect();

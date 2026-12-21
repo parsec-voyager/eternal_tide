@@ -65,7 +65,8 @@ fn ratio(x: f64) -> (IBig, usize) {
     let bits = x.to_bits();
     let exponent = ((bits >> 52) & 0x7ff) as i64;
     let fraction = bits & ((1u64 << 52) - 1);
-    let (mut mantissa, mut power) = if exponent == 0 { (fraction, -1074) } else { (fraction | (1u64 << 52), exponent - 1075) };
+    let (mut mantissa, mut power) =
+        if exponent == 0 { (fraction, -1074) } else { (fraction | (1u64 << 52), exponent - 1075) };
     let spare = mantissa.trailing_zeros() as i64;
     mantissa >>= spare;
     power += spare;
@@ -81,7 +82,13 @@ impl Supplier {
             return Err("a smooth chart needs faces of three or four sides".into());
         }
         let (quads, triangles) = (loops.iter().any(|l| l.len() == 4), loops.iter().any(|l| l.len() == 3));
-        let sides = if quads && triangles { 0 } else if quads { 4 } else { 3 };
+        let sides = if quads && triangles {
+            0
+        } else if quads {
+            4
+        } else {
+            3
+        };
         let mut faces_of: Vec<Vec<usize>> = vec![Vec::new(); positions.len()];
         let mut edges: HashMap<(usize, usize), usize> = HashMap::new();
         for (f, face) in loops.iter().enumerate() {
@@ -99,7 +106,8 @@ impl Supplier {
         if edges.values().any(|count| *count > 2) {
             return Err("a smooth chart needs a manifold mesh (no edge of three faces or more)".into());
         }
-        let boundary: BTreeSet<(usize, usize)> = edges.iter().filter(|(_, count)| **count == 1).map(|(e, _)| *e).collect();
+        let boundary: BTreeSet<(usize, usize)> =
+            edges.iter().filter(|(_, count)| **count == 1).map(|(e, _)| *e).collect();
         let mut rim: HashMap<usize, usize> = HashMap::new();
         for (a, b) in &boundary {
             *rim.entry(*a).or_insert(0) += 1;
@@ -152,7 +160,8 @@ impl Supplier {
 
     /// A face's scheme's patch and own order (4: a quad's; 5: a triangle's)
     fn scheme(&self, sides: usize) -> Result<(&SchemePatch, usize), Stop> {
-        let found = if sides == 4 { self.quad.as_ref().map(|p| (p, 4)) } else { self.triangle.as_ref().map(|p| (p, 5)) };
+        let found =
+            if sides == 4 { self.quad.as_ref().map(|p| (p, 4)) } else { self.triangle.as_ref().map(|p| (p, 5)) };
         found.ok_or_else(|| Stop::Bad("a face of a kind the mesh hasn't".into()))
     }
 
@@ -174,8 +183,11 @@ impl Supplier {
     fn rings(&self, f: usize) -> (Vec<usize>, usize) {
         let mut keep: BTreeSet<usize> = BTreeSet::from([f]);
         for _ in 0..2 {
-            let more: Vec<usize> =
-                keep.iter().flat_map(|h| self.loops[*h].iter()).flat_map(|x| self.faces_of[*x].iter().copied()).collect();
+            let more: Vec<usize> = keep
+                .iter()
+                .flat_map(|h| self.loops[*h].iter())
+                .flat_map(|x| self.faces_of[*x].iter().copied())
+                .collect();
             keep.extend(more);
         }
         let order: Vec<usize> = keep.into_iter().collect();
@@ -220,7 +232,8 @@ impl Supplier {
             IBig::ONE,
             self.boundary.iter().copied().filter(|e| used.contains(&e.0) && used.contains(&e.1)).collect(),
         );
-        let (shape, vertices) = Shape::of(&mesh, at).ok_or_else(|| Stop::Bad(format!("face {f}: its faces aren't joined by their edges")))?;
+        let (shape, vertices) = Shape::of(&mesh, at)
+            .ok_or_else(|| Stop::Bad(format!("face {f}: its faces aren't joined by their edges")))?;
         let unit = shape.unit();
         let sides = self.loops[f].len();
         let regular = (0..sides).map(|corner| unit.corner_regular(corner, sides)).collect();
@@ -229,10 +242,19 @@ impl Supplier {
     }
 
     /// A shape's child: its shape's number and its matrix (row after row), or None if it can't be worked out
-    pub fn child(&mut self, shape: usize, child: usize, chart: Option<&Smooth>) -> Result<Option<(usize, Arc<Vec<f64>>)>, Stop> {
+    pub fn child(
+        &mut self,
+        shape: usize,
+        child: usize,
+        chart: Option<&Smooth>,
+    ) -> Result<Option<(usize, Arc<Vec<f64>>)>, Stop> {
         if !self.children.contains_key(&shape) {
-            let found = self.shapes.get(shape).ok_or_else(|| Stop::Bad("a shape the supplier hasn't".into()))?.children();
-            let found = found.into_iter().map(|c| c.map(|(key, rows)| (key, Arc::new(rows.into_iter().flatten().collect())))).collect();
+            let found =
+                self.shapes.get(shape).ok_or_else(|| Stop::Bad("a shape the supplier hasn't".into()))?.children();
+            let found = found
+                .into_iter()
+                .map(|c| c.map(|(key, rows)| (key, Arc::new(rows.into_iter().flatten().collect()))))
+                .collect();
             self.children.insert(shape, found);
         }
         let Some((key, matrix)) = self.children[&shape].get(child).cloned().flatten() else { return Ok(None) };
@@ -241,7 +263,14 @@ impl Supplier {
 
     /// A shape's corners' limit masks, row after row
     pub fn limits(&self, shape: usize) -> Result<Vec<f64>, Stop> {
-        Ok(self.shapes.get(shape).ok_or_else(|| Stop::Bad("a shape the supplier hasn't".into()))?.limits().into_iter().flatten().collect())
+        Ok(self
+            .shapes
+            .get(shape)
+            .ok_or_else(|| Stop::Bad("a shape the supplier hasn't".into()))?
+            .limits()
+            .into_iter()
+            .flatten()
+            .collect())
     }
 
     /// A regular patch's coefficients from its control points (whole numbers over scale): the denominator, and the
@@ -272,7 +301,11 @@ impl Supplier {
 
     /// Regular face f's patch exactly: whole numbers over D 2^E
     pub fn patch(&self, f: usize) -> Result<(IBig, Vec<IBig>), Stop> {
-        let control = self.controls.get(f).and_then(|c| c.as_ref()).ok_or_else(|| Stop::Bad(format!("face {f} isn't regular")))?;
+        let control = self
+            .controls
+            .get(f)
+            .and_then(|c| c.as_ref())
+            .ok_or_else(|| Stop::Bad(format!("face {f} isn't regular")))?;
         let points: Vec<&Vec<IBig>> = control.iter().map(|x| &self.ints[*x]).collect();
         self.patch_ints(self.loops[f].len(), &points, &(IBig::ONE << self.e))
     }
@@ -300,11 +333,9 @@ impl Supplier {
                         self.splits.insert(above_key.clone(), split);
                     }
                     let (finer, children) = &self.splits[&above_key];
-                    let child = children[t]
-                        .get(*last as usize)
-                        .copied()
-                        .flatten()
-                        .ok_or_else(|| Stop::Bad(format!("face {f}: a child down {path:?} can't be worked out from its rings")))?;
+                    let child = children[t].get(*last as usize).copied().flatten().ok_or_else(|| {
+                        Stop::Bad(format!("face {f}: a child down {path:?} can't be worked out from its rings"))
+                    })?;
                     finer.around(child, 2)
                 }
             };
@@ -316,7 +347,11 @@ impl Supplier {
     /// What's at the node down face f's path: a regular piece's patch (its denominator and whole numbers), or a
     /// split, and (without a border) its corner that's an extraordinary vertex with the vertex's limit point
     #[allow(clippy::type_complexity)]
-    pub fn at_node(&mut self, f: usize, path: &[u8]) -> Result<(Option<(IBig, Vec<IBig>)>, Option<(usize, [RBig; 3])>), Stop> {
+    pub fn at_node(
+        &mut self,
+        f: usize,
+        path: &[u8],
+    ) -> Result<(Option<(IBig, Vec<IBig>)>, Option<(usize, [RBig; 3])>), Stop> {
         let border = self.border();
         let sides = self.loops[f].len();
         let regular = if sides == 4 { 4 } else { 6 };
@@ -329,7 +364,11 @@ impl Supplier {
         if border {
             return Ok((None, None));
         }
-        let corner = mesh.loops[t].iter().enumerate().find(|(_, x)| mesh.valence[x] != regular).map(|(k, x)| (k, three(mesh.limit(*x))));
+        let corner = mesh.loops[t]
+            .iter()
+            .enumerate()
+            .find(|(_, x)| mesh.valence[x] != regular)
+            .map(|(k, x)| (k, three(mesh.limit(*x))));
         Ok((None, corner))
     }
 
@@ -427,7 +466,11 @@ impl Supplier {
             Need::Node(f, path) => {
                 self.give(chart, need)?;
                 // (by a border every piece is a split: there only what was asked)
-                Ok((!self.border()).then(|| Ahead { f: *f, deepest: (2 * path.len()).max(path.len() + AHEAD_LEAST), splits: vec![path.clone()] }))
+                Ok((!self.border()).then(|| Ahead {
+                    f: *f,
+                    deepest: (2 * path.len()).max(path.len() + AHEAD_LEAST),
+                    splits: vec![path.clone()],
+                }))
             }
             _ => self.give_ahead(chart, need).map(|_| None),
         }
@@ -518,7 +561,6 @@ impl Supplier {
         }
         Ok(())
     }
-
 }
 
 /// A give ahead's splits still to give, face f's exact tree under a node asked for ([`Supplier::give_ahead_from`])
@@ -576,7 +618,8 @@ impl Supplier {
     pub fn chart(&self) -> Result<Smooth, Stop> {
         let faces = self.loops.len();
         let n = self.order;
-        let kinds: Vec<Kind> = self.loops.iter().map(|l| if l.len() == 4 { Kind::Quad } else { Kind::Triangle }).collect();
+        let kinds: Vec<Kind> =
+            self.loops.iter().map(|l| if l.len() == 4 { Kind::Quad } else { Kind::Triangle }).collect();
         // Each scheme's patch in floats, grown to the chart's order with zeros
         let floats = |patch: &SchemePatch, own: usize| -> Patch {
             let (m, d, controls) = patch;
@@ -596,7 +639,9 @@ impl Supplier {
         let mut patches = vec![0.0; faces * n * n * 3];
         for (f, control) in self.controls.iter().enumerate() {
             let Some(control) = control else { continue };
-            let Some(scheme) = (if kinds[f] == Kind::Quad { quad.as_ref() } else { triangle.as_ref() }) else { continue };
+            let Some(scheme) = (if kinds[f] == Kind::Quad { quad.as_ref() } else { triangle.as_ref() }) else {
+                continue;
+            };
             for cell in 0..n * n {
                 for k in 0..3 {
                     patches[(f * n * n + cell) * 3 + k] = (0..scheme.controls)
@@ -690,7 +735,14 @@ mod tests {
                 }
             }
         }
-        let loops = vec![vec![0, 1, 3, 2], vec![4, 6, 7, 5], vec![0, 4, 5, 1], vec![2, 3, 7, 6], vec![0, 2, 6, 4], vec![1, 5, 7, 3]];
+        let loops = vec![
+            vec![0, 1, 3, 2],
+            vec![4, 6, 7, 5],
+            vec![0, 4, 5, 1],
+            vec![2, 3, 7, 6],
+            vec![0, 2, 6, 4],
+            vec![1, 5, 7, 3],
+        ];
         let mut all = Supplier::new(positions.clone(), loops.clone()).unwrap();
         all.exact_kept = usize::MAX;
         let mut few = Supplier::new(positions, loops).unwrap();
@@ -707,8 +759,10 @@ mod tests {
         let again: Vec<_> = questions.iter().step_by(7).cloned().collect();
         let mut most = 0;
         for (f, path) in questions.iter().chain(&again) {
-            let want = (all.at_node(*f, path).unwrap(), all.corner(*f, path, 0).unwrap(), all.corner(*f, path, 2).unwrap());
-            let got = (few.at_node(*f, path).unwrap(), few.corner(*f, path, 0).unwrap(), few.corner(*f, path, 2).unwrap());
+            let want =
+                (all.at_node(*f, path).unwrap(), all.corner(*f, path, 0).unwrap(), all.corner(*f, path, 2).unwrap());
+            let got =
+                (few.at_node(*f, path).unwrap(), few.corner(*f, path, 0).unwrap(), few.corner(*f, path, 2).unwrap());
             assert_eq!(got, want, "face {f} down {path:?}");
             most = most.max(few.nodes.len() + few.old_nodes.len()).max(few.splits.len() + few.old_splits.len());
         }

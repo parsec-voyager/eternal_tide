@@ -67,7 +67,15 @@ fn exact(x: f64, what: &str) -> Result<RBig, Stop> {
 /// The point below (`under`: its face, its base of the world's level and its offset from it in level steps; `foot`:
 /// its place, map units from the world's anchor) as each face within `window` of it sees it. A smooth chart may
 /// stop at what it needs given: the call is made again then, from the start (nothing is kept between).
-pub fn centers(mesh: &Mesh, chart: &Chart, faces: &Faces, world: &World, under: &Under, foot: V3, window: f64) -> Result<Centers, Stop> {
+pub fn centers(
+    mesh: &Mesh,
+    chart: &Chart,
+    faces: &Faces,
+    world: &World,
+    under: &Under,
+    foot: V3,
+    window: f64,
+) -> Result<Centers, Stop> {
     let count = mesh.len().min(chart.len()).min(faces.frames.q_ev_y.len());
     if under.face >= count {
         return Err(Stop::Bad(format!("face {} of {count}", under.face)));
@@ -86,7 +94,15 @@ pub fn centers(mesh: &Mesh, chart: &Chart, faces: &Faces, world: &World, under: 
     // float's range 1024 levels down), then scaled exactly
     let unit = exact(world.rho, "the world's unit")? * &two_n;
     let anchor = world.anchor_rational();
-    let clamp = |x: RBig| if x < RBig::ZERO { RBig::ZERO } else if x > RBig::ONE { RBig::ONE } else { x };
+    let clamp = |x: RBig| {
+        if x < RBig::ZERO {
+            RBig::ZERO
+        } else if x > RBig::ONE {
+            RBig::ONE
+        } else {
+            x
+        }
+    };
     let mut queue = VecDeque::from([under.face]);
     while let Some(f) = queue.pop_front() {
         let (u, v) = found.uv[&(f as i64)].clone();
@@ -106,12 +122,16 @@ pub fn centers(mesh: &Mesh, chart: &Chart, faces: &Faces, world: &World, under: 
                 continue;
             }
             let derivatives = chart.derivatives(&[g as i64], &[float_of(&ue)], &[float_of(&ve)])?;
-            let (ju, jv): (V3, V3) = (std::array::from_fn(|k| derivatives[0][k]), std::array::from_fn(|k| derivatives[1][k]));
+            let (ju, jv): (V3, V3) =
+                (std::array::from_fn(|k| derivatives[0][k]), std::array::from_fn(|k| derivatives[1][k]));
             let step = least_squares(ju, jv, gap);
             if unit == RBig::ZERO {
                 return Err(Stop::Bad("a world of no size".into()));
             }
-            let at = (ue + exact(step[0], "the step onto a face")? / &unit, ve + exact(step[1], "the step onto a face")? / &unit);
+            let at = (
+                ue + exact(step[0], "the step onto a face")? / &unit,
+                ve + exact(step[1], "the step onto a face")? / &unit,
+            );
             let left = [0, 1, 2].map(|k| ju[k] * step[0] + jv[k] * step[1] - gap[k]);
             found.uv.insert(g as i64, at);
             extra.insert(g as i64, (left[0] * left[0] + left[1] * left[1] + left[2] * left[2]).sqrt());

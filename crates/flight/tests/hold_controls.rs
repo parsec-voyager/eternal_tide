@@ -60,7 +60,12 @@ fn held_controls_fly_on_as_they_were_and_the_features_rest() {
         held.frame(changed, &changed.features, &[], &after, dt, &mut nothing);
     }
     for k in 0..3 {
-        assert!((held.pose.position[k] - reference.pose.position[k]).abs() < 1e-9, "{:?} for {:?}", held.pose.position, reference.pose.position);
+        assert!(
+            (held.pose.position[k] - reference.pose.position[k]).abs() < 1e-9,
+            "{:?} for {:?}",
+            held.pose.position,
+            reference.pose.position
+        );
     }
     assert_eq!(held.pose.scale, 1.0, "the scale control rests while held");
     assert_eq!(held.features.clip_end, clip, "the lens clip control rests while held");

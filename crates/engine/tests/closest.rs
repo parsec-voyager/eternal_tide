@@ -6,7 +6,10 @@ use eternal_return_engine::closest::{Triangles, nearest_on_triangle, ray_triangl
 #[test]
 fn a_square_by_hand() {
     // The unit square in z = 0 as two triangles
-    let square = Triangles::new(vec![[[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 1.0, 0.0]], [[0.0, 0.0, 0.0], [1.0, 1.0, 0.0], [0.0, 1.0, 0.0]]]);
+    let square = Triangles::new(vec![
+        [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 1.0, 0.0]],
+        [[0.0, 0.0, 0.0], [1.0, 1.0, 0.0], [0.0, 1.0, 0.0]],
+    ]);
     assert_eq!(square.nearest([0.25, 0.5, 2.0]), Some(([0.25, 0.5, 0.0], 2.0)), "over it: straight down");
     assert_eq!(square.nearest([2.0, 0.5, 0.0]), Some(([1.0, 0.5, 0.0], 1.0)), "beside it: its side");
     assert_eq!(square.nearest([-3.0, -4.0, 0.0]), Some(([0.0, 0.0, 0.0], 5.0)), "off a corner: the corner");
@@ -31,7 +34,8 @@ fn the_tree_finds_what_trying_every_triangle_finds() {
     for _ in 0..3000 {
         let size = 10f64.powf(random() * 6.0 - 3.0);
         let c = [random() * 100.0, random() * 100.0, random() * 100.0];
-        let mut corner = || [c[0] + size * (random() - 0.5), c[1] + size * (random() - 0.5), c[2] + size * (random() - 0.5)];
+        let mut corner =
+            || [c[0] + size * (random() - 0.5), c[1] + size * (random() - 0.5), c[2] + size * (random() - 0.5)];
         triangles.push([corner(), corner(), corner()]);
     }
     let tree = Triangles::new(triangles.clone());

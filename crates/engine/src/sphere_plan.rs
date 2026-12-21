@@ -20,10 +20,10 @@
 //! offset) these return `None`.
 
 use crate::numbers::{float_rational, int_float, ldexp, quotient};
-use crate::sphere_chart::{Complex, Reference, V3};
-use crate::sphere_sierpinski::{hsv, srgb_to_linear, words, Carpet, CarpetLevel, Color, Uniform, LEVEL_ROWS};
 use crate::planet::{self, Handoff};
-use crate::sphere_world::{self as world_math, World, WorldCharts, CHART_SIGN, LEVEL_SHIFT, UNIT_ANGLE};
+use crate::sphere_chart::{Complex, Reference, V3};
+use crate::sphere_sierpinski::{Carpet, CarpetLevel, Color, LEVEL_ROWS, Uniform, hsv, srgb_to_linear, words};
+use crate::sphere_world::{self as world_math, CHART_SIGN, LEVEL_SHIFT, UNIT_ANGLE, World, WorldCharts};
 use dashu::base::{BitTest, UnsignedAbs};
 use dashu::integer::{IBig, UBig};
 use dashu::rational::RBig;
@@ -226,12 +226,17 @@ impl Below {
         let d = *found.d.first()?;
         let reflection = world_math::fold_matrix_exact(found.reflections.first()?);
         let big_n = world.big_n();
-        let base = if *found.corner.first()? { [big_n.clone(), big_n.clone()] } else { [world.folded[1].clone(), world.folded[2].clone()] };
+        let base = if *found.corner.first()? {
+            [big_n.clone(), big_n.clone()]
+        } else {
+            [world.folded[1].clone(), world.folded[2].clone()]
+        };
         // (R G)^T
         let mut unfold = [[0i64; 3]; 3];
         for i in 0..3 {
             for j in 0..3 {
-                unfold[j][i] = (0..3).map(|k| reflection[i][k].wrapping_mul(world.g[k][j])).fold(0i64, i64::wrapping_add);
+                unfold[j][i] =
+                    (0..3).map(|k| reflection[i][k].wrapping_mul(world.g[k][j])).fold(0i64, i64::wrapping_add);
             }
         }
         Some(Below { d, big_n, base, unfold })
@@ -251,7 +256,9 @@ impl Below {
         // In the domain: N >= Pa >= Pb >= 0 (a lattice point on a wall is on both sides)
         let pa = pa.min(RBig::from(self.big_n.clone())).max(RBig::ZERO);
         let pb = pb.min(pa.clone()).max(RBig::ZERO);
-        let point = |row: &[i64; 3]| RBig::from(&self.big_n * IBig::from(row[0])) + &pa * RBig::from(row[1]) + &pb * RBig::from(row[2]);
+        let point = |row: &[i64; 3]| {
+            RBig::from(&self.big_n * IBig::from(row[0])) + &pa * RBig::from(row[1]) + &pb * RBig::from(row[2])
+        };
         Some([point(&self.unfold[0]), point(&self.unfold[1]), point(&self.unfold[2])])
     }
 }
@@ -300,7 +307,12 @@ pub fn level_data_exact(world: &World, level: usize) -> StarLevel {
         let d = &top - k;
         if d.unsigned_abs() < UBig::from(1u32 << 20) { int_float(&(&top - k)) } else { 1e9 }
     };
-    StarLevel { words: values, parity: [parity(&ka), parity(&kb), i64::from(level == 0)], corner: [corner(&ka), corner(&kb)], cell: Some(c) }
+    StarLevel {
+        words: values,
+        parity: [parity(&ka), parity(&kb), i64::from(level == 0)],
+        corner: [corner(&ka), corner(&kb)],
+        cell: Some(c),
+    }
 }
 
 /// [`level_data_exact`], the add-on keeps it by the world (a world here is cheap to ask again).
@@ -312,7 +324,12 @@ pub fn level_data(world: &World, level: usize) -> StarLevel {
 /// every level: r = 1/2 along both axes.
 pub fn corner_level_data(level: usize) -> StarLevel {
     let odd = i64::from(level == 0);
-    StarLevel { words: [0.5, 0.0, 0.0, 0.5, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0], parity: [odd, odd, odd], corner: [0.0, 0.0], cell: None }
+    StarLevel {
+        words: [0.5, 0.0, 0.0, 0.5, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+        parity: [odd, odd, odd],
+        corner: [0.0, 0.0],
+        cell: None,
+    }
 }
 
 /// Where an interval of a signed distance (negative inside) is.
@@ -620,7 +637,8 @@ pub fn newton_steps(reference: &Reference, mf: &[V3]) -> usize {
         return GPU_NEWTON;
     }
     for steps in 0..GPU_NEWTON {
-        let off = nan_max(mf.iter().zip(&best).map(|(m, b)| (reference.inverse_difference(*m, steps, GPU_TERMS) - *b).abs()));
+        let off =
+            nan_max(mf.iter().zip(&best).map(|(m, b)| (reference.inverse_difference(*m, steps, GPU_TERMS) - *b).abs()));
         if off <= NEWTON_ERROR * size {
             return steps;
         }
@@ -704,7 +722,13 @@ impl<M: Motif<World>> Plan<M> {
 
     /// The plan of the motif M over a planet if there's one (the add-on's Plan with its planet and handoff), else as
     /// [`Plan::with_motif`].
-    pub fn with_planet(world: &mut World, camera: V3, pixel_angle: f64, clip_end: f64, planet: Option<&Handoff>) -> Option<Plan<M>> {
+    pub fn with_planet(
+        world: &mut World,
+        camera: V3,
+        pixel_angle: f64,
+        clip_end: f64,
+        planet: Option<&Handoff>,
+    ) -> Option<Plan<M>> {
         let normal = world.normal();
         let height = world_math::height(world, camera);
         let radius = if world.n < 1000 { ldexp(world.rho, world.n) } else { f64::INFINITY };
@@ -742,11 +766,15 @@ impl<M: Motif<World>> Plan<M> {
         // from it), and the part near the corner from the corner
         let any_corner = found.corner.contains(&true);
         let to_corner = if any_corner { world.to_corner() } else { Complex::new(0.0, 0.0) };
-        let from_anchor = found.d.iter().zip(&found.corner).map(|(d, corner)| if *corner { *d + to_corner } else { *d });
-        let corner_extent = any_corner.then(|| nan_max(found.d.iter().zip(&found.corner).filter(|(_, c)| **c).map(|(d, _)| d.abs())) * 1.25 + 1e-300);
+        let from_anchor =
+            found.d.iter().zip(&found.corner).map(|(d, corner)| if *corner { *d + to_corner } else { *d });
+        let corner_extent = any_corner.then(|| {
+            nan_max(found.d.iter().zip(&found.corner).filter(|(_, c)| **c).map(|(d, _)| d.abs())) * 1.25 + 1e-300
+        });
         let extent = nan_max(from_anchor.map(|d| d.abs())) * 1.25 + 1e-300;
         let charts = world.charts(extent, corner_extent)?;
-        let anchor_samples: Vec<V3> = found.folded.iter().zip(&found.corner).filter(|(_, c)| !**c).map(|(mf, _)| *mf).collect();
+        let anchor_samples: Vec<V3> =
+            found.folded.iter().zip(&found.corner).filter(|(_, c)| !**c).map(|(mf, _)| *mf).collect();
         let corner_samples: Vec<V3> = found
             .folded
             .iter()
@@ -754,7 +782,10 @@ impl<M: Motif<World>> Plan<M> {
             .filter(|(_, c)| **c)
             .map(|(mf, _)| [0, 1, 2].map(|i| mf[i] - charts.m_corner[i]))
             .collect();
-        let newton = (newton_steps(&charts.anchor, &anchor_samples), if any_corner { newton_steps(&charts.corner, &corner_samples) } else { GPU_NEWTON });
+        let newton = (
+            newton_steps(&charts.anchor, &anchor_samples),
+            if any_corner { newton_steps(&charts.corner, &corner_samples) } else { GPU_NEWTON },
+        );
         let walls = charts.anchor.wall_distances();
         // The finest level: the least footprint in units, a pixel's angle times the distance, times units per map unit
         // there (the chart's stretch: dD = J dm / scale, and dm = dmap / rho near the point). At the cube's corner itself
@@ -840,8 +871,32 @@ impl<M: Motif<World>> Plan<M> {
 
 /// The sphere buffer's rows by name, in the buffer's order (the add-on's SPHERE_ROWS, after its four matrices).
 pub const SPHERE_ROWS: [&str; 26] = [
-    "uCamera", "uNormal", "uWalls", "uCornerOffset", "uRefA0", "uRefA1", "uRefA2", "uRefA3", "uRefA4", "uRefC0", "uRefC1", "uRefC2", "uRefC3",
-    "uRefC4", "uBase", "uFog", "uAir", "uUp", "uHaze", "uClearAir", "uSun", "uPixelSize", "uTiles", "uMotif", "uPlanet", "uPlanetGrid",
+    "uCamera",
+    "uNormal",
+    "uWalls",
+    "uCornerOffset",
+    "uRefA0",
+    "uRefA1",
+    "uRefA2",
+    "uRefA3",
+    "uRefA4",
+    "uRefC0",
+    "uRefC1",
+    "uRefC2",
+    "uRefC3",
+    "uRefC4",
+    "uBase",
+    "uFog",
+    "uAir",
+    "uUp",
+    "uHaze",
+    "uClearAir",
+    "uSun",
+    "uPixelSize",
+    "uTiles",
+    "uMotif",
+    "uPlanet",
+    "uPlanetGrid",
 ];
 
 /// A chart reference's values for the shader, five rows of 4, and the Newton steps its inverse takes.

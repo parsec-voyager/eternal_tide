@@ -53,10 +53,19 @@ fn pieces(v: &Value) -> Vec<Piece> {
                 kind: usize::from(p.get("on").and_then(|o| o.as_str()) == Some("edge")),
                 a: axis(axes.chars().next().unwrap()),
                 b: axis(axes.chars().nth(1).unwrap()),
-                polygon: p["polygon"].as_array().unwrap().iter().map(|c| [c[0].as_f64().unwrap(), c[1].as_f64().unwrap()]).collect(),
+                polygon: p["polygon"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|c| [c[0].as_f64().unwrap(), c[1].as_f64().unwrap()])
+                    .collect(),
                 low: p.get("low").and_then(|x| x.as_f64()).unwrap_or(0.0),
                 high: p.get("high").and_then(|x| x.as_f64()).unwrap_or(1.0),
-                open: p.get("open").and_then(|o| o.as_array()).map(|o| o.iter().map(|x| x.as_str().unwrap().to_string()).collect()).unwrap_or_default(),
+                open: p
+                    .get("open")
+                    .and_then(|o| o.as_array())
+                    .map(|o| o.iter().map(|x| x.as_str().unwrap().to_string()).collect())
+                    .unwrap_or_default(),
             }
         })
         .collect()
@@ -65,13 +74,29 @@ fn pieces(v: &Value) -> Vec<Piece> {
 #[test]
 fn the_giant_levels_are_pythons_in_floats_and_exact_split_or_not() {
     let c = replay("sub_giants.json");
-    assert!(c.with_faces >= 20 && c.split >= 5 && c.mixed >= 1 && c.all_exact >= 5 && c.all_float >= 10, "{} levels with faces, {} split, {} mixed, {} all exact, {} all float", c.with_faces, c.split, c.mixed, c.all_exact, c.all_float);
+    assert!(
+        c.with_faces >= 20 && c.split >= 5 && c.mixed >= 1 && c.all_exact >= 5 && c.all_float >= 10,
+        "{} levels with faces, {} split, {} mixed, {} all exact, {} all float",
+        c.with_faces,
+        c.split,
+        c.mixed,
+        c.all_exact,
+        c.all_float
+    );
 }
 
 #[test]
 fn the_giant_levels_on_a_smooth_chart_are_pythons_in_floats_and_exact_split_or_not() {
     let c = replay("sub_giants_smooth.json");
-    assert!(c.with_faces >= 12 && c.split >= 3 && c.mixed >= 1 && c.all_exact >= 3 && c.all_float >= 8, "{} levels with faces, {} split, {} mixed, {} all exact, {} all float", c.with_faces, c.split, c.mixed, c.all_exact, c.all_float);
+    assert!(
+        c.with_faces >= 12 && c.split >= 3 && c.mixed >= 1 && c.all_exact >= 3 && c.all_float >= 8,
+        "{} levels with faces, {} split, {} mixed, {} all exact, {} all float",
+        c.with_faces,
+        c.split,
+        c.mixed,
+        c.all_exact,
+        c.all_float
+    );
 }
 
 /// sub_giants_smooth_darb.json: the same on the smooth Darb torus (Loop's chart on triangles, tiles cut to the faces: window
@@ -80,7 +105,15 @@ fn the_giant_levels_on_a_smooth_chart_are_pythons_in_floats_and_exact_split_or_n
 fn the_giant_levels_on_the_smooth_darb_torus_are_pythons_in_floats_and_exact_split_or_not() {
     let c = replay("sub_giants_smooth_darb.json");
     // (a few hundred faces reach each window of a level that has any: none is split between float64 and exact, as the monkey's are)
-    assert!(c.with_faces >= 5, "{} levels with faces, {} split, {} mixed, {} all exact, {} all float", c.with_faces, c.split, c.mixed, c.all_exact, c.all_float);
+    assert!(
+        c.with_faces >= 5,
+        "{} levels with faces, {} split, {} mixed, {} all exact, {} all float",
+        c.with_faces,
+        c.split,
+        c.mixed,
+        c.all_exact,
+        c.all_float
+    );
 }
 
 /// The smooth monkey's giant levels deep down: a window build of its fastest dive (the Mac battery's, 32 drone heights a
@@ -99,16 +132,30 @@ fn a_smooth_charts_giant_levels_deep_down_are_built_round_the_camera() {
     let (levels_n, world) = World::from_text(text, map.rho, 2, &map.mesh).unwrap();
     assert_eq!(levels_n, 340);
     let here = Here { text, world: &world, levels: levels_n };
-    let of = Map { rule: map.rule, mesh: &map.mesh, chart: &chart, search: &map.search, faces: &map.faces, corner_edges: &map.corner_edges, overbuilt: float(&data["overbuilt"]) };
+    let of = Map {
+        rule: map.rule,
+        mesh: &map.mesh,
+        chart: &chart,
+        search: &map.search,
+        faces: &map.faces,
+        corner_edges: &map.corner_edges,
+        overbuilt: float(&data["overbuilt"]),
+    };
     let lattice = lattice_of(&map);
     let camera = [-0.34674907287429857, -1.4675841250712698, -1.6341529762248035];
     let windows = [(456, 104682.55366277928, 8800269.437566081), (462, 104682.55366277928, 490422.2072483349)];
     let ask = Ask { windows: &windows, camera, h: 2.1566070040804592, view: 26170.63841569482 };
     let under = map.asked(|| below(&map.mesh, &chart, &map.search, &world, camera, None)).unwrap();
     let made = map.asked(|| sub_giants::build(&of, &lattice, &Levels::default(), &here, &under, &giant, &ask)).unwrap();
-    let counts: Vec<_> = made.iter().map(|g| (g.level.level, g.reaching, g.floats, g.level.faces.as_ref().map_or(0, |f| f.1.len()))).collect();
+    let counts: Vec<_> = made
+        .iter()
+        .map(|g| (g.level.level, g.reaching, g.floats, g.level.faces.as_ref().map_or(0, |f| f.1.len())))
+        .collect();
     println!("level, pieces reaching, of them in floats, faces: {counts:?}");
-    assert!(made.iter().any(|g| g.reaching > g.floats && g.level.faces.is_some()), "no level with faces worked out exactly: {counts:?}");
+    assert!(
+        made.iter().any(|g| g.reaching > g.floats && g.level.faces.is_some()),
+        "no level with faces worked out exactly: {counts:?}"
+    );
     for got in &made {
         let Some((corners, _, _)) = &got.level.faces else { continue };
         assert!(corners.iter().all(|x| x.is_finite()), "level {}: a corner that isn't a number", got.level.level);
@@ -128,9 +175,14 @@ fn replay(file: &str) -> Counted {
     let data = read(file);
     let texts: Vec<&str> = data["worlds"].as_array().unwrap().iter().map(|t| t.as_str().unwrap()).collect();
     let overbuilt = float(&data["overbuilt"]);
-    assert_eq!(sub_giants::EXACT_SHARE, float(&data["exact_share"]), "the share of the drone's height float64 may be off by");
+    assert_eq!(
+        sub_giants::EXACT_SHARE,
+        float(&data["exact_share"]),
+        "the share of the drone's height float64 may be off by"
+    );
     let mut maps: BTreeMap<String, SubMap> = BTreeMap::new();
-    let (mut with_faces, mut faces_made, mut split, mut mixed, mut all_exact, mut all_float, mut sampled) = (0, 0, 0, 0, 0, 0, 0);
+    let (mut with_faces, mut faces_made, mut split, mut mixed, mut all_exact, mut all_float, mut sampled) =
+        (0, 0, 0, 0, 0, 0, 0);
     let mut worst = 0.0f64;
     for (number, case) in data["cases"].as_array().unwrap().iter().enumerate() {
         let name = case["map"].as_str().unwrap();
@@ -143,12 +195,24 @@ fn replay(file: &str) -> Counted {
         let (levels_n, world) = World::from_text(text, map.rho, 2, &map.mesh).unwrap();
         assert_eq!(levels_n, case["levels"].as_i64().unwrap(), "{what}: the world's levels");
         let here = Here { text, world: &world, levels: levels_n };
-        let of = Map { rule: map.rule, mesh: &map.mesh, chart: &chart, search: &map.search, faces: &map.faces, corner_edges: &map.corner_edges, overbuilt };
+        let of = Map {
+            rule: map.rule,
+            mesh: &map.mesh,
+            chart: &chart,
+            search: &map.search,
+            faces: &map.faces,
+            corner_edges: &map.corner_edges,
+            overbuilt,
+        };
         let lattice = lattice_of(map);
         let camera = point(&case["camera"]);
         let (h, view) = (float(&case["h"]), float(&case["view"]));
-        let windows: Vec<(i64, f64, f64)> =
-            case["windows"].as_array().unwrap().iter().map(|w| (w[0].as_i64().unwrap(), float(&w[1]), float(&w[2]))).collect();
+        let windows: Vec<(i64, f64, f64)> = case["windows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|w| (w[0].as_i64().unwrap(), float(&w[1]), float(&w[2])))
+            .collect();
         // The point below the camera: the engine finds the Python's
         let found = map.asked(|| below(&map.mesh, &chart, &map.search, &world, camera, None)).unwrap();
         let b = &case["below"];
@@ -173,22 +237,46 @@ fn replay(file: &str) -> Counted {
             assert_eq!(got.level.level, level, "{what}");
             assert_eq!(got.level.reach, float(&wanted["window"]), "{what}: its window");
             assert_eq!(got.level.size, float(&wanted["size"]), "{what}: its cells' size");
-            assert_eq!(got.reaching as u64, wanted["reaching"].as_u64().unwrap(), "{what}: how many pieces reach the window");
-            assert_eq!(got.floats as u64, wanted["floats"].as_u64().unwrap(), "{what}: how many of them float64 is enough for");
+            assert_eq!(
+                got.reaching as u64,
+                wanted["reaching"].as_u64().unwrap(),
+                "{what}: how many pieces reach the window"
+            );
+            assert_eq!(
+                got.floats as u64,
+                wanted["floats"].as_u64().unwrap(),
+                "{what}: how many of them float64 is enough for"
+            );
             match (&got.level.faces, wanted.get("faces")) {
                 (None, None) => {}
                 (Some((corners, sizes, index)), Some(w)) => {
                     assert_eq!(sizes.len() as u64, w["count"].as_u64().unwrap(), "{what}: how many faces");
                     assert_eq!(corners.len() as u64, 3 * w["corners"].as_u64().unwrap(), "{what}: how many corners");
                     assert_eq!(index.len(), sizes.len(), "{what}: the piece each face is of");
-                    assert_eq!(hash_words(&sizes.iter().map(|&s| s as u64).collect::<Vec<_>>()), w["sizes_hash"].as_u64().unwrap(), "{what}: the faces' sizes");
+                    assert_eq!(
+                        hash_words(&sizes.iter().map(|&s| s as u64).collect::<Vec<_>>()),
+                        w["sizes_hash"].as_u64().unwrap(),
+                        "{what}: the faces' sizes"
+                    );
                     let (sum, abs) = (floats(&w["sum"]), floats(&w["sum_abs"]));
                     let mut got_sum = [0.0f64; 3];
                     corners.chunks_exact(3).for_each(|c| (0..3).for_each(|k| got_sum[k] += c[k]));
                     for k in 0..3 {
-                        assert!((got_sum[k] - sum[k]).abs() <= SUM_SHARE * abs[k], "{what}: the corners' sum, axis {k}: {} for {}", got_sum[k], sum[k]);
+                        assert!(
+                            (got_sum[k] - sum[k]).abs() <= SUM_SHARE * abs[k],
+                            "{what}: the corners' sum, axis {k}: {} for {}",
+                            got_sum[k],
+                            sum[k]
+                        );
                     }
-                    let starts: Vec<usize> = sizes.iter().scan(0usize, |at, &s| { let from = *at; *at += s as usize; Some(from) }).collect();
+                    let starts: Vec<usize> = sizes
+                        .iter()
+                        .scan(0usize, |at, &s| {
+                            let from = *at;
+                            *at += s as usize;
+                            Some(from)
+                        })
+                        .collect();
                     for (r, row) in w["rows"].as_array().unwrap().iter().enumerate() {
                         let at = row.as_u64().unwrap() as usize;
                         let wanted_corners = floats(&w["sample"][r]);
@@ -197,7 +285,11 @@ fn replay(file: &str) -> Counted {
                         for (x, y) in mine.iter().zip(&wanted_corners) {
                             let off = (x - y).abs() / got.level.reach;
                             worst = worst.max(off);
-                            assert!(off <= CORNER_SHARE, "{what}: face {at}'s corner: {x} for {y} (window {})", got.level.reach);
+                            assert!(
+                                off <= CORNER_SHARE,
+                                "{what}: face {at}'s corner: {x} for {y} (window {})",
+                                got.level.reach
+                            );
                         }
                         sampled += 1;
                     }

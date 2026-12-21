@@ -108,7 +108,11 @@ fn constants_and_exact_helpers() {
         bits_same(name, &[got.re, got.im], &floats(&c[name]));
     }
     bits_same("WALLS", &chart::WALLS.concat(), &floats(&c["WALLS"]));
-    bits_same("FAR_WALL", &[chart::FAR_WALL, chart::FAR_WALL_DISTANCE], &[float(&c["FAR_WALL"]), float(&c["FAR_WALL_DISTANCE"])]);
+    bits_same(
+        "FAR_WALL",
+        &[chart::FAR_WALL, chart::FAR_WALL_DISTANCE],
+        &[float(&c["FAR_WALL"]), float(&c["FAR_WALL_DISTANCE"])],
+    );
     assert_eq!(chart::FOLD_STEPS as u64, c["FOLD_STEPS"].as_u64().unwrap());
     assert_eq!(chart::ICO_FOLD_STEPS as u64, c["ICO_FOLD_STEPS"].as_u64().unwrap());
     bits_same("H_ICO", &chart::H_ICO, &floats(&c["H_ICO"]));
@@ -123,13 +127,28 @@ fn constants_and_exact_helpers() {
     let mut tally = Tally::default();
     // The vertices are walked to by reflections, sums of products that numpy may round another way
     tally.close("ICO_VERTICES", "all", &geometry.vertices.concat(), &floats(&c["ICO_VERTICES"]), 1.0, TOLERANCE);
-    let faces: Vec<Vec<u64>> = c["ICO_FACES"].as_array().unwrap().iter().map(|f| f.as_array().unwrap().iter().map(|x| x.as_u64().unwrap()).collect()).collect();
-    assert_eq!(geometry.faces.iter().map(|f| f.iter().map(|x| *x as u64).collect::<Vec<_>>()).collect::<Vec<_>>(), faces);
+    let faces: Vec<Vec<u64>> = c["ICO_FACES"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f.as_array().unwrap().iter().map(|x| x.as_u64().unwrap()).collect())
+        .collect();
+    assert_eq!(
+        geometry.faces.iter().map(|f| f.iter().map(|x| *x as u64).collect::<Vec<_>>()).collect::<Vec<_>>(),
+        faces
+    );
 
     let numbers = &all["numbers"];
     for case in numbers["fraction_float"].as_array().unwrap() {
         let got = chart::fraction_float(&whole(&case[0]), &whole(&case[1]), case[2].as_i64().unwrap());
-        assert_eq!(got.to_bits(), case[3].as_u64().unwrap(), "fraction_float of {} / {} * 2^{}: {got:e}", case[0], case[1], case[2]);
+        assert_eq!(
+            got.to_bits(),
+            case[3].as_u64().unwrap(),
+            "fraction_float of {} / {} * 2^{}: {got:e}",
+            case[0],
+            case[1],
+            case[2]
+        );
     }
     for case in numbers["log2_int"].as_array().unwrap() {
         let got = chart::log2_int(&whole(&case[0]));
@@ -146,7 +165,12 @@ fn constants_and_exact_helpers() {
         let (folded, g) = chart::fold_point(&[p[0].clone(), p[1].clone(), p[2].clone()]);
         let want: Vec<IBig> = case[1].as_array().unwrap().iter().map(whole).collect();
         assert_eq!(folded.to_vec(), want, "fold_point of {p:?}");
-        let want_g: Vec<Vec<i64>> = case[2].as_array().unwrap().iter().map(|r| r.as_array().unwrap().iter().map(|x| x.as_i64().unwrap()).collect()).collect();
+        let want_g: Vec<Vec<i64>> = case[2]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| r.as_array().unwrap().iter().map(|x| x.as_i64().unwrap()).collect())
+            .collect();
         assert_eq!(g.iter().map(|r| r.to_vec()).collect::<Vec<_>>(), want_g, "fold_point's matrix of {p:?}");
     }
     for case in numbers["fifth_power"].as_array().unwrap() {
@@ -158,15 +182,37 @@ fn constants_and_exact_helpers() {
     for case in ico["fold_point"].as_array().unwrap() {
         let vertices: Vec<usize> = case[0].as_array().unwrap().iter().map(|x| x.as_u64().unwrap() as usize).collect();
         let weights: Vec<IBig> = case[1].as_array().unwrap().iter().map(whole).collect();
-        let (sorted, corners, g) =
-            chart::ico_fold_point([vertices[0], vertices[1], vertices[2]], &[weights[0].clone(), weights[1].clone(), weights[2].clone()]).unwrap();
-        assert_eq!(sorted.to_vec(), case[2].as_array().unwrap().iter().map(whole).collect::<Vec<_>>(), "ico_fold_point's weights");
-        assert_eq!(corners.to_vec(), case[3].as_array().unwrap().iter().map(|x| x.as_u64().unwrap() as usize).collect::<Vec<_>>());
+        let (sorted, corners, g) = chart::ico_fold_point(
+            [vertices[0], vertices[1], vertices[2]],
+            &[weights[0].clone(), weights[1].clone(), weights[2].clone()],
+        )
+        .unwrap();
+        assert_eq!(
+            sorted.to_vec(),
+            case[2].as_array().unwrap().iter().map(whole).collect::<Vec<_>>(),
+            "ico_fold_point's weights"
+        );
+        assert_eq!(
+            corners.to_vec(),
+            case[3].as_array().unwrap().iter().map(|x| x.as_u64().unwrap() as usize).collect::<Vec<_>>()
+        );
         // A whole matrix by its size (3 unit rows): its zeros are zeros to rounding
-        tally.close("ico_fold_point's matrix", &format!("{vertices:?}"), &g.concat(), &floats(&case[4]), 1.0, TOLERANCE);
+        tally.close(
+            "ico_fold_point's matrix",
+            &format!("{vertices:?}"),
+            &g.concat(),
+            &floats(&case[4]),
+            1.0,
+            TOLERANCE,
+        );
     }
     for case in ico["vertex"].as_array().unwrap() {
-        assert_eq!(chart::ico_vertex(v3(&case[0])) as u64, case[1].as_u64().unwrap(), "ico_vertex of {:?}", v3(&case[0]));
+        assert_eq!(
+            chart::ico_vertex(v3(&case[0])) as u64,
+            case[1].as_u64().unwrap(),
+            "ico_vertex of {:?}",
+            v3(&case[0])
+        );
     }
     tally.report();
 }
@@ -178,7 +224,8 @@ fn series_and_roots() {
     for (k, case) in all["series"].as_array().unwrap().iter().enumerate() {
         let (z0, z1, terms) = (complex(&case["Z0"]), complex(&case["Z1"]), case["terms"].as_u64().unwrap() as usize);
         let at = format!("case {k}");
-        let mut check = |kind: &str, got: Complex, want: &Value| tally.complex(kind, &at, got, complex(want), 0.0, TOLERANCE);
+        let mut check =
+            |kind: &str, got: Complex, want: &Value| tally.complex(kind, &at, got, complex(want), 0.0, TOLERANCE);
         check("series_ratio", chart::series_ratio(z0, terms), &case["ratio"]);
         check("series_slope", chart::series_slope(z0, terms), &case["slope"]);
         check("series_divided", chart::series_divided(z0, z1, terms, &chart::A_RANCIC), &case["divided"]);
@@ -197,7 +244,15 @@ fn series_and_roots() {
 }
 
 /// A reference's values against the recorded ones.
-fn fields_same(tally: &mut Tally, at: &str, f: &Value, e: (i64, i64), reals: &[(&str, f64)], complexes: &[(&str, Complex)], n0: V3) {
+fn fields_same(
+    tally: &mut Tally,
+    at: &str,
+    f: &Value,
+    e: (i64, i64),
+    reals: &[(&str, f64)],
+    complexes: &[(&str, Complex)],
+    n0: V3,
+) {
     assert_eq!(e, (f["e_delta"].as_i64().unwrap(), f["e"].as_i64().unwrap()), "{at}: e_delta and e");
     for (name, got) in reals {
         // Powers of 2 (the scales) and 1 + |w0|^2
@@ -217,7 +272,15 @@ fn cube_fields(tally: &mut Tally, at: &str, f: &Value, r: &Reference) {
         at,
         f,
         (r.e_delta, r.e),
-        &[("t", r.t), ("r", r.r), ("rho1", r.rho1), ("sigma", r.sigma), ("scale", r.scale), ("unit_scale", r.unit_scale), ("s0", r.s0)],
+        &[
+            ("t", r.t),
+            ("r", r.r),
+            ("rho1", r.rho1),
+            ("sigma", r.sigma),
+            ("scale", r.scale),
+            ("unit_scale", r.unit_scale),
+            ("s0", r.s0),
+        ],
         &[("z0", r.z0), ("Z0", r.big_z0), ("W0", r.w0_series), ("v0", r.v0), ("u0", r.u0), ("w0", r.w0)],
         r.n0,
     );
@@ -229,7 +292,15 @@ fn ico_fields(tally: &mut Tally, at: &str, f: &Value, r: &IcoReference) {
         at,
         f,
         (r.e_delta, r.e),
-        &[("t", r.t), ("r", r.r), ("rho1", r.rho1), ("sigma", r.sigma), ("scale", r.scale), ("unit_scale", r.unit_scale), ("s0", r.s0)],
+        &[
+            ("t", r.t),
+            ("r", r.r),
+            ("rho1", r.rho1),
+            ("sigma", r.sigma),
+            ("scale", r.scale),
+            ("unit_scale", r.unit_scale),
+            ("s0", r.s0),
+        ],
         &[("xi0", r.xi0), ("T0", r.t0), ("G0", r.g0), ("w0t", r.w0t), ("w0", r.w0)],
         r.n0,
     );
@@ -281,9 +352,23 @@ fn answers<R: Chart>(
         }
         let (got, rows) = back(m, chart::NEWTON, charts.anchor.terms());
         tally.complex("inverse_difference", &at, got, want, 0.0, TOLERANCE * loss);
-        tally.complex("inverse_difference, as an estimate", &at, estimate(m), complex(&point["estimate"]), 0.0, TOLERANCE * loss);
+        tally.complex(
+            "inverse_difference, as an estimate",
+            &at,
+            estimate(m),
+            complex(&point["estimate"]),
+            0.0,
+            TOLERANCE * loss,
+        );
         if !point["J"].is_null() {
-            tally.close("inverse_difference's Jacobian", &at, &flat(&rows), &rows_of(&point["J"]), 0.0, TOLERANCE * loss);
+            tally.close(
+                "inverse_difference's Jacobian",
+                &at,
+                &flat(&rows),
+                &rows_of(&point["J"]),
+                0.0,
+                TOLERANCE * loss,
+            );
         }
     }
     for (k, point) in case["charts"].as_array().unwrap().iter().enumerate() {
@@ -349,7 +434,14 @@ fn references_charts_and_folds() {
             }
             // A wall's distance is a forward difference like any other (to the wall's foot), so by its own size
             tally.close("wall_distances", &at, &r.wall_distances(), &walls, 0.0, TOLERANCE);
-            tally.close("wall_distances", &at, &charts.corner.wall_distances(), &floats(&case["corner_walls"]), 0.0, TOLERANCE);
+            tally.close(
+                "wall_distances",
+                &at,
+                &charts.corner.wall_distances(),
+                &floats(&case["corner_walls"]),
+                0.0,
+                TOLERANCE,
+            );
             answers(
                 &mut tally,
                 &at,
@@ -375,7 +467,14 @@ fn references_charts_and_folds() {
                 bits_same(&format!("{at} dz_of"), &[got.re, got.im], &floats(&d[4]));
             }
             tally.close("wall_distances", &at, &r.wall_distances(), &walls, 0.0, TOLERANCE);
-            tally.close("wall_distances", &at, &charts.corner.wall_distances(), &floats(&case["corner_walls"]), 0.0, TOLERANCE);
+            tally.close(
+                "wall_distances",
+                &at,
+                &charts.corner.wall_distances(),
+                &floats(&case["corner_walls"]),
+                0.0,
+                TOLERANCE,
+            );
             for point in case["points"].as_array().unwrap() {
                 let (di, dj) = IcoReference::lattice_offset(complex(&point["D"]));
                 bits_same(&format!("{at} lattice_offset"), &[di, dj], &floats(&point["lattice"]));

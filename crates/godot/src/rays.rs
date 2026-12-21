@@ -45,7 +45,8 @@ fn nearest_on(t: &[V3; 3], p: V3) -> V3 {
     if d3 >= 0.0 && d4 <= d3 {
         return t[1];
     }
-    let along = |from: V3, way: V3, share: f64| [from[0] + share * way[0], from[1] + share * way[1], from[2] + share * way[2]];
+    let along =
+        |from: V3, way: V3, share: f64| [from[0] + share * way[0], from[1] + share * way[1], from[2] + share * way[2]];
     let vc = d1 * d4 - d3 * d2;
     if vc <= 0.0 && d1 >= 0.0 && d3 <= 0.0 {
         return along(t[0], ab, d1 / (d1 - d3));
@@ -114,7 +115,8 @@ impl Rays {
             return;
         }
         let half = count / 2;
-        self.triangles[first..first + count].select_nth_unstable_by(half, |s, t| middle(s, axis).total_cmp(&middle(t, axis)));
+        self.triangles[first..first + count]
+            .select_nth_unstable_by(half, |s, t| middle(s, axis).total_cmp(&middle(t, axis)));
         let left = self.nodes.len();
         self.nodes.push(Node { low, high, first: first as u32, count: half as u32 });
         self.nodes.push(Node { low, high, first: (first + half) as u32, count: (count - half) as u32 });
@@ -238,12 +240,20 @@ mod tests {
             for j in 0..40 {
                 let (x, y) = (i as f64 - 20.0, j as f64 - 20.0);
                 cells.push(vec![[x, y, 0.0], [x + 1.0, y, 0.0], [x + 1.0, y + 1.0, 0.0], [x, y + 1.0, 0.0]]);
-                cells.push(vec![[10.0, y, i as f64], [10.0, y + 1.0, i as f64], [10.0, y + 1.0, i as f64 + 1.0], [10.0, y, i as f64 + 1.0]]);
+                cells.push(vec![
+                    [10.0, y, i as f64],
+                    [10.0, y + 1.0, i as f64],
+                    [10.0, y + 1.0, i as f64 + 1.0],
+                    [10.0, y, i as f64 + 1.0],
+                ]);
             }
         }
         let rays = Rays::new(&cells);
         let every = |from: V3, way: V3| {
-            let whole = Rays { triangles: rays.triangles.clone(), nodes: vec![Node { low: [-1e9; 3], high: [1e9; 3], first: 0, count: rays.triangles.len() as u32 }] };
+            let whole = Rays {
+                triangles: rays.triangles.clone(),
+                nodes: vec![Node { low: [-1e9; 3], high: [1e9; 3], first: 0, count: rays.triangles.len() as u32 }],
+            };
             whole.first(from, way, f64::INFINITY)
         };
         let unit = |v: V3| {
@@ -271,7 +281,14 @@ mod tests {
             let a = k as f64 * 0.61;
             let p = [8.0 * a.sin(), 6.0 * (1.7 * a).cos(), 0.2 + (k % 9) as f64 * 0.7];
             let (far, at) = rays.nearest(p, f64::INFINITY).expect("a nearest point");
-            let slow = rays.triangles.iter().map(|t| { let d = sub(nearest_on(t, p), p); dot(d, d).sqrt() }).fold(f64::INFINITY, f64::min);
+            let slow = rays
+                .triangles
+                .iter()
+                .map(|t| {
+                    let d = sub(nearest_on(t, p), p);
+                    dot(d, d).sqrt()
+                })
+                .fold(f64::INFINITY, f64::min);
             assert!((far - slow).abs() <= 1e-12 * slow.max(1.0), "point {k}: {far} for {slow}");
             let d = sub(at, p);
             assert!((dot(d, d).sqrt() - far).abs() <= 1e-12, "point {k}");

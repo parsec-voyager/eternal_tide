@@ -43,7 +43,11 @@ impl Content {
     pub fn bytes(&self) -> usize {
         self.parts
             .iter()
-            .map(|p| 2 * (p.positions.len() * 12 + p.triangles.len() * 12) + p.uv.len() * 8 + p.pixels.as_ref().map_or(0, |x| x.rgba.len()))
+            .map(|p| {
+                2 * (p.positions.len() * 12 + p.triangles.len() * 12)
+                    + p.uv.len() * 8
+                    + p.pixels.as_ref().map_or(0, |x| x.rgba.len())
+            })
             .sum()
     }
 }
@@ -52,7 +56,9 @@ impl Content {
 const MOST_ELEMENTS: usize = 1 << 24;
 
 fn u32_at(data: &[u8], at: usize) -> Result<u32, String> {
-    data.get(at..at + 4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]])).ok_or_else(|| "a glTF cut short".to_string())
+    data.get(at..at + 4)
+        .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+        .ok_or_else(|| "a glTF cut short".to_string())
 }
 
 /// A binary glTF's JSON and binary chunk; b3dm unwrapped first, with its RTC_CENTER
@@ -61,12 +67,18 @@ fn read_glb(data: &[u8]) -> Result<(Value, &[u8], Option<V3>), String> {
     let mut rtc = None;
     if view.get(..4) == Some(b"b3dm") {
         let length = u32_at(view, 8)? as usize;
-        let (ft_json, ft_bin, bt_json, bt_bin) =
-            (u32_at(view, 12)? as usize, u32_at(view, 16)? as usize, u32_at(view, 20)? as usize, u32_at(view, 24)? as usize);
+        let (ft_json, ft_bin, bt_json, bt_bin) = (
+            u32_at(view, 12)? as usize,
+            u32_at(view, 16)? as usize,
+            u32_at(view, 20)? as usize,
+            u32_at(view, 24)? as usize,
+        );
         if ft_json > 0 {
             let table: Value = serde_json::from_slice(view.get(28..28 + ft_json).ok_or("a b3dm cut short")?)
                 .map_err(|e| format!("a b3dm's feature table: {e}"))?;
-            rtc = table.get("RTC_CENTER").and_then(|c| Some([c.get(0)?.as_f64()?, c.get(1)?.as_f64()?, c.get(2)?.as_f64()?]));
+            rtc = table
+                .get("RTC_CENTER")
+                .and_then(|c| Some([c.get(0)?.as_f64()?, c.get(1)?.as_f64()?, c.get(2)?.as_f64()?]));
         }
         view = view.get(28 + ft_json + ft_bin + bt_json + bt_bin..length.min(view.len())).ok_or("a b3dm cut short")?;
     }
@@ -169,7 +181,10 @@ fn accessor(gltf: &Value, binary: &[u8], index: usize) -> Result<(Vec<f64>, usiz
 /// A glTF node's local matrix (its matrix, or translation, rotation and scale)
 fn node_matrix(node: &Value) -> M4 {
     let list = |name: &str| -> Vec<f64> {
-        node.get(name).and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|x| x.as_f64()).collect()).unwrap_or_default()
+        node.get(name)
+            .and_then(|v| v.as_array())
+            .map(|a| a.iter().filter_map(|x| x.as_f64()).collect())
+            .unwrap_or_default()
     };
     if let Some(m) = matrix_from_columns(&list("matrix")) {
         return m;
@@ -203,7 +218,10 @@ fn mesh_instances(gltf: &Value) -> Vec<(M4, &Value)> {
         return meshes.iter().map(|m| (IDENTITY, m)).collect();
     }
     let children = |n: &Value| -> Vec<usize> {
-        n.get("children").and_then(|c| c.as_array()).map(|c| c.iter().filter_map(|x| x.as_u64().map(|x| x as usize)).collect()).unwrap_or_default()
+        n.get("children")
+            .and_then(|c| c.as_array())
+            .map(|c| c.iter().filter_map(|x| x.as_u64().map(|x| x as usize)).collect())
+            .unwrap_or_default()
     };
     let scene = uint(gltf, "scene").unwrap_or(0);
     let roots: Vec<usize> = match gltf.pointer(&format!("/scenes/{scene}/nodes")).and_then(|n| n.as_array()) {
@@ -230,7 +248,11 @@ fn mesh_instances(gltf: &Value) -> Vec<(M4, &Value)> {
 }
 
 /// A primitive's base color texture: (its image's bytes, its texture coordinate set, KHR_texture_transform)
-fn base_color_image<'a>(gltf: &'a Value, binary: &'a [u8], primitive: &Value) -> Option<(&'a [u8], usize, Option<&'a Value>)> {
+fn base_color_image<'a>(
+    gltf: &'a Value,
+    binary: &'a [u8],
+    primitive: &Value,
+) -> Option<(&'a [u8], usize, Option<&'a Value>)> {
     let material = gltf.pointer(&format!("/materials/{}", uint(primitive, "material")?))?;
     let info = material.pointer("/pbrMetallicRoughness/baseColorTexture")?;
     let texture = gltf.pointer(&format!("/textures/{}", uint(info, "index")?))?;
@@ -316,7 +338,8 @@ pub fn decode_content(data: &[u8], transform: Option<&M4>) -> Result<Content, St
             if width != 3 {
                 return Err("positions that aren't three numbers each".into());
             }
-            let points: Vec<V3> = values.as_chunks::<3>().0.iter().map(|p| transform_point(&m, [p[0], p[1], p[2]])).collect();
+            let points: Vec<V3> =
+                values.as_chunks::<3>().0.iter().map(|p| transform_point(&m, [p[0], p[1], p[2]])).collect();
             let uv_name = format!("/attributes/TEXCOORD_{}", image.map_or(0, |i| i.1));
             let mut uv: Vec<[f32; 2]> = match primitive.pointer(&uv_name).and_then(|u| u.as_u64()) {
                 Some(index) => {
@@ -370,7 +393,10 @@ pub fn decode_content(data: &[u8], transform: Option<&M4>) -> Result<Content, St
         if triangles.is_empty() {
             continue;
         }
-        let positions = points.iter().map(|p| [(p[0] - center[0]) as f32, (p[1] - center[1]) as f32, (p[2] - center[2]) as f32]).collect();
+        let positions = points
+            .iter()
+            .map(|p| [(p[0] - center[0]) as f32, (p[1] - center[1]) as f32, (p[2] - center[2]) as f32])
+            .collect();
         let pixels = image.map(decode_image).transpose()?;
         parts.push(Part { positions, uv, triangles, pixels });
     }

@@ -12,7 +12,8 @@ impl Smooth {
     /// level's step is the face's side).
     pub(super) fn difference_fit(&self, face: usize, u: &RBig, v: &RBig, h: &RBig) -> Result<[V3; 5], Stop> {
         let kind = self.kinds[face];
-        let mut stencils: Vec<Vec<(i64, i64)>> = vec![[-1, 0, 1].iter().flat_map(|&i| [-1, 0, 1].map(|j| (i, j))).collect()];
+        let mut stencils: Vec<Vec<(i64, i64)>> =
+            vec![[-1, 0, 1].iter().flat_map(|&i| [-1, 0, 1].map(|j| (i, j))).collect()];
         for d1 in [(1, 0), (-1, 0), (-1, 1), (1, -1)] {
             for d2 in [(0, 1), (0, -1), (-1, 1), (1, -1)] {
                 if d1 != d2 && d1.0 * d2.1 - d1.1 * d2.0 != 0 {
@@ -58,7 +59,9 @@ impl Smooth {
         let mut order = Vec::new();
         for column in 0..5 {
             let from = order.len();
-            let Some(pivot) = (from..5).max_by(|&a, &b| gram[a][column].abs().total_cmp(&gram[b][column].abs())) else { break };
+            let Some(pivot) = (from..5).max_by(|&a, &b| gram[a][column].abs().total_cmp(&gram[b][column].abs())) else {
+                break;
+            };
             if !(gram[pivot][column].abs() > 1e-12) {
                 continue;
             }
@@ -138,7 +141,15 @@ impl ExactLeaf {
     /// patch's Taylor coefficients at the anchor in floats (about a point inside the piece nothing cancels), and
     /// the exact difference of its value there from the surface's at (U, V) (S0), over h, rounded once: a few steps
     /// of h, as small as 2^-1000 of the face.
-    pub(super) fn expansion(&self, n: usize, u: &RBig, v: &RBig, h: &RBig, s0: &[RBig; 3], anchor: [f64; 2]) -> Result<(Vec<f64>, V3), Stop> {
+    pub(super) fn expansion(
+        &self,
+        n: usize,
+        u: &RBig,
+        v: &RBig,
+        h: &RBig,
+        s0: &[RBig; 3],
+        anchor: [f64; 2],
+    ) -> Result<(Vec<f64>, V3), Stop> {
         let (s, t) = self.local(&(u + h * of_float(anchor[0])?), &(v + h * of_float(anchor[1])?));
         let mut e = shifted(&self.floats(), n, to_float(&s), to_float(&t));
         // h^(a + b - 1) step^(a + b), as step times (h step)^(a + b - 1): h step, the lattice's step in the piece's
@@ -186,7 +197,8 @@ impl Smooth {
         let (half, two, four) = (half(), whole(2), whole(4));
         // Down the tree: a node's own parameters of the points are A + B (gi, gj), A exact, B its step: which child
         // each is in, from the middle's place in steps, (1/2 - A) / B, exactly, then against the floats
-        let mut stack: Vec<(Vec<u8>, Vec<usize>, RBig, RBig, RBig, ExactPlace)> = vec![(Vec::new(), (0..gi.len()).collect(), u.clone(), v.clone(), h.clone(), ExactPlace::root())];
+        let mut stack: Vec<(Vec<u8>, Vec<usize>, RBig, RBig, RBig, ExactPlace)> =
+            vec![(Vec::new(), (0..gi.len()).collect(), u.clone(), v.clone(), h.clone(), ExactPlace::root())];
         while let Some((path, rows, a_s, a_t, b, place)) = stack.pop() {
             if rows.is_empty() {
                 continue;
@@ -250,7 +262,14 @@ impl Smooth {
                     continue;
                 }
                 let (ou, ov, turn) = (whole(ou as i64), whole(ov as i64), whole(turn as i64));
-                stack.push((down, sub, &turn * (&two * &a_s - &ou), &turn * (&two * &a_t - &ov), &two * &turn * &b, place.child(&ou, &ov, &turn)));
+                stack.push((
+                    down,
+                    sub,
+                    &turn * (&two * &a_s - &ou),
+                    &turn * (&two * &a_t - &ov),
+                    &two * &turn * &b,
+                    place.child(&ou, &ov, &turn),
+                ));
             }
         }
         Ok(out)
@@ -273,7 +292,12 @@ impl ExactPlace {
 
     pub(super) fn child(&self, ou: &RBig, ov: &RBig, turn: &RBig) -> ExactPlace {
         let step = whole(self.sign) * &self.size / whole(2);
-        ExactPlace { u0: &self.u0 + &step * ou, v0: &self.v0 + &step * ov, size: &self.size / whole(2), sign: self.sign * turn_sign(turn) }
+        ExactPlace {
+            u0: &self.u0 + &step * ou,
+            v0: &self.v0 + &step * ov,
+            size: &self.size / whole(2),
+            sign: self.sign * turn_sign(turn),
+        }
     }
 
     pub(super) fn leaf(&self, patch: Arc<ExactPatch>) -> ExactLeaf {
@@ -314,7 +338,15 @@ impl Smooth {
     /// an irregular face's steps are exact whatever `small`, the tiles stepped from one point of it all at once.
     #[allow(clippy::too_many_arguments)]
     pub fn step(
-        &self, faces: &[i64], ur: &[f64], vr: &[f64], du: &[f64], dv: &[f64], per: usize, small: f64, unit: Option<f64>,
+        &self,
+        faces: &[i64],
+        ur: &[f64],
+        vr: &[f64],
+        du: &[f64],
+        dv: &[f64],
+        per: usize,
+        small: f64,
+        unit: Option<f64>,
     ) -> Result<Vec<f64>, Stop> {
         let tiles = faces.len();
         if ur.len() != tiles || vr.len() != tiles || du.len() != tiles * per || dv.len() != tiles * per {
@@ -334,10 +366,13 @@ impl Smooth {
         let mut order: Vec<(usize, u64, u64)> = Vec::new();
         for t in 0..tiles {
             let key = (faces[t] as usize, ur[t].to_bits(), vr[t].to_bits());
-            roots.entry(key).or_insert_with(|| {
-                order.push(key);
-                Vec::new()
-            }).push(t);
+            roots
+                .entry(key)
+                .or_insert_with(|| {
+                    order.push(key);
+                    Vec::new()
+                })
+                .push(t);
         }
         // (Each root's tiles left to the exact way: where they are in the answer)
         let mut by_root: BTreeMap<(usize, u64, u64), Vec<usize>> = BTreeMap::new();
@@ -366,7 +401,17 @@ impl Smooth {
             if self.regular[f] {
                 let (gu, gv) = gather(rows);
                 let count = rows.len() * per;
-                let mut steps = patch::taylor_steps(&self.patches[f * size..(f + 1) * size], n, &[u0], &[v0], &gu, &gv, count, small).map_err(|error| Stop::Bad(error.0))?;
+                let mut steps = patch::taylor_steps(
+                    &self.patches[f * size..(f + 1) * size],
+                    n,
+                    &[u0],
+                    &[v0],
+                    &gu,
+                    &gv,
+                    count,
+                    small,
+                )
+                .map_err(|error| Stop::Bad(error.0))?;
                 if coarse {
                     // Ends past the face's sides: the surface's there, not the patch's carried on
                     let mut start = None;
@@ -392,7 +437,11 @@ impl Smooth {
                 for &t in rows {
                     for q in t * per..(t + 1) * per {
                         let end = self.point(f, u0 + small * du[q], v0 + small * dv[q], depth)?;
-                        out[q * 3..q * 3 + 3].copy_from_slice(&[(end[0] - from[0]) / small, (end[1] - from[1]) / small, (end[2] - from[2]) / small]);
+                        out[q * 3..q * 3 + 3].copy_from_slice(&[
+                            (end[0] - from[0]) / small,
+                            (end[1] - from[1]) / small,
+                            (end[2] - from[2]) / small,
+                        ]);
                     }
                 }
             } else {
@@ -411,12 +460,17 @@ impl Smooth {
                 let usable = leaf.proper && s >= -LEAF_SLACK && w >= -LEAF_SLACK && leaf.size >= LEAF_LEAST && within;
                 let (mut leafed, mut rest) = (Vec::new(), Vec::new());
                 for &t in rows {
-                    let reach = small * du[t * per..(t + 1) * per].iter().chain(&dv[t * per..(t + 1) * per]).fold(0.0f64, |most, x| most.max(x.abs()));
+                    let reach = small
+                        * du[t * per..(t + 1) * per]
+                            .iter()
+                            .chain(&dv[t * per..(t + 1) * per])
+                            .fold(0.0f64, |most, x| most.max(x.abs()));
                     if usable && reach <= LEAF_SHARE * leaf.size { leafed.push(t) } else { rest.push(t) }
                 }
                 if !leafed.is_empty() {
                     let (gu, gv) = gather(&leafed);
-                    let steps = patch::taylor_steps(&leaf.q, n, &[s], &[w], &gu, &gv, leafed.len() * per, q * small).map_err(|error| Stop::Bad(error.0))?;
+                    let steps = patch::taylor_steps(&leaf.q, n, &[s], &[w], &gu, &gv, leafed.len() * per, q * small)
+                        .map_err(|error| Stop::Bad(error.0))?;
                     let steps: Vec<f64> = steps.iter().map(|x| q * x).collect();
                     scatter(&mut out, &leafed, &steps);
                 }
@@ -435,7 +489,14 @@ impl Smooth {
                 gi.extend_from_slice(&du[t * per..(t + 1) * per]);
                 gj.extend_from_slice(&dv[t * per..(t + 1) * per]);
             }
-            let found = self.offsets(f, &of_float(f64::from_bits(u))?, &of_float(f64::from_bits(v))?, &of_float(small)?, &gi, &gj)?;
+            let found = self.offsets(
+                f,
+                &of_float(f64::from_bits(u))?,
+                &of_float(f64::from_bits(v))?,
+                &of_float(small)?,
+                &gi,
+                &gj,
+            )?;
             for (k, &t) in rows.iter().enumerate() {
                 for (q, point) in found[k * per..(k + 1) * per].iter().enumerate() {
                     out[(t * per + q) * 3..(t * per + q) * 3 + 3].copy_from_slice(point);

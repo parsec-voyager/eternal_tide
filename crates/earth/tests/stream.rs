@@ -20,9 +20,15 @@ const FOCUS: (f64, f64) = (46.5, 10.0);
 fn view(camera: V3, forward: V3, target: f64) -> View {
     let (side, other) = across(forward);
     let s = 0.5f64.sqrt();
-    let planes = [add(times(forward, s), times(side, s)), sub(times(forward, s), times(side, s)),
-        add(times(forward, s), times(other, s)), sub(times(forward, s), times(other, s))]
-        .iter().map(|n| [n[0], n[1], n[2], 0.0]).collect();
+    let planes = [
+        add(times(forward, s), times(side, s)),
+        sub(times(forward, s), times(side, s)),
+        add(times(forward, s), times(other, s)),
+        sub(times(forward, s), times(other, s)),
+    ]
+    .iter()
+    .map(|n| [n[0], n[1], n[2], 0.0])
+    .collect();
     View { camera, forward, planes, k: 500.0, target }
 }
 
@@ -79,8 +85,11 @@ fn streamed_and_measured() {
     let out = add(under, moved);
     let floor = ground.floor_of(out, reach);
     let clear = ground.ground_height(&mut tiles, out).unwrap();
-    assert!(clear > 0.0 && (tiles.nearest_ground(out, 1e4).unwrap().0 - floor).abs() < 0.01 * floor + 0.05,
-        "moved {} m to {clear} m over the ground, the floor {floor}", length(moved));
+    assert!(
+        clear > 0.0 && (tiles.nearest_ground(out, 1e4).unwrap().0 - floor).abs() < 0.01 * floor + 0.05,
+        "moved {} m to {clear} m over the ground, the floor {floor}",
+        length(moved)
+    );
     // Far over the ground: no move
     assert!(ground.floor_move(&mut tiles, low, reach).is_none());
     // The valley level: on the mountain's side the base comes down toward the plain's level, never over the ground
@@ -91,8 +100,10 @@ fn streamed_and_measured() {
     ground.follow_base(&mut tiles, slope);
     let below = up_and_height(slope).1 - ground.ground_height(&mut tiles, slope).unwrap();
     let base = ground.base();
-    assert!(base <= below + 1e-6 && base < height(FOCUS, lat, lon) - 200.0 && base > 150.0,
-        "the valley level {base} m, the ground below at {below}");
+    assert!(
+        base <= below + 1e-6 && base < height(FOCUS, lat, lon) - 200.0 && base > 150.0,
+        "the valley level {base} m, the ground below at {below}"
+    );
     assert!(ground.base_height(slope) > 500.0);
     assert_eq!(tiles.attribution(), "Synthetic; Test");
     std::fs::remove_dir_all(&folder).ok();

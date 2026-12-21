@@ -127,7 +127,15 @@ pub struct CellFloor {
 /// What a tick hands settle::decide(): the tick measured, the drone's velocity and how far it flies in a build's wait,
 /// the map's descent and what a build costs (learned: Motion), over the levels from `drawable` to the finest. The same
 /// for a cells map's floor and a substitution map's ([`crate::sub_tick`]).
-pub(crate) fn settle_tick(m: &Measured, settings: &Settings, motion: &Motion, velocity: V3, flown: f64, floor_wait: f64, drawable: i64) -> settle::Tick {
+pub(crate) fn settle_tick(
+    m: &Measured,
+    settings: &Settings,
+    motion: &Motion,
+    velocity: V3,
+    flown: f64,
+    floor_wait: f64,
+    drawable: i64,
+) -> settle::Tick {
     let levels = drawable..=m.finest;
     let cost = |kind: &str| motion.costs.guess(kind, 1.0, COST_FIRST);
     settle::Tick {
@@ -164,7 +172,16 @@ impl CellFloor {
     /// workers, and the builds finished since the last tick
     #[allow(clippy::too_many_arguments)]
     pub fn tick(
-        &mut self, motion: &mut Motion, map: &Map, camera: V3, settings: Settings, tunables: &Tunables, now: f64, collected_at: f64, start: bool, workers: bool,
+        &mut self,
+        motion: &mut Motion,
+        map: &Map,
+        camera: V3,
+        settings: Settings,
+        tunables: &Tunables,
+        now: f64,
+        collected_at: f64,
+        start: bool,
+        workers: bool,
         finished: Vec<Finished>,
     ) -> Result<Ticked, Stop> {
         let first = self.records.coarsest_drawn().is_none() && start;
@@ -181,13 +198,28 @@ impl CellFloor {
             self.places.place(map.mesh, map.chart, map.k, map.text, map.world, world)?;
         }
         let last_place = match motion.last.as_ref() {
-            Some(last) if last.world != map.text => Some(self.places.place(map.mesh, map.chart, map.k, map.text, map.world, &last.world)?),
+            Some(last) if last.world != map.text => {
+                Some(self.places.place(map.mesh, map.chart, map.k, map.text, map.world, &last.world)?)
+            }
             _ => None,
         };
         let velocity = motion.velocity(map.text, foot, height, now, workers, |_last| last_place.expect("placed above"));
         let wait = if workers && !first { motion.wait("floor") } else { 0.0 };
         let flown = motion.travel(wait);
-        let m = measure(map.mesh, map.corner_edges, &map.world.n, map.levels, map.world.rho, Shrink::Cells(map.k), &map.under(), camera, velocity, flown, motion.descent, settings.clone());
+        let m = measure(
+            map.mesh,
+            map.corner_edges,
+            &map.world.n,
+            map.levels,
+            map.world.rho,
+            Shrink::Cells(map.k),
+            &map.under(),
+            camera,
+            velocity,
+            flown,
+            motion.descent,
+            settings.clone(),
+        );
         self.collect(motion, finished, collected_at);
         let here = map.here(m.foot, m.sight);
         let records = &self.records;
@@ -201,7 +233,17 @@ impl CellFloor {
         }
         let tick = settle_tick(&m, &settings, motion, velocity, flown, floor_wait, drawable);
         let jobs: Vec<i64> = self.jobs.iter().map(|(d, _)| *d).collect();
-        let decided = self.records.decide(&mut self.places, map.mesh, map.chart, map.k, map.text, map.world, &tick, tunables, &jobs)?;
+        let decided = self.records.decide(
+            &mut self.places,
+            map.mesh,
+            map.chart,
+            map.k,
+            map.text,
+            map.world,
+            &tick,
+            tunables,
+            &jobs,
+        )?;
         self.apply(&decided);
         Ok(Ticked::Flight(decided))
     }
@@ -247,10 +289,21 @@ impl CellFloor {
     /// coarse or not, its middle and reach, the drone's height and foot, the camera when it's drawn, and the level's
     /// outline reach. None for another action, or before a tick.
     pub fn build_ask(&self, action: &Action) -> Option<BuildAsk> {
-        let (Action::Ask { d, coarse, center, reach, .. }, Some(m)) = (action, self.measured.as_ref()) else { return None };
+        let (Action::Ask { d, coarse, center, reach, .. }, Some(m)) = (action, self.measured.as_ref()) else {
+            return None;
+        };
         // (for the drone's height when the build lands, as its middle and camera are where the drone is then)
         let height = m.height * (-self.sinking).exp();
-        Some(BuildAsk { d: *d, coarse: *coarse, center: *center, reach: *reach, height, foot: m.foot, camera: m.camera_soon, outline_within: m.outline_within(*d) })
+        Some(BuildAsk {
+            d: *d,
+            coarse: *coarse,
+            center: *center,
+            reach: *reach,
+            height,
+            foot: m.foot,
+            camera: m.camera_soon,
+            outline_within: m.outline_within(*d),
+        })
     }
 
     /// A build asked of the host's workers (what an Ask became when the host handed it in): in its place if one of
@@ -294,9 +347,18 @@ impl CellFloor {
 impl CellFloor {
     /// Each level wanted that has an object, placed in today's map (its middle, how much bigger map units are than
     /// when it was built), in the order wanted: what finish() hands the host to place its objects by
-    pub(crate) fn placed_wanted(&mut self, mesh: &Mesh, chart: &Chart, k: i64, text: &str, world: &World, wanted: &[(i64, f64, bool)]) -> Result<Vec<(i64, V3, f64)>, Stop> {
+    pub(crate) fn placed_wanted(
+        &mut self,
+        mesh: &Mesh,
+        chart: &Chart,
+        k: i64,
+        text: &str,
+        world: &World,
+        wanted: &[(i64, f64, bool)],
+    ) -> Result<Vec<(i64, V3, f64)>, Stop> {
         let (drawn, _ready) = self.records.placed(&mut self.places, mesh, chart, k, text, world)?;
-        let drawn: BTreeMap<i64, (bool, V3, f64)> = drawn.into_iter().map(|(d, has_object, r)| (d, (has_object, r.center, r.scale))).collect();
+        let drawn: BTreeMap<i64, (bool, V3, f64)> =
+            drawn.into_iter().map(|(d, has_object, r)| (d, (has_object, r.center, r.scale))).collect();
         Ok(wanted
             .iter()
             .filter_map(|&(d, _, _)| match drawn.get(&d) {
@@ -357,17 +419,28 @@ pub struct BuildAsk {
 /// nearest the build's middle; a coarse build's box its reach times BOX_CORNER, a bar holding COVER_SHARE of it looked
 /// for; outlines cut for the camera if the drone is within their reach; bars cut for a drone SPLIT_AHEAD of its height
 /// high. Cells the bars left (none on a cells map, as it is) are an error.
-pub fn build(map: &BuildMap, world: &World, levels: i64, k: i64, ask: &BuildAsk) -> Result<(crate::cells::Floor, Built), Stop> {
+pub fn build(
+    map: &BuildMap,
+    world: &World,
+    levels: i64,
+    k: i64,
+    ask: &BuildAsk,
+) -> Result<(crate::cells::Floor, Built), Stop> {
     let c = map.constants;
     let shrink = Shrink::Cells(k);
     let m = IBig::from(k).pow(ask.d.max(0) as usize);
     let scale = world.rho * shrink.shrink_float(ask.d, levels);
     let below = crate::below::below(map.mesh, map.chart, map.search, world, ask.center, None)?;
-    let (u, v) = crate::below::cell_place(levels, k, (&below.base.0, &below.base.1), below.d, ask.d).ok_or_else(|| Stop::Bad("a point below with no place".into()))?;
+    let (u, v) = crate::below::cell_place(levels, k, (&below.base.0, &below.base.1), below.d, ask.d)
+        .ok_or_else(|| Stop::Bad("a point below with no place".into()))?;
     let (i, j) = crate::below::nearest_point_exact(map.mesh.sides(below.face), &u, &v, &m);
     let near = ask.height < ask.outline_within;
     let cut_for = ask.height * c.split_ahead;
-    let level = crate::bars::Level { scale, small: shrink.shrink_float(ask.d, 0), unit: Some(crate::numbers::quotient(&IBig::ONE, &world.n)) };
+    let level = crate::bars::Level {
+        scale,
+        small: shrink.shrink_float(ask.d, 0),
+        unit: Some(crate::numbers::quotient(&IBig::ONE, &world.n)),
+    };
     let view = crate::bars::View {
         center: ask.center,
         window: ask.reach,
@@ -378,7 +451,8 @@ pub fn build(map: &BuildMap, world: &World, levels: i64, k: i64, ask: &BuildAsk)
         height: ask.height,
     };
     let [bar_flatness, push_share, push_step, push_least_height, push_least_sin, split_ahead] = c.measures;
-    let measures = crate::bars::Measures { bar_flatness, push_share, push_step, push_least_height, push_least_sin, split_ahead };
+    let measures =
+        crate::bars::Measures { bar_flatness, push_share, push_step, push_least_height, push_least_sin, split_ahead };
     let cells_ask = crate::cells::Ask {
         m: &m,
         scale,
@@ -416,7 +490,14 @@ pub fn build(map: &BuildMap, world: &World, levels: i64, k: i64, ask: &BuildAsk)
 /// camera (`near`) and the drone height the bars were cut for (`cut_for`); the heights it's due again at come from
 /// the bars' lift, and from whether a face bends (`stale_height`: how many times lower than the drone's height a
 /// level that bends is as wrong as missing).
-pub(crate) fn record(floor: &crate::cells::Floor, ask: &BuildAsk, window: f64, near: bool, cut_for: f64, stale_height: f64) -> Built {
+pub(crate) fn record(
+    floor: &crate::cells::Floor,
+    ask: &BuildAsk,
+    window: f64,
+    near: bool,
+    cut_for: f64,
+    stale_height: f64,
+) -> Built {
     let holds = (floor.lift.is_finite() && ask.height + floor.lift > 0.0).then_some(ask.height + floor.lift);
     Built {
         center: ask.center,

@@ -26,11 +26,11 @@
 //! under a millisecond here.
 
 use crate::content::Content;
+use crate::geo::M4;
 use crate::geo::{LOWEST, V3, WGS84_B, add, dot, length, sub, times, unit, up_and_height};
 use crate::ground::{TileMesh, line_meets_box, outside_box, segment_meets_box};
 use crate::loader::{Failed, Loaded, Loader};
 use crate::records::{GLB, JSON, NONE, Records};
-use crate::geo::M4;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::time::Instant;
 
@@ -527,7 +527,8 @@ impl Tileset {
             return;
         }
         let recent = self.selections - PRUNE_KEEP;
-        let mut ids: Vec<(i64, u32)> = self.blocks.iter().filter(|(_, b)| b.link >= 0).map(|(id, b)| (b.seen, *id)).collect();
+        let mut ids: Vec<(i64, u32)> =
+            self.blocks.iter().filter(|(_, b)| b.link >= 0).map(|(id, b)| (b.seen, *id)).collect();
         ids.sort();
         for (seen, id) in ids {
             if self.live as f64 <= 0.9 * NODES as f64 || seen >= recent {
@@ -630,7 +631,8 @@ impl Tileset {
                 }
             }
         }
-        if self.google && self.failures_in_a_row >= SESSION_FAILURES && self.now() - self.session_started > SESSION_MIN {
+        if self.google && self.failures_in_a_row >= SESSION_FAILURES && self.now() - self.session_started > SESSION_MIN
+        {
             // Google's session has expired: a new one, from the root (asked for again, not the one kept for the run)
             self.loader.forget_session(&self.root_url);
             self.drop_all();
@@ -886,8 +888,12 @@ impl Tileset {
         let added: Vec<bool> = visits.iter().map(|v| v.refine && content(v) && !v.replaced).collect();
         // A node's own hole: a tile drawn as it is, or drawn with its children (ADD), that isn't loaded; a link whose
         // tileset isn't in
-        let missing: Vec<bool> =
-            (0..n).map(|i| (content(&visits[i]) && !visits[i].replaced && !loaded[i]) || (visits[i].kind == JSON && visits[i].count == 0)).collect();
+        let missing: Vec<bool> = (0..n)
+            .map(|i| {
+                (content(&visits[i]) && !visits[i].replaced && !loaded[i])
+                    || (visits[i].kind == JSON && visits[i].count == 0)
+            })
+            .collect();
         // Loaded, a tile replaced by its children stands in for their holes; else it passes them up, or if they're
         // many, its whole part of the view as one
         let stands: Vec<bool> = (0..n).map(|i| visits[i].replaced && content(&visits[i]) && loaded[i]).collect();
@@ -904,7 +910,13 @@ impl Tileset {
                 below[i] = under_it;
                 let too_many = passes[i] && under_it > MAX_HOLES as i32;
                 many[i] = too_many;
-                let holes = if stands[i] { 0 } else if too_many { 1 } else { under_it + missing[i] as i32 };
+                let holes = if stands[i] {
+                    0
+                } else if too_many {
+                    1
+                } else {
+                    under_it + missing[i] as i32
+                };
                 own[i] = holes;
                 if holes > 0 {
                     let shown = if stands[i] {
@@ -927,7 +939,8 @@ impl Tileset {
         // Too many holes to clip a stand-in to (MAX_HOLES): the tile itself instead of what's drawn under it
         let cover: Vec<bool> = (0..n).map(|i| stands[i] && below[i] > MAX_HOLES as i32).collect();
         let mut stand_in: Vec<bool> = (0..n).map(|i| stands[i] && below[i] > 0 && !cover[i]).collect();
-        let mut drawn: Vec<bool> = (0..n).map(|i| (content(&visits[i]) && !visits[i].replaced && loaded[i]) || cover[i]).collect();
+        let mut drawn: Vec<bool> =
+            (0..n).map(|i| (content(&visits[i]) && !visits[i].replaced && loaded[i]) || cover[i]).collect();
         if cover.iter().any(|c| *c) {
             // Down: what's under a cover isn't drawn
             for v in &visits {
@@ -951,7 +964,15 @@ impl Tileset {
             let place: HashMap<usize, usize> = (0..n).filter(|i| own[*i] > 0).map(|i| (visits[i].index, i)).collect();
             // What a node passes up: itself, if it's a hole or has too many; else its children's, and itself with
             // them if it's drawn with them (ADD) and not in
-            fn holes_of(index: usize, nodes: &[Node], place: &HashMap<usize, usize>, many: &[bool], missing: &[bool], added: &[bool], out: &mut Vec<usize>) {
+            fn holes_of(
+                index: usize,
+                nodes: &[Node],
+                place: &HashMap<usize, usize>,
+                many: &[bool],
+                missing: &[bool],
+                added: &[bool],
+                out: &mut Vec<usize>,
+            ) {
                 let i = place[&index];
                 if many[i] || (missing[i] && !added[i]) {
                     out.push(index);
@@ -962,7 +983,15 @@ impl Tileset {
                     out.push(index);
                 }
             }
-            fn holes_under(index: usize, nodes: &[Node], place: &HashMap<usize, usize>, many: &[bool], missing: &[bool], added: &[bool], out: &mut Vec<usize>) {
+            fn holes_under(
+                index: usize,
+                nodes: &[Node],
+                place: &HashMap<usize, usize>,
+                many: &[bool],
+                missing: &[bool],
+                added: &[bool],
+                out: &mut Vec<usize>,
+            ) {
                 let first = nodes[index].first_child as usize;
                 for child in first..first + nodes[index].child_count as usize {
                     if place.contains_key(&child) {
@@ -979,7 +1008,9 @@ impl Tileset {
                 holes_under(index, &self.nodes, &place, &many, &missing, &added, &mut holes);
                 let node = &self.nodes[index];
                 let first = node.first_child as usize;
-                if holes.len() == node.child_count as usize && holes.iter().all(|h| (first..first + holes.len()).contains(h)) {
+                if holes.len() == node.child_count as usize
+                    && holes.iter().all(|h| (first..first + holes.len()).contains(h))
+                {
                     // Every one of its children is a hole: drawn whole, as any tile (their footprints are all of it).
                     // While a city streams in, most stand-ins are these, waiting for a next level none of which is in
                     // yet, and clipped they cost a shader that tests every pixel against every hole.
@@ -1025,7 +1056,12 @@ impl Tileset {
                 let node = &self.nodes[index];
                 if (tile && !there) || (node.kind == JSON && !ready) {
                     let parent = node.parent.max(0) as usize;
-                    wanted.push((1, PREFETCH_LEVELS - self.coarseness(index, edge, k, target), -self.toward(parent, camera, forward), index));
+                    wanted.push((
+                        1,
+                        PREFETCH_LEVELS - self.coarseness(index, edge, k, target),
+                        -self.toward(parent, camera, forward),
+                        index,
+                    ));
                 }
                 if !tile && ready {
                     let first = node.first_child as usize;
@@ -1104,9 +1140,11 @@ impl Tileset {
     pub fn selection(&mut self, view: &View, nearest: f64, around: f64, moving: bool) -> bool {
         let key = (((view.k.max(1e-30)).log2() * 16.0).round() as i64, view.target.to_bits(), view.planes.len());
         let now = self.now();
-        let (velocity, turning) = if moving { self.view_motion(now, view.camera, view.forward) } else { ([0.0; 3], 0.0) };
+        let (velocity, turning) =
+            if moving { self.view_motion(now, view.camera, view.forward) } else { ([0.0; 3], 0.0) };
         // How the nearest ground moves on screen, pixels a frame, within what it changes of the selection
-        let smear = ((length(velocity) / nearest.max(1e-9) + turning) * view.k * FRAME).clamp(MOTION_SHARP, MOTION_SHARP * MOTION_MOST);
+        let smear = ((length(velocity) / nearest.max(1e-9) + turning) * view.k * FRAME)
+            .clamp(MOTION_SHARP, MOTION_SHARP * MOTION_MOST);
         let again = match &self.latest {
             None => true,
             Some(last) => {
@@ -1177,7 +1215,13 @@ impl Tileset {
 
     /// Of these tiles, the nearest surface ahead along the line from point, else the nearest behind, and the tile it's
     /// in
-    fn first_surface(&self, indexes: impl Iterator<Item = usize>, point: V3, direction: V3, reach: f64) -> Option<(f64, usize)> {
+    fn first_surface(
+        &self,
+        indexes: impl Iterator<Item = usize>,
+        point: V3,
+        direction: V3,
+        reach: f64,
+    ) -> Option<(f64, usize)> {
         let (mut ahead, mut behind): (Option<(f64, usize)>, Option<(f64, usize)>) = (None, None);
         for index in indexes {
             let Some(tile) = self.tiles.get(&index) else { continue };
@@ -1384,7 +1428,12 @@ impl Tileset {
             .iter()
             .map(|i| {
                 let node = &self.nodes[*i];
-                (length(sub(node.center, camera)) - node.radius).max(outside_box(camera, node.center, &node.axes, node.halves))
+                (length(sub(node.center, camera)) - node.radius).max(outside_box(
+                    camera,
+                    node.center,
+                    &node.axes,
+                    node.halves,
+                ))
             })
             .min_by(|a, b| a.total_cmp(b))
             .map(|d| d.max(1e-3))

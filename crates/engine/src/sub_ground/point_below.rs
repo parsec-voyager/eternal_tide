@@ -159,7 +159,8 @@ pub fn below_seen(map: &levels::Map, here: &Here, below: &Below) -> Result<Optio
     }
     let two_n = RBig::from(IBig::ONE << here.levels as usize);
     let step = |base: &IBig, d: f64| -> Result<RBig, Stop> {
-        let d = crate::numbers::float_rational(d).ok_or_else(|| Stop::Bad(format!("the point below's offset isn't a number: {d}")))?;
+        let d = crate::numbers::float_rational(d)
+            .ok_or_else(|| Stop::Bad(format!("the point below's offset isn't a number: {d}")))?;
         Ok((RBig::from(base.clone()) + d) / &two_n)
     };
     let (u, v) = (step(&below.base.0, below.d[0])?, step(&below.base.1, below.d[1])?);
@@ -185,21 +186,33 @@ mod grown_tests {
             }
             if seed & 1 == 1 { -x } else { x }
         };
-        let small = |n: i64, den: u64| Q5::new(RBig::from_parts(IBig::from(n), dashu::integer::UBig::from(den)), RBig::ZERO);
+        let small =
+            |n: i64, den: u64| Q5::new(RBig::from_parts(IBig::from(n), dashu::integer::UBig::from(den)), RBig::ZERO);
         // (the point a few units off a level's root: level 120, and level 1600, whose growth is past a float's range)
         for base in [120i64, 1600] {
             let levels: Vec<i64> = vec![base - 300, base - 40, base, base + 7, base + 60, base + 600];
-            let roots: Vec<keep::Root> = levels.iter().map(|_| keep::Root { tau: [next(900), next(900), next(900), next(900)], placed: None }).collect();
+            let roots: Vec<keep::Root> = levels
+                .iter()
+                .map(|_| keep::Root { tau: [next(900), next(900), next(900), next(900)], placed: None })
+                .collect();
             let (rx, ry) = keep::exact_xy(&rule, &roots[2].tau);
             let grow = rule.q_grow(base);
-            let start = keep::Center { x: rx.add(&small(3, 7)).div(&grow).unwrap(), y: ry.add(&small(-5, 3)).div(&grow).unwrap(), extra: 0.0 };
+            let start = keep::Center {
+                x: rx.add(&small(3, 7)).div(&grow).unwrap(),
+                y: ry.add(&small(-5, 3)).div(&grow).unwrap(),
+                extra: 0.0,
+            };
             let mut cache = BelowAt::default();
             let mut point = start.clone();
             let mut roots_now = roots.clone();
             for tick in 0..12 {
                 // (a move of up to 20,000 of the base level's units, then one far past the anchor's reach)
                 let step = if tick == 11 { small(1 << 40, 1) } else { small(1700 * tick + 13, 9) };
-                point = keep::Center { x: point.x.add(&step.div(&grow).unwrap()), y: point.y.sub(&step.div(&grow).unwrap()), extra: 0.0 };
+                point = keep::Center {
+                    x: point.x.add(&step.div(&grow).unwrap()),
+                    y: point.y.sub(&step.div(&grow).unwrap()),
+                    extra: 0.0,
+                };
                 if tick == 6 {
                     roots_now[1] = keep::Root { tau: [next(700), next(700), next(700), next(700)], placed: None };
                 }
@@ -216,28 +229,45 @@ mod grown_tests {
                         assert!(same, "base {base} tick {tick} level {d}: {got:?} against {want:?}");
                     }
                 }
-                assert!(cache.at(&rule, 4, &roots_now[0], 0).is_none(), "another face's answer from this face's anchor");
+                assert!(
+                    cache.at(&rule, 4, &roots_now[0], 0).is_none(),
+                    "another face's answer from this face's anchor"
+                );
             }
         }
         // The anchored answers themselves: levels within ten of each other, moves of a few hundred of the finest one's
         // units, the anchor the first tick's all through (above, the finest level's move re-anchors every tick); then
         // another face, and no point at all
         let levels: Vec<i64> = vec![70, 74, 78, 80];
-        let roots: Vec<keep::Root> = levels.iter().map(|_| keep::Root { tau: [next(400), next(400), next(400), next(400)], placed: None }).collect();
+        let roots: Vec<keep::Root> = levels
+            .iter()
+            .map(|_| keep::Root { tau: [next(400), next(400), next(400), next(400)], placed: None })
+            .collect();
         let (rx, ry) = keep::exact_xy(&rule, &roots[3].tau);
         let grow = rule.q_grow(80);
-        let mut point = keep::Center { x: rx.add(&small(1, 3)).div(&grow).unwrap(), y: ry.add(&small(2, 5)).div(&grow).unwrap(), extra: 0.0 };
+        let mut point = keep::Center {
+            x: rx.add(&small(1, 3)).div(&grow).unwrap(),
+            y: ry.add(&small(2, 5)).div(&grow).unwrap(),
+            extra: 0.0,
+        };
         let mut cache = BelowAt::default();
         let mut anchored = None;
         for tick in 0..10 {
             let step = small(37 * tick - 120, 7);
-            point = keep::Center { x: point.x.add(&step.div(&grow).unwrap()), y: point.y.add(&step.div(&grow).unwrap()), extra: 0.0 };
+            point = keep::Center {
+                x: point.x.add(&step.div(&grow).unwrap()),
+                y: point.y.add(&step.div(&grow).unwrap()),
+                extra: 0.0,
+            };
             cache.update(2, Some(&point));
             for (k, &d) in levels.iter().enumerate() {
                 let want = below_at(&rule, &point, &roots[k], d);
                 let got = cache.at(&rule, 2, &roots[k], d).unwrap();
                 for c in 0..2 {
-                    assert!((got[c] - want[c]).abs() <= 2f64.powi(-30) * want[c].abs().max(1.0), "small moves, tick {tick} level {d}: {got:?} against {want:?}");
+                    assert!(
+                        (got[c] - want[c]).abs() <= 2f64.powi(-30) * want[c].abs().max(1.0),
+                        "small moves, tick {tick} level {d}: {got:?} against {want:?}"
+                    );
                 }
             }
             let x = cache.anchor.as_ref().map(|(_, at)| at.x.clone());
@@ -256,7 +286,10 @@ mod grown_tests {
             for root in [&roots[0], &other] {
                 let (want, got) = (below_at(&rule, &point, root, 70), cache.at(&rule, 2, root, 70).unwrap());
                 for c in 0..2 {
-                    assert!((got[c] - want[c]).abs() <= 2f64.powi(-30) * want[c].abs().max(1.0), "two roots, tick {tick}: {got:?} against {want:?}");
+                    assert!(
+                        (got[c] - want[c]).abs() <= 2f64.powi(-30) * want[c].abs().max(1.0),
+                        "two roots, tick {tick}: {got:?} against {want:?}"
+                    );
                 }
             }
             let taus: Vec<&Element> = cache.levels[&(70, 2)].iter().map(|(tau, _, _)| tau).collect();

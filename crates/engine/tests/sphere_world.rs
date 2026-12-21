@@ -77,7 +77,9 @@ impl Tally {
 
     fn report(&self) {
         for (kind, (count, worst)) in &self.0 {
-            println!("{kind}: {count}, the worst off by {worst:.1e} of its size (of its tolerance's, where that is wider)");
+            println!(
+                "{kind}: {count}, the worst off by {worst:.1e} of its size (of its tolerance's, where that is wider)"
+            );
         }
     }
 }
@@ -93,7 +95,10 @@ fn same_lattice_point(at: &str, got: &[IBig; 3], want: &[IBig; 3], from: &[IBig;
     }
     let size = (0..3).map(|i| int_float(&(&want[i] - &from[i])).abs()).fold(0.0, f64::max);
     let off = (0..3).map(|i| int_float(&(&got[i] - &want[i])).abs()).fold(0.0, f64::max);
-    assert!(size > 9007199254740992.0 && off <= size * TOLERANCE, "{at}: {got:?} where {want:?} is wanted, from {from:?}");
+    assert!(
+        size > 9007199254740992.0 && off <= size * TOLERANCE,
+        "{at}: {got:?} where {want:?} is wanted, from {from:?}"
+    );
     false
 }
 
@@ -130,7 +135,12 @@ fn constants_and_worlds() {
         let read = World::from_text(case["text"].as_str().unwrap(), world.rho).expect("a world from its text");
         assert_eq!((read.n, &read.anchor), (world.n, &world.anchor), "{at}: read back from its text");
         assert_eq!(world.folded, wholes(&case["A_f"]), "{at}: the folded anchor");
-        let rows: Vec<Vec<i64>> = case["G"].as_array().unwrap().iter().map(|r| r.as_array().unwrap().iter().map(|x| x.as_i64().unwrap()).collect()).collect();
+        let rows: Vec<Vec<i64>> = case["G"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| r.as_array().unwrap().iter().map(|x| x.as_i64().unwrap()).collect())
+            .collect();
         assert_eq!(world.g.iter().map(|r| r.to_vec()).collect::<Vec<_>>(), rows, "{at}: the fold");
         assert_eq!(world.big_n(), IBig::ONE << n);
         assert_eq!(world.kappa().to_bits(), case["kappa"].as_u64().unwrap(), "{at}: kappa");
@@ -138,7 +148,11 @@ fn constants_and_worlds() {
         tally.close("a world's normal", &at, &world.normal(), &floats(&case["normal"]), 1.0, TOLERANCE);
         if !case["to_corner"].is_null() {
             let got = world.to_corner();
-            assert_eq!([got.re.to_bits(), got.im.to_bits()], [case["to_corner"][0].as_u64().unwrap(), case["to_corner"][1].as_u64().unwrap()], "{at}: to its corner");
+            assert_eq!(
+                [got.re.to_bits(), got.im.to_bits()],
+                [case["to_corner"][0].as_u64().unwrap(), case["to_corner"][1].as_u64().unwrap()],
+                "{at}: to its corner"
+            );
         }
         for cell in case["cells"].as_array().unwrap() {
             let want = RBig::from_parts_signed(whole(&cell[1]), whole(&cell[2]));
@@ -175,12 +189,20 @@ fn surface_and_rays() {
             let size = chart::length(p);
             // The offset along the surface is the point's less its lift along the normal: by the point's size, in
             // units
-            tally.close("surface_offset", &at, &sphere::surface_offset(&world, p), &floats(&point["offset"]), size / world.rho, TOLERANCE);
+            tally.close(
+                "surface_offset",
+                &at,
+                &sphere::surface_offset(&world, p),
+                &floats(&point["offset"]),
+                size / world.rho,
+                TOLERANCE,
+            );
             tally.close("height", &at, &[sphere::height(&world, p)], &[float(&point["height"])], size, TOLERANCE);
             tally.close("down", &at, &sphere::down(&world, p), &floats(&point["down"]), 1.0, TOLERANCE);
             for nearest in point["nearest"].as_array().unwrap() {
                 let k = nearest[0].as_u64().unwrap() as usize;
-                let (anchor, offset) = sphere::nearest_vertex(&mut world, p, &(IBig::ONE << k)).expect("a lattice point");
+                let (anchor, offset) =
+                    sphere::nearest_vertex(&mut world, p, &(IBig::ONE << k)).expect("a lattice point");
                 let step = wholes(&nearest[1]);
                 let want = [0, 1, 2].map(|i| &world.anchor[i] + &step[i]);
                 let at = format!("{at}: the nearest point of the lattice of 2^{k} units");
@@ -195,7 +217,14 @@ fn surface_and_rays() {
         for ray in case["rays"].as_array().unwrap() {
             let (c, r) = (v3(&ray[0]), v3(&ray[1]));
             let got = sphere::ray_hit(&world, c, r);
-            tally.close("ray_hit", &format!("{at}, the ray from {c:?} along {r:?}"), &[got], &[float(&ray[2])], 0.0, TOLERANCE);
+            tally.close(
+                "ray_hit",
+                &format!("{at}, the ray from {c:?} along {r:?}"),
+                &[got],
+                &[float(&ray[2])],
+                0.0,
+                TOLERANCE,
+            );
         }
     }
     tally.report();
@@ -212,11 +241,23 @@ fn inverse_from_guesses() {
             let at = format!("{}, inverse {k}", at_of(case));
             let ms = points(&inverse["m"]);
             let jacobian = inverse["jacobian"].as_bool().unwrap();
-            let found = sphere::inverse_from_guess(&mut world, &ms, float(&inverse["guess"]), jacobian, inverse["estimate"].as_bool().unwrap()).expect("charts");
+            let found = sphere::inverse_from_guess(
+                &mut world,
+                &ms,
+                float(&inverse["guess"]),
+                jacobian,
+                inverse["estimate"].as_bool().unwrap(),
+            )
+            .expect("charts");
             // The charts it settled on: the same views
             let views = [found.charts.anchor.e_delta, found.charts.corner.e_delta];
-            assert_eq!(views.to_vec(), inverse["e_delta"].as_array().unwrap().iter().map(|e| e.as_i64().unwrap()).collect::<Vec<_>>(), "{at}: its views");
-            let corners: Vec<bool> = inverse["corner"].as_array().unwrap().iter().map(|c| c.as_bool().unwrap()).collect();
+            assert_eq!(
+                views.to_vec(),
+                inverse["e_delta"].as_array().unwrap().iter().map(|e| e.as_i64().unwrap()).collect::<Vec<_>>(),
+                "{at}: its views"
+            );
+            let corners: Vec<bool> =
+                inverse["corner"].as_array().unwrap().iter().map(|c| c.as_bool().unwrap()).collect();
             assert_eq!(found.corner, corners, "{at}: which reference");
             let folded = points(&inverse["mf"]);
             let reflections = floats(&inverse["R"]);
@@ -224,7 +265,14 @@ fn inverse_from_guesses() {
             for (i, m) in ms.iter().enumerate() {
                 let at = format!("{at}, point {i}");
                 tally.close("a folded offset", &at, &found.folded[i], &folded[i], chart::length(*m), TOLERANCE);
-                tally.close("a fold's reflection", &at, &found.reflections[i].concat(), &reflections[9 * i..9 * i + 9], 1.0, TOLERANCE);
+                tally.close(
+                    "a fold's reflection",
+                    &at,
+                    &found.reflections[i].concat(),
+                    &reflections[9 * i..9 * i + 9],
+                    1.0,
+                    TOLERANCE,
+                );
                 // The way back loses digits next to the corner (see tests/sphere_chart.rs): a point measured
                 // from the anchor keeps the anchor's digits, (|z0| / |z1|)^3 fewer than its own (z the distances
                 // from the corner); one measured from the corner, as many fewer as it's nearer the corner than
@@ -246,8 +294,12 @@ fn inverse_from_guesses() {
                 let got = found.d[i];
                 tally.close("D", &at, &[got.re, got.im], &[want.re, want.im], 0.0, TOLERANCE * loss);
                 if jacobian {
-                    let rows: Vec<f64> = found.jacobians.as_ref().unwrap()[i].iter().flat_map(|z| [z.re, z.im]).collect();
-                    let wanted: Vec<f64> = inverse["J"].as_array().unwrap()[3 * i..3 * i + 3].iter().flat_map(|z| [float(&z[0]), float(&z[1])]).collect();
+                    let rows: Vec<f64> =
+                        found.jacobians.as_ref().unwrap()[i].iter().flat_map(|z| [z.re, z.im]).collect();
+                    let wanted: Vec<f64> = inverse["J"].as_array().unwrap()[3 * i..3 * i + 3]
+                        .iter()
+                        .flat_map(|z| [float(&z[0]), float(&z[1])])
+                        .collect();
                     tally.close("D's Jacobian", &at, &rows, &wanted, 0.0, TOLERANCE * loss);
                 }
             }
@@ -299,12 +351,23 @@ fn moves() {
                 "recenter" => sphere::recenter(&mut world, v3(&step["p"]), float(&step["reach"])),
                 "dive" => {
                     sphere::dive(&mut world, step["k"].as_u64().unwrap() as usize);
-                    tally.close("a dived world's normal", &at, &world.normal(), &floats(&step["normal"]), 1.0, TOLERANCE);
+                    tally.close(
+                        "a dived world's normal",
+                        &at,
+                        &world.normal(),
+                        &floats(&step["normal"]),
+                        1.0,
+                        TOLERANCE,
+                    );
                     None
                 }
                 _ => {
                     let depth = step["k"].as_u64().unwrap() as usize;
-                    assert_eq!(sphere::can_climb(&world, depth), step["can"].as_bool().unwrap(), "{at}: whether it can");
+                    assert_eq!(
+                        sphere::can_climb(&world, depth),
+                        step["can"].as_bool().unwrap(),
+                        "{at}: whether it can"
+                    );
                     sphere::climb(&mut world, depth, v3(&step["p"]))
                 }
             };
@@ -318,7 +381,8 @@ fn moves() {
             } else {
                 World::climbed_anchor(&before.1, (before.0 - want.n) as usize)
             };
-            same += same_lattice_point(&format!("{at}: the anchor after it"), &world.anchor, &want.anchor, &from) as usize;
+            same +=
+                same_lattice_point(&format!("{at}: the anchor after it"), &world.anchor, &want.anchor, &from) as usize;
             world = want;
             match step.get("offset") {
                 Some(want) if !want.is_null() => {

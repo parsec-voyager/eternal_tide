@@ -43,7 +43,9 @@ impl Maker<'_> {
             let inner = json!({"asset": {"version": "1.0"}, "geometricError": 0.0, "root": self.tile(level, x, y, span, true)?});
             std::fs::write(self.folder.join(format!("{name}.json")), inner.to_string()).map_err(|e| e.to_string())?;
             let (volume, error) = self.volume(south, west, size);
-            return Ok(json!({"boundingVolume": {"box": volume}, "geometricError": error, "content": {"uri": format!("{name}.json")}}));
+            return Ok(
+                json!({"boundingVolume": {"box": volume}, "geometricError": error, "content": {"uri": format!("{name}.json")}}),
+            );
         }
         let mut points: Vec<V3> = Vec::new();
         for j in 0..=GRID {
@@ -63,8 +65,11 @@ impl Maker<'_> {
         }
         let (volume, error) = self.volume(south, west, size);
         let center = [volume[0], volume[1], volume[2]];
-        std::fs::write(self.folder.join(format!("{name}.glb")), encode_glb(center, &points, &triangles, "Synthetic; Test"))
-            .map_err(|e| e.to_string())?;
+        std::fs::write(
+            self.folder.join(format!("{name}.glb")),
+            encode_glb(center, &points, &triangles, "Synthetic; Test"),
+        )
+        .map_err(|e| e.to_string())?;
         let mut tile = json!({"boundingVolume": {"box": volume}, "geometricError": error, "refine": "REPLACE",
             "content": {"uri": format!("{name}.glb")}});
         if level < self.levels {

@@ -17,7 +17,13 @@ impl PiecesShape {
     /// (pieces::Bend): "curve", "halves", or None for straight)
     #[new]
     #[pyo3(signature = (faces, prisms, meet, top, bend=None))]
-    pub(crate) fn new(faces: &Bound<'_, PyAny>, prisms: &Bound<'_, PyAny>, meet: f64, top: f64, bend: Option<&str>) -> PyResult<PiecesShape> {
+    pub(crate) fn new(
+        faces: &Bound<'_, PyAny>,
+        prisms: &Bound<'_, PyAny>,
+        meet: f64,
+        top: f64,
+        bend: Option<&str>,
+    ) -> PyResult<PiecesShape> {
         let bend = match bend {
             None => None,
             Some("curve") => Some(pieces::Bend::Curve),
@@ -33,7 +39,12 @@ impl PiecesShape {
             let item = item?;
             let kind = &mut shape.kinds[kind_of(&item)?];
             kind.index.push(item.get_item(1)?.extract()?);
-            kind.faces.push(numbers::<f64>(&item.get_item(2)?, "a face's corners", "float64")?.chunks_exact(3).map(|p| [p[0], p[1], p[2]]).collect());
+            kind.faces.push(
+                numbers::<f64>(&item.get_item(2)?, "a face's corners", "float64")?
+                    .chunks_exact(3)
+                    .map(|p| [p[0], p[1], p[2]])
+                    .collect(),
+            );
         }
         for item in prisms.try_iter()? {
             let item = item?;
@@ -41,8 +52,18 @@ impl PiecesShape {
             if a > 2 || b > 2 || a == b {
                 return Err(PyValueError::new_err("a prism's polygon in axes there aren't"));
             }
-            let polygon = numbers::<f64>(&item.get_item(3)?, "a prism's polygon", "float64")?.chunks_exact(2).map(|p| [p[0], p[1]]).collect();
-            shape.kinds[kind_of(&item)?].prisms.push(pieces::Prism { a, b, k: 3 - a - b, polygon, low: item.get_item(4)?.extract()?, high: item.get_item(5)?.extract()? });
+            let polygon = numbers::<f64>(&item.get_item(3)?, "a prism's polygon", "float64")?
+                .chunks_exact(2)
+                .map(|p| [p[0], p[1]])
+                .collect();
+            shape.kinds[kind_of(&item)?].prisms.push(pieces::Prism {
+                a,
+                b,
+                k: 3 - a - b,
+                polygon,
+                low: item.get_item(4)?.extract()?,
+                high: item.get_item(5)?.extract()?,
+            });
         }
         Ok(PiecesShape { shape })
     }
@@ -78,14 +99,25 @@ pub(crate) fn giant_pieces<'py>(
     n: Option<Bound<'py, PyAny>>,
 ) -> PyResult<(Bound<'py, PyByteArray>, Bound<'py, PyByteArray>, Bound<'py, PyByteArray>, Bound<'py, PyByteArray>)> {
     let (kind, counts) = (numbers::<i64>(kind, "kind", "int64")?, numbers::<i64>(counts, "counts", "int64")?);
-    let (points, normals) = (numbers::<f64>(points, "points", "float64")?, numbers::<f64>(normals, "normals", "float64")?);
-    let (stretch, scales) = (numbers::<f64>(stretch, "stretch", "float64")?, numbers::<f64>(scales, "scales", "float64")?);
-    let given = pieces::Given { kind: &kind, counts: &counts, points: &points, normals: &normals, stretch: &stretch, scales: &scales };
+    let (points, normals) =
+        (numbers::<f64>(points, "points", "float64")?, numbers::<f64>(normals, "normals", "float64")?);
+    let (stretch, scales) =
+        (numbers::<f64>(stretch, "stretch", "float64")?, numbers::<f64>(scales, "scales", "float64")?);
+    let given = pieces::Given {
+        kind: &kind,
+        counts: &counts,
+        points: &points,
+        normals: &normals,
+        stretch: &stretch,
+        scales: &scales,
+    };
     let shape = &shape.get().shape;
     let found = match (&relative, scale, &exact, &unit, rho, &n) {
         (Some(relative), Some(scale), None, None, None, None) => {
             let relative = numbers::<f64>(relative, "relative", "float64")?;
-            py.detach(|| pieces::giant_pieces(shape, &given, &pieces::Cameras::Float { relative: &relative, scale }, window))
+            py.detach(|| {
+                pieces::giant_pieces(shape, &given, &pieces::Cameras::Float { relative: &relative, scale }, window)
+            })
         }
         (None, None, Some(exact), Some(unit), Some(rho), Some(n)) => {
             let mut places = Vec::new();
@@ -93,7 +125,14 @@ pub(crate) fn giant_pieces<'py>(
                 places.push(rationals3(&item?)?);
             }
             let (unit, n) = (rational(unit)?, big(n)?);
-            py.detach(|| pieces::giant_pieces(shape, &given, &pieces::Cameras::Exact { relative: &places, unit: &unit, rho, n: &n }, window))
+            py.detach(|| {
+                pieces::giant_pieces(
+                    shape,
+                    &given,
+                    &pieces::Cameras::Exact { relative: &places, unit: &unit, rho, n: &n },
+                    window,
+                )
+            })
         }
         _ => return Err(PyTypeError::new_err("the camera as relative and scale, or as exact, unit, rho and n")),
     }
@@ -118,6 +157,12 @@ pub(crate) fn split_shells<'py>(
     window: f64,
 ) -> PyResult<(Bound<'py, PyByteArray>, Bound<'py, PyByteArray>, Bound<'py, PyByteArray>)> {
     let (corners, sizes) = (numbers::<f64>(corners, "corners", "float64")?, numbers::<i64>(sizes, "sizes", "int64")?);
-    let (out, out_sizes, of) = py.detach(|| pieces::split_shells(&corners, &sizes, fine, window)).map_err(|error| PyValueError::new_err(error.0))?;
-    Ok((bytearray_of(py, &out, f64::to_ne_bytes)?, bytearray_of(py, &out_sizes, i64::to_ne_bytes)?, bytearray_of(py, &of, i64::to_ne_bytes)?))
+    let (out, out_sizes, of) = py
+        .detach(|| pieces::split_shells(&corners, &sizes, fine, window))
+        .map_err(|error| PyValueError::new_err(error.0))?;
+    Ok((
+        bytearray_of(py, &out, f64::to_ne_bytes)?,
+        bytearray_of(py, &out_sizes, i64::to_ne_bytes)?,
+        bytearray_of(py, &of, i64::to_ne_bytes)?,
+    ))
 }

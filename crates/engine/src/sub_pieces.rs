@@ -59,11 +59,21 @@ pub struct BadLattice(pub String);
 /// girih mesh's, with `labels`. The rule's prototiles, turned and mirrored every way, are corners of ring points; each
 /// edge's direction is the power of zeta it runs along, or -1 where it isn't one of the tiling's edges (a Penrose half's
 /// base).
-pub fn lattice(rule: &Rule, mesh: &Mesh, faces: &crate::faces::Faces, labels: Option<&Labels>) -> Result<near::Mesh, BadLattice> {
+pub fn lattice(
+    rule: &Rule,
+    mesh: &Mesh,
+    faces: &crate::faces::Faces,
+    labels: Option<&Labels>,
+) -> Result<near::Mesh, BadLattice> {
     let ring = &rule.ring;
     let n = ring.n as i64;
     let poses = rule.kinds * n as usize * 2;
-    let pose = |index: usize| Tile { kind: index / (2 * n as usize), rot: ((index / 2) % n as usize) as u8, mirror: index % 2 == 1, tau: [IBig::ZERO, IBig::ZERO, IBig::ZERO, IBig::ZERO] };
+    let pose = |index: usize| Tile {
+        kind: index / (2 * n as usize),
+        rot: ((index / 2) % n as usize) as u8,
+        mirror: index % 2 == 1,
+        tau: [IBig::ZERO, IBig::ZERO, IBig::ZERO, IBig::ZERO],
+    };
     // A tile's corners as the rule places them; a girih mesh's of a rule with mirrored tiles go counterclockwise (the
     // add-on's penrose.polygon(): a mirrored tile's the other way round; a rule without mirrors places them as they
     // are), a rhomb mesh's are the kind's A, B, C
@@ -96,7 +106,11 @@ pub fn lattice(rule: &Rule, mesh: &Mesh, faces: &crate::faces::Faces, labels: Op
                 return Err(BadLattice("a rhomb mesh's tiles are half rhombs (three corners)".into()));
             }
             corners.push([to_i64(&c[0])?, to_i64(&c[1])?, to_i64(&c[2])?]);
-            let leg = |i: usize| ring.unit_index(&ring.sub(&c[i], &c[0])).map(|k| k as i64).ok_or_else(|| BadLattice("a half rhomb's leg isn't a unit".into()));
+            let leg = |i: usize| {
+                ring.unit_index(&ring.sub(&c[i], &c[0]))
+                    .map(|k| k as i64)
+                    .ok_or_else(|| BadLattice("a half rhomb's leg isn't a unit".into()))
+            };
             legs.push([leg(1)?, leg(2)?]);
         }
         let (side_edge, side_forward, edges, edge_home, vertex_home) =
@@ -111,7 +125,17 @@ pub fn lattice(rule: &Rule, mesh: &Mesh, faces: &crate::faces::Faces, labels: Op
                 _ => Err(BadLattice("a rhomb mesh's face with no thin or thick tile".into())),
             })
             .collect::<Result<Vec<i64>, _>>()?;
-        return Ok(near::Mesh::Rhombs(Rhombs { corners, legs, side_edge, side_forward, edges, edge_home, vertex_home, k2, quick: true }));
+        return Ok(near::Mesh::Rhombs(Rhombs {
+            corners,
+            legs,
+            side_edge,
+            side_forward,
+            edges,
+            edge_home,
+            vertex_home,
+            k2,
+            quick: true,
+        }));
     }
     let labels = labels.ok_or_else(|| BadLattice("a girih mesh needs its faces' labels".into()))?;
     if labels.turn.len() != count || labels.first.len() != count || faces.frames.polygon.len() != count {
@@ -126,14 +150,19 @@ pub fn lattice(rule: &Rule, mesh: &Mesh, faces: &crate::faces::Faces, labels: Op
         let mut padded = Vec::with_capacity(width);
         for i in 0..width {
             let z = &c[i.min(sides - 1)];
-            padded.push(<[i64; 4]>::try_from(z.iter().map(|x| i64::try_from(x).unwrap_or(i64::MAX)).collect::<Vec<_>>()).unwrap());
+            padded.push(
+                <[i64; 4]>::try_from(z.iter().map(|x| i64::try_from(x).unwrap_or(i64::MAX)).collect::<Vec<_>>())
+                    .unwrap(),
+            );
         }
         corners.push(padded);
-        directions.push((0..width).map(|i| if i < sides { direction(&c[i], &c[(i + 1) % sides]) } else { 0 }).collect());
+        directions
+            .push((0..width).map(|i| if i < sides { direction(&c[i], &c[(i + 1) % sides]) } else { 0 }).collect());
     }
     let counts = (0..rule.kinds).map(|kind| rule.prototile[kind].len()).collect();
     // Each face's corners' labels: its frame's polygon turned and put at its first corner's
-    let label_of = |f: usize, i: usize| ring.add(&ring.rot(&faces.frames.polygon[f][i], labels.turn[f]), &labels.first[f]);
+    let label_of =
+        |f: usize, i: usize| ring.add(&ring.rot(&faces.frames.polygon[f][i], labels.turn[f]), &labels.first[f]);
     let mut parent: Vec<usize> = (0..count).collect();
     let find = |parent: &mut Vec<usize>, mut a: usize| {
         while parent[a] != a {
@@ -147,14 +176,19 @@ pub fn lattice(rule: &Rule, mesh: &Mesh, faces: &crate::faces::Faces, labels: Op
         let sides = mesh.sides(f);
         let around = mesh.face_corners(f);
         if faces.frames.polygon[f].len() != sides {
-            return Err(BadLattice(format!("face {f}: {} corners in its polygon, {sides} sides", faces.frames.polygon[f].len())));
+            return Err(BadLattice(format!(
+                "face {f}: {} corners in its polygon, {sides} sides",
+                faces.frames.polygon[f].len()
+            )));
         }
         for s in 0..sides {
             let Some(g) = mesh.across(f, s) else { continue };
             let (a, b) = (around[s], around[(s + 1) % sides]);
             let other = mesh.face_corners(g);
             let at = |v: usize| other.iter().position(|&c| c == v);
-            let (Some(ga), Some(gb)) = (at(a), at(b)) else { return Err(BadLattice(format!("faces {f} and {g} don't share side {s}"))) };
+            let (Some(ga), Some(gb)) = (at(a), at(b)) else {
+                return Err(BadLattice(format!("faces {f} and {g} don't share side {s}")));
+            };
             let (fa, fb) = (label_of(f, s), label_of(f, (s + 1) % sides));
             let (ga, gb) = (label_of(g, ga), label_of(g, gb));
             if fa == ga && fb == gb {
@@ -216,7 +250,15 @@ pub fn tiles_window(radius: f64, cell: f64) -> f64 {
 /// (it's then never built again as the drone moves), else the next power of 2 of the cells wanted, at most
 /// `first_reach` (the add-on's first_radius(); `faces` the map's face count, `build` the usual radius, `wanted` the
 /// cells the view needs, `first_reach` surface.FIRST_REACH)
-pub fn first_radius(rule: &Rule, levels: i64, faces: usize, level: i64, build: f64, wanted: f64, first_reach: f64) -> f64 {
+pub fn first_radius(
+    rule: &Rule,
+    levels: i64,
+    faces: usize,
+    level: i64,
+    build: f64,
+    wanted: f64,
+    first_reach: f64,
+) -> f64 {
     if levels < FLOAT_N && faces as f64 * rule.loop_factor.powi(2 * level as i32) <= WHOLE_POINTS {
         return f64::INFINITY;
     }
@@ -248,7 +290,8 @@ impl Laid {
         if row < self.posts {
             let r = self.inner[row];
             let width = self.near.width;
-            let around = self.near.neighbors[r * width..(r + 1) * width].iter().filter(|&&n| n >= 0).map(|&n| n as usize);
+            let around =
+                self.near.neighbors[r * width..(r + 1) * width].iter().filter(|&&n| n >= 0).map(|&n| n as usize);
             std::iter::once(r).chain(around).collect()
         } else {
             self.edges[row - self.posts].to_vec()
@@ -276,7 +319,14 @@ fn norm3(a: V3) -> f64 {
 /// `radius + 2` cells. A level with no corner near is an error (the add-on raises: the build is made again).
 #[allow(clippy::too_many_arguments)]
 pub fn lay(
-    map: &Map, lattice: &near::Mesh, world: &keep::World, level: &mut Kept, center: V3, radius: f64, solids: &Solids, posts: bool,
+    map: &Map,
+    lattice: &near::Mesh,
+    world: &keep::World,
+    level: &mut Kept,
+    center: V3,
+    radius: f64,
+    solids: &Solids,
+    posts: bool,
     beams: bool,
 ) -> Result<Built, Stop> {
     let rule = map.rule;
@@ -284,20 +334,39 @@ pub fn lay(
         level.reroot(rule, REROOT);
     }
     let found = {
-        let mut state = keep::Level { d: level.d, scale: level.scale, tiles: &level.tiles, rel: &level.rel, roots: std::mem::take(&mut level.roots) };
-        let found = near::lattice_near(rule, map.chart, &map.faces.frames, lattice, world, &mut state, center, radius + 2.0);
+        let mut state = keep::Level {
+            d: level.d,
+            scale: level.scale,
+            tiles: &level.tiles,
+            rel: &level.rel,
+            roots: std::mem::take(&mut level.roots),
+        };
+        let found =
+            near::lattice_near(rule, map.chart, &map.faces.frames, lattice, world, &mut state, center, radius + 2.0);
         level.roots = state.roots;
         found?
     };
     if found.places.is_empty() {
-        return Err(Stop::Bad(format!("{NO_CORNERS} (level {}, {} tiles, radius {radius} cells of {})", level.d, level.tiles.len(), level.scale)));
+        return Err(Stop::Bad(format!(
+            "{NO_CORNERS} (level {}, {} tiles, radius {radius} cells of {})",
+            level.d,
+            level.tiles.len(),
+            level.scale
+        )));
     }
     // (A giant level's far tiles are further than a float's square holds: infinitely far, for finding the nearest)
-    let away: Vec<f64> = found.places.iter().map(|p| norm3([p[0] - center[0], p[1] - center[1], p[2] - center[2]])).collect();
-    let middle = (0..away.len()).find(|&r| away[r].is_nan()).unwrap_or_else(|| (0..away.len()).fold(0, |best, r| if away[r] < away[best] { r } else { best }));
+    let away: Vec<f64> =
+        found.places.iter().map(|p| norm3([p[0] - center[0], p[1] - center[1], p[2] - center[2]])).collect();
+    let middle = (0..away.len())
+        .find(|&r| away[r].is_nan())
+        .unwrap_or_else(|| (0..away.len()).fold(0, |best, r| if away[r] < away[best] { r } else { best }));
     let middle_place = found.places[middle];
     let scale = level.scale;
-    let points: Vec<V3> = found.places.iter().map(|p| [(p[0] - middle_place[0]) / scale, (p[1] - middle_place[1]) / scale, (p[2] - middle_place[2]) / scale]).collect();
+    let points: Vec<V3> = found
+        .places
+        .iter()
+        .map(|p| [(p[0] - middle_place[0]) / scale, (p[1] - middle_place[1]) / scale, (p[2] - middle_place[2]) / scale])
+        .collect();
     // Within radius of the mean step: the mean length of every edge found, not the middle corner's to its neighbors (a
     // girih level's corners' edges differ: from one corner's, a build's reach came some 27% further or shorter by
     // which corner was nearest, its pieces 60% more or fewer: tests/piece_size_live.gd, 17 December 2026; a rhomb
@@ -321,8 +390,18 @@ pub fn lay(
         .filter(|e| inside[e[0] as usize] && inside[e[1] as usize])
         .map(|e| [e[0] as usize, e[1] as usize])
         .collect();
-    let laid = lay_out(&points, &found.normals, &inner, &found.neighbors, width, &edges, middle, posts.then_some(&found.slopes[..]), solids)
-        .map_err(|BadLayout(why)| Stop::Bad(why))?;
+    let laid = lay_out(
+        &points,
+        &found.normals,
+        &inner,
+        &found.neighbors,
+        width,
+        &edges,
+        middle,
+        posts.then_some(&found.slopes[..]),
+        solids,
+    )
+    .map_err(|BadLayout(why)| Stop::Bad(why))?;
     let mut out = Pieces {
         level: level.d,
         radius,
@@ -367,7 +446,11 @@ pub fn lay(
     let corner = (found.copy_face[middle], found.copy_rel[middle]);
     let posts_made = if posts { inner.len() } else { 0 };
     let edge_scales = laid.edge_scales;
-    Ok(Built { pieces: out, laid: Laid { near: found, edge_scales, inner, edges, posts: posts_made, points, middle }, corner })
+    Ok(Built {
+        pieces: out,
+        laid: Laid { near: found, edge_scales, inner, edges, posts: posts_made, points, middle },
+        corner,
+    })
 }
 
 /// Level `d` whole: every face's tiles at level 0, each level down from the one above (the add-on's level_zero() and
@@ -401,8 +484,18 @@ pub fn want(levels: &Levels, here: &Here, d: i64, center: V3, radius: f64, cell:
 /// ([`lay`]). A level none of whose corners is near is an error; so is a smooth chart's need: the call is made again.
 #[allow(clippy::too_many_arguments)]
 pub fn build(
-    map: &Map, lattice: &near::Mesh, levels: &Levels, here: &Here, solids: &Solids, posts: bool, beams: bool, d: i64, center: V3,
-    radius: f64, cell: f64, now: f64,
+    map: &Map,
+    lattice: &near::Mesh,
+    levels: &Levels,
+    here: &Here,
+    solids: &Solids,
+    posts: bool,
+    beams: bool,
+    d: i64,
+    center: V3,
+    radius: f64,
+    cell: f64,
+    now: f64,
 ) -> Result<Built, Stop> {
     let world = keep::World::of(here.world, map.chart, here.levels)?;
     if !radius.is_finite() {

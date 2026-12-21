@@ -75,10 +75,19 @@ fn pieces(v: &Value) -> Vec<Piece> {
                 kind: usize::from(p.get("on").and_then(|o| o.as_str()) == Some("edge")),
                 a: axis(axes.chars().next().unwrap()),
                 b: axis(axes.chars().nth(1).unwrap()),
-                polygon: p["polygon"].as_array().unwrap().iter().map(|c| [c[0].as_f64().unwrap(), c[1].as_f64().unwrap()]).collect(),
+                polygon: p["polygon"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|c| [c[0].as_f64().unwrap(), c[1].as_f64().unwrap()])
+                    .collect(),
                 low: p.get("low").and_then(|x| x.as_f64()).unwrap_or(0.0),
                 high: p.get("high").and_then(|x| x.as_f64()).unwrap_or(1.0),
-                open: p.get("open").and_then(|o| o.as_array()).map(|o| o.iter().map(|x| x.as_str().unwrap().to_string()).collect()).unwrap_or_default(),
+                open: p
+                    .get("open")
+                    .and_then(|o| o.as_array())
+                    .map(|o| o.iter().map(|x| x.as_str().unwrap().to_string()).collect())
+                    .unwrap_or_default(),
             }
         })
         .collect()
@@ -131,24 +140,55 @@ fn close_corners(at: &str, got: &[f64], want: &[f64], h: f64, window: f64, toler
     let off = got.iter().zip(want).fold(NO_WORSE, |m, (g, w)| m.max((g - w).abs()));
     // (what a piece forced into floats is off by is what its float64 place's rounding makes of it: in drone heights)
     *worst = worst.max(if tolerance == CORNER_TOLERANCE { off / h } else { off / window });
-    assert!(off <= tolerance * h + FLOAT_STEPS * window, "{at}: corners {got:?} where {want:?} is wanted (off {off:e}, the drone {h:e} high, the window {window:e})");
+    assert!(
+        off <= tolerance * h + FLOAT_STEPS * window,
+        "{at}: corners {got:?} where {want:?} is wanted (off {off:e}, the drone {h:e} high, the window {window:e})"
+    );
 }
 
 /// Faces (as found) against the recorded count, corners, sum, sample and indices
-fn check_faces(at: &str, faces: Option<(&[f64], &[i64], &[i64])>, want: Option<&Value>, h: f64, window: f64, forced: bool, worst: &mut Worst) {
+fn check_faces(
+    at: &str,
+    faces: Option<(&[f64], &[i64], &[i64])>,
+    want: Option<&Value>,
+    h: f64,
+    window: f64,
+    forced: bool,
+    worst: &mut Worst,
+) {
     let (Some((corners, sizes, index)), Some(w)) = (faces, want) else {
-        assert!(faces.is_none() && want.is_none(), "{at}: faces where {} are wanted", want.map_or(0, |w| w["count"].as_u64().unwrap()));
+        assert!(
+            faces.is_none() && want.is_none(),
+            "{at}: faces where {} are wanted",
+            want.map_or(0, |w| w["count"].as_u64().unwrap())
+        );
         return;
     };
     assert_eq!(sizes.len() as u64, w["count"].as_u64().unwrap(), "{at}: how many faces");
     assert_eq!(sizes.iter().sum::<i64>() as u64, w["corners"].as_u64().unwrap(), "{at}: how many corners");
     assert_eq!(index.iter().sum::<i64>(), w["index_sum"].as_i64().unwrap(), "{at}: the pieces the faces are of");
-    let starts: Vec<usize> = sizes.iter().scan(0usize, |s, &n| { let at = *s; *s += n as usize; Some(at) }).collect();
+    let starts: Vec<usize> = sizes
+        .iter()
+        .scan(0usize, |s, &n| {
+            let at = *s;
+            *s += n as usize;
+            Some(at)
+        })
+        .collect();
     for (k, row) in w["rows"].as_array().unwrap().iter().enumerate() {
         let r = row.as_u64().unwrap() as usize;
         let n = sizes[r] as usize;
-        let (tolerance, worst_of) = if forced { (CORNER_TOLERANCE, &mut worst.forced) } else { (PICKED_TOLERANCE, &mut worst.corners.1) };
-        close_corners(&format!("{at}, face {r}"), &corners[3 * starts[r]..3 * (starts[r] + n)], &floats(&w["sample"][k]), h, window, tolerance, worst_of);
+        let (tolerance, worst_of) =
+            if forced { (CORNER_TOLERANCE, &mut worst.forced) } else { (PICKED_TOLERANCE, &mut worst.corners.1) };
+        close_corners(
+            &format!("{at}, face {r}"),
+            &corners[3 * starts[r]..3 * (starts[r] + n)],
+            &floats(&w["sample"][k]),
+            h,
+            window,
+            tolerance,
+            worst_of,
+        );
         worst.corners.0 += 1;
         assert_eq!(index[r], w["index"][k].as_i64().unwrap(), "{at}, face {r}: its piece");
     }
@@ -159,7 +199,11 @@ fn check_faces(at: &str, faces: Option<(&[f64], &[i64], &[i64])>, want: Option<&
         let scale: f64 = corners.chunks_exact(3).map(|c| c[i].abs()).sum::<f64>().max(1e-300);
         worst.sums.0 += 1;
         worst.sums.1 = worst.sums.1.max((got - sum[i]).abs() / scale);
-        assert!((got - sum[i]).abs() <= 1e-9 * scale, "{at}: the sum of the corners' coordinate {i}: {got:e} where {:e} is wanted", sum[i]);
+        assert!(
+            (got - sum[i]).abs() <= 1e-9 * scale,
+            "{at}: the sum of the corners' coordinate {i}: {got:e} where {:e} is wanted",
+            sum[i]
+        );
     }
 }
 
@@ -184,11 +228,18 @@ fn giant_levels_match_the_add_on() {
             let camera: [f64; 3] = floats(&case["camera"]).try_into().unwrap();
             let (h, view) = (float(&case["h"]), float(&case["view"]));
             let wanted: Vec<&Value> = case["levels"].as_array().unwrap().iter().collect();
-            let levels: Vec<(i64, f64, f64)> = wanted.iter().map(|l| (l["level"].as_i64().unwrap(), float(&l["window"]), float(&l["size"]))).collect();
+            let levels: Vec<(i64, f64, f64)> =
+                wanted.iter().map(|l| (l["level"].as_i64().unwrap(), float(&l["window"]), float(&l["size"]))).collect();
             let windows: Vec<(i64, f64)> = levels.iter().map(|&(level, window, _)| (level, window)).collect();
-            let at = format!("the world 2^{} {} at {}, case {n}", w["n"], w["kind"].as_str().unwrap(), w["text"].as_str().unwrap());
+            let at = format!(
+                "the world 2^{} {} at {}, case {n}",
+                w["n"],
+                w["kind"].as_str().unwrap(),
+                w["text"].as_str().unwrap()
+            );
             let mut placer = LazyPlacer::new(world.n, world.rho, h);
-            let found = giants::add_levels(&cube, &mut world, camera, camera, h, &windows, &giant, &mut placer).unwrap_or_else(|e| panic!("{at}: {e:?}"));
+            let found = giants::add_levels(&cube, &mut world, camera, camera, h, &windows, &giant, &mut placer)
+                .unwrap_or_else(|e| panic!("{at}: {e:?}"));
             let built = giants::levels_of(&found, &levels, view).unwrap_or_else(|e| panic!("{at}: {e:?}"));
             for (l, level) in wanted.iter().zip(&built) {
                 let at = format!("{at}, level {}", level.level);
@@ -216,12 +267,18 @@ fn giant_levels_match_the_add_on() {
             let camera: [f64; 3] = floats(&forced["camera"]).try_into().unwrap();
             let h = float(&forced["h"]);
             let level = forced["level"].as_i64().unwrap();
-            let at = format!("the world 2^{} {} at {}, forced level {level}", w["n"], w["kind"].as_str().unwrap(), w["text"].as_str().unwrap());
+            let at = format!(
+                "the world 2^{} {} at {}, forced level {level}",
+                w["n"],
+                w["kind"].as_str().unwrap(),
+                w["text"].as_str().unwrap()
+            );
             let below = Below::new(&mut world, camera).expect("a point below");
             let center = cube.center(&world, &below, level).expect("a key");
             let mut placer = LazyPlacer::new(world.n, world.rho, h);
             let radius = float(&forced["radius"]);
-            let p = sp::build(&cube, &mut world, level, &center, radius, &giant.solids, true, true, &mut placer).expect("pieces");
+            let p = sp::build(&cube, &mut world, level, &center, radius, &giant.solids, true, true, &mut placer)
+                .expect("pieces");
             let (local, _rounding) = p.camera(&world, camera, &mut placer).expect("a camera");
             for f in forced["pieces"].as_array().unwrap() {
                 let row = f["row"].as_u64().unwrap() as usize;
@@ -229,12 +286,25 @@ fn giant_levels_match_the_add_on() {
                 let exact = f["exact"].as_bool().unwrap();
                 let window = float(&f["window"]);
                 let at = format!("{at}, kind {} {}", f["kind"], if exact { "exactly" } else { "in floats" });
-                let faces = giants::exact_piece(&cube, &world, &p, row, camera, local, window, &giant.shape, exact.then_some(&mut placer)).unwrap_or_else(|e| panic!("{at}: {e:?}"));
+                let faces = giants::exact_piece(
+                    &cube,
+                    &world,
+                    &p,
+                    row,
+                    camera,
+                    local,
+                    window,
+                    &giant.shape,
+                    exact.then_some(&mut placer),
+                )
+                .unwrap_or_else(|e| panic!("{at}: {e:?}"));
                 check_faces(&at, faces.as_ref().map(as_slices), f.get("faces"), h, window, !exact, &mut worst);
             }
         }
     }
-    println!("{levels_seen} levels ({with_faces} with faces), {pieces_seen} pieces picked ({exact_seen} worked out exactly)");
+    println!(
+        "{levels_seen} levels ({with_faces} with faces), {pieces_seen} pieces picked ({exact_seen} worked out exactly)"
+    );
     println!(
         "corners: {} compared, the worst off by {:.1e} of its window ({:.1e} of the drone's height for pieces forced into floats); sums: {}, the worst off by {:.1e}",
         worst.corners.0, worst.corners.1, worst.forced, worst.sums.0, worst.sums.1
@@ -261,8 +331,12 @@ fn a_coarse_level_alone_past_a_floats_range() {
         let case = &w["cases"][0];
         let camera: [f64; 3] = floats(&case["camera"]).try_into().unwrap();
         let h = float(&case["h"]);
-        let own: Vec<(i64, f64)> =
-            case["levels"].as_array().unwrap().iter().map(|l| (l["level"].as_i64().unwrap(), float(&l["window"]))).collect();
+        let own: Vec<(i64, f64)> = case["levels"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|l| (l["level"].as_i64().unwrap(), float(&l["window"])))
+            .collect();
         let window = own.first().expect("a level").1;
         let coarse = world.n - 1045;
         for levels in [vec![(coarse, window)], [vec![(coarse, window)], own.clone()].concat()] {
@@ -273,7 +347,8 @@ fn a_coarse_level_alone_past_a_floats_range() {
             // (the levels after it as they are without it: the coarse one changes nothing of theirs)
             if levels.len() > 1 {
                 let mut placer = LazyPlacer::new(world.n, world.rho, h);
-                let alone = giants::add_levels(&cube, &mut world, camera, camera, h, &own, &giant, &mut placer).unwrap();
+                let alone =
+                    giants::add_levels(&cube, &mut world, camera, camera, h, &own, &giant, &mut placer).unwrap();
                 let finer = found.iter().filter(|p| p.level != coarse).count();
                 assert_eq!(finer, alone.len(), "the world 2^{}: the case's own levels' pieces", world.n);
             }

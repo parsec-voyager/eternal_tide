@@ -179,7 +179,8 @@ pub(crate) fn window_tolerance(place: V3, size: f64, local: V3) -> f64 {
 #[allow(clippy::neg_cmp_op_on_partial_ord)]
 pub(crate) fn piece_distance(shape: &Shape, kind: u8, f: [f64; 9], size: f64, place: V3, local: V3) -> f64 {
     let d = [local[0] - place[0], local[1] - place[1], local[2] - place[2]];
-    let det = f[0] * (f[4] * f[8] - f[5] * f[7]) - f[1] * (f[3] * f[8] - f[5] * f[6]) + f[2] * (f[3] * f[7] - f[4] * f[6]);
+    let det =
+        f[0] * (f[4] * f[8] - f[5] * f[7]) - f[1] * (f[3] * f[8] - f[5] * f[6]) + f[2] * (f[3] * f[7] - f[4] * f[6]);
     if !(det.abs() > 1e-12) {
         return f64::INFINITY;
     }
@@ -188,7 +189,9 @@ pub(crate) fn piece_distance(shape: &Shape, kind: u8, f: [f64; 9], size: f64, pl
         for r in 0..3 {
             g[3 * r + col] = d[r];
         }
-        (g[0] * (g[4] * g[8] - g[5] * g[7]) - g[1] * (g[3] * g[8] - g[5] * g[6]) + g[2] * (g[3] * g[7] - g[4] * g[6])) / det / size
+        (g[0] * (g[4] * g[8] - g[5] * g[7]) - g[1] * (g[3] * g[8] - g[5] * g[6]) + g[2] * (g[3] * g[7] - g[4] * g[6]))
+            / det
+            / size
     };
     let x = [solve(0), solve(1), solve(2)];
     shape.kinds[kind as usize].prisms.iter().map(|p: &Prism| p.distance(x)).fold(f64::INFINITY, f64::min) * size

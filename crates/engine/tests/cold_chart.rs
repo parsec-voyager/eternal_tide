@@ -33,15 +33,24 @@ const NAME: &str = "darb_torus_smooth";
 /// The map's chart made from its mesh alone, and its supplier
 fn cold(data: &Value) -> (Smooth, Mutex<Supplier>) {
     let positions: Vec<[f64; 3]> = floats(&data["positions"]).chunks_exact(3).map(|p| [p[0], p[1], p[2]]).collect();
-    let corners: Vec<Vec<usize>> =
-        data["faces"].as_array().unwrap().iter().map(|f| f.as_array().unwrap().iter().map(|v| v.as_u64().unwrap() as usize).collect()).collect();
+    let corners: Vec<Vec<usize>> = data["faces"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f.as_array().unwrap().iter().map(|v| v.as_u64().unwrap() as usize).collect())
+        .collect();
     let supplier = Supplier::new(positions, corners).unwrap();
     let chart = supplier.chart().unwrap();
     (chart, Mutex::new(supplier))
 }
 
 /// A call made until it's answered, what it needs given ahead, the asks counted
-fn asked<T>(chart: &Smooth, supplier: &Mutex<Supplier>, asks: &Cell<usize>, ask: impl FnMut() -> Result<T, Stop>) -> Result<T, Stop> {
+fn asked<T>(
+    chart: &Smooth,
+    supplier: &Mutex<Supplier>,
+    asks: &Cell<usize>,
+    ask: impl FnMut() -> Result<T, Stop>,
+) -> Result<T, Stop> {
     asked_by(Giving::Whole, chart, supplier, asks, ask)
 }
 
@@ -54,7 +63,13 @@ enum Giving {
     Apart,
 }
 
-fn asked_by<T>(giving: Giving, chart: &Smooth, supplier: &Mutex<Supplier>, asks: &Cell<usize>, mut ask: impl FnMut() -> Result<T, Stop>) -> Result<T, Stop> {
+fn asked_by<T>(
+    giving: Giving,
+    chart: &Smooth,
+    supplier: &Mutex<Supplier>,
+    asks: &Cell<usize>,
+    mut ask: impl FnMut() -> Result<T, Stop>,
+) -> Result<T, Stop> {
     loop {
         match ask() {
             Err(Stop::Need(need)) => {
@@ -112,8 +127,17 @@ fn the_recorded_builds_on_a_cold_chart_given_ahead_are_pythons_in_a_few_asks() {
         let text = texts[b["world"].as_u64().unwrap() as usize];
         let (levels_n, world) = World::from_text(text, map.rho, 2, &map.mesh).unwrap();
         let here = Here { text, world: &world, levels: levels_n };
-        let of = Map { rule: map.rule, mesh: &map.mesh, chart: &chart, search: &map.search, faces: &map.faces, corner_edges: &map.corner_edges, overbuilt };
-        let (outlined, cores) = rule_motifs(map.rule, b["style"].as_str().unwrap(), float(&b["half_width"]), float(&b["outline"])).unwrap();
+        let of = Map {
+            rule: map.rule,
+            mesh: &map.mesh,
+            chart: &chart,
+            search: &map.search,
+            faces: &map.faces,
+            corner_edges: &map.corner_edges,
+            overbuilt,
+        };
+        let (outlined, cores) =
+            rule_motifs(map.rule, b["style"].as_str().unwrap(), float(&b["half_width"]), float(&b["outline"])).unwrap();
         let drawing = Drawing::of(map.rule, &outlined, cores.as_ref());
         let at = BuildMap { levels: &of, twist: &map.bend, drawing: &drawing, constants: &constants };
         let ask = BuildAsk {
@@ -129,7 +153,10 @@ fn the_recorded_builds_on_a_cold_chart_given_ahead_are_pythons_in_a_few_asks() {
         let reach_of_tiles = ask.reach * if ask.coarse { constants.box_corner } else { 1.0 };
         let store = Levels::default();
         if !b["wide"].is_null() {
-            asked(&made, &supplier, &asks, || store.tiles(&of, &here, ask.d, ask.center, float(&b["wide"]) * reach_of_tiles, 0.0)).unwrap();
+            asked(&made, &supplier, &asks, || {
+                store.tiles(&of, &here, ask.d, ask.center, float(&b["wide"]) * reach_of_tiles, 0.0)
+            })
+            .unwrap();
         }
         let bl = &b["below"];
         let under = Below {
@@ -141,19 +168,32 @@ fn the_recorded_builds_on_a_cold_chart_given_ahead_are_pythons_in_a_few_asks() {
             normal: None,
             height: float(&bl["height"]),
         };
-        let found = asked(&made, &supplier, &asks, || below(&map.mesh, &chart, &map.search, &world, ask.foot, None)).unwrap();
+        let found =
+            asked(&made, &supplier, &asks, || below(&map.mesh, &chart, &map.search, &world, ask.foot, None)).unwrap();
         assert_eq!(found.face, under.face, "{what}: the point below the foot");
         let (floor, _) = asked(&made, &supplier, &asks, || build(&at, &store, &here, &under, &ask, 0.0)).unwrap();
         let a = &b["answer"];
         assert_eq!(floor.sizes.len(), a["faces"].as_u64().unwrap() as usize, "{what}: how many bars");
         assert_eq!(floor.corners.len(), 3 * a["corners"].as_u64().unwrap() as usize, "{what}: how many corners");
-        assert_eq!(hash_words(&floor.sizes.iter().map(|&s| s as u64).collect::<Vec<_>>()), a["sizes_hash"].as_u64().unwrap(), "{what}: the bars' sizes");
-        assert_eq!(hash_words(&floor.codes.iter().map(|&c| c as i64 as u64).collect::<Vec<_>>()), a["codes_hash"].as_u64().unwrap(), "{what}: the bars' codes");
+        assert_eq!(
+            hash_words(&floor.sizes.iter().map(|&s| s as u64).collect::<Vec<_>>()),
+            a["sizes_hash"].as_u64().unwrap(),
+            "{what}: the bars' sizes"
+        );
+        assert_eq!(
+            hash_words(&floor.codes.iter().map(|&c| c as i64 as u64).collect::<Vec<_>>()),
+            a["codes_hash"].as_u64().unwrap(),
+            "{what}: the bars' codes"
+        );
         builds += 1;
     }
     assert!(builds >= 19, "the recorded builds");
     // (6 when this was written: the first need's float trees, a regular face's patch, and the exact trees' roots)
-    assert!(asks.get() <= 30, "{} asks for the recorded builds: given a need at a time, the first alone took some 7,000", asks.get());
+    assert!(
+        asks.get() <= 30,
+        "{} asks for the recorded builds: given a need at a time, the first alone took some 7,000",
+        asks.get()
+    );
 }
 
 /// The host's coarse build of level 0 at world n 33 (its arguments as it asked them), level 0 kept from the start
@@ -204,7 +244,8 @@ fn deep_below(map: &SubMap, made: &Smooth, supplier: &Mutex<Supplier>, giving: G
     let chart = Chart::Smooth(made);
     let (_, world) = World::from_text("33 2 248 59392d41 f2a164db", map.rho, 2, &map.mesh).unwrap();
     let foot = [1.5946531984955072, 3.507614880800247, 1.751859188079834];
-    let found = asked_by(giving, made, supplier, &Cell::new(0), || below(&map.mesh, &chart, &map.search, &world, foot, None));
+    let found =
+        asked_by(giving, made, supplier, &Cell::new(0), || below(&map.mesh, &chart, &map.search, &world, foot, None));
     format!("{:?}", found.map(|b| (b.face, b.base, b.d, b.base_offset, b.foot, b.height)))
 }
 
@@ -216,8 +257,18 @@ fn deep_build(map: &SubMap, made: &Smooth, supplier: &Mutex<Supplier>, giving: G
     let constants = constants(&data["constants"]);
     let overbuilt = float(&data["constants"]["overbuilt"]);
     let style = &data["builds"][0];
-    let of = Map { rule: map.rule, mesh: &map.mesh, chart: &chart, search: &map.search, faces: &map.faces, corner_edges: &map.corner_edges, overbuilt };
-    let (outlined, cores) = rule_motifs(map.rule, style["style"].as_str().unwrap(), float(&style["half_width"]), float(&style["outline"])).unwrap();
+    let of = Map {
+        rule: map.rule,
+        mesh: &map.mesh,
+        chart: &chart,
+        search: &map.search,
+        faces: &map.faces,
+        corner_edges: &map.corner_edges,
+        overbuilt,
+    };
+    let (outlined, cores) =
+        rule_motifs(map.rule, style["style"].as_str().unwrap(), float(&style["half_width"]), float(&style["outline"]))
+            .unwrap();
     let drawing = Drawing::of(map.rule, &outlined, cores.as_ref());
     let at = BuildMap { levels: &of, twist: &map.bend, drawing: &drawing, constants: &constants };
     let store = Levels::default();
@@ -252,7 +303,10 @@ fn deep_build(map: &SubMap, made: &Smooth, supplier: &Mutex<Supplier>, giving: G
         normal: Some([0.017022205076700728, -0.4529154241126744, 0.8913909709746689]),
         height: bits(4621842524687106514),
     };
-    let kept = asked_by(giving, made, supplier, &asks, || store.tiles(&of, &here, 0, ask.center, ask.reach * constants.box_corner, 0.0)).unwrap();
+    let kept = asked_by(giving, made, supplier, &asks, || {
+        store.tiles(&of, &here, 0, ask.center, ask.reach * constants.box_corner, 0.0)
+    })
+    .unwrap();
     assert_eq!(kept.level.tiles.len(), 1980, "level 0 kept from the start world");
     drop(kept);
     let before = asks.get();
@@ -312,7 +366,9 @@ fn a_smooth_maps_own_surface_about_the_camera_however_deep() {
         let mut nearest = f64::INFINITY;
         let mut count = 0;
         for f in 0..map.mesh.len() {
-            let cells = asked(&made, &supplier, &asks, || world.face_about(&chart, f, map.mesh.sides(f), camera, 1e5, 2)).unwrap();
+            let cells =
+                asked(&made, &supplier, &asks, || world.face_about(&chart, f, map.mesh.sides(f), camera, 1e5, 2))
+                    .unwrap();
             count += cells.len();
             for cell in &cells {
                 for k in 1..cell.len() - 1 {
@@ -323,6 +379,9 @@ fn a_smooth_maps_own_surface_about_the_camera_however_deep() {
         let took = started.elapsed().as_secs_f64();
         println!("{levels} levels down: {count} cells, the nearest {nearest:.4} units from the camera, {took:.2} s");
         assert!(count > 0, "{levels} levels down: no surface");
-        assert!((nearest - 10.0).abs() < 0.2, "{levels} levels down: the surface {nearest} units from a camera 10 over it");
+        assert!(
+            (nearest - 10.0).abs() < 0.2,
+            "{levels} levels down: the surface {nearest} units from a camera 10 over it"
+        );
     }
 }

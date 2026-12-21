@@ -19,7 +19,7 @@
 //! [`inverse_from_guess`]'s view fits them all).
 
 use crate::numbers::{float_rational, int_float, ldexp};
-use crate::sphere_chart::{self as chart, Charts, Complex, Reference, M3, V3};
+use crate::sphere_chart::{self as chart, Charts, Complex, M3, Reference, V3};
 use crate::sphere_exact::Placer;
 use dashu::base::{BitTest, DivRemEuclid, UnsignedAbs};
 use dashu::integer::IBig;
@@ -124,7 +124,13 @@ impl World {
         if self.references.len() > CHARTS_KEPT {
             self.references.clear();
         }
-        let charts = Arc::new(Charts::cube(self.n, &self.folded[1], &self.folded[2], ldexp(1.0, key.0), Some(ldexp(1.0, key.1)))?);
+        let charts = Arc::new(Charts::cube(
+            self.n,
+            &self.folded[1],
+            &self.folded[2],
+            ldexp(1.0, key.0),
+            Some(ldexp(1.0, key.1)),
+        )?);
         self.references.insert(key, charts.clone());
         Some(charts)
     }
@@ -384,7 +390,8 @@ pub fn nearest_vertex(world: &mut World, p: V3, step: &IBig) -> Option<([IBig; 3
     let mf = found.folded[0];
     let step_f = [m_new[0] - mf[0], m_new[1] - mf[1], m_new[2] - mf[2]];
     let offset = [0, 1, 2].map(|i| {
-        world.rho * (m[i] + (turn(i, 0) as f64 * step_f[0] + turn(i, 1) as f64 * step_f[1] + turn(i, 2) as f64 * step_f[2]))
+        world.rho
+            * (m[i] + (turn(i, 0) as f64 * step_f[0] + turn(i, 1) as f64 * step_f[1] + turn(i, 2) as f64 * step_f[2]))
     });
     Some((anchor, offset))
 }

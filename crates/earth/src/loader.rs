@@ -149,7 +149,10 @@ impl Shared {
             self.requests.fetch_add(1, Ordering::Relaxed);
             self.received.fetch_add(data.len() as u64, Ordering::Relaxed);
             if status != 200 {
-                return Err(Failed { message: self.redact(&format!("HTTP {status}: {}", error_message(&data))), status: Some(status) });
+                return Err(Failed {
+                    message: self.redact(&format!("HTTP {status}: {}", error_message(&data))),
+                    status: Some(status),
+                });
             }
             return Ok(data);
         }
@@ -274,8 +277,10 @@ fn decode(shared: Arc<Shared>) {
         } else {
             // (whatever a tile's bytes can do, a panic too, is a failure of that tile, not the end of this thread:
             // with its two decoders gone nothing would load any more, and nothing would say why)
-            let content = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| decode_content(&data, job.transform.as_ref())))
-                .unwrap_or_else(|_| Err("a tile that can't be read".into()));
+            let content = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                decode_content(&data, job.transform.as_ref())
+            }))
+            .unwrap_or_else(|_| Err("a tile that can't be read".into()));
             match (job.records, content) {
                 (Some(records), content) => Ok(Loaded::Tileset(records, content.ok())),
                 (None, Ok(content)) => Ok(Loaded::Tile(content)),
@@ -311,13 +316,17 @@ impl Loader {
         let mut threads = Vec::new();
         for i in 0..workers {
             let shared = shared.clone();
-            if let Ok(thread) = std::thread::Builder::new().name(format!("earth-fetch-{i}")).spawn(move || fetch(shared, i)) {
+            if let Ok(thread) =
+                std::thread::Builder::new().name(format!("earth-fetch-{i}")).spawn(move || fetch(shared, i))
+            {
                 threads.push(thread);
             }
         }
         for i in 0..decoders {
             let shared = shared.clone();
-            if let Ok(thread) = std::thread::Builder::new().name(format!("earth-decode-{i}")).spawn(move || decode(shared)) {
+            if let Ok(thread) =
+                std::thread::Builder::new().name(format!("earth-decode-{i}")).spawn(move || decode(shared))
+            {
                 threads.push(thread);
             }
         }

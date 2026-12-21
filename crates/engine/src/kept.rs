@@ -152,8 +152,27 @@ impl Kept {
 
     /// A level from its parts (a host's own, a test's): [`Kept::zero`] and [`Kept::below`] make the map's
     #[allow(clippy::too_many_arguments)]
-    pub fn of(d: i64, world: &str, center: V3, window: f64, scale: f64, roots: BTreeMap<i64, Root>, tiles: Tiles, rel: Vec<[f64; 2]>) -> Kept {
-        Kept { d, world: world.to_owned(), center, window, scale, roots, tiles: Arc::new(tiles), rel: Arc::new(rel), indexed: Shared::default() }
+    pub fn of(
+        d: i64,
+        world: &str,
+        center: V3,
+        window: f64,
+        scale: f64,
+        roots: BTreeMap<i64, Root>,
+        tiles: Tiles,
+        rel: Vec<[f64; 2]>,
+    ) -> Kept {
+        Kept {
+            d,
+            world: world.to_owned(),
+            center,
+            window,
+            scale,
+            roots,
+            tiles: Arc::new(tiles),
+            rel: Arc::new(rel),
+            indexed: Shared::default(),
+        }
     }
 
     fn set_tiles(&mut self, rule: &Rule, tiles: Tiles) {
@@ -166,18 +185,28 @@ impl Kept {
     /// order. Each face's root is its first tile's place; `on_face` (a curved chart's), its corner 0, its own
     /// frame's origin, always on the face: a girih tile's place is often a face or more off its pieces, and a point
     /// off its face is the surface's beyond its sides, which round a cone corner is two places.
-    pub fn zero(rule: &Rule, world: &In, center: V3, faces: &[Vec<Tile>], near: &[i64], on_face: bool) -> Result<Kept, BadTiles> {
+    pub fn zero(
+        rule: &Rule,
+        world: &In,
+        center: V3,
+        faces: &[Vec<Tile>],
+        near: &[i64],
+        on_face: bool,
+    ) -> Result<Kept, BadTiles> {
         let mut level = Kept::empty(rule, 0, world, center);
         let mut tiles = Tiles::default();
         for &f in near {
-            let Some(own) = usize::try_from(f).ok().and_then(|f| faces.get(f)) else { return Err(BadTiles(format!("face {f} of {}", faces.len()))) };
+            let Some(own) = usize::try_from(f).ok().and_then(|f| faces.get(f)) else {
+                return Err(BadTiles(format!("face {f} of {}", faces.len())));
+            };
             let Some(first) = own.first() else { return Err(BadTiles(format!("face {f} has no tiles"))) };
             let root = if on_face { [IBig::ZERO, IBig::ZERO, IBig::ZERO, IBig::ZERO] } else { first.tau.clone() };
             for tile in own {
                 let from = rule.ring.sub(&tile.tau, &root);
                 let mut coef = [0i64; 4];
                 for (c, x) in coef.iter_mut().zip(&from) {
-                    *c = i64::try_from(x).map_err(|_| BadTiles(format!("face {f}'s tiles are too far from its root")))?;
+                    *c = i64::try_from(x)
+                        .map_err(|_| BadTiles(format!("face {f}'s tiles are too far from its root")))?;
                 }
                 tiles.face.push(f);
                 tiles.kind.push(tile.kind as i8);
@@ -209,7 +238,11 @@ impl Kept {
     /// [`Kept::below`] with no tiles yet (its tiles given after: [`Kept::with_tiles`])
     pub fn below_empty(&self, rule: &Rule, world: &In, center: V3) -> Kept {
         let mut level = Kept::empty(rule, self.d + 1, world, center);
-        level.roots = self.roots.iter().map(|(&f, root)| (f, Root { tau: rule.ring.mul(&rule.lambda, &root.tau), placed: None })).collect();
+        level.roots = self
+            .roots
+            .iter()
+            .map(|(&f, root)| (f, Root { tau: rule.ring.mul(&rule.lambda, &root.tau), placed: None }))
+            .collect();
         level
     }
 
@@ -246,7 +279,14 @@ impl Kept {
     /// roots placed so far, and the call is made again.
     #[allow(clippy::too_many_arguments)]
     pub fn keep_near(
-        &mut self, rule: &Rule, chart: &Chart, faces: &Faces, world: &keep::World, seen: &BTreeMap<i64, Center>, window: f64, center: V3,
+        &mut self,
+        rule: &Rule,
+        chart: &Chart,
+        faces: &Faces,
+        world: &keep::World,
+        seen: &BTreeMap<i64, Center>,
+        window: f64,
+        center: V3,
     ) -> Result<(), Stop> {
         self.keep_near_placing(rule, chart, faces, world, seen, window, center, None).map(|_| ())
     }
@@ -255,10 +295,23 @@ impl Kept {
     /// the level's rows were before it's cut, NaN where not placed), and which of those rows it kept, in order
     #[allow(clippy::too_many_arguments)]
     pub fn keep_near_placing(
-        &mut self, rule: &Rule, chart: &Chart, faces: &Faces, world: &keep::World, seen: &BTreeMap<i64, Center>, window: f64, center: V3,
+        &mut self,
+        rule: &Rule,
+        chart: &Chart,
+        faces: &Faces,
+        world: &keep::World,
+        seen: &BTreeMap<i64, Center>,
+        window: f64,
+        center: V3,
         given: Option<&[V3]>,
     ) -> Result<(Vec<usize>, Option<Vec<V3>>), Stop> {
-        let mut level = keep::Level { d: self.d, scale: self.scale, tiles: &self.tiles, rel: &self.rel, roots: std::mem::take(&mut self.roots) };
+        let mut level = keep::Level {
+            d: self.d,
+            scale: self.scale,
+            tiles: &self.tiles,
+            rel: &self.rel,
+            roots: std::mem::take(&mut self.roots),
+        };
         let found = keep::keep_near_placing(rule, chart, &faces.frames, world, &mut level, seen, window, center, given);
         self.roots = level.roots;
         let (found, places) = found?;
@@ -277,8 +330,21 @@ impl Kept {
 
     /// Each tile placed at its middle, and how far what lies within `out` level units of it on its face reaches on the
     /// chart ([`keep::tile_reaches`]: where floats hold the world)
-    pub fn tile_reaches(&mut self, rule: &Rule, chart: &Chart, faces: &Faces, world: &keep::World, out: &[f64]) -> Result<Vec<keep::Ring>, Stop> {
-        let mut level = keep::Level { d: self.d, scale: self.scale, tiles: &self.tiles, rel: &self.rel, roots: std::mem::take(&mut self.roots) };
+    pub fn tile_reaches(
+        &mut self,
+        rule: &Rule,
+        chart: &Chart,
+        faces: &Faces,
+        world: &keep::World,
+        out: &[f64],
+    ) -> Result<Vec<keep::Ring>, Stop> {
+        let mut level = keep::Level {
+            d: self.d,
+            scale: self.scale,
+            tiles: &self.tiles,
+            rel: &self.rel,
+            roots: std::mem::take(&mut self.roots),
+        };
         let found = keep::tile_reaches(rule, chart, &faces.frames, world, &mut level, out);
         self.roots = level.roots;
         found
@@ -294,12 +360,14 @@ impl Kept {
         let mut moved_any = false;
         for f in faces {
             let rows: Vec<usize> = (0..self.tiles.len()).filter(|&t| self.tiles.face[t] == f).collect();
-            let most = rows.iter().flat_map(|&t| self.tiles.coef[4 * t..4 * t + 4].iter()).map(|c| c.unsigned_abs()).max();
+            let most =
+                rows.iter().flat_map(|&t| self.tiles.coef[4 * t..4 * t + 4].iter()).map(|c| c.unsigned_abs()).max();
             if !most.is_some_and(|most| most >= limit.unsigned_abs()) {
                 continue;
             }
             let count = rows.len() as f64;
-            let sum = rows.iter().fold([0.0, 0.0], |sum: [f64; 2], &t| [sum[0] + self.rel[t][0], sum[1] + self.rel[t][1]]);
+            let sum =
+                rows.iter().fold([0.0, 0.0], |sum: [f64; 2], &t| [sum[0] + self.rel[t][0], sum[1] + self.rel[t][1]]);
             let mean = [sum[0] / count, sum[1] / count];
             let mut middle = rows[0];
             let mut least = f64::INFINITY;
@@ -339,14 +407,28 @@ impl Kept {
     /// place_root(): in float64 from the mesh's own coordinates shallow, exactly from the anchor deep down, some
     /// milliseconds a face on a big mesh). A smooth chart may stop at what it needs given: the roots placed so far
     /// stay placed, and the call is made again.
-    pub fn place_roots(&mut self, rule: &Rule, chart: &Chart, faces: &Faces, world: &keep::World, fs: &[i64]) -> Result<(), Stop> {
+    pub fn place_roots(
+        &mut self,
+        rule: &Rule,
+        chart: &Chart,
+        faces: &Faces,
+        world: &keep::World,
+        fs: &[i64],
+    ) -> Result<(), Stop> {
         let frames = &faces.frames;
-        let known = chart.len().min(frames.ev_x.len()).min(frames.ev_y.len()).min(frames.q_ev_x.len()).min(frames.q_ev_y.len());
+        let known =
+            chart.len().min(frames.ev_x.len()).min(frames.ev_y.len()).min(frames.q_ev_x.len()).min(frames.q_ev_y.len());
         if let Some(bad) = fs.iter().find(|&&f| f < 0 || f as usize >= known) {
             return Err(Stop::Bad(format!("face {bad} of {known}")));
         }
         let ctx = keep::Ctx::new(rule, chart, frames, world, self.d);
-        let mut level = keep::Level { d: self.d, scale: self.scale, tiles: &self.tiles, rel: &self.rel, roots: std::mem::take(&mut self.roots) };
+        let mut level = keep::Level {
+            d: self.d,
+            scale: self.scale,
+            tiles: &self.tiles,
+            rel: &self.rel,
+            roots: std::mem::take(&mut self.roots),
+        };
         let mut placed = Vec::new();
         let found = fs.iter().try_for_each(|&f| ctx.place_root(&mut level, f, &mut placed).map(drop));
         self.roots = level.roots;
@@ -356,7 +438,13 @@ impl Kept {
     /// Each tile's face's root's map place and (u, v) (the add-on's Level.face_params(), for every tile): the roots
     /// of the tiles' faces placed first, those that aren't ([`Kept::place_roots`]), in the faces' order. The roots
     /// keep their places, so asking again is a walk of the tiles.
-    pub fn face_params(&mut self, rule: &Rule, chart: &Chart, faces: &Faces, world: &keep::World) -> Result<Params, Stop> {
+    pub fn face_params(
+        &mut self,
+        rule: &Rule,
+        chart: &Chart,
+        faces: &Faces,
+        world: &keep::World,
+    ) -> Result<Params, Stop> {
         let mut fs = self.tiles.face.clone();
         fs.sort_unstable();
         fs.dedup();
@@ -365,7 +453,11 @@ impl Kept {
         }
         self.place_roots(rule, chart, faces, world, &fs)?;
         let count = self.tiles.len();
-        let mut params = Params { place: Vec::with_capacity(3 * count), ur: Vec::with_capacity(count), vr: Vec::with_capacity(count) };
+        let mut params = Params {
+            place: Vec::with_capacity(3 * count),
+            ur: Vec::with_capacity(count),
+            vr: Vec::with_capacity(count),
+        };
         for f in &self.tiles.face {
             let (place, ur, vr) = self.roots[f].placed.expect("a root just placed");
             params.place.extend_from_slice(&place);
@@ -465,7 +557,13 @@ impl Kept {
             let orient: Vec<f64> = rule.orient.iter().flatten().flatten().flatten().copied().collect();
             let middles: Vec<f64> = rule.middles.iter().flatten().copied().collect();
             let radii = rule.radii.clone();
-            let index = inside::Index::new(&inside::Rule { orient: &orient, middles: &middles, radii: &radii, kinds: &[], reach });
+            let index = inside::Index::new(&inside::Rule {
+                orient: &orient,
+                middles: &middles,
+                radii: &radii,
+                kinds: &[],
+                reach,
+            });
             Arc::new(Indexed {
                 face: self.tiles.face.clone(),
                 rel: self.rel.iter().flatten().copied().collect(),

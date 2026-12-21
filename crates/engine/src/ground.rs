@@ -146,7 +146,15 @@ pub fn ground(mesh: &Mesh, chart: &Chart, world: &World, levels: i64, k: i64, be
 /// sides. Each of those has its base where it's nearest the foot (the point of the shared side nearest it, or the
 /// corner), its frame there, and the foot as that frame has it: off the face, past the shared side. `open` is set
 /// on them all: a side with one of the others across it, or nothing.
-pub fn grounds(mesh: &Mesh, chart: &Chart, world: &World, levels: i64, k: i64, below: &Below, reach: f64) -> Result<Vec<Ground>, Stop> {
+pub fn grounds(
+    mesh: &Mesh,
+    chart: &Chart,
+    world: &World,
+    levels: i64,
+    k: i64,
+    below: &Below,
+    reach: f64,
+) -> Result<Vec<Ground>, Stop> {
     let first = ground(mesh, chart, world, levels, k, below)?;
     let (f, sides, n) = (first.face, first.sides, &world.n);
     // How far the foot is from each side, in steps, and a step's size (the lesser: a side counts as near sooner)
@@ -211,7 +219,16 @@ pub fn grounds(mesh: &Mesh, chart: &Chart, world: &World, levels: i64, k: i64, b
 
 /// Face g as a ground beside the drone's: its frame at its point `base` (a point of the world's level on its rim),
 /// and the foot (`foot_place`, map units from the anchor's point) as that frame has it, dropped on the frame's plane.
-fn beside(mesh: &Mesh, chart: &Chart, world: &World, levels: i64, k: i64, g: usize, base: (IBig, IBig), foot_place: V3) -> Result<Ground, Stop> {
+fn beside(
+    mesh: &Mesh,
+    chart: &Chart,
+    world: &World,
+    levels: i64,
+    k: i64,
+    g: usize,
+    base: (IBig, IBig),
+    foot_place: V3,
+) -> Result<Ground, Stop> {
     let inv_n = quotient(&IBig::ONE, &world.n);
     let (u, v) = (quotient(&base.0, &world.n).clamp(0.0, 1.0), quotient(&base.1, &world.n).clamp(0.0, 1.0));
     let found = chart.derivatives(&[g as i64], &[u], &[v])?;
@@ -251,7 +268,15 @@ fn beside(mesh: &Mesh, chart: &Chart, world: &World, levels: i64, k: i64, g: usi
 /// The surface's second order at (u, v) of face g a step squared, and its third's most a step cubed (map units):
 /// the chart's second derivatives there (`found`, as chart.derivatives() gives them) and its third. (A step is 1 / n
 /// of the face's parameter: a derivative a step to the j is the parameter's times n to the -j, the map's units rho n.)
-fn second_order(chart: &Chart, g: usize, u: f64, v: f64, found: &[Vec<f64>], rho: f64, inv_n: f64) -> Result<([V3; 3], f64), Stop> {
+fn second_order(
+    chart: &Chart,
+    g: usize,
+    u: f64,
+    v: f64,
+    found: &[Vec<f64>],
+    rho: f64,
+    inv_n: f64,
+) -> Result<([V3; 3], f64), Stop> {
     let curve = [2, 3, 4].map(|which| [0, 1, 2].map(|k| rho * found[which][k] * inv_n));
     let third = chart.third_derivatives(&[g as i64], &[u], &[v])?;
     let most = third.iter().map(|d| norm([d[0], d[1], d[2]])).fold(0.0, f64::max);
@@ -295,7 +320,10 @@ impl Ground {
         // (the level's point: the foot's place less the foot's own place in its cell)
         let origin = [0, 1, 2].map(|c| self.place[c] - cell * (fu * self.eu[c] + fv * self.ev[c]));
         // How many cells the face's sides are from the point and from the foot
-        let (sides, foot_sides) = (self.steps_to_sides(du, dv).map(|x| x / cell), self.steps_to_sides(self.foot[0], self.foot[1]).map(|x| x / cell));
+        let (sides, foot_sides) = (
+            self.steps_to_sides(du, dv).map(|x| x / cell),
+            self.steps_to_sides(self.foot[0], self.foot[1]).map(|x| x / cell),
+        );
         let closed = |from: &[f64; 4]| (0..4).filter(|&s| !self.open[s]).map(|s| from[s]).fold(f64::INFINITY, f64::min);
         Lattice {
             origin,
@@ -341,7 +369,9 @@ pub fn split(polygon: &[[f64; 2]], step: f64) -> Vec<Vec<[f64; 2]>> {
         let from = (lo / step).floor() as i64;
         (from, ((hi / step).ceil() as i64).max(from + 1))
     };
-    let between = |part: &[[f64; 2]], axis: usize, i: i64| cut(&cut(part, axis, 1.0, (i + 1) as f64 * step), axis, -1.0, -(i as f64) * step);
+    let between = |part: &[[f64; 2]], axis: usize, i: i64| {
+        cut(&cut(part, axis, 1.0, (i + 1) as f64 * step), axis, -1.0, -(i as f64) * step)
+    };
     let mut out = Vec::new();
     let (from, to) = span(polygon, 0);
     for i in from..to {
@@ -380,7 +410,8 @@ pub fn face_lines(from: &[f64; 4], triangle: bool) -> Vec<([f64; 2], f64)> {
 
 fn area(polygon: &[[f64; 2]]) -> f64 {
     let n = polygon.len();
-    (0..n).map(|k| polygon[k][0] * polygon[(k + 1) % n][1] - polygon[(k + 1) % n][0] * polygon[k][1]).sum::<f64>().abs() / 2.0
+    (0..n).map(|k| polygon[k][0] * polygon[(k + 1) % n][1] - polygon[(k + 1) % n][0] * polygon[k][1]).sum::<f64>().abs()
+        / 2.0
 }
 
 /// A convex polygon cut to `a . p <= c`
@@ -418,7 +449,12 @@ fn cut_line(polygon: &[[f64; 2]], a: [f64; 2], c: f64) -> Vec<[f64; 2]> {
 /// `bounds`: the face's sides from the foot ([`Lattice::foot_sides`]), where the box may reach past them: the bars
 /// are cut to the face as well (the faces across its sides drawn by grounds of their own).
 pub fn near(
-    foot: [f64; 2], half: f64, fine: f64, bars: &[crate::bars::Bars], far: Option<(&[crate::bars::Bars], f64)>, triangle: bool,
+    foot: [f64; 2],
+    half: f64,
+    fine: f64,
+    bars: &[crate::bars::Bars],
+    far: Option<(&[crate::bars::Bars], f64)>,
+    triangle: bool,
     bounds: Option<&[f64; 4]>,
 ) -> Near {
     let lines = bounds.map(|from| face_lines(from, triangle)).unwrap_or_default();
@@ -508,8 +544,13 @@ impl Cutter {
         let out = &mut self.out;
         // (a polygon that holds the box is the box itself once cut: its four corners, each a corner of the box; or,
         // the box cut to the face, all that's left of it)
-        let on_box = |c: &[f64; 2]| (c[0].abs() - half).abs() <= 1e-9 * half && (c[1].abs() - half).abs() <= 1e-9 * half;
-        let holds = if self.cut_to_face { area(&polygon) >= out.inside * (1.0 - 1e-9) } else { polygon.len() == 4 && polygon.iter().all(on_box) };
+        let on_box =
+            |c: &[f64; 2]| (c[0].abs() - half).abs() <= 1e-9 * half && (c[1].abs() - half).abs() <= 1e-9 * half;
+        let holds = if self.cut_to_face {
+            area(&polygon) >= out.inside * (1.0 - 1e-9)
+        } else {
+            polygon.len() == 4 && polygon.iter().all(on_box)
+        };
         if holds && code % crate::motif::CODES == crate::motif::CORE {
             out.cover = true;
         }
@@ -553,7 +594,11 @@ impl Cutter {
             nearest = if nearest.is_finite() { nearest.max(off) } else { off };
         }
         let square = |x: f64| if x <= fine { fine } else { fine * 4f64.powf((x / fine).log(4.0).ceil()) };
-        if furthest <= fine || (nearest > 0.0 && square(nearest * (1.0 + 1e-12)) >= furthest && square(nearest * (1.0 + 1e-12)) / 4.0 <= nearest) {
+        if furthest <= fine
+            || (nearest > 0.0
+                && square(nearest * (1.0 + 1e-12)) >= furthest
+                && square(nearest * (1.0 + 1e-12)) / 4.0 <= nearest)
+        {
             keep(polygon);
             return;
         }
@@ -607,14 +652,24 @@ mod tests {
             let nearest = foot.map(|x: f64| (x / cell).round() * cell);
             let wanted = [10.0 + 0.5 * (nearest[0] - 300.0), 20.0 + 0.5 * (nearest[1] - 517.0), 0.0];
             for c in 0..3 {
-                assert!((found.origin[c] - wanted[c]).abs() < 1e-12, "level {d}: its point {:?}, not {wanted:?}", found.origin);
+                assert!(
+                    (found.origin[c] - wanted[c]).abs() < 1e-12,
+                    "level {d}: its point {:?}, not {wanted:?}",
+                    found.origin
+                );
             }
             assert_eq!(found.eu, [0.5 * cell, 0.0, 0.0], "level {d}: a cell's side");
             for c in 0..2 {
-                assert!((found.foot[c] - (foot[c] - nearest[c]) / cell).abs() < 1e-12 && found.foot[c].abs() <= 0.5, "level {d}: the foot in the cell");
+                assert!(
+                    (found.foot[c] - (foot[c] - nearest[c]) / cell).abs() < 1e-12 && found.foot[c].abs() <= 0.5,
+                    "level {d}: the foot in the cell"
+                );
             }
             // The nearest side: the face's u = 0 side, or v = all of it
-            let room = (nearest[0] / cell).min((1024.0 - nearest[1]) / cell).min(nearest[1] / cell).min((1024.0 - nearest[0]) / cell);
+            let room = (nearest[0] / cell)
+                .min((1024.0 - nearest[1]) / cell)
+                .min(nearest[1] / cell)
+                .min((1024.0 - nearest[0]) / cell);
             assert!((found.room - room).abs() < 1e-9, "level {d}: {} cells to a side, not {room}", found.room);
         }
     }
@@ -646,7 +701,8 @@ mod tests {
     fn the_face_across_a_near_side_is_a_ground_of_its_own() {
         // Two unit squares side by side in one plane, 1024 steps across each; the drone over the first, 3.7 steps
         // from the side they share
-        let positions = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [2.0, 0.0, 0.0], [0.0, 1.0, 0.0], [1.0, 1.0, 0.0], [2.0, 1.0, 0.0]];
+        let positions =
+            [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [2.0, 0.0, 0.0], [0.0, 1.0, 0.0], [1.0, 1.0, 0.0], [2.0, 1.0, 0.0]];
         let faces = vec![vec![0, 1, 4, 3], vec![1, 2, 5, 4]];
         let flat = crate::chart::Bilinear::new(&positions, &faces).unwrap();
         let mesh = Mesh::new(faces, flat.sigma_lo.clone(), flat.sigma_hi.clone(), vec![0.0; 2]).unwrap();
@@ -679,13 +735,26 @@ mod tests {
         for c in 0..3 {
             assert!((here.origin[c] - there.origin[c]).abs() < 1e-9, "{:?} and {:?}", here.origin, there.origin);
         }
-        assert!((here.sides[1] - 1.0).abs() < 1e-9 && (there.sides[3] + 1.0).abs() < 1e-9, "{:?} and {:?}", here.sides, there.sides);
+        assert!(
+            (here.sides[1] - 1.0).abs() < 1e-9 && (there.sides[3] + 1.0).abs() < 1e-9,
+            "{:?} and {:?}",
+            here.sides,
+            there.sides
+        );
         assert!(here.room.is_infinite() && there.room.is_infinite());
         // A foot on the shared side, three steps from the next side along: that side's nearest point is the corner,
         // and the face across the shared side is framed at the shared side's point all the same
         let base = (IBig::from(1024), IBig::from(3));
         let base_offset = world.offset(&chart, 0, &base.0, &base.1).unwrap();
-        let on_side = Below { face: 0, base, d: [0.0, 0.2], base_offset, foot: [base_offset[0], base_offset[1] + 0.2, base_offset[2]], normal: Some([0.0, 0.0, 1.0]), height: 5.0 };
+        let on_side = Below {
+            face: 0,
+            base,
+            d: [0.0, 0.2],
+            base_offset,
+            foot: [base_offset[0], base_offset[1] + 0.2, base_offset[2]],
+            normal: Some([0.0, 0.0, 1.0]),
+            height: 5.0,
+        };
         let found = grounds(&mesh, &chart, &world, 10, 2, &on_side, 10.0).unwrap();
         assert_eq!(found.iter().map(|ground| ground.face).collect::<Vec<_>>(), [0, 1]);
         assert_eq!(found[1].base, (IBig::from(0), IBig::from(3)));
@@ -695,16 +764,43 @@ mod tests {
     fn a_coarse_levels_bars_are_cut_to_the_face() {
         // A cell that's all one bar; the box 0.05 each way round the foot, and the face's second side 0.02 on
         let polygons = [0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0];
-        let bars = crate::bars::Bars { kind: 0, mirror: false, polygons: &polygons, counts: &[4], codes: &[0], width: 4, span: 1.0, probe: &[] };
+        let bars = crate::bars::Bars {
+            kind: 0,
+            mirror: false,
+            polygons: &polygons,
+            counts: &[4],
+            codes: &[0],
+            width: 4,
+            span: 1.0,
+            probe: &[],
+        };
         let found = near([0.3, 0.1], 0.05, 0.0, &[bars], None, false, Some(&[9.0, 0.02, 9.0, 9.0]));
         assert!((found.inside - 0.07 * 0.1).abs() < 1e-12 && found.cover && found.sizes == [4], "{found:?}");
         assert!(found.corners.iter().all(|c| c[0] <= 0.02 + 1e-12 && c[0] >= -0.05 - 1e-12));
         // (a triangle's long side: what's left is the box's corner under it)
-        let bars = crate::bars::Bars { kind: 0, mirror: false, polygons: &polygons, counts: &[4], codes: &[0], width: 4, span: 1.0, probe: &[] };
+        let bars = crate::bars::Bars {
+            kind: 0,
+            mirror: false,
+            polygons: &polygons,
+            counts: &[4],
+            codes: &[0],
+            width: 4,
+            span: 1.0,
+            probe: &[],
+        };
         let found = near([0.3, 0.1], 0.05, 0.0, &[bars], None, true, Some(&[9.0, 0.0, 9.0, f64::INFINITY]));
         assert!((found.inside - 0.005).abs() < 1e-12 && found.cover && found.sizes == [3], "{found:?}");
         // (and the face nowhere in the box: nothing)
-        let bars = crate::bars::Bars { kind: 0, mirror: false, polygons: &polygons, counts: &[4], codes: &[0], width: 4, span: 1.0, probe: &[] };
+        let bars = crate::bars::Bars {
+            kind: 0,
+            mirror: false,
+            polygons: &polygons,
+            counts: &[4],
+            codes: &[0],
+            width: 4,
+            span: 1.0,
+            probe: &[],
+        };
         let found = near([0.3, 0.1], 0.05, 0.0, &[bars], None, false, Some(&[9.0, -0.2, 9.0, 9.0]));
         assert!(found.inside == 0.0 && found.sizes.is_empty() && !found.cover);
     }
@@ -713,7 +809,16 @@ mod tests {
     fn a_coarse_levels_bars_cut_to_the_box_round_the_foot() {
         // A cell with one bar along its lower side (a quarter of it high), and the foot 0.3 and 0.1 from the point
         let polygons = [0.0, 0.0, 1.0, 0.0, 1.0, 0.25, 0.0, 0.25];
-        let bars = crate::bars::Bars { kind: 0, mirror: false, polygons: &polygons, counts: &[4], codes: &[0], width: 4, span: 1.0, probe: &[] };
+        let bars = crate::bars::Bars {
+            kind: 0,
+            mirror: false,
+            polygons: &polygons,
+            counts: &[4],
+            codes: &[0],
+            width: 4,
+            span: 1.0,
+            probe: &[],
+        };
         let found = near([0.3, 0.1], 0.05, 0.0, &[bars], None, false, None);
         // (the box is inside the bar: the box itself, and it holds the view)
         assert!(found.cover && found.sizes == [4]);
@@ -721,38 +826,92 @@ mod tests {
             assert!((corner[0].abs() - 0.05).abs() < 1e-12 && (corner[1].abs() - 0.05).abs() < 1e-12, "{corner:?}");
         }
         // A box across the bar's upper side: cut there, and the cell under it gives its own bar's part, none
-        let bars = crate::bars::Bars { kind: 0, mirror: false, polygons: &polygons, counts: &[4], codes: &[0], width: 4, span: 1.0, probe: &[] };
+        let bars = crate::bars::Bars {
+            kind: 0,
+            mirror: false,
+            polygons: &polygons,
+            counts: &[4],
+            codes: &[0],
+            width: 4,
+            span: 1.0,
+            probe: &[],
+        };
         let found = near([0.3, 0.2], 0.1, 0.0, &[bars], None, false, None);
         assert!(!found.cover && found.sizes == [4]);
         let top = found.corners.iter().map(|c| c[1]).fold(f64::NEG_INFINITY, f64::max);
         assert!((top - 0.05).abs() < 1e-12, "the bar's side is 0.05 over the foot: {top}");
         // The foot by the point itself: the bars of the cells round it, each its own part
-        let bars = crate::bars::Bars { kind: 0, mirror: false, polygons: &polygons, counts: &[4], codes: &[0], width: 4, span: 1.0, probe: &[] };
+        let bars = crate::bars::Bars {
+            kind: 0,
+            mirror: false,
+            polygons: &polygons,
+            counts: &[4],
+            codes: &[0],
+            width: 4,
+            span: 1.0,
+            probe: &[],
+        };
         let found = near([0.0, 0.0], 0.1, 0.0, &[bars], None, false, None);
         assert_eq!(found.sizes, [4, 4], "the two cells over the point's line: {found:?}");
         // Cut at the squares round the foot: the same area in more pieces, none wider than its distance allows
-        let bars = crate::bars::Bars { kind: 0, mirror: false, polygons: &polygons, counts: &[4], codes: &[0], width: 4, span: 1.0, probe: &[] };
+        let bars = crate::bars::Bars {
+            kind: 0,
+            mirror: false,
+            polygons: &polygons,
+            counts: &[4],
+            codes: &[0],
+            width: 4,
+            span: 1.0,
+            probe: &[],
+        };
         let whole = near([0.3, 0.1], 0.08, 0.0, &[bars], None, false, None);
-        let bars = crate::bars::Bars { kind: 0, mirror: false, polygons: &polygons, counts: &[4], codes: &[0], width: 4, span: 1.0, probe: &[] };
+        let bars = crate::bars::Bars {
+            kind: 0,
+            mirror: false,
+            polygons: &polygons,
+            counts: &[4],
+            codes: &[0],
+            width: 4,
+            span: 1.0,
+            probe: &[],
+        };
         let split = near([0.3, 0.1], 0.08, 0.005, &[bars], None, false, None);
         let area = |found: &Near| {
             let (mut sum, mut at) = (0.0, 0);
             for &size in &found.sizes {
                 let c = &found.corners[at..at + size];
-                sum += (0..size).map(|k| c[k][0] * c[(k + 1) % size][1] - c[(k + 1) % size][0] * c[k][1]).sum::<f64>().abs() / 2.0;
+                sum += (0..size)
+                    .map(|k| c[k][0] * c[(k + 1) % size][1] - c[(k + 1) % size][0] * c[k][1])
+                    .sum::<f64>()
+                    .abs()
+                    / 2.0;
                 at += size;
             }
             sum
         };
-        assert!(split.cover && split.sizes.len() == 1 + 4 * 2 && (area(&split) - area(&whole)).abs() < 1e-12, "{:?} pieces, area {} of {}", split.sizes.len(), area(&split), area(&whole));
+        assert!(
+            split.cover && split.sizes.len() == 1 + 4 * 2 && (area(&split) - area(&whole)).abs() < 1e-12,
+            "{:?} pieces, area {} of {}",
+            split.sizes.len(),
+            area(&split),
+            area(&whole)
+        );
         // split(): the same area in parts no more than a step across
         let bar = [[-0.3, 0.1], [1.2, 0.1], [1.2, 0.35], [-0.3, 0.6]];
         let parts = super::split(&bar, 0.25);
-        let size = |c: &[[f64; 2]]| (0..c.len()).map(|k| c[k][0] * c[(k + 1) % c.len()][1] - c[(k + 1) % c.len()][0] * c[k][1]).sum::<f64>().abs() / 2.0;
+        let size = |c: &[[f64; 2]]| {
+            (0..c.len())
+                .map(|k| c[k][0] * c[(k + 1) % c.len()][1] - c[(k + 1) % c.len()][0] * c[k][1])
+                .sum::<f64>()
+                .abs()
+                / 2.0
+        };
         assert!((parts.iter().map(|part| size(part)).sum::<f64>() - size(&bar)).abs() < 1e-12, "{parts:?}");
         for part in &parts {
             for axis in 0..2 {
-                let (lo, hi) = part.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(p[axis]), hi.max(p[axis])));
+                let (lo, hi) = part
+                    .iter()
+                    .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(p[axis]), hi.max(p[axis])));
                 assert!(hi - lo <= 0.25 + 1e-12, "{part:?}");
             }
         }
@@ -762,7 +921,10 @@ mod tests {
             let c = &split.corners[at..at + size];
             at += size;
             let nearest = c.iter().map(|p| p[0].abs().max(p[1].abs())).fold(f64::INFINITY, f64::min);
-            let widest = c.iter().flat_map(|p| c.iter().map(move |q| (p[0] - q[0]).abs().max((p[1] - q[1]).abs()))).fold(0.0, f64::max);
+            let widest = c
+                .iter()
+                .flat_map(|p| c.iter().map(move |q| (p[0] - q[0]).abs().max((p[1] - q[1]).abs())))
+                .fold(0.0, f64::max);
             assert!(widest <= 8.0 * nearest.max(0.005) + 1e-12, "a piece {widest} across, {nearest} from the foot");
         }
     }
@@ -777,7 +939,11 @@ mod tests {
         let mut finer: Option<Lattice> = None;
         for d in (280..=310).rev() {
             let found = ground.level(d);
-            assert!(found.foot[0].abs() <= 0.5 && found.foot[1].abs() <= 0.5, "level {d}: the foot {:?} cells off", found.foot);
+            assert!(
+                found.foot[0].abs() <= 0.5 && found.foot[1].abs() <= 0.5,
+                "level {d}: the foot {:?} cells off",
+                found.foot
+            );
             assert!(found.room > 1e9, "level {d}: {} cells to a side", found.room);
             if let Some(next) = finer {
                 // The finer level's point is a whole number of half cells of this one from its point

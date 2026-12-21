@@ -25,13 +25,15 @@
 
 use crate::numbers::{float_rational, int_float, ldexp};
 use crate::planet::Handoff;
-use crate::sphere_chart::{self as chart, Complex, IcoCharts, IcoReference, M3, V3, ICO_FOLD_STEPS, ICO_WALLS, ROOT3_HALF};
-use crate::sphere_plan::{
-    self as plan, fraction_float, nan_max, py_max, py_min, row32, view_bucket, Frame, Motif, Side, StarDefines, COARSE, FINE_LEVELS,
-    FINEST_PIXELS, GPU_NEWTON, GPU_TERMS, MAX_LEVELS, NEWTON_ERROR, RING,
+use crate::sphere_chart::{
+    self as chart, Complex, ICO_FOLD_STEPS, ICO_WALLS, IcoCharts, IcoReference, M3, ROOT3_HALF, V3,
 };
-use crate::sphere_sierpinski::{words, Color, Gasket, GasketLevel, Uniform};
-use crate::sphere_world::{round_half_even, view_power, GUESS_GROWTH, GUESS_SLACK, GUESS_TRIES};
+use crate::sphere_plan::{
+    self as plan, COARSE, FINE_LEVELS, FINEST_PIXELS, Frame, GPU_NEWTON, GPU_TERMS, MAX_LEVELS, Motif, NEWTON_ERROR,
+    RING, Side, StarDefines, fraction_float, nan_max, py_max, py_min, row32, view_bucket,
+};
+use crate::sphere_sierpinski::{Color, Gasket, GasketLevel, Uniform, words};
+use crate::sphere_world::{GUESS_GROWTH, GUESS_SLACK, GUESS_TRIES, round_half_even, view_power};
 use dashu::base::{BitTest, DivRemEuclid, UnsignedAbs};
 use dashu::integer::{IBig, UBig};
 use dashu::rational::RBig;
@@ -142,7 +144,11 @@ pub fn canonical(vertices: &[usize; 3], weights: &[IBig; 3]) -> Option<Anchor> {
         s.sort_unstable();
         s
     };
-    let face = chart::ico_geometry().faces.iter().filter(|f| held.iter().all(|(v, _)| f.contains(v))).min_by_key(|f| sorted(f))?;
+    let face = chart::ico_geometry()
+        .faces
+        .iter()
+        .filter(|f| held.iter().all(|(v, _)| f.contains(v)))
+        .min_by_key(|f| sorted(f))?;
     let lowest = face.iter().position(|v| v == face.iter().min().unwrap_or(&0))?;
     let face = [face[lowest], face[(lowest + 1) % 3], face[(lowest + 2) % 3]];
     let weight = |v: usize| held.iter().find(|(u, _)| *u == v).map_or(IBig::ZERO, |(_, w)| w.clone());
@@ -268,7 +274,13 @@ impl IcoWorld {
         if self.references.len() > CHARTS_KEPT {
             self.references.clear();
         }
-        let charts = Arc::new(IcoCharts::ico(self.n, &self.folded[1], &self.folded[2], ldexp(1.0, key.0), Some(ldexp(1.0, key.1)))?);
+        let charts = Arc::new(IcoCharts::ico(
+            self.n,
+            &self.folded[1],
+            &self.folded[2],
+            ldexp(1.0, key.0),
+            Some(ldexp(1.0, key.1)),
+        )?);
         self.references.insert(key, charts.clone());
         Some(charts)
     }
@@ -281,7 +293,10 @@ impl IcoWorld {
     /// The world as a map keeps it: the layout's name, n, the face's corners, the weights in hexadecimal.
     pub fn text(&self) -> String {
         let (face, weights) = &self.anchor;
-        format!("{LAYOUT} {} {} {} {} {:x} {:x} {:x}", self.n, face[0], face[1], face[2], weights[0], weights[1], weights[2])
+        format!(
+            "{LAYOUT} {} {} {} {} {:x} {:x} {:x}",
+            self.n, face[0], face[1], face[2], weights[0], weights[1], weights[2]
+        )
     }
 
     /// The world a text holds. None for what isn't an icosahedron world's text (the cube's has no layout's name) or
@@ -398,7 +413,13 @@ fn is_finite(z: Complex) -> bool {
 /// for a view of guess units, grown until every D is finite (the cube's rule, [`crate::sphere_world::GUESS_GROWTH`]: a
 /// point near a corner V is a power of N, here N^(1/6), further from V in units than in m). None for a guess no charts
 /// can be made for.
-pub fn inverse_from_guess(world: &mut IcoWorld, m: &[V3], guess: f64, jacobian: bool, estimate: bool) -> Option<IcoFound> {
+pub fn inverse_from_guess(
+    world: &mut IcoWorld,
+    m: &[V3],
+    guess: f64,
+    jacobian: bool,
+    estimate: bool,
+) -> Option<IcoFound> {
     let g = world.g;
     let mut attempt = |view_units: f64, corner_view_units: Option<f64>| -> Option<IcoFound> {
         let charts = world.charts(view_units, corner_view_units)?;
@@ -445,7 +466,11 @@ pub fn inverse_from_guess(world: &mut IcoWorld, m: &[V3], guess: f64, jacobian: 
         // The view found, the anchor's and the corner's
         let mut extent = 1e-300f64;
         let mut corner_extent: Option<f64> = None;
-        let to_corner = if found.corner.contains(&true) { corner_offset(&found.charts.anchor.a, &found.charts.anchor.b) } else { chart::ZERO };
+        let to_corner = if found.corner.contains(&true) {
+            corner_offset(&found.charts.anchor.a, &found.charts.anchor.b)
+        } else {
+            chart::ZERO
+        };
         for (d, corner) in found.d.iter().zip(&found.corner) {
             let from_anchor = if *corner { *d + to_corner } else { *d };
             if from_anchor.abs() > extent {
@@ -543,7 +568,11 @@ impl IcoBelow {
         let m = surface_offset(world, p);
         let size = norm(m) * 4.0;
         let found = inverse_from_guess(world, &[m], if size > 1.0 { size } else { 1.0 }, false, false)?;
-        let base = if *found.corner.first()? { [IBig::ZERO, IBig::ZERO] } else { [world.folded[1].clone(), world.folded[2].clone()] };
+        let base = if *found.corner.first()? {
+            [IBig::ZERO, IBig::ZERO]
+        } else {
+            [world.folded[1].clone(), world.folded[2].clone()]
+        };
         let back = transpose(&product(found.reflections.first()?, &world.g));
         Some(IcoBelow { d: *found.d.first()?, big_n: world.big_n(), base, back })
     }
@@ -554,7 +583,8 @@ impl IcoBelow {
         if *step <= IBig::ZERO {
             return None;
         }
-        let (pi, pj) = lattice_round([&self.base[0], &self.base[1]], IcoReference::lattice_offset(self.d), step, &self.big_n)?;
+        let (pi, pj) =
+            lattice_round([&self.base[0], &self.base[1]], IcoReference::lattice_offset(self.d), step, &self.big_n)?;
         lattice_anchor(&self.back, &self.big_n, &pi, &pj)
     }
 }
@@ -626,7 +656,12 @@ pub fn level_data_exact(world: &IcoWorld, level: usize) -> Option<IcoLevel> {
     }
     let sum = &ki + &kj;
     let to_corner = if sum < IBig::from(1u32 << 20) { int_float(&(sum + IBig::from(2))) } else { 1e9 };
-    Some(IcoLevel { words: out, modulo: [residue(&ki, 4), residue(&kj, 4), top_residue(level)], to_corner, cell: Some(c) })
+    Some(IcoLevel {
+        words: out,
+        modulo: [residue(&ki, 4), residue(&kj, 4), top_residue(level)],
+        to_corner,
+        cell: Some(c),
+    })
 }
 
 /// [`level_data_exact`] measured from V, a corner of every level.
@@ -660,7 +695,9 @@ pub fn uniform_exact(world: &IcoWorld, level: usize, extent: f64) -> Option<Unif
     let skew = plan::dyadic(BAR_SKEW);
     let from = plan::dyadic(BAR_FROM);
     let mut pieces: Vec<(Side, Color)> = Vec::with_capacity(4);
-    for (across, along) in [(dj.clone(), &di + &dj / &two), (di.clone(), &dj + &di / &two), (&di + &dj, (&dj - &di) / &two)] {
+    for (across, along) in
+        [(dj.clone(), &di + &dj / &two), (di.clone(), &dj + &di / &two), (&di + &dj, (&dj - &di) / &two)]
+    {
         let across = plan::abs(&across) - &skew;
         let past = &from - plan::abs(&along);
         let band = plan::interval_side(&(&across - &reach), &(&across + &reach));
@@ -702,7 +739,8 @@ pub fn uniform_exact(world: &IcoWorld, level: usize, extent: f64) -> Option<Unif
         let labels = world.corners;
         let (m1, m2) = (&ki + &pi, &kj + &pj);
         let m0 = (IBig::ONE << level) - &m1 - &m2;
-        let parity = residue(&(IBig::from(labels[0]) * m0 + IBig::from(labels[1]) * m1 + IBig::from(labels[2]) * m2), 4) as usize;
+        let parity = residue(&(IBig::from(labels[0]) * m0 + IBig::from(labels[1]) * m1 + IBig::from(labels[2]) * m2), 4)
+            as usize;
         let flip = i64::from(determinant(&world.g) < 0.0);
         color = if (sector ^ flip) == 0 { colors.square[parity] } else { colors.tip[parity] };
     }
@@ -922,7 +960,8 @@ pub fn newton_steps(reference: &IcoReference, mf: &[V3]) -> usize {
         return GPU_NEWTON;
     }
     for steps in 0..GPU_NEWTON {
-        let off = nan_max(mf.iter().zip(&best).map(|(m, b)| (reference.inverse_difference(*m, steps, GPU_TERMS) - *b).abs()));
+        let off =
+            nan_max(mf.iter().zip(&best).map(|(m, b)| (reference.inverse_difference(*m, steps, GPU_TERMS) - *b).abs()));
         if off <= NEWTON_ERROR * size {
             return steps;
         }
@@ -987,7 +1026,13 @@ impl<M: Motif<IcoWorld>> IcoPlan<M> {
 
     /// The plan of the motif M over a planet if there's one (the add-on's Plan with its planet and handoff), else as
     /// [`IcoPlan::with_motif`].
-    pub fn with_planet(world: &mut IcoWorld, camera: V3, pixel_angle: f64, clip_end: f64, planet: Option<&Handoff>) -> Option<IcoPlan<M>> {
+    pub fn with_planet(
+        world: &mut IcoWorld,
+        camera: V3,
+        pixel_angle: f64,
+        clip_end: f64,
+        planet: Option<&Handoff>,
+    ) -> Option<IcoPlan<M>> {
         let normal = world.normal();
         let above_sphere = height(world, camera);
         let radius = if world.n < 1000 { ldexp(world.rho, world.n) } else { f64::INFINITY };
@@ -1002,7 +1047,8 @@ impl<M: Motif<IcoWorld>> IcoPlan<M> {
         let length = norm(e1);
         e1 = e1.map(|x| x / length);
         let e2 = cross(normal, e1);
-        let radii: Vec<f64> = (0..20).map(|k| reach * ldexp(1.0, -2 * k)).filter(|r| *r > above_sphere * 1e-2).collect();
+        let radii: Vec<f64> =
+            (0..20).map(|k| reach * ldexp(1.0, -2 * k)).filter(|r| *r > above_sphere * 1e-2).collect();
         let step = 2.0 * PI / 6.0;
         let ring: Vec<V3> = (0..6)
             .map(|i| {
@@ -1025,11 +1071,15 @@ impl<M: Motif<IcoWorld>> IcoPlan<M> {
         // and the part near V from V
         let any_corner = found.corner.contains(&true);
         let to_corner = if any_corner { world.to_corner() } else { Complex::new(0.0, 0.0) };
-        let from_anchor = found.d.iter().zip(&found.corner).map(|(d, corner)| if *corner { *d + to_corner } else { *d });
-        let corner_extent = any_corner.then(|| nan_max(found.d.iter().zip(&found.corner).filter(|(_, c)| **c).map(|(d, _)| d.abs())) * 1.25 + 1e-300);
+        let from_anchor =
+            found.d.iter().zip(&found.corner).map(|(d, corner)| if *corner { *d + to_corner } else { *d });
+        let corner_extent = any_corner.then(|| {
+            nan_max(found.d.iter().zip(&found.corner).filter(|(_, c)| **c).map(|(d, _)| d.abs())) * 1.25 + 1e-300
+        });
         let extent = nan_max(from_anchor.map(|d| d.abs())) * 1.25 + 1e-300;
         let charts = world.charts(extent, corner_extent)?;
-        let anchor_samples: Vec<V3> = found.folded.iter().zip(&found.corner).filter(|(_, c)| !**c).map(|(mf, _)| *mf).collect();
+        let anchor_samples: Vec<V3> =
+            found.folded.iter().zip(&found.corner).filter(|(_, c)| !**c).map(|(mf, _)| *mf).collect();
         let corner_samples: Vec<V3> = found
             .folded
             .iter()
@@ -1037,7 +1087,10 @@ impl<M: Motif<IcoWorld>> IcoPlan<M> {
             .filter(|(_, c)| **c)
             .map(|(mf, _)| [0, 1, 2].map(|i| mf[i] - charts.m_corner[i]))
             .collect();
-        let newton = (newton_steps(&charts.anchor, &anchor_samples), if any_corner { newton_steps(&charts.corner, &corner_samples) } else { GPU_NEWTON });
+        let newton = (
+            newton_steps(&charts.anchor, &anchor_samples),
+            if any_corner { newton_steps(&charts.corner, &corner_samples) } else { GPU_NEWTON },
+        );
         let walls = charts.anchor.wall_distances();
         // The finest level: the least footprint in units, a pixel's angle times the distance, times units per map unit
         // there (the chart's stretch: dD = J dm / scale, and dm = dmap / rho near the point). At V itself the chart's

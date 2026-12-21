@@ -273,7 +273,8 @@ fn a_bent_face_smaller_than_the_reach_about_a_near_camera() {
     let mut under = f64::INFINITY;
     for cell in &cells {
         assert_eq!(cell.len(), 4, "a cell within the reach is whole");
-        let bend = (0..3).map(|a| (cell[0][a] + cell[2][a] - cell[1][a] - cell[3][a]).powi(2)).sum::<f64>().sqrt() / 4.0;
+        let bend =
+            (0..3).map(|a| (cell[0][a] + cell[2][a] - cell[1][a] - cell[3][a]).powi(2)).sum::<f64>().sqrt() / 4.0;
         let far = cell.iter().map(|p| (p[0] * p[0] + p[1] * p[1] + p[2] * p[2]).sqrt()).fold(0.0, f64::max);
         assert!(bend <= 0.002 * far, "a cell {bend} off the face, {far} away at most: {cell:?}");
         let (low, high) = cell.iter().fold(([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]), |(l, h), p| {

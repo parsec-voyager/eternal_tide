@@ -39,8 +39,11 @@ pub const CODES: i8 = 3;
 
 /// A square lattice's kinds of cell ([`Motif::cells`]): the square, and its halves either side of its diagonal, up
 /// and down (a triangle face's cells, in its own (u, v))
-pub const CELLS: [&[Point]; 3] =
-    [&[[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]], &[[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]], &[[1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]];
+pub const CELLS: [&[Point]; 3] = [
+    &[[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]],
+    &[[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]],
+    &[[1.0, 0.0], [1.0, 1.0], [0.0, 1.0]],
+];
 /// A piece cut to its cell smaller than this (cell units squared) is left out: a sliver where it only touches the cell
 pub const PIECE_SLIVER: f64 = 1e-12;
 /// [`outlined`]: how close (prototile units) two ends are to be one joint, and a point to be on a piece's edge
@@ -174,15 +177,23 @@ type End = (f64, Option<(Point, Point)>);
 ///
 /// The cores come first, in the segments' order, then each bar's strips (its right one, then its left), each cut
 /// to the pieces in their order.
-pub fn outlined(segments: &[Segment], pieces: &[Vec<Point>], half_width: f64, outline: f64) -> (Vec<Vec<Point>>, Vec<bool>) {
+pub fn outlined(
+    segments: &[Segment],
+    pieces: &[Vec<Point>],
+    half_width: f64,
+    outline: f64,
+) -> (Vec<Vec<Point>>, Vec<bool>) {
     let (h, h_c) = (half_width, half_width * (1.0 - 2.0 * outline));
-    let edges: Vec<(Point, Point)> =
-        pieces.iter().flat_map(|piece| (0..piece.len()).map(move |i| (piece[i], piece[(i + 1) % piece.len()]))).collect();
+    let edges: Vec<(Point, Point)> = pieces
+        .iter()
+        .flat_map(|piece| (0..piece.len()).map(move |i| (piece[i], piece[(i + 1) % piece.len()])))
+        .collect();
     let on_edge = |p: Point| {
         edges.iter().any(|&(a, b)| {
             let e = sub(b, a);
             let t = dot(sub(p, a), e) / dot(e, e);
-            (-JOINT..=1.0 + JOINT).contains(&t) && (e[0] * (p[1] - a[1]) - e[1] * (p[0] - a[0])).abs() <= JOINT * length(e)
+            (-JOINT..=1.0 + JOINT).contains(&t)
+                && (e[0] * (p[1] - a[1]) - e[1] * (p[0] - a[0])).abs() <= JOINT * length(e)
         })
     };
     // Each end's treatment
@@ -522,7 +533,8 @@ impl LevelBars {
     pub fn widest(&self) -> f64 {
         let mut most = 0.0f64;
         for (p, &count) in self.counts.iter().enumerate() {
-            let corner = |k: usize| [self.polygons[2 * (p * self.width + k)], self.polygons[2 * (p * self.width + k) + 1]];
+            let corner =
+                |k: usize| [self.polygons[2 * (p * self.width + k)], self.polygons[2 * (p * self.width + k) + 1]];
             let size = count.max(0) as usize;
             for a in 0..size {
                 for b in a + 1..size {
@@ -603,7 +615,9 @@ impl Laid {
         self.edges
             .iter()
             .zip(&self.paints)
-            .map(|(&edge, &paint)| (CODES as i64).wrapping_mul(paint).wrapping_add(if edge { STRIP } else { CORE } as i64) as i8)
+            .map(|(&edge, &paint)| {
+                (CODES as i64).wrapping_mul(paint).wrapping_add(if edge { STRIP } else { CORE } as i64) as i8
+            })
             .collect()
     }
 
@@ -765,14 +779,22 @@ impl Motif {
     pub fn edges(rule: &Rule, half_width: f64, outline: f64) -> Option<Motif> {
         let pieces = (0..rule.kinds).map(|kind| tile_pieces(rule, kind)).collect::<Option<Vec<_>>>()?;
         let segments = (0..rule.kinds)
-            .map(|kind| corners(rule, kind).filter(|tile| tile.len() >= 3).map(|tile| vec![[tile[0], tile[1]], [tile[0], tile[2]]]))
+            .map(|kind| {
+                corners(rule, kind)
+                    .filter(|tile| tile.len() >= 3)
+                    .map(|tile| vec![[tile[0], tile[1]], [tile[0], tile[2]]])
+            })
             .collect::<Option<Vec<_>>>()?;
         Some(Motif::strapwork(&pieces, &segments, half_width, outline))
     }
 
     /// A rule's motif by its style, as a map's settings name it: "edges", or Hankin's ("hankin54" the default).
     pub fn of_rule(rule: &Rule, style: &str, half_width: f64, outline: f64) -> Option<Motif> {
-        if style == "edges" { Motif::edges(rule, half_width, outline) } else { Motif::hankin(rule, style, half_width, outline) }
+        if style == "edges" {
+            Motif::edges(rule, half_width, outline)
+        } else {
+            Motif::hankin(rule, style, half_width, outline)
+        }
     }
 
     /// A square lattice's motif on the unit cell [0, 1] x [0, 1] (the add-on's motif.Pieces): pieces as the plane
@@ -850,7 +872,10 @@ impl Motif {
 
     /// A cells map's motif for [`crate::inside::cell`]: its kinds' pieces and their paints
     pub fn cell_motif(&self) -> inside::CellMotif {
-        inside::CellMotif { bars: self.inside(), paints: self.kinds.iter().enumerate().map(|(kind, laid)| (kind as i64, laid.paints.clone())).collect() }
+        inside::CellMotif {
+            bars: self.inside(),
+            paints: self.kinds.iter().enumerate().map(|(kind, laid)| (kind as i64, laid.paints.clone())).collect(),
+        }
     }
 }
 

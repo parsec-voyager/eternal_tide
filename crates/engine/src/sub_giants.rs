@@ -44,13 +44,33 @@ pub struct Ask<'a> {
 
 /// A kept level cut down to the window round the foot if it's much wider, as a copy of its own (the add-on's
 /// SubstitutionLattice.trimmed(): a kept level is never changed, only replaced)
-fn trimmed(map: &Map, here: &Here, world: &keep::World, below: &Below, kept: &Kept, foot: V3, window: f64) -> Result<Kept, Stop> {
+fn trimmed(
+    map: &Map,
+    here: &Here,
+    world: &keep::World,
+    below: &Below,
+    kept: &Kept,
+    foot: V3,
+    window: f64,
+) -> Result<Kept, Stop> {
     let mut tiles = kept.clone();
     let keep = window * SLACK;
     if tiles.tiles.len() > TRIM_MIN && tiles.window > map.overbuilt * keep {
-        let seen = if here.levels >= FLOAT_N { Some(centers(map.mesh, map.chart, map.faces, world, &under(below), foot, keep)?) } else { None };
+        let seen = if here.levels >= FLOAT_N {
+            Some(centers(map.mesh, map.chart, map.faces, world, &under(below), foot, keep)?)
+        } else {
+            None
+        };
         let none = BTreeMap::new();
-        tiles.keep_near(map.rule, map.chart, map.faces, world, seen.as_ref().map_or(&none, |found| &found.seen), keep, foot)?;
+        tiles.keep_near(
+            map.rule,
+            map.chart,
+            map.faces,
+            world,
+            seen.as_ref().map_or(&none, |found| &found.seen),
+            keep,
+            foot,
+        )?;
     }
     Ok(tiles)
 }
@@ -69,7 +89,14 @@ struct Group {
 
 fn group(built: &Built, giant: &GiantShape, rows: &[usize]) -> Group {
     let (pieces, laid) = (&built.pieces, &built.laid);
-    let mut out = Group { kinds: Vec::new(), counts: Vec::new(), on: Vec::new(), first: Vec::new(), stretch: Vec::new(), scales: Vec::new() };
+    let mut out = Group {
+        kinds: Vec::new(),
+        counts: Vec::new(),
+        on: Vec::new(),
+        first: Vec::new(),
+        stretch: Vec::new(),
+        scales: Vec::new(),
+    };
     for &row in rows {
         let stands = laid.piece_rows(row);
         out.kinds.push(pieces.kinds[row] as i64);
@@ -91,7 +118,16 @@ fn group(built: &Built, giant: &GiantShape, rows: &[usize]) -> Group {
 /// for, then the rest exactly (the add-on's giant_faces(); [`Faces::corners`] from the camera, map units)
 #[allow(clippy::too_many_arguments)]
 fn level_faces(
-    map: &Map, here: &Here, giant: &GiantShape, built: &Built, tiles: &Kept, floats: &[usize], exact: &[usize], local: V3, camera: &[RBig; 3], ask: &Ask,
+    map: &Map,
+    here: &Here,
+    giant: &GiantShape,
+    built: &Built,
+    tiles: &Kept,
+    floats: &[usize],
+    exact: &[usize],
+    local: V3,
+    camera: &[RBig; 3],
+    ask: &Ask,
     window: f64,
 ) -> Result<Faces, Stop> {
     let (pieces, laid) = (&built.pieces, &built.laid);
@@ -113,8 +149,21 @@ fn level_faces(
             start += count as usize;
         }
         let points: Vec<f64> = points.concat();
-        let given = Given { kind: &g.kinds, counts: &g.counts, points: &points, normals: &flat(&normals), stretch: &g.stretch, scales: &g.scales };
-        let faces = giant_pieces(&giant.shape, &given, &Cameras::Float { relative: &flat(&relative), scale: pieces.scale }, window).map_err(bad)?;
+        let given = Given {
+            kind: &g.kinds,
+            counts: &g.counts,
+            points: &points,
+            normals: &flat(&normals),
+            stretch: &g.stretch,
+            scales: &g.scales,
+        };
+        let faces = giant_pieces(
+            &giant.shape,
+            &given,
+            &Cameras::Float { relative: &flat(&relative), scale: pieces.scale },
+            window,
+        )
+        .map_err(bad)?;
         append(&mut found, faces);
     }
     if !exact.is_empty() {
@@ -191,7 +240,15 @@ pub struct Giant {
 /// point below the drone; first the kept levels are cut to hold the windows round its foot (the add-on's
 /// kept_levels() in the tick), then each level's pieces are made as above. On a smooth chart any call may stop at what
 /// the chart needs given: the call is made again.
-pub fn build(map: &Map, lattice: &near::Mesh, levels: &Levels, here: &Here, below: &Below, giant: &GiantShape, ask: &Ask) -> Result<Vec<Giant>, Stop> {
+pub fn build(
+    map: &Map,
+    lattice: &near::Mesh,
+    levels: &Levels,
+    here: &Here,
+    below: &Below,
+    giant: &GiantShape,
+    ask: &Ask,
+) -> Result<Vec<Giant>, Stop> {
     let mut out = Vec::with_capacity(ask.windows.len());
     if ask.windows.is_empty() {
         return Ok(out);
@@ -205,7 +262,8 @@ pub fn build(map: &Map, lattice: &near::Mesh, levels: &Levels, here: &Here, belo
     let camera = camera_exact(map, here, ask.camera)?;
     let reach_cells = giant.plan[0].max(giant.plan[1]).max(giant.past).max(giant.reach[0].max(giant.reach[1]));
     for &(d, window, cell) in ask.windows {
-        let mut made = Giant { level: Level { level: d, reach: window, faces: None, size: cell }, reaching: 0, floats: 0 };
+        let mut made =
+            Giant { level: Level { level: d, reach: window, faces: None, size: cell }, reaching: 0, floats: 0 };
         // (a level the tick let go meanwhile, on its own thread: one finer than it now wants, the drone climbed past it;
         // its window is nothing to draw, as a level with no corner near the foot. Said as a failure, "level 68 isn't
         // kept", the smooth Penrose monkey's flight followed at twice its speed, batteries 29 and 31)
@@ -215,7 +273,17 @@ pub fn build(map: &Map, lattice: &near::Mesh, levels: &Levels, here: &Here, belo
         };
         let mut tiles = trimmed(map, here, &world, below, &kept, foot, window)?;
         let radius = (1.5 + 1.25 * window / cell + reach_cells).ceil();
-        let built = match sub_pieces::lay(map, lattice, &world, &mut tiles, foot, radius, &giant.solids, giant.posts, giant.beams) {
+        let built = match sub_pieces::lay(
+            map,
+            lattice,
+            &world,
+            &mut tiles,
+            foot,
+            radius,
+            &giant.solids,
+            giant.posts,
+            giant.beams,
+        ) {
             Ok(built) => built,
             Err(Stop::Bad(why)) if why.starts_with(NO_CORNERS) => {
                 out.push(made);
@@ -237,7 +305,8 @@ pub fn build(map: &Map, lattice: &near::Mesh, levels: &Levels, here: &Here, belo
         if !found.sizes.is_empty() {
             // Split at the cubes from the view's window up, so a face's part near the camera has its corners near
             made.level.faces = Some(if ask.view < window {
-                let (corners, sizes, of) = split_shells(&found.corners, &found.sizes, ask.view, window).map_err(|e| Stop::Bad(e.0))?;
+                let (corners, sizes, of) =
+                    split_shells(&found.corners, &found.sizes, ask.view, window).map_err(|e| Stop::Bad(e.0))?;
                 let index = of.iter().map(|&o| found.index[o as usize]).collect();
                 (corners, sizes, index)
             } else {

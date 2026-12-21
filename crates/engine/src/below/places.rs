@@ -37,7 +37,8 @@ pub(super) fn loops_between(was: &(usize, IBig, IBig, IBig), now: &(usize, IBig,
         factor *= IBig::from(k);
         levels += 1;
     }
-    (&coarse.1 * &factor == fine.1 && &coarse.2 * &factor == fine.2 && &coarse.3 * &factor == fine.3).then_some(sign * levels)
+    (&coarse.1 * &factor == fine.1 && &coarse.2 * &factor == fine.2 && &coarse.3 * &factor == fine.3)
+        .then_some(sign * levels)
 }
 
 impl Places {
@@ -78,7 +79,11 @@ impl Places {
                     .map(|(offset, scale)| (Some(offset), scale)),
                 _ => None,
             };
-            self.last = here_text.split_whitespace().next().and_then(|w| w.parse::<i64>().ok()).map(|levels| (here.copied(), levels));
+            self.last = here_text
+                .split_whitespace()
+                .next()
+                .and_then(|w| w.parse::<i64>().ok())
+                .map(|levels| (here.copied(), levels));
             match step {
                 Some((moved, times)) if times.is_finite() && times > 0.0 => {
                     if let Some(was_here) = was_here {

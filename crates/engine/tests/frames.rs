@@ -77,7 +77,10 @@ fn the_builds_due_and_their_order() {
     let size = 0.125;
     let stake = share(4.0 * size) - share((4.0 - moved) * size);
     let needed_in = 0.0f64.max((4.0 - 1.0 - moved) * size / 2.0);
-    assert_eq!(found.iter().find(|d| d.level == 3).unwrap().priority, -(stake / (1.0 + (needed_in - 0.1f64).max(0.0) / 1.0) / 16.0));
+    assert_eq!(
+        found.iter().find(|d| d.level == 3).unwrap().priority,
+        -(stake / (1.0 + (needed_in - 0.1f64).max(0.0) / 1.0) / 16.0)
+    );
     // Level 2's not due; the rest in priority order, the most worth first
     assert!(got.iter().all(|&(level, _, _)| level != 2));
     assert_eq!(found.len(), 3);
@@ -178,7 +181,9 @@ fn asks_recorded_in_flight_come_out_as_the_add_on_rated_them() {
             .collect();
         let got: Vec<(u64, i64, u64, u64, Option<[u64; 3]>)> = found
             .iter()
-            .map(|d| (d.priority.to_bits(), d.level, d.radius.to_bits(), d.led.to_bits(), d.at.map(|a| a.map(f64::to_bits))))
+            .map(|d| {
+                (d.priority.to_bits(), d.level, d.radius.to_bits(), d.led.to_bits(), d.at.map(|a| a.map(f64::to_bits)))
+            })
             .collect();
         // The same builds in the same order, each number the same to the last place but one: recorded on macOS, whose
         // expm1 and pow are a last bit off other platforms' now and then (as numbers::power()'s vectors)
@@ -188,9 +193,10 @@ fn asks_recorded_in_flight_come_out_as_the_add_on_rated_them() {
             (a, b) => a.is_none() && b.is_none(),
         };
         let same = got.len() == wanted.len()
-            && got.iter().zip(&wanted).all(|(g, w)| {
-                g.1 == w.1 && near(g.0, w.0) && near(g.2, w.2) && near(g.3, w.3) && points(g.4, w.4)
-            });
+            && got
+                .iter()
+                .zip(&wanted)
+                .all(|(g, w)| g.1 == w.1 && near(g.0, w.0) && near(g.2, w.2) && near(g.3, w.3) && points(g.4, w.4));
         assert!(same, "case {number}:\n got {got:?}\nwant {wanted:?}");
     }
 }

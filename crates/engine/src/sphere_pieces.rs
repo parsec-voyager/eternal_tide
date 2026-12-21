@@ -54,16 +54,8 @@ pub const GLOBAL_POINTS: f64 = 20000.0;
 
 /// The cube's corners (x, y, z in -1, 1, x outermost) and its six faces' loops of them: for each axis and side, the
 /// square counterclockwise seen from outside
-const CORNERS: [[i64; 3]; 8] = [
-    [-1, -1, -1],
-    [-1, -1, 1],
-    [-1, 1, -1],
-    [-1, 1, 1],
-    [1, -1, -1],
-    [1, -1, 1],
-    [1, 1, -1],
-    [1, 1, 1],
-];
+const CORNERS: [[i64; 3]; 8] =
+    [[-1, -1, -1], [-1, -1, 1], [-1, 1, -1], [-1, 1, 1], [1, -1, -1], [1, -1, 1], [1, 1, -1], [1, 1, 1]];
 
 fn corner_index(c: [i64; 3]) -> usize {
     (4 * (c[0] > 0) as usize) + (2 * (c[1] > 0) as usize) + (c[2] > 0) as usize
@@ -181,7 +173,9 @@ impl Cube {
                 continue;
             }
             let (ua, va) = ((0..3).find(|&k| eu[k] != 0)?, (0..3).find(|&k| ev[k] != 0)?);
-            let along = |at: usize, step: i64| (&cells[at] - &half * RBig::from(IBig::from(p0[at]))) * RBig::from(IBig::from(step / 2));
+            let along = |at: usize, step: i64| {
+                (&cells[at] - &half * RBig::from(IBig::from(p0[at]))) * RBig::from(IBig::from(step / 2))
+            };
             let (i, j) = (along(ua, eu[ua]), along(va, ev[va]));
             let whole = |x: &RBig| (*x.denominator() == dashu::integer::UBig::ONE).then(|| x.numerator().clone());
             let (i, j) = (whole(&i)?, whole(&j)?);
@@ -338,7 +332,11 @@ pub fn transform(world: &mut World, then_text: &str) -> Option<(V3, f64)> {
     let offset = if shift == 0 && then.anchor == world.anchor {
         [0.0; 3]
     } else {
-        let factor = if shift >= 0 { RBig::from(IBig::ONE << shift as usize) } else { RBig::from(IBig::ONE) / RBig::from(IBig::ONE << shift.unsigned_abs() as usize) };
+        let factor = if shift >= 0 {
+            RBig::from(IBig::ONE << shift as usize)
+        } else {
+            RBig::from(IBig::ONE) / RBig::from(IBig::ONE << shift.unsigned_abs() as usize)
+        };
         let point = [0, 1, 2].map(|k| RBig::from(then.anchor[k].clone()) * &factor);
         placed(world, &[point])?.0[0]
     };
@@ -368,7 +366,8 @@ impl LazyPlacer {
 
     pub fn get(&mut self, world: &World) -> Result<&mut Placer, Stop> {
         if self.made.is_none() {
-            self.made = Some(world.placer(self.digits).ok_or_else(|| Stop::Bad("a world no placer can be made for".into()))?);
+            self.made =
+                Some(world.placer(self.digits).ok_or_else(|| Stop::Bad("a world no placer can be made for".into()))?);
         }
         Ok(self.made.as_mut().expect("made above"))
     }
@@ -439,7 +438,8 @@ impl Pieces {
         rows: &[usize],
     ) -> Result<(Vec<D3>, Vec<D3>), Stop> {
         let cell = world.cell(self.built.level as usize);
-        let points: Vec<[RBig; 3]> = rows.iter().map(|&r| cube.world_point(&self.key(r), self.built.level, &cell)).collect();
+        let points: Vec<[RBig; 3]> =
+            rows.iter().map(|&r| cube.world_point(&self.key(r), self.built.level, &cell)).collect();
         Ok(exact_placed(placer.get(world)?, world, &points))
     }
 
@@ -457,7 +457,8 @@ impl Pieces {
                 // (the world only checks the placer exists: its digits are the context)
                 placer.get(world)?;
                 let scale = k.mul(&Decimal::of_float(self.rho), &k.power_of_two(self.scale_log2));
-                let relative = [0, 1, 2].map(|c| k.div(&k.sub(&Decimal::of_float(camera[c]), &origin[c]), &scale).float());
+                let relative =
+                    [0, 1, 2].map(|c| k.div(&k.sub(&Decimal::of_float(camera[c]), &origin[c]), &scale).float());
                 Ok((relative, 0.0))
             }
         }
@@ -500,10 +501,22 @@ pub fn build(
     let most = deltas.iter().flatten().fold(0.0f64, |m, x| m.max(x.abs()));
     let (points, normals) = sphere_world::placed(&mut local, &deltas, 1.0f64.max(most * 2.0), 0.0)
         .ok_or_else(|| Stop::Bad("a level's lattice that can't be placed".into()))?;
-    let inner: Vec<usize> = near_points.inner.iter().enumerate().filter(|(_, inside)| **inside).map(|(r, _)| r).collect();
-    let edges: Vec<[usize; 2]> = near_points.edges.iter().map(|e| [e[0].max(0) as usize, e[1].max(0) as usize]).collect();
-    let laid = lay_out(&points, &normals, &inner, &near_points.neighbors, near_points.width, &edges, near_points.center_row, None, solids)
-        .map_err(|e| Stop::Bad(e.0))?;
+    let inner: Vec<usize> =
+        near_points.inner.iter().enumerate().filter(|(_, inside)| **inside).map(|(r, _)| r).collect();
+    let edges: Vec<[usize; 2]> =
+        near_points.edges.iter().map(|e| [e[0].max(0) as usize, e[1].max(0) as usize]).collect();
+    let laid = lay_out(
+        &points,
+        &normals,
+        &inner,
+        &near_points.neighbors,
+        near_points.width,
+        &edges,
+        near_points.center_row,
+        None,
+        solids,
+    )
+    .map_err(|e| Stop::Bad(e.0))?;
     // The point in the map: from the anchor in floats if it's near, else with digits
     let cell = world.cell(level as usize);
     let point = cube.world_point(center, level, &cell);

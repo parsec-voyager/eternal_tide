@@ -143,7 +143,11 @@ fn lattice_tables(file: &str) -> Vec<&'static str> {
             assert_eq!(*hash, wanted["hashes"][table].as_u64().unwrap(), "{name}: the {table} table");
         }
         assert_eq!(hashes.len(), wanted["hashes"].as_object().unwrap().len(), "{name}: the tables");
-        assert_eq!(sub_pieces::level_step(map.rule), wanted["step"].as_i64().unwrap(), "{name}: the levels with frames");
+        assert_eq!(
+            sub_pieces::level_step(map.rule),
+            wanted["step"].as_i64().unwrap(),
+            "{name}: the levels with frames"
+        );
         kinds.push(kind);
     }
     kinds
@@ -170,7 +174,8 @@ fn first_radii(file: &str) -> usize {
         let levels = wanted["levels"].as_i64().unwrap();
         for ask in wanted["asks"].as_array().unwrap() {
             let (level, build, asked) = (ask[0].as_i64().unwrap(), float(&ask[1]), float(&ask[2]));
-            let found = sub_pieces::first_radius(map.rule, levels, faces, level, build, asked, float(&wanted["first_reach"]));
+            let found =
+                sub_pieces::first_radius(map.rule, levels, faces, level, build, asked, float(&wanted["first_reach"]));
             let said = if ask[3] == "inf" { f64::INFINITY } else { float(&ask[3]) };
             assert_eq!(found, said, "{name}: level {level}, build {build}, wanted {asked}");
             inf += found.is_infinite() as usize;
@@ -212,7 +217,15 @@ fn pieces(file: &str) -> (usize, usize, usize) {
         let (levels_n, world) = World::from_text(text, map.rho, 2, &map.mesh).unwrap();
         assert_eq!(levels_n, case["levels"].as_i64().unwrap(), "{what}: the world's levels");
         let here = Here { text, world: &world, levels: levels_n };
-        let of = Map { rule: map.rule, mesh: &map.mesh, chart: &chart, search: &map.search, faces: &map.faces, corner_edges: &map.corner_edges, overbuilt };
+        let of = Map {
+            rule: map.rule,
+            mesh: &map.mesh,
+            chart: &chart,
+            search: &map.search,
+            faces: &map.faces,
+            corner_edges: &map.corner_edges,
+            overbuilt,
+        };
         let mesh = lattice_of(map);
         let d = case["d"].as_i64().unwrap();
         let center = point(&case["center"]);
@@ -221,7 +234,11 @@ fn pieces(file: &str) -> (usize, usize, usize) {
         let cell = sub_pieces::cell_size(map.rule, map.rho, edge, levels_n, d);
         assert_eq!(cell, float(&case["cell"]), "{what}: the level's cells' size");
         let window = sub_pieces::tiles_window(radius, cell);
-        assert_eq!(window, if case["window"] == "inf" { f64::INFINITY } else { float(&case["window"]) }, "{what}: the tiles' window");
+        assert_eq!(
+            window,
+            if case["window"] == "inf" { f64::INFINITY } else { float(&case["window"]) },
+            "{what}: the tiles' window"
+        );
         let store = Levels::default();
 
         // The level the build starts from is the Python's (its tiles, roots, center and scale; the window as far as it's a number)
@@ -234,14 +251,37 @@ fn pieces(file: &str) -> (usize, usize, usize) {
         };
         let got = summary(&level);
         let w = case["went_in"].as_array().unwrap();
-        let wanted = (w[0].as_i64().unwrap(), w[1].as_u64().unwrap() as usize, w[2].as_u64().unwrap() as usize, [w[4][0].as_u64().unwrap(), w[4][1].as_u64().unwrap(), w[4][2].as_u64().unwrap()], w[5].as_u64().unwrap(), w[6].as_u64().unwrap(), w[7].as_u64().unwrap());
+        let wanted = (
+            w[0].as_i64().unwrap(),
+            w[1].as_u64().unwrap() as usize,
+            w[2].as_u64().unwrap() as usize,
+            [w[4][0].as_u64().unwrap(), w[4][1].as_u64().unwrap(), w[4][2].as_u64().unwrap()],
+            w[5].as_u64().unwrap(),
+            w[6].as_u64().unwrap(),
+            w[7].as_u64().unwrap(),
+        );
         assert_eq!((got.0, got.1, got.2, got.4, got.5, got.6, got.7), wanted, "{what}: the level it starts from");
         let (wf, gf) = (f64::from_bits(w[3].as_u64().unwrap()), level.window);
         assert!(wf == gf || (wf - gf).abs() <= 1e-12 * wf.abs(), "{what}: that level's window: {gf} for {wf}");
         drop(level);
 
         let built = map
-            .asked(|| sub_pieces::build(&of, &mesh, &store, &here, &solids(&spec["solids"]), case["posts"].as_bool().unwrap(), case["beams"].as_bool().unwrap(), d, center, radius, cell, 0.0))
+            .asked(|| {
+                sub_pieces::build(
+                    &of,
+                    &mesh,
+                    &store,
+                    &here,
+                    &solids(&spec["solids"]),
+                    case["posts"].as_bool().unwrap(),
+                    case["beams"].as_bool().unwrap(),
+                    d,
+                    center,
+                    radius,
+                    cell,
+                    0.0,
+                )
+            })
             .unwrap();
         let a = &case["answer"];
         let (pieces, laid) = (&built.pieces, &built.laid);
@@ -253,27 +293,52 @@ fn pieces(file: &str) -> (usize, usize, usize) {
         assert_eq!(laid.near.places.len() as u64, a["corners"].as_u64().unwrap(), "{what}: how many corners");
         assert_eq!(laid.near.edges.len() as u64, a["edges"].as_u64().unwrap(), "{what}: how many edges");
         assert_eq!(laid.inner.len() as u64, a["inner"].as_u64().unwrap(), "{what}: how many inner corners");
-        let rows: Vec<u64> = laid.inner.iter().map(|&r| r as u64).chain(laid.edges.iter().flatten().map(|&r| r as u64)).collect();
-        assert_eq!(hash_words(&rows), a["rows_hash"].as_u64().unwrap(), "{what}: the lattice rows the pieces stand on, in order");
+        let rows: Vec<u64> =
+            laid.inner.iter().map(|&r| r as u64).chain(laid.edges.iter().flatten().map(|&r| r as u64)).collect();
+        assert_eq!(
+            hash_words(&rows),
+            a["rows_hash"].as_u64().unwrap(),
+            "{what}: the lattice rows the pieces stand on, in order"
+        );
         let n = &laid.near;
-        let lattice_words: Vec<u64> = n.edges.iter().flatten().chain(n.neighbors.iter()).chain(n.copy_face.iter()).chain(n.copy_rel.iter().flatten()).chain(n.home.iter()).map(|&v| v as u64).collect();
+        let lattice_words: Vec<u64> = n
+            .edges
+            .iter()
+            .flatten()
+            .chain(n.neighbors.iter())
+            .chain(n.copy_face.iter())
+            .chain(n.copy_rel.iter().flatten())
+            .chain(n.home.iter())
+            .map(|&v| v as u64)
+            .collect();
         assert_eq!(hash_words(&lattice_words), a["lattice_hash"].as_u64().unwrap(), "{what}: the lattice");
         // The corner built round (the lattice point below)
         let m = &a["middle"];
         assert_eq!(laid.middle as u64, m["row"].as_u64().unwrap(), "{what}: the corner's row");
-        assert_eq!((built.corner.0, built.corner.1.to_vec()), (m["face"].as_i64().unwrap(), ints(&m["rel"])), "{what}: the corner's face and ring offset");
+        assert_eq!(
+            (built.corner.0, built.corner.1.to_vec()),
+            (m["face"].as_i64().unwrap(), ints(&m["rel"])),
+            "{what}: the corner's face and ring offset"
+        );
         let close = |got: f64, wanted: f64, scale: f64| {
             let off = (got - wanted).abs() / (1.0 + wanted.abs()).max(scale);
             worst.set(worst.get().max(off));
             off <= SAMPLE_SHARE
         };
         let origin = floats(&a["origin"]);
-        assert!((0..3).all(|k| close(pieces.origin[k], origin[k], 0.0)), "{what}: the corner's place in the map {:?} for {origin:?}", pieces.origin);
+        assert!(
+            (0..3).all(|k| close(pieces.origin[k], origin[k], 0.0)),
+            "{what}: the corner's place in the map {:?} for {origin:?}",
+            pieces.origin
+        );
         assert_eq!(pieces.scale, float(&a["scale"]), "{what}: the level's scale");
         assert_eq!(pieces.level, d);
         let c = &a["center"];
         let (cp, cu) = (floats(&c["point"]), floats(&c["up"]));
-        assert!((0..3).all(|k| close(pieces.center.0[k], cp[k], 0.0) && close(pieces.center.1[k], cu[k], 0.0)), "{what}: the corner's own frame");
+        assert!(
+            (0..3).all(|k| close(pieces.center.0[k], cp[k], 0.0) && close(pieces.center.1[k], cu[k], 0.0)),
+            "{what}: the corner's own frame"
+        );
         assert!(close(pieces.center.2, float(&c["cell"]), 0.0), "{what}: the corner's cell");
 
         // Sums, against the sums of absolute values
@@ -287,7 +352,12 @@ fn pieces(file: &str) -> (usize, usize, usize) {
         let check3 = |got: [f64; 3], key: &str, abs: f64| {
             let wanted = floats(&s[key]);
             for k in 0..3 {
-                assert!((got[k] - wanted[k]).abs() <= SUM_SHARE * abs, "{what}: the sum of {key}, axis {k}: {} for {}", got[k], wanted[k]);
+                assert!(
+                    (got[k] - wanted[k]).abs() <= SUM_SHARE * abs,
+                    "{what}: the sum of {key}, axis {k}: {} for {}",
+                    got[k],
+                    wanted[k]
+                );
             }
         };
         check3(sum3(&mut pieces.places.iter().copied()), "places", abs[0]);
@@ -302,23 +372,46 @@ fn pieces(file: &str) -> (usize, usize, usize) {
         let wanted_frames = floats(&s["frames"]);
         for k in 0..9 {
             // (the frames' sum is per column of the 3 x 3: the recorder's np.sum(axis=0) of (n, 3, 3) is 9 numbers)
-            assert!((frame_sum[k] - wanted_frames[k]).abs() <= SUM_SHARE * abs[3], "{what}: the frames' sum, entry {k}");
+            assert!(
+                (frame_sum[k] - wanted_frames[k]).abs() <= SUM_SHARE * abs[3],
+                "{what}: the frames' sum, entry {k}"
+            );
         }
 
         // The sample, piece by piece
         let sample = &a["sample"];
         let at: Vec<usize> = sample["rows"].as_array().unwrap().iter().map(|r| r.as_u64().unwrap() as usize).collect();
-        let (sp, su, ss, sf, st, sd) = (floats(&sample["places"]), floats(&sample["ups"]), floats(&sample["sizes"]), floats(&sample["frames"]), floats(&sample["tops"]), floats(&sample["distance_points"]));
+        let (sp, su, ss, sf, st, sd) = (
+            floats(&sample["places"]),
+            floats(&sample["ups"]),
+            floats(&sample["sizes"]),
+            floats(&sample["frames"]),
+            floats(&sample["tops"]),
+            floats(&sample["distance_points"]),
+        );
         let sk = ints(&sample["kinds"]);
         for (i, &row) in at.iter().enumerate() {
             assert_eq!(pieces.kinds[row] as i64, sk[i], "{what}: piece {row}'s kind");
             for k in 0..3 {
-                assert!(close(pieces.places[row][k], sp[3 * i + k], pieces.sizes[row]), "{what}: piece {row}'s place {k}: {} for {}", pieces.places[row][k], sp[3 * i + k]);
+                assert!(
+                    close(pieces.places[row][k], sp[3 * i + k], pieces.sizes[row]),
+                    "{what}: piece {row}'s place {k}: {} for {}",
+                    pieces.places[row][k],
+                    sp[3 * i + k]
+                );
                 assert!(close(pieces.ups[row][k], su[3 * i + k], 0.0), "{what}: piece {row}'s up");
-                assert!(close(pieces.distance_points[row][k], sd[3 * i + k], pieces.sizes[row]), "{what}: piece {row}'s distance point");
+                assert!(
+                    close(pieces.distance_points[row][k], sd[3 * i + k], pieces.sizes[row]),
+                    "{what}: piece {row}'s distance point"
+                );
             }
             for k in 0..9 {
-                assert!(close(pieces.frames[row][k], sf[9 * i + k], 0.0), "{what}: piece {row}'s frame {k}: {} for {}", pieces.frames[row][k], sf[9 * i + k]);
+                assert!(
+                    close(pieces.frames[row][k], sf[9 * i + k], 0.0),
+                    "{what}: piece {row}'s frame {k}: {} for {}",
+                    pieces.frames[row][k],
+                    sf[9 * i + k]
+                );
             }
             assert!(close(pieces.sizes[row], ss[i], 0.0), "{what}: piece {row}'s size");
             assert!(close(pieces.tops[row], st[i], 0.0), "{what}: piece {row}'s top");
@@ -326,7 +419,13 @@ fn pieces(file: &str) -> (usize, usize, usize) {
         }
         posts += made_posts;
         beams += made_beams;
-        if radius.is_infinite() { whole += 1 } else if levels_n < eternal_return_engine::keep::FLOAT_N { shallow += 1 } else { deep += 1 }
+        if radius.is_infinite() {
+            whole += 1
+        } else if levels_n < eternal_return_engine::keep::FLOAT_N {
+            shallow += 1
+        } else {
+            deep += 1
+        }
     }
     println!("{posts} posts and {beams} beams, {sampled} sampled, worst {:e}", worst.get());
     (whole, shallow, deep)

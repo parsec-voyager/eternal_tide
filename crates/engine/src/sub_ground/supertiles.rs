@@ -8,7 +8,8 @@ use super::*;
 /// turned `rot` and mirrored or not, whose place is 0. Their places are that level's ring points from the tile's
 /// place times LAMBDA^j (as whole numbers: [`Tiles::coef`], face 0); in [`children`]'s order, each once.
 pub fn descendants(rule: &Rule, kind: usize, rot: u8, mirror: bool, j: u32) -> Result<Tiles, BadTiles> {
-    let mut tiles = Tiles { face: vec![0], kind: vec![kind as i8], rot: vec![rot as i8], mirror: vec![mirror], coef: vec![0; 4] };
+    let mut tiles =
+        Tiles { face: vec![0], kind: vec![kind as i8], rot: vec![rot as i8], mirror: vec![mirror], coef: vec![0; 4] };
     tiles.validate(rule)?;
     for _ in 0..j {
         tiles = children(rule, &tiles)?;
@@ -48,7 +49,10 @@ pub fn super_bars(rule: &Rule, motif: &[LevelBars], tiles: &Tiles, middle: [f64;
                 let at = 2 * (p * bars.width + k);
                 let c = [bars.polygons[at], bars.polygons[at + 1]];
                 // (as a build turns a corner: bars.rs's polygon at a time)
-                let corner = [turn[0][0] * c[0] + turn[0][1] * c[1] + rel[t][0], turn[1][0] * c[0] + turn[1][1] * c[1] + rel[t][1]];
+                let corner = [
+                    turn[0][0] * c[0] + turn[0][1] * c[1] + rel[t][0],
+                    turn[1][0] * c[0] + turn[1][1] * c[1] + rel[t][1],
+                ];
                 out.radius = out.radius.max((corner[0] - middle[0]).hypot(corner[1] - middle[1]));
                 out.corners.push(corner);
             }

@@ -327,7 +327,8 @@ impl Search {
         for _ in 0..steps {
             if self.n >= self.iterations || !self.alive.contains(&true) {
                 // The first of the longest lived (numpy's argmax)
-                let best = (0..SEARCH_CANDIDATES).fold(0, |best, i| if self.count[i] > self.count[best] { i } else { best });
+                let best =
+                    (0..SEARCH_CANDIDATES).fold(0, |best, i| if self.count[i] > self.count[best] { i } else { best });
                 return Some(self.offsets[best]);
             }
             self.n += 1;
@@ -436,7 +437,8 @@ impl References {
             {
                 let moved = below.minus_scaled(c, 0);
                 let zoomed = units_per_height / units;
-                if moved[0].hypot(moved[1]) < SEARCH_MOVE * units && 1.0 / SEARCH_ZOOM < zoomed && zoomed < SEARCH_ZOOM {
+                if moved[0].hypot(moved[1]) < SEARCH_MOVE * units && 1.0 / SEARCH_ZOOM < zoomed && zoomed < SEARCH_ZOOM
+                {
                     return None;
                 }
             }
@@ -496,8 +498,12 @@ pub fn skip_tables(orbit: &[Complex], c_max: f64) -> Option<SkipTables> {
         return None;
     }
     let count = orbit.len() - 2;
-    let mut levels: Vec<Vec<(Complex, Complex, f64)>> =
-        vec![orbit[1..=count].iter().map(|z| ([2.0 * z[0], 2.0 * z[1]], [1.0, 0.0], SKIP_EPSILON * 2.0 * size(*z))).collect()];
+    let mut levels: Vec<Vec<(Complex, Complex, f64)>> = vec![
+        orbit[1..=count]
+            .iter()
+            .map(|z| ([2.0 * z[0], 2.0 * z[1]], [1.0, 0.0], SKIP_EPSILON * 2.0 * size(*z)))
+            .collect(),
+    ];
     while levels[levels.len() - 1].len() >= 2 {
         let last = &levels[levels.len() - 1];
         let merged = last
@@ -511,7 +517,11 @@ pub fn skip_tables(orbit: &[Complex], c_max: f64) -> Option<SkipTables> {
                 let b = [b[0] + b2[0], b[1] + b2[1]];
                 // Past float32 in the texture, or nonsense: no jump
                 let fine = !after.is_nan() && r.is_finite() && a.iter().chain(&b).all(|x| x.is_finite());
-                if fine && size(a) <= SKIP_LIMIT && size(b) <= SKIP_LIMIT { (a, b, r) } else { ([0.0; 2], [0.0; 2], 0.0) }
+                if fine && size(a) <= SKIP_LIMIT && size(b) <= SKIP_LIMIT {
+                    (a, b, r)
+                } else {
+                    ([0.0; 2], [0.0; 2], 0.0)
+                }
             })
             .collect();
         levels.push(merged);
@@ -523,7 +533,12 @@ pub fn skip_tables(orbit: &[Complex], c_max: f64) -> Option<SkipTables> {
     for (k, level) in levels.iter().enumerate() {
         let start = span - (span >> k);
         for (i, (a, b, r)) in level.iter().enumerate() {
-            ab[4 * (start + i)..4 * (start + i) + 4].copy_from_slice(&[a[0] as f32, a[1] as f32, b[0] as f32, b[1] as f32]);
+            ab[4 * (start + i)..4 * (start + i) + 4].copy_from_slice(&[
+                a[0] as f32,
+                a[1] as f32,
+                b[0] as f32,
+                b[1] as f32,
+            ]);
             log_r[start + i] = r.log2().max(NO_RADIUS) as f32;
         }
     }

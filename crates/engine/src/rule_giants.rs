@@ -48,17 +48,29 @@ fn float_of(x: &RBig) -> f64 {
 /// the motif's per kind ([`crate::motif::Motif::inside`]), `face` the face below and `centers` the point below as the
 /// faces near it see it.
 pub fn inside_bar(
-    rule: &Rule, map: &Map, here: &Here, bars: &BTreeMap<i64, Bars>, face: usize, level: Option<&Kept>, centers: &Centers, d: i64,
+    rule: &Rule,
+    map: &Map,
+    here: &Here,
+    bars: &BTreeMap<i64, Bars>,
+    face: usize,
+    level: Option<&Kept>,
+    centers: &Centers,
+    d: i64,
 ) -> Result<(Option<bool>, f64), Stop> {
     let f = face as i64;
     let (Some(level), Some(seen)) = (level, centers.seen.get(&f)) else { return Ok((None, 0.0)) };
     if level.tiles.is_empty() {
         return Ok((None, 0.0));
     }
-    let sigma = map.faces.frames.sigma.get(face).copied().ok_or_else(|| Stop::Bad(format!("no sigma for face {face}")))?;
+    let sigma =
+        map.faces.frames.sigma.get(face).copied().ok_or_else(|| Stop::Bad(format!("no sigma for face {face}")))?;
     let per = level.scale * py_max(sigma, 1e-300);
     // How far the point is from its face's sides: past them, other faces' bars aren't looked at
-    let (u, v) = centers.uv.get(&f).map(|(u, v)| (float_of(u), float_of(v))).ok_or_else(|| Stop::Bad(format!("no (u, v) for face {face}")))?;
+    let (u, v) = centers
+        .uv
+        .get(&f)
+        .map(|(u, v)| (float_of(u), float_of(v)))
+        .ok_or_else(|| Stop::Bad(format!("no (u, v) for face {face}")))?;
     let inside = if map.mesh.sides(face) == 3 {
         py_min(py_min(u, v), 1.0 - u - v)
     } else {
@@ -73,7 +85,8 @@ pub fn inside_bar(
     let place = keep::place_from_root(rule, seen, &root.tau, &rule.q_grow(d));
     let indexed = level.index(rule, inside_reach(rule));
     let kinds: Vec<i64> = (0..rule.kinds as i64).collect();
-    let (found, clearance) = inside::bar_indexed(&indexed.index, &indexed.tiles(), f, place, per, clearance, &indexed.rule(&kinds), bars);
+    let (found, clearance) =
+        inside::bar_indexed(&indexed.index, &indexed.tiles(), f, place, per, clearance, &indexed.rule(&kinds), bars);
     Ok((found, clearance))
 }
 
@@ -99,7 +112,14 @@ pub struct RuleSource<'a> {
 impl<'a> RuleSource<'a> {
     #[allow(clippy::too_many_arguments)]
     pub fn new(
-        map: &'a Map<'a>, levels: &'a Levels, here: Here<'a>, below: &'a Below, bars: &'a BTreeMap<i64, Bars>, foot: V3, sight: f64, foot_soon: V3,
+        map: &'a Map<'a>,
+        levels: &'a Levels,
+        here: Here<'a>,
+        below: &'a Below,
+        bars: &'a BTreeMap<i64, Bars>,
+        foot: V3,
+        sight: f64,
+        foot_soon: V3,
         reach: &'a dyn Fn(i64) -> f64,
     ) -> RuleSource<'a> {
         RuleSource { map, levels, here, below, bars, foot, sight, foot_soon, reach, centers: None }
@@ -120,13 +140,22 @@ impl Source for RuleSource<'_> {
     fn answer(&mut self, d: i64) -> Result<(Found, f64), Stop> {
         if self.centers.is_none() {
             let world = keep::World::of(self.here.world, self.map.chart, self.here.levels)?;
-            let found = centers(self.map.mesh, self.map.chart, self.map.faces, &world, &under(self.below), self.foot, self.sight)?;
+            let found = centers(
+                self.map.mesh,
+                self.map.chart,
+                self.map.faces,
+                &world,
+                &under(self.below),
+                self.foot,
+                self.sight,
+            )?;
             self.centers = Some(found);
         }
         // (Kept loops ago: made today's, its scale and window in today's map units)
         let level = self.levels.level(self.map, &self.here, d)?;
         let found = self.centers.as_ref().expect("just made");
-        let (strip, clearance) = inside_bar(self.map.rule, self.map, &self.here, self.bars, self.below.face, level.as_deref(), found, d)?;
+        let (strip, clearance) =
+            inside_bar(self.map.rule, self.map, &self.here, self.bars, self.below.face, level.as_deref(), found, d)?;
         Ok((strip.map(|strip| (strip, 0)), clearance))
     }
 }

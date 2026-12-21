@@ -50,7 +50,16 @@ pub struct Meshes<K> {
 
 impl<K> Default for Meshes<K> {
     fn default() -> Self {
-        Meshes { made: BTreeMap::new(), held: 0, ticks: 0, asked: BTreeSet::new(), uploads: Vec::new(), back: channel(), spent: 0.0, at_once: 0 }
+        Meshes {
+            made: BTreeMap::new(),
+            held: 0,
+            ticks: 0,
+            asked: BTreeSet::new(),
+            uploads: Vec::new(),
+            back: channel(),
+            spent: 0.0,
+            at_once: 0,
+        }
     }
 }
 
@@ -61,14 +70,26 @@ impl<K: Ord + Copy + Send + 'static> Meshes<K> {
         (self.spent, self.at_once) = (0.0, 0);
         self.ticks += 1;
         while self.held > HELD {
-            let Some((&key, _)) = self.made.iter().filter(|(_, made)| made.used + KEPT_TICKS < self.ticks).min_by_key(|(_, made)| made.used) else { break };
+            let Some((&key, _)) = self
+                .made
+                .iter()
+                .filter(|(_, made)| made.used + KEPT_TICKS < self.ticks)
+                .min_by_key(|(_, made)| made.used)
+            else {
+                break;
+            };
             self.held -= self.made.remove(&key).map_or(0, |made| made.bytes);
         }
         self.uploads.extend(self.back.1.try_iter().map(|(key, data)| (key, Upload::new(data))));
         let began = Instant::now();
         while let Some((key, upload)) = self.uploads.first_mut() {
             if let Some(mesh) = upload.finished() {
-                let made = Made { mesh: mesh.unwrap_or_else(ArrayMesh::new_gd), triangles: upload.triangles(), bytes: upload.bytes(), used: self.ticks };
+                let made = Made {
+                    mesh: mesh.unwrap_or_else(ArrayMesh::new_gd),
+                    triangles: upload.triangles(),
+                    bytes: upload.bytes(),
+                    used: self.ticks,
+                };
                 self.held += made.bytes;
                 self.made.insert(*key, made);
                 self.asked.remove(key);

@@ -66,15 +66,14 @@ use dashu::integer::IBig;
 use eternal_return_core::features::{Surroundings, Target};
 use eternal_return_engine::chart::V3;
 use eternal_return_engine::mandelbrot::{
-    CENTER_MARGIN, Fixed, Handover, MAX_ITERATIONS, Mapping, ORBIT_STEPS, Orbit, References, SKIP_WIDTH, SkipTables, decimal,
-    frexp,
-    skip_tables,
+    CENTER_MARGIN, Fixed, Handover, MAX_ITERATIONS, Mapping, ORBIT_STEPS, Orbit, References, SKIP_WIDTH, SkipTables,
+    decimal, frexp, skip_tables,
 };
 use eternal_return_engine::numbers::ldexp;
-use godot::classes::image::Format;
-use godot::classes::mesh::{ArrayType, PrimitiveType};
 use godot::classes::camera_3d::KeepAspect;
 use godot::classes::environment::BgMode;
+use godot::classes::image::Format;
+use godot::classes::mesh::{ArrayType, PrimitiveType};
 use godot::classes::sub_viewport::UpdateMode;
 use godot::classes::{
     ArrayMesh, Camera3D, Environment, INode3D, Image, ImageTexture, MeshInstance3D, Node3D, RenderingServer, Shader,
@@ -434,14 +433,18 @@ fn linear_to_srgb(c: f64) -> f64 {
 /// colors as linear constants and the fog's, then SHADER
 fn shader_code(look: Look) -> String {
     let mut code = String::from("shader_type spatial;\nrender_mode unshaded, cull_disabled;\n");
-    code += &format!("#define RAINBOW {}\n#define SMOOTH_FILAMENTS {}\n", look.rainbow as i32, look.smooth_filaments as i32);
+    code += &format!(
+        "#define RAINBOW {}\n#define SMOOTH_FILAMENTS {}\n",
+        look.rainbow as i32, look.smooth_filaments as i32
+    );
     code += "const vec3 INSIDE = vec3(0.0, 0.0, 0.0);\n";
     for (name, rgb) in EARTH_COLORS {
         let [r, g, b] = rgb.map(|c| srgb_to_linear(c as f64 / 255.0));
         code += &format!("const vec3 {name} = vec3({r:.7}, {g:.7}, {b:.7});\n");
     }
     let [r, g, b] = EXTINCTION;
-    code += &format!("const vec3 EXTINCTION = vec3({r:.7}, {g:.7}, {b:.7});\nconst float FOG_CUTOFF = {FOG_CUTOFF:.7};\n");
+    code +=
+        &format!("const vec3 EXTINCTION = vec3({r:.7}, {g:.7}, {b:.7});\nconst float FOG_CUTOFF = {FOG_CUTOFF:.7};\n");
     code += &format!("const int SCALED_BELOW = {SCALED_BELOW};\nconst int SKIP_WIDTH = {SKIP_WIDTH};\n");
     code + SHADER
 }
@@ -557,7 +560,16 @@ impl Drawn {
                             ab: ab.clone(),
                             log_r: float_texture(&tables.log_r, SKIP_WIDTH, Format::RF),
                         },
-                        _ => Skip { log2_units_per_height, c_max, levels: 0, count: 0, span: 0, max_log_r: -1.0e30, ab: None, log_r: None },
+                        _ => Skip {
+                            log2_units_per_height,
+                            c_max,
+                            levels: 0,
+                            count: 0,
+                            span: 0,
+                            max_log_r: -1.0e30,
+                            ab: None,
+                            log_r: None,
+                        },
                     });
                     self.making = None;
                     return Tables::Made;
@@ -579,7 +591,10 @@ struct Pass {
 
 /// The headset's render target's size (an eye's pixels), while the view is a headset's
 fn headset_size() -> Option<Vector2> {
-    XrServer::singleton().find_interface("OpenXR").filter(|xr| xr.is_initialized()).map(|xr| xr.get_render_target_size())
+    XrServer::singleton()
+        .find_interface("OpenXR")
+        .filter(|xr| xr.is_initialized())
+        .map(|xr| xr.get_render_target_size())
 }
 
 /// The floor around the camera, in camera heights (the add-on's ring_mesh()): a fan right below it, then rings sqrt(2)
@@ -768,7 +783,8 @@ struct Timing {
 
 impl Timing {
     fn add(&mut self, seconds: f64) {
-        (self.worst, self.frames, self.over) = (self.worst.max(seconds), self.frames + 1, self.over + u64::from(seconds > 0.001));
+        (self.worst, self.frames, self.over) =
+            (self.worst.max(seconds), self.frames + 1, self.over + u64::from(seconds > 0.001));
     }
 }
 
@@ -807,7 +823,13 @@ impl Surroundings for Around {
             return None;
         }
         let below = [p[0], p[1], 0.0];
-        Some(Target { origin: below, nearest: Some(below), surface_only: true, rotation: [1.0, 0.0, 0.0, 0.0], selection: 1 })
+        Some(Target {
+            origin: below,
+            nearest: Some(below),
+            surface_only: true,
+            rotation: [1.0, 0.0, 0.0, 0.0],
+            selection: 1,
+        })
     }
 
     fn crossing(&mut self, a: V3, b: V3) -> Option<(f64, f64)> {
@@ -942,7 +964,9 @@ impl ErMandelbrot {
         self.color_density = number("color_density", 0.03);
         self.color_speed = number("color_speed", 0.0);
         self.filament_glow = number("filament_glow", 1.0);
-        if let Some(color) = data.get("fog_color").and_then(|c| Some([c.get(0)?.as_f64()?, c.get(1)?.as_f64()?, c.get(2)?.as_f64()?])) {
+        if let Some(color) =
+            data.get("fog_color").and_then(|c| Some([c.get(0)?.as_f64()?, c.get(1)?.as_f64()?, c.get(2)?.as_f64()?]))
+        {
             self.fog_color = color;
         }
         // A test's --over=<re>,<im> (decimals): the drone held over that c however it flies, so a dive stays on it. The
@@ -980,7 +1004,8 @@ impl ErMandelbrot {
                 }),
             );
         }
-        self.live = Live::new(scene, data.get("rig").cloned().unwrap_or(Value::Null), configs(data.get("configs")), true);
+        self.live =
+            Live::new(scene, data.get("rig").cloned().unwrap_or(Value::Null), configs(data.get("configs")), true);
         if let Err(problem) = &self.live.flight {
             godot_warn!("ErMandelbrot: no drone to fly ({problem}): free flight only");
         }
@@ -1026,9 +1051,14 @@ impl ErMandelbrot {
         let follow = self.base().callable("sync_low");
         RenderingServer::singleton().connect("frame_pre_draw", &follow);
         (self.floor, self.material) = (Some(floor), Some(material));
-        (self.low, self.low_camera, self.low_floor, self.composite) = (Some(low), Some(eye), Some(low_floor), Some(composite));
+        (self.low, self.low_camera, self.low_floor, self.composite) =
+            (Some(low), Some(eye), Some(low_floor), Some(composite));
         self.show_look();
-        godot_print!("ErMandelbrot: {} (center {re} {im}i, {units:e} a meter, drone {:.0} m over it)", self.name, camera[2]);
+        godot_print!(
+            "ErMandelbrot: {} (center {re} {im}i, {units:e} a meter, drone {:.0} m over it)",
+            self.name,
+            camera[2]
+        );
         Ok(())
     }
 
@@ -1086,8 +1116,9 @@ impl ErMandelbrot {
         let log2_uph = mapping.log2_units() + p[2].log2();
         self.log2_units_per_height = log2_uph;
         self.zoom_log10 = (SET_WIDTH / 2.0).log10() - log2_uph * std::f64::consts::LOG10_2;
-        self.max_iterations =
-            ((self.iterations as f64 + self.iterations_per_decade * self.zoom_log10.max(0.0)) as usize).min(MAX_ITERATIONS);
+        self.max_iterations = ((self.iterations as f64 + self.iterations_per_decade * self.zoom_log10.max(0.0))
+            as usize)
+            .min(MAX_ITERATIONS);
         // The add-on's units a height: the units a meter times the height, none past float64's range (where it stops
         // keeping the reference)
         let units_per_height = ldexp(mapping.mantissa, mapping.exponent) * p[2];
@@ -1106,7 +1137,8 @@ impl ErMandelbrot {
             && after > before
         {
             let fits = (after - before) as f64 * ORBIT_BUDGET / began.elapsed().as_secs_f64().max(1e-9);
-            self.orbit_steps = ((0.5 * (self.orbit_steps as f64 + fits)) as usize).clamp(ORBIT_STEPS_LEAST, ORBIT_STEPS);
+            self.orbit_steps =
+                ((0.5 * (self.orbit_steps as f64 + fits)) as usize).clamp(ORBIT_STEPS_LEAST, ORBIT_STEPS);
         }
         let Some(reference) = self.references.reference.as_ref() else { return };
         let (searching, job) = (self.references.search.is_some(), self.references.job.is_some());
@@ -1194,7 +1226,8 @@ impl ErMandelbrot {
         if let Some(material) = self.material.as_mut() {
             material.set_shader(&shader);
             let c = self.fog_color;
-            material.set_shader_parameter("fog_color", &Vector3::new(c[0] as f32, c[1] as f32, c[2] as f32).to_variant());
+            material
+                .set_shader_parameter("fog_color", &Vector3::new(c[0] as f32, c[1] as f32, c[2] as f32).to_variant());
         }
         // (the map's own look, at its load, isn't a change)
         if self.shown_look.is_some() {
@@ -1331,13 +1364,22 @@ impl ErMandelbrot {
         // center thousands of digits long isn't read every frame)
         // (a state is taken whole or not at all, as a surface map's (ErSurfaceMap's follow_state()): its world and its
         // look read, its drone taken, then the rest)
-        let mapping = if self.world_state.get() != Some(world) { Some(mapping_of(world).map_err(|e| format!("a world unread: {e}"))?) } else { None };
+        let mapping = if self.world_state.get() != Some(world) {
+            Some(mapping_of(world).map_err(|e| format!("a world unread: {e}"))?)
+        } else {
+            None
+        };
         let look = state.get("look").filter(|l| l.is_object()).ok_or("no look")?;
         let palette = look.get("palette").and_then(|p| p.as_str()).ok_or("look: no palette")?;
         let smooth = look.get("smooth_filaments").and_then(|s| s.as_bool()).ok_or("look: no smooth_filaments")?;
-        let (glow, density, speed) = (drone::float(look, "filament_glow")?, drone::float(look, "color_density")?, drone::float(look, "color_speed")?);
+        let (glow, density, speed) = (
+            drone::float(look, "filament_glow")?,
+            drone::float(look, "color_density")?,
+            drone::float(look, "color_speed")?,
+        );
         // (no clock: the colors are still, at any clock)
-        let clock = if look.get("clock").is_some_and(|c| !c.is_null()) { Some(drone::float(look, "clock")?) } else { None };
+        let clock =
+            if look.get("clock").is_some_and(|c| !c.is_null()) { Some(drone::float(look, "clock")?) } else { None };
         self.drone.follow(state.get("drone").ok_or("no drone")?)?;
         if let Some(mapping) = mapping {
             self.world_state = OnceCell::from(world_of(&mapping));
@@ -1402,9 +1444,13 @@ impl ErMandelbrot {
             return;
         }
         let Some(camera) = self.base().get_viewport().and_then(|viewport| viewport.get_camera_3d()) else { return };
-        let (Some(pass), Some(eye), Some(floor), Some(low_floor), Some(composite)) =
-            (self.pass.as_ref(), self.low_camera.as_mut(), self.floor.as_ref(), self.low_floor.as_ref(), self.composite.as_mut())
-        else {
+        let (Some(pass), Some(eye), Some(floor), Some(low_floor), Some(composite)) = (
+            self.pass.as_ref(),
+            self.low_camera.as_mut(),
+            self.floor.as_ref(),
+            self.low_floor.as_ref(),
+            self.composite.as_mut(),
+        ) else {
             return;
         };
         // (the viewport's shape gives the lens its width)
@@ -1449,7 +1495,8 @@ impl ErMandelbrot {
             "filament_glow" => self.filament_glow = number("filament_glow", self.filament_glow),
             "smooth_filaments" => self.look.smooth_filaments = flag("smooth_filaments", self.look.smooth_filaments),
             "resolution" => {
-                self.resolution = (number("resolution", 100.0 * self.resolution) / 100.0).clamp(low_pass::MIN_RESOLUTION, 1.0)
+                self.resolution =
+                    (number("resolution", 100.0 * self.resolution) / 100.0).clamp(low_pass::MIN_RESOLUTION, 1.0)
             }
             "auto_resolution" => self.auto_resolution = flag("auto_resolution", self.auto_resolution),
             "skip_ahead" => self.skip_ahead = flag("skip_ahead", self.skip_ahead),
@@ -1484,7 +1531,14 @@ impl ErMandelbrot {
         let mut state = VarDictionary::new();
         let r = &self.references;
         let (c, w) = (&self.counts, &self.worst);
-        for (name, count) in [("replaced", c.replaced), ("taken", c.taken), ("dropped", c.dropped), ("searches", c.searches), ("found", c.found), ("drawn", c.drawn)] {
+        for (name, count) in [
+            ("replaced", c.replaced),
+            ("taken", c.taken),
+            ("dropped", c.dropped),
+            ("searches", c.searches),
+            ("found", c.found),
+            ("drawn", c.drawn),
+        ] {
             state.set(name, count as i64);
         }
         state.set("searching", r.search.is_some());
@@ -1496,7 +1550,15 @@ impl ErMandelbrot {
             state.set("escaped", reference.escaped);
             state.set("bits", reference.c.bits);
         }
-        for (name, timing) in [("tick", w.tick), ("search", w.search), ("orbit", w.orbit), ("replaced", w.replaced), ("next", w.next), ("tables", w.tables), ("look", w.look)] {
+        for (name, timing) in [
+            ("tick", w.tick),
+            ("search", w.search),
+            ("orbit", w.orbit),
+            ("replaced", w.replaced),
+            ("next", w.next),
+            ("tables", w.tables),
+            ("look", w.look),
+        ] {
             state.set(format!("worst_{name}_ms").as_str(), 1000.0 * timing.worst);
             state.set(format!("{name}_frames").as_str(), timing.frames as i64);
             state.set(format!("{name}_over_1ms").as_str(), timing.over as i64);
@@ -1559,7 +1621,6 @@ impl ErMandelbrot {
     fn height(&self) -> f64 {
         self.drone.shown().position[2]
     }
-
 
     /// The way up (Godot's axes)
     #[func]
@@ -1632,7 +1693,12 @@ impl ErMandelbrot {
     fn stats(&self) -> GString {
         let ms = if self.ticks > 0 { 1000.0 * self.spent / self.ticks as f64 } else { 0.0 };
         let reference = self.references.reference.as_ref().map_or(String::from("no reference"), |r| {
-            format!("reference {} long{} at {} bits", r.values.len(), if r.escaped { " (escaped)" } else { "" }, r.c.bits)
+            format!(
+                "reference {} long{} at {} bits",
+                r.values.len(),
+                if r.escaped { " (escaped)" } else { "" },
+                r.c.bits
+            )
         });
         let c = &self.counts;
         let under_way = match (self.references.search.is_some(), self.references.job.is_some()) {
@@ -1667,7 +1733,9 @@ impl ErMandelbrot {
     #[func]
     fn trace(&self) -> GString {
         let c = self.drone.shown().position;
-        GString::from(format!("camera ({:.6e}, {:.6e}, {:.6e}) x{:.4e}", c[0], c[1], c[2], self.drone.pose.scale).as_str())
+        GString::from(
+            format!("camera ({:.6e}, {:.6e}, {:.6e}) x{:.4e}", c[0], c[1], c[2], self.drone.pose.scale).as_str(),
+        )
     }
 
     /// The zoom (log10): how many times smaller than the whole set the view under the drone is

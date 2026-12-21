@@ -271,12 +271,14 @@ impl ErSurfaceMap {
         let frames = self.frames.as_ref().map_or(String::new(), |f| f.stats_text());
         // The floor's levels placed in the picture, and those drawn that show less than their colors (a level that's in
         // the picture but shows the floor's own color: the user's knot, 9 December 2026), as level:share
-        let faint: Vec<String> = drawn.iter().filter(|l| l.1 && l.3 < 0.995).take(8).map(|l| format!("{}:{:.2}", l.0, l.3)).collect();
+        let faint: Vec<String> =
+            drawn.iter().filter(|l| l.1 && l.3 < 0.995).take(8).map(|l| format!("{}:{:.2}", l.0, l.3)).collect();
         let faint = if faint.is_empty() { String::new() } else { format!(" faint {}", faint.join(" ")) };
         let wanted_note = &self.wanted_note;
         // (the levels in the picture: the built ones and those drawn with no builds, or under a bar that holds the
         // view: a flight's report takes the floor for behind where the finest is short of what's wanted)
-        let levels: std::collections::BTreeSet<i64> = drawn.iter().map(|d| d.0).chain(self.patched.iter().copied()).collect();
+        let levels: std::collections::BTreeSet<i64> =
+            drawn.iter().map(|d| d.0).chain(self.patched.iter().copied()).collect();
         // (whether the map is selected and auto scale on: a test drone that never shrank as it dived, 2 runs of 49 on
         // 12 December, said neither)
         let auto = self.live.flight.as_ref().map(|f| f.features.auto_scale).unwrap_or(false);
@@ -290,12 +292,20 @@ impl ErSurfaceMap {
         };
         let selection = format!("selected {}, auto scale {}{why}", self.selected, if auto { "on" } else { "off" });
         let hidden = HIDDEN.each_ref().map(|n| n.load(std::sync::atomic::Ordering::Relaxed));
-        let hidden = if hidden == [0, 0] { String::new() } else { format!(", hidden {} far, {} not a number", hidden[0], hidden[1]) };
+        let hidden = if hidden == [0, 0] {
+            String::new()
+        } else {
+            format!(", hidden {} far, {} not a number", hidden[0], hidden[1])
+        };
         let hidden = format!(
             "{hidden}, surfaces swapped {} whole {} near, tinted by {}",
             self.plain.whole.swaps,
             self.plain.near.swaps,
-            self.tint_shown.map_or("none".to_string(), |(d, (strip, paint))| if strip { format!("{d}'s strip") } else { format!("{d}'s paint {paint}") })
+            self.tint_shown.map_or("none".to_string(), |(d, (strip, paint))| if strip {
+                format!("{d}'s strip")
+            } else {
+                format!("{d}'s paint {paint}")
+            })
         );
         GString::from(format!(
             "n {} ({} loops, {} recenters), height {:.3e}, {selection}, levels {} (finest {:?}, placed {}{faint}, {wanted_note}), to write {}, builds waiting {} under way {} uploading {} ({} corners), tick {:.2} ms (below {:.2}, decide {:.2}, finish {:.2}, surface {:.2}, world {:.2}, writes {:.2}, ground {:.2}){frames}{hidden}",
@@ -328,7 +338,8 @@ impl ErSurfaceMap {
     #[func]
     fn frames_bend(&self, reach: f64) -> PackedFloat64Array {
         let mut out = Vec::new();
-        let (Some(frames), Some(shown)) = (self.frames.as_ref(), self.plain.rays.as_ref().filter(|s| s.scale > 0.0)) else {
+        let (Some(frames), Some(shown)) = (self.frames.as_ref(), self.plain.rays.as_ref().filter(|s| s.scale > 0.0))
+        else {
             return PackedFloat64Array::from(out.as_slice());
         };
         let camera = self.drone.shown().position;
@@ -339,11 +350,17 @@ impl ErSurfaceMap {
         };
         let mut worst: std::collections::BTreeMap<i64, (usize, f64, f64)> = std::collections::BTreeMap::new();
         for (level, length, [start, straight, bent, end]) in frames.beam_grounds() {
-            let off = ((straight[0] - camera[0]).powi(2) + (straight[1] - camera[1]).powi(2) + (straight[2] - camera[2]).powi(2)).sqrt();
+            let off = ((straight[0] - camera[0]).powi(2)
+                + (straight[1] - camera[1]).powi(2)
+                + (straight[2] - camera[2]).powi(2))
+            .sqrt();
             if !(off <= within) || !(length > 0.0) {
                 continue;
             }
-            let (Some(a), Some(b), Some(s), Some(t)) = (height(start), height(end), height(straight), height(bent)) else { continue };
+            let (Some(a), Some(b), Some(s), Some(t)) = (height(start), height(end), height(straight), height(bent))
+            else {
+                continue;
+            };
             let ends = 0.5 * (a + b);
             let e = worst.entry(level).or_insert((0, 0.0, 0.0));
             e.0 += 1;

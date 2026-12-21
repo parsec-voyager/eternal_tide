@@ -2,8 +2,10 @@
 //! a row, with each one's content link resolved against the tileset's own URL (and its session, as Google's are) and
 //! its bounding volume as a sphere and a box. Made on the loader's threads.
 
-use crate::geo::{IDENTITY, M4, RADIUS, V3, cross, dot, ecef, length, matrix_from_columns, multiply, sub, times,
-    transform_point, transform_vector, unit};
+use crate::geo::{
+    IDENTITY, M4, RADIUS, V3, cross, dot, ecef, length, matrix_from_columns, multiply, sub, times, transform_point,
+    transform_vector, unit,
+};
 use serde_json::Value;
 use std::collections::VecDeque;
 
@@ -102,7 +104,8 @@ pub fn resolve(base: &str, uri: &str) -> String {
     }
     let joined = joined.split('#').next().unwrap_or("").to_string();
     let own = joined.split_once('?').map_or("", |(_, q)| q);
-    let names: Vec<&str> = own.split('&').filter(|p| !p.is_empty()).map(|p| p.split('=').next().unwrap_or("")).collect();
+    let names: Vec<&str> =
+        own.split('&').filter(|p| !p.is_empty()).map(|p| p.split('=').next().unwrap_or("")).collect();
     let missing: Vec<&str> =
         query.split('&').filter(|p| !p.is_empty() && !names.contains(&p.split('=').next().unwrap_or(""))).collect();
     if missing.is_empty() {
@@ -178,7 +181,11 @@ fn volume(volume: &Value, transform: Option<&M4>) -> Result<(V3, f64, [V3; 3], V
         for h in [low, high] {
             for i in 0..5 {
                 for j in 0..5 {
-                    points.push(ecef(south + (north - south) * i as f64 / 4.0, west + (east - west) * j as f64 / 4.0, h));
+                    points.push(ecef(
+                        south + (north - south) * i as f64 / 4.0,
+                        west + (east - west) * j as f64 / 4.0,
+                        h,
+                    ));
                 }
             }
         }
@@ -256,16 +263,25 @@ mod tests {
     #[test]
     fn links() {
         let base = "https://tile.googleapis.com/v1/3dtiles/root.json";
-        assert_eq!(resolve(base, "/v1/3dtiles/datasets/a/files/b.json?session=S"),
-            "https://tile.googleapis.com/v1/3dtiles/datasets/a/files/b.json?session=S");
+        assert_eq!(
+            resolve(base, "/v1/3dtiles/datasets/a/files/b.json?session=S"),
+            "https://tile.googleapis.com/v1/3dtiles/datasets/a/files/b.json?session=S"
+        );
         let inner = "https://tile.googleapis.com/v1/3dtiles/datasets/a/files/b.json?session=S";
-        assert_eq!(resolve(inner, "/v1/3dtiles/datasets/a/files/c.glb"),
-            "https://tile.googleapis.com/v1/3dtiles/datasets/a/files/c.glb?session=S");
+        assert_eq!(
+            resolve(inner, "/v1/3dtiles/datasets/a/files/c.glb"),
+            "https://tile.googleapis.com/v1/3dtiles/datasets/a/files/c.glb?session=S"
+        );
         assert_eq!(resolve(inner, "c.glb"), "https://tile.googleapis.com/v1/3dtiles/datasets/a/files/c.glb?session=S");
-        assert_eq!(resolve(inner, "../c.glb?x=1"), "https://tile.googleapis.com/v1/3dtiles/datasets/a/c.glb?x=1&session=S");
+        assert_eq!(
+            resolve(inner, "../c.glb?x=1"),
+            "https://tile.googleapis.com/v1/3dtiles/datasets/a/c.glb?x=1&session=S"
+        );
         assert_eq!(resolve("/tmp/tiles/tileset.json", "0/1.glb"), "/tmp/tiles/0/1.glb");
-        assert_eq!(resolve("http://127.0.0.1:8766/tileset.json?session=S", "sub/t.json"),
-            "http://127.0.0.1:8766/sub/t.json?session=S");
+        assert_eq!(
+            resolve("http://127.0.0.1:8766/tileset.json?session=S", "sub/t.json"),
+            "http://127.0.0.1:8766/sub/t.json?session=S"
+        );
         assert_eq!(content_kind("https://h/a/b.JSON?session=1"), JSON);
         assert_eq!(content_kind("https://h/a/b.glb"), GLB);
     }

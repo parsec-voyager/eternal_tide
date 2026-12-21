@@ -2,8 +2,8 @@
 //! coefficients from its face's root, small whole numbers, four a tile). The roots are the big exact numbers, one
 //! a face; the tiles are whole-number arithmetic on these arrays.
 
-use crate::rule::Rule;
 use crate::hash::Set;
+use crate::rule::Rule;
 
 /// A level's tiles (see the module's notes). Every array has a row a tile; `coef` four numbers a row.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -33,7 +33,10 @@ impl Tiles {
         if self.kind.len() != n || self.rot.len() != n || self.mirror.len() != n || self.coef.len() != 4 * n {
             return Err(BadTiles(format!(
                 "{n} faces, {} kinds, {} turns, {} mirrors, {} coefficients",
-                self.kind.len(), self.rot.len(), self.mirror.len(), self.coef.len()
+                self.kind.len(),
+                self.rot.len(),
+                self.mirror.len(),
+                self.coef.len()
             )));
         }
         if let Some(bad) = self.kind.iter().find(|&&k| k < 0 || k as usize >= rule.kinds) {
@@ -107,7 +110,12 @@ pub fn children_listed(rule: &Rule, parent: &Tiles) -> Result<(Tiles, Vec<u32>),
 /// Each child of the parent tiles `rows` (in their order: ascending, for [`children_listed`]'s), as `each(row, slot,
 /// child)`: in order of the parents' kinds, then the kind's slots, then the parents as they come. A straddling child
 /// comes under each of its parents.
-pub fn each_child(rule: &Rule, parent: &Tiles, rows: &[usize], mut each: impl FnMut(usize, usize, Child)) -> Result<(), BadTiles> {
+pub fn each_child(
+    rule: &Rule,
+    parent: &Tiles,
+    rows: &[usize],
+    mut each: impl FnMut(usize, usize, Child),
+) -> Result<(), BadTiles> {
     parent.validate(rule)?;
     let n = parent.len();
     if let Some(bad) = rows.iter().find(|&&t| t >= n) {
@@ -188,7 +196,8 @@ mod tests {
         // Two decagons side by side share children across their edge
         let one = Tiles { face: vec![0], kind: vec![0], rot: vec![0], mirror: vec![false], coef: vec![0, 0, 0, 0] };
         let alone = children(&rule, &one).unwrap();
-        let twice = Tiles { face: vec![0, 0], kind: vec![0, 0], rot: vec![0, 0], mirror: vec![false, false], coef: vec![0; 8] };
+        let twice =
+            Tiles { face: vec![0, 0], kind: vec![0, 0], rot: vec![0, 0], mirror: vec![false, false], coef: vec![0; 8] };
         assert_eq!(children(&rule, &twice).unwrap(), alone);
     }
 

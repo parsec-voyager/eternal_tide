@@ -100,14 +100,21 @@ pub(crate) fn level_bars<'py>(
     let whole_of = |value: &Bound<'py, PyAny>, name: &str| numbers::<i64>(value, name, "int64");
     let (face, kind, rot) = (whole_of(face, "face")?, whole_of(kind, "kind")?, whole_of(rot, "rot")?);
     let mirror = numbers::<u8>(mirror, "mirror", "uint8")?;
-    let (rel, place, ur, vr) = (floats_of(rel, "rel")?, floats_of(place, "place")?, floats_of(ur, "ur")?, floats_of(vr, "vr")?);
-    let (ev_x, ev_y, sigma_hi, twist) = (floats_of(ev_x, "ev_x")?, floats_of(ev_y, "ev_y")?, floats_of(sigma_hi, "sigma_hi")?, floats_of(twist, "twist")?);
+    let (rel, place, ur, vr) =
+        (floats_of(rel, "rel")?, floats_of(place, "place")?, floats_of(ur, "ur")?, floats_of(vr, "vr")?);
+    let (ev_x, ev_y, sigma_hi, twist) = (
+        floats_of(ev_x, "ev_x")?,
+        floats_of(ev_y, "ev_y")?,
+        floats_of(sigma_hi, "sigma_hi")?,
+        floats_of(twist, "twist")?,
+    );
     let sigma = floats_of(sigma, "sigma")?;
     let sides = match &sides {
         Some((normals, offsets)) => Some((floats_of(normals, "side normals")?, floats_of(offsets, "side offsets")?)),
         None => None,
     };
-    let (orient, middles, radii) = (floats_of(orient, "orient")?, floats_of(middles, "middles")?, floats_of(radii, "radii")?);
+    let (orient, middles, radii) =
+        (floats_of(orient, "orient")?, floats_of(middles, "middles")?, floats_of(radii, "radii")?);
     let outlined = bars_of(outlined)?;
     let cores = match &cores {
         Some(cores) => Some(bars_of(cores)?),
@@ -149,12 +156,27 @@ pub(crate) fn level_bars<'py>(
     }
     let (outlined, cores) = (borrowed(&outlined), cores.as_deref().map(borrowed));
     let tiles = bars::Tiles {
-        face: &face, kind: &kind, rot: &rot, mirror: &mirror, rel: &rel, place: &place, ur: &ur, vr: &vr, ev_x: &ev_x, ev_y: &ev_y,
-        sigma: &sigma, sigma_hi: &sigma_hi, twist: &twist, sides: sides.as_ref().map(|(normals, offsets)| (normals.as_slice(), offsets.as_slice())),
+        face: &face,
+        kind: &kind,
+        rot: &rot,
+        mirror: &mirror,
+        rel: &rel,
+        place: &place,
+        ur: &ur,
+        vr: &vr,
+        ev_x: &ev_x,
+        ev_y: &ev_y,
+        sigma: &sigma,
+        sigma_hi: &sigma_hi,
+        twist: &twist,
+        sides: sides.as_ref().map(|(normals, offsets)| (normals.as_slice(), offsets.as_slice())),
     };
-    let tables = bars::Tables { kinds: &kinds, rots: orient.len() / 8, orient: &orient, middles: &middles, radii: &radii };
+    let tables =
+        bars::Tables { kinds: &kinds, rots: orient.len() / 8, orient: &orient, middles: &middles, radii: &radii };
     let level = bars::Level { scale, small, unit };
-    match py.detach(|| bars::level_bars(&handle, &tiles, &tables, &level, &outlined, cores.as_deref(), &view, &measures)) {
+    match py
+        .detach(|| bars::level_bars(&handle, &tiles, &tables, &level, &outlined, cores.as_deref(), &view, &measures))
+    {
         Ok(found) => {
             let left: Vec<i64> = found.left.iter().map(|&t| t as i64).collect();
             Ok((
@@ -235,7 +257,14 @@ impl SmoothChart {
             point: pairs(side_point, "side_point")?,
             beyond: rows_of::<4>(beyond, "beyond")?,
             beyond_side: rows_of::<4>(beyond_side, "beyond_side")?,
-            map: maps.chunks_exact(24).map(|m| std::array::from_fn(|k| [[m[6 * k], m[6 * k + 1], m[6 * k + 2]], [m[6 * k + 3], m[6 * k + 4], m[6 * k + 5]]])).collect(),
+            map: maps
+                .chunks_exact(24)
+                .map(|m| {
+                    std::array::from_fn(|k| {
+                        [[m[6 * k], m[6 * k + 1], m[6 * k + 2]], [m[6 * k + 3], m[6 * k + 4], m[6 * k + 5]]]
+                    })
+                })
+                .collect(),
         };
         let scheme = |found: Option<(Bound<'_, PyAny>, f64)>| -> PyResult<Option<smooth::Patch>> {
             let Some((m, d)) = found else { return Ok(None) };
@@ -261,7 +290,9 @@ impl SmoothChart {
                 })
             }
         };
-        let mut chart = smooth::Smooth::new(order, border, kinds, regular, patches, sides, scheme(quad)?, scheme(triangle)?).map_err(stop)?;
+        let mut chart =
+            smooth::Smooth::new(order, border, kinds, regular, patches, sides, scheme(quad)?, scheme(triangle)?)
+                .map_err(stop)?;
         chart.off_corners = off;
         chart.vertex_fix = vertex_fix;
         Ok(SmoothChart { chart })
@@ -276,7 +307,13 @@ impl SmoothChart {
     /// A shape's child: None (it can't be worked out), or its shape's number and its matrix (float64, the child's
     /// points by the shape's, row by row).
     #[pyo3(signature = (shape, child, to=None, matrix=None))]
-    pub(crate) fn set_child(&self, shape: usize, child: usize, to: Option<usize>, matrix: Option<&Bound<'_, PyAny>>) -> PyResult<()> {
+    pub(crate) fn set_child(
+        &self,
+        shape: usize,
+        child: usize,
+        to: Option<usize>,
+        matrix: Option<&Bound<'_, PyAny>>,
+    ) -> PyResult<()> {
         let found = match (to, matrix) {
             (Some(to), Some(matrix)) => Some((to, std::sync::Arc::new(numbers::<f64>(matrix, "matrix", "float64")?))),
             (None, None) => None,
@@ -291,7 +328,13 @@ impl SmoothChart {
     }
 
     /// An irregular face's root: its shape's number, its points (float64, three each) and which corners are regular.
-    pub(crate) fn set_root(&self, face: usize, shape: usize, points: &Bound<'_, PyAny>, corner_regular: Vec<bool>) -> PyResult<()> {
+    pub(crate) fn set_root(
+        &self,
+        face: usize,
+        shape: usize,
+        points: &Bound<'_, PyAny>,
+        corner_regular: Vec<bool>,
+    ) -> PyResult<()> {
         let points = numbers::<f64>(points, "points", "float64")?.chunks_exact(3).map(|p| [p[0], p[1], p[2]]).collect();
         self.chart.set_root(face, shape, points, corner_regular).map_err(stop)
     }
@@ -309,10 +352,15 @@ impl SmoothChart {
         wanted: Vec<(usize, usize)>,
         depth: Option<usize>,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let (faces, u, v) = (numbers::<i64>(faces, "faces", "int64")?, numbers::<f64>(u, "u", "float64")?, numbers::<f64>(v, "v", "float64")?);
+        let (faces, u, v) = (
+            numbers::<i64>(faces, "faces", "int64")?,
+            numbers::<f64>(u, "u", "float64")?,
+            numbers::<f64>(v, "v", "float64")?,
+        );
         match py.detach(|| self.chart.evaluate(&faces, &u, &v, &wanted, depth)) {
             Ok(outs) => {
-                let arrays = outs.iter().map(|out| bytearray_of(py, out, f64::to_ne_bytes)).collect::<PyResult<Vec<_>>>()?;
+                let arrays =
+                    outs.iter().map(|out| bytearray_of(py, out, f64::to_ne_bytes)).collect::<PyResult<Vec<_>>>()?;
                 Ok(pyo3::types::PyList::new(py, arrays)?.into_any())
             }
             Err(smooth::Stop::Need(need)) => needed(py, need),
@@ -352,17 +400,31 @@ impl SmoothChart {
     }
 
     /// By a border: the limit point (three ints or Fractions) of a corner of a node of a face's exact tree.
-    pub(crate) fn set_corner(&self, face: usize, path: Vec<u8>, corner: usize, point: &Bound<'_, PyAny>) -> PyResult<()> {
+    pub(crate) fn set_corner(
+        &self,
+        face: usize,
+        path: Vec<u8>,
+        corner: usize,
+        point: &Bound<'_, PyAny>,
+    ) -> PyResult<()> {
         self.chart.set_corner(face, &path, corner, rationals3(point)?).map_err(stop)
     }
 
     /// `smooth::Smooth::exact_point` in fractions: face's point at exact (u, v) (ints or Fractions), as three
     /// (numerator, denominator); or what's needed first (as `evaluate` says it: also ("patch", face), ("node", face,
     /// path) and ("corner", face, path, corner)).
-    pub(crate) fn exact_point<'py>(&self, py: Python<'py>, face: usize, u: &Bound<'py, PyAny>, v: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+    pub(crate) fn exact_point<'py>(
+        &self,
+        py: Python<'py>,
+        face: usize,
+        u: &Bound<'py, PyAny>,
+        v: &Bound<'py, PyAny>,
+    ) -> PyResult<Bound<'py, PyAny>> {
         let (u, v) = (rational(u)?, rational(v)?);
         match py.detach(|| self.chart.exact_point(face, &u, &v)) {
-            Ok(point) => Ok((fraction_out(py, &point[0])?, fraction_out(py, &point[1])?, fraction_out(py, &point[2])?).into_pyobject(py)?.into_any()),
+            Ok(point) => Ok((fraction_out(py, &point[0])?, fraction_out(py, &point[1])?, fraction_out(py, &point[2])?)
+                .into_pyobject(py)?
+                .into_any()),
             Err(smooth::Stop::Need(need)) => needed(py, need),
             Err(error) => Err(stop(error)),
         }
@@ -370,7 +432,13 @@ impl SmoothChart {
 
     /// `smooth::Smooth::exact_point` in Q(sqrt 5): face's point at exact (u, v), each a pair (a, b) meaning a + b sqrt
     /// 5, as three pairs of (numerator, denominator); or what's needed first.
-    pub(crate) fn point_q5<'py>(&self, py: Python<'py>, face: usize, u: &Bound<'py, PyAny>, v: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+    pub(crate) fn point_q5<'py>(
+        &self,
+        py: Python<'py>,
+        face: usize,
+        u: &Bound<'py, PyAny>,
+        v: &Bound<'py, PyAny>,
+    ) -> PyResult<Bound<'py, PyAny>> {
         let (u, v) = (q5(u)?, q5(v)?);
         match py.detach(|| self.chart.exact_point(face, &u, &v)) {
             Ok(point) => {
@@ -434,11 +502,26 @@ impl SmoothChart {
     /// cells across; I, J, N whole numbers of any size), as (d, free, the sides past, the place): two floats, two
     /// floats, a list, three floats. None for a case that isn't worked out here (by a border, where no piece is
     /// regular); or what's needed first.
-    pub(crate) fn nearest<'py>(&self, py: Python<'py>, face: usize, i: &Bound<'py, PyAny>, j: &Bound<'py, PyAny>, n: &Bound<'py, PyAny>, r: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+    pub(crate) fn nearest<'py>(
+        &self,
+        py: Python<'py>,
+        face: usize,
+        i: &Bound<'py, PyAny>,
+        j: &Bound<'py, PyAny>,
+        n: &Bound<'py, PyAny>,
+        r: &Bound<'py, PyAny>,
+    ) -> PyResult<Bound<'py, PyAny>> {
         let (i, j, n) = (big(i)?, big(j)?, big(n)?);
         let r = floats::<3>(r, "r")?;
         match py.detach(|| self.chart.nearest(face, &i, &j, &n, r)) {
-            Ok(found) => Ok(((found.d[0], found.d[1]), (found.free[0], found.free[1]), found.past, (found.place[0], found.place[1], found.place[2])).into_pyobject(py)?.into_any()),
+            Ok(found) => Ok((
+                (found.d[0], found.d[1]),
+                (found.free[0], found.free[1]),
+                found.past,
+                (found.place[0], found.place[1], found.place[2]),
+            )
+                .into_pyobject(py)?
+                .into_any()),
             Err(smooth::Stop::Need(need)) => needed(py, need),
             Err(smooth::Stop::NotHere) => Ok(py.None().into_bound(py)),
             Err(error) => Err(stop(error)),
@@ -465,7 +548,12 @@ impl SmoothChart {
                 let two_n = RBig::from(IBig::ONE << n.max(0) as usize);
                 [0, 1, 2].map(|k| {
                     let at = RBig::from(world.anchor.x[k].clone()) / RBig::from(world.anchor.d.clone());
-                    rho * eternal_return_engine::numbers::float_sqrt(&((&point[k].a - at) * &two_n), &(&point[k].b * &two_n), 5, 64)
+                    rho * eternal_return_engine::numbers::float_sqrt(
+                        &((&point[k].a - at) * &two_n),
+                        &(&point[k].b * &two_n),
+                        5,
+                        64,
+                    )
                 })
             })
         });
@@ -484,8 +572,12 @@ pub(crate) fn needed<'py>(py: Python<'py>, need: smooth::Need) -> PyResult<Bound
         smooth::Need::Child(shape, child) => ("child", shape, child).into_pyobject(py)?.into_any(),
         smooth::Need::Limits(shape) => ("limits", shape).into_pyobject(py)?.into_any(),
         smooth::Need::Patch(face) => ("patch", face).into_pyobject(py)?.into_any(),
-        smooth::Need::Node(face, path) => ("node", face, pyo3::types::PyBytes::new(py, &path)).into_pyobject(py)?.into_any(),
-        smooth::Need::Corner(face, path, corner) => ("corner", face, pyo3::types::PyBytes::new(py, &path), corner).into_pyobject(py)?.into_any(),
+        smooth::Need::Node(face, path) => {
+            ("node", face, pyo3::types::PyBytes::new(py, &path)).into_pyobject(py)?.into_any()
+        }
+        smooth::Need::Corner(face, path, corner) => {
+            ("corner", face, pyo3::types::PyBytes::new(py, &path), corner).into_pyobject(py)?.into_any()
+        }
     })
 }
 

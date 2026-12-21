@@ -102,12 +102,22 @@ fn near(tiles: &Tiles, rule: &Rule, t: usize, placed: [f64; 2], here: [f64; 2]) 
 /// The tiles on face f round the point here (level units), in their order: further ones' bars are at least the
 /// reach away, which caps the clearance
 fn near_rows(tiles: &Tiles, f: i64, here: [f64; 2], rule: &Rule) -> Vec<usize> {
-    (0..tiles.face.len()).filter(|&t| tiles.face[t] == f && near(tiles, rule, t, middle(tiles, rule, t), here)).collect()
+    (0..tiles.face.len())
+        .filter(|&t| tiles.face[t] == f && near(tiles, rule, t, middle(tiles, rule, t), here))
+        .collect()
 }
 
 /// The bar of the tiles on face f that the point here is in: (whether it's an outline strip, or None if it's in none;
 /// the least of clearance and how far the point is from any of their bars' edges, times per)
-pub fn bar(tiles: &Tiles, f: i64, here: [f64; 2], per: f64, clearance: f64, rule: &Rule, bars: &BTreeMap<i64, Bars>) -> (Option<bool>, f64) {
+pub fn bar(
+    tiles: &Tiles,
+    f: i64,
+    here: [f64; 2],
+    per: f64,
+    clearance: f64,
+    rule: &Rule,
+    bars: &BTreeMap<i64, Bars>,
+) -> (Option<bool>, f64) {
     if !tiles.face.contains(&f) {
         return (None, clearance);
     }
@@ -225,8 +235,11 @@ impl FaceGrid {
                 }
             }
         }
-        let mut near_ones: Vec<usize> =
-            found.into_iter().map(|t| t as usize).filter(|&t| near(tiles, rule, t, index.middle(tiles, t), here)).collect();
+        let mut near_ones: Vec<usize> = found
+            .into_iter()
+            .map(|t| t as usize)
+            .filter(|&t| near(tiles, rule, t, index.middle(tiles, t), here))
+            .collect();
         near_ones.sort_unstable();
         near_ones
     }
@@ -267,7 +280,16 @@ impl Index {
 
 /// [`bar`] with the tiles' middles put in an [`Index`] made for these tiles and this rule
 #[allow(clippy::too_many_arguments)]
-pub fn bar_indexed(index: &Index, tiles: &Tiles, f: i64, here: [f64; 2], per: f64, clearance: f64, rule: &Rule, bars: &BTreeMap<i64, Bars>) -> (Option<bool>, f64) {
+pub fn bar_indexed(
+    index: &Index,
+    tiles: &Tiles,
+    f: i64,
+    here: [f64; 2],
+    per: f64,
+    clearance: f64,
+    rule: &Rule,
+    bars: &BTreeMap<i64, Bars>,
+) -> (Option<bool>, f64) {
     let grid = index.face(tiles, f);
     if grid.count == 0 {
         return (None, clearance);
@@ -277,14 +299,23 @@ pub fn bar_indexed(index: &Index, tiles: &Tiles, f: i64, here: [f64; 2], per: f6
 
 /// The rest of [`bar`]: the bars of the tiles round the point (rows), the point in or out of each
 #[allow(clippy::too_many_arguments)]
-fn bar_of_rows(tiles: &Tiles, rows: &[usize], here: [f64; 2], per: f64, clearance: f64, rule: &Rule, bars: &BTreeMap<i64, Bars>) -> (Option<bool>, f64) {
+fn bar_of_rows(
+    tiles: &Tiles,
+    rows: &[usize],
+    here: [f64; 2],
+    per: f64,
+    clearance: f64,
+    rule: &Rule,
+    bars: &BTreeMap<i64, Bars>,
+) -> (Option<bool>, f64) {
     let biggest = rule.radii.iter().fold(f64::NEG_INFINITY, |a, &b| if b > a { b } else { a });
     let mut clearance = py_min(clearance, (rule.reach - biggest) * per);
     let mut found = None;
     for &kind in rule.kinds {
         let Some(kind_bars) = bars.get(&kind) else { continue };
         for mirror in [false, true] {
-            let sel: Vec<usize> = rows.iter().copied().filter(|&t| tiles.kind[t] == kind && (tiles.mirror[t] != 0) == mirror).collect();
+            let sel: Vec<usize> =
+                rows.iter().copied().filter(|&t| tiles.kind[t] == kind && (tiles.mirror[t] != 0) == mirror).collect();
             if sel.is_empty() || kind_bars.counts.is_empty() {
                 continue;
             }
@@ -301,7 +332,10 @@ fn bar_of_rows(tiles: &Tiles, rows: &[usize], here: [f64; 2], per: f64, clearanc
                     let corner = |p: usize, k: usize| -> [f64; 2] {
                         let at = (p * kind_bars.width + k) * 2;
                         let (x, y) = (polygons[at], polygons[at + 1]);
-                        [(m[0] * x + m[1] * y) + tiles.rel[2 * t] - here[0], (m[2] * x + m[3] * y) + tiles.rel[2 * t + 1] - here[1]]
+                        [
+                            (m[0] * x + m[1] * y) + tiles.rel[2 * t] - here[0],
+                            (m[2] * x + m[3] * y) + tiles.rel[2 * t + 1] - here[1],
+                        ]
                     };
                     for &p in &which {
                         // (Counterclockwise polygons; mirrored ones are listed reversed)
@@ -337,7 +371,18 @@ pub struct CellMotif {
 /// face's sigma); its place in the level's cells exact however deep (the add-on's Below.cell_place()), and since every
 /// piece is cut to its cell, the cell it's in holds all that can hold it. NaN for a d that isn't finite.
 #[allow(clippy::too_many_arguments)]
-pub fn cell(n: &IBig, levels: i64, k: i64, rho: f64, level: i64, sides: usize, base: (&IBig, &IBig), d: [f64; 2], sigma: f64, motif: &CellMotif) -> (Option<(bool, i64)>, f64) {
+pub fn cell(
+    n: &IBig,
+    levels: i64,
+    k: i64,
+    rho: f64,
+    level: i64,
+    sides: usize,
+    base: (&IBig, &IBig),
+    d: [f64; 2],
+    sigma: f64,
+    motif: &CellMotif,
+) -> (Option<(bool, i64)>, f64) {
     let Some((u, v)) = crate::below::cell_place(levels, k, base, d, level) else { return (None, f64::NAN) };
     let across = IBig::from(k).pow(level.max(0) as usize);
     let cell_of = |u: &RBig| u.floor().max(IBig::ZERO).min(&across - IBig::ONE);
@@ -347,7 +392,13 @@ pub fn cell(n: &IBig, levels: i64, k: i64, rho: f64, level: i64, sides: usize, b
     };
     let (i, j) = (cell_of(&u), cell_of(&v));
     let here = [here_of(u, i), here_of(v, j)];
-    let kind = if sides == 4 { 0 } else if here[0] + here[1] <= 1.0 { 1 } else { 2 };
+    let kind = if sides == 4 {
+        0
+    } else if here[0] + here[1] <= 1.0 {
+        1
+    } else {
+        2
+    };
     let shrink = Shrink::Cells(k);
     let per = py_min(rho * shrink.shrink_float(level, levels) * py_max(sigma, 1e-300), 1e300);
     let unit = py_min(rho * shrink.shrink_float(0, levels) * sigma, 1e300);

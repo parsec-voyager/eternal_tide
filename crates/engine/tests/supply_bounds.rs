@@ -23,7 +23,17 @@ fn cube() -> Mesh {
             }
         }
     }
-    (positions, vec![vec![0, 1, 3, 2], vec![4, 6, 7, 5], vec![0, 4, 5, 1], vec![2, 3, 7, 6], vec![0, 2, 6, 4], vec![1, 5, 7, 3]])
+    (
+        positions,
+        vec![
+            vec![0, 1, 3, 2],
+            vec![4, 6, 7, 5],
+            vec![0, 4, 5, 1],
+            vec![2, 3, 7, 6],
+            vec![0, 2, 6, 4],
+            vec![1, 5, 7, 3],
+        ],
+    )
 }
 
 fn torus() -> Mesh {
@@ -31,10 +41,16 @@ fn torus() -> Mesh {
     let (mut positions, mut faces) = (Vec::new(), Vec::new());
     for i in 0..around {
         for j in 0..along {
-            let (a, b) = (std::f64::consts::TAU * i as f64 / around as f64, std::f64::consts::TAU * j as f64 / along as f64);
+            let (a, b) =
+                (std::f64::consts::TAU * i as f64 / around as f64, std::f64::consts::TAU * j as f64 / along as f64);
             let r = 2.0 + 0.7 * a.cos();
             positions.push(single([r * b.cos(), r * b.sin(), 0.7 * a.sin()]));
-            faces.push(vec![i * along + j, ((i + 1) % around) * along + j, ((i + 1) % around) * along + (j + 1) % along, i * along + (j + 1) % along]);
+            faces.push(vec![
+                i * along + j,
+                ((i + 1) % around) * along + j,
+                ((i + 1) % around) * along + (j + 1) % along,
+                i * along + (j + 1) % along,
+            ]);
         }
     }
     (positions, faces)
@@ -65,7 +81,12 @@ fn cylinder() -> Mesh {
     }
     for k in 0..rings - 1 {
         for j in 0..around {
-            faces.push(vec![k * around + j, k * around + (j + 1) % around, (k + 1) * around + (j + 1) % around, (k + 1) * around + j]);
+            faces.push(vec![
+                k * around + j,
+                k * around + (j + 1) % around,
+                (k + 1) * around + (j + 1) % around,
+                (k + 1) * around + j,
+            ]);
         }
     }
     let (bottom, top) = (positions.len(), positions.len() + 1);
@@ -112,13 +133,18 @@ const FITTED: f64 = 1e-10;
 
 #[test]
 fn the_bounds_from_the_mesh_alone_are_the_add_ons() {
-    let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../vectors/engine/supply_bounds.json")).unwrap();
+    let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../vectors/engine/supply_bounds.json"))
+        .unwrap();
     let data: Value = serde_json::from_str(&text).unwrap();
     let (mut faces_checked, mut irregular) = (0, 0);
     let mut worst = [(0.0f64, 0.0f64); 6];
-    for (name, (positions, faces)) in
-        [("cube", cube()), ("torus of quads", torus()), ("tetrahedron", tetrahedron()), ("capped cylinder", cylinder()), ("torus of triangles", triangle_torus())]
-    {
+    for (name, (positions, faces)) in [
+        ("cube", cube()),
+        ("torus of quads", torus()),
+        ("tetrahedron", tetrahedron()),
+        ("capped cylinder", cylinder()),
+        ("torus of triangles", triangle_torus()),
+    ] {
         let case = data["cases"].as_array().unwrap().iter().find(|c| c["name"] == name).expect("the case");
         let mut supplier = Supplier::new(positions, faces).unwrap();
         let chart = supplier.chart().unwrap();
@@ -129,12 +155,42 @@ fn the_bounds_from_the_mesh_alone_are_the_add_ons() {
         let found = supplier.bounds(&chart).unwrap_or_else(|e: Stop| panic!("{name}: {e:?}"));
         assert_eq!(found.order, n);
         let each = [
-            ("the search patches", apart(&format!("{name}: the search patches"), &found.search, &floats(&case["search"]), n * n * 3, &regular), (DIRECT, FITTED)),
-            ("sigma_lo", apart(&format!("{name}: sigma_lo"), &found.sigma_lo, &floats(&case["sigma_lo"]), 1, &regular), (DIRECT, DIRECT)),
-            ("sigma_hi", apart(&format!("{name}: sigma_hi"), &found.sigma_hi, &floats(&case["sigma_hi"]), 1, &regular), (DIRECT, DIRECT)),
-            ("the bend", apart(&format!("{name}: the bend"), &found.bend, &floats(&case["bend"]), 1, &regular), (DIRECT, DIRECT)),
-            ("the middles", apart(&format!("{name}: the middles"), &found.middle.concat(), &floats(&case["middle"]), 3, &regular), (DIRECT, DIRECT)),
-            ("the radii", apart(&format!("{name}: the radii"), &found.radius, &floats(&case["radius"]), 1, &regular), (DIRECT, DIRECT)),
+            (
+                "the search patches",
+                apart(
+                    &format!("{name}: the search patches"),
+                    &found.search,
+                    &floats(&case["search"]),
+                    n * n * 3,
+                    &regular,
+                ),
+                (DIRECT, FITTED),
+            ),
+            (
+                "sigma_lo",
+                apart(&format!("{name}: sigma_lo"), &found.sigma_lo, &floats(&case["sigma_lo"]), 1, &regular),
+                (DIRECT, DIRECT),
+            ),
+            (
+                "sigma_hi",
+                apart(&format!("{name}: sigma_hi"), &found.sigma_hi, &floats(&case["sigma_hi"]), 1, &regular),
+                (DIRECT, DIRECT),
+            ),
+            (
+                "the bend",
+                apart(&format!("{name}: the bend"), &found.bend, &floats(&case["bend"]), 1, &regular),
+                (DIRECT, DIRECT),
+            ),
+            (
+                "the middles",
+                apart(&format!("{name}: the middles"), &found.middle.concat(), &floats(&case["middle"]), 3, &regular),
+                (DIRECT, DIRECT),
+            ),
+            (
+                "the radii",
+                apart(&format!("{name}: the radii"), &found.radius, &floats(&case["radius"]), 1, &regular),
+                (DIRECT, DIRECT),
+            ),
         ];
         for (i, (what, (smooth, rough), (direct, loose))) in each.into_iter().enumerate() {
             println!("{name}: {what} apart by {smooth:.1e} (regular faces), {rough:.1e} (irregular)");
@@ -144,9 +200,17 @@ fn the_bounds_from_the_mesh_alone_are_the_add_ons() {
         }
         // Each on its own gives what all at once did
         assert_eq!(supplier.search_patches(&chart).unwrap(), found.search, "{name}: the search patches, asked again");
-        assert_eq!(supplier.sigma_bounds(&chart).unwrap(), (found.sigma_lo.clone(), found.sigma_hi.clone()), "{name}: sigma, asked again");
+        assert_eq!(
+            supplier.sigma_bounds(&chart).unwrap(),
+            (found.sigma_lo.clone(), found.sigma_hi.clone()),
+            "{name}: sigma, asked again"
+        );
         assert_eq!(supplier.bend_norms(&chart).unwrap(), found.bend, "{name}: the bend, asked again");
-        assert_eq!(supplier.balls(&chart).unwrap(), (found.middle.clone(), found.radius.clone()), "{name}: the balls, asked again");
+        assert_eq!(
+            supplier.balls(&chart).unwrap(),
+            (found.middle.clone(), found.radius.clone()),
+            "{name}: the balls, asked again"
+        );
         faces_checked += regular.len();
         irregular += regular.iter().filter(|r| !**r).count();
     }

@@ -50,7 +50,8 @@ fn split_axes(d: &Bound<'_, PyDict>, key: &str) -> PyResult<Option<SplitAxes>> {
     let Some(v) = entry(d, key)? else { return Ok(None) };
     let (axes, rotation): (Bound<'_, PyAny>, Bound<'_, PyAny>) =
         v.extract().map_err(|_| PyTypeError::new_err(format!("{key} is None or (axes, rotation)")))?;
-    let (a, b, c): (bool, bool, bool) = axes.extract().map_err(|_| PyTypeError::new_err(format!("{key}'s axes are three bools")))?;
+    let (a, b, c): (bool, bool, bool) =
+        axes.extract().map_err(|_| PyTypeError::new_err(format!("{key}'s axes are three bools")))?;
     Ok(Some(SplitAxes { axes: [a, b, c], rotation: floats(&rotation, key)? }))
 }
 
@@ -58,8 +59,9 @@ fn split_axes(d: &Bound<'_, PyDict>, key: &str) -> PyResult<Option<SplitAxes>> {
 fn wrap_of(d: &Bound<'_, PyDict>) -> PyResult<Option<Wrap>> {
     let Some(v) = entry(d, "wrap")? else { return Ok(None) };
     let w = v.cast::<PyDict>().map_err(|_| PyTypeError::new_err("wrap is None or a dict"))?;
-    let ranges: Vec<Option<(f64, f64)>> =
-        required(w, "ranges")?.extract().map_err(|_| PyTypeError::new_err("wrap's ranges are three None or (low, high)"))?;
+    let ranges: Vec<Option<(f64, f64)>> = required(w, "ranges")?
+        .extract()
+        .map_err(|_| PyTypeError::new_err("wrap's ranges are three None or (low, high)"))?;
     if ranges.len() != 3 {
         return Err(PyValueError::new_err("wrap's ranges are three"));
     }
@@ -77,10 +79,32 @@ fn wrap_of(d: &Bound<'_, PyDict>) -> PyResult<Option<Wrap>> {
 /// the scene looping or not. An unknown key is an error (a misspelled setting would otherwise fly at its default).
 fn settings_of(d: &Bound<'_, PyDict>) -> PyResult<Settings> {
     const KNOWN: &[&str] = &[
-        "auto_scale", "auto_scale_mesh", "auto_scale_max_distance", "auto_scale_max_at_start", "auto_scale_axes", "bounded",
-        "default_clip_start", "scale_lens_clip", "scale_lens_clip_zoom", "auto_brake", "brake_factor", "min_scale",
-        "max_scale", "loop_factor", "loops_go_deeper", "tidal_lock", "tidal_lock_mesh", "tidal_lock_axes", "gravity_mesh",
-        "orbit_axes", "camera", "camera_tilt", "wrap", "unit_log2", "physics", "gravity",
+        "auto_scale",
+        "auto_scale_mesh",
+        "auto_scale_max_distance",
+        "auto_scale_max_at_start",
+        "auto_scale_axes",
+        "bounded",
+        "default_clip_start",
+        "scale_lens_clip",
+        "scale_lens_clip_zoom",
+        "auto_brake",
+        "brake_factor",
+        "min_scale",
+        "max_scale",
+        "loop_factor",
+        "loops_go_deeper",
+        "tidal_lock",
+        "tidal_lock_mesh",
+        "tidal_lock_axes",
+        "gravity_mesh",
+        "orbit_axes",
+        "camera",
+        "camera_tilt",
+        "wrap",
+        "unit_log2",
+        "physics",
+        "gravity",
     ];
     for key in d.keys() {
         let key: String = key.extract()?;
@@ -91,12 +115,19 @@ fn settings_of(d: &Bound<'_, PyDict>) -> PyResult<Settings> {
     let flag = |key: &str| -> PyResult<bool> { boolean(&required(d, key)?, key) };
     let num = |key: &str| -> PyResult<f64> { number(&required(d, key)?, key) };
     let physics = required(d, "physics")?;
-    let physics = physics.cast::<PyDroneParams>().map_err(|_| PyTypeError::new_err("physics is a DroneParams"))?.get().0;
+    let physics =
+        physics.cast::<PyDroneParams>().map_err(|_| PyTypeError::new_err("physics is a DroneParams"))?.get().0;
     Ok(Settings {
         auto_scale: flag("auto_scale")?,
         auto_scale_mesh: flag("auto_scale_mesh")?,
-        auto_scale_max_distance: entry(d, "auto_scale_max_distance")?.map(|v| number(&v, "auto_scale_max_distance")).transpose()?.unwrap_or(0.0),
-        auto_scale_max_at_start: entry(d, "auto_scale_max_at_start")?.map(|v| boolean(&v, "auto_scale_max_at_start")).transpose()?.unwrap_or(false),
+        auto_scale_max_distance: entry(d, "auto_scale_max_distance")?
+            .map(|v| number(&v, "auto_scale_max_distance"))
+            .transpose()?
+            .unwrap_or(0.0),
+        auto_scale_max_at_start: entry(d, "auto_scale_max_at_start")?
+            .map(|v| boolean(&v, "auto_scale_max_at_start"))
+            .transpose()?
+            .unwrap_or(false),
         auto_scale_axes: split_axes(d, "auto_scale_axes")?,
         bounded: flag("bounded")?,
         default_clip_start: num("default_clip_start")?,
@@ -107,7 +138,10 @@ fn settings_of(d: &Bound<'_, PyDict>) -> PyResult<Settings> {
         min_scale: num("min_scale")?,
         max_scale: num("max_scale")?,
         loop_factor: entry(d, "loop_factor")?.map(|v| number(&v, "loop_factor")).transpose()?,
-        loops_go_deeper: entry(d, "loops_go_deeper")?.map(|v| boolean(&v, "loops_go_deeper")).transpose()?.unwrap_or(false),
+        loops_go_deeper: entry(d, "loops_go_deeper")?
+            .map(|v| boolean(&v, "loops_go_deeper"))
+            .transpose()?
+            .unwrap_or(false),
         tidal_lock: flag("tidal_lock")?,
         tidal_lock_mesh: flag("tidal_lock_mesh")?,
         tidal_lock_axes: split_axes(d, "tidal_lock_axes")?,
@@ -116,7 +150,9 @@ fn settings_of(d: &Bound<'_, PyDict>) -> PyResult<Settings> {
             "drone" => OrbitAxes::Drone,
             "selected" => OrbitAxes::Selected,
             "world" => OrbitAxes::World,
-            other => return Err(PyValueError::new_err(format!("orbit_axes is drone, selected or world, not {other:?}"))),
+            other => {
+                return Err(PyValueError::new_err(format!("orbit_axes is drone, selected or world, not {other:?}")));
+            }
         },
         camera: floats(&required(d, "camera")?, "camera")?,
         camera_tilt: num("camera_tilt")?,
@@ -137,8 +173,10 @@ fn controls_of(d: &Bound<'_, PyDict>) -> PyResult<Controls> {
         }
     }
     let commands = d.get_item("commands")?.ok_or_else(|| PyValueError::new_err("the controls lack commands"))?;
-    let commands = commands.cast::<PyCommands>().map_err(|_| PyTypeError::new_err("commands is a Commands"))?.get().to_core();
-    let factor = |key: &str| -> PyResult<f64> { entry(d, key)?.map(|v| number(&v, key)).transpose().map(|x| x.unwrap_or(1.0)) };
+    let commands =
+        commands.cast::<PyCommands>().map_err(|_| PyTypeError::new_err("commands is a Commands"))?.get().to_core();
+    let factor =
+        |key: &str| -> PyResult<f64> { entry(d, key)?.map(|v| number(&v, key)).transpose().map(|x| x.unwrap_or(1.0)) };
     Ok(Controls {
         commands,
         scale: factor("scale")?,
@@ -168,7 +206,12 @@ impl<'py> PySurroundings<'py> {
 
     /// A method's answer to points (each 3 floats), None if it hasn't the method, it answered None, or an exception was
     /// raised (kept)
-    fn ask<T>(&mut self, method: &str, points: &[[f64; 3]], read: impl FnOnce(&Bound<'py, PyAny>) -> PyResult<T>) -> Option<T> {
+    fn ask<T>(
+        &mut self,
+        method: &str,
+        points: &[[f64; 3]],
+        read: impl FnOnce(&Bound<'py, PyAny>) -> PyResult<T>,
+    ) -> Option<T> {
         let object = self.object.as_ref()?;
         if self.error.is_some() || !object.hasattr(method).unwrap_or(false) {
             return None;
@@ -187,9 +230,15 @@ impl<'py> PySurroundings<'py> {
 impl Surroundings for PySurroundings<'_> {
     fn measure(&mut self, p: [f64; 3]) -> Option<Target> {
         self.ask("measure", &[p], |a| {
-            let (origin, nearest, surface_only, rotation, selection): (Bound<'_, PyAny>, Bound<'_, PyAny>, bool, Bound<'_, PyAny>, u64) = a
-                .extract()
-                .map_err(|_| PyTypeError::new_err("measure() answers None or (origin, nearest, surface_only, rotation, selection)"))?;
+            let (origin, nearest, surface_only, rotation, selection): (
+                Bound<'_, PyAny>,
+                Bound<'_, PyAny>,
+                bool,
+                Bound<'_, PyAny>,
+                u64,
+            ) = a.extract().map_err(|_| {
+                PyTypeError::new_err("measure() answers None or (origin, nearest, surface_only, rotation, selection)")
+            })?;
             Ok(Target {
                 origin: floats(&origin, "origin")?,
                 nearest: if nearest.is_none() { None } else { Some(floats(&nearest, "nearest")?) },

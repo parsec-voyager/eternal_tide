@@ -25,7 +25,8 @@ fn mesh_of(sides: usize, m: &Value) -> LocalMesh<IBig> {
         .collect();
     let valence: HashMap<usize, usize> =
         m["valence"].as_object().unwrap().iter().map(|(x, n)| (x.parse().unwrap(), index(n))).collect();
-    let loops: Vec<Vec<usize>> = m["loops"].as_array().unwrap().iter().map(|l| l.as_array().unwrap().iter().map(index).collect()).collect();
+    let loops: Vec<Vec<usize>> =
+        m["loops"].as_array().unwrap().iter().map(|l| l.as_array().unwrap().iter().map(index).collect()).collect();
     let boundary: BTreeSet<(usize, usize)> =
         m["boundary"].as_array().unwrap().iter().map(|e| (index(&e[0]), index(&e[1]))).collect();
     LocalMesh::new(sides, points, valence, loops, whole(&m["scale"]), boundary)
@@ -75,7 +76,8 @@ fn children_of(m: &Value) -> Vec<[Option<usize>; 4]> {
         .unwrap()
         .iter()
         .map(|row| {
-            let row: Vec<Option<usize>> = row.as_array().unwrap().iter().map(|c| c.as_u64().map(|c| c as usize)).collect();
+            let row: Vec<Option<usize>> =
+                row.as_array().unwrap().iter().map(|c| c.as_u64().map(|c| c as usize)).collect();
             [row[0], row[1], row[2], row[3]]
         })
         .collect()
@@ -83,7 +85,8 @@ fn children_of(m: &Value) -> Vec<[Option<usize>; 4]> {
 
 #[test]
 fn splits_match_the_add_on() {
-    let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../vectors/engine/subdivide.json")).unwrap();
+    let text =
+        std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../vectors/engine/subdivide.json")).unwrap();
     let data: Value = serde_json::from_str(&text).unwrap();
     let cases = data["cases"].as_array().unwrap();
     assert!(cases.len() >= 7);
@@ -133,13 +136,16 @@ fn splits_match_the_add_on() {
 #[test]
 fn patches_match_the_add_on() {
     use eternal_return_engine::subdivide::{catmull_clark_patch, loop_patch};
-    let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../vectors/engine/smooth.json")).unwrap();
+    let text =
+        std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../vectors/engine/smooth.json")).unwrap();
     let data: Value = serde_json::from_str(&text).unwrap();
     let float = |v: &Value| f64::from_bits(v.as_u64().unwrap());
     let mut checked = 0;
     for case in data["cases"].as_array().unwrap() {
         let order = index(&case["order"]);
-        for (name, patch, own) in [("quad", catmull_clark_patch(), 4), ("triangle", loop_patch().expect("the Loop patch"), 5)] {
+        for (name, patch, own) in
+            [("quad", catmull_clark_patch(), 4), ("triangle", loop_patch().expect("the Loop patch"), 5)]
+        {
             let Some(want) = case[name].as_array() else { continue };
             let (m, d, controls) = patch;
             assert_eq!(d.to_f64().value(), float(&want[1]), "{name}: the patch's denominator");
@@ -149,7 +155,8 @@ fn patches_match_the_add_on() {
             for a in 0..order {
                 for b in 0..order {
                     for i in 0..controls {
-                        let mine = if a < own && b < own { m[(a * own + b) * controls + i].to_f64().value() } else { 0.0 };
+                        let mine =
+                            if a < own && b < own { m[(a * own + b) * controls + i].to_f64().value() } else { 0.0 };
                         assert_eq!(mine, recorded[(a * order + b) * controls + i], "{name}: M[{a}][{b}][{i}]");
                     }
                 }
@@ -161,7 +168,8 @@ fn patches_match_the_add_on() {
 }
 
 fn key_of(sides: usize, k: &Value) -> eternal_return_engine::subdivide::ShapeKey {
-    let loops = k["loops"].as_array().unwrap().iter().map(|l| l.as_array().unwrap().iter().map(index).collect()).collect();
+    let loops =
+        k["loops"].as_array().unwrap().iter().map(|l| l.as_array().unwrap().iter().map(index).collect()).collect();
     let valence = k["valence"].as_array().unwrap().iter().map(index).collect();
     let boundary = k["boundary"].as_array().unwrap().iter().map(|e| (index(&e[0]), index(&e[1]))).collect();
     (sides, loops, valence, boundary)
@@ -203,7 +211,8 @@ fn shape_matches(name: &str, sides: usize, shape: &eternal_return_engine::subdiv
 #[test]
 fn shapes_match_the_add_on() {
     use eternal_return_engine::subdivide::Shape;
-    let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../vectors/engine/subdivide.json")).unwrap();
+    let text =
+        std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../vectors/engine/subdivide.json")).unwrap();
     let data: Value = serde_json::from_str(&text).unwrap();
     let mut checked = 0;
     for case in data["cases"].as_array().unwrap() {

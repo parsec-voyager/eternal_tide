@@ -11,15 +11,30 @@ use std::collections::HashSet;
 /// A unit cube's corners (vertex x + 2 y + 4 z) and faces, each in its loop's order
 fn cube() -> (Vec<V3>, Vec<Vec<usize>>) {
     let positions = (0..8).map(|v| [(v & 1) as f64, ((v >> 1) & 1) as f64, ((v >> 2) & 1) as f64]).collect();
-    let faces = vec![vec![0, 2, 3, 1], vec![4, 5, 7, 6], vec![0, 1, 5, 4], vec![2, 6, 7, 3], vec![0, 4, 6, 2], vec![1, 3, 7, 5]];
+    let faces = vec![
+        vec![0, 2, 3, 1],
+        vec![4, 5, 7, 6],
+        vec![0, 1, 5, 4],
+        vec![2, 6, 7, 3],
+        vec![0, 4, 6, 2],
+        vec![1, 3, 7, 5],
+    ];
     (positions, faces)
 }
 
 /// An octahedron's corners and faces
 fn octahedron() -> (Vec<V3>, Vec<Vec<usize>>) {
-    let positions = vec![[1.0, 0.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, 1.0], [0.0, 0.0, -1.0]];
+    let positions =
+        vec![[1.0, 0.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, 1.0], [0.0, 0.0, -1.0]];
     let faces = vec![
-        vec![0, 2, 4], vec![2, 1, 4], vec![1, 3, 4], vec![3, 0, 4], vec![2, 0, 5], vec![1, 2, 5], vec![3, 1, 5], vec![0, 3, 5],
+        vec![0, 2, 4],
+        vec![2, 1, 4],
+        vec![1, 3, 4],
+        vec![3, 0, 4],
+        vec![2, 0, 5],
+        vec![1, 2, 5],
+        vec![3, 1, 5],
+        vec![0, 3, 5],
     ];
     (positions, faces)
 }
@@ -67,7 +82,10 @@ fn keys_are_the_same_from_every_face_and_as_many_as_euler_says() {
                 let key = mesh.key(f, &IBig::from(i), &IBig::from(j), &big);
                 // Each of the faces it's on has it at its own (I, J), and gives it the same key there
                 let params = mesh.params(&key, &big);
-                assert!(params.contains(&(f, IBig::from(i), IBig::from(j))), "{name}: {key:?} isn't at face {f} ({i}, {j})");
+                assert!(
+                    params.contains(&(f, IBig::from(i), IBig::from(j))),
+                    "{name}: {key:?} isn't at face {f} ({i}, {j})"
+                );
                 for (g, gi, gj) in params {
                     assert_eq!(mesh.key(g, &gi, &gj, &big), key, "{name}: face {g} ({gi}, {gj})");
                 }

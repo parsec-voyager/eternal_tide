@@ -9,7 +9,6 @@
 //! util.rs's stenciled()), the floor tinted by the giant level the drone is in. A script flies the
 //! camera (fly(), height()).
 
-
 mod built_levels;
 mod drone;
 mod earth;
@@ -25,16 +24,16 @@ mod plain;
 mod process;
 pub(crate) use patches::{PATCH_FLAT, PatchLevel};
 use plain::{SURFACE_OFF, nearer_part};
-mod sub_patches;
+mod planet;
 mod rays;
 mod readouts;
-mod planet;
 mod scene;
 mod sphere;
+mod sub_patches;
 mod syphon;
-mod window;
 mod util;
 mod warmer;
+mod window;
 mod workers;
 use built_levels::*;
 
@@ -98,7 +97,11 @@ unsafe impl ExtensionLibrary for EternalReturn {
         if stage == InitStage::Scene && std::env::args().any(|a| a == "--panic-backtrace") {
             let godots = std::panic::take_hook();
             std::panic::set_hook(Box::new(move |info| {
-                godot_print!("PANIC BACKTRACE (thread {:?}):\n{}", std::thread::current().name(), std::backtrace::Backtrace::force_capture());
+                godot_print!(
+                    "PANIC BACKTRACE (thread {:?}):\n{}",
+                    std::thread::current().name(),
+                    std::backtrace::Backtrace::force_capture()
+                );
                 godots(info);
             }));
         }
@@ -174,7 +177,6 @@ void fragment() {
 }
 ";
 
-
 /// The map's own surface for its depth alone, where SHADER puts it: its first drawing (surface_node()), a plain color
 /// no pixel keeps
 const PLAIN_DEPTH: &str = "shader_type spatial;
@@ -198,14 +200,16 @@ fn patches_on() -> bool {
     !*OFF.get_or_init(|| user_args().iter().any(|a| a == "--built-floor"))
 }
 
-
 /// Whether a level is drawn with no build this tick, or under a bar that holds the view (the stats line's count of
 /// the rest)
-fn self_drawn(patches: &[PatchLevel], near: &[(i64, usize)], unbuilt: &std::collections::BTreeSet<i64>, d: i64) -> bool {
+fn self_drawn(
+    patches: &[PatchLevel],
+    near: &[(i64, usize)],
+    unbuilt: &std::collections::BTreeSet<i64>,
+    d: i64,
+) -> bool {
     patches.iter().any(|level| level.d == d) || near.iter().any(|level| level.0 == d) || unbuilt.contains(&d)
 }
-
-
 
 #[derive(GodotClass)]
 #[class(base=Node3D)]
@@ -374,7 +378,13 @@ impl INode3D for ErSurfaceMap {
             }
         };
         let kind = map.rule_floor.as_ref().map_or("cells".to_string(), |floor| format!("rule {}", floor.rule.name));
-        godot_print!("ErSurfaceMap: {} ({kind}, {} faces, world {}, k {})", map.name, map.corners.len(), map.text, map.k);
+        godot_print!(
+            "ErSurfaceMap: {} ({kind}, {} faces, world {}, k {})",
+            map.name,
+            map.corners.len(),
+            map.text,
+            map.k
+        );
         self.live = map.live();
         if let Err(problem) = &self.live.flight {
             godot_warn!("ErSurfaceMap: no drone to fly ({problem}): free flight only");
@@ -645,7 +655,6 @@ impl ErSurfaceMap {
         }
         godot_axes([d[0] / length, d[1] / length, d[2] / length])
     }
-
 }
 
 /// A shader compiled now: set on a material, which is when Godot compiles it. One first set in the tick its level was
@@ -770,15 +779,26 @@ impl ErSurfaceMap {
                 let speed = (0..3).map(|i| (camera[i] - was[i]).powi(2)).sum::<f64>().sqrt() / (now - then);
                 // (a drone all but still asks nothing new)
                 if speed * WARM_AHEAD[WARM_AHEAD.len() - 1] > 0.25 * found.height.abs() * map.rho {
-                    let points =
-                        WARM_AHEAD.map(|t| [0, 1, 2].map(|i| camera[i] + (camera[i] - was[i]) / (now - then) * t)).to_vec();
+                    let points = WARM_AHEAD
+                        .map(|t| [0, 1, 2].map(|i| camera[i] + (camera[i] - was[i]) / (now - then) * t))
+                        .to_vec();
                     let start = (found.face, found.base.0.clone(), found.base.1.clone());
-                    self.warmer.get_or_insert_with(Warmer::new).ask(WarmJob::Ahead { map: map.clone(), world: world.clone(), points, start });
+                    self.warmer.get_or_insert_with(Warmer::new).ask(WarmJob::Ahead {
+                        map: map.clone(),
+                        world: world.clone(),
+                        points,
+                        start,
+                    });
                 }
             } else if self.warm_from.is_none() {
                 // (the map's first tick: every face asked about once, from the drone's outward)
                 let host = format!("ErSurfaceMap {}", map.name);
-                self.warmer.get_or_insert_with(Warmer::new).ask(WarmJob::Whole { map: map.clone(), world: world.clone(), from: found.face, host });
+                self.warmer.get_or_insert_with(Warmer::new).ask(WarmJob::Whole {
+                    map: map.clone(),
+                    world: world.clone(),
+                    from: found.face,
+                    host,
+                });
             }
             self.warm_from = Some((camera, now));
         }
@@ -804,11 +824,15 @@ impl ErSurfaceMap {
         let under = match found.normal {
             Some(_) => Some(found.height < 0.0),
             None => {
-                let u = (eternal_return_engine::numbers::quotient(&found.base.0, &world.n) + found.d[0] * eternal_return_engine::numbers::quotient(&IBig::ONE, &world.n)).clamp(0.0, 1.0);
-                let v = (eternal_return_engine::numbers::quotient(&found.base.1, &world.n) + found.d[1] * eternal_return_engine::numbers::quotient(&IBig::ONE, &world.n)).clamp(0.0, 1.0);
-                map.asked(|| chart.normal(found.face, u, v)).ok().map(|normal| {
-                    (0..3).map(|a| (camera[a] / map.rho - found.foot[a]) * normal[a]).sum::<f64>() < 0.0
-                })
+                let u = (eternal_return_engine::numbers::quotient(&found.base.0, &world.n)
+                    + found.d[0] * eternal_return_engine::numbers::quotient(&IBig::ONE, &world.n))
+                .clamp(0.0, 1.0);
+                let v = (eternal_return_engine::numbers::quotient(&found.base.1, &world.n)
+                    + found.d[1] * eternal_return_engine::numbers::quotient(&IBig::ONE, &world.n))
+                .clamp(0.0, 1.0);
+                map.asked(|| chart.normal(found.face, u, v))
+                    .ok()
+                    .map(|normal| (0..3).map(|a| (camera[a] / map.rho - found.foot[a]) * normal[a]).sum::<f64>() < 0.0)
             }
         };
         self.under = under.unwrap_or(self.under);
@@ -876,8 +900,31 @@ impl ErSurfaceMap {
         // (asked again if a smooth chart's trees lacked something: the builds finished kept for it)
         let part = std::time::Instant::now();
         let decided = match map.asked(|| match sub.as_ref() {
-            Some(sub) => self.floor.tick(&mut self.motion, sub, &kept, camera, settings.clone(), &map.tunables, now, now, false, true, finished.clone()),
-            None => self.floor.floor.tick(&mut self.motion, &at, camera, settings.clone(), &map.tunables, now, now, false, true, finished.clone()),
+            Some(sub) => self.floor.tick(
+                &mut self.motion,
+                sub,
+                &kept,
+                camera,
+                settings.clone(),
+                &map.tunables,
+                now,
+                now,
+                false,
+                true,
+                finished.clone(),
+            ),
+            None => self.floor.floor.tick(
+                &mut self.motion,
+                &at,
+                camera,
+                settings.clone(),
+                &map.tunables,
+                now,
+                now,
+                false,
+                true,
+                finished.clone(),
+            ),
         }) {
             Ok(Ticked::Flight(decided)) => decided,
             Ok(Ticked::Start) => {
@@ -905,9 +952,25 @@ impl ErSurfaceMap {
         if map.rule_floor.is_none() && !map.outlined.is_empty() && patches_on() {
             let sight = s.window * self.drone.features.clip_end;
             let full = (s.radius * self.detail).ceil().max(2.0);
-            let decided_here = self.patches.decide(&map, &chart, &world, self.levels, &found, sight, full, self.height, nearest, &decided.wanted);
-            (patch_levels, near_levels, left_why, unbuilt, faces_near) =
-                (decided_here.patch_levels, decided_here.near_levels, decided_here.left_why, decided_here.unbuilt, decided_here.faces_near);
+            let decided_here = self.patches.decide(
+                &map,
+                &chart,
+                &world,
+                self.levels,
+                &found,
+                sight,
+                full,
+                self.height,
+                nearest,
+                &decided.wanted,
+            );
+            (patch_levels, near_levels, left_why, unbuilt, faces_near) = (
+                decided_here.patch_levels,
+                decided_here.near_levels,
+                decided_here.left_why,
+                decided_here.unbuilt,
+                decided_here.faces_near,
+            );
         }
         // A substitution map's levels drawn with no builds (sub_patches.rs): as supertiles where the sight is a few of
         // their tiles or more, cut near the foot where it's fewer
@@ -916,7 +979,11 @@ impl ErSurfaceMap {
         if let (Some(sub), Some(of), true) = (sub.as_ref(), rule_map.as_ref(), patches_on()) {
             let sight = s.window * self.drone.features.clip_end;
             let full = (s.radius * self.detail).ceil().max(2.0);
-            let today = patches::Today { world: &world, levels: self.levels, place: &|other, levels| map.place(&world, self.levels, other, levels).ok() };
+            let today = patches::Today {
+                world: &world,
+                levels: self.levels,
+                place: &|other, levels| map.place(&world, self.levels, other, levels).ok(),
+            };
             let mut subs = std::mem::take(&mut self.sub_patches);
             let height = self.height;
             // (how far a level's outlines reach from the drone, if the drone is that near: a build's)
@@ -926,7 +993,24 @@ impl ErSurfaceMap {
             // (a level whose build was drawn last tick)
             let nodes = &self.nodes;
             let built = |d: i64| nodes.get(&d).is_some_and(|node| node.is_visible());
-            match map.asked(|| subs.tick(&map, of, &sub.here, &found, &kept, &today, &decided.wanted, foot_place, sight, height, nearest, full, &outlines, &built)) {
+            match map.asked(|| {
+                subs.tick(
+                    &map,
+                    of,
+                    &sub.here,
+                    &found,
+                    &kept,
+                    &today,
+                    &decided.wanted,
+                    foot_place,
+                    sight,
+                    height,
+                    nearest,
+                    full,
+                    &outlines,
+                    &built,
+                )
+            }) {
                 Ok(drawn) => {
                     self.cost.sub_cuts = [subs.rung_cuts.1 - cut_before[0], subs.near_cuts.1 - cut_before[1]];
                     unbuilt.extend(drawn.unbuilt.iter().copied());
@@ -1029,20 +1113,36 @@ impl ErSurfaceMap {
             let range = |coarse: bool| {
                 let mut ds = decided.wanted.iter().filter(|w| w.2 == coarse).map(|w| w.0);
                 let first = ds.next();
-                first.map(|a| ds.fold((a, a), |(lo, hi), d| (lo.min(d), hi.max(d)))).map_or(String::from("-"), |(lo, hi)| format!("{lo}..{hi}"))
+                first
+                    .map(|a| ds.fold((a, a), |(lo, hi), d| (lo.min(d), hi.max(d))))
+                    .map_or(String::from("-"), |(lo, hi)| format!("{lo}..{hi}"))
             };
             // (and how it's drawn: the levels with no builds, as patches or cut near the drone, and those left to the
             // builds, why the first of them is: too near a side of its face, or the surface too bent across it)
             let sub_level = |d: i64| sub_drawn.supers.contains(&d) || sub_drawn.near.iter().any(|level| level.0 == d);
-            let left = decided.wanted.iter().filter(|w| !self_drawn(&patch_levels, &near_levels, &unbuilt, w.0) && !sub_level(w.0)).count();
+            let left = decided
+                .wanted
+                .iter()
+                .filter(|w| !self_drawn(&patch_levels, &near_levels, &unbuilt, w.0) && !sub_level(w.0))
+                .count();
             self.wanted_note = format!(
                 "wants fine {} coarse {}{}, {} as patches (split {}) {} cut near on {} faces ({} triangles; {} cuts so far, {:.2} ms and {:.0} polygons each{}) {} built{}",
                 range(false),
                 range(true),
                 if decided.covered { " covered" } else { "" },
-                patch_levels.iter().map(|level| level.d).chain(sub_drawn.supers.iter().copied()).collect::<std::collections::BTreeSet<_>>().len(),
+                patch_levels
+                    .iter()
+                    .map(|level| level.d)
+                    .chain(sub_drawn.supers.iter().copied())
+                    .collect::<std::collections::BTreeSet<_>>()
+                    .len(),
                 patch_levels.iter().map(|level| format!("{}/{}", level.split, level.far)).max().unwrap_or_default(),
-                near_levels.iter().map(|level| level.0).chain(sub_drawn.near.iter().map(|level| level.0)).collect::<std::collections::BTreeSet<_>>().len(),
+                near_levels
+                    .iter()
+                    .map(|level| level.0)
+                    .chain(sub_drawn.near.iter().map(|level| level.0))
+                    .collect::<std::collections::BTreeSet<_>>()
+                    .len(),
                 faces_near,
                 self.patches.triangles + self.sub_patches.triangles,
                 self.patches.cut.0,
@@ -1113,9 +1213,15 @@ impl ErSurfaceMap {
         //
         // The levels drawn as patches take their places in the one order, and their builds, if they have any, aren't
         // drawn.
-        let sub_levels: Vec<i64> = sub_drawn.supers.iter().copied().chain(sub_drawn.near.iter().map(|level| level.0)).collect();
-        self.patched =
-            patch_levels.iter().map(|level| level.d).chain(near_levels.iter().map(|level| level.0)).chain(sub_levels.iter().copied()).chain(unbuilt.iter().copied()).collect();
+        let sub_levels: Vec<i64> =
+            sub_drawn.supers.iter().copied().chain(sub_drawn.near.iter().map(|level| level.0)).collect();
+        self.patched = patch_levels
+            .iter()
+            .map(|level| level.d)
+            .chain(near_levels.iter().map(|level| level.0))
+            .chain(sub_levels.iter().copied())
+            .chain(unbuilt.iter().copied())
+            .collect();
         let mut order: Vec<i64> = done
             .pushed
             .iter()
@@ -1131,14 +1237,16 @@ impl ErSurfaceMap {
         // coarser one, each drawn where none before it was. A substitution map's ranked only its supertiles once, its
         // built levels drawn first at 0: the code review of 16 December 2026. Past 126 levels drawn at once, which no
         // map comes near, the coarsest would share the last place.)
-        let priority: BTreeMap<i64, i32> = order.iter().enumerate().map(|(k, d)| (*d, (1 + k as i32).min(126))).collect();
+        let priority: BTreeMap<i64, i32> =
+            order.iter().enumerate().map(|(k, d)| (*d, (1 + k as i32).min(126))).collect();
         let shown: Vec<i64> = done.places.iter().map(|(d, _, _)| *d).filter(|d| !self.patched.contains(d)).collect();
         for (d, node) in self.nodes.iter_mut() {
             if !shown.contains(d) {
                 node.set_visible(false);
             }
         }
-        self.placed = shown.len() + patch_levels.len() + near_levels.len() + sub_drawn.supers.len() + sub_drawn.near.len();
+        self.placed =
+            shown.len() + patch_levels.len() + near_levels.len() + sub_drawn.supers.len() + sub_drawn.near.len();
         {
             // Each patch from its own units (a cell a unit) to the map's, about the camera: its lattice point, a
             // cell's two sides, and the face's normal there
@@ -1160,7 +1268,9 @@ impl ErSurfaceMap {
                     // products stay within a float's range however big the level
                     let s = length(u).max(1e-300);
                     let (a, b, c) = (u.map(|x| x / s), v.map(|x| x / s), w.map(|x| x / s));
-                    let cross = |p: V3, q: V3| [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]];
+                    let cross = |p: V3, q: V3| {
+                        [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]]
+                    };
                     let dot = |p: V3, q: V3| p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
                     let (bc, ca, ab) = (cross(b, c), cross(c, a), cross(a, b));
                     let det = dot(a, bc);
@@ -1224,13 +1334,30 @@ impl ErSurfaceMap {
                 let placed: Vec<sub_patches::Placed> = levels
                     .iter()
                     .map(|&d| {
-                        let outline_within = reference.map(|within| within * loop_factor.powi((first - d) as i32)).filter(|&within| height < within);
+                        let outline_within = reference
+                            .map(|within| within * loop_factor.powi((first - d) as i32))
+                            .filter(|&within| height < within);
                         sub_patches::Placed { d, shown: shown(d), outline_within }
                     })
                     .collect();
                 let (here_levels, height) = (self.levels, self.height);
-                let today = patches::Today { world: &world, levels: here_levels, place: &|other, levels| map.place(&world, here_levels, other, levels).ok() };
-                subs.place(&mut self.base_mut(), &map, lane.as_ref(), &today, camera, foot_place, height, nearest, &placed, &material);
+                let today = patches::Today {
+                    world: &world,
+                    levels: here_levels,
+                    place: &|other, levels| map.place(&world, here_levels, other, levels).ok(),
+                };
+                subs.place(
+                    &mut self.base_mut(),
+                    &map,
+                    lane.as_ref(),
+                    &today,
+                    camera,
+                    foot_place,
+                    height,
+                    nearest,
+                    &placed,
+                    &material,
+                );
             }
             self.sub_patches = subs;
             self.part(7, part);
@@ -1270,7 +1397,16 @@ impl ErSurfaceMap {
         // placed under every level (plain.rs)
         let clip_end = self.drone.features.clip_end;
         let part = std::time::Instant::now();
-        let around = plain::Around { map: &map, world: &world, text: &text, today: &self.text, levels: self.levels, camera, clip_end: self.drone.features.clip_end, height: self.height };
+        let around = plain::Around {
+            map: &map,
+            world: &world,
+            text: &text,
+            today: &self.text,
+            levels: self.levels,
+            camera,
+            clip_end: self.drone.features.clip_end,
+            height: self.height,
+        };
         self.plain.tick(&around);
         self.part(3, part);
         self.plain.place(camera, self.height, PLAIN_BEHIND, tint);
@@ -1338,7 +1474,9 @@ impl ErSurfaceMap {
         let mut along = 0.0;
         for _ in 0..256 {
             let p = [from[0] + way[0] * along, from[1] + way[1] * along, from[2] + way[2] * along];
-            let Ok(found) = map.asked(|| below(&map.mesh, &chart, &map.search, &world, p, start.clone())) else { break };
+            let Ok(found) = map.asked(|| below(&map.mesh, &chart, &map.search, &world, p, start.clone())) else {
+                break;
+            };
             let height = found.height.abs() * map.rho;
             if height <= 1e-6 * (along + height) {
                 return true;
@@ -1374,7 +1512,8 @@ impl ErSurfaceMap {
         // can't be turned about a point further out (pivoting about one 10^301 away flung the drone out of range)
         let center = Some(origin).filter(|c| c.iter().all(|x| x.abs() <= f32::MAX as f64));
         let Ok(flight) = self.live.flight.as_ref() else { return };
-        let drawn = self.plain.rays.as_ref().filter(|shown| shown.scale > 0.0).map(|s| (s.rays.clone(), s.base, s.scale));
+        let drawn =
+            self.plain.rays.as_ref().filter(|shown| shown.scale > 0.0).map(|s| (s.rays.clone(), s.base, s.scale));
         let mut around = MapAround { map: &map, chart, world: &world, start, center, selected: self.selected, drawn };
         self.drone.frame(flight, &flight.features, axes, &|name: &str| keys.get(name).copied(), dt, &mut around);
     }
@@ -1452,7 +1591,8 @@ impl Surroundings for MapAround<'_> {
             let way = [0, 1, 2].map(|x| (b[x] - a[x]) / step);
             let reach = step / scale;
             // (a ray as long as the step and the band: the surface just past the step's end is within its band too)
-            let most = reach + SURFACE_OFF * (from.iter().map(|x| x * x).sum::<f64>().sqrt() + reach) / (1.0 - SURFACE_OFF);
+            let most =
+                reach + SURFACE_OFF * (from.iter().map(|x| x * x).sum::<f64>().sqrt() + reach) / (1.0 - SURFACE_OFF);
             rays.first(from, way, most).and_then(|met| {
                 let at = [0, 1, 2].map(|x| from[x] + way[x] * met);
                 let short = (met - SURFACE_OFF * at.iter().map(|x| x * x).sum::<f64>().sqrt()).max(0.0);
@@ -1487,7 +1627,11 @@ impl ErSurfaceMap {
         {
             return *origin;
         }
-        let origin = self.map.as_ref().map_or(world.origin(chart), |map| map.asked(|| world.origin(chart))).unwrap_or([f64::INFINITY; 3]);
+        let origin = self
+            .map
+            .as_ref()
+            .map_or(world.origin(chart), |map| map.asked(|| world.origin(chart)))
+            .unwrap_or([f64::INFINITY; 3]);
         self.center = Some((self.text.clone(), origin));
         origin
     }
@@ -1623,7 +1767,9 @@ impl ErSurfaceMap {
             let chart = map.chart();
             // (never an Err for a follower: unplaced, it's entered all the same)
             let placing = self.enter_world(&map, &chart, world.to_string(), levels, new, false).ok().flatten();
-            was = was.zip(placing).map(|((p, size), (offset, scale))| ([0, 1, 2].map(|a| offset[a] + scale * p[a]), scale * size));
+            was = was
+                .zip(placing)
+                .map(|((p, size), (offset, scale))| ([0, 1, 2].map(|a| offset[a] + scale * p[a]), scale * size));
         }
         // A jump (the first state followed, one from a standing start, or states lost or late: the drone more than
         // DRONE_HEIGHT of its meters from where the last state had it): the drone's motion over the surface forgotten,
@@ -1658,4 +1804,3 @@ impl ErSurfaceMap {
         Ok(())
     }
 }
-

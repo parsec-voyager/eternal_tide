@@ -26,7 +26,14 @@ fn parts(x: &RBig) -> (IBig, IBig) {
 }
 
 /// p^a q^(n - 1 - a) for a = 0 .. n - 1: the powers of p / q over one denominator, q^(n - 1).
-fn level_powers<T: Clone>(p: &T, q: &IBig, n: usize, one: T, times: impl Fn(&T, &T) -> T, scale: impl Fn(&T, &IBig) -> T) -> Vec<T> {
+fn level_powers<T: Clone>(
+    p: &T,
+    q: &IBig,
+    n: usize,
+    one: T,
+    times: impl Fn(&T, &T) -> T,
+    scale: impl Fn(&T, &IBig) -> T,
+) -> Vec<T> {
     let mut ps = vec![one];
     let mut qs = vec![IBig::ONE];
     for k in 1..n {
@@ -182,7 +189,8 @@ impl Number for Q5 {
     fn value(patch: &ExactPatch, n: usize, s: &Q5, t: &Q5) -> [Q5; 3] {
         // In Z[sqrt 5]: (A, B) (C, D) = (A C + 5 B D, A D + B C)
         type Pair = (IBig, IBig);
-        let times = |x: &Pair, y: &Pair| -> Pair { (&x.0 * &y.0 + IBig::from(5) * &x.1 * &y.1, &x.0 * &y.1 + &x.1 * &y.0) };
+        let times =
+            |x: &Pair, y: &Pair| -> Pair { (&x.0 * &y.0 + IBig::from(5) * &x.1 * &y.1, &x.0 * &y.1 + &x.1 * &y.0) };
         let scale = |x: &Pair, k: &IBig| -> Pair { (&x.0 * k, &x.1 * k) };
         let ((ps, qs), (pt, qt)) = (q5_parts(s), q5_parts(t));
         let one: Pair = (IBig::ONE, IBig::ZERO);
@@ -258,7 +266,8 @@ impl Kind {
 /// beside it, a triangle's the triangle completing a parallelogram; a triangle beside a quad stands on its side, as
 /// far out as the quad's other side is in.
 fn side_map(here: Kind, k: usize, there: Kind, j: usize) -> ([[RBig; 2]; 2], [RBig; 2]) {
-    let corners = |kind: Kind| -> Vec<[RBig; 2]> { kind.corners_whole().iter().map(|&(a, b)| [whole(a), whole(b)]).collect() };
+    let corners =
+        |kind: Kind| -> Vec<[RBig; 2]> { kind.corners_whole().iter().map(|&(a, b)| [whole(a), whole(b)]).collect() };
     let (p, g) = (corners(here), corners(there));
     let (m, n) = (p.len(), g.len());
     let (a, b) = (&p[k], &p[(k + 1) % m]);
@@ -270,14 +279,21 @@ fn side_map(here: Kind, k: usize, there: Kind, j: usize) -> ([[RBig; 2]; 2], [RB
         let third = &p[(k + 2) % m];
         [(&a[0] + &b[0]) * &half - &third[0], (&a[1] + &b[1]) * &half - &third[1]]
     };
-    let far: [RBig; 2] = if n == 4 { [&a[0] + &out[0], &a[1] + &out[1]] } else { [(&a[0] + &b[0]) * &half + &out[0], (&a[1] + &b[1]) * &half + &out[1]] };
+    let far: [RBig; 2] = if n == 4 {
+        [&a[0] + &out[0], &a[1] + &out[1]]
+    } else {
+        [(&a[0] + &b[0]) * &half + &out[0], (&a[1] + &b[1]) * &half + &out[1]]
+    };
     // Columns: the side back (a - b) and out to the far corner (far - b), here; their images there
     let (f00, f10, f01, f11) = (&a[0] - &b[0], &a[1] - &b[1], &far[0] - &b[0], &far[1] - &b[1]);
     let (g0, g1, g2) = (&g[j], &g[(j + 1) % n], &g[(j + 2) % n]);
     let (h00, h10, h01, h11) = (&g1[0] - &g0[0], &g1[1] - &g0[1], &g2[0] - &g0[0], &g2[1] - &g0[1]);
     let det = &f00 * &f11 - &f01 * &f10;
     let (i00, i01, i10, i11) = (&f11 / &det, -&f01 / &det, -&f10 / &det, &f00 / &det);
-    let l = [[&h00 * &i00 + &h01 * &i10, &h00 * &i01 + &h01 * &i11], [&h10 * &i00 + &h11 * &i10, &h10 * &i01 + &h11 * &i11]];
+    let l = [
+        [&h00 * &i00 + &h01 * &i10, &h00 * &i01 + &h01 * &i11],
+        [&h10 * &i00 + &h11 * &i10, &h10 * &i01 + &h11 * &i11],
+    ];
     let t = [&g0[0] - &l[0][0] * &b[0] - &l[0][1] * &b[1], &g0[1] - &l[1][0] * &b[0] - &l[1][1] * &b[1]];
     (l, t)
 }
@@ -329,8 +345,17 @@ impl Smooth {
     /// What's at a node of an irregular face's exact tree: its patch (its coefficients times d) if it's a regular
     /// piece; else, where there are no borders, its corner that's an extraordinary vertex and the vertex's limit
     /// point, if it has one.
-    pub fn set_node(&self, face: usize, path: &[u8], leaf: Option<(IBig, Vec<IBig>)>, corner: Option<(usize, [RBig; 3])>) -> Result<(), Stop> {
-        if face >= self.len() || path.iter().any(|&c| c >= 4) || corner.as_ref().is_some_and(|(k, _)| *k >= self.kinds[face].corners().len()) {
+    pub fn set_node(
+        &self,
+        face: usize,
+        path: &[u8],
+        leaf: Option<(IBig, Vec<IBig>)>,
+        corner: Option<(usize, [RBig; 3])>,
+    ) -> Result<(), Stop> {
+        if face >= self.len()
+            || path.iter().any(|&c| c >= 4)
+            || corner.as_ref().is_some_and(|(k, _)| *k >= self.kinds[face].corners().len())
+        {
             return bad("no such face, child or corner");
         }
         let node = match leaf {
@@ -366,7 +391,10 @@ impl Smooth {
             }
             let p = kind.corners_whole();
             let m = p.len();
-            let (mu, mv) = (whole(p.iter().map(|c| c.0).sum::<i64>()) / whole(m as i64), whole(p.iter().map(|c| c.1).sum::<i64>()) / whole(m as i64));
+            let (mu, mv) = (
+                whole(p.iter().map(|c| c.0).sum::<i64>()) / whole(m as i64),
+                whole(p.iter().map(|c| c.1).sum::<i64>()) / whole(m as i64),
+            );
             // The side the way from the middle leaves by: the least room / toward
             let mut best: Option<(usize, N, RBig)> = None;
             for k in 0..m {
@@ -391,7 +419,10 @@ impl Smooth {
                 return bad(format!("face {f}: no side of the face beyond its side {k}"));
             }
             let (l, t) = side_map(kind, k, self.kinds[g as usize], j as usize);
-            let moved = (u.times(&l[0][0]).plus(&v.times(&l[0][1])).plus(&N::of(&t[0])), u.times(&l[1][0]).plus(&v.times(&l[1][1])).plus(&N::of(&t[1])));
+            let moved = (
+                u.times(&l[0][0]).plus(&v.times(&l[0][1])).plus(&N::of(&t[0])),
+                u.times(&l[1][0]).plus(&v.times(&l[1][1])).plus(&N::of(&t[1])),
+            );
             (u, v) = moved;
             f = g as usize;
         }
@@ -399,7 +430,12 @@ impl Smooth {
     }
 
     /// An irregular face's point at exact (u, v): the leaf it's in, or its point if it's an extraordinary vertex's.
-    pub(super) fn exact_at<N: Number>(&self, face: usize, u: &N, v: &N) -> Result<(Option<ExactLeaf>, Option<[RBig; 3]>), Stop> {
+    pub(super) fn exact_at<N: Number>(
+        &self,
+        face: usize,
+        u: &N,
+        v: &N,
+    ) -> Result<(Option<ExactLeaf>, Option<[RBig; 3]>), Stop> {
         let kind = self.kinds[face];
         if !kind.holds(u, v) {
             // Off the face, the walk toward an extraordinary corner beside it never ends
@@ -413,14 +449,22 @@ impl Smooth {
         let (mut path, mut s, mut t) = (Vec::new(), u.clone(), v.clone());
         let (mut u0, mut v0, mut size, mut sign) = (RBig::ZERO, RBig::ZERO, RBig::ONE, 1i64);
         while path.len() < deepest {
-            let node = self.trees.read().unwrap().exact.get(&(face, path.clone())).cloned().ok_or_else(|| Stop::Need(Need::Node(face, path.clone())))?;
+            let node = self
+                .trees
+                .read()
+                .unwrap()
+                .exact
+                .get(&(face, path.clone()))
+                .cloned()
+                .ok_or_else(|| Stop::Need(Need::Node(face, path.clone())))?;
             match node {
                 ExactNode::Leaf(patch) => return Ok((Some(ExactLeaf { patch, u0, v0, size, sign }), None)),
                 ExactNode::Split(corner) => {
                     if self.border {
                         for (k, &(cs, ct)) in kind.corners_whole().iter().enumerate() {
                             if same(&s, &N::of(&whole(cs))) && same(&t, &N::of(&whole(ct))) {
-                                let point = self.trees.read().unwrap().exact_corners.get(&(face, path.clone(), k)).cloned();
+                                let point =
+                                    self.trees.read().unwrap().exact_corners.get(&(face, path.clone(), k)).cloned();
                                 return Ok((None, Some(point.ok_or(Stop::Need(Need::Corner(face, path, k)))?)));
                             }
                         }
@@ -445,7 +489,9 @@ impl Smooth {
             path.push(c as u8);
         }
         if self.border {
-            return bad(format!("face {face}: no exact point there: near a border between quads and triangles, only at halves, quarters, ... of the face"));
+            return bad(format!(
+                "face {face}: no exact point there: near a border between quads and triangles, only at halves, quarters, ... of the face"
+            ));
         }
         bad(format!("face {face}: no leaf within {EXACT_DEPTH} levels"))
     }
@@ -486,7 +532,10 @@ impl Smooth {
             return Ok(found.clone());
         }
         let den = m.unsigned_abs();
-        let (u, v) = (Relaxed::from_parts(i.clone() * m.signum(), den.clone()), Relaxed::from_parts(j.clone() * m.signum(), den));
+        let (u, v) = (
+            Relaxed::from_parts(i.clone() * m.signum(), den.clone()),
+            Relaxed::from_parts(j.clone() * m.signum(), den),
+        );
         let point = self.exact_point(face, &u, &v)?;
         let mut points = self.points.lock().unwrap();
         if points.len() >= POINTS_KEPT {

@@ -39,8 +39,14 @@ fn bounds_of(name: &str) {
     let smooth = map.smooth.as_ref().expect("a smooth map");
     let data = &map.data;
     assert_eq!(smooth.chart.order, data["order"].as_u64().unwrap() as usize);
-    let positions: Vec<[f64; 3]> = sub_map::floats(&data["positions"]).chunks_exact(3).map(|p| [p[0], p[1], p[2]]).collect();
-    let corners: Vec<Vec<usize>> = data["faces"].as_array().unwrap().iter().map(|f| sub_map::ints(f).into_iter().map(|v| v as usize).collect()).collect();
+    let positions: Vec<[f64; 3]> =
+        sub_map::floats(&data["positions"]).chunks_exact(3).map(|p| [p[0], p[1], p[2]]).collect();
+    let corners: Vec<Vec<usize>> = data["faces"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| sub_map::ints(f).into_iter().map(|v| v as usize).collect())
+        .collect();
     let mut supplier = Supplier::new(positions, corners).unwrap();
     let chart = supplier.chart().unwrap();
     let found = loop {
@@ -61,11 +67,15 @@ fn bounds_of(name: &str) {
     let every = data["search_every"].as_u64().unwrap() as usize;
     let sample = sub_map::floats(&data["search_sample"]);
     let width = found.search.len() / faces;
-    let mine: Vec<f64> = (0..faces).step_by(every).flat_map(|f| found.search[f * width..(f + 1) * width].to_vec()).collect();
+    let mine: Vec<f64> =
+        (0..faces).step_by(every).flat_map(|f| found.search[f * width..(f + 1) * width].to_vec()).collect();
     let search = apart("the search patches", &mine, &sample, 1e-9);
     // The search runs on the supplier's own polynomials: the map the tests load made them from the same mesh
     assert_eq!(map.search.patches.as_ref().unwrap(), &found.search, "the map's search patches are the supplier's");
     let irregular = smooth.chart.regular.iter().filter(|r| !**r).count();
-    println!("{name}: {faces} faces, {irregular} irregular; apart: {}, search {search:e}", each.iter().map(|(n, w)| format!("{n} {w:e}")).collect::<Vec<_>>().join(", "));
+    println!(
+        "{name}: {faces} faces, {irregular} irregular; apart: {}, search {search:e}",
+        each.iter().map(|(n, w)| format!("{n} {w:e}")).collect::<Vec<_>>().join(", ")
+    );
     assert!(irregular >= 6, "{irregular} irregular faces");
 }

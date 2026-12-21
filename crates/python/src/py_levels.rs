@@ -15,8 +15,13 @@ pub(crate) fn level_children<'py>(
     rot: &Bound<'py, PyAny>,
     mirror: &Bound<'py, PyAny>,
     coef: &Bound<'py, PyAny>,
-) -> PyResult<(Bound<'py, PyByteArray>, Bound<'py, PyByteArray>, Bound<'py, PyByteArray>, Bound<'py, PyByteArray>, Bound<'py, PyByteArray>)>
-{
+) -> PyResult<(
+    Bound<'py, PyByteArray>,
+    Bound<'py, PyByteArray>,
+    Bound<'py, PyByteArray>,
+    Bound<'py, PyByteArray>,
+    Bound<'py, PyByteArray>,
+)> {
     let parent = level::Tiles {
         face: numbers::<i64>(face, "face", "int64")?,
         kind: numbers::<i8>(kind, "kind", "int8")?,
@@ -74,8 +79,10 @@ impl Surface {
         side_lengths: Option<&Bound<'_, PyAny>>,
         flat: bool,
     ) -> PyResult<Self> {
-        let rule = rule::Rule::shared(rule_name).ok_or_else(|| PyValueError::new_err(format!("no rule named {rule_name}")))?;
-        let points: Vec<[f64; 3]> = numbers::<f64>(positions, "positions", "float64")?.chunks_exact(3).map(|p| [p[0], p[1], p[2]]).collect();
+        let rule =
+            rule::Rule::shared(rule_name).ok_or_else(|| PyValueError::new_err(format!("no rule named {rule_name}")))?;
+        let points: Vec<[f64; 3]> =
+            numbers::<f64>(positions, "positions", "float64")?.chunks_exact(3).map(|p| [p[0], p[1], p[2]]).collect();
         let (sides, loops) = (numbers::<i64>(sides, "sides", "int64")?, numbers::<i64>(corners, "corners", "int64")?);
         let mut faces = Vec::with_capacity(sides.len());
         let mut at = 0usize;
@@ -86,13 +93,22 @@ impl Surface {
             at = end;
         }
         // (the faces as flat patches, unless the map's chart is another kind: then only the calls that need no chart)
-        let chart = if flat { Some(chart::Bilinear::new(&points, &faces).map_err(|error| PyValueError::new_err(error.0))?) } else { None };
+        let chart = if flat {
+            Some(chart::Bilinear::new(&points, &faces).map_err(|error| PyValueError::new_err(error.0))?)
+        } else {
+            None
+        };
         let count = faces.len();
         let per_face = |value: &Bound<'_, PyAny>, name: &str| -> PyResult<Vec<f64>> {
             let found = numbers::<f64>(value, name, "float64")?;
-            if found.len() == count { Ok(found) } else { Err(PyValueError::new_err(format!("{name}: {} numbers for {count} faces", found.len()))) }
+            if found.len() == count {
+                Ok(found)
+            } else {
+                Err(PyValueError::new_err(format!("{name}: {} numbers for {count} faces", found.len())))
+            }
         };
-        let pairs = |value: &Bound<'_, PyAny>| -> PyResult<Vec<Q5>> { value.try_iter()?.map(|item| q5(&item?)).collect() };
+        let pairs =
+            |value: &Bound<'_, PyAny>| -> PyResult<Vec<Q5>> { value.try_iter()?.map(|item| q5(&item?)).collect() };
         let mut frames = keep::Frames {
             clip: polygon.is_some(),
             ev_x: per_face(ev_x, "ev_x")?,
@@ -112,11 +128,15 @@ impl Surface {
             for face in polygon.try_iter()? {
                 frames.polygon.push(face?.try_iter()?.map(|corner| element(&corner?)).collect::<PyResult<Vec<_>>>()?);
             }
-            let (normals, lengths) = (numbers::<f64>(normals, "side_normals", "float64")?, numbers::<f64>(lengths, "side_lengths", "float64")?);
+            let (normals, lengths) = (
+                numbers::<f64>(normals, "side_normals", "float64")?,
+                numbers::<f64>(lengths, "side_lengths", "float64")?,
+            );
             if frames.polygon.len() != count || normals.len() != 8 * count || lengths.len() != 4 * count {
                 return Err(PyValueError::new_err("polygon, side_normals and side_lengths must cover every face"));
             }
-            frames.side_normals = normals.chunks_exact(8).map(|n| [[n[0], n[1]], [n[2], n[3]], [n[4], n[5]], [n[6], n[7]]]).collect();
+            frames.side_normals =
+                normals.chunks_exact(8).map(|n| [[n[0], n[1]], [n[2], n[3]], [n[4], n[5]], [n[6], n[7]]]).collect();
             frames.side_lengths = lengths.chunks_exact(4).map(|l| [l[0], l[1], l[2], l[3]]).collect();
         } else if polygon.is_some() {
             return Err(PyValueError::new_err("a polygon needs side_normals and side_lengths"));
@@ -177,7 +197,11 @@ pub(crate) fn level_keep_near<'py>(
         let item = item?;
         seen.insert(
             item.get_item(0)?.extract::<i64>()?,
-            keep::Center { x: q5(&item.get_item(1)?)?, y: q5(&item.get_item(2)?)?, extra: item.get_item(3)?.extract()? },
+            keep::Center {
+                x: q5(&item.get_item(1)?)?,
+                y: q5(&item.get_item(2)?)?,
+                extra: item.get_item(3)?.extract()?,
+            },
         );
     }
     let center = floats::<3>(center, "center")?;
@@ -188,13 +212,16 @@ pub(crate) fn level_keep_near<'py>(
     };
     let found = py.detach(|| {
         let mut level = keep::Level { d, scale, tiles: &tiles, rel: &rel, roots: level_roots };
-        keep::keep_near(surface.rule, &handle, &surface.frames, &world, &mut level, &seen, window, center).map(|kept| (kept, level.roots))
+        keep::keep_near(surface.rule, &handle, &surface.frames, &world, &mut level, &seen, window, center)
+            .map(|kept| (kept, level.roots))
     });
     match found {
         Ok((kept, level_roots)) => {
             let placed = placed_of(&kept.placed, &level_roots);
             let rows: Vec<i64> = kept.rows.iter().map(|&row| row as i64).collect();
-            Ok((bytearray_of(py, &rows, i64::to_ne_bytes)?, kept.window, placed, kept.none_its_own).into_pyobject(py)?.into_any())
+            Ok((bytearray_of(py, &rows, i64::to_ne_bytes)?, kept.window, placed, kept.none_its_own)
+                .into_pyobject(py)?
+                .into_any())
         }
         Err(smooth::Stop::Need(need)) => needed(py, need),
         Err(error) => Err(stop(error)),
@@ -202,7 +229,13 @@ pub(crate) fn level_keep_near<'py>(
 }
 
 /// A level's tiles from its arrays (as `level_children` takes them).
-pub(crate) fn tiles_of(face: &Bound<'_, PyAny>, kind: &Bound<'_, PyAny>, rot: &Bound<'_, PyAny>, mirror: &Bound<'_, PyAny>, coef: &Bound<'_, PyAny>) -> PyResult<level::Tiles> {
+pub(crate) fn tiles_of(
+    face: &Bound<'_, PyAny>,
+    kind: &Bound<'_, PyAny>,
+    rot: &Bound<'_, PyAny>,
+    mirror: &Bound<'_, PyAny>,
+    coef: &Bound<'_, PyAny>,
+) -> PyResult<level::Tiles> {
     Ok(level::Tiles {
         face: numbers::<i64>(face, "face", "int64")?,
         kind: numbers::<i8>(kind, "kind", "int8")?,
@@ -231,7 +264,10 @@ pub(crate) fn level_roots_of(roots: &Bound<'_, PyAny>) -> PyResult<BTreeMap<i64,
 
 /// The roots placed on the way, as they go back: (face, x, y, z, u_r, v_r).
 pub(crate) fn placed_of(faces: &[i64], roots: &BTreeMap<i64, keep::Root>) -> Vec<(i64, f64, f64, f64, f64, f64)> {
-    faces.iter().filter_map(|f| roots.get(f).and_then(|root| root.placed).map(|(p, ur, vr)| (*f, p[0], p[1], p[2], ur, vr))).collect()
+    faces
+        .iter()
+        .filter_map(|f| roots.get(f).and_then(|root| root.placed).map(|(p, ur, vr)| (*f, p[0], p[1], p[2], ur, vr)))
+        .collect()
 }
 
 /// Whole numbers in rows of a fixed width.
@@ -271,20 +307,31 @@ impl Lattice {
     ) -> PyResult<Self> {
         let corners = rows_of::<12>(corners, "corners")?;
         let mesh = near::Rhombs {
-            corners: corners.iter().map(|c| [[c[0], c[1], c[2], c[3]], [c[4], c[5], c[6], c[7]], [c[8], c[9], c[10], c[11]]]).collect(),
+            corners: corners
+                .iter()
+                .map(|c| [[c[0], c[1], c[2], c[3]], [c[4], c[5], c[6], c[7]], [c[8], c[9], c[10], c[11]]])
+                .collect(),
             legs: rows_of::<2>(legs, "legs")?,
             side_edge: rows_of::<4>(side_edge, "side_edge")?,
-            side_forward: numbers::<u8>(side_forward, "side_forward", "bytes")?.chunks_exact(4).map(|f| [f[0] != 0, f[1] != 0, f[2] != 0, f[3] != 0]).collect(),
+            side_forward: numbers::<u8>(side_forward, "side_forward", "bytes")?
+                .chunks_exact(4)
+                .map(|f| [f[0] != 0, f[1] != 0, f[2] != 0, f[3] != 0])
+                .collect(),
             edges: rows_of::<2>(edges, "edges")?,
             edge_home: numbers::<i64>(edge_home, "edge_home", "int64")?,
             vertex_home: numbers::<i64>(vertex_home, "vertex_home", "int64")?,
             k2: numbers::<i64>(k2, "k2", "int64")?,
             quick,
         };
-        if mesh.side_edge.len() != mesh.k2.len() || mesh.side_forward.len() != mesh.k2.len() || mesh.corners.len() != mesh.legs.len() {
+        if mesh.side_edge.len() != mesh.k2.len()
+            || mesh.side_forward.len() != mesh.k2.len()
+            || mesh.corners.len() != mesh.legs.len()
+        {
             return Err(PyValueError::new_err("a rhomb mesh's arrays don't fit each other"));
         }
-        if mesh.k2.iter().any(|k| *k != 2 && *k != 4) || mesh.side_edge.iter().flatten().any(|&e| e < 0 || e as usize >= mesh.edges.len()) {
+        if mesh.k2.iter().any(|k| *k != 2 && *k != 4)
+            || mesh.side_edge.iter().flatten().any(|&e| e < 0 || e as usize >= mesh.edges.len())
+        {
             return Err(PyValueError::new_err("a rhomb mesh's sides name edges or turns it hasn't"));
         }
         Ok(Lattice { mesh: near::Mesh::Rhombs(mesh) })
@@ -317,13 +364,20 @@ impl Lattice {
             let item = item?;
             found.insert(
                 (item.get_item(0)?.extract::<i64>()?, item.get_item(1)?.extract::<usize>()?),
-                (item.get_item(2)?.extract::<i64>()?, item.get_item(3)?.extract::<i64>()?, element(&item.get_item(4)?)?),
+                (
+                    item.get_item(2)?.extract::<i64>()?,
+                    item.get_item(3)?.extract::<i64>()?,
+                    element(&item.get_item(4)?)?,
+                ),
             );
         }
         let mesh = near::Girih {
             width,
             corners: flat.chunks(width).map(|pose| pose.to_vec()).collect(),
-            directions: numbers::<i64>(directions, "directions", "int64")?.chunks(width).map(|pose| pose.to_vec()).collect(),
+            directions: numbers::<i64>(directions, "directions", "int64")?
+                .chunks(width)
+                .map(|pose| pose.to_vec())
+                .collect(),
             count: numbers::<i64>(count, "count", "int64")?.into_iter().map(|c| c.max(0) as usize).collect(),
             group: numbers::<i64>(group, "group", "int64")?,
             turn: numbers::<i64>(turn, "turn", "int64")?,
@@ -333,10 +387,17 @@ impl Lattice {
             sides: numbers::<i64>(sides, "sides", "int64")?.into_iter().map(|s| s.clamp(0, 4) as usize).collect(),
         };
         let faces = mesh.group.len();
-        if mesh.turn.len() != faces || mesh.label.len() != faces || mesh.glued.len() != faces || mesh.sides.len() != faces {
+        if mesh.turn.len() != faces
+            || mesh.label.len() != faces
+            || mesh.glued.len() != faces
+            || mesh.sides.len() != faces
+        {
             return Err(PyValueError::new_err("a girih mesh's arrays don't fit each other"));
         }
-        if mesh.corners.len() != mesh.directions.len() || mesh.count.iter().any(|&c| c > width) || mesh.directions.iter().any(|d| d.len() != width) {
+        if mesh.corners.len() != mesh.directions.len()
+            || mesh.count.iter().any(|&c| c > width)
+            || mesh.directions.iter().any(|d| d.len() != width)
+        {
             return Err(PyValueError::new_err("a girih mesh's tiles' tables don't fit each other"));
         }
         if mesh.crossing.values().any(|(g, _k, _c)| *g < 0 || *g as usize >= faces) {
@@ -387,12 +448,13 @@ pub(crate) fn level_lattice_near<'py>(
     };
     let found = py.detach(|| {
         let mut level = keep::Level { d, scale, tiles: &tiles, rel: &rel, roots: level_roots };
-        near::lattice_near(surface.rule, &handle, &surface.frames, &lattice.mesh, &world, &mut level, center, reach).map(|found| (found, level.roots))
+        near::lattice_near(surface.rule, &handle, &surface.frames, &lattice.mesh, &world, &mut level, center, reach)
+            .map(|found| (found, level.roots))
     });
     match found {
-        Ok((found, level_roots)) => {
-            Ok((near_arrays(py, &found)?, found.width, placed_of(&found.placed, &level_roots)).into_pyobject(py)?.into_any())
-        }
+        Ok((found, level_roots)) => Ok((near_arrays(py, &found)?, found.width, placed_of(&found.placed, &level_roots))
+            .into_pyobject(py)?
+            .into_any()),
         Err(smooth::Stop::Need(need)) => needed(py, need),
         Err(error) => Err(stop(error)),
     }
@@ -420,9 +482,15 @@ pub(crate) fn level_lattice_given<'py>(
     normals: &Bound<'py, PyAny>,
 ) -> PyResult<(Vec<Bound<'py, PyByteArray>>, usize)> {
     let tiles = tiles_of(face, kind, rot, mirror, coef)?;
-    let level_roots: BTreeMap<i64, keep::Root> = roots_of(roots)?.into_iter().map(|(f, tau)| (f, keep::Root { tau, placed: None })).collect();
-    let rows = numbers::<i64>(rows, "rows", "int64")?.into_iter().map(|row| usize::try_from(row).map_err(|_| PyValueError::new_err("a tile's row below 0"))).collect::<PyResult<Vec<_>>>()?;
-    let points = |value: &Bound<'py, PyAny>, name: &str| -> PyResult<Vec<[f64; 3]>> { Ok(numbers::<f64>(value, name, "float64")?.chunks_exact(3).map(|p| [p[0], p[1], p[2]]).collect()) };
+    let level_roots: BTreeMap<i64, keep::Root> =
+        roots_of(roots)?.into_iter().map(|(f, tau)| (f, keep::Root { tau, placed: None })).collect();
+    let rows = numbers::<i64>(rows, "rows", "int64")?
+        .into_iter()
+        .map(|row| usize::try_from(row).map_err(|_| PyValueError::new_err("a tile's row below 0")))
+        .collect::<PyResult<Vec<_>>>()?;
+    let points = |value: &Bound<'py, PyAny>, name: &str| -> PyResult<Vec<[f64; 3]>> {
+        Ok(numbers::<f64>(value, name, "float64")?.chunks_exact(3).map(|p| [p[0], p[1], p[2]]).collect())
+    };
     let (places, normals) = (points(places, "places")?, points(normals, "normals")?);
     let (surface, lattice) = (surface.get(), lattice.get());
     let found = py
@@ -451,7 +519,10 @@ pub(crate) fn near_arrays<'py>(py: Python<'py>, found: &near::Near) -> PyResult<
 
 /// A surface's flat chart, for the calls that work its faces' points out themselves.
 pub(crate) fn flat_chart(surface: &Surface) -> PyResult<&chart::Bilinear> {
-    surface.chart.as_ref().ok_or_else(|| PyValueError::new_err("this surface's chart isn't flat: its points aren't worked out here"))
+    surface
+        .chart
+        .as_ref()
+        .ok_or_else(|| PyValueError::new_err("this surface's chart isn't flat: its points aren't worked out here"))
 }
 
 /// Roots as the engine takes them: a list of (face, (four whole numbers)).
@@ -471,7 +542,10 @@ pub(crate) fn world_of(n: i64, rho: f64, anchor: &Bound<'_, PyAny>) -> PyResult<
     Ok(keep::World {
         n,
         rho,
-        anchor: ExactPoint { x: vec![big(&point.get_item(0)?)?, big(&point.get_item(1)?)?, big(&point.get_item(2)?)?], d: big(&anchor.get_item(1)?)? },
+        anchor: ExactPoint {
+            x: vec![big(&point.get_item(0)?)?, big(&point.get_item(1)?)?, big(&point.get_item(2)?)?],
+            d: big(&anchor.get_item(1)?)?,
+        },
     })
 }
 
@@ -500,10 +574,17 @@ pub(crate) fn level_place_roots<'py>(
 /// `keep::side_offsets`: for roots of level d (a list of (face, (four whole numbers))) of a rule whose tiles are cut
 /// to their faces, each one's face's sides' distances from it: a bytearray of float64, four a root.
 #[pyfunction]
-pub(crate) fn level_side_offsets<'py>(py: Python<'py>, surface: &Bound<'py, Surface>, d: i64, roots: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyByteArray>> {
+pub(crate) fn level_side_offsets<'py>(
+    py: Python<'py>,
+    surface: &Bound<'py, Surface>,
+    d: i64,
+    roots: &Bound<'py, PyAny>,
+) -> PyResult<Bound<'py, PyByteArray>> {
     let roots = roots_of(roots)?;
     let surface = surface.get();
-    let offsets = py.detach(|| keep::side_offsets(surface.rule, &surface.frames, d, &roots)).map_err(|error| PyValueError::new_err(error.0))?;
+    let offsets = py
+        .detach(|| keep::side_offsets(surface.rule, &surface.frames, d, &roots))
+        .map_err(|error| PyValueError::new_err(error.0))?;
     bytearray_of(py, &offsets.concat(), f64::to_ne_bytes)
 }
 
@@ -577,12 +658,15 @@ impl LevelTiles {
         if rel.len() != 2 * n || rot.len() != n || mirror.len() != n || kind.len() != n {
             return Err(PyValueError::new_err("the tiles' arrays must be as long as face (rel twice)"));
         }
-        if orient.len() != 8 * rots || rot.iter().any(|&r| r < 0 || r as usize >= rots) || mirror.iter().any(|&m| m != 0 && m != 1)
+        if orient.len() != 8 * rots
+            || rot.iter().any(|&r| r < 0 || r as usize >= rots)
+            || mirror.iter().any(|&m| m != 0 && m != 1)
             || kind.iter().any(|&k| k < 0 || 2 * k as usize + 1 >= middles.len() || k as usize >= radii.len())
         {
             return Err(PyValueError::new_err("a tile's turn, mirror or kind isn't the rule's"));
         }
-        let index = inside::Index::new(&inside::Rule { orient: &orient, middles: &middles, radii: &radii, kinds: &[], reach });
+        let index =
+            inside::Index::new(&inside::Rule { orient: &orient, middles: &middles, radii: &radii, kinds: &[], reach });
         Ok(LevelTiles { face, rel, rot, mirror, kind, orient, middles, radii, reach, index })
     }
 }
@@ -603,8 +687,15 @@ pub(crate) fn bar_at_tiles<'py>(
     let here = floats::<2>(here, "here")?;
     let kind_bars = motif_bars(bars)?;
     let kept = tiles.get();
-    let level = inside::Tiles { face: &kept.face, rel: &kept.rel, rot: &kept.rot, mirror: &kept.mirror, kind: &kept.kind };
-    let rule = inside::Rule { orient: &kept.orient, middles: &kept.middles, radii: &kept.radii, kinds: &kinds, reach: kept.reach };
+    let level =
+        inside::Tiles { face: &kept.face, rel: &kept.rel, rot: &kept.rot, mirror: &kept.mirror, kind: &kept.kind };
+    let rule = inside::Rule {
+        orient: &kept.orient,
+        middles: &kept.middles,
+        radii: &kept.radii,
+        kinds: &kinds,
+        reach: kept.reach,
+    };
     // (Python's lock kept: asked in the tick, short, and the tick's thread let go of it waits for a worker thread to give it back,
     // often longer than the call took)
     Ok(inside::bar_indexed(&kept.index, &level, f, here, per, clearance, &rule, &kind_bars))

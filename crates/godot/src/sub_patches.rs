@@ -39,8 +39,8 @@
 
 use crate::map::Map;
 use crate::mesh_data::{MeshBuilder, MeshData};
-use crate::workers::Lane;
 use crate::patches::{NEAR_COARSE, NEAR_REACH, Today};
+use crate::workers::Lane;
 use eternal_return_engine::below::{Below, World};
 use eternal_return_engine::chart::V3;
 use eternal_return_engine::keep;
@@ -49,9 +49,11 @@ use eternal_return_engine::levels::{self, Here, Levels};
 use eternal_return_engine::rule::Rule;
 use eternal_return_engine::smooth::Stop;
 use eternal_return_engine::sub_ground::{self, Rung, RungFace};
-use godot::classes::multi_mesh::TransformFormat;
 use godot::classes::image::Format;
-use godot::classes::{ArrayMesh, Image, ImageTexture, MeshInstance3D, MultiMesh, MultiMeshInstance3D, Node3D, Shader, ShaderMaterial};
+use godot::classes::multi_mesh::TransformFormat;
+use godot::classes::{
+    ArrayMesh, Image, ImageTexture, MeshInstance3D, MultiMesh, MultiMeshInstance3D, Node3D, Shader, ShaderMaterial,
+};
 use godot::prelude::*;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
@@ -171,7 +173,9 @@ fn unclipped(code: &str) -> String {
     let (Some(from), Some(to)) = (from, to) else {
         // (the shader's text changed under it: every supertile would throw fragments away again, the GPU's 2 ms a
         // frame back at the user's Penrose monkey's slow seconds, and nothing else says so)
-        godot_warn!("sub_patches: the supertiles' shader has no loop over its sides to take out: unclipped() drew them as clipped");
+        godot_warn!(
+            "sub_patches: the supertiles' shader has no loop over its sides to take out: unclipped() drew them as clipped"
+        );
         return code.to_string();
     };
     format!("{}{}", &code[..from], &code[to..])
@@ -349,7 +353,9 @@ fn super_mesh(map: &Map, kind: usize, mirror: bool, outlined: bool, split: u32) 
         at += size;
         // (the bar's code as the face's color: a byte, read back whole by the shader)
         let color = Color::from_rgba((code.max(0) as f32 + 0.5) / 255.0, 0.0, 0.0, 1.0);
-        let mut add = |part: &[[f64; 2]]| mesh.polygon(part.iter().map(|c| [c[0] as f32, c[1] as f32, 0.0]), Vector3::new(0.0, 0.0, 1.0), color);
+        let mut add = |part: &[[f64; 2]]| {
+            mesh.polygon(part.iter().map(|c| [c[0] as f32, c[1] as f32, 0.0]), Vector3::new(0.0, 0.0, 1.0), color)
+        };
         if split == 0 {
             add(corners);
         } else {
@@ -457,7 +463,13 @@ fn placed_in(today: &Today, world: &Arc<World>, levels: i64) -> Option<(V3, f64)
 fn send_texels(texture: &mut Option<Gd<ImageTexture>>, width: usize, texels: &[f32]) -> Option<bool> {
     let height = texels.len() / (4 * width);
     let bytes: Vec<u8> = texels.iter().flat_map(|x| x.to_le_bytes()).collect();
-    let image = Image::create_from_data(width as i32, height as i32, false, Format::RGBAF, &PackedByteArray::from(bytes.as_slice()))?;
+    let image = Image::create_from_data(
+        width as i32,
+        height as i32,
+        false,
+        Format::RGBAF,
+        &PackedByteArray::from(bytes.as_slice()),
+    )?;
     match texture {
         Some(texture) if texture.get_height() == height as i32 => {
             texture.update(&image);
@@ -536,14 +548,22 @@ impl SubPatches {
     /// isn't kept: level 0 from the faces). Every level between the coarsest and the finest wanted has a rung, each as
     /// wide as the next finer one's cut needs too. The levels whose rungs are ready after.
     fn keep_rungs(
-        &mut self, of: &levels::Map, here: &Here, below: &Below, kept: &Levels, today: &Today, needs: &BTreeMap<i64, f64>, foot: V3,
+        &mut self,
+        of: &levels::Map,
+        here: &Here,
+        below: &Below,
+        kept: &Levels,
+        today: &Today,
+        needs: &BTreeMap<i64, f64>,
+        foot: V3,
     ) -> Result<BTreeSet<i64>, Stop> {
         let mut ready = BTreeSet::new();
         let (Some(&lo), Some(&hi)) = (needs.keys().next(), needs.keys().next_back()) else { return Ok(ready) };
         let rule = of.rule;
         // What a level's cut needs of the one above, past its own window: its children's reach out of their parents
         let within = In { text: here.text, levels: here.levels, rho: here.world.rho };
-        let units: BTreeMap<i64, f64> = (lo - 1..=hi).map(|d| (d, self.unit(rule, here.world.rho, here.levels, d))).collect();
+        let units: BTreeMap<i64, f64> =
+            (lo - 1..=hi).map(|d| (d, self.unit(rule, here.world.rho, here.levels, d))).collect();
         let past = |d: i64| (levels::PAD_STRETCH * rule.pad + rule.child_reach) * units[&(d - 1)];
         let mut window: BTreeMap<i64, f64> = BTreeMap::new();
         let mut finer = 0.0f64;
@@ -563,7 +583,10 @@ impl SubPatches {
             let holds = self
                 .rungs
                 .get(&d)
-                .and_then(|k| placed_in(today, &k.world, k.levels).map(|(offset, scale)| k.rung.level.covers(offset, scale, foot, w)))
+                .and_then(|k| {
+                    placed_in(today, &k.world, k.levels)
+                        .map(|(offset, scale)| k.rung.level.covers(offset, scale, foot, w))
+                })
                 .unwrap_or(false);
             if holds {
                 ready.insert(d);
@@ -648,7 +671,14 @@ impl SubPatches {
     /// same tiles (PlacedChildren, rebased into today's world), else made now; kept for the next cut either way
     #[allow(clippy::too_many_arguments)]
     fn cut_from_placed(
-        &mut self, of: &levels::Map, here: &Here, today: &Today, parent: &Arc<Kept>, d: i64, window: f64, foot: V3,
+        &mut self,
+        of: &levels::Map,
+        here: &Here,
+        today: &Today,
+        parent: &Arc<Kept>,
+        d: i64,
+        window: f64,
+        foot: V3,
     ) -> Result<Rung, Stop> {
         // (the parent tiles the children were kept for: these themselves, a copy of them or they moved into today's
         // world, or as many tiles that are the same by what they are in exact numbers, a rung cut again from the same
@@ -658,10 +688,13 @@ impl SubPatches {
         // 2026)
         let held = self.placed_children.entry(d).or_default();
         let same = held.front().is_some_and(|kept| {
-            kept.children.same_parent(parent) || (kept.children.parents() == parent.tiles.len() && kept.children.parent_identity(of.rule) == parent.identity(of.rule))
+            kept.children.same_parent(parent)
+                || (kept.children.parents() == parent.tiles.len()
+                    && kept.children.parent_identity(of.rule) == parent.identity(of.rule))
         });
         let kept = if same { held.pop_front() } else { None };
-        let children = match kept.and_then(|kept| placed_in(today, &kept.world, kept.levels).map(|moved| (kept, moved))) {
+        let children = match kept.and_then(|kept| placed_in(today, &kept.world, kept.levels).map(|moved| (kept, moved)))
+        {
             Some((kept, _)) if Arc::ptr_eq(&kept.world, today.world) => {
                 self.rung_reused += 1;
                 kept.children
@@ -674,8 +707,15 @@ impl SubPatches {
             None => {
                 // (the rung above's children, if they cut the parent: its tiles' rings carried down from theirs; else
                 // the same tiles' from the sets held at this level)
-                let above = self.placed_children.get(&(d - 1)).and_then(VecDeque::front).and_then(|held| held.in_today(today));
-                let before: Vec<_> = self.placed_children.get(&d).into_iter().flatten().filter_map(|held| held.in_today(today)).collect();
+                let above =
+                    self.placed_children.get(&(d - 1)).and_then(VecDeque::front).and_then(|held| held.in_today(today));
+                let before: Vec<_> = self
+                    .placed_children
+                    .get(&d)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|held| held.in_today(today))
+                    .collect();
                 sub_ground::Children::of(of, here, parent, above, &before)?
             }
         };
@@ -702,11 +742,17 @@ impl SubPatches {
         if !outlined {
             map.rule_floor.as_ref()?.drawing.cores()?;
         }
-        let other = self.meshes.keys().filter(|k| (k.0, k.1, k.2) == (kind, mirror, outlined)).min_by_key(|k| (k.3.abs_diff(split), k.3 < split)).copied();
+        let other = self
+            .meshes
+            .keys()
+            .filter(|k| (k.0, k.1, k.2) == (kind, mirror, outlined))
+            .min_by_key(|k| (k.3.abs_diff(split), k.3 < split))
+            .copied();
         if let Some(other) = other {
             let owned = Arc::clone(map);
-            if self.meshes.ask(lane, key, move || super_mesh(&owned, kind, mirror, outlined, split).unwrap_or(MeshData { surfaces: Vec::new() }))
-                && let Some((mesh, triangles)) = self.meshes.get(&other)
+            if self.meshes.ask(lane, key, move || {
+                super_mesh(&owned, kind, mirror, outlined, split).unwrap_or(MeshData { surfaces: Vec::new() })
+            }) && let Some((mesh, triangles)) = self.meshes.get(&other)
             {
                 return Some((mesh, triangles, other));
             }
@@ -723,8 +769,21 @@ impl SubPatches {
     /// `outlines`: how far from the drone a level's tiles are outlined (map units; None: nowhere).
     #[allow(clippy::too_many_arguments)]
     pub fn tick(
-        &mut self, map: &Map, of: &levels::Map, here: &Here, below: &Below, kept: &Levels, today: &Today, wanted: &[(i64, f64, bool)], foot: V3,
-        sight: f64, height: f64, near: f64, full: f64, outlines: &dyn Fn(i64) -> Option<f64>, built: &dyn Fn(i64) -> bool,
+        &mut self,
+        map: &Map,
+        of: &levels::Map,
+        here: &Here,
+        below: &Below,
+        kept: &Levels,
+        today: &Today,
+        wanted: &[(i64, f64, bool)],
+        foot: V3,
+        sight: f64,
+        height: f64,
+        near: f64,
+        full: f64,
+        outlines: &dyn Fn(i64) -> Option<f64>,
+        built: &dyn Fn(i64) -> bool,
     ) -> Result<Drawn, Stop> {
         // (what a bar may stray from the surface, of its distance: the map's)
         let flatness = map.constants.measures[0];
@@ -740,8 +799,13 @@ impl SubPatches {
         let grown = rule.loop_factor.powi(j as i32);
         let tile = rule.radii.iter().copied().fold(0.0, f64::max);
         let (lo, hi) = wanted.iter().fold((i64::MAX, i64::MIN), |(lo, hi), w| (lo.min(w.0), hi.max(w.0)));
-        let units: BTreeMap<i64, f64> = if lo <= hi { (lo - j..=hi).map(|d| (d, self.unit(rule, here.world.rho, here.levels, d))).collect() } else { BTreeMap::new() };
-        let unit = |d: i64| units.get(&d).copied().unwrap_or_else(|| here.world.rho * rule.shrink_float(d, here.levels));
+        let units: BTreeMap<i64, f64> = if lo <= hi {
+            (lo - j..=hi).map(|d| (d, self.unit(rule, here.world.rho, here.levels, d))).collect()
+        } else {
+            BTreeMap::new()
+        };
+        let unit =
+            |d: i64| units.get(&d).copied().unwrap_or_else(|| here.world.rho * rule.shrink_float(d, here.levels));
         // Each level's way and what it needs: supertiles from the rung j levels up out to its radius, or its bars
         // cut near the foot from its own rung, out to its box's corner
         let mut ways: Vec<(i64, f64, bool, f64)> = Vec::new();
@@ -755,7 +819,14 @@ impl SubPatches {
             let Some(kept_rung) = self.rungs.get(&r) else { return 1.0 };
             let Some((_, scale)) = placed_in(today, &kept_rung.world, kept_rung.levels) else { return 1.0 };
             let own = unit(r);
-            kept_rung.rung.faces.iter().map(|face| own / (scale * narrowest(&face.frame))).filter(|x| x.is_finite()).fold(1.0, f64::max).min(STRETCH_MOST)
+            kept_rung
+                .rung
+                .faces
+                .iter()
+                .map(|face| own / (scale * narrowest(&face.frame)))
+                .filter(|x| x.is_finite())
+                .fold(1.0, f64::max)
+                .min(STRETCH_MOST)
         };
         for &(d, _shown, _coarse) in wanted {
             let u = unit(d);
@@ -765,7 +836,11 @@ impl SubPatches {
             let across = sight / u;
             // (a level cut near last frame drawn as supertiles again only past PATCH_BACK times the least, as a cells
             // map's patches: hovering where it's handed over, it went back and forth)
-            let least = if self.near.keys().any(|&(level, _)| level == d) { crate::patches::PATCH_BACK * SUPER_LEAST } else { SUPER_LEAST };
+            let least = if self.near.keys().any(|&(level, _)| level == d) {
+                crate::patches::PATCH_BACK * SUPER_LEAST
+            } else {
+                SUPER_LEAST
+            };
             if across >= least * tile && d >= j {
                 let radius = (across * stretch(d - j) + tile).min(full);
                 ways.push((d, radius, true, u));
@@ -834,7 +909,11 @@ impl SubPatches {
                 // How much room the level has to its faces' sides (where tiles are cut to faces)
                 let room = |face: &RungFace| -> f64 {
                     let at = sub_ground::from_root(face, there);
-                    face.sides.iter().flatten().map(|&(a, c)| (c - (a[0] * at[0] + a[1] * at[1])) * grown).fold(f64::INFINITY, f64::min)
+                    face.sides
+                        .iter()
+                        .flatten()
+                        .map(|&(a, c)| (c - (a[0] * at[0] + a[1] * at[1])) * grown)
+                        .fold(f64::INFINITY, f64::min)
                 };
                 // (a face whose sides come in is cut at them as it's drawn: place())
                 let tight = kept_rung.rung.faces.iter().map(room).fold(f64::INFINITY, f64::min);
@@ -846,7 +925,13 @@ impl SubPatches {
                     (at[0] - on[0]).hypot(at[1] - on[1]) * grown <= tile
                 };
                 let widest = floor.drawing.widest() / grown;
-                let sag = kept_rung.rung.faces.iter().filter(by_foot).map(|face| scale * face.piece_sag() * widest * widest).fold(0.0, f64::max);
+                let sag = kept_rung
+                    .rung
+                    .faces
+                    .iter()
+                    .filter(by_foot)
+                    .map(|face| scale * face.piece_sag() * widest * widest)
+                    .fold(0.0, f64::max);
                 let sag_allowed = PIECE_SAG * crate::PLAIN_BEHIND * near;
                 // ... and its model the surface out to its radius: no further from it than the patches allow a cells
                 // map's (a share of what a bar may stray, of that distance)
@@ -857,7 +942,8 @@ impl SubPatches {
                 let held = if self.rows.keys().any(|&(level, _)| level == d) { HOLD } else { 1.0 };
                 if stray > held * allowed || sag > held * sag_allowed {
                     if out.why.is_empty() {
-                        out.why = format!(" ({d}: bent {stray:.2e} of {allowed:.2e}, sags {sag:.2e} of {sag_allowed:.2e})");
+                        out.why =
+                            format!(" ({d}: bent {stray:.2e} of {allowed:.2e}, sags {sag:.2e} of {sag_allowed:.2e})");
                     }
                     continue;
                 }
@@ -902,8 +988,20 @@ impl SubPatches {
                         // (STRETCH_MOST), that sight and a quarter: cut again, it would reach no further)
                         let cover = (s * cut.reach).max(NEAR_REACH * s * cut.sight);
                         inside = apart < cover;
-                        let (reach, fine, strays) = ((apart + sight) / cover > 1.0, (s * cut.fine).max(apart) / (NEAR_COARSE * near) > 1.0, s * cut.stray > HOLD * allowed);
-                        why = if reach { 1 } else if fine { 2 } else if strays { 3 } else { 0 };
+                        let (reach, fine, strays) = (
+                            (apart + sight) / cover > 1.0,
+                            (s * cut.fine).max(apart) / (NEAR_COARSE * near) > 1.0,
+                            s * cut.stray > HOLD * allowed,
+                        );
+                        why = if reach {
+                            1
+                        } else if fine {
+                            2
+                        } else if strays {
+                            3
+                        } else {
+                            0
+                        };
                         (!(reach || fine || strays)).then_some(s * cut.stray)
                     })
                 });
@@ -942,16 +1040,25 @@ impl SubPatches {
                 let began = std::time::Instant::now();
                 // (each corner on the surface as it is at the foot to its second order, from the foot's place there,
                 // its normal the surface's at it: sub_ground::local())
-                let model = sub_ground::local(of, &kept_rung.rung.level, face, at, (face.face == over).then_some(there))?;
+                let model =
+                    sub_ground::local(of, &kept_rung.rung.level, face, at, (face.face == over).then_some(there))?;
                 // (the box the sight and a quarter by this cut's own model, the surface at the foot: the stretch
                 // above is the rung's faces' fitted frames', and where the surface at the foot is narrower the box
                 // fell short of the sight as it was cut: it served no frame and was cut again every one, 18,000 cuts
                 // a second climbing the smooth Penrose monkey, the ground 55 ms of the headset's frame, the user's
                 // flight of 14 December 2026. Its stray against what a box that wide may stray by, in this level's
                 // terms)
-                let own_radius = radius.max(NEAR_REACH * sight / narrowest(&model.frame)).min(STRETCH_MOST * NEAR_REACH * sight / u);
+                let own_radius =
+                    radius.max(NEAR_REACH * sight / narrowest(&model.frame)).min(STRETCH_MOST * NEAR_REACH * sight / u);
                 let own_allowed = crate::PATCH_FLAT * flatness * (own_radius * std::f64::consts::SQRT_2 * u).max(near);
-                let own = sub_ground::local_stray(of, &kept_rung.rung.level, &model, at, own_radius * std::f64::consts::SQRT_2)? * allowed / own_allowed;
+                let own = sub_ground::local_stray(
+                    of,
+                    &kept_rung.rung.level,
+                    &model,
+                    at,
+                    own_radius * std::f64::consts::SQRT_2,
+                )? * allowed
+                    / own_allowed;
                 stray = stray.max(scale * own);
                 self.near_cuts.1 += began.elapsed().as_secs_f64();
                 fresh.push((f, model, at, own, own_radius));
@@ -987,7 +1094,18 @@ impl SubPatches {
                 let fine_units = NEAR_FINE * near / (1u32 << d.rem_euclid(4)) as f64;
                 // (outlined where the drone is within its outlines' reach of a tile, as the supertiles and a build)
                 let reach = outlines(d).map_or(-1.0, |w| w / u);
-                let found = sub_ground::near(rule, &kept_rung.rung, face, floor.drawing.outlined(), floor.drawing.cores(), reach, height / u, at, radius, fine_units / u);
+                let found = sub_ground::near(
+                    rule,
+                    &kept_rung.rung,
+                    face,
+                    floor.drawing.outlined(),
+                    floor.drawing.cores(),
+                    reach,
+                    height / u,
+                    at,
+                    radius,
+                    fine_units / u,
+                );
                 let Some(found) = found else {
                     if let Some(mut node) = self.near.remove(&key).and_then(|cut| cut.node) {
                         node.queue_free();
@@ -1006,7 +1124,11 @@ impl SubPatches {
                         let point = model.surface_at(on);
                         corners.push([0, 1, 2].map(|a| (point[a] - base[a]) as f32));
                         let [tx, ty] = model.tangents_at(on);
-                        let n = [tx[1] * ty[2] - tx[2] * ty[1], tx[2] * ty[0] - tx[0] * ty[2], tx[0] * ty[1] - tx[1] * ty[0]];
+                        let n = [
+                            tx[1] * ty[2] - tx[2] * ty[1],
+                            tx[2] * ty[0] - tx[0] * ty[2],
+                            tx[0] * ty[1] - tx[1] * ty[0],
+                        ];
                         normals.push(Vector3::new(n[0] as f32, n[1] as f32, n[2] as f32).normalized());
                     }
                     c += size;
@@ -1078,8 +1200,17 @@ impl SubPatches {
     /// cut's node placed (`material` makes one: the built levels' material); the rest let go.
     #[allow(clippy::too_many_arguments)]
     pub fn place(
-        &mut self, parent: &mut Node3D, map: &Arc<Map>, lane: Option<&Lane>, today: &Today, camera: V3, foot: V3, height: f64, near: f64,
-        placed: &[Placed], material: &dyn Fn() -> Gd<ShaderMaterial>,
+        &mut self,
+        parent: &mut Node3D,
+        map: &Arc<Map>,
+        lane: Option<&Lane>,
+        today: &Today,
+        camera: V3,
+        foot: V3,
+        height: f64,
+        near: f64,
+        placed: &[Placed],
+        material: &dyn Fn() -> Gd<ShaderMaterial>,
     ) {
         self.triangles = 0;
         self.placed_last.clear();
@@ -1152,7 +1283,12 @@ impl SubPatches {
                     };
                     let foot_at = sub_ground::from_root(face, there);
                     // (cut at its sides if one comes within the level's radius and a tile of the foot: level units)
-                    let room = face.sides.iter().flatten().map(|&(a, c)| (c - (a[0] * foot_at[0] + a[1] * foot_at[1])) * grown).fold(f64::INFINITY, f64::min);
+                    let room = face
+                        .sides
+                        .iter()
+                        .flatten()
+                        .map(|&(a, c)| (c - (a[0] * foot_at[0] + a[1] * foot_at[1])) * grown)
+                        .fold(f64::INFINITY, f64::min);
                     let clipped = room < radius + tile;
                     // How far from the foot its bars are drawn, and outlined from the camera, the level's units
                     // (out to its radius from the foot; outlined where the drone is within its outlines' reach, the
@@ -1167,7 +1303,10 @@ impl SubPatches {
                             self.row_count += 1;
                             self.row_count - 1
                         });
-                        self.rows.insert(key, Row { index, filled: None, blocks: BTreeMap::new(), used: false, far: f32::INFINITY });
+                        self.rows.insert(
+                            key,
+                            Row { index, filled: None, blocks: BTreeMap::new(), used: false, far: f32::INFINITY },
+                        );
                     }
                     let row = self.rows.get_mut(&key).expect("just made");
                     row.used = true;
@@ -1177,9 +1316,16 @@ impl SubPatches {
                     // all outlined or none; where its instances are from moved only with the foot or the radius, so
                     // the same tiles are the same floats, and aren't sent)
                     let (refill, from) = match row.filled {
-                        Some(was) if was.number == number && was.split == split && was.clipped == clipped && was.outline.is_some() == outline.is_some() => {
+                        Some(was)
+                            if was.number == number
+                                && was.split == split
+                                && was.clipped == clipped
+                                && was.outline.is_some() == outline.is_some() =>
+                        {
                             let moved = (foot_at[0] - was.from[0]).hypot(foot_at[1] - was.from[1]) * grown;
-                            let anew = moved > REFILL * was.window || moved + window > (1.0 + REFILL) * was.window || 2.0 * window < was.window;
+                            let anew = moved > REFILL * was.window
+                                || moved + window > (1.0 + REFILL) * was.window
+                                || 2.0 * window < was.window;
                             let crossed = q.is_some_and(|q| !(was.band.0 < q && q <= was.band.1));
                             (anew || crossed, if anew { foot_at } else { was.from })
                         }
@@ -1190,15 +1336,19 @@ impl SubPatches {
                         // round the foot, and as far as the foot may go before they're written again; those the drone
                         // is within the outlines' reach of outlined, the rest the cores alone (each supertile one or the
                         // other; the outlined bars alone on a map with no cores); each turned as it is
-                        let written = if from == foot_at { window } else { row.filled.map_or(window, |was| was.window) };
-                        let reach = (1.0 + REFILL) * written + (foot_at[0] - from[0]).hypot(foot_at[1] - from[1]) * grown;
+                        let written =
+                            if from == foot_at { window } else { row.filled.map_or(window, |was| was.window) };
+                        let reach =
+                            (1.0 + REFILL) * written + (foot_at[0] - from[0]).hypot(foot_at[1] - from[1]) * grown;
                         let mut band = (f64::NEG_INFINITY, f64::INFINITY);
                         let mut blocks: BTreeMap<BatchKey, Vec<f32>> = BTreeMap::new();
                         let index = row.index as f32;
                         for &t in &face.rows {
                             let (kind, mirror) = (tiles.kind[t] as usize, tiles.mirror[t]);
                             let m = sub_ground::tile_middle(rule, kind, tiles.rot[t] as u8, mirror);
-                            let apart = ((rel[t][0] + m[0] - foot_at[0]).hypot(rel[t][1] + m[1] - foot_at[1]) - rule.radii[kind]) * grown;
+                            let apart = ((rel[t][0] + m[0] - foot_at[0]).hypot(rel[t][1] + m[1] - foot_at[1])
+                                - rule.radii[kind])
+                                * grown;
                             if apart > reach {
                                 continue;
                             }
@@ -1219,12 +1369,12 @@ impl SubPatches {
                             // (its place on the face from where its row is from, its turn and its row: the shader puts
                             // its corners on the face)
                             let turn = rule.orient[tiles.rot[t] as usize][0];
-                            let (x, y) = ((grown * (rel[t][0] - from[0])) as f32, (grown * (rel[t][1] - from[1])) as f32);
+                            let (x, y) =
+                                ((grown * (rel[t][0] - from[0])) as f32, (grown * (rel[t][1] - from[1])) as f32);
                             let angle = turn[1][0].atan2(turn[0][0]) as f32;
-                            blocks
-                                .entry((d, kind, mirror, near || !cores, split, clipped))
-                                .or_default()
-                                .extend([1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, x, y, angle, index]);
+                            blocks.entry((d, kind, mirror, near || !cores, split, clipped)).or_default().extend([
+                                1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, x, y, angle, index,
+                            ]);
                         }
                         for key in row.blocks.keys().chain(blocks.keys()) {
                             if row.blocks.get(key) != blocks.get(key) {
@@ -1243,15 +1393,23 @@ impl SubPatches {
                     // (counted when it isn't: a face a frame, so the list made only then)
                     let values = || at.iter().chain(bent.iter().flatten()).copied();
                     let shown = values().all(crate::drawn_within) || crate::placeable(&values().collect::<Vec<f32>>());
-                    row.far = if shown { (at[0] * at[0] + at[1] * at[1] + at[2] * at[2]).sqrt() } else { f32::INFINITY };
+                    row.far =
+                        if shown { (at[0] * at[0] + at[1] * at[1] + at[2] * at[2]).sqrt() } else { f32::INFINITY };
                     let sides: Vec<[f32; 3]> = if clipped {
-                        face.sides.iter().flatten().take(4).map(|&(a, c)| [a[0] as f32, a[1] as f32, (c * grown) as f32]).collect()
+                        face.sides
+                            .iter()
+                            .flatten()
+                            .take(4)
+                            .map(|&(a, c)| [a[0] as f32, a[1] as f32, (c * grown) as f32])
+                            .collect()
                     } else {
                         Vec::new()
                     };
                     let from_root = [(grown * was.from[0]) as f32, (grown * was.from[1]) as f32];
                     let mut t = [0.0f32; 4 * ROW_TEXELS];
-                    let mut put = |texel: usize, xyz: [f32; 3], w: f32| t[4 * texel..4 * texel + 4].copy_from_slice(&[xyz[0], xyz[1], xyz[2], w]);
+                    let mut put = |texel: usize, xyz: [f32; 3], w: f32| {
+                        t[4 * texel..4 * texel + 4].copy_from_slice(&[xyz[0], xyz[1], xyz[2], w])
+                    };
                     put(0, at, 0.0);
                     put(1, bent[0], if shown { sides.len() as f32 } else { -1.0 });
                     put(2, bent[1], from_root[0]);
@@ -1303,8 +1461,13 @@ impl SubPatches {
         for key in dirty {
             let Some(supers) = self.materials.get(&(key.0, key.5)).cloned() else { continue };
             let Some((mesh, triangles, given)) = self.mesh(map, lane, (key.1, key.2, key.3, key.4)) else { continue };
-            let buffer: Vec<f32> =
-                self.rows.range((key.0, i64::MIN)..=(key.0, i64::MAX)).filter_map(|(_, row)| row.blocks.get(&key)).flatten().copied().collect();
+            let buffer: Vec<f32> = self
+                .rows
+                .range((key.0, i64::MIN)..=(key.0, i64::MAX))
+                .filter_map(|(_, row)| row.blocks.get(&key))
+                .flatten()
+                .copied()
+                .collect();
             let batch = self.batches.entry(key).or_insert_with(|| {
                 let mut multimesh = MultiMesh::new_gd();
                 multimesh.set_transform_format(TransformFormat::TRANSFORM_3D);
@@ -1398,7 +1561,8 @@ impl SubPatches {
                 _ => [0.0; 3],
             };
             let held = if held.iter().all(|x| x.is_finite()) { held } else { [0.0; 3] };
-            let at = placed.map(|(o, s)| ([0, 1, 2].map(|a| (o[a] + s * cut.foot[a] - held[a] - camera[a]) as f32), s as f32));
+            let at = placed
+                .map(|(o, s)| ([0, 1, 2].map(|a| (o[a] + s * cut.foot[a] - held[a] - camera[a]) as f32), s as f32));
             match at.filter(|(at, s)| crate::placeable(&[at[0], at[1], at[2], *s])) {
                 Some((at, s)) => {
                     node.set_position(Vector3::new(at[0], at[1], at[2]));
@@ -1418,7 +1582,8 @@ impl SubPatches {
             }
             cut.used
         });
-        (self.placing, self.meshing, self.meshed) = (began.elapsed().as_secs_f64(), self.meshes.spent, self.meshes.at_once);
+        (self.placing, self.meshing, self.meshed) =
+            (began.elapsed().as_secs_f64(), self.meshes.spent, self.meshes.at_once);
     }
 
     /// Each level drawn last (the stats line's with --sub-debug): a supertile level's instances on each face and its
@@ -1427,11 +1592,25 @@ impl SubPatches {
         let supers: Vec<String> = self
             .rows
             .iter()
-            .map(|((d, f), row)| format!("{d}/{f}:{}@{:.2e}", row.blocks.values().map(|b| b.len() / INSTANCE).sum::<usize>(), row.far))
+            .map(|((d, f), row)| {
+                format!("{d}/{f}:{}@{:.2e}", row.blocks.values().map(|b| b.len() / INSTANCE).sum::<usize>(), row.far)
+            })
             .collect();
-        let near: Vec<String> = self.near.iter().map(|((d, f), cut)| format!("{d}/{f}:{}{}", cut.triangles, if cut.cover { "C" } else { "" })).collect();
+        let near: Vec<String> = self
+            .near
+            .iter()
+            .map(|((d, f), cut)| format!("{d}/{f}:{}{}", cut.triangles, if cut.cover { "C" } else { "" }))
+            .collect();
         let levels: Vec<String> = self.placed_last.iter().map(|(d, (o, sh))| format!("{d}:o{o:.2}s{sh:.2}")).collect();
-        format!(" [sight {:.4e} height {:.4e} ratio {:.4} | supers {} | near {} | levels {}]", self.sight_last.0, self.sight_last.1, self.sight_last.0 / self.sight_last.1, supers.join(" "), near.join(" "), levels.join(" "))
+        format!(
+            " [sight {:.4e} height {:.4e} ratio {:.4} | supers {} | near {} | levels {}]",
+            self.sight_last.0,
+            self.sight_last.1,
+            self.sight_last.0 / self.sight_last.1,
+            supers.join(" "),
+            near.join(" "),
+            levels.join(" ")
+        )
     }
 
     /// Each level drawn: its number, draw order and size (tests/floor_order.gd, as patches.rs's): a supertile level's face as

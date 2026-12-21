@@ -2,7 +2,6 @@
 //! flown by the controller's raw axes (drone). Godot's host and Blender's add-on (through the Python binding) both fly
 //! by it, so a feature is written once (TODO.md, "Blender on the Rust engine").
 
-
 pub mod drone;
 pub mod scene;
 

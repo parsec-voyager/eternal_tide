@@ -43,7 +43,13 @@ impl Warmer {
             .spawn(move || {
                 // The whole map's asking under way: the map, its world, the faces still to ask (the last first), when
                 // it began
-                let mut whole: Option<(std::sync::Arc<Map>, std::sync::Arc<World>, Vec<usize>, std::time::Instant, String)> = None;
+                let mut whole: Option<(
+                    std::sync::Arc<Map>,
+                    std::sync::Arc<World>,
+                    Vec<usize>,
+                    std::time::Instant,
+                    String,
+                )> = None;
                 loop {
                     // (an ask waited for only with nothing of the whole map left to do)
                     let mut job = if whole.is_some() {
@@ -66,12 +72,16 @@ impl Warmer {
                         job = Some(newer);
                     }
                     match job {
-                        Some(WarmJob::Whole { map, world, from, host }) => whole = Some(Self::faces(map, world, from, host)),
+                        Some(WarmJob::Whole { map, world, from, host }) => {
+                            whole = Some(Self::faces(map, world, from, host))
+                        }
                         Some(WarmJob::Ahead { map, world, points, start }) => {
                             let chart = map.chart();
                             let mut start = start;
                             for p in &points {
-                                let found = map.asked_apart(|| below(&map.mesh, &chart, &map.search, &world, *p, Some(start.clone())));
+                                let found = map.asked_apart(|| {
+                                    below(&map.mesh, &chart, &map.search, &world, *p, Some(start.clone()))
+                                });
                                 // (each from the one before: along the flight)
                                 if let Ok(found) = found {
                                     start = (found.face, found.base.0.clone(), found.base.1.clone());
@@ -86,15 +96,28 @@ impl Warmer {
                             Some(f) => {
                                 let chart = map.chart();
                                 let third = world.n.clone() / IBig::from(3);
-                                let asked = map.asked_apart(|| world.offset(&chart, f, &third, &third)).and_then(|offset| {
-                                    let p = offset.map(|x| x * world.rho);
-                                    map.asked_apart(|| below(&map.mesh, &chart, &map.search, world, p, Some((f, third.clone(), third.clone()))))
-                                });
+                                let asked =
+                                    map.asked_apart(|| world.offset(&chart, f, &third, &third)).and_then(|offset| {
+                                        let p = offset.map(|x| x * world.rho);
+                                        map.asked_apart(|| {
+                                            below(
+                                                &map.mesh,
+                                                &chart,
+                                                &map.search,
+                                                world,
+                                                p,
+                                                Some((f, third.clone(), third.clone())),
+                                            )
+                                        })
+                                    });
                                 // (a face the chart leaves to the host, by a border: nothing to make ahead)
                                 let _ = asked;
                             }
                             None => {
-                                godot_print!("{host}: the chart asked about every face ahead of the drone in {:.1} s", began.elapsed().as_secs_f64());
+                                godot_print!(
+                                    "{host}: the chart asked about every face ahead of the drone in {:.1} s",
+                                    began.elapsed().as_secs_f64()
+                                );
                                 whole = None;
                             }
                         }

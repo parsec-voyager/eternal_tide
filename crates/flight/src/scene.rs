@@ -275,7 +275,10 @@ pub fn apply_config(scene: &mut Value, config: &Value) {
         // (a value of another kind than the setting's, a number as text, is left out, as the add-on's own setting
         // of it fails and goes on: taken in, the flight couldn't be made of the settings and the drone stood still
         // for the rest of the map, the panel refusing a number for it from then on)
-        if settings.get(prop).is_some_and(|old| !old.is_null() && std::mem::discriminant(old) != std::mem::discriminant(&value)) {
+        if settings
+            .get(prop)
+            .is_some_and(|old| !old.is_null() && std::mem::discriminant(old) != std::mem::discriminant(&value))
+        {
             continue;
         }
         settings.insert(prop.into(), value);
@@ -654,11 +657,17 @@ pub fn flight_of(scene: &Value, rig: &Value, frame: &Configs) -> Result<Flight, 
             pivot,
         },
         unit_log2: if unit > 0.0 { unit.log2() } else { 0.0 },
-        readouts: [("Altitude", "altitude"), ("Speed", "speed"), ("Scale", "scale"), ("Scale Speed", "scale_speed"), ("Date and Time", "date_time")]
-            .iter()
-            .filter(|(_, k)| flag(hud, k))
-            .map(|(name, _)| name.to_string())
-            .collect(),
+        readouts: [
+            ("Altitude", "altitude"),
+            ("Speed", "speed"),
+            ("Scale", "scale"),
+            ("Scale Speed", "scale_speed"),
+            ("Date and Time", "date_time"),
+        ]
+        .iter()
+        .filter(|(_, k)| flag(hud, k))
+        .map(|(name, _)| name.to_string())
+        .collect(),
     };
     let quat = |k: &str| -> Option<Quat> { rig.get(k).and_then(quaternion_of) };
     Ok(Flight {
@@ -712,4 +721,3 @@ fn quaternion_of(value: &Value) -> Option<Quat> {
     let q: Vec<f64> = value.as_array()?.iter().filter_map(|x| x.as_f64()).collect();
     q.try_into().ok()
 }
-

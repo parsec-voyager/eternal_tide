@@ -26,7 +26,9 @@ fn ticks_near_a_corner_past_corner_bits() {
             for (u, v) in [(1e-3f64, 1e-3f64), (2e-4, 5e-4), (3e-3, 1e-3)] {
                 let n = IBig::from(488) * IBig::from(2).pow(levels);
                 // (a whole number of cells: u of the face's 488 * 2^levels)
-                let cells = |x: f64| IBig::from((x * 488.0 * 1e6).round() as i64) * IBig::from(2).pow(levels) / IBig::from(1_000_000);
+                let cells = |x: f64| {
+                    IBig::from((x * 488.0 * 1e6).round() as i64) * IBig::from(2).pow(levels) / IBig::from(1_000_000)
+                };
                 let (ui, vi) = (cells(u), cells(v));
                 let world = World::new(n.clone(), map.rho, face, ui.clone(), vi.clone());
                 let Ok(normal) = map.asked(|| chart.normal(face, u, v)) else { continue };
@@ -73,7 +75,8 @@ fn many_places_near_a_corner_past_corner_bits() {
     let mut map = sub_map::sub_map("darb_torus_smooth");
     map.smooth.as_mut().unwrap().chart.vertex_fix = true;
     let chart = map.chart();
-    let places: [(f64, f64); 6] = [(1e-3, 1e-3), (5e-3, 0.0), (0.0, 4e-3), (1e-6, 1e-6), (0.995, 0.002), (0.004, 0.004)];
+    let places: [(f64, f64); 6] =
+        [(1e-3, 1e-3), (5e-3, 0.0), (0.0, 4e-3), (1e-6, 1e-6), (0.995, 0.002), (0.004, 0.004)];
     let (mut tried, mut off) = (0, Vec::new());
     for levels in [24usize, 30, 40, 50, 60, 100] {
         let n = IBig::from(488) * IBig::from(2).pow(levels);
@@ -82,7 +85,9 @@ fn many_places_near_a_corner_past_corner_bits() {
                 if map.mesh.sides(face) == 3 && u + v > 1.0 {
                     continue;
                 }
-                let cells = |x: f64| IBig::from((x * 488.0 * 1e6).round() as i64) * IBig::from(2).pow(levels) / IBig::from(1_000_000);
+                let cells = |x: f64| {
+                    IBig::from((x * 488.0 * 1e6).round() as i64) * IBig::from(2).pow(levels) / IBig::from(1_000_000)
+                };
                 let (ui, vi) = (cells(u), cells(v));
                 let world = World::new(n.clone(), map.rho, face, ui.clone(), vi.clone());
                 let Ok(normal) = map.asked(|| chart.normal(face, u, v)) else { continue };
@@ -92,9 +97,13 @@ fn many_places_near_a_corner_past_corner_bits() {
                 }
                 let camera = [3.0 * normal[0] / length, 3.0 * normal[1] / length, 3.0 * normal[2] / length];
                 tried += 1;
-                match map.asked(|| below(&map.mesh, &chart, &map.search, &world, camera, Some((face, ui.clone(), vi.clone())))) {
+                match map.asked(|| {
+                    below(&map.mesh, &chart, &map.search, &world, camera, Some((face, ui.clone(), vi.clone())))
+                }) {
                     Ok(w) if (w.height.abs() * map.rho - 3.0).abs() <= 0.01 => {}
-                    Ok(w) => off.push(format!("depth {levels} face {face} at ({u}, {v}): {}", w.height.abs() * map.rho)),
+                    Ok(w) => {
+                        off.push(format!("depth {levels} face {face} at ({u}, {v}): {}", w.height.abs() * map.rho))
+                    }
                     Err(e) => off.push(format!("depth {levels} face {face} at ({u}, {v}): {e:?}")),
                 }
             }
@@ -125,7 +134,10 @@ fn flown(map: &sub_map::SubMap, face: usize, levels: usize, path: &[(i64, i64)])
             Ok(b) => {
                 let h = b.height.abs() * map.rho;
                 if (h - 3.0).abs() > 0.01 {
-                    off.push(format!("face {face} depth {levels} tick {tick} at ({i}, {j}) cells: {h} (face {})", b.face));
+                    off.push(format!(
+                        "face {face} depth {levels} tick {tick} at ({i}, {j}) cells: {h} (face {})",
+                        b.face
+                    ));
                 }
                 start = Some((b.face, b.base.0.clone(), b.base.1.clone()));
             }
@@ -165,8 +177,10 @@ fn a_fast_pass_into_a_corners_surroundings() {
     for face in [1363usize, 1131, 594, 1648] {
         for levels in [24usize, 30, 40, 60] {
             let size = 488.0 * 2f64.powi(levels as i32);
-            let path: Vec<(i64, i64)> =
-                (0..40).map(|k| 2e-2 - (2e-2 - 1e-4) * k as f64 / 39.0).map(|u| ((u * size) as i64, (0.3 * u * size) as i64)).collect();
+            let path: Vec<(i64, i64)> = (0..40)
+                .map(|k| 2e-2 - (2e-2 - 1e-4) * k as f64 / 39.0)
+                .map(|u| ((u * size) as i64, (0.3 * u * size) as i64))
+                .collect();
             off.extend(flown(&map, face, levels, &path));
         }
     }
@@ -185,7 +199,8 @@ fn norm(a: [f64; 3]) -> f64 {
 fn at_distance(map: &sub_map::SubMap, world: &World, g: usize, n: &IBig, away: f64) -> (IBig, IBig) {
     let chart = map.chart();
     let point = |x: f64| -> (IBig, IBig) {
-        let cells = IBig::from(2).pow(x.floor() as usize) * IBig::from((2f64.powf(x - x.floor()) * 1048576.0) as i64) / IBig::from(1048576);
+        let cells = IBig::from(2).pow(x.floor() as usize) * IBig::from((2f64.powf(x - x.floor()) * 1048576.0) as i64)
+            / IBig::from(1048576);
         (cells.clone(), cells)
     };
     let (mut low, mut high) = (0.0f64, (n.bit_len() - 2) as f64);
@@ -240,7 +255,10 @@ fn a_flight_across_a_vertex() {
                     let mut start: Option<(usize, IBig, IBig)> = None;
                     for (tick, (g, i, j)) in path.iter().enumerate() {
                         let world = World::new(n.clone(), map.rho, *g, i.clone(), j.clone());
-                        let (u, v) = (eternal_return_engine::numbers::quotient(i, &n), eternal_return_engine::numbers::quotient(j, &n));
+                        let (u, v) = (
+                            eternal_return_engine::numbers::quotient(i, &n),
+                            eternal_return_engine::numbers::quotient(j, &n),
+                        );
                         let Ok(normal) = map.asked(|| chart.normal(*g, u, v)) else { continue };
                         let l = norm(normal);
                         let camera = [3.0 * normal[0] / l, 3.0 * normal[1] / l, 3.0 * normal[2] / l];
@@ -249,11 +267,16 @@ fn a_flight_across_a_vertex() {
                                 let h = b.height.abs() * map.rho;
                                 worst = worst.max((h - 3.0).abs());
                                 if (h - 3.0).abs() > 0.01 {
-                                    off.push(format!("face {face} to {out} depth {levels} step {step} tick {tick}: {h} (face {})", b.face));
+                                    off.push(format!(
+                                        "face {face} to {out} depth {levels} step {step} tick {tick}: {h} (face {})",
+                                        b.face
+                                    ));
                                 }
                                 start = Some((b.face, b.base.0.clone(), b.base.1.clone()));
                             }
-                            Err(e) => off.push(format!("face {face} to {out} depth {levels} step {step} tick {tick}: {e:?}")),
+                            Err(e) => {
+                                off.push(format!("face {face} to {out} depth {levels} step {step} tick {tick}: {e:?}"))
+                            }
                         }
                     }
                 }

@@ -98,7 +98,11 @@ pub(crate) fn boolean(value: &Bound<'_, PyAny>, name: &str) -> PyResult<bool> {
 // called from worker threads, and the flight's own thread must not wait for them.
 
 /// A flat array of numbers from anything with a buffer of them (a C-contiguous numpy array of the right dtype).
-pub(crate) fn numbers<T: pyo3::buffer::Element + Copy>(value: &Bound<'_, PyAny>, name: &str, kind: &str) -> PyResult<Vec<T>> {
+pub(crate) fn numbers<T: pyo3::buffer::Element + Copy>(
+    value: &Bound<'_, PyAny>,
+    name: &str,
+    kind: &str,
+) -> PyResult<Vec<T>> {
     let buffer = PyBuffer::<T>::get(value)
         .map_err(|_| PyTypeError::new_err(format!("{name} must be an array of {kind}, got {}", type_name(value))))?;
     buffer.to_vec(value.py())
@@ -131,7 +135,8 @@ pub(crate) fn bad_shape(error: patch::BadShape) -> PyErr {
 /// A Python int of any size.
 pub(crate) fn big(value: &Bound<'_, PyAny>) -> PyResult<IBig> {
     let text: String = value.call_method1("__format__", ("x",))?.extract()?;
-    IBig::from_str_radix(&text, 16).map_err(|_| PyTypeError::new_err(format!("a whole number was wanted, got {}", type_name(value))))
+    IBig::from_str_radix(&text, 16)
+        .map_err(|_| PyTypeError::new_err(format!("a whole number was wanted, got {}", type_name(value))))
 }
 
 /// A Python int or Fraction.

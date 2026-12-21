@@ -50,7 +50,11 @@ fn segments(value: &Value) -> Vec<Segment> {
 fn close(got: &[f64], wanted: &[f64], what: &str, tally: &mut Tally) {
     assert_eq!(got.len(), wanted.len(), "{what}: how many numbers");
     for (i, (g, w)) in got.iter().zip(wanted).enumerate() {
-        assert!((g - w).abs() <= TOLERANCE * w.abs().max(1.0), "{what}: number {i}: {g} for {w} ({:e} off)", (g - w).abs());
+        assert!(
+            (g - w).abs() <= TOLERANCE * w.abs().max(1.0),
+            "{what}: number {i}: {g} for {w} ({:e} off)",
+            (g - w).abs()
+        );
         tally.floats += 1;
         tally.same += (g.to_bits() == w.to_bits() || (*g == 0.0 && *w == 0.0)) as usize;
         tally.worst = tally.worst.max((g - w).abs() / w.abs().max(1.0));
@@ -136,8 +140,16 @@ fn same_laid(laid: &Laid, wanted: &Value, what: &str, tally: &mut Tally) {
         let level = laid.level(7, mirror);
         let bars = level.borrowed();
         assert_eq!((bars.kind, bars.mirror, bars.width), (7, mirror, laid.width), "{what}: level bars");
-        assert_eq!((bars.polygons, bars.counts, bars.probe), (laid.bars(mirror), &laid.counts[..], &got[..]), "{what}: level bars");
-        assert_eq!((bars.codes, bars.span.to_bits()), (&laid.codes()[..], laid.span(mirror).to_bits()), "{what}: level bars");
+        assert_eq!(
+            (bars.polygons, bars.counts, bars.probe),
+            (laid.bars(mirror), &laid.counts[..], &got[..]),
+            "{what}: level bars"
+        );
+        assert_eq!(
+            (bars.codes, bars.span.to_bits()),
+            (&laid.codes()[..], laid.span(mirror).to_bits()),
+            "{what}: level bars"
+        );
     }
 }
 
@@ -152,7 +164,8 @@ fn the_rules_lines_and_pieces_are_pythons() {
     let mut tally = Tally::default();
     let mut none = 0;
     for case in cases {
-        let (name, kind, theta) = (case["rule"].as_str().unwrap(), case["kind"].as_u64().unwrap() as usize, float(&case["theta"]));
+        let (name, kind, theta) =
+            (case["rule"].as_str().unwrap(), case["kind"].as_u64().unwrap() as usize, float(&case["theta"]));
         let rule = Rule::shared(name).unwrap();
         let what = format!("{name}'s kind {kind} at {theta} degrees");
         let pieces = motif::tile_pieces(rule, kind).unwrap_or_else(|| panic!("{what}: no pieces"));
@@ -178,8 +191,13 @@ fn the_rules_lines_and_pieces_are_pythons() {
     // A kind the rule hasn't, and an angle that can't be read, are no motif
     let rule = Rule::shared("darb_imam").unwrap();
     assert!(motif::lines(rule, rule.kinds, 54.0).is_none() && motif::tile_pieces(rule, rule.kinds).is_none());
-    assert!(Motif::hankin(rule, "hankin", 0.007, 0.25).is_none() && Motif::hankin(rule, "hankinx", 0.007, 0.25).is_none());
-    assert!(Motif::hankin(rule, "hankin90", 0.007, 0.25).is_none() && Motif::hankin(rule, "hankin5__4", 0.007, 0.25).is_none());
+    assert!(
+        Motif::hankin(rule, "hankin", 0.007, 0.25).is_none() && Motif::hankin(rule, "hankinx", 0.007, 0.25).is_none()
+    );
+    assert!(
+        Motif::hankin(rule, "hankin90", 0.007, 0.25).is_none()
+            && Motif::hankin(rule, "hankin5__4", 0.007, 0.25).is_none()
+    );
     // Any other style is 54 degrees, and an angle is read as Python's float() reads it
     let girih = Motif::hankin(rule, "hankin54", 0.007, 0.25).unwrap();
     for style in ["star", "hankin 54", "hankin5_4", "hankin5.4e1"] {
@@ -218,8 +236,15 @@ fn the_rules_motifs_are_pythons() {
             assert_eq!(outlined, made, "{what}: the pair's outlined motif");
             let cores = cores.unwrap_or_else(|| panic!("{what}: no cores"));
             let next = &cases[pairs * 2 + 1];
-            assert_eq!((next["rule"].as_str().unwrap(), next["style"].as_str().unwrap(), float(&next["outline"])), (name, style, 0.0));
-            assert_eq!(cores, Motif::of_rule(rule, style, float(&next["half_width"]), 0.0).unwrap(), "{what}: the pair's cores");
+            assert_eq!(
+                (next["rule"].as_str().unwrap(), next["style"].as_str().unwrap(), float(&next["outline"])),
+                (name, style, 0.0)
+            );
+            assert_eq!(
+                cores,
+                Motif::of_rule(rule, style, float(&next["half_width"]), 0.0).unwrap(),
+                "{what}: the pair's cores"
+            );
             pairs += 1;
         }
         // What tells which bar a point is in: every kind's polygons, both ways round, and its strips
@@ -227,7 +252,10 @@ fn the_rules_motifs_are_pythons() {
         assert_eq!(inside.len(), rule.kinds);
         for (kind, laid) in made.kinds.iter().enumerate() {
             let bars = &inside[&(kind as i64)];
-            assert_eq!((&bars.polygons, &bars.reversed, bars.width, &bars.counts, &bars.edges), (&laid.polygons, &laid.reversed, laid.width, &laid.counts, &laid.edges));
+            assert_eq!(
+                (&bars.polygons, &bars.reversed, bars.width, &bars.counts, &bars.edges),
+                (&laid.polygons, &laid.reversed, laid.width, &laid.counts, &laid.edges)
+            );
         }
     }
     assert_eq!(pairs * 2, cases.len());
@@ -268,7 +296,10 @@ fn the_cells_motifs_are_pythons() {
         assert_eq!(if cores { alone.unwrap() } else { outlined }, made, "{what}: the pair's");
         let cell = made.cell_motif();
         for (kind, laid) in made.kinds.iter().enumerate() {
-            assert_eq!((&cell.paints[&(kind as i64)], &cell.bars[&(kind as i64)].polygons), (&laid.paints, &laid.polygons));
+            assert_eq!(
+                (&cell.paints[&(kind as i64)], &cell.bars[&(kind as i64)].polygons),
+                (&laid.paints, &laid.polygons)
+            );
         }
     }
     println!("cells' motifs: {} cases, {tally:?}", cases.len());
@@ -283,7 +314,12 @@ fn the_cutting_is_pythons() {
     for (number, case) in clips.iter().enumerate() {
         let polygon = points(&case["polygon"]);
         let (a, b) = (points(&case["a"])[0], points(&case["b"])[0]);
-        close(&flat(&motif::clip_to_left(&polygon, a, b)), &floats(&case["out"]), &format!("clip {number}"), &mut tally);
+        close(
+            &flat(&motif::clip_to_left(&polygon, a, b)),
+            &floats(&case["out"]),
+            &format!("clip {number}"),
+            &mut tally,
+        );
         close(&[motif::polygon_area(&polygon)], &[float(&case["area"])], &format!("area {number}"), &mut tally);
     }
     let subtracts = direct["subtract"].as_array().unwrap();
@@ -308,7 +344,8 @@ fn the_cutting_is_pythons() {
     let outlines = direct["outlined"].as_array().unwrap();
     for (number, case) in outlines.iter().enumerate() {
         let pieces: Vec<Vec<Point>> = case["pieces"].as_array().unwrap().iter().map(points).collect();
-        let (polygons, edges) = motif::outlined(&segments(&case["segments"]), &pieces, float(&case["half_width"]), float(&case["outline"]));
+        let (polygons, edges) =
+            motif::outlined(&segments(&case["segments"]), &pieces, float(&case["half_width"]), float(&case["outline"]));
         let wanted = case["polygons"].as_array().unwrap();
         assert_eq!(edges, bools(&case["edges"]), "outlined {number}: strips");
         assert_eq!(polygons.len(), wanted.len(), "outlined {number}: how many polygons");
@@ -318,5 +355,11 @@ fn the_cutting_is_pythons() {
         tally.polygons += polygons.len();
     }
     assert!(clips.len() >= 24 && subtracts.len() >= 24 && acrosses.len() >= 6 && outlines.len() >= 4);
-    println!("cutting: {} clips, {} subtractions ({cut} cut), {} strips, {} outlined, {tally:?}", clips.len(), subtracts.len(), acrosses.len(), outlines.len());
+    println!(
+        "cutting: {} clips, {} subtractions ({cut} cut), {} strips, {} outlined, {tally:?}",
+        clips.len(),
+        subtracts.len(),
+        acrosses.len(),
+        outlines.len()
+    );
 }

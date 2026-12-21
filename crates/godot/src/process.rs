@@ -26,7 +26,12 @@ pub fn memory_mb() -> Option<f64> {
     #[cfg(any(target_os = "android", target_os = "linux"))]
     {
         let status = std::fs::read_to_string("/proc/self/status").ok()?;
-        let kb = |key: &str| status.lines().find_map(|line| line.strip_prefix(key)).and_then(|v| v.trim().trim_end_matches("kB").trim().parse::<f64>().ok());
+        let kb = |key: &str| {
+            status
+                .lines()
+                .find_map(|line| line.strip_prefix(key))
+                .and_then(|v| v.trim().trim_end_matches("kB").trim().parse::<f64>().ok())
+        };
         Some((kb("VmRSS:")? + kb("VmSwap:").unwrap_or(0.0)) / 1024.0)
     }
     #[cfg(not(any(target_os = "macos", target_os = "android", target_os = "linux")))]

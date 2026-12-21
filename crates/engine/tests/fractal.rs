@@ -31,8 +31,7 @@ const MAPS: [&str; 2] = ["fractal_sierpinski.json", "fractal_gem_galaxy.json"];
 
 fn vectors(name: &str) -> Value {
     let path = common::vectors(name);
-    serde_json::from_str(&std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display())))
-        .unwrap()
+    serde_json::from_str(&std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))).unwrap()
 }
 
 fn list(v: &Value) -> &Vec<Value> {
@@ -124,10 +123,9 @@ fn words(fractal: &Fractal, build: &Build) -> Vec<u32> {
 }
 
 fn digest(words: &[u32]) -> u64 {
-    words
-        .iter()
-        .enumerate()
-        .fold(0u64, |sum, (j, &w)| sum.wrapping_add((w as u64).wrapping_mul((j as u64 + 1).wrapping_mul(0x9E3779B97F4A7C15))))
+    words.iter().enumerate().fold(0u64, |sum, (j, &w)| {
+        sum.wrapping_add((w as u64).wrapping_mul((j as u64 + 1).wrapping_mul(0x9E3779B97F4A7C15)))
+    })
 }
 
 fn check_build(fractal: &Fractal, build: &Build, want: &Value, what: &str) {
@@ -225,23 +223,38 @@ fn searches_and_crossings_find_the_python_s_points() {
         let fractal = setup(&file);
         let lattices: Vec<Lattice> = anchors(&file).into_iter().map(|a| Lattice::new(fractal.clone(), a)).collect();
         let mut worst = Worst::default();
-        let check = |worst: &mut Worst, what: &str, got: (Option<V3>, f64), point: &Value, distance: &Value, eye: V3| {
-            let scale = fractal::norm(eye).max(fractal.cell_value);
-            match (got.0, point.is_null()) {
-                (Some(p), false) => worst.near(what, p, three(point), scale),
-                (None, true) => {}
-                _ => panic!("{what}: found {:?} where the Python found {point}", got.0),
-            }
-            worst.near1(what, got.1, float(distance), scale);
-        };
+        let check =
+            |worst: &mut Worst, what: &str, got: (Option<V3>, f64), point: &Value, distance: &Value, eye: V3| {
+                let scale = fractal::norm(eye).max(fractal.cell_value);
+                match (got.0, point.is_null()) {
+                    (Some(p), false) => worst.near(what, p, three(point), scale),
+                    (None, true) => {}
+                    _ => panic!("{what}: found {:?} where the Python found {point}", got.0),
+                }
+                worst.near1(what, got.1, float(distance), scale);
+            };
         for case in list(&file["searches"]) {
             let (lat, eye) = (&lattices[case[0].as_u64().unwrap() as usize], three(&case[1]));
             let guess = (!case[2].is_null()).then(|| float(&case[2]));
-            check(&mut worst, &format!("{name}: search_near from {eye:?}"), search_near(lat, eye, guess), &case[3], &case[4], eye);
+            check(
+                &mut worst,
+                &format!("{name}: search_near from {eye:?}"),
+                search_near(lat, eye, guess),
+                &case[3],
+                &case[4],
+                eye,
+            );
         }
         for case in list(&file["bounded"]) {
             let (lat, eye) = (&lattices[case[0].as_u64().unwrap() as usize], three(&case[1]));
-            check(&mut worst, &format!("{name}: search from {eye:?}"), search(lat, eye, float(&case[2])), &case[3], &case[4], eye);
+            check(
+                &mut worst,
+                &format!("{name}: search from {eye:?}"),
+                search(lat, eye, float(&case[2])),
+                &case[3],
+                &case[4],
+                eye,
+            );
         }
         let mut hits = 0;
         for case in list(&file["crossings"]) {
@@ -376,7 +389,9 @@ fn a_flight_of_loops_and_recenters_is_the_python_s() {
                     }
                     held = held
                         .iter()
-                        .map(|(level, f)| (level - scaled.power, scale_frame(&fractal, f, scaled.power, &scaled.before)))
+                        .map(|(level, f)| {
+                            (level - scaled.power, scale_frame(&fractal, f, scaled.power, &scaled.before))
+                        })
                         .collect();
                     measures.looped((fractal.factor as f64).powi(scaled.power as i32));
                     lat = lat.moved(scaled.anchor);
@@ -422,7 +437,10 @@ fn a_flight_of_loops_and_recenters_is_the_python_s() {
             let got: Vec<(i64, [RBig; 3])> = held.iter().map(|(l, f)| (*l, f.clone())).collect();
             assert_eq!(got, want, "{what}: the levels held");
         }
-        assert!(loops > 40 && built > 400 && picked > 10, "{name}: {loops} loops, {built} builds, {picked} digits made up");
+        assert!(
+            loops > 40 && built > 400 && picked > 10,
+            "{name}: {loops} loops, {built} builds, {picked} digits made up"
+        );
         println!(
             "{name}: {} flight steps, {loops} loops, {built} levels built, {picked} digits made up; distances: {}",
             list(&file["flight"]).len(),

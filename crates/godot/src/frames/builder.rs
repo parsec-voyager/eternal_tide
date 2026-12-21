@@ -83,7 +83,20 @@ impl LevelJob {
                 let here = levels::Here { text: &self.text, world, levels: self.levels };
                 map.asked(|| {
                     let now = clock.elapsed().as_secs_f64();
-                    sub_pieces::build(&of, lattice, kept, &here, &frames.solids, frames.posts, frames.beams, self.level, *foot, self.radius, *cell, now)
+                    sub_pieces::build(
+                        &of,
+                        lattice,
+                        kept,
+                        &here,
+                        &frames.solids,
+                        frames.posts,
+                        frames.beams,
+                        self.level,
+                        *foot,
+                        self.radius,
+                        *cell,
+                        now,
+                    )
                 })
                 .map(|built| Made { pieces: built.pieces, corner: Some(built.corner), key: None, foot: Some(*foot) })
                 .map_err(|e| match e {
@@ -92,9 +105,12 @@ impl LevelJob {
                 })
             }
             Round::Point(center) => {
-                let led = led.as_ref().and_then(|b| mesh_pieces::lattice_point(&map.mesh, b, self.levels, map.k, self.level));
+                let led =
+                    led.as_ref().and_then(|b| mesh_pieces::lattice_point(&map.mesh, b, self.levels, map.k, self.level));
                 let center = led.as_ref().unwrap_or(center);
-                if mesh_pieces::is_whole(&map.mesh, &center.3, frames.global_points) && !wholes.contains_key(&self.level) {
+                if mesh_pieces::is_whole(&map.mesh, &center.3, frames.global_points)
+                    && !wholes.contains_key(&self.level)
+                {
                     let whole = map
                         .asked(|| map.mesh.whole(&chart, &center.3))
                         .map_err(|e| format!("level {}'s whole lattice: {e:?}", self.level))?;
@@ -174,79 +190,94 @@ impl LevelBuilder {
         // BUILDERS threads take the jobs (a run's --builders=<n> another number: a test's): one built a level at a
         // time, and in a dive of several levels a second each waited behind the last, its own build 0.3 to 2 s
         for _ in 0..builders() {
-        let taken = queue.clone();
-        let answers = answers.clone();
-        std::thread::spawn(move || {
-            // The levels kept whole: their whole lattices, made once; a sphere's world and placers, kept by text
-            let mut wholes: std::collections::BTreeMap<i64, Whole> = std::collections::BTreeMap::new();
-            let mut worlds = SphereWorlds::default();
-            loop {
-                let job = {
-                    let (lock, ready) = &*taken;
-                    let mut queue = lock.lock().unwrap_or_else(|e| e.into_inner());
-                    loop {
-                        if queue.closed {
-                            return;
+            let taken = queue.clone();
+            let answers = answers.clone();
+            std::thread::spawn(move || {
+                // The levels kept whole: their whole lattices, made once; a sphere's world and placers, kept by text
+                let mut wholes: std::collections::BTreeMap<i64, Whole> = std::collections::BTreeMap::new();
+                let mut worlds = SphereWorlds::default();
+                loop {
+                    let job = {
+                        let (lock, ready) = &*taken;
+                        let mut queue = lock.lock().unwrap_or_else(|e| e.into_inner());
+                        loop {
+                            if queue.closed {
+                                return;
+                            }
+                            if let Some(job) = queue.jobs.pop_front() {
+                                break job;
+                            }
+                            queue = ready.wait(queue).unwrap_or_else(|e| e.into_inner());
                         }
-                        if let Some(job) = queue.jobs.pop_front() {
-                            break job;
+                    };
+                    let began = Instant::now();
+                    let _ = crate::map::asked_tally();
+                    // (a panic caught: the build's error and what it kept let go, the builder going on, not the frames
+                    // standing still for the rest of the flight with nothing said)
+                    let built = match crate::workers::slowed(|| {
+                        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| job.build(&mut wholes, &mut worlds)))
+                    }) {
+                        Ok(built) => built,
+                        Err(panic) => {
+                            (wholes, worlds) = (std::collections::BTreeMap::new(), SphereWorlds::default());
+                            Err(format!("the build panicked: {}", crate::panic_message(&*panic)))
                         }
-                        queue = ready.wait(queue).unwrap_or_else(|e| e.into_inner());
+                    };
+                    // (the build's own time, what the frames' scheduling rates builds by; the instances made after it)
+                    let ran = began.elapsed().as_secs_f64();
+                    // A build over SLOW_BUILD s said in the log, with what its questions of the chart cost it (a test's or a
+                    // replayed flight's log then names the builds the frames fell behind by)
+                    if ran > SLOW_BUILD {
+                        let tally = crate::map::asked_tally();
+                        println!(
+                            "SLOW BUILD level {} of {} levels, radius {}: {:.0} ms, asked again {} times ({:.0} ms given, {:.0} ms waiting), {}",
+                            job.level,
+                            job.levels,
+                            job.radius,
+                            1000.0 * ran,
+                            tally.retries,
+                            1000.0 * tally.given,
+                            1000.0 * tally.waited,
+                            match &built {
+                                Ok(made) => format!("{} pieces", made.pieces.kinds.len()),
+                                Err(e) => format!("failed: {e}"),
+                            }
+                        );
                     }
-                };
-                let began = Instant::now();
-                let _ = crate::map::asked_tally();
-                // (a panic caught: the build's error and what it kept let go, the builder going on, not the frames
-                // standing still for the rest of the flight with nothing said)
-                let built = match crate::workers::slowed(|| std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| job.build(&mut wholes, &mut worlds)))) {
-                    Ok(built) => built,
-                    Err(panic) => {
-                        (wholes, worlds) = (std::collections::BTreeMap::new(), SphereWorlds::default());
-                        Err(format!("the build panicked: {}", crate::panic_message(&*panic)))
+                    let built = built.map(|made| {
+                        let buffers = instances(&made.pieces, &job.choice, None);
+                        (made, buffers)
+                    });
+                    let (world, foot, camera) = match &job.on {
+                        On::Surface { world, round: Round::Foot { foot, .. }, .. } => {
+                            // (the foot it was built round: the lead's, where the build found one)
+                            (
+                                Some(world.clone()),
+                                Some(built.as_ref().ok().and_then(|(made, _)| made.foot).unwrap_or(*foot)),
+                                None,
+                            )
+                        }
+                        On::Surface { world, round: Round::Point(_), .. } => (Some(world.clone()), None, None),
+                        On::Sphere { q, .. } => (None, None, Some(*q)),
+                    };
+                    let answer = LevelDone {
+                        world,
+                        levels: job.levels,
+                        text: job.text,
+                        level: job.level,
+                        radius: job.radius,
+                        foot,
+                        camera,
+                        built,
+                        limit: job.choice.limit,
+                        eye: job.choice.eye,
+                        ran,
+                    };
+                    if answers.send(answer).is_err() {
+                        return;
                     }
-                };
-                // (the build's own time, what the frames' scheduling rates builds by; the instances made after it)
-                let ran = began.elapsed().as_secs_f64();
-                // A build over SLOW_BUILD s said in the log, with what its questions of the chart cost it (a test's or a
-                // replayed flight's log then names the builds the frames fell behind by)
-                if ran > SLOW_BUILD {
-                    let tally = crate::map::asked_tally();
-                    println!(
-                        "SLOW BUILD level {} of {} levels, radius {}: {:.0} ms, asked again {} times ({:.0} ms given, {:.0} ms waiting), {}",
-                        job.level, job.levels, job.radius, 1000.0 * ran, tally.retries, 1000.0 * tally.given, 1000.0 * tally.waited,
-                        match &built { Ok(made) => format!("{} pieces", made.pieces.kinds.len()), Err(e) => format!("failed: {e}") }
-                    );
                 }
-                let built = built.map(|made| {
-                    let buffers = instances(&made.pieces, &job.choice, None);
-                    (made, buffers)
-                });
-                let (world, foot, camera) = match &job.on {
-                    On::Surface { world, round: Round::Foot { foot, .. }, .. } => {
-                        // (the foot it was built round: the lead's, where the build found one)
-                        (Some(world.clone()), Some(built.as_ref().ok().and_then(|(made, _)| made.foot).unwrap_or(*foot)), None)
-                    }
-                    On::Surface { world, round: Round::Point(_), .. } => (Some(world.clone()), None, None),
-                    On::Sphere { q, .. } => (None, None, Some(*q)),
-                };
-                let answer = LevelDone {
-                    world,
-                    levels: job.levels,
-                    text: job.text,
-                    level: job.level,
-                    radius: job.radius,
-                    foot,
-                    camera,
-                    built,
-                    limit: job.choice.limit,
-                    eye: job.choice.eye,
-                    ran,
-                };
-                if answers.send(answer).is_err() {
-                    return;
-                }
-            }
-        });
+            });
         }
         LevelBuilder {
             queue,

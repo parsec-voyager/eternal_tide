@@ -146,7 +146,14 @@ fn binomial(n: usize, k: usize) -> f64 {
 /// ur^(i - a) binom(j, b) vr^(j - b)`, then the sum over `a + b >= 1` of `du^a dv^b small^(a + b - 1) T[a][b]`:
 /// never a division by `small`, which a level deep enough makes subnormal or 0.
 pub fn taylor_steps(
-    c: &[f64], n: usize, ur: &[f64], vr: &[f64], du: &[f64], dv: &[f64], per: usize, small: f64,
+    c: &[f64],
+    n: usize,
+    ur: &[f64],
+    vr: &[f64],
+    du: &[f64],
+    dv: &[f64],
+    per: usize,
+    small: f64,
 ) -> Result<Vec<f64>, BadShape> {
     let (m, size) = (ur.len(), n * n * 3);
     check("vr", vr.len(), m)?;
@@ -291,7 +298,13 @@ fn least_squares_2(g: [[f64; 2]; 2], rhs: [f64; 2]) -> [f64; 2] {
     let cut = 2.0 * f64::EPSILON * big.abs().max(small.abs());
     // Its eigenvectors: (b, lambda - a), or the axes where it's diagonal already
     let vector = |lambda: f64| {
-        let v = if b.abs() > 0.0 { [b, lambda - a] } else if (lambda - a).abs() <= (lambda - c).abs() { [1.0, 0.0] } else { [0.0, 1.0] };
+        let v = if b.abs() > 0.0 {
+            [b, lambda - a]
+        } else if (lambda - a).abs() <= (lambda - c).abs() {
+            [1.0, 0.0]
+        } else {
+            [0.0, 1.0]
+        };
         let length = (v[0] * v[0] + v[1] * v[1]).sqrt();
         [v[0] / length, v[1] / length]
     };
@@ -317,7 +330,10 @@ pub fn newton(e: &[f64], n: usize, r: V3, d: [f64; 2]) -> Result<[f64; 2], BadSh
         let (uu, uv, vv) = (at[2][0], at[1][1], at[0][2]);
         let g = [dot(u, off), dot(v, off)];
         let gram = [[dot(u, u), dot(u, v)], [dot(u, v), dot(v, v)]];
-        let h = [[gram[0][0] + dot(uu, off), gram[0][1] + dot(uv, off)], [gram[1][0] + dot(uv, off), gram[1][1] + dot(vv, off)]];
+        let h = [
+            [gram[0][0] + dot(uu, off), gram[0][1] + dot(uv, off)],
+            [gram[1][0] + dot(uv, off), gram[1][1] + dot(vv, off)],
+        ];
         let det = h[0][0] * h[1][1] - h[0][1] * h[1][0];
         let mut step = None;
         if det > 0.0 && h[0][0] > 0.0 {
@@ -341,7 +357,14 @@ pub fn newton(e: &[f64], n: usize, r: V3, d: [f64; 2]) -> Result<[f64; 2], BadSh
 /// The point nearest `r` along a line of offsets, `origin + t direction` with `t` within `[low, high]`: its `t`,
 /// by Newton's steps from `t`.
 pub fn side_newton(
-    e: &[f64], n: usize, r: V3, origin: [f64; 2], direction: [f64; 2], low: f64, high: f64, t: f64,
+    e: &[f64],
+    n: usize,
+    r: V3,
+    origin: [f64; 2],
+    direction: [f64; 2],
+    low: f64,
+    high: f64,
+    t: f64,
 ) -> Result<f64, BadShape> {
     let [du, dv] = direction;
     let mut t = t;

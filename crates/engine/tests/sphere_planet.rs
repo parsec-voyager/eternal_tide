@@ -96,11 +96,18 @@ fn plan_of(layout: &str, motif: &str, case: &Value, want: &Value, handoff: &Hand
     let planet = Some(handoff);
     if layout == "cube" {
         let a = &case["A"];
-        let mut w = World::new(case["n"].as_i64().unwrap(), [whole(&a[0]), whole(&a[1]), whole(&a[2])], float(&case["rho"])).unwrap();
-        let first = if motif == "stars" { <CubeStars as Motif<World>>::first_level() } else { <Carpet as Motif<World>>::first_level() };
+        let mut w =
+            World::new(case["n"].as_i64().unwrap(), [whole(&a[0]), whole(&a[1]), whole(&a[2])], float(&case["rho"]))
+                .unwrap();
+        let first = if motif == "stars" {
+            <CubeStars as Motif<World>>::first_level()
+        } else {
+            <Carpet as Motif<World>>::first_level()
+        };
         let level = planet::handoff_level(first, world::LEVEL_SHIFT, world::UNIT_ANGLE, handoff);
         let got = if motif == "stars" {
-            (|| got!(Plan::<CubeStars>::with_planet(&mut w, camera, pixel_angle, clip_end, planet), plan::level_buffer))()
+            (|| got!(Plan::<CubeStars>::with_planet(&mut w, camera, pixel_angle, clip_end, planet), plan::level_buffer))(
+            )
         } else {
             (|| got!(Plan::<Carpet>::with_planet(&mut w, camera, pixel_angle, clip_end, planet), plan::level_buffer))()
         };
@@ -108,14 +115,24 @@ fn plan_of(layout: &str, motif: &str, case: &Value, want: &Value, handoff: &Hand
     } else {
         let face = ints(&case["face"]);
         let weights = &case["weights"];
-        let anchor = ([face[0] as usize, face[1] as usize, face[2] as usize], [whole(&weights[0]), whole(&weights[1]), whole(&weights[2])]);
+        let anchor = (
+            [face[0] as usize, face[1] as usize, face[2] as usize],
+            [whole(&weights[0]), whole(&weights[1]), whole(&weights[2])],
+        );
         let mut w = IcoWorld::new(case["n"].as_i64().unwrap(), &anchor, float(&case["rho"])).unwrap();
-        let first = if motif == "stars" { <IcoStars as Motif<IcoWorld>>::first_level() } else { <Gasket as Motif<IcoWorld>>::first_level() };
+        let first = if motif == "stars" {
+            <IcoStars as Motif<IcoWorld>>::first_level()
+        } else {
+            <Gasket as Motif<IcoWorld>>::first_level()
+        };
         let level = planet::handoff_level(first, ico::LEVEL_SHIFT, ico::UNIT_ANGLE, handoff);
         let got = if motif == "stars" {
-            (|| got!(IcoPlan::<IcoStars>::with_planet(&mut w, camera, pixel_angle, clip_end, planet), ico::level_buffer))()
+            (|| {
+                got!(IcoPlan::<IcoStars>::with_planet(&mut w, camera, pixel_angle, clip_end, planet), ico::level_buffer)
+            })()
         } else {
-            (|| got!(IcoPlan::<Gasket>::with_planet(&mut w, camera, pixel_angle, clip_end, planet), ico::level_buffer))()
+            (|| got!(IcoPlan::<Gasket>::with_planet(&mut w, camera, pixel_angle, clip_end, planet), ico::level_buffer))(
+            )
         };
         (got, level)
     }
@@ -153,7 +170,11 @@ fn plans_over_a_planet() {
                 let name = want["pyramid"].as_str().unwrap();
                 let g = grid(&pyramids[name]);
                 let handoff = Handoff { finest_texel: g.finest_texel(), handoff: float(&want["handoff"]) };
-                let at = format!("{at}, {motif} over {name} handing off at {}, camera {:?}", handoff.handoff, v3(&want["camera"]));
+                let at = format!(
+                    "{at}, {motif} over {name} handing off at {}, camera {:?}",
+                    handoff.handoff,
+                    v3(&want["camera"])
+                );
                 let (got, level) = plan_of(layout, motif, case, want, &handoff);
                 if want.get("none").is_some() {
                     assert!(got.is_none(), "{at}: the add-on raises");
@@ -166,10 +187,18 @@ fn plans_over_a_planet() {
                 assert_eq!(got.first, want["first"].as_i64().unwrap(), "{at}: the first level");
                 assert_eq!(got.finest, want["finest"].as_i64().unwrap(), "{at}: the finest level");
                 assert_eq!(got.fine_from, want["fine_from"].as_i64().unwrap(), "{at}: the first fine level");
-                assert_eq!(got.levels.iter().map(|l| *l as i64).collect::<Vec<_>>(), ints(&want["levels"]), "{at}: the levels");
+                assert_eq!(
+                    got.levels.iter().map(|l| *l as i64).collect::<Vec<_>>(),
+                    ints(&want["levels"]),
+                    "{at}: the levels"
+                );
                 assert_eq!(got.base_cuts, want["base_cuts"].as_i64().unwrap(), "{at}: the base's cuts");
                 assert_eq!(got.on_planet, want["on_planet"].as_bool().unwrap(), "{at}: on the planet");
-                assert_eq!(vec![got.newton.0 as i64, got.newton.1 as i64], ints(&want["newton"]), "{at}: the Newton steps");
+                assert_eq!(
+                    vec![got.newton.0 as i64, got.newton.1 as i64],
+                    ints(&want["newton"]),
+                    "{at}: the Newton steps"
+                );
                 let base: Vec<u64> = want["base"].as_array().unwrap().iter().map(|x| x.as_u64().unwrap()).collect();
                 assert_eq!(got.base.map(f64::to_bits).to_vec(), base, "{at}: the base color");
                 // The level buffer to the bit: each level's first row the plan's, the rest the world's
@@ -182,7 +211,8 @@ fn plans_over_a_planet() {
                     assert_eq!(rows[4..], hex32(&case["level_rows"][motif][&key])[..], "{at}: level {level}'s rows");
                 }
                 // The planet's rows of the sphere buffer (the add-on's atlas's slots each way in the last)
-                let rows = planet::planet_rows(&g, got.on_planet, got.n, 0.5, across).map(|r| r.map(|x| plan::clamp32(x) as f32));
+                let rows = planet::planet_rows(&g, got.on_planet, got.n, 0.5, across)
+                    .map(|r| r.map(|x| plan::clamp32(x) as f32));
                 assert_eq!(bits32(&rows), hex32(&want["planet_rows"]), "{at}: the planet's rows");
                 on += usize::from(got.on_planet);
                 covered += usize::from(!got.on_planet);
@@ -191,7 +221,9 @@ fn plans_over_a_planet() {
             }
         }
     }
-    println!("{plans} plans ({on} on the planet, {covered} covered, {odd} counted odd, {handed} drawing levels from a handoff), {nones} the add-on raises for");
+    println!(
+        "{plans} plans ({on} on the planet, {covered} covered, {odd} counted odd, {handed} drawing levels from a handoff), {nones} the add-on raises for"
+    );
     assert!(plans > 400 && on > 400 && covered > 10 && odd >= 4 && handed > 200 && nones >= 90);
 }
 
@@ -219,15 +251,26 @@ fn tiles_in_view() {
             float(&v["bias"]),
             planet::GRID,
         );
-        let want: Vec<Key> = v["tiles"].as_array().unwrap().iter().map(|t| {
-            let t = ints(t);
-            (t[0], t[1], t[2])
-        }).collect();
+        let want: Vec<Key> = v["tiles"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| {
+                let t = ints(t);
+                (t[0], t[1], t[2])
+            })
+            .collect();
         // Every tile the add-on's: the rays' arithmetic is the same in the same order but for numpy's sums, so a ray
         // right on a tile's edge could fall either side of it; none has
         let (a, b): (HashSet<Key>, HashSet<Key>) = (got.iter().copied().collect(), want.iter().copied().collect());
         let off = a.symmetric_difference(&b).count();
-        assert_eq!(off, 0, "{name}: {off} tiles not the add-on's ({:?} more, {:?} fewer)", a.difference(&b).collect::<Vec<_>>(), b.difference(&a).collect::<Vec<_>>());
+        assert_eq!(
+            off,
+            0,
+            "{name}: {off} tiles not the add-on's ({:?} more, {:?} fewer)",
+            a.difference(&b).collect::<Vec<_>>(),
+            b.difference(&a).collect::<Vec<_>>()
+        );
         assert_eq!(got, want, "{name}: the tiles' order");
         // Coarse levels first, each tile of the pyramid's
         assert!(got.windows(2).all(|w| w[0].0 <= w[1].0) && got.iter().all(|t| g.has(*t)), "{name}: coarse first");

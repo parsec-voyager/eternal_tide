@@ -72,7 +72,15 @@ impl Motion {
     /// the time (s), enabled whether builds go to worker threads (none: zero); placed(last) puts the last point's
     /// world's map in this one's ((offset, scale): where its origin is here, how much bigger its units are), asked
     /// only when the last point was another world's. Asked again in the same tick for the same point, the same answer.
-    pub fn velocity(&mut self, world: &str, point: V3, h: f64, now: f64, enabled: bool, placed: impl FnOnce(&Last) -> (V3, f64)) -> V3 {
+    pub fn velocity(
+        &mut self,
+        world: &str,
+        point: V3,
+        h: f64,
+        now: f64,
+        enabled: bool,
+        placed: impl FnOnce(&Last) -> (V3, f64),
+    ) -> V3 {
         if let Some(last) = &self.last {
             if last.world == world && now - last.when < SAME_TICK && last.point == point {
                 return scaled(last.relative, h);

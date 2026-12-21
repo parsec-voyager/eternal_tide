@@ -88,7 +88,10 @@ pub(crate) fn looked_floor(code: &str) -> String {
 fn look_code(code: &str, normal: &str) -> Option<String> {
     static LIT: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     const FOG: &str = "#include \"res://fog.gdshaderinc\"";
-    if *LIT.get_or_init(|| user_args().iter().any(|a| a == "--lit")) || code.contains("look.gdshaderinc") || !code.contains(FOG) {
+    if *LIT.get_or_init(|| user_args().iter().any(|a| a == "--lit"))
+        || code.contains("look.gdshaderinc")
+        || !code.contains(FOG)
+    {
         return None;
     }
     let from = code.find("    ALBEDO = ")?;
@@ -171,16 +174,12 @@ pub(crate) fn world_text(levels: i64, key: &Key) -> String {
     }
 }
 
-
-
-
-
-
 /// What the guards hid instead of handing Godot a place it refuses ("Condition !v.is_finite()" every frame): far (a
 /// level past a float's range from the camera as drawn, nowhere on the screen) and not a number (a bug upstream,
 /// said once as an error, which fails the batteries), for the stats line. Unsaid, a guard could hide a bug: battery 29
 /// (14 December 2026) passed with 41,151 of Godot's errors where two of them were missing.
-pub(crate) static HIDDEN: [std::sync::atomic::AtomicU64; 2] = [std::sync::atomic::AtomicU64::new(0), std::sync::atomic::AtomicU64::new(0)];
+pub(crate) static HIDDEN: [std::sync::atomic::AtomicU64; 2] =
+    [std::sync::atomic::AtomicU64::new(0), std::sync::atomic::AtomicU64::new(0)];
 
 /// The map's drawn scale for this tick's placings (f32 bits): main.gd's render_scale, 1 / the drone's view scale, which
 /// Godot multiplies every placing under the map by ([`set_drawn_scale`])
@@ -224,10 +223,13 @@ pub(crate) fn placeable(values: &[f32]) -> bool {
     false
 }
 
-
 /// A panic's message (a build caught panicking on a worker thread: said as its error, the thread going on)
 pub(crate) fn panic_message(payload: &(dyn std::any::Any + Send)) -> String {
-    payload.downcast_ref::<&str>().map(|s| s.to_string()).or_else(|| payload.downcast_ref::<String>().cloned()).unwrap_or_else(|| "a panic".into())
+    payload
+        .downcast_ref::<&str>()
+        .map(|s| s.to_string())
+        .or_else(|| payload.downcast_ref::<String>().cloned())
+        .unwrap_or_else(|| "a panic".into())
 }
 
 pub(crate) fn polygon_normal(p: &[V3]) -> Vector3 {
@@ -263,7 +265,6 @@ pub(crate) fn array_mesh(
     mesh.add_surface_from_arrays(PrimitiveType::TRIANGLES, &arrays);
     mesh
 }
-
 
 #[cfg(test)]
 mod tests {

@@ -102,7 +102,12 @@ fn finished(f: &Value, texts: &[&str]) -> Finished {
         urgent: opt(&b[9]),
         faces: b[10].as_i64().unwrap(),
     };
-    Finished::Built { d: f["d"].as_i64().unwrap(), world: texts[b[0].as_u64().unwrap() as usize].to_owned(), built, ran: Some(float(&f["ran"])) }
+    Finished::Built {
+        d: f["d"].as_i64().unwrap(),
+        world: texts[b[0].as_u64().unwrap() as usize].to_owned(),
+        built,
+        ran: Some(float(&f["ran"])),
+    }
 }
 
 /// Whether two floats are the same to the bit (NaN with NaN)
@@ -119,14 +124,29 @@ fn points(got: [f64; 3], want: [f64; 3]) -> bool {
 #[cfg_attr(not(target_os = "macos"), ignore = "held to a Mac's recorded numbers to the last bit: see tests/built.rs")]
 fn a_substitution_floors_tick_is_pythons() {
     let found = replay("sub_tick.json", 3, false);
-    assert!(found.ticks >= 40 && found.asks >= 200 && found.writes >= 100 && found.recolors >= 1 && found.covered >= 1 && found.tints >= 5 && found.landed >= 100);
+    assert!(
+        found.ticks >= 40
+            && found.asks >= 200
+            && found.writes >= 100
+            && found.recolors >= 1
+            && found.covered >= 1
+            && found.tints >= 5
+            && found.landed >= 100
+    );
 }
 
 #[test]
 #[cfg_attr(not(target_os = "macos"), ignore = "held to a Mac's recorded numbers to the last bit: see tests/built.rs")]
 fn a_substitution_floors_tick_on_a_smooth_chart_is_pythons() {
     let found = replay("sub_tick_smooth.json", 4, true);
-    assert!(found.ticks >= 50 && found.asks >= 500 && found.writes >= 50 && found.recolors >= 1 && found.tints >= 5 && found.landed >= 100);
+    assert!(
+        found.ticks >= 50
+            && found.asks >= 500
+            && found.writes >= 50
+            && found.recolors >= 1
+            && found.tints >= 5
+            && found.landed >= 100
+    );
 }
 
 /// sub_tick_smooth_darb.json: the same script on the smooth Darb torus (Loop's chart on triangles, tiles cut to the faces; 4
@@ -136,7 +156,14 @@ fn a_substitution_floors_tick_on_a_smooth_chart_is_pythons() {
 fn a_substitution_floors_tick_on_the_smooth_darb_torus_is_pythons() {
     let found = replay("sub_tick_smooth_darb.json", 4, true);
     // (these runs recolor nothing and tint nothing; what they hold is the asks, writes and builds landed)
-    assert!(found.ticks >= 50 && found.asks >= 300 && found.writes >= 100 && found.landed >= 100, "{} ticks, {} asks, {} writes, {} landed", found.ticks, found.asks, found.writes, found.landed);
+    assert!(
+        found.ticks >= 50 && found.asks >= 300 && found.writes >= 100 && found.landed >= 100,
+        "{} ticks, {} asks, {} writes, {} landed",
+        found.ticks,
+        found.asks,
+        found.writes,
+        found.landed
+    );
 }
 
 struct Counted {
@@ -158,17 +185,44 @@ fn replay(file: &str, least_runs: usize, smooth: bool) -> Counted {
     let (fade_steps, fade_grain) = (c["fade_steps"].as_f64().unwrap(), c["fade_grain"].as_f64().unwrap());
     let tunables = tunables(c);
     let (fresh, box_corner) = (float(&c["fresh"]), float(&c["box_corner"]));
-    let (mut ticks, mut starts, mut asks, mut writes, mut recolors, mut frees, mut cancels, mut landed, mut covered, mut tints, mut worlds_placed) = (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+    let (
+        mut ticks,
+        mut starts,
+        mut asks,
+        mut writes,
+        mut recolors,
+        mut frees,
+        mut cancels,
+        mut landed,
+        mut covered,
+        mut tints,
+        mut worlds_placed,
+    ) = (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
     for (number, run) in runs.iter().enumerate() {
         let name = run["map"].as_str().unwrap();
         let map = sub_map(name);
         let chart = map.chart();
-        let of = Map { rule: map.rule, mesh: &map.mesh, chart: &chart, search: &map.search, faces: &map.faces, corner_edges: &map.corner_edges, overbuilt: tunables.overbuilt };
+        let of = Map {
+            rule: map.rule,
+            mesh: &map.mesh,
+            chart: &chart,
+            search: &map.search,
+            faces: &map.faces,
+            corner_edges: &map.corner_edges,
+            overbuilt: tunables.overbuilt,
+        };
         let hankin = &data["hankin"];
-        let (outlined, _cores) = rule_motifs(map.rule, hankin["style"].as_str().unwrap(), float(&hankin["half_width"]), float(&hankin["outline"])).unwrap();
+        let (outlined, _cores) = rule_motifs(
+            map.rule,
+            hankin["style"].as_str().unwrap(),
+            float(&hankin["half_width"]),
+            float(&hankin["outline"]),
+        )
+        .unwrap();
         let bar_sets = outlined.inside();
         let texts: Vec<&str> = run["worlds"].as_array().unwrap().iter().map(|t| t.as_str().unwrap()).collect();
-        let worlds: Vec<(i64, World)> = texts.iter().map(|text| World::from_text(text, map.rho, 2, &map.mesh).unwrap()).collect();
+        let worlds: Vec<(i64, World)> =
+            texts.iter().map(|text| World::from_text(text, map.rho, 2, &map.mesh).unwrap()).collect();
         let levels = Levels::default();
         let mut floor = SubFloor::default();
         let mut motion = Motion::default();
@@ -180,21 +234,46 @@ fn replay(file: &str, least_runs: usize, smooth: bool) -> Counted {
             let below = below_of(&tick["below"]);
             let sub = SubMap { map: &of, rule: map.rule, here, below: &below, bars: &bar_sets, box_corner };
             let now = float(&tick["now"]);
-            let lands: Vec<Finished> = tick["finished"].as_array().unwrap().iter().map(|f| finished(f, &texts)).collect();
+            let lands: Vec<Finished> =
+                tick["finished"].as_array().unwrap().iter().map(|f| finished(f, &texts)).collect();
             landed += lands.len();
             let start = tick["start"].as_bool().unwrap();
             let sight = float(&tick["sight"]);
             let ticked = map
-                .asked(|| floor.tick(&mut motion, &sub, &levels, point(&tick["camera"]), settings(&data["settings"], sight, fade_steps, fade_grain), &tunables, now, now, start, true, lands.clone()))
+                .asked(|| {
+                    floor.tick(
+                        &mut motion,
+                        &sub,
+                        &levels,
+                        point(&tick["camera"]),
+                        settings(&data["settings"], sight, fade_steps, fade_grain),
+                        &tunables,
+                        now,
+                        now,
+                        start,
+                        true,
+                        lands.clone(),
+                    )
+                })
                 .unwrap_or_else(|stop| panic!("{what}: {stop:?}"));
 
             // The tick as measured
             let m = floor.measured().expect("a tick measured");
             let wanted = &tick["measured"];
-            assert_eq!((m.r, m.finest, m.plain), (wanted["r"].as_i64().unwrap(), wanted["finest"].as_i64().unwrap(), wanted["plain"].as_i64().unwrap()), "{what}: r, finest, plain");
+            assert_eq!(
+                (m.r, m.finest, m.plain),
+                (wanted["r"].as_i64().unwrap(), wanted["finest"].as_i64().unwrap(), wanted["plain"].as_i64().unwrap()),
+                "{what}: r, finest, plain"
+            );
             let drawable = floor.drawable().expect("a tick measured");
             assert_eq!(drawable, wanted["drawable"].as_i64().unwrap(), "{what}: the coarsest drawable after the edge");
-            for (field, got) in [("tile0", m.tile0), ("px0", m.px0), ("height", m.height), ("speed", m.speed), ("sight_ahead", m.sight_ahead)] {
+            for (field, got) in [
+                ("tile0", m.tile0),
+                ("px0", m.px0),
+                ("height", m.height),
+                ("speed", m.speed),
+                ("sight_ahead", m.sight_ahead),
+            ] {
                 assert!(same(got, &wanted[field]), "{what}: {field}: {got:e} for {:e}", float(&wanted[field]));
             }
             for (field, got) in [("foot", m.foot), ("foot_soon", m.foot_soon), ("camera_soon", m.camera_soon)] {
@@ -215,13 +294,26 @@ fn replay(file: &str, least_runs: usize, smooth: bool) -> Counted {
             }
             let wanted = &tick["kept"];
             assert_eq!(kept.len() as u64, wanted["count"].as_u64().unwrap(), "{what}: how many levels are kept");
-            assert_eq!((kept.keys().next().copied().unwrap_or(0), kept.keys().next_back().copied().unwrap_or(0)), (wanted["lo"].as_i64().unwrap(), wanted["hi"].as_i64().unwrap()), "{what}: the kept levels' range");
-            assert_eq!(if words.is_empty() { 0 } else { hash_words(&words) }, wanted["hash"].as_u64().unwrap(), "{what}: the kept levels' tiles, roots, windows and scales");
+            assert_eq!(
+                (kept.keys().next().copied().unwrap_or(0), kept.keys().next_back().copied().unwrap_or(0)),
+                (wanted["lo"].as_i64().unwrap(), wanted["hi"].as_i64().unwrap()),
+                "{what}: the kept levels' range"
+            );
+            assert_eq!(
+                if words.is_empty() { 0 } else { hash_words(&words) },
+                wanted["hash"].as_u64().unwrap(),
+                "{what}: the kept levels' tiles, roots, windows and scales"
+            );
             if smooth {
                 let windows = wanted["windows"].as_array().unwrap();
                 assert_eq!(kept.len(), windows.len(), "{what}: the kept levels' windows");
                 for ((d, level), window) in kept.iter().zip(windows) {
-                    assert!(same(level.window, window), "{what}: level {d}'s window: {} for {}", level.window, float(window));
+                    assert!(
+                        same(level.window, window),
+                        "{what}: level {d}'s window: {} for {}",
+                        level.window,
+                        float(window)
+                    );
                 }
             }
             ticks += 1;
@@ -261,7 +353,10 @@ fn replay(file: &str, least_runs: usize, smooth: bool) -> Counted {
             let wanted_levels = tick["wanted"].as_array().unwrap();
             assert_eq!(decided.wanted.len(), wanted_levels.len(), "{what}: how many levels wanted");
             for (got, want) in decided.wanted.iter().zip(wanted_levels) {
-                assert!(got.0 == want[0].as_i64().unwrap() && same(got.1, &want[1]) && got.2 == want[2].as_bool().unwrap(), "{what}: a level wanted: {got:?} for {want}");
+                assert!(
+                    got.0 == want[0].as_i64().unwrap() && same(got.1, &want[1]) && got.2 == want[2].as_bool().unwrap(),
+                    "{what}: a level wanted: {got:?} for {want}"
+                );
             }
             assert_eq!(decided.covered, tick["covered"].as_bool().unwrap(), "{what}: whether a bar holds the view");
             covered += decided.covered as usize;
@@ -277,13 +372,22 @@ fn replay(file: &str, least_runs: usize, smooth: bool) -> Counted {
                         ask_at += 1;
                         assert_eq!(d, want[0].as_i64().unwrap(), "{what}: the level asked");
                         let got = map.asked(|| levels.wanted_window(&of, &here, d, center, 0.25 * reach, now)).unwrap();
-                        assert!(same(got, &want[1]), "{what}: level {d}'s tiles wanted out to {got:e} for {:e}", float(&want[1]));
+                        assert!(
+                            same(got, &want[1]),
+                            "{what}: level {d}'s tiles wanted out to {got:e} for {:e}",
+                            float(&want[1])
+                        );
                         let near = floor.floor.jobs.iter().find(|(e, _)| *e == d).map(|(_, job)| job.center);
-                        let norm = |a: [f64; 3], b: [f64; 3]| ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt();
+                        let norm = |a: [f64; 3], b: [f64; 3]| {
+                            ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt()
+                        };
                         if near.is_some_and(|at| norm(center, at) < fresh * reach) {
                             floor.floor.rerated(d, priority, urgent);
                         } else {
-                            floor.floor.submitted(d, Job { asked: now, priority, center, world: texts[w].to_owned(), coarse, urgent });
+                            floor.floor.submitted(
+                                d,
+                                Job { asked: now, priority, center, world: texts[w].to_owned(), coarse, urgent },
+                            );
                         }
                         asks += 1;
                     }
@@ -297,15 +401,24 @@ fn replay(file: &str, least_runs: usize, smooth: bool) -> Counted {
             assert_eq!(ask_at, asked.len(), "{what}: how many levels asked");
 
             // finish(): each level placed, the tint, the levels with objects
-            let finish = map.asked(|| floor.finish(&sub, &levels, &decided.wanted, decided.covered)).unwrap_or_else(|stop| panic!("{what}: {stop:?}"));
+            let finish = map
+                .asked(|| floor.finish(&sub, &levels, &decided.wanted, decided.covered))
+                .unwrap_or_else(|stop| panic!("{what}: {stop:?}"));
             let wanted = &tick["finish"];
             let places = wanted["places"].as_array().unwrap();
             assert_eq!(finish.places.len(), places.len(), "{what}: how many levels placed");
             for (got, want) in finish.places.iter().zip(places) {
                 let at = point(&want[1]);
-                assert!(got.0 == want[0].as_i64().unwrap() && points(got.1, at) && same(got.2, &want[2]), "{what}: a level placed: {got:?} for {want}");
+                assert!(
+                    got.0 == want[0].as_i64().unwrap() && points(got.1, at) && same(got.2, &want[2]),
+                    "{what}: a level placed: {got:?} for {want}"
+                );
             }
-            let tint = if wanted["tint"].is_null() { None } else { Some((wanted["tint"][0].as_i64().unwrap(), wanted["tint"][1].as_bool().unwrap())) };
+            let tint = if wanted["tint"].is_null() {
+                None
+            } else {
+                Some((wanted["tint"][0].as_i64().unwrap(), wanted["tint"][1].as_bool().unwrap()))
+            };
             assert_eq!(finish.tint.map(|(d, (strip, _))| (d, strip)), tint, "{what}: the tint");
             tints += tint.is_some() as usize;
             let pushed: Vec<i64> = wanted["pushed"].as_array().unwrap().iter().map(|d| d.as_i64().unwrap()).collect();

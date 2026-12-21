@@ -95,7 +95,11 @@ impl Records {
     /// Each level drawn (d, with an object or not, its world's text, how much of its colors it shows) and the levels
     /// whose builds wait to be written
     pub fn summary(&self) -> (Vec<Drawn>, Vec<i64>) {
-        let drawn = self.drawn.iter().map(|(&d, (has_object, world, built))| (d, *has_object, world.clone(), built.shown)).collect();
+        let drawn = self
+            .drawn
+            .iter()
+            .map(|(&d, (has_object, world, built))| (d, *has_object, world.clone(), built.shown))
+            .collect();
         (drawn, self.ready.keys().copied().collect())
     }
 
@@ -110,8 +114,17 @@ impl Records {
     /// settle::decide() takes them. Each world's place is kept while today's stays; a world's text the mesh can't
     /// place is an error (Stop::Bad), and the chart's needs come back first (Stop::Need).
     #[allow(clippy::type_complexity)]
-    pub fn placed(&self, places: &mut Places, mesh: &Mesh, chart: &Chart, k: i64, here_text: &str, here: &World) -> Result<(Vec<(i64, bool, Record)>, Vec<(i64, Record)>), Stop> {
-        let worlds: Vec<&String> = self.drawn.values().map(|(_, world, _)| world).chain(self.ready.values().map(|(world, _)| world)).collect();
+    pub fn placed(
+        &self,
+        places: &mut Places,
+        mesh: &Mesh,
+        chart: &Chart,
+        k: i64,
+        here_text: &str,
+        here: &World,
+    ) -> Result<(Vec<(i64, bool, Record)>, Vec<(i64, Record)>), Stop> {
+        let worlds: Vec<&String> =
+            self.drawn.values().map(|(_, world, _)| world).chain(self.ready.values().map(|(world, _)| world)).collect();
         let mut of = BTreeMap::new();
         for world in worlds {
             if !of.contains_key(world) {
@@ -137,14 +150,26 @@ impl Records {
                 faces: built.faces,
             }
         };
-        let drawn = self.drawn.iter().map(|(&d, (has_object, world, built))| (d, *has_object, place(world, built))).collect();
+        let drawn =
+            self.drawn.iter().map(|(&d, (has_object, world, built))| (d, *has_object, place(world, built))).collect();
         let ready = self.ready.iter().map(|(&d, (world, built))| (d, place(world, built))).collect();
         Ok((drawn, ready))
     }
 
     /// The floor's tick decided from the records kept (placed()), as settle::decide() decides it
     #[allow(clippy::too_many_arguments)]
-    pub fn decide(&self, places: &mut Places, mesh: &Mesh, chart: &Chart, k: i64, here_text: &str, here: &World, tick: &settle::Tick, tunables: &settle::Tunables, jobs: &[i64]) -> Result<settle::Decided, Stop> {
+    pub fn decide(
+        &self,
+        places: &mut Places,
+        mesh: &Mesh,
+        chart: &Chart,
+        k: i64,
+        here_text: &str,
+        here: &World,
+        tick: &settle::Tick,
+        tunables: &settle::Tunables,
+        jobs: &[i64],
+    ) -> Result<settle::Decided, Stop> {
         let (drawn, ready) = self.placed(places, mesh, chart, k, here_text, here)?;
         Ok(settle::decide(tick, tunables, drawn, ready, jobs))
     }

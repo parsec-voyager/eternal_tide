@@ -9,54 +9,60 @@
 //! the core's math itself never panics. All objects are immutable: a validated `DroneParams` can't be broken
 //! afterwards by assigning a bad field.
 
-
 #![forbid(unsafe_code)]
 
+use dashu::integer::{IBig, UBig};
+use dashu::rational::RBig;
+use eternal_return_core::{InvalidInput, physics, rates};
+use eternal_return_engine::numbers::{ExactPoint, Q5};
+use eternal_return_engine::{
+    bars, below, cell_floor, cells, chart, floor, frames, giant, giants, inside, keep, layout, level, mesh, motion,
+    near, patch, pieces, records, rule, settle, smooth, tick, tiling, view,
+};
+use pyo3::IntoPyObjectExt;
 use pyo3::buffer::PyBuffer;
 use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyByteArray, PyBytes, PyDict, PyString, PyTuple};
-use eternal_return_core::{InvalidInput, physics, rates};
-use dashu::integer::{IBig, UBig};
-use dashu::rational::RBig;
-use eternal_return_engine::numbers::{ExactPoint, Q5};
-use eternal_return_engine::{bars, below, cell_floor, cells, chart, floor, frames, giant, giants, inside, keep, layout, level, mesh, motion, near, patch, pieces, records, rule, settle, smooth, tick, tiling, view};
 use std::collections::BTreeMap;
-use pyo3::IntoPyObjectExt;
 use std::sync::Mutex;
 
-
 mod py_convert;
-mod py_flight;
-mod py_shapes;
-mod py_levels;
-mod py_smooth;
-mod py_pieces;
-mod py_surface;
-mod py_floor;
-mod py_features;
 mod py_drone;
+mod py_features;
+mod py_flight;
+mod py_floor;
+mod py_levels;
+mod py_pieces;
+mod py_shapes;
+mod py_smooth;
+mod py_surface;
 
 use py_convert::*;
-use py_flight::*;
-use py_shapes::*;
-use py_levels::*;
-use py_smooth::*;
-use py_pieces::*;
-use py_surface::*;
-use py_floor::*;
-use py_features::*;
 use py_drone::*;
+use py_features::*;
+use py_flight::*;
+use py_floor::*;
+use py_levels::*;
+use py_pieces::*;
+use py_shapes::*;
+use py_smooth::*;
+use py_surface::*;
 
 /// The Eternal Tide Core's compiled engine: drone physics and stick rates in f64.
 #[pymodule]
 mod _native {
     #[pymodule_export]
     use super::{
-        PyCommands, PyDrone, PyDroneParams, PyDroneState, PyFeatures, PyScene, PyStickSettings, PySticks, actual_rate, euler_xyz, flight_mode_params,
-        Lattice, SmoothChart, Surface, level_children, level_lattice_given, level_from_point, level_keep_near, level_lattice_near, level_place_roots, level_side_offsets, patch_derivatives, patch_evaluate, patch_newton, patch_side_newton, patch_taylor_steps, patch_values,
-        quat_from_euler_xyz, split_near, split_near_flat, face_topology, clip_half_planes, surface_cells, giant_level, surface_floor, ring_giant_level, floor_decide, frames_due, bar_at, bar_at_tiles, cells_floor, level_bars, PiecesShape, giant_pieces, split_shells, step, sticks_to_commands,
-        MeshTopology, mesh_lattice_near, lay_out_pieces, SurfaceWorld, surface_below, view_shown, LevelTiles, PyMotion, FloorRecords, floor_measure, CellMotif, cell_inside, CellGiants, CellFloor,
+        CellFloor, CellGiants, CellMotif, FloorRecords, Lattice, LevelTiles, MeshTopology, PiecesShape, PyCommands,
+        PyDrone, PyDroneParams, PyDroneState, PyFeatures, PyMotion, PyScene, PyStickSettings, PySticks, SmoothChart,
+        Surface, SurfaceWorld, actual_rate, bar_at, bar_at_tiles, cell_inside, cells_floor, clip_half_planes,
+        euler_xyz, face_topology, flight_mode_params, floor_decide, floor_measure, frames_due, giant_level,
+        giant_pieces, lay_out_pieces, level_bars, level_children, level_from_point, level_keep_near,
+        level_lattice_given, level_lattice_near, level_place_roots, level_side_offsets, mesh_lattice_near,
+        patch_derivatives, patch_evaluate, patch_newton, patch_side_newton, patch_taylor_steps, patch_values,
+        quat_from_euler_xyz, ring_giant_level, split_near, split_near_flat, split_shells, step, sticks_to_commands,
+        surface_below, surface_cells, surface_floor, view_shown,
     };
 
     use pyo3::prelude::*;

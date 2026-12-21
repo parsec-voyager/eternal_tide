@@ -18,13 +18,13 @@
 //! the copy that holds the corner.
 
 use crate::chart::{Bilinear, Chart, V3};
+use crate::hash::{Map, map_with};
 use crate::keep::{BadLevel, Ctx, Frames, Level, World, bad_of, sides_from};
-use crate::smooth::Stop;
 use crate::numbers::{Element, ring_im, ring_re2};
 use crate::rule::Rule;
+use crate::smooth::Stop;
 use dashu::integer::IBig;
 use std::cmp::Ordering;
-use crate::hash::{Map, map_with};
 use std::collections::{BTreeMap, HashMap};
 
 mod girih;
@@ -117,7 +117,6 @@ pub struct Near {
     pub placed: Vec<i64>,
 }
 
-
 fn norm3(a: V3) -> f64 {
     (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt()
 }
@@ -169,13 +168,20 @@ enum Source<'a> {
 impl Copies {
     fn new(rule: &Rule, level: &Level, source: &Source, face: Vec<i64>, rel: Vec<[i64; 4]>) -> Result<Copies, Stop> {
         let (bx, by) = (rule.basis_x, rule.basis_y);
-        let dot = |c: &[i64; 4], b: &[f64; 4]| c[0] as f64 * b[0] + c[1] as f64 * b[1] + c[2] as f64 * b[2] + c[3] as f64 * b[3];
+        let dot = |c: &[i64; 4], b: &[f64; 4]| {
+            c[0] as f64 * b[0] + c[1] as f64 * b[1] + c[2] as f64 * b[2] + c[3] as f64 * b[3]
+        };
         let ideal: Vec<[f64; 2]> = rel.iter().map(|c| [dot(c, &bx), dot(c, &by)]).collect();
         let (ctx, params) = match source {
             Source::Chart(ctx, params) => (ctx, params),
             Source::Given(places, normals) => {
                 if places.len() != face.len() || normals.len() != face.len() {
-                    return Err(Stop::Bad(format!("{} corners' copies, {} places and {} normals given", face.len(), places.len(), normals.len())));
+                    return Err(Stop::Bad(format!(
+                        "{} corners' copies, {} places and {} normals given",
+                        face.len(),
+                        places.len(),
+                        normals.len()
+                    )));
                 }
                 return Ok(Copies { face, rel, ideal, place: places.to_vec(), normal: normals.to_vec() });
             }
@@ -215,14 +221,21 @@ impl Copies {
 /// its edges' directions among its home face's (or, with `group`, among the faces in its home's group).
 #[allow(clippy::too_many_arguments)]
 fn finish(
-    out: &mut Near, n: i64, vertex_of: &[i64], copies: &Copies, legs: &[[i64; 2]], directions: &[i64], leg_faces: &[i64],
+    out: &mut Near,
+    n: i64,
+    vertex_of: &[i64],
+    copies: &Copies,
+    legs: &[[i64; 2]],
+    directions: &[i64],
+    leg_faces: &[i64],
     group: Option<&[i64]>,
 ) {
     let count = out.home.len();
     // Each (corner, face) once, in order: the first copy of each
     let held: Vec<usize> = (0..vertex_of.len()).filter(|&c| vertex_of[c] >= 0).collect();
     let first = first_of_each_face(&held, vertex_of, &copies.face, count);
-    let pairs: Vec<(usize, V3)> = first.iter().map(|&i| (vertex_of[held[i]] as usize, copies.normal[held[i]])).collect();
+    let pairs: Vec<(usize, V3)> =
+        first.iter().map(|&i| (vertex_of[held[i]] as usize, copies.normal[held[i]])).collect();
     let mut total = vec![[0.0f64; 3]; count];
     let mut faces_on = vec![0usize; count];
     let mut first_normal: Vec<Option<V3>> = vec![None; count];
@@ -316,14 +329,23 @@ fn finish(
 /// what it names, it's made again.
 #[allow(clippy::too_many_arguments)]
 pub fn lattice_near(
-    rule: &Rule, chart: &Chart, frames: &Frames, mesh: &Mesh, world: &World, level: &mut Level, center: V3, reach: f64,
+    rule: &Rule,
+    chart: &Chart,
+    frames: &Frames,
+    mesh: &Mesh,
+    world: &World,
+    level: &mut Level,
+    center: V3,
+    reach: f64,
 ) -> Result<Near, Stop> {
     let tiles = level.tiles;
     tiles.validate(rule).map_err(|error| Stop::Bad(error.0))?;
     if level.rel.len() != tiles.len() {
         return Err(Stop::Bad(format!("{} tiles, {} places", tiles.len(), level.rel.len())));
     }
-    if let Some(bad) = tiles.face.iter().find(|&&f| f < 0 || f as usize >= chart.len() || f as usize >= frames.ev_y.len()) {
+    if let Some(bad) =
+        tiles.face.iter().find(|&&f| f < 0 || f as usize >= chart.len() || f as usize >= frames.ev_y.len())
+    {
         return Err(Stop::Bad(format!("face {bad} of {}", chart.len())));
     }
     let ctx = Ctx::new(rule, chart, frames, world, level.d);
@@ -352,9 +374,14 @@ pub fn lattice_near(
             .collect();
         let faces_of: Vec<i64> = rows.iter().map(|&t| tiles.face[t]).collect();
         let places = ctx.map_points(level, &faces_of, &params, &cents)?;
-        let away: Vec<f64> = places.iter().map(|place| norm3([place[0] - center[0], place[1] - center[1], place[2] - center[2]])).collect();
+        let away: Vec<f64> = places
+            .iter()
+            .map(|place| norm3([place[0] - center[0], place[1] - center[1], place[2] - center[2]]))
+            .collect();
         // (the nearest: the first that isn't a number, if any, as numpy's argmin has it)
-        let nearest = (0..away.len()).find(|&t| away[t].is_nan()).unwrap_or_else(|| (0..away.len()).fold(0, |best, t| if away[t] < away[best] { t } else { best }));
+        let nearest = (0..away.len())
+            .find(|&t| away[t].is_nan())
+            .unwrap_or_else(|| (0..away.len()).fold(0, |best, t| if away[t] < away[best] { t } else { best }));
         let stretch = level.scale * frames.sigma_hi[tiles.face[nearest] as usize];
         rows.retain(|&t| {
             let size = level.scale * frames.sigma_hi[tiles.face[t] as usize];
@@ -374,11 +401,19 @@ pub fn lattice_near(
 /// The places and normals of the copies of the tiles `rows` of a level as the map's flat chart has them, in the
 /// order [`lattice_given`] takes them: what a map with another kind of chart works out its own way.
 pub fn copies_placed(
-    rule: &Rule, chart: &Bilinear, frames: &Frames, mesh: &Mesh, world: &World, level: &mut Level, rows: &[usize],
+    rule: &Rule,
+    chart: &Bilinear,
+    frames: &Frames,
+    mesh: &Mesh,
+    world: &World,
+    level: &mut Level,
+    rows: &[usize],
 ) -> Result<(Vec<V3>, Vec<V3>), BadLevel> {
     let tiles = level.tiles;
     tiles.validate(rule).map_err(|error| BadLevel(error.0))?;
-    if let Some(bad) = tiles.face.iter().find(|&&f| f < 0 || f as usize >= chart.len() || f as usize >= frames.ev_y.len()) {
+    if let Some(bad) =
+        tiles.face.iter().find(|&&f| f < 0 || f as usize >= chart.len() || f as usize >= frames.ev_y.len())
+    {
         return Err(BadLevel(format!("face {bad} of {}", chart.len())));
     }
     let flat = Chart::Flat(chart);
@@ -417,7 +452,13 @@ pub fn copies_placed(
 /// tile, the padding too): for a map whose chart isn't worked out here (a smooth one). The level's `rel` isn't
 /// looked at, and no root is placed.
 pub fn lattice_given(
-    rule: &Rule, frames: &Frames, mesh: &Mesh, level: &Level, rows: &[usize], places: &[V3], normals: &[V3],
+    rule: &Rule,
+    frames: &Frames,
+    mesh: &Mesh,
+    level: &Level,
+    rows: &[usize],
+    places: &[V3],
+    normals: &[V3],
 ) -> Result<Near, BadLevel> {
     let tiles = level.tiles;
     tiles.validate(rule).map_err(|error| BadLevel(error.0))?;

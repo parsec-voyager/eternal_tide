@@ -57,7 +57,9 @@ fn sample(kind: Kind, u: f64, v: f64, inset: f64) -> (f64, f64) {
 /// The grid's points over a regular face: SIGMA_GRID a side, out to its sides
 fn grid(kind: Kind) -> (Vec<f64>, Vec<f64>) {
     let last = (SIGMA_GRID - 1) as f64;
-    (0..SIGMA_GRID * SIGMA_GRID).map(|g| sample(kind, (g / SIGMA_GRID) as f64 / last, (g % SIGMA_GRID) as f64 / last, 0.0)).unzip()
+    (0..SIGMA_GRID * SIGMA_GRID)
+        .map(|g| sample(kind, (g / SIGMA_GRID) as f64 / last, (g % SIGMA_GRID) as f64 / last, 0.0))
+        .unzip()
 }
 
 /// An irregular face's samples: as many as the grid has (by a border the coarser grid's, gone round again: a point
@@ -186,7 +188,10 @@ impl Supplier {
     /// Whether the chart is one of this mesh's, as far as its sizes tell
     fn fits(&self, chart: &Smooth) -> Result<(), Stop> {
         let n = chart.order;
-        if chart.len() != self.loops.len() || chart.regular.len() != self.loops.len() || chart.patches.len() != self.loops.len() * n * n * 3 {
+        if chart.len() != self.loops.len()
+            || chart.regular.len() != self.loops.len()
+            || chart.patches.len() != self.loops.len() * n * n * 3
+        {
             return Err(Stop::Bad("a chart of another mesh than its supplier's".into()));
         }
         Ok(())
@@ -222,11 +227,17 @@ impl Supplier {
             let kind = chart.kinds[f];
             let terms: Vec<(usize, usize)> = match kind {
                 Kind::Quad => (0..4.min(n)).flat_map(|a| (0..4.min(n)).map(move |b| (a, b))).collect(),
-                Kind::Triangle => (0..n).flat_map(|a| (0..n).map(move |b| (a, b))).filter(|(a, b)| a + b <= 4).collect(),
+                Kind::Triangle => {
+                    (0..n).flat_map(|a| (0..n).map(move |b| (a, b))).filter(|(a, b)| a + b <= 4).collect()
+                }
             };
             let (u, v) = inner(kind, chart.border);
             let points = self.sampled(chart, f, &[(0, 0)])?.swap_remove(0);
-            let rows: Vec<f64> = u.iter().zip(&v).flat_map(|(u, v)| terms.iter().map(move |(a, b)| u.powi(*a as i32) * v.powi(*b as i32))).collect();
+            let rows: Vec<f64> = u
+                .iter()
+                .zip(&v)
+                .flat_map(|(u, v)| terms.iter().map(move |(a, b)| u.powi(*a as i32) * v.powi(*b as i32)))
+                .collect();
             let targets: Vec<V3> = points.chunks_exact(3).map(|p| [p[0], p[1], p[2]]).collect();
             let fit = least_squares(rows, u.len(), terms.len(), targets)
                 .ok_or_else(|| Stop::Bad(format!("face {f}: its samples don't settle a polynomial")))?;
@@ -296,7 +307,10 @@ impl Supplier {
                 }
             }
             let middle = middle.map(|x| x / points.len().max(1) as f64);
-            let reach = points.iter().map(|p| length(&[p[0] - middle[0], p[1] - middle[1], p[2] - middle[2]])).fold(0.0, f64::max);
+            let reach = points
+                .iter()
+                .map(|p| length(&[p[0] - middle[0], p[1] - middle[1], p[2] - middle[2]]))
+                .fold(0.0, f64::max);
             (middle, reach + more)
         };
         for (f, face) in self.loops.iter().enumerate() {
@@ -308,8 +322,11 @@ impl Supplier {
                 let (_, sigma_hi) = regular_sigma(patch, n, chart.kinds[f])?;
                 ball(&points, sigma_hi * 2.0f64.sqrt() / (SIGMA_GRID - 1) as f64)
             } else {
-                let ring: BTreeSet<usize> =
-                    face.iter().flat_map(|c| self.faces_of[*c].iter()).flat_map(|g| self.loops[*g].iter().copied()).collect();
+                let ring: BTreeSet<usize> = face
+                    .iter()
+                    .flat_map(|c| self.faces_of[*c].iter())
+                    .flat_map(|g| self.loops[*g].iter().copied())
+                    .collect();
                 let points: Vec<V3> = ring.iter().map(|x| self.positions[*x]).collect();
                 ball(&points, 0.0)
             };

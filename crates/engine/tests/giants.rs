@@ -14,7 +14,9 @@ fn motif(pieces: &[(Vec<f64>, i64)]) -> CellMotif {
     if !pieces.is_empty() {
         let polygons = pieces.iter().flat_map(|(p, _)| p.clone()).collect();
         let counts = vec![4; pieces.len()];
-        motif.bars.insert(0, Bars { polygons, reversed: Vec::new(), width: 4, counts, edges: vec![false; pieces.len()] });
+        motif
+            .bars
+            .insert(0, Bars { polygons, reversed: Vec::new(), width: 4, counts, edges: vec![false; pieces.len()] });
         motif.paints.insert(0, pieces.iter().map(|(_, paint)| *paint).collect());
     }
     motif
@@ -22,8 +24,16 @@ fn motif(pieces: &[(Vec<f64>, i64)]) -> CellMotif {
 
 #[test]
 fn the_tint_of_a_deep_cube() {
-    let positions: Vec<[f64; 3]> = (0..8).map(|v| [(v & 1) as f64, ((v >> 1) & 1) as f64, ((v >> 2) & 1) as f64]).collect();
-    let faces = vec![vec![0, 2, 3, 1], vec![4, 5, 7, 6], vec![0, 1, 5, 4], vec![2, 6, 7, 3], vec![0, 4, 6, 2], vec![1, 3, 7, 5]];
+    let positions: Vec<[f64; 3]> =
+        (0..8).map(|v| [(v & 1) as f64, ((v >> 1) & 1) as f64, ((v >> 2) & 1) as f64]).collect();
+    let faces = vec![
+        vec![0, 2, 3, 1],
+        vec![4, 5, 7, 6],
+        vec![0, 1, 5, 4],
+        vec![2, 6, 7, 3],
+        vec![0, 4, 6, 2],
+        vec![1, 3, 7, 5],
+    ];
     let chart = Bilinear::new(&positions, &faces).unwrap();
     let flat = Chart::Flat(&chart);
     let mesh = Mesh::new(faces, vec![1.0; 6], vec![1.0; 6], vec![0.0; 6]).unwrap();

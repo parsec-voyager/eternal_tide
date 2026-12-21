@@ -100,11 +100,7 @@ pub fn hsv(h: f64, s: f64, v: f64) -> Color {
 pub fn srgb_to_linear(rgb: Color) -> Color {
     rgb.map(|c| {
         let c = c / 255.0;
-        if c <= 0.04045 {
-            c / 12.92
-        } else {
-            ((c + 0.055) / 1.055).powf(2.4)
-        }
+        if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
     })
 }
 
@@ -194,11 +190,7 @@ pub enum Uniform {
 /// 2^exponent, exactly.
 fn power_of_two(exponent: i64) -> RBig {
     let power = UBig::ONE << exponent.unsigned_abs() as usize;
-    if exponent >= 0 {
-        RBig::from(power)
-    } else {
-        RBig::from_parts(IBig::ONE, power)
-    }
+    if exponent >= 0 { RBig::from(power) } else { RBig::from_parts(IBig::ONE, power) }
 }
 
 /// A coordinate's cell at a level and its place in it, 0 <= place < 1 (cells of `cell` units from 0).
@@ -335,7 +327,14 @@ impl Carpet {
             return None;
         }
         let corner_low = reach(&-(IBig::ONE << (level - 1) as usize));
-        Some(CarpetLevel { words: [0.0; 6], low: [corner_low; 2], high: [0.0; 2], corner_low, colors: hole_colors(level - 1), cell: None })
+        Some(CarpetLevel {
+            words: [0.0; 6],
+            low: [corner_low; 2],
+            high: [0.0; 2],
+            corner_low,
+            colors: hole_colors(level - 1),
+            cell: None,
+        })
     }
 
     /// A level's rows of 4 for the shader's levelAt(): first the chart's steps to the level's cells from the anchor

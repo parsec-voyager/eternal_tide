@@ -15,7 +15,8 @@ pub fn face_model(found: &[Vec<f64>], ex: f64, ey: f64, scale: f64, small: f64) 
     // (a level unit is `small` of the face's parameters, times its skew's longest side; a second derivative's stray
     // over a step of h is half its size times h squared, the three of them at most twice that)
     let skew = (1.0f64 + (ex / ey).abs()).max(1.0 / ey.abs());
-    let second = (2..5).map(|which| (0..3).map(|k| found[which][k] * found[which][k]).sum::<f64>().sqrt()).fold(0.0, f64::max);
+    let second =
+        (2..5).map(|which| (0..3).map(|k| found[which][k] * found[which][k]).sum::<f64>().sqrt()).fold(0.0, f64::max);
     let bend = scale * small * second * skew * skew;
     let h: [V3; 3] = std::array::from_fn(|which| std::array::from_fn(|k| scale * small * found[2 + which][k]));
     let curve = [
@@ -42,7 +43,9 @@ pub fn from_root(face: &RungFace, point: V3) -> [f64; 2] {
         let det = (a11 * a22 - a12 * a12).max(1e-300);
         let step = [(a22 * b1 - a12 * b2) / det, (a11 * b2 - a12 * b1) / det];
         at = [at[0] + step[0], at[1] + step[1]];
-        if !(at[0].is_finite() && at[1].is_finite()) || step[0].abs().max(step[1].abs()) < 1e-12 * (1.0 + at[0].abs().max(at[1].abs())) {
+        if !(at[0].is_finite() && at[1].is_finite())
+            || step[0].abs().max(step[1].abs()) < 1e-12 * (1.0 + at[0].abs().max(at[1].abs()))
+        {
             break;
         }
     }
@@ -71,7 +74,15 @@ pub fn from_root(face: &RungFace, point: V3) -> [f64; 2] {
 /// The face the drone is over is then held to the point below itself (`below`: map units of the rung's world; None
 /// on every other face): pin().
 #[allow(clippy::too_many_arguments)]
-pub fn fitted(map: &levels::Map, level: &Kept, face: &mut RungFace, at: [f64; 2], reach: f64, foot: f64, below: Option<V3>) -> Result<f64, Stop> {
+pub fn fitted(
+    map: &levels::Map,
+    level: &Kept,
+    face: &mut RungFace,
+    at: [f64; 2],
+    reach: f64,
+    foot: f64,
+    below: Option<V3>,
+) -> Result<f64, Stop> {
     if face.exact {
         return Ok(0.0);
     }
@@ -117,7 +128,15 @@ pub fn pin(face: &mut RungFace, at: [f64; 2], point: V3, foot: f64) -> bool {
 /// and its level unit in the face's parameters
 #[allow(clippy::too_many_arguments)]
 pub fn fit_face(
-    chart: &Chart, (ex, ey): (f64, f64), (ur, vr): (f64, f64), scale: f64, small: f64, face: &mut RungFace, at: [f64; 2], reach: f64, foot: f64,
+    chart: &Chart,
+    (ex, ey): (f64, f64),
+    (ur, vr): (f64, f64),
+    scale: f64,
+    small: f64,
+    face: &mut RungFace,
+    at: [f64; 2],
+    reach: f64,
+    foot: f64,
 ) -> Result<f64, Stop> {
     // (a level unit too small a part of the face to measure by the chart's points: its root's, held to the point below
     // where the drone is over it, fitted()'s pin())
@@ -173,7 +192,8 @@ pub fn fit_face(
     // smooth monkey that strayed twice what a flat frame did
     let own = curve;
     let curve = best_curve(&points[2..], &surface[2..], at, base, frame, &from_root).unwrap_or(curve);
-    (face.about, face.base, face.frame, face.curve, face.bend, face.drift) = (at, base, frame, curve, bend, drift(&curve, &own));
+    (face.about, face.base, face.frame, face.curve, face.bend, face.drift) =
+        (at, base, frame, curve, bend, drift(&curve, &own));
     // (off the surface along its normal: what a bar may stray. A point past the face's sides is the next face's,
     // whose parameters run another way, and the same parameters there slide along the surface from the model's; the
     // pattern slides with them, as a build's does)
@@ -198,7 +218,16 @@ pub fn fit_face(
 /// else the curve it has (the one a fit found best round where it was fitted). What it's off by at `at` is then the
 /// chart's rounding.
 #[allow(clippy::too_many_arguments)]
-fn anchor(chart: &Chart, (ex, ey): (f64, f64), (ur, vr): (f64, f64), scale: f64, small: f64, face: &mut RungFace, at: [f64; 2], curve: bool) -> Result<(), Stop> {
+fn anchor(
+    chart: &Chart,
+    (ex, ey): (f64, f64),
+    (ur, vr): (f64, f64),
+    scale: f64,
+    small: f64,
+    face: &mut RungFace,
+    at: [f64; 2],
+    curve: bool,
+) -> Result<(), Stop> {
     let params = |p: [f64; 2]| (ur + small * (p[0] - p[1] * ex / ey), vr + small * p[1] / ey);
     let ((u0, v0), (u1, v1)) = (params([0.0; 2]), params(at));
     let surface = chart.points_deep(&[face.face, face.face], &[u0, u1], &[v0, v1])?;
@@ -227,7 +256,13 @@ fn drift(a: &[V3; 3], b: &[V3; 3]) -> f64 {
 /// at the foot by most of the drone's height. The face as it is where its chart can't say more (a flat chart's, its
 /// model exact; a level unit under FIT_LEAST of its parameters; its root not placed). On the face the drone is over,
 /// its point there the point below's (`below`: map units of the rung's world), as pin() holds it.
-pub fn local(map: &levels::Map, level: &Kept, face: &RungFace, at: [f64; 2], below: Option<V3>) -> Result<RungFace, Stop> {
+pub fn local(
+    map: &levels::Map,
+    level: &Kept,
+    face: &RungFace,
+    at: [f64; 2],
+    below: Option<V3>,
+) -> Result<RungFace, Stop> {
     let mut local = face.clone();
     if face.exact {
         return Ok(local);
@@ -262,7 +297,8 @@ pub fn local_stray(map: &levels::Map, level: &Kept, model: &RungFace, at: [f64; 
         return Ok(0.0);
     }
     let small = map.rule.shrink_float(level.d, 0);
-    let Some((_, ur, vr)) = level.roots.get(&model.face).and_then(|root| root.placed).filter(|_| small >= FIT_LEAST) else {
+    let Some((_, ur, vr)) = level.roots.get(&model.face).and_then(|root| root.placed).filter(|_| small >= FIT_LEAST)
+    else {
         return Ok(model.bend * reach * reach);
     };
     let frames = &map.faces.frames;
@@ -291,7 +327,14 @@ pub fn local_stray(map: &levels::Map, level: &Kept, model: &RungFace, at: [f64; 
 
 /// The curve (xx, xy, yy) whose model, about `at` with `base` and `frame`, comes nearest the surface's points (`truth`
 /// of each of `points`, level units from the root) in least squares; None if the points don't tell the three apart
-fn best_curve(points: &[[f64; 2]], truth: &[V3], at: [f64; 2], base: V3, frame: [V3; 2], from_root: &dyn Fn(V3) -> V3) -> Option<[V3; 3]> {
+fn best_curve(
+    points: &[[f64; 2]],
+    truth: &[V3],
+    at: [f64; 2],
+    base: V3,
+    frame: [V3; 2],
+    from_root: &dyn Fn(V3) -> V3,
+) -> Option<[V3; 3]> {
     // (each point's terms of the three, dx^2 / 2, dx dy, dy^2 / 2, against what's left of it past the frame)
     let mut a = [[0.0f64; 3]; 3];
     let mut b = [[0.0f64; 3]; 3];
@@ -311,7 +354,8 @@ fn best_curve(points: &[[f64; 2]], truth: &[V3], at: [f64; 2], base: V3, frame: 
     }
     // (Cramer's rule, three right sides)
     let det = |m: [[f64; 3]; 3]| {
-        m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0])
+        m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
+            + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0])
     };
     let whole = det(a);
     let scale = a.iter().flatten().fold(0.0f64, |m, x| m.max(x.abs()));
@@ -359,7 +403,11 @@ impl FaceModels {
     /// A rung's fitted faces' models kept, in place of any kept before for the same level and face
     pub fn keep(&mut self, rung: &Rung) {
         for face in &rung.faces {
-            let (Some(fit), Some((_, ur, vr))) = (face.fit, rung.level.roots.get(&face.face).and_then(|root| root.placed)) else { continue };
+            let (Some(fit), Some((_, ur, vr))) =
+                (face.fit, rung.level.roots.get(&face.face).and_then(|root| root.placed))
+            else {
+                continue;
+            };
             let model = KeptModel {
                 root: (ur, vr),
                 scale: rung.level.scale,
@@ -388,7 +436,8 @@ impl FaceModels {
                 continue;
             }
             let by = |p: V3| p.map(|x| r * x);
-            (face.about, face.base, face.frame, face.curve) = (kept.about, by(kept.base), kept.frame.map(by), kept.curve.map(by));
+            (face.about, face.base, face.frame, face.curve) =
+                (kept.about, by(kept.base), kept.frame.map(by), kept.curve.map(by));
             (face.bend, face.drift) = (r * kept.bend, r * kept.drift);
             face.fit = Some(Fit { stray: r * kept.fit.stray, ..kept.fit });
             carried += 1;

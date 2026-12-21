@@ -94,7 +94,6 @@
 //! Nothing here panics on bad numbers (NaN and infinity flow through as they would in the math), and the shapes of
 //! the arrays are checked by the functions that take them, because a panic must never cross into the host.
 
-
 #![forbid(unsafe_code)]
 
 pub mod bars;
@@ -108,16 +107,16 @@ pub mod faces;
 pub mod floor;
 pub mod fractal;
 pub mod frames;
+pub mod giant;
 pub mod giants;
 pub mod ground;
-pub mod giant;
-pub mod inside;
 pub mod hash;
+pub mod inside;
 pub mod keep;
 pub mod kept;
-pub mod levels;
 pub mod layout;
 pub mod level;
+pub mod levels;
 pub mod mandelbrot;
 pub mod mesh;
 pub mod mesh_giants;
@@ -133,7 +132,6 @@ pub mod records;
 pub mod rule;
 pub mod rule_giants;
 pub mod settle;
-pub mod tick;
 pub mod smooth;
 pub mod solids;
 pub mod sphere_chart;
@@ -154,5 +152,6 @@ pub mod sub_tick;
 pub mod subdivide;
 pub mod supply;
 pub mod supply_bounds;
+pub mod tick;
 pub mod tiling;
 pub mod view;

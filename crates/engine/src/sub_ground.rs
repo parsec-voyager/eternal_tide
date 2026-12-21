@@ -22,10 +22,10 @@ use crate::kept::{Identity, In, Kept, places};
 use crate::level::{self, BadTiles, Child, Tiles, children, children_listed};
 use crate::levels::{self, Here, cut_levels};
 use crate::motif::LevelBars;
+use crate::numbers::{Element, Q5};
 use crate::rule::Rule;
 use crate::smooth::Stop;
 use dashu::integer::{IBig, UBig};
-use crate::numbers::{Element, Q5};
 use dashu::rational::RBig;
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -100,7 +100,9 @@ impl RungFace {
         let [ex, ey] = self.frame;
         let [xx, xy, yy] = self.curve;
         let (x, y) = (at[0] - self.about[0], at[1] - self.about[1]);
-        std::array::from_fn(|k| self.base[k] + ex[k] * x + ey[k] * y + 0.5 * (xx[k] * x * x + 2.0 * xy[k] * x * y + yy[k] * y * y))
+        std::array::from_fn(|k| {
+            self.base[k] + ex[k] * x + ey[k] * y + 0.5 * (xx[k] * x * x + 2.0 * xy[k] * x * y + yy[k] * y * y)
+        })
     }
 
     /// How far a flat piece of the face, its corners on the model, can be off the model, over its width squared
@@ -192,7 +194,15 @@ pub struct Rung {
 /// Level d's tiles within `window` (map units, today's) of `foot`, cut from its parent level (today's world's: the
 /// kept levels' [`crate::levels::Levels::level`], or a rung of the level above made today's; level 0 from the faces),
 /// and made a rung
-pub fn cut_rung(map: &levels::Map, here: &Here, below: &Below, parent: Option<Arc<Kept>>, d: i64, window: f64, foot: V3) -> Result<Rung, Stop> {
+pub fn cut_rung(
+    map: &levels::Map,
+    here: &Here,
+    below: &Below,
+    parent: Option<Arc<Kept>>,
+    d: i64,
+    window: f64,
+    foot: V3,
+) -> Result<Rung, Stop> {
     let parents = match parent {
         Some(parent) if parent.d == d - 1 => BTreeMap::from([(d - 1, parent)]),
         None if d == 0 => BTreeMap::new(),
@@ -236,7 +246,8 @@ pub fn cut_zero(map: &levels::Map, here: &Here, held: &mut ZeroPlaces, window: f
     }
     let tiles = &map.faces.tiles;
     let near = map.faces.near(&world, foot, window);
-    let mut level = Kept::zero(rule, &here.within(), foot, tiles, &near, !map.chart.flat()).map_err(|error| Stop::Bad(error.0))?;
+    let mut level =
+        Kept::zero(rule, &here.within(), foot, tiles, &near, !map.chart.flat()).map_err(|error| Stop::Bad(error.0))?;
     held.0.resize(tiles.len(), None);
     let given: Vec<V3> = near
         .iter()
@@ -245,7 +256,8 @@ pub fn cut_zero(map: &levels::Map, here: &Here, held: &mut ZeroPlaces, window: f
             None => vec![[f64::NAN; 3]; tiles[f as usize].len()],
         })
         .collect();
-    let (_, handed) = level.keep_near_placing(rule, map.chart, map.faces, &world, &BTreeMap::new(), window, foot, Some(&given))?;
+    let (_, handed) =
+        level.keep_near_placing(rule, map.chart, map.faces, &world, &BTreeMap::new(), window, foot, Some(&given))?;
     if let Some(all) = handed {
         let mut at = 0;
         for &f in &near {
@@ -323,14 +335,24 @@ impl Children {
     /// torus, 20 December 2026). A set taken from is the same tiles moved, as a set kept whole is (rebased()). The sets
     /// before are asked only where the rung above carries fewer than half the rings: a ring is 9 points placed, and a
     /// tile's identity a few sums of big numbers, so where the rest are few, what they are costs about what it saves.
-    pub fn of(map: &levels::Map, here: &Here, parent: &Kept, above: Option<(&Children, V3, f64)>, before: &[(&Children, V3, f64)]) -> Result<Children, Stop> {
+    pub fn of(
+        map: &levels::Map,
+        here: &Here,
+        parent: &Kept,
+        above: Option<(&Children, V3, f64)>,
+        before: &[(&Children, V3, f64)],
+    ) -> Result<Children, Stop> {
         let world = keep::World::of(here.world, map.chart, here.levels)?;
         let rule = map.rule;
         // (what a tile's children cover lies within its radius and the rule's pad of its middle)
         let out: Vec<f64> = parent.tiles.kind.iter().map(|&k| rule.radii[k as usize] + rule.pad).collect();
         let mut rings: Vec<Option<keep::Ring>> = vec![None; parent.tiles.len()];
         if let Some((above, offset, scale)) = above {
-            if let Some((_, rows)) = above.cut.as_ref().filter(|(tiles, rows)| Arc::ptr_eq(tiles, &parent.tiles) && rows.len() == rings.len()) {
+            if let Some((_, rows)) = above
+                .cut
+                .as_ref()
+                .filter(|(tiles, rows)| Arc::ptr_eq(tiles, &parent.tiles) && rows.len() == rings.len())
+            {
                 for (t, &c) in rows.iter().enumerate() {
                     rings[t] = above.carried(rule, c, out[t]).map(|ring| ring.moved(offset, scale));
                 }
@@ -347,7 +369,8 @@ impl Children {
                 if !ups.is_empty() {
                     let mut ancestors = above.parent.rebased(rule, &here.within(), offset, scale);
                     ancestors.take(&ups).map_err(|error| Stop::Bad(error.0))?;
-                    let up_out: Vec<f64> = ups.iter().map(|&u| rule.radii[above.parent.tiles.kind[u] as usize] + rule.pad).collect();
+                    let up_out: Vec<f64> =
+                        ups.iter().map(|&u| rule.radii[above.parent.tiles.kind[u] as usize] + rule.pad).collect();
                     let placed = ancestors.tile_reaches(rule, map.chart, map.faces, &world, &up_out)?;
                     for (t, &c) in rows.iter().enumerate() {
                         let u = above.order[c].2;
@@ -368,7 +391,9 @@ impl Children {
                     continue;
                 }
                 let Some(id) = parent.identity_of(rule, t) else { continue };
-                if let Some((b, u)) = before.iter().enumerate().find_map(|(b, (older, ..))| older.ids(rule).get(&id).map(|&u| (b, u))) {
+                if let Some((b, u)) =
+                    before.iter().enumerate().find_map(|(b, (older, ..))| older.ids(rule).get(&id).map(|&u| (b, u)))
+                {
                     let (older, offset, scale) = before[b];
                     rings[t] = Some(older.rings[u].moved(offset, scale));
                     from[b].push((u, t));
@@ -384,7 +409,8 @@ impl Children {
                         continue;
                     }
                     let p = older.places[c];
-                    let slots = waiting[to[u]].get_or_insert_with(|| vec![None; rule.child_kind[kind].len()].into_boxed_slice());
+                    let slots = waiting[to[u]]
+                        .get_or_insert_with(|| vec![None; rule.child_kind[kind].len()].into_boxed_slice());
                     slots[slot] = Some([0, 1, 2].map(|a| offset[a] + scale * p[a]));
                 }
             }
@@ -459,7 +485,9 @@ impl Children {
 
     /// The parent tiles by what they are, to their rows
     fn ids(&self, rule: &Rule) -> &crate::hash::Map<Identity, usize> {
-        self.ids.get_or_init(|| (0..self.parent.tiles.len()).filter_map(|u| self.parent.identity_of(rule, u).map(|id| (id, u))).collect())
+        self.ids.get_or_init(|| {
+            (0..self.parent.tiles.len()).filter_map(|u| self.parent.identity_of(rule, u).map(|id| (id, u))).collect()
+        })
     }
 
     /// How many of the parent tiles' rings were carried from the rung above, taken from an earlier set and placed
@@ -514,7 +542,9 @@ impl Children {
         let within = here.within();
         let frames = &map.faces.frames;
         let off = |p: V3| ((p[0] - foot[0]).powi(2) + (p[1] - foot[1]).powi(2) + (p[2] - foot[2]).powi(2)).sqrt();
-        let child_radius = rule.radii.iter().fold(0.0f64, |a, &b| a.max(b)) * within.rho * rule.shrink_float(self.level.d, within.levels);
+        let child_radius = rule.radii.iter().fold(0.0f64, |a, &b| a.max(b))
+            * within.rho
+            * rule.shrink_float(self.level.d, within.levels);
         // (a place that isn't a number is near: placing its children says where they are. A child reaches past its middle
         // by its face's greatest stretch, or by its parent's ring where that's trusted (Ring::child_reach()), whichever
         // is less: each is the most it can)
@@ -535,18 +565,26 @@ impl Children {
             self.list(map, &world, &rows, window, foot)?;
         }
         let scale = self.level.scale;
-        let reach = |tiles: &Tiles, c: usize| rule.radii[tiles.kind[c] as usize] * scale * frames.sigma_hi[tiles.face[c] as usize];
+        let reach = |tiles: &Tiles, c: usize| {
+            rule.radii[tiles.kind[c] as usize] * scale * frames.sigma_hi[tiles.face[c] as usize]
+        };
         // (a guess that isn't a number can't rule its child out; one that is, by its face's stretch or by its parent's
         // ring: a reach that isn't a number rules out none)
         let by_ring = |guesses: &[(V3, f64)], reaches: &[f64], c: usize| !(off(guesses[c].0) - reaches[c] > window);
         let maybe: Vec<usize> = (0..self.places.len())
             .filter(|&c| {
                 let (at, slack) = self.guesses[c];
-                !self.placed[c] && !(off(at) - reach(&self.tiles, c) - slack > window) && by_ring(&self.guesses, &self.reaches, c)
+                !self.placed[c]
+                    && !(off(at) - reach(&self.tiles, c) - slack > window)
+                    && by_ring(&self.guesses, &self.reaches, c)
             })
             .collect();
         self.place(map, &world, &maybe, window, foot)?;
-        let mut near: Vec<usize> = (0..self.places.len()).filter(|&c| off(self.places[c]) - reach(&self.tiles, c) <= window && by_ring(&self.guesses, &self.reaches, c)).collect();
+        let mut near: Vec<usize> = (0..self.places.len())
+            .filter(|&c| {
+                off(self.places[c]) - reach(&self.tiles, c) <= window && by_ring(&self.guesses, &self.reaches, c)
+            })
+            .collect();
         near.sort_unstable_by_key(|&c| self.order[c]);
         let empty = near.is_empty();
         let (mut level, given): (Kept, Vec<V3>) = if empty {
@@ -561,7 +599,16 @@ impl Children {
         };
         // (cut round today's foot, as one from scratch is: where it's empty of its own, its middle is the foot still)
         level.center = foot;
-        let (kept, _) = level.keep_near_placing(rule, map.chart, map.faces, &world, &BTreeMap::new(), window, foot, Some(&given))?;
+        let (kept, _) = level.keep_near_placing(
+            rule,
+            map.chart,
+            map.faces,
+            &world,
+            &BTreeMap::new(),
+            window,
+            foot,
+            Some(&given),
+        )?;
         within_parent(parent, &mut level, foot);
         let rung = rung_of(map, here, level)?;
         // (rung_of() keeps the level's rows, re-rooted)
@@ -571,7 +618,14 @@ impl Children {
 
     /// The children of the parent tiles `rows` (ascending) listed, each once, with where its parent's ring has it; those
     /// it can't, placed
-    fn list(&mut self, map: &levels::Map, world: &keep::World, rows: &[usize], window: f64, foot: V3) -> Result<(), Stop> {
+    fn list(
+        &mut self,
+        map: &levels::Map,
+        world: &keep::World,
+        rows: &[usize],
+        window: f64,
+        foot: V3,
+    ) -> Result<(), Stop> {
         let rule = map.rule;
         let Children { parent, order, places, seen, .. } = self;
         let parent: &Tiles = &parent.tiles;
@@ -629,7 +683,14 @@ impl Children {
     }
 
     /// The children `cs` placed
-    fn place(&mut self, map: &levels::Map, world: &keep::World, cs: &[usize], window: f64, foot: V3) -> Result<(), Stop> {
+    fn place(
+        &mut self,
+        map: &levels::Map,
+        world: &keep::World,
+        cs: &[usize],
+        window: f64,
+        foot: V3,
+    ) -> Result<(), Stop> {
         if cs.is_empty() {
             return Ok(());
         }
@@ -669,7 +730,11 @@ pub fn rung_of(map: &levels::Map, here: &Here, mut level: Kept) -> Result<Rung, 
             face.rows.push(t);
             continue;
         }
-        let (place, u, v) = level.roots.get(&f).and_then(|root| root.placed).ok_or_else(|| Stop::Bad(format!("face {f}'s root unplaced")))?;
+        let (place, u, v) = level
+            .roots
+            .get(&f)
+            .and_then(|root| root.placed)
+            .ok_or_else(|| Stop::Bad(format!("face {f}'s root unplaced")))?;
         let found = map.chart.derivatives(&[f], &[u], &[v])?;
         let (ex, ey) = (frames.ev_x[f as usize], frames.ev_y[f as usize]);
         let exact = map.chart.flat();
@@ -685,7 +750,20 @@ pub fn rung_of(map: &levels::Map, here: &Here, mut level: Kept) -> Result<Rung, 
             }
             lines
         });
-        faces.push(RungFace { face: f, place, about: [0.0; 2], base: [0.0; 3], frame, curve, bend, drift: 0.0, exact, fit: None, sides, rows: vec![t] });
+        faces.push(RungFace {
+            face: f,
+            place,
+            about: [0.0; 2],
+            base: [0.0; 3],
+            frame,
+            curve,
+            bend,
+            drift: 0.0,
+            exact,
+            fit: None,
+            sides,
+            rows: vec![t],
+        });
     }
     Ok(Rung { level, faces })
 }
@@ -708,7 +786,15 @@ pub fn reaches(face: &RungFace, foot: [f64; 2], half: f64) -> bool {
 /// units), each corner from the foot. None if none of the box is on the face.
 #[allow(clippy::too_many_arguments)]
 pub fn near(
-    rule: &Rule, rung: &Rung, face: &RungFace, outlined: &[LevelBars], cores: Option<&[LevelBars]>, within: f64, height: f64, foot: [f64; 2], half: f64,
+    rule: &Rule,
+    rung: &Rung,
+    face: &RungFace,
+    outlined: &[LevelBars],
+    cores: Option<&[LevelBars]>,
+    within: f64,
+    height: f64,
+    foot: [f64; 2],
+    half: f64,
     fine: f64,
 ) -> Option<Near> {
     let mut cutter = Cutter::new(half, fine, sides_about(face, foot))?;
@@ -733,7 +819,10 @@ pub fn near(
                 .map(|k| {
                     let at = 2 * (p * bars.width + k);
                     let c = [bars.polygons[at], bars.polygons[at + 1]];
-                    [turn[0][0] * c[0] + turn[0][1] * c[1] + rel[0] - foot[0], turn[1][0] * c[0] + turn[1][1] * c[1] + rel[1] - foot[1]]
+                    [
+                        turn[0][0] * c[0] + turn[0][1] * c[1] + rel[0] - foot[0],
+                        turn[1][0] * c[0] + turn[1][1] * c[1] + rel[1] - foot[1],
+                    ]
                 })
                 .collect();
             cutter.add(polygon, bars.codes[p]);
@@ -763,7 +852,18 @@ mod tests {
         // the model, flat between, is off it at its middle by piece_sag() (the bowl's: exactly), and no triangle
         // or point in it by more
         let model = |frame: [V3; 2], curve: [V3; 3]| RungFace {
-            face: 0, place: [0.0; 3], about: [0.0; 2], base: [0.0; 3], frame, curve, bend: 0.0, drift: 0.0, exact: false, fit: None, sides: None, rows: Vec::new(),
+            face: 0,
+            place: [0.0; 3],
+            about: [0.0; 2],
+            base: [0.0; 3],
+            frame,
+            curve,
+            bend: 0.0,
+            drift: 0.0,
+            exact: false,
+            fit: None,
+            sides: None,
+            rows: Vec::new(),
         };
         let off = |face: &RungFace, corners: [[f64; 2]; 3], l: [f64; 3]| -> f64 {
             let p = [0, 1].map(|a| (0..3).map(|i| l[i] * corners[i][a]).sum::<f64>());
@@ -778,7 +878,8 @@ mod tests {
         let h = 3f64.sqrt() / 2.0;
         let equilateral = [[0.0, 0.0], [1.0, 0.0], [0.5, h]];
         assert!((off(&bowl, equilateral, [1.0 / 3.0; 3]) - bowl.piece_sag()).abs() < 1e-12, "the bowl's at the middle");
-        let saddle = model([[2.0, 0.3, 0.1], [-0.4, 1.5, 0.2]], [[0.3, -0.2, 1.7], [0.1, 0.4, -0.6], [-0.2, 0.1, -2.3]]);
+        let saddle =
+            model([[2.0, 0.3, 0.1], [-0.4, 1.5, 0.2]], [[0.3, -0.2, 1.7], [0.1, 0.4, -0.6], [-0.2, 0.1, -2.3]]);
         let mut seed = 7u64;
         let mut next = || {
             seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
@@ -786,11 +887,17 @@ mod tests {
         };
         for face in [&bowl, &saddle] {
             for _ in 0..2000 {
-                let corners = [[next(), next()], [next(), next()], [next(), next()]].map(|c| [4.0 * c[0] - 2.0, 4.0 * c[1] - 2.0]);
-                let width = (0..3).map(|i| (corners[i][0] - corners[(i + 1) % 3][0]).hypot(corners[i][1] - corners[(i + 1) % 3][1])).fold(0.0, f64::max);
+                let corners = [[next(), next()], [next(), next()], [next(), next()]]
+                    .map(|c| [4.0 * c[0] - 2.0, 4.0 * c[1] - 2.0]);
+                let width = (0..3)
+                    .map(|i| (corners[i][0] - corners[(i + 1) % 3][0]).hypot(corners[i][1] - corners[(i + 1) % 3][1]))
+                    .fold(0.0, f64::max);
                 let (a, b) = (next(), next());
                 let l = if a + b <= 1.0 { [a, b, 1.0 - a - b] } else { [1.0 - a, 1.0 - b, a + b - 1.0] };
-                assert!(off(face, corners, l) <= face.piece_sag() * width * width * (1.0 + 1e-9), "a piece off by more than its sag");
+                assert!(
+                    off(face, corners, l) <= face.piece_sag() * width * width * (1.0 + 1e-9),
+                    "a piece off by more than its sag"
+                );
             }
         }
     }
@@ -809,7 +916,20 @@ mod tests {
         let found = chart.derivatives(&[0], &[u0], &[v0]).unwrap();
         let (frame, bend, _) = face_model(&found, ex, ey, scale, small);
         let far_sides = Some(vec![([1.0, 0.0], 1e3), ([0.0, 1.0], 1e3), ([-1.0, 0.0], 1e3), ([0.0, -1.0], 1e3)]);
-        let mut face = RungFace { face: 0, place: [0.0; 3], about: [0.0; 2], base: [0.0; 3], frame, curve: [[0.0; 3]; 3], bend, drift: 0.0, exact: false, fit: None, sides: far_sides, rows: Vec::new() };
+        let mut face = RungFace {
+            face: 0,
+            place: [0.0; 3],
+            about: [0.0; 2],
+            base: [0.0; 3],
+            frame,
+            curve: [[0.0; 3]; 3],
+            bend,
+            drift: 0.0,
+            exact: false,
+            fit: None,
+            sides: far_sides,
+            rows: Vec::new(),
+        };
         let root = chart.points(&[0], &[u0], &[v0]).unwrap()[0];
         let truth = |x: f64, y: f64| -> V3 {
             let p = chart.points(&[0], &[u0 + small * (x - y * ex / ey)], &[v0 + small * y / ey]).unwrap()[0];
@@ -853,7 +973,20 @@ mod tests {
         let frame = [[2.0, 0.0, 0.1], [0.0, 2.0, -0.2]];
         let curve = [[0.0, 0.0, 0.01], [0.0, 0.0, 0.0], [0.0, 0.0, 0.02]];
         let place = [100.0, 200.0, 300.0];
-        let mut face = RungFace { face: 0, place, about: [0.0; 2], base: [0.0; 3], frame, curve, bend: 0.0, drift: 0.0, exact: false, fit: None, sides: None, rows: Vec::new() };
+        let mut face = RungFace {
+            face: 0,
+            place,
+            about: [0.0; 2],
+            base: [0.0; 3],
+            frame,
+            curve,
+            bend: 0.0,
+            drift: 0.0,
+            exact: false,
+            fit: None,
+            sides: None,
+            rows: Vec::new(),
+        };
         let at = [40.0, -25.0];
         let was = face.clone();
         let on = face.surface_at(at);
@@ -887,14 +1020,28 @@ mod tests {
         let (frame, bend, _) = face_model(&found, ex, ey, scale, small);
         // (taken at the root with no curve, as a smooth face's was; its tiles cut to it, at sides far out)
         let far_sides = Some(vec![([1.0, 0.0], 1e3), ([0.0, 1.0], 1e3), ([-1.0, 0.0], 1e3), ([0.0, -1.0], 1e3)]);
-        let mut face = RungFace { face: 0, place: [0.0; 3], about: [0.0; 2], base: [0.0; 3], frame, curve: [[0.0; 3]; 3], bend, drift: 0.0, exact: false, fit: None, sides: far_sides, rows: Vec::new() };
+        let mut face = RungFace {
+            face: 0,
+            place: [0.0; 3],
+            about: [0.0; 2],
+            base: [0.0; 3],
+            frame,
+            curve: [[0.0; 3]; 3],
+            bend,
+            drift: 0.0,
+            exact: false,
+            fit: None,
+            sides: far_sides,
+            rows: Vec::new(),
+        };
         let root = chart.points(&[0], &[u0], &[v0]).unwrap()[0];
         let truth = |x: f64, y: f64| -> V3 {
             let p = chart.points(&[0], &[u0 + small * (x - y * ex / ey)], &[v0 + small * y / ey]).unwrap()[0];
             std::array::from_fn(|k| scale / small * (p[k] - root[k]))
         };
         let apart = |a: V3, b: V3| (0..3).map(|k| (a[k] - b[k]).powi(2)).sum::<f64>().sqrt();
-        let stray = fit_face(&chart, (ex, ey), (u0, v0), scale, small, &mut face, [20.0, 10.0], 8.0, f64::INFINITY).unwrap();
+        let stray =
+            fit_face(&chart, (ex, ey), (u0, v0), scale, small, &mut face, [20.0, 10.0], 8.0, f64::INFINITY).unwrap();
         assert!(stray < 1e-9, "a bilinear face strays {stray} from its model");
         assert_eq!(face.about, [20.0, 10.0]);
         for (x, y) in [(20.0, 10.0), (26.0, 13.0), (14.0, 2.0), (30.0, 20.0)] {
@@ -910,7 +1057,8 @@ mod tests {
         // Not cut to its face: its root's bend, its model as it was
         face.sides = None;
         let kept = (face.about, face.curve);
-        let stray = fit_face(&chart, (ex, ey), (u0, v0), scale, small, &mut face, [60.0, 10.0], 8.0, f64::INFINITY).unwrap();
+        let stray =
+            fit_face(&chart, (ex, ey), (u0, v0), scale, small, &mut face, [60.0, 10.0], 8.0, f64::INFINITY).unwrap();
         assert_eq!((face.about, face.curve), kept);
         assert!((stray - face.bend * 64.0).abs() < 1e-12);
         // A face cut at its sides: fitted at the point of it nearest the foot, the ring on the face
@@ -932,7 +1080,20 @@ mod tests {
         let found = chart.derivatives(&[0], &[u0], &[v0]).unwrap();
         let (frame, bend, curve) = face_model(&found, ex, ey, scale, small);
         assert!(bend > 0.0);
-        let face = RungFace { face: 0, place: [0.0; 3], about: [0.0; 2], base: [0.0; 3], frame, curve, bend, drift: 0.0, exact: true, fit: None, sides: None, rows: Vec::new() };
+        let face = RungFace {
+            face: 0,
+            place: [0.0; 3],
+            about: [0.0; 2],
+            base: [0.0; 3],
+            frame,
+            curve,
+            bend,
+            drift: 0.0,
+            exact: true,
+            fit: None,
+            sides: None,
+            rows: Vec::new(),
+        };
         let root = chart.points(&[0], &[u0], &[v0]).unwrap()[0];
         for (x, y) in [(0.0, 0.0), (3.0, -2.0), (-20.0, 15.0), (40.0, 30.0), (-35.0, -5.0)] {
             let (u, v) = (u0 + small * (x - y * ex / ey), v0 + small * y / ey);
@@ -940,7 +1101,10 @@ mod tests {
             let want: V3 = std::array::from_fn(|k| scale / small * (p[k] - root[k]));
             let got = face.surface_at([x, y]);
             let off = (0..3).map(|k| (got[k] - want[k]).abs()).fold(0.0, f64::max);
-            assert!(off <= 1e-9 * (1.0 + want.iter().fold(0.0f64, |m, w| m.max(w.abs()))), "({x}, {y}): {got:?} for {want:?}");
+            assert!(
+                off <= 1e-9 * (1.0 + want.iter().fold(0.0f64, |m, w| m.max(w.abs()))),
+                "({x}, {y}): {got:?} for {want:?}"
+            );
             let back = from_root(&face, want);
             assert!((back[0] - x).abs() < 1e-7 && (back[1] - y).abs() < 1e-7, "({x}, {y}) found at {back:?}");
         }
@@ -980,8 +1144,10 @@ mod tests {
         let mut out = vec![Vec::new(); points.len()];
         let mut at = 0;
         for (&size, &code) in bars.sizes.iter().zip(&bars.codes) {
-            let corners: Vec<[f64; 2]> =
-                bars.corners[at..at + size].iter().map(|c| [turn[0][0] * c[0] + turn[0][1] * c[1], turn[1][0] * c[0] + turn[1][1] * c[1]]).collect();
+            let corners: Vec<[f64; 2]> = bars.corners[at..at + size]
+                .iter()
+                .map(|c| [turn[0][0] * c[0] + turn[0][1] * c[1], turn[1][0] * c[0] + turn[1][1] * c[1]])
+                .collect();
             at += size;
             for (i, p) in points.iter().enumerate() {
                 // (inside a convex polygon either way round: every side's cross product of one sign)
@@ -992,7 +1158,11 @@ mod tests {
                     })
                     .collect();
                 // (a point on a side, as a float's rounding has it, is undecided: -1 among its codes)
-                let lengths: Vec<f64> = (0..size).map(|k| (corners[(k + 1) % size][0] - corners[k][0]).hypot(corners[(k + 1) % size][1] - corners[k][1])).collect();
+                let lengths: Vec<f64> = (0..size)
+                    .map(|k| {
+                        (corners[(k + 1) % size][0] - corners[k][0]).hypot(corners[(k + 1) % size][1] - corners[k][1])
+                    })
+                    .collect();
                 let on_side = (0..size).any(|k| sides[k].abs() <= 1e-9 * lengths[k]);
                 let inside = sides.iter().all(|&x| x > 0.0) || sides.iter().all(|&x| x < 0.0);
                 let code = if on_side { -1 } else { code };
@@ -1013,26 +1183,51 @@ mod tests {
         // some seventy children)
         for (rule, j) in [(Rule::penrose(), 3), (Rule::darb_imam(), 1)] {
             let style = if rule.name == "penrose" { "hankin54" } else { "girih" };
-            let Some((outlined, _cores)) = crate::motif::rule_motifs(&rule, style, 0.007, 0.25) else { panic!("{} has no {style} motif", rule.name) };
-            let motif: Vec<LevelBars> =
-                (0..rule.kinds).flat_map(|kind| [false, true].map(|mirror| outlined.kinds[kind].level(kind as i64, mirror))).collect();
+            let Some((outlined, _cores)) = crate::motif::rule_motifs(&rule, style, 0.007, 0.25) else {
+                panic!("{} has no {style} motif", rule.name)
+            };
+            let motif: Vec<LevelBars> = (0..rule.kinds)
+                .flat_map(|kind| [false, true].map(|mirror| outlined.kinds[kind].level(kind as i64, mirror)))
+                .collect();
             for kind in 0..rule.kinds {
                 for mirror in [false, true] {
-                    let unturned = super_bars(&rule, &motif, &descendants(&rule, kind, 0, mirror, j).unwrap(), [0.0, 0.0]);
+                    let unturned =
+                        super_bars(&rule, &motif, &descendants(&rule, kind, 0, mirror, j).unwrap(), [0.0, 0.0]);
                     // (Darb-i Imam's at three turns: its supertiles are ten thousand bars each)
-                    let turns: Vec<u8> = if rule.name == "darb_imam" { vec![1, 3, 7] } else { (0..rule.n as u8).collect() };
+                    let turns: Vec<u8> =
+                        if rule.name == "darb_imam" { vec![1, 3, 7] } else { (0..rule.n as u8).collect() };
                     for rot in turns {
-                        let turned = super_bars(&rule, &motif, &descendants(&rule, kind, rot, mirror, j).unwrap(), [0.0, 0.0]);
+                        let turned =
+                            super_bars(&rule, &motif, &descendants(&rule, kind, rot, mirror, j).unwrap(), [0.0, 0.0]);
                         // (points over the supertile, a hundred-thousandth of a unit off any lattice: a polygon's side is
                         // never on one)
                         let r = unturned.radius;
-                        let points: Vec<[f64; 2]> =
-                            (0..40).flat_map(|i| (0..40).map(move |k| [-r + 2.0 * r * (i as f64 + 0.50001) / 40.0, -r + 2.0 * r * (k as f64 + 0.50003) / 40.0])).collect();
+                        let points: Vec<[f64; 2]> = (0..40)
+                            .flat_map(|i| {
+                                (0..40).map(move |k| {
+                                    [
+                                        -r + 2.0 * r * (i as f64 + 0.50001) / 40.0,
+                                        -r + 2.0 * r * (k as f64 + 0.50003) / 40.0,
+                                    ]
+                                })
+                            })
+                            .collect();
                         let identity = [[1.0, 0.0], [0.0, 1.0]];
-                        let (here, there) = (covering(&turned, identity, &points), covering(&unturned, rule.orient[rot as usize][0], &points));
+                        let (here, there) = (
+                            covering(&turned, identity, &points),
+                            covering(&unturned, rule.orient[rot as usize][0], &points),
+                        );
                         let undecided = |codes: &Vec<i8>| codes.contains(&-1);
-                        let differ = (0..points.len()).filter(|&i| !undecided(&here[i]) && !undecided(&there[i]) && here[i] != there[i]).count();
-                        assert_eq!(differ, 0, "{} kind {kind} turned {rot} mirrored {mirror}: {differ} of {} points", rule.name, points.len());
+                        let differ = (0..points.len())
+                            .filter(|&i| !undecided(&here[i]) && !undecided(&there[i]) && here[i] != there[i])
+                            .count();
+                        assert_eq!(
+                            differ,
+                            0,
+                            "{} kind {kind} turned {rot} mirrored {mirror}: {differ} of {} points",
+                            rule.name,
+                            points.len()
+                        );
                     }
                 }
             }
@@ -1045,11 +1240,21 @@ mod tests {
         // each the tile's own bars moved to its place
         let rule = Rule::penrose();
         let (outlined, _cores) = crate::motif::rule_motifs(&rule, "hankin54", 0.007, 0.25).unwrap();
-        let motif: Vec<LevelBars> =
-            (0..rule.kinds).flat_map(|kind| [false, true].map(|mirror| outlined.kinds[kind].level(kind as i64, mirror))).collect();
+        let motif: Vec<LevelBars> = (0..rule.kinds)
+            .flat_map(|kind| [false, true].map(|mirror| outlined.kinds[kind].level(kind as i64, mirror)))
+            .collect();
         let tiles = descendants(&rule, 1, 0, false, 2).unwrap();
         let bars = super_bars(&rule, &motif, &tiles, [0.0, 0.0]);
-        let per = |kind: i8, mirror: bool| motif.iter().find(|b| b.kind == kind as i64 && b.mirror == mirror).unwrap().counts.iter().filter(|&&c| c >= 3).count();
+        let per = |kind: i8, mirror: bool| {
+            motif
+                .iter()
+                .find(|b| b.kind == kind as i64 && b.mirror == mirror)
+                .unwrap()
+                .counts
+                .iter()
+                .filter(|&&c| c >= 3)
+                .count()
+        };
         let wanted: usize = (0..tiles.len()).map(|t| per(tiles.kind[t], tiles.mirror[t])).sum();
         assert_eq!(bars.sizes.len(), wanted);
         assert_eq!(bars.corners.len(), bars.sizes.iter().sum::<usize>());

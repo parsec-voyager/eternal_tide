@@ -50,7 +50,9 @@ impl Drawing {
     /// The rule's tables and these motifs ([`crate::motif::rule_motifs`]'s pair) as a level's build takes them
     pub fn of(rule: &Rule, outlined: &Motif, cores: Option<&Motif>) -> Drawing {
         let bars_of = |motif: &Motif| -> Vec<LevelBars> {
-            (0..rule.kinds).flat_map(|kind| [false, true].map(|mirror| motif.kinds[kind].level(kind as i64, mirror))).collect()
+            (0..rule.kinds)
+                .flat_map(|kind| [false, true].map(|mirror| motif.kinds[kind].level(kind as i64, mirror)))
+                .collect()
         };
         let (outlined, cores) = (bars_of(outlined), cores.map(bars_of));
         let widest = outlined.iter().chain(cores.iter().flatten()).map(LevelBars::widest).fold(0.0, f64::max);
@@ -105,11 +107,19 @@ pub struct BuildMap<'a> {
 /// the window looked for), outlined within `ask.outline_within` of the camera, and the bars too big for their
 /// distance are cut near it. The window the record says is the reach, or as far as the level's tiles held if less.
 /// The tiles the bars left (none, as it is) are an error.
-pub fn build(map: &BuildMap, levels: &Levels, here: &Here, below: &Below, ask: &BuildAsk, now: f64) -> Result<(Floor, Built), Stop> {
+pub fn build(
+    map: &BuildMap,
+    levels: &Levels,
+    here: &Here,
+    below: &Below,
+    ask: &BuildAsk,
+    now: f64,
+) -> Result<(Floor, Built), Stop> {
     let c = map.constants;
     let m = map.levels;
     let rule = m.rule;
-    let mut taken = levels.tiles(m, here, ask.d, ask.center, ask.reach * if ask.coarse { c.box_corner } else { 1.0 }, now)?;
+    let mut taken =
+        levels.tiles(m, here, ask.d, ask.center, ask.reach * if ask.coarse { c.box_corner } else { 1.0 }, now)?;
     let world = keep::World::of(here.world, m.chart, here.levels)?;
     let level = &mut taken.level;
     // A level kept far wider than this build wants (cut when the drone was bigger) is cut down first: kept, it held
@@ -123,9 +133,21 @@ pub fn build(map: &BuildMap, levels: &Levels, here: &Here, below: &Below, ask: &
     // face across the torus, for a build that draws the few tiles round the drone. Trimmed, it's built in 50 ms.)
     let exact = here.levels >= FLOAT_N && matches!(m.chart, Chart::Smooth(_));
     if level.window > m.overbuilt * keep && (level.tiles.len() > TRIM_MIN || exact) {
-        let seen = if here.levels >= FLOAT_N { Some(centers(m.mesh, m.chart, m.faces, &world, &under(below), ask.foot, keep)?) } else { None };
+        let seen = if here.levels >= FLOAT_N {
+            Some(centers(m.mesh, m.chart, m.faces, &world, &under(below), ask.foot, keep)?)
+        } else {
+            None
+        };
         let none = BTreeMap::new();
-        level.keep_near(rule, m.chart, m.faces, &world, seen.as_ref().map_or(&none, |found| &found.seen), keep, ask.foot)?;
+        level.keep_near(
+            rule,
+            m.chart,
+            m.faces,
+            &world,
+            seen.as_ref().map_or(&none, |found| &found.seen),
+            keep,
+            ask.foot,
+        )?;
     }
     if ask.coarse && level.tiles.coef.iter().any(|x| x.unsigned_abs() > c.coarse_coef.unsigned_abs()) {
         level.reroot(rule, c.coarse_coef);
@@ -140,7 +162,13 @@ pub fn build(map: &BuildMap, levels: &Levels, here: &Here, below: &Below, ask: &
     let count = level.tiles.len();
     let params = level.face_params(rule, m.chart, m.faces, &world)?;
     let sides = if frames.clip { Some(level.face_sides(rule, m.faces)?) } else { None };
-    let known = frames.ev_x.len().min(frames.ev_y.len()).min(frames.sigma.len()).min(frames.sigma_hi.len()).min(map.twist.len());
+    let known = frames
+        .ev_x
+        .len()
+        .min(frames.ev_y.len())
+        .min(frames.sigma.len())
+        .min(frames.sigma_hi.len())
+        .min(map.twist.len());
     if let Some(bad) = level.tiles.face.iter().find(|&&f| f < 0 || f as usize >= known) {
         return Err(Stop::Bad(format!("a tile on face {bad} of {known}")));
     }
@@ -149,7 +177,13 @@ pub fn build(map: &BuildMap, levels: &Levels, here: &Here, below: &Below, ask: &
     let rot: Vec<i64> = level.tiles.rot.iter().map(|&r| r as i64).collect();
     let mirror: Vec<u8> = level.tiles.mirror.iter().map(|&b| b as u8).collect();
     let rel: Vec<f64> = places(rule, &level.tiles.coef).into_iter().flatten().collect();
-    let (ev_x, ev_y, sigma, sigma_hi, twist) = (of_face(&frames.ev_x), of_face(&frames.ev_y), of_face(&frames.sigma), of_face(&frames.sigma_hi), of_face(map.twist));
+    let (ev_x, ev_y, sigma, sigma_hi, twist) = (
+        of_face(&frames.ev_x),
+        of_face(&frames.ev_y),
+        of_face(&frames.sigma),
+        of_face(&frames.sigma_hi),
+        of_face(map.twist),
+    );
     debug_assert_eq!(rel.len(), 2 * count);
     let tiles = Tiles {
         face: &level.tiles.face,
@@ -168,7 +202,11 @@ pub fn build(map: &BuildMap, levels: &Levels, here: &Here, below: &Below, ask: &
         sides: sides.as_ref().map(|(normals, offsets)| (normals.as_slice(), offsets.as_slice())),
     };
 
-    let bars_level = bars::Level { scale: level.scale, small: rule.shrink_float(level.d, 0), unit: Some(quotient(&IBig::ONE, &here.world.n)) };
+    let bars_level = bars::Level {
+        scale: level.scale,
+        small: rule.shrink_float(level.d, 0),
+        unit: Some(quotient(&IBig::ONE, &here.world.n)),
+    };
     let view = bars::View {
         center: ask.center,
         window: ask.reach,
@@ -179,7 +217,8 @@ pub fn build(map: &BuildMap, levels: &Levels, here: &Here, below: &Below, ask: &
         height: cut_for,
     };
     let [bar_flatness, push_share, push_step, push_least_height, push_least_sin, split_ahead] = c.measures;
-    let measures = bars::Measures { bar_flatness, push_share, push_step, push_least_height, push_least_sin, split_ahead };
+    let measures =
+        bars::Measures { bar_flatness, push_share, push_step, push_least_height, push_least_sin, split_ahead };
     let outlined = borrowed(&map.drawing.outlined);
     let cores = map.drawing.cores.as_deref().map(borrowed);
     let tables = map.drawing.tables();

@@ -49,8 +49,8 @@ mod sub_map;
 
 use eternal_return_engine::below::{Below, World, below};
 use eternal_return_engine::cell_floor::{BuildAsk, BuildConstants};
-use eternal_return_engine::levels::{Here, Levels, Map, SLACK, TRIM_MIN};
 use eternal_return_engine::keep::MAX_TILES;
+use eternal_return_engine::levels::{Here, Levels, Map, SLACK, TRIM_MIN};
 use eternal_return_engine::motif::rule_motifs;
 use eternal_return_engine::sub_floor::{BuildMap, Drawing, build};
 use serde_json::Value;
@@ -152,8 +152,17 @@ fn replay(file: &str, least: usize, (corner_share, sum_share, capped_any_order):
         let (levels_n, world) = World::from_text(text, map.rho, 2, &map.mesh).unwrap();
         assert_eq!(levels_n, b["levels"].as_i64().unwrap(), "{what}: the world's levels");
         let here = Here { text, world: &world, levels: levels_n };
-        let of = Map { rule: map.rule, mesh: &map.mesh, chart: &chart, search: &map.search, faces: &map.faces, corner_edges: &map.corner_edges, overbuilt };
-        let (outlined, cores) = rule_motifs(map.rule, b["style"].as_str().unwrap(), float(&b["half_width"]), float(&b["outline"])).unwrap();
+        let of = Map {
+            rule: map.rule,
+            mesh: &map.mesh,
+            chart: &chart,
+            search: &map.search,
+            faces: &map.faces,
+            corner_edges: &map.corner_edges,
+            overbuilt,
+        };
+        let (outlined, cores) =
+            rule_motifs(map.rule, b["style"].as_str().unwrap(), float(&b["half_width"]), float(&b["outline"])).unwrap();
         let drawing = Drawing::of(map.rule, &outlined, cores.as_ref());
         let build_map = BuildMap { levels: &of, twist: &map.bend, drawing: &drawing, constants: &constants };
         let ask = BuildAsk {
@@ -178,14 +187,26 @@ fn replay(file: &str, least: usize, (corner_share, sum_share, capped_any_order):
         let went_in = map.asked(|| store.tiles(&of, &here, ask.d, ask.center, reach_of_tiles, 0.0)).unwrap();
         let got = summary(&went_in.level);
         let w = b["went_in"].as_array().unwrap();
-        let wanted = (w[0].as_i64().unwrap(), w[1].as_u64().unwrap() as usize, w[2].as_u64().unwrap() as usize, [w[4][0].as_u64().unwrap(), w[4][1].as_u64().unwrap(), w[4][2].as_u64().unwrap()], w[5].as_u64().unwrap(), w[6].as_u64().unwrap(), w[7].as_u64().unwrap());
+        let wanted = (
+            w[0].as_i64().unwrap(),
+            w[1].as_u64().unwrap() as usize,
+            w[2].as_u64().unwrap() as usize,
+            [w[4][0].as_u64().unwrap(), w[4][1].as_u64().unwrap(), w[4][2].as_u64().unwrap()],
+            w[5].as_u64().unwrap(),
+            w[6].as_u64().unwrap(),
+            w[7].as_u64().unwrap(),
+        );
         // (a level that kept MAX_TILES may come in another order: the same tiles, which the unordered hash holds; where the file
         // says so, as the kept levels' tests do)
         let mut wanted = wanted;
         if capped_any_order && got.1 == MAX_TILES {
             wanted.5 = got.6;
         }
-        assert_eq!((got.0, got.1, got.2, got.4, got.5, got.6, got.7), wanted, "{what}: the level it starts from (d, tiles, roots, center, scale, hash, unordered hash)");
+        assert_eq!(
+            (got.0, got.1, got.2, got.4, got.5, got.6, got.7),
+            wanted,
+            "{what}: the level it starts from (d, tiles, roots, center, scale, hash, unordered hash)"
+        );
         let (wf, gf) = (f64::from_bits(w[3].as_u64().unwrap()), went_in.level.window);
         assert!((wf - gf).abs() <= 1e-12 * wf.abs(), "{what}: that level's window: {gf} for {wf}");
         // (a level kept wider than the build wants, and many tiles: the build trims it first. Only the Darb-i Imam
@@ -216,9 +237,21 @@ fn replay(file: &str, least: usize, (corner_share, sum_share, capped_any_order):
         assert_eq!(floor.sizes.len(), faces, "{what}: how many bars");
         assert_eq!(floor.codes.len(), faces, "{what}: how many codes");
         assert_eq!(floor.corners.len(), 3 * a["corners"].as_u64().unwrap() as usize, "{what}: how many corners");
-        assert_eq!(hash_words(&floor.sizes.iter().map(|&s| s as u64).collect::<Vec<_>>()), a["sizes_hash"].as_u64().unwrap(), "{what}: the bars' sizes");
-        assert_eq!(hash_words(&floor.codes.iter().map(|&c| c as i64 as u64).collect::<Vec<_>>()), a["codes_hash"].as_u64().unwrap(), "{what}: the bars' codes");
-        assert_eq!(floor.codes.iter().map(|&c| c as i64).sum::<i64>(), a["codes_sum"].as_i64().unwrap(), "{what}: the codes' sum");
+        assert_eq!(
+            hash_words(&floor.sizes.iter().map(|&s| s as u64).collect::<Vec<_>>()),
+            a["sizes_hash"].as_u64().unwrap(),
+            "{what}: the bars' sizes"
+        );
+        assert_eq!(
+            hash_words(&floor.codes.iter().map(|&c| c as i64 as u64).collect::<Vec<_>>()),
+            a["codes_hash"].as_u64().unwrap(),
+            "{what}: the bars' codes"
+        );
+        assert_eq!(
+            floor.codes.iter().map(|&c| c as i64).sum::<i64>(),
+            a["codes_sum"].as_i64().unwrap(),
+            "{what}: the codes' sum"
+        );
 
         // Each coordinate's sum, against its sum of absolute values
         let (mut sum, mut sum_abs) = ([0.0f64; 3], [0.0f64; 3]);
@@ -230,12 +263,28 @@ fn replay(file: &str, least: usize, (corner_share, sum_share, capped_any_order):
         }
         let (want_sum, want_abs) = (floats(&a["sum"]), floats(&a["sum_abs"]));
         for k in 0..3 {
-            assert!((sum[k] - want_sum[k]).abs() <= sum_share * want_abs[k], "{what}: the corners' sum of axis {k}: {} for {}", sum[k], want_sum[k]);
-            assert!((sum_abs[k] - want_abs[k]).abs() <= sum_share * want_abs[k], "{what}: the corners' sum of axis {k}, absolute");
+            assert!(
+                (sum[k] - want_sum[k]).abs() <= sum_share * want_abs[k],
+                "{what}: the corners' sum of axis {k}: {} for {}",
+                sum[k],
+                want_sum[k]
+            );
+            assert!(
+                (sum_abs[k] - want_abs[k]).abs() <= sum_share * want_abs[k],
+                "{what}: the corners' sum of axis {k}, absolute"
+            );
         }
 
         // The sample of bars, one by one
-        let starts: Vec<usize> = floor.sizes.iter().scan(0usize, |at, &s| { let from = *at; *at += s as usize; Some(from) }).collect();
+        let starts: Vec<usize> = floor
+            .sizes
+            .iter()
+            .scan(0usize, |at, &s| {
+                let from = *at;
+                *at += s as usize;
+                Some(from)
+            })
+            .collect();
         for s in a["sample"].as_array().unwrap() {
             let at = s["at"].as_u64().unwrap() as usize;
             assert_eq!(floor.sizes[at], s["size"].as_i64().unwrap(), "{what}: bar {at}'s corners");
@@ -268,7 +317,11 @@ fn replay(file: &str, least: usize, (corner_share, sum_share, capped_any_order):
             (g, w) => assert_eq!(g.is_some(), w.is_some(), "{what}: record {field}: {g:?} for {w:?}"),
         };
         assert_eq!(built.center, point(&r["center"]), "{what}: record center");
-        assert_eq!(built.camera, if r["camera"].is_null() { None } else { Some(point(&r["camera"])) }, "{what}: record camera");
+        assert_eq!(
+            built.camera,
+            if r["camera"].is_null() { None } else { Some(point(&r["camera"])) },
+            "{what}: record camera"
+        );
         same(Some(built.window), optional(&r["window"]), "window");
         assert_eq!(built.shown, float(&r["shown"]));
         assert_eq!(built.coarse, r["coarse"].as_bool().unwrap(), "{what}: record coarse");
@@ -285,9 +338,15 @@ fn replay(file: &str, least: usize, (corner_share, sum_share, capped_any_order):
         empty += built.empty as usize;
         split += built.split_height.is_some() as usize;
     }
-    println!("{} builds ({coarse} coarse, {covered} covering, {empty} empty, {split} cut into pieces): {bars} bars, {sampled} one by one; {trimmed} trimmed first, {corners} sampled corners, {apart} a float32 step off, at worst {worst:.2e} of the reach", builds.len());
+    println!(
+        "{} builds ({coarse} coarse, {covered} covering, {empty} empty, {split} cut into pieces): {bars} bars, {sampled} one by one; {trimmed} trimmed first, {corners} sampled corners, {apart} a float32 step off, at worst {worst:.2e} of the reach",
+        builds.len()
+    );
     if worst_record.get() > 0.0 {
-        println!("the record's heights, worst off the Python's: {:e} of their size or the drone's height", worst_record.get());
+        println!(
+            "the record's heights, worst off the Python's: {:e} of their size or the drone's height",
+            worst_record.get()
+        );
     }
     Found { builds: builds.len(), coarse, sampled, trimmed }
 }

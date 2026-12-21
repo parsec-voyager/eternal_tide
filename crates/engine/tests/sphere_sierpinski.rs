@@ -7,7 +7,9 @@ mod common;
 
 use dashu::integer::{IBig, UBig};
 use dashu::rational::RBig;
-use eternal_return_engine::sphere_sierpinski::{self as motifs, Carpet, CarpetLevel, Color, Gasket, GasketLevel, Uniform, Zone};
+use eternal_return_engine::sphere_sierpinski::{
+    self as motifs, Carpet, CarpetLevel, Color, Gasket, GasketLevel, Uniform, Zone,
+};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
@@ -63,11 +65,7 @@ fn word_bits(words: &[f32]) -> Vec<u32> {
 /// 2^exponent, made here by its parts.
 fn two_to(exponent: i64) -> RBig {
     let power = UBig::ONE << exponent.unsigned_abs() as usize;
-    if exponent >= 0 {
-        RBig::from(power)
-    } else {
-        RBig::from_parts(IBig::ONE, power)
-    }
+    if exponent >= 0 { RBig::from(power) } else { RBig::from_parts(IBig::ONE, power) }
 }
 
 fn bits_same(what: &str, got: &[f64], want: &[f64]) {
@@ -107,7 +105,8 @@ struct Holes {
 }
 
 fn holes(all: &Value) -> Holes {
-    let table = |v: &Value| list(v).iter().map(|row| (row[0].as_i64().unwrap(), (color(&row[1]), color(&row[2])))).collect();
+    let table =
+        |v: &Value| list(v).iter().map(|row| (row[0].as_i64().unwrap(), (color(&row[1]), color(&row[2])))).collect();
     Holes { srgb: table(&all["hole"]["srgb"]), linear: table(&all["hole"]["linear"]) }
 }
 
@@ -301,7 +300,8 @@ fn carpet() {
         }
         for case in list(&world["rows"]) {
             let (level, corner) = (case[0].as_i64().unwrap(), case[1].as_u64().unwrap() == 1);
-            let data = if corner { Carpet::corner_level_data(level) } else { Carpet::level_data(n, &a, &b, level) }.unwrap();
+            let data =
+                if corner { Carpet::corner_level_data(level) } else { Carpet::level_data(n, &a, &b, level) }.unwrap();
             let got = Carpet::level_rows(&data, float(&case[2][0]), float(&case[2][1]));
             rows_same(&mut tally, &format!("{}'s rows (corner: {corner})", at(level)), &got, &case[3]);
             rows += 1;
@@ -371,12 +371,18 @@ fn gasket() {
             let (cell, [(ki, ri), (kj, rj)]) = Gasket::level_cell(n, &i, &j, level).unwrap();
             assert_eq!(cell, two_to(n - level), "{}: cell", at(level));
             assert_eq!((ki, kj), (whole(&case[1]), whole(&case[2])), "{}: its cells", at(level));
-            assert_eq!((ri, rj), (fraction(&case[3], &case[4]), fraction(&case[5], &case[6])), "{}: its places", at(level));
+            assert_eq!(
+                (ri, rj),
+                (fraction(&case[3], &case[4]), fraction(&case[5], &case[6])),
+                "{}: its places",
+                at(level)
+            );
             cells_told += 1;
         }
         for case in list(&world["rows"]) {
             let (level, corner) = (case[0].as_i64().unwrap(), case[1].as_u64().unwrap() == 1);
-            let data = if corner { Gasket::corner_level_data(level) } else { Gasket::level_data(n, &i, &j, level).unwrap() };
+            let data =
+                if corner { Gasket::corner_level_data(level) } else { Gasket::level_data(n, &i, &j, level).unwrap() };
             let got = Gasket::level_rows(&data, float(&case[2][0]), float(&case[2][1]));
             rows_same(&mut tally, &format!("{}'s rows (corner: {corner})", at(level)), &got, &case[3]);
             rows += 1;
@@ -420,7 +426,8 @@ fn refused() {
     let cube = [(IBig::from(5), IBig::from(2)), (IBig::from(8), IBig::from(2))];
     let (i, j) = (IBig::from(2), IBig::from(1));
     for case in list(&all["refused"]) {
-        let (name, level, world) = (case[0].as_str().unwrap(), case[1].as_i64().unwrap(), case[2].as_u64().unwrap() as usize);
+        let (name, level, world) =
+            (case[0].as_str().unwrap(), case[1].as_i64().unwrap(), case[2].as_u64().unwrap() as usize);
         let (a, b) = &cube[world];
         let answered = match name {
             "carpet level_data" => Carpet::level_data(3, a, b, level).is_some(),
@@ -436,6 +443,9 @@ fn refused() {
         assert_eq!(answered, !case[3].as_bool().unwrap(), "{name} at level {level}, world {world}");
     }
     // A lattice of no size is no map (the add-on's worlds refuse it)
-    assert!(Carpet::level_data(-1, &IBig::ZERO, &IBig::ZERO, 1).is_none() && Carpet::cuts(-1, &IBig::ZERO, &IBig::ZERO, 1).is_none());
+    assert!(
+        Carpet::level_data(-1, &IBig::ZERO, &IBig::ZERO, 1).is_none()
+            && Carpet::cuts(-1, &IBig::ZERO, &IBig::ZERO, 1).is_none()
+    );
     assert!(Gasket::level_data(-1, &IBig::ZERO, &IBig::ZERO, 1).is_none());
 }

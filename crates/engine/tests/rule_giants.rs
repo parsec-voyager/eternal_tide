@@ -78,7 +78,14 @@ fn logged(value: &Value) -> Vec<(i64, i64, f64, f64)> {
         .as_array()
         .unwrap()
         .iter()
-        .map(|c| (c[0].as_i64().unwrap(), c[1].as_i64().unwrap(), float(&c[2]), ROUNDING * float(&c[3]).abs().max(float(&c[4]).abs()) * float(&c[5])))
+        .map(|c| {
+            (
+                c[0].as_i64().unwrap(),
+                c[1].as_i64().unwrap(),
+                float(&c[2]),
+                ROUNDING * float(&c[3]).abs().max(float(&c[4]).abs()) * float(&c[5]),
+            )
+        })
         .collect()
 }
 
@@ -92,7 +99,13 @@ fn near(got: f64, wanted: f64, slack: f64, apart: &mut usize) -> bool {
 }
 
 /// The answers worked out are the Python's; how far each was allowed to be off (a bar's clearance) is kept by level
-fn same_calls(got: &[(i64, i64, f64)], wanted: &[(i64, i64, f64, f64)], what: &str, held: &mut BTreeMap<i64, f64>, apart: &mut usize) {
+fn same_calls(
+    got: &[(i64, i64, f64)],
+    wanted: &[(i64, i64, f64, f64)],
+    what: &str,
+    held: &mut BTreeMap<i64, f64>,
+    apart: &mut usize,
+) {
     assert_eq!(got.len(), wanted.len(), "{what}: how many answers were worked out: {got:?} for {wanted:?}");
     for (i, (g, w)) in got.iter().zip(wanted).enumerate() {
         assert_eq!((g.0, g.1), (w.0, w.1), "{what}: answer {i}'s level and what it found");
@@ -138,16 +151,28 @@ fn replay(file: &str, least_runs: usize) -> Counted {
     assert!(runs.len() >= least_runs);
     let style = data["hankin"]["style"].as_str().unwrap();
     let mut maps: BTreeMap<String, SubMap> = BTreeMap::new();
-    let (mut worked, mut strips, mut bars, mut ticks, mut tints, mut edges, mut answers, mut apart) = (0, 0, 0, 0, 0, 0, 0, 0usize);
+    let (mut worked, mut strips, mut bars, mut ticks, mut tints, mut edges, mut answers, mut apart) =
+        (0, 0, 0, 0, 0, 0, 0, 0usize);
     for (number, run) in runs.iter().enumerate() {
         let name = run["map"].as_str().unwrap();
         let map: &SubMap = maps.entry(name.to_owned()).or_insert_with(|| sub_map(name));
         let chart = map.chart();
-        let of = Map { rule: map.rule, mesh: &map.mesh, chart: &chart, search: &map.search, faces: &map.faces, corner_edges: &map.corner_edges, overbuilt: OVERBUILT };
-        let (outlined, _cores) = rule_motifs(map.rule, style, float(&data["hankin"]["half_width"]), float(&data["hankin"]["outline"])).unwrap();
+        let of = Map {
+            rule: map.rule,
+            mesh: &map.mesh,
+            chart: &chart,
+            search: &map.search,
+            faces: &map.faces,
+            corner_edges: &map.corner_edges,
+            overbuilt: OVERBUILT,
+        };
+        let (outlined, _cores) =
+            rule_motifs(map.rule, style, float(&data["hankin"]["half_width"]), float(&data["hankin"]["outline"]))
+                .unwrap();
         let bar_sets = outlined.inside();
         let texts: Vec<&str> = run["worlds"].as_array().unwrap().iter().map(|t| t.as_str().unwrap()).collect();
-        let worlds: Vec<(i64, World)> = texts.iter().map(|text| World::from_text(text, map.rho, 2, &map.mesh).unwrap()).collect();
+        let worlds: Vec<(i64, World)> =
+            texts.iter().map(|text| World::from_text(text, map.rho, 2, &map.mesh).unwrap()).collect();
         let store = Levels::default();
         let mut giants = Giants::default();
         let mut places = Places::default();
@@ -171,7 +196,18 @@ fn replay(file: &str, least_runs: usize) -> Counted {
             };
             if kind == "levels" {
                 let need = need_of(&op["need"]);
-                map.asked(|| store.kept_levels(&of, &here, &below, op["finest"].as_i64().unwrap(), point(&op["center"]), &need, op["lowest"].as_i64())).unwrap();
+                map.asked(|| {
+                    store.kept_levels(
+                        &of,
+                        &here,
+                        &below,
+                        op["finest"].as_i64().unwrap(),
+                        point(&op["center"]),
+                        &need,
+                        op["lowest"].as_i64(),
+                    )
+                })
+                .unwrap();
                 continue;
             }
             let (foot, sight) = (point(&op["foot"]), float(&op["sight"]));
@@ -197,7 +233,12 @@ fn replay(file: &str, least_runs: usize) -> Counted {
                     let nothing = |_: i64| 0.0;
                     let (found, left) = map
                         .asked(|| {
-                            let mut source = Logged { inner: RuleSource::new(&of, &store, here, &below, &bar_sets, foot, sight, foot, &nothing), calls: &mut calls };
+                            let mut source = Logged {
+                                inner: RuleSource::new(
+                                    &of, &store, here, &below, &bar_sets, foot, sight, foot, &nothing,
+                                ),
+                                calls: &mut calls,
+                            };
                             giants.answer_with(&mut places, &gh, op["d"].as_i64().unwrap(), &mut source)
                         })
                         .unwrap();
@@ -207,15 +248,41 @@ fn replay(file: &str, least_runs: usize) -> Counted {
                     match (&op["level"], level) {
                         (Value::Null, None) => {}
                         (wanted, Some(level)) => {
-                            assert_eq!(level.tiles.len() as u64, wanted[0].as_u64().unwrap(), "{what}: the level asked: its tiles");
-                            assert!(near(level.window, f64::from_bits(wanted[1].as_u64().unwrap()), 0.0, &mut apart), "{what}: the level asked: its window {} for {}", level.window, f64::from_bits(wanted[1].as_u64().unwrap()));
-                            assert_eq!(sub_map::level_hash(&level, false) , wanted[2].as_u64().unwrap(), "{what}: the level asked: its tiles' hash");
+                            assert_eq!(
+                                level.tiles.len() as u64,
+                                wanted[0].as_u64().unwrap(),
+                                "{what}: the level asked: its tiles"
+                            );
+                            assert!(
+                                near(level.window, f64::from_bits(wanted[1].as_u64().unwrap()), 0.0, &mut apart),
+                                "{what}: the level asked: its window {} for {}",
+                                level.window,
+                                f64::from_bits(wanted[1].as_u64().unwrap())
+                            );
+                            assert_eq!(
+                                sub_map::level_hash(&level, false),
+                                wanted[2].as_u64().unwrap(),
+                                "{what}: the level asked: its tiles' hash"
+                            );
                         }
                         (wanted, level) => panic!("{what}: the level asked: {wanted} for {}", level.is_some()),
                     }
                     let out = &op["out"];
-                    assert_eq!(found.map_or(0, |(strip, _)| if strip { 1 } else { 2 }), out[0].as_i64().unwrap(), "{what}: what the answer found");
-                    assert!(near(left, float(&out[1]), held.get(&op["d"].as_i64().unwrap()).copied().unwrap_or(0.0), &mut apart), "{what}: how far the answer holds: {left} for {}", float(&out[1]));
+                    assert_eq!(
+                        found.map_or(0, |(strip, _)| if strip { 1 } else { 2 }),
+                        out[0].as_i64().unwrap(),
+                        "{what}: what the answer found"
+                    );
+                    assert!(
+                        near(
+                            left,
+                            float(&out[1]),
+                            held.get(&op["d"].as_i64().unwrap()).copied().unwrap_or(0.0),
+                            &mut apart
+                        ),
+                        "{what}: how far the answer holds: {left} for {}",
+                        float(&out[1])
+                    );
                     answers += 1;
                     worked += calls.len();
                     strips += calls.iter().filter(|c| c.1 == 1).count();
@@ -227,22 +294,70 @@ fn replay(file: &str, least_runs: usize) -> Counted {
                     let mut edge_calls = Vec::new();
                     let edge_out = map
                         .asked(|| {
-                            let mut source = Logged { inner: RuleSource::new(&of, &store, here, &below, &bar_sets, foot, sight, point(&op["foot_soon"]), &need), calls: &mut edge_calls };
-                            giants.edge_with(&mut places, &gh, op["drawable"].as_i64().unwrap(), |d| drawn.contains(&d), &mut source)
+                            let mut source = Logged {
+                                inner: RuleSource::new(
+                                    &of,
+                                    &store,
+                                    here,
+                                    &below,
+                                    &bar_sets,
+                                    foot,
+                                    sight,
+                                    point(&op["foot_soon"]),
+                                    &need,
+                                ),
+                                calls: &mut edge_calls,
+                            };
+                            giants.edge_with(
+                                &mut places,
+                                &gh,
+                                op["drawable"].as_i64().unwrap(),
+                                |d| drawn.contains(&d),
+                                &mut source,
+                            )
                         })
                         .unwrap();
-                    same_calls(&edge_calls, &logged(&op["edge_calls"]), &format!("{what}, the edge"), &mut held, &mut apart);
+                    same_calls(
+                        &edge_calls,
+                        &logged(&op["edge_calls"]),
+                        &format!("{what}, the edge"),
+                        &mut held,
+                        &mut apart,
+                    );
                     assert_eq!(edge_out, op["edge_out"].as_i64().unwrap(), "{what}: the coarsest level drawn");
                     let mut tint_calls = Vec::new();
                     let tint = map
                         .asked(|| {
-                            let mut source = Logged { inner: RuleSource::new(&of, &store, here, &below, &bar_sets, foot, sight, point(&op["foot_soon"]), &need), calls: &mut tint_calls };
+                            let mut source = Logged {
+                                inner: RuleSource::new(
+                                    &of,
+                                    &store,
+                                    here,
+                                    &below,
+                                    &bar_sets,
+                                    foot,
+                                    sight,
+                                    point(&op["foot_soon"]),
+                                    &need,
+                                ),
+                                calls: &mut tint_calls,
+                            };
                             giants.tint_with(&mut places, &gh, op["top"].as_i64().unwrap(), &mut source)
                         })
                         .unwrap();
-                    same_calls(&tint_calls, &logged(&op["tint_calls"]), &format!("{what}, the tint"), &mut held, &mut apart);
+                    same_calls(
+                        &tint_calls,
+                        &logged(&op["tint_calls"]),
+                        &format!("{what}, the tint"),
+                        &mut held,
+                        &mut apart,
+                    );
                     let wanted = &op["tint_out"];
-                    let wanted = if wanted.is_null() { None } else { Some((wanted[0].as_i64().unwrap(), (wanted[1].as_bool().unwrap(), 0))) };
+                    let wanted = if wanted.is_null() {
+                        None
+                    } else {
+                        Some((wanted[0].as_i64().unwrap(), (wanted[1].as_bool().unwrap(), 0)))
+                    };
                     assert_eq!(tint, wanted, "{what}: the tint");
                     ticks += 1;
                     tints += tint.is_some() as usize;
@@ -257,6 +372,9 @@ fn replay(file: &str, least_runs: usize) -> Counted {
             }
         }
     }
-    println!("{} runs: {ticks} ticks ({tints} with a tint, {edges} drawing a giant level), {answers} single answers; {worked} answers worked out ({strips} in an outline strip, {bars} in another bar); {apart} not to the bit", runs.len());
+    println!(
+        "{} runs: {ticks} ticks ({tints} with a tint, {edges} drawing a giant level), {answers} single answers; {worked} answers worked out ({strips} in an outline strip, {bars} in another bar); {apart} not to the bit",
+        runs.len()
+    );
     Counted { ticks, tints, strips, bars }
 }

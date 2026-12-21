@@ -98,8 +98,18 @@ impl SubFloor {
     /// decisions are registered with the levels ([`SubFloor::want`]); the host asks its workers.
     #[allow(clippy::too_many_arguments)]
     pub fn tick(
-        &mut self, motion: &mut Motion, map: &SubMap, levels: &Levels, camera: V3, settings: Settings, tunables: &Tunables, now: f64, collected_at: f64, start: bool,
-        workers: bool, finished: Vec<Finished>,
+        &mut self,
+        motion: &mut Motion,
+        map: &SubMap,
+        levels: &Levels,
+        camera: V3,
+        settings: Settings,
+        tunables: &Tunables,
+        now: f64,
+        collected_at: f64,
+        start: bool,
+        workers: bool,
+        finished: Vec<Finished>,
     ) -> Result<Ticked, Stop> {
         let f = &mut self.floor;
         let (here, below) = (&map.here, map.below);
@@ -117,13 +127,29 @@ impl SubFloor {
             f.places.place(map.map.mesh, map.map.chart, K, here.text, here.world, world)?;
         }
         let last_place = match motion.last.as_ref() {
-            Some(last) if last.world != here.text => Some(f.places.place(map.map.mesh, map.map.chart, K, here.text, here.world, &last.world)?),
+            Some(last) if last.world != here.text => {
+                Some(f.places.place(map.map.mesh, map.map.chart, K, here.text, here.world, &last.world)?)
+            }
             _ => None,
         };
-        let velocity = motion.velocity(here.text, foot, height, now, workers, |_last| last_place.expect("placed above"));
+        let velocity =
+            motion.velocity(here.text, foot, height, now, workers, |_last| last_place.expect("placed above"));
         let wait = if workers && !first { motion.wait("floor") } else { 0.0 };
         let flown = motion.travel(wait);
-        let m = measure(map.map.mesh, map.map.corner_edges, &here.world.n, here.levels, here.world.rho, Shrink::Rule(map.rule), &under(below), camera, velocity, flown, motion.descent, settings.clone());
+        let m = measure(
+            map.map.mesh,
+            map.map.corner_edges,
+            &here.world.n,
+            here.levels,
+            here.world.rho,
+            Shrink::Rule(map.rule),
+            &under(below),
+            camera,
+            velocity,
+            flown,
+            motion.descent,
+            settings.clone(),
+        );
         f.collect(motion, finished, collected_at);
         let reach = |d: i64| reach(&m, settings.radius, tunables.build_slack, flown, d);
         // The giant levels the tint reads are kept round where the drone will be, and the edge asks for the levels it
@@ -135,7 +161,8 @@ impl SubFloor {
         let gh = map.giant_here(&motif, m.foot, m.sight);
         let drawable = {
             let records = &f.records;
-            let mut source = RuleSource::new(map.map, levels, *here, below, map.bars, m.foot, m.sight, m.foot_soon, &reach);
+            let mut source =
+                RuleSource::new(map.map, levels, *here, below, map.bars, m.foot, m.sight, m.foot_soon, &reach);
             f.giants.edge_with(&mut f.places, &gh, m.drawable, |d| records.is_drawn(d), &mut source)?
         };
         levels.let_go(m.finest + 2);
@@ -148,7 +175,17 @@ impl SubFloor {
         }
         let tick = settle_tick(&m, &settings, motion, velocity, flown, floor_wait, drawable);
         let jobs: Vec<i64> = f.jobs.iter().map(|(d, _)| *d).collect();
-        let decided = f.records.decide(&mut f.places, map.map.mesh, map.map.chart, K, here.text, here.world, &tick, tunables, &jobs)?;
+        let decided = f.records.decide(
+            &mut f.places,
+            map.map.mesh,
+            map.map.chart,
+            K,
+            here.text,
+            here.world,
+            &tick,
+            tunables,
+            &jobs,
+        )?;
         f.apply(&decided);
         for action in &decided.actions {
             if let crate::settle::Action::Ask { d, coarse, center, reach, .. } = *action {
@@ -169,7 +206,13 @@ impl SubFloor {
     /// After the tick's writes and builds (wanted: (d, shown, coarse), finest first; covered: a coarse level's bar
     /// holds the view; the map as the tick had it): each level wanted placed, the giant levels' tint, and the levels
     /// with objects, finest first
-    pub fn finish(&mut self, map: &SubMap, levels: &Levels, wanted: &[(i64, f64, bool)], covered: bool) -> Result<Finish, Stop> {
+    pub fn finish(
+        &mut self,
+        map: &SubMap,
+        levels: &Levels,
+        wanted: &[(i64, f64, bool)],
+        covered: bool,
+    ) -> Result<Finish, Stop> {
         let f = &mut self.floor;
         let Some((foot, sight, drawable)) = f.last else { return Err(Stop::Bad("finish() before a tick".into())) };
         let places = f.placed_wanted(map.map.mesh, map.map.chart, K, map.here.text, map.here.world, wanted)?;
@@ -181,7 +224,8 @@ impl SubFloor {
             let gh = map.giant_here(&motif, foot, sight);
             // (the tint ensures no level: where the drone will be and how far a build reaches are not read)
             let nothing = |_: i64| 0.0;
-            let mut source = RuleSource::new(map.map, levels, map.here, map.below, map.bars, foot, sight, foot, &nothing);
+            let mut source =
+                RuleSource::new(map.map, levels, map.here, map.below, map.bars, foot, sight, foot, &nothing);
             f.giants.tint_with(&mut f.places, &gh, top, &mut source)?
         };
         Ok(Finish { places, tint, pushed: f.records.with_objects() })
