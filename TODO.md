@@ -672,9 +672,31 @@ December, at 383010a), once these findings are worked: the files changed since, 
 The line numbers below are as of 17 to 19 December: nearly every file they name has changed since (looked at 20
 December), so each finding is found again in the code before it's checked.
 
-Not reached, to review still: the engine's
-`fractal.rs` in part; the bodies
-of the tests no list runs; the Python tools' logic (`png_diff`, `gpu_segments`, `earth_rim`, `record_*`).
+The third round, 21 December (Astra, read-only, at 2fca796: what the rounds before hadn't reached, the engine's
+`fractal.rs`, the tests no list runs, the Python tools; the changes since 52a26f8 still wait for the next review).
+"Seen" is found again in the code or reproduced on 21 December; the rest is the reviewer's, to check before fixing.
+- Seen: `record_reference_features.py` takes a failed Blender run for a good one: it checks neither the exit status nor
+  that a new file was written, and marks an old one "moved". To write to a new path, check it, then replace.
+- Seen (run on made-up rows): `earth_rim.py` (the quest list's `xr_sky`) says RIM PASS to an all-white picture and to a
+  gray globe with no air at all: only a rim too thick fails. To ask for a rim, space and the globe in each eye.
+- Seen: `xr_bind.gd` and `piece_sizes.gd` measure the wrong pieces. `xr_bind` reads 12 floats a piece (16 since c6b5832,
+  8 December) and takes every MultiMesh for frames (the supertile floors are too); both count a chunk's spare slots
+  as pieces (room for twice as many); `piece_sizes` takes a chunk's first piece's size for all and the fog in map
+  units. Their figures of 4 December were taken before the pieces had 16 floats. To mend before either is used again.
+- Seen: the fractal's closest point (`fractal.rs`, `search()`) opens cells finer than the levels drawn (the pool, the
+  clip start): 28 of 144 recorded searches on the Gem Galaxy and 25 of 144 on the Sierpinski are closer than anything
+  drawn can be. Whether a flight ever gets there isn't known (the recorder goes very close on purpose): a fast
+  approach flown first. Not simply capped: auto scale would then change with the pool.
+- Seen: a fractal map's settings aren't checked as it loads: a cell of 0, a fractional factor or digit (cut to a whole
+  one), a table of factor cubed made before the digits are looked at. No map we have does it.
+- Seen: `gpu_segments.py` takes "OpenXR GPU memory" lines for segments and loses one over midnight; `dive_cost.gd` says
+  PASS with no frame measured; `xr_clip.gd` divides drawn planes by the drone's size again; `xr_depth.gd` counts a blank
+  picture as told apart; `png_diff.py` leaves out the rows and columns past the last whole block; the sphere plans'
+  recorders take any error, their own asserts too, for "no plan" (none in the files recorded).
+- `xr_panel.gd` waits for a scale with no end; `shots.gd` filters the floor before the last nodes are made and, as
+  `earth_view.gd`, names pictures by the whole second.
+- `record_engine_split_near`, `_clip`, `_patch` and `record_reference_rates` need Python the add-on has since dropped
+  (bc7de3e; e513021 has it): to say so in each, by commit.
 
 The second round, 18 December (one reviewer, read-only: the regress list's tests in full, the runners, `TODO.md`,
 `README.md`, `spec/maps-and-hosts.md`), each to check before fixing.
