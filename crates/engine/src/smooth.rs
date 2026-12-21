@@ -25,7 +25,7 @@ use dashu::base::{BitTest, UnsignedAbs};
 use dashu::integer::IBig;
 use dashu::rational::{RBig, Relaxed};
 use std::collections::BTreeMap;
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, Mutex, RwLock};
 
 mod exact;
 mod nearest;
@@ -48,6 +48,9 @@ pub const MOST_HOPS: usize = 8;
 /// How many nodes the trees keep before those not used since the last time there were as many are let go (the roots
 /// and the corner leaves stay).
 pub const NODES_KEPT: usize = 60000;
+/// How many exact points a chart keeps (Smooth::exact_point_kept(); all let go when there are this many): a deep
+/// surface build's are some hundreds, half of them the next loop's too
+pub const POINTS_KEPT: usize = 16384;
 /// How many levels an exact walk goes at most.
 pub const EXACT_DEPTH: usize = 1 << 16;
 /// How many levels down floats look for a regular piece by a border, for points in bulk.
@@ -377,6 +380,8 @@ pub struct Smooth {
     /// where the reference is wrong (the smooth Darb torus's dive onto a vertex, tests/darb_surface_deep.rs)
     pub vertex_fix: bool,
     trees: RwLock<Trees>,
+    /// Exact points asked so far (Smooth::exact_point_kept(): face, and the point's place on it in lowest terms)
+    points: Mutex<Map<(usize, IBig, IBig, IBig), [Relaxed; 3]>>,
     /// This chart among every one made (the threads' last leaves are kept by it: LAST_LEAVES)
     id: u64,
 }
@@ -422,7 +427,7 @@ impl Smooth {
                 return bad("a scheme's patch doesn't fit the chart's order");
             }
         }
-        Ok(Smooth { order, border, kinds, regular, patches, sides, quad, triangle, off_corners: None, vertex_fix: false, trees: RwLock::new(Trees::default()), id: CHARTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed) })
+        Ok(Smooth { order, border, kinds, regular, patches, sides, quad, triangle, off_corners: None, vertex_fix: false, trees: RwLock::new(Trees::default()), points: Mutex::default(), id: CHARTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed) })
     }
 
     pub fn len(&self) -> usize {

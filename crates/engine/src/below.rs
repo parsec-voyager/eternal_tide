@@ -332,9 +332,7 @@ impl World {
             // wanted, and lowest terms were most of a surface build deep down: smooth.rs's Relaxed)
             Chart::Smooth(smooth) => {
                 let Exact::Fractions(anchor) = self.anchor(chart)? else { return bad("an anchor of another chart") };
-                let den = m.unsigned_abs();
-                let (u, v) = (Relaxed::from_parts(i.clone() * m.signum(), den.clone()), Relaxed::from_parts(j.clone() * m.signum(), den));
-                let point = smooth.exact_point(f, &u, &v)?;
+                let point = smooth.exact_point_kept(f, i, j, m)?;
                 let n = Relaxed::from_parts(self.n.clone(), dashu::integer::UBig::ONE);
                 [0, 1, 2].map(|k| {
                     let x = (&point[k] - anchor[k].clone().relax()) * &n;

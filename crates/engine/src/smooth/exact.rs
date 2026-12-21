@@ -475,6 +475,27 @@ impl Smooth {
 }
 
 impl Smooth {
+    /// Face f's exact point (I, J) of a level of M cells across (in lowest terms: World::offset_at()), in fractions
+    /// never brought to lowest terms (Relaxed): kept for every world. A dive's next loop asks most of the same points
+    /// again (its new world's surface is a level finer at the bottom alone, the cells down to there the same), and the
+    /// map's whole surface and near one ask the same ones: worked out afresh for each world, they were most of the
+    /// plain surface's builds deep down (21 December 2026).
+    pub fn exact_point_kept(&self, face: usize, i: &IBig, j: &IBig, m: &IBig) -> Result<[Relaxed; 3], Stop> {
+        let key = (face, i.clone(), j.clone(), m.clone());
+        if let Some(found) = self.points.lock().unwrap().get(&key) {
+            return Ok(found.clone());
+        }
+        let den = m.unsigned_abs();
+        let (u, v) = (Relaxed::from_parts(i.clone() * m.signum(), den.clone()), Relaxed::from_parts(j.clone() * m.signum(), den));
+        let point = self.exact_point(face, &u, &v)?;
+        let mut points = self.points.lock().unwrap();
+        if points.len() >= POINTS_KEPT {
+            points.clear();
+        }
+        points.insert(key, point.clone());
+        Ok(point)
+    }
+
     /// Face f's Jacobian's columns at its point (I, J) of a level of M cells across, and its mixed second derivative
     /// there (the add-on's SubdivisionChart.frame(); a flat chart's is [`crate::chart::Bilinear::frame`]): how a step
     /// of its parameters moves its point. Right at an extraordinary vertex there is no such thing (the surface's
