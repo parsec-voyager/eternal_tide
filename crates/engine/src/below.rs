@@ -308,8 +308,21 @@ impl World {
     }
 
     /// Face f's point (I, J) of a level of M cells across's offset from the anchor's point in units (the mesh's times
-    /// N, the add-on's World.units()), each coordinate rounded once: kept
+    /// N, the add-on's World.units()), each coordinate rounded once: kept, by the point in lowest terms. A cell's
+    /// corners are its parent's asked a level finer (k times the place and the size), and kept by the terms they were
+    /// asked in each was worked out again, exactly, at every level of a split (World::face_about() deep down: most of
+    /// the map's own surface's builds, the plain surface's two threads 87% in it in a dive, 21 December 2026); in
+    /// lowest terms it's one key a point, its numbers smaller to work it out with, the same point rounded the same.
     pub(crate) fn offset_at(&self, chart: &Chart, f: usize, i: &IBig, j: &IBig, m: &IBig) -> Result<V3, Stop> {
+        // (from the size, never 0: dashu has no divisor of two zeros, and a corner of the face is 0 one way or both)
+        let shared = IBig::from([i, j].into_iter().filter(|x| !x.is_zero()).fold(m.unsigned_abs(), |g, x| g.gcd(&x.unsigned_abs())));
+        let lowest;
+        let (i, j, m) = if shared > IBig::ONE {
+            lowest = (i / &shared, j / &shared, m / &shared);
+            (&lowest.0, &lowest.1, &lowest.2)
+        } else {
+            (i, j, m)
+        };
         let key = (f, i.clone(), j.clone(), m.clone());
         if let Some(found) = self.offsets.lock().unwrap().get(&key) {
             return Ok(*found);
