@@ -675,10 +675,6 @@ December), so each finding is found again in the code before it's checked.
 The third round, 21 December (Astra, read-only, at 2fca796: what the rounds before hadn't reached, the engine's
 `fractal.rs`, the tests no list runs, the Python tools; the changes since 52a26f8 still wait for the next review).
 "Seen" is found again in the code or reproduced on 21 December; the rest is the reviewer's, to check before fixing.
-- Seen: `record_reference_features.py` takes a failed Blender run for a good one: it checks neither the exit status nor
-  that a new file was written, and marks an old one "moved". To write to a new path, check it, then replace.
-- Seen (run on made-up rows): `earth_rim.py` (the quest list's `xr_sky`) says RIM PASS to an all-white picture and to a
-  gray globe with no air at all: only a rim too thick fails. To ask for a rim, space and the globe in each eye.
 - Seen: `xr_bind.gd` and `piece_sizes.gd` measure the wrong pieces. `xr_bind` reads 12 floats a piece (16 since c6b5832,
   8 December) and takes every MultiMesh for frames (the supertile floors are too); both count a chunk's spare slots
   as pieces (room for twice as many); `piece_sizes` takes a chunk's first piece's size for all and the fog in map
