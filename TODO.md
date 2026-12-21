@@ -1011,17 +1011,12 @@ ahead on 12 December, the user's choice: `org.eternaltide.flight`, the old app's
 
 ### [~] Claude's project notes into the repos' docs, for every agent
 
-Since 21 December the repos' `AGENTS.md` hold the working rules every AI agent reads (Claude Code and GPT alike), out
-of the user's global Claude file, and `docs/` the project facts that were in Claude's memory notes alone: where things
-live, the tests and their gaps, the flight recorder, the Mac's timings, the headset's build and measuring, Godot's
-pitfalls, the Earth; and the add-on repo's `docs/` its own (its tests and flight harness, Fly by the Core,
-measuring Blender, building maps, loops and wraps, drivers, sky and fog). Left in Claude's notes: the Blender-era
-Earth lessons, the maps' own notes (the fractal maps, zoom, vr_drone_simple, auto scale's cap) and the research
-(the Penrose torus, prior art) for the docs; the user's design rules for the maps (nothing stretches with distance,
-one floor, static motifs, inside frames, tidal lock, the color cube, the arches) for a design doc here; and what
-history-lessons holds that's still in force. Then Claude's notes keep only the user's own preferences and Claude's
-own tools. With them, the TODO push check (Claude's hook) as a git
-hook in the repo, so every agent's pushes and the user's are checked alike.
+Since 21 December the repos' `AGENTS.md` hold the working rules every AI agent reads (Claude Code and GPT alike), and
+their `docs/` the project facts and the user's design rules that were in Claude's memory notes alone (here: modules,
+testing, quest, pitfalls, earth, design, maps, research; the add-on's: testing, maps). Left: the built features'
+notes (the spectator view, the settings panel) and what of Claude's notes on working with the user isn't already in
+`AGENTS.md`; then the TODO push check (Claude's hook) as a git hook in the repo, so every agent's pushes and the
+user's are checked alike.
 
 ### [ ] The point below a camera far to the side of a many-faced vertex
 
