@@ -5,7 +5,7 @@
 //! the lengths it was worked from (its distance from the origin, and from the selected object it was turned or scaled
 //! about), a turn to 5e-4 rad, a scale and the clip planes to 1e-4 of themselves.
 
-use eternal_return_core::features::{Controls, Features, OrbitAxes, Pose, Settings, Target};
+use eternal_return_core::features::{Controls, Features, OrbitAxes, Pose, Settings, SplitAxes, Target};
 use eternal_return_core::physics::quat_multiply;
 use eternal_return_core::{Commands, DroneParams, DroneState};
 use serde_json::Value;
@@ -45,7 +45,11 @@ fn settings(s: &Value, camera: [f64; 4]) -> Settings {
         auto_scale_max_distance: s.get("auto_scale_max_distance").and_then(|x| x.as_f64()).unwrap_or(0.0),
         // (Recorded before it was a setting: off, as they were flown)
         auto_scale_max_at_start: s.get("auto_scale_max_at_start").and_then(|x| x.as_bool()).unwrap_or(false),
-        auto_scale_axes: None,
+        // (None, or the axes and their rotation as the binding takes them; recorded since 21 December 2026)
+        auto_scale_axes: s.get("auto_scale_axes").filter(|a| !a.is_null()).map(|a| SplitAxes {
+            axes: [0, 1, 2].map(|i| a[0][i].as_bool().unwrap()),
+            rotation: four(&a[1]),
+        }),
         bounded: flag(s, "bounded"),
         default_clip_start: number(s, "default_clip_start"),
         scale_lens_clip: flag(s, "scale_lens_clip"),

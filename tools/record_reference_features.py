@@ -48,7 +48,8 @@ bpy.ops.wm.save_as_mainfile(filepath={SCENE!r})
 
 START = {"location": [0.0, 0.0, 0.0], "look_at": [0.0, 60.0, 0.0], "scale": 1.0, "click_select": "Target"}
 # A scenario's own start, where it isn't START
-STARTS = {"tidal_lock_mesh": dict(START, look_at=[30.0, 60.0, 0.0])}
+STARTS = {"tidal_lock_mesh": dict(START, look_at=[30.0, 60.0, 0.0]),
+          "lens_clip_bounded_split": dict(START, location=[40.0, 0.0, 0.0])}
 
 # The click held from just after the start: the target selected (the harness clicks on a press it saw released) and
 # kept so with Auto Deselect
@@ -65,6 +66,12 @@ SCENARIOS = {
     "lens_clip_bounded": ("Lens clip held out for a second, Bounded: the clip start pushed toward the target, no "
                           "further than a little short of it", {"bounded": True},
                           HOLD + [{"t": 0.0, "lens_clip": 0.0}, {"t": 0.05, "lens_clip": 1.0}], 1.0, {}),
+    "lens_clip_bounded_split": ("Lens clip held out for a second, Bounded, with auto scale's Split Axes on Y alone and "
+                                "the drone 40 to the target's side: the clip start pushed to a little short of the "
+                                "target along Y (60), not of its whole distance (72)",
+                                {"bounded": True, "auto_scale_split_axes": True, "auto_scale_x": False,
+                                 "auto_scale_y": True, "auto_scale_z": False},
+                                HOLD + [{"t": 0.0, "lens_clip": 0.0}, {"t": 0.05, "lens_clip": 1.0}], 1.0, {}),
     "lens_clip_free": ("Lens clip held out for a second, not Bounded: both clip planes scaled", {"bounded": False},
                        HOLD + [{"t": 0.0, "lens_clip": 0.0}, {"t": 0.05, "lens_clip": 1.0}], 1.0, {}),
     "scale_loop": ("The scale control held down for two seconds with a loop by 4 between scales 0.5 and 2: the drone "

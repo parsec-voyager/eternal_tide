@@ -31,6 +31,12 @@ def settings(scene, m):
             "loop_factor", "orbit_axes", "tidal_lock", "wrap", "keep_drone_at_origin", "auto_scale_max_distance",
             "auto_scale_max_at_start", "tidal_lock_mesh", "gravity_mesh")
     out = {k: getattr(c, k) for k in keys}
+    # Auto scale's Split Axes as the core takes them (the binding's: None, or the axes and their rotation as a
+    # quaternion, w first, turned by Blender so no Euler convention is assumed)
+    import mathutils
+    out["auto_scale_axes"] = ([[c.auto_scale_x, c.auto_scale_y, c.auto_scale_z],
+                               list(mathutils.Euler(c.auto_scale_rotation).to_quaternion())]
+                              if c.auto_scale_split_axes else None)
     out["camera_tilt"] = scene.drone_physics.camera_tilt
     out["gravity"] = scene.drone_physics.gravity
     return out
