@@ -207,11 +207,11 @@ Left:
   shows it). On the Mac the same moment (15 December, n 37, the same dive with --autopilot): the tick 29.1 ms, the
   plain surface's part 21.5 of it (the ground 5.8): two of the tick's parts spike once as the dive first passes 2^36;
   what of them starts there is the look.
-- The start of a smooth map: the map's own surface whole near the start is 0.4 to 1 s a build (every face in reach),
-  so a second surface near the drone (`NEAR_SURFACE`) covers the dive; left, the first build at a map's load, half a
-  second in (the sky till it's in: on the smooth Darb torus 53 to 54% of the picture changing in one frame in its
-  first 3 s, the other smooth maps 3 to 19%; 20 December): waits on the user's choice of a short wait at load or a
-  rough first surface.
+- The start of a smooth map in the headset: a new map is held, hidden over black and not flown, till its own surface's
+  first build is in (main.gd's `load_hold`, 21 December, the user's call: a short wait at load). On the Mac the
+  biggest change in a frame of the first 3 s fell from 13-14% to 0.5% on the smooth Darb torus (held 0.48 s), from
+  1.1 and 2.5% to 0.5% on the knot and the Penrose monkey (0.19 s); flat and cells maps are held 0.1 to 0.2 s. Left:
+  the headset (its view following the head over the black, the panel drawn, how long a hold is there).
 - Built only (`--built-floor`), 1 change of 11% in 3 dives: the floor color to a coarse level's red as the coarsest
   level was let go.
 Origin: the Penrose monkey's changes found by the repeated slow dives, 14 December (on the build-free floor of 12
@@ -552,7 +552,7 @@ shader's color, `SCREEN_UV` over the quad's own place). Every frame rate measure
 With it off (a test build, the same hour, 45 degrees): the fast dive 50.1 to 33.0 frames a second on
 `plane_penrose_frames`, 61.1 to 42.9 on `monkey_triangles_smooth`. So it stays on; what's open: how small the
 picture gets on the heavy maps (their sharpness is the system's choice, and a GPU saving shows as a sharper picture
-before it shows as frames), and a panel switch for it if the user wants the full picture on light maps. Under it
+before it shows as frames); no panel switch for it, left to the system (the user's call, 21 December). Under it
 Godot 4.7's `SCREEN_UV` and `VIEWPORT_SIZE` still count across the whole picture: nothing is placed by them any more
 (the sky was the one); the sphere maps' pixel size (`er_view()`) and the scene maps' line widths are a pixel of the
 whole picture's, so some 12% finer than drawn.
@@ -690,8 +690,6 @@ its drawing), `inside_view` (the user's standard test), `mandelbrot_dive`, `mand
 `xr_whole`.
 
 Bugs, the core's flight features (the review of 19 December; its other findings mended that day, with tests):
-- Bounded lens clip measures along auto scale's Split Axes (`features.rs`, `lens_clip()`), the add-on to the whole
-  way (`flight.py`'s `lens_clip`): the spec has the core's. Which is meant?
 - A map exported with the camera's sensor fit VERTICAL gets its field of view from the sensor's width
   (`scene.rs`, `field_of_view()`; the exporter writes only `sensor_width`). All 37 maps are AUTO.
 
@@ -706,9 +704,6 @@ Bugs, the scripts:
 Bugs, the sphere, planet and the other map classes (the first five re-read by the reviewer, the rest as reported):
 - A planet's decoded tile with no free slot is dropped and decoded again (`planet.rs:320`). No view gets there:
   the planet test's 24 views want 6 to 42 tiles at once of the atlas's 324 (18 December). Left as it is.
-- A Mandelbrot resolution under 20% is drawn at 20% (`mandelbrot.rs:1448` against `low_pass.rs:26`), as the add-on
-  draws it (`auto_resolution.py:86`): the panel's slider starts at 5% (`ui_layout.json`). The slider from 20%, or
-  the floor lower for a set resolution: THE USER'S to say.
 
 Each frame's work that needn't be, the headset first (to measure before and after):
 - The HUD's own costs are done (18 and 19 December: the headset's pictures and marks no longer drawn every frame,
@@ -829,11 +824,12 @@ part^2 x |curve| / 8 under the push between layers at that distance (the patch's
 
 ### [ ] View Reach on by default; the icosahedron Sierpinski sphere at 72
 
-View Reach on by default if it fits, the icosahedron Sierpinski sphere from 67 to 72 frames a second
-(Detail's way back toward 100% is A1's step 4). Its slow ticks on a smooth map are gone on the Mac (19 December,
-`tests/dive_cost.gd` on `monkey_smooth`, the autopilot's dive at 1280x720: 85 frames a second with it and without,
-no tick over 20 ms, the worst 4.6; 22 a second and 24 to 67 such ticks a dive on 10 December, before the frames'
-budget and the uploads' staging). In the headset its cost isn't measured; the default is the user's call.
+View Reach on by default once it fits (the user's call, 21 December: this item's work first), the icosahedron
+Sierpinski sphere from 67 to 72 frames a second (Detail's way back toward 100% is A1's step 4). Its slow ticks on a
+smooth map are gone on the Mac (19 December, `tests/dive_cost.gd` on `monkey_smooth`, the autopilot's dive at
+1280x720: 85 frames a second with it and without, no tick over 20 ms, the worst 4.6; 22 a second and 24 to 67 such
+ticks a dive on 10 December, before the frames' budget and the uploads' staging). In the headset its cost isn't
+measured; the default is the user's call.
 
 ## 3. Pointed throttle on the Quest controllers
 
@@ -929,7 +925,9 @@ and every copy takes the same 0.4, a short branch carrying as big a tree as a lo
 First maps: that tree (its empties `branch` to `branch.008`, 0.4); a forest of varied trees to fly into, any tree
 endless, the fog scaling with the drone as it does now; the Sierpinski and the gem galaxy. Open for the tree maps
 (the user's call): branches only at the tips (endless detail at the canopy's edges, trunks plain tubes at every
-zoom) or along each branch too, so a dive anywhere finds finer branches.
+zoom) or along each branch too, so a dive anywhere finds finer branches. The user's leaning (21 December): at the
+tips, as trees grow, and the rest of the tree, its bark, tiled as the surface maps are, so a dive into a branch
+finds the surface's endless pattern once the branch is a flat surface in the view.
 
 ## 6. Blender on the Rust engine
 
@@ -1092,25 +1090,10 @@ The user's to say or to try (each written out in its item above):
 - The smooth Darb torus flown in a slow dive: the strap piece under the drone no longer gone at some 40 s (32188f0,
   the substitution floor's slow-dive item).
 - By hand in the headset: Head Moves Drone with a gamepad flying, the orbit switch with the panel open, a gamepad's
-  stale taps (the reviews' item); the Earth's sky from its start (the orb under the globe, the stars still).
-- The Mandelbrot Resolution slider: from 20%, or the floor lower (the reviews' item).
-- Bounded lens clip: along auto scale's Split Axes as the core, or the whole way as the add-on (the reviews' item).
-- A smooth map's first half second: a short wait at load or a rough first surface (the substitution floor's item).
-- The headset's dynamic resolution: a panel switch for the full picture on light maps, or left to the system (72
-  frames a second's item).
-- View Reach on by default (section 2).
+  stale taps (the reviews' item); the Earth's sky from its start (the orb under the globe, the stars still); a smooth
+  map's load, a short wait over black till it's whole (the smooth map's start item).
 - The spectator view in Resolume or VDMX; the tree maps' branches at the tips or along each branch (section 5).
 
 Older, unchanged:
 - Detail at 70% in the headset; half-resolution sphere maps.
 - The Penrose and Darb-i Imam maps' look in Godot against Blender's.
-- The sphere frames' departures from the add-on (motion measured from the point below, the first level at least 1,
-  the corner guard).
-- The deep trim on smooth maps (a coarse floor level deep down is cut to what's near the drone, where the add-on
-  would not).
-- The outline switch under the drone (a tile outlined within its outlines' reach of the drone, its core further: the
-  Penrose plane's coarse bars, `plane_2x2_triangles`' 8% in one frame): left as it is, the user's call of 14
-  December, unless they see it again (shader outlines and a fade offered). It's most of what's left of the smooth
-  maps' slow-dive changes (15 December, `--pop-stats`): the Penrose monkey's 10.9% came in the frame level 14 went
-  from fine to coarse (drawn by its supertiles, then cut near the drone), the picture's ground dark to the teal of
-  that level's tile; the triangles monkey's in the frames the wanted levels moved on by one.
