@@ -72,7 +72,9 @@ jobs:
         run: cargo test --release --no-fail-fast
 
       - name: Python reference tests
-        run: ERC_IMPL=reference python -I python/tests/test_vectors.py
+        run: |
+          ERC_IMPL=reference python -I python/tests/test_vectors.py
+          python -I python/tests/test_tools.py
 
       - name: Build wheel
         uses: PyO3/maturin-action@v1

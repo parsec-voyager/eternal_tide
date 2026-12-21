@@ -22,6 +22,7 @@ failed=()
 ERC_IMPL=reference python3 -I python/tests/test_vectors.py > $tmp/reference.log 2>&1 || failed+=(reference)
 ERC_IMPL=native python3 -I python/tests/test_vectors.py > $tmp/native.log 2>&1 || failed+=(native)
 ERC_IMPL=native python3 -I python/tests/test_engine.py > $tmp/engine.log 2>&1 || failed+=(engine)
+python3 -I python/tests/test_tools.py > $tmp/tools.log 2>&1 || failed+=(tools)
 if (( ${#failed} )); then
     for name in $failed; do
         echo "== $name ($tmp/$name.log)"
@@ -30,4 +31,4 @@ if (( ${#failed} )); then
     echo "PYTHON TESTS FAIL: ${failed[*]}"
     exit 1
 fi
-echo "PYTHON TESTS PASS: the reference and native vectors, the engine's tests"
+echo "PYTHON TESTS PASS: the reference and native vectors, the engine's tests, the tools' checks"
