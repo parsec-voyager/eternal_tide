@@ -21,7 +21,9 @@ extends Node
 ## still change is over STILL is a pop ("XR LOOPS pop", its pictures saved with --out: popNN_before.png the frame
 ## before, popNN_after.png the same view a frame on), counted in the DONE line with the most and whether a loop or
 ## recenter was in that frame. The fog and the far clip follow the drone's size, so a frame that scales the drone
-## changes the far end of the still view a little: under STILL at any rate flown.
+## changes the far end of the still view a little: under STILL at any rate flown. XR LOOPS AGE: how many loops old the
+## floor's levels drawn from builds were over the flight (the loops the drone came down since each was asked), read
+## every frame: steadier than pops counted for the builders' lag.
 
 const Args := preload("res://args.gd")
 const SPAN := 90.0
@@ -62,6 +64,17 @@ var floors := []
 var details: Array[float] = []
 ## --flat-shots=<folder>: where the flat frames' pictures go, and how many have been
 var flat_shots := ""
+## How old the floor's levels drawn from builds are, in loops the drone came down since each was asked (the map's
+## floor_ages()), summed over the frames after START: frames read, levels read, their ages, each frame's oldest, the
+## oldest of all. A pop comes with an old build swapped for a newer one, and some 3 dives in 10 have one, so 8 dives
+## tell little of a change to the builders' lag; the age is read every frame (XR LOOPS AGE). (Not how many levels up
+## the world a level was built in is: the coarse levels' worlds are far up however new their builds, the same with
+## the builders 4 times slow, 21 December 2026.)
+var age_frames := 0
+var age_levels := 0
+var age_sum := 0.0
+var age_oldest_sum := 0.0
+var age_most := -INF
 ## The map's stats line this frame and last (--pop-stats)
 var stats_now := ""
 var stats_before := ""
@@ -255,6 +268,8 @@ func _process(delta: float) -> void:
 			var thin := details.filter(func(x): return x < 0.5 * median).size()
 			var flat := details.filter(func(x): return x < 0.2 * median).size()
 			print("XR LOOPS FLAT: %d of %d frames with under half the median pattern, %d with under a fifth (the median %.4f, the least %.4f)" % [thin, details.size(), flat, median, sorted[0]])
+		if age_frames > 0:
+			print("XR LOOPS AGE: the floor's levels drawn %.2f loops old on average, each frame's oldest %.2f on average and %.2f at most (over %d frames, %d levels drawn from builds; a level's age: the loops the drone came down since its build was asked)" % [age_sum / maxi(age_levels, 1), age_oldest_sum / age_frames, age_most, age_frames, age_levels])
 		if held != null:
 			print("XR LOOPS STILL: %d pops in %d frames (the map changing over %.3f of the picture in a frame, the view's motion taken out), %d of them at a loop or recenter; the most in a frame %.4f (%.4f in the first %d s, the map's first levels landing)" % [pops, still_frames, STILL, pops_at_loops, still_most, still_start, int(START)])
 		set_process(false)
@@ -373,6 +388,18 @@ func _process(delta: float) -> void:
 		floors.append(sizes)
 		if floors.size() > 3:
 			floors.pop_front()
+	# (the floor's builds drawn: how many loops the drone came down since each was asked)
+	if main.map.has_method("floor_ages") and Time.get_ticks_msec() - started > START * 1000.0:
+		var ages: PackedFloat64Array = main.map.floor_ages()
+		var oldest := -INF
+		for i in range(1, ages.size(), 2):
+			age_levels += 1
+			age_sum += ages[i]
+			oldest = maxf(oldest, ages[i])
+		if ages.size() > 0:
+			age_frames += 1
+			age_oldest_sum += oldest
+			age_most = maxf(age_most, oldest)
 	if still > STILL and Time.get_ticks_msec() - started > START * 1000.0:
 		pops += 1
 		pop_most = maxf(pop_most, still)

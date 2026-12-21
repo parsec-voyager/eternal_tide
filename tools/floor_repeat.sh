@@ -11,7 +11,9 @@
 # Mac's), so a jump from a build that lands late doesn't hang on how busy the Mac is: quiet, the triangles monkey
 # jumped in none of 16 dives, busy in one of four, and a count taken one way was held against one taken the other
 # (19 December 2026). SLOW=1 flies the Mac as it is; the summary's first line says which, and two runs are compared
-# only at the same.
+# only at the same. Each run's line ends with how many loops old the floor's levels drawn were (XR LOOPS AGE: on
+# average, and each frame's oldest on average), and each map's with their means over its runs: some 3 dives in 10
+# have a pop, so a count of 8 tells little of a change to the builders' lag, where the age is read every frame.
 here=${0:A:h}
 out=${1:?the folder for its output}
 runs=${2:?how many runs a map}
@@ -26,6 +28,7 @@ source $here/progress.sh
 progress_begin "Floor dives" $(for map in "$@"; do repeat $runs print -r -- $map; done)
 for map in "$@"; do
   big=0
+  ages=()
   for r in $(seq 1 $runs); do
     dir=$out/${map}_$r
     rm -rf $dir; mkdir -p $dir
@@ -38,7 +41,12 @@ for map in "$@"; do
     (( ${most:-0} > 0.02 )) && big=$((big + 1))
     # (a flight that stopped: tools/godot_test.sh sampled its threads into stuck.txt)
     grep -q 'GODOT_TEST STUCK' $log && pops="STUCK, its threads in $dir/stuck.txt $pops"
-    say "$map $r: ${still:-NO RESULT}, the most ${most:--} | $pops"
+    # (the levels' age: on average, and each frame's oldest on average)
+    age=$(grep -oE "XR LOOPS AGE: the floor's levels drawn -?[0-9.]+ loops old on average, each frame's oldest -?[0-9.]+" $log | grep -oE -- '-?[0-9.]+' | tr '\n' ' ')
+    [[ -n $age ]] && ages+=("$age")
+    say "$map $r: ${still:-NO RESULT}, the most ${most:--} | $pops${age:+| age ${age% }}"
   done
-  say "$map: $big of $runs runs with a change over 2% of the picture$( (( big )) && print ' BIG')"
+  # (the age's means over the runs)
+  mean=$( (( ${#ages} )) && print -l -- $ages | awk '{a += $1; o += $2} END {printf "; levels drawn %.2f loops old on average, each frame'"'"'s oldest %.2f", a / NR, o / NR}')
+  say "$map: $big of $runs runs with a change over 2% of the picture$( (( big )) && print ' BIG')$mean"
 done

@@ -78,6 +78,29 @@ impl ErSurfaceMap {
         PackedFloat64Array::from(flat.as_slice())
     }
 
+    /// How far the drone has come down since each floor level drawn from a build was asked, in loops, flat as [level,
+    /// loops]: log k of its height then, in today's map units (the node's scale), over its height now. A build's bars
+    /// are cut for the drone SPLIT_AHEAD of the height it was asked at, so one drawn far past that is too coarse near
+    /// the drone, and a jump is it swapped for a newer build (the triangles monkey's slow dive, 18 December 2026):
+    /// tests/xr_loops.gd's XR LOOPS AGE reads it every frame, steadier than the jumps counted
+    #[func]
+    fn floor_ages(&self) -> PackedFloat64Array {
+        let ln_k = self.map.as_ref().map_or(2f64.ln(), |m| (m.k as f64).ln());
+        let mut flat = Vec::new();
+        for (d, node) in self.nodes.iter() {
+            if !node.is_visible() || self.patched.contains(d) {
+                continue;
+            }
+            if let Some(from) = self.built_from.get(d) {
+                let asked = from.ask.height * node.get_scale().x as f64;
+                if asked > 0.0 && self.height > 0.0 {
+                    flat.extend([*d as f64, (asked / self.height).ln() / ln_k]);
+                }
+            }
+        }
+        PackedFloat64Array::from(flat.as_slice())
+    }
+
     /// The map's own surface's draw order (render_priority: the most of its whole and near parts; -1 with neither):
     /// after the floor's ordered levels, as tests/floor_order.gd holds it
     #[func]
