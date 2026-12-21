@@ -13,7 +13,8 @@ extends Node
 ## XR LOOPS DONE. A jump is told by its neighbours: a LONE one (the frames either side changed less than LONE of it) is
 ## something appearing or vanishing at once, a piece popping in; one SPREAD over frames is the view's own change (the
 ## camera sweeping past a slab's edge: every jump of a recorded monkey_penrose_smooth dive, 9 December 2026, rose and
-## fell over 3 to 5 frames). The first START s (the map's first levels coming) aren't counted. The DONE line counts both.
+## fell over 3 to 5 frames). The first START s (the map's first levels coming) aren't counted, from when the map is
+## shown (a new map's hold, main.gd's load_hold, isn't compared at all). The DONE line counts both.
 ## And the view's own motion taken out (a map with view_before(), the surface maps): a second view drawn each frame from
 ## where the camera was the frame before (its place, turn and clip planes then, carried through any loop or recenter
 ## since), held against the frame before's own picture: what differs is what the map changed between the two frames, a
@@ -79,6 +80,9 @@ var age_most := -INF
 var stats_now := ""
 var stats_before := ""
 var flat_saved := 0
+## Frames still to skip after a new map's hold (main.gd's load_hold: hidden over black till its first picture is whole;
+## the pictures read are a frame late, so the last held frame's is read the frame after it ends)
+var hold_skip := 0
 ## The most the still view changed in a frame of the first START s (the map's first levels landing: the detector's own
 ## check, well over STILL on any map) and after, and the frames it was read on
 var still_start := 0.0
@@ -282,6 +286,16 @@ func _process(delta: float) -> void:
 			sum_probes()
 		return
 	follow()
+	# (a new map held: nothing of it shown, nothing compared; the first START s counted from when it's shown)
+	if main.load_hold >= 0.0:
+		hold_skip = 2
+	if hold_skip > 0:
+		if main.load_hold < 0.0:
+			hold_skip -= 1
+		before = null
+		held_was_ready = false
+		started = Time.get_ticks_msec()
+		return
 	var image := view.get_texture().get_image()
 	if image == null or image.is_empty():
 		return

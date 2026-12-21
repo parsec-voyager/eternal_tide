@@ -37,6 +37,9 @@ it, as long as loops stay seamless. The maps are flown live, so frame rate alway
   picture as you scale). Fade-in only over a pixel or so as a level becomes visible.
 - **The feature maps share one look**, so they read as one system: 2D strapwork floors with static levels and
   outlined bars (the outline in the floor's color), 3D parts as the torus's open frames.
+- **A map is shown once its first picture is whole** (21 December 2026): a short wait at load, over black, rather
+  than the sky showing where the map's own surface will be till it's built. On the Mac a smooth map waits about half
+  a second, the others a fifth; at most 3 s (main.gd's `load_hold`).
 
 ## Inside a surface
 

@@ -460,6 +460,13 @@ impl ErSurfaceMap {
         self.fly_spent = began.elapsed().as_secs_f64();
     }
 
+    /// Whether the map's own surface has come in once (its first build drawn, empty or not; or no map to build it):
+    /// main.gd holds a new map, hidden, till it has (its load_hold)
+    #[func]
+    fn first_surface_in(&self) -> bool {
+        self.map.is_none() || self.plain.whole.swaps > 0
+    }
+
     /// The flight as drawn now, for a follower (the spectator view): one line of JSON (drone::flight_state()), its
     /// world the world's text (exact: World::from_text() reads it back) and its selection the map's name while it's
     /// selected

@@ -288,6 +288,9 @@ func _process(delta: float) -> void:
 		if spectating != null:
 			spectating.place(delta)
 		return
+	# (a new map held till its first picture is whole, main.gd's load_hold: not flown blind)
+	if get_parent().load_hold >= 0.0:
+		return
 	var h: float = map.height()
 	if click_at >= 0.0 and map.has_method("select_center"):
 		if click_state == 0 and flown >= click_at:

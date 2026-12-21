@@ -42,6 +42,16 @@ const THUMBNAIL_SIZE := Vector2i(640, 360)
 var taking := false
 ## The headset (xr.gd), when OpenXR started (the Quest)
 var xr: Node
+## A new map held till its first picture is whole (a map with first_surface_in(), the surface maps): hidden over black,
+## not flown, for LOAD_HOLD_MOST s at the most. A smooth map's own surface is half a second to a second a build at its
+## start, and the sky showed where it would be till it came in (on the smooth Darb torus 53% of the picture changing in
+## a frame, 20 December 2026); the user's call, 21 December: a short wait at load. The panel and the headset's own
+## things are drawn all the while, and the frames go on (a headset's view follows the head over the black).
+const LOAD_HOLD_MOST := 3.0
+## How long the map's been held (s), -1 when it isn't; the scene's environment and the black one in its place then
+var load_hold := -1.0
+var world_environment: WorldEnvironment
+var hold_environment: Environment
 ## A gamepad's flight by the panel's Gamepad bindings, and what flies (gamepad.gd)
 var gamepad: Node
 ## The fog's distance times fog_scale (tests/fog_match.gd's: things deep in the fog from where the map starts)
@@ -243,9 +253,9 @@ func _ready() -> void:
 	environment.background_color = SKY
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.ambient_light_color = Color(0.5, 0.5, 0.55)
-	var world := WorldEnvironment.new()
-	world.environment = environment
-	add_child(world)
+	world_environment = WorldEnvironment.new()
+	world_environment.environment = environment
+	add_child(world_environment)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-55.0, 35.0, 0.0)
 	add_child(sun)
@@ -402,6 +412,18 @@ func app_changed(id: String, value: Variant) -> void:
 
 
 ## The map at path flown from its start, in place of the one before
+## A new map held (hidden over black, not flown: LOAD_HOLD_MOST), or let go
+func hold_load(on: bool) -> void:
+	if hold_environment == null:
+		hold_environment = Environment.new()
+		hold_environment.background_mode = Environment.BG_COLOR
+		hold_environment.background_color = Color.BLACK
+	load_hold = 0.0 if on else -1.0
+	map.visible = not on
+	if world_environment != null:
+		world_environment.environment = hold_environment if on else environment
+
+
 func load_map(path: String) -> void:
 	# (a new flight: the controllers' switches off, bindings.gd and gamepad.gd)
 	loads += 1
@@ -421,6 +443,8 @@ func load_map(path: String) -> void:
 		map = ClassDB.instantiate("ErScene" if path.ends_with(".scene.json") else "ErEarth" if path.ends_with(".earth.json") else "ErMandelbrot" if path.ends_with(".mandelbrot.json") else "ErSphere" if path.ends_with(".sphere.json") else "ErFractal" if path.ends_with(".fractal.json") else "ErSurfaceMap")
 		map.map_path = path
 		add_child(map)
+		# (and one held before it let go, if this one isn't held)
+		hold_load(map.has_method("first_surface_in"))
 	# The scene's sky as Blender's Solid mode draws it (sky.gdshader), else its background or a plain one
 	var sky: Dictionary = map.sky() if map.has_method("sky") else {}
 	if earth_sky != null:
@@ -855,6 +879,12 @@ func _process(delta: float) -> void:
 	# (Loading a big scene's glTF lets frames go by before _ready has made the map and the text)
 	if map == null or hud == null:
 		return
+	if load_hold >= 0.0:
+		load_hold += delta
+		var whole: bool = map.first_surface_in()
+		if whole or load_hold >= LOAD_HOLD_MOST:
+			print("load held %.2f s (%s)" % [load_hold, "its first surface in" if whole else "at the most"])
+			hold_load(false)
 	if flight_wanted and map.has_method("flight_state"):
 		# (nothing logged till the pilot touches a control, fly.gd's handled; a test's --flight-log logs from the start)
 		if flight_log == null and (camera.handled or Args.user().has("--flight-log")):
