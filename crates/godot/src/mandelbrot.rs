@@ -1448,7 +1448,9 @@ impl ErMandelbrot {
             "color_speed" => self.color_speed = number("color_speed", self.color_speed),
             "filament_glow" => self.filament_glow = number("filament_glow", self.filament_glow),
             "smooth_filaments" => self.look.smooth_filaments = flag("smooth_filaments", self.look.smooth_filaments),
-            "resolution" => self.resolution = (number("resolution", 100.0 * self.resolution) / 100.0).clamp(0.05, 1.0),
+            "resolution" => {
+                self.resolution = (number("resolution", 100.0 * self.resolution) / 100.0).clamp(low_pass::MIN_RESOLUTION, 1.0)
+            }
             "auto_resolution" => self.auto_resolution = flag("auto_resolution", self.auto_resolution),
             "skip_ahead" => self.skip_ahead = flag("skip_ahead", self.skip_ahead),
             _ => {}

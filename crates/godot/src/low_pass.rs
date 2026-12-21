@@ -23,7 +23,9 @@ const MISSED_TO_LOWER: usize = 2;
 const FAST_FRAMES_TO_RAISE: usize = 60;
 const MAX_RAISE_WAIT: usize = 480;
 const RESOLUTION_STEP: f64 = 0.05;
-const MIN_RESOLUTION: f64 = 0.2;
+/// The least share drawn at, whatever a map or the panel asks for (the add-on's auto_resolution.MIN_RESOLUTION; the
+/// panel's Resolution slider starts there too)
+pub(crate) const MIN_RESOLUTION: f64 = 0.2;
 const IN_FLIGHT: f64 = 0.1;
 /// A headset's. Its frames don't come a refresh or two apart as a screen's do: with the GPU full they come evenly, a
 /// little slower than the display (56 a second of 72: 17.8 ms each, none of them a "missed frame" by a screen's

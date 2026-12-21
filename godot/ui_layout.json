@@ -600,7 +600,7 @@
   {"id": "color_speed", "kind": "float", "name": "Color Speed", "description": "How fast the rainbow's colors move through its bands, in palettes a second. 0: still", "default": 0.0, "min": -5.0, "max": 5.0, "precision": 2},
   {"id": "filament_glow", "kind": "float", "name": "Filament Glow", "description": "The rainbow's color for filaments and bands finer than a pixel: its gray at 0, white at 1", "default": 1.0, "min": 0.0, "max": 1.0, "precision": 2},
   {"id": "smooth_filaments", "kind": "bool", "name": "Smooth Filaments", "description": "Filaments told by how far a pixel is from the set, which draws them soft and even; a little slower (about a tenth more of the floor's drawing)", "default": false},
-  {"id": "resolution", "kind": "float", "name": "Resolution", "description": "The share of the view's pixels the set is worked out at, then scaled up to the view; with Auto Resolution, the most it may be", "default": 50.0, "min": 5.0, "max": 100.0, "subtype": "PERCENTAGE", "precision": 0},
+  {"id": "resolution", "kind": "float", "name": "Resolution", "description": "The share of the view's pixels the set is worked out at, then scaled up to the view; with Auto Resolution, the most it may be. 20% at the least, as it's drawn", "default": 50.0, "min": 20.0, "max": 100.0, "subtype": "PERCENTAGE", "precision": 0},
   {"id": "auto_resolution", "kind": "bool", "name": "Auto Resolution", "description": "The resolution lowered while frames miss the display's refresh, and raised again when they keep it", "default": true},
   {"id": "skip_ahead", "kind": "bool", "name": "Skip Ahead", "description": "Many iterations taken in one jump while a pixel stays close to the reference point's orbit: the same picture, much faster deep down", "default": true}
  ]
