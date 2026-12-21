@@ -176,16 +176,42 @@ pub(crate) fn world_text(levels: i64, key: &Key) -> String {
 
 
 
-/// What the guards hid instead of handing Godot a place it refuses ("Condition !v.is_finite()" every frame): far (an
-/// infinity: a level past a float's range from the camera, nowhere on the screen) and not a number (a bug upstream,
+/// What the guards hid instead of handing Godot a place it refuses ("Condition !v.is_finite()" every frame): far (a
+/// level past a float's range from the camera as drawn, nowhere on the screen) and not a number (a bug upstream,
 /// said once as an error, which fails the batteries), for the stats line. Unsaid, a guard could hide a bug: battery 29
 /// (14 December 2026) passed with 41,151 of Godot's errors where two of them were missing.
 pub(crate) static HIDDEN: [std::sync::atomic::AtomicU64; 2] = [std::sync::atomic::AtomicU64::new(0), std::sync::atomic::AtomicU64::new(0)];
 
-/// Whether a node can be placed at these numbers (each finite as Godot's floats), what's hidden counted ([`HIDDEN`])
+/// The map's drawn scale for this tick's placings (f32 bits): main.gd's render_scale, 1 / the drone's view scale, which
+/// Godot multiplies every placing under the map by ([`set_drawn_scale`])
+static DRAWN_SCALE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0x3f80_0000);
+
+/// The most a placing may come to drawn: Godot's floats' range less 2^16. The renderer goes on to add a mesh's own
+/// size to it (its bounds), and a node hidden keeps its last placing while the drone's scale grows till its next loop
+/// (a loop factor or so, far under 2^16). Nothing that far is seen: the view ends some 300 km off at most (xr.gd's
+/// FAR_MOST).
+const DRAWN_MOST: f32 = f32::MAX / 65536.0;
+
+/// The map's drawn scale for the tick's placings, set once its loop or recenter is done: 1 / view_scale, the drone's,
+/// as main.gd's scale_view() works render_scale out after the tick (1 where it isn't a positive number, as there)
+pub(crate) fn set_drawn_scale(view_scale: f64) {
+    let drawn = if view_scale > 0.0 && view_scale.is_finite() { 1.0 / view_scale } else { 1.0 };
+    DRAWN_SCALE.store((drawn as f32).to_bits(), std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Whether a number of a placing is within Godot's floats' range drawn ([`DRAWN_MOST`] at the map's drawn scale)
+pub(crate) fn drawn_within(x: f32) -> bool {
+    (x * f32::from_bits(DRAWN_SCALE.load(std::sync::atomic::Ordering::Relaxed))).abs() <= DRAWN_MOST
+}
+
+/// Whether a node can be placed at these numbers: each within Godot's floats' range once the map's drawn scale
+/// multiplies it ([`DRAWN_MOST`]); what's hidden counted ([`HIDDEN`]). The numbers alone in range weren't enough: a
+/// frames level built some 125 levels up, placed at 4 x 10^37 at a drawn scale of 2.2, was past the range drawn, and
+/// stayed so hidden, since Godot places a hidden node too; "Condition !v.is_finite()" every frame for seconds in the
+/// headset's dives of the smooth Darb torus (21 December 2026).
 pub(crate) fn placeable(values: &[f32]) -> bool {
     use std::sync::atomic::Ordering::Relaxed;
-    if values.iter().all(|x| x.is_finite()) {
+    if values.iter().all(|&x| drawn_within(x)) {
         return true;
     }
     if values.iter().any(|x| x.is_nan()) {
@@ -236,4 +262,27 @@ pub(crate) fn array_mesh(
     let mut mesh = ArrayMesh::new_gd();
     mesh.add_surface_from_arrays(PrimitiveType::TRIANGLES, &arrays);
     mesh
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_placing_is_checked_as_drawn() {
+        set_drawn_scale(1.0);
+        assert!(placeable(&[-6.3e32, 1.0, 4.2e30]));
+        assert!(!placeable(&[-6.3e36, 1.0, 4.2e30]));
+        // (the headset's Darb dive, 21 December 2026: a frames level built far up, its numbers in range alone, past it
+        // at the drawn scale of 2.16)
+        set_drawn_scale(1.0 / 2.16);
+        assert!(!placeable(&[-6.3e36, -1.1e38, 1.8e38, 4.3e37]));
+        assert!(placeable(&[-6.3e3, -1.1e3, 1.8e3, 4.3e2]));
+        // (a drone grown huge draws the map small: what was past the range drawn comes into it)
+        set_drawn_scale(1e10);
+        assert!(placeable(&[-6.3e36, -1.1e38, 1.8e38, 4.3e37]));
+        assert!(!placeable(&[f32::INFINITY]));
+        set_drawn_scale(1.0);
+    }
 }

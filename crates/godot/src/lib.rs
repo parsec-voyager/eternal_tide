@@ -738,6 +738,8 @@ impl ErSurfaceMap {
         self.view_before = self.view_last;
         self.keep_world(&map, &chart);
         self.part(4, part);
+        // (the tick's placings checked as Godot will draw them, at the scale the loop or recenter left the drone at)
+        set_drawn_scale(self.drone.view_scale());
         let shown = self.drone.shown();
         self.view_last = Some((shown.position, shown.scale));
         let camera = shown.position;

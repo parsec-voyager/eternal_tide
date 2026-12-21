@@ -1242,7 +1242,7 @@ impl SubPatches {
                     let (at, bent) = (placed_at(was.from), bent_at(was.from));
                     // (counted when it isn't: a face a frame, so the list made only then)
                     let values = || at.iter().chain(bent.iter().flatten()).copied();
-                    let shown = values().all(|x| x.is_finite()) || crate::placeable(&values().collect::<Vec<f32>>());
+                    let shown = values().all(crate::drawn_within) || crate::placeable(&values().collect::<Vec<f32>>());
                     row.far = if shown { (at[0] * at[0] + at[1] * at[1] + at[2] * at[2]).sqrt() } else { f32::INFINITY };
                     let sides: Vec<[f32; 3]> = if clipped {
                         face.sides.iter().flatten().take(4).map(|&(a, c)| [a[0] as f32, a[1] as f32, (c * grown) as f32]).collect()
