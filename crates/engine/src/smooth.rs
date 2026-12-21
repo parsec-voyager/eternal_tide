@@ -899,6 +899,47 @@ impl Smooth {
         }
     }
 
+    /// How far round (u, v), a point on the face, the face stays the one polynomial its derivatives there are of, in the
+    /// face's parameters as its lattice measures (a triangle's at 60 degrees: ground::away()): to the nearest side of
+    /// its piece that isn't the face's own. A regular face is one piece (infinite); 0 where a stand-in answers.
+    pub fn piece_reach(&self, face: usize, u: f64, v: f64) -> Result<f64, Stop> {
+        if self.regular[face] {
+            return Ok(f64::INFINITY);
+        }
+        let depth = if self.border { BORDER_DEPTH } else { FLOAT_DEPTH };
+        let leaf = self.float_leaf(face, u, v, depth)?;
+        if !leaf.proper {
+            return Ok(0.0);
+        }
+        let (s, t) = ((u - leaf.u0) * leaf.sign, (v - leaf.v0) * leaf.sign);
+        // (each side: how far, and whether it's the face's own; the pieces' places are halves of halves, exact)
+        let far = |x0: f64| x0 + leaf.size == 1.0;
+        let (sides, lean) = match self.kinds[face] {
+            Kind::Quad => (
+                vec![
+                    (s, leaf.u0 == 0.0),
+                    (leaf.size - s, far(leaf.u0)),
+                    (t, leaf.v0 == 0.0),
+                    (leaf.size - t, far(leaf.v0)),
+                ],
+                1.0,
+            ),
+            Kind::Triangle => {
+                let upright = leaf.sign > 0.0;
+                (
+                    vec![
+                        (s, upright && leaf.u0 == 0.0),
+                        (t, upright && leaf.v0 == 0.0),
+                        (leaf.size - s - t, upright && far(leaf.u0 + leaf.v0)),
+                    ],
+                    0.75f64.sqrt(),
+                )
+            }
+        };
+        let least = sides.iter().filter(|(_, own)| !own).map(|(x, _)| x.max(0.0)).fold(f64::INFINITY, f64::min);
+        Ok(lean * least)
+    }
+
     /// Face f's unit normal at (u, v), a point at a time, as the add-on's SubdivisionChart.normal() works it out: off
     /// the face's nudged corners, from a regular face's patch or an irregular one's float leaf ([`NORMAL_DEPTH`] down
     /// by a border, with the [`CORNER_NORMAL`] walk), its derivatives summed term by term in its order. The same to
