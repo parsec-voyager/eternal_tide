@@ -657,6 +657,20 @@ gamepad's 100 newtons made it reachable); the Earth's told-past step by `deselec
 Last checked: 2026-12-21, 383010a: the Mac's regress `fast_approach` and `deselect_through` PASS (46 of 46, at 6d8f79e
 too); left as above (the add-on's Earth flown with streamed tiles).
 
+### [ ] Blender: the fog's distance driver divides by an unguarded Clip Start
+
+The Fog group's distance in Blender maps is driven by `max(0.000001, f * e / (c * 100000))` (the add-on's
+`tools/fog_look.py`, `FOG_DISTANCE_DRIVER`), `c` the scene's `control_settings.default_clip_start`: the guard is on
+the result, not the divisor. With the add-on not loaded (`--factory-startup`: no `control_settings`), `c` reads 0 and
+Blender prints "Division by Zero in Driver", and a driver that errors once is switched off for the session (the
+fog's distance then no longer follows the drone). Seen loading tile_monkey with `--factory-startup` (the smoke
+flight's planning run). In the user's own Blender (the add-on loaded, Clip Start 1) it doesn't error. Not known yet:
+whether a map saved from such a session keeps the driver switched off. Mend: guard the divisor (`max(c, 0.000001)`)
+in `fog_look.py` and, by `tools/batch_update.py`, in the maps already built (the user's own maps by a script they run).
+Origin: found by the smoke flight's planning run, 21 December (there since add-on 9c5b153, the fog following the
+lens clip).
+Last checked: 2026-12-21, add-on 4bcdbb4: as above (read in the code; not yet reproduced past the message).
+
 ### [ ] The code reviews of 17 and 18 December: their findings (read-only reviewers; each to check before fixing)
 
 Reviewed through 52a26f8 (18 December). The next review comes due after 100 code commits since then (76 on 21
