@@ -46,6 +46,8 @@ layering or performance:
 - **Built against build-free floors:** `tools/floor_truth.sh`.
 - **Engine optimizations meant to keep results:** cut both ways in place over a pilot's flight replay and compare
   (tiles and window); the engine's tests for pure arithmetic.
+- **The core, its Python binding or a vector:** `cargo test --release` and `tools/python_tests.sh` (CI's Python tests
+  on a wheel built from the checkout: the binding's replays read the vectors their own way, a new setting too).
 - **The core's level calls or a walk over a mesh's faces:** every recorded set replayed with the new wheel (the
   add-on's `tools/checks/replay_builds.py`, all of `~/blender_tests/recorded_builds`, `--tolerance 1e-7 --floor
   1e-12 --ignore _face_sides`) and the add-on's oracles (`keep_near.py`, `lattice_near.py`, `giant_pieces.py`,
@@ -244,3 +246,5 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-21 nothing read pushes for private details: the cloud folder's full path, the user's account name in it, went
   into a script of each public repo on 2 December -> `tools/git-hooks/pre-push` refuses such added lines, in every
   pushed commit, for every agent (`tools/git-hooks/test.sh` after editing it).
+- 12-21 a new features vector with Split Axes passed the Rust replay and failed CI's Python one on three platforms
+  (test_engine.py builds its own settings and left them out) -> `tools/python_tests.sh`, CI's Python tests on the Mac.

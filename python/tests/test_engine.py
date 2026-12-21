@@ -975,7 +975,10 @@ def test_features_vectors():
         settings = dict(
             auto_scale=s["auto_scale"], auto_scale_mesh=s["auto_scale_mesh"],
             auto_scale_max_distance=s.get("auto_scale_max_distance", 0.0),
-            auto_scale_max_at_start=s.get("auto_scale_max_at_start", False), bounded=s["bounded"],
+            auto_scale_max_at_start=s.get("auto_scale_max_at_start", False),
+            auto_scale_axes=None if s.get("auto_scale_axes") is None
+            else (tuple(s["auto_scale_axes"][0]), tuple(s["auto_scale_axes"][1])),
+            bounded=s["bounded"],
             default_clip_start=s["default_clip_start"], scale_lens_clip=s["scale_lens_clip"],
             scale_lens_clip_zoom=s["scale_lens_clip_zoom"], auto_brake=s["auto_brake"], brake_factor=s["brake_factor"],
             min_scale=min_scale, max_scale=s["max_scale"],
