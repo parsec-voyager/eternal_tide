@@ -4,7 +4,7 @@ One list for the add-on (`eternal_tide_blender`) and the engine and Godot host (
 the top is worked on first. Nothing is parked, only lower down. The order follows what would be noticed most when
 flying, and changes as interests do. Kept current as items move.
 
-Last updated: 2026-12-20.
+Last updated: 2026-12-21.
 
 Every bug says where it came from, in its item's `Origin:` line: a regression from a commit (bisected), found by a
 test or flight (there before anything saw it), or unknown, to bisect before it's worked (the user's rule, 20 December).
@@ -74,16 +74,18 @@ Next:
 - A patch's parts split further where the bend asks (`PATCH_SPLIT_MOST`'s cap), so fewer levels are built at all.
 Late builds elsewhere: the Darb torus's floor, flat and smooth (`darb_torus_frames`, `darb_torus_smooth_frames`),
 with the builders slowed 4 times: no change over 2%, but small ones of 1.0 to 1.5% of the picture, deep down (loops
-35 to 174), often some 19 to 22 loops apart in a dive (the smooth one 17 in 8 dives, 20 December; the flat one not
-dived slowed since 19 December's 3 of 8 dives); a quiet Mac's most is 0.4%. Not looked into (which level's build:
+35 to 174), often some 19 to 22 loops apart in a dive (the smooth one 17 in 8 dives, 20 December; 21 December's
+suite: 1.2 to 1.4% on the smooth one, 1.1 to 1.5% on the flat one, 0 of 8 dives each over 2%); a quiet Mac's most is
+0.4%. Not looked into (which level's build:
 `--pop-stats`).
 Origin: the triangles monkey's jumps found by the repeated slow dives (`tools/floor_repeat.sh`), 14 December (the
 built floor had more); the smooth Darb torus's small pops found by the dives with the builders slowed
 (`--build-slow`), 19 December.
-Last checked: 2026-12-21, 6ac4d4d: the triangles monkey's slow dive (builds 4 times slow) 1 of 21 over 2% on a quiet
-Mac (5.9%; 8, 8 and 5 dives), the builds drawn 1.1 to 1.6 loops old (c575d49: 3 of 8; the suite at e8c615a 3 of 8):
-present, rarer. The smooth Darb torus
-0 of 8 over 2%, the small ones as above. Gone, taken out: `surface_level.gd` failing 1 run in 4 on the triangles
+Last checked: 2026-12-21, 6d8f79e: the suite's slow dives (builds 4 times slow, 8 a map): the triangles monkey 3 of 8
+over 2% (5.4, 4.9 and 3.9%; the builds drawn 1.32 loops old on average, each frame's oldest 4.59), present (6ac4d4d
+on a quiet Mac 1 of 21, c575d49 3 of 8); the smooth monkey 1 of 8 (4.9% at its 17th loop; 0 in 32 since 19 December
+before it), the knot and the strapwork torus 0 of 8; the Darb torus, flat and smooth, 0 of 8 over 2%, the small ones
+as above. Gone, taken out: `surface_level.gd` failing 1 run in 4 on the triangles
 monkey (9 of 9 PASS, the worst 11% off), the smooth monkey's band at a dive's start (0 in 32 dives since 19
 December), `darb_torus_frames`' pops on a loaded Mac (the battery's loop test: 0 in 1,660 frames), the Mac's
 twice-fastest dive's thin frames on the smooth Darb torus (0 of 839 and 5 of 900, a pass).
@@ -104,7 +106,8 @@ Left:
   1.5% (`tools/floor_truth.sh`), so the slow dive's changes on the smooth cells maps are no wrong floor but what
   lands late in a live dive (builds, cuts): "Pops where builds land late" (above) has them. With the builders slowed
   4 times the smooth monkey, the knot and the strapwork torus 0 of 8 dives over 2% (19 December; 0 over 1% in 32
-  dives each since), the triangles monkey 3 of 8 (20 December).
+  dives each since; 21 December's suite the smooth monkey 1 of 8, 4.9%), the triangles monkey 3 of 8 (20 and 21
+  December).
 - The coarse levels cut again every few levels of a dive: 0.3 to 0.7 ms of a tick.
 - The user's eye on their own fast dives, the knot's among them (the pattern missing in some frames that the user saw
   on 9 December, on the floor built then; the headset's battery on `knot_smooth`, 20 December: 0 of 649 fast-dive
@@ -138,8 +141,10 @@ Left:
 Origin: the Inferno torus's never-drawn builds found by counting its uploads by level, 18 December; the patch's far
 cells under a bent surface and a built level shown where it was last placed found 18 December (by reading the code,
 and with a rule not kept), never seen in a test.
-Last checked: 2026-12-20, c575d49: the slow dives and the Inferno torus's builds as above (counted again today);
-the rest no test since, no change to it.
+Last checked: 2026-12-21, 383010a: the suite's slow dives as above (6d8f79e; and in "Pops where builds land late");
+the battery's fast dives on the cells maps pass on the Mac (383010a too) and in the headset (no frame under a fifth of
+the pattern); the Inferno torus's builds as counted 20 December (no change to them since); the rest no test since, no
+change to it.
 
 ### [~] Build-free floor: substitution maps (option B)
 
@@ -154,8 +159,17 @@ is built.
 Left:
 - Where a map's tiles aren't cut to its faces (the smooth monkey) a whole face can be out at a coarse level, and no
   model of the face's own stands for the surface: its root's bend decides, and those levels are built.
-Last checked: 2026-12-20, c575d49: unchanged (no change to it since; the Mac's fast dives clean in the suite at
-e8c615a, the headset's smooth Darb torus fast dive PASS).
+Last checked: 2026-12-21, 383010a: the suite at 6d8f79e had two bugs, each mended in its own commit and dived again.
+On the Mac, the Penrose monkey's twice-fastest dive had a giant level's windows fail ("a number that isn't one": a
+smooth chart's corners need more bits than ring_level took; bba9322, 3 of 7 dives to 0 of 8). In the headset, the
+smooth Darb torus's fast dives logged 109 to 200 of Godot's "!v.is_finite()" (frames levels placed past the floats'
+range at the map's drawn scale; 383010a, 6 of 7 rides to 0 of 4; the guard there since 14 December, a regression from
+64bf0f5 bisected: bbb9be6, ef68710 and e47d24a 0 in 3 rides each, their dives reaching loops 320 to 360, the builds
+from 64bf0f5 on 394 to 404). The headset's battery on both maps since: no FAIL, the smooth Darb torus 71.0 and 70.4
+frames a second, the Penrose monkey 65.1 and 64.6; its regress 16 of 16. The Mac's suite at 383010a: regress 46 of 46,
+every fast dive passing, the pilots' flights none flagged; one long frame in each of the two smooth maps' yoyos (63
+and 84 ms, over 60) was the Mac warming through the battery's 90 minutes: 12 yoyos by turns on a cool Mac, 6d8f79e's
+build and this, all passing (the longest 19 to 42 ms either way).
 
 ### [~] The substitution floor's changes in a slow dive
 
@@ -175,11 +189,15 @@ held moments 0.1 to 0.2% apart from the build since, 0 of 8 dives over 2% (the s
 of 8 (the suite 2 of 8). Godot's alone (the add-on has no build-free floor).
 Left:
 - The Penrose monkey's changes at loops 19 to 32 (the suite of 19 December: 2 of 8 dives, 3.7 to 10.3% of the
-  picture; 20 December's 0 of 8), where the smooth monkey's whole faces out at a coarse level are built (below): the
-  same family as the cells maps' built levels.
+  picture; 20 December's 0 of 8; 21 December's 1 of 8, 15.0 and 16.2% at loops 27 and 30, the first after some 6
+  frames of the sky alone where the body was, the second a coarse level's color going from navy to gold; then by
+  turns 1 of 8 at bba9322, 4.1%, against 0 of 8 at ef68710; the Mac battery's floor dive at 383010a, 16.2 and 13.3%
+  at loops 20 and 22, a coarse level's gold going to navy, none in its run at 6d8f79e), where the smooth monkey's whole
+  faces out at a coarse level are built (below): the same family as the cells maps' built levels.
 - The headset's long frame where the Penrose monkey's dive first reaches 2^36 cells across a face: 83 ms at 16 heights
   a second and 48 at 32 in the headset's battery of 20 December (e8c615a; of the 83, the near cuts 14.8 ms and placing
-  the supertiles 26.8); 88 ms on 15 December. flight_report's summary leaves the first 3 s out, where it is (`--all`
+  the supertiles 26.8); 88 ms on 15 December; 21 December (6d8f79e) the seconds through it at most 36 ms at 16 and 59
+  at 32. flight_report's summary leaves the first 3 s out, where it is (`--all`
   shows it). On the Mac the same moment (15 December, n 37, the same dive with --autopilot): the tick 29.1 ms, the
   plain surface's part 21.5 of it (the ground 5.8): two of the tick's parts spike once as the dive first passes 2^36;
   what of them starts there is the look.
@@ -193,9 +211,11 @@ Left:
 Origin: the Penrose monkey's changes found by the repeated slow dives, 14 December (on the build-free floor of 12
 December; the built floor wasn't dived that way then); the 2^36 frame by the headset battery's dive, 14 December; the
 smooth map's load and the built-only change by the dives' first seconds, 14 December.
-Last checked: 2026-12-20, c575d49: as above. Gone, taken out: the Penrose monkey's flash at its 124th loop (0 in 52
-dives since 15 December) and the two changes of 31 and 32% (0 in 408 dives kept since 14 December; one of 43.6% on 19
-December was `PIECE_SAG`'s, mended). The built-only change not flown again (the old floor, `--built-floor` alone).
+Last checked: 2026-12-21, 383010a: the suite's slow dives (6d8f79e) and the headset's battery as above (the Penrose
+monkey 1 of 8 over 2%, the smooth Darb torus 0 of 8), present; the Mac battery's Penrose floor dive at 383010a too.
+Gone, taken out: the Penrose monkey's flash at its 124th loop (0 in 52 dives since 15 December) and the two changes of
+31 and 32% (0 in 408 dives kept since 14 December; one of 43.6% on 19 December was `PIECE_SAG`'s, mended). The
+built-only change not flown again (the old floor, `--built-floor` alone).
 
 ### [~] The headset's main thread in fast dives
 
@@ -431,10 +451,13 @@ Origin: the main thread found bound by the headset's fast dive, 12 December (the
 supplier waits, the n 16 recuts and the builds' working memory by the soak's frame timing and memory count, 20
 December; the Mac replay's late rung cuts by the Mac's long replay, 20 December (not a regression: the same moments
 in every build back to b5eb27d, their length the Mac's state's).
-Last checked: 2026-12-20, bbb9be6: the builds' working memory and the n 16 recuts measured on the Mac as above, the
-supplier's change in the headset as above; rung 0 timed as above, the late replay cuts measured again from a cool Mac;
-the
-headset's soak of c575d49 as above (SOAK FAIL by 2 frames, both the renderer's; the rung cuts' seconds over 20 ms 7).
+Last checked: 2026-12-21, 64bf0f5: the headset's soak (15 minutes on the smooth Darb torus, 43 degrees at its start)
+the scripts' longest 39 ms, the renderer's turn's 27, no frame over 60 ms after the first round; a dive's surface
+builds half as long since (64bf0f5: a smooth chart keeps its exact points for every world, 401 to 198 ms for a 33-loop
+dive's; e47d24a: each exact point worked out once, in lowest terms, 18% less). 2026-12-20, bbb9be6: the builds'
+working memory and the n 16 recuts measured on the Mac as above, the supplier's change in the headset as above; rung 0
+timed as above, the late replay cuts measured again from a cool Mac; the headset's soak of c575d49 as above (SOAK FAIL
+by 2 frames, both the renderer's; the rung cuts' seconds over 20 ms 7).
 
 ### [ ] 72 frames a second in the headset on every map
 
@@ -542,14 +565,23 @@ out): not memory pressure alone. The other long turns there (45 to 60 ms at n 6 
 GPU as long. The same stretch by turns, 6 rides each (21 December 01:46 to 02:03, 32 to 45 degrees): e8c615a's build
 2 of 6 (66.6 and 64.5 ms, the GPU's 11 to 17, 32 s in), c575d49's 1 of 6 (46.9 ms, the GPU's 11 to 14): not a
 regression of 20 December's work.) The fast dives under 65 found by the battery's fast dives, 11 December.
-Last checked: 2026-12-21, 64bf0f5: the 12 headset replays by turns as in the Origin line (e8c615a 2 of 6, c575d49 1 of
-6); 2026-12-20: the 6 headset replays with the GPU's late readings as in the Origin line (c575d49's build), and 6 before them on the log before 3d76fb4 (40 to 45 degrees); before them, c575d49: the headset's soak (35 degrees at its start, 46 at its end) SOAK FAIL by 2 frames
-over 60 ms after the first round, both the renderer's (the GPU's 59 ms at n 10; the renderer's turn 58 ms at n 5:
-under "The headset's main thread in fast dives"); e8c615a's that morning by 3 (the GPU's 67 ms at n 9, a display wait
-of 44 ms, a floor tick of 44 ms): present. Its frames a second 71.5 on average, 5 of 1,150 s under 65. The battery's
-fast dives (e8c615a; 16 and 32 heights a second): 72 on the Darb maps, 69 to 72 on the knot, the smooth monkey and the
-strapwork torus; under 65 for most of the dive on the Penrose plane (53.8 to 53.9), `ico_triangles` (61.9 to 63.7),
-the triangles monkey (63.6 to 64.2) and the Penrose monkey (65.2 to 65.6, 8 and 10 of 27 s).
+Last checked: 2026-12-21, 64bf0f5: the headset's soak in the suite (43 degrees at its start, 46 at the pilots' end):
+SOAK PASS, YOYO PASS, no frame over 60 ms after the first round, the longest 51 ms, 71.3 frames a second on average,
+11 of 1,163 s under 65 (the first to pass since the soak judges its rounds). The battery's fast dives (16 and 32
+heights a second): 72 on the flat Darb maps, 70.1 to 71.5 on the knot, the smooth monkey, the smooth Darb torus and
+`plane_2x2_strapwork` (the strapwork torus 71.4 and 68.8); under 65 for most of the dive on the Penrose plane (58.0
+and 56.8), `ico_triangles` (64.0 and 62.1), the triangles monkey (64.2 and 62.8), `plane_2x2_triangles` (62.2 both;
+62.5 and 63.4 at e8c615a) and the Penrose monkey (62.9 and 63.6, 12 and 16 of 27 s; 65.6 and 65.2 at e8c615a; 65.1 and
+64.6 at 383010a, the smooth Darb torus 71.0 and 70.4 there). The 12 headset replays by turns as in the Origin line
+(e8c615a 2 of 6, c575d49 1 of 6); 2026-12-20: the 6 headset replays with the GPU's late readings as in the Origin line
+(c575d49's build), and 6 before them on the log before 3d76fb4 (40 to 45 degrees); before them, c575d49: the headset's
+soak (35 degrees at its start, 46 at its end) SOAK FAIL by 2 frames over 60 ms after the first round, both the
+renderer's (the GPU's 59 ms at n 10; the renderer's turn 58 ms at n 5: under "The headset's main thread in fast
+dives"); e8c615a's that morning by 3 (the GPU's 67 ms at n 9, a display wait of 44 ms, a floor tick of 44 ms):
+present. Its frames a second 71.5 on average, 5 of 1,150 s under 65. The battery's fast dives (e8c615a; 16 and 32
+heights a second): 72 on the Darb maps, 69 to 72 on the knot, the smooth monkey and the strapwork torus; under 65 for
+most of the dive on the Penrose plane (53.8 to 53.9), `ico_triangles` (61.9 to 63.7), the triangles monkey (63.6 to
+64.2) and the Penrose monkey (65.2 to 65.6, 8 and 10 of 27 s).
 
 ### [~] The frames behind a fast dive in the headset
 
@@ -588,8 +620,9 @@ Left:
 - The add-on's the same way (its early levels the soonest between: add-on 939f1b3); its dive on the Darb torus with
   frames at 36 heights a second the same as before (it never outruns the range there).
 Origin: found by the headset's fast dives, 10 December.
-Last checked: 2026-12-20, e8c615a: the headset's fast dives as above (the smooth Darb torus 2.3 and 2.6 s behind):
-present, about half 15 December's.
+Last checked: 2026-12-21, 383010a: the headset battery's fast dives at 16 and 32 heights a second: the smooth Darb
+torus 2.1 and 2.5 s behind (1.8 and 1.8 in the rerun at 383010a), the Penrose monkey 1.5 and 2.3 (the same then), the
+smooth monkey 0.9 and 1.2, the knot 0.9 and 1.1: present, as 20 December's.
 
 ### [~] A fast drone no longer flying through auto scale's target
 
@@ -613,13 +646,13 @@ back out; it showed whenever the move's own frame was too short for a step. The 
 drone itself (`Features::hold()`: free flight, a jump) is now shown where it ended (the core's `held`; the add-on never
 moves the core's drone so, nothing changes there). The regress line (sphere, Mandelbrot, Earth) 24 times since:
 24 PASS, the Earth's stop 851 to 860 m down with the ground 857 to 865 away, none past.
-Last checked: 2026-12-20, e8c615a: the Mac's regress `fast_approach` and `deselect_through` PASS; left as above (the
-add-on's Earth flown with streamed tiles).
+Last checked: 2026-12-21, 383010a: the Mac's regress `fast_approach` and `deselect_through` PASS (46 of 46, at 6d8f79e
+too); left as above (the add-on's Earth flown with streamed tiles).
 
 ### [ ] The code reviews of 17 and 18 December: their findings (read-only reviewers; each to check before fixing)
 
-Reviewed through 52a26f8 (18 December). The next review comes due after 100 code commits since then (65 on 20
-December, at 1eb8356), once these findings are worked: the files changed since, one reviewer.
+Reviewed through 52a26f8 (18 December). The next review comes due after 100 code commits since then (76 on 21
+December, at 383010a), once these findings are worked: the files changed since, one reviewer.
 
 The line numbers below are as of 17 to 19 December: nearly every file they name has changed since (looked at 20
 December), so each finding is found again in the code before it's checked.
