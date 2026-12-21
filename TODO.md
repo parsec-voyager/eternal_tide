@@ -940,6 +940,15 @@ At the start of the next session of map design with the user, where it pays off:
 5.2 unverified) that runs a change in their open Blender as one named undo step, checks the file, sends back a
 viewport screenshot and leaves saving to them. Also: panel sliders for the design settings they change often.
 
+Added with the user's go, 21 December, now that Claude Code and Codex both work here:
+- For every agent: a folder the add-on watches plus a small command any agent's shell runs, not a server set up in
+  each harness. Each undo step names its agent ("Claude: warmer colours"), so the user knows whose change Ctrl+Z
+  takes back. One agent at a time changes the open Blender (as one writer per checkout): another agent's change
+  waits until the first one's turn is over.
+- The agent brings its own ideas within the user's preferences: two or three variations, each a separate named undo
+  step that says what it tries; the user picks.
+- The bridge's rules go into the add-on's AGENTS.md and docs once it's built, so every agent follows them.
+
 ## 5. New combinations and engines
 
 ### [ ] Frames on the Earth maps (standing on the tiles' ground)
