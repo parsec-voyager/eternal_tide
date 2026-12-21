@@ -16,6 +16,7 @@ that moves an unmapped control (zoom) takes another's axis in a copy of the scen
 
 Nothing is saved to the template.
 """
+import glob
 import json
 import os
 import subprocess
@@ -24,7 +25,9 @@ import tempfile
 
 BLENDER = "/Applications/Blender.app/Contents/MacOS/Blender"
 ADDON = os.path.expanduser("~/workspaces/eternal_tide_blender")
-TEMPLATE = os.path.expanduser("~/Library/CloudStorage/ProtonDrive-parsec_voyager@pm.me-folder/blender/eternal_return.blend")
+# The user's template map in their cloud-synced Blender folder, found by pattern so the account name isn't written here
+TEMPLATE = next(iter(sorted(glob.glob(os.path.expanduser(
+    "~/Library/CloudStorage/ProtonDrive-*-folder/blender/eternal_return.blend")))), "eternal_return.blend")
 SCENE = os.path.expanduser("~/blender_tests/features_vectors/features.blend")
 HERE = os.path.dirname(os.path.abspath(__file__))
 
