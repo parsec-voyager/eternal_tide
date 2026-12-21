@@ -388,12 +388,25 @@ n 5 (rung cuts 26, the point below 7).
 The smooth chart's supplier (20 December, 749226d): the frame's questions now give only what they asked for, and a
 build's give ahead lets go of the supplier between splits (the frame waits for one split's making at most). On the
 Mac, c575d49's soak replayed at 1060 and 180 s, interleaved: the frame's giving 95 to 18-24 ms and 65-71 to 9-10, the
-most of a tick 6-17 to 1.4-6.4 ms; the slow dives the same both ways. The headset's own figures (its 39 to 40 ms
-gives) to measure at the next cool unlock: the 1060 s replay both ways, REPLAY ASKED in each run's log.
-Left, in the order worth doing: the n 16 recuts (the drone outruns the rung's slack ten times a second;
-level 5 is now ~4,000 tiles, not 24,500: to measure again; a rung cut ahead of the drone along its flight would hold
-twice as long); the builds' working memory (the bars' corners as float32 or sized ahead, a worker's vectors kept for
-its next build) and the drawing's 4 million triangles in that swing, the 8 GB Mac's more than the headset's. Seen
+most of a tick 6-17 to 1.4-6.4 ms; the slow dives the same both ways. In the headset (the 1060 s replay, c575d49 and
+749226d by turns, twice, 30 to 37 degrees): the frame's giving 155 and 172 ms to 39 and 28, the most of a tick 13.8
+and 23.7 to 6.3 and 1.9 ms, its waits for the lock 8.6 and 8.6 to 5.6 and 0.2 ms.
+The n 16 recuts (20 December, a replay's rung cuts by the world's level, 5a23181): the soak's 110 to 230 s on the Mac
+(14 dives, the Mac's thermal state nominal), 121 ticks cut rungs at n 16, 17.9 ms in all, the longest 0.4 ms: the
+rings' work above took them. The longest cuts there now: n 2 17 ms and n 1 10 (level 1 at the loops' top), n 7 10.
+The builds' working memory (20 December, bbb9be6): the Mac's 40 to 95 ms renderer's turns at a dive's bottom (the
+soak's 134 to 137 s) are the Mac's memory compressor, not the drawing (the 80 ms one drew 1.2 million triangles): with
+some 60 MB free it compressed 120,000 to 170,000 pages a second (`vm_stat` beside the replay) as the process went 1.8
+to 2.8 GB in a second. The swing is the engine's heap (vmmap: 1.3 GB live at its top, 0.66 at its low), mostly the
+bars' builds: a level's 2 million corners put on the surface in one call (Job::place(), its arrays and the chart's
+steps ~250 MB a build). Done: they're placed 65,536 at a time (`PLACE_BATCH`, the same points). The soak's 120 to 150 s
+by turns with 749226d, twice: the process's most 3.0 to 2.6-2.7 GB, the compressor's work 8-9 to 4.6-5.0 GB, the
+longest turns 27 and 77 to 14 and 26 ms; builds as fast; slow dives the same (Darb 0 of 8 both, the triangles monkey 4
+of 8 against 3). The headset's long turns don't follow its kernel's reclaim ("72 frames a second in the headset").
+Left, in the order worth doing: the rest of the swing (the largest second's change still 650 to 780 MB on the Mac:
+each bar piece's corners and places in vectors of its own, half a million small blocks from clip(); the bars'
+corners as float64, 52 MB a build, grown as they come; the near pieces, 165 to 300 MB; a worker's vectors kept for
+its next build), to count again by where it's made. Seen
 once: the 3D frames' part 83 ms in one replay (27 s in), not in the 22 others; the GPU's 7 frames at n 12 above.
 The Mac's replays of the e8c615a soak's flight: its heaviest rung cuts come at the same 4 moments late in it (525,
 543, 629 and 645 s, at n 3 to 5) in every build back to b5eb27d, and how long they take is the Mac's state more than
@@ -408,8 +421,9 @@ Origin: the main thread found bound by the headset's fast dive, 12 December (the
 supplier waits, the n 16 recuts and the builds' working memory by the soak's frame timing and memory count, 20
 December; the Mac replay's late rung cuts by the Mac's long replay, 20 December (not a regression: the same moments
 in every build back to b5eb27d, their length the Mac's state's).
-Last checked: 2026-12-20, 749226d: the supplier's change measured on the Mac as above; rung 0 timed as above, the
-late replay cuts measured again from a cool Mac; the
+Last checked: 2026-12-20, bbb9be6: the builds' working memory and the n 16 recuts measured on the Mac as above, the
+supplier's change in the headset as above; rung 0 timed as above, the late replay cuts measured again from a cool Mac;
+the
 headset's soak of c575d49 as above (SOAK FAIL by 2 frames, both the renderer's; the rung cuts' seconds over 20 ms 7).
 
 ### [ ] 72 frames a second in the headset on every map
@@ -508,12 +522,16 @@ December; the renderer's turn of 58 ms at n 5 unknown: to bisect once it's seen 
 seen in c575d49's soak, in none of the 7 soaks since 19 December, when the log first split a frame into its parts; in
 1 of 6 replays of that soak's 545 to 605 s in the headset, 49 ms beside a GPU of 14 at n 15, on the log before
 3d76fb4). A frame's GPU time reaches the log frames late, so the log now keeps the readings of the 5 frames after the
-second's longest (3d76fb4): in the 3 replays with them, each long turn (45 to 60 ms, at n 7) had a GPU reading as long
-at the frame itself or one frame after, so the 58 ms turn's 8.8 may have been the frame before's. Next: some 10 replays of
-it on a cool headset; a long turn with every reading short is the renderer's own, then bisected against e8c615a's
-APK); the fast dives under 65 by the battery's fast dives, 11 December.
-Last checked: 2026-12-20, 3d76fb4: 6 headset replays of the c575d49 soak's 545 to 605 s (40 to 45 degrees), as in the
-Origin line; before them, c575d49: the headset's soak (35 degrees at its start, 46 at its end) SOAK FAIL by 2 frames
+second's longest (3d76fb4). In 6 replays of that stretch with them (c575d49's build, 20 December 23:09 to 23:19, 40
+to 43 degrees), 3 had a turn of 47 to 56 ms with every reading 12 to 17 ms (the frame's and the 5 after), all 28 to 30
+s in (n 12 to 16: the soak's 573 to 575 s, where its 58 ms came): the renderer's own, then. Not a pipeline compiled,
+no floor upload that second (2 near surfaces swapped, as in the rides without it); the headset's memory reclaimed hard
+in one of the 3 (kswapd 93,000 pages a second, 680 MB free) and harder in a ride with none (direct reclaim, swapping
+out): not memory pressure alone. The other long turns there (45 to 60 ms at n 6 and 7, 26 s in, every ride) have the
+GPU as long. Next: the same 6 rides on e8c615a's build (none in its soak), to bisect it); the fast dives under 65 by
+the battery's fast dives, 11 December.
+Last checked: 2026-12-20, 5a23181: the 6 headset replays with the GPU's late readings as in the Origin line (c575d49's
+build), and 6 before them on the log before 3d76fb4 (40 to 45 degrees); before them, c575d49: the headset's soak (35 degrees at its start, 46 at its end) SOAK FAIL by 2 frames
 over 60 ms after the first round, both the renderer's (the GPU's 59 ms at n 10; the renderer's turn 58 ms at n 5:
 under "The headset's main thread in fast dives"); e8c615a's that morning by 3 (the GPU's 67 ms at n 9, a display wait
 of 44 ms, a floor tick of 44 ms): present. Its frames a second 71.5 on average, 5 of 1,150 s under 65. The battery's
