@@ -788,12 +788,13 @@ Tests and comments:
   one: the four scene maps' models and files name the same meshes, as the exporter writes them (18 December).
   Left as it is.
 
-### [ ] The shaders' guards of 1e-30 guard nothing
+### [~] The shaders' guards against dividing by 0: their cost in the headset
 
-Last checked: 22 December. Godot compiles a shader's `1e-30` to 0 (docs/pitfalls.md), so every `max(x, 1.0e-30)` in
-the sphere, gasket, carpet and planet shaders and in `earth_sky.gdshader` is `max(x, 0.0)`: a division by it can still
-be by 0. The fog's was seen (a fractal's pieces black) and is mended; no fault of the others' has been. To do: for each,
-whether its x can be 0 in a flight, and where it can, a guard that holds (a test of x, as `er_material_fog()`'s).
+Last checked: 22 December. Godot compiled the `1e-30` of 25 guards to 0 (the sphere floors', the planet's, the Earth's
+sky's and the Mandelbrot floor's): they hold now (`godot/tiny.gdshaderinc`), and a Rust test finds a new one. The one
+place seen to divide by 0: a pixel right on a corner of the cube or the icosahedron. The pictures before and after are
+the same in the cloud's renderer. Left: the GPU's time in the headset, as after any shader change (no more work a pixel
+is expected: each guard was a `max` already).
 Origin: found mending the fog's, 22 December; there since each shader was written.
 
 ### [ ] The Earth's scaling beyond the nearest surface
