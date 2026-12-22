@@ -48,8 +48,8 @@ layering or performance:
   --test march`: every distance against whole numbers, to 250 decades down, at corners and edges too), and the picture
   against the engine by `tests/march_check.gd` with `--drone`, on a few maps `tools/march_map.py` starts deep
   (`--center`, `--unit`), at `--resolution=1` and `0.5`. In a headset: `tests/xr_march.gd` (each eye drawn at every
-  resolution, its pixels along their own rays), first by `tools/stand_in_headset.sh` with `--size=3 --region=0.88`. What
-  they cost a frame: `tests/march_time.gd`.
+  resolution, its pixels along their own rays), first by `tools/stand_in_headset.sh` with `--size=3 --region=0.7
+  --bend=0.67`. What they cost a frame: `tests/march_time.gd`, which tells the pixels each time was for.
 - **Engine optimizations meant to keep results:** cut both ways in place over a pilot's flight replay and compare
   (tiles and window); the engine's tests for pure arithmetic.
 - **The core, its Python binding or a vector:** `cargo test --release` and `tools/python_tests.sh` (CI's Python tests
@@ -302,3 +302,6 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-22 the solid fractals at under full resolution were drawn on flat screens only, and drew nothing in the headset
   (its timing run read an empty frame's times as fast ones) -> `xr_march.gd`, on `tools/stand_in_headset.sh` before the
   headset: it FAILs on an eye with nothing in it.
+- 12-22 a smaller picture was proved to be drawn right, and never held against what the headset does to a heavy view by
+  itself: half the pixels each way took it longer than all of them -> `march_time.gd` tells how many pixels each time
+  was for, the view's own included.

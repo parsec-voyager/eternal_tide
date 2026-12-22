@@ -199,7 +199,7 @@ map can start any number of digits down.
 | `center` | [text, text, text] | where the map's origin is in the fractal, decimal strings exact to their last digit | yes |
 | `unit` | number > 0 | how much of the fractal a map unit is | yes |
 | `camera` | [x, y, z] | the start in map units, outside the fractal | yes |
-| `resolution` | number | the share of the view's pixels the fractal is drawn in, across and down (a run's `--resolution=<share>` over it) | no (1) |
+| `resolution` | number | the share of the view's pixels the fractal is drawn in, across and down; on a headset, of the pixels its system has the view drawn in at the time (a run's `--resolution=<share>` over it) | no (1) |
 | `palette` | 4 of [r, g, b] | the walls' colors, sRGB 0 to 1: the sponge's by the level that cut them, the bulb's by its orbit | no (the node's own) |
 | `name`, `sky`, flight block | | | no |
 | `kind`, `format` | | | |

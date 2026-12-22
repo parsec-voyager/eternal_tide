@@ -27,6 +27,8 @@ use crate::drone::GodotDrone;
 use crate::drone::{self, DRONE_HEIGHT, Drone, godot_axes, map_axes, overrides};
 use crate::map::{Live, Selection, Sky, configs, field, floats, ray_meets};
 use crate::march_low::{Low, shader};
+use crate::sphere::passes::headset;
+use crate::xr_region::drawn_part;
 use dashu::integer::IBig;
 use eternal_return_core::features::{Surroundings, Target};
 use eternal_return_engine::chart::V3;
@@ -582,10 +584,26 @@ impl ErMarch {
         self.low.as_ref().map(|(low, _)| low.viewport().clone())
     }
 
-    /// A test's: the eyes the smaller picture was last aimed from, four vectors each (Low::aimed())
+    /// A test's: the pixels the fractal is worked out in for each eye: the smaller picture's as it was last drawn, or with
+    /// none the part of the view's a headset's system has it drawn in (size: all of the view's)
     #[func]
-    fn low_eyes(&self) -> PackedVector3Array {
-        self.low.as_ref().map_or_else(PackedVector3Array::new, |(low, _)| low.aimed())
+    fn drawn_pixels(&self, size: Vector2i) -> Vector2i {
+        match self.low.as_ref().filter(|_| self.resolution < 1.0) {
+            Some((low, _)) => low.each(),
+            None if headset().is_some() => {
+                let [across, down] = drawn_part(size.to_vector2());
+                Vector2i::new((size.x as f64 * across).round() as i32, (size.y as f64 * down).round() as i32)
+            }
+            None => size,
+        }
+    }
+
+    /// A test's: the ways that places in an eye of the smaller picture (-1 to 1 across and up) look, and last the eye's own
+    /// place, from the drone's camera's (Low::ways())
+    #[func]
+    fn low_ways(&self, eye: i64, at: PackedVector2Array) -> PackedVector3Array {
+        let low = self.low.as_ref().zip(usize::try_from(eye).ok());
+        low.map_or_else(PackedVector3Array::new, |((low, _), eye)| low.ways(eye, at.as_slice()))
     }
 
     /// A test's: how far the drawn world's ray from a place, told from the camera's, along each way (Godot's axes) goes

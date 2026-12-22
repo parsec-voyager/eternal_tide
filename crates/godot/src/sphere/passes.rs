@@ -48,7 +48,7 @@ pub(super) fn times(m: &[[f64; 3]; 3], v: V3) -> V3 {
 }
 
 /// A 3 x 3 matrix's inverse, both by columns (or both by rows), or None if it has none
-pub(crate) fn inverse3(m: &[[f64; 3]; 3]) -> Option<[[f64; 3]; 3]> {
+pub(super) fn inverse3(m: &[[f64; 3]; 3]) -> Option<[[f64; 3]; 3]> {
     let cross = |a: V3, b: V3| [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
     let [a, b, c] = *m;
     let (bc, ca, ab) = (cross(b, c), cross(c, a), cross(a, b));

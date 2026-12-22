@@ -28,6 +28,8 @@ const EYES := ["left", "right"]
 var main
 var eyes: EyePictures
 var passed := true
+## An eye's pixels, all of them
+var eyes_size := Vector2.ZERO
 
 
 func _ready() -> void:
@@ -95,6 +97,9 @@ func keep(picture: Image, path: String) -> void:
 
 func check(name: String, out: String) -> void:
 	main.map.set_frozen(true)
+	# (a map's first frames may be long ones, its shaders being made: its picture's taken once they're over)
+	await frames(SETTLE)
+	await get_tree().create_timer(SHOT).timeout
 	print("XR SHOT %s_opened" % name)
 	await get_tree().create_timer(SHOT).timeout
 	for share: float in [main.map.resolution()] + SHARES:
@@ -117,9 +122,9 @@ func check(name: String, out: String) -> void:
 				said("%s %.1f %s: the smaller picture ISN'T SHOWN" % [name, share, EYES[eye]], false)
 				continue
 			var most: float = off[0][count * 99 / 100]
-			said(("%s %.1f %s: in %s of the picture, rays off by %.2f pixels (middle), 99 in 100 under %.2f, most %.2f;"
-				+ " eyes %.1f mm apart") % [name, share, EYES[eye], off[1], off[0][count / 2], most, off[0][-1],
-				1000.0 * apart[0][-1]], most < WITHIN and apart[0][-1] < APART)
+			said(("%s %.1f %s: %s pixels shown in %s, rays off by %.2f pixels (middle), 99 in 100 under %.2f, most %.2f;"
+				+ " eyes %.1f mm apart") % [name, share, EYES[eye], main.map.drawn_pixels(Vector2i(eyes_size)), off[1],
+				off[0][count / 2], most, off[0][-1], 1000.0 * apart[0][-1]], most < WITHIN and apart[0][-1] < APART)
 	main.map.set_show(0)
 
 
@@ -131,16 +136,16 @@ func run() -> void:
 		return
 	xr.render_target_size_multiplier = float(argument("size", "1"))
 	await frames(SETTLE)
-	var size := Vector2i(xr.get_render_target_size())
+	eyes_size = xr.get_render_target_size()
 	var region := float(argument("region", "0"))
 	if region > 0.0:
-		OpenXRAPIExtension.new().set_render_region(Rect2i(Vector2i.ZERO, Vector2i(Vector2(size) * region)))
+		OpenXRAPIExtension.new().set_render_region(Rect2i(Vector2i.ZERO, Vector2i(eyes_size * region)))
 	eyes = EyePictures.new()
 	eyes.on(get_viewport())
 	var out := argument("out", "")
 	if out != "":
 		DirAccess.make_dir_recursive_absolute(out)
-	print("XR EYES on %s, an eye %s" % [xr.get_system_info().get("XRRuntimeName", ""), size])
+	print("XR EYES on %s, an eye %s" % [xr.get_system_info().get("XRRuntimeName", ""), eyes_size])
 	var own: String = main.map_path.get_file().trim_suffix(".march.json")
 	for name in argument("maps", own).split(","):
 		if name != own:

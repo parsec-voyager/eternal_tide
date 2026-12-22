@@ -1,21 +1,19 @@
-// The solid fractals' fragment() into a picture of fewer pixels than the view's (crates/godot/src/march_low.rs), which
+// The solid fractals' vertex() and fragment() into a picture of fewer pixels than the view's (march_low.rs), which
 // march_picture.gdshader lays over the view: each eye's beside the last, its rays the engine's.
 #include "res://march_ray.gdshaderinc"
+#include "res://march_eyes.gdshaderinc"
 
-const int EYE_ROWS = 4;
-// An eye's four: a pixel at (x, y) of its view, each -1 to 1 and y up, looks along x times the first and y times the
-// second and the third (the map's axes), from the fourth
-uniform vec4 eyes[8];
-uniform int eye_count = 1;
+void vertex() {
+	// (what it's drawn on is far bigger: kept to the pixels that are used)
+	VERTEX = min(VERTEX, picture_used);
+}
 
 void fragment() {
-	float across = SCREEN_UV.x * float(eye_count);
-	int eye = clamp(int(across), 0, eye_count - 1);
-	vec2 at = vec2(2.0 * (across - float(eye)) - 1.0, 1.0 - 2.0 * SCREEN_UV.y);
-	int first = EYE_ROWS * eye;
-	vec3 along = normalize(eyes[first].xyz * at.x + eyes[first + 1].xyz * at.y + eyes[first + 2].xyz);
+	vec2 across = FRAGCOORD.xy / picture_used * vec2(float(picture_eyes), 1.0);
+	int eye = clamp(int(across.x), 0, picture_eyes - 1);
+	vec3 along = normalize(picture_way(eye, vec2(2.0 * (across.x - float(eye)) - 1.0, 1.0 - 2.0 * across.y)));
 	// (an eye's picture is an even number of pixels across, so no two pixels measured by each other are two eyes')
 	float pixel = max(length(dFdx(along)), length(dFdy(along)));
-	vec3 from = eyes[first + 3].xyz;
+	vec3 from = eyes[4 * eye + 3].xyz;
 	COLOR = vec4(show == 3 ? along : show == 4 ? from : marched(from, along, pixel), 1.0);
 }

@@ -37,6 +37,7 @@ mod util;
 mod warmer;
 mod window;
 mod workers;
+mod xr_region;
 use built_levels::*;
 
 use crate::drone::GodotDrone;

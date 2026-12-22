@@ -1134,8 +1134,10 @@ Last checked: 22 December.
   fractal with more to see than the sponge (the Mandelbox or a kaleidoscopic one), which stays sharp at any depth.
 - In the headset (22 December, `tests/march_time.gd`, every pixel drawn; 13.9 ms is a frame's room, 2.1 of it taken with
   nothing drawn), the GPU's time: the sponge 10.0 ms, deep down 11.5, at an edge 18.5; the Mandelbulb 8.9 from outside,
-  74 close to it, 101 deep down. Half resolution, which the maps open at, drew nothing there (mended since:
-  `march_low.rs`) and is still to be timed, as is all of it on the Mac.
+  74 close to it, 101 deep down: by then the headset draws half the view's pixels each way by itself. Half resolution,
+  which the maps open at, took longer than that, as a picture of its own that was half of the full size and as fine at
+  the edges. Now it's half of what the headset draws, its edges coarser (`march_low.rs`); worked out from those times,
+  72 fps all over the sponge and in most of the Mandelbulb, some 50 close to it. To be timed, as is all of it on the Mac.
 - To do if it goes on: a first pass at a few pixels a ray, the rest starting from it; the picture's edges smoothed (each
   pixel is one ray, so they crawl); its depth written, for anything drawn among it; a gap of the bulb's too thin for
   the drone told from a wall (five minutes into a dive, 1e-74, among sheets thinner than itself, it stood still).

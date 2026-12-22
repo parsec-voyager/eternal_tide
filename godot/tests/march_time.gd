@@ -9,7 +9,7 @@ extends Node
 ## A share under 1 is drawn into a smaller picture first (crates/godot/src/march_low.rs): the GPU time is both's.
 ##
 ## A frame of the headset's is 13.9 ms at 72 Hz, both eyes in it. Its system draws a view in fewer pixels as the GPU's
-## load goes up (docs/quest.md), so a share too heavy costs more than its line says: go by the lines well under 13.9.
+## load goes up (docs/quest.md), and the smaller picture is a share of those: each line tells how many it had in the end.
 
 const Args := preload("res://args.gd")
 const SHARES := [1.0, 0.7, 0.5]
@@ -29,6 +29,12 @@ func wait(seconds: float) -> void:
 	var until := Time.get_ticks_msec() + seconds * 1000.0
 	while Time.get_ticks_msec() < until:
 		await get_tree().process_frame
+
+
+## The view's pixels: an eye's on a headset
+func view_size() -> Vector2i:
+	var xr := XRServer.find_interface("OpenXR")
+	return Vector2i(xr.get_render_target_size() if xr != null and xr.is_initialized() else get_viewport().get_visible_rect().size)
 
 
 func measure(what: String) -> void:
@@ -52,8 +58,8 @@ func measure(what: String) -> void:
 		frames += 1
 		for view in views:
 			gpu += RenderingServer.viewport_get_measured_render_time_gpu(view)
-	print("XR MARCH %s: frame %.2f ms, longest %.1f, GPU %.2f ms (%d frames)" % [what, (last - began) / 1000.0 / frames,
-		longest / 1000.0, gpu / frames, frames])
+	print("XR MARCH %s: frame %.2f ms, longest %.1f, GPU %.2f ms (%d frames), %s pixels an eye" % [what,
+		(last - began) / 1000.0 / frames, longest / 1000.0, gpu / frames, frames, main.map.drawn_pixels(view_size())])
 
 
 func run() -> void:
@@ -63,7 +69,7 @@ func run() -> void:
 			maps.assign(Array(argument.trim_prefix("--maps=").split(",")).map(
 				func(name: String) -> String: return "res://maps/%s.march.json" % name))
 	print("XR MARCH on %s, %s, the view %s" % [OS.get_model_name(), RenderingServer.get_video_adapter_name(),
-		get_viewport().get_visible_rect().size])
+		view_size()])
 	for path in maps:
 		if path != main.map_path:
 			main.load_map(path)

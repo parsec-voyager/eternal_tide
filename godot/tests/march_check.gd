@@ -9,7 +9,7 @@ extends Node
 ## under way at the shader's last step (MOST_STEPS) end short of the surface by design, a strip along the horizon of a
 ## wall, mostly in the fog: they're counted apart, and may be no more than SHORT of all. With the fractal drawn into a
 ## smaller picture first (the map's "resolution" or --resolution= under 1), it's that picture's pixels that are held
-## against the engine, each eye's of a headset; that the view then shows them where they belong is march_eyes.gd's.
+## against the engine, each eye's of a headset; that the view then shows them where they belong is xr_march.gd's.
 
 const Args := preload("res://args.gd")
 const STEP := 7
@@ -49,21 +49,20 @@ func told(image: Image, at: Vector2i) -> float:
 	return (floorf(c.r * 32.0) + (floorf(c.g * 32.0) + floorf(c.b * 32.0) / 32.0) / 32.0) / 32.0
 
 
-## A camera's eye as the map tells its own (low_eyes()): what a pixel's x and y (-1 to 1, y up) are times of the way it
-## looks, what's added to it, and its place from the drone's camera's
-func camera_eye(camera: Camera3D, size: Vector2i) -> PackedVector3Array:
-	var middle := camera.project_ray_normal(0.5 * Vector2(size))
-	var forward := -camera.get_camera_transform().basis.z
-	var right := camera.project_ray_normal(Vector2(size.x, 0.5 * size.y))
-	var top := camera.project_ray_normal(Vector2(0.5 * size.x, 0.0))
-	middle /= middle.dot(forward)
-	return PackedVector3Array([right / right.dot(forward) - middle, top / top.dot(forward) - middle, middle, Vector3.ZERO])
-
-
-## The way a pixel of an eye's picture looks
-func looking(eye: Array[Vector3], size: Vector2i, pixel: Vector2) -> Vector3:
-	var at := (pixel + Vector2(0.5, 0.5)) / Vector2(size) * 2.0 - Vector2.ONE
-	return (eye[0] * at.x - eye[1] * at.y + eye[2]).normalized()
+## The ways an eye's pixels look, and last its place from the drone's camera's (Godot's axes): the smaller picture's as
+## the map tells them (low_ways()), else the camera's; none of an eye there isn't
+func looking(map: Node, eye: int, size: Vector2i, pixels: PackedVector2Array) -> PackedVector3Array:
+	if map.low_view() != null:
+		var at := PackedVector2Array()
+		for pixel in pixels:
+			at.append(((pixel + Vector2(0.5, 0.5)) / Vector2(size) * 2.0 - Vector2.ONE) * Vector2(1.0, -1.0))
+		return map.low_ways(eye, at)
+	var ways := PackedVector3Array()
+	if eye == 0:
+		for pixel in pixels:
+			ways.append(get_viewport().get_camera_3d().project_ray_normal(pixel + Vector2(0.5, 0.5)))
+		ways.append(Vector3.ZERO)
+	return ways
 
 
 func check() -> void:
@@ -84,38 +83,39 @@ func check() -> void:
 	var far: Image = await picture(map, 2)
 	if out != "":
 		taken.save_png("%s/%s_steps.png" % [out, main.ui.name_of(main.map_path)])
-	# Each eye's rays: the screen's camera's, or those a smaller picture was drawn along, the eyes side by side in it
-	var eyes: PackedVector3Array = map.low_eyes()
-	if map.low_view() == null:
-		eyes = camera_eye(get_viewport().get_camera_3d(), far.get_size())
-	var count := eyes.size() / 4
-	var size := Vector2i(far.get_width() / count, far.get_height())
+	# (the eyes of a smaller picture are side by side in it)
+	var size: Vector2i = map.drawn_pixels(far.get_size())
+	var count := 0
 	var steps := 0.0
 	var ended: Array[bool] = []
 	var angles := PackedFloat64Array()
 	var drawn := PackedFloat64Array()
 	var met := PackedFloat64Array()
 	var clear := PackedFloat64Array()
-	for eye in count:
-		var e: Array[Vector3] = [eyes[4 * eye], eyes[4 * eye + 1], eyes[4 * eye + 2]]
+	var pixels := PackedVector2Array()
+	for y in range(0, size.y, STEP):
+		for x in range(0, size.x, STEP):
+			pixels.append_array([Vector2(x, y), Vector2(x + 1, y), Vector2(x, y + 1)])
+	while true:
+		var looks := looking(map, count, size, pixels)
+		if looks.is_empty():
+			break
 		var ways := PackedVector3Array()
 		var own_angles := PackedFloat64Array()
 		var own := PackedFloat64Array()
-		for y in range(0, size.y, STEP):
-			for x in range(0, size.x, STEP):
-				var at := Vector2i(eye * size.x + x, y)
-				var c := roundi(told(taken, at) * 256.0)
-				steps += c
-				ended.append(c < MOST_STEPS)
-				var way := looking(e, size, Vector2(x, y))
-				ways.append(way)
-				# (a pixel's angle there, the bigger of its two: the shader's)
-				own_angles.append(maxf((looking(e, size, Vector2(x + 1, y)) - way).length(),
-					(looking(e, size, Vector2(x, y + 1)) - way).length()))
-				var share := told(far, at)
-				own.append(pow(2.0, 16.0 * share) if share > 0.0 else -1.0)
-		met.append_array(map.meets(eyes[4 * eye + 3], ways, own_angles))
-		clear.append_array(map.clears(eyes[4 * eye + 3], ways, own))
+		for i in range(0, pixels.size(), 3):
+			var at := Vector2i(pixels[i]) + Vector2i(count * size.x, 0)
+			var c := roundi(told(taken, at) * 256.0)
+			steps += c
+			ended.append(c < MOST_STEPS)
+			ways.append(looks[i])
+			# (a pixel's angle there, the bigger of its two: the shader's)
+			own_angles.append(maxf((looks[i + 1] - looks[i]).length(), (looks[i + 2] - looks[i]).length()))
+			var share := told(far, at)
+			own.append(pow(2.0, 16.0 * share) if share > 0.0 else -1.0)
+		count += 1
+		met.append_array(map.meets(looks[-1], ways, own_angles))
+		clear.append_array(map.clears(looks[-1], ways, own))
 		angles.append_array(own_angles)
 		drawn.append_array(own)
 	var agree := 0
