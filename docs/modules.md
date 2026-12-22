@@ -109,7 +109,7 @@ the Mac), `window.rs` (test windows kept behind), `process.rs` (the process's me
 
 `eternal_return_core._native`: `lib.rs`, with `py_flight.rs` (physics and rates), `py_features.rs`, `py_drone.rs`
 (the shared flight), `py_floor.rs`, `py_levels.rs`, `py_surface.rs`, `py_smooth.rs`, `py_pieces.rs`,
-`py_shapes.rs`, `py_convert.rs`.
+`py_sphere.rs` (sphere maps, whose math the add-on has none of its own), `py_shapes.rs`, `py_convert.rs`.
 
 ## godot/ (the game's scripts)
 

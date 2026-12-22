@@ -51,9 +51,10 @@ log buffer: `adb logcat -G 16M`.
 - The RadioMaster Pocket works on the Quest by USB-C (as "EdgeTX Radiomaster Pocket Joystick", the same mapping as
   the Mac). To test it while the Mac reaches the headset: with the Mac's cable in, `adb tcpip 5555` and `adb connect`,
   then swap the cable for the radio's. Tell the user plainly which cable goes where, one step at a time.
-- The layout flown with the Quest controllers (all rebindable in the panel's Quest bindings): left stick throttle
-  (up = forward thrust) and roll; right stick pitch (pulled back = nose up) and yaw; triggers scale, grips zoom, A
-  clicks, B the next map.
+- The layout flown with the Quest controllers (all but the pointed throttle rebindable in the panel's Quest bindings):
+  the hand whose grip is squeezed points the throttle and the triggers add to it (Trigger Boost; Quest Throttle on
+  Forward and back: the right grip forward, the left back); left stick scale and roll; right stick pitch (pulled back =
+  nose up) and yaw, its click orbits; A clicks, B the next map.
 
 ## Facts
 

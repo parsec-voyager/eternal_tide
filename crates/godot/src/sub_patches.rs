@@ -158,7 +158,7 @@ void fragment() {
         }
     }
     ErMaterialFog fog = er_material_fog(VERTEX, INV_VIEW_MATRIX);
-    ALBEDO = mix(floor_color.rgb, table[int(COLOR.r * 255.0 + 0.5)], shown) * fog.tint;
+    ALBEDO = mix(floor_color.rgb, table[clamp(int(COLOR.r * 255.0 + 0.5), 0, 23)], shown) * fog.tint;
     if (dot(NORMAL, VIEW) < 0.0) { NORMAL = -NORMAL; }
     FOG = fog.fog;
 }
@@ -183,7 +183,6 @@ fn unclipped(code: &str) -> String {
 mod tests {
     use super::*;
 
-    /// The unclipped shader throws no fragment away, the clipped one does (unclipped()'s text anchors still in SHADER)
     #[test]
     fn a_normal_of_tangents_of_any_size_is_a_unit_long() {
         // Tangents a unit long, billions (their cross product's square past a 32-bit float) and 1e25 (the cross
@@ -194,6 +193,25 @@ mod tests {
         }
     }
 
+    /// Every floor shader's look into its table of 24 colors is held within it: a fragment the rasterizer works out
+    /// but doesn't show (a huge triangle's edge) carries any COLOR, and past the table the software renderer read
+    /// off the end of it and the game fell (signal 11 over plane_2x2_triangles and plane_penrose_frames, the bug hunt
+    /// of 22 December 2026)
+    #[test]
+    fn every_floor_shader_looks_inside_its_table() {
+        for (name, code) in [("sub_patches", SHADER), ("patches", crate::patches::SHADER), ("lib", crate::SHADER)] {
+            assert!(code.contains("uniform vec3 table[24];"), "{name}: the table's size");
+            let looks: Vec<&str> = code.match_indices("table[").map(|(at, _)| &code[at..]).collect();
+            assert_eq!(looks.len(), 2, "{name}: the table and one look into it");
+            assert!(
+                looks[1].starts_with("table[clamp(int(COLOR.r * 255.0 + 0.5), 0, 23)]"),
+                "{name}: {}",
+                &looks[1][..40]
+            );
+        }
+    }
+
+    /// The unclipped shader throws no fragment away, the clipped one does (unclipped()'s text anchors still in SHADER)
     #[test]
     fn unclipped_has_no_discard() {
         assert!(SHADER.contains("discard"), "the clipped shader throws fragments away past a row's sides");

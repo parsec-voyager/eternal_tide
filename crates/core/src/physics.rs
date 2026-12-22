@@ -4,8 +4,8 @@
 //! (in Blender, the space of the `Drone` object, which the add-on scales, turns and moves). Thrust, gravity and
 //! drag all act in this frame, which is why the drone handles the same at any scale.
 //!
-//! The drone's local axes: +Z is up (thrust pushes along it); pitch turns about local X, roll about local Y and
-//! yaw about local Z. Quaternions are (w, x, y, z) and map the drone's local axes into the frame.
+//! The drone's local axes: +Z is up (thrust pushes along it unless it's pointed elsewhere); pitch turns about local X,
+//! roll about local Y and yaw about local Z. Quaternions are (w, x, y, z) and map the drone's local axes into the frame.
 
 use crate::InvalidInput;
 
@@ -39,7 +39,7 @@ impl Default for DroneState {
 /// What the pilot (through the rates module) asks of the drone for one step.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct Commands {
-    /// Newtons along the drone's local +Z. Negative is allowed: 3D mode pushes down.
+    /// Newtons along the drone's local +Z, or along `thrust_direction`. Negative is allowed: 3D mode pushes down.
     pub thrust: f64,
     /// rad/s about local X.
     pub pitch_rate: f64,
@@ -47,6 +47,22 @@ pub struct Commands {
     pub roll_rate: f64,
     /// rad/s about local Z.
     pub yaw_rate: f64,
+    /// Where the thrust pushes, in the drone's local axes, so it turns with the drone (a hand's pointing, say: the
+    /// pilot rides on the drone). Any length but zero, only its way counts. None: local +Z, a drone's own.
+    pub thrust_direction: Option<Vec3>,
+}
+
+impl Commands {
+    /// Checks that a thrust direction points somewhere: [`step`] divides by its length. The other commands take any
+    /// number.
+    pub fn validate(&self) -> Result<(), InvalidInput> {
+        match self.thrust_direction {
+            Some(d) if !(norm(d) > 0.0 && norm(d).is_finite()) => {
+                Err(InvalidInput(format!("thrust_direction must be 3 finite numbers, not all 0, got {d:?}")))
+            }
+            _ => Ok(()),
+        }
+    }
 }
 
 /// The drone's physical constants and the flight mode's self-leveling, as the physics sees them.
@@ -127,7 +143,8 @@ impl DroneParams {
 ///
 /// The orientation at the *start* of the step is used for the Euler reading, the angle limit and the thrust
 /// direction; this step's rotation is applied last. Bad numbers never panic, they propagate as NaN, so a host
-/// should call [`DroneParams::validate`] once when the params change.
+/// should call [`DroneParams::validate`] once when the params change, and [`Commands::validate`] where it points the
+/// thrust.
 pub fn step(state: &DroneState, commands: &Commands, params: &DroneParams, dt: f64) -> DroneState {
     let r = rotation_matrix(state.orientation);
     let mut v = state.velocity;
@@ -159,8 +176,12 @@ pub fn step(state: &DroneState, commands: &Commands, params: &DroneParams, dt: f
         }
     }
 
-    // 3. Thrust along local +Z, turned by the orientation from the start of the step.
-    let local_push = [0.0, 0.0, commands.thrust / params.mass * dt];
+    // 3. Thrust along local +Z or the way it's pointed, turned by the orientation from the start of the step.
+    let push = commands.thrust / params.mass * dt;
+    let local_push = match commands.thrust_direction {
+        None => [0.0, 0.0, push],
+        Some(d) => d.map(|x| x / norm(d) * push),
+    };
     v = add(v, mat_mul_vec(&r, local_push));
 
     // 4. Drag: quadratic, solved implicitly so that even a huge dt only shrinks the speed toward zero and never

@@ -147,6 +147,17 @@ impl Drone {
         if let Some(thrust) = overrides("thrust") {
             commands.thrust = if three_d { thrust } else { thrust.max(0.0) };
         }
+        // The thrust pointed ("thrust_x", "thrust_y", "thrust_z" among the overrides: a way in the drone camera's own
+        // axes, right, up and back, as Godot's and Blender's cameras both have them; its length doesn't matter): a hand's
+        // in the headset, whose room the camera carries, so it's the same way on the drone however that turns. One that
+        // points nowhere (a controller not tracked) pushes nowhere, not the drone's own way.
+        if let (Some(x), Some(y), Some(z)) = (overrides("thrust_x"), overrides("thrust_y"), overrides("thrust_z")) {
+            let r = rotation_matrix(flight.camera);
+            commands.thrust_direction = Some(r.map(|row| row[0] * x + row[1] * y + row[2] * z));
+            if commands.validate().is_err() {
+                (commands.thrust, commands.thrust_direction) = (0.0, None);
+            }
+        }
         // (held: as they were at the first frame held, by the settings then)
         if self.holding {
             commands = *self.held.get_or_insert(commands);

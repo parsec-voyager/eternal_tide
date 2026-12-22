@@ -44,6 +44,8 @@ const FAR_START: f64 = 1.0;
 /// time)
 const REBASE_CELLS: f64 = 1_048_576.0;
 const REBASE_UNITS: f64 = 1_048_576.0;
+/// ... and never from one within so many units of it
+const REBASE_NEAR: f64 = 1e-3;
 const REBASE_PASSES: usize = 3;
 /// How many bases' offsets a world keeps before it lets them all go
 const OFFSETS_KEPT: usize = 4096;
@@ -145,6 +147,23 @@ pub struct Below {
     pub height: f64,
 }
 
+impl Below {
+    /// Where the first search in the world after this point's starts (a loop or a recenter), for a base on a corner of
+    /// its face: the same corner there. None anywhere else, where the anchor does: only by a corner of a chart with the
+    /// vertex fix, past 2^CORNER_BITS cells, does it matter. The walk from the anchor crosses the faces round the
+    /// vertex a side at a time, each a search of exact leaves new to the level: diving at a vertex of fourteen faces of
+    /// the smooth Darb torus that was some 100 ms every loop (22 December 2026).
+    pub fn corner_in(&self, chart: &Chart, was: &World, world: &World) -> Option<(usize, IBig, IBig)> {
+        if !(matches!(chart, Chart::Smooth(smooth) if smooth.vertex_fix) && world.n.bit_len() > smooth::CORNER_BITS) {
+            return None;
+        }
+        let end = |x: &IBig| {
+            if *x == IBig::ZERO { Some(IBig::ZERO) } else { (*x == was.n).then(|| world.n.clone()) }
+        };
+        Some((self.face, end(&self.base.0)?, end(&self.base.1)?))
+    }
+}
+
 fn norm(a: V3) -> f64 {
     (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt()
 }
@@ -154,7 +173,7 @@ fn bad<T>(text: impl Into<String>) -> Result<T, Stop> {
 }
 
 /// The nearest point of a face a walk looked at: how far it is (squared), the face, its base, the offset from it in
-/// steps, the base's offset from the anchor and the point's place from the base
+/// steps, the base's offset from the anchor, the point's place from the base and whether the camera is straight over it
 struct Looked {
     square: f64,
     face: usize,
@@ -162,6 +181,7 @@ struct Looked {
     d: [f64; 2],
     base_offset: V3,
     place: V3,
+    straight: bool,
 }
 
 /// A float rounded as Python's round() does: halves to even
@@ -635,7 +655,8 @@ pub fn below(
         let x = found.place;
         let square = (x[0] - r[0]).powi(2) + (x[1] - r[1]).powi(2) + (x[2] - r[2]).powi(2);
         if best.as_ref().is_none_or(|b| square < b.square) {
-            best = Some(Looked { square, face: f, base: (ub.clone(), vb.clone()), d: found.d, base_offset, place: x });
+            let (base, straight) = ((ub.clone(), vb.clone()), found.straight);
+            best = Some(Looked { square, face: f, base, d: found.d, base_offset, place: x, straight });
         }
         let Some(&s) = found.past.first() else { break };
         // Across the side the face's nearest point is furthest past, if there's a face there not yet looked at, from
@@ -700,14 +721,21 @@ pub fn below(
             let found = nearest(chart, g, i, j, n, r)?;
             let x = found.place;
             let square = (x[0] - r[0]).powi(2) + (x[1] - r[1]).powi(2) + (x[2] - r[2]).powi(2);
-            Ok(Looked { square, face: g, base: (i.clone(), j.clone()), d: found.d, base_offset: offset, place: x })
+            let (base, straight) = ((i.clone(), j.clone()), found.straight);
+            Ok(Looked { square, face: g, base, d: found.d, base_offset: offset, place: x, straight })
         };
-        let far =
-            |at: &Looked| deep && !(at.d[0].abs().max(at.d[1].abs()) <= REBASE_CELLS && norm(at.place) <= REBASE_UNITS);
+        // (a foot within half a cell of its base has no nearer point of the level: a cell by a vertex of many faces can
+        // be more than REBASE_UNITS across; nor is one within REBASE_NEAR of it to be told any better, however many cells
+        // that is: by a vertex of three faces they are 1e-24 units at 2^150, and a foot told from the cell nearest it
+        // was a float's rounding off again, 1e7 cells, and its face passed over for the vertex)
+        let far = |at: &Looked| {
+            let (cells, units) = (at.d[0].abs().max(at.d[1].abs()), norm(at.place));
+            deep && !(cells <= 0.5 || units <= REBASE_NEAR || cells <= REBASE_CELLS && units <= REBASE_UNITS)
+        };
         // A look found from far off made again from the level's point nearest its foot, in its face
         let settled = |mut at: Looked| -> Result<Looked, Stop> {
             for _pass in 0..REBASE_PASSES {
-                if !(far(&at) && at.d[0].is_finite() && at.d[1].is_finite()) {
+                if !(deep && at.d[0].is_finite() && at.d[1].is_finite()) {
                     break;
                 }
                 let whole = |d: f64| IBig::try_from(round_even(d)).unwrap_or(IBig::ZERO);
@@ -720,7 +748,10 @@ pub fn below(
                         j = n - &i;
                     }
                 }
-                if (&i, &j) == (&at.base.0, &at.base.1) {
+                // (one whose nearest point of the level is a corner is always told from there: by a vertex of many faces
+                // the surface is searched inside a cell from the vertex alone, Smooth::halvings_beside_vertex())
+                let corner = (i == IBig::ZERO || i == *n) && (j == IBig::ZERO || j == *n);
+                if (&i, &j) == (&at.base.0, &at.base.1) || !(far(&at) || corner) {
                     break;
                 }
                 at = look(at.face, &i, &j)?;
@@ -751,7 +782,9 @@ pub fn below(
                 && (at.face, &at.base.0, &at.base.1) == (first.0, &first.1, &first.2)
                 && !(n_or_zero(&first.1) && n_or_zero(&first.2));
             let near_corner = corner && deep && !carried && (fu - ru).abs() + (fv - rv).abs() < 1e-2;
-            if on_corner || near_corner {
+            // (nor where the camera is straight over the point: that is its foot, whichever face it's on. Deep down the
+            // surface about it is as good as flat, and a flight by a vertex searched every face round it each tick)
+            if (on_corner || near_corner) && !(deep && at.straight) {
                 let key: Key = mesh.key(at.face, &cu, &cv, n);
                 let from = at.face;
                 // (its own face too, unless the point is the look from the vertex already)
