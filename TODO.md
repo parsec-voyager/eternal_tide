@@ -818,8 +818,6 @@ The third round, 21 December (Astra, read-only, at 2fca796: what the rounds befo
   an undrawn shape was the closest in 69, each nearer than the clip start, where nothing is drawn at all. The pool has
   one level to spare on the Gem Galaxy and two on the Sierpinski with a shape as near as the clip start; a clip start
   pulled in under a third of 0.1 m would use them up.
-- `xr_stereo`, mended three times since its first run in the headset (22 December), to run there again:
-  `tools/regress.sh <out> quest xr_stereo` (`xr_clip`, `xr_panel` and `xr_earth` passed).
 
 The second round, 18 December (one reviewer, read-only: the regress list's tests in full, the runners, `TODO.md`,
 `README.md`, `spec/maps-and-hosts.md`), each to check before fixing.
