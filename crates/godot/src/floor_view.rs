@@ -36,14 +36,33 @@ pub fn both() -> bool {
 
 static BOTH: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// The run's arguments read for both(), on the frame's thread (a build's thread can't ask Godot for them): before
-/// any build. Whether the run draws the levels whole (`--floor-whole`: as they were before they were cut, to measure
-/// against; it keeps the whole meshes too)
-pub fn read() -> bool {
+/// How fine the directions a mesh is cut into are (mesh_data.rs's SIDE, or a test's --floor-side=<n>)
+pub fn side() -> usize {
+    CUT_SIDE.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+static CUT_SIDE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(crate::mesh_data::SIDE);
+
+/// What the run's arguments ask of the floor's drawing, to measure it (read())
+#[derive(Clone, Copy, Default)]
+pub struct Asked {
+    /// --floor-whole: the levels drawn whole, as they were before they were cut (the whole meshes kept too)
+    pub whole: bool,
+    /// --floor-all: every part drawn wherever the view is, none left out by the game or by Godot: what being cut
+    /// costs, against --floor-whole
+    pub all: bool,
+}
+
+/// The run's arguments read for these, on the frame's thread (a build's thread can't ask Godot for them): before
+/// any build
+pub fn read() -> Asked {
     let args = crate::util::user_args();
-    let whole = args.iter().any(|a| a == "--floor-whole");
-    BOTH.store(whole || args.iter().any(|a| a == "--floor-both"), std::sync::atomic::Ordering::Relaxed);
-    whole
+    let has = |name: &str| args.iter().any(|a| a == name);
+    let asked = Asked { whole: has("--floor-whole"), all: has("--floor-all") };
+    BOTH.store(asked.whole || has("--floor-both"), std::sync::atomic::Ordering::Relaxed);
+    let side = args.iter().find_map(|a| a.strip_prefix("--floor-side=")?.parse().ok());
+    CUT_SIDE.store(side.unwrap_or(crate::mesh_data::SIDE).clamp(1, 8), std::sync::atomic::Ordering::Relaxed);
+    asked
 }
 
 /// A level's parts as they're drawn: each one's node (a child of the level's), balls and triangles, and whether it's
@@ -81,6 +100,8 @@ pub struct FloorView {
     levels: HashMap<i64, Level>,
     /// A test's: the whole meshes drawn in place of the parts (set_uncut(); only with --floor-both)
     pub uncut: bool,
+    /// Every part drawn (Asked::all)
+    pub all: bool,
     pub check: bool,
     looked_at: Option<([[f32; 3]; 3], Instant)>,
     turning: f64,
@@ -139,6 +160,10 @@ impl FloorView {
             multimesh.set_visible_instance_count(1);
             child.set_layer_mask(layers);
             child.set_visible(!uncut);
+            if self.all {
+                // (Godot leaves out an object whose box, grown by this, is outside the view)
+                child.set_extra_cull_margin(16384.0);
+            }
             children.push((child, multimesh));
             parts.push((balls, triangles));
         }
@@ -220,6 +245,7 @@ impl FloorView {
         } else {
             self.looked_at = None;
         }
+        let mut checking = 0.0;
         let stats = &mut self.stats;
         (stats.parts, stats.shown, stats.triangles, stats.drawn) = (0, 0, 0, 0);
         for (d, level) in self.levels.iter_mut() {
@@ -239,6 +265,7 @@ impl FloorView {
             let placed = node.get_global_transform();
             let sides = lens
                 .as_ref()
+                .filter(|_| !self.all)
                 .and_then(|lens| view::local(lens, placed, margin, slack))
                 .map(|local| Sides::new(local.eye, &local.axes, local.half, local.margin, local.widen));
             for (at, (balls, triangles)) in level.parts.iter().enumerate() {
@@ -256,6 +283,7 @@ impl FloorView {
                 }
             }
             if self.check {
+                let since = Instant::now();
                 let axis = |v: Vector3| [v.x as f64, v.y as f64, v.z as f64];
                 let columns = [axis(placed.basis.col_a()), axis(placed.basis.col_b()), axis(placed.basis.col_c())];
                 for (i, (eye, lens)) in raw.0.iter_shared().zip(raw.1.iter_shared()).enumerate() {
@@ -271,23 +299,18 @@ impl FloorView {
                     };
                     let sums = &mut stats.eyes[i.min(1)];
                     for (at, (balls, _)) in level.parts.iter().enumerate() {
-                        let reached = (balls.iter())
-                            .filter(|b| {
-                                planes.iter().all(|p| {
-                                    p[0] * b[0] as f64 + p[1] * b[1] as f64 + p[2] * b[2] as f64 + p[3]
-                                        >= -(b[3] as f64)
-                                })
-                            })
-                            .count() as u64;
+                        let reached = balls.iter().filter(|ball| view::eye_reaches(&planes, ball)).count() as u64;
                         sums.0 += reached;
                         if !level.shown[at] {
                             sums.1 += reached;
                         }
                     }
                 }
+                checking += since.elapsed().as_secs_f64();
             }
         }
-        let took = 1000.0 * start.elapsed().as_secs_f64();
+        // (a test's check isn't the game's)
+        let took = 1000.0 * (start.elapsed().as_secs_f64() - checking);
         stats.looks += 1;
         stats.total_ms += took;
         stats.most_ms = stats.most_ms.max(took);

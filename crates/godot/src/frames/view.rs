@@ -661,6 +661,50 @@ pub(crate) fn eye_planes(
     Some(planes)
 }
 
+/// Whether a ball (its middle and radius) comes into a view of eye_planes()'s: the distance from its middle to the
+/// view, exactly. Within its radius of every side isn't enough: a big ball beside or behind the eye can be, and no
+/// point of the view in it (the floor's balls, wider than they are far, in a fast dive: 22 December 2026). A view's
+/// nearest point to a ball's middle is the middle itself, or its foot on a side or on an edge two sides meet in, or
+/// the eye: the nearest of those that are in the view
+pub(crate) fn eye_reaches(planes: &[[f64; 4]; 4], ball: &[f32; 4]) -> bool {
+    let (at, radius) = ([ball[0] as f64, ball[1] as f64, ball[2] as f64], ball[3] as f64);
+    let heights = planes.map(|p| p[0] * at[0] + p[1] * at[1] + p[2] * at[2] + p[3]);
+    if heights.iter().any(|h| *h < -radius) {
+        return false;
+    }
+    if heights.iter().all(|h| *h >= 0.0) {
+        return true;
+    }
+    let normals = planes.map(|p| [p[0], p[1], p[2]]);
+    let cross =
+        |u: [f64; 3], v: [f64; 3]| [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    // A step from the middle, if it ends in the view (to rounding: a foot on a side is on it only so nearly; counted
+    // in when in doubt)
+    let slip = 1e-9 * (radius + heights.iter().fold(0.0f64, |most, h| most.max(h.abs())));
+    let near = |step: [f64; 3]| {
+        dot(step, step) <= radius * radius && (0..4).all(|i| heights[i] + dot(normals[i], step) >= -slip)
+    };
+    for i in 0..4 {
+        if near(normals[i].map(|x| -heights[i] * x)) {
+            return true;
+        }
+    }
+    // (sides 0 and 1 face each other, and 2 and 3: a view's edges are where one of each meet)
+    for (i, j) in [(0, 2), (0, 3), (1, 2), (1, 3)] {
+        let along = dot(normals[i], normals[j]);
+        let square = 1.0 - along * along;
+        let (a, b) = ((along * heights[j] - heights[i]) / square, (along * heights[i] - heights[j]) / square);
+        if near(std::array::from_fn(|k| a * normals[i][k] + b * normals[j][k])) {
+            return true;
+        }
+    }
+    // The eye: where three of the sides meet
+    let volume = dot(normals[0], cross(normals[1], normals[2]));
+    let (a, b, c) = (cross(normals[1], normals[2]), cross(normals[2], normals[0]), cross(normals[0], normals[1]));
+    let eye: [f64; 3] = std::array::from_fn(|k| -(heights[0] * a[k] + heights[1] * b[k] + heights[2] * c[k]) / volume);
+    dot(eye, eye) <= radius * radius
+}
+
 /// A test's check of one eye by itself: the pieces of a level whose balls reach into that eye's view (no margin at
 /// all), and those of them its chunks don't draw: 0, always
 pub(super) fn eye_missed(slot: &Slot, planes: &[[f64; 4]; 4]) -> (usize, usize) {
@@ -670,10 +714,7 @@ pub(super) fn eye_missed(slot: &Slot, planes: &[[f64; 4]; 4]) -> (usize, usize) 
             continue;
         }
         for (i, ball) in slot.seen.balls[b].iter().enumerate() {
-            let inside = planes.iter().all(|p| {
-                p[0] * ball[0] as f64 + p[1] * ball[1] as f64 + p[2] * ball[2] as f64 + p[3] >= -(ball[3] as f64)
-            });
-            if !inside {
+            if !eye_reaches(planes, ball) {
                 continue;
             }
             held += 1;
@@ -781,11 +822,12 @@ mod tests {
                 far * (2.0 * random() - 1.0),
                 far * (2.0 * random() - 1.0),
                 far * (2.0 * random() - 1.0),
-                0.3 * random(),
+                // (a frame's piece's, and as wide as it is far: the floor's)
+                if random() < 0.5 { 0.3 * random() } else { far * random() },
             ];
             let by_an_eye = eyes.iter().any(|(at, axes, rows)| {
                 let planes = eye_planes(*at, *axes, *rows, PLAIN, [0.0; 3]).unwrap();
-                planes.iter().all(|s| s[0] * ball[0] + s[1] * ball[1] + s[2] * ball[2] + s[3] >= -ball[3])
+                eye_reaches(&planes, &ball.map(|x| x as f32))
             });
             if by_an_eye {
                 reached += 1;
@@ -795,6 +837,52 @@ mod tests {
             }
         }
         assert!(reached > 10_000 && outside > 10_000, "{reached} {outside}");
+    }
+
+    #[test]
+    fn a_ball_reaches_an_eyes_view_where_a_point_of_the_view_is_in_it() {
+        // Against the view's own points: the nearest to the ball on each of 81 x 81 lines from the eye, its corners'
+        // among them. A ball one of them is in reaches; one that reaches has one in it, or as near as lines are apart
+        let planes = eye_planes([0.0; 3], PLAIN, rows(-1.4, 0.85, -1.35, 0.95), PLAIN, [0.0; 3]).unwrap();
+        let mut seed = 777u64;
+        let mut random = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as f64 / (1u64 << 31) as f64
+        };
+        let mut lines = Vec::new();
+        for i in 0..=80 {
+            for j in 0..=80 {
+                let (x, y) = (-1.4 + 2.25 * i as f64 / 80.0, -1.35 + 2.3 * j as f64 / 80.0);
+                lines.push(unit([x, y, -1.0]).unwrap());
+            }
+        }
+        let (mut reached, mut missed, mut only_sides) = (0, 0, 0);
+        for _ in 0..10_000 {
+            let at = [0, 1, 2].map(|_| 10.0 * (2.0 * random() - 1.0));
+            let far = dot(at, at).sqrt();
+            let radius = 1.1 * far * random();
+            let ball = [at[0] as f32, at[1] as f32, at[2] as f32, radius as f32];
+            let nearest = lines
+                .iter()
+                .map(|line| {
+                    let along = dot(at, *line).max(0.0);
+                    let off: [f64; 3] = std::array::from_fn(|k| at[k] - along * line[k]);
+                    dot(off, off).sqrt()
+                })
+                .fold(f64::INFINITY, f64::min);
+            let reaches = eye_reaches(&planes, &ball);
+            if nearest <= radius - 1e-5 * far {
+                assert!(reaches, "{ball:?}: a point of the view {nearest} from its middle");
+            }
+            if nearest > radius + 0.03 * far {
+                assert!(!reaches, "{ball:?}: no point of the view nearer than {nearest}");
+            }
+            reached += usize::from(reaches);
+            missed += usize::from(!reaches);
+            let sides = planes.iter().all(|p| p[0] * at[0] + p[1] * at[1] + p[2] * at[2] + p[3] >= -radius);
+            only_sides += usize::from(sides && !reaches);
+        }
+        assert!(reached > 500 && missed > 500 && only_sides > 50, "{reached} {missed} {only_sides}");
     }
 
     #[test]

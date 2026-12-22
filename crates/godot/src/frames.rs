@@ -865,6 +865,7 @@ impl Frames {
         }
         let mut looked = view::Looked::default();
         let mut trims = view::TRIMS;
+        let mut checking = 0.0;
         for slot in &mut self.slots {
             if slot.level.is_none() {
                 continue;
@@ -879,13 +880,16 @@ impl Frames {
             };
             view::look(slot, by, &mut trims, &mut looked);
             if let (true, Some(local)) = (self.view.check, &local) {
+                let since = Instant::now();
                 self.view.missed += view::missed(slot, local) as u64;
+                checking += since.elapsed().as_secs_f64();
             }
             if slot.node.is_visible() {
                 view::count(slot, &mut looked);
             }
         }
-        let took = 1000.0 * start.elapsed().as_secs_f64();
+        // (a test's check isn't the game's)
+        let took = 1000.0 * (start.elapsed().as_secs_f64() - checking);
         let stats = &mut self.view;
         stats.looks += 1;
         stats.total_ms += took;

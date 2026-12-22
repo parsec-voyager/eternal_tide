@@ -160,11 +160,13 @@ memory (`process_mb`), triangles and draw calls, and the map's stats line.
   `--flight=<s>` it flies instead, no pictures, every frame's choosing checked a piece at a time. Both ways also
   check what's drawn against each eye's own view as the host gave it (the headset's two; off the headset
   `--flight=<s> --eyes=<apart>` gives two such eyes). In a headset its pictures are both eyes' (`eye_pictures.gd`),
-  which compare only with the head held still. The floor's built levels are checked by the same test
+  which compare only with the head held still: `--held-eyes` takes them from two cameras of its own, fixed where the
+  eyes were when it began (a real headset's tracking drifts). The floor's built levels are checked by the same test
   (`floor_view.rs`: their parts outside the view not drawn): the same pictures, each eye's own view against the
   parts' balls, and with `--floor-both` each view drawn with the levels whole, as they were before they were cut,
   against their parts (a few pixels a view may differ, at seams between two parts: over `SEAMS` fails). `--floor-whole`
-  flies any run with the levels drawn whole, to measure against. A flight
+  flies any run with the levels drawn whole, to measure against, `--floor-all` with every part drawn, none left out by
+  the game or by Godot (what the cut's draw calls cost), `--floor-side=<n>` cut into 6 n n directions. A flight
   proves the floor only if it draws built levels: a slow dive does, a fast one with `--built-floor`. Two flown runs
   can't be compared for this on a smooth map: their builds land at different frames (two runs of one version differ by
   hundreds of pixels, more with the machine busy).

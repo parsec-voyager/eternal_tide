@@ -53,8 +53,9 @@ pub struct Part {
 /// The most triangles a part of a cut mesh has, and a ball of a part
 pub const PART: usize = 8192;
 pub const BALL: usize = 512;
-/// A cut mesh's directions: the six faces of a cube about the point it's cut about, each SIDE by SIDE
-const SIDE: usize = 3;
+/// A cut mesh's directions: the six faces of a cube about the point it's cut about, each SIDE by SIDE. (3 left out no
+/// more of the smooth monkey's floor, for half as many draws again: the parts were smaller than PART, 22 December 2026)
+pub const SIDE: usize = 2;
 
 /// One surface's bytes as Godot keeps them (copied into Godot's arrays on the frame's thread: gdext won't make them
 /// on another without its experimental threads)
@@ -203,11 +204,11 @@ impl MeshBuilder {
 
     /// The mesh cut into parts for the view (a builder made by cut()): each polygon whole in one part, by the
     /// direction from `about` (the point the mesh is seen from when it's built: the mesh's units) to its middle,
-    /// one of a cube's six faces' SIDE by SIDE squares; a direction's polygons halved by where they are while they're
+    /// one of a cube's six faces' `side` by `side` squares (SIDE); a direction's polygons halved by where they are while they're
     /// over PART triangles (under the eye they crowd into a few directions). Each part's polygons stay in the order
     /// they were added, and it has a ball for every BALL triangles or so, halved the same way. `both`: the whole
     /// mesh's surfaces too, as finish() makes them (a test's, to draw either).
-    pub fn finish_cut(self, about: [f32; 3], both: bool) -> MeshData {
+    pub fn finish_cut(self, about: [f32; 3], side: usize, both: bool) -> MeshData {
         let Some(polygons) = &self.polygons else { return self.finish() };
         // Each polygon's middle and its direction's square
         let middles: Vec<[f32; 3]> = polygons
@@ -222,7 +223,7 @@ impl MeshBuilder {
                 middle
             })
             .collect();
-        let mut squares: Vec<Vec<u32>> = vec![Vec::new(); 6 * SIDE * SIDE];
+        let mut squares: Vec<Vec<u32>> = vec![Vec::new(); 6 * side * side];
         for (polygon, middle) in middles.iter().enumerate() {
             if polygons[polygon].1 < 3 {
                 continue;
@@ -230,9 +231,9 @@ impl MeshBuilder {
             let way = [middle[0] - about[0], middle[1] - about[1], middle[2] - about[2]];
             let axis = (0..3).fold(0, |best, a| if way[a].abs() > way[best].abs() { a } else { best });
             let along = way[axis].abs().max(f32::MIN_POSITIVE);
-            let cell = |a: usize| (((way[a] / along + 1.0) * 0.5 * SIDE as f32) as usize).min(SIDE - 1);
+            let cell = |a: usize| (((way[a] / along + 1.0) * 0.5 * side as f32) as usize).min(side - 1);
             let face = 2 * axis + usize::from(way[axis] < 0.0);
-            squares[(face * SIDE + cell((axis + 1) % 3)) * SIDE + cell((axis + 2) % 3)].push(polygon as u32);
+            squares[(face * side + cell((axis + 1) % 3)) * side + cell((axis + 2) % 3)].push(polygon as u32);
         }
         let triangles = |list: &[u32]| list.iter().map(|&p| polygons[p as usize].1 as usize - 2).sum::<usize>();
         // A list of polygons halved by their middles, across the widest way of them, till each half is `most`
@@ -758,7 +759,7 @@ mod tests {
     #[test]
     fn a_cut_mesh_is_the_whole_mesh_in_parts() {
         let (mesh, triangles) = scattered(40_000);
-        let data = mesh.finish_cut([0.3, -0.2, 0.1], true);
+        let data = mesh.finish_cut([0.3, -0.2, 0.1], SIDE, true);
         assert_eq!(data.parts.iter().map(|p| p.surface.indices / 3).sum::<usize>(), triangles);
         assert_eq!(data.surfaces.iter().map(|s| s.indices / 3).sum::<usize>(), triangles);
         assert_eq!(data.triangles(), triangles);
@@ -786,7 +787,7 @@ mod tests {
     #[test]
     fn a_parts_balls_hold_its_corners() {
         let (mesh, _) = scattered(40_000);
-        let data = mesh.finish_cut([0.0; 3], false);
+        let data = mesh.finish_cut([0.0; 3], SIDE, false);
         assert!(data.surfaces.is_empty());
         for part in &data.parts {
             assert!(!part.balls.is_empty() && part.balls.len() <= 2 * (part.surface.indices / 3).div_ceil(BALL) + 1);
@@ -804,7 +805,7 @@ mod tests {
     fn a_mesh_not_made_to_be_cut_is_whole() {
         let mut mesh = MeshBuilder::default();
         mesh.polygon([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]], Vector3::UP, Color::from_rgba8(1, 2, 3, 255));
-        let data = mesh.finish_cut([0.0; 3], false);
+        let data = mesh.finish_cut([0.0; 3], SIDE, false);
         assert!(data.parts.is_empty() && data.surfaces.len() == 1);
     }
 }

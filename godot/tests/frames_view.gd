@@ -22,7 +22,10 @@ extends Node
 ## --flight with --eyes=<apart, in the camera's near distances> gives the frames two such eyes in place of the camera.
 ## In a headset the pictures are both eyes', side by side (eye_pictures.gd), and --size=<times> the eyes' pixels (a
 ## stand-in headset's are few; a real one refuses a size not its own). A picture is kept only as its hash. The head has to hold still for the pictures to compare: a stand-in's does (Monado's
-## remote headset), a real one's tracking may not to the pixel, and then each eye's own check is the proof.
+## remote headset), a real one's tracking may not to the pixel: --held-eyes takes them from two cameras of the test's own
+## at the eyes' places as it began. --flight with --autopilot flies the headset's drone too, and fails if it's to dive
+## and doesn't; without, whoever wears it does.
+## --steady: the view isn't turned about on top of the flight's own (what the choosing costs in a plain dive).
 
 const Args := preload("res://args.gd")
 const EyePictures := preload("res://tests/eye_pictures.gd")
@@ -39,7 +42,17 @@ var turning := false
 var fov := 104.0
 var out := ""
 var flight := 0.0
+## --flight's drone flown by the autopilot (--autopilot), not by whoever wears the headset
+var diving := false
 var eye_pictures: EyePictures
+## --held-eyes, in a headset: the pictures are two cameras' of the test's own (SubViewports), put where the headset's
+## eyes were when it began, and so held still however its tracking drifts. What's left out still goes by the headset's
+## own eyes. Each camera, and where its eye was from the headset's origin
+var hold_eyes := false
+var held: Array[Camera3D] = []
+var held_at: Array[Transform3D] = []
+## The most the headset's own eyes were off where they began at a picture: near distances, and degrees
+var drift := [0.0, 0.0]
 var size := 1.0
 var wander := Basis.IDENTITY
 var random := RandomNumberGenerator.new()
@@ -58,6 +71,10 @@ func _ready() -> void:
 			out = argument.trim_prefix("--out=")
 		elif argument.begins_with("--flight="):
 			flight = float(argument.trim_prefix("--flight="))
+		elif argument.begins_with("--autopilot"):
+			diving = true
+		elif argument == "--held-eyes":
+			hold_eyes = true
 		elif argument.begins_with("--size="):
 			size = float(argument.trim_prefix("--size="))
 		elif argument.begins_with("--eyes="):
@@ -68,6 +85,13 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	if flight > 0.0:
+		# (the drone kept from the controllers, each frame: the headset's start hands it to them, and until 22 December
+		# 2026 a dive asked for there hovered instead, with only the view turning. As xr_loops.gd does)
+		if main.xr != null and diving:
+			main.camera.drone = false
+			main.camera.autopilot = flight + 60.0
+		if "--steady" in Args.user():
+			return
 		# The head looking about, on top of the flight's own view: up to 120 degrees a second, and a sudden turn about
 		# once a second
 		var axis := Vector3(random.randf() - 0.5, random.randf() - 0.5, random.randf() - 0.5).normalized()
@@ -150,6 +174,67 @@ func eyes(stats: PackedFloat64Array, problems: Array[String]) -> void:
 		problems.append("the second eye's own view was never checked")
 
 
+## Where the headset's eyes are now, kept (held_at), and with --held-eyes a camera put at each
+func hold() -> void:
+	var interface := XRServer.primary_interface
+	var origin: Transform3D = main.xr.origin.global_transform
+	var pixels := Vector2i(interface.get_render_target_size())
+	for view in interface.get_view_count():
+		held_at.append(origin.affine_inverse() * interface.get_transform_for_view(view, origin))
+		if not hold_eyes:
+			continue
+		var screen := SubViewport.new()
+		screen.size = pixels
+		screen.world_3d = get_viewport().world_3d
+		screen.msaa_3d = get_viewport().msaa_3d
+		screen.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		var camera := Camera3D.new()
+		screen.add_child(camera)
+		add_child(screen)
+		camera.current = true
+		held.append(camera)
+	if hold_eyes:
+		# (after the headset's origin is put at the drone's camera, xr.gd's place() at 1000)
+		var late := Late.new()
+		late.process_priority = 1001
+		late.work = aim_held
+		add_child(late)
+		aim_held()
+
+
+class Late extends Node:
+	var work: Callable
+	func _process(_delta: float) -> void:
+		work.call()
+
+
+## The held cameras this frame: the eyes' places from the headset's origin as it is now, their lenses the headset's
+func aim_held() -> void:
+	var interface := XRServer.primary_interface
+	var head: XRCamera3D = main.xr.head
+	var pixels := interface.get_render_target_size()
+	for view in held.size():
+		var camera := held[view]
+		camera.global_transform = main.xr.origin.global_transform * held_at[view]
+		camera.environment = head.environment
+		camera.cull_mask = head.cull_mask
+		var lens := interface.get_projection_for_view(view, pixels.x / maxf(pixels.y, 1.0), head.near, head.far)
+		# (a lens off its middle: its height at the near plane, and how far its middle is off there)
+		var high := 2.0 * head.near / lens.y.y
+		camera.keep_aspect = Camera3D.KEEP_HEIGHT
+		camera.set_frustum(high, Vector2(lens.z.x * head.near / lens.x.x, lens.z.y * head.near / lens.y.y), head.near, head.far)
+
+
+## How far the headset's own eyes are off where they began, as the last picture was drawn (drift)
+func drifted() -> void:
+	var interface := XRServer.primary_interface
+	var origin: Transform3D = main.xr.origin.global_transform
+	for view in held_at.size():
+		var off: Transform3D = held_at[view].affine_inverse() * (origin.affine_inverse() * interface.get_transform_for_view(view, origin))
+		drift[0] = maxf(drift[0], off.origin.length() / main.xr.head.near)
+		drift[1] = maxf(drift[1], rad_to_deg(off.basis.orthonormalized().get_rotation_quaternion().get_angle()))
+
+
 ## A picture's hash, to compare it by without keeping it
 func hashed(image: Image) -> PackedByteArray:
 	var hashing := HashingContext.new()
@@ -163,10 +248,22 @@ func hashed(image: Image) -> PackedByteArray:
 func picture() -> Image:
 	await get_tree().process_frame
 	if main.xr != null:
-		if eye_pictures == null:
+		if held_at.is_empty():
+			hold()
+			# (a new viewport's first pictures: before its camera and its light are the world's)
+			for i in range(10):
+				await get_tree().process_frame
+		if eye_pictures == null and not hold_eyes:
 			eye_pictures = EyePictures.new()
 			eye_pictures.on(get_viewport())
-		var both: Array[Image] = await eye_pictures.take()
+		var both: Array[Image] = []
+		if hold_eyes:
+			await RenderingServer.frame_post_draw
+			for eye in held:
+				both.append(eye.get_viewport().get_texture().get_image())
+		else:
+			both = await eye_pictures.take()
+		drifted()
 		var joined := Image.create(both[0].get_width() * both.size(), both[0].get_height(), false, both[0].get_format())
 		for eye in both.size():
 			joined.blit_rect(both[eye], Rect2i(Vector2i.ZERO, both[eye].get_size()), Vector2i(eye * both[0].get_width(), 0))
@@ -186,8 +283,16 @@ func fly() -> void:
 	var most_written := 0.0
 	var floor_most := 0.0
 	var floor_sums := [0.0, 0.0]
+	# How far the drone came down: the times its height halved. (Its height jumps up at a loop, the map its own copy's
+	# size again: a rise of half in a frame is one, not the drone's)
+	var halved := 0.0
+	var fell_from: float = absf(main.map.height())
 	while Time.get_ticks_msec() < until:
 		await get_tree().process_frame
+		var height: float = absf(main.map.height())
+		if height > 0.0 and fell_from > 0.0 and height < 1.5 * fell_from:
+			halved += log(fell_from / height) / log(2.0)
+		fell_from = height
 		var now: PackedFloat64Array = main.map.frames_view_stats()
 		if now[8] > 0.0:
 			least = minf(least, now[9] / now[8])
@@ -202,6 +307,9 @@ func fly() -> void:
 	var stats: PackedFloat64Array = main.map.frames_view_stats()
 	print("FRAMES VIEW choosing: %d frames, %.3f ms a frame (the longest %.2f), %.1f chunks sent again a frame (%.0f kB), %.1f levels chosen again a frame; pieces drawn of up to %d written: %.0f%% on average, %.0f%% at the least" % [stats[0], stats[1] / maxf(stats[0], 1.0), stats[2], stats[4] / maxf(stats[0], 1.0), 4.0 * stats[5] / maxf(stats[0], 1.0) / 1000.0, stats[6] / maxf(stats[0], 1.0), most_written, 100.0 * shares / maxf(frames, 1.0), 100.0 * least])
 	var problems: Array[String] = []
+	print("FRAMES VIEW the drone's way down: its height halved %.1f times in %d s" % [halved, flight])
+	if diving and main.camera.dive > 0.0 and halved < 1.0:
+		problems.append("the drone was to dive and didn't")
 	if stats[11] > 0.0:
 		problems.append("%d pieces in a view weren't drawn" % stats[11])
 	eyes(stats, problems)
@@ -215,6 +323,12 @@ func fly() -> void:
 	if stats[7] > 0:
 		problems.append("the view stopped reaching the frames %d times" % stats[7])
 	print("FRAMES VIEW %s: a flight of %d s, every frame's choosing checked a piece at a time%s" % ["PASS" if problems.is_empty() else "FAIL", flight, "" if problems.is_empty() else ": " + "; ".join(problems)])
+	await leave()
+
+
+## The app ended, a little after the last lines are printed: quit at once, the headset's log can lose them
+func leave() -> void:
+	await get_tree().create_timer(1.0).timeout
 	get_tree().quit()
 
 
@@ -230,7 +344,7 @@ func run() -> void:
 		await get_tree().process_frame
 	if not main.map.has_method("frames_view_stats") or main.map.frames_view_stats().is_empty():
 		print("FRAMES VIEW FAIL: a map without frames")
-		get_tree().quit()
+		await leave()
 		return
 	if main.xr != null and size != 1.0:
 		XRServer.primary_interface.render_target_size_multiplier = size
@@ -307,6 +421,8 @@ func run() -> void:
 			DirAccess.make_dir_recursive_absolute(out)
 			whole.save_png("%s/%d_whole.png" % [out, i])
 			again.save_png("%s/%d_cut.png" % [out, i])
+	if main.xr != null:
+		print("FRAMES VIEW the headset's own eyes were off where they began by %.6f near distances and %.6f degrees at the most as a picture was drawn; the pictures are %s" % [drift[0], drift[1], "held cameras', still however far that is" if hold_eyes else "those eyes' own: they compare only if it's 0 (--held-eyes)"])
 	var last: PackedFloat64Array = main.map.frames_view_stats()
 	# The floor as it was before its levels were cut into parts (--floor-both: each build's whole mesh uploaded too):
 	# each view drawn with the levels whole, then with their parts, all of them. Without the frames: Godot's order
@@ -397,4 +513,4 @@ func run() -> void:
 	if last[9] != last[8] or last[8] == 0:
 		problems.append("with everything drawn, %d of %d pieces are" % [last[9], last[8]])
 	print("FRAMES VIEW %s: %d views, each drawn with the pieces outside the view left out and with everything%s" % ["PASS" if problems.is_empty() else "FAIL", list.size(), "" if problems.is_empty() else ": " + "; ".join(problems)])
-	get_tree().quit()
+	await leave()

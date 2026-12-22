@@ -116,12 +116,14 @@ pub fn level_mesh(bars: &Floor, about: [f32; 3]) -> MeshData {
         let code = crate::patches::coded(bars.codes[bar] as i64);
         mesh.polygon(p.iter().map(|q| [q[0] as f32, q[1] as f32, q[2] as f32]), normal, code);
     }
-    mesh.finish_cut(about, crate::floor_view::both())
+    mesh.finish_cut(about, crate::floor_view::side(), crate::floor_view::both())
 }
 
-/// Where a build's camera is in its mesh (level_mesh()'s `about`): from the view's center
+/// Where the drone is in a build's mesh (level_mesh()'s `about`), from the view's center: the ask's camera, or where a
+/// build made to last was asked from (its camera is put down the drone's course: BuildAsk::held())
 fn about(ask: &BuildAsk) -> [f32; 3] {
-    [0, 1, 2].map(|a| (ask.camera[a] - ask.center[a]) as f32)
+    let drone = ask.held.map_or(ask.camera, |hold| hold.from);
+    [0, 1, 2].map(|a| (drone[a] - ask.center[a]) as f32)
 }
 
 /// A build finished: its level, the world it was built in (its text), its mesh, record and how many bars it drew (or
