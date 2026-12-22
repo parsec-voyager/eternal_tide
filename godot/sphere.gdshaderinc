@@ -74,10 +74,11 @@ vec2 inverseDifference(Ref f, vec3 m, vec3 dm1, vec3 dm2, out vec2 g1, out vec2 
 	vec2 Z1 = f.Z0 + f.rho1 * dZ;
 	vec2 z1 = fourthRoot(Z1);
 	vec2 q = cmul(z1 + f.z0, csq(z1) + csq(f.z0));
-	vec2 dz = dot(q, q) > 0.0 ? cdiv(dZ, q) : (z1 - f.z0) / max(f.rho1, 1.0e-30);
+	vec2 dz = dot(q, q) > 0.0 ? cdiv(dZ, q) : (z1 - f.z0) / max(f.rho1, TINY);
 	// The pixel's steps: the chain's complex derivative, then the stereographic projection's
 	vec3 n1 = f.n0 + f.sigma * dn;
-	vec2 zz = dot(z1, z1) > 0.0 ? z1 : vec2(1.0e-30, 0.0);
+	// (z1 is 0 at a pixel right on the cube's corner: a place next to it, whose cube is still a float32)
+	vec2 zz = dot(z1, z1) > 0.0 ? z1 : vec2(1.0e-10, 0.0);
 	vec2 chain = cdiv(cmul(vec2(0.0, -3.0), csq(v1)), cmul(cmul(4.0 * cmul(csq(zz), zz), seriesSlope(f.t * Z1)), I13));
 	vec2 oneMinus = vec2(1.0, 0.0) - cmul(CC, w1);
 	chain = cdiv(cmul(chain, MOBIUS_DET), csq(oneMinus));
