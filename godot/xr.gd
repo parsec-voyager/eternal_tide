@@ -816,6 +816,30 @@ func place() -> void:
 	draw_hud()
 
 
+## The eyes the headset's picture is drawn from this frame, added to `transforms` (the world's) and `lenses` (their
+## projections), for main's frames_look(); returns how far an eye may be from there when the picture is drawn (the
+## world's units: Godot asks the headset for the head's pose again as it draws). None added if they aren't where the
+## head is (a headset or a runtime that says them some other way: everything is drawn then).
+func eyes(transforms: Array[Transform3D], lenses: Array[Projection]) -> float:
+	var interface := XRServer.primary_interface
+	if interface == null or head == null:
+		return 0.0
+	var size: float = maxf(XRServer.world_scale, 1e-300)
+	var pixels := interface.get_render_target_size()
+	var aspect := pixels.x / maxf(pixels.y, 1.0)
+	var at := head.global_transform
+	for view in interface.get_view_count():
+		var eye := interface.get_transform_for_view(view, origin.global_transform)
+		var facing := eye.basis.z.normalized().dot(at.basis.z.normalized())
+		if eye.origin.distance_to(at.origin) > 0.2 * size or facing < 0.9:
+			transforms.clear()
+			lenses.clear()
+			return 0.0
+		transforms.append(eye)
+		lenses.append(interface.get_projection_for_view(view, aspect, head.near, head.far))
+	return 0.05 * size
+
+
 ## The view from the drone's camera drawn offscreen, size pixels (the panel's map thumbnails: the headset's own frames go
 ## to its display, not to a texture to read): the same world, its clip planes the head's, no HUD (its layers are the
 ## compositor's)

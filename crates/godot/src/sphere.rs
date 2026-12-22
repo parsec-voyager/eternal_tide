@@ -1126,6 +1126,32 @@ impl ErSphere {
         self.frames_host.set_piece_px(pixels);
     }
 
+    /// The eyes this frame's picture is drawn from (each one's transform in the world and its projection), for the
+    /// frames' pieces outside their view to be left out of what's drawn (frames/view.rs); `slack`, how far an eye may be
+    /// from where it's said to be (the world's units). Called last in a frame's processing, every frame once begun.
+    /// No eyes: everything is drawn (another camera draws this world too).
+    #[func]
+    fn frames_look(&mut self, eyes: Array<Transform3D>, lenses: Array<Projection>, slack: f64) {
+        if let Some(frames) = self.frames.as_mut() {
+            frames.frames.look_from(&eyes, &lenses, slack);
+        }
+    }
+
+    /// A test's: every look checked a piece at a time (frames_view_stats()'s last number: the pieces in a view and not
+    /// drawn, 0 always)
+    #[func]
+    fn set_frames_view_check(&mut self, on: bool) {
+        if let Some(frames) = self.frames.as_mut().map(|f| &mut f.frames) {
+            frames.set_view_check(on);
+        }
+    }
+
+    /// What the looks have done (frames.rs's Frames::view_stats()); empty with no frames
+    #[func]
+    fn frames_view_stats(&self) -> PackedFloat64Array {
+        self.frames.as_ref().map(|f| f.frames.view_stats()).unwrap_or_default()
+    }
+
     /// The furthest a level of the frames is built (lib.rs's ErSurfaceMap::set_frames_reach_most())
     #[func]
     fn set_frames_reach_most(&mut self, cells: f64) {

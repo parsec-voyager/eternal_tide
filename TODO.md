@@ -700,6 +700,40 @@ heights a second): 72 on the Darb maps, 69 to 72 on the knot, the smooth monkey 
 most of the dive on the Penrose plane (53.8 to 53.9), `ico_triangles` (61.9 to 63.7), the triangles monkey (63.6 to
 64.2) and the Penrose monkey (65.2 to 65.6, 8 and 10 of 27 s).
 
+### [~] What's outside the view not drawn: the frames done, to measure in the headset; the floor designed
+
+Godot drops what's outside the view an object at a time, and the frames' chunks and the floor's levels all surround
+the drone: on the smooth monkey (the user's flight of 16 December, replayed held in the cloud) 47 to 77% of the
+frames' triangles drawn and 68 to 70% of the floor's are wholly outside a view as wide as both of the headset's eyes.
+In the headset (22 December, a test script that left them out of a held view, `/mnt/project-files/hidden-count/`):
+the 36 s moment 51.0 frames a second as flown, 57.4 with the frames outside left out, 60.0 with the floor's, 69.3
+with both; the 73 s moment 54.9, 57.5, 71.2, 72.0 (a copy of the floor drawn whole, the control: 50.9 and 55.0).
+- The frames, built (`frames/view.rs`): each chunk sends Godot only the pieces in the view, with a margin (4 degrees,
+  more as the view turns, and what the choosing allows itself before it's made again); the host says where the eyes
+  are last in each frame (`main.gd` `frames_look()`, both eyes' in the headset: `xr.gd` `eyes()`), and
+  `--frames-whole` draws everything as before. The picture is the same: `tests/frames_view.gd`, 439 views of a still
+  drone each drawn both ways, 0 pixels differing, at the 36, 73 and 182 s moments and at three maps' starts; flown
+  dives checked a piece at a time every frame (`--flight=`), nothing in a view not drawn. Facing the way the drone
+  flew, 252,000 of the 36 s moment's 1.98 million triangles aren't drawn, 83,000 of the 73 s moment's 1.70, 124,000
+  of the 182 s moment's 1.12 (about half of what an exact choice would leave out: the margins and the pieces' balls
+  cost the rest; to tune against the headset's numbers). The choosing: 0.26 to 0.31 ms a frame in the cloud with the
+  view turned every frame, 0.27 to 0.36 in flown dives with the camera looking about (a sudden turn about once a
+  second), where 30 to 38 chunks a frame are sent to Godot against the 25 the dive's own writes send. **To do:** the headset (its two eyes' view comes from OpenXR and nothing in the cloud runs it: first
+  that `frames_view_stats()` shows pieces left out there, then the 36 and 73 s moments with and without
+  `--frames-whole`: frames a second, GPU time, and the scripts' time, where the chunks sent again show); the Mac's
+  run of the two tests and a flight each way.
+- The floor, designed (the Claude Doc "Floor outside the view: how to cut built levels into sectors"): a built
+  level's polygons sorted by the builder into up to 54 sectors by their direction from the point built round, each
+  its own surface and object, shown or hidden by the game with the frames' view. On the 73 s moment's real floor
+  that leaves out 56% of its 1.36 million triangles (70% a triangle at a time) for about 180 draw calls where
+  there are 64; left to Godot's boxes the same sectors leave out 29%. Not built: the floor's builders are being
+  changed by "Pops where builds land late" and the smooth Darb torus's builds; after them.
+
+Origin: found by the count of 22 December (the pieces hidden by the body turned out few: 0 to 9%; those outside the
+view many).
+Last checked: 2026-12-22, this pull request on 0ce96a1: the two tests in the cloud as above (software drawing: no
+frame rates); nothing of it run on the Mac or in the headset yet.
+
 ### [~] The frames behind a fast dive in the headset
 
 A level of frames standing a few levels behind the drone in a fast dive. Done (10 to 14 December): the host builds a
