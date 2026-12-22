@@ -984,29 +984,6 @@ smooth map are gone on the Mac (19 December, `tests/dive_cost.gd` on `monkey_smo
 ticks a dive on 10 December, before the frames' budget and the uploads' staging). In the headset its cost isn't
 measured; the default is the user's call.
 
-## 3. Pointed throttle on the Quest controllers
-
-### [ ] The squeezed grip's hand points the throttle
-
-The hand whose grip is squeezed points the throttle; grip pressure is the amount, the triggers add more. As the user
-described EarthQuest's (World Lens's) scheme, 28 November:
-- Either controller can be the throttle: whichever one's grip is squeezed; that controller's pointing is the thrust's
-  direction, how tightly the grip is squeezed the amount.
-- Either index trigger adds more on top: top speed is one grip fully squeezed and both index triggers fully squeezed.
-- Both grips squeezed do nothing more: the one squeezed first sets the direction; when it lets go while the second
-  is held, the direction switches to the second.
-- The thumbsticks keep their gimbal roles. Not said: how much each index trigger adds (EarthQuest's own share isn't
-  published).
-- The flight's half is done (22 December): a thrust can be pointed (`Commands.thrust_direction`; a host gives it as
-  `thrust_x`, `thrust_y`, `thrust_z` beside `thrust`, in the drone camera's axes), and flights that don't point it are
-  the same to the bit, through the Python binding too. In the drone's own axes, not the simulation frame's as first
-  written here: the hand rides on the drone, so the way it points turns with the drone between two frames too.
-- The controllers' half is built (22 December): `xr.gd`'s `quest_throttle()`, the panel's Quest Throttle (Pointed, the
-  default, or Forward and back as before), and Trigger Boost, how much each trigger adds to the grip (100%, the
-  default: a third of the full throttle each, as the triggers added before). `tests/pointed_throttle.gd` flies it on
-  the desktop with stand-in controllers.
-- Left: the user's flight in the headset (Trigger Boost at 50, 100 and 200%, by feel), and with it `xr_throttle`.
-
 ## 4. The look
 
 ### [ ] Outlines and Solid view's cavity against Blender's
