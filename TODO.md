@@ -242,19 +242,6 @@ every fast dive passing, the pilots' flights none flagged; one long frame in eac
 and 84 ms, over 60) was the Mac warming through the battery's 90 minutes: 12 yoyos by turns on a cool Mac, 6d8f79e's
 build and this, all passing (the longest 19 to 42 ms either way).
 
-### [~] The Penrose sphere's wide bar drawn dark brown after a climb from deep
-
-A flight of 14 December (`20261214-105257_sphere_penrose_frames`, from about 210 s): one wide gold bar dark brown on
-one side of a hard edge and dull gold on the other, some 24 s, 24% of the picture. A near cut's normals were turned
-to 32-bit floats before they were made a unit long: a coarse level's tangents are billions of map units long deep
-down, and the normal's length squared is past a 32-bit float (no length, or infinite). Mended 22 December: over the
-larger side first, in 64 bits, as patches.rs does since 002c1cd (`unit_normal()`; its test fails before and passes
-after). Left: the flight's moments 8 and 9 drawn again on the Mac (the bug hunt's `truth.gd` with `--spectator
---states=<the flight's jsonl> --count=10 --parts=floor`, against `--built-floor`), which this checkout has no copy of.
-Origin: regression from 22f5dae (12 December, by the history: no older version was run), found by the bug hunt of 22
-December in that flight.
-Last checked: 2026-12-22, the branch's commit: the test alone; the picture not drawn again.
-
 ### [~] The substitution floor's changes in a slow dive
 
 The battery's slow floor dive (3 heights a second, the floor alone) on the substitution maps. Mended on 13 and 14
@@ -285,8 +272,8 @@ Left:
   loop 25, none at loops 26 and 27, its near cuts 90 triangles at loop 30), and where the drone stood in that bar
   the backdrop went from its gold to navy and back as the near cuts took over. A bar over 4 boxes wide is now cut
   down to the box by halves, its corners put back on the surface each time (`bars::cut_down`): the same dive's
-  level 2 holds 1,768 to 2,954 polygons through loops 25 to 30 and its bar holds the view at loop 30. Not yet dived
-  on the Mac under `--build-slow=4` (the count that says whether the 1 in 8 is gone), and not in the add-on's Python.
+  level 2 holds 1,768 to 2,954 polygons through loops 25 to 30 and its bar holds the view at loop 30. On the Mac
+  under `--build-slow=4` (30475ca): 0 of 16 dives over 1%, the most 0.8%. Not in the add-on's Python.
 - The headset's long frame where the Penrose monkey's dive first reaches 2^36 cells across a face: 83 ms at 16 heights
   a second and 48 at 32 in the headset's battery of 20 December (e8c615a; of the 83, the near cuts 14.8 ms and placing
   the supertiles 26.8); 88 ms on 15 December; 21 December (6d8f79e) the seconds through it at most 36 ms at 16 and 59
@@ -304,8 +291,9 @@ monkey 1 of 8 over 2%, the smooth Darb torus 0 of 8), present; the Mac battery's
 Gone, taken out: the Penrose monkey's flash at its 124th loop (0 in 52 dives since 15 December) and the two changes of
 31 and 32% (0 in 408 dives kept since 14 December; one of 43.6% on 19 December was `PIECE_SAG`'s, mended). The
 built-only change not flown again (the old floor, `--built-floor` alone). 2026-12-22, the coarse builds' cut to the
-box mended on a branch (above): bars.rs's test of a bar the surface bulges through fails before and passes after;
-the Mac's 8 dives to come.
+box mended (above, f8ad6eb): bars.rs's test of a bar the surface bulges through fails before and passes after; the
+Mac's 16 Penrose dives at 30475ca 0 over 1% (the most 0.8%), so the first of what's left above may be gone: to be
+deleted once the suite's dives agree.
 
 ### [~] A map's load stops the app before it's held
 
