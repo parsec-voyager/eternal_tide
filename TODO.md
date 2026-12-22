@@ -321,13 +321,17 @@ on four threads; and the map before is let go on a thread too (0.16 s of a frame
 cloud). On the Mac, before and after: `load_map()` 1,150 to 1,199 ms to 60 to 89, the chart ready 0.51 to 0.63 s
 after it, then held 0.32 to 0.38 s; the longest frame of the load 81 to 173 ms to 15 to 40. The other maps there as
 they were (34 to 143 ms to 36 to 98).
-Left: `tests/xr_load.gd` in the headset (it fails now where `load_map()` stops the frames 600 ms or more). Then the
-other maps' 200 to 450 ms in the headset: in the cloud, drawing in software, nearly all of a flat map's load is
-Godot's shaders made anew each load: keep them between loads.
+The surface maps' shaders, made anew at every load, are kept from map to map too (`kept_shader()`; the first load of a
+run still makes them). On the Mac, a mean of four loads, before and after: the smooth Darb torus 82 ms to 65,
+`knot_smooth` 83 to 70, `monkey_penrose_smooth` 88 to 68, `plane_penrose_frames` 61 to 45, `darb_torus` 35 to 22; 12
+pictures over six maps the same.
+Left: `tests/xr_load.gd` in the headset (it fails now where `load_map()` stops the frames 600 ms or more), where the
+other maps' 200 to 450 ms should be shorter too; and by eye there: the view follows the head over black while the
+smooth Darb torus loads, maps look right in both eyes after several switches, and a map picked in the flight's pause
+shows in it.
 Origin: found by tests/xr_load.gd, 21 December.
-Last checked: 2026-12-22, ca949db: mended on the Mac (xr_load.gd passes; three whole-picture dives of the smooth Darb
-torus nothing new; the triangles monkey's floor dives 2 of 4 over 2%, 1 of 4 without it: too few to tell apart); the
-headset still to come.
+Last checked: 2026-12-22, 70e74c0: on the Mac (xr_load.gd, paused_load.gd and thumbnail.gd pass; 60 s on the strapwork
+torus with no pops); the headset still to come.
 
 ### [~] The headset's main thread in fast dives
 
@@ -779,9 +783,6 @@ headset. How to see each again, and what was looked into and dropped: the projec
   about 1 ms at most (the first second left out: the float trees, given whole). Seldom felt: eight dives of 24 to 26 s
   on three smooth maps, half with the pause, had one wait over 2 ms at most each, with or without it. A rare hitch in a
   soak is where to look. Linux's lock, which is the headset's kind too; the Mac's is another. Origin: 749226d.
-- A map picked in the panel while the flight is paused stays black till Pause is let go (`godot/main.gd:883`: the hold
-  is counted in a `_process()` that's paused too). The map didn't tick there before either, but its sky showed. Origin:
-  6a7628b.
 - Read only, can't happen on today's maps: a supertile mesh still drawn can be let go of the cache and made again
   (`crates/godot/src/meshes.rs:76` goes by when it was last asked for, and `sub_patches.rs` asks only when a batch is
   written again). It takes over 32 MB of them; the most seen was 5 MB. Origin: 4dadf6a.

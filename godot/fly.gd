@@ -279,6 +279,35 @@ func view(render_scale: float) -> void:
 		fov = own_lens[1]
 
 
+## Whether the drone is flown here, not the camera alone: a controller found since (Godot finds them a few frames in)
+## flies it too; on either side of the surface (under a sphere's or the Mandelbrot floor the height is negative)
+func flies() -> bool:
+	var flying := drone or (autopilot == 0.0 and not Pads.connected().is_empty())
+	return flying and map.has_flight() and absf(map.height()) > 0.0 and map.up() != Vector3.ZERO
+
+
+## Looking down at the surface, some 50 degrees under the horizon (--look), ahead the way it looked before (up: the
+## map's there)
+func look_ahead(up: Vector3) -> void:
+	var ahead := -global_transform.basis.z
+	ahead = (ahead - up * ahead.dot(up))
+	if ahead.length() < 1e-3:
+		ahead = up.cross(Vector3.RIGHT if absf(up.x) < 0.9 else Vector3.FORWARD)
+	ahead = ahead.normalized()
+	look_at(ahead * cos(deg_to_rad(look)) - up * sin(deg_to_rad(look)), up)
+	aimed = true
+
+
+## The view as a map's flight starts, nothing flown: a map picked while the flight's paused (main.gd's held_frame())
+func stand() -> void:
+	if spectator:
+		return
+	if flies():
+		global_transform.basis = map.camera_basis()
+	elif map.up() != Vector3.ZERO and not aimed:
+		look_ahead(map.up())
+
+
 func _process(delta: float) -> void:
 	if spectator:
 		follow_frame(delta)
@@ -315,9 +344,7 @@ func _process(delta: float) -> void:
 		elif clicked and not pressed and map.has_method("click_released"):
 			map.click_released()
 		clicked = pressed
-	# A controller found since (Godot finds them a few frames in) flies the drone too
-	var flying := drone or (autopilot == 0.0 and not Pads.connected().is_empty())
-	if flying and map.has_flight() and h > 0.0 and map.up() != Vector3.ZERO:
+	if flies():
 		var axes := PackedFloat64Array()
 		if joypad_flies and not pads.is_empty() and sticks.is_empty() and held.is_empty():
 			if radio_rests:
@@ -356,14 +383,7 @@ func _process(delta: float) -> void:
 		return
 	var up: Vector3 = map.up()
 	if up != Vector3.ZERO and (not aimed or autopilot > 0.0):
-		# Looking down at the surface, some 50 degrees under the horizon (--look), ahead the way it looked before
-		var ahead := -global_transform.basis.z
-		ahead = (ahead - up * ahead.dot(up))
-		if ahead.length() < 1e-3:
-			ahead = up.cross(Vector3.RIGHT if absf(up.x) < 0.9 else Vector3.FORWARD)
-		ahead = ahead.normalized()
-		look_at(ahead * cos(deg_to_rad(look)) - up * sin(deg_to_rad(look)), up)
-		aimed = true
+		look_ahead(up)
 	var move := Vector3.ZERO
 	if autopilot > 0.0:
 		flown += delta
