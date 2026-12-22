@@ -45,6 +45,8 @@ const FAR_START: f64 = 1.0;
 const REBASE_CELLS: f64 = 1_048_576.0;
 const REBASE_UNITS: f64 = 1_048_576.0;
 const REBASE_PASSES: usize = 3;
+/// ... or from more than this many times as far as it is from a corner of its face (in cells)
+const REBASE_LEAVES: f64 = 32.0;
 /// How many bases' offsets a world keeps before it lets them all go
 const OFFSETS_KEPT: usize = 4096;
 
@@ -154,7 +156,7 @@ fn bad<T>(text: impl Into<String>) -> Result<T, Stop> {
 }
 
 /// The nearest point of a face a walk looked at: how far it is (squared), the face, its base, the offset from it in
-/// steps, the base's offset from the anchor and the point's place from the base
+/// steps, the base's offset from the anchor, the point's place from the base and whether the camera is straight over it
 struct Looked {
     square: f64,
     face: usize,
@@ -162,6 +164,7 @@ struct Looked {
     d: [f64; 2],
     base_offset: V3,
     place: V3,
+    straight: bool,
 }
 
 /// A float rounded as Python's round() does: halves to even
@@ -635,7 +638,8 @@ pub fn below(
         let x = found.place;
         let square = (x[0] - r[0]).powi(2) + (x[1] - r[1]).powi(2) + (x[2] - r[2]).powi(2);
         if best.as_ref().is_none_or(|b| square < b.square) {
-            best = Some(Looked { square, face: f, base: (ub.clone(), vb.clone()), d: found.d, base_offset, place: x });
+            let (base, straight) = ((ub.clone(), vb.clone()), found.straight);
+            best = Some(Looked { square, face: f, base, d: found.d, base_offset, place: x, straight });
         }
         let Some(&s) = found.past.first() else { break };
         // Across the side the face's nearest point is furthest past, if there's a face there not yet looked at, from
@@ -700,14 +704,26 @@ pub fn below(
             let found = nearest(chart, g, i, j, n, r)?;
             let x = found.place;
             let square = (x[0] - r[0]).powi(2) + (x[1] - r[1]).powi(2) + (x[2] - r[2]).powi(2);
-            Ok(Looked { square, face: g, base: (i.clone(), j.clone()), d: found.d, base_offset: offset, place: x })
+            let (base, straight) = ((i.clone(), j.clone()), found.straight);
+            Ok(Looked { square, face: g, base, d: found.d, base_offset: offset, place: x, straight })
         };
-        let far =
-            |at: &Looked| deep && !(at.d[0].abs().max(at.d[1].abs()) <= REBASE_CELLS && norm(at.place) <= REBASE_UNITS);
+        // (a foot within half a cell of its base has no nearer point of the level: a cell by a vertex of many faces can
+        // be more than REBASE_UNITS across. By a corner the surface's leaves are as small as the foot is near it, and
+        // one told from many times that off is no better than one told from millions of cells: 2.23 for 3, 3 cells from
+        // a corner of the smooth Darb torus, from a base 181036 cells off)
+        let far = |at: &Looked| {
+            let cells = at.d[0].abs().max(at.d[1].abs());
+            let from_side = |b: &IBig, d: f64| (int_float(b) + d).min(int_float(&(n - b)) - d);
+            let from_corner = from_side(&at.base.0, at.d[0]).max(from_side(&at.base.1, at.d[1]));
+            deep && !(cells <= 0.5
+                || cells <= REBASE_CELLS
+                    && cells <= REBASE_LEAVES * (1.0 + from_corner)
+                    && norm(at.place) <= REBASE_UNITS)
+        };
         // A look found from far off made again from the level's point nearest its foot, in its face
         let settled = |mut at: Looked| -> Result<Looked, Stop> {
             for _pass in 0..REBASE_PASSES {
-                if !(far(&at) && at.d[0].is_finite() && at.d[1].is_finite()) {
+                if !(deep && at.d[0].is_finite() && at.d[1].is_finite()) {
                     break;
                 }
                 let whole = |d: f64| IBig::try_from(round_even(d)).unwrap_or(IBig::ZERO);
@@ -720,7 +736,10 @@ pub fn below(
                         j = n - &i;
                     }
                 }
-                if (&i, &j) == (&at.base.0, &at.base.1) {
+                // (one whose nearest point of the level is a corner is always told from there: by a vertex of many faces
+                // the surface is searched inside a cell from the vertex alone, Smooth::halvings_beside_vertex())
+                let corner = (i == IBig::ZERO || i == *n) && (j == IBig::ZERO || j == *n);
+                if (&i, &j) == (&at.base.0, &at.base.1) || !(far(&at) || corner) {
                     break;
                 }
                 at = look(at.face, &i, &j)?;
@@ -751,7 +770,9 @@ pub fn below(
                 && (at.face, &at.base.0, &at.base.1) == (first.0, &first.1, &first.2)
                 && !(n_or_zero(&first.1) && n_or_zero(&first.2));
             let near_corner = corner && deep && !carried && (fu - ru).abs() + (fv - rv).abs() < 1e-2;
-            if on_corner || near_corner {
+            // (nor where the camera is straight over the point: that is its foot, whichever face it's on. Deep down the
+            // surface about it is as good as flat, and a flight by a vertex searched every face round it each tick)
+            if (on_corner || near_corner) && !(deep && at.straight) {
                 let key: Key = mesh.key(at.face, &cu, &cv, n);
                 let from = at.face;
                 // (its own face too, unless the point is the look from the vertex already)

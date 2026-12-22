@@ -1,5 +1,8 @@
 //! The point below past 2^CORNER_BITS cells across a face of the smooth Darb torus where darb_corner_ticks.rs doesn't
-//! look: along a triangle's long side. Until 22 December 2026 the foot stood still while the camera went along one.
+//! look: inside the first cell by a vertex of many faces (a cell there is thousands of units deep down, and more the
+//! deeper), along a triangle's long side, and past corners from a last foot far off. Until 22 December 2026 the foot
+//! was the vertex for a camera anywhere over the first cell (8.4 for 3 a mere 10 units beside it), stood still while the
+//! camera went along a long side, and was told from cells too far off to say.
 
 mod common;
 #[path = "common/sub_map.rs"]
@@ -50,6 +53,98 @@ fn in_plane(up: V3) -> (V3, V3) {
     (a, cross(up, a))
 }
 
+/// The point (a, b) steps in from the corner (i, j) of a face of n cells across
+fn inward(sides: usize, (i, j): (&IBig, &IBig), n: &IBig, a: i64, b: i64) -> (IBig, IBig) {
+    let (a, b) = (IBig::from(a), IBig::from(b));
+    match (sides, *i == IBig::ZERO, *j == IBig::ZERO) {
+        (_, true, true) => (a, b),
+        (3, false, _) => (n - &a - &b, b),
+        (3, true, false) => (a.clone(), n - &a - &b),
+        (_, u_low, v_low) => (if u_low { a } else { n - &a }, if v_low { b } else { n - &b }),
+    }
+}
+
+/// Every face round a corner of a face: each with where the corner is on it
+fn round(face: usize, i: &IBig, j: &IBig, n: &IBig) -> Vec<Place> {
+    let mesh = &darb().mesh;
+    let key = mesh.key(face, i, j, n);
+    (0..mesh.len()).filter_map(|g| mesh.param_in(&key, n, g).map(|(i, j)| (g, i, j))).collect()
+}
+
+/// The point (a, b) steps in from a corner on the first level finer than n where it's within `away` units (n's) of it:
+/// its offset from the corner in those units
+fn beside(corner: &Place, n: &IBig, (a, b): (i64, i64), away: f64) -> V3 {
+    let map = darb();
+    let (chart, sides) = (map.chart(), map.mesh.sides(corner.0));
+    let offset = |halvings: usize| {
+        let (i, j, m) = (&corner.1 << halvings, &corner.2 << halvings, n << halvings);
+        let (u, v) = inward(sides, (&i, &j), &m, a, b);
+        let world = World::new(m, map.rho, corner.0, i, j);
+        map.asked(|| world.offset(&chart, corner.0, &u, &v)).unwrap().map(|x| x * 2f64.powi(-(halvings as i32)))
+    };
+    let (mut low, mut high) = (0, 1024);
+    while high > low {
+        let middle = (low + high) / 2;
+        if norm(offset(middle)) <= away {
+            high = middle;
+        } else {
+            low = middle + 1;
+        }
+    }
+    offset(low)
+}
+
+fn rolled(seed: &mut u64) -> f64 {
+    *seed ^= *seed << 13;
+    *seed ^= *seed >> 7;
+    *seed ^= *seed << 17;
+    (*seed >> 11) as f64 / (1u64 << 53) as f64
+}
+
+/// A camera 3 over points of the surface 10 to 1e9 units from a vertex of fourteen faces, all of them inside its first
+/// cell once a cell is that big: the point below is 3 off, asked from the vertex and from the last foot
+#[test]
+fn inside_the_first_cell_by_a_vertex_of_many_faces() {
+    let map = darb();
+    let chart = map.chart();
+    let (mut tried, mut off) = (0, Vec::new());
+    for levels in [24usize, 50, 150] {
+        let n = IBig::from(488) << levels;
+        let world = World::new(n.clone(), map.rho, 594, IBig::ZERO, IBig::ZERO);
+        let up = unit(map.asked(|| chart.normal(594, 0.0, 0.0)).unwrap());
+        let corners = round(594, &IBig::ZERO, &IBig::ZERO, &n);
+        assert!(corners.len() > 10, "a vertex of many faces");
+        let mut last: Option<Place> = None;
+        for corner in corners.iter().step_by(4) {
+            for steps in [(1, 1), (1, 7)] {
+                for away in [1e1, 1e3, 1e6, 1e9] {
+                    let foot = beside(corner, &n, steps, away);
+                    if norm(foot) < 0.01 * away {
+                        continue; // (the cell itself is smaller: not inside it)
+                    }
+                    let camera = [0, 1, 2].map(|k| map.rho * foot[k] + 3.0 * up[k]);
+                    for start in [Some((594, IBig::ZERO, IBig::ZERO)), last.clone()] {
+                        let found =
+                            map.asked(|| below(&map.mesh, &chart, &map.search, &world, camera, start.clone())).unwrap();
+                        tried += 1;
+                        let height = found.height.abs() * map.rho;
+                        if (height - 3.0).abs() > 0.01 {
+                            off.push(format!(
+                                "depth {levels} face {} {:.1e} units off: {height}",
+                                corner.0,
+                                norm(foot)
+                            ));
+                        }
+                        last = Some((found.face, found.base.0, found.base.1));
+                    }
+                }
+            }
+        }
+    }
+    println!("{} of {tried} off: {:#?}", off.len(), &off[..off.len().min(12)]);
+    assert!(tried > 100 && off.is_empty(), "{} of {tried} off the height 3", off.len());
+}
+
 /// Flights over triangles' long sides, 3 up, each tick started from the last foot, the first from a point on the side
 #[test]
 fn along_a_triangles_long_side() {
@@ -83,4 +178,48 @@ fn along_a_triangles_long_side() {
     }
     println!("{} of {tried} off: {:#?}", off.len(), &off[..off.len().min(12)]);
     assert!(tried > 500 && off.is_empty(), "{} of {tried} off the height 3", off.len());
+}
+
+/// Flights past corners of faces all over the map, 3 over the plane of the surface's own points about the corner, the
+/// first tick started from a foot up to a million cells off, the rest from the last: steps of 0.1 to 10 units
+#[test]
+fn past_corners_from_far_starts() {
+    let map = darb();
+    let chart = map.chart();
+    let mut seed = 22_12_2026u64;
+    let (mut tried, mut off) = (0, Vec::new());
+    for levels in [26usize, 33] {
+        let n = IBig::from(488) << levels;
+        for flight in 0..24 {
+            let face = (rolled(&mut seed) * map.mesh.len() as f64) as usize;
+            let (i, j) = if flight % 2 == 0 { (IBig::ZERO, IBig::ZERO) } else { (n.clone(), IBig::ZERO) };
+            let corner = (face, i.clone(), j.clone());
+            let world = World::new(n.clone(), map.rho, face, i.clone(), j.clone());
+            let guess = map.asked(|| chart.normal(face, if flight % 2 == 0 { 0.0 } else { 1.0 }, 0.0)).unwrap();
+            // (a normal by a corner in floats is good to some 1e-2)
+            let up = unit(cross(beside(&corner, &n, (1, 0), 20.0), beside(&corner, &n, (0, 1), 20.0)));
+            let up = up.map(|x| x * dot(up, guess).signum());
+            let (a, b) = in_plane(up);
+            let corners = round(face, &i, &j, &n);
+            let (g, gi, gj) = &corners[(rolled(&mut seed) * corners.len() as f64) as usize];
+            let mut cells = || 10f64.powf(6.0 * rolled(&mut seed)) as i64;
+            let (si, sj) = inward(map.mesh.sides(*g), (gi, gj), &n, cells(), cells());
+            let mut start = Some((*g, si, sj));
+            let (turn, step) = (6.28 * rolled(&mut seed), 10f64.powf(-1.0 + 2.0 * rolled(&mut seed)));
+            let way = along([0.0; 3], turn.cos(), a, turn.sin(), b);
+            let aside = cross(up, way);
+            for tick in -6..=6 {
+                let camera = along(along([0.0; 3], 3.0, up, 0.37 * step, aside), tick as f64 * step, way, 0.0, a);
+                let found = map.asked(|| below(&map.mesh, &chart, &map.search, &world, camera, start.clone())).unwrap();
+                tried += 1;
+                let height = found.height.abs() * map.rho;
+                if (height - 3.0).abs() > 0.02 + 0.005 * (tick as f64 * step).abs() {
+                    off.push(format!("face {face} depth {levels} step {step:.2} tick {tick}: {height}"));
+                }
+                start = Some((found.face, found.base.0, found.base.1));
+            }
+        }
+    }
+    println!("{} of {tried} off: {:#?}", off.len(), &off[..off.len().min(12)]);
+    assert!(tried > 600 && off.is_empty(), "{} of {tried} off the height 3", off.len());
 }
