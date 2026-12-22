@@ -83,6 +83,19 @@ pub struct View {
     pub camera: Option<V3>,
     pub outline_within: f64,
     pub height: f64,
+    /// The build made to hold as the drone dives on (None: as it is, the add-on's): its pieces may be halved that
+    /// much further ([`Job::halve_off`]), those that sag away from the camera among them, and its tiles are
+    /// outlined all along the drone's way down to the camera
+    pub held: Option<Hold>,
+}
+
+/// A build made to hold as the drone dives on (cell_floor's BuildAsk::held()): its camera is put down the drone's
+/// course, `times` nearer the surface than the drone will be, from the camera where the drone is when the build
+/// lands (`from`)
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Hold {
+    pub times: f64,
+    pub from: V3,
 }
 
 /// The host's measures: how far a bar may stray from the surface (a share of its distance), and the layers' push. A
@@ -137,6 +150,11 @@ const PLACE_BATCH: usize = 1 << 16;
 const HALVINGS: usize = 16;
 const HALVED_MOST: usize = 4;
 const HALVED_LEAST: usize = 64;
+/// ... and for a build held for a lower drone (View::held) this many more: what's cut finer for it is the pieces within
+/// the drone's height of its foot, a number that doesn't grow with the build. A coarse level of cells many sights
+/// across is a few pieces to begin with, and under HALVED_MOST times those the piece under the foot was left whole, a
+/// drone's height and more off the surface (tests/held_builds.rs)
+const HELD_MORE: usize = 8192;
 
 fn bad<T>(message: impl Into<String>) -> Result<T, Stop> {
     Err(Stop::Bad(message.into()))
@@ -161,6 +179,15 @@ fn dot(a: V3, b: V3) -> f64 {
 
 fn away(a: V3, b: V3) -> f64 {
     norm([a[0] - b[0], a[1] - b[1], a[2] - b[2]])
+}
+
+/// How far a point is from the straight way between two others
+pub fn away_from_way(p: V3, from: V3, to: V3) -> f64 {
+    let way = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
+    let long = way[0] * way[0] + way[1] * way[1] + way[2] * way[2];
+    let along = (p[0] - from[0]) * way[0] + (p[1] - from[1]) * way[1] + (p[2] - from[2]) * way[2];
+    let share = if long > 0.0 { (along / long).clamp(0.0, 1.0) } else { 0.0 };
+    away(p, [from[0] + share * way[0], from[1] + share * way[1], from[2] + share * way[2]])
 }
 
 /// A tile's frame on the surface: the point p of its prototile is at `place + g0 p0 + g1 p1`, and further, with
@@ -461,6 +488,7 @@ impl Job<'_> {
         check: &[bool],
         camera: V3,
         height: f64,
+        held: f64,
         m: &Measures,
     ) -> Result<(Vec<Piece>, bool, f64), Stop> {
         let given = pieces.len();
@@ -476,7 +504,11 @@ impl Job<'_> {
         if now.is_empty() {
             return Ok((done, halved, lift));
         }
-        for _ in 0..HALVINGS {
+        // (a build held for a drone so many times lower: a piece under it is that many times smaller each way, two
+        // rounds a halving of both, and the pieces by the foot are HELD_MORE more at most)
+        let (rounds, more) =
+            if held > 1.0 { (HALVINGS + 2 * held.log2().ceil().min(64.0) as usize, HELD_MORE) } else { (HALVINGS, 0) };
+        for _ in 0..rounds {
             let middles: Vec<[f64; 2]> = now
                 .iter()
                 .map(|piece| {
@@ -530,7 +562,7 @@ impl Job<'_> {
                 bad[i] = (up[i] > ahead || norm(off) > m.bar_flatness * distance) && n >= 3;
             }
             // At most HALVED_MOST times the pieces it was given (HALVED_LEAST at least), the worst halved first
-            let room_for = (HALVED_MOST * given).max(HALVED_LEAST).saturating_sub(done.len() + now.len());
+            let room_for = ((HALVED_MOST * given).max(HALVED_LEAST) + more).saturating_sub(done.len() + now.len());
             let mut worst: Vec<usize> = (0..now.len()).filter(|&i| bad[i]).collect();
             if worst.len() > room_for {
                 let share = |i: usize| if m.pushed() { up[i] / room[i] } else { strays[i] };
@@ -835,7 +867,9 @@ pub fn level_bars(
             if let Some(camera) = view.camera {
                 for (j, &(i, reach)) in rows.iter().enumerate() {
                     let far = away(places[i], camera);
-                    close[j] = far <= view.outline_within;
+                    // (a build made to hold: outlined wherever the drone comes that near on its way down)
+                    let near = view.held.map_or(far, |hold| away_from_way(places[i], hold.from, camera));
+                    close[j] = near <= view.outline_within;
                     distance[j] = most(far - reach, view.height);
                 }
             }
@@ -1165,7 +1199,13 @@ pub fn level_bars(
                 job.place(&mut pieces)?;
                 if let (Some((_frames, allowed, rise, _over)), Some(camera)) = (&measured, view.camera) {
                     // Measured: a piece where its tile curves up toward the camera (elsewhere they sag away), unless
-                    // the face's bound on its bend already holds it to half its room either way
+                    // the face's bound on its bend already holds it to half its room either way. A build held for a
+                    // lower drone (View::held) measures those that sag away too: a bar is cut along its length for
+                    // the camera's distance, not across, and a wide one's piece by the lower drone's foot was left
+                    // as far under the surface as that drone is over it, behind the map's own surface (the
+                    // triangles monkey's levels 0 and 1 built plain 8 to 10 worlds down, a slow dive's builds held
+                    // 1024 times: the parts by the foot 4 to 19% of their distance off as built and 84 to 92% 64
+                    // times lower, in three dives of three; measured, 0.17% at most all the way, 22 December 2026)
                     let check: Vec<bool> = pieces
                         .iter()
                         .map(|piece| {
@@ -1177,10 +1217,18 @@ pub fn level_bars(
                                 }
                             }
                             let size = (hi[0] - lo[0]) * (hi[0] - lo[0]) + (hi[1] - lo[1]) * (hi[1] - lo[1]);
-                            (view.boxed || rise[piece.j] > 0.0) && !(bend[piece.j] * size <= 0.5 * allowed[piece.j])
+                            (view.boxed || view.held.is_some() || rise[piece.j] > 0.0)
+                                && !(bend[piece.j] * size <= 0.5 * allowed[piece.j])
                         })
                         .collect();
-                    let (kept, halved, piece_lift) = job.halve_off(pieces, &check, camera, view.height, m)?;
+                    let (kept, halved, piece_lift) = job.halve_off(
+                        pieces,
+                        &check,
+                        camera,
+                        view.height,
+                        view.held.map_or(1.0, |hold| hold.times),
+                        m,
+                    )?;
                     pieces = kept;
                     out.split |= halved;
                     if piece_lift > out.lift {
@@ -1216,6 +1264,16 @@ pub fn level_bars(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_point_is_as_far_from_a_way_as_from_its_nearest_point() {
+        let (from, to) = ([0.0, 0.0, 4.0], [3.0, 0.0, 0.0]);
+        // (beside its middle, past either end, and a way of no length)
+        assert!((away_from_way([1.5 + 0.8, 0.0, 2.0 + 0.6], from, to) - 1.0).abs() < 1e-12);
+        assert!((away_from_way([0.0, 2.0, 5.0], from, to) - 5f64.sqrt()).abs() < 1e-12);
+        assert!((away_from_way([4.0, 0.0, -1.0], from, to) - 2f64.sqrt()).abs() < 1e-12);
+        assert_eq!(away_from_way([1.0, 2.0, 2.0], from, from), 3.0);
+    }
     use crate::chart::Bilinear;
 
     /// One flat unit square in the xy plane, its frame the square's own; a level of unit tiles, one map unit each.
@@ -1266,6 +1324,7 @@ mod tests {
             camera: Some([0.5, 0.5, 5.0]),
             outline_within: 0.0,
             height: 2.5,
+            held: None,
         };
         let measures = Measures {
             bar_flatness: 2e-3,

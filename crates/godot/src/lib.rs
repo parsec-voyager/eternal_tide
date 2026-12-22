@@ -417,6 +417,7 @@ impl INode3D for ErSurfaceMap {
         }
         self.kept = Arc::new(Levels::default());
         workers::slow_from(&user_args());
+        workers::held_from(&user_args());
         self.workers = Some(Workers::new(map.clone(), self.kept.clone(), self.clock, WORKERS));
         let Some((levels, world)) = World::from_text(&map.text, map.rho, map.k, &map.mesh) else { return };
         (self.world, self.text, self.levels) = (Some(Arc::new(world)), map.text.clone(), levels);
@@ -897,6 +898,9 @@ impl ErSurfaceMap {
             box_corner: map.constants.box_corner,
         });
         let kept = self.kept.clone();
+        // (a cells map's level is built to hold as the drone dives on, workers::held(). A substitution map's as they
+        // were: not measured yet)
+        let held = if sub.is_some() { 1.0 } else { workers::held() };
         // (asked again if a smooth chart's trees lacked something: the builds finished kept for it)
         let part = std::time::Instant::now();
         let decided = match map.asked(|| match sub.as_ref() {
@@ -1054,7 +1058,9 @@ impl ErSurfaceMap {
                     if unbuilt.contains(d) || finest.is_some_and(|finest| *d > finest && unbuilt.contains(&finest)) {
                         continue;
                     }
-                    let (Some(ask), Some(workers)) = (self.floor.floor.build_ask(action), self.workers.as_ref()) else {
+                    let (Some(ask), Some(workers)) =
+                        (self.floor.floor.build_ask_held(action, held), self.workers.as_ref())
+                    else {
                         continue;
                     };
                     // (a build whose mesh is being uploaded is still under way to the floor)

@@ -215,6 +215,7 @@ pub fn build(
         camera: Some(ask.camera),
         outline_within: if near { ask.outline_within } else { 0.0 },
         height: cut_for,
+        held: ask.held,
     };
     let [bar_flatness, push_share, push_step, push_least_height, push_least_sin, split_ahead] = c.measures;
     let measures =

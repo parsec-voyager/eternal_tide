@@ -174,10 +174,36 @@ Next:
     refresh (a missing level is worth a thousand refreshes: rightly, held still a level's first arrival is 4 to 22%
     of the picture); so levels 0 to 2 are drawn from their first builds till loops 8 to 9, 10 loops old, level 1 once
     till loop 15, 16 loops old. It's the builders' throughput in a dive's first two seconds, 50,000 to 150,000 bars
-    a build with the builders 4 times slow. Ways on, none tried: a build made to last again (half the builds) with
-    its fault mended, made again once the drone has drifted off the point it was fitted to; a top level's first
-    build made cheaper (whether it's cut finer far off than it need be: not looked at); or its refresh only of what's near the drone, if it can
-    be told from a cut over a build (21 December, the same jump).
+    a build with the builders 4 times slow. Ways on: a build made to last again with its fault mended (below, a
+    candidate); not tried, a top level's first build made cheaper (whether it's cut finer far off than it need be:
+    not looked at), or its refresh only of what's near the drone, if it can be told from a cut over a build (21
+    December, the same jump).
+  - A candidate, 22 December, in the cloud only (`claude/project-thread-gfkxdy`; `--build-held=1` is today's way):
+    builds made to last a dive again, their fault mended. The two dropped below were fitted over where the drone
+    would be half a second on; the dive glides forward a quarter of its height for each height down, and ten loops
+    lower the drone was some 40 of its heights from that point, over parts cut for a drone that much higher. Now a
+    build's camera goes down the drone's course, to where its point below comes to if it dives on as it does (and
+    only as far down as leaves the build right where the drone is: all the way on a course of 45 degrees or
+    steeper, none in level flight); its tiles are outlined all along the way; and it's due again by height only once
+    the part under the drone is cut for one much higher (on course, when the dive has outrun it; off course, when a
+    build not held would be due).
+    - Held still at eight moments of the recorded dive, loops 8 to 13 (`hold_swaps.gd`, flown from the start, the
+      builders 4 times slow): the largest change from one build swapped 0.2 to 1.8% of the picture where today's is
+      0.6 to 6%, all of them together 19% for 31%, three swaps over 2% today and none mended. One moment of the
+      eight is worse (1.4% for 1.0%, loop 8).
+    - Dives at the builders' real speed (no window, three each): 34 builds for 47, 42 swaps for 50; the floor's
+      triangles 846,000 for 881,000 at loops 3 to 10, 1.39 M for 1.26 M at loops 11 to 20, 1.62 M for 1.73 M at
+      most. The builders are still at work with builds waiting three ticks in four to loop 15 (four in five today).
+    - Its limit: where the course comes down is guessed straight, from the point below's speed and the descent.
+      Over a body the drone is higher over than it's round (the dive's first loops) the point below moves slower
+      than the drone, and the guess is 6 to 9% of the height off: such a build serves 5 loops, not 10. Lower it's
+      within half a percent. The very first builds, asked before the dive has a descent, aren't held at all.
+    - Not done: the Mac (its dives by turns, the triangles and frame times there, `built.rs`'s recorded builds); a
+      substitution map's builds, as they were.
+  - A third kind of jump, found by the same holds: the map's own surface under the bars made again (the stats'
+    "surfaces swapped", whole). Once in each held moment, 1 to 3.8% of the picture in that frame, the far side
+    going darker, with or without the candidate. Not looked into; whether a dive's pops have it isn't known (a
+    dive's first 10 loops swap the whole surface twice).
   - Tried and dropped, 22 December: a level's builds made to last a dive (cut for a drone 64, then 1024 times lower,
     over where the foot will be, and kept that much longer; `claude/project-thread-gfkxdy`, 95a0dd6 and 667cbe8,
     reverted there). The first held only coarse builds, and a dive's first 20 loops are plain ones: the Mac's dives by
