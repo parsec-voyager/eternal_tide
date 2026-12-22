@@ -8,7 +8,10 @@ extends Node
 ## plain color, its levels, drawn after the solid things, not at all), the materials' own (fog.gdshaderinc's
 ## er_material_fog(), the headset's and the screen's alike). Where the screen's fog has left only the sky (within
 ## SKY_MATCH of it), the headset's should too: a pixel there more than SHOWS off the sky
-## is a thing showing through the fog (a silhouette against the sun's glow, then gone at the clip end). Prints each
+## is a thing showing through the fog (a silhouette against the sun's glow, then gone at the clip end). But for the map's
+## outline (outline()): a floor level's edge may cover a pixel its surface's just misses, so the screen's picture has the
+## bare sky there however thin the fog, and the level, in the same fog as the surface beside it, was counted as showing
+## through (darb_torus_smooth_frames: the same 4 pixels in 7 views, 207 off the sky at the map's own fog). Prints each
 ## view's count of those and how far off the worst is, saves the pictures (--out=<folder>: each view's sky, screen and
 ## headset, and the headset's with those pixels red), then PASS or FAIL and quits.
 
@@ -20,8 +23,9 @@ const FRAMES := 20
 ## Within this of the sky (8-bit, any channel): the sky; more than SHOWS off it: something showing
 const SKY_MATCH := 1
 const SHOWS := 3
-## Pixels allowed showing through, a share of each picture (stray edge pixels)
-const ALLOWED := 1e-4
+## Pixels allowed showing through, a share of each picture: a stray few (1e-4 till the outline's were told apart, and
+## 0 counted since on six maps)
+const ALLOWED := 1e-5
 ## The share of the picture the last view's fog (the deepest) must leave as the sky in the screen's picture
 const HIDES := 0.98
 ## The views: the fog's distance times this, the sun turned this many degrees from the things' middle (about the view's
@@ -52,6 +56,23 @@ func picture() -> Image:
 	var image := get_viewport().get_texture().get_image()
 	image.convert(Image.FORMAT_RGB8)
 	return image
+
+
+## How far pixel i (its first byte) of one picture is off the other's (the most of its channels)
+func apart(one: PackedByteArray, other: PackedByteArray, i: int) -> int:
+	return maxi(absi(one[i] - other[i]), maxi(absi(one[i + 1] - other[i + 1]), absi(one[i + 2] - other[i + 2])))
+
+
+## Whether pixel i, off the sky by `off` in the headset's picture, is the map's outline: beside one the screen's fog
+## leaves at least as far off it (less SHOWS), so no more of it shows than the fog leaves of the map there
+func outline(sky: PackedByteArray, screen: PackedByteArray, width: int, i: int, off: int) -> bool:
+	var x := (i / 3) % width
+	var y := (i / 3) / width
+	for beside_y in range(maxi(y - 1, 0), mini(y + 2, sky.size() / 3 / width)):
+		for beside_x in range(maxi(x - 1, 0), mini(x + 2, width)):
+			if apart(screen, sky, 3 * (beside_y * width + beside_x)) + SHOWS >= off:
+				return true
+	return false
 
 
 ## The three pictures: the sky alone, the screen's fog, the headset's
@@ -143,24 +164,24 @@ func run() -> void:
 		var h := headset.get_data()
 		var hidden := 0
 		var showing := 0
+		var edges := 0
 		var off := 0
 		var mean := 0.0
 		for i in range(0, a.size(), 3):
-			var screen_off := 0
-			var headset_off := 0
 			for c in range(3):
-				screen_off = maxi(screen_off, absi(s[i + c] - a[i + c]))
-				headset_off = maxi(headset_off, absi(h[i + c] - a[i + c]))
 				mean += absi(s[i + c] - h[i + c])
-			if screen_off <= SKY_MATCH:
+			if apart(s, a, i) <= SKY_MATCH:
 				hidden += 1
-				if headset_off > SHOWS:
+				var headset_off := apart(h, a, i)
+				if headset_off > SHOWS and outline(a, s, width, i, headset_off):
+					edges += 1
+				elif headset_off > SHOWS:
 					showing += 1
 					off = maxi(off, headset_off)
 					marked.set_pixel((i / 3) % width, (i / 3) / width, Color.RED)
 		mean /= a.size()
 		var sun := "the map's sun" if is_nan(turn) else "the sun %+.0f deg from the things' middle" % turn
-		print("view %d (fog x%s, %s): %d of the %d pixels the screen's fog leaves as the sky show in the headset's (worst %d off); screen vs headset %.2f a channel on average" % [k, fog_scale, sun, showing, hidden, off, mean])
+		print("view %d (fog x%s, %s): %d of the %d pixels the screen's fog leaves as the sky show in the headset's (worst %d off), %d more the map's outline; screen vs headset %.2f a channel on average" % [k, fog_scale, sun, showing, hidden, off, edges, mean])
 		total += showing
 		last_hidden = hidden
 		worst = maxi(worst, off)
