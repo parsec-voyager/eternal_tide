@@ -248,3 +248,6 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   pushed commit, for every agent (`tools/git-hooks/test.sh` after editing it).
 - 12-21 a new features vector with Split Axes passed the Rust replay and failed CI's Python one on three platforms
   (test_engine.py builds its own settings and left them out) -> `tools/python_tests.sh`, CI's Python tests on the Mac.
+- 12-22 `fog_match.gd` counted a floor level's edge just past its surface's outline as showing through the fog (the
+  smooth Darb torus: 28 pixels in 8 views, all fogged right), and allowed 207 pixels a view for it -> held against the
+  surface's pixel beside it, a tenth allowed; a floor drawn without its fog still fails it.

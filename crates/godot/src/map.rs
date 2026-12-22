@@ -652,7 +652,19 @@ impl Map {
         }
     }
 
-    /// A map from its file (the add-on's tools/export_map.py), read through Godot's files (read_file(): inside the
+    /// A smooth map's float trees given whole, before anything asks the chart a question, as the add-on's chart has them
+    /// once made (it samples its faces): asked for as the tick and the builds walk them, the first tick's point below
+    /// took a second giving them (the smooth Darb-i Imam torus's 1,976 roots and their shapes) and each build started
+    /// over at every one (a level's build on a cold chart: 7,000 times, half a minute). Off the frame's thread
+    /// (ErSurfaceMap::ready()): given in load(), they stopped the app 2.5 s in the headset on that map. A question
+    /// asked meanwhile waits for all of it (the supplier is this one's).
+    pub fn give_floats(&self) -> Result<(), String> {
+        let Some(smooth) = self.smooth.as_ref() else { return Ok(()) };
+        let mut supplier = smooth.supplier.lock().unwrap_or_else(|e| e.into_inner());
+        supplier.give_floats(&smooth.chart).map_err(|e| format!("the smooth chart's trees: {e:?}"))
+    }
+
+    /// A map from its file, a smooth one's trees still to be given (give_floats()): the file (the add-on's tools/export_map.py), read through Godot's files (read_file(): inside the
     /// APK on the Quest, where res:// isn't a folder)
     pub fn load(path: &str) -> Result<Map, String> {
         let text = String::from_utf8(crate::read_file(path)?).map_err(|e| format!("{path}: {e}"))?;
@@ -680,16 +692,11 @@ impl Map {
         let smooth = match m.get("chart").and_then(|c| c.as_str()).unwrap_or("bilinear") {
             "bilinear" => None,
             _ => {
-                let mut supplier = Supplier::new(positions.clone(), corners.clone())?;
+                let supplier = Supplier::new(positions.clone(), corners.clone())?;
                 let mut chart = supplier.chart().map_err(|e| format!("the smooth chart: {e:?}"))?;
                 // (this host isn't held to the add-on's Python question by question: its nearest points near an extraordinary
                 // vertex are searched the robust way)
                 chart.vertex_fix = true;
-                // Its float trees given whole here, with the map, as the add-on's chart has them once made (it samples
-                // its faces): asked for as the tick and the builds walk them, the first tick's point below took a
-                // second giving them (the smooth Darb-i Imam torus's 1,976 roots and their shapes) and each build
-                // started over at every one (a level's build on a cold chart: 7,000 times, half a minute)
-                supplier.give_floats(&chart).map_err(|e| format!("the smooth chart's trees: {e:?}"))?;
                 Some(SmoothChart { chart, supplier: Mutex::new(supplier) })
             }
         };
