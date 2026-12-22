@@ -215,8 +215,11 @@ impl View {
             let step = Step::new(float(&z));
             let r = step.radius();
             let longest = scale.times(stretches(&turn).0).float();
-            // Straight from here for a ball: its offsets small next to the orbit's distance from the pole
-            let last = r > BAILOUT || longest > STRETCHED;
+            // Straight from here for a ball: its offsets small next to the orbit's distance from the pole. (Inside the bulb
+            // the orbit may settle and never stretch: given up after twice the steps that a place of so many bits by its
+            // surface could need.)
+            let inside = skipped + orbit.len() > 2 * place.bits as usize;
+            let last = r > BAILOUT || longest > STRETCHED || inside;
             while let Some(&radius) = radii.get(shells.len()) {
                 if !last && longest * radius <= STRAIGHT * step.rho.min(r) {
                     break;

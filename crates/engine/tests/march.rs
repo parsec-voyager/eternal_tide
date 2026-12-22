@@ -284,6 +284,17 @@ fn the_bulb_keeps_its_digits_however_deep() {
 }
 
 #[test]
+fn deep_inside_the_bulb_is_told_as_inside() {
+    // (a drone that has let go of it may fly in at any size: the camera's orbit settles there, and stretches nothing)
+    for unit in [1.0e-3, 1.0e-12, 1.0e-40, 1.0e-200] {
+        let place = Place::new(["0.4", "0.3", "0.2"], unit).unwrap();
+        let view = View::new(Kind::Bulb, &place, [0.0; 3], 1.0, REACH);
+        assert_eq!(view.step([0.0; 3], 1e-4), 0.0);
+        assert!(view.measure([1.0, 2.0, 3.0], 1e-4).is_none());
+    }
+}
+
+#[test]
 fn nothing_is_nearer_than_a_step() {
     let mut random = Random(77);
     for (kind, depths) in [(Kind::Folds, [0.5, 5.0, 30.0]), (Kind::Bulb, [0.5, 4.0, 9.0])] {
