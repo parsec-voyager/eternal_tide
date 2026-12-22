@@ -62,6 +62,7 @@ use crate::drone::GodotDrone;
 use crate::drone::{self, DRONE_HEIGHT, Drone, godot_axes, map_axes, overrides};
 use crate::low_pass::{self, AutoResolution, Lens};
 use crate::map::{Live, Selection, configs, field, floats, ray_meets};
+use crate::util::Uniforms;
 use dashu::integer::IBig;
 use eternal_return_core::features::{Surroundings, Target};
 use eternal_return_engine::chart::V3;
@@ -684,7 +685,7 @@ pub struct ErMandelbrot {
     /// A test's --over=<re>,<im>: the drone is held over that c (moved across the floor onto it every frame)
     over: Option<Fixed>,
     floor: Option<Gd<MeshInstance3D>>,
-    material: Option<Gd<ShaderMaterial>>,
+    material: Option<Uniforms>,
     /// The palette and the way filaments are told (the map's "palette" and "smooth_filaments"), the shader drawn with
     /// now, and each one made so far
     look: Look,
@@ -1050,7 +1051,7 @@ impl ErMandelbrot {
         // The pass's camera follows the view's once every node has moved it, right before the frame is drawn
         let follow = self.base().callable("sync_low");
         RenderingServer::singleton().connect("frame_pre_draw", &follow);
-        (self.floor, self.material) = (Some(floor), Some(material));
+        (self.floor, self.material) = (Some(floor), Some(Uniforms::new(material)));
         (self.low, self.low_camera, self.low_floor, self.composite) =
             (Some(low), Some(eye), Some(low_floor), Some(composite));
         self.show_look();
@@ -1223,7 +1224,7 @@ impl ErMandelbrot {
                 shader
             }
         };
-        if let Some(material) = self.material.as_mut() {
+        if let Some(Uniforms { material, .. }) = self.material.as_mut() {
             material.set_shader(&shader);
             let c = self.fog_color;
             material
@@ -1274,7 +1275,7 @@ impl ErMandelbrot {
         let units_scaled = ldexp(mapping.mantissa * height, mapping.exponent - exponent);
         let here = mapping.c_at([pose.position[0], pose.position[1]]);
         let from_reference = here.minus_scaled(&drawn.c, exponent);
-        let mut set = |name: &str, value: Variant| material.set_shader_parameter(name, &value);
+        let mut set = |name: &'static str, value: Variant| material.set(name, value);
         set("camera_from_reference", Vector2::new(from_reference[0] as f32, from_reference[1] as f32).to_variant());
         set("units_per_height", (units_scaled as f32).to_variant());
         set("scale_exponent", (exponent.clamp(-(1 << 30), 1 << 30) as i32).to_variant());
@@ -1316,7 +1317,7 @@ impl ErMandelbrot {
         };
         let on = self.pass.is_some();
         if on != self.low_on {
-            floor.set_material_override(if on { composite } else { material });
+            floor.set_material_override(if on { composite } else { &material.material });
             low.set_update_mode(if on { UpdateMode::ALWAYS } else { UpdateMode::DISABLED });
             self.low_on = on;
         }

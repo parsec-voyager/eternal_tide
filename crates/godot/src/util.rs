@@ -5,7 +5,7 @@
 
 use super::*;
 
-/// A map's color (linear, as all of them are: the levels' vertex colors, the patches' tables) for a vec4 uniform: as a
+/// A map's color (linear, as all of them are: the levels' tables) for a vec4 uniform: as a
 /// Vector4, which Godot passes as it is. A Color set on a vec4 uniform it takes as sRGB and makes linear, source_color
 /// or not (a probe, 13 December 2026: (0.5, 0.25, 0.05) set so drawn as 0.5, as a vertex color or a Vector4 as 0.74),
 /// so the map's own surface tinted with a giant level's color (its bar holding the drone) was darker than the level
@@ -14,6 +14,29 @@ use super::*;
 /// (211, 122, 21).
 pub(crate) fn linear_uniform(color: [f32; 4]) -> Variant {
     Vector4::new(color[0], color[1], color[2], color[3]).to_variant()
+}
+
+/// A material and its uniforms as they were last set through here: one set again to what it already is isn't sent.
+/// Godot doesn't look: every set goes to the renderer, which writes all the material's numbers out again before the next
+/// frame, and for a texture, the same one too, makes its bindings again.
+pub(crate) struct Uniforms {
+    pub material: Gd<ShaderMaterial>,
+    set: Vec<(&'static str, Variant)>,
+}
+
+impl Uniforms {
+    pub fn new(material: Gd<ShaderMaterial>) -> Uniforms {
+        Uniforms { material, set: Vec::new() }
+    }
+
+    pub fn set(&mut self, name: &'static str, value: Variant) {
+        match self.set.iter_mut().find(|(known, _)| *known == name) {
+            Some((_, was)) if *was == value => return,
+            Some((_, was)) => *was = value.clone(),
+            None => self.set.push((name, value.clone())),
+        }
+        self.material.set_shader_parameter(name, &value);
+    }
 }
 
 /// A floor level's shader code as its level is drawn: ordered by the stencil, not by depth. The levels are drawn
