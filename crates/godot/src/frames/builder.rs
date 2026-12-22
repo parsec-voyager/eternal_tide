@@ -40,6 +40,10 @@ pub(super) struct LevelJob {
     pub(super) text: String,
     pub(super) level: i64,
     pub(super) radius: f64,
+    /// A cells map's: the cells its last build's reach was counted in, and the size it's wanted at (frames::eased(),
+    /// both in the level's own units)
+    pub(super) last: Option<f64>,
+    pub(super) wanted: f64,
     pub(super) choice: Choice,
 }
 
@@ -51,6 +55,8 @@ pub(super) struct Made {
     pub(super) key: Option<Vec<String>>,
     /// The foot a substitution map's level was built round (map units: the lead's point below, where there was one)
     pub(super) foot: Option<V3>,
+    /// The cells a cells map's level's reach was counted in (LevelJob::last for its next build)
+    pub(super) eased: Option<f64>,
 }
 
 impl LevelJob {
@@ -63,7 +69,7 @@ impl LevelJob {
             On::Sphere { frames, rho, q, h } => {
                 let (world, placer) = worlds.get(&self.text, *rho, *h)?;
                 let (pieces, center) = world.build(placer, frames, *q, self.level, self.radius)?;
-                return Ok(Made { pieces, corner: None, key: Some(key_text(&center)), foot: None });
+                return Ok(Made { pieces, corner: None, key: Some(key_text(&center)), foot: None, eased: None });
             }
             On::Surface { map, world, round, lead } => (map, world, round, lead),
         };
@@ -98,7 +104,13 @@ impl LevelJob {
                         now,
                     )
                 })
-                .map(|built| Made { pieces: built.pieces, corner: Some(built.corner), key: None, foot: Some(*foot) })
+                .map(|built| Made {
+                    pieces: built.pieces,
+                    corner: Some(built.corner),
+                    key: None,
+                    foot: Some(*foot),
+                    eased: None,
+                })
                 .map_err(|e| match e {
                     Stop::Bad(why) => why,
                     other => format!("{other:?}"),
@@ -116,6 +128,18 @@ impl LevelJob {
                         .map_err(|e| format!("level {}'s whole lattice: {e:?}", self.level))?;
                     wholes.insert(self.level, whole);
                 }
+                // (the reach eased from the last build's: short of what's asked, the pieces say so, and the level's due
+                // again at once, a step nearer)
+                let (mut radius, mut eased) = (self.radius, None);
+                if radius.is_finite() {
+                    let key = map.mesh.key(center.0, &center.1, &center.2, &center.3);
+                    let own = map.asked(|| map.mesh.cell_at(&chart, &center.3, &key)).map_err(|e| format!("{e:?}"))?;
+                    let cell = eternal_return_engine::frames::eased(self.last, self.wanted, own);
+                    if cell != own {
+                        radius *= cell / own;
+                    }
+                    eased = Some(cell);
+                }
                 map.asked(|| {
                     mesh_pieces::build(
                         &map.mesh,
@@ -125,14 +149,14 @@ impl LevelJob {
                         map.k,
                         self.level,
                         center,
-                        self.radius,
+                        radius,
                         &frames.solids,
                         frames.posts,
                         frames.beams,
                         wholes.get(&self.level),
                     )
                 })
-                .map(|pieces| Made { pieces, corner: None, key: None, foot: None })
+                .map(|pieces| Made { pieces, corner: None, key: None, foot: None, eased })
                 .map_err(|e| format!("{e:?}"))
             }
         }

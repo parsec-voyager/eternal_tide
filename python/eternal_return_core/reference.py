@@ -48,12 +48,23 @@ class DroneState:
 
 @dataclass(frozen=True)
 class Commands:
-    """One tick's physics input: thrust in newtons along local +Z and rotation rates in rad/s about local X, Y, Z."""
+    """One tick's physics input: thrust in newtons along local +Z and rotation rates in rad/s about local X, Y, Z.
+
+    ``thrust_direction`` (in local axes, any length but zero) points the thrust elsewhere; None is local +Z.
+    """
 
     thrust: float = 0.0
     pitch_rate: float = 0.0
     roll_rate: float = 0.0
     yaw_rate: float = 0.0
+    thrust_direction: tuple = None
+
+    def __post_init__(self):
+        if self.thrust_direction is not None:
+            object.__setattr__(self, "thrust_direction", _floats(self.thrust_direction, 3))
+            length = math.sqrt(sum(c * c for c in self.thrust_direction))
+            if not 0.0 < length < math.inf:
+                raise ValueError(f"thrust_direction must be 3 finite numbers, not all 0, got {self.thrust_direction}")
 
 
 @dataclass(frozen=True)
@@ -170,10 +181,11 @@ def step(state, commands, params, dt):
             if abs(n) > limit:
                 d[i] -= math.copysign(abs(n) - limit, n)
 
-    # 3. Thrust along local +Z, i.e. the third column of R.
+    # 3. Thrust along local +Z, or the way it's pointed.
     push = commands.thrust / params.mass * dt
+    x, y, z = _normalized(commands.thrust_direction or (0.0, 0.0, 1.0))
     for i in range(3):
-        v[i] += m[i][2] * push
+        v[i] += (m[i][0] * x + m[i][1] * y + m[i][2] * z) * push
 
     # 4. Drag. Implicit in u, so even a huge dt only shrinks the speed toward zero and never reverses v.
     u = math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2])

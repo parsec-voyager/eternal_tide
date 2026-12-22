@@ -27,9 +27,13 @@ The recordings ran in float32, so compare with tolerances:
   recorded ones are float32, up to 1e-7 off unit length, which `acos` alone reads as almost 1e-3 rad), then use
   `4 · atan2(|q1 − s·q2|, |q1 + s·q2|)` with `s = sign(q1 · q2)`, which stays accurate near zero where `acos` doesn't.
 
-Run two checks per file:
+Run three checks per file:
 1. **Rollout:** start from `initial`, step through all commands with your own states, compare every step.
 2. **One step:** for every i, step once from the *recorded* previous state, compare with `steps[i]`.
+
+3. **By a pointed thrust** (the paths only, from `initial`): a drone held turned some way of its own, no leveling and no
+   angle limit, with each step's thrust pointed (`thrust_direction`) where the recorded previous state's local +Z was,
+   turned into the held drone's axes. It takes the recorded path.
 
 Measured headroom (both implementations, 2026-11-20): the tightest check is the `negative_thrust` rollout position
 at about 25% of its tolerance; orientation stays within 5.6e-5 rad (11%). If a check fails by a lot, that's a real

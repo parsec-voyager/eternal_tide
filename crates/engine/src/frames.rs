@@ -22,6 +22,23 @@ pub struct Tunables {
     pub loops_stale: i64,
 }
 
+/// The most a level's reach changes from one build to the next by its cells' size ([`eased`]): a step this big changed
+/// under half a percent of the picture on the triangles monkey, all of it at once 1%
+pub const EASE: f64 = 1.2;
+
+/// The cells a level's reach is counted in, when those at the point it's built round are own: own, but no more than
+/// [`EASE`] times off the last build's (last); a level's first build no more than that over the size it was wanted at
+/// (wanted). A smooth map's cells change size from one point to the next by a corner of other than six triangles or
+/// four squares, and a level built again a few cells on reached 0.6 to 2.6 times as far at once.
+pub fn eased(last: Option<f64>, wanted: f64, own: f64) -> f64 {
+    let told = |x: &f64| x.is_finite() && *x > 0.0;
+    match last.filter(told) {
+        Some(last) => own.clamp(last / EASE, last * EASE),
+        None if told(&wanted) => own.min(wanted * EASE),
+        None => own,
+    }
+}
+
 /// The tick: the drone h high over q (map units), where it will be when a build asked for now is written (soon), its
 /// velocity and speed, how much it looks the way it flies (facing), the map's descent rate, the world's level n; the
 /// settings' "margin", "build" and "ahead" (cells), the first level, whether the view's reach is on; a build's wait

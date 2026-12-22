@@ -242,19 +242,6 @@ every fast dive passing, the pilots' flights none flagged; one long frame in eac
 and 84 ms, over 60) was the Mac warming through the battery's 90 minutes: 12 yoyos by turns on a cool Mac, 6d8f79e's
 build and this, all passing (the longest 19 to 42 ms either way).
 
-### [~] The Penrose sphere's wide bar drawn dark brown after a climb from deep
-
-A flight of 14 December (`20261214-105257_sphere_penrose_frames`, from about 210 s): one wide gold bar dark brown on
-one side of a hard edge and dull gold on the other, some 24 s, 24% of the picture. A near cut's normals were turned
-to 32-bit floats before they were made a unit long: a coarse level's tangents are billions of map units long deep
-down, and the normal's length squared is past a 32-bit float (no length, or infinite). Mended 22 December: over the
-larger side first, in 64 bits, as patches.rs does since 002c1cd (`unit_normal()`; its test fails before and passes
-after). Left: the flight's moments 8 and 9 drawn again on the Mac (the bug hunt's `truth.gd` with `--spectator
---states=<the flight's jsonl> --count=10 --parts=floor`, against `--built-floor`), which this checkout has no copy of.
-Origin: regression from 22f5dae (12 December, by the history: no older version was run), found by the bug hunt of 22
-December in that flight.
-Last checked: 2026-12-22, the branch's commit: the test alone; the picture not drawn again.
-
 ### [~] The substitution floor's changes in a slow dive
 
 The battery's slow floor dive (3 heights a second, the floor alone) on the substitution maps. Mended on 13 and 14
@@ -285,8 +272,8 @@ Left:
   loop 25, none at loops 26 and 27, its near cuts 90 triangles at loop 30), and where the drone stood in that bar
   the backdrop went from its gold to navy and back as the near cuts took over. A bar over 4 boxes wide is now cut
   down to the box by halves, its corners put back on the surface each time (`bars::cut_down`): the same dive's
-  level 2 holds 1,768 to 2,954 polygons through loops 25 to 30 and its bar holds the view at loop 30. Not yet dived
-  on the Mac under `--build-slow=4` (the count that says whether the 1 in 8 is gone), and not in the add-on's Python.
+  level 2 holds 1,768 to 2,954 polygons through loops 25 to 30 and its bar holds the view at loop 30. On the Mac
+  under `--build-slow=4` (30475ca): 0 of 16 dives over 1%, the most 0.8%. Not in the add-on's Python.
 - The headset's long frame where the Penrose monkey's dive first reaches 2^36 cells across a face: 83 ms at 16 heights
   a second and 48 at 32 in the headset's battery of 20 December (e8c615a; of the 83, the near cuts 14.8 ms and placing
   the supertiles 26.8); 88 ms on 15 December; 21 December (6d8f79e) the seconds through it at most 36 ms at 16 and 59
@@ -304,8 +291,9 @@ monkey 1 of 8 over 2%, the smooth Darb torus 0 of 8), present; the Mac battery's
 Gone, taken out: the Penrose monkey's flash at its 124th loop (0 in 52 dives since 15 December) and the two changes of
 31 and 32% (0 in 408 dives kept since 14 December; one of 43.6% on 19 December was `PIECE_SAG`'s, mended). The
 built-only change not flown again (the old floor, `--built-floor` alone). 2026-12-22, the coarse builds' cut to the
-box mended on a branch (above): bars.rs's test of a bar the surface bulges through fails before and passes after;
-the Mac's 8 dives to come.
+box mended (above, f8ad6eb): bars.rs's test of a bar the surface bulges through fails before and passes after; the
+Mac's 16 Penrose dives at 30475ca 0 over 1% (the most 0.8%), so the first of what's left above may be gone: to be
+deleted once the suite's dives agree.
 
 ### [~] A map's load stops the app before it's held
 
@@ -897,23 +885,13 @@ Tests and comments:
   one: the four scene maps' models and files name the same meshes, as the exporter writes them (18 December).
   Left as it is.
 
-### [ ] A fine frames level changing as its build lands
+### [ ] The point below by a corner of three faces past 230 halvings
 
-A fine level of frames seen changing as its build lands (10 December, `xr_loops`' still view: each frame drawn
-again from the frame before's camera, so only what the map changed shows): one pop in a 60 s dive on
-`monkey_triangles_smooth`, 1.1% of the picture, the finest lattice in view thinner after a build; none on
-`monkey_smooth` or the smooth Darb torus, and loops and recenters change under 0.5% of the picture. The lone jumps
-`xr_loops` counted before were the camera passing through a piece (the still view's change there: 0). Goes with
-section 2's plan (what's drawn at a level's rim).
-
-### [ ] The point below a camera far to the side of a many-faced vertex
-
-The point below a camera far to the side of a vertex of many faces, still inside its first cell, deep down: from
-2^150 cells a cell by face 594's vertex of the smooth Darb torus is 1e13 units, and a camera 1e9 units to the side
-of the vertex gets the vertex for its foot (the search's rungs from a vertex start a cell out; none inside one).
-Tested on 10 December: right to 1e6 units to the side at every depth to 2^300, and right at any depth to 2^100.
-Not reached by flying: a dive would have to be aimed at the vertex to one part in 2^129, or fly 3e8 heights
-sideways from it. Rungs inside a cell (3^-k) would mend it.
+By a corner of three faces a cell is far under a unit, and the foot a great many cells off it. Past 2.5e38 cells
+the eighth power of that is past a float's range (`patch.rs`'s `evaluate()`), the likely cause (worked out, not
+tried): the search ends short. The smooth Darb torus's face 26, random points a tenth of a unit to 1,000 from its corner: none of 500 wrong at 220
+halvings, 114 of 300 at 250, 224 of 300 at 300 (22 December 2026; before that day 85 of 150 at 220). A dive at 3
+heights a second gets there in 53 s, if it's held on the corner all the way.
 
 ### [ ] The drone drifts after a reset mid-flight with the add-on's "Fly by the Core"
 
@@ -1024,11 +1002,37 @@ described EarthQuest's (World Lens's) scheme, 28 November:
   is held, the direction switches to the second.
 - The thumbsticks keep their gimbal roles. Not said: how much each index trigger adds (the curve): try EarthQuest's
   own and ask when building it.
-- In the core: the physics thrusts along the drone's local +Z, so this needs an optional thrust direction in the
-  simulation frame (local +Z by default, so today's test vectors stay valid); the host turns the controller's
-  direction into that frame.
+- The flight's half is done (22 December): a thrust can be pointed (`Commands.thrust_direction`; a host gives it as
+  `thrust_x`, `thrust_y`, `thrust_z` beside `thrust`, in the drone camera's axes), and flights that don't point it are
+  the same to the bit, through the Python binding too. In the drone's own axes, not the simulation frame's as first
+  written here: the hand rides on the drone, so the way it points turns with the drone between two frames too.
+- Left: the controllers' half (`xr.gd`), then a flight in the headset.
 
 ## 4. The look
+
+### [ ] The finest frames let go by a smooth map's corner
+
+A cells map's levels are sized by the cells right under the drone, up to 5 times smaller by a corner of other than six
+triangles or four squares than those round it: the finest levels are let go there and come back late (0.6% of the
+picture as they go, frame 14 of a dive on `monkey_triangles_smooth`; they come back by steps since 22 December). Sized
+by the cells round the drone (63edc45) they stay, 0.3% at most, but the map's opening draws three times the pieces, 73
+frames a second on the Mac for 113, and looks clearly denser: the user's call, if ever wanted.
+Origin: the frames' lay-out's own (the add-on's), found by `xr_loops`, 10 December 2026.
+
+### [ ] `xr_loops` counts the light turning with the drone as a pop
+
+The Rendered look's light turns with the drone's camera (`er_look_view`), and `xr_loops`' still view keeps the
+camera's turn of the frame before but is drawn in the light of this one: on a frame where the autopilot's aim snaps
+to another surface point, it counts a pop where the map changed nothing (2.0 to 2.6% of the picture at a turn of 27
+to 28 degrees, `monkey_triangles_smooth` with `--look=20` and `--look=30`, 22 December). Such frames' lines say how far
+the camera turned; to do: not count them, or draw the still view in the light it had.
+Origin: in the test since the look's light came to frames, 10 December 2026; found picturing every frame of a dive.
+
+### [ ] `a_levels_bars_are_pythons_plain_and_coarse` fails in the cloud container
+
+Case 16 (`sphere_penrose_frames_deep`): a lift of -2.1925 against the recorded -2.1504 (22 December, every
+run, in unchanged code too; GitHub's own Linux run passes it). Not looked into: something of that machine's.
+Origin: unknown, found by the engine's tests run in the cloud.
 
 ### [ ] Outlines and Solid view's cavity against Blender's
 
