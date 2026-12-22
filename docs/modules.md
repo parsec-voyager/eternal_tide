@@ -92,6 +92,7 @@ Surface maps (`ErSurfaceMap`):
   sent to be drawn), `frames/solids.rs`, `frames/giants.rs`, `frames/sphere_worlds.rs`.
 - `mesh_data.rs`: meshes as Godot's renderer keeps them, made off the main thread and uploaded in chunks.
   `meshes.rs`: meshes made once and kept by key. `warmer.rs`: a smooth chart asked ahead of the drone.
+- `pace.rs`: a dive's pace held to what the frames can take (Ease Fast Dives).
 - `low_pass.rs`: a floor drawn through a lower-resolution pass (auto resolution).
 
 Other map kinds: `sphere.rs` (`ErSphere`; `sphere/globe.rs`, `sphere/passes.rs`), `planet.rs` (a sphere map's planet

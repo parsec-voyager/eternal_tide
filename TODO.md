@@ -1068,6 +1068,14 @@ further down (the Penrose plane 1,400 loops down: 15 to 20 loops a second of the
   depth as it did (0.5 to 1.2 MB a loop), a dive now reaching in 30 s what took minutes. A walk from the top some
   1,050 loops down a smooth map (a jump there, a climb's first build) would pass `CELLS_MOST` by the count above and
   stop splitting, as before: not flown.
+- 22 December: held no more, a full dive goes two to three times as fast as main's, and in the headset the two Penrose
+  maps draw it at 38 to 53 frames a second (54 to 65 on main, whose dive stands still 44 to 66% of the time on the
+  curved maps). At one pace the frames are as many as main's: the tick costs by the levels passed. So the dive eases
+  off (`pace.rs`, the panel's Ease Fast Dives, on in the headset, off on the screen; `--pace=<ms>` for a test): the
+  levels passed a second follow the tick's time, averaged, held to 5 ms. In the cloud with frames made as long as the
+  headset's: 57 frames a second on both for 45 and 49, 27 levels a second for 36 on the Penrose monkey and 26 for 47
+  on the flat map, no stand; the triangles monkey, the knot and the smooth Darb torus as fast as without; a dive at 8
+  heights a second untouched. Left: the headset's flight, 55 frames a second or more wanted on both.
 Origin: found by the timed dives on a Linux machine, 22 December (as old as the surface's cells; the headset's 16
 and 32 heights a second dives both ended 401 to 406 loops down).
 Last checked: 2026-12-22, c8fc8fa with this change: the dives above: present without it, gone with it down to some
