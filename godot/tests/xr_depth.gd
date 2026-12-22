@@ -4,7 +4,9 @@ extends Node
 ## meters, the far plane at FAR) and GAPS apart (a share of their distance), drawn offscreen on the device's own GPU
 ## with the near plane at each of NEARS; each pair's pixels read back. Blue showing through: the depth buffer can't
 ## tell them apart there (surfaces that near each other flicker in flight). Prints, for each near plane and distance,
-## the smallest gap it tells apart, then XR DEPTH DONE.
+## the smallest gap it tells apart (the front quad's red all over the middle, no blue: a picture with neither tells
+## nothing apart), then XR DEPTH DONE, or XR DEPTH FAIL if a near plane's picture has no pair told apart at any
+## distance (nothing drawn).
 
 const NEARS := [0.5, 0.1]
 const FAR := 50000.0
@@ -73,26 +75,31 @@ func run() -> void:
 				var at: Vector3 = ahead * d * (1.0 + (float(GAPS[j]) if k == 1 else 0.0))
 				quad.transform = Transform3D(Basis.looking_at(ahead, Vector3.UP), at)
 			cells.append([i, j, ahead * d])
+	var blank := []
 	for near in NEARS:
 		camera.near = near
 		await wait(0.5)
 		var image := view.get_texture().get_image()
 		image.convert(Image.FORMAT_RGB8)
 		var smallest := []
+		var any := false
 		for i in range(DISTANCES.size()):
 			var told := INF
 			for cell in cells:
 				if cell[0] != i:
 					continue
 				var middle := camera.unproject_position(cell[2])
-				var blue_px := 0
+				var red_px := 0
 				for dy in range(-4, 5):
 					for dx in range(-4, 5):
 						var c := image.get_pixel(int(middle.x) + dx, int(middle.y) + dy)
-						if c.b8 > c.r8:
-							blue_px += 1
-				if blue_px == 0:
+						if c.r8 > 128 and c.b8 < 128:
+							red_px += 1
+				if red_px == 81:
 					told = minf(told, GAPS[cell[1]])
+			any = any or told < INF
 			smallest.append("%s m: %s" % [str(DISTANCES[i]), ("%.4f%%" % (told * 100.0)) if told < INF else "none of the gaps"])
 		print("XR DEPTH near %s: smallest gap told apart at %s" % [near, ", ".join(smallest)])
-	print("XR DEPTH DONE")
+		if not any:
+			blank.append(str(near))
+	print("XR DEPTH DONE" if blank.is_empty() else "XR DEPTH FAIL: no pair told apart anywhere with the near plane at %s: nothing drawn" % " and ".join(blank))
