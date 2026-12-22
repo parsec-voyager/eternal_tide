@@ -147,6 +147,10 @@ memory (`process_mb`), triangles and draw calls, and the map's stats line.
   before and after for each frame the picture changes (its two pictures saved), till nothing has changed for
   `--settle` s. The same moment started at (`--replay-from` the same) is its builds made fresh, to hold against. A
   jump of a slow dive without the dive's luck; written in the cloud (software drawing), not run on the Mac yet.
+  `--then=<s>` (with `--replay-from` and `--replay-hold` the same earlier moment, and `--build-slow=32` so the
+  builds land one at a time): the floor built fresh at the first moment, then moved in one step to the second and
+  held, so each level's swap is the same pair of builds every run. `--rank=<n>` draws one level alone, `--no-body`
+  without the map's own surface.
 - A replay's own fps in the headset is lower than the pilot's: frame rates come from the pilot's log; replays are
   for behavior and for the Mac's view of the same flight.
 - The frames' builder logs `SLOW BUILD` for a build over 0.3 s: look for it in a replay's log.

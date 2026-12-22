@@ -10,6 +10,10 @@ extends Node
 ## (settled.png: what the place looks like with its builds in) and HOLD DONE. --only=floor|frames as replay_shots.gd.
 ## Flown there from before (--replay-from under --replay-hold) the builds the flight left are swapped under the still
 ## view; started there (--replay-from the same) the place is built fresh, the picture to hold the others against.
+## --then=<s>: once the held moment's builds are in, the replay is moved to that second moment in one step and held
+## there: its swaps are then of the first moment's builds, fresh, for the second's, the same pairs every run, whatever
+## the frames' timing (flown there, which builds are stale at a moment is the timing's); with --build-slow high enough
+## they land one at a time after the second moment's first picture.
 ## --rank=<n>: only the floor's part drawn n-th (its material's render_priority: 0 the finest level, the HOLD RANKS
 ## line lists them; the coarsest levels, the builds, come last), so one level's old build is seen against its new one
 ## with nothing over it; --no-body with it: without the map's own surface, which hides what lies under it.
@@ -21,6 +25,9 @@ var folder := ""
 var settle := 4.0
 var over := 0.002
 var only := ""
+## --then=<s>: the second moment (see the header), 0 for none; whether the replay is there
+var then := 0.0
+var moved := false
 ## --rank and --no-body (see the header), and the ranks met
 var rank := -1000
 var no_body := false
@@ -67,6 +74,8 @@ func _ready() -> void:
 			over = float(argument.trim_prefix("--over="))
 		elif argument.begins_with("--only="):
 			only = argument.trim_prefix("--only=")
+		elif argument.begins_with("--then="):
+			then = float(argument.trim_prefix("--then="))
 		elif argument.begins_with("--rank="):
 			rank = int(argument.trim_prefix("--rank="))
 		elif argument == "--no-body":
@@ -151,6 +160,30 @@ func _process(delta: float) -> void:
 			image.save_png(folder.path_join("start.png"))
 	last = image
 	last_levels = now
+	# (not settled while a build is waiting or under way: slowed builders take longer than --settle between landings)
+	var working := RegEx.create_from_string("builds waiting (\\d+) under way (\\d+)").search(String(main.map.stats()))
+	if working != null and (int(working.get_string(1)) > 0 or int(working.get_string(2)) > 0):
+		quiet = 0.0
+	if quiet >= settle and then > 0.0 and not moved:
+		# (--then: the first moment's builds are in; on to the second in one step, and the same from its first picture)
+		print("HOLD FIRST DONE at %.2f s: %d swaps, the most %.4f of the picture: %s" % [camera.replayed, swaps, most, now])
+		moved = true
+		camera.replay_hold = then
+		camera.replayed = then
+		while camera.replay_at > 0 and camera.replay_times[camera.replay_at] > then:
+			camera.replay_at -= 1
+		first = null
+		last = null
+		pending = null
+		swaps = 0
+		most = 0.0
+		flashes = 0
+		quiet = 0.0
+		held_for = 0.0
+		for i in 8:
+			await get_tree().process_frame
+		busy = false
+		return
 	if quiet >= settle:
 		if folder != "":
 			image.save_png(folder.path_join("settled.png"))

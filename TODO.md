@@ -153,6 +153,17 @@ Next:
     a level's near pieces to follow the drone without the whole level made again (a cut near the foot over a build
     was the same jump, 21 December, above), or for a sagging piece to stay seen. A fix makes two builds of a level
     draw the same picture at any distance; a fade over the swap only if nothing else does.
+  - Counted the same every run (`hold_swaps.gd --then=<s>`: the floor built fresh at one moment, the replay moved to
+    a lower one in one step, each level's swap there; three runs within 0.3% of the pixels of each other). Fresh at
+    loop 1, held at loop 10: the picture changes 4.4% in all, level 3's swap 4.6 to 4.9%, level 0 or 1's 2.8%, levels
+    4 to 6 some 1.2% each, level 2's 0.3%; of the whole, bars gone dark (the outlines come) 2.0%, bars come 1.1%, bars
+    of another color 1.25%, three quarters of it at the picture's far side. Fresh at loop 8, held at loop 10: 0.75%,
+    one swap. Fresh at loop 10, held at loop 15: nothing swapped, 0.06%. So the jumps are the dive's first builds,
+    made at its top and kept 8 to 10 loops: no bar of theirs was cut into pieces up there, so they aren't due again
+    by the drone's height, only once it's within their outline reach (with every build outlined from the start,
+    scratch, none was made again at loop 10), and what lands then brings the outlines and nine loops' finer pieces in
+    one frame. Next: those first builds made again on the way down as the others are, and the outlines led, each
+    held against these three pairs and the floor's triangles.
   - Tried and dropped, 22 December: a level's builds made to last a dive (cut for a drone 64, then 1024 times lower,
     over where the foot will be, and kept that much longer; `claude/project-thread-gfkxdy`, 95a0dd6 and 667cbe8,
     reverted there). The first held only coarse builds, and a dive's first 20 loops are plain ones: the Mac's dives by
