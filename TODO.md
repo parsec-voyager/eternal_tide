@@ -998,9 +998,11 @@ described EarthQuest's (World Lens's) scheme, 28 November:
   is held, the direction switches to the second.
 - The thumbsticks keep their gimbal roles. Not said: how much each index trigger adds (the curve): try EarthQuest's
   own and ask when building it.
-- In the core: the physics thrusts along the drone's local +Z, so this needs an optional thrust direction in the
-  simulation frame (local +Z by default, so today's test vectors stay valid); the host turns the controller's
-  direction into that frame.
+- The flight's half is done (22 December): a thrust can be pointed (`Commands.thrust_direction`; a host gives it as
+  `thrust_x`, `thrust_y`, `thrust_z` beside `thrust`, in the drone camera's axes), and flights that don't point it are
+  the same to the bit, through the Python binding too. In the drone's own axes, not the simulation frame's as first
+  written here: the hand rides on the drone, so the way it points turns with the drone between two frames too.
+- Left: the controllers' half (`xr.gd`), then a flight in the headset.
 
 ## 4. The look
 

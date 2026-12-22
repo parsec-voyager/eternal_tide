@@ -189,6 +189,48 @@ class PhysicsVectors(unittest.TestCase):
         self.check("one_step", one_step=True)
 
 
+class PointedThrust(unittest.TestCase):
+    """Commands' thrust_direction: the thrust pointed in the drone's local axes."""
+
+    def test_recorded_paths(self):
+        """A drone that never turns, its thrust pointed where the recorded drone's up was, takes the recorded path."""
+        held = (0.5, -0.5, 0.1, 0.7)
+        unheld = (held[0], -held[1], -held[2], -held[3])
+        for path in physics_files():
+            with self.subTest(file=path.name):
+                data = json.loads(path.read_text())
+                # (leveling and the angle limit turn a drone, which this one never does)
+                params = to_params(data["params"] | {"auto_level_strength": 0.0, "angle_limit": None})
+                before = data["initial"]
+                state = zgc.DroneState(tuple(before["position"]), tuple(before["velocity"]), held)
+                for i, rec in enumerate(data["steps"]):
+                    up = rotate(unheld, rotate(before["orientation"], (0.0, 0.0, 1.0)))
+                    cmd = zgc.Commands(thrust=float(rec["commands"]["thrust"]), thrust_direction=up)
+                    state = zgc.step(state, cmd, params, data["dt"])
+                    errors = state_errors(state, rec)
+                    self.assertLess(max(errors["position"][1], errors["velocity"][1]), 1.0, f"step {i}")
+                    before = rec
+                self.assertLess(quat_angle_precise(state.orientation, held), 1e-12)
+
+    def test_along_its_own_up(self):
+        """Pointed along local +Z, by however long a way, it's the flight with none given, to the bit."""
+        rng = random.Random(6)
+        params = zgc.DroneParams(auto_level_strength=0.3, angle_limit=1.0)
+        for _ in range(200):
+            state = zgc.DroneState(random_vec(rng, 40), random_vec(rng, 30), random_unit_quat(rng))
+            given = (rng.uniform(-30, 30), *random_vec(rng, 10))
+            own = zgc.step(state, zgc.Commands(*given), params, 1 / 60)
+            for length in (1.0, 0.3, 700.0):
+                self.assertEqual(zgc.step(state, zgc.Commands(*given, (0.0, 0.0, length)), params, 1 / 60), own)
+
+    def test_what_it_takes(self):
+        self.assertIsNone(zgc.Commands(1.0, 2.0, 3.0, 4.0).thrust_direction)
+        self.assertEqual(zgc.Commands(thrust_direction=[0, -2, 0]).thrust_direction, (0.0, -2.0, 0.0))
+        for nowhere in ((0.0, 0.0, 0.0), (math.nan, 0.0, 1.0), (math.inf, 0.0, 1.0), (1.0, 0.0)):
+            with self.subTest(way=nowhere), self.assertRaises((ValueError, TypeError)):
+                zgc.Commands(thrust_direction=nowhere)
+
+
 class RatesVectors(unittest.TestCase):
     """vectors/rates/rates.json: each sample puts one raw position on all four sticks."""
 
