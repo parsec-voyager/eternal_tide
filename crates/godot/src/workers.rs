@@ -71,10 +71,23 @@ pub fn slowed<T>(work: impl FnOnce() -> T) -> T {
 const HELD: f64 = 1024.0;
 static HELD_BY: std::sync::OnceLock<f64> = std::sync::OnceLock::new();
 
-/// The run's --build-held=<n>, kept (the frame's thread reads the arguments: Godot's)
+/// How many times the map's bar_flatness a held build's bars may stray from the surface: --build-fit=<k> among the
+/// run's arguments, a trial (1, as the map says, without it: a looser fit changes the look, which is the user's to
+/// judge from pictures). A build of today's is as flat as the map says when it's cut and 3 times that under the
+/// drone by the time it's due again; a held one is as flat as the map says all the way down, which is where its bars
+/// come from. At 3, in the cloud (the triangles monkey's slow dive, the builders 4 times slow, no picture drawn): the
+/// four levels from 20 units up 118,000 bars for 170,000 (today's builds 40,000), the bars drawn from builds through
+/// the dive 320,000 to 360,000 on average and 470,000 at most, where today's builds are 370,000 and 730,000, and no
+/// more builds late (0 to 1% of levels more than 2 loops past theirs).
+const FIT: f64 = 1.0;
+static FIT_BY: std::sync::OnceLock<f64> = std::sync::OnceLock::new();
+
+/// The run's --build-held=<n> and --build-fit=<k>, kept (the frame's thread reads the arguments: Godot's)
 pub fn held_from(args: &[String]) {
-    let asked = args.iter().find_map(|a| a.strip_prefix("--build-held=")?.parse().ok());
-    let _ = HELD_BY.set(asked.filter(|n: &f64| n.is_finite() && *n >= 1.0).unwrap_or(HELD));
+    let asked = |name: &str| args.iter().find_map(|a| a.strip_prefix(name)?.parse().ok());
+    let least_one = |n: &f64| n.is_finite() && *n >= 1.0;
+    let _ = HELD_BY.set(asked("--build-held=").filter(least_one).unwrap_or(HELD));
+    let _ = FIT_BY.set(asked("--build-fit=").filter(least_one).unwrap_or(FIT));
 }
 
 /// How many times lower a level's build is cut for (HELD, or the run's --build-held)
@@ -194,6 +207,17 @@ fn run(map: &Map, kept: &Levels, clock: Instant, job: &Job) -> Result<(Floor, Bu
         radii: &map.radii,
     };
     let chart = map.chart();
+    // (a held build's bars let stray --build-fit times as far)
+    let fit = FIT_BY.get().copied().unwrap_or(FIT);
+    let loose;
+    let constants = if job.ask.held > 1.0 && fit > 1.0 {
+        let mut measures = map.constants.measures;
+        measures[0] *= fit;
+        loose = eternal_return_engine::cell_floor::BuildConstants { measures, ..map.constants.clone() };
+        &loose
+    } else {
+        &map.constants
+    };
     let at = BuildMap {
         mesh: &map.mesh,
         chart: &chart,
@@ -204,7 +228,7 @@ fn run(map: &Map, kept: &Levels, clock: Instant, job: &Job) -> Result<(Floor, Bu
         tables: &tables,
         outlined: &outlined,
         cores: cores.as_deref(),
-        constants: &map.constants,
+        constants,
     };
     map.asked(|| build(&at, &job.world, job.levels, map.k, &job.ask)).map_err(|e| format!("{e:?}"))
 }

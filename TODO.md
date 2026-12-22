@@ -166,6 +166,18 @@ Next:
     over 2%; XR LOOPS AGE (a build made to last reads from 10 loops under 0, due as before at a loop and a half to
     two over); the floor's triangles and the frame times, at the dive's top and hovering as well as through it; the
     pictures held still against the built floor (`tools/floor_truth.sh`), which the cloud can't draw at speed.
+  - What it costs high up and in a hover, and two ways out, tried in the cloud (the same dive, scratch code but for
+    the first's switch). A held build is cut as for a drone already on the surface, so the bars from 20 units over
+    the whole monkey are 170,000 for today's 40,000, and holding less long hardly helps (8 times 76,000, 64 times
+    131,000). A looser fit: a held build's bars let stray 3 times the map's `bar_flatness` (0.6% of their distance,
+    what a build of today's has come to under the drone when it's due again), `--build-fit=3`, off without it:
+    118,000 at the top, and through the dive 320,000 to 360,000 drawn on average and 470,000 at most where today's
+    builds are 370,000 and 730,000, 0 to 1% of levels more than 2 loops past their build (two dives). It changes the
+    look, so it's for the user to judge from pictures. Held only while the drone comes down (not in the repo): a
+    hover's bars as today's, but the levels built in the hover lag as a dive begins, 23% of levels more than 2 loops
+    past (9% with the looser fit too). Not tried: a held build cut down after some seconds of a hover (the same lag at
+    the next dive's start), or two builds a level, a hover's drawn and a held one ready (twice the builds and the
+    memory).
   - Not done: a substitution map's builds (as they were: not measured); the tests against the add-on's recorded
     builds, which run on the Mac (a build with no `held` takes the path it took); the first four builds' parts the
     check reads far off (above); a held plain build's outlines, cut round the foot from the start (not looked at in a

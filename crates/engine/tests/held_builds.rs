@@ -99,17 +99,18 @@ const HELD: f64 = 1024.0;
 
 /// What the builds came to, a drone HELD times lower: how many had a bar under it, how far off the surface (% of its
 /// height) the worst held build's was, how many of today's were past the 2% the map's own surface is drawn behind,
-/// and the most bars a held build had more than today's
+/// the most bars a held build had more than today's, and the held builds' bars in all
 struct Tally {
     cases: usize,
     worst_held: f64,
     past: usize,
     more: f64,
+    bars: usize,
 }
 
 /// Each level's build in each world (its levels deep), coarse or plain, the drone over the widest bar of the cell by
 /// the corner of eight triangles: as today, and held
-fn builds(coarse: bool, apex: bool, worlds: &[(i64, std::ops::RangeInclusive<i64>)]) -> Tally {
+fn builds(coarse: bool, apex: bool, fit: f64, worlds: &[(i64, std::ops::RangeInclusive<i64>)]) -> Tally {
     let text = std::fs::read_to_string(common::vectors("../maps/plane_2x2_strapwork.json")).unwrap();
     let data: Value = serde_json::from_str(&text).unwrap();
     let c = &data["constants"];
@@ -173,6 +174,11 @@ fn builds(coarse: bool, apex: bool, worlds: &[(i64, std::ops::RangeInclusive<i64
         cores: Some(&cores),
         constants: &constants,
     };
+    // (a held build's bars let stray `fit` times the map's bar_flatness, as the Godot host's --build-fit hands its
+    // held builds looser measures; today's builds as the map says)
+    let mut loose = constants.clone();
+    loose.measures[0] *= fit;
+    let loose = BuildMap { constants: &loose, ..map };
     // The motif's widest bar of an up triangle: the drone over its middle
     let bars = outlined.iter().find(|bars| bars.kind == 1).unwrap();
     let corner =
@@ -189,7 +195,7 @@ fn builds(coarse: bool, apex: bool, worlds: &[(i64, std::ops::RangeInclusive<i64
     let middle = [0, 1].map(|c| (0..n).map(|k| corner(widest, k)[c]).sum::<f64>() / n as f64);
     let height = 8.0;
     let sight = 27500.0 * height;
-    let (mut cases, mut worst_held, mut past, mut more) = (0, 0.0f64, 0, 0.0f64);
+    let (mut cases, mut worst_held, mut past, mut more, mut bars) = (0, 0.0f64, 0, 0.0f64, 0);
     for (levels, levels_built) in worlds {
         let levels = *levels;
         let big = 2f64.powi(levels as i32);
@@ -203,9 +209,9 @@ fn builds(coarse: bool, apex: bool, worlds: &[(i64, std::ops::RangeInclusive<i64
             let first = chart.orders(0, i.floor() / big, j.floor() / big).unwrap().first;
             let normal = cross(first[0], first[1]);
             let normal = normal.map(|x| x / norm(normal));
-            let mut built = |ask: &BuildAsk| -> (Floor, f64) {
+            let mut built = |map: &BuildMap, ask: &BuildAsk| -> (Floor, f64) {
                 loop {
-                    match build(&map, &world, levels, 2, ask) {
+                    match build(map, &world, levels, 2, ask) {
                         Err(Stop::Need(need)) => supplier.give(&smooth, &need).unwrap(),
                         other => {
                             other.unwrap();
@@ -214,7 +220,7 @@ fn builds(coarse: bool, apex: bool, worlds: &[(i64, std::ops::RangeInclusive<i64
                     }
                 }
                 let began = std::time::Instant::now();
-                let (floor, _) = build(&map, &world, levels, 2, ask).unwrap();
+                let (floor, _) = build(map, &world, levels, 2, ask).unwrap();
                 (floor, began.elapsed().as_secs_f64())
             };
             let now = BuildAsk {
@@ -254,7 +260,7 @@ fn builds(coarse: bool, apex: bool, worlds: &[(i64, std::ops::RangeInclusive<i64
                 }
                 most * times / height
             };
-            let (floor_now, took_now) = built(&now);
+            let (floor_now, took_now) = built(&map, &now);
             if floor_now.sizes.is_empty() || off(&floor_now, 1.0).is_nan() {
                 continue;
             }
@@ -267,7 +273,7 @@ fn builds(coarse: bool, apex: bool, worlds: &[(i64, std::ops::RangeInclusive<i64
                 1e3 * took_now
             );
             for times in [8.0, HELD] {
-                let (floor, took) = built(&now.held([0.0; 3], times));
+                let (floor, took) = built(&loose, &now.held([0.0; 3], times));
                 let (off_now, off_held) = (100.0 * off(&floor_now, times), 100.0 * off(&floor, times));
                 line += &format!(
                     " a drone {times} times lower: {off_now:.2}% of its height off; held {} bars {:.0} ms, {off_held:.2}%;",
@@ -279,6 +285,7 @@ fn builds(coarse: bool, apex: bool, worlds: &[(i64, std::ops::RangeInclusive<i64
                     worst_held = worst_held.max(off_held);
                     past += usize::from(off_now > 2.0);
                     more = more.max(floor.sizes.len() as f64 - floor_now.sizes.len() as f64);
+                    bars += floor.sizes.len();
                 }
             }
             println!("{line}");
@@ -287,13 +294,13 @@ fn builds(coarse: bool, apex: bool, worlds: &[(i64, std::ops::RangeInclusive<i64
     println!(
         "{cases} builds, a drone {HELD} times lower: held {worst_held:.2}% of its height off the surface at most, {past} as now over 2%; held {more} bars more at most"
     );
-    Tally { cases, worst_held, past, more }
+    Tally { cases, worst_held, past, more, bars }
 }
 
 #[test]
 fn a_coarse_build_held_is_flat_under_a_drone_many_times_lower() {
     let worlds: Vec<_> = [14i64, 16, 18, 20, 23].iter().map(|&levels| (levels, 0..=(levels - 18).max(1))).collect();
-    let Tally { cases, worst_held, past, more } = builds(true, true, &worlds);
+    let Tally { cases, worst_held, past, more, .. } = builds(true, true, 1.0, &worlds);
     // (a bar may stray the map's bar_flatness of its distance, 0.2%)
     assert!(cases >= 12, "{cases} builds with a bar under the drone");
     assert!(worst_held <= 0.2, "a build held is {worst_held:.2}% of the lower drone's height off the surface");
@@ -304,9 +311,23 @@ fn a_coarse_build_held_is_flat_under_a_drone_many_times_lower() {
 #[test]
 fn a_plain_build_held_is_flat_under_a_drone_many_times_lower() {
     let worlds: Vec<_> = [4i64, 6, 8, 10, 12].iter().map(|&levels| (levels, 1..=3)).collect();
-    let Tally { cases, worst_held, past, more } = builds(false, false, &worlds);
+    let Tally { cases, worst_held, past, more, bars } = builds(false, false, 1.0, &worlds);
     assert!(cases >= 12, "{cases} builds with a bar under the drone");
     assert!(worst_held <= 0.2, "a build held is {worst_held:.2}% of the lower drone's height off the surface");
     assert!(past >= 6, "only {past} builds of today's are over 2% off: nothing tried");
     assert!(more <= 20000.0, "a build held has {more} bars more");
+    // Its bars let stray three times as far (0.6% of the height, what a build of today's has come to when it's due
+    // again): within that, in fewer bars
+    let loosely = builds(false, false, 3.0, &worlds);
+    assert_eq!(loosely.cases, cases);
+    assert!(
+        loosely.worst_held <= 0.6,
+        "a build held loosely is {:.2}% of the lower drone's height off the surface",
+        loosely.worst_held
+    );
+    assert!(
+        (loosely.bars as f64) < 0.8 * bars as f64,
+        "the builds held loosely have {} bars, {bars} fitted as the map says",
+        loosely.bars
+    );
 }
