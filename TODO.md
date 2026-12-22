@@ -4,7 +4,7 @@ One list for the add-on (`eternal_tide_blender`) and the engine and Godot host (
 the top is worked on first. Nothing is parked, only lower down. The order follows what would be noticed most when
 flying, and changes as interests do. Kept current as items move.
 
-Last updated: 2026-12-21.
+Last updated: 2026-12-22.
 
 Every bug says where it came from, in its item's `Origin:` line: a regression from a commit (bisected), found by a
 test or flight (there before anything saw it), or unknown, to bisect before it's worked (the user's rule, 20 December).
@@ -248,17 +248,27 @@ Gone, taken out: the Penrose monkey's flash at its 124th loop (0 in 52 dives sin
 31 and 32% (0 in 408 dives kept since 14 December; one of 43.6% on 19 December was `PIECE_SAG`'s, mended). The
 built-only change not flown again (the old floor, `--built-floor` alone).
 
-### [ ] A map's load stops the app before it's held
+### [~] A map's load stops the app before it's held
 
 `load_map()` runs whole on the main thread, before the hold over black starts (main.gd's `load_hold`): no frame is
-drawn till it's done, so in the headset the picture before should stand still (inferred from the timing, not yet
-looked at). In the headset (`tests/xr_load.gd`, 21 December, two loads each): `darb_torus_smooth_frames` 2,547 and
-2,533 ms, `knot_smooth` 453 and 294, `monkey_penrose_smooth` 376 and 374, `plane_penrose_frames` 276 and 269,
-`darb_torus` 200 and 211; on the Mac the smooth Darb torus 1,245 and 1,198, the others 33 to 182. The hold after it is
-0.02 to 0.75 s. First: time load_map's parts on the Mac (what the smooth Darb torus does there that the smooth knot
-doesn't), then move the long part to a worker, the map held over black meanwhile, or keep it between loads.
+drawn till it's done. In the headset (`tests/xr_load.gd`, 21 December, two loads each): `darb_torus_smooth_frames`
+2,547 and 2,533 ms, `knot_smooth` 453 and 294, `monkey_penrose_smooth` 376 and 374, `plane_penrose_frames` 276 and
+269, `darb_torus` 200 and 211; on the Mac the smooth Darb torus 1,245 and 1,198, the others 33 to 182. The hold after
+it is 0.02 to 0.75 s.
+
+Mended for the smooth Darb torus, 22 December: 97% of its load was its chart's float trees
+(`Supplier::give_floats()`), now given on a thread of its own while the map is held over black, each level of shapes
+on four threads; and the map before is let go on a thread too (0.16 s of a frame after the smooth Darb torus, in the
+cloud). On the Mac, before and after: `load_map()` 1,150 to 1,199 ms to 60 to 89, the chart ready 0.51 to 0.63 s
+after it, then held 0.32 to 0.38 s; the longest frame of the load 81 to 173 ms to 15 to 40. The other maps there as
+they were (34 to 143 ms to 36 to 98).
+Left: `tests/xr_load.gd` in the headset (it fails now where `load_map()` stops the frames 600 ms or more). Then the
+other maps' 200 to 450 ms in the headset: in the cloud, drawing in software, nearly all of a flat map's load is
+Godot's shaders made anew each load: keep them between loads.
 Origin: found by tests/xr_load.gd, 21 December.
-Last checked: 2026-12-21, b7b5953: as above, present.
+Last checked: 2026-12-22, ca949db: mended on the Mac (xr_load.gd passes; three whole-picture dives of the smooth Darb
+torus nothing new; the triangles monkey's floor dives 2 of 4 over 2%, 1 of 4 without it: too few to tell apart); the
+headset still to come.
 
 ### [~] The headset's main thread in fast dives
 
@@ -950,9 +960,10 @@ fractals deleted from the engine, both hosts and the map export.
 What it keeps from the digit fractals: endless both ways (a dive goes down into a copy; a climb makes up the bigger
 piece the current one is a copy of, by a seed, as the made-up digits do now), pieces opening up by their distance in
 their own size, the closest point on what's drawn (auto scale's mesh mode), stop at surface, loops anywhere. What's
-new: loops that turn as well as scale (a copy can lean), so the drone's place is a path of copies plus a place in
-the last copy's own frame (float64 there; exact where the copies allow it, as the lattice is now, or not: decided
-when it starts); pieces with a thickness to measure to (a branch a tube, not a line).
+new: copies that lean, so the drone's place is a path of copies plus a place by the last one, in float64 (enough for
+the drone at any angle, simulated 22 December; the pieces around it are worked out from the copy they share, with as
+many digits as the depth takes). A loop changes the size and the origin only, never a direction. Pieces have a
+thickness to measure to (a branch a tube, not a line).
 
 The general form: a map has kinds of piece, each with its own copies of the other kinds (a graph-directed iterated
 function system): a forest whose copies are trees, a trunk whose copies are branches, trees picked from several by a
@@ -967,12 +978,23 @@ is, its turn, its scale), each kind's look a mesh. Two things in that file the e
 Vector points a child up its branch but drops the parent's twist, so only the trunk's own chain is an exact copy;
 and every copy takes the same 0.4, a short branch carrying as big a tree as a long one.
 
-First maps: that tree (its empties `branch` to `branch.008`, 0.4); a forest of varied trees to fly into, any tree
-endless, the fog scaling with the drone as it does now; the Sierpinski and the gem galaxy. Open for the tree maps
-(the user's call): branches only at the tips (endless detail at the canopy's edges, trunks plain tubes at every
-zoom) or along each branch too, so a dive anywhere finds finer branches. The user's leaning (21 December): at the
-tips, as trees grow, and the rest of the tree, its bark, tiled as the surface maps are, so a dive into a branch
-finds the surface's endless pattern once the branch is a flat surface in the view.
+First maps: a plain three-way fork; that tree (its empties `branch` to `branch.008`); a forest of varied trees to fly
+into, any tree endless, the fog scaling with the drone as it does now; the Sierpinski and the gem galaxy.
+
+Decided (the user, 22 December):
+- Branches only at the tips, as trees grow: trunks plain tubes at every zoom, endless detail at the canopy's edges.
+  The rest of the tree, its bark, tiled as the surface maps are (21 December), last and with a plan of its own.
+- Each branch shrinks by its own length, 0.4 down to 0.2, not all by the file's 0.4: in a simulation of made-up trees
+  (22 December, not the file, not the headset) a typical view has 3.8 million triangles with all nine at 0.4, and
+  200,000 with 0.4 down to 0.2. The headset's own flights want under 800,000.
+- A single tree climbs without end, each tree a twig of a bigger one; a forest has an edge.
+- The climb is the same every time, by a seed saved in the map.
+- The Sierpinski and the gem galaxy open up exactly as now while they move over.
+
+The order, each step flown before the next: the numbers and the closest point, tested with no picture; the fork; the
+endless climb; the export from Blender; the nine-branch tree, measured in the headset; a small forest; the two old
+maps beside their old versions; Blender's drawing, and the digit fractals deleted; bark. It starts once section 1's
+bugs are done (the user, 22 December: the bugs first).
 
 ## 6. Blender on the Rust engine
 
