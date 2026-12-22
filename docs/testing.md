@@ -144,6 +144,25 @@ memory (`process_mb`), triangles and draw calls, and the map's stats line.
   `flights/mac/` (git-ignored); `list`; `report [<flight>]` (`tools/flight_report.py`: `--all`, or `--around
   HH:MM:SS`, a screenshot's clock time, for the ten seconds either side); `replay <flight> mac|quest [out]`.
 - Pictures at moments of a replay: `--test=res://tests/replay_shots.gd --at=<s,...> --shots=<folder>`.
+- What the map swaps under a still view: `--window --spectator --no-link --replay-state=<a flight> --replay-from=0
+  --replay-hold=<s> --test=res://tests/hold_swaps.gd --shots=<folder> --only=floor --build-slow=4` flies a recorded
+  dive (`--record-state=<file>` on any flight) to that moment, holds it, and prints a `HOLD SWAP` line with the levels
+  before and after for each frame the picture changes (its two pictures saved), till nothing has changed for
+  `--settle` s. The same moment started at (`--replay-from` the same) is its builds made fresh, to hold against. A
+  jump of a slow dive without the dive's luck; written in the cloud (software drawing), not run on the Mac yet.
+  `--then=<s>` (with `--replay-from` and `--replay-hold` the same earlier moment, and `--build-slow=32` so the
+  builds land one at a time): the floor built fresh at the first moment, then moved in one step to the second and
+  held, so each level's swap is the same pair of builds every run. `--rank=<n>` draws one level alone, `--no-body`
+  without the map's own surface.
+- The frames' pieces outside the view aren't sent to be drawn (`frames/view.rs`; `--frames-whole` draws them all, as
+  before 22 December 2026, for a before and after in one build). `tests/frames_view.gd` proves the picture the same:
+  a still drone (or a replay held) seen from some 440 views, each drawn both ways, 0 pixels differing; with
+  `--flight=<s>` it flies instead, no pictures, every frame's choosing checked a piece at a time. Both ways also
+  check what's drawn against each eye's own view as the host gave it (the headset's two; off the headset
+  `--flight=<s> --eyes=<apart>` gives two such eyes). In a headset its pictures are both eyes' (`eye_pictures.gd`),
+  which compare only with the head held still. Two flown runs
+  can't be compared for this on a smooth map: their builds land at different frames (two runs of one version differ by
+  hundreds of pixels, more with the machine busy).
 - A replay's own fps in the headset is lower than the pilot's: frame rates come from the pilot's log; replays are
   for behavior and for the Mac's view of the same flight.
 - The frames' builder logs `SLOW BUILD` for a build over 0.3 s: look for it in a replay's log.
@@ -274,6 +293,16 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   `r6c_configs`, with a selected object the follower hasn't got.
 - 12-22 the held zoom's mend was tested flying, and still only down to half the starting lengths -> `features.rs`'s
   `a_zoom_without_flight_near_or_far_leaves_auto_scale_nothing_to_catch_up` goes to under a tenth of one length.
+- 12-22 `xr_clip` judged the screen camera's clip planes, which the headset draws nothing with and which are a frame's
+  scaling off while the drone scales: FAIL at 2.6% with the head's own planes still -> it judges the head's.
+- 12-22 `xr_stereo`'s small quads stood right where the view starts (both 1 m) and weren't drawn, which looked like the
+  big ones hiding them -> it sets the clip start to 0.1 m, and FAILs if the view starts past half the quads' distance.
+- 12-22 `xr_stereo`'s quads stood upright in the world and its scaled pair about the drone's point: with the headset on
+  its side, 2.8 m off, one eye had them level, a bent side's middle was read for a corner, and it FAILed at 11.3 px with
+  the levels at one depth (0.7 with the lens taken out) -> they turn with the head, about its point.
+- 12-22 `xr_stereo` hid the HUD's text alone: a stripe of the horizon's lay over a small quad's corner and the picture
+  FAILed (9.6 px where 12 is the least) -> the test hides everything but its quads, and `stereo_pairs.py` refuses a quad
+  with something over it (`test_tools.py`).
 - 12-22 the point below by a corner was tested only from a cell of the vertex out, on faces with the vertex at their
   (0, 0) and from a foot near by: inside the first cell (thousands of units by a many-faced vertex), along a
   triangle's long side and from a foot far off it was wrong on a quarter of the ticks and more, past 2^32 cells across

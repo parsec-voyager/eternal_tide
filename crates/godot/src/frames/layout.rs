@@ -75,6 +75,7 @@ pub(super) fn new_slot(parent: &mut Gd<Node3D>, bins: usize, material: &Gd<Shade
         counts: vec![0; bins],
         capacity: vec![0; bins],
         sent: vec![PackedFloat32Array::new(); bins],
+        seen: Seen::new(bins),
         limit: 0.0,
         eye: f64::NAN,
         built: None,
@@ -100,8 +101,11 @@ pub(super) struct Slot {
     /// its buffers anew, and a level is written again every few frames in a dive)
     pub(super) counts: Vec<usize>,
     pub(super) capacity: Vec<usize>,
-    /// Each bin's instances as last sent (Godot's own array, shared with nothing: kept, not copied), for remesh()
+    /// Each bin's instances as last written (Godot's own array, shared with nothing: kept, not copied), for remesh()
+    /// and for the view's choosing among them
     pub(super) sent: Vec<PackedFloat32Array>,
+    /// What its chunks draw of that: the pieces in the view (view.rs)
+    pub(super) seen: Seen,
     /// The angle the instances were laid out for (Choice.limit): laid out again when it's changed
     pub(super) limit: f64,
     /// The eye's least height over the surface they were laid out for (Choice.eye, cells; NaN: none): laid out again
@@ -132,6 +136,7 @@ pub(super) fn clear(slot: &mut Slot) {
         (*count, *capacity) = (0, 0);
     }
     slot.sent.fill(PackedFloat32Array::new());
+    slot.seen.clear();
     slot.node.set_visible(false);
 }
 
@@ -247,6 +252,8 @@ pub(super) fn write(
     limit: f64,
     eye: f64,
     under: Option<&[Option<Gd<ArrayMesh>>]>,
+    bounds: &[Bound],
+    wait: bool,
 ) {
     slot.solids = solids;
     slot.limit = limit;
@@ -260,7 +267,7 @@ pub(super) fn write(
             continue;
         }
         slot.counts[b] = count;
-        chunk.set_visible(count > 0);
+        let mut shown = count > 0;
         let Some(mut multimesh) = chunk.get_multimesh() else { continue };
         let (kind, detail) = bins.of(b);
         let solid = meshes.get(solids + kind).and_then(|d| d.get(detail)).filter(|_| count > 0);
@@ -269,7 +276,7 @@ pub(super) fn write(
             None => &solid.mesh,
             Some(Some(mesh)) => mesh,
             Some(None) => {
-                chunk.set_visible(false);
+                shown = false;
                 &solid.mesh
             }
         });
@@ -283,6 +290,9 @@ pub(super) fn write(
             } else {
                 multimesh.set_visible_instance_count(0);
             }
+            slot.seen.wrote(b, &[], None, false);
+            slot.seen.shown[b] = false;
+            chunk.set_visible(false);
             continue;
         };
         if had != Some(mesh.instance_id()) {
@@ -295,16 +305,27 @@ pub(super) fn write(
             slot.capacity[b] = (2 * count).max(16);
             multimesh.set_instance_count(slot.capacity[b] as i32);
         }
-        multimesh.set_visible_instance_count(count as i32);
         let mut sent = PackedFloat32Array::from(buffer.as_slice());
         sent.resize(slot.capacity[b] * INSTANCE_FLOATS);
-        multimesh.set_buffer(&sent);
+        // (with a view to come this frame, Frames::look() sends them: the pieces in the view alone)
+        if !wait {
+            multimesh.set_visible_instance_count(count as i32);
+            multimesh.set_buffer(&sent);
+        }
         slot.sent[b] = sent;
+        // Its box said as Godot would work it out from everything written (with spare places, at the level's
+        // origin): Godot orders what it draws by the boxes, so a box that changed with the pieces sent would change
+        // which of two faces in one place is drawn (a pixel here and there). And Godot needn't work it out each send.
+        multimesh.set_custom_aabb(view::whole_box(buffer, mesh.get_aabb()));
+        slot.seen.wrote(b, buffer, bounds.get(solids + kind), wait);
+        slot.seen.shown[b] = shown;
+        chunk.set_visible(shown);
     }
+    slot.seen.wrote_all();
 }
 
 /// A bin's instances given another mesh (the camera gone under the surface, or back over it: Frames::dress()):
-/// emptied first and sent again as they last were. A mesh set where there are instances reads them back from the
+/// emptied first and sent again as they last were (the pieces in the view: view.rs). A mesh set where there are instances reads them back from the
 /// GPU, a wait each (Godot's _multimesh_set_mesh(): "calling this has a penalty"): every chunk's at once held the
 /// tick the camera first went under 22 ms in the headset, the triangles monkey's first climb, 18 December 2026.
 pub(super) fn remesh(slot: &mut Slot, b: usize, mesh: &Gd<ArrayMesh>) {
@@ -315,6 +336,7 @@ pub(super) fn remesh(slot: &mut Slot, b: usize, mesh: &Gd<ArrayMesh>) {
     multimesh.set_instance_count(0);
     multimesh.set_mesh(mesh);
     multimesh.set_instance_count(slot.capacity[b] as i32);
-    multimesh.set_visible_instance_count(slot.counts[b] as i32);
-    multimesh.set_buffer(&slot.sent[b]);
+    let written = &slot.sent[b].as_slice()[..(slot.counts[b] * INSTANCE_FLOATS).min(slot.sent[b].len())];
+    multimesh.set_custom_aabb(view::whole_box(written, mesh.get_aabb()));
+    view::resend(slot, b);
 }
