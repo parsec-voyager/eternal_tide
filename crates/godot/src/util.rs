@@ -5,7 +5,7 @@
 
 use super::*;
 
-/// A map's color (linear, as all of them are: the levels' vertex colors, the patches' tables) for a vec4 uniform: as a
+/// A map's color (linear, as all of them are: the levels' tables) for a vec4 uniform: as a
 /// Vector4, which Godot passes as it is. A Color set on a vec4 uniform it takes as sRGB and makes linear, source_color
 /// or not (a probe, 13 December 2026: (0.5, 0.25, 0.05) set so drawn as 0.5, as a vertex color or a Vector4 as 0.74),
 /// so the map's own surface tinted with a giant level's color (its bar holding the drone) was darker than the level
@@ -308,5 +308,54 @@ mod tests {
         assert!(placeable(&[-6.3e36, -1.1e38, 1.8e38, 4.3e37]));
         assert!(!placeable(&[f32::INFINITY]));
         set_drawn_scale(1.0);
+    }
+
+    /// Godot writes a shader's constants out with 14 decimals, so one smaller is 0 on the GPU and a guard made of it,
+    /// max(x, 1.0e-30), guards nothing (22 December 2026: 25 of them): tiny.gdshaderinc's TINY is one that holds. (A
+    /// number with all its digits written is worked out, its smallness a rounding error's: as good as 0.)
+    #[test]
+    fn no_shader_has_a_constant_godot_makes_0() {
+        fn files(folder: &std::path::Path, found: &mut Vec<std::path::PathBuf>) {
+            for entry in std::fs::read_dir(folder).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    files(&path, found);
+                } else {
+                    found.push(path);
+                }
+            }
+        }
+        let crate_folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let (mut found, mut shaders, mut wrong) = (Vec::new(), 0, Vec::new());
+        files(&crate_folder.join("src"), &mut found);
+        for entry in std::fs::read_dir(crate_folder.join("../../godot")).unwrap() {
+            found.push(entry.unwrap().path());
+        }
+        for path in found {
+            let kind = path.extension().and_then(|e| e.to_str()).unwrap_or("");
+            if !["rs", "gdshader", "gdshaderinc"].contains(&kind) {
+                continue;
+            }
+            let text = std::fs::read_to_string(&path).unwrap();
+            // A Rust file's shaders: its constant strings
+            let codes: Vec<&str> = if kind == "rs" {
+                text.split("&str = \"").skip(1).filter_map(|rest| rest.split("\";\n").next()).collect()
+            } else {
+                vec![&text]
+            };
+            for line in codes.iter().flat_map(|code| code.lines()) {
+                let code = line.split("//").next().unwrap();
+                for word in code.split(|c: char| !(c.is_ascii_alphanumeric() || c == '.' || c == '-')) {
+                    let word = word.trim_start_matches('-');
+                    let small = word.parse::<f64>().is_ok_and(|x| x != 0.0 && x.abs() < 5e-15);
+                    if small && word.len() < 12 {
+                        wrong.push(format!("{}: {}", path.display(), line.trim()));
+                    }
+                }
+            }
+            shaders += codes.iter().filter(|code| code.contains("void fragment()") || kind != "rs").count();
+        }
+        assert!(shaders > 30, "only {shaders} shaders found");
+        assert!(wrong.is_empty(), "constants Godot makes 0:\n{}", wrong.join("\n"));
     }
 }

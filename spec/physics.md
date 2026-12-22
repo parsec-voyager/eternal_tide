@@ -18,7 +18,7 @@ frame, the drone handles the same at any scale.
 
 - Lengths in meters, time in seconds, mass in kilograms, force in newtons, angles in radians.
 - Right-handed axes. Before any rotation the drone's local axes are the frame's axes.
-  - Local **Z** is the drone's up: thrust pushes along it.
+  - Local **Z** is the drone's up: thrust pushes along it, unless it's pointed elsewhere (`thrust_direction`).
   - **Pitch** turns about local X, **roll** about local Y, **yaw** about local Z.
 
 ## Types
@@ -34,6 +34,9 @@ frame, the drone handles the same at any scale.
 **Commands** (the output of the rates module, see [rates.md](rates.md))
 - `thrust: f64`: newtons along local +Z. Negative is allowed (3D mode pushes down).
 - `pitch_rate`, `roll_rate`, `yaw_rate: f64`: rad/s about local X, Y, Z.
+- `thrust_direction: Option<Vec3>`: where the thrust pushes instead of local +Z, in the drone's local axes, so it turns
+  with the drone (a hand's pointing: the pilot rides on the drone). Any length but zero, only its way counts. None, the
+  rates module's, is local +Z. The recorded flights have none.
 
 **Params**
 | field | meaning | default |
@@ -83,8 +86,8 @@ Given `state (p, v, q)`, `commands`, `params`, `dt ≥ 0`, with `R = rotation ma
      and roll are limited symmetrically.** (In the add-on's current rig a stray Clamp switch on one node limits
      roll in one direction only; that's a bug, and the reference flights were recorded without it.)
      `e` here is the same reading as for auto-level (read it once, even if auto-level is off).
-3. **Thrust.** `v += R · (0, 0, thrust / mass · dt)`. This uses the orientation from the start of the step, before
-   this step's rotation.
+3. **Thrust.** `v += R · (0, 0, thrust / mass · dt)`, or with a `thrust_direction` w, `v += R · (w / |w| · thrust /
+   mass · dt)`. This uses the orientation from the start of the step, before this step's rotation.
 4. **Drag** (quadratic, implicit, never reverses the velocity). `u = |v|`. If `u > 0`:
    `a = 0.5 · drag_coefficient · air_density · reference_area · u² / mass` (deceleration, m/s²), then
    `v ← v · u / (u + a · dt)`. If `u = 0`, v stays zero.
@@ -108,6 +111,8 @@ Return the new `(p, v, q)`.
   the u solving `u · (u + |g| · dt) = vt²`, slightly below vt (about 0.08 m/s at 1/60 s), and reaches vt only as dt
   goes to 0.
 - Drag never flips the direction of v, even with huge dt.
+- A thrust pointed along local +Z, by a way of any length, is the flight with none given, to the bit; pointed anywhere,
+  it turns the drone no differently.
 - Euler extraction followed by `q_from_euler_xyz` reproduces the same rotation to float64 precision, and near gimbal
   lock (inside the fallback band, where ez is set to 0) to about 2.5e-6 rad.
 - A rotation of the whole problem (gravity, initial state) about the frame's origin rotates the result, as long as

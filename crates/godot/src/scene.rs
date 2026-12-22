@@ -652,8 +652,6 @@ impl ErScene {
     /// follow(), its errors as text
     fn follow_state(&mut self, text: &str) -> Result<(), String> {
         let state = crate::drone::read_state(text, "scene", &self.name)?;
-        self.drone.follow(state.get("drone").ok_or("no drone")?)?;
-        self.following = true;
         // (selected as the pilot is, the object's config applied as a click applies it, or let go as the pilot's Auto
         // Deselect let go: what the scene pins selected, the scene's default config applied as it was there)
         let (selected, released) = crate::map::selection_of(&state);
@@ -661,6 +659,10 @@ impl ErScene {
             Some(name) => Some(self.names.iter().position(|n| n == name).ok_or_else(|| format!("no object {name}"))?),
             None => None,
         };
+        // (a state is taken whole or not at all, as a surface map's: ErSurfaceMap's follow_state(). The drone was moved
+        // before the selected object was looked for, and stayed there with the state refused)
+        self.drone.follow(state.get("drone").ok_or("no drone")?)?;
+        self.following = true;
         if (selected, released) != (self.selected, self.released) {
             self.select(selected);
             self.released = released;

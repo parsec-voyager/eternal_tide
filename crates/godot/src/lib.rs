@@ -74,6 +74,12 @@ unsafe impl ExtensionLibrary for EternalReturn {
         InitLevel::Core
     }
 
+    fn on_stage_deinit(stage: InitStage) {
+        if stage == InitStage::Scene {
+            let_go_shaders();
+        }
+    }
+
     fn on_stage_init(stage: InitStage) {
         if stage == InitStage::Core && std::env::var_os("SDL_JOYSTICK_MFI").is_none() {
             // SAFETY: Godot's main thread at its first stage: no thread reads the environment yet
@@ -147,8 +153,8 @@ fn dives(height: f64, k: i64) -> i64 {
     if short.is_finite() { (short.ceil() as i64).clamp(1, MOST_DIVES) } else { MOST_DIVES }
 }
 
-/// A level's material: its colors (the vertices') shown by `shown` over the floor's, lit from both sides; the headset's
-/// fog in it (the Godot project's fog.gdshaderinc).
+/// A level's material: its colors (its table's, by the bars' codes its corners hold: patches.rs's coded()) shown by
+/// `shown` over the floor's, lit from both sides; the headset's fog in it (the Godot project's fog.gdshaderinc).
 ///
 /// Its push is the map's own surface's (PLAIN_BEHIND, plain.rs's place(); a level's stays 0): drawn as if scaled about
 /// the eye by 1 + its push, the same place on the screen, farther in depth. Done here, on the depth alone (Godot's is
@@ -157,13 +163,14 @@ fn dives(height: f64, k: i64) -> i64 {
 /// eyes sit either side of it, each saw the levels shifted its own way, and they stood at different depths (the user,
 /// on the monkey).
 ///
-/// Its floor_color is the map's own, linear, as every color of the map's here is (the levels' vertex colors, the
-/// patches' tables): set as a Vector4 (linear_uniform()).
+/// Its floor_color is the map's own, linear, as every color of the map's here is (the levels' tables):
+/// set as a Vector4 (linear_uniform()).
 const SHADER: &str = "shader_type spatial;
 render_mode cull_disabled;
 #include \"res://fog.gdshaderinc\"
 uniform float shown = 1.0;
 uniform vec4 floor_color;
+uniform vec3 table[24];
 uniform float push = 0.0;
 void vertex() {
     POSITION = PROJECTION_MATRIX * MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
@@ -171,7 +178,7 @@ void vertex() {
 }
 void fragment() {
     ErMaterialFog fog = er_material_fog(VERTEX, INV_VIEW_MATRIX);
-    ALBEDO = mix(floor_color.rgb, COLOR.rgb, shown) * fog.tint;
+    ALBEDO = mix(floor_color.rgb, table[int(COLOR.r * 255.0 + 0.5)], shown) * fog.tint;
     if (dot(NORMAL, VIEW) < 0.0) { NORMAL = -NORMAL; }
     FOG = fog.fog;
 }
@@ -405,9 +412,7 @@ impl INode3D for ErSurfaceMap {
         }
         // The map's axes are Blender's (z up): turned to Godot's (y up)
         self.base_mut().set_rotation_degrees(Vector3::new(-90.0, 0.0, 0.0));
-        let mut shader = Shader::new_gd();
-        shader.set_code(&stenciled(&material_code(&looked_floor(SHADER))));
-        self.shader = Some(shader);
+        self.shader = Some(kept_shader(&stenciled(&material_code(&looked_floor(SHADER)))));
         self.patches = patches::Patches::new(stenciled(&material_code(&looked_floor(patches::SHADER))));
         self.sub_patches = sub_patches::SubPatches::new(stenciled(&material_code(&looked_floor(sub_patches::SHADER))));
         // (the floor's own shaders compiled now, the ones its map draws with)
@@ -683,6 +688,29 @@ impl ErSurfaceMap {
     }
 }
 
+thread_local! {
+    /// The surface maps' shaders by their code (kept_shader())
+    static SHADERS: std::cell::RefCell<BTreeMap<String, Gd<Shader>>> = const { std::cell::RefCell::new(BTreeMap::new()) };
+}
+
+/// The shader of this code, made once a run and kept from map to map: made anew at each map's load, Godot compiled every
+/// one again in it, the same few codes on every surface map. Let go as Godot shuts down (let_go_shaders()).
+pub(crate) fn kept_shader(code: &str) -> Gd<Shader> {
+    SHADERS.with_borrow_mut(|kept| {
+        kept.entry(code.to_string())
+            .or_insert_with(|| {
+                let mut shader = Shader::new_gd();
+                shader.set_code(code);
+                shader
+            })
+            .clone()
+    })
+}
+
+fn let_go_shaders() {
+    SHADERS.with_borrow_mut(|kept| kept.clear());
+}
+
 /// A shader compiled now: set on a material, which is when Godot compiles it. One first set in the tick its level was
 /// first drawn held that frame: the supertiles' two, 65 to 77 ms of the headset's tick at the start of a flight's first
 /// dive (the Darb sphere, 18 December 2026; 17 ms on the Mac).
@@ -755,10 +783,8 @@ impl ErSurfaceMap {
         // levels, where none of them is, lit and in the fog. Drawn once, lit and in the fog under every bar: 0.6 ms
         // of the headset's GPU a frame at the user's Penrose monkey's slow moment, 12.3 ms against 11.7, 17 December
         // 2026; the pictures the same)
-        let mut depth = Shader::new_gd();
-        depth.set_code(PLAIN_DEPTH);
-        let mut after = Shader::new_gd();
-        after.set_code(&after_levels(&material_code(&looked_floor(SHADER))));
+        let depth = kept_shader(PLAIN_DEPTH);
+        let after = kept_shader(&after_levels(&material_code(&looked_floor(SHADER))));
         let mut colored = self.material(0.0, map.colors.floor);
         colored.set_shader(&after);
         // (after every floor level: theirs are 1 to 126, place()'s ranking. The two passes' depths the same to the bit,
@@ -1228,6 +1254,7 @@ impl ErSurfaceMap {
             static SUB_DEBUG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
             if *SUB_DEBUG.get_or_init(|| user_args().iter().any(|a| a == "--sub-debug")) {
                 self.wanted_note.push_str(&self.sub_patches.debug());
+                self.wanted_note.push_str(&format!(" [records {}]", self.floor.floor.records.debug()));
             }
         }
         let part = std::time::Instant::now();
@@ -1358,11 +1385,12 @@ impl ErSurfaceMap {
             patches.place(&mut self.base_mut(), &map, lane.as_ref(), &placed);
             // (a level's node is made when it's first cut, with the built levels' material)
             let (shader, floor) = (self.shader.clone().expect("made at ready"), map.colors.floor);
-            let material = || {
+            let material = |d: i64| {
                 let mut material = ShaderMaterial::new_gd();
                 material.set_shader(&shader);
                 material.set_shader_parameter("shown", &1.0f64.to_variant());
                 material.set_shader_parameter("floor_color", &linear_uniform(floor));
+                material.set_shader_parameter("table", &patches::color_table(&map, d));
                 material
             };
             patches.place_near(&mut self.base_mut(), camera, &near, &material);

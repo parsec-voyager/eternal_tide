@@ -165,7 +165,7 @@ vec3 paintLevel(vec3 color, vec3 wa, vec3 wb, vec3 ws, vec3 wd, vec3 parity, vec
 			max(lineAt(wd, kd, STAR + RING_DIAGONAL, dd), -lineAt(wd, kd, -STAR - RING_DIAGONAL, dd))) * SQRT_HALF;
 	float diIn = max(max(lineAt(ws, ks, 1.0 + STAR - RING_DIAGONAL, ds), -lineAt(ws, ks, 1.0 - STAR + RING_DIAGONAL, ds)),
 			max(lineAt(wd, kd, STAR - RING_DIAGONAL, dd), -lineAt(wd, kd, -STAR + RING_DIAGONAL, dd))) * SQRT_HALF;
-	float Fq = max(FSq, 1.0e-30), Fd = max(FDi, 1.0e-30);
+	float Fq = max(FSq, TINY), Fd = max(FDi, TINY);
 	float dOut = min(sqOut / Fq, diOut / Fd);
 	float dIn = min(sqIn / Fq, diIn / Fd);
 	float cover = max(0.0, clip01(0.5 - dOut) - clip01(0.5 - dIn));
@@ -204,7 +204,7 @@ vec3 paintFine(vec3 color, vec3 wa, vec3 wb, vec3 parity, vec2 cornerCell, vec2 
 	if (sunClear && !nearGold && !nearStar) {
 		return color;
 	}
-	float Fxs = max(Fx, 1.0e-30), Fys = max(Fy, 1.0e-30);
+	float Fxs = max(Fx, TINY), Fys = max(Fy, TINY);
 	float ix = 1.0 / Fxs, iy = 1.0 / Fys;
 	if (nearGold) {
 		// Gold lines along the nearest of the cell's edges, from GAP to 1 - GAP along it
@@ -217,7 +217,7 @@ vec3 paintFine(vec3 color, vec3 wa, vec3 wb, vec3 parity, vec2 cornerCell, vec2 
 		float Fs = (abs(ga.x + gb.x) + abs(ga.y + gb.y)) * SQRT_HALF;
 		float Fm = (abs(ga.x - gb.x) + abs(ga.y - gb.y)) * SQRT_HALF;
 		float iq = au >= aw ? ix : iy;
-		float id = 1.0 / max(u * w >= 0.0 ? Fs : Fm, 1.0e-30);
+		float id = 1.0 / max(u * w >= 0.0 ? Fs : Fm, TINY);
 		float dOut = min((sqC - HALF_RING) * iq, (diC - RING_DIAGONAL * SQRT_HALF) * id);
 		float dIn = min((sqC + HALF_RING) * iq, (diC + RING_DIAGONAL * SQRT_HALF) * id);
 		float cover = max(0.0, clip01(0.5 - dOut) - clip01(0.5 - dIn));
