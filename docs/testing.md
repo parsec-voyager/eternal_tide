@@ -263,3 +263,6 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   went dead -> regress `under_surface` and `under_sphere`.
 - 12-22 zoom was tested held without flying, or flying without it -> `features.rs`'s
   `a_zoom_held_while_flying_leaves_the_drone_the_size_the_zoom_alone_does`.
+- 12-22 auto scale's measure was switched in tests with a plain Max Distance only, and `follow_refused` flew no scene map
+  -> `features.rs`'s `a_measure_switched_in_flight_takes_max_distance_from_the_start_with_it`; `follow_refused` on
+  `r6c_configs`, with a selected object the follower hasn't got.

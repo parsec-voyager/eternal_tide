@@ -56,7 +56,7 @@ spectator_eyes        | mac!  | 120 | @res=1280x720 --window --spectator --repla
 spectator_order       | mac!  | 120 | @res=1280x720 --window --map=res://maps/darb_torus_smooth_frames.json --spectator --replay-state=@flight:darb_torus_smooth_frames
 spectator_switch      | mac!  | 60  | @res=1280x720 --window --map=res://maps/torus_strapwork.json
 link_switch           | mac!  | 60  | @script
-follow_refused        | mac   | 200 | @res=1280x720 --window --map=res://maps/torus_strapwork.json --maps=sphere_cube_sierpinski.sphere,sierpinski.fractal,mandelbrot.mandelbrot
+follow_refused        | mac   | 200 | @res=1280x720 --window --map=res://maps/torus_strapwork.json --maps=sphere_cube_sierpinski.sphere,sierpinski.fractal,mandelbrot.mandelbrot,r6c_configs.scene
 syphon_out            | syphon | 120 | --map=res://maps/torus_strapwork.json --seconds=12 --shot=6
 ui_controller         | mac   | 90  | --map=res://maps/torus_strapwork.json
 ui_fits               | mac   | 120 | --map=res://maps/torus_strapwork.json
