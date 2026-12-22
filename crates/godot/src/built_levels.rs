@@ -59,7 +59,9 @@ impl ErSurfaceMap {
             Some(node) => node.clone(),
             None => {
                 let mut node = MeshInstance3D::new_alloc();
-                node.set_material_override(&self.material(shown, map.colors.floor));
+                let mut material = self.material(shown, map.colors.floor);
+                material.set_shader_parameter("table", &crate::patches::color_table(map, d));
+                node.set_material_override(&material);
                 self.base_mut().add_child(&node);
                 self.nodes.insert(d, node.clone());
                 node
