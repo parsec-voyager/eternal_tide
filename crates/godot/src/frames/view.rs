@@ -1,0 +1,895 @@
+//! The frames' pieces outside the view left out of what's drawn. Godot culls a level's pieces a chunk at a time (a
+//! MultiMesh by its box), and the chunks round the drone always touch the view: of the smooth monkey's frames'
+//! triangles drawn in the headset, 47 to 77% were of pieces wholly outside both eyes' view, and leaving them out,
+//! with the floor's, took a held view from 51 to 69 frames a second (22 December 2026). Here each chunk sends Godot
+//! only the pieces in the view, with a margin: the picture is the same.
+//!
+//! The host says where the eyes are once a frame, after everything that moves the camera or the levels
+//! (Frames::look()). A level's pieces are chosen again only when the view has turned or moved past what the last
+//! choosing allowed for (Tested), and a chunk's instances are sent again only when a piece it lacks has come into the
+//! view, or when a good share of what it draws has left it.
+
+use super::*;
+
+/// The margin every choosing has past the eyes' own view: for the head's pose at drawing being later than the one
+/// the host gave (Godot asks the headset again as it draws), and the eyes' lenses not being the box they're taken for
+pub(super) const MARGIN: f64 = 4.0 * std::f64::consts::PI / 180.0;
+/// How far ahead the view's turning is allowed for (s): the margin grows by the angle it turns in that time, up to
+/// LEAD_MOST (rad). The host gives the view after everything that turns it, so only the headset's own lateness is
+/// left, a few thousandths of a second between its two answers for one frame: 30 is several times that, and a
+/// drone's flip (the whole view at 1,000 degrees a second, known to the frame) needn't send every chunk again.
+pub(super) const LEAD: f64 = 0.03;
+pub(super) const LEAD_MOST: f64 = 20.0 * std::f64::consts::PI / 180.0;
+/// How far the view may turn before a level's pieces are chosen again (rad), and how much further a chunk's pieces
+/// are sent for when it's sent: the first is what a choosing costs the processor, the second what it sends
+pub(super) const TURN: f64 = 2.0 * std::f64::consts::PI / 180.0;
+pub(super) const TURN_SENT: f64 = 6.0 * std::f64::consts::PI / 180.0;
+/// The same for the eye's moving, in a level's pieces' mean radius
+pub(super) const MOVE: f32 = 0.5;
+pub(super) const MOVE_SENT: f32 = 1.0;
+/// The most chunks sent again in one frame only to drop pieces that have left the view (those sent for a piece come
+/// into it are never put off)
+pub(super) const TRIMS: usize = 6;
+
+/// Both eyes' views as one: a point, the view's axes there (right, up, back: unit, the world's), the half angles
+/// across and up that hold every eye's view, and how far any eye is from the point
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Lens {
+    pub(super) eye: [f64; 3],
+    pub(super) axes: [[f64; 3]; 3],
+    pub(super) half: [f64; 2],
+    pub(super) apart: f64,
+}
+
+fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+fn unit(a: [f64; 3]) -> Option<[f64; 3]> {
+    let length = dot(a, a).sqrt();
+    (length.is_finite() && length > 0.0).then(|| a.map(|x| x / length))
+}
+
+/// The lens of some eyes: each one's place and axes (right, up, back: any length) and the tangents of its view's half
+/// angles across and up (the wider side's, of a lens off its middle). None with no eye, or one whose view isn't ahead
+/// of the first's (nothing is left out then).
+pub(super) fn lens(eyes: &[([f64; 3], [[f64; 3]; 3], [f64; 2])]) -> Option<Lens> {
+    let (_, first, _) = eyes.first()?;
+    let axes = [unit(first[0])?, unit(first[1])?, unit(first[2])?];
+    let mut eye = [0.0; 3];
+    for (at, _, _) in eyes {
+        for i in 0..3 {
+            eye[i] += at[i] / eyes.len() as f64;
+        }
+    }
+    let (mut tangents, mut apart) = ([0.0f64; 2], 0.0f64);
+    for (at, own, tangent) in eyes {
+        let own = [unit(own[0])?, unit(own[1])?, unit(own[2])?];
+        if !(tangent[0] > 0.0 && tangent[1] > 0.0 && tangent[0].is_finite() && tangent[1].is_finite()) {
+            return None;
+        }
+        // (a view's widest across and up, seen from other axes, is at one of its corners)
+        for (x, y) in [(-1.0, -1.0), (-1.0, 1.0), (1.0, -1.0), (1.0, 1.0)] {
+            let ray: [f64; 3] =
+                std::array::from_fn(|i| x * tangent[0] * own[0][i] + y * tangent[1] * own[1][i] - own[2][i]);
+            let ahead = -dot(ray, axes[2]);
+            if ahead <= 1e-3 {
+                return None;
+            }
+            tangents[0] = tangents[0].max(dot(ray, axes[0]).abs() / ahead);
+            tangents[1] = tangents[1].max(dot(ray, axes[1]).abs() / ahead);
+        }
+        let off: [f64; 3] = std::array::from_fn(|i| at[i] - eye[i]);
+        apart = apart.max(dot(off, off).sqrt());
+    }
+    (eye.iter().all(|x| x.is_finite()) && apart.is_finite()).then_some(Lens {
+        eye,
+        axes,
+        half: tangents.map(f64::atan),
+        apart,
+    })
+}
+
+/// The angle between two views' axes (rad): how far one has turned from the other
+pub(super) fn turned(a: &[[f32; 3]; 3], b: &[[f32; 3]; 3]) -> f32 {
+    let trace: f32 = (0..3).map(|i| a[i][0] * b[i][0] + a[i][1] * b[i][1] + a[i][2] * b[i][2]).sum();
+    (0.5 * (trace - 1.0)).clamp(-1.0, 1.0).acos()
+}
+
+/// A view in a level's own units: the eye, the four sides' inward normals, and what a piece is kept by: within
+/// `widen` of a side, or within the angle whose sine is `sine` of it as the eye sees it
+#[derive(Clone, Copy)]
+pub(super) struct Sides {
+    eye: [f32; 3],
+    normals: [[f32; 3]; 4],
+    sine: f32,
+    widen: f32,
+}
+
+impl Sides {
+    /// The sides of a view from `eye` with `axes` (right, up, back: unit) and half angles `half`, widened by `margin`
+    /// (rad) and `widen` (the level's units)
+    pub(super) fn new(eye: [f32; 3], axes: &[[f32; 3]; 3], half: [f32; 2], margin: f32, widen: f32) -> Sides {
+        let side = |axis: usize, sign: f32, half: f32| -> [f32; 3] {
+            let (sin, cos) = half.sin_cos();
+            std::array::from_fn(|i| sign * cos * axes[axis][i] - sin * axes[2][i])
+        };
+        Sides {
+            eye,
+            normals: [side(0, 1.0, half[0]), side(0, -1.0, half[0]), side(1, 1.0, half[1]), side(1, -1.0, half[1])],
+            sine: margin.sin(),
+            widen,
+        }
+    }
+
+    /// Whether a ball (its middle and radius) may show: no side has it wholly outside, the margins counted
+    #[inline]
+    pub(super) fn holds(&self, ball: &[f32; 4]) -> bool {
+        let d = [ball[0] - self.eye[0], ball[1] - self.eye[1], ball[2] - self.eye[2]];
+        let reach = ball[3] + self.widen + self.sine * (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+        self.normals.iter().all(|n| n[0] * d[0] + n[1] * d[1] + n[2] * d[2] >= -reach)
+    }
+
+    /// Whether a ball is wholly inside the view itself, no margin counted: everything in it shows
+    #[inline]
+    pub(super) fn within(&self, ball: &[f32; 4]) -> bool {
+        let d = [ball[0] - self.eye[0], ball[1] - self.eye[1], ball[2] - self.eye[2]];
+        self.normals.iter().all(|n| n[0] * d[0] + n[1] * d[1] + n[2] * d[2] >= ball[3])
+    }
+}
+
+/// A solid's bounds for its pieces' balls: its box's middle and half sizes (its own units, the point its instance is
+/// placed by counted in: the part under the ground draws the rest of a solid there), and the most the bend's
+/// parabola, 4 x (1 - x), is across it
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Bound {
+    pub(super) middle: [f32; 3],
+    pub(super) half: [f32; 3],
+    pub(super) bend: f32,
+}
+
+impl Bound {
+    /// Of a box from `low` to `high`
+    pub(super) fn new(low: [f32; 3], high: [f32; 3]) -> Bound {
+        let (low, high) = (low.map(|x| x.min(0.0)), [high[0].max(0.0), high[1].max(0.0), high[2].max(0.0)]);
+        let parabola = |x: f32| (4.0 * x * (1.0 - x)).abs();
+        let inside = if low[0] <= 0.5 && high[0] >= 0.5 { 1.0 } else { 0.0 };
+        Bound {
+            middle: std::array::from_fn(|i| 0.5 * (low[i] + high[i])),
+            half: std::array::from_fn(|i| 0.5 * (high[i] - low[i])),
+            bend: parabola(low[0]).max(parabola(high[0])).max(inside),
+        }
+    }
+
+    /// The ball holding one instance of the solid: `instance` its 16 floats as sent (INSTANCE_FLOATS: a 3 x 4
+    /// transform by rows, then its bend)
+    pub(super) fn ball(&self, instance: &[f32]) -> [f32; 4] {
+        let column = |c: usize| [instance[c], instance[4 + c], instance[8 + c]];
+        let length = |v: [f32; 3]| (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+        let columns = [column(0), column(1), column(2)];
+        let lengths = columns.map(length);
+        let mut ball = [instance[3], instance[7], instance[11], 0.0];
+        for (c, column) in columns.iter().enumerate() {
+            for i in 0..3 {
+                ball[i] += column[i] * self.middle[c];
+            }
+        }
+        // The box's half diagonal where the instance's axes are square to each other (a turn and a size along each,
+        // as the frames lay them), else the sum of its half sides, which holds whatever they are
+        let across = |a: usize, b: usize| {
+            (columns[a][0] * columns[b][0] + columns[a][1] * columns[b][1] + columns[a][2] * columns[b][2]).abs()
+                <= 1e-4 * lengths[a] * lengths[b]
+        };
+        let sides: [f32; 3] = std::array::from_fn(|c| lengths[c] * self.half[c]);
+        ball[3] = if across(0, 1) && across(0, 2) && across(1, 2) {
+            (sides[0] * sides[0] + sides[1] * sides[1] + sides[2] * sides[2]).sqrt()
+        } else {
+            sides[0] + sides[1] + sides[2]
+        };
+        ball[3] += instance[12].abs() * self.bend * lengths[2];
+        // (and the floats' own rounding, here and in the shader)
+        ball[3] = 1.01 * ball[3] + 1e-6 * (ball[0].abs() + ball[1].abs() + ball[2].abs());
+        ball
+    }
+}
+
+/// The box of a MultiMesh with these instances of a mesh with the box `mesh`, as Godot works it out (its
+/// _multimesh_re_create_aabb(), Transform3D::xform(AABB) and AABB::merge_with(), step for step in its floats);
+/// with the spare places past them counted, which are at the origin (a write leaves some nearly always, and a box
+/// that went by whether it had would go by the writes before it)
+pub(super) fn whole_box(buffer: &[f32], mesh: Aabb) -> Aabb {
+    let low = [mesh.position.x, mesh.position.y, mesh.position.z];
+    let high = [low[0] + mesh.size.x, low[1] + mesh.size.y, low[2] + mesh.size.z];
+    let mut whole: Option<([f32; 3], [f32; 3])> = None;
+    let mut merge = |position: [f32; 3], size: [f32; 3]| {
+        whole = Some(match whole {
+            None => (position, size),
+            Some((at, extent)) => {
+                let mut merged = ([0.0; 3], [0.0; 3]);
+                for i in 0..3 {
+                    let (end, other) = (extent[i] + at[i], size[i] + position[i]);
+                    merged.0[i] = if at[i] < position[i] { at[i] } else { position[i] };
+                    merged.1[i] = (if end > other { end } else { other }) - merged.0[i];
+                }
+                merged
+            }
+        });
+    };
+    for instance in buffer.chunks_exact(INSTANCE_FLOATS) {
+        let (mut least, mut most) = ([0.0f32; 3], [0.0f32; 3]);
+        for i in 0..3 {
+            least[i] = instance[4 * i + 3];
+            most[i] = instance[4 * i + 3];
+            for j in 0..3 {
+                let (e, f) = (instance[4 * i + j] * low[j], instance[4 * i + j] * high[j]);
+                if e < f {
+                    least[i] += e;
+                    most[i] += f;
+                } else {
+                    least[i] += f;
+                    most[i] += e;
+                }
+            }
+        }
+        merge(least, std::array::from_fn(|i| most[i] - least[i]));
+    }
+    merge([0.0; 3], [0.0; 3]);
+    let (at, extent) = whole.unwrap_or_default();
+    Aabb::new(Vector3::new(at[0], at[1], at[2]), Vector3::new(extent[0], extent[1], extent[2]))
+}
+
+/// The ball holding some balls: about their box's middle
+fn around(balls: &[[f32; 4]]) -> [f32; 4] {
+    let (mut low, mut high) = ([f32::INFINITY; 3], [f32::NEG_INFINITY; 3]);
+    for ball in balls {
+        for i in 0..3 {
+            low[i] = low[i].min(ball[i]);
+            high[i] = high[i].max(ball[i]);
+        }
+    }
+    let middle: [f32; 3] = std::array::from_fn(|i| 0.5 * (low[i] + high[i]));
+    let radius = balls
+        .iter()
+        .map(|b| {
+            let d = [b[0] - middle[0], b[1] - middle[1], b[2] - middle[2]];
+            (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt() + b[3]
+        })
+        .fold(0.0, f32::max);
+    [middle[0], middle[1], middle[2], radius]
+}
+
+/// What a choosing allowed for: the view it was made for (the level's units) and its margins. It holds while the view
+/// has turned and moved, and its own margin grown, by no more than that.
+#[derive(Clone, Copy)]
+pub(super) struct Tested {
+    eye: [f32; 3],
+    axes: [[f32; 3]; 3],
+    half: [f32; 2],
+    /// The margin tested with (rad) and the widening (the level's units)
+    margin: f32,
+    widen: f32,
+}
+
+/// The view a level is seen by this frame, in its own units: the eye, the axes, the half angles, the margin the
+/// frame needs (rad) and the widening it needs (the eyes' distance from the lens's point, and the host's slack)
+#[derive(Clone, Copy)]
+pub(super) struct Local {
+    pub(super) eye: [f32; 3],
+    pub(super) axes: [[f32; 3]; 3],
+    pub(super) half: [f32; 2],
+    pub(super) margin: f32,
+    pub(super) widen: f32,
+}
+
+/// What a level object's chunks draw of what's written in them
+#[derive(Default)]
+pub(super) struct Seen {
+    /// Each bin's pieces' balls (the level's units), the ball holding them all, and their mean radius over the bins
+    balls: Vec<Vec<[f32; 4]>>,
+    all: Vec<[f32; 4]>,
+    radius: f32,
+    /// The pieces each bin's MultiMesh has been sent, in the order written (None: all of them), and whether a write
+    /// waits to be sent (look() sends it: the pieces in the view alone)
+    kept: Vec<Option<Vec<u32>>>,
+    waiting: Vec<bool>,
+    any_waiting: bool,
+    /// Whether each bin is to be drawn at all (write()'s and dress()'s say), and whether nothing of it is in the view
+    /// (none of its instances drawn then: draw())
+    pub(super) shown: Vec<bool>,
+    out: Vec<bool>,
+    last: Option<Tested>,
+}
+
+/// What a look did, for the stats: the pieces written in the levels shown and those sent to be drawn, the chunks
+/// sent again and their floats, the levels whose pieces were chosen again
+#[derive(Default, Clone, Copy)]
+pub(super) struct Looked {
+    pub(super) written: usize,
+    pub(super) drawn: usize,
+    pub(super) sends: usize,
+    pub(super) floats: usize,
+    pub(super) chosen: usize,
+}
+
+impl Seen {
+    pub(super) fn new(bins: usize) -> Seen {
+        Seen {
+            balls: vec![Vec::new(); bins],
+            all: vec![[0.0; 4]; bins],
+            radius: 0.0,
+            kept: vec![None; bins],
+            waiting: vec![false; bins],
+            any_waiting: false,
+            shown: vec![false; bins],
+            out: vec![false; bins],
+            last: None,
+        }
+    }
+
+    /// A bin written anew: its pieces' balls from its instances; `waiting`, its instances not sent yet
+    pub(super) fn wrote(&mut self, b: usize, buffer: &[f32], bound: Option<&Bound>, waiting: bool) {
+        let balls = &mut self.balls[b];
+        balls.clear();
+        if let Some(bound) = bound {
+            balls.extend(buffer.chunks_exact(INSTANCE_FLOATS).map(|instance| bound.ball(instance)));
+        }
+        self.all[b] = around(balls);
+        self.kept[b] = None;
+        self.waiting[b] = waiting && !balls.is_empty();
+        self.any_waiting |= self.waiting[b];
+        self.out[b] = false;
+        self.last = None;
+    }
+
+    /// The level's bins all written: their pieces' mean radius
+    pub(super) fn wrote_all(&mut self) {
+        let (sum, count) = (self.balls.iter().flatten())
+            .fold((0.0f64, 0usize), |(sum, count), ball| (sum + ball[3] as f64, count + 1));
+        self.radius = if count > 0 { (sum / count as f64) as f32 } else { 0.0 };
+    }
+
+    pub(super) fn clear(&mut self) {
+        *self = Seen::new(self.balls.len());
+    }
+
+    /// Whether any bin has been sent less than what's written in it, or is hidden as out of the view
+    fn partly(&self) -> bool {
+        self.kept.iter().any(Option::is_some) || self.out.iter().any(|&out| out)
+    }
+
+    /// How many of a bin's pieces its MultiMesh has been sent
+    fn sent(&self, b: usize) -> usize {
+        self.kept[b].as_ref().map_or(self.balls[b].len(), Vec::len)
+    }
+}
+
+/// A bin's chunk shown or not, as write() and dress() say
+pub(super) fn show(slot: &mut Slot, b: usize, shown: bool) {
+    slot.seen.shown[b] = shown;
+    if slot.chunks[b].is_visible() != shown {
+        slot.chunks[b].set_visible(shown);
+    }
+}
+
+/// A bin with nothing in the view draws none of its instances, and one with something those it was sent. Its chunk
+/// stays among what Godot draws either way, at its box as written (whole_box()): Godot's order for chunks of one
+/// mesh at one distance goes by the whole list of them, and with a chunk taken out, which of two faces in one place
+/// was drawn changed at a pixel here and there (13 to 25 of 359 views of the smooth monkey, 22 December 2026).
+fn draw(slot: &mut Slot, b: usize) {
+    let count = if slot.seen.out[b] { 0 } else { slot.seen.sent(b) };
+    if let Some(mut multimesh) = slot.chunks[b].get_multimesh() {
+        multimesh.set_visible_instance_count(count as i32);
+    }
+}
+
+/// A bin's MultiMesh sent the pieces `kept` of what's written in it (None: all), its capacity as it is
+pub(super) fn send(slot: &mut Slot, b: usize, kept: Option<Vec<u32>>, looked: &mut Looked) {
+    slot.seen.waiting[b] = false;
+    let capacity = slot.capacity[b];
+    let Some(mut multimesh) = slot.chunks[b].get_multimesh() else { return };
+    if capacity == 0 || slot.sent[b].len() != capacity * INSTANCE_FLOATS {
+        slot.seen.kept[b] = None;
+        return;
+    }
+    match &kept {
+        None => {
+            multimesh.set_visible_instance_count(slot.counts[b] as i32);
+            multimesh.set_buffer(&slot.sent[b]);
+        }
+        Some(list) => {
+            let mut buffer = PackedFloat32Array::new();
+            buffer.resize(capacity * INSTANCE_FLOATS);
+            let (from, to) = (slot.sent[b].as_slice(), buffer.as_mut_slice());
+            for (n, &i) in list.iter().enumerate() {
+                let i = i as usize;
+                to[n * INSTANCE_FLOATS..(n + 1) * INSTANCE_FLOATS]
+                    .copy_from_slice(&from[i * INSTANCE_FLOATS..(i + 1) * INSTANCE_FLOATS]);
+            }
+            multimesh.set_visible_instance_count(list.len() as i32);
+            multimesh.set_buffer(&buffer);
+        }
+    }
+    looked.sends += 1;
+    looked.floats += capacity * INSTANCE_FLOATS;
+    slot.seen.kept[b] = kept;
+}
+
+/// A bin sent again as it last was (remesh(): its MultiMesh emptied for another mesh); one whose write still waits
+/// is left to look()
+pub(super) fn resend(slot: &mut Slot, b: usize) {
+    if slot.seen.waiting[b] {
+        return;
+    }
+    let kept = slot.seen.kept[b].take();
+    send(slot, b, kept, &mut Looked::default());
+    if slot.seen.out[b] {
+        draw(slot, b);
+    }
+}
+
+/// How a level object is looked at: by a view; hidden (what's written and waiting is sent whole, the rest left as it
+/// is till it shows); or whole, everything written drawn (no view given)
+pub(super) enum Look<'a> {
+    View(&'a Local),
+    Hidden,
+    Whole,
+}
+
+/// A level object's chunks brought to the view. `trims` is how many chunks may still be sent again this frame only
+/// to drop pieces.
+pub(super) fn look(slot: &mut Slot, by: Look, trims: &mut usize, looked: &mut Looked) {
+    let bins = slot.chunks.len();
+    let view = match by {
+        Look::View(view) => view,
+        Look::Hidden | Look::Whole => {
+            let whole = matches!(by, Look::Whole);
+            // (a view chooses anew after either)
+            if slot.seen.any_waiting || (whole && (slot.seen.last.is_some() || slot.seen.partly())) {
+                for b in 0..bins {
+                    if slot.counts[b] == 0 {
+                        continue;
+                    }
+                    if slot.seen.waiting[b] || (whole && slot.seen.kept[b].is_some()) {
+                        send(slot, b, None, looked);
+                    }
+                    if whole && slot.seen.out[b] {
+                        slot.seen.out[b] = false;
+                        draw(slot, b);
+                    }
+                }
+                slot.seen.any_waiting = false;
+            }
+            slot.seen.last = None;
+            return;
+        }
+    };
+    // Whether the last choosing still holds: the view within what it allowed for
+    let holds = !slot.seen.any_waiting
+        && slot.seen.last.is_some_and(|last| {
+            let moved = (0..3).map(|i| (view.eye[i] - last.eye[i]).powi(2)).sum::<f32>().sqrt();
+            turned(&view.axes, &last.axes) + view.margin <= last.margin
+                // (twice: a move also changes how far each piece is, which the margin's angle is counted over)
+                && 2.0 * moved + view.widen <= last.widen
+                && view.half[0] <= last.half[0]
+                && view.half[1] <= last.half[1]
+        });
+    if holds {
+        return;
+    }
+    looked.chosen += 1;
+    let (margin, widen) = (view.margin + TURN as f32, view.widen + MOVE * slot.seen.radius);
+    let must = Sides::new(view.eye, &view.axes, view.half, margin, widen);
+    let exact = Sides::new(view.eye, &view.axes, view.half, 0.0, 0.0);
+    let may =
+        Sides::new(view.eye, &view.axes, view.half, margin + TURN_SENT as f32, widen + MOVE_SENT * slot.seen.radius);
+    let chosen = |balls: &[[f32; 4]]| -> Option<Vec<u32>> {
+        let list: Vec<u32> = (0..balls.len() as u32).filter(|&i| may.holds(&balls[i as usize])).collect();
+        (list.len() < balls.len()).then_some(list)
+    };
+    for b in 0..bins {
+        let count = slot.counts[b];
+        if count == 0 || slot.seen.balls[b].len() != count {
+            continue;
+        }
+        let waiting = slot.seen.waiting[b];
+        let was_out = slot.seen.out[b];
+        let all = slot.seen.all[b];
+        if !must.holds(&all) {
+            // Nothing of it in the view: none of it drawn, and nothing sent till something is
+            if waiting {
+                slot.seen.waiting[b] = false;
+                slot.seen.kept[b] = Some(Vec::new());
+            }
+            slot.seen.out[b] = true;
+        } else if exact.within(&all) {
+            if waiting || slot.seen.kept[b].is_some() {
+                send(slot, b, None, looked);
+            }
+            slot.seen.out[b] = false;
+        } else {
+            // A piece at a time: whether one in the view isn't among those sent, and how many are in it
+            let balls = &slot.seen.balls[b];
+            // (and how many of those sent are past even what a sending keeps: `left`)
+            let (mut need, mut inside, mut left) = (false, 0usize, 0usize);
+            match &slot.seen.kept[b] {
+                None => {
+                    for ball in balls {
+                        if must.holds(ball) {
+                            inside += 1;
+                        } else if !may.holds(ball) {
+                            left += 1;
+                        }
+                    }
+                }
+                Some(kept) => {
+                    let mut next = 0;
+                    for (i, ball) in balls.iter().enumerate() {
+                        while next < kept.len() && (kept[next] as usize) < i {
+                            next += 1;
+                        }
+                        let sent = next < kept.len() && kept[next] as usize == i;
+                        if must.holds(ball) {
+                            inside += 1;
+                            need |= !sent;
+                        } else if sent && !may.holds(ball) {
+                            left += 1;
+                        }
+                    }
+                }
+            }
+            let sent = slot.seen.sent(b);
+            if inside == 0 {
+                if waiting {
+                    slot.seen.waiting[b] = false;
+                    slot.seen.kept[b] = Some(Vec::new());
+                }
+                slot.seen.out[b] = true;
+            } else if need || waiting {
+                let kept = chosen(balls);
+                send(slot, b, kept, looked);
+                slot.seen.out[b] = false;
+            } else {
+                // (an eighth of those sent have left the view: sent again without them, a few chunks a frame)
+                if *trims > 0 && left > 8 + sent / 8 {
+                    let kept = chosen(balls);
+                    send(slot, b, kept, looked);
+                    *trims -= 1;
+                }
+                slot.seen.out[b] = false;
+            }
+        }
+        if slot.seen.out[b] != was_out || (waiting && slot.seen.out[b]) {
+            draw(slot, b);
+        }
+    }
+    slot.seen.any_waiting = false;
+    slot.seen.last = Some(Tested {
+        eye: view.eye,
+        axes: view.axes,
+        half: view.half,
+        margin,
+        widen: view.widen + MOVE * slot.seen.radius,
+    });
+}
+
+/// A test's check of look(), a piece at a time with nothing remembered: how many pieces this frame's view holds
+/// (its own margins, none of the choosing's) that the level's chunks don't draw: 0, always
+pub(super) fn missed(slot: &Slot, view: &Local) -> usize {
+    let needed = Sides::new(view.eye, &view.axes, view.half, view.margin, view.widen);
+    let mut missed = 0;
+    for b in 0..slot.chunks.len() {
+        if slot.counts[b] == 0 || !slot.seen.shown[b] {
+            continue;
+        }
+        let held = slot.seen.balls[b].iter().enumerate().filter(|(_, ball)| needed.holds(ball));
+        missed += match &slot.seen.kept[b] {
+            _ if slot.seen.out[b] || slot.seen.waiting[b] => held.count(),
+            None => 0,
+            Some(kept) => held.filter(|(i, _)| kept.binary_search(&(*i as u32)).is_err()).count(),
+        };
+    }
+    missed
+}
+
+/// One eye's own view for a test's check of it (eye_missed()): its four sides as planes in a level's own units,
+/// each [a, b, c, d] with a x + b y + c z + d >= 0 inside and (a, b, c) unit. Made straight from what the host gave,
+/// by none of the choosing's working: the eye's place and axes as columns (any lengths), its projection's rows, and
+/// the level's node's columns and place. None if the eye's axes or the level's are flat.
+pub(super) fn eye_planes(
+    origin: [f64; 3],
+    basis: [[f64; 3]; 3],
+    lens: [[f64; 4]; 4],
+    placed: [[f64; 3]; 3],
+    at: [f64; 3],
+) -> Option<[[f64; 4]; 4]> {
+    let [a, b, c] = basis;
+    let cross =
+        |u: [f64; 3], v: [f64; 3]| [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    let volume = dot(a, cross(b, c));
+    if !(volume.is_finite() && volume != 0.0) {
+        return None;
+    }
+    // The rows of the axes' inverse: a point of the world, less the eye's place, into the eye's own
+    let rows = [cross(b, c), cross(c, a), cross(a, b)].map(|r| r.map(|x| x / volume));
+    let off: [f64; 3] = std::array::from_fn(|i| at[i] - origin[i]);
+    let moved = rows.map(|r| dot(r, off));
+    let turned: [[f64; 3]; 3] = std::array::from_fn(|r| std::array::from_fn(|c| dot(rows[r], placed[c])));
+    let mut planes = [[0.0; 4]; 4];
+    for (plane, (row, sign)) in planes.iter_mut().zip([(0, 1.0), (0, -1.0), (1, 1.0), (1, -1.0)]) {
+        // (in the eye's own: w + x >= 0, w - x >= 0, w + y >= 0, w - y >= 0)
+        let own: [f64; 4] = std::array::from_fn(|i| lens[3][i] + sign * lens[row][i]);
+        let normal: [f64; 3] = std::array::from_fn(|c| (0..3).map(|r| own[r] * turned[r][c]).sum());
+        let length = dot(normal, normal).sqrt();
+        if !(length.is_finite() && length > 0.0) {
+            return None;
+        }
+        let d = own[0] * moved[0] + own[1] * moved[1] + own[2] * moved[2] + own[3];
+        *plane = [normal[0] / length, normal[1] / length, normal[2] / length, d / length];
+    }
+    Some(planes)
+}
+
+/// A test's check of one eye by itself: the pieces of a level whose balls reach into that eye's view (no margin at
+/// all), and those of them its chunks don't draw: 0, always
+pub(super) fn eye_missed(slot: &Slot, planes: &[[f64; 4]; 4]) -> (usize, usize) {
+    let (mut held, mut missed) = (0, 0);
+    for b in 0..slot.chunks.len() {
+        if slot.counts[b] == 0 || !slot.seen.shown[b] {
+            continue;
+        }
+        for (i, ball) in slot.seen.balls[b].iter().enumerate() {
+            let inside = planes.iter().all(|p| {
+                p[0] * ball[0] as f64 + p[1] * ball[1] as f64 + p[2] * ball[2] as f64 + p[3] >= -(ball[3] as f64)
+            });
+            if !inside {
+                continue;
+            }
+            held += 1;
+            let drawn = !slot.seen.out[b]
+                && !slot.seen.waiting[b]
+                && slot.seen.kept[b].as_ref().is_none_or(|kept| kept.binary_search(&(i as u32)).is_ok());
+            missed += usize::from(!drawn);
+        }
+    }
+    (held, missed)
+}
+
+/// The pieces a level object's chunks draw now, and those written in them
+pub(super) fn count(slot: &Slot, looked: &mut Looked) {
+    for b in 0..slot.chunks.len() {
+        if slot.counts[b] == 0 || !slot.seen.shown[b] {
+            continue;
+        }
+        looked.written += slot.counts[b];
+        if !slot.seen.out[b] {
+            looked.drawn += slot.seen.kept[b].as_ref().map_or(slot.counts[b], Vec::len);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const AXES: [[f32; 3]; 3] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+
+    fn degrees(d: f64) -> f32 {
+        d.to_radians() as f32
+    }
+
+    /// A lens off its middle as a projection's rows: the tangents of its left, right, lower and upper sides
+    fn rows(left: f64, right: f64, down: f64, up: f64) -> [[f64; 4]; 4] {
+        [
+            [2.0 / (right - left), 0.0, (right + left) / (right - left), 0.0],
+            [0.0, 2.0 / (up - down), (up + down) / (up - down), 0.0],
+            [0.0, 0.0, -1.0, -0.1],
+            [0.0, 0.0, -1.0, 0.0],
+        ]
+    }
+
+    const PLAIN: [[f64; 3]; 3] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+
+    #[test]
+    fn an_eyes_own_planes_are_its_lens_off_the_middle() {
+        // (wider to the right and down, the eye half a unit to the right; the level's node twice the size, moved)
+        let planes = eye_planes(
+            [0.5, 0.0, 0.0],
+            PLAIN,
+            rows(-0.5, 2.0, -1.5, 1.0),
+            PLAIN.map(|c| c.map(|x| 2.0 * x)),
+            [0.0, 0.0, 1.0],
+        )
+        .unwrap();
+        let inside = |p: [f64; 3], r: f64| planes.iter().all(|s| s[0] * p[0] + s[1] * p[1] + s[2] * p[2] + s[3] >= -r);
+        // (the node's own point p is the world's 2 p + (0, 0, 1): ten ahead of the eye is z = -5.5 there)
+        assert!(inside([0.25, 0.0, -5.5], 0.0));
+        assert!(inside([0.25 + 0.5 * 19.9, 0.0, -5.5], 0.0) && !inside([0.25 + 0.5 * 20.1, 0.0, -5.5], 0.0));
+        assert!(inside([0.25 - 0.5 * 4.9, 0.0, -5.5], 0.0) && !inside([0.25 - 0.5 * 5.1, 0.0, -5.5], 0.0));
+        assert!(inside([0.25, -0.5 * 14.9, -5.5], 0.0) && !inside([0.25, -0.5 * 15.1, -5.5], 0.0));
+        assert!(inside([0.25, 0.5 * 9.9, -5.5], 0.0) && !inside([0.25, 0.5 * 10.1, -5.5], 0.0));
+        assert!(inside([0.25 - 0.5 * 5.1, 0.0, -5.5], 0.1) && !inside([0.25, 0.0, 5.0], 1.0));
+    }
+
+    #[test]
+    fn what_either_eye_sees_the_one_view_of_both_holds() {
+        // Two eyes apart, each lens wider outward and down, the second turned a little: any ball an eye's own planes
+        // reach is held by the view made of both, with no margin but the eyes' distance from its point
+        let turn = 0.05f64;
+        let eyes = [
+            ([-0.4, 0.0, 0.0], PLAIN, rows(-1.4, 0.85, -1.35, 0.95)),
+            (
+                [0.4, 0.1, 0.0],
+                [[turn.cos(), 0.0, -turn.sin()], [0.0, 1.0, 0.0], [turn.sin(), 0.0, turn.cos()]],
+                rows(-0.85, 1.4, -1.35, 0.95),
+            ),
+        ];
+        let given: Vec<_> = eyes
+            .iter()
+            .map(|(at, axes, lens)| {
+                (*at, *axes, [(1.0 + lens[0][2].abs()) / lens[0][0].abs(), (1.0 + lens[1][2].abs()) / lens[1][1].abs()])
+            })
+            .collect();
+        let lens = lens(&given).unwrap();
+        let sides = Sides::new(
+            lens.eye.map(|x| x as f32),
+            &lens.axes.map(|a| a.map(|x| x as f32)),
+            lens.half.map(|h| h as f32),
+            0.0,
+            lens.apart as f32 + 1e-3,
+        );
+        let mut seed = 12345u64;
+        let mut random = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as f64 / (1u64 << 31) as f64
+        };
+        let (mut reached, mut outside) = (0, 0);
+        for _ in 0..200_000 {
+            let far = 0.5 + 40.0 * random() * random();
+            let ball = [
+                far * (2.0 * random() - 1.0),
+                far * (2.0 * random() - 1.0),
+                far * (2.0 * random() - 1.0),
+                0.3 * random(),
+            ];
+            let by_an_eye = eyes.iter().any(|(at, axes, rows)| {
+                let planes = eye_planes(*at, *axes, *rows, PLAIN, [0.0; 3]).unwrap();
+                planes.iter().all(|s| s[0] * ball[0] + s[1] * ball[1] + s[2] * ball[2] + s[3] >= -ball[3])
+            });
+            if by_an_eye {
+                reached += 1;
+                assert!(sides.holds(&ball.map(|x| x as f32)), "{ball:?}");
+            } else {
+                outside += usize::from(!sides.holds(&ball.map(|x| x as f32)));
+            }
+        }
+        assert!(reached > 10_000 && outside > 10_000, "{reached} {outside}");
+    }
+
+    #[test]
+    fn a_ball_is_held_by_the_view_it_touches() {
+        let sides = Sides::new([0.0; 3], &AXES, [degrees(45.0), degrees(30.0)], 0.0, 0.0);
+        // Straight ahead (the view looks down -z), and behind
+        assert!(sides.holds(&[0.0, 0.0, -10.0, 0.1]));
+        assert!(!sides.holds(&[0.0, 0.0, 10.0, 0.1]));
+        // Past the right side (45 degrees: x = 10 at z = -10), by more than its radius and by less
+        assert!(!sides.holds(&[11.0, 0.0, -10.0, 0.5]));
+        assert!(sides.holds(&[11.0, 0.0, -10.0, 0.8]));
+        // Over the top (30 degrees: y = 5.77)
+        assert!(!sides.holds(&[0.0, 7.0, -10.0, 0.5]));
+        assert!(sides.holds(&[0.0, 6.0, -10.0, 0.5]));
+        // Wholly inside, and not when it crosses a side
+        assert!(sides.within(&[0.0, 0.0, -10.0, 1.0]));
+        assert!(!sides.within(&[9.5, 0.0, -10.0, 1.0]));
+    }
+
+    #[test]
+    fn the_margins_hold_what_a_turned_or_moved_view_sees() {
+        // Every point a view sees after turning up to 5 degrees about any axis and moving up to 0.3 any way is held
+        // by the first view's sides widened by those
+        let half = [degrees(50.0), degrees(40.0)];
+        let wide = Sides::new([0.0; 3], &AXES, half, degrees(5.0), 0.3);
+        let mut state = 12345u64;
+        let mut random = move || {
+            state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            ((state >> 33) as f64 / (1u64 << 31) as f64) as f32
+        };
+        let mut seen = 0;
+        for _ in 0..20000 {
+            // (a turn: about a random axis by up to 5 degrees)
+            let axis = unit([random() as f64 - 0.5, random() as f64 - 0.5, random() as f64 - 0.5]).unwrap();
+            let angle = (5.0f64).to_radians() * random() as f64;
+            let turn = |v: [f32; 3]| -> [f32; 3] {
+                let v = v.map(|x| x as f64);
+                let (sin, cos) = angle.sin_cos();
+                let cross =
+                    [axis[1] * v[2] - axis[2] * v[1], axis[2] * v[0] - axis[0] * v[2], axis[0] * v[1] - axis[1] * v[0]];
+                let along = dot(axis, v);
+                std::array::from_fn(|i| (v[i] * cos + cross[i] * sin + axis[i] * along * (1.0 - cos)) as f32)
+            };
+            let axes = [turn(AXES[0]), turn(AXES[1]), turn(AXES[2])];
+            assert!(turned(&axes, &AXES) <= degrees(5.0) + 1e-4);
+            let step = unit([random() as f64 - 0.5, random() as f64 - 0.5, random() as f64 - 0.5]).unwrap();
+            let moved = 0.3 * random();
+            let eye: [f32; 3] = std::array::from_fn(|i| step[i] as f32 * moved);
+            let view = Sides::new(eye, &axes, half, 0.0, 0.0);
+            let point = [40.0 * (random() - 0.5), 40.0 * (random() - 0.5), 40.0 * (random() - 0.5), 0.0];
+            if view.holds(&point) {
+                seen += 1;
+                assert!(wide.holds(&point), "{point:?} seen from {eye:?} {axes:?}");
+            }
+        }
+        assert!(seen > 2000);
+    }
+
+    #[test]
+    fn two_eyes_make_one_lens() {
+        let axes = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+        // The headset's: 6.4 cm apart, each 54 degrees across at its wider side and 50 up
+        let tangent = [(54.0f64).to_radians().tan(), (50.0f64).to_radians().tan()];
+        let both = lens(&[([-0.032, 1.0, 0.0], axes, tangent), ([0.032, 1.0, 0.0], axes, tangent)]).unwrap();
+        assert!((both.eye[0]).abs() < 1e-12 && (both.eye[1] - 1.0).abs() < 1e-12);
+        assert!((both.half[0].to_degrees() - 54.0).abs() < 1e-9 && (both.half[1].to_degrees() - 50.0).abs() < 1e-9);
+        assert!((both.apart - 0.032).abs() < 1e-12);
+        // An eye turned 10 degrees outward widens it by that much across
+        let (sin, cos) = (10.0f64).to_radians().sin_cos();
+        let out = [[cos, 0.0, -sin], [0.0, 1.0, 0.0], [sin, 0.0, cos]];
+        let canted = lens(&[([-0.032, 1.0, 0.0], axes, tangent), ([0.032, 1.0, 0.0], out, tangent)]).unwrap();
+        assert!((canted.half[0].to_degrees() - 64.0).abs() < 1e-6, "{}", canted.half[0].to_degrees());
+        assert!(canted.half[1].to_degrees() >= 50.0);
+        // No eyes, or one looking the other way: no lens
+        assert!(lens(&[]).is_none());
+        let back = [[-1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, -1.0]];
+        assert!(lens(&[([0.0; 3], axes, tangent), ([0.0; 3], back, tangent)]).is_none());
+    }
+
+    #[test]
+    fn a_chunks_box_is_everything_written_in_it() {
+        // Two instances of a unit box: one as it is at (1, 2, 3), one turned a quarter about z and doubled at (-4, 0, 0)
+        let mesh = Aabb::new(Vector3::new(0.0, 0.0, 0.0), Vector3::new(1.0, 1.0, 1.0));
+        let mut buffer = vec![1.0, 0.0, 0.0, 1.0, 0.0, 1.0, 0.0, 2.0, 0.0, 0.0, 1.0, 3.0, 0.0, 0.0, 0.0, 0.0];
+        buffer.extend([0.0, -2.0, 0.0, -4.0, 2.0, 0.0, 0.0, 0.0, 0.0, 0.0, 2.0, 0.0, 0.0, 0.0, 0.0, 0.0]);
+        let whole = whole_box(&buffer, mesh);
+        assert_eq!(whole.position, Vector3::new(-6.0, 0.0, 0.0));
+        assert_eq!(whole.position + whole.size, Vector3::new(2.0, 3.0, 4.0));
+        // Of the first alone: with the origin, where its spare places are
+        let one = whole_box(&buffer[..16], mesh);
+        assert_eq!((one.position, one.size), (Vector3::new(0.0, 0.0, 0.0), Vector3::new(2.0, 3.0, 4.0)));
+    }
+
+    #[test]
+    fn a_pieces_ball_holds_its_solid() {
+        // A solid from (0, -0.1, -0.1) to (1, 0.1, 0.3), its instance scaled by 2, turned a quarter about z, placed at
+        // (5, 6, 7) and bent by 0.25: every corner, bent or not, is in the ball
+        let bound = Bound::new([0.0, -0.1, -0.1], [1.0, 0.1, 0.3]);
+        assert_eq!(bound.bend, 1.0);
+        let instance = [0.0, -2.0, 0.0, 5.0, 2.0, 0.0, 0.0, 6.0, 0.0, 0.0, 2.0, 7.0, 0.25, 0.0, 0.0, 0.0];
+        let ball = bound.ball(&instance);
+        for x in [0.0f32, 0.25, 0.5, 0.75, 1.0] {
+            for y in [-0.1f32, 0.1] {
+                for z in [-0.1f32, 0.3] {
+                    for bend in [0.0f32, 0.25] {
+                        let z = z + bend * 4.0 * x * (1.0 - x);
+                        let at = [5.0 - 2.0 * y, 6.0 + 2.0 * x, 7.0 + 2.0 * z];
+                        let off = (0..3).map(|i| (at[i] - ball[i]).powi(2)).sum::<f32>().sqrt();
+                        assert!(off <= ball[3], "{at:?} outside {ball:?}");
+                    }
+                }
+            }
+        }
+        // (and the point the instance is placed by)
+        let off = (0..3).map(|i| ([5.0f32, 6.0, 7.0][i] - ball[i]).powi(2)).sum::<f32>().sqrt();
+        assert!(off <= ball[3]);
+        // An instance whose axes aren't square to each other (sheared): the sum of the half sides holds it
+        let sheared = [1.0, 0.9, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0];
+        let ball = bound.ball(&sheared);
+        for (x, y, z) in [(0.0f32, -0.1f32, -0.1f32), (1.0, 0.1, 0.3), (1.0, -0.1, 0.3), (0.0, 0.1, -0.1)] {
+            let at = [x + 0.9 * y, y, z];
+            let off = (0..3).map(|i| (at[i] - ball[i]).powi(2)).sum::<f32>().sqrt();
+            assert!(off <= ball[3], "{at:?} outside {ball:?}");
+        }
+        // A solid off to one side of its point still counts the point in
+        let aside = Bound::new([2.0, 2.0, 2.0], [3.0, 3.0, 3.0]);
+        assert_eq!(aside.middle, [1.5, 1.5, 1.5]);
+        assert!(aside.bend >= 24.0);
+    }
+}

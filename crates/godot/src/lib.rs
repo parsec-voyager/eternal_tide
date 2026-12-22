@@ -658,6 +658,32 @@ impl ErSurfaceMap {
         self.frames_host.set_piece_px(pixels);
     }
 
+    /// The eyes this frame's picture is drawn from (each one's transform in the world and its projection), for the
+    /// frames' pieces outside their view to be left out of what's drawn (frames/view.rs); `slack`, how far an eye may be
+    /// from where it's said to be (the world's units). Called last in a frame's processing, every frame once begun.
+    /// No eyes: everything is drawn (another camera draws this world too).
+    #[func]
+    fn frames_look(&mut self, eyes: Array<Transform3D>, lenses: Array<Projection>, slack: f64) {
+        if let Some(frames) = self.frames.as_mut() {
+            frames.look_from(&eyes, &lenses, slack);
+        }
+    }
+
+    /// A test's: every look checked a piece at a time (frames_view_stats()'s last numbers: the pieces in a view and
+    /// not drawn, 0 always, then the same for each eye's own view)
+    #[func]
+    fn set_frames_view_check(&mut self, on: bool) {
+        if let Some(frames) = self.frames.as_mut() {
+            frames.set_view_check(on);
+        }
+    }
+
+    /// What the looks have done (frames.rs's Frames::view_stats()); empty with no frames
+    #[func]
+    fn frames_view_stats(&self) -> PackedFloat64Array {
+        self.frames.as_ref().map(|f| f.view_stats()).unwrap_or_default()
+    }
+
     /// The furthest a level of the frames is built, in its cells (frames.rs's Here::reach_most: the device's); 0: none
     #[func]
     fn set_frames_reach_most(&mut self, cells: f64) {
@@ -789,8 +815,9 @@ impl ErSurfaceMap {
         // levels, where none of them is, lit and in the fog. Drawn once, lit and in the fog under every bar: 0.6 ms
         // of the headset's GPU a frame at the user's Penrose monkey's slow moment, 12.3 ms against 11.7, 17 December
         // 2026; the pictures the same)
-        let depth = kept_shader(PLAIN_DEPTH);
-        let after = kept_shader(&after_levels(&material_code(&looked_floor(SHADER))));
+        // (each pushed by what its own polygons' floats may be off: plain.rs's floats_pushed())
+        let depth = kept_shader(&plain::floats_pushed(PLAIN_DEPTH));
+        let after = kept_shader(&after_levels(&material_code(&looked_floor(&plain::floats_pushed(SHADER)))));
         let mut colored = self.material(0.0, map.colors.floor);
         colored.set_shader(&after);
         // (after every floor level: theirs are 1 to 126, place()'s ranking. The two passes' depths the same to the bit,

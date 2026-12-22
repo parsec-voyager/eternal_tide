@@ -131,6 +131,178 @@ Next:
     two largest here (8.8 and 4.1%): a build of level 1 or 0, of a world 10 and 6 levels up, swapped for one of a
     world one up.
   - Left before main: the late builds (above), then the headset, and frame times on a cool Mac.
+- A jump is the swap of one build of a level for a newer one, late or not: two builds of a level don't draw the same
+  picture (22 December).
+  - Shown without a dive's luck: `tests/hold_swaps.gd` follows a recorded dive to a moment, holds the view still there
+    and tells every frame the picture changes as the builds asked on the way land (docs/testing.md). A cloud dive of
+    the triangles monkey (software drawing, 512 by 288, the floor alone, the builders 4 times slow), held at loops 8
+    to 11, four moments: one level's build swapped for a newer one changes 0.2 to 7.3% of the pixels in a frame (25
+    swaps; a moment's most 3.1 to 7.3%). Held at loops 14 to 24 every level is swapped with no frame over 0.2%.
+  - What differs, one level's two builds drawn alone (`--rank`, with and without the map's own surface, `--no-body`;
+    level 3 at loop 10, a build of 8 worlds up against a new one, 6.1% of a 1280 by 720 picture). Near the drone, a
+    wide bar's piece of the older build lies under the map's own surface and is hidden by it, where the newer build's
+    shows: the older was cut for a higher drone, and a plain build measures only the pieces that stand off the surface
+    toward the camera, not those that sag away. The newer build has its outlines, for the whole level at once, far
+    bars too, and the older has none (a build is outlined once the drone is within the level's outline reach). And
+    far thin bars lie a little differently. With every build given no outlines, or all of them (scratch), the swaps
+    still change up to 2.5 to 4.3% of the pixels where they were 3.4 to 7.3%: the outlines are a part of it. The map's
+    own surface drawn too far back to hide anything (scratch): the swaps as big, so it isn't far bars hidden by it.
+  - Two trials on that, neither a gain (scratch switches, the same four moments, a moment's swaps summed: 6 to 17%
+    of the pixels as it is, the spread between two runs of one code about as wide). Every plain build measuring the
+    pieces that sag away too: 6 to 11%. A fresh build was never the fault: it's the older one, cut for a higher drone.
+    And the builds made to last (below) with every build's outlines the same: 9 to 20%, a swap's most 4.2 to 7.1%,
+    nearly all of it bars coming where the map's own surface showed (6.8, 4.0 and 3.8% of the picture in three
+    swaps), across the near view. So a build made to last has the same fault another way: its pieces are fine under
+    where the drone was headed when it was asked, and the dive drifts off that point by many of its later heights.
+  - What's left to fix, then: a level's bars near the drone are in pieces sized for where the drone was when their
+    build was asked (higher, or elsewhere), too long for the surface's bend where it is now, and the map's own
+    surface, drawn `PLAIN_BEHIND` behind, hides what sags under it till a new build lands. Not settled: the whole
+    floor with the map's own surface 50% behind (nothing that sags hidden) and every build's outlines the same still
+    swaps 6 to 7% of the pixels a moment, two thirds or more of it at the picture's far side, bars shifting and
+    changing color there; but so far back the surface also lets through bars from beyond the body's edge, so that
+    run can't say how much of today's jump the hiding is. One level alone at full size is the clean look (level 3,
+    above: nine tenths of its swap the hidden piece near the drone), and it's one swap. Next: the held moment made
+    the same from run to run (which builds are stale there is the frames' timing now), so the same two builds can be
+    drawn each way and each cause's share counted over many swaps. Then a way for
+    a level's near pieces to follow the drone without the whole level made again (a cut near the foot over a build
+    was the same jump, 21 December, above), or for a sagging piece to stay seen. A fix makes two builds of a level
+    draw the same picture at any distance; a fade over the swap only if nothing else does.
+  - Counted the same every run (`hold_swaps.gd --then=<s>`: the floor built fresh at one moment, the replay moved to
+    a lower one in one step, each level's swap there; three runs within 0.3% of the pixels of each other). Fresh at
+    loop 1, held at loop 10: the picture changes 4.4% in all, level 3's swap 4.6 to 4.9%, level 0 or 1's 2.8%, levels
+    4 to 6 some 1.2% each, level 2's 0.3%; of the whole, bars gone dark (the outlines come) 2.0%, bars come 1.1%, bars
+    of another color 1.25%, three quarters of it at the picture's far side. Fresh at loop 8, held at loop 10: 0.75%,
+    one swap. Fresh at loop 10, held at loop 15: nothing swapped, 0.06%. So a build some 9 loops old is a jump when
+    it's swapped, and one 2 to 5 loops old isn't.
+  - And the dive does draw builds that old: the cloud's dive with no window (so the builders at their own speed, 4
+    times slow; `floor_ages()` read every 6th frame, 4 dives), the oldest build drawn is 8 to 14 loops old at loops 6
+    to 12 and the builds 4 to 6 loops old on average, then 0.5 to 3 from loop 16. Not for want of being due: a build
+    none of whose bars was cut into pieces has no height it's due again below (`split_height`), and given one all the
+    same (scratch) the oldest drawn were as old, in 2 dives and at 4 held moments. So they're asked and wait for the
+    builders, as "what the stats say" above had it. (A build made to last cures the wait and not the jump: made at
+    the top it's drawn at loop 10 with bars missing near the drone, its pieces fitted to where the drone was headed
+    then.)
+  - What the builders are at meanwhile (the stats' queue every 18th frame, 2 dives): from half a second in, all four
+    at work and 2 to 5 builds waiting, without a break to loop 15. Levels 0 to 2 are built first, in the dive's first
+    half second; levels 3 to 7 come in one by one at loops 4 to 8, each a first build, which goes ahead of any
+    refresh (a missing level is worth a thousand refreshes: rightly, held still a level's first arrival is 4 to 22%
+    of the picture); so levels 0 to 2 are drawn from their first builds till loops 8 to 9, 10 loops old, level 1 once
+    till loop 15, 16 loops old. It's the builders' throughput in a dive's first two seconds, 50,000 to 150,000 bars
+    a build with the builders 4 times slow. Ways on: a build made to last again with its fault mended (below, a
+    candidate, not in yet); not tried, a top level's first build made cheaper (whether it's cut finer far off than it need be:
+    not looked at), or its refresh only of what's near the drone, if it can be told from a cut over a build (21
+    December, the same jump).
+  - A candidate, 22 December, not in yet (`claude/project-thread-gfkxdy`, 248a837: main of that day and it alone;
+    its `--build-held=1` is today's way; to be its own pull request after the surface's mend below, if its dives
+    over that mend hold): builds made to last a dive again, their fault mended. The two dropped below were fitted over where the drone
+    would be half a second on; the dive glides forward a quarter of its height for each height down, and ten loops
+    lower the drone was some 40 of its heights from that point, over parts cut for a drone that much higher. Now a
+    build's camera goes down the drone's course, to where its point below comes to if it dives on as it does (and
+    only as far down as leaves the build right where the drone is: all the way on a course of 45 degrees or
+    steeper, none in level flight); its tiles are outlined all along the way; and it's due again by height only once
+    the part under the drone is cut for one much higher (on course, when the dive has outrun it; off course, when a
+    build not held would be due).
+    - Held still at eight moments of the recorded dive, loops 8 to 13 (`hold_swaps.gd`, flown from the start, the
+      builders 4 times slow): the largest change from one build swapped 0.2 to 1.8% of the picture where today's is
+      0.6 to 6%, all of them together 19% for 31%, three swaps over 2% today and none mended. One moment of the
+      eight is worse (1.4% for 1.0%, loop 8).
+    - Dives at the builders' real speed (no window, three each): 34 builds for 47, 42 swaps for 50; the floor's
+      triangles 846,000 for 881,000 at loops 3 to 10, 1.39 M for 1.26 M at loops 11 to 20, 1.62 M for 1.73 M at
+      most. The builders are still at work with builds waiting three ticks in four to loop 15 (four in five today).
+    - Its limit: where the course comes down is guessed straight, from the point below's speed and the descent.
+      Over a body the drone is higher over than it's round (the dive's first loops) the point below moves slower
+      than the drone, and the guess is 6 to 9% of the height off: such a build serves 5 loops, not 10. Lower it's
+      within half a percent. The very first builds, asked before the dive has a descent, aren't held at all.
+    - What's left, for the Mac's dives to weigh before any work on it: the builds made before the dive began.
+      With main of 22 December merged (c32564b) and pull request 33, four moments a side: all the builds' swaps
+      together 16% of the picture for 27%, but the largest at loop 8 as large as today's (3.2 to 3.4% for 3.6%),
+      level 2's build of the dive's first tick, asked with no descent to fit a course to, and drawn 8 loops for want
+      of a free builder. From loop 10 on the largest is 0.3 to 1.2% for 0.9 to 1.3%.
+    - The candidate alone on main (248a837), six held moments a side: 27 swaps of builds for 38, together 27% of
+      the picture for 32%; the largest as small or smaller from loop 10 on, and at loop 8 3.1 and 5.7% for 2.9 and
+      2.3% (two builds of the dive's first tick replaced in one frame). A smaller gain than the first eight
+      moments', and two holds of the same code at loop 8 differ by as much (the largest change of any kind 4 to
+      12% either way).
+    - The Mac, 22 December, the triangles monkey's slow dives by turns, the builders 4 times slow, 16 a side: a
+      change over 2% in 1 dive as on main (3.5% at loop 18) and in none with it; a dive's largest change 0.58 to
+      3.49% on main (the middle 0.76%) and 0.54 to 0.72% with it (0.59%), ten of main's dives over the worst with
+      it; changes over 1%: 2 and 0, neither of main's in a frame a surface was swapped. The floor's triangles 0.32 M
+      for 0.31 M, the map's tick 0.65 ms for 0.67. The smooth monkey, 4 and 5 dives: none over 0.7% either way.
+    - Not done: the same dives over the surface's mend; the knot, the strapwork torus, the Penrose monkey; a fast
+      dive's first seconds; a substitution map's builds, as they were.
+  - A third kind of jump, found by the same holds: the map's own surface under the bars made again (the stats'
+    "surfaces swapped", whole). Once in each held moment, 1 to 4% of the picture in that frame, the far side going
+    darker, with or without the candidate. Its cause, 22 December (main, pull request 33 and the candidate together,
+    builders 4 times slow; a scratch log and cap in `plain.rs`'s `place()`): the whole surface is pushed behind the
+    levels by 2% of its distance, or by `PLAIN_FLOATS` times its reach over the drone's height if that's more, for
+    what its floats may be off by once it's some loops old. That share doubles with every loop the drone comes
+    down. The dive's whole surface lands 8 loops old (pushed 100% of its distance further back), is 10 to 11 loops
+    old when the next lands (550%), and at loop 10 was at 420 to 750%. Pushed that far it hides nothing behind it:
+    bars of the body's far side, past its edge and its folds, show through it (5.5% of the picture at loop 10, 1.6%
+    at loop 8, against the same moment with the push held at 2.5%), and a fresh surface hides them again in a
+    frame. With the push held at 2.5% that frame changes 0.4 to 0.6% where it changed 2.1 and 4.1%, and the settled
+    pictures are the same (0.3 to 0.5% apart).
+    Mended, without the candidate (22 December; flown on the Mac and the headset, below): each
+    polygon of a surface is pushed by what its own corners' floats may be off by, two float steps at its farthest
+    corner from the surface's base and at the base's own distance from the camera, and by no more than the reach's
+    share as before (each rounded up a twelfth at most, so a dive's frames don't each give the materials new ones;
+    `plain.rs`'s `floats_pushed()` and `far_coded()`: the distance as a power of 2 in the corners'
+    color, read by the surface's two shaders alone; the levels' shader is as it was). At the top of a dive the body
+    is small in the surface's reach (7,300 polygons, the farthest 3% of the reach from the base) and every polygon
+    keeps its 2% however old the surface. Deep down a surface is a lattice of cells a thirteenth of its reach wide
+    (240 to 900 of them, all but 3 to 20 with a corner past a quarter of the reach): the cells under the drone are
+    pushed 2 to 16 times less than before, the rest as before.
+    - The held moments (the candidate under both, builders 4 times slow, two to four holds a side, the whole
+      surface's swap read apart from the near one's): the whole surface's swap 0.6 to 0.9% of the picture for 1.2
+      to 2.9% at 3.7 s (loop 8), 0.6% at most for 3.7 to 3.9% at loop 11, 0.2 to 0.4% for 1.0 to 1.4% at loop
+      13, 0.3% both ways at loop 15. At 3.3 s (loop 8) no gain: 0.6 to 2.9% mended, 0.8 to 3.1% before. That
+      surface is the dive's first, 8 loops old: its cells are flat for a drone 256 times higher, and it lies under
+      the body where a new one doesn't.
+    - Settled pictures: built fresh at the held place, the same to the pixel (two moments); after the dive's holds
+      0.3 to 1.7% apart, as two holds of the same code are (0.2 to 1.6%).
+    - The fault the push is for (11 December: a surface some levels old in front of every level), dives at 32
+      heights a second with the builders 64 times slow, drawn by software (`--only=floor`, XR LOOPS FLAT): with no
+      float push at all the knot's floor is one color for 1 to 3 frames in 3 dives of 4; with the push as before 0
+      frames in 10 dives; mended 0 in 15. The smooth Darb torus and the Penrose plane show no such frame even with
+      no push (3 dives and 1), and the smooth monkey's floor thins that slow whatever the push: the cloud proves
+      the knot alone.
+    - Flown, 22 December (b72593d against main of that day). The Mac: the smooth Darb torus's fast and faster dives,
+      frames under a fifth of the pattern: none of 17,068, main 9 of 8,707 (all in one dive). The headset: `xr_stereo`
+      passes (6.3 px between the eyes); its fast dives on four maps, none of 2,347 frames under a fifth; hovering at
+      one place on the triangles monkey and the knot, as many lone odd pixels as main (916 and 945 for 931 and 914;
+      2,397 and 2,377 for 2,382 and 2,437), so no specks of the depth pass's flat color; the GPU's time in slow
+      dives, 3 a side, 14.24 ms for 14.13 on the triangles monkey and 10.98 for 11.05 on the knot, within the
+      runs' own spread. In a slow dive itself only one picture a side was looked at for specks (the knot, at
+      different depths): no flat patches.
+    - The near surface isn't a cause of its own. The frames its swap came in changed 0.3 to 5.3% of the picture,
+      but with the near surface not drawn at all (scratch) the hold's first change is as large (0.3 to 6.4%, six
+      holds against ten): builds landing in the same frame. Alone its swap is 0.4% at most. (A hold in the cloud
+      begins with one: at 5 frames a second the replay has run up to a loop past the moment and is set back.)
+    - The four games held at five moments (3.3 to 5.0 s, loops 8 to 15), three holds or more each, the change of
+      all swaps together per held moment, and the largest: as on main 9.3% (11.8%), the candidate 8.1% (11.7%),
+      this mend 7.4% (10.7%), both 7.5% (12.2%). The whole surface's part: 2.0, 1.7, 0.6 and 0.8%. At loop 8 the
+      four are alike (14 to 17%, the largest 10 to 12%: the builds of the dive's first moments, 8 loops old,
+      replaced). From loop 11: 4.5, 3.3, 2.7 and 1.9%, the builds' part 2.3, 1.6, 2.2 and 1.5%. So with the
+      surface mended the candidate takes 0.7% of the picture off a held moment from loop 11 and nothing before, in
+      the cloud's holds; the Mac's dives (above) say more for it.
+  - Tried and dropped, 22 December: a level's builds made to last a dive (cut for a drone 64, then 1024 times lower,
+    over where the foot will be, and kept that much longer; `claude/project-thread-gfkxdy`, 95a0dd6 and 667cbe8,
+    reverted there). The first held only coarse builds, and a dive's first 20 loops are plain ones: the Mac's dives by
+    turns, 28 a side, the same either way. The second held every build: 27 builds for 51 in a cloud dive, and on the
+    Mac the builds drawn 6.6 loops early on average where today's are 0.4 late, but 1 dive of 8 over 2% against 0 of
+    8 (2.6% at loop 19, no build late: level 5's build swapped and level 6 handed from its build to patches in one
+    frame), and the floor's triangles 261,000 for 185,000 at loops 3 to 10 and 869,000 for 707,000 at loops 11 to 30.
+    Held still its swaps change as much of the picture as today's (0.2 to 4.8%, 21 swaps), half as often; built
+    fresh at one moment the two ways draw the same (0.2 to 1.1% of pixels apart). A looser fit for it
+    (`--build-fit=3`, 11c17dc) went with it, not flown.
+  - Why the builds lag all the same (cloud dives, 22 December): a level's build is due again once the drone is 2.9
+    times lower than it was asked at, reckoned half a second ahead; a dive at three heights a second is that every
+    0.35 s, so each level is due again the tick its build lands. The dive asks some 50 builds in its first five
+    seconds, plain ones of levels 0 to 7 first (50,000 to 150,000 bars, 0.25 to 1.5 s each), all four builders at
+    work four ticks in five.
+- A level's first arrival, the other kind of jump (the Mac's dives of 22 December, busy: 2.1 to 3.1% at loops 6 to 9,
+  levels 4 to 7 each drawn for the first time with every builder busy). Not a swap: nothing of the level was drawn
+  before. Not worked on yet; its measure is `hold_swaps.gd`'s lines whose levels list gains a level.
 - A patch on a face that touches the drone's only at a corner is taken for the surface unmeasured where the corner is
   irregular and the surface has an open edge (its frame there has no third order, so its bound is 0). Today another
   face nearly always refuses the level: 2 of 861 levels drawn as patches were off the surface on such a face
@@ -563,6 +735,48 @@ working memory and the n 16 recuts measured on the Mac as above, the supplier's 
 timed as above, the late replay cuts measured again from a cool Mac; the headset's soak of c575d49 as above (SOAK FAIL
 by 2 frames, both the renderer's; the rung cuts' seconds over 20 ms 7).
 
+### [~] A dive's memory grows with its depth
+
+The process holds 0.27 MB more for every loop of depth on the smooth Darb torus in the headset (its logs of 21
+December) and 0.5 to 1.2 MB a loop without a screen on a Linux machine (1.7 GB 2,300 loops down the Penrose plane),
+and gives none of it back on a climb. Godot's own memory, its nodes and its objects stay flat. Two stores never let
+go of a level above the drone (found with heaptrack, the game stopped deep in a dive, and counts of both):
+- The far-off frames' builds (`Giants.exact`): each giant level pointed at the build that last made it, and a build
+  kept the faces of every level it made for as long as one of them was its last. 2,348 loops down the Penrose
+  plane: 708 builds for 1,679 levels, 37 million numbers, 0.3% of them a level's that still stood by its build,
+  some 300 MB. Now each level keeps what its build made of it and no other's (`GiantLevel`). Nothing drawn changes:
+  three 30 s dives at 32 heights a second with the old store kept beside the new, every value read compared
+  (the Penrose plane, the Penrose monkey, the smooth Darb torus: 294,000 looks and 2,977 levels' faces written, 37.6
+  million numbers, none differing), the numbers held at the dives' ends 51,000 to 142,000 against 2.0 to 11.5
+  million. The process's memory at equal depth, old and new by turns (three cores, the headset's ceilings): the
+  Penrose plane 1,200 loops down 660 and 629 MB against 771 and 737, the Penrose monkey 360 down 605 and 612
+  against 684 and 665, the smooth Darb torus 390 down 1,022 and 1,006 against 1,027 and 1,024; with the surface
+  builds' fix, which dives deeper: the plane 2,166 down 1,255 against 1,574, the monkey 881 down 1,106 against
+  1,338, the Darb torus 956 down 1,127 against 1,254. Frames a second the same either way in each pair (builds
+  without link-time optimisation: 67.8 to 71.8 against 67.7 to 72.0; with the surface builds' fix 56.2 to 69.2
+  against 57.3 to 70.2). On the Mac (c32564b with and without it, four 30 s dives each on five maps, by turns): the
+  most memory 2% less on the smooth Darb torus, 9% on the Penrose plane, 11% on the smooth knot, 14% on the Penrose
+  monkey, 18% on the smooth triangles monkey; frames a second and depth the same. Not yet flown in the headset.
+- The kept levels (`Levels.levels`, shared by the floor and the frames): every level from 0 down stays with all the
+  tiles it was cut with, `let_go()` dropping only those finer than the finest drawn. The same dive: 3,392 levels,
+  7.3 million tiles, some 800 MB, 2.2% of them in the 48 levels nearest the drone. A level far above is still
+  needed, as the one the next is cut from, but only for the few of its tiles over the drone. Designed, not built
+  (it waits for the slow dive's jumps to be clear of `levels.rs`): a level more than some 96 coarser than the
+  finest drawn is replaced by a copy trimmed to the tiles over the drone (`Kept::keep_near()`, a few of its own
+  tiles out), one level for each the dive gains. Its cost is the climb, which cuts nothing today and would cut each
+  level again as it comes back near (from the few levels above it that a trimmed level's width takes). To measure
+  first, before and after, on dives and climbs back (`xr_yoyo`) and one long climb from a fast dive's end: how far
+  above the finest anything asks for a level wider than a few of its tiles (sets the 96); on the climb, the
+  frame's longest times and those over 20 ms under `--build-slow=4`, the tick's time in `kept_levels()`, the
+  builds' cut times and how many levels each walks, the finest floor and frames levels' lateness in a climb's
+  first 4 s; frames a second at equal depth down and up; one trim's time 200, 1,000 and 2,000 loops down (in the
+  tick, or on the cutting thread); memory at equal depth and after a climb to the top; and no walk reaching
+  level 0 after the first second.
+Origin: found 22 December, by the deep dives flown for the surface builds' fix and the headset's logs of 21
+December.
+Last checked: 2026-12-22, 58b660e: the counts and the memory above, without a screen on a Linux machine; the Mac's on
+c32564b.
+
 ### [ ] 72 frames a second in the headset on every map
 
 A 15-minute soak after a battery is a hot headset's (18 December: `darb_torus_smooth_frames`, 50 degrees, its
@@ -687,6 +901,40 @@ present. Its frames a second 71.5 on average, 5 of 1,150 s under 65. The battery
 heights a second): 72 on the Darb maps, 69 to 72 on the knot, the smooth monkey and the strapwork torus; under 65 for
 most of the dive on the Penrose plane (53.8 to 53.9), `ico_triangles` (61.9 to 63.7), the triangles monkey (63.6 to
 64.2) and the Penrose monkey (65.2 to 65.6, 8 and 10 of 27 s).
+
+### [~] What's outside the view not drawn: the frames done, to measure in the headset; the floor designed
+
+Godot drops what's outside the view an object at a time, and the frames' chunks and the floor's levels all surround
+the drone: on the smooth monkey (the user's flight of 16 December, replayed held in the cloud) 47 to 77% of the
+frames' triangles drawn and 68 to 70% of the floor's are wholly outside a view as wide as both of the headset's eyes.
+In the headset (22 December, a test script that left them out of a held view, `/mnt/project-files/hidden-count/`):
+the 36 s moment 51.0 frames a second as flown, 57.4 with the frames outside left out, 60.0 with the floor's, 69.3
+with both; the 73 s moment 54.9, 57.5, 71.2, 72.0 (a copy of the floor drawn whole, the control: 50.9 and 55.0).
+- The frames, built (`frames/view.rs`): each chunk sends Godot only the pieces in the view, with a margin (4 degrees,
+  more as the view turns, and what the choosing allows itself before it's made again); the host says where the eyes
+  are last in each frame (`main.gd` `frames_look()`, both eyes' in the headset: `xr.gd` `eyes()`), and
+  `--frames-whole` draws everything as before. The picture is the same: `tests/frames_view.gd`, 439 views of a still
+  drone each drawn both ways, 0 pixels differing, at the 36, 73 and 182 s moments and at three maps' starts; flown
+  dives checked a piece at a time every frame (`--flight=`), nothing in a view not drawn. Facing the way the drone
+  flew, 252,000 of the 36 s moment's 1.98 million triangles aren't drawn, 83,000 of the 73 s moment's 1.70, 124,000
+  of the 182 s moment's 1.12 (about half of what an exact choice would leave out: the margins and the pieces' balls
+  cost the rest; to tune against the headset's numbers). The choosing: 0.26 to 0.31 ms a frame in the cloud with the
+  view turned every frame, 0.27 to 0.36 in flown dives with the camera looking about (a sudden turn about once a
+  second), where 30 to 38 chunks a frame are sent to Godot against the 25 the dive's own writes send. **To do:** the headset (its two eyes' view comes from OpenXR and nothing in the cloud runs it: first
+  that `frames_view_stats()` shows pieces left out there, then the 36 and 73 s moments with and without
+  `--frames-whole`: frames a second, GPU time, and the scripts' time, where the chunks sent again show); the Mac's
+  run of the two tests and a flight each way.
+- The floor, designed (the Claude Doc "Floor outside the view: how to cut built levels into sectors"): a built
+  level's polygons sorted by the builder into up to 54 sectors by their direction from the point built round, each
+  its own surface and object, shown or hidden by the game with the frames' view. On the 73 s moment's real floor
+  that leaves out 56% of its 1.36 million triangles (70% a triangle at a time) for about 180 draw calls where
+  there are 64; left to Godot's boxes the same sectors leave out 29%. Not built: the floor's builders are being
+  changed by "Pops where builds land late" and the smooth Darb torus's builds; after them.
+
+Origin: found by the count of 22 December (the pieces hidden by the body turned out few: 0 to 9%; those outside the
+view many).
+Last checked: 2026-12-22, this pull request on 0ce96a1: the two tests in the cloud as above (software drawing: no
+frame rates); nothing of it run on the Mac or in the headset yet.
 
 ### [~] The frames behind a fast dive in the headset
 

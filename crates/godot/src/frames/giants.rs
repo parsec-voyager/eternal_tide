@@ -38,16 +38,25 @@ pub(super) struct GiantDone {
 }
 
 /// A window build taken in (the add-on's parts.Exact): the world it was built in (a surface map's, its levels and its
-/// text), the camera it was for (map units then: every face is from it), the view's window then, and each level it
-/// built; numbered, for what its levels' nodes are placed for
+/// text), the camera it was for (map units then: every face is from it) and the view's window then; numbered, for what
+/// its levels' nodes are placed for. What it made of each level is the level's own (GiantLevel)
 pub(super) struct GiantBuild {
     pub(super) world: Option<Arc<World>>,
     pub(super) levels: i64,
     pub(super) text: String,
     pub(super) center: V3,
     pub(super) view: f64,
-    pub(super) built: BTreeMap<i64, mesh_giants::Level>,
     pub(super) number: u64,
+}
+
+/// A giant level as it stands: the build that last made it, and what that build made of it. A build's levels are
+/// each their own, let go as a later build makes them again: kept by the build, the faces of every level it made
+/// stayed for as long as one of them was its last, and deep down each coarse level far over the drone held a build
+/// of the finer ones it was made with (the Penrose plane 2,348 loops down, 22 December 2026: 708 builds for 1,679
+/// levels, 37 million numbers of faces, 0.3% of them a level's that still stood by its build, some 300 MB)
+pub(super) struct GiantLevel {
+    pub(super) build: Arc<GiantBuild>,
+    pub(super) made: mesh_giants::Level,
 }
 
 /// The giant levels as drawn (parts.settle_exact()): their builds' thread (asked one build at a time), each level's
@@ -59,7 +68,7 @@ pub(super) struct Giants {
     pub(super) done: mpsc::Receiver<GiantDone>,
     pub(super) pending: bool,
     pub(super) failures: u32,
-    pub(super) exact: BTreeMap<i64, Arc<GiantBuild>>,
+    pub(super) exact: BTreeMap<i64, GiantLevel>,
     pub(super) nodes: BTreeMap<i64, Gd<MeshInstance3D>>,
     pub(super) free: Vec<Gd<MeshInstance3D>>,
     pub(super) container: Gd<Node3D>,
@@ -233,11 +242,12 @@ impl Giants {
                         text: done.text,
                         center: done.camera,
                         view: done.view,
-                        built: levels.into_iter().map(|l| (l.level, l)).collect(),
                         number: self.numbers,
                     });
-                    for &level in build.built.keys() {
-                        self.exact.insert(level, build.clone());
+                    // (taken in by their numbers, coarsest first)
+                    let made: BTreeMap<i64, mesh_giants::Level> = levels.into_iter().map(|l| (l.level, l)).collect();
+                    for (level, made) in made {
+                        self.exact.insert(level, GiantLevel { build: build.clone(), made });
                         landed.push(level);
                     }
                 }
@@ -302,7 +312,7 @@ impl Giants {
         self.sweep = self.sweep.wrapping_add(1);
         let mut coarse = 0u64;
         for level in giant.clone().filter(|&l| map.drawn(l)) {
-            let Some(number) = self.exact.get(&level).map(|build| build.number) else {
+            let Some(number) = self.exact.get(&level).map(|giant| giant.build.number) else {
                 due.push(level);
                 continue;
             };
@@ -315,7 +325,7 @@ impl Giants {
             let placed = match builds.get(&number) {
                 Some(&placed) => placed,
                 None => {
-                    let build = self.exact[&level].clone();
+                    let build = self.exact[&level].build.clone();
                     let placed = self.place(here, &build).map(|(offset, scale)| {
                         let c = here.camera;
                         let own = [0, 1, 2].map(|i| (c[i] - offset[i]) / scale - build.center[i]);
@@ -329,8 +339,7 @@ impl Giants {
                 due.push(level);
                 continue;
             };
-            let build = &self.exact[&level];
-            let entry = &build.built[&level];
+            let GiantLevel { build, made: entry } = &self.exact[&level];
             // (The view while it stays giant: until its cells are exact_from drone heights)
             let grown = growth.min((entry.size * scale / (exact_from * here.h)).max(1.0));
             // (Not ">": a NaN distance is due, as the add-on's "not <=")
@@ -377,7 +386,7 @@ impl Giants {
         // The levels taken in or let go: their faces written (laid out on the thread), or their nodes made free
         let writing = Instant::now();
         for level in changed {
-            let faces = self.exact.get(&level).and_then(|b| b.built[&level].faces.as_ref());
+            let faces = self.exact.get(&level).and_then(|giant| giant.made.faces.as_ref());
             let laid = self.landed.remove(&level);
             let Some((corners, sizes, index)) = faces else {
                 if let Some(mut node) = self.nodes.remove(&level) {
@@ -403,7 +412,7 @@ impl Giants {
         // Each placed where its build is in today's map, about the camera
         let levels: Vec<i64> = self.nodes.keys().copied().collect();
         for level in levels {
-            let Some(build) = self.exact.get(&level).cloned() else { continue };
+            let Some(build) = self.exact.get(&level).map(|giant| giant.build.clone()) else { continue };
             let placed = self.place(here, &build);
             let Some(node) = self.nodes.get_mut(&level) else { continue };
             // (as Godot's floats: one built many levels up, in a dive faster than its builds, is past their range here)
@@ -424,7 +433,7 @@ impl Giants {
             }
             self.unplaced += unplaced as u64;
         }
-        let live: std::collections::HashSet<u64> = self.exact.values().map(|b| b.number).collect();
+        let live: std::collections::HashSet<u64> = self.exact.values().map(|giant| giant.build.number).collect();
         self.places.retain(|number, _| live.contains(number));
     }
 }
