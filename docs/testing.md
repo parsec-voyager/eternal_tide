@@ -275,3 +275,6 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   scaling off while the drone scales: FAIL at 2.6% with the head's own planes still -> it judges the head's.
 - 12-22 `xr_stereo`'s small quads stood right where the view starts (both 1 m) and weren't drawn, which looked like the
   big ones hiding them -> it sets the clip start to 0.1 m, and FAILs if the view starts past half the quads' distance.
+- 12-22 `xr_stereo`'s quads stood upright in the world and its scaled pair about the drone's point: with the headset on
+  its side, 2.8 m off, one eye had them level, a bent side's middle was read for a corner, and it FAILed at 11.3 px with
+  the levels at one depth (0.7 with the lens taken out) -> they turn with the head, about its point.

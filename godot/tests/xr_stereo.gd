@@ -3,7 +3,8 @@ extends Node
 ## headset worn or held awake): two pairs of quads a meter in front of the head, each a small quad with a bigger one
 ## behind it at the same place, in the surface's own shader (taken from the map, which is then hidden):
 ## - left, the surface's way: the big one pushed back by the shader (push PUSHED: in depth alone, at each eye);
-## - right, the way it was: the big one scaled in the scene about the camera's point by 1 + PUSHED.
+## - right, the way it was: the big one scaled in the scene about the head's point, between the eyes, by 1 + PUSHED.
+## They stand square to the head and as far from it however it lies: the picture is the same upright and on its side.
 ## "XR SHOT stereo_pairs": in the picture's two eyes, the small quad sits the same way on the big one in both for the
 ## left pair; for the right pair it's shifted between the eyes (the levels standing at different depths). Read by
 ## tools/stereo_pairs.py from the whole picture (tools/quest_test.sh's stereo_pairs.full.png; the quads' colors:
@@ -88,16 +89,18 @@ func run() -> void:
 	# (the HUD's text lay over the quads' corners, which the reader goes by)
 	main.show_text(false)
 	var head: Transform3D = main.xr.head.global_transform
-	var eye: Vector3 = main.camera.global_transform.origin
-	var facing := Basis.looking_at(-head.basis.z, Vector3.UP)
+	# (turned with the head, not upright in the world, and scaled about its point, not the drone's: the headset on its side
+	# and 2.8 m from where it started, 22 December 2026, one eye had the quads level, where stereo_pairs.py takes the
+	# middle of a side the lens bends for a corner, 11.3 px apart for 0.7, and a small quad over a big one's corner)
+	var facing := head.basis.orthonormalized()
 	for pair in [[-0.28, Color(1.0, 0.0, 1.0), Color(0.0, 1.0, 0.0), true], [0.28, Color(1.0, 0.0, 0.0), Color(1.0, 1.0, 0.0), false]]:
 		var at: Vector3 = head.origin - head.basis.z * AWAY + head.basis.x * pair[0] + head.basis.y * 0.22
 		quad(shader, pair[1], SMALL, 0.0, Transform3D(facing, at))
 		if pair[3]:
 			quad(shader, pair[2], BIG, PUSHED, Transform3D(facing, at))
 		else:
-			quad(shader, pair[2], BIG, 0.0, Transform3D(facing.scaled(Vector3.ONE * (1.0 + PUSHED)), eye + (at - eye) * (1.0 + PUSHED)))
-	print("XR STEREO head %s from the camera's point (room m)" % ((head.origin - eye) / main.render_scale))
+			quad(shader, pair[2], BIG, 0.0, Transform3D(facing.scaled(Vector3.ONE * (1.0 + PUSHED)), head.origin + (at - head.origin) * (1.0 + PUSHED)))
+	print("XR STEREO head %s from the camera's point (room m)" % ((head.origin - main.camera.global_transform.origin) / main.render_scale))
 	await wait(2.0)
 	print("XR SHOT stereo_pairs")
 	await wait(6.0)
