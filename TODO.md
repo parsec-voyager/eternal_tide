@@ -1122,8 +1122,8 @@ view. The sponge is sharp at any depth (flown headless to 1e-340, eight minutes 
 wall, drawn and checked at 1e-102, its numbers at 1e-250, at corners and edges too). The Mandelbulb is rich to some 6
 to 12 decades down, then drawn out into smooth sheets, its own shape.
 Last checked: 22 December.
-- The user's to say: the look of both (pictures in the pull request's thread), and whether to go on. If so, which next:
-  a folded fractal with more to see than the sponge (the Mandelbox or a kaleidoscopic one) stays sharp at any depth.
+- The user likes the look (22 December, from pictures). Theirs to say: whether a third comes next. Suggested: a folded
+  fractal with more to see than the sponge (the Mandelbox or a kaleidoscopic one), which stays sharp at any depth.
 - Not measured yet: a frame's cost on the Mac and in the headset (`tests/march_time.gd`). By its steps, 12 to 39 a
   pixel, the sponge may do in the headset at half resolution and the bulb not.
 - To do if it goes on: a first pass at a few pixels a ray, the rest starting from it; the picture's edges smoothed (each
@@ -1303,7 +1303,7 @@ The user's to say or to try (each written out in its item above):
 - By hand in the headset: Head Moves Drone with a gamepad flying, the orbit switch with the panel open, a gamepad's
   stale taps (the reviews' item); the Earth's sky from its start (the orb under the globe, the stars still); a smooth
   map's load, a short wait over black till it's whole (the smooth map's start item).
-- The solid fractals' look, and whether to go on with them (section 5).
+- Whether a third solid fractal comes next, a Mandelbox (section 5).
 - The spectator view in Resolume or VDMX.
 
 Older, unchanged:
