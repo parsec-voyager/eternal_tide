@@ -68,6 +68,7 @@ impl ErSurfaceMap {
             }
         };
         node.set_mesh(&mesh);
+        self.floor_view.written(d, &mut node, &mesh);
         self.set_shown(d, shown);
         node.set_visible(false);
         self.cost.set += set.elapsed().as_secs_f64();
@@ -78,6 +79,7 @@ impl ErSurfaceMap {
     /// uploaded whole in one tick was 2 to 13 ms of it on this Mac), in the order they finished, a level's never
     /// before an earlier one of its own; those the floor still waits for (it takes in only those) kept to write
     pub(super) fn take_builds(&mut self) -> Vec<Finished> {
+        self.floor_view.tick();
         let jobs: Vec<i64> = self.floor.floor.jobs.iter().map(|(d, _)| *d).collect();
         for done in self.workers.as_ref().map(|w| w.finished()).unwrap_or_default() {
             let result = match done.result {
@@ -144,14 +146,16 @@ impl ErSurfaceMap {
             }
             match pending.result {
                 Ok((upload, built, from)) => {
-                    if let Some(upload) = upload
+                    if let Some(mut upload) = upload
                         && jobs.contains(&pending.d)
                     {
                         let triangles = upload.triangles();
-                        self.ready.insert(
-                            pending.d,
-                            (upload.finished().flatten(), triangles, BuiltFrom { triangles, ..from }),
-                        );
+                        // (a build's parts, for the ones outside the view not to be drawn: floor_view.rs)
+                        let own = upload.finished().flatten();
+                        if let (Some(own), Some(cut)) = (&own, upload.cut()) {
+                            self.floor_view.ready(pending.d, own, cut);
+                        }
+                        self.ready.insert(pending.d, (own, triangles, BuiltFrom { triangles, ..from }));
                     }
                     finished.push(Finished::Built { d: pending.d, world: pending.text, built, ran: Some(pending.ran) });
                 }

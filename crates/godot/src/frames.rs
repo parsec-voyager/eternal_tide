@@ -84,7 +84,7 @@ mod giants;
 mod layout;
 mod solids;
 mod sphere_worlds;
-mod view;
+pub(crate) mod view;
 use builder::*;
 pub use frames_map::{FramesMap, load};
 use giants::*;
@@ -506,24 +506,7 @@ impl Frames {
     /// The eyes as Godot has them: each one's transform in the world and its projection (Frames::look()'s: a
     /// projection that isn't a perspective is no eye, and everything is drawn)
     pub fn look_from(&mut self, eyes: &Array<Transform3D>, lenses: &Array<Projection>, slack: f64) {
-        let list: Option<Vec<_>> = (eyes.iter_shared().zip(lenses.iter_shared()))
-            .map(|(eye, lens)| {
-                let [x, y, z, w] = lens.cols;
-                // (a perspective: its last row 0 0 -1 0)
-                let perspective = (z.w + 1.0).abs() < 1e-4 && w.w.abs() < 1e-4 && x.x != 0.0 && y.y != 0.0;
-                let basis = eye.basis;
-                let axis = |v: Vector3| [v.x as f64, v.y as f64, v.z as f64];
-                perspective.then(|| {
-                    (
-                        axis(eye.origin),
-                        [axis(basis.col_a()), axis(basis.col_b()), axis(basis.col_c())],
-                        // (the wider side's, of a lens off its middle)
-                        [((1.0 + z.x.abs()) / x.x.abs()) as f64, ((1.0 + z.y.abs()) / y.y.abs()) as f64],
-                    )
-                })
-            })
-            .collect();
-        let list = list.filter(|_| eyes.len() == lenses.len()).unwrap_or_default();
+        let list = given(eyes, lenses);
         self.look(&list, slack);
         if self.view.check && !list.is_empty() {
             self.check_eyes(eyes, lenses);
@@ -887,36 +870,8 @@ impl Frames {
                 continue;
             }
             // The view in the level's own units (its node's: a place and one scale, with its parent's turn if any)
-            let local = lens.as_ref().filter(|_| slot.node.is_visible()).and_then(|lens| {
-                let placed = slot.node.get_global_transform();
-                let columns = [placed.basis.col_a(), placed.basis.col_b(), placed.basis.col_c()]
-                    .map(|c| [c.x as f64, c.y as f64, c.z as f64]);
-                let lengths = columns.map(|c| (c[0] * c[0] + c[1] * c[1] + c[2] * c[2]).sqrt());
-                let scale = lengths[0].min(lengths[1]).min(lengths[2]);
-                let even = lengths.iter().all(|l| (l - scale).abs() <= 1e-4 * scale);
-                if !(scale > 0.0 && scale.is_finite() && even) {
-                    return None;
-                }
-                let off = [
-                    lens.eye[0] - placed.origin.x as f64,
-                    lens.eye[1] - placed.origin.y as f64,
-                    lens.eye[2] - placed.origin.z as f64,
-                ];
-                let into = |v: [f64; 3], by: f64| -> [f32; 3] {
-                    std::array::from_fn(|c| {
-                        ((columns[c][0] * v[0] + columns[c][1] * v[1] + columns[c][2] * v[2]) / (lengths[c] * by))
-                            as f32
-                    })
-                };
-                let local = view::Local {
-                    eye: into(off, scale),
-                    axes: lens.axes.map(|a| into(a, 1.0)),
-                    half: lens.half.map(|h| h as f32),
-                    margin: margin as f32,
-                    widen: ((lens.apart + slack) / scale) as f32,
-                };
-                (local.eye.iter().all(|x| x.is_finite()) && local.widen.is_finite()).then_some(local)
-            });
+            let local = (lens.as_ref().filter(|_| slot.node.is_visible()))
+                .and_then(|lens| view::local(lens, slot.node.get_global_transform(), margin, slack));
             let by = match (&local, &lens) {
                 (Some(local), _) => view::Look::View(local),
                 (None, Some(_)) if !slot.node.is_visible() => view::Look::Hidden,
@@ -1879,4 +1834,28 @@ mod tests {
         assert!(!held(None, -10.5));
         assert!(!held(Some(0.0), 0.3));
     }
+}
+
+/// A host's eyes as the looks take them (Frames::look(), floor_view.rs): each one's place, axes and the tangents of
+/// its view's half angles; none if any isn't a perspective, or the lists don't match (everything is drawn then)
+pub(crate) type Eye = ([f64; 3], [[f64; 3]; 3], [f64; 2]);
+pub(crate) fn given(eyes: &Array<Transform3D>, lenses: &Array<Projection>) -> Vec<Eye> {
+    let list: Option<Vec<_>> = (eyes.iter_shared().zip(lenses.iter_shared()))
+        .map(|(eye, lens)| {
+            let [x, y, z, w] = lens.cols;
+            // (a perspective: its last row 0 0 -1 0)
+            let perspective = (z.w + 1.0).abs() < 1e-4 && w.w.abs() < 1e-4 && x.x != 0.0 && y.y != 0.0;
+            let basis = eye.basis;
+            let axis = |v: Vector3| [v.x as f64, v.y as f64, v.z as f64];
+            perspective.then(|| {
+                (
+                    axis(eye.origin),
+                    [axis(basis.col_a()), axis(basis.col_b()), axis(basis.col_c())],
+                    // (the wider side's, of a lens off its middle)
+                    [((1.0 + z.x.abs()) / x.x.abs()) as f64, ((1.0 + z.y.abs()) / y.y.abs()) as f64],
+                )
+            })
+        })
+        .collect();
+    list.filter(|_| eyes.len() == lenses.len()).unwrap_or_default()
 }

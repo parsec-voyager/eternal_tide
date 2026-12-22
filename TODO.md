@@ -730,7 +730,7 @@ heights a second): 72 on the Darb maps, 69 to 72 on the knot, the smooth monkey 
 most of the dive on the Penrose plane (53.8 to 53.9), `ico_triangles` (61.9 to 63.7), the triangles monkey (63.6 to
 64.2) and the Penrose monkey (65.2 to 65.6, 8 and 10 of 27 s).
 
-### [~] What's outside the view not drawn: the frames done, to measure in the headset; the floor designed
+### [~] What's outside the view not drawn: the frames and the floor's built levels done, to measure in the headset
 
 Godot drops what's outside the view an object at a time, and the frames' chunks and the floor's levels all surround
 the drone: on the smooth monkey (the user's flight of 16 December, replayed held in the cloud) 47 to 77% of the
@@ -752,17 +752,38 @@ with both; the 73 s moment 54.9, 57.5, 71.2, 72.0 (a copy of the floor drawn who
   that `frames_view_stats()` shows pieces left out there, then the 36 and 73 s moments with and without
   `--frames-whole`: frames a second, GPU time, and the scripts' time, where the chunks sent again show); the Mac's
   run of the two tests and a flight each way.
-- The floor, designed (the Claude Doc "Floor outside the view: how to cut built levels into sectors"): a built
-  level's polygons sorted by the builder into up to 54 sectors by their direction from the point built round, each
-  its own surface and object, shown or hidden by the game with the frames' view. On the 73 s moment's real floor
-  that leaves out 56% of its 1.36 million triangles (70% a triangle at a time) for about 180 draw calls where
-  there are 64; left to Godot's boxes the same sectors leave out 29%. Not built: the floor's builders are being
-  changed by "Pops where builds land late" and the smooth Darb torus's builds; after them.
+- The floor's built levels, built (`floor_view.rs`, `mesh_data.rs`'s `finish_cut()`; the design is the Claude Doc
+  "Floor outside the view: how to cut built levels into sectors"): the builder's thread cuts a level's polygons by
+  their direction from the camera into parts of at most 8,192 triangles (54 directions, a full one halved by
+  place), each part its own mesh with balls round every 512 triangles or so; the game draws a part only while one of
+  its balls reaches the view (the frames' margin and lead; the eyes the host gives `frames_look()`), each frame.
+  A part is a MultiMesh of one piece shown or not, never a hidden node: taking an object out of Godot's list
+  reorders the frames' draws and flips pixels where their faces coincide. Parts left out against every part drawn:
+  0 pixels differ in 439 views at the 36 and 73 s moments (`tests/frames_view.gd`), in a window and in both eyes of
+  the stand-in headset; each eye's own view checked against the parts' balls there and in a slow and a fast flown
+  dive (`--built-floor`), nothing in a view not drawn. Against the level as the one object it was (`--floor-both`):
+  170 to 254 of the 73 s moment's 439 views differ in a run, by 316 to 566 pixels in all and 12 at the most of a
+  view's 195,000 (6 to 16 views and 9 to 78 pixels at 36 s): a level's polygons overlap at a few places, the first drawn wins the pixel, and parts
+  can't be drawn in the whole mesh's order. The test fails over 24 in a view. Facing the way the drone flew the
+  floor draws 728,000 to 780,000 of its 1.26 million triangles at 73 s and 665,000 of 842,000 at 36 s; with the
+  frames' share the whole picture is 1.08 to 1.11 million triangles where main draws 1.70, and 1.52 where it
+  draws 1.98. The price:
+  469 draw calls at the 73 s moment where there were 240; the cut adds 3.2 ms to a build on its worker (4.1 to
+  7.4 ms for a level's mesh, 3 cores in the cloud); the frame's tick in a slow dive 0.38 to 0.42 ms on average;
+  the choosing 0.05 ms a frame held, 0.07 to 0.22 flown. Not cut: the map's own surface (62,000 triangles), the
+  patches, a supertile map's floor. **To do:** the headset: frames a second and GPU time at the 36 and 73 s
+  moments against main and against the frames' half alone, and the render thread's time (the draw calls: if they
+  cost more than the triangles save, `PART` larger); the Mac's run (`frames_view_floor`, `frames_view_slow`). When
+  the builds made to last land ("Pops where builds land late"), `workers.rs`'s `about()` takes the drone's own
+  place (`ask.held`'s `from`), not the camera moved down its course. A substitution map's built levels go
+  through the same cut and haven't been flown.
 
 Origin: found by the count of 22 December (the pieces hidden by the body turned out few: 0 to 9%; those outside the
 view many).
-Last checked: 2026-12-22, this pull request on 0ce96a1: the two tests in the cloud as above (software drawing: no
-frame rates); nothing of it run on the Mac or in the headset yet.
+Last checked: 2026-12-22, the frames (pull request 30) on 0ce96a1 and the floor's pull request on 77b3169 and 30:
+the tests in the cloud as above (software drawing: no frame rates), the stand-in headset's two eyes; the frames'
+half held in the headset at the 36 and 73 s moments (55 to 61 and 58 to 61 frames a second); the floor's half not
+run on the Mac or in the headset yet.
 
 ### [~] The frames behind a fast dive in the headset
 

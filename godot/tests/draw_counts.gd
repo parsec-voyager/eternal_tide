@@ -35,7 +35,8 @@ func triangles_of(mesh: Mesh) -> int:
 
 ## The mesh nodes under the map, those shown, and the triangles of what's shown before the view culls any: the plain
 ## meshes' (a surface map's floor levels, a scene's objects) and the instanced ones' (the frames' pieces: each
-## instance its mesh's)
+## instance its mesh's; and a surface map's built floor levels', each cut into parts that are MultiMeshes of one
+## instance: floor_view.rs)
 func nodes() -> Array:
 	var meshes := 0
 	var shown := 0

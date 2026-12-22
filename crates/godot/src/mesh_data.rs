@@ -38,7 +38,23 @@ pub struct MeshBuilder {
     starts: Vec<(usize, usize)>,
     /// The most corners a surface is given
     chunk: usize,
+    /// Each polygon's first corner and how many it has, kept by a builder whose mesh is cut into parts (cut())
+    polygons: Option<Vec<(u32, u32)>>,
 }
+
+/// A part of a mesh cut for the view (MeshBuilder::finish_cut()): a surface drawn as an object of its own, and the
+/// balls that hold its triangles (each a middle and a radius, the mesh's units), by which the host tells whether any
+/// of it is in the view
+pub struct Part {
+    pub surface: Surface,
+    pub balls: Vec<[f32; 4]>,
+}
+
+/// The most triangles a part of a cut mesh has, and a ball of a part
+pub const PART: usize = 8192;
+pub const BALL: usize = 512;
+/// A cut mesh's directions: the six faces of a cube about the point it's cut about, each SIDE by SIDE
+const SIDE: usize = 3;
 
 /// One surface's bytes as Godot keeps them (copied into Godot's arrays on the frame's thread: gdext won't make them
 /// on another without its experimental threads)
@@ -51,9 +67,11 @@ pub struct Surface {
     aabb: Aabb,
 }
 
-/// A mesh's surfaces (none: an empty mesh)
+/// A mesh's surfaces (none: an empty mesh), or the parts of one cut for the view: then its surfaces are none, or the
+/// whole mesh over again as it would be uncut, for a test to draw either (finish_cut()'s `both`)
 pub struct MeshData {
     pub surfaces: Vec<Surface>,
+    pub parts: Vec<Part>,
 }
 
 /// Godot's Vector3::octahedron_encode(): a direction folded onto the octahedron and flattened, each coordinate 0 to 1
@@ -112,7 +130,13 @@ impl MeshBuilder {
             indices: Vec::with_capacity(3 * corners),
             starts: vec![(0, 0)],
             chunk: CHUNK,
+            polygons: None,
         }
+    }
+
+    /// A builder whose mesh can be cut into parts when it's finished (finish_cut()): it keeps each polygon's corners
+    pub fn cut(corners: usize) -> MeshBuilder {
+        MeshBuilder { polygons: Some(Vec::new()), ..MeshBuilder::with_capacity(corners) }
     }
 
     /// A builder whose surfaces have at most so many corners (CHUNK at most): a mesh uploaded a surface a tick (Upload)
@@ -136,6 +160,9 @@ impl MeshBuilder {
         let first = self.positions.len();
         self.positions.extend(corners);
         let size = self.positions.len() - first;
+        if let Some(polygons) = &mut self.polygons {
+            polygons.push((first as u32, size as u32));
+        }
         let mut start = self.starts.last().expect("a surface").0;
         if self.positions.len() - start > self.chunk && first > start {
             self.starts.push((first, self.indices.len()));
@@ -164,29 +191,165 @@ impl MeshBuilder {
             if end_index == first_index {
                 continue;
             }
-            let (positions, normals) = (&self.positions[first..end], &self.normals[first..end]);
-            let mut vertex = Vec::with_capacity(20 * positions.len());
-            for x in positions.iter().flatten() {
-                vertex.extend(x.to_le_bytes());
-            }
-            for x in normals.iter().flatten() {
-                vertex.extend(x.to_le_bytes());
-            }
-            let attribute: Vec<u8> = self.colors[first..end].iter().flatten().copied().collect();
-            let index: Vec<u8> = self.indices[first_index..end_index].iter().flat_map(|i| i.to_le_bytes()).collect();
-            // The bounds as Godot's conversion grows them, corner by corner
-            let mut aabb = Aabb::new(Vector3::new(positions[0][0], positions[0][1], positions[0][2]), Vector3::ZERO);
-            for p in &positions[1..] {
-                let (begin, end) = (aabb.position, aabb.position + aabb.size);
-                let begin = Vector3::new(begin.x.min(p[0]), begin.y.min(p[1]), begin.z.min(p[2]));
-                let end = Vector3::new(end.x.max(p[0]), end.y.max(p[1]), end.z.max(p[2]));
-                aabb = Aabb::new(begin, end - begin);
-            }
-            let (vertices, indices) = (positions.len(), end_index - first_index);
-            surfaces.push(Surface { vertex, attribute, index, vertices, indices, aabb });
+            surfaces.push(surface(
+                &self.positions[first..end],
+                &self.normals[first..end],
+                &self.colors[first..end],
+                &self.indices[first_index..end_index],
+            ));
         }
-        MeshData { surfaces }
+        MeshData { surfaces, parts: Vec::new() }
     }
+
+    /// The mesh cut into parts for the view (a builder made by cut()): each polygon whole in one part, by the
+    /// direction from `about` (the point the mesh is seen from when it's built: the mesh's units) to its middle,
+    /// one of a cube's six faces' SIDE by SIDE squares; a direction's polygons halved by where they are while they're
+    /// over PART triangles (under the eye they crowd into a few directions). Each part's polygons stay in the order
+    /// they were added, and it has a ball for every BALL triangles or so, halved the same way. `both`: the whole
+    /// mesh's surfaces too, as finish() makes them (a test's, to draw either).
+    pub fn finish_cut(self, about: [f32; 3], both: bool) -> MeshData {
+        let Some(polygons) = &self.polygons else { return self.finish() };
+        // Each polygon's middle and its direction's square
+        let middles: Vec<[f32; 3]> = polygons
+            .iter()
+            .map(|&(first, size)| {
+                let mut middle = [0.0f32; 3];
+                for p in &self.positions[first as usize..(first + size) as usize] {
+                    for a in 0..3 {
+                        middle[a] += p[a] / size as f32;
+                    }
+                }
+                middle
+            })
+            .collect();
+        let mut squares: Vec<Vec<u32>> = vec![Vec::new(); 6 * SIDE * SIDE];
+        for (polygon, middle) in middles.iter().enumerate() {
+            if polygons[polygon].1 < 3 {
+                continue;
+            }
+            let way = [middle[0] - about[0], middle[1] - about[1], middle[2] - about[2]];
+            let axis = (0..3).fold(0, |best, a| if way[a].abs() > way[best].abs() { a } else { best });
+            let along = way[axis].abs().max(f32::MIN_POSITIVE);
+            let cell = |a: usize| (((way[a] / along + 1.0) * 0.5 * SIDE as f32) as usize).min(SIDE - 1);
+            let face = 2 * axis + usize::from(way[axis] < 0.0);
+            squares[(face * SIDE + cell((axis + 1) % 3)) * SIDE + cell((axis + 2) % 3)].push(polygon as u32);
+        }
+        let triangles = |list: &[u32]| list.iter().map(|&p| polygons[p as usize].1 as usize - 2).sum::<usize>();
+        // A list of polygons halved by their middles, across the widest way of them, till each half is `most`
+        // triangles or fewer (a half of one polygon stays)
+        fn halve(
+            list: Vec<u32>,
+            most: usize,
+            middles: &[[f32; 3]],
+            triangles: &dyn Fn(&[u32]) -> usize,
+            out: &mut Vec<Vec<u32>>,
+        ) {
+            if list.len() < 2 || triangles(&list) <= most {
+                if !list.is_empty() {
+                    out.push(list);
+                }
+                return;
+            }
+            let (mut low, mut high) = ([f32::INFINITY; 3], [f32::NEG_INFINITY; 3]);
+            for &p in &list {
+                for a in 0..3 {
+                    low[a] = low[a].min(middles[p as usize][a]);
+                    high[a] = high[a].max(middles[p as usize][a]);
+                }
+            }
+            let axis = (0..3).fold(0, |best, a| if high[a] - low[a] > high[best] - low[best] { a } else { best });
+            let mut sorted = list;
+            let half = sorted.len() / 2;
+            sorted.select_nth_unstable_by(half, |a, b| {
+                middles[*a as usize][axis].total_cmp(&middles[*b as usize][axis]).then(a.cmp(b))
+            });
+            let rest = sorted.split_off(half);
+            halve(sorted, most, middles, triangles, out);
+            halve(rest, most, middles, triangles, out);
+        }
+        let mut parts: Vec<(u32, Part)> = Vec::new();
+        for square in squares {
+            let mut pieces = Vec::new();
+            halve(square, PART, &middles, &triangles, &mut pieces);
+            for mut piece in pieces {
+                // (as they were added: what's drawn first of a part is what was first)
+                piece.sort_unstable();
+                let first = piece[0];
+                let corners: usize = piece.iter().map(|&p| polygons[p as usize].1 as usize).sum();
+                let (mut positions, mut normals) = (Vec::with_capacity(corners), Vec::with_capacity(corners));
+                let (mut colors, mut indices) = (Vec::with_capacity(corners), Vec::with_capacity(3 * corners));
+                for &p in &piece {
+                    let (first, size) = (polygons[p as usize].0 as usize, polygons[p as usize].1 as usize);
+                    let at = positions.len() as u16;
+                    positions.extend_from_slice(&self.positions[first..first + size]);
+                    normals.extend_from_slice(&self.normals[first..first + size]);
+                    colors.extend_from_slice(&self.colors[first..first + size]);
+                    for i in 1..size as u16 - 1 {
+                        indices.extend([at, at + i, at + i + 1]);
+                    }
+                }
+                let mut held = Vec::new();
+                halve(piece, BALL, &middles, &triangles, &mut held);
+                let balls = held
+                    .iter()
+                    .map(|list| {
+                        let (mut low, mut high) = ([f32::INFINITY; 3], [f32::NEG_INFINITY; 3]);
+                        let all = || {
+                            list.iter().flat_map(|&p| {
+                                let (first, size) = polygons[p as usize];
+                                self.positions[first as usize..(first + size) as usize].iter()
+                            })
+                        };
+                        for p in all() {
+                            for a in 0..3 {
+                                low[a] = low[a].min(p[a]);
+                                high[a] = high[a].max(p[a]);
+                            }
+                        }
+                        let middle = [0, 1, 2].map(|a| 0.5 * (low[a] + high[a]));
+                        let far = all()
+                            .map(|p| (0..3).map(|a| (p[a] - middle[a]) * (p[a] - middle[a])).sum::<f32>())
+                            .fold(0.0f32, f32::max);
+                        // (a little over: the square root's and the sums' rounding)
+                        [middle[0], middle[1], middle[2], far.sqrt() * 1.0001 + f32::MIN_POSITIVE]
+                    })
+                    .collect();
+                parts.push((first, Part { surface: surface(&positions, &normals, &colors, &indices), balls }));
+            }
+        }
+        // The parts in the order of their first polygons, which is the order they're drawn in (Upload::step()): one
+        // order for a build, whatever the renderer's numbers for its meshes. A level's polygons are drawn each where
+        // none before it was (util.rs's stenciled()), so where two of them cover one pixel (at a seam between two
+        // that don't share their corners) the one drawn first shows: within a part that's the one added first, as it
+        // was in the whole mesh; between two parts it's the part begun first, which at some seams is the other one.
+        // No order of parts has every seam as the whole mesh had it (tests/frames_view.gd counts the pixels).
+        parts.sort_by_key(|(first, _)| *first);
+        let parts: Vec<Part> = parts.into_iter().map(|(_, part)| part).collect();
+        let whole = if both { self.finish().surfaces } else { Vec::new() };
+        MeshData { surfaces: whole, parts }
+    }
+}
+
+/// A surface's bytes of its corners (their places, normals and tangents, colors) and its triangles' indices
+fn surface(positions: &[[f32; 3]], normals: &[[u16; 4]], colors: &[[u8; 4]], indices: &[u16]) -> Surface {
+    let mut vertex = Vec::with_capacity(20 * positions.len());
+    for x in positions.iter().flatten() {
+        vertex.extend(x.to_le_bytes());
+    }
+    for x in normals.iter().flatten() {
+        vertex.extend(x.to_le_bytes());
+    }
+    let attribute: Vec<u8> = colors.iter().flatten().copied().collect();
+    let index: Vec<u8> = indices.iter().flat_map(|i| i.to_le_bytes()).collect();
+    // The bounds as Godot's conversion grows them, corner by corner
+    let mut aabb = Aabb::new(Vector3::new(positions[0][0], positions[0][1], positions[0][2]), Vector3::ZERO);
+    for p in &positions[1..] {
+        let (begin, end) = (aabb.position, aabb.position + aabb.size);
+        let begin = Vector3::new(begin.x.min(p[0]), begin.y.min(p[1]), begin.z.min(p[2]));
+        let end = Vector3::new(end.x.max(p[0]), end.y.max(p[1]), end.z.max(p[2]));
+        aabb = Aabb::new(begin, end - begin);
+    }
+    Surface { vertex, attribute, index, vertices: positions.len(), indices: indices.len(), aabb }
 }
 
 impl Surface {
@@ -213,17 +376,20 @@ impl Surface {
 
 impl MeshData {
     pub fn is_empty(&self) -> bool {
-        self.surfaces.is_empty()
+        self.surfaces.is_empty() && self.parts.is_empty()
     }
 
-    /// The triangles in it
+    /// The triangles in it (a cut mesh's parts': its whole surfaces, if it has them, are the same again)
     pub fn triangles(&self) -> usize {
-        self.surfaces.iter().map(|s| s.indices / 3).sum()
+        match self.parts.is_empty() {
+            true => self.surfaces.iter().map(|s| s.indices / 3).sum(),
+            false => self.parts.iter().map(|p| p.surface.indices / 3).sum(),
+        }
     }
 
     /// Its bytes, as the renderer holds them
     pub fn bytes(&self) -> usize {
-        self.surfaces.iter().map(Surface::bytes).sum()
+        self.surfaces.iter().chain(self.parts.iter().map(|p| &p.surface)).map(Surface::bytes).sum()
     }
 
     /// An ArrayMesh of it, all at once (on the frame's thread): its bytes copied into Godot's arrays and given to the
@@ -246,7 +412,17 @@ impl MeshData {
 pub struct Upload {
     data: MeshData,
     mesh: Gd<ArrayMesh>,
+    /// A cut mesh's parts' own meshes, uploaded first (each one surface), and its whole surfaces' if it has them
+    parts: Vec<Gd<ArrayMesh>>,
+    whole: Option<Gd<ArrayMesh>>,
     next: usize,
+}
+
+/// A cut mesh uploaded (Upload::cut()): each part's mesh, bounds, balls and triangles, and the whole mesh's if it
+/// was made (MeshBuilder::finish_cut()'s `both`)
+pub struct Cut {
+    pub parts: Vec<(Gd<ArrayMesh>, Aabb, Vec<[f32; 4]>, usize)>,
+    pub whole: Option<Gd<ArrayMesh>>,
 }
 
 impl Upload {
@@ -256,17 +432,43 @@ impl Upload {
         let mut mesh = ArrayMesh::new_gd();
         mesh.set_meta("triangles", &(data.triangles() as i64).to_variant());
         // (and its bounds, "aabb": the ArrayMesh's own get_aabb() is empty with no surfaces of its own)
-        if let Some(aabb) = data.surfaces.iter().map(|s| s.aabb).reduce(|a, b| a.merge(b)) {
+        let surfaces = data.surfaces.iter().chain(data.parts.iter().map(|p| &p.surface));
+        if let Some(aabb) = surfaces.map(|s| s.aabb).reduce(|a, b| a.merge(b)) {
             mesh.set_meta("aabb", &aabb.to_variant());
         }
-        Upload { data, mesh, next: 0 }
+        // (a cut mesh: the mesh itself stays empty, a part's is made as it's uploaded)
+        let whole = (!data.parts.is_empty() && !data.surfaces.is_empty()).then(ArrayMesh::new_gd);
+        Upload { data, mesh, parts: Vec::new(), whole, next: 0 }
+    }
+
+    /// The surface uploaded at a step: a cut mesh's parts', then its surfaces
+    fn surface(&self, at: usize) -> Option<&Surface> {
+        match self.data.parts.get(at) {
+            Some(part) => Some(&part.surface),
+            None => self.data.surfaces.get(at - self.data.parts.len()),
+        }
+    }
+
+    fn steps(&self) -> usize {
+        self.data.parts.len() + self.data.surfaces.len()
+    }
+
+    /// A cut mesh's parts once it's all uploaded (taken, once: the upload is empty after, so ask finished() first)
+    pub fn cut(&mut self) -> Option<Cut> {
+        if self.data.parts.is_empty() || self.next < self.steps() {
+            return None;
+        }
+        let parts = (std::mem::take(&mut self.parts).into_iter().zip(std::mem::take(&mut self.data.parts)))
+            .map(|(mesh, part)| (mesh, part.surface.aabb, part.balls, part.surface.indices / 3))
+            .collect();
+        Some(Cut { parts, whole: self.whole.take() })
     }
 
     /// Its next surface uploaded: its corners (none if it's all there, or if this frame's uploads are as many bytes
     /// as the renderer takes without a wait: STAGING), and the time (s) its bytes took to copy into Godot's arrays
     /// and the renderer took to take them
     pub fn step(&mut self) -> (usize, f64, f64) {
-        let Some(surface) = self.data.surfaces.get(self.next) else { return (0, 0.0, 0.0) };
+        let Some(surface) = self.surface(self.next) else { return (0, 0.0, 0.0) };
         // (no more a frame than the renderer's staging holds, STAGING, less a little for its buffers' alignment: a
         // surface alone in its frame goes whatever its size)
         let (bytes, sent) = (surface.bytes(), sent());
@@ -275,25 +477,43 @@ impl Upload {
         }
         SENT.1.store(sent + bytes, Relaxed);
         let began = std::time::Instant::now();
-        let dictionary = surface.dictionary();
+        let (dictionary, vertices) = (surface.dictionary(), surface.vertices);
         let copied = began.elapsed().as_secs_f64();
-        RenderingServer::singleton().mesh_add_surface(self.mesh.get_rid(), &dictionary);
+        let into = match (self.next < self.data.parts.len(), &self.whole) {
+            (true, _) => {
+                // The parts' meshes, all made at the first: Godot draws one material's meshes in the order of
+                // their numbers in its renderer (the low half of their ids, used again as meshes are freed), so the
+                // parts take them lowest first
+                if self.parts.is_empty() {
+                    self.parts = (0..self.data.parts.len()).map(|_| ArrayMesh::new_gd()).collect();
+                    self.parts.sort_by_key(|mesh| mesh.get_rid().to_u64() & 0xffff_ffff);
+                    // (each carries its triangles, as the whole mesh does: new())
+                    for (mesh, part) in self.parts.iter_mut().zip(&self.data.parts) {
+                        mesh.set_meta("triangles", &((part.surface.indices / 3) as i64).to_variant());
+                    }
+                }
+                self.parts[self.next].get_rid()
+            }
+            (false, Some(whole)) => whole.get_rid(),
+            (false, None) => self.mesh.get_rid(),
+        };
+        RenderingServer::singleton().mesh_add_surface(into, &dictionary);
         self.next += 1;
         let taken = began.elapsed().as_secs_f64() - copied;
         if taken > WAIT {
             WAITS.fetch_add(1, Relaxed);
         }
-        (surface.vertices, copied, taken)
+        (vertices, copied, taken)
     }
 
     /// The corners still to upload
     pub fn waiting(&self) -> usize {
-        self.data.surfaces[self.next.min(self.data.surfaces.len())..].iter().map(|s| s.vertices).sum()
+        (self.next..self.steps()).filter_map(|at| self.surface(at)).map(|s| s.vertices).sum()
     }
 
-    /// The mesh, once it's all uploaded (None if it's empty)
+    /// The mesh, once it's all uploaded (None if it's empty; a cut mesh's has no surfaces of its own: cut())
     pub fn finished(&self) -> Option<Option<Gd<ArrayMesh>>> {
-        (self.next >= self.data.surfaces.len()).then(|| (!self.data.is_empty()).then(|| self.mesh.clone()))
+        (self.next >= self.steps()).then(|| (!self.data.is_empty()).then(|| self.mesh.clone()))
     }
 
     pub fn triangles(&self) -> usize {
@@ -495,4 +715,96 @@ pub fn check() -> String {
 /// Whether Godot gave a surface 32-bit indices (over 65,536 corners)
 fn vertices_over(surface: &VarDictionary) -> bool {
     surface.get("vertex_count").and_then(|v| v.try_to::<i64>().ok()).is_some_and(|n| n as usize > CHUNK)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A mesh of small polygons all round a point, some crowded to one side of it
+    fn scattered(polygons: usize) -> (MeshBuilder, usize) {
+        let mut seed = 0x9e3779b97f4a7c15u64;
+        let mut random = move || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed >> 11) as f32 / (1u64 << 53) as f32
+        };
+        let mut mesh = MeshBuilder::cut(0);
+        let mut triangles = 0;
+        for p in 0..polygons {
+            // (a third of them crowded in one direction: more than a part holds)
+            let (reach, off) = if p % 3 == 0 { (2.0, 20.0) } else { (100.0, 0.0) };
+            let middle = [off, 0.0, 0.0].map(|o| o + (random() * 2.0 - 1.0) * reach);
+            let size = 3 + (random() * 4.0) as usize;
+            let corners: Vec<[f32; 3]> = (0..size).map(|_| [0, 1, 2].map(|a| middle[a] + random() - 0.5)).collect();
+            triangles += size - 2;
+            mesh.polygon(corners, Vector3::UP, Color::from_rgba8((p % 251) as u8, (p / 251) as u8, 0, 255));
+        }
+        (mesh, triangles)
+    }
+
+    fn corners(surface: &Surface) -> Vec<[f32; 3]> {
+        (0..surface.vertices)
+            .map(|v| {
+                [0, 1, 2].map(|a| {
+                    let at = 12 * v + 4 * a;
+                    f32::from_le_bytes(surface.vertex[at..at + 4].try_into().unwrap())
+                })
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_cut_mesh_is_the_whole_mesh_in_parts() {
+        let (mesh, triangles) = scattered(40_000);
+        let data = mesh.finish_cut([0.3, -0.2, 0.1], true);
+        assert_eq!(data.parts.iter().map(|p| p.surface.indices / 3).sum::<usize>(), triangles);
+        assert_eq!(data.surfaces.iter().map(|s| s.indices / 3).sum::<usize>(), triangles);
+        assert_eq!(data.triangles(), triangles);
+        assert!(data.parts.len() > 6 * SIDE * SIDE, "{} parts", data.parts.len());
+        // Every polygon once: each has its own color here, and a part's are in the order they were added
+        let mut seen = std::collections::BTreeSet::new();
+        for part in &data.parts {
+            assert!(part.surface.indices / 3 <= PART && part.surface.vertices <= CHUNK);
+            let colors: Vec<(u8, u8)> = part.surface.attribute.chunks(4).map(|c| (c[1], c[0])).collect();
+            assert!(colors.windows(2).all(|w| w[0] <= w[1]));
+            for color in colors {
+                seen.insert(color);
+            }
+            // (and its indices are its own corners')
+            let index: Vec<u16> = part.surface.index.chunks(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+            assert!(index.iter().all(|i| (*i as usize) < part.surface.vertices));
+        }
+        assert_eq!(seen.len(), 40_000);
+        // The parts in the order of their first polygons
+        let firsts: Vec<(u8, u8)> =
+            data.parts.iter().map(|p| (p.surface.attribute[1], p.surface.attribute[0])).collect();
+        assert!(firsts.windows(2).all(|w| w[0] < w[1]));
+    }
+
+    #[test]
+    fn a_parts_balls_hold_its_corners() {
+        let (mesh, _) = scattered(40_000);
+        let data = mesh.finish_cut([0.0; 3], false);
+        assert!(data.surfaces.is_empty());
+        for part in &data.parts {
+            assert!(!part.balls.is_empty() && part.balls.len() <= 2 * (part.surface.indices / 3).div_ceil(BALL) + 1);
+            for corner in corners(&part.surface) {
+                let held = part
+                    .balls
+                    .iter()
+                    .any(|b| (0..3).map(|a| (corner[a] - b[a]) * (corner[a] - b[a])).sum::<f32>() <= b[3] * b[3]);
+                assert!(held, "{corner:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_mesh_not_made_to_be_cut_is_whole() {
+        let mut mesh = MeshBuilder::default();
+        mesh.polygon([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]], Vector3::UP, Color::from_rgba8(1, 2, 3, 255));
+        let data = mesh.finish_cut([0.0; 3], false);
+        assert!(data.parts.is_empty() && data.surfaces.len() == 1);
+    }
 }

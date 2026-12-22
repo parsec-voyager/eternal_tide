@@ -27,6 +27,8 @@ extends Node
 const Args := preload("res://args.gd")
 const EyePictures := preload("res://tests/eye_pictures.gd")
 const SETTLE := 15.0
+## The most pixels a view may differ by between the floor's levels drawn whole and in parts
+const SEAMS := 24
 
 var main
 var facing: Basis
@@ -174,6 +176,8 @@ func fly() -> void:
 	var shares := 0.0
 	var frames := 0
 	var most_written := 0.0
+	var floor_most := 0.0
+	var floor_sums := [0.0, 0.0]
 	while Time.get_ticks_msec() < until:
 		await get_tree().process_frame
 		var now: PackedFloat64Array = main.map.frames_view_stats()
@@ -182,12 +186,22 @@ func fly() -> void:
 			shares += now[9] / now[8]
 			frames += 1
 			most_written = maxf(most_written, now[8])
+		if main.map.has_method("floor_view_stats"):
+			var floor: PackedFloat64Array = main.map.floor_view_stats()
+			floor_most = maxf(floor_most, floor[3])
+			floor_sums[0] += floor[6]
+			floor_sums[1] += floor[5]
 	var stats: PackedFloat64Array = main.map.frames_view_stats()
 	print("FRAMES VIEW choosing: %d frames, %.3f ms a frame (the longest %.2f), %.1f chunks sent again a frame (%.0f kB), %.1f levels chosen again a frame; pieces drawn of up to %d written: %.0f%% on average, %.0f%% at the least" % [stats[0], stats[1] / maxf(stats[0], 1.0), stats[2], stats[4] / maxf(stats[0], 1.0), 4.0 * stats[5] / maxf(stats[0], 1.0) / 1000.0, stats[6] / maxf(stats[0], 1.0), most_written, 100.0 * shares / maxf(frames, 1.0), 100.0 * least])
 	var problems: Array[String] = []
 	if stats[11] > 0.0:
 		problems.append("%d pieces in a view weren't drawn" % stats[11])
 	eyes(stats, problems)
+	if main.map.has_method("floor_view_stats"):
+		var floor: PackedFloat64Array = main.map.floor_view_stats()
+		print("FRAMES VIEW the floor's built levels: up to %d parts, %.0f%% of their triangles drawn over the flight; choosing %.3f ms a frame (the longest %.2f), %.1f parts changed a frame; each eye by itself reached %d and %d balls, %d and %d of them in a part not drawn" % [floor_most, 100.0 * floor_sums[0] / maxf(floor_sums[1], 1.0), floor[1] / maxf(floor[0], 1.0), floor[2], floor[7] / maxf(floor[0], 1.0), floor[8], floor[10], floor[9], floor[11]])
+		if floor[9] + floor[11] > 0.0:
+			problems.append("%d balls of the floor in an eye's own view were in parts not drawn" % (floor[9] + floor[11]))
 	if (frames == 0 or least >= 1.0) and not main.frames_whole:
 		problems.append("nothing was ever left out")
 	if stats[7] > 0:
@@ -224,14 +238,28 @@ func run() -> void:
 	var least := 1.0
 	var shares := 0.0
 	var triangles := [0, 0]
+	# (the floor's built levels' parts outside the view: floor_view.rs)
+	var floored: bool = main.map.has_method("floor_view_stats")
+	var floor_parts := [0.0, 0.0]
+	var floor_triangles := [0.0, 0.0]
+	var floor_before: PackedFloat64Array = main.map.floor_view_stats() if floored else PackedFloat64Array()
 	for view in list:
 		cut.append(await look(view))
 		if cut.size() == 1:
 			triangles[0] = RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)
+			if floored:
+				var ahead: PackedFloat64Array = main.map.floor_view_stats()
+				print("FRAMES VIEW the floor the way the drone faces: %d of its %d parts drawn, %d of %d triangles (Godot leaves out more of those by their boxes, with or without this)" % [ahead[4], ahead[3], ahead[6], ahead[5]])
 		var now: PackedFloat64Array = main.map.frames_view_stats()
 		var share: float = now[9] / maxf(now[8], 1.0)
 		least = minf(least, share)
 		shares += share
+		if floored:
+			var floor: PackedFloat64Array = main.map.floor_view_stats()
+			floor_parts[0] += floor[4]
+			floor_parts[1] += floor[3]
+			floor_triangles[0] += floor[6]
+			floor_triangles[1] += floor[5]
 	var after: PackedFloat64Array = main.map.frames_view_stats()
 	var looks: float = maxf(after[0] - before[0], 1.0)
 	print("FRAMES VIEW choosing: %.3f ms a frame (the longest %.2f), %.1f chunks sent again a frame (%.0f kB), %.1f levels chosen again a frame; pieces drawn of %d written: %.0f%% on average, %.0f%% at the least" % [(after[1] - before[1]) / looks, after[2], (after[4] - before[4]) / looks, 4.0 * (after[5] - before[5]) / looks / 1000.0, (after[6] - before[6]) / looks, after[8], 100.0 * shares / list.size(), 100.0 * least])
@@ -262,6 +290,42 @@ func run() -> void:
 			whole.save_png("%s/%d_whole.png" % [out, i])
 			cut[i].save_png("%s/%d_cut.png" % [out, i])
 	var last: PackedFloat64Array = main.map.frames_view_stats()
+	# The floor as it was before its levels were cut into parts (--floor-both: each build's whole mesh uploaded too):
+	# each view drawn with the levels whole, then with their parts, all of them. Without the frames: Godot's order
+	# for their chunks goes by everything else it draws, and a level in one object or in fifty shifts it (a pixel
+	# here and there where two of the frames' faces are in one place: nothing of the floor's)
+	var uncut_differing := -1
+	var uncut_pixels := 0
+	var uncut_most := 0
+	if floored and "--floor-both" in Args.user():
+		var hidden: Array[Node3D] = []
+		for child in main.map.get_children():
+			if child is Node3D and not (child is MeshInstance3D) and child.visible and child.find_children("*", "MultiMeshInstance3D", true, false).size() > 0:
+				child.visible = false
+				hidden.append(child)
+		uncut_differing = 0
+		for i in range(list.size()):
+			main.map.set_floor_uncut(true)
+			var uncut := await look(list[i])
+			main.map.set_floor_uncut(false)
+			var parts := await look(list[i])
+			if uncut.get_data() != parts.get_data():
+				uncut_differing += 1
+				var a := uncut.get_data()
+				var b := parts.get_data()
+				var step: int = a.size() / (uncut.get_width() * uncut.get_height())
+				var pixels := 0
+				for k in range(0, a.size(), step):
+					if a[k] != b[k] or a[k + 1] != b[k + 1] or a[k + 2] != b[k + 2]:
+						pixels += 1
+				uncut_pixels += pixels
+				uncut_most = maxi(uncut_most, pixels)
+				if out != "" and uncut_differing <= 3:
+					DirAccess.make_dir_recursive_absolute(out)
+					uncut.save_png("%s/%d_uncut.png" % [out, i])
+					parts.save_png("%s/%d_parts.png" % [out, i])
+		for node in hidden:
+			node.visible = true
 	# The frames laid out anew under a view: the picture of the frame they're written in, then with everything drawn
 	# (one after the other: the chunks' room and Godot's order for them go by what was written before, so two rounds
 	# of writes wouldn't compare)
@@ -294,6 +358,16 @@ func run() -> void:
 	if checked[11] > 0.0:
 		problems.append("%d pieces in a view weren't drawn" % checked[11])
 	eyes(checked, problems)
+	if floored:
+		var floor: PackedFloat64Array = main.map.floor_view_stats()
+		var floor_looks: float = maxf(floor[0] - floor_before[0], 1.0)
+		print("FRAMES VIEW the floor's built levels: %.0f parts and %.0f triangles a view, of them drawn %.0f%% and %.0f%% on average; choosing %.3f ms a frame (the longest %.2f); each eye by itself reached %d and %d balls, %d and %d of them in a part not drawn; %s" % [floor_parts[1] / list.size(), floor_triangles[1] / list.size(), 100.0 * floor_parts[0] / maxf(floor_parts[1], 1.0), 100.0 * floor_triangles[0] / maxf(floor_triangles[1], 1.0), (floor[1] - floor_before[1]) / floor_looks, floor[2], floor[8], floor[10], floor[9], floor[11], "not drawn whole (no --floor-both)" if uncut_differing < 0 else "drawn whole as before, %d views differ, by %d pixels in all and %d at the most (seams between two parts)" % [uncut_differing, uncut_pixels, uncut_most]])
+		if floor[9] + floor[11] > 0.0:
+			problems.append("%d balls of the floor in an eye's own view were in parts not drawn" % (floor[9] + floor[11]))
+		# (a seam between two parts may show the other of two polygons over one pixel: a few pixels a view. More is
+		# something of the floor missing or out of place.)
+		if uncut_most > SEAMS:
+			problems.append("a view differs from the floor drawn whole by %d pixels" % uncut_most)
 	if relaid > 0:
 		problems.append("%d of %d new lay-outs differ" % [relaid, details.size()])
 	if differing > 0:

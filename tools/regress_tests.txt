@@ -15,6 +15,8 @@ arch_pop              | mac   | 400 | --map=res://maps/torus_strapwork.json --dr
 camera_scale          | mac   | 120 | --map=res://maps/torus_strapwork.json
 frames_view           | mac   | 400 | --map=res://maps/monkey_smooth.json @res=936x832
 frames_view_flight    | mac   | 200 | @test=frames_view --map=res://maps/monkey_smooth.json --flight=60 --autopilot=80 --dive=8
+frames_view_floor     | mac   | 600 | @test=frames_view --map=res://maps/monkey_smooth.json --floor-both @res=936x832
+frames_view_slow      | mac   | 200 | @test=frames_view --map=res://maps/monkey_smooth.json --flight=60 --autopilot=80 --dive=0.15
 click_what_you_see    | mac   | 300 | --map=res://maps/torus_strapwork.json --shots=@out
 deselect_check        | mac   | 120 | --map=res://maps/torus_strapwork.json
 deselect_through      | mac   | 300 | --map=res://maps/sphere_cube_sierpinski.sphere.json --maps=mandelbrot.mandelbrot,google_earth.earth --tiles=synthetic

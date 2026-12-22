@@ -785,7 +785,8 @@ impl SubPatches {
         if let Some(other) = other {
             let owned = Arc::clone(map);
             if self.meshes.ask(lane, key, move || {
-                super_mesh(&owned, kind, mirror, outlined, split).unwrap_or(MeshData { surfaces: Vec::new() })
+                super_mesh(&owned, kind, mirror, outlined, split)
+                    .unwrap_or(MeshData { surfaces: Vec::new(), parts: Vec::new() })
             }) && let Some((mesh, triangles)) = self.meshes.get(&other)
             {
                 return Some((mesh, triangles, other));
