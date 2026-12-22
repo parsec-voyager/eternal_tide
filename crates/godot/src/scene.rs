@@ -30,12 +30,15 @@ use godot::classes::{
 use godot::prelude::*;
 use serde_json::Value;
 use std::collections::BTreeMap;
+use std::sync::Arc;
 use std::time::Instant;
 
 /// Select Nearest: how often the nearest object is looked for (s), and how much nearer than the selected one another has
 /// to be to take over (a share of its distance), as the add-on's (flight.py's NEAREST_EVERY, NEAREST_MARGIN)
 const NEAREST_EVERY: f64 = 0.1;
 const NEAREST_MARGIN: f64 = 0.1;
+/// The most triangles of objects selected before kept ready to be searched, in all (some 100 bytes each)
+const OWN_KEPT: usize = 500_000;
 
 /// How near the drone comes to a surface, in its object's sizes: float32 corners are about 6e-8 of the object's size
 /// apart at worst, so a face this near is still drawn where it is
@@ -142,11 +145,13 @@ pub struct ErScene {
     nearest_wait: f64,
     /// Each object's triangles (where they start in the file, how many), scaling config and the object a click on it
     /// selects instead (its scaling target); the selected object's own triangles (its surface: the Mesh settings, stop
-    /// at surface); the scene's default config and configs' frame; a selection the scene pins
+    /// at surface), and those of the ones selected before (OWN_KEPT of them at most); the scene's default config and
+    /// configs' frame; a selection the scene pins
     ranges: Vec<(usize, usize)>,
     configs: Vec<Option<Value>>,
     targets: Vec<Option<usize>>,
-    own: Option<Triangles>,
+    own: Option<Arc<Triangles>>,
+    owns: BTreeMap<usize, Arc<Triangles>>,
     config_frame: Configs,
     pinned: Option<usize>,
     /// Let go by Auto Deselect, the scene's default config applied (a flight state's "released": a follower's too)
@@ -190,6 +195,7 @@ impl INode3D for ErScene {
             configs: Vec::new(),
             targets: Vec::new(),
             own: None,
+            owns: BTreeMap::new(),
             config_frame: configs(None),
             pinned: None,
             released: false,
@@ -459,6 +465,7 @@ impl ErScene {
             return Err(format!("{} triangles for objects of {}", triangles.len(), self.owners.len()));
         }
         self.triangles = Some(Triangles::new(triangles));
+        self.owns.clear();
         self.own = self.own_triangles();
         // The meshes, under the stage
         let glb = format!("{folder}{}", field(&data, "glb")?.as_str().ok_or("the glTF's file")?);
@@ -567,7 +574,7 @@ impl ErScene {
         let (Ok(flight), Some(triangles)) = (self.live.flight.as_ref(), self.triangles.as_ref()) else { return };
         let mut around = Around {
             triangles,
-            own: self.own.as_ref(),
+            own: self.own.as_deref(),
             owners: &self.owners,
             sizes: &self.sizes,
             origins: &self.origins,
@@ -578,10 +585,22 @@ impl ErScene {
         self.drone.frame(flight, &flight.features, axes, &|name: &str| keys.get(name).copied(), dt, &mut around);
     }
 
-    /// The selected object's own triangles, searched for its surface (None: nothing selected)
-    fn own_triangles(&self) -> Option<Triangles> {
-        let (all, (start, count)) = (self.triangles.as_ref()?, *self.ranges.get(self.selected?)?);
-        Some(Triangles::new((start..start + count).map(|t| all.triangle(t)).collect()))
+    /// The selected object's own triangles, searched for its surface (None: nothing selected). Made on the frame's thread
+    /// the first time (its first frame needs them), then kept: Select Nearest goes back and forth between neighbors
+    fn own_triangles(&mut self) -> Option<Arc<Triangles>> {
+        let selected = self.selected?;
+        if let Some(own) = self.owns.get(&selected) {
+            return Some(own.clone());
+        }
+        let (all, (start, count)) = (self.triangles.as_ref()?, *self.ranges.get(selected)?);
+        let own = Arc::new(Triangles::new((start..start + count).map(|t| all.triangle(t)).collect()));
+        if self.owns.values().map(|kept| kept.len()).sum::<usize>() + count > OWN_KEPT {
+            self.owns.clear();
+        }
+        if count <= OWN_KEPT {
+            self.owns.insert(selected, own.clone());
+        }
+        Some(own)
     }
 
     /// Another selection (None: nothing): auto scale starts over, its own triangles found
