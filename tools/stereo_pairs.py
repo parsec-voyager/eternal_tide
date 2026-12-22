@@ -8,7 +8,8 @@ leftmost pixels): the Quest's eyes' pictures are turned against each other (its 
 as diamonds, and seen at an angle a box round one has its middle elsewhere.
 --verdict: STEREO PASS while in every picture the shader's pair is at most ONE_DEPTH px apart between the eyes and the
 pair scaled about the camera's one point, the way that was wrong, at least TWO_DEPTHS (a picture that can't tell the
-two apart shows nothing), STEREO FAIL otherwise (a quad not found among them). In the headset, 3 December 2026: 3 px
+two apart shows nothing), STEREO FAIL otherwise (a quad not found, or something lying over one: it may hide a corner,
+and the px are then of another). In the headset, 3 December 2026: 3 px
 and 20.
 Needs ffmpeg."""
 import subprocess
@@ -17,6 +18,9 @@ import sys
 WIDTH = 4128
 HEIGHT = 2208
 ONE_DEPTH = 8.0
+# The least of the space between a quad's corners that's to be its own color (a big one's: or its small one's). In the
+# headset 1.00 to 1.04 with nothing over one (the lens bends the sides out), 0.94 to 0.97 with a stripe of the horizon's
+WHOLE = 0.985
 TWO_DEPTHS = 12.0
 MAGENTA, GREEN, RED, YELLOW = "magenta", "green", "red", "yellow"
 # Each pair: what it is, its small quad's color and its big one's
@@ -49,8 +53,8 @@ def color(r, g, b):
 
 
 def corners(rows):
-    """{(color, eye): [topmost, rightmost, lowest, leftmost pixel]}, eye 0 the left"""
-    out, known = {}, {}
+    """{(color, eye): [topmost, rightmost, lowest, leftmost pixel]}, eye 0 the left, and how many pixels each has"""
+    out, known, count = {}, {}, {}
     for y, row in enumerate(rows):
         half = len(row) // 6
         for x, pixel in enumerate(zip(row[0::3], row[1::3], row[2::3])):
@@ -59,6 +63,7 @@ def corners(rows):
             which = known[pixel]
             if which is None:
                 continue
+            count[which, int(x >= half)] = count.get((which, int(x >= half)), 0) + 1
             four = out.setdefault((which, int(x >= half)), [(x, y)] * 4)
             if x > four[1][0]:
                 four[1] = (x, y)
@@ -66,7 +71,12 @@ def corners(rows):
                 four[2] = (x, y)
             if x < four[3][0]:
                 four[3] = (x, y)
-    return out
+    return out, count
+
+
+def inside(four):
+    """How many pixels lie between a quad's corners"""
+    return abs(sum(ax * by - bx * ay for (ax, ay), (bx, by) in zip(four, four[1:] + four[:1]))) / 2
 
 
 def middle(four):
@@ -83,12 +93,17 @@ def middle(four):
 
 
 def measure(rows):
-    """Each pair's px apart between the eyes ({name: px}), None where a quad of it isn't found in an eye"""
-    found, out = corners(rows), {}
+    """Each pair's px apart between the eyes ({name: px}), None where a quad of it isn't found whole in an eye"""
+    (found, count), out = corners(rows), {}
     for name, small, big in PAIRS:
         off = []
         for eye in (0, 1):
-            a, b = middle(found.get((small, eye))), middle(found.get((big, eye)))
+            here, there = found.get((small, eye)), found.get((big, eye))
+            if here and there:
+                own = count[small, eye]
+                if own < WHOLE * inside(here) or own + count[big, eye] < WHOLE * inside(there):
+                    here = None
+            a, b = middle(here), middle(there)
             off.append(None if a is None or b is None else (a[0] - b[0], a[1] - b[1]))
         out[name] = None if None in off else ((off[0][0] - off[1][0]) ** 2 + (off[0][1] - off[1][1]) ** 2) ** 0.5
     return out
@@ -96,7 +111,7 @@ def measure(rows):
 
 def judge(apart):
     """What's wrong in measure()'s, a line each; none: the picture passes"""
-    wrong = [f"{name}: a quad not found in an eye" for name, px in apart.items() if px is None]
+    wrong = [f"{name}: a quad not found whole in an eye" for name, px in apart.items() if px is None]
     if apart[SHADER] is not None and apart[SHADER] > ONE_DEPTH:
         wrong.append(f"{SHADER}: {apart[SHADER]:.1f} px apart, over {ONE_DEPTH:.0f}")
     if apart[SCALED] is not None and apart[SCALED] < TWO_DEPTHS:
@@ -110,7 +125,7 @@ def main():
     for image in images:
         apart = measure(rows_of(image))
         for name, px in apart.items():
-            print(f"{image}: {name}: " + ("a quad not found in an eye" if px is None else f"{px:.1f} px apart between the eyes"))
+            print(f"{image}: {name}: " + ("a quad not found whole in an eye" if px is None else f"{px:.1f} px apart between the eyes"))
         wrong += judge(apart)
     if "--verdict" in sys.argv:
         print(f"STEREO FAIL: {'; '.join(wrong)}" if wrong else "STEREO PASS")

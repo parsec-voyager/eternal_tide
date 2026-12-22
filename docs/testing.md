@@ -281,6 +281,9 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-22 `xr_stereo`'s quads stood upright in the world and its scaled pair about the drone's point: with the headset on
   its side, 2.8 m off, one eye had them level, a bent side's middle was read for a corner, and it FAILed at 11.3 px with
   the levels at one depth (0.7 with the lens taken out) -> they turn with the head, about its point.
+- 12-22 `xr_stereo` hid the HUD's text alone: a stripe of the horizon's lay over a small quad's corner and the picture
+  FAILed (9.6 px where 12 is the least) -> the test hides everything but its quads, and `stereo_pairs.py` refuses a quad
+  with something over it (`test_tools.py`).
 - 12-22 the point below by a corner was tested only from a cell of the vertex out, on faces with the vertex at their
   (0, 0) and from a foot near by: inside the first cell (thousands of units by a many-faced vertex), along a
   triangle's long side and from a foot far off it was wrong on a quarter of the ticks and more, past 2^32 cells across
