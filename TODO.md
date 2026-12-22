@@ -966,12 +966,6 @@ tried): the search ends short. The smooth Darb torus's face 26, random points a 
 halvings, 114 of 300 at 250, 224 of 300 at 300 (22 December 2026; before that day 85 of 150 at 220). A dive at 3
 heights a second gets there in 53 s, if it's held on the corner all the way.
 
-### [ ] The drone drifts after a reset mid-flight with the add-on's "Fly by the Core"
-
-A world moved off its first coordinates before a flight: the core's drone drifts toward the target where the add-on's
-own flies straight (`tools/probes/reset_mid_flight.py` in the add-on shows it). Experimental and off by default; the
-rest of that switch is section 6's.
-
 ### [ ] Cosmetics, if seen
 
 Cosmetics, if seen: beam ends on uneven meshes, pinholes on bent quads' floors, speckled crossings far away,
@@ -1294,10 +1288,12 @@ held_limits() keeps its own clamps, the loop by 1 retired). A review's four find
 6765045..23470b5: the tilt at rest, the HUD's readouts in the add-on's meters, the scale held where a map's host
 can't loop, Reset Scale and Reset Locations mid-flight). It fell back to the add-on's own flight with Record
 (inputs) on or a parented Drone, and left out Ground, stop at surface on a plain mesh and Scale Camera off. What
-those need of the engine is in (22 December): `Drone.carry()` (the drone rides with its parent), `Drone.flown`
-(what a step's physics was given, for the recording's keys) and `scale_camera` in the core. The add-on's half of it
-flies by them once a release has them. Left after that: the maps' loops in the frame-change handler in a windowed
-Blender, and the user's flight with the sticks (the Earth's tiles and a Mandelbrot floor among them).
+those need of the engine is in (22 December): `Drone.carry()` (the drone rides with its parent), `Drone.flown` and
+`shown_velocity()` (what a step's physics was given and the velocity shown, for the recording's keys), `surface_start`
+(a surface moved over the drone) and `scale_camera` in the core. The add-on's half flies by them, in its own pull
+request, once a release has them: 37 flights and 7 map flights old against new in the cloud, 17 and 3 of them new to
+its check. Left after that: the maps' loops in the frame-change handler in a windowed Blender, and the user's flight
+with the sticks (the Earth's tiles and a Mandelbrot floor among them).
 
 #### [ ] d. flight.py's own pose math deleted
 

@@ -307,6 +307,8 @@ pub struct Features {
     pub flown: Option<Flown>,
     /// What the scale control and zoom have made of the camera's own size this frame (Frame::camera)
     camera: f64,
+    /// How much of that was the last step's (shown_camera())
+    camera_step: f64,
     reference: Option<f64>,
     /// While zoom is held toward a surface: how much further the zoom's moves have taken the reference than the zoom's
     /// own factor would (1: no further), and so the drone's lengths from the surface auto scale keeps
@@ -332,6 +334,8 @@ pub struct Features {
     odometer: Odometer,
     left: f64,
     before: Option<Pose>,
+    /// The velocity the last step started from (shown_velocity())
+    velocity_before: Vec3,
     /// The host moved the drone itself since the last step (hold())
     held: bool,
 }
@@ -451,6 +455,7 @@ impl Features {
             jumps: 0,
             flown: None,
             camera: 1.0,
+            camera_step: 1.0,
             reference: None,
             zoomed_apart: 1.0,
             measured_by: (false, None),
@@ -468,6 +473,7 @@ impl Features {
             odometer: Odometer::default(),
             left: 0.0,
             before: None,
+            velocity_before: [0.0; 3],
             held: false,
         }
     }
@@ -511,8 +517,23 @@ impl Features {
             p.scale *= s;
         }
         drone.velocity = rotate(turn, drone.velocity);
+        self.velocity_before = rotate(turn, self.velocity_before);
         self.clip_start *= s;
         self.clip_end *= s;
+    }
+
+    /// Where stop at surface checks the next step's flight from (where the last step ended; None while there's nothing to
+    /// stop at), for a host whose selected object moves: moved with it (surface_start_moved()), an object that moves over
+    /// the drone stops it as its own flight into the object does
+    pub fn surface_start(&self) -> Option<Vec3> {
+        self.surface_start.map(|(_, p)| p)
+    }
+
+    /// The selected object moved since the last step, and took where the drone was on it to p
+    pub fn surface_start_moved(&mut self, p: Vec3) {
+        if let Some((_, start)) = self.surface_start.as_mut() {
+            *start = p;
+        }
     }
 
     /// The pose moved by the host itself (not stepped: free flight, a jump): nothing to show between
@@ -526,6 +547,25 @@ impl Features {
     pub fn shown(&self, pose: &Pose) -> Pose {
         let Some(before) = self.before else { return *pose };
         before.between(pose, (self.left / STEP).clamp(0.0, 1.0))
+    }
+
+    /// The velocity at the time of the pose shown now (between the last two steps' too), for a host that records the
+    /// flight at its frames: the last step's own is up to a step ahead of the pose, by more on one frame than the next
+    pub fn shown_velocity(&self, drone: &DroneState) -> Vec3 {
+        if self.before.is_none() {
+            return drone.velocity;
+        }
+        let share = (self.left / STEP).clamp(0.0, 1.0);
+        [0, 1, 2].map(|k| self.velocity_before[k] + share * (drone.velocity[k] - self.velocity_before[k]))
+    }
+
+    /// How many times its size after the last step the camera on the drone is at the pose shown now (1 with Scale Camera
+    /// on): what the scale control and zoom left it, to go with the scale shown between the last two steps
+    pub fn shown_camera(&self) -> f64 {
+        if self.before.is_none() {
+            return 1.0;
+        }
+        self.camera_step.powf((self.left / STEP).clamp(0.0, 1.0) - 1.0)
     }
 
     /// A frame of dt (s): as many STEPs as it has time for, each the physics then the features (step()). A step that
@@ -548,15 +588,17 @@ impl Features {
             self.left -= STEP;
             let start = *pose;
             self.before = Some(start);
+            self.velocity_before = drone.velocity;
             let (clip, odometer, camera) = ((self.clip_start, self.clip_end), self.odometer.clone(), self.camera);
             frame.distance = self.step(pose, drone, controls, settings, world);
+            self.camera_step = self.camera / camera;
             // (the first step after the host moved the drone itself starts where the host put it, which may be through
             // the surface the step's floor and stop at surface take it back out of: nothing to show between there and
             // where the step ended either. Shown from there, the Earth's drone moved 1.5 times the ground's distance
             // down was drawn 90 m under the ground for a frame, whenever the move's own frame had been too short for a
             // step: deselect_through.gd's one failure in 32, 19 December 2026)
             if std::mem::take(&mut self.held) {
-                self.before = Some(*pose);
+                (self.before, self.camera_step) = (Some(*pose), 1.0);
             }
             frame.steps += 1;
             let finite = |x: f64| x.is_finite() && x > 0.0;
@@ -567,8 +609,8 @@ impl Features {
                 // moved with its jump: back to that with the clip planes of before it, the drone was a loop's factor
                 // off its clip planes from then on. The readouts' path as it was too, the jump out of it.)
                 (*pose, self.before, (self.clip_start, self.clip_end)) = (start, Some(start), clip);
-                (self.odometer, self.camera) = (odometer, camera);
-                drone.velocity = [0.0; 3];
+                (self.odometer, self.camera, self.camera_step) = (odometer, camera, 1.0);
+                (drone.velocity, self.velocity_before) = ([0.0; 3], [0.0; 3]);
                 (self.reference, self.remainder, self.carry, self.surface_start, self.aim) =
                     (None, 1.0, 1.0, None, None);
                 (self.tidal, self.pull) = (None, None);

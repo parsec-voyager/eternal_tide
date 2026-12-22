@@ -134,6 +134,13 @@ impl PyDrone {
         pose_out(&self.0.shown())
     }
 
+    /// The velocity at the time of the pose drawn now (between the last two steps' too; the world's axes, drone meters a
+    /// second), for a host that records the flight at its frames
+    pub(crate) fn shown_velocity(&self) -> (f64, f64, f64) {
+        let [x, y, z] = self.0.shown_velocity();
+        (x, y, z)
+    }
+
     /// The clip planes as the core has them after its last step (world units)
     #[getter]
     pub(crate) fn clip(&self) -> (f64, f64) {
@@ -184,6 +191,23 @@ impl PyDrone {
             return Err(PyValueError::new_err("carry: a turn, a size above 0 and an offset, all finite"));
         }
         self.0.carry(turn, s, offset);
+        Ok(())
+    }
+
+    /// Where stop at surface checks the next step's flight from (where the last step ended), or None while there's nothing
+    /// to stop at. Set by a host whose selected object moved since: to where that took it
+    #[getter]
+    pub(crate) fn surface_start(&self) -> Option<(f64, f64, f64)> {
+        self.0.features.surface_start().map(|[x, y, z]| (x, y, z))
+    }
+
+    #[setter]
+    pub(crate) fn set_surface_start(&mut self, p: &Bound<'_, PyAny>) -> PyResult<()> {
+        let p: [f64; 3] = floats(p, "surface_start")?;
+        if !p.iter().all(|x| x.is_finite()) {
+            return Err(PyValueError::new_err("surface_start: a finite point"));
+        }
+        self.0.features.surface_start_moved(p);
         Ok(())
     }
 

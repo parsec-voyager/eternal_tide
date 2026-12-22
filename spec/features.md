@@ -30,6 +30,7 @@ same as Blender, checked against flights recorded from it (`vectors/features/`, 
 The features step in fixed `STEP`s of 0.01 s (the add-on's modal tick), whatever the host's frame rate; a frame's time
 is capped at `MOST_FRAME` (0.1 s). The host draws `shown()`: the pose between the last two steps by how far the frame
 got toward the next (positions in a straight line, the scale by the same share of its ratio, turns the shorter way).
+`shown_velocity()` is the velocity at that same moment, for a host that records the flight at its frames.
 A jump (a wrap, a loop, the host's own rescale) moves the pose a step ago with it, so nothing streaks across.
 
 ## One step, in the add-on's order
@@ -45,7 +46,8 @@ A jump (a wrap, a loop, the host's own rescale) moves the pose a step ago with i
    and the readouts; a scale outside its limits brought within them. Nothing else.
 5. **Stop at surface** (with auto scale): a step that crossed the surface auto scale measures to (the host's `crossing`
    with the Mesh setting or on a surface map; a plane with Split Axes on one axis) goes back to halfway to it, no
-   nearer than half the lower bound (`default_clip_start` x scale).
+   nearer than half the lower bound (`default_clip_start` x scale). A host whose selected object moved since the last
+   step says where that took the step's start (`surface_start_moved`), so a surface moving over the drone stops it too.
 6. **Tidal lock**: the drone turned about its camera by how much the way to its point (origin, or nearest point with
    its Mesh setting, along its Split Axes) changed since the last step; not across a selection change or more than
    `TIDAL_LOCK_MOST` (90 degrees), nor when its Mesh setting or Split Axes are switched (the way jumps then).

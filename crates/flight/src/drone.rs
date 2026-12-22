@@ -377,6 +377,18 @@ impl Drone {
         self.features.shown(&self.pose)
     }
 
+    /// The camera's own size at the pose drawn now (camera_scale is after the last step, which the scale control moves
+    /// with Scale Camera off)
+    pub fn shown_camera_scale(&self) -> f64 {
+        self.camera_scale * self.features.shown_camera()
+    }
+
+    /// The velocity at the time of the pose drawn now (Features::shown_velocity(): the world's axes, drone meters a
+    /// second)
+    pub fn shown_velocity(&self) -> V3 {
+        self.features.shown_velocity(&self.state)
+    }
+
     /// The clip planes at the pose shown (world units): the features' are the last step's, and drawn with the shown
     /// pose's scale they went back and forth by the step's scaling every other frame (the clip end 50,000 then 49,714
     /// drone m: things at either plane flickered)
@@ -432,7 +444,7 @@ impl Drone {
     /// The view's size: world units a meter of the viewer's (the drone's shown scale times the camera's own,
     /// camera_scale): what the host draws the map at one over
     pub fn view_scale(&self) -> f64 {
-        self.shown().scale * self.camera_scale
+        self.shown().scale * self.shown_camera_scale()
     }
 
     /// The fog's distance now (world units) for a scene's (drone meters): the same share of the way to where the
@@ -471,7 +483,7 @@ impl Drone {
         json!({
             "position": p.position.map(exact), "orientation": p.orientation.map(exact), "frame": p.frame.map(exact),
             "scale": exact(p.scale), "clip": [exact(start), exact(end)], "clip_rest": exact(self.clip_rest()),
-            "camera_scale": exact(self.camera_scale), "jumps": self.features.jumps,
+            "camera_scale": exact(self.shown_camera_scale()), "jumps": self.features.jumps,
             "velocity": self.state.velocity.map(exact), "readings": readings,
         })
     }

@@ -1333,6 +1333,7 @@ def test_drone_carried():
     for drone in (still, ridden):
         for _ in range(30):
             drone.frame(scene, axes, {}, 1.0 / 60.0)
+    assert 0.0 < sum(v * v for v in ridden.shown_velocity()), "no velocity shown"
     commands, params, share = ridden.flown
     assert commands.thrust > 0.0 and share == 1.0 and params.air_density >= 0.0, ridden.flown
 
@@ -1358,6 +1359,9 @@ def test_drone_carried():
     assert still.pose[3] > 1.1 * size, "the scale control didn't scale the drone"
     grown = still.pose[3] * camera_size(still) / (size * camera)
     assert abs(grown - 1.0) < 1e-9, f"the camera grew {grown} times with the drone"
+    # (nothing selected: nothing to stop at, and setting it is nothing)
+    still.surface_start = (1.0, 2.0, 3.0)
+    assert still.surface_start is None
     for bad in (((0.0,) * 4, 1.0, (0.0,) * 3), ((1.0, 0.0, 0.0, 0.0), 0.0, (0.0,) * 3)):
         try:
             still.carry(*bad)

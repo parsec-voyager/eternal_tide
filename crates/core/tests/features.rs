@@ -112,6 +112,8 @@ fn a_carried_drone_rides_along_between_steps_too() {
     );
     assert!(near(sb.scale, 2.0 * sa.scale) && near(ridden.clip_start, 1.0) && near(ridden.clip_end, 1e5));
     assert!(distance(vb.velocity, [-va.velocity[1], va.velocity[0], va.velocity[2]]) < 1e-12);
+    let (wa, wb) = (still.shown_velocity(&va), ridden.shown_velocity(&vb));
+    assert!(distance(wb, [-wa[1], wa[0], wa[2]]) < 1e-12);
     // (a turn about Z before the drone's own)
     let q = eternal_return_core::physics::quat_multiply(turn, sa.orientation);
     assert!((0..4).all(|k| near(q[k], sb.orientation[k])), "turned {:?}, not {q:?}", sb.orientation);
@@ -126,6 +128,24 @@ fn a_carried_drone_rides_along_between_steps_too() {
         sb.position,
         carried(sa.position)
     );
+}
+
+#[test]
+fn the_velocity_shown_is_the_pose_showns() {
+    // Full thrust from rest with no air, 60 frames a second: each frame's velocity shown is the last one's and a
+    // sixtieth of a second of the thrust, where the last step's own goes up by one or two steps' in turn
+    let (settings, mut controls) = (vacuum(), controls());
+    controls.commands.thrust = 5.0;
+    let (mut f, mut p, mut d) = (Features::new(0.5, 5e4), pose(), DroneState::default());
+    let mut last = None;
+    for _ in 0..30 {
+        let flown = f.frame(&mut p, &mut d, &controls, &settings, 1.0 / 60.0, &mut nothing());
+        let speed = f.shown_velocity(&d)[2];
+        if let Some(last) = last {
+            assert!(near(speed - last, 10.0 / 60.0), "{} m/s faster after {} steps", speed - last, flown.steps);
+        }
+        last = Some(speed);
+    }
 }
 
 #[test]
@@ -145,6 +165,23 @@ fn a_ride_counts_as_flight_for_auto_scale_and_stop_at_surface() {
     f.carry(&mut p, &mut d, NO_TURN, 1.0, [-12.0, 0.0, 0.0]);
     f.frame(&mut p, &mut d, &controls(), &s, STEP, &mut sel(0.0, 1));
     assert!(p.position[0] > 0.0, "carried through the surface to {:?}", p.position);
+}
+
+#[test]
+fn a_surface_that_moves_over_the_drone_stops_it() {
+    // The drone at rest 10 from the plane auto scale measures to, which then moves 12 its way, past it: told where that
+    // took the place the drone was at, stop at surface puts the drone on the side of it that it was on
+    let mut s = settings();
+    s.auto_scale = true;
+    s.auto_scale_axes = Some(SplitAxes { axes: [true, false, false], rotation: NO_TURN });
+    let (mut f, mut p, mut d) = (Features::new(0.5, 5e4), pose(), DroneState::default());
+    assert_eq!(f.surface_start(), None);
+    f.frame(&mut p, &mut d, &controls(), &s, STEP, &mut sel(0.0, 1));
+    let start = f.surface_start().unwrap();
+    assert!(near(start[0], 10.0), "{start:?}");
+    f.surface_start_moved([start[0] + 12.0, start[1], start[2]]);
+    f.frame(&mut p, &mut d, &controls(), &s, STEP, &mut sel(12.0, 1));
+    assert!(p.position[0] > 12.0 && p.position[0] < 22.0, "at {:?}", p.position);
 }
 
 #[test]
@@ -192,6 +229,14 @@ fn scale_camera_off_keeps_the_cameras_size_in_the_world() {
     assert!(near(fly(&s).1, 1.0 / by_scale), "{:?}", fly(&s));
     s.scale_camera_zoom = false;
     assert!(near(fly(&s).1 * scale, 1.0), "{:?}", fly(&s));
+    // At frames of a step and two thirds: the camera drawn is the same size on every one
+    let (mut f, mut p, mut d) = (Features::new(0.5, 5e4), pose(), DroneState::default());
+    let mut camera = 1.0;
+    for _ in 0..20 {
+        camera *= f.frame(&mut p, &mut d, &c, &s, 1.0 / 60.0, &mut sel(0.0, 1)).camera;
+        let size = f.shown(&p).scale * camera * f.shown_camera();
+        assert!(near(size, 1.0), "drawn {size} times its size");
+    }
 }
 
 #[test]
