@@ -761,30 +761,23 @@ Bugs, the sphere, planet and the other map classes (the first five re-read by th
   the planet test's 24 views want 6 to 42 tiles at once of the atlas's 324 (18 December). Left as it is.
 
 Each frame's work that needn't be, the headset first (to measure before and after):
-- The HUD's own costs are done (18 and 19 December: the headset's pictures and marks no longer drawn every frame,
-  its text wrapped once, 9 ms a drawing; the screen's HUD in layers, 1.05 to 0.35 ms a frame). Left, small and not
-  measured: the headset's HUD still puts its shapes and texts together and hashes them every frame to find them
-  unchanged (`xr.gd`, `redraw_screen()`); Engine Stats' text is put together every frame it's shown though drawn
-  ten times a second (`main.gd`, the readout); `Pads.connected()` some ten times a frame; the bindings' setting
-  names built every frame (`bindings.gd`, `bound()` and `effects()`); `ui.app()` two dictionaries a call.
-- The plain surfaces' 8 uniforms written every frame (`plain.rs:142`); a supertile level's two materials written
+- The floor's own, waiting for the floor and frames work under way to settle: a supertile level's two materials written
   every frame and the clipped one made though never used (`sub_patches.rs:983`); a rung's faces cloned a level a
   frame (`:979`); the rows texture through three copies (`:1183`); a clipped patch's two uniforms and a Vec
   (`patches.rs:519`); a level's material fetched from its node every frame (`lib.rs:1178`); the stats' note
-  formatted every tick (`lib.rs:956`); some ten small Vecs and maps a tick.
+  formatted every tick (`lib.rs:956`); some ten small Vecs and maps a tick. (`util.rs`'s `Uniforms` sets a material's
+  uniform only when it changed: the sphere's and the Mandelbrot's.)
 - The giants' levels walked three times a tick, 2,000 and more deep down (`frames/giants.rs`).
 
-- A sphere map: a planet's whole update every frame, changed or not (`planet.rs:300-352`: some 5 hash operations a
-  tile in view, both workers woken to an empty queue); the world's text formatted 3 to 5 times a frame
-  (`sphere.rs:710`, `:738`, `:806`, `:882`); `follow_frames()` a frame for an offset of zero (`:735`); 9 to 11
-  shader parameters a frame, the 4.6 KB rows among them unchanged (`:912-974`); the plan remade at a 0.6% change
-  of height, not PLAN_MOVE's 5% (`:803`), perhaps; every auto resolution step one frame at full resolution
-  (`sphere/passes.rs:206`).
-- The Earth: each arriving tile copied whole twice on the frame's thread (`earth.rs:579`, `:537`: some 1.4 MB);
-  `set_air()` twice a frame in the headset, six globals and three Vecs each (`:704`).
-- The fractal and the scene maps: a nearest-point search every frame for a horizon that may be off
-  (`fractal.rs:1289`, `scene.rs:755`); a selection's BVH rebuilt on the frame's thread at every change, Select
-  Nearest's every 0.1 s (`scene.rs:564`). The Mandelbrot: some 20 shader writes a frame, 12 unchanged (`:1243`).
+- The headset's HUD puts its shapes and texts together and hashes them every frame to find them unchanged (`xr.gd`,
+  `redraw_screen()`); Engine Stats' text is put together every frame it's shown though drawn ten times a second
+  (`main.gd`, the readout); a sphere map at every auto resolution step draws one frame at full resolution
+  (`sphere/passes.rs`'s `run()`). Each mended on a branch, 22 December, waiting for a look in the headset.
+- The headset's figures for what's done of these (22 December: the sphere, planet, Earth, fractal, scene and
+  Mandelbrot maps, the controllers' list; timed in a cloud container alone, the pictures the same): the frame's CPU
+  before and after on `sphere_ico_sierpinski_planet` and `sierpinski`.
+- The Earth, left: each arriving tile's pixels copied once on the frame's thread, into Godot's own array
+  (`earth.rs`'s `make()`), and its corners and triangles once more for the ground (`tileset.rs`'s `take_tile()`).
 
 Left from the levels' depth pushes (the stencil orders them now), each a look to compare first:
 - The built bars are still cut shorter on a bent face to stand within the push's room, and rebuilt as the drone
