@@ -200,6 +200,10 @@ fn builders() -> usize {
     })
 }
 
+/// The cells, as a share of the drone's height, of the level the others are sized by (Frames::built_unit()): a few
+/// levels coarser than the finest wanted (some 1/32), so it doesn't go by whether the finest is shown yet
+const UNIT_SHARE: f64 = 0.125;
+
 /// How far ahead of a dive the levels are built early at least (s): the add-on's EARLY_TIME
 fn early_time() -> f64 {
     // (a test's: --no-early among the run's arguments builds none early, for a flight flown both ways)
@@ -773,6 +777,24 @@ impl Frames {
         self.cut = cut;
     }
 
+    /// The cells of the world's own level (map units) by a frames level shown (its cells round the drone,
+    /// Mesh::cells_about()), None with none shown but one kept whole: what a cells map's levels are sized by. Right
+    /// under the drone they are pinched where it passes a smooth map's corner of other than six triangles or four
+    /// squares, to a fifth of those round it: the finest levels were let go there, and each came back late and large.
+    /// By the level shown whose cells are nearest UNIT_SHARE of the height, never the finest: sized by the finest, a
+    /// level come into view changed the size it was wanted by, and came and went every other frame.
+    fn built_unit(&self, here: &Here, k: f64) -> Option<f64> {
+        let cells = self.slots.iter().filter(|s| s.node.is_visible()).filter_map(|s| {
+            let built = s.built.as_ref().filter(|b| b.pieces.radius.is_finite())?;
+            let (_, scale) = here.place(built.world.as_ref(), built.levels, &built.text)?;
+            Some((built.pieces.level, scale * built.pieces.scale * built.pieces.center.2))
+        });
+        let off = |cell: f64| (cell / (UNIT_SHARE * here.h)).ln().abs();
+        let (level, cell) = cells.min_by(|a, b| off(a.1).total_cmp(&off(b.1)))?;
+        let unit = cell * k.powf((level - here.levels) as f64);
+        (unit > 0.0 && unit.is_finite()).then_some(unit)
+    }
+
     /// A tick (parts.settle() for a flat map, its builds here): the levels the drone's height wants, the boundary
     /// between the giant levels and the instanced ones, the builds due within the budget, and every built level placed
     /// in today's map about the camera
@@ -813,6 +835,7 @@ impl Frames {
                     unit = level_cell(s, w.face, &w.u, &w.v);
                 }
                 let (k, levels) = (s.k as f64, here.levels);
+                unit = self.built_unit(here, k).unwrap_or(unit);
                 (here.levels, k, Box::new(move |level: i64| unit * k.powf((levels - level) as f64)))
             }
             (Lattice::Sphere(s), _) => {

@@ -116,6 +116,14 @@ impl LevelJob {
                         .map_err(|e| format!("level {}'s whole lattice: {e:?}", self.level))?;
                     wholes.insert(self.level, whole);
                 }
+                // (its reach by its cells round the point, not the point's own: Mesh::cells_about())
+                let whole = wholes.get(&self.level);
+                let about = if self.radius.is_finite() {
+                    let key = map.mesh.key(center.0, &center.1, &center.2, &center.3);
+                    map.asked(|| map.mesh.cells_about(&chart, &center.3, &key)).map_err(|e| format!("{e:?}"))?
+                } else {
+                    1.0
+                };
                 map.asked(|| {
                     mesh_pieces::build(
                         &map.mesh,
@@ -125,14 +133,19 @@ impl LevelJob {
                         map.k,
                         self.level,
                         center,
-                        self.radius,
+                        self.radius * about,
                         &frames.solids,
                         frames.posts,
                         frames.beams,
-                        wholes.get(&self.level),
+                        whole,
                     )
                 })
-                .map(|pieces| Made { pieces, corner: None, key: None, foot: None })
+                .map(|mut pieces| {
+                    // (told in those cells from here on: how far the drone is from its middle, and the next levels' size)
+                    pieces.radius = self.radius;
+                    pieces.center.2 *= about;
+                    Made { pieces, corner: None, key: None, foot: None }
+                })
                 .map_err(|e| format!("{e:?}"))
             }
         }

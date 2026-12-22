@@ -46,6 +46,10 @@ fn inward(sides: usize, s: usize) -> &'static [(i64, i64)] {
     if sides == 4 { INWARD_QUAD[s] } else { INWARD_TRIANGLE[s] }
 }
 
+/// How far round a lattice point its level's cells are averaged ([`Mesh::cells_about`]), in cells: a few times as far
+/// as the drone goes before a frames level is built again ("margin", 3), so one build's are mostly the last one's
+const ABOUT: i64 = 8;
+
 /// A lattice point, the same from every face it's on; ordered as the add-on's key tuples are (vertices, then edges,
 /// then points inside faces; each by its numbers in turn).
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -811,6 +815,78 @@ impl Mesh {
         }
         let r_in = radius * total / neighbors.len().max(1) as f64;
         Ok((r_in, r_in + 2.0 * self.sigma_most))
+    }
+
+    /// How many times bigger a level's cells (M across a face) are round its point center than center's own (the mean
+    /// distance to its neighbors, which [`Mesh::near`] counts its radius in): the mean of the faces' grids' edges out to
+    /// [`ABOUT`] cells, the near ones counting most, falling smoothly to none at the rim. A level's reach told by
+    /// center's own cells alone jumps wherever the cells change size from one point to the next, by a smooth map's
+    /// corner of other than six triangles or four squares above all: built again a few cells on, a frames level of the
+    /// triangles monkey reached 0.6 to 2.6 times as far as the tick before, and thinned or thickened in view at once.
+    pub fn cells_about(&self, chart: &Chart, m: &IBig, center: &Key) -> Result<f64, Stop> {
+        let (own, _) = self.reach(chart, m, center, 1.0)?;
+        let rim = ABOUT as f64 * own;
+        let (mut total, mut weights) = (0.0, 0.0);
+        let mut queue: VecDeque<(usize, IBig, IBig, V3)> =
+            self.params(center, m).into_iter().map(|(f, i, j)| (f, i, j, [0.0; 3])).collect();
+        let mut done = vec![false; self.len()];
+        while let Some((f, i, j, reference)) = queue.pop_front() {
+            if std::mem::replace(&mut done[f], true) {
+                continue;
+            }
+            let grid = self.grid(chart, f, &i, &j, m, reference, ABOUT, ABOUT, 1.0)?;
+            let (rows, width, triangle) = (grid.rows(), grid.width(), self.sides[f] == 3);
+            // (on the face: a flat triangle's grid goes on past its long side)
+            let on = |x: usize, y: usize| {
+                x < rows && y < width && !(triangle && (grid.di.0 + x as i64 + grid.dj.0 + y as i64) as f64 > grid.rem)
+            };
+            // Where the walk goes on across each of the face's sides: its point there nearest center
+            let mut nearest: Vec<Option<(f64, usize, usize)>> = vec![None; self.sides[f]];
+            let (origin_i, origin_j) = (&i + whole(grid.di.0), &j + whole(grid.dj.0));
+            let first = [origin_j == IBig::ZERO, origin_i == IBig::ZERO];
+            let last = [&(&i + whole(grid.di.1)) == m, &(&j + whole(grid.dj.1)) == m];
+            for x in 0..rows {
+                for y in (0..width).filter(|&y| on(x, y)) {
+                    let here = grid.places[x * width + y];
+                    let mut edge = |ex: usize, ey: usize| {
+                        let there = grid.places[ex * width + ey];
+                        let away = 0.5 * norm([here[0] + there[0], here[1] + there[1], here[2] + there[2]]) / rim;
+                        let weight = (1.0 - away * away).max(0.0).powi(2);
+                        total += weight * norm([there[0] - here[0], there[1] - here[1], there[2] - here[2]]);
+                        weights += weight;
+                    };
+                    for (ex, ey) in [(x + 1, y), (x, y + 1)] {
+                        if on(ex, ey) {
+                            edge(ex, ey);
+                        }
+                    }
+                    if triangle && y > 0 && on(x + 1, y - 1) {
+                        edge(x + 1, y - 1);
+                    }
+                    let long = triangle && (grid.di.0 + x as i64 + grid.dj.0 + y as i64) as f64 == grid.rem;
+                    let at = if triangle {
+                        [y == 0 && first[0], long, x == 0 && first[1], false]
+                    } else {
+                        [y == 0 && first[0], x == rows - 1 && last[0], y == width - 1 && last[1], x == 0 && first[1]]
+                    };
+                    let away = norm(here);
+                    for s in (0..self.sides[f]).filter(|&s| at[s] && away <= rim) {
+                        if nearest[s].is_none_or(|(least, ..)| away < least) {
+                            nearest[s] = Some((away, x, y));
+                        }
+                    }
+                }
+            }
+            for (s, found) in nearest.into_iter().enumerate() {
+                let (Some((_, x, y)), Some(g)) = (found, self.across(f, s)) else { continue };
+                let key = self.key(f, &(&origin_i + whole(x as i64)), &(&origin_j + whole(y as i64)), m);
+                if let Some((ig, jg)) = self.param_in(&key, m, g).filter(|_| !done[g]) {
+                    queue.push_back((g, ig, jg, grid.places[x * width + y]));
+                }
+            }
+        }
+        let times = total / weights / own;
+        Ok(if times.is_finite() && times > 0.0 { times } else { 1.0 })
     }
 
     /// A level's points (M cells across a face) near its point center out to radius cells (the mean distance from

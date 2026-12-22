@@ -4,7 +4,7 @@ One list for the add-on (`eternal_tide_blender`) and the engine and Godot host (
 the top is worked on first. Nothing is parked, only lower down. The order follows what would be noticed most when
 flying, and changes as interests do. Kept current as items move.
 
-Last updated: 2026-12-21.
+Last updated: 2026-12-22.
 
 Every bug says where it came from, in its item's `Origin:` line: a regression from a commit (bisected), found by a
 test or flight (there before anything saw it), or unknown, to bisect before it's worked (the user's rule, 20 December).
@@ -905,14 +905,20 @@ described EarthQuest's (World Lens's) scheme, 28 November:
 
 ## 4. The look
 
-### [ ] A fine frames level changing as its build lands
+### [ ] `xr_loops` counts the light turning with the drone as a pop
 
-A fine level of frames seen changing as its build lands (10 December, `xr_loops`' still view: each frame drawn
-again from the frame before's camera, so only what the map changed shows): one pop in a 60 s dive on
-`monkey_triangles_smooth`, 1.1% of the picture, the finest lattice in view thinner after a build; none on
-`monkey_smooth` or the smooth Darb torus, and loops and recenters change under 0.5% of the picture. The lone jumps
-`xr_loops` counted before were the camera passing through a piece (the still view's change there: 0). Goes with
-section 2's plan (what's drawn at a level's rim).
+The Rendered look's light turns with the drone's camera (`er_look_view`), and `xr_loops`' still view keeps the
+camera's turn of the frame before but is drawn in the light of this one: on a frame where the autopilot's aim snaps
+to another surface point, it counts a pop where the map changed nothing (2.0 to 2.6% of the picture at a turn of 27
+to 28 degrees, `monkey_triangles_smooth` with `--look=20` and `--look=30`, 22 December). Such frames' lines say how far
+the camera turned; to do: not count them, or draw the still view in the light it had.
+Origin: in the test since the look's light came to frames, 10 December 2026; found picturing every frame of a dive.
+
+### [ ] `a_levels_bars_are_pythons_plain_and_coarse` fails on Linux
+
+Case 16 (`sphere_penrose_frames_deep`): a lift of -2.1925 against the recorded -2.1504 (x86-64 in the cloud container,
+22 December; the same without that day's changes). Not looked into.
+Origin: unknown, found by the engine's tests run in the cloud.
 
 ### [ ] Outlines and Solid view's cavity against Blender's
 
