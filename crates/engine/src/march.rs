@@ -258,7 +258,7 @@ impl View {
     /// How far a ray may step from the view point p without passing the fractal, told down to finest
     pub fn step(&self, p: V3, finest: f64) -> f64 {
         match self {
-            View::Bulb(view) => bulb::LENGTHEN * view.distance(p, finest),
+            View::Bulb(view) => view.distance(p, finest),
             View::Folds(view) => view.distance(p, finest),
         }
     }

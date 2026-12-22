@@ -251,7 +251,7 @@ fn bulb_exactly(place: &Place, view: &bulb::View, p: V3) -> f64 {
             return if step == 0 {
                 (r - bulb::WITHIN) / place.unit.float()
             } else {
-                Wide::new(0.5 * r * r.ln() / stretched.value, -stretched.exponent).float()
+                Wide::new(bulb::LENGTHEN * 0.5 * r * r.ln() / stretched.value, -stretched.exponent).float()
             };
         }
         if step >= view.skipped + shell.start {
@@ -321,6 +321,24 @@ fn between_two_lobes_of_the_bulb_every_ball_has_a_start() {
         let far = view.distance(p, 1e-9 * r);
         let off = (far - bulb_exactly(&place, view, p)).abs() / r;
         assert!(far == 0.0 || off < PIXEL, "{off:.1e} off at {p:?}");
+    }
+}
+
+#[test]
+fn a_ray_from_far_outside_meets_the_bulb() {
+    let mut random = Random(5150);
+    for away in [2.1, 2.7, 5.0, 40.0] {
+        for _ in 0..30 {
+            // From so far off its middle toward a point well inside it
+            let (from, to) = (random.way().map(|x| x * away), random.way().map(|x| 0.5 * x));
+            let place = Place::new(from.map(|x| format!("{x:.15}")).each_ref().map(|x| x.as_str()), 0.01).unwrap();
+            let view = View::new(Kind::Bulb, &place, [0.0; 3], 1.0, 1.0e4);
+            assert!(0.01 * view.step([0.0; 3], 1e-6) <= away - bulb::WITHIN + 1e-9, "a step past it {away} off");
+            let way: V3 = std::array::from_fn(|k| to[k] - from[k]);
+            let far = length(way);
+            let met = view.meets([0.0; 3], way.map(|x| x / far), PIXEL, 1.0e4);
+            assert!(met.is_some_and(|met| 0.01 * met < far), "{away} off: {met:?} toward {to:?} from {from:?}");
+        }
     }
 }
 

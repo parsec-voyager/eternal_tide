@@ -22,7 +22,7 @@ pub const STRAIGHT: f64 = 2.0e-5;
 pub const BAILOUT: f64 = 2.0;
 /// The bulb is within this of its middle: a point further out than BAILOUT itself is told by it
 pub const WITHIN: f64 = 1.25;
-/// How much further than [`View::distance`] a ray may step: the nearest point of the bulb was never nearer than 1.48 of
+/// How much further a ray may step than an orbit's end tells: the nearest point of the bulb was never nearer than 1.48 of
 /// it, and 3.8 in the middle of 24 dives' (2026-12-22)
 pub const LENGTHEN: f64 = 1.4;
 /// The most steps kept of the camera's orbit past the first ball's start, and the most steps a point is taken after it
@@ -255,8 +255,8 @@ impl View {
         View { shells, orbit, skipped, at: float(&c), unit: unit.float() }
     }
 
-    /// About how far the view point p is from the bulb (view units; 0 inside it, and where nothing finer than finest could
-    /// be told)
+    /// How far a ray may go from the view point p without passing the bulb, about (view units; 0 inside it, and where
+    /// nothing finer than finest could be told)
     pub fn distance<T: Real>(&self, p: [T; 3], finest: f64) -> T {
         let shell = &self.shells[shell_of(self.shells[0].radius, length(p.map(T::float)))];
         let bailout = T::of(BAILOUT * BAILOUT);
@@ -264,7 +264,7 @@ impl View {
         let mut stretched = T::of(shell.stretch);
         let near = plus::<T>;
         // The estimate from an orbit that has left: 0.5 r ln r / how far a view unit has stretched
-        let left = |r2: T, stretched: T| T::of(0.25 * r2.float().ln()) * r2.sqrt().over(stretched);
+        let left = |r2: T, stretched: T| T::of(LENGTHEN * 0.25 * r2.float().ln()) * r2.sqrt().over(stretched);
         let mut z = [T::of(0.0); 3];
         for (i, step) in self.orbit[shell.start..].iter().enumerate() {
             z = near(real3(step.z), d);
