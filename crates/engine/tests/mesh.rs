@@ -6,8 +6,6 @@
 use dashu::integer::IBig;
 use eternal_return_engine::chart::{Bilinear, Chart, V3};
 use eternal_return_engine::mesh::{Key, Mesh};
-use eternal_return_engine::smooth::Stop;
-use eternal_return_engine::supply::Supplier;
 use std::collections::HashSet;
 
 /// A unit cube's corners (vertex x + 2 y + 4 z) and faces, each in its loop's order
@@ -187,67 +185,5 @@ fn the_walk_finds_every_point_within_its_reach() {
             assert!(row.contains(&(b as i64)), "{name}: an edge between points that aren't neighbors");
         }
         assert!(!near.edges.is_empty());
-    }
-}
-
-#[test]
-fn cells_round_a_point_are_its_own_on_even_faces() {
-    for (positions, faces) in [cube(), octahedron()] {
-        let mesh = mesh_of(&positions, &faces);
-        let flat = Bilinear::new(&positions, &faces).unwrap();
-        for (i, j) in [(0i64, 0i64), (1, 0), (3, 2), (20, 30)] {
-            // (at a corner, by one, across a side, and with no side within reach: 8 cells)
-            let m = IBig::from(64);
-            let key = mesh.key(0, &IBig::from(i), &IBig::from(j), &m);
-            let about = mesh.cells_about(&Chart::Flat(&flat), &m, &key).unwrap();
-            assert!((about - 1.0).abs() < 1e-9, "({i}, {j}): {about}");
-        }
-    }
-}
-
-/// By a smooth surface's corner of other than four squares or six triangles, the cells change size from one point to the
-/// next; the reach told by those round each point mustn't jump with them (a frames level built again a few cells on
-/// thinned or thickened in view at once)
-#[test]
-fn the_cells_round_a_point_change_little_from_one_to_the_next() {
-    for (name, (positions, faces)) in [("cube", cube()), ("octahedron", octahedron())] {
-        let count = faces.len();
-        let mesh = Mesh::new(faces.clone(), vec![1e-3; count], vec![4.0; count], vec![1e3; count]).unwrap();
-        let mut supplier = Supplier::new(positions, faces).unwrap();
-        let smooth = supplier.chart().unwrap();
-        let chart = Chart::Smooth(&smooth);
-        let m = IBig::ONE << 20;
-        let (mut own_most, mut about_most) = (1.0f64, 1.0f64);
-        let mut last: Option<(f64, f64)> = None;
-        for i in 0..24i64 {
-            let key = mesh.key(0, &IBig::from(i), &IBig::ZERO, &m);
-            let (own, about) = loop {
-                let asked = mesh.near(&chart, &m, &key, 1.0).and_then(|near| {
-                    let c = near.center_row;
-                    let steps: Vec<f64> = near.neighbors[c * near.width..(c + 1) * near.width]
-                        .iter()
-                        .filter(|&&n| n >= 0)
-                        .map(|&n| {
-                            let (p, q) = (near.places[n as usize], near.places[c]);
-                            ((p[0] - q[0]).powi(2) + (p[1] - q[1]).powi(2) + (p[2] - q[2]).powi(2)).sqrt()
-                        })
-                        .collect();
-                    let own = steps.iter().sum::<f64>() / steps.len() as f64;
-                    Ok((own, own * mesh.cells_about(&chart, &m, &key)?))
-                });
-                match asked {
-                    Err(Stop::Need(need)) => supplier.give(&smooth, &need).unwrap(),
-                    other => break other.unwrap(),
-                }
-            };
-            if let Some((o, a)) = last {
-                own_most = own_most.max((own / o).max(o / own));
-                about_most = about_most.max((about / a).max(a / about));
-            }
-            last = Some((own, about));
-        }
-        // (1.30 and 1.46 times from one point to the next by the point's own cells; 1.07 and 1.13 by those round it)
-        assert!(own_most > 1.25, "{name}: {own_most}: no corner to try it at");
-        assert!(about_most - 1.0 < 0.35 * (own_most - 1.0), "{name}: {about_most} where its own go {own_most}");
     }
 }

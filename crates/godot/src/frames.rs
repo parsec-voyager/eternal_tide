@@ -237,6 +237,8 @@ struct Built {
     corner: Option<(i64, [i64; 4])>,
     camera: Option<V3>,
     key: Option<Vec<String>>,
+    /// The cells a cells map's level's reach was counted in (frames::eased())
+    eased: Option<f64>,
 }
 
 /// The map's frames as drawn: the level objects, the boundary between the giant levels and the instanced ones, and the
@@ -1055,6 +1057,7 @@ impl Frames {
                             corner: made.corner,
                             camera: done.camera,
                             key: made.key,
+                            eased: made.eased,
                         });
                         slot.failed = None;
                     }
@@ -1383,6 +1386,15 @@ impl Frames {
             };
             {
                 // Asked of the level builder's thread (one ask a level at a time)
+                let last = (self.slots.iter().find(|s| s.level == Some(asked.level)))
+                    .and_then(|s| s.built.as_ref())
+                    .and_then(|b| b.eased);
+                let wanted = match &here.on {
+                    Lattice::Surface(s) => {
+                        size(asked.level) / (s.world.rho * (s.k as f64).powf((here.levels - asked.level) as f64))
+                    }
+                    Lattice::Sphere(_) => f64::NAN,
+                };
                 let builder = self.builder.get_or_insert_with(LevelBuilder::new);
                 if replace {
                     if let (Lattice::Surface(s), On::Surface { round: Round::Foot { foot, cell, kept, clock }, .. }) =
@@ -1397,6 +1409,8 @@ impl Frames {
                         text: here.text.to_string(),
                         level: asked.level,
                         radius: asked.radius,
+                        last,
+                        wanted,
                         choice,
                     };
                     if builder.replace(job) {
@@ -1419,6 +1433,8 @@ impl Frames {
                         text: here.text.to_string(),
                         level: asked.level,
                         radius: asked.radius,
+                        last,
+                        wanted,
                         choice,
                     };
                     builder.send(job);

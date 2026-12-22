@@ -902,6 +902,15 @@ described EarthQuest's (World Lens's) scheme, 28 November:
 
 ## 4. The look
 
+### [ ] The finest frames let go by a smooth map's corner
+
+A cells map's levels are sized by the cells right under the drone, up to 5 times smaller by a corner of other than six
+triangles or four squares than those round it: the finest levels are let go there and come back late (0.6% of the
+picture as they go, frame 14 of a dive on `monkey_triangles_smooth`; they come back by steps since 22 December). Sized
+by the cells round the drone (63edc45) they stay, 0.3% at most, but the map's opening draws three times the pieces, 73
+frames a second on the Mac for 113, and looks clearly denser: the user's call, if ever wanted.
+Origin: the frames' lay-out's own (the add-on's), found by `xr_loops`, 10 December 2026.
+
 ### [ ] `xr_loops` counts the light turning with the drone as a pop
 
 The Rendered look's light turns with the drone's camera (`er_look_view`), and `xr_loops`' still view keeps the
