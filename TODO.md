@@ -804,9 +804,8 @@ The third round, 21 December (Astra, read-only, at 2fca796: what the rounds befo
   an undrawn shape was the closest in 69, each nearer than the clip start, where nothing is drawn at all. The pool has
   one level to spare on the Gem Galaxy and two on the Sierpinski with a shape as near as the clip start; a clip start
   pulled in under a third of 0.1 m would use them up.
-- The mended headset tests, to run in the headset at the next unlock: `tools/regress.sh <out> quest xr_clip xr_panel
-  xr_stereo xr_earth` (`xr_clip` and `xr_panel` are new to the list; `xr_stereo`'s verdict is `stereo_pairs.py`'s now,
-  its limits set between the 3 and 20 px of 3 December).
+- `xr_clip` and `xr_stereo`, mended after their first run in the headset (22 December), to run there again:
+  `tools/regress.sh <out> quest xr_clip xr_stereo` (`xr_panel` and `xr_earth` passed).
 
 The second round, 18 December (one reviewer, read-only: the regress list's tests in full, the runners, `TODO.md`,
 `README.md`, `spec/maps-and-hosts.md`), each to check before fixing.

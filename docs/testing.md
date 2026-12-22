@@ -271,3 +271,5 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   `r6c_configs`, with a selected object the follower hasn't got.
 - 12-22 the held zoom's mend was tested flying, and still only down to half the starting lengths -> `features.rs`'s
   `a_zoom_without_flight_near_or_far_leaves_auto_scale_nothing_to_catch_up` goes to under a tenth of one length.
+- 12-22 `xr_clip` judged the screen camera's clip planes, which the headset draws nothing with and which are a frame's
+  scaling off while the drone scales: FAIL at 2.6% with the head's own planes still -> it judges the head's.
