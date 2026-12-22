@@ -188,13 +188,12 @@ Next:
     refresh (a missing level is worth a thousand refreshes: rightly, held still a level's first arrival is 4 to 22%
     of the picture); so levels 0 to 2 are drawn from their first builds till loops 8 to 9, 10 loops old, level 1 once
     till loop 15, 16 loops old. It's the builders' throughput in a dive's first two seconds, 50,000 to 150,000 bars
-    a build with the builders 4 times slow. Ways on: a build made to last again with its fault mended (below, a
-    candidate, not in yet); not tried, a top level's first build made cheaper (whether it's cut finer far off than it need be:
+    a build with the builders 4 times slow. Ways on: a build made to last again with its fault mended (below);
+    not tried, a top level's first build made cheaper (whether it's cut finer far off than it need be:
     not looked at), or its refresh only of what's near the drone, if it can be told from a cut over a build (21
     December, the same jump).
-  - A candidate, 22 December, not in yet (`claude/project-thread-gfkxdy`, 248a837: main of that day and it alone;
-    its `--build-held=1` is today's way; to be its own pull request after the surface's mend below, if its dives
-    over that mend hold): builds made to last a dive again, their fault mended. The two dropped below were fitted over where the drone
+  - In, 22 December (after the surface's mend below; `--build-held=1` is the way before it): builds made to last a
+    dive again, their fault mended. The two dropped below were fitted over where the drone
     would be half a second on; the dive glides forward a quarter of its height for each height down, and ten loops
     lower the drone was some 40 of its heights from that point, over parts cut for a drone that much higher. Now a
     build's camera goes down the drone's course, to where its point below comes to if it dives on as it does (and
@@ -228,8 +227,27 @@ Next:
       3.49% on main (the middle 0.76%) and 0.54 to 0.72% with it (0.59%), ten of main's dives over the worst with
       it; changes over 1%: 2 and 0, neither of main's in a frame a surface was swapped. The floor's triangles 0.32 M
       for 0.31 M, the map's tick 0.65 ms for 0.67. The smooth monkey, 4 and 5 dives: none over 0.7% either way.
-    - Not done: the same dives over the surface's mend; the knot, the strapwork torus, the Penrose monkey; a fast
-      dive's first seconds; a substitution map's builds, as they were.
+    - The Mac over the surface's mend, 22 December (the mend alone by `--build-held=1`), by turns, the builders 4
+      times slow. The triangles monkey, 16 a side: a change over 2% in 1 dive with it and 2 without; changes over
+      1%: 2 and 9; the largest 7.0 and 9.8%; the middle of each dive's largest 0.62 and 0.71%. All its dives of the
+      day: over 2% in 1 of 32 with it and 8 of 64 without, changes over 1%: 2 in 32 and 28 in 64. The knot and the
+      strapwork torus, 8 a side: none over 1% either way. The battery's fast and faster dives pass either way, no
+      frame under half the pattern, at no cost. (Of the 17 changes over 1% in the mend's own dives against main, 12
+      were level 0 replaced by a build 2 to 6 loops newer at loops 12 to 23, every one over 3% but main's whole
+      surface: the old build under the drone this is made for.)
+    - Its one big jump there (7.0%, loop 15) is the limit above: level 1's build of the dive's first moments, 12
+      loops old, replaced by one 9 loops newer. Levels 0 to 2 come due in the dive's third tick, the one where the
+      point below's speed gives a course that holds 3.3 times only (250 to 1024 a tick later), land outrun and are
+      drawn till their next builds. Not the near surface, swapped a frame later (by itself, 2 to 7 loops old, under
+      0.2% of the picture in 7 held moments in the cloud), nor the finest level's first frame, the frame after's too:
+      docs/testing.md on which of a pop's three lists is the picture's.
+    - Tried for that limit and left out (the cloud, 22 December): a build under way let go for one asked now that
+      would hold more than twice as many loops. Levels 0 to 2 were in place, held, at 2.3 to 2.5 s for 3.8 to 5.0,
+      the builders 2.1 to 2.8 of 4 at work for 3.5; the held pictures no better (at 3.3 s, 6 a side by turns from
+      one binary: the largest change 5.3% either way, all together 13.4% for 15.6%; at 3.7 s, 3 a side: 3.0% for
+      2.1%). Not tried: a build's place in line by its own level's last cost, not its kind's average (level 0's
+      coarse build is 0.01 to 0.15 s from loop 15 and waits behind builds of 0.5 to 1 s).
+    - Not done: the Penrose monkey; a substitution map's builds, as they were; the headset.
   - A third kind of jump, found by the same holds: the map's own surface under the bars made again (the stats'
     "surfaces swapped", whole). Once in each held moment, 1 to 4% of the picture in that frame, the far side going
     darker, with or without the candidate. Its cause, 22 December (main, pull request 33 and the candidate together,
@@ -1190,12 +1208,6 @@ tried): the search ends short. The smooth Darb torus's face 26, random points a 
 halvings, 114 of 300 at 250, 224 of 300 at 300 (22 December 2026; before that day 85 of 150 at 220). A dive at 3
 heights a second gets there in 53 s, if it's held on the corner all the way.
 
-### [ ] The drone drifts after a reset mid-flight with the add-on's "Fly by the Core"
-
-A world moved off its first coordinates before a flight: the core's drone drifts toward the target where the add-on's
-own flies straight (`tools/probes/reset_mid_flight.py` in the add-on shows it). Experimental and off by default; the
-rest of that switch is section 6's.
-
 ### [ ] Cosmetics, if seen
 
 Cosmetics, if seen: beam ends on uneven meshes, pinholes on bent quads' floors, speckled crossings far away,
@@ -1500,25 +1512,33 @@ c. The switch: the add-on's Extras has "Fly by the Core (Experimental)" (flight_
 default; add-on df2f1fe, core 0.22.0 shipped): on, the drone is flown by a `Drone` once a frame (fly_core_frame():
 the 0.01 s ticks beat against the 1/60 s frames, a judder; once a frame, even), its pose written to the rig and
 get_camera_matrix(); the add-on keeps picking, the selection and its configs, the HUD (readouts from the core's
-state()), Record Camera, Keep Drone at Origin (Drone.rescale()), the sound, and the maps' own moves (add-on 92f5884:
-sphere, surface and endless maps' loops and recenters decided by the add-on's own code, their drone part given to the
-core's drone as relabels, as the shadow does; the core's flight never held at the limits on a map whose world
-loops, as Godot's). Checked (tools/core_flight_check.py, against the add-on's own flight): the 13 recorded
-scenarios 0.3 to 1% apart (the per-frame against per-tick physics); the Darb torus, the cube sphere, the Blue
-Marble Earth and the gem galaxy dives the same loops and recenters, heights 0.2 to 3.5% apart, no jumps; off, frame
-for frame the same as before. Then (add-on 3b53b84) a Mandelbrot floor (the add-on's loops and mandelbrot.loop(), the
-core's drone relabeled about the point below: the dive 82/84 loops, no jump) and an Earth of 3D tiles
-(sphere.floor_move() as the core's floor(), follow_base() a tick at a time; untested with tiles, which don't stream
-headless), and the add-on's scale limits kept on a scene without a loop (the core kept none there: a minute of
-scaling down took Blender's float32 drone to scale 0). Falls back only with Record (inputs) on or a parented
-Drone. The scale's limits without a loop, the core's side: the flight crate's Live::set_hold_limits(), the binding's
-`Scene(..., hold_limits=True)` (the scene's limits held where it doesn't loop, never on a surface map; the core's
-features hold any finite limits, and now fit them with nothing selected too, as fit_scale_range()). The add-on
-flies by it since core 0.23.0 (add-on fb68596: its held_limits() keeps its own clamps, the loop by 1 retired).
-A review's four
-findings fixed (add-on 6765045..23470b5: the tilt at rest, the HUD's readouts in the add-on's meters, the scale
-held where a map's host can't loop, Reset Scale and Reset Locations mid-flight). Left: those two fallbacks, the maps' loops in the frame-change handler in a windowed Blender, and the
-user's flight with the sticks (the Earth's tiles and a Mandelbrot floor among them).
+state()), Record Camera, Keep Drone at Origin (Drone.rescale()), the sound, and the maps' own moves (add-on
+92f5884: sphere, surface and endless maps' loops and recenters decided by the add-on's own code, their drone part
+given to the core's drone as relabels, as the shadow does; the core's flight never held at the limits on a map
+whose world loops, as Godot's). Checked (tools/core_flight_check.py, against the add-on's own flight): the 13
+recorded scenarios 0.3 to 1% apart (the per-frame against per-tick physics); the Darb torus, the cube sphere, the
+Blue Marble Earth and the gem galaxy dives the same loops and recenters, heights 0.2 to 3.5% apart, no jumps; off,
+frame for frame the same as before. Then (add-on 3b53b84) a Mandelbrot floor (the add-on's loops and
+mandelbrot.loop(), the core's drone relabeled about the point below: the dive 82/84 loops, no jump) and an Earth of
+3D tiles (sphere.floor_move() as the core's floor(), follow_base() a tick at a time; untested with tiles, which
+don't stream headless), and the add-on's scale limits kept on a scene without a loop (the core kept none there: a
+minute of scaling down took Blender's float32 drone to scale 0). The scale's limits without a loop, the core's
+side: the flight crate's Live::set_hold_limits(), the binding's `Scene(..., hold_limits=True)` (the scene's limits
+held where it doesn't loop, never on a surface map; the core's features hold any finite limits, and now fit them
+with nothing selected too, as fit_scale_range()). The add-on flies by it since core 0.23.0 (add-on fb68596: its
+held_limits() keeps its own clamps, the loop by 1 retired). A review's four findings fixed (add-on
+6765045..23470b5: the tilt at rest, the HUD's readouts in the add-on's meters, the scale held where a map's host
+can't loop, Reset Scale and Reset Locations mid-flight). It fell back to the add-on's own flight with Record
+(inputs) on or a parented Drone, and left out Ground, stop at surface on a plain mesh and Scale Camera off. What
+those need of the engine is in (22 December): `Drone.carry()` (the drone rides with its parent), `Drone.flown` and
+`shown_velocity()` (what a step's physics was given and the velocity shown, for the recording's keys), `surface_start`
+(a surface moved over the drone) and `scale_camera` in the core. The add-on's half flies by them, in its own pull
+request, once a release has them: 37 flights and 7 map flights old against new in the cloud, 17 and 3 of them new to
+its check. On the Mac too (48 flights, 22 December), which showed a fault of the pose drawn: an object moving over the
+drone had it drawn inside the object on every third frame, up to 8 times as far where it looped (mended: shown from
+where it was on the object). Left: on frames with no step in them (a scene over 100 fps) the object is still drawn over
+the drone for that frame, as in the add-on's own flight; the maps' loops in the frame-change handler in a windowed
+Blender; and the user's flight with the sticks (the Earth's tiles and a Mandelbrot floor among them).
 
 #### [ ] d. flight.py's own pose math deleted
 

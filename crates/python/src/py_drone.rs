@@ -134,6 +134,13 @@ impl PyDrone {
         pose_out(&self.0.shown())
     }
 
+    /// The velocity at the time of the pose drawn now (between the last two steps' too; the world's axes, drone meters a
+    /// second), for a host that records the flight at its frames
+    pub(crate) fn shown_velocity(&self) -> (f64, f64, f64) {
+        let [x, y, z] = self.0.shown_velocity();
+        (x, y, z)
+    }
+
     /// The clip planes as the core has them after its last step (world units)
     #[getter]
     pub(crate) fn clip(&self) -> (f64, f64) {
@@ -172,6 +179,44 @@ impl PyDrone {
     pub(crate) fn moved(&mut self, d: &Bound<'_, PyAny>) -> PyResult<()> {
         self.0.moved(floats(d, "d")?);
         Ok(())
+    }
+
+    /// Moved with what it rides on (a Blender drone parented to another object, that object moved): every point p fixed
+    /// to that is now offset + s * p turned by turn (w, x, y, z). Its pose, its velocity's way and its clip planes go with
+    /// it; what its features measured in the world stays, so a ride counts as flight
+    pub(crate) fn carry(&mut self, turn: &Bound<'_, PyAny>, s: f64, offset: &Bound<'_, PyAny>) -> PyResult<()> {
+        let turn: [f64; 4] = floats(turn, "turn")?;
+        let offset: [f64; 3] = floats(offset, "offset")?;
+        if !(s > 0.0 && s.is_finite() && turn.iter().chain(&offset).all(|x| x.is_finite()) && turn != [0.0; 4]) {
+            return Err(PyValueError::new_err("carry: a turn, a size above 0 and an offset, all finite"));
+        }
+        self.0.carry(turn, s, offset);
+        Ok(())
+    }
+
+    /// Where stop at surface checks the next step's flight from (where the last step ended), or None while there's nothing
+    /// to stop at. Set by a host whose selected object moved since: to where that took it
+    #[getter]
+    pub(crate) fn surface_start(&self) -> Option<(f64, f64, f64)> {
+        self.0.features.surface_start().map(|[x, y, z]| (x, y, z))
+    }
+
+    #[setter]
+    pub(crate) fn set_surface_start(&mut self, p: &Bound<'_, PyAny>) -> PyResult<()> {
+        let p: [f64; 3] = floats(p, "surface_start")?;
+        if !p.iter().all(|x| x.is_finite()) {
+            return Err(PyValueError::new_err("surface_start: a finite point"));
+        }
+        self.0.features.surface_start_moved(p);
+        Ok(())
+    }
+
+    /// What the last step's physics was given, in the drone's frame's axes (gravity's pull and the brake's air among
+    /// them), for a host that records the flight's inputs: (Commands, DroneParams, the share of the step's move that was
+    /// made), or None before the first step
+    #[getter]
+    pub(crate) fn flown(&self) -> Option<(PyCommands, PyDroneParams, f64)> {
+        self.0.features.flown.map(|f| (PyCommands::from_core(f.commands), PyDroneParams(f.params), f.share))
     }
 
     /// The host's world relabeled: its units s times bigger, its origin moved to offset (a loop, a recenter)

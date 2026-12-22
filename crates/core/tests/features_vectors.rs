@@ -54,6 +54,8 @@ fn settings(s: &Value, camera: [f64; 4]) -> Settings {
         default_clip_start: number(s, "default_clip_start"),
         scale_lens_clip: flag(s, "scale_lens_clip"),
         scale_lens_clip_zoom: flag(s, "scale_lens_clip_zoom"),
+        scale_camera: true,
+        scale_camera_zoom: true,
         auto_brake: flag(s, "auto_brake"),
         brake_factor: number(s, "brake_factor"),
         min_scale,

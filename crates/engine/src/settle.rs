@@ -50,6 +50,20 @@ pub struct Record {
     pub holds: Option<f64>,
     pub urgent: Option<f64>,
     pub faces: i64,
+    /// A build made to hold (cell_floor's BuildAsk::held()), placed in today's map
+    pub held: Option<Held>,
+}
+
+/// A build made to hold as the drone dives on (cell_floor's BuildAsk::held()): the drone's way down it was made for,
+/// from the camera where the drone was when it landed (`from`) to the camera its bars were cut for (`camera`), how
+/// many times nearer the surface that one is (`times`), and the share of a part's distance from it the part is cut
+/// for a drone at (`share`)
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Held {
+    pub from: V3,
+    pub camera: V3,
+    pub times: f64,
+    pub share: f64,
 }
 
 /// The tick: the drone's height and point below now and when a build asked for now lands (soon), the camera then,
@@ -305,13 +319,22 @@ impl Levels<'_> {
             return false;
         }
         let wanted = self.plan(d).1;
-        if !(record.scale * record.window <= self.tunables.overbuilt * wanted) {
+        // (a build made to hold is kept as many times further past its window as it's cut lower: the sight comes
+        // in with the drone, and a level whose window is the sight was due again by this at 4 times lower, as often
+        // as by its height)
+        let held = record.held.map_or(1.0, |held| held.times);
+        if !(record.scale * record.window <= self.tunables.overbuilt * held * wanted) {
             return true;
         }
         // (by the drone's height when a build asked for now lands, as a build is made for: sinking())
         let height = t.height * (-self.sinking()).exp();
         let below = |mark: Option<f64>, k: f64| mark.is_some_and(|m| height < k * record.scale * m);
-        if below(record.split_height, self.tunables.split_follow)
+        // (a build made to hold has its camera down the drone's course, and its bars' parts are as fine as their
+        // distance from it asks: due where it would be if it weren't held, once the part under the drone is cut for
+        // a drone that many times higher than it will be. On its course it's due again once it's that far under
+        // the build's camera, and off it as soon as a build not held would be)
+        let fits = |held: Held| !(height < self.tunables.split_follow * held.share * py_dist(held.camera, t.foot_soon));
+        if (below(record.split_height, self.tunables.split_follow) && !record.held.is_some_and(fits))
             || below(record.holds, 1.0)
             || below(record.urgent, 1.0)
         {
@@ -321,9 +344,13 @@ impl Levels<'_> {
         if height >= outline {
             return false;
         }
-        match record.camera {
-            None => true,
-            Some(camera) => !(py_dist(camera, t.camera_soon) <= 0.5 * outline),
+        // (a build made to hold is outlined all along the drone's way down)
+        match (record.camera, record.held) {
+            (None, _) => true,
+            (Some(_), Some(held)) => {
+                !(crate::bars::away_from_way(t.camera_soon, held.from, held.camera) <= 0.5 * outline)
+            }
+            (Some(camera), None) => !(py_dist(camera, t.camera_soon) <= 0.5 * outline),
         }
     }
 
