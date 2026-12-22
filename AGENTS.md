@@ -116,6 +116,11 @@ engine useful for other kinds of flight too.
   you've been given (their address, say). `tools/git-hooks/test.sh` tries the hooks.
 - `main` only, no branches. One local commit per fix, its numbers in the message, so any fix can be reverted alone.
   A fix's message says where the bug came from (its Origin, as TODO.md's below).
+- A pull request (how cloud sessions land their work) is always squashed when it's merged, in both repos: one commit on
+  `main`, never a merge commit. `gh api -X PUT repos/<owner>/<repo>/pulls/<n>/merge -f merge_method=squash` (left out,
+  GitHub makes a merge commit), with a `commit_title` and `commit_message` written for the whole of it as a commit's
+  message is. So one fix to a pull request too, to be reverted alone. No hook reads that message: nothing private in
+  it. A branch used again afterwards starts over from `main`.
 - Rust is formatted with `cargo fmt --all` (`crates/rustfmt.toml`: 120 wide) before every commit:
   `tools/git-hooks/pre-commit` refuses a commit whose staged Rust isn't (then `cargo fmt --all`, `git add -u`, commit
   again; never `--no-verify`), and CI's rustfmt job a push. The one-time format of 21 December 2026 is in
