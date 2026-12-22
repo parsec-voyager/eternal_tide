@@ -2,10 +2,12 @@ extends Node
 ## The headset (OpenXR: the Meta Quest), started by main.gd when OpenXR is: the drone's camera (fly.gd's, flown as on
 ## the screen) carries an XROrigin3D, so the head looks about from where the drone is, its eyes the drone's size apart
 ## (a drone meter is a drawn unit: place()); the controllers fly it, each action on the control the panel's Quest
-## bindings put it on (saved for this device, changed live), by default as the user wants it: the right grip throttles
-## forward, the left back, and the triggers add to it (a grip fully squeezed a third, each trigger fully squeezed
-## another third: the user's, after EarthQuest's; thirds of the full thrust, Bindings.THRUST_FULL's 100 newtons, as a
-## gamepad's are, whatever the map's Maximum Thrust, which the panel hides while the controllers fly), the left stick scales (as the radio's throttle stick does) and
+## bindings put it on (saved for this device, changed live), by default as the user wants it: the hand whose grip is
+## squeezed points the throttle (quest_throttle(); or with the panel's Quest Throttle on Forward and back, the right
+## grip throttles forward, the left back), and the triggers add to it (a grip fully squeezed a third, each trigger fully
+## squeezed another third, or as the panel's Trigger Boost has it: the user's, after EarthQuest's; shares of the full
+## thrust, Bindings.THRUST_FULL's 100 newtons, as a gamepad's are, whatever the map's Maximum Thrust, which the panel
+## hides while the controllers fly), the left stick scales (as the radio's throttle stick does) and
 ## rolls, the right stick pitches (pulled back: nose up) and yaws, each stick axis with its own deadzone and an expo
 ## curve (the panel's Quest Stick Deadzone and Expo: a short stick is touchy, the radio's long one isn't), A the click as
 ## the radio's switch is (pressed once: on, selecting what the view points at; again: off, letting go as the scene's
@@ -214,6 +216,8 @@ var trigger_was := {"left": false, "right": false}
 var taking := false
 ## The controllers' effects as they last were while the panel was shut: what the flight goes on with while it's open
 var kept_effects := {}
+## The hand that points the throttle ("left" or "right": the one whose grip was squeezed first), "" with neither squeezed
+var throttle_hand := ""
 ## A test's triggers (a side to how far it's pulled, 0 to 1: tests/xr_hands.gd's stand-in controllers have none)
 var test_pull := {}
 ## A test's head: how far off the drone's camera the head is put (meters, the camera's axes), as a wearer who has
@@ -482,22 +486,7 @@ func _process(delta: float) -> void:
 	quest_flies = main.ui.app("fly_with") == "quest"
 	var inputs := quest_inputs()
 	var open: bool = main.ui.is_open
-	# The throttle: only while the forward or back control is squeezed (reverse thrust: 3D flight mode's), the firmer of
-	# them plus the analog controls bound to neither, a third each (the triggers are the panel's while it's open:
-	# either's pull points and clicks)
-	var analog := func(id: String) -> float: return 0.0 if id == "" or (open and id.ends_with("_trigger")) or (grabbing and id == pointing + "_grip") else float(inputs[id])
-	var forward_id: String = binds.bound("throttle_forward")
-	var back_id: String = binds.bound("throttle_back")
-	var forward: float = analog.call(forward_id)
-	var back: float = analog.call(back_id)
-	var grip := maxf(forward, back)
-	var throttle := 0.0
-	if grip > GRIP_STARTS and forward != back:
-		var more := 0.0
-		for id in ANALOG:
-			if id != forward_id and id != back_id and id != binds.bound("brake"):
-				more += analog.call(id)
-		throttle = signf(forward - back) * (grip + more) / 3.0
+	var throttle := quest_throttle(inputs, open)
 	# The stick axes' actions, the brake and orbit's switch (bindings.gd); the pointing hand's stick scrolls the panel
 	# while it's open: its axes don't fly then. With a radio or gamepad flying, the Quest controllers fly nothing
 	var effects := {}
@@ -509,6 +498,13 @@ func _process(delta: float) -> void:
 		effects.erase("throttle")
 		if throttle != 0.0:
 			effects["thrust"] = throttle * Bindings.THRUST_FULL
+			if throttle_hand != "":
+				# Pointed: the way the hand points (as its beam does), in the drone camera's axes, which are the origin's
+				# the hand is tracked in (place()): it turns with the drone
+				var way: Vector3 = -(left if throttle_hand == "left" else right).transform.basis.z
+				effects["thrust_x"] = way.x
+				effects["thrust_y"] = way.y
+				effects["thrust_z"] = way.z
 	dead = binds.dead
 	# While the panel's open the flight goes on as the controllers' controls were when it opened (the hands are the
 	# panel's: a grip let go to point with doesn't stop the drone)
@@ -585,6 +581,46 @@ func _process(delta: float) -> void:
 		panel_was.clear()
 	# The click's switch and the next map, by their buttons
 	binds.switches(inputs)
+
+
+## The throttle this frame, a share of the full thrust (under 0: back), and throttle_hand: the hand that points it. As the
+## user described EarthQuest's (28 November 2026): the hand whose grip is squeezed points it, the grip how much; both
+## squeezed do nothing more, the one squeezed first pointing till it lets go, then the other. With the panel's Quest
+## Throttle on Forward and back, nothing points it: only while the forward or back control is squeezed (reverse thrust:
+## 3D flight mode's), the firmer of them. Either way the analog controls that aren't the throttle's (the triggers) add to
+## a squeezed one, each Trigger Boost times as much as it, all of them squeezed the full thrust (the triggers are the
+## panel's while it's open: either's pull points and clicks).
+func quest_throttle(inputs: Dictionary, open: bool) -> float:
+	var analog := func(id: String) -> float: return 0.0 if id == "" or (open and id.ends_with("_trigger")) or (grabbing and id == pointing + "_grip") else float(inputs[id])
+	var brake: String = binds.bound("brake")
+	var throttles := []
+	var grip := 0.0
+	var way := 1.0
+	if main.ui.app("quest_throttle") == "pointed":
+		throttles = ["left_grip", "right_grip"]
+		var grips := {"": 0.0}
+		for hand in ["left", "right"]:
+			grips[hand] = analog.call(hand + "_grip") if brake != hand + "_grip" else 0.0
+		if grips[throttle_hand] <= GRIP_STARTS:
+			throttle_hand = "left" if grips["left"] > grips["right"] else "right"
+			if grips[throttle_hand] <= GRIP_STARTS:
+				throttle_hand = ""
+		grip = grips[throttle_hand]
+	else:
+		throttle_hand = ""
+		throttles = [binds.bound("throttle_forward"), binds.bound("throttle_back")]
+		var forward: float = analog.call(throttles[0])
+		var back: float = analog.call(throttles[1])
+		grip = maxf(forward, back)
+		way = signf(forward - back)
+	if grip <= GRIP_STARTS or way == 0.0:
+		return 0.0
+	var boost: float = maxf(float(main.ui.app("quest_trigger_boost")) / 100.0, 0.0)
+	var more := 0.0
+	for id in ANALOG:
+		if id != brake and not throttles.has(id):
+			more += analog.call(id)
+	return way * (grip + boost * more) / (1.0 + 2.0 * boost)
 
 
 ## Head Moves Drone (the panel's, the user's of 7 December 2026: "i want an option for the drone position to move as

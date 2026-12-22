@@ -4,8 +4,9 @@ extends Node
 ## and every EVERY s a line: the drone's scale, the camera's clip planes, the head's, the world scale, the fog distance,
 ## and the clip planes and the eyes' offset from the camera in the drone's own meters (constant, as the screen's are,
 ## unless the lens clip itself is changed). "XR SHOT <n>" at each phase's end for the headset's picture. Then XR CLIP
-## PASS if the planes stayed within SAME of what they were as it began while the scale changed by SCALED or more, else
-## XR CLIP FAIL and why.
+## PASS if the head's planes (the camera's with no headset) stayed within SAME of what they were as it began while the scale changed by SCALED or more, else
+## XR CLIP FAIL and why. The camera's own planes aren't judged in the headset: nothing is drawn with them there, and they're
+## set before the frame's render_scale is, so a frame's scaling off while the drone scales (2.6% on 22 December 2026).
 
 const SETTLE := 6.0
 const EVERY := 0.25
@@ -46,6 +47,12 @@ func wait(seconds: float) -> void:
 		await get_tree().process_frame
 
 
+## The planes the picture is drawn with: the head's, as xr.gd's place() left them for the last frame
+func planes() -> Array:
+	var drawing: Camera3D = main.xr.head if main.xr != null else main.camera
+	return [drawing.near, drawing.far]
+
+
 func report() -> void:
 	var e := func(x: float) -> String: return String.num_scientific(snappedf(x, 10.0 ** (floor(log(absf(x) + 1e-300) / log(10.0)) - 3)))
 	var size: float = main.map.drone_scale() if main.map.has_method("drone_scale") else 1.0
@@ -62,8 +69,9 @@ func report() -> void:
 		return
 	least = minf(least, size)
 	most = maxf(most, size)
+	var now := planes()
 	for k in range(2):
-		strayed[k] = maxf(strayed[k], absf([cam.near, cam.far][k] / first[k] - 1.0))
+		strayed[k] = maxf(strayed[k], absf(now[k] / first[k] - 1.0))
 
 
 func run() -> void:
@@ -71,7 +79,7 @@ func run() -> void:
 	main.camera.drone = true
 	main.ui.change("control_settings", "auto_scale", false)
 	await wait(SETTLE)
-	first = [main.camera.near, main.camera.far]
+	first = planes()
 	for k in range(PHASES.size()):
 		effect = PHASES[k][0]
 		print("XR CLIP phase %d: scale effect %+.0f for %.0f s" % [k, effect, PHASES[k][1]])

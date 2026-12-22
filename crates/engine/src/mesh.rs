@@ -813,6 +813,12 @@ impl Mesh {
         Ok((r_in, r_in + 2.0 * self.sigma_most))
     }
 
+    /// A level's cells at its point center (M cells across a face): the mean distance to its neighbors, in the level's
+    /// own units, which [`Mesh::near`] counts its radius in
+    pub fn cell_at(&self, chart: &Chart, m: &IBig, center: &Key) -> Result<f64, Stop> {
+        Ok(self.reach(chart, m, center, 1.0)?.0)
+    }
+
     /// A level's points (M cells across a face) near its point center out to radius cells (the mean distance from
     /// center to its neighbors) and a ring more, found face by face from center's (the add-on's
     /// LocalLattice.by_faces() and the edges and ranks its constructor works out): in each face reached, the grid of

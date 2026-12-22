@@ -48,6 +48,9 @@ layering or performance:
   (tiles and window); the engine's tests for pure arithmetic.
 - **The core, its Python binding or a vector:** `cargo test --release` and `tools/python_tests.sh` (CI's Python tests
   on a wheel built from the checkout: the binding's replays read the vectors their own way, a new setting too).
+  Recording the sphere maps' vectors again (`tools/record_engine_sphere_*.py`, and the shader pictures'
+  `tools/sphere_*_reference.py` and `sphere_shader_fixture.py`) takes the Python they ran, which the add-on had until
+  it switched to the engine: a worktree of `eternal_tide_blender` at 876c361, its folder in `ETERNAL_RETURN`.
 - **The core's level calls or a walk over a mesh's faces:** every recorded set replayed with the new wheel (the
   add-on's `tools/checks/replay_builds.py`, all of `~/blender_tests/recorded_builds`, `--tolerance 1e-7 --floor
   1e-12 --ignore _face_sides`) and the add-on's oracles (`keep_near.py`, `lattice_near.py`, `giant_pieces.py`,
@@ -280,6 +283,16 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   `r6c_configs`, with a selected object the follower hasn't got.
 - 12-22 the held zoom's mend was tested flying, and still only down to half the starting lengths -> `features.rs`'s
   `a_zoom_without_flight_near_or_far_leaves_auto_scale_nothing_to_catch_up` goes to under a tenth of one length.
+- 12-22 `xr_clip` judged the screen camera's clip planes, which the headset draws nothing with and which are a frame's
+  scaling off while the drone scales: FAIL at 2.6% with the head's own planes still -> it judges the head's.
+- 12-22 `xr_stereo`'s small quads stood right where the view starts (both 1 m) and weren't drawn, which looked like the
+  big ones hiding them -> it sets the clip start to 0.1 m, and FAILs if the view starts past half the quads' distance.
+- 12-22 `xr_stereo`'s quads stood upright in the world and its scaled pair about the drone's point: with the headset on
+  its side, 2.8 m off, one eye had them level, a bent side's middle was read for a corner, and it FAILed at 11.3 px with
+  the levels at one depth (0.7 with the lens taken out) -> they turn with the head, about its point.
+- 12-22 `xr_stereo` hid the HUD's text alone: a stripe of the horizon's lay over a small quad's corner and the picture
+  FAILed (9.6 px where 12 is the least) -> the test hides everything but its quads, and `stereo_pairs.py` refuses a quad
+  with something over it (`test_tools.py`).
 - 12-22 the point below by a corner was tested only from a cell of the vertex out, on faces with the vertex at their
   (0, 0) and from a foot near by: inside the first cell (thousands of units by a many-faced vertex), along a
   triangle's long side and from a foot far off it was wrong on a quarter of the ticks and more, past 2^32 cells across
