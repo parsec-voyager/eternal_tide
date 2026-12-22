@@ -327,6 +327,7 @@ pub(crate) fn cells_floor<'py>(
         },
         outline_within,
         height,
+        held: 1.0,
     };
     let measures = bars::Measures {
         bar_flatness: measures.0,

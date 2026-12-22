@@ -42,6 +42,39 @@ pub fn slowed<T>(work: impl FnOnce() -> T) -> T {
     out
 }
 
+/// How many times lower than the drone will be a cells map's coarse level is built for (the engine's
+/// BuildAsk::held()), and how many times further past its window it's kept (the floor's tick, lib.rs): --build-held=<n>
+/// among the run's arguments (1: each cut for the drone as it is, as till 22 December 2026), read at the map's load
+/// like --build-slow.
+///
+/// A coarse level's bars are in parts as fine as their distance from the camera asks, flat between their corners. Cut
+/// for the drone where it is, the part under it is as far off the surface as a bar may be (the map's bar_flatness of
+/// the height) and a bigger share of the height the lower the drone comes: 1 to 7% of it 64 times lower, on a
+/// surface round a corner of eight triangles (the engine's tests/held_builds.rs), past the map's own surface's
+/// PLAIN_BEHIND, where the bar is hidden by it or stands clear of it. So a level was due again every 3 times lower (and
+/// once it reached 4 times past its window), all of its box built again for the little by the foot that had changed.
+/// A dive at three heights a second is 3 times lower every third of a second, and a build's wait is reckoned at half
+/// a second at most: a level was due again the tick its build landed, eight to eleven coarse levels by an irregular
+/// corner some 25 builds a second by that reckoning, of workers that make a few. The picture drew builds up to 15
+/// loops old, and each one swapped for a newer was a jump (TODO.md, "Pops where builds land late"). Cut for a drone
+/// HELD times lower the parts under it are finer and the rest the same, at most some thousand parts more a build
+/// whatever its size, and a level is due again 183 times lower: a fifth as often. What it costs: a level's build
+/// says whether one bar covers its box, and the coarser levels are let go when it does; kept longer, it says so
+/// later, and some more of the coarsest levels (a few bars each) stay drawn under it.
+const HELD: f64 = 64.0;
+static HELD_BY: std::sync::OnceLock<f64> = std::sync::OnceLock::new();
+
+/// The run's --build-held=<n>, kept (the frame's thread reads the arguments: Godot's)
+pub fn held_from(args: &[String]) {
+    let asked = args.iter().find_map(|a| a.strip_prefix("--build-held=")?.parse().ok());
+    let _ = HELD_BY.set(asked.filter(|n: &f64| n.is_finite() && *n >= 1.0).unwrap_or(HELD));
+}
+
+/// How many times lower a coarse level's build is cut for (HELD, or the run's --build-held)
+pub fn held() -> f64 {
+    HELD_BY.get().copied().unwrap_or(HELD)
+}
+
 /// A build asked for: its level, priority (lower first), what to build and the world it was asked in (its text, its
 /// levels: a loop or a recenter makes another while it waits), the camera then (map units) and on a substitution map
 /// the point below it (a deep level kept far wider than the build wants is trimmed round it)

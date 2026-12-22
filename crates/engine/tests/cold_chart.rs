@@ -149,6 +149,7 @@ fn the_recorded_builds_on_a_cold_chart_given_ahead_are_pythons_in_a_few_asks() {
             foot: point(&b["foot"]),
             camera: point(&b["camera"]),
             outline_within: float(&b["outline_within"]),
+            held: 1.0,
         };
         let reach_of_tiles = ask.reach * if ask.coarse { constants.box_corner } else { 1.0 };
         let store = Levels::default();
@@ -293,6 +294,7 @@ fn deep_build(map: &SubMap, made: &Smooth, supplier: &Mutex<Supplier>, giving: G
         foot: [1.5946531984955072, 3.507614880800247, 1.751859188079834],
         camera: [1.7657552099015326, -1.0145443427584273, 10.715957670564118],
         outline_within: 108895741715.7565,
+        held: 1.0,
     };
     let under = Below {
         face: 584,

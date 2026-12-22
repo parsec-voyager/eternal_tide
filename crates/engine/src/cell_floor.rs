@@ -303,6 +303,17 @@ impl CellFloor {
             foot: m.foot,
             camera: m.camera_soon,
             outline_within: m.outline_within(*d),
+            held: 1.0,
+        })
+    }
+
+    /// build_ask(), a coarse level's made to hold as the drone dives on ([`BuildAsk::held`]: cut for a drone `times`
+    /// lower, over where its foot is when the build lands)
+    pub fn build_ask_held(&self, action: &Action, times: f64) -> Option<BuildAsk> {
+        let ask = self.build_ask(action)?;
+        Some(match self.measured.as_ref() {
+            Some(m) => ask.held(m.foot_soon, times),
+            None => ask,
         })
     }
 
@@ -412,6 +423,28 @@ pub struct BuildAsk {
     pub foot: V3,
     pub camera: V3,
     pub outline_within: f64,
+    /// How many times lower than the drone will be the build is cut for ([`BuildAsk::held`]; 1: as it is)
+    pub held: f64,
+}
+
+impl BuildAsk {
+    /// The build made to hold as the drone dives on: for a drone `times` lower, the camera that much nearer the point
+    /// below it then (`foot_soon`: where the drone is when the build lands, as the camera is). A coarse level's bars
+    /// are in parts as fine as their distance from the camera asks, and all that a lower drone wants finer is what's
+    /// within its old height of the foot, a few thousand parts more whatever the build's size (tests/held_builds.rs);
+    /// its record's heights (when it's due again, when it's urgent) are that many times lower with it. A plain
+    /// build, or `times` of 1 or less: as it is.
+    pub fn held(&self, foot_soon: V3, times: f64) -> BuildAsk {
+        if !self.coarse || !(times > 1.0) {
+            return self.clone();
+        }
+        BuildAsk {
+            height: self.height / times,
+            camera: [0, 1, 2].map(|k| foot_soon[k] + (self.camera[k] - foot_soon[k]) / times),
+            held: self.held * times,
+            ..self.clone()
+        }
+    }
 }
 
 /// A floor level built (the add-on's core_cells_floor(), built_from_cells()): its bars (crate::cells::floor()) and
@@ -449,6 +482,7 @@ pub fn build(
         camera: Some(ask.camera),
         outline_within: if near { ask.outline_within } else { 0.0 },
         height: ask.height,
+        held: ask.held,
     };
     let [bar_flatness, push_share, push_step, push_least_height, push_least_sin, split_ahead] = c.measures;
     let measures =

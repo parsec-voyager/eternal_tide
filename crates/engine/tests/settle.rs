@@ -318,3 +318,39 @@ fn ticks_recorded_in_flight_decide_as_the_add_on_did() {
     }
     assert!(asks > 100, "the recorded ticks ask for builds");
 }
+
+#[test]
+fn a_coarse_level_built_to_hold_is_asked_again_only_once_the_dive_has_outrun_it() {
+    // Level 0's cells far bigger than the sight, which comes in with the drone (100 of its heights); its build made
+    // with the drone 1 high, reaching the sight and half as much again. As a build is cut today (for the drone where it
+    // is: due again under SPLIT_FOLLOW of the half height its bars were cut for, and once it reaches OVERBUILT times
+    // past what's wanted) it's asked again a quarter as high; cut for a drone 64 times lower (BuildAsk::held(), its
+    // record's heights that much lower) and kept 64 times as far past its window, as the Godot host does, not till
+    // the drone is 256 times lower
+    let dived = |height: f64| Tick {
+        height,
+        camera_soon: [0.0, 0.0, height],
+        sight: 100.0 * height,
+        sight_ahead: 100.0 * height,
+        tile0: 1e6,
+        outline_within: vec![1e9; 2],
+        ..tick(0, 1, 1)
+    };
+    // (its outlines cut for the camera it was built for, as a coarse level's are: the drone always within their reach)
+    let built = |held: f64| Record {
+        split_height: Some(0.5 / held),
+        camera: Some([0.0, 0.0, 1.0 / held]),
+        ..record(150.0, 1.0, true, false)
+    };
+    let asked = |height: f64, held: f64| {
+        let tunables = Tunables { overbuilt: 4.0 * held, ..tunables() };
+        let decided = decide(&dived(height), &tunables, vec![(0, true, built(held))], vec![], &[]);
+        decided.actions.iter().any(|action| matches!(action, Action::Ask { d: 0, .. }))
+    };
+    assert!(!asked(0.3, 1.0) && asked(0.24, 1.0), "as it's cut today: again a quarter as high");
+    for lower in [8.0, 64.0, 250.0] {
+        assert!(asked(1.0 / lower, 1.0), "as it's cut today, the drone {lower} times lower");
+        assert!(!asked(1.0 / lower, 64.0), "held, the drone {lower} times lower");
+    }
+    assert!(asked(1.0 / 260.0, 64.0), "held, the drone 260 times lower");
+}

@@ -4,7 +4,7 @@ One list for the add-on (`eternal_tide_blender`) and the engine and Godot host (
 the top is worked on first. Nothing is parked, only lower down. The order follows what would be noticed most when
 flying, and changes as interests do. Kept current as items move.
 
-Last updated: 2026-12-21.
+Last updated: 2026-12-22.
 
 Every bug says where it came from, in its item's `Origin:` line: a regression from a commit (bisected), found by a
 test or flight (there before anything saw it), or unknown, to bisect before it's worked (the user's rule, 20 December).
@@ -117,6 +117,37 @@ Next:
     to 7 can't be drawn without them.
   - Not done yet for the branch: the pictures held still against the built floor (`tools/floor_truth.sh`), a dive's
     frame times by turns on a quiet Mac, `tools/floor_repeat.sh`'s 8 dives a map, the headset.
+- The coarse levels' builds made to last a dive (22 December, a candidate on the branch
+  `claude/project-thread-gfkxdy`, over `claude/project-thread-eyakfl`; written in the cloud, which can't fly: not
+  flown yet, not in main).
+  - Why the builds lag, from the code: a coarse level's build is due again once the drone is 2.9 times lower than it
+    was asked at (its bars are cut for half that height, and it's due at `split_follow`, 0.7, of that), and once it
+    reaches 4 times past its window (`overbuilt`), both reckoned by the height the drone will have when a build asked
+    now lands (half a second on at most). A dive at three heights a second is 2.9 times lower every 0.35 s: each
+    coarse level is due again the tick its build lands, eight to eleven of them some 25 builds a second by that
+    reckoning, of workers that make a few. And each is the whole box again, where all a lower drone needs finer is
+    the bars within its old height or so of the foot.
+  - The change: a cells map's coarse level is built for a drone 64 times lower, over where the foot will be
+    (`BuildAsk::held()`, `workers.rs`'s `HELD`), and kept 64 times as far past its window: due again 183 times lower,
+    a fifth as often. Two of a build's own limits are raised for such builds (`bars.rs`: how many times, and into how
+    many pieces, a bar's parts are halved): as they were, the coarsest levels' bar under the foot was left whole, up
+    to 135 of the lower drone's heights off the surface. `--build-held=<n>` sets it for a run, 1 the builds as they
+    were.
+  - Measured in the cloud (`held_builds.rs`: real builds on a smooth surface of triangles, eight round a corner, 14
+    coarse levels' builds in worlds 14 to 23 levels deep, the drone over a bar of the cell by that corner). The bar
+    under the foot, for a drone 64 times lower: 0.9 to 6.8% of its height off the surface as built today (33% in
+    one), so past the 2% the map's own surface is drawn behind; built to last, 0.08% at most. Its bars: half to 2.2
+    times today's 800 to 12,000, 1,110 more at most, no build more than a millisecond longer in the making. Those builds
+    are a tenth the size of the triangles monkey's, so its own cost is for the flights to say. When a level is asked
+    again is held by a test in the tick's order (`settle.rs`).
+  - To fly, by turns, the builders 4 times slow: `--build-held=1` against none, 8 or 10 dives a side of the triangles
+    monkey, then the smooth monkey, the knot and the strapwork torus for what it may cost them. To read: the dives
+    over 2%; the levels built and the builders' queue (`--pop-stats`); the floor's triangles and the frame times (a
+    build says whether one bar covers its box, and the coarser levels are let go when it does: kept longer it says so
+    later, and a few more of the coarsest levels, some bars each, may stay drawn). XR LOOPS AGE reads a build made to
+    last from 6 loops under 0, due as before at a loop and a half to two over.
+  - Not done: a substitution map's builds (as they were: not measured); the tests against the add-on's recorded
+    builds, which run on the Mac (a build with no `held` takes the path it took).
 - A patch on a face that touches the drone's only at a corner is taken for the surface unmeasured where the corner is
   irregular and the surface has an open edge (its frame there has no third order, so its bound is 0). Today another
   face nearly always refuses the level: 2 of 861 levels drawn as patches were off the surface on such a face
