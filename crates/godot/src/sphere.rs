@@ -218,7 +218,7 @@ struct Drawn {
 /// The sphere's 3D frames, of either layout (frames.rs's sphere lattice): their settings, the level objects and giant
 /// levels (under root, a node of the map's axes), what the frame's thread keeps of the worlds, the drone's motion over
 /// the sphere (which the builds are scheduled by), the map's builds' tunables, and the world (its text) and camera (map
-/// units) the last tick placed them about
+/// units) the last tick placed them about; and where root was last put (its place and scale), None while it's hidden
 struct SphereFrames {
     map: Arc<FramesMap>,
     frames: Frames,
@@ -227,6 +227,7 @@ struct SphereFrames {
     tunables: Tunables,
     root: Gd<Node3D>,
     placed: Option<(Arc<str>, V3)>,
+    stands: Option<(Vector3, f32)>,
 }
 
 /// A quad over the whole view drawn with material (the floor's shader puts its corners on the view's), never culled
@@ -608,6 +609,7 @@ impl ErSphere {
                 tunables,
                 root,
                 placed: None,
+                stands: None,
             });
         }
         // The view's uniforms set once every node has moved the view's camera (a headset's head too), right before
@@ -738,15 +740,22 @@ impl ErSphere {
         let Some((text, camera)) = frames.placed.as_ref() else { return };
         let now = &self.text;
         let moved = if text == now { Some(([0.0; 3], 1.0)) } else { frames.kept.transform(now, world.rho(), text) };
-        let Some((offset, scale)) = moved else {
-            frames.root.set_visible(false);
-            return;
-        };
         let shown = self.drone.shown().position;
-        let at = [0, 1, 2].map(|i| offset[i] + scale * camera[i] - shown[i]);
-        frames.root.set_position(godot_axes(at));
-        frames.root.set_scale(Vector3::splat(scale as f32));
-        frames.root.set_visible(true);
+        let stands = moved.map(|(offset, scale)| {
+            let at = [0, 1, 2].map(|i| offset[i] + scale * camera[i] - shown[i]);
+            (godot_axes(at), scale as f32)
+        });
+        // (nearly always where it was, no way from the camera: a node moved, even to where it is, has every piece under
+        // it placed again)
+        if stands == frames.stands && frames.root.is_visible() == stands.is_some() {
+            return;
+        }
+        if let Some((at, scale)) = stands {
+            frames.root.set_position(at);
+            frames.root.set_scale(Vector3::splat(scale));
+        }
+        frames.root.set_visible(stands.is_some());
+        frames.stands = stands;
     }
 
     /// The view drawn: the plan for the camera drawing (the view's middle, between a headset's eyes) and the shader's
