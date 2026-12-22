@@ -26,7 +26,7 @@ pub const WITHIN: f64 = 1.25;
 /// it, and 3.8 in the middle of 24 dives' (2026-12-22)
 pub const LENGTHEN: f64 = 1.4;
 /// The most steps kept of the camera's orbit past the first ball's start, and the most steps a point is taken after it
-pub const MOST_KEPT: usize = 40;
+pub const MOST_KEPT: usize = 64;
 pub const MOST_AFTER: usize = 12;
 /// The camera's orbit is followed until its steps have stretched a view unit this far: what's told apart by later ones is
 /// far under a pixel at the clip start
@@ -217,9 +217,10 @@ impl View {
             let longest = scale.times(stretches(&turn).0).float();
             // Straight from here for a ball: its offsets small next to the orbit's distance from the pole. (Inside the bulb
             // the orbit may settle and never stretch: given up after twice the steps that a place of so many bits by its
-            // surface could need.)
+            // surface could need. And between two lobes it may take any number of steps to get by, hardly stretching:
+            // what the kept ones don't reach counts as inside too.)
             let inside = skipped + orbit.len() > 2 * place.bits as usize;
-            let last = r > BAILOUT || longest > STRETCHED || inside;
+            let last = r > BAILOUT || longest > STRETCHED || inside || orbit.len() + 1 == MOST_KEPT;
             while let Some(&radius) = radii.get(shells.len()) {
                 if !last && longest * radius <= STRAIGHT * step.rho.min(r) {
                     break;
@@ -234,7 +235,7 @@ impl View {
             } else {
                 orbit.push(step);
             }
-            if last || orbit.len() == MOST_KEPT {
+            if last {
                 break;
             }
             // (the step's derivative, then c's own offset, the point's)

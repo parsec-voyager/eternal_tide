@@ -5,7 +5,7 @@ use dashu::base::{SquareRoot, UnsignedAbs};
 use dashu::integer::IBig;
 use eternal_return_engine::chart::V3;
 use eternal_return_engine::mandelbrot::to_float;
-use eternal_return_engine::march::{Kind, Place, TOUCH, View, Wide, bulb, folds, shell_of};
+use eternal_return_engine::march::{Kind, Place, SHELLS, TOUCH, View, Wide, bulb, folds, shell_of};
 
 /// A view's reach (its units), and the most a distance may be off (a share of how far the point is): a pixel's angle
 const REACH: f64 = 2000.0;
@@ -228,7 +228,7 @@ fn bulb_exactly(place: &Place, view: &bulb::View, p: V3) -> f64 {
     let shell = &view.shells[shell_of(REACH, length(p))];
     let mut orbit = Orbit::new(place, p);
     let mut stretched = Wide::new(shell.stretch, 0);
-    for step in 0..view.skipped + shell.start + 60 {
+    for step in 0..view.skipped + shell.start + bulb::MOST_KEPT + bulb::MOST_AFTER {
         let z = orbit.floats();
         let r = length(z);
         if r > bulb::BAILOUT {
@@ -281,6 +281,24 @@ fn the_bulb_keeps_its_digits_however_deep() {
             }
         }
     });
+}
+
+#[test]
+fn between_two_lobes_of_the_bulb_every_ball_has_a_start() {
+    // (where the camera's orbit hardly stretches for tens of steps: more than are kept, before the least ball's start)
+    let place = Place::new(["0.5097085184416785", "0.3288739198509913", "0.4086927076322923"], 1.8e-7).unwrap();
+    let whole = View::new(Kind::Bulb, &place, [0.0; 3], 1.0, REACH);
+    let View::Bulb(view) = &whole else { unreachable!() };
+    assert_eq!((view.shells.len(), view.orbit.len()), (SHELLS, bulb::MOST_KEPT));
+    let mut random = Random(47);
+    for _ in 0..300 {
+        let p = random.point();
+        let r = length(p);
+        // (0, as inside, where the kept steps end before the point's orbit has left)
+        let far = view.distance(p, 1e-9 * r);
+        let off = (far - bulb_exactly(&place, view, p)).abs() / r;
+        assert!(far == 0.0 || off < PIXEL, "{off:.1e} off at {p:?}");
+    }
 }
 
 #[test]

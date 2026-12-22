@@ -12,7 +12,7 @@ const float WITHIN = 1.25;
 const float LENGTHEN = 1.4;
 const int MOST_AFTER = 12;
 // The camera's orbit, four a step: (z, rho), (q^2, q^4), (u, u^2), (u^4, u^8), q = z + i rho, u = (x + i y) / rho
-uniform vec4 orbit[160];
+uniform vec4 orbit[256];
 uniform int orbit_length = 1;
 // The camera's place in the fractal and how big the drawn world's unit is there; and whether the orbit's first step is
 // among them (a point far outside is told by the ball the bulb is in)
@@ -146,7 +146,7 @@ vec3 surface(vec3 p, float pixel, out vec3 normal) {
 	float out_;
 	vec3 z = orbit[4 * i].xyz + d;
 	float grown = 0.0;
-	for (int step_ = 0; step_ < 40 + MOST_AFTER; step_++) {
+	for (int step_ = 0; step_ < 64 + MOST_AFTER; step_++) {
 		// (a step's tone fades out as a pixel comes to cover a share of its round)
 		grown = sqrt(max(dot(turn[0], turn[0]), max(dot(turn[1], turn[1]), dot(turn[2], turn[2]))));
 		float r = length(z);
