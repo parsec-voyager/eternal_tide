@@ -147,6 +147,23 @@ pub struct Below {
     pub height: f64,
 }
 
+impl Below {
+    /// Where the first search in the world after this point's starts (a loop or a recenter), for a base on a corner of
+    /// its face: the same corner there. None anywhere else, where the anchor does: only by a corner of a chart with the
+    /// vertex fix, past 2^CORNER_BITS cells, does it matter. The walk from the anchor crosses the faces round the
+    /// vertex a side at a time, each a search of exact leaves new to the level: diving at a vertex of fourteen faces of
+    /// the smooth Darb torus that was some 100 ms every loop (22 December 2026).
+    pub fn corner_in(&self, chart: &Chart, was: &World, world: &World) -> Option<(usize, IBig, IBig)> {
+        if !(matches!(chart, Chart::Smooth(smooth) if smooth.vertex_fix) && world.n.bit_len() > smooth::CORNER_BITS) {
+            return None;
+        }
+        let end = |x: &IBig| {
+            if *x == IBig::ZERO { Some(IBig::ZERO) } else { (*x == was.n).then(|| world.n.clone()) }
+        };
+        Some((self.face, end(&self.base.0)?, end(&self.base.1)?))
+    }
+}
+
 fn norm(a: V3) -> f64 {
     (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt()
 }

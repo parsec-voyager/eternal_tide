@@ -163,8 +163,8 @@ fn step_nearer(kind: Kind, d: [f64; 2], limits: [f64; 4], by_u: V3, by_v: V3, of
 /// By an extraordinary vertex, a search from the vertex goes on to a finer level while a cell there is more than this
 /// share of the target's distance from the vertex (Smooth::halvings_beside_vertex())
 const VERTEX_CELL: f64 = 1e-3;
-/// ... so many halvings finer or a multiple of them (a camera that moves a little asks the same level again: each
-/// level's base and expansions are exact arithmetic once)
+/// ... to one a multiple of so many halvings down (a camera that moves a little, or a world a loop further down, asks
+/// the same level again: each level's base and expansions are exact arithmetic once)
 const VERTEX_HALVINGS: usize = 16;
 /// ... and so many halvings at most at a time
 const MOST_HALVINGS: usize = 960;
@@ -336,7 +336,10 @@ impl Smooth {
             return Ok(None);
         }
         let halvings = (cell / (VERTEX_CELL * away)).log2() / power;
-        let halvings = (halvings / VERTEX_HALVINGS as f64).ceil() as usize * VERTEX_HALVINGS;
+        // (down to a level that's a multiple of them from the top, whichever this one is: a dive's next loops ask the
+        // same one, and find its base and expansions made)
+        let down = n.trailing_zeros().unwrap_or(0);
+        let halvings = (down + halvings.ceil().max(1.0) as usize).next_multiple_of(VERTEX_HALVINGS) - down;
         // (a float's range: what's left goes the next time round)
         let halvings = halvings.min(MOST_HALVINGS);
         Ok(Some((halvings, away < cell)))

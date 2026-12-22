@@ -223,3 +223,57 @@ fn past_corners_from_far_starts() {
     println!("{} of {tried} off: {:#?}", off.len(), &off[..off.len().min(12)]);
     assert!(tried > 600 && off.is_empty(), "{} of {tried} off the height 3", off.len());
 }
+
+/// A dive at a vertex of fourteen faces, its foot a height and a half beside it: a level down each time the height is
+/// under 4, the first point below there from the corner the last was told from (Below::corner_in(), as the Godot host
+/// does), the height right all the way and the same as from the vertex as another face has it
+#[test]
+fn diving_at_a_vertex_of_many_faces() {
+    let map = darb();
+    let chart = map.chart();
+    let up = {
+        let n = IBig::from(488) << 40usize;
+        let corner = (594, IBig::ZERO, IBig::ZERO);
+        let up = unit(cross(beside(&corner, &n, (1, 0), 20.0), beside(&corner, &n, (0, 1), 20.0)));
+        up.map(|x| x * dot(up, map.asked(|| chart.normal(594, 0.0, 0.0)).unwrap()).signum())
+    };
+    let (a, b) = in_plane(up);
+    let world = |levels: usize| World::new(IBig::from(488) << levels, map.rho, 594, IBig::ZERO, IBig::ZERO);
+    let (mut levels, mut height, mut tick, mut carried) = (24usize, 7.9, 0, 0);
+    let mut here = world(levels);
+    let mut start: Option<Place> = None;
+    let mut off = Vec::new();
+    while levels < 60 {
+        let turn = 0.05 * tick as f64;
+        let camera = along([0.0; 3], height, up, 1.5 * height * turn.cos(), a);
+        let camera = along(camera, 1.5 * height * turn.sin(), b, 0.0, a);
+        let ask = |start: Option<Place>| {
+            map.asked(|| below(&map.mesh, &chart, &map.search, &here, camera, start.clone())).unwrap()
+        };
+        let found = ask(start.clone());
+        let other = ask(Some(round(594, &IBig::ZERO, &IBig::ZERO, &here.n)[levels % 14].clone()));
+        for told in [found.height, other.height].map(|h| h.abs() * map.rho) {
+            if (told / height - 1.0).abs() > 0.004 {
+                off.push(format!("depth {levels} tick {tick}: {told} for {height}"));
+            }
+        }
+        height *= 0.8;
+        tick += 1;
+        start = Some((found.face, found.base.0.clone(), found.base.1.clone()));
+        if height < 4.0 {
+            (levels, height) = (levels + 1, 2.0 * height);
+            let next = world(levels);
+            start = found.corner_in(&chart, &here, &next);
+            carried += start.is_some() as usize;
+            here = next;
+        }
+    }
+    println!(
+        "{} of {} off, {carried} loops from the last corner: {:#?}",
+        off.len(),
+        2 * tick,
+        &off[..off.len().min(12)]
+    );
+    assert!(off.is_empty(), "{} of {} off their height", off.len(), 2 * tick);
+    assert!(carried > 30, "{carried} loops of 36 from the last foot's corner");
+}
