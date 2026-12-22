@@ -2,11 +2,11 @@
 # The push check, for every agent and the user alike (AGENTS.md, "Git" and "The to-do list"). Git runs it before a
 # push of a checkout whose core.hooksPath is this folder: this repo's, and the add-on's, which points here.
 #
-#   - Private details: no line the pushed commits add (in any of them, not only the end result: history is public)
-#     may hold a cloud folder's full name, a Google API key, or a pattern of the checkout's own
-#     `.git/info/private_patterns` (one extended regex a line, case ignored; git doesn't track it, so the user's
-#     address is never written into a repo). Override, only once the user has said the line may go public:
-#     `PRIVATE_CHECKED=1 git push ...`.
+#   - Private details: no line the pushed commits add (in any of them, not only the end result: history is public; a
+#     merge's own lines too), and none of their messages or a pushed tag's, may hold a cloud folder's full name, a
+#     Google API key, or a pattern of the checkout's own `.git/info/private_patterns` (one extended regex a line, case
+#     ignored; git doesn't track it, so the user's address is never written into a repo). Commits that can't be read
+#     are refused too. Override, only once the user has said the line may go public: `PRIVATE_CHECKED=1 git push ...`.
 #   - The to-do list, for a push of main where TODO.md is: the pushed commits change TODO.md, and every item above the
 #     code-review item (the first `###` heading naming a code review, else the end of section 1) has a
 #     `Last checked: YYYY-MM-DD, <commit>: <result>` line from the last two days. Override, only once every item was
@@ -18,17 +18,42 @@ emulate -L zsh
 zero=0000000000000000000000000000000000000000
 problems=()
 ranges=()
+tags=()
 main_tip=""
 while read -r local_ref local_sha remote_ref remote_sha; do
   [[ $local_sha == $zero ]] && continue  # a deletion
-  if [[ $remote_sha == $zero ]]; then
-    ranges+=("$local_sha --not --remotes")  # a new ref: what no remote branch has
-  else
+  if [[ $remote_sha != $zero ]] && git cat-file -e $remote_sha 2>/dev/null; then
     ranges+=("$remote_sha..$local_sha")
+  else  # a new ref, or one forced over a commit this checkout hasn't fetched: what no remote branch it knows has
+    ranges+=("$local_sha --not --remotes")
   fi
+  [[ $(git cat-file -t $local_sha) == tag ]] && tags+=($local_sha)
   [[ $remote_ref == refs/heads/main ]] && main_tip=$local_sha main_range=$ranges[-1]
 done
 (( $#ranges )) || exit 0
+
+# Every line the pushed commits add, as `<commit> <file>: <line>`, and every line of their messages and the pushed
+# tags', as `<commit> message: <line>`; fails if git does. In a merge (-c), a line counts if no parent has it: one plus
+# for each parent (its hunks' headers have one @ more than it has parents). A line that came from a parent is that
+# parent's, in the push itself or on the remote already.
+added() {
+  setopt local_options pipe_fail
+  local range tag
+  local -x LC_ALL=C  # bytes: a file in another encoding doesn't stop awk
+  for range in $ranges; do
+    git log -p -c -U0 --format='commit %h' ${=range} | awk '
+      /^commit /{c = $2; header = 1; next}
+      /^diff /{header = 1; next}
+      /^@@/{header = 0; parents = length($1) - 1; pluses = substr("++++++++++++++++", 1, parents); next}
+      header {if (/^\+\+\+ /) f = substr($0, 7); next}
+      substr($0, 1, parents) == pluses {print c " " f ": " substr($0, parents + 1)}' || return 1
+    git log --format='commit %h%n%w(0,1,1)%B' ${=range} |
+      awk '/^commit /{c = $2; next} {print c " message: " substr($0, 2)}' || return 1
+  done
+  for tag in $tags; do
+    git cat-file tag $tag | awk -v c=${tag[1,7]} 'body {print c " message: " $0} /^$/{body = 1}' || return 1
+  done
+}
 
 if [[ -z $PRIVATE_CHECKED ]]; then
   pattern='ProtonDrive-[^*/"[ ]*@|AIza[0-9A-Za-z_-]{35}'  # a folder named by its account's address, not by a pattern
@@ -36,10 +61,9 @@ if [[ -z $PRIVATE_CHECKED ]]; then
   if [[ -r $local_patterns ]]; then
     for line in ${(f)"$(<$local_patterns)"}; do [[ -n $line ]] && pattern+="|$line"; done
   fi
-  hits=$(for range in $ranges; do git log -p -U0 --no-merges --format='commit %h' ${=range}; done |
-    awk '/^commit /{c = $2; next} /^\+\+\+ /{f = substr($0, 7); next} /^\+/{print c " " f ": " substr($0, 2)}' |
-    grep -i -E -- $pattern | cut -c1-160 | sort -u | head -5)
-  [[ -n $hits ]] && problems+=("the pushed commits add lines with private details (a cloud folder's full name, an API key, or a pattern of .git/info/private_patterns):"$'\n'"$hits"$'\n'"Take them out of those commits (a cloud folder is found by pattern, ProtonDrive-*-folder, as the add-on's tools/make_template.py does), then push. Only if the user has said such a line may go public: PRIVATE_CHECKED=1 git push ...")
+  hits=$(added) || problems+=("the commits being pushed couldn't all be read (the error is above), so they aren't known to hold no private details")
+  hits=$(print -r -- $hits | grep -i -E -- $pattern | cut -c1-160 | sort -u | head -5)
+  [[ -n $hits ]] && problems+=("the pushed commits hold private details, in lines they add or in their messages (a cloud folder's full name, an API key, or a pattern of .git/info/private_patterns):"$'\n'"$hits"$'\n'"Take them out of those commits (a cloud folder is found by pattern, ProtonDrive-*-folder, as the add-on's tools/make_template.py does), then push. Only if the user has said such a line may go public: PRIVATE_CHECKED=1 git push ...")
 fi
 
 top=$(git rev-parse --show-toplevel)

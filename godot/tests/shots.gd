@@ -3,7 +3,8 @@ extends Node
 ## each, whatever the map and the flight (--autopilot and the rest are the flight's own). --frozen holds the drone where
 ## the map starts it (a map with set_frozen()) and hides the text: the view its scene was saved with in Blender, for a
 ## picture beside Blender's of the same file. --only=floor|frames: only the floor's levels and plain surface drawn, or
-## only the rest (as tests/xr_loops.gd's), and no text.
+## only the rest (as tests/xr_loops.gd's), and no text. A time between seconds is in its picture's name (2.5:
+## shot_002.5.png).
 
 const Args := preload("res://args.gd")
 
@@ -14,6 +15,8 @@ var only := ""
 
 
 func _ready() -> void:
+	# (after the map's own tick: a level or a chunk made this frame is sorted into its part before it's drawn)
+	process_priority = 1000
 	for argument in Args.user():
 		if argument.begins_with("--out="):
 			out = argument.trim_prefix("--out=")
@@ -47,5 +50,10 @@ func _process(delta: float) -> void:
 		var at: float = shots.pop_front()
 		DirAccess.make_dir_recursive_absolute(out)
 		await RenderingServer.frame_post_draw
-		get_viewport().get_texture().get_image().save_png("%s/shot_%03d.png" % [out, int(at)])
+		get_viewport().get_texture().get_image().save_png("%s/shot_%s.png" % [out, named(at)])
 		print("SHOT at %.1f s" % at)
+
+
+## A time in a picture's name: 003 for a whole second, 002.5 for one between
+func named(at: float) -> String:
+	return "%03d" % int(at) + String.num(at - int(at)).trim_prefix("0").trim_suffix(".0")

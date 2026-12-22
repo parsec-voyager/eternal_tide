@@ -147,8 +147,8 @@ fn dives(height: f64, k: i64) -> i64 {
     if short.is_finite() { (short.ceil() as i64).clamp(1, MOST_DIVES) } else { MOST_DIVES }
 }
 
-/// A level's material: its colors (the vertices') shown by `shown` over the floor's, lit from both sides; the headset's
-/// fog in it (the Godot project's fog.gdshaderinc).
+/// A level's material: its colors (its table's, by the bars' codes its corners hold: patches.rs's coded()) shown by
+/// `shown` over the floor's, lit from both sides; the headset's fog in it (the Godot project's fog.gdshaderinc).
 ///
 /// Its push is the map's own surface's (PLAIN_BEHIND, plain.rs's place(); a level's stays 0): drawn as if scaled about
 /// the eye by 1 + its push, the same place on the screen, farther in depth. Done here, on the depth alone (Godot's is
@@ -157,13 +157,14 @@ fn dives(height: f64, k: i64) -> i64 {
 /// eyes sit either side of it, each saw the levels shifted its own way, and they stood at different depths (the user,
 /// on the monkey).
 ///
-/// Its floor_color is the map's own, linear, as every color of the map's here is (the levels' vertex colors, the
-/// patches' tables): set as a Vector4 (linear_uniform()).
+/// Its floor_color is the map's own, linear, as every color of the map's here is (the levels' tables):
+/// set as a Vector4 (linear_uniform()).
 const SHADER: &str = "shader_type spatial;
 render_mode cull_disabled;
 #include \"res://fog.gdshaderinc\"
 uniform float shown = 1.0;
 uniform vec4 floor_color;
+uniform vec3 table[24];
 uniform float push = 0.0;
 void vertex() {
     POSITION = PROJECTION_MATRIX * MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
@@ -171,7 +172,7 @@ void vertex() {
 }
 void fragment() {
     ErMaterialFog fog = er_material_fog(VERTEX, INV_VIEW_MATRIX);
-    ALBEDO = mix(floor_color.rgb, COLOR.rgb, shown) * fog.tint;
+    ALBEDO = mix(floor_color.rgb, table[int(COLOR.r * 255.0 + 0.5)], shown) * fog.tint;
     if (dot(NORMAL, VIEW) < 0.0) { NORMAL = -NORMAL; }
     FOG = fog.fog;
 }
@@ -218,6 +219,9 @@ pub struct ErSurfaceMap {
     #[export]
     map_path: GString,
     map: Option<Arc<Map>>,
+    /// A smooth map's chart being given its trees on a thread of its own (Map::give_floats()), and since when: nothing
+    /// asks the chart, and the map isn't ticked, till it's done (charted())
+    charting: Option<(std::thread::JoinHandle<Result<(), String>>, Instant)>,
     /// The world the drone is in now (its text and levels): loops and recenters make another
     world: Option<Arc<World>>,
     text: String,
@@ -309,12 +313,23 @@ pub struct ErSurfaceMap {
     base: Base<Node3D>,
 }
 
+impl Drop for ErSurfaceMap {
+    /// What the map holds outside Godot let go on a thread of its own, the workers' builds under way waited for there:
+    /// a big smooth chart's memory takes long to free (the smooth Darb torus's 0.16 s of a frame, in the hold of the
+    /// map loaded after it). Its nodes and meshes are Godot's, let go here with the rest.
+    fn drop(&mut self) {
+        let held = (self.workers.take(), std::mem::take(&mut self.kept), self.charting.take(), self.map.take());
+        let _ = std::thread::Builder::new().name("er map let go".into()).spawn(move || drop(held));
+    }
+}
+
 #[godot_api]
 impl INode3D for ErSurfaceMap {
     fn init(base: Base<Node3D>) -> Self {
         ErSurfaceMap {
             map_path: GString::new(),
             map: None,
+            charting: None,
             world: None,
             text: String::new(),
             levels: 0,
@@ -420,6 +435,11 @@ impl INode3D for ErSurfaceMap {
         self.workers = Some(Workers::new(map.clone(), self.kept.clone(), self.clock, WORKERS));
         let Some((levels, world)) = World::from_text(&map.text, map.rho, map.k, &map.mesh) else { return };
         (self.world, self.text, self.levels) = (Some(Arc::new(world)), map.text.clone(), levels);
+        if map.smooth.is_some() {
+            let map = map.clone();
+            let giving = std::thread::Builder::new().name("er chart".into()).spawn(move || map.give_floats());
+            self.charting = Some((giving.expect("a thread for the chart's trees"), Instant::now()));
+        }
         self.map = Some(map);
     }
 
@@ -470,6 +490,13 @@ impl ErSurfaceMap {
         self.fly_spent = began.elapsed().as_secs_f64();
     }
 
+    /// Whether the map is still being made ready off the frame (a smooth map's chart: charted()): it's held, hidden,
+    /// neither flown nor followed till it is (main.gd's load_hold, whose LOAD_HOLD_MOST counts from then)
+    #[func]
+    fn loading(&self) -> bool {
+        self.charting.as_ref().is_some_and(|(giving, _)| !giving.is_finished())
+    }
+
     /// Whether the map's own surface has come in once (its first build drawn, empty or not; or no map to build it):
     /// main.gd holds a new map, hidden, till it has (its load_hold)
     #[func]
@@ -494,10 +521,10 @@ impl ErSurfaceMap {
     #[func]
     fn select_center(&mut self) {
         let Some(map) = self.map.clone() else { return };
-        let Ok(flight) = self.live.flight.as_ref() else { return };
-        if self.following {
+        if self.following || !self.charted(false) {
             return;
         }
+        let Ok(flight) = self.live.flight.as_ref() else { return };
         let hit = self.meets(self.drone.view(Some(flight)));
         (self.selected, self.released) = (hit, false);
         if hit && let Some(config) = map.config.as_ref() {
@@ -745,7 +772,32 @@ impl ErSurfaceMap {
         node
     }
 
+    /// Whether the map's chart can be asked: a smooth one's trees are given (at once: a flat map's, or none loaded).
+    /// Still being given, false, or with wait, once they are. A chart whose trees can't be given is no map: it's let
+    /// go, as a file that can't be loaded is.
+    fn charted(&mut self, wait: bool) -> bool {
+        if self.charting.as_ref().is_some_and(|(giving, _)| !wait && !giving.is_finished()) {
+            return false;
+        }
+        if let Some((giving, began)) = self.charting.take() {
+            match giving.join().unwrap_or_else(|_| Err("the smooth chart's trees: their thread panicked".into())) {
+                Ok(()) => {
+                    godot_print!("ErSurfaceMap: the smooth chart ready in {:.2} s", began.elapsed().as_secs_f64())
+                }
+                Err(error) => {
+                    godot_error!("ErSurfaceMap: {error}");
+                    self.map = None;
+                }
+            }
+        }
+        true
+    }
+
     fn tick(&mut self) {
+        if !self.charted(false) {
+            self.stopped = "the chart on its way";
+            return;
+        }
         let Some(map) = self.map.clone() else { return };
         self.stopped = "start";
         let now = self.clock.elapsed().as_secs_f64();
@@ -1177,6 +1229,7 @@ impl ErSurfaceMap {
             static SUB_DEBUG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
             if *SUB_DEBUG.get_or_init(|| user_args().iter().any(|a| a == "--sub-debug")) {
                 self.wanted_note.push_str(&self.sub_patches.debug());
+                self.wanted_note.push_str(&format!(" [records {}]", self.floor.floor.records.debug()));
             }
         }
         let part = std::time::Instant::now();
@@ -1307,11 +1360,12 @@ impl ErSurfaceMap {
             patches.place(&mut self.base_mut(), &map, lane.as_ref(), &placed);
             // (a level's node is made when it's first cut, with the built levels' material)
             let (shader, floor) = (self.shader.clone().expect("made at ready"), map.colors.floor);
-            let material = || {
+            let material = |d: i64| {
                 let mut material = ShaderMaterial::new_gd();
                 material.set_shader(&shader);
                 material.set_shader_parameter("shown", &1.0f64.to_variant());
                 material.set_shader_parameter("floor_color", &linear_uniform(floor));
+                material.set_shader_parameter("table", &patches::color_table(&map, d));
                 material
             };
             patches.place_near(&mut self.base_mut(), camera, &near, &material);
@@ -1749,6 +1803,8 @@ impl ErSurfaceMap {
 
     /// follow(), its errors as text
     fn follow_state(&mut self, text: &str) -> Result<(), String> {
+        // (a state's world is placed by the chart: waited for here, by whoever follows with no regard to loading())
+        self.charted(true);
         let Some(map) = self.map.clone() else { return Err("no map loaded".into()) };
         let state = drone::read_state(text, "surface", &map.name)?;
         let world = state.get("world").and_then(|w| w.as_str()).ok_or("no world's text")?;

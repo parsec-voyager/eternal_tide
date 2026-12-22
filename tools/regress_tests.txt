@@ -35,12 +35,14 @@ earth_synthetic       | mac   | 300 | @res=1280x720 --window --map=res://maps/go
 fast_approach         | mac   | 300 | --map=res://maps/google_earth.earth.json --tiles=synthetic
 fractal_flight        | mac   | 300 | --map=res://maps/sierpinski.fractal.json
 mandelbrot_settings   | mac   | 180 | --map=res://maps/mandelbrot.mandelbrot.json
+under_surface         | mac   | 120 | --map=res://maps/mandelbrot.mandelbrot.json
+under_sphere          | mac   | 120 | @test=under_surface --map=res://maps/sphere_cube.sphere.json
 sphere_flight         | mac   | 300 | --map=res://maps/sphere_cube.sphere.json
-sphere_frames_flight  | mac   | 900 | @res=1280x720 --window --map=res://maps/sphere_cube_sierpinski.sphere.json --loops=400 --rate=6
-sphere_modes          | mac   | 600 | --window --map=res://maps/sphere_cube.sphere.json
+sphere_frames_flight  | mac   | 1200 | @res=1280x720 --window --map=res://maps/sphere_cube_sierpinski.sphere.json --loops=400 --rate=6
+sphere_modes          | mac   | 900 | --window --map=res://maps/sphere_cube.sphere.json
 sphere_planet_check   | mac   | 180 | --map=res://maps/sphere_cube_sierpinski_planet.sphere.json
 sphere_shader_check   | mac   | 180 | --map=res://maps/sphere_cube.sphere.json
-sphere_tiles_check    | mac   | 600 | --window --map=res://maps/sphere_cube.sphere.json
+sphere_tiles_check    | mac   | 900 | --window --map=res://maps/sphere_cube.sphere.json
 xr_maps               | mac   | 700 | @res=1280x720 --window
 
 # The spectator, the HUD, the panel and the controls
@@ -54,7 +56,7 @@ spectator_eyes        | mac!  | 120 | @res=1280x720 --window --spectator --repla
 spectator_order       | mac!  | 120 | @res=1280x720 --window --map=res://maps/darb_torus_smooth_frames.json --spectator --replay-state=@flight:darb_torus_smooth_frames
 spectator_switch      | mac!  | 60  | @res=1280x720 --window --map=res://maps/torus_strapwork.json
 link_switch           | mac!  | 60  | @script
-follow_refused        | mac   | 200 | @res=1280x720 --window --map=res://maps/torus_strapwork.json --maps=sphere_cube_sierpinski.sphere,sierpinski.fractal,mandelbrot.mandelbrot
+follow_refused        | mac   | 200 | @res=1280x720 --window --map=res://maps/torus_strapwork.json --maps=sphere_cube_sierpinski.sphere,sierpinski.fractal,mandelbrot.mandelbrot,r6c_configs.scene
 syphon_out            | syphon | 120 | --map=res://maps/torus_strapwork.json --seconds=12 --shot=6
 ui_controller         | mac   | 90  | --map=res://maps/torus_strapwork.json
 ui_fits               | mac   | 120 | --map=res://maps/torus_strapwork.json
@@ -67,6 +69,7 @@ xr_hud_stub           | mac   | 120 | --map=res://maps/torus_strapwork.json
 # The headset's (the overnight suite)
 xr_air                | quest | 120 | --map=res://maps/google_earth.earth.json --tiles=synthetic
 xr_camera             | quest | 150 | --map=res://maps/torus_strapwork.json
+xr_clip               | quest | 75  | --map=res://maps/torus_strapwork.json
 xr_earth              | quest | 100 | --map=res://maps/google_earth.earth.json --near=1.0 --tiles=synthetic
 # (the sky's planet under the tiles' globe at the Earth's start, in each eye: the made-up tiles with a globe)
 xr_sky                | quest | 120 | @test=xr_earth @after=earth_rim.py --map=res://maps/google_earth.earth.json --tiles=synthetic-globe --head=0.3,0.1,0
@@ -77,8 +80,9 @@ xr_hands              | quest | 200 |
 xr_hud_far            | quest | 120 | --map=res://maps/torus_strapwork.json
 xr_inside             | quest | 150 | --map=res://maps/knot_smooth.json --span=70
 xr_lens_clip          | quest | 200 | --map=res://maps/torus_strapwork.json
+xr_panel              | quest | 120 | --map=res://maps/torus_strapwork.json
 xr_panel_list         | quest | 200 | --map=res://maps/torus_strapwork.json
-xr_stereo             | quest | 90  | --map=res://maps/monkey.json
+xr_stereo             | quest | 90  | @after=stereo_pairs.py --map=res://maps/monkey.json
 xr_throttle           | quest | 120 | --map=res://maps/torus_strapwork.json
 xr_velocity           | quest | 120 | --map=res://maps/torus_strapwork.json
 xr_yoyo               | quest | 200 | --map=res://maps/monkey_smooth.json

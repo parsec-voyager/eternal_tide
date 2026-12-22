@@ -731,6 +731,48 @@ fn a_zoom_over_a_surface_leaves_auto_scale_nothing_to_catch_up() {
     assert!(near(p.scale, zoomed), "after the zoom {}, a step on {}", zoomed, p.scale);
 }
 
+/// The drone's height over Ball in its own lengths, after zoom held for a second and let go for a step: `flown`
+/// moves it before each step held, given its height
+fn lengths_after_zoom(from: f64, zoom: f64, flown: impl Fn(f64) -> f64) -> f64 {
+    let s = Settings { auto_scale: true, ..settings() };
+    let (mut f, mut p, mut d) = (
+        Features::new(0.1, 1e4),
+        Pose { position: [100.0 + from, 0.0, 0.0], scale: from / 10.0, ..pose() },
+        DroneState::default(),
+    );
+    f.frame(&mut p, &mut d, &controls(), &s, STEP, &mut Ball);
+    for _ in 0..100 {
+        p.position[0] = 100.0 + flown(p.position[0] - 100.0);
+        f.frame(&mut p, &mut d, &Controls { zoom, ..controls() }, &s, STEP, &mut Ball);
+    }
+    f.frame(&mut p, &mut d, &controls(), &s, STEP, &mut Ball);
+    (p.position[0] - 100.0) / p.scale
+}
+
+#[test]
+fn a_zoom_held_while_flying_leaves_the_drone_the_size_the_zoom_alone_does() {
+    // Zoomed from 10 over the ball, a second at 0.95 and at 1.05: alone, and flown down to a tenth over it and held
+    // there, or flown up. Let go, the drone is as many of its lengths from the surface as without the flight (by the
+    // height's share of change each step, thousands of times off)
+    for zoom in [0.95, 1.05] {
+        let alone = lengths_after_zoom(10.0, zoom, |h| h);
+        for (what, flown) in
+            [("down", (|h| (0.8 * h).max(0.1)) as fn(f64) -> f64), ("up", |h| 1.02 * h), ("a little", |h| 0.9999 * h)]
+        {
+            let after = lengths_after_zoom(10.0, zoom, flown);
+            assert!((after / alone - 1.0).abs() < 1e-6, "zoom {zoom}, flown {what}: {after} lengths, alone {alone}");
+        }
+    }
+}
+
+#[test]
+fn a_zoom_into_a_surface_leaves_the_drone_a_size_to_fly_by() {
+    // From 1 over the ball, a second's zoom at a half would go far into it: the drone kept out of it by its flight, it's
+    // left a quarter of its lengths from the surface, no less
+    let after = lengths_after_zoom(1.0, 0.5, |h| h.max(1.0));
+    assert!(near(after, 2.5), "{after}");
+}
+
 #[test]
 fn a_measure_switched_in_flight_is_no_flight() {
     // An object's origin 1000 away, its surface 1 away. Auto scale's Mesh switched on: the drone keeps its size (held
@@ -753,6 +795,40 @@ fn a_measure_switched_in_flight_is_no_flight() {
     f.frame(&mut p, &mut d, &controls(), &s, STEP, &mut { both });
     f.frame(&mut p, &mut d, &controls(), &s, STEP, &mut { both });
     assert!(near(p.scale, 1.0), "Mesh switched on: {}", p.scale);
+}
+
+#[test]
+fn a_measure_switched_in_flight_takes_max_distance_from_the_start_with_it() {
+    // The object's origin 5 up and to the side; auto scale's Split Axes on Y alone at the start: 5 away. Off, it's about
+    // 100: flown in to a tenth of that the drone is a tenth its size (held at the start's 5, it kept its size), and out
+    // again past where it was, no bigger than it started
+    let object = [100.0, 5.0, 0.0];
+    let at = |_: [f64; 3]| {
+        Some(Target { origin: object, nearest: None, surface_only: false, rotation: NO_TURN, selection: 1 })
+    };
+    let y = SplitAxes { axes: [false, true, false], rotation: NO_TURN };
+    let mut s = Settings { auto_scale: true, auto_scale_max_at_start: true, auto_scale_axes: Some(y), ..settings() };
+    let (mut f, mut p, mut d) = (Features::new(0.1, 1e4), Pose { position: [0.0; 3], ..pose() }, DroneState::default());
+    let from = |share: f64| object.map(|x| x * (1.0 - share));
+    f.frame(&mut p, &mut d, &controls(), &s, STEP, &mut { at });
+    s.auto_scale_axes = None;
+    f.frame(&mut p, &mut d, &controls(), &s, STEP, &mut { at });
+    assert!(near(p.scale, 1.0), "Split Axes switched off: {}", p.scale);
+    for (share, scale) in [(0.1, 0.1), (3.0, 1.0)] {
+        p.position = from(share);
+        f.frame(&mut p, &mut d, &controls(), &s, STEP, &mut { at });
+        assert!(near(p.scale, scale), "at {share} of the way out: {}", p.scale);
+    }
+    // Flown in to a tenth and switched there: it grows back to its starting size, not held at the size it was then
+    p.position = from(0.1);
+    f.frame(&mut p, &mut d, &controls(), &s, STEP, &mut { at });
+    s.auto_scale_axes = Some(y);
+    f.frame(&mut p, &mut d, &controls(), &s, STEP, &mut { at });
+    for (share, scale) in [(0.5, 0.5), (3.0, 1.0)] {
+        p.position = from(share);
+        f.frame(&mut p, &mut d, &controls(), &s, STEP, &mut { at });
+        assert!(near(p.scale, scale), "back along Y, at {share} of the way out: {}", p.scale);
+    }
 }
 
 #[test]

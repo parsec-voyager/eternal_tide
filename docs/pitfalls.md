@@ -52,6 +52,10 @@ depth, then their children by name, for the map tick's callees. The headset's pr
   `source_color` (Color(0.5, 0.25, 0.05) drawn as 0.5, where the same as a vertex color or a `Vector4` is drawn as
   0.74, linear 0.5). The maps' colors are linear, so pass a map color to a `vec4` uniform as a `Vector4`
   (`util.rs`'s `linear_uniform()`).
+- A mesh's vertex colors are bytes, cut (not rounded) to a 255th, in linear light: a dark color loses a channel whole
+  (0.0037 is 0), and the same color passed as a uniform doesn't. Dark colors go in a table the shader looks up, by a
+  code at the corners (`patches.rs`'s `coded()`), or a surface changes shade where one meets the other (the smooth Darb
+  torus's ground, 22 December 2026).
 - Godot's Environment fog with aerial perspective on the Mobile renderer reads the radiance at about half its light
   (no IBL normalization in `fog_process`) and blurs it by distance over z_far. The maps' fog is our own
   (`fog.gdshaderinc`), the same formula in every material.
@@ -61,6 +65,11 @@ depth, then their children by name, for the map tick's callees. The headset's pr
   region: 88% each way at light load, smaller under load), while `SCREEN_UV`, `VIEWPORT_SIZE` and `FRAGCOORD` still
   count across the whole picture. Never place anything by `SCREEN_UV` in a headset shader: take rays from the quad's
   corners in `vertex()` (a varying). The test: `tools/regress.sh <out> quest xr_sky`.
+- A constant under `5e-15` in a Godot shader (`1.0e-30`) is 0 on the GPU: Godot writes a shader's constants out with
+  14 decimals (`f2sp0()` in its `shader_compiler.cpp`; read back bit by bit, 4.7.1 and 4.7.2, 22 December 2026).
+  `max(x, 1.0e-30)` guards nothing: `max(x, TINY)` does (`godot/tiny.gdshaderinc`: 1e-30 by its bits; a `const` made of
+  bits doesn't compile), or a test of x, `x > 0.0 ? a / x : b`. A Rust test in `util.rs` fails on a new one.
+- Powers of a guard fall below float32 too: a place of 1e-30 cubed is 0, whatever Godot does.
 - Any shader change is measured in the headset before it's called done (one once cost 2.3 ms of GPU unnoticed).
 
 ## Godot scripting

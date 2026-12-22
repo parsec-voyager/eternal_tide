@@ -29,6 +29,8 @@ const BOUNDED_BUFFER: f64 = 0.01;
 /// With auto scale, a step's move carries the drone at most this share of the way to what auto scale measures to (as
 /// stop at surface takes a step through it back to halfway): approach_share()
 pub const MOST_APPROACH: f64 = 0.5;
+/// The least share of the drone's lengths from a surface a zoom held toward it leaves auto scale to keep
+const LEAST_ZOOMED: f64 = 0.25;
 /// The brake thickens the air up to this density (kg/m^3)
 pub const MAX_DRAG: f64 = 33_000_000.0;
 /// Tidal lock turns the drone by at most this much a step (rad): a bigger change of direction is a jump (the drone
@@ -285,6 +287,9 @@ pub struct Features {
     /// blended (a spectator's view between two of its pilot's states)
     pub jumps: u64,
     reference: Option<f64>,
+    /// While zoom is held toward a surface: how much further the zoom's moves have taken the reference than the zoom's
+    /// own factor would (1: no further), and so the drone's lengths from the surface auto scale keeps
+    zoomed_apart: f64,
     /// What the reference was measured by (auto scale's Mesh and Split Axes): by another, it's taken anew
     measured_by: (bool, Option<SplitAxes>),
     remainder: f64,
@@ -424,6 +429,7 @@ impl Features {
             readings: None,
             jumps: 0,
             reference: None,
+            zoomed_apart: 1.0,
             measured_by: (false, None),
             remainder: 1.0,
             carry: 1.0,
@@ -626,6 +632,13 @@ impl Features {
         // scale starts over from the distance now, as the add-on skips that tick (the code review of 19 December 2026)
         let measured_by = (settings.auto_scale_mesh, settings.auto_scale_axes);
         if measured_by != self.measured_by {
+            // Max Distance From the Start's too, or the start's distance was held against another measure's (5 along Y
+            // at the start, then 100 away with Split Axes off: flown in to 11, the drone kept its size): what the new
+            // measure would have made it, the drone its starting size there, so it still grows no bigger than it started
+            // (the code review of 22 December 2026)
+            let (mesh, axes) = self.measured_by;
+            let old = length(split(sub(target.point(mesh), pose.position), axes));
+            self.start = self.start.filter(|_| old > 0.0).map(|start| distance * (start / old).max(1.0));
             self.measured_by = measured_by;
             (self.reference, self.remainder, self.carry) = (None, 1.0, 1.0);
         }
@@ -652,7 +665,9 @@ impl Features {
             );
             self.remainder = self.owed(held, settings);
         }
-        if controls.zoom != 1.0 {
+        if controls.zoom == 1.0 {
+            self.zoomed_apart = 1.0;
+        } else {
             let factor = controls.zoom.powf(STEP);
             let held = self.scale_about(
                 pose,
@@ -671,15 +686,14 @@ impl Features {
             } else if !self.looped
                 && let Some(again) = world.measure(pose.position)
             {
-                // A surface moves relative to the camera as it zooms: measured again, and the reference goes by how
-                // the distance changed (the add-on's remeasure_selected_obj()), not by the zoom: over a sphere zoomed
-                // about its center the height halves while the zoom is a twentieth, and by the zoom auto scale read
-                // the rest as flight, the drone halved in the step the zoom was let go (the code review of 19
-                // December 2026)
+                // A surface moves relative to the camera as it zooms: measured again, and the reference goes where the
+                // zoom would have taken it, not by the zoom's factor: over a sphere zoomed about its center the height
+                // halves while the zoom is a twentieth, and by the zoom auto scale read the rest as flight, the drone
+                // halved in the step the zoom was let go (the code review of 19 December 2026)
                 let old = distance;
                 target = again;
                 distance = self.distance(pose, &target, settings);
-                self.reference = self.reference.map(|r| if old > 0.0 { r * distance / old } else { r * applied });
+                self.reference = self.reference.map(|r| self.zoom_reference(r, old, distance, applied));
             }
             // (looped about a surface: measured below, the reference by that)
         }
@@ -1080,6 +1094,25 @@ impl Features {
         self.looped = true;
     }
 
+    /// Auto scale's reference after a step's zoom by applied took the distance to a surface from old to new: the
+    /// distance the zoom would have left the drone at had it not flown since the zoom was held, so what it did fly is
+    /// what auto scale owes once it's let go. A zoom takes a distance d to applied d and moves the surface by some
+    /// more, the same wherever the drone is over it: from the reference as from the distance. (By new / old, the
+    /// add-on's, each step's move counted as a share of a distance the drone had meanwhile flown close to: held at a
+    /// surface for a second, the shares of it multiplied up to thousands, and the drone was left that much too big or
+    /// too small: the hunt of 22 December 2026.) Never under LEAST_ZOOMED of what the zoom's factor alone makes it:
+    /// zoomed into the surface, there's no such distance.
+    fn zoom_reference(&mut self, reference: f64, old: f64, new: f64, applied: f64) -> f64 {
+        let by_factor = reference / self.zoomed_apart * applied;
+        let moved = (new + applied * (reference - old)).max(by_factor * LEAST_ZOOMED);
+        self.zoomed_apart = moved / by_factor;
+        if self.zoomed_apart.is_finite() && self.zoomed_apart > 0.0 {
+            return moved;
+        }
+        self.zoomed_apart = 1.0;
+        by_factor
+    }
+
     /// Auto scale: the drone's scale kept in step with its distance from what it measures to, since the selection
     /// (the reference); nothing while the zoom control is held
     fn auto_scale(
@@ -1096,6 +1129,7 @@ impl Features {
                 self.start = Some(distance);
             }
             self.reference = Some(distance);
+            self.zoomed_apart = 1.0;
             self.remainder = 1.0;
             self.carry = 1.0;
             return;

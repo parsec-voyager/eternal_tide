@@ -43,12 +43,13 @@ var taking := false
 ## The headset (xr.gd), when OpenXR started (the Quest)
 var xr: Node
 ## A new map held till its first picture is whole (a map with first_surface_in(), the surface maps): hidden over black,
-## not flown, for LOAD_HOLD_MOST s at the most. A smooth map's own surface is half a second to a second a build at its
+## not flown, while it's made ready off the frame (its loading(): a smooth map's chart, which stopped the app 2.5 s on
+## the smooth Darb torus in the headset till 22 December 2026), then for LOAD_HOLD_MOST s at the most. A smooth map's own surface is half a second to a second a build at its
 ## start, and the sky showed where it would be till it came in (on the smooth Darb torus 53% of the picture changing in
 ## a frame, 20 December 2026); the user's call, 21 December: a short wait at load. The panel and the headset's own
 ## things are drawn all the while, and the frames go on (a headset's view follows the head over the black).
 const LOAD_HOLD_MOST := 3.0
-## How long the map's been held (s), -1 when it isn't; the scene's environment and the black one in its place then
+## How long the map's been held since it was ready (s), -1 when it isn't held; the scene's environment and the black one in its place then
 var load_hold := -1.0
 var world_environment: WorldEnvironment
 var hold_environment: Environment
@@ -879,7 +880,7 @@ func _process(delta: float) -> void:
 	# (Loading a big scene's glTF lets frames go by before _ready has made the map and the text)
 	if map == null or hud == null:
 		return
-	if load_hold >= 0.0:
+	if load_hold >= 0.0 and not map.loading():
 		load_hold += delta
 		var whole: bool = map.first_surface_in()
 		if whole or load_hold >= LOAD_HOLD_MOST:
@@ -913,7 +914,8 @@ func _process(delta: float) -> void:
 			return
 		push_warning("link: the pilot's map %s isn't among this machine's" % link.map_file)
 	# A map with no picture yet gets one of its view a few seconds in (not a headless run's: it draws nothing)
-	since_load += delta
+	if load_hold < 0.0:
+		since_load += delta
 	# (once a load, and of a map that streams its picture in, the Earth's tiles, once it has what its view takes)
 	if not pictured and since_load >= THUMBNAIL_AFTER and (not map.has_method("settled") or map.settled()):
 		pictured = true

@@ -1,12 +1,12 @@
 extends Node
 ## What a dive costs the frame's CPU (main.gd --test=res://tests/dive_cost.gd with the autopilot's dive: --map=<map>
 ## --autopilot=30 --dive=0.5; --disable-vsync before the -- to see frames past 60 Hz): each frame's map tick
-## (ErSurfaceMap.tick_cost(): its parts, the levels written and their triangles, the corners uploaded, the smooth
+## (tick_cost(), a surface map's or a fractal's, whose parts are its own: its parts, the levels written and their triangles, the corners uploaded, the smooth
 ## chart's questions asked again), the frame's time, and the renderer's CPU and GPU time (with vsync off, a frame much
 ## longer than its tick and render is the GPU's). A line a second (that second's mean and worst tick, the worst's
 ## parts), then at the end the run's mean and worst over the frames after --skip=<s> (default 2: the first levels'
 ## builds and the shaders' compiles), and with --budget=<ms> "DIVE PASS" if no tick took longer, else "DIVE FAIL" and
-## how many did. A headset's frame is 13.9 ms at 72 Hz and its cores several times slower than a desktop's: a tick of a
+## how many did (or that no frame was measured: the run over before --skip, or a map with no tick_cost()). A headset's frame is 13.9 ms at 72 Hz and its cores several times slower than a desktop's: a tick of a
 ## few ms here is a dropped frame there.
 
 const Args := preload("res://args.gd")
@@ -32,7 +32,7 @@ var printed := 0.0
 ## The most corners left to upload after a tick (how far the uploads fell behind)
 var most_waiting := 0
 
-const PARTS := ["below", "decide", "finish", "surface", "world", "writes", "frames"]
+const PARTS := ["below", "decide", "finish", "surface", "world", "writes", "frames", "landed", "refresh", "place"]
 
 
 func _ready() -> void:
@@ -88,9 +88,10 @@ func _process(delta: float) -> void:
 	# (a stall: the frame or its tick over 100 ms, said at once with what was drawn)
 	if flown >= skip and (delta > 0.1 or tick > 100.0):
 		print("DIVE SLOW wall %.3f at %.2f s: frame %.1f ms, tick %.2f ms (%s), drawn %dk triangles in %d draws, GPU %.1f ms, %d MB video memory, %d pipelines" % [Time.get_unix_time_from_system(), flown, delta * 1000.0, tick, parts(cost), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1000, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), gpu, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED) / 1048576, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_DRAW)])
-	second["written"] += cost["written"]
-	second["triangles"] += cost["triangles"]
-	second["retries"] += cost["retries"]
+	# (a fractal's tick writes no levels and asks no chart: it has none of these)
+	second["written"] += cost.get("written", 0)
+	second["triangles"] += cost.get("triangles", 0)
+	second["retries"] += cost.get("retries", 0)
 	second["uploaded"] = second.get("uploaded", 0) + cost.get("uploaded", 0)
 	second["waiting"] = maxi(second["waiting"], cost.get("upload_waiting", 0))
 	if tick > second["worst"]:
@@ -107,9 +108,9 @@ func _process(delta: float) -> void:
 			worst_at = flown
 		if tick > budget:
 			over += 1
-		written += cost["written"]
-		triangles += cost["triangles"]
-		retries += cost["retries"]
+		written += cost.get("written", 0)
+		triangles += cost.get("triangles", 0)
+		retries += cost.get("retries", 0)
 		most_waiting = maxi(most_waiting, cost.get("upload_waiting", 0))
 	if flown - printed >= 1.0:
 		printed = flown
@@ -137,7 +138,9 @@ func _exit_tree() -> void:
 	print("DIVE worst tick at %.1f s: %.2f ms (%s)" % [worst_at, worst_cost.get("total", 0.0), parts(worst_cost)])
 	print("DIVE written: %.1f levels a second, %.0fk triangles a second, at most %dk corners left to upload; %.1f chart retries a second" % [written / seconds, triangles / seconds / 1000.0, most_waiting / 1000, retries / seconds])
 	if budget < INF:
-		if over == 0:
+		if frames == 0:
+			print("DIVE FAIL: no frame was measured")
+		elif over == 0:
 			print("DIVE PASS: no tick over %.1f ms" % budget)
 		else:
 			print("DIVE FAIL: %d ticks over %.1f ms (worst %.2f)" % [over, budget, worst["tick"]])

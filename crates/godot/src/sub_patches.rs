@@ -95,8 +95,6 @@ const NEAR_FINE: f64 = 0.125;
 /// a fast dive's Darb-i Imam levels (8.5 times their neighbors, a tenth of a second each) were never more than faint,
 /// the floor half its pattern
 const FADE_FRAMES: f64 = 4.0;
-/// How many codes a level's table of colors has room for (the patches' TABLE)
-const TABLE: usize = 24;
 /// A MultiMesh instance's floats: a 3 x 4 transform, row by row (the identity: the shader places each corner, and the
 /// map's own turn is the node's), then its custom data: where it is on its face from where its row is from (x, y: the
 /// face's units), its turn (an angle) and its row
@@ -186,6 +184,16 @@ mod tests {
     use super::*;
 
     /// The unclipped shader throws no fragment away, the clipped one does (unclipped()'s text anchors still in SHADER)
+    #[test]
+    fn a_normal_of_tangents_of_any_size_is_a_unit_long() {
+        // Tangents a unit long, billions (their cross product's square past a 32-bit float) and 1e25 (the cross
+        // product itself past it): the same normal, a unit long
+        for size in [1.0, 4.0e9, 1.0e15, 1.0e25, 1.0e-25] {
+            let n = super::unit_normal([size, 0.0, 0.0], [0.5 * size, size, 0.0]);
+            assert!((n.x.abs() + n.y.abs()) < 1e-6 && (n.z - 1.0).abs() < 1e-6, "{size}: {n:?}");
+        }
+    }
+
     #[test]
     fn unclipped_has_no_discard() {
         assert!(SHADER.contains("discard"), "the clipped shader throws fragments away past a row's sides");
@@ -296,6 +304,8 @@ struct NearCut {
     /// sub_ground::local_stray())
     stray: f64,
     cover: bool,
+    /// Whether its tiles near the drone were outlined as it was cut (--sub-debug)
+    outlined: bool,
     node: Option<Gd<MeshInstance3D>>,
     fresh: bool,
     used: bool,
@@ -445,6 +455,21 @@ pub(crate) const STRETCH_MOST: f64 = 4.0;
 pub(crate) const NEAR_RECUT_BUDGET: f64 = 0.002;
 
 /// A face's frame's narrowest way across a level unit (its rung world's map units): the parallelogram's least height
+/// The unit normal of a surface with these tangents (map units a level unit: of any size). Over the larger
+/// side first: a coarse level's tangents are billions of map units long deep down, their cross product past a
+/// 32-bit float's range, and its length squared past it sooner (the Penrose sphere's wide bar drawn dark brown after
+/// a climb from deep, a flight of 14 December 2026: its near cut's normals no length at all, or infinite)
+fn unit_normal(tx: V3, ty: V3) -> Vector3 {
+    let s = tx.iter().chain(&ty).fold(0.0f64, |m, x| m.max(x.abs())).max(1e-300);
+    let (tx, ty) = (tx.map(|x| x / s), ty.map(|x| x / s));
+    Vector3::new(
+        (tx[1] * ty[2] - tx[2] * ty[1]) as f32,
+        (tx[2] * ty[0] - tx[0] * ty[2]) as f32,
+        (tx[0] * ty[1] - tx[1] * ty[0]) as f32,
+    )
+    .normalized()
+}
+
 fn narrowest(frame: &[V3; 2]) -> f64 {
     let [a, b] = frame;
     let cross = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -493,12 +518,7 @@ impl SubPatches {
         made.set_shader(&self.shader(clipped));
         let floor = map.colors.floor;
         made.set_shader_parameter("floor_color", &crate::linear_uniform(floor));
-        let mut table = PackedVector3Array::new();
-        for color in map.level_colors(d).iter().take(TABLE) {
-            table.push(Vector3::new(color[0], color[1], color[2]));
-        }
-        table.resize(TABLE);
-        made.set_shader_parameter("table", &table.to_variant());
+        made.set_shader_parameter("table", &crate::patches::color_table(map, d));
         if let Some(rows) = self.rows_texture.as_ref() {
             made.set_shader_parameter("rows", &rows.to_variant());
         }
@@ -1112,7 +1132,6 @@ impl SubPatches {
                     }
                     continue;
                 };
-                let table = map.level_colors(d);
                 let base = model.surface_at(at);
                 let mut mesh = MeshBuilder::default();
                 let mut c = 0;
@@ -1124,16 +1143,10 @@ impl SubPatches {
                         let point = model.surface_at(on);
                         corners.push([0, 1, 2].map(|a| (point[a] - base[a]) as f32));
                         let [tx, ty] = model.tangents_at(on);
-                        let n = [
-                            tx[1] * ty[2] - tx[2] * ty[1],
-                            tx[2] * ty[0] - tx[0] * ty[2],
-                            tx[0] * ty[1] - tx[1] * ty[0],
-                        ];
-                        normals.push(Vector3::new(n[0] as f32, n[1] as f32, n[2] as f32).normalized());
+                        normals.push(unit_normal(tx, ty));
                     }
                     c += size;
-                    let color = table.get(code.max(0) as usize).copied().unwrap_or(map.colors.outline);
-                    mesh.polygon_shaded(corners, &normals, Color::from_rgba(color[0], color[1], color[2], 1.0));
+                    mesh.polygon_shaded(corners, &normals, crate::patches::coded(code as i64));
                 }
                 let data = mesh.finish();
                 let node = self.near.remove(&key).and_then(|cut| cut.node);
@@ -1152,6 +1165,7 @@ impl SubPatches {
                     fine: fine_units / scale,
                     stray: own,
                     cover: found.cover,
+                    outlined: reach >= 0.0,
                     node,
                     fresh: true,
                     used: false,
@@ -1210,7 +1224,7 @@ impl SubPatches {
         height: f64,
         near: f64,
         placed: &[Placed],
-        material: &dyn Fn() -> Gd<ShaderMaterial>,
+        material: &dyn Fn(i64) -> Gd<ShaderMaterial>,
     ) {
         self.triangles = 0;
         self.placed_last.clear();
@@ -1525,7 +1539,7 @@ impl SubPatches {
         for ((d, _f), cut) in self.near.iter_mut().filter(|(_, cut)| cut.used) {
             let node = cut.node.get_or_insert_with(|| {
                 let mut node = MeshInstance3D::new_alloc();
-                node.set_material_override(&material());
+                node.set_material_override(&material(*d));
                 parent.add_child(&node);
                 node
             });
@@ -1599,7 +1613,10 @@ impl SubPatches {
         let near: Vec<String> = self
             .near
             .iter()
-            .map(|((d, f), cut)| format!("{d}/{f}:{}{}", cut.triangles, if cut.cover { "C" } else { "" }))
+            .map(|((d, f), cut)| {
+                let flag = |on: bool, mark: &'static str| if on { mark } else { "" };
+                format!("{d}/{f}:{}{}{}", cut.triangles, flag(cut.cover, "C"), flag(cut.outlined, "O"))
+            })
             .collect();
         let levels: Vec<String> = self.placed_last.iter().map(|(d, (o, sh))| format!("{d}:o{o:.2}s{sh:.2}")).collect();
         format!(

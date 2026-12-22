@@ -93,10 +93,11 @@ vec2 inverseDifference(Ref f, vec3 m, vec3 dm1, vec3 dm2, out vec2 g1, out vec2 
 	vec2 T1 = f.Z0 + f.rho1 * dT;
 	vec2 xi1 = sectorRoot(T1, 6.0);
 	vec2 q = powerDivided(f.z0, xi1, 6);
-	vec2 dxi = dot(q, q) > 0.0 ? cdiv(dT, q) : (xi1 - f.z0) / max(f.rho1, 1.0e-30);
+	vec2 dxi = dot(q, q) > 0.0 ? cdiv(dT, q) : (xi1 - f.z0) / max(f.rho1, TINY);
 	// The pixel's steps: 5 w^4 / (6 xi^5 G'(T)), then the stereographic projection's
 	vec3 n1 = f.n0 + f.sigma * dn;
-	vec2 xx = dot(xi1, xi1) > 0.0 ? xi1 : vec2(1.0e-30, 0.0);
+	// (xi1 is 0 at a pixel right on the corner: a place next to it, whose fifth power is still a float32)
+	vec2 xx = dot(xi1, xi1) > 0.0 ? xi1 : vec2(1.0e-7, 0.0);
 	vec2 w2 = csq(w1);
 	vec2 x2 = csq(xx);
 	vec2 chain = cdiv(5.0 * csq(w2), cmul(6.0 * cmul(csq(x2), xx), seriesSlope(f.t * T1)));
