@@ -775,25 +775,59 @@ go of a level above the drone (found with heaptrack, the game stopped deep in a 
   against 57.3 to 70.2). On the Mac (c32564b with and without it, four 30 s dives each on five maps, by turns): the
   most memory 2% less on the smooth Darb torus, 9% on the Penrose plane, 11% on the smooth knot, 14% on the Penrose
   monkey, 18% on the smooth triangles monkey; frames a second and depth the same. Not yet flown in the headset.
-- The kept levels (`Levels.levels`, shared by the floor and the frames): every level from 0 down stays with all the
-  tiles it was cut with, `let_go()` dropping only those finer than the finest drawn. The same dive: 3,392 levels,
-  7.3 million tiles, some 800 MB, 2.2% of them in the 48 levels nearest the drone. A level far above is still
-  needed, as the one the next is cut from, but only for the few of its tiles over the drone. Designed, not built
-  (it waits for the slow dive's jumps to be clear of `levels.rs`): a level more than some 96 coarser than the
-  finest drawn is replaced by a copy trimmed to the tiles over the drone (`Kept::keep_near()`, a few of its own
-  tiles out), one level for each the dive gains. Its cost is the climb, which cuts nothing today and would cut each
-  level again as it comes back near (from the few levels above it that a trimmed level's width takes). To measure
-  first, before and after, on dives and climbs back (`xr_yoyo`) and one long climb from a fast dive's end: how far
-  above the finest anything asks for a level wider than a few of its tiles (sets the 96); on the climb, the
-  frame's longest times and those over 20 ms under `--build-slow=4`, the tick's time in `kept_levels()`, the
-  builds' cut times and how many levels each walks, the finest floor and frames levels' lateness in a climb's
-  first 4 s; frames a second at equal depth down and up; one trim's time 200, 1,000 and 2,000 loops down (in the
-  tick, or on the cutting thread); memory at equal depth and after a climb to the top; and no walk reaching
-  level 0 after the first second.
+- The kept levels (`Levels.levels`, shared by the floor and the frames): every level from 0 down stayed with all
+  the tiles it was cut with, `let_go()` dropping only those finer than the finest drawn (the same dive: 3,392
+  levels, 7.3 million tiles, some 800 MB, 2.2% of them in the 48 levels nearest the drone). Now a level more than
+  96 coarser than the finest drawn (`KEPT_FAR`) is replaced by a copy trimmed to the tiles within twice the tint's
+  reach of the point below (`Levels::trim_far()`: after a build's cut, on its thread, 16 levels a call at most,
+  0.6 to 1.5 ms a level). Nothing reads more of such a level: in 30 s dives on the three maps below only the tint
+  asked for a level more than 96 above the finest, and it looks no further than its reach. A level is trimmed only
+  where what it keeps is well inside the one face below (`FAR_SIDES`), so a map's few coarsest levels stay as they
+  were cut: trimmed across faces and cut again from each other on a climb back to the top, they came back 40 to
+  400 tiles short on the smooth Penrose monkey and the smooth Darb torus. The cost is the climb, which cuts each
+  level again as it comes back near, from the trimmed ones above it.
+  Nothing drawn changes: with an untrimmed store kept beside the trimmed one and given every call it gets (a
+  scratch build), 30 s dives at 32 heights a second and flights 400 to 500 loops down and back up, twice, on the
+  Penrose plane, the smooth Penrose monkey and the smooth Darb torus: 10,136 builds' tiles compared (17 million),
+  none differing well inside the window asked (in 23 a tile right at the window's edge, as between two untrimmed
+  stores); the tint's 1,917 answers from trimmed levels the same to the last bit. The kept levels' recordings
+  pass, and `far_levels_are_trimmed_and_cut_again_the_same` (levels.rs's tests) holds a dive and a climb to it.
+  With and without it by turns (three cores, the headset's ceilings, on top of pull requests 30, 33 and 36 and the
+  far-off frames' fractions, whose dives go deep), the process's memory at a 30 s dive's end: the Penrose plane
+  2,560 loops down 613 and 626 MB against 1,653 and 1,680 (1.0 million tiles kept against 9.0), the Penrose
+  monkey 1,120 down 762 and 778 against 1,420 and 1,354, the smooth Darb torus 1,200 down 1,203 and 1,145 against
+  1,231 and 1,250 (its 400 levels were never most of its memory). Frames a second the same: 71.0 and 71.0 against
+  70.9 and 70.5, 63.8 and 64.7 against 65.8 and 64.2, 71.0 and 70.8 against 71.0 and 71.4. Climbs (`xr_yoyo`, 400
+  to 500 loops down and back twice at 0.3 of the height a frame, two flights a side), frames over 20 ms a climb:
+  the plane none against 0 to 2, the Darb torus 0 to 1 against none, the monkey's first climb 68 and 83 against
+  62 and 44 and its second none either way; at 0.08 of the height a frame, 150 loops, none either way on the plane
+  and the monkey. The builds cut half as many levels again (5,900 against 3,970 on the plane), the tick's own
+  cuts are the same, and no walk went back to level 0. After a climb to the top the tiles kept are the start's
+  again; the process's memory stays at its peak either way (the allocator's to give back), a peak of 565 MB
+  against 830 on the plane. A build without link-time optimisation, its builders three times slower, had more
+  slow frames on the plane's climbs with the trim (18 climbs a side: 4.5 in the middle both ways, the worst 35
+  against 15): what a slow device may show. Not yet flown on the Mac or in the headset.
 Origin: found 22 December, by the deep dives flown for the surface builds' fix and the headset's logs of 21
 December.
 Last checked: 2026-12-22, 58b660e: the counts and the memory above, without a screen on a Linux machine; the Mac's on
-c32564b.
+c32564b. The kept levels' trim: 2026-12-22, 77b3169 with it, the same machine.
+
+### [ ] A far-off frames level now and then holds fewer tiles than the window it's built for
+
+A lead, not run down. Two stores of kept levels given the same calls (the scratch build that proved the kept
+levels' trim, neither store trimmed) should hand a far-off frames build the same tiles within its window. In 30 s
+dives at 32 heights a second they did not for 3 of 3,926 levels on the Penrose plane (2 to 26 tiles well inside
+the window in one and not in the other, levels 32 to 37 coarser than the finest drawn), and the tint's bar under
+the drone differed twice in 2,948 answers (a level 60 coarser, the same 2,097 tiles in both); with one store
+trimmed the counts are the same (3 and 4 of 4,100 and 1,740 levels, the bar once in 3,000), in levels the trim
+never touches. Builds' own tiles never differed inside their windows. Suspected, not shown: a frames build that
+cuts a level for its own window without waiting (`Levels::tiles_apart()`) keeps its cut over a kept one that
+doesn't cover that window, and the far-off build then reads a level that no longer covers its own; or the scratch
+build's second store sees the calls in another order. What it would look like: a far-off level drawn with a few
+tiles' frames missing for one build.
+Origin: found 22 December 2026 by the comparison build for the kept levels' trim (a scratch patch, not in the
+repository).
+Last checked: 2026-12-22, 77b3169: the counts above, without a screen on a Linux machine.
 
 ### [ ] 72 frames a second in the headset on every map
 
