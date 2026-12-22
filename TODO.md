@@ -265,8 +265,16 @@ Next:
       (the two drawings' `vertex()` alike, the push in depth alone at each eye), the floor between the bars with
       no specks of the depth pass's flat color (the two passes' depths the same to the bit), its battery's fast
       dives, and the GPU's time in a dive as before (one `exp2` more a corner).
-    - Found by the same holds, not looked into: the near surface's own swaps, 0.3 to 5.3% of the picture mended or
-      not (once 11.7% before), the wide bars' edges changing as a new one lands.
+    - The near surface isn't a cause of its own. The frames its swap came in changed 0.3 to 5.3% of the picture,
+      but with the near surface not drawn at all (scratch) the hold's first change is as large (0.3 to 6.4%, six
+      holds against ten): builds landing in the same frame. Alone its swap is 0.4% at most. (A hold in the cloud
+      begins with one: at 5 frames a second the replay has run up to a loop past the moment and is set back.)
+    - The four games held at five moments (3.3 to 5.0 s, loops 8 to 15), three holds or more each, the change of
+      all swaps together per held moment, and the largest: as on main 9.3% (11.8%), the candidate 8.1% (11.7%),
+      this mend 7.4% (10.7%), both 7.5% (12.2%). The whole surface's part: 2.0, 1.7, 0.6 and 0.8%. At loop 8 the
+      four are alike (14 to 17%, the largest 10 to 12%: the builds of the dive's first moments, 8 loops old,
+      replaced). From loop 11: 4.5, 3.3, 2.7 and 1.9%, the builds' part 2.3, 1.6, 2.2 and 1.5%. So with the
+      surface mended the candidate takes 0.7% of the picture off a held moment from loop 11 and nothing before.
   - Tried and dropped, 22 December: a level's builds made to last a dive (cut for a drone 64, then 1024 times lower,
     over where the foot will be, and kept that much longer; `claude/project-thread-gfkxdy`, 95a0dd6 and 667cbe8,
     reverted there). The first held only coarse builds, and a dive's first 20 loops are plain ones: the Mac's dives by
