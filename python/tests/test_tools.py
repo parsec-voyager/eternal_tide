@@ -1,4 +1,5 @@
-"""The tools' own checks tried on what they're to refuse (tools/earth_rim.py, tools/record_reference_features.py): made-up
+"""The tools' own checks tried on what they're to refuse (tools/earth_rim.py, stereo_pairs.py, png_diff.py,
+gpu_segments.py, battery_compare.py, record_reference_features.py): made-up
 pictures and a made-up Blender, so neither ffmpeg, Blender nor a headset is needed. Run: python -I python/tests/test_tools.py"""
 import contextlib
 import io
@@ -9,8 +10,12 @@ import sys
 import tempfile
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tools"))
+import battery_compare
 import earth_rim
+import gpu_segments
+import png_diff
 import record_reference_features as features
+import stereo_pairs
 
 SPACE, AIR, GLOBE, WHITE = (0, 0, 0), (91, 153, 251), (238, 232, 255), (255, 255, 255)
 
@@ -90,7 +95,75 @@ def test_recording():
             sys.argv, features.subprocess.run = argv, real
 
 
+def diamond(rows, x, y, size, rgb):
+    """A quad standing on a corner, its middle at (x, y)"""
+    for down in range(-size, size + 1):
+        half = size - abs(down)
+        rows[y + down][3 * (x - half):3 * (x + half + 1)] = bytes(rgb) * (2 * half + 1)
+
+
+def stereo(shader_px, scaled_px, magenta=(200, 10, 190)):
+    """What's wrong in a picture whose pairs sit that many px apart between the eyes"""
+    rows = [bytearray(3 * 800) for _ in range(200)]
+    for eye in (0, 400):
+        diamond(rows, eye + 100, 100, 60, (10, 180, 20))
+        diamond(rows, eye + 100 + (shader_px if eye else 0), 100, 25, magenta)
+        diamond(rows, eye + 280, 100, 60, (240, 230, 30))
+        diamond(rows, eye + 280 + (scaled_px if eye else 0), 100, 25, (220, 20, 10))
+    return stereo_pairs.judge(stereo_pairs.measure(rows))
+
+
+def test_stereo():
+    assert not stereo(3, 20), "the headset's own, 3 December 2026"
+    assert len(stereo(20, 20)) == 1, "the levels at two depths"
+    assert len(stereo(3, 3)) == 1, "a picture that can't tell"
+    assert len(stereo(3, 20, (0, 0, 0))) == 1, "a quad missing"
+    assert len(stereo_pairs.judge(stereo_pairs.measure([bytes(3 * 800)] * 200))) == 2, "a black picture"
+
+
+def test_png_blocks():
+    """A picture whose sides aren't whole blocks: its last rows and columns are looked at"""
+    width, height = 10, 7
+    black = [bytes(3 * width)] * height
+    corner = black[:-1] + [bytes(3 * width - 3) + b"\xff" * 3]
+    whole = png_diff.blocks(width, height, 3, black, 4, 0)
+    assert [len(row) for row in whole] == [3, 3]
+    apart = [(y, x) for y, row in enumerate(png_diff.blocks(width, height, 3, corner, 4, 0)) for x, mean in enumerate(row) if mean != whole[y][x]]
+    assert apart == [(1, 2)]
+    # (each block's mean its own pixels': 1 white of the 2 x 3 there)
+    assert png_diff.blocks(width, height, 3, corner, 4, 0)[1][2] == (255 / 6,) * 3
+
+
+def test_gpu_segments():
+    """A run over midnight, and a line of the runtime's that only sounds like a segment"""
+    def second(at, ms):
+        return f"{at} 1 2 I VrApi : FPS=72/72,Prd=40ms,CPU4/GPU=3/4,1000/680MHz,App={ms}ms,GPU%=0.80"
+    log = ["12-22 23:59:50.000 1 2 I godot : XR GPU baseline"]
+    log += [second(f"12-22 23:59:{s}.500", 10.0) for s in range(53, 60)]
+    log += ["12-22 23:59:59.900 1 2 I godot : OpenXR GPU memory 5 MB"]
+    log += [second(f"12-23 00:00:0{s}.500", 10.0) for s in range(3)]
+    log += ["12-23 00:00:03.000 1 2 I godot : XR GPU no fog"]
+    log += [second(f"12-23 00:00:{s:02}.500", 5.0) for s in range(4, 12)]
+    segments, seconds = gpu_segments.read(log)
+    assert [name for _, name in segments] == ["baseline", "no fog"]
+    lines = gpu_segments.report(segments, seconds)
+    assert len(lines) == 2 and "10.0 ms at" in lines[0] and "(10 s)" in lines[0] and "5.0 ms at" in lines[1], lines
+
+
+def test_battery_pops():
+    line = "4 loop/recenter events, 1 picture jumps outside them, 0 lone; the view's motion taken out: %d pops in 900 frames, the most 0.0100 of the picture"
+
+    def flagged(before, after):
+        return battery_compare.flags("loops", battery_compare.numbers(line % before), battery_compare.numbers(line % after))
+    assert flagged(0, 3) == ["pops 0 to 3"] and flagged(5, 10) == ["pops 5 to 10"]
+    assert not flagged(0, 2) and not flagged(5, 8) and not flagged(9, 0)
+
+
 if __name__ == "__main__":
     test_rim()
+    test_stereo()
+    test_png_blocks()
+    test_gpu_segments()
+    test_battery_pops()
     test_recording()
     print("the tools' checks: ok")

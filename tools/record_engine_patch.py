@@ -6,6 +6,9 @@ on random patches of both orders (4: bicubic; 5: quartic). Floats are written as
 
 numpy runs these as matrix products, whose sums round in another order than a plain loop's: the engine is held to
 them to a share of the result's size (1e-12; the nearest points to 1e-9), not to the bit.
+
+The add-on dropped this Python in its bc7de3e (2 December 2026): these functions from its commit e513021, checked out beside
+it (ETERNAL_RETURN=<that checkout>/eternal_return).
 """
 import importlib, json, os, random, struct, sys, types
 import numpy as np
