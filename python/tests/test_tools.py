@@ -102,14 +102,16 @@ def diamond(rows, x, y, size, rgb):
         rows[y + down][3 * (x - half):3 * (x + half + 1)] = bytes(rgb) * (2 * half + 1)
 
 
-def stereo(shader_px, scaled_px, magenta=(200, 10, 190)):
-    """What's wrong in a picture whose pairs sit that many px apart between the eyes"""
+def stereo(shader_px, scaled_px, magenta=(200, 10, 190), stripe=None):
+    """What's wrong in a picture whose pairs sit that many px apart between the eyes, a white line down it at stripe"""
     rows = [bytearray(3 * 800) for _ in range(200)]
     for eye in (0, 400):
         diamond(rows, eye + 100, 100, 60, (10, 180, 20))
         diamond(rows, eye + 100 + (shader_px if eye else 0), 100, 25, magenta)
         diamond(rows, eye + 280, 100, 60, (240, 230, 30))
         diamond(rows, eye + 280 + (scaled_px if eye else 0), 100, 25, (220, 20, 10))
+    for row in rows if stripe is not None else []:
+        row[3 * stripe:3 * stripe + 15] = b"\xff" * 15
     return stereo_pairs.judge(stereo_pairs.measure(rows))
 
 
@@ -118,6 +120,9 @@ def test_stereo():
     assert len(stereo(20, 20)) == 1, "the levels at two depths"
     assert len(stereo(3, 3)) == 1, "a picture that can't tell"
     assert len(stereo(3, 20, (0, 0, 0))) == 1, "a quad missing"
+    assert not stereo(3, 20, stripe=20), "a line beside the quads"
+    for at in (100, 280, 296, 520):
+        assert len(stereo(3, 20, stripe=at)) == 1, f"a line over a quad, at {at}"
     assert len(stereo_pairs.judge(stereo_pairs.measure([bytes(3 * 800)] * 200))) == 2, "a black picture"
 
 
