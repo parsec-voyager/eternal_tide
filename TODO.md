@@ -248,17 +248,24 @@ Gone, taken out: the Penrose monkey's flash at its 124th loop (0 in 52 dives sin
 31 and 32% (0 in 408 dives kept since 14 December; one of 43.6% on 19 December was `PIECE_SAG`'s, mended). The
 built-only change not flown again (the old floor, `--built-floor` alone).
 
-### [ ] A map's load stops the app before it's held
+### [~] A map's load stops the app before it's held
 
 `load_map()` runs whole on the main thread, before the hold over black starts (main.gd's `load_hold`): no frame is
-drawn till it's done, so in the headset the picture before should stand still (inferred from the timing, not yet
-looked at). In the headset (`tests/xr_load.gd`, 21 December, two loads each): `darb_torus_smooth_frames` 2,547 and
-2,533 ms, `knot_smooth` 453 and 294, `monkey_penrose_smooth` 376 and 374, `plane_penrose_frames` 276 and 269,
-`darb_torus` 200 and 211; on the Mac the smooth Darb torus 1,245 and 1,198, the others 33 to 182. The hold after it is
-0.02 to 0.75 s. First: time load_map's parts on the Mac (what the smooth Darb torus does there that the smooth knot
-doesn't), then move the long part to a worker, the map held over black meanwhile, or keep it between loads.
+drawn till it's done. In the headset (`tests/xr_load.gd`, 21 December, two loads each): `darb_torus_smooth_frames`
+2,547 and 2,533 ms, `knot_smooth` 453 and 294, `monkey_penrose_smooth` 376 and 374, `plane_penrose_frames` 276 and
+269, `darb_torus` 200 and 211; on the Mac the smooth Darb torus 1,245 and 1,198, the others 33 to 182. The hold after
+it is 0.02 to 0.75 s.
+
+Mended on a branch, not yet flown on the Mac or in the headset: 97% of the smooth Darb torus's was its chart's float
+trees (`Supplier::give_floats()`), now given on a thread of its own while the map is held over black, each level of
+shapes on four threads; and the map before is let go on a thread too (0.16 s of a frame after the smooth Darb torus).
+On a cloud machine with no screen, two loads each, before and after: its `load_map()` 1,911 and 2,240 ms to 85 and 61,
+from the choice to the picture 2.6 and 2.7 s to 1.8 and 1.6; the others 24 to 113 ms to 23 to 49.
+Left: `tests/xr_load.gd` in the headset (it fails now where `load_map()` stops the frames 600 ms or more) and on the
+Mac. Then the other maps' 200 to 450 ms in the headset: on the cloud machine, drawing in software, nearly all of a flat
+map's load is Godot's shaders and materials made anew each load: keep them between loads.
 Origin: found by tests/xr_load.gd, 21 December.
-Last checked: 2026-12-21, b7b5953: as above, present.
+Last checked: 2026-12-22, the branch's own commit: as above, in the cloud only.
 
 ### [~] The headset's main thread in fast dives
 

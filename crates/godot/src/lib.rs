@@ -312,6 +312,16 @@ pub struct ErSurfaceMap {
     base: Base<Node3D>,
 }
 
+impl Drop for ErSurfaceMap {
+    /// What the map holds outside Godot let go on a thread of its own, the workers' builds under way waited for there:
+    /// a big smooth chart's memory takes long to free (the smooth Darb torus's 0.16 s of a frame, in the hold of the
+    /// map loaded after it). Its nodes and meshes are Godot's, let go here with the rest.
+    fn drop(&mut self) {
+        let held = (self.workers.take(), std::mem::take(&mut self.kept), self.charting.take(), self.map.take());
+        let _ = std::thread::Builder::new().name("er map let go".into()).spawn(move || drop(held));
+    }
+}
+
 #[godot_api]
 impl INode3D for ErSurfaceMap {
     fn init(base: Base<Node3D>) -> Self {
