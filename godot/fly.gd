@@ -171,7 +171,8 @@ func follow_frame(delta: float) -> void:
 	if link != null and link.state != "":
 		# (the pilot on another map: nothing to follow till main.gd has loaded it)
 		following = link.shown() if link.map_file == link.loaded else ""
-	if following == "" or not map.has_method("follow"):
+	# (nor a map still being made ready, a smooth one's chart: following waits for it, the frame stopped)
+	if following == "" or not map.has_method("follow") or (map.has_method("loading") and map.loading()):
 		return
 	var began := Time.get_ticks_usec()
 	var problem: String = map.follow(following)
