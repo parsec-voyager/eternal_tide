@@ -141,7 +141,7 @@ impl LevelJob {
                     )
                 })
                 .map(|mut pieces| {
-                    // (told in those cells from here on: how far the drone is from its middle, and the next levels' size)
+                    // (told in those cells from here on: how far the drone is from its middle)
                     pieces.radius = self.radius;
                     pieces.center.2 *= about;
                     Made { pieces, corner: None, key: None, foot: None }
