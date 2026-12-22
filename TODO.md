@@ -1304,7 +1304,7 @@ The user's to say or to try (each written out in its item above):
   stale taps (the reviews' item); the Earth's sky from its start (the orb under the globe, the stars still); a smooth
   map's load, a short wait over black till it's whole (the smooth map's start item).
 - The solid fractals' look, and whether to go on with them (section 5).
-- The spectator view in Resolume or VDMX; the tree maps' branches at the tips or along each branch (section 5).
+- The spectator view in Resolume or VDMX.
 
 Older, unchanged:
 - Detail at 70% in the headset; half-resolution sphere maps.
