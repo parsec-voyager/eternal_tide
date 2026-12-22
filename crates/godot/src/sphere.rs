@@ -867,7 +867,7 @@ impl ErSphere {
         match (self.tiles.as_mut(), views, tile_rows.as_ref()) {
             (Some(pass), Some(views), Some(_)) => {
                 tiles = [width, tall, across as f64, up as f64];
-                ready = pass.run(Vector2i::new(views.len() as i32 * across as i32, up as i32));
+                ready = pass.run(Vector2i::new(views.len() as i32 * across as i32, up as i32), false);
             }
             (Some(pass), ..) => pass.stop(),
             _ => {}
@@ -936,7 +936,9 @@ impl ErSphere {
         let mut low_read = false;
         match (self.low.as_mut(), self.low_camera.as_mut(), low_view.as_ref()) {
             (Some(low), Some(eye), Some(view)) => {
-                low_read = low.run(view.size);
+                // (read on the frame it's resized too, as the Mandelbrot floor's is: its viewport is drawn before the
+                // view's. Auto resolution's every step was a frame of every pixel, as the frames were already slow)
+                low_read = low.run(view.size, true);
                 // (the viewport's shape gives the lens its width)
                 eye.set_keep_aspect_mode(KeepAspect::HEIGHT);
                 eye.set_fov((2.0 * view.up.atan()).to_degrees() as f32);

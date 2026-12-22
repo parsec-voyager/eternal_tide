@@ -196,17 +196,17 @@ pub(super) struct PassViewport {
     pub(super) viewport: Gd<SubViewport>,
     pub(super) material: Uniforms,
     /// The picture's size when the last frame was drawn with the pass on (None: off then). The main pass reads the
-    /// picture only when it's the same size this frame: a picture just made or resized is drawn this frame, but where
-    /// Godot defers that, the main pass would read last frame's, or none.
+    /// tile pass's picture only when it's the same size this frame: a picture just made or resized is drawn this frame,
+    /// but where Godot defers that, the main pass would read last frame's, or none.
     pub(super) drawn: Option<Vector2i>,
 }
 
 impl PassViewport {
-    /// The pass drawn this frame at size: whether the main pass can read its picture (drawn at that size last frame
-    /// too)
-    pub(super) fn run(&mut self, size: Vector2i) -> bool {
-        let ready = self.drawn == Some(size);
-        if !ready {
+    /// The pass drawn this frame at size: whether the main pass can read its picture (drawn last frame too, and at that
+    /// size unless resized says any size does)
+    pub(super) fn run(&mut self, size: Vector2i, resized: bool) -> bool {
+        let ready = self.drawn == Some(size) || (resized && self.drawn.is_some());
+        if self.drawn != Some(size) {
             if self.viewport.get_size() != size {
                 self.viewport.set_size(size);
             }
