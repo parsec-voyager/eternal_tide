@@ -144,10 +144,13 @@ def test_gpu_segments():
     log += [second(f"12-23 00:00:0{s}.500", 10.0) for s in range(3)]
     log += ["12-23 00:00:03.000 1 2 I godot : XR GPU no fog"]
     log += [second(f"12-23 00:00:{s:02}.500", 5.0) for s in range(4, 12)]
+    log += ["12-23 00:00:12.000 1 2 I godot : XR GPU shaders changed: 0", "12-23 00:00:12.000 1 2 I godot : XR GPU unshaded",
+            "12-23 00:00:20.000 1 2 I godot : XR GPU DONE"]
     segments, seconds = gpu_segments.read(log)
-    assert [name for _, name in segments] == ["baseline", "no fog"]
+    assert [name for _, name in segments] == ["baseline", "no fog", "shaders changed: 0", "unshaded", "DONE"]
     lines = gpu_segments.report(segments, seconds)
-    assert len(lines) == 2 and "10.0 ms at" in lines[0] and "(10 s)" in lines[0] and "5.0 ms at" in lines[1], lines
+    assert lines[2].strip() == "shaders changed: 0" and lines[3].split()[:3] == ["unshaded", "NO", "SAMPLES"], lines
+    assert len(lines) == 4 and "10.0 ms at" in lines[0] and "(10 s)" in lines[0] and "5.0 ms at" in lines[1], lines
 
 
 def test_battery_pops():

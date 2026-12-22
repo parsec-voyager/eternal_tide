@@ -44,15 +44,19 @@ def read(lines):
 
 
 def report(segments, seconds):
-    """A line for each segment that has seconds of its own"""
+    """A line for each segment, with what the run said between them (where it stood, how many shaders it changed: 0 and
+    the segment after shows nothing); one with no second of its own says so"""
     out = []
     for k, (start, name) in enumerate(segments):
         end = segments[k + 1][0] if k + 1 < len(segments) else start + 12.0
         rows = [s for s in seconds if start + 2.0 <= s[0] < end]
-        if name.startswith("at:"):
+        if name.startswith(("at:", "shaders changed")):
             out.append("  " + name[:200])
             continue
-        if name.startswith(("shaders changed", "DONE")) or not rows:
+        if name == "DONE":
+            continue
+        if not rows:
+            out.append(f"  {name:28s} NO SAMPLES (no VrApi line between 2 s after its start and the next)")
             continue
         # (the headset's governor slows the GPU's clock to keep it busy: the same picture takes longer at a lower clock,
         # so the work is the time times the clock, said as the time it would take at TOP MHz)
