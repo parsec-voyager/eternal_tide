@@ -142,8 +142,14 @@ Next:
     where the drone was headed when it was asked, and the dive drifts off that point by many of its later heights.
   - What's left to fix, then: a level's bars near the drone are in pieces sized for where the drone was when their
     build was asked (higher, or elsewhere), too long for the surface's bend where it is now, and the map's own
-    surface, drawn `PLAIN_BEHIND` behind, hides what sags under it till a new build lands. Not shown yet with one
-    level alone and its outlines off, with the map's own surface and without: the first thing to do. Then a way for
+    surface, drawn `PLAIN_BEHIND` behind, hides what sags under it till a new build lands. Not settled: the whole
+    floor with the map's own surface 50% behind (nothing that sags hidden) and every build's outlines the same still
+    swaps 6 to 7% of the pixels a moment, two thirds or more of it at the picture's far side, bars shifting and
+    changing color there; but so far back the surface also lets through bars from beyond the body's edge, so that
+    run can't say how much of today's jump the hiding is. One level alone at full size is the clean look (level 3,
+    above: nine tenths of its swap the hidden piece near the drone), and it's one swap. Next: the held moment made
+    the same from run to run (which builds are stale there is the frames' timing now), so the same two builds can be
+    drawn each way and each cause's share counted over many swaps. Then a way for
     a level's near pieces to follow the drone without the whole level made again (a cut near the foot over a build
     was the same jump, 21 December, above), or for a sagging piece to stay seen. A fix makes two builds of a level
     draw the same picture at any distance; a fade over the swap only if nothing else does.
