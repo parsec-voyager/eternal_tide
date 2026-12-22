@@ -883,12 +883,13 @@ rest of that switch is section 6's.
 Cosmetics, if seen: beam ends on uneven meshes, pinholes on bent quads' floors, speckled crossings far away,
 strapwork bends on arbitrary meshes.
 
-### [ ] The shaders' guards of 1e-30 guard nothing
+### [~] The shaders' guards against dividing by 0: their cost in the headset
 
-Last checked: 22 December. Godot compiles a shader's `1e-30` to 0 (docs/pitfalls.md), so every `max(x, 1.0e-30)` in
-the sphere, gasket, carpet and planet shaders and in `earth_sky.gdshader` is `max(x, 0.0)`: a division by it can still
-be by 0. The fog's was seen (a fractal's pieces black) and is mended; no fault of the others' has been. To do: for each,
-whether its x can be 0 in a flight, and where it can, a guard that holds (a test of x, as `er_material_fog()`'s).
+Last checked: 22 December. Godot compiled the `1e-30` of 25 guards to 0 (the sphere floors', the planet's, the Earth's
+sky's and the Mandelbrot floor's): they hold now (`godot/tiny.gdshaderinc`), and a Rust test finds a new one. The one
+place seen to divide by 0: a pixel right on a corner of the cube or the icosahedron. The pictures before and after are
+the same in the cloud's renderer. Left: the GPU's time in the headset, as after any shader change (no more work a pixel
+is expected: each guard was a `max` already).
 Origin: found mending the fog's, 22 December; there since each shader was written.
 
 ### [ ] The Earth's scaling beyond the nearest surface
@@ -1077,6 +1078,41 @@ endless climb; the export from Blender; the nine-branch tree, measured in the he
 maps beside their old versions; Blender's drawing, and the digit fractals deleted; bark. It starts once section 1's
 bugs are done (the user, 22 December: the bugs first).
 
+### [ ] A hyperbolic map, as a separate place to fly: endless rooms in curved space
+
+Endless twelve-sided rooms with pentagon windows (the right-angled regular dodecahedron, four round each beam), flown
+from inside, light going straight as it does there. Flying forward does what a dive does on the other maps: each window
+straight on looks some five times smaller than the last, so new detail keeps coming with the drone's size as it is.
+Shrinking still works: at a beam the space looks flat, and auto scale flies as elsewhere.
+
+How it fits (calculated in the cloud, 22 December; nothing tried in Godot or the headset):
+- The rooms round any room are the same, so what to draw is listed once at load and nothing is built in flight.
+- The drone's place is a room and a float64 pose in it; the room's address is exact, in whole numbers a + b phi. Each
+  room is its neighbor's mirror image, so what they share agrees, and four colors go round the walls with no two that
+  meet alike: every endless wall has one color.
+- A 4 x 4 matrix a room, one more step for each corner in the shader (its place over its fourth number: straight lines
+  stay straight), a ball about the head that serves both eyes. The nearest beam is always one of the drone's own
+  room's 30. The core's flight is as it is, but for orbit, which needs a curved version.
+- The fog's end sets the load: with rooms 20 m across and made-up windows, a typical view has 434,000 triangles with the
+  fog ending at 49 m and 825,000 at 56 m. The headset's own flights want under 800,000.
+- The general form: any room whose walls all meet at right angles, flat boxes too; the map's file lists the walls.
+
+Decided (the user, 22 December):
+- Endless rooms, not one endless floor under open sky, nor a disc seen from outside (Escher's Circle Limit).
+- Rooms 20 m across for a drone at its full size; 40 m tried beside it in the headset, then settled.
+- A beam or wall is plain at first. Endless tiling on them comes last, with a plan of its own: the same problem as the
+  fractal trees' bark, solved once for both.
+- One color all along each endless wall, and an arrow on the HUD back to the room the flight started in.
+- Rooms all alike but for the walls' colors; a few designs picked by a seed can come later.
+- It starts after the general fractal engine's nine-branch tree, whose parts it uses: a new kind of map in the game,
+  mirrored copies, the drawing in batches, the export from Blender.
+
+The order, each step flown before the next: the numbers, tested with no picture; bare beams on the Mac; the headset
+(both eyes, the fog, the rooms' size); auto scale, stop at surface, clicks, orbit and the arrow; the room's look,
+designed in Blender and exported; Blender's drawing; the endless walls. To watch for: far rooms swell fast as they near
+(true perspective, but it may read as stretching: the bare beams will tell), and in the headset the farthest room looks
+only 12 m away with 20 m rooms, which may feel cramped.
+
 ## 6. Blender on the Rust engine
 
 Godot already calls the engine; this makes Blender call it too, so each feature is written once.
@@ -1188,8 +1224,6 @@ GitHub has only the engine, as the add-on's wheels; the README's pitch says so, 
 ## 8. Later ideas
 
 ### [ ] Faces of five or more sides taken as they are (today a build script cuts them into triangles)
-
-### [ ] A hyperbolic map, as a separate place to fly
 
 ### [ ] Smooth videos of any logged flight
 

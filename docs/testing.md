@@ -262,3 +262,7 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-22 `fog_match.gd` counted a floor level's edge just past its surface's outline as showing through the fog (the
   smooth Darb torus: 28 pixels in 8 views, all fogged right), and allowed 207 pixels a view for it -> held against the
   surface's pixel beside it, a tenth allowed; a floor drawn without its fog still fails it.
+- 12-22 nothing flew under a sphere's surface or the Mandelbrot floor, where the height is negative and the controls
+  went dead -> regress `under_surface` and `under_sphere`.
+- 12-22 zoom was tested held without flying, or flying without it -> `features.rs`'s
+  `a_zoom_held_while_flying_leaves_the_drone_the_size_the_zoom_alone_does`.
