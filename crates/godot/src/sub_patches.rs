@@ -296,6 +296,8 @@ struct NearCut {
     /// sub_ground::local_stray())
     stray: f64,
     cover: bool,
+    /// Whether its tiles near the drone were outlined as it was cut (--sub-debug)
+    outlined: bool,
     node: Option<Gd<MeshInstance3D>>,
     fresh: bool,
     used: bool,
@@ -1152,6 +1154,7 @@ impl SubPatches {
                     fine: fine_units / scale,
                     stray: own,
                     cover: found.cover,
+                    outlined: reach >= 0.0,
                     node,
                     fresh: true,
                     used: false,
@@ -1599,7 +1602,10 @@ impl SubPatches {
         let near: Vec<String> = self
             .near
             .iter()
-            .map(|((d, f), cut)| format!("{d}/{f}:{}{}", cut.triangles, if cut.cover { "C" } else { "" }))
+            .map(|((d, f), cut)| {
+                let flag = |on: bool, mark: &'static str| if on { mark } else { "" };
+                format!("{d}/{f}:{}{}{}", cut.triangles, flag(cut.cover, "C"), flag(cut.outlined, "O"))
+            })
             .collect();
         let levels: Vec<String> = self.placed_last.iter().map(|(d, (o, sh))| format!("{d}:o{o:.2}s{sh:.2}")).collect();
         format!(
