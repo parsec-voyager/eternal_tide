@@ -563,6 +563,45 @@ working memory and the n 16 recuts measured on the Mac as above, the supplier's 
 timed as above, the late replay cuts measured again from a cool Mac; the headset's soak of c575d49 as above (SOAK FAIL
 by 2 frames, both the renderer's; the rung cuts' seconds over 20 ms 7).
 
+### [~] A dive's memory grows with its depth
+
+The process holds 0.27 MB more for every loop of depth on the smooth Darb torus in the headset (its logs of 21
+December) and 0.5 to 1.2 MB a loop without a screen on a Linux machine (1.7 GB 2,300 loops down the Penrose plane),
+and gives none of it back on a climb. Godot's own memory, its nodes and its objects stay flat. Two stores never let
+go of a level above the drone (found with heaptrack, the game stopped deep in a dive, and counts of both):
+- The far-off frames' builds (`Giants.exact`): each giant level pointed at the build that last made it, and a build
+  kept the faces of every level it made for as long as one of them was its last. 2,348 loops down the Penrose
+  plane: 708 builds for 1,679 levels, 37 million numbers, 0.3% of them a level's that still stood by its build,
+  some 300 MB. Now each level keeps what its build made of it and no other's (`GiantLevel`). Nothing drawn changes:
+  three 30 s dives at 32 heights a second with the old store kept beside the new, every value read compared
+  (the Penrose plane, the Penrose monkey, the smooth Darb torus: 294,000 looks and 2,977 levels' faces written, 37.6
+  million numbers, none differing), the numbers held at the dives' ends 51,000 to 142,000 against 2.0 to 11.5
+  million. The process's memory at equal depth, old and new by turns (three cores, the headset's ceilings): the
+  Penrose plane 1,200 loops down 660 and 629 MB against 771 and 737, the Penrose monkey 360 down 605 and 612
+  against 684 and 665, the smooth Darb torus 390 down 1,022 and 1,006 against 1,027 and 1,024; with the surface
+  builds' fix, which dives deeper: the plane 2,166 down 1,255 against 1,574, the monkey 881 down 1,106 against
+  1,338, the Darb torus 956 down 1,127 against 1,254. Frames a second the same either way in each pair (builds
+  without link-time optimisation: 67.8 to 71.8 against 67.7 to 72.0; with the surface builds' fix 56.2 to 69.2
+  against 57.3 to 70.2). Not yet flown on the Mac or in the headset.
+- The kept levels (`Levels.levels`, shared by the floor and the frames): every level from 0 down stays with all the
+  tiles it was cut with, `let_go()` dropping only those finer than the finest drawn. The same dive: 3,392 levels,
+  7.3 million tiles, some 800 MB, 2.2% of them in the 48 levels nearest the drone. A level far above is still
+  needed, as the one the next is cut from, but only for the few of its tiles over the drone. Designed, not built
+  (it waits for the slow dive's jumps to be clear of `levels.rs`): a level more than some 96 coarser than the
+  finest drawn is replaced by a copy trimmed to the tiles over the drone (`Kept::keep_near()`, a few of its own
+  tiles out), one level for each the dive gains. Its cost is the climb, which cuts nothing today and would cut each
+  level again as it comes back near (from the few levels above it that a trimmed level's width takes). To measure
+  first, before and after, on dives and climbs back (`xr_yoyo`) and one long climb from a fast dive's end: how far
+  above the finest anything asks for a level wider than a few of its tiles (sets the 96); on the climb, the
+  frame's longest times and those over 20 ms under `--build-slow=4`, the tick's time in `kept_levels()`, the
+  builds' cut times and how many levels each walks, the finest floor and frames levels' lateness in a climb's
+  first 4 s; frames a second at equal depth down and up; one trim's time 200, 1,000 and 2,000 loops down (in the
+  tick, or on the cutting thread); memory at equal depth and after a climb to the top; and no walk reaching
+  level 0 after the first second.
+Origin: found 22 December, by the deep dives flown for the surface builds' fix and the headset's logs of 21
+December.
+Last checked: 2026-12-22, 58b660e: the counts and the memory above, without a screen on a Linux machine.
+
 ### [ ] 72 frames a second in the headset on every map
 
 A 15-minute soak after a battery is a hot headset's (18 December: `darb_torus_smooth_frames`, 50 degrees, its
