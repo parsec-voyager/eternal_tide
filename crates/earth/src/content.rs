@@ -295,10 +295,11 @@ pub fn decode_image(data: &[u8]) -> Result<Pixels, String> {
 /// A JPEG's pixels alone (RGBA8, rows top down): a sphere map's planet's tiles (the Godot host's planet.rs), which are
 /// drawn without smaller copies, the level of a tile pyramid being picked per pixel instead
 pub fn decode_jpeg(data: &[u8]) -> Result<Pixels, String> {
+    use zune_jpeg::zune_core::bytestream::ZCursor;
     use zune_jpeg::zune_core::colorspace::ColorSpace;
     use zune_jpeg::zune_core::options::DecoderOptions;
     let options = DecoderOptions::default().jpeg_set_out_colorspace(ColorSpace::RGBA);
-    let mut decoder = zune_jpeg::JpegDecoder::new_with_options(data, options);
+    let mut decoder = zune_jpeg::JpegDecoder::new_with_options(ZCursor::new(data), options);
     let rgba = decoder.decode().map_err(|e| format!("a tile's texture: {e}"))?;
     let info = decoder.info().ok_or("a tile's texture without a size")?;
     let (width, height) = (info.width as u32, info.height as u32);
@@ -466,6 +467,20 @@ pub fn encode_glb(center: V3, points: &[V3], triangles: &[[u32; 3]], copyright: 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A JPEG whose color changes by its right edge, its chroma at half size, decoded as libjpeg does (Blender's
+    /// images, and the add-on's Earth before this crate): till 22 December 2026 every such texture's last column but
+    /// one had wrong colors (zune-jpeg 0.4's)
+    #[test]
+    fn colors_at_the_edge() {
+        let p = decode_jpeg(include_bytes!("../tests/chroma.jpg")).unwrap();
+        assert_eq!((p.width, p.height), (16, 16));
+        let wanted: [[u8; 3]; 6] =
+            [[23, 60, 192], [57, 60, 157], [132, 65, 96], [179, 60, 56], [201, 46, 42], [217, 44, 38]];
+        for (got, wanted) in p.rgba.as_chunks::<4>().0[5 * 16 + 10..6 * 16].iter().zip(wanted) {
+            assert!((0..3).all(|k| got[k].abs_diff(wanted[k]) <= 2), "{got:?} where libjpeg has {wanted:?}");
+        }
+    }
 
     #[test]
     fn glb_round_trip() {
