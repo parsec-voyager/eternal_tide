@@ -176,7 +176,7 @@ Next:
     till loop 15, 16 loops old. It's the builders' throughput in a dive's first two seconds, 50,000 to 150,000 bars
     a build with the builders 4 times slow. Ways on, none tried: a build made to last again (half the builds) with
     its fault mended, made again once the drone has drifted off the point it was fitted to; a top level's first
-    build made cheaper (it's cut as finely far off as near); or its refresh only of what's near the drone, if it can
+    build made cheaper (whether it's cut finer far off than it need be: not looked at); or its refresh only of what's near the drone, if it can
     be told from a cut over a build (21 December, the same jump).
   - Tried and dropped, 22 December: a level's builds made to last a dive (cut for a drone 64, then 1024 times lower,
     over where the foot will be, and kept that much longer; `claude/project-thread-gfkxdy`, 95a0dd6 and 667cbe8,
