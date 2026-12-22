@@ -4,14 +4,29 @@ extends RefCounted
 ## moving): the first joypad there, where a radio or gamepad should be. xr.gd reads the Touch controllers by OpenXR.
 
 
-## The joypads connected, the first the one that flies
+## Godot's joypads as connected() last looked through them, in which frame, and those of them that can fly
+static var listed: Array[int] = []
+static var listed_on := -1
+static var flyers: Array[int] = []
+
+
+## The joypads connected, the first the one that flies (read-only). Asked some ten times a frame: looked through once a
+## frame, and again as soon as Godot lists others
 static func connected() -> Array[int]:
+	var now := Input.get_connected_joypads()
+	var frame := Engine.get_process_frames()
+	if frame == listed_on and now == listed:
+		return flyers
+	listed = now
+	listed_on = frame
 	var pads: Array[int] = []
-	for pad in Input.get_connected_joypads():
+	for pad in now:
 		var name := Input.get_joy_name(pad)
 		if not (name.length() == 25 and name.begins_with("Device 0x") and name.substr(9).is_valid_hex_number()):
 			pads.append(pad)
-	return pads
+	pads.make_read_only()
+	flyers = pads
+	return flyers
 
 
 ## A gamepad's two sticks as the HUD's gimbals show them ([right x, right y, left y, left x], each -1 to 1, right and up

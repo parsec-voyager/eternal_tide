@@ -16,6 +16,29 @@ pub(crate) fn linear_uniform(color: [f32; 4]) -> Variant {
     Vector4::new(color[0], color[1], color[2], color[3]).to_variant()
 }
 
+/// A material and its uniforms as they were last set through here: one set again to what it already is isn't sent.
+/// Godot doesn't look: every set goes to the renderer, which writes all the material's numbers out again before the next
+/// frame, and for a texture, the same one too, makes its bindings again.
+pub(crate) struct Uniforms {
+    pub material: Gd<ShaderMaterial>,
+    set: Vec<(&'static str, Variant)>,
+}
+
+impl Uniforms {
+    pub fn new(material: Gd<ShaderMaterial>) -> Uniforms {
+        Uniforms { material, set: Vec::new() }
+    }
+
+    pub fn set(&mut self, name: &'static str, value: Variant) {
+        match self.set.iter_mut().find(|(known, _)| *known == name) {
+            Some((_, was)) if *was == value => return,
+            Some((_, was)) => *was = value.clone(),
+            None => self.set.push((name, value.clone())),
+        }
+        self.material.set_shader_parameter(name, &value);
+    }
+}
+
 /// A floor level's shader code as its level is drawn: ordered by the stencil, not by depth. The levels are drawn
 /// finest first (render_priority, lib.rs's one ranking), each marking the pixels it covers, a coarser level drawn only
 /// where no finer one has, every one at the surface's own depth, so the frames' feet meet the floor where they stand.
