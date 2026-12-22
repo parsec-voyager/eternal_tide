@@ -126,9 +126,10 @@ Next:
     shown on the triangles monkey. Levels built at loops 8 to 30: the knot 4.5 to 1.1, the smooth monkey 7.8 to 2.9,
     the triangles monkey 8.4 to 5.3, the torus 1.0 either way. Frames drawn in a dive the same within the spread (by
     pair, +57, +72, +71 and -54 of some 1,600, each give or take 50 to 70).
-  - The smooth monkey's 3.3%: in the three frames around it, levels 0 to 3 went from builds 1 to 7 loops old to near
-    cuts, and those cuts changed again (which of the two jumped isn't told apart yet). The triangles monkey's two
-    largest here (8.8 and 4.1%): a build of level 1 or 0, 10 and 6 loops old, swapped for one a loop old.
+  - The smooth monkey's 3.3%: in the three frames around it, levels 0 to 3 went from builds of worlds 1 to 7 levels
+    up to near cuts, and those cuts changed again (which of the two jumped isn't told apart yet). The triangles monkey's
+    two largest here (8.8 and 4.1%): a build of level 1 or 0, of a world 10 and 6 levels up, swapped for one of a
+    world one up.
   - Left before main: the late builds (above), then the headset, and frame times on a cool Mac.
 - A patch on a face that touches the drone's only at a corner is taken for the surface unmeasured where the corner is
   irregular and the surface has an open edge (its frame there has no third order, so its bound is 0). Today another
@@ -137,27 +138,26 @@ Next:
   same patch, with a test (`patch_ground.rs`).
 - `PATCH_FLAT` looser (19 December, above) built fewer levels too and jumped as often: it let those corners in, which
   may be why.
-Late builds elsewhere: the Darb torus's floor, flat and smooth (`darb_torus_frames`, `darb_torus_smooth_frames`),
-with the builders slowed 4 times: no change over 2%, but small ones of 1.0 to 1.5% of the picture, deep down (loops
-35 to 174), often some 19 to 22 loops apart in a dive (the smooth one 17 in 8 dives, 20 December; 21 December's
-suite: 1.2 to 1.4% on the smooth one, 1.1 to 1.5% on the flat one, 0 of 8 dives each over 2%); a quiet Mac's most is
-0.4%. Which level (21 December, 93a6d42, 8 dives of the smooth one with `--pop-stats`: 13 changes of 1.2 to 1.4%):
-7 came in the frame a build of a world 19 to 22 levels up was let go (the stats' level list, `3+22`, `38+19`: the
-oldest-placed drawn), the other 6 with no level coming or going in the three frames before (3 of them at a loop).
-Such a build goes as its level leaves the wanted ones (dive 1's levels 3 and 4, with the coarse ones wanted from 5
-on). Next: what moves the wanted levels' coarse end two levels at once while they're still in the picture (the
-frames' giant levels' edge, `CellFloor::tick`'s `drawable`, is the first to look at), and what's drawn there after.
+The Darb torus's small ones, flat and smooth (`darb_torus_frames`, `darb_torus_smooth_frames`: 1.0 to 1.5% of the
+picture, deep down, none over 2%), were no late builds: on the smooth one no build was waiting or under way at any of
+the 13 looked at, and they come at the builders' own speed too. A built bar's color was written at its corners as
+bytes, cut to a 255th in linear light, so the floor's dark outline (0.0044, 0.0037, 0.013) lost its green there and
+nowhere else: the ground went from (11, 11, 28) to (10, 2, 27) and back as a wide outline came from a build or from the
+plain surface. Mended 22 December: a corner has its bar's code, and the shader looks its color up in the level's table,
+as the patches' does. By turns on the Mac, 4 dives each of the smooth one: 5 such changes in 3 of 4 before, none
+after. Held pictures of 11 other maps: no pixel over 10 of 255 apart. Left: the flat one's dives (thought the same, not
+looked at yet), and the headset's.
 Origin: the triangles monkey's jumps found by the repeated slow dives (`tools/floor_repeat.sh`), 14 December (the
-built floor had more); the smooth Darb torus's small pops found by the dives with the builders slowed
-(`--build-slow`), 19 December.
-Last checked: 2026-12-21, a253883: 8 slow dives a map (builds 4 times slow, 30 s): the triangles monkey 4 of 8 over 2%
+built floor had more); the Darb torus's small ones found by the dives with the builders slowed (`--build-slow`),
+19 December (the colors cut to bytes since the floors were first built).
+Last checked: 2026-12-22, f651bd5 and the colors' fix: 4 dives of the smooth Darb torus, none of its changes over 1%
+left. 2026-12-21, a253883: 8 slow dives a map (builds 4 times slow, 30 s): the triangles monkey 4 of 8 over 2%
 (5.9% the most), present; the smooth monkey, the knot and the strapwork torus 0 of 8 each. Before that, 6d8f79e:
 the suite's slow dives (builds 4 times slow, 8 a map): the triangles monkey 3 of 8
 over 2% (5.4, 4.9 and 3.9%; the builds drawn 1.32 loops old on average, each frame's oldest 4.59), present (6ac4d4d
 on a quiet Mac 1 of 21, c575d49 3 of 8); the smooth monkey 1 of 8 (4.9% at its 17th loop; 0 in 32 since 19 December
-before it), the knot and the strapwork torus 0 of 8; the Darb torus, flat and smooth, 0 of 8 over 2%, the small ones
-as above. Gone, taken out: `surface_level.gd` failing 1 run in 4 on the triangles
-monkey (9 of 9 PASS, the worst 11% off), the smooth monkey's band at a dive's start (0 in 32 dives since 19
+before it), the knot and the strapwork torus 0 of 8; the Darb torus, flat and smooth, 0 of 8 over 2%. Gone, taken
+out: `surface_level.gd` failing 1 run in 4 on the triangles monkey (9 of 9 PASS, the worst 11% off), the smooth monkey's band at a dive's start (0 in 32 dives since 19
 December), `darb_torus_frames`' pops on a loaded Mac (the battery's loop test: 0 in 1,660 frames), the Mac's
 twice-fastest dive's thin frames on the smooth Darb torus (0 of 839 and 5 of 900, a pass).
 

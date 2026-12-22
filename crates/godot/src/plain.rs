@@ -273,7 +273,11 @@ fn surface_about(map: &Map, chart: &Chart, world: &World, base: V3, reach: f64) 
                     }
                 })
                 .collect();
-            mesh.polygon_shaded(p.iter().map(|q| [q[0] as f32, q[1] as f32, q[2] as f32]), &turned, Color::WHITE);
+            mesh.polygon_shaded(
+                p.iter().map(|q| [q[0] as f32, q[1] as f32, q[2] as f32]),
+                &turned,
+                crate::patches::coded(0),
+            );
         }
         all.extend(cells);
     }

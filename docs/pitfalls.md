@@ -52,6 +52,10 @@ depth, then their children by name, for the map tick's callees. The headset's pr
   `source_color` (Color(0.5, 0.25, 0.05) drawn as 0.5, where the same as a vertex color or a `Vector4` is drawn as
   0.74, linear 0.5). The maps' colors are linear, so pass a map color to a `vec4` uniform as a `Vector4`
   (`util.rs`'s `linear_uniform()`).
+- A mesh's vertex colors are bytes, cut (not rounded) to a 255th, in linear light: a dark color loses a channel whole
+  (0.0037 is 0), and the same color passed as a uniform doesn't. Dark colors go in a table the shader looks up, by a
+  code at the corners (`patches.rs`'s `coded()`), or a surface changes shade where one meets the other (the smooth Darb
+  torus's ground, 22 December 2026).
 - Godot's Environment fog with aerial perspective on the Mobile renderer reads the radiance at about half its light
   (no IBL normalization in `fog_process`) and blurs it by distance over z_far. The maps' fog is our own
   (`fog.gdshaderinc`), the same formula in every material.
