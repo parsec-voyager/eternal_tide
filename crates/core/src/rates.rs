@@ -211,6 +211,7 @@ pub fn sticks_to_commands(sticks: &Sticks, settings: &StickSettings) -> Commands
         yaw_rate: rate(sticks.yaw, inv.yaw, dz.yaw, c.yaw, m.yaw, e.yaw),
         pitch_rate: rate(sticks.pitch, inv.pitch, dz.pitch, c.pitch, m.pitch, e.pitch),
         roll_rate: rate(sticks.roll, inv.roll, dz.roll, c.roll, m.roll, e.roll),
+        thrust_direction: None,
     }
 }
 

@@ -81,6 +81,7 @@ fn zero_dt_returns_the_input_state() {
             pitch_rate: rng.range(-10.0, 10.0),
             roll_rate: rng.range(-10.0, 10.0),
             yaw_rate: rng.range(-10.0, 10.0),
+            thrust_direction: None,
         };
         for params in [DroneParams::default(), params] {
             let next = step(&state, &commands, &params, 0.0);
@@ -226,13 +227,15 @@ fn rotating_the_whole_problem_rotates_the_result() {
             velocity: rotate(turn, state.velocity),
             orientation: quat_multiply(turn, state.orientation),
         };
-        // Commands are in the drone's local axes, so the same sticks fly the turned problem.
-        for _ in 0..60 {
+        // Commands are in the drone's local axes, so the same sticks (and a hand pointing the thrust, every other step)
+        // fly the turned problem.
+        for i in 0..60 {
             let commands = Commands {
                 thrust: rng.range(-30.0, 30.0),
                 pitch_rate: rng.range(-10.0, 10.0),
                 roll_rate: rng.range(-10.0, 10.0),
                 yaw_rate: rng.range(-10.0, 10.0),
+                thrust_direction: (i % 2 == 1).then(|| rng.vec3(1.0)),
             };
             state = step(&state, &commands, &params, DT);
             turned = step(&turned, &commands, &turned_params, DT);
@@ -242,6 +245,41 @@ fn rotating_the_whole_problem_rotates_the_result() {
             assert!(distance(v, turned.velocity) < 1e-9 * (1.0 + length(v)));
             assert!(quat_angle(quat_multiply(turn, state.orientation), turned.orientation) < 1e-9);
         }
+    }
+}
+
+#[test]
+fn a_pointed_thrust_pushes_its_way_and_turns_nothing() {
+    let mut rng = Rng(0x5eed_0006);
+    let params = DroneParams { auto_level_strength: 0.3, angle_limit: Some(1.0), ..DroneParams::default() };
+    let weightless = DroneParams { gravity: [0.0; 3], air_density: 0.0, ..DroneParams::default() };
+    for _ in 0..200 {
+        let state = DroneState { position: rng.vec3(10.0), velocity: rng.vec3(10.0), orientation: rng.quat() };
+        let commands = Commands {
+            thrust: rng.range(-30.0, 30.0),
+            pitch_rate: rng.range(-10.0, 10.0),
+            roll_rate: rng.range(-10.0, 10.0),
+            yaw_rate: rng.range(-10.0, 10.0),
+            thrust_direction: None,
+        };
+        let own = step(&state, &commands, &params, DT);
+        // Pointed along the drone's own up, by however long a way: the same flight, to the bit
+        for length in [1.0, 0.3, 700.0] {
+            let up = Commands { thrust_direction: Some([0.0, 0.0, length]), ..commands };
+            assert_eq!(step(&state, &up, &params, DT), own);
+        }
+        // Pointed anywhere, the drone turns as it would have; and it's pushed that way, by thrust over mass
+        let way = rng.vec3(5.0);
+        let pointed = Commands { thrust_direction: Some(way), ..commands };
+        assert_eq!(step(&state, &pointed, &params, DT).orientation, own.orientation);
+        let pushed = step(&DroneState { velocity: [0.0; 3], ..state }, &pointed, &weightless, DT).velocity;
+        let expected = rotate(state.orientation, way).map(|x| x / length(way) * commands.thrust / params.mass * DT);
+        assert!(distance(pushed, expected) < 1e-12, "{pushed:?} for {expected:?}");
+    }
+    assert!(Commands::default().validate().is_ok());
+    assert!(Commands { thrust_direction: Some([0.0, -2.0, 0.0]), ..Commands::default() }.validate().is_ok());
+    for nowhere in [[0.0; 3], [f64::NAN, 0.0, 1.0], [f64::INFINITY, 0.0, 1.0]] {
+        assert!(Commands { thrust_direction: Some(nowhere), ..Commands::default() }.validate().is_err());
     }
 }
 
