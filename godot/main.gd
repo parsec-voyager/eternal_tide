@@ -745,15 +745,17 @@ func show_fog() -> void:
 
 
 ## The view as the map's picture in the panel's Maps: drawn once without the panel, the HUD and the text
+## (not while the map's held over black as it loads, nor kept if another map was loaded before it was drawn)
 func take_thumbnail() -> void:
-	if taking or DisplayServer.get_name() == "headless":
+	if taking or load_hold >= 0.0 or DisplayServer.get_name() == "headless":
 		return
 	taking = true
+	var of := loads
 	if xr != null:
 		# The headset's frames go to its display, not to a texture to read: drawn offscreen from the drone's camera
 		var picture: Image = await xr.picture(THUMBNAIL_SIZE)
 		taking = false
-		if picture != null and not picture.is_empty():
+		if picture != null and not picture.is_empty() and of == loads:
 			ui.keep_thumbnail(picture)
 		return
 	var shown := [ui.panel.visible, hud.visible, readout.visible]
@@ -766,7 +768,7 @@ func take_thumbnail() -> void:
 	hud.visible = shown[1]
 	readout.visible = shown[2]
 	taking = false
-	if image != null and not image.is_empty():
+	if image != null and not image.is_empty() and of == loads:
 		ui.keep_thumbnail(image)
 
 
