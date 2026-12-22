@@ -1117,17 +1117,18 @@ bugs are done (the user, 22 December: the bugs first).
 ### [~] Solid fractals drawn a ray a pixel: the Menger sponge and the Mandelbulb (`march.rs`)
 
 A first trial, 22 December, written from the published math (docs/research.md): a map kind of its own, `.march.json`
-(`tools/march_map.py`), nothing else changed. Both fly with auto scale, stop at surface, clicks and the spectator view.
-The sponge is sharp at any depth (flown headless to 1e-47, drawn and checked at 1e-102, its numbers at 1e-250, at corners
-and edges too). The Mandelbulb is rich to some 6 to 12 decades down, then drawn out into smooth sheets, its own shape.
+(`tools/march_map.py`), nothing else changed. Both fly with auto scale, stop at surface, clicks and the spectator
+view. The sponge is sharp at any depth (flown headless to 1e-340, eight minutes at full throttle and never through a
+wall, drawn and checked at 1e-102, its numbers at 1e-250, at corners and edges too). The Mandelbulb is rich to some 6
+to 12 decades down, then drawn out into smooth sheets, its own shape.
 Last checked: 22 December.
 - The user's to say: the look of both (pictures in the pull request's thread), and whether to go on. If so, which next:
   a folded fractal with more to see than the sponge (the Mandelbox or a kaleidoscopic one) stays sharp at any depth.
 - Not measured yet: a frame's cost on the Mac and in the headset (`tests/march_time.gd`). By its steps, 12 to 39 a
   pixel, the sponge may do in the headset at half resolution and the bulb not.
 - To do if it goes on: a first pass at a few pixels a ray, the rest starting from it; the picture's edges smoothed (each
-  pixel is one ray, so they crawl); its depth written, for anything drawn among it; a cave of the bulb's too thin for a
-  drone told from a wall.
+  pixel is one ray, so they crawl); its depth written, for anything drawn among it; a gap of the bulb's too thin for
+  the drone told from a wall (five minutes into a dive, 1e-74, among sheets thinner than itself, it stood still).
 
 ### [ ] A hyperbolic map, as a separate place to fly: endless rooms in curved space
 
