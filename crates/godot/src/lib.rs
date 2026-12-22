@@ -74,6 +74,12 @@ unsafe impl ExtensionLibrary for EternalReturn {
         InitLevel::Core
     }
 
+    fn on_stage_deinit(stage: InitStage) {
+        if stage == InitStage::Scene {
+            let_go_shaders();
+        }
+    }
+
     fn on_stage_init(stage: InitStage) {
         if stage == InitStage::Core && std::env::var_os("SDL_JOYSTICK_MFI").is_none() {
             // SAFETY: Godot's main thread at its first stage: no thread reads the environment yet
@@ -405,9 +411,7 @@ impl INode3D for ErSurfaceMap {
         }
         // The map's axes are Blender's (z up): turned to Godot's (y up)
         self.base_mut().set_rotation_degrees(Vector3::new(-90.0, 0.0, 0.0));
-        let mut shader = Shader::new_gd();
-        shader.set_code(&stenciled(&material_code(&looked_floor(SHADER))));
-        self.shader = Some(shader);
+        self.shader = Some(kept_shader(&stenciled(&material_code(&looked_floor(SHADER)))));
         self.patches = patches::Patches::new(stenciled(&material_code(&looked_floor(patches::SHADER))));
         self.sub_patches = sub_patches::SubPatches::new(stenciled(&material_code(&looked_floor(sub_patches::SHADER))));
         // (the floor's own shaders compiled now, the ones its map draws with)
@@ -683,6 +687,29 @@ impl ErSurfaceMap {
     }
 }
 
+thread_local! {
+    /// The surface maps' shaders by their code (kept_shader())
+    static SHADERS: std::cell::RefCell<BTreeMap<String, Gd<Shader>>> = const { std::cell::RefCell::new(BTreeMap::new()) };
+}
+
+/// The shader of this code, made once a run and kept from map to map: made anew at each map's load, Godot compiled every
+/// one again in it, the same few codes on every surface map. Let go as Godot shuts down (let_go_shaders()).
+pub(crate) fn kept_shader(code: &str) -> Gd<Shader> {
+    SHADERS.with_borrow_mut(|kept| {
+        kept.entry(code.to_string())
+            .or_insert_with(|| {
+                let mut shader = Shader::new_gd();
+                shader.set_code(code);
+                shader
+            })
+            .clone()
+    })
+}
+
+fn let_go_shaders() {
+    SHADERS.with_borrow_mut(|kept| kept.clear());
+}
+
 /// A shader compiled now: set on a material, which is when Godot compiles it. One first set in the tick its level was
 /// first drawn held that frame: the supertiles' two, 65 to 77 ms of the headset's tick at the start of a flight's first
 /// dive (the Darb sphere, 18 December 2026; 17 ms on the Mac).
@@ -755,10 +782,8 @@ impl ErSurfaceMap {
         // levels, where none of them is, lit and in the fog. Drawn once, lit and in the fog under every bar: 0.6 ms
         // of the headset's GPU a frame at the user's Penrose monkey's slow moment, 12.3 ms against 11.7, 17 December
         // 2026; the pictures the same)
-        let mut depth = Shader::new_gd();
-        depth.set_code(PLAIN_DEPTH);
-        let mut after = Shader::new_gd();
-        after.set_code(&after_levels(&material_code(&looked_floor(SHADER))));
+        let depth = kept_shader(PLAIN_DEPTH);
+        let after = kept_shader(&after_levels(&material_code(&looked_floor(SHADER))));
         let mut colored = self.material(0.0, map.colors.floor);
         colored.set_shader(&after);
         // (after every floor level: theirs are 1 to 126, place()'s ranking. The two passes' depths the same to the bit,

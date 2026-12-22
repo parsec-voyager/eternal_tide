@@ -200,11 +200,7 @@ impl Patches {
     fn shader(&mut self, kind: usize) -> Gd<Shader> {
         let code = &self.shader_code;
         self.shaders[kind]
-            .get_or_insert_with(|| {
-                let mut shader = Shader::new_gd();
-                shader.set_code(&if kind == 1 { clipped(code) } else { code.clone() });
-                shader
-            })
+            .get_or_insert_with(|| crate::kept_shader(&if kind == 1 { clipped(code) } else { code.clone() }))
             .clone()
     }
 

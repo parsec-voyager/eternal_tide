@@ -262,9 +262,10 @@ on four threads; and the map before is let go on a thread too (0.16 s of a frame
 cloud). On the Mac, before and after: `load_map()` 1,150 to 1,199 ms to 60 to 89, the chart ready 0.51 to 0.63 s
 after it, then held 0.32 to 0.38 s; the longest frame of the load 81 to 173 ms to 15 to 40. The other maps there as
 they were (34 to 143 ms to 36 to 98).
-Left: `tests/xr_load.gd` in the headset (it fails now where `load_map()` stops the frames 600 ms or more). Then the
-other maps' 200 to 450 ms in the headset: in the cloud, drawing in software, nearly all of a flat map's load is
-Godot's shaders made anew each load: keep them between loads.
+Left: `tests/xr_load.gd` in the headset (it fails now where `load_map()` stops the frames 600 ms or more). The
+other maps' 200 to 450 ms there should be shorter too: the surface maps' shaders, made anew at every load, are kept
+from map to map since (`kept_shader()`; in the cloud, drawing in software, 88 to 163 ms to 14 to 47; the first load of
+a run still makes them). Not yet run on the Mac or in the headset.
 Origin: found by tests/xr_load.gd, 21 December.
 Last checked: 2026-12-22, ca949db: mended on the Mac (xr_load.gd passes; three whole-picture dives of the smooth Darb
 torus nothing new; the triangles monkey's floor dives 2 of 4 over 2%, 1 of 4 without it: too few to tell apart); the
