@@ -953,6 +953,8 @@ with both; the 73 s moment 54.9, 57.5, 71.2, 72.0 (a copy of the floor drawn who
   dives (16 heights a second, 298 and 430 loops down; 0.15, 25 loops). Against a level as the one object it was
   (`--floor-both`) a few pixels a view differ (2 on average and 12 of 195,000 at the most): a level's polygons overlap at a few places,
   the first drawn wins the pixel, and parts can't be drawn in the whole mesh's order. The test fails over 24.
+  The seams don't flicker: turned slowly in the stand-in headset (180 pictures of 0.02 to 0.4 degrees apart), as many
+  pixels blink with the floor in parts as with it whole, to 3 in 340,000.
 - What the first cut, into 54 directions, gained in the headset, held at 73 s, two rounds: main 14.4 ms of GPU time
   (55 frames a second), the frames' half alone 13.9 (56), with the floor's 13.45 (58 to 59); at 36 s nothing over the
   frames' half. The draw calls took most of it: with the counts of the same moment (cloud: 0.51 million triangles

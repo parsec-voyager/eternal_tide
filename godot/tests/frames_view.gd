@@ -25,7 +25,7 @@ extends Node
 ## remote headset), a real one's tracking may not to the pixel: --held-eyes takes them from two cameras of the test's own
 ## at the eyes' places as it began. --flight with --autopilot flies the headset's drone too, and fails if it's to dive
 ## and doesn't; without, whoever wears it does.
-## --steady: the view isn't turned about on top of the flight's own (what the choosing costs in a plain dive).
+## --views=<n>: only so many of the views, spread over them. --steady: the view isn't turned about on top of the flight's own (what the choosing costs in a plain dive).
 
 const Args := preload("res://args.gd")
 const EyePictures := preload("res://tests/eye_pictures.gd")
@@ -49,6 +49,8 @@ var eye_pictures: EyePictures
 ## eyes were when it began, and so held still however its tracking drifts. What's left out still goes by the headset's
 ## own eyes. Each camera, and where its eye was from the headset's origin
 var hold_eyes := false
+## --views=<n>: only so many of the views (a headset takes 2 s a view)
+var only := 0
 var held: Array[Camera3D] = []
 var held_at: Array[Transform3D] = []
 ## The most the headset's own eyes were off where they began at a picture: near distances, and degrees
@@ -73,6 +75,8 @@ func _ready() -> void:
 			flight = float(argument.trim_prefix("--flight="))
 		elif argument.begins_with("--autopilot"):
 			diving = true
+		elif argument.begins_with("--views="):
+			only = int(argument.trim_prefix("--views="))
 		elif argument == "--held-eyes":
 			hold_eyes = true
 		elif argument.begins_with("--size="):
@@ -250,9 +254,9 @@ func picture() -> Image:
 	if main.xr != null:
 		if held_at.is_empty():
 			hold()
-			# (a new viewport's first pictures: before its camera and its light are the world's)
-			for i in range(10):
-				await get_tree().process_frame
+			# (a new camera's first pictures are drawn by Godot's stand-in shaders till its own are compiled)
+			if hold_eyes:
+				await get_tree().create_timer(SETTLE).timeout
 		if eye_pictures == null and not hold_eyes:
 			eye_pictures = EyePictures.new()
 			eye_pictures.on(get_viewport())
@@ -354,6 +358,12 @@ func run() -> void:
 	from = camera.global_transform.origin
 	turning = true
 	var list := views()
+	if only > 0 and only < list.size():
+		# (spread over them all, the first kept: the way the drone faces)
+		var some: Array[Array] = []
+		for i in range(only):
+			some.append(list[i * list.size() / only])
+		list = some
 	# (each picture's hash, not the picture: a headset's two eyes at full size are 70 MB a view, 30 GB over the views,
 	# and Android stops the app long before; a view whose hashes differ is drawn again with the pieces left out, to
 	# count its pixels)
@@ -467,7 +477,7 @@ func run() -> void:
 	var details := [2.0, 0.5, 4.0, 1.0, 3.0]
 	for i in range(details.size()):
 		main.frames_whole = false
-		turn = list[40 * i + 7][0]
+		turn = list[(40 * i + 7) % list.size()][0]
 		moved = Vector3.ZERO
 		for k in range(3):
 			await get_tree().process_frame

@@ -1823,23 +1823,6 @@ fn face_size(map: &Arc<Map>, f: usize) -> f64 {
     map.asked(|| map.chart().edge_size(f)).unwrap_or_else(|_| map.chart.edge_size(f))
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_stopped_dive_holds_the_levels_built_ahead() {
-        // (the smooth Darb torus's fast dive, stopped up to 0.8 s between two of the plain surface's builds)
-        assert!(held(Some(0.0), -10.5));
-        assert!(held(Some(0.8), 0.0));
-        assert!(held(Some(EARLY_HORIZON), 0.0));
-        // Not once the dive has been over that long, nor a level that never was early, nor in a climb
-        assert!(!held(Some(EARLY_HORIZON + 0.1), 0.0));
-        assert!(!held(None, -10.5));
-        assert!(!held(Some(0.0), 0.3));
-    }
-}
-
 /// A host's eyes as the looks take them (Frames::look(), floor_view.rs): each one's place, axes and the tangents of
 /// its view's half angles; none if any isn't a perspective, or the lists don't match (everything is drawn then)
 pub(crate) type Eye = ([f64; 3], [[f64; 3]; 3], [f64; 2]);
@@ -1862,4 +1845,21 @@ pub(crate) fn given(eyes: &Array<Transform3D>, lenses: &Array<Projection>) -> Ve
         })
         .collect();
     list.filter(|_| eyes.len() == lenses.len()).unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_stopped_dive_holds_the_levels_built_ahead() {
+        // (the smooth Darb torus's fast dive, stopped up to 0.8 s between two of the plain surface's builds)
+        assert!(held(Some(0.0), -10.5));
+        assert!(held(Some(0.8), 0.0));
+        assert!(held(Some(EARLY_HORIZON), 0.0));
+        // Not once the dive has been over that long, nor a level that never was early, nor in a climb
+        assert!(!held(Some(EARLY_HORIZON + 0.1), 0.0));
+        assert!(!held(None, -10.5));
+        assert!(!held(Some(0.0), 0.3));
+    }
 }
