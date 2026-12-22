@@ -682,9 +682,9 @@ Left:
   and the Penrose plane the same, the 30 s dives as deep and nothing behind after the start either way; but the
   smooth Darb torus's longest frame after the first 4 s was 30 to 50 ms against 22 to 24 (three cores, nothing
   drawn), one second of 78 at 64 frames: the headset's frame times to say, by the switch, before `BUILDERS` is 2.
-  Also left: the plain surface's builds at depth, which pace the dive; a frames build places 22 corners for each it keeps (6,000 for 265); and the count
-  itself, which takes a level built anywhere as standing (the finest built but out of the drone's reach 11.7 to
-  12.8 s of 26.4 in that dive, by a first measure checked once).
+  Also left: the plain surface's builds at depth, which pace the dive; a frames build places 22 corners for each
+  it keeps (6,000 for 265); and the count itself, which takes a level built anywhere as standing (the finest built
+  but out of the drone's reach 11.7 to 12.8 s of 26.4 in that dive, by a first measure checked once).
 - The add-on's the same way (its early levels the soonest between: add-on 939f1b3); its dive on the Darb torus with
   frames at 36 heights a second the same as before (it never outruns the range there).
 Origin: found by the headset's fast dives, 10 December.
