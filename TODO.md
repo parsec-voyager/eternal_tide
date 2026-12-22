@@ -767,18 +767,26 @@ too); left as above (the add-on's Earth flown with streamed tiles).
 ### [ ] The code reviews of 17 and 18 December: their findings (read-only reviewers; each to check before fixing)
 
 Reviewed through 885a59a (22 December). The next review comes due after 100 code commits since then, once these
-findings are worked: the files changed since, one reviewer. (Pull requests 5 and 6 weren't merged then: theirs to review
-once they are.)
+findings are worked: the files changed since, one reviewer. (Pull request 5, merged after it, was read too, on 22
+December, its one finding first below; pull request 6 is to review once it merges.)
 
 The fourth round, 22 December (Claude, read-only, in the cloud: the files changed from 52a26f8 to 885a59a, 113 code
 commits). Each was seen to happen in a small test or run unless it says otherwise; none tried on the Mac or in the
 headset. How to see each again, and what was looked into and dropped: the project's files, `code-review-22-dec/`.
+- Zoom held toward a surface with no flight at all, then let go nearer it than a quarter of the drone's lengths at the
+  start, shrinks the drone in that one step: `zoom_reference()` (`crates/core/src/features.rs:1105`) never leaves the
+  reference under LEAST_ZOOMED of the zoom's own, so auto scale reads the rest as flight. In the game from its start (10
+  lengths), some 1.5 to 1.8 s of zoom in to under 1 length: x0.356 on the smooth triangles monkey, x0.343 on the
+  Sierpinski cube sphere, where it was x0.995 and x1.000 before; on the core's test ball x0.36 at 0.9 lengths and x0.04
+  at 0.1. The add-on's pull request 2 has the same limit (`flight.py`, LEAST_ZOOMED), not tried. Holding it no higher
+  than the distance itself would keep the limit for a drone flown off the surface meanwhile. Origin: regression from
+  f4cb71c (22 December).
 - A builder giving ahead lets go of the smooth chart's supplier between splits, but takes it again at once, so a waiting
   thread doesn't get in (`crates/godot/src/map.rs:633`, `asked_by()`). On the smooth Darb torus's deep build a second
   thread waited 30 to 32 ms, as long as with the whole give ahead held (25 to 31); with a pause of 50 us between splits,
-  about 1 ms at most (the first second left out: the float trees, given whole). Seldom felt: eight dives of 24 to 26 s on three smooth maps, half with the pause, had one wait over
-  2 ms at most each, with or without it. A rare hitch in a soak is where to look. Linux's lock, which is the headset's
-  kind too; the Mac's is another. Origin: 749226d.
+  about 1 ms at most (the first second left out: the float trees, given whole). Seldom felt: eight dives of 24 to 26 s
+  on three smooth maps, half with the pause, had one wait over 2 ms at most each, with or without it. A rare hitch in a
+  soak is where to look. Linux's lock, which is the headset's kind too; the Mac's is another. Origin: 749226d.
 - A map picked in the panel while the flight is paused stays black till Pause is let go (`godot/main.gd:883`: the hold
   is counted in a `_process()` that's paused too). The map didn't tick there before either, but its sky showed. Origin:
   6a7628b.
