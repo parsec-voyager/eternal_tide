@@ -127,7 +127,7 @@ pub(super) fn planet_tiles(
     h: f64,
     pixel_size: [f64; 2],
     bias: f64,
-) -> Vec<Key> {
+) -> Arc<[Key]> {
     let rays: Vec<[[f64; 3]; 3]> = eyes.iter().map(|eye| eye.rays).collect();
     if let Some(view) = planet.view.as_ref() {
         let largest = rays.iter().flatten().flatten().fold(0.0f64, |m, x| m.max(x.abs()));
@@ -154,6 +154,7 @@ pub(super) fn planet_tiles(
     }
     // (every eye's coarse levels first: the sort keeps each level's order)
     tiles.sort_by_key(|key| key.0);
+    let tiles: Arc<[Key]> = tiles.into();
     planet.view = Some(planet::View { text: text.clone(), camera, rays, pixel_size, bias, tiles: tiles.clone() });
     tiles
 }

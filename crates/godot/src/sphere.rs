@@ -875,7 +875,7 @@ impl ErSphere {
                     (true, Some(eyes)) => {
                         planet_tiles(planet, world, &self.text, eyes, at, h, frame.pixel_size, self.planet_bias)
                     }
-                    _ => Vec::new(),
+                    _ => Arc::default(),
                 };
                 planet.update(&needed);
                 // (what the tests draw the same view with in the add-on from: the world, the camera, the eye's rays)
