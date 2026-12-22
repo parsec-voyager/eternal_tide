@@ -722,6 +722,32 @@ Left:
   laid about once in a fast dive, so keeping corners from one build to the next would save little: what's left is a
   second frames builder (two levels at once; the headset's cores shared with the plain surfaces' two) or many small
   cuts, either to be measured in the headset.
+- 22 December, the game flown without a screen on a Linux machine held to three cores, at the headset's ceilings
+  (its 32 heights a second dive there: 1.7 to 2.8 s behind, 263 to 278 loops down at 10 s and 406 to 423 at 30, as
+  the headset's): the frames' builder is busy 24 to 35% there, not short of time. The lag is two things. The first
+  3.5 s after the map appears, 1.0 to 2.0 s: the whole first level 0.66 to 0.69 s (14,680 corners placed on a chart
+  nothing has visited), the next 0.12 to 0.40 s, one after another on the one builder, the early levels 5 to 7 built
+  before levels 2 and 3 were. And 21 to 29 lapses of 3 to 58 ms through the rest, 0.5 to 0.85 s: the dive waits on
+  the plain surface's builds (27 to 39 ms each at 50 loops, 685 to 780 ms at 400: exact corners from the map's top,
+  `World::offset_at()`; 25 to 28 of them every 50 loops, their two builders 1.6 to 1.7 of the three cores), the
+  drone stopped between two of them, and a stopped drone had no early levels: those built ahead were let go at each
+  stop and wanted at the next step down. Now kept (`held()`: 4 s past a level's last tick among the early ones,
+  unless the drone climbs). Dives by turns there, behind after the first 4 s: the smooth Darb torus 0.7 to 1.0 s
+  before and 0.00 after (3 dives each; under `--build-slow=4`, 4.0 and 4.5 s before, 0.8 and 0.8 after), the
+  Penrose monkey 1.8 and 0.1, the knot 1.0 and 0.0; the Darb torus's frames and the Penrose plane 0.0 to 0.1
+  either way, the smooth Darb torus's slow dive 0.00 either way; the process's memory the same (within 40 MB of 1
+  GB, run to run). Not yet flown on the Mac or in the headset. Left: the start, tried two ways there. The levels
+  with nothing built before any built again (the second level was built again, 0.32 s, before the third and fourth
+  were built at all): no gain, 1.1 s behind in a 6 s dive either way (7 dives each), not in. A second frames
+  builder (`--builders=2`): the smooth Darb torus's 6 s dive 0.6 to 1.2 s behind, 1.0 on average, against 0.9 to
+  2.0 and 1.5 (10 dives each), the Penrose monkey 0.2 to 0.3 against 0.2 to 0.4, the knot, the Darb torus's frames
+  and the Penrose plane the same, the 30 s dives as deep and nothing behind after the start either way; but the
+  smooth Darb torus's longest frame after the first 4 s was 30 to 50 ms (3 dives) against 22 to 37 (6; three cores,
+  nothing drawn), one second of 78 at 64 frames: the headset's frame times to say, by the switch, before `BUILDERS`
+  is 2.
+  Also left: the plain surface's builds at depth, which pace the dive; a frames build places 22 corners for each
+  it keeps (6,000 for 265); and the count itself, which takes a level built anywhere as standing (the finest built
+  but out of the drone's reach 11.7 to 12.8 s of 26.4 in that dive, by a first measure checked once).
 - The add-on's the same way (its early levels the soonest between: add-on 939f1b3); its dive on the Darb torus with
   frames at 36 heights a second the same as before (it never outruns the range there).
 Origin: found by the headset's fast dives, 10 December.
