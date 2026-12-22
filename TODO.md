@@ -167,8 +167,17 @@ Next:
     same (scratch) the oldest drawn were as old, in 2 dives and at 4 held moments. So they're asked and wait for the
     builders, as "what the stats say" above had it. (A build made to last cures the wait and not the jump: made at
     the top it's drawn at loop 10 with bars missing near the drone, its pieces fitted to where the drone was headed
-    then.) Next: each build of levels 0 to 6 through a dive's first 13 loops, when asked, begun and landed, to see
-    what the builders are at while those wait.
+    then.)
+  - What the builders are at meanwhile (the stats' queue every 18th frame, 2 dives): from half a second in, all four
+    at work and 2 to 5 builds waiting, without a break to loop 15. Levels 0 to 2 are built first, in the dive's first
+    half second; levels 3 to 7 come in one by one at loops 4 to 8, each a first build, which goes ahead of any
+    refresh (a missing level is worth a thousand refreshes: rightly, held still a level's first arrival is 4 to 22%
+    of the picture); so levels 0 to 2 are drawn from their first builds till loops 8 to 9, 10 loops old, level 1 once
+    till loop 15, 16 loops old. It's the builders' throughput in a dive's first two seconds, 50,000 to 150,000 bars
+    a build with the builders 4 times slow. Ways on, none tried: a build made to last again (half the builds) with
+    its fault mended, made again once the drone has drifted off the point it was fitted to; a top level's first
+    build made cheaper (it's cut as finely far off as near); or its refresh only of what's near the drone, if it can
+    be told from a cut over a build (21 December, the same jump).
   - Tried and dropped, 22 December: a level's builds made to last a dive (cut for a drone 64, then 1024 times lower,
     over where the foot will be, and kept that much longer; `claude/project-thread-gfkxdy`, 95a0dd6 and 667cbe8,
     reverted there). The first held only coarse builds, and a dive's first 20 loops are plain ones: the Mac's dives by
