@@ -254,6 +254,10 @@ func _ready() -> void:
 	environment.background_color = SKY
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.ambient_light_color = Color(0.5, 0.5, 0.55)
+	var held := Held.new()
+	held.process_mode = Node.PROCESS_MODE_ALWAYS
+	held.process_priority = process_priority
+	add_child(held)
 	world_environment = WorldEnvironment.new()
 	world_environment.environment = environment
 	add_child(world_environment)
@@ -446,6 +450,9 @@ func load_map(path: String) -> void:
 		add_child(map)
 		# (and one held before it let go, if this one isn't held)
 		hold_load(map.has_method("first_surface_in"))
+	# (picked while the flight's paused, it's still made ready and drawn: it ticks through a pause till it's flown,
+	# _process())
+	map.process_mode = Node.PROCESS_MODE_ALWAYS
 	# The scene's sky as Blender's Solid mode draws it (sky.gdshader), else its background or a plain one
 	var sky: Dictionary = map.sky() if map.has_method("sky") else {}
 	if earth_sky != null:
@@ -878,8 +885,9 @@ func own_line() -> String:
 	return JSON.stringify(own)
 
 
-func _process(delta: float) -> void:
-	# (Loading a big scene's glTF lets frames go by before _ready has made the map and the text)
+## The new map's hold counted, and let go once its first picture is whole; in the flight's pause too (Held, below), where
+## the map picked is shown as its flight will start, since nothing else places it then
+func held_frame(delta: float) -> void:
 	if map == null or hud == null:
 		return
 	if load_hold >= 0.0 and not map.loading():
@@ -888,6 +896,46 @@ func _process(delta: float) -> void:
 		if whole or load_hold >= LOAD_HOLD_MOST:
 			print("load held %.2f s (%s)" % [load_hold, "its first surface in" if whole else "at the most"])
 			hold_load(false)
+	if get_tree().paused and load_hold < 0.0 and map.process_mode == Node.PROCESS_MODE_ALWAYS:
+		camera.stand()
+		show_view()
+		show_readout()
+
+
+## The view placed on the map: its scale, clip planes, lens and fog, what its materials are lit by, whose tiles it's of
+func show_view() -> void:
+	# The view's clip planes and lens, and the fog's distance, as the frame's flight and the map's tick left the drone
+	# (this runs after both: process_priority): a surface map's loop or recenter rescales the world in its tick, and set
+	# before it, both were a loop's factor off for that frame
+	if xr == null:
+		scale_view()
+	camera.view(render_scale)
+	# The camera the materials' MatCap is looked up from (look.gdshaderinc): the one the picture is drawn from, in the
+	# headset the drone's (the light turns with the drone, as in Blender, never with the head)
+	var looking: Camera3D = camera if xr != null else get_viewport().get_camera_3d()
+	if looking != null:
+		RenderingServer.global_shader_parameter_set("er_look_view", looking.global_transform.basis.orthonormalized().inverse())
+	# A map of Google's tiles says whose they are, always (their terms), text shown or not
+	var credit: String = map.attribution() if map.has_method("attribution") else ""
+	if credit != attribution.text:
+		attribution.text = credit
+		# (its height fitted to its lines anew: a control grows to fit what it holds and never shrinks back)
+		attribution.offset_top = attribution.offset_bottom
+	if sky_material != null:
+		# (set only when it changes: a sky material's change has its radiance map made again)
+		var angle: float = map.pixel_angle() if map.has_method("pixel_angle") else 0.001
+		if not is_equal_approx(angle, sky_pixel_angle):
+			sky_pixel_angle = angle
+			sky_material.set_shader_parameter("pixel_angle", angle)
+
+
+func _process(delta: float) -> void:
+	# (Loading a big scene's glTF lets frames go by before _ready has made the map and the text)
+	if map == null or hud == null:
+		return
+	# (a map just loaded has gone on in a pause till here: load_map())
+	if load_hold < 0.0 and map.process_mode != Node.PROCESS_MODE_INHERIT:
+		map.process_mode = Node.PROCESS_MODE_INHERIT
 	if flight_wanted and map.has_method("flight_state"):
 		# (nothing logged till the pilot touches a control, fly.gd's handled; a test's --flight-log logs from the start)
 		if flight_log == null and (camera.handled or Args.user().has("--flight-log")):
@@ -923,29 +971,12 @@ func _process(delta: float) -> void:
 		pictured = true
 		if not ui.is_open and DisplayServer.get_name() != "headless" and not ui.has_thumbnail():
 			take_thumbnail()
-	# The view's clip planes and lens, and the fog's distance, as the frame's flight and the map's tick left the drone
-	# (this runs after both: process_priority): a surface map's loop or recenter rescales the world in its tick, and set
-	# before it, both were a loop's factor off for that frame
-	if xr == null:
-		scale_view()
-	camera.view(render_scale)
-	# The camera the materials' MatCap is looked up from (look.gdshaderinc): the one the picture is drawn from, in the
-	# headset the drone's (the light turns with the drone, as in Blender, never with the head)
-	var looking: Camera3D = camera if xr != null else get_viewport().get_camera_3d()
-	if looking != null:
-		RenderingServer.global_shader_parameter_set("er_look_view", looking.global_transform.basis.orthonormalized().inverse())
-	# A map of Google's tiles says whose they are, always (their terms), text shown or not
-	var credit: String = map.attribution() if map.has_method("attribution") else ""
-	if credit != attribution.text:
-		attribution.text = credit
-		# (its height fitted to its lines anew: a control grows to fit what it holds and never shrinks back)
-		attribution.offset_top = attribution.offset_bottom
-	if sky_material != null:
-		# (set only when it changes: a sky material's change has its radiance map made again)
-		var angle: float = map.pixel_angle() if map.has_method("pixel_angle") else 0.001
-		if not is_equal_approx(angle, sky_pixel_angle):
-			sky_pixel_angle = angle
-			sky_material.set_shader_parameter("pixel_angle", angle)
+	show_view()
+	show_readout()
+
+
+## The text lines: the map's name, the controller and what the map says of itself
+func show_readout() -> void:
 	if not text_shown:
 		return
 	var pads := Pads.connected()
@@ -958,3 +989,9 @@ func _process(delta: float) -> void:
 		for stick in ["throttle", "yaw", "pitch", "roll"]:
 			line += "\n%s on axis %d" % [stick, map.stick_axis(stick)] if stick == "throttle" else ", %s on %d" % [stick, map.stick_axis(stick)]
 	readout.text = "%s   (N: next map, F1: hide these lines)\n%s\n%s" % [ui.name_of(map_path), line, map.stats()]
+
+
+## What goes on for a map just loaded while the flight's paused (held_frame()), after the map's tick as main's own frame is
+class Held extends Node:
+	func _process(delta: float) -> void:
+		get_parent().held_frame(delta)

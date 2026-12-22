@@ -60,6 +60,7 @@ ui_controller         | mac   | 90  | --map=res://maps/torus_strapwork.json
 ui_fits               | mac   | 120 | --map=res://maps/torus_strapwork.json
 ui_keys               | mac   | 90  |
 thumbnail             | mac   | 120 | --map=res://maps/darb_torus_smooth_frames.json --window --build-slow=4
+paused_load           | mac   | 120 | --map=res://maps/torus_strapwork.json --window
 ui_maps               | mac   | 180 |
 ui_number_pad         | mac   | 90  | @res=1280x720 --window --map=res://maps/torus_strapwork.json --number-pad
 ui_sliders            | mac   | 90  | --map=res://maps/knot_smooth.json
