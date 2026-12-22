@@ -215,9 +215,21 @@ Next:
     - Not done: the Mac (its dives by turns, the triangles and frame times there, `built.rs`'s recorded builds); a
       substitution map's builds, as they were.
   - A third kind of jump, found by the same holds: the map's own surface under the bars made again (the stats'
-    "surfaces swapped", whole). Once in each held moment, 1 to 3.8% of the picture in that frame, the far side
-    going darker, with or without the candidate. Not looked into; whether a dive's pops have it isn't known (a
-    dive's first 10 loops swap the whole surface twice).
+    "surfaces swapped", whole). Once in each held moment, 1 to 4% of the picture in that frame, the far side going
+    darker, with or without the candidate. Its cause, 22 December (main, pull request 33 and the candidate together,
+    builders 4 times slow; a scratch log and cap in `plain.rs`'s `place()`): the whole surface is pushed behind the
+    levels by 2% of its distance, or by `PLAIN_FLOATS` times its reach over the drone's height if that's more, for
+    what its floats may be off by once it's some loops old. That share doubles with every loop the drone comes
+    down. The dive's whole surface lands 8 loops old (pushed 100% of its distance further back), is 10 to 11 loops
+    old when the next lands (550%), and at loop 10 was at 420 to 750%. Pushed that far it hides nothing behind it:
+    bars of the body's far side, past its edge and its folds, show through it (5.5% of the picture at loop 10, 1.6%
+    at loop 8, against the same moment with the push held at 2.5%), and a fresh surface hides them again in a
+    frame. With the push held at 2.5% that frame changes 0.4 to 0.6% where it changed 2.1 and 4.1%, and the settled
+    pictures are the same (0.3 to 0.5% apart). Not mended yet. What the floats are off by is a length (two float
+    steps at the reach), the same near and far; as a share of the distance it's that length over each point's own
+    distance, not over the drone's height for every point: a push by that length would leave the far side at its
+    2%. Its other reason, a surface some levels old standing in front of every level under the drone (11 December),
+    is to be flown again with whatever replaces it.
   - Tried and dropped, 22 December: a level's builds made to last a dive (cut for a drone 64, then 1024 times lower,
     over where the foot will be, and kept that much longer; `claude/project-thread-gfkxdy`, 95a0dd6 and 667cbe8,
     reverted there). The first held only coarse builds, and a dive's first 20 loops are plain ones: the Mac's dives by
