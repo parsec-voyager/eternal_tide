@@ -264,6 +264,8 @@ pub struct ErSurfaceMap {
     /// Let go by Auto Deselect, the scene's default config applied (a flight state's "released": a follower's too)
     released: bool,
     below: Option<Below>,
+    /// Where the first point below in a world just entered is walked to from, if not from its anchor (Below::corner_in())
+    corner: Option<(usize, IBig, IBig)>,
     /// Whether the camera was under the surface at the last point below found (the frames are drawn by it: set_under())
     under: bool,
     height: f64,
@@ -357,6 +359,7 @@ impl INode3D for ErSurfaceMap {
             selected: true,
             released: false,
             below: None,
+            corner: None,
             under: false,
             height: 1.0,
             ready: BTreeMap::new(),
@@ -838,7 +841,8 @@ impl ErSurfaceMap {
         let camera = shown.position;
         let Some(world) = self.world.clone() else { return };
         let text = self.text.clone();
-        let start = self.below.as_ref().map(|b| (b.face, b.base.0.clone(), b.base.1.clone()));
+        let corner = self.corner.take();
+        let start = self.below.as_ref().map(|b| (b.face, b.base.0.clone(), b.base.1.clone())).or(corner);
         let part = std::time::Instant::now();
         let found = match map.asked(|| below(&map.mesh, &chart, &map.search, &world, camera, start.clone())) {
             Ok(found) => found,
@@ -1822,6 +1826,10 @@ impl ErSurfaceMap {
         } else {
             self.loops += 1;
         }
+        self.corner = match (&self.below, &self.world) {
+            (Some(found), Some(was)) if carry_drone => found.corner_in(chart, was, &new),
+            _ => None,
+        };
         (self.world, self.text, self.levels, self.below) = (Some(Arc::new(new)), text, levels, None);
         Ok(placing)
     }
