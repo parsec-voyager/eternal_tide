@@ -95,6 +95,7 @@ use crate::frames::{self, Frames, FramesMap, Lattice, SphereKept};
 use crate::low_pass::{self, AutoResolution};
 use crate::map::{Live, Selection, Sky, configs, field, floats, ray_meets};
 use crate::planet::{self, Planet};
+use crate::util::Uniforms;
 use eternal_return_core::features::{Surroundings, Target};
 use eternal_return_engine::chart::V3;
 use eternal_return_engine::motion::Motion;
@@ -260,7 +261,7 @@ pub struct ErSphere {
     sky: Option<Sky>,
     sun: V3,
     quad: Option<Gd<MeshInstance3D>>,
-    material: Option<Gd<ShaderMaterial>>,
+    material: Option<Uniforms>,
     drawn: Option<Drawn>,
     /// The tile pass, and whether it's on (the map's "tile_pass", the run's --tile-pass=0 or 1, a test's
     /// set_tile_pass())
@@ -523,7 +524,7 @@ impl ErSphere {
         if let Some(picture) = low.get_texture() {
             material.set_shader_parameter("er_low", &picture.to_variant());
         }
-        self.low = Some(PassViewport { viewport: low, material: low_material, drawn: None });
+        self.low = Some(PassViewport { viewport: low, material: Uniforms::new(low_material), drawn: None });
         self.low_camera = Some(eye);
         // The tile pass: a canvas item far bigger than its picture can be, so it covers all of it at any size from
         // the frame the picture is resized on (a Control's own resize would only be drawn a frame later)
@@ -549,7 +550,7 @@ impl ErSphere {
         if let Some(picture) = viewport.get_texture() {
             material.set_shader_parameter("tileMask", &picture.to_variant());
         }
-        self.tiles = Some(PassViewport { viewport, material: tile_material, drawn: None });
+        self.tiles = Some(PassViewport { viewport, material: Uniforms::new(tile_material), drawn: None });
         // The planet, if the map names one (a map whose planet can't be read is flown without it, as the add-on's)
         self.planet_handoff = data
             .get("planet_handoff")
@@ -567,7 +568,7 @@ impl ErSphere {
             match Planet::open(&folder) {
                 Ok(planet) => {
                     // (the main pass's and the lower resolution pass's: the tile pass paints nothing)
-                    let low = self.low.as_ref().map(|low| low.material.clone());
+                    let low = self.low.as_ref().map(|low| low.material.material.clone());
                     for mut pass in std::iter::once(material.clone()).chain(low) {
                         pass.set_shader_parameter("planetAtlas", &planet.atlas.to_variant());
                         pass.set_shader_parameter("planetPages", &planet.pages.to_variant());
@@ -622,7 +623,8 @@ impl ErSphere {
             if self.frames.is_some() { "frames" } else { "no frames" }
         );
         self.text = world.text().into();
-        (self.world, self.motif, self.quad, self.material) = (Some(world), motif, Some(quad), Some(material));
+        (self.world, self.motif, self.quad) = (Some(world), motif, Some(quad));
+        self.material = Some(Uniforms::new(material));
         Ok(())
     }
 
@@ -910,10 +912,10 @@ impl ErSphere {
             (row.z, row.w) = (0.0, 0.0);
         }
         let main_rows = PackedVector4Array::from(main_rows.as_slice()).to_variant();
-        material.set_shader_parameter("er_sphere_rows", &main_rows);
-        material.set_shader_parameter("er_level_rows", &drawn.levels.to_variant());
-        material.set_shader_parameter("uFold", &fold.to_variant());
-        material.set_shader_parameter("uMapFromWorld", &map_from_world.to_variant());
+        material.set("er_sphere_rows", main_rows.clone());
+        material.set("er_level_rows", drawn.levels.to_variant());
+        material.set("uFold", fold.to_variant());
+        material.set("uMapFromWorld", map_from_world.to_variant());
         // The lower resolution pass, if it's on: its camera where the view's is (a test's off it), through its lens,
         // put straight to the rendering server (the node's own transform would only reach it a frame late from here),
         // the same rows as the main pass's (no tile pass), and the main pass told where that camera sees each point and
@@ -935,13 +937,13 @@ impl ErSphere {
                 RenderingServer::singleton().camera_set_transform(eye.get_camera_rid(), from);
                 let turn = Transform3D::new(from.basis, Vector3::ZERO).affine_inverse();
                 let low_from_eye = eye.get_camera_projection() * Projection::from(turn);
-                material.set_shader_parameter("er_low_from_eye", &low_from_eye.to_variant());
-                material.set_shader_parameter("er_low_eye", &from.origin.to_variant());
+                material.set("er_low_from_eye", low_from_eye.to_variant());
+                material.set("er_low_eye", from.origin.to_variant());
                 // The pass's rows: the main pass's (no tile pass) but for uCamera, the pass's camera's place (a test's
                 // aside of the view's: the plan made for the view's is good for so near it)
                 let aside = map_axes(to_map.basis * (from.origin - camera.get_global_position()));
                 let low_rows = if aside == [0.0; 3] {
-                    main_rows.clone()
+                    main_rows
                 } else {
                     let frame = Frame { camera: [0, 1, 2].map(|i| at[i] + aside[i]), ..frame };
                     let rows: Vec<Vector4> = with_planet(
@@ -952,27 +954,27 @@ impl ErSphere {
                 let pass = &mut low.material;
                 // (the view's pixel over the pass's, both in the middle of the view)
                 let fine = pixel_angle * view.size.y as f64 / (2.0 * view.up);
-                pass.set_shader_parameter("er_low_fine", &(fine as f32).to_variant());
-                pass.set_shader_parameter("er_sphere_rows", &low_rows);
-                pass.set_shader_parameter("er_level_rows", &drawn.levels.to_variant());
-                pass.set_shader_parameter("uFold", &fold.to_variant());
-                pass.set_shader_parameter("uMapFromWorld", &map_from_world.to_variant());
+                pass.set("er_low_fine", (fine as f32).to_variant());
+                pass.set("er_sphere_rows", low_rows);
+                pass.set("er_level_rows", drawn.levels.to_variant());
+                pass.set("uFold", fold.to_variant());
+                pass.set("uMapFromWorld", map_from_world.to_variant());
             }
             (Some(low), ..) => low.stop(),
             _ => {}
         }
         if low_read != self.low_read {
-            material.set_shader_parameter("er_low_mode", &(low_read as i32).to_variant());
+            material.set("er_low_mode", (low_read as i32).to_variant());
             self.low_read = low_read;
         }
         if let (Some(pass), Some(tile_rows)) = (self.tiles.as_mut().filter(|pass| pass.drawn.is_some()), tile_rows) {
             let tile_rows = tile_rows.to_variant();
-            material.set_shader_parameter("er_tile_rows", &tile_rows);
+            material.set("er_tile_rows", tile_rows.clone());
             let tiles = &mut pass.material;
-            tiles.set_shader_parameter("er_sphere_rows", &PackedVector4Array::from(rows.as_slice()).to_variant());
-            tiles.set_shader_parameter("er_level_rows", &drawn.levels.to_variant());
-            tiles.set_shader_parameter("uFold", &fold.to_variant());
-            tiles.set_shader_parameter("er_tile_rows", &tile_rows);
+            tiles.set("er_sphere_rows", PackedVector4Array::from(rows.as_slice()).to_variant());
+            tiles.set("er_level_rows", drawn.levels.to_variant());
+            tiles.set("uFold", fold.to_variant());
+            tiles.set("er_tile_rows", tile_rows);
         }
         quad.set_visible(true);
     }
