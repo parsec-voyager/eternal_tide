@@ -448,3 +448,36 @@ fn a_flight_of_loops_and_recenters_is_the_python_s() {
         );
     }
 }
+
+/// Settings no lattice can be made of are refused with why, not cut to something else or left to divide by 0
+#[test]
+fn wrong_settings_are_refused() {
+    let good = serde_json::json!({
+        "factor": 2, "step": 1024.0, "axes": [0, 1, 2], "random": {"from": 7, "to": 47},
+        "fractal": {"cell": 1.0, "kept": [[0, 0, 0], [1, 1, 0]], "open": [12.0, 16.0], "window": 40000.0,
+            "finest": 1e-5, "margin": 6.0, "palette": [[1, 0, 0], [0, 1, 0]],
+            "closed": [{"kind": "box", "size": 1.0}], "middle": []}
+    });
+    Fractal::from_settings(&good).expect("the settings before anything's wrong with them");
+    for (place, value, told) in [
+        ("/factor", serde_json::json!(2.5), "factor"),
+        ("/factor", serde_json::json!(3_000_000), "factor"),
+        ("/factor", serde_json::json!(1), "factor"),
+        ("/step", serde_json::json!(0.0), "step"),
+        ("/random/from", serde_json::json!(7.5), "from"),
+        ("/fractal/cell", serde_json::json!(0.0), "cell"),
+        ("/fractal/cell", serde_json::json!(-1.0), "cell"),
+        ("/fractal/kept/1/0", serde_json::json!(0.5), "kept"),
+        ("/fractal/kept/1/0", serde_json::json!(2), "kept"),
+        ("/fractal/open/0", serde_json::json!(0.0), "open"),
+        ("/fractal/open/1", serde_json::json!(3.0), "open"),
+        ("/fractal/window", serde_json::json!(0.0), "window"),
+        ("/fractal/finest", serde_json::json!(0.0), "finest"),
+        ("/fractal/margin", serde_json::json!(0.0), "margin"),
+    ] {
+        let mut wrong = good.clone();
+        *wrong.pointer_mut(place).expect(place) = value.clone();
+        let refused = Fractal::from_settings(&wrong).err().unwrap_or_else(|| panic!("{place} {value} flown"));
+        assert!(refused.contains(told), "{place} {value}: {refused}");
+    }
+}

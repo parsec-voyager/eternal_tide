@@ -3,7 +3,8 @@ extends Node
 ## copied to user:// and flown there (--autopilot=<s> with --dive=<rate> or --sticks=<...>, as long as the test takes,
 ## a minute), and while it flies its file is written over: with another floor color, name and nothing else
 ## (EDITED), cut off halfway as an export being written is (BROKEN: the map must stay), as it was again (BACK), the
-## same once more (AGAIN: nothing may be seen of it), and again with a setting changed while it's made ready (SETTING).
+## same once more (AGAIN: nothing may be seen of it), again with a setting changed while it's made ready (SETTING), and
+## again while the flight's paused (PAUSED).
 ## --with=<file>: with that file last (WITH: another shape, a finer mesh), --starts-over if the drone can't be where it
 ## was on it (a sphere laid out another way). "RELOAD MAP <step>" says how long the
 ## change took to be seen and flown, the longest frame meanwhile, how far the drone moved in the frame the map was
@@ -71,6 +72,7 @@ func _ready() -> void:
 	main = get_parent()
 	# (after main.gd's own frame: what's drawn)
 	process_priority = 20
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	OS.add_logger(errors)
 	get_tree().create_timer(150.0).timeout.connect(func() -> void:
 		print("RELOAD MAP FAIL (stuck)")
@@ -276,6 +278,14 @@ func run() -> void:
 	await wait(BETWEEN)
 	var thrust: float = JSON.parse_string(main.map.settings_json())["control_settings"]["max_thrust"]
 	await change("SETTING", text, name, true, ["control_settings", "max_thrust", thrust + 1.0])
+	await wait(BETWEEN)
+	get_tree().paused = true
+	await change("PAUSED", edited, "edited", true)
+	get_tree().paused = false
+	await wait(0.5)
+	if main.map.process_mode != Node.PROCESS_MODE_INHERIT:
+		print("RELOAD MAP PAUSED: the map would go on in the next pause")
+		failed.append("PAUSED")
 	if with != "":
 		await wait(BETWEEN)
 		var other := FileAccess.get_file_as_string(with)

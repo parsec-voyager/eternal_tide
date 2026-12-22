@@ -6,7 +6,9 @@ extends Node
 ## while, but for the frame the file is read in. A file that can't be read (an export still being written, a broken one)
 ## leaves the map as it is, till the file changes again; a map the drone can't be on where it was (a sphere laid out
 ## another way) starts over. A setting changed meanwhile, or another map chosen, lets the second node go. On a machine
-## whose maps are packed in the app (the headset) a file has no time, and nothing is watched.
+## whose maps are packed in the app (the headset) a file has no time, and nothing is watched. All of it goes on while
+## the flight's paused (the panel's Pause): the new map ticks through the pause till it's flown, as one picked in it does
+## (main.gd's load_map(), held_frame()).
 
 ## The file looked at this often (s), and taken once it has stayed the same this long: the exporters write it in place,
 ## the map's own file last, and a file's time is in whole seconds, so a write a second later is told from this one
@@ -32,6 +34,10 @@ var ticks := 0
 var changes := 0
 ## How many times a map has been loaded again in place (a test's)
 var reloads := 0
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
 
 
 ## A file's time and length; "" for one that has none (packed in the app, or gone for now)
@@ -72,6 +78,7 @@ func begin(now: String) -> void:
 	stamp = now
 	coming = main.make_map(main.map_path)
 	coming.visible = false
+	coming.process_mode = Node.PROCESS_MODE_ALWAYS
 	followed = 0.0
 	ticks = 0
 	if not coming.loaded():
@@ -125,6 +132,8 @@ func take() -> void:
 		coming.take_flight()
 	main.map = coming
 	coming = null
+	# (the scale it's drawn at: main.gd sets it after the map's tick, and the Earth's air is worked out by it in the tick)
+	main.map.scale = old.scale
 	main.map.visible = true
 	old.visible = false
 	old.queue_free()

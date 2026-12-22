@@ -60,13 +60,59 @@ check "a cloud folder's full name, taken out again in the same push, is refused"
 [[ $out == *"$pd-someone"* ]] || { print "FAIL  ... showing the line: $out"; failed+=1 }
 push PRIVATE_CHECKED=1
 check "PRIVATE_CHECKED=1 lets it through" pass "$out" $rc
+# (from here to the add-on's, TODO_CHECKED=1: only the private-details check is left to refuse)
 print 'secret@example\.org' > .git/info/private_patterns
-print 'mail = "Secret@Example.org"' > c.txt; git add c.txt; todo $today; git commit -qm mail; push
+print 'mail = "Secret@Example.org"' > c.txt; git add c.txt; git commit -qm mail; push TODO_CHECKED=1
 check "a pattern of .git/info/private_patterns, case ignored, is refused" refused "$out" $rc
 git reset -q --hard HEAD~1
-print 'key = "AIza'${(l:35::x:)}'"' > c.txt; git add c.txt; todo $today; git commit -qm key; push
+key=AIza${(l:35::x:)}
+print "key = \"$key\"" > c.txt; git add c.txt; git commit -qm key; push TODO_CHECKED=1
 check "a Google API key is refused" refused "$out" $rc
 git reset -q --hard HEAD~1
+
+# Where else a push can carry one: a message, a merge commit's own lines, the commits a forced push puts in
+shows() { [[ $out == *"$1"* ]] || { print "FAIL  ... showing the line: $out"; failed+=1 } }
+print two > c.txt; git add c.txt; git commit -qm "found it" -m "the key is $key"; push TODO_CHECKED=1
+check "a private detail in a commit's message is refused" refused "$out" $rc
+shows "message: the key is $key"
+git reset -q --hard HEAD~1
+tag() { git tag -a $1 -m $2; out=$(git push -q origin $1 2>&1); rc=$? }
+tag v1 "the first"; check "a clean tag passes" pass "$out" $rc
+tag v2 "the key is $key"; check "a private detail in a tag's message is refused" refused "$out" $rc
+shows "message: the key is $key"
+merge() {  # the right branch's line in the merge of two branches, which neither has
+  git checkout -q -B left origin/main; print left > left.txt; git add left.txt; git commit -qm left
+  git checkout -q -B right origin/main; print right > right.txt; git add right.txt; git commit -qm right
+  git merge -q --no-ff --no-commit left > /dev/null 2>&1
+  print -r -- $1 > right.txt; git add right.txt; git commit -qm merged
+  push TODO_CHECKED=1
+}
+merge "k = $key"; check "a private detail written in a merge commit itself is refused" refused "$out" $rc
+shows "right.txt: k = $key"
+merge "+ $key"
+check "... on a line starting with a plus, shown in a merge's diff as a file's name is" refused "$out" $rc
+shows "right.txt: + $key"
+merge "mended"; check "a clean merge passes" pass "$out" $rc
+git checkout -q -B known origin/main; print -l {1..9} > both.txt; git add both.txt; git commit -qm nine
+print "k = $key" >> both.txt; git commit -qam known; push TODO_CHECKED=1 PRIVATE_CHECKED=1
+git checkout -q -B late HEAD~1; print -l late {1..9} > both.txt; git commit -qam late
+git merge -q --no-ff -m merged origin/main > /dev/null; push TODO_CHECKED=1
+check "a merge isn't refused for a line the remote's branch has already, in a file both changed" pass "$out" $rc
+unfetched() {  # another clone moves the branch `shared` on, unfetched here; then this clone's push is forced over it
+  rm -rf $tmp/other; git clone -q $tmp/game.git $tmp/other 2>/dev/null
+  (cd $tmp/other; git config user.name t; git config user.email t@t; print $RANDOM$RANDOM > other.txt
+    git add other.txt; git commit -qm other; git push -q -f origin HEAD:refs/heads/shared 2>/dev/null)
+  out=$(git push -q --force origin HEAD:refs/heads/shared 2>&1); rc=$?
+}
+git checkout -q -B mine origin/main; print mine > mine.txt; git add mine.txt; git commit -qm mine; unfetched
+check "a clean push forced over a commit this clone hasn't fetched passes" pass "$out" $rc
+print "k = $key" > mine.txt; git commit -qam leak; unfetched
+check "a private detail in a push forced over a commit this clone hasn't fetched is refused" refused "$out" $rc
+shows "mine.txt: k = $key"
+git checkout -q -B broken origin/main; print broken > broken.txt; git add broken.txt; git commit -qm broken
+blob=$(git rev-parse HEAD:broken.txt); rm -f .git/objects/${blob[1,2]}/${blob[3,-1]}
+out=$(print "refs/heads/broken $(git rev-parse HEAD) refs/heads/broken ${(l:40::0:)}" | $here/pre-push origin o 2>&1)
+rc=$?; check "commits git can't read are refused, not taken for clean" refused "$out" $rc
 
 setup addon
 print 'two' >> a.txt; git commit -qam two; push

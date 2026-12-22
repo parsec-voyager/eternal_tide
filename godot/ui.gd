@@ -27,6 +27,8 @@ signal thumbnail_wanted
 ## The panel's X: the panel shut (main.gd's: in the headset the panel's layer goes with it)
 signal shut_wanted
 
+## Nothing, to look in where there's no dictionary (app())
+const NONE := {}
 const SCHEMA := "res://settings_schema.json"
 const LAYOUT := "res://ui_layout.json"
 ## Where your settings are saved (a test flight's --profile=<path> keeps its own)
@@ -310,8 +312,12 @@ func schema_defaults() -> Dictionary:
 ## An app setting's value: the one kept for this map if it has one (a setting the layout saves by map: the HUD's),
 ## else yours for every map, else its default
 func app(id: String) -> Variant:
-	var here: Dictionary = profile["maps"].get(map_name, {}).get("app", {})
-	return here[id] if here.has(id) else profile["app"].get(id, schema.get("app", {}).get(id, {}).get("default"))
+	# (asked some dozens of times a frame: nothing made to look in)
+	var here: Dictionary = profile["maps"].get(map_name, NONE).get("app", NONE)
+	if here.has(id):
+		return here[id]
+	var yours: Dictionary = profile["app"]
+	return yours[id] if yours.has(id) else schema.get("app", NONE).get(id, NONE).get("default")
 
 
 ## The map's settings now (group -> id -> value)
@@ -1763,14 +1769,25 @@ func build_maps() -> void:
 		var picture := thumbnail_path(name_of(path))
 		if FileAccess.file_exists(picture):
 			var image := Image.load_from_file(picture)
-			if image != null:
+			if image != null and not black(image):
 				card.icon = ImageTexture.create_from_image(image)
+			elif image != null and not borrowed:
+				# (taken of a map still held over black, 21 and 22 December 2026: let go, so main.gd takes another)
+				DirAccess.remove_absolute(picture)
 		card.set_pressed_no_signal(path == map_path)
 		card.pressed.connect(func() -> void:
 			card.set_pressed_no_signal(true)
 			map_chosen.emit(path))
 		maps_grid.add_child(card)
 		map_cards[path] = card
+
+
+## Whether a picture is black all over (2 of 255 at the most): no map's view is, only its load's hold
+func black(image: Image) -> bool:
+	var light: Image = image.duplicate()
+	light.convert(Image.FORMAT_L8)
+	var levels := light.get_data()
+	return levels.count(0) + levels.count(1) + levels.count(2) == levels.size()
 
 
 ## Whether the map flown has a picture yet

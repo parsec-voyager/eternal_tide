@@ -4,10 +4,15 @@ extends Node
 ## open, "XR SHOT panel_<n>" at each for the headset's picture: the panel the same in all three, where it opened. First,
 ## the beam and its dot: a stand-in right controller (no tracker: it stays where it's put) under the head, aimed at the
 ## panel's middle (panel_beam: the beam from it to the dot, over the panel, the panel over the HUD) and off to the left
-## of it (panel_beam_away: the whole beam, none of it hidden by the panel).
+## of it (panel_beam_away: the whole beam, none of it hidden by the panel). What can be told without the pictures is
+## checked as it goes ("XR PANEL ok" or "WRONG"), then XR PANEL PASS or FAIL.
+
+## The longest each way the drone's scale may take (s)
+const SCALE_MOST := 20.0
 
 var main
 var effect := 0.0
+var failures := 0
 
 
 func _ready() -> void:
@@ -30,6 +35,23 @@ func wait(seconds: float) -> void:
 		await get_tree().process_frame
 
 
+func check(what: String, ok: bool, got = null) -> void:
+	print("XR PANEL %s: %s%s" % ["ok" if ok else "WRONG", what, "" if got == null else " (%s)" % [got]])
+	if not ok:
+		failures += 1
+
+
+## The scale effect held till the drone is at least (or at most) this size, SCALE_MOST s at the longest
+func scale_to(size: float, way: float) -> void:
+	effect = way
+	var until := Time.get_ticks_msec() + SCALE_MOST * 1000.0
+	while Time.get_ticks_msec() < until and (main.map.drone_scale() - size) * way < 0.0:
+		await get_tree().process_frame
+	effect = 0.0
+	var now: float = main.map.drone_scale()
+	check("the drone scaled to %s of itself" % String.num_scientific(size), (now - size) * way >= 0.0, String.num_scientific(now))
+
+
 ## The panel's first dropdown (an OptionButton: the Quest bindings' first, in the headset)
 func find_choice(node: Node) -> OptionButton:
 	for child in node.get_children():
@@ -42,6 +64,9 @@ func find_choice(node: Node) -> OptionButton:
 
 
 func run() -> void:
+	# (auto scale off: it holds the drone at its distance's scale, and the scale effect would do nothing)
+	main.camera.drone = true
+	main.ui.change("control_settings", "auto_scale", false)
 	await wait(6.0)
 	main.xr.set_panel(true)
 	await wait(1.0)
@@ -58,11 +83,13 @@ func run() -> void:
 	xr.test_tracked = true
 	await wait(1.5)
 	print("XR SHOT panel_beam (dot shown: %s, beam shown: %s)" % [xr.cursor.visible, xr.beam.visible])
+	check("aimed at the panel: the beam and its dot shown", xr.cursor.visible and xr.beam.visible)
 	await wait(6.0)
 	var aside: Vector3 = xr.panel_place.origin - xr.panel_place.basis.x * 1.2
 	hand.transform = Transform3D(Basis.looking_at(aside - at, Vector3.UP), at)
 	await wait(1.5)
 	print("XR SHOT panel_beam_away (dot shown: %s, beam shown: %s, %s m long at %s)" % [xr.cursor.visible, xr.beam.visible, xr.beam.quad_size.y, xr.beam.transform.origin])
+	check("aimed beside it: no dot", not xr.cursor.visible)
 	await wait(6.0)
 	# Paused (the panel's Pause): the pointer goes on (the dot follows the stand-in controller to the panel's middle)
 	get_tree().paused = true
@@ -70,7 +97,8 @@ func run() -> void:
 	var was: Vector2 = xr.cursor.position
 	hand.transform = Transform3D(Basis.looking_at(xr.panel_place.origin - at, Vector3.UP), at)
 	await wait(1.0)
-	print("XR PANEL paused: the dot %s (shown: %s, moved %d px)" % ["follows the controller" if xr.cursor.visible and xr.cursor.position != was else "is STUCK", xr.cursor.visible, int(xr.cursor.position.distance_to(was))])
+	check("paused: the dot follows the controller", xr.cursor.visible and xr.cursor.position != was,
+		"shown: %s, moved %d px" % [xr.cursor.visible, int(xr.cursor.position.distance_to(was))])
 	get_tree().paused = false
 	xr.right = real
 	xr.test_tracked = false
@@ -79,12 +107,13 @@ func run() -> void:
 	# The real controllers, lying still (tracked or not): no beam and no dot once they've been still IN_USE s (it
 	# stood frozen where they lay)
 	await wait(xr.IN_USE + 1.0)
-	print("XR PANEL at rest: the beam %s (tracked: left %s, right %s)" % ["hidden" if not xr.beam.visible and not xr.cursor.visible else "is SHOWN",
-		xr.left.get_has_tracking_data(), xr.right.get_has_tracking_data()])
+	check("the controllers at rest: no beam, no dot", not xr.beam.visible and not xr.cursor.visible,
+		"tracked: left %s, right %s" % [xr.left.get_has_tracking_data(), xr.right.get_has_tracking_data()])
 	print("XR SHOT panel_no_beam")
 	await wait(3.0)
 	# A dropdown's list drawn inside the panel (the first binding's), then shut
 	var choice := find_choice(main.ui)
+	check("the panel has a dropdown", choice != null)
 	if choice != null:
 		# (Placed again where the head looks now, so the picture has it)
 		main.xr.set_panel(true)
@@ -97,6 +126,7 @@ func run() -> void:
 		choice.show_popup()
 		await wait(1.0)
 		print("XR SHOT panel_dropdown (list shown: %s)" % choice.get_popup().visible)
+		check("the dropdown's list shown", choice.get_popup().visible)
 		# (Held: the runner reads the log once a second, then takes the picture)
 		await wait(3.0)
 		choice.get_popup().hide()
@@ -106,21 +136,17 @@ func run() -> void:
 	for y in range(0, 180, 10):
 		for x in range(0, 320, 10):
 			light += picture.get_pixel(x, y).get_luminance()
-	print("XR PANEL thumbnail's mean light %.3f (black: 0)" % (light / (18 * 32)))
+	check("a thumbnail isn't black", light / (18 * 32) > 0.01, "mean light %.3f" % (light / (18 * 32)))
 	var from: float = main.map.drone_scale()
-	effect = -1.0
-	while main.map.drone_scale() > from / 100.0:
-		await get_tree().process_frame
-	effect = 0.0
+	var place: Transform3D = xr.panel_layer.transform
+	await scale_to(from / 100.0, -1.0)
 	await wait(1.5)
 	print("XR SHOT panel_small scale %s" % String.num_scientific(main.map.drone_scale()))
 	await wait(1.0)
-	effect = 1.0
-	while main.map.drone_scale() < from:
-		await get_tree().process_frame
-	effect = 0.0
+	await scale_to(from, 1.0)
 	await wait(1.5)
 	print("XR SHOT panel_back scale %s" % String.num_scientific(main.map.drone_scale()))
 	await wait(1.0)
+	check("the panel where it opened", xr.panel_layer.transform.is_equal_approx(place) and xr.panel_layer.visible, xr.panel_layer.transform.origin)
 	main.xr.set_panel(false)
-	print("XR PANEL DONE")
+	print("XR PANEL %s: %d wrong" % ["PASS" if failures == 0 else "FAIL", failures])

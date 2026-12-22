@@ -103,6 +103,26 @@ impl Records {
         (drawn, self.ready.keys().copied().collect())
     }
 
+    /// Each level drawn from a build, for a test's stats line: its number, C if a bar holds its whole window, E if it
+    /// came out empty, O if its tiles near the camera are outlined, and how many faces it has
+    pub fn debug(&self) -> String {
+        let levels: Vec<String> = self
+            .drawn
+            .iter()
+            .map(|(d, (_, _, built))| {
+                let flag = |on: bool, mark: &'static str| if on { mark } else { "" };
+                format!(
+                    "{d}{}{}{}:{}",
+                    flag(built.cover, "C"),
+                    flag(built.empty, "E"),
+                    flag(built.camera.is_some(), "O"),
+                    built.faces
+                )
+            })
+            .collect();
+        levels.join(" ")
+    }
+
     /// How many levels are drawn and how many builds wait to be written
     pub fn counts(&self) -> (usize, usize) {
         (self.drawn.len(), self.ready.len())

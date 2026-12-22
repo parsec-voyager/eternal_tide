@@ -62,6 +62,7 @@ use crate::drone::GodotDrone;
 use crate::drone::{self, DRONE_HEIGHT, Drone, godot_axes, map_axes, overrides};
 use crate::low_pass::{self, AutoResolution, Lens};
 use crate::map::{Live, Selection, configs, field, floats, ray_meets};
+use crate::util::Uniforms;
 use dashu::integer::IBig;
 use eternal_return_core::features::{Surroundings, Target};
 use eternal_return_engine::chart::V3;
@@ -127,6 +128,8 @@ const EARTH_COLORS: [(&str, [u8; 3]); 7] = [
 /// that's far below float32's smallest numbers, so the loop keeps it scaled, with an exponent of its own, until it's
 /// grown into a float32 (the add-on's scaled offsets).
 const SHADER: &str = "
+#include \"res://tiny.gdshaderinc\"
+
 const int ORBIT_WIDTH = 1024;
 // Escaping beyond this radius (squared) rather than 2 makes the smooth iteration count smooth
 const float BAILOUT = 1.0e6;
@@ -272,11 +275,11 @@ void fragment() {
                                 // A jump's A can be up to 1e30: ds brought down to about 1 first, so the product fits
                                 // a float32, and again after. Measured by its bigger part, not length(), whose
                                 // squares overflow a float32 past 1e19.
-                                int down = max(0, int(floor(log2(max(max_part(ds), 1.0e-30)))));
+                                int down = max(0, int(floor(log2(max(max_part(ds), TINY)))));
                                 ds = shifted(ds, -down);
                                 k += down;
                                 ds = cmul(ab.xy, ds) + cmul(ab.zw, shifted(dc, -k));
-                                down = max(0, int(floor(log2(max(max_part(ds), 1.0e-30)))));
+                                down = max(0, int(floor(log2(max(max_part(ds), TINY)))));
                                 ds = shifted(ds, -down);
                                 k += down;
                             } else {
@@ -340,8 +343,9 @@ void fragment() {
         // The distance estimate, in pixels: dz/dc overflows a float32 deep down, past which filaments are told by
         // how fast the iteration count climbs, as without it
         if (escaped && scale_exponent >= SCALED_BELOW) {
+            // (never 0: pixel is an ordinary number, and 2^SCALED_BELOW times it still a float32)
             float pixel_unscaled = pixel * exp2(float(scale_exponent));
-            edge = 0.5 * sqrt(r2) * log(r2) / max(length(dz), 1.0e-30) / max(pixel_unscaled, 1.0e-37);
+            edge = 0.5 * sqrt(r2) * log(r2) / max(length(dz), TINY) / pixel_unscaled;
         }
 #endif
     }
@@ -380,7 +384,7 @@ void fragment() {
     // The set is land, the rest ocean: deep far from the coast, shallow near it. How far from the coast, in camera
     // heights: about 1 / (ln 2 times how fast the smooth iteration count climbs across the floor), the distance
     // estimate, so the shallows keep their size next to the drone at every depth.
-    float coast = (pixel / units_per_height) / max(0.6931472 * fwidth(nu), 1.0e-30);
+    float coast = (pixel / units_per_height) / max(0.6931472 * fwidth(nu), TINY);
     float sea = clamp((log2(coast) + 9.0) / 9.0, 0.0, 1.0);
     vec3 shade = mix(SURF, SHALLOW, smoothstep(0.0, 0.25, sea));
     shade = mix(shade, OCEAN, smoothstep(0.2, 0.65, sea));
@@ -684,7 +688,7 @@ pub struct ErMandelbrot {
     /// A test's --over=<re>,<im>: the drone is held over that c (moved across the floor onto it every frame)
     over: Option<Fixed>,
     floor: Option<Gd<MeshInstance3D>>,
-    material: Option<Gd<ShaderMaterial>>,
+    material: Option<Uniforms>,
     /// The palette and the way filaments are told (the map's "palette" and "smooth_filaments"), the shader drawn with
     /// now, and each one made so far
     look: Look,
@@ -937,9 +941,11 @@ impl drone::Reloaded for ErMandelbrot {
         &self.name
     }
 
-    /// (its colors its file's own now, where a follower's are its pilot's)
-    fn carried(&mut self, _from: &Self, mut state: Value) -> Result<Value, String> {
+    /// (its colors its file's own now, where a follower's are its pilot's; and the resolution this machine keeps up with
+    /// as it was found: started over, the picture turned sharper, and slower, for a while)
+    fn carried(&mut self, from: &Self, mut state: Value) -> Result<Value, String> {
         state["look"] = self.look_state();
+        self.auto = from.auto.clone();
         Ok(state)
     }
 }
@@ -1066,7 +1072,7 @@ impl ErMandelbrot {
         // The pass's camera follows the view's once every node has moved it, right before the frame is drawn
         let follow = self.base().callable("sync_low");
         RenderingServer::singleton().connect("frame_pre_draw", &follow);
-        (self.floor, self.material) = (Some(floor), Some(material));
+        (self.floor, self.material) = (Some(floor), Some(Uniforms::new(material)));
         (self.low, self.low_camera, self.low_floor, self.composite) =
             (Some(low), Some(eye), Some(low_floor), Some(composite));
         self.show_look();
@@ -1239,7 +1245,7 @@ impl ErMandelbrot {
                 shader
             }
         };
-        if let Some(material) = self.material.as_mut() {
+        if let Some(Uniforms { material, .. }) = self.material.as_mut() {
             material.set_shader(&shader);
             let c = self.fog_color;
             material
@@ -1290,7 +1296,7 @@ impl ErMandelbrot {
         let units_scaled = ldexp(mapping.mantissa * height, mapping.exponent - exponent);
         let here = mapping.c_at([pose.position[0], pose.position[1]]);
         let from_reference = here.minus_scaled(&drawn.c, exponent);
-        let mut set = |name: &str, value: Variant| material.set_shader_parameter(name, &value);
+        let mut set = |name: &'static str, value: Variant| material.set(name, value);
         set("camera_from_reference", Vector2::new(from_reference[0] as f32, from_reference[1] as f32).to_variant());
         set("units_per_height", (units_scaled as f32).to_variant());
         set("scale_exponent", (exponent.clamp(-(1 << 30), 1 << 30) as i32).to_variant());
@@ -1332,7 +1338,7 @@ impl ErMandelbrot {
         };
         let on = self.pass.is_some();
         if on != self.low_on {
-            floor.set_material_override(if on { composite } else { material });
+            floor.set_material_override(if on { composite } else { &material.material });
             low.set_update_mode(if on { UpdateMode::ALWAYS } else { UpdateMode::DISABLED });
             self.low_on = on;
         }

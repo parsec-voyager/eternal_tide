@@ -79,7 +79,10 @@ ErMaterialFog er_material_fog(vec3 vertex, mat4 inv_view) {
 	if (er_fog_in_materials && er_fog_distance > 0.0) {
 		ErFog er_fog = er_fog_at(vertex, inv_view);
 		float er_seen = max(er_fog.left.r, max(er_fog.left.g, er_fog.left.b));
-		er_out.tint = er_fog.left / max(er_seen, 1e-30);
+		// (nothing left at all, a thing many fog distances away: no light of its own. Divided by max(er_seen, 1e-30) it was
+		// 0 / 0, as a shader's 1e-30 is 0 by the time Godot has compiled it, and the far pieces of a fractal map in a very
+		// close fog were drawn black)
+		er_out.tint = er_seen > 0.0 ? er_fog.left / er_seen : vec3(0.0);
 		er_out.fog = vec4(er_fog.air / max(1.0 - er_seen, 1e-6), 1.0 - er_seen);
 	}
 	return er_out;

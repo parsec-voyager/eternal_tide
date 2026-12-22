@@ -1323,8 +1323,12 @@ impl ErFractal {
         let (Ok(flight), Some(lat)) = (self.live.flight.as_ref(), self.lat.as_ref()) else { return Vector3::ZERO };
         let e = map_axes(eyes);
         let c = self.drone.shown().position;
+        // (searched for only where the horizon is shown and level with it: horizon_down() reads it nowhere else)
+        let level = flight.features.horizon && flight.features.horizon_mesh;
         let target = self.selected.on.then(|| {
-            let nearest = if e == [0.0; 3] {
+            let nearest = if !level {
+                None
+            } else if e == [0.0; 3] {
                 self.closest.map(|c| c.0)
             } else {
                 let at = [0, 1, 2].map(|k| c[k] + e[k]);
