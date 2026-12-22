@@ -134,7 +134,7 @@ rose in turn (the sphere maps' `parts_settings()`), rather than the older Infern
 - **Every setup the user might fly with:** radios by USB (the RadioMaster Pocket works on the Quest by USB-C),
   gamepads, the Quest's own controllers, all rebindable in the panel. The Quest controllers' thumbsticks are short
   and self-centering, with no accessory that makes them gimbal-like, so the Quest gets a throttle scheme of its own:
-  the pointed throttle ([TODO.md](../TODO.md), section 3).
+  the pointed throttle (`xr.gd`'s `quest_throttle()`).
 
 ## The spectator view
 

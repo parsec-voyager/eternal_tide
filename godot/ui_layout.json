@@ -53,6 +53,8 @@
      "only": "quest",
      "items": [
       {"custom": "quest"},
+      {"group": "app", "id": "quest_throttle", "scope": "user"},
+      {"group": "app", "id": "quest_trigger_boost", "scope": "user"},
       {"group": "app", "id": "quest_deadzone", "scope": "user"},
       {"group": "app", "id": "quest_expo", "scope": "user"}
      ]
@@ -61,8 +63,8 @@
      "name": "Quest bindings",
      "only": "quest",
      "items": [
-      {"group": "app", "id": "quest_throttle_forward", "scope": "user"},
-      {"group": "app", "id": "quest_throttle_back", "scope": "user"},
+      {"group": "app", "id": "quest_throttle_forward", "scope": "user", "under": "quest_throttle", "when": [ "bound" ]},
+      {"group": "app", "id": "quest_throttle_back", "scope": "user", "under": "quest_throttle", "when": [ "bound" ]},
       {"group": "app", "id": "quest_scale", "scope": "user"},
       {"group": "app", "id": "quest_scale_invert", "scope": "user", "under": "app.quest_scale"},
       {"group": "app", "id": "quest_roll", "scope": "user"},
@@ -563,8 +565,10 @@
   {"id": "spectator_fullscreen", "kind": "bool", "name": "Full Screen", "description": "The picture fills the display chosen below (a projector or a second screen); off, it stays in this window", "default": false},
   {"id": "spectator_screen", "kind": "int", "name": "Display", "description": "Which display the picture fills: 1 the main one, 2 the next (a projector, a TV by cable or AirPlay)", "default": 1, "min": 1, "max": 6},
   {"id": "quest_spectator_view", "kind": "enum", "name": "Spectators' View", "description": "The button that asks the spectators' screen for its next view: the drone's camera, the pilot's head, chase, head orbit", "default": "", "items": [ [ "a", "A (right)" ], [ "b", "B (right)" ], [ "x", "X (left)" ], [ "y", "Y (left)" ], [ "left_stick", "Left stick click" ], [ "right_stick", "Right stick click" ], [ "", "None" ] ]},
-  {"id": "quest_throttle_forward", "kind": "enum", "name": "Forward Throttle", "description": "The control that throttles forward: squeezed fully, a third of the throttle; the analog controls bound to neither throttle add a third each", "default": "right_grip", "items": [ [ "right_grip", "Right grip" ], [ "left_grip", "Left grip" ], [ "right_trigger", "Right trigger" ], [ "left_trigger", "Left trigger" ], [ "", "None" ] ]},
-  {"id": "quest_throttle_back", "kind": "enum", "name": "Back Throttle", "description": "The control that throttles back (reverse thrust: 3D flight mode's): squeezed fully, a third", "default": "left_grip", "items": [ [ "right_grip", "Right grip" ], [ "left_grip", "Left grip" ], [ "right_trigger", "Right trigger" ], [ "left_trigger", "Left trigger" ], [ "", "None" ] ]},
+  {"id": "quest_throttle", "kind": "enum", "name": "Quest Throttle", "description": "How the Quest controllers throttle. Pointed: the drone is pushed the way the hand whose grip is squeezed points, any way at all, the firmer the faster; both squeezed, the one squeezed first points, and the other once it lets go. Forward and back: a grip each, as bound below, along the drone's own way", "default": "pointed", "items": [["pointed", "Pointed"], ["bound", "Forward and back"]]},
+  {"id": "quest_trigger_boost", "kind": "float", "name": "Trigger Boost", "description": "How much each trigger adds to a squeezed throttle, as a share of what the grip alone gives. The grip and both triggers fully squeezed are always the full throttle: at 100% a third each; higher, the grip alone is slower and the triggers do more; at 0% the grip does it all", "default": 100.0, "min": 0.0, "max": 400.0, "subtype": "PERCENTAGE", "precision": 0},
+  {"id": "quest_throttle_forward", "kind": "enum", "name": "Forward Throttle", "description": "The control that throttles forward; the analog controls bound to neither throttle add to it (Trigger Boost)", "default": "right_grip", "items": [ [ "right_grip", "Right grip" ], [ "left_grip", "Left grip" ], [ "right_trigger", "Right trigger" ], [ "left_trigger", "Left trigger" ], [ "", "None" ] ]},
+  {"id": "quest_throttle_back", "kind": "enum", "name": "Back Throttle", "description": "The control that throttles back (reverse thrust: 3D flight mode's)", "default": "left_grip", "items": [ [ "right_grip", "Right grip" ], [ "left_grip", "Left grip" ], [ "right_trigger", "Right trigger" ], [ "left_trigger", "Left trigger" ], [ "", "None" ] ]},
   {"id": "quest_scale", "kind": "enum", "name": "Scale", "description": "The stick axis that scales the drone (up: grows it), as the radio's throttle stick does", "default": "left_y", "items": [ [ "left_y", "Left stick up / down" ], [ "left_x", "Left stick left / right" ], [ "right_y", "Right stick up / down" ], [ "right_x", "Right stick left / right" ], [ "", "None" ] ]},
   {"id": "quest_roll", "kind": "enum", "name": "Roll", "description": "The stick axis that rolls the drone", "default": "left_x", "items": [ [ "left_y", "Left stick up / down" ], [ "left_x", "Left stick left / right" ], [ "right_y", "Right stick up / down" ], [ "right_x", "Right stick left / right" ], [ "", "None" ] ]},
   {"id": "quest_pitch", "kind": "enum", "name": "Pitch", "description": "The stick axis that pitches the drone", "default": "right_y", "items": [ [ "left_y", "Left stick up / down" ], [ "left_x", "Left stick left / right" ], [ "right_y", "Right stick up / down" ], [ "right_x", "Right stick left / right" ], [ "", "None" ] ]},
