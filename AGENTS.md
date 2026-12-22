@@ -101,12 +101,19 @@ engine useful for other kinds of flight too.
   the log's launch arguments first: their own launch or a test's.
 - Don't bring up TODO's "Blender on the Rust engine" or the add-on's move into this repo until the user does.
 - Don't send the user's personal details (name, email, their projects) to outside services. Both repos are public:
-  nothing private goes into them, in any commit (history is public too). The pre-push hook refuses a line that adds
-  a cloud folder's full name (it holds the user's address: find it by pattern, `ProtonDrive-*-folder`), an API key,
-  or a pattern of the checkout's own `.git/info/private_patterns`, which git doesn't track.
+  nothing private goes into them, in any commit or its message (history is public too). The pre-push hook refuses a
+  push whose added lines or messages hold a cloud folder's full name (it has the user's address in it: find it by
+  pattern, `ProtonDrive-*-folder`), an API key, or a pattern of the checkout's own `.git/info/private_patterns`, which
+  git doesn't track.
 
 ## Git
 
+- In a cloud session the checkout is fresh: no hook runs, and nothing says so. Before the first commit there:
+  `apt-get install -y -o Dpkg::Options::=--force-confold zsh < /dev/null` (the hooks are zsh scripts, and without it
+  every commit and push is refused; `apt-get update` first if it isn't found), then `git config core.hooksPath
+  "$PWD/tools/git-hooks"`, and the same folder by its full path in the add-on's checkout. There's no
+  `.git/info/private_patterns` there either: write one in both, a pattern for each personal detail of the user's
+  you've been given (their address, say). `tools/git-hooks/test.sh` tries the hooks.
 - `main` only, no branches. One local commit per fix, its numbers in the message, so any fix can be reverted alone.
   A fix's message says where the bug came from (its Origin, as TODO.md's below).
 - Rust is formatted with `cargo fmt --all` (`crates/rustfmt.toml`: 120 wide) before every commit:
