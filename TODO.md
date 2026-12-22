@@ -742,8 +742,43 @@ too); left as above (the add-on's Earth flown with streamed tiles).
 
 ### [ ] The code reviews of 17 and 18 December: their findings (read-only reviewers; each to check before fixing)
 
-Reviewed through 52a26f8 (18 December). The next review comes due after 100 code commits since then (76 on 21
-December, at 383010a), once these findings are worked: the files changed since, one reviewer.
+Reviewed through 885a59a (22 December). The next review comes due after 100 code commits since then, once these
+findings are worked: the files changed since, one reviewer. (Pull requests 5 and 6 weren't merged then: theirs to review
+once they are.)
+
+The fourth round, 22 December (Claude, read-only, in the cloud: the files changed from 52a26f8 to 885a59a, 113 code
+commits). Each was seen to happen in a small test or run unless it says otherwise; none tried on the Mac or in the
+headset. How to see each again, and what was looked into and dropped: the project's files, `code-review-22-dec/`.
+- The push check (`tools/git-hooks/pre-push:39`) lets three things through: a private detail in a commit's message, one
+  written in a merge commit itself (`--no-merges`), and any in a push forced over commits the checkout hasn't fetched
+  (`git log` fails on the range, and nothing found reads as nothing there). And it runs only where `core.hooksPath` is
+  set, which a fresh cloud checkout hasn't. Nothing had slipped through since 52a26f8 by its two built-in patterns (the
+  checkout's own private patterns weren't there to try). Origin: 05b809a.
+- A builder giving ahead lets go of the smooth chart's supplier between splits, but takes it again at once, so a waiting
+  thread doesn't get in (`crates/godot/src/map.rs:633`, `asked_by()`). On the smooth Darb torus's deep build a second
+  thread waited 30 to 32 ms, as long as with the whole give ahead held (25 to 31); with a pause of 50 us between splits,
+  about 1 ms at most (the first second left out: the float trees, given whole). Seldom felt: eight dives of 24 to 26 s on three smooth maps, half with the pause, had one wait over
+  2 ms at most each, with or without it. A rare hitch in a soak is where to look. Linux's lock, which is the headset's
+  kind too; the Mac's is another. Origin: 749226d.
+- Max Distance From the Start (on by default) keeps the first distance measured after Mesh or Split Axes is switched in
+  flight, though it's another measure then (`crates/core/src/features.rs:628`: the reference starts over, `start`
+  doesn't). Split Axes on Y alone at the start, 5 away, then off, 100 away: flown in to 11, the drone stayed at its size,
+  where it should be a ninth of it. The add-on's rule reads the same (`flight.py:1083`), not tried. Origin: there before
+  52a26f8; b7b189a mended the rest of it.
+- A scene map's follower takes a state it refuses in part: with a selected object it hasn't got, the drone is moved and
+  only then the error returned (`crates/godot/src/scene.rs:655`), against 9969bc6's whole or not at all.
+  `follow_refused.gd` flies no scene map. Origin: there before 52a26f8.
+- A map picked in the panel while the flight is paused stays black till Pause is let go (`godot/main.gd:883`: the hold
+  is counted in a `_process()` that's paused too). The map didn't tick there before either, but its sky showed. Origin:
+  6a7628b.
+- Read only, can't happen on today's maps: a supertile mesh still drawn can be let go of the cache and made again
+  (`crates/godot/src/meshes.rs:76` goes by when it was last asked for, and `sub_patches.rs` asks only when a batch is
+  written again). It takes over 32 MB of them; the most seen was 5 MB. Origin: 4dadf6a.
+- The color lookup with no limit on its index is in a third shader since acaf2e2 (`crates/godot/src/lib.rs:175`, the
+  built levels' and the map's own surface's, with `patches.rs:84` and `sub_patches.rs:161`): the mending under way for
+  the other two is wanted there too. Read only.
+- `crates/godot/src/lib.rs:1509`: `release()` was put in the middle of `meets()`'s comment, which now heads the wrong
+  function. Origin: bed2158.
 
 The line numbers below are as of 17 to 19 December: nearly every file they name has changed since (looked at 20
 December), so each finding is found again in the code before it's checked.
