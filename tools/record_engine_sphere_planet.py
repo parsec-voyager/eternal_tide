@@ -88,7 +88,7 @@ def plan_json(layout, motif, world, camera, pixel_angle, clip_end, p, handoff, l
     try:
         plan = sphere.Plan(world, camera, pixel_angle, clip_end, MOTIFS[layout][motif], planet, handoff)
         heads = level_heads_of(plan, level_rows)
-    except Exception as error:
+    except (OverflowError, ValueError, ZeroDivisionError) as error:  # (no plan there; anything else is this script's own)
         case["none"] = type(error).__name__
         return case
     case.update({

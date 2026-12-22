@@ -65,6 +65,9 @@ depth, then their children by name, for the map tick's callees. The headset's pr
   region: 88% each way at light load, smaller under load), while `SCREEN_UV`, `VIEWPORT_SIZE` and `FRAGCOORD` still
   count across the whole picture. Never place anything by `SCREEN_UV` in a headset shader: take rays from the quad's
   corners in `vertex()` (a varying). The test: `tools/regress.sh <out> quest xr_sky`.
+- A constant as small as `1e-30` or `1e-20` in a Godot shader is 0 on the GPU (read back bit by bit, Godot 4.7.1,
+  22 December 2026; `1e-10` isn't): `x / max(x, 1.0e-30)` is 0 / 0 where x is 0, drawn black. Test x instead:
+  `x > 0.0 ? a / x : b`.
 - Any shader change is measured in the headset before it's called done (one once cost 2.3 ms of GPU unnoticed).
 
 ## Godot scripting

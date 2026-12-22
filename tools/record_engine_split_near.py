@@ -1,5 +1,9 @@
 """Golden vectors for the engine's tiling::split_near, from the add-on's Python on recorded builds' own calls, cut
-down to a few polygons each. Numbers are written as their 64 bits (exact)."""
+down to a few polygons each. Numbers are written as their 64 bits (exact).
+
+The add-on dropped this Python in its bc7de3e (2 December 2026): split_near_here() from its commit e513021, checked out beside
+it (ETERNAL_RETURN=<that checkout>/eternal_return).
+"""
 import importlib, json, os, pickle, struct, sys, types
 import numpy as np
 out, folders = sys.argv[1], sys.argv[2:]

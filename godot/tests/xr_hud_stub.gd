@@ -108,10 +108,15 @@ func run() -> void:
 	xr.draw_hud()
 	await RenderingServer.frame_post_draw
 	var same: int = draws[0] - first
+	var moved_at := Time.get_ticks_msec() / 1000.0
 	xr.sticks[0] += 0.1
 	xr.draw_hud()
 	await RenderingServer.frame_post_draw
 	var moved: int = draws[0] - first - same
+	# (the last drawing told as just now: a slow frame alone takes longer than TEXT_EVERY, and the text is then rightly
+	# drawn. That the stick's drawing was noted is checked by itself)
+	var noted: bool = xr.screen_drawn_at >= moved_at
+	xr.screen_drawn_at = Time.get_ticks_msec() / 1000.0
 	main.map.told = "Altitude: 12.4 m"
 	xr.draw_hud()
 	await RenderingServer.frame_post_draw
@@ -121,7 +126,7 @@ func run() -> void:
 	await RenderingServer.frame_post_draw
 	var later: int = draws[0] - first - same - moved - soon
 	print("HUD PICTURE drawn: first %d, the same again %d, a stick moved %d, the text changed %d at once and %d after a wait: %s" % [
-		first, same, moved, soon, later, "PASS" if [first, same, moved, soon, later] == [1, 0, 1, 0, 1] else "FAIL"])
+		first, same, moved, soon, later, "PASS" if noted and [first, same, moved, soon, later] == [1, 0, 1, 0, 1] else "FAIL" if noted else "FAIL (the stick's drawing not noted)"])
 	xr.sticks[0] -= 0.1
 	main.map.told = "Altitude: 12.3 m"
 	xr.screen_drawn = [null, null]

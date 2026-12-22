@@ -103,7 +103,10 @@ for map in $maps; do
       hover) line=$(grep -E "HOVER (the frames|[0-9]+ frames|PASS|FAIL)" $log | sed 's/^.*godot *: //' | tr '\n' ' ');;
       loops) events=$(grep -c "XR LOOPS event" $log); jumps=$(grep -c "the picture jumped" $log)
              lone=$(grep -cE "XR LOOPS +jump [0-9]+: lone" $log)
-             grep -q "XR LOOPS DONE" $log && line="$events loop/recenter events, $jumps picture jumps outside them, $lone lone (pop-ins?)";;
+             still=$(grep -oE "XR LOOPS STILL: [0-9]+ pops in [0-9]+ frames" $log | sed 's/XR LOOPS STILL: //')
+             most=$(grep -oE "the most in a frame [0-9.]+" $log | grep -oE "[0-9.]+$")
+             # (the jumps count the view's own motion too: the pops are what the map did, as in mac_battery.sh's line)
+             grep -q "XR LOOPS DONE" $log && line="$events loop/recenter events, $jumps picture jumps outside them, $lone lone; the view's motion taken out: ${still:-no still view}, the most ${most:--} of the picture";;
       fast|faster) line=$(python3 $here/flight_report.py $dir/flight.jsonl 2>/dev/null | grep -m1 "frames a second" | sed 's/^ *//' | cut -c1-260)
              ceiling=$(grep -m1 -oE "ceiling at the start [0-9.]+k pieces, reach [0-9.inf]+ cells" $dir/flight.jsonl 2>/dev/null)
              if [[ $name == fast && -n $ceiling ]]; then
