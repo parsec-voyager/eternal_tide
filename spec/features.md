@@ -60,12 +60,13 @@ A jump (a wrap, a loop, the host's own rescale) moves the pose a step ago with i
    where the object was selected: loops, the scale limits' fit and the host's rescales carry it, as they carry the
    reference distance (zoom, which moves the drone, doesn't). With **From the Start** (`auto_scale_max_at_start`, the add-on's default) the cap is
    instead the distance auto scale first measured in the flight, carried the same way and kept when another object is
-   selected: the drone grows no bigger than it started.
+   selected: the drone grows no bigger than it started. Mesh or Split Axes switched, it's `D max(1, start / d)`, d and D
+   the distance by the old measure and the new: where the new one has the drone at its starting size.
 10. **Scale control**: about the camera (Bounded holds the clip start alone, no nearer than the lower bound); what
     auto scale still owes scales with it.
 11. **Zoom**: about the selected object's origin; the distance and auto scale's reference scale with it (toward a
     surface the distance is measured again, and the reference goes to where the zoom would have left the drone had it not
-    flown meanwhile, never under a quarter of its lengths from the surface).
+    flown meanwhile, never under a quarter of its lengths from the surface, or its own distance where that is nearer).
 12. A **loop** in 9-11 (the scale past its limits, the scene looping): the drone scaled by the loop factor's power that
     brings it within them, about auto scale's point, the clip planes with it, a jump; auto scale's reference scaled by
     the jump.

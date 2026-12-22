@@ -7,8 +7,10 @@ extends Node
 ## The map node is flown by the test itself (fly.gd and the controllers' node stopped): straight at the surface by a
 ## share of its distance a frame till its world is another (a loop or a recenter), its states before and after kept.
 ## A second node of the map (as the spectator view's) follows the first state; then is handed the second with its
-## drone's position gone, and on a Mandelbrot the second with its look gone: each refused, the follower's state what
-## it was before; then the second as it is: taken, the follower's state the pilot's.
+## drone's position gone, on a Mandelbrot the second with its look gone, and on a scene map (whose world never changes:
+## flown for SCENE_FRAMES) the second with an object selected that the follower hasn't got (the drone was moved, then the
+## state refused: the code review of 22 December 2026): each refused, the follower's state what it was before; then the
+## second as it is: taken, the follower's state the pilot's.
 ## Prints REFUSED lines, a check each, and REFUSED PASS or FAIL (with how many failed), then quits.
 
 const Args := preload("res://args.gd")
@@ -18,6 +20,8 @@ const SHARE := 0.05
 ## The longest a map is waited for, and its world for another (s)
 const LOAD_LIMIT := 20.0
 const WORLD_LIMIT := 30.0
+## How long a scene map's pilot is flown between its two states (frames)
+const SCENE_FRAMES := 30
 
 var main: Node
 var failures := 0
@@ -57,6 +61,12 @@ func held(node: Node) -> String:
 	return held_of(node.flight_state())
 
 
+## The state's text with an object selected that no map has
+func with_no_such_object(state: String) -> String:
+	var found := RegEx.create_from_string("\"selected\":(null|\"[^\"]*\")").search(state)
+	return "" if found == null else state.replace(found.get_string(), "\"selected\":\"no such object\"")
+
+
 ## The state's text with a key renamed, so the state has none of that name (the text itself: read and written again,
 ## its whole numbers would come back as floats, and be refused for that)
 func without(state: String, key: String) -> String:
@@ -81,13 +91,20 @@ func map_check() -> void:
 	var world := str(JSON.parse_string(first).get("world"))
 	var second := first
 	var waited := 0.0
-	while waited < WORLD_LIMIT and str(JSON.parse_string(second).get("world")) == world:
+	var scene: bool = map.get_class() == "ErScene"
+	for i in range(SCENE_FRAMES if scene else 0):
+		map.fly(-map.up() * SHARE * map.height(), get_process_delta_time())
+		await get_tree().process_frame
+		second = map.flight_state()
+	while not scene and waited < WORLD_LIMIT and str(JSON.parse_string(second).get("world")) == world:
 		var distance: float = map.ground_distance() if map.has_method("ground_distance") else map.height()
 		map.fly(-map.up() * SHARE * distance, get_process_delta_time())
 		await get_tree().process_frame
 		waited += get_process_delta_time()
 		second = map.flight_state()
-	if not check_world(waited < WORLD_LIMIT, waited):
+	if scene:
+		check("the pilot's drone moved", held_of(second) != held_of(first))
+	elif not check_world(waited < WORLD_LIMIT, waited):
 		return
 	var follower = ClassDB.instantiate(map.get_class())
 	follower.map_path = main.map_path
@@ -100,18 +117,20 @@ func map_check() -> void:
 	await get_tree().process_frame
 	var before := held(follower)
 	check("the first state taken", taken == "" and before == held_of(first), taken)
-	var bad := {"position": "its drone's position"}
+	var bad := {"without its drone's position": without(second, "position")}
 	if map.get_class() == "ErMandelbrot":
-		bad["look"] = "its look"
-	for key in bad:
-		taken = follower.follow(without(second, key))
+		bad["without its look"] = without(second, "look")
+	if scene:
+		bad["with an object it hasn't got"] = with_no_such_object(second)
+	for what in bad:
+		taken = follower.follow(bad[what])
 		await get_tree().process_frame
 		var after := held(follower)
-		check("the next world's state without %s: refused, the follower as it was" % bad[key], taken != "" and after == before,
+		check("the next state %s: refused, the follower as it was" % what, taken != "" and after == before,
 				"%s%s" % ["taken" if taken == "" else taken, "" if after == before else "; its state changed"])
 	taken = follower.follow(second)
 	await get_tree().process_frame
-	check("the next world's state as it is: taken", taken == "" and held(follower) == held_of(second), taken)
+	check("the next state as it is: taken", taken == "" and held(follower) == held_of(second), taken)
 	follower.queue_free()
 
 

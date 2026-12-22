@@ -548,11 +548,7 @@ impl SubPatches {
     fn shader(&mut self, clipped: bool) -> Gd<Shader> {
         let code = &self.shader_code;
         self.shaders[clipped as usize]
-            .get_or_insert_with(|| {
-                let mut shader = Shader::new_gd();
-                shader.set_code(&if clipped { code.clone() } else { unclipped(code) });
-                shader
-            })
+            .get_or_insert_with(|| crate::kept_shader(&if clipped { code.clone() } else { unclipped(code) }))
             .clone()
     }
 

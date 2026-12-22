@@ -1758,14 +1758,25 @@ func build_maps() -> void:
 		var picture := thumbnail_path(name_of(path))
 		if FileAccess.file_exists(picture):
 			var image := Image.load_from_file(picture)
-			if image != null:
+			if image != null and not black(image):
 				card.icon = ImageTexture.create_from_image(image)
+			elif image != null and not borrowed:
+				# (taken of a map still held over black, 21 and 22 December 2026: let go, so main.gd takes another)
+				DirAccess.remove_absolute(picture)
 		card.set_pressed_no_signal(path == map_path)
 		card.pressed.connect(func() -> void:
 			card.set_pressed_no_signal(true)
 			map_chosen.emit(path))
 		maps_grid.add_child(card)
 		map_cards[path] = card
+
+
+## Whether a picture is black all over (2 of 255 at the most): no map's view is, only its load's hold
+func black(image: Image) -> bool:
+	var light: Image = image.duplicate()
+	light.convert(Image.FORMAT_L8)
+	var levels := light.get_data()
+	return levels.count(0) + levels.count(1) + levels.count(2) == levels.size()
 
 
 ## Whether the map flown has a picture yet

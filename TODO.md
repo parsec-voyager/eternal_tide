@@ -309,13 +309,17 @@ on four threads; and the map before is let go on a thread too (0.16 s of a frame
 cloud). On the Mac, before and after: `load_map()` 1,150 to 1,199 ms to 60 to 89, the chart ready 0.51 to 0.63 s
 after it, then held 0.32 to 0.38 s; the longest frame of the load 81 to 173 ms to 15 to 40. The other maps there as
 they were (34 to 143 ms to 36 to 98).
-Left: `tests/xr_load.gd` in the headset (it fails now where `load_map()` stops the frames 600 ms or more). Then the
-other maps' 200 to 450 ms in the headset: in the cloud, drawing in software, nearly all of a flat map's load is
-Godot's shaders made anew each load: keep them between loads.
+The surface maps' shaders, made anew at every load, are kept from map to map too (`kept_shader()`; the first load of a
+run still makes them). On the Mac, a mean of four loads, before and after: the smooth Darb torus 82 ms to 65,
+`knot_smooth` 83 to 70, `monkey_penrose_smooth` 88 to 68, `plane_penrose_frames` 61 to 45, `darb_torus` 35 to 22; 12
+pictures over six maps the same.
+Left: `tests/xr_load.gd` in the headset (it fails now where `load_map()` stops the frames 600 ms or more), where the
+other maps' 200 to 450 ms should be shorter too; and by eye there: the view follows the head over black while the
+smooth Darb torus loads, maps look right in both eyes after several switches, and a map picked in the flight's pause
+shows in it.
 Origin: found by tests/xr_load.gd, 21 December.
-Last checked: 2026-12-22, ca949db: mended on the Mac (xr_load.gd passes; three whole-picture dives of the smooth Darb
-torus nothing new; the triangles monkey's floor dives 2 of 4 over 2%, 1 of 4 without it: too few to tell apart); the
-headset still to come.
+Last checked: 2026-12-22, 70e74c0: on the Mac (xr_load.gd, paused_load.gd and thumbnail.gd pass; 60 s on the strapwork
+torus with no pops); the headset still to come.
 
 ### [~] The headset's main thread in fast dives
 
@@ -755,34 +759,18 @@ too); left as above (the add-on's Earth flown with streamed tiles).
 ### [ ] The code reviews of 17 and 18 December: their findings (read-only reviewers; each to check before fixing)
 
 Reviewed through 885a59a (22 December). The next review comes due after 100 code commits since then, once these
-findings are worked: the files changed since, one reviewer. (Pull requests 5 and 6 weren't merged then: theirs to review
-once they are.)
+findings are worked: the files changed since, one reviewer. (Pull request 5, merged after it, was read too, on 22
+December, its one finding first below; pull request 6 is to review once it merges.)
 
 The fourth round, 22 December (Claude, read-only, in the cloud: the files changed from 52a26f8 to 885a59a, 113 code
 commits). Each was seen to happen in a small test or run unless it says otherwise; none tried on the Mac or in the
 headset. How to see each again, and what was looked into and dropped: the project's files, `code-review-22-dec/`.
-- The push check (`tools/git-hooks/pre-push:39`) lets three things through: a private detail in a commit's message, one
-  written in a merge commit itself (`--no-merges`), and any in a push forced over commits the checkout hasn't fetched
-  (`git log` fails on the range, and nothing found reads as nothing there). And it runs only where `core.hooksPath` is
-  set, which a fresh cloud checkout hasn't. Nothing had slipped through since 52a26f8 by its two built-in patterns (the
-  checkout's own private patterns weren't there to try). Origin: 05b809a.
 - A builder giving ahead lets go of the smooth chart's supplier between splits, but takes it again at once, so a waiting
   thread doesn't get in (`crates/godot/src/map.rs:633`, `asked_by()`). On the smooth Darb torus's deep build a second
   thread waited 30 to 32 ms, as long as with the whole give ahead held (25 to 31); with a pause of 50 us between splits,
-  about 1 ms at most (the first second left out: the float trees, given whole). Seldom felt: eight dives of 24 to 26 s on three smooth maps, half with the pause, had one wait over
-  2 ms at most each, with or without it. A rare hitch in a soak is where to look. Linux's lock, which is the headset's
-  kind too; the Mac's is another. Origin: 749226d.
-- Max Distance From the Start (on by default) keeps the first distance measured after Mesh or Split Axes is switched in
-  flight, though it's another measure then (`crates/core/src/features.rs:628`: the reference starts over, `start`
-  doesn't). Split Axes on Y alone at the start, 5 away, then off, 100 away: flown in to 11, the drone stayed at its size,
-  where it should be a ninth of it. The add-on's rule reads the same (`flight.py:1083`), not tried. Origin: there before
-  52a26f8; b7b189a mended the rest of it.
-- A scene map's follower takes a state it refuses in part: with a selected object it hasn't got, the drone is moved and
-  only then the error returned (`crates/godot/src/scene.rs:655`), against 9969bc6's whole or not at all.
-  `follow_refused.gd` flies no scene map. Origin: there before 52a26f8.
-- A map picked in the panel while the flight is paused stays black till Pause is let go (`godot/main.gd:883`: the hold
-  is counted in a `_process()` that's paused too). The map didn't tick there before either, but its sky showed. Origin:
-  6a7628b.
+  about 1 ms at most (the first second left out: the float trees, given whole). Seldom felt: eight dives of 24 to 26 s
+  on three smooth maps, half with the pause, had one wait over 2 ms at most each, with or without it. A rare hitch in a
+  soak is where to look. Linux's lock, which is the headset's kind too; the Mac's is another. Origin: 749226d.
 - Read only, can't happen on today's maps: a supertile mesh still drawn can be let go of the cache and made again
   (`crates/godot/src/meshes.rs:76` goes by when it was last asked for, and `sub_patches.rs` asks only when a batch is
   written again). It takes over 32 MB of them; the most seen was 5 MB. Origin: 4dadf6a.
@@ -1089,6 +1077,24 @@ Decided (the user, 22 December):
 - A single tree climbs without end, each tree a twig of a bigger one; a forest has an edge.
 - The climb is the same every time, by a seed saved in the map.
 - The Sierpinski and the gem galaxy open up exactly as now while they move over.
+
+One system with the solid fractals (the Mandelbulb and the Menger sponge, drawn a pixel at a time by marching rays:
+`march.rs`, being written on a branch of its own), two ways of drawing (the user, 22 December):
+- Shared: the drone's place (a center in whole numbers, a unit with its own exponent, scaled by a power of two about
+  the drone), auto scale, stop at surface, clicks, the HUD's height and horizon, the spectator's state, the map file's
+  outer keys. Each fractal answers the same questions: how far the nearest surface is and which way, how far a line may
+  go without passing it, where a line meets it. The flight's half of it (`Surroundings`) every map has already.
+- The trees bring an address beside the place, an exact search, and triangles in clumps. The solid fractals bring a
+  distance that's never too far (the sponge's exact, the bulb's 1.04 to 4.3 times too short), and a shader that meets
+  the same surface as the engine (98.8 to 100% of rays in ten views).
+- The order below stays. The shared part is taken out of `march.rs` in the first step, with the sponge and the bulb
+  flying as before; its node code in the second. Both in one map (trees on a sponge) comes later, if wanted: the shader
+  has to write its depth first, which it doesn't yet.
+- The headset's timing of the sponge and the bulb needs nothing of the trees and can come first. Fast enough: nothing
+  changes. Only at a lower resolution: the map's `resolution` setting, a softer picture. Too slow even so: no bulb in
+  the headset, and the sponge perhaps in triangles, after the nine-branch tree. By the trees' own count (simulated, 22
+  December) a sponge whose cubes stay whole under 1/20 of their distance has 1.3 million triangles in a typical view,
+  at 1/40 about 10 million; under 800,000 it loses every hole narrower than a little over 1 degree.
 
 The order, each step flown before the next: the numbers and the closest point, tested with no picture; the fork; the
 endless climb; the export from Blender; the nine-branch tree, measured in the headset; a small forest; the two old

@@ -29,7 +29,8 @@ const BOUNDED_BUFFER: f64 = 0.01;
 /// With auto scale, a step's move carries the drone at most this share of the way to what auto scale measures to (as
 /// stop at surface takes a step through it back to halfway): approach_share()
 pub const MOST_APPROACH: f64 = 0.5;
-/// The least share of the drone's lengths from a surface a zoom held toward it leaves auto scale to keep
+/// The least share of the drone's lengths from a surface a zoom held toward it leaves auto scale to keep, unless the
+/// drone is nearer than that itself
 const LEAST_ZOOMED: f64 = 0.25;
 /// The brake thickens the air up to this density (kg/m^3)
 pub const MAX_DRAG: f64 = 33_000_000.0;
@@ -632,6 +633,13 @@ impl Features {
         // scale starts over from the distance now, as the add-on skips that tick (the code review of 19 December 2026)
         let measured_by = (settings.auto_scale_mesh, settings.auto_scale_axes);
         if measured_by != self.measured_by {
+            // Max Distance From the Start's too, or the start's distance was held against another measure's (5 along Y
+            // at the start, then 100 away with Split Axes off: flown in to 11, the drone kept its size): what the new
+            // measure would have made it, the drone its starting size there, so it still grows no bigger than it started
+            // (the code review of 22 December 2026)
+            let (mesh, axes) = self.measured_by;
+            let old = length(split(sub(target.point(mesh), pose.position), axes));
+            self.start = self.start.filter(|_| old > 0.0).map(|start| distance * (start / old).max(1.0));
             self.measured_by = measured_by;
             (self.reference, self.remainder, self.carry) = (None, 1.0, 1.0);
         }
@@ -1093,11 +1101,12 @@ impl Features {
     /// more, the same wherever the drone is over it: from the reference as from the distance. (By new / old, the
     /// add-on's, each step's move counted as a share of a distance the drone had meanwhile flown close to: held at a
     /// surface for a second, the shares of it multiplied up to thousands, and the drone was left that much too big or
-    /// too small: the hunt of 22 December 2026.) Never under LEAST_ZOOMED of what the zoom's factor alone makes it:
-    /// zoomed into the surface, there's no such distance.
+    /// too small: the hunt of 22 December 2026.) Zoomed into the surface, there's no such distance: never under
+    /// LEAST_ZOOMED of what the zoom's factor alone makes it, or the drone's own distance where that's nearer still (a
+    /// zoom alone takes it there, and it's no flight).
     fn zoom_reference(&mut self, reference: f64, old: f64, new: f64, applied: f64) -> f64 {
         let by_factor = reference / self.zoomed_apart * applied;
-        let moved = (new + applied * (reference - old)).max(by_factor * LEAST_ZOOMED);
+        let moved = (new + applied * (reference - old)).max((by_factor * LEAST_ZOOMED).min(new));
         self.zoomed_apart = moved / by_factor;
         if self.zoomed_apart.is_finite() && self.zoomed_apart > 0.0 {
             return moved;
