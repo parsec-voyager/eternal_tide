@@ -48,6 +48,9 @@ layering or performance:
   (tiles and window); the engine's tests for pure arithmetic.
 - **The core, its Python binding or a vector:** `cargo test --release` and `tools/python_tests.sh` (CI's Python tests
   on a wheel built from the checkout: the binding's replays read the vectors their own way, a new setting too).
+  Recording the sphere maps' vectors again (`tools/record_engine_sphere_*.py`, and the shader pictures'
+  `tools/sphere_*_reference.py` and `sphere_shader_fixture.py`) takes the Python they ran, which the add-on had until
+  it switched to the engine: a worktree of `eternal_tide_blender` at 876c361, its folder in `ETERNAL_RETURN`.
 - **The core's level calls or a walk over a mesh's faces:** every recorded set replayed with the new wheel (the
   add-on's `tools/checks/replay_builds.py`, all of `~/blender_tests/recorded_builds`, `--tolerance 1e-7 --floor
   1e-12 --ignore _face_sides`) and the add-on's oracles (`keep_near.py`, `lattice_near.py`, `giant_pieces.py`,

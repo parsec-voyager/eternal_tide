@@ -11,6 +11,7 @@ mod sub_map;
 use dashu::integer::IBig;
 use eternal_return_engine::below::{World, below};
 use eternal_return_engine::chart::V3;
+use std::f64::consts::TAU;
 use std::sync::OnceLock;
 
 /// A lattice point of a face
@@ -186,7 +187,7 @@ fn along_a_triangles_long_side() {
 fn past_corners_from_far_starts() {
     let map = darb();
     let chart = map.chart();
-    let mut seed = 22_12_2026u64;
+    let mut seed = 22_122_026u64;
     let (mut tried, mut off) = (0, Vec::new());
     for levels in [26usize, 33] {
         let n = IBig::from(488) << levels;
@@ -205,7 +206,7 @@ fn past_corners_from_far_starts() {
             let mut cells = || 10f64.powf(6.0 * rolled(&mut seed)) as i64;
             let (si, sj) = inward(map.mesh.sides(*g), (gi, gj), &n, cells(), cells());
             let mut start = Some((*g, si, sj));
-            let (turn, step) = (6.28 * rolled(&mut seed), 10f64.powf(-1.0 + 2.0 * rolled(&mut seed)));
+            let (turn, step) = (TAU * rolled(&mut seed), 10f64.powf(-1.0 + 2.0 * rolled(&mut seed)));
             let way = along([0.0; 3], turn.cos(), a, turn.sin(), b);
             let aside = cross(up, way);
             for tick in -6..=6 {
@@ -297,7 +298,7 @@ fn by_vertices_of_few_faces() {
         assert!(corners.len() < 5, "a vertex of few faces");
         for number in 0..160 {
             let away = 10f64.powf(-1.0 + 4.0 * rolled(&mut seed));
-            let (turn, height) = (6.28 * rolled(&mut seed), 10f64.powf(-1.0 + 2.5 * rolled(&mut seed)));
+            let (turn, height) = (TAU * rolled(&mut seed), 10f64.powf(-1.0 + 2.5 * rolled(&mut seed)));
             let camera = along([0.0; 3], height, up, away * turn.cos(), a);
             let camera = along(camera, away * turn.sin(), b, 0.0, a);
             let start = Some(corners[number % corners.len()].clone());

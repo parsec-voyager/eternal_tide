@@ -9,6 +9,14 @@ use super::*;
 #[pyclass(frozen)]
 pub(crate) struct PiecesShape {
     pub(crate) shape: pieces::Shape,
+    giant: std::sync::OnceLock<mesh_giants::GiantShape>,
+}
+
+impl PiecesShape {
+    /// The solids with their measures, as a sphere's builds take them, worked out once
+    pub(crate) fn giant(&self) -> &mesh_giants::GiantShape {
+        self.giant.get_or_init(|| giant_shape(&self.shape))
+    }
 }
 
 #[pymethods]
@@ -65,7 +73,7 @@ impl PiecesShape {
                 high: item.get_item(5)?.extract()?,
             });
         }
-        Ok(PiecesShape { shape })
+        Ok(PiecesShape { shape, giant: std::sync::OnceLock::new() })
     }
 }
 
