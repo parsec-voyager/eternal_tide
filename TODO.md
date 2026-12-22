@@ -18,7 +18,9 @@ opens it as a side panel that stays while scrolling (VS Code's Outline view show
 ## 1. Land what's in flight
 
 Bugs first, in the order they're taken (what's noticed most in flight first), then what waits on the user or on
-those. Each item says where it stands and what's left; how it got there is in the commits.
+those. The user's order (21 December): every known bug, and any new bug or regression found on the way, before
+anything that draws fewer triangles or otherwise changes the look (section 2, and those parts of the 72 frames a
+second item): how well the engine can be designed first, its appearance after. Each item says where it stands and what's left; how it got there is in the commits.
 
 ### [~] Pops where builds land late (the slow dive's jumps)
 
@@ -93,8 +95,41 @@ Next:
   - Its cost: with one shader for all patches 0.2 to 0.8 ms of a frame on the smooth monkey and the knot through much
     of a dive. With a shader of its own for the levels that need it, the knot's two dives timed so were at today's
     rate; the smooth monkey isn't timed again.
-  - Next: log what each level is drawn from every frame of a dive (patch, cut or build, its mesh and its shader), and
-    fly the knot till it jumps.
+  - The knot's jump found (21 December: each level's way of being drawn, and how much of it lies under the map's own
+    surface, logged every frame of a dive). A patch's parts are halved `PATCH_SPLIT_MOST` times at most; past that a
+    coarse level's flat parts sag under the map's own surface (drawn `PLAIN_BEHIND` behind) even under the drone, and
+    the whole level is hidden by it till its cells are big enough to be cut near: the knot's levels 2 to 4 for two or
+    three loops each, at loops 13 to 16, in 7 of 7 dives logged. Where a wide bar of such a level is in view, its
+    coming back in one frame is the jump. Main builds those levels, so it's the full fit's, which draws them as
+    patches.
+  - Mended on the branch `claude/project-thread-eyakfl` (the full fit and this over it; not in main, still being
+    tested): such a level is cut near the drone as soon as its finest parts would sag by `PATCH_SAG` (0.9) of that
+    room, while its cut holds. No level sunk at those loops since (3 of 3 dives logged, and 6 of 6 at a threshold of
+    0.5); the knot's level changes there 0.4% of the picture at most, 1.1% before.
+  - Dives by pairs, main's code and the branch's at the same time (so the Mac twice as busy as for a dive alone: not
+    to be held against the counts above), the builders 4 times slow, 12 to 14 s each. Over 2% of the picture: the knot
+    0 of 10 either way (the most 1.3 and 1.2%); the smooth monkey 1 of 5 (5.3% at loop 23) and 0 of 5; the triangles
+    monkey 10 of 10 (2.0 to 3.0% at loops 6 to 10 in each, and 5.1, 4.8, 2.4, 2.4 and 2.3% at loops 16 to 27) and 4 of
+    10. Levels built at loops 8 to 30: the knot 5.3 to 1.5, the smooth monkey 8.3 to 3.4, the triangles monkey 8.8 to
+    5.8.
+  - One of the triangles monkey's 4 jumped 10.3 and 10.2% at loops 20 and 22, in a dive with frames up to 125 ms
+    (three loops in three frames): levels 0, 3 and 4 swapped for newer builds, then levels 0 to 7, left to their
+    builds till then and drawn from builds of worlds up to 15 loops up, all handed to near cuts in one frame. Old
+    builds swapped for what's new, as every jump before: what's left on that map is the builds' lag where its levels 0
+    to 7 can't be drawn without them.
+  - Held still at ten moments of two recorded dives (`tools/floor_truth.sh`), the branch's floor against the built one:
+    0.1 to 0.8% of the picture's blocks apart on the knot, 0 to 1.1% on the triangles monkey; no bar missing in the two
+    furthest apart.
+  - The standard dives by turns, main's code and the branch's, 8 each a map (30 s, builders 4 times slow, one at a time;
+    the Mac warm all through, "fair", not cool). Over 2%: the triangles monkey 4 of 8 either way (the most 5.9% and
+    8.8%); the smooth monkey 0 and 1 (3.3% at loop 19); the knot and the strapwork torus 0 and 0. So fewer jumps isn't
+    shown on the triangles monkey. Levels built at loops 8 to 30: the knot 4.5 to 1.1, the smooth monkey 7.8 to 2.9,
+    the triangles monkey 8.4 to 5.3, the torus 1.0 either way. Frames drawn in a dive the same within the spread (by
+    pair, +57, +72, +71 and -54 of some 1,600, each give or take 50 to 70).
+  - The smooth monkey's 3.3%: in the three frames around it, levels 0 to 3 went from builds 1 to 7 loops old to near
+    cuts, and those cuts changed again (which of the two jumped isn't told apart yet). The triangles monkey's two
+    largest here (8.8 and 4.1%): a build of level 1 or 0, 10 and 6 loops old, swapped for one a loop old.
+  - Left before main: the late builds (above), then the headset, and frame times on a cool Mac.
 - A patch on a face that touches the drone's only at a corner is taken for the surface unmeasured where the corner is
   irregular and the surface has an open edge (its frame there has no third order, so its bound is 0). Today another
   face nearly always refuses the level: 2 of 861 levels drawn as patches were off the surface on such a face
@@ -115,8 +150,8 @@ frames' giant levels' edge, `CellFloor::tick`'s `drawable`, is the first to look
 Origin: the triangles monkey's jumps found by the repeated slow dives (`tools/floor_repeat.sh`), 14 December (the
 built floor had more); the smooth Darb torus's small pops found by the dives with the builders slowed
 (`--build-slow`), 19 December.
-Last checked: 2026-12-21, e54d8a1: 10 slow dives of the triangles monkey (builds 4 times slow): 2 over 2% (5.6 and
-3.5%, loops 18 and 19), present; the smooth monkey and the knot 0 of 4 each. Before that, 6d8f79e:
+Last checked: 2026-12-21, a253883: 8 slow dives a map (builds 4 times slow, 30 s): the triangles monkey 4 of 8 over 2%
+(5.9% the most), present; the smooth monkey, the knot and the strapwork torus 0 of 8 each. Before that, 6d8f79e:
 the suite's slow dives (builds 4 times slow, 8 a map): the triangles monkey 3 of 8
 over 2% (5.4, 4.9 and 3.9%; the builds drawn 1.32 loops old on average, each frame's oldest 4.59), present (6ac4d4d
 on a quiet Mac 1 of 21, c575d49 3 of 8); the smooth monkey 1 of 8 (4.9% at its 17th loop; 0 in 32 since 19 December
@@ -526,7 +561,8 @@ strapwork torus 71.6, ico triangles 71.2, the smooth Darb torus 70.9 (1 second o
 monkey 62.3 to 68.6 (18 of 117 under 65) by 72b406b and 5849da8. Their flights of 16 December evening (2b34ad4, the
 headset hot from a suite): the strapwork torus 71.2 (12 of 297 under 65), the smooth Darb torus 71.6 (1 of 100), the
 smooth monkey 69.1 at 72 Hz (124 of 699 under 65; 203 s at 90 Hz, the thermal guard). Taken up only where the user's
-flights show them, in this order:
+flights show them, in this order (those that draw less or change the look only after every bug, the user's order of
+21 December):
 - The cells floor's levels drawn from the nearest out, as the substitution floor's are (5849da8: the Penrose
   monkey's held slow moment 12.4 to 10.8 ms of GPU): the smooth monkey first, measured held as that was
   (`tests/xr_gpu.gd` at a replayed moment, `--replay-hold`).
@@ -812,6 +848,51 @@ Tests and comments:
   one: the four scene maps' models and files name the same meshes, as the exporter writes them (18 December).
   Left as it is.
 
+### [ ] A fine frames level changing as its build lands
+
+A fine level of frames seen changing as its build lands (10 December, `xr_loops`' still view: each frame drawn
+again from the frame before's camera, so only what the map changed shows): one pop in a 60 s dive on
+`monkey_triangles_smooth`, 1.1% of the picture, the finest lattice in view thinner after a build; none on
+`monkey_smooth` or the smooth Darb torus, and loops and recenters change under 0.5% of the picture. The lone jumps
+`xr_loops` counted before were the camera passing through a piece (the still view's change there: 0). Goes with
+section 2's plan (what's drawn at a level's rim).
+
+### [ ] The floor's levels with no surface under them have no depth
+
+The levels write no depth since 17 December (the stencil orders them); the map's own surface's depth pass is all
+that hides a hill's far side or a body's back. Where neither surface is drawn (`plain.rs`: a smooth map's first 0.4 to
+1 s, before the first whole build; a dive faster than its builds, scaled past a float's range), the far bars are
+drawn among the near ones by level, not by distance. Not seen in a flight or a test yet (the review of 17 December
+read it from the code): look at a smooth map's first second, and if it shows, hold the levels till a surface is.
+
+### [ ] A fractal map's pieces black where the fog has taken all their light
+
+`tests/fog_match.gd` on `sierpinski.fractal` (17 December): with the fog brought in 100 times or more, the pieces
+whose own light is all gone are drawn black, not the sky's color (the Mac's renderer and the headset's alike; the
+surface and sphere maps pass). Not in flight: a fractal draws nothing past the fog's reach, where 0.2% of a piece's
+light is left, and at the map's own fog the picture is the screen fog's to 0.01 a channel. Its shader's alone
+(`fractal.rs`): the cause not found yet (a color or normal not a number where the tint is 0?).
+
+### [ ] The point below a camera far to the side of a many-faced vertex
+
+The point below a camera far to the side of a vertex of many faces, still inside its first cell, deep down: from
+2^150 cells a cell by face 594's vertex of the smooth Darb torus is 1e13 units, and a camera 1e9 units to the side
+of the vertex gets the vertex for its foot (the search's rungs from a vertex start a cell out; none inside one).
+Tested on 10 December: right to 1e6 units to the side at every depth to 2^300, and right at any depth to 2^100.
+Not reached by flying: a dive would have to be aimed at the vertex to one part in 2^129, or fly 3e8 heights
+sideways from it. Rungs inside a cell (3^-k) would mend it.
+
+### [ ] The drone drifts after a reset mid-flight with the add-on's "Fly by the Core"
+
+A world moved off its first coordinates before a flight: the core's drone drifts toward the target where the add-on's
+own flies straight (`tools/probes/reset_mid_flight.py` in the add-on shows it). Experimental and off by default; the
+rest of that switch is section 6's.
+
+### [ ] Cosmetics, if seen
+
+Cosmetics, if seen: beam ends on uneven meshes, pinholes on bent quads' floors, speckled crossings far away,
+strapwork bends on arbitrary meshes.
+
 ### [ ] The Earth's scaling beyond the nearest surface
 
 The Earth's scaling, beyond the nearest surface. Two wishes: in a city, sized by altitude, so skimming along
@@ -836,6 +917,8 @@ steady 60, the delay beside the music. Left after it: the Syphon framework signe
 ### [ ] The drone's body for the chase views, chosen once spectator mode works
 
 ## 2. Cheaper frames far away and small on screen
+
+After every bug and regression of section 1 (the user's order, 21 December).
 
 Frames maps are bound by the GPU in the headset (Detail at 70% there to hold 72 frames a second).
 
@@ -904,15 +987,6 @@ described EarthQuest's (World Lens's) scheme, 28 November:
   direction into that frame.
 
 ## 4. The look
-
-### [ ] A fine frames level changing as its build lands
-
-A fine level of frames seen changing as its build lands (10 December, `xr_loops`' still view: each frame drawn
-again from the frame before's camera, so only what the map changed shows): one pop in a 60 s dive on
-`monkey_triangles_smooth`, 1.1% of the picture, the finest lattice in view thinner after a build; none on
-`monkey_smooth` or the smooth Darb torus, and loops and recenters change under 0.5% of the picture. The lone jumps
-`xr_loops` counted before were the camera passing through a piece (the still view's change there: 0). Goes with
-section 2's plan (what's drawn at a level's rim).
 
 ### [ ] Outlines and Solid view's cavity against Blender's
 
@@ -1085,15 +1159,6 @@ id `eternal_return` (a new id is a new extension: its preferences start fresh), 
 crates and the Python module `eternal_return_core`, and `eternal_return.gdextension`. (The Android package went
 ahead on 12 December, the user's choice: `org.eternaltide.flight`, the old app's files carried over and it removed.)
 
-### [ ] The point below a camera far to the side of a many-faced vertex
-
-The point below a camera far to the side of a vertex of many faces, still inside its first cell, deep down: from
-2^150 cells a cell by face 594's vertex of the smooth Darb torus is 1e13 units, and a camera 1e9 units to the side
-of the vertex gets the vertex for its foot (the search's rungs from a vertex start a cell out; none inside one).
-Tested on 10 December: right to 1e6 units to the side at every depth to 2^300, and right at any depth to 2^100.
-Not reached by flying: a dive would have to be aimed at the vertex to one part in 2^129, or fly 3e8 heights
-sideways from it. Rungs inside a cell (3^-k) would mend it.
-
 ### [ ] A 72 to 90 Hz budget as a formal target
 
 ### [ ] PC VR confirmed
@@ -1106,27 +1171,6 @@ waited on the name, decided 11 December ("Eternal Tide Drone Sim by Parsec Voyag
 ## 8. Later ideas
 
 ### [ ] Faces of five or more sides taken as they are (today a build script cuts them into triangles)
-
-### [ ] The floor's levels with no surface under them have no depth
-
-The levels write no depth since 17 December (the stencil orders them); the map's own surface's depth pass is all
-that hides a hill's far side or a body's back. Where neither surface is drawn (`plain.rs`: a smooth map's first 0.4 to
-1 s, before the first whole build; a dive faster than its builds, scaled past a float's range), the far bars are
-drawn among the near ones by level, not by distance. Not seen in a flight or a test yet (the review of 17 December
-read it from the code): look at a smooth map's first second, and if it shows, hold the levels till a surface is.
-
-### [ ] A fractal map's pieces black where the fog has taken all their light
-
-`tests/fog_match.gd` on `sierpinski.fractal` (17 December): with the fog brought in 100 times or more, the pieces
-whose own light is all gone are drawn black, not the sky's color (the Mac's renderer and the headset's alike; the
-surface and sphere maps pass). Not in flight: a fractal draws nothing past the fog's reach, where 0.2% of a piece's
-light is left, and at the map's own fog the picture is the screen fog's to 0.01 a channel. Its shader's alone
-(`fractal.rs`): the cause not found yet (a color or normal not a number where the tint is 0?).
-
-### [ ] Cosmetics, if seen
-
-Cosmetics, if seen: beam ends on uneven meshes, pinholes on bent quads' floors, speckled crossings far away,
-strapwork bends on arbitrary meshes.
 
 ### [ ] A hyperbolic map, as a separate place to fly
 
