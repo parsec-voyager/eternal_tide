@@ -602,20 +602,18 @@ impl ErEarth {
             self.visible.remove(&index);
         }
         let began = Instant::now();
-        let mut came: Vec<(usize, Content)> = Vec::new();
         // (taken one at a time: each is made before the next is asked for, within the budget)
         loop {
             let mut one = true;
             let taken = tiles.take_results(
                 &mut || std::mem::take(&mut one) && began.elapsed().as_secs_f64() < LOAD_BUDGET,
-                &mut |index, content| came.push((index, content.clone())),
+                &mut |index, content| {
+                    if let Some(mut old) = self.shown.remove(&index) {
+                        old.node.queue_free();
+                    }
+                    self.make(index, content);
+                },
             );
-            for (index, content) in came.drain(..) {
-                if let Some(mut old) = self.shown.remove(&index) {
-                    old.node.queue_free();
-                }
-                self.make(index, &content);
-            }
             // (a result with no tile to make, a tileset's or one no longer wanted, isn't the last one in)
             if taken == 0 || began.elapsed().as_secs_f64() >= LOAD_BUDGET {
                 break;
