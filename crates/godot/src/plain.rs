@@ -40,7 +40,58 @@ const NEAR_OVER: f64 = 0.005;
 /// off, in front of every level, and the floor was its one color for a frame or a few (the knot and the monkey,
 /// 14 levels a second, 11 December 2026: 12 and 34 of some 690 frames; the flat plane's is built in no time).
 /// Pushed by that share it's behind them however old it is.
+///
+/// Each polygon by its own share (floats_pushed(), 22 December 2026): what its corners may be off by is two floats'
+/// steps at the farthest of them from the base (and at the base's own distance from the camera), not at the
+/// surface's reach, and only a polygon with a corner that far is off by that much (deep in a dive a surface is a
+/// lattice of cells a thirteenth of its reach wide: those at its rim, not those under the drone; at a dive's top the
+/// body is small in the reach and none is). Pushed by the reach's share, every point of it, the whole surface of a dive at 3 heights a second with the builders 4
+/// times slow (8 to 11 loops old there) stood 1 to 7.5 times its distance further back and hid nothing: the bars of
+/// the body's far side, past its edge and its folds, showed through it, 5.5% of the picture at the triangles
+/// monkey's 10th loop, and were hidden again the frame a new surface came in, 2 to 4% of the picture in a frame
+/// (TODO.md, "Pops where builds land late").
 const PLAIN_FLOATS: f64 = 2.0 * f32::EPSILON as f64;
+
+/// A push rounded up to the next eighth of a power of 2 (a twelfth more at most): the same over some frames of a
+/// dive, where the push itself changes with every frame's height
+fn stepped_up(push: f64) -> f64 {
+    if push > 0.0 && push.is_finite() { 2f64.powf((8.0 * push.log2()).ceil() / 8.0) } else { push }
+}
+
+/// The surfaces' shaders' pushes (floats_pushed()), as place() gives them
+const PUSHES: [&str; 5] = ["push", "push_over", "push_floats", "push_base", "push_most"];
+
+/// A polygon's corners' color for the surface's shaders (floats_pushed()): the floor's code, and in its alpha how far
+/// its farthest corner is from the surface's base, as a power of 2 (the next one up, 128 more: 2^-127 to 2^127 units)
+fn far_coded(polygon: &[V3]) -> Color {
+    let far = polygon.iter().map(|p| p[0] * p[0] + p[1] * p[1] + p[2] * p[2]).fold(0.0, f64::max).sqrt();
+    let power = if far > 0.0 { far.log2().ceil() } else { -127.0 };
+    let byte = (power + 128.0).clamp(1.0, 255.0);
+    Color { a: (byte as f32 + 0.5) / 255.0, ..crate::patches::coded(0) }
+}
+
+/// A floor shader's code (lib.rs's SHADER or PLAIN_DEPTH) for the map's own surfaces: each corner pushed behind the
+/// levels by `push` of its distance at least (place()'s `behind`), or by what its polygon's floats may be off, over
+/// the drone's height, if that's more (`push_floats` a unit of the corner's far_coded() distance, `push_base` for
+/// the base's own distance from the camera; `push_most` what the surface's reach would be off by, which no polygon
+/// of it is past), and `push_over` more (the whole one where the near one is drawn). A polygon's corners all have
+/// the same share, so it stays flat in depth.
+pub(crate) fn floats_pushed(code: &str) -> String {
+    let (uniform, pushed) = ("uniform float push = 0.0;\n", "    POSITION.z /= 1.0 + push;\n");
+    assert!(code.contains(uniform) && code.contains(pushed), "a floor shader with its push");
+    code.replacen(
+        uniform,
+        "uniform float push = 0.0;\nuniform float push_over = 0.0;\nuniform float push_floats = 0.0;\n\
+         uniform float push_base = 0.0;\nuniform float push_most = 0.0;\n",
+        1,
+    )
+    .replacen(
+        pushed,
+        "    float far = exp2(floor(COLOR.a * 255.0 + 0.5) - 128.0);\n    \
+         POSITION.z /= 1.0 + push_over + max(push, min(push_most, push_base + push_floats * far));\n",
+        1,
+    )
+}
 /// A step of flight stops this share of the surface's distance from where it was built about short of it as it's
 /// drawn (MapAround's crossing()): twice the share its cells may be off the chart's own surface by (the engine's FLAT)
 /// and a half more
@@ -84,7 +135,7 @@ pub(crate) struct PlainSurface {
     pending: Option<(SurfaceDone, Option<Upload>)>,
     asked: Option<std::time::Instant>,
     pub swaps: u64,
-    given: Option<(InstanceId, f64, [f32; 4])>,
+    given: Option<(InstanceId, [f64; 5], [f32; 4])>,
 }
 
 impl PlainSurfaces {
@@ -147,28 +198,30 @@ impl PlainSurfaces {
         let (whole_at, near_at) = (self.whole.placed(camera), self.near.placed(camera));
         let over = if near_at.is_some() { NEAR_OVER } else { 0.0 };
         for (surface, placed, over) in [(&mut self.whole, whole_at, over), (&mut self.near, near_at, 0.0)] {
-            let push =
-                behind.max(surface.shown.as_ref().map_or(0.0, |shown| PLAIN_FLOATS * shown.reach / height)) + over;
             let Some(node) = surface.node.as_mut() else { continue };
             node.set_visible(placed.is_some());
             let Some((at, scale)) = placed else { continue };
             node.set_position(at);
             node.set_scale(Vector3::splat(scale));
-            let give = Some((node.instance_id(), push, tint));
+            // (what a corner a unit from the base, the base itself and a corner at the reach may be off by, over the
+            // drone's height: stepped_up(), or every frame of a dive gave both materials all of them again)
+            let floats = [scale as f64, at.length() as f64, surface.shown.as_ref().map_or(0.0, |shown| shown.reach)]
+                .map(|far| stepped_up(PLAIN_FLOATS * far / height));
+            let pushes = [behind, over, floats[0], floats[1], floats[2]];
+            let give = Some((node.instance_id(), pushes, tint));
             if surface.given == give {
                 continue;
             }
             surface.given = give;
             if let Some(material) = node.get_material_override() {
-                let mut material = material.cast::<ShaderMaterial>();
-                material.set_shader_parameter("push", &push.to_variant());
-                material.set_shader_parameter("floor_color", &linear_uniform(tint));
-                // (its second drawing's, after the levels: lib.rs's surface_node())
-                if let Some(mut after) =
-                    material.get_next_pass().and_then(|next| next.try_cast::<ShaderMaterial>().ok())
-                {
-                    after.set_shader_parameter("push", &push.to_variant());
-                    after.set_shader_parameter("floor_color", &linear_uniform(tint));
+                let material = material.cast::<ShaderMaterial>();
+                // (its second drawing's too, after the levels: lib.rs's surface_node())
+                let after = material.get_next_pass().and_then(|next| next.try_cast::<ShaderMaterial>().ok());
+                for mut material in std::iter::once(material).chain(after) {
+                    for (name, push) in PUSHES.into_iter().zip(pushes) {
+                        material.set_shader_parameter(name, &push.to_variant());
+                    }
+                    material.set_shader_parameter("floor_color", &linear_uniform(tint));
                 }
             }
         }
@@ -280,11 +333,7 @@ fn surface_about(map: &Map, chart: &Chart, world: &World, base: V3, reach: f64) 
                     }
                 })
                 .collect();
-            mesh.polygon_shaded(
-                p.iter().map(|q| [q[0] as f32, q[1] as f32, q[2] as f32]),
-                &turned,
-                crate::patches::coded(0),
-            );
+            mesh.polygon_shaded(p.iter().map(|q| [q[0] as f32, q[1] as f32, q[2] as f32]), &turned, far_coded(p));
         }
         all.extend(cells);
     }
@@ -417,4 +466,57 @@ fn surface_every() -> f64 {
     *EVERY.get_or_init(|| {
         user_args().iter().find_map(|a| a.strip_prefix("--surface-every=").and_then(|v| v.parse().ok())).unwrap_or(0.0)
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A polygon's corners hold how far its farthest one is from the base, as the shaders read it back from the
+    /// color's byte: no less than it is and under twice it, the floor's code beside it as it was
+    #[test]
+    fn a_polygons_color_holds_its_farthest_corners_distance_rounded_up() {
+        for far in [3.0e-30, 0.7, 1.0, 1.5, 247.1, 4096.0, 4.4e5, 9.9e29] {
+            let polygon = [[0.1 * far, 0.0, 0.0], [0.0, -0.6 * far, 0.8 * far], [0.2 * far, 0.2 * far, 0.0]];
+            let color = far_coded(&polygon);
+            let byte = (color.a as f64 * 255.0) as u8;
+            let read = 2f64.powi(((byte as f32 / 255.0 * 255.0 + 0.5).floor() - 128.0) as i32);
+            assert!(read >= far * (1.0 - 1e-12) && read < 2.0 * far * (1.0 + 1e-12), "{far}: read back as {read}");
+            assert_eq!((color.r, color.g, color.b), {
+                let coded = crate::patches::coded(0);
+                (coded.r, coded.g, coded.b)
+            });
+        }
+        // (nothing to a polygon at the base itself, and none read as 0 or past a float)
+        assert_eq!((far_coded(&[[0.0; 3]; 3]).a as f64 * 255.0) as u8, 1);
+        assert_eq!((far_coded(&[[1e300, 0.0, 0.0]]).a as f64 * 255.0) as u8, 255);
+    }
+
+    /// A push given to the materials is the push or up to a twelfth more, the same for pushes within a step
+    #[test]
+    fn a_push_is_stepped_up_by_a_twelfth_at_most() {
+        for push in [1.3e-9, 0.004, 0.02, 0.9999, 1.0, 5.48, 7.5e3] {
+            let stepped = stepped_up(push);
+            assert!(stepped >= push && stepped < 1.0906 * push, "{push}: stepped up to {stepped}");
+            assert_eq!(stepped_up(1.04 * stepped), stepped_up(1.08 * stepped), "{push}: a step is a twelfth");
+        }
+        assert_eq!((stepped_up(0.0), stepped_up(f64::INFINITY)), (0.0, f64::INFINITY));
+    }
+
+    /// The surface's two drawings are pushed by the same line (their depths the same to the bit: lib.rs's
+    /// surface_node()), and with nothing given but `push` it's the push a level's shader has
+    #[test]
+    fn the_surfaces_two_shaders_are_pushed_alike() {
+        let placing = |code: &str| {
+            let from = code.find("void vertex()").expect("a vertex()");
+            code[from..code[from..].find("\n}").map_or(code.len(), |to| from + to)].to_string()
+        };
+        let (seen, depth) = (floats_pushed(crate::SHADER), floats_pushed(crate::PLAIN_DEPTH));
+        assert_eq!(placing(&seen), placing(&depth));
+        assert!(placing(&seen).contains("max(push, min(push_most, push_base + push_floats * far))"));
+        for name in PUSHES {
+            assert!(seen.contains(&format!("uniform float {name} = 0.0;")), "{name}");
+            assert!(depth.contains(&format!("uniform float {name} = 0.0;")), "{name}");
+        }
+    }
 }

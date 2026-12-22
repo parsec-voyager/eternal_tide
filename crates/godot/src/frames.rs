@@ -84,6 +84,7 @@ mod giants;
 mod layout;
 mod solids;
 mod sphere_worlds;
+mod view;
 use builder::*;
 pub use frames_map::{FramesMap, load};
 use giants::*;
@@ -92,6 +93,7 @@ pub use solids::Solid;
 use solids::*;
 pub use sphere_worlds::SphereKept;
 use sphere_worlds::*;
+use view::{Bound, Seen};
 
 /// A level's instances in grid() x grid() chunks of each kind across the surface (write()): the more of them, the
 /// fewer pieces drawn that the camera doesn't see (a chunk is culled whole or not at all), in more draw calls. Set
@@ -266,6 +268,15 @@ pub struct Frames {
     /// Each solid's part under its ground (under_mesh()), drawn in place of every level of detail from under the
     /// surface
     under_meshes: Vec<Option<Gd<ArrayMesh>>>,
+    /// Each solid's bounds, for its pieces' balls (view.rs: the pieces outside the view aren't sent to be drawn)
+    bounds: Vec<Bound>,
+    /// Whether the host says where the eyes are every frame (look()): a write then waits for it. The ticks since it
+    /// last did, the view it gave then and when (for how fast it turns), and what the looks have done.
+    looking: bool,
+    unlooked: u32,
+    looked_at: Option<([[f32; 3]; 3], Instant)>,
+    turning: f64,
+    pub view: ViewStats,
     bins: Bins,
     boundary: Option<i64>,
     giants: Giants,
@@ -312,6 +323,32 @@ pub struct Frames {
     cut: i32,
     pub unbudgeted: f64,
     pub cuts: u64,
+}
+
+/// What the looks have done (Frames::look()): how many, their time (ms: all, the most, the last), the chunks sent
+/// again and their floats, the levels whose pieces were chosen again, the times a host stopped giving the view; and
+/// the last one's: the pieces written in the levels shown, those sent to be drawn, its margin (rad; NaN: no view,
+/// everything drawn)
+#[derive(Default, Clone, Copy)]
+pub struct ViewStats {
+    pub looks: u64,
+    pub total_ms: f64,
+    pub most_ms: f64,
+    pub last_ms: f64,
+    pub sends: u64,
+    pub floats: u64,
+    pub chosen: u64,
+    pub dropped: u64,
+    pub written: usize,
+    pub drawn: usize,
+    pub margin: f64,
+    /// A test's check (set_view_check()): every look gone over a piece at a time, and the pieces in the view that
+    /// weren't drawn, summed (0, always)
+    pub check: bool,
+    pub missed: u64,
+    /// The same check against each eye's own view as the host gave it (the first eye's, then the others'): the
+    /// pieces its view reached, and those of them not drawn (0, always), summed
+    pub eyes: [(u64, u64); 2],
 }
 
 impl Frames {
@@ -466,6 +503,92 @@ impl Here<'_> {
 }
 
 impl Frames {
+    /// The eyes as Godot has them: each one's transform in the world and its projection (Frames::look()'s: a
+    /// projection that isn't a perspective is no eye, and everything is drawn)
+    pub fn look_from(&mut self, eyes: &Array<Transform3D>, lenses: &Array<Projection>, slack: f64) {
+        let list: Option<Vec<_>> = (eyes.iter_shared().zip(lenses.iter_shared()))
+            .map(|(eye, lens)| {
+                let [x, y, z, w] = lens.cols;
+                // (a perspective: its last row 0 0 -1 0)
+                let perspective = (z.w + 1.0).abs() < 1e-4 && w.w.abs() < 1e-4 && x.x != 0.0 && y.y != 0.0;
+                let basis = eye.basis;
+                let axis = |v: Vector3| [v.x as f64, v.y as f64, v.z as f64];
+                perspective.then(|| {
+                    (
+                        axis(eye.origin),
+                        [axis(basis.col_a()), axis(basis.col_b()), axis(basis.col_c())],
+                        // (the wider side's, of a lens off its middle)
+                        [((1.0 + z.x.abs()) / x.x.abs()) as f64, ((1.0 + z.y.abs()) / y.y.abs()) as f64],
+                    )
+                })
+            })
+            .collect();
+        let list = list.filter(|_| eyes.len() == lenses.len()).unwrap_or_default();
+        self.look(&list, slack);
+        if self.view.check && !list.is_empty() {
+            self.check_eyes(eyes, lenses);
+        }
+    }
+
+    /// A test's check after a look: what's drawn against each eye's own view, by the eye's place and projection as
+    /// the host gave them and none of the choosing's working (view.rs's eye_planes()), summed in view.eyes
+    fn check_eyes(&mut self, eyes: &Array<Transform3D>, lenses: &Array<Projection>) {
+        let axis = |v: Vector3| [v.x as f64, v.y as f64, v.z as f64];
+        for (i, (eye, lens)) in eyes.iter_shared().zip(lenses.iter_shared()).enumerate() {
+            let rows: [[f64; 4]; 4] = std::array::from_fn(|r| lens.cols.map(|c| [c.x, c.y, c.z, c.w][r] as f64));
+            let basis = [axis(eye.basis.col_a()), axis(eye.basis.col_b()), axis(eye.basis.col_c())];
+            let (mut held, mut missed) = (0, 0);
+            for slot in &self.slots {
+                if slot.level.is_none() || !slot.node.is_visible() {
+                    continue;
+                }
+                let placed = slot.node.get_global_transform();
+                let columns = [axis(placed.basis.col_a()), axis(placed.basis.col_b()), axis(placed.basis.col_c())];
+                if let Some(planes) = view::eye_planes(axis(eye.origin), basis, rows, columns, axis(placed.origin)) {
+                    let (h, m) = view::eye_missed(slot, &planes);
+                    held += h as u64;
+                    missed += m as u64;
+                }
+            }
+            let sums = &mut self.view.eyes[i.min(1)];
+            *sums = (sums.0 + held, sums.1 + missed);
+        }
+    }
+
+    /// A test's: every look checked a piece at a time from here on (view_stats()'s last number)
+    pub fn set_view_check(&mut self, on: bool) {
+        self.view.check = on;
+    }
+
+    /// The looks' part of the stats, for a test or a log: [looks, their ms in all, the most, the last, chunks sent
+    /// again, their floats, levels chosen again, times the view stopped coming, pieces written in the levels shown,
+    /// pieces sent to be drawn, the last margin (degrees; NaN: everything drawn), the pieces in a view and not
+    /// drawn, summed (NaN: not checked, set_view_check()), then the same check by each eye's own view (check_eyes()):
+    /// the pieces the first eye's view reached and those of them not drawn, and the other eyes' (NaN: not checked)]
+    pub fn view_stats(&self) -> PackedFloat64Array {
+        let v = &self.view;
+        PackedFloat64Array::from(
+            &[
+                v.looks as f64,
+                v.total_ms,
+                v.most_ms,
+                v.last_ms,
+                v.sends as f64,
+                v.floats as f64,
+                v.chosen as f64,
+                v.dropped as f64,
+                v.written as f64,
+                v.drawn as f64,
+                v.margin.to_degrees(),
+                if v.check { v.missed as f64 } else { f64::NAN },
+                if v.check { v.eyes[0].0 as f64 } else { f64::NAN },
+                if v.check { v.eyes[0].1 as f64 } else { f64::NAN },
+                if v.check { v.eyes[1].0 as f64 } else { f64::NAN },
+                if v.check { v.eyes[1].1 as f64 } else { f64::NAN },
+            ][..],
+        )
+    }
+
     /// The stats line's part for the frames (the hosts' stats()): the levels shown, the pieces, the tick's mean and
     /// most, the builds' longest and mean, and the giant levels with their windows
     pub fn stats_text(&self) -> String {
@@ -599,6 +722,17 @@ impl Frames {
             .enumerate()
             .map(|(r, solid)| under_mesh(solid).map(|m| if r % 2 == 0 { m } else { sliced(&m) }))
             .collect();
+        // (each solid's box: its full mesh's, the others' triangles being among its corners, and its part under the
+        // ground's)
+        let bounds = (meshes.iter().zip(&under_meshes))
+            .map(|(details, under)| {
+                let boxes =
+                    details.first().map(|d| d.mesh.get_aabb()).into_iter().chain(under.as_ref().map(|m| m.get_aabb()));
+                let whole = boxes.reduce(|a, b| a.merge(b)).unwrap_or_default();
+                let (low, high) = (whole.position, whole.position + whole.size);
+                Bound::new([low.x, low.y, low.z], [high.x, high.y, high.z])
+            })
+            .collect();
         // (a kind's levels of detail: the most of any level color's solid of it)
         let most = |kind: usize| meshes.iter().skip(kind).step_by(2).map(|d| d.len()).max().unwrap_or(0);
         let has = [map.posts, map.beams];
@@ -641,6 +775,12 @@ impl Frames {
             slots,
             meshes,
             under_meshes,
+            bounds,
+            looking: false,
+            unlooked: 0,
+            looked_at: None,
+            turning: 0.0,
+            view: ViewStats::default(),
             bins,
             boundary: None,
             giants,
@@ -702,17 +842,105 @@ impl Frames {
                 match (on, under, over) {
                     (true, Some(mesh), _) => {
                         layout::remesh(slot, b, mesh);
-                        slot.chunks[b].set_visible(true);
+                        view::show(slot, b, true);
                     }
-                    (true, None, _) => slot.chunks[b].set_visible(false),
+                    (true, None, _) => view::show(slot, b, false),
                     (false, _, Some(solid)) => {
                         layout::remesh(slot, b, &solid.mesh);
-                        slot.chunks[b].set_visible(true);
+                        view::show(slot, b, true);
                     }
                     _ => {}
                 }
             }
         }
+    }
+
+    /// The eyes the picture is drawn from this frame, for the pieces outside their view to be left out of what's drawn
+    /// (view.rs): each eye's place in the world, its axes (right, up, back) and the tangents of its view's half angles
+    /// across and up; `slack` is how far an eye may be from where it's said to be (the world's units). Called once a
+    /// frame after everything that moves the camera or the levels, by a host that goes on calling it: a write waits
+    /// for it. No eyes: everything written is drawn (another camera draws the same world this frame, say).
+    pub fn look(&mut self, eyes: &[([f64; 3], [[f64; 3]; 3], [f64; 2])], slack: f64) {
+        let start = Instant::now();
+        self.looking = true;
+        self.unlooked = 0;
+        let lens = view::lens(eyes);
+        // How fast the view turns (rad a second, the faster of the last two frames'): its margin grows with it
+        let mut margin = view::MARGIN;
+        if let Some(lens) = &lens {
+            let axes = lens.axes.map(|a| a.map(|x| x as f32));
+            let now = Instant::now();
+            let turning = match self.looked_at {
+                Some((last, at)) => view::turned(&axes, &last) as f64 / now.duration_since(at).as_secs_f64().max(1e-3),
+                None => f64::INFINITY,
+            };
+            margin += (view::LEAD * turning.max(self.turning)).min(view::LEAD_MOST);
+            self.turning = turning;
+            self.looked_at = Some((axes, now));
+        } else {
+            self.looked_at = None;
+        }
+        let mut looked = view::Looked::default();
+        let mut trims = view::TRIMS;
+        for slot in &mut self.slots {
+            if slot.level.is_none() {
+                continue;
+            }
+            // The view in the level's own units (its node's: a place and one scale, with its parent's turn if any)
+            let local = lens.as_ref().filter(|_| slot.node.is_visible()).and_then(|lens| {
+                let placed = slot.node.get_global_transform();
+                let columns = [placed.basis.col_a(), placed.basis.col_b(), placed.basis.col_c()]
+                    .map(|c| [c.x as f64, c.y as f64, c.z as f64]);
+                let lengths = columns.map(|c| (c[0] * c[0] + c[1] * c[1] + c[2] * c[2]).sqrt());
+                let scale = lengths[0].min(lengths[1]).min(lengths[2]);
+                let even = lengths.iter().all(|l| (l - scale).abs() <= 1e-4 * scale);
+                if !(scale > 0.0 && scale.is_finite() && even) {
+                    return None;
+                }
+                let off = [
+                    lens.eye[0] - placed.origin.x as f64,
+                    lens.eye[1] - placed.origin.y as f64,
+                    lens.eye[2] - placed.origin.z as f64,
+                ];
+                let into = |v: [f64; 3], by: f64| -> [f32; 3] {
+                    std::array::from_fn(|c| {
+                        ((columns[c][0] * v[0] + columns[c][1] * v[1] + columns[c][2] * v[2]) / (lengths[c] * by))
+                            as f32
+                    })
+                };
+                let local = view::Local {
+                    eye: into(off, scale),
+                    axes: lens.axes.map(|a| into(a, 1.0)),
+                    half: lens.half.map(|h| h as f32),
+                    margin: margin as f32,
+                    widen: ((lens.apart + slack) / scale) as f32,
+                };
+                (local.eye.iter().all(|x| x.is_finite()) && local.widen.is_finite()).then_some(local)
+            });
+            let by = match (&local, &lens) {
+                (Some(local), _) => view::Look::View(local),
+                (None, Some(_)) if !slot.node.is_visible() => view::Look::Hidden,
+                _ => view::Look::Whole,
+            };
+            view::look(slot, by, &mut trims, &mut looked);
+            if let (true, Some(local)) = (self.view.check, &local) {
+                self.view.missed += view::missed(slot, local) as u64;
+            }
+            if slot.node.is_visible() {
+                view::count(slot, &mut looked);
+            }
+        }
+        let took = 1000.0 * start.elapsed().as_secs_f64();
+        let stats = &mut self.view;
+        stats.looks += 1;
+        stats.total_ms += took;
+        stats.most_ms = stats.most_ms.max(took);
+        stats.last_ms = took;
+        stats.sends += looked.sends as u64;
+        stats.floats += looked.floats as u64;
+        stats.chosen += looked.chosen as u64;
+        (stats.written, stats.drawn) = (looked.written, looked.drawn);
+        stats.margin = if lens.is_some() { margin } else { f64::NAN };
     }
 
     /// The budget (here.most, the device's ceiling) for this tick's instanced `levels` (`first` the coarsest; `reach`
@@ -786,6 +1014,15 @@ impl Frames {
     pub fn tick(&mut self, map: &FramesMap, here: &Here, motion: &mut Motion, tunables: &settle::Tunables) {
         let start = Instant::now();
         self.write_ms = 0.0;
+        // A host that gave the view and has stopped (a frame went by without it): everything written is drawn again
+        if self.looking {
+            self.unlooked += 1;
+            if self.unlooked > 1 {
+                self.look(&[], 0.0);
+                self.looking = false;
+                self.view.dropped += 1;
+            }
+        }
         // The giant levels' window builds finished on their thread, taken in first: a level they hand over to the
         // giant levels is hidden in this same tick (sinking)
         let landed = self.giants.land();
@@ -1080,6 +1317,8 @@ impl Frames {
                             done.limit,
                             done.eye,
                             if self.under && self.grounded { Some(&self.under_meshes[..]) } else { None },
+                            &self.bounds,
+                            self.looking,
                         );
                         self.write_ms += 1000.0 * writing.elapsed().as_secs_f64();
                         slot.built = Some(Built {
@@ -1266,6 +1505,8 @@ impl Frames {
                     limit,
                     choice.eye,
                     if self.under && self.grounded { Some(&self.under_meshes[..]) } else { None },
+                    &self.bounds,
+                    self.looking,
                 );
                 slot.laid = about;
                 slot.laid_off = 0.0;
