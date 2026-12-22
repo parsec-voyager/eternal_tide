@@ -809,6 +809,43 @@ December.
 Last checked: 2026-12-22, 58b660e: the counts and the memory above, without a screen on a Linux machine; the Mac's on
 c32564b.
 
+### [~] The far-off frames' builder can't keep up with a fast dive
+
+A level of the frames grown past the pieces' reach is handed to the far-off frames, one mesh a level, built on
+their own thread, a build at a time; until its first window lands it stays drawn as pieces, outside their budget
+(`Frames::tick()`'s sinking). With the surface builds' fix a fast dive passes 40 levels a second on the smooth
+triangles monkey, and the builder had no time left (three cores without a screen, the headset's ceilings: 77% of a
+core, 11 builds a second, each of some 9 levels): a new level waited 0.16 s for its window, 6.5 of them at any
+time, and the frames drew 27 levels for main's 20, 14,800 pieces for a ceiling of 11,800. In the headset the same
+map drew 25.7 levels for 20.7 and ran 64.9 frames a second for 69.2, the difference its GPU's; on the Mac 26 to 34
+levels for 20 to 23, under 59 frames a second 10 to 27 s of a 30 s dive.
+Asking for the windows sooner doesn't help, tried three ways and taken out again (asked ahead of the dive: 17 to 32
+levels waiting for 6.5, the wait feeding its own lead; the new levels on a thread of their own: 6.5 for 7.0; both:
+10.5 for 7.3): the builder is what's short.
+Two fifths of its time were greatest common divisors: every sum, product and quotient of its exact fractions
+brought to lowest terms, numbers a thousand digits long (an exact point's last division, `giant_piece()`'s exact
+camera, the camera's offset from a piece). They are now fractions never brought to lowest terms (dashu's Relaxed,
+as the plain surface's corners already were): only floats rounded once from them and comparisons come out, the
+same for the same value. And the gap between two points of a level, whose denominators are then the same but for
+their halves, is taken over the larger alone (`scaled_gap()`: three products of numbers that long were three
+tenths of what was left). Nothing drawn changes: the old code kept beside the new in a build of its own and every
+level's faces compared bit for bit, two 30 s dives on the smooth triangles monkey and the smooth knot (3,500
+levels, 44.6 million numbers, none differing; a level worked out in 3.7 ms for 10.4 and 2.6 for 8.5). By turns on
+the surface builds' fix, two dives a side: the triangles monkey draws 22.2 and 22.6 of the frames' levels for 26.6
+and 26.5 (12,400 and 12,600 pieces for 14,900 and 14,800), the knot 21.3 and 21.3 for 23.4 and 23.6 (10,800 for
+11,900); the builder makes 27 to 34 builds a second for 11 to 15, in 39 to 59% of a core for 73 to 78%. The
+tick's own time is 0.3 ms more on both (3.3 for 3.05 ms, 2.6 for 2.3: more builds land a second), and the
+process's memory at the dive's end 5 to 7% more (904 and 928 MB for 852 and 878; 688 and 742 for 668 and 671; not
+explained, the dives 2% deeper). The two Penrose maps and the smooth Darb torus, whose far-off pieces are nearly
+all worked out in floats: the same within a dive's spread.
+Still open: the triangles monkey draws 22 levels where a dive at main's speed draws 20.4. What's left of the
+builder's time is spread: the pieces cut exactly (28%), a level's keys near the camera (24%), the exact points
+(17%), the vertices' sizes (15%). And whether a limit on the dive's speed is wanted at all is the user's.
+Origin: found 22 December 2026, by the headset's and the Mac's dives of the surface builds' fix (pull request 33)
+and a sampling profile of the far-off frames' thread.
+Last checked: 2026-12-22, 77b3169: the comparison and the dives above, without a screen on a Linux machine, on
+77b3169 with the surface builds' fix (f9fcee9) merged in. Not flown on the Mac or in the headset.
+
 ### [ ] 72 frames a second in the headset on every map
 
 A 15-minute soak after a battery is a hot headset's (18 December: `darb_torus_smooth_frames`, 50 degrees, its

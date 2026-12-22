@@ -18,8 +18,8 @@
 
 use crate::chart::V3;
 use crate::numbers::{integer_ratio, quotient};
-use dashu::integer::IBig;
-use dashu::rational::RBig;
+use dashu::integer::{IBig, UBig};
+use dashu::rational::{RBig, Relaxed};
 
 /// Why a piece can't be built: its arrays don't fit, or a number that isn't one.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -98,10 +98,11 @@ pub struct Stands<'a> {
 
 /// Where the camera is from the piece's first point: in the level's own units, floats, with a level unit in map
 /// units (`scale`); or exactly, in the mesh's units, with the level's unit in them (`unit`) and the map's units to
-/// the mesh's (`rho` times `n`).
+/// the mesh's (`rho` times `n`). The exact ones are fractions never brought to lowest terms (dashu's Relaxed): a
+/// piece is cut in them ([`Number`]'s), and only floats and comparisons come out.
 pub enum Camera {
     Float { relative: V3, scale: f64 },
-    Exact { relative: [RBig; 3], unit: RBig, rho: f64, n: IBig },
+    Exact { relative: [Relaxed; 3], unit: Relaxed, rho: f64, n: IBig },
 }
 
 /// A piece as built: its frame (rows: the map's axes; columns: the piece's), a unit of it in map units, the camera
@@ -266,6 +267,38 @@ impl Number for RBig {
         self / other
     }
     fn at_most(&self, other: &RBig) -> bool {
+        self <= other
+    }
+    const FLOATS: bool = false;
+}
+
+/// Fractions never brought to lowest terms (dashu's Relaxed; only their halves are taken out): what a giant piece is
+/// cut in exactly. Every sum, product and quotient in lowest terms was a greatest common divisor of numbers a
+/// thousand digits long deep in a dive, and those were two fifths of the far-off frames' builder's time on the
+/// smooth triangles monkey, which at 40 levels a second had no time left: a new level waited 0.16 s for its window,
+/// drawn as instances meanwhile (22 December 2026). The values are the same, so every float rounded from one
+/// ([`quotient`]: the nearest, whatever the terms) and every comparison is the same.
+impl Number for Relaxed {
+    fn of(x: f64) -> Result<Relaxed, BadPiece> {
+        let (top, shift) = integer_ratio(x).ok_or_else(|| BadPiece("a number that isn't one".into()))?;
+        Ok(Relaxed::from_parts(top, UBig::ONE << shift))
+    }
+    fn float(&self) -> f64 {
+        quotient(self.numerator(), &IBig::from(self.denominator().clone()))
+    }
+    fn plus(&self, other: &Relaxed) -> Relaxed {
+        self + other
+    }
+    fn less(&self, other: &Relaxed) -> Relaxed {
+        self - other
+    }
+    fn times(&self, other: &Relaxed) -> Relaxed {
+        self * other
+    }
+    fn over(&self, other: &Relaxed) -> Relaxed {
+        self / other
+    }
+    fn at_most(&self, other: &Relaxed) -> bool {
         self <= other
     }
     const FLOATS: bool = false;
@@ -568,16 +601,18 @@ pub fn giant_piece(shape: &Shape, stands: &Stands, camera: &Camera, window: f64)
             // only to a float's step)
             let mut from = Vec::with_capacity(3);
             for k in 0..3 {
-                from.push(relative[k].over(unit).less(&RBig::of(place[k])?));
+                from.push(relative[k].over(unit).less(&Relaxed::of(place[k])?));
             }
-            let size_map = RBig::of(size)?.times(unit).times(&RBig::of(*rho)?).times(&RBig::from(n.clone()));
+            let whole = |n: &IBig| Relaxed::from_parts(n.clone(), UBig::ONE);
+            let size_map = Relaxed::of(size)?.times(unit).times(&Relaxed::of(*rho)?).times(&whole(n));
             let mut rows = Vec::with_capacity(3);
             for row in &frame {
-                rows.push([RBig::of(row[0])?, RBig::of(row[1])?, RBig::of(row[2])?]);
+                rows.push([Relaxed::of(row[0])?, Relaxed::of(row[1])?, Relaxed::of(row[2])?]);
             }
-            let rows: [[RBig; 3]; 3] = rows.try_into().map_err(|_| BadPiece("a frame that isn't three rows".into()))?;
-            let back = inverse::<RBig>(&rows);
-            let exact_size = RBig::of(size)?;
+            let rows: [[Relaxed; 3]; 3] =
+                rows.try_into().map_err(|_| BadPiece("a frame that isn't three rows".into()))?;
+            let back = inverse::<Relaxed>(&rows);
+            let exact_size = Relaxed::of(size)?;
             let u = [0, 1, 2].map(|c| {
                 back[c][0]
                     .times(&from[0])
@@ -585,8 +620,8 @@ pub fn giant_piece(shape: &Shape, stands: &Stands, camera: &Camera, window: f64)
                     .plus(&back[c][2].times(&from[2]))
                     .over(&exact_size)
             });
-            let half = RBig::of(window)?.over(&size_map);
-            let faces = window_faces::<RBig>(kind, &u, &half, &size_map)?;
+            let half = Relaxed::of(window)?.over(&size_map);
+            let faces = window_faces::<Relaxed>(kind, &u, &half, &size_map)?;
             ([u[0].float(), u[1].float(), u[2].float()], faces, size_map.float())
         }
     };
@@ -692,8 +727,8 @@ pub fn giant_pieces(shape: &Shape, given: &Given, cameras: &Cameras, window: f64
             }
             Cameras::Exact { relative, unit, rho, n } => {
                 made = Camera::Exact {
-                    relative: relative[row].clone(),
-                    unit: (*unit).clone(),
+                    relative: relative[row].clone().map(RBig::relax),
+                    unit: (*unit).clone().relax(),
                     rho: *rho,
                     n: (*n).clone(),
                 };
@@ -870,7 +905,7 @@ mod tests {
             &vec![[-10.0, -10.0, -10.0], [-10.0, 10.0, -10.0], [-10.0, 10.0, 10.0], [-10.0, -10.0, 10.0]]
         );
         // The same exactly: a level unit a tenth of the mesh's, the mesh's a hundred map units (rho n)
-        let tenth = |x: i64| RBig::from(IBig::from(x)) / RBig::from(IBig::from(10));
+        let tenth = |x: i64| Relaxed::from_parts(IBig::from(x), UBig::from(10u8));
         let exact =
             Camera::Exact { relative: [tenth(2), tenth(0), tenth(1)], unit: tenth(1), rho: 1.0, n: IBig::from(100) };
         let exact = giant_piece(&shape, &stands(&points, &normals), &exact, 1000.0).unwrap().unwrap();

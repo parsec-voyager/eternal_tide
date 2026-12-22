@@ -333,6 +333,24 @@ impl World {
         Ok(rational_of(&Self::exact(chart, f, i, j, m)?))
     }
 
+    /// The same point in fractions never brought to lowest terms (dashu's Relaxed), for what wants only floats of
+    /// its differences from other points (a giant level's pieces: giant.rs): a smooth chart's worked out in them,
+    /// as the plain surface's corners are (Smooth::exact_point_kept()), each coordinate's last division and every
+    /// difference after it spared its greatest common divisor
+    pub(crate) fn point_relaxed(chart: &Chart, f: usize, i: &IBig, j: &IBig, m: &IBig) -> Result<[Relaxed; 3], Stop> {
+        match chart {
+            Chart::Smooth(smooth) if !m.is_zero() => {
+                let den = m.unsigned_abs();
+                let (u, v) = (
+                    Relaxed::from_parts(i.clone() * m.signum(), den.clone()),
+                    Relaxed::from_parts(j.clone() * m.signum(), den),
+                );
+                smooth.exact_point(f, &u, &v)
+            }
+            _ => Ok(Self::point_rational(chart, f, i, j, m)?.map(RBig::relax)),
+        }
+    }
+
     /// The anchor's point in the mesh's own units, in floats (each coordinate rounded once)
     fn anchor_float(&self, chart: &Chart) -> Result<V3, Stop> {
         Ok(match self.anchor(chart)? {
