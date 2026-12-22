@@ -5,7 +5,8 @@ Standard library only (no imaging package on the Mac): an 8-bit RGB or RGBA PNG,
     python3 tools/png_diff.py a.png b.png        prints "apart 0.0123 (of 921600 pixels)"
     python3 tools/png_diff.py --block=8 --skip-top=90 a.png b.png
 
---block=N: the pictures' N x N blocks averaged first, each block a pixel: a bar or a cell's inside there in one and
+--block=N: the pictures' N x N blocks averaged first, each block a pixel (those at the right and bottom
+edges of what's left over): a bar or a cell's inside there in one and
 not the other counts, sub-pixel lines that fall on other pixels (cells drawn as a patch or as a build's polygons)
 don't. --skip-top=P: the top P rows left out (a test's text lines).
 """
@@ -63,16 +64,18 @@ def read_png(path):
 def blocks(width, height, channels, rows, n, top):
     """The picture's n x n blocks' mean colors from row `top` down: a list of rows of (r, g, b)"""
     out = []
-    for by in range(top, height - n + 1, n):
+    for by in range(top, height, n):
         line = []
-        for bx in range(0, width - n + 1, n):
+        down = range(by, min(by + n, height))
+        for bx in range(0, width, n):
             total = [0, 0, 0]
-            for y in range(by, by + n):
+            across = range(bx, min(bx + n, width))
+            for y in down:
                 row = rows[y]
-                for x in range(bx, bx + n):
+                for x in across:
                     for k in range(3):
                         total[k] += row[x * channels + k]
-            line.append(tuple(t / (n * n) for t in total))
+            line.append(tuple(t / (len(down) * len(across)) for t in total))
         out.append(line)
     return out
 
@@ -89,6 +92,8 @@ def main():
     ba, bb = blocks(w1, h1, c1, a, n, top), blocks(w2, h2, c2, b, n, top)
     apart = sum(1 for ra, rb in zip(ba, bb) for pa, pb in zip(ra, rb) if max(abs(pa[k] - pb[k]) for k in range(3)) > THRESHOLD)
     count = sum(len(r) for r in ba)
+    if not count:
+        sys.exit(f'no rows left under --skip-top={top} of {h1}')
     print(f'apart {apart / count:.4f} (of {count} {"blocks of " + str(n) + "x" + str(n) if n > 1 else "pixels"})')
 
 
