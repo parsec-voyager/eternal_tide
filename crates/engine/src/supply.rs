@@ -18,6 +18,7 @@ use dashu::integer::IBig;
 use dashu::rational::RBig;
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// A node of a face's exact tree: the faces round it as a mesh of their own, and its face there
 type Node = (LocalMesh<IBig>, usize);
@@ -54,7 +55,45 @@ pub struct Supplier {
     shape_ids: HashMap<ShapeKey, usize>,
     /// (each child's matrix row after row, the one the chart is given: it was copied for the chart, and kept here
     /// row by row as well, some 150 MB of the smooth Darb torus's 300 by its 5,101 shapes, 20 December 2026)
-    children: HashMap<usize, Vec<Option<(ShapeKey, Arc<Vec<f64>>)>>>,
+    children: HashMap<usize, Children>,
+}
+
+/// A shape's children: each one's shape and its matrix, row after row (None where it can't be worked out)
+type Children = Vec<Option<(ShapeKey, Arc<Vec<f64>>)>>;
+
+fn children_of(shape: &Shape) -> Children {
+    let flat = |rows: Vec<Vec<f64>>| Arc::new(rows.into_iter().flatten().collect());
+    shape.children().into_iter().map(|c| c.map(|(key, rows)| (key, flat(rows)))).collect()
+}
+
+/// How many threads work out a level's shapes side by side at most ([`Supplier::give_shapes`]): the headset's
+/// processor has about as many cores free of the frame's own work
+const SHAPE_THREADS: usize = 4;
+
+/// Each item's answer, in the items' order, worked out on up to SHAPE_THREADS threads, each taking the next item left
+fn side_by_side<A: Sync, B: Send>(items: &[A], work: impl Fn(&A) -> B + Sync) -> Vec<B> {
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).min(SHAPE_THREADS).min(items.len());
+    if threads < 2 {
+        return items.iter().map(work).collect();
+    }
+    let next = AtomicUsize::new(0);
+    let taking = || {
+        let mut done = Vec::new();
+        while let Some((i, item)) = Some(next.fetch_add(1, Ordering::Relaxed)).and_then(|i| Some((i, items.get(i)?))) {
+            done.push((i, work(item)));
+        }
+        done
+    };
+    let mut all: Vec<(usize, B)> = std::thread::scope(|scope| {
+        let others: Vec<_> = (1..threads).map(|_| scope.spawn(taking)).collect();
+        let mut all = taking();
+        for other in others {
+            all.extend(other.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic)));
+        }
+        all
+    });
+    all.sort_unstable_by_key(|(i, _)| *i);
+    all.into_iter().map(|(_, answer)| answer).collect()
 }
 
 /// A float's value as a whole number over a power of two: (the number, the power's exponent)
@@ -249,13 +288,8 @@ impl Supplier {
         chart: Option<&Smooth>,
     ) -> Result<Option<(usize, Arc<Vec<f64>>)>, Stop> {
         if !self.children.contains_key(&shape) {
-            let found =
-                self.shapes.get(shape).ok_or_else(|| Stop::Bad("a shape the supplier hasn't".into()))?.children();
-            let found = found
-                .into_iter()
-                .map(|c| c.map(|(key, rows)| (key, Arc::new(rows.into_iter().flatten().collect()))))
-                .collect();
-            self.children.insert(shape, found);
+            let of = self.shapes.get(shape).ok_or_else(|| Stop::Bad("a shape the supplier hasn't".into()))?;
+            self.children.insert(shape, children_of(of));
         }
         let Some((key, matrix)) = self.children[&shape].get(child).cloned().flatten() else { return Ok(None) };
         Ok(Some((self.shape_number(key, chart)?, matrix)))
@@ -528,19 +562,33 @@ impl Supplier {
     /// are regular (a leaf: no walk asks for anything below one). An irregular piece's children by an extraordinary
     /// vertex are that vertex's own pattern a level or two down, so the shapes come to an end; MOST_SHAPE_LEVELS
     /// levels down at most, past the deepest a float walk goes.
+    ///
+    /// Each level's splits and masks are worked out side by side first (side_by_side(): nearly all of the time), then
+    /// numbered and given one after another, so the shapes' numbers are the same however many threads there were.
     fn give_shapes(&mut self, chart: &Smooth, mut level: Vec<usize>) -> Result<(), Stop> {
         let mut seen: std::collections::HashSet<usize> = level.iter().copied().collect();
         for _ in 0..MOST_SHAPE_LEVELS {
             if level.is_empty() {
                 break;
             }
+            // (each once: many faces' roots are one shape)
+            let mut once = std::collections::HashSet::new();
+            level.retain(|shape| self.shapes[*shape].control.is_none() && once.insert(*shape));
+            let mut worked = side_by_side(&level, |&shape| {
+                let of = &self.shapes[shape];
+                let children = (!self.children.contains_key(&shape)).then(|| children_of(of));
+                let limits = (!chart.has_limits(shape)).then(|| self.limits(shape));
+                (children, limits)
+            })
+            .into_iter();
             let mut next = Vec::new();
             for shape in level {
-                if self.shapes[shape].control.is_some() {
-                    continue;
+                let (children, limits) = worked.next().expect("an answer a shape");
+                if let Some(children) = children {
+                    self.children.insert(shape, children);
                 }
-                if !chart.has_limits(shape) {
-                    chart.set_limits(shape, self.limits(shape)?)?;
+                if let Some(limits) = limits {
+                    chart.set_limits(shape, limits?)?;
                 }
                 for c in 0..4 {
                     let child = match chart.child_given(shape, c) {
@@ -770,5 +818,51 @@ mod tests {
         assert!(most <= 2 * (64 + 25), "{most} nodes or splits kept");
         assert!(all.nodes.len() > 4 * 64, "the cube's chains ({}) are too few to turn the trees over", all.nodes.len());
         eprintln!("exact nodes: all {}, kept at most {most} of them", all.nodes.len());
+    }
+
+    /// Every shape given at once, worked out side by side (give_floats()), is the shape a walk's own asks are given one at
+    /// a time: the same children, matrices and limit masks to the bit; and given twice over, the shapes keep their
+    /// numbers. A cube whose corners are pulled about: every face irregular.
+    #[test]
+    fn shapes_given_at_once_are_those_given_one_at_a_time() {
+        let positions: Vec<V3> = (0..8)
+            .map(|i| {
+                [(i >> 2 & 1) as f64 * 2.0 - 1.0, (i >> 1 & 1) as f64 * 2.0 - 1.0, (i & 1) as f64 + 0.25 * i as f64]
+            })
+            .collect();
+        let loops = vec![
+            vec![0, 1, 3, 2],
+            vec![4, 6, 7, 5],
+            vec![0, 4, 5, 1],
+            vec![2, 3, 7, 6],
+            vec![0, 2, 6, 4],
+            vec![1, 5, 7, 3],
+        ];
+        let give = || {
+            let mut supplier = Supplier::new(positions.clone(), loops.clone()).unwrap();
+            let chart = supplier.chart().unwrap();
+            supplier.give_floats(&chart).unwrap();
+            (supplier, chart)
+        };
+        let (mut supplier, chart) = give();
+        let keys = |s: &Supplier| s.shapes.iter().map(|shape| shape.key.clone()).collect::<Vec<_>>();
+        let first = keys(&supplier);
+        assert!(first.len() > 4, "{} shapes", first.len());
+        supplier.give_floats(&chart).unwrap();
+        assert_eq!(keys(&supplier), first, "given again, the shapes are numbered as they were");
+        assert_eq!(keys(&give().0), first, "another run numbers them alike");
+        for (number, shape) in supplier.shapes.iter().enumerate() {
+            if shape.control.is_some() {
+                assert!(!supplier.children.contains_key(&number), "a regular shape has nothing below it");
+                continue;
+            }
+            assert!(chart.has_limits(number), "shape {number}'s limit masks given");
+            let alone = children_of(shape);
+            assert_eq!(supplier.children[&number], alone, "shape {number}'s children");
+            for (c, child) in alone.iter().enumerate() {
+                let given = chart.child_given(number, c).expect("the child given");
+                assert_eq!(given.map(|to| &supplier.shapes[to].key), child.as_ref().map(|(key, _)| key));
+            }
+        }
     }
 }
