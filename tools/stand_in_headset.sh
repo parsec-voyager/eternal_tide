@@ -15,6 +15,9 @@ limit=${2:?how many seconds it may take}
 shift 2
 mkdir -p $out
 out=${out:A}
+for needed in ${GODOT:=godot} monado-service xvfb-run; do
+    whence $needed > /dev/null || { echo "stand_in_headset.sh: no $needed (its comment says what to install)" >&2; exit 1 }
+done
 project=${GODOT_PROJECT:-${0:A:h:h}/godot}
 own=()
 while (( $# )) && [[ $1 != -- ]]; do
@@ -37,7 +40,7 @@ service=$!
 trap 'kill $service 2> /dev/null; rm -rf $scratch' EXIT
 trap 'exit 143' TERM INT HUP
 until [[ -S $scratch/run/monado_comp_ipc ]] || (( SECONDS > 10 )); do sleep 0.2; done
-timeout $limit xvfb-run -a -s "-screen 0 1280x800x24" ${GODOT:-godot} --path $scratch/godot --xr-mode on \
+timeout $limit xvfb-run -a -s "-screen 0 1280x800x24" $GODOT --path $scratch/godot --xr-mode on \
     --rendering-method mobile --audio-driver Dummy "${own[@]}" -- --window --no-link \
     --profile=user://test_profile_headset.json "$@" --out=$out > $out/log.txt 2>&1
 ended=$?

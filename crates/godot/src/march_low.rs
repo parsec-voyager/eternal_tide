@@ -109,17 +109,16 @@ impl Low {
 
     /// The frame about to be drawn: the pass aimed where the view's eyes look, at a share of its pixels across and down
     /// (view: what the map's node is drawn in; about: where the drone's camera is drawn), and the materials that show
-    /// the picture or march in its stead (march_eyes.gdshaderinc) told where it is. Whether it's shown.
+    /// the picture or march in its stead (march_eyes.gdshaderinc) told where it is.
     pub(crate) fn aim(
         &mut self,
         view: &Gd<Viewport>,
         about: Vector3,
         share: f64,
         shown_by: &mut [&mut Gd<ShaderMaterial>],
-    ) -> bool {
+    ) {
         let Some((eyes, pixels)) = eyes(view, about) else {
-            self.stop(shown_by);
-            return false;
+            return self.stop(shown_by);
         };
         // (an even number across, so that no pixel is measured by one of the next eye's)
         let part = |x: f32| ((x as f64 * share).round() as i32).max(2);
@@ -135,8 +134,7 @@ impl Low {
         let mut back = [Vector4::ZERO; 3 * MOST_EYES];
         for (e, eye) in eyes.iter().enumerate() {
             let Some(inverse) = inverse3(&eye.rays) else {
-                self.stop(shown_by);
-                return false;
+                return self.stop(shown_by);
             };
             for k in 0..3 {
                 aimed[4 * e + k] = row(eye.rays[k], 0.0);
@@ -152,7 +150,6 @@ impl Low {
             material.set_shader_parameter("picture_eyes", &count.to_variant());
         }
         self.eyes = eyes;
-        ready
     }
 
     /// The pass not drawn this frame, and nothing shown of it
