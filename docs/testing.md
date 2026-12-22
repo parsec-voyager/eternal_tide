@@ -248,6 +248,9 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   pushed commit, for every agent (`tools/git-hooks/test.sh` after editing it).
 - 12-21 a new features vector with Split Axes passed the Rust replay and failed CI's Python one on three platforms
   (test_engine.py builds its own settings and left them out) -> `tools/python_tests.sh`, CI's Python tests on the Mac.
+- 12-22 the push check itself read no message, no merge commit's own lines and nothing of a push forced over a commit
+  not fetched, took commits git couldn't read for clean, and ran in no fresh cloud checkout -> it reads them all or
+  refuses, each in `tools/git-hooks/test.sh`; AGENTS.md ("Git") has cloud sessions switch it on.
 - 12-22 `xr_bind.gd` and `piece_sizes.gd` counted the room each chunk's buffer keeps for more pieces, and `xr_bind`
   drew it (the Penrose monkey 541,000 triangles where the game draws 288,000, its "half the pieces" all of them): their
   shares of the headset's GPU from before aren't the game's -> both count what's shown (`piece_sizes`' sum the

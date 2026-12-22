@@ -749,11 +749,6 @@ once they are.)
 The fourth round, 22 December (Claude, read-only, in the cloud: the files changed from 52a26f8 to 885a59a, 113 code
 commits). Each was seen to happen in a small test or run unless it says otherwise; none tried on the Mac or in the
 headset. How to see each again, and what was looked into and dropped: the project's files, `code-review-22-dec/`.
-- The push check (`tools/git-hooks/pre-push:39`) lets three things through: a private detail in a commit's message, one
-  written in a merge commit itself (`--no-merges`), and any in a push forced over commits the checkout hasn't fetched
-  (`git log` fails on the range, and nothing found reads as nothing there). And it runs only where `core.hooksPath` is
-  set, which a fresh cloud checkout hasn't. Nothing had slipped through since 52a26f8 by its two built-in patterns (the
-  checkout's own private patterns weren't there to try). Origin: 05b809a.
 - A builder giving ahead lets go of the smooth chart's supplier between splits, but takes it again at once, so a waiting
   thread doesn't get in (`crates/godot/src/map.rs:633`, `asked_by()`). On the smooth Darb torus's deep build a second
   thread waited 30 to 32 ms, as long as with the whole give ahead held (25 to 31); with a pause of 50 us between splits,
