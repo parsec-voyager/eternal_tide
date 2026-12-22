@@ -152,6 +152,7 @@ dependencies = [
  "eternal_return_earth",
  "eternal_return_engine",
  "eternal_return_flight",
+ "eternal_return_surface",
  "pyo3",
  "serde_json",
 ]
@@ -191,7 +192,17 @@ dependencies = [
  "eternal_return_earth",
  "eternal_return_engine",
  "eternal_return_flight",
+ "eternal_return_surface",
  "godot",
+ "serde_json",
+]
+
+[[package]]
+name = "eternal_return_surface"
+version = "0.33.0"
+dependencies = [
+ "dashu",
+ "eternal_return_engine",
  "serde_json",
 ]
 

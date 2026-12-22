@@ -6,16 +6,16 @@
 //! split (a curved chart's into four with their new corners on the surface, refine_smooth(); a flat chart's bent quads
 //! into their bilinear blend, refine()). Its arithmetic is numpy's, term for term: the floor comes out to the bit.
 //!
-//! (A coarse level whose whole lattice is cheaper than a walk, the add-on's is_whole(), stays the host's.)
+//! A coarse level of few cells over the whole mesh is every face's instead of a walk's ([`whole`]).
 
 use std::collections::VecDeque;
 
 use dashu::integer::IBig;
 use dashu::rational::RBig;
 
-use crate::below::World;
+use crate::below::{GLOBAL_BITS, World};
 use crate::chart::{Chart, V3};
-use crate::mesh::Mesh;
+use crate::mesh::{Grid, Mesh};
 use crate::numbers::quotient;
 use crate::smooth::{Stop, of_float};
 
@@ -217,49 +217,21 @@ fn refine_smooth(
     Ok((out, rounds + 1 > 1))
 }
 
-/// The floor's cells near the camera (the add-on's build_floor() walk, see the module's notes)
-pub fn floor(mesh: &Mesh, chart: &Chart, world: &World, ask: &FloorAsk) -> Result<Floor, Stop> {
-    if chart.len() != mesh.len() {
-        return Err(Stop::Bad(format!("a chart of {} faces for a mesh of {}", chart.len(), mesh.len())));
-    }
-    let m = ask.m;
-    if *m <= IBig::ZERO {
-        return Err(Stop::Bad("a level of no cells".into()));
-    }
-    let smooth = matches!(chart, Chart::Smooth(_));
-    let anchor = world.anchor_rational(chart)?;
-    let n = RBig::from(world.n.clone());
-    let mut camera = Vec::with_capacity(3);
-    for k in 0..3 {
-        camera.push(&anchor[k] + of_float(ask.camera[k])? / &n);
-    }
-    let mut out = Floor::default();
-    let mut done = vec![false; mesh.len()];
-    let mut queue: VecDeque<(usize, IBig, IBig)> = VecDeque::from([ask.start.clone()]);
-    let mut count = 0usize;
-    while count < ask.most_cells {
-        let Some((f, ir, jr)) = queue.pop_front() else { break };
-        if f >= mesh.len() {
-            return Err(Stop::Bad(format!("face {f} of {}", mesh.len())));
-        }
-        if done[f] {
-            continue;
-        }
-        done[f] = true;
-        let k = mesh.sides(f);
-        // The face's root from the camera, exactly, rounded once
-        let p = World::point_rational(chart, f, &ir, &jr, m)?;
-        let reference: V3 = [0, 1, 2].map(|c| {
-            let x = (&p[c] - &camera[c]) * &n;
-            world.rho * quotient(x.numerator(), &IBig::from(x.denominator().clone()))
-        });
-        if !reference.iter().all(|x| x.is_finite()) {
-            continue;
-        }
-        let grid = mesh.face_grid(chart, f, &ir, &jr, m, reference, ask.window, ask.cap, ask.scale)?;
+impl Floor {
+    /// Face f's cells of a grid of its points (its root (I, J) at reference from the camera, k sides) that are near the
+    /// camera added, split where they bulge. The kept cells' corners' offsets from the root, before any split.
+    fn add_face(
+        &mut self,
+        chart: &Chart,
+        ask: &FloorAsk,
+        k: usize,
+        (f, ir, jr): (usize, &IBig, &IBig),
+        reference: V3,
+        grid: &Grid,
+    ) -> Result<Vec<[i64; 2]>, Stop> {
         let (rows, width) = (grid.rows(), grid.width());
         if rows < 2 || width < 2 {
-            continue;
+            return Ok(Vec::new());
         }
         let (di0, dj0) = (grid.di.0, grid.dj.0);
         let offset_at = |q: usize| [di0 + (q / width) as i64, dj0 + (q % width) as i64];
@@ -301,13 +273,13 @@ pub fn floor(mesh: &Mesh, chart: &Chart, world: &World, ask: &FloorAsk) -> Resul
             kept_offsets.extend(points.iter().map(|&q| offset_at(q)));
             near_cells.push(Cell { corners, at });
         }
-        let any = !near_cells.is_empty();
-        let (cells, split) = if !any {
-            (near_cells, false)
-        } else if smooth {
+        if near_cells.is_empty() {
+            return Ok(kept_offsets);
+        }
+        let (cells, split) = if matches!(chart, Chart::Smooth(_)) {
             let place = |offsets: &[[f64; 2]]| -> Result<Vec<V3>, Stop> {
                 let (gi, gj): (Vec<f64>, Vec<f64>) = offsets.iter().map(|o| (o[0], o[1])).unzip();
-                Ok(Mesh::grid_offsets(chart, f, &ir, &jr, m, &gi, &gj)?
+                Ok(Mesh::grid_offsets(chart, f, ir, jr, ask.m, &gi, &gj)?
                     .into_iter()
                     .map(|o| [0, 1, 2].map(|c| reference[c] + ask.scale * o[c]))
                     .collect())
@@ -318,16 +290,93 @@ pub fn floor(mesh: &Mesh, chart: &Chart, world: &World, ask: &FloorAsk) -> Resul
         } else {
             (near_cells, false)
         };
-        out.split |= split;
-        count += cells.len();
+        self.split |= split;
         for cell in cells {
-            out.sizes.push(cell.corners.len() as i64);
-            out.faces.push(f as i64);
+            self.sizes.push(cell.corners.len() as i64);
+            self.faces.push(f as i64);
             for c in cell.corners {
-                out.corners.extend_from_slice(&c);
+                self.corners.extend_from_slice(&c);
             }
         }
-        if !any {
+        Ok(kept_offsets)
+    }
+}
+
+/// A level of at most this many cells over the whole mesh (four sides or three alike: faces x M x M) is taken whole:
+/// a coarse level's cells near the drone span many faces, and finding them face by face costs as much as the faces
+/// (the add-on's surface.GLOBAL_POINTS)
+pub const WHOLE_CELLS: usize = 20_000;
+
+/// Whether a level of M cells across is taken whole ([`whole`], the add-on's is_whole()), in a world of N across
+pub fn is_whole(mesh: &Mesh, m: &IBig, n: &IBig) -> bool {
+    let room = IBig::from(WHOLE_CELLS / mesh.len().max(1));
+    m * m <= room && *n < (IBig::ONE << GLOBAL_BITS)
+}
+
+/// The floor's cells of a level taken whole ([`is_whole`]): every face's, from its corner 0 on, those near the camera
+/// kept and split as [`floor`] has them. Unlike the walk's they needn't join up (another part of the body near the
+/// drone, a mesh in several pieces). Its places are floats': the world has under 2^GLOBAL_BITS cells across.
+pub fn whole(mesh: &Mesh, chart: &Chart, world: &World, ask: &FloorAsk) -> Result<Floor, Stop> {
+    let cells = i64::try_from(ask.m).ok().filter(|&m| m > 0 && is_whole(mesh, ask.m, &world.n));
+    let Some(cells) = cells.filter(|_| chart.len() == mesh.len()) else {
+        return Err(Stop::Bad("a level too fine to take whole, or another mesh's chart".into()));
+    };
+    let anchor = world.anchor_float(chart)?;
+    let n = quotient(&world.n, &IBig::ONE);
+    let camera = [0, 1, 2].map(|c| anchor[c] + ask.camera[c] / n);
+    let corner = vec![0.0; mesh.len()];
+    let faces: Vec<i64> = (0..mesh.len() as i64).collect();
+    let roots = chart.points(&faces, &corner, &corner)?;
+    let mut out = Floor::default();
+    for (f, root) in roots.into_iter().enumerate() {
+        let reference = [0, 1, 2].map(|c| (root[c] - camera[c]) * (world.rho * n));
+        let grid =
+            mesh.face_grid(chart, f, &IBig::ZERO, &IBig::ZERO, ask.m, reference, f64::INFINITY, cells, ask.scale)?;
+        out.add_face(chart, ask, mesh.sides(f), (f, &IBig::ZERO, &IBig::ZERO), reference, &grid)?;
+    }
+    Ok(out)
+}
+
+/// The floor's cells near the camera (the add-on's build_floor() walk, see the module's notes)
+pub fn floor(mesh: &Mesh, chart: &Chart, world: &World, ask: &FloorAsk) -> Result<Floor, Stop> {
+    if chart.len() != mesh.len() {
+        return Err(Stop::Bad(format!("a chart of {} faces for a mesh of {}", chart.len(), mesh.len())));
+    }
+    let m = ask.m;
+    if *m <= IBig::ZERO {
+        return Err(Stop::Bad("a level of no cells".into()));
+    }
+    let anchor = world.anchor_rational(chart)?;
+    let n = RBig::from(world.n.clone());
+    let mut camera = Vec::with_capacity(3);
+    for k in 0..3 {
+        camera.push(&anchor[k] + of_float(ask.camera[k])? / &n);
+    }
+    let mut out = Floor::default();
+    let mut done = vec![false; mesh.len()];
+    let mut queue: VecDeque<(usize, IBig, IBig)> = VecDeque::from([ask.start.clone()]);
+    while out.sizes.len() < ask.most_cells {
+        let Some((f, ir, jr)) = queue.pop_front() else { break };
+        if f >= mesh.len() {
+            return Err(Stop::Bad(format!("face {f} of {}", mesh.len())));
+        }
+        if done[f] {
+            continue;
+        }
+        done[f] = true;
+        let k = mesh.sides(f);
+        // The face's root from the camera, exactly, rounded once
+        let p = World::point_rational(chart, f, &ir, &jr, m)?;
+        let reference: V3 = [0, 1, 2].map(|c| {
+            let x = (&p[c] - &camera[c]) * &n;
+            world.rho * quotient(x.numerator(), &IBig::from(x.denominator().clone()))
+        });
+        if !reference.iter().all(|x| x.is_finite()) {
+            continue;
+        }
+        let grid = mesh.face_grid(chart, f, &ir, &jr, m, reference, ask.window, ask.cap, ask.scale)?;
+        let kept_offsets = out.add_face(chart, ask, k, (f, &ir, &jr), reference, &grid)?;
+        if kept_offsets.is_empty() {
             continue;
         }
         // On to the faces across the sides its kept cells reach (their corners on that side)

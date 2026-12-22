@@ -48,15 +48,14 @@ layering or performance:
   (tiles and window); the engine's tests for pure arithmetic.
 - **The core, its Python binding or a vector:** `cargo test --release` and `tools/python_tests.sh` (CI's Python tests
   on a wheel built from the checkout: the binding's replays read the vectors their own way, a new setting too).
-  Recording the sphere maps' vectors again (`tools/record_engine_sphere_*.py`, and the shader pictures'
-  `tools/sphere_*_reference.py` and `sphere_shader_fixture.py`) takes the Python they ran, which the add-on had until
-  it switched to the engine: a worktree of `eternal_tide_blender` at 876c361, its folder in `ETERNAL_RETURN`.
-- **The core's level calls or a walk over a mesh's faces:** every recorded set replayed with the new wheel (the
-  add-on's `tools/checks/replay_builds.py`, all of `~/blender_tests/recorded_builds`, `--tolerance 1e-7 --floor
-  1e-12 --ignore _face_sides`) and the add-on's oracles (`keep_near.py`, `lattice_near.py`, `giant_pieces.py`,
-  `mesh_lattice.py`, `cells.py`, `below.py`; `face_grids.py` for grid sizing). Subdivision or chart math:
-  `subdivision_check.py`; the point below across a loop: `below_after_loop.py`. And fly a cells map and a Penrose map
-  back to back: a speedup of one kind of build can starve another.
+  Recording vectors again (`tools/record_engine_*.py`, and the shader pictures' `tools/sphere_*_reference.py` and
+  `sphere_shader_fixture.py`) takes the Python they ran, which the add-on had until it switched to the engine: a
+  worktree of `eternal_tide_blender` at 876c361, its folder in `ETERNAL_RETURN`, and the core of that day (0.32.0).
+  Comments in the engine that name the add-on's `parts.py`, `surface_substitution.py`, `motif.py` and so on mean that
+  commit's.
+- **`crates/surface` or the binding's maps:** its tests, `tools/python_tests.sh`, then the add-on's
+  `tools/same_flights.sh` with the new wheel, over a cells map, a Penrose map and a sphere: a speedup of one kind of
+  build can starve another. Subdivision: the add-on's `tools/checks/subdivision_check.py` (Blender's own modifier).
 - **Threaded code:** run concurrency tests 24 copies at once on the Mac before pushing (a race once showed only on
   CI's slow Windows arm64).
 - **Anything at all:** `tools/regress.sh <out> mac` (the verdict tests the batteries don't fly; `quest` in the

@@ -126,32 +126,11 @@ pub(crate) fn floats_out<'py>(py: Python<'py>, values: &[f64]) -> PyResult<Bound
     bytearray_of(py, values, f64::to_ne_bytes)
 }
 
-pub(crate) fn bad_shape(error: patch::BadShape) -> PyErr {
-    PyValueError::new_err(error.0)
-}
-
 // ----- a map's surface, made once, and what's asked of it -----
 
-/// A Python int of any size.
-pub(crate) fn big(value: &Bound<'_, PyAny>) -> PyResult<IBig> {
-    let text: String = value.call_method1("__format__", ("x",))?.extract()?;
-    IBig::from_str_radix(&text, 16)
-        .map_err(|_| PyTypeError::new_err(format!("a whole number was wanted, got {}", type_name(value))))
-}
-
-/// A Python int or Fraction.
-pub(crate) fn rational(value: &Bound<'_, PyAny>) -> PyResult<RBig> {
-    let denominator: UBig = big(&value.getattr("denominator")?)?
-        .try_into()
-        .map_err(|_| PyValueError::new_err("a fraction's denominator must be positive"))?;
-    Ok(RBig::from_parts(big(&value.getattr("numerator")?)?, denominator))
-}
-
-/// A pair (a, b) meaning a + b sqrt 5.
-pub(crate) fn q5(value: &Bound<'_, PyAny>) -> PyResult<Q5> {
-    Ok(Q5::new(rational(&value.get_item(0)?)?, rational(&value.get_item(1)?)?))
-}
-
-pub(crate) fn element(value: &Bound<'_, PyAny>) -> PyResult<[IBig; 4]> {
-    Ok([big(&value.get_item(0)?)?, big(&value.get_item(1)?)?, big(&value.get_item(2)?)?, big(&value.get_item(3)?)?])
+/// A whole number of any size as a Python int.
+pub(crate) fn int_out<'py>(py: Python<'py>, value: &IBig) -> PyResult<Bound<'py, PyAny>> {
+    let (sign, size) = value.clone().into_parts();
+    let text = format!("{}{:x}", if sign == dashu::base::Sign::Negative { "-" } else { "" }, size);
+    py.import("builtins")?.getattr("int")?.call1((text, 16))
 }

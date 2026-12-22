@@ -4,6 +4,7 @@
 //! polygon's normal and an ArrayMesh from arrays.
 
 use super::*;
+pub(crate) use eternal_return_surface::world_text;
 
 /// A map's color (linear, as all of them are: the levels' tables) for a vec4 uniform: as a
 /// Vector4, which Godot passes as it is. A Color set on a vec4 uniform it takes as sRGB and makes linear, source_color
@@ -186,15 +187,6 @@ pub(crate) fn sky_dictionary(sky: &map::Sky) -> VarDictionary {
 /// A stick's place in a flight's per-stick arrays (throttle, yaw, pitch, roll)
 pub(crate) fn stick_index(stick: &str) -> Option<usize> {
     ["throttle", "yaw", "pitch", "roll"].iter().position(|s| *s == stick)
-}
-
-/// A world's text (the add-on's World.text(): its levels, then its anchor's key (kind, a, b, c) in hex)
-pub(crate) fn world_text(levels: i64, key: &Key) -> String {
-    match key {
-        Key::Vertex(v) => format!("{levels} 0 {v:x} 0 0"),
-        Key::Edge(e, t) => format!("{levels} 1 {e:x} {t:x} 0"),
-        Key::Face(f, i, j) => format!("{levels} 2 {f:x} {i:x} {j:x}"),
-    }
 }
 
 /// What the guards hid instead of handing Godot a place it refuses ("Condition !v.is_finite()" every frame): far (a
