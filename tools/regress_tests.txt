@@ -35,6 +35,8 @@ earth_synthetic       | mac   | 300 | @res=1280x720 --window --map=res://maps/go
 fast_approach         | mac   | 300 | --map=res://maps/google_earth.earth.json --tiles=synthetic
 fractal_flight        | mac   | 300 | --map=res://maps/sierpinski.fractal.json
 mandelbrot_settings   | mac   | 180 | --map=res://maps/mandelbrot.mandelbrot.json
+under_surface         | mac   | 120 | --map=res://maps/mandelbrot.mandelbrot.json
+under_sphere          | mac   | 120 | @test=under_surface --map=res://maps/sphere_cube.sphere.json
 sphere_flight         | mac   | 300 | --map=res://maps/sphere_cube.sphere.json
 sphere_frames_flight  | mac   | 900 | @res=1280x720 --window --map=res://maps/sphere_cube_sierpinski.sphere.json --loops=400 --rate=6
 sphere_modes          | mac   | 600 | --window --map=res://maps/sphere_cube.sphere.json
