@@ -35,6 +35,8 @@ class StubMain extends Node:
 	var ui: Node
 	var render_scale := 1.0
 	var text_shown := true
+	func engine_stats() -> String:
+		return readout.text
 
 
 func _ready() -> void:

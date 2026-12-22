@@ -130,6 +130,12 @@ var screen_canvas: Control
 ## What the screen layer's picture was last drawn from (its shapes' and its texts' hashes; null: to draw) and when (s)
 var screen_drawn := [null, null]
 var screen_drawn_at := 0.0
+## What the shapes were last put together from (its hash; null: never), and when (s), the texts with them; and the Engine
+## Stats as last asked for, and when
+var screen_from = null
+var screen_from_at := 0.0
+var stats_text := ""
+var stats_at := -INF
 var horizon_layer: OpenXRCompositionLayerEquirect
 ## The horizon's picture and the parts it was drawn with (main.hud's horizon_parts: redrawn when they change), and its
 ## viewport (drawn once each time: redrawing the unchanging picture every frame cost the GPU 7% of its frame)
@@ -989,9 +995,6 @@ func draw_velocity(canvas: Control) -> void:
 ## drone's camera's (the HUD's own frame), so the screen layer stays as it is
 func draw_hud() -> void:
 	var settings: Dictionary = main.map.hud() if main.map.has_method("hud") else {}
-	shapes.clear()
-	deadzone_bands = 0
-	texts.clear()
 	var to_local: Basis = origin.global_transform.basis.orthonormalized().inverse()
 	# Toward the pivot from the eyes (off the drone's camera by however the head leans), in world units (the map is drawn
 	# at render_scale about the camera)
@@ -1056,22 +1059,37 @@ func draw_hud() -> void:
 		var face := -ahead
 		velocity_layer.quad_size = Vector2.ONE * 2.0 * quad_distance() * tan(velocity_reach())
 		velocity_layer.transform = Transform3D(Basis(up.cross(face), up, face), head.transform.origin + ahead * quad_distance())
+	if settings.is_empty():
+		cross_layer.visible = false
+	else:
+		# (the crosshairs are a layer of their own: sharp)
+		show_layer(cross_layer, settings.get("crosshairs", false))
+	if cross_layer.visible:
+		# (straight ahead of the drone's camera, from the head)
+		cross_layer.quad_size = Vector2.ONE * 2.0 * quad_distance() * tan(CROSS_REACH * HUD.CROSSHAIR_LENGTH / HUD.SHAPE_DEPTH)
+		cross_layer.transform = Transform3D(Basis.IDENTITY, head.transform.origin + Vector3(0.0, 0.0, -quad_distance()))
+	# The screen layer's shapes and text put together again only for other settings or sticks than the last, or once
+	# the text is due to be looked at again (with the sticks still, neither in some 60 of the headset's 72 frames a
+	# second)
+	var clock := Time.get_ticks_msec() / 1000.0
+	var from := hash([settings.get("gimbals", false), settings.get("deadzones", false), settings.get("bands", []),
+		settings.get("ring", false), sticks if settings.get("gimbals", false) else [], dead, quest_flies])
+	if from == screen_from and screen_drawn[0] != null and clock - screen_from_at < TEXT_EVERY:
+		return
+	screen_from = from
+	screen_from_at = clock
+	shapes.clear()
+	deadzone_bands = 0
+	texts.clear()
 	# A map of Google's tiles says whose they are always (their terms; and its tiles' trouble, a missing key, is told
 	# there too): with no flight and so no HUD as well
 	var credit: String = main.map.attribution() if main.map.has_method("attribution") else ""
 	if credit != "":
 		texts.append([credit, ATTRIBUTION_AT, ATTRIBUTION_DEG, HORIZONTAL_ALIGNMENT_LEFT, VERTICAL_ALIGNMENT_BOTTOM, ATTRIBUTION_WIDTH])
 	if settings.is_empty():
-		cross_layer.visible = false
 		redraw_screen()
 		return
 	var z: float = HUD.SHAPE_DEPTH
-	# (the crosshairs are a layer of their own: sharp)
-	show_layer(cross_layer, settings.get("crosshairs", false))
-	if cross_layer.visible:
-		# (straight ahead of the drone's camera, from the head)
-		cross_layer.quad_size = Vector2.ONE * 2.0 * quad_distance() * tan(CROSS_REACH * HUD.CROSSHAIR_LENGTH / HUD.SHAPE_DEPTH)
-		cross_layer.transform = Transform3D(Basis.IDENTITY, head.transform.origin + Vector3(0.0, 0.0, -quad_distance()))
 	var travel: float = HUD.GIMBAL_HALF - HUD.GIMBAL_DOT_HALF
 	var line: float = 2.0 * HUD.GIMBAL_LINE / z
 	var gimbals := [[-1.0, 3, 2], [1.0, 0, 1]] if settings.get("gimbals", false) else []
@@ -1122,7 +1140,10 @@ func draw_hud() -> void:
 			texts.append([lines[row], READOUTS_AT - Vector2(0.0, row * READOUTS_PITCH * READOUTS_DEG), READOUTS_DEG,
 				HORIZONTAL_ALIGNMENT_RIGHT, VERTICAL_ALIGNMENT_BOTTOM, 0.0])
 	if main.text_shown:
-		texts.append([main.readout.text, TEXT_AT, TEXT_DEG, HORIZONTAL_ALIGNMENT_LEFT, VERTICAL_ALIGNMENT_TOP, TEXT_WIDTH])
+		if clock - stats_at >= TEXT_EVERY:
+			stats_text = main.engine_stats()
+			stats_at = clock
+		texts.append([stats_text, TEXT_AT, TEXT_DEG, HORIZONTAL_ALIGNMENT_LEFT, VERTICAL_ALIGNMENT_TOP, TEXT_WIDTH])
 	redraw_screen()
 
 

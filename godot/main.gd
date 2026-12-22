@@ -944,8 +944,13 @@ func _process(delta: float) -> void:
 		if not is_equal_approx(angle, sky_pixel_angle):
 			sky_pixel_angle = angle
 			sky_material.set_shader_parameter("pixel_angle", angle)
-	if not text_shown:
-		return
+	# (in the headset the label isn't seen: xr.gd draws these lines, and asks for them as often as it does)
+	if text_shown and xr == null:
+		readout.text = engine_stats()
+
+
+## The Engine Stats: the map, the controller and its axes as Godot reads them, and the map's own figures
+func engine_stats() -> String:
 	var pads := Pads.connected()
 	var line := "no controller"
 	if not pads.is_empty():
@@ -955,4 +960,4 @@ func _process(delta: float) -> void:
 		line = "%s   %s" % [Input.get_joy_name(pads[0]), "  ".join(axes)]
 		for stick in ["throttle", "yaw", "pitch", "roll"]:
 			line += "\n%s on axis %d" % [stick, map.stick_axis(stick)] if stick == "throttle" else ", %s on %d" % [stick, map.stick_axis(stick)]
-	readout.text = "%s   (N: next map, F1: hide these lines)\n%s\n%s" % [ui.name_of(map_path), line, map.stats()]
+	return "%s   (N: next map, F1: hide these lines)\n%s\n%s" % [ui.name_of(map_path), line, map.stats()]
