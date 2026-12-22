@@ -37,10 +37,13 @@ fn sides_in_steps(kind: Kind, i: &IBig, j: &IBig, n: &IBig) -> (Vec<Side>, [f64;
     }
 }
 
-/// Offsets d (steps) onto the face.
-fn clip_steps(kind: Kind, d: [f64; 2], limits: [f64; 4]) -> [f64; 2] {
+/// Offsets d (steps) onto the face. `along`: along a triangle's long side too. Without, as the add-on's Python
+/// reference has it, each offset is held to the long side's room (N - I - J) by itself, and from a point on the side
+/// there is no way along it (8.3 for 3 over the smooth Darb torus 12 units along one, from 2^40 cells down).
+fn clip_steps(kind: Kind, d: [f64; 2], limits: [f64; 4], along: bool) -> [f64; 2] {
     let [lo_u, hi_u, lo_v, hi_v] = limits;
-    let mut d = [d[0].max(lo_u).min(hi_u), d[1].max(lo_v).min(hi_v)];
+    let (most_u, most_v) = if kind == Kind::Triangle && along { (hi_u - lo_v, hi_v - lo_u) } else { (hi_u, hi_v) };
+    let mut d = [d[0].max(lo_u).min(most_u), d[1].max(lo_v).min(most_v)];
     if kind == Kind::Triangle && d[0] + d[1] > hi_u {
         let over = d[0] + d[1] - hi_u;
         d = [(d[0] - over / 2.0).max(lo_u), (d[1] - over / 2.0).max(lo_v)];
@@ -520,6 +523,7 @@ impl Smooth {
                                     kind,
                                     [at_corner[0] + du * a * cells, at_corner[1] + dv * b * cells],
                                     limits,
+                                    self.vertex_fix,
                                 );
                                 let square = far(start, known)?;
                                 if square.is_finite() && square < nearest.0 {
@@ -560,7 +564,7 @@ impl Smooth {
                     let (e, c) = self.steps_expansion(face, (&u, &v, &h), (i, j, n), s0, d, &mut known)?;
                     free = patch::newton(&e, order, [r[0] - c[0], r[1] - c[1], r[2] - c[2]], d)
                         .map_err(Self::newton_error)?;
-                    let mut moved = clip_steps(kind, free, limits);
+                    let mut moved = clip_steps(kind, free, limits, self.vertex_fix);
                     if self.vertex_fix {
                         let now = match here {
                             Some(square) => square,
@@ -578,6 +582,7 @@ impl Smooth {
                                 kind,
                                 [d[0] + share * (free[0] - d[0]), d[1] + share * (free[1] - d[1])],
                                 limits,
+                                self.vertex_fix,
                             );
                             there = far(moved, &mut known)?;
                         }
