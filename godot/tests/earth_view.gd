@@ -2,7 +2,7 @@ extends Node
 ## The Earth's tiles on the screen (main.gd --map=res://maps/google_earth.earth.json --test=res://tests/earth_view.gd,
 ## with --autopilot=<s> and --sticks or --dive for a flight): each second the map's stats ("EARTH"), whether the view
 ## has settled (everything it wants loaded) and how far the ground is; --shots=<s>,<s>,... saves the view at those
-## times into --out=<folder> (earth_<s>.png). A billed request each run (Google's root): run it sparingly.
+## times into --out=<folder> (earth_<s>.png: earth_003.png, earth_002.5.png). A billed request each run (Google's root): run it sparingly.
 
 const Args := preload("res://args.gd")
 
@@ -56,5 +56,10 @@ func _process(delta: float) -> void:
 		DirAccess.make_dir_recursive_absolute(out)
 		await RenderingServer.frame_post_draw
 		var image := get_viewport().get_texture().get_image()
-		image.save_png("%s/earth_%03d.png" % [out, int(at)])
+		image.save_png("%s/earth_%s.png" % [out, named(at)])
 		print("EARTH shot at %.1f s" % at)
+
+
+## A time in a picture's name: 003 for a whole second, 002.5 for one between
+func named(at: float) -> String:
+	return "%03d" % int(at) + String.num(at - int(at)).trim_prefix("0").trim_suffix(".0")

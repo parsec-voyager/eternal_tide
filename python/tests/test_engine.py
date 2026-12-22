@@ -102,9 +102,13 @@ def test_level_bars():
         taken = [False] * len(got)
         for size, code, own in wanted:
             scale = max([1.0] + [abs(x) for x in own])
+            # (from any corner on round it, and then to a ten millionth: a bar far wider than its box is cut down
+            # to it by halves, bars::cut_down, where the Python cut it once: what's left starts at another corner,
+            # and where the bar is millions of boxes wide the two round differently, case 8's by 6e-9 of the box)
             for i, (other_size, other_code, other) in enumerate(got):
                 if (not taken[i] and other_size == size and other_code == code
-                        and all(abs(a - b) <= 1e-9 * scale for a, b in zip(other, own))):
+                        and any(all(abs(other[(k + 3 * turn) % len(own)] - own[k]) <= (1e-7 if turn else 1e-9) * scale
+                                    for k in range(len(own))) for turn in range(size))):
                     taken[i] = True
                     break
             else:

@@ -212,12 +212,12 @@ fn layer_image(size: usize, pixels: &[u8]) -> Option<Gd<Image>> {
 /// The tiles the view needs and what they were found for: the world's text, the camera (map units) and each eye's
 /// rays, the pixel's size and the level bias
 pub struct View {
-    pub text: String,
+    pub text: Arc<str>,
     pub camera: [f64; 3],
     pub rays: Vec<[[f64; 3]; 3]>,
     pub pixel_size: [f64; 2],
     pub bias: f64,
-    pub tiles: Vec<Key>,
+    pub tiles: Arc<[Key]>,
 }
 
 /// A pyramid's tiles on the GPU (the add-on's Planet): the atlas (a layer a slot) and the page table, which tile is in
@@ -235,6 +235,8 @@ pub struct Planet {
     ready: Vec<(Key, Vec<u8>)>,
     /// The view's tiles, last found
     pub view: Option<View>,
+    /// The tiles the last frame's update was for
+    updated: Arc<[Key]>,
     /// How many of the view's tiles aren't in yet, how many couldn't be read (and the first one's error), and how long
     /// the last frame's update took (ms)
     pub missing: usize,
@@ -295,6 +297,7 @@ impl Planet {
             asked: HashSet::new(),
             ready: Vec::new(),
             view: None,
+            updated: Arc::default(),
             missing: 0,
             failures: 0,
             failed: HashSet::new(),
@@ -305,8 +308,15 @@ impl Planet {
 
     /// A frame's loading, for the tiles the view needs (coarse first): decoded tiles it still needs into the atlas,
     /// within LOAD_BUDGET; the next of those not in asked of the workers in place of the last frame's asks; the page
-    /// table remade if anything moved
-    pub fn update(&mut self, needed: &[Key]) {
+    /// table remade if anything moved. Nothing to do while the tiles are the last frame's, all in, and none is on its way
+    /// (they stay the last used without being marked again: no other tile is)
+    pub fn update(&mut self, needed: &Arc<[Key]>) {
+        let same = Arc::ptr_eq(needed, &self.updated) || (needed.is_empty() && self.updated.is_empty());
+        if same && self.missing == 0 && self.asked.is_empty() && self.ready.is_empty() {
+            self.update_ms = 0.0;
+            return;
+        }
+        self.updated = needed.clone();
         let began = Instant::now();
         self.slots.touch(needed);
         while let Ok((key, result)) = self.back.try_recv() {
@@ -343,7 +353,7 @@ impl Planet {
                 for key in asks.tiles.drain(..) {
                     self.asked.remove(&key);
                 }
-                for key in needed {
+                for key in needed.iter() {
                     if self.asked.len() >= IN_FLIGHT {
                         break;
                     }
@@ -357,7 +367,9 @@ impl Planet {
                         self.asked.insert(*key);
                     }
                 }
-                wake.notify_all();
+                if !asks.tiles.is_empty() {
+                    wake.notify_all();
+                }
             }
         }
         self.missing = needed.iter().filter(|key| !self.slots.has(key) && !self.failed.contains(key)).count();

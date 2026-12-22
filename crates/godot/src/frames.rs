@@ -569,11 +569,8 @@ impl Frames {
     /// The level objects, made under parent (the map's node: Blender's axes), and the pieces' meshes; host the node's
     /// class, which the frames' warnings name
     pub fn new(map: &FramesMap, parent: &mut Gd<Node3D>, host: &'static str) -> Frames {
-        let shaders = [SHADER.to_string(), under_shader()].map(|code| {
-            let mut shader = Shader::new_gd();
-            shader.set_code(&crate::material_code(&crate::looked(&code)));
-            shader
-        });
+        let shaders = [SHADER.to_string(), under_shader()]
+            .map(|code| crate::kept_shader(&crate::material_code(&crate::looked(&code))));
         let mut material = ShaderMaterial::new_gd();
         material.set_shader(&shaders[0]);
         // (the one from under the surface compiled now too: first set as the camera first went under, dress(), it

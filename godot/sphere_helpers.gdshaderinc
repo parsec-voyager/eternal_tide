@@ -9,7 +9,7 @@ float clip01(float x) { return clamp(x, 0.0, 1.0); }
 // A band's cover of a pixel of footprint F: its share of the footprint, times its width over the footprint, so a line
 // thinner than a pixel fades (as the view's pixel would see it: er_low_fine, 1 but in the lower resolution pass)
 float band(float loEdge, float hiEdge, float F, float halfWidth) {
-	F = max(F, 1.0e-30);
+	F = max(F, TINY);
 	return clip01((min(0.5 * F, loEdge) + min(0.5 * F, hiEdge)) / F) * clip01(2.0 * halfWidth / (F * er_low_fine));
 }
 
@@ -23,7 +23,7 @@ float spanScaled(float low, float high, float F, float invF) {
 }
 
 float spanCover(float low, float high, float F) {
-	F = max(F, 1.0e-30);
+	F = max(F, TINY);
 	return clip01((min(0.5 * F, low) + min(0.5 * F, high)) / F);
 }
 

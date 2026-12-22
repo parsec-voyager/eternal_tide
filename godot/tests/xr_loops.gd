@@ -388,6 +388,9 @@ func _process(delta: float) -> void:
 	else:
 		still_most = maxf(still_most, still)
 		still_frames += int(still >= 0.0)
+	# (--frame-stats: every frame's still change and the map's stats line, to read what a jump's frames drew)
+	if Args.user().has("--frame-stats") and main.map.has_method("stats"):
+		print("XR LOOPS f %d still %.4f loops %d: %s" % [Engine.get_frames_drawn(), still, l, main.map.stats()])
 	# (the floor's levels shown each frame, by their cells' size, the last three frames': a pop's line says them, so a
 	# level that came or went with it is seen)
 	if main.map.has_method("floor_drawn"):
