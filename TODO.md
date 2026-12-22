@@ -242,6 +242,19 @@ every fast dive passing, the pilots' flights none flagged; one long frame in eac
 and 84 ms, over 60) was the Mac warming through the battery's 90 minutes: 12 yoyos by turns on a cool Mac, 6d8f79e's
 build and this, all passing (the longest 19 to 42 ms either way).
 
+### [~] The Penrose sphere's wide bar drawn dark brown after a climb from deep
+
+A flight of 14 December (`20261214-105257_sphere_penrose_frames`, from about 210 s): one wide gold bar dark brown on
+one side of a hard edge and dull gold on the other, some 24 s, 24% of the picture. A near cut's normals were turned
+to 32-bit floats before they were made a unit long: a coarse level's tangents are billions of map units long deep
+down, and the normal's length squared is past a 32-bit float (no length, or infinite). Mended 22 December: over the
+larger side first, in 64 bits, as patches.rs does since 002c1cd (`unit_normal()`; its test fails before and passes
+after). Left: the flight's moments 8 and 9 drawn again on the Mac (the bug hunt's `truth.gd` with `--spectator
+--states=<the flight's jsonl> --count=10 --parts=floor`, against `--built-floor`), which this checkout has no copy of.
+Origin: regression from 22f5dae (12 December, by the history: no older version was run), found by the bug hunt of 22
+December in that flight.
+Last checked: 2026-12-22, the branch's commit: the test alone; the picture not drawn again.
+
 ### [~] The substitution floor's changes in a slow dive
 
 The battery's slow floor dive (3 heights a second, the floor alone) on the substitution maps. Mended on 13 and 14
@@ -264,7 +277,16 @@ Left:
   frames of the sky alone where the body was, the second a coarse level's color going from navy to gold; then by
   turns 1 of 8 at bba9322, 4.1%, against 0 of 8 at ef68710; the Mac battery's floor dive at 383010a, 16.2 and 13.3%
   at loops 20 and 22, a coarse level's gold going to navy, none in its run at 6d8f79e), where the smooth monkey's whole
-  faces out at a coarse level are built (below): the same family as the cells maps' built levels.
+  faces out at a coarse level are built (below): the same family as the cells maps' built levels. 22 December, the
+  cause read off those dives' logs and the same dive flown under Linux's software renderer: a coarse level's build
+  (levels 0 to 3, built till loops 28 to 32) was cut to its box as the flat polygons through each bar's corners,
+  and from the 26th loop a level 2 bar is some 300 boxes wide: where the surface bulges between its corners by more
+  than the box the bar was cut away whole, the level drawn by nothing (level 2's build 1,527 to 1,616 polygons at
+  loop 25, none at loops 26 and 27, its near cuts 90 triangles at loop 30), and where the drone stood in that bar
+  the backdrop went from its gold to navy and back as the near cuts took over. A bar over 4 boxes wide is now cut
+  down to the box by halves, its corners put back on the surface each time (`bars::cut_down`): the same dive's
+  level 2 holds 1,768 to 2,954 polygons through loops 25 to 30 and its bar holds the view at loop 30. Not yet dived
+  on the Mac under `--build-slow=4` (the count that says whether the 1 in 8 is gone), and not in the add-on's Python.
 - The headset's long frame where the Penrose monkey's dive first reaches 2^36 cells across a face: 83 ms at 16 heights
   a second and 48 at 32 in the headset's battery of 20 December (e8c615a; of the 83, the near cuts 14.8 ms and placing
   the supertiles 26.8); 88 ms on 15 December; 21 December (6d8f79e) the seconds through it at most 36 ms at 16 and 59
@@ -281,7 +303,9 @@ Last checked: 2026-12-21, 383010a: the suite's slow dives (6d8f79e) and the head
 monkey 1 of 8 over 2%, the smooth Darb torus 0 of 8), present; the Mac battery's Penrose floor dive at 383010a too.
 Gone, taken out: the Penrose monkey's flash at its 124th loop (0 in 52 dives since 15 December) and the two changes of
 31 and 32% (0 in 408 dives kept since 14 December; one of 43.6% on 19 December was `PIECE_SAG`'s, mended). The
-built-only change not flown again (the old floor, `--built-floor` alone).
+built-only change not flown again (the old floor, `--built-floor` alone). 2026-12-22, the coarse builds' cut to the
+box mended on a branch (above): bars.rs's test of a bar the surface bulges through fails before and passes after;
+the Mac's 8 dives to come.
 
 ### [~] A map's load stops the app before it's held
 
@@ -297,13 +321,17 @@ on four threads; and the map before is let go on a thread too (0.16 s of a frame
 cloud). On the Mac, before and after: `load_map()` 1,150 to 1,199 ms to 60 to 89, the chart ready 0.51 to 0.63 s
 after it, then held 0.32 to 0.38 s; the longest frame of the load 81 to 173 ms to 15 to 40. The other maps there as
 they were (34 to 143 ms to 36 to 98).
-Left: `tests/xr_load.gd` in the headset (it fails now where `load_map()` stops the frames 600 ms or more). Then the
-other maps' 200 to 450 ms in the headset: in the cloud, drawing in software, nearly all of a flat map's load is
-Godot's shaders made anew each load: keep them between loads.
+The surface maps' shaders, made anew at every load, are kept from map to map too (`kept_shader()`; the first load of a
+run still makes them). On the Mac, a mean of four loads, before and after: the smooth Darb torus 82 ms to 65,
+`knot_smooth` 83 to 70, `monkey_penrose_smooth` 88 to 68, `plane_penrose_frames` 61 to 45, `darb_torus` 35 to 22; 12
+pictures over six maps the same.
+Left: `tests/xr_load.gd` in the headset (it fails now where `load_map()` stops the frames 600 ms or more), where the
+other maps' 200 to 450 ms should be shorter too; and by eye there: the view follows the head over black while the
+smooth Darb torus loads, maps look right in both eyes after several switches, and a map picked in the flight's pause
+shows in it.
 Origin: found by tests/xr_load.gd, 21 December.
-Last checked: 2026-12-22, ca949db: mended on the Mac (xr_load.gd passes; three whole-picture dives of the smooth Darb
-torus nothing new; the triangles monkey's floor dives 2 of 4 over 2%, 1 of 4 without it: too few to tell apart); the
-headset still to come.
+Last checked: 2026-12-22, 70e74c0: on the Mac (xr_load.gd, paused_load.gd and thumbnail.gd pass; 60 s on the strapwork
+torus with no pops); the headset still to come.
 
 ### [~] The headset's main thread in fast dives
 
@@ -743,34 +771,18 @@ too); left as above (the add-on's Earth flown with streamed tiles).
 ### [ ] The code reviews of 17 and 18 December: their findings (read-only reviewers; each to check before fixing)
 
 Reviewed through 885a59a (22 December). The next review comes due after 100 code commits since then, once these
-findings are worked: the files changed since, one reviewer. (Pull requests 5 and 6 weren't merged then: theirs to review
-once they are.)
+findings are worked: the files changed since, one reviewer. (Pull request 5, merged after it, was read too, on 22
+December, its one finding first below; pull request 6 is to review once it merges.)
 
 The fourth round, 22 December (Claude, read-only, in the cloud: the files changed from 52a26f8 to 885a59a, 113 code
 commits). Each was seen to happen in a small test or run unless it says otherwise; none tried on the Mac or in the
 headset. How to see each again, and what was looked into and dropped: the project's files, `code-review-22-dec/`.
-- The push check (`tools/git-hooks/pre-push:39`) lets three things through: a private detail in a commit's message, one
-  written in a merge commit itself (`--no-merges`), and any in a push forced over commits the checkout hasn't fetched
-  (`git log` fails on the range, and nothing found reads as nothing there). And it runs only where `core.hooksPath` is
-  set, which a fresh cloud checkout hasn't. Nothing had slipped through since 52a26f8 by its two built-in patterns (the
-  checkout's own private patterns weren't there to try). Origin: 05b809a.
 - A builder giving ahead lets go of the smooth chart's supplier between splits, but takes it again at once, so a waiting
   thread doesn't get in (`crates/godot/src/map.rs:633`, `asked_by()`). On the smooth Darb torus's deep build a second
   thread waited 30 to 32 ms, as long as with the whole give ahead held (25 to 31); with a pause of 50 us between splits,
-  about 1 ms at most (the first second left out: the float trees, given whole). Seldom felt: eight dives of 24 to 26 s on three smooth maps, half with the pause, had one wait over
-  2 ms at most each, with or without it. A rare hitch in a soak is where to look. Linux's lock, which is the headset's
-  kind too; the Mac's is another. Origin: 749226d.
-- Max Distance From the Start (on by default) keeps the first distance measured after Mesh or Split Axes is switched in
-  flight, though it's another measure then (`crates/core/src/features.rs:628`: the reference starts over, `start`
-  doesn't). Split Axes on Y alone at the start, 5 away, then off, 100 away: flown in to 11, the drone stayed at its size,
-  where it should be a ninth of it. The add-on's rule reads the same (`flight.py:1083`), not tried. Origin: there before
-  52a26f8; b7b189a mended the rest of it.
-- A scene map's follower takes a state it refuses in part: with a selected object it hasn't got, the drone is moved and
-  only then the error returned (`crates/godot/src/scene.rs:655`), against 9969bc6's whole or not at all.
-  `follow_refused.gd` flies no scene map. Origin: there before 52a26f8.
-- A map picked in the panel while the flight is paused stays black till Pause is let go (`godot/main.gd:883`: the hold
-  is counted in a `_process()` that's paused too). The map didn't tick there before either, but its sky showed. Origin:
-  6a7628b.
+  about 1 ms at most (the first second left out: the float trees, given whole). Seldom felt: eight dives of 24 to 26 s
+  on three smooth maps, half with the pause, had one wait over 2 ms at most each, with or without it. A rare hitch in a
+  soak is where to look. Linux's lock, which is the headset's kind too; the Mac's is another. Origin: 749226d.
 - Read only, can't happen on today's maps: a supertile mesh still drawn can be let go of the cache and made again
   (`crates/godot/src/meshes.rs:76` goes by when it was last asked for, and `sub_patches.rs` asks only when a batch is
   written again). It takes over 32 MB of them; the most seen was 5 MB. Origin: 4dadf6a.
