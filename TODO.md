@@ -784,14 +784,6 @@ headset. How to see each again, and what was looked into and dropped: the projec
   about 1 ms at most (the first second left out: the float trees, given whole). Seldom felt: eight dives of 24 to 26 s on three smooth maps, half with the pause, had one wait over
   2 ms at most each, with or without it. A rare hitch in a soak is where to look. Linux's lock, which is the headset's
   kind too; the Mac's is another. Origin: 749226d.
-- Max Distance From the Start (on by default) keeps the first distance measured after Mesh or Split Axes is switched in
-  flight, though it's another measure then (`crates/core/src/features.rs:628`: the reference starts over, `start`
-  doesn't). Split Axes on Y alone at the start, 5 away, then off, 100 away: flown in to 11, the drone stayed at its size,
-  where it should be a ninth of it. The add-on's rule reads the same (`flight.py:1083`), not tried. Origin: there before
-  52a26f8; b7b189a mended the rest of it.
-- A scene map's follower takes a state it refuses in part: with a selected object it hasn't got, the drone is moved and
-  only then the error returned (`crates/godot/src/scene.rs:655`), against 9969bc6's whole or not at all.
-  `follow_refused.gd` flies no scene map. Origin: there before 52a26f8.
 - A map picked in the panel while the flight is paused stays black till Pause is let go (`godot/main.gd:883`: the hold
   is counted in a `_process()` that's paused too). The map didn't tick there before either, but its sky showed. Origin:
   6a7628b.
