@@ -3,15 +3,25 @@ extends Node
 ## after SETTLE s, the scale effect held down, let go, held up, let go (as the triggers would, before fly.gd reads them),
 ## and every EVERY s a line: the drone's scale, the camera's clip planes, the head's, the world scale, the fog distance,
 ## and the clip planes and the eyes' offset from the camera in the drone's own meters (constant, as the screen's are,
-## unless the lens clip itself is changed). "XR SHOT <n>" at each phase's end for the headset's picture.
+## unless the lens clip itself is changed). "XR SHOT <n>" at each phase's end for the headset's picture. Then XR CLIP
+## PASS if the planes stayed within SAME of what they were as it began while the scale changed by SCALED or more, else
+## XR CLIP FAIL and why.
 
 const SETTLE := 6.0
 const EVERY := 0.25
 ## The phases: the scale effect's value and how long (s)
 const PHASES := [[-1.0, 3.0], [0.0, 2.0], [1.0, 5.0], [0.0, 2.0], [-1.0, 2.0], [0.0, 2.0]]
+## The most a plane may stray, a share of itself, and the least the scale is to change (times)
+const SAME := 0.01
+const SCALED := 3.0
 
 var main
 var effect := 0.0
+## The planes as the first phase began, the most each strayed, and the drone's scale at its least and most
+var first := []
+var strayed := [0.0, 0.0]
+var least := INF
+var most := 0.0
 
 
 func _ready() -> void:
@@ -44,18 +54,35 @@ func report() -> void:
 	if main.xr != null:
 		var head: XRCamera3D = main.xr.head
 		var eyes: Vector3 = head.global_transform.origin - cam.global_transform.origin
-		# (The map drawn at render_scale: the head's clip planes and the eyes' offset in drone meters)
+		# (The map drawn at render_scale: every plane and the eyes' offset are in drone meters already)
 		line += " | head %s..%s drone m | world %s | render %s | eyes off %.3f drone m" % [e.call(head.near), e.call(head.far), e.call(XRServer.world_scale), e.call(main.render_scale), eyes.length()]
-	line += " | in drone m %.4f..%.1f | fog %.1f drone m" % [cam.near / size, cam.far / size, main.map.fog_distance() / size]
+	line += " | in drone m %.4f..%.1f | fog %.1f drone m" % [cam.near, cam.far, main.map.fog_distance() * main.render_scale]
 	print(line)
+	if first.is_empty():
+		return
+	least = minf(least, size)
+	most = maxf(most, size)
+	for k in range(2):
+		strayed[k] = maxf(strayed[k], absf([cam.near, cam.far][k] / first[k] - 1.0))
 
 
 func run() -> void:
+	# (auto scale off: it holds the drone at its distance's scale, and the effect did nothing)
+	main.camera.drone = true
+	main.ui.change("control_settings", "auto_scale", false)
 	await wait(SETTLE)
+	first = [main.camera.near, main.camera.far]
 	for k in range(PHASES.size()):
 		effect = PHASES[k][0]
 		print("XR CLIP phase %d: scale effect %+.0f for %.0f s" % [k, effect, PHASES[k][1]])
 		await wait(PHASES[k][1])
 		print("XR SHOT %d" % k)
 	effect = 0.0
+	var wrong := []
+	if most < SCALED * least:
+		wrong.append("the scale hardly changed")
+	if maxf(strayed[0], strayed[1]) > SAME:
+		wrong.append("the planes strayed")
+	print("XR CLIP %s: the scale changed %.1f times over, the clip start by %.2f%% at most, the end by %.2f%%" % [
+		"PASS" if wrong.is_empty() else "FAIL (%s)" % " and ".join(wrong), most / least, 100.0 * strayed[0], 100.0 * strayed[1]])
 	print("XR CLIP DONE")

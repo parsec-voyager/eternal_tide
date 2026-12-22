@@ -6,7 +6,7 @@ extends Node
 ## longer than its tick and render is the GPU's). A line a second (that second's mean and worst tick, the worst's
 ## parts), then at the end the run's mean and worst over the frames after --skip=<s> (default 2: the first levels'
 ## builds and the shaders' compiles), and with --budget=<ms> "DIVE PASS" if no tick took longer, else "DIVE FAIL" and
-## how many did. A headset's frame is 13.9 ms at 72 Hz and its cores several times slower than a desktop's: a tick of a
+## how many did (or that no frame was measured: the run over before --skip, or a map with no tick_cost()). A headset's frame is 13.9 ms at 72 Hz and its cores several times slower than a desktop's: a tick of a
 ## few ms here is a dropped frame there.
 
 const Args := preload("res://args.gd")
@@ -137,7 +137,9 @@ func _exit_tree() -> void:
 	print("DIVE worst tick at %.1f s: %.2f ms (%s)" % [worst_at, worst_cost.get("total", 0.0), parts(worst_cost)])
 	print("DIVE written: %.1f levels a second, %.0fk triangles a second, at most %dk corners left to upload; %.1f chart retries a second" % [written / seconds, triangles / seconds / 1000.0, most_waiting / 1000, retries / seconds])
 	if budget < INF:
-		if over == 0:
+		if frames == 0:
+			print("DIVE FAIL: no frame was measured")
+		elif over == 0:
 			print("DIVE PASS: no tick over %.1f ms" % budget)
 		else:
 			print("DIVE FAIL: %d ticks over %.1f ms (worst %.2f)" % [over, budget, worst["tick"]])

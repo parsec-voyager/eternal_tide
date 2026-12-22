@@ -6,8 +6,8 @@ extends Node
 ## - right, the way it was: the big one scaled in the scene about the camera's point by 1 + PUSHED.
 ## "XR SHOT stereo_pairs": in the picture's two eyes, the small quad sits the same way on the big one in both for the
 ## left pair; for the right pair it's shifted between the eyes (the levels standing at different depths). Read by
-## tools/stereo_pairs.gd from the whole picture (tools/quest_test.sh's stereo_pairs.full.png; the quads' colors:
-## magenta on green, red on yellow). Then XR STEREO DONE.
+## tools/stereo_pairs.py from the whole picture (tools/quest_test.sh's stereo_pairs.full.png; the quads' colors:
+## magenta on green, red on yellow), which has the verdict (tools/regress.sh's @after=). Then XR STEREO DONE.
 ## In the headset, 2026-12-03: the shader's pair 3 px apart between the eyes (the HUD's text over its corners), the
 ## scaled pair 20 px (17 by the geometry: quads at 1 m and 1.3 m, the eyes 63 mm apart).
 
@@ -31,7 +31,9 @@ func wait(seconds: float) -> void:
 
 
 ## The surface's shader: a mesh under the map whose material has a push and writes depth (the levels' don't: they're
-## ordered by the stencil, and two quads in theirs would be drawn far one first, the near one refused)
+## ordered by the stencil, and two quads in theirs would be drawn far one first, the near one refused). That's the
+## surface's first drawing, for its depth alone (lib.rs's PLAIN_DEPTH: a flat color); what's seen is its second, by the
+## stencil, so its vertex() is to be the same: null where it isn't
 func level_shader() -> Shader:
 	var stack: Array = [main.map]
 	while not stack.is_empty():
@@ -40,8 +42,17 @@ func level_shader() -> Shader:
 		if node is MeshInstance3D and node.material_override is ShaderMaterial:
 			var shader: Shader = node.material_override.shader
 			if shader != null and shader.code.contains("uniform float push") and not shader.code.contains("stencil_mode"):
-				return shader
+				var seen := node.material_override.next_pass as ShaderMaterial
+				if seen == null or placing(seen.shader.code) == placing(shader.code):
+					return shader
+				print("XR STEREO the surface's two drawings are placed apart: %s and %s" % [placing(shader.code), placing(seen.shader.code)])
+				return null
 	return null
+
+
+## A shader's vertex(), what places it
+func placing(code: String) -> String:
+	return code.get_slice("void vertex()", 1).get_slice("\n}", 0)
 
 
 func quad(shader: Shader, color: Color, size: float, push: float, at: Transform3D) -> void:
@@ -63,9 +74,11 @@ func run() -> void:
 	await wait(6.0)
 	var shader := level_shader()
 	if shader == null:
-		print("XR STEREO FAIL: no surface with a push in its material")
+		print("XR STEREO FAIL: no surface with a push in its material, or its two drawings placed apart")
 		return
 	main.map.visible = false
+	# (the HUD's text lay over the quads' corners, which the reader goes by)
+	main.show_text(false)
 	var head: Transform3D = main.xr.head.global_transform
 	var eye: Vector3 = main.camera.global_transform.origin
 	var facing := Basis.looking_at(-head.basis.z, Vector3.UP)
