@@ -44,6 +44,10 @@ layering or performance:
   wrong, with held pictures identical and the loops test at 10 pops. Watch for name collisions in renames into
   closures.
 - **Built against build-free floors:** `tools/floor_truth.sh`.
+- **The solid fractals (`march.rs`, `march_*.gdshader`):** the engine's test (`cargo test -p eternal_return_engine
+  --test march`: every distance against whole numbers, to 250 decades down, at corners and edges too), and the picture
+  against the engine by `tests/march_check.gd` with `--drone`, on a few maps `tools/march_map.py` starts deep
+  (`--center`, `--unit`). What they cost a frame: `tests/march_time.gd`.
 - **Engine optimizations meant to keep results:** cut both ways in place over a pilot's flight replay and compare
   (tiles and window); the engine's tests for pure arithmetic.
 - **The core, its Python binding or a vector:** `cargo test --release` and `tools/python_tests.sh` (CI's Python tests

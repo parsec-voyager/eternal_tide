@@ -1098,7 +1098,8 @@ One system with the solid fractals (the Mandelbulb and the Menger sponge, drawn 
   go without passing it, where a line meets it. The flight's half of it (`Surroundings`) every map has already.
 - The trees bring an address beside the place, an exact search, and triangles in clumps. The solid fractals bring a
   distance that's never too far (the sponge's exact, the bulb's 1.04 to 4.3 times too short), and a shader that meets
-  the same surface as the engine (98.8 to 100% of rays in ten views).
+  the same surface as the engine (99.9 to 100% of the rays that end, in ten views; up to 4%, along a wall's horizon,
+  run out of steps short of it).
 - The order below stays. The shared part is taken out of `march.rs` in the first step, with the sponge and the bulb
   flying as before; its node code in the second. Both in one map (trees on a sponge) comes later, if wanted: the shader
   has to write its depth first, which it doesn't yet.
@@ -1112,6 +1113,21 @@ The order, each step flown before the next: the numbers and the closest point, t
 endless climb; the export from Blender; the nine-branch tree, measured in the headset; a small forest; the two old
 maps beside their old versions; Blender's drawing, and the digit fractals deleted; bark. It starts once section 1's
 bugs are done (the user, 22 December: the bugs first).
+
+### [~] Solid fractals drawn a ray a pixel: the Menger sponge and the Mandelbulb (`march.rs`)
+
+A first trial, 22 December, written from the published math (docs/research.md): a map kind of its own, `.march.json`
+(`tools/march_map.py`), nothing else changed. Both fly with auto scale, stop at surface, clicks and the spectator view.
+The sponge is sharp at any depth (flown headless to 1e-47, drawn and checked at 1e-102, its numbers at 1e-250, at corners
+and edges too). The Mandelbulb is rich to some 6 to 12 decades down, then drawn out into smooth sheets, its own shape.
+Last checked: 22 December.
+- The user's to say: the look of both (pictures in the pull request's thread), and whether to go on. If so, which next:
+  a folded fractal with more to see than the sponge (the Mandelbox or a kaleidoscopic one) stays sharp at any depth.
+- Not measured yet: a frame's cost on the Mac and in the headset (`tests/march_time.gd`). By its steps, 12 to 39 a
+  pixel, the sponge may do in the headset at half resolution and the bulb not.
+- To do if it goes on: a first pass at a few pixels a ray, the rest starting from it; the picture's edges smoothed (each
+  pixel is one ray, so they crawl); its depth written, for anything drawn among it; a cave of the bulb's too thin for a
+  drone told from a wall.
 
 ### [ ] A hyperbolic map, as a separate place to fly: endless rooms in curved space
 
@@ -1286,6 +1302,7 @@ The user's to say or to try (each written out in its item above):
 - By hand in the headset: Head Moves Drone with a gamepad flying, the orbit switch with the panel open, a gamepad's
   stale taps (the reviews' item); the Earth's sky from its start (the orb under the globe, the stars still); a smooth
   map's load, a short wait over black till it's whole (the smooth map's start item).
+- The solid fractals' look, and whether to go on with them (section 5).
 - The spectator view in Resolume or VDMX; the tree maps' branches at the tips or along each branch (section 5).
 
 Older, unchanged:
