@@ -819,6 +819,14 @@ Tests and comments:
   one: the four scene maps' models and files name the same meshes, as the exporter writes them (18 December).
   Left as it is.
 
+### [ ] The add-on's zoom held while flying at a surface
+
+`remeasure_selected_obj()` (the add-on's flight.py) scales auto scale's reference by new / old distance each tick of a
+zoom, as the core did till 22 December: near the surface those shares multiply up, and the drone would be left the
+wrong size when the zoom is let go. The core's `zoom_reference()` (features.rs) is the mend to carry over. Read, not
+yet flown in Blender.
+Origin: unknown, to bisect; read in the code while mending the core's.
+
 ### [ ] The Earth's scaling beyond the nearest surface
 
 The Earth's scaling, beyond the nearest surface. Two wishes: in a city, sized by altitude, so skimming along
