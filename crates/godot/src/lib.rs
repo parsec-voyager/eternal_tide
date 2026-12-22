@@ -1369,8 +1369,6 @@ impl ErSurfaceMap {
                     };
                     let curve = level.lattice.curve.map(own);
                     let curve = if curve.iter().all(|c| c.is_finite()) { curve } else { [Vector3::ZERO; 3] };
-                    let high = level.lattice.high.map(own);
-                    let high = if high.iter().all(|c| c.is_finite()) { high } else { [Vector3::ZERO; patches::HIGH] };
                     let at = column([0, 1, 2].map(|a| level.lattice.origin[a] - camera[a]));
                     let transform = Transform3D::new(Basis::from_cols(eu, ev, normal), at);
                     patches::Placed {
@@ -1380,7 +1378,6 @@ impl ErSurfaceMap {
                         split: level.split,
                         far: level.far,
                         curve,
-                        high,
                         curve_at: Vector2::new(level.lattice.curve_at[0] as f32, level.lattice.curve_at[1] as f32),
                         clip: level.clip,
                         transform,

@@ -200,9 +200,12 @@ fn builds(coarse: bool, apex: bool, worlds: &[(i64, std::ops::RangeInclusive<i64
             let in_by = if apex { 0.0 } else { (2f64.powi(d as i32) / 4.0).floor() * cell };
             let (i, j) = (in_by + middle[0] * cell, if apex { big - cell } else { in_by } + middle[1] * cell);
             let world = World::new(IBig::from(1u64 << levels), 1.0, 0, IBig::from(i as u64), IBig::from(j as u64));
-            let first = chart.orders(0, i.floor() / big, j.floor() / big).unwrap().first;
-            let normal = cross(first[0], first[1]);
-            let normal = normal.map(|x| x / norm(normal));
+            let normal = loop {
+                match chart.normal(0, i.floor() / big, j.floor() / big) {
+                    Err(Stop::Need(need)) => supplier.give(&smooth, &need).unwrap(),
+                    other => break other.unwrap(),
+                }
+            };
             let mut built = |ask: &BuildAsk| -> (Floor, f64) {
                 loop {
                     match build(&map, &world, levels, 2, ask) {

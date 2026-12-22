@@ -212,6 +212,11 @@ Next:
       Over a body the drone is higher over than it's round (the dive's first loops) the point below moves slower
       than the drone, and the guess is 6 to 9% of the height off: such a build serves 5 loops, not 10. Lower it's
       within half a percent. The very first builds, asked before the dive has a descent, aren't held at all.
+    - What's left, for the Mac's dives to weigh before any work on it: the builds made before the dive began.
+      With main of 22 December merged (c32564b) and pull request 33, four moments a side: all the builds' swaps
+      together 16% of the picture for 27%, but the largest at loop 8 as large as today's (3.2 to 3.4% for 3.6%),
+      level 2's build of the dive's first tick, asked with no descent to fit a course to, and drawn 8 loops for want
+      of a free builder. From loop 10 on the largest is 0.3 to 1.2% for 0.9 to 1.3%.
     - Not done: the Mac (its dives by turns, the triangles and frame times there, `built.rs`'s recorded builds); a
       substitution map's builds, as they were.
   - A third kind of jump, found by the same holds: the map's own surface under the bars made again (the stats'
