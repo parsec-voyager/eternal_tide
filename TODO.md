@@ -963,25 +963,6 @@ smooth map are gone on the Mac (19 December, `tests/dive_cost.gd` on `monkey_smo
 ticks a dive on 10 December, before the frames' budget and the uploads' staging). In the headset its cost isn't
 measured; the default is the user's call.
 
-## 3. Pointed throttle on the Quest controllers
-
-### [ ] The squeezed grip's hand points the throttle
-
-The hand whose grip is squeezed points the throttle; grip pressure is the amount, the triggers add more. As the user
-described EarthQuest's (World Lens's) scheme, 28 November:
-- Either controller can be the throttle: whichever one's grip is squeezed; that controller's pointing is the thrust's
-  direction, how tightly the grip is squeezed the amount.
-- Either index trigger adds more on top: top speed is one grip fully squeezed and both index triggers fully squeezed.
-- Both grips squeezed do nothing more: the one squeezed first sets the direction; when it lets go while the second
-  is held, the direction switches to the second.
-- The thumbsticks keep their gimbal roles. Not said: how much each index trigger adds (the curve): try EarthQuest's
-  own and ask when building it.
-- The flight's half is done (22 December): a thrust can be pointed (`Commands.thrust_direction`; a host gives it as
-  `thrust_x`, `thrust_y`, `thrust_z` beside `thrust`, in the drone camera's axes), and flights that don't point it are
-  the same to the bit, through the Python binding too. In the drone's own axes, not the simulation frame's as first
-  written here: the hand rides on the drone, so the way it points turns with the drone between two frames too.
-- Left: the controllers' half (`xr.gd`), then a flight in the headset.
-
 ## 4. The look
 
 ### [ ] The finest frames let go by a smooth map's corner
