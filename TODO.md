@@ -1392,12 +1392,14 @@ to 12 decades down, then drawn out into smooth sheets, its own shape.
 Last checked: 22 December.
 - The user likes the look (22 December, from pictures). Theirs to say: whether a third comes next. Suggested: a folded
   fractal with more to see than the sponge (the Mandelbox or a kaleidoscopic one), which stays sharp at any depth.
-- In the headset (22 December, `tests/march_time.gd`, every pixel drawn; 13.9 ms is a frame's room, 2.1 of it taken with
-  nothing drawn), the GPU's time: the sponge 10.0 ms, deep down 11.5, at an edge 18.5; the Mandelbulb 8.9 from outside,
-  74 close to it, 101 deep down: by then the headset draws half the view's pixels each way by itself. Half resolution,
-  which the maps open at, took longer than that, as a picture of its own that was half of the full size and as fine at
-  the edges. Now it's half of what the headset draws, its edges coarser (`march_low.rs`); worked out from those times,
-  72 fps all over the sponge and in most of the Mandelbulb, some 50 close to it. To be timed, as is all of it on the Mac.
+- In the headset (22 December, `tests/march_time.gd`; 13.9 ms is a frame's room, 2.1 of it taken with nothing drawn), the
+  GPU's ms at 1.0, 0.7 and 0.5: the sponge 11.2, 11.2 and 6.2, deep down 19.7, 12.4 and 11.7, at an edge 23.1, 12.0 and
+  11.3; the Mandelbulb from outside 11.4, 11.3 and 10.7, close to it 88, 31 and 18.6, deep down 94, 33 and 19.4. Maps open
+  at 0.5: 72 fps but for close to the bulb and deep down it, 52 and 48. All of it on the Mac is still to be timed.
+- A heavy view that follows a light one has a long frame or two there, 101 to 313 ms at 1.0, each once: the headset draws it
+  at the light one's size, three times the pixels, till its system has shrunk it a second or two later (its log's
+  `SF=0.89` with `App=291ms`, then `SF=0.50`). That's the bulb's long frame; the sponge's 101 to 116 ms look like two such
+  in a row, not made sure of. At 0.5 it should be a fifth of that. Nothing done about it.
 - To do if it goes on: a first pass at a few pixels a ray, the rest starting from it; the picture's edges smoothed (each
   pixel is one ray, so they crawl); its depth written, for anything drawn among it; a gap of the bulb's too thin for
   the drone told from a wall (five minutes into a dive, 1e-74, among sheets thinner than itself, it stood still).

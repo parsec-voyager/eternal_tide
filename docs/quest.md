@@ -73,7 +73,8 @@ log buffer: `adb logcat -G 16M`.
   every headset frame rate rides on it: off, the fast dives fell from 50.1 to 33.0 fps (plane_penrose_frames) and
   61.1 to 42.9 (monkey_triangles_smooth). The system picks the drawn size by GPU load: 88% each way at light load, 50%
   at the least (VrApi's `SF=`), so a view too heavy at "full resolution" has a quarter of its pixels. Godot doesn't
-  tell scripts the size: `xr_region.rs` reads it.
+  tell scripts the size: `xr_region.rs` reads it. It follows the load a second or two late: a heavy view right after a
+  light one is drawn at the light one's size at first, three times the pixels (one frame of 313 ms, the solid fractals').
   A GPU saving may show as a sharper picture before it shows as fps. Shaders: see
   [pitfalls.md](pitfalls.md) (never place anything by `SCREEN_UV` in the headset).
 - A viewport drawn with `UPDATE_ONCE` into an OpenXR composition layer gets a new static swapchain each draw: use
@@ -115,6 +116,6 @@ log buffer: `adb logcat -G 16M`.
 - **A picture of its own gets nothing of what the system does for the view:** neither its smaller size under load nor its
   foveation (the edges coarser). At half of the view's full size, all as fine, the solid fractals took 1.4 to 1.5 times
   the time of the view at "full resolution", which was itself at half size by then (22 December 2026). So size it by the
-  part the view is drawn in, and make its edges coarser yourself (`march_low.rs`, `bent()`).
+  part the view is drawn in, and make its edges coarser yourself (`march_low.rs`, `bent()`): then 88 ms fell to 18.6.
 - The headset's settings change its frame rates (antialiasing above all): compare fps only between runs with the
   same settings ([testing.md](testing.md)).
