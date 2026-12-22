@@ -269,3 +269,5 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-22 auto scale's measure was switched in tests with a plain Max Distance only, and `follow_refused` flew no scene map
   -> `features.rs`'s `a_measure_switched_in_flight_takes_max_distance_from_the_start_with_it`; `follow_refused` on
   `r6c_configs`, with a selected object the follower hasn't got.
+- 12-22 the held zoom's mend was tested flying, and still only down to half the starting lengths -> `features.rs`'s
+  `a_zoom_without_flight_near_or_far_leaves_auto_scale_nothing_to_catch_up` goes to under a tenth of one length.

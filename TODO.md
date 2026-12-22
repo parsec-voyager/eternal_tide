@@ -321,13 +321,17 @@ on four threads; and the map before is let go on a thread too (0.16 s of a frame
 cloud). On the Mac, before and after: `load_map()` 1,150 to 1,199 ms to 60 to 89, the chart ready 0.51 to 0.63 s
 after it, then held 0.32 to 0.38 s; the longest frame of the load 81 to 173 ms to 15 to 40. The other maps there as
 they were (34 to 143 ms to 36 to 98).
-Left: `tests/xr_load.gd` in the headset (it fails now where `load_map()` stops the frames 600 ms or more). Then the
-other maps' 200 to 450 ms in the headset: in the cloud, drawing in software, nearly all of a flat map's load is
-Godot's shaders made anew each load: keep them between loads.
+The surface maps' shaders, made anew at every load, are kept from map to map too (`kept_shader()`; the first load of a
+run still makes them). On the Mac, a mean of four loads, before and after: the smooth Darb torus 82 ms to 65,
+`knot_smooth` 83 to 70, `monkey_penrose_smooth` 88 to 68, `plane_penrose_frames` 61 to 45, `darb_torus` 35 to 22; 12
+pictures over six maps the same.
+Left: `tests/xr_load.gd` in the headset (it fails now where `load_map()` stops the frames 600 ms or more), where the
+other maps' 200 to 450 ms should be shorter too; and by eye there: the view follows the head over black while the
+smooth Darb torus loads, maps look right in both eyes after several switches, and a map picked in the flight's pause
+shows in it.
 Origin: found by tests/xr_load.gd, 21 December.
-Last checked: 2026-12-22, ca949db: mended on the Mac (xr_load.gd passes; three whole-picture dives of the smooth Darb
-torus nothing new; the triangles monkey's floor dives 2 of 4 over 2%, 1 of 4 without it: too few to tell apart); the
-headset still to come.
+Last checked: 2026-12-22, 70e74c0: on the Mac (xr_load.gd, paused_load.gd and thumbnail.gd pass; 60 s on the strapwork
+torus with no pops); the headset still to come.
 
 ### [~] The headset's main thread in fast dives
 
@@ -773,23 +777,12 @@ December, its one finding first below; pull request 6 is to review once it merge
 The fourth round, 22 December (Claude, read-only, in the cloud: the files changed from 52a26f8 to 885a59a, 113 code
 commits). Each was seen to happen in a small test or run unless it says otherwise; none tried on the Mac or in the
 headset. How to see each again, and what was looked into and dropped: the project's files, `code-review-22-dec/`.
-- Zoom held toward a surface with no flight at all, then let go nearer it than a quarter of the drone's lengths at the
-  start, shrinks the drone in that one step: `zoom_reference()` (`crates/core/src/features.rs:1105`) never leaves the
-  reference under LEAST_ZOOMED of the zoom's own, so auto scale reads the rest as flight. In the game from its start (10
-  lengths), some 1.5 to 1.8 s of zoom in to under 1 length: x0.356 on the smooth triangles monkey, x0.343 on the
-  Sierpinski cube sphere, where it was x0.995 and x1.000 before; on the core's test ball x0.36 at 0.9 lengths and x0.04
-  at 0.1. The add-on's pull request 2 has the same limit (`flight.py`, LEAST_ZOOMED), not tried. Holding it no higher
-  than the distance itself would keep the limit for a drone flown off the surface meanwhile. Origin: regression from
-  f4cb71c (22 December).
 - A builder giving ahead lets go of the smooth chart's supplier between splits, but takes it again at once, so a waiting
   thread doesn't get in (`crates/godot/src/map.rs:633`, `asked_by()`). On the smooth Darb torus's deep build a second
   thread waited 30 to 32 ms, as long as with the whole give ahead held (25 to 31); with a pause of 50 us between splits,
   about 1 ms at most (the first second left out: the float trees, given whole). Seldom felt: eight dives of 24 to 26 s
   on three smooth maps, half with the pause, had one wait over 2 ms at most each, with or without it. A rare hitch in a
   soak is where to look. Linux's lock, which is the headset's kind too; the Mac's is another. Origin: 749226d.
-- A map picked in the panel while the flight is paused stays black till Pause is let go (`godot/main.gd:883`: the hold
-  is counted in a `_process()` that's paused too). The map didn't tick there before either, but its sky showed. Origin:
-  6a7628b.
 - Read only, can't happen on today's maps: a supertile mesh still drawn can be let go of the cache and made again
   (`crates/godot/src/meshes.rs:76` goes by when it was last asked for, and `sub_patches.rs` asks only when a batch is
   written again). It takes over 32 MB of them; the most seen was 5 MB. Origin: 4dadf6a.
