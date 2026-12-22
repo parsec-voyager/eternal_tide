@@ -212,7 +212,7 @@ fn layer_image(size: usize, pixels: &[u8]) -> Option<Gd<Image>> {
 /// The tiles the view needs and what they were found for: the world's text, the camera (map units) and each eye's
 /// rays, the pixel's size and the level bias
 pub struct View {
-    pub text: String,
+    pub text: Arc<str>,
     pub camera: [f64; 3],
     pub rays: Vec<[[f64; 3]; 3]>,
     pub pixel_size: [f64; 2],

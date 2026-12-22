@@ -121,13 +121,13 @@ pub(super) fn tile_rows(views: &[TileView]) -> Option<PackedVector4Array> {
 pub(super) fn planet_tiles(
     planet: &mut Planet,
     world: &Globe,
+    text: &Arc<str>,
     eyes: &[TileView],
     camera: V3,
     h: f64,
     pixel_size: [f64; 2],
     bias: f64,
 ) -> Vec<Key> {
-    let text = world.text();
     let rays: Vec<[[f64; 3]; 3]> = eyes.iter().map(|eye| eye.rays).collect();
     if let Some(view) = planet.view.as_ref() {
         let largest = rays.iter().flatten().flatten().fold(0.0f64, |m, x| m.max(x.abs()));
@@ -136,7 +136,7 @@ pub(super) fn planet_tiles(
                 a.iter().flatten().zip(b.iter().flatten()).all(|(x, y)| (x - y).abs() < planet::VIEW_TURN * largest)
             });
         let moved = (0..3).all(|i| (view.camera[i] - camera[i]).abs() < planet::VIEW_MOVE * h.max(1e-300));
-        if view.text == text && view.pixel_size == pixel_size && view.bias == bias && turned && moved {
+        if view.text == *text && view.pixel_size == pixel_size && view.bias == bias && turned && moved {
             return view.tiles.clone();
         }
     }
@@ -154,7 +154,7 @@ pub(super) fn planet_tiles(
     }
     // (every eye's coarse levels first: the sort keeps each level's order)
     tiles.sort_by_key(|key| key.0);
-    planet.view = Some(planet::View { text, camera, rays, pixel_size, bias, tiles: tiles.clone() });
+    planet.view = Some(planet::View { text: text.clone(), camera, rays, pixel_size, bias, tiles: tiles.clone() });
     tiles
 }
 
