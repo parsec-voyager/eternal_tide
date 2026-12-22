@@ -880,14 +880,13 @@ again from the frame before's camera, so only what the map changed shows): one p
 `xr_loops` counted before were the camera passing through a piece (the still view's change there: 0). Goes with
 section 2's plan (what's drawn at a level's rim).
 
-### [ ] The point below a camera far to the side of a many-faced vertex
+### [ ] The point below by a corner of three faces past 230 halvings
 
-The point below a camera far to the side of a vertex of many faces, still inside its first cell, deep down: from
-2^150 cells a cell by face 594's vertex of the smooth Darb torus is 1e13 units, and a camera 1e9 units to the side
-of the vertex gets the vertex for its foot (the search's rungs from a vertex start a cell out; none inside one).
-Tested on 10 December: right to 1e6 units to the side at every depth to 2^300, and right at any depth to 2^100.
-Not reached by flying: a dive would have to be aimed at the vertex to one part in 2^129, or fly 3e8 heights
-sideways from it. Rungs inside a cell (3^-k) would mend it.
+By a corner of three faces a cell is far under a unit, and the foot a great many cells off it. Past 2.5e38 cells
+the eighth power of that is past a float's range (`patch.rs`'s `evaluate()`), the likely cause (worked out, not
+tried): the search ends short. The smooth Darb torus's face 26, random points a tenth of a unit to 1,000 from its corner: none of 500 wrong at 220
+halvings, 114 of 300 at 250, 224 of 300 at 300 (22 December 2026; before that day 85 of 150 at 220). A dive at 3
+heights a second gets there in 53 s, if it's held on the corner all the way.
 
 ### [ ] The drone drifts after a reset mid-flight with the add-on's "Fly by the Core"
 
