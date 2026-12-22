@@ -118,6 +118,8 @@ faces cut to it (counted, their corners counted and summed, every 31st whole: to
 
 Recorded from the add-on's flight.py by `tools/record_reference_features.py`: each scenario flown through the add-on's
 flight harness (its `tools/flight_sim.py`, the real tick every 0.01 s), `tools/features_probe.py` logging every tick.
+The add-on had that flight until f6fc22c (December 2026), and has flown by the core since: a new vector takes a checkout
+of it from then.
 The drone stays at rest, so the features alone move it: the scale control (up, and down through a loop), zoom (about
 the selected object, and about the camera with nothing selected), lens clip (Bounded and not) and orbit (yaw about
 the view axis, pitch round the object). Auto scale needs flight: `"moved": true` marks a flight the thrust moves (Max
