@@ -17,7 +17,7 @@ use crate::giant::{RingAsked, ring_level};
 use crate::keep::{self, FLOAT_N, exact_point_on};
 use crate::kept::Kept;
 use crate::layout::foot_stretch;
-use crate::levels::{Here, Levels, Map, SLACK, TRIM_MIN, under};
+use crate::levels::{Here, Levels, Map, SLACK, SLACK_TILES, TRIM_MIN, under};
 use crate::mesh_giants::{GiantShape, Level, window_rows, window_tolerance};
 use crate::near;
 use crate::numbers::Q5;
@@ -43,7 +43,10 @@ pub struct Ask<'a> {
 }
 
 /// A kept level cut down to the window round the foot if it's much wider, as a copy of its own (the add-on's
-/// SubstitutionLattice.trimmed(): a kept level is never changed, only replaced)
+/// SubstitutionLattice.trimmed(): a kept level is never changed, only replaced), and [`SLACK_TILES`] of its tiles
+/// (`cell`: their size) round it: a beam that crosses the window ends on a corner up to a tile outside it, as wide there
+/// as all the tiles round that corner make it (cut without them, far-off giant beams of an uneven rule came out up to a
+/// third too wide or narrow)
 fn trimmed(
     map: &Map,
     here: &Here,
@@ -52,9 +55,10 @@ fn trimmed(
     kept: &Kept,
     foot: V3,
     window: f64,
+    cell: f64,
 ) -> Result<Kept, Stop> {
     let mut tiles = kept.clone();
-    let keep = window * SLACK;
+    let keep = window * SLACK + SLACK_TILES * cell;
     if tiles.tiles.len() > TRIM_MIN && tiles.window > map.overbuilt * keep {
         let seen = if here.levels >= FLOAT_N {
             Some(centers(map.mesh, map.chart, map.faces, world, &under(below), foot, keep)?)
@@ -271,7 +275,7 @@ pub fn build(
             out.push(made);
             continue;
         };
-        let mut tiles = trimmed(map, here, &world, below, &kept, foot, window)?;
+        let mut tiles = trimmed(map, here, &world, below, &kept, foot, window, cell)?;
         let radius = (1.5 + 1.25 * window / cell + reach_cells).ceil();
         let built = match sub_pieces::lay(
             map,
