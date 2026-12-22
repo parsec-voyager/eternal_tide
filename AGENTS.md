@@ -122,9 +122,10 @@ engine useful for other kinds of flight too.
   `.git-blame-ignore-revs`: in a new checkout, `git config blame.ignoreRevsFile .git-blame-ignore-revs` so `git blame`
   looks past it (GitHub's blame does).
 - The full suite and the push wait for the user's word that they're stepping away (to bed, to work). Then: the
-  suite, every TODO.md item rechecked, `gh run list --limit 1` (wait while a run is in progress: a push cancels it),
-  push, and watch CI to the end (`gh run watch <id> --exit-status`). A job cancelled after some 15 minutes with "not
-  acquired by Runner" is GitHub's capacity, not the code: `gh run rerun <id> --failed`.
+  suite, every TODO.md item rechecked, push, and watch CI to the end (`gh run watch <id> --exit-status`). A push to
+  main waits for the run in progress there, and takes the place of one still waiting (`wheels.yml`'s `concurrency`). A
+  job cancelled after some 15 minutes with "not acquired by Runner" is GitHub's capacity, not the code: `gh run rerun
+  <id> --failed`.
 - The suite: on the Mac `tools/regress.sh <out> mac`, `tools/mac_battery.sh <out>` and its pilots
   (`PILOTS_ONLY=1 tools/mac_battery.sh <out> <maps>`), and `tools/floor_repeat.sh` dives when the floor or the frames
   changed (always with `monkey_triangles_smooth`); in the headset, when its code changed, the soak first on a cool

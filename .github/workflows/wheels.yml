@@ -25,9 +25,12 @@ on:
     paths-ignore: ["**.md"]
   workflow_dispatch:
 
+# A new push to a pull request's branch cancels the run of the one before it. On main a run is let finish, and the next
+# waits for it; one still waiting gives way to a newer push's, which has its commits too. (Merges within half an hour on
+# 22 December 2026 cancelled four runs in a row, and nothing merged was tested on main to the end.)
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 defaults:
   run:
