@@ -189,11 +189,12 @@ Next:
     of the picture); so levels 0 to 2 are drawn from their first builds till loops 8 to 9, 10 loops old, level 1 once
     till loop 15, 16 loops old. It's the builders' throughput in a dive's first two seconds, 50,000 to 150,000 bars
     a build with the builders 4 times slow. Ways on: a build made to last again with its fault mended (below, a
-    candidate); not tried, a top level's first build made cheaper (whether it's cut finer far off than it need be:
+    candidate, not in yet); not tried, a top level's first build made cheaper (whether it's cut finer far off than it need be:
     not looked at), or its refresh only of what's near the drone, if it can be told from a cut over a build (21
     December, the same jump).
-  - A candidate, 22 December, in the cloud only (`claude/project-thread-gfkxdy`; `--build-held=1` is today's way):
-    builds made to last a dive again, their fault mended. The two dropped below were fitted over where the drone
+  - A candidate, 22 December, not in yet (`claude/project-thread-gfkxdy`, 248a837: main of that day and it alone;
+    its `--build-held=1` is today's way; to be its own pull request after the surface's mend below, if its dives
+    over that mend hold): builds made to last a dive again, their fault mended. The two dropped below were fitted over where the drone
     would be half a second on; the dive glides forward a quarter of its height for each height down, and ten loops
     lower the drone was some 40 of its heights from that point, over parts cut for a drone that much higher. Now a
     build's camera goes down the drone's course, to where its point below comes to if it dives on as it does (and
@@ -222,8 +223,13 @@ Next:
       2.3% (two builds of the dive's first tick replaced in one frame). A smaller gain than the first eight
       moments', and two holds of the same code at loop 8 differ by as much (the largest change of any kind 4 to
       12% either way).
-    - Not done: the Mac (its dives by turns, the triangles and frame times there, `built.rs`'s recorded builds); a
-      substitution map's builds, as they were.
+    - The Mac, 22 December, the triangles monkey's slow dives by turns, the builders 4 times slow, 16 a side: a
+      change over 2% in 1 dive as on main (3.5% at loop 18) and in none with it; a dive's largest change 0.58 to
+      3.49% on main (the middle 0.76%) and 0.54 to 0.72% with it (0.59%), ten of main's dives over the worst with
+      it; changes over 1%: 2 and 0, neither of main's in a frame a surface was swapped. The floor's triangles 0.32 M
+      for 0.31 M, the map's tick 0.65 ms for 0.67. The smooth monkey, 4 and 5 dives: none over 0.7% either way.
+    - Not done: the same dives over the surface's mend; the knot, the strapwork torus, the Penrose monkey; a fast
+      dive's first seconds; a substitution map's builds, as they were.
   - A third kind of jump, found by the same holds: the map's own surface under the bars made again (the stats'
     "surfaces swapped", whole). Once in each held moment, 1 to 4% of the picture in that frame, the far side going
     darker, with or without the candidate. Its cause, 22 December (main, pull request 33 and the candidate together,
@@ -236,7 +242,7 @@ Next:
     at loop 8, against the same moment with the push held at 2.5%), and a fresh surface hides them again in a
     frame. With the push held at 2.5% that frame changes 0.4 to 0.6% where it changed 2.1 and 4.1%, and the settled
     pictures are the same (0.3 to 0.5% apart).
-    Mended on `claude/project-thread-gfkxdy`, over the candidate (its own pull request, after the candidate's): each
+    Mended, without the candidate (22 December; to fly on the Mac and the headset, below): each
     polygon of a surface is pushed by what its own corners' floats may be off by, two float steps at its farthest
     corner from the surface's base and at the base's own distance from the camera, and by no more than the reach's
     share as before (each rounded up a twelfth at most, so a dive's frames don't each give the materials new ones;
@@ -274,7 +280,8 @@ Next:
       this mend 7.4% (10.7%), both 7.5% (12.2%). The whole surface's part: 2.0, 1.7, 0.6 and 0.8%. At loop 8 the
       four are alike (14 to 17%, the largest 10 to 12%: the builds of the dive's first moments, 8 loops old,
       replaced). From loop 11: 4.5, 3.3, 2.7 and 1.9%, the builds' part 2.3, 1.6, 2.2 and 1.5%. So with the
-      surface mended the candidate takes 0.7% of the picture off a held moment from loop 11 and nothing before.
+      surface mended the candidate takes 0.7% of the picture off a held moment from loop 11 and nothing before, in
+      the cloud's holds; the Mac's dives (above) say more for it.
   - Tried and dropped, 22 December: a level's builds made to last a dive (cut for a drone 64, then 1024 times lower,
     over where the foot will be, and kept that much longer; `claude/project-thread-gfkxdy`, 95a0dd6 and 667cbe8,
     reverted there). The first held only coarse builds, and a dive's first 20 loops are plain ones: the Mac's dives by

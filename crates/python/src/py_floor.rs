@@ -105,7 +105,6 @@ pub(crate) fn settle_record(value: &Bound<'_, PyAny>) -> PyResult<settle::Record
         holds: optional(9)?,
         urgent: optional(10)?,
         faces: item(11)?.extract()?,
-        held: None,
     })
 }
 
@@ -247,7 +246,6 @@ pub(crate) fn built_of(value: &Bound<'_, PyAny>) -> PyResult<records::Built> {
         holds: optional(8)?,
         urgent: optional(9)?,
         faces: item(10)?.extract()?,
-        held: None,
     })
 }
 

@@ -82,9 +82,7 @@ impl ErSurfaceMap {
     /// loops]: log k of its height then, in today's map units (the node's scale), over its height now. A build's bars
     /// are cut for the drone SPLIT_AHEAD of the height it was asked at, so one drawn far past that is too coarse near
     /// the drone, and a jump is it swapped for a newer build (the triangles monkey's slow dive, 18 December 2026):
-    /// tests/xr_loops.gd's XR LOOPS AGE reads it every frame, steadier than the jumps counted. A build made to hold
-    /// (workers::held()) was asked at the lower height it's cut for: it starts as many loops under 0 as it's held
-    /// (10 at most, k 2), and is due again a loop and a half to two over only if the drone keeps its course
+    /// tests/xr_loops.gd's XR LOOPS AGE reads it every frame, steadier than the jumps counted
     #[func]
     fn floor_ages(&self) -> PackedFloat64Array {
         let ln_k = self.map.as_ref().map_or(2f64.ln(), |m| (m.k as f64).ln());

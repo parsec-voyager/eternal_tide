@@ -115,9 +115,6 @@ pub struct Measured<'a> {
     pub speed: f64,
     pub foot_soon: V3,
     pub camera_soon: V3,
-    /// Where the point below comes to if the drone dives on as it does (its speed in heights and its descent held,
-    /// the rest of its way e^(descent t) shorter each moment: velocity / -descent in all); None level or climbing
-    pub landing: Option<V3>,
     pub sight: f64,
     pub sight_ahead: f64,
     pub finest: i64,
@@ -212,7 +209,6 @@ pub fn measure<'a>(
     let ahead = [velocity[0] * flown, velocity[1] * flown, velocity[2] * flown];
     let foot_soon = [foot[0] + ahead[0], foot[1] + ahead[1], foot[2] + ahead[2]];
     let camera_soon = [camera[0] + ahead[0], camera[1] + ahead[1], camera[2] + ahead[2]];
-    let landing = (descent < 0.0).then(|| [0, 1, 2].map(|k| foot[k] - velocity[k] / descent));
     let sight_ahead = settings.sight * py_min(py_max(descent, 0.0) * CLIMB_AHEAD, 30.0).exp();
     Measured {
         shrink,
@@ -224,7 +220,6 @@ pub fn measure<'a>(
         speed,
         foot_soon,
         camera_soon,
-        landing,
         sight: settings.sight,
         sight_ahead,
         finest,

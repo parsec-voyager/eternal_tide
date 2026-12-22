@@ -303,17 +303,6 @@ impl CellFloor {
             foot: m.foot,
             camera: m.camera_soon,
             outline_within: m.outline_within(*d),
-            held: None,
-        })
-    }
-
-    /// build_ask(), made to hold as the drone dives on ([`BuildAsk::held`]: cut for a drone up to `times` lower on the
-    /// course it's on, down to where its point below comes to)
-    pub fn build_ask_held(&self, action: &Action, times: f64) -> Option<BuildAsk> {
-        let ask = self.build_ask(action)?;
-        Some(match self.measured.as_ref().and_then(|m| Some((m.foot_soon, m.landing?))) {
-            Some((foot_soon, landing)) => ask.held(foot_soon, landing, times),
-            None => ask,
         })
     }
 
@@ -423,46 +412,6 @@ pub struct BuildAsk {
     pub foot: V3,
     pub camera: V3,
     pub outline_within: f64,
-    /// The build made to hold as the drone dives on ([`BuildAsk::held`]; None: as it is)
-    pub held: Option<crate::bars::Hold>,
-}
-
-impl BuildAsk {
-    /// The build made to hold as the drone dives on: its camera put down the drone's course, the straight way from
-    /// where it is when the build lands (the camera over `foot_soon`) to where its point below comes to (`landing`),
-    /// up to `times` nearer the surface. A level's bars are in parts as fine as their distance from the camera asks,
-    /// so what the build has finer is what the drone comes near on that course, and its record's heights (when it's
-    /// urgent) are as many times lower.
-    ///
-    /// The camera goes only as far down the course as leaves it no further from the point below than the drone is: a
-    /// build serves the drone where it is first. A course of 45 degrees or steeper, all the way; a shallower one a
-    /// share of it, 2 sin^2 of its slope, and level flight none (the part of the course above the camera is then
-    /// nowhere cut coarser than for the drone over it: the two distances are equal at both ends and their squares'
-    /// difference is convex between). `times` of 1 or less: as it is.
-    ///
-    /// Fitted to the point below `foot_soon` instead (the first two tries, 22 December 2026), a build was fine where
-    /// the drone was half a second on and nowhere else: the autopilot's slow dive glides forward a quarter of its
-    /// height for each height it comes down, and ten loops lower the drone was some 40 of its heights from that
-    /// point, over parts cut for a drone that much higher: the same jumps as before.
-    pub fn held(&self, foot_soon: V3, landing: V3, times: f64) -> BuildAsk {
-        if !(times > 1.0) || self.held.is_some() {
-            return self.clone();
-        }
-        let up = [0, 1, 2].map(|k| self.camera[k] - foot_soon[k]);
-        let way = [0, 1, 2].map(|k| landing[k] - self.camera[k]);
-        let dot = |a: V3, b: V3| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-        let far = -2.0 * dot(up, way) / dot(way, way);
-        let share = far.min(1.0 - 1.0 / times);
-        if !(share > 0.0) {
-            return self.clone();
-        }
-        BuildAsk {
-            height: self.height * (1.0 - share),
-            camera: [0, 1, 2].map(|k| self.camera[k] + share * way[k]),
-            held: Some(crate::bars::Hold { times: 1.0 / (1.0 - share), from: self.camera }),
-            ..self.clone()
-        }
-    }
 }
 
 /// A floor level built (the add-on's core_cells_floor(), built_from_cells()): its bars (crate::cells::floor()) and
@@ -500,7 +449,6 @@ pub fn build(
         camera: Some(ask.camera),
         outline_within: if near { ask.outline_within } else { 0.0 },
         height: ask.height,
-        held: ask.held,
     };
     let [bar_flatness, push_share, push_step, push_least_height, push_least_sin, split_ahead] = c.measures;
     let measures =
@@ -551,14 +499,6 @@ pub(crate) fn record(
     stale_height: f64,
 ) -> Built {
     let holds = (floor.lift.is_finite() && ask.height + floor.lift > 0.0).then_some(ask.height + floor.lift);
-    // (a build made to hold is due again by height where the same build not held would be, and only if the part
-    // under the drone then is cut for one that much higher: settle's Levels::due())
-    let held = ask.held.map(|hold| crate::settle::Held {
-        from: hold.from,
-        camera: ask.camera,
-        times: hold.times,
-        share: cut_for / ask.height,
-    });
     Built {
         center: ask.center,
         camera: near.then_some(ask.camera),
@@ -567,10 +507,9 @@ pub(crate) fn record(
         coarse: ask.coarse,
         cover: floor.cover.is_some(),
         empty: ask.coarse && floor.sizes.is_empty(),
-        split_height: floor.split.then_some(cut_for * ask.held.map_or(1.0, |hold| hold.times)),
+        split_height: floor.split.then_some(cut_for),
         holds,
         urgent: floor.bends.then_some(ask.height / stale_height),
         faces: floor.sizes.len() as i64,
-        held,
     }
 }

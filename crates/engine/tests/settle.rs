@@ -4,7 +4,7 @@
 
 mod common;
 
-use eternal_return_engine::settle::{Action, Held, Record, Tick, Tunables, decide, py_dist};
+use eternal_return_engine::settle::{Action, Record, Tick, Tunables, decide, py_dist};
 use serde_json::Value;
 
 fn tunables() -> Tunables {
@@ -72,7 +72,6 @@ fn record(window: f64, shown: f64, coarse: bool, cover: bool) -> Record {
         holds: None,
         urgent: None,
         faces: 10,
-        held: None,
     }
 }
 
@@ -199,7 +198,6 @@ fn recorded(v: &Value) -> Record {
         holds: maybe(&v[9], float),
         urgent: maybe(&v[10], float),
         faces: int(&v[11]),
-        held: None,
     }
 }
 
@@ -319,54 +317,4 @@ fn ticks_recorded_in_flight_decide_as_the_add_on_did() {
         assert_eq!(decided.covered, case["covered"].as_bool().unwrap(), "case {number}: covered");
     }
     assert!(asks > 100, "the recorded ticks ask for builds");
-}
-
-#[test]
-fn a_level_built_to_hold_is_asked_again_only_once_the_dive_has_outrun_it_or_left_its_course() {
-    // Level 0's cells far bigger than the sight, which comes in with the drone (100 of its heights); its build made
-    // with the drone 1 high, reaching the sight and half as much again. As a build is cut today (for the drone where it
-    // is: due again under SPLIT_FOLLOW of the half height its bars were cut for, and once it reaches OVERBUILT times
-    // past what's wanted) it's asked again a quarter as high. Made to hold (BuildAsk::held(): its camera down the
-    // drone's course, here straight down, 64 times nearer the surface) it's kept as many times further past its
-    // window and is due by height only where the part under the drone is cut for one twice as high: not till the
-    // drone is 256 times lower
-    let dived = |height: f64, aside: f64| Tick {
-        height,
-        foot: [aside, 0.0, 0.0],
-        foot_soon: [aside, 0.0, 0.0],
-        camera_soon: [aside, 0.0, height],
-        sight: 100.0 * height,
-        sight_ahead: 100.0 * height,
-        tile0: 1e6,
-        outline_within: vec![1e9; 2],
-        ..tick(0, 1, 1)
-    };
-    // (its outlines cut for the camera it was built for, as a coarse level's are: the drone always within their reach)
-    let built = |times: f64| Record {
-        split_height: Some(0.5),
-        camera: Some([0.0, 0.0, 1.0 / times]),
-        held: (times > 1.0).then_some(Held {
-            from: [0.0, 0.0, 1.0],
-            camera: [0.0, 0.0, 1.0 / times],
-            times,
-            share: 0.5,
-        }),
-        ..record(150.0, 1.0, true, false)
-    };
-    let asked = |height: f64, aside: f64, times: f64| {
-        let decided = decide(&dived(height, aside), &tunables(), vec![(0, true, built(times))], vec![], &[]);
-        decided.actions.iter().any(|action| matches!(action, Action::Ask { d: 0, .. }))
-    };
-    assert!(!asked(0.3, 0.0, 1.0) && asked(0.24, 0.0, 1.0), "as it's cut today: again a quarter as high");
-    for lower in [8.0, 64.0, 250.0] {
-        assert!(asked(1.0 / lower, 0.0, 1.0), "as it's cut today, the drone {lower} times lower");
-        assert!(!asked(1.0 / lower, 0.0, 64.0), "held, the drone {lower} times lower");
-    }
-    assert!(asked(1.0 / 260.0, 0.0, 64.0), "held, the drone 260 times lower");
-    // Off its course, the drone 8 times lower over a point as far from where the build's camera is as it was high
-    // when the build was made: the part under it is cut for a drone 4 times higher, and it's asked again. No sooner
-    // than a build not held would be (a drone 3 times lower), and not for a point within twice its height
-    assert!(asked(1.0 / 8.0, 1.0, 64.0), "held, the drone 8 times lower and far off its course");
-    assert!(!asked(1.0 / 3.0, 1.0, 64.0), "held, the drone 3 times lower and far off its course");
-    assert!(!asked(1.0 / 8.0, 0.2, 64.0), "held, the drone 8 times lower and near its course");
 }

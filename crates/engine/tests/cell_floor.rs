@@ -122,7 +122,6 @@ fn a_start_is_the_hosts_and_a_finished_build_is_taken_in() {
         holds: None,
         urgent: None,
         faces: 4,
-        held: None,
     };
     let done = vec![Finished::Built { d: 2, world: text.into(), built, ran: Some(0.004) }, Finished::Failed { d: 9 }];
     floor.tick(&mut motion, &map, [0.5, 0.5, -0.25], settings, &tunables, 0.05, 0.05, true, true, done).unwrap();
