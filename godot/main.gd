@@ -40,6 +40,11 @@ const THUMBNAIL_AFTER := 2.0
 ## The headset's thumbnails' size (drawn offscreen: xr.gd's picture())
 const THUMBNAIL_SIZE := Vector2i(640, 360)
 var taking := false
+## A test's --frames-whole: the frames' pieces outside the view drawn too (frames_look())
+var frames_whole := false
+## A test's (tests/frames_view.gd --eyes=): the frames given two eyes this far apart (the camera's near distances) with
+## lenses off their middles, as a headset gives them, in place of the camera's one. The picture is still the camera's.
+var frames_pair := 0.0
 ## The headset (xr.gd), when OpenXR started (the Quest)
 var xr: Node
 ## A new map held till its first picture is whole (a map with first_surface_in(), the surface maps): hidden over black,
@@ -200,8 +205,37 @@ func _physics_process(_delta: float) -> void:
 		frame_stepped = Time.get_ticks_usec()
 
 
+## The map's frames told where the picture is drawn from, last in the frame's processing (after the flight, the map's
+## tick and the headset's placing of its origin): the pieces outside the view aren't sent to be drawn (the map's
+## frames_look(): frames/view.rs). Both eyes' in the headset. No eyes while another camera draws the same world (the
+## headset's thumbnail), or with a test's --frames-whole: everything is drawn, as it was before 22 December 2026.
+func frames_look() -> void:
+	if map == null or not map.has_method("frames_look"):
+		return
+	var eyes: Array[Transform3D] = []
+	var lenses: Array[Projection] = []
+	var slack := 0.0
+	if not frames_whole and not (taking and xr != null):
+		if xr != null:
+			slack = xr.eyes(eyes, lenses)
+		else:
+			var eye := get_viewport().get_camera_3d()
+			if eye != null and frames_pair > 0.0:
+				# (a headset's lenses: wider outward than inward, and down than up)
+				for side in [-1.0, 1.0]:
+					var inward: float = eye.near * tan(deg_to_rad(40.0))
+					var outward: float = eye.near * tan(deg_to_rad(54.0))
+					eyes.append(eye.global_transform * Transform3D(Basis.IDENTITY, Vector3(0.5 * side * frames_pair * eye.near, 0.0, 0.0)))
+					lenses.append(Projection.create_frustum(-outward if side < 0.0 else -inward, inward if side < 0.0 else outward, -eye.near * tan(deg_to_rad(53.0)), eye.near * tan(deg_to_rad(44.0)), eye.near, eye.far))
+			elif eye != null:
+				eyes.append(eye.global_transform)
+				lenses.append(eye.get_camera_projection())
+	map.frames_look(eyes, lenses, slack)
+
+
 ## The end of a frame's scripts (the last FrameMark's work)
 func frame_end() -> void:
+	frames_look()
 	frame_ended = Time.get_ticks_usec()
 	frame_scripts = (frame_ended - frame_began) / 1000.0
 	frame_tick = map.tick_cost() if frame_scripts > SCRIPTS_LONG and map != null and map.has_method("tick_cost") else {}
@@ -210,6 +244,7 @@ func frame_end() -> void:
 func _ready() -> void:
 	# After the camera's flight and the map's tick, every frame (_process)
 	process_priority = 10
+	frames_whole = "--frames-whole" in Args.user()
 	for mark in [[-2000, frame_begin], [2000, frame_end]]:
 		var node := FrameMark.new()
 		node.process_priority = mark[0]

@@ -242,7 +242,7 @@ Next:
     at loop 8, against the same moment with the push held at 2.5%), and a fresh surface hides them again in a
     frame. With the push held at 2.5% that frame changes 0.4 to 0.6% where it changed 2.1 and 4.1%, and the settled
     pictures are the same (0.3 to 0.5% apart).
-    Mended, without the candidate (22 December; to fly on the Mac and the headset, below): each
+    Mended, without the candidate (22 December; flown on the Mac and the headset, below): each
     polygon of a surface is pushed by what its own corners' floats may be off by, two float steps at its farthest
     corner from the surface's base and at the base's own distance from the camera, and by no more than the reach's
     share as before (each rounded up a twelfth at most, so a dive's frames don't each give the materials new ones;
@@ -266,11 +266,14 @@ Next:
       frames in 10 dives; mended 0 in 15. The smooth Darb torus and the Penrose plane show no such frame even with
       no push (3 dives and 1), and the smooth monkey's floor thins that slow whatever the push: the cloud proves
       the knot alone.
-    - Not done: the Mac's fast dives (the battery's fast and faster tests: the knot, the smooth monkey, the smooth
-      Darb torus, the Penrose plane) and the slow dive's jumps there. The headset draws both shaders: `xr_stereo`
-      (the two drawings' `vertex()` alike, the push in depth alone at each eye), the floor between the bars with
-      no specks of the depth pass's flat color (the two passes' depths the same to the bit), its battery's fast
-      dives, and the GPU's time in a dive as before (one `exp2` more a corner).
+    - Flown, 22 December (b72593d against main of that day). The Mac: the smooth Darb torus's fast and faster dives,
+      frames under a fifth of the pattern: none of 17,068, main 9 of 8,707 (all in one dive). The headset: `xr_stereo`
+      passes (6.3 px between the eyes); its fast dives on four maps, none of 2,347 frames under a fifth; hovering at
+      one place on the triangles monkey and the knot, as many lone odd pixels as main (916 and 945 for 931 and 914;
+      2,397 and 2,377 for 2,382 and 2,437), so no specks of the depth pass's flat color; the GPU's time in slow
+      dives, 3 a side, 14.24 ms for 14.13 on the triangles monkey and 10.98 for 11.05 on the knot, within the
+      runs' own spread. In a slow dive itself only one picture a side was looked at for specks (the knot, at
+      different depths): no flat patches.
     - The near surface isn't a cause of its own. The frames its swap came in changed 0.3 to 5.3% of the picture,
       but with the near surface not drawn at all (scratch) the hold's first change is as large (0.3 to 6.4%, six
       holds against ten): builds landing in the same frame. Alone its swap is 0.4% at most. (A hold in the cloud
@@ -732,6 +735,48 @@ working memory and the n 16 recuts measured on the Mac as above, the supplier's 
 timed as above, the late replay cuts measured again from a cool Mac; the headset's soak of c575d49 as above (SOAK FAIL
 by 2 frames, both the renderer's; the rung cuts' seconds over 20 ms 7).
 
+### [~] A dive's memory grows with its depth
+
+The process holds 0.27 MB more for every loop of depth on the smooth Darb torus in the headset (its logs of 21
+December) and 0.5 to 1.2 MB a loop without a screen on a Linux machine (1.7 GB 2,300 loops down the Penrose plane),
+and gives none of it back on a climb. Godot's own memory, its nodes and its objects stay flat. Two stores never let
+go of a level above the drone (found with heaptrack, the game stopped deep in a dive, and counts of both):
+- The far-off frames' builds (`Giants.exact`): each giant level pointed at the build that last made it, and a build
+  kept the faces of every level it made for as long as one of them was its last. 2,348 loops down the Penrose
+  plane: 708 builds for 1,679 levels, 37 million numbers, 0.3% of them a level's that still stood by its build,
+  some 300 MB. Now each level keeps what its build made of it and no other's (`GiantLevel`). Nothing drawn changes:
+  three 30 s dives at 32 heights a second with the old store kept beside the new, every value read compared
+  (the Penrose plane, the Penrose monkey, the smooth Darb torus: 294,000 looks and 2,977 levels' faces written, 37.6
+  million numbers, none differing), the numbers held at the dives' ends 51,000 to 142,000 against 2.0 to 11.5
+  million. The process's memory at equal depth, old and new by turns (three cores, the headset's ceilings): the
+  Penrose plane 1,200 loops down 660 and 629 MB against 771 and 737, the Penrose monkey 360 down 605 and 612
+  against 684 and 665, the smooth Darb torus 390 down 1,022 and 1,006 against 1,027 and 1,024; with the surface
+  builds' fix, which dives deeper: the plane 2,166 down 1,255 against 1,574, the monkey 881 down 1,106 against
+  1,338, the Darb torus 956 down 1,127 against 1,254. Frames a second the same either way in each pair (builds
+  without link-time optimisation: 67.8 to 71.8 against 67.7 to 72.0; with the surface builds' fix 56.2 to 69.2
+  against 57.3 to 70.2). On the Mac (c32564b with and without it, four 30 s dives each on five maps, by turns): the
+  most memory 2% less on the smooth Darb torus, 9% on the Penrose plane, 11% on the smooth knot, 14% on the Penrose
+  monkey, 18% on the smooth triangles monkey; frames a second and depth the same. Not yet flown in the headset.
+- The kept levels (`Levels.levels`, shared by the floor and the frames): every level from 0 down stays with all the
+  tiles it was cut with, `let_go()` dropping only those finer than the finest drawn. The same dive: 3,392 levels,
+  7.3 million tiles, some 800 MB, 2.2% of them in the 48 levels nearest the drone. A level far above is still
+  needed, as the one the next is cut from, but only for the few of its tiles over the drone. Designed, not built
+  (it waits for the slow dive's jumps to be clear of `levels.rs`): a level more than some 96 coarser than the
+  finest drawn is replaced by a copy trimmed to the tiles over the drone (`Kept::keep_near()`, a few of its own
+  tiles out), one level for each the dive gains. Its cost is the climb, which cuts nothing today and would cut each
+  level again as it comes back near (from the few levels above it that a trimmed level's width takes). To measure
+  first, before and after, on dives and climbs back (`xr_yoyo`) and one long climb from a fast dive's end: how far
+  above the finest anything asks for a level wider than a few of its tiles (sets the 96); on the climb, the
+  frame's longest times and those over 20 ms under `--build-slow=4`, the tick's time in `kept_levels()`, the
+  builds' cut times and how many levels each walks, the finest floor and frames levels' lateness in a climb's
+  first 4 s; frames a second at equal depth down and up; one trim's time 200, 1,000 and 2,000 loops down (in the
+  tick, or on the cutting thread); memory at equal depth and after a climb to the top; and no walk reaching
+  level 0 after the first second.
+Origin: found 22 December, by the deep dives flown for the surface builds' fix and the headset's logs of 21
+December.
+Last checked: 2026-12-22, 58b660e: the counts and the memory above, without a screen on a Linux machine; the Mac's on
+c32564b.
+
 ### [ ] 72 frames a second in the headset on every map
 
 A 15-minute soak after a battery is a hot headset's (18 December: `darb_torus_smooth_frames`, 50 degrees, its
@@ -856,6 +901,40 @@ present. Its frames a second 71.5 on average, 5 of 1,150 s under 65. The battery
 heights a second): 72 on the Darb maps, 69 to 72 on the knot, the smooth monkey and the strapwork torus; under 65 for
 most of the dive on the Penrose plane (53.8 to 53.9), `ico_triangles` (61.9 to 63.7), the triangles monkey (63.6 to
 64.2) and the Penrose monkey (65.2 to 65.6, 8 and 10 of 27 s).
+
+### [~] What's outside the view not drawn: the frames done, to measure in the headset; the floor designed
+
+Godot drops what's outside the view an object at a time, and the frames' chunks and the floor's levels all surround
+the drone: on the smooth monkey (the user's flight of 16 December, replayed held in the cloud) 47 to 77% of the
+frames' triangles drawn and 68 to 70% of the floor's are wholly outside a view as wide as both of the headset's eyes.
+In the headset (22 December, a test script that left them out of a held view, `/mnt/project-files/hidden-count/`):
+the 36 s moment 51.0 frames a second as flown, 57.4 with the frames outside left out, 60.0 with the floor's, 69.3
+with both; the 73 s moment 54.9, 57.5, 71.2, 72.0 (a copy of the floor drawn whole, the control: 50.9 and 55.0).
+- The frames, built (`frames/view.rs`): each chunk sends Godot only the pieces in the view, with a margin (4 degrees,
+  more as the view turns, and what the choosing allows itself before it's made again); the host says where the eyes
+  are last in each frame (`main.gd` `frames_look()`, both eyes' in the headset: `xr.gd` `eyes()`), and
+  `--frames-whole` draws everything as before. The picture is the same: `tests/frames_view.gd`, 439 views of a still
+  drone each drawn both ways, 0 pixels differing, at the 36, 73 and 182 s moments and at three maps' starts; flown
+  dives checked a piece at a time every frame (`--flight=`), nothing in a view not drawn. Facing the way the drone
+  flew, 252,000 of the 36 s moment's 1.98 million triangles aren't drawn, 83,000 of the 73 s moment's 1.70, 124,000
+  of the 182 s moment's 1.12 (about half of what an exact choice would leave out: the margins and the pieces' balls
+  cost the rest; to tune against the headset's numbers). The choosing: 0.26 to 0.31 ms a frame in the cloud with the
+  view turned every frame, 0.27 to 0.36 in flown dives with the camera looking about (a sudden turn about once a
+  second), where 30 to 38 chunks a frame are sent to Godot against the 25 the dive's own writes send. **To do:** the headset (its two eyes' view comes from OpenXR and nothing in the cloud runs it: first
+  that `frames_view_stats()` shows pieces left out there, then the 36 and 73 s moments with and without
+  `--frames-whole`: frames a second, GPU time, and the scripts' time, where the chunks sent again show); the Mac's
+  run of the two tests and a flight each way.
+- The floor, designed (the Claude Doc "Floor outside the view: how to cut built levels into sectors"): a built
+  level's polygons sorted by the builder into up to 54 sectors by their direction from the point built round, each
+  its own surface and object, shown or hidden by the game with the frames' view. On the 73 s moment's real floor
+  that leaves out 56% of its 1.36 million triangles (70% a triangle at a time) for about 180 draw calls where
+  there are 64; left to Godot's boxes the same sectors leave out 29%. Not built: the floor's builders are being
+  changed by "Pops where builds land late" and the smooth Darb torus's builds; after them.
+
+Origin: found by the count of 22 December (the pieces hidden by the body turned out few: 0 to 9%; those outside the
+view many).
+Last checked: 2026-12-22, this pull request on 0ce96a1: the two tests in the cloud as above (software drawing: no
+frame rates); nothing of it run on the Mac or in the headset yet.
 
 ### [~] The frames behind a fast dive in the headset
 
