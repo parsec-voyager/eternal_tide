@@ -133,10 +133,20 @@ Next:
     far thin bars lie a little differently. With every build given no outlines, or all of them (scratch), the swaps
     still change up to 2.5 to 4.3% of the pixels where they were 3.4 to 7.3%: the outlines are a part of it. The map's
     own surface drawn too far back to hide anything (scratch): the swaps as big, so it isn't far bars hidden by it.
-  - Next: every plain build measuring the pieces that sag away too (tried for the builds made to last, below: the
-    parts by the foot within 0.17% of their distance where they were 4 to 92% off), then what a level's outlines
-    coming in one build cost; each held against `hold_swaps.gd`'s swaps and the floor's triangles. A fix makes two
-    builds of a level draw the same picture at any distance; a fade over the swap only if nothing else does.
+  - Two trials on that, neither a gain (scratch switches, the same four moments, a moment's swaps summed: 6 to 17%
+    of the pixels as it is, the spread between two runs of one code about as wide). Every plain build measuring the
+    pieces that sag away too: 6 to 11%. A fresh build was never the fault: it's the older one, cut for a higher drone.
+    And the builds made to last (below) with every build's outlines the same: 9 to 20%, a swap's most 4.2 to 7.1%,
+    nearly all of it bars coming where the map's own surface showed (6.8, 4.0 and 3.8% of the picture in three
+    swaps), across the near view. So a build made to last has the same fault another way: its pieces are fine under
+    where the drone was headed when it was asked, and the dive drifts off that point by many of its later heights.
+  - What's left to fix, then: a level's bars near the drone are in pieces sized for where the drone was when their
+    build was asked (higher, or elsewhere), too long for the surface's bend where it is now, and the map's own
+    surface, drawn `PLAIN_BEHIND` behind, hides what sags under it till a new build lands. Not shown yet with one
+    level alone and its outlines off, with the map's own surface and without: the first thing to do. Then a way for
+    a level's near pieces to follow the drone without the whole level made again (a cut near the foot over a build
+    was the same jump, 21 December, above), or for a sagging piece to stay seen. A fix makes two builds of a level
+    draw the same picture at any distance; a fade over the swap only if nothing else does.
   - Tried and dropped, 22 December: a level's builds made to last a dive (cut for a drone 64, then 1024 times lower,
     over where the foot will be, and kept that much longer; `claude/project-thread-gfkxdy`, 95a0dd6 and 667cbe8,
     reverted there). The first held only coarse builds, and a dive's first 20 loops are plain ones: the Mac's dives by
