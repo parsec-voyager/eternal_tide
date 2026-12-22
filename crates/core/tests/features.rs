@@ -798,6 +798,40 @@ fn a_measure_switched_in_flight_is_no_flight() {
 }
 
 #[test]
+fn a_measure_switched_in_flight_takes_max_distance_from_the_start_with_it() {
+    // The object's origin 5 up and to the side; auto scale's Split Axes on Y alone at the start: 5 away. Off, it's about
+    // 100: flown in to a tenth of that the drone is a tenth its size (held at the start's 5, it kept its size), and out
+    // again past where it was, no bigger than it started
+    let object = [100.0, 5.0, 0.0];
+    let at = |_: [f64; 3]| {
+        Some(Target { origin: object, nearest: None, surface_only: false, rotation: NO_TURN, selection: 1 })
+    };
+    let y = SplitAxes { axes: [false, true, false], rotation: NO_TURN };
+    let mut s = Settings { auto_scale: true, auto_scale_max_at_start: true, auto_scale_axes: Some(y), ..settings() };
+    let (mut f, mut p, mut d) = (Features::new(0.1, 1e4), Pose { position: [0.0; 3], ..pose() }, DroneState::default());
+    let from = |share: f64| object.map(|x| x * (1.0 - share));
+    f.frame(&mut p, &mut d, &controls(), &s, STEP, &mut { at });
+    s.auto_scale_axes = None;
+    f.frame(&mut p, &mut d, &controls(), &s, STEP, &mut { at });
+    assert!(near(p.scale, 1.0), "Split Axes switched off: {}", p.scale);
+    for (share, scale) in [(0.1, 0.1), (3.0, 1.0)] {
+        p.position = from(share);
+        f.frame(&mut p, &mut d, &controls(), &s, STEP, &mut { at });
+        assert!(near(p.scale, scale), "at {share} of the way out: {}", p.scale);
+    }
+    // Flown in to a tenth and switched there: it grows back to its starting size, not held at the size it was then
+    p.position = from(0.1);
+    f.frame(&mut p, &mut d, &controls(), &s, STEP, &mut { at });
+    s.auto_scale_axes = Some(y);
+    f.frame(&mut p, &mut d, &controls(), &s, STEP, &mut { at });
+    for (share, scale) in [(0.5, 0.5), (3.0, 1.0)] {
+        p.position = from(share);
+        f.frame(&mut p, &mut d, &controls(), &s, STEP, &mut { at });
+        assert!(near(p.scale, scale), "back along Y, at {share} of the way out: {}", p.scale);
+    }
+}
+
+#[test]
 fn tidal_locks_measure_switched_in_flight_turns_nothing() {
     // The same object, the way to its surface a quarter turn from the way to its origin: tidal lock's Mesh switched
     // on, the drone isn't turned by the angle between the two

@@ -632,6 +632,13 @@ impl Features {
         // scale starts over from the distance now, as the add-on skips that tick (the code review of 19 December 2026)
         let measured_by = (settings.auto_scale_mesh, settings.auto_scale_axes);
         if measured_by != self.measured_by {
+            // Max Distance From the Start's too, or the start's distance was held against another measure's (5 along Y
+            // at the start, then 100 away with Split Axes off: flown in to 11, the drone kept its size): what the new
+            // measure would have made it, the drone its starting size there, so it still grows no bigger than it started
+            // (the code review of 22 December 2026)
+            let (mesh, axes) = self.measured_by;
+            let old = length(split(sub(target.point(mesh), pose.position), axes));
+            self.start = self.start.filter(|_| old > 0.0).map(|start| distance * (start / old).max(1.0));
             self.measured_by = measured_by;
             (self.reference, self.remainder, self.carry) = (None, 1.0, 1.0);
         }
