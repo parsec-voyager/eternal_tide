@@ -256,3 +256,6 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   (`xr_clip`, `xr_panel`, `xr_stereo`) -> each FAILs on nothing, and the three are in `tools/regress.sh`'s quest list.
 - 12-22 the tools that read the headset's logs and pictures were never tried on a wrong one -> made-up logs and
   pictures in `python/tests/test_tools.py`.
+- 12-22 `fog_match.gd` counted a floor level's edge just past its surface's outline as showing through the fog (the
+  smooth Darb torus: 28 pixels in 8 views, all fogged right), and allowed 207 pixels a view for it -> held against the
+  surface's pixel beside it, a tenth allowed; a floor drawn without its fog still fails it.
