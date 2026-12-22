@@ -83,10 +83,6 @@ pub struct View {
     pub camera: Option<V3>,
     pub outline_within: f64,
     pub height: f64,
-    /// How many times lower than it would be the build is cut for, to hold as the drone dives on (1: as it is, the
-    /// add-on's; cell_floor's BuildAsk::held()): its pieces may be halved that much further ([`Job::halve_off`]),
-    /// those that sag away from the camera among them
-    pub held: f64,
 }
 
 /// The host's measures: how far a bar may stray from the surface (a share of its distance), and the layers' push. A
@@ -141,11 +137,6 @@ const PLACE_BATCH: usize = 1 << 16;
 const HALVINGS: usize = 16;
 const HALVED_MOST: usize = 4;
 const HALVED_LEAST: usize = 64;
-/// ... and for a build held for a lower drone (View::held) this many more: what's cut finer for it is the pieces within
-/// the drone's height of its foot, a number that doesn't grow with the build. A coarse level of cells many sights
-/// across is a few pieces to begin with, and under HALVED_MOST times those the piece under the foot was left whole, a
-/// drone's height and more off the surface (tests/held_builds.rs)
-const HELD_MORE: usize = 8192;
 
 fn bad<T>(message: impl Into<String>) -> Result<T, Stop> {
     Err(Stop::Bad(message.into()))
@@ -470,7 +461,6 @@ impl Job<'_> {
         check: &[bool],
         camera: V3,
         height: f64,
-        held: f64,
         m: &Measures,
     ) -> Result<(Vec<Piece>, bool, f64), Stop> {
         let given = pieces.len();
@@ -486,11 +476,7 @@ impl Job<'_> {
         if now.is_empty() {
             return Ok((done, halved, lift));
         }
-        // (a build held for a drone so many times lower: a piece under it is that many times smaller each way, two
-        // rounds a halving of both, and the pieces by the foot are HELD_MORE more at most)
-        let (rounds, more) =
-            if held > 1.0 { (HALVINGS + 2 * held.log2().ceil().min(64.0) as usize, HELD_MORE) } else { (HALVINGS, 0) };
-        for _ in 0..rounds {
+        for _ in 0..HALVINGS {
             let middles: Vec<[f64; 2]> = now
                 .iter()
                 .map(|piece| {
@@ -544,7 +530,7 @@ impl Job<'_> {
                 bad[i] = (up[i] > ahead || norm(off) > m.bar_flatness * distance) && n >= 3;
             }
             // At most HALVED_MOST times the pieces it was given (HALVED_LEAST at least), the worst halved first
-            let room_for = ((HALVED_MOST * given).max(HALVED_LEAST) + more).saturating_sub(done.len() + now.len());
+            let room_for = (HALVED_MOST * given).max(HALVED_LEAST).saturating_sub(done.len() + now.len());
             let mut worst: Vec<usize> = (0..now.len()).filter(|&i| bad[i]).collect();
             if worst.len() > room_for {
                 let share = |i: usize| if m.pushed() { up[i] / room[i] } else { strays[i] };
@@ -1179,13 +1165,7 @@ pub fn level_bars(
                 job.place(&mut pieces)?;
                 if let (Some((_frames, allowed, rise, _over)), Some(camera)) = (&measured, view.camera) {
                     // Measured: a piece where its tile curves up toward the camera (elsewhere they sag away), unless
-                    // the face's bound on its bend already holds it to half its room either way. A build held for a
-                    // lower drone (View::held) measures those that sag away too: a bar is cut along its length for
-                    // the camera's distance, not across, and a wide one's piece by the lower drone's foot was left
-                    // as far under the surface as that drone is over it, behind the map's own surface (the
-                    // triangles monkey's levels 0 and 1 built plain 8 to 10 worlds down, a slow dive's builds held
-                    // 1024 times: the parts by the foot 4 to 19% of their distance off as built and 84 to 92% 64
-                    // times lower, in three dives of three; measured, 0.17% at most all the way, 22 December 2026)
+                    // the face's bound on its bend already holds it to half its room either way
                     let check: Vec<bool> = pieces
                         .iter()
                         .map(|piece| {
@@ -1197,12 +1177,10 @@ pub fn level_bars(
                                 }
                             }
                             let size = (hi[0] - lo[0]) * (hi[0] - lo[0]) + (hi[1] - lo[1]) * (hi[1] - lo[1]);
-                            (view.boxed || view.held > 1.0 || rise[piece.j] > 0.0)
-                                && !(bend[piece.j] * size <= 0.5 * allowed[piece.j])
+                            (view.boxed || rise[piece.j] > 0.0) && !(bend[piece.j] * size <= 0.5 * allowed[piece.j])
                         })
                         .collect();
-                    let (kept, halved, piece_lift) =
-                        job.halve_off(pieces, &check, camera, view.height, view.held, m)?;
+                    let (kept, halved, piece_lift) = job.halve_off(pieces, &check, camera, view.height, m)?;
                     pieces = kept;
                     out.split |= halved;
                     if piece_lift > out.lift {
@@ -1288,7 +1266,6 @@ mod tests {
             camera: Some([0.5, 0.5, 5.0]),
             outline_within: 0.0,
             height: 2.5,
-            held: 1.0,
         };
         let measures = Measures {
             bar_flatness: 2e-3,

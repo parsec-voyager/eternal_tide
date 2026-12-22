@@ -78,7 +78,6 @@ fn built<'a>(
         camera: Some([center[0], center[1], 40.0]),
         outline_within: 0.0,
         height: 30.0,
-        held: 1.0,
     };
     let tables = Tables { kinds: &[0], rots: 1, orient: &ORIENT, middles: &[0.5, 0.5], radii: &[0.75] };
     let level = bars::Level { scale: 16.0, small: 1.0 / 64.0, unit: Some(1.0 / 1024.0) };

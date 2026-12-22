@@ -10,6 +10,9 @@ extends Node
 ## (settled.png: what the place looks like with its builds in) and HOLD DONE. --only=floor|frames as replay_shots.gd.
 ## Flown there from before (--replay-from under --replay-hold) the builds the flight left are swapped under the still
 ## view; started there (--replay-from the same) the place is built fresh, the picture to hold the others against.
+## --rank=<n>: only the floor's part drawn n-th (its material's render_priority: 0 the finest level, the HOLD RANKS
+## line lists them; the coarsest levels, the builds, come last), so one level's old build is seen against its new one
+## with nothing over it; --no-body with it: without the map's own surface, which hides what lies under it.
 
 const Args := preload("res://args.gd")
 
@@ -18,6 +21,10 @@ var folder := ""
 var settle := 4.0
 var over := 0.002
 var only := ""
+## --rank and --no-body (see the header), and the ranks met
+var rank := -1000
+var no_body := false
+var ranks := {}
 var busy := false
 var first: Image
 var last: Image
@@ -38,6 +45,14 @@ func only_layers(node: Node) -> void:
 			var material = child.material_override
 			var floor_part: bool = material is ShaderMaterial and material.get_shader_parameter("floor_color") != null
 			child.layers = 1 if floor_part == (only == "floor") else 0
+			# (--rank: one draw rank alone, the map's own surface left or, --no-body, hidden)
+			if floor_part and rank != -1000:
+				var body: bool = String(child.name).begins_with("Plain")
+				if body:
+					child.layers = 0 if no_body else 1
+				else:
+					ranks[material.render_priority] = true
+					child.layers = 1 if material.render_priority == rank else 0
 		only_layers(child)
 
 
@@ -52,6 +67,10 @@ func _ready() -> void:
 			over = float(argument.trim_prefix("--over="))
 		elif argument.begins_with("--only="):
 			only = argument.trim_prefix("--only=")
+		elif argument.begins_with("--rank="):
+			rank = int(argument.trim_prefix("--rank="))
+		elif argument == "--no-body":
+			no_body = true
 
 
 ## The levels drawn, as xr_loops.gd lists them: "d+N" a level d drawn from a node N worlds up
@@ -123,6 +142,10 @@ func _process(delta: float) -> void:
 			pending_levels = last_levels
 	else:
 		print("HOLD START at %.2f s: %s | %s" % [camera.replayed, now, String(main.map.stats())])
+		if rank != -1000:
+			var met := ranks.keys()
+			met.sort()
+			print("HOLD RANKS: ", met)
 		first = image
 		if folder != "":
 			image.save_png(folder.path_join("start.png"))

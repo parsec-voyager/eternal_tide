@@ -42,59 +42,6 @@ pub fn slowed<T>(work: impl FnOnce() -> T) -> T {
     out
 }
 
-/// How many times lower than the drone will be a cells map's level is built for (the engine's BuildAsk::held()), and
-/// how many times further past its window it's kept (the floor's tick, lib.rs): --build-held=<n> among the run's
-/// arguments (1: each cut for the drone as it is, as till 22 December 2026), read at the map's load like --build-slow.
-///
-/// A level's bars are in parts as fine as their distance from the camera asks, flat between their corners. Cut for
-/// the drone where it is, the part under it is as far off the surface as a bar may be (the map's bar_flatness of the
-/// height) and a bigger share of the height the lower the drone comes: 1 to 7% of it 64 times lower, on a surface
-/// round a corner of eight triangles (the engine's tests/held_builds.rs), past the map's own surface's PLAIN_BEHIND,
-/// where the bar is hidden by it or stands clear of it. So a level was due again every 3 times lower (and a coarse
-/// one once it reached 4 times past its window), all of it built again for the little by the foot that had changed.
-/// A dive at three heights a second is 3 times lower every third of a second, and a build's wait is reckoned at half
-/// a second at most: a level was due again the tick its build landed. The triangles monkey's slow dive, its builders
-/// 4 times slow, asks some 50 builds in its first five seconds, plain ones of 50,000 to 150,000 bars and a quarter
-/// to one and a half seconds each to begin with, then coarse ones; all four builders were at work four ticks in
-/// five, a build landed 2 to 9 loops after it was asked, and three levels in five were drawn from a build the drone
-/// had come more than 2 loops (4 times) past what it was cut for, the oldest 15 loops. Each one swapped for a newer
-/// was a jump (TODO.md, "Pops where builds land late").
-///
-/// Cut for a drone HELD times lower the parts under it are finer and the rest the same, and a level is due again
-/// some 3,000 times lower: that dive asks 28 builds, and one level in a hundred is drawn from a build that far past
-/// (in the cloud, no picture drawn). 64 times, the first try, and only for the coarse builds, left the plain ones as
-/// they were: the dive's first 20 loops, no better for it on the Mac. 64 times for both: one level in seven. What it
-/// costs: a build's parts are as for a drone on the surface, so high over a small map they're more (the monkey from
-/// 20 units up, four levels: 170,000 bars for 40,000; through the dive the same as before, 380,000 drawn on average
-/// and 700,000 at most); and a coarse level's build says whether one bar covers its box, the coarser levels let go
-/// when it does: kept longer, it says so later, and some more of the coarsest levels (a few bars each) stay drawn.
-const HELD: f64 = 1024.0;
-static HELD_BY: std::sync::OnceLock<f64> = std::sync::OnceLock::new();
-
-/// How many times the map's bar_flatness a held build's bars may stray from the surface: --build-fit=<k> among the
-/// run's arguments, a trial (1, as the map says, without it: a looser fit changes the look, which is the user's to
-/// judge from pictures). A build of today's is as flat as the map says when it's cut and 3 times that under the
-/// drone by the time it's due again; a held one is as flat as the map says all the way down, which is where its bars
-/// come from. At 3, in the cloud (the triangles monkey's slow dive, the builders 4 times slow, no picture drawn): the
-/// four levels from 20 units up 118,000 bars for 170,000 (today's builds 40,000), the bars drawn from builds through
-/// the dive 320,000 to 360,000 on average and 470,000 at most, where today's builds are 370,000 and 730,000, and no
-/// more builds late (0 to 1% of levels more than 2 loops past theirs).
-const FIT: f64 = 1.0;
-static FIT_BY: std::sync::OnceLock<f64> = std::sync::OnceLock::new();
-
-/// The run's --build-held=<n> and --build-fit=<k>, kept (the frame's thread reads the arguments: Godot's)
-pub fn held_from(args: &[String]) {
-    let asked = |name: &str| args.iter().find_map(|a| a.strip_prefix(name)?.parse().ok());
-    let least_one = |n: &f64| n.is_finite() && *n >= 1.0;
-    let _ = HELD_BY.set(asked("--build-held=").filter(least_one).unwrap_or(HELD));
-    let _ = FIT_BY.set(asked("--build-fit=").filter(least_one).unwrap_or(FIT));
-}
-
-/// How many times lower a level's build is cut for (HELD, or the run's --build-held)
-pub fn held() -> f64 {
-    HELD_BY.get().copied().unwrap_or(HELD)
-}
-
 /// A build asked for: its level, priority (lower first), what to build and the world it was asked in (its text, its
 /// levels: a loop or a recenter makes another while it waits), the camera then (map units) and on a substitution map
 /// the point below it (a deep level kept far wider than the build wants is trimmed round it)
@@ -207,17 +154,6 @@ fn run(map: &Map, kept: &Levels, clock: Instant, job: &Job) -> Result<(Floor, Bu
         radii: &map.radii,
     };
     let chart = map.chart();
-    // (a held build's bars let stray --build-fit times as far)
-    let fit = FIT_BY.get().copied().unwrap_or(FIT);
-    let loose;
-    let constants = if job.ask.held > 1.0 && fit > 1.0 {
-        let mut measures = map.constants.measures;
-        measures[0] *= fit;
-        loose = eternal_return_engine::cell_floor::BuildConstants { measures, ..map.constants.clone() };
-        &loose
-    } else {
-        &map.constants
-    };
     let at = BuildMap {
         mesh: &map.mesh,
         chart: &chart,
@@ -228,7 +164,7 @@ fn run(map: &Map, kept: &Levels, clock: Instant, job: &Job) -> Result<(Floor, Bu
         tables: &tables,
         outlined: &outlined,
         cores: cores.as_deref(),
-        constants,
+        constants: &map.constants,
     };
     map.asked(|| build(&at, &job.world, job.levels, map.k, &job.ask)).map_err(|e| format!("{e:?}"))
 }

@@ -174,7 +174,6 @@ fn replay(file: &str, least: usize, (corner_share, sum_share, capped_any_order):
             foot: point(&b["foot"]),
             camera: point(&b["camera"]),
             outline_within: float(&b["outline_within"]),
-            held: 1.0,
         };
         let reach_of_tiles = ask.reach * if ask.coarse { constants.box_corner } else { 1.0 };
         let store = Levels::default();

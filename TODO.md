@@ -117,93 +117,44 @@ Next:
     to 7 can't be drawn without them.
   - Not done yet for the branch: the pictures held still against the built floor (`tools/floor_truth.sh`), a dive's
     frame times by turns on a quiet Mac, `tools/floor_repeat.sh`'s 8 dives a map, the headset.
-- A level's builds made to last a dive (22 December, a second candidate on the branch
-  `claude/project-thread-gfkxdy`, over `claude/project-thread-eyakfl`; written in the cloud, which flies with no
-  picture: not flown on the Mac yet, not in main).
-  - Why the builds lag: a level's build is due again once the drone is 2.9 times lower than it was asked at (its
-    bars are cut for half that height, and it's due at `split_follow`, 0.7, of that), and a coarse one once it
-    reaches 4 times past its window (`overbuilt`), both reckoned by the height the drone will have when a build asked
-    now lands (half a second on at most). A dive at three heights a second is 2.9 times lower every 0.35 s: each
-    level is due again the tick its build lands. And each is the whole level again, where all a lower drone needs
-    finer is the bars within its old height or so of the foot.
-  - Measured in the cloud (the Linux game without a window, the Mac's map files, `--dive=3 --build-slow=4`, a line a
-    tick of how many loops each level drawn from a build is past the height it was cut for; no picture, so no jumps
-    counted, and the logging scratch, not in the repo). The dive asks some 50
-    builds in its first five seconds, not 25 a second: plain ones of levels 0 to 7 first (worlds 0 to 12 deep, 50,000
-    to 150,000 bars, 0.25 to 1.5 s each), coarse ones from world 12 on. All four builders are at work four ticks in
-    five, a build lands 2 to 9 loops after it's asked, and 61 to 74% of the levels drawn tick by tick are more than 2
-    loops past what they were cut for (the oldest 10 to 15 loops; three dives).
-  - The first candidate (95a0dd6: coarse builds only, cut for a drone 64 times lower and kept 64 times as far past
-    their window) left the plain builds as they were, and they are the dive's first 20 loops: 63% of levels more than
-    2 loops past in the cloud, as before. The Mac's dives by turns said the same (28 a side, the builders 4 times
-    slow): over 2% of the picture, old against candidate, the triangles monkey quiet 1 of 8 against 1 of 8 (the
-    worst 3.0% against 8.5%), busy 3 of 8 against 3 of 8, the smooth monkey busy 0 of 4 against 1 of 4 (7.7%), the
-    knot and the strapwork torus 0 of 4 both.
-  - The second: every build of a cells map, plain or coarse, cut for a drone 1024 times lower, over where the foot
-    will be (`BuildAsk::held()`, `workers.rs`'s `HELD`), and kept 1024 times as far past its window: due again some
-    3,000 times lower. `--build-held=<n>` sets it for a run, 1 the builds as they were. In the cloud's dive: 27 or
-    28 builds for 51, and 1 to 3% of levels more than 2 loops past (two dives; held 64 times, 12 to 17%; 4096, none).
-    The bars drawn from builds through the dive: 380,000 to 400,000 on average for 370,000 to 390,000, 690,000 at most
-    for 710,000 to 750,000; the builders' time the same in all (18 to 19 s of 40). At the dive's top, 20 units over
-    the whole monkey, a held build's parts are as for a drone on the surface: its four levels 170,000 bars for 40,000.
-  - Two things a held build needed. Its own limits raised (`bars.rs`: how many times, and into how many pieces, a
-    bar's parts are halved): as they were, a coarse level's bar under the foot was left whole. And a plain build
-    measures only the pieces that stand off the surface toward the camera, where those that sag away were let be: a
-    bar is cut for the camera's distance along its length, not across, so a wide bar's piece by the lower drone's
-    foot stayed as far under the surface as that drone is over it, behind the map's own surface. Levels 0 and 1 built
-    plain 8 to 10 worlds down, the 300 parts nearest the foot against the surface: 4 to 19% of their distance off as
-    built, 84 to 92% 64 times lower, in three dives of three; a held build measuring them too, every build of two
-    dives within 0.17% all the way down (and 800 parts sampled of each build whole, within what a bar may stray from
-    world 2 down). One build of today's read 1.8% the same way (level 0, world 10): today's plain builds have it too,
-    less. At world 0 the check itself reads 1 to 2% of parts far off in today's builds and the held alike (the
-    monkey's open edges, likely: not looked into).
-  - Held by tests: `held_builds.rs` (real builds on a smooth surface of triangles, eight round a corner: 14 coarse
-    builds in worlds 14 to 23 and 14 plain ones in worlds 4 to 12, the bar under a drone 1024 times lower within 0.14%
-    of its height held, 3% to five times the height as built today; it doesn't try the pieces that sag away, the
-    builds there the same without them measured) and `settle.rs` (when a level is asked again).
-  - To fly, by turns, the builders 4 times slow: `--build-held=1` against none, 8 or 10 dives a side of the triangles
-    monkey, then the smooth monkey, the knot and the strapwork torus for what it may cost them. To read: the dives
-    over 2%; XR LOOPS AGE (a build made to last reads from 10 loops under 0, due as before at a loop and a half to
-    two over); the floor's triangles and the frame times, at the dive's top and hovering as well as through it; the
-    pictures held still against the built floor (`tools/floor_truth.sh`), which the cloud can't draw at speed.
-  - What it costs high up and in a hover, and two ways out, tried in the cloud (the same dive, scratch code but for
-    the first's switch). A held build is cut as for a drone already on the surface, so the bars from 20 units over
-    the whole monkey are 170,000 for today's 40,000, and holding less long hardly helps (8 times 76,000, 64 times
-    131,000). A looser fit: a held build's bars let stray 3 times the map's `bar_flatness` (0.6% of their distance,
-    what a build of today's has come to under the drone when it's due again), `--build-fit=3`, off without it:
-    118,000 at the top, and through the dive 320,000 to 360,000 drawn on average and 470,000 at most where today's
-    builds are 370,000 and 730,000, 0 to 1% of levels more than 2 loops past their build (two dives). It changes the
-    look, so it's for the user to judge from pictures. Held only while the drone comes down (not in the repo): a
-    hover's bars as today's, but the levels built in the hover lag as a dive begins, 23% of levels more than 2 loops
-    past (9% with the looser fit too). Not tried: a held build cut down after some seconds of a hover (the same lag at
-    the next dive's start), or two builds a level, a hover's drawn and a held one ready (twice the builds and the
-    memory).
-  - Not done: a substitution map's builds (as they were: not measured); the tests against the add-on's recorded
-    builds, which run on the Mac (a build with no `held` takes the path it took); the first four builds' parts the
-    check reads far off (above); a held plain build's outlines, cut round the foot from the start (not looked at in a
-    picture).
-  - The Mac's verdict on the second, 22 December (the triangles monkey's slow dive, 8 a side by turns, the builders 4
-    times slow): it makes the builds last and doesn't cure the jumps. Dives over 2%: 0 of 8 the old way against 1 of 8
-    (2.6% at loop 19), where an earlier set's old way had 4 of 8, so too few to tell. The builds drawn 6.6 loops early
-    on average where today's are 0.4 late (each frame's oldest 2.8 early for 3.3 late); the floor's triangles 261,000
-    for 185,000 at loops 3 to 10 and 869,000 for 707,000 at loops 11 to 30. The jump came with no build late: level
-    5's build swapped for a newer one and level 6 handed from its build to patches in one frame, and at the picture's
-    far side, 6% of its pixels, the dark between the bars filled with a coarse bar's gold.
-  - So a jump is the swap itself, late or not, and it's shown without a dive's luck: `tests/hold_swaps.gd` follows a
-    recorded dive to a moment, holds the view still there and tells every frame the picture changes as the builds
-    asked on the way land (docs/testing.md). A cloud dive of the triangles monkey (software drawing, 512 by 288, the
-    floor alone, the builders 4 times slow), held at loops 8 to 11, four moments each way: one level's build swapped
-    for a newer one changes 0.2 to 7.3% of the pixels in a frame the old way (25 swaps; a moment's most 3.1 to 7.3%)
-    and 0.2 to 4.8% held (21 swaps; 3.1 to 4.8%). Held at loops 14 to 24 (15 moments held and 3 the old way) every level
-    is swapped with no frame over 0.2% either way. What changes is the far part of the view, toward the body's edge:
-    bars there come, go or change color, and the picture near the drone stays. Built fresh at the same moment the two
-    ways draw the same (0.2 to 1.1% of pixels apart, as much dark in each to 0.1 point, five moments at loops 8 to
-    18): a held build doesn't lose its far bars, and it swaps as visibly as today's, half as often, for more
-    triangles. Nothing here says it's worth its pieces.
-  - Not found: why two builds of a level, each within what a bar may stray, differ far off. To check first: far off, a
-    bar may stray 0.2% of its distance, and the map's own surface (drawn `PLAIN_BEHIND`, 2%, behind, scaled about the
-    eye) hides what lies more than 2% of the drone's height under it when seen along the surface; past 10 heights a
-    bar within its stray is hidden or shown by how its build happened to cut it. A guess, not measured.
+- A jump is the swap of one build of a level for a newer one, late or not: two builds of a level don't draw the same
+  picture (22 December).
+  - Shown without a dive's luck: `tests/hold_swaps.gd` follows a recorded dive to a moment, holds the view still there
+    and tells every frame the picture changes as the builds asked on the way land (docs/testing.md). A cloud dive of
+    the triangles monkey (software drawing, 512 by 288, the floor alone, the builders 4 times slow), held at loops 8
+    to 11, four moments: one level's build swapped for a newer one changes 0.2 to 7.3% of the pixels in a frame (25
+    swaps; a moment's most 3.1 to 7.3%). Held at loops 14 to 24 every level is swapped with no frame over 0.2%.
+  - What differs, one level's two builds drawn alone (`--rank`, with and without the map's own surface, `--no-body`;
+    level 3 at loop 10, a build of 8 worlds up against a new one, 6.1% of a 1280 by 720 picture). Near the drone, a
+    wide bar's piece of the older build lies under the map's own surface and is hidden by it, where the newer build's
+    shows: the older was cut for a higher drone, and a plain build measures only the pieces that stand off the surface
+    toward the camera, not those that sag away. The newer build has its outlines, for the whole level at once, far
+    bars too, and the older has none (a build is outlined once the drone is within the level's outline reach). And
+    far thin bars lie a little differently. With every build given no outlines, or all of them (scratch), the swaps
+    still change up to 2.5 to 4.3% of the pixels where they were 3.4 to 7.3%: the outlines are a part of it. The map's
+    own surface drawn too far back to hide anything (scratch): the swaps as big, so it isn't far bars hidden by it.
+  - Next: every plain build measuring the pieces that sag away too (tried for the builds made to last, below: the
+    parts by the foot within 0.17% of their distance where they were 4 to 92% off), then what a level's outlines
+    coming in one build cost; each held against `hold_swaps.gd`'s swaps and the floor's triangles. A fix makes two
+    builds of a level draw the same picture at any distance; a fade over the swap only if nothing else does.
+  - Tried and dropped, 22 December: a level's builds made to last a dive (cut for a drone 64, then 1024 times lower,
+    over where the foot will be, and kept that much longer; `claude/project-thread-gfkxdy`, 95a0dd6 and 667cbe8,
+    reverted there). The first held only coarse builds, and a dive's first 20 loops are plain ones: the Mac's dives by
+    turns, 28 a side, the same either way. The second held every build: 27 builds for 51 in a cloud dive, and on the
+    Mac the builds drawn 6.6 loops early on average where today's are 0.4 late, but 1 dive of 8 over 2% against 0 of
+    8 (2.6% at loop 19, no build late: level 5's build swapped and level 6 handed from its build to patches in one
+    frame), and the floor's triangles 261,000 for 185,000 at loops 3 to 10 and 869,000 for 707,000 at loops 11 to 30.
+    Held still its swaps change as much of the picture as today's (0.2 to 4.8%, 21 swaps), half as often; built
+    fresh at one moment the two ways draw the same (0.2 to 1.1% of pixels apart). A looser fit for it
+    (`--build-fit=3`, 11c17dc) went with it, not flown.
+  - Why the builds lag all the same (cloud dives, 22 December): a level's build is due again once the drone is 2.9
+    times lower than it was asked at, reckoned half a second ahead; a dive at three heights a second is that every
+    0.35 s, so each level is due again the tick its build lands. The dive asks some 50 builds in its first five
+    seconds, plain ones of levels 0 to 7 first (50,000 to 150,000 bars, 0.25 to 1.5 s each), all four builders at
+    work four ticks in five.
+- A level's first arrival, the other kind of jump (the Mac's dives of 22 December, busy: 2.1 to 3.1% at loops 6 to 9,
+  levels 4 to 7 each drawn for the first time with every builder busy). Not a swap: nothing of the level was drawn
+  before. Not worked on yet; its measure is `hold_swaps.gd`'s lines whose levels list gains a level.
 - A patch on a face that touches the drone's only at a corner is taken for the surface unmeasured where the corner is
   irregular and the surface has an open edge (its frame there has no third order, so its bound is 0). Today another
   face nearly always refuses the level: 2 of 861 levels drawn as patches were off the surface on such a face
