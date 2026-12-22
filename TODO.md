@@ -674,9 +674,15 @@ Left:
   before and 0.00 after (3 dives each; under `--build-slow=4`, 4.0 and 4.5 s before, 0.8 and 0.8 after), the
   Penrose monkey 1.8 and 0.1, the knot 1.0 and 0.0; the Darb torus's frames and the Penrose plane 0.0 to 0.1
   either way, the smooth Darb torus's slow dive 0.00 either way; the process's memory the same (within 40 MB of 1
-  GB, run to run). Not yet flown on the Mac or in the headset. Left: the start (the wanted levels before the early
-  ones; a second builder through it took it from 1.2 to 2.0 s to 1.0 to 1.15); the plain surface's builds at
-  depth, which pace the dive; a frames build places 22 corners for each it keeps (6,000 for 265); and the count
+  GB, run to run). Not yet flown on the Mac or in the headset. Left: the start, tried two ways there. The levels
+  with nothing built before any built again (the second level was built again, 0.32 s, before the third and fourth
+  were built at all): no gain, 1.1 s behind in a 6 s dive either way (7 dives each), not in. A second frames
+  builder (`--builders=2`): the smooth Darb torus's 6 s dive 0.6 to 1.2 s behind, 1.0 on average, against 0.9 to
+  2.0 and 1.5 (10 dives each), the Penrose monkey 0.2 to 0.3 against 0.2 to 0.4, the knot, the Darb torus's frames
+  and the Penrose plane the same, the 30 s dives as deep and nothing behind after the start either way; but the
+  smooth Darb torus's longest frame after the first 4 s was 30 to 50 ms against 22 to 24 (three cores, nothing
+  drawn), one second of 78 at 64 frames: the headset's frame times to say, by the switch, before `BUILDERS` is 2.
+  Also left: the plain surface's builds at depth, which pace the dive; a frames build places 22 corners for each it keeps (6,000 for 265); and the count
   itself, which takes a level built anywhere as standing (the finest built but out of the drone's reach 11.7 to
   12.8 s of 26.4 in that dive, by a first measure checked once).
 - The add-on's the same way (its early levels the soonest between: add-on 939f1b3); its dive on the Darb torus with
