@@ -283,7 +283,41 @@ struct Base {
 /// How many answers a deep search's base keeps (Base::answers)
 const ANSWERS_KEPT: usize = 4;
 
-type Expansions = Vec<(Option<Vec<u8>>, (Vec<f64>, V3))>;
+type Expansions = Vec<(Option<Vec<u8>>, Expansion)>;
+
+/// A patch's expansion in steps about a deep search's base: the point d steps from the base is, in steps from the
+/// base's point, c + sum e[a][b] (d - about)^a (d - about)^b
+#[derive(Debug, Clone)]
+struct Expansion {
+    e: Vec<f64>,
+    c: V3,
+    /// Where it's taken about, in steps from the base: the base itself, or for a patch far off it the patch's middle
+    /// (Smooth::steps_expansion())
+    about: [f64; 2],
+}
+
+impl Expansion {
+    /// Its derivatives (a times by u, b by v) d steps from the base, the point itself (0, 0) without c
+    fn derivative(&self, order: usize, d: [f64; 2], a: usize, b: usize) -> Result<V3, Stop> {
+        let d = [d[0] - self.about[0], d[1] - self.about[1]];
+        patch::evaluate(&self.e, order, d, a, b).map_err(|error| Stop::Bad(error.0))
+    }
+
+    /// The point d steps from the base, from the base's
+    fn point(&self, order: usize, d: [f64; 2]) -> Result<V3, Stop> {
+        let x = self.derivative(order, d, 0, 0)?;
+        Ok([self.c[0] + x[0], self.c[1] + x[1], self.c[2] + x[2]])
+    }
+
+    /// Where it comes nearest a target (from the base's point), by Newton's steps from d
+    fn nearest(&self, order: usize, r: V3, d: [f64; 2]) -> Result<[f64; 2], Stop> {
+        let (about, c) = (self.about, self.c);
+        let d = [d[0] - about[0], d[1] - about[1]];
+        let found = patch::newton(&self.e, order, [r[0] - c[0], r[1] - c[1], r[2] - c[2]], d)
+            .map_err(|error| Stop::Bad(error.0))?;
+        Ok(if about == [0.0, 0.0] { found } else { [found[0] + about[0], found[1] + about[1]] })
+    }
+}
 
 /// How many deep searches' bases are kept (Trees::searches) before they're all let go
 const SEARCHES_KEPT: usize = 256;

@@ -10,7 +10,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use eternal_return_core::physics::{Commands, DroneParams, DroneState, Quat, Vec3, step};
+use eternal_return_core::physics::{Commands, DroneParams, DroneState, Quat, Vec3, rotation_matrix, step};
 use eternal_return_core::rates::{FlightMode, RotationAxes, StickAxes, StickSettings, Sticks, sticks_to_commands};
 use serde_json::Value;
 
@@ -82,6 +82,7 @@ fn parse_commands(v: &Value) -> Commands {
         pitch_rate: num(&v["pitch_rate"]),
         roll_rate: num(&v["roll_rate"]),
         yaw_rate: num(&v["yaw_rate"]),
+        ..Commands::default()
     }
 }
 
@@ -239,6 +240,43 @@ fn physics_vectors() {
     row!(out, "(/tol = worst error as a fraction of its tolerance; 1.0 would be the limit)");
     print!("{out}");
     assert!(failures.is_empty(), "physics vectors out of tolerance:\n{}", failures.join("\n"));
+}
+
+/// The recorded flights flown again by a pointed thrust: a drone that never turns, its thrust pointed at each step
+/// where the recorded drone's up was, takes the recorded path. Held turned some way of its own, so where the thrust
+/// points is told in its axes, not the frame's.
+#[test]
+fn recorded_paths_by_a_pointed_thrust() {
+    let mut paths: Vec<PathBuf> = fs::read_dir(vectors_dir().join("physics"))
+        .expect("vectors/physics exists")
+        .map(|entry| entry.expect("readable entry").path())
+        .collect();
+    paths.sort();
+    assert!(!paths.is_empty(), "no physics vectors found");
+    let held: Quat = [0.5, -0.5, 0.1, 0.7];
+    let own = rotation_matrix(held);
+    for path in &paths {
+        let data = load(path);
+        // (leveling and the angle limit turn a drone, which this one never does)
+        let params = DroneParams { auto_level_strength: 0.0, angle_limit: None, ..parse_params(&data["params"]) };
+        let mut recorded = parse_state(&data["initial"]);
+        let mut ours = DroneState { orientation: held, ..recorded };
+        let mut worst = Worst::default();
+        for (i, entry) in data["steps"].as_array().expect("steps array").iter().enumerate() {
+            let up = rotation_matrix(recorded.orientation).map(|row| row[2]);
+            let pointed = std::array::from_fn(|k| (0..3).map(|j| own[j][k] * up[j]).sum());
+            let commands = Commands {
+                thrust: num(&entry["commands"]["thrust"]),
+                thrust_direction: Some(pointed),
+                ..Commands::default()
+            };
+            ours = step(&ours, &commands, &params, num(&data["dt"]));
+            recorded = parse_state(entry);
+            worst.compare(i, &DroneState { orientation: recorded.orientation, ..ours }, &recorded);
+        }
+        assert!(worst.passed(), "{path:?}: {:.3}x tolerance at step {}", worst.ratio, worst.ratio_step);
+        assert!(quat_angle(ours.orientation, held) < 1e-12, "{path:?}: turned to {:?}", ours.orientation);
+    }
 }
 
 fn parse_stick_settings(v: &Value) -> StickSettings {

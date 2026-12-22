@@ -871,14 +871,13 @@ Tests and comments:
   one: the four scene maps' models and files name the same meshes, as the exporter writes them (18 December).
   Left as it is.
 
-### [ ] The point below a camera far to the side of a many-faced vertex
+### [ ] The point below by a corner of three faces past 230 halvings
 
-The point below a camera far to the side of a vertex of many faces, still inside its first cell, deep down: from
-2^150 cells a cell by face 594's vertex of the smooth Darb torus is 1e13 units, and a camera 1e9 units to the side
-of the vertex gets the vertex for its foot (the search's rungs from a vertex start a cell out; none inside one).
-Tested on 10 December: right to 1e6 units to the side at every depth to 2^300, and right at any depth to 2^100.
-Not reached by flying: a dive would have to be aimed at the vertex to one part in 2^129, or fly 3e8 heights
-sideways from it. Rungs inside a cell (3^-k) would mend it.
+By a corner of three faces a cell is far under a unit, and the foot a great many cells off it. Past 2.5e38 cells
+the eighth power of that is past a float's range (`patch.rs`'s `evaluate()`), the likely cause (worked out, not
+tried): the search ends short. The smooth Darb torus's face 26, random points a tenth of a unit to 1,000 from its corner: none of 500 wrong at 220
+halvings, 114 of 300 at 250, 224 of 300 at 300 (22 December 2026; before that day 85 of 150 at 220). A dive at 3
+heights a second gets there in 53 s, if it's held on the corner all the way.
 
 ### [ ] The drone drifts after a reset mid-flight with the add-on's "Fly by the Core"
 
@@ -989,9 +988,11 @@ described EarthQuest's (World Lens's) scheme, 28 November:
   is held, the direction switches to the second.
 - The thumbsticks keep their gimbal roles. Not said: how much each index trigger adds (the curve): try EarthQuest's
   own and ask when building it.
-- In the core: the physics thrusts along the drone's local +Z, so this needs an optional thrust direction in the
-  simulation frame (local +Z by default, so today's test vectors stay valid); the host turns the controller's
-  direction into that frame.
+- The flight's half is done (22 December): a thrust can be pointed (`Commands.thrust_direction`; a host gives it as
+  `thrust_x`, `thrust_y`, `thrust_z` beside `thrust`, in the drone camera's axes), and flights that don't point it are
+  the same to the bit, through the Python binding too. In the drone's own axes, not the simulation frame's as first
+  written here: the hand rides on the drone, so the way it points turns with the drone between two frames too.
+- Left: the controllers' half (`xr.gd`), then a flight in the headset.
 
 ## 4. The look
 
@@ -1104,6 +1105,24 @@ Decided (the user, 22 December):
 - A single tree climbs without end, each tree a twig of a bigger one; a forest has an edge.
 - The climb is the same every time, by a seed saved in the map.
 - The Sierpinski and the gem galaxy open up exactly as now while they move over.
+
+One system with the solid fractals (the Mandelbulb and the Menger sponge, drawn a pixel at a time by marching rays:
+`march.rs`, being written on a branch of its own), two ways of drawing (the user, 22 December):
+- Shared: the drone's place (a center in whole numbers, a unit with its own exponent, scaled by a power of two about
+  the drone), auto scale, stop at surface, clicks, the HUD's height and horizon, the spectator's state, the map file's
+  outer keys. Each fractal answers the same questions: how far the nearest surface is and which way, how far a line may
+  go without passing it, where a line meets it. The flight's half of it (`Surroundings`) every map has already.
+- The trees bring an address beside the place, an exact search, and triangles in clumps. The solid fractals bring a
+  distance that's never too far (the sponge's exact, the bulb's 1.04 to 4.3 times too short), and a shader that meets
+  the same surface as the engine (98.8 to 100% of rays in ten views).
+- The order below stays. The shared part is taken out of `march.rs` in the first step, with the sponge and the bulb
+  flying as before; its node code in the second. Both in one map (trees on a sponge) comes later, if wanted: the shader
+  has to write its depth first, which it doesn't yet.
+- The headset's timing of the sponge and the bulb needs nothing of the trees and can come first. Fast enough: nothing
+  changes. Only at a lower resolution: the map's `resolution` setting, a softer picture. Too slow even so: no bulb in
+  the headset, and the sponge perhaps in triangles, after the nine-branch tree. By the trees' own count (simulated, 22
+  December) a sponge whose cubes stay whole under 1/20 of their distance has 1.3 million triangles in a typical view,
+  at 1/40 about 10 million; under 800,000 it loses every hole narrower than a little over 1 degree.
 
 The order, each step flown before the next: the numbers and the closest point, tested with no picture; the fork; the
 endless climb; the export from Blender; the nine-branch tree, measured in the headset; a small forest; the two old

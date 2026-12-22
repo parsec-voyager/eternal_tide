@@ -34,7 +34,7 @@ fn norm(a: V3) -> f64 {
     dot(a, a).sqrt()
 }
 
-fn cross(a: V3, b: V3) -> V3 {
+pub(crate) fn cross(a: V3, b: V3) -> V3 {
     [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
 }
 
@@ -61,6 +61,9 @@ pub struct Nearest {
     pub past: Vec<usize>,
     /// The nearest point's place from the lattice point, in the mesh's units times the level's cells across
     pub place: V3,
+    /// Whether the place asked about is straight over it (or under): the nearest of the whole surface there, not only
+    /// of the face
+    pub straight: bool,
 }
 
 /// The shape of a mesh with flat or twisted faces: each a bilinear patch through its corners,
@@ -269,7 +272,8 @@ impl Bilinear {
             nearest_in_triangle(a, b, r, -int_float(i), -int_float(j), int_float(&(n - i - j)))
         };
         let place = add(add(times(d[0], a), times(d[1], b)), times(d[0] * d[1] * inv_n, w));
-        Nearest { d, free, past, place }
+        let straight = past.is_empty();
+        Nearest { d, free, past, place, straight }
     }
 
     // ----- exactly -----

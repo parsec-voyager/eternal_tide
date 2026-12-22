@@ -133,6 +133,7 @@ fn features_vectors() {
                     pitch_rate: number(c, "pitch"),
                     roll_rate: number(c, "roll"),
                     yaw_rate: number(c, "yaw"),
+                    ..Commands::default()
                 },
                 scale: number(c, "scale"),
                 zoom: number(c, "zoom"),
