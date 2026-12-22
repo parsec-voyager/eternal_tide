@@ -21,6 +21,7 @@ render_mode unshaded, cull_disabled, depth_draw_never, fog_disabled, shadows_dis
 // The stars: a cube's six faces each cut into cells, in three layers (cells across a face, the chance a cell has a
 // star, its brightest), a star at a random place in its cell, drawn as a small round spot of a pixel or two.
 #include "res://air.gdshaderinc"
+#include "res://tiny.gdshaderinc"
 
 // Radians a pixel spans (a star's spot is STAR_SIZE pixels)
 uniform float pixel_angle = 0.001;
@@ -129,15 +130,15 @@ void fragment() {
 			(INV_VIEW_MATRIX * vec4(EYE_OFFSET, 0.0)).xyz, from_view);
 	// The eye's own distance from the center, height and way up: |c up + e| = c sqrt(1 + rise), its height the
 	// air's plus c rise / (sqrt(1 + rise) + 1), without cancellation however far the center is (air.gdshaderinc)
-	float c = max(er_air.y, 1.0e-30);
+	float c = max(er_air.y, TINY);
 	vec3 off = eye / c;
 	float rise = 2.0 * dot(er_air_up, off) + dot(off, off);
 	float grow = sqrt(max(0.0, 1.0 + rise));
 	float height = er_air.x + c * rise / (grow + 1.0);
-	vec3 up = (er_air_up + off) / max(grow, 1.0e-30);
+	vec3 up = (er_air_up + off) / max(grow, TINY);
 	float mu = dot(dir, up);
 	// The eye's height and its distance from the center, in the clear air's scale heights
-	float H = max(er_air_clear.w, 1.0e-30);
+	float H = max(er_air_clear.w, TINY);
 	float m = air_mass(clamp(height / H, -1.0e30, 1.0e30), min(c * grow / H, 1.0e30), mu);
 	float light = clamp((1.0 - exp(-SKY_K * m)) / (1.0 - exp(-SKY_K)), 0.0, 1.0);
 	vec3 color = er_air_color * light;

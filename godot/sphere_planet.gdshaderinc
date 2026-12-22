@@ -81,7 +81,7 @@ float planetLevelAt(vec3 nn, vec3 dm1, vec3 dm2) {
 	// Along the meridian, the step's part across the equator's plane over cos(lat)
 	float lat1 = (dm1.z - nn.z * dot(nn, dm1)) / rxy, lat2 = (dm2.z - nn.z * dot(nn, dm2)) / rxy;
 	float F = max(max(abs(lon1), abs(lon2)), max(abs(lat1), abs(lat2)));
-	return uPlanet.y - log2(max(F, 1.0e-30)) - uPlanet.z;
+	return uPlanet.y - log2(max(F, TINY)) - uPlanet.z;
 }
 
 // The planet under the pixel at the sphere's normal nn, its steps dm1, dm2 (surfaceOffset()'s)
