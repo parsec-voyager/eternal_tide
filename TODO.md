@@ -911,10 +911,10 @@ to 28 degrees, `monkey_triangles_smooth` with `--look=20` and `--look=30`, 22 De
 the camera turned; to do: not count them, or draw the still view in the light it had.
 Origin: in the test since the look's light came to frames, 10 December 2026; found picturing every frame of a dive.
 
-### [ ] `a_levels_bars_are_pythons_plain_and_coarse` fails on Linux
+### [ ] `a_levels_bars_are_pythons_plain_and_coarse` fails in the cloud container
 
-Case 16 (`sphere_penrose_frames_deep`): a lift of -2.1925 against the recorded -2.1504 (x86-64 in the cloud container,
-22 December; the same without that day's changes). Not looked into.
+Case 16 (`sphere_penrose_frames_deep`): a lift of -2.1925 against the recorded -2.1504 (22 December, every
+run, in unchanged code too; GitHub's own Linux run passes it). Not looked into: something of that machine's.
 Origin: unknown, found by the engine's tests run in the cloud.
 
 ### [ ] Outlines and Solid view's cavity against Blender's
