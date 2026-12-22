@@ -141,6 +141,12 @@ memory (`process_mb`), triangles and draw calls, and the map's stats line.
   `flights/mac/` (git-ignored); `list`; `report [<flight>]` (`tools/flight_report.py`: `--all`, or `--around
   HH:MM:SS`, a screenshot's clock time, for the ten seconds either side); `replay <flight> mac|quest [out]`.
 - Pictures at moments of a replay: `--test=res://tests/replay_shots.gd --at=<s,...> --shots=<folder>`.
+- What the map swaps under a still view: `--window --spectator --no-link --replay-state=<a flight> --replay-from=0
+  --replay-hold=<s> --test=res://tests/hold_swaps.gd --shots=<folder> --only=floor --build-slow=4` flies a recorded
+  dive (`--record-state=<file>` on any flight) to that moment, holds it, and prints a `HOLD SWAP` line with the levels
+  before and after for each frame the picture changes (its two pictures saved), till nothing has changed for
+  `--settle` s. The same moment started at (`--replay-from` the same) is its builds made fresh, to hold against. A
+  jump of a slow dive without the dive's luck; written in the cloud (software drawing), not run on the Mac yet.
 - A replay's own fps in the headset is lower than the pilot's: frame rates come from the pilot's log; replays are
   for behavior and for the Mac's view of the same flight.
 - The frames' builder logs `SLOW BUILD` for a build over 0.3 s: look for it in a replay's log.

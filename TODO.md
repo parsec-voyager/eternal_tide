@@ -182,6 +182,28 @@ Next:
     builds, which run on the Mac (a build with no `held` takes the path it took); the first four builds' parts the
     check reads far off (above); a held plain build's outlines, cut round the foot from the start (not looked at in a
     picture).
+  - The Mac's verdict on the second, 22 December (the triangles monkey's slow dive, 8 a side by turns, the builders 4
+    times slow): it makes the builds last and doesn't cure the jumps. Dives over 2%: 0 of 8 the old way against 1 of 8
+    (2.6% at loop 19), where an earlier set's old way had 4 of 8, so too few to tell. The builds drawn 6.6 loops early
+    on average where today's are 0.4 late (each frame's oldest 2.8 early for 3.3 late); the floor's triangles 261,000
+    for 185,000 at loops 3 to 10 and 869,000 for 707,000 at loops 11 to 30. The jump came with no build late: level
+    5's build swapped for a newer one and level 6 handed from its build to patches in one frame, and at the picture's
+    far side, 6% of its pixels, the dark between the bars filled with a coarse bar's gold.
+  - So a jump is the swap itself, late or not, and it's shown without a dive's luck: `tests/hold_swaps.gd` follows a
+    recorded dive to a moment, holds the view still there and tells every frame the picture changes as the builds
+    asked on the way land (docs/testing.md). A cloud dive of the triangles monkey (software drawing, 512 by 288, the
+    floor alone, the builders 4 times slow), held at loops 8 to 11, four moments each way: one level's build swapped
+    for a newer one changes 0.2 to 7.3% of the pixels in a frame the old way (25 swaps; a moment's most 3.1 to 7.3%)
+    and 0.2 to 4.8% held (21 swaps; 3.1 to 4.8%). Held at loops 14 to 24 (15 moments held and 3 the old way) every level
+    is swapped with no frame over 0.2% either way. What changes is the far part of the view, toward the body's edge:
+    bars there come, go or change color, and the picture near the drone stays. Built fresh at the same moment the two
+    ways draw the same (0.2 to 1.1% of pixels apart, as much dark in each to 0.1 point, five moments at loops 8 to
+    18): a held build doesn't lose its far bars, and it swaps as visibly as today's, half as often, for more
+    triangles. Nothing here says it's worth its pieces.
+  - Not found: why two builds of a level, each within what a bar may stray, differ far off. To check first: far off, a
+    bar may stray 0.2% of its distance, and the map's own surface (drawn `PLAIN_BEHIND`, 2%, behind, scaled about the
+    eye) hides what lies more than 2% of the drone's height under it when seen along the surface; past 10 heights a
+    bar within its stray is hidden or shown by how its build happened to cut it. A guess, not measured.
 - A patch on a face that touches the drone's only at a corner is taken for the surface unmeasured where the corner is
   irregular and the surface has an open edge (its frame there has no third order, so its bound is 0). Today another
   face nearly always refuses the level: 2 of 861 levels drawn as patches were off the surface on such a face
