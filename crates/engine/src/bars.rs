@@ -84,7 +84,8 @@ pub struct View {
     pub outline_within: f64,
     pub height: f64,
     /// How many times lower than it would be the build is cut for, to hold as the drone dives on (1: as it is, the
-    /// add-on's; cell_floor's BuildAsk::held()): its pieces may be halved that much further ([`Job::halve_off`])
+    /// add-on's; cell_floor's BuildAsk::held()): its pieces may be halved that much further ([`Job::halve_off`]),
+    /// those that sag away from the camera among them
     pub held: f64,
 }
 
@@ -1178,7 +1179,13 @@ pub fn level_bars(
                 job.place(&mut pieces)?;
                 if let (Some((_frames, allowed, rise, _over)), Some(camera)) = (&measured, view.camera) {
                     // Measured: a piece where its tile curves up toward the camera (elsewhere they sag away), unless
-                    // the face's bound on its bend already holds it to half its room either way
+                    // the face's bound on its bend already holds it to half its room either way. A build held for a
+                    // lower drone (View::held) measures those that sag away too: a bar is cut along its length for
+                    // the camera's distance, not across, and a wide one's piece by the lower drone's foot was left
+                    // as far under the surface as that drone is over it, behind the map's own surface (the
+                    // triangles monkey's levels 0 and 1 built plain 8 to 10 worlds down, a slow dive's builds held
+                    // 1024 times: the parts by the foot 4 to 19% of their distance off as built and 84 to 92% 64
+                    // times lower, in three dives of three; measured, 0.17% at most all the way, 22 December 2026)
                     let check: Vec<bool> = pieces
                         .iter()
                         .map(|piece| {
@@ -1190,7 +1197,8 @@ pub fn level_bars(
                                 }
                             }
                             let size = (hi[0] - lo[0]) * (hi[0] - lo[0]) + (hi[1] - lo[1]) * (hi[1] - lo[1]);
-                            (view.boxed || rise[piece.j] > 0.0) && !(bend[piece.j] * size <= 0.5 * allowed[piece.j])
+                            (view.boxed || view.held > 1.0 || rise[piece.j] > 0.0)
+                                && !(bend[piece.j] * size <= 0.5 * allowed[piece.j])
                         })
                         .collect();
                     let (kept, halved, piece_lift) =

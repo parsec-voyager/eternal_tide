@@ -898,7 +898,7 @@ impl ErSurfaceMap {
             box_corner: map.constants.box_corner,
         });
         let kept = self.kept.clone();
-        // (a cells map's coarse level is built to hold as the drone dives on, workers::held(), so it's kept that much
+        // (a cells map's level is built to hold as the drone dives on, workers::held(), so it's kept that much
         // further past its window too: as the sight comes in with the drone a build was due again at 4 times its
         // window, as often as its parts were for the height. A substitution map's as they were: not measured yet)
         let held = if sub.is_some() { 1.0 } else { workers::held() };

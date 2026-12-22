@@ -42,26 +42,33 @@ pub fn slowed<T>(work: impl FnOnce() -> T) -> T {
     out
 }
 
-/// How many times lower than the drone will be a cells map's coarse level is built for (the engine's
-/// BuildAsk::held()), and how many times further past its window it's kept (the floor's tick, lib.rs): --build-held=<n>
-/// among the run's arguments (1: each cut for the drone as it is, as till 22 December 2026), read at the map's load
-/// like --build-slow.
+/// How many times lower than the drone will be a cells map's level is built for (the engine's BuildAsk::held()), and
+/// how many times further past its window it's kept (the floor's tick, lib.rs): --build-held=<n> among the run's
+/// arguments (1: each cut for the drone as it is, as till 22 December 2026), read at the map's load like --build-slow.
 ///
-/// A coarse level's bars are in parts as fine as their distance from the camera asks, flat between their corners. Cut
-/// for the drone where it is, the part under it is as far off the surface as a bar may be (the map's bar_flatness of
-/// the height) and a bigger share of the height the lower the drone comes: 1 to 7% of it 64 times lower, on a
-/// surface round a corner of eight triangles (the engine's tests/held_builds.rs), past the map's own surface's
-/// PLAIN_BEHIND, where the bar is hidden by it or stands clear of it. So a level was due again every 3 times lower (and
-/// once it reached 4 times past its window), all of its box built again for the little by the foot that had changed.
+/// A level's bars are in parts as fine as their distance from the camera asks, flat between their corners. Cut for
+/// the drone where it is, the part under it is as far off the surface as a bar may be (the map's bar_flatness of the
+/// height) and a bigger share of the height the lower the drone comes: 1 to 7% of it 64 times lower, on a surface
+/// round a corner of eight triangles (the engine's tests/held_builds.rs), past the map's own surface's PLAIN_BEHIND,
+/// where the bar is hidden by it or stands clear of it. So a level was due again every 3 times lower (and a coarse
+/// one once it reached 4 times past its window), all of it built again for the little by the foot that had changed.
 /// A dive at three heights a second is 3 times lower every third of a second, and a build's wait is reckoned at half
-/// a second at most: a level was due again the tick its build landed, eight to eleven coarse levels by an irregular
-/// corner some 25 builds a second by that reckoning, of workers that make a few. The picture drew builds up to 15
-/// loops old, and each one swapped for a newer was a jump (TODO.md, "Pops where builds land late"). Cut for a drone
-/// HELD times lower the parts under it are finer and the rest the same, at most some thousand parts more a build
-/// whatever its size, and a level is due again 183 times lower: a fifth as often. What it costs: a level's build
-/// says whether one bar covers its box, and the coarser levels are let go when it does; kept longer, it says so
-/// later, and some more of the coarsest levels (a few bars each) stay drawn under it.
-const HELD: f64 = 64.0;
+/// a second at most: a level was due again the tick its build landed. The triangles monkey's slow dive, its builders
+/// 4 times slow, asks some 50 builds in its first five seconds, plain ones of 50,000 to 150,000 bars and a quarter
+/// to one and a half seconds each to begin with, then coarse ones; all four builders were at work four ticks in
+/// five, a build landed 2 to 9 loops after it was asked, and three levels in five were drawn from a build the drone
+/// had come more than 2 loops (4 times) past what it was cut for, the oldest 15 loops. Each one swapped for a newer
+/// was a jump (TODO.md, "Pops where builds land late").
+///
+/// Cut for a drone HELD times lower the parts under it are finer and the rest the same, and a level is due again
+/// some 3,000 times lower: that dive asks 28 builds, and one level in a hundred is drawn from a build that far past
+/// (in the cloud, no picture drawn). 64 times, the first try, and only for the coarse builds, left the plain ones as
+/// they were: the dive's first 20 loops, no better for it on the Mac. 64 times for both: one level in seven. What it
+/// costs: a build's parts are as for a drone on the surface, so high over a small map they're more (the monkey from
+/// 20 units up, four levels: 170,000 bars for 40,000; through the dive the same as before, 380,000 drawn on average
+/// and 700,000 at most); and a coarse level's build says whether one bar covers its box, the coarser levels let go
+/// when it does: kept longer, it says so later, and some more of the coarsest levels (a few bars each) stay drawn.
+const HELD: f64 = 1024.0;
 static HELD_BY: std::sync::OnceLock<f64> = std::sync::OnceLock::new();
 
 /// The run's --build-held=<n>, kept (the frame's thread reads the arguments: Godot's)
@@ -70,7 +77,7 @@ pub fn held_from(args: &[String]) {
     let _ = HELD_BY.set(asked.filter(|n: &f64| n.is_finite() && *n >= 1.0).unwrap_or(HELD));
 }
 
-/// How many times lower a coarse level's build is cut for (HELD, or the run's --build-held)
+/// How many times lower a level's build is cut for (HELD, or the run's --build-held)
 pub fn held() -> f64 {
     HELD_BY.get().copied().unwrap_or(HELD)
 }

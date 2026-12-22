@@ -307,8 +307,8 @@ impl CellFloor {
         })
     }
 
-    /// build_ask(), a coarse level's made to hold as the drone dives on ([`BuildAsk::held`]: cut for a drone `times`
-    /// lower, over where its foot is when the build lands)
+    /// build_ask(), made to hold as the drone dives on ([`BuildAsk::held`]: cut for a drone `times` lower, over where
+    /// its foot is when the build lands)
     pub fn build_ask_held(&self, action: &Action, times: f64) -> Option<BuildAsk> {
         let ask = self.build_ask(action)?;
         Some(match self.measured.as_ref() {
@@ -429,13 +429,13 @@ pub struct BuildAsk {
 
 impl BuildAsk {
     /// The build made to hold as the drone dives on: for a drone `times` lower, the camera that much nearer the point
-    /// below it then (`foot_soon`: where the drone is when the build lands, as the camera is). A coarse level's bars
-    /// are in parts as fine as their distance from the camera asks, and all that a lower drone wants finer is what's
-    /// within its old height of the foot, a few thousand parts more whatever the build's size (tests/held_builds.rs);
-    /// its record's heights (when it's due again, when it's urgent) are that many times lower with it. A plain
-    /// build, or `times` of 1 or less: as it is.
+    /// below it then (`foot_soon`: where the drone is when the build lands, as the camera is). A level's bars are in
+    /// parts as fine as their distance from the camera asks, and all that a lower drone wants finer is what's
+    /// within its old height of the foot (tests/held_builds.rs); its record's heights (when it's due again, when
+    /// it's urgent) are that many times lower with it. Coarse or plain (a plain build's pieces that sag away from
+    /// the camera are measured too then: bars.rs, level_bars()). `times` of 1 or less: as it is.
     pub fn held(&self, foot_soon: V3, times: f64) -> BuildAsk {
-        if !self.coarse || !(times > 1.0) {
+        if !(times > 1.0) {
             return self.clone();
         }
         BuildAsk {

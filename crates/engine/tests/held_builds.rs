@@ -1,14 +1,21 @@
-//! A coarse floor level's build made to hold as the drone dives on ([`BuildAsk::held`]): cut for a drone 64 times
-//! lower, its bar under that drone is within what a bar may stray from the surface (the map's bar_flatness, 0.2% of
-//! the height), for some thousand bars more at most; cut as it is today, for the drone where it is, the same bar is
-//! 1 to 7% of that drone's height off (33% in one), past the 2% the map's own surface is drawn behind: hidden by it,
-//! or clear of it. On a smooth surface of triangles, eight round a corner, the drone over a bar of the cell by that
-//! corner at each coarse level, from where the sight holds the body (world 14) to where it's a thousandth of a face
-//! (world 23): the levels the triangles monkey's slow dive leaves to their builds (TODO.md, "Pops where builds
-//! land late").
+//! A floor level's build made to hold as the drone dives on ([`BuildAsk::held`]): cut for a drone 1024 times lower
+//! (the Godot host's), its bar under that drone is within what a bar may stray from the surface (the map's
+//! bar_flatness, 0.2% of the height). Cut as it is today, for the drone where it is, the same bar is 15% to five
+//! times that drone's height off in a coarse build, and 3% to more than the height in eight plain builds of
+//! fourteen: past the 2% the map's own surface is drawn behind, so hidden by it, or clear of it. On a smooth surface
+//! of triangles, eight round a corner, the drone over the widest bar of a cell: each coarse level's cell by that
+//! corner, from where the sight holds the body (world 14) to where it's a thousandth of a face (world 23), and a
+//! cell in a face's middle of the three levels under the coarsest, built plain in worlds 4 to 12; the levels the
+//! triangles monkey's slow dive leaves to their builds (TODO.md, "Pops where builds land late").
+//!
+//! What it costs in bars: a coarse build some thousand more at most (2,084); a plain one up to 2.7 times today's
+//! where the drone is high over small cells (world 4, 28,094 for 10,389), and fewer than today's from world 8 down.
 //!
 //! A build's own limits are what the held one needed more of (bars.rs's HELD_MORE and its rounds): with the add-on's,
 //! the coarsest levels' bar under the foot was left whole, up to 135 of the lower drone's heights off the surface.
+//! A held plain build also measures the pieces that sag away from the camera, which a plain build doesn't
+//! (bars.rs, level_bars()): that isn't tried here, where the builds come out the same without it. It was needed on
+//! the triangles monkey (TODO.md has the readings).
 
 mod common;
 use dashu::integer::IBig;
@@ -87,9 +94,22 @@ fn norm(a: V3) -> f64 {
     dot(a, a).sqrt()
 }
 
-#[test]
-fn a_coarse_build_held_is_flat_under_a_drone_many_times_lower() {
-    const HELD: f64 = 64.0;
+/// As the Godot host holds its builds (workers.rs's HELD)
+const HELD: f64 = 1024.0;
+
+/// What the builds came to, a drone HELD times lower: how many had a bar under it, how far off the surface (% of its
+/// height) the worst held build's was, how many of today's were past the 2% the map's own surface is drawn behind,
+/// and the most bars a held build had more than today's
+struct Tally {
+    cases: usize,
+    worst_held: f64,
+    past: usize,
+    more: f64,
+}
+
+/// Each level's build in each world (its levels deep), coarse or plain, the drone over the widest bar of the cell by
+/// the corner of eight triangles: as today, and held
+fn builds(coarse: bool, apex: bool, worlds: &[(i64, std::ops::RangeInclusive<i64>)]) -> Tally {
     let text = std::fs::read_to_string(common::vectors("../maps/plane_2x2_strapwork.json")).unwrap();
     let data: Value = serde_json::from_str(&text).unwrap();
     let c = &data["constants"];
@@ -169,13 +189,16 @@ fn a_coarse_build_held_is_flat_under_a_drone_many_times_lower() {
     let middle = [0, 1].map(|c| (0..n).map(|k| corner(widest, k)[c]).sum::<f64>() / n as f64);
     let height = 8.0;
     let sight = 27500.0 * height;
-    let (mut cases, mut worst_held, mut least_now, mut more) = (0, 0.0f64, f64::INFINITY, 0.0f64);
-    for levels in [14i64, 16, 18, 20, 23] {
+    let (mut cases, mut worst_held, mut past, mut more) = (0, 0.0f64, 0, 0.0f64);
+    for (levels, levels_built) in worlds {
+        let levels = *levels;
         let big = 2f64.powi(levels as i32);
-        for d in 0..=(levels - 18).max(1) {
-            // (the cell by the apex: the face's third corner)
+        for d in levels_built.clone() {
+            // (the cell by the apex, the face's third corner; or one in the face's middle, a quarter of the way in
+            // from two sides)
             let cell = big / 2f64.powi(d as i32);
-            let (i, j) = (middle[0] * cell, big - cell + middle[1] * cell);
+            let in_by = if apex { 0.0 } else { (2f64.powi(d as i32) / 4.0).floor() * cell };
+            let (i, j) = (in_by + middle[0] * cell, if apex { big - cell } else { in_by } + middle[1] * cell);
             let world = World::new(IBig::from(1u64 << levels), 1.0, 0, IBig::from(i as u64), IBig::from(j as u64));
             let first = chart.orders(0, i.floor() / big, j.floor() / big).unwrap().first;
             let normal = cross(first[0], first[1]);
@@ -196,9 +219,10 @@ fn a_coarse_build_held_is_flat_under_a_drone_many_times_lower() {
             };
             let now = BuildAsk {
                 d,
-                coarse: true,
+                coarse,
                 center: [0.0; 3],
-                reach: 1.4 * sight,
+                // (a coarse level's window is the sight; a plain one's some tiles round the drone, within it)
+                reach: if coarse { 1.4 * sight } else { 3.0 * cell },
                 height,
                 foot: [0.0; 3],
                 camera: normal.map(|x| height * x),
@@ -234,9 +258,10 @@ fn a_coarse_build_held_is_flat_under_a_drone_many_times_lower() {
             if floor_now.sizes.is_empty() || off(&floor_now, 1.0).is_nan() {
                 continue;
             }
-            // (64 times lower, as the Godot host holds its builds; 8 for how soon a build of today's is off)
+            // (HELD times lower, as the Godot host holds its builds; 8 for how soon a build of today's is off)
             let mut line = format!(
-                "world {levels} level {d} (a cell {:.1} sights): as now {} bars {:.0} ms;",
+                "{} world {levels} level {d} (a cell {:.3} sights): as now {} bars {:.0} ms;",
+                if coarse { "coarse" } else { "plain" },
                 cell / sight,
                 floor_now.sizes.len(),
                 1e3 * took_now
@@ -252,7 +277,7 @@ fn a_coarse_build_held_is_flat_under_a_drone_many_times_lower() {
                 if times == HELD {
                     cases += 1;
                     worst_held = worst_held.max(off_held);
-                    least_now = least_now.min(off_now);
+                    past += usize::from(off_now > 2.0);
                     more = more.max(floor.sizes.len() as f64 - floor_now.sizes.len() as f64);
                 }
             }
@@ -260,11 +285,28 @@ fn a_coarse_build_held_is_flat_under_a_drone_many_times_lower() {
         }
     }
     println!(
-        "{cases} builds, a drone {HELD} times lower: held {worst_held:.2}% of its height off the surface at most, as now {least_now:.2}% at least; held {more} bars more at most"
+        "{cases} builds, a drone {HELD} times lower: held {worst_held:.2}% of its height off the surface at most, {past} as now over 2%; held {more} bars more at most"
     );
-    // (a bar may stray the map's bar_flatness of its distance, 0.2%; the map's own surface is drawn 2% behind)
+    Tally { cases, worst_held, past, more }
+}
+
+#[test]
+fn a_coarse_build_held_is_flat_under_a_drone_many_times_lower() {
+    let worlds: Vec<_> = [14i64, 16, 18, 20, 23].iter().map(|&levels| (levels, 0..=(levels - 18).max(1))).collect();
+    let Tally { cases, worst_held, past, more } = builds(true, true, &worlds);
+    // (a bar may stray the map's bar_flatness of its distance, 0.2%)
     assert!(cases >= 12, "{cases} builds with a bar under the drone");
     assert!(worst_held <= 0.2, "a build held is {worst_held:.2}% of the lower drone's height off the surface");
-    assert!(least_now >= 0.5, "a build of today's is only {least_now:.2}% off: nothing tried");
-    assert!(more <= 2000.0, "a build held has {more} bars more");
+    assert!(past >= 12, "only {past} builds of today's are over 2% off: nothing tried");
+    assert!(more <= 2500.0, "a build held has {more} bars more");
+}
+
+#[test]
+fn a_plain_build_held_is_flat_under_a_drone_many_times_lower() {
+    let worlds: Vec<_> = [4i64, 6, 8, 10, 12].iter().map(|&levels| (levels, 1..=3)).collect();
+    let Tally { cases, worst_held, past, more } = builds(false, false, &worlds);
+    assert!(cases >= 12, "{cases} builds with a bar under the drone");
+    assert!(worst_held <= 0.2, "a build held is {worst_held:.2}% of the lower drone's height off the surface");
+    assert!(past >= 6, "only {past} builds of today's are over 2% off: nothing tried");
+    assert!(more <= 20000.0, "a build held has {more} bars more");
 }

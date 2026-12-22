@@ -83,7 +83,7 @@ impl ErSurfaceMap {
     /// are cut for the drone SPLIT_AHEAD of the height it was asked at, so one drawn far past that is too coarse near
     /// the drone, and a jump is it swapped for a newer build (the triangles monkey's slow dive, 18 December 2026):
     /// tests/xr_loops.gd's XR LOOPS AGE reads it every frame, steadier than the jumps counted. A build made to hold
-    /// (workers::held()) was asked at the lower height it's cut for: it starts log k of HELD loops under 0 (6, k 2)
+    /// (workers::held()) was asked at the lower height it's cut for: it starts log k of HELD loops under 0 (10, k 2)
     /// and is due again as far over as before (a loop and a half to two, k 2)
     #[func]
     fn floor_ages(&self) -> PackedFloat64Array {

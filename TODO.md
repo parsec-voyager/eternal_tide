@@ -117,37 +117,59 @@ Next:
     to 7 can't be drawn without them.
   - Not done yet for the branch: the pictures held still against the built floor (`tools/floor_truth.sh`), a dive's
     frame times by turns on a quiet Mac, `tools/floor_repeat.sh`'s 8 dives a map, the headset.
-- The coarse levels' builds made to last a dive (22 December, a candidate on the branch
-  `claude/project-thread-gfkxdy`, over `claude/project-thread-eyakfl`; written in the cloud, which can't fly: not
-  flown yet, not in main).
-  - Why the builds lag, from the code: a coarse level's build is due again once the drone is 2.9 times lower than it
-    was asked at (its bars are cut for half that height, and it's due at `split_follow`, 0.7, of that), and once it
+- A level's builds made to last a dive (22 December, a second candidate on the branch
+  `claude/project-thread-gfkxdy`, over `claude/project-thread-eyakfl`; written in the cloud, which flies with no
+  picture: not flown on the Mac yet, not in main).
+  - Why the builds lag: a level's build is due again once the drone is 2.9 times lower than it was asked at (its
+    bars are cut for half that height, and it's due at `split_follow`, 0.7, of that), and a coarse one once it
     reaches 4 times past its window (`overbuilt`), both reckoned by the height the drone will have when a build asked
     now lands (half a second on at most). A dive at three heights a second is 2.9 times lower every 0.35 s: each
-    coarse level is due again the tick its build lands, eight to eleven of them some 25 builds a second by that
-    reckoning, of workers that make a few. And each is the whole box again, where all a lower drone needs finer is
-    the bars within its old height or so of the foot.
-  - The change: a cells map's coarse level is built for a drone 64 times lower, over where the foot will be
-    (`BuildAsk::held()`, `workers.rs`'s `HELD`), and kept 64 times as far past its window: due again 183 times lower,
-    a fifth as often. Two of a build's own limits are raised for such builds (`bars.rs`: how many times, and into how
-    many pieces, a bar's parts are halved): as they were, the coarsest levels' bar under the foot was left whole, up
-    to 135 of the lower drone's heights off the surface. `--build-held=<n>` sets it for a run, 1 the builds as they
-    were.
-  - Measured in the cloud (`held_builds.rs`: real builds on a smooth surface of triangles, eight round a corner, 14
-    coarse levels' builds in worlds 14 to 23 levels deep, the drone over a bar of the cell by that corner). The bar
-    under the foot, for a drone 64 times lower: 0.9 to 6.8% of its height off the surface as built today (33% in
-    one), so past the 2% the map's own surface is drawn behind; built to last, 0.08% at most. Its bars: half to 2.2
-    times today's 800 to 12,000, 1,110 more at most, no build more than a millisecond longer in the making. Those builds
-    are a tenth the size of the triangles monkey's, so its own cost is for the flights to say. When a level is asked
-    again is held by a test in the tick's order (`settle.rs`).
+    level is due again the tick its build lands. And each is the whole level again, where all a lower drone needs
+    finer is the bars within its old height or so of the foot.
+  - Measured in the cloud (the Linux game without a window, the Mac's map files, `--dive=3 --build-slow=4`, a line a
+    tick of how many loops each level drawn from a build is past the height it was cut for; no picture, so no jumps
+    counted, and the logging scratch, not in the repo). The dive asks some 50
+    builds in its first five seconds, not 25 a second: plain ones of levels 0 to 7 first (worlds 0 to 12 deep, 50,000
+    to 150,000 bars, 0.25 to 1.5 s each), coarse ones from world 12 on. All four builders are at work four ticks in
+    five, a build lands 2 to 9 loops after it's asked, and 61 to 74% of the levels drawn tick by tick are more than 2
+    loops past what they were cut for (the oldest 10 to 15 loops; three dives).
+  - The first candidate (95a0dd6: coarse builds only, cut for a drone 64 times lower and kept 64 times as far past
+    their window) left the plain builds as they were, and they are the dive's first 20 loops: 63% of levels more than
+    2 loops past in the cloud, as before. The Mac's dives by turns said the same (28 a side, the builders 4 times
+    slow): over 2% of the picture, old against candidate, the triangles monkey quiet 1 of 8 against 1 of 8 (the
+    worst 3.0% against 8.5%), busy 3 of 8 against 3 of 8, the smooth monkey busy 0 of 4 against 1 of 4 (7.7%), the
+    knot and the strapwork torus 0 of 4 both.
+  - The second: every build of a cells map, plain or coarse, cut for a drone 1024 times lower, over where the foot
+    will be (`BuildAsk::held()`, `workers.rs`'s `HELD`), and kept 1024 times as far past its window: due again some
+    3,000 times lower. `--build-held=<n>` sets it for a run, 1 the builds as they were. In the cloud's dive: 27 or
+    28 builds for 51, and 1 to 3% of levels more than 2 loops past (two dives; held 64 times, 12 to 17%; 4096, none).
+    The bars drawn from builds through the dive: 380,000 to 400,000 on average for 370,000 to 390,000, 690,000 at most
+    for 710,000 to 750,000; the builders' time the same in all (18 to 19 s of 40). At the dive's top, 20 units over
+    the whole monkey, a held build's parts are as for a drone on the surface: its four levels 170,000 bars for 40,000.
+  - Two things a held build needed. Its own limits raised (`bars.rs`: how many times, and into how many pieces, a
+    bar's parts are halved): as they were, a coarse level's bar under the foot was left whole. And a plain build
+    measures only the pieces that stand off the surface toward the camera, where those that sag away were let be: a
+    bar is cut for the camera's distance along its length, not across, so a wide bar's piece by the lower drone's
+    foot stayed as far under the surface as that drone is over it, behind the map's own surface. Levels 0 and 1 built
+    plain 8 to 10 worlds down, the 300 parts nearest the foot against the surface: 4 to 19% of their distance off as
+    built, 84 to 92% 64 times lower, in three dives of three; a held build measuring them too, every build of two
+    dives within 0.17% all the way down (and 800 parts sampled of each build whole, within what a bar may stray from
+    world 2 down). One build of today's read 1.8% the same way (level 0, world 10): today's plain builds have it too,
+    less. At world 0 the check itself reads 1 to 2% of parts far off in today's builds and the held alike (the
+    monkey's open edges, likely: not looked into).
+  - Held by tests: `held_builds.rs` (real builds on a smooth surface of triangles, eight round a corner: 14 coarse
+    builds in worlds 14 to 23 and 14 plain ones in worlds 4 to 12, the bar under a drone 1024 times lower within 0.14%
+    of its height held, 3% to five times the height as built today; it doesn't try the pieces that sag away, the
+    builds there the same without them measured) and `settle.rs` (when a level is asked again).
   - To fly, by turns, the builders 4 times slow: `--build-held=1` against none, 8 or 10 dives a side of the triangles
     monkey, then the smooth monkey, the knot and the strapwork torus for what it may cost them. To read: the dives
-    over 2%; the levels built and the builders' queue (`--pop-stats`); the floor's triangles and the frame times (a
-    build says whether one bar covers its box, and the coarser levels are let go when it does: kept longer it says so
-    later, and a few more of the coarsest levels, some bars each, may stay drawn). XR LOOPS AGE reads a build made to
-    last from 6 loops under 0, due as before at a loop and a half to two over.
+    over 2%; XR LOOPS AGE (a build made to last reads from 10 loops under 0, due as before at a loop and a half to
+    two over); the floor's triangles and the frame times, at the dive's top and hovering as well as through it; the
+    pictures held still against the built floor (`tools/floor_truth.sh`), which the cloud can't draw at speed.
   - Not done: a substitution map's builds (as they were: not measured); the tests against the add-on's recorded
-    builds, which run on the Mac (a build with no `held` takes the path it took).
+    builds, which run on the Mac (a build with no `held` takes the path it took); the first four builds' parts the
+    check reads far off (above); a held plain build's outlines, cut round the foot from the start (not looked at in a
+    picture).
 - A patch on a face that touches the drone's only at a corner is taken for the surface unmeasured where the corner is
   irregular and the surface has an open edge (its frame there has no third order, so its bound is 0). Today another
   face nearly always refuses the level: 2 of 861 levels drawn as patches were off the surface on such a face
