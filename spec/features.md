@@ -30,6 +30,7 @@ same as Blender, checked against flights recorded from it (`vectors/features/`, 
 The features step in fixed `STEP`s of 0.01 s (the add-on's modal tick), whatever the host's frame rate; a frame's time
 is capped at `MOST_FRAME` (0.1 s). The host draws `shown()`: the pose between the last two steps by how far the frame
 got toward the next (positions in a straight line, the scale by the same share of its ratio, turns the shorter way).
+`shown_velocity()` is the velocity at that same moment, for a host that records the flight at its frames.
 A jump (a wrap, a loop, the host's own rescale) moves the pose a step ago with it, so nothing streaks across.
 
 ## One step, in the add-on's order
@@ -45,7 +46,9 @@ A jump (a wrap, a loop, the host's own rescale) moves the pose a step ago with i
    and the readouts; a scale outside its limits brought within them. Nothing else.
 5. **Stop at surface** (with auto scale): a step that crossed the surface auto scale measures to (the host's `crossing`
    with the Mesh setting or on a surface map; a plane with Split Axes on one axis) goes back to halfway to it, no
-   nearer than half the lower bound (`default_clip_start` x scale).
+   nearer than half the lower bound (`default_clip_start` x scale). A host whose selected object moved since the last
+   step says where that took the step's start (`surface_start_moved`), so a surface moving over the drone stops it too.
+   What's shown between the steps then goes from there, not from where the drone was in the world, past the surface now.
 6. **Tidal lock**: the drone turned about its camera by how much the way to its point (origin, or nearest point with
    its Mesh setting, along its Split Axes) changed since the last step; not across a selection change or more than
    `TIDAL_LOCK_MOST` (90 degrees), nor when its Mesh setting or Split Axes are switched (the way jumps then).
@@ -63,7 +66,8 @@ A jump (a wrap, a loop, the host's own rescale) moves the pose a step ago with i
    selected: the drone grows no bigger than it started. Mesh or Split Axes switched, it's `D max(1, start / d)`, d and D
    the distance by the old measure and the new: where the new one has the drone at its starting size.
 10. **Scale control**: about the camera (Bounded holds the clip start alone, no nearer than the lower bound); what
-    auto scale still owes scales with it.
+    auto scale still owes scales with it. With `scale_camera` off, the camera's own size takes back what the control did
+    (`Frame::camera`), so it stays the size it was in the world; `scale_camera_zoom` off, what zoom did.
 11. **Zoom**: about the selected object's origin; the distance and auto scale's reference scale with it (toward a
     surface the distance is measured again, and the reference goes to where the zoom would have left the drone had it not
     flown meanwhile, never under a quarter of its lengths from the surface, or its own distance where that is nearer).
@@ -85,6 +89,9 @@ A jump (a wrap, a loop, the host's own rescale) moves the pose a step ago with i
 Composed quaternions are renormalized every step: a turn's rounding fed through the frame and the camera into the
 next turn grew without bound.
 
+What a step's physics was given is kept (`Features::flown`: the commands, the parameters with gravity's pull and the
+brake's air, the share of the move that was made), for a host that records the flight's inputs.
+
 A step that leaves the numbers' range (a pose, a scale or a clip plane that isn't a finite number, a scale or clip
 plane not above zero) is undone whole: the pose, the clip planes and the readouts' path as the step found them (a
 wrap's or a loop's jump in it too), the drone stopped, auto scale, tidal lock and gravity's pull starting over.
@@ -93,6 +100,9 @@ wrap's or a loop's jump in it too), the drone stopped, auto scale, tidal lock an
 
 - Draws `shown()`, sets its camera's clip planes after the frame's step, and moves its own world (a map's loop or
   recenter) with `rescale(s, offset)`.
+- Moves the drone with what it rides on (a Blender drone parented to another object) with `carry(turn, s, offset)`:
+  the pose, the pose a step ago, the velocity's way and the clip planes go along, and what the features measured in the
+  world stays. So a ride counts as flight: auto scale scales the drone by it, stop at surface stops it.
 - Picks: a click selects what the view points at (an object's `scaling_target` in its place), applying its scaling
   config (the add-on's `set_scaling_config`: only the keys it has); a click at nothing selects nothing; letting go
   with Auto Deselect selects nothing and applies the scene's `default_config`; a selection the scene pins stays.

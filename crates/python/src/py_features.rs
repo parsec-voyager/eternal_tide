@@ -133,6 +133,9 @@ fn settings_of(d: &Bound<'_, PyDict>) -> PyResult<Settings> {
         default_clip_start: num("default_clip_start")?,
         scale_lens_clip: flag("scale_lens_clip")?,
         scale_lens_clip_zoom: flag("scale_lens_clip_zoom")?,
+        // (the camera's own size is the Drone's to keep: here there is none)
+        scale_camera: true,
+        scale_camera_zoom: true,
         auto_brake: flag("auto_brake")?,
         brake_factor: num("brake_factor")?,
         min_scale: num("min_scale")?,
