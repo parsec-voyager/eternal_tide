@@ -278,3 +278,12 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-22 `xr_stereo`'s quads stood upright in the world and its scaled pair about the drone's point: with the headset on
   its side, 2.8 m off, one eye had them level, a bent side's middle was read for a corner, and it FAILed at 11.3 px with
   the levels at one depth (0.7 with the lens taken out) -> they turn with the head, about its point.
+- 12-22 the point below by a corner was tested only from a cell of the vertex out, on faces with the vertex at their
+  (0, 0) and from a foot near by: inside the first cell (thousands of units by a many-faced vertex), along a
+  triangle's long side and from a foot far off it was wrong on a quarter of the ticks and more, past 2^32 cells across
+  a face (about 23 halvings down the smooth Darb torus) -> the engine's `darb_first_cells.rs`. A list of places tried
+  says little: the misses came out of a few thousand random ones, held against the surface's own exact points.
+- 12-22 the point below by a corner was tried at a place at a time, never through a dive's loops in the time a flight
+  has, nor by corners of three and four faces past 80 halvings: each loop by a many-faced corner stopped the frame for
+  112 ms, and by the others 1 random point in 7 was wrong -> `darb_first_cells.rs`'s `diving_at_a_vertex_of_many_faces`
+  and `by_vertices_of_few_faces`.
