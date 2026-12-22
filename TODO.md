@@ -582,7 +582,9 @@ go of a level above the drone (found with heaptrack, the game stopped deep in a 
   builds' fix, which dives deeper: the plane 2,166 down 1,255 against 1,574, the monkey 881 down 1,106 against
   1,338, the Darb torus 956 down 1,127 against 1,254. Frames a second the same either way in each pair (builds
   without link-time optimisation: 67.8 to 71.8 against 67.7 to 72.0; with the surface builds' fix 56.2 to 69.2
-  against 57.3 to 70.2). Not yet flown on the Mac or in the headset.
+  against 57.3 to 70.2). On the Mac (c32564b with and without it, four 30 s dives each on five maps, by turns): the
+  most memory 2% less on the smooth Darb torus, 9% on the Penrose plane, 11% on the smooth knot, 14% on the Penrose
+  monkey, 18% on the smooth triangles monkey; frames a second and depth the same. Not yet flown in the headset.
 - The kept levels (`Levels.levels`, shared by the floor and the frames): every level from 0 down stays with all the
   tiles it was cut with, `let_go()` dropping only those finer than the finest drawn. The same dive: 3,392 levels,
   7.3 million tiles, some 800 MB, 2.2% of them in the 48 levels nearest the drone. A level far above is still
@@ -600,7 +602,8 @@ go of a level above the drone (found with heaptrack, the game stopped deep in a 
   level 0 after the first second.
 Origin: found 22 December, by the deep dives flown for the surface builds' fix and the headset's logs of 21
 December.
-Last checked: 2026-12-22, 58b660e: the counts and the memory above, without a screen on a Linux machine.
+Last checked: 2026-12-22, 58b660e: the counts and the memory above, without a screen on a Linux machine; the Mac's on
+c32564b.
 
 ### [ ] 72 frames a second in the headset on every map
 
