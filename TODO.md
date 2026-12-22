@@ -1084,10 +1084,19 @@ sideways from it. Rungs inside a cell (3^-k) would mend it.
 
 ### [ ] PC VR confirmed
 
-### [ ] The README's pitch, with a demo video
+### [ ] The README's demo video
 
-Open from the housekeeping list of 2 December: the README opens with a pitch for the game and a demo video. It
-waited on the name, decided 11 December ("Eternal Tide Drone Sim by Parsec Voyager").
+Under the pitch the README opens with (22 December): a live flight of the user's, recorded from the spectator view.
+The user will come back to it (22 December); it'll look best once section 1's jumps are fixed.
+
+### [ ] The game as a download, for the Mac and the Quest
+
+Once the bugs are fixed (agreed with the user, 22 December), so the first version people try is a solid one. Today
+GitHub has only the engine, as the add-on's wheels; the README's pitch says so, to change with it. It needs:
+- The maps to share, the user's to choose, exported into the app (never the Google key: the Earth asks for one's own).
+- A Mac export preset (only the Quest has one). Signed but not notarized (which takes a paid Apple developer account),
+  macOS blocks the app till it's allowed in System Settings.
+- The Quest's APK with those maps alone; to install it, people need developer mode on.
 
 ## 8. Later ideas
 
