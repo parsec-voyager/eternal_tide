@@ -6,6 +6,8 @@ extends Node
 ## <share>: ...", of the mean and the longest frame and the renderer's GPU time (0 on a Mac, whose Metal doesn't tell it:
 ## there a frame less the one with nothing drawn is the fractal's). Then "XR MARCH DONE".
 ##
+## A share under 1 is drawn into a smaller picture first (crates/godot/src/march_low.rs): the GPU time is both's.
+##
 ## A frame of the headset's is 13.9 ms at 72 Hz, both eyes in it. Its system draws a view in fewer pixels as the GPU's
 ## load goes up (docs/quest.md), so a share too heavy costs more than its line says: go by the lines well under 13.9.
 
@@ -31,7 +33,12 @@ func wait(seconds: float) -> void:
 
 func measure(what: String) -> void:
 	await wait(SETTLE)
-	var view := get_viewport().get_viewport_rid()
+	var views: Array[RID] = [get_viewport().get_viewport_rid()]
+	var low: SubViewport = main.map.low_view()
+	if low != null and low.render_target_update_mode != SubViewport.UPDATE_DISABLED:
+		views.append(low.get_viewport_rid())
+	for view in views:
+		RenderingServer.viewport_set_measure_render_time(view, true)
 	var began := Time.get_ticks_usec()
 	var last := began
 	var longest := 0
@@ -43,7 +50,8 @@ func measure(what: String) -> void:
 		longest = maxi(longest, now - last)
 		last = now
 		frames += 1
-		gpu += RenderingServer.viewport_get_measured_render_time_gpu(view)
+		for view in views:
+			gpu += RenderingServer.viewport_get_measured_render_time_gpu(view)
 	print("XR MARCH %s: frame %.2f ms, longest %.1f, GPU %.2f ms (%d frames)" % [what, (last - began) / 1000.0 / frames,
 		longest / 1000.0, gpu / frames, frames])
 
@@ -54,7 +62,6 @@ func run() -> void:
 		if argument.begins_with("--maps="):
 			maps.assign(Array(argument.trim_prefix("--maps=").split(",")).map(
 				func(name: String) -> String: return "res://maps/%s.march.json" % name))
-	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 	print("XR MARCH on %s, %s, the view %s" % [OS.get_model_name(), RenderingServer.get_video_adapter_name(),
 		get_viewport().get_visible_rect().size])
 	for path in maps:
@@ -63,10 +70,9 @@ func run() -> void:
 		main.map.set_frozen(true)
 		var name := path.get_file().trim_suffix(".march.json")
 		for share in SHARES:
-			get_viewport().scaling_3d_scale = share
+			main.map.set_resolution(share)
 			await measure("%s %.1f" % [name, share])
 		print("XR MARCH %s" % main.map.stats())
-		get_viewport().scaling_3d_scale = 1.0
 		main.map.visible = false
 		await measure("%s not drawn" % name)
 		main.map.visible = true

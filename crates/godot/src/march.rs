@@ -1,5 +1,5 @@
 //! A solid fractal flown in Godot: the node ErMarch draws the Mandelbulb or the Menger sponge by marching each pixel's ray
-//! through it on the GPU (march_bulb.gdshader, march_folds.gdshader: no mesh, nothing built, no files) and flies the
+//! through it on the GPU (march_bulb.gdshaderinc, march_folds.gdshaderinc: no mesh, nothing built, no files) and flies the
 //! engine's drone about it (drone::Drone: the core's physics and flight features), the same calls for the fly script as
 //! the other maps' nodes. What it is, how deep it goes and what it was written from: the engine's march module.
 //!
@@ -13,7 +13,8 @@
 //! flight measures by the same View: what auto scale, tidal lock and the horizon go by is the surface drawn.
 //!
 //! What a pixel costs is the same at any depth, and too much for every pixel of a big screen: the map's "resolution"
-//! (or a run's --resolution=<share>) draws the view at a share of its pixels across and down, scaled up.
+//! (or a run's --resolution=<share>) has the fractal drawn at a share of the view's pixels across and down, in a picture
+//! of its own that's laid over the view (march_low.rs), on a headset as on a screen.
 //!
 //! The fractal is selected as a surface map's is (map::Selection): a click whose ray meets it selects it, one at the sky
 //! lets go of it; let go, nothing is measured and the drone flies free at its size, through it too.
@@ -25,14 +26,13 @@
 use crate::drone::GodotDrone;
 use crate::drone::{self, DRONE_HEIGHT, Drone, godot_axes, map_axes, overrides};
 use crate::map::{Live, Selection, Sky, configs, field, floats, ray_meets};
+use crate::march_low::{Low, shader};
 use dashu::integer::IBig;
 use eternal_return_core::features::{Surroundings, Target};
 use eternal_return_engine::chart::V3;
 use eternal_return_engine::march::{Kind, Place, SHELLS, View, Wide, bulb, folds};
 use godot::classes::geometry_instance_3d::ShadowCastingSetting;
-use godot::classes::{
-    INode3D, MeshInstance3D, Node3D, QuadMesh, RenderingServer, ResourceLoader, Shader, ShaderMaterial, Viewport,
-};
+use godot::classes::{INode3D, MeshInstance3D, Node3D, QuadMesh, RenderingServer, ShaderMaterial, SubViewport};
 use godot::prelude::*;
 use serde_json::Value;
 use std::cell::OnceCell;
@@ -163,6 +163,21 @@ fn vectors(rows: impl Iterator<Item = [f64; 4]>) -> Variant {
     PackedVector4Array::from(rows.as_slice()).to_variant()
 }
 
+/// A quad for a shader that puts it over the whole view, behind whatever else is see-through
+fn over_view(name: &str, material: &mut Gd<ShaderMaterial>) -> Gd<MeshInstance3D> {
+    material.set_render_priority(-128);
+    let mut quad = QuadMesh::new_gd();
+    quad.set_size(Vector2::new(2.0, 2.0));
+    let mut drawn = MeshInstance3D::new_alloc();
+    drawn.set_name(name);
+    drawn.set_mesh(&quad);
+    drawn.set_material_override(&*material);
+    drawn.set_cast_shadows_setting(ShadowCastingSetting::OFF);
+    // (never culled: it's over the view wherever the node is)
+    drawn.set_custom_aabb(Aabb::new(Vector3::splat(-1.0e15), Vector3::splat(2.0e15)));
+    drawn
+}
+
 #[derive(GodotClass)]
 #[class(base=Node3D)]
 struct ErMarch {
@@ -181,9 +196,10 @@ struct ErMarch {
     closest: Option<(V3, f64)>,
     material: Option<Gd<ShaderMaterial>>,
     sky: Option<Sky>,
-    /// The share of the view's pixels drawn, across and down, and the share the view had before this map
+    /// The share of the view's pixels drawn, across and down; and once it's under 1, the picture drawn at it and the
+    /// material that lays it over the view
     resolution: f64,
-    resolution_before: Option<(Gd<Viewport>, f32)>,
+    low: Option<(Low, Gd<ShaderMaterial>)>,
     /// Whether the fractal is selected, and the configs a click and letting go of it apply
     selected: Selection,
     live: Live,
@@ -214,7 +230,7 @@ impl INode3D for ErMarch {
             material: None,
             sky: None,
             resolution: 1.0,
-            resolution_before: None,
+            low: None,
             selected: Selection::new(&Value::Null),
             live: Live::none(),
             host_clip_start: None,
@@ -242,13 +258,6 @@ impl INode3D for ErMarch {
         }
         let shown = self.drone.shown();
         self.closest = self.seen.as_ref().and_then(|seen| seen.nearest(shown.position));
-    }
-
-    /// The view's pixels as they were, for the next map
-    fn exit_tree(&mut self) {
-        if let Some((mut viewport, share)) = self.resolution_before.take() {
-            viewport.set_scaling_3d_scale(share);
-        }
     }
 }
 
@@ -288,12 +297,7 @@ impl ErMarch {
         self.drone.set_host_clip_start(self.host_clip_start);
         (self.place, self.seen) = (Some(place), Some(first));
         let mut material = ShaderMaterial::new_gd();
-        let shader = match self.kind {
-            Kind::Bulb => "res://march_bulb.gdshader",
-            Kind::Folds => "res://march_folds.gdshader",
-        };
-        let shader = ResourceLoader::singleton().load(shader).and_then(|s| s.try_cast::<Shader>().ok());
-        material.set_shader(&shader.ok_or("its shader isn't in the project")?);
+        material.set_shader(&shader(&format!("res://{}.gdshader", self.shaders()))?);
         let own = data.get("palette").and_then(Value::as_array);
         let colors = (0..4).map(|k| {
             let color = own.and_then(|colors| colors.get(k)).map(|c| [0, 1, 2].map(|i| c[i].as_f64().unwrap_or(0.0)));
@@ -302,25 +306,9 @@ impl ErMarch {
             [linear.r as f64, linear.g as f64, linear.b as f64, 1.0]
         });
         material.set_shader_parameter("palette", &vectors(colors));
-        // (behind whatever else is see-through)
-        material.set_render_priority(-128);
-        let mut quad = QuadMesh::new_gd();
-        quad.set_size(Vector2::new(2.0, 2.0));
-        let mut drawn = MeshInstance3D::new_alloc();
-        drawn.set_name("march");
-        drawn.set_mesh(&quad);
-        drawn.set_material_override(&material);
-        drawn.set_cast_shadows_setting(ShadowCastingSetting::OFF);
-        // (never culled: the shader puts it over the whole view, wherever the node is)
-        drawn.set_custom_aabb(Aabb::new(Vector3::splat(-1.0e15), Vector3::splat(2.0e15)));
+        let drawn = over_view("march", &mut material);
         self.base_mut().add_child(&drawn);
         self.material = Some(material);
-        if self.resolution < 1.0
-            && let Some(mut viewport) = self.base().get_viewport()
-        {
-            self.resolution_before = Some((viewport.clone(), viewport.get_scaling_3d_scale()));
-            viewport.set_scaling_3d_scale(self.resolution as f32);
-        }
         // The fractal worked out once every node has moved the view's camera, right before the frame is drawn
         let draw = self.base().callable("sync_view");
         RenderingServer::singleton().connect("frame_pre_draw", &draw);
@@ -375,14 +363,70 @@ impl ErMarch {
         self.views += 1;
     }
 
-    /// The frame about to be drawn: the fractal worked out for it and handed to the shader
+    /// The fractal's shaders: this one marches over the view, the one of its name with _low into a smaller picture
+    fn shaders(&self) -> &'static str {
+        match self.kind {
+            Kind::Bulb => "march_bulb",
+            Kind::Folds => "march_folds",
+        }
+    }
+
+    /// The smaller picture and what lays it over the view, made when they're first asked for
+    fn make_low(&mut self) -> Result<(), String> {
+        let mut low = Low::new(&shader(&format!("res://{}_low.gdshader", self.shaders()))?);
+        if let Some(material) = self.material.as_ref() {
+            low.material.set_shader_parameter("palette", &material.get_shader_parameter("palette"));
+        }
+        self.base_mut().add_child(low.viewport());
+        let mut picture = ShaderMaterial::new_gd();
+        picture.set_shader(&shader("res://march_picture.gdshader")?);
+        if let Some(drawn) = low.viewport().get_texture() {
+            picture.set_shader_parameter("picture", &drawn.to_variant());
+        }
+        let laid = over_view("picture", &mut picture);
+        self.base_mut().add_child(&laid);
+        self.low = Some((low, picture));
+        Ok(())
+    }
+
+    /// The smaller picture aimed for the frame about to be drawn, or not drawn, with every pixel of the view's asked for
+    /// or the map hidden
+    fn aim_low(&mut self, about: Vector3) {
+        let wanted = self.resolution < 1.0 && self.base().is_visible_in_tree();
+        if wanted
+            && self.low.is_none()
+            && let Err(error) = self.make_low()
+        {
+            godot_error!("ErMarch: {error}");
+            self.resolution = 1.0;
+            return;
+        }
+        let view = self.base().get_viewport();
+        let (Some((low, picture)), Some(material)) = (self.low.as_mut(), self.material.as_mut()) else { return };
+        match view.filter(|_| wanted) {
+            Some(view) => {
+                picture.set_shader_parameter("drawn_from", &about.to_variant());
+                low.aim(&view, about, self.resolution, &mut [material, picture]);
+            }
+            None => low.stop(&mut [material, picture]),
+        }
+    }
+
+    /// The frame about to be drawn: the fractal worked out for it and handed to the shaders
     fn draw(&mut self) {
         self.look();
         self.drawn = true;
         let from = self.base().get_global_transform().origin;
+        self.aim_low(from);
         let reach = self.drone.shown_clip().1;
         let (Some(seen), Some(material)) = (self.seen.as_ref(), self.material.as_mut()) else { return };
-        let mut set = |name: &str, value: Variant| material.set_shader_parameter(name, &value);
+        let mut low = self.low.as_mut().map(|(low, _)| &mut low.material);
+        let mut set = |name: &str, value: Variant| {
+            material.set_shader_parameter(name, &value);
+            if let Some(low) = low.as_mut() {
+                low.set_shader_parameter(name, &value);
+            }
+        };
         set("drawn_from", from.to_variant());
         set("reach", ((reach / seen.size) as f32).to_variant());
         match &seen.view {
@@ -510,37 +554,65 @@ impl ErMarch {
         self.frozen = on;
     }
 
-    /// A test's: what the shader draws (its "show"): 0 the fractal, 1 how many steps each ray took, 2 how far it went
+    /// A test's: what the shaders draw (their "show"): 0 the fractal, 1 how many steps each ray took, 2 how far it went; and
+    /// of a smaller picture laid over the view, 3 how far its rays are from the view's own, 4 its eyes' places
     #[func]
     fn set_show(&mut self, what: i32) {
-        if let Some(material) = self.material.as_mut() {
+        let low = self.low.as_mut().map(|(low, picture)| [&mut low.material, picture]);
+        for material in self.material.iter_mut().chain(low.into_iter().flatten()) {
             material.set_shader_parameter("show", &what.to_variant());
         }
     }
 
-    /// A test's: how far the drawn world's ray from the camera's place along each way (Godot's axes) goes till it meets
-    /// the fractal by the engine's own marching, a pixel there being so many radians; -1: it meets nothing
+    /// The share of the view's pixels drawn, across and down
     #[func]
-    fn meets(&self, ways: PackedVector3Array, pixels: PackedFloat64Array) -> PackedFloat64Array {
+    fn resolution(&self) -> f64 {
+        self.resolution
+    }
+
+    /// A test's: the share of the view's pixels drawn from the next frame on
+    #[func]
+    fn set_resolution(&mut self, share: f64) {
+        self.resolution = share;
+    }
+
+    /// A test's: the viewport of the smaller picture (null while there's none)
+    #[func]
+    fn low_view(&self) -> Option<Gd<SubViewport>> {
+        self.low.as_ref().map(|(low, _)| low.viewport().clone())
+    }
+
+    /// A test's: the eyes the smaller picture was last aimed from, four vectors each (Low::aimed())
+    #[func]
+    fn low_eyes(&self) -> PackedVector3Array {
+        self.low.as_ref().map_or_else(PackedVector3Array::new, |(low, _)| low.aimed())
+    }
+
+    /// A test's: how far the drawn world's ray from a place, told from the camera's, along each way (Godot's axes) goes
+    /// till it meets the fractal by the engine's own marching, a pixel there being so many radians; -1: it meets nothing
+    #[func]
+    fn meets(&self, from: Vector3, ways: PackedVector3Array, pixels: PackedFloat64Array) -> PackedFloat64Array {
         let Some(seen) = self.seen.as_ref() else { return PackedFloat64Array::new() };
+        let from = map_axes(from);
         let reach = self.drone.shown_clip().1 / seen.size;
         let far = ways.as_slice().iter().zip(pixels.as_slice()).map(|(way, &pixel)| {
             let way = map_axes(*way);
             let length = way.iter().map(|x| x * x).sum::<f64>().sqrt();
-            seen.view.meets([0.0; 3], way.map(|x| x / length), pixel, reach).unwrap_or(-1.0)
+            seen.view.meets(from, way.map(|x| x / length), pixel, reach).unwrap_or(-1.0)
         });
         PackedFloat64Array::from(far.collect::<Vec<f64>>().as_slice())
     }
 
-    /// A test's: how near the fractal the engine has the drawn world's point far along each way from the camera's place
-    /// (what a ray there may step), in drawn units
+    /// A test's: how near the fractal the engine has the drawn world's point far along each way from a place, told from
+    /// the camera's (what a ray there may step), in drawn units
     #[func]
-    fn clears(&self, ways: PackedVector3Array, far: PackedFloat64Array) -> PackedFloat64Array {
+    fn clears(&self, from: Vector3, ways: PackedVector3Array, far: PackedFloat64Array) -> PackedFloat64Array {
         let Some(seen) = self.seen.as_ref() else { return PackedFloat64Array::new() };
+        let from = map_axes(from);
         let clear = ways.as_slice().iter().zip(far.as_slice()).map(|(way, &far)| {
             let way = map_axes(*way);
             let length = way.iter().map(|x| x * x).sum::<f64>().sqrt();
-            seen.view.step(way.map(|x| x * far / length), FINEST)
+            seen.view.step([0, 1, 2].map(|k| from[k] + way[k] * far / length), FINEST)
         });
         PackedFloat64Array::from(clear.collect::<Vec<f64>>().as_slice())
     }

@@ -95,7 +95,8 @@ Surface maps (`ErSurfaceMap`):
   `frames/sphere_worlds.rs`.
 - `mesh_data.rs`: meshes as Godot's renderer keeps them, made off the main thread and uploaded in chunks.
   `meshes.rs`: meshes made once and kept by key. `warmer.rs`: a smooth chart asked ahead of the drone.
-- `low_pass.rs`: a floor drawn through a lower-resolution pass (auto resolution).
+- `low_pass.rs`: a floor drawn through a lower-resolution pass (auto resolution). `march_low.rs`: the solid fractals'
+  own, both of a headset's eyes in one picture.
 
 Other map kinds: `sphere.rs` (`ErSphere`; `sphere/globe.rs`, `sphere/passes.rs`), `planet.rs` (a sphere map's planet
 tiles), `fractal.rs` (`ErFractal`), `mandelbrot.rs` (`ErMandelbrot`), `march.rs` (`ErMarch`, the solid

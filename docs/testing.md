@@ -47,7 +47,9 @@ layering or performance:
 - **The solid fractals (`march.rs`, `march_*.gdshader`):** the engine's test (`cargo test -p eternal_return_engine
   --test march`: every distance against whole numbers, to 250 decades down, at corners and edges too), and the picture
   against the engine by `tests/march_check.gd` with `--drone`, on a few maps `tools/march_map.py` starts deep
-  (`--center`, `--unit`). What they cost a frame: `tests/march_time.gd`.
+  (`--center`, `--unit`), at `--resolution=1` and `0.5`. In a headset: `tests/xr_march.gd` (each eye drawn at every
+  resolution, its pixels along their own rays), first by `tools/stand_in_headset.sh` with `--size=3 --region=0.88`. What
+  they cost a frame: `tests/march_time.gd`.
 - **Engine optimizations meant to keep results:** cut both ways in place over a pilot's flight replay and compare
   (tiles and window); the engine's tests for pure arithmetic.
 - **The core, its Python binding or a vector:** `cargo test --release` and `tools/python_tests.sh` (CI's Python tests
@@ -275,3 +277,6 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   `r6c_configs`, with a selected object the follower hasn't got.
 - 12-22 the held zoom's mend was tested flying, and still only down to half the starting lengths -> `features.rs`'s
   `a_zoom_without_flight_near_or_far_leaves_auto_scale_nothing_to_catch_up` goes to under a tenth of one length.
+- 12-22 the solid fractals at under full resolution were drawn on flat screens only, and drew nothing in the headset
+  (its timing run read an empty frame's times as fast ones) -> `xr_march.gd`, on `tools/stand_in_headset.sh` before the
+  headset: it FAILs on an eye with nothing in it.

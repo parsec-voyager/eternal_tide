@@ -18,6 +18,7 @@ mod low_pass;
 mod mandelbrot;
 mod map;
 mod march;
+mod march_low;
 mod mesh_data;
 mod meshes;
 mod patches;

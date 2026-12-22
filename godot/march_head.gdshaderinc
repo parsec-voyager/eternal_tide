@@ -1,6 +1,6 @@
-// What the solid fractals' shaders share (march_bulb.gdshader, march_folds.gdshader): a fractal drawn by marching each
-// pixel's ray through it, each step as long as nothing of it is nearer, on a quad over the whole view. Nothing is built
-// and nothing kept: what's drawn depends on the frame's own numbers alone.
+// What the solid fractals' shaders share (march_bulb.gdshaderinc, march_folds.gdshaderinc): a fractal drawn by marching
+// each pixel's ray through it, each step as long as nothing of it is nearer, over the whole view. Nothing is built and
+// nothing kept: what's drawn depends on the frame's own numbers alone.
 //
 // Each frame the engine hands over the fractal about the drone's camera (its march module, whose docs say how a dive
 // never runs out of digits, and what each was written from): balls about the camera, each SHELL_STEP times smaller than
@@ -9,6 +9,7 @@
 #include "res://tiny.gdshaderinc"
 #include "res://fog.gdshaderinc"
 #include "res://look.gdshaderinc"
+#include "res://march_axes.gdshaderinc"
 
 const int SHELLS = 8;
 // A ray has met the fractal within this share of a pixel of it; what's finer than FINE of a pixel isn't told apart; a
@@ -29,7 +30,7 @@ uniform vec4 rows[24];
 uniform vec4 shells[8];
 uniform vec4 palette[4];
 // A test's: 1 draws how many steps each ray took over 256, 2 the log2 of how far it went over 16 (0: it met nothing), each
-// as its digits in 32nds: red, green, blue
+// as its digits in 32nds: red, green, blue; 3 and 4, march_picture.gdshader's
 uniform int show = 0;
 
 // The smallest ball that holds a point

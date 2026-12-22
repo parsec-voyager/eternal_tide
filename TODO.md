@@ -1124,8 +1124,10 @@ to 12 decades down, then drawn out into smooth sheets, its own shape.
 Last checked: 22 December.
 - The user likes the look (22 December, from pictures). Theirs to say: whether a third comes next. Suggested: a folded
   fractal with more to see than the sponge (the Mandelbox or a kaleidoscopic one), which stays sharp at any depth.
-- Not measured yet: a frame's cost on the Mac and in the headset (`tests/march_time.gd`). By its steps, 12 to 39 a
-  pixel, the sponge may do in the headset at half resolution and the bulb not.
+- In the headset (22 December, `tests/march_time.gd`, every pixel drawn; 13.9 ms is a frame's room, 2.1 of it taken with
+  nothing drawn), the GPU's time: the sponge 10.0 ms, deep down 11.5, at an edge 18.5; the Mandelbulb 8.9 from outside,
+  74 close to it, 101 deep down. Half resolution, which the maps open at, drew nothing there (mended since:
+  `march_low.rs`) and is still to be timed, as is all of it on the Mac.
 - To do if it goes on: a first pass at a few pixels a ray, the rest starting from it; the picture's edges smoothed (each
   pixel is one ray, so they crawl); its depth written, for anything drawn among it; a gap of the bulb's too thin for
   the drone told from a wall (five minutes into a dive, 1e-74, among sheets thinner than itself, it stood still).

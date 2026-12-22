@@ -39,6 +39,10 @@ log buffer: `adb logcat -G 16M`.
   over `adb shell run-as` (Android strips an intent's extras), restarts the app, follows logcat and takes a capture
   at every `XR SHOT <name>` line. The left controller's X prints `XR SHOT markN`: the wearer marking a moment.
 - Run a headset test on the desktop first.
+- With no headset at hand (a cloud session too): `tools/stand_in_headset.sh` runs the game in a made-up one on a Linux
+  machine (Monado, OpenXR's open runtime; its head sways): two eyes in one picture and OpenXR's own calls, so what
+  breaks for being drawn twice, by the head's place or in a part of the picture (`xr_march.gd`'s `--region=`) breaks
+  there. `tests/eye_pictures.gd` reads back what each eye is drawn. No frame rates, and nothing of the vendors plugin's.
 - Captures: `adb exec-out screencap` is 4128x2208, both eyes side by side, each eye rotated (the displays are
   canted: measure by corners and diagonals). `.eye.png`/`.png` are the middle crop, `.full.png` the whole. A capture
   is black while the headset is off a face. For anything placed by where the eye is (sky shaders, things at
@@ -97,6 +101,11 @@ log buffer: `adb logcat -G 16M`.
   there means GPU-throttled, not CPU), and Godot's TIME_PROCESS monitor is the last second's maximum, not a frame's.
   The logs have per-second means (`gpu_ms`, `render_ms`, `tick_ms`).
 - A replay's fps in the headset is lower than the pilot's (following costs): take fps from the pilot's own log.
-- `scaling_3d_scale` on the XR viewport costs an upscale pass: not a way to save GPU time.
+- **Never `scaling_3d_scale` on the XR viewport:** nothing is drawn. The system's dynamic resolution has the view drawn
+  in a part of its picture, and Godot 4.7.2 holds that part against the scaled picture, which it doesn't fit in ("When
+  supplying a custom region, it must be contained within the framebuffer rectangle", then "!draw_list.active"); the GPU
+  time of such a run is an empty frame's (22 December 2026: the solid fractals at 0.7 and 0.5). Once the system has made
+  the part small enough, a heavy view is drawn again, at the part's own size. To draw a thing in fewer pixels: a pass
+  into a picture of its own, laid over the view by each pixel's own ray (`march_low.rs`, `march_picture.gdshader`).
 - The headset's settings change its frame rates (antialiasing above all): compare fps only between runs with the
   same settings ([testing.md](testing.md)).
