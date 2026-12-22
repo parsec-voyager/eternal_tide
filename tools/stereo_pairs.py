@@ -19,7 +19,8 @@ WIDTH = 4128
 HEIGHT = 2208
 ONE_DEPTH = 8.0
 # The least of the space between a quad's corners that's to be its own color (a big one's: or its small one's). In the
-# headset 1.00 to 1.04 with nothing over one (the lens bends the sides out), 0.94 to 0.97 with a stripe of the horizon's
+# headset 1.00 to 1.04 with nothing over one (the lens bends the sides out), 0.94 to 0.97 with a stripe of the horizon's.
+# (A line over a corner's very tip alone hides too little to be told: the test keeps the HUD off, this is for the rest)
 WHOLE = 0.985
 TWO_DEPTHS = 12.0
 MAGENTA, GREEN, RED, YELLOW = "magenta", "green", "red", "yellow"

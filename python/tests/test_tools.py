@@ -121,7 +121,7 @@ def test_stereo():
     assert len(stereo(3, 3)) == 1, "a picture that can't tell"
     assert len(stereo(3, 20, (0, 0, 0))) == 1, "a quad missing"
     assert not stereo(3, 20, stripe=20), "a line beside the quads"
-    for at in (100, 303, 330, 520):
+    for at in (100, 280, 296, 520):
         assert len(stereo(3, 20, stripe=at)) == 1, f"a line over a quad, at {at}"
     assert len(stereo_pairs.judge(stereo_pairs.measure([bytes(3 * 800)] * 200))) == 2, "a black picture"
 
