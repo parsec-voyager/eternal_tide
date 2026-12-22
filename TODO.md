@@ -754,8 +754,9 @@ Left:
   builder (`--builders=2`): the smooth Darb torus's 6 s dive 0.6 to 1.2 s behind, 1.0 on average, against 0.9 to
   2.0 and 1.5 (10 dives each), the Penrose monkey 0.2 to 0.3 against 0.2 to 0.4, the knot, the Darb torus's frames
   and the Penrose plane the same, the 30 s dives as deep and nothing behind after the start either way; but the
-  smooth Darb torus's longest frame after the first 4 s was 30 to 50 ms against 22 to 24 (three cores, nothing
-  drawn), one second of 78 at 64 frames: the headset's frame times to say, by the switch, before `BUILDERS` is 2.
+  smooth Darb torus's longest frame after the first 4 s was 30 to 50 ms (3 dives) against 22 to 37 (6; three cores,
+  nothing drawn), one second of 78 at 64 frames: the headset's frame times to say, by the switch, before `BUILDERS`
+  is 2.
   Also left: the plain surface's builds at depth, which pace the dive; a frames build places 22 corners for each
   it keeps (6,000 for 265); and the count itself, which takes a level built anywhere as standing (the finest built
   but out of the drone's reach 11.7 to 12.8 s of 26.4 in that dive, by a first measure checked once).
