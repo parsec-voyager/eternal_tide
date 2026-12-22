@@ -44,9 +44,9 @@ const FAR_START: f64 = 1.0;
 /// time)
 const REBASE_CELLS: f64 = 1_048_576.0;
 const REBASE_UNITS: f64 = 1_048_576.0;
+/// ... and never from one within so many units of it
+const REBASE_NEAR: f64 = 1e-3;
 const REBASE_PASSES: usize = 3;
-/// ... or from more than this many times as far as it is from a corner of its face (in cells)
-const REBASE_LEAVES: f64 = 32.0;
 /// How many bases' offsets a world keeps before it lets them all go
 const OFFSETS_KEPT: usize = 4096;
 
@@ -725,17 +725,12 @@ pub fn below(
             Ok(Looked { square, face: g, base, d: found.d, base_offset: offset, place: x, straight })
         };
         // (a foot within half a cell of its base has no nearer point of the level: a cell by a vertex of many faces can
-        // be more than REBASE_UNITS across. By a corner the surface's leaves are as small as the foot is near it, and
-        // one told from many times that off is no better than one told from millions of cells: 2.23 for 3, 3 cells from
-        // a corner of the smooth Darb torus, from a base 181036 cells off)
+        // be more than REBASE_UNITS across; nor is one within REBASE_NEAR of it to be told any better, however many cells
+        // that is: by a vertex of three faces they are 1e-24 units at 2^150, and a foot told from the cell nearest it
+        // was a float's rounding off again, 1e7 cells, and its face passed over for the vertex)
         let far = |at: &Looked| {
-            let cells = at.d[0].abs().max(at.d[1].abs());
-            let from_side = |b: &IBig, d: f64| (int_float(b) + d).min(int_float(&(n - b)) - d);
-            let from_corner = from_side(&at.base.0, at.d[0]).max(from_side(&at.base.1, at.d[1]));
-            deep && !(cells <= 0.5
-                || cells <= REBASE_CELLS
-                    && cells <= REBASE_LEAVES * (1.0 + from_corner)
-                    && norm(at.place) <= REBASE_UNITS)
+            let (cells, units) = (at.d[0].abs().max(at.d[1].abs()), norm(at.place));
+            deep && !(cells <= 0.5 || units <= REBASE_NEAR || cells <= REBASE_CELLS && units <= REBASE_UNITS)
         };
         // A look found from far off made again from the level's point nearest its foot, in its face
         let settled = |mut at: Looked| -> Result<Looked, Stop> {

@@ -131,7 +131,10 @@ fn step_nearer(kind: Kind, d: [f64; 2], limits: [f64; 4], by_u: V3, by_v: V3, of
         let low = (d[0] > lo_u || w[0] >= 0.0) && (d[1] > lo_v || w[1] >= 0.0);
         let high = match kind {
             Kind::Quad => (d[0] < hi_u || w[0] <= 0.0) && (d[1] < hi_v || w[1] <= 0.0),
-            Kind::Triangle => d[0] + d[1] < hi_u - ON_LONG_SIDE * hi_u.abs().max(1.0) || w[0] + w[1] <= 0.0,
+            Kind::Triangle => {
+                d[0] + d[1] < hi_u - ON_LONG_SIDE * hi_u.abs().max(d[0].abs()).max(d[1].abs()).max(1.0)
+                    || w[0] + w[1] <= 0.0
+            }
         };
         low && high && w[0].is_finite() && w[1].is_finite()
     };
@@ -168,6 +171,9 @@ const VERTEX_CELL: f64 = 1e-3;
 const VERTEX_HALVINGS: usize = 16;
 /// ... and so many halvings at most at a time
 const MOST_HALVINGS: usize = 960;
+/// A patch further off a deep search's base than this many times its own size is expanded about its own middle
+/// (Smooth::steps_expansion())
+const PATCH_OFF: f64 = 8.0;
 /// By a corner, a deep search's step cut under this share of itself is a poor one (Smooth::nearest())
 const SMALL_SHARE: f64 = 1.0 / 16.0;
 /// A target no further to the side of a point's normal than this share of its distance is straight over it (its
@@ -193,7 +199,7 @@ impl Smooth {
     }
 
     /// An irregular face's expansion in steps of h about its lattice point (U, V) (its exact point s0), from the patch
-    /// the point d steps further is in: (E, c) with the point d' steps out c + sum E[a][b] d'^a d'^b. The expansion
+    /// the point d steps further is in, about the base or, for a patch far off it, about its own middle. The expansion
     /// depends on the patch alone, not on where in it d is: worked out only for a patch not in known (by its path in
     /// the tree; None, the one by an extraordinary vertex), and added to it. A deep point below on an irregular face
     /// took 130 us, most of it the base's exact point and the same expansion again every Newton round. The lattice
@@ -207,7 +213,7 @@ impl Smooth {
         s0: &[RBig; 3],
         d: [f64; 2],
         known: &mut Expansions,
-    ) -> Result<(Vec<f64>, V3), Stop> {
+    ) -> Result<Expansion, Stop> {
         let kind = self.kinds[face];
         // Down the tree toward the point d steps out, while the nodes are bigger than a quarter step: a node's own
         // parameters of it are A + B d, kept as whole numbers over N (A = (a_s, a_t) / N, B = b / N): each level
@@ -288,7 +294,21 @@ impl Smooth {
         };
         // (No regular piece there at all, by a border: an expansion fitted to exact points, not this module's)
         let Some(leaf) = leaf else { return Err(Stop::NotHere) };
-        let found = leaf.expansion(self.order, u, v, h, s0, [0.0, 0.0])?;
+        // (A patch many times its own size off the base is expanded about its own middle: from the base its terms are
+        // that many times that to their powers, and what's left of a float's digits after them was nothing. By a
+        // vertex of four faces 2^102 cells across, from a base 5e9 cells from it, the patches a few hundred cells from
+        // the vertex came out nearer the camera than the surface under it: 1.6 for 5.1, in a dive, 22 December 2026)
+        let about = if self.vertex_fix && key.is_some() {
+            let twice_b = &b << 1;
+            let middle = [&a_s, &a_t].map(|a| quotient(&(n - (a << 1)), &twice_b));
+            let size = quotient(n, &b).abs();
+            let off = middle[0].abs().max(middle[1].abs());
+            if off.is_finite() && off > PATCH_OFF * size { middle } else { [0.0, 0.0] }
+        } else {
+            [0.0, 0.0]
+        };
+        let (e, c) = leaf.expansion(self.order, u, v, h, s0, about)?;
+        let found = Expansion { e, c, about };
         known.push((key, found.clone()));
         Ok(found)
     }
@@ -315,7 +335,7 @@ impl Smooth {
         let length = |x: V3| dot3(x, x).sqrt();
         // (the stand-in's Jacobian, half a step in: the cell's size, worked out for the search anyway; a base with a
         // leaf of its own isn't an extraordinary vertex)
-        let (e, _) = self.steps_expansion(face, (u, v, h), (i, j, n), s0, [0.0, 0.0], known)?;
+        let e = self.steps_expansion(face, (u, v, h), (i, j, n), s0, [0.0, 0.0], known)?.e;
         if known.iter().all(|(path, _)| path.is_some()) {
             return Ok(None);
         }
@@ -327,9 +347,7 @@ impl Smooth {
         let inward = |x: &IBig| if *x == IBig::ZERO { 1.0 } else { -1.0 };
         let mut far = |steps: f64| -> Result<f64, Stop> {
             let d = [steps * inward(i), steps * inward(j)];
-            let (e, c) = self.steps_expansion(face, (u, v, h), (i, j, n), s0, d, known)?;
-            let x = patch::evaluate(&e, order, d, 0, 0).map_err(Self::newton_error)?;
-            Ok(length([c[0] + x[0], c[1] + x[1], c[2] + x[2]]))
+            Ok(length(self.steps_expansion(face, (u, v, h), (i, j, n), s0, d, known)?.point(order, d)?))
         };
         let power = (far(2.0)? / far(1.0)?).log2().clamp(0.5, 1.0);
         if power.is_nan() {
@@ -588,9 +606,8 @@ impl Smooth {
                 }
                 // How far the surface d steps out is from the target (squared), on the leaf it's in
                 let far = |d: [f64; 2], known: &mut Expansions| -> Result<f64, Stop> {
-                    let (e, c) = self.steps_expansion(face, (&u, &v, &h), (i, j, n), s0, d, known)?;
-                    let at = patch::evaluate(&e, order, d, 0, 0).map_err(Self::newton_error)?;
-                    Ok((c[0] + at[0] - r[0]).powi(2) + (c[1] + at[1] - r[1]).powi(2) + (c[2] + at[2] - r[2]).powi(2))
+                    let x = self.steps_expansion(face, (&u, &v, &h), (i, j, n), s0, d, known)?.point(order, d)?;
+                    Ok((x[0] - r[0]).powi(2) + (x[1] - r[1]).powi(2) + (x[2] - r[2]).powi(2))
                 };
                 let mut passes = 3;
                 // By a corner (vertex_fix), as on the shallow side: a start from the points 3^k cells off it into
@@ -685,9 +702,8 @@ impl Smooth {
                 // (with vertex_fix, the distance at d: the last step's, once one's taken)
                 let mut here: Option<f64> = None;
                 for _ in 0..passes {
-                    let (e, c) = self.steps_expansion(face, (&u, &v, &h), (i, j, n), s0, d, &mut known)?;
-                    free = patch::newton(&e, order, [r[0] - c[0], r[1] - c[1], r[2] - c[2]], d)
-                        .map_err(Self::newton_error)?;
+                    let patch_here = self.steps_expansion(face, (&u, &v, &h), (i, j, n), s0, d, &mut known)?;
+                    free = patch_here.nearest(order, r, d)?;
                     let mut moved = clip_steps(kind, free, limits, self.vertex_fix);
                     if self.vertex_fix {
                         let now = match here {
@@ -713,9 +729,10 @@ impl Smooth {
                         // (No step toward the leaf's own nearest point, or hardly one: it may lie leaves away, where
                         // the leaf isn't the surface. A step nearer where d is, if there is any)
                         if passes > 3 && share < SMALL_SHARE {
-                            let at = |a, b| patch::evaluate(&e, order, d, a, b).map_err(Self::newton_error);
-                            let (x, by_u, by_v) = (at(0, 0)?, at(1, 0)?, at(0, 1)?);
-                            let off = [0, 1, 2].map(|k| c[k] + x[k] - r[k]);
+                            let x = patch_here.point(order, d)?;
+                            let by_u = patch_here.derivative(order, d, 1, 0)?;
+                            let by_v = patch_here.derivative(order, d, 0, 1)?;
+                            let off = [0, 1, 2].map(|k| x[k] - r[k]);
                             if let Some(step) = step_nearer(kind, d, limits, by_u, by_v, off) {
                                 let mut share = 1.0;
                                 while share > SMALL_SHARE * SMALL_SHARE {
@@ -784,14 +801,8 @@ impl Smooth {
             (x, ju, jv)
         } else {
             let s0 = s0.as_ref().ok_or_else(|| Stop::Bad("a deep search without its base".into()))?;
-            let (e, c) = self.steps_expansion(face, (&u, &v, &h), (i, j, n), s0, d, &mut known)?;
-            let at = patch::evaluate(&e, order, d, 0, 0).map_err(Self::newton_error)?;
-            let x = [c[0] + at[0], c[1] + at[1], c[2] + at[2]];
-            let (by_u, by_v) = (
-                patch::evaluate(&e, order, d, 1, 0).map_err(Self::newton_error)?,
-                patch::evaluate(&e, order, d, 0, 1).map_err(Self::newton_error)?,
-            );
-            (x, by_u, by_v)
+            let at = self.steps_expansion(face, (&u, &v, &h), (i, j, n), s0, d, &mut known)?;
+            (at.point(order, d)?, at.derivative(order, d, 1, 0)?, at.derivative(order, d, 0, 1)?)
         };
         let off = [place[0] - r[0], place[1] - r[1], place[2] - r[2]];
         let gradient = [dot3(by_u, off), dot3(by_v, off)];
@@ -808,7 +819,14 @@ impl Smooth {
             limits,
             Some(gradient),
             [0.0, 0.0],
-            if shallow { count * (0.5f64).powi(50) } else { 0.0 },
+            if shallow {
+                count * (0.5f64).powi(50)
+            } else if self.vertex_fix {
+                // (deep, d's two parts can be 1e20 steps and more along a long side from a base on it)
+                ON_LONG_SIDE * d[0].abs().max(d[1].abs())
+            } else {
+                0.0
+            },
         );
         let found = Nearest { d, free, past, place, straight };
         if !shallow {

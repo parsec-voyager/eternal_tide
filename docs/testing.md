@@ -268,3 +268,7 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   triangle's long side and from a foot far off it was wrong on a quarter of the ticks and more, past 2^32 cells across
   a face (about 23 halvings down the smooth Darb torus) -> the engine's `darb_first_cells.rs`. A list of places tried
   says little: the misses came out of a few thousand random ones, held against the surface's own exact points.
+- 12-22 the point below by a corner was tried at a place at a time, never through a dive's loops in the time a flight
+  has, nor by corners of three and four faces past 80 halvings: each loop by a many-faced corner stopped the frame for
+  112 ms, and by the others 1 random point in 7 was wrong -> `darb_first_cells.rs`'s `diving_at_a_vertex_of_many_faces`
+  and `by_vertices_of_few_faces`.

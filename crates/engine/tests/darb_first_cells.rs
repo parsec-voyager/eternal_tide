@@ -277,3 +277,38 @@ fn diving_at_a_vertex_of_many_faces() {
     assert!(off.is_empty(), "{} of {} off their height", off.len(), 2 * tick);
     assert!(carried > 30, "{carried} loops of 36 from the last foot's corner");
 }
+
+/// A camera over random points a tenth of a unit to a thousand from a vertex of four faces and one of three, a cell by
+/// them some 1e-10 and 1e-24 units: patches far smaller than they are off the base, and feet a great many cells off it
+#[test]
+fn by_vertices_of_few_faces() {
+    let map = darb();
+    let chart = map.chart();
+    let mut seed = 26_150u64;
+    let (mut tried, mut off) = (0, Vec::new());
+    for face in [1usize, 26] {
+        let n = IBig::from(488) << 150usize;
+        let world = World::new(n.clone(), map.rho, face, IBig::ZERO, IBig::ZERO);
+        let corner = (face, IBig::ZERO, IBig::ZERO);
+        let up = unit(cross(beside(&corner, &n, (1, 0), 20.0), beside(&corner, &n, (0, 1), 20.0)));
+        let up = up.map(|x| x * dot(up, map.asked(|| chart.normal(face, 0.0, 0.0)).unwrap()).signum());
+        let (a, b) = in_plane(up);
+        let corners = round(face, &IBig::ZERO, &IBig::ZERO, &n);
+        assert!(corners.len() < 5, "a vertex of few faces");
+        for number in 0..160 {
+            let away = 10f64.powf(-1.0 + 4.0 * rolled(&mut seed));
+            let (turn, height) = (6.28 * rolled(&mut seed), 10f64.powf(-1.0 + 2.5 * rolled(&mut seed)));
+            let camera = along([0.0; 3], height, up, away * turn.cos(), a);
+            let camera = along(camera, away * turn.sin(), b, 0.0, a);
+            let start = Some(corners[number % corners.len()].clone());
+            let found = map.asked(|| below(&map.mesh, &chart, &map.search, &world, camera, start.clone())).unwrap();
+            tried += 1;
+            let told = found.height.abs() * map.rho;
+            if (told - height).abs() > 0.006 * away + 0.01 * height {
+                off.push(format!("face {face} {away:.3} off: {told} for {height}"));
+            }
+        }
+    }
+    println!("{} of {tried} off: {:#?}", off.len(), &off[..off.len().min(12)]);
+    assert!(off.is_empty(), "{} of {tried} off their height", off.len());
+}
