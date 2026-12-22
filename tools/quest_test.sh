@@ -10,9 +10,11 @@
 # awake as if worn for the test; under a session's hold (quest_hold.sh) it is already awake and stays held. Lying still
 # since it woke, it never starts tracking (its log says "Device is static" each second), so it has no boundary, and the
 # boundary's setup screen blocks every launch ("a Guardian dialog is currently showing"): then the boundary is paused
-# for the test. Tracking (worn, or put down after), it is left on, unless the app then draws nothing for 30 s (the
-# launch held for a boundary it can't find): then it's paused too and the app launched again. All undone when this ends, however it ends but a
-# kill -9: a headset this woke then sleeps. (Held, the headset no longer says whether it is worn: tracking tells.)
+# for the test, as it is with the boundary's dialog in front. Tracking (worn, or put down after), it is left on, unless
+# the app then never starts in 20 s or draws nothing in 25 (the launch held for a boundary it can't find): then it's
+# paused too and the app launched again with the same args, three launches at most. All undone when this ends, however
+# it ends but a kill -9: a headset this woke then sleeps. (Held, the headset no longer says whether it is worn: tracking
+# tells.)
 A=~/Library/Android/sdk/platform-tools/adb
 P=org.eternaltide.flight
 out=$1; limit=$2; shift 2
@@ -57,6 +59,8 @@ start=$(date +%s)
 seen=0
 tries=1
 : > $out/log.txt
+# (an earlier test's, in the same folder: read below as this one's app having run)
+: > $out/all.txt
 while (( $(date +%s) - start < limit )); do
   sleep 1
   PID=$($A shell pidof $P | tr -d '\r')
