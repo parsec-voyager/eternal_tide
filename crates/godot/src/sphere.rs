@@ -207,12 +207,24 @@ const CLIP_CORNER: f64 = 2.3;
 const DEFAULT_SUN: V3 = [0.35, -0.45, 0.82];
 
 /// A frame's plan and its level rows (the shader's whole array, zero-padded), and what it was made for: the world (its
-/// text), the camera's height and place in steps of PLAN_MOVE, the pixel's angle and the clip end in eighths of an
-/// octave, and whether over the planet
+/// text), the pixel's angle and the clip end in eighths of an octave, and whether over the planet; and the camera's
+/// place and height
 struct Drawn {
-    key: (Arc<str>, i64, [i64; 3], i64, i64, bool),
+    key: (Arc<str>, i64, i64, bool),
+    at: V3,
+    height: f64,
     plan: Planned,
     levels: PackedVector4Array,
+}
+
+impl Drawn {
+    /// Whether it still does for the camera at a place and height (PLAN_MOVE). Measured from where it was made, not in
+    /// steps of a grid: in steps of the height as it changes, a place many of them from the anchor's point was another
+    /// step's with every half a percent of the height.
+    fn near(&self, at: V3, height: f64) -> bool {
+        (0..3).all(|i| (at[i] - self.at[i]).abs() <= PLAN_MOVE * self.height)
+            && (height / self.height).log2().abs() <= PLAN_MOVE
+    }
 }
 
 /// The sphere's 3D frames, of either layout (frames.rs's sphere lattice): their settings, the level objects and giant
@@ -810,23 +822,15 @@ impl ErSphere {
             return;
         };
         let h = world.height(at).abs().max(1e-300);
-        let step = h * PLAN_MOVE;
         let octaves = |x: f64| (x.max(1e-300).log2() * 8.0).round() as i64;
-        let key = (
-            self.text.clone(),
-            (h.log2() / PLAN_MOVE).round() as i64,
-            at.map(|c| (c / step).round() as i64),
-            octaves(pixel_angle),
-            octaves(clip_end),
-            planet_on,
-        );
+        let key = (self.text.clone(), octaves(pixel_angle), octaves(clip_end), planet_on);
         // The plan over the planet hands the motif over at its finest texels
         let handoff = self
             .planet
             .as_ref()
             .filter(|_| planet_on)
             .map(|p| Handoff { finest_texel: p.pyramid.grid.finest_texel(), handoff: self.planet_handoff });
-        if self.drawn.as_ref().is_none_or(|drawn| drawn.key != key) {
+        if !self.drawn.as_ref().is_some_and(|drawn| drawn.key == key && drawn.near(at, h)) {
             let began = Instant::now();
             let made = world.plan(motif, at, pixel_angle, clip_end, handoff.as_ref());
             self.plan_ms = 1000.0 * began.elapsed().as_secs_f64();
@@ -835,7 +839,7 @@ impl ErSphere {
                     let mut levels: Vec<Vector4> = rows.iter().map(|r| Vector4::new(r[0], r[1], r[2], r[3])).collect();
                     levels.resize(LEVEL_ROWS * MAX_LEVELS, Vector4::ZERO);
                     self.plans += 1;
-                    Some(Drawn { key, plan, levels: PackedVector4Array::from(levels.as_slice()) })
+                    Some(Drawn { key, at, height: h, plan, levels: PackedVector4Array::from(levels.as_slice()) })
                 }
                 None => {
                     let text = &self.text;
