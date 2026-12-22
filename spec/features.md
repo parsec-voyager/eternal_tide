@@ -64,7 +64,8 @@ A jump (a wrap, a loop, the host's own rescale) moves the pose a step ago with i
 10. **Scale control**: about the camera (Bounded holds the clip start alone, no nearer than the lower bound); what
     auto scale still owes scales with it.
 11. **Zoom**: about the selected object's origin; the distance and auto scale's reference scale with it (toward a
-    surface the distance is measured again, and the reference goes by how it changed).
+    surface the distance is measured again, and the reference goes to where the zoom would have left the drone had it not
+    flown meanwhile, never under a quarter of its lengths from the surface).
 12. A **loop** in 9-11 (the scale past its limits, the scene looping): the drone scaled by the loop factor's power that
     brings it within them, about auto scale's point, the clip planes with it, a jump; auto scale's reference scaled by
     the jump.

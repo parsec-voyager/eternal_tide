@@ -34,7 +34,7 @@
 // ----- sphere_sierpinski.CARPET_SOURCE -----
 
 // How much a level shows, its cells 1 / F pixels across (F the footprint in cells), and whether it's too fine for any
-float showLevel(float F) { return smoothstep(SHOW_FROM, SHOW_FULL, 1.0 / max(F * er_low_fine, 1.0e-30)); }
+float showLevel(float F) { return smoothstep(SHOW_FROM, SHOW_FULL, 1.0 / max(F * er_low_fine, TINY)); }
 bool tooFine(float F) { return F * er_low_fine * SHOW_FROM >= 1.0; }
 float outlineWidth(float F) { return clamp(OUTLINE, OUTLINE_MIN * F * er_low_fine, OUTLINE_MAX * F * er_low_fine); }
 
@@ -117,7 +117,7 @@ float carpetSpans(CarpetAxis A, float toEnd, float F, float invF) {
 // One level painted over color (sphere.paint_level's interface): d the pixel's offset from the reference in this
 // level's cells, ga, gb its steps per pixel; cuts counts the times the pixel has been cut out, coarse to fine
 vec3 paintAt(vec3 color, Level L, vec2 d, vec2 ga, vec2 gb, vec4 info, inout float cuts) {
-	float Fx = max(abs(ga.x) + abs(ga.y), 1.0e-30), Fy = max(abs(gb.x) + abs(gb.y), 1.0e-30);
+	float Fx = max(abs(ga.x) + abs(ga.y), TINY), Fy = max(abs(gb.x) + abs(gb.y), TINY);
 	float show = showLevel(max(Fx, Fy));
 	// Most pixels are far from the level's edges: a rough place tells which part of its cell a pixel is in (good to
 	// float32's rounding of its offset). An outline reaches at most a pixel past its line, and a pixel half its own.

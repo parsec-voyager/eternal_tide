@@ -95,8 +95,6 @@ const NEAR_FINE: f64 = 0.125;
 /// a fast dive's Darb-i Imam levels (8.5 times their neighbors, a tenth of a second each) were never more than faint,
 /// the floor half its pattern
 const FADE_FRAMES: f64 = 4.0;
-/// How many codes a level's table of colors has room for (the patches' TABLE)
-const TABLE: usize = 24;
 /// A MultiMesh instance's floats: a 3 x 4 transform, row by row (the identity: the shader places each corner, and the
 /// map's own turn is the node's), then its custom data: where it is on its face from where its row is from (x, y: the
 /// face's units), its turn (an angle) and its row
@@ -493,12 +491,7 @@ impl SubPatches {
         made.set_shader(&self.shader(clipped));
         let floor = map.colors.floor;
         made.set_shader_parameter("floor_color", &crate::linear_uniform(floor));
-        let mut table = PackedVector3Array::new();
-        for color in map.level_colors(d).iter().take(TABLE) {
-            table.push(Vector3::new(color[0], color[1], color[2]));
-        }
-        table.resize(TABLE);
-        made.set_shader_parameter("table", &table.to_variant());
+        made.set_shader_parameter("table", &crate::patches::color_table(map, d));
         if let Some(rows) = self.rows_texture.as_ref() {
             made.set_shader_parameter("rows", &rows.to_variant());
         }
@@ -1112,7 +1105,6 @@ impl SubPatches {
                     }
                     continue;
                 };
-                let table = map.level_colors(d);
                 let base = model.surface_at(at);
                 let mut mesh = MeshBuilder::default();
                 let mut c = 0;
@@ -1132,8 +1124,7 @@ impl SubPatches {
                         normals.push(Vector3::new(n[0] as f32, n[1] as f32, n[2] as f32).normalized());
                     }
                     c += size;
-                    let color = table.get(code.max(0) as usize).copied().unwrap_or(map.colors.outline);
-                    mesh.polygon_shaded(corners, &normals, Color::from_rgba(color[0], color[1], color[2], 1.0));
+                    mesh.polygon_shaded(corners, &normals, crate::patches::coded(code as i64));
                 }
                 let data = mesh.finish();
                 let node = self.near.remove(&key).and_then(|cut| cut.node);
@@ -1210,7 +1201,7 @@ impl SubPatches {
         height: f64,
         near: f64,
         placed: &[Placed],
-        material: &dyn Fn() -> Gd<ShaderMaterial>,
+        material: &dyn Fn(i64) -> Gd<ShaderMaterial>,
     ) {
         self.triangles = 0;
         self.placed_last.clear();
@@ -1525,7 +1516,7 @@ impl SubPatches {
         for ((d, _f), cut) in self.near.iter_mut().filter(|(_, cut)| cut.used) {
             let node = cut.node.get_or_insert_with(|| {
                 let mut node = MeshInstance3D::new_alloc();
-                node.set_material_override(&material());
+                node.set_material_override(&material(*d));
                 parent.add_child(&node);
                 node
             });

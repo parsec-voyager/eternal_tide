@@ -292,7 +292,9 @@ func _process(delta: float) -> void:
 	# (a new map held till its first picture is whole, main.gd's load_hold: not flown blind)
 	if get_parent().load_hold >= 0.0:
 		return
-	var h: float = map.height()
+	# (how far from the surface, either side of it: under a sphere's or the Mandelbrot floor the height is negative, and
+	# the controls went dead there)
+	var h: float = absf(map.height())
 	if click_at >= 0.0 and map.has_method("select_center"):
 		if click_state == 0 and flown >= click_at:
 			map.select_center()

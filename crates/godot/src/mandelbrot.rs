@@ -128,6 +128,8 @@ const EARTH_COLORS: [(&str, [u8; 3]); 7] = [
 /// that's far below float32's smallest numbers, so the loop keeps it scaled, with an exponent of its own, until it's
 /// grown into a float32 (the add-on's scaled offsets).
 const SHADER: &str = "
+#include \"res://tiny.gdshaderinc\"
+
 const int ORBIT_WIDTH = 1024;
 // Escaping beyond this radius (squared) rather than 2 makes the smooth iteration count smooth
 const float BAILOUT = 1.0e6;
@@ -273,11 +275,11 @@ void fragment() {
                                 // A jump's A can be up to 1e30: ds brought down to about 1 first, so the product fits
                                 // a float32, and again after. Measured by its bigger part, not length(), whose
                                 // squares overflow a float32 past 1e19.
-                                int down = max(0, int(floor(log2(max(max_part(ds), 1.0e-30)))));
+                                int down = max(0, int(floor(log2(max(max_part(ds), TINY)))));
                                 ds = shifted(ds, -down);
                                 k += down;
                                 ds = cmul(ab.xy, ds) + cmul(ab.zw, shifted(dc, -k));
-                                down = max(0, int(floor(log2(max(max_part(ds), 1.0e-30)))));
+                                down = max(0, int(floor(log2(max(max_part(ds), TINY)))));
                                 ds = shifted(ds, -down);
                                 k += down;
                             } else {
@@ -341,8 +343,9 @@ void fragment() {
         // The distance estimate, in pixels: dz/dc overflows a float32 deep down, past which filaments are told by
         // how fast the iteration count climbs, as without it
         if (escaped && scale_exponent >= SCALED_BELOW) {
+            // (never 0: pixel is an ordinary number, and 2^SCALED_BELOW times it still a float32)
             float pixel_unscaled = pixel * exp2(float(scale_exponent));
-            edge = 0.5 * sqrt(r2) * log(r2) / max(length(dz), 1.0e-30) / max(pixel_unscaled, 1.0e-37);
+            edge = 0.5 * sqrt(r2) * log(r2) / max(length(dz), TINY) / pixel_unscaled;
         }
 #endif
     }
@@ -381,7 +384,7 @@ void fragment() {
     // The set is land, the rest ocean: deep far from the coast, shallow near it. How far from the coast, in camera
     // heights: about 1 / (ln 2 times how fast the smooth iteration count climbs across the floor), the distance
     // estimate, so the shallows keep their size next to the drone at every depth.
-    float coast = (pixel / units_per_height) / max(0.6931472 * fwidth(nu), 1.0e-30);
+    float coast = (pixel / units_per_height) / max(0.6931472 * fwidth(nu), TINY);
     float sea = clamp((log2(coast) + 9.0) / 9.0, 0.0, 1.0);
     vec3 shade = mix(SURF, SHALLOW, smoothstep(0.0, 0.25, sea));
     shade = mix(shade, OCEAN, smoothstep(0.2, 0.65, sea));
