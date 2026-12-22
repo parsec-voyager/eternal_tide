@@ -263,6 +263,9 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-19 nothing free saw the Earth's sky against the globe in the headset -> `--tiles=synthetic-globe`, regress
   `xr_sky`.
 - 12-19 late-build jumps depend on the Mac's load -> `--build-slow=<n>` (`floor_repeat.sh` defaults to 4).
+- 12-22 a pop's cause was read from the last of `xr_loops`' three level lists and its `--pop-stats` lines (a surface
+  swapped, a level's first frame), and it was the step before's (a build replaced): the picture a frame reads is the
+  one drawn the frame before -> a pop's cause is in the first step of its three lists, the stats' are the frame after's.
 - 12-20 the soak's memory check read only Godot's own count, blind to the Rust heap -> `process_mb` each second in
   the flight log (the Mac's footprint, the headset's VmRSS plus VmSwap), judged by each quarter's low.
 - 12-21 nothing read pushes for private details: the cloud folder's full path, the user's account name in it, went

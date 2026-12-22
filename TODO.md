@@ -188,13 +188,12 @@ Next:
     refresh (a missing level is worth a thousand refreshes: rightly, held still a level's first arrival is 4 to 22%
     of the picture); so levels 0 to 2 are drawn from their first builds till loops 8 to 9, 10 loops old, level 1 once
     till loop 15, 16 loops old. It's the builders' throughput in a dive's first two seconds, 50,000 to 150,000 bars
-    a build with the builders 4 times slow. Ways on: a build made to last again with its fault mended (below, a
-    candidate, not in yet); not tried, a top level's first build made cheaper (whether it's cut finer far off than it need be:
+    a build with the builders 4 times slow. Ways on: a build made to last again with its fault mended (below);
+    not tried, a top level's first build made cheaper (whether it's cut finer far off than it need be:
     not looked at), or its refresh only of what's near the drone, if it can be told from a cut over a build (21
     December, the same jump).
-  - A candidate, 22 December, not in yet (`claude/project-thread-gfkxdy`, 248a837: main of that day and it alone;
-    its `--build-held=1` is today's way; to be its own pull request after the surface's mend below, if its dives
-    over that mend hold): builds made to last a dive again, their fault mended. The two dropped below were fitted over where the drone
+  - In, 22 December (after the surface's mend below; `--build-held=1` is the way before it): builds made to last a
+    dive again, their fault mended. The two dropped below were fitted over where the drone
     would be half a second on; the dive glides forward a quarter of its height for each height down, and ten loops
     lower the drone was some 40 of its heights from that point, over parts cut for a drone that much higher. Now a
     build's camera goes down the drone's course, to where its point below comes to if it dives on as it does (and
@@ -228,8 +227,27 @@ Next:
       3.49% on main (the middle 0.76%) and 0.54 to 0.72% with it (0.59%), ten of main's dives over the worst with
       it; changes over 1%: 2 and 0, neither of main's in a frame a surface was swapped. The floor's triangles 0.32 M
       for 0.31 M, the map's tick 0.65 ms for 0.67. The smooth monkey, 4 and 5 dives: none over 0.7% either way.
-    - Not done: the same dives over the surface's mend; the knot, the strapwork torus, the Penrose monkey; a fast
-      dive's first seconds; a substitution map's builds, as they were.
+    - The Mac over the surface's mend, 22 December (the mend alone by `--build-held=1`), by turns, the builders 4
+      times slow. The triangles monkey, 16 a side: a change over 2% in 1 dive with it and 2 without; changes over
+      1%: 2 and 9; the largest 7.0 and 9.8%; the middle of each dive's largest 0.62 and 0.71%. All its dives of the
+      day: over 2% in 1 of 32 with it and 8 of 64 without, changes over 1%: 2 in 32 and 28 in 64. The knot and the
+      strapwork torus, 8 a side: none over 1% either way. The battery's fast and faster dives pass either way, no
+      frame under half the pattern, at no cost. (Of the 17 changes over 1% in the mend's own dives against main, 12
+      were level 0 replaced by a build 2 to 6 loops newer at loops 12 to 23, every one over 3% but main's whole
+      surface: the old build under the drone this is made for.)
+    - Its one big jump there (7.0%, loop 15) is the limit above: level 1's build of the dive's first moments, 12
+      loops old, replaced by one 9 loops newer. Levels 0 to 2 come due in the dive's third tick, the one where the
+      point below's speed gives a course that holds 3.3 times only (250 to 1024 a tick later), land outrun and are
+      drawn till their next builds. Not the near surface, swapped a frame later (by itself, 2 to 7 loops old, under
+      0.2% of the picture in 7 held moments in the cloud), nor the finest level's first frame, the frame after's too:
+      docs/testing.md on which of a pop's three lists is the picture's.
+    - Tried for that limit and left out (the cloud, 22 December): a build under way let go for one asked now that
+      would hold more than twice as many loops. Levels 0 to 2 were in place, held, at 2.3 to 2.5 s for 3.8 to 5.0,
+      the builders 2.1 to 2.8 of 4 at work for 3.5; the held pictures no better (at 3.3 s, 6 a side by turns from
+      one binary: the largest change 5.3% either way, all together 13.4% for 15.6%; at 3.7 s, 3 a side: 3.0% for
+      2.1%). Not tried: a build's place in line by its own level's last cost, not its kind's average (level 0's
+      coarse build is 0.01 to 0.15 s from loop 15 and waits behind builds of 0.5 to 1 s).
+    - Not done: the Penrose monkey; a substitution map's builds, as they were; the headset.
   - A third kind of jump, found by the same holds: the map's own surface under the bars made again (the stats'
     "surfaces swapped", whole). Once in each held moment, 1 to 4% of the picture in that frame, the far side going
     darker, with or without the candidate. Its cause, 22 December (main, pull request 33 and the candidate together,
