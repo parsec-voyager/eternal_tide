@@ -10,11 +10,14 @@ pub struct Places {
     here: Option<String>,
     /// Today's world as the places were worked out in: its face, cells across and anchor
     at: Option<(usize, IBig, IBig, IBig)>,
-    /// Each world's place by its text, and the today it was last asked in (let go after two todays unasked)
-    of: std::collections::BTreeMap<String, (V3, f64, u64)>,
+    /// Each world's place by its text, and the today it was last asked in (let go after two todays unasked). (Found
+    /// by the text's hash: a text is as long as the dive is deep, every world anything drawn was built in is asked
+    /// for each tick, and found in an ordered map each was compared with a dozen others, most of them alike a long
+    /// way in: 0.1 ms of a frame 950 levels down the Penrose plane and 0.9 at 2,500, 22 December 2026)
+    of: crate::hash::Map<String, (V3, f64, u64)>,
     /// Each world asked for in today's or the last today's, by its text: its levels, and the world made of it (its
     /// anchor's exact point worked out once, kept with it), and the today it was last asked in (`todays`' count)
-    worlds: std::collections::BTreeMap<String, (i64, World, u64)>,
+    worlds: crate::hash::Map<String, (i64, World, u64)>,
     todays: u64,
     /// Today's world and its levels, for the next today's step from it
     last: Option<(World, i64)>,

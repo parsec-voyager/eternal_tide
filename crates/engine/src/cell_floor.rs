@@ -188,13 +188,13 @@ impl CellFloor {
         let (height, foot) = drone(&map.under(), map.world.rho);
         // Every world placed in today's first: placing one, a smooth chart may need something of the host, and the
         // host asks the tick again; by then nothing's changed (no build taken in twice)
-        let mut worlds: Vec<String> = self.records.worlds().chain(self.giants.worlds()).cloned().collect();
-        worlds.extend(motion.last.iter().map(|last| last.world.clone()));
-        worlds.extend(finished.iter().filter_map(|done| match done {
-            Finished::Built { world, .. } => Some(world.clone()),
+        // (their texts as they stand, none copied: sub_tick.rs's note)
+        let built = finished.iter().filter_map(|done| match done {
+            Finished::Built { world, .. } => Some(world),
             Finished::Failed { .. } => None,
-        }));
-        for world in &worlds {
+        });
+        let last = motion.last.iter().map(|last| &last.world);
+        for world in self.records.worlds().chain(self.giants.worlds()).chain(last).chain(built) {
             self.places.place(map.mesh, map.chart, map.k, map.text, map.world, world)?;
         }
         let last_place = match motion.last.as_ref() {

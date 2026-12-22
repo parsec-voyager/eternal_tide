@@ -551,6 +551,20 @@ at 629 s, 3 frames over 20 (the Mac's thermal state, logged beside it, at "fair"
 88 ms whole and 84 to 134 in the window, c575d49 and e8c615a alike. The headset flying it had none over 31 ms. Not a
 late or a separate cost, then: the flight's heaviest rung cuts, which the work above is about. The soak's n 16 frame
 of 44 ms didn't come again in it (scripts 17.9 ms at most there).
+22 December, the worlds' places each tick: every world that anything drawn was built in is placed in today's at the
+tick's start, a dive leaves one a loop, and a world's text is as long as the dive is deep. The tick copied every
+text into a list first and `Places` found each in an ordered map, comparing it with a dozen others alike a long way
+in: by a sampling profiler on the frame's thread in a 32 heights a second dive down the Penrose plane (without a
+screen on a Linux machine held to three cores, at the headset's ceilings, with the surface builds from the last
+build's cells so the dive doesn't stall), 0.26 ms a frame of copies and 0.08 of looking up 950 levels down, 0.99
+and 0.92 at 2,540, of a tick of 3.0 and 6.0 ms of processor time. Now none copied (`sub_tick.rs`, `cell_floor.rs`)
+and the places found by the text's hash (`below/places.rs`); the same places, in the same order. That dive after
+its first 4 s, old and new by turns, two each: the tick 10.3 and 10.3 ms against 11.3 and 12.0 (the floor's engine
+tick 2.6 and 2.7 against 3.6 and 3.9), 67.0 and 68.5 frames a second against 61.8 and 65.3; the Penrose monkey,
+1,000 levels down, not told apart (61.2 and 63.3 against 61.7 and 62.1). Not yet flown on the Mac or in the
+headset. Left there, by the same profile: a level's rungs cut whole in the frame it arrives in (`keep_rungs`: 0.9
+to 1.8 ms a frame on the plane at one level a frame, 5 to 6 ms in the one frame on the Penrose monkey), and memory
+asked for and given back, 1.1 to 2.5 ms a frame wherever it's done.
 Origin: the main thread found bound by the headset's fast dive, 12 December (the rung cuts timed 15 December); the
 supplier waits, the n 16 recuts and the builds' working memory by the soak's frame timing and memory count, 20
 December; the Mac replay's late rung cuts by the Mac's long replay, 20 December (not a regression: the same moments
