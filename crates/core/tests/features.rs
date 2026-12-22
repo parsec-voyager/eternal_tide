@@ -766,6 +766,25 @@ fn a_zoom_held_while_flying_leaves_the_drone_the_size_the_zoom_alone_does() {
 }
 
 #[test]
+fn a_zoom_without_flight_near_or_far_leaves_auto_scale_nothing_to_catch_up() {
+    // Zoomed in without flying from 10 lengths over the ball to under a length and to under a tenth, and out from 1 to
+    // over 5: let go, the drone keeps its size (held to a quarter of its 10 lengths, it shrank to 0.36 and 0.04 of it in
+    // that step: the review of 22 December 2026)
+    for (from, zoom, to) in [(10.0, 0.99, 0.9), (10.0, 0.99, 0.09), (1.0, 1.01, 5.0)] {
+        let s = Settings { auto_scale: true, ..settings() };
+        let start = Pose { position: [100.0 + from, 0.0, 0.0], ..pose() };
+        let (mut f, mut p, mut d) = (Features::new(0.1, 1e4), start, DroneState::default());
+        f.frame(&mut p, &mut d, &controls(), &s, STEP, &mut Ball);
+        while ((p.position[0] - 100.0) / p.scale > to) == (from > to) {
+            f.frame(&mut p, &mut d, &Controls { zoom, ..controls() }, &s, STEP, &mut Ball);
+        }
+        let zoomed = p.scale;
+        f.frame(&mut p, &mut d, &controls(), &s, STEP, &mut Ball);
+        assert!((p.scale / zoomed - 1.0).abs() < 1e-6, "from {from} to {to} lengths: {} of its size", p.scale / zoomed);
+    }
+}
+
+#[test]
 fn a_zoom_into_a_surface_leaves_the_drone_a_size_to_fly_by() {
     // From 1 over the ball, a second's zoom at a half would go far into it: the drone kept out of it by its flight, it's
     // left a quarter of its lengths from the surface, no less
