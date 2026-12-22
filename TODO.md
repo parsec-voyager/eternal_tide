@@ -207,6 +207,19 @@ every fast dive passing, the pilots' flights none flagged; one long frame in eac
 and 84 ms, over 60) was the Mac warming through the battery's 90 minutes: 12 yoyos by turns on a cool Mac, 6d8f79e's
 build and this, all passing (the longest 19 to 42 ms either way).
 
+### [~] The Penrose sphere's wide bar drawn dark brown after a climb from deep
+
+A flight of 14 December (`20261214-105257_sphere_penrose_frames`, from about 210 s): one wide gold bar dark brown on
+one side of a hard edge and dull gold on the other, some 24 s, 24% of the picture. A near cut's normals were turned
+to 32-bit floats before they were made a unit long: a coarse level's tangents are billions of map units long deep
+down, and the normal's length squared is past a 32-bit float (no length, or infinite). Mended 22 December: over the
+larger side first, in 64 bits, as patches.rs does since 002c1cd (`unit_normal()`; its test fails before and passes
+after). Left: the flight's moments 8 and 9 drawn again on the Mac (the bug hunt's `truth.gd` with `--spectator
+--states=<the flight's jsonl> --count=10 --parts=floor`, against `--built-floor`), which this checkout has no copy of.
+Origin: regression from 22f5dae (12 December, by the history: no older version was run), found by the bug hunt of 22
+December in that flight.
+Last checked: 2026-12-22, the branch's commit: the test alone; the picture not drawn again.
+
 ### [~] The substitution floor's changes in a slow dive
 
 The battery's slow floor dive (3 heights a second, the floor alone) on the substitution maps. Mended on 13 and 14
