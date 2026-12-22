@@ -10,9 +10,11 @@
 # awake as if worn for the test; under a session's hold (quest_hold.sh) it is already awake and stays held. Lying still
 # since it woke, it never starts tracking (its log says "Device is static" each second), so it has no boundary, and the
 # boundary's setup screen blocks every launch ("a Guardian dialog is currently showing"): then the boundary is paused
-# for the test. Tracking (worn, or put down after), it is left on, unless the app then draws nothing for 30 s (the
-# launch held for a boundary it can't find): then it's paused too and the app launched again. All undone when this ends, however it ends but a
-# kill -9: a headset this woke then sleeps. (Held, the headset no longer says whether it is worn: tracking tells.)
+# for the test, as it is with the boundary's dialog in front. Tracking (worn, or put down after), it is left on, unless
+# the app then never starts in 20 s or draws nothing in 25 (the launch held for a boundary it can't find): then it's
+# paused too and the app launched again with the same args, three launches at most. All undone when this ends, however
+# it ends but a kill -9: a headset this woke then sleeps. (Held, the headset no longer says whether it is worn: tracking
+# tells.)
 A=~/Library/Android/sdk/platform-tools/adb
 P=org.eternaltide.flight
 out=$1; limit=$2; shift 2
@@ -33,7 +35,8 @@ if (( ! held )) && $A shell dumpsys vrpowermanager | grep -q "LastEvent: PROX_OF
   $A shell am broadcast -a com.oculus.vrpowermanager.prox_close > /dev/null
 fi
 now=$($A shell 'date +"%m-%d %H:%M:%S.000"' | tr -d '\r')
-if timeout 4 $A logcat -T "$now" -e "Device is static" -m 1 > /dev/null 2>&1; then
+# (or its dialog up: it blocks every launch)
+if $A shell dumpsys activity activities | grep -q "topResumedActivity=.*GuardianDialogActivity" || timeout 4 $A logcat -T "$now" -e "Device is static" -m 1 > /dev/null 2>&1; then
   paused=$($A shell getprop debug.oculus.guardian_pause | tr -d '\r')
   $A shell setprop debug.oculus.guardian_pause 1
 fi
@@ -57,6 +60,8 @@ ran=
 seen=0
 tries=1
 : > $out/log.txt
+# (an earlier test's, in the same folder: read below as this one's app having run)
+: > $out/all.txt
 while (( $(date +%s) - start < limit )); do
   sleep 1
   PID=$($A shell pidof $P | tr -d '\r')
@@ -66,11 +71,27 @@ while (( $(date +%s) - start < limit )); do
     # it yet ("Couldn't create Android Surface", "Unable to create DisplayServer") and the engine gives up. Launched
     # again after a moment, three times at most (10 December 2026: five tests of a day ended with no result so)
     if (( ! follow && tries < 3 && $(date +%s) - start > 3 )) && $A logcat -d -t 600 2>/dev/null | grep -q "Unable to create DisplayServer"; then
+      again=display
+    # (never started at all: the launch held before the app has a process; one that ran and
+    # is gone has crashed, and isn't tried again)
+    elif (( ! follow && tries < 3 && $(date +%s) - start > 20 )) && ! grep -qsE "godot\s*:" $out/all.txt; then
+      again=held
+    else
+      again=
+    fi
+    if [[ -n $again ]]; then
       tries=$((tries + 1))
-      echo "headset: the app didn't start (no surface yet): launched again ($tries)"
+      if [[ $again == held ]]; then
+        [[ $paused == - ]] && paused=$($A shell getprop debug.oculus.guardian_pause | tr -d '\r')
+        $A shell setprop debug.oculus.guardian_pause 1
+        echo "headset: the app never started in 20 s (its launch held): boundary paused, launched again ($tries)"
+      else
+        echo "headset: the app didn't start (no surface yet): launched again ($tries)"
+      fi
       $A shell am force-stop $P
       sleep 3
       $A logcat -c
+      printf '%s\n' "$@" | $A shell "run-as $P sh -c 'cat > files/launch_args'"
       $A shell am start -n $P/com.godot.game.GodotAppLauncher > /dev/null
       start=$(date +%s)
       ran=
@@ -86,16 +107,18 @@ while (( $(date +%s) - start < limit )); do
   # The app running but its engine never started: the system holding the launch (13 December 2026: the headset just
   # put down on a table, tracking, so its boundary left on, found no boundary to keep, "ANCHOR_QUERY_FAILED", and the
   # app sat 4 minutes with no frame drawn and nothing logged). Its boundary paused and the app launched again
-  if (( ! follow && tries < 3 && $(date +%s) - start > 30 )) && [[ $paused == - ]] && ! grep -qE "godot\s*:" $out/all.txt; then
+  if (( ! follow && tries < 3 && $(date +%s) - start > 25 )) && ! grep -qE "godot\s*:" $out/all.txt; then
     tries=$((tries + 1))
-    paused=$($A shell getprop debug.oculus.guardian_pause | tr -d '\r')
+    [[ $paused == - ]] && paused=$($A shell getprop debug.oculus.guardian_pause | tr -d '\r')
     $A shell setprop debug.oculus.guardian_pause 1
-    echo "headset: the app drew nothing in 30 s (the launch held by its boundary): boundary paused, launched again ($tries)"
+    echo "headset: the app drew nothing in 25 s (the launch held by its boundary): boundary paused, launched again ($tries)"
     $A shell am force-stop $P
     sleep 3
     $A logcat -c
+    printf '%s\n' "$@" | $A shell "run-as $P sh -c 'cat > files/launch_args'"
     $A shell am start -n $P/com.godot.game.GodotAppLauncher > /dev/null
     start=$(date +%s)
+    ran=
     continue
   fi
   grep -E "godot\s*:" $out/all.txt | grep -E "XR |ERROR|SCRIPT|launch args|ErScene|ErSurfaceMap|ErEarth|xr:" | sed 's/^.*godot *: //' > $out/log.txt

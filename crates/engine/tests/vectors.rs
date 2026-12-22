@@ -1695,6 +1695,7 @@ mod level_bars {
                 camera: if v["camera"].is_null() { None } else { Some(triple(&v["camera"])) },
                 outline_within: float(&v["outline_within"]),
                 height: float(&v["height"]),
+                held: None,
             };
             let m = floats(&case["measures"]);
             let measures = Measures {
@@ -1830,6 +1831,7 @@ mod level_bars {
                 camera: if v["camera"].is_null() { None } else { Some(triple(&v["camera"])) },
                 outline_within: float(&v["outline_within"]),
                 height: float(&v["height"]),
+                held: None,
             };
             let m = floats(&case["measures"]);
             let measures = |push_share: f64| Measures {
