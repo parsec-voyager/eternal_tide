@@ -555,7 +555,7 @@ impl Frames {
             .filter(|(_, node)| node.is_visible())
             .map(|(&level, _)| {
                 let faces =
-                    self.giants.exact.get(&level).and_then(|b| b.built[&level].faces.as_ref()).map_or(0, |f| f.1.len());
+                    self.giants.exact.get(&level).and_then(|giant| giant.made.faces.as_ref()).map_or(0, |f| f.1.len());
                 serde_json::json!({"level": level, "faces": faces})
             })
             .collect();
