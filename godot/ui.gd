@@ -27,6 +27,8 @@ signal thumbnail_wanted
 ## The panel's X: the panel shut (main.gd's: in the headset the panel's layer goes with it)
 signal shut_wanted
 
+## Nothing, to look in where there's no dictionary (app())
+const NONE := {}
 const SCHEMA := "res://settings_schema.json"
 const LAYOUT := "res://ui_layout.json"
 ## Where your settings are saved (a test flight's --profile=<path> keeps its own)
@@ -301,8 +303,12 @@ func schema_defaults() -> Dictionary:
 ## An app setting's value: the one kept for this map if it has one (a setting the layout saves by map: the HUD's),
 ## else yours for every map, else its default
 func app(id: String) -> Variant:
-	var here: Dictionary = profile["maps"].get(map_name, {}).get("app", {})
-	return here[id] if here.has(id) else profile["app"].get(id, schema.get("app", {}).get(id, {}).get("default"))
+	# (asked some dozens of times a frame: nothing made to look in)
+	var here: Dictionary = profile["maps"].get(map_name, NONE).get("app", NONE)
+	if here.has(id):
+		return here[id]
+	var yours: Dictionary = profile["app"]
+	return yours[id] if yours.has(id) else schema.get("app", NONE).get(id, NONE).get("default")
 
 
 ## The map's settings now (group -> id -> value)

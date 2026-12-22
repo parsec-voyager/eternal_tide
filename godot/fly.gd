@@ -280,10 +280,10 @@ func view(render_scale: float) -> void:
 
 
 ## Whether the drone is flown here, not the camera alone: a controller found since (Godot finds them a few frames in)
-## flies it too
+## flies it too; on either side of the surface (under a sphere's or the Mandelbrot floor the height is negative)
 func flies() -> bool:
 	var flying := drone or (autopilot == 0.0 and not Pads.connected().is_empty())
-	return flying and map.has_flight() and map.height() > 0.0 and map.up() != Vector3.ZERO
+	return flying and map.has_flight() and absf(map.height()) > 0.0 and map.up() != Vector3.ZERO
 
 
 ## Looking down at the surface, some 50 degrees under the horizon (--look), ahead the way it looked before (up: the
@@ -321,7 +321,9 @@ func _process(delta: float) -> void:
 	# (a new map held till its first picture is whole, main.gd's load_hold: not flown blind)
 	if get_parent().load_hold >= 0.0:
 		return
-	var h: float = map.height()
+	# (how far from the surface, either side of it: under a sphere's or the Mandelbrot floor the height is negative, and
+	# the controls went dead there)
+	var h: float = absf(map.height())
 	if click_at >= 0.0 and map.has_method("select_center"):
 		if click_state == 0 and flown >= click_at:
 			map.select_center()

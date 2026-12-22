@@ -49,7 +49,7 @@ def tried(function, *args):
     """What the add-on answers, or the exception's name (and the case counted as left out)"""
     try:
         return function(*args), None
-    except (OverflowError, ValueError, ZeroDivisionError, AssertionError) as error:
+    except (OverflowError, ValueError, ZeroDivisionError) as error:
         if os.environ.get("RECORD_TRACE"):
             import traceback
             traceback.print_exc()
@@ -143,7 +143,7 @@ def plan_json(world, camera, pixel_angle, clip_end, frames, level_data, brief=Fa
         plan = sphere.Plan(world, camera, pixel_angle, clip_end, STARS)
         anchor, corner = plan.charts.anchor, plan.charts.corner
         heads = level_heads_of(plan, level_data)
-    except Exception as error:
+    except (OverflowError, ValueError, ZeroDivisionError) as error:  # (no plan there; anything else is this script's own)
         case["none"] = type(error).__name__
         return case
     case.update({

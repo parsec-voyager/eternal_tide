@@ -1,7 +1,11 @@
 """Golden vectors for the engine's tiling::clip_half_planes, from the add-on's Python (numpy) on polygons made here:
 two, three and five coordinates, padding that isn't a number, polygons with no corners, corners on the plane itself,
 offsets at infinity (a cut that keeps or drops everything, as split_along()'s first and last pieces ask), normals
-along an axis and any way. Numbers are written as their 64 bits (exact)."""
+along an axis and any way. Numbers are written as their 64 bits (exact).
+
+The add-on dropped this Python in its bc7de3e (2 December 2026): clip_half_planes_here() from its commit e513021, checked out beside
+it (ETERNAL_RETURN=<that checkout>/eternal_return).
+"""
 import importlib, json, os, struct, sys, types
 import numpy as np
 out = sys.argv[1]

@@ -7,6 +7,8 @@ extends Node
 ## run (Google's root): run it sparingly.
 
 const Args := preload("res://args.gd")
+## The longest --near may take to grow the drone, a wait of the machine's own frames (s)
+const GROW_MOST := 30.0
 ## name, latitude, longitude, height (m), heading, pitch
 const PLACES := [
 	["matterhorn", 45.90, 7.66, 5500.0, 0.0, -20.0],
@@ -118,7 +120,7 @@ func run() -> void:
 			await wait(2.0)
 		main.camera.set_process(false)
 		main.ui.change("control_settings", "auto_scale", false)
-		var until := Time.get_ticks_msec() + 30000.0
+		var until := Time.get_ticks_msec() + GROW_MOST * 1000.0
 		while Time.get_ticks_msec() < until and main.map.ground_distance() > NEAR * main.map.drone_scale():
 			main.map.fly_controls(PackedFloat64Array(), {"scale": 1.0}, 1.0 / 72.0)
 			await get_tree().process_frame
@@ -129,13 +131,19 @@ func run() -> void:
 		print("XR EARTH near: the ground %.2f drone m away, the drone x%s, the lens's clip start %.2f drone m; the air's camera %s, the head %s" % [
 			main.map.ground_distance() / main.map.drone_scale(), String.num_scientific(main.map.drone_scale()), main.map.clip_start() / main.map.drone_scale(),
 			main.map.air_at(), main.xr.head.global_transform.origin])
+		var apart: float = main.map.ground_distance() / main.map.drone_scale()
 		print("XR SHOT earth_near")
 		var hold_until := Time.get_ticks_msec() + 7000.0
 		while Time.get_ticks_msec() < hold_until:
 			main.map.fly_controls(PackedFloat64Array(), {}, 1.0 / 72.0)
 			await get_tree().process_frame
 		running = false
-		print("XR EARTH DONE")
+		var wrong := []
+		if apart > NEAR * 1.05:
+			wrong.append("the ground still %.2f drone m away after %.0f s, not %.2f" % [apart, GROW_MOST, NEAR])
+		if not main.map.settled():
+			wrong.append("the view never settled")
+		print("XR EARTH DONE" if wrong.is_empty() else "XR EARTH FAIL: %s" % ", ".join(wrong))
 		return
 	await hold("orbit", HOLD)
 	for place in PLACES:

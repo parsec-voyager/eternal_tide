@@ -63,6 +63,8 @@
 //
 // Float32 throughout, as on the add-on's GPU: the Mobile renderer's fragment shaders are highp, which this needs.
 
+#include "res://tiny.gdshaderinc"
+
 const int SPHERE_ROWS = 26;
 const int LEVEL_ROWS = 6;
 const int MAX_LEVELS = 48;

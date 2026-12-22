@@ -36,7 +36,7 @@
 
 // ----- sphere_sierpinski.GASKET_SOURCE -----
 
-float showLevel(float F) { return smoothstep(SHOW_FROM, SHOW_FULL, 1.0 / max(F * er_low_fine, 1.0e-30)); }
+float showLevel(float F) { return smoothstep(SHOW_FROM, SHOW_FULL, 1.0 / max(F * er_low_fine, TINY)); }
 bool tooFine(float F) { return F * er_low_fine * SHOW_FROM >= 1.0; }
 
 // A level's rows (sphere_sierpinski.Gasket.level_rows()): the anchor's place in skew coordinates I, J, I + J, how many
@@ -79,7 +79,7 @@ bool inMiddle(vec3 h, bool up) {
 vec3 paintAt(vec3 color, Level L, vec2 d, vec2 ga, vec2 gb, vec4 info, inout float cuts) {
 	float dI = d.x - d.y * INV_ROOT3, dJ = 2.0 * INV_ROOT3 * d.y, dS = dI + dJ;
 	vec2 gI = ga - gb * INV_ROOT3, gJ = 2.0 * INV_ROOT3 * gb, gS = gI + gJ;
-	vec3 Fk = max(vec3(abs(gI.x) + abs(gI.y), abs(gJ.x) + abs(gJ.y), abs(gS.x) + abs(gS.y)), vec3(1.0e-30));
+	vec3 Fk = max(vec3(abs(gI.x) + abs(gI.y), abs(gJ.x) + abs(gJ.y), abs(gS.x) + abs(gS.y)), vec3(TINY));
 	float show = showLevel(max(abs(ga.x) + abs(ga.y), abs(gb.x) + abs(gb.y)));
 	// Most pixels are far from the middle lines, the only edges: the rough place tells whether they're cut out
 	float off = ROUGH * (1.0 + abs(dI) + abs(dJ));

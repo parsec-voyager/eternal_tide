@@ -153,8 +153,8 @@ fn dives(height: f64, k: i64) -> i64 {
     if short.is_finite() { (short.ceil() as i64).clamp(1, MOST_DIVES) } else { MOST_DIVES }
 }
 
-/// A level's material: its colors (the vertices') shown by `shown` over the floor's, lit from both sides; the headset's
-/// fog in it (the Godot project's fog.gdshaderinc).
+/// A level's material: its colors (its table's, by the bars' codes its corners hold: patches.rs's coded()) shown by
+/// `shown` over the floor's, lit from both sides; the headset's fog in it (the Godot project's fog.gdshaderinc).
 ///
 /// Its push is the map's own surface's (PLAIN_BEHIND, plain.rs's place(); a level's stays 0): drawn as if scaled about
 /// the eye by 1 + its push, the same place on the screen, farther in depth. Done here, on the depth alone (Godot's is
@@ -163,13 +163,14 @@ fn dives(height: f64, k: i64) -> i64 {
 /// eyes sit either side of it, each saw the levels shifted its own way, and they stood at different depths (the user,
 /// on the monkey).
 ///
-/// Its floor_color is the map's own, linear, as every color of the map's here is (the levels' vertex colors, the
-/// patches' tables): set as a Vector4 (linear_uniform()).
+/// Its floor_color is the map's own, linear, as every color of the map's here is (the levels' tables):
+/// set as a Vector4 (linear_uniform()).
 const SHADER: &str = "shader_type spatial;
 render_mode cull_disabled;
 #include \"res://fog.gdshaderinc\"
 uniform float shown = 1.0;
 uniform vec4 floor_color;
+uniform vec3 table[24];
 uniform float push = 0.0;
 void vertex() {
     POSITION = PROJECTION_MATRIX * MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
@@ -177,7 +178,7 @@ void vertex() {
 }
 void fragment() {
     ErMaterialFog fog = er_material_fog(VERTEX, INV_VIEW_MATRIX);
-    ALBEDO = mix(floor_color.rgb, COLOR.rgb, shown) * fog.tint;
+    ALBEDO = mix(floor_color.rgb, table[int(COLOR.r * 255.0 + 0.5)], shown) * fog.tint;
     if (dot(NORMAL, VIEW) < 0.0) { NORMAL = -NORMAL; }
     FOG = fog.fog;
 }
@@ -1253,6 +1254,7 @@ impl ErSurfaceMap {
             static SUB_DEBUG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
             if *SUB_DEBUG.get_or_init(|| user_args().iter().any(|a| a == "--sub-debug")) {
                 self.wanted_note.push_str(&self.sub_patches.debug());
+                self.wanted_note.push_str(&format!(" [records {}]", self.floor.floor.records.debug()));
             }
         }
         let part = std::time::Instant::now();
@@ -1383,11 +1385,12 @@ impl ErSurfaceMap {
             patches.place(&mut self.base_mut(), &map, lane.as_ref(), &placed);
             // (a level's node is made when it's first cut, with the built levels' material)
             let (shader, floor) = (self.shader.clone().expect("made at ready"), map.colors.floor);
-            let material = || {
+            let material = |d: i64| {
                 let mut material = ShaderMaterial::new_gd();
                 material.set_shader(&shader);
                 material.set_shader_parameter("shown", &1.0f64.to_variant());
                 material.set_shader_parameter("floor_color", &linear_uniform(floor));
+                material.set_shader_parameter("table", &patches::color_table(&map, d));
                 material
             };
             patches.place_near(&mut self.base_mut(), camera, &near, &material);

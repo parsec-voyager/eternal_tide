@@ -121,13 +121,13 @@ pub(super) fn tile_rows(views: &[TileView]) -> Option<PackedVector4Array> {
 pub(super) fn planet_tiles(
     planet: &mut Planet,
     world: &Globe,
+    text: &Arc<str>,
     eyes: &[TileView],
     camera: V3,
     h: f64,
     pixel_size: [f64; 2],
     bias: f64,
-) -> Vec<Key> {
-    let text = world.text();
+) -> Arc<[Key]> {
     let rays: Vec<[[f64; 3]; 3]> = eyes.iter().map(|eye| eye.rays).collect();
     if let Some(view) = planet.view.as_ref() {
         let largest = rays.iter().flatten().flatten().fold(0.0f64, |m, x| m.max(x.abs()));
@@ -136,7 +136,7 @@ pub(super) fn planet_tiles(
                 a.iter().flatten().zip(b.iter().flatten()).all(|(x, y)| (x - y).abs() < planet::VIEW_TURN * largest)
             });
         let moved = (0..3).all(|i| (view.camera[i] - camera[i]).abs() < planet::VIEW_MOVE * h.max(1e-300));
-        if view.text == text && view.pixel_size == pixel_size && view.bias == bias && turned && moved {
+        if view.text == *text && view.pixel_size == pixel_size && view.bias == bias && turned && moved {
             return view.tiles.clone();
         }
     }
@@ -154,7 +154,8 @@ pub(super) fn planet_tiles(
     }
     // (every eye's coarse levels first: the sort keeps each level's order)
     tiles.sort_by_key(|key| key.0);
-    planet.view = Some(planet::View { text, camera, rays, pixel_size, bias, tiles: tiles.clone() });
+    let tiles: Arc<[Key]> = tiles.into();
+    planet.view = Some(planet::View { text: text.clone(), camera, rays, pixel_size, bias, tiles: tiles.clone() });
     tiles
 }
 
@@ -188,12 +189,12 @@ pub(super) fn planet_folder(named: &str, map_path: &str) -> std::path::PathBuf {
 }
 
 /// A pass drawn before the view into a SubViewport of its own, whose picture the main pass reads, and the material it's
-/// drawn with: the tile pass (sphere_tile_pass.gdshaderinc: 2D only, its picture half floats (HDR 2D), a canvas item
+/// drawn with (its uniforms): the tile pass (sphere_tile_pass.gdshaderinc: 2D only, its picture half floats (HDR 2D), a canvas item
 /// over all of it with the layout's tile shader; the main pass's tileMask) and the lower resolution pass (its own
 /// world, the floor's shader on a quad of its own; the main pass's er_low)
 pub(super) struct PassViewport {
     pub(super) viewport: Gd<SubViewport>,
-    pub(super) material: Gd<ShaderMaterial>,
+    pub(super) material: Uniforms,
     /// The picture's size when the last frame was drawn with the pass on (None: off then). The main pass reads the
     /// picture only when it's the same size this frame: a picture just made or resized is drawn this frame, but where
     /// Godot defers that, the main pass would read last frame's, or none.
