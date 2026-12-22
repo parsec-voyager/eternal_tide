@@ -217,6 +217,11 @@ Next:
       together 16% of the picture for 27%, but the largest at loop 8 as large as today's (3.2 to 3.4% for 3.6%),
       level 2's build of the dive's first tick, asked with no descent to fit a course to, and drawn 8 loops for want
       of a free builder. From loop 10 on the largest is 0.3 to 1.2% for 0.9 to 1.3%.
+    - The candidate alone on main (248a837), six held moments a side: 27 swaps of builds for 38, together 27% of
+      the picture for 32%; the largest as small or smaller from loop 10 on, and at loop 8 3.1 and 5.7% for 2.9 and
+      2.3% (two builds of the dive's first tick replaced in one frame). A smaller gain than the first eight
+      moments', and two holds of the same code at loop 8 differ by as much (the largest change of any kind 4 to
+      12% either way).
     - Not done: the Mac (its dives by turns, the triangles and frame times there, `built.rs`'s recorded builds); a
       substitution map's builds, as they were.
   - A third kind of jump, found by the same holds: the map's own surface under the bars made again (the stats'
@@ -230,11 +235,38 @@ Next:
     bars of the body's far side, past its edge and its folds, show through it (5.5% of the picture at loop 10, 1.6%
     at loop 8, against the same moment with the push held at 2.5%), and a fresh surface hides them again in a
     frame. With the push held at 2.5% that frame changes 0.4 to 0.6% where it changed 2.1 and 4.1%, and the settled
-    pictures are the same (0.3 to 0.5% apart). Not mended yet. What the floats are off by is a length (two float
-    steps at the reach), the same near and far; as a share of the distance it's that length over each point's own
-    distance, not over the drone's height for every point: a push by that length would leave the far side at its
-    2%. Its other reason, a surface some levels old standing in front of every level under the drone (11 December),
-    is to be flown again with whatever replaces it.
+    pictures are the same (0.3 to 0.5% apart).
+    Mended on `claude/project-thread-gfkxdy`, over the candidate (its own pull request, after the candidate's): each
+    polygon of a surface is pushed by what its own corners' floats may be off by, two float steps at its farthest
+    corner from the surface's base and at the base's own distance from the camera, and by no more than the reach's
+    share as before (each rounded up a twelfth at most, so a dive's frames don't each give the materials new ones;
+    `plain.rs`'s `floats_pushed()` and `far_coded()`: the distance as a power of 2 in the corners'
+    color, read by the surface's two shaders alone; the levels' shader is as it was). At the top of a dive the body
+    is small in the surface's reach (7,300 polygons, the farthest 3% of the reach from the base) and every polygon
+    keeps its 2% however old the surface. Deep down a surface is a lattice of cells a thirteenth of its reach wide
+    (240 to 900 of them, all but 3 to 20 with a corner past a quarter of the reach): the cells under the drone are
+    pushed 2 to 16 times less than before, the rest as before.
+    - The held moments (the candidate under both, builders 4 times slow, two to four holds a side, the whole
+      surface's swap read apart from the near one's): the whole surface's swap 0.6 to 0.9% of the picture for 1.2
+      to 2.9% at 3.7 s (loop 8), 0.6% at most for 3.7 to 3.9% at loop 11, 0.2 to 0.4% for 1.0 to 1.4% at loop
+      13, 0.3% both ways at loop 15. At 3.3 s (loop 8) no gain: 0.6 to 2.9% mended, 0.8 to 3.1% before. That
+      surface is the dive's first, 8 loops old: its cells are flat for a drone 256 times higher, and it lies under
+      the body where a new one doesn't.
+    - Settled pictures: built fresh at the held place, the same to the pixel (two moments); after the dive's holds
+      0.3 to 1.7% apart, as two holds of the same code are (0.2 to 1.6%).
+    - The fault the push is for (11 December: a surface some levels old in front of every level), dives at 32
+      heights a second with the builders 64 times slow, drawn by software (`--only=floor`, XR LOOPS FLAT): with no
+      float push at all the knot's floor is one color for 1 to 3 frames in 3 dives of 4; with the push as before 0
+      frames in 10 dives; mended 0 in 15. The smooth Darb torus and the Penrose plane show no such frame even with
+      no push (3 dives and 1), and the smooth monkey's floor thins that slow whatever the push: the cloud proves
+      the knot alone.
+    - Not done: the Mac's fast dives (the battery's fast and faster tests: the knot, the smooth monkey, the smooth
+      Darb torus, the Penrose plane) and the slow dive's jumps there. The headset draws both shaders: `xr_stereo`
+      (the two drawings' `vertex()` alike, the push in depth alone at each eye), the floor between the bars with
+      no specks of the depth pass's flat color (the two passes' depths the same to the bit), its battery's fast
+      dives, and the GPU's time in a dive as before (one `exp2` more a corner).
+    - Found by the same holds, not looked into: the near surface's own swaps, 0.3 to 5.3% of the picture mended or
+      not (once 11.7% before), the wide bars' edges changing as a new one lands.
   - Tried and dropped, 22 December: a level's builds made to last a dive (cut for a drone 64, then 1024 times lower,
     over where the foot will be, and kept that much longer; `claude/project-thread-gfkxdy`, 95a0dd6 and 667cbe8,
     reverted there). The first held only coarse builds, and a dive's first 20 loops are plain ones: the Mac's dives by
