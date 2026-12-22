@@ -1085,6 +1085,24 @@ Decided (the user, 22 December):
 - The climb is the same every time, by a seed saved in the map.
 - The Sierpinski and the gem galaxy open up exactly as now while they move over.
 
+One system with the solid fractals (the Mandelbulb and the Menger sponge, drawn a pixel at a time by marching rays:
+`march.rs`, being written on a branch of its own), two ways of drawing (the user, 22 December):
+- Shared: the drone's place (a center in whole numbers, a unit with its own exponent, scaled by a power of two about
+  the drone), auto scale, stop at surface, clicks, the HUD's height and horizon, the spectator's state, the map file's
+  outer keys. Each fractal answers the same questions: how far the nearest surface is and which way, how far a line may
+  go without passing it, where a line meets it. The flight's half of it (`Surroundings`) every map has already.
+- The trees bring an address beside the place, an exact search, and triangles in clumps. The solid fractals bring a
+  distance that's never too far (the sponge's exact, the bulb's 1.04 to 4.3 times too short), and a shader that meets
+  the same surface as the engine (98.8 to 100% of rays in ten views).
+- The order below stays. The shared part is taken out of `march.rs` in the first step, with the sponge and the bulb
+  flying as before; its node code in the second. Both in one map (trees on a sponge) comes later, if wanted: the shader
+  has to write its depth first, which it doesn't yet.
+- The headset's timing of the sponge and the bulb needs nothing of the trees and can come first. Fast enough: nothing
+  changes. Only at a lower resolution: the map's `resolution` setting, a softer picture. Too slow even so: no bulb in
+  the headset, and the sponge perhaps in triangles, after the nine-branch tree. By the trees' own count (simulated, 22
+  December) a sponge whose cubes stay whole under 1/20 of their distance has 1.3 million triangles in a typical view,
+  at 1/40 about 10 million; under 800,000 it loses every hole narrower than a little over 1 degree.
+
 The order, each step flown before the next: the numbers and the closest point, tested with no picture; the fork; the
 endless climb; the export from Blender; the nine-branch tree, measured in the headset; a small forest; the two old
 maps beside their old versions; Blender's drawing, and the digit fractals deleted; bark. It starts once section 1's
