@@ -42,6 +42,47 @@ pub fn slowed<T>(work: impl FnOnce() -> T) -> T {
     out
 }
 
+/// How many times lower than the drone will be a cells map's level is built for at most (the engine's
+/// BuildAsk::held()): --build-held=<n> among the run's arguments (1: each cut for the drone as it is, as till 22
+/// December 2026), read at the map's load like --build-slow.
+///
+/// A level's bars are in parts as fine as their distance from the camera asks, flat between their corners. Cut for
+/// the drone where it is, the part under it is as far off the surface as a bar may be (the map's bar_flatness of the
+/// height) and a bigger share of the height the lower the drone comes: 1 to 7% of it 64 times lower (the engine's
+/// tests/held_builds.rs), past the map's own surface's PLAIN_BEHIND, where the bar is hidden by it or stands clear of
+/// it. So a level is due again every 3 times lower, all of it built again for the little by the foot that changed,
+/// and a dive at three heights a second is 3 times lower every third of a second: the triangles monkey's slow dive,
+/// its builders 4 times slow, has all four at work and builds waiting from half a second in to its 15th loop, the
+/// levels it draws at loops 6 to 12 from builds 8 to 14 loops old. One of those swapped for a newer is a jump, 1 to
+/// 6% of the picture held still (TODO.md, "Pops where builds land late").
+///
+/// A build's camera is put down the drone's course instead, to where its point below comes to if it dives on as it
+/// does, HELD times nearer the surface: the parts the drone comes near on its way are as fine as it wants them
+/// there and the rest the same, outlined all along the way. Its record is due again by height only once the part
+/// under the drone is cut for one much higher: on its course, HELD times lower; off it, when a build not held
+/// would be. The first two tries (22 December 2026) put the camera over where the drone was half a second on: the
+/// dive glides forward a quarter of its height for each height down, ten loops lower the drone was 40 of its
+/// heights from that point, and the Mac's dives jumped no less for them.
+///
+/// Measured in the cloud, the same dive: 34 builds for 47, held still at eight moments of loops 8 to 13 the largest
+/// change from one build swapped 0.2 to 1.8% of the picture for 0.6 to 6%, the floor's triangles the same within a
+/// tenth either way. Where the course comes down is guessed straight from the point below's speed and the descent:
+/// over a body the drone is higher over than it's round (the dive's first loops) the guess is 6 to 9% of the height
+/// off, and such a build serves 5 loops, not 10. Not flown on the Mac yet.
+const HELD: f64 = 1024.0;
+static HELD_BY: std::sync::OnceLock<f64> = std::sync::OnceLock::new();
+
+/// The run's --build-held=<n>, kept (the frame's thread reads the arguments: Godot's)
+pub fn held_from(args: &[String]) {
+    let asked = args.iter().find_map(|a| a.strip_prefix("--build-held=")?.parse().ok());
+    let _ = HELD_BY.set(asked.filter(|n: &f64| n.is_finite() && *n >= 1.0).unwrap_or(HELD));
+}
+
+/// How many times lower a level's build is cut for (HELD, or the run's --build-held)
+pub fn held() -> f64 {
+    HELD_BY.get().copied().unwrap_or(HELD)
+}
+
 /// A build asked for: its level, priority (lower first), what to build and the world it was asked in (its text, its
 /// levels: a loop or a recenter makes another while it waits), the camera then (map units) and on a substitution map
 /// the point below it (a deep level kept far wider than the build wants is trimmed round it)

@@ -144,6 +144,16 @@ memory (`process_mb`), triangles and draw calls, and the map's stats line.
   `flights/mac/` (git-ignored); `list`; `report [<flight>]` (`tools/flight_report.py`: `--all`, or `--around
   HH:MM:SS`, a screenshot's clock time, for the ten seconds either side); `replay <flight> mac|quest [out]`.
 - Pictures at moments of a replay: `--test=res://tests/replay_shots.gd --at=<s,...> --shots=<folder>`.
+- What the map swaps under a still view: `--window --spectator --no-link --replay-state=<a flight> --replay-from=0
+  --replay-hold=<s> --test=res://tests/hold_swaps.gd --shots=<folder> --only=floor --build-slow=4` flies a recorded
+  dive (`--record-state=<file>` on any flight) to that moment, holds it, and prints a `HOLD SWAP` line with the levels
+  before and after for each frame the picture changes (its two pictures saved), till nothing has changed for
+  `--settle` s. The same moment started at (`--replay-from` the same) is its builds made fresh, to hold against. A
+  jump of a slow dive without the dive's luck; written in the cloud (software drawing), not run on the Mac yet.
+  `--then=<s>` (with `--replay-from` and `--replay-hold` the same earlier moment, and `--build-slow=32` so the
+  builds land one at a time): the floor built fresh at the first moment, then moved in one step to the second and
+  held, so each level's swap is the same pair of builds every run. `--rank=<n>` draws one level alone, `--no-body`
+  without the map's own surface.
 - The frames' pieces outside the view aren't sent to be drawn (`frames/view.rs`; `--frames-whole` draws them all, as
   before 22 December 2026, for a before and after in one build). `tests/frames_view.gd` proves the picture the same:
   a still drone (or a replay held) seen from some 440 views, each drawn both ways, 0 pixels differing; with
@@ -258,6 +268,9 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-19 nothing free saw the Earth's sky against the globe in the headset -> `--tiles=synthetic-globe`, regress
   `xr_sky`.
 - 12-19 late-build jumps depend on the Mac's load -> `--build-slow=<n>` (`floor_repeat.sh` defaults to 4).
+- 12-22 a pop's cause was read from the last of `xr_loops`' three level lists and its `--pop-stats` lines (a surface
+  swapped, a level's first frame), and it was the step before's (a build replaced): the picture a frame reads is the
+  one drawn the frame before -> a pop's cause is in the first step of its three lists, the stats' are the frame after's.
 - 12-20 the soak's memory check read only Godot's own count, blind to the Rust heap -> `process_mb` each second in
   the flight log (the Mac's footprint, the headset's VmRSS plus VmSwap), judged by each quarter's low.
 - 12-21 nothing read pushes for private details: the cloud folder's full path, the user's account name in it, went

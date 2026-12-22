@@ -131,6 +131,7 @@ pub(crate) fn level_bars<'py>(
         },
         outline_within,
         height,
+        held: None,
     };
     let measures = bars::Measures {
         bar_flatness: measures.0,
