@@ -399,6 +399,49 @@ def test_sphere_frames():
         assert bytes(frames.giant_colors(min(giant), array.array("f", [0.25] * 4 * len(FRAME)))), name
 
 
+def test_mandelbrot():
+    """A Mandelbrot floor's place and orbit as the add-on uses them: kept as text, every point's c the same through a
+    loop, the orbit's values those of plain iterations, the camera's offset from it, the skip-ahead tables, and what's
+    refused"""
+    Place, Orbit = _native.MandelbrotPlace, _native.MandelbrotOrbit
+    exact = lambda text: tuple(int(x, 16) / 2 ** int(text.split()[2]) for x in text.split()[:2])
+    place = Place.made((-0.5, 0.125), 0.05, (1.0, -2.0))
+    texts = place.texts()
+    assert texts[0] == f"{-2 ** 84:#x} {2 ** 82:#x} 85" and texts[1:] == ((1.0, -2.0), "0.8 -4"), texts
+    assert Place(*texts).texts() == texts and place.units() == 0.05
+    assert exact(place.c_at((3.0, -2.0))) == (-0.4, 0.125)
+    looped = place
+    for turn in range(40):
+        looped = looped.looped(8.0, (3.0, 1.0))
+    assert near([looped.log2_units()], [place.log2_units() - 120.0], 1e-12) and looped.texts()[1] == (3.0, 1.0)
+    assert near(exact(looped.c_at((3.0, 1.0))), exact(place.c_at((3.0, 1.0))), 1e-15)
+    assert looped.units_scaled(2.0, -124) == place.units_scaled(2.0, -4) == 1.6
+
+    orbit, below = Orbit(), (1.0, -2.0)
+    assert orbit.length == 0 and not orbit.values(4) and orbit.offset(place, below, 0) is None
+    assert orbit.skip_tables(1.0) is None
+    assert orbit.update(place, below, 0.05, 100), "no first orbit"
+    values, z = array.array("f", bytes(orbit.values(16))), 0j
+    assert len(values) == 2 * 16 * -(-orbit.length // 16) and orbit.length == 101
+    for k in range(orbit.length):
+        assert near(values[2 * k:2 * k + 2], (z.real, z.imag), 1e-6), k
+        z = z * z + complex(-0.5, 0.125)
+    assert near(orbit.offset(place, (1.0, 0.0), -4), (0.0, 1.6), 1e-12)
+    ab, log_r, rows, count, span, levels, widest = orbit.skip_tables(0.01)
+    assert (count, span, levels, rows) == (99, 256, 7, 1) and len(ab) == 4 * len(log_r) == 16 * 1024 and widest < 0.0
+    for _frame in range(20):
+        orbit.update(place, below, 0.05, 150)
+    assert orbit.length == 151, "more iterations wanted, and not given in 20 frames"
+
+    for bad in (("", (0.0, 0.0), "0.5 1"), ("0x1 0x1", (0.0, 0.0), "0.5 1"), ("0x1 --1 3", (0.0, 0.0), "0.5 1"),
+                ("0x1 0x1 -3", (0.0, 0.0), "0.5 1"), ("0x1 0x1 999999999999", (0.0, 0.0), "0.5 1"),
+                ("0x1 0x1 9", (0.0, float("nan")), "0.5 1"), ("0x1 0x1 9", (0.0, 0.0), "0.5"),
+                ("0x1 0x1 9", (0.0, 0.0), "-0.5 1"), ("0x1 0x1 9", (0.0, 0.0), "0.5 999999999999")):
+        assert refused(Place, *bad), f"{bad} was taken"
+    assert refused(place.looped, 0.0, below) and refused(place.looped, float("inf"), below)
+    assert refused(orbit.update, place, below, 0.0, 100) and refused(orbit.values, 0)
+
+
 def test_planet_tiles():
     """PlanetTiles: the tiles a view needs, coarse first and finer from nearer (the vectors' views are held to the tile by
     crates/engine/tests/sphere_planet.rs); and the atlas's slots: a second frame of the same view needs nothing more, and
@@ -694,6 +737,8 @@ if __name__ == "__main__":
     print("engine: a mesh's points on its smooth surface, and that surface through them")
     test_sphere_frames()
     print("engine: a sphere map's 3D frames, both layouts")
+    test_mandelbrot()
+    print("engine: a Mandelbrot floor's place, its orbit and its skip-ahead tables")
     test_planet_tiles()
     print("engine: a planet's tiles in view, and their places")
     test_sphere_defines()

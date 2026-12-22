@@ -124,9 +124,10 @@ the Mac), `window.rs` (test windows kept behind), `process.rs` (the process's me
 
 `eternal_return_core._native`: `lib.rs`, with `py_flight.rs` (physics and rates), `py_features.rs`, `py_drone.rs` (the
 shared flight), `py_map.rs` (a surface map flown, `SurfaceMap`, and a sphere map's 3D frames, `SphereFrames`:
-`crates/surface`'s), `py_sphere.rs` (sphere maps' worlds, floors and planets), `py_earth.rs` (their 3D tiles) and
-`py_convert.rs`. The add-on hands over what a map is made of and, each tick, where the drone is; what comes back is
-what changed of what's drawn, as the arrays Blender keeps. It has none of the math of its own.
+`crates/surface`'s), `py_mandelbrot.rs` (a Mandelbrot floor's place and reference orbit), `py_sphere.rs` (sphere maps'
+worlds, floors and planets), `py_earth.rs` (their 3D tiles) and `py_convert.rs`. The add-on hands over what a map is
+made of and, each tick, where the drone is; what comes back is what changed of what's drawn, as the arrays Blender
+keeps. It has none of the math of its own.
 
 ## godot/ (the game's scripts)
 

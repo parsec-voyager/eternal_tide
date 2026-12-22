@@ -1,12 +1,13 @@
-//! A Mandelbrot floor's exact numbers (the add-on's mandelbrot.py, its arithmetic): where the floor is in the complex
-//! plane, a reference orbit iterated in fixed point, the search for a longer-lived one near the drone, and the
+//! A Mandelbrot floor's exact numbers (for Godot's map and the add-on's mandelbrot.py): where the floor is in the
+//! complex plane, a reference orbit iterated in fixed point, the search for a longer-lived one near the drone, and the
 //! skip-ahead tables made from one.
 //!
-//! A point p of the floor is `c = center + units * (p - anchor)`, kept exactly ([`Mapping`]): the center in fixed point big integers with as many bits as the zoom needs
-//! ([`Fixed`]), the anchor a float64 point near the drone, the units (complex units a meter) a mantissa and an
-//! exponent. A host draws each pixel as a reference point's orbit ([`Orbit`]) plus a small offset it iterates in
-//! floats, many iterations at a jump where [`skip_tables`] say it may. [`References`] keeps the reference near the
-//! point below the drone, iterating the next one and searching ([`Search`]) a chunk a frame.
+//! A point p of the floor is `c = center + units * (p - anchor)`, kept exactly ([`Mapping`]): the center in fixed
+//! point big integers with as many bits as the zoom needs ([`Fixed`]), the anchor a float64 point near the drone, the
+//! units (complex units a meter) a mantissa and an exponent. A host draws each pixel as a reference point's orbit
+//! ([`Orbit`]) plus a small offset it iterates in floats, many iterations at a jump where [`skip_tables`] say it may.
+//! [`References`] keeps the reference near the point below the drone, iterating the next one and searching
+//! ([`Search`]) a chunk a frame.
 
 use crate::numbers::ldexp;
 use dashu::base::BitTest;
@@ -184,12 +185,13 @@ impl Mapping {
     }
 
     /// The exact c at a map point. The offset from the anchor is units times a float64 distance: exact as a binary
-    /// fraction, rounded to the center's bits.
+    /// fraction, rounded to the center's bits as Python's round() does (a half to the even neighbor), which the add-on
+    /// did: its saved maps go on to the last bit.
     pub fn c_at(&self, p: [f64; 2]) -> Fixed {
         let (mantissa, power) = float_parts(self.mantissa);
         let along = |from_anchor: f64| -> IBig {
             let (distance, its_power) = float_parts(from_anchor);
-            shifted(&(&mantissa * distance), power + its_power + self.exponent + self.center.bits)
+            shifted_even(&(&mantissa * distance), power + its_power + self.exponent + self.center.bits)
         };
         Fixed {
             re: &self.center.re + along(p[0] - self.anchor[0]),

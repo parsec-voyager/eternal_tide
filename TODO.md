@@ -1565,8 +1565,13 @@ Each Python module deleted once its Rust version has flown in Blender.
   On the smooth Penrose sphere and Darb-i Imam torus a few bars are cut finer (above, "Bars cut wrong beside a smooth
   map's uneven corner"), at most 3 sight lines in 1,000 another color. At real time the old version fell up to 35 levels
   behind the drone where the new keeps up. Left: the core's release with it, the add-on's wheels, a run on the Mac.
-- Left in Python: the digit fractals (`fractal.py`, until the general fractal engine takes them) and the Mandelbrot
-  floor (`mandelbrot.py`: `mandelbrot.rs` has its exact numbers).
+- The Mandelbrot floor's exact numbers (22 December): where it is in the complex plane, the reference orbit, its search
+  and skip-ahead tables, some 340 lines of `mandelbrot.py`, replaced by the engine's `mandelbrot.rs` through
+  `py_mandelbrot.rs`; the shaders and settings stay. Four made-up flights of 5,000 to 43,000 frames, down to a zoom of
+  1e290 and over 700 loops, old against new: every place saved, orbit and offset the same to the last bit, the tables
+  to their last digit; 0.4 ms a frame for 3.2. The dive and climb of `tools/core_flight_check.py` the same frame for
+  frame, twenty pictures of a dive to 1e10 pixel for pixel. Left: as above.
+- Left in Python: the digit fractals (`fractal.py`), until the general fractal engine takes them.
 - Once that's out, five functions of the engine that only the old Python called, and only their own tests call now:
   `tiling::split_near`, `tiling::clip_half_planes`, `keep::from_point`, `near::lattice_given`, `Records::set_drawn`.
 
