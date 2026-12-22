@@ -1106,14 +1106,6 @@ that hides a hill's far side or a body's back. Where neither surface is drawn (`
 drawn among the near ones by level, not by distance. Not seen in a flight or a test yet (the review of 17 December
 read it from the code): look at a smooth map's first second, and if it shows, hold the levels till a surface is.
 
-### [ ] A fractal map's pieces black where the fog has taken all their light
-
-`tests/fog_match.gd` on `sierpinski.fractal` (17 December): with the fog brought in 100 times or more, the pieces
-whose own light is all gone are drawn black, not the sky's color (the Mac's renderer and the headset's alike; the
-surface and sphere maps pass). Not in flight: a fractal draws nothing past the fog's reach, where 0.2% of a piece's
-light is left, and at the map's own fog the picture is the screen fog's to 0.01 a channel. Its shader's alone
-(`fractal.rs`): the cause not found yet (a color or normal not a number where the tint is 0?).
-
 ### [ ] Cosmetics, if seen
 
 Cosmetics, if seen: beam ends on uneven meshes, pinholes on bent quads' floors, speckled crossings far away,
