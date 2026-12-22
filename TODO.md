@@ -859,15 +859,6 @@ Tests and comments:
   one: the four scene maps' models and files name the same meshes, as the exporter writes them (18 December).
   Left as it is.
 
-### [ ] A fine frames level changing as its build lands
-
-A fine level of frames seen changing as its build lands (10 December, `xr_loops`' still view: each frame drawn
-again from the frame before's camera, so only what the map changed shows): one pop in a 60 s dive on
-`monkey_triangles_smooth`, 1.1% of the picture, the finest lattice in view thinner after a build; none on
-`monkey_smooth` or the smooth Darb torus, and loops and recenters change under 0.5% of the picture. The lone jumps
-`xr_loops` counted before were the camera passing through a piece (the still view's change there: 0). Goes with
-section 2's plan (what's drawn at a level's rim).
-
 ### [ ] The point below by a corner of three faces past 230 halvings
 
 By a corner of three faces a cell is far under a unit, and the foot a great many cells off it. Past 2.5e38 cells
@@ -992,6 +983,30 @@ described EarthQuest's (World Lens's) scheme, 28 November:
 - Left: the controllers' half (`xr.gd`), then a flight in the headset.
 
 ## 4. The look
+
+### [ ] The finest frames let go by a smooth map's corner
+
+A cells map's levels are sized by the cells right under the drone, up to 5 times smaller by a corner of other than six
+triangles or four squares than those round it: the finest levels are let go there and come back late (0.6% of the
+picture as they go, frame 14 of a dive on `monkey_triangles_smooth`; they come back by steps since 22 December). Sized
+by the cells round the drone (63edc45) they stay, 0.3% at most, but the map's opening draws three times the pieces, 73
+frames a second on the Mac for 113, and looks clearly denser: the user's call, if ever wanted.
+Origin: the frames' lay-out's own (the add-on's), found by `xr_loops`, 10 December 2026.
+
+### [ ] `xr_loops` counts the light turning with the drone as a pop
+
+The Rendered look's light turns with the drone's camera (`er_look_view`), and `xr_loops`' still view keeps the
+camera's turn of the frame before but is drawn in the light of this one: on a frame where the autopilot's aim snaps
+to another surface point, it counts a pop where the map changed nothing (2.0 to 2.6% of the picture at a turn of 27
+to 28 degrees, `monkey_triangles_smooth` with `--look=20` and `--look=30`, 22 December). Such frames' lines say how far
+the camera turned; to do: not count them, or draw the still view in the light it had.
+Origin: in the test since the look's light came to frames, 10 December 2026; found picturing every frame of a dive.
+
+### [ ] `a_levels_bars_are_pythons_plain_and_coarse` fails in the cloud container
+
+Case 16 (`sphere_penrose_frames_deep`): a lift of -2.1925 against the recorded -2.1504 (22 December, every
+run, in unchanged code too; GitHub's own Linux run passes it). Not looked into: something of that machine's.
+Origin: unknown, found by the engine's tests run in the cloud.
 
 ### [ ] Outlines and Solid view's cavity against Blender's
 
