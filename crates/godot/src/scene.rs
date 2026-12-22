@@ -788,8 +788,9 @@ impl ErScene {
         let e = crate::drone::map_axes(eyes);
         let c = self.drone.shown().position;
         let at = [c[0] + e[0], c[1] + e[1], c[2] + e[2]];
-        let target =
-            self.selected.map(|o| (self.origins[o], self.own.as_ref().and_then(|t| t.nearest(at)).map(|(p, _)| p)));
+        // (its surface searched only where the horizon is shown and level with it: horizon_down() reads it nowhere else)
+        let own = self.own.as_ref().filter(|_| flight.features.horizon && flight.features.horizon_mesh);
+        let target = self.selected.map(|o| (self.origins[o], own.and_then(|t| t.nearest(at)).map(|(p, _)| p)));
         self.drone.horizon_down(flight, &flight.features, target, e).map_or(Vector3::ZERO, godot_axes)
     }
 
