@@ -95,6 +95,7 @@ use crate::frames::{self, Frames, FramesMap, Lattice, SphereKept};
 use crate::low_pass::{self, AutoResolution};
 use crate::map::{Live, Selection, Sky, configs, field, floats, ray_meets};
 use crate::planet::{self, Planet};
+use crate::util::Uniforms;
 use eternal_return_core::features::{Surroundings, Target};
 use eternal_return_engine::chart::V3;
 use eternal_return_engine::motion::Motion;
@@ -206,18 +207,30 @@ const CLIP_CORNER: f64 = 2.3;
 const DEFAULT_SUN: V3 = [0.35, -0.45, 0.82];
 
 /// A frame's plan and its level rows (the shader's whole array, zero-padded), and what it was made for: the world (its
-/// text), the camera's height and place in steps of PLAN_MOVE, the pixel's angle and the clip end in eighths of an
-/// octave, and whether over the planet
+/// text), the pixel's angle and the clip end in eighths of an octave, and whether over the planet; and the camera's
+/// place and height
 struct Drawn {
-    key: (String, i64, [i64; 3], i64, i64, bool),
+    key: (Arc<str>, i64, i64, bool),
+    at: V3,
+    height: f64,
     plan: Planned,
     levels: PackedVector4Array,
+}
+
+impl Drawn {
+    /// Whether it still does for the camera at a place and height (PLAN_MOVE). Measured from where it was made, not in
+    /// steps of a grid: in steps of the height as it changes, a place many of them from the anchor's point was another
+    /// step's with every half a percent of the height.
+    fn near(&self, at: V3, height: f64) -> bool {
+        (0..3).all(|i| (at[i] - self.at[i]).abs() <= PLAN_MOVE * self.height)
+            && (height / self.height).log2().abs() <= PLAN_MOVE
+    }
 }
 
 /// The sphere's 3D frames, of either layout (frames.rs's sphere lattice): their settings, the level objects and giant
 /// levels (under root, a node of the map's axes), what the frame's thread keeps of the worlds, the drone's motion over
 /// the sphere (which the builds are scheduled by), the map's builds' tunables, and the world (its text) and camera (map
-/// units) the last tick placed them about
+/// units) the last tick placed them about; and where root was last put (its place and scale), None while it's hidden
 struct SphereFrames {
     map: Arc<FramesMap>,
     frames: Frames,
@@ -225,7 +238,8 @@ struct SphereFrames {
     motion: Motion,
     tunables: Tunables,
     root: Gd<Node3D>,
-    placed: Option<(String, V3)>,
+    placed: Option<(Arc<str>, V3)>,
+    stands: Option<(Vector3, f32)>,
 }
 
 /// A quad over the whole view drawn with material (the floor's shader puts its corners on the view's), never culled
@@ -248,8 +262,9 @@ pub struct ErSphere {
     name: String,
     world: Option<Globe>,
     /// The world's text (Globe::text()), kept as the world changes (its loops, its recenters, a follower's pilot's):
-    /// flight_state()'s world, and what follow() tells the pilot's world from
-    text: String,
+    /// flight_state()'s world, what follow() tells the pilot's world from, and each frame's (its digits are written out
+    /// again only when the world is another)
+    text: Arc<str>,
     /// Whether the map follows a pilot's flight (follow(): the spectator view): its worlds and the drone's pose are the
     /// pilot's, nothing flies the drone here, and the world neither loops nor recenters on its own
     following: bool,
@@ -259,14 +274,14 @@ pub struct ErSphere {
     sky: Option<Sky>,
     sun: V3,
     quad: Option<Gd<MeshInstance3D>>,
-    material: Option<Gd<ShaderMaterial>>,
+    material: Option<Uniforms>,
     drawn: Option<Drawn>,
     /// The tile pass, and whether it's on (the map's "tile_pass", the run's --tile-pass=0 or 1, a test's
     /// set_tile_pass())
     tiles: Option<PassViewport>,
     tile_pass: bool,
     /// The world text a plan last couldn't be made for (said once)
-    failed: Option<String>,
+    failed: Option<Arc<str>>,
     /// The share of the view's pixels, across and down, the floor is worked out at and scaled up from (the map's
     /// "resolution"; None: 1 on a screen, HEADSET_RESOLUTION in a headset), and whether it's lowered while frames miss
     /// the display's refresh (the map's "auto_resolution"; None: in a headset, not on a screen)
@@ -299,7 +314,7 @@ pub struct ErSphere {
     planet_under: (bool, i64),
     /// The view the planet was last drawn for: the world's text, the camera (map units) and the first eye's rays (map
     /// axes, by columns)
-    planet_drawn: Option<(String, V3, [[f64; 3]; 3])>,
+    planet_drawn: Option<(Arc<str>, V3, [[f64; 3]; 3])>,
     /// Whether the sphere is selected, and the configs a click and letting go of it apply
     selected: Selection,
     live: Live,
@@ -370,7 +385,7 @@ impl INode3D for ErSphere {
             map_path: GString::new(),
             name: String::new(),
             world: None,
-            text: String::new(),
+            text: Arc::from(""),
             following: false,
             motif: Motif::Stars,
             sky: None,
@@ -522,7 +537,7 @@ impl ErSphere {
         if let Some(picture) = low.get_texture() {
             material.set_shader_parameter("er_low", &picture.to_variant());
         }
-        self.low = Some(PassViewport { viewport: low, material: low_material, drawn: None });
+        self.low = Some(PassViewport { viewport: low, material: Uniforms::new(low_material), drawn: None });
         self.low_camera = Some(eye);
         // The tile pass: a canvas item far bigger than its picture can be, so it covers all of it at any size from
         // the frame the picture is resized on (a Control's own resize would only be drawn a frame later)
@@ -548,7 +563,7 @@ impl ErSphere {
         if let Some(picture) = viewport.get_texture() {
             material.set_shader_parameter("tileMask", &picture.to_variant());
         }
-        self.tiles = Some(PassViewport { viewport, material: tile_material, drawn: None });
+        self.tiles = Some(PassViewport { viewport, material: Uniforms::new(tile_material), drawn: None });
         // The planet, if the map names one (a map whose planet can't be read is flown without it, as the add-on's)
         self.planet_handoff = data
             .get("planet_handoff")
@@ -566,7 +581,7 @@ impl ErSphere {
             match Planet::open(&folder) {
                 Ok(planet) => {
                     // (the main pass's and the lower resolution pass's: the tile pass paints nothing)
-                    let low = self.low.as_ref().map(|low| low.material.clone());
+                    let low = self.low.as_ref().map(|low| low.material.material.clone());
                     for mut pass in std::iter::once(material.clone()).chain(low) {
                         pass.set_shader_parameter("planetAtlas", &planet.atlas.to_variant());
                         pass.set_shader_parameter("planetPages", &planet.pages.to_variant());
@@ -606,6 +621,7 @@ impl ErSphere {
                 tunables,
                 root,
                 placed: None,
+                stands: None,
             });
         }
         // The view's uniforms set once every node has moved the view's camera (a headset's head too), right before
@@ -620,8 +636,9 @@ impl ErSphere {
             if self.tile_pass { "on" } else { "off" },
             if self.frames.is_some() { "frames" } else { "no frames" }
         );
-        self.text = world.text();
-        (self.world, self.motif, self.quad, self.material) = (Some(world), motif, Some(quad), Some(material));
+        self.text = world.text().into();
+        (self.world, self.motif, self.quad) = (Some(world), motif, Some(quad));
+        self.material = Some(Uniforms::new(material));
         Ok(())
     }
 
@@ -666,7 +683,7 @@ impl ErSphere {
         if world.n() == n {
             return false;
         }
-        self.text = world.text();
+        self.text = world.text().into();
         self.drone.rescale(ldexp(1.0, power as i64), [0.0; 3]);
         self.dives += 1;
         true
@@ -682,7 +699,7 @@ impl ErSphere {
         }
         let k = power.min(world.n() as usize);
         let Some(offset) = world.climb(k, self.drone.pose.position) else { return false };
-        self.text = world.text();
+        self.text = world.text().into();
         let s = ldexp(1.0, -(k as i64));
         self.drone.rescale(s, offset.map(|o| -s * o));
         self.climbs += 1;
@@ -694,7 +711,7 @@ impl ErSphere {
     fn recenter(&mut self, reach: f64) -> bool {
         let Some(world) = self.world.as_mut() else { return false };
         let Some(offset) = world.recenter(self.drone.pose.position, reach) else { return false };
-        self.text = world.text();
+        self.text = world.text().into();
         self.drone.rescale(1.0, offset.map(|o| -o));
         self.recenters += 1;
         true
@@ -706,10 +723,9 @@ impl ErSphere {
         let (Some(world), Some(frames)) = (self.world.as_ref(), self.frames.as_mut()) else { return };
         let camera = self.drone.shown().position;
         let Some(below) = point_below(world, camera) else { return };
-        let text = world.text();
         let here = frames::Here {
             on: Lattice::Sphere(frames::Sphere { frames: &frames.map, rho: world.rho(), kept: &frames.kept, below }),
-            text: &text,
+            text: &self.text,
             levels: world.n(),
             camera,
             forward: self.drone.view(self.live.flight.as_ref().ok()),
@@ -725,7 +741,7 @@ impl ErSphere {
             whole: 1,
         };
         frames.frames.tick(&frames.map, &here, &mut frames.motion, &frames.tunables);
-        frames.placed = Some((text, camera));
+        frames.placed = Some((self.text.clone(), camera));
     }
 
     /// The frames' node where the camera the last tick placed them about is now (the fly script may move the drone after
@@ -734,17 +750,24 @@ impl ErSphere {
     fn follow_frames(&mut self) {
         let (Some(world), Some(frames)) = (self.world.as_ref(), self.frames.as_mut()) else { return };
         let Some((text, camera)) = frames.placed.as_ref() else { return };
-        let now = world.text();
-        let moved = if *text == now { Some(([0.0; 3], 1.0)) } else { frames.kept.transform(&now, world.rho(), text) };
-        let Some((offset, scale)) = moved else {
-            frames.root.set_visible(false);
-            return;
-        };
+        let now = &self.text;
+        let moved = if text == now { Some(([0.0; 3], 1.0)) } else { frames.kept.transform(now, world.rho(), text) };
         let shown = self.drone.shown().position;
-        let at = [0, 1, 2].map(|i| offset[i] + scale * camera[i] - shown[i]);
-        frames.root.set_position(godot_axes(at));
-        frames.root.set_scale(Vector3::splat(scale as f32));
-        frames.root.set_visible(true);
+        let stands = moved.map(|(offset, scale)| {
+            let at = [0, 1, 2].map(|i| offset[i] + scale * camera[i] - shown[i]);
+            (godot_axes(at), scale as f32)
+        });
+        // (nearly always where it was, no way from the camera: a node moved, even to where it is, has every piece under
+        // it placed again)
+        if stands == frames.stands && frames.root.is_visible() == stands.is_some() {
+            return;
+        }
+        if let Some((at, scale)) = stands {
+            frames.root.set_position(at);
+            frames.root.set_scale(Vector3::splat(scale));
+        }
+        frames.root.set_visible(stands.is_some());
+        frames.stands = stands;
     }
 
     /// The view drawn: the plan for the camera drawing (the view's middle, between a headset's eyes) and the shader's
@@ -799,23 +822,15 @@ impl ErSphere {
             return;
         };
         let h = world.height(at).abs().max(1e-300);
-        let step = h * PLAN_MOVE;
         let octaves = |x: f64| (x.max(1e-300).log2() * 8.0).round() as i64;
-        let key = (
-            world.text(),
-            (h.log2() / PLAN_MOVE).round() as i64,
-            at.map(|c| (c / step).round() as i64),
-            octaves(pixel_angle),
-            octaves(clip_end),
-            planet_on,
-        );
+        let key = (self.text.clone(), octaves(pixel_angle), octaves(clip_end), planet_on);
         // The plan over the planet hands the motif over at its finest texels
         let handoff = self
             .planet
             .as_ref()
             .filter(|_| planet_on)
             .map(|p| Handoff { finest_texel: p.pyramid.grid.finest_texel(), handoff: self.planet_handoff });
-        if self.drawn.as_ref().is_none_or(|drawn| drawn.key != key) {
+        if !self.drawn.as_ref().is_some_and(|drawn| drawn.key == key && drawn.near(at, h)) {
             let began = Instant::now();
             let made = world.plan(motif, at, pixel_angle, clip_end, handoff.as_ref());
             self.plan_ms = 1000.0 * began.elapsed().as_secs_f64();
@@ -824,13 +839,13 @@ impl ErSphere {
                     let mut levels: Vec<Vector4> = rows.iter().map(|r| Vector4::new(r[0], r[1], r[2], r[3])).collect();
                     levels.resize(LEVEL_ROWS * MAX_LEVELS, Vector4::ZERO);
                     self.plans += 1;
-                    Some(Drawn { key, plan, levels: PackedVector4Array::from(levels.as_slice()) })
+                    Some(Drawn { key, at, height: h, plan, levels: PackedVector4Array::from(levels.as_slice()) })
                 }
                 None => {
-                    let text = world.text();
-                    if self.failed.as_ref() != Some(&text) {
+                    let text = &self.text;
+                    if self.failed.as_ref() != Some(text) {
                         godot_warn!("ErSphere: no plan for the camera at {at:?} in the world {text}");
-                        self.failed = Some(text);
+                        self.failed = Some(text.clone());
                     }
                     None
                 }
@@ -872,13 +887,15 @@ impl ErSphere {
             Some(planet) => {
                 let under = self.planet_under.0;
                 let needed = match (under, eyes.as_deref()) {
-                    (true, Some(eyes)) => planet_tiles(planet, world, eyes, at, h, frame.pixel_size, self.planet_bias),
-                    _ => Vec::new(),
+                    (true, Some(eyes)) => {
+                        planet_tiles(planet, world, &self.text, eyes, at, h, frame.pixel_size, self.planet_bias)
+                    }
+                    _ => Arc::default(),
                 };
                 planet.update(&needed);
                 // (what the tests draw the same view with in the add-on from: the world, the camera, the eye's rays)
                 self.planet_drawn =
-                    eyes.as_deref().and_then(|eyes| eyes.first()).map(|eye| (world.text(), at, eye.rays));
+                    eyes.as_deref().and_then(|eyes| eyes.first()).map(|eye| (self.text.clone(), at, eye.rays));
                 let grid = planet.pyramid.grid;
                 let rows = planet_rows(&grid, under, world.n(), self.planet_bias, planet::SLOTS);
                 Some(rows.map(|r| {
@@ -908,10 +925,10 @@ impl ErSphere {
             (row.z, row.w) = (0.0, 0.0);
         }
         let main_rows = PackedVector4Array::from(main_rows.as_slice()).to_variant();
-        material.set_shader_parameter("er_sphere_rows", &main_rows);
-        material.set_shader_parameter("er_level_rows", &drawn.levels.to_variant());
-        material.set_shader_parameter("uFold", &fold.to_variant());
-        material.set_shader_parameter("uMapFromWorld", &map_from_world.to_variant());
+        material.set("er_sphere_rows", main_rows.clone());
+        material.set("er_level_rows", drawn.levels.to_variant());
+        material.set("uFold", fold.to_variant());
+        material.set("uMapFromWorld", map_from_world.to_variant());
         // The lower resolution pass, if it's on: its camera where the view's is (a test's off it), through its lens,
         // put straight to the rendering server (the node's own transform would only reach it a frame late from here),
         // the same rows as the main pass's (no tile pass), and the main pass told where that camera sees each point and
@@ -933,13 +950,13 @@ impl ErSphere {
                 RenderingServer::singleton().camera_set_transform(eye.get_camera_rid(), from);
                 let turn = Transform3D::new(from.basis, Vector3::ZERO).affine_inverse();
                 let low_from_eye = eye.get_camera_projection() * Projection::from(turn);
-                material.set_shader_parameter("er_low_from_eye", &low_from_eye.to_variant());
-                material.set_shader_parameter("er_low_eye", &from.origin.to_variant());
+                material.set("er_low_from_eye", low_from_eye.to_variant());
+                material.set("er_low_eye", from.origin.to_variant());
                 // The pass's rows: the main pass's (no tile pass) but for uCamera, the pass's camera's place (a test's
                 // aside of the view's: the plan made for the view's is good for so near it)
                 let aside = map_axes(to_map.basis * (from.origin - camera.get_global_position()));
                 let low_rows = if aside == [0.0; 3] {
-                    main_rows.clone()
+                    main_rows
                 } else {
                     let frame = Frame { camera: [0, 1, 2].map(|i| at[i] + aside[i]), ..frame };
                     let rows: Vec<Vector4> = with_planet(
@@ -950,27 +967,27 @@ impl ErSphere {
                 let pass = &mut low.material;
                 // (the view's pixel over the pass's, both in the middle of the view)
                 let fine = pixel_angle * view.size.y as f64 / (2.0 * view.up);
-                pass.set_shader_parameter("er_low_fine", &(fine as f32).to_variant());
-                pass.set_shader_parameter("er_sphere_rows", &low_rows);
-                pass.set_shader_parameter("er_level_rows", &drawn.levels.to_variant());
-                pass.set_shader_parameter("uFold", &fold.to_variant());
-                pass.set_shader_parameter("uMapFromWorld", &map_from_world.to_variant());
+                pass.set("er_low_fine", (fine as f32).to_variant());
+                pass.set("er_sphere_rows", low_rows);
+                pass.set("er_level_rows", drawn.levels.to_variant());
+                pass.set("uFold", fold.to_variant());
+                pass.set("uMapFromWorld", map_from_world.to_variant());
             }
             (Some(low), ..) => low.stop(),
             _ => {}
         }
         if low_read != self.low_read {
-            material.set_shader_parameter("er_low_mode", &(low_read as i32).to_variant());
+            material.set("er_low_mode", (low_read as i32).to_variant());
             self.low_read = low_read;
         }
         if let (Some(pass), Some(tile_rows)) = (self.tiles.as_mut().filter(|pass| pass.drawn.is_some()), tile_rows) {
             let tile_rows = tile_rows.to_variant();
-            material.set_shader_parameter("er_tile_rows", &tile_rows);
+            material.set("er_tile_rows", tile_rows.clone());
             let tiles = &mut pass.material;
-            tiles.set_shader_parameter("er_sphere_rows", &PackedVector4Array::from(rows.as_slice()).to_variant());
-            tiles.set_shader_parameter("er_level_rows", &drawn.levels.to_variant());
-            tiles.set_shader_parameter("uFold", &fold.to_variant());
-            tiles.set_shader_parameter("er_tile_rows", &tile_rows);
+            tiles.set("er_sphere_rows", PackedVector4Array::from(rows.as_slice()).to_variant());
+            tiles.set("er_level_rows", drawn.levels.to_variant());
+            tiles.set("uFold", fold.to_variant());
+            tiles.set("er_tile_rows", tile_rows);
         }
         quad.set_visible(true);
     }
@@ -995,7 +1012,7 @@ impl ErSphere {
     /// exactly, by the worlds' texts (SphereKept::transform()). The placing: where the world before is in this one (its
     /// origin, how many times bigger its units are here), for the frames' motion; None without frames, where nothing
     /// needs it, or if it can't be placed.
-    fn enter_world(&mut self, new: Globe, text: String) -> Option<(V3, f64)> {
+    fn enter_world(&mut self, new: Globe, text: Arc<str>) -> Option<(V3, f64)> {
         let placing = self.frames.as_ref().and_then(|frames| frames.kept.transform(&text, new.rho(), &self.text));
         let (was, now, power) = (self.world.as_ref().map_or(0, Globe::n), new.n(), self.loop_power() as i64);
         match now.cmp(&was) {
@@ -1016,7 +1033,7 @@ impl ErSphere {
         let mut was = self.following.then(|| self.drone.shown().position);
         // (a state is taken whole or not at all, as a surface map's: ErSurfaceMap's follow_state())
         let mut entering = None;
-        if world != self.text {
+        if *world != *self.text {
             let new = Globe::from_text(world, rho).ok_or_else(|| format!("a world {world} unread"))?;
             if self.world.as_ref().is_some_and(|w| w.layout() != new.layout()) {
                 return Err(format!("a world {world} of another layout"));
@@ -1025,7 +1042,7 @@ impl ErSphere {
         }
         self.drone.follow(state.get("drone").ok_or("no drone")?)?;
         if let Some(new) = entering {
-            let placing = self.enter_world(new, world.to_string());
+            let placing = self.enter_world(new, world.into());
             was = was.zip(placing).map(|(p, (offset, scale))| [0, 1, 2].map(|a| offset[a] + scale * p[a]));
         }
         // A jump (the first state followed, one from a standing start, or states lost or late: the drone more than
@@ -1078,7 +1095,7 @@ impl ErSphere {
         if self.world.is_none() {
             return GString::new();
         }
-        let (name, world) = (self.name.as_str(), self.text.as_str().into());
+        let (name, world) = (self.name.as_str(), (*self.text).into());
         let selected = self.selected.state(name);
         GString::from(crate::drone::flight_state("sphere", name, &self.drone, world, selected).as_str())
     }
@@ -1214,7 +1231,7 @@ impl ErSphere {
         let mut state = VarDictionary::new();
         let Some(planet) = self.planet.as_ref() else { return state };
         if let Some((text, camera, rays)) = self.planet_drawn.as_ref() {
-            state.set("text", text.as_str());
+            state.set("text", &**text);
             state.set("camera", &PackedFloat64Array::from(camera.as_slice()));
             state.set(
                 "rays",

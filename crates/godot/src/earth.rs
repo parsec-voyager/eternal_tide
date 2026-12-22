@@ -40,6 +40,7 @@ use godot::classes::{
 };
 use godot::prelude::*;
 use serde_json::Value;
+use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::time::Instant;
 
@@ -111,6 +112,28 @@ struct Air {
     haze_height: f64,
     clear: [f64; 3],
     clear_height: f64,
+}
+
+/// One of the air's globals (air.gdshaderinc) set to a vector, if that isn't what it already is: Godot doesn't look, and
+/// writes a global out to the renderer again at every set. What each is now is the shaders', not a map's (one Earth's
+/// node may leave as the next one's comes: exit_tree()), so it's kept here for all of them (the frame's thread's alone)
+fn set_air_global(name: &'static str, vector: &[f32]) {
+    thread_local! {
+        static NOW: RefCell<BTreeMap<&'static str, Vec<f32>>> = const { RefCell::new(BTreeMap::new()) };
+    }
+    NOW.with_borrow_mut(|now| {
+        let was = now.entry(name).or_default();
+        if was == vector {
+            return;
+        }
+        *was = vector.to_vec();
+        let value = match *vector {
+            [x, y, z] => Vector3::new(x, y, z).to_variant(),
+            [x, y, z, w] => Vector4::new(x, y, z, w).to_variant(),
+            _ => return,
+        };
+        RenderingServer::singleton().global_shader_parameter_set(name, &value);
+    });
 }
 
 #[derive(GodotClass)]
@@ -329,7 +352,7 @@ impl INode3D for ErEarth {
 
     fn exit_tree(&mut self) {
         // The air off for the next map's materials
-        RenderingServer::singleton().global_shader_parameter_set("er_air", &Vector4::ZERO.to_variant());
+        set_air_global("er_air", &[0.0; 4]);
     }
 }
 
@@ -602,20 +625,18 @@ impl ErEarth {
             self.visible.remove(&index);
         }
         let began = Instant::now();
-        let mut came: Vec<(usize, Content)> = Vec::new();
         // (taken one at a time: each is made before the next is asked for, within the budget)
         loop {
             let mut one = true;
             let taken = tiles.take_results(
                 &mut || std::mem::take(&mut one) && began.elapsed().as_secs_f64() < LOAD_BUDGET,
-                &mut |index, content| came.push((index, content.clone())),
+                &mut |index, content| {
+                    if let Some(mut old) = self.shown.remove(&index) {
+                        old.node.queue_free();
+                    }
+                    self.make(index, content);
+                },
             );
-            for (index, content) in came.drain(..) {
-                if let Some(mut old) = self.shown.remove(&index) {
-                    old.node.queue_free();
-                }
-                self.make(index, &content);
-            }
             // (a result with no tile to make, a tileset's or one no longer wanted, isn't the last one in)
             if taken == 0 || began.elapsed().as_secs_f64() >= LOAD_BUDGET {
                 break;
@@ -740,37 +761,33 @@ impl ErEarth {
         // stood a whole disc beside the tiles' globe
         let camera = add(self.drone.shown().position, self.eyes);
         let (up, height) = up_and_height(camera);
-        let mut server = RenderingServer::singleton();
         let fit = |x: f64| x.clamp(-1e30, 1e30) as f32;
         let a = &self.air;
-        let fog: Vec<f64> = a.extinction.iter().map(|e| 1.0 / (a.distance * e)).collect();
-        let clear: Vec<f64> = (0..3).map(|c| a.clear[c].min(fog[c])).collect();
-        let haze: Vec<f64> = (0..3).map(|c| fog[c] - clear[c]).collect();
-        let row = |layer: &[f64], scale_height: f64| {
-            Vector4::new(
+        let fog = a.extinction.map(|e| 1.0 / (a.distance * e));
+        let clear = [0, 1, 2].map(|c| a.clear[c].min(fog[c]));
+        let haze = [0, 1, 2].map(|c| fog[c] - clear[c]);
+        let row = |layer: &[f64; 3], scale_height: f64| {
+            [
                 fit(layer[0] / per_meter),
                 fit(layer[1] / per_meter),
                 fit(layer[2] / per_meter),
                 fit(scale_height * per_meter),
-            )
+            ]
         };
         let error = self.target / self.pixels.max(1.0);
         self.air_set =
             Vector4::new(fit(height * per_meter), fit((length(camera) * per_meter).min(1e18)), fit(error), 1.0);
-        server.global_shader_parameter_set("er_air", &self.air_set.to_variant());
+        set_air_global("er_air", &self.air_set.to_array());
         self.air_up = godot_axes(up);
-        server.global_shader_parameter_set("er_air_up", &self.air_up.to_variant());
+        set_air_global("er_air_up", &self.air_up.to_array());
         // Where that camera is in the world: the view's own (the headset's head, the drone's camera on a screen)
         if let Some(camera) = self.base().get_viewport().and_then(|view| view.get_camera_3d()) {
             self.air_at = camera.get_global_position();
-            server.global_shader_parameter_set("er_air_at", &self.air_at.to_variant());
+            set_air_global("er_air_at", &self.air_at.to_array());
         }
-        server.global_shader_parameter_set("er_air_haze", &row(&haze, a.haze_height).to_variant());
-        server.global_shader_parameter_set("er_air_clear", &row(&clear, a.clear_height).to_variant());
-        server.global_shader_parameter_set(
-            "er_air_color",
-            &Vector3::new(a.color[0] as f32, a.color[1] as f32, a.color[2] as f32).to_variant(),
-        );
+        set_air_global("er_air_haze", &row(&haze, a.haze_height));
+        set_air_global("er_air_clear", &row(&clear, a.clear_height));
+        set_air_global("er_air_color", &a.color.map(|c| c as f32));
     }
 
     /// A frame of dt: Select Nearest's selection, the valley level followed (the floor stands on it, the Earth selected
