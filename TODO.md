@@ -242,6 +242,19 @@ every fast dive passing, the pilots' flights none flagged; one long frame in eac
 and 84 ms, over 60) was the Mac warming through the battery's 90 minutes: 12 yoyos by turns on a cool Mac, 6d8f79e's
 build and this, all passing (the longest 19 to 42 ms either way).
 
+### [~] The Penrose sphere's wide bar drawn dark brown after a climb from deep
+
+A flight of 14 December (`20261214-105257_sphere_penrose_frames`, from about 210 s): one wide gold bar dark brown on
+one side of a hard edge and dull gold on the other, some 24 s, 24% of the picture. A near cut's normals were turned
+to 32-bit floats before they were made a unit long: a coarse level's tangents are billions of map units long deep
+down, and the normal's length squared is past a 32-bit float (no length, or infinite). Mended 22 December: over the
+larger side first, in 64 bits, as patches.rs does since 002c1cd (`unit_normal()`; its test fails before and passes
+after). Left: the flight's moments 8 and 9 drawn again on the Mac (the bug hunt's `truth.gd` with `--spectator
+--states=<the flight's jsonl> --count=10 --parts=floor`, against `--built-floor`), which this checkout has no copy of.
+Origin: regression from 22f5dae (12 December, by the history: no older version was run), found by the bug hunt of 22
+December in that flight.
+Last checked: 2026-12-22, the branch's commit: the test alone; the picture not drawn again.
+
 ### [~] The substitution floor's changes in a slow dive
 
 The battery's slow floor dive (3 heights a second, the floor alone) on the substitution maps. Mended on 13 and 14
@@ -264,7 +277,16 @@ Left:
   frames of the sky alone where the body was, the second a coarse level's color going from navy to gold; then by
   turns 1 of 8 at bba9322, 4.1%, against 0 of 8 at ef68710; the Mac battery's floor dive at 383010a, 16.2 and 13.3%
   at loops 20 and 22, a coarse level's gold going to navy, none in its run at 6d8f79e), where the smooth monkey's whole
-  faces out at a coarse level are built (below): the same family as the cells maps' built levels.
+  faces out at a coarse level are built (below): the same family as the cells maps' built levels. 22 December, the
+  cause read off those dives' logs and the same dive flown under Linux's software renderer: a coarse level's build
+  (levels 0 to 3, built till loops 28 to 32) was cut to its box as the flat polygons through each bar's corners,
+  and from the 26th loop a level 2 bar is some 300 boxes wide: where the surface bulges between its corners by more
+  than the box the bar was cut away whole, the level drawn by nothing (level 2's build 1,527 to 1,616 polygons at
+  loop 25, none at loops 26 and 27, its near cuts 90 triangles at loop 30), and where the drone stood in that bar
+  the backdrop went from its gold to navy and back as the near cuts took over. A bar over 4 boxes wide is now cut
+  down to the box by halves, its corners put back on the surface each time (`bars::cut_down`): the same dive's
+  level 2 holds 1,768 to 2,954 polygons through loops 25 to 30 and its bar holds the view at loop 30. Not yet dived
+  on the Mac under `--build-slow=4` (the count that says whether the 1 in 8 is gone), and not in the add-on's Python.
 - The headset's long frame where the Penrose monkey's dive first reaches 2^36 cells across a face: 83 ms at 16 heights
   a second and 48 at 32 in the headset's battery of 20 December (e8c615a; of the 83, the near cuts 14.8 ms and placing
   the supertiles 26.8); 88 ms on 15 December; 21 December (6d8f79e) the seconds through it at most 36 ms at 16 and 59
@@ -281,7 +303,9 @@ Last checked: 2026-12-21, 383010a: the suite's slow dives (6d8f79e) and the head
 monkey 1 of 8 over 2%, the smooth Darb torus 0 of 8), present; the Mac battery's Penrose floor dive at 383010a too.
 Gone, taken out: the Penrose monkey's flash at its 124th loop (0 in 52 dives since 15 December) and the two changes of
 31 and 32% (0 in 408 dives kept since 14 December; one of 43.6% on 19 December was `PIECE_SAG`'s, mended). The
-built-only change not flown again (the old floor, `--built-floor` alone).
+built-only change not flown again (the old floor, `--built-floor` alone). 2026-12-22, the coarse builds' cut to the
+box mended on a branch (above): bars.rs's test of a bar the surface bulges through fails before and passes after;
+the Mac's 8 dives to come.
 
 ### [~] A map's load stops the app before it's held
 

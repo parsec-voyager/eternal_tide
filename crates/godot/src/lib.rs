@@ -1229,6 +1229,7 @@ impl ErSurfaceMap {
             static SUB_DEBUG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
             if *SUB_DEBUG.get_or_init(|| user_args().iter().any(|a| a == "--sub-debug")) {
                 self.wanted_note.push_str(&self.sub_patches.debug());
+                self.wanted_note.push_str(&format!(" [records {}]", self.floor.floor.records.debug()));
             }
         }
         let part = std::time::Instant::now();
