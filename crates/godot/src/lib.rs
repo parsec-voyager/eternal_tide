@@ -812,8 +812,9 @@ impl ErSurfaceMap {
         // levels, where none of them is, lit and in the fog. Drawn once, lit and in the fog under every bar: 0.6 ms
         // of the headset's GPU a frame at the user's Penrose monkey's slow moment, 12.3 ms against 11.7, 17 December
         // 2026; the pictures the same)
-        let depth = kept_shader(PLAIN_DEPTH);
-        let after = kept_shader(&after_levels(&material_code(&looked_floor(SHADER))));
+        // (each pushed by what its own polygons' floats may be off: plain.rs's floats_pushed())
+        let depth = kept_shader(&plain::floats_pushed(PLAIN_DEPTH));
+        let after = kept_shader(&after_levels(&material_code(&looked_floor(&plain::floats_pushed(SHADER)))));
         let mut colored = self.material(0.0, map.colors.floor);
         colored.set_shader(&after);
         // (after every floor level: theirs are 1 to 126, place()'s ranking. The two passes' depths the same to the bit,
