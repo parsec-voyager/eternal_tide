@@ -21,7 +21,7 @@ extends Node
 ## and print the pieces each eye's view reached and those of them not drawn. FAIL if any wasn't. Off the headset,
 ## --flight with --eyes=<apart, in the camera's near distances> gives the frames two such eyes in place of the camera.
 ## In a headset the pictures are both eyes', side by side (eye_pictures.gd), and --size=<times> the eyes' pixels (a
-## stand-in headset's are few). The head has to hold still for the pictures to compare: a stand-in's does (Monado's
+## stand-in headset's are few; a real one refuses a size not its own). A picture is kept only as its hash. The head has to hold still for the pictures to compare: a stand-in's does (Monado's
 ## remote headset), a real one's tracking may not to the pixel, and then each eye's own check is the proof.
 
 const Args := preload("res://args.gd")
@@ -150,6 +150,14 @@ func eyes(stats: PackedFloat64Array, problems: Array[String]) -> void:
 		problems.append("the second eye's own view was never checked")
 
 
+## A picture's hash, to compare it by without keeping it
+func hashed(image: Image) -> PackedByteArray:
+	var hashing := HashingContext.new()
+	hashing.start(HashingContext.HASH_SHA256)
+	hashing.update(image.get_data())
+	return hashing.finish()
+
+
 ## The next frame's picture: the window's, or in a headset both eyes' side by side (eye_pictures.gd: the viewport's
 ## texture has none of a headset's frames)
 func picture() -> Image:
@@ -232,7 +240,10 @@ func run() -> void:
 	from = camera.global_transform.origin
 	turning = true
 	var list := views()
-	var cut: Array[Image] = []
+	# (each picture's hash, not the picture: a headset's two eyes at full size are 70 MB a view, 30 GB over the views,
+	# and Android stops the app long before; a view whose hashes differ is drawn again with the pieces left out, to
+	# count its pixels)
+	var cut: Array[PackedByteArray] = []
 	main.map.set_frames_view_check(true)
 	var before: PackedFloat64Array = main.map.frames_view_stats()
 	var least := 1.0
@@ -244,7 +255,7 @@ func run() -> void:
 	var floor_triangles := [0.0, 0.0]
 	var floor_before: PackedFloat64Array = main.map.floor_view_stats() if floored else PackedFloat64Array()
 	for view in list:
-		cut.append(await look(view))
+		cut.append(hashed(await look(view)))
 		if cut.size() == 1:
 			triangles[0] = RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)
 			if floored:
@@ -273,10 +284,17 @@ func run() -> void:
 		if i == 0:
 			triangles[1] = RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)
 			print("FRAMES VIEW triangles drawn the way the drone faces, everything in the picture counted: %d, and %d with the frames outside the view drawn too" % triangles)
-		var a := whole.get_data()
-		var b := cut[i].get_data()
-		if a == b:
+		if hashed(whole) == cut[i]:
 			continue
+		main.frames_whole = false
+		for k in range(3):
+			await get_tree().process_frame
+		var again := await look(list[i])
+		main.frames_whole = true
+		for k in range(3):
+			await get_tree().process_frame
+		var a := whole.get_data()
+		var b := again.get_data()
 		var step: int = a.size() / (whole.get_width() * whole.get_height())
 		var pixels := 0
 		for k in range(0, a.size(), step):
@@ -288,7 +306,7 @@ func run() -> void:
 		if out != "" and differing <= 3:
 			DirAccess.make_dir_recursive_absolute(out)
 			whole.save_png("%s/%d_whole.png" % [out, i])
-			cut[i].save_png("%s/%d_cut.png" % [out, i])
+			again.save_png("%s/%d_cut.png" % [out, i])
 	var last: PackedFloat64Array = main.map.frames_view_stats()
 	# The floor as it was before its levels were cut into parts (--floor-both: each build's whole mesh uploaded too):
 	# each view drawn with the levels whole, then with their parts, all of them. Without the frames: Godot's order
