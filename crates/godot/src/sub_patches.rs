@@ -185,6 +185,16 @@ mod tests {
 
     /// The unclipped shader throws no fragment away, the clipped one does (unclipped()'s text anchors still in SHADER)
     #[test]
+    fn a_normal_of_tangents_of_any_size_is_a_unit_long() {
+        // Tangents a unit long, billions (their cross product's square past a 32-bit float) and 1e25 (the cross
+        // product itself past it): the same normal, a unit long
+        for size in [1.0, 4.0e9, 1.0e15, 1.0e25, 1.0e-25] {
+            let n = super::unit_normal([size, 0.0, 0.0], [0.5 * size, size, 0.0]);
+            assert!((n.x.abs() + n.y.abs()) < 1e-6 && (n.z - 1.0).abs() < 1e-6, "{size}: {n:?}");
+        }
+    }
+
+    #[test]
     fn unclipped_has_no_discard() {
         assert!(SHADER.contains("discard"), "the clipped shader throws fragments away past a row's sides");
         assert!(!unclipped(SHADER).contains("discard"), "the unclipped shader throws none away");
@@ -294,6 +304,8 @@ struct NearCut {
     /// sub_ground::local_stray())
     stray: f64,
     cover: bool,
+    /// Whether its tiles near the drone were outlined as it was cut (--sub-debug)
+    outlined: bool,
     node: Option<Gd<MeshInstance3D>>,
     fresh: bool,
     used: bool,
@@ -443,6 +455,21 @@ pub(crate) const STRETCH_MOST: f64 = 4.0;
 pub(crate) const NEAR_RECUT_BUDGET: f64 = 0.002;
 
 /// A face's frame's narrowest way across a level unit (its rung world's map units): the parallelogram's least height
+/// The unit normal of a surface with these tangents (map units a level unit: of any size). Over the larger
+/// side first: a coarse level's tangents are billions of map units long deep down, their cross product past a
+/// 32-bit float's range, and its length squared past it sooner (the Penrose sphere's wide bar drawn dark brown after
+/// a climb from deep, a flight of 14 December 2026: its near cut's normals no length at all, or infinite)
+fn unit_normal(tx: V3, ty: V3) -> Vector3 {
+    let s = tx.iter().chain(&ty).fold(0.0f64, |m, x| m.max(x.abs())).max(1e-300);
+    let (tx, ty) = (tx.map(|x| x / s), ty.map(|x| x / s));
+    Vector3::new(
+        (tx[1] * ty[2] - tx[2] * ty[1]) as f32,
+        (tx[2] * ty[0] - tx[0] * ty[2]) as f32,
+        (tx[0] * ty[1] - tx[1] * ty[0]) as f32,
+    )
+    .normalized()
+}
+
 fn narrowest(frame: &[V3; 2]) -> f64 {
     let [a, b] = frame;
     let cross = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -1116,12 +1143,7 @@ impl SubPatches {
                         let point = model.surface_at(on);
                         corners.push([0, 1, 2].map(|a| (point[a] - base[a]) as f32));
                         let [tx, ty] = model.tangents_at(on);
-                        let n = [
-                            tx[1] * ty[2] - tx[2] * ty[1],
-                            tx[2] * ty[0] - tx[0] * ty[2],
-                            tx[0] * ty[1] - tx[1] * ty[0],
-                        ];
-                        normals.push(Vector3::new(n[0] as f32, n[1] as f32, n[2] as f32).normalized());
+                        normals.push(unit_normal(tx, ty));
                     }
                     c += size;
                     mesh.polygon_shaded(corners, &normals, crate::patches::coded(code as i64));
@@ -1143,6 +1165,7 @@ impl SubPatches {
                     fine: fine_units / scale,
                     stray: own,
                     cover: found.cover,
+                    outlined: reach >= 0.0,
                     node,
                     fresh: true,
                     used: false,
@@ -1590,7 +1613,10 @@ impl SubPatches {
         let near: Vec<String> = self
             .near
             .iter()
-            .map(|((d, f), cut)| format!("{d}/{f}:{}{}", cut.triangles, if cut.cover { "C" } else { "" }))
+            .map(|((d, f), cut)| {
+                let flag = |on: bool, mark: &'static str| if on { mark } else { "" };
+                format!("{d}/{f}:{}{}{}", cut.triangles, flag(cut.cover, "C"), flag(cut.outlined, "O"))
+            })
             .collect();
         let levels: Vec<String> = self.placed_last.iter().map(|(d, (o, sh))| format!("{d}:o{o:.2}s{sh:.2}")).collect();
         format!(
