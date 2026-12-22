@@ -1292,8 +1292,11 @@ those need of the engine is in (22 December): `Drone.carry()` (the drone rides w
 `shown_velocity()` (what a step's physics was given and the velocity shown, for the recording's keys), `surface_start`
 (a surface moved over the drone) and `scale_camera` in the core. The add-on's half flies by them, in its own pull
 request, once a release has them: 37 flights and 7 map flights old against new in the cloud, 17 and 3 of them new to
-its check. Left after that: the maps' loops in the frame-change handler in a windowed Blender, and the user's flight
-with the sticks (the Earth's tiles and a Mandelbrot floor among them).
+its check. On the Mac too (48 flights, 22 December), which showed a fault of the pose drawn: an object moving over the
+drone had it drawn inside the object on every third frame, up to 8 times as far where it looped (mended: shown from
+where it was on the object). Left: on frames with no step in them (a scene over 100 fps) the object is still drawn over
+the drone for that frame, as in the add-on's own flight; the maps' loops in the frame-change handler in a windowed
+Blender; and the user's flight with the sticks (the Earth's tiles and a Mandelbrot floor among them).
 
 #### [ ] d. flight.py's own pose math deleted
 

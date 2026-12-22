@@ -185,6 +185,34 @@ fn a_surface_that_moves_over_the_drone_stops_it() {
 }
 
 #[test]
+fn a_surface_that_moves_over_the_drone_isnt_shown_past_it() {
+    // As above, with half a step left over each frame, so what's shown is halfway between the last step's ends: where
+    // the drone was before the step is inside the object by now, and shown from there the drone was drawn past the
+    // surface that had just stopped it (and past it by the loop's factor as far, where the step looped too: 4 units in
+    // the add-on's target_moves on 22 December 2026)
+    for looping in [false, true] {
+        let mut s = settings();
+        s.auto_scale = true;
+        s.auto_scale_axes = Some(SplitAxes { axes: [true, false, false], rotation: NO_TURN });
+        s.loop_factor = looping.then_some(8.0);
+        let (mut f, mut p, mut d) = (Features::new(0.5, 5e4), pose(), DroneState::default());
+        f.frame(&mut p, &mut d, &controls(), &s, 1.5 * STEP, &mut sel(0.0, 1));
+        // (the push halves the drone's scale with its distance: to under the least it's let to be, if it loops)
+        s.min_scale = if looping { 0.9 * p.scale } else { s.min_scale };
+        let start = f.surface_start().unwrap();
+        // Told in two parts, as by a host whose frame had no time for a step
+        f.surface_start_moved([start[0] + 5.0, start[1], start[2]]);
+        f.surface_start_moved([start[0] + 12.0, start[1], start[2]]);
+        f.frame(&mut p, &mut d, &controls(), &s, STEP, &mut sel(12.0, 1));
+        assert_eq!(f.jumps, looping as u64);
+        // Halfway from its old distance from the surface (10, the loop's factor times that after a loop) to its new one
+        let (shown, end) = (f.shown(&p).position[0] - 12.0, p.position[0] - 12.0);
+        let old = if looping { 80.0 } else { 10.0 };
+        assert!(end > 0.0 && near(shown, (old + end) / 2.0), "shown {shown} from the surface, then {end}");
+    }
+}
+
+#[test]
 fn what_a_step_was_given_flies_it_again() {
     // With gravity toward the selected object, the brake held and auto scale holding the move short: the physics given
     // the same again, from the same state, ends where the step did

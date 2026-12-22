@@ -48,6 +48,7 @@ A jump (a wrap, a loop, the host's own rescale) moves the pose a step ago with i
    with the Mesh setting or on a surface map; a plane with Split Axes on one axis) goes back to halfway to it, no
    nearer than half the lower bound (`default_clip_start` x scale). A host whose selected object moved since the last
    step says where that took the step's start (`surface_start_moved`), so a surface moving over the drone stops it too.
+   What's shown between the steps then goes from there, not from where the drone was in the world, past the surface now.
 6. **Tidal lock**: the drone turned about its camera by how much the way to its point (origin, or nearest point with
    its Mesh setting, along its Split Axes) changed since the last step; not across a selection change or more than
    `TIDAL_LOCK_MOST` (90 degrees), nor when its Mesh setting or Split Axes are switched (the way jumps then).

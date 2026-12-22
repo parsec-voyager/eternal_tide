@@ -325,7 +325,9 @@ pub struct Features {
     selection: Option<u64>,
     brake_density: Option<f64>,
     pull: Option<Vec3>,
-    surface_start: Option<(u64, Vec3)>,
+    /// Where stop at surface checks the next step's flight from: the selection, the place the last step ended at (moved
+    /// with the object since: surface_start_moved()), and how far the object has moved it
+    surface_start: Option<(u64, Vec3, Vec3)>,
     aim: Option<Vec3>,
     /// Tidal lock's last way to what it measures to, with what that was: the selection, its Mesh and Split Axes
     tidal: Option<((u64, bool, Option<SplitAxes>), Vec3)>,
@@ -488,8 +490,8 @@ impl Features {
         self.carry *= s;
         self.start = self.start.map(|d| d * s);
         let moved = |p: Vec3| add(offset, times(p, s));
-        if let Some((_, p)) = self.surface_start.as_mut() {
-            *p = moved(*p);
+        if let Some((_, p, by)) = self.surface_start.as_mut() {
+            (*p, *by) = (moved(*p), times(*by, s));
         }
         self.aim = self.aim.map(moved);
         if let Some(before) = self.before.as_mut() {
@@ -526,13 +528,14 @@ impl Features {
     /// stop at), for a host whose selected object moves: moved with it (surface_start_moved()), an object that moves over
     /// the drone stops it as its own flight into the object does
     pub fn surface_start(&self) -> Option<Vec3> {
-        self.surface_start.map(|(_, p)| p)
+        self.surface_start.map(|(_, p, _)| p)
     }
 
-    /// The selected object moved since the last step, and took where the drone was on it to p
+    /// The selected object moved since the last step, and took where the drone was on it to p. A drone it moves over is
+    /// shown coming from there too
     pub fn surface_start_moved(&mut self, p: Vec3) {
-        if let Some((_, start)) = self.surface_start.as_mut() {
-            *start = p;
+        if let Some((_, start, moved)) = self.surface_start.as_mut() {
+            (*start, *moved) = (p, add(*moved, sub(p, *start)));
         }
     }
 
@@ -801,7 +804,7 @@ impl Features {
             target = again;
             distance = self.distance(pose, &target, settings);
         }
-        self.surface_start = settings.auto_scale.then_some((target.selection, pose.position));
+        self.surface_start = settings.auto_scale.then_some((target.selection, pose.position, [0.0; 3]));
         self.aim = settings.auto_scale.then(|| target.point(settings.auto_scale_mesh));
         self.tidal = settings.tidal_lock.then(|| {
             (
@@ -917,7 +920,7 @@ impl Features {
         world: &mut dyn Surroundings,
     ) -> bool {
         if settings.auto_scale
-            && let Some((selection, start)) = self.surface_start
+            && let Some((selection, start, moved)) = self.surface_start
             && selection == target.selection
             && start != pose.position
         {
@@ -941,6 +944,11 @@ impl Features {
                     let halfway = s / (s + e) / 2.0;
                     let standoff = (s - self.lower_bound(pose, settings) / 2.0) / (s + e);
                     pose.position = add(start, times(sub(end, start), halfway.min(standoff).max(0.0)));
+                    // The object that moved over the drone took it along: shown from where it was on the object, not
+                    // from its place in the world before the step, which is past the surface now
+                    if let Some(before) = self.before.as_mut() {
+                        before.position = add(before.position, moved);
+                    }
                     return true;
                 }
             }
