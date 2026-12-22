@@ -13,6 +13,9 @@ extends Node
 
 const PUSHED := 0.3
 const AWAY := 1.0
+## The headset's clip start for the test (m): with the panel's own, 1 m, the small quads stood right at it and weren't
+## drawn (22 December 2026); the big ones, further back in depth, were
+const CLIP_START := 0.1
 const SMALL := 0.16
 const BIG := 0.3
 
@@ -75,6 +78,11 @@ func run() -> void:
 	var shader := level_shader()
 	if shader == null:
 		print("XR STEREO FAIL: no surface with a push in its material, or its two drawings placed apart")
+		return
+	main.ui.change("app", "clip_start", CLIP_START)
+	await wait(0.5)
+	if main.xr.head.near > 0.5 * AWAY:
+		print("XR STEREO FAIL: the view starts at %.2f m, the quads are at %.2f: they'd be cut" % [main.xr.head.near, AWAY])
 		return
 	main.map.visible = false
 	# (the HUD's text lay over the quads' corners, which the reader goes by)

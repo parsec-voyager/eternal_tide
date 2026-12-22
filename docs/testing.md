@@ -273,3 +273,5 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   `a_zoom_without_flight_near_or_far_leaves_auto_scale_nothing_to_catch_up` goes to under a tenth of one length.
 - 12-22 `xr_clip` judged the screen camera's clip planes, which the headset draws nothing with and which are a frame's
   scaling off while the drone scales: FAIL at 2.6% with the head's own planes still -> it judges the head's.
+- 12-22 `xr_stereo`'s small quads stood right where the view starts (both 1 m) and weren't drawn, which looked like the
+  big ones hiding them -> it sets the clip start to 0.1 m, and FAILs if the view starts past half the quads' distance.
