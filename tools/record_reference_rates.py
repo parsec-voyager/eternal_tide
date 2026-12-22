@@ -9,6 +9,9 @@ Run headlessly with the add-on installed (no --factory-startup), from the repo r
     /Applications/Blender.app/Contents/MacOS/Blender -b --python tools/record_reference_rates.py -- vectors/rates
 
 Nothing is saved.
+
+It can't be run again as it stands: the conversion it calls (dronecam's inputs_conversion.py) was the add-on's before its
+repository's first commit, and no commit there has it. vectors/rates/rates.json is its recording of 21 November 2026.
 """
 import bpy
 import importlib

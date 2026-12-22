@@ -248,6 +248,14 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   pushed commit, for every agent (`tools/git-hooks/test.sh` after editing it).
 - 12-21 a new features vector with Split Axes passed the Rust replay and failed CI's Python one on three platforms
   (test_engine.py builds its own settings and left them out) -> `tools/python_tests.sh`, CI's Python tests on the Mac.
+- 12-22 `xr_bind.gd` and `piece_sizes.gd` counted the room each chunk's buffer keeps for more pieces, and `xr_bind`
+  drew it (the Penrose monkey 541,000 triangles where the game draws 288,000, its "half the pieces" all of them): their
+  shares of the headset's GPU from before aren't the game's -> both count what's shown (`piece_sizes`' sum the
+  renderer's own to the triangle).
+- 12-22 tests that passed with nothing measured (`dive_cost`, `xr_depth`, `xr_earth --near`), or had no verdict
+  (`xr_clip`, `xr_panel`, `xr_stereo`) -> each FAILs on nothing, and the three are in `tools/regress.sh`'s quest list.
+- 12-22 the tools that read the headset's logs and pictures were never tried on a wrong one -> made-up logs and
+  pictures in `python/tests/test_tools.py`.
 - 12-22 `fog_match.gd` counted a floor level's edge just past its surface's outline as showing through the fog (the
   smooth Darb torus: 28 pixels in 8 views, all fogged right), and allowed 207 pixels a view for it -> held against the
   surface's pixel beside it, a tenth allowed; a floor drawn without its fog still fails it.

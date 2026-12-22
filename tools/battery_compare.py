@@ -3,7 +3,8 @@ tools/quest_battery.sh's summary.txt, the earlier first):
 
     python3 tools/battery_compare.py /tmp/er_mac_battery28/summary.txt /tmp/er_mac_battery29/summary.txt [--all]
 
-Flagged: a pass turned to a fail; a floor or loops test's most in a frame over 2% and twice what it was; a fast dive's
+Flagged: a pass turned to a fail; a floor or loops test's most in a frame over 2% and twice what it was, or
+its pops POPS more and twice as many; a fast dive's
 frames with under a fifth of the pattern where there were none, or many more under half; a flight followed again
 (pilot) with its least frames a second down by more than a fifth, its longest frame over 50 ms and half again as long
 (a hitch: a battery's frame rates alone missed a 97 ms frame in the headset, 14 December 2026), or its frames behind a
@@ -11,6 +12,10 @@ second longer and half again as long. --all prints every line's numbers too. Bat
 is a line to look at, not a verdict."""
 import re
 import sys
+
+
+# The fewest pops more than before that are worth a look
+POPS = 3
 
 
 def load(path):
@@ -50,6 +55,8 @@ def flags(test, a, b):
         out.append('PASS to FAIL')
     if 'most' in a and 'most' in b and b['most'] > 0.02 and b['most'] > 2 * a['most']:
         out.append(f"most in a frame {a['most']:.4f} to {b['most']:.4f}")
+    if 'pops' in a and 'pops' in b and b['pops'] >= max(a['pops'] + POPS, 2 * a['pops']):
+        out.append(f"pops {a['pops']:.0f} to {b['pops']:.0f}")
     if b.get('fifth', 0) > 0 and a.get('fifth', 0) == 0:
         out.append(f"{b['fifth']:.0f} frames under a fifth (none)")
     if 'half' in a and 'half' in b and b['half'] > max(10, 2 * a['half']):

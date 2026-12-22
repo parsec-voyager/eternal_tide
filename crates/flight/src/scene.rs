@@ -196,11 +196,15 @@ fn at<'a>(config: &'a Value, path: &[&str]) -> Option<&'a Value> {
 }
 
 /// A camera's horizontal field of view (degrees) from its lens (mm), sensor (mm), its fit and the picture's aspect,
-/// as Blender works it out: the sensor across the width (horizontal, or automatic on a wide picture), else the height
+/// as Blender works it out: the sensor across the width (horizontal, or automatic on a wide picture), else the height.
+/// The sensor's width whichever way it lies, but with a vertical fit its height (sensor_height; a rig written before
+/// the exporter gave it has the width alone)
 fn field_of_view(lens: &Value) -> Option<f64> {
-    let (focal, sensor) = (lens.get("lens")?.as_f64()?, lens.get("sensor")?.as_f64()?);
     let aspect = lens.get("aspect").and_then(|a| a.as_f64()).unwrap_or(16.0 / 9.0);
     let fit = lens.get("fit").and_then(|f| f.as_str()).unwrap_or("AUTO");
+    let focal = lens.get("lens")?.as_f64()?;
+    let height = lens.get("sensor_height").filter(|_| fit == "VERTICAL").and_then(|h| h.as_f64());
+    let sensor = height.or_else(|| lens.get("sensor")?.as_f64())?;
     let across = (sensor / (2.0 * focal)).atan();
     let width_fit = fit == "HORIZONTAL" || (fit == "AUTO" && aspect >= 1.0);
     let horizontal = if width_fit { across } else { (across.tan() * aspect).atan() };
