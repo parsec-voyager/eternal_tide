@@ -69,6 +69,7 @@ pub(super) fn new_slot(parent: &mut Gd<Node3D>, bins: usize, material: &Gd<Shade
         .collect();
     Slot {
         level: None,
+        early: None,
         node,
         chunks,
         counts: vec![0; bins],
@@ -88,6 +89,8 @@ pub(super) fn new_slot(parent: &mut Gd<Node3D>, bins: usize, material: &Gd<Shade
 /// and how its instances were laid out
 pub(super) struct Slot {
     pub(super) level: Option<i64>,
+    /// When its level was last among a dive's early ones (frames::held(): kept that much longer)
+    pub(super) early: Option<std::time::Instant>,
     /// The level's node (its transform: where it is about the camera), and under it its instances: a MultiMesh for
     /// each of its bins (Bins: each kind's levels of detail, in grid() x grid() chunks of the level round the point it
     /// was built round)
@@ -118,6 +121,7 @@ pub(super) struct Slot {
 /// A slot's level let go: its instances emptied and hidden
 pub(super) fn clear(slot: &mut Slot) {
     slot.level = None;
+    slot.early = None;
     slot.built = None;
     slot.failed = None;
     for ((chunk, count), capacity) in slot.chunks.iter_mut().zip(&mut slot.counts).zip(&mut slot.capacity) {

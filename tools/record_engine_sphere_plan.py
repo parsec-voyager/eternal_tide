@@ -138,7 +138,7 @@ def plan_json(world, camera, pixel_angle, clip_end, frames, level_data, brief=Fa
         plan = sphere.Plan(world, camera, pixel_angle, clip_end, STARS)
         anchor, corner = plan.charts.anchor, plan.charts.corner
         heads = level_heads_of(plan, level_data)
-    except Exception as error:
+    except (OverflowError, ValueError, ZeroDivisionError) as error:  # (no plan there; anything else is this script's own)
         case["none"] = type(error).__name__
         return case
     case.update({

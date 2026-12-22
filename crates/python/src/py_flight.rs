@@ -58,6 +58,7 @@ impl PyDroneState {
 }
 
 /// Thrust in newtons along the drone's local +Z, and rotation rates in rad/s about local X, Y and Z.
+/// thrust_direction (3 numbers in the drone's local axes, any length but 0) points the thrust elsewhere.
 #[pyclass(name = "Commands", module = "eternal_return_core._native", frozen, eq, get_all)]
 #[derive(Clone, PartialEq)]
 pub(crate) struct PyCommands {
@@ -65,6 +66,7 @@ pub(crate) struct PyCommands {
     pub(crate) pitch_rate: f64,
     pub(crate) roll_rate: f64,
     pub(crate) yaw_rate: f64,
+    pub(crate) thrust_direction: Option<(f64, f64, f64)>,
 }
 
 impl PyCommands {
@@ -74,27 +76,47 @@ impl PyCommands {
             pitch_rate: self.pitch_rate,
             roll_rate: self.roll_rate,
             yaw_rate: self.yaw_rate,
+            thrust_direction: self.thrust_direction.map(|(x, y, z)| [x, y, z]),
         }
     }
 
     pub(crate) fn from_core(c: physics::Commands) -> Self {
-        Self { thrust: c.thrust, pitch_rate: c.pitch_rate, roll_rate: c.roll_rate, yaw_rate: c.yaw_rate }
+        Self {
+            thrust: c.thrust,
+            pitch_rate: c.pitch_rate,
+            roll_rate: c.roll_rate,
+            yaw_rate: c.yaw_rate,
+            thrust_direction: c.thrust_direction.map(|[x, y, z]| (x, y, z)),
+        }
     }
 }
 
 #[pymethods]
 impl PyCommands {
     #[new]
-    #[pyo3(signature = (thrust=0.0, pitch_rate=0.0, roll_rate=0.0, yaw_rate=0.0))]
-    pub(crate) fn new(thrust: f64, pitch_rate: f64, roll_rate: f64, yaw_rate: f64) -> Self {
-        Self { thrust, pitch_rate, roll_rate, yaw_rate }
+    #[pyo3(signature = (thrust=0.0, pitch_rate=0.0, roll_rate=0.0, yaw_rate=0.0, thrust_direction=None))]
+    pub(crate) fn new(
+        thrust: f64,
+        pitch_rate: f64,
+        roll_rate: f64,
+        yaw_rate: f64,
+        thrust_direction: Option<&Bound<'_, PyAny>>,
+    ) -> PyResult<Self> {
+        let thrust_direction = thrust_direction.map(|d| floats(d, "thrust_direction")).transpose()?;
+        let commands = physics::Commands { thrust, pitch_rate, roll_rate, yaw_rate, thrust_direction };
+        commands.validate().map_err(value_error)?;
+        Ok(Self::from_core(commands))
     }
 
     pub(crate) fn __repr__(&self, py: Python<'_>) -> PyResult<String> {
         let [thrust, pitch_rate, roll_rate, yaw_rate] =
             [self.thrust, self.pitch_rate, self.roll_rate, self.yaw_rate].map(|x| float_repr(py, x));
+        let direction = match self.thrust_direction {
+            Some((x, y, z)) => tuple_repr(py, &[x, y, z])?,
+            None => "None".to_owned(),
+        };
         Ok(format!(
-            "Commands(thrust={}, pitch_rate={}, roll_rate={}, yaw_rate={})",
+            "Commands(thrust={}, pitch_rate={}, roll_rate={}, yaw_rate={}, thrust_direction={direction})",
             thrust?, pitch_rate?, roll_rate?, yaw_rate?
         ))
     }

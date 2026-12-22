@@ -48,6 +48,9 @@ layering or performance:
   (tiles and window); the engine's tests for pure arithmetic.
 - **The core, its Python binding or a vector:** `cargo test --release` and `tools/python_tests.sh` (CI's Python tests
   on a wheel built from the checkout: the binding's replays read the vectors their own way, a new setting too).
+  Recording the sphere maps' vectors again (`tools/record_engine_sphere_*.py`, and the shader pictures'
+  `tools/sphere_*_reference.py` and `sphere_shader_fixture.py`) takes the Python they ran, which the add-on had until
+  it switched to the engine: a worktree of `eternal_tide_blender` at 876c361, its folder in `ETERNAL_RETURN`.
 - **The core's level calls or a walk over a mesh's faces:** every recorded set replayed with the new wheel (the
   add-on's `tools/checks/replay_builds.py`, all of `~/blender_tests/recorded_builds`, `--tolerance 1e-7 --floor
   1e-12 --ignore _face_sides`) and the add-on's oracles (`keep_near.py`, `lattice_near.py`, `giant_pieces.py`,
@@ -258,3 +261,35 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   pushed commit, for every agent (`tools/git-hooks/test.sh` after editing it).
 - 12-21 a new features vector with Split Axes passed the Rust replay and failed CI's Python one on three platforms
   (test_engine.py builds its own settings and left them out) -> `tools/python_tests.sh`, CI's Python tests on the Mac.
+- 12-22 the push check itself read no message, no merge commit's own lines and nothing of a push forced over a commit
+  not fetched, took commits git couldn't read for clean, and ran in no fresh cloud checkout -> it reads them all or
+  refuses, each in `tools/git-hooks/test.sh`; AGENTS.md ("Git") has cloud sessions switch it on.
+- 12-22 `xr_bind.gd` and `piece_sizes.gd` counted the room each chunk's buffer keeps for more pieces, and `xr_bind`
+  drew it (the Penrose monkey 541,000 triangles where the game draws 288,000, its "half the pieces" all of them): their
+  shares of the headset's GPU from before aren't the game's -> both count what's shown (`piece_sizes`' sum the
+  renderer's own to the triangle).
+- 12-22 tests that passed with nothing measured (`dive_cost`, `xr_depth`, `xr_earth --near`), or had no verdict
+  (`xr_clip`, `xr_panel`, `xr_stereo`) -> each FAILs on nothing, and the three are in `tools/regress.sh`'s quest list.
+- 12-22 the tools that read the headset's logs and pictures were never tried on a wrong one -> made-up logs and
+  pictures in `python/tests/test_tools.py`.
+- 12-22 `fog_match.gd` counted a floor level's edge just past its surface's outline as showing through the fog (the
+  smooth Darb torus: 28 pixels in 8 views, all fogged right), and allowed 207 pixels a view for it -> held against the
+  surface's pixel beside it, a tenth allowed; a floor drawn without its fog still fails it.
+- 12-22 nothing flew under a sphere's surface or the Mandelbrot floor, where the height is negative and the controls
+  went dead -> regress `under_surface` and `under_sphere`.
+- 12-22 zoom was tested held without flying, or flying without it -> `features.rs`'s
+  `a_zoom_held_while_flying_leaves_the_drone_the_size_the_zoom_alone_does`.
+- 12-22 auto scale's measure was switched in tests with a plain Max Distance only, and `follow_refused` flew no scene map
+  -> `features.rs`'s `a_measure_switched_in_flight_takes_max_distance_from_the_start_with_it`; `follow_refused` on
+  `r6c_configs`, with a selected object the follower hasn't got.
+- 12-22 the held zoom's mend was tested flying, and still only down to half the starting lengths -> `features.rs`'s
+  `a_zoom_without_flight_near_or_far_leaves_auto_scale_nothing_to_catch_up` goes to under a tenth of one length.
+- 12-22 the point below by a corner was tested only from a cell of the vertex out, on faces with the vertex at their
+  (0, 0) and from a foot near by: inside the first cell (thousands of units by a many-faced vertex), along a
+  triangle's long side and from a foot far off it was wrong on a quarter of the ticks and more, past 2^32 cells across
+  a face (about 23 halvings down the smooth Darb torus) -> the engine's `darb_first_cells.rs`. A list of places tried
+  says little: the misses came out of a few thousand random ones, held against the surface's own exact points.
+- 12-22 the point below by a corner was tried at a place at a time, never through a dive's loops in the time a flight
+  has, nor by corners of three and four faces past 80 halvings: each loop by a many-faced corner stopped the frame for
+  112 ms, and by the others 1 random point in 7 was wrong -> `darb_first_cells.rs`'s `diving_at_a_vertex_of_many_faces`
+  and `by_vertices_of_few_faces`.

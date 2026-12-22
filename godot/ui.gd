@@ -27,6 +27,8 @@ signal thumbnail_wanted
 ## The panel's X: the panel shut (main.gd's: in the headset the panel's layer goes with it)
 signal shut_wanted
 
+## Nothing, to look in where there's no dictionary (app())
+const NONE := {}
 const SCHEMA := "res://settings_schema.json"
 const LAYOUT := "res://ui_layout.json"
 ## Where your settings are saved (a test flight's --profile=<path> keeps its own)
@@ -61,8 +63,8 @@ const QUEST_CONTROLS := [
 	["menu", "Menu (left)"],
 ]
 const QUEST_ACTIONS := {
-	"throttle_forward": "Forward throttle: fully, a third",
-	"throttle_back": "Back throttle (3D flight mode): fully, a third",
+	"throttle_forward": "Forward throttle: fully, %d%%",
+	"throttle_back": "Back throttle (3D flight mode): fully, %d%%",
 	"scale": "Scale", "roll": "Roll", "pitch": "Pitch", "yaw": "Yaw", "zoom": "Zoom",
 	"lens_clip": "Lens clip", "brake": "Brake", "orbit": "Orbit: once on (the turns go round the selection); again off",
 	"click": "Click: once on, selecting what's mid-view; again off",
@@ -301,8 +303,12 @@ func schema_defaults() -> Dictionary:
 ## An app setting's value: the one kept for this map if it has one (a setting the layout saves by map: the HUD's),
 ## else yours for every map, else its default
 func app(id: String) -> Variant:
-	var here: Dictionary = profile["maps"].get(map_name, {}).get("app", {})
-	return here[id] if here.has(id) else profile["app"].get(id, schema.get("app", {}).get(id, {}).get("default"))
+	# (asked some dozens of times a frame: nothing made to look in)
+	var here: Dictionary = profile["maps"].get(map_name, NONE).get("app", NONE)
+	if here.has(id):
+		return here[id]
+	var yours: Dictionary = profile["app"]
+	return yours[id] if yours.has(id) else schema.get("app", NONE).get(id, NONE).get("default")
 
 
 ## The map's settings now (group -> id -> value)
@@ -1591,24 +1597,34 @@ func build_custom(item: Dictionary, accent: Color) -> Control:
 
 
 ## The Quest controllers' table (in the headset) or a gamepad's: each control, what it's bound to (the panel's bindings
-## for it; the analog controls bound to no throttle add to it), and where it is now (a bar; the click's and orbit's
-## controls: their switches)
+## for it; the analog controls bound to no throttle add to it, or with the Quest's Pointed throttle those that aren't
+## its grips), and where it is now (a bar; the click's and orbit's controls: their switches)
 func draw_bound(on: Control, accent: Color, quest: bool) -> void:
 	var font := ThemeDB.fallback_font
 	var width := on.size.x
 	var prefix := "quest_" if quest else "pad_"
 	var controls: Array = QUEST_CONTROLS if quest else PAD_CONTROLS
 	var state: Dictionary = quest_state if quest else pad_state
+	# (the Quest's throttle: what a grip gives and what each trigger adds, shares of the full throttle, xr.gd's
+	# quest_throttle())
+	var aimed: bool = quest and app("quest_throttle") == "pointed"
+	var boost := maxf(float(app("quest_trigger_boost")) / 100.0, 0.0)
+	var given := 100.0 / (1.0 + 2.0 * boost)
+	var brake := String(app(prefix + "brake"))
 	var actions := {}
 	for action in QUEST_ACTIONS:
-		if schema["app"].has(prefix + action):
-			actions.get_or_add(String(app(prefix + action)), []).append(QUEST_ACTIONS[action] if quest else PAD_ACTIONS.get(action, QUEST_ACTIONS[action]))
-	var taken := [String(app(prefix + "throttle_forward")), String(app(prefix + "throttle_back")), String(app(prefix + "brake"))]
+		if schema["app"].has(prefix + action) and not (aimed and action.begins_with("throttle_")):
+			var words: String = QUEST_ACTIONS[action] if quest else PAD_ACTIONS.get(action, QUEST_ACTIONS[action])
+			actions.get_or_add(String(app(prefix + action)), []).append(words % roundi(given) if "%d" in words else words)
+	var throttles := ["left_grip", "right_grip"] if aimed else [String(app(prefix + "throttle_forward")), String(app(prefix + "throttle_back"))]
 	for i in range(controls.size()):
 		var id: String = controls[i][0]
 		var doing: Array = actions.get(id, []).duplicate()
-		if id in ["left_grip", "right_grip", "left_trigger", "right_trigger"] and not taken.has(id):
-			doing.append("With a throttle: another third" if quest else "With the throttle on: another third")
+		if id in ["left_grip", "right_grip", "left_trigger", "right_trigger"] and id != brake:
+			if aimed and throttles.has(id):
+				doing.push_front("Throttle the way this hand points: fully, %d%%" % roundi(given))
+			elif not throttles.has(id):
+				doing.append("With a throttle: another %d%%" % roundi(given * boost) if quest else "With the throttle on: another third")
 		if id == "menu":
 			doing.append("This panel, open and shut")
 		if quest and id == "right_trigger":
@@ -1637,7 +1653,7 @@ func draw_bound(on: Control, accent: Color, quest: bool) -> void:
 			on.draw_string(font, Vector2(at.position.x, y + 15), "pressed", HORIZONTAL_ALIGNMENT_RIGHT, 90, 13, accent)
 	var throttle: float = state.get("throttle", 0.0)
 	on.draw_string(font, Vector2(0, controls.size() * QUEST_ROW + 16),
-		"Throttle now: %d%% %s" % [roundi(absf(throttle) * 100.0), "back" if throttle < 0.0 else "forward" if throttle > 0.0 else ""],
+		"Throttle now: %d%% %s" % [roundi(absf(throttle) * 100.0), "back" if throttle < 0.0 else "" if throttle == 0.0 else "pointed" if aimed else "forward"],
 		HORIZONTAL_ALIGNMENT_LEFT, -1, 13, TEXT)
 
 
@@ -1752,14 +1768,25 @@ func build_maps() -> void:
 		var picture := thumbnail_path(name_of(path))
 		if FileAccess.file_exists(picture):
 			var image := Image.load_from_file(picture)
-			if image != null:
+			if image != null and not black(image):
 				card.icon = ImageTexture.create_from_image(image)
+			elif image != null and not borrowed:
+				# (taken of a map still held over black, 21 and 22 December 2026: let go, so main.gd takes another)
+				DirAccess.remove_absolute(picture)
 		card.set_pressed_no_signal(path == map_path)
 		card.pressed.connect(func() -> void:
 			card.set_pressed_no_signal(true)
 			map_chosen.emit(path))
 		maps_grid.add_child(card)
 		map_cards[path] = card
+
+
+## Whether a picture is black all over (2 of 255 at the most): no map's view is, only its load's hold
+func black(image: Image) -> bool:
+	var light: Image = image.duplicate()
+	light.convert(Image.FORMAT_L8)
+	var levels := light.get_data()
+	return levels.count(0) + levels.count(1) + levels.count(2) == levels.size()
 
 
 ## Whether the map flown has a picture yet

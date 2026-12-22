@@ -4,7 +4,7 @@
 
 mod common;
 
-use eternal_return_engine::frames::{Built, Level, Tick, Tunables, due};
+use eternal_return_engine::frames::{Built, EASE, Level, Tick, Tunables, due, eased};
 
 fn tunables() -> Tunables {
     Tunables { ink: 1.0, refresh: 0.001, view_reach: 8.0, urgency_time: 1.0, lead_most: 1.0, loops_stale: 9 }
@@ -199,4 +199,26 @@ fn asks_recorded_in_flight_come_out_as_the_add_on_rated_them() {
                 .all(|(g, w)| g.1 == w.1 && near(g.0, w.0) && near(g.2, w.2) && near(g.3, w.3) && points(g.4, w.4));
         assert!(same, "case {number}:\n got {got:?}\nwant {wanted:?}");
     }
+}
+
+/// A level built again where its cells are several times another size reaches there by small steps, whichever way, then
+/// stays; its first build starts no more than a step over the size it was wanted at, and never over its own cells
+#[test]
+fn a_levels_reach_is_eased_to_its_cells() {
+    for own in [2.6, 0.4, 1.1, 1.0] {
+        let (mut last, mut steps) = (1.0, 0);
+        while last != own {
+            let next = eased(Some(last), 1.0, own);
+            assert!(next / last <= EASE * 1.000_001 && last / next <= EASE * 1.000_001, "{last} to {next}");
+            assert!((own - next).abs() < (own - last).abs(), "{last} to {next}, not toward {own}");
+            (last, steps) = (next, steps + 1);
+        }
+        assert!(steps <= 6, "{steps} builds to {own}");
+        assert_eq!(eased(Some(last), 1.0, own), own);
+    }
+    assert_eq!(eased(None, 1.0, 5.0), EASE);
+    assert_eq!(eased(None, 1.0, 0.5), 0.5);
+    // (no size to go by: its own)
+    assert_eq!(eased(None, f64::NAN, 5.0), 5.0);
+    assert_eq!(eased(Some(f64::NAN), f64::NAN, 5.0), 5.0);
 }

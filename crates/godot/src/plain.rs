@@ -73,8 +73,9 @@ pub(crate) struct PlainSurfaces {
 }
 
 /// One of the map's own surfaces: its node, what it was last built for placed in the world now (None: none built yet,
-/// or lost), its builder and its build on its way to the renderer, when it was last asked for, and how many times it
-/// has been swapped for a new build (the stats line: a picture's change in the frame one lands)
+/// or lost), its builder and its build on its way to the renderer, when it was last asked for, how many times it
+/// has been swapped for a new build (the stats line: a picture's change in the frame one lands), and the push and color
+/// its materials were last given, with the node whose they are (another node's are given them again)
 #[derive(Default)]
 pub(crate) struct PlainSurface {
     pub node: Option<Gd<MeshInstance3D>>,
@@ -83,6 +84,7 @@ pub(crate) struct PlainSurface {
     pending: Option<(SurfaceDone, Option<Upload>)>,
     asked: Option<std::time::Instant>,
     pub swaps: u64,
+    given: Option<(InstanceId, f64, [f32; 4])>,
 }
 
 impl PlainSurfaces {
@@ -152,6 +154,11 @@ impl PlainSurfaces {
             let Some((at, scale)) = placed else { continue };
             node.set_position(at);
             node.set_scale(Vector3::splat(scale));
+            let give = Some((node.instance_id(), push, tint));
+            if surface.given == give {
+                continue;
+            }
+            surface.given = give;
             if let Some(material) = node.get_material_override() {
                 let mut material = material.cast::<ShaderMaterial>();
                 material.set_shader_parameter("push", &push.to_variant());
@@ -273,7 +280,11 @@ fn surface_about(map: &Map, chart: &Chart, world: &World, base: V3, reach: f64) 
                     }
                 })
                 .collect();
-            mesh.polygon_shaded(p.iter().map(|q| [q[0] as f32, q[1] as f32, q[2] as f32]), &turned, Color::WHITE);
+            mesh.polygon_shaded(
+                p.iter().map(|q| [q[0] as f32, q[1] as f32, q[2] as f32]),
+                &turned,
+                crate::patches::coded(0),
+            );
         }
         all.extend(cells);
     }

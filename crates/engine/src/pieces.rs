@@ -516,7 +516,13 @@ pub fn bent(kind: &Kind, bend: f64, how: Bend) -> Kind {
         } else {
             (face.clone(), Vec::new())
         };
-        for part in [first, second] {
+        for mut part in [first, second] {
+            // (a corner on the cut itself is its own crossing: left the one corner twice in a row, an arch's cap, which
+            // isn't convex, was filled across its opening by Blender)
+            part.dedup();
+            if part.len() > 1 && part.first() == part.last() {
+                part.remove(0);
+            }
             if part.len() >= 3 {
                 faces.push(part.iter().map(|p| [p[0], p[1], p[2] + bend * how.lift(p[0])]).collect());
                 index.push(of);
@@ -811,6 +817,29 @@ mod tests {
         // (the four long faces each cut in two: eight corners at the middle a pair of halves, the end cap whole)
         assert_eq!(bent_piece.faces.len(), straight.faces.len() + 4);
         assert!(middle >= 16 && ends >= 16, "{middle} corners at the middle, {ends} at the ends");
+    }
+
+    /// An arch's cap (its crown a corner on the middle, where a bent piece is cut) in halves: each half has the crown
+    /// once. It had it twice in a row, and Blender filled the cap across the arch's opening (22 December 2026).
+    #[test]
+    fn a_corner_on_the_cut_is_in_each_half_once() {
+        let at = |x: f64, z: f64| [x, 0.0, z];
+        let cap =
+            vec![at(0.0, 0.0), at(0.0, 1.0), at(1.0, 1.0), at(1.0, 0.0), at(0.8, 0.0), at(0.5, 0.6), at(0.2, 0.0)];
+        let arch = Kind { index: vec![4], faces: vec![cap], prisms: Vec::new() };
+        let halves = bent(&arch, 0.0, Bend::Halves);
+        assert_eq!(halves.index, [4, 4]);
+        let sorted = |mut face: Vec<V3>| {
+            face.sort_by(|a, b| a.partial_cmp(b).unwrap());
+            face
+        };
+        assert_eq!(
+            halves.faces.into_iter().map(sorted).collect::<Vec<_>>(),
+            [
+                vec![at(0.0, 0.0), at(0.0, 1.0), at(0.2, 0.0), at(0.5, 0.6), at(0.5, 1.0)],
+                vec![at(0.5, 0.6), at(0.5, 1.0), at(0.8, 0.0), at(1.0, 0.0), at(1.0, 1.0)],
+            ]
+        );
     }
 
     fn stands<'a>(points: &'a [V3], normals: &'a [V3]) -> Stands<'a> {

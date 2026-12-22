@@ -1,11 +1,35 @@
 # Eternal Tide
 
-*Eternal Tide Drone Sim*, by Parsec Voyager: an FPV drone flown through endless scale, on the desktop and on a
-Meta Quest 3. This repo holds its engine and its Godot game (it was Eternal Return Core until December 2026).
+*Eternal Tide Drone Sim*, by Parsec Voyager
 
-The shared engine behind Eternal Tide: the math that doesn't depend on Blender or any game engine, written
-once and used by both. Blender loads it as a Python wheel (from the Eternal Tide add-on); Godot loads it as a
-GDExtension (`crates/godot`, the project in `godot/`), where the maps the add-on exports are flown.
+**Fly an FPV drone into worlds that never run out.**
+
+In Eternal Tide, size is one more direction to fly in. Dive at a surface and you shrink as you near it, so you never
+reach the ground: the pattern below opens into a smaller one, and that into a smaller one again, for as long as you
+keep diving. Climb and you grow, until the arches you were just weaving between are specks far below. The drone has
+real momentum and handles the same at every size, whether you're as big as a mountain or as small as a grain of sand.
+
+The worlds are made to be fallen into. There are spheres, rings, knots and planes covered in endless tilings, with
+frames of posts and horseshoe arches standing on them, and some of the patterns, like Penrose's, never repeat. There
+are fractals: a Sierpinski tetrahedron, a galaxy of gem-colored cubes that keep splitting, and the Mandelbrot set as
+a floor to skim over. And there's the Earth, from orbit down to the rooftops, in Google's photorealistic 3D tiles.
+
+Fly it on a computer, or standalone in a Meta Quest 3, with an RC radio, a gamepad or the Quest's own controllers. A
+second screen can follow the headset's flight live, from the drone's own camera or chasing behind it, because Eternal
+Tide is meant to be played for a crowd: live visuals for electronic music, with a drone as the instrument.
+
+It's a work in progress, flown so far on an Apple silicon Mac and a Quest 3. The game itself isn't available to download
+yet: the files under Releases are only its engine, packaged for the Blender add-on. To try it now,
+[build the game](#the-godot-game) and make its worlds in Blender with the
+[Eternal Tide add-on](https://github.com/parsec-voyager/eternal_tide_blender). The Earth also needs a Google Maps API
+key of your own.
+
+## What's in this repo
+
+The engine and the Godot game (until December 2026 this was Eternal Return Core). The engine is the math that doesn't
+depend on Blender or any game engine, written once and used by both. Blender loads it as a Python wheel (from the
+Eternal Tide add-on); Godot loads it as a GDExtension (`crates/godot`, the project in `godot/`), where the maps the
+add-on exports are flown.
 
 - **Physics:** the drone's flight model as one pure `step(state, commands, params, dt)`, in float64 ([spec/physics.md](spec/physics.md)).
 - **Rates:** raw stick positions to thrust and rotation rates ([spec/rates.md](spec/rates.md)).

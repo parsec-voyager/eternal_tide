@@ -101,23 +101,36 @@ engine useful for other kinds of flight too.
   the log's launch arguments first: their own launch or a test's.
 - Don't bring up TODO's "Blender on the Rust engine" or the add-on's move into this repo until the user does.
 - Don't send the user's personal details (name, email, their projects) to outside services. Both repos are public:
-  nothing private goes into them, in any commit (history is public too). The pre-push hook refuses a line that adds
-  a cloud folder's full name (it holds the user's address: find it by pattern, `ProtonDrive-*-folder`), an API key,
-  or a pattern of the checkout's own `.git/info/private_patterns`, which git doesn't track.
+  nothing private goes into them, in any commit or its message (history is public too). The pre-push hook refuses a
+  push whose added lines or messages hold a cloud folder's full name (it has the user's address in it: find it by
+  pattern, `ProtonDrive-*-folder`), an API key, or a pattern of the checkout's own `.git/info/private_patterns`, which
+  git doesn't track.
 
 ## Git
 
+- In a cloud session the checkout is fresh: no hook runs, and nothing says so. Before the first commit there:
+  `apt-get install -y -o Dpkg::Options::=--force-confold zsh < /dev/null` (the hooks are zsh scripts, and without it
+  every commit and push is refused; `apt-get update` first if it isn't found), then `git config core.hooksPath
+  "$PWD/tools/git-hooks"`, and the same folder by its full path in the add-on's checkout. There's no
+  `.git/info/private_patterns` there either: write one in both, a pattern for each personal detail of the user's
+  you've been given (their address, say). `tools/git-hooks/test.sh` tries the hooks.
 - `main` only, no branches. One local commit per fix, its numbers in the message, so any fix can be reverted alone.
   A fix's message says where the bug came from (its Origin, as TODO.md's below).
+- A pull request (how cloud sessions land their work) is always squashed when it's merged, in both repos: one commit on
+  `main`, never a merge commit. `gh api -X PUT repos/<owner>/<repo>/pulls/<n>/merge -f merge_method=squash` (left out,
+  GitHub makes a merge commit), with a `commit_title` and `commit_message` written for the whole of it as a commit's
+  message is. So one fix to a pull request too, to be reverted alone. No hook reads that message: nothing private in
+  it. A branch used again afterwards starts over from `main`.
 - Rust is formatted with `cargo fmt --all` (`crates/rustfmt.toml`: 120 wide) before every commit:
   `tools/git-hooks/pre-commit` refuses a commit whose staged Rust isn't (then `cargo fmt --all`, `git add -u`, commit
   again; never `--no-verify`), and CI's rustfmt job a push. The one-time format of 21 December 2026 is in
   `.git-blame-ignore-revs`: in a new checkout, `git config blame.ignoreRevsFile .git-blame-ignore-revs` so `git blame`
   looks past it (GitHub's blame does).
 - The full suite and the push wait for the user's word that they're stepping away (to bed, to work). Then: the
-  suite, every TODO.md item rechecked, `gh run list --limit 1` (wait while a run is in progress: a push cancels it),
-  push, and watch CI to the end (`gh run watch <id> --exit-status`). A job cancelled after some 15 minutes with "not
-  acquired by Runner" is GitHub's capacity, not the code: `gh run rerun <id> --failed`.
+  suite, every TODO.md item rechecked, push, and watch CI to the end (`gh run watch <id> --exit-status`). A push to
+  main waits for the run in progress there, and takes the place of one still waiting (`wheels.yml`'s `concurrency`). A
+  job cancelled after some 15 minutes with "not acquired by Runner" is GitHub's capacity, not the code: `gh run rerun
+  <id> --failed`.
 - The suite: on the Mac `tools/regress.sh <out> mac`, `tools/mac_battery.sh <out>` and its pilots
   (`PILOTS_ONLY=1 tools/mac_battery.sh <out> <maps>`), and `tools/floor_repeat.sh` dives when the floor or the frames
   changed (always with `monkey_triangles_smooth`); in the headset, when its code changed, the soak first on a cool

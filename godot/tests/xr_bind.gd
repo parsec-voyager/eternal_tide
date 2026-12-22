@@ -15,7 +15,10 @@ const SEGMENT := 8.0
 var main: Node
 var mode := ""
 var frames := 0
+## Each chunk's own pieces, by its MultiMesh: the buffer as the engine sent it (restore() puts it back) and how many it
+## shows; and how many drop() left
 var kept := {}
+var counts := {}
 var dropped := {}
 
 
@@ -24,16 +27,43 @@ func _ready() -> void:
 	run.call_deferred()
 
 
-## The map's nodes of a class, floor levels (MeshInstance3D) or the frames' chunks (MultiMeshInstance3D)
+## The map's drawn nodes: the frames' chunks (each a MultiMesh of pieces), or the floor's (its materials have a
+## floor_color, as in tests/xr_loops.gd: a supertile map's floor levels are MultiMeshes too, no frames)
 func nodes(chunks: bool) -> Array:
 	var found := []
 	var stack: Array = [main.map]
 	while not stack.is_empty():
 		var node: Node = stack.pop_back()
 		stack.append_array(node.get_children())
-		if (node is MultiMeshInstance3D) if chunks else (node is MeshInstance3D):
+		if not node is GeometryInstance3D:
+			continue
+		var material = node.material_override
+		var floor_part: bool = material is ShaderMaterial and material.get_shader_parameter("floor_color") != null
+		if (node is MultiMeshInstance3D and not floor_part) if chunks else floor_part:
 			found.append(node)
 	return found
+
+
+## How many pieces a chunk shows, as the engine set it (its buffer has room for more: twice as many, the rest zeros).
+## A count that isn't the one apply() laid is the engine's own, new since
+func shown(multimesh: MultiMesh) -> int:
+	var now: int = multimesh.visible_instance_count if multimesh.visible_instance_count >= 0 else multimesh.instance_count
+	if not counts.has(multimesh) or now != counts[multimesh][1]:
+		counts[multimesh] = [now, now]
+	return counts[multimesh][0]
+
+
+## That many of a chunk's pieces shown, the engine's own count remembered
+func show_pieces(multimesh: MultiMesh, count: int) -> void:
+	var own := shown(multimesh)
+	if multimesh.visible_instance_count != count:
+		multimesh.visible_instance_count = count
+	counts[multimesh] = [own, count]
+
+
+## The floats a piece takes in a chunk's buffer (its place's 12, a color's 4 and custom data's 4 where it has them)
+func floats(multimesh: MultiMesh) -> int:
+	return 12 + (4 if multimesh.use_colors else 0) + (4 if multimesh.use_custom_data else 0)
 
 
 ## The segment's change, laid on what's there now (chunks built since get it too: called every frame)
@@ -43,7 +73,8 @@ func apply() -> void:
 		var chunk: MultiMeshInstance3D = chunks[k]
 		if chunk.multimesh == null:
 			continue
-		chunk.multimesh.visible_instance_count = chunk.multimesh.instance_count / 2 if mode == "half the pieces" else dropped.get(chunk.multimesh, -1)
+		var own := shown(chunk.multimesh)
+		show_pieces(chunk.multimesh, own / 2 if mode == "half the pieces" else mini(dropped.get(chunk.multimesh, own), own))
 		chunk.layers = 0 if mode.contains("no frames") or (mode == "half the chunks" and k % 2 == 1) else 1
 	for level in nodes(false):
 		level.layers = 0 if mode.ends_with("no floor") else 1
@@ -62,22 +93,23 @@ func rewrite(how: String) -> void:
 		if not kept.has(multimesh):
 			kept[multimesh] = multimesh.buffer
 		var buffer: PackedFloat32Array = kept[multimesh]
-		var count := buffer.size() / 12
+		var each := floats(multimesh)
+		var count := shown(multimesh)
 		var out := buffer.duplicate()
 		if how == "half":
 			for i in range(count):
 				for j in [0, 1, 2, 4, 5, 6, 8, 9, 10]:
-					out[i * 12 + j] *= 0.5
+					out[i * each + j] *= 0.5
 		else:
 			var order := []
 			for i in range(count):
-				var at: Vector3 = chunk.global_transform * Vector3(buffer[i * 12 + 3], buffer[i * 12 + 7], buffer[i * 12 + 11])
+				var at: Vector3 = chunk.global_transform * Vector3(buffer[i * each + 3], buffer[i * each + 7], buffer[i * each + 11])
 				order.append([at.distance_squared_to(eye), i])
 			order.sort_custom(func(a, b): return a[0] < b[0] if how == "near" else a[0] > b[0])
 			for k in range(count):
-				var from: int = order[k][1] * 12
-				for j in range(12):
-					out[k * 12 + j] = buffer[from + j]
+				var from: int = order[k][1] * each
+				for j in range(each):
+					out[k * each + j] = buffer[from + j]
 		multimesh.buffer = out
 
 
@@ -92,20 +124,21 @@ func drop(pixels: float) -> void:
 		if not kept.has(multimesh):
 			kept[multimesh] = multimesh.buffer
 		var buffer: PackedFloat32Array = kept[multimesh]
-		var count := buffer.size() / 12
+		var each := floats(multimesh)
+		var count := shown(multimesh)
 		var out := buffer.duplicate()
 		# (a mesh uploaded a surface at a time carries its bounds as metadata: mesh_data.rs's Upload)
 		var long: float = (multimesh.mesh.get_meta("aabb", multimesh.mesh.get_aabb()) as AABB).get_longest_axis_size() * chunk.global_transform.basis.get_scale().x
 		var stay := 0
 		for i in range(count):
-			var at: Vector3 = chunk.global_transform * Vector3(buffer[i * 12 + 3], buffer[i * 12 + 7], buffer[i * 12 + 11])
-			var side := long * Vector3(buffer[i * 12], buffer[i * 12 + 4], buffer[i * 12 + 8]).length()
+			var at: Vector3 = chunk.global_transform * Vector3(buffer[i * each + 3], buffer[i * each + 7], buffer[i * each + 11])
+			var side := long * Vector3(buffer[i * each], buffer[i * each + 4], buffer[i * each + 8]).length()
 			if rad_to_deg(2.0 * atan2(0.5 * side, maxf(at.distance_to(eye), 1e-30))) * 20.0 >= pixels:
-				for j in range(12):
-					out[stay * 12 + j] = buffer[i * 12 + j]
+				for j in range(each):
+					out[stay * each + j] = buffer[i * each + j]
 				stay += 1
 		multimesh.buffer = out
-		multimesh.visible_instance_count = stay
+		show_pieces(multimesh, stay)
 		dropped[multimesh] = stay
 
 
@@ -150,6 +183,7 @@ func weld(mesh: Mesh) -> ArrayMesh:
 func restore() -> void:
 	for multimesh in kept:
 		multimesh.buffer = kept[multimesh]
+		show_pieces(multimesh, shown(multimesh))
 	kept.clear()
 	dropped.clear()
 
@@ -183,9 +217,9 @@ func segment(name: String) -> void:
 		view.get_render_info(Viewport.RENDER_INFO_TYPE_SHADOW, Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME),
 		view.get_render_info(Viewport.RENDER_INFO_TYPE_SHADOW, Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME)]
 	var openxr = XRServer.find_interface("OpenXR")
-	print("XR BIND %s: %.1f fps, %d draw calls, %d triangles (seen %d and %d, shadows %d and %d), %d chunks, eye %s" % [
+	print("XR BIND %s: %.1f fps, %d draw calls, %d triangles (seen %d and %d, shadows %d and %d), %d chunks of %d pieces, eye %s" % [
 		name, frames * 1000.0 / (Time.get_ticks_msec() - from), calls, triangles, seen[0], seen[1], seen[2], seen[3],
-		nodes(true).size(), str(openxr.get_render_target_size()) if openxr != null else "none"])
+		nodes(true).size(), nodes(true).reduce(func(n, chunk): return n + (chunk.multimesh.visible_instance_count if chunk.multimesh != null else 0), 0), str(openxr.get_render_target_size()) if openxr != null else "none"])
 	mode = ""
 	apply()
 

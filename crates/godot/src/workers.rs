@@ -97,12 +97,11 @@ pub struct Job {
     pub below: Option<Below>,
 }
 
-/// A level's bars as its mesh's surface, colored by its level's table, laid out on the worker as Godot keeps it
-/// (mesh_data): a smooth map's levels are tens of thousands of bars each, cut to follow the surface; laid out on the
-/// frame's thread they took 6 to 17 ms of it a level, and Godot's own conversion of the arrays 9 to 17 ms more
-pub fn level_mesh(map: &Map, d: i64, bars: &Floor) -> MeshData {
-    use godot::prelude::Color;
-    let table = map.level_colors(d);
+/// A level's bars as its mesh's surface, each bar's code its corners' color (patches.rs's coded()), laid out on the
+/// worker as Godot keeps it (mesh_data): a smooth map's levels are tens of thousands of bars each, cut to follow the
+/// surface; laid out on the frame's thread they took 6 to 17 ms of it a level, and Godot's own conversion of the arrays
+/// 9 to 17 ms more
+pub fn level_mesh(bars: &Floor) -> MeshData {
     let corners: usize = bars.sizes.iter().map(|s| *s as usize).sum();
     let mut mesh = MeshBuilder::with_capacity(corners);
     let mut at = 0usize;
@@ -113,9 +112,8 @@ pub fn level_mesh(map: &Map, d: i64, bars: &Floor) -> MeshData {
             .collect();
         at += size;
         let normal = crate::polygon_normal(&p);
-        let c = table.get(bars.codes[bar].max(0) as usize).copied().unwrap_or(map.colors.outline);
-        let color = Color::from_rgba(c[0], c[1], c[2], c[3]);
-        mesh.polygon(p.iter().map(|q| [q[0] as f32, q[1] as f32, q[2] as f32]), normal, color);
+        let code = crate::patches::coded(bars.codes[bar] as i64);
+        mesh.polygon(p.iter().map(|q| [q[0] as f32, q[1] as f32, q[2] as f32]), normal, code);
     }
     mesh.finish()
 }
@@ -252,7 +250,7 @@ impl Workers {
                         let result = slowed(|| {
                             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                                 run(&map, &kept, clock, &job)
-                                    .map(|(bars, built)| (level_mesh(&map, job.d, &bars), built, bars.sizes.len()))
+                                    .map(|(bars, built)| (level_mesh(&bars), built, bars.sizes.len()))
                             }))
                         })
                         .unwrap_or_else(|panic| Err(format!("the build panicked: {}", crate::panic_message(&*panic))));

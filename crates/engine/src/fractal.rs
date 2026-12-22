@@ -137,12 +137,29 @@ fn number(value: &Value, name: &str) -> Result<f64, String> {
     value.get(name).and_then(Value::as_f64).ok_or_else(|| format!("{name}: not a number"))
 }
 
+/// The most a lattice may split a cell along an axis: its digits' table is this cubed
+const FACTOR_MOST: i64 = 64;
+
+/// A setting that counts something: a whole number, not one cut to it
+fn whole(value: f64, name: &str) -> Result<i64, String> {
+    if value.fract() != 0.0 || value.abs() > 1e15 {
+        return Err(format!("{name}: {value} isn't a whole number"));
+    }
+    Ok(value as i64)
+}
+
+/// A setting that's a size: more than 0
+fn size(value: &Value, name: &str) -> Result<f64, String> {
+    let x = number(value, name)?;
+    if x > 0.0 && x.is_finite() { Ok(x) } else { Err(format!("{name}: {x}, not more than 0")) }
+}
+
 fn digit_triples(value: &Value, name: &str) -> Result<Vec<[i64; 3]>, String> {
     let list = value.as_array().ok_or_else(|| format!("{name}: not a list"))?;
     list.iter()
         .map(|d| {
             let d = d.as_array().filter(|d| d.len() == 3).ok_or_else(|| format!("{name}: not [x, y, z] digits"))?;
-            let x = |k: usize| d[k].as_f64().map(|v| v as i64).ok_or_else(|| format!("{name}: not a whole number"));
+            let x = |k: usize| whole(d[k].as_f64().unwrap_or(f64::NAN), name);
             Ok([x(0)?, x(1)?, x(2)?])
         })
         .collect()
@@ -177,7 +194,10 @@ impl Fractal {
     /// The settings as the add-on keeps them on the map's object (its "endless" property: factor, step, axes, the
     /// "fractal" settings and the "random" ones), or why they can't be flown
     pub fn from_settings(endless: &Value) -> Result<Fractal, String> {
-        let factor = number(endless, "factor")? as i64;
+        let factor = whole(number(endless, "factor")?, "factor")?;
+        if factor > FACTOR_MOST {
+            return Err(format!("factor {factor}: more than {FACTOR_MOST}"));
+        }
         if factor < 2 {
             return Err(format!("factor {factor}: a fractal's lattice splits each cell in 2 or more along each axis"));
         }
@@ -189,9 +209,9 @@ impl Fractal {
         if axes != [0, 1, 2] {
             return Err(format!("axes {axes:?}: a fractal's anchor counts along X, Y and Z"));
         }
-        let step_value = number(endless, "step")?;
+        let step_value = size(endless, "step")?;
         let fractal = endless.get("fractal").ok_or("no fractal settings")?;
-        let cell_value = number(fractal, "cell")?;
+        let cell_value = size(fractal, "cell")?;
         let kept = digit_triples(fractal.get("kept").ok_or("no kept digits")?, "kept")?;
         let f = factor;
         let mut kept_code = vec![None; (f * f * f) as usize];
@@ -206,8 +226,8 @@ impl Fractal {
         }
         let open = fractal.get("open").and_then(Value::as_array).ok_or("open: not [r_in, r_out]")?;
         let (r_in, r_out) = match (open.first().and_then(Value::as_f64), open.get(1).and_then(Value::as_f64)) {
-            (Some(a), Some(b)) => (a, b),
-            _ => return Err("open: not [r_in, r_out]".into()),
+            (Some(a), Some(b)) if a > 0.0 && b > a => (a, b),
+            _ => return Err("open: not [r_in, r_out], each more than the one before and than 0".into()),
         };
         let palette = fractal
             .get("palette")
@@ -226,8 +246,8 @@ impl Fractal {
         }
         let random = match endless.get("random").filter(|r| r.is_object()) {
             Some(r) => Some(Random {
-                from: number(r, "from")? as i64,
-                to: number(r, "to")? as i64,
+                from: whole(number(r, "from")?, "from")?,
+                to: whole(number(r, "to")?, "to")?,
                 background: match r.get("background").filter(|b| !b.is_null()) {
                     Some(b) => Some(digit_triples(b, "background")?).filter(|b| !b.is_empty()),
                     None => None,
@@ -236,7 +256,7 @@ impl Fractal {
             }),
             None => None,
         };
-        let window = number(fractal, "window")?;
+        let window = size(fractal, "window")?;
         let bad = |name: &str| format!("{name}: not a finite number");
         Ok(Fractal {
             factor,
@@ -250,8 +270,8 @@ impl Fractal {
             r_out,
             window,
             window_exact: exact(window).ok_or_else(|| bad("window"))?,
-            finest: number(fractal, "finest")?,
-            margin: number(fractal, "margin")?,
+            finest: size(fractal, "finest")?,
+            margin: size(fractal, "margin")?,
             bud: fractal.get("bud").and_then(Value::as_bool).unwrap_or(false),
             closed: shapes(fractal.get("closed"), "closed")?,
             middle: shapes(fractal.get("middle"), "middle")?,

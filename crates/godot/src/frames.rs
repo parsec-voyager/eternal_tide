@@ -73,7 +73,7 @@ use godot::classes::{
 use godot::prelude::*;
 use serde_json::Value;
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, mpsc};
 use std::time::Instant;
@@ -186,6 +186,14 @@ const EARLY_MOST: usize = 2;
 const EARLY_HORIZON: f64 = 4.0;
 const LANDING_BUILDS: f64 = 1.5;
 
+/// Whether a level no longer among a dive's early ones keeps what's built of it, and its waiting build: it was
+/// early within the early levels' furthest horizon (how long ago, s; None: never), and the drone hasn't turned to
+/// climb since (its descent, heights a second: under 0 diving). So a dive that stops for a moment goes on with the
+/// levels it had built ahead, and one that ends lets them go that long after.
+fn held(early: Option<f64>, descent: f64) -> bool {
+    descent <= 0.0 && early.is_some_and(|ago| ago <= EARLY_HORIZON)
+}
+
 /// The level builder's threads (LevelBuilder::new())
 const BUILDERS: usize = 1;
 
@@ -237,6 +245,8 @@ struct Built {
     corner: Option<(i64, [i64; 4])>,
     camera: Option<V3>,
     key: Option<Vec<String>>,
+    /// The cells a cells map's level's reach was counted in (frames::eased())
+    eased: Option<f64>,
 }
 
 /// The map's frames as drawn: the level objects, the boundary between the giant levels and the instanced ones, and the
@@ -561,11 +571,8 @@ impl Frames {
     /// The level objects, made under parent (the map's node: Blender's axes), and the pieces' meshes; host the node's
     /// class, which the frames' warnings name
     pub fn new(map: &FramesMap, parent: &mut Gd<Node3D>, host: &'static str) -> Frames {
-        let shaders = [SHADER.to_string(), under_shader()].map(|code| {
-            let mut shader = Shader::new_gd();
-            shader.set_code(&crate::material_code(&crate::looked(&code)));
-            shader
-        });
+        let shaders = [SHADER.to_string(), under_shader()]
+            .map(|code| crate::kept_shader(&crate::material_code(&crate::looked(&code))));
         let mut material = ShaderMaterial::new_gd();
         material.set_shader(&shaders[0]);
         // (the one from under the surface compiled now too: first set as the camera first went under, dress(), it
@@ -969,9 +976,22 @@ impl Frames {
             self.behind_sum += since * self.behind as f64;
         }
         // Level objects let go of the levels no longer instanced or early; each instanced level its object, then the
-        // early ones, soonest wanted first, should the objects run out
+        // early ones, soonest wanted first, should the objects run out.
+        // A level that was early a moment ago stays, hidden, with what's built of it and its waiting build (held()):
+        // a fast dive on a smooth map waits on the plain surface's builds, the drone stopped between two of them, and
+        // a stopped drone has no early levels. Each such stop let go of the levels built ahead, and the drone's next
+        // step down wanted them with nothing built: 10 to 14 of a fast dive's 21 to 29 lapses on the smooth Darb
+        // torus, the frames behind 0.5 to 0.85 s of its last 26 (three cores, the headset's ceilings, 22 December
+        // 2026).
+        let held: BTreeSet<i64> = self
+            .slots
+            .iter()
+            .filter(|s| held(s.early.map(|at| at.elapsed().as_secs_f64()), rate))
+            .filter_map(|s| s.level)
+            .collect();
         for slot in &mut self.slots {
-            let gone = slot.level.is_some_and(|l| !instanced.contains(&l) && !early.contains_key(&l));
+            let gone =
+                slot.level.is_some_and(|l| !instanced.contains(&l) && !early.contains_key(&l) && !held.contains(&l));
             if gone {
                 clear(slot);
             }
@@ -1008,8 +1028,25 @@ impl Frames {
             if self.slots.iter().any(|s| s.level == Some(level)) {
                 continue;
             }
-            if let Some(slot) = self.slots.iter_mut().find(|s| s.level.is_none()) {
+            // (no object free: the furthest ahead of the levels held gives its own up)
+            let ahead = |s: &Slot| s.level.filter(|l| !instanced.contains(l) && !early.contains_key(l));
+            let free = self.slots.iter().position(|s| s.level.is_none()).or_else(|| {
+                let furthest = self.slots.iter().filter_map(ahead).max()?;
+                self.slots.iter().position(|s| s.level == Some(furthest))
+            });
+            if let Some(slot) = free.map(|i| &mut self.slots[i]) {
+                if slot.level.is_some() {
+                    clear(slot);
+                }
                 slot.level = Some(level);
+            }
+        }
+        // (when each was last early, for held(): not one wanted since, which the dive has reached)
+        for slot in &mut self.slots {
+            match slot.level {
+                Some(level) if early.contains_key(&level) => slot.early = Some(Instant::now()),
+                Some(level) if instanced.contains(&level) => slot.early = None,
+                _ => {}
             }
         }
         // The level builder's builds finished since the last tick, taken in (a smooth map's, a substitution map's, a
@@ -1055,6 +1092,7 @@ impl Frames {
                             corner: made.corner,
                             camera: done.camera,
                             key: made.key,
+                            eased: made.eased,
                         });
                         slot.failed = None;
                     }
@@ -1289,7 +1327,9 @@ impl Frames {
         // The builder's waiting jobs in that order (it takes the first), those of levels no longer wanted let go
         if let Some(builder) = self.builder.as_mut() {
             let order: Vec<i64> = asks.iter().map(|a| a.level).collect();
-            builder.arrange(&order, &|level| instanced.contains(&level) || early.contains_key(&level));
+            builder.arrange(&order, &|level| {
+                instanced.contains(&level) || early.contains_key(&level) || held.contains(&level)
+            });
         }
         for asked in asks {
             if start.elapsed().as_secs_f64() > map.budget {
@@ -1383,6 +1423,15 @@ impl Frames {
             };
             {
                 // Asked of the level builder's thread (one ask a level at a time)
+                let last = (self.slots.iter().find(|s| s.level == Some(asked.level)))
+                    .and_then(|s| s.built.as_ref())
+                    .and_then(|b| b.eased);
+                let wanted = match &here.on {
+                    Lattice::Surface(s) => {
+                        size(asked.level) / (s.world.rho * (s.k as f64).powf((here.levels - asked.level) as f64))
+                    }
+                    Lattice::Sphere(_) => f64::NAN,
+                };
                 let builder = self.builder.get_or_insert_with(LevelBuilder::new);
                 if replace {
                     if let (Lattice::Surface(s), On::Surface { round: Round::Foot { foot, cell, kept, clock }, .. }) =
@@ -1397,6 +1446,8 @@ impl Frames {
                         text: here.text.to_string(),
                         level: asked.level,
                         radius: asked.radius,
+                        last,
+                        wanted,
                         choice,
                     };
                     if builder.replace(job) {
@@ -1419,6 +1470,8 @@ impl Frames {
                         text: here.text.to_string(),
                         level: asked.level,
                         radius: asked.radius,
+                        last,
+                        wanted,
                         choice,
                     };
                     builder.send(job);
@@ -1568,4 +1621,21 @@ fn level_cell(surface: &Surface, f: usize, i: &dashu::integer::IBig, j: &dashu::
 /// radius are sized by it); the mesh's own where the chart can't say
 fn face_size(map: &Arc<Map>, f: usize) -> f64 {
     map.asked(|| map.chart().edge_size(f)).unwrap_or_else(|_| map.chart.edge_size(f))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_stopped_dive_holds_the_levels_built_ahead() {
+        // (the smooth Darb torus's fast dive, stopped up to 0.8 s between two of the plain surface's builds)
+        assert!(held(Some(0.0), -10.5));
+        assert!(held(Some(0.8), 0.0));
+        assert!(held(Some(EARLY_HORIZON), 0.0));
+        // Not once the dive has been over that long, nor a level that never was early, nor in a climb
+        assert!(!held(Some(EARLY_HORIZON + 0.1), 0.0));
+        assert!(!held(None, -10.5));
+        assert!(!held(Some(0.0), 0.3));
+    }
 }

@@ -103,7 +103,7 @@ def plan_json(layout, world, camera, pixel_angle, clip_end, frames, references, 
         plan = sphere.Plan(world, camera, pixel_angle, clip_end, CARPET if layout == "cube" else GASKET)
         anchor, corner = plan.charts.anchor, plan.charts.corner
         heads = level_heads_of(plan, layout, level_rows)
-    except Exception as error:
+    except (OverflowError, ValueError, ZeroDivisionError) as error:  # (no plan there; anything else is this script's own)
         case["none"] = type(error).__name__
         return case
     case.update({

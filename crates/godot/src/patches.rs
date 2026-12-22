@@ -42,6 +42,22 @@ pub const NEAR_REACH: f64 = 1.25;
 /// How many codes a level's table of colors has room for: three a paint (a core's, a strip's, their mean)
 const TABLE: usize = 24;
 
+/// A bar's code as its corners' color, which the floor's shaders look up in their level's table. (Its color itself was
+/// written there till 21 December 2026, cut to a 255th in linear light: the smooth Darb torus's outline, its floor's
+/// own color, lost its green, and the ground changed shade whenever a wide outline came in or left it to the plain
+/// surface.)
+pub(crate) fn coded(code: i64) -> Color {
+    Color::from_rgba((code.clamp(0, TABLE as i64 - 1) as f32 + 0.5) / 255.0, 0.0, 0.0, 1.0)
+}
+
+/// Level d's colors by bar code (the map's table for it: each paint's core, strip and mean), for a shader's `table`
+pub(crate) fn color_table(map: &Map, d: i64) -> Variant {
+    let mut table: PackedVector3Array =
+        map.level_colors(d).iter().take(TABLE).map(|c| Vector3::new(c[0], c[1], c[2])).collect();
+    table.resize(TABLE);
+    table.to_variant()
+}
+
 /// The patches' material: a face's color its level's for its bar's code (`table`), the rest as the built levels'
 /// (lib.rs's SHADER: the share of its colors a level shows, the fog)
 pub const SHADER: &str = "shader_type spatial;
@@ -65,7 +81,7 @@ void vertex() {
 }
 void fragment() {
     ErMaterialFog fog = er_material_fog(VERTEX, INV_VIEW_MATRIX);
-    ALBEDO = mix(floor_color.rgb, table[int(COLOR.r * 255.0 + 0.5)], shown) * fog.tint;
+    ALBEDO = mix(floor_color.rgb, table[clamp(int(COLOR.r * 255.0 + 0.5), 0, 23)], shown) * fog.tint;
     if (dot(NORMAL, VIEW) < 0.0) { NORMAL = -NORMAL; }
     FOG = fog.fog;
 }
@@ -239,10 +255,8 @@ impl Patches {
         let code = &self.shader_code;
         self.shaders[kind]
             .get_or_insert_with(|| {
-                let mut shader = Shader::new_gd();
                 let code = if kind >= 2 { bent(code) } else { code.clone() };
-                shader.set_code(&if kind % 2 == 1 { clipped(&code) } else { code });
-                shader
+                crate::kept_shader(&if kind % 2 == 1 { clipped(&code) } else { code })
             })
             .clone()
     }
@@ -379,7 +393,6 @@ impl Patches {
             }
             return None;
         }
-        let table = map.level_colors(d);
         let mut mesh = MeshBuilder::default();
         let mut at = 0;
         for (&size, &code) in found.sizes.iter().zip(&found.codes) {
@@ -394,7 +407,6 @@ impl Patches {
                 [0, 1, 2].map(|a| (x * lattice.eu[a] + y * lattice.ev[a] + off[a]) as f32)
             });
             at += size;
-            let c = table.get(code.max(0) as usize).copied().unwrap_or(map.colors.outline);
             let normals: Vec<Vector3> = polygon
                 .iter()
                 .map(|c| {
@@ -410,7 +422,7 @@ impl Patches {
                     .normalized()
                 })
                 .collect();
-            mesh.polygon_shaded(corners, &normals, Color::from_rgba(c[0], c[1], c[2], 1.0));
+            mesh.polygon_shaded(corners, &normals, coded(code as i64));
         }
         let data = mesh.finish();
         let made = data.mesh();
@@ -442,13 +454,13 @@ impl Patches {
     }
 
     /// The coarse levels drawn this frame placed, each in a node of its own (made when first wanted, with the built
-    /// levels' material: `material` makes one), and the ones no longer drawn let go.
+    /// levels' material: `material` makes a level's), and the ones no longer drawn let go.
     pub fn place_near(
         &mut self,
         parent: &mut Node3D,
         camera: [f64; 3],
         placed: &[PlacedNear],
-        material: &dyn Fn() -> Gd<ShaderMaterial>,
+        material: &dyn Fn(i64) -> Gd<ShaderMaterial>,
     ) {
         let wanted: std::collections::BTreeSet<(i64, usize)> =
             placed.iter().map(|level| (level.d, level.face)).collect();
@@ -465,7 +477,7 @@ impl Patches {
             let Some(kept) = self.near.get_mut(&(level.d, level.face)) else { continue };
             let node = kept.node.get_or_insert_with(|| {
                 let mut node = MeshInstance3D::new_alloc();
-                node.set_material_override(&material());
+                node.set_material_override(&material(level.d));
                 parent.add_child(&node);
                 node
             });
@@ -562,13 +574,7 @@ impl Patches {
                 node.set_mesh(&mesh);
             }
             if drawn.d != now.d {
-                // The level's colors by bar code (the map's table for it: each paint's core, strip and mean)
-                let mut table = PackedVector3Array::new();
-                for color in map.level_colors(level.d).iter().take(TABLE) {
-                    table.push(Vector3::new(color[0], color[1], color[2]));
-                }
-                table.resize(TABLE);
-                material.set_shader_parameter("table", &table.to_variant());
+                material.set_shader_parameter("table", &color_table(map, level.d));
             }
             ordered(&mut material, self.rank.get(&level.d).copied().unwrap_or(0));
             if drawn.shown != now.shown || drawn.d.is_none() {

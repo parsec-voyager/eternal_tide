@@ -1739,11 +1739,18 @@ mod level_bars {
             let mut taken = vec![false; got.len()];
             for (size, code, corners) in &wanted {
                 let scale = corners.iter().fold(1.0f64, |most, x| most.max(x.abs()));
+                // (from any corner on round it, and then to a ten millionth: a bar far wider than its box is cut
+                // down to it by halves, bars::cut_down, its corners put back on the surface each time, where the
+                // Python cuts it once: what's left starts at another corner, and where the bar is millions of boxes
+                // wide the two round differently, case 8's by 6e-9 of the box)
                 let same = (0..got.len()).find(|&i| {
                     !taken[i]
                         && got[i].0 == *size
                         && got[i].1 == *code
-                        && got[i].2.iter().zip(corners).all(|(a, b)| (a - b).abs() <= 1e-9 * scale)
+                        && (0..*size as usize).any(|turn| {
+                            let (n, held) = (corners.len(), if turn == 0 { 1e-9 } else { 1e-7 });
+                            (0..n).all(|k| (got[i].2[(k + 3 * turn) % n] - corners[k]).abs() <= held * scale)
+                        })
                 });
                 let i = same.unwrap_or_else(|| {
                     panic!("case {number} ({from}): a polygon of {size} corners, code {code}, isn't among those drawn")
