@@ -928,6 +928,22 @@ impl INode3D for ErMandelbrot {
     }
 }
 
+impl drone::Reloaded for ErMandelbrot {
+    fn is_loaded(&self) -> bool {
+        self.mapping.is_some()
+    }
+
+    fn map_name(&self) -> &str {
+        &self.name
+    }
+
+    /// (its colors its file's own now, where a follower's are its pilot's)
+    fn carried(&mut self, _from: &Self, mut state: Value) -> Result<Value, String> {
+        state["look"] = self.look_state();
+        Ok(state)
+    }
+}
+
 impl ErMandelbrot {
     fn load(&mut self) -> Result<(), String> {
         let path = self.map_path.to_string();

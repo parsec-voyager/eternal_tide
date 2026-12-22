@@ -348,6 +348,16 @@ fn google_key() -> Option<String> {
     crate::read_file("user://google_maps_key").ok().and_then(|b| String::from_utf8(b).ok()).and_then(clean)
 }
 
+impl drone::Reloaded for ErEarth {
+    fn is_loaded(&self) -> bool {
+        self.tiles.is_some()
+    }
+
+    fn map_name(&self) -> &str {
+        &self.name
+    }
+}
+
 impl ErEarth {
     fn load(&mut self) -> Result<(), String> {
         let path = self.map_path.to_string();
@@ -855,18 +865,6 @@ impl ErEarth {
     fn flight_state(&self) -> GString {
         let selected = self.selected.state(&self.name);
         GString::from(drone::flight_state("earth", &self.name, &self.drone, Value::Null, selected).as_str())
-    }
-
-    /// A test's (fly.gd's --replay-fly): a followed flight flown on from here, as the surface maps' take_flight(): the
-    /// drone this Earth's to fly again from the pose and velocity followed last, a step at rest first so its features
-    /// measure from here. (Without it a replay on the Earth followed to the moment and stood there.)
-    #[func]
-    fn take_flight(&mut self) {
-        self.following = false;
-        let velocity = self.drone.velocity();
-        self.drone.set_velocity([0.0; 3]);
-        self.fly_frame(&[], &BTreeMap::new(), eternal_return_core::features::STEP);
-        self.drone.set_velocity(velocity);
     }
 
     /// The click pressed (the add-on's click()): the Earth selected if the view points at it within the clip end, its
