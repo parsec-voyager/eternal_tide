@@ -1477,6 +1477,7 @@ mod tests {
             camera: Some([0.5, 0.5, 0.005]),
             outline_within: 0.0,
             height: 0.005,
+            held: None,
         };
         let measures = Measures {
             bar_flatness: 2e-3,
