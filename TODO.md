@@ -158,12 +158,17 @@ Next:
     loop 1, held at loop 10: the picture changes 4.4% in all, level 3's swap 4.6 to 4.9%, level 0 or 1's 2.8%, levels
     4 to 6 some 1.2% each, level 2's 0.3%; of the whole, bars gone dark (the outlines come) 2.0%, bars come 1.1%, bars
     of another color 1.25%, three quarters of it at the picture's far side. Fresh at loop 8, held at loop 10: 0.75%,
-    one swap. Fresh at loop 10, held at loop 15: nothing swapped, 0.06%. So the jumps are the dive's first builds,
-    made at its top and kept 8 to 10 loops: no bar of theirs was cut into pieces up there, so they aren't due again
-    by the drone's height, only once it's within their outline reach (with every build outlined from the start,
-    scratch, none was made again at loop 10), and what lands then brings the outlines and nine loops' finer pieces in
-    one frame. Next: those first builds made again on the way down as the others are, and the outlines led, each
-    held against these three pairs and the floor's triangles.
+    one swap. Fresh at loop 10, held at loop 15: nothing swapped, 0.06%. So a build some 9 loops old is a jump when
+    it's swapped, and one 2 to 5 loops old isn't.
+  - And the dive does draw builds that old: the cloud's dive with no window (so the builders at their own speed, 4
+    times slow; `floor_ages()` read every 6th frame, 4 dives), the oldest build drawn is 8 to 14 loops old at loops 6
+    to 12 and the builds 4 to 6 loops old on average, then 0.5 to 3 from loop 16. Not for want of being due: a build
+    none of whose bars was cut into pieces has no height it's due again below (`split_height`), and given one all the
+    same (scratch) the oldest drawn were as old, in 2 dives and at 4 held moments. So they're asked and wait for the
+    builders, as "what the stats say" above had it. (A build made to last cures the wait and not the jump: made at
+    the top it's drawn at loop 10 with bars missing near the drone, its pieces fitted to where the drone was headed
+    then.) Next: each build of levels 0 to 6 through a dive's first 13 loops, when asked, begun and landed, to see
+    what the builders are at while those wait.
   - Tried and dropped, 22 December: a level's builds made to last a dive (cut for a drone 64, then 1024 times lower,
     over where the foot will be, and kept that much longer; `claude/project-thread-gfkxdy`, 95a0dd6 and 667cbe8,
     reverted there). The first held only coarse builds, and a dive's first 20 loops are plain ones: the Mac's dives by
