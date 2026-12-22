@@ -1,7 +1,7 @@
 #!/bin/zsh
 # quest_test.sh <out folder> <timeout s> <arg>...: the args written to the app's user://launch_args, the app restarted in the
 # headset (with --follow instead of args: the app left running as it is, the user where they are), its log followed: each "XR SHOT <name>" line a picture (<out>/<name>.png, the left eye's half), every line
-# with XR or godot errors kept in <out>/log.txt, VrApi lines in <out>/vrapi.txt; ends at XR ... DONE/PASS/FAIL or timeout.
+# with XR or godot errors kept in <out>/log.txt, VrApi lines in <out>/vrapi.txt; ends at XR ... DONE/PASS/FAIL, with the app, or at the timeout.
 # Each picture three ways: <name>.full.png the headset's whole picture (its two eyes side by side, each turned: the
 # displays are canted), <name>.eye.png its middle (the inner half of each eye) and <name>.png that made small.
 # A test's app is then restarted plain (the log before that is in <out>/all.txt): left running, the user flew on in it
@@ -53,12 +53,14 @@ else
   $A shell am start -n $P/com.godot.game.GodotAppLauncher > /dev/null
 fi
 start=$(date +%s)
+ran=
 seen=0
 tries=1
 : > $out/log.txt
 while (( $(date +%s) - start < limit )); do
   sleep 1
   PID=$($A shell pidof $P | tr -d '\r')
+  ended=0
   if [[ -z $PID ]]; then
     # The app gone again as it started: launched too soon after an install or a stop, the headset has no surface for
     # it yet ("Couldn't create Android Surface", "Unable to create DisplayServer") and the engine gives up. Launched
@@ -71,9 +73,15 @@ while (( $(date +%s) - start < limit )); do
       $A logcat -c
       $A shell am start -n $P/com.godot.game.GodotAppLauncher > /dev/null
       start=$(date +%s)
+      ran=
     fi
-    continue
+    { [[ -n $ran ]] && (( ! follow && $(date +%s) - start > 3 )) } || continue
+    # The test over and the app gone since the last look: what it said last, its verdict above all, is still in the log
+    # (22 December 2026: two tests that quit as they said it were waited for to the limit, and read as without one)
+    PID=$ran
+    ended=1
   fi
+  ran=$PID
   $A logcat -d --pid=$PID 2>/dev/null > $out/all.txt
   # The app running but its engine never started: the system holding the launch (13 December 2026: the headset just
   # put down on a table, tracking, so its boundary left on, found no boundary to keep, "ANCHOR_QUERY_FAILED", and the
@@ -100,6 +108,7 @@ while (( $(date +%s) - start < limit )); do
     sips -c 2208 2064 --cropOffset 0 0 $out/$name.full.png --out $out/$name.eye.png > /dev/null 2>&1
     sips -Z 800 $out/$name.eye.png --out $out/$name.png > /dev/null 2>&1
   done
+  (( ended )) && break
   grep -qE "^XR [A-Z]+ (DONE|PASS|FAIL)" $out/log.txt && break
 done
 if (( ! follow )); then
