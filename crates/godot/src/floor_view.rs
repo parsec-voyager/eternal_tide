@@ -37,9 +37,13 @@ pub fn both() -> bool {
 static BOTH: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// The run's arguments read for both(), on the frame's thread (a build's thread can't ask Godot for them): before
-/// any build
-pub fn read() {
-    BOTH.store(crate::util::user_args().iter().any(|a| a == "--floor-both"), std::sync::atomic::Ordering::Relaxed);
+/// any build. Whether the run draws the levels whole (`--floor-whole`: as they were before they were cut, to measure
+/// against; it keeps the whole meshes too)
+pub fn read() -> bool {
+    let args = crate::util::user_args();
+    let whole = args.iter().any(|a| a == "--floor-whole");
+    BOTH.store(whole || args.iter().any(|a| a == "--floor-both"), std::sync::atomic::Ordering::Relaxed);
+    whole
 }
 
 /// A level's parts as they're drawn: each one's node (a child of the level's), balls and triangles, and whether it's
@@ -76,7 +80,7 @@ pub struct FloorView {
     pending: HashMap<i64, (InstanceId, Cut)>,
     levels: HashMap<i64, Level>,
     /// A test's: the whole meshes drawn in place of the parts (set_uncut(); only with --floor-both)
-    uncut: bool,
+    pub uncut: bool,
     pub check: bool,
     looked_at: Option<([[f32; 3]; 3], Instant)>,
     turning: f64,

@@ -772,7 +772,8 @@ with both; the 73 s moment 54.9, 57.5, 71.2, 72.0 (a copy of the floor drawn who
   7.4 ms for a level's mesh, 3 cores in the cloud); the frame's tick in a slow dive 0.38 to 0.42 ms on average;
   the choosing 0.05 ms a frame held, 0.07 to 0.22 flown. Not cut: the map's own surface (62,000 triangles), the
   patches, a supertile map's floor. **To do:** the headset: frames a second and GPU time at the 36 and 73 s
-  moments against main and against the frames' half alone, and the render thread's time (the draw calls: if they
+  moments against main and against the frames' half alone (one build: `--frames-whole --floor-whole`, `--floor-whole`,
+  neither), and the render thread's time (the draw calls: if they
   cost more than the triangles save, `PART` larger); the Mac's run (`frames_view_floor`, `frames_view_slow`). When
   the builds made to last land ("Pops where builds land late"), `workers.rs`'s `about()` takes the drone's own
   place (`ask.held`'s `from`), not the camera moved down its course. A substitution map's built levels go

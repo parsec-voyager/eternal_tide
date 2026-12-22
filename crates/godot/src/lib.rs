@@ -398,7 +398,7 @@ impl INode3D for ErSurfaceMap {
 
     fn ready(&mut self) {
         map::ID_LEVELS.store(user_args().iter().any(|a| a == "--id-levels"), std::sync::atomic::Ordering::Relaxed);
-        floor_view::read();
+        self.floor_view.uncut = floor_view::read();
         let map = match Map::load(&self.map_path.to_string()) {
             Ok(map) => Arc::new(map),
             Err(error) => {
