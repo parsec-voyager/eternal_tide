@@ -174,6 +174,27 @@ impl PyDrone {
         Ok(())
     }
 
+    /// Moved with what it rides on (a Blender drone parented to another object, that object moved): every point p fixed
+    /// to that is now offset + s * p turned by turn (w, x, y, z). Its pose, its velocity's way and its clip planes go with
+    /// it; what its features measured in the world stays, so a ride counts as flight
+    pub(crate) fn carry(&mut self, turn: &Bound<'_, PyAny>, s: f64, offset: &Bound<'_, PyAny>) -> PyResult<()> {
+        let turn: [f64; 4] = floats(turn, "turn")?;
+        let offset: [f64; 3] = floats(offset, "offset")?;
+        if !(s > 0.0 && s.is_finite() && turn.iter().chain(&offset).all(|x| x.is_finite()) && turn != [0.0; 4]) {
+            return Err(PyValueError::new_err("carry: a turn, a size above 0 and an offset, all finite"));
+        }
+        self.0.carry(turn, s, offset);
+        Ok(())
+    }
+
+    /// What the last step's physics was given, in the drone's frame's axes (gravity's pull and the brake's air among
+    /// them), for a host that records the flight's inputs: (Commands, DroneParams, the share of the step's move that was
+    /// made), or None before the first step
+    #[getter]
+    pub(crate) fn flown(&self) -> Option<(PyCommands, PyDroneParams, f64)> {
+        self.0.features.flown.map(|f| (PyCommands::from_core(f.commands), PyDroneParams(f.params), f.share))
+    }
+
     /// The host's world relabeled: its units s times bigger, its origin moved to offset (a loop, a recenter)
     pub(crate) fn rescale(&mut self, s: f64, offset: &Bound<'_, PyAny>) -> PyResult<()> {
         self.0.rescale(s, floats(offset, "offset")?);

@@ -304,12 +304,13 @@ point below's heights.
 | `view_scale()` | world units a viewer's meter (`shown().scale * camera_scale`) |
 | `fog_distance(scene)` | the fog's distance for the scene's (drone m), following lens clip |
 | `readouts_with(flight, clock)` | the HUD's readout lines |
+| `features.flown` | what the last step's physics was given: the commands, the parameters, the share of its move made (a host that records inputs) |
 | `state()` / `follow(state)` | the drone as drawn, as JSON (the spectator view's), and set to one (held: no step flown); with `jumps`, the core's count of its wraps and loops: `blend_states()` blends no two states with one between them |
 
-Binding: `pose`, `shown()`, `clip`, `shown_clip()`, `view(scene)`, `readouts(scene, clock)`, `state()`,
-`follow(json)`.
+Binding: `pose`, `shown()`, `clip`, `shown_clip()`, `view(scene)`, `readouts(scene, clock)`, `flown`,
+`state()`, `follow(json)`.
 
-### Relabels: the host's own moves
+### Relabels and rides: the host's own moves
 
 The host keeps its world in its own units and tells the drone when it relabels them, so nothing streaks between steps:
 
@@ -317,9 +318,10 @@ The host keeps its world in its own units and tells the drone when it relabels t
 |---|---|---|
 | `moved(d)` | the host moved the camera itself (free flight; a jump) | position += d; the step between held (`Features::hold`) |
 | `rescale(s, offset)` | the host's units made s times bigger, origin to offset (a surface map's loop or recenter, an endless anchor's, Keep Drone at Origin) | position to offset + s p, scale times s, the features' references, clip planes and last pose with it (`Features::rescale`) |
+| `carry(turn, s, offset)` | the drone rides on something the host moved (a Blender drone's parent): not a relabel, the drone moves in the world | position to offset + s p turned, its turns and its velocity's way turned, scale and clip planes times s, the last pose with it; the features' references stay (`Features::carry`) |
 | `rescale_about_camera(k)` | the drone made k times its size where it is (the host put it somewhere else) | scale and clip planes times k, velocity zeroed |
 
-Binding: `moved(d)`, `rescale(s, offset)`.
+Binding: `moved(d)`, `rescale(s, offset)`, `carry(turn, s, offset)`.
 
 ### Scaling configs (`scene.rs:apply_config`)
 

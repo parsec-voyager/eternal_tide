@@ -142,6 +142,10 @@ pub struct Settings {
     pub default_clip_start: f64,
     pub scale_lens_clip: bool,
     pub scale_lens_clip_zoom: bool,
+    /// The camera scaled with the drone by the scale control, and by zoom (the add-on's Scale Camera). Off, its own size
+    /// takes the drone's change back (Frame::camera), so it stays the size it was in the world
+    pub scale_camera: bool,
+    pub scale_camera_zoom: bool,
     pub auto_brake: bool,
     pub brake_factor: f64,
     pub min_scale: f64,
@@ -200,11 +204,23 @@ impl<F: FnMut(Vec3) -> Option<Target>> Surroundings for F {
     }
 }
 
-/// What a frame did: how many steps it flew, and the last step's distance to what auto scale measures to
+/// What a frame did: how many steps it flew, the last step's distance to what auto scale measures to, and how many
+/// times its own size the camera on the drone is to be now (1 with Scale Camera on: Settings::scale_camera)
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Frame {
     pub steps: u32,
     pub distance: Option<f64>,
+    pub camera: f64,
+}
+
+/// What a step's physics was given (Features::flown), in the frame's axes: the commands (the turns 0 while orbiting),
+/// the parameters (gravity's pull and the brake's air among them) and the share of its move that was made
+/// (approach_share()). A host that records the flight's inputs keeps these.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Flown {
+    pub commands: Commands,
+    pub params: DroneParams,
+    pub share: f64,
 }
 
 /// The HUD's readouts (the add-on's hud.set_readings()), as log10s: the altitude in meters (None at 0; below: under
@@ -287,6 +303,10 @@ pub struct Features {
     /// How often the pose has jumped in a step, by a wrap or a loop: two poses with a jump between them aren't
     /// blended (a spectator's view between two of its pilot's states)
     pub jumps: u64,
+    /// What the last step's physics was given (None before the first)
+    pub flown: Option<Flown>,
+    /// What the scale control and zoom have made of the camera's own size this frame (Frame::camera)
+    camera: f64,
     reference: Option<f64>,
     /// While zoom is held toward a surface: how much further the zoom's moves have taken the reference than the zoom's
     /// own factor would (1: no further), and so the drone's lengths from the surface auto scale keeps
@@ -429,6 +449,8 @@ impl Features {
             clip_end,
             readings: None,
             jumps: 0,
+            flown: None,
+            camera: 1.0,
             reference: None,
             zoomed_apart: 1.0,
             measured_by: (false, None),
@@ -475,6 +497,24 @@ impl Features {
         self.relabel -= s.log2();
     }
 
+    /// The drone moved with what it rides on (a Blender drone parented to another object, that object moved): every
+    /// point p fixed to that is now offset + s * p turned by turn. The pose and the pose a step ago (nothing shows
+    /// between), the velocity's way and the clip planes go with it. What the features measured in the world stays where
+    /// it was, so a ride counts as flight, as in the add-on's: auto scale keeps the drone in step with the distance it
+    /// was carried, stop at surface stops it, tidal lock turns it.
+    pub fn carry(&mut self, pose: &mut Pose, drone: &mut DroneState, turn: Quat, s: f64, offset: Vec3) {
+        let turn = unit(turn);
+        for p in std::iter::once(pose).chain(self.before.as_mut()) {
+            p.position = add(offset, times(rotate(turn, p.position), s));
+            p.orientation = unit(quat_multiply(turn, p.orientation));
+            p.frame = unit(quat_multiply(turn, p.frame));
+            p.scale *= s;
+        }
+        drone.velocity = rotate(turn, drone.velocity);
+        self.clip_start *= s;
+        self.clip_end *= s;
+    }
+
     /// The pose moved by the host itself (not stepped: free flight, a jump): nothing to show between
     pub fn hold(&mut self) {
         self.before = None;
@@ -502,12 +542,13 @@ impl Features {
         world: &mut dyn Surroundings,
     ) -> Frame {
         self.left += dt.clamp(0.0, MOST_FRAME);
-        let mut frame = Frame { steps: 0, distance: None };
+        self.camera = 1.0;
+        let mut frame = Frame { steps: 0, distance: None, camera: 1.0 };
         while self.left >= STEP {
             self.left -= STEP;
             let start = *pose;
             self.before = Some(start);
-            let (clip, odometer) = ((self.clip_start, self.clip_end), self.odometer.clone());
+            let (clip, odometer, camera) = ((self.clip_start, self.clip_end), self.odometer.clone(), self.camera);
             frame.distance = self.step(pose, drone, controls, settings, world);
             // (the first step after the host moved the drone itself starts where the host put it, which may be through
             // the surface the step's floor and stop at surface take it back out of: nothing to show between there and
@@ -526,7 +567,7 @@ impl Features {
                 // moved with its jump: back to that with the clip planes of before it, the drone was a loop's factor
                 // off its clip planes from then on. The readouts' path as it was too, the jump out of it.)
                 (*pose, self.before, (self.clip_start, self.clip_end)) = (start, Some(start), clip);
-                self.odometer = odometer;
+                (self.odometer, self.camera) = (odometer, camera);
                 drone.velocity = [0.0; 3];
                 (self.reference, self.remainder, self.carry, self.surface_start, self.aim) =
                     (None, 1.0, 1.0, None, None);
@@ -534,6 +575,7 @@ impl Features {
                 frame.distance = None;
             }
         }
+        frame.camera = self.camera;
         frame
     }
 
@@ -573,11 +615,13 @@ impl Features {
             }
             if controls.scale != 1.0 {
                 let factor = controls.scale.powf(STEP);
-                self.scale_about(pose, factor, None, settings.scale_lens_clip, false, None, settings);
+                let held = self.scale_about(pose, factor, None, settings.scale_lens_clip, false, None, settings);
+                self.keep_camera(factor / held, settings.scale_camera);
             }
             if controls.zoom != 1.0 {
                 let factor = controls.zoom.powf(STEP);
-                self.scale_about(pose, factor, None, settings.scale_lens_clip_zoom, false, None, settings);
+                let held = self.scale_about(pose, factor, None, settings.scale_lens_clip_zoom, false, None, settings);
+                self.keep_camera(factor / held, settings.scale_camera_zoom);
             }
             self.lens_clip(None, controls, settings, pose);
             self.wrap(pose, None, settings);
@@ -652,18 +696,11 @@ impl Features {
             self.carry = 1.0;
         }
         if controls.scale != 1.0 {
-            let factor = controls.scale.powf(STEP);
             let bounded = settings.bounded && (settings.auto_scale || controls.zoom != 1.0);
             // Scaling by hand changes the drone's scale for its distance: it applies to what auto scale still owes
-            let held = self.scale_about(
-                pose,
-                factor * self.remainder,
-                None,
-                settings.scale_lens_clip,
-                bounded,
-                looping,
-                settings,
-            );
+            let factor = controls.scale.powf(STEP) * self.remainder;
+            let held = self.scale_about(pose, factor, None, settings.scale_lens_clip, bounded, looping, settings);
+            self.keep_camera(factor / held, settings.scale_camera);
             self.remainder = self.owed(held, settings);
         }
         if controls.zoom == 1.0 {
@@ -680,6 +717,7 @@ impl Features {
                 settings,
             );
             let applied = factor / held;
+            self.keep_camera(applied, settings.scale_camera_zoom);
             if target.fixed(settings.auto_scale_mesh) {
                 distance *= applied;
                 // Zooming moves the drone and its size alike: auto scale's reference goes with it
@@ -760,6 +798,7 @@ impl Features {
         if share < 1.0 {
             moved = times(moved, share);
         }
+        self.flown = Some(Flown { commands, params, share });
         pose.position = add(pose.position, moved);
         drone.velocity = rotate(pose.frame, next.velocity);
         pose.orientation = unit(quat_multiply(pose.frame, next.orientation));
@@ -1068,6 +1107,13 @@ impl Features {
             self.clip_end *= applied;
         }
         factor / applied
+    }
+
+    /// The drone scaled by hand by applied: with the camera (Scale Camera), or its own size takes that back
+    fn keep_camera(&mut self, applied: f64, with_it: bool) {
+        if !with_it {
+            self.camera /= applied;
+        }
     }
 
     /// A loop: the drone scaled by factor about origin, the clip planes with it, a jump (what's shown jumps with it,

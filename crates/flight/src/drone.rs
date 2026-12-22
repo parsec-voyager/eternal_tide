@@ -15,7 +15,7 @@ use crate::scene::{Features as SceneFeatures, Flight};
 use eternal_return_core::features::{
     Controls, Features, Frame, MOST_FRAME, Pose, Readings, Settings, Surroundings, control_position, convert_control,
 };
-use eternal_return_core::physics::{quat_multiply, rotation_matrix};
+use eternal_return_core::physics::{Quat, quat_multiply, rotation_matrix};
 use eternal_return_core::rates::{FlightMode, Sticks, flight_mode_params, sticks_to_commands};
 use eternal_return_core::{Commands, DroneParams, DroneState};
 
@@ -234,6 +234,8 @@ impl Drone {
             default_clip_start: self.clip_rest() * self.camera_scale,
             scale_lens_clip: f.scale_lens_clip,
             scale_lens_clip_zoom: f.scale_lens_clip_zoom,
+            scale_camera: f.scale_camera,
+            scale_camera_zoom: f.scale_camera_zoom,
             auto_brake: f.auto_brake,
             brake_factor: f.brake_factor,
             min_scale,
@@ -273,6 +275,7 @@ impl Drone {
             }
         }
         let frame = self.features.frame(&mut self.pose, &mut self.state, &controls, &settings, dt, world);
+        self.camera_scale *= frame.camera;
         self.pivot = if controls.orbit > 0.0 { world.measure(self.pose.position).map(|t| t.origin) } else { None };
         frame
     }
@@ -409,6 +412,14 @@ impl Drone {
         self.pose.position = [offset[0] + s * p[0], offset[1] + s * p[1], offset[2] + s * p[2]];
         self.pose.scale *= s;
         self.features.rescale(s, offset);
+    }
+
+    /// The drone moved with what it rides on (a Blender drone parented to another object, that object moved): every
+    /// point p fixed to that is now offset + s * p turned by turn. Its pose, its velocity's way and its clip planes go
+    /// with it, nothing shown between; what its features measured in the world stays, so a ride counts as flight
+    /// (Features::carry())
+    pub fn carry(&mut self, turn: Quat, s: f64, offset: V3) {
+        self.features.carry(&mut self.pose, &mut self.state, turn, s, offset);
     }
 
     /// Lens clip now: how many times as far the view ends as the scene has it at the drone's size (1 untouched; the
