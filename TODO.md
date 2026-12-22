@@ -1208,10 +1208,17 @@ core's side from then on.
 The giant functions redesigned (`parts.settle`, `surface_substitution.settle`, `level_bars`, `Tileset.walked`,
 `build_level`).
 
-### [ ] Each Python module deleted once its Rust version has flown
+### [~] Each Python module deleted once its Rust version has flown
 
 Each Python module deleted once its Rust version has flown in Blender; `build_process.py` and
 `background.py` removed.
+- The sphere maps (22 December): the add-on's own math, about 3,500 lines (`sphere_chart.py`, `sphere_exact.py`,
+  `parts_ico.py` and most of `sphere.py`, `sphere_ico.py`, `sphere_sierpinski.py`, `parts_sphere.py`, `planet.py`),
+  replaced by the engine's through the binding (`py_sphere.rs`). In the cloud, against the version before: 336 pictures
+  the same to the last bit (both layouts and motifs, over a planet and not, down to 2^1100), 9 flights with frames the
+  same path, loops and pieces, a frame's ticks 11 ms in the middle where they were 20 and 47 at worst where they were
+  305 (the averages of the 9). Left: the core's release with it, the add-on's wheels, a run on the Mac.
+- Next, the Earth's tiles (`tiles3d.py`, 2,800 lines): `crates/earth` has them for Godot, with no binding yet.
 
 ## 7. Housekeeping
 

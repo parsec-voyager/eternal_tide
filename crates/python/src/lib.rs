@@ -16,8 +16,8 @@ use dashu::rational::RBig;
 use eternal_return_core::{InvalidInput, physics, rates};
 use eternal_return_engine::numbers::{ExactPoint, Q5};
 use eternal_return_engine::{
-    bars, below, cell_floor, cells, chart, floor, frames, giant, giants, inside, keep, layout, level, mesh, motion,
-    near, patch, pieces, records, rule, settle, smooth, tick, tiling, view,
+    bars, below, cell_floor, cells, chart, floor, frames, giant, giants, inside, keep, layout, level, mesh,
+    mesh_giants, motion, near, patch, pieces, records, rule, settle, smooth, tick, tiling, view,
 };
 use pyo3::IntoPyObjectExt;
 use pyo3::buffer::PyBuffer;
@@ -36,6 +36,7 @@ mod py_levels;
 mod py_pieces;
 mod py_shapes;
 mod py_smooth;
+mod py_sphere;
 mod py_surface;
 
 use py_convert::*;
@@ -47,6 +48,7 @@ use py_levels::*;
 use py_pieces::*;
 use py_shapes::*;
 use py_smooth::*;
+use py_sphere::*;
 use py_surface::*;
 
 /// The Eternal Tide Core's compiled engine: drone physics and stick rates in f64.
@@ -54,15 +56,15 @@ use py_surface::*;
 mod _native {
     #[pymodule_export]
     use super::{
-        CellFloor, CellGiants, CellMotif, FloorRecords, Lattice, LevelTiles, MeshTopology, PiecesShape, PyCommands,
-        PyDrone, PyDroneParams, PyDroneState, PyFeatures, PyMotion, PyScene, PyStickSettings, PySticks, SmoothChart,
-        Surface, SurfaceWorld, actual_rate, bar_at, bar_at_tiles, cell_inside, cells_floor, clip_half_planes,
-        euler_xyz, face_topology, flight_mode_params, floor_decide, floor_measure, frames_due, giant_level,
-        giant_pieces, lay_out_pieces, level_bars, level_children, level_from_point, level_keep_near,
-        level_lattice_given, level_lattice_near, level_place_roots, level_side_offsets, mesh_lattice_near,
-        patch_derivatives, patch_evaluate, patch_newton, patch_side_newton, patch_taylor_steps, patch_values,
-        quat_from_euler_xyz, ring_giant_level, split_near, split_near_flat, split_shells, step, sticks_to_commands,
-        surface_below, surface_cells, surface_floor, view_shown,
+        CellFloor, CellGiants, CellMotif, FloorRecords, Lattice, LevelTiles, MeshTopology, PiecesShape, PlanetTiles,
+        PyCommands, PyDrone, PyDroneParams, PyDroneState, PyFeatures, PyMotion, PyScene, PyStickSettings, PySticks,
+        SmoothChart, SpherePlan, SphereWorld, Surface, SurfaceWorld, actual_rate, bar_at, bar_at_tiles, cell_inside,
+        cells_floor, clip_half_planes, euler_xyz, face_topology, flight_mode_params, floor_decide, floor_measure,
+        frames_due, giant_level, giant_pieces, lay_out_pieces, level_bars, level_children, level_from_point,
+        level_keep_near, level_lattice_given, level_lattice_near, level_place_roots, level_side_offsets,
+        mesh_lattice_near, patch_derivatives, patch_evaluate, patch_newton, patch_side_newton, patch_taylor_steps,
+        patch_values, quat_from_euler_xyz, ring_giant_level, sphere_defines, split_near, split_near_flat, split_shells,
+        step, sticks_to_commands, surface_below, surface_cells, surface_floor, view_shown,
     };
 
     use pyo3::prelude::*;
@@ -73,6 +75,8 @@ mod _native {
         m.add("LEVEL_SMOOTH", true)?;
         // giant_level takes float_within
         m.add("GIANT_FLOATS", true)?;
+        // The names of a sphere's shader's rows, as SpherePlan.rows() gives them
+        m.add("SPHERE_ROWS", eternal_return_engine::sphere_plan::SPHERE_ROWS)?;
         m.add("__version__", env!("CARGO_PKG_VERSION"))
     }
 }
