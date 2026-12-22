@@ -800,9 +800,6 @@ Left from the levels' depth pushes (the stencil orders them now), each a look to
   `sub_patches.rs:725-746` works out `room` and `tight` and drops them.
 
 Tests and comments:
-- `fog_match.gd` on `darb_torus_smooth_frames`: 28 pixels in 8 views show through the fog, the worst 206 off the
-  sky (4 of them at the map's own fog; 207 a view allowed, so it passes): whose they are (a frame's edge, or the
-  surface's depth pass's color where its lit pass lost the depth test) not looked at; `--out=` saves the pictures.
 - `sphere_modes.gd` failed once in four runs of 17 and 18 December: `sphere_ico` at 2^20, 1280x720, the full
   picture after the lower resolution passes 897,257 pixels off the one before them (by up to 237 of 255), 0 in
   every other case and run. A plan remade or a tile landing between the two pictures? (`sphere.rs:803`'s plan
