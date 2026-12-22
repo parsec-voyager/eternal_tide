@@ -336,6 +336,9 @@ pub struct ViewStats {
     /// weren't drawn, summed (0, always)
     pub check: bool,
     pub missed: u64,
+    /// The same check against each eye's own view as the host gave it (the first eye's, then the others'): the
+    /// pieces its view reached, and those of them not drawn (0, always), summed
+    pub eyes: [(u64, u64); 2],
 }
 
 impl Frames {
@@ -512,6 +515,34 @@ impl Frames {
             .collect();
         let list = list.filter(|_| eyes.len() == lenses.len()).unwrap_or_default();
         self.look(&list, slack);
+        if self.view.check && !list.is_empty() {
+            self.check_eyes(eyes, lenses);
+        }
+    }
+
+    /// A test's check after a look: what's drawn against each eye's own view, by the eye's place and projection as
+    /// the host gave them and none of the choosing's working (view.rs's eye_planes()), summed in view.eyes
+    fn check_eyes(&mut self, eyes: &Array<Transform3D>, lenses: &Array<Projection>) {
+        let axis = |v: Vector3| [v.x as f64, v.y as f64, v.z as f64];
+        for (i, (eye, lens)) in eyes.iter_shared().zip(lenses.iter_shared()).enumerate() {
+            let rows: [[f64; 4]; 4] = std::array::from_fn(|r| lens.cols.map(|c| [c.x, c.y, c.z, c.w][r] as f64));
+            let basis = [axis(eye.basis.col_a()), axis(eye.basis.col_b()), axis(eye.basis.col_c())];
+            let (mut held, mut missed) = (0, 0);
+            for slot in &self.slots {
+                if slot.level.is_none() || !slot.node.is_visible() {
+                    continue;
+                }
+                let placed = slot.node.get_global_transform();
+                let columns = [axis(placed.basis.col_a()), axis(placed.basis.col_b()), axis(placed.basis.col_c())];
+                if let Some(planes) = view::eye_planes(axis(eye.origin), basis, rows, columns, axis(placed.origin)) {
+                    let (h, m) = view::eye_missed(slot, &planes);
+                    held += h as u64;
+                    missed += m as u64;
+                }
+            }
+            let sums = &mut self.view.eyes[i.min(1)];
+            *sums = (sums.0 + held, sums.1 + missed);
+        }
     }
 
     /// A test's: every look checked a piece at a time from here on (view_stats()'s last number)
@@ -522,7 +553,8 @@ impl Frames {
     /// The looks' part of the stats, for a test or a log: [looks, their ms in all, the most, the last, chunks sent
     /// again, their floats, levels chosen again, times the view stopped coming, pieces written in the levels shown,
     /// pieces sent to be drawn, the last margin (degrees; NaN: everything drawn), the pieces in a view and not
-    /// drawn, summed (NaN: not checked, set_view_check())]
+    /// drawn, summed (NaN: not checked, set_view_check()), then the same check by each eye's own view (check_eyes()):
+    /// the pieces the first eye's view reached and those of them not drawn, and the other eyes' (NaN: not checked)]
     pub fn view_stats(&self) -> PackedFloat64Array {
         let v = &self.view;
         PackedFloat64Array::from(
@@ -539,6 +571,10 @@ impl Frames {
                 v.drawn as f64,
                 v.margin.to_degrees(),
                 if v.check { v.missed as f64 } else { f64::NAN },
+                if v.check { v.eyes[0].0 as f64 } else { f64::NAN },
+                if v.check { v.eyes[0].1 as f64 } else { f64::NAN },
+                if v.check { v.eyes[1].0 as f64 } else { f64::NAN },
+                if v.check { v.eyes[1].1 as f64 } else { f64::NAN },
             ][..],
         )
     }

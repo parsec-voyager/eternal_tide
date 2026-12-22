@@ -15,8 +15,17 @@ extends Node
 ## drone flown that long while the camera looks about (slow turns, a sudden one every second or so), every frame's
 ## choosing checked a piece at a time against the view (the map's set_frames_view_check()): the levels built, laid
 ## out and let go under it as a flight has them. FAIL if a piece in a view wasn't drawn.
+##
+## Each eye by itself: both ways also check what's drawn against each eye's own view, by its place and projection as
+## the host gave them to the frames (the headset's two, each lens off its middle) and none of the choosing's working,
+## and print the pieces each eye's view reached and those of them not drawn. FAIL if any wasn't. Off the headset,
+## --flight with --eyes=<apart, in the camera's near distances> gives the frames two such eyes in place of the camera.
+## In a headset the pictures are both eyes', side by side (eye_pictures.gd), and --size=<times> the eyes' pixels (a
+## stand-in headset's are few). The head has to hold still for the pictures to compare: a stand-in's does (Monado's
+## remote headset), a real one's tracking may not to the pixel, and then each eye's own check is the proof.
 
 const Args := preload("res://args.gd")
+const EyePictures := preload("res://tests/eye_pictures.gd")
 const SETTLE := 15.0
 
 var main
@@ -28,14 +37,18 @@ var turning := false
 var fov := 104.0
 var out := ""
 var flight := 0.0
+var eye_pictures: EyePictures
+var size := 1.0
 var wander := Basis.IDENTITY
 var random := RandomNumberGenerator.new()
 
 
 func _ready() -> void:
 	main = get_parent()
-	# (after the camera's own frame, which sets its lens; before main's last word to the frames: frames_look())
-	process_priority = 1000
+	# (after the camera's own frame, which sets its lens; before the headset's origin is put at the camera (xr.gd's
+	# place(), at 1000: at 1000 too this ran after it, and the headset's view never turned) and before main's last
+	# word to the frames: frames_look())
+	process_priority = 999
 	for argument in Args.user():
 		if argument.begins_with("--fov="):
 			fov = float(argument.trim_prefix("--fov="))
@@ -43,6 +56,10 @@ func _ready() -> void:
 			out = argument.trim_prefix("--out=")
 		elif argument.begins_with("--flight="):
 			flight = float(argument.trim_prefix("--flight="))
+		elif argument.begins_with("--size="):
+			size = float(argument.trim_prefix("--size="))
+		elif argument.begins_with("--eyes="):
+			main.frames_pair = float(argument.trim_prefix("--eyes="))
 	random.seed = 3
 	run.call_deferred()
 
@@ -116,8 +133,34 @@ func directions() -> Array[Basis]:
 	return list
 
 
+## The check of each eye by itself, from the map's stats (with set_frames_view_check()): its line, and its problems
+## added to `problems`
+func eyes(stats: PackedFloat64Array, problems: Array[String]) -> void:
+	if stats.size() < 16 or is_nan(stats[12]):
+		problems.append("each eye by itself wasn't checked")
+		return
+	print("FRAMES VIEW each eye by itself, over every frame: the first eye's view reached %d pieces, %d of them not drawn; the others' %d, %d not drawn" % [stats[12], stats[13], stats[14], stats[15]])
+	if stats[13] + stats[15] > 0.0:
+		problems.append("%d pieces in the first eye's own view and %d in the others' weren't drawn" % [stats[13], stats[15]])
+	if stats[12] <= 0.0:
+		problems.append("no eye's own view was checked")
+	if (main.xr != null or main.frames_pair > 0.0) and stats[14] <= 0.0:
+		problems.append("the second eye's own view was never checked")
+
+
+## The next frame's picture: the window's, or in a headset both eyes' side by side (eye_pictures.gd: the viewport's
+## texture has none of a headset's frames)
 func picture() -> Image:
 	await get_tree().process_frame
+	if main.xr != null:
+		if eye_pictures == null:
+			eye_pictures = EyePictures.new()
+			eye_pictures.on(get_viewport())
+		var both: Array[Image] = await eye_pictures.take()
+		var joined := Image.create(both[0].get_width() * both.size(), both[0].get_height(), false, both[0].get_format())
+		for eye in both.size():
+			joined.blit_rect(both[eye], Rect2i(Vector2i.ZERO, both[eye].get_size()), Vector2i(eye * both[0].get_width(), 0))
+		return joined
 	await RenderingServer.frame_post_draw
 	return get_viewport().get_texture().get_image()
 
@@ -144,6 +187,7 @@ func fly() -> void:
 	var problems: Array[String] = []
 	if stats[11] > 0.0:
 		problems.append("%d pieces in a view weren't drawn" % stats[11])
+	eyes(stats, problems)
 	if (frames == 0 or least >= 1.0) and not main.frames_whole:
 		problems.append("nothing was ever left out")
 	if stats[7] > 0:
@@ -166,11 +210,16 @@ func run() -> void:
 		print("FRAMES VIEW FAIL: a map without frames")
 		get_tree().quit()
 		return
+	if main.xr != null and size != 1.0:
+		XRServer.primary_interface.render_target_size_multiplier = size
+		for i in range(10):
+			await get_tree().process_frame
 	facing = camera.global_transform.basis.orthonormalized()
 	from = camera.global_transform.origin
 	turning = true
 	var list := views()
 	var cut: Array[Image] = []
+	main.map.set_frames_view_check(true)
 	var before: PackedFloat64Array = main.map.frames_view_stats()
 	var least := 1.0
 	var shares := 0.0
@@ -241,6 +290,10 @@ func run() -> void:
 				whole.save_png("%s/relaid%d_whole.png" % [out, i])
 	main.map.set_far_arches(bool(main.ui.app("far_arches")))
 	var problems: Array[String] = []
+	var checked: PackedFloat64Array = main.map.frames_view_stats()
+	if checked[11] > 0.0:
+		problems.append("%d pieces in a view weren't drawn" % checked[11])
+	eyes(checked, problems)
 	if relaid > 0:
 		problems.append("%d of %d new lay-outs differ" % [relaid, details.size()])
 	if differing > 0:

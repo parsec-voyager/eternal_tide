@@ -591,6 +591,69 @@ pub(super) fn missed(slot: &Slot, view: &Local) -> usize {
     missed
 }
 
+/// One eye's own view for a test's check of it (eye_missed()): its four sides as planes in a level's own units,
+/// each [a, b, c, d] with a x + b y + c z + d >= 0 inside and (a, b, c) unit. Made straight from what the host gave,
+/// by none of the choosing's working: the eye's place and axes as columns (any lengths), its projection's rows, and
+/// the level's node's columns and place. None if the eye's axes or the level's are flat.
+pub(super) fn eye_planes(
+    origin: [f64; 3],
+    basis: [[f64; 3]; 3],
+    lens: [[f64; 4]; 4],
+    placed: [[f64; 3]; 3],
+    at: [f64; 3],
+) -> Option<[[f64; 4]; 4]> {
+    let [a, b, c] = basis;
+    let cross =
+        |u: [f64; 3], v: [f64; 3]| [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    let volume = dot(a, cross(b, c));
+    if !(volume.is_finite() && volume != 0.0) {
+        return None;
+    }
+    // The rows of the axes' inverse: a point of the world, less the eye's place, into the eye's own
+    let rows = [cross(b, c), cross(c, a), cross(a, b)].map(|r| r.map(|x| x / volume));
+    let off: [f64; 3] = std::array::from_fn(|i| at[i] - origin[i]);
+    let moved = rows.map(|r| dot(r, off));
+    let turned: [[f64; 3]; 3] = std::array::from_fn(|r| std::array::from_fn(|c| dot(rows[r], placed[c])));
+    let mut planes = [[0.0; 4]; 4];
+    for (plane, (row, sign)) in planes.iter_mut().zip([(0, 1.0), (0, -1.0), (1, 1.0), (1, -1.0)]) {
+        // (in the eye's own: w + x >= 0, w - x >= 0, w + y >= 0, w - y >= 0)
+        let own: [f64; 4] = std::array::from_fn(|i| lens[3][i] + sign * lens[row][i]);
+        let normal: [f64; 3] = std::array::from_fn(|c| (0..3).map(|r| own[r] * turned[r][c]).sum());
+        let length = dot(normal, normal).sqrt();
+        if !(length.is_finite() && length > 0.0) {
+            return None;
+        }
+        let d = own[0] * moved[0] + own[1] * moved[1] + own[2] * moved[2] + own[3];
+        *plane = [normal[0] / length, normal[1] / length, normal[2] / length, d / length];
+    }
+    Some(planes)
+}
+
+/// A test's check of one eye by itself: the pieces of a level whose balls reach into that eye's view (no margin at
+/// all), and those of them its chunks don't draw: 0, always
+pub(super) fn eye_missed(slot: &Slot, planes: &[[f64; 4]; 4]) -> (usize, usize) {
+    let (mut held, mut missed) = (0, 0);
+    for b in 0..slot.chunks.len() {
+        if slot.counts[b] == 0 || !slot.seen.shown[b] {
+            continue;
+        }
+        for (i, ball) in slot.seen.balls[b].iter().enumerate() {
+            let inside = planes.iter().all(|p| {
+                p[0] * ball[0] as f64 + p[1] * ball[1] as f64 + p[2] * ball[2] as f64 + p[3] >= -(ball[3] as f64)
+            });
+            if !inside {
+                continue;
+            }
+            held += 1;
+            let drawn = !slot.seen.out[b]
+                && !slot.seen.waiting[b]
+                && slot.seen.kept[b].as_ref().is_none_or(|kept| kept.binary_search(&(i as u32)).is_ok());
+            missed += usize::from(!drawn);
+        }
+    }
+    (held, missed)
+}
+
 /// The pieces a level object's chunks draw now, and those written in them
 pub(super) fn count(slot: &Slot, looked: &mut Looked) {
     for b in 0..slot.chunks.len() {
@@ -612,6 +675,94 @@ mod tests {
 
     fn degrees(d: f64) -> f32 {
         d.to_radians() as f32
+    }
+
+    /// A lens off its middle as a projection's rows: the tangents of its left, right, lower and upper sides
+    fn rows(left: f64, right: f64, down: f64, up: f64) -> [[f64; 4]; 4] {
+        [
+            [2.0 / (right - left), 0.0, (right + left) / (right - left), 0.0],
+            [0.0, 2.0 / (up - down), (up + down) / (up - down), 0.0],
+            [0.0, 0.0, -1.0, -0.1],
+            [0.0, 0.0, -1.0, 0.0],
+        ]
+    }
+
+    const PLAIN: [[f64; 3]; 3] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+
+    #[test]
+    fn an_eyes_own_planes_are_its_lens_off_the_middle() {
+        // (wider to the right and down, the eye half a unit to the right; the level's node twice the size, moved)
+        let planes = eye_planes(
+            [0.5, 0.0, 0.0],
+            PLAIN,
+            rows(-0.5, 2.0, -1.5, 1.0),
+            PLAIN.map(|c| c.map(|x| 2.0 * x)),
+            [0.0, 0.0, 1.0],
+        )
+        .unwrap();
+        let inside = |p: [f64; 3], r: f64| planes.iter().all(|s| s[0] * p[0] + s[1] * p[1] + s[2] * p[2] + s[3] >= -r);
+        // (the node's own point p is the world's 2 p + (0, 0, 1): ten ahead of the eye is z = -5.5 there)
+        assert!(inside([0.25, 0.0, -5.5], 0.0));
+        assert!(inside([0.25 + 0.5 * 19.9, 0.0, -5.5], 0.0) && !inside([0.25 + 0.5 * 20.1, 0.0, -5.5], 0.0));
+        assert!(inside([0.25 - 0.5 * 4.9, 0.0, -5.5], 0.0) && !inside([0.25 - 0.5 * 5.1, 0.0, -5.5], 0.0));
+        assert!(inside([0.25, -0.5 * 14.9, -5.5], 0.0) && !inside([0.25, -0.5 * 15.1, -5.5], 0.0));
+        assert!(inside([0.25, 0.5 * 9.9, -5.5], 0.0) && !inside([0.25, 0.5 * 10.1, -5.5], 0.0));
+        assert!(inside([0.25 - 0.5 * 5.1, 0.0, -5.5], 0.1) && !inside([0.25, 0.0, 5.0], 1.0));
+    }
+
+    #[test]
+    fn what_either_eye_sees_the_one_view_of_both_holds() {
+        // Two eyes apart, each lens wider outward and down, the second turned a little: any ball an eye's own planes
+        // reach is held by the view made of both, with no margin but the eyes' distance from its point
+        let turn = 0.05f64;
+        let eyes = [
+            ([-0.4, 0.0, 0.0], PLAIN, rows(-1.4, 0.85, -1.35, 0.95)),
+            (
+                [0.4, 0.1, 0.0],
+                [[turn.cos(), 0.0, -turn.sin()], [0.0, 1.0, 0.0], [turn.sin(), 0.0, turn.cos()]],
+                rows(-0.85, 1.4, -1.35, 0.95),
+            ),
+        ];
+        let given: Vec<_> = eyes
+            .iter()
+            .map(|(at, axes, lens)| {
+                (*at, *axes, [(1.0 + lens[0][2].abs()) / lens[0][0].abs(), (1.0 + lens[1][2].abs()) / lens[1][1].abs()])
+            })
+            .collect();
+        let lens = lens(&given).unwrap();
+        let sides = Sides::new(
+            lens.eye.map(|x| x as f32),
+            &lens.axes.map(|a| a.map(|x| x as f32)),
+            lens.half.map(|h| h as f32),
+            0.0,
+            lens.apart as f32 + 1e-3,
+        );
+        let mut seed = 12345u64;
+        let mut random = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as f64 / (1u64 << 31) as f64
+        };
+        let (mut reached, mut outside) = (0, 0);
+        for _ in 0..200_000 {
+            let far = 0.5 + 40.0 * random() * random();
+            let ball = [
+                far * (2.0 * random() - 1.0),
+                far * (2.0 * random() - 1.0),
+                far * (2.0 * random() - 1.0),
+                0.3 * random(),
+            ];
+            let by_an_eye = eyes.iter().any(|(at, axes, rows)| {
+                let planes = eye_planes(*at, *axes, *rows, PLAIN, [0.0; 3]).unwrap();
+                planes.iter().all(|s| s[0] * ball[0] + s[1] * ball[1] + s[2] * ball[2] + s[3] >= -ball[3])
+            });
+            if by_an_eye {
+                reached += 1;
+                assert!(sides.holds(&ball.map(|x| x as f32)), "{ball:?}");
+            } else {
+                outside += usize::from(!sides.holds(&ball.map(|x| x as f32)));
+            }
+        }
+        assert!(reached > 10_000 && outside > 10_000, "{reached} {outside}");
     }
 
     #[test]

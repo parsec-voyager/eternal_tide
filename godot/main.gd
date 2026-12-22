@@ -42,6 +42,9 @@ const THUMBNAIL_SIZE := Vector2i(640, 360)
 var taking := false
 ## A test's --frames-whole: the frames' pieces outside the view drawn too (frames_look())
 var frames_whole := false
+## A test's (tests/frames_view.gd --eyes=): the frames given two eyes this far apart (the camera's near distances) with
+## lenses off their middles, as a headset gives them, in place of the camera's one. The picture is still the camera's.
+var frames_pair := 0.0
 ## The headset (xr.gd), when OpenXR started (the Quest)
 var xr: Node
 ## A new map held till its first picture is whole (a map with first_surface_in(), the surface maps): hidden over black,
@@ -217,7 +220,14 @@ func frames_look() -> void:
 			slack = xr.eyes(eyes, lenses)
 		else:
 			var eye := get_viewport().get_camera_3d()
-			if eye != null:
+			if eye != null and frames_pair > 0.0:
+				# (a headset's lenses: wider outward than inward, and down than up)
+				for side in [-1.0, 1.0]:
+					var inward: float = eye.near * tan(deg_to_rad(40.0))
+					var outward: float = eye.near * tan(deg_to_rad(54.0))
+					eyes.append(eye.global_transform * Transform3D(Basis.IDENTITY, Vector3(0.5 * side * frames_pair * eye.near, 0.0, 0.0)))
+					lenses.append(Projection.create_frustum(-outward if side < 0.0 else -inward, inward if side < 0.0 else outward, -eye.near * tan(deg_to_rad(53.0)), eye.near * tan(deg_to_rad(44.0)), eye.near, eye.far))
+			elif eye != null:
 				eyes.append(eye.global_transform)
 				lenses.append(eye.get_camera_projection())
 	map.frames_look(eyes, lenses, slack)

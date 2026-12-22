@@ -1137,8 +1137,8 @@ impl ErSphere {
         }
     }
 
-    /// A test's: every look checked a piece at a time (frames_view_stats()'s last number: the pieces in a view and not
-    /// drawn, 0 always)
+    /// A test's: every look checked a piece at a time (frames_view_stats()'s last numbers: the pieces in a view and
+    /// not drawn, 0 always, then the same for each eye's own view)
     #[func]
     fn set_frames_view_check(&mut self, on: bool) {
         if let Some(frames) = self.frames.as_mut().map(|f| &mut f.frames) {
