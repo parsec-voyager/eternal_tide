@@ -4,7 +4,7 @@ One list for the add-on (`eternal_tide_blender`) and the engine and Godot host (
 the top is worked on first. Nothing is parked, only lower down. The order follows what would be noticed most when
 flying, and changes as interests do. Kept current as items move.
 
-Last updated: 2026-12-21.
+Last updated: 2026-12-22.
 
 Every bug says where it came from, in its item's `Origin:` line: a regression from a commit (bisected), found by a
 test or flight (there before anything saw it), or unknown, to bisect before it's worked (the user's rule, 20 December).
@@ -705,48 +705,24 @@ December), so each finding is found again in the code before it's checked.
 The third round, 21 December (Astra, read-only, at 2fca796: what the rounds before hadn't reached, the engine's
 `fractal.rs`, the tests no list runs, the Python tools; the changes since 52a26f8 still wait for the next review).
 "Seen" is found again in the code or reproduced on 21 December; the rest is the reviewer's, to check before fixing.
-- Seen: `xr_bind.gd` and `piece_sizes.gd` measure the wrong pieces. `xr_bind` reads 12 floats a piece (16 since c6b5832,
-  8 December) and takes every MultiMesh for frames (the supertile floors are too); both count a chunk's spare slots
-  as pieces (room for twice as many); `piece_sizes` takes a chunk's first piece's size for all and the fog in map
-  units. Their figures of 4 December were taken before the pieces had 16 floats. To mend before either is used again.
-- Seen: the fractal's closest point (`fractal.rs`, `search()`) opens cells finer than the levels drawn (the pool, the
-  clip start): 28 of 144 recorded searches on the Gem Galaxy and 25 of 144 on the Sierpinski are closer than anything
-  drawn can be. Whether a flight ever gets there isn't known (the recorder goes very close on purpose): a fast
-  approach flown first. Not simply capped: auto scale would then change with the pool.
-- Seen: a fractal map's settings aren't checked as it loads: a cell of 0, a fractional factor or digit (cut to a whole
-  one), a table of factor cubed made before the digits are looked at. No map we have does it.
-- Seen: `gpu_segments.py` takes "OpenXR GPU memory" lines for segments and loses one over midnight; `dive_cost.gd` says
-  PASS with no frame measured; `xr_clip.gd` divides drawn planes by the drone's size again; `xr_depth.gd` counts a blank
-  picture as told apart; `png_diff.py` leaves out the rows and columns past the last whole block; the sphere plans'
-  recorders take any error, their own asserts too, for "no plan" (none in the files recorded).
-- `xr_panel.gd` waits for a scale with no end; `shots.gd` filters the floor before the last nodes are made and, as
-  `earth_view.gd`, names pictures by the whole second.
-- `record_engine_split_near`, `_clip`, `_patch` and `record_reference_rates` need Python the add-on has since dropped
-  (bc7de3e; e513021 has it): to say so in each, by commit.
+- Looked into and left (22 December): the fractal's closest point (`fractal.rs`, `search()`) opens cells finer than the
+  levels drawn, but no flight gets there with the clip start at its 0.1 drone m. On the Gem Galaxy and the Sierpinski,
+  3,000 frames (`fast_approach` from far and near at 100 and 1,000 N, a 50 s flight among the shapes, `fractal_flight`):
+  an undrawn shape was the closest in 69, each nearer than the clip start, where nothing is drawn at all. The pool has
+  one level to spare on the Gem Galaxy and two on the Sierpinski with a shape as near as the clip start; a clip start
+  pulled in under a third of 0.1 m would use them up.
+- The mended headset tests, to run in the headset at the next unlock: `tools/regress.sh <out> quest xr_clip xr_panel
+  xr_stereo xr_earth` (`xr_clip` and `xr_panel` are new to the list; `xr_stereo`'s verdict is `stereo_pairs.py`'s now,
+  its limits set between the 3 and 20 px of 3 December).
 
 The second round, 18 December (one reviewer, read-only: the regress list's tests in full, the runners, `TODO.md`,
 `README.md`, `spec/maps-and-hosts.md`), each to check before fixing.
-Tests that can't fail at what they test:
-- `xr_earth --near` (the quest list) has no failure but "not the Earth" (on the made-up tiles since 19 December:
-  no request to Google at a quest regress; the start view's sky against the globe is `xr_sky`'s, read off its
-  pictures: the list's `@after=`, the way for the others here); `xr_stereo` only reaches DONE (its picture is for `tools/stereo_pairs.gd`, which no runner
-  calls), and its `level_shader()` now takes the depth-only shader.
-- `xr_hud_stub` expects 0 redraws "at once" (a frame over 0.1 s
-  fails it);
-  `sphere_modes`, `sphere_tiles_check`, `sphere_frames_flight` near their time limits.
-- The headset battery's loops line counts every frame the picture changed more than usual, the view's own motion
-  among them (the strapwork torus 4 one day and 14 the next, 19 December, none of them a pop: the Mac's line takes
-  the motion out, "0 pops"), and `battery_compare.py` flags neither: the headset's line to count pops as the Mac's.
-The tests no list runs, the reviewer's sorting: as verdict tests, to make: `xr_clip`, `xr_panel`; by hand, kept:
+The tests no list runs, the reviewer's sorting: by hand, kept:
 `dive_cost`, `earth_view` (billed), `hud_pictures` (the screen's HUD alone, to the byte: before and after a change of
 its drawing), `inside_view` (the user's standard test), `mandelbrot_dive`, `mandelbrot_modes`,
 `piece_sizes`, `spectator_cost`, `replay_fly`, `shots`, `xr_axes`, `xr_bind`, `xr_depth`, `xr_floor`,
 `xr_input_mode`, `xr_specks` (the headset's left Y runs it), `xr_turn` (a frame's stretches at a held depth),
 `xr_whole`.
-
-Bugs, the core's flight features (the review of 19 December; its other findings mended that day, with tests):
-- A map exported with the camera's sensor fit VERTICAL gets its field of view from the sensor's width
-  (`scene.rs`, `field_of_view()`; the exporter writes only `sensor_width`). All 37 maps are AUTO.
 
 Bugs, the scripts:
 - Fixed 18 December, to check in the headset at the next unlock (Mac: `bindings_check.gd`, the regress tests): Head
@@ -811,6 +787,14 @@ Tests and comments:
 - A scene map's mesh its map file doesn't name keeps its glTF material, unfogged (`scene.rs:497`). No map has
   one: the four scene maps' models and files name the same meshes, as the exporter writes them (18 December).
   Left as it is.
+
+### [ ] The shaders' guards of 1e-30 guard nothing
+
+Last checked: 22 December. Godot compiles a shader's `1e-30` to 0 (docs/pitfalls.md), so every `max(x, 1.0e-30)` in
+the sphere, gasket, carpet and planet shaders and in `earth_sky.gdshader` is `max(x, 0.0)`: a division by it can still
+be by 0. The fog's was seen (a fractal's pieces black) and is mended; no fault of the others' has been. To do: for each,
+whether its x can be 0 in a flight, and where it can, a guard that holds (a test of x, as `er_material_fog()`'s).
+Origin: found mending the fog's, 22 December; there since each shader was written.
 
 ### [ ] The Earth's scaling beyond the nearest surface
 
@@ -1045,9 +1029,7 @@ features hold any finite limits, and now fit them with nothing selected too, as 
 flies by it since core 0.23.0 (add-on fb68596: its held_limits() keeps its own clamps, the loop by 1 retired).
 A review's four
 findings fixed (add-on 6765045..23470b5: the tilt at rest, the HUD's readouts in the add-on's meters, the scale
-held where a map's host can't loop, Reset Scale and Reset Locations mid-flight). Left: those two fallbacks, a world
-moved off its first coordinates before a flight (the core's drone drifts toward the target, the add-on's flies
-straight: the same on main before the fixes, tools/probes/reset_mid_flight.py shows it), the maps' loops in the frame-change handler in a windowed Blender, and the
+held where a map's host can't loop, Reset Scale and Reset Locations mid-flight). Left: those two fallbacks, the maps' loops in the frame-change handler in a windowed Blender, and the
 user's flight with the sticks (the Earth's tiles and a Mandelbrot floor among them).
 
 #### [ ] d. flight.py's own pose math deleted
@@ -1097,14 +1079,6 @@ waited on the name, decided 11 December ("Eternal Tide Drone Sim by Parsec Voyag
 ## 8. Later ideas
 
 ### [ ] Faces of five or more sides taken as they are (today a build script cuts them into triangles)
-
-### [ ] The floor's levels with no surface under them have no depth
-
-The levels write no depth since 17 December (the stencil orders them); the map's own surface's depth pass is all
-that hides a hill's far side or a body's back. Where neither surface is drawn (`plain.rs`: a smooth map's first 0.4 to
-1 s, before the first whole build; a dive faster than its builds, scaled past a float's range), the far bars are
-drawn among the near ones by level, not by distance. Not seen in a flight or a test yet (the review of 17 December
-read it from the code): look at a smooth map's first second, and if it shows, hold the levels till a surface is.
 
 ### [ ] Cosmetics, if seen
 
