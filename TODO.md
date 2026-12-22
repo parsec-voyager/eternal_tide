@@ -4,7 +4,7 @@ One list for the add-on (`eternal_tide_blender`) and the engine and Godot host (
 the top is worked on first. Nothing is parked, only lower down. The order follows what would be noticed most when
 flying, and changes as interests do. Kept current as items move.
 
-Last updated: 2026-12-21.
+Last updated: 2026-12-22.
 
 Every bug says where it came from, in its item's `Origin:` line: a regression from a commit (bisected), found by a
 test or flight (there before anything saw it), or unknown, to bisect before it's worked (the user's rule, 20 December).
@@ -967,9 +967,10 @@ fractals deleted from the engine, both hosts and the map export.
 What it keeps from the digit fractals: endless both ways (a dive goes down into a copy; a climb makes up the bigger
 piece the current one is a copy of, by a seed, as the made-up digits do now), pieces opening up by their distance in
 their own size, the closest point on what's drawn (auto scale's mesh mode), stop at surface, loops anywhere. What's
-new: loops that turn as well as scale (a copy can lean), so the drone's place is a path of copies plus a place in
-the last copy's own frame (float64 there; exact where the copies allow it, as the lattice is now, or not: decided
-when it starts); pieces with a thickness to measure to (a branch a tube, not a line).
+new: copies that lean, so the drone's place is a path of copies plus a place by the last one, in float64 (enough for
+the drone at any angle, simulated 22 December; the pieces around it are worked out from the copy they share, with as
+many digits as the depth takes). A loop changes the size and the origin only, never a direction. Pieces have a
+thickness to measure to (a branch a tube, not a line).
 
 The general form: a map has kinds of piece, each with its own copies of the other kinds (a graph-directed iterated
 function system): a forest whose copies are trees, a trunk whose copies are branches, trees picked from several by a
@@ -984,12 +985,23 @@ is, its turn, its scale), each kind's look a mesh. Two things in that file the e
 Vector points a child up its branch but drops the parent's twist, so only the trunk's own chain is an exact copy;
 and every copy takes the same 0.4, a short branch carrying as big a tree as a long one.
 
-First maps: that tree (its empties `branch` to `branch.008`, 0.4); a forest of varied trees to fly into, any tree
-endless, the fog scaling with the drone as it does now; the Sierpinski and the gem galaxy. Open for the tree maps
-(the user's call): branches only at the tips (endless detail at the canopy's edges, trunks plain tubes at every
-zoom) or along each branch too, so a dive anywhere finds finer branches. The user's leaning (21 December): at the
-tips, as trees grow, and the rest of the tree, its bark, tiled as the surface maps are, so a dive into a branch
-finds the surface's endless pattern once the branch is a flat surface in the view.
+First maps: a plain three-way fork; that tree (its empties `branch` to `branch.008`); a forest of varied trees to fly
+into, any tree endless, the fog scaling with the drone as it does now; the Sierpinski and the gem galaxy.
+
+Decided (the user, 22 December):
+- Branches only at the tips, as trees grow: trunks plain tubes at every zoom, endless detail at the canopy's edges.
+  The rest of the tree, its bark, tiled as the surface maps are (21 December), last and with a plan of its own.
+- Each branch shrinks by its own length, 0.4 down to 0.2, not all by the file's 0.4: in a simulation of made-up trees
+  (22 December, not the file, not the headset) a typical view has 3.8 million triangles with all nine at 0.4, and
+  200,000 with 0.4 down to 0.2. The headset's own flights want under 800,000.
+- A single tree climbs without end, each tree a twig of a bigger one; a forest has an edge.
+- The climb is the same every time, by a seed saved in the map.
+- The Sierpinski and the gem galaxy open up exactly as now while they move over.
+
+The order, each step flown before the next: the numbers and the closest point, tested with no picture; the fork; the
+endless climb; the export from Blender; the nine-branch tree, measured in the headset; a small forest; the two old
+maps beside their old versions; Blender's drawing, and the digit fractals deleted; bark. It starts once section 1's
+bugs are done (the user, 22 December: the bugs first).
 
 ## 6. Blender on the Rust engine
 
