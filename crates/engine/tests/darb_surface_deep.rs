@@ -400,3 +400,42 @@ fn the_point_below_from_a_start_far_from_it() {
     // (the first call of each pays the chart's first asking of its face; 27 walks took 0.1 s, warm, where these take 2 ms)
     assert!(took < 5.0, "{took} s for {asked} calls");
 }
+
+/// A dive's surface builds, each started from the cells the one before reached (World::face_about_from()): the same
+/// polygons and normals in the same order as the walk from the face's top, at every depth, with a small share of the
+/// cells looked at (22 December 2026: 400 loops down in the headset the walk from the top was 0.7 to 0.9 s a build).
+/// The camera 3 units over the middle of face 0 in each world: twice as near the surface as in the world a level up,
+/// its cube inside that one's. Two levels in the chart's float points first, which leave nothing to start from.
+#[test]
+fn a_dives_surface_built_from_the_last_builds_cells_is_the_walk_from_the_top() {
+    let map = darb();
+    let chart = map.chart();
+    let normal = map.asked(|| chart.normal(0, 0.5, 0.5)).unwrap();
+    let length = (normal[0] * normal[0] + normal[1] * normal[1] + normal[2] * normal[2]).sqrt();
+    let camera = [3.0 * normal[0] / length, 3.0 * normal[1] / length, 3.0 * normal[2] / length];
+    let mut last = None;
+    let mut started = 0;
+    for levels in [20usize, 24, 28, 29, 30, 31, 33, 36, 40, 41, 42, 48, 60, 61, 90] {
+        let n = IBig::from(488) * IBig::from(2).pow(levels);
+        let half = &n / IBig::from(2);
+        let world = World::new(n, map.rho, 0, half.clone(), half);
+        // (a cube off the middle, and smaller at the last depth: inside the last one's all the same)
+        let (base, reach) =
+            if levels == 90 { ([camera[0] + 5.0, camera[1], camera[2] - 4.0], 15.0) } else { (camera, 40.0) };
+        let whole = map.asked(|| world.face_about_shaded(&chart, 0, map.mesh.sides(0), base, reach, 2)).unwrap();
+        let (cells, normals, reached) =
+            map.asked(|| world.face_about_from(&chart, 0, map.mesh.sides(0), base, reach, 2, last.as_ref())).unwrap();
+        assert!(!whole.0.is_empty(), "depth {levels}: no surface");
+        assert_eq!(cells, whole.0, "depth {levels}: the cells from the last build's");
+        assert_eq!(normals, whole.1, "depth {levels}: their normals");
+        if levels <= 24 {
+            assert!(reached.is_none(), "depth {levels}: float points' cells kept");
+        } else {
+            let reached = reached.as_ref().expect("an exact walk's cells");
+            assert!((1..200).contains(&reached.len()), "depth {levels}: {} cells kept", reached.len());
+            started += usize::from(last.is_some());
+        }
+        last = reached;
+    }
+    assert_eq!(started, 12, "builds started from the last one's cells");
+}
