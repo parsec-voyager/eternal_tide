@@ -18,8 +18,9 @@ Fly it on a computer, or standalone in a Meta Quest 3, with an RC radio, a gamep
 second screen can follow the headset's flight live, from the drone's own camera or chasing behind it, because Eternal
 Tide is meant to be played for a crowd: live visuals for electronic music, with a drone as the instrument.
 
-It's a work in progress, and there's no ready-made download yet. So far it's been flown on an Apple silicon Mac and a
-Quest 3. To try it, [build the game](#the-godot-game) and make its worlds in Blender with the
+It's a work in progress, flown so far on an Apple silicon Mac and a Quest 3. The game itself isn't available to download
+yet: the files under Releases are only its engine, packaged for the Blender add-on. To try it now,
+[build the game](#the-godot-game) and make its worlds in Blender with the
 [Eternal Tide add-on](https://github.com/parsec-voyager/eternal_tide_blender). The Earth also needs a Google Maps API
 key of your own.
 
