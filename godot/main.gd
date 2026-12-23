@@ -500,8 +500,9 @@ func show_lines() -> void:
 ## Whether the panel's Cavity or Outlines is drawn: on the screen's renderer only (the headset's has no picture of the
 ## normals), and not over the Earth, whose tiles have no edges to draw (the add-on's Earth has neither in Blender)
 func lines_on(id: String) -> bool:
+	# (headless Godot says it's the screen's renderer too, with no device to draw on)
 	return xr == null and RenderingServer.get_current_rendering_method() == "forward_plus" \
-		and not map_path.ends_with(".earth.json") and bool(ui.app(id))
+		and RenderingServer.get_rendering_device() != null and not map_path.ends_with(".earth.json") and bool(ui.app(id))
 
 
 ## A new map held (hidden over black, not flown: LOAD_HOLD_MOST), or let go
