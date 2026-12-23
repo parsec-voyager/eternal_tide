@@ -40,6 +40,27 @@ fn clip_placed(polygon: &[(V3, [f64; 2])], axis: usize, sign: f64, reach: f64) -
     out
 }
 
+/// The first cells down a walk of a face that are no more than this share of the reach across are what the next walk
+/// may start from ([`Reached`]): CELL_SHARE or more, so every cell over them is split again in a cube inside this one,
+/// and some levels over the cells drawn, so a few dozen cells cover the cube
+const REACHED_SHARE: f64 = 4.0;
+
+/// The cells a walk of a face reached about its cube (World::face_about_from()), for the next walk to start from:
+/// each its corners' places on the face's lattice and its level's cells across, whole numbers that mean the same in
+/// every world. Every cell of the face that reaches the cube is one of them or inside one.
+pub struct Reached(Vec<(Vec<(IBig, IBig)>, IBig)>);
+
+impl Reached {
+    /// How many cells
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+}
+
 impl World {
     /// Face f (of so many sides) within the cube reach map units each way about base (map units from the anchor's
     /// point), in map units from base: flat polygons, each clipped to the cube, that together are the face there (empty
@@ -65,7 +86,7 @@ impl World {
         reach: f64,
         k: u32,
     ) -> Result<Vec<Vec<V3>>, Stop> {
-        Ok(self.cells_about(chart, f, sides, base, reach, k, false)?.0)
+        Ok(self.cells_about(chart, f, sides, base, reach, k, false, None)?.0)
     }
 
     /// [`World::face_about`]'s cells and, for each corner, the surface's own normal there (the chart's, at its place on
@@ -80,10 +101,35 @@ impl World {
         reach: f64,
         k: u32,
     ) -> Result<(Vec<Vec<V3>>, Vec<Vec<V3>>), Stop> {
-        self.cells_about(chart, f, sides, base, reach, k, true)
+        let (cells, normals, _) = self.cells_about(chart, f, sides, base, reach, k, true, None)?;
+        Ok((cells, normals))
     }
 
-    #[allow(clippy::too_many_arguments)]
+    /// [`World::face_about_shaded`] started from the cells an earlier walk of the face reached (from, of any world:
+    /// its cube must hold this one's, which is the host's to see, the worlds' places being its own), and the cells
+    /// this one reached for the next. The same polygons in the same order as the walk from the face's top, without
+    /// its way down: that walk looks at some 95 cells for every loop of depth, each corner an exact point of as many
+    /// digits, and builds no more than a few hundred polygons from them (the smooth Darb torus 400 loops down, 22
+    /// December 2026: 38,000 cells and 0.7 to 0.9 s a build of 500 polygons, the drone held at the last build's
+    /// surface meanwhile; from the last build's cells 2,000 and 0.05 to 0.1 s). A cell left out of the earlier walk was
+    /// past its cube, so it's past this one; a cell over the ones kept was more than REACHED_SHARE of that reach
+    /// across, so it would be split here too. None reached: a walk through a smooth chart's float points (FLOAT_BITS),
+    /// which is cheap, splits by other rules and starts from the top whatever it's given.
+    #[allow(clippy::too_many_arguments, clippy::type_complexity)]
+    pub fn face_about_from(
+        &self,
+        chart: &Chart,
+        f: usize,
+        sides: usize,
+        base: V3,
+        reach: f64,
+        k: u32,
+        from: Option<&Reached>,
+    ) -> Result<(Vec<Vec<V3>>, Vec<Vec<V3>>, Option<Reached>), Stop> {
+        self.cells_about(chart, f, sides, base, reach, k, true, from)
+    }
+
+    #[allow(clippy::too_many_arguments, clippy::type_complexity)]
     fn cells_about(
         &self,
         chart: &Chart,
@@ -93,7 +139,8 @@ impl World {
         reach: f64,
         k: u32,
         shaded: bool,
-    ) -> Result<(Vec<Vec<V3>>, Vec<Vec<V3>>), Stop> {
+        from: Option<&Reached>,
+    ) -> Result<(Vec<Vec<V3>>, Vec<Vec<V3>>, Option<Reached>), Stop> {
         type Corner = (IBig, IBig);
         let start: Vec<Corner> = if sides == 3 {
             vec![(IBig::ZERO, IBig::ZERO), (IBig::ONE, IBig::ZERO), (IBig::ZERO, IBig::ONE)]
@@ -160,11 +207,17 @@ impl World {
         // Units 2^low times the world's hold any of its cells in a float
         let low = self.n.bit_len().saturating_sub(smooth::WALK_BITS);
         let share = ldexp(1.0, -(low as i64));
-        let mut cells: Vec<(Vec<Corner>, IBig)> = vec![(start, IBig::ONE)];
+        // The cells to look at, the last first, each with whether it's inside a cell already kept for the next walk:
+        // from the face's top, or from the cells an earlier walk reached (the last of them first, as it met them)
+        let mut cells: Vec<(Vec<Corner>, IBig, bool)> = match from.filter(|_| floats.is_none()) {
+            Some(from) => from.0.iter().rev().map(|(cell, m)| (cell.clone(), m.clone(), false)).collect(),
+            None => vec![(start, IBig::ONE, false)],
+        };
+        let mut reached = floats.is_none().then(Vec::new);
         let (mut out, mut looked) = (Vec::new(), 0);
         // (each polygon's corners' places on the face, u and v, when shaded)
         let mut places: Vec<Vec<[f64; 2]>> = Vec::new();
-        while let Some((cell, m)) = cells.pop() {
+        while let Some((cell, m, mut kept_over)) = cells.pop() {
             looked += 1;
             let corners = place(&cell.iter().map(|(i, j)| (i, j)).collect::<Vec<_>>(), &m)?;
             let mut across = size(&corners);
@@ -194,6 +247,11 @@ impl World {
             }
             if endless {
                 across = f64::INFINITY;
+            }
+            // (the first cell down its line that small, kept for the next walk; one never split, below, as it is)
+            if !kept_over && across <= REACHED_SHARE * reach {
+                reached.iter_mut().for_each(|all| all.push((cell.clone(), m.clone())));
+                kept_over = true;
             }
             // Its cells on the next lattice, k times finer: corner + a e1 + b e2 from the corner k times over
             let at = |c: &Corner| (&c.0 * &kb, &c.1 * &kb);
@@ -283,17 +341,20 @@ impl World {
                         let p = |da: i64, db: i64| step(&origin, a + da, b + db, &e1, &e2);
                         if sides == 3 {
                             if a + b < k {
-                                cells.push((vec![p(0, 0), p(1, 0), p(0, 1)], finer.clone()));
+                                cells.push((vec![p(0, 0), p(1, 0), p(0, 1)], finer.clone(), kept_over));
                             }
                             if a + b + 2 <= k {
-                                cells.push((vec![p(1, 0), p(1, 1), p(0, 1)], finer.clone()));
+                                cells.push((vec![p(1, 0), p(1, 1), p(0, 1)], finer.clone(), kept_over));
                             }
                         } else {
-                            cells.push((vec![p(0, 0), p(1, 0), p(1, 1), p(0, 1)], finer.clone()));
+                            cells.push((vec![p(0, 0), p(1, 0), p(1, 1), p(0, 1)], finer.clone(), kept_over));
                         }
                     }
                 }
                 continue;
+            }
+            if !kept_over {
+                reached.iter_mut().for_each(|all| all.push((cell.clone(), m.clone())));
             }
             if shaded {
                 // (each corner with its place on the face, cut at the cube's sides as its point is)
@@ -320,14 +381,48 @@ impl World {
                 out.push(polygon);
             }
         }
+        let reached = reached.map(Reached);
         if !shaded {
-            return Ok((out, Vec::new()));
+            return Ok((out, Vec::new(), reached));
         }
         // The normals asked of the chart at once, and laid out as the polygons are
         let (us, vs): (Vec<f64>, Vec<f64>) = places.iter().flatten().map(|[u, v]| (*u, *v)).unzip();
         let found = chart.normals(&vec![f as i64; us.len()], &us, &vs)?;
         let mut at = found.into_iter();
         let normals = places.iter().map(|polygon| polygon.iter().filter_map(|_| at.next()).collect()).collect();
-        Ok((out, normals))
+        Ok((out, normals, reached))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_surface_from_the_last_builds_cells_is_the_walk_from_the_top() {
+        // A flat square and a bent one beside it, in worlds each a level deeper about the same anchor, the camera half
+        // as high and the cube half as wide in the map each time (so inside the last): each build from the last one's
+        // cells gives the polygons of the walk from the top, and a build with nothing in its cube leaves nothing
+        let positions =
+            [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [2.0, 0.0, 0.3], [0.0, 1.0, 0.0], [1.0, 1.0, 0.0], [2.0, 1.0, 0.3]];
+        let faces = vec![vec![0, 1, 4, 3], vec![1, 2, 5, 4]];
+        let flat = crate::chart::Bilinear::new(&positions, &faces).unwrap();
+        let chart = Chart::Flat(&flat);
+        for f in 0..2 {
+            let mut last: Option<Reached> = None;
+            for levels in 4..40usize {
+                let n = IBig::from(2).pow(levels);
+                let world = World::new(n.clone(), 1.0, 0, &n / IBig::from(2), &n / IBig::from(2));
+                let (base, reach) = ([0.3, -0.2, 1.0], 12.0);
+                let whole = world.face_about_shaded(&chart, f, 4, base, reach, 2).unwrap();
+                let (cells, normals, reached) =
+                    world.face_about_from(&chart, f, 4, base, reach, 2, last.as_ref()).unwrap();
+                assert_eq!((&cells, &normals), (&whole.0, &whole.1), "face {f}, {levels} levels down");
+                let reached = reached.expect("a flat chart's cells");
+                assert!(!reached.is_empty() || cells.is_empty(), "face {f}, {levels} levels down");
+                assert!(reached.len() < 100, "{} cells kept", reached.len());
+                last = Some(reached);
+            }
+        }
     }
 }

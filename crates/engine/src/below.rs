@@ -24,6 +24,7 @@ mod places;
 mod surface_about;
 pub use places::Places;
 use places::loops_between;
+pub use surface_about::Reached;
 
 /// The walk crosses at most this many faces (the add-on's surface.WALK_HOPS)
 pub const WALK_HOPS: usize = 12;
