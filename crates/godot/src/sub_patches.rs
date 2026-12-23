@@ -75,6 +75,10 @@ const AHEAD_HOLDS: i64 = 4;
 const AHEAD_SLACK: f64 = 1.1;
 /// How many levels passed the widest a level was asked for is remembered over (e times less after so many)
 const ASKS_KEPT: f64 = 20.0;
+/// Once a level is known to stray too far from its rung's faces to be drawn from them, the rest of those faces are
+/// fitted for no longer than this a tick (seconds), the nearest first, and the others owed (`fits_owed`), as many again
+/// each tick after: the rung's near cuts take their places by the faces' models, and fit one still owed first
+const FIT_BUDGET: f64 = 0.5e-3;
 /// A level drawn with no build is left unbuilt only while its faces stray from their models by under this share of
 /// what's allowed: nearer that, it's built as well (its build not drawn while it's drawn so), and there when it can't
 /// be (the patches' PATCH_ROOM). Its build let go the moment it was drawn, a level ruled too bent went from drawn to
@@ -421,6 +425,9 @@ pub struct SubPatches {
     pub ahead_off: bool,
     /// The fitted models of the faces of rungs let go or cut again, for the next rungs' same faces (FaceModels)
     face_models: sub_ground::FaceModels,
+    /// By level, its rung's faces still owed a fit, or a wider one (FIT_BUDGET), whether or not they're in the rung kept
+    /// now, and how far out they were last to be fitted (level units)
+    fits_owed: BTreeMap<i64, (BTreeSet<i64>, f64)>,
     /// Each level's children of its last parent rung, placed (PlacedChildren), and of the rungs before it most of whose
     /// rings weren't carried from the rung above, HELD_SETS in all, newest first, by level
     placed_children: BTreeMap<i64, VecDeque<PlacedChildren>>,
@@ -1015,10 +1022,14 @@ impl SubPatches {
             let Some(kept_rung) = self.rungs.get(&r) else { return 1.0 };
             let Some((_, scale)) = placed_in(today, &kept_rung.world, kept_rung.levels) else { return 1.0 };
             let own = unit(r);
+            let owed = self.fits_owed.get(&r);
             kept_rung
                 .rung
                 .faces
                 .iter()
+                // (one still owed its first fit has its root's frame, which may be far from here: up to STRETCH_MOST
+                // times too wide a box)
+                .filter(|face| face.fit.is_some() || owed.is_none_or(|(faces, _)| !faces.contains(&face.face)))
                 .map(|face| own / (scale * narrowest(&face.frame)))
                 .filter(|x| x.is_finite())
                 .fold(1.0, f64::max)
@@ -1071,17 +1082,46 @@ impl SubPatches {
         let exact_at = |level: &Kept, face: i64| -> Option<[f64; 2]> {
             below_at.borrow_mut().at(rule, face, level.roots.get(&face)?, level.d)
         };
-        let stray_of = |kept_rung: &mut KeptRung, there: V3, reach: f64, scale: f64| -> Result<f64, Stop> {
+        // (past `most_allowed` the level isn't drawn from its faces, whatever the rest stray: those are fitted within
+        // FIT_BUDGET. Near n 13 of the smooth Darb torus level 1 came to stray thousands of times what it may, and up to
+        // 300 of rung 0's faces were fitted in the one tick: 17 to 45 ms in the cloud, 23 December 2026)
+        let fitting = std::cell::Cell::new(0.0f64);
+        let stray_of = |kept_rung: &mut KeptRung,
+                        owed: &mut (BTreeSet<i64>, f64),
+                        there: V3,
+                        reach: f64,
+                        scale: f64,
+                        most_allowed: f64|
+         -> Result<f64, Stop> {
             let Rung { level, faces } = &mut kept_rung.rung;
-            let mut most = 0.0f64;
-            for face in faces.iter_mut().filter(|face| !face.exact) {
+            let mut asked: Vec<(f64, usize, [f64; 2])> = Vec::new();
+            for (k, face) in faces.iter().enumerate().filter(|(_, face)| !face.exact) {
                 let at = exact_at(level, face.face).unwrap_or_else(|| sub_ground::from_root(face, there));
                 let on = face.on_face(at);
-                if (at[0] - on[0]).hypot(at[1] - on[1]) > reach {
+                let off = (at[0] - on[0]).hypot(at[1] - on[1]);
+                if off <= reach {
+                    // (the face the drone is over before any other)
+                    asked.push((if face.face == over { -1.0 } else { off }, k, at));
+                }
+            }
+            asked.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+            owed.1 = reach;
+            let mut most = 0.0f64;
+            for (_, k, at) in asked {
+                let face = &mut faces[k];
+                let known = most > most_allowed;
+                // (one whose tiles aren't cut to it is never fitted, only asked for its root's bend)
+                if known && face.sides.is_some() && fitting.get() > FIT_BUDGET {
+                    owed.0.insert(face.face);
                     continue;
                 }
+                let began = std::time::Instant::now();
                 let point = (face.face == over).then_some(there);
                 most = most.max(scale * sub_ground::fitted(of, level, face, at, reach, foot_off / scale, point)?);
+                owed.0.remove(&face.face);
+                if known {
+                    fitting.set(fitting.get() + began.elapsed().as_secs_f64());
+                }
             }
             Ok(most)
         };
@@ -1121,6 +1161,15 @@ impl SubPatches {
                     (at[0] - on[0]).hypot(at[1] - on[1]) * grown <= tile
                 };
                 let widest = floor.drawing.widest() / grown;
+                // ... and its model the surface out to its radius: no further from it than the patches allow a cells
+                // map's (a share of what a bar may stray, of that distance)
+                let out_to = (radius + tile) / grown;
+                // (a face whose model is the surface's own, a flat chart's, is drawn bent as it is: none strays)
+                let allowed = crate::PATCH_FLAT * flatness * ((radius + tile) * u).max(near);
+                let held = if self.rows.keys().any(|&(level, _)| level == d) { HOLD } else { 1.0 };
+                let kept_rung = self.rungs.get_mut(&from).expect("kept");
+                let stray =
+                    stray_of(kept_rung, self.fits_owed.entry(from).or_default(), there, out_to, scale, held * allowed)?;
                 let sag = kept_rung
                     .rung
                     .faces
@@ -1129,13 +1178,6 @@ impl SubPatches {
                     .map(|face| scale * face.piece_sag() * widest * widest)
                     .fold(0.0, f64::max);
                 let sag_allowed = PIECE_SAG * crate::PLAIN_BEHIND * near;
-                // ... and its model the surface out to its radius: no further from it than the patches allow a cells
-                // map's (a share of what a bar may stray, of that distance)
-                let out_to = (radius + tile) / grown;
-                // (a face whose model is the surface's own, a flat chart's, is drawn bent as it is: none strays)
-                let stray = stray_of(self.rungs.get_mut(&from).expect("kept"), there, out_to, scale)?;
-                let allowed = crate::PATCH_FLAT * flatness * ((radius + tile) * u).max(near);
-                let held = if self.rows.keys().any(|&(level, _)| level == d) { HOLD } else { 1.0 };
                 if stray > held * allowed || sag > held * sag_allowed {
                     if out.why.is_empty() {
                         out.why =
@@ -1223,11 +1265,24 @@ impl SubPatches {
                     continue;
                 }
                 self.recut[why] += 1;
+                // (its place on the face is by the face's model: one still owed is fitted first, FIT_BUDGET)
+                if let Some((owed, reach)) = self.fits_owed.get_mut(&from)
+                    && owed.contains(&f)
+                {
+                    let Rung { level, faces } = &mut self.rungs.get_mut(&from).expect("kept").rung;
+                    if let Some(face) = faces.iter_mut().find(|face| face.face == f) {
+                        let at = exact_at(level, f).unwrap_or_else(|| sub_ground::from_root(face, there));
+                        let point = (f == over).then_some(there);
+                        sub_ground::fitted(of, level, face, at, *reach, foot_off / scale, point)?;
+                    }
+                    owed.remove(&f);
+                }
                 let kept_rung = &self.rungs[&from];
                 let Some(face) = kept_rung.rung.faces.iter().find(|face| face.face == f) else { continue };
                 let at = exact_at(&kept_rung.rung.level, f).unwrap_or_else(|| sub_ground::from_root(face, there));
-                // (none of its box on the face: nothing of the level there)
-                if !sub_ground::reaches(face, at, radius) {
+                // (none of its box on the face, or the face nowhere near the foot: nothing of the level there)
+                let widest = STRETCH_MOST * std::f64::consts::SQRT_2 * radius * u / scale;
+                if sub_ground::clear_of(face, at, there, widest) || !sub_ground::reaches(face, at, radius) {
                     if let Some(mut node) = self.near.remove(&key).and_then(|cut| cut.node) {
                         node.queue_free();
                     }
@@ -1380,6 +1435,28 @@ impl SubPatches {
             covered = drawn && held;
             if drawn && stray <= SPARE * allowed {
                 out.unbuilt.insert(d);
+            }
+        }
+        // (the faces still owed a fit, those of levels no longer asked for too: a face's place at the foot is only as
+        // good as its model, and all those owed would otherwise be fitted in the tick the level is first cut near)
+        'owed: for (d, (owed, reach)) in self.fits_owed.iter_mut().filter(|(_, (owed, _))| !owed.is_empty()) {
+            let Some(kept_rung) = self.rungs.get_mut(d) else { continue };
+            let Some((offset, scale)) = placed_in(today, &kept_rung.world, kept_rung.levels) else { continue };
+            let there = [0, 1, 2].map(|a| (foot[a] - offset[a]) / scale);
+            let Rung { level, faces } = &mut kept_rung.rung;
+            for face in faces.iter_mut().filter(|face| !face.exact) {
+                if fitting.get() > FIT_BUDGET {
+                    break 'owed;
+                }
+                if !owed.contains(&face.face) {
+                    continue;
+                }
+                let began = std::time::Instant::now();
+                let at = exact_at(level, face.face).unwrap_or_else(|| sub_ground::from_root(face, there));
+                let point = (face.face == over).then_some(there);
+                sub_ground::fitted(of, level, face, at, *reach, foot_off / scale, point)?;
+                owed.remove(&face.face);
+                fitting.set(fitting.get() + began.elapsed().as_secs_f64());
             }
         }
         // (kept for the next tick: a tick that stopped early lost it, anchored again then)

@@ -651,10 +651,12 @@ seconds with a frame over 30 ms, 271 are the headset's pacing (scripts 2.3 ms, t
 display: one frame dropped; 296 the night before, the longest 78 to 43 ms; see "72 frames a second in the headset"),
 40 the scripts (median 39 ms, most 51: the rung cuts as the dives change level, the items below).
 The soak of 23 December (20 min, 135 rounds): in 2 of the 9 seconds with a tick over 18 ms, most of it wasn't the rung
-cuts: 18 of 24 ms at 15 s, all 30 at 860 s. The same yoyo in the cloud, each part timed (12 rounds): level 0's faces
-fitted to the surface, up to 250 in one tick near n 13 (223 of them for the first time, some 0.06 ms each: 15 ms), as
-rung 0 is cut wider or its fits no longer reach. The headset's two are most likely that; it doesn't log the fits. Not
-mended: fits a tick held to a number, or made ahead on the thread that cuts rungs.
+cuts: 18 of 24 ms at 15 s, all 30 at 860 s. The same yoyo in the cloud has two causes for such, both mended (23
+December) and not flown in the headset. Level 0's faces fitted to the surface, up to 260 in one tick near n 13, for a
+level that strayed too far to be drawn from them anyway: now for half a millisecond a tick, the rest in the ticks after
+(the most in a tick 17 to 45 ms a flight before, 1 ms after). And the smooth chart's old pieces, 60,000 nodes and
+their leaves let go at once with its trees locked, in whichever thread came upon it: 33 to 63 ms, the frame's too in
+one tick of some ten rounds; now freed on a thread of their own, under 0.2 ms.
 The process's memory (20 December): Godot's count in the flight log never saw the engine's heap (b49d5b3: the whole
 process's now, `process_mb`, the soak judged by its lows). Counted by where it's made (malloc_history, the Mac's
 replays): 0.9 to 1.1 GB the engine's own. The smooth chart's shapes 360 MB, made in the first seconds (each child's
