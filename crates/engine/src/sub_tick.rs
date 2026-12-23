@@ -117,13 +117,15 @@ impl SubFloor {
         let (height, foot) = drone(&under(below), here.world.rho);
         // Every world placed in today's first (as a cells floor's tick: placing one, a smooth chart may need something
         // of the host, and the host asks the tick again; by then nothing's changed)
-        let mut worlds: Vec<String> = f.records.worlds().chain(f.giants.worlds()).cloned().collect();
-        worlds.extend(motion.last.iter().map(|last| last.world.clone()));
-        worlds.extend(finished.iter().filter_map(|done| match done {
-            Finished::Built { world, .. } => Some(world.clone()),
+        // (their texts as they stand, none copied: a text is as long as the dive is deep, a dive leaves a world a loop
+        // behind it, and a copy of each every tick was 0.3 ms of a frame 950 levels down the Penrose plane and 1.0 at
+        // 2,500, 22 December 2026)
+        let built = finished.iter().filter_map(|done| match done {
+            Finished::Built { world, .. } => Some(world),
             Finished::Failed { .. } => None,
-        }));
-        for world in &worlds {
+        });
+        let last = motion.last.iter().map(|last| &last.world);
+        for world in f.records.worlds().chain(f.giants.worlds()).chain(last).chain(built) {
             f.places.place(map.map.mesh, map.map.chart, K, here.text, here.world, world)?;
         }
         let last_place = match motion.last.as_ref() {
