@@ -4,7 +4,7 @@ One list for the add-on (`eternal_tide_blender`) and the engine and Godot host (
 the top is worked on first. Nothing is parked, only lower down. The order follows what would be noticed most when
 flying, and changes as interests do. Kept current as items move.
 
-Last updated: 2026-12-22.
+Last updated: 2026-12-23.
 
 Every bug says where it came from, in its item's `Origin:` line: a regression from a commit (bisected), found by a
 test or flight (there before anything saw it), or unknown, to bisect before it's worked (the user's rule, 20 December).
@@ -1288,6 +1288,36 @@ steady 60, the delay beside the music. Left after it: the Syphon framework signe
 After every bug and regression of section 1 (the user's order, 21 December).
 
 Frames maps are bound by the GPU in the headset (Detail at 70% there to hold 72 frames a second).
+
+### [~] The 3D frames cheaper to draw, the picture the same
+
+Counted 23 December in the cloud, the user's flights held at their slow moments with the headset's settings (what's
+outside the view already left out): the frames are 0.90 of the 1.31 million triangles drawn on `ico_triangles`
+(1,057 s), 0.70 of 1.74 on `monkey_smooth` (36 s), 0.42 of 0.86 on `plane_2x2_triangles` (103 s), in 155, 215 and 135
+draw calls. About half of those triangles face away from the eye. At `monkey_smooth`'s 73 and 182 s and the Penrose
+monkey's 937 s the drone is under the surface, few frames are drawn and the floor is the cost. A million triangles
+is some 4 ms of the headset's GPU and a draw call 3 to 4 microseconds.
+- Built: beams cut in two only where the floor bends (a smooth map's, a sphere's: on flat faces every beam's bend is
+  0), and a mesh's corners shared (`frames/solids.rs` `packed()`). At the same moments the frames' triangles are 24%
+  fewer on `ico_triangles` (all drawn: 1.31 to 1.09 million) and 18% fewer on the plane, and the corners the GPU
+  works out are 57, 47 (the monkey) and 53% fewer. The picture is the same: at a held moment on five maps, 12 views each drawn with the
+  old meshes and the new in one process, the edge pixels that differ are a fifth or less of those that turning the
+  view a thousandth of a degree changes. **To do:** the Mac's run; the headset's GPU time at the held moments.
+- Next, fewer chunks: since only the pieces in the view are sent (`frames/view.rs`), a level's 3 x 3 chunks no longer
+  save triangles, and one chunk (`--frames-grid=1`) takes the draw calls above to 20, 35 and 28 and the nodes moved
+  each frame to a ninth. It sends more: 84 kB a frame for 34 with the view turning 100 degrees a second, 332 for 275
+  in a dive at 16x on `plane_penrose_frames`. To measure in the headset with that switch, no build needed.
+- Next, the faces turned away left out by the GPU: 0.5 ms of 15.4 in the headset on 4 December. From over the surface
+  the picture is the same (the frames' solids are wound the other way from Godot's: `cull_front`, and the shader's
+  turn of the normal left out); from under it the pieces are open at the ground and need both sides, and so does the
+  moment the drone flies through a beam.
+- Designed, not built: far beams from a mesh without the sides that can't face the eye, the instance mirrored so the
+  eye is always on the drawn side. Some 0.4 to 0.6 ms more, only with one chunk a level (else the draw calls it adds
+  take it back) and only 50 to 60% of the beams qualify; less once the GPU drops the faces turned away.
+- Settled, don't retry: leaving out pieces hidden by the body (0 to 9% of them), smaller chunks.
+
+Origin: the cut in two since c6b5832 (8 December, the beams' bend), on every map; found by the count above.
+Last checked: 2026-12-23, on 44165b8, in the cloud (software drawing: counts and pictures, no frame rates).
 
 ### [ ] The floor's parts by their distance from the eye (A1's 4b: a pushed lens's millions of triangles)
 
