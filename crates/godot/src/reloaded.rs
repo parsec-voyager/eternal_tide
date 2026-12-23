@@ -2,6 +2,7 @@
 //! on the map as it was, found again on the map as it is now ([`drone::Reloaded::carried`]).
 
 use super::*;
+use eternal_return_engine::mesh::Key;
 use eternal_return_engine::numbers::quotient;
 use eternal_return_engine::smooth::Stop;
 use serde_json::Value;
@@ -88,6 +89,8 @@ impl drone::Reloaded for ErSurfaceMap {
     /// anchor still, however deep; on others (a mesh cut finer, another split a level) the surface's nearest point to
     /// where it was is.
     fn carried(&mut self, from: &Self, mut state: Value) -> Result<Value, String> {
+        // (a dive as eased as it was: started over, it sped up till the frames were late again)
+        self.pace.carry(&from.pace);
         let (Some(map), Some(was), Some(world)) = (self.map.as_ref(), from.map.as_ref(), from.world.as_ref()) else {
             return Err("no map loaded".into());
         };

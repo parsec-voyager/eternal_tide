@@ -12,7 +12,9 @@ extends Node
 ## the levels drawn just before and after, and where there's a screen how much the picture changed as the map was
 ## swapped, against the most of the second before (a channel's share on average). RELOAD MAP PASS if each change came in
 ## with the map shown and the drone flying all the while: no jump, the view and the settings as they were, AGAIN's
-## picture changing no more than flying changes it, and the broken file left the map alone.
+## picture changing no more than flying changes it, and the broken file left the map alone; and if a map's new node is
+## given every one of the app's settings the panel changes on the one flown (SETTINGS: main.gd's fit_map() against its
+## app_changed()).
 
 const Args := preload("res://args.gd")
 const FOLDER := "user://reload_map"
@@ -28,6 +30,8 @@ const FASTER := 2.0
 const SLACK := 5.0
 const TURNED := 0.05
 const HIGHER := 0.05
+## A dive's pace (Ease Fast Dives) the same as before if it's within this (log)
+const PACED := 0.2
 ## The picture compared at this size; a swap may change it this many times the most of the second before, and this much
 ## more (a channel's share), in the frame it's drawn and the two after
 const SIZE := Vector2i(256, 144)
@@ -90,7 +94,8 @@ func look() -> Dictionary:
 	var at: Array = state["drone"]["position"].map(func(x): return float(x))
 	return {"map": map, "name": state["map"], "world": JSON.stringify(state["world"]), "at": at, "scale": map.drone_scale(),
 		"height": map.height() if map.has_method("height") else 0.0, "basis": map.camera_basis(), "end": map.clip_end(),
-		"levels": map.floor_drawn().size() / 3 if map.has_method("floor_drawn") else 0, "settings": map.settings_json()}
+		"levels": map.floor_drawn().size() / 3 if map.has_method("floor_drawn") else 0, "settings": map.settings_json(),
+		"paced": paced()}
 
 
 func _process(delta: float) -> void:
@@ -120,6 +125,57 @@ func _process(delta: float) -> void:
 		if speeds.size() > 60:
 			speeds.pop_front()
 	last = now
+
+
+## The levels a second Ease Fast Dives lets a dive pass now, as the map's stats() say it (0: not eased)
+func paced() -> float:
+	var text: String = main.map.stats() if main.map.has_method("stats") else ""
+	var at := text.find("paced to ")
+	return text.substr(at + 9).to_float() if at >= 0 else 0.0
+
+
+## A node that takes every setting a map's can (the extension's set_...()) and writes it down
+func listener() -> Node3D:
+	var code := "extends Node3D\nvar told := {}\n"
+	var names := {}
+	for kind in ClassDB.get_inheriters_from_class("Node3D"):
+		if not kind.begins_with("Er"):
+			continue
+		for method in ClassDB.class_get_method_list(kind, true):
+			var name: String = method["name"]
+			if name.begins_with("set_") and not names.has(name) and not ClassDB.class_has_method("Node3D", name):
+				names[name] = true
+				var given := ", ".join(range(method["args"].size()).map(func(i): return "a%d" % i))
+				code += "func %s(%s):\n\ttold[\"%s\"] = [%s]\n" % [name, given, name, given]
+	var script := GDScript.new()
+	script.source_code = code
+	script.reload()
+	var node := Node3D.new()
+	node.set_script(script)
+	return node
+
+
+## Every setting of the app's changed in the panel (to what it is) on one such node, and another fitted as a new map's
+func settings_kept() -> void:
+	var flown: Node3D = main.map
+	var changed := listener()
+	main.map = changed
+	for item in main.ui.items.values():
+		if item["group"] == "app":
+			main.app_changed(item["id"], main.ui.app(item["id"]))
+	main.map = flown
+	var fitted := listener()
+	main.fit_map(fitted)
+	var lost := PackedStringArray()
+	for name in changed.told:
+		if fitted.told.get(name) != changed.told[name]:
+			lost.append("%s%s is %s" % [name, changed.told[name], fitted.told.get(name, "not given")])
+	print("RELOAD MAP SETTINGS: %d of the app's given to a map flown (%s), a new one %s" % [changed.told.size(),
+		", ".join(changed.told.keys()), "has them all" if lost.is_empty() else "LACKS " + ", ".join(lost)])
+	if changed.told.is_empty() or not lost.is_empty():
+		failed.append("SETTINGS")
+	changed.free()
+	fitted.free()
 
 
 ## The picture drawn last (the frame before's) held against the one before it
@@ -214,6 +270,8 @@ func change(step: String, text: String, name: String, same: bool, setting := [])
 		wrong.append("the OLD file's name")
 	if same and now["settings"] != was["settings"]:
 		wrong.append("other SETTINGS")
+	if (now["paced"] > 0.0) != (was["paced"] > 0.0) or (was["paced"] > 0.0 and absf(log(now["paced"] / was["paced"])) > PACED):
+		wrong.append("another PACE (%.1f levels a second, then %.1f)" % [was["paced"], now["paced"]])
 	if not setting.is_empty() and JSON.parse_string(now["settings"])[setting[0]][setting[1]] != setting[2]:
 		wrong.append("the setting LOST")
 	if step == "AGAIN" and swap_redrawn[0] > REDRAWN * swap_redrawn[1] + REDRAWN_SLACK:
@@ -250,6 +308,8 @@ func run() -> void:
 	main.show_text(false)
 	main.hud.visible = false
 	main.load_map(copy)
+	# (off by default: a new node without it is told from one that has it)
+	main.ui.change("app", "ease_dives", true)
 	while main.load_hold >= 0.0:
 		await get_tree().process_frame
 	await wait(before)
@@ -291,6 +351,7 @@ func run() -> void:
 		var other := FileAccess.get_file_as_string(with)
 		await change("WITH", other, find.search(other).get_string().trim_prefix("\"name\": \"").trim_suffix("\""), false)
 	await wait(1.0)
+	settings_kept()
 	print("RELOAD MAP at the end: %s" % (String(main.map.stats()).left(200) if main.map.has_method("stats") else ""))
 	for error in errors.found:
 		print("RELOAD MAP error: %s" % error)
