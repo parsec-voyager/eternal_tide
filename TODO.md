@@ -1254,15 +1254,6 @@ cells under the drone already). The point below is right there down to 2,000 hal
 such a corner before this.
 Origin: the floor's levels' own, found trying the point below's mend in the game.
 
-### [ ] A fast dive stands still now and then deep down a smooth map
-
-Some 13 to 16 halvings past the last build of the map's own surface the drone stands still till the next one comes
-in, likely stopped by that old surface, which a flight's step can't cross (`crossing()`, not looked into). A build
-takes about a second at 400 halvings of the smooth Darb torus and 5 to 8 at 900 (its corners are exact points, whose
-numbers grow with the depth; in the cloud, 23 December 2026): a dive at 3 heights a second, 6.2 halvings a second,
-gets 3.3 at 400 and 1.5 at 900. To do: the builds' cost, or a step that only the point below stops when the surface drawn is that old.
-Origin: unknown; found by the same flights.
-
 ### [ ] Cosmetics, if seen
 
 Cosmetics, if seen: beam ends on uneven meshes, pinholes on bent quads' floors, speckled crossings far away,
