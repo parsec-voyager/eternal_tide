@@ -13,6 +13,8 @@ extends Node3D
 
 const Args := preload("res://args.gd")
 const Pads := preload("res://pads.gd")
+const Menu := preload("res://menu.gd")
+const Lesson := preload("res://lesson.gd")
 
 @export var map_path := "res://maps/torus_strapwork.json"
 var map
@@ -37,6 +39,7 @@ var since_load := 0.0
 ## Whether this load's picture has had its turn (taken, or not needed)
 var pictured := false
 const THUMBNAIL_AFTER := 2.0
+const LAST_AFTER := 5.0
 ## The headset's thumbnails' size (drawn offscreen: xr.gd's picture())
 const THUMBNAIL_SIZE := Vector2i(640, 360)
 var taking := false
@@ -62,6 +65,10 @@ var hold_environment: Environment
 var gamepad: Node
 ## The Easy controls, and whether they're what flies (easy.gd)
 var easy: Node
+## The start menu, which pauses the flight too (menu.gd)
+var menu: CanvasLayer
+## The first lesson while it's flown (lesson.gd), else null
+var lesson: CanvasLayer
 ## The fog's distance times fog_scale (tests/fog_match.gd's: things deep in the fog from where the map starts)
 var fog_scale := 1.0
 ## The map drawn this many times its size about the camera: 1 / the drone's scale, so a drone meter is a drawn unit,
@@ -321,6 +328,11 @@ func _ready() -> void:
 	ui.shut_wanted.connect(func() -> void:
 		if ui.is_open:
 			toggle_panel())
+	# The app opened with nothing asked of it: over the world flown last
+	var opens: bool = Menu.at_start()
+	var last: String = ui.profile["app"].get("last_map", "")
+	if opens and not Array(Args.user()).any(func(a: String) -> bool: return a.begins_with("--map=")) and maps.has(last):
+		map_path = last
 	load_map(map_path)
 	var layer := CanvasLayer.new()
 	readout = Label.new()
@@ -371,6 +383,12 @@ func _ready() -> void:
 	add_child(gamepad)
 	gamepad.start(self)
 	add_child(easy)
+	menu = Menu.new()
+	(xr.panel_view if xr != null else self).add_child(menu)
+	menu.start(self)
+	ui.menu_wanted.connect(menu_from_panel)
+	if opens:
+		menu.go_home()
 	apply_link()
 	# A test flight's --text: the text shown this run, the choice left as it was
 	if Args.user().has("--text"):
@@ -411,7 +429,7 @@ func _ready() -> void:
 func show_text(shown: bool) -> void:
 	# (with the readouts: the panel's Readouts off hides them all, the user's, 7 December 2026)
 	text_shown = shown and bool(ui.app("readouts"))
-	readout.visible = text_shown
+	readout.visible = text_shown and not camera.plain
 
 
 ## One of Godot's own settings changed in the panel (or another map flown, for those kept by map: the HUD's)
@@ -837,14 +855,57 @@ func toggle_panel() -> void:
 		ui.toggle(true)
 
 
-## Whether something's open over the flight that has the controls: the panel
+## Whether something's open over the flight that has the controls: the panel or the menu
 func busy() -> bool:
-	return ui.is_open
+	return ui.is_open or menu.is_open
+
+
+## What a controller works while one's open: the menu, else the panel (both by the panel's names: nav(), nav_sticks(),
+## nav_back(), is_open)
+func front() -> CanvasLayer:
+	return menu if menu.is_open else ui
+
+
+## The button of a controller that opens what's over the flight: with the Easy controls the menu (the settings are a
+## line of it), for a pilot the panel, as ever. Pressed again it shuts it
+func menu_button() -> void:
+	if menu.is_open:
+		menu.nav_back()
+	elif lesson != null and not ui.is_open:
+		leave_lesson()
+	elif ui.is_open or not easy.on():
+		toggle_panel()
+	else:
+		menu.open()
+
+
+## The first lesson (lesson.gd), from the menu, on a world of its own
+func start_lesson() -> void:
+	menu.leave()
+	lesson = Lesson.new()
+	add_child(lesson)
+	lesson.start(self)
+
+
+## The lesson left before its end, for the menu
+func leave_lesson() -> void:
+	lesson.finish()
+	menu.open()
+
+
+## A page of the menu in the panel's place: its list (the panel's Menu button) or the credits
+func menu_from_panel(page: String) -> void:
+	menu.behind = page
+	toggle_panel()
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and event.keycode == KEY_F1:
 		ui.change("app", "text", not bool(ui.app("text")))
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE and not busy() and lesson != null:
+		leave_lesson()
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE and not busy() and camera.flies():
+		menu.open()
 	elif event is InputEventKey and event.pressed and event.keycode == KEY_N and not maps.is_empty():
 		load_map(maps[(maps.find(map_path) + 1) % maps.size()])
 
@@ -1018,10 +1079,14 @@ func _process(delta: float) -> void:
 	# A map with no picture yet gets one of its view a few seconds in (not a headless run's: it draws nothing)
 	if load_hold < 0.0:
 		since_load += delta
+	# (the world the app opens on next time, once it's been up long enough to say it can be)
+	if since_load >= LAST_AFTER and ui.profile["app"].get("last_map", "") != map_path:
+		ui.profile["app"]["last_map"] = map_path
+		ui.save()
 	# (once a load, and of a map that streams its picture in, the Earth's tiles, once it has what its view takes)
 	if not pictured and since_load >= THUMBNAIL_AFTER and (not map.has_method("settled") or map.settled()):
 		pictured = true
-		if not ui.is_open and DisplayServer.get_name() != "headless" and not ui.has_thumbnail():
+		if not busy() and DisplayServer.get_name() != "headless" and not ui.has_thumbnail():
 			take_thumbnail()
 	show_view()
 	show_readout()

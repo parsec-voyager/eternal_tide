@@ -550,6 +550,14 @@ impl Drone {
         Ok(())
     }
 
+    /// A followed drone's to fly again from where it is: its features as a flight's first step finds them. Kept from a
+    /// flight before the following, auto scale's reference had the drone grow by as much as the ground had been nearer
+    pub fn start_over(&mut self) {
+        let jumps = self.features.jumps;
+        self.features = Features::new(self.features.clip_start, self.features.clip_end);
+        self.features.jumps = jumps;
+    }
+
     /// The camera's rotation (shown): the drone's, then the camera's own on it (a 3 x 3 matrix)
     pub fn camera_rotation(&self, flight: Option<&Flight>) -> [[f64; 3]; 3] {
         let c = flight.map(|f| f.camera).unwrap_or([1.0, 0.0, 0.0, 0.0]);

@@ -46,6 +46,11 @@ var drone := false
 ## controls (easy.gd sets it: extra is then all there is to fly by, the mouse and the keys among it)
 var keyed := false
 var easy := false
+## Whether the world drifts by behind the start menu, nobody flying (menu.gd)
+var adrift := false
+## Whether it's shown plain, without the pilot's HUD and lines of numbers: behind the start menu, and in the first lesson
+## (menu.gd and lesson.gd)
+var plain := false
 ## Whether the pilot has touched a control since the app started (touched()): main.gd's flight log begins then, so an
 ## app left idle logs no flight; the controller's axes as they first read
 var handled := false
@@ -226,7 +231,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			map.select_center()
 		elif map.has_method("click_released"):
 			map.click_released()
-	elif event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+	elif event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE and not flies():
+		# (the drone flying, it opens the menu: main.gd's)
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED else Input.MOUSE_MODE_CAPTURED
 
 
@@ -331,6 +337,14 @@ func _process(delta: float) -> void:
 		return
 	# (a new map held till its first picture is whole, main.gd's load_hold: not flown blind)
 	if get_parent().load_hold >= 0.0:
+		return
+	# The world drifting by behind the start menu
+	if adrift:
+		if map.has_flight():
+			get_parent().menu.home_frame(delta)
+			global_transform.basis = map.camera_basis()
+		else:
+			stand()
 		return
 	# (how far from the surface, either side of it: under a sphere's or the Mandelbrot floor the height is negative, and
 	# the controls went dead there)

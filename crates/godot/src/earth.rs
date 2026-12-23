@@ -875,6 +875,7 @@ impl ErEarth {
     #[func]
     fn take_flight(&mut self) {
         self.following = false;
+        self.drone.start_over();
         let velocity = self.drone.velocity();
         self.drone.set_velocity([0.0; 3]);
         self.fly_frame(&[], &BTreeMap::new(), eternal_return_core::features::STEP);

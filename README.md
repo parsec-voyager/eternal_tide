@@ -118,6 +118,7 @@ headset shows the game as a flat window), then:
 ```
 cargo ndk -t arm64-v8a -P 29 build --release -p eternal_return_godot
 cp target/aarch64-linux-android/release/libeternal_return_godot.so godot/bin/android/arm64/
+cp THIRD_PARTY.txt godot/
 godot --headless --path godot --export-debug "Quest" build/eternal_return_quest.apk      (it lands in godot/build/)
 ```
 

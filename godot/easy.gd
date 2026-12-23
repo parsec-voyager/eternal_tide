@@ -52,9 +52,9 @@ func start(owner_main) -> void:
 	process_priority = -8
 
 
-## Whether the drone is flown by the Easy controls now
+## Whether the drone is flown by the Easy controls now (in the first lesson whatever the settings say)
 func on() -> bool:
-	return main.ui.app("controls") == "easy" and main.ui.app("fly_with") != "joypad"
+	return (main.ui.app("controls") == "easy" or main.lesson != null) and main.ui.app("fly_with") != "joypad"
 
 
 ## The mouse is the flight's: its cursor hidden and held in the window, while nothing's open over the flight
