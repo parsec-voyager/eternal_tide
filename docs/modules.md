@@ -74,10 +74,11 @@ numbers), `hash.rs` (the engine's fast hash).
 
 ## crates/earth (Google's 3D tiles)
 
-`tileset.rs` (the tileset streamed: its tree, tiles loaded, what a view draws, the ground), `loader.rs` (fetching
-and decoding threads), `records.rs` (a tileset's JSON flattened), `content.rs` (a tile's glTF decoded), `ground.rs`
-(a tile's ground for rays and nearest points), `flight.rs` (what the flight asks of the tiles), `geo.rs` (the
-Earth's shape), `synthetic.rs` (a made-up tileset for tests). See [earth.md](earth.md).
+`tileset.rs` (the tileset streamed: its tree, tiles loaded, what a view draws, the ground), `loader.rs`
+(fetching and decoding threads), `records.rs` (a tileset's JSON flattened), `content.rs` (a tile's glTF
+decoded), `ground.rs` (a tile's ground for rays and nearest points), `flight.rs` (what the flight asks of the
+tiles), `geo.rs` (the Earth's shape, as an ellipsoid for Godot or a sphere for the add-on), `synthetic.rs` (a
+made-up tileset for tests). See [earth.md](earth.md).
 
 ## crates/godot (the Godot extension)
 
@@ -93,6 +94,7 @@ Surface maps (`ErSurfaceMap`):
   sent to be drawn), `frames/solids.rs`, `frames/giants.rs`, `frames/sphere_worlds.rs`.
 - `mesh_data.rs`: meshes as Godot's renderer keeps them, made off the main thread and uploaded in chunks.
   `meshes.rs`: meshes made once and kept by key. `warmer.rs`: a smooth chart asked ahead of the drone.
+- `pace.rs`: a dive's pace held to what the frames can take (Ease Fast Dives).
 - `low_pass.rs`: a floor drawn through a lower-resolution pass (auto resolution).
 
 Other map kinds: `sphere.rs` (`ErSphere`; `sphere/globe.rs`, `sphere/passes.rs`), `planet.rs` (a sphere map's planet
@@ -104,9 +106,10 @@ the Mac), `window.rs` (test windows kept behind), `process.rs` (the process's me
 
 ## crates/python (the Blender add-on's binding)
 
-`eternal_return_core._native`: `lib.rs`, with `py_flight.rs` (physics and rates), `py_features.rs`, `py_drone.rs`
-(the shared flight), `py_floor.rs`, `py_levels.rs`, `py_surface.rs`, `py_smooth.rs`, `py_pieces.rs`,
-`py_sphere.rs` (sphere maps, whose math the add-on has none of its own), `py_shapes.rs`, `py_convert.rs`.
+`eternal_return_core._native`: `lib.rs`, with `py_flight.rs` (physics and rates), `py_features.rs`,
+`py_drone.rs` (the shared flight), `py_floor.rs`, `py_levels.rs`, `py_surface.rs`, `py_smooth.rs`,
+`py_pieces.rs`, `py_sphere.rs` (sphere maps) and `py_earth.rs` (their 3D tiles), whose math the add-on has none
+of its own, `py_shapes.rs`, `py_convert.rs`.
 
 ## godot/ (the game's scripts)
 

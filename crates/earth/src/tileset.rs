@@ -24,13 +24,15 @@
 //!
 //! All of it on the frame's thread but the loading: a selection walks a thousand or two of the tree's nodes, well
 //! under a millisecond here.
+//!
+//! A host can have several views of a tileset (Blender's viewports), each with its own selection, by name; the ground
+//! is measured in one of them, the drone's ([`View::drone`]).
 
-use crate::content::Content;
-use crate::geo::M4;
-use crate::geo::{LOWEST, V3, WGS84_B, add, dot, length, sub, times, unit, up_and_height};
+use crate::content::{Content, Form};
+use crate::geo::{Globe, M4, V3, add, dot, length, sub, times, unit};
 use crate::ground::{TileMesh, line_meets_box, outside_box, segment_meets_box};
 use crate::loader::{Failed, Loaded, Loader};
-use crate::records::{GLB, JSON, NONE, Records};
+use crate::records::{GLB, JSON, NONE, Records, is_web};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::time::Instant;
 
@@ -46,7 +48,8 @@ const RETRY: f64 = 2.0;
 const RETRY_MAX: f64 = 120.0;
 /// How many selections ago a tile was last needed for it to count as lately (trim())
 const KEEP_SELECTIONS: i64 = 60;
-/// A tile that comes in when the last STALE selections didn't want it isn't made
+/// A tile that comes in when the last STALE selections didn't want it isn't made, unless it's wanted in the latest
+/// selection of some view (Tileset::is_wanted())
 const STALE: i64 = 4;
 /// Detail the view's motion smears isn't loaded: a tile whose place moves up to MOTION_SHARP pixels a frame (of FRAME
 /// seconds) across the screen is refined to the target error, a faster one to as many times the target as it's
@@ -177,11 +180,14 @@ pub struct Tile {
     pub bytes: usize,
 }
 
-/// A view: the camera (ECEF meters), the way it looks, its sides' planes (in meters from the camera: n.x + d >= 0
+/// A view: its name among the host's, whether it's the drone's (whose selection the ground is measured in), the camera
+/// (meters, on the tileset's globe), the way it looks, its sides' planes (in meters from the camera: n.x + d >= 0
 /// inside, n unit), k (pixels per unit of the view's tangent: the screen-space error's scale) and the target error
 /// (pixels)
 #[derive(Debug, Clone)]
 pub struct View {
+    pub name: String,
+    pub drone: bool,
     pub camera: V3,
     pub forward: V3,
     pub planes: Vec<[f64; 4]>,
@@ -228,6 +234,17 @@ pub struct Footprint {
     pub halves: [f32; 2],
 }
 
+/// A view's motion as of its last frame: when, where, facing, its velocity (meters a second) and how fast it turns
+/// (radians a second)
+type Moved = (f64, V3, V3, V3, f64);
+
+/// What's kept of a view: its latest selection, and its motion
+#[derive(Default)]
+struct Kept {
+    latest: Option<Selection>,
+    motion: Option<Moved>,
+}
+
 /// The loaded tiles near a point (loaded_around()): when and where it was made, how wide, and the tiles, finest first
 struct Around {
     made: f64,
@@ -238,6 +255,7 @@ struct Around {
 
 pub struct Tileset {
     pub google: bool,
+    pub globe: Globe,
     root_url: String,
     limits: Limits,
     loader: Loader,
@@ -265,12 +283,12 @@ pub struct Tileset {
     bytes: usize,
     in_flight: usize,
     selections: i64,
-    latest: Option<Selection>,
+    /// The host's views by name, and the drone's among them
+    views: HashMap<String, Kept>,
+    drone_view: String,
     allowance: f64,
     allowed_at: f64,
     stale: u64,
-    /// The view's motion as of its last frame: (when, where, facing, velocity, turning)
-    motion: Option<(f64, V3, V3, V3, f64)>,
     eye: Option<V3>,
     /// Counts the tree's and the tiles' changes
     version: u64,
@@ -283,14 +301,17 @@ pub struct Tileset {
     pruned: u64,
     /// What went wrong last (None once tiles load again)
     pub error_message: Option<String>,
+    /// What some of its tiles are that isn't read (another tileset's than Google's: "WebP photos"), once one has come.
+    /// It stays: what was coarser is drawn in those tiles' place, or nothing, for as long as it's flown
+    pub unread: Option<String>,
     /// The tile ground() last found the ground in
     ground_tile: Option<usize>,
     around: Option<Around>,
 }
 
 impl Tileset {
-    /// source: "google", or a tileset's URL or path; key: Google's
-    pub fn new(source: &str, key: Option<String>, limits: Limits) -> Tileset {
+    /// source: "google", or a tileset's URL or path; key: Google's; form: how the host takes the tiles
+    pub fn new(source: &str, key: Option<String>, limits: Limits, form: Form) -> Tileset {
         let google = source == GOOGLE;
         let error_message = (google && key.is_none()).then(|| {
             "no Google Maps key (GOOGLE_MAPS_API_KEY, ~/.config/eternal_return/google_maps_key, or in the headset \
@@ -299,9 +320,15 @@ impl Tileset {
         });
         let mut tileset = Tileset {
             google,
-            root_url: if google { GOOGLE_ROOT.to_string() } else { source.to_string() },
+            globe: form.globe,
+            root_url: match source {
+                GOOGLE => GOOGLE_ROOT.to_string(),
+                // (Windows' own separator, in a path: links are resolved between slashes)
+                path if cfg!(windows) && !is_web(path) => path.replace('\\', "/"),
+                other => other.to_string(),
+            },
             limits,
-            loader: Loader::new(key.filter(|_| google), limits.workers, limits.decoders),
+            loader: Loader::new(key.filter(|_| google), limits.workers, limits.decoders, form),
             started: Instant::now(),
             generation: 0,
             nodes: Vec::new(),
@@ -322,11 +349,11 @@ impl Tileset {
             bytes: 0,
             in_flight: 0,
             selections: 0,
-            latest: None,
+            views: HashMap::new(),
+            drone_view: String::new(),
             allowance: RATE_BURST,
             allowed_at: 0.0,
             stale: 0,
-            motion: None,
             eye: None,
             version: 0,
             failures_in_a_row: 0,
@@ -335,6 +362,7 @@ impl Tileset {
             loaded: 0,
             pruned: 0,
             error_message,
+            unread: None,
             ground_tile: None,
             around: None,
         };
@@ -362,7 +390,7 @@ impl Tileset {
         self.next_block = 0;
         self.block_ids.clear();
         self.in_flight = 0;
-        self.latest = None;
+        self.views.clear();
         self.around = None;
         self.ground_tile = None;
         self.failures_in_a_row = 0;
@@ -521,7 +549,8 @@ impl Tileset {
     }
 
     /// Past NODES, the tilesets no selection has walked for the longest freed until the tree is a tenth under it, but
-    /// not the ones walked in the last PRUNE_KEEP selections: the latest selection, drawn until the next, is of those
+    /// not the ones walked in the last PRUNE_KEEP selections: the views' latest selections, drawn until their next, are
+    /// of those (a view whose isn't, not drawn for as long, is forgotten)
     fn prune(&mut self) {
         if self.live <= NODES {
             return;
@@ -539,6 +568,7 @@ impl Tileset {
                 self.free_block(id);
             }
         }
+        self.views.retain(|_, kept| kept.latest.as_ref().is_some_and(|s| s.number >= recent));
     }
 
     /// How many levels coarser than the target the view would be at a node with it drawn there (whole numbers: 0 a
@@ -552,6 +582,13 @@ impl Tileset {
     fn toward(&self, node: usize, camera: V3, forward: V3) -> f64 {
         let c = sub(self.nodes[node].center, camera);
         dot(c, forward) / length(c).max(1e-9)
+    }
+
+    /// What to say in the view of a tileset that doesn't load as it should, or None: `shows`, whether the view shows any
+    /// tiles (a passing failure isn't worth a word then)
+    pub fn trouble(&self, shows: bool) -> Option<String> {
+        let unread = self.unread.as_ref().map(|what| format!("some tiles can't be shown: {what} aren't supported"));
+        unread.or_else(|| self.error_message.clone().filter(|_| !shows))
     }
 
     // ----- loading -----
@@ -618,13 +655,20 @@ impl Tileset {
                             }
                         }
                         Loaded::Tile(content) => {
-                            if self.nodes[index].drawn < self.selections - STALE {
+                            if self.nodes[index].drawn < self.selections - STALE && !self.is_wanted(index) {
                                 // No selection has wanted it since it was asked for (the view has moved on): not made
                                 self.nodes[index].state = NEW;
                                 self.stale += 1;
                                 continue;
                             }
                             self.take_tile(index, content, made);
+                        }
+                        Loaded::Unread(format) => {
+                            self.unread = Some(format);
+                            self.nodes[index].state = FAILED;
+                            self.retries.insert(index, (1, now + RETRY_MAX));
+                            self.retry_next = self.retry_next.min(now + RETRY_MAX);
+                            continue;
                         }
                     }
                     self.version += 1;
@@ -639,6 +683,13 @@ impl Tileset {
             self.reset();
         }
         taken
+    }
+
+    /// Whether some view's latest selection still waits for a node. A view that stands still makes no more selections,
+    /// while another that moves counts them on: the still one's tiles, half a second on their way, were thrown away as
+    /// they came and never asked for again. The code review of 23 December 2026.
+    fn is_wanted(&self, index: usize) -> bool {
+        self.views.values().any(|kept| kept.latest.as_ref().is_some_and(|s| s.wanted.contains(&index)))
     }
 
     /// A node's content, loaded, made its Tile
@@ -776,9 +827,9 @@ impl Tileset {
         let moving = motion.is_some() && (speed2 > 0.0 || turning > 0.0);
         self.eye = Some(camera);
         let now = self.selections;
-        let occluder = WGS84_B + LOWEST;
+        let occluder = self.globe.inside();
         let d_camera = length(camera);
-        let down = times(up_and_height(camera).0, -1.0);
+        let down = times(self.globe.up_and_height(camera).0, -1.0);
         let camera_reach = (d_camera > occluder).then(|| (occluder / d_camera).acos());
         let (ball, margin) = (AROUND * around, (AROUND - 1.0) * around);
         let mut visits: Vec<Visit> = Vec::new();
@@ -1106,11 +1157,11 @@ impl Tileset {
         }
     }
 
-    /// The view's motion as of this frame: the camera's velocity (meters a second) and how fast the view turns
-    /// (radians a second), smoothed over MOTION_SMOOTH seconds (a frame's own are its hitches too)
-    fn view_motion(&mut self, now: f64, camera: V3, forward: V3) -> (V3, f64) {
+    /// A view's motion as of this frame (from its last: `kept`): the camera's velocity (meters a second) and how fast
+    /// the view turns (radians a second), smoothed over MOTION_SMOOTH seconds (a frame's own are its hitches too)
+    fn view_motion(kept: &mut Option<Moved>, now: f64, camera: V3, forward: V3) -> (V3, f64) {
         let (mut velocity, mut turning) = ([0.0; 3], 0.0);
-        if let Some((then, place, facing, v, t)) = self.motion
+        if let Some((then, place, facing, v, t)) = *kept
             && now - then < 0.5
         {
             let dt = now - then;
@@ -1121,31 +1172,41 @@ impl Tileset {
             velocity = add(v, times(sub(times(sub(camera, place), 1.0 / dt), v), share));
             turning = t + share * (length(sub(forward, facing)) / dt - t);
         }
-        self.motion = Some((now, camera, forward, velocity, turning));
+        *kept = Some((now, camera, forward, velocity, turning));
         (velocity, turning)
     }
 
-    /// The view's motion forgotten: its next selection made as if it were still. A host's view jumped (a follower given
-    /// a state from a standing start, or after states were lost): measured across the jump, the motion was a flight of
-    /// the jump's length in a frame, and the selections till it died down loaded none of the detail it smeared.
+    /// The views' motion forgotten: their next selections made as if they were still. A host's view jumped (a follower
+    /// given a state from a standing start, or after states were lost): measured across the jump, the motion was a
+    /// flight of the jump's length in a frame, and the selections till it died down loaded none of the detail it
+    /// smeared.
     pub fn forget_motion(&mut self) {
-        self.motion = None;
+        for kept in self.views.values_mut() {
+            kept.motion = None;
+        }
     }
 
-    /// The view's latest selection, every frame. A new one is made once the camera has moved SELECT_MOVE of
-    /// `nearest` (its distance to the ground, meters) or turned SELECT_TURN since the last, or tiles came or went
-    /// (then at most every SELECT_INTERVAL). Each new selection's loads are requested here, and what's not needed any
-    /// more trimmed. around: select()'s. moving: whether the view's motion counts (off, it's selected for as if it
-    /// were still). True if the selection is a new one.
-    pub fn selection(&mut self, view: &View, nearest: f64, around: f64, moving: bool) -> bool {
+    /// A view's latest selection, every frame. A new one is made once the camera has moved SELECT_MOVE of its distance
+    /// to the ground or turned SELECT_TURN since the last, or tiles came or went (then at most every SELECT_INTERVAL).
+    /// Each new selection's loads are requested here, and what's not needed any more trimmed. around: select()'s, the
+    /// drone's distance to the ground (meters; 0 for another view, or where it isn't known: under the ground, or with
+    /// none loaded below. The distance to the ground is then the one to the nearest tile selected last). moving:
+    /// whether the view's motion counts (off, it's selected for as if it were still). True if the selection is a new
+    /// one.
+    pub fn selection(&mut self, view: &View, around: f64, moving: bool) -> bool {
+        if view.drone && self.drone_view != view.name {
+            self.drone_view.clone_from(&view.name);
+        }
+        let mut kept = self.views.remove(&view.name).unwrap_or_default();
         let key = (((view.k.max(1e-30)).log2() * 16.0).round() as i64, view.target.to_bits(), view.planes.len());
         let now = self.now();
         let (velocity, turning) =
-            if moving { self.view_motion(now, view.camera, view.forward) } else { ([0.0; 3], 0.0) };
+            if moving { Self::view_motion(&mut kept.motion, now, view.camera, view.forward) } else { ([0.0; 3], 0.0) };
+        let nearest = if around > 0.0 { around } else { self.nearest_selected(kept.latest.as_ref(), view.camera) };
         // How the nearest ground moves on screen, pixels a frame, within what it changes of the selection
         let smear = ((length(velocity) / nearest.max(1e-9) + turning) * view.k * FRAME)
             .clamp(MOTION_SHARP, MOTION_SHARP * MOTION_MOST);
-        let again = match &self.latest {
+        let again = match &kept.latest {
             None => true,
             Some(last) => {
                 last.key != key
@@ -1157,8 +1218,12 @@ impl Tileset {
                     || (now - last.made >= SELECT_MIN_INTERVAL
                         && (length(sub(view.camera, last.camera)) >= SELECT_MOVE * nearest
                             || length(sub(view.forward, last.forward)) >= SELECT_TURN
-                            // Slowed down (or sped up) since: the detail its motion left out is wanted now
-                            || !(0.75..=1.0 / 0.75).contains(&(smear / last.smear))))
+                            // Slowed down (or sped up) since: the detail its motion left out is wanted now. And once
+                            // nothing's smeared any more, however little was: the view may stay still from here on,
+                            // and with every load in by then, no other selection came (tiles up to 1.3 times the
+                            // target's error stayed)
+                            || !(0.75..=1.0 / 0.75).contains(&(smear / last.smear))
+                            || (smear <= MOTION_SHARP && last.smear > MOTION_SHARP)))
             }
         };
         if again {
@@ -1169,27 +1234,33 @@ impl Tileset {
             let mut selection = self.select(view, around, moving.then_some((velocity, turning)));
             (selection.camera, selection.forward, selection.key) = (view.camera, view.forward, key);
             (selection.made, selection.version, selection.smear) = (self.now(), version, smear);
-            self.latest = Some(selection);
+            kept.latest = Some(selection);
         }
         // Every frame, as results come in and make room: asked for only once a selection, a fifth of the loader's
         // connections waited for the next one
-        if let Some(mut latest) = self.latest.take() {
+        let mut applied = true;
+        if let Some(latest) = &mut kept.latest {
             if latest.asked < latest.wanted.len() && self.in_flight < self.limits.in_flight {
                 latest.asked = self.request(&latest.wanted, latest.asked);
             }
-            if !latest.applied {
-                latest.applied = true;
-                self.trim();
-                self.prune();
-            }
-            self.latest = Some(latest);
+            applied = std::mem::replace(&mut latest.applied, true);
+        }
+        self.views.insert(view.name.clone(), kept);
+        if !applied {
+            self.trim();
+            self.prune();
         }
         again
     }
 
-    /// The latest selection (selection())
+    /// The drone's view's latest selection (selection()): the one the ground is measured in
     pub fn latest(&self) -> Option<&Selection> {
-        self.latest.as_ref()
+        self.shown(&self.drone_view)
+    }
+
+    /// A view's latest selection, by its name
+    pub fn shown(&self, name: &str) -> Option<&Selection> {
+        self.views.get(name)?.latest.as_ref()
     }
 
     /// A node's tile, if it's loaded
@@ -1242,7 +1313,7 @@ impl Tileset {
     /// far side of the planet.
     pub fn ground(&mut self, point: V3, direction: V3) -> Option<f64> {
         let reach = length(point);
-        let selection = self.latest.as_ref()?;
+        let selection = self.latest()?;
         // The tile the ground was found in last, alone first: drawn tiles don't overlap, so it's usually still the one
         // (its triangle last hit only: the whole tile searched alone would take its skirt, which reaches under its
         // neighbors, for the ground once the drone has crossed over to one)
@@ -1267,7 +1338,7 @@ impl Tileset {
     /// whatever its way: the ground straight down from its start, taken as level across it, missed a slope rising
     /// ahead, and a fast drone went into a mountainside (the Earth at 1000 newtons, 14 December 2026).
     pub fn step_meets_ground(&self, from: V3, to: V3) -> Option<f64> {
-        let selection = self.latest.as_ref()?;
+        let selection = self.latest()?;
         let step = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
         let reach = (step[0] * step[0] + step[1] * step[1] + step[2] * step[2]).sqrt();
         if !(reach > 0.0 && reach.is_finite()) {
@@ -1296,7 +1367,7 @@ impl Tileset {
     /// one over another, each drawn only in its own holes: the nearest surface of them all along the line was often
     /// one standing in for a hole somewhere else, a hundred meters over what's drawn here.
     pub fn hole_ground(&self, point: V3, direction: V3) -> Option<f64> {
-        let selection = self.latest.as_ref()?;
+        let selection = self.latest()?;
         let mut stand_ins: Vec<usize> = Vec::new();
         for (index, holes) in &selection.ground_fallbacks {
             if !self.tiles.contains_key(index) || stand_ins.contains(index) {
@@ -1389,7 +1460,7 @@ impl Tileset {
     /// The distance from point (meters) to the nearest of the selection's ground tiles' surfaces, if under limit
     /// (meters), and that nearest point
     pub fn nearest_ground(&self, point: V3, limit: f64) -> Option<(f64, V3)> {
-        let selection = self.latest.as_ref()?;
+        let selection = self.latest()?;
         // How far each tile's box is, at least: nearest first, as far as the nearest found so far
         let mut gaps: Vec<(f64, usize)> = selection
             .ground
@@ -1417,15 +1488,13 @@ impl Tileset {
         best
     }
 
-    /// The distance from the camera to the nearest tile of the latest selection's ground, outside its bounding sphere
-    /// and box, meters (for selection(), where the drone's distance to the ground isn't known: under it, or with
-    /// nothing loaded below): near the ground the camera is inside the spheres of the tiles under it. None with no
-    /// ground selected.
-    pub fn nearest_selected(&self, camera: V3) -> Option<f64> {
-        let selection = self.latest.as_ref()?;
+    /// The distance from the camera to the nearest tile of a selection's ground, outside its bounding sphere and box,
+    /// meters (for selection()): near the ground the camera is inside the spheres of the tiles under it. With no ground
+    /// selected, the camera's height.
+    fn nearest_selected(&self, selection: Option<&Selection>, camera: V3) -> f64 {
         selection
-            .ground
             .iter()
+            .flat_map(|s| &s.ground)
             .map(|i| {
                 let node = &self.nodes[*i];
                 (length(sub(node.center, camera)) - node.radius).max(outside_box(
@@ -1436,7 +1505,7 @@ impl Tileset {
                 ))
             })
             .min_by(|a, b| a.total_cmp(b))
-            .map(|d| d.max(1e-3))
+            .map_or_else(|| self.globe.up_and_height(camera).1.abs().max(1.0), |d| d.max(1e-3))
     }
 
     /// Whether any tile is loaded
@@ -1444,9 +1513,9 @@ impl Tileset {
         !self.tiles.is_empty()
     }
 
-    /// Google's terms' line: the data providers of the tiles a selection shows, most frequent first
-    pub fn attribution(&self) -> String {
-        let Some(selection) = self.latest.as_ref() else { return String::new() };
+    /// Google's terms' line: the data providers of the tiles a view's selection shows, most frequent first
+    pub fn attribution(&self, name: &str) -> String {
+        let Some(selection) = self.shown(name) else { return String::new() };
         let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
         for index in selection.draw.iter().chain(selection.fallbacks.iter().map(|f| &f.0)) {
             if let Some(tile) = self.tiles.get(index) {
@@ -1477,5 +1546,37 @@ impl Tileset {
     /// How many requests the loader has made, and how many are queued or in flight
     pub fn requests(&self) -> (u64, usize) {
         (self.loader.requests(), self.in_flight)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    /// A view that turned and stopped gets a last selection with no motion left in it, though all its tiles are in: the
+    /// one before was made while its motion still smeared a little, which leaves tiles too coarse
+    #[test]
+    fn a_stopped_view_is_sharp() {
+        let limits = Limits { workers: 1, decoders: 1, in_flight: 1, memory: 1_000_000 };
+        let mut tiles = Tileset::new("/nowhere/tileset.json", None, limits, Form::default());
+        let view = |angle: f64| View {
+            name: String::new(),
+            drone: true,
+            camera: [7.0e6, 0.0, 0.0],
+            forward: [-angle.cos(), angle.sin(), 0.0],
+            planes: Vec::new(),
+            k: 500.0,
+            target: 16.0,
+        };
+        let mut most = 0.0f64;
+        for frame in 0..60 {
+            // Half a radian in 5 frames, then still
+            tiles.selection(&view(0.1 * frame.min(5) as f64), 6.0e5, true);
+            most = most.max(tiles.latest().unwrap().smear);
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(most > MOTION_SHARP, "the turn smeared nothing: the test tests nothing");
+        assert_eq!(tiles.latest().unwrap().smear, MOTION_SHARP);
     }
 }
