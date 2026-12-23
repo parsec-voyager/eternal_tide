@@ -281,7 +281,9 @@ const MESH_CACHE: &str = "user://map_meshes";
 
 /// The map's meshes (a node each, by its object's name) with their levels of detail: from the cache, else read from
 /// its glTF, the levels made (add_lods) and the whole cached (the one before of this map removed). The cached file is
-/// named for the glTF's length and the scene file's text: a new export makes it again. Also whether it was cached.
+/// named for the glTF's length and the scene file's text: a new export makes it again, and so does a glTF newer than it
+/// (a shape edited with every count and size as it was; in the headset's APK a file has no time). Also whether it was
+/// cached.
 fn meshes(name: &str, glb: &str, text: &str) -> Result<(Gd<Node>, bool), String> {
     // FNV-1a over the scene file's text: the same text, the same name on every device and run
     let hash = text.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100_0000_01b3));
@@ -289,7 +291,7 @@ fn meshes(name: &str, glb: &str, text: &str) -> Result<(Gd<Node>, bool), String>
     let length = FileAccess::open(glb, ModeFlags::READ).map_or(0, |f| f.get_length());
     let file = format!("{name}.{length}.{hash:016x}.scn");
     let cache = format!("{MESH_CACHE}/{file}");
-    if FileAccess::file_exists(&cache) {
+    if FileAccess::file_exists(&cache) && FileAccess::get_modified_time(&cache) >= FileAccess::get_modified_time(glb) {
         let scene = ResourceLoader::singleton().load(&cache).and_then(|r| r.try_cast::<PackedScene>().ok());
         if let Some(root) = scene.and_then(|s| s.instantiate()) {
             return Ok((root, true));
@@ -386,6 +388,25 @@ impl Surroundings for Around<'_> {
         let (point, _, t) = self.triangles.nearest_triangle(p)?;
         let size = self.owners.get(t).and_then(|&o| self.sizes.get(o)).copied().unwrap_or(0.0);
         Some((point, size * SURFACE_FLOOR))
+    }
+}
+
+impl crate::drone::Reloaded for ErScene {
+    fn is_loaded(&self) -> bool {
+        self.stage.is_some()
+    }
+
+    fn map_name(&self) -> &str {
+        &self.name
+    }
+
+    /// (an object that's gone, or has another name now, is let go: the one the scene pins, or none)
+    fn carried(&mut self, _from: &Self, mut state: Value) -> Result<Value, String> {
+        let gone = crate::map::selection_of(&state).0.is_some_and(|name| !self.names.iter().any(|n| n == name));
+        if gone {
+            state["selected"] = self.pinned.map(|o| self.names[o].as_str()).into();
+        }
+        Ok(state)
     }
 }
 

@@ -607,6 +607,22 @@ impl INode3D for ErFractal {
     }
 }
 
+impl crate::drone::Reloaded for ErFractal {
+    fn is_loaded(&self) -> bool {
+        self.lat.is_some()
+    }
+
+    fn map_name(&self) -> &str {
+        &self.name
+    }
+
+    /// (the drone's place is told in the fractal's own digits: with another factor they're another place's)
+    fn carried(&mut self, from: &Self, state: Value) -> Result<Value, String> {
+        let factor = |map: &Self| map.fractal.as_ref().map(|f| f.factor);
+        if factor(self) == factor(from) { Ok(state) } else { Err("a fractal of another factor".into()) }
+    }
+}
+
 impl ErFractal {
     fn load(&mut self) -> Result<(), String> {
         let path = self.map_path.to_string();

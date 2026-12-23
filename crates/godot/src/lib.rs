@@ -28,6 +28,7 @@ use plain::{SURFACE_OFF, nearer_part};
 mod planet;
 mod rays;
 mod readouts;
+mod reloaded;
 mod scene;
 mod sphere;
 mod sub_patches;
@@ -527,11 +528,14 @@ impl ErSurfaceMap {
         self.map.is_none() || self.plain.whole.swaps > 0
     }
 
-    /// Whether the picture is whole: no build of the floor's, the map's own surface's or the frames' waiting, under way
-    /// or still to be drawn (as every map's settled(): main.gd takes a map's picture once it is)
+    /// Whether the picture is whole: the map's own surface in, and no build of the floor's, that surface's or the frames'
+    /// waiting, under way or still to be drawn (as every map's settled(): main.gd takes a map's picture once it is, and a
+    /// map loaded again takes the old one's place, reload.gd). A drone flying on always asks for more.
     #[func]
     fn settled(&self) -> bool {
         !self.loading()
+            && self.first_surface_in()
+            && self.ready.is_empty()
             && self.uploads.is_empty()
             && self.workers.as_ref().is_none_or(|workers| workers.settled())
             && self.patches.settled()
