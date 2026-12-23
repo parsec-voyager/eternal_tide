@@ -47,6 +47,8 @@ var frames_whole := false
 var frames_pair := 0.0
 ## The headset (xr.gd), when OpenXR started (the Quest)
 var xr: Node
+## The open map's file watched, and the map loaded again in place when it changes (reload.gd)
+var reload: Node
 ## A new map held till its first picture is whole (a map with first_surface_in(), the surface maps): hidden over black,
 ## not flown, while it's made ready off the frame (its loading(): a smooth map's chart, which stopped the app 2.5 s on
 ## the smooth Darb torus in the headset till 22 December 2026), then for LOAD_HOLD_MOST s at the most. A smooth map's own surface is half a second to a second a build at its
@@ -321,6 +323,11 @@ func _ready() -> void:
 	ui.shut_wanted.connect(func() -> void:
 		if ui.is_open:
 			toggle_panel())
+	# (after the camera and the panel, before any map: its frame comes between the drone's flight and the map's tick)
+	reload = Node.new()
+	reload.set_script(load("res://reload.gd"))
+	reload.main = self
+	add_child(reload)
 	load_map(map_path)
 	var layer := CanvasLayer.new()
 	readout = Label.new()
@@ -514,6 +521,7 @@ func hold_load(on: bool) -> void:
 func load_map(path: String) -> void:
 	# (a new flight: the controllers' switches off, bindings.gd and gamepad.gd)
 	loads += 1
+	reload.drop()
 	# The same map again (the panel's Back to Start) on a node that can start over as it is (the Earth: a new node
 	# loads every tile again; it stays in the run's session of Google's all the same, the earth crate's loader keeps
 	# the root, so cycling maps back onto the Earth asks for no new one)
@@ -523,18 +531,37 @@ func load_map(path: String) -> void:
 		if map != null:
 			map.queue_free()
 		map_path = path
-		# (a test's --frames-grid=<n>: the frames' chunks a side, set before the map makes its slots)
-		for argument in Args.user():
-			if argument.begins_with("--frames-grid="):
-				ClassDB.class_call_static("ErSurfaceMap", "set_frames_grid", int(argument.trim_prefix("--frames-grid=")))
-		map = ClassDB.instantiate("ErScene" if path.ends_with(".scene.json") else "ErEarth" if path.ends_with(".earth.json") else "ErMandelbrot" if path.ends_with(".mandelbrot.json") else "ErSphere" if path.ends_with(".sphere.json") else "ErFractal" if path.ends_with(".fractal.json") else "ErSurfaceMap")
-		map.map_path = path
-		add_child(map)
+		reload.stamp = reload.stamp_of(path)
+		map = make_map(path)
 		# (and one held before it let go, if this one isn't held)
 		hold_load(map.has_method("first_surface_in"))
 	# (picked while the flight's paused, it's still made ready and drawn: it ticks through a pause till it's flown,
 	# _process())
 	map.process_mode = Node.PROCESS_MODE_ALWAYS
+	camera.aimed = false
+	camera.basis = Basis()
+	since_load = 0.0
+	pictured = false
+	show_map()
+	fit_map(map)
+	start_flight_log()
+
+
+## The node of the map at path, its file read
+func make_map(path: String) -> Node3D:
+	# (a test's --frames-grid=<n>: the frames' chunks a side, set before the map makes its slots)
+	for argument in Args.user():
+		if argument.begins_with("--frames-grid="):
+			ClassDB.class_call_static("ErSurfaceMap", "set_frames_grid", int(argument.trim_prefix("--frames-grid=")))
+	var node: Node3D = ClassDB.instantiate("ErScene" if path.ends_with(".scene.json") else "ErEarth" if path.ends_with(".earth.json") else "ErMandelbrot" if path.ends_with(".mandelbrot.json") else "ErSphere" if path.ends_with(".sphere.json") else "ErFractal" if path.ends_with(".fractal.json") else "ErSurfaceMap")
+	node.map_path = path
+	add_child(node)
+	return node
+
+
+## The scene as the map flown has it: its sky, its light and its fog, and the camera, the HUD, the link and the panel
+## told of it (dressed: its settings are set already, reload.gd's)
+func show_map(dressed := false) -> void:
 	# The scene's sky as Blender's Solid mode draws it (sky.gdshader), else its background or a plain one
 	var sky: Dictionary = map.sky() if map.has_method("sky") else {}
 	if earth_sky != null:
@@ -610,35 +637,35 @@ func load_map(path: String) -> void:
 		link.loaded = map_path.get_file()
 	if hud != null:
 		hud.map = map
-	camera.aimed = false
-	camera.basis = Basis()
-	since_load = 0.0
-	pictured = false
-	ui.attach(map, ui.name_of(map_path), map_path)
+	ui.attach(map, ui.name_of(map_path), map_path, dressed)
+
+
+## Godot's own settings on a map's node, as the panel has them
+func fit_map(node: Node3D) -> void:
 	# Godot's own clip start on every map (the panel's Clip Start, drone lengths), in place of the scene's
-	if map.has_method("set_clip_start"):
-		map.set_clip_start(float(ui.app("clip_start")))
+	if node.has_method("set_clip_start"):
+		node.set_clip_start(float(ui.app("clip_start")))
 	# And the panel's Detail: how much of a map's finest geometry is drawn
-	if map.has_method("set_detail"):
+	if node.has_method("set_detail"):
 		var detail := float(ui.app("detail"))
 		# (a test's --detail=<percent> in place of the panel's)
 		for argument in Args.user():
 			if argument.begins_with("--detail="):
 				detail = float(argument.trim_prefix("--detail="))
-		map.set_detail(detail / 100.0)
+		node.set_detail(detail / 100.0)
 	# And its View Reach: a Penrose, Darb-i Imam or smooth map's frames as far as the camera sees them
 	# (a test's --view-reach in place of the panel's)
-	if map.has_method("set_view_reach"):
-		map.set_view_reach(bool(ui.app("view_reach")) or "--view-reach" in Args.user())
+	if node.has_method("set_view_reach"):
+		node.set_view_reach(bool(ui.app("view_reach")) or "--view-reach" in Args.user())
 	# And its frames' Piece Size: a piece drawn while it's that many pixels of a headset's eye or more, each level out
 	# to where its pieces are that size (A1 step 4, one rule for every level: in place of Detail's share of the map's
 	# reach, Whole Frame Levels and Most Pieces)
-	if map.has_method("set_piece_px"):
-		map.set_piece_px(float(ui.app("piece_px")))
+	if node.has_method("set_piece_px"):
+		node.set_piece_px(float(ui.app("piece_px")))
 	# And the most of their pieces drawn: the device's ceiling, no longer a setting (the headset's was Most Pieces 24 at
 	# Detail 70%, some 11,800; the screen's none at 100%, some 17,000 to 25,000 drawn), a test's --pieces-most=<thousands>
 	# in its place
-	if map.has_method("set_pieces_most"):
+	if node.has_method("set_pieces_most"):
 		# (the panel's own word for the device: at the first map's load the headset's xr isn't made yet, and the headset
 		# drew to the screen's ceiling, 32,700 pieces on the smooth knot, 16 December 2026)
 		var most := PIECES_MOST_HEADSET if ui.headset else PIECES_MOST_SCREEN
@@ -651,20 +678,19 @@ func load_map(path: String) -> void:
 				most = float(argument.trim_prefix("--pieces-most="))
 			elif argument.begins_with("--reach-most="):
 				reach_most = float(argument.trim_prefix("--reach-most="))
-		if map.has_method("set_frames_reach_most"):
-			map.set_frames_reach_most(reach_most)
-		map.set_pieces_most(most)
+		if node.has_method("set_frames_reach_most"):
+			node.set_frames_reach_most(reach_most)
+		node.set_pieces_most(most)
 	# And their Plainer Far Arches (a test's --frames-lod=<pixels> in its place: the error a coarser solid may show)
-	if map.has_method("set_far_arches"):
-		map.set_far_arches(bool(ui.app("far_arches")))
+	if node.has_method("set_far_arches"):
+		node.set_far_arches(bool(ui.app("far_arches")))
 	# And Ease Fast Dives (a test's --pace=<ms> in its place, ErSurfaceMap.set_ease_dives())
-	if map.has_method("set_ease_dives"):
-		map.set_ease_dives(bool(ui.app("ease_dives")))
-	if map.has_method("set_frames_lod"):
+	if node.has_method("set_ease_dives"):
+		node.set_ease_dives(bool(ui.app("ease_dives")))
+	if node.has_method("set_frames_lod"):
 		for argument in Args.user():
 			if argument.begins_with("--frames-lod="):
-				map.set_frames_lod(float(argument.trim_prefix("--frames-lod=")))
-	start_flight_log()
+				node.set_frames_lod(float(argument.trim_prefix("--frames-lod=")))
 
 
 ## A new flight's log (see flight_log) made ready: the file itself is made when the pilot first touches a control
