@@ -1424,10 +1424,6 @@ Added with the user's go, 21 December, now that Claude Code and Codex both work 
 
 ## 5. New combinations and engines
 
-### [ ] Frames on the Earth maps (standing on the tiles' ground)
-
-### [ ] Google's 3D tiles on a sphere map
-
 ### [ ] A general fractal engine, copies of copies, in place of the digit fractals
 
 The user, 13 December: "i want the generality and dont want to limit myself, a forest of trees was just one

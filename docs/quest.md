@@ -17,7 +17,7 @@ From the repo's root:
    Quest runs the app as a flat window.
 3. Parse-check the scripts on the desktop first (a `--test` script that `load()`s each `.gd` and checks
    `can_instantiate()`): Godot's export doesn't fail on GDScript parse errors, it ships them.
-4. `Godot --headless --path godot --export-debug "Quest" build/eternal_return_quest.apk`. The path is relative to
+4. `cp THIRD_PARTY.txt godot/` (the licenses, for the menu's Credits), then `Godot --headless --path godot --export-debug "Quest" build/eternal_return_quest.apk`. The path is relative to
    `--path`, so the APK lands in `godot/build/`. The first time, add `--install-android-build-template`.
 5. `~/Library/Android/sdk/platform-tools/adb install -r godot/build/eternal_return_quest.apk`; launch with `adb shell
    am start -n org.eternaltide.flight/com.godot.game.GodotAppLauncher`.

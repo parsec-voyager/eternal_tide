@@ -26,6 +26,9 @@ signal map_chosen(path: String)
 signal thumbnail_wanted
 ## The panel's X: the panel shut (main.gd's: in the headset the panel's layer goes with it)
 signal shut_wanted
+## The panel has shut (menu.gd comes back over a flight it was opened from), and the start menu's button in it pressed
+signal closed
+signal menu_wanted(page: String)
 
 ## Nothing, to look in where there's no dictionary (app())
 const NONE := {}
@@ -36,6 +39,9 @@ var profile_path := "user://profile.json"
 ## A test flight with no profile of its own (--test without --profile): it flies with your settings and writes none
 ## of its own changes or pictures into them (nothing kept it from that till 18 December 2026)
 var borrowed := false
+## Whether the app has never been started here before: there are no settings of yours yet (menu.gd then asks what you'll
+## fly with)
+var first_start := false
 ## The panel's width and the space round it, in units of a window UNIT_HEIGHT high (scaled to the window: the panel is
 ## as much of it at any size or pixel density)
 const UNIT_HEIGHT := 1000.0
@@ -209,6 +215,9 @@ func _ready() -> void:
 		# A choice only the headset has (Fly With's Quest controllers)
 		if not headset and entry.has("headset_items"):
 			entry["items"] = entry["items"].filter(func(pair: Array) -> bool: return not entry["headset_items"].has(pair[0]))
+		# (and one only the screen has: its keyboard)
+		if headset and entry.has("screen_items"):
+			entry["items"] = entry["items"].filter(func(pair: Array) -> bool: return not entry["screen_items"].has(pair[0]))
 		schema.get_or_add("app", {})[entry["id"]] = entry
 	# A map's own settings (ErEarth's "earth" group, ErMandelbrot's "mandelbrot"), described in the layout too
 	for group in OWN_GROUPS:
@@ -227,6 +236,7 @@ func _ready() -> void:
 		profile["maps"] = saved.get("maps", {})
 		profile["devices"] = saved.get("devices", {})
 		profile["app"] = saved.get("app", {})
+	first_start = not FileAccess.file_exists(profile_path) and not borrowed
 	adopt_old_names()
 	build()
 	build_pad()
@@ -507,8 +517,11 @@ func refresh() -> void:
 	if radio_button_label != null:
 		var at := int(app(RADIO_BUTTON))
 		radio_button_label.text = "Panel Button: %s" % ("none yet" if at < 0 else "the radio's button %d" % (at + 1))
-	# The sections for what flies
+	# The sections for what flies ("easy" while the Easy controls do: whatever they're flown with, a pilot's bindings and
+	# flight modes do nothing then)
 	var flying := String(app("fly_with"))
+	if flying != "joypad" and app("controls") == "easy":
+		flying = "easy"
 	for pair in by_input:
 		# (a section of a map's own, the Earth's or the Mandelbrot's, shows only on such a map)
 		# (and one "only" for all but some ways of flying, "!gamepad,quest": hidden while one of those flies)
@@ -547,7 +560,7 @@ func _input(event: InputEvent) -> void:
 		toggle()
 	elif key and event.keycode == KEY_ESCAPE and is_open:
 		set_open(false)
-	elif (event is InputEventJoypadButton or event is InputEventJoypadMotion) and app("fly_with") in ["gamepad", "joypad"]:
+	elif (event is InputEventJoypadButton or event is InputEventJoypadMotion) and (app("fly_with") in ["gamepad", "joypad"] or app("controls") == "easy"):
 		# A gamepad or radio that flies works the panel by its own controls (gamepad.gd: its Panel binding opens it,
 		# then nav()), not by Godot's own way with a controller: the event stops here
 		pass
@@ -599,6 +612,7 @@ func set_open(open: bool, by_controller := false) -> void:
 		Input.mouse_mode = mouse_before
 		get_tree().paused = false
 		pause_button.button_pressed = false
+		closed.emit()
 
 
 func place() -> void:
@@ -914,6 +928,13 @@ func place_nav_mark() -> void:
 ## share of its travel), more while it's held, the faster the further it's pushed; the second not before first s (a
 ## d-pad's: NAV_FIRST)
 func nav_sticks(x: float, y: float, delta: float, dead := 0.5, first := 0.0) -> void:
+	var step := stick_step(x, y, delta, dead, first)
+	if not step.is_empty():
+		nav(step[0], step[1])
+
+
+## The step that push makes this frame ([nav()'s action, whether it's a held stick's further one]), none: empty
+func stick_step(x: float, y: float, delta: float, dead: float, first: float) -> Array:
 	var way := Vector2i.ZERO
 	var push := 0.0
 	if absf(y) > dead and absf(y) >= absf(x):
@@ -924,17 +945,17 @@ func nav_sticks(x: float, y: float, delta: float, dead := 0.5, first := 0.0) -> 
 		push = absf(x)
 	if way == Vector2i.ZERO:
 		nav_held = way
-		return
+		return []
 	var every := lerpf(NAV_SLOW, NAV_FAST, clampf((push - dead) / maxf(1.0 - dead, 1e-6), 0.0, 1.0))
 	var again := way == nav_held
 	if again:
 		nav_wait -= delta
 		if nav_wait > 0.0:
-			return
+			return []
 	nav_held = way
 	# (a d-pad's first repeat waits: it's all the way over at once, and a press as long as a finger's went two steps)
 	nav_wait = every if again else maxf(every, first)
-	nav("up" if way.y > 0 else ("down" if way.y < 0 else ("right" if way.x > 0 else "left")), again)
+	return ["up" if way.y > 0 else ("down" if way.y < 0 else ("right" if way.x > 0 else "left")), again]
 
 
 # ----- building -----
@@ -968,12 +989,16 @@ func build() -> void:
 			quit_asked = QUIT_WAIT
 			quit_button.text = "Quit?")
 	head_buttons.add_child(quit_button)
+	var menu := pill("Menu", Color(0.55, 0.6, 0.75))
+	menu.tooltip_text = "The start menu: the first lesson, the worlds"
+	menu.pressed.connect(func() -> void: menu_wanted.emit("list"))
+	head_buttons.add_child(menu)
 	var shut := pill("✕", Color(0.9, 0.5, 0.5))
 	shut.tooltip_text = "Close the panel"
 	shut.pressed.connect(func() -> void: shut_wanted.emit())
 	head_buttons.add_child(shut)
 	var title := Label.new()
-	title.text = "Eternal Tide Drone Sim"
+	title.text = "Eternal Tide"
 	title.add_theme_font_size_override("font_size", 20)
 	title.add_theme_color_override("font_color", TEXT)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1589,6 +1614,13 @@ func build_custom(item: Dictionary, accent: Color) -> Control:
 			picture.pressed.connect(func() -> void: thumbnail_wanted.emit())
 			line.add_child(picture)
 			return line
+		"credits":
+			var line := HBoxContainer.new()
+			var credits := pill("Credits and Licenses", accent)
+			credits.tooltip_text = "What this app is made with, and its licenses"
+			credits.pressed.connect(func() -> void: menu_wanted.emit("credits"))
+			line.add_child(credits)
+			return line
 		"quest", "pad":
 			var quest: bool = item["custom"] == "quest"
 			var table := Control.new()
@@ -1637,7 +1669,7 @@ func draw_bound(on: Control, accent: Color, quest: bool) -> void:
 			elif not throttles.has(id):
 				doing.append("With a throttle: another %d%%" % roundi(given * boost) if quest else "With the throttle on: another third")
 		if id == "menu":
-			doing.append("This panel, open and shut")
+			doing.append("The menu, open and shut" if app("controls") == "easy" else "This panel, open and shut")
 		if quest and id == "right_trigger":
 			doing.append("the panel's click")
 		elif quest and id == "right_grip":
