@@ -499,7 +499,7 @@ pub fn build(
         cover_reach: ask.coarse.then_some(ask.reach * c.cover_share),
         camera: Some(ask.camera),
         outline_within: if near { ask.outline_within } else { 0.0 },
-        height: ask.height,
+        height: cut_for,
         held: ask.held,
     };
     let [bar_flatness, push_share, push_step, push_least_height, push_least_sin, split_ahead] = c.measures;
