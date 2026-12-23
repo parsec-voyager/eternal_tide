@@ -150,10 +150,10 @@ impl ErSurfaceMap {
                         && jobs.contains(&pending.d)
                     {
                         let triangles = upload.triangles();
-                        // (a build's parts, for the ones outside the view not to be drawn: floor_view.rs)
                         let own = upload.finished().flatten();
-                        if let (Some(own), Some(cut)) = (&own, upload.cut()) {
-                            self.floor_view.ready(pending.d, own, cut);
+                        // (a build's small pieces, for those outside the view to be left out: floor_view.rs)
+                        if let (Some(own), Some(pieces)) = (&own, upload.pieces()) {
+                            self.floor_view.ready(pending.d, own, pieces);
                         }
                         self.ready.insert(pending.d, (own, triangles, BuiltFrom { triangles, ..from }));
                     }

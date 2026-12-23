@@ -942,37 +942,31 @@ with both; the 73 s moment 54.9, 57.5, 71.2, 72.0 (a copy of the floor drawn who
   that `frames_view_stats()` shows pieces left out there, then the 36 and 73 s moments with and without
   `--frames-whole`: frames a second, GPU time, and the scripts' time, where the chunks sent again show); the Mac's
   run of the two tests and a flight each way.
-- The floor's built levels, built (`floor_view.rs`, `mesh_data.rs`'s `finish_cut()`): the builder's thread cuts a
-  level's polygons by their direction from the drone into parts of at most 8,192 triangles (24 directions, a full
-  one halved by place), each its own mesh with balls round every 512 triangles or so; the game draws a part only
-  while one of its balls reaches the view (the frames' margin and lead, and eyes), each frame. A part is a MultiMesh
-  of one piece shown or not, never a hidden node: an object taken out of Godot's list reorders the frames' draws and
-  flips pixels where their faces coincide. A build made to last is cut round the drone's own place, not the camera
-  put down its course (`workers.rs`'s `about()`). Parts left out against every part drawn: 0 pixels differ in 439
-  views (`tests/frames_view.gd`), and nothing in either eye's own view is left out, in the cloud and in the headset's
-  dives (16 heights a second, 298 and 430 loops down; 0.15, 25 loops). Against a level as the one object it was
-  (`--floor-both`) a few pixels a view differ (2 on average and 12 of 195,000 at the most): a level's polygons overlap at a few places,
-  the first drawn wins the pixel, and parts can't be drawn in the whole mesh's order. The test fails over 24.
-  The seams don't flicker: turned slowly in the stand-in headset (180 pictures of 0.02 to 0.4 degrees apart), as many
-  pixels blink with the floor in parts as with it whole, to 3 in 340,000.
-- What the first cut, into 54 directions, gained in the headset, held at 73 s, two rounds: main 14.4 ms of GPU time
-  (55 frames a second), the frames' half alone 13.9 (56), with the floor's 13.45 (58 to 59); at 36 s nothing over the
-  frames' half. The draw calls took most of it: with the counts of the same moment (cloud: 0.51 million triangles
-  fewer for 230 calls more) and the 3.8 ms a million of the floor's triangles were worth when a test left them out of
-  whole levels, a call costs some 6 us; the pair with the frames whole (0.41 million fewer, 246 more, 0.15 ms) says
-  the same. 24 directions leave out as much for fewer calls (387 for 469 at 73 s, where main has 240). **To do:** in
-  the headset, 24 directions against 54 (`--floor-side=3`), and every part drawn (`--floor-all`) against the levels
-  whole (`--floor-whole`), the calls' own cost; the Mac's run (`frames_view_floor`, `frames_view_slow`). Not cut: the
-  map's own surface (62,000 triangles), the patches, a supertile map's floor. A substitution map's built levels go
-  through the same cut and haven't been flown.
+- The floor's built levels, built (`floor_view.rs`, `mesh_data.rs`'s `finish_pieces()`): the builder's thread lays a
+  level's polygons in pieces of up to 512 triangles near each other, each one run of its surface's indices, and each
+  frame the runs of the pieces outside the view (the frames' margin and lead, and eyes) are written over with one
+  corner, so the GPU drops their triangles. The level stays one object. Blanked against everything drawn: 0 pixels
+  differ in 439 views in a window and 30 in the stand-in headset's two eyes (`tests/frames_view.gd`), and nothing in
+  an eye's own view is left out in five dives. Against the polygons in the order they were built in, as before
+  (`--floor-both`), 1 pixel a view differs on average, 9 of 195,000 at the most: polygons overlap at a few places, and
+  the first drawn wins the pixel. The test fails over 12.
+- In the headset (23 December, a trial of it, held; GPU ms a frame at 545 MHz, at 73 and 36 s): everything drawn 13.5
+  and 14.0 (58 and 54 frames a second), blanked 11.2 and 12.5 (70 and 60), the view turned all round 11.2 and 12.5
+  where everything drawn is 13.8 and 14.4; no floor at all 8.5 and 9.6. A blanked triangle costs nothing to be seen at
+  73 s, 0.7 ms for 0.89 million at 36 s; writing 50 kB of indices a frame nothing, 150 kB up to 0.3 ms, 400 kB 0.6 to
+  0.8. Cutting each level into some 25 objects shown or not, tried first, left it at 13.1 and 13.6: a draw call costs
+  3 to 4 us there. **To do:** this version's dives in the headset, each eye checked and somebody watching for
+  flicker, and its pictures there (`--held-eyes --views=40`); the Mac's run (`frames_view_floor`, `frames_view_slow`,
+  `paused_view`). Not laid in pieces: the map's own surface (62,000 triangles), the patches, a supertile map's floor.
+  A substitution map's built levels are, and haven't been flown. The indices are kept in memory too, 7.5 MB at 73 s.
 - The frames' choosing in dives: 0.57 to 0.72 ms a frame in the headset with the test's own check in it and its view
   spun about up to 120 degrees a second. In the cloud, 16 heights a second: 0.40 ms so, 0.30 without the check (now
   left out of the count), 0.09 with the view as the dive has it (`--steady`).
 
 Origin: found by the count of 22 December (the pieces hidden by the body turned out few: 0 to 9%; those outside the
 view many).
-Last checked: 2026-12-22, on 16cffe5: the cloud's tests as above (24 directions there only); the headset's figures
-are 4871e18's (54 directions).
+Last checked: 2026-12-23, this pull request: the cloud's tests as above; the headset's figures are a trial's of the
+same blanking (LAG and the most blanked a frame were set since).
 
 ### [~] The frames behind a fast dive in the headset
 

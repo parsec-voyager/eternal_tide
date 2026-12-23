@@ -209,6 +209,7 @@ func _physics_process(_delta: float) -> void:
 ## tick and the headset's placing of its origin): the pieces outside the view aren't sent to be drawn (the map's
 ## frames_look(): frames/view.rs). Both eyes' in the headset. No eyes while another camera draws the same world (the
 ## headset's thumbnail), or with a test's --frames-whole: everything is drawn, as it was before 22 December 2026.
+## In a pause too (_ready()): the head still turns.
 func frames_look() -> void:
 	if map == null or not map.has_method("frames_look"):
 		return
@@ -235,7 +236,6 @@ func frames_look() -> void:
 
 ## The end of a frame's scripts (the last FrameMark's work)
 func frame_end() -> void:
-	frames_look()
 	frame_ended = Time.get_ticks_usec()
 	frame_scripts = (frame_ended - frame_began) / 1000.0
 	frame_tick = map.tick_cost() if frame_scripts > SCRIPTS_LONG and map != null and map.has_method("tick_cost") else {}
@@ -245,10 +245,14 @@ func _ready() -> void:
 	# After the camera's flight and the map's tick, every frame (_process)
 	process_priority = 10
 	frames_whole = "--frames-whole" in Args.user()
-	for mark in [[-2000, frame_begin], [2000, frame_end]]:
+	for mark in [[-2000, frame_begin], [1999, frames_look], [2000, frame_end]]:
 		var node := FrameMark.new()
 		node.process_priority = mark[0]
 		node.work = mark[1]
+		# (the head turns on through a pause: with the view told only while flying, the frames were missing where it
+		# turned to, 23 December 2026)
+		if mark[1] == frames_look:
+			node.process_mode = Node.PROCESS_MODE_ALWAYS
 		add_child(node)
 	RenderingServer.frame_pre_draw.connect(func() -> void: frame_drawing = Time.get_ticks_usec())
 	RenderingServer.frame_post_draw.connect(func() -> void: frame_drawn = Time.get_ticks_usec())
