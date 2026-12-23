@@ -967,7 +967,7 @@ with both; the 73 s moment 54.9, 57.5, 71.2, 72.0 (a copy of the floor drawn who
 Origin: found by the count of 22 December (the pieces hidden by the body turned out few: 0 to 9%; those outside the
 view many).
 Last checked: 2026-12-23, this pull request: the cloud's tests as above; the headset's figures are a trial's of the
-same blanking (LAG and the most blanked a frame were set since).
+same blanking (at most 512 kB blanked a frame there, 256 now).
 
 ### [~] The frames behind a fast dive in the headset
 
