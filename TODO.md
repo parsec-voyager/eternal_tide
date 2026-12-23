@@ -1475,8 +1475,8 @@ view. The sponge is sharp at any depth (flown headless to 1e-340, eight minutes 
 wall, drawn and checked at 1e-102, its numbers at 1e-250, at corners and edges too). The Mandelbulb is rich to some 6
 to 12 decades down, then drawn out into smooth sheets, its own shape.
 Last checked: 22 December.
-- The user likes the look (22 December, from pictures). Theirs to say: whether a third comes next. Suggested: a folded
-  fractal with more to see than the sponge (the Mandelbox or a kaleidoscopic one), which stays sharp at any depth.
+- The user likes the look (22 December, from pictures). The Mandelbox comes next (the user's wish), a pull request of its
+  own after this one.
 - In the headset (22 December, `tests/march_time.gd`; 13.9 ms is a frame's room, 2.1 of it taken with nothing drawn), the
   GPU's ms at 1.0, 0.7 and 0.5: the sponge 11.2, 11.2 and 6.2, deep down 19.7, 12.4 and 11.7, at an edge 23.1, 12.0 and
   11.3; the Mandelbulb from outside 11.4, 11.3 and 10.7, close to it 88, 31 and 18.6, deep down 94, 33 and 19.4. Maps open
@@ -1694,10 +1694,9 @@ The user's to say or to try (each written out in its item above):
 - By hand in the headset: Head Moves Drone with a gamepad flying, the orbit switch with the panel open, a gamepad's
   stale taps (the reviews' item); the Earth's sky from its start (the orb under the globe, the stars still); a smooth
   map's load, a short wait over black till it's whole (the smooth map's start item).
-- Whether a third solid fractal comes next, a Mandelbox (section 5).
 - A map exported again while it's flown (desktop): loaded again in place, the drone where it was (`godot/reload.gd`).
   In the cloud every kind passes `tests/reload_map.gd`; not yet flown on the Mac, nor with an export from Blender.
-- The spectator view in Resolume or VDMX.
+- The spectator view in Resolume or VDMX; the tree maps' branches at the tips or along each branch (section 5).
 
 Older, unchanged:
 - Detail at 70% in the headset; half-resolution sphere maps.
