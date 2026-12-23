@@ -90,6 +90,10 @@ pub struct Features {
     pub default_clip_start: f64,
     pub scale_lens_clip: bool,
     pub scale_lens_clip_zoom: bool,
+    /// The camera scaled with the drone by the scale control, and by zoom (the add-on's Scale Camera: on where a map
+    /// doesn't say)
+    pub scale_camera: bool,
+    pub scale_camera_zoom: bool,
     /// The clip planes scaled with the Camera control (the add-on's Scale Lens Clip with Camera)
     pub scale_lens_clip_with_camera: bool,
     pub auto_brake: bool,
@@ -547,6 +551,8 @@ pub fn flight_of(scene: &Value, rig: &Value, frame: &Configs) -> Result<Flight, 
     );
     let number = |g: &Value, k: &str| g.get(k).and_then(|x| x.as_f64()).ok_or_else(|| format!("{k}: not a number"));
     let flag = |g: &Value, k: &str| g.get(k).and_then(|x| x.as_bool()).unwrap_or(false);
+    // (one that's on in a map exported before it was written)
+    let on_unless = |k: &str| cs.get(k).and_then(|x| x.as_bool()).unwrap_or(true);
     let axis = |k: &str| axes.get(k).and_then(|a| a.as_str()).and_then(|a| a.parse::<i64>().ok());
     let percent = |k: &str| number(cs, k).map(|x| x / 100.0);
     let stick_deadzone = |a: &str| percent(&format!("{a}_deadzone")).map(|d| d.min(0.999));
@@ -623,13 +629,15 @@ pub fn flight_of(scene: &Value, rig: &Value, frame: &Configs) -> Result<Flight, 
         auto_scale: flag(cs, "auto_scale"),
         auto_scale_mesh: flag(cs, "auto_scale_mesh"),
         auto_scale_max_distance: cs.get("auto_scale_max_distance").and_then(|x| x.as_f64()).unwrap_or(0.0),
-        auto_scale_max_at_start: cs.get("auto_scale_max_at_start").and_then(|x| x.as_bool()).unwrap_or(true),
+        auto_scale_max_at_start: on_unless("auto_scale_max_at_start"),
         auto_scale_axes: split("auto_scale"),
         bounded: flag(cs, "bounded"),
         default_clip_start: number(cs, "default_clip_start")?,
         scale_lens_clip: flag(cs, "scale_lens_clip"),
         scale_lens_clip_zoom: flag(cs, "scale_lens_clip_zoom"),
-        scale_lens_clip_with_camera: cs.get("scale_lens_clip_with_camera").and_then(|x| x.as_bool()).unwrap_or(true),
+        scale_camera: on_unless("scale_camera"),
+        scale_camera_zoom: on_unless("scale_camera_zoom"),
+        scale_lens_clip_with_camera: on_unless("scale_lens_clip_with_camera"),
         auto_brake: flag(cs, "auto_brake"),
         brake_factor: number(cs, "brake_factor")?,
         min_scale: number(cs, "min_scale")?,

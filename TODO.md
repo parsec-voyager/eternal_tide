@@ -1176,12 +1176,6 @@ tried): the search ends short. The smooth Darb torus's face 26, random points a 
 halvings, 114 of 300 at 250, 224 of 300 at 300 (22 December 2026; before that day 85 of 150 at 220). A dive at 3
 heights a second gets there in 53 s, if it's held on the corner all the way.
 
-### [ ] The drone drifts after a reset mid-flight with the add-on's "Fly by the Core"
-
-A world moved off its first coordinates before a flight: the core's drone drifts toward the target where the add-on's
-own flies straight (`tools/probes/reset_mid_flight.py` in the add-on shows it). Experimental and off by default; the
-rest of that switch is section 6's.
-
 ### [ ] Cosmetics, if seen
 
 Cosmetics, if seen: beam ends on uneven meshes, pinholes on bent quads' floors, speckled crossings far away,
@@ -1486,25 +1480,33 @@ c. The switch: the add-on's Extras has "Fly by the Core (Experimental)" (flight_
 default; add-on df2f1fe, core 0.22.0 shipped): on, the drone is flown by a `Drone` once a frame (fly_core_frame():
 the 0.01 s ticks beat against the 1/60 s frames, a judder; once a frame, even), its pose written to the rig and
 get_camera_matrix(); the add-on keeps picking, the selection and its configs, the HUD (readouts from the core's
-state()), Record Camera, Keep Drone at Origin (Drone.rescale()), the sound, and the maps' own moves (add-on 92f5884:
-sphere, surface and endless maps' loops and recenters decided by the add-on's own code, their drone part given to the
-core's drone as relabels, as the shadow does; the core's flight never held at the limits on a map whose world
-loops, as Godot's). Checked (tools/core_flight_check.py, against the add-on's own flight): the 13 recorded
-scenarios 0.3 to 1% apart (the per-frame against per-tick physics); the Darb torus, the cube sphere, the Blue
-Marble Earth and the gem galaxy dives the same loops and recenters, heights 0.2 to 3.5% apart, no jumps; off, frame
-for frame the same as before. Then (add-on 3b53b84) a Mandelbrot floor (the add-on's loops and mandelbrot.loop(), the
-core's drone relabeled about the point below: the dive 82/84 loops, no jump) and an Earth of 3D tiles
-(sphere.floor_move() as the core's floor(), follow_base() a tick at a time; untested with tiles, which don't stream
-headless), and the add-on's scale limits kept on a scene without a loop (the core kept none there: a minute of
-scaling down took Blender's float32 drone to scale 0). Falls back only with Record (inputs) on or a parented
-Drone. The scale's limits without a loop, the core's side: the flight crate's Live::set_hold_limits(), the binding's
-`Scene(..., hold_limits=True)` (the scene's limits held where it doesn't loop, never on a surface map; the core's
-features hold any finite limits, and now fit them with nothing selected too, as fit_scale_range()). The add-on
-flies by it since core 0.23.0 (add-on fb68596: its held_limits() keeps its own clamps, the loop by 1 retired).
-A review's four
-findings fixed (add-on 6765045..23470b5: the tilt at rest, the HUD's readouts in the add-on's meters, the scale
-held where a map's host can't loop, Reset Scale and Reset Locations mid-flight). Left: those two fallbacks, the maps' loops in the frame-change handler in a windowed Blender, and the
-user's flight with the sticks (the Earth's tiles and a Mandelbrot floor among them).
+state()), Record Camera, Keep Drone at Origin (Drone.rescale()), the sound, and the maps' own moves (add-on
+92f5884: sphere, surface and endless maps' loops and recenters decided by the add-on's own code, their drone part
+given to the core's drone as relabels, as the shadow does; the core's flight never held at the limits on a map
+whose world loops, as Godot's). Checked (tools/core_flight_check.py, against the add-on's own flight): the 13
+recorded scenarios 0.3 to 1% apart (the per-frame against per-tick physics); the Darb torus, the cube sphere, the
+Blue Marble Earth and the gem galaxy dives the same loops and recenters, heights 0.2 to 3.5% apart, no jumps; off,
+frame for frame the same as before. Then (add-on 3b53b84) a Mandelbrot floor (the add-on's loops and
+mandelbrot.loop(), the core's drone relabeled about the point below: the dive 82/84 loops, no jump) and an Earth of
+3D tiles (sphere.floor_move() as the core's floor(), follow_base() a tick at a time; untested with tiles, which
+don't stream headless), and the add-on's scale limits kept on a scene without a loop (the core kept none there: a
+minute of scaling down took Blender's float32 drone to scale 0). The scale's limits without a loop, the core's
+side: the flight crate's Live::set_hold_limits(), the binding's `Scene(..., hold_limits=True)` (the scene's limits
+held where it doesn't loop, never on a surface map; the core's features hold any finite limits, and now fit them
+with nothing selected too, as fit_scale_range()). The add-on flies by it since core 0.23.0 (add-on fb68596: its
+held_limits() keeps its own clamps, the loop by 1 retired). A review's four findings fixed (add-on
+6765045..23470b5: the tilt at rest, the HUD's readouts in the add-on's meters, the scale held where a map's host
+can't loop, Reset Scale and Reset Locations mid-flight). It fell back to the add-on's own flight with Record
+(inputs) on or a parented Drone, and left out Ground, stop at surface on a plain mesh and Scale Camera off. What
+those need of the engine is in (22 December): `Drone.carry()` (the drone rides with its parent), `Drone.flown` and
+`shown_velocity()` (what a step's physics was given and the velocity shown, for the recording's keys), `surface_start`
+(a surface moved over the drone) and `scale_camera` in the core. The add-on's half flies by them, in its own pull
+request, once a release has them: 37 flights and 7 map flights old against new in the cloud, 17 and 3 of them new to
+its check. On the Mac too (48 flights, 22 December), which showed a fault of the pose drawn: an object moving over the
+drone had it drawn inside the object on every third frame, up to 8 times as far where it looped (mended: shown from
+where it was on the object). Left: on frames with no step in them (a scene over 100 fps) the object is still drawn over
+the drone for that frame, as in the add-on's own flight; the maps' loops in the frame-change handler in a windowed
+Blender; and the user's flight with the sticks (the Earth's tiles and a Mandelbrot floor among them).
 
 #### [ ] d. flight.py's own pose math deleted
 

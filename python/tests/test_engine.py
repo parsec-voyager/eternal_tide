@@ -1318,6 +1318,59 @@ def test_drone_hold_limits():
     assert scale < min_scale * 1e-20, f"a surface map's limits are the host's loops: {scale}"
 
 
+def test_drone_carried():
+    """A drone carried with what it rides on (Drone.carry(), for a parented Blender drone): the pose and what's shown of
+    it moved, turned and scaled, as is the way it flies; what each step's physics was given can be read back
+    (Drone.flown), and with Scale Camera off the camera keeps its size in the world"""
+    data = json.loads((ROOT / "vectors/flight/scene_monkey_smooth.json").read_text())
+    data["scene"]["control_settings"].update(scale_camera=False, auto_scale=False, loop=False, wrap=False)
+    scene = _native.Scene(json.dumps(data["scene"]), json.dumps(data["rig"]), json.dumps(data["configs"]), False)
+    assert scene.error is None, scene.error
+    axes = [0.0] * 8
+    axes[int(data["scene"]["control_axes"]["throttle"])] = -1.0
+    still, ridden = (_native.Drone(scene, (0.0, 0.0, 10.0), 1.0) for _ in range(2))
+    assert still.flown is None
+    for drone in (still, ridden):
+        for _ in range(30):
+            drone.frame(scene, axes, {}, 1.0 / 60.0)
+    assert 0.0 < sum(v * v for v in ridden.shown_velocity()), "no velocity shown"
+    commands, params, share = ridden.flown
+    assert commands.thrust > 0.0 and share == 1.0 and params.air_density >= 0.0, ridden.flown
+
+    def carried(p):
+        """Twice the size, a quarter turn about Z, moved"""
+        return (5.0 - 2.0 * p[1], -1.0 + 2.0 * p[0], 0.5 + 2.0 * p[2])
+
+    ridden.carry((0.5 ** 0.5, 0.0, 0.0, 0.5 ** 0.5), 2.0, (5.0, -1.0, 0.5))
+    for frames in range(2):
+        for way in ("pose", "shown"):
+            a, b = (d.pose if way == "pose" else d.shown() for d in (still, ridden))
+            off = max(abs(x - y) for x, y in zip(carried(a[0]), b[0]))
+            assert off < 1e-9 and abs(b[3] / a[3] - 2.0) < 1e-9, f"{way}, flown on {30 * frames}: {off} off"
+        for drone in (still, ridden):
+            for _ in range(30):
+                drone.frame(scene, axes, {}, 1.0 / 60.0)
+    def camera_size(drone):
+        return float(json.loads(drone.state())["camera_scale"])
+
+    size, camera = still.pose[3], camera_size(still)
+    for _ in range(60):
+        still.frame(scene, [], {"scale": 1.0}, 1.0 / 60.0)
+    assert still.pose[3] > 1.1 * size, "the scale control didn't scale the drone"
+    grown = still.pose[3] * camera_size(still) / (size * camera)
+    assert abs(grown - 1.0) < 1e-9, f"the camera grew {grown} times with the drone"
+    # (nothing selected: nothing to stop at, and setting it is nothing)
+    still.surface_start = (1.0, 2.0, 3.0)
+    assert still.surface_start is None
+    for bad in (((0.0,) * 4, 1.0, (0.0,) * 3), ((1.0, 0.0, 0.0, 0.0), 0.0, (0.0,) * 3)):
+        try:
+            still.carry(*bad)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f"a bad ride taken: {bad}")
+
+
 if __name__ == "__main__":
     test_bar_at()
     print("engine: which of a level's bars a point is in, as the add-on answered on recorded asks")
@@ -1379,3 +1432,5 @@ if __name__ == "__main__":
     print("engine: the drone flies a map's scene as Godot's host flies it (Scene, Drone)")
     test_drone_hold_limits()
     print("engine: a float32 host's drone is held at the scale's limits without a loop (Scene(hold_limits=True))")
+    test_drone_carried()
+    print("engine: a drone rides along with what carries it (Drone.carry()), and says what its steps were given")

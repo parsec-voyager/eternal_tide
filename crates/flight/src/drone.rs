@@ -15,7 +15,7 @@ use crate::scene::{Features as SceneFeatures, Flight};
 use eternal_return_core::features::{
     Controls, Features, Frame, MOST_FRAME, Pose, Readings, Settings, Surroundings, control_position, convert_control,
 };
-use eternal_return_core::physics::{quat_multiply, rotation_matrix};
+use eternal_return_core::physics::{Quat, quat_multiply, rotation_matrix};
 use eternal_return_core::rates::{FlightMode, Sticks, flight_mode_params, sticks_to_commands};
 use eternal_return_core::{Commands, DroneParams, DroneState};
 
@@ -234,6 +234,8 @@ impl Drone {
             default_clip_start: self.clip_rest() * self.camera_scale,
             scale_lens_clip: f.scale_lens_clip,
             scale_lens_clip_zoom: f.scale_lens_clip_zoom,
+            scale_camera: f.scale_camera,
+            scale_camera_zoom: f.scale_camera_zoom,
             auto_brake: f.auto_brake,
             brake_factor: f.brake_factor,
             min_scale,
@@ -273,6 +275,7 @@ impl Drone {
             }
         }
         let frame = self.features.frame(&mut self.pose, &mut self.state, &controls, &settings, dt, world);
+        self.camera_scale *= frame.camera;
         self.pivot = if controls.orbit > 0.0 { world.measure(self.pose.position).map(|t| t.origin) } else { None };
         frame
     }
@@ -374,6 +377,18 @@ impl Drone {
         self.features.shown(&self.pose)
     }
 
+    /// The camera's own size at the pose drawn now (camera_scale is after the last step, which the scale control moves
+    /// with Scale Camera off)
+    pub fn shown_camera_scale(&self) -> f64 {
+        self.camera_scale * self.features.shown_camera()
+    }
+
+    /// The velocity at the time of the pose drawn now (Features::shown_velocity(): the world's axes, drone meters a
+    /// second)
+    pub fn shown_velocity(&self) -> V3 {
+        self.features.shown_velocity(&self.state)
+    }
+
     /// The clip planes at the pose shown (world units): the features' are the last step's, and drawn with the shown
     /// pose's scale they went back and forth by the step's scaling every other frame (the clip end 50,000 then 49,714
     /// drone m: things at either plane flickered)
@@ -411,6 +426,14 @@ impl Drone {
         self.features.rescale(s, offset);
     }
 
+    /// The drone moved with what it rides on (a Blender drone parented to another object, that object moved): every
+    /// point p fixed to that is now offset + s * p turned by turn. Its pose, its velocity's way and its clip planes go
+    /// with it, nothing shown between; what its features measured in the world stays, so a ride counts as flight
+    /// (Features::carry())
+    pub fn carry(&mut self, turn: Quat, s: f64, offset: V3) {
+        self.features.carry(&mut self.pose, &mut self.state, turn, s, offset);
+    }
+
     /// Lens clip now: how many times as far the view ends as the scene has it at the drone's size (1 untouched; the
     /// Lens Clip control without Bounded, or the drone scaled without Scale Lens Clip, move it)
     pub fn lens_clip(&self) -> f64 {
@@ -421,7 +444,7 @@ impl Drone {
     /// The view's size: world units a meter of the viewer's (the drone's shown scale times the camera's own,
     /// camera_scale): what the host draws the map at one over
     pub fn view_scale(&self) -> f64 {
-        self.shown().scale * self.camera_scale
+        self.shown().scale * self.shown_camera_scale()
     }
 
     /// The fog's distance now (world units) for a scene's (drone meters): the same share of the way to where the
@@ -460,7 +483,7 @@ impl Drone {
         json!({
             "position": p.position.map(exact), "orientation": p.orientation.map(exact), "frame": p.frame.map(exact),
             "scale": exact(p.scale), "clip": [exact(start), exact(end)], "clip_rest": exact(self.clip_rest()),
-            "camera_scale": exact(self.camera_scale), "jumps": self.features.jumps,
+            "camera_scale": exact(self.shown_camera_scale()), "jumps": self.features.jumps,
             "velocity": self.state.velocity.map(exact), "readings": readings,
         })
     }
