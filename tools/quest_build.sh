@@ -33,9 +33,8 @@ fi
 [[ -d ${ANDROID_HOME:-}/build-tools ]] || { echo "no Android SDK: set ANDROID_HOME"; exit 1; }
 fetch_templates android_source.zip
 copy_game "$@"
-# (the license, and those of Godot, the crates and the rest of others' work in it, which have to go with it)
+# (the game's own license too: a zip has it beside the game, an app has nowhere else)
 cp "$root/LICENSE" "$project/LICENSE.txt"
-cp "$root/THIRD_PARTY.txt" "$project/"
 "$root/tools/fetch_godot_addons.sh"
 mkdir -p "$project/addons"
 cp -R "$root/godot/addons/godotopenxrvendors" "$project/addons/"
@@ -96,7 +95,7 @@ presets = f"{project}/export_presets.cfg"
 quest, packed = re.search(r'^\[(preset\.\d+)\]\s+name="Quest"$.*?^include_filter="(.*?)"$', open(presets).read(),
                           re.M | re.S).groups()
 change(presets, f"[{quest}]", {"exclude_filter": '"tests/*"',
-                               "include_filter": f'"{packed}, LICENSE.txt, THIRD_PARTY.txt"'})
+                               "include_filter": f'"{packed}, LICENSE.txt"'})
 options = {
     # Android 14's rules, the one target the store takes, and at least Android 12L, which it recommends
     "gradle_build/target_sdk": '"34"',

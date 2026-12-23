@@ -23,7 +23,7 @@ It's the daily app ([quest.md](quest.md)) but for this:
 - marked as a VR app outright: Godot and the plugin ask for head tracking as something the game could do without, which
   the store takes for a flat app's;
 - no permission to follow the eyes, which the plugin asks for by itself (for foveation) and a Quest 3 or 3S can't do;
-- the license and others' ([THIRD_PARTY.txt](../THIRD_PARTY.txt)) in it. No page in the game shows them yet.
+- the game's own license in it, beside the others' ([THIRD_PARTY.txt](../THIRD_PARTY.txt), the menu's Credits).
 
 A release build can't be reached with `run-as`, so `tools/quest_test.sh` and the batteries don't work on it: they stay
 the daily app's. It's looked at through `adb logcat` and `adb shell screenrecord`.
@@ -64,7 +64,7 @@ Meta tests it. Recommended rules can be missed; the others can't.
 | Functional.1 | 45 minutes without a crash or a freeze | To fly, with the run above |
 | Functional.2 | The flight pauses when the Quest's menu opens | **Not yet**, being built (23 December) |
 | Input.4 | Under that menu it goes on drawing, shows no hands or controllers and takes no input | The build says it does. To see in the headset with the pause |
-| Functional.3 | Nobody gets stuck | **Not yet** for a stranger: no start menu or first lesson |
+| Functional.3 | Nobody gets stuck | By design: the start menu, the first lesson and the Easy controls (23 December). To see with someone who has never flown it |
 | Functional.4 | Nothing of the user's is lost | By design: settings are saved as they're changed |
 | Functional.5 | The view follows leaning and stepping, not only turning | By design |
 | Functional.6 | No other maker's headsets or controllers in it | Yes: the game names none |
@@ -84,7 +84,7 @@ Recommended:
 | Performance.4 | Drawn at 85% of full resolution or more, most of the time | At light load it's some 88%; a heavy dive goes under |
 | Security.1 | A check that whoever plays got it from the store | Left out: it takes Meta's own closed library, and the game is open source |
 | Functional.7 | Says so when the internet is missing | Nothing in it needs the internet while the Earth is left out |
-| Functional.10 | No menu stuck to the head | Yes: the HUD turns with the drone, the panel stays where it's put |
+| Functional.10 | No menu stuck to the head | Yes: the HUD turns with the drone, the panel and the menu stay where they're put, the lesson's words follow the head a little behind |
 | Functional.13 | The headset's language, else English | English |
 | Input.1, .2 | The menu button opens the menu, the grip picks things up | Yes: the settings panel, and dragging it |
 | Audio.1 | Sound that comes from somewhere | No sound yet |
