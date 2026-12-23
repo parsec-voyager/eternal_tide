@@ -142,7 +142,8 @@ that's Android's alone shows there before it does in the headset; the Quest's ap
 
 ## License
 
-MIT, see [LICENSE](LICENSE).
+MIT, see [LICENSE](LICENSE). The game's sounds (`godot/sounds/`) are its own too, synthesized from nothing: the wind by
+`tools/make_wind.py`, the drone's by the add-on's `tools/make_sounds.py`.
 
 ## How it was written
 
