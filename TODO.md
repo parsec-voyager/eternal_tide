@@ -1061,7 +1061,7 @@ further down (the Penrose plane 1,400 loops down: 15 to 20 loops a second of the
   - With the frame's turn at the supplier's lock as well (two commits not in main yet): the same. The smooth Darb
     torus 1,053 and 1,056 loops down at 32, 68.9 and 69.1 frames a second below today's depth, and 970 at 16,
     71.5; the Penrose monkey at 16, 65.4 below it; the dives and climbs 0, 1, 1 and 0 frames over 60 ms (74).
-  Not yet flown on the Mac or in the headset.
+  Not yet flown on the Mac.
 - Left, and to be measured there first: a dive this fast asks more of the frame's thread, whose work for each loop
   grows with depth (11 to 13 ms of it a loop 200 to 350 loops down the Penrose monkey, 22 to 26 at 500 to 900: "The
   headset's main thread in fast dives"; the tick's time over the loops a second), and the process's memory grows with
@@ -1075,11 +1075,16 @@ further down (the Penrose plane 1,400 loops down: 15 to 20 loops a second of the
   levels passed a second follow the tick's time, averaged, held to 5 ms. In the cloud with frames made as long as the
   headset's: 57 frames a second on both for 45 and 49, 27 levels a second for 36 on the Penrose monkey and 26 for 47
   on the flat map, no stand; the triangles monkey, the knot and the smooth Darb torus as fast as without; a dive at 8
-  heights a second untouched. Left: the headset's flight, 55 frames a second or more wanted on both.
+  heights a second untouched.
+- 23 December, the easing in the headset (32 heights a second, 30 s, two rounds by turns; a test's app that also held
+  the floor's cut-ahead thread and the kept draw orders, 448b135): flat Penrose 59.5 and 58.5 frames a second, its
+  least second 53, for 52.7 and 52.0 with the thread and no easing; the Penrose monkey 67.9 and 67.7, least 63, for
+  61.0 and 61.2. No stand of a quarter second on any side. Left: the easing without that thread in the headset (the
+  pace follows the tick, so it should go slower at about the same frames), and the Mac.
 Origin: found by the timed dives on a Linux machine, 22 December (as old as the surface's cells; the headset's 16
 and 32 heights a second dives both ended 401 to 406 loops down).
-Last checked: 2026-12-22, c8fc8fa with this change: the dives above: present without it, gone with it down to some
-1,000 loops (the smooth maps) there; not flown on the Mac or in the headset.
+Last checked: 2026-12-23, 448b135 in the headset: the easing as above; 22 December, c8fc8fa with this change: the
+dives above: present without it, gone with it down to some 1,000 loops (the smooth maps) there; not flown on the Mac.
 
 ### [~] A fast drone no longer flying through auto scale's target
 
