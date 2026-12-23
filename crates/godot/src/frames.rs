@@ -177,7 +177,8 @@ fn detail_angle(pixels: f64) -> f64 {
     if pixels > 0.0 { pixels / PIXELS_A_RADIAN } else { 0.0 }
 }
 
-/// An instance's floats in a MultiMesh's buffer: its 3 x 4 transform, then its custom data (its bend: instances())
+/// An instance's floats in a MultiMesh's buffer: its 3 x 4 transform, then its custom data (its bend and its number:
+/// instances())
 const INSTANCE_FLOATS: usize = 16;
 /// Diving, the levels wanted within this long are built before they are (parts.EARLY_TIME), this many at most
 /// (parts.EARLY_MOST)
