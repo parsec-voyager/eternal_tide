@@ -8,8 +8,9 @@ extends Node
 ##   pixel the outlines change is 1, 2, 3 or 4 quarters of the way to black (Blender's: one for each neighbor of another
 ##   piece), and each the cavity changes is lighter or darker within Blender's limits (0.28 to 2 times).
 ## With --rendering-method mobile (the headset's, which has neither) all five must be the same picture.
-## Then what they cost: the picture's GPU and CPU time (Godot's own) with neither, each and both, taken in turns over
-## ROUNDS rounds (--rounds=<n>) as fast as the machine draws, the medians printed. --out=<folder> saves the pictures.
+## Then what they cost: the picture's GPU and CPU time (Godot's own) and the whole frame's, with neither, each and both,
+## taken in turns over ROUNDS rounds (--rounds=<n>) as fast as the machine draws, the medians printed. On a Mac the GPU's
+## reads 0 (Metal gives Godot no such time): the whole frames' tell there. --out=<folder> saves the pictures.
 
 const Args := preload("res://args.gd")
 
@@ -122,21 +123,25 @@ func cost() -> void:
 	Engine.max_fps = 0
 	var times := {}
 	for name in LOOKS:
-		times[name] = [[], []]
+		times[name] = [[], [], []]
 	for turn in range(rounds):
 		for name in LOOKS:
 			look(name)
 			var began := Time.get_ticks_usec()
+			var last := began
 			var frame := 0
 			while frame < LEFT_OUT + 2 or (frame < TIMED and Time.get_ticks_usec() - began < TIMED_MOST * 1e6):
 				await RenderingServer.frame_post_draw
 				frame += 1
+				var now := Time.get_ticks_usec()
 				if frame > LEFT_OUT:
 					times[name][0].append(RenderingServer.viewport_get_measured_render_time_gpu(view))
 					times[name][1].append(RenderingServer.viewport_get_measured_render_time_cpu(view))
+					times[name][2].append((now - last) / 1000.0)
+				last = now
 	print("the picture's time at %s, medians (ms):" % get_viewport().get_texture().get_size())
 	for name in LOOKS:
-		print("  %-9s GPU %.2f  CPU %.2f  (%d frames)" % [name, median(times[name][0]), median(times[name][1]), times[name][0].size()])
+		print("  %-9s GPU %.2f  CPU %.2f  the whole frame %.2f  (%d frames)" % [name, median(times[name][0]), median(times[name][1]), median(times[name][2]), times[name][0].size()])
 
 
 func run() -> void:
