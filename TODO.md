@@ -1383,8 +1383,9 @@ maps beside their old versions; Blender's drawing, and the digit fractals delete
 ahead of section 1's bugs (the user, 23 December: "yes do both").
 
 The first step is written (`place.rs`, `surface.rs`, `copies.rs`), tested with no picture; the second, the fork, drawn
-and flown (`ErCopies`, `.copies.json`, `tools/copies_map.py`); and the third, the endless climb. The user asked for the
-rest up to a small forest straight through (23 December), knowing some of it may be redone.
+and flown (`ErCopies`, `.copies.json`, `tools/copies_map.py`); the third, the endless climb; and the fourth, trees designed
+in Blender and exported (the add-on's `tools/copies_design.py`, `tools/export_map.py`). The user asked for the rest up to a
+small forest straight through (23 December), knowing some of it may be redone.
 Last checked: 23 December.
 - The sponge and the bulb on the shared part flew the same as before, every frame's state alike over 24,000 frames, and
   drew the same pictures to the byte.
@@ -1413,8 +1414,12 @@ Last checked: 23 December.
   growing past its start's distance (such maps have it off), and on the way back the drone's place was left to a branch
   a hundred forks too big, whose ball it had come through (each search went the long way round, slower the farther it
   was). What's thinner than a pixel isn't drawn. A twig comes in at a pixel's width, which on a still picture isn't
-  seen; whether
-  far twigs shimmer in the headset is to be looked at there.
+  seen; whether far twigs shimmer in the headset is to be looked at there.
+- From Blender: a kind of piece is a collection, each copy an empty, moved, turned, mirrored and sized as any object, with
+  a preview of a few generations. The rules the export writes put every piece where the preview shows it, to 3 parts in
+  100,000 of its size, on 100 made-up designs (4,208 pieces), by the export and by the engine both. The user's own tree
+  (its nine empties, read from the file, which isn't changed) looks the same in Blender and in the game, before and after
+  two of its branches are moved.
 - A start picked at random beside the home branch was inside another tree's branch in 1 of 20 to 1 of 75 endless trees
   tried. Its distance doesn't tell (a wall's is the same from both sides, and stop at surface then holds the drone in), so
   the engine is asked whether it's inside (`Flown::inside()`), and the map's loading warns of it.

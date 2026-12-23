@@ -1543,6 +1543,38 @@ fn what_was_picked_is_found_again_from_another_place() {
     }
 }
 
+/// A design made in Blender: its rules as the add-on exported them, and where Blender's preview drew each piece (a matrix
+/// of its floats, row by row), by the add-on's tools/copies_check.py --record
+#[test]
+fn blender_s_preview_has_every_piece_where_the_engine_has_it() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../vectors/engine/copies_blender.json");
+    let told: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    let rules = Rules::from_settings(&told["rules"]).unwrap();
+    let home = Address::home(&rules);
+    let (mut deepest, mut mirrored) = (0, 0);
+    let pieces = told["pieces"].as_array().unwrap();
+    for piece in pieces {
+        let address = Address::from_state(&rules, &json!({ "up": 0, "down": piece["ids"] })).unwrap();
+        assert_eq!(address.piece().kind(&rules).name, piece["kind"].as_str().unwrap());
+        let (at, turn, size) = home.between(&rules, &address);
+        let (at, size) = (at.floats(), size.float());
+        let blender: Vec<f64> = piece["place"].as_array().unwrap().iter().map(|x| x.as_f64().unwrap()).collect();
+        for (j, k) in (0..12).map(|n| (n / 4, n % 4)) {
+            let ours = if k < 3 { size * turn[j][k] } else { at[j] };
+            let theirs = blender[4 * j + k];
+            assert!((ours - theirs).abs() < 1e-4 * size.max(0.05 * length(at)), "{piece}: {ours}, Blender {theirs}");
+        }
+        let across = [
+            turn[1][1] * turn[2][2] - turn[1][2] * turn[2][1],
+            turn[1][2] * turn[2][0] - turn[1][0] * turn[2][2],
+            turn[1][0] * turn[2][1] - turn[1][1] * turn[2][0],
+        ];
+        mirrored += (length(less(across, turn[0])) > 1.0) as usize;
+        deepest = deepest.max(address.steps().1);
+    }
+    assert!(pieces.len() > 40 && mirrored > 10 && deepest == 3 && rules.kinds.len() == 3, "{mirrored} mirrored");
+}
+
 #[test]
 fn each_piece_has_the_color_of_its_copy_or_its_kind() {
     let solid = |x: f64| json!({ "from": [x, 0, 0], "to": [x, 0, 1], "radii": [0.1, 0.05] });
