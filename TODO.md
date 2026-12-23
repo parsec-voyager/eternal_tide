@@ -330,8 +330,20 @@ Next:
   - Mended: a level's first build isn't made to last, only those after it (`build_ask_held()`, a test in
     `cell_floor.rs`). By the dive test that takes no light's turn for a jump, 6 dives a side: over 1% 6.8 a dive for
     11.2, over 2% 1.2 for 4.2. The smooth monkey (3 a side) over 1% none for 1.3, the knot none for 0.3. From the 3rd
-    second on none over 0.5% either way, and the builds drawn are as fresh. Not flown on the Mac or the headset yet.
-  - What's left there is the builds' own time: with each in 0.7 of it, over 1% 2.7 a dive and over 2% none.
+    second on none over 0.5% either way, and the builds drawn are as fresh.
+  - What's left there is the builds' own time (flown with each build counted as 0.7 of its time, over 1% 2.7 a dive and
+    over 2% none), so they're made sooner, the same to the bit: the bars' corners in one list, not two for each of
+    50,000 to 150,000 pieces, their cuts in buffers used again, a surface's points at its patches' own orders, a
+    piece's corners finding their root and their patch where the last one did. 145 builds of three slow dives, built
+    again by the code before and after, each at its best of 4 on one core of the cloud's: 0.78 of the time on the
+    triangles monkey, 0.71 on the smooth one, 0.80 on the knot, no build different. 6 dives a side on top of the
+    mend: over 1% 5.7 a dive for 8.8, over 2% 0.7 for 1.5.
+  - Flown on the Mac, 23 December, the triangles monkey, 8 dives a side by turns, the first 3 seconds counted (main,
+    44165b8 / the mend / the sooner builds on top): changes over 1% 14.5 / 10.3 / 6.4 a dive, dives with one over 2%
+    8 / 7 / 3 of 8, the largest 3.1 / 3.1 / 2.7%. The smooth monkey and the smooth knot: none over 1% on any side, 4
+    dives each. So the jumps are fewer, not gone. Not flown in the headset yet.
+  - Where the rest of a build goes: the surface's points at the bars' corners about a third, laying the mesh out a
+    fifth (its bytes written number by number in `mesh_data.rs`, not touched), the cells a tenth.
 - A patch on a face that touches the drone's only at a corner is taken for the surface unmeasured where the corner is
   irregular and the surface has an open edge (its frame there has no third order, so its bound is 0). Today another
   face nearly always refuses the level: 2 of 861 levels drawn as patches were off the surface on such a face
