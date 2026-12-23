@@ -579,8 +579,11 @@ func _process(delta: float) -> void:
 		if down:
 			return
 		panel_was.clear()
-	# The click's switch and the next map, by their buttons
-	binds.switches(inputs)
+	# The click's switch and the next map, by their buttons (a pilot's: the Easy controls have neither)
+	if main.easy.on():
+		binds.rest(inputs)
+	else:
+		binds.switches(inputs)
 
 
 ## The throttle this frame, a share of the full thrust (under 0: back), and throttle_hand: the hand that points it. As the
@@ -1134,7 +1137,7 @@ func draw_hud() -> void:
 		cross_layer.transform = Transform3D(Basis.IDENTITY, head.transform.origin + Vector3(0.0, 0.0, -quad_distance()))
 	var travel: float = HUD.GIMBAL_HALF - HUD.GIMBAL_DOT_HALF
 	var line: float = 2.0 * HUD.GIMBAL_LINE / z
-	var gimbals := [[-1.0, 3, 2], [1.0, 0, 1]] if settings.get("gimbals", false) else []
+	var gimbals := [[-1.0, 3, 2], [1.0, 0, 1]] if settings.get("gimbals", false) and not main.camera.easy else []
 	for g in gimbals:
 		var middle := Vector2(g[0] * -HUD.GIMBAL_CENTER.x, HUD.GIMBAL_CENTER.y)
 		shapes.append([rectangle(middle, HUD.GIMBAL_HALF, HUD.GIMBAL_HALF, z), HUD.COLOR, 0.0, true])

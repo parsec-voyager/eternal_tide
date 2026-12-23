@@ -206,6 +206,9 @@ func _ready() -> void:
 		# A choice only the headset has (Fly With's Quest controllers)
 		if not headset and entry.has("headset_items"):
 			entry["items"] = entry["items"].filter(func(pair: Array) -> bool: return not entry["headset_items"].has(pair[0]))
+		# (and one only the screen has: its keyboard)
+		if headset and entry.has("screen_items"):
+			entry["items"] = entry["items"].filter(func(pair: Array) -> bool: return not entry["screen_items"].has(pair[0]))
 		schema.get_or_add("app", {})[entry["id"]] = entry
 	# A map's own settings (ErEarth's "earth" group, ErMandelbrot's "mandelbrot"), described in the layout too
 	for group in OWN_GROUPS:
@@ -496,8 +499,11 @@ func refresh() -> void:
 	if radio_button_label != null:
 		var at := int(app(RADIO_BUTTON))
 		radio_button_label.text = "Panel Button: %s" % ("none yet" if at < 0 else "the radio's button %d" % (at + 1))
-	# The sections for what flies
+	# The sections for what flies ("easy" while the Easy controls do: whatever they're flown with, a pilot's bindings and
+	# flight modes do nothing then)
 	var flying := String(app("fly_with"))
+	if flying != "joypad" and app("controls") == "easy":
+		flying = "easy"
 	for pair in by_input:
 		# (a section of a map's own, the Earth's or the Mandelbrot's, shows only on such a map)
 		# (and one "only" for all but some ways of flying, "!gamepad,quest": hidden while one of those flies)
@@ -536,7 +542,7 @@ func _input(event: InputEvent) -> void:
 		toggle()
 	elif key and event.keycode == KEY_ESCAPE and is_open:
 		set_open(false)
-	elif (event is InputEventJoypadButton or event is InputEventJoypadMotion) and app("fly_with") in ["gamepad", "joypad"]:
+	elif (event is InputEventJoypadButton or event is InputEventJoypadMotion) and (app("fly_with") in ["gamepad", "joypad"] or app("controls") == "easy"):
 		# A gamepad or radio that flies works the panel by its own controls (gamepad.gd: its Panel binding opens it,
 		# then nav()), not by Godot's own way with a controller: the event stops here
 		pass

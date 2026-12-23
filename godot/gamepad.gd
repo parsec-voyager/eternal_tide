@@ -89,6 +89,8 @@ var kept_effects := {}
 var test_sticks := []
 ## A test's gamepad flown by its axes when none is connected (tests/pad_by_axes.gd: the joypad whose events it makes)
 var test_pad := -1
+## The pad's controls this frame for the Easy controls to fly by (easy.gd), while they fly and the panel hasn't the pad
+var easy_inputs := {}
 
 
 func start(owner_main) -> void:
@@ -321,9 +323,31 @@ func pad_panel(now: Dictionary, delta: float) -> bool:
 	return true
 
 
+## A frame of the Easy controls: the pad works the panel as ever, and what it has flies by easy.gd's rules, whichever of
+## the keyboard and the pad Fly With says
+func easy_process(delta: float) -> void:
+	main.camera.radio_rests = false
+	main.camera.shown_sticks = []
+	flying = false
+	direction = 0
+	var pad := device() if test_inputs.is_empty() else 0
+	if pad < 0 or (test_inputs.is_empty() and not Input.is_joy_known(pad)):
+		tapped.clear()
+		return
+	var now: Dictionary = inputs(pad) if test_inputs.is_empty() else test_inputs.duplicate()
+	if not pad_panel(now, delta):
+		easy_inputs = now
+	binds.rest(now)
+
+
 func _process(delta: float) -> void:
 	var mode := String(main.ui.app("fly_with"))
 	main.camera.joypad_flies = mode == "joypad"
+	main.camera.keyed = mode == "keyboard"
+	easy_inputs = {}
+	if main.easy.on():
+		easy_process(delta)
+		return
 	if mode == "joypad":
 		# A gamepad flown by its axes works the panel as a gamepad does (its Panel button, its left stick or D-pad,
 		# A and B): a radio's way in is by its click's axis and a switch of its own, which a gamepad hasn't

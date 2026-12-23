@@ -42,6 +42,10 @@ var held := {}
 const KEYS := {"throttle": [KEY_W, KEY_S], "yaw": [KEY_D, KEY_A], "pitch": [KEY_UP, KEY_DOWN], "roll": [KEY_RIGHT, KEY_LEFT],
 	"scale": [KEY_X, KEY_Z], "zoom": [KEY_V, KEY_C], "lens_clip": [KEY_BRACKETRIGHT, KEY_BRACKETLEFT], "brake": [KEY_B, KEY_NONE], "orbit": [KEY_O, KEY_NONE]}
 var drone := false
+## Whether a keyboard flies the drone (the panel's Fly With; gamepad.gd sets it), and whether it's flown by the Easy
+## controls (easy.gd sets it: extra is then all there is to fly by, the mouse and the keys among it)
+var keyed := false
+var easy := false
 ## Whether the pilot has touched a control since the app started (touched()): main.gd's flight log begins then, so an
 ## app left idle logs no flight; the controller's axes as they first read
 var handled := false
@@ -211,6 +215,8 @@ func axis(device: int, a: int) -> float:
 func _unhandled_input(event: InputEvent) -> void:
 	if spectator:
 		return
+	if easy:
+		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		rotate(Vector3.UP, -event.relative.x * turn)
 		rotate_object_local(Vector3.RIGHT, -event.relative.y * turn)
@@ -240,7 +246,10 @@ func touched(axes: PackedFloat64Array, effects: Dictionary) -> bool:
 		if not is_nan(axes[a]) and absf(axes[a] - rest_axes[a]) > 0.2:
 			return true
 	for control in effects:
-		if not str(control).begins_with("shift_") and absf(float(effects[control])) > 0.2:
+		# (nor what the Easy controls say of the ground, easy.gd, nor the thrust's way without a thrust)
+		if str(control).get_slice("_", 0) in ["shift", "up", "tip"]:
+			continue
+		if absf(float(effects[control])) > 0.2:
 			return true
 	return false
 
@@ -254,6 +263,8 @@ func keys() -> Dictionary:
 			out[["throttle", "yaw", "pitch", "roll"][k]] = sticks[k]
 		return out
 	var out := extra.duplicate()
+	if easy:
+		return out
 	for control in KEYS:
 		var plus: Key = KEYS[control][0]
 		var minus: Key = KEYS[control][1]
@@ -282,7 +293,7 @@ func view(render_scale: float) -> void:
 ## Whether the drone is flown here, not the camera alone: a controller found since (Godot finds them a few frames in)
 ## flies it too; on either side of the surface (under a sphere's or the Mandelbrot floor the height is negative)
 func flies() -> bool:
-	var flying := drone or (autopilot == 0.0 and not Pads.connected().is_empty())
+	var flying := drone or keyed or easy or (autopilot == 0.0 and not Pads.connected().is_empty())
 	return flying and map.has_flight() and absf(map.height()) > 0.0 and map.up() != Vector3.ZERO
 
 

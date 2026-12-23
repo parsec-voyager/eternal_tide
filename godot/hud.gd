@@ -376,6 +376,9 @@ func _draw() -> void:
 	var on: bool = map != null and camera != null and map.has_method("hud")
 	settings = map.hud() if on else {}
 	on = not settings.is_empty()
+	# (the Easy controls fly by no sticks to show)
+	if on and camera.easy:
+		settings["gimbals"] = false
 	# (each layer's visible set once a frame: shown again, a layer is drawn again)
 	for node in [under, fills, lines, words]:
 		node.visible = on

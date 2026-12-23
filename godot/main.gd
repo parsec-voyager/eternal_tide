@@ -60,6 +60,8 @@ var world_environment: WorldEnvironment
 var hold_environment: Environment
 ## A gamepad's flight by the panel's Gamepad bindings, and what flies (gamepad.gd)
 var gamepad: Node
+## The Easy controls, and whether they're what flies (easy.gd)
+var easy: Node
 ## The fog's distance times fog_scale (tests/fog_match.gd's: things deep in the fog from where the map starts)
 var fog_scale := 1.0
 ## The map drawn this many times its size about the camera: 1 / the drone's scale, so a drone meter is a drawn unit,
@@ -363,8 +365,12 @@ func _ready() -> void:
 		xr.start(self)
 	gamepad = Node.new()
 	gamepad.set_script(load("res://gamepad.gd"))
+	easy = Node.new()
+	easy.set_script(load("res://easy.gd"))
+	easy.start(self)
 	add_child(gamepad)
 	gamepad.start(self)
+	add_child(easy)
 	apply_link()
 	# A test flight's --text: the text shown this run, the choice left as it was
 	if Args.user().has("--text"):
@@ -829,6 +835,11 @@ func toggle_panel() -> void:
 			ui.nav("down")
 	else:
 		ui.toggle(true)
+
+
+## Whether something's open over the flight that has the controls: the panel
+func busy() -> bool:
+	return ui.is_open
 
 
 func _unhandled_input(event: InputEvent) -> void:
