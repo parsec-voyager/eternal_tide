@@ -25,6 +25,8 @@ pub struct FramesMap {
     pub beams: bool,
     /// The hole under a beam, an arch's, to fly through (solids::opening())
     pub opening: Option<(f64, f64)>,
+    /// Whether any of a kind's pieces has a side left out (a post, open below its ground): its inside shows there
+    pub open: [bool; 2],
     /// Each level color's posts, then its beams (phase * 2 + kind)
     pub refs: Vec<Solid>,
     /// The giant levels' shape, and each piece's colors (a level's phase picks one)
@@ -157,6 +159,7 @@ pub fn load(data: &Value) -> Result<Option<FramesMap>, String> {
         posts: pieces.iter().any(|p| p.kind == 0),
         beams: pieces.iter().any(|p| p.kind == 1),
         opening: opening(&pieces),
+        open: [0, 1].map(|kind| pieces.iter().any(|p| p.kind == kind && !p.open.is_empty())),
         giant: {
             let mut giant = GiantShape::of(&pieces);
             cut_at_ground(&mut giant.shape, pieces.len());

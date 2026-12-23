@@ -6,11 +6,13 @@ use super::*;
 
 /// A level object's MultiMeshes (Slot.chunks): its posts' levels of detail, then its beams', each in grid() x grid()
 /// chunks; a kind has as many levels of detail as the most any level color's solid of it has (details()), none for
-/// a kind the map hasn't
+/// a kind the map hasn't. And whether any of a kind's solids is open (FramesMap.open): always drawn from both sides
+/// then (inside.rs)
 #[derive(Clone, Copy)]
 pub(super) struct Bins {
     pub(super) details: [usize; 2],
     pub(super) grid: usize,
+    pub(super) open: [bool; 2],
 }
 
 impl Bins {
@@ -48,13 +50,14 @@ pub(super) struct Choice {
 /// The most level objects the frames make (the map's "count" at first, more as more levels are wanted at once)
 pub(super) const SLOTS_MOST: usize = 64;
 
-/// A level object under parent: its node, hidden, and a MultiMesh for each of the bins, with the pieces' material
-pub(super) fn new_slot(parent: &mut Gd<Node3D>, bins: usize, material: &Gd<ShaderMaterial>) -> Slot {
+/// A level object under parent: its node, hidden, and a MultiMesh for each of the bins, with the pieces' material: the
+/// one without the faces turned away or, for an open kind's, the one with them (inside.rs)
+pub(super) fn new_slot(parent: &mut Gd<Node3D>, bins: Bins, materials: [&Gd<ShaderMaterial>; 2]) -> Slot {
     let mut node = Node3D::new_alloc();
     node.set_visible(false);
     parent.add_child(&node);
-    let chunks = (0..bins)
-        .map(|_| {
+    let chunks = (0..bins.len())
+        .map(|b| {
             let mut chunk = MultiMeshInstance3D::new_alloc();
             chunk.set_visible(false);
             let mut multimesh = MultiMesh::new_gd();
@@ -62,11 +65,12 @@ pub(super) fn new_slot(parent: &mut Gd<Node3D>, bins: usize, material: &Gd<Shade
             // (each instance's bend to follow the floor: instances(), the shader's INSTANCE_CUSTOM)
             multimesh.set_use_custom_data(true);
             chunk.set_multimesh(&multimesh);
-            chunk.set_material_override(material);
+            chunk.set_material_override(materials[bins.open[bins.of(b).0] as usize]);
             node.add_child(&chunk);
             chunk
         })
         .collect();
+    let bins = bins.len();
     Slot {
         level: None,
         early: None,
@@ -76,6 +80,8 @@ pub(super) fn new_slot(parent: &mut Gd<Node3D>, bins: usize, material: &Gd<Shade
         capacity: vec![0; bins],
         sent: vec![PackedFloat32Array::new(); bins],
         seen: Seen::new(bins),
+        open: false,
+        open_for: 0,
         limit: 0.0,
         eye: f64::NAN,
         built: None,
@@ -106,6 +112,9 @@ pub(super) struct Slot {
     pub(super) sent: Vec<PackedFloat32Array>,
     /// What its chunks draw of that: the pieces in the view (view.rs)
     pub(super) seen: Seen,
+    /// Whether its closed pieces are drawn from both sides too, an eye inside one, and for how many looks yet (inside.rs)
+    pub(super) open: bool,
+    pub(super) open_for: u32,
     /// The angle the instances were laid out for (Choice.limit): laid out again when it's changed
     pub(super) limit: f64,
     /// The eye's least height over the surface they were laid out for (Choice.eye, cells; NaN: none): laid out again
