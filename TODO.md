@@ -1676,6 +1676,8 @@ The user's to say or to try (each written out in its item above):
 - By hand in the headset: Head Moves Drone with a gamepad flying, the orbit switch with the panel open, a gamepad's
   stale taps (the reviews' item); the Earth's sky from its start (the orb under the globe, the stars still); a smooth
   map's load, a short wait over black till it's whole (the smooth map's start item).
+- By hand in the headset: its own menu opened and shut in flight, then the headset taken off and put on again (the
+  flight paused, the panel open after, a button flies on: `docs/design.md`, the settings panel).
 - The spectator view in Resolume or VDMX; the tree maps' branches at the tips or along each branch (section 5).
 
 Older, unchanged:

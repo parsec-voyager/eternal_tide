@@ -115,6 +115,23 @@ func device() -> int:
 	return pads[0] if not pads.is_empty() else -1
 
 
+## The controls back with the flight after the headset's own menu had them (xr.gd's controls_back()): the throttle's
+## switch off, and what's held now, or a radio's switch flipped meanwhile, isn't a new press
+func let_go() -> void:
+	direction = 0
+	kept_effects = {}
+	radio_button_was = null
+	radio_done = true
+	radio_rest = []
+	radio_since = 0.0
+	var pad := device() if test_inputs.is_empty() else 0
+	if pad >= 0:
+		var now: Dictionary = inputs(pad) if test_inputs.is_empty() else test_inputs
+		binds.rest(now)
+		for id in ["a", "b", "lb", "rb"]:
+			panel_was[id] = now[id]
+
+
 func _input(event: InputEvent) -> void:
 	if event is InputEventJoypadButton and event.pressed and event.device == device():
 		tapped[event.button_index] = true
