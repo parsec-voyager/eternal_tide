@@ -63,8 +63,8 @@ const QUEST_CONTROLS := [
 	["menu", "Menu (left)"],
 ]
 const QUEST_ACTIONS := {
-	"throttle_forward": "Forward throttle: fully, a third",
-	"throttle_back": "Back throttle (3D flight mode): fully, a third",
+	"throttle_forward": "Forward throttle: fully, %d%%",
+	"throttle_back": "Back throttle (3D flight mode): fully, %d%%",
 	"scale": "Scale", "roll": "Roll", "pitch": "Pitch", "yaw": "Yaw", "zoom": "Zoom",
 	"lens_clip": "Lens clip", "brake": "Brake", "orbit": "Orbit: once on (the turns go round the selection); again off",
 	"click": "Click: once on, selecting what's mid-view; again off",
@@ -1608,24 +1608,34 @@ func build_custom(item: Dictionary, accent: Color) -> Control:
 
 
 ## The Quest controllers' table (in the headset) or a gamepad's: each control, what it's bound to (the panel's bindings
-## for it; the analog controls bound to no throttle add to it), and where it is now (a bar; the click's and orbit's
-## controls: their switches)
+## for it; the analog controls bound to no throttle add to it, or with the Quest's Pointed throttle those that aren't
+## its grips), and where it is now (a bar; the click's and orbit's controls: their switches)
 func draw_bound(on: Control, accent: Color, quest: bool) -> void:
 	var font := ThemeDB.fallback_font
 	var width := on.size.x
 	var prefix := "quest_" if quest else "pad_"
 	var controls: Array = QUEST_CONTROLS if quest else PAD_CONTROLS
 	var state: Dictionary = quest_state if quest else pad_state
+	# (the Quest's throttle: what a grip gives and what each trigger adds, shares of the full throttle, xr.gd's
+	# quest_throttle())
+	var aimed: bool = quest and app("quest_throttle") == "pointed"
+	var boost := maxf(float(app("quest_trigger_boost")) / 100.0, 0.0)
+	var given := 100.0 / (1.0 + 2.0 * boost)
+	var brake := String(app(prefix + "brake"))
 	var actions := {}
 	for action in QUEST_ACTIONS:
-		if schema["app"].has(prefix + action):
-			actions.get_or_add(String(app(prefix + action)), []).append(QUEST_ACTIONS[action] if quest else PAD_ACTIONS.get(action, QUEST_ACTIONS[action]))
-	var taken := [String(app(prefix + "throttle_forward")), String(app(prefix + "throttle_back")), String(app(prefix + "brake"))]
+		if schema["app"].has(prefix + action) and not (aimed and action.begins_with("throttle_")):
+			var words: String = QUEST_ACTIONS[action] if quest else PAD_ACTIONS.get(action, QUEST_ACTIONS[action])
+			actions.get_or_add(String(app(prefix + action)), []).append(words % roundi(given) if "%d" in words else words)
+	var throttles := ["left_grip", "right_grip"] if aimed else [String(app(prefix + "throttle_forward")), String(app(prefix + "throttle_back"))]
 	for i in range(controls.size()):
 		var id: String = controls[i][0]
 		var doing: Array = actions.get(id, []).duplicate()
-		if id in ["left_grip", "right_grip", "left_trigger", "right_trigger"] and not taken.has(id):
-			doing.append("With a throttle: another third" if quest else "With the throttle on: another third")
+		if id in ["left_grip", "right_grip", "left_trigger", "right_trigger"] and id != brake:
+			if aimed and throttles.has(id):
+				doing.push_front("Throttle the way this hand points: fully, %d%%" % roundi(given))
+			elif not throttles.has(id):
+				doing.append("With a throttle: another %d%%" % roundi(given * boost) if quest else "With the throttle on: another third")
 		if id == "menu":
 			doing.append("This panel, open and shut")
 		if quest and id == "right_trigger":
@@ -1654,7 +1664,7 @@ func draw_bound(on: Control, accent: Color, quest: bool) -> void:
 			on.draw_string(font, Vector2(at.position.x, y + 15), "pressed", HORIZONTAL_ALIGNMENT_RIGHT, 90, 13, accent)
 	var throttle: float = state.get("throttle", 0.0)
 	on.draw_string(font, Vector2(0, controls.size() * QUEST_ROW + 16),
-		"Throttle now: %d%% %s" % [roundi(absf(throttle) * 100.0), "back" if throttle < 0.0 else "forward" if throttle > 0.0 else ""],
+		"Throttle now: %d%% %s" % [roundi(absf(throttle) * 100.0), "back" if throttle < 0.0 else "" if throttle == 0.0 else "pointed" if aimed else "forward"],
 		HORIZONTAL_ALIGNMENT_LEFT, -1, 13, TEXT)
 
 

@@ -48,6 +48,9 @@ layering or performance:
   (tiles and window); the engine's tests for pure arithmetic.
 - **The core, its Python binding or a vector:** `cargo test --release` and `tools/python_tests.sh` (CI's Python tests
   on a wheel built from the checkout: the binding's replays read the vectors their own way, a new setting too).
+  Recording the sphere maps' vectors again (`tools/record_engine_sphere_*.py`, and the shader pictures'
+  `tools/sphere_*_reference.py` and `sphere_shader_fixture.py`) takes the Python they ran, which the add-on had until
+  it switched to the engine: a worktree of `eternal_tide_blender` at 876c361, its folder in `ETERNAL_RETURN`.
 - **The core's level calls or a walk over a mesh's faces:** every recorded set replayed with the new wheel (the
   add-on's `tools/checks/replay_builds.py`, all of `~/blender_tests/recorded_builds`, `--tolerance 1e-7 --floor
   1e-12 --ignore _face_sides`) and the add-on's oracles (`keep_near.py`, `lattice_near.py`, `giant_pieces.py`,
@@ -144,6 +147,25 @@ memory (`process_mb`), triangles and draw calls, and the map's stats line.
   `flights/mac/` (git-ignored); `list`; `report [<flight>]` (`tools/flight_report.py`: `--all`, or `--around
   HH:MM:SS`, a screenshot's clock time, for the ten seconds either side); `replay <flight> mac|quest [out]`.
 - Pictures at moments of a replay: `--test=res://tests/replay_shots.gd --at=<s,...> --shots=<folder>`.
+- What the map swaps under a still view: `--window --spectator --no-link --replay-state=<a flight> --replay-from=0
+  --replay-hold=<s> --test=res://tests/hold_swaps.gd --shots=<folder> --only=floor --build-slow=4` flies a recorded
+  dive (`--record-state=<file>` on any flight) to that moment, holds it, and prints a `HOLD SWAP` line with the levels
+  before and after for each frame the picture changes (its two pictures saved), till nothing has changed for
+  `--settle` s. The same moment started at (`--replay-from` the same) is its builds made fresh, to hold against. A
+  jump of a slow dive without the dive's luck; written in the cloud (software drawing), not run on the Mac yet.
+  `--then=<s>` (with `--replay-from` and `--replay-hold` the same earlier moment, and `--build-slow=32` so the
+  builds land one at a time): the floor built fresh at the first moment, then moved in one step to the second and
+  held, so each level's swap is the same pair of builds every run. `--rank=<n>` draws one level alone, `--no-body`
+  without the map's own surface.
+- The frames' pieces outside the view aren't sent to be drawn (`frames/view.rs`; `--frames-whole` draws them all, as
+  before 22 December 2026, for a before and after in one build). `tests/frames_view.gd` proves the picture the same:
+  a still drone (or a replay held) seen from some 440 views, each drawn both ways, 0 pixels differing; with
+  `--flight=<s>` it flies instead, no pictures, every frame's choosing checked a piece at a time. Both ways also
+  check what's drawn against each eye's own view as the host gave it (the headset's two; off the headset
+  `--flight=<s> --eyes=<apart>` gives two such eyes). In a headset its pictures are both eyes' (`eye_pictures.gd`),
+  which compare only with the head held still. Two flown runs
+  can't be compared for this on a smooth map: their builds land at different frames (two runs of one version differ by
+  hundreds of pixels, more with the machine busy).
 - A replay's own fps in the headset is lower than the pilot's: frame rates come from the pilot's log; replays are
   for behavior and for the Mac's view of the same flight.
 - The frames' builder logs `SLOW BUILD` for a build over 0.3 s: look for it in a replay's log.
@@ -244,6 +266,9 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-19 nothing free saw the Earth's sky against the globe in the headset -> `--tiles=synthetic-globe`, regress
   `xr_sky`.
 - 12-19 late-build jumps depend on the Mac's load -> `--build-slow=<n>` (`floor_repeat.sh` defaults to 4).
+- 12-22 a pop's cause was read from the last of `xr_loops`' three level lists and its `--pop-stats` lines (a surface
+  swapped, a level's first frame), and it was the step before's (a build replaced): the picture a frame reads is the
+  one drawn the frame before -> a pop's cause is in the first step of its three lists, the stats' are the frame after's.
 - 12-20 the soak's memory check read only Godot's own count, blind to the Rust heap -> `process_mb` each second in
   the flight log (the Mac's footprint, the headset's VmRSS plus VmSwap), judged by each quarter's low.
 - 12-21 nothing read pushes for private details: the cloud folder's full path, the user's account name in it, went
@@ -274,6 +299,25 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   `r6c_configs`, with a selected object the follower hasn't got.
 - 12-22 the held zoom's mend was tested flying, and still only down to half the starting lengths -> `features.rs`'s
   `a_zoom_without_flight_near_or_far_leaves_auto_scale_nothing_to_catch_up` goes to under a tenth of one length.
+- 12-22 `xr_clip` judged the screen camera's clip planes, which the headset draws nothing with and which are a frame's
+  scaling off while the drone scales: FAIL at 2.6% with the head's own planes still -> it judges the head's.
+- 12-22 `xr_stereo`'s small quads stood right where the view starts (both 1 m) and weren't drawn, which looked like the
+  big ones hiding them -> it sets the clip start to 0.1 m, and FAILs if the view starts past half the quads' distance.
+- 12-22 `xr_stereo`'s quads stood upright in the world and its scaled pair about the drone's point: with the headset on
+  its side, 2.8 m off, one eye had them level, a bent side's middle was read for a corner, and it FAILed at 11.3 px with
+  the levels at one depth (0.7 with the lens taken out) -> they turn with the head, about its point.
+- 12-22 `xr_stereo` hid the HUD's text alone: a stripe of the horizon's lay over a small quad's corner and the picture
+  FAILed (9.6 px where 12 is the least) -> the test hides everything but its quads, and `stereo_pairs.py` refuses a quad
+  with something over it (`test_tools.py`).
+- 12-22 the point below by a corner was tested only from a cell of the vertex out, on faces with the vertex at their
+  (0, 0) and from a foot near by: inside the first cell (thousands of units by a many-faced vertex), along a
+  triangle's long side and from a foot far off it was wrong on a quarter of the ticks and more, past 2^32 cells across
+  a face (about 23 halvings down the smooth Darb torus) -> the engine's `darb_first_cells.rs`. A list of places tried
+  says little: the misses came out of a few thousand random ones, held against the surface's own exact points.
+- 12-22 the point below by a corner was tried at a place at a time, never through a dive's loops in the time a flight
+  has, nor by corners of three and four faces past 80 halvings: each loop by a many-faced corner stopped the frame for
+  112 ms, and by the others 1 random point in 7 was wrong -> `darb_first_cells.rs`'s `diving_at_a_vertex_of_many_faces`
+  and `by_vertices_of_few_faces`.
 - 12-22 a map loaded again in place was compared by its numbers, and drawn only on a plane: the Earth's air went off for a
   frame as the old node left -> `reload_map.gd`'s pictures with a hovering drone (`--sticks=0,0,0,0`), on a map of each
   kind.

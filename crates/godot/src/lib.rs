@@ -179,7 +179,7 @@ void vertex() {
 }
 void fragment() {
     ErMaterialFog fog = er_material_fog(VERTEX, INV_VIEW_MATRIX);
-    ALBEDO = mix(floor_color.rgb, table[int(COLOR.r * 255.0 + 0.5)], shown) * fog.tint;
+    ALBEDO = mix(floor_color.rgb, table[clamp(int(COLOR.r * 255.0 + 0.5), 0, 23)], shown) * fog.tint;
     if (dot(NORMAL, VIEW) < 0.0) { NORMAL = -NORMAL; }
     FOG = fog.fog;
 }
@@ -265,6 +265,8 @@ pub struct ErSurfaceMap {
     /// Let go by Auto Deselect, the scene's default config applied (a flight state's "released": a follower's too)
     released: bool,
     below: Option<Below>,
+    /// Where the first point below in a world just entered is walked to from, if not from its anchor (Below::corner_in())
+    corner: Option<(usize, IBig, IBig)>,
     /// Whether the camera was under the surface at the last point below found (the frames are drawn by it: set_under())
     under: bool,
     height: f64,
@@ -358,6 +360,7 @@ impl INode3D for ErSurfaceMap {
             selected: true,
             released: false,
             below: None,
+            corner: None,
             under: false,
             height: 1.0,
             ready: BTreeMap::new(),
@@ -437,6 +440,7 @@ impl INode3D for ErSurfaceMap {
         }
         self.kept = Arc::new(Levels::default());
         workers::slow_from(&user_args());
+        workers::held_from(&user_args());
         self.workers = Some(Workers::new(map.clone(), self.kept.clone(), self.clock, WORKERS));
         let Some((levels, world)) = World::from_text(&map.text, map.rho, map.k, &map.mesh) else { return };
         (self.world, self.text, self.levels) = (Some(Arc::new(world)), map.text.clone(), levels);
@@ -665,6 +669,32 @@ impl ErSurfaceMap {
         self.frames_host.set_piece_px(pixels);
     }
 
+    /// The eyes this frame's picture is drawn from (each one's transform in the world and its projection), for the
+    /// frames' pieces outside their view to be left out of what's drawn (frames/view.rs); `slack`, how far an eye may be
+    /// from where it's said to be (the world's units). Called last in a frame's processing, every frame once begun.
+    /// No eyes: everything is drawn (another camera draws this world too).
+    #[func]
+    fn frames_look(&mut self, eyes: Array<Transform3D>, lenses: Array<Projection>, slack: f64) {
+        if let Some(frames) = self.frames.as_mut() {
+            frames.look_from(&eyes, &lenses, slack);
+        }
+    }
+
+    /// A test's: every look checked a piece at a time (frames_view_stats()'s last numbers: the pieces in a view and
+    /// not drawn, 0 always, then the same for each eye's own view)
+    #[func]
+    fn set_frames_view_check(&mut self, on: bool) {
+        if let Some(frames) = self.frames.as_mut() {
+            frames.set_view_check(on);
+        }
+    }
+
+    /// What the looks have done (frames.rs's Frames::view_stats()); empty with no frames
+    #[func]
+    fn frames_view_stats(&self) -> PackedFloat64Array {
+        self.frames.as_ref().map(|f| f.view_stats()).unwrap_or_default()
+    }
+
     /// The furthest a level of the frames is built, in its cells (frames.rs's Here::reach_most: the device's); 0: none
     #[func]
     fn set_frames_reach_most(&mut self, cells: f64) {
@@ -796,8 +826,9 @@ impl ErSurfaceMap {
         // levels, where none of them is, lit and in the fog. Drawn once, lit and in the fog under every bar: 0.6 ms
         // of the headset's GPU a frame at the user's Penrose monkey's slow moment, 12.3 ms against 11.7, 17 December
         // 2026; the pictures the same)
-        let depth = kept_shader(PLAIN_DEPTH);
-        let after = kept_shader(&after_levels(&material_code(&looked_floor(SHADER))));
+        // (each pushed by what its own polygons' floats may be off: plain.rs's floats_pushed())
+        let depth = kept_shader(&plain::floats_pushed(PLAIN_DEPTH));
+        let after = kept_shader(&after_levels(&material_code(&looked_floor(&plain::floats_pushed(SHADER)))));
         let mut colored = self.material(0.0, map.colors.floor);
         colored.set_shader(&after);
         // (after every floor level: theirs are 1 to 126, place()'s ranking. The two passes' depths the same to the bit,
@@ -851,7 +882,8 @@ impl ErSurfaceMap {
         let camera = shown.position;
         let Some(world) = self.world.clone() else { return };
         let text = self.text.clone();
-        let start = self.below.as_ref().map(|b| (b.face, b.base.0.clone(), b.base.1.clone()));
+        let corner = self.corner.take();
+        let start = self.below.as_ref().map(|b| (b.face, b.base.0.clone(), b.base.1.clone())).or(corner);
         let part = std::time::Instant::now();
         let found = match map.asked(|| below(&map.mesh, &chart, &map.search, &world, camera, start.clone())) {
             Ok(found) => found,
@@ -987,6 +1019,9 @@ impl ErSurfaceMap {
             box_corner: map.constants.box_corner,
         });
         let kept = self.kept.clone();
+        // (a cells map's level is built to hold as the drone dives on, workers::held(). A substitution map's as they
+        // were: not measured yet)
+        let held = if sub.is_some() { 1.0 } else { workers::held() };
         // (asked again if a smooth chart's trees lacked something: the builds finished kept for it)
         let part = std::time::Instant::now();
         let decided = match map.asked(|| match sub.as_ref() {
@@ -1144,7 +1179,9 @@ impl ErSurfaceMap {
                     if unbuilt.contains(d) || finest.is_some_and(|finest| *d > finest && unbuilt.contains(&finest)) {
                         continue;
                     }
-                    let (Some(ask), Some(workers)) = (self.floor.floor.build_ask(action), self.workers.as_ref()) else {
+                    let (Some(ask), Some(workers)) =
+                        (self.floor.floor.build_ask_held(action, held), self.workers.as_ref())
+                    else {
                         continue;
                     };
                     // (a build whose mesh is being uploaded is still under way to the floor)
@@ -1835,6 +1872,10 @@ impl ErSurfaceMap {
         } else {
             self.loops += 1;
         }
+        self.corner = match (&self.below, &self.world) {
+            (Some(found), Some(was)) if carry_drone => found.corner_in(chart, was, &new),
+            _ => None,
+        };
         (self.world, self.text, self.levels, self.below) = (Some(Arc::new(new)), text, levels, None);
         Ok(placing)
     }

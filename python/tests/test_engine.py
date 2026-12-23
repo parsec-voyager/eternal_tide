@@ -1030,6 +1030,231 @@ def test_features_vectors():
             raise AssertionError(f"{wanted.__name__} not raised")
 
 
+def sphere_texts(name):
+    """A sphere vectors file"""
+    return json.loads((ROOT / f"vectors/engine/{name}.json").read_text())
+
+
+def near(got, wanted, share, floor=0.0):
+    """Two lists of numbers the same to within share of the second's size (its biggest number, floor at least)"""
+    size = max([floor] + [abs(x) for x in wanted])
+    return len(got) == len(wanted) and all(g == w or abs(g - w) <= share * size for g, w in zip(got, wanted))
+
+
+def test_sphere_worlds():
+    """SphereWorld (a sphere map's anchor, both layouts) on the vectors' worlds: read from its text and written back,
+    the points' heights and ways down, the rays, and the recenters, dives and climbs"""
+    points, moves = 0, 0
+    for layout, name in (("cube", "sphere_world"), ("ico", "sphere_ico")):
+        for case in sphere_texts(name)["worlds"]:
+            rho, at = floats([case["rho"]])[0], f"{name} {case['text'][:40]}"
+            world = _native.SphereWorld(case["text"], rho)
+            assert (world.layout, world.n, world.rho, world.text()) == (layout, case["n"], rho, case["text"]), at
+            assert near(world.normal(), floats(case["normal"]), 1e-12), f"{at}: its normal"
+            assert near([world.kappa], floats([case["kappa"]]), 1e-12), f"{at}: its curvature"
+            for point in case["points"]:
+                p = floats(point["p"])
+                assert near([world.height(p)], floats([point["height"]]), 1e-12, max(map(abs, p))), f"{at}: a height"
+                assert near(world.down(p), floats(point["down"]), 1e-12), f"{at}: a way down"
+                points += 1
+            for origin, ray, hit in case["rays"]:
+                got, hit = world.ray_hit(floats(origin), floats(ray)), floats([hit])[0]
+                assert got == hit or abs(got - hit) <= 1e-9 * abs(hit), f"{at}: a ray's hit, {got} for {hit}"
+            # The moves one after another, each from the recorded world before it
+            before = case["text"]
+            for move in case["moves"]:
+                moved, p = _native.SphereWorld(before, rho), floats(move.get("p", []))
+                if move["move"] == "recenter":
+                    offset = moved.recenter(p, floats([move["reach"]])[0])
+                elif move["move"] == "climb":
+                    offset = moved.climb(move["k"], p)
+                else:
+                    offset = moved.dive(move["k"])
+                    assert near(moved.normal(), floats(move["normal"]), 1e-12), f"{at}: a dived world's normal"
+                # (deeper, a long move is more units than a float has digits, and the anchor as near as its rounding)
+                assert moved.n > 40 or moved.text() == move["text"], f"{at}: {move['move']} to {moved.text()[:40]}"
+                assert (offset is None) == (move.get("offset") is None), f"{at}: {move['move']}"
+                if offset is not None:
+                    assert near(offset, floats(move["offset"]), 1e-12, max(rho, *map(abs, p))), f"{at}: a move's offset"
+                before = move["text"]
+                moves += 1
+            # A dive by 2^3: the old map is the new one's about the anchor, 8 times bigger
+            dived = _native.SphereWorld(case["text"], rho)
+            dived.dive(3)
+            assert dived.n == world.n + 3 and dived.transform(case["text"]) == ((0.0, 0.0, 0.0), 8.0), f"{at}: a dive"
+    assert points > 100 and moves > 100
+    for text in ("", "3 8 0", "3 9 0 0", "3 1 1 1", "ico 3 0 4 2 1 1 1", "disc 3 8 0 0"):
+        try:
+            _native.SphereWorld(text, 1.0)
+        except ValueError:
+            continue
+        raise AssertionError(f"a world was read from {text!r}")
+
+
+def test_sphere_plans():
+    """SphereWorld.plan() on the vectors' views over a planet, both layouts and motifs: the levels drawn, and what the
+    shader is given, the level buffer's rows to the bit and the frame's rows"""
+    vectors = sphere_texts("sphere_planet")
+    names, pyramids = list(_native.SPHERE_ROWS), vectors["constants"]["pyramids"]
+    plans, drawn = 0, 0
+    for layout in ("cube", "ico"):
+        for case in vectors[layout]:
+            world = _native.SphereWorld(case["text"], floats([case["rho"]])[0])
+            for want in case["plans"]:
+                at = f"{layout} {case['text'][:40]}, {want['motif']}"
+                camera = floats(want["camera"])
+                pixel_angle, clip_end, handoff = floats([want["pixel_angle"], want["clip_end"], want["handoff"]])
+                texel = floats([pyramids[want["pyramid"]]["finest_texel"]])[0]
+                try:
+                    plan = world.plan(want["motif"], camera, pixel_angle, clip_end, (texel, handoff))
+                except ValueError:
+                    assert "none" in want, f"{at}: no plan"
+                    continue
+                assert "none" not in want, f"{at}: a plan where the add-on had none"
+                plans += 1
+                assert (list(plan.levels), plan.on_planet) == (want["levels"], want["on_planet"]), at
+                assert near([plan.height], [world.height(camera)], 1e-15), f"{at}: its height"
+                width = 4 * _native.sphere_defines(layout, want["motif"])["LEVEL_ROWS"]
+                rows, heads = bytes(plan.level_rows()), bytes.fromhex(want["level_heads"])
+                for i, level in enumerate(want["levels"]):
+                    row = struct.unpack(f"={width}I", rows[4 * width * i:4 * width * (i + 1)])
+                    rest = case["level_rows"][want["motif"]][f"{level} {int(level >= want['fine_from'])}"]
+                    assert row[:4] == struct.unpack(">4I", heads[16 * i:16 * i + 16]), f"{at}: level {level}'s first row"
+                    assert row[4:] == struct.unpack(f">{width - 4}I", bytes.fromhex(rest)), f"{at}: level {level}'s rows"
+                    drawn += 1
+                frame = array.array("f", bytes(plan.rows(camera, (0.1, 0.2), [[k, 1, 2, 3] for k in range(5)],
+                                                         (0.0, 0.6, 0.8), (640, 360, 320, 180), False)))
+                assert len(frame) == 4 * len(names) and len(bytes(plan.fold())) == 64, at
+                at_row = 4 * names.index("uCamera")
+                assert near(frame[at_row:at_row + 3], camera, 1e-6), f"{at}: the camera's row"
+    assert plans > 400 and drawn > 1000
+
+
+def prism_faces(prism):
+    """A straight prism's faces as PiecesShape takes them: (corners, three numbers each) for its sides and its caps"""
+    _kind, a, b, polygon, low, high = prism
+    k, count = 3 - a - b, len(polygon) // 2
+
+    def corner(i, height):
+        out = [0.0] * 3
+        out[a], out[b], out[k] = polygon[2 * i], polygon[2 * i + 1], height
+        return out
+
+    sides = [[corner(i, low), corner((i + 1) % count, low), corner((i + 1) % count, high), corner(i, high)]
+             for i in range(count)]
+    return sides + [[corner(i, height) for i in range(count)] for height in (low, high)]
+
+
+def test_sphere_frames():
+    """SphereWorld.frames() on the vectors' levels of both layouts: how many posts and beams, where the level's middle
+    is and its unit, and the pieces sampled; and giant_frames() of the same level, through a window round all of it: the
+    same pieces' faces, corner for corner"""
+    axes, sampled, matched = {"xy": (0, 1), "xz": (0, 2), "yz": (1, 2)}, 0, 0
+    for name in ("sphere_pieces", "sphere_ico_pieces"):
+        vectors = sphere_texts(name)
+        prisms = [(int(p["on"] == "edge"), *axes[p["axes"]], array.array("d", sum(p["polygon"], [])), p["low"], p["high"])
+                  for p in vectors["pieces"]]
+        meet, top = floats([vectors["shape"]["meet"], vectors["shape"]["vertex_top"]])
+        faces = [(prism[0], i, prism_faces(prism)) for i, prism in enumerate(prisms)]
+        shape = _native.PiecesShape([(kind, i, array.array("d", sum(face, []))) for kind, i, own in faces for face in own],
+                                    prisms, meet, top)
+        for case in vectors["worlds"]:
+            world = _native.SphereWorld(case["text"], floats([case["rho"]])[0])
+            for want in case["cases"]:
+                at = f"{name} {case['text'][:40]}, level {want['level']}"
+                camera = floats(want["camera"])
+                radius = float("inf") if want["radius"] == "inf" else floats([want["radius"]])[0]
+                arrays, posts, middle, origin, scale = world.frames(shape, camera, want["level"], radius)
+                places, ups, sizes, frames, tops, bends, distances = (array.array("d", bytes(a)) for a in arrays)
+                assert (posts, len(sizes) - posts) == (want["posts"], want["beams"]), f"{at}: posts and beams"
+                assert scale == floats([want["scale"]])[0] and not any(bends), f"{at}: its unit, straight beams"
+                assert near(middle[0], floats(want["center"]["point"]), 1e-9, 1.0), f"{at}: its middle"
+                if "near" in want["origin"]:
+                    assert near(origin, floats(want["origin"]["near"]), 1e-9, 1.0), f"{at}: its place"
+                sample = want["sample"]
+                for i, row in enumerate(sample["rows"]):
+                    for got, wanted, width in ((places, "places", 3), (ups, "ups", 3), (sizes, "sizes", 1),
+                                               (frames, "frames", 9), (tops, "tops", 1),
+                                               (distances, "distance_points", 3)):
+                        assert near(got[width * row:width * (row + 1)],
+                                    floats(sample[wanted])[width * i:width * (i + 1)], 1e-9, 1.0), f"{at}: {wanted}"
+                    sampled += 1
+                if radius != float("inf") or len(sizes) > 200:
+                    continue
+                # A whole level of few pieces: every corner of its giant pieces is an instanced piece's, and none is missing
+                height = max(abs(world.height(camera)), 1e-300)
+                found = world.giant_frames(shape, camera, camera, height, [(want["level"], 1e3 * world.rho * 2.0 ** case["n"])])
+                assert [level for level, *_ in found] == [want["level"]], at
+                corners, counts, of = (array.array(kind, bytes(a)) for kind, a in zip("dqq", found[0][1:]))
+                wanted = []
+                for row, size in enumerate(sizes):
+                    turn, place = frames[9 * row:9 * row + 9], places[3 * row:3 * row + 3]
+                    for kind, i, own in faces:
+                        if kind == int(row >= posts):
+                            wanted += [(i, [[origin[c] - camera[c] + scale * (place[c] + size * sum(
+                                turn[3 * c + k] * p[k] for k in range(3))) for c in range(3)] for p in face]) for face in own]
+                assert len(counts) == len(wanted), f"{at}: {len(counts)} giant faces of {len(wanted)}"
+                cell = 1e-6 * scale * middle[2]
+                key = lambda i, p: (i, *(round(c / cell) for c in p))
+                there, start = set(), 0
+                for count, i in zip(counts, of):
+                    middle_of = [sum(corners[3 * k + c] for k in range(start, start + count)) / count for c in range(3)]
+                    there.add(key(i, middle_of))
+                    start += count
+                for i, face in wanted:
+                    own = key(i, [sum(p[c] for p in face) / len(face) for c in range(3)])
+                    assert any((i, own[1] + x, own[2] + y, own[3] + z) in there
+                               for x in (0, -1, 1) for y in (0, -1, 1) for z in (0, -1, 1)), f"{at}: a face of piece {i}"
+                    matched += 1
+    assert sampled > 200 and matched > 1000
+
+
+def test_planet_tiles():
+    """PlanetTiles: the tiles a view needs, coarse first and finer from nearer (the vectors' views are held to the tile by
+    crates/engine/tests/sphere_planet.rs); and the atlas's slots: a second frame of the same view needs nothing more, and
+    one with no room for all it needs keeps what's in view"""
+    world = _native.SphereWorld("0 1 0 0", 1.0)
+    # The globe from 3 radii off, straight down (x) and past it, in a 600 pixel window
+    tiles = _native.PlanetTiles(256, 2, 1, 6, 16)
+    down, size = [[0.0, 0.5, 0.0], [0.0, 0.0, 0.5], [-1.0, 0.0, 0.0]], (2 / 600, 2 / 600)
+    view = tiles.view(world, (3.0, 0.0, 0.0), down, size, 0.5)
+    assert view and view == sorted(view, key=lambda tile: tile[0]) and len(view) == len(set(view))
+    assert all(0 <= row < 1 << level and 0 <= column < 2 << level for level, row, column in view), view
+    nearer = tiles.view(world, (0.5, 0.0, 0.0), down, size, 0.5)
+    assert max(nearer)[0] > max(view)[0], "nearer, finer tiles"
+    assert tiles.view(world, (3.0, 0.0, 0.0), [down[0], down[1], [1.0, 0.0, 0.0]], size, 0.5) == [], "the sky"
+    tiles = _native.PlanetTiles(512, 2, 1, 4, 4)
+    first = [(0, 0, 0), (0, 0, 1), (1, 0, 0), (1, 1, 3)]
+    assert tiles.needed(first) == first
+    placed = tiles.place(first, first)
+    assert [t for t, _slot in placed] == first and len({slot for _t, slot in placed}) == 4 and tiles.loads == 4
+    pages = tiles.pages()
+    assert len(array.array("f", bytes(pages))) == 4 * tiles.page * tiles.page * 4 and tiles.pages() is None
+    assert tiles.needed(first) == []
+    # Sixteen slots: the coarsest level's two are never given up, nor what's in view
+    more = [(3, row, column) for row in range(4) for column in range(5)]
+    view = first[:2] + more
+    needed = tiles.needed(view)
+    assert needed == more
+    placed = tiles.place(needed, view)
+    assert len(placed) == 14 and tiles.needed(view) == more[14:]
+
+
+def test_sphere_defines():
+    """sphere_defines(): each shader's numbers, by the names its source has them by"""
+    for layout in ("cube", "ico"):
+        for motif in ("sierpinski", "stars"):
+            defines = _native.sphere_defines(layout, motif)
+            assert defines["MAX_LEVELS"] >= 16 and len(defines["SERIES_TABLE"]) > 10, f"{layout} {motif}"
+            assert ("ICO_VERTICES" in defines) == (layout == "ico" and motif == "stars"), f"{layout} {motif}"
+        for bad in (("disc", "stars"), (layout, "dots")):
+            try:
+                _native.sphere_defines(*bad)
+            except ValueError:
+                continue
+            raise AssertionError(f"numbers for a {bad} shader")
+
+
 def test_drone():
     """The flight as Godot's host flies it (Scene, Drone: eternal_return_flight), from a map's export: its scene's
     settings make a flight, the throttle stick (its axis as the scene maps it) flies the drone off from rest, a frame's
@@ -1093,6 +1318,59 @@ def test_drone_hold_limits():
     assert scale < min_scale * 1e-20, f"a surface map's limits are the host's loops: {scale}"
 
 
+def test_drone_carried():
+    """A drone carried with what it rides on (Drone.carry(), for a parented Blender drone): the pose and what's shown of
+    it moved, turned and scaled, as is the way it flies; what each step's physics was given can be read back
+    (Drone.flown), and with Scale Camera off the camera keeps its size in the world"""
+    data = json.loads((ROOT / "vectors/flight/scene_monkey_smooth.json").read_text())
+    data["scene"]["control_settings"].update(scale_camera=False, auto_scale=False, loop=False, wrap=False)
+    scene = _native.Scene(json.dumps(data["scene"]), json.dumps(data["rig"]), json.dumps(data["configs"]), False)
+    assert scene.error is None, scene.error
+    axes = [0.0] * 8
+    axes[int(data["scene"]["control_axes"]["throttle"])] = -1.0
+    still, ridden = (_native.Drone(scene, (0.0, 0.0, 10.0), 1.0) for _ in range(2))
+    assert still.flown is None
+    for drone in (still, ridden):
+        for _ in range(30):
+            drone.frame(scene, axes, {}, 1.0 / 60.0)
+    assert 0.0 < sum(v * v for v in ridden.shown_velocity()), "no velocity shown"
+    commands, params, share = ridden.flown
+    assert commands.thrust > 0.0 and share == 1.0 and params.air_density >= 0.0, ridden.flown
+
+    def carried(p):
+        """Twice the size, a quarter turn about Z, moved"""
+        return (5.0 - 2.0 * p[1], -1.0 + 2.0 * p[0], 0.5 + 2.0 * p[2])
+
+    ridden.carry((0.5 ** 0.5, 0.0, 0.0, 0.5 ** 0.5), 2.0, (5.0, -1.0, 0.5))
+    for frames in range(2):
+        for way in ("pose", "shown"):
+            a, b = (d.pose if way == "pose" else d.shown() for d in (still, ridden))
+            off = max(abs(x - y) for x, y in zip(carried(a[0]), b[0]))
+            assert off < 1e-9 and abs(b[3] / a[3] - 2.0) < 1e-9, f"{way}, flown on {30 * frames}: {off} off"
+        for drone in (still, ridden):
+            for _ in range(30):
+                drone.frame(scene, axes, {}, 1.0 / 60.0)
+    def camera_size(drone):
+        return float(json.loads(drone.state())["camera_scale"])
+
+    size, camera = still.pose[3], camera_size(still)
+    for _ in range(60):
+        still.frame(scene, [], {"scale": 1.0}, 1.0 / 60.0)
+    assert still.pose[3] > 1.1 * size, "the scale control didn't scale the drone"
+    grown = still.pose[3] * camera_size(still) / (size * camera)
+    assert abs(grown - 1.0) < 1e-9, f"the camera grew {grown} times with the drone"
+    # (nothing selected: nothing to stop at, and setting it is nothing)
+    still.surface_start = (1.0, 2.0, 3.0)
+    assert still.surface_start is None
+    for bad in (((0.0,) * 4, 1.0, (0.0,) * 3), ((1.0, 0.0, 0.0, 0.0), 0.0, (0.0,) * 3)):
+        try:
+            still.carry(*bad)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f"a bad ride taken: {bad}")
+
+
 if __name__ == "__main__":
     test_bar_at()
     print("engine: which of a level's bars a point is in, as the add-on answered on recorded asks")
@@ -1138,9 +1416,21 @@ if __name__ == "__main__":
     print("engine: the patch kernels match their vectors")
     test_giant_pieces()
     print("engine: a level's giant pieces match their vectors, and split at the cubes lose nothing")
+    test_sphere_worlds()
+    print("engine: a sphere map's worlds match their vectors, both layouts")
+    test_sphere_plans()
+    print("engine: a sphere's floor plans over a planet match their vectors, to the bit")
+    test_sphere_frames()
+    print("engine: a sphere's 3D frames match their vectors, and its giant ones the instanced")
+    test_planet_tiles()
+    print("engine: a planet's tiles in view, and their places")
+    test_sphere_defines()
+    print("engine: the sphere shaders' numbers")
     test_features_vectors()
     print("engine: the flight features (Features.frame()) fly the golden vectors")
     test_drone()
     print("engine: the drone flies a map's scene as Godot's host flies it (Scene, Drone)")
     test_drone_hold_limits()
     print("engine: a float32 host's drone is held at the scale's limits without a loop (Scene(hold_limits=True))")
+    test_drone_carried()
+    print("engine: a drone rides along with what carries it (Drone.carry()), and says what its steps were given")

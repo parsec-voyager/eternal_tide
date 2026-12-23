@@ -13,6 +13,8 @@
 # The floor, the frames and the drone on the surface maps
 arch_pop              | mac   | 400 | --map=res://maps/torus_strapwork.json --drone
 camera_scale          | mac   | 120 | --map=res://maps/torus_strapwork.json
+frames_view           | mac   | 400 | --map=res://maps/monkey_smooth.json @res=936x832
+frames_view_flight    | mac   | 200 | @test=frames_view --map=res://maps/monkey_smooth.json --flight=60 --autopilot=80 --dive=8
 click_what_you_see    | mac   | 300 | --map=res://maps/torus_strapwork.json --shots=@out
 deselect_check        | mac   | 120 | --map=res://maps/torus_strapwork.json
 deselect_through      | mac   | 300 | --map=res://maps/sphere_cube_sierpinski.sphere.json --maps=mandelbrot.mandelbrot,google_earth.earth --tiles=synthetic
@@ -68,6 +70,7 @@ ui_maps               | mac   | 180 |
 ui_number_pad         | mac   | 90  | @res=1280x720 --window --map=res://maps/torus_strapwork.json --number-pad
 ui_sliders            | mac   | 90  | --map=res://maps/knot_smooth.json
 xr_hud_stub           | mac   | 120 | --map=res://maps/torus_strapwork.json
+pointed_throttle      | mac   | 120 | --map=res://maps/torus_strapwork.json
 
 # The headset's (the overnight suite)
 xr_air                | quest | 120 | --map=res://maps/google_earth.earth.json --tiles=synthetic

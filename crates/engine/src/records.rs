@@ -28,6 +28,8 @@ pub struct Built {
     pub holds: Option<f64>,
     pub urgent: Option<f64>,
     pub faces: i64,
+    /// A build made to hold (cell_floor's BuildAsk::held())
+    pub held: Option<crate::settle::Held>,
 }
 
 /// A level drawn as summary() lists it: (d, with an object or not, its world's text, how much of its colors it shows)
@@ -168,6 +170,11 @@ impl Records {
                 holds: built.holds,
                 urgent: built.urgent,
                 faces: built.faces,
+                held: built.held.map(|held| crate::settle::Held {
+                    from: at(held.from),
+                    camera: at(held.camera),
+                    ..held
+                }),
             }
         };
         let drawn =

@@ -89,8 +89,8 @@ Surface maps (`ErSurfaceMap`):
 - `built_levels.rs`: the floor's built levels, uploaded as they land. `workers.rs`: the floor's build threads.
 - `plain.rs`: the map's own surfaces under every floor level. `rays.rs`: rays against a surface's triangles.
 - `frames.rs`: the 3D frames; `frames/builder.rs` (the build thread and queue), `frames/frames_map.rs` (the
-  exported frames), `frames/layout.rs` (level objects, LODs), `frames/solids.rs`, `frames/giants.rs`,
-  `frames/sphere_worlds.rs`.
+  exported frames), `frames/layout.rs` (level objects, LODs), `frames/view.rs` (the pieces outside the view not
+  sent to be drawn), `frames/solids.rs`, `frames/giants.rs`, `frames/sphere_worlds.rs`.
 - `mesh_data.rs`: meshes as Godot's renderer keeps them, made off the main thread and uploaded in chunks.
   `meshes.rs`: meshes made once and kept by key. `warmer.rs`: a smooth chart asked ahead of the drone.
 - `low_pass.rs`: a floor drawn through a lower-resolution pass (auto resolution).
@@ -106,7 +106,7 @@ the Mac), `window.rs` (test windows kept behind), `process.rs` (the process's me
 
 `eternal_return_core._native`: `lib.rs`, with `py_flight.rs` (physics and rates), `py_features.rs`, `py_drone.rs`
 (the shared flight), `py_floor.rs`, `py_levels.rs`, `py_surface.rs`, `py_smooth.rs`, `py_pieces.rs`,
-`py_shapes.rs`, `py_convert.rs`.
+`py_sphere.rs` (sphere maps, whose math the add-on has none of its own), `py_shapes.rs`, `py_convert.rs`.
 
 ## godot/ (the game's scripts)
 
