@@ -1,11 +1,12 @@
 extends Node
-## A flight's movie moves as it was flown (main.gd --map=<any map> --test=res://tests/replay_smooth.gd [--seconds=<s>]):
+## A flight's movie moves as it was flown (main.gd --map=<a map that loops> --test=res://tests/replay_smooth.gd
+## [--seconds=<s>]):
 ## the map flown here for a while by sticks that sweep (or --autopilot=<longer than that> --dive=<heights a second>:
 ## through more of its loops), its state kept every frame, and of those the ones a flight log would have kept (main.gd's
 ## FLIGHT_STATE) put on the curve a movie follows (the map's flight_between()). Every frame between is then compared
 ## with the state flown then: how far apart the two drones are (in their own size), how much bigger one is, and how far
 ## one is turned from the other, wherever their worlds are (loops and recenters fall between them). SMOOTH PASS if the
-## curve is on the flight's course, nothing carried wrongly across a world's change, else SMOOTH FAIL.
+## curve is on the flight's course, across the loops and recenters it came to, else (or with none to cross) SMOOTH FAIL.
 
 const Args := preload("res://args.gd")
 
@@ -15,6 +16,10 @@ const Args := preload("res://args.gd")
 const OFF_MOST := [0.06, 0.25]
 const SIZE_MOST := [0.05, 0.15]
 const TURN_MOST := [0.2, 0.5]
+
+## The autopilot's dive before its states are kept (s): a map just loaded builds all it draws, and holds the dive still
+## in the middle meanwhile. A dead stop is the one thing the curve can't have (it's rounded off), and no drone's.
+const WARM_UP := 5.0
 
 var main: Node
 var seconds := 20.0
@@ -36,13 +41,15 @@ func _process(delta: float) -> void:
 		return
 	# (this node's frame comes after the map's: the state is this frame's)
 	flown += delta
-	times.append(flown)
-	states.append(main.map.flight_state())
+	var warm := WARM_UP if camera.autopilot > 0.0 else 0.0
+	if flown > warm:
+		times.append(flown)
+		states.append(main.map.flight_state())
 	if camera.autopilot == 0.0:
 		camera.drone = true
 		camera.extra = {"throttle": 0.6 + 0.4 * sin(0.9 * flown), "pitch": 0.35 * sin(1.3 * flown) - 0.1,
 			"yaw": 0.4 * sin(0.7 * flown + 1.0), "roll": 0.3 * sin(1.1 * flown + 2.0)}
-	if flown >= seconds:
+	if flown >= warm + seconds:
 		set_process(false)
 		camera.extra = {}
 		compare()
@@ -64,9 +71,13 @@ func compare() -> void:
 		if kept.is_empty() or times[k] - kept_times[-1] >= main.FLIGHT_STATE:
 			kept_times.append(times[k])
 			kept.append(states[k])
-	var worlds := 0
-	for k in range(1, kept.size()):
-		worlds += int(JSON.parse_string(kept[k])["world"] != JSON.parse_string(kept[k - 1])["world"])
+	# (a scene's world never changes: its loops and wraps are counted)
+	var where := Array(kept).map(func(state: String) -> Array:
+		var read: Dictionary = JSON.parse_string(state)
+		return [read["world"], read["drone"]["jumps"]])
+	var crossed := 0
+	for k in range(1, where.size()):
+		crossed += int(where[k] != where[k - 1])
 	var off := []
 	var sizes := []
 	var turns := []
@@ -91,7 +102,7 @@ func compare() -> void:
 		off.append(2.0 * (there[0] - here[0]).length() / here[1])
 		sizes.append(2.0 * absf(log(there[1] / here[1])))
 		turns.append(rad_to_deg(2.0 * here[2].angle_to(there[2])))
-	var passed := held == 0 and off.size() > 0
+	var passed := held == 0 and crossed > 0
 	var said := PackedStringArray()
 	for measure in [["off its course (drone sizes)", off, OFF_MOST], ["its size", sizes, SIZE_MOST], ["turned (degrees)", turns, TURN_MOST]]:
 		var sorted: Array = measure[1]
@@ -101,6 +112,6 @@ func compare() -> void:
 		var most := [sorted[int(0.99 * (sorted.size() - 1))], sorted[-1]]
 		passed = passed and most[0] <= measure[2][0] and most[1] <= measure[2][1]
 		said.append("%s: 99%% under %.3f, at most %.3f" % [measure[0], most[0], most[1]])
-	print("SMOOTH %s: %d frames made from %d states, %d world changes between them, %d not made, %.0f us each; %s" % [
-		"PASS" if passed else "FAIL", off.size(), kept.size(), worlds, held, float(spent) / maxi(off.size(), 1), "; ".join(said)])
+	print("SMOOTH %s: %d frames made from %d states, %d loops and recenters between them, %d not made, %.0f us each; %s" % [
+		"PASS" if passed else "FAIL", off.size(), kept.size(), crossed, held, float(spent) / maxi(off.size(), 1), "; ".join(said)])
 	get_tree().quit(0 if passed else 1)
