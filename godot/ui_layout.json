@@ -517,6 +517,26 @@
    ]
   },
   {
+   "name": "Sound",
+   "accent": [175, 240, 127],
+   "sections": [
+    {
+     "name": "Wind",
+     "items": [
+      {"group": "app", "id": "wind", "scope": "user"},
+      {"group": "app", "id": "wind_volume", "scope": "user", "under": "app.wind"}
+     ]
+    },
+    {
+     "name": "Drone",
+     "items": [
+      {"group": "app", "id": "drone_sound", "scope": "user"},
+      {"group": "app", "id": "drone_volume", "scope": "user", "under": "app.drone_sound"}
+     ]
+    }
+   ]
+  },
+  {
    "name": "Maps",
    "accent": [127, 175, 127],
    "sections": [
@@ -595,6 +615,10 @@
   {"id": "view_reach", "kind": "bool", "name": "View Reach", "description": "On a Penrose, a Darb-i Imam or a smooth map, each level of the frames reaches about three times as far where the camera looks, as in Blender: in a fast low flight the arches of every size stand out to the horizon, where off the finer ones stand only round the drone. Some ten times the pieces: a Penrose sphere's dive flew at 37 frames a second for 54 on an M1", "default": false},
   {"id": "quest_foveation", "kind": "enum", "name": "Foveation", "description": "The edges of each eye's view shaded coarser, where the lenses are soft anyway: less for the headset to draw (some 0.7 ms of a 13 ms frame on a plane map), the middle untouched. The HUD and this panel are never coarser: they're layers of their own.", "default": "medium", "items": [["off", "Off"], ["low", "Low"], ["medium", "Medium"], ["high", "High"]]},
   {"id": "quest_antialiasing", "kind": "enum", "name": "Antialiasing", "description": "The map's far thin lines smoothed: without it each eye's picture stair-steps and shimmers along them, which reads as grain. 2x samples a pixel twice: some 0.5 to 1 ms more of the headset's 13.9 ms frame at a map's start (the smooth Darb torus 7.1 to 7.7 ms, the strapwork torus 9.6 to 10.8), 1 ms in the Penrose plane's fast dive (16.9 to 18.0). 4x: 1.5 to 10 ms more, the strapwork torus's start at 39 frames a second. The HUD and this panel are sharp either way: they're layers of their own.", "default": "2x", "items": [["off", "Off"], ["2x", "2x"], ["4x", "4x"]]},
+  {"id": "wind", "kind": "bool", "name": "Wind", "description": "The air going by: louder and higher the faster the drone flies, silent when it stands still", "default": false},
+  {"id": "wind_volume", "kind": "float", "name": "Volume", "description": "How loud the wind is", "default": 50.0, "min": 0.0, "max": 100.0, "subtype": "PERCENTAGE", "precision": 0},
+  {"id": "drone_sound", "kind": "enum", "name": "Drone Sound", "description": "The sound the drone makes while flying: it follows the throttle, louder and higher the harder it's pushed, and silent at rest", "default": "", "items": [["", "None"], ["spaceship", "Spaceship"], ["ufo_8bit", "8-bit UFO"], ["breakbeat", "Breakbeat"], ["alien", "Alien Spaceship"]]},
+  {"id": "drone_volume", "kind": "float", "name": "Volume", "description": "How loud the drone's sound is", "default": 50.0, "min": 0.0, "max": 100.0, "subtype": "PERCENTAGE", "precision": 0},
   {"id": "send_state", "kind": "bool", "name": "Send to Spectators", "description": "This flight sent, as it's flown, to every copy of the app on the network that follows a pilot (a Mac beside the headset, for a big screen or a VJ's mixer), and down the headset's cable. Costs the flight nothing to speak of.", "default": false},
   {"id": "spectator", "kind": "bool", "name": "Follow a Pilot", "description": "This copy of the app shows the flight another is flying (one with Send to Spectators on: the headset, or another computer on the network): its map, loaded here as the pilot changes it, drawn here at this machine's own detail, at 1920 x 1080 with no HUD. It flies nothing itself. The picture goes out over Syphon too, as \"Eternal Tide\", for Resolume, VDMX or OBS. Keys: 1 to 4 pick the view, C the next.", "default": false},
   {"id": "spectator_view", "kind": "enum", "name": "View", "description": "Where the spectators' camera is. The drone's camera: what the pilot's screen would show. The pilot's head: what the pilot sees in the headset. Chase: from behind the drone, turning after it smoothly, so its rolls show. Head orbit: round the drone as the pilot's head turns.", "default": "drone", "items": [["drone", "The drone's camera"], ["head", "The pilot's head"], ["chase", "Chase"], ["head_orbit", "Head orbit"]]},
