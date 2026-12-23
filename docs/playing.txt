@@ -77,4 +77,4 @@ If it crashed or stuttered, these help a lot. Zip and send the folders "logs" an
 They hold the game's messages, your graphics card's and controller's names, and your last flights. Nothing is sent by
 itself.
 
-Made with Godot Engine (https://godotengine.org/license). The game's own licence is in LICENSE.txt.
+The game's own license is in LICENSE.txt, and those of what it's made with, Godot Engine first, in THIRD_PARTY.txt.

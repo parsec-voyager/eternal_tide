@@ -127,9 +127,9 @@ For someone else's computer (Windows, Linux or a Mac), a zip to unpack and play,
 tools/desktop_build.sh windows <out folder> plane_penrose_frames      (or linux, or mac)
 ```
 
-GitHub builds the extension for all three in every pull request and starts the game on each
-([.github/workflows/game.yml](.github/workflows/game.yml)); the script's head says how to use its extensions. How to
-start and fly it, for whoever gets it: [docs/playing.txt](docs/playing.txt).
+GitHub builds the extension for Windows and Linux in every pull request and starts the game on each
+([.github/workflows/game.yml](.github/workflows/game.yml)); the script's head says how to use its extensions. The Mac's
+is built on a Mac. How to start and fly it, for whoever gets it: [docs/playing.txt](docs/playing.txt).
 
 For the Quest as Meta's store takes it, a release build checked against the store's rules for an upload
 ([docs/quest-store.md](docs/quest-store.md)); GitHub makes and checks one in every pull request too:
