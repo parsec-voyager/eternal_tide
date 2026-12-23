@@ -143,7 +143,8 @@ func flown(with: String) -> void:
 					break
 			if not colors.has(lesson.arch["color"]):
 				colors.append(lesson.arch["color"])
-		var off := aside(what[0])
+		# (a head and a hand are turned there at once)
+		var off := 0.0 if with == "quest" else aside(what[0])
 		var push := 0.0
 		if now == "back":
 			push = -1.0 if off < 2.0 * AIMED else 0.0

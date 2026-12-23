@@ -20,12 +20,12 @@ const WORDS := {
 		"quest": "Turn your head until the ring is in the middle.", "": "Turn until the ring is in the middle."},
 	"swoop": {"": "The ring is built of arches. Down to one of them."},
 	"fly": {"keyboard": "Hold [W] to fly through it. You go where you look.", "gamepad": "Push the [left stick] ahead to fly through it. You go where you look.",
-		"quest": "Point a hand at it and squeeze the [grip]. You go where you point.", "": "Throttle up and fly through it."},
+		"quest": "You go where you point. Hold a [grip] to fly through it.", "": "Throttle up and fly through it."},
 	"smaller": {"": "The closer you fly, the smaller you get. Now a %s arch is your size."},
 	"smaller still": {"": "Now a %s one. This never ends."},
 	"back": {"keyboard": "Look down and hold [S] to back away, until the whole ring is in view.",
 		"gamepad": "Look down and pull the [left stick] back, until the whole ring is in view.",
-		"quest": "Point a hand up and squeeze the [grip], until the whole ring is below you.", "": "Fly away from it, until the whole ring is in view."}}
+		"quest": "Point a hand up and hold the [grip] until the whole ring is below you.", "": "Fly away from it, until the whole ring is in view."}}
 const PRAISE := {"look": "That's it.", "fly": "Through!", "smaller": "Through! See how small you are now.", "smaller still": "Through! You're %s times smaller than you began.",
 	"back": "And there it is again, all of it."}
 const ARCHES := 3
@@ -45,8 +45,10 @@ const LEFT_A_SECOND := 0.22
 const SWOOP_TURN := 60.0
 const THERE := 0.3
 const THERE_TURN := 3.0
-## How long the headset's view is black instead (s: what stands round there is built meanwhile)
-const DARK_FOR := 0.8
+## The headset's view is black instead, till what stands round there is built: so many builds of the ground (one may
+## still be of the place before) and the arches; and no longer than this (s)
+const GROUND_BUILDS := 2
+const DARK_MOST := 4.0
 ## The next arch: one of the next level down, no wider than this share of the last one, from so near to so far (its own
 ## radii), no further aside than this (degrees), and as much more each second none has been found
 const NEXT_WIDEST := 0.6
@@ -63,22 +65,23 @@ const WHOLE_ASIDE := 28.0
 const MARK_LEAST := 28.0
 ## The headset's words: their picture's size (pixels), and how wide it is and how far under level (degrees); the
 ## marks' picture's size, the ring's share of it, and how far from the view's middle the arrow stands (degrees)
-const WORDS_PX := Vector2i(1500, 220)
+const WORDS_PX := Vector2i(1100, 200)
 const WORDS_WIDE := 52.0
 const WORDS_DOWN := 24.0
 const MARK_PX := 512
-const MARK_SHARE := 0.8
+const MARK_SHARE := 0.7
 const ARROW_OFF := 16.0
 
 var main
 ## The loading of the map it's of (main.loads): another map loaded ends it
 var load_of := 0
 var step := -1
-## The lesson's time so far (s), how long the ring's been in the middle, and what's left of the praise and the dark
-var taken := 0.0
+## How long the ring's been in the middle (s), what's left of the praise, how long the view has been black (under 0: it
+## isn't), and how many times the ground had been built then
 var held := 0.0
 var praised := 0.0
-var dark := 0.0
+var dark := -1.0
+var ground_builds := 0.0
 ## The ring's middle from the drone and how far it reaches (map units), and how many arches were seen on it last look
 var ring := Vector3.ZERO
 var ring_reach := 0.0
@@ -132,12 +135,14 @@ func start(owner_main) -> void:
 func finish() -> void:
 	main.lesson = null
 	main.camera.plain = false
-	if dark > 0.0:
+	if dark >= 0.0:
 		curtain(false)
 	for shown in [words_layer, ring_layer, arrow_layer]:
 		if shown != null:
-			shown.layer_viewport.queue_free()
+			# (the layer first: gone after its picture, it asked for it once more)
+			var view: SubViewport = shown.layer_viewport
 			shown.queue_free()
+			view.queue_free()
 	main.show_text(main.ui.app("text"))
 	main.ui.profile["app"]["lesson_done"] = true
 	main.ui.save()
@@ -161,7 +166,6 @@ func _process(delta: float) -> void:
 			for shown in [words_layer, ring_layer, arrow_layer]:
 				shown.visible = false
 		return
-	taken += delta
 	where()
 	if step < 0:
 		find_ring()
@@ -201,7 +205,6 @@ func next() -> void:
 			guiding = "swoop"
 			if main.xr != null:
 				curtain(true)
-				dark = DARK_FOR
 		"back":
 			mark({})
 		_:
@@ -377,7 +380,7 @@ func fly(delta: float) -> void:
 func swoop(effects: Dictionary, up: Vector3, delta: float) -> void:
 	if arch.is_empty():
 		guiding = ""
-		if dark > 0.0:
+		if dark >= 0.0:
 			curtain(false)
 		return
 	# To before the arch, level with its middle, on the side of it the drone's on
@@ -389,8 +392,8 @@ func swoop(effects: Dictionary, up: Vector3, delta: float) -> void:
 	effects["shift_z"] = go.z
 	var off := turn_to(effects, (arch_at - go).normalized(), up, INF if main.xr != null else deg_to_rad(SWOOP_TURN) * delta)
 	if main.xr != null:
-		dark -= delta
-		if dark <= 0.0:
+		dark += delta
+		if built() or dark >= DARK_MOST:
 			curtain(false)
 			guiding = ""
 	elif (to - go).length() < THERE * arch_radius and off < THERE_TURN:
@@ -413,6 +416,18 @@ func turn_to(effects: Dictionary, way: Vector3, up: Vector3, most: float) -> flo
 func curtain(down: bool) -> void:
 	main.hold_load(down)
 	main.load_hold = -1.0
+	dark = 0.0 if down else -1.0
+	ground_builds = main.map.surface_builds()[0]
+
+
+## Whether the ground is, and the two levels of arches under the marked one's
+func built() -> bool:
+	if main.map.surface_builds()[0] < ground_builds + GROUND_BUILDS:
+		return false
+	var levels := {}
+	for a in main.map.arches(Vector3.ZERO, BEFORE * arch_radius, 0.0, NEXT_WIDEST * arch_radius, 1 << 20):
+		levels[a["level"]] = true
+	return levels.has(arch["level"] + 1) and levels.has(arch["level"] + 2)
 
 
 # ----- the look -----
@@ -597,12 +612,8 @@ func build_layers() -> void:
 	column.add_child(count)
 	column.add_child(line)
 	words_layer = quad(words_view, 5)
-	var pictures := [
-		func(on: Control) -> void:
-			on.draw_arc(0.5 * on.size, 0.5 * MARK_SHARE * MARK_PX, 0.0, TAU, 128, YELLOW, 9.0, true),
-		func(on: Control) -> void: draw_arrow(on, 0.5 * on.size, Vector2.UP, MARK_PX / 70.0)]
 	var layers := []
-	for picture in pictures:
+	for picture in [draw_ring, draw_pointer]:
 		var view: SubViewport = main.xr.viewport(Vector2i(MARK_PX, MARK_PX))
 		view.msaa_2d = Viewport.MSAA_8X
 		var shape := Control.new()
@@ -612,6 +623,17 @@ func build_layers() -> void:
 		layers.append(quad(view, main.xr.MARKS_ORDER))
 	ring_layer = layers[0]
 	arrow_layer = layers[1]
+
+
+func draw_ring(on: Control) -> void:
+	var middle := 0.5 * on.size
+	on.draw_arc(middle, MARK_SHARE * middle.y, 0.0, TAU, 128, YELLOW, 18.0, true)
+	var top := Vector2(middle.x, 0.23 * middle.y)
+	on.draw_colored_polygon(PackedVector2Array([top, top + Vector2(-34.0, -56.0), top + Vector2(34.0, -56.0)]), YELLOW)
+
+
+func draw_pointer(on: Control) -> void:
+	draw_arrow(on, 0.5 * on.size, Vector2.UP, MARK_PX / 70.0)
 
 
 func quad(view: SubViewport, order: int) -> OpenXRCompositionLayerQuad:
