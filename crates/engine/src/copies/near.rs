@@ -1,8 +1,8 @@
-//! What's near an eye in a copies map ([`Near`]): the pieces whose balls come within a reach of it, found from the piece
-//! that holds the place, in all those above and down into the others they hold. A piece no bigger than the reach is kept
-//! whole, a [`Twig`], the eye's place in it a float vector; of a bigger one the solids that come near, each a [`Limb`],
-//! and its copies in turn. Every one's place is the exact one, rounded once ([`Look::exact`]): floats, with how far they
-//! may be off, only tell what's surely out of reach.
+//! What's near an eye in a copies map ([`Near`]): the pieces whose balls come within a reach of it, found from the
+//! piece that holds the place, in all those above and down into the others they hold. A piece no bigger than the reach
+//! is kept whole, a [`Twig`], the eye's place in it a float vector; of a bigger one the solids that come near, each a
+//! [`Limb`], and its copies in turn. Every one's place is the exact one, rounded once ([`Look::exact`]): floats, with
+//! how far they may be off, only tell what's surely out of reach.
 
 use super::address::{Name, Piece};
 use super::place::Place;
@@ -17,8 +17,8 @@ use dashu::integer::{IBig, UBig};
 
 /// Floats' own rounding, with the sums a step makes
 const ROUNDED: f64 = 8.0 * f64::EPSILON;
-/// A bigger piece's place is taken exactly again once floats may be this share of its size off, a twig's once they may be
-/// this share of the reach off
+/// A bigger piece's place is taken exactly again once floats may be this share of its size off, a twig's once they may
+/// be this share of the reach off
 const OFF: f64 = 1.0e-13;
 const TWIG_OFF: f64 = 1.0e-14;
 /// No way to a solid's middle line is told nearer to it than this share of the reach
@@ -32,6 +32,7 @@ pub(super) struct Twig {
     /// Its unit in map units, and the eye in it
     pub size: f64,
     pub x: V3,
+    pub color: u32,
 }
 
 /// A solid of a bigger piece about the eye, in map units and axes: how far the eye is from its two ends' balls and its
@@ -39,25 +40,27 @@ pub(super) struct Twig {
 /// difference, whatever the solid's size
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Limb {
-    ends: [Round; 2],
-    side: Option<Side>,
+    pub ends: [Round; 2],
+    pub side: Option<Side>,
+    pub radii: [f64; 2],
+    pub color: u32,
 }
 
 /// How far a point is from a center (or an axis), told by the way out from it at the eye and 1 over how far that is
 #[derive(Clone, Copy, Debug)]
-struct Round {
-    away: f64,
-    out: V3,
-    curve: f64,
+pub(super) struct Round {
+    pub away: f64,
+    pub out: V3,
+    pub curve: f64,
 }
 
 #[derive(Clone, Copy, Debug)]
-struct Side {
-    round: Round,
-    axis: V3,
-    lean: (f64, f64),
+pub(super) struct Side {
+    pub round: Round,
+    pub axis: V3,
+    pub lean: (f64, f64),
     /// How far along the side the eye is, from its start and to its end
-    along: [f64; 2],
+    pub along: [f64; 2],
 }
 
 impl Round {
@@ -82,8 +85,8 @@ fn root(x: &IBig) -> IBig {
 
 impl Limb {
     /// Of a solid, from its piece's place of the eye: in fixed point, rounded to floats at the end
-    fn new(solid: &Solid, eye: &Point, turn: M3, reach: f64) -> Limb {
-        let bits = eye.bits;
+    fn new(solid: &Solid, eye: &Point, turn: M3, reach: f64, color: u32) -> Limb {
+        let (bits, radii) = (eye.bits, solid.radii.map(|r| r / eye.unit.float()));
         let fixed = |x: f64| {
             let (mantissa, power) = float_parts(x);
             shifted(&mantissa, power + bits)
@@ -103,7 +106,7 @@ impl Limb {
         };
         let (from, w) = end(solid.from, solid.radii[0]);
         if solid.lean.is_none() {
-            return Limb { ends: [from; 2], side: None };
+            return Limb { ends: [from; 2], side: None, radii, color };
         }
         let (to, _) = end(solid.to, solid.radii[1]);
         let (narrow, wide) = (fixed(solid.radii[1]), fixed(solid.radii[0]));
@@ -126,6 +129,8 @@ impl Limb {
                 lean: (to_float(&sine, bits), to_float(&cosine, bits)),
                 along: [float(&along), float(&rest)],
             }),
+            radii,
+            color,
         }
     }
 
@@ -172,8 +177,8 @@ pub(super) fn within(rules: &Rules, place: &Place, p: V3) -> f64 {
     1.000_001 * (length(less(at.floats(), kind.center)) + kind.radius) / at.unit.float()
 }
 
-/// A step of the way from the piece that holds the place to the one the search is at: up out of a spot or down into it, to
-/// a piece of a size, and the eye there once it's been asked for
+/// A step of the way from the piece that holds the place to the one the search is at: up out of a spot or down into it,
+/// to a piece of a size, and the eye there once it's been asked for
 struct Step<'a> {
     spot: &'a Spot,
     up: bool,
@@ -260,8 +265,9 @@ impl<'a> Look<'a> {
         }
     }
 
-    /// Of the pieces the home piece is in, the lowest that's bigger than the reach and has the eye in its ball, down from
-    /// one that is, the eye there being x: what's above is looked for so far up from there, whichever piece holds the place
+    /// Of the pieces the home piece is in, the lowest that's bigger than the reach and has the eye in its ball, down
+    /// from one that is, the eye there being x: what's above is looked for so far up from there, whichever piece holds
+    /// the place
     fn lowest(&self, height: usize, mut x: V3) -> usize {
         for below in (0..height).rev() {
             let piece = &self.near.home[below];
@@ -275,8 +281,8 @@ impl<'a> Look<'a> {
         0
     }
 
-    /// A piece bigger than the reach: its own solids and the copies it holds, but for the one the search comes from. The
-    /// eye in it is x, off at the most
+    /// A piece bigger than the reach: its own solids and the copies it holds, but for the one the search comes from.
+    /// The eye in it is x, off at the most
     fn inside(&mut self, piece: &Piece, mut x: V3, mut off: f64, but: Option<usize>) {
         let (rules, kind) = (self.rules, piece.kind(self.rules));
         if off > OFF * kind.radius {
@@ -284,11 +290,12 @@ impl<'a> Look<'a> {
             off = ROUNDED * length(x);
         }
         let (size, reach) = (piece.size.over(self.unit), self.near.reach);
+        let color = piece.color(rules);
         let within = Wide::new(reach, 0).over(size).float();
         for solid in &kind.solids {
             // (one with the eye so deep in it that all within reach is inside has nothing there either)
             if solid.away(x).0.abs() - off - ROUNDED * (length(x) + kind.radius) <= within {
-                let limb = Limb::new(solid, self.exact(), piece.turn, reach);
+                let limb = Limb::new(solid, self.exact(), piece.turn, reach, solid.color.unwrap_or(color));
                 self.near.limbs.push(limb);
             }
         }
@@ -316,6 +323,7 @@ impl<'a> Look<'a> {
         if off * size > TWIG_OFF * self.near.reach {
             x = self.exact().floats();
         }
-        self.near.twigs.push(Twig { name: piece.name, turn: piece.turn, size, x });
+        let color = piece.color(self.rules);
+        self.near.twigs.push(Twig { name: piece.name, turn: piece.turn, size, x, color });
     }
 }

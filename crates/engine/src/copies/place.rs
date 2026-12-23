@@ -1,16 +1,17 @@
-//! Where the map is in a copies map, exactly: a piece, and a place in it ([`crate::place::Place`]). The piece is one the
-//! drone is in, so the numbers it flies by are about its own size however far from home, up or down. Which piece holds the
-//! place is bookkeeping ([`Place::hold`]): nothing seen, measured or met depends on it.
+//! Where the map is in a copies map, exactly: a piece, and a place in it ([`crate::place::Place`]). The piece is one
+//! the drone is in, so the numbers it flies by are about its own size however far from home, up or down. Which piece
+//! holds the place is bookkeeping ([`Place::hold`]): nothing seen, measured or met depends on it.
 
 use super::address::Address;
 use super::rules::Rules;
 use super::{columns, length, less, turned};
 use crate::chart::V3;
+use crate::mandelbrot::shifted;
 use crate::place::{Place as Point, Wide};
 use serde_json::Value;
 
-/// A copy is gone into once the drone is this far inside the ball about everything it holds (its radii from the middle),
-/// and let go of past the second
+/// A copy is gone into once the drone is this far inside the ball about everything it holds (its radii from the
+/// middle), and let go of past the second
 const HOLD: f64 = 1.0;
 const LET_GO: f64 = 1.25;
 /// Only copies whose ball is this many map units or more are gone into
@@ -58,6 +59,19 @@ impl Place {
     /// The same place, held by another piece
     pub fn held_by(&self, rules: &Rules, piece: Address) -> Place {
         Place { at: self.piece.carried(rules, &self.at, &piece, self.unit), piece, unit: self.unit }
+    }
+
+    /// Where another place of the same map has its origin in this one's units and axes, and how many of them one of its
+    /// units is: what was worked out there is so many times as big here, about that point
+    pub fn finds(&self, rules: &Rules, other: &Place) -> (V3, f64) {
+        let finer = if self.unit.log2() < other.unit.log2() { self.unit } else { other.unit };
+        let there = other.piece.carried(rules, &other.at, &self.piece, finer);
+        let bits = there.bits.max(self.at.bits);
+        let off = std::array::from_fn(|k| {
+            let there = shifted(&there.center[k], bits - there.bits);
+            self.at.unit.under(&(there - shifted(&self.at.center[k], bits - self.at.bits)), bits)
+        });
+        (turned(self.piece.piece().turn, off), other.unit.over(self.unit).float())
     }
 
     /// The place held by the piece the drone is in, at the map point p: whether it's another than before

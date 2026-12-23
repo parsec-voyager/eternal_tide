@@ -1,9 +1,10 @@
-//! The search through what's near ([`Near`]) for the solid nearest a point ([`Near::nearest`]) or the first a line comes to
-//! ([`Near::first`]): pieces opened in the order nothing in them can be nearer than, from a queue, until what's been found
-//! is nearer than all that's left. Each opened piece gives its own solids and puts its copies in the queue.
+//! The search through what's near ([`Near`]) for the solid nearest a point ([`Near::nearest`]) or the first a line
+//! comes to ([`Near::first`]): pieces opened in the order nothing in them can be nearer than, from a queue, until
+//! what's been found is nearer than all that's left. Each opened piece gives its own solids and puts its copies in the
+//! queue.
 //!
-//! A solid is the wall about it, the same from inside: how far off it is is how far that is, and a line begun in one comes
-//! to it where it leaves.
+//! A solid is the wall about it, the same from inside: how far off it is is how far that is, and a line begun in one
+//! comes to it where it leaves.
 
 use super::address::Name;
 use super::near::{Near, Twig};
@@ -13,8 +14,8 @@ use crate::chart::V3;
 use std::cmp::Ordering;
 use std::collections::BinaryHeap;
 
-/// A piece this share of its distance in size (its ball's radius) or less isn't opened: its own solids stand for it, or in
-/// a step its ball does. Twice this and it's open all the way.
+/// A piece this share of its distance in size (its ball's radius) or less isn't opened: its own solids stand for it, or
+/// in a step its ball does. Twice this and it's open all the way.
 const SMALL: f64 = 0.005;
 /// The most pieces a search looks at: past it, it answers what's surely clear
 const MOST: usize = 100_000;
@@ -62,8 +63,8 @@ impl<T: Copy> Queue<T> {
     }
 }
 
-/// The nearest solid as a search has it: how far its wall is, the way there, and whether the search came to its limit (then
-/// it's a length that's surely clear)
+/// The nearest solid as a search has it: how far its wall is, the way there, and whether the search came to its limit
+/// (then it's a length that's surely clear)
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Nearest {
     pub distance: f64,
@@ -78,8 +79,8 @@ impl Nearest {
         }
     }
 
-    /// A solid's wall, the point being so far out from it (under 0: in it), out being the way straight out; held back by so
-    /// much
+    /// A solid's wall, the point being so far out from it (under 0: in it), out being the way straight out; held back
+    /// by so much
     fn wall(&mut self, away: f64, back: f64, out: impl FnOnce() -> V3) {
         self.take(away.abs() + back, || times(out(), if away < 0.0 { 1.0 } else { -1.0 }));
     }
@@ -96,14 +97,15 @@ struct Beside {
 }
 
 /// A line, and what counts as meeting something on it: within[0] + within[1] t of it, t along; a piece smaller than
-/// finest[0] + finest[1] t counts as its ball
+/// finest counts as its ball; what's thinner than thin of how far it is from a isn't there (shown.rs's: it's not drawn)
 pub(super) struct Line {
     pub a: V3,
     pub way: V3,
     pub from: f64,
     pub to: f64,
     pub within: [f64; 2],
-    pub finest: [f64; 2],
+    pub finest: f64,
+    pub thin: f64,
 }
 
 /// A piece a line goes by: the line's start and way in it
@@ -154,8 +156,8 @@ impl Near {
                 let (away, out) = solid.away(x);
                 best.wall(away * size, back, || turned(turn, out));
             }
-            // How far it's open. What's in it is held back by the rest of its ball's width, so that by the time it's shut its
-            // copies are all behind its own solids
+            // How far it's open. What's in it is held back by the rest of its ball's width, so that by the time it's
+            // shut its copies are all behind its own solids
             let open = if eased && !kind.solids.is_empty() { (radius / (SMALL * away) - 1.0).min(1.0) } else { 1.0 };
             if open <= 0.0 {
                 continue;
@@ -174,12 +176,41 @@ impl Near {
         best
     }
 
-    /// How far along the line it first meets something (None: nothing in here, by its end), and whether the search came to
-    /// its limit (then it's clear up to there)
+    /// How far off the wall is of the solids the eye is in, the nearest's (None: it's in none, but for those whose wall
+    /// is over most away). None is nearer than least.
+    pub fn holds(&self, rules: &Rules, least: f64, most: f64) -> Option<f64> {
+        let mut wall = f64::INFINITY;
+        let mut take = |away: f64| {
+            if away < 0.0 && -away <= most {
+                wall = wall.min(-away);
+            }
+        };
+        self.limbs.iter().for_each(|limb| take(limb.away([0.0; 3]).0));
+        let mut left: Vec<(Name, f64, V3)> = self.twigs.iter().map(|twig| (twig.name, twig.size, twig.x)).collect();
+        while let Some((name, size, x)) = left.pop() {
+            let kind = &rules.kinds[name.kind];
+            // (what the eye is least deep in is that thick, and the ball about it)
+            if !(length(less(x, kind.center)) <= kind.radius && kind.radius * size >= least) {
+                continue;
+            }
+            kind.solids.iter().for_each(|solid| take(solid.away(x).0 * size));
+            for (which, spot) in kind.spots.iter().enumerate() {
+                let (_, name) = name.copy(rules, &self.home, which);
+                left.push((name, size * spot.scale, spot.inward_floats(x)));
+            }
+        }
+        Some(wall).filter(|wall| wall.is_finite())
+    }
+
+    /// How far along the line it first meets something (None: nothing in here, by its end), and whether the search came
+    /// to its limit (then it's clear up to there)
     pub fn first(&self, rules: &Rules, line: &Line) -> (Option<f64>, bool) {
         let by = less(line.a, self.eye);
         let mut first = f64::INFINITY;
         for limb in &self.limbs {
+            if line.leaves_out(limb.radii, 1.0, limb.away(by).0) {
+                continue;
+            }
             let met = line.meets(
                 line.from,
                 || limb.past(by),
@@ -191,7 +222,7 @@ impl Near {
             first = first.min(met.unwrap_or(f64::INFINITY));
         }
         let mut queue = Queue::new();
-        for &Twig { name, turn, size, x } in &self.twigs {
+        for &Twig { name, turn, size, x, .. } in &self.twigs {
             let kind = &rules.kinds[name.kind];
             let back = columns(&turn);
             let x = add(x, times(turned(back, by), 1.0 / size));
@@ -207,10 +238,13 @@ impl Near {
             let Passed { name, size, x, way } = piece;
             let kind = &rules.kinds[name.kind];
             let limited = queue.all.len() > MOST;
-            if limited || kind.radius * size <= line.finest[0] + line.finest[1] * t {
+            if limited || kind.radius * size <= line.finest {
                 return (Some(t), limited);
             }
             for solid in &kind.solids {
+                if line.leaves_out(solid.radii, size, solid.away(x).0) {
+                    continue;
+                }
                 let met = line.meets(
                     t,
                     || size * solid.past(x),
@@ -224,6 +258,10 @@ impl Near {
             for (which, spot) in kind.spots.iter().enumerate() {
                 let (picked, name) = name.copy(rules, &self.home, which);
                 let (center, radius) = spot.balls[picked];
+                let thickest = rules.kinds[name.kind].thickest * spot.scale;
+                if line.leaves_out([thickest; 2], size, length(less(x, center)) - radius) {
+                    continue;
+                }
                 let enters = line.enters(times(less(x, center), size), way, radius * size);
                 if let Some(t) = enters.filter(|&t| t < first) {
                     let way = turned(columns(&spot.turn), way);
@@ -236,6 +274,12 @@ impl Near {
 }
 
 impl Line {
+    /// Whether a solid of a piece (or all of a ball, none of it thicker) is too thin to be there, the line's start
+    /// being so far from it, in units of size
+    fn leaves_out(&self, radii: [f64; 2], size: f64, far: f64) -> bool {
+        self.thin > 0.0 && 2.0 * radii[0].max(radii[1]) * size < self.thin * far * size
+    }
+
     /// Where it comes within reach of a ball, w being from its center to the line's start
     fn enters(&self, w: V3, way: V3, radius: f64) -> Option<f64> {
         let w = add(w, times(way, self.from));
@@ -244,7 +288,8 @@ impl Line {
         if far <= radius {
             return Some(self.from);
         }
-        // |w + way t| = radius + slope t, its square's halves by the line's nearest point: no digits lost to a small ball
+        // |w + way t| = radius + slope t, its square's halves by the line's nearest point: no digits lost to a small
+        // ball
         let up = dot(w, way);
         let aside = less(w, times(way, up));
         let (lead, steep) = (radius - slope * up, 1.0 - slope * slope);
@@ -257,9 +302,9 @@ impl Line {
         (t <= self.to).then_some(t)
     }
 
-    /// Where it comes within reach of a solid's wall from t on, away(t) being how far out from it the line is there and how
-    /// that changes along it, past() how far along none of the solid is left. A solid is convex, so it bends up from any
-    /// tangent: Newton's steps come to the first such place from this side
+    /// Where it comes within reach of a solid's wall from t on, away(t) being how far out from it the line is there and
+    /// how that changes along it, past() how far along none of the solid is left. A solid is convex, so it bends up
+    /// from any tangent: Newton's steps come to the first such place from this side
     fn meets(&self, mut t: f64, past: impl Fn() -> f64, away: impl Fn(f64) -> (f64, f64)) -> Option<f64> {
         if away(t).0 < -(self.within[0] + self.within[1] * t) {
             // (a line not begun in it is in it by rounding alone, where it comes to the ball about its piece)
@@ -287,8 +332,9 @@ impl Line {
         Some(t)
     }
 
-    /// Where a line that's in a solid at from comes within reach of its wall, by the place past which none of it is left:
-    /// from there back, by Newton's steps again, which on that side come to the last such place, and it's the only one
+    /// Where a line that's in a solid at from comes within reach of its wall, by the place past which none of it is
+    /// left: from there back, by Newton's steps again, which on that side come to the last such place, and it's the
+    /// only one
     fn leaves(&self, from: f64, past: f64, away: impl Fn(f64) -> (f64, f64)) -> Option<f64> {
         // (a hair more, for its own rounding)
         let mut t = (1.000_001 * past).min(self.to);

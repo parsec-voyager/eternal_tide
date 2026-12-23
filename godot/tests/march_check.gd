@@ -23,6 +23,7 @@ const WITHIN := 1.0
 const SETTLE := 3
 
 var out := ""
+var msaa: Viewport.MSAA
 
 
 func _ready() -> void:
@@ -32,11 +33,22 @@ func _ready() -> void:
 	check.call_deferred()
 
 
+## The smaller picture's viewport, null of a map that has none
+func low_view(map: Node) -> SubViewport:
+	return map.low_view() if map.has_method("low_view") else null
+
+
 func picture(map: Node, what: int) -> Image:
 	map.set_show(what)
+	# (a triangle's edges aren't to mix two pixels' numbers, nor the sky to be read as one)
+	get_viewport().msaa_3d = Viewport.MSAA_DISABLED if what != 0 else msaa
+	var environment: Environment = get_parent().environment
+	if what != 0:
+		environment.background_mode = Environment.BG_COLOR
+		environment.background_color = Color.BLACK
 	for i in SETTLE:
 		await RenderingServer.frame_post_draw
-	var low: SubViewport = map.low_view()
+	var low := low_view(map)
 	return (get_viewport() if low == null else low).get_texture().get_image()
 
 
@@ -52,7 +64,7 @@ func told(image: Image, at: Vector2i) -> float:
 ## The ways an eye's pixels look, and last its place from the drone's camera's (Godot's axes): the smaller picture's as
 ## the map tells them (low_ways()), else the camera's; none of an eye there isn't
 func looking(map: Node, eye: int, size: Vector2i, pixels: PackedVector2Array) -> PackedVector3Array:
-	if map.low_view() != null:
+	if low_view(map) != null:
 		var at := PackedVector2Array()
 		for pixel in pixels:
 			at.append(((pixel + Vector2(0.5, 0.5)) / Vector2(size) * 2.0 - Vector2.ONE) * Vector2(1.0, -1.0))
@@ -69,6 +81,7 @@ func check() -> void:
 	var main := get_parent()
 	var map = main.map
 	map.set_frozen(true)
+	msaa = get_viewport().msaa_3d
 	main.show_text(false)
 	if main.hud != null:
 		main.hud.visible = false
@@ -84,7 +97,7 @@ func check() -> void:
 	if out != "":
 		taken.save_png("%s/%s_steps.png" % [out, main.ui.name_of(main.map_path)])
 	# (the eyes of a smaller picture are side by side in it)
-	var size: Vector2i = map.drawn_pixels(far.get_size())
+	var size: Vector2i = map.drawn_pixels(far.get_size()) if map.has_method("drawn_pixels") else far.get_size()
 	var count := 0
 	var steps := 0.0
 	var ended: Array[bool] = []

@@ -5,12 +5,13 @@ use dashu::base::{BitTest, SquareRoot, UnsignedAbs};
 use dashu::integer::IBig;
 use dashu::rational::RBig;
 use eternal_return_engine::chart::V3;
-use eternal_return_engine::copies::{Address, Flown, M3, Place, Rules, Solid};
+use eternal_return_engine::copies::{Address, Ask, Flown, M3, Place, Rules, Shown, Solid, pick};
 use eternal_return_engine::march::{self, Seen};
 use eternal_return_engine::numbers::{float_rational, quotient};
 use eternal_return_engine::place::{Place as Point, Wide};
 use eternal_return_engine::surface::Surface;
 use serde_json::{Value, json};
+use std::cmp::Ordering;
 use std::sync::Arc;
 
 struct Random(u64);
@@ -70,8 +71,8 @@ fn turned(m: &M3, v: V3) -> V3 {
     m.map(|row| (0..3).map(|k| row[k] * v[k]).sum())
 }
 
-/// The seeds a random test runs with: one, or for a look for rare failures as many as COPIES_SEEDS says ("300", or "300 on
-/// from 1000")
+/// The seeds a random test runs with: one, or for a look for rare failures as many as COPIES_SEEDS says ("300", or "300
+/// on from 1000")
 fn seeds(first: u64) -> impl Iterator<Item = u64> {
     let asked = std::env::var("COPIES_SEEDS").unwrap_or_default();
     let mut numbers = asked.split(" on from ").filter_map(|n| n.parse::<u64>().ok());
@@ -154,8 +155,8 @@ impl Exact {
         Exact { at: [0; 3].map(|_| RBig::ZERO), turn }
     }
 
-    /// A copy's, from its map's file, its turn the one its quaternion stands for whatever its length, by the formula with
-    /// the length divided out
+    /// A copy's, from its map's file, its turn the one its quaternion stands for whatever its length, by the formula
+    /// with the length divided out
     fn of(copy: &Value) -> Exact {
         let exact = |x: &Value| float_rational(x.as_f64().unwrap()).unwrap();
         let q: Vec<RBig> = (0..4).map(|k| exact(&copy["turn"][k])).collect();
@@ -217,8 +218,8 @@ fn down(rules: &Rules, steps: &[usize]) -> Address {
 
 #[test]
 fn a_fork_of_whole_numbers_is_right_to_the_last_bit_a_thousand_generations_down() {
-    // Turned by right angles (by quaternions no float holds exactly) and thirds of a turn, at half the size: every place in
-    // it is a whole number over a power of two
+    // Turned by right angles (by quaternions no float holds exactly) and thirds of a turn, at half the size: every
+    // place in it is a whole number over a power of two
     let h = 0.5f64.sqrt();
     let map = json!({ "home": "branch", "endless": false, "seed": 1, "kinds": { "branch": {
         "solids": [{ "from": [0, 0, 0], "to": [0, 0, 1], "radii": [0.05, 0.025] }],
@@ -407,8 +408,8 @@ fn the_climb_is_the_seeds_whatever_order_the_file_has_its_copies_in() {
     }
 }
 
-/// How far a point in a piece is from one of its solids, in whole numbers and by another way than the engine's: the ball
-/// along the middle line it's nearest to, found by halving
+/// How far a point in a piece is from one of its solids, in whole numbers and by another way than the engine's: the
+/// ball along the middle line it's nearest to, found by halving
 fn away_exactly(solid: &Solid, at: &Point) -> f64 {
     let bits = at.bits as usize;
     let fixed = |x: f64| {
@@ -437,8 +438,8 @@ fn away_exactly(solid: &Solid, at: &Point) -> f64 {
     at.unit.under(&(ball(&low).0 - radius), at.bits)
 }
 
-/// A thing met when every piece is looked at: a solid of a piece at a place of the home piece's, or the ball of one that's
-/// too small to be opened
+/// A thing met when every piece is looked at: a solid of a piece at a place of the home piece's, or the ball of one
+/// that's too small to be opened
 enum Thing<'a> {
     Solid(&'a Solid, V3, M3, f64),
     Ball(V3, f64),
@@ -589,8 +590,8 @@ fn a_move_and_a_ray_meet_what_looking_at_everything_says() {
     assert!(met > 5 && missed > 5, "{met} met, {missed} missed");
 }
 
-/// A flight at a piece so many steps up and down by any of its copies, some ten map units big, the eye (the map's origin)
-/// about its ball
+/// A flight at a piece so many steps up and down by any of its copies, some ten map units big, the eye (the map's
+/// origin) about its ball
 fn perch(rules: &Arc<Rules>, up: usize, down: usize, random: &mut Random) -> Flown {
     let mut address = Address::home(rules);
     for _ in 0..up {
@@ -610,8 +611,8 @@ fn perch(rules: &Arc<Rules>, up: usize, down: usize, random: &mut Random) -> Flo
     Flown::new(rules.clone(), Place::from_state(rules, &state).unwrap())
 }
 
-/// The nearest solid by every piece whose ball comes nearer than what's been found, from as far up as the map's looked at
-/// (so many over the lowest the home piece is in whose ball p is in), places and distances all in whole numbers
+/// The nearest solid by every piece whose ball comes nearer than what's been found, from as far up as the map's looked
+/// at (so many over the lowest the home piece is in whose ball p is in), places and distances all in whole numbers
 fn nearest_exactly(rules: &Rules, place: &Place, p: V3) -> f64 {
     let mut top = Address::home(rules);
     let out = |top: &Address| {
@@ -695,8 +696,8 @@ fn deep_down_and_far_up_the_nearest_is_what_whole_numbers_say() {
 
 #[test]
 fn a_ray_and_a_move_from_beside_a_whole_tree_meet_its_far_side() {
-    // Of a map with a top, all of it found about an eye beside it, but not reaching past it from where the drone's flown
-    // since
+    // Of a map with a top, all of it found about an eye beside it, but not reaching past it from where the drone's
+    // flown since
     let (mut met, mut missed, mut last) = (0, 0, 0);
     for seed in seeds(83) {
         let mut random = Random(seed);
@@ -732,9 +733,18 @@ fn a_ray_and_a_move_from_beside_a_whole_tree_meet_its_far_side() {
                 let near = |t: Option<f64>, by: f64| t.is_some_and(|t| t <= exact + 1e-6 * far && t > exact - by * far);
                 let grazes = |t: Option<f64>| t.is_none_or(|t| nearest(&all, along(p, way, t)) < 1e-4 * far);
                 assert!(near(told, 0.02) || told.is_some() && grazes(told), "{where_}: {told:?}, not {exact}");
-                // (from there on the ray sees no finer than what was looked at)
-                let coarser = exact > 1.5 * finest / 0.05;
-                assert!(!coarser || ray.is_some_and(|t| t <= exact + 1e-6 * far), "{where_}: {ray:?}, not {exact}");
+                // (what's thinner than a pixel from here isn't there for a ray)
+                let thick = |thing: &Thing| match thing {
+                    Thing::Solid(solid, _, _, size) => {
+                        2.0 * solid.radii[0].max(solid.radii[1]) * size
+                            >= 0.05 * nearest(std::slice::from_ref(thing), p)
+                    }
+                    Thing::Ball(..) => false,
+                };
+                let seen: Vec<Thing> = every(&rules, finest).into_iter().filter(thick).collect();
+                if let Some(exact) = first(&seen, p, way, far, |_| 1e-3 * first_off) {
+                    assert!(ray.is_some_and(|t| t <= exact + 1e-6 * far), "{where_}: a ray at {ray:?}, not {exact}");
+                }
             }
         }
     }
@@ -743,8 +753,8 @@ fn a_ray_and_a_move_from_beside_a_whole_tree_meet_its_far_side() {
 
 #[test]
 fn looking_farther_up_changes_nothing() {
-    // A place in a tree without a top is deep inside a limb some generations up, sooner or later: it has no wall near, so
-    // it mustn't count from whichever height it's found at
+    // A place in a tree without a top is deep inside a limb some generations up, sooner or later: it has no wall near,
+    // so it mustn't count from whichever height it's found at
     let mut deep = 0;
     for seed in seeds(89) {
         let mut random = Random(seed);
@@ -774,6 +784,63 @@ fn looking_farther_up_changes_nothing() {
         }
     }
     assert!(deep > 0, "none of the places is in a big limb");
+}
+
+#[test]
+fn a_place_inside_a_branch_is_told_from_one_outside() {
+    let (mut begun, mut giants) = ([0; 2], 0);
+    for seed in seeds(91) {
+        let mut random = Random(seed);
+        for _ in 0..6 {
+            let rules = Arc::new(jumble(&mut random, false));
+            let all = every(&rules, 0.02 * rules.kinds[rules.home].radius);
+            let solids: Vec<_> = all
+                .iter()
+                .filter_map(|t| if let Thing::Solid(s, at, m, k) = t { Some((s, at, m, k)) } else { None })
+                .collect();
+            for _ in 0..40 {
+                // (in some solid, or beside it)
+                let (solid, at, turn, size) = solids[random.below(solids.len())];
+                let along_it = along(solid.from, less(solid.to, solid.from), random.float());
+                let there =
+                    along(along_it, random.way(), solid.radii[0].max(solid.radii[1]) * random.between(0.0, 2.0));
+                let p = along(*at, turned(turn, there), *size);
+                // (not by one too small to be opened there: what's in its ball isn't known)
+                let near = nearest(&all, p);
+                let ball = |thing: &Thing| matches!(thing, Thing::Ball(at, r) if length(less(p, *at)) - r <= near);
+                if near < 1e-6 || all.iter().any(ball) {
+                    continue;
+                }
+                let deep = solids.iter().map(|(solid, at, turn, size)| {
+                    -solid.away(back(turn, less(p, **at)).map(|x| x / **size)).0 * **size
+                });
+                let wall = deep.filter(|&deep| deep > 0.0 && deep <= 8.0 * near).fold(f64::INFINITY, f64::min);
+                let told = flown(&rules, p, 1.0).inside([0.0; 3]);
+                begun[told.is_some() as usize] += 1;
+                match told {
+                    None => assert!(wall.is_infinite(), "seed {seed}: in a solid by {wall} at {p:?}"),
+                    Some(told) => {
+                        assert!((told - wall).abs() < 1e-9 * wall, "seed {seed}: {told}, not {wall}, at {p:?}")
+                    }
+                }
+            }
+        }
+        // (one deep in a giant's limb isn't in a branch)
+        let rules = Arc::new(jumble(&mut random, true));
+        for _ in 0..40 {
+            let flown = perch(&rules, 1, 3, &mut random);
+            let (mut above, mut deep) = (Address::home(&rules), false);
+            for _ in 0..rules.look_up.unwrap() {
+                let at = flown.place().held_by(&rules, above.clone()).point([0.0; 3]);
+                let wall = |solid: &Solid| -solid.away(at.floats()).0 / at.unit.float();
+                deep |= above.piece().kind(&rules).solids.iter().any(|s| wall(s) > 100.0 * flown.step([0.0; 3], 0.0));
+                above.go_up(&rules);
+            }
+            giants += (deep && flown.inside([0.0; 3]).is_none()) as i32;
+        }
+    }
+    assert!(begun[0] > 40 && begun[1] > 40, "{begun:?} outside and inside");
+    assert!(giants > 0, "none of the places is deep in a giant's limb");
 }
 
 #[test]
@@ -816,7 +883,8 @@ fn from_the_middle_of_a_branch_and_from_its_joints_too() {
                 let place = Place::from_state(&rules, &state).unwrap();
                 let there = Flown::new(rules.clone(), place);
                 for k in 0..6 {
-                    // (the first about the eye itself, then others by what was found for it, off along the axes and any way)
+                    // (the first about the eye itself, then others by what was found for it, off along the axes and any
+                    // way)
                     let way = if k < 3 { [0, 1, 2].map(|j| (j == k) as u8 as f64) } else { random.way() };
                     let p = way.map(|x| x * [0.0, 1.0, 30.0, 0.1, 5.0, 100.0][k]);
                     let exact = nearest_exactly(&rules, there.place(), p);
@@ -863,8 +931,8 @@ fn numbers_that_are_none_are_answered_without_a_panic() {
     assert!(flown.step([0.0; 3], 1e-6) > 0.0);
 }
 
-/// The pieces that may hold a flight's place at p, from some ten above the one that does: any whose ball the drone's in or
-/// about
+/// The pieces that may hold a flight's place at p, from some ten above the one that does: any whose ball the drone's in
+/// or about
 fn may_hold(rules: &Rules, flown: &Flown, p: V3) -> Vec<Address> {
     let mut top = flown.place().piece().clone();
     for _ in 0..10 {
@@ -908,6 +976,15 @@ fn whichever_piece_holds_the_place_nothing_is_measured_otherwise() {
                     told.push(flown.crossing(p, to, 1e-6).map_or(-1.0, |(t, _)| t));
                     told.push(flown.meets(p, ways[(k + 2) % 6], 1e-3, 1e4).map_or(-1.0, |t| t));
                 }
+                // (and what's drawn there)
+                let ask = Ask { place: flown.place().clone(), eye: ways[0], reach: 1e3, thin: 2e-2, least: 1e-3 };
+                let mut drawn: Vec<[f64; 4]> = pick(&rules, &ask)
+                    .solids
+                    .iter()
+                    .map(|s| [s.distance(), s.radii[0], s.radii[1], s.color as f64])
+                    .collect();
+                drawn.sort_by(|a, b| a.iter().zip(b).fold(Ordering::Equal, |o, (a, b)| o.then(a.total_cmp(b))));
+                told.extend(drawn.into_iter().map(|drawn| drawn[0]));
                 told
             };
             let first = asked(&flown);
@@ -1004,8 +1081,9 @@ fn a_fast_move_misses_no_twig_a_thousandth_as_long() {
     }
 }
 
-/// What every fractal answers alike: a step passes nothing a ray meets, what's measured is there, a move stops where a step
-/// says it's touched, and one no longer than a step meets nothing. exact: what's measured is no estimate, as the bulb's is
+/// What every fractal answers alike: a step passes nothing a ray meets, what's measured is there, a move stops where a
+/// step says it's touched, and one no longer than a step meets nothing. exact: what's measured is no estimate, as the
+/// bulb's is
 fn asked_alike(name: &str, fractal: &dyn Surface, exact: bool, random: &mut Random) {
     let origin = [0.0; 3];
     let finest = 1e-6;
@@ -1088,6 +1166,12 @@ fn a_map_that_cannot_be_flown_is_refused_by_name() {
     refused("/kinds/branch/solids/0/radii", json!([-0.1, 0.1]), &["branch", "solid 0", "thickness"]);
     refused("/kinds/branch/solids/0/to", json!([0, null, 1]), &["branch", "solid 0", "to"]);
     refused("/kinds/branch/solids", json!([]), &["branch", "no solid"]);
+    let red = |red: f64| {
+        let mut solid = good["kinds"]["branch"]["solids"][0].clone();
+        solid["color"] = json!([red, 0, 0]);
+        json!([solid])
+    };
+    refused("/kinds/branch/solids", red(1.5), &["branch", "solid 0", "color"]);
     refused("/kinds", json!([]), &["kinds"]);
     refused("/home", json!("root"), &["home", "root"]);
     refused("/seed", json!(-1), &["seed"]);
@@ -1217,4 +1301,191 @@ fn a_search_past_its_limit_tells_what_is_surely_clear() {
         limited += flown.limited();
     }
     assert!(limited > 0);
+}
+
+/// Two lists of lengths in order, the same but for a hair
+fn alike(mut told: Vec<f64>, mut exact: Vec<f64>, says: &str) {
+    told.sort_by(f64::total_cmp);
+    exact.sort_by(f64::total_cmp);
+    assert_eq!(told.len(), exact.len(), "{says}");
+    for (a, b) in told.iter().zip(&exact) {
+        assert!((a - b).abs() < 1e-8 * (1.0 + b.abs()), "{says}: {a}, not {b}");
+    }
+}
+
+#[test]
+fn what_is_drawn_is_every_solid_a_pixel_thick() {
+    let mut points = 0;
+    for seed in seeds(121) {
+        let mut random = Random(seed);
+        for map in 0..12 {
+            let rules = Arc::new(jumble(&mut random, false));
+            let whole = &rules.kinds[rules.home];
+            let thin = random.between(0.08, 0.2);
+            let p = along(whole.center, random.way(), whole.radius * random.between(0.3, 1.6));
+            let far = nearest(&every(&rules, whole.radius * 0.02), p);
+            if far < 0.1 * whole.radius {
+                continue;
+            }
+            // (a solid no bigger than this is too thin wherever it is, from within the slack too)
+            let all = every(&rules, 0.2 * thin * far);
+            let unit = 10f64.powf(random.between(-3.0, 1.0));
+            let map_of = flown(&rules, p, unit);
+            let reach = random.between(0.5, 3.0) * whole.radius / unit;
+            let ask = Ask { place: map_of.place().clone(), eye: [0.0; 3], reach, thin, least: 0.0 };
+            let picked = pick(&rules, &ask);
+            assert_eq!(picked.thin, thin);
+            assert!(picked.slack > 0.2 * reach.min(far / unit), "{} of {}", picked.slack, far / unit);
+            // From the eye it was picked for, and from others as far off as it's good for
+            for k in 0..4 {
+                let by = random.way().map(|x| x * picked.slack * k as f64 / 3.001);
+                let seen_from = along(p, by, unit);
+                let seen = |distance: f64, radii: [f64; 2]| {
+                    distance <= reach && 2.0 * radii[0].max(radii[1]) >= thin * distance
+                };
+                let moved: Vec<Shown> = picked.solids.iter().map(|s| s.moved(by)).collect();
+                let drawn: Vec<&Shown> = moved.iter().filter(|s| seen(s.distance(), s.radii)).collect();
+                let exact = all.iter().filter_map(|thing| match thing {
+                    Thing::Solid(solid, at, turn, size) => {
+                        let away = solid.away(back(turn, less(seen_from, *at)).map(|x| x / size)).0 * size / unit;
+                        seen(away, solid.radii.map(|r| r * size / unit)).then_some(away)
+                    }
+                    Thing::Ball(..) => None,
+                });
+                let says = format!("seed {seed}, map {map}, moved {k}");
+                alike(drawn.iter().map(|s| s.distance()).collect(), exact.collect(), &says);
+                // Any point of a side is on it: on the solid it's of, so none is nearer another than inside it
+                for shown in drawn.iter().take(30) {
+                    let side = shown.along[0] + shown.along[1];
+                    if side == 0.0 {
+                        continue;
+                    }
+                    let point = shown.side(random.between(-3.2, 3.2), random.float() * side - shown.along[0]);
+                    let on = shown.moved(point).distance();
+                    let size = shown.radii[0].max(shown.radii[1]) + side;
+                    assert!(on.abs() < 1e-8 * size, "{says}: {on} off a side {size} big");
+                    let there = nearest(&all, along(seen_from, point, unit)) / unit;
+                    assert!(there < 1e-8 * size, "{says}: a side's point {there} from everything");
+                    points += 1;
+                }
+            }
+        }
+    }
+    assert!(points > 100, "{points}");
+}
+
+#[test]
+fn a_pixels_ray_meets_what_is_drawn() {
+    let (mut met, mut missed) = (0, 0);
+    for seed in seeds(131) {
+        let mut random = Random(seed);
+        for (up, down) in [(0, 1), (0, 20), (3, 2), (12, 15)] {
+            let rules = Arc::new(jumble(&mut random, up > 0));
+            let flown = perch(&rules, up, down, &mut random);
+            let (thin, reach) = (0.04, 1e3);
+            let ask = Ask { place: flown.place().clone(), eye: [0.0; 3], reach, thin, least: 1e-3 };
+            let picked = pick(&rules, &ask);
+            if picked.nearest <= 0.0 || picked.thin > thin {
+                continue;
+            }
+            let drawn: Vec<Shown> = picked
+                .solids
+                .into_iter()
+                .filter(|s| s.distance() <= reach && 2.0 * s.radii[0].max(s.radii[1]) >= thin * s.distance())
+                .collect();
+            let nearest = |p: V3| drawn.iter().map(|s| s.moved(p).distance().abs()).fold(f64::INFINITY, f64::min);
+            for _ in 0..40 {
+                let way = random.way();
+                // (as far as everything there is that's drawn is within reach)
+                let far = random.between(0.2, 0.9) * reach;
+                let mut exact = None;
+                let (mut t, mut least) = (0.0, f64::INFINITY);
+                while t < far {
+                    let clear = nearest(way.map(|x| x * t));
+                    least = least.min(clear / t.max(1e-9));
+                    if clear < 1e-9 * (1.0 + t) {
+                        exact = Some(t);
+                        break;
+                    }
+                    t += clear;
+                }
+                let told = flown.seen([0.0; 3], way, thin, far);
+                let says = format!("seed {seed}, {up} up and {down} down, {way:?}: {told:?}, not {exact:?}");
+                match (told, exact) {
+                    (Some(a), Some(b)) => {
+                        assert!((a - b).abs() < 1e-3 * b || nearest(way.map(|x| x * a)) < 1e-6 * a, "{says}");
+                        met += 1;
+                    }
+                    (None, None) => missed += 1,
+                    // (or it grazes one)
+                    _ => assert!(least < 1e-6, "{says}, {least:e} by"),
+                }
+            }
+        }
+    }
+    assert!(met > 10 && missed > 5, "{met} met, {missed} missed");
+}
+
+#[test]
+fn what_was_picked_is_found_again_from_another_place() {
+    for seed in seeds(141) {
+        let mut random = Random(seed);
+        for (up, down) in [(0, 2), (0, 60), (2, 3), (20, 5), (8, 200)] {
+            let rules = Arc::new(jumble(&mut random, up > 0));
+            let before = perch(&rules, up, down, &mut random);
+            let mut after = before.place().clone();
+            // Loops up and down about places by the origin, another piece holding it now and then
+            let point = random.way().map(|x| 40.0 * x);
+            let (mut scale, mut points) = (1.0, [[0.0; 3], point]);
+            for _ in 0..random.below(4) {
+                let (k, pivot) = ([256.0, 1.0 / 256.0, 1.0][random.below(3)], random.way().map(|x| 3.0 * x));
+                after.scale(k, pivot);
+                points = points.map(|p| less(p, pivot).map(|x| x * k));
+                scale *= k;
+                after.hold(&rules, random.way());
+            }
+            let (origin, by) = after.finds(&rules, before.place());
+            assert_eq!(by, scale, "seed {seed}");
+            for (told, exact) in [origin, along(origin, point, by)].iter().zip(points) {
+                let off = length(less(*told, exact));
+                assert!(off < 1e-12 * (1.0 + length(exact)), "seed {seed}: {told:?}, not {exact:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn each_piece_has_the_color_of_its_copy_or_its_kind() {
+    let solid = |x: f64| json!({ "from": [x, 0, 0], "to": [x, 0, 1], "radii": [0.1, 0.05] });
+    let mut marked = solid(1.0);
+    marked["color"] = json!([0, 0, 1]);
+    let copy = |id: &str| json!({ "id": id, "kind": "a", "position": [0, 0, 2], "turn": [1, 0, 0, 0], "scale": 0.1 });
+    let mut green = copy("green");
+    green["color"] = json!([0, 1, 0]);
+    green["position"] = json!([0, 2, 0]);
+    let map = json!({
+        "kinds": { "a": { "color": [1, 0, 0], "solids": [solid(0.0), marked], "copies": [copy("as it is"), green] } },
+        "home": "a", "endless": false, "seed": 1,
+    });
+    let rules = Rules::from_settings(&map).unwrap();
+    assert_eq!(rules.kinds[0].thickest, 0.1);
+    let place = Place::new(&rules, ["0", "0", "5"], 1.0).unwrap();
+    // (thick enough for the first and its copies alone, whole or by floats)
+    for reach in [100.0, 6.0] {
+        let ask = Ask { place: place.clone(), eye: [0.0; 3], reach, thin: 3e-3, least: 0.0 };
+        let mut colors: Vec<u32> = pick(&rules, &ask).solids.iter().map(|s| s.color).collect();
+        colors.sort();
+        assert_eq!(colors, [0xff, 0xff, 0xff, 0xff00, 0xff0000, 0xff0000], "{reach}");
+    }
+}
+
+#[test]
+fn a_map_too_dense_to_draw_is_drawn_coarser() {
+    let rules = Rules::from_settings(&tree(&[0.7; 9], false, 5)).unwrap();
+    let place = Place::new(&rules, ["0", "0", "6"], 1.0).unwrap();
+    let ask = Ask { place, eye: [0.0; 3], reach: 100.0, thin: 1e-4, least: 0.0 };
+    let picked = pick(&rules, &ask);
+    assert!(picked.thin > ask.thin && picked.solids.len() > 1000, "{} at {}", picked.solids.len(), picked.thin);
+    let again = pick(&rules, &Ask { thin: picked.thin, ..ask });
+    assert_eq!(again.solids.len(), picked.solids.len());
 }
