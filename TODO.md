@@ -1050,9 +1050,31 @@ too); left as above (the add-on's Earth flown with streamed tiles).
 
 ### [ ] The code reviews of 17 and 18 December: their findings (read-only reviewers; each to check before fixing)
 
-Reviewed through 885a59a (22 December). The next review comes due after 100 code commits since then, once these
-findings are worked: the files changed since, one reviewer. (Pull request 5, merged after it, was read too, on 22
-December, its one finding first below; pull request 6 is to review once it merges.)
+Reviewed through 3d3d576 (23 December). The next review comes due after 100 code commits since then, once these
+findings are worked: the files changed since, one reviewer. (Pull request 6 is to review once it merges.)
+
+The fifth round, 23 December (Claude, read-only, in the cloud: the files changed from 885a59a to 3d3d576, 36 commits,
+and pull request 43, the Earth's engine half, at 93030d7). It's the review before engine 0.33.0 too: none of these
+needs to hold that release. How to see each again, and what was looked into and dropped: the project's files,
+`code-review-23-dec/`.
+- The headset: with the flight paused, the 3D frames are missing where the head turns to. `frames_look()`
+  (`godot/main.gd:212`) tells the frames what's in view so the rest isn't drawn, and it's called by a node that stops in
+  a pause (`frame_end()`, 237), while the head goes on (`godot/xr.gd:270`). So past some 12 degrees outside the view at
+  the pause, no frames, till the flight goes on: the panel's Pause (`godot/ui.gd:947`), and Assign's wait for a control
+  (1431, 1490). `frames.rs:1019`'s way out, everything drawn once no look has come, needs the map's tick, which stops
+  too. Seen in a window in the cloud, the camera turned 150 degrees in place of a head (`torus_penrose_frames`): most of
+  the frames gone, and back once told of the view. Not tried in the headset. Pull request 37 leaves the floor's parts
+  out by the same call: it would have holes there too. Origin: c4ce07d (pull request 30).
+- Pull request 43, Blender's Earth in two views: a view that stands still can stay coarse for good while another moves.
+  A tile no selection has wanted for 4 selections is thrown away as it comes (`crates/earth/src/tileset.rs`,
+  `take_results()`, STALE), all views' selections counted together, and nothing then tells the still view to ask again.
+  Seen in a test, each tile half a second on its way and the other view with all of its own in: 16 of 16 thrown away,
+  not asked for in the 20 s watched; at 0.4 s a tile all came. Anything else loading mends it. Not thrown away where
+  some view's latest selection still wants it, they all came in the one round. Raising `version` there instead doesn't
+  do: at 0.7 s the same tiles were loaded over and over, 3 still missing after 12 s. Origin: not new, the add-on's
+  Python has the same rule.
+- `godot/tests/hold_swaps.gd` has no `.uid` file beside it, the only script without: Godot's editor would leave one
+  untracked. Origin: 16cffe5 (pull request 39).
 
 The fourth round, 22 December (Claude, read-only, in the cloud: the files changed from 52a26f8 to 885a59a, 113 code
 commits). Each was seen to happen in a small test or run unless it says otherwise; none tried on the Mac or in the
@@ -1066,10 +1088,7 @@ headset. How to see each again, and what was looked into and dropped: the projec
 - Read only, can't happen on today's maps: a supertile mesh still drawn can be let go of the cache and made again
   (`crates/godot/src/meshes.rs:76` goes by when it was last asked for, and `sub_patches.rs` asks only when a batch is
   written again). It takes over 32 MB of them; the most seen was 5 MB. Origin: 4dadf6a.
-- The color lookup with no limit on its index is in a third shader since acaf2e2 (`crates/godot/src/lib.rs:175`, the
-  built levels' and the map's own surface's, with `patches.rs:84` and `sub_patches.rs:161`): the mending under way for
-  the other two is wanted there too. Read only.
-- `crates/godot/src/lib.rs:1509`: `release()` was put in the middle of `meets()`'s comment, which now heads the wrong
+- `crates/godot/src/lib.rs:1573`: `release()` was put in the middle of `meets()`'s comment, which now heads the wrong
   function. Origin: bed2158.
 
 The line numbers below are as of 17 to 19 December: nearly every file they name has changed since (looked at 20
