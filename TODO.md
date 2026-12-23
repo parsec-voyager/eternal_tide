@@ -1064,9 +1064,31 @@ too); left as above (the add-on's Earth flown with streamed tiles).
 
 ### [ ] The code reviews of 17 and 18 December: their findings (read-only reviewers; each to check before fixing)
 
-Reviewed through 885a59a (22 December). The next review comes due after 100 code commits since then, once these
-findings are worked: the files changed since, one reviewer. (Pull request 5, merged after it, was read too, on 22
-December, its one finding first below; pull request 6 is to review once it merges.)
+Reviewed through 3d3d576 (23 December). The next review comes due after 100 code commits since then, once these
+findings are worked: the files changed since, one reviewer. (Pull request 6 is to review once it merges.)
+
+The fifth round, 23 December (Claude, read-only, in the cloud: the files changed from 885a59a to 3d3d576, 36 commits,
+and pull request 43, the Earth's engine half, at 93030d7). It's the review before engine 0.33.0 too: none of these
+needs to hold that release. How to see each again, and what was looked into and dropped: the project's files,
+`code-review-23-dec/`.
+- The headset: with the flight paused, the 3D frames are missing where the head turns to. `frames_look()`
+  (`godot/main.gd:212`) tells the frames what's in view so the rest isn't drawn, and it's called by a node that stops in
+  a pause (`frame_end()`, 237), while the head goes on (`godot/xr.gd:270`). So past some 12 degrees outside the view at
+  the pause, no frames, till the flight goes on: the panel's Pause (`godot/ui.gd:947`), and Assign's wait for a control
+  (1431, 1490). `frames.rs:1019`'s way out, everything drawn once no look has come, needs the map's tick, which stops
+  too. Seen in a window in the cloud, the camera turned 150 degrees in place of a head (`torus_penrose_frames`): most of
+  the frames gone, and back once told of the view. Not tried in the headset. Pull request 37 leaves the floor's parts
+  out by the same call: it would have holes there too. Origin: c4ce07d (pull request 30).
+- Pull request 43, Blender's Earth in two views: a view that stands still can stay coarse for good while another moves.
+  A tile no selection has wanted for 4 selections is thrown away as it comes (`crates/earth/src/tileset.rs`,
+  `take_results()`, STALE), all views' selections counted together, and nothing then tells the still view to ask again.
+  Seen in a test, each tile half a second on its way and the other view with all of its own in: 16 of 16 thrown away,
+  not asked for in the 20 s watched; at 0.4 s a tile all came. Anything else loading mends it. Not thrown away where
+  some view's latest selection still wants it, they all came in the one round. Raising `version` there instead doesn't
+  do: at 0.7 s the same tiles were loaded over and over, 3 still missing after 12 s. Origin: not new, the add-on's
+  Python has the same rule.
+- `godot/tests/hold_swaps.gd` has no `.uid` file beside it, the only script without: Godot's editor would leave one
+  untracked. Origin: 16cffe5 (pull request 39).
 
 The fourth round, 22 December (Claude, read-only, in the cloud: the files changed from 52a26f8 to 885a59a, 113 code
 commits). Each was seen to happen in a small test or run unless it says otherwise; none tried on the Mac or in the
@@ -1080,10 +1102,7 @@ headset. How to see each again, and what was looked into and dropped: the projec
 - Read only, can't happen on today's maps: a supertile mesh still drawn can be let go of the cache and made again
   (`crates/godot/src/meshes.rs:76` goes by when it was last asked for, and `sub_patches.rs` asks only when a batch is
   written again). It takes over 32 MB of them; the most seen was 5 MB. Origin: 4dadf6a.
-- The color lookup with no limit on its index is in a third shader since acaf2e2 (`crates/godot/src/lib.rs:175`, the
-  built levels' and the map's own surface's, with `patches.rs:84` and `sub_patches.rs:161`): the mending under way for
-  the other two is wanted there too. Read only.
-- `crates/godot/src/lib.rs:1509`: `release()` was put in the middle of `meets()`'s comment, which now heads the wrong
+- `crates/godot/src/lib.rs:1573`: `release()` was put in the middle of `meets()`'s comment, which now heads the wrong
   function. Origin: bed2158.
 
 The line numbers below are as of 17 to 19 December: nearly every file they name has changed since (looked at 20
@@ -1395,7 +1414,7 @@ endless climb; the export from Blender; the nine-branch tree, measured in the he
 maps beside their old versions; Blender's drawing, and the digit fractals deleted; bark. It starts once section 1's
 bugs are done (the user, 22 December: the bugs first).
 
-### [ ] A hyperbolic map, as a separate place to fly: endless rooms in curved space
+### [~] A hyperbolic map, as a separate place to fly: endless rooms in curved space
 
 Endless twelve-sided rooms with pentagon windows (the right-angled regular dodecahedron, four round each beam), flown
 from inside, light going straight as it does there. Flying forward does what a dive does on the other maps: each window
@@ -1421,14 +1440,24 @@ Decided (the user, 22 December):
   fractal trees' bark, solved once for both.
 - One color all along each endless wall, and an arrow on the HUD back to the room the flight started in.
 - Rooms all alike but for the walls' colors; a few designs picked by a seed can come later.
-- It starts after the general fractal engine's nine-branch tree, whose parts it uses: a new kind of map in the game,
-  mirrored copies, the drawing in batches, the export from Blender.
+- Its drawing starts after the general fractal engine's nine-branch tree, whose parts it uses: a new kind of map in the
+  game, mirrored copies, the drawing in batches, the export from Blender. The numbers need none of that and came first
+  (the user, 23 December).
 
-The order, each step flown before the next: the numbers, tested with no picture; bare beams on the Mac; the headset
-(both eyes, the fog, the rooms' size); auto scale, stop at surface, clicks, orbit and the arrow; the room's look,
-designed in Blender and exported; Blender's drawing; the endless walls. To watch for: far rooms swell fast as they near
-(true perspective, but it may read as stretching: the bare beams will tell), and in the headset the farthest room looks
-only 12 m away with 20 m rooms, which may feel cramped.
+The numbers are in (`crates/engine/src/rooms.rs`, 23 December; no host uses them yet): any room whose walls meet only at
+right angles, curved or a flat box, checked as it's made; which room the drone is in and where in it; the nearest beam;
+the rooms round a room. Tested with no picture on the dodecahedron, a room with two six-sided walls and a flat box:
+1,000 windows out and back end in the same room and place, against the same way worked out exactly; circling a beam
+turns the drone by 106.26 degrees; no beam is nearer than the room's own; how far the nearest one is never jumps. In the
+cloud a step takes 0.3 microseconds, the nearest beam 0.2, and the 13,157 rooms that matter with the fog ending at 49 m
+are listed in 24 ms, once a map. Left for their own steps: rays, which rooms are in view, the arrow home (the address
+gives the way, but the distance needs a shared exponent past some 440 rooms), an address and pose in a replay.
+
+The order from here, each step flown before the next: bare beams on the Mac; the headset (both eyes, the fog, the rooms'
+size); auto scale, stop at surface, clicks, orbit and the arrow; the room's look, designed in Blender and exported;
+Blender's drawing; the endless walls. To watch for: far rooms swell fast as they near (true perspective, but it may read
+as stretching: the bare beams will tell), and in the headset the farthest room looks only 12 m away with 20 m rooms,
+which may feel cramped.
 
 ## 6. Blender on the Rust engine
 

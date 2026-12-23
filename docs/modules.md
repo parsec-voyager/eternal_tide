@@ -68,8 +68,9 @@ Sphere maps:
   shader's plan, its frames and giant frames. `sphere_ico.rs`, `sphere_ico_pieces.rs`, `sphere_ico_giants.rs`: the
   icosahedron's. `sphere_sierpinski.rs`: the Sierpinski motifs. `planet.rs`: a planet's image under the motif.
 
-Others: `fractal.rs` (endless digit fractals), `mandelbrot.rs` (the Mandelbrot floor's exact numbers), `hash.rs`
-(the engine's fast hash).
+Others: `rooms.rs` (endless rooms, flat or in curved space: which room the drone is in and where in it, the rooms
+round it, the nearest beam), `fractal.rs` (endless digit fractals), `mandelbrot.rs` (the Mandelbrot floor's exact
+numbers), `hash.rs` (the engine's fast hash).
 
 ## crates/earth (Google's 3D tiles)
 
