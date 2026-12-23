@@ -628,7 +628,7 @@ impl PlanetTiles {
     /// The page table's entries across, and down for each level (`planet::PAGE`)
     #[getter]
     pub(crate) fn page(&self) -> usize {
-        planet::PAGE as usize
+        planet::PAGE
     }
 
     /// How many tiles have been placed

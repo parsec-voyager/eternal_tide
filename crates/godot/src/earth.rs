@@ -28,9 +28,9 @@ use crate::drone::GodotDrone;
 use crate::drone::{self, DRONE_HEIGHT, Drone, godot_axes, map_axes, overrides};
 use crate::map::{Live, Selection, configs, field, floats, ray_meets};
 use eternal_return_core::features::{Surroundings, Target};
-use eternal_return_earth::content::Content;
+use eternal_return_earth::content::{Content, Form};
 use eternal_return_earth::flight::{BASE_LEAST, Ground, Settings};
-use eternal_return_earth::geo::{V3, add, length, sub, times, unit, up_and_height};
+use eternal_return_earth::geo::{Globe, V3, add, length, sub, times, unit, up_and_height};
 use eternal_return_earth::tileset::{GOOGLE, Limits, MAX_HOLES, Tileset, View};
 use godot::classes::image::Format;
 use godot::classes::mesh::{ArrayType, PrimitiveType};
@@ -295,7 +295,7 @@ impl INode3D for ErEarth {
             placed_about: [0.0; 3],
             name: String::new(),
             tiles: None,
-            ground: Ground::new(Settings::default()),
+            ground: Ground::new(Settings::default(), Globe::Ellipsoid),
             error: 16.0,
             motion: true,
             by_surface: true,
@@ -413,7 +413,7 @@ impl ErEarth {
         }
         self.live =
             Live::new(scene, data.get("rig").cloned().unwrap_or(Value::Null), configs(data.get("configs")), true);
-        self.ground = Ground::new(Settings::default());
+        self.ground = Ground::new(Settings::default(), Globe::Ellipsoid);
         self.apply_earth();
         if let Err(problem) = &self.live.flight {
             godot_warn!("ErEarth: no drone to fly ({problem}): free flight only");
@@ -468,7 +468,7 @@ impl ErEarth {
         } else {
             Limits::default()
         };
-        self.tiles = Some(Tileset::new(&source, key, limits));
+        self.tiles = Some(Tileset::new(&source, key, limits, Form::default()));
         let mut stage = Node3D::new_alloc();
         self.base_mut().add_child(&stage);
         stage.set_name("tiles");
@@ -560,6 +560,8 @@ impl ErEarth {
         // The headset's tiles are chosen from the drone's, its head covered by their margin (HEADSET_TANGENTS)
         let eyes = if headset_view { [0.0; 3] } else { self.eyes };
         Some(View {
+            name: String::new(),
+            drone: true,
             camera: add(self.drone.shown().position, eyes),
             forward: ahead,
             planes,
@@ -647,14 +649,7 @@ impl ErEarth {
             // and what the tiles select the ground around the drone by
             self.altitude = self.ground.surface_distance(&mut tiles, self.drone.shown().position);
             let around = self.altitude.map_or(0.0, |d| d.max(0.0));
-            // How far the view may move before it's selected for again: a share of the drone's distance to the ground
-            // (under the ground, or with none loaded below: of its distance to the nearest tile selected)
-            let nearest = if around > 0.0 {
-                around
-            } else {
-                tiles.nearest_selected(view.camera).unwrap_or_else(|| up_and_height(view.camera).1.abs().max(1.0))
-            };
-            if tiles.selection(&view, nearest, around, self.motion) {
+            if tiles.selection(&view, around, self.motion) {
                 self.show(&tiles);
             }
         }
@@ -729,7 +724,7 @@ impl ErEarth {
             }
         }
         self.visible = visible;
-        self.attribution = tiles.attribution();
+        self.attribution = tiles.attribution("");
     }
 
     /// The tiles about the camera shown: the stage moved, the tiles placed again when the camera's far from where
@@ -1063,8 +1058,8 @@ impl ErEarth {
         if !providers.is_empty() {
             text = format!("{text}  ·  {}", providers.join("; "));
         }
-        if let Some(error) = tiles.error_message.as_ref().filter(|_| self.visible.is_empty()) {
-            text = format!("{text}  ·  {error}");
+        if let Some(trouble) = tiles.trouble(!self.visible.is_empty()) {
+            text = format!("{text}  ·  {trouble}");
         }
         GString::from(text.as_str())
     }
@@ -1141,7 +1136,7 @@ impl ErEarth {
         self.drone.pose.orientation = quat_multiply(q, [c[0], -c[1], -c[2], -c[3]]);
         self.drone.pose.frame = [1.0, 0.0, 0.0, 0.0];
         // (the valley level there isn't known yet: over the lowest, till the tiles are in)
-        self.ground = Ground::new(self.ground.settings);
+        self.ground = Ground::new(self.ground.settings, Globe::Ellipsoid);
         let after = self.ground.base_height(at);
         // Another selection to the flight's features: a jump, not flight (tidal lock and auto scale start over from
         // here, the drone sized for its height)

@@ -299,17 +299,19 @@ point below's heights.
 |---|---|
 | `pose` | after the last step: `position`, `orientation` (the drone's), `frame` (the physics' frame), `scale` (world units a drone meter) |
 | `shown()` | the pose to draw now, between the last two steps |
+| `shown_velocity()` | the velocity at the moment of the pose drawn (a host that records the flight at its frames) |
 | `shown_clip()` | the clip planes to draw now (world units) |
 | `view(flight)`, `camera_rotation(flight)` | where the camera looks, its 3 x 3 rotation (shown) |
-| `view_scale()` | world units a viewer's meter (`shown().scale * camera_scale`) |
+| `view_scale()` | world units a viewer's meter (`shown().scale * shown_camera_scale()`: the camera's own size, at the moment of the pose drawn) |
 | `fog_distance(scene)` | the fog's distance for the scene's (drone m), following lens clip |
 | `readouts_with(flight, clock)` | the HUD's readout lines |
+| `features.flown` | what the last step's physics was given: the commands, the parameters, the share of its move made (a host that records inputs) |
 | `state()` / `follow(state)` | the drone as drawn, as JSON (the spectator view's), and set to one (held: no step flown); with `jumps`, the core's count of its wraps and loops: `blend_states()` blends no two states with one between them |
 
-Binding: `pose`, `shown()`, `clip`, `shown_clip()`, `view(scene)`, `readouts(scene, clock)`, `state()`,
-`follow(json)`.
+Binding: `pose`, `shown()`, `shown_velocity()`, `clip`, `shown_clip()`, `view(scene)`, `readouts(scene, clock)`, `flown`,
+`state()`, `follow(json)`.
 
-### Relabels: the host's own moves
+### Relabels and rides: the host's own moves
 
 The host keeps its world in its own units and tells the drone when it relabels them, so nothing streaks between steps:
 
@@ -317,9 +319,11 @@ The host keeps its world in its own units and tells the drone when it relabels t
 |---|---|---|
 | `moved(d)` | the host moved the camera itself (free flight; a jump) | position += d; the step between held (`Features::hold`) |
 | `rescale(s, offset)` | the host's units made s times bigger, origin to offset (a surface map's loop or recenter, an endless anchor's, Keep Drone at Origin) | position to offset + s p, scale times s, the features' references, clip planes and last pose with it (`Features::rescale`) |
+| `carry(turn, s, offset)` | the drone rides on something the host moved (a Blender drone's parent): not a relabel, the drone moves in the world | position to offset + s p turned, its turns and its velocity's way turned, scale and clip planes times s, the last pose with it; the features' references stay (`Features::carry`) |
+| `features.surface_start_moved(p)` | the selected object moved since the last step, and took where the drone was on it to p | stop at surface checks the next step's flight from p, and a drone it stops is shown from p too |
 | `rescale_about_camera(k)` | the drone made k times its size where it is (the host put it somewhere else) | scale and clip planes times k, velocity zeroed |
 
-Binding: `moved(d)`, `rescale(s, offset)`.
+Binding: `moved(d)`, `rescale(s, offset)`, `carry(turn, s, offset)`, `surface_start` (read and set).
 
 ### Scaling configs (`scene.rs:apply_config`)
 

@@ -1,6 +1,7 @@
 //! Eternal Tide's Earth: OGC 3D Tiles (for Earth, Google's Photorealistic 3D Tiles) streamed, selected for a view
-//! and measured for the flight, the add-on's tiles3d.py and its sphere maps' flight over tiles, for a host in float64:
-//! tiles stay where they are (ECEF meters), up is the ellipsoid's normal and heights are over the ellipsoid.
+//! and measured for the flight, for both hosts. Godot's is in float64: tiles stay where they are (ECEF meters), up is
+//! the ellipsoid's normal and heights are over the ellipsoid. The Blender add-on's Earth is a sphere map: its tiles are
+//! moved onto the sphere as they load (geo::Globe).
 //!
 //! - geo: WGS84 and small vector arithmetic.
 //! - records: a tileset's JSON flattened, its links resolved.
