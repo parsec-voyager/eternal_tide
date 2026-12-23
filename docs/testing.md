@@ -61,6 +61,9 @@ layering or performance:
   CI's slow Windows arm64).
 - **Anything at all:** `tools/regress.sh <out> mac` (the verdict tests the batteries don't fly; `quest` in the
   headset).
+- **Loading a map, the panel's settings on it, or what a followed flight carries:** `tests/reload_map.gd` on a map of
+  each kind (its file changed, broken, put back, changed with a setting and in a pause while it's flown;
+  `--with=<file>` for another shape under the drone).
 - **Over time:** `tools/soak.sh <out> <map> <minutes> [mac|quest]` (memory, video memory, nodes: FAIL where one
   grows).
 - **The spectator view and the link:** `tools/link_check.sh`, `tools/follow_compare.sh`, `tests/spectator_cost.gd`
@@ -315,6 +318,9 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   has, nor by corners of three and four faces past 80 halvings: each loop by a many-faced corner stopped the frame for
   112 ms, and by the others 1 random point in 7 was wrong -> `darb_first_cells.rs`'s `diving_at_a_vertex_of_many_faces`
   and `by_vertices_of_few_faces`.
+- 12-22 a map loaded again in place was compared by its numbers, and drawn only on a plane: the Earth's air went off for a
+  frame as the old node left -> `reload_map.gd`'s pictures with a hovering drone (`--sticks=0,0,0,0`), on a map of each
+  kind.
 - 12-23 nothing asked for the point below, or for a level's points, past 2^1024 cells across a face (1,015 halvings of
   the smooth Darb torus): 1 place in 3 inside its faces had neither, and by a corner the search crashed for its stack
   -> `darb_first_cells.rs`'s `inside_faces_past_a_floats_range` and `by_a_vertex_of_many_faces_past_a_floats_range`,
