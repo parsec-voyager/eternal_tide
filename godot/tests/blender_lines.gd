@@ -10,7 +10,9 @@ extends Node
 ## With --rendering-method mobile (the headset's, which has neither) all five must be the same picture.
 ## Then what they cost: the picture's GPU and CPU time (Godot's own) and the whole frame's, with neither, each and both,
 ## taken in turns over ROUNDS rounds (--rounds=<n>) as fast as the machine draws, the medians printed. On a Mac the GPU's
-## reads 0 (Metal gives Godot no such time): the whole frames' tell there. --out=<folder> saves the pictures.
+## reads 0 (Metal gives Godot no such time): the whole frames' tell there, and as they're never shorter than its screen's
+## (8.3 ms), --scale=2 draws the timed ones twice the size each way (a cost of four times the pixels then). --out=<folder>
+## saves the pictures.
 
 const Args := preload("res://args.gd")
 
@@ -37,6 +39,7 @@ const LOOKS := {"neither": [false, false], "cavity": [true, false], "outlines": 
 var main
 var out := ""
 var rounds := ROUNDS
+var scale := 1.0
 var failed: Array[String] = []
 
 
@@ -47,6 +50,8 @@ func _ready() -> void:
 			out = argument.trim_prefix("--out=")
 		elif argument.begins_with("--rounds="):
 			rounds = int(argument.trim_prefix("--rounds="))
+		elif argument.begins_with("--scale="):
+			scale = float(argument.trim_prefix("--scale="))
 	run.call_deferred()
 
 
@@ -121,6 +126,7 @@ func cost() -> void:
 	RenderingServer.viewport_set_measure_render_time(view, true)
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps = 0
+	get_viewport().scaling_3d_scale = scale
 	var times := {}
 	for name in LOOKS:
 		times[name] = [[], [], []]
@@ -139,7 +145,7 @@ func cost() -> void:
 					times[name][1].append(RenderingServer.viewport_get_measured_render_time_cpu(view))
 					times[name][2].append((now - last) / 1000.0)
 				last = now
-	print("the picture's time at %s, medians (ms):" % get_viewport().get_texture().get_size())
+	print("the picture's time at %s, medians (ms):" % (get_viewport().get_texture().get_size() * scale))
 	for name in LOOKS:
 		print("  %-9s GPU %.2f  CPU %.2f  the whole frame %.2f  (%d frames)" % [name, median(times[name][0]), median(times[name][1]), median(times[name][2]), times[name][0].size()])
 
