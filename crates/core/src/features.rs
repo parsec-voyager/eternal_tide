@@ -1310,7 +1310,8 @@ impl Features {
     }
 
     /// Lens clip: the clip start moved by the control (Bounded: only as far as a little short of what auto scale
-    /// measures to, never nearer than the lower bound; else with the clip end too)
+    /// measures to, or of the clip end where that's nearer, never nearer than the lower bound; else with the clip end
+    /// too)
     fn lens_clip(&mut self, distance: Option<f64>, controls: &Controls, settings: &Settings, pose: &Pose) {
         if controls.lens_clip == 1.0 {
             return;
@@ -1318,7 +1319,9 @@ impl Features {
         let mut factor = controls.lens_clip.powf(STEP);
         if settings.bounded {
             let lower = self.lower_bound(pose, settings);
-            let reach = distance.unwrap_or(0.0);
+            // (what's past the clip end isn't drawn: pushed toward it, the clip start went past the clip end, and nothing
+            // was drawn at all)
+            let reach = distance.unwrap_or(0.0).min(self.clip_end * (1.0 - BOUNDED_BUFFER));
             let lens_distance = reach - self.clip_start;
             let new_length = self.clip_start + (lens_distance - lens_distance / factor);
             let upper = reach * (1.0 - BOUNDED_BUFFER);
