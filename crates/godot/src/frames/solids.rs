@@ -15,26 +15,63 @@ pub(super) const DETAIL_MERGE_ANGLE: f32 = 60.0;
 /// bend would show), doubled its draws and saved nothing
 pub(super) const BEAM_LENGTHS: usize = 2;
 
-/// mesh (a beam's, its x from post to post 0 to 1) cut at x = 1 / BEAM_LENGTHS, 2 / BEAM_LENGTHS, ...: each triangle
-/// across a cut split at it, its corners' normals and colors carried along, so the shader's bend (a parabola along
-/// x) bends the whole beam and not only its ends
-pub(super) fn sliced(mesh: &Gd<ArrayMesh>) -> Gd<ArrayMesh> {
-    if mesh.get_surface_count() == 0 {
-        return mesh.clone();
+/// A corner of a face of a solid: its place, its normal and its color
+type Corner = (Vector3, Vector3, Color);
+
+/// A solid made of faces cut out of another's, each corner kept once: the faces that meet at a place with the same
+/// normal and color share it, as a side's own triangles do. A GPU works a corner out once for all the triangles it's
+/// in, and with each cut triangle's corners its own (until 23 December 2026) a cut beam had some twice as many to
+/// work out: 378 for the 191 there are.
+#[derive(Default)]
+struct Shared {
+    solid: Solid,
+    seen: HashMap<[u32; 10], i32>,
+}
+
+impl Shared {
+    fn corner(&mut self, (place, normal, color): Corner) -> i32 {
+        let parts = [place.x, place.y, place.z, normal.x, normal.y, normal.z, color.r, color.g, color.b, color.a];
+        // (+ 0.0: -0 and 0 the same)
+        *self.seen.entry(parts.map(|x| (x + 0.0).to_bits())).or_insert_with(|| {
+            self.solid.corners.push(place);
+            self.solid.normals.push(normal);
+            self.solid.colors.push(color);
+            self.solid.corners.len() as i32 - 1
+        })
     }
-    let arrays = mesh.surface_get_arrays(0);
-    let corners: PackedVector3Array = arrays.at(ArrayType::VERTEX.ord() as usize).to();
-    let normals: PackedVector3Array = arrays.at(ArrayType::NORMAL.ord() as usize).to();
-    let colors: PackedColorArray = arrays.at(ArrayType::COLOR.ord() as usize).to();
-    let index: PackedInt32Array = arrays.at(ArrayType::INDEX.ord() as usize).to();
-    let (c, n, k, ix) = (corners.as_slice(), normals.as_slice(), colors.as_slice(), index.as_slice());
-    let cuts: Vec<f32> = (1..BEAM_LENGTHS).map(|i| i as f32 / BEAM_LENGTHS as f32).collect();
-    let (mut oc, mut on, mut ok, mut oi): (Vec<Vector3>, Vec<Vector3>, Vec<Color>, Vec<i32>) =
-        (vec![], vec![], vec![], vec![]);
-    type Corner = (Vector3, Vector3, Color);
-    let lerp = |a: &Corner, b: &Corner, t: f32| -> Corner {
-        (a.0 + (b.0 - a.0) * t, (a.1 + (b.1 - a.1) * t).normalized(), a.2.lerp(b.2, t as f64))
-    };
+
+    /// A convex face as triangles from its first corner, those of no size left out (a face cut through one of its own
+    /// corners has that corner twice)
+    fn face(&mut self, polygon: &[Corner]) {
+        let at: Vec<i32> = polygon.iter().map(|&p| self.corner(p)).collect();
+        for i in 1..at.len().saturating_sub(1) {
+            let (a, b, c) = (at[0], at[i], at[i + 1]);
+            if a != b && b != c && c != a {
+                self.solid.indices.extend([a, b, c]);
+            }
+        }
+    }
+}
+
+/// Where the edge from a to b crosses x = at, its normal and color carried along. The same point whichever end comes
+/// first (the two triangles beside an edge go along it opposite ways), so the two share it.
+fn crossing(a: &Corner, b: &Corner, at: f32) -> Corner {
+    let (a, b) = if a.0.x <= b.0.x { (a, b) } else { (b, a) };
+    let t = (at - a.0.x) / (b.0.x - a.0.x);
+    let mut place = a.0 + (b.0 - a.0) * t;
+    place.x = at;
+    // (by hand: Godot's own lerp needs the engine running, which a test hasn't)
+    let mixed = |a: f32, b: f32| a + (b - a) * t;
+    let color = Color::from_rgba(mixed(a.2.r, b.2.r), mixed(a.2.g, b.2.g), mixed(a.2.b, b.2.b), mixed(a.2.a, b.2.a));
+    (place, (a.1 + (b.1 - a.1) * t).normalized(), color)
+}
+
+/// solid (a beam's, its x from post to post 0 to 1) cut at x = 1 / lengths, 2 / lengths, ...: each triangle across a
+/// cut split at it, its corners' normals and colors carried along, so the shader's bend (a parabola along x) bends the
+/// whole beam and not only its ends. With one length nothing is cut. Either way the corners are those its triangles
+/// use, each once.
+fn cut_lengths(solid: &Solid, lengths: usize) -> Solid {
+    let cuts: Vec<f32> = (1..lengths).map(|i| i as f32 / lengths as f32).collect();
     // A polygon's part on one side of x = at (keep: the side x >= at if above, else x <= at)
     let clip = |poly: &[Corner], at: f32, above: bool| -> Vec<Corner> {
         let inside = |p: &Corner| if above { p.0.x >= at } else { p.0.x <= at };
@@ -45,13 +82,15 @@ pub(super) fn sliced(mesh: &Gd<ArrayMesh>) -> Gd<ArrayMesh> {
                 out.push(*a);
             }
             if inside(a) != inside(b) {
-                out.push(lerp(a, b, (at - a.0.x) / (b.0.x - a.0.x)));
+                out.push(crossing(a, b, at));
             }
         }
         out
     };
-    for t in ix.as_chunks::<3>().0 {
-        let tri: Vec<Corner> = t.iter().map(|&i| (c[i as usize], n[i as usize], k[i as usize])).collect();
+    let mut cut = Shared::default();
+    for t in solid.indices.as_chunks::<3>().0 {
+        let tri: Vec<Corner> =
+            t.iter().map(|&i| i as usize).map(|i| (solid.corners[i], solid.normals[i], solid.colors[i])).collect();
         let (lo, hi) =
             tri.iter().fold((f32::INFINITY, f32::NEG_INFINITY), |(lo, hi), p| (lo.min(p.0.x), hi.max(p.0.x)));
         // (each slab between two cuts, the first and the last open-ended; a triangle within one kept whole)
@@ -69,21 +108,31 @@ pub(super) fn sliced(mesh: &Gd<ArrayMesh>) -> Gd<ArrayMesh> {
             if hi > slab[1] {
                 poly = clip(&poly, slab[1], false);
             }
-            if poly.len() < 3 {
-                continue;
-            }
-            let base = oc.len() as i32;
-            for p in &poly {
-                oc.push(p.0);
-                on.push(p.1);
-                ok.push(p.2);
-            }
-            for i in 1..poly.len() as i32 - 1 {
-                oi.extend([base, base + i, base + i + 1]);
-            }
+            cut.face(&poly);
         }
     }
-    crate::array_mesh(oc, on, ok, oi)
+    cut.solid
+}
+
+/// A piece's mesh as it's drawn: cut into lengths (cut_lengths(): a beam that bends), only the corners it uses kept (a
+/// coarser level of detail comes with all of the full solid's)
+pub(super) fn packed(mesh: &Gd<ArrayMesh>, lengths: usize) -> Gd<ArrayMesh> {
+    if mesh.get_surface_count() == 0 {
+        return mesh.clone();
+    }
+    let arrays = mesh.surface_get_arrays(0);
+    let corners: PackedVector3Array = arrays.at(ArrayType::VERTEX.ord() as usize).to();
+    let normals: PackedVector3Array = arrays.at(ArrayType::NORMAL.ord() as usize).to();
+    let colors: PackedColorArray = arrays.at(ArrayType::COLOR.ord() as usize).to();
+    let indices: PackedInt32Array = arrays.at(ArrayType::INDEX.ord() as usize).to();
+    let whole = Solid {
+        corners: corners.to_vec(),
+        normals: normals.to_vec(),
+        colors: colors.to_vec(),
+        indices: indices.to_vec(),
+    };
+    let cut = cut_lengths(&whole, lengths);
+    crate::array_mesh(cut.corners, cut.normals, cut.colors, cut.indices)
 }
 
 /// One of a solid's levels of detail: its mesh (the full solid's vertices, fewer triangles over them) and how far its
@@ -176,7 +225,7 @@ pub(super) fn under_shader() -> String {
 /// ground, each part with its face's normal and color (a face lying in the ground itself left out: a lid on the
 /// floor)
 pub(super) fn under_mesh(solid: &Solid) -> Option<Gd<ArrayMesh>> {
-    let mut part = Solid::default();
+    let mut part = Shared::default();
     for t in solid.indices.as_chunks::<3>().0 {
         let corners = [0, 1, 2].map(|k| solid.corners[t[k] as usize]);
         let mut polygon: Vec<Vector3> = Vec::new();
@@ -193,16 +242,10 @@ pub(super) fn under_mesh(solid: &Solid) -> Option<Gd<ArrayMesh>> {
         if polygon.len() < 3 || polygon.iter().all(|p| p.z == 0.0) {
             continue;
         }
-        let base = part.corners.len() as i32;
-        for p in &polygon {
-            part.corners.push(*p);
-            part.normals.push(solid.normals[t[0] as usize]);
-            part.colors.push(solid.colors[t[0] as usize]);
-        }
-        for k in 1..polygon.len() as i32 - 1 {
-            part.indices.extend([base, base + k, base + k + 1]);
-        }
+        let (normal, color) = (solid.normals[t[0] as usize], solid.colors[t[0] as usize]);
+        part.face(&polygon.iter().map(|&p| (p, normal, color)).collect::<Vec<Corner>>());
     }
+    let part = part.solid;
     (!part.indices.is_empty()).then(|| crate::array_mesh(part.corners, part.normals, part.colors, part.indices))
 }
 
@@ -275,4 +318,79 @@ pub struct Solid {
     pub normals: Vec<Vector3>,
     pub colors: Vec<Color>,
     pub indices: Vec<i32>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A box from post to post, each side a face of its own, with a row of corners on its top (an arch's) a triangle
+    /// fan apart: one of them in the middle, where the beam is cut
+    fn beam() -> Solid {
+        let mut made = Shared::default();
+        let color = Color::from_rgb(0.2, 0.5, 0.7);
+        let mut side = |corners: &[[f32; 3]], normal: [f32; 3]| {
+            let normal = Vector3::from_array(normal);
+            let face: Vec<Corner> = corners.iter().map(|&c| (Vector3::from_array(c), normal, color)).collect();
+            made.face(&face);
+        };
+        side(&[[0.0, -0.1, 0.0], [0.0, 0.1, 0.0], [1.0, 0.1, 0.0], [1.0, -0.1, 0.0]], [0.0, 0.0, -1.0]);
+        side(&[[0.0, -0.1, 0.0], [1.0, -0.1, 0.0], [1.0, -0.1, 0.2], [0.0, -0.1, 0.2]], [0.0, -1.0, 0.0]);
+        side(&[[1.0, 0.1, 0.0], [0.0, 0.1, 0.0], [0.0, 0.1, 0.2], [1.0, 0.1, 0.2]], [0.0, 1.0, 0.0]);
+        side(
+            &[[0.0, 0.1, 0.2], [0.0, -0.1, 0.2], [0.3, -0.1, 0.2], [0.5, -0.1, 0.2], [1.0, -0.1, 0.2], [1.0, 0.1, 0.2]],
+            [0.0, 0.0, 1.0],
+        );
+        made.solid
+    }
+
+    /// The triangles' areas by the side they're on, as whole vectors (a triangle turned over would take its own away)
+    fn areas(solid: &Solid) -> Vec<(Vector3, Vector3)> {
+        let mut sides: Vec<(Vector3, Vector3)> = Vec::new();
+        for t in solid.indices.as_chunks::<3>().0 {
+            let [a, b, c] = t.map(|i| solid.corners[i as usize]);
+            let (area, normal) = ((b - a).cross(c - a) * 0.5, solid.normals[t[0] as usize]);
+            assert!(area.length() > 0.0, "a triangle of no size");
+            assert!(t.iter().all(|&i| solid.normals[i as usize] == normal), "a triangle across two sides");
+            match sides.iter_mut().find(|s| s.0 == normal) {
+                Some(side) => side.1 += area,
+                None => sides.push((normal, area)),
+            }
+        }
+        sides
+    }
+
+    #[test]
+    fn a_cut_beam_is_the_same_solid_in_two_lengths_with_each_corner_once() {
+        let whole = beam();
+        let cut = cut_lengths(&whole, 2);
+        for t in cut.indices.as_chunks::<3>().0 {
+            let x = t.map(|i| cut.corners[i as usize].x);
+            assert!(x.iter().all(|&x| x <= 0.5) || x.iter().all(|&x| x >= 0.5), "a triangle over the cut: {x:?}");
+        }
+        for ((normal, area), (cut_normal, cut_area)) in areas(&whole).into_iter().zip(areas(&cut)) {
+            assert_eq!(normal, cut_normal);
+            assert!((area - cut_area).length() < 1e-6, "{normal}: {area} cut to {cut_area}");
+        }
+        let corners: Vec<_> = (0..cut.corners.len()).map(|i| (cut.corners[i], cut.normals[i], cut.colors[i])).collect();
+        for (i, a) in corners.iter().enumerate() {
+            assert!(corners[..i].iter().all(|b| a != b), "corner {i} twice: {a:?}");
+            assert!(cut.indices.contains(&(i as i32)), "corner {i} is in no triangle");
+        }
+        // The three plain sides: their 4 corners, 2 at the middle of their edges and 1 of their diagonal, 6 triangles
+        let bottom = corners.iter().filter(|c| c.1.z < 0.0).count();
+        assert_eq!((bottom, areas(&cut).len()), (7, 4));
+    }
+
+    #[test]
+    fn a_corner_on_the_cut_makes_no_triangle_of_no_size() {
+        // (areas() finds one: the top's fan has a corner in the middle, which each half's polygon had twice)
+        let mut top = Shared::default();
+        let up = Vector3::new(0.0, 0.0, 1.0);
+        let white = Color::from_rgb(1.0, 1.0, 1.0);
+        top.face(&[[0.0, 0.0], [0.5, 0.0], [1.0, 0.7]].map(|[x, y]| (Vector3::new(x, y, 0.0), up, white)));
+        let cut = cut_lengths(&top.solid, 2);
+        assert_eq!((cut.corners.len(), cut.indices.len()), (4, 6));
+        assert_eq!(areas(&cut).len(), 1);
+    }
 }

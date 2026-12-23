@@ -50,6 +50,12 @@ pub struct FramesMap {
 }
 
 impl FramesMap {
+    /// Whether the beams bend to follow the floor (a smooth chart's, a sphere's; set by the map's loading, before the
+    /// frames are made): on flat faces every beam's bend is 0
+    pub fn bends(&self) -> bool {
+        self.giant.shape.bend.is_some()
+    }
+
     /// Whether a level has frames (parts.drawn()): every step-th from the first, so the same levels have them wherever
     /// the drone is and however it has looped
     pub fn drawn(&self, level: i64) -> bool {
