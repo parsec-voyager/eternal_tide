@@ -955,8 +955,12 @@ with both; the 73 s moment 54.9, 57.5, 71.2, 72.0 (a copy of the floor drawn who
   where everything drawn is 13.8 and 14.4; no floor at all 8.5 and 9.6. A blanked triangle costs nothing to be seen at
   73 s, 0.7 ms for 0.89 million at 36 s; writing 50 kB of indices a frame nothing, 150 kB up to 0.3 ms, 400 kB 0.6 to
   0.8. Cutting each level into some 25 objects shown or not, tried first, left it at 13.1 and 13.6: a draw call costs
-  3 to 4 us there. **To do:** this version's dives in the headset, each eye checked and somebody watching for
-  flicker, its pictures there (`--held-eyes --views=40`), and the head turned in a pause (the frames were missing where
+  3 to 4 us there. This version there (dd6cdb0, at 73 s, by turns): 68.9 frames a second
+  both times against 57.0 and 56.2 with `--floor-whole`, 11.4 ms against 13.9; no piece in an eye's view left out in a
+  30 s dive. Its held pictures differed with the user's settings and not with the app's own: with Head Moves Drone on,
+  the head's drift moved the drone and the test's cameras with it. In the stand-in headset 0.1 mm of drift does it, as
+  much with everything drawn both times; the test now holds the drone, and 20 of 20 views are the same with that drift.
+  **To do:** somebody watching for flicker in the headset, and the head turned in a pause (the frames were missing where
   it turned to, 22 to 23 December; `tests/paused_view.gd`); the Mac's run (`frames_view_floor`, `frames_view_slow`,
   `paused_view`). Not laid in pieces: the map's own surface (62,000 triangles), the patches, a supertile map's floor.
   A substitution map's built levels are, and haven't been flown. The indices are kept in memory too, 7.5 MB at 73 s.
@@ -966,8 +970,8 @@ with both; the 73 s moment 54.9, 57.5, 71.2, 72.0 (a copy of the floor drawn who
 
 Origin: found by the count of 22 December (the pieces hidden by the body turned out few: 0 to 9%; those outside the
 view many).
-Last checked: 2026-12-23, this pull request: the cloud's tests as above; the headset's figures are a trial's of the
-same blanking (at most 512 kB blanked a frame there, 256 now).
+Last checked: 2026-12-23, this pull request: the cloud's tests as above; the headset at dd6cdb0, the
+figures at 36 s a trial's (at most 512 kB blanked a frame there, 256 now).
 
 ### [~] The frames behind a fast dive in the headset
 

@@ -23,7 +23,7 @@ extends Node
 ## In a headset the pictures are both eyes', side by side (eye_pictures.gd), and --size=<times> the eyes' pixels (a
 ## stand-in headset's are few; a real one refuses a size not its own). A picture is kept only as its hash. The head has to hold still for the pictures to compare: a stand-in's does (Monado's
 ## remote headset), a real one's tracking may not to the pixel: --held-eyes takes them from two cameras of the test's own
-## at the eyes' places as it began. --flight with --autopilot flies the headset's drone too, and fails if it's to dive
+## at the eyes' places as it began, and the head doesn't move the drone meanwhile (Head Moves Drone). --flight with --autopilot flies the headset's drone too, and fails if it's to dive
 ## and doesn't; without, whoever wears it does.
 ## --views=<n>: only so many of the views, spread over them. --steady: the view isn't turned about on top of the flight's own (what the choosing costs in a plain dive).
 
@@ -357,6 +357,11 @@ func run() -> void:
 			await get_tree().process_frame
 	facing = camera.global_transform.basis.orthonormalized()
 	from = camera.global_transform.origin
+	# (with Head Moves Drone on, the head's tracking, never quite still, moved the drone, and the held cameras with it:
+	# all 40 views of --held-eyes differed in the headset, 23 December 2026, as they do with everything drawn both
+	# times. The head's place is held as it was, for the drone)
+	if main.xr != null and main.xr.following:
+		main.xr.test_follow = main.xr.follow_at
 	turning = true
 	var list := views()
 	if only > 0 and only < list.size():
