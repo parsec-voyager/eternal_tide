@@ -34,6 +34,7 @@ use eternal_return_engine::solids::Piece;
 use eternal_return_engine::sub_giants::{self, Ask};
 use serde_json::Value;
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use sub_map::{SubMap, big, float, floats, hash_words, lattice_of, point, read, sub_map};
 
 /// Each sum to this share of the sum of absolute values
@@ -217,6 +218,89 @@ fn a_kept_level_cut_down_to_a_window_builds_what_one_kept_for_it_does() {
         with_faces += (many > 5000 && alone.0 > 0) as usize;
     }
     assert!(with_faces >= 3, "{with_faces} levels cut down that have faces");
+}
+
+/// The levels a build made sure of are the ones it lays its pieces out on, whatever becomes of the kept ones meanwhile:
+/// here another thread lets each go and has a far narrower one cut in its place, over and over, as the tick and a floor's
+/// build may once a build. Looked up again after it was made sure of, a level was that narrower one, and the far-off
+/// beams it carries were missing till the drone had moved a view's length (after 8 of 35 jumps deep down the Penrose
+/// sphere, 23 December 2026).
+#[test]
+fn a_build_keeps_its_levels_when_another_thread_cuts_them_narrower() {
+    let data = read("sub_giants.json");
+    let mut seen = std::collections::BTreeSet::new();
+    let mut with_faces = 0;
+    for case in data["cases"].as_array().unwrap() {
+        let name = case["map"].as_str().unwrap();
+        // (a depth of a map once, builds of several levels)
+        if case["windows"].as_array().unwrap().len() < 2 || !seen.insert((name, case["levels"].as_i64().unwrap())) {
+            continue;
+        }
+        let map = sub_map(name);
+        let giant = GiantShape::of(&pieces(&data["maps"][name]["pieces"]));
+        let chart = map.chart();
+        let text = data["worlds"][case["world"].as_u64().unwrap() as usize].as_str().unwrap();
+        let (levels, world) = World::from_text(text, map.rho, 2, &map.mesh).unwrap();
+        let here = Here { text, world: &world, levels };
+        let of = Map {
+            rule: map.rule,
+            mesh: &map.mesh,
+            chart: &chart,
+            search: &map.search,
+            faces: &map.faces,
+            corner_edges: &map.corner_edges,
+            overbuilt: float(&data["overbuilt"]),
+        };
+        let lattice = lattice_of(&map);
+        let (camera, h, view) = (point(&case["camera"]), float(&case["h"]), float(&case["view"]));
+        let windows: Vec<(i64, f64, f64)> = case["windows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|w| (w[0].as_i64().unwrap(), float(&w[1]), float(&w[2])))
+            .collect();
+        let under = map.asked(|| below(&map.mesh, &chart, &map.search, &world, camera, None)).unwrap();
+        let foot = under.foot.map(|x| x * world.rho);
+        let built = |store: &Levels| -> Vec<(i64, usize, usize, f64)> {
+            let ask = Ask { windows: &windows, camera, h, view };
+            let made = map.asked(|| sub_giants::build(&of, &lattice, store, &here, &under, &giant, &ask)).unwrap();
+            let sum = |corners: &[f64]| corners.iter().map(|x| x.abs()).sum::<f64>();
+            made.iter()
+                .map(|g| {
+                    let (faces, sum) = g.level.faces.as_ref().map_or((0, 0.0), |(c, s, _)| (s.len(), sum(c)));
+                    (g.level.level, g.reaching, faces, sum)
+                })
+                .collect()
+        };
+        let alone = built(&Levels::default());
+        let (store, done) = (Levels::default(), AtomicBool::new(false));
+        let (beside, cuts) = std::thread::scope(|scope| {
+            let narrower = scope.spawn(|| {
+                let mut cuts = 0;
+                while !done.load(Ordering::Relaxed) {
+                    for &(d, window, _) in windows.iter().rev() {
+                        store.let_go(d - 1);
+                        map.asked(|| store.tiles(&of, &here, d, foot, 1e-3 * window, 0.0)).unwrap();
+                        cuts += 1;
+                    }
+                }
+                cuts
+            });
+            let beside = built(&store);
+            done.store(true, Ordering::Relaxed);
+            (beside, narrower.join().unwrap())
+        });
+        println!(
+            "{name}, {levels} levels down: (level, pieces reaching, faces, sum) {alone:?}, {cuts} narrower cuts beside it"
+        );
+        with_faces += alone.iter().filter(|level| level.2 > 0).count();
+        for (alone, beside) in alone.iter().zip(&beside) {
+            let what = format!("{name}, {levels} levels down, level {}", alone.0);
+            assert_eq!((alone.1, alone.2), (beside.1, beside.2), "{what}: how many pieces reach its window, its faces");
+            assert!((alone.3 - beside.3).abs() <= 1e-9 * alone.3, "{what}: {} for {}", beside.3, alone.3);
+        }
+    }
+    assert!(with_faces >= 10, "{with_faces} levels with faces");
 }
 
 struct Counted {

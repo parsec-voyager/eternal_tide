@@ -274,7 +274,7 @@ impl Levels {
     }
 
     /// A kept level made today's, if it's another world's, and kept as that if it's still the one kept
-    fn todays(&self, map: &Map, here: &Here, level: Arc<Kept>) -> Result<Arc<Kept>, Stop> {
+    pub(crate) fn todays(&self, map: &Map, here: &Here, level: Arc<Kept>) -> Result<Arc<Kept>, Stop> {
         if level.world == here.text {
             return Ok(level);
         }
@@ -311,6 +311,10 @@ impl Levels {
     /// ones only up to the first that still covers (deep down there are a thousand and more). `below` is the point
     /// below the drone: a `center` that isn't its foot gets its own.
     ///
+    /// Gives back the levels looked at that cover their need and those cut, as they were then (kept in whatever world:
+    /// [`Levels::todays`]). A caller that reads one reads that: looked up again it may be another, a build's cut on
+    /// another thread put in its place, for a narrower window or round where the drone was before a jump.
+    ///
     /// Only for the levels read in the tick, the giant ones: the levels the builds draw are cut where they're built
     /// ([`Levels::tiles`]).
     #[allow(clippy::too_many_arguments)]
@@ -323,7 +327,7 @@ impl Levels {
         center: V3,
         need: &dyn Fn(i64) -> f64,
         lowest: Option<i64>,
-    ) -> Result<(), Stop> {
+    ) -> Result<BTreeMap<i64, Arc<Kept>>, Stop> {
         let lowest = match lowest {
             None => (finest - KEPT_ASKED).max(0),
             Some(lowest) => lowest.min(finest).max(0),
@@ -353,7 +357,7 @@ impl Levels {
             }
         }
         if now.is_empty() {
-            return Ok(());
+            return Ok(covering_now);
         }
         // The point below the cut's own center: deep down a level's tiles are kept round the point its faces see,
         // and said to be round the center given. Cut round where the drone will be from the point below it now, a
@@ -371,7 +375,11 @@ impl Levels {
         for &k in &now {
             if k > 0 && !now.contains(&(k - 1)) {
                 let parent = match covering_now.remove(&(k - 1)) {
-                    Some(level) => self.todays(map, here, level)?,
+                    Some(level) => {
+                        let level = self.todays(map, here, level)?;
+                        covering_now.insert(k - 1, Arc::clone(&level));
+                        level
+                    }
                     None => {
                         self.level(map, here, k - 1)?.ok_or_else(|| Stop::Bad(format!("level {} isn't kept", k - 1)))?
                     }
@@ -381,8 +389,9 @@ impl Levels {
         }
         let cuts: Vec<(i64, f64)> = now.iter().map(|&k| (k, cut_window(map, here, cut_below, k, need(k)))).collect();
         let cut = cut_levels(map, here, cut_below, &parents, &cuts, center, need(0) * SLACK * 2.0)?;
+        covering_now.extend(cut.iter().map(|(&k, level)| (k, Arc::clone(level))));
         self.lock().levels.extend(cut);
-        Ok(())
+        Ok(covering_now)
     }
 
     /// The kept levels finer than `finest`, and what builds needed of them, let go

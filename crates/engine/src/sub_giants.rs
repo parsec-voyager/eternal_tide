@@ -27,6 +27,7 @@ use crate::sub_pieces::{self, Built, NO_CORNERS};
 use dashu::integer::IBig;
 use dashu::rational::RBig;
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 /// A piece is worked out in float64 where float64 would put it off by less than this share of the drone's height (the
 /// add-on's parts.EXACT_SHARE: float64 places a point to about FLOAT_ERROR of its distance from where it's measured from)
@@ -262,18 +263,26 @@ pub fn build(
     let view = ask.windows.iter().map(|w| w.1).fold(f64::INFINITY, f64::min);
     let finest = ask.windows.iter().map(|w| w.0).max().unwrap_or(0);
     let need = |d: i64| ask.windows.iter().find(|w| w.0 == d).map_or(view, |w| w.1);
-    levels.kept_levels(map, here, below, finest, foot, &need, None)?;
+    let held = levels.kept_levels(map, here, below, finest, foot, &need, None)?;
     let camera = camera_exact(map, here, ask.camera)?;
     let reach_cells = giant.plan[0].max(giant.plan[1]).max(giant.past).max(giant.reach[0].max(giant.reach[1]));
     for &(d, window, cell) in ask.windows {
         let mut made =
             Giant { level: Level { level: d, reach: window, faces: None, size: cell }, reaching: 0, floats: 0 };
-        // (a level the tick let go meanwhile, on its own thread: one finer than it now wants, the drone climbed past it;
-        // its window is nothing to draw, as a level with no corner near the foot. Said as a failure, "level 68 isn't
-        // kept", the smooth Penrose monkey's flight followed at twice its speed, batteries 29 and 31)
-        let Some(kept) = levels.level(map, here, d)? else {
-            out.push(made);
-            continue;
+        // (the level as it was made sure of above, not looked up again: a floor's build that ended in between, on its
+        // own thread, had put its narrower cut in its place, and the far-off beams were laid out from too few tiles or
+        // none and stood so till the drone had moved a view's length: 8 of 35 jumps deep down the Penrose sphere, 23
+        // December 2026. One the tick had let go was gone: "level 68 isn't kept", batteries 29 and 31)
+        let kept = match held.get(&d) {
+            Some(level) => levels.todays(map, here, Arc::clone(level))?,
+            // (coarser than the first that covers its window: not looked at)
+            None => match levels.level(map, here, d)? {
+                Some(level) => level,
+                None => {
+                    out.push(made);
+                    continue;
+                }
+            },
         };
         let mut tiles = trimmed(map, here, &world, below, &kept, foot, window, cell)?;
         let radius = (1.5 + 1.25 * window / cell + reach_cells).ceil();
