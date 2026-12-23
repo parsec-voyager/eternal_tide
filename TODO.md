@@ -741,6 +741,20 @@ at 629 s, 3 frames over 20 (the Mac's thermal state, logged beside it, at "fair"
 88 ms whole and 84 to 134 in the window, c575d49 and e8c615a alike. The headset flying it had none over 31 ms. Not a
 late or a separate cost, then: the flight's heaviest rung cuts, which the work above is about. The soak's n 16 frame
 of 44 ms didn't come again in it (scripts 17.9 ms at most there).
+22 December, the worlds' places each tick: every world that anything drawn was built in is placed in today's at the
+tick's start, a dive leaves one a loop, and a world's text is as long as the dive is deep. The tick copied every
+text into a list first and `Places` found each in an ordered map, comparing it with a dozen others alike a long way
+in: by a sampling profiler on the frame's thread in a 32 heights a second dive down the Penrose plane (without a
+screen on a Linux machine held to three cores, at the headset's ceilings, with the surface builds from the last
+build's cells so the dive doesn't stall), 0.26 ms a frame of copies and 0.08 of looking up 950 levels down, 0.99
+and 0.92 at 2,540, of a tick of 3.0 and 6.0 ms of processor time. Now none copied (`sub_tick.rs`, `cell_floor.rs`)
+and the places found by the text's hash (`below/places.rs`); the same places, in the same order. That dive after
+its first 4 s, old and new by turns, two each: the tick 10.3 and 10.3 ms against 11.3 and 12.0 (the floor's engine
+tick 2.6 and 2.7 against 3.6 and 3.9), 67.0 and 68.5 frames a second against 61.8 and 65.3; the Penrose monkey,
+1,000 levels down, not told apart (61.2 and 63.3 against 61.7 and 62.1). Not yet flown on the Mac or in the
+headset. Left there, by the same profile: a level's rungs cut whole in the frame it arrives in (`keep_rungs`: 0.9
+to 1.8 ms a frame on the plane at one level a frame, 5 to 6 ms in the one frame on the Penrose monkey), and memory
+asked for and given back, 1.1 to 2.5 ms a frame wherever it's done.
 Origin: the main thread found bound by the headset's fast dive, 12 December (the rung cuts timed 15 December); the
 supplier waits, the n 16 recuts and the builds' working memory by the soak's frame timing and memory count, 20
 December; the Mac replay's late rung cuts by the Mac's long replay, 20 December (not a regression: the same moments
@@ -1076,14 +1090,6 @@ The fifth round, 23 December (Claude, read-only, in the cloud: the files changed
 and pull request 43, the Earth's engine half, at 93030d7). It's the review before engine 0.33.0 too: none of these
 needs to hold that release. How to see each again, and what was looked into and dropped: the project's files,
 `code-review-23-dec/`.
-- Pull request 43, Blender's Earth in two views: a view that stands still can stay coarse for good while another moves.
-  A tile no selection has wanted for 4 selections is thrown away as it comes (`crates/earth/src/tileset.rs`,
-  `take_results()`, STALE), all views' selections counted together, and nothing then tells the still view to ask again.
-  Seen in a test, each tile half a second on its way and the other view with all of its own in: 16 of 16 thrown away,
-  not asked for in the 20 s watched; at 0.4 s a tile all came. Anything else loading mends it. Not thrown away where
-  some view's latest selection still wants it, they all came in the one round. Raising `version` there instead doesn't
-  do: at 0.7 s the same tiles were loaded over and over, 3 still missing after 12 s. Origin: not new, the add-on's
-  Python has the same rule.
 - `godot/tests/hold_swaps.gd` has no `.uid` file beside it, the only script without: Godot's editor would leave one
   untracked. Origin: 16cffe5 (pull request 39).
 
@@ -1508,25 +1514,25 @@ recorded scenarios 0.3 to 1% apart (the per-frame against per-tick physics); the
 Blue Marble Earth and the gem galaxy dives the same loops and recenters, heights 0.2 to 3.5% apart, no jumps; off,
 frame for frame the same as before. Then (add-on 3b53b84) a Mandelbrot floor (the add-on's loops and
 mandelbrot.loop(), the core's drone relabeled about the point below: the dive 82/84 loops, no jump) and an Earth of
-3D tiles (sphere.floor_move() as the core's floor(), follow_base() a tick at a time; untested with tiles, which
-don't stream headless), and the add-on's scale limits kept on a scene without a loop (the core kept none there: a
-minute of scaling down took Blender's float32 drone to scale 0). The scale's limits without a loop, the core's
-side: the flight crate's Live::set_hold_limits(), the binding's `Scene(..., hold_limits=True)` (the scene's limits
-held where it doesn't loop, never on a surface map; the core's features hold any finite limits, and now fit them
-with nothing selected too, as fit_scale_range()). The add-on flies by it since core 0.23.0 (add-on fb68596: its
-held_limits() keeps its own clamps, the loop by 1 retired). A review's four findings fixed (add-on
-6765045..23470b5: the tilt at rest, the HUD's readouts in the add-on's meters, the scale held where a map's host
-can't loop, Reset Scale and Reset Locations mid-flight). It fell back to the add-on's own flight with Record
-(inputs) on or a parented Drone, and left out Ground, stop at surface on a plain mesh and Scale Camera off. What
-those need of the engine is in (22 December): `Drone.carry()` (the drone rides with its parent), `Drone.flown` and
-`shown_velocity()` (what a step's physics was given and the velocity shown, for the recording's keys), `surface_start`
-(a surface moved over the drone) and `scale_camera` in the core. The add-on's half flies by them, in its own pull
-request, once a release has them: 37 flights and 7 map flights old against new in the cloud, 17 and 3 of them new to
-its check. On the Mac too (48 flights, 22 December), which showed a fault of the pose drawn: an object moving over the
-drone had it drawn inside the object on every third frame, up to 8 times as far where it looped (mended: shown from
-where it was on the object). Left: on frames with no step in them (a scene over 100 fps) the object is still drawn over
-the drone for that frame, as in the add-on's own flight; the maps' loops in the frame-change handler in a windowed
-Blender; and the user's flight with the sticks (the Earth's tiles and a Mandelbrot floor among them).
+3D tiles (sphere.floor_move() as the core's floor(), follow_base() a tick at a time; flown headless on 22 December with
+a made-up Earth's tiles drawn off screen each frame), and the add-on's scale limits kept on a scene without a loop (the
+core kept none there: a minute of scaling down took Blender's float32 drone to scale 0). The scale's limits without a
+loop, the core's side: the flight crate's Live::set_hold_limits(), the binding's `Scene(..., hold_limits=True)` (the
+scene's limits held where it doesn't loop, never on a surface map; the core's features hold any finite limits, and now
+fit them with nothing selected too, as fit_scale_range()). The add-on flies by it since core 0.23.0 (add-on fb68596: its
+held_limits() keeps its own clamps, the loop by 1 retired). A review's four findings fixed (add-on 6765045..23470b5: the
+tilt at rest, the HUD's readouts in the add-on's meters, the scale held where a map's host can't loop, Reset Scale and
+Reset Locations mid-flight). It fell back to the add-on's own flight with Record (inputs) on or a parented Drone, and
+left out Ground, stop at surface on a plain mesh and Scale Camera off. What those need of the engine is in (22
+December): `Drone.carry()` (the drone rides with its parent), `Drone.flown` and `shown_velocity()` (what a step's
+physics was given and the velocity shown, for the recording's keys), `surface_start` (a surface moved over the drone)
+and `scale_camera` in the core. The add-on's half flies by them, in its own pull request, once a release has them: 37
+flights and 7 map flights old against new in the cloud, 17 and 3 of them new to its check. On the Mac too (48 flights,
+22 December), which showed a fault of the pose drawn: an object moving over the drone had it drawn inside the object on
+every third frame, up to 8 times as far where it looped (mended: shown from where it was on the object). Left: on frames
+with no step in them (a scene over 100 fps) the object is still drawn over the drone for that frame, as in the add-on's
+own flight; the maps' loops in the frame-change handler in a windowed Blender; and the user's flight with the sticks
+(the Earth's tiles and a Mandelbrot floor among them).
 
 #### [ ] d. flight.py's own pose math deleted
 
@@ -1536,8 +1542,7 @@ core's side from then on.
 
 ### [ ] The giant functions redesigned
 
-The giant functions redesigned (`parts.settle`, `surface_substitution.settle`, `level_bars`, `Tileset.walked`,
-`build_level`).
+The giant functions redesigned (`parts.settle`, `surface_substitution.settle`, `level_bars`, `build_level`).
 
 ### [~] Each Python module deleted once its Rust version has flown
 
@@ -1549,7 +1554,15 @@ Each Python module deleted once its Rust version has flown in Blender; `build_pr
   the same to the last bit (both layouts and motifs, over a planet and not, down to 2^1100), 9 flights with frames the
   same path, loops and pieces, a frame's ticks 11 ms in the middle where they were 20 and 47 at worst where they were
   305 (the averages of the 9). Left: the core's release with it, the add-on's wheels, a run on the Mac.
-- Next, the Earth's tiles (`tiles3d.py`, 2,800 lines): `crates/earth` has them for Godot, with no binding yet.
+- The Earth's 3D tiles (22 December): the add-on's loader (a Blender of its own), selection and ground, about 2,700
+  lines of `tiles3d.py` and `sphere.py`, replaced by `crates/earth` through the binding (`py_earth.rs`). In the cloud,
+  on a made-up Earth, against the version before: 48 pictures the same (the untextured ones to the last bit, the
+  textured to a rounding), 1,920 measures of the ground within 32 nanometers, 9 flights on the same path (6 of 43 to
+  217 km with the valley level fixed, half a millimeter apart at most; 3 where it eases by the clock, under 3 m apart,
+  as two flights of one version are). With tiles streaming, a frame's ticks 1.5 ms in the middle where they were 3.9,
+  the draws' slowest hundredth 18 ms where it was 28. On the Mac (23 December) the same paths too, within 0.4 mm, and
+  ticks of 0.4 ms where they were 1.1. No longer read: Draco, PNG and WebP tiles, which Google's aren't (the view says
+  so). Left: the core's release with it, the add-on's wheels, a flight on the Mac over Google's tiles in a window.
 
 ## 7. Housekeeping
 
