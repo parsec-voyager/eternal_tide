@@ -22,7 +22,10 @@ extends Node
 ## still change is over STILL is a pop ("XR LOOPS pop", its pictures saved with --out: popNN_before.png the frame
 ## before, popNN_after.png the same view a frame on), counted in the DONE line with the most and whether a loop or
 ## recenter was in that frame. The fog and the far clip follow the drone's size, so a frame that scales the drone
-## changes the far end of the still view a little: under STILL at any rate flown. XR LOOPS AGE: how many loops old the
+## changes the far end of the still view a little: under STILL at any rate flown. The light each picture is drawn in is
+## its own camera's (light_each_view()), and what each camera sees is drawn whole (main.frames_also): on a frame where
+## the autopilot's aim snaps, the still view was once drawn in the light of the turned camera, and 2 to 2.6% of the
+## picture counted as a pop with nothing changed in the map (22 December 2026). XR LOOPS AGE: how many loops old the
 ## floor's levels drawn from builds were over the flight (the loops the drone came down since each was asked), read
 ## every frame: steadier than pops counted for the builders' lag.
 
@@ -37,6 +40,7 @@ const LONE := 0.5
 const START := 3.0
 const LOOPED := 2.0
 const STILL := 0.01
+const LOOK := "res://look.gdshaderinc"
 
 var main
 ## --dive: the autopilot flies
@@ -55,6 +59,8 @@ var held_ready := false
 var eye_before := Transform3D.IDENTITY
 var clip_before := Vector2.ZERO
 var size_before := 0.0
+## The look's code as this run has it (light_each_view()), kept so every material made later takes it too
+var look: ShaderInclude
 var pops := 0
 var pops_at_loops := 0
 var pop_most := 0.0
@@ -129,6 +135,9 @@ var only := ""
 ## How far the camera turned this frame (degrees): a picture that jumps on a frame that turned it far is the autopilot's aim snapping, not a pop
 var last_basis := Basis.IDENTITY
 var turned := 0.0
+## The same two of the frame whose picture is read this frame (the one before): what a line says beside its picture's changes
+var drawn_dt := 0.0
+var drawn_turned := 0.0
 
 
 func _ready() -> void:
@@ -173,6 +182,11 @@ func _ready() -> void:
 		still_view.add_child(held)
 		add_child(still_view)
 		held.make_current()
+		light_each_view()
+	var also: Array[Camera3D] = [eye]
+	if held != null:
+		also.append(held)
+	main.frames_also = also
 	# After the headset's place() (1000), before the frame's transforms go to the renderer
 	process_priority = 1001
 	started = Time.get_ticks_msec()
@@ -196,6 +210,18 @@ func read_dive() -> void:
 				dive_rate = float(argument.trim_prefix("--dive="))
 		elif argument.begins_with("--shots="):
 			shots = Array(argument.trim_prefix("--shots=").split(",")).map(func(x): return float(x))
+
+
+## The look's light turned with each view's own camera, for this run: the game says one camera's turn a frame for every
+## view (er_look_view, main.gd's: the drone's), so the still view, placed as the camera was a frame ago, was lit as it
+## is now. The drone's own view is lit the same either way (its camera is that one). (A headset's own eyes are lit by the
+## head's turn meanwhile; nothing here reads their picture.) Changing the code compiles every material that has it again.
+func light_each_view() -> void:
+	look = load(LOOK)
+	var code := look.code.replace("er_look_view * ", "transpose(mat3(inv_view)) * ")
+	if code == look.code:
+		push_error("XR LOOPS: %s no longer says its light as er_look_view: the still view is lit a frame late" % LOOK)
+	look.code = code
 
 
 ## Each of the map's drawn nodes on layer 1 if it's of the part kept (see only), else on none
@@ -240,6 +266,8 @@ func follow() -> void:
 
 
 func _process(delta: float) -> void:
+	drawn_dt = last_dt
+	drawn_turned = turned
 	last_dt = delta
 	if Args.user().has("--pop-stats") and main.map.has_method("stats"):
 		stats_before = stats_now
@@ -359,7 +387,7 @@ func _process(delta: float) -> void:
 	var giants := RegEx.create_from_string("\\((\\d+) windows").search(stats)
 	var pieces := RegEx.create_from_string("frames (\\d+) levels (\\d+) pieces").search(stats)
 	var line := "frame %d (%.1f ms, turned %.2f deg, giant windows %s, %s frame pieces): change %.3f, still %s, light %.3f, loops %d, recenters %d, scale %s, clip %.3f..%.0f drone m, fog %.0f drone m" % [
-		Engine.get_frames_drawn(), 1000.0 * last_dt, turned, giants.get_string(1) if giants != null else "-", pieces.get_string(2) if pieces != null else "-", change, ("%.4f" % still) if still >= 0.0 else "-", light, l, r, String.num_scientific(size), main.map.clip_start() / size,
+		Engine.get_frames_drawn(), 1000.0 * drawn_dt, drawn_turned, giants.get_string(1) if giants != null else "-", pieces.get_string(2) if pieces != null else "-", change, ("%.4f" % still) if still >= 0.0 else "-", light, l, r, String.num_scientific(size), main.map.clip_start() / size,
 		main.map.clip_end() / size, main.map.fog_distance() / size]
 	var usual := 0.0
 	if changes.size() >= 4:
