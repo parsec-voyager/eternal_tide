@@ -17,7 +17,11 @@ It's the daily app ([quest.md](quest.md)) but for this:
 - made for Android 14 (level 34), the one target the store takes: Godot's own default, 36, is refused;
 - for the Quest 3 and 3S alone (nobody has flown it on a Quest Pro);
 - a loading picture, the app's icon, from the moment it's opened, which Meta's own shell draws till the game does;
-- kept out of Android's own list of recent apps, and a network security configuration that lets nothing go unencrypted.
+- kept out of Android's own list of recent apps, and a network security configuration that lets nothing go unencrypted;
+- marked as a VR app outright: Godot and the plugin ask for head tracking as something the game could do without, which
+  the store takes for a flat app's;
+- no permission to follow the eyes, which the plugin asks for by itself (for foveation) and a Quest 3 or 3S can't do;
+- the license and others' ([THIRD_PARTY.txt](../THIRD_PARTY.txt)) in it. No page in the game shows them yet.
 
 A release build can't be reached with `run-as`, so `tools/quest_test.sh` and the batteries don't work on it: they stay
 the daily app's. It's looked at through `adb logcat` and `adb shell screenrecord`.
@@ -51,8 +55,8 @@ Meta tests it. Recommended rules can be missed; the others can't.
 
 | Rule | What it asks | Today |
 |---|---|---|
-| Packaging.1 to .6 | The build's manifest, signature, parts, size (under 1 GB), 64-bit | To see in the first build GitHub makes |
-| Security.2 | The fewest permissions | To see in the first build GitHub makes |
+| Packaging.1 to .6 | The build's manifest, signature, parts, size (under 1 GB), 64-bit | Yes, in GitHub's build: 99 MB with one map. The user's own maps add to that |
+| Security.2 | The fewest permissions | Yes: the internet, for Send to Spectators, and OpenXR's own two |
 | Performance.1 | 60 fps or more for 45 minutes | **Not yet.** The longest run is some 20 minutes (71 fps on average, 21 December). A hot headset has held the game to 45. Each map that ships needs its 45 minutes |
 | Performance.3 | Something to see within 4 seconds of opening it | The loading picture is in the build. To time in the headset |
 | Functional.1 | 45 minutes without a crash or a freeze | To fly, with the run above |

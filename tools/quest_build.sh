@@ -35,7 +35,7 @@ fetch_templates android_source.zip
 copy_game "$@"
 # (the license, and those of Godot, the crates and the rest of others' work in it, which have to go with it)
 cp "$root/LICENSE" "$project/LICENSE.txt"
-if [[ -f $root/THIRD_PARTY.txt ]]; then cp "$root/THIRD_PARTY.txt" "$project/"; fi
+cp "$root/THIRD_PARTY.txt" "$project/"
 "$root/tools/fetch_godot_addons.sh"
 mkdir -p "$project/addons"
 cp -R "$root/godot/addons/godotopenxrvendors" "$project/addons/"
@@ -43,8 +43,8 @@ cp -R "$root/godot/addons/godotopenxrvendors" "$project/addons/"
 libraries=addons/godotopenxrvendors/.bin
 rm -r "$project/$libraries"
 
-# The Android project Godot builds in, as its own "Install Android Build Template" lays it out, and in its manifest a
-# network security configuration, which the store asks for (VRC.Quest.Packaging.4): nothing sent unencrypted
+# The Android project Godot builds in, as its own "Install Android Build Template" lays it out. What the store asks for
+# in its manifest is put in below; the network security configuration (VRC.Quest.Packaging.4): nothing sent unencrypted
 android=$project/android/build
 mkdir -p "$android"
 unzip -q "$templates/android_source.zip" -d "$android"
@@ -114,12 +114,23 @@ if os.environ["TRYING"]:
     options["package/name"] = '"Eternal Tide (store check)"'
 change(presets, f"[{quest}.options]", options)
 change(f"{project}/project.godot", "[application]", {"boot_splash/image": '"res://icons/icon_512.png"'})
+# (on by default, and the plugin then asks for the permission to follow the eyes, which a Quest 3 or 3S can't do)
+change(f"{project}/project.godot", "[xr]", {"openxr/foveation_eye_tracked": "false"})
 
 manifest = f"{project}/android/build/src/main/AndroidManifest.xml"
 text = open(manifest).read()
 assert text.count("<application\n") == 1, "the template's manifest isn't the one expected"
-open(manifest, "w").write(text.replace(
-    "<application\n", '<application\n        android:networkSecurityConfig="@xml/network_security_config"\n'))
+# (Godot and the plugin ask for head tracking too, but as something to do without, which is a flat app's to say: where
+# the manifests are put together, one that can't do without it wins)
+open(manifest, "w").write(text.replace("<application\n", """\
+<uses-feature
+        android:name="android.hardware.vr.headtracking"
+        android:required="true"
+        android:version="1" />
+
+    <application
+        android:networkSecurityConfig="@xml/network_security_config"
+"""))
 PY
 
 apk=$out/eternal-tide-quest.apk

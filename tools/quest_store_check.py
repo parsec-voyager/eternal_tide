@@ -149,7 +149,8 @@ def check(apk):
          and number(tracking[0].get("version")) == 1, "a VR app: head tracking asked for",
          "android.hardware.vr.headtracking isn't asked for as required, version 1")
 
-    # What the headset opens: an activity, or a second name of one (Godot's launcher is that)
+    # What the headset opens: an activity, or a second name of one (Godot's launcher is that), by any of the intents it
+    # says it answers (Godot and the plugin each add theirs)
     activities = {activity.get("name"): activity for activity in application.all("activity")}
     opened = []
     for element in [*activities.values(), *application.all("activity-alias")]:
@@ -157,8 +158,13 @@ def check(apk):
             words = {each.get("name") for each in [*intents.all("action"), *intents.all("category")]}
             if "android.intent.action.MAIN" in words:
                 opened.append((activities.get(element.get("targetActivity"), element), words))
-    hold("Packaging.1", len(opened) == 1 and "com.oculus.intent.category.VR" in opened[0][1],
-         "one way to open it, in VR", f"{len(opened)} ways to open it, or not marked com.oculus.intent.category.VR")
+    launched = {"android.intent.category.LAUNCHER", "com.oculus.intent.category.VR"}
+    hold("Packaging.1", any(launched <= words for _, words in opened), "opened from the headset's apps, in VR",
+         "nothing in it is opened with com.oculus.intent.category.VR and android.intent.category.LAUNCHER")
+    flat = [activity.get("name") for activity, words in opened if "com.oculus.intent.category.2D" in words]
+    hold("Packaging.1", len({activity.get("name") for activity, _ in opened}) == 1 and not flat, "opens as one thing",
+         f"more than one thing in it to open, or a flat one: "
+         f"{', '.join(sorted({str(activity.get('name')) for activity, _ in opened}))}")
     hold("Packaging.1", bool(opened) and all(activity.get("excludeFromRecents") == "true" for activity, _ in opened),
          "kept out of Android's own recent apps", "android:excludeFromRecents isn't true for what's opened")
     about = {data.get("name"): data.get("value") for data in application.all("meta-data")}
@@ -215,10 +221,9 @@ def check(apk):
          f"no map in it, or an Earth map, which asks for tiles with the user's own key: {', '.join(maps)}")
     hold("the game", not any(name.startswith("assets/tests/") for name in names), "none of the tests in it",
          "the tests are in it")
-    if {"assets/LICENSE.txt", "assets/THIRD_PARTY.txt"} <= set(names):
-        say("PASS", "the game", "its license and those of others' work in it are in it")
-    else:
-        say("LOOK", "the game", "no LICENSE.txt or THIRD_PARTY.txt in it: others' licenses have to go with it")
+    missing = [name for name in ["LICENSE.txt", "THIRD_PARTY.txt"] if f"assets/{name}" not in names]
+    hold("the game", not missing, "its license and those of others' work in it are in it",
+         f"not in it: {', '.join(missing)}, which have to go with it")
     # (Android's default is to; no rule of Meta's, but what the privacy policy says rests on it)
     hold("the game", application.get("allowBackup") == "false", "what it saves isn't copied to a backup service",
          "android:allowBackup isn't false: what it saves goes to Meta's Cloud Backup")
