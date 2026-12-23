@@ -5,8 +5,8 @@ also take it somewhere else entirely.
 
 **What's been tried.** The game is made and flown on an Apple silicon Mac and a Quest 3. The steps below were followed
 from a fresh copy on Linux on 23 December 2026, on a machine with no graphics card: they work, but nobody has flown the
-game on a real Linux PC yet. Nobody has tried them on Windows. If you do either,
-[say how it went](https://github.com/parsec-voyager/eternal_tide/issues).
+game on a real Linux PC yet. Nobody has tried them on Windows, though GitHub builds the game and starts it there. If you
+do either, [say how it went](https://github.com/parsec-voyager/eternal_tide/issues).
 
 ## Build the game
 
@@ -38,7 +38,8 @@ godot --path godot -- --map=res://maps/plane_penrose_frames.json
 - **With neither,** you have a free camera: W, A, S and D move it, E goes up and Q down, and Esc lets the mouse turn it.
   Add `--drone` at the end of the command to fly the drone from the keys instead: W and S are the throttle, A and D
   yaw, the arrows pitch and roll.
-- **Tab** opens the settings, and **N** goes to the next map.
+- **Tab** opens the settings, and **N** goes to the next map. The rest of the controls are in
+  [docs/playing.txt](docs/playing.txt).
 
 After you change the Rust code, build and copy again with Godot closed. On a Mac, delete the old file in `godot/bin/`
 first: macOS can stop Godot from opening if it's copied over.
