@@ -20,9 +20,9 @@ Tide is meant to be played for a crowd: live visuals for electronic music, with 
 
 It's a work in progress, flown so far on an Apple silicon Mac and a Quest 3. The game itself isn't available to download
 yet: the files under Releases are only its engine, packaged for the Blender add-on. To try it now,
-[build the game](#the-godot-game) and make its worlds in Blender with the
-[Eternal Tide add-on](https://github.com/parsec-voyager/eternal_tide_blender). The Earth also needs a Google Maps API
-key of your own.
+build the game and make its worlds in Blender with the
+[Eternal Tide add-on](https://github.com/parsec-voyager/eternal_tide_blender): [the guide](CONTRIBUTING.md) goes
+through both, and how to send in a change. The Earth also needs a Google Maps API key of your own.
 
 ## What's in this repo
 
@@ -125,10 +125,20 @@ cp THIRD_PARTY.txt godot/
 godot --headless --path godot --export-debug "Quest" build/eternal_return_quest.apk      (it lands in godot/build/)
 ```
 
+For someone else's computer (Windows, Linux or a Mac), a zip to unpack and play, with only the maps named:
+
+```
+tools/desktop_build.sh windows <out folder> plane_penrose_frames      (or linux, or mac)
+```
+
+GitHub builds the extension for Windows and Linux in every pull request and starts the game on each
+([.github/workflows/game.yml](.github/workflows/game.yml)); the script's head says how to use its extensions. The Mac's
+is built on a Mac. How to start and fly it, for whoever gets it: [docs/playing.txt](docs/playing.txt).
+
 ## Tests
 
 ```
-cargo test
+cargo test --release
 python3 -I python/tests/test_vectors.py
 python3 -I python/tests/test_engine.py      (needs the compiled module)
 tools/regress.sh <out folder> mac           (the game's verdict tests, in windows kept out of the way; quest: the headset's)
