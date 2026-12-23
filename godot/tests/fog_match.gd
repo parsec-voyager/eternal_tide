@@ -82,8 +82,13 @@ func pictures() -> Array:
 	main.map.visible = true
 	RenderingServer.global_shader_parameter_set("er_fog_in_materials", false)
 	screen_fog.visible = true
+	# (the panel's Cavity is drawn over everything, in the materials' own fog: not over this one, whose sky hides it)
+	if main.lines != null:
+		main.lines.visible = false
 	var screen := await picture()
 	screen_fog.visible = false
+	if main.lines != null:
+		main.lines.visible = true
 	main.show_fog()
 	var headset := await picture()
 	return [alone, screen, headset]

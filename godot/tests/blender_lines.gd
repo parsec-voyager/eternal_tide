@@ -1,0 +1,172 @@
+extends Node
+## The panel's Cavity and Outlines, Blender's Solid view's lines (main.gd's show_lines(), lines.gdshader), where the map
+## starts (main.gd --map=<map> --test=res://tests/blender_lines.gd, in a window: headless Godot draws nothing). Its
+## fog off, five pictures: neither, the cavity, the outlines, both, neither again. PASS if
+## - neither again is the first picture to the last bit;
+## - each of the others has lines, in LEAST of the picture or more;
+## - on a map without outlines of its own (a scene's stand aside, so its picture without them isn't to be had): each
+##   pixel the outlines change is 1, 2, 3 or 4 quarters of the way to black (Blender's: one for each neighbor of another
+##   piece), and each the cavity changes is lighter or darker within Blender's limits (0.28 to 2 times).
+## With --rendering-method mobile (the headset's, which has neither) all five must be the same picture.
+## Then what they cost: the picture's GPU and CPU time (Godot's own) with neither, each and both, taken in turns over
+## ROUNDS rounds (--rounds=<n>) as fast as the machine draws, the medians printed. --out=<folder> saves the pictures.
+
+const Args := preload("res://args.gd")
+
+## Wait this long for the map's builds before looking (s), and this many frames after each change before a picture
+const SETTLE := 8.0
+const FRAMES := 12
+## The least share of the picture with lines, for them to count as drawn
+const LEAST := 0.002
+## How far a line's strength may be off Blender's, for the picture's 8 bits, and the least light that's judged by
+## (linear: darker, a step of the 8 bits is too much of it)
+const OFF := 0.04
+const JUDGED := 0.08
+## The most of the judged pixels that may be off all the same (a dark color's rounding)
+const ALLOWED := 0.005
+## Rounds of timing (unless told), and each look's share of one: so many frames, or so long (s) where they're slow; the first few of
+## them left out (the time measured is some frames old)
+const ROUNDS := 8
+const TIMED := 40
+const TIMED_MOST := 1.5
+const LEFT_OUT := 5
+
+const LOOKS := {"neither": [false, false], "cavity": [true, false], "outlines": [false, true], "both": [true, true]}
+
+var main
+var out := ""
+var rounds := ROUNDS
+var failed: Array[String] = []
+
+
+func _ready() -> void:
+	main = get_parent()
+	for argument in Args.user():
+		if argument.begins_with("--out="):
+			out = argument.trim_prefix("--out=")
+		elif argument.begins_with("--rounds="):
+			rounds = int(argument.trim_prefix("--rounds="))
+	run.call_deferred()
+
+
+func frames(n: int) -> void:
+	for i in range(n):
+		await RenderingServer.frame_post_draw
+
+
+func look(name: String) -> void:
+	main.ui.change("app", "cavity", LOOKS[name][0])
+	main.ui.change("app", "outlines", LOOKS[name][1])
+
+
+func picture(name: String, file: String) -> Image:
+	look(name)
+	await frames(FRAMES)
+	var image := get_viewport().get_texture().get_image()
+	image.convert(Image.FORMAT_RGB8)
+	if out != "":
+		image.save_png(out.path_join("lines_%s.png" % file))
+	return image
+
+
+func check(what: String, held: bool) -> void:
+	print("%s: %s" % ["ok" if held else "NOT", what])
+	if not held:
+		failed.append(what)
+
+
+## The pixels one picture has other than the plain one, and those of them whose strength (its light over the plain
+## picture's) isn't one `right` allows, of those light enough to judge by
+func changed(plain: Image, lined: Image, right: Callable) -> Array[int]:
+	var before := plain.get_data()
+	var after := lined.get_data()
+	var light: PackedFloat32Array = []
+	for step in range(256):
+		light.append(Color8(step, step, step).srgb_to_linear().r)
+	var count := 0
+	var judged := 0
+	var wrong := 0
+	for i in range(0, before.size(), 3):
+		if before[i] == after[i] and before[i + 1] == after[i + 1] and before[i + 2] == after[i + 2]:
+			continue
+		count += 1
+		# (by its brightest channel; not one that went past the picture's brightest)
+		var at := i
+		for k in range(i + 1, i + 3):
+			if before[k] > before[at]:
+				at = k
+		if light[before[at]] >= JUDGED and after[at] < 255:
+			judged += 1
+			if not right.call(light[after[at]] / light[before[at]]):
+				wrong += 1
+	return [count, judged, wrong]
+
+
+func quarters(strength: float) -> bool:
+	return strength < 0.75 + OFF and absf(strength * 4.0 - roundf(strength * 4.0)) < 4.0 * OFF
+
+
+func limits(strength: float) -> bool:
+	return strength > 0.28 - OFF and strength < 2.0 + OFF
+
+
+func median(list: Array) -> float:
+	list.sort()
+	return list[list.size() / 2] if not list.is_empty() else NAN
+
+
+func cost() -> void:
+	var view := get_viewport().get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(view, true)
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	Engine.max_fps = 0
+	var times := {}
+	for name in LOOKS:
+		times[name] = [[], []]
+	for turn in range(rounds):
+		for name in LOOKS:
+			look(name)
+			var began := Time.get_ticks_usec()
+			var frame := 0
+			while frame < LEFT_OUT + 2 or (frame < TIMED and Time.get_ticks_usec() - began < TIMED_MOST * 1e6):
+				await RenderingServer.frame_post_draw
+				frame += 1
+				if frame > LEFT_OUT:
+					times[name][0].append(RenderingServer.viewport_get_measured_render_time_gpu(view))
+					times[name][1].append(RenderingServer.viewport_get_measured_render_time_cpu(view))
+	print("the picture's time at %s, medians (ms):" % get_viewport().get_texture().get_size())
+	for name in LOOKS:
+		print("  %-9s GPU %.2f  CPU %.2f  (%d frames)" % [name, median(times[name][0]), median(times[name][1]), times[name][0].size()])
+
+
+func run() -> void:
+	main.camera.autopilot = 0.0
+	await get_tree().create_timer(SETTLE).timeout
+	while main.load_hold >= 0.0:
+		await get_tree().process_frame
+	main.show_text(false)
+	main.hud.visible = false
+	main.ui.visible = false
+	main.ui.change("app", "fog", false)
+	main.ui.change("app", "cavity_ridge", 1.0)
+	main.ui.change("app", "cavity_valley", 1.0)
+	var plain := await picture("neither", "neither")
+	var cavity := await picture("cavity", "cavity")
+	var outlines := await picture("outlines", "outlines")
+	var both := await picture("both", "both")
+	var again := await picture("neither", "again")
+	check("neither again is the same picture", again.get_data() == plain.get_data())
+	if RenderingServer.get_current_rendering_method() != "forward_plus":
+		for lined in [cavity, outlines, both]:
+			check("no lines with this renderer", lined.get_data() == plain.get_data())
+	else:
+		var own: bool = main.map.has_method("set_own_outlines")
+		var all := float(plain.get_width() * plain.get_height())
+		for row in [["cavity", cavity, limits], ["outlines", outlines, quarters], ["both", both, func(_strength: float) -> bool: return true]]:
+			var found := changed(plain, row[1], row[2])
+			check("%s: lines in %.2f%% of the picture" % [row[0], 100.0 * found[0] / all], found[0] >= LEAST * all)
+			if not own or row[0] == "cavity":
+				check("%s: %d of the %d judged not as strong as Blender's" % [row[0], found[2], found[1]], found[2] <= ALLOWED * found[1])
+		await cost()
+	print("PASS" if failed.is_empty() else "FAIL: %s" % ", ".join(failed))
+	get_tree().quit(0 if failed.is_empty() else 1)

@@ -100,6 +100,9 @@ go of, so the test needs it off.)
   once when the map is built; at extraordinary vertices exact, left to drift. Aperiodic designs stay Penrose and
   Darb-i Imam.
 - The endless Inferno: round columns over square piers, random rather than steered, a random start.
+- Lines on the screen: Blender's Solid view's cavity (every edge a thin light line), without its outlines, which took
+  the color from the small far frames (17 to 19% darker; the cavity 5 to 12% lighter). Both are settings; neither in
+  the headset. Picked from pictures beside Blender's, 23 December 2026.
 - The Earth's haze: real air (clear-air Rayleigh scattering plus a haze layer).
 
 ## Color

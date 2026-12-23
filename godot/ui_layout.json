@@ -439,6 +439,16 @@
      ]
     },
     {
+     "name": "Lines",
+     "only": "screen",
+     "items": [
+      {"group": "app", "id": "cavity", "scope": "user"},
+      {"group": "app", "id": "cavity_ridge", "scope": "user", "under": "app.cavity"},
+      {"group": "app", "id": "cavity_valley", "scope": "user", "under": "app.cavity"},
+      {"group": "app", "id": "outlines", "scope": "user"}
+     ]
+    },
+    {
      "name": "Performance",
      "items": [
       {"group": "app", "id": "detail", "scope": "user"},
@@ -553,6 +563,10 @@
   {"id": "horizon_dots", "kind": "bool", "name": "Up and Down Dots", "description": "The dots straight up and straight down", "default": true},
   {"id": "horizon_rings", "kind": "bool", "name": "45° Rings", "description": "The rings halfway between the horizon and the dots, 45 degrees above and below it", "default": true},
   {"id": "clip_start", "kind": "float", "name": "Clip Start", "description": "How near the view starts, in drone lengths, on every map; the clip end stays the map's. 0.1 on the screen (its depth buffer tells apart surfaces a millionth of their distance apart), 1 in the headset: the Quest's depth buffer is coarser (at 0.1 it couldn't tell apart surfaces 1% of their distance apart 30 km out, tests/xr_depth.gd), and the HUD stands this far from the eyes: what comes nearer than the HUD is about to be cut away", "default": 0.1, "min": 0.01, "max": 10.0, "precision": 2, "headset_default": 1.0},
+  {"id": "cavity", "kind": "bool", "name": "Cavity", "description": "The solid things' edges drawn as Blender's Solid view draws them with its Cavity on (Screen): ridges lighter, valleys darker, a thin line of the same width near and far. On the screen only: the headset hasn't the time for it", "default": true, "headset_default": false},
+  {"id": "cavity_ridge", "kind": "float", "name": "Ridge", "description": "How much lighter the Cavity makes the ridges, as Blender's: 0 not at all, 1 its usual, 2 the most", "default": 1.0, "min": 0.0, "max": 2.0, "precision": 2},
+  {"id": "cavity_valley", "kind": "float", "name": "Valley", "description": "How much darker the Cavity makes the valleys, as Blender's: 0 not at all, 1 its usual, 2 the most", "default": 1.0, "min": 0.0, "max": 2.0, "precision": 2},
+  {"id": "outlines", "kind": "bool", "name": "Outlines", "description": "A dark line where one piece or object meets or passes before another, as Blender's Solid view draws them with its Outline on: soft along a big piece, near black on one a pixel or two wide, so what's far off is darker. On the screen only", "default": false},
   {"id": "detail", "kind": "float", "name": "Floor Detail", "description": "How much of a map's floor is drawn: at 100% each level of it reaches as far as the map gives it; lower, every level reaches that share as far (what's drawn falls as its square), and the Earth's tiles are that much coarser. The 3D frames go by Piece Size. 70% in the headset", "default": 100.0, "min": 20.0, "max": 100.0, "subtype": "PERCENTAGE", "precision": 0, "headset_default": 70.0},
   {"id": "piece_px", "kind": "int", "name": "Piece Size", "description": "How small a piece of the 3D frames is drawn, in pixels of a headset's eye: each level of them stands out to where its pieces are that size, and the finest level drawn is the one whose pieces are that size straight below the drone. Smaller: more levels and further, more to draw; past the headset's ceiling every level reaches alike less far. One rule for every level, in place of Detail's share of the frames' reach, Most Pieces and Whole Frame Levels", "default": 36, "min": 12, "max": 150},
   {"id": "far_arches", "kind": "bool", "name": "Plainer Far Arches", "description": "The 3D frames' pieces a little way off drawn with simpler solids (an arch with half its triangles, from some 4.5 of its lengths away), never more than 14 pixels of a headset's eye off the full ones from anywhere the drone comes before their level is built again: a little more angular there. At a torus's or a sphere's start some 15 to 25% fewer triangles for the headset to draw; little on a plane under the headset's ceiling, whose levels then end nearer than that. On in the headset, off on the screen", "default": false, "headset_default": true},

@@ -1049,7 +1049,7 @@ func build_page(tab: Dictionary, accent: Color) -> Control:
 	notes.append({"label": where, "back": back, "scopes": scopes, "own": own})
 	scope_note(notes[-1], {})
 	for section in tab.get("sections", []):
-		# A section for the headset only (the Quest controllers'): not on the screen
+		# A section for the headset only (the Quest controllers'): not on the screen; and one for the screen only
 		var only := String(section.get("only", ""))
 		if not headset and only == "quest":
 			continue
@@ -1058,7 +1058,7 @@ func build_page(tab: Dictionary, accent: Color) -> Control:
 		var box := PanelContainer.new()
 		box.add_theme_stylebox_override("panel", glass(Color(1.0, 1.0, 1.0, 0.04), 12.0, Color(accent, 0.35)))
 		page.add_child(box)
-		if only != "":
+		if only != "" and only != "screen":
 			by_input.append([box, only])
 		var rows := VBoxContainer.new()
 		rows.add_theme_constant_override("separation", 6)

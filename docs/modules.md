@@ -122,5 +122,6 @@ of its own, `py_shapes.rs`, `py_convert.rs`.
 - `link.gd`, `spectator.gd`: a pilot's flight sent to those watching (the spectator view).
 - `args.gd`: the run's arguments (on the Quest also `user://launch_args`).
 - Shaders: `fog.gdshaderinc` (the fog, the same formula in every material), `look.gdshaderinc` (the unlit look),
-  `air.gdshaderinc` and `earth_sky.gdshader` (the Earth), `sky.gdshader`, `sphere*.gdshader*` (sphere maps).
+  `air.gdshaderinc` and `earth_sky.gdshader` (the Earth), `sky.gdshader`, `sphere*.gdshader*` (sphere maps),
+  `lines.gdshader` (Blender's outlines and cavity over the screen's picture).
 - `tests/`: about 190 test scripts; [testing.md](testing.md) says which to run when.

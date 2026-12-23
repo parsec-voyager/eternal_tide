@@ -1362,12 +1362,16 @@ Case 16 (`sphere_penrose_frames_deep`): a lift of -2.1925 against the recorded -
 run, in unchanged code too; GitHub's own Linux run passes it). Not looked into: something of that machine's.
 Origin: unknown, found by the engine's tests run in the cloud.
 
-### [ ] Outlines and Solid view's cavity against Blender's
+### [ ] Blender's outlines and cavity in the headset, and on the floor's bars
 
-Outlines against Blender's, and a Solid view's cavity (the user's scenes have it on: ridges lighter, valleys
-darker, worked out on the screen). (Lit as Blender since 10 December: the frames' pieces, the floors and the
-fractal maps' cells by the Rendered look, `look.gdshaderinc`; a scene map's objects by its own file's view, the
-MatCap of its Solid view, the map's "look".)
+On the screen both are built (the panel's View tab, Lines; Cavity on, Outlines off: the user's pick, 23 December 2026).
+Not built, neither asked for:
+
+- In the headset: its renderer has no picture of the normals, and reading the depth in the middle of its picture
+  breaks its pass in two. The way to try is each edge's distance kept in the pieces' own meshes, and the line drawn by
+  the piece's material: no second picture.
+- The floor's bars have no outlines where one level lies over another, as Blender's have: the levels are drawn over
+  one another by the stencil, after the solid things. Theirs would darken the fine levels most.
 
 ### [ ] Should the frames count as ground for auto scale?
 
@@ -1680,4 +1684,4 @@ The user's to say or to try (each written out in its item above):
 
 Older, unchanged:
 - Detail at 70% in the headset; half-resolution sphere maps.
-- The Penrose and Darb-i Imam maps' look in Godot against Blender's.
+- The Penrose and Darb-i Imam maps' look in Godot against Blender's (pictures of both from one place, 23 December).

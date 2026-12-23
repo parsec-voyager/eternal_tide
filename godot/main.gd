@@ -84,6 +84,8 @@ var sky_material: ShaderMaterial
 ## The Earth's sky's quad (earth_sky.gdshader), while an Earth map is flown
 var earth_sky: MeshInstance3D
 var sky_pixel_angle := 0.0
+## Blender's cavity and outlines over the picture (show_lines()), none while both are off
+var lines: MeshInstance3D
 var attribution: Label
 ## A pilot's --record-state=<file>: each frame's flight state as drawn (the map's flight_state(), after the frame's
 ## flight and the map's tick), a line {"t":<seconds flown>,"state":<the state>} (fly.gd's --replay-state plays them
@@ -444,6 +446,8 @@ func app_changed(id: String, value: Variant) -> void:
 			hud.show_fps = value
 		"fog":
 			show_fog()
+		"cavity", "cavity_ridge", "cavity_valley", "outlines":
+			show_lines()
 		"send_state", "spectator", "spectator_view", "spectator_fps", "spectator_fullscreen", "spectator_screen":
 			apply_link()
 		"quest_foveation":
@@ -452,6 +456,46 @@ func app_changed(id: String, value: Variant) -> void:
 		"quest_antialiasing":
 			if xr != null:
 				xr.antialias()
+
+
+## The panel's Cavity and Outlines: Blender's Solid view's lines over the picture (lines.gdshader), on a quad over the
+## whole view drawn after everything in it. Off, there's no quad, and the renderer makes no picture of the normals for it.
+## On the screen's renderer only (the headset's has no such picture), and not over the Earth, whose tiles have no edges to
+## draw (the add-on's Earth has neither in Blender). A scene map's own outlines (its objects' back faces drawn wider,
+## black) stand aside while Blender's are on.
+func show_lines() -> void:
+	var can := xr == null and RenderingServer.get_current_rendering_method() == "forward_plus" and not map_path.ends_with(".earth.json")
+	var cavity := can and bool(ui.app("cavity"))
+	var outlines := can and bool(ui.app("outlines"))
+	if map != null and map.has_method("set_own_outlines"):
+		map.set_own_outlines(not outlines)
+	if not cavity and not outlines:
+		if lines != null:
+			lines.queue_free()
+			lines = null
+		return
+	if lines == null:
+		var material := ShaderMaterial.new()
+		material.shader = load("res://lines.gdshader")
+		material.render_priority = Material.RENDER_PRIORITY_MAX
+		var quad := QuadMesh.new()
+		quad.size = Vector2(2.0, 2.0)
+		lines = MeshInstance3D.new()
+		lines.mesh = quad
+		lines.material_override = material
+		# (never culled: its shader puts it on the view wherever the node is; and the last of its priority, which the
+		# map's own surface has too)
+		lines.custom_aabb = AABB(Vector3.ONE * -1.0e15, Vector3.ONE * 2.0e15)
+		lines.sorting_offset = 1.0e15
+		lines.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		camera.add_child(lines)
+	var settings: ShaderMaterial = lines.material_override
+	settings.set_shader_parameter("cavity", cavity)
+	settings.set_shader_parameter("ridge", float(ui.app("cavity_ridge")))
+	settings.set_shader_parameter("valley", float(ui.app("cavity_valley")))
+	settings.set_shader_parameter("outline", outlines)
+	# (as Blender's, whose lines are a point wide: two pixels on a Retina display)
+	settings.set_shader_parameter("reach", maxf(1.0, roundf(DisplayServer.screen_get_scale(get_window().current_screen))))
 
 
 ## A new map held (hidden over black, not flown: LOAD_HOLD_MOST), or let go
@@ -560,6 +604,7 @@ func load_map(path: String) -> void:
 		for name in globals:
 			RenderingServer.global_shader_parameter_set(name, globals[name])
 	show_fog()
+	show_lines()
 	camera.map = map
 	if link != null:
 		link.loaded = map_path.get_file()
