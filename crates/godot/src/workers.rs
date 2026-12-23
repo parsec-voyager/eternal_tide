@@ -147,6 +147,17 @@ struct Queue {
     stop: bool,
 }
 
+impl Queue {
+    /// Whether a build of level d is under way: running, or finished and not taken in yet. A worker finishes one in the
+    /// middle of a frame as well, after the frame took in the finished ones and before it asks for the level: counted
+    /// as gone, the level had a second build under way, and when both landed in one frame the floor kept the first's
+    /// record and drew the second's mesh by it, all the level's bars beside their place (Finished::Built is taken by its
+    /// level: cell_floor's collect()). On the smooth Penrose monkey 133 of 3,459 builds drawn (23 December 2026).
+    fn under_way(&self, d: i64) -> bool {
+        self.running.contains(&d) || self.done.iter().any(|done| done.d == d)
+    }
+}
+
 pub struct Workers {
     shared: Arc<(Mutex<Queue>, Condvar)>,
     threads: Vec<JoinHandle<()>>,
@@ -281,7 +292,7 @@ impl Workers {
     pub fn ask(&self, job: Job) -> Asked {
         let (lock, ready) = &*self.shared;
         let mut queue = lock.lock().expect("the queue's lock");
-        if queue.running.contains(&job.d) {
+        if queue.under_way(job.d) {
             return Asked::Running;
         }
         match queue.pending.iter_mut().find(|waiting| waiting.d == job.d) {
@@ -296,7 +307,7 @@ impl Workers {
     /// way; None if there's none
     pub fn rate(&self, d: i64, priority: f64) -> Option<Asked> {
         let mut queue = self.shared.0.lock().expect("the queue's lock");
-        if queue.running.contains(&d) {
+        if queue.under_way(d) {
             return Some(Asked::Running);
         }
         let waiting = queue.pending.iter_mut().find(|waiting| waiting.d == d)?;
@@ -328,5 +339,46 @@ impl Drop for Workers {
         for thread in self.threads.drain(..) {
             let _ = thread.join();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn job(d: i64) -> Job {
+        let ask = BuildAsk {
+            d,
+            coarse: false,
+            center: [0.0; 3],
+            reach: 1.0,
+            height: 1.0,
+            foot: [0.0; 3],
+            camera: [0.0; 3],
+            outline_within: 0.0,
+            held: None,
+        };
+        let world = Arc::new(World::new(1.into(), 1.0, 0, 0.into(), 0.into()));
+        Job { d, priority: 0.0, ask, world, text: String::new(), levels: 0, camera: [0.0; 3], below: None }
+    }
+
+    #[test]
+    fn a_level_finished_and_not_taken_in_yet_is_still_under_way() {
+        // (no threads: the queue alone, a build put through it by hand)
+        let workers = Workers { shared: Arc::default(), threads: Vec::new() };
+        assert!(matches!(workers.ask(job(3)), Asked::Submitted));
+        let queue = || workers.shared.0.lock().unwrap();
+        let taken = queue().pending.remove(0);
+        queue().running.insert(3);
+        assert!(matches!(workers.ask(job(3)), Asked::Running));
+        queue().running.remove(&3);
+        let failed = Err("made up".to_owned());
+        let done = Done { d: 3, text: taken.text, result: failed, ran: 0.0, ask: taken.ask, camera: taken.camera };
+        queue().done.push(done);
+        assert!(matches!(workers.ask(job(3)), Asked::Running), "finished, not taken in");
+        assert!(matches!(workers.rate(3, 1.0), Some(Asked::Running)));
+        assert!(matches!(workers.ask(job(4)), Asked::Submitted), "another level");
+        assert_eq!(workers.finished().len(), 1);
+        assert!(matches!(workers.ask(job(3)), Asked::Submitted), "taken in");
     }
 }
