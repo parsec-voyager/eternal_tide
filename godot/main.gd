@@ -47,6 +47,8 @@ const THUMBNAIL_SIZE := Vector2i(640, 360)
 var taking := false
 ## A test's --frames-whole: the frames' pieces outside the view drawn too (frames_look())
 var frames_whole := false
+## A test's other cameras that draw this world too (tests/xr_loops.gd's): what they see is drawn as well (frames_look())
+var frames_also: Array[Camera3D] = []
 ## A test's (tests/frames_view.gd --eyes=): the frames given two eyes this far apart (the camera's near distances) with
 ## lenses off their middles, as a headset gives them, in place of the camera's one. The picture is still the camera's.
 var frames_pair := 0.0
@@ -245,6 +247,11 @@ func frames_look() -> void:
 					eyes.append(eye.global_transform * Transform3D(Basis.IDENTITY, Vector3(0.5 * side * frames_pair * eye.near, 0.0, 0.0)))
 					lenses.append(Projection.create_frustum(-outward if side < 0.0 else -inward, inward if side < 0.0 else outward, -eye.near * tan(deg_to_rad(53.0)), eye.near * tan(deg_to_rad(44.0)), eye.near, eye.far))
 			elif eye != null:
+				eyes.append(eye.global_transform)
+				lenses.append(eye.get_camera_projection())
+		# (none given by the headset, whose eyes weren't where its head is: everything is drawn, theirs too)
+		if not eyes.is_empty():
+			for eye in frames_also:
 				eyes.append(eye.global_transform)
 				lenses.append(eye.get_camera_projection())
 	map.frames_look(eyes, lenses, slack)
