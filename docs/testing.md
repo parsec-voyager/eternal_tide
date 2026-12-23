@@ -315,3 +315,8 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   has, nor by corners of three and four faces past 80 halvings: each loop by a many-faced corner stopped the frame for
   112 ms, and by the others 1 random point in 7 was wrong -> `darb_first_cells.rs`'s `diving_at_a_vertex_of_many_faces`
   and `by_vertices_of_few_faces`.
+- 12-23 nothing asked for the point below, or for a level's points, past 2^1024 cells across a face (1,015 halvings of
+  the smooth Darb torus): 1 place in 3 inside its faces had neither, and by a corner the search crashed for its stack
+  -> `darb_first_cells.rs`'s `inside_faces_past_a_floats_range` and `by_a_vertex_of_many_faces_past_a_floats_range`,
+  `supply.rs`'s `a_node_far_under_the_kept_ones_takes_no_more_stack`. A fault of numbers shows at its own depth by each
+  kind of corner: try 250, 720 and 1,100 halvings, not only the deepest.

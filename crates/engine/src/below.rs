@@ -189,6 +189,11 @@ fn round_even(x: f64) -> f64 {
     x.round_ties_even()
 }
 
+/// The same as a whole number, of any size (0 for one that isn't finite)
+fn round_whole(x: f64) -> IBig {
+    IBig::try_from(round_even(x)).unwrap_or(IBig::ZERO)
+}
+
 impl World {
     pub fn new(n: IBig, rho: f64, face: usize, u: IBig, v: IBig) -> World {
         World {
@@ -674,7 +679,7 @@ pub fn below(
             (4, _) => (-d[1], n - &vb),
             _ => (-d[1], n - &vb),
         };
-        let mut t = t0 + IBig::from(round_even(t_float) as i64);
+        let mut t = t0 + round_whole(t_float);
         if t < IBig::ZERO {
             t = IBig::ZERO;
         }
@@ -738,9 +743,8 @@ pub fn below(
                 if !(deep && at.d[0].is_finite() && at.d[1].is_finite()) {
                     break;
                 }
-                let whole = |d: f64| IBig::try_from(round_even(d)).unwrap_or(IBig::ZERO);
-                let mut i = (at.base.0.clone() + whole(at.d[0])).clamp(IBig::ZERO, n.clone());
-                let mut j = (at.base.1.clone() + whole(at.d[1])).clamp(IBig::ZERO, n.clone());
+                let mut i = (at.base.0.clone() + round_whole(at.d[0])).clamp(IBig::ZERO, n.clone());
+                let mut j = (at.base.1.clone() + round_whole(at.d[1])).clamp(IBig::ZERO, n.clone());
                 if mesh.sides(at.face) == 3 && &(i.clone() + &j) > n {
                     if i > j {
                         i = n - &j;
@@ -769,8 +773,8 @@ pub fn below(
                 (if ru == 0.0 { IBig::ZERO } else { n.clone() }, if rv == 0.0 { IBig::ZERO } else { n.clone() });
             let corner = !(mesh.sides(at.face) == 3 && ru == 1.0 && rv == 1.0);
             let on_corner = corner
-                && at.base.0.clone() + IBig::from(round_even(at.d[0]) as i64) == cu
-                && at.base.1.clone() + IBig::from(round_even(at.d[1]) as i64) == cv
+                && at.base.0.clone() + round_whole(at.d[0]) == cu
+                && at.base.1.clone() + round_whole(at.d[1]) == cv
                 && (at.d[0] - round_even(at.d[0])).abs() < 1e-6
                 && (at.d[1] - round_even(at.d[1])).abs() < 1e-6;
             // (not where the point is the last foot's face's, found from the last foot's base, which isn't a corner's:

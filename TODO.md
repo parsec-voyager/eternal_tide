@@ -1173,14 +1173,6 @@ Tests and comments:
   one: the four scene maps' models and files name the same meshes, as the exporter writes them (18 December).
   Left as it is.
 
-### [ ] The point below by a corner of three faces past 230 halvings
-
-By a corner of three faces a cell is far under a unit, and the foot a great many cells off it. Past 2.5e38 cells
-the eighth power of that is past a float's range (`patch.rs`'s `evaluate()`), the likely cause (worked out, not
-tried): the search ends short. The smooth Darb torus's face 26, random points a tenth of a unit to 1,000 from its corner: none of 500 wrong at 220
-halvings, 114 of 300 at 250, 224 of 300 at 300 (22 December 2026; before that day 85 of 150 at 220). A dive at 3
-heights a second gets there in 53 s, if it's held on the corner all the way.
-
 ### [ ] Cosmetics, if seen
 
 Cosmetics, if seen: beam ends on uneven meshes, pinholes on bent quads' floors, speckled crossings far away,
