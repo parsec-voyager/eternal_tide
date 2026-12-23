@@ -19,6 +19,8 @@
 //! - [`level`]: a level's tiles near the drone as arrays, and the next level's from them.
 //! - [`mandelbrot`]: a Mandelbrot floor's exact numbers: where it is in the complex plane, reference orbits in fixed
 //!   point and the search for a longer-lived one, the skip-ahead tables made from one.
+//! - [`march`]: the solid fractals drawn by marching rays (the Menger sponge, the Mandelbulb): where the map is in one
+//!   exactly, how far a point is from it at any depth, and what a view's shader is given to draw the same.
 //! - [`levels`]: a substitution map's kept levels: each cut from the one above it once, shared by the tick and the builds.
 //! - [`mesh`]: a mesh's lattice near a point, face by face: what a surface map's frames stand on.
 //! - [`mesh_giants`]: a surface map's giant frames levels: the pieces reaching a window round the camera, exactly.
@@ -120,6 +122,7 @@ pub mod layout;
 pub mod level;
 pub mod levels;
 pub mod mandelbrot;
+pub mod march;
 pub mod mesh;
 pub mod mesh_giants;
 pub mod mesh_pieces;
