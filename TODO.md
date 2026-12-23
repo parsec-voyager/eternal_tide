@@ -956,7 +956,8 @@ with both; the 73 s moment 54.9, 57.5, 71.2, 72.0 (a copy of the floor drawn who
   73 s, 0.7 ms for 0.89 million at 36 s; writing 50 kB of indices a frame nothing, 150 kB up to 0.3 ms, 400 kB 0.6 to
   0.8. Cutting each level into some 25 objects shown or not, tried first, left it at 13.1 and 13.6: a draw call costs
   3 to 4 us there. **To do:** this version's dives in the headset, each eye checked and somebody watching for
-  flicker, and its pictures there (`--held-eyes --views=40`); the Mac's run (`frames_view_floor`, `frames_view_slow`,
+  flicker, its pictures there (`--held-eyes --views=40`), and the head turned in a pause (the frames were missing where
+  it turned to, 22 to 23 December; `tests/paused_view.gd`); the Mac's run (`frames_view_floor`, `frames_view_slow`,
   `paused_view`). Not laid in pieces: the map's own surface (62,000 triangles), the patches, a supertile map's floor.
   A substitution map's built levels are, and haven't been flown. The indices are kept in memory too, 7.5 MB at 73 s.
 - The frames' choosing in dives: 0.57 to 0.72 ms a frame in the headset with the test's own check in it and its view
@@ -1071,14 +1072,6 @@ The fifth round, 23 December (Claude, read-only, in the cloud: the files changed
 and pull request 43, the Earth's engine half, at 93030d7). It's the review before engine 0.33.0 too: none of these
 needs to hold that release. How to see each again, and what was looked into and dropped: the project's files,
 `code-review-23-dec/`.
-- The headset: with the flight paused, the 3D frames are missing where the head turns to. `frames_look()`
-  (`godot/main.gd:212`) tells the frames what's in view so the rest isn't drawn, and it's called by a node that stops in
-  a pause (`frame_end()`, 237), while the head goes on (`godot/xr.gd:270`). So past some 12 degrees outside the view at
-  the pause, no frames, till the flight goes on: the panel's Pause (`godot/ui.gd:947`), and Assign's wait for a control
-  (1431, 1490). `frames.rs:1019`'s way out, everything drawn once no look has come, needs the map's tick, which stops
-  too. Seen in a window in the cloud, the camera turned 150 degrees in place of a head (`torus_penrose_frames`): most of
-  the frames gone, and back once told of the view. Not tried in the headset. Pull request 37 leaves the floor's parts
-  out by the same call: it would have holes there too. Origin: c4ce07d (pull request 30).
 - Pull request 43, Blender's Earth in two views: a view that stands still can stay coarse for good while another moves.
   A tile no selection has wanted for 4 selections is thrown away as it comes (`crates/earth/src/tileset.rs`,
   `take_results()`, STALE), all views' selections counted together, and nothing then tells the still view to ask again.
