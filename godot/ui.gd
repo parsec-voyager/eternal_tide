@@ -197,6 +197,7 @@ var tab_left := {}
 ## Pause, Quit and the X, in a row over the list: the panel's left column with it
 var head_buttons: HBoxContainer
 var pause_button: Button
+var shut_button: Button
 var message: Label
 var units := 1.0
 
@@ -615,6 +616,25 @@ func set_open(open: bool, by_controller := false) -> void:
 		closed.emit()
 
 
+## The flight paused as by the panel's Pause, its button on, the panel open or not (the headset's own menu: xr.gd, which
+## puts the panel to sleep after). An Assign under way is given up, as it ends its own pause when nothing's moved and the
+## flight would go on under the menu; a setting just changed is saved now, as the app may be quit from there.
+func pause() -> void:
+	if learning != "":
+		stop_learn("")
+	if dirty:
+		write_profile()
+	pause_button.button_pressed = true
+	get_tree().paused = true
+
+
+## The open panel's X marked, for a controller's press to shut it
+func ready_to_shut() -> void:
+	nav_on = true
+	nav_pointer = 0.0
+	nav_to(shut_button)
+
+
 func place() -> void:
 	units = clampf(get_viewport().get_visible_rect().size.y / UNIT_HEIGHT, 0.6, 3.0)
 	scale = Vector2(units, units)
@@ -993,10 +1013,10 @@ func build() -> void:
 	menu.tooltip_text = "The start menu: the first lesson, the worlds"
 	menu.pressed.connect(func() -> void: menu_wanted.emit("list"))
 	head_buttons.add_child(menu)
-	var shut := pill("✕", Color(0.9, 0.5, 0.5))
-	shut.tooltip_text = "Close the panel"
-	shut.pressed.connect(func() -> void: shut_wanted.emit())
-	head_buttons.add_child(shut)
+	shut_button = pill("✕", Color(0.9, 0.5, 0.5))
+	shut_button.tooltip_text = "Close the panel"
+	shut_button.pressed.connect(func() -> void: shut_wanted.emit())
+	head_buttons.add_child(shut_button)
 	var title := Label.new()
 	title.text = "Eternal Tide"
 	title.add_theme_font_size_override("font_size", 20)
