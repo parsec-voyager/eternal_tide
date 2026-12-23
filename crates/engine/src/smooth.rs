@@ -260,12 +260,18 @@ impl Trees {
     /// With more nodes than are kept, today's become the old ones and the old ones are let go. (They were all let go
     /// at once: on the smooth Darb torus near its top, where a level's tiles reach over many irregular faces, that
     /// was every half second of the user's flight of 10 December 2026 followed again, 135 times in 75 s, the four
-    /// builders and the surface's working the same nodes out over and over, a build a second or more.)
+    /// builders and the surface's working the same nodes out over and over, a build a second or more.) Those let go are
+    /// freed on a thread of their own: 60,000 nodes and their leaves took 33 to 63 ms in the cloud, with the trees
+    /// locked, in whichever thread's walk came upon it, the frame's too (a dive up and down the smooth Darb torus,
+    /// 23 December 2026: one tick in some ten rounds)
     fn turn(&mut self) {
         if self.nodes.len() > NODES_KEPT {
-            self.old_nodes = std::mem::take(&mut self.nodes);
-            self.old_leaves = std::mem::take(&mut self.leaves);
-            self.old_rough = std::mem::take(&mut self.rough);
+            let nodes = std::mem::replace(&mut self.old_nodes, std::mem::take(&mut self.nodes));
+            let leaves = std::mem::replace(&mut self.old_leaves, std::mem::take(&mut self.leaves));
+            let rough = std::mem::replace(&mut self.old_rough, std::mem::take(&mut self.rough));
+            // (no thread to be had: freed here)
+            let _ =
+                std::thread::Builder::new().name("er pieces let go".into()).spawn(move || drop((nodes, leaves, rough)));
         }
     }
 }
