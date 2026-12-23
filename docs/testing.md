@@ -327,3 +327,6 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-22 a map loaded again in place was compared by its numbers, and drawn only on a plane: the Earth's air went off for a
   frame as the old node left -> `reload_map.gd`'s pictures with a hovering drone (`--sticks=0,0,0,0`), on a map of each
   kind.
+- 12-23 slow dives and level flight were tested apart, and every dive's end was a dive's: a wide bar went missing for
+  good where a dive turned into level flight, since the builds made to last a dive -> regress `level_off`, a recorded
+  flight that does, its last view held against the place come to fresh.

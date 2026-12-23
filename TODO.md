@@ -374,6 +374,23 @@ out: `surface_level.gd` failing 1 run in 4 on the triangles monkey (9 of 9 PASS,
 December), `darb_torus_frames`' pops on a loaded Mac (the battery's loop test: 0 in 1,660 frames), the Mac's
 twice-fastest dive's thin frames on the smooth Darb torus (0 of 839 and 5 of 900, a pass).
 
+### [~] Floor bars missing after flying far aside of where a level was built
+
+A level's bars are cut finer where the drone is when it's built, and far aside they are long straight pieces that can
+lie under the map's own surface. Flown there, the level wasn't asked for again, and a wide bar stayed missing, while the
+drone hovered too: 14.6% of the picture where a dive turned into level flight, on the triangles monkey. The builds
+made to last a dive made it common; levels built as they were before had it too.
+- Mended: a level is due again once the drone is under a tenth of the height its part under it is cut for, however far
+  aside that is (`aside_follow`, `Levels::due()`). In the cloud, the recorded flight at 8 speeds of the builders: missing
+  in 8 of 8 before, 0 of 8 after; a dive and a level flight from the head to an eye, 6 flights: over 3% of the picture
+  wrong in 4 before, 0 after, by the rule alone.
+- What it costs, five flights a map (dives, turns, level flight, climbs, 13 to 14 s; builders 4 times slow): 2% more
+  building time on the triangles monkey, 5% on the smooth knot.
+- Left: the Mac's run of `level_off`, and its slow dives. The add-on doesn't ask for this rule (its tunables' fourteenth):
+  its surface maps on the engine should.
+Origin: found by the second bug hunt's flights, 23 December; common since 16cffe5 (#39), there before it.
+Last checked: 2026-12-23, this change in the cloud: `level_off` 0 of 4 replays with a bar missing (4 of 4 without it).
+
 ### [~] Build-free floor: cells maps
 
 A cells map's levels drawn with no builds (11 December, the Godot host: `crates/engine/src/ground.rs`,

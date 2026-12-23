@@ -22,6 +22,7 @@ fn tunables() -> Tunables {
         split_follow: 0.5,
         write_faces: 1000,
         dive_lead: 0.0,
+        aside_follow: 0.0,
     }
 }
 
@@ -248,6 +249,7 @@ fn recorded_tunables(v: &Value) -> Tunables {
         split_follow: float(&v[10]),
         write_faces: int(&v[11]),
         dive_lead: 0.0,
+        aside_follow: 0.0,
     }
 }
 
@@ -369,4 +371,16 @@ fn a_level_built_to_hold_is_asked_again_only_once_the_dive_has_outrun_it_or_left
     assert!(asked(1.0 / 8.0, 1.0, 64.0), "held, the drone 8 times lower and far off its course");
     assert!(!asked(1.0 / 3.0, 1.0, 64.0), "held, the drone 3 times lower and far off its course");
     assert!(!asked(1.0 / 8.0, 0.2, 64.0), "held, the drone 8 times lower and near its course");
+    // Levelling off (aside_follow a tenth): the part under the drone cut for one ten times higher, it's asked again,
+    // made to hold or not, and no nearer than that. With none it's kept however far aside, to its window's end
+    let asked_aside = |aside: f64, times: f64, aside_follow: f64| {
+        let tunables = Tunables { aside_follow, ..tunables() };
+        let decided = decide(&dived(0.6, aside), &tunables, vec![(0, true, built(times))], vec![], &[]);
+        decided.actions.iter().any(|action| matches!(action, Action::Ask { d: 0, .. }))
+    };
+    for times in [1.0, 64.0] {
+        assert!(asked_aside(13.0, times, 0.1), "{times} times held, flown well aside of where it was built");
+        assert!(!asked_aside(11.0, times, 0.1), "{times} times held, flown a little aside of where it was built");
+        assert!(!asked_aside(80.0, times, 0.0), "{times} times held, no aside_follow");
+    }
 }

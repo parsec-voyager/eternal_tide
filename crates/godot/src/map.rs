@@ -394,6 +394,10 @@ pub fn tunables(constants: &Value) -> Result<Tunables, String> {
         write_faces: i64::MAX,
         // (the host's own: the add-on's maps were exported before the dive led a rebuild)
         dive_lead: 1.0,
+        // (the host's own too. A tenth cures the flights it's for: a third did as well for a quarter more building
+        // time, a twentieth left something missing in 1 of 6; on the monkey and the knot a tenth costs 2 to 5% more
+        // building time than none, in dives, turns, level flight and climbs. 23 December 2026)
+        aside_follow: 0.1,
     })
 }
 

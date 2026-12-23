@@ -26,6 +26,7 @@ frames_bend           | mac   | 240 | --map=res://maps/sphere_cube_sierpinski.sp
 frames_far            | mac   | 120 | --map=res://maps/torus_strapwork.json
 frames_glide          | mac   | 200 | --map=res://maps/darb_torus_smooth_frames.json --speed=4
 grown_view            | mac   | 180 | --map=res://maps/torus_strapwork.json
+level_off             | mac   | 300 | @res=1280x720 --window --map=res://maps/monkey_triangles_smooth.json
 nearest_part          | mac   | 300 | --map=res://maps/monkey_triangles_smooth.json --thrusts=100
 piece_size_live       | mac   | 180 | @res=1280x720 --window --map=res://maps/darb_torus_smooth_frames.json
 sub_floor_flight      | mac   | 300 | --map=res://maps/darb_torus_frames.json
