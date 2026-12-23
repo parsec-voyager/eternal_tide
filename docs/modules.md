@@ -69,7 +69,8 @@ Sphere maps:
   icosahedron's. `sphere_sierpinski.rs`: the Sierpinski motifs. `planet.rs`: a planet's image under the motif.
 
 Others: `rooms.rs` (endless rooms, flat or in curved space: which room the drone is in and where in it, the rooms
-round it, the nearest beam), `fractal.rs` (endless digit fractals), `mandelbrot.rs` (the Mandelbrot floor's exact
+round it, the nearest beam; `rooms/beams.rs`: the beams' surface, measured and as triangles; `rooms/sight.rs`: the
+rooms in view from a place), `fractal.rs` (endless digit fractals), `mandelbrot.rs` (the Mandelbrot floor's exact
 numbers), `hash.rs` (the engine's fast hash).
 
 ## crates/earth (Google's 3D tiles)
@@ -98,7 +99,8 @@ Surface maps (`ErSurfaceMap`):
 - `low_pass.rs`: a floor drawn through a lower-resolution pass (auto resolution).
 
 Other map kinds: `sphere.rs` (`ErSphere`; `sphere/globe.rs`, `sphere/passes.rs`), `planet.rs` (a sphere map's planet
-tiles), `fractal.rs` (`ErFractal`), `mandelbrot.rs` (`ErMandelbrot`), `earth.rs` (`ErEarth`), `scene.rs` (`ErScene`:
+tiles), `fractal.rs` (`ErFractal`), `mandelbrot.rs` (`ErMandelbrot`), `rooms.rs` (`ErRooms`: endless rooms;
+`rooms/look.rs`, its drawing, to move onto the tree engine's), `earth.rs` (`ErEarth`), `scene.rs` (`ErScene`:
 a Blender scene of objects).
 
 The rest: `drone.rs` (the drone's Godot side; the flight functions every map class has), `syphon.rs` (Syphon out on

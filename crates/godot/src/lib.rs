@@ -28,6 +28,7 @@ use plain::{SURFACE_OFF, nearer_part};
 mod planet;
 mod rays;
 mod readouts;
+mod rooms;
 mod scene;
 mod sphere;
 mod sub_patches;

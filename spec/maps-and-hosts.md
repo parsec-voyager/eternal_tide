@@ -19,6 +19,7 @@ One JSON file a map. The host picks its reader by the file name's suffix (`godot
 | `.sphere.json` | sphere map | `ErSphere`, `crates/godot/src/sphere.rs:ErSphere::load` | core `tools/sphere_map.py` (by hand, flight from an exported surface map) |
 | `.fractal.json` | endless fractal | `ErFractal`, `crates/godot/src/fractal.rs:ErFractal::load` | add-on `tools/export_map.py:fractal_of` |
 | `.mandelbrot.json` | Mandelbrot floor | `ErMandelbrot`, `crates/godot/src/mandelbrot.rs:ErMandelbrot::load` | core `tools/mandelbrot_map.py` (by hand) |
+| `.rooms.json` | endless rooms | `ErRooms`, `crates/godot/src/rooms.rs:ErRooms::load` | core `tools/rooms_map.py` (by hand, flight from an exported surface map) |
 | `.earth.json` | Earth of 3D tiles | `ErEarth`, `crates/godot/src/earth.rs:ErEarth::load` | add-on `tools/export_earth.py` |
 | `.scene.json` | scene of objects | `ErScene`, `crates/godot/src/scene.rs` (`load`) | add-on `tools/export_scene.py` |
 
@@ -186,6 +187,26 @@ The drone starts at `camera`, sized `DRONE_HEIGHT` (10) of its meters under its 
 
 The drone starts sized by its height (`camera[2] / DRONE_HEIGHT`), not by `rig.drone_scale`. The floor's own settings
 join the flight's as a settings group `mandelbrot` (the panel edits them alike).
+
+### Endless rooms (`<name>.rooms.json`)
+
+`rooms.rs:ErRooms::load`, `crates/engine/src/rooms.rs:Room::new`; written by `tools/rooms_map.py`. One room, mirrored
+across its own walls without end, in curved (hyperbolic) space or in flat space. Only its beams are drawn so far, one
+along every line where two walls meet. Lengths are map units (meters).
+
+| Field | Type | Meaning | Required |
+|---|---|---|---|
+| `bend` | number > 0 or null | the space's bend radius; null: flat space, an ordinary box repeated | no (null) |
+| `walls` | list of [x, y, z, distance] | each wall: its direction from the room's middle (any length) and how far it is. Any two must meet square or not at all, and the room must close (`Room::new`) | yes |
+| `beam` | number > 0 | half a beam's thickness | yes |
+| `reach` | number > 0 | how far rooms are drawn, by their middles; the last tenth fades. At most 100,000 rooms within it | yes |
+| `camera` | [x, y, z] | the start from the first room's middle, a straight way in the room's own axes; not inside a beam | yes |
+| `colors` | {`beam`, `first`} | linear RGBA: the beams, and those of the room the flight started in | yes |
+| `name`, `kind`, `format`, flight block | | | no |
+
+`sky.fog`'s distance is true distance here, and doesn't follow the drone's size: the rooms have one size, so a small
+drone sees as far as a big one. The scene's loop and wrap are off whatever the settings say, since neither goes anywhere
+in these rooms, and the scale's limits hold without a loop (`Live::set_hold_limits`).
 
 ### Earth (`<name>.earth.json`)
 
