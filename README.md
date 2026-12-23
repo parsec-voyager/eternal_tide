@@ -121,6 +121,16 @@ cp target/aarch64-linux-android/release/libeternal_return_godot.so godot/bin/and
 godot --headless --path godot --export-debug "Quest" build/eternal_return_quest.apk      (it lands in godot/build/)
 ```
 
+For someone else's computer (Windows, Linux or a Mac), a zip to unpack and play, with only the maps named:
+
+```
+tools/desktop_build.sh windows <out folder> plane_penrose_frames      (or linux, or mac)
+```
+
+GitHub builds the extension for all three in every pull request and starts the game on each
+([.github/workflows/game.yml](.github/workflows/game.yml)); the script's head says how to use its extensions. How to
+start and fly it, for whoever gets it: [docs/playing.txt](docs/playing.txt).
+
 ## Tests
 
 ```
