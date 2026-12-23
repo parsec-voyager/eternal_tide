@@ -340,9 +340,13 @@ fn a_still_view_beside_a_turning_one() {
     let wanted = tiles.shown("still").unwrap().wanted();
     assert!(wanted > 0 && made > first + 5, "nothing tested: {wanted} wanted, selections {first} and {made}");
     asked.lock().unwrap().hold = false;
-    let started = Instant::now();
+    // Thrown away: still wanted with nothing on its way. That, not a time, says so: a busy Windows machine on GitHub took
+    // over 5 s to hand the tiles over
+    let (started, mut idle) = (Instant::now(), 0);
     while tiles.shown("still").unwrap().wanted() > 0 {
-        assert!(started.elapsed() < Duration::from_secs(5), "{wanted} wanted, never in: {}", tiles.info());
+        idle = if tiles.requests().1 == 0 { idle + 1 } else { 0 };
+        assert!(idle < 10, "{wanted} wanted, never in: {}", tiles.info());
+        assert!(started.elapsed() < Duration::from_secs(60), "{wanted} wanted, still loading: {}", tiles.info());
         frame(&mut tiles);
     }
     assert!(tiles.shown("still").unwrap().complete);

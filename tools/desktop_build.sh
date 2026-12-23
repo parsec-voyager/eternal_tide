@@ -44,12 +44,8 @@ for file in "${files[@]}"; do
   [[ -s $folder/$file ]] || { echo "FAIL: no $file in the build"; exit 1; }
 done
 { cat "$root/docs/playing.txt"; echo; echo "This build: $(date -u +%Y-%m-%d), $(build_commit)"; } > "$folder/READ ME.txt"
+# (with the licenses of Godot, the crates and the rest of others' work in it, which have to go with it)
 cp "$root/LICENSE" "$folder/LICENSE.txt"
-# (the licenses of Godot, the crates and the rest of others' work in it, which have to go with it)
-if [[ -f $root/THIRD_PARTY.txt ]]; then
-  cp "$root/THIRD_PARTY.txt" "$folder/"
-else
-  echo "NOTE: no THIRD_PARTY.txt in this checkout: add it before anyone is given the build"
-fi
+cp "$root/THIRD_PARTY.txt" "$folder/"
 (cd "$out" && zip -qry "eternal-tide-$system.zip" "eternal-tide-$system")
 echo "$folder.zip"

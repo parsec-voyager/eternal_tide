@@ -161,7 +161,10 @@ headset; the Quest app flown every day is built on the Mac.
 
 ## License
 
-MIT, see [LICENSE](LICENSE).
+MIT, see [LICENSE](LICENSE). What the builds carry of others' work (Godot, the Rust crates, the headset's plugin), with
+the licenses it comes under, is in [THIRD_PARTY.txt](THIRD_PARTY.txt), which goes with every build given to anyone.
+`tools/third_party.py` makes it: run it again when a dependency or Godot changes. No GPL code is in the game, and none
+goes in: Meta's and Steam's SDKs can't be shipped with it. So the add-on's code (GPL-3) stays out of the game.
 
 ## How it was written
 
