@@ -269,7 +269,7 @@ func find_ring() -> void:
 	for a in big:
 		ring_reach = maxf(ring_reach, a["at"].distance_to(middle))
 	ring = middle
-	mark({})
+	main.map.mark_places(PackedVector4Array([Vector4(ring.x, ring.y, ring.z, ring_reach)]), 0)
 	began = size()
 	next()
 
@@ -281,12 +281,15 @@ func mark(a: Dictionary) -> void:
 	arch = a
 	passed = false
 	looked = 0.0
-	var places := PackedVector4Array([Vector4(ring.x, ring.y, ring.z, ring_reach)])
+	var places := PackedVector4Array()
+	if main.map.marked_places().is_empty():
+		places.append(Vector4(ring.x, ring.y, ring.z, ring_reach))
 	if not a.is_empty():
 		var at: Vector3 = a["at"]
 		places.append(Vector4(at.x, at.y, at.z, a["radius"]))
 		side = signf(a["through"].dot(at))
-	main.map.mark_places(places)
+	# (the ring's the first of them, held by the map all along: where() has it no farther off than Godot's floats go)
+	main.map.mark_places(places, 1)
 	where()
 
 
