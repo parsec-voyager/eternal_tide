@@ -1699,7 +1699,9 @@ December), so macOS blocks it till it's allowed once in System Settings.
 Once the bugs are fixed (agreed with the user, 22 December), so the first version people try is a solid one. Today
 GitHub has only the engine, as the add-on's wheels; the README's pitch says so, to change with it. It needs:
 - The maps to share, the user's to choose, exported into the app (never the Google key: the Earth asks for one's own).
-- The Quest's APK with those maps alone; to install it, people need developer mode on.
+- The Quest's app with those maps alone: `tools/quest_build.sh` makes it, as Meta's store would take it, and checks it
+  against the store's rules for an upload. Which rules the game itself doesn't meet yet, and what's only the user's to
+  do (the signing key, the account): `docs/quest-store.md`. Outside the store, people need developer mode on.
 
 ## 8. Later ideas
 
