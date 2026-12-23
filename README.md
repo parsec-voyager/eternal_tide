@@ -142,8 +142,13 @@ that's Android's alone shows there before it does in the headset; the Quest's ap
 
 ## License
 
-MIT, see [LICENSE](LICENSE). The game's sounds (`godot/sounds/`) are its own too, synthesized from nothing: the wind by
-`tools/make_wind.py`, the drone's by the add-on's `tools/make_sounds.py`.
+MIT, see [LICENSE](LICENSE). What the builds carry of others' work (Godot, the Rust crates, the headset's plugin), with
+the licenses it comes under, is in [THIRD_PARTY.txt](THIRD_PARTY.txt), which goes with every build given to anyone.
+`tools/third_party.py` makes it: run it again when a dependency or Godot changes. No GPL code is in the game, and none
+goes in: Meta's and Steam's SDKs can't be shipped with it. So the add-on's code (GPL-3) stays out of the game.
+
+The game's sounds (`godot/sounds/`) are the project's own, synthesized from nothing: the wind by `tools/make_wind.py`,
+the drone's by the add-on's `tools/make_sounds.py`.
 
 ## How it was written
 
