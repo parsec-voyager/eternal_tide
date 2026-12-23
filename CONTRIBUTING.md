@@ -68,8 +68,7 @@ blender -b --command extension install-file -r user_default --enable eternal_tid
 
 Then, in Blender:
 
-1. Start a new General file, select everything in it (A) and delete it, Blender's camera too: a flight starts at the
-   scene's camera if there is one, and at the drone if there isn't.
+1. Start a new General file and delete the cube.
 2. Press N for the sidebar, open the Eternal Tide tab and click **Add Drone**. Then open the Item tab and move the drone
    to where you want to start: Location Y -30 m and Z 6 m. It faces along +Y.
 3. Add a torus (Add > Mesh > Torus). Open Add Torus at the bottom left of the view, and set Major Radius to 10 m and
@@ -86,14 +85,14 @@ cd ../eternal_tide
 godot --path godot -- --map=res://maps/my_torus.json
 ```
 
-Dive at it and it never ends. That one `.json` file is the whole map, so you can give it to anyone who has the game.
+Dive at it and it never ends. Leave the game open while you work on the map: export it again and it changes around you as
+you fly. That one `.json` file is the whole map, so you can give it to anyone who has the game.
 
 From here:
 - Try your own shapes, and the button's other floors and tiles. The
   [add-on's README](https://github.com/parsec-voyager/eternal_tide_blender#tile-selected-object) says what each option
   does.
-- If Blender stops answering for more than a minute, its tool for laying out tiles is stuck: quit it and try another
-  Tile Count. The monkey with a Penrose floor does this at 1000, and works at 1200.
+- A shape with open edges, like a bowl or a flat sheet, takes a Penrose floor only with Smooth off.
 - To fly an ordinary scene of objects as it is, export it with `tools/export_scene.py` in place of `export_map.py`. Its
   first lines say how.
 - What's in a map file: [spec/maps-and-hosts.md](spec/maps-and-hosts.md). How bigger maps are built: the add-on's
@@ -129,3 +128,5 @@ the repo you send it to.
 - Don't bring in code from DroneCam, the add-on that Eternal Tide's began as. The flight here was written
   [without it](README.md#how-it-was-written).
 - For a picture, sound, model or map, say where it came from and what its license is.
+- If you add or update a Rust crate, remake [THIRD_PARTY.txt](THIRD_PARTY.txt), the list of others' work in the game:
+  `python3 -I tools/third_party.py --godot=<Godot's program>`.
