@@ -329,3 +329,8 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-23 a test of the drawn surface asked only that it come no nearer than the point below: with no surface at all it
   passed. The map's own surface never came in past 1,015 halvings; seen only by flying the game there (its stats'
   "surfaces swapped") -> `darb_surface_deep.rs`'s first test goes to 1,100 halvings and asks for both sides.
+- 12-23 the cuts were held to the add-on's tile for tile, and never to what's in the window: by a corner of three faces
+  they kept 22,000 tiles for 35, and past 38 halvings by one of fourteen none at all, the floor gone -> the engine's
+  `near_cuts.rs`: every tile a cut leaves out is out of its window by its own points on the surface, at random places
+  and by corners of 3 to 14 faces, and none of its levels is empty. Where two shapes cross (a monkey's eye in its head)
+  the levels keep both: a cut that goes over the faces from side to side never gets from one to the other.

@@ -328,6 +328,31 @@ impl Kept {
         Ok((found.rows, places))
     }
 
+    /// Keep only the tiles within `radius` level units of the point below over the faces ([`keep::keep_disc`]): the
+    /// level says no more of where it is or how far it covers than it did
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn keep_disc(
+        &mut self,
+        rule: &Rule,
+        chart: &Chart,
+        faces: &Faces,
+        world: &keep::World,
+        seen: &BTreeMap<i64, Center>,
+        about: (i64, &dyn Fn(i64) -> bool),
+        radius: f64,
+    ) -> Result<(), Stop> {
+        let level = keep::Level {
+            d: self.d,
+            scale: self.scale,
+            tiles: &self.tiles,
+            rel: &self.rel,
+            roots: std::mem::take(&mut self.roots),
+        };
+        let found = keep::keep_disc(rule, chart, &faces.frames, world, &level, seen, about, radius);
+        self.roots = level.roots;
+        self.take(&found?).map_err(|error| Stop::Bad(error.0))
+    }
+
     /// Each tile placed at its middle, and how far what lies within `out` level units of it on its face reaches on the
     /// chart ([`keep::tile_reaches`]: where floats hold the world)
     pub fn tile_reaches(

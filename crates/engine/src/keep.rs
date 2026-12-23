@@ -11,9 +11,10 @@
 //! On a smooth chart ([`Chart::Smooth`]) the same, its points worked out by its trees: a call may stop at
 //! [`Stop::Need`], and is made again once what it names is given.
 
+use crate::below::Below;
 use crate::chart::{Bilinear, Chart, V3};
 use crate::level::Tiles;
-use crate::numbers::{Element, ExactPoint, Q5, float_sqrt, int_float, ldexp};
+use crate::numbers::{Element, ExactPoint, Q5, float_sqrt, int_float, ldexp, quotient};
 use crate::rule::Rule;
 use crate::smooth::Stop;
 use dashu::integer::IBig;
@@ -443,7 +444,7 @@ pub fn keep_near(
     window: f64,
     center: V3,
 ) -> Result<Kept, Stop> {
-    keep_near_placing(rule, chart, frames, world, level, centers, window, center, None).map(|(kept, _)| kept)
+    kept_near(rule, chart, frames, world, level, centers, window, center, None, false).map(|(kept, _)| kept)
 }
 
 /// A tile's middle from its face's root (level units)
@@ -698,11 +699,106 @@ pub fn tile_reaches(
         .collect())
 }
 
+/// The rows of a level's tiles that are their faces' own. Of tiles cut to their faces only those whose descendants can
+/// reach the face are (a rule's straddle past a tile by its pad at most); of others all.
+fn own_rows(ctx: &Ctx, level: &Level) -> Result<Vec<usize>, Stop> {
+    let (rule, frames, tiles) = (ctx.rule, ctx.frames, level.tiles);
+    if !frames.clip || tiles.is_empty() {
+        return Ok((0..tiles.len()).collect());
+    }
+    let grow = rule.power(level.d);
+    if grow.shift != 0 {
+        return Err(Stop::Bad(format!("level {} has no whole power of the loop factor", level.d)));
+    }
+    let mut offsets: BTreeMap<i64, [f64; 4]> = BTreeMap::new();
+    let mut mine = Vec::with_capacity(tiles.len());
+    for t in 0..tiles.len() {
+        let f = tiles.face[t];
+        if let std::collections::btree_map::Entry::Vacant(e) = offsets.entry(f) {
+            e.insert(ctx.side_offsets(level, f, &grow.c)?);
+        }
+        let (normals, offset) = (&frames.side_normals[f as usize], offsets[&f]);
+        let p = middle_of(rule, tiles, level.rel, t);
+        let mut outside = f64::NEG_INFINITY;
+        for s in 0..4 {
+            let past = normals[s][0] * p[0] + normals[s][1] * p[1] - offset[s];
+            // (the most it's past a side; a side that isn't a number spoils it, as numpy's max does)
+            outside = if past.is_nan() || outside.is_nan() { f64::NAN } else { outside.max(past) };
+        }
+        if outside <= rule.radii[tiles.kind[t] as usize] + rule.pad {
+            mine.push(t);
+        }
+    }
+    Ok(mine)
+}
+
+/// How many times further [`keep_disc`] keeps a level's tiles on the faces round the one the drone is over: a tile
+/// there may be that much smaller on the map for its units
+pub(crate) const DISC_ACROSS: f64 = 4.0;
+
+/// The rows of a level's tiles within `radius` level units of the point below on the face it's on (`about`'s first),
+/// and within [`DISC_ACROSS`] times that on the faces round it, as `seen` has it from each
+/// ([`crate::centers::unfolded`]). Of a face it isn't seen from none, or all where `about`'s second says so.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn keep_disc(
+    rule: &Rule,
+    chart: &Chart,
+    frames: &Frames,
+    world: &World,
+    level: &Level,
+    seen: &BTreeMap<i64, Center>,
+    about: (i64, &dyn Fn(i64) -> bool),
+    radius: f64,
+) -> Result<Vec<usize>, Stop> {
+    /// The point below from a face's root (level units), or whether the face's tiles all stay
+    #[derive(Clone, Copy)]
+    enum From {
+        Seen([f64; 2]),
+        Unseen(bool),
+    }
+    let ctx = Ctx::new(rule, chart, frames, world, level.d);
+    let (tiles, grow, (over, whole)) = (level.tiles, rule.q_grow(level.d), about);
+    let mut below: BTreeMap<i64, From> = BTreeMap::new();
+    let mut rows = own_rows(&ctx, level)?;
+    rows.retain(|&t| {
+        let f = tiles.face[t];
+        let from = *below.entry(f).or_insert_with(|| match (seen.get(&f), level.roots.get(&f)) {
+            (Some(seen), Some(root)) => From::Seen(place_from_root(rule, seen, &root.tau, &grow)),
+            _ => From::Unseen(whole(f)),
+        });
+        match from {
+            From::Seen(at) => {
+                let c = middle_of(rule, tiles, level.rel, t);
+                let within = rule.radii[tiles.kind[t] as usize] + if f == over { radius } else { DISC_ACROSS * radius };
+                (c[0] - at[0]).hypot(c[1] - at[1]) <= within
+            }
+            From::Unseen(stays) => stays,
+        }
+    });
+    Ok(rows)
+}
+
+/// The least a step in the frame of the face the drone is over moves its point there (mesh units)
+pub(crate) fn least_stretch(chart: &Chart, frames: &Frames, below: &Below, n: &IBig) -> Result<f64, Stop> {
+    let at = |base: &IBig, d: f64| quotient(base, n) + d * quotient(&IBig::ONE, n);
+    let (f, u, v) = (below.face, at(&below.base.0, below.d[0]), at(&below.base.1, below.d[1]));
+    let found = chart.derivatives(&[f as i64], &[u], &[v])?;
+    let (ex, ey) = (frames.ev_x[f], frames.ev_y[f]);
+    let x: V3 = std::array::from_fn(|k| found[0][k]);
+    let y: V3 = std::array::from_fn(|k| (found[1][k] - ex * found[0][k]) / ey);
+    // (the least and the most, multiplied, are the area the frame's unit square has there)
+    let area = norm3([x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]]);
+    Ok(area / greatest([x, y]))
+}
+
 /// [`keep_near`], with its tiles' map places (where floats hold the world: the shallow way, each tile's middle placed
 /// on the chart) given or handed back: `given`, each tile's place as the level's rows are (a level placed before, its
 /// places moved into this world), used in place of placing it where it's a number (an infinite one is a tile known to
 /// be too far to keep), the rest placed; handed back, each tile's place, NaN for those not placed (cut to their faces
-/// before, or deep: none)
+/// before, or deep: none). On a chart with the vertex fix (the game's) a tile the drone is over stays, whatever its
+/// place: by a corner of many faces the surface stretches a tile more than its face's most, a figure told off the
+/// corner, and past 38 halvings by one of 14 a level lost every tile it had. ([`keep_near`] is the add-on's, held to
+/// its own Python's tile for tile.)
 #[allow(clippy::too_many_arguments)]
 pub fn keep_near_placing(
     rule: &Rule,
@@ -714,6 +810,24 @@ pub fn keep_near_placing(
     window: f64,
     center: V3,
     given: Option<&[V3]>,
+) -> Result<(Kept, Option<Vec<V3>>), Stop> {
+    let stays = matches!(chart, Chart::Smooth(smooth) if smooth.vertex_fix);
+    kept_near(rule, chart, frames, world, level, centers, window, center, given, stays)
+}
+
+/// [`keep_near_placing`], `stays`: whether a tile the drone is over does whatever its place
+#[allow(clippy::too_many_arguments)]
+fn kept_near(
+    rule: &Rule,
+    chart: &Chart,
+    frames: &Frames,
+    world: &World,
+    level: &mut Level,
+    centers: &BTreeMap<i64, Center>,
+    window: f64,
+    center: V3,
+    given: Option<&[V3]>,
+    stays: bool,
 ) -> Result<(Kept, Option<Vec<V3>>), Stop> {
     let tiles = level.tiles;
     tiles.validate(rule).map_err(|error| Stop::Bad(error.0))?;
@@ -729,35 +843,7 @@ pub fn keep_near_placing(
     let mut placed = Vec::new();
     let cent = |t: usize| middle_of(rule, tiles, level.rel, t);
     let radius = |t: usize| rule.radii[tiles.kind[t] as usize];
-    let mut rows: Vec<usize> = (0..tiles.len()).collect();
-    if frames.clip && !rows.is_empty() {
-        // Tiles cut to their faces: only those whose descendants can reach the face (a rule's straddle past a tile
-        // by its pad at most) are its
-        let grow = rule.power(level.d);
-        if grow.shift != 0 {
-            return Err(Stop::Bad(format!("level {} has no whole power of the loop factor", level.d)));
-        }
-        let mut offsets: BTreeMap<i64, [f64; 4]> = BTreeMap::new();
-        let mut mine = Vec::with_capacity(rows.len());
-        for &t in &rows {
-            let f = tiles.face[t];
-            if let std::collections::btree_map::Entry::Vacant(e) = offsets.entry(f) {
-                e.insert(ctx.side_offsets(level, f, &grow.c)?);
-            }
-            let (normals, offset) = (&frames.side_normals[f as usize], offsets[&f]);
-            let p = cent(t);
-            let mut outside = f64::NEG_INFINITY;
-            for s in 0..4 {
-                let past = normals[s][0] * p[0] + normals[s][1] * p[1] - offset[s];
-                // (the most it's past a side; a side that isn't a number spoils it, as numpy's max does)
-                outside = if past.is_nan() || outside.is_nan() { f64::NAN } else { outside.max(past) };
-            }
-            if outside <= radius(t) + rule.pad {
-                mine.push(t);
-            }
-        }
-        rows = mine;
-    }
+    let rows = own_rows(&ctx, level)?;
     if rows.is_empty() {
         // (no tile of the level is its face's, by the tiles alone, wherever the drone is: none placed, as the cut below
         // has a tile its face's sides drop. None here was a rung cut's "placed deep" error, the plain cut's empty
@@ -774,6 +860,7 @@ pub fn keep_near_placing(
     };
     let mut keep = vec![false; tiles.len()];
     let mut away = vec![f64::INFINITY; tiles.len()];
+    let mut over = vec![false; tiles.len()];
     let mut covered;
     let off = |place: V3| norm3([place[0] - center[0], place[1] - center[1], place[2] - center[2]]);
     let mut handed = None;
@@ -833,6 +920,7 @@ pub fn keep_near_placing(
                 let c = cent(t);
                 let gap = ((c[0] - here[0]).powi(2) + (c[1] - here[1]).powi(2)).sqrt() - radius(t);
                 away[t] = gap * per;
+                over[t] = gap <= MIN_KEEP;
                 if gap <= margin + extra {
                     keep[t] = true;
                     any = true;
@@ -863,7 +951,7 @@ pub fn keep_near_placing(
                 let size = level.scale * frames.sigma_hi[f as usize];
                 least = least.min(size);
                 let out = off(places[i]) - radius(t) * size;
-                if out.is_finite() && out > window.max(MIN_KEEP * size) {
+                if out.is_finite() && out > window.max(MIN_KEEP * size) && !(stays && over[t]) {
                     keep[t] = false;
                     any = true;
                 }

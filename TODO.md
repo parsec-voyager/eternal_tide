@@ -4,7 +4,7 @@ One list for the add-on (`eternal_tide_blender`) and the engine and Godot host (
 the top is worked on first. Nothing is parked, only lower down. The order follows what would be noticed most when
 flying, and changes as interests do. Kept current as items move.
 
-Last updated: 2026-12-22.
+Last updated: 2026-12-23.
 
 Every bug says where it came from, in its item's `Origin:` line: a regression from a commit (bisected), found by a
 test or flight (there before anything saw it), or unknown, to bisect before it's worked (the user's rule, 20 December).
@@ -1238,21 +1238,34 @@ Tests and comments:
   one: the four scene maps' models and files name the same meshes, as the exporter writes them (18 December).
   Left as it is.
 
-### [ ] The game freezes by a corner of three faces
+### [~] The game freezes by a corner of three faces
 
 A smooth map's cells shrink toward a corner of three faces, by the square root of how near it is: d units off, n
-halvings down, they're about (d / 2^n)^(1/2) of an ordinary one. The floor's levels are cut out to the same reach
-there, so by the smooth Darb torus's 108 such corners a level holds thousands of times the pieces. Dives at 1.5
-heights a second from 15 halvings down (without a screen, in the cloud, 23 December 2026), each rung cut on the
-frame's thread:
-- right at the corner: 8 ms a rung at 23 halvings, 390 at 33 (23 million corners to upload, a build of 13 s, 3 GB), then
-  no frame for 25 s and more;
-- 0.03 of a face's side off it: 130 ms at 34 halvings, 235 at 44; 0.1 off: 20 and 30; 0.3 off: 4, as anywhere.
-- a corner of four faces: 25 ms at 41. Of 6, 7 and 14 faces: 1 to 3.
-To do: a level's fineness, and how far it's cut, by the cells' size where they are (the frames' levels are sized by the
-cells under the drone already). The point below is right there down to 2,000 halvings, but no flight gets that deep by
-such a corner before this.
-Origin: the floor's levels' own, found trying the point below's mend in the game.
+halvings down, they're about (d / 2^n)^(1/2) of an ordinary one. The floor's levels are sized as if they didn't, so by
+the smooth Darb torus's 108 such corners a level holds thousands of times the pieces. Dives at 1.5 heights a second,
+30 s, without a screen, in the cloud, timed by the wall clock (the game's own skips over a frame longer than 0.15 s):
+right at such a corner 11 frames a second, then none past 33 halvings (4 GB); 0.03 of a face's side off it 15 a second,
+the longest frame 1.5 s; 0.1 off 60, 0.14 s; and at an ordinary place 69.
+- 23 December: a level's cut goes by the surface's stretch where the drone is, not by the least and the most of a whole
+  face (`levels.rs`'s `Near`): the same tiles in the window, without the thousands out of it. The same dives: at the
+  corner 37 frames a second to 74 halvings and on, with stops of 0.2 to 0.5 s and one of 1.8; 0.03 off 66 (0.34 s); 0.1
+  off 72 (0.08 s); the ordinary place 72.
+- To do: a level's fineness by the cells' size where the drone is (the frames' levels are sized by the cells under it
+  already), by corners of three to five faces. Tried: right at the corner 50 to 72 frames a second to 130 halvings, no
+  frame over 0.14 s, 2 GB for 4, and the 3D frames come up, which they don't now. It changes the look by such corners a
+  little (a floor as fine as it is elsewhere, not finer): the user's to choose, with pictures.
+- Who meets it: 1 random landing in 60,000 comes within a tenth of a face's side of such a corner; a pilot who aims at
+  one and holds it through the first 7 to 13 halvings gets there.
+Origin: the floor's levels' own, found trying the point below's mend in the game (PR 51).
+
+### [ ] A flight that starts past 1,000 halvings stands still at first
+
+The smooth Darb torus opened at places 1,060 halvings down and dived at 3 heights a second (without a screen, in the
+cloud, 23 December 2026): 3 of 5 flights stood still for 3 to 18 s on the way. The first surface build took 13 to 14 s
+to come in, and later one place stood 7 s at 1,115 halvings, another 3 s at 1,109. A dive's next builds start from its
+last one's cells (`World::face_about_from()`); the first has none and walks from the top, and so would a climb's deep
+down (not flown). A dive that comes down from the top has no such wait, so it takes a deep place saved and opened again.
+Origin: the surface's cells' own; found flying after PR 33.
 
 ### [ ] Cosmetics, if seen
 
