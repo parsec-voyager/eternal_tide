@@ -1640,10 +1640,10 @@ The user will come back to it (22 December); it'll look best once section 1's ju
 ### [~] The game as a download, for Windows, the Mac, Linux and the Quest
 
 Begun 23 December: `tools/desktop_build.sh` makes a zip for Windows, Linux or the Mac with the maps named (private test
-builds, not a release; how to start and fly it is in `docs/playing.txt`), and GitHub builds and starts the game on all
-three (`.github/workflows/game.yml`). Not seen on a PC's graphics card yet: a real Windows PC is next. The Mac's is
-signed but not notarized (which takes a paid Apple account: decided against, 23 December), so macOS blocks it till it's
-allowed once in System Settings.
+builds, not a release; how to start and fly it is in `docs/playing.txt`), and GitHub builds and starts it on Windows and
+Linux (`.github/workflows/game.yml`; the Mac's is built on the Mac). Not seen on a PC's graphics card yet: a real
+Windows PC is next. The Mac's is signed but not notarized (which takes a paid Apple account: decided against, 23
+December), so macOS blocks it till it's allowed once in System Settings.
 
 Once the bugs are fixed (agreed with the user, 22 December), so the first version people try is a solid one. Today
 GitHub has only the engine, as the add-on's wheels; the README's pitch says so, to change with it. It needs:

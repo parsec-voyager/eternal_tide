@@ -1,6 +1,9 @@
-# The Godot game for Windows, Linux and the Mac: its extension built on each, the game exported from them with
-# tools/desktop_build.sh, and the exported game started on each, so a break on one shows here and not first at whoever
+# The Godot game for Windows and Linux PCs: its extension built on each, the game exported from them with
+# tools/desktop_build.sh, and the exported game started on each, so a break on a PC shows here and not first at whoever
 # is sent a build.
+#
+# The Mac's isn't built here: it's built and flown on the owner's Mac every day, and GitHub's macOS runners are too few
+# (wheels.yml's head; on 23 December 2026 a job here waited 15 minutes for one and got none).
 #
 # A build made here has one map, flat Penrose, which this repo has among its test maps (vectors/maps/). The others
 # aren't in git, and what a run of a public repo keeps, anyone signed in to GitHub can download. They're put in off
@@ -151,65 +154,6 @@ jobs:
         run: |
           7z x -bso0 "eternal-tide-${{ matrix.system }}.zip"   # (Windows has no unzip)
           "./eternal-tide-${{ matrix.system }}/${{ matrix.program }}" --headless --log-file "$PWD/log.txt" -- --autopilot=8 || code=$?
-          cat log.txt
-          [ "${code:-0}" = 0 ]
-          if grep -E "^(SCRIPT )?ERROR|panicked" log.txt; then exit 1; fi
-          grep -E "^t [0-9.]+ s: " log.txt
-
-  mac:
-    # The same for the Mac, all on one runner, and only in a pull request or when asked for: main is built and flown on
-    # the owner's Mac every day, and GitHub's few macOS runners leave a job waiting till it's cancelled often enough
-    # (wheels.yml's head) that nothing else here waits on this one.
-    name: mac
-    if: github.event_name != 'push'
-    runs-on: macos-latest
-    timeout-minutes: 60
-    env:
-      GODOT_VERSION: "4.7.2"
-      GODOT_SHA512: 38aa16e5bba2083941fc5b3e54be0089bd4cc35e32415f5b9fd9a8a6a7b9818255d44532ea8ef94b5aef56c4b407c2d634fa4f657e4ebe681ebbf59b7bac69ca
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-apple-darwin,x86_64-apple-darwin
-
-      # Both kinds of Mac in one library, as Godot's own program is
-      - name: Build the Godot extension
-        run: |
-          for target in aarch64-apple-darwin x86_64-apple-darwin; do
-            cargo build --release -p eternal_return_godot --target $target
-          done
-          mkdir -p godot/bin
-          lipo -create -output godot/bin/libeternal_return_godot.dylib target/*-apple-darwin/release/libeternal_return_godot.dylib
-          lipo -info godot/bin/libeternal_return_godot.dylib
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: extension-mac
-          path: godot/bin/libeternal_return_godot.dylib
-          if-no-files-found: error
-          retention-days: 7
-
-      - name: Export
-        run: |
-          curl -sSfL --retry 3 -o godot.zip "https://github.com/godotengine/godot/releases/download/$GODOT_VERSION-stable/Godot_v$GODOT_VERSION-stable_macos.universal.zip"
-          echo "$GODOT_SHA512  godot.zip" | shasum -a 512 -c
-          mkdir "$RUNNER_TEMP/godot"
-          unzip -q godot.zip -d "$RUNNER_TEMP/godot"
-          GODOT="$RUNNER_TEMP/godot/Godot.app/Contents/MacOS/Godot" tools/desktop_build.sh mac "$RUNNER_TEMP/game" vectors/maps/plane_penrose_frames.json
-
-      # (its signature as macOS checks it: with one that doesn't hold, a downloaded app is called damaged, and there's
-      # no allowing it)
-      - name: Fly it
-        timeout-minutes: 5
-        run: |
-          mkdir "$RUNNER_TEMP/copy"
-          cd "$RUNNER_TEMP/copy"
-          unzip -q "$RUNNER_TEMP/game/eternal-tide-mac.zip"
-          app="$PWD/eternal-tide-mac/Eternal Tide Drone Sim.app"
-          codesign --verify --deep --strict --verbose=2 "$app"
-          "$app/Contents/MacOS/Eternal Tide Drone Sim" --headless --log-file "$PWD/log.txt" -- --autopilot=8 > /dev/null 2>&1 || code=$?
           cat log.txt
           [ "${code:-0}" = 0 ]
           if grep -E "^(SCRIPT )?ERROR|panicked" log.txt; then exit 1; fi

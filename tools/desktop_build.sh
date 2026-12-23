@@ -8,9 +8,10 @@
 # Never an Earth map in a build for others: its tiles are asked for with the user's own Google key.
 #
 # The extension is the one in godot/bin/ (windows: eternal_return_godot.dll, linux: libeternal_return_godot.so, mac:
-# libeternal_return_godot.dylib). GitHub builds them in every pull request: `gh run download <run> -n
-# extension-windows-x64 -D godot/bin` (and -n extension-linux-x64, extension-mac). Any system's Godot makes any of the
-# builds, with its own extension in godot/bin/ too: without it the scripts that name its classes don't parse.
+# libeternal_return_godot.dylib). GitHub builds the first two in every pull request and on main: `gh run download <run>
+# -n extension-windows-x64 -D godot/bin` (and -n extension-linux-x64); the Mac's is built on a Mac. Any system's Godot
+# makes any of the builds, with its own extension in godot/bin/ too: without it the scripts that name its classes don't
+# parse.
 # The project is copied first, only what git tracks with the extension and the maps named: nothing else of this
 # checkout's (other maps, the headset's add-on, a test's leftovers) can end up in a build.
 #
@@ -101,5 +102,11 @@ commit=$(git -C "$root" rev-parse --short HEAD)
 git -C "$root" diff --quiet HEAD -- godot crates || commit="$commit and changes"
 { cat "$root/docs/playing.txt"; echo; echo "This build: $(date -u +%Y-%m-%d), $commit"; } > "$folder/READ ME.txt"
 cp "$root/LICENSE" "$folder/LICENSE.txt"
+# (the licenses of Godot, the crates and the rest of others' work in it, which have to go with it)
+if [[ -f $root/THIRD_PARTY.txt ]]; then
+  cp "$root/THIRD_PARTY.txt" "$folder/"
+else
+  echo "NOTE: no THIRD_PARTY.txt in this checkout: add it before anyone is given the build"
+fi
 (cd "$out" && zip -qry "eternal-tide-$system.zip" "eternal-tide-$system")
 echo "$folder.zip"
