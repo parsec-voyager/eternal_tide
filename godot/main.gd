@@ -1010,10 +1010,15 @@ func _process(delta: float) -> void:
 	show_readout()
 
 
-## The text lines: the map's name, the controller and what the map says of itself
+## The text lines on the screen. (In the headset they aren't seen: xr.gd draws them, and asks for them as often as it
+## does)
 func show_readout() -> void:
-	if not text_shown:
-		return
+	if text_shown and xr == null:
+		readout.text = engine_stats()
+
+
+## The Engine Stats: the map's name, the controller and its axes as Godot reads them, and the map's own figures
+func engine_stats() -> String:
 	var pads := Pads.connected()
 	var line := "no controller"
 	if not pads.is_empty():
@@ -1023,7 +1028,7 @@ func show_readout() -> void:
 		line = "%s   %s" % [Input.get_joy_name(pads[0]), "  ".join(axes)]
 		for stick in ["throttle", "yaw", "pitch", "roll"]:
 			line += "\n%s on axis %d" % [stick, map.stick_axis(stick)] if stick == "throttle" else ", %s on %d" % [stick, map.stick_axis(stick)]
-	readout.text = "%s   (N: next map, F1: hide these lines)\n%s\n%s" % [ui.name_of(map_path), line, map.stats()]
+	return "%s   (N: next map, F1: hide these lines)\n%s\n%s" % [ui.name_of(map_path), line, map.stats()]
 
 
 ## What goes on for a map just loaded while the flight's paused (held_frame()), after the map's tick as main's own frame is

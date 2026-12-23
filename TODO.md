@@ -1134,12 +1134,8 @@ Each frame's work that needn't be, the headset first (to measure before and afte
   uniform only when it changed: the sphere's and the Mandelbrot's.)
 - The giants' levels walked three times a tick, 2,000 and more deep down (`frames/giants.rs`).
 
-- The headset's HUD puts its shapes and texts together and hashes them every frame to find them unchanged (`xr.gd`,
-  `redraw_screen()`); Engine Stats' text is put together every frame it's shown though drawn ten times a second
-  (`main.gd`, the readout); a sphere map at every auto resolution step draws one frame at full resolution
-  (`sphere/passes.rs`'s `run()`). Each mended on a branch, 22 December, waiting for a look in the headset.
-- The headset's figures for what's done of these (22 December: the sphere, planet, Earth, fractal, scene and
-  Mandelbrot maps, the controllers' list; timed in a cloud container alone, the pictures the same): the frame's CPU
+- The headset's figures for what's done of these (22 December: the HUD, the sphere, planet, Earth, fractal, scene
+  and Mandelbrot maps, the controllers' list; timed in a cloud container alone, the pictures the same): the frame's CPU
   before and after on `sphere_ico_sierpinski_planet` and `sierpinski`.
 - The Earth, left: each arriving tile's pixels copied once on the frame's thread, into Godot's own array
   (`earth.rs`'s `make()`), and its corners and triangles once more for the ground (`tileset.rs`'s `take_tile()`).
