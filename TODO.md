@@ -1394,6 +1394,10 @@ Last checked: 23 December.
 - An endless map is looked at so far above the drone that a limb left out is one in a million: 26 generations for nine
   copies at 0.4, 16 for 0.4 down to 0.2 (not the 11 first worked out, which counted only limbs of the drone's own size
   and not a bigger one's side).
+- A limb's wall is a surface from inside as from outside. Where branches grow through others, the drone is deep in some
+  giant's limb every few hundred generations up (in made-up maps: 1 in 200 a generation), its wall as far off as the limb
+  is big; counted as "inside a solid" from the generation it was found at, it would have stopped auto scale there for
+  good (the code review's find, 23 December).
 - A start picked at random beside the home branch was inside another tree's branch in 1 of 20 to 1 of 75 endless trees
   tried, so a map's start has to be checked against the engine's distance (the second step's).
 

@@ -13,6 +13,10 @@
 //!   numbers);
 //! - then those pieces' copies, the nearest first, until nothing left can be nearer.
 //!
+//! A solid's wall is a surface from both sides: in a trunk, what's nearest is its wall or a twig that has grown into it. So
+//! a limb a million times the drone's size with the drone deep in it is as good as not there until the drone comes up to
+//! that size, and it changes nothing from which height it's been looked for.
+//!
 //! What's under a hundredth of its distance is left out of the distance (auto scale's), and comes in smoothly: a piece's
 //! copies are held back by the part of its ball not yet eased in, so the distance never jumps as they come.
 
@@ -125,8 +129,8 @@ impl Flown {
                     return Some(found);
                 }
                 let there = found.distance.max(finest).max(LOST * near.reach);
-                if found.distance.max(0.0) <= known {
-                    if there >= CLOSE * near.reach || found.distance < -LOST * near.reach {
+                if found.distance <= known {
+                    if there >= CLOSE * near.reach {
                         return Some(found);
                     }
                     last = Some(found);
@@ -150,13 +154,14 @@ impl Flown {
         let (mut from, mut own) = (0.0, None);
         loop {
             let known = own.as_ref().or(near.as_ref())?;
+            // (one that has every piece there is has them however far off)
             let to = (known.reach - length(less(a, known.eye)) - within[0]) / (1.0 + within[1]);
-            let to = to.min(far);
+            let to = if known.all { far } else { to.min(far) };
             if to > from {
                 let line = Line { a, way, from, to, within, finest };
                 let (met, limited) = known.first(&self.rules, &line);
                 self.limited.set(self.limited.get() + limited as u64);
-                if met.is_some() || to >= far || known.all {
+                if met.is_some() || to >= far {
                     return met;
                 }
                 from = to;
@@ -172,7 +177,7 @@ impl Flown {
 
 impl Surface for Flown {
     fn step(&self, p: V3, finest: f64) -> f64 {
-        self.nearest(p, finest, false).map_or(0.0, |found| found.distance.max(0.0))
+        self.nearest(p, finest, false).map_or(0.0, |found| found.distance)
     }
 
     fn measure(&self, p: V3, finest: f64) -> Option<(f64, V3)> {

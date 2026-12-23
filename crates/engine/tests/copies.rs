@@ -468,11 +468,11 @@ fn back(m: &M3, v: V3) -> V3 {
     std::array::from_fn(|k| (0..3).map(|j| m[j][k] * v[j]).sum())
 }
 
-/// How far the nearest of them all is
+/// How far the nearest of them all is, from out of it or in it
 fn nearest(all: &[Thing], p: V3) -> f64 {
     let away = |thing: &Thing| match thing {
-        Thing::Solid(solid, at, turn, size) => solid.away(back(turn, less(p, *at)).map(|x| x / size)).0 * size,
-        Thing::Ball(at, radius) => length(less(p, *at)) - radius,
+        Thing::Solid(solid, at, turn, size) => solid.away(back(turn, less(p, *at)).map(|x| x / size)).0.abs() * size,
+        Thing::Ball(at, radius) => (length(less(p, *at)) - radius).max(0.0),
     };
     all.iter().map(away).fold(f64::INFINITY, f64::min)
 }
@@ -522,10 +522,10 @@ fn the_search_finds_what_looking_at_everything_does() {
                 let step = map_of.step(eye, finest);
                 let slack = 1e-9 * (exact.abs() + finest);
                 let where_ = format!("seed {seed}, map {map}, {p:?} by {unit}: {exact} away");
-                assert!(step <= exact.max(0.0) + slack, "{where_}, a step of {step}");
+                assert!(step <= exact + slack, "{where_}, a step of {step}");
                 assert!(step >= 0.98 * exact - slack, "{where_}, a step of only {step}");
                 match map_of.measure(eye, finest) {
-                    None => assert!(exact <= slack, "{where_}, told as inside"),
+                    None => assert!(exact <= slack, "{where_}, told as on it"),
                     Some((far, way)) => {
                         assert!(far >= exact - slack && far <= 1.021 * exact + slack, "{where_}, measured {far}");
                         assert!((length(way) - 1.0).abs() < 1e-9);
@@ -633,12 +633,12 @@ fn nearest_exactly(rules: &Rules, place: &Place, p: V3) -> f64 {
             continue;
         }
         if best.is_finite() && kind.radius / unit < 1e-3 * best {
-            best = best.min(away);
+            best = best.min(away.max(0.0));
             continue;
         }
         for solid in &kind.solids {
-            if solid.away(at.floats()).0 / unit - off < best {
-                best = best.min(away_exactly(solid, &at));
+            if solid.away(at.floats()).0.abs() / unit - off < best {
+                best = best.min(away_exactly(solid, &at).abs());
             }
         }
         // (the nearest copies last, to be the first out)
@@ -666,7 +666,7 @@ fn nearest_exactly(rules: &Rules, place: &Place, p: V3) -> f64 {
 fn deep_down_and_far_up_the_nearest_is_what_whole_numbers_say() {
     for seed in seeds(41) {
         let mut random = Random(seed);
-        let mut outside = 0;
+        let mut told = 0;
         for (up, down) in [(0, 3), (0, 12), (0, 50), (2, 4), (9, 3), (12, 20), (30, 0)] {
             let rules = Arc::new(jumble(&mut random, up > 0));
             let mut flown = perch(&rules, up, down, &mut random);
@@ -676,11 +676,11 @@ fn deep_down_and_far_up_the_nearest_is_what_whole_numbers_say() {
                 let exact = nearest_exactly(&rules, flown.place(), p);
                 let step = flown.step(p, 1e-9);
                 let where_ = format!("seed {seed}, {up} up and {down} down");
-                assert!(step <= exact.max(0.0) * (1.0 + 1e-9), "{where_}: {step}, not {exact}");
+                assert!(step <= exact * (1.0 + 1e-9), "{where_}: {step}, not {exact}");
                 assert!(step >= 0.98 * exact, "{where_}: only {step}, not {exact}");
                 let Some((far, way)) = flown.measure(p, 1e-9) else { break };
                 assert!(far >= exact * (1.0 - 1e-9) && far <= 1.021 * exact, "{where_}: measured {far}, not {exact}");
-                outside += 1;
+                told += 1;
                 p = along(p, way, far * random.between(-0.5, 0.99));
                 if random.float() < 0.4 {
                     flown.rescale(2f64.powi(random.below(12) as i32 - 3), p);
@@ -689,8 +689,91 @@ fn deep_down_and_far_up_the_nearest_is_what_whole_numbers_say() {
                 flown.hold(p);
             }
         }
-        assert!(outside > 6, "seed {seed}: {outside} places outside");
+        assert!(told > 20, "seed {seed}: {told} places");
     }
+}
+
+#[test]
+fn a_ray_and_a_move_from_beside_a_whole_tree_meet_its_far_side() {
+    // Of a map with a top, all of it found about an eye beside it, but not reaching past it from where the drone's flown
+    // since
+    let (mut met, mut missed, mut last) = (0, 0, 0);
+    for seed in seeds(83) {
+        let mut random = Random(seed);
+        for map in 0..12 {
+            let rules = Arc::new(jumble(&mut random, false));
+            let whole = &rules.kinds[rules.home];
+            let finest = whole.radius * 0.03;
+            let all = every(&rules, finest);
+            for _ in 0..40 {
+                let p = along(whole.center, random.way(), whole.radius * random.between(0.5, 1.5));
+                let off = nearest(&all, p);
+                if off < 0.1 * whole.radius {
+                    continue;
+                }
+                // (at a place on the other side)
+                let to = along(whole.center, less(whole.center, p), random.between(0.3, 0.9));
+                let way = less(along(to, random.way(), 0.4 * whole.radius * random.float()), p);
+                let (far, way) = (3.0 * whole.radius, way.map(|x| x / length(way)));
+                let map_of = flown(&rules, p, 1.0);
+                map_of.step(less(along(whole.center, random.way(), whole.radius * random.float()), p), finest);
+                let first_off = map_of.step([0.0; 3], finest);
+                let exact = first(&all, p, way, far, |_| 1e-3 * first_off);
+                let told = map_of.crossing([0.0; 3], way.map(|x| x * far), finest).map(|(t, _)| t);
+                let ray = map_of.meets([0.0; 3], way, 0.05, far);
+                let where_ = format!("seed {seed}, map {map}, {p:?} toward {way:?}");
+                let Some(exact) = exact else {
+                    missed += 1;
+                    continue;
+                };
+                met += 1;
+                last += (exact > whole.radius) as i32;
+                // (where it grazes, how near is what counts)
+                let near = |t: Option<f64>, by: f64| t.is_some_and(|t| t <= exact + 1e-6 * far && t > exact - by * far);
+                let grazes = |t: Option<f64>| t.is_none_or(|t| nearest(&all, along(p, way, t)) < 1e-4 * far);
+                assert!(near(told, 0.02) || told.is_some() && grazes(told), "{where_}: {told:?}, not {exact}");
+                // (from there on the ray sees no finer than what was looked at)
+                let coarser = exact > 1.5 * finest / 0.05;
+                assert!(!coarser || ray.is_some_and(|t| t <= exact + 1e-6 * far), "{where_}: {ray:?}, not {exact}");
+            }
+        }
+    }
+    assert!(met > 50 && missed > 20 && last > 20, "{met} met, {last} of them far off, {missed} missed");
+}
+
+#[test]
+fn looking_farther_up_changes_nothing() {
+    // A place in a tree without a top is deep inside a limb some generations up, sooner or later: it has no wall near, so
+    // it mustn't count from whichever height it's found at
+    let mut deep = 0;
+    for seed in seeds(89) {
+        let mut random = Random(seed);
+        for map in 0..60 {
+            let rules = jumble(&mut random, true);
+            let mut farther = rules.clone();
+            farther.look_up = rules.look_up.map(|up| up + 40);
+            let (rules, farther) = (Arc::new(rules), Arc::new(farther));
+            let flown = perch(&rules, [1, 12][map % 2], 3, &mut random);
+            let other = Flown::new(farther, flown.place().clone());
+            let ways: [V3; 3] = std::array::from_fn(|_| random.way());
+            let asked = |flown: &Flown| {
+                let p = ways[0].map(|x| x * 3.0);
+                let (step, measured) = (flown.step(p, 1e-6), flown.measure(p, 1e-6));
+                let crossing = flown.crossing(p, along(p, ways[1], 100.0), 1e-6);
+                (step, measured, crossing, flown.meets(p, ways[2], 1e-3, 1e4))
+            };
+            assert_eq!(asked(&flown), asked(&other), "seed {seed}, map {map}");
+            // (whether it's in a limb of one of those forty)
+            let mut above = Address::home(&rules);
+            (0..15 + rules.look_up.unwrap()).for_each(|_| assert!(above.go_up(&rules)));
+            for _ in 0..25 {
+                let at = flown.place().held_by(&rules, above.clone()).point([0.0; 3]).floats();
+                deep += above.piece().kind(&rules).solids.iter().any(|solid| solid.away(at).0 < 0.0) as i32;
+                above.go_up(&rules);
+            }
+        }
+    }
+    assert!(deep > 0, "none of the places is in a big limb");
 }
 
 #[test]
@@ -739,7 +822,7 @@ fn from_the_middle_of_a_branch_and_from_its_joints_too() {
                     let exact = nearest_exactly(&rules, there.place(), p);
                     let step = there.step(p, 1e-9);
                     let where_ = format!("seed {seed}, {down} down, {share} along, {p:?}");
-                    assert!(step <= exact.max(0.0) * (1.0 + 1e-9) + 1e-12, "{where_}: {step}, not {exact}");
+                    assert!(step <= exact * (1.0 + 1e-9) + 1e-12, "{where_}: {step}, not {exact}");
                     assert!(step >= 0.98 * exact - 1e-9, "{where_}: only {step}, not {exact}");
                 }
             }

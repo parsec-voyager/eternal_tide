@@ -1,6 +1,9 @@
 //! The search through what's near ([`Near`]) for the solid nearest a point ([`Near::nearest`]) or the first a line comes to
 //! ([`Near::first`]): pieces opened in the order nothing in them can be nearer than, from a queue, until what's been found
 //! is nearer than all that's left. Each opened piece gives its own solids and puts its copies in the queue.
+//!
+//! A solid is the wall about it, the same from inside: how far off it is is how far that is, and a line begun in one comes
+//! to it where it leaves.
 
 use super::address::Name;
 use super::near::{Near, Twig};
@@ -59,8 +62,8 @@ impl<T: Copy> Queue<T> {
     }
 }
 
-/// The nearest solid as a search has it: how far (under 0 inside one), the way there, and whether the search came to its
-/// limit (then it's a length that's surely clear)
+/// The nearest solid as a search has it: how far its wall is, the way there, and whether the search came to its limit (then
+/// it's a length that's surely clear)
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Nearest {
     pub distance: f64,
@@ -73,6 +76,12 @@ impl Nearest {
         if distance < self.distance {
             (self.distance, self.way) = (distance, way());
         }
+    }
+
+    /// A solid's wall, the point being so far out from it (under 0: in it), out being the way straight out; held back by so
+    /// much
+    fn wall(&mut self, away: f64, back: f64, out: impl FnOnce() -> V3) {
+        self.take(away.abs() + back, || times(out(), if away < 0.0 { 1.0 } else { -1.0 }));
     }
 }
 
@@ -114,7 +123,7 @@ impl Near {
         let mut best = Nearest { distance: f64::INFINITY, way: [1.0, 0.0, 0.0], limited: false };
         for limb in &self.limbs {
             let (away, out) = limb.away(by);
-            best.take(away, || times(out, -1.0));
+            best.wall(away, 0.0, || out);
         }
         let mut queue = Queue::new();
         for twig in &self.twigs {
@@ -134,7 +143,7 @@ impl Near {
             let limited = queue.all.len() > MOST;
             if limited || radius <= finest || (!eased && radius <= SMALL * away) {
                 let way = || if away > 0.0 { turned(turn, times(to, size / away)) } else { [1.0, 0.0, 0.0] };
-                best.take(least, way);
+                best.take(least.max(0.0), way);
                 if limited {
                     best.limited = true;
                     break;
@@ -143,7 +152,7 @@ impl Near {
             }
             for solid in &kind.solids {
                 let (away, out) = solid.away(x);
-                best.take(away * size + back, || turned(turn, times(out, -1.0)));
+                best.wall(away * size, back, || turned(turn, out));
             }
             // How far it's open. What's in it is held back by the rest of its ball's width, so that by the time it's shut its
             // copies are all behind its own solids
@@ -171,10 +180,14 @@ impl Near {
         let by = less(line.a, self.eye);
         let mut first = f64::INFINITY;
         for limb in &self.limbs {
-            let met = line.meets(line.from, |t| {
-                let (away, out) = limb.away(add(by, times(line.way, t)));
-                (away, dot(out, line.way))
-            });
+            let met = line.meets(
+                line.from,
+                || limb.past(by),
+                |t| {
+                    let (away, out) = limb.away(add(by, times(line.way, t)));
+                    (away, dot(out, line.way))
+                },
+            );
             first = first.min(met.unwrap_or(f64::INFINITY));
         }
         let mut queue = Queue::new();
@@ -198,10 +211,14 @@ impl Near {
                 return (Some(t), limited);
             }
             for solid in &kind.solids {
-                let met = line.meets(t, |t| {
-                    let (away, out) = solid.away(add(x, times(way, t / size)));
-                    (away * size, dot(out, way))
-                });
+                let met = line.meets(
+                    t,
+                    || size * solid.past(x),
+                    |t| {
+                        let (away, out) = solid.away(add(x, times(way, t / size)));
+                        (away * size, dot(out, way))
+                    },
+                );
                 first = first.min(met.unwrap_or(f64::INFINITY));
             }
             for (which, spot) in kind.spots.iter().enumerate() {
@@ -240,9 +257,14 @@ impl Line {
         (t <= self.to).then_some(t)
     }
 
-    /// Where it comes within reach of a solid from t on, away(t) being how far that is there and how that changes along the
-    /// line. A solid is convex, so it bends up from any tangent: Newton's steps come to the first such place from this side
-    fn meets(&self, mut t: f64, away: impl Fn(f64) -> (f64, f64)) -> Option<f64> {
+    /// Where it comes within reach of a solid's wall from t on, away(t) being how far out from it the line is there and how
+    /// that changes along it, past() how far along none of the solid is left. A solid is convex, so it bends up from any
+    /// tangent: Newton's steps come to the first such place from this side
+    fn meets(&self, mut t: f64, past: impl Fn() -> f64, away: impl Fn(f64) -> (f64, f64)) -> Option<f64> {
+        if away(t).0 < -(self.within[0] + self.within[1] * t) {
+            // (a line not begun in it is in it by rounding alone, where it comes to the ball about its piece)
+            return if away(0.0).0 < 0.0 { self.leaves(t, past(), away) } else { Some(t) };
+        }
         for _ in 0..MEETING {
             let within = self.within[0] + self.within[1] * t;
             let (away, slope) = away(t);
@@ -258,6 +280,26 @@ impl Line {
                 return None;
             }
             if next <= t {
+                break;
+            }
+            t = next;
+        }
+        Some(t)
+    }
+
+    /// Where a line that's in a solid at from comes within reach of its wall, by the place past which none of it is left:
+    /// from there back, by Newton's steps again, which on that side come to the last such place, and it's the only one
+    fn leaves(&self, from: f64, past: f64, away: impl Fn(f64) -> (f64, f64)) -> Option<f64> {
+        // (a hair more, for its own rounding)
+        let mut t = (1.000_001 * past).min(self.to);
+        for step in 0..MEETING {
+            let (away, slope) = away(t);
+            let (left, slope) = (away + self.within[0] + self.within[1] * t, slope + self.within[1]);
+            if step == 0 && left < 0.0 {
+                return None;
+            }
+            let next = (t - left / slope).max(from);
+            if !(next < t) {
                 break;
             }
             t = next;

@@ -129,7 +129,14 @@ impl Limb {
         }
     }
 
-    /// How far a point by from the eye is from it (under 0 inside), and the way straight out from it there
+    /// How far off none of it is left, from a point by from the eye
+    pub fn past(&self, by: V3) -> f64 {
+        // (across an end's ball: how far its center was from the eye, less how far its side was)
+        let past = |end: &Round| end.away(by).0 + 2.0 * (1.0 / end.curve - end.away);
+        past(&self.ends[0]).max(past(&self.ends[1]))
+    }
+
+    /// How far a point by from the eye is from its side (under 0 inside), and the way straight out from it there
     pub fn away(&self, by: V3) -> (f64, V3) {
         let Some(side) = &self.side else { return self.ends[0].away(by) };
         let (sine, cosine) = side.lean;
@@ -158,7 +165,7 @@ pub(super) struct Near {
     pub all: bool,
 }
 
-/// How far the nearest solid is from p at the most: somewhere in the piece that holds the place there's one
+/// How far the nearest solid's side is from p at the most: somewhere in the piece that holds the place there's one
 pub(super) fn within(rules: &Rules, place: &Place, p: V3) -> f64 {
     let (at, kind) = (place.point(p), place.piece().piece().kind(rules));
     // (a hair more, for its own rounding)
@@ -221,10 +228,11 @@ impl<'a> Look<'a> {
             let kind = piece.kind(rules);
             let (size, out) = (piece.size.over(self.unit).float(), length(less(x, kind.center)));
             let height = piece.name.height;
-            if let (Some(rare), Some(height), None, true) = (rules.look_up, height, last, out <= kind.radius) {
+            let whole = kind.radius * size <= self.near.reach;
+            let holds = out <= kind.radius && !(whole && self.near.reach.is_finite());
+            if let (Some(rare), Some(height), None, true) = (rules.look_up, height, last, holds) {
                 last = Some(self.lowest(height, x) + rare);
             }
-            let whole = kind.radius * size <= self.near.reach;
             if whole {
                 // (with whatever was found in it)
                 self.near.twigs.clear();
@@ -252,14 +260,15 @@ impl<'a> Look<'a> {
         }
     }
 
-    /// Of the pieces the home piece is in, the lowest whose ball has the eye in it, down from one that has it, the eye
-    /// there being x: what's above is looked for so far up from there, whichever piece holds the place
+    /// Of the pieces the home piece is in, the lowest that's bigger than the reach and has the eye in its ball, down from
+    /// one that is, the eye there being x: what's above is looked for so far up from there, whichever piece holds the place
     fn lowest(&self, height: usize, mut x: V3) -> usize {
         for below in (0..height).rev() {
             let piece = &self.near.home[below];
             let (Some(spot), kind) = (piece.spot(self.rules), piece.kind(self.rules)) else { return below + 1 };
             x = spot.inward_floats(x);
-            if !(length(less(x, kind.center)) <= kind.radius) {
+            let whole = kind.radius * piece.size.over(self.unit).float() <= self.near.reach;
+            if whole || !(length(less(x, kind.center)) <= kind.radius) {
                 return below + 1;
             }
         }
@@ -277,7 +286,8 @@ impl<'a> Look<'a> {
         let (size, reach) = (piece.size.over(self.unit), self.near.reach);
         let within = Wide::new(reach, 0).over(size).float();
         for solid in &kind.solids {
-            if solid.away(x).0 - off - ROUNDED * (length(x) + kind.radius) <= within {
+            // (one with the eye so deep in it that all within reach is inside has nothing there either)
+            if solid.away(x).0.abs() - off - ROUNDED * (length(x) + kind.radius) <= within {
                 let limb = Limb::new(solid, self.exact(), piece.turn, reach);
                 self.near.limbs.push(limb);
             }

@@ -64,6 +64,12 @@ impl Solid {
         Solid { from, to, radii, axis, length: far, lean: Some((sine, (1.0 - sine * sine).sqrt())) }
     }
 
+    /// How far off none of it is left, from x
+    pub fn past(&self, x: V3) -> f64 {
+        let past = |center: V3, radius: f64| length(less(x, center)) + radius;
+        past(self.from, self.radii[0]).max(past(self.to, self.radii[1]))
+    }
+
     /// How far x is from it (under 0 inside) and the way straight out from it there
     pub fn away(&self, x: V3) -> (f64, V3) {
         let ball = |center: V3, radius: f64| {
