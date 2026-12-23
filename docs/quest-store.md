@@ -10,7 +10,9 @@ they change, so read them again before an upload.
 `tools/quest_build.sh <out folder> <map> ...` makes `<out>/eternal-tide-quest.apk` and checks it against every rule the
 file itself can tell (`tools/quest_store_check.py`, which also reads a build made earlier). GitHub does both for every
 pull request that touches the game (`.github/workflows/game.yml`, "Quest app, by the store's rules"), with flat Penrose
-alone, the one map that's public. A build with the user's maps is made on their Mac.
+alone, the one map that's public. A build with the user's maps is made on their Mac. Blender's monkey isn't published
+(the user's word, 23 December 2026): the check fails a build with one of its maps, or with `vr_drone_simple`, which has
+a small one in it.
 
 It's the daily app ([quest.md](quest.md)) but for this:
 - a release build, with only the maps named and none of the tests;

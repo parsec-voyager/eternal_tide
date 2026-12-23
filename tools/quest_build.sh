@@ -2,7 +2,7 @@
 # quest_build.sh <out folder> <map> ...: the game for the Quest as Meta's store takes it, <out>/eternal-tide-quest.apk:
 # a release build with only the maps named (files of godot/maps/ as they're named there, or paths; it starts on the
 # first by name), then checked against the store's rules for an upload (quest_store_check.py). Nothing is uploaded.
-#   tools/quest_build.sh /tmp/out darb_torus_smooth_frames monkey_penrose_smooth plane_penrose_frames
+#   tools/quest_build.sh /tmp/out darb_torus_smooth_frames knot_smooth plane_penrose_frames
 # The app flown and tested every day is another build: docs/quest.md's, a debug one with every map.
 #
 # It's the "Quest" preset (godot/export_presets.cfg) with what the store asks for changed in the build's copy of it, so

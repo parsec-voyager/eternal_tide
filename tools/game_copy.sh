@@ -75,6 +75,10 @@ copy_game() {
     if grep -q '"~/' "$file"; then echo "$map: it reads files of this computer's (a planet's tiles)"; exit 1; fi
     cp "$file" "$project/maps/"
   done
+  # (the start menu's picture of a map, worlds/<map>.jpg, goes with its map alone)
+  for file in "$project"/worlds/*.jpg; do
+    [[ -f $project/maps/$(basename "$file" .jpg).json ]] || rm -f "$file" "$file.import"
+  done
 }
 
 # export_game <preset> <out file> <log> <library> ...: the copy exported as a release, with these libraries of godot/

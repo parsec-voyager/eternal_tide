@@ -61,6 +61,9 @@ USED = {
     "org.khronos.openxr.permission.OPENXR": "VR itself (OpenXR's loader)",
     "org.khronos.openxr.permission.OPENXR_SYSTEM": "VR itself (OpenXR's loader)",
 }
+# Maps that aren't published, by what their files' names have in them (the user's word, 23 December 2026: Blender's
+# monkey stays in their own app and isn't published). vr_drone_simple has a small monkey in it
+UNPUBLISHED = re.compile("monkey|vr_drone_simple", re.I)
 GIGABYTE = 1 << 30
 
 
@@ -219,6 +222,9 @@ def check(apk):
     maps = sorted(name[len("assets/maps/"):-len(".json")] for name in names if re.match(r"assets/maps/.*\.json$", name))
     hold("the game", bool(maps) and not any(name.endswith(".earth") for name in maps), f"maps: {', '.join(maps)}",
          f"no map in it, or an Earth map, which asks for tiles with the user's own key: {', '.join(maps)}")
+    kept = [name for name in names if UNPUBLISHED.search(name)]
+    hold("the game", not kept, "no map or picture that isn't to be published",
+         f"Blender's monkey, which isn't to be published: {', '.join(kept)}")
     hold("the game", not any(name.startswith("assets/tests/") for name in names), "none of the tests in it",
          "the tests are in it")
     missing = [name for name in ["LICENSE.txt", "THIRD_PARTY.txt"] if f"assets/{name}" not in names]
