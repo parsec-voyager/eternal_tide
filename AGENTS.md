@@ -4,6 +4,9 @@ The working rules for every AI agent in this repo (Claude Code, GPT and any othe
 the same way. What's personal to the user or their machine (accounts, private folders) stays in each agent's own
 global config. A rule that changes is changed here, in its own commit.
 
+Working for a contributor, not the author (a fork, a pull request)? Start with [CONTRIBUTING.md](CONTRIBUTING.md). "The
+user" below is the author: what's said of their Mac, their headset, pushing to `main` and releases isn't yours to do.
+
 ## The project
 
 Eternal Tide ("Eternal Tide Drone Sim by Parsec Voyager") is an FPV drone simulator for flying across many orders of
