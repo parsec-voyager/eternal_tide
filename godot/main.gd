@@ -63,6 +63,8 @@ const LOAD_HOLD_MOST := 3.0
 var load_hold := -1.0
 var world_environment: WorldEnvironment
 var hold_environment: Environment
+## The flight's sound (sound.gd), while any of it is on (hear()): none till the pilot turns some on
+var sound: Node
 ## A gamepad's flight by the panel's Gamepad bindings, and what flies (gamepad.gd)
 var gamepad: Node
 ## The fog's distance times fog_scale (tests/fog_match.gd's: things deep in the fog from where the map starts)
@@ -385,6 +387,7 @@ func _ready() -> void:
 	add_child(gamepad)
 	gamepad.start(self)
 	apply_link()
+	hear()
 	# A test flight's --text: the text shown this run, the choice left as it was
 	if Args.user().has("--text"):
 		show_text(true)
@@ -465,12 +468,28 @@ func app_changed(id: String, value: Variant) -> void:
 			show_fog()
 		"send_state", "spectator", "spectator_view", "spectator_fps", "spectator_fullscreen", "spectator_screen":
 			apply_link()
+		"wind", "wind_volume", "drone_sound", "drone_volume":
+			hear()
 		"quest_foveation":
 			if xr != null:
 				xr.foveate()
 		"quest_antialiasing":
 			if xr != null:
 				xr.antialias()
+
+
+## The flight's sound as the panel has it now (sound.gd): made if any of it is on (it goes by itself once it's all off).
+## A test flies with the pilot's settings, hidden, and plays them nothing (its --sound: it does)
+func hear() -> void:
+	if sound != null:
+		sound.choose()
+		return
+	if not (ui.app("wind") or ui.app("drone_sound") != "") or (testing and not "--sound" in Args.user()):
+		return
+	sound = Node.new()
+	sound.set_script(load("res://sound.gd"))
+	add_child(sound)
+	sound.start(self)
 
 
 ## A new map held (hidden over black, not flown: LOAD_HOLD_MOST), or let go
@@ -703,7 +722,7 @@ func log_flight(delta: float) -> void:
 	# (the header with the first frame: the headset's side is up by then, and says its display's rate)
 	if flight_header != "":
 		var settings := {}
-		for id in ["detail", "piece_px", "far_arches", "view_reach", "quest_foveation", "quest_antialiasing", "fog"]:
+		for id in ["detail", "piece_px", "far_arches", "view_reach", "quest_foveation", "quest_antialiasing", "fog", "wind", "drone_sound"]:
 			settings[id] = ui.app(id)
 		flight_log.store_string(JSON.stringify({"h": {"map": map_path.get_file(), "when": flight_header, "headset": xr != null,
 			"device": OS.get_model_name(), "app": settings,

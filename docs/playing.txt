@@ -3,7 +3,7 @@ ETERNAL TIDE DRONE SIM: a test version
 You fly an FPV drone over patterns that never end. Fly down at one and it opens into smaller copies of
 itself, and you shrink with it, for as long as you like.
 
-This is an early version for testing. It has no sound, no menu and no first lesson yet. The game is open source:
+This is an early version for testing. It has no menu and no first lesson yet. The game is open source:
 https://github.com/parsec-voyager/eternal_tide
 
 
@@ -61,6 +61,7 @@ ANY TIME
   Tab                the settings (the Maps tab has the maps; Quit is at the top)
   N                  the next map
   F1                 the engine's numbers at the top left, on and off
+  Sound              it's all off at first: in the settings, the Sound tab has the wind, and a sound for the drone
 
 
 WHAT WE'D LIKE TO KNOW
