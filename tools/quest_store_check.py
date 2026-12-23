@@ -215,6 +215,13 @@ def check(apk):
          f"no map in it, or an Earth map, which asks for tiles with the user's own key: {', '.join(maps)}")
     hold("the game", not any(name.startswith("assets/tests/") for name in names), "none of the tests in it",
          "the tests are in it")
+    if {"assets/LICENSE.txt", "assets/THIRD_PARTY.txt"} <= set(names):
+        say("PASS", "the game", "its license and those of others' work in it are in it")
+    else:
+        say("LOOK", "the game", "no LICENSE.txt or THIRD_PARTY.txt in it: others' licenses have to go with it")
+    # (Android's default is to; no rule of Meta's, but what the privacy policy says rests on it)
+    hold("the game", application.get("allowBackup") == "false", "what it saves isn't copied to a backup service",
+         "android:allowBackup isn't false: what it saves goes to Meta's Cloud Backup")
     with zipfile.ZipFile(apk) as build:
         keys = [entry.filename for entry in entries if re.search(rb"AIza[0-9A-Za-z_-]{35}", build.read(entry))]
     hold("the game", not keys, "no Google key in it", f"a Google key in {', '.join(keys)}")

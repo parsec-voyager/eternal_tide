@@ -85,14 +85,29 @@ Recommended:
 
 ## What the game keeps, for the privacy policy
 
-In the app's own folder in the headset, gone when it's removed: the settings, a picture of each map, the last flights
-(how the drone flew, how long each frame took, the device's and the controllers' names) and Godot's log. Nothing is sent
-anywhere by itself. With Send to Spectators switched on, which it isn't at first, the flight as it's flown goes to
-copies of the game on the same network. The Earth would change this: its tiles come from Google.
+In the app's own folder in the headset, gone when it's removed:
+- `profile.json`, the settings, and a picture of each map flown;
+- `flights/`, the last 12 flights: how the drone flew and the head was turned, how long each frame took, the headset's
+  model;
+- `controllers.txt` and `radio_panel.txt`: the names of the gamepads and radios connected, and how a radio's sticks read.
+
+Godot's log isn't kept there (its default on Android).
+
+Nothing is sent anywhere by itself. With Send to Spectators switched on, which it isn't at first, the flight as it's
+flown, with the way the head is turned, goes to copies of the game on the same network. The Earth would change this:
+its tiles come from Google. The game never saves a Google key: the one the daily app reads is put there by hand
+(`tools/quest_earth.sh`), which a release build doesn't allow.
+
+[Meta's Cloud Backup](https://developers.meta.com/horizon/documentation/native/ps-cloud-backup/) copies what every app
+saves to Meta's servers, unless the app says no. This one does: `android:allowBackup` is false in its manifest, and the
+check fails a build where it isn't. Meta's page says its backup is Android's own, which that switches off, but doesn't
+name the switch, so the one in the developer dashboard goes off too (below). It costs a player their settings on a new
+headset; letting `profile.json` alone through would take a list in the manifest (Android's `dataExtractionRules`).
 
 ## What only the user can do
 
 - The key, above, and a safe place for it.
 - Meta's developer account, with a photo ID and maybe a selfie, and its questions about data and age.
+- In its dashboard, before the first upload: Development, Cloud Storage, Enable Automatic Cloud Backup off.
 - The daily app's name, above; free or paid; which maps ship.
 - A flight wearing the headset for what no test can press: the Meta button (the menu, and held), a second account.
