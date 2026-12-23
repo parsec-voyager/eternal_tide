@@ -67,6 +67,9 @@ layering or performance:
   CI's slow Windows arm64).
 - **Anything at all:** `tools/regress.sh <out> mac` (the verdict tests the batteries don't fly; `quest` in the
   headset).
+- **Loading a map, the panel's settings on it, or what a followed flight carries:** `tests/reload_map.gd` on a map of
+  each kind (its file changed, broken, put back, changed with a setting and in a pause while it's flown;
+  `--with=<file>` for another shape under the drone).
 - **Over time:** `tools/soak.sh <out> <map> <minutes> [mac|quest]` (memory, video memory, nodes: FAIL where one
   grows).
 - **The spectator view and the link:** `tools/link_check.sh`, `tools/follow_compare.sh`, `tests/spectator_cost.gd`
@@ -327,3 +330,6 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-22 a smaller picture was proved to be drawn right, and never held against what the headset does to a heavy view by
   itself: half the pixels each way took it longer than all of them -> `march_time.gd` tells how many pixels each time
   was for, the view's own included.
+- 12-22 a map loaded again in place was compared by its numbers, and drawn only on a plane: the Earth's air went off for a
+  frame as the old node left -> `reload_map.gd`'s pictures with a hovering drone (`--sticks=0,0,0,0`), on a map of each
+  kind.

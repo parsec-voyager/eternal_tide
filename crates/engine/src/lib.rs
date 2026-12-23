@@ -37,6 +37,8 @@
 //! - [`rule_giants`]: a substitution map's giant levels' answers: which bar of a level too big to draw the point below is in,
 //!   and how far it is from their edges.
 //! - [`settle`]: a floor's tick in flight, its decisions: what to write, recolor, ask for, let go and cancel.
+//! - [`rooms`]: endless rooms, flat or in curved (hyperbolic) space: a room mirrored across its walls without end, which
+//!   room the drone is in and where in it, the rooms round it, the nearest beam.
 //! - [`fractal`]: an endless digit fractal (a Sierpinski tetrahedron, Cantor dust) filling space: its cells kept by
 //!   their digits at an exact anchor, what each draws for the eye, the closest point on that, the levels built round
 //!   the eye and how a loop or a recenter relabels them, and the anchor's loops and made-up digits.
@@ -132,6 +134,7 @@ pub mod patch;
 pub mod pieces;
 pub mod planet;
 pub mod records;
+pub mod rooms;
 pub mod rule;
 pub mod rule_giants;
 pub mod settle;

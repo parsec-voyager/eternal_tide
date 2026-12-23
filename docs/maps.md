@@ -3,6 +3,8 @@
 Facts about particular maps: how they're made, what they're made of, and the lessons each taught. How maps are built
 in Blender in general is in the add-on repo's `docs/maps.md`; the design rules are in [design.md](design.md).
 The Godot game's maps are exported from Blender into `godot/maps/` (git-ignored); on the Mac `fly <map>` flies one.
+A map exported again while it's flown there is loaded again in place, the drone where it was (`godot/reload.gd`; not
+in the headset, whose maps are packed in the app).
 
 ## Scene maps (a Blender scene of objects)
 

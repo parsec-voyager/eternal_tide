@@ -202,6 +202,9 @@ struct ErMarch {
     /// material that lays it over the view
     resolution: f64,
     low: Option<(Low, Gd<ShaderMaterial>)>,
+    /// Followed this frame to take another node's place (carried()): the smaller picture is drawn before it's shown, or
+    /// its first frame there would have every pixel of the view marched
+    brought: bool,
     /// Whether the fractal is selected, and the configs a click and letting go of it apply
     selected: Selection,
     live: Live,
@@ -233,6 +236,7 @@ impl INode3D for ErMarch {
             sky: None,
             resolution: 1.0,
             low: None,
+            brought: false,
             selected: Selection::new(&Value::Null),
             live: Live::none(),
             host_clip_start: None,
@@ -260,6 +264,28 @@ impl INode3D for ErMarch {
         }
         let shown = self.drone.shown();
         self.closest = self.seen.as_ref().and_then(|seen| seen.nearest(shown.position));
+    }
+}
+
+impl drone::Reloaded for ErMarch {
+    fn is_loaded(&self) -> bool {
+        self.place.is_some()
+    }
+
+    fn map_name(&self) -> &str {
+        &self.name
+    }
+
+    /// (the drone's place is told in the fractal's own numbers: in another fractal they're another place's)
+    fn carried(&mut self, from: &Self, state: Value) -> Result<Value, String> {
+        if self.kind != from.kind {
+            return Err("another fractal".into());
+        }
+        // (drawn as big, before it's shown: look() works the fractal out in the drawn world's units)
+        let scale = from.base().get_scale();
+        self.base_mut().set_scale(scale);
+        self.brought = true;
+        Ok(state)
     }
 }
 
@@ -352,6 +378,11 @@ impl ErMarch {
     /// headset's too)
     fn look(&mut self) {
         let drawn = self.base().get_global_transform().basis.col_a().length() as f64;
+        self.look_drawn(drawn);
+    }
+
+    /// look(), a map unit drawn so big
+    fn look_drawn(&mut self, drawn: f64) {
         let Some(place) = self.place.as_ref() else { return };
         let began = Instant::now();
         let (size, reach) = (1.0 / drawn, self.drone.shown_clip().1 * drawn);
@@ -392,9 +423,10 @@ impl ErMarch {
     }
 
     /// The smaller picture aimed for the frame about to be drawn, or not drawn, with every pixel of the view's asked for
-    /// or the map hidden
+    /// or the map hidden (and not about to be shown)
     fn aim_low(&mut self, about: Vector3) {
-        let wanted = self.resolution < 1.0 && self.base().is_visible_in_tree();
+        let brought = std::mem::take(&mut self.brought);
+        let wanted = self.resolution < 1.0 && (brought || self.base().is_visible_in_tree());
         if wanted
             && self.low.is_none()
             && let Err(error) = self.make_low()
@@ -498,6 +530,8 @@ impl ErMarch {
         if let Some(place) = place {
             self.world_state = OnceCell::from(world_of(&place));
             self.place = Some(place);
+            // (what was last worked out is of the world before the pilot's loop, whose units were others)
+            self.look_drawn(1.0 / self.drone.view_scale());
         }
         self.following = true;
         self.selected.follow(&mut self.live, &state);

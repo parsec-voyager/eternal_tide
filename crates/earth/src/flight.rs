@@ -11,7 +11,7 @@
 //! close. Flown into the floor at a slant, what's left of the flight is its part along it, so the drone glides along
 //! the ground, up and down slopes and along cliffs.
 
-use crate::geo::{V3, across, add, dot, length, sub, times, up_and_height};
+use crate::geo::{Globe, V3, across, add, dot, length, sub, times};
 use crate::tileset::Tileset;
 use std::time::Instant;
 
@@ -80,6 +80,8 @@ struct Base {
 
 pub struct Ground {
     pub settings: Settings,
+    /// The tileset's
+    globe: Globe,
     started: Instant,
     nearest: Option<Nearest>,
     base: Option<Base>,
@@ -169,8 +171,8 @@ pub fn off_planes(normals: &[V3], bounds: &[f64]) -> V3 {
 }
 
 impl Ground {
-    pub fn new(settings: Settings) -> Ground {
-        Ground { settings, started: Instant::now(), nearest: None, base: None, last: None }
+    pub fn new(settings: Settings, globe: Globe) -> Ground {
+        Ground { settings, globe, started: Instant::now(), nearest: None, base: None, last: None }
     }
 
     fn now(&self) -> f64 {
@@ -188,7 +190,7 @@ impl Ground {
         {
             return Some(t);
         }
-        let down = times(up_and_height(point).0, -1.0);
+        let down = times(self.globe.up_and_height(point).0, -1.0);
         let t = tiles
             .ground(point, down)
             // In a hole (a tile not in yet): the ground of the tile standing in for it, which is what's drawn there
@@ -252,7 +254,7 @@ impl Ground {
 
     /// How far a point is over the valley level, at least BASE_LEAST meters: the height auto scale measures
     pub fn base_height(&self, point: V3) -> f64 {
-        (up_and_height(point).1 - self.base()).max(BASE_LEAST)
+        (self.globe.up_and_height(point).1 - self.base()).max(BASE_LEAST)
     }
 
     /// The lowest ground (meters over the ellipsoid) of the loaded tiles straight down from points around point, on
@@ -266,7 +268,7 @@ impl Ground {
         reach: f64,
         samples: std::ops::Range<usize>,
     ) -> Option<f64> {
-        let up = up_and_height(point).0;
+        let up = self.globe.up_and_height(point).0;
         let (side, other) = across(up);
         let among = tiles.loaded_around(point, VALLEY_RINGS[VALLEY_RINGS.len() - 1] * reach);
         let mut lowest: Option<f64> = None;
@@ -275,7 +277,7 @@ impl Ground {
             let angle = (k as f64 + 0.5 * (ring % 2) as f64) * std::f64::consts::TAU / VALLEY_RAYS as f64;
             let out = VALLEY_RINGS[ring] * reach;
             let q = add(point, add(times(side, out * angle.cos()), times(other, out * angle.sin())));
-            let (up_q, h_q) = up_and_height(q);
+            let (up_q, h_q) = self.globe.up_and_height(q);
             if let Some(t) = tiles.loaded_ground(q, times(up_q, -1.0), Some(&among)) {
                 let h = h_q - t;
                 lowest = Some(lowest.map_or(h, |l: f64| l.min(h)));
@@ -299,7 +301,7 @@ impl Ground {
             self.base = Some(Base { base: lowest, target: lowest, round_low: None, index: 0, at: now });
             return;
         }
-        let altitude = up_and_height(point).1;
+        let altitude = self.globe.up_and_height(point).1;
         let below = self.ground_height(tiles, point).map(|ground| altitude - ground);
         let reach = share * (altitude - lowest).max(BASE_LEAST);
         let count = VALLEY_RINGS.len() * VALLEY_RAYS;
@@ -358,7 +360,7 @@ impl Ground {
         for _ in 0..FLOOR_PASSES {
             let point = add(end, movement);
             let Some(ground) = self.ground_height(tiles, point) else { break };
-            let up = up_and_height(point).0;
+            let up = self.globe.up_and_height(point).0;
             let (out, depth, nearest);
             if ground >= 0.0 {
                 // Far over it by the nearest ground measured last, it isn't searched for again until the drone may be

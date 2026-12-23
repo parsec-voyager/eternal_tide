@@ -115,8 +115,8 @@ pub(crate) fn bytearray_of<'py, const N: usize, T: Copy>(
 ) -> PyResult<Bound<'py, PyByteArray>> {
     // Written straight into the bytearray's own memory: a level's points are megabytes
     PyByteArray::new_with(py, values.len() * N, |raw| {
-        for (chunk, &value) in raw.chunks_exact_mut(N).zip(values) {
-            chunk.copy_from_slice(&bytes(value));
+        for (chunk, &value) in raw.as_chunks_mut::<N>().0.iter_mut().zip(values) {
+            *chunk = bytes(value);
         }
         Ok(())
     })
