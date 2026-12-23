@@ -1400,7 +1400,7 @@ endless climb; the export from Blender; the nine-branch tree, measured in the he
 maps beside their old versions; Blender's drawing, and the digit fractals deleted; bark. It starts once section 1's
 bugs are done (the user, 22 December: the bugs first).
 
-### [ ] A hyperbolic map, as a separate place to fly: endless rooms in curved space
+### [~] A hyperbolic map, as a separate place to fly: endless rooms in curved space
 
 Endless twelve-sided rooms with pentagon windows (the right-angled regular dodecahedron, four round each beam), flown
 from inside, light going straight as it does there. Flying forward does what a dive does on the other maps: each window
@@ -1426,14 +1426,24 @@ Decided (the user, 22 December):
   fractal trees' bark, solved once for both.
 - One color all along each endless wall, and an arrow on the HUD back to the room the flight started in.
 - Rooms all alike but for the walls' colors; a few designs picked by a seed can come later.
-- It starts after the general fractal engine's nine-branch tree, whose parts it uses: a new kind of map in the game,
-  mirrored copies, the drawing in batches, the export from Blender.
+- Its drawing starts after the general fractal engine's nine-branch tree, whose parts it uses: a new kind of map in the
+  game, mirrored copies, the drawing in batches, the export from Blender. The numbers need none of that and came first
+  (the user, 23 December).
 
-The order, each step flown before the next: the numbers, tested with no picture; bare beams on the Mac; the headset
-(both eyes, the fog, the rooms' size); auto scale, stop at surface, clicks, orbit and the arrow; the room's look,
-designed in Blender and exported; Blender's drawing; the endless walls. To watch for: far rooms swell fast as they near
-(true perspective, but it may read as stretching: the bare beams will tell), and in the headset the farthest room looks
-only 12 m away with 20 m rooms, which may feel cramped.
+The numbers are in (`crates/engine/src/rooms.rs`, 23 December; no host uses them yet): any room whose walls meet only at
+right angles, curved or a flat box, checked as it's made; which room the drone is in and where in it; the nearest beam;
+the rooms round a room. Tested with no picture on the dodecahedron, a room with two six-sided walls and a flat box:
+1,000 windows out and back end in the same room and place, against the same way worked out exactly; circling a beam
+turns the drone by 106.26 degrees; no beam is nearer than the room's own; how far the nearest one is never jumps. In the
+cloud a step takes 0.3 microseconds, the nearest beam 0.2, and the 13,157 rooms that matter with the fog ending at 49 m
+are listed in 24 ms, once a map. Left for their own steps: rays, which rooms are in view, the arrow home (the address
+gives the way, but the distance needs a shared exponent past some 440 rooms), an address and pose in a replay.
+
+The order from here, each step flown before the next: bare beams on the Mac; the headset (both eyes, the fog, the rooms'
+size); auto scale, stop at surface, clicks, orbit and the arrow; the room's look, designed in Blender and exported;
+Blender's drawing; the endless walls. To watch for: far rooms swell fast as they near (true perspective, but it may read
+as stretching: the bare beams will tell), and in the headset the farthest room looks only 12 m away with 20 m rooms,
+which may feel cramped.
 
 ## 6. Blender on the Rust engine
 
