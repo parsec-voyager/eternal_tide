@@ -63,7 +63,9 @@ layering or performance:
   by `tests/march_check.gd` with `--drone`, a dive and the way back by `tests/copies_flight.gd` (no error, no jump, a view
   picked a way back the same as one picked anew), and each eye's picture by `tests/xr_copies.gd`. A map without a top is
   climbed and come home in by `tests/copies_climb.gd` (a hundred branches up, then back to the start by the engine's
-  numbers: the same view, the same distance), which leaves its states for `march_check.gd --state=`.
+  numbers: the same view, the same distance), which leaves its states for `march_check.gd --state=`. Their design in
+  Blender has a check of its own (the add-on's `tools/copies_check.py`), whose `--record vectors/engine` writes
+  `copies_blender.json` anew: a design's rules, and where Blender's preview has each of its pieces.
   `tests/fast_approach.gd` is for a surface that fills the view: beside a thin tree it says THROUGH of a flight that went
   past; `tests/blender_lines.gd` finds too few lines beside one (what it judges must still be ok). The lens clip held
   out, as over the solid fractals: `tests/fractal_lens_clip.gd`.
