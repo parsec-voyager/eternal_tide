@@ -19,8 +19,11 @@
 //! - [`level`]: a level's tiles near the drone as arrays, and the next level's from them.
 //! - [`mandelbrot`]: a Mandelbrot floor's exact numbers: where it is in the complex plane, reference orbits in fixed
 //!   point and the search for a longer-lived one, the skip-ahead tables made from one.
-//! - [`march`]: the solid fractals drawn by marching rays (the Menger sponge, the Mandelbulb): where the map is in one
-//!   exactly, how far a point is from it at any depth, and what a view's shader is given to draw the same.
+//! - [`march`]: the solid fractals drawn by marching rays (the Menger sponge, the Mandelbulb): how far a point is from one
+//!   at any depth, and what a view's shader is given to draw the same.
+//! - [`place`]: where a map is in a fractal, exactly, at any depth, and the loops that keep its numbers near 1.
+//! - [`surface`]: what a flight asks of a fractal's surface, the same of every fractal map: the nearest point, how far a
+//!   line may go, whether a move or a ray meets it.
 //! - [`levels`]: a substitution map's kept levels: each cut from the one above it once, shared by the tick and the builds.
 //! - [`mesh`]: a mesh's lattice near a point, face by face: what a surface map's frames stand on.
 //! - [`mesh_giants`]: a surface map's giant frames levels: the pieces reaching a window round the camera, exactly.
@@ -130,6 +133,7 @@ pub mod near;
 pub mod numbers;
 pub mod patch;
 pub mod pieces;
+pub mod place;
 pub mod planet;
 pub mod records;
 pub mod rule;
@@ -155,6 +159,7 @@ pub mod sub_tick;
 pub mod subdivide;
 pub mod supply;
 pub mod supply_bounds;
+pub mod surface;
 pub mod tick;
 pub mod tiling;
 pub mod view;
