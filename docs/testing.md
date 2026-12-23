@@ -343,3 +343,5 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   Distance From the Start began anew), and the HUD's Scale and Altitude jumped by the loops made so far -> `reload_map.gd`
   climbs back out past the start (CLIMB) and reads the HUD's Scale; `features.rs`'s
   `a_flight_taken_over_deep_down_climbs_out_as_it_would_have`.
+- 12-23 no test took the headset's controls away in flight, as its own menu does: the drone flew on under the menu ->
+  `tests/xr_menu.gd`, which sends OpenXR's signals itself or, with `--real`, waits for somebody to open the menu.

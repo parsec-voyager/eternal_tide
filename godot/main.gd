@@ -920,6 +920,9 @@ func menu_button() -> void:
 ## The first lesson (lesson.gd), from the menu, on a world of its own
 func start_lesson() -> void:
 	menu.leave()
+	# (the menu can be open over one: it ended itself a frame later, and took the new one for its own)
+	if lesson != null:
+		lesson.finish()
 	lesson = Lesson.new()
 	add_child(lesson)
 	lesson.start(self)

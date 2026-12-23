@@ -91,6 +91,7 @@ xr_hands              | quest | 200 |
 xr_hud_far            | quest | 120 | --map=res://maps/torus_strapwork.json
 xr_inside             | quest | 150 | --map=res://maps/knot_smooth.json --span=70
 xr_lens_clip          | quest | 200 | --map=res://maps/torus_strapwork.json
+xr_menu               | quest | 150 | --map=res://maps/torus_strapwork.json
 xr_panel              | quest | 120 | --map=res://maps/torus_strapwork.json
 xr_panel_list         | quest | 200 | --map=res://maps/torus_strapwork.json
 xr_rooms              | quest | 120 | --map=res://maps/rooms.rooms.json
