@@ -320,7 +320,18 @@ Next:
     work four ticks in five.
 - A level's first arrival, the other kind of jump (the Mac's dives of 22 December, busy: 2.1 to 3.1% at loops 6 to 9,
   levels 4 to 7 each drawn for the first time with every builder busy). Not a swap: nothing of the level was drawn
-  before. Not worked on yet; its measure is `hold_swaps.gd`'s lines whose levels list gains a level.
+  before. Most of them come in a dive's first 3 seconds, which `xr_loops` doesn't count unless told to (`--from=0.3`).
+  - Measured in the cloud, 23 December: the slow dive flown in the frames' own time (a scratch clock: every frame a
+    60th of a second, a build as long as its processor time, times 4), so the slow drawing there changes nothing of
+    what lands when; the levels' ages are the Mac's within a tenth (1.35 loops on average and 4.9 each frame's oldest;
+    the Mac 1.32 and 4.97). The triangles monkey, 6 dives a side, the first 3 seconds: changes over 1% 11.0 a dive and
+    over 2% 4.7 with the builds made to last, 6.5 and 0.8 without (`--build-held=1`). So those builds made a dive's
+    start worse: one takes 2 to 3 times as long to build as the same level's plain one, and a level's first was one.
+  - Mended: a level's first build isn't made to last, only those after it (`build_ask_held()`, a test in
+    `cell_floor.rs`). By the dive test that takes no light's turn for a jump, 6 dives a side: over 1% 6.8 a dive for
+    11.2, over 2% 1.2 for 4.2. The smooth monkey (3 a side) over 1% none for 1.3, the knot none for 0.3. From the 3rd
+    second on none over 0.5% either way, and the builds drawn are as fresh. Not flown on the Mac or the headset yet.
+  - What's left there is the builds' own time: with each in 0.7 of it, over 1% 2.7 a dive and over 2% none.
 - A patch on a face that touches the drone's only at a corner is taken for the surface unmeasured where the corner is
   irregular and the surface has an open edge (its frame there has no third order, so its bound is 0). Today another
   face nearly always refuses the level: 2 of 861 levels drawn as patches were off the surface on such a face
