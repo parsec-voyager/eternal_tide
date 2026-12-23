@@ -37,8 +37,14 @@ log buffer: `adb logcat -G 16M`.
 
 - `tools/quest_test.sh <out> <timeout s> --test=res://tests/xr_<name>.gd [--map=...]` writes the launch arguments
   over `adb shell run-as` (Android strips an intent's extras), restarts the app, follows logcat and takes a capture
-  at every `XR SHOT <name>` line. The left controller's X prints `XR SHOT markN`: the wearer marking a moment.
+  at every `XR SHOT <name>` line (within a second or so: print it once what's to be seen has been up a while, and wait
+  after it). The left controller's X prints `XR SHOT markN`: the wearer marking a moment.
 - Run a headset test on the desktop first.
+- With no headset at hand (a cloud session too): `tools/stand_in_headset.sh` runs the game in a made-up one on a Linux
+  machine (Monado, OpenXR's open runtime; its head sways): two eyes in one picture and OpenXR's own calls, so what
+  breaks for being drawn twice, by the head's place or in a part of the picture (`xr_march.gd`'s `--region=`) breaks
+  there. `tests/eye_pictures.gd` reads back what each eye is drawn. No frame rates, no foveation (`--bend=0.67` has the
+  solid fractals' own as at the panel's medium), and nothing of the vendors plugin's.
 - Captures: `adb exec-out screencap` is 4128x2208, both eyes side by side, each eye rotated (the displays are
   canted: measure by corners and diagonals). `.eye.png`/`.png` are the middle crop, `.full.png` the whole. A capture
   is black while the headset is off a face. For anything placed by where the eye is (sky shaders, things at
@@ -65,7 +71,10 @@ log buffer: `adb logcat -G 16M`.
   fps; `xr.gd` asks for 72 from its first second (`watch_refresh`). Check the refresh rate before reading fps.
 - Dynamic resolution (the vendors plugin's default, `xr/openxr/extensions/meta/dynamic_resolution`) is on, and
   every headset frame rate rides on it: off, the fast dives fell from 50.1 to 33.0 fps (plane_penrose_frames) and
-  61.1 to 42.9 (monkey_triangles_smooth). The system picks the drawn size by GPU load (88% each way at light load).
+  61.1 to 42.9 (monkey_triangles_smooth). The system picks the drawn size by GPU load: 88% each way at light load, 50%
+  at the least (VrApi's `SF=`), so a view too heavy at "full resolution" has a quarter of its pixels. Godot doesn't
+  tell scripts the size: `xr_region.rs` reads it. It follows the load a second or two late: a heavy view right after a
+  light one is drawn at the light one's size at first, three times the pixels (one frame of 313 ms, the solid fractals').
   A GPU saving may show as a sharper picture before it shows as fps. Shaders: see
   [pitfalls.md](pitfalls.md) (never place anything by `SCREEN_UV` in the headset).
 - A viewport drawn with `UPDATE_ONCE` into an OpenXR composition layer gets a new static swapchain each draw: use
@@ -98,6 +107,15 @@ log buffer: `adb logcat -G 16M`.
   there means GPU-throttled, not CPU), and Godot's TIME_PROCESS monitor is the last second's maximum, not a frame's.
   The logs have per-second means (`gpu_ms`, `render_ms`, `tick_ms`).
 - A replay's fps in the headset is lower than the pilot's (following costs): take fps from the pilot's own log.
-- `scaling_3d_scale` on the XR viewport costs an upscale pass: not a way to save GPU time.
+- **Never `scaling_3d_scale` on the XR viewport:** nothing is drawn. The system's dynamic resolution has the view drawn
+  in a part of its picture, and Godot 4.7.2 holds that part against the scaled picture, which it doesn't fit in ("When
+  supplying a custom region, it must be contained within the framebuffer rectangle", then "!draw_list.active"); the GPU
+  time of such a run is an empty frame's (22 December 2026: the solid fractals at 0.7 and 0.5). Once the system has made
+  the part small enough, a heavy view is drawn again, at the part's own size. To draw a thing in fewer pixels: a pass
+  into a picture of its own, laid over the view by each pixel's own ray (`march_low.rs`, `march_picture.gdshader`).
+- **A picture of its own gets nothing of what the system does for the view:** neither its smaller size under load nor its
+  foveation (the edges coarser). At half of the view's full size, all as fine, the solid fractals took 1.4 to 1.5 times
+  the time of the view at "full resolution", which was itself at half size by then (22 December 2026). So size it by the
+  part the view is drawn in, and make its edges coarser yourself (`march_low.rs`, `bent()`): then 88 ms fell to 18.6.
 - The headset's settings change its frame rates (antialiasing above all): compare fps only between runs with the
   same settings ([testing.md](testing.md)).

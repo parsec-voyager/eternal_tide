@@ -1477,7 +1477,8 @@ One system with the solid fractals (the Mandelbulb and the Menger sponge, drawn 
   go without passing it, where a line meets it. The flight's half of it (`Surroundings`) every map has already.
 - The trees bring an address beside the place, an exact search, and triangles in clumps. The solid fractals bring a
   distance that's never too far (the sponge's exact, the bulb's 1.04 to 4.3 times too short), and a shader that meets
-  the same surface as the engine (98.8 to 100% of rays in ten views).
+  the same surface as the engine (99.9 to 100% of the rays that end, in ten views; up to 4%, along a wall's horizon,
+  run out of steps short of it).
 - The order below stays. The shared part is taken out of `march.rs` in the first step, with the sponge and the bulb
   flying as before; its node code in the second. Both in one map (trees on a sponge) comes later, if wanted: the shader
   has to write its depth first, which it doesn't yet.
@@ -1491,6 +1492,28 @@ The order, each step flown before the next: the numbers and the closest point, t
 endless climb; the export from Blender; the nine-branch tree, measured in the headset; a small forest; the two old
 maps beside their old versions; Blender's drawing, and the digit fractals deleted; bark. It starts once section 1's
 bugs are done (the user, 22 December: the bugs first).
+
+### [~] Solid fractals drawn a ray a pixel: the Menger sponge and the Mandelbulb (`march.rs`)
+
+A first trial, 22 December, written from the published math (docs/research.md): a map kind of its own, `.march.json`
+(`tools/march_map.py`), nothing else changed. Both fly with auto scale, stop at surface, clicks and the spectator
+view. The sponge is sharp at any depth (flown headless to 1e-340, eight minutes at full throttle and never through a
+wall, drawn and checked at 1e-102, its numbers at 1e-250, at corners and edges too). The Mandelbulb is rich to some 6
+to 12 decades down, then drawn out into smooth sheets, its own shape.
+Last checked: 22 December.
+- The user likes the look (22 December, from pictures). Theirs to say: whether a third comes next. Suggested: a folded
+  fractal with more to see than the sponge (the Mandelbox or a kaleidoscopic one), which stays sharp at any depth.
+- In the headset (22 December, `tests/march_time.gd`; 13.9 ms is a frame's room, 2.1 of it taken with nothing drawn), the
+  GPU's ms at 1.0, 0.7 and 0.5: the sponge 11.2, 11.2 and 6.2, deep down 19.7, 12.4 and 11.7, at an edge 23.1, 12.0 and
+  11.3; the Mandelbulb from outside 11.4, 11.3 and 10.7, close to it 88, 31 and 18.6, deep down 94, 33 and 19.4. Maps open
+  at 0.5: 72 fps but for close to the bulb and deep down it, 52 and 48. All of it on the Mac is still to be timed.
+- A heavy view that follows a light one has a long frame or two there, 101 to 313 ms at 1.0, each once: the headset draws it
+  at the light one's size, three times the pixels, till its system has shrunk it a second or two later (its log's
+  `SF=0.89` with `App=291ms`, then `SF=0.50`). That's the bulb's long frame; the sponge's 101 to 116 ms look like two such
+  in a row, not made sure of. At 0.5 it should be a fifth of that. Nothing done about it.
+- To do if it goes on: a first pass at a few pixels a ray, the rest starting from it; the picture's edges smoothed (each
+  pixel is one ray, so they crawl); its depth written, for anything drawn among it; a gap of the bulb's too thin for
+  the drone told from a wall (five minutes into a dive, 1e-74, among sheets thinner than itself, it stood still).
 
 ### [~] A hyperbolic map, as a separate place to fly: endless rooms in curved space
 
@@ -1701,6 +1724,7 @@ The user's to say or to try (each written out in its item above):
 - By hand in the headset: Head Moves Drone with a gamepad flying, the orbit switch with the panel open, a gamepad's
   stale taps (the reviews' item); the Earth's sky from its start (the orb under the globe, the stars still); a smooth
   map's load, a short wait over black till it's whole (the smooth map's start item).
+- Whether a third solid fractal comes next, a Mandelbox (section 5).
 - A map exported again while it's flown (desktop): loaded again in place, the drone where it was (`godot/reload.gd`).
   Tests pass on the Mac, an export from Blender 5.2.2 over the map being flown too; not yet flown by hand. The longest
   frame as it loads is 58 to 114 ms there, a hitch that shows.
