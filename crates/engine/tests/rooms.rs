@@ -1,11 +1,15 @@
 //! Endless rooms ([`eternal_return_engine::rooms`]): the right-angled dodecahedron against its own numbers worked out
 //! exactly in Q(sqrt 5), and it, a room with two six-sided walls and a flat box against what must hold in any: the same
-//! room by every way there, nothing changed by crossing a wall, the nearest beam of all, no jump in how far it is.
+//! room by every way there, nothing changed by crossing a wall, the nearest beam of all, no jump in how far it is. Then
+//! what's drawn (rooms::beams, rooms::sight): the beams' surface against its own drawing, and the picture against sight
+//! lines followed step by step through the rooms.
 
 use dashu::base::BitTest;
 use dashu::integer::{IBig, UBig};
 use dashu::rational::RBig;
 use eternal_return_engine::numbers::Q5;
+use eternal_return_engine::rooms::beams::{Beams, Drawn};
+use eternal_return_engine::rooms::sight::{Seen, Sight, side};
 use eternal_return_engine::rooms::{Address, Place, Point, Pose, Room, Space};
 use std::collections::{HashMap, HashSet};
 
@@ -655,4 +659,286 @@ fn a_move_or_wall_that_isnt_one_changes_nothing() {
         place.step(&room, [1e12, 0.0, 0.0]);
         assert!(room.walls.iter().all(|wall| beyond(wall, &place.pose[3]) < 1e-11), "{name}: {place:?}");
     }
+}
+
+// ----- what's drawn -----
+
+/// The product of the space's ways, as the module's own (its is private)
+fn product(space: Space, a: &Point, b: &Point) -> f64 {
+    let flat = a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    if space == Space::Curved { flat - a[3] * b[3] } else { flat }
+}
+
+/// A room's own point from its x, y and z
+fn own(space: Space, [x, y, z]: V3) -> Point {
+    [x, y, z, if space == Space::Curved { (1.0 + x * x + y * y + z * z).sqrt() } else { 1.0 }]
+}
+
+fn at(pose: &Pose, p: &Point) -> Point {
+    std::array::from_fn(|row| (0..4).map(|k| pose[k][row] * p[k]).sum())
+}
+
+/// How thick the tests' beams are, of how far a wall is
+const THICK: f64 = 0.06;
+
+/// A place somewhere in the first room, outside its beams
+fn free(room: &Room, beams: &Beams, random: &mut Random, size: f64) -> Place {
+    loop {
+        let place = somewhere(room, random, size);
+        if beams.surface(room, &place).distance > 0.0 {
+            return place;
+        }
+    }
+}
+
+#[test]
+fn the_beams_surface_is_where_its_drawn() {
+    let mut random = Random(11);
+    for (name, room, size) in rooms() {
+        let beams = Beams::new(room.space, THICK * size);
+        let drawn = beams.drawn(&room, 8);
+        assert_eq!(drawn.triangles.len(), room.beams.len() * 3 * 8 * 2 * 3, "{name}");
+        // Every corner of it is on the surface, or where another beam has it inside; the way out square to the surface
+        let mut on = 0;
+        for (corner, out) in drawn.corners.iter().zip(&drawn.out) {
+            let p = own(room.space, *corner);
+            let mut place = Place::default();
+            let way = place.way(&room, &p);
+            place.step(&room, way);
+            let distance = beams.surface(&room, &place).distance;
+            assert!(distance < 1e-9 * size, "{name}: a corner {distance} off the beams at {corner:?}");
+            on += (distance > -1e-9 * size) as usize;
+            let w = if room.space == Space::Curved { (0..3).map(|k| out[k] * p[k]).sum::<f64>() / p[3] } else { 0.0 };
+            let out = [out[0], out[1], out[2], w];
+            assert!((product(room.space, &out, &out) - 1.0).abs() < 1e-9, "{name}: a way out that isn't 1 long");
+        }
+        assert!(on > drawn.corners.len() / 2, "{name}: {on} of {} corners seen", drawn.corners.len());
+        // From anywhere, no corner of the room's own beams or its neighbors' is nearer than the surface is said to be,
+        // one is about that near, and going there ends on it
+        let around = room.around(3.0 * size, 100_000).unwrap();
+        for _ in 0..15 {
+            let place = free(&room, &beams, &mut random, size);
+            let surface = beams.surface(&room, &place);
+            assert!((length(surface.way) - surface.distance).abs() < 1e-12 * size, "{name}");
+            let mut there = place.clone();
+            there.step(&room, surface.way);
+            assert!(beams.surface(&room, &there).distance.abs() < 1e-9 * size, "{name}: not the surface");
+            let far = |p: &Point| length(place.way(&room, p));
+            let nearest = (around.iter())
+                .flat_map(|near| drawn.corners.iter().map(|c| at(&near.pose, &own(room.space, *c))))
+                .map(|p| far(&p))
+                .fold(f64::INFINITY, f64::min);
+            let between = 0.2 * size;
+            assert!(nearest > surface.distance - 1e-9 * size, "{name}: a corner nearer than the surface");
+            assert!(nearest < surface.distance.hypot(between) + 1e-9, "{name}: no corner near the surface's nearest");
+        }
+        // Inside a beam it's less than 0, and the way goes out of it
+        for beam in &room.beams {
+            let mut place = Place::default();
+            let line = Place::default().beam(&room);
+            let to = if line.walls == *beam { line.way } else { continue };
+            place.step(&room, to.map(|x| x * (1.0 - 0.3 * THICK * size / length(to))));
+            let inside = beams.surface(&room, &place);
+            assert!(inside.distance < 0.0 && (length(inside.way) + inside.distance).abs() < 1e-12 * size, "{name}");
+            place.step(&room, inside.way.map(|x| x * 1.001));
+            assert!(beams.surface(&room, &place).distance > 0.0, "{name}: still inside");
+        }
+    }
+}
+
+/// How far along a straight line from a place the beams are, by the rooms' own rules alone: on by as much as the beams
+/// are away, again and again; None past far
+fn sight_line(room: &Room, beams: &Beams, from: &Place, way: V3, far: f64) -> Option<f64> {
+    let (mut place, mut gone) = (from.clone(), 0.0);
+    while gone < far {
+        let clear = beams.surface(room, &place).distance;
+        if clear < 1e-7 {
+            return Some(gone);
+        }
+        place.step(room, way.map(|x| x * clear));
+        gone += clear;
+    }
+    None
+}
+
+/// The triangles of the rooms in view as they're drawn: the rooms' points where the eye has them, over their w
+fn drawn_triangles(space: Space, seen: &[Seen], drawn: &Drawn) -> Vec<[V3; 3]> {
+    let mut triangles = vec![];
+    for room in seen {
+        let place = |c: &V3| {
+            let [x, y, z, w] = at(&room.pose, &own(space, *c));
+            [x / w, y / w, z / w]
+        };
+        let points: Vec<V3> = drawn.corners.iter().map(place).collect();
+        triangles.extend(drawn.triangles.chunks_exact(3).map(|t| [0, 1, 2].map(|k| points[t[k] as usize])));
+    }
+    triangles
+}
+
+/// How far along a line from the eye the first of them is
+fn drawn_line(space: Space, triangles: &[[V3; 3]], way: V3) -> Option<f64> {
+    let dot = |a: V3, b: V3| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    let cross = |a: V3, b: V3| [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    let less = |a: V3, b: V3| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+    let mut nearest = f64::INFINITY;
+    for &[a, b, c] in triangles {
+        let (ab, ac, from) = (less(b, a), less(c, a), a.map(|x| -x));
+        let p = cross(way, ac);
+        let (determinant, u) = (dot(ab, p), dot(from, p));
+        if u * determinant < 0.0 || u.abs() > determinant.abs() {
+            continue;
+        }
+        let q = cross(from, ab);
+        let (v, along) = (dot(way, q) / determinant, dot(ac, q) / determinant);
+        if v >= 0.0 && u / determinant + v <= 1.0 && along > 0.0 && along < nearest {
+            nearest = along;
+        }
+    }
+    let far = if space == Space::Curved { nearest.atanh() } else { nearest };
+    nearest.is_finite().then_some(far)
+}
+
+#[test]
+fn the_picture_is_what_straight_sight_meets() {
+    let mut random = Random(12);
+    for (name, room, size) in rooms() {
+        let beams = Beams::new(room.space, 2.0 * THICK * size);
+        let drawn = beams.drawn(&room, 12);
+        let reach = if room.space == Space::Curved { 3.2 } else { 5.0 } * size;
+        let sight = Sight::new(&room, reach, 100_000).unwrap();
+        let far = reach - room.corner();
+        let (mut met, mut unlike) = (0, 0);
+        for _ in 0..3 {
+            let place = free(&room, &beams, &mut random, size);
+            let mut seen = vec![];
+            sight.from(&room, &place, &[], &mut seen);
+            let triangles = drawn_triangles(room.space, &seen, &drawn);
+            for _ in 0..60 {
+                let way = random.way();
+                let truly = sight_line(&room, &beams, &place, way, far);
+                let shown = drawn_line(room.space, &triangles, way).filter(|&d| d < far);
+                match (truly, shown) {
+                    (Some(a), Some(b)) if (a - b).abs() < 0.01 * size => met += 1,
+                    (None, None) => {}
+                    // (a line that grazes a beam's edge, or ends right about where the test stops looking)
+                    _ => unlike += 1,
+                }
+            }
+        }
+        assert!(met > 20 && unlike <= 4, "{name}: {met} sight lines alike, {unlike} not");
+    }
+}
+
+#[test]
+fn crossing_a_window_changes_nothing_in_view() {
+    let mut random = Random(13);
+    for (name, room, size) in rooms() {
+        let sight = Sight::new(&room, 3.0 * size, 100_000).unwrap();
+        for _ in 0..20 {
+            let mut here = somewhere(&room, &mut random, size);
+            // To the wall ahead, by halving, then a hair each way
+            let way = random.way();
+            let (mut near, mut far) = (0.0, 4.0 * size);
+            for _ in 0..60 {
+                let middle = (near + far) / 2.0;
+                let mut there = here.clone();
+                there.step(&room, way.map(|x| x * middle));
+                if there.address == here.address { near = middle } else { far = middle }
+            }
+            let mut there = here.clone();
+            here.step(&room, way.map(|x| x * near));
+            there.step(&room, way.map(|x| x * far));
+            assert_eq!(there.address.walls().len(), 1, "{name}: through one window");
+            let mut views = [vec![], vec![]];
+            for (place, seen) in [&here, &there].into_iter().zip(&mut views) {
+                sight.from(&room, place, &[], seen);
+                // (in an order that doesn't go by the room it's seen from; a room right at the edge may be in one only)
+                seen.retain(|s| s.distance < 3.0 * size * (1.0 - 1e-9));
+                let key = |s: &Seen| s.pose[3].map(|x| (x / size * 1e5).round() as i64);
+                seen.sort_by_key(key);
+            }
+            assert_eq!(views[0].len(), views[1].len(), "{name}: as many rooms");
+            for (a, b) in views[0].iter().zip(&views[1]) {
+                assert!(
+                    off(&a.pose, &b.pose) < 1e-7 * size.max(1.0),
+                    "{name}: a room moved by {}",
+                    off(&a.pose, &b.pose)
+                );
+                assert_eq!(a.first, b.first, "{name}: the first room is another");
+            }
+            assert_eq!(views[0].iter().filter(|s| s.first).count(), 1, "{name}: the first room in view once");
+        }
+    }
+}
+
+#[test]
+fn the_first_room_is_where_the_flight_left_it() {
+    let mut random = Random(14);
+    for (name, room, size) in rooms() {
+        let sight = Sight::new(&room, 4.0 * size, 100_000).unwrap();
+        for _ in 0..30 {
+            let (way, far) = (random.way(), 5.0 * size * random.next());
+            let mut place = Place::default();
+            place.step(&room, way.map(|x| x * far));
+            let mut seen = vec![];
+            sight.from(&room, &place, &[], &mut seen);
+            let first: Vec<_> = seen.iter().filter(|s| s.first).collect();
+            assert_eq!(first.len(), (far <= 4.0 * size) as usize, "{name}: {far} away");
+            for s in first {
+                assert!((s.distance - far).abs() < 1e-9 * size, "{name}: {} away, not {far}", s.distance);
+                let ahead = [0, 1, 2].map(|k| s.pose[3][k]);
+                let along = -(0..3).map(|k| ahead[k] * way[k]).sum::<f64>() / length(ahead).max(1e-300);
+                assert!(far < 1e-3 * size || along > 1.0 - 1e-9, "{name}: not straight behind");
+            }
+        }
+    }
+}
+
+#[test]
+fn no_room_in_view_is_left_out() {
+    let mut random = Random(15);
+    for (name, room, size) in rooms() {
+        let sight = Sight::new(&room, 3.0 * size, 100_000).unwrap();
+        let drawn = Beams::new(room.space, THICK * size).drawn(&room, 2);
+        let (mut left_out, mut all_of_them) = (0, 0);
+        for _ in 0..10 {
+            let place = somewhere(&room, &mut random, size);
+            // A view of four sides through a point beside the place (a headset's eye), as the host has them
+            let ahead = random.way();
+            let eye = random.way().map(|x| x * 0.05 * size);
+            let turned = random.way();
+            let across = [
+                ahead[1] * turned[2] - ahead[2] * turned[1],
+                ahead[2] * turned[0] - ahead[0] * turned[2],
+                ahead[0] * turned[1] - ahead[1] * turned[0],
+            ];
+            let up = [
+                ahead[1] * across[2] - ahead[2] * across[1],
+                ahead[2] * across[0] - ahead[0] * across[2],
+                ahead[0] * across[1] - ahead[1] * across[0],
+            ];
+            let sides: Vec<Point> = [(across, 1.0), (across, -1.0), (up, 1.0), (up, -1.0)]
+                .iter()
+                .map(|(a, sign)| {
+                    let n: V3 = std::array::from_fn(|k| ahead[k] + sign * a[k] / length(*a));
+                    side(room.space, [n[0], n[1], n[2], -(0..3).map(|k| n[k] * eye[k]).sum::<f64>()]).unwrap()
+                })
+                .collect();
+            let (mut all, mut seen) = (vec![], vec![]);
+            sight.from(&room, &place, &[], &mut all);
+            sight.from(&room, &place, std::slice::from_ref(&sides), &mut seen);
+            for s in &all {
+                let shows = drawn.corners.iter().any(|c| {
+                    let p = at(&s.pose, &own(room.space, *c));
+                    sides.iter().all(|side| (0..4).map(|k| side[k] * p[k]).sum::<f64>() > 0.0)
+                });
+                assert!(!shows || seen.contains(s), "{name}: a room in view left out");
+            }
+            left_out += all.len() - seen.len();
+            all_of_them += all.len();
+        }
+        assert!(left_out * 4 > all_of_them, "{name}: only {left_out} of {all_of_them} left out");
+    }
+    // A plane that's nowhere in the curved space cuts nothing off
+    assert_eq!(side(Space::Curved, [0.1, 0.0, 0.0, 1.0]), None);
 }
