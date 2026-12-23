@@ -1516,7 +1516,9 @@ endless climb; the export from Blender; the nine-branch tree, measured in the he
 maps beside their old versions; Blender's drawing, and the digit fractals deleted; bark. The first step was started
 ahead of section 1's bugs (the user, 23 December: "yes do both").
 
-The first step is written (`place.rs`, `surface.rs`, `copies.rs`), tested with no picture; nothing draws a tree yet.
+The first step is written (`place.rs`, `surface.rs`, `copies.rs`), tested with no picture, and the second, the fork, drawn
+and flown (`ErCopies`, `.copies.json`, `tools/copies_map.py`). The user asked for the rest up to a small forest straight
+through (23 December), knowing some of it may be redone.
 Last checked: 23 December.
 - The sponge and the bulb on the shared part flew the same as before, every frame's state alike over 24,000 frames, and
   drew the same pictures to the byte.
@@ -1532,8 +1534,17 @@ Last checked: 23 December.
   giant's limb every few hundred generations up (in made-up maps: 1 in 200 a generation), its wall as far off as the limb
   is big; counted as "inside a solid" from the generation it was found at, it would have stopped auto scale there for
   good (the code review's find, 23 December).
+- The fork (three copies: straight, leaning, and mirrored at a quarter): each solid is one instance of a mesh whose corners
+  the shader works out from 16 numbers told from the eye, so nothing is built or cut, and a trunk a million times the
+  view is as true as a twig. The picture agrees with the engine's own rays within a pixel at the start, 603 pieces and 243
+  decades down, in a mirrored copy, by a wall and from inside a branch; flown through 100 loops and back up by its states,
+  every view was the one it was on the way down. A view has up to 1,750 solids and 52,000 triangles and takes 0.3 to 1 ms
+  to pick on a cloud core, on a thread of its own. The Mac and the headset aren't timed yet.
+- What's thinner than a pixel isn't drawn. A twig comes in at a pixel's width, which on a still picture isn't seen; whether
+  far twigs shimmer in the headset is to be looked at there.
 - A start picked at random beside the home branch was inside another tree's branch in 1 of 20 to 1 of 75 endless trees
-  tried, so a map's start has to be checked against the engine's distance (the second step's).
+  tried. Its distance doesn't tell (a wall's is the same from both sides, and stop at surface then holds the drone in), so
+  the engine is asked whether it's inside (`Flown::inside()`), and the map's loading warns of it.
 
 ### [~] Solid fractals drawn a ray a pixel: the Menger sponge and the Mandelbulb (`march.rs`)
 
