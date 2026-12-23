@@ -4,7 +4,7 @@ description = "Python binding of the Eternal Tide Core, imported as eternal_retu
 version.workspace = true
 license.workspace = true
 edition.workspace = true
-rust-version.workspace = true
+rust-version = "1.94"
 publish = false
 
 [lib]
@@ -17,6 +17,7 @@ doctest = false
 
 [dependencies]
 eternal_return_core = { path = "../core" }
+eternal_return_earth = { path = "../earth" }
 eternal_return_engine = { path = "../engine" }
 eternal_return_flight = { path = "../flight" }
 serde_json = "1.0.154"

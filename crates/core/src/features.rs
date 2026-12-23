@@ -309,6 +309,9 @@ pub struct Features {
     camera: f64,
     /// How much of that was the last step's (shown_camera())
     camera_step: f64,
+    /// How fast flight may shrink the distance auto scale measures (as e to the minus this, a second), where the host
+    /// can't keep up with more; without end: as fast as it's flown
+    pub approach_most: f64,
     reference: Option<f64>,
     /// While zoom is held toward a surface: how much further the zoom's moves have taken the reference than the zoom's
     /// own factor would (1: no further), and so the drone's lengths from the surface auto scale keeps
@@ -470,6 +473,7 @@ impl Features {
             flown: None,
             camera: 1.0,
             camera_step: 1.0,
+            approach_most: f64::INFINITY,
             reference: None,
             zoomed_apart: 1.0,
             measured_by: (false, None),
@@ -874,7 +878,8 @@ impl Features {
         let way = split(sub(point, pose.position), settings.auto_scale_axes);
         // (the move's way toward it times the distance, against the share of the distance's square: no root taken)
         let (toward, square) = (dot(moved, way), dot(way, way));
-        if toward > MOST_APPROACH * square { MOST_APPROACH * square / toward } else { 1.0 }
+        let most = MOST_APPROACH.min(-(-self.approach_most * STEP).exp_m1());
+        if toward > most * square { most * square / toward } else { 1.0 }
     }
 
     /// The distance auto scale keeps the drone's scale in step with: to what it measures to, along its Split Axes
