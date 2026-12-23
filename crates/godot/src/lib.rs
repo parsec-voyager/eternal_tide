@@ -274,6 +274,8 @@ pub struct ErSurfaceMap {
     /// Finished builds' meshes (uploaded: None if empty) and their triangles, until they're written, and what they were
     /// built from
     ready: BTreeMap<i64, (Option<Gd<ArrayMesh>>, usize, BuiltFrom)>,
+    /// Whether any of those is a level the last tick wanted drawn (the others are built ahead of a dive, and kept)
+    to_write: bool,
     /// What each level written was built from (levels_drawn())
     built_from: BTreeMap<i64, BuiltFrom>,
     /// The levels drawn with no builds (patches.rs), and which they were last tick
@@ -369,6 +371,7 @@ impl INode3D for ErSurfaceMap {
             under: false,
             height: 1.0,
             ready: BTreeMap::new(),
+            to_write: false,
             built_from: BTreeMap::new(),
             patches: Default::default(),
             sub_patches: Default::default(),
@@ -535,7 +538,7 @@ impl ErSurfaceMap {
     fn settled(&self) -> bool {
         !self.loading()
             && self.first_surface_in()
-            && self.ready.is_empty()
+            && !self.to_write
             && self.uploads.is_empty()
             && self.workers.as_ref().is_none_or(|workers| workers.settled())
             && self.patches.settled()
@@ -1263,6 +1266,7 @@ impl ErSurfaceMap {
                 }
             }
         }
+        self.to_write = decided.wanted.iter().any(|w| self.ready.contains_key(&w.0));
         self.part(5, acting);
         // What the floor wants drawn, for the stats line: its fine levels (the plain ones, fading in), its coarse ones
         // (whole bars, out to where one holds the view) and whether one does (9 December 2026: the knot's floor
