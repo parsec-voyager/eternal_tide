@@ -1376,11 +1376,6 @@ MatCap of its Solid view, the map's "look".)
 The user keeps creative control of the maps' design and wants to see an agent's map changes as they happen (14
 December; added to the list 21 December, in this order).
 
-#### A map reloaded in Godot when its file changes
-
-First, since the user flies and judges in Godot (the flown look differs from Blender's viewport): the game notices
-that the open map's file changed (a new export) and loads it again in place, the drone where it was.
-
 #### A live bridge into the user's open Blender
 
 At the start of the next session of map design with the user, where it pays off: a small bridge of the add-on's own
@@ -1676,6 +1671,8 @@ The user's to say or to try (each written out in its item above):
 - By hand in the headset: Head Moves Drone with a gamepad flying, the orbit switch with the panel open, a gamepad's
   stale taps (the reviews' item); the Earth's sky from its start (the orb under the globe, the stars still); a smooth
   map's load, a short wait over black till it's whole (the smooth map's start item).
+- A map exported again while it's flown (desktop): loaded again in place, the drone where it was (`godot/reload.gd`).
+  In the cloud every kind passes `tests/reload_map.gd`; not yet flown on the Mac, nor with an export from Blender.
 - The spectator view in Resolume or VDMX; the tree maps' branches at the tips or along each branch (section 5).
 
 Older, unchanged:
