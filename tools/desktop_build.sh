@@ -99,8 +99,7 @@ for file in "${files[@]}"; do
 done
 commit=$(git -C "$root" rev-parse --short HEAD)
 git -C "$root" diff --quiet HEAD -- godot crates || commit="$commit and changes"
-{ cat "$root/docs/playing.txt"; echo; echo "This build: $(date -u +%Y-%m-%d), $commit"; } | sed $'s/$/\r/' \
-  > "$folder/READ ME.txt"
+{ cat "$root/docs/playing.txt"; echo; echo "This build: $(date -u +%Y-%m-%d), $commit"; } > "$folder/READ ME.txt"
 cp "$root/LICENSE" "$folder/LICENSE.txt"
 (cd "$out" && zip -qry "eternal-tide-$system.zip" "eternal-tide-$system")
 echo "$folder.zip"

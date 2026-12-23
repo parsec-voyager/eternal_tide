@@ -149,7 +149,7 @@ jobs:
       - name: Fly it
         timeout-minutes: 5
         run: |
-          unzip -q "eternal-tide-${{ matrix.system }}.zip"
+          7z x -bso0 "eternal-tide-${{ matrix.system }}.zip"   # (Windows has no unzip)
           "./eternal-tide-${{ matrix.system }}/${{ matrix.program }}" --headless --log-file "$PWD/log.txt" -- --autopilot=8 || code=$?
           cat log.txt
           [ "${code:-0}" = 0 ]
