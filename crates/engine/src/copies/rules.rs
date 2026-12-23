@@ -1,16 +1,18 @@
 //! A copies map's rules: its kinds of piece, each with its solids and the spots where it holds copies of the others, as
-//! the map's file has them ([`Rules::from_settings`]), checked, and what's worked out from them once: each spot's move in
-//! whole numbers, a ball about everything that grows from a piece of each kind, and for a map without a top what's above
-//! a piece and how far up to look.
+//! the map's file has them ([`Rules::from_settings`]), checked, and what's worked out from them once: each spot's move
+//! in whole numbers, a ball about everything that grows from a piece of each kind, and for a map without a top what's
+//! above a piece and how far up to look.
 //!
 //! The file's settings:
 //!
 //! - `kinds`: by name, each `solids`, rounded cones (`from`, `to`, `radii`: a ball at each end and what's between them;
-//!   from and to alike is a ball), and `copies`, each with an `id` of its own for good (picks and saved places go by it,
-//!   not by its place in the list), the `kind` it holds or a list to pick from by the seed, its `position`, `turn` (a
-//!   quaternion, w first), `mirror` (its own X turned round, before the turn) and one even `scale`;
-//! - `home`: the kind of the piece the map's own axes and unit are; `endless`: whether there's always a bigger piece it's
-//!   a copy in, else it's the top; `seed`: a whole number, for every pick.
+//!   from and to alike is a ball), and `copies`, each with an `id` of its own for good (picks and saved places go by
+//!   it, not by its place in the list), the `kind` it holds or a list to pick from by the seed, its `position`, `turn`
+//!   (a quaternion, w first), `mirror` (its own X turned round, before the turn) and one even `scale`;
+//! - `color`, for what's drawn (sRGB, 0 to 1): a solid's own, else its piece's, which is that of the copy it's at, else
+//!   its kind's;
+//! - `home`: the kind of the piece the map's own axes and unit are; `endless`: whether there's always a bigger piece
+//!   it's a copy in, else it's the top; `seed`: a whole number, for every pick.
 
 use super::{M3, add, columns, dot, length, less, times, turned};
 use crate::chart::V3;
@@ -23,19 +25,22 @@ use std::collections::HashSet;
 
 /// A quaternion's parts are taken to 2^-TURN_BITS: what a float near 1 holds, and a few more
 const TURN_BITS: usize = 60;
-/// A turn's quaternion may be this far from a length of 1 (what's left is exact all the same: its length is divided out)
+/// A turn's quaternion may be this far from a length of 1 (what's left is exact all the same: its length is divided
+/// out)
 const TURN_OFF: f64 = 1.0e-6;
-/// Copies of copies that come back to the same kind must be under this much of its size: nearer to 1, nothing gets small
-/// in hundreds of generations, and a search has them all to look through
+/// Copies of copies that come back to the same kind must be under this much of its size: nearer to 1, nothing gets
+/// small in hundreds of generations, and a search has them all to look through
 const MOST_SCALE: f64 = 0.99;
 /// The most kinds, and copies a kind, a map may have
 const MOST_KINDS: usize = 64;
 const MOST_SPOTS: usize = 1024;
 /// A map's lengths are under this, and a solid is one over it thick or more (at one end)
 const LARGEST: f64 = 1.0e6;
-/// Up from a piece it's looked for others' limbs, and for those above it that are that much bigger, until either is this
-/// rare
+/// Up from a piece it's looked for others' limbs, and for those above it that are that much bigger, until either is
+/// this rare
 const RARE: f64 = 1.0e-6;
+/// The color of what isn't given one (0xRRGGBB, sRGB)
+const PLAIN: u32 = 0xc8c4bc;
 
 /// A rounded cone in its piece's units: a ball at each end and the cone that touches both
 #[derive(Clone, Debug)]
@@ -46,22 +51,32 @@ pub struct Solid {
     /// Which way to is from from, and how far
     pub axis: V3,
     pub length: f64,
-    /// The side's lean to the axis: how much narrower a unit of it is, and the rest of 1 (None: one end's ball holds the
-    /// other, and that's all there is, at from)
+    /// The side's lean to the axis: how much narrower a unit of it is, and the rest of 1 (None: one end's ball holds
+    /// the other, and that's all there is, at from)
     pub lean: Option<(f64, f64)>,
+    /// Its own color (0xRRGGBB, sRGB), if not its piece's
+    pub color: Option<u32>,
 }
 
 impl Solid {
-    fn new(from: V3, to: V3, radii: [f64; 2]) -> Solid {
+    fn new(from: V3, to: V3, radii: [f64; 2], color: Option<u32>) -> Solid {
         let along = less(to, from);
         let (far, narrower) = (length(along), radii[0] - radii[1]);
         if narrower.abs() >= (1.0 - 1e-9) * far || far < 1e-9 * radii[0] {
             let (at, radius) = if narrower >= 0.0 { (from, radii[0]) } else { (to, radii[1]) };
-            return Solid { from: at, to: at, radii: [radius; 2], axis: [0.0, 0.0, 1.0], length: 0.0, lean: None };
+            return Solid {
+                from: at,
+                to: at,
+                radii: [radius; 2],
+                axis: [0.0, 0.0, 1.0],
+                length: 0.0,
+                lean: None,
+                color,
+            };
         }
         let sine = narrower / far;
         let axis = times(along, 1.0 / far);
-        Solid { from, to, radii, axis, length: far, lean: Some((sine, (1.0 - sine * sine).sqrt())) }
+        Solid { from, to, radii, axis, length: far, lean: Some((sine, (1.0 - sine * sine).sqrt())), color }
     }
 
     /// How far off none of it is left, from x
@@ -113,12 +128,14 @@ pub struct Spot {
     /// With the mirror, if it has one
     pub turn: M3,
     pub scale: f64,
+    /// The color of the pieces it holds, if not their kinds'
+    pub color: Option<u32>,
     exact: Exact,
 }
 
 /// A spot's move in whole numbers: its floats as they are, its turn the one its quaternion stands for exactly, whatever
-/// its length. The turn is matrix / norm, whose rows are at right angles and as long as each other to the last digit, so
-/// the way back is as exact: no generation stretches or skews the next.
+/// its length. The turn is matrix / norm, whose rows are at right angles and as long as each other to the last digit,
+/// so the way back is as exact: no generation stretches or skews the next.
 #[derive(Clone, Debug)]
 struct Exact {
     matrix: [[IBig; 3]; 3],
@@ -208,6 +225,9 @@ pub struct Kind {
     /// A ball about its solids and everything that grows from it
     pub center: V3,
     pub radius: f64,
+    /// The radius of the thickest solid of all that
+    pub thickest: f64,
+    pub color: Option<u32>,
 }
 
 /// A spot a piece may be the copy at, in the piece above it
@@ -247,13 +267,23 @@ fn numbers<const N: usize>(value: Option<&Value>, name: &str) -> Result<[f64; N]
     Ok(out)
 }
 
+/// A color as 0xRRGGBB
+fn color(value: &Value, name: &str) -> Result<Option<u32>, String> {
+    let Some(value) = value.get("color") else { return Ok(None) };
+    let parts: [f64; 3] = numbers(Some(value), &format!("{name}, color"))?;
+    if parts.iter().any(|x| !(0.0..=1.0).contains(x)) {
+        return Err(format!("{name}, color: {parts:?}, not from 0 to 1"));
+    }
+    Ok(Some(parts.iter().fold(0, |all, x| 256 * all + (255.0 * x).round() as u32)))
+}
+
 fn solid(value: &Value, name: &str) -> Result<Solid, String> {
     let radii: [f64; 2] = numbers(value.get("radii"), &format!("{name}, radii"))?;
     if radii.iter().any(|&r| r < 0.0) || radii[0].max(radii[1]) < 1.0 / LARGEST {
         return Err(format!("{name}: radii {radii:?}, no thickness"));
     }
     let end = |key: &str| numbers::<3>(value.get(key), &format!("{name}, {key}"));
-    Ok(Solid::new(end("from")?, end("to")?, radii))
+    Ok(Solid::new(end("from")?, end("to")?, radii, color(value, name)?))
 }
 
 fn spot(value: &Value, name: &str, names: &[&String]) -> Result<Spot, String> {
@@ -294,12 +324,12 @@ fn spot(value: &Value, name: &str, names: &[&String]) -> Result<Spot, String> {
     };
     let at = numbers(value.get("position"), &format!("{name}, position"))?;
     let exact = Exact::new(at, turn, mirror, scale);
-    let (turn, id_hash) = (exact.turn(), text_hash(id));
-    Ok(Spot { id: id.into(), id_hash, kinds, balls: Vec::new(), at, turn, scale, exact })
+    let (turn, id_hash, color) = (exact.turn(), text_hash(id), color(value, &name)?);
+    Ok(Spot { id: id.into(), id_hash, kinds, balls: Vec::new(), at, turn, scale, color, exact })
 }
 
-/// A piece's hash and a number more made into another hash (splitmix64's last steps). What a saved map's picks go by, so
-/// it's kept as it is
+/// A piece's hash and a number more made into another hash (splitmix64's last steps). What a saved map's picks go by,
+/// so it's kept as it is
 pub(super) fn mixed(hash: u64, more: u64) -> u64 {
     let mut x = (hash ^ more.wrapping_mul(0xff51_afd7_ed55_8ccd)).wrapping_add(0x9e37_79b9_7f4a_7c15);
     x = (x ^ (x >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
@@ -349,7 +379,8 @@ impl Rules {
             if solids.is_empty() && spots.is_empty() {
                 return Err(format!("{name}: a kind with nothing in it"));
             }
-            made.push(Kind { name: name.clone(), solids, spots, center: [0.0; 3], radius: 0.0 });
+            let color = color(kind, name)?;
+            made.push(Kind { name: name.clone(), solids, spots, center: [0.0; 3], radius: 0.0, thickest: 0.0, color });
         }
         let home = settings.get("home").and_then(Value::as_str).unwrap_or("");
         let home = names.iter().position(|name| *name == home).ok_or_else(|| format!("home: no kind {home:?}"))?;
@@ -358,6 +389,7 @@ impl Rules {
         let mut rules = Rules { kinds: made, home, endless, seed, holders: Vec::new(), look_up: None };
         rules.check_cycles()?;
         rules.settle_balls();
+        rules.settle_thickest();
         if endless {
             rules.settle_climb()?;
         }
@@ -419,8 +451,8 @@ impl Rules {
         ends.chain(held).collect()
     }
 
-    /// Each kind's ball: its center moved to where the ball is about the least, its radius the least that holds the kind's
-    /// solids and every copy's ball, itself worked out from the kinds' balls, round and round until it settles
+    /// Each kind's ball: its center moved to where the ball is about the least, its radius the least that holds the
+    /// kind's solids and every copy's ball, itself worked out from the kinds' balls, round and round until it settles
     fn settle_balls(&mut self) {
         let count = self.kinds.len();
         let reach = |center: V3, ball: &(V3, f64)| length(less(ball.0, center)) + ball.1;
@@ -473,8 +505,26 @@ impl Rules {
         }
     }
 
-    /// The kinds' copies weighed by their scales to a power: how many times more of that weight a generation down has than
-    /// the one above, and each kind's share of it as many generations go by
+    /// Each kind's thickest solid, its own or a copy's: gone round until none gets thicker (what comes round again to a
+    /// kind is smaller, so a way through each kind once has it)
+    fn settle_thickest(&mut self) {
+        for _ in 0..self.kinds.len() {
+            for i in 0..self.kinds.len() {
+                let kind = &self.kinds[i];
+                let own = kind.solids.iter().map(|s| s.radii[0].max(s.radii[1]));
+                let held = kind.spots.iter().flat_map(|s| s.kinds.iter().map(|&j| s.scale * self.kinds[j].thickest));
+                self.kinds[i].thickest = own.chain(held).fold(0.0, f64::max);
+            }
+        }
+    }
+
+    /// The color of a kind's piece at a spot (None: the top), 0xRRGGBB
+    pub(super) fn color(&self, kind: usize, spot: Option<&Spot>) -> u32 {
+        spot.and_then(|spot| spot.color).or(self.kinds[kind].color).unwrap_or(PLAIN)
+    }
+
+    /// The kinds' copies weighed by their scales to a power: how many times more of that weight a generation down has
+    /// than the one above, and each kind's share of it as many generations go by
     fn growth(&self, power: f64) -> (f64, Vec<f64>) {
         let count = self.kinds.len();
         let mut shares = vec![1.0 / count as f64; count];
@@ -496,8 +546,9 @@ impl Rules {
         (times, shares)
     }
 
-    /// An endless map's way up: which spots a piece of each kind may be the copy at, each as likely as a place in the map
-    /// picked anywhere has it (by its scale to the power of the map's dimension), and how far up to look for others' limbs
+    /// An endless map's way up: which spots a piece of each kind may be the copy at, each as likely as a place in the
+    /// map picked anywhere has it (by its scale to the power of the map's dimension), and how far up to look for
+    /// others' limbs
     fn settle_climb(&mut self) -> Result<(), String> {
         // How much of the room about a place the next generation up's limbs take
         let room = self.growth(3.0).0;
@@ -506,8 +557,9 @@ impl Rules {
                 "too dense to climb without end: each generation up has {room:.2} of the last one's limbs"
             ));
         }
-        // How big a piece is in one that holds it, at the most, by the generation (from a power so high that the biggest
-        // copies are all it counts, and a hair over): the share of a big limb's neighborhood that's as near its side
+        // How big a piece is in one that holds it, at the most, by the generation (from a power so high that the
+        // biggest copies are all it counts, and a hair over): the share of a big limb's neighborhood that's as near its
+        // side
         let size = self.growth(12.0).0.max(0.0).powf(1.0 / 12.0);
         self.look_up = Some((RARE.ln() / room.max(size).ln()).ceil().max(1.0) as usize);
         let (mut low, mut high) = (0.0, 3.0);
@@ -536,12 +588,12 @@ impl Rules {
         Ok(())
     }
 
-    /// What the piece height generations above home is the copy at, being of a kind: the kind above it and its spot (None:
-    /// it's the top)
+    /// What the piece height generations above home is the copy at, being of a kind: the kind above it and its spot
+    /// (None: it's the top)
     pub(super) fn holder(&self, kind: usize, height: usize) -> Option<(usize, usize)> {
         let height = mixed(self.seed, height as u64);
-        // (each waits a random time, the shorter the more it weighs, and the first is it: whatever order the file has them
-        // in, and another copy added changes no pick but those it takes)
+        // (each waits a random time, the shorter the more it weighs, and the first is it: whatever order the file has
+        // them in, and another copy added changes no pick but those it takes)
         let wait = |holder: &Holder| -(1.0 - share(mixed(height, holder.hash))).ln() / holder.weight;
         let first = self.holders.get(kind)?.iter().min_by(|a, b| wait(a).total_cmp(&wait(b)))?;
         Some((first.kind, first.spot))

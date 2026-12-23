@@ -132,6 +132,15 @@ fn required(kind: &str, data: &Value) -> Vec<(&'static str, Kind)> {
             ("shapes/middle/tints", List),
         ],
         "mandelbrot" => vec![("name", Text), ("camera", List), ("units", Number), ("center", List)],
+        "copies" => vec![
+            ("rules/kinds", Table),
+            ("rules/home", Text),
+            ("rules/endless", Flag),
+            ("rules/seed", Whole),
+            ("center", List),
+            ("unit", Number),
+            ("camera", List),
+        ],
         "earth" => vec![("name", Text), ("camera", List), ("tiles", Text)],
         "scene" => vec![
             ("name", Text),
@@ -149,7 +158,7 @@ fn required(kind: &str, data: &Value) -> Vec<(&'static str, Kind)> {
 
 /// A map file's kind by its name's suffix, as godot/main.gd picks its node
 fn kind_of(name: &str) -> &'static str {
-    [".scene.json", ".earth.json", ".mandelbrot.json", ".sphere.json", ".fractal.json"]
+    [".scene.json", ".earth.json", ".mandelbrot.json", ".sphere.json", ".fractal.json", ".copies.json"]
         .iter()
         .find(|suffix| name.ends_with(*suffix))
         .map_or("surface", |suffix| suffix.split('.').nth(1).unwrap())
@@ -193,6 +202,6 @@ fn every_map_kind_has_its_required_fields_and_flies() {
             assert!(!features.loop_on && !features.hold_limits, "{name}: the scene's loop on a map that loops itself");
         }
     }
-    let all = ["earth", "fractal", "mandelbrot", "scene", "sphere", "surface"];
+    let all = ["copies", "earth", "fractal", "mandelbrot", "scene", "sphere", "surface"];
     assert!(all.iter().all(|k| kinds.contains(k)), "a map of every kind: {kinds:?}");
 }

@@ -10,6 +10,7 @@
 //! camera (fly(), height()).
 
 mod built_levels;
+mod copies;
 mod drone;
 mod earth;
 mod fractal;
@@ -33,6 +34,7 @@ mod rays;
 mod readouts;
 mod reloaded;
 mod scene;
+mod solid;
 mod sphere;
 mod sub_patches;
 mod syphon;

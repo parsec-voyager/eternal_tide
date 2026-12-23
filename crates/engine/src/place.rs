@@ -58,6 +58,11 @@ impl Wide {
         Wide::new(self.value * k, self.exponent)
     }
 
+    /// This many of another
+    pub fn by(self, other: Wide) -> Wide {
+        Wide::new(self.value * other.value, self.exponent + other.exponent)
+    }
+
     /// This one over another
     pub fn over(self, by: Wide) -> Wide {
         Wide::new(self.value / by.value, self.exponent - by.exponent)
