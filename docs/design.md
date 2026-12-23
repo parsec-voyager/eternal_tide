@@ -99,6 +99,10 @@ go of, so the test needs it off.)
   scheme with Warren's weights, Catmull-Clark for quads, Stam-Loop for mixed meshes); the conformal layout solved
   once when the map is built; at extraordinary vertices exact, left to drift. Aperiodic designs stay Penrose and
   Darb-i Imam.
+- Faces of five or more sides: a four-sided tile at each corner, the square pattern on all of them, and the mesh's
+  other faces cut so too (the user, 23 December, over a triangle for each side): a smooth map is then the shape of
+  Blender's Subdivision Surface, and any split works. A Penrose map has a rhomb at each corner, as on any face; a
+  Darb-i Imam tile given as one face is drawn whole.
 - The endless Inferno: round columns over square piers, random rather than steered, a random start.
 - The Earth's haze: real air (clear-air Rayleigh scattering plus a haze layer).
 

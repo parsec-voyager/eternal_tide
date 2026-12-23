@@ -442,7 +442,7 @@ pub(crate) fn surface_points<'py>(
     points_out(py, &found)
 }
 
-/// `supply_fit::Supplier::fitted`: the positions a mesh's vertices are to have for its smooth surface to go through
+/// `complete::fitted`: the positions a mesh's vertices are to have for its smooth surface to go through
 /// the ones it's given at them (surface_points()'s arguments, any smooth chart): (positions, float64; how far the
 /// surface still is from the furthest; how many rounds it took)
 #[pyfunction]
@@ -454,9 +454,7 @@ pub(crate) fn surface_fitted<'py>(
 ) -> PyResult<(Bound<'py, PyByteArray>, f64, usize)> {
     let positions = eternal_return_surface::triples(&numbers::<f64>(positions, "positions", "float64")?);
     let faces = faces_of(corners, sides)?;
-    let found = py
-        .detach(|| supply::Supplier::new(positions, faces)?.fitted().map_err(|e| format!("the fit: {e:?}")))
-        .map_err(PyValueError::new_err)?;
+    let found = py.detach(|| complete::fitted(faces, &positions)).map_err(PyValueError::new_err)?;
     Ok((points_out(py, &found.points)?, found.miss, found.rounds))
 }
 

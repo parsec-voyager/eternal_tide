@@ -15,6 +15,7 @@ pub mod labeled;
 pub mod laid;
 pub mod place;
 pub mod plain;
+pub mod polygons;
 pub mod pool;
 pub mod shape;
 pub mod sphere;
@@ -418,6 +419,8 @@ pub struct Today {
 /// read of it. Shared by the frame's thread and the builders' in an `Arc`.
 pub struct Surface {
     pub corners: Vec<Vec<usize>>,
+    /// Which face of the host's mesh each is of, where they were cut from it ([`polygons`]; None: they're its own)
+    pub from: Option<Vec<i64>>,
     pub mesh: Mesh,
     pub chart: Bilinear,
     /// A smooth map's chart (its mesh's subdivision surface), made from the mesh itself, with what answers its trees'
@@ -462,6 +465,11 @@ pub struct Surface {
 }
 
 impl Surface {
+    /// Which color a face has: the host's mesh's face it is, or is cut from
+    pub fn look(&self, face: i64) -> u32 {
+        self.from.as_ref().map_or(face, |from| from[face as usize]) as u32
+    }
+
     /// The chart the map is flown on: its smooth one, else its faces' flat patches
     pub fn chart(&self) -> Chart<'_> {
         match &self.smooth {
@@ -638,6 +646,10 @@ impl Surface {
         let mesh = Mesh::new(corners.clone(), floats(m, "sigma_lo")?, floats(m, "sigma_hi")?, floats(m, "bend")?)
             .map_err(|e| e.0)?;
         let chart = Bilinear::new(&positions, &corners).map_err(|e| format!("{e:?}"))?;
+        let from = m.get("from").map(|_| ints(m, "from")).transpose()?;
+        if from.as_ref().is_some_and(|from| from.len() != corners.len()) {
+            return Err("from: not one for each face".into());
+        }
         // A smooth map: its chart made from the mesh itself
         let smooth = match m.get("chart").and_then(|c| c.as_str()).unwrap_or("bilinear") {
             "bilinear" => None,
@@ -718,6 +730,7 @@ impl Surface {
             places: Default::default(),
             frame: std::thread::current().id(),
             corners,
+            from,
             mesh,
             chart,
             smooth,

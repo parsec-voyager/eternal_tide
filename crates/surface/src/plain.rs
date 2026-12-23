@@ -61,7 +61,7 @@ fn level_of(map: &Surface, today: &Today, window: f64, cells: f64) -> Result<i64
     Ok((today.levels as f64 - steps.floor()).max(0.0) as i64)
 }
 
-/// The surface built: its mesh, each vertex's color looked up by its face of the map, and what it was built for
+/// The surface built: its mesh, each vertex's color looked up by its face of the host's mesh, and what it was built for
 pub fn build(map: &Surface, ask: &Ask) -> Result<(Laid, Built), String> {
     let (today, below) = (&ask.today, &ask.today.below);
     let chart = map.chart();
@@ -94,7 +94,7 @@ pub fn build(map: &Surface, ask: &Ask) -> Result<(Laid, Built), String> {
     let (corners, sizes, of) =
         split_near_flat(&found.corners, &found.sizes, 3, [0.0; 3], SPLIT_TILE * height, map.constants.split_ratio)
             .map_err(|bad| bad.0)?;
-    let looks: Vec<u32> = of.iter().map(|&cell| found.faces[cell as usize] as u32).collect();
+    let looks: Vec<u32> = of.iter().map(|&cell| map.look(found.faces[cell as usize])).collect();
     let corners = corners.iter().map(|&x| x as f32).collect();
     let built = Built {
         world: today.world.clone(),
