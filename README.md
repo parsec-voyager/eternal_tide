@@ -20,9 +20,9 @@ Tide is meant to be played for a crowd: live visuals for electronic music, with 
 
 It's a work in progress, flown so far on an Apple silicon Mac and a Quest 3. The game itself isn't available to download
 yet: the files under Releases are only its engine, packaged for the Blender add-on. To try it now,
-[build the game](#the-godot-game) and make its worlds in Blender with the
-[Eternal Tide add-on](https://github.com/parsec-voyager/eternal_tide_blender). The Earth also needs a Google Maps API
-key of your own.
+build the game and make its worlds in Blender with the
+[Eternal Tide add-on](https://github.com/parsec-voyager/eternal_tide_blender): [the guide](CONTRIBUTING.md) goes
+through both, and how to send in a change. The Earth also needs a Google Maps API key of your own.
 
 ## What's in this repo
 
@@ -124,7 +124,7 @@ godot --headless --path godot --export-debug "Quest" build/eternal_return_quest.
 ## Tests
 
 ```
-cargo test
+cargo test --release
 python3 -I python/tests/test_vectors.py
 python3 -I python/tests/test_engine.py      (needs the compiled module)
 tools/regress.sh <out folder> mac           (the game's verdict tests, in windows kept out of the way; quest: the headset's)
