@@ -187,7 +187,8 @@ impl RungFace {
 /// what it covers) and each of its faces
 #[derive(Debug, Clone)]
 pub struct Rung {
-    pub level: Kept,
+    /// (shared: the next finer level is cut from it, on another thread too)
+    pub level: Arc<Kept>,
     pub faces: Vec<RungFace>,
 }
 
@@ -765,7 +766,7 @@ pub fn rung_of(map: &levels::Map, here: &Here, mut level: Kept) -> Result<Rung, 
             rows: vec![t],
         });
     }
-    Ok(Rung { level, faces })
+    Ok(Rung { level: Arc::new(level), faces })
 }
 
 /// A face's sides from the foot (level units from its root): each its normal and how far it is along it

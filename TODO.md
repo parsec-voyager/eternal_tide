@@ -519,8 +519,24 @@ GPU, more cores looked at only if fast dives are still bound by the CPU after th
 worked out again, the giant levels' builds placed once a tick, a floor node a level and mesh (the user's Darb sphere
 1,003 draw calls to 28 to 54, 33 to 37 frames a second to 64 to 72). Since: 49 to 54 frames a second in that dive,
 the main thread 90%, the GPU 13 of its 13.9 ms.
-Left on the main thread: the floor's exact rung and near cuts (15%), placing its supertiles (10.6%), the frames
-(12%), the giant levels' tint answers worked out exactly (3.75%), Godot's own drawing (some 45%).
+Still bound by it on 22 December, with the dives two to three times as fast (pull request 33): 10.3 ms of work a frame
+on the smooth Penrose monkey, 12.0 on the Penrose plane, 39 to 47 frames a second. So one new thread, for this alone
+(22 December, by our own recommendation: the user leaves the choices of optimization to us, and doesn't recall the
+rule of 12 December): the rungs of the levels a dive comes to next are cut on it (rungs_ahead.rs), the tick taking them
+where it would have cut the same. In the headset, 32 heights a second: 53 and 51 frames a second for 47 on the monkey,
+41 and 42 for 38 on the plane, the tick 7.0 and 7.9 ms for 9.3, 10.7 and 10.5 for 12.5; but it fell behind there, the
+frame still cutting 0.8 to 1.2 rungs a level itself: a cut takes the headset 4 to 5 times as long. Since: each rung
+handed over as it's cut, and asked for as wide as the level comes in. With the thread slowed 4 times and the dive
+eased, 0.04 of the frame's own a level for 0.7 on the plane, 0.12 for 0.7 on the monkey. 2,570 rungs taken in dives and
+climbs held to the tick's own cut of the same level: no tile missing or extra in the window (before that last change).
+In the headset since (23 December, with the easing under "A fast dive held at the last surface build", and the kept draw
+orders in the same app): 27 levels a second for 18 on the plane and 25 for 17 on the monkey, at the same 58 and 68
+frames a second, the frame cutting 100 to 130 rungs itself for 1,600 to 2,400. Memory at equal depth the same with it
+and without (30 s dives in the cloud: 1,389 and 1,388 MB 1,612 loops down the plane, 945 and 951 at 717 on the monkey,
+1,080 and 1,078 at 614 on the smooth Darb torus). It does nothing for a shallow world (under 24 levels, `FLOAT_N`),
+where the rungs are cut from children kept: so nothing for the soak's long frames (below). To do: the Mac.
+Left on the main thread before that: the floor's exact rung and near cuts (15%), placing its supertiles (10.6%), the
+frames (12%), the giant levels' tint answers worked out exactly (3.75%), Godot's own drawing (some 45%).
 The user's Darb torus flight of 15 December (smooth, frames; 64 frames a second, the least 27, the longest 146 ms):
 its slow seconds the floor's rung cuts, 30 to 40 a second at 5 to 10 ms each on the main thread (the ground 23 to 49
 ms of a tick), climbing to the top (n 5 to 1) and diving through n 18 to 20; the near cuts' "new" count there (5,000
@@ -634,6 +650,11 @@ worst frame 140 to 43 ms, seconds with over 20 ms of ground 82 to 52; SOAK PASS,
 seconds with a frame over 30 ms, 271 are the headset's pacing (scripts 2.3 ms, the GPU 6, then 26 ms waiting for the
 display: one frame dropped; 296 the night before, the longest 78 to 43 ms; see "72 frames a second in the headset"),
 40 the scripts (median 39 ms, most 51: the rung cuts as the dives change level, the items below).
+The soak of 23 December (20 min, 135 rounds): in 2 of the 8 seconds with a tick over 18 ms, most of it wasn't the rung
+cuts: 18 of 24 ms at 15 s, all 30 at 860 s. The same yoyo in the cloud, each part timed (12 rounds): level 0's faces
+fitted to the surface, up to 250 in one tick near n 13 (223 of them for the first time, some 0.06 ms each: 15 ms), as
+rung 0 is cut wider or its fits no longer reach. The headset's two are most likely that; it doesn't log the fits. Not
+mended: fits a tick held to a number, or made ahead on the thread that cuts rungs.
 The process's memory (20 December): Godot's count in the flight log never saw the engine's heap (b49d5b3: the whole
 process's now, `process_mb`, the soak judged by its lows). Counted by where it's made (malloc_history, the Mac's
 replays): 0.9 to 1.1 GB the engine's own. The smooth chart's shapes 360 MB, made in the first seconds (each child's
@@ -1075,8 +1096,7 @@ further down (the Penrose plane 1,400 loops down: 15 to 20 loops a second of the
   - With the frame's turn at the supplier's lock as well (two commits not in main yet): the same. The smooth Darb
     torus 1,053 and 1,056 loops down at 32, 68.9 and 69.1 frames a second below today's depth, and 970 at 16,
     71.5; the Penrose monkey at 16, 65.4 below it; the dives and climbs 0, 1, 1 and 0 frames over 60 ms (74).
-  Not yet flown on the Mac.
-- Left, and to be measured there first: a dive this fast asks more of the frame's thread, whose work for each loop
+- Left, as measured then: a dive this fast asks more of the frame's thread, whose work for each loop
   grows with depth (11 to 13 ms of it a loop 200 to 350 loops down the Penrose monkey, 22 to 26 at 500 to 900: "The
   headset's main thread in fast dives"; the tick's time over the loops a second), and the process's memory grows with
   depth as it did (0.5 to 1.2 MB a loop), a dive now reaching in 30 s what took minutes. A walk from the top some
@@ -1093,12 +1113,14 @@ further down (the Penrose plane 1,400 loops down: 15 to 20 loops a second of the
 - 23 December, the easing in the headset (32 heights a second, 30 s, two rounds by turns; a test's app that also held
   the floor's cut-ahead thread and the kept draw orders, 448b135): flat Penrose 59.5 and 58.5 frames a second, its
   least second 53, for 52.7 and 52.0 with the thread and no easing; the Penrose monkey 67.9 and 67.7, least 63, for
-  61.0 and 61.2. No stand of a quarter second on any side. Left: the easing without that thread in the headset (the
-  pace follows the tick, so it should go slower at about the same frames), and the Mac.
+  61.0 and 61.2. No stand of a quarter second on any side. The easing by
+  itself (6a185f3) drew the same, 58.0 and 58.3, 67.6 and 67.7, at 18 and 17 levels a second for the 27 and 25 with
+  those two, the frame cutting 1,600 to 2,400 rungs itself. On the Mac against 3d3d576: 1.9 to 2.9 times as deep on
+  five maps, 77 to 119 frames a second, no second under 59.
 Origin: found by the timed dives on a Linux machine, 22 December (as old as the surface's cells; the headset's 16
 and 32 heights a second dives both ended 401 to 406 loops down).
 Last checked: 2026-12-23, 448b135 in the headset: the easing as above; 22 December, c8fc8fa with this change: the
-dives above: present without it, gone with it down to some 1,000 loops (the smooth maps) there; not flown on the Mac.
+dives above: present without it, gone with it down to some 1,000 loops (the smooth maps) there; the Mac as above.
 
 ### [~] A fast drone no longer flying through auto scale's target
 

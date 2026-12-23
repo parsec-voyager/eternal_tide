@@ -40,6 +40,7 @@
 use crate::map::Map;
 use crate::mesh_data::{MeshBuilder, MeshData};
 use crate::patches::{NEAR_COARSE, NEAR_REACH, Today};
+use crate::rungs_ahead::{Ahead, Course, Cut, Job, Waiting};
 use crate::workers::Lane;
 use eternal_return_engine::below::{Below, World};
 use eternal_return_engine::chart::V3;
@@ -63,6 +64,17 @@ use std::sync::Arc;
 const SUPER_LEAST: f64 = 2.5;
 /// A rung is cut this many times as wide as it's needed: it's kept till the foot has flown the difference
 const RUNG_SLACK: f64 = 1.5;
+/// Rungs are cut ahead of a dive for the levels asked for within this many times as long as the last ones took to land,
+/// and a moment more (s: a tick or two), AHEAD_MOST levels at most; and each as wide as it's asked for that many levels
+/// further on than that (AHEAD_HOLDS), so that one cut serves
+const AHEAD_TIMES: f64 = 2.0;
+const AHEAD_MORE: f64 = 0.03;
+const AHEAD_MOST: i64 = 8;
+const AHEAD_HOLDS: i64 = 4;
+/// ... and this many times as wide as that (the foot a little off where it was foreseen)
+const AHEAD_SLACK: f64 = 1.1;
+/// How many levels passed the widest a level was asked for is remembered over (e times less after so many)
+const ASKS_KEPT: f64 = 20.0;
 /// A level drawn with no build is left unbuilt only while its faces stray from their models by under this share of
 /// what's allowed: nearer that, it's built as well (its build not drawn while it's drawn so), and there when it can't
 /// be (the patches' PATCH_ROOM). Its build let go the moment it was drawn, a level ruled too bent went from drawn to
@@ -398,6 +410,15 @@ fn super_mesh(map: &Map, kind: usize, mirror: bool, outlined: bool, split: u32) 
 #[derive(Default)]
 pub struct SubPatches {
     rungs: BTreeMap<i64, KeptRung>,
+    /// Those cut ahead of a dive and not taken yet, the thread that cuts them (made at the first dive), and how long its
+    /// last jobs took to land (s)
+    waiting: Waiting,
+    ahead: Option<Ahead>,
+    ahead_took: f64,
+    /// How many of the rungs cut were taken from those cut ahead
+    pub rung_ahead: usize,
+    /// None cut ahead: the run's --rungs-ahead=0, a test's other side
+    pub ahead_off: bool,
     /// The fitted models of the faces of rungs let go or cut again, for the next rungs' same faces (FaceModels)
     face_models: sub_ground::FaceModels,
     /// Each level's children of its last parent rung, placed (PlacedChildren), and of the rungs before it most of whose
@@ -406,6 +427,12 @@ pub struct SubPatches {
     /// Level 0's tiles placed (sub_ground::ZeroPlaces), and the world and levels they're placed in
     zero: Option<(sub_ground::ZeroPlaces, Arc<World>, i64)>,
     cut: u64,
+    /// The windows the last tick asked of the rungs, finest first, each in its level's units, and the finest level
+    asked: Vec<f64>,
+    /// The widest each was lately (keep_rungs()), and the finest level then
+    asks: Vec<f64>,
+    asks_finest: i64,
+    finest: i64,
     /// The supertiles' meshes by kind, mirroring, outlined (or the cores alone) and split
     meshes: crate::meshes::Meshes<SuperKey>,
     /// The supertiles' nodes by level and mesh; the rows by level and face (their indices, those free and how many there
@@ -592,6 +619,7 @@ impl SubPatches {
         foot: V3,
     ) -> Result<BTreeSet<i64>, Stop> {
         let mut ready = BTreeSet::new();
+        self.asked.clear();
         let (Some(&lo), Some(&hi)) = (needs.keys().next(), needs.keys().next_back()) else { return Ok(ready) };
         let rule = of.rule;
         // What a level's cut needs of the one above, past its own window: its children's reach out of their parents
@@ -626,6 +654,17 @@ impl SubPatches {
                 ready.insert(d);
                 continue;
             }
+            // One cut ahead that covers it, as it would be cut here
+            if let Some((rung, world, levels)) = self.waiting.remove(&d) {
+                let serves = placed_in(today, &world, levels)
+                    .is_some_and(|(offset, scale)| rung.level.covers(offset, scale, foot, w));
+                if serves {
+                    self.rung_ahead += 1;
+                    self.keep_rung(d, rung, world, levels);
+                    ready.insert(d);
+                    continue;
+                }
+            }
             // Its parent, today's
             let parent: Option<Arc<Kept>> = if d == 0 {
                 None
@@ -644,7 +683,7 @@ impl SubPatches {
             } else {
                 let Some(above) = self.rungs.get(&(d - 1)).filter(|_| ready.contains(&(d - 1))) else { break };
                 if Arc::ptr_eq(&above.world, today.world) {
-                    Some(Arc::new(above.rung.level.clone()))
+                    Some(Arc::clone(&above.rung.level))
                 } else {
                     let Some((offset, scale)) = placed_in(today, &above.world, above.levels) else { break };
                     Some(Arc::new(above.rung.level.rebased(rule, &within, offset, scale)))
@@ -659,7 +698,7 @@ impl SubPatches {
             // tiles of level 0, all ~28,000 of their children placed to keep ~300, 17 to 33 ms of the headset's main
             // thread a cut)
             let from_whole = here.levels < keep::FLOAT_N && parent.is_some();
-            let mut rung = if from_whole {
+            let rung = if from_whole {
                 let parent = parent.expect("a parent");
                 self.cut_from_placed(of, here, today, &parent, d, w * RUNG_SLACK, foot)?
             } else if d == 0 && here.levels < keep::FLOAT_N {
@@ -668,17 +707,140 @@ impl SubPatches {
             } else {
                 sub_ground::cut_rung(of, here, below, parent, d, w * RUNG_SLACK, foot)?
             };
-            // (its faces' models those of the rung before, or of one let go, where they're the same faces)
-            if let Some(before) = self.rungs.get(&d) {
-                self.face_models.keep(&before.rung);
-            }
-            self.face_models.carry(&mut rung);
+            self.keep_rung(d, rung, today.world.clone(), today.levels);
             self.rung_cuts = (self.rung_cuts.0 + 1, self.rung_cuts.1 + began.elapsed().as_secs_f64());
-            self.cut += 1;
-            self.rungs.insert(d, KeptRung { rung, world: today.world.clone(), levels: today.levels, number: self.cut });
             ready.insert(d);
         }
+        self.asked = (lo..=hi).rev().map(|d| window[&d] / units[&d]).collect();
+        // (a level is asked for widest as it comes in, and less as the drone nears the next: what it was at its widest,
+        // let go slowly as levels pass)
+        let passed = (hi - self.asks_finest).unsigned_abs().min(64) as f64;
+        self.asks_finest = hi;
+        self.asks.resize(self.asked.len(), 0.0);
+        for (most, &now) in self.asks.iter_mut().zip(&self.asked) {
+            *most = now.max(now + (*most - now) * (-passed / ASKS_KEPT).exp());
+        }
+        self.finest = hi;
         Ok(ready)
+    }
+
+    /// Level d's rung kept in place of any before, its faces' models those of the rung before, or of one let go, where
+    /// they're the same faces
+    fn keep_rung(&mut self, d: i64, mut rung: Rung, world: Arc<World>, levels: i64) {
+        if let Some(before) = self.rungs.get(&d) {
+            self.face_models.keep(&before.rung);
+        }
+        self.face_models.carry(&mut rung);
+        self.cut += 1;
+        self.rungs.insert(d, KeptRung { rung, world, levels, number: self.cut });
+    }
+
+    /// The rungs the next levels of a dive will ask for, asked of the thread that cuts them (rungs_ahead.rs), after a
+    /// tick: `landing` where the point below comes to if the drone dives on as it does (map units, today's), `descent`
+    /// how fast (its height's log a second, under 0). Those landed since taken in first.
+    #[allow(clippy::too_many_arguments)]
+    pub fn cut_ahead(
+        &mut self,
+        map: &Arc<Map>,
+        here: &Here,
+        below: &Below,
+        today: &Today,
+        foot: V3,
+        landing: Option<V3>,
+        descent: f64,
+    ) {
+        while let Some(done) = self.ahead.as_mut().and_then(Ahead::land) {
+            match done.rung {
+                Ok((d, rung)) => {
+                    self.waiting.insert(d, (rung, done.world, done.levels));
+                }
+                Err(took) => {
+                    self.ahead_took += 0.3 * (took - self.ahead_took);
+                }
+            }
+        }
+        let Some(floor) = map.rule_floor.as_ref() else { return };
+        let (rule, hi) = (floor.rule, self.finest);
+        // (a level passed, or far below where the drone is now since it turned: not waited for)
+        self.waiting.retain(|&d, _| (hi - self.asked.len() as i64..=hi + 2 * AHEAD_MOST).contains(&d));
+        let landing = landing
+            .filter(|_| !self.ahead_off && descent < 0.0 && here.levels >= keep::FLOAT_N && !self.asked.is_empty());
+        let (Some(landing), false) = (landing, self.ahead.as_ref().is_some_and(|ahead| ahead.busy)) else { return };
+        let pace = -descent / rule.log_loop;
+        let course = Course { asked: self.asks.clone(), finest: hi, foot, landing, log_loop: rule.log_loop };
+        let most = (((AHEAD_TIMES * self.ahead_took + AHEAD_MORE) * pace).ceil() as i64).clamp(1, AHEAD_MOST);
+        let lo = hi + 1 - course.asked.len() as i64;
+        let units: BTreeMap<i64, f64> =
+            (lo - 1..=hi + most).map(|d| (d, self.unit(rule, here.world.rho, here.levels, d))).collect();
+        let past = |d: i64| (levels::PAD_STRETCH * rule.pad + rule.child_reach) * units[&(d - 1)];
+        // Each level's kept tiles where they are in today's map
+        let holds = |held: &(Arc<Kept>, V3, f64), round: V3, window: f64| held.0.covers(held.1, held.2, round, window);
+        let mut have: BTreeMap<i64, Vec<(Arc<Kept>, V3, f64)>> = BTreeMap::new();
+        for (&d, kept) in self.rungs.range(lo..) {
+            if let Some((offset, scale)) = placed_in(today, &kept.world, kept.levels) {
+                have.entry(d).or_default().push((Arc::clone(&kept.rung.level), offset, scale));
+            }
+        }
+        for (&d, (rung, world, levels)) in &self.waiting {
+            if let Some((offset, scale)) = placed_in(today, world, *levels) {
+                have.entry(d).or_default().push((Arc::clone(&rung.level), offset, scale));
+            }
+        }
+        // Finest first: what a level is asked for within `most` levels, and what the cuts under it need of it
+        let mut cuts: Vec<Cut> = Vec::new();
+        let mut under: Option<(V3, f64)> = None;
+        for d in (lo + 1..=hi + most).rev() {
+            let u = units[&d];
+            // (the drone is somewhere between a level and the next now, so where it comes to s levels on it asks for
+            // from up to a level sooner, its foot further from where it's going)
+            let ask = |s: i64| {
+                let window = course.window_at(d, s).map(|w| w * u);
+                window.map(|w| [(course.foot_at(s as f64 - 1.0), w), (course.foot_at(s as f64), w)])
+            };
+            let asks: Vec<(V3, f64)> = (1..=most).filter_map(ask).flatten().collect();
+            let held = have.get(&d);
+            let covered = |round: V3, window: f64| held.is_some_and(|h| h.iter().any(|k| holds(k, round, window)));
+            let own = asks.iter().any(|&(round, window)| !covered(round, window));
+            let parent = under.is_some_and(|(round, window)| !covered(round, window));
+            if !own && !parent {
+                // (kept wide enough for the cut under it: that one's parent)
+                if let Some((parent_round, parent_window)) = under.take()
+                    && let (Some(cut), Some(held)) = (cuts.last_mut(), held)
+                {
+                    cut.parent = held.iter().find(|held| holds(held, parent_round, parent_window)).cloned();
+                }
+                continue;
+            }
+            // (round the middle of the foot's way while it's asked for, and as wide as each ask from there)
+            let later: Vec<(V3, f64)> = (1..=most + AHEAD_HOLDS).filter_map(ask).flatten().collect();
+            let (Some(first), Some(last)) = (later.first().or(under.as_ref()), later.last().or(under.as_ref())) else {
+                break;
+            };
+            let round = [0, 1, 2].map(|a| 0.5 * (first.0[a] + last.0[a]));
+            let apart = |p: V3| norm([0, 1, 2].map(|a| p[a] - round[a]));
+            let window = later.iter().chain(under.as_ref()).map(|&(p, w)| apart(p) + w).fold(0.0, f64::max);
+            let window = AHEAD_SLACK * window;
+            under = Some((round, window + past(d)));
+            cuts.push(Cut { d, round, window, parent: None });
+        }
+        // (one with no parent wide enough all the way up: left to the tick)
+        if under.is_some() {
+            while cuts.last().is_some_and(|cut| cut.parent.is_none()) {
+                cuts.pop();
+            }
+        }
+        cuts.reverse();
+        if cuts.is_empty() {
+            return;
+        }
+        self.ahead.get_or_insert_with(Ahead::new).ask(Job {
+            map: Arc::clone(map),
+            world: Arc::clone(today.world),
+            text: here.text.to_string(),
+            levels: today.levels,
+            start: (below.face, below.base.0.clone(), below.base.1.clone()),
+            cuts,
+        });
     }
 
     /// Rung 0 cut in a shallow world by the places of level 0's tiles held (sub_ground::cut_zero()), moved into today's
@@ -1081,9 +1243,11 @@ impl SubPatches {
                 // fell short of the sight as it was cut: it served no frame and was cut again every one, 18,000 cuts
                 // a second climbing the smooth Penrose monkey, the ground 55 ms of the headset's frame, the user's
                 // flight of 14 December 2026. Its stray against what a box that wide may stray by, in this level's
-                // terms)
-                let own_radius =
-                    radius.max(NEAR_REACH * sight / narrowest(&model.frame)).min(STRETCH_MOST * NEAR_REACH * sight / u);
+                // terms. The model is in the rung's world, the sight in today's: a rung cut some loops back, or ahead of
+                // the drone, had boxes up to STRETCH_MOST times as wide as the sight asks)
+                let own_radius = radius
+                    .max(NEAR_REACH * sight / (scale * narrowest(&model.frame)))
+                    .min(STRETCH_MOST * NEAR_REACH * sight / u);
                 let own_allowed = crate::PATCH_FLAT * flatness * (own_radius * std::f64::consts::SQRT_2 * u).max(near);
                 let own = sub_ground::local_stray(
                     of,
