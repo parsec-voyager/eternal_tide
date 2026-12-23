@@ -11,7 +11,7 @@ real momentum and handles the same at every size, whether you're as big as a mou
 
 The worlds are made to be fallen into. There are spheres, rings, knots and planes covered in endless tilings, with
 frames of posts and horseshoe arches standing on them, and some of the patterns, like Penrose's, never repeat. There
-are fractals: a Sierpinski tetrahedron, a galaxy of gem-colored cubes that keep splitting, and the Mandelbrot set as
+are fractals: a Sierpinski tetrahedron, Cantor cubes made of ever smaller gem-colored ones, and the Mandelbrot set as
 a floor to skim over. And there's the Earth, from orbit down to the rooftops, in Google's photorealistic 3D tiles.
 
 Fly it on a computer, or standalone in a Meta Quest 3, with an RC radio, a gamepad or the Quest's own controllers. A

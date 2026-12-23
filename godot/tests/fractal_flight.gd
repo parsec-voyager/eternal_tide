@@ -1,5 +1,5 @@
 extends Node
-## An endless fractal flown deep and back (main.gd --map=res://maps/sierpinski.fractal.json or gem_galaxy.fractal.json
+## An endless fractal flown deep and back (main.gd --map=res://maps/sierpinski.fractal.json or cantor_cubes.fractal.json
 ## --test=res://tests/fractal_flight.gd --out=<folder>, in a window: headless Godot draws nothing; with
 ## --rendering-method mobile, the Quest's renderer; tools/godot_test.sh opens it behind the other windows): fly.gd's
 ## free flight autopilot dives at the closest point on what's drawn at DIVE of its distances a second, auto scale

@@ -1169,10 +1169,10 @@ The third round, 21 December (Astra, read-only, at 2fca796: what the rounds befo
 `fractal.rs`, the tests no list runs, the Python tools; the changes since 52a26f8 still wait for the next review).
 "Seen" is found again in the code or reproduced on 21 December; the rest is the reviewer's, to check before fixing.
 - Looked into and left (22 December): the fractal's closest point (`fractal.rs`, `search()`) opens cells finer than the
-  levels drawn, but no flight gets there with the clip start at its 0.1 drone m. On the Gem Galaxy and the Sierpinski,
+  levels drawn, but no flight gets there with the clip start at its 0.1 drone m. On the Cantor cubes and the Sierpinski,
   3,000 frames (`fast_approach` from far and near at 100 and 1,000 N, a 50 s flight among the shapes, `fractal_flight`):
   an undrawn shape was the closest in 69, each nearer than the clip start, where nothing is drawn at all. The pool has
-  one level to spare on the Gem Galaxy and two on the Sierpinski with a shape as near as the clip start; a clip start
+  one level to spare on the Cantor cubes and two on the Sierpinski with a shape as near as the clip start; a clip start
   pulled in under a third of 0.1 m would use them up.
 
 The second round, 18 December (one reviewer, read-only: the regress list's tests in full, the runners, `TODO.md`,
@@ -1434,14 +1434,14 @@ The user, 13 December: "i want the generality and dont want to limit myself, a f
 example ... i ultimately want this to replace the existing fractal engine". A fractal as a set of copies of itself
 (an iterated function system): each copy its parent turned, scaled and moved, any number of them, each with its own
 ratio, overlapping or not. Written once in the engine and drawn by both hosts. Today's digit fractals
-(`crates/engine/src/fractal.rs`, the add-on's `fractal.py`: the Sierpinski tetrahedron and the gem galaxy) are the
+(`crates/engine/src/fractal.rs`, the add-on's `fractal.py`: the Sierpinski tetrahedron and the Cantor cubes) are the
 special case of copies on a cube lattice, never turned, scaled by a whole factor (2 or 3). So this replaces them:
-those two maps rebuilt on it and flown against the old ones till they look and measure the same, then the digit
-fractals deleted from the engine, both hosts and the map export.
+those two maps rebuilt on it and flown against the old ones till they fly the same (they won't open up as they do now:
+"Nothing morphs", below), then the digit fractals deleted from the engine, both hosts and the map export.
 
 What it keeps from the digit fractals: endless both ways (a dive goes down into a copy; a climb makes up the bigger
-piece the current one is a copy of, by a seed, as the made-up digits do now), pieces opening up by their distance in
-their own size, the closest point on what's drawn (auto scale's mesh mode), stop at surface, loops anywhere. What's
+piece the current one is a copy of, by a seed, as the made-up digits do now), more detail the nearer a piece is in its
+own size, the closest point on what's drawn (auto scale's mesh mode), stop at surface, loops anywhere. What's
 new: copies that lean, so the drone's place is a path of copies plus a place by the last one, in float64 (enough for
 the drone at any angle, simulated 22 December; the pieces around it are worked out from the copy they share, with as
 many digits as the depth takes). A loop changes the size and the origin only, never a direction. Pieces have a
@@ -1461,7 +1461,7 @@ Vector points a child up its branch but drops the parent's twist, so only the tr
 and every copy takes the same 0.4, a short branch carrying as big a tree as a long one.
 
 First maps: a plain three-way fork; that tree (its empties `branch` to `branch.008`); a forest of varied trees to fly
-into, any tree endless, the fog scaling with the drone as it does now; the Sierpinski and the gem galaxy.
+into, any tree endless, the fog scaling with the drone as it does now; the Sierpinski and the Cantor cubes.
 
 Decided (the user, 22 December):
 - Branches only at the tips, as trees grow: trunks plain tubes at every zoom, endless detail at the canopy's edges.
@@ -1471,7 +1471,12 @@ Decided (the user, 22 December):
   200,000 with 0.4 down to 0.2. The headset's own flights want under 800,000.
 - A single tree climbs without end, each tree a twig of a bigger one; a forest has an edge.
 - The climb is the same every time, by a seed saved in the map.
-- The Sierpinski and the gem galaxy open up exactly as now while they move over.
+- Nothing morphs, in any map of this engine (23 December, in place of the two old maps opening up as now while they move
+  over). Of those two: "i dont want the objects to visibly morph as you get closer. i want the appearance to be truer to
+  reality, where it is just one consistent shape frozen in time". And of the engine as a whole: "like the way frames
+  appear on a flat surface as you get closer, but nothing visibly moves". So new detail appears in its place, at its
+  full size, and what's drawn already never moves, grows or changes shape: a tree's twig comes in at a pixel's width,
+  and a cube is either whole or its 8 corners, with no shape between.
 
 One system with the solid fractals (the Mandelbulb and the Menger sponge, drawn a pixel at a time by marching rays:
 `march.rs`, being written on a branch of its own), two ways of drawing (the user, 22 December):
@@ -1571,7 +1576,7 @@ a tick later, as the add-on reads them before its click), each config also appli
 (Scene.apply_config(), as stage c will) and its settings checked against the add-on's. Agreeing tick by tick (10
 December, to float32's rounding), all in tools/core_shadow_all.py: the 13 recorded scenarios, wrap, dives at the
 flat Darb torus's vertex (loops, recenters, full throttle: stop at surface's crossing), the cube sphere (a loop),
-the gem galaxy (28 loops, recenters, the world moved), gravity (toward the selection, to its mesh with auto scale
+the Cantor cubes (28 loops, recenters, the world moved), gravity (toward the selection, to its mesh with auto scale
 and tidal lock, let go down the drone's own Z; on the Habitat along its turned Split Axes; on the Earth to the
 ground below), scaling configs (the Gyre's and the Habitat's clicked, one whose scale range loops the drone into
 it, a let go's default_config), Mandelbrot (a dive of 82 loops, a climb of 29) and the Earth planet (loops by 8,
@@ -1590,7 +1595,7 @@ state()), Record Camera, Keep Drone at Origin (Drone.rescale()), the sound, and 
 given to the core's drone as relabels, as the shadow does; the core's flight never held at the limits on a map
 whose world loops, as Godot's). Checked (tools/core_flight_check.py, against the add-on's own flight): the 13
 recorded scenarios 0.3 to 1% apart (the per-frame against per-tick physics); the Darb torus, the cube sphere, the
-Blue Marble Earth and the gem galaxy dives the same loops and recenters, heights 0.2 to 3.5% apart, no jumps; off,
+Blue Marble Earth and the Cantor cubes dives the same loops and recenters, heights 0.2 to 3.5% apart, no jumps; off,
 frame for frame the same as before. Then (add-on 3b53b84) a Mandelbrot floor (the add-on's loops and
 mandelbrot.loop(), the core's drone relabeled about the point below: the dive 82/84 loops, no jump) and an Earth of
 3D tiles (sphere.floor_move() as the core's floor(), follow_base() a tick at a time; flown headless on 22 December with
