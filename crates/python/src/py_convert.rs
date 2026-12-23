@@ -98,14 +98,15 @@ pub(crate) fn boolean(value: &Bound<'_, PyAny>, name: &str) -> PyResult<bool> {
 // called from worker threads, and the flight's own thread must not wait for them.
 
 /// A flat array of numbers from anything with a buffer of them (a C-contiguous numpy array of the right dtype).
-pub(crate) fn numbers<T: pyo3::buffer::Element + Copy>(
-    value: &Bound<'_, PyAny>,
-    name: &str,
-    kind: &str,
-) -> PyResult<Vec<T>> {
-    let buffer = PyBuffer::<T>::get(value)
-        .map_err(|_| PyTypeError::new_err(format!("{name} must be an array of {kind}, got {}", type_name(value))))?;
-    buffer.to_vec(value.py())
+pub(crate) fn numbers<T: Element + Copy>(value: &Bound<'_, PyAny>, name: &str, kind: &str) -> PyResult<Vec<T>> {
+    let wrong = |_| PyTypeError::new_err(format!("{name} must be an array of {kind}, got {}", type_name(value)));
+    let buffer = PyUntypedBuffer::get(value).map_err(wrong)?;
+    // An empty array may say it's anywhere: Python's array.array gives a constant's address, by its build on a T's
+    // boundary or off it, and into_typed() refuses what's off it
+    if buffer.item_count() == 0 && buffer.item_size() == size_of::<T>() && T::is_compatible_format(buffer.format()) {
+        return Ok(Vec::new());
+    }
+    buffer.into_typed::<T>().map_err(wrong)?.to_vec(value.py())
 }
 
 pub(crate) fn bytearray_of<'py, const N: usize, T: Copy>(

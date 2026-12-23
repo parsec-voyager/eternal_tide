@@ -332,6 +332,9 @@ def test_surface_map():
         assert len(colors) == 4 * mesh[0] and set(colors) <= set(table)
     assert len(bytes(flown.colors(None, table))) == 16 * surface[0] and flown.colors(99, table) is None
     assert refused(flown.colors, pushed[0], array.array("f", [])), "a table of no colors was taken"
+    # (nothing, a byte off a float's boundary, as some builds of Python place an empty array.array)
+    nothing = memoryview(bytearray(12))[1:9].cast("f")[:0]
+    assert refused(flown.colors, pushed[0], nothing), "a table of no colors was taken"
     still = tick(0.05, False)
     assert still[0] is None and not still[2][0] and not still[2][2], "a tick standing still wrote something"
     assert flown.counts()[1:] == (0, 0, 0)

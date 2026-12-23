@@ -1564,7 +1564,8 @@ Each Python module deleted once its Rust version has flown in Blender.
   apart in the drone's place grows eightfold a loop by 8: two flights that differ by one drift apart some ten loops on.)
   On the smooth Penrose sphere and Darb-i Imam torus a few bars are cut finer (above, "Bars cut wrong beside a smooth
   map's uneven corner"), at most 3 sight lines in 1,000 another color. At real time the old version fell up to 35 levels
-  behind the drone where the new keeps up. Left: the core's release with it, the add-on's wheels, a run on the Mac.
+  behind the drone where the new keeps up. Left: a run on the Mac of pull request 52, the core's release with it, the
+  add-on's half.
 - The Mandelbrot floor's exact numbers (22 December): where it is in the complex plane, the reference orbit, its search
   and skip-ahead tables, some 340 lines of `mandelbrot.py`, replaced by the engine's `mandelbrot.rs` through
   `py_mandelbrot.rs`; the shaders and settings stay. Four made-up flights of 5,000 to 43,000 frames, down to a zoom of
