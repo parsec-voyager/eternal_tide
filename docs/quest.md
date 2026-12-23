@@ -80,6 +80,13 @@ log buffer: `adb logcat -G 16M`.
 - A viewport drawn with `UPDATE_ONCE` into an OpenXR composition layer gets a new static swapchain each draw: use
   `draw_now()` (`UPDATE_ALWAYS` one frame, then `DISABLED`) for anything redrawn often.
 
+- The headset's own menu open over the flight, or the headset off: OpenXR's session loses its focus
+  (`session_visible` after `session_focussed`; taken off, `session_synchronized` and `session_stopping` too). `xr.gd`
+  pauses there and puts the panel and `gamepad.gd` to sleep till the focus is back
+  (`controls_gone()`, `controls_back()`), as Meta's store asks (its rules VRC.Quest.Functional.2 and
+  VRC.Quest.Input.4). A test's run only says so in its log ("xr: the headset's own menu took the controls"): its
+  numbers from there on aren't a flight's in front.
+
 ## Measuring the frame rate
 
 - **Performance levels:** the app asks for OpenXR's SUSTAINED_HIGH for the CPU and GPU (`xr.gd perform()`; levels 4

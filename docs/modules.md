@@ -123,7 +123,8 @@ of its own, `py_shapes.rs`, `py_convert.rs`.
 - `main.gd`: the scene's root: loading maps (`ErSurfaceMap`, `ErScene`, `ErEarth`, ...), settings, the flight log,
   sky and fog.
 - `fly.gd`: the camera's flight (the camera stays at the origin and the map is drawn about it), autopilot, replay.
-- `xr.gd`: the headset (OpenXR): the rig, the controllers, the layered HUD and panel, performance levels.
+- `xr.gd`: the headset (OpenXR): the rig, the controllers, the layered HUD and panel, performance levels, the
+  pause under the headset's own menu.
 - `ui.gd`: the settings panel, from `ui_layout.json`; profiles. `hud.gd`: the screen's HUD.
 - `gamepad.gd`, `bindings.gd`, `pads.gd`: controllers and their bindings.
 - `reload.gd`: the open map's file watched, and the map loaded again in place when it changes.

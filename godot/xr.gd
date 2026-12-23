@@ -258,6 +258,14 @@ var dead := 0.2
 ## Whether the Quest controllers fly the drone (the panel's Fly With), or a radio or gamepad connected to the headset
 ## does (fly.gd reads it as on the screen; the Quest controllers then only open, point at and grab the panel)
 var quest_flies := true
+## Whether the flight has the headset's controls (OpenXR's session focused: not before the headset has first given them),
+## and whether the headset's system took them from it: its own menu open over the flight, or the headset off
+## (controls_gone(), till controls_back())
+var focused := false
+var away := false
+## Whether the game heeds it. A test's run doesn't (nobody's there to shut the panel after: a dialog of the system's
+## over a headset held awake would end the test), but the test of it does (tests/xr_menu.gd)
+var menu_pauses := true
 
 
 func start(owner_main) -> void:
@@ -276,6 +284,11 @@ func start(owner_main) -> void:
 	if openxr != null and not openxr.session_begun.is_connected(perform):
 		# (asked again once the session has begun: a level asked for before it has is not kept)
 		openxr.session_begun.connect(perform)
+	menu_pauses = not main.testing
+	if openxr != null:
+		openxr.session_focussed.connect(func() -> void: focused = true)
+		for taken in [openxr.session_visible, openxr.session_synchronized, openxr.session_stopping]:
+			taken.connect(controls_gone)
 	# The headset sets the pace (vsync off: the compositor waits for its own frame)
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	origin = XROrigin3D.new()
@@ -477,12 +490,65 @@ func watch_refresh(delta: float) -> void:
 		print("xr: asked for %d Hz (the display at %d)" % [int(REFRESH), int(now)])
 
 
+## The headset's system has the controls: its own menu opened over the flight, or the headset was taken off (OpenXR's
+## session no longer focused; a run's first frames aren't yet, and lose nothing). Meta's store asks two things of an app
+## then (its rules VRC.Quest.Functional.2 and VRC.Quest.Input.4, read 23 December 2026): it pauses, and nothing the
+## hands do reaches it, no beam or panel shown, while its picture goes on being drawn where the head looks (place()).
+## A radio or a gamepad isn't OpenXR's to take away, so the panel and gamepad.gd sleep too.
+func controls_gone() -> void:
+	if not focused:
+		return
+	focused = false
+	print("xr: the headset's own menu took the controls, or it was taken off%s" % (": the flight is paused" if menu_pauses else ""))
+	if not menu_pauses:
+		return
+	away = true
+	if pressing:
+		button(MOUSE_BUTTON_LEFT, false, pointed)
+		pressing = false
+	grabbing = false
+	beam.visible = false
+	cursor.visible = false
+	panel_layer.visible = false
+	main.camera.extra = {}
+	main.ui.pause()
+	for node in [main.ui, main.gamepad]:
+		node.process_mode = Node.PROCESS_MODE_DISABLED
+
+
+## The controls are the flight's again: it stays paused, the settings panel open in front of the head with its Pause on,
+## and goes on when the pilot shuts the panel (any of the controllers' buttons does) or lets go of Pause, their hands
+## back where they fly from. Gone on by itself, it would have dived on with whatever the hands held as they left the
+## menu. What's still down (the trigger that shut the menu, B) does nothing till it's let go, and nothing the
+## controllers had on before the menu flies on. (In a frame's own turn, not as OpenXR tells of it: the head's place is
+## then still the one from before, wherever the headset was put on again.)
+func controls_back() -> void:
+	away = false
+	print("xr: the controls are the flight's again: it goes on when the panel's shut")
+	for node in [main.ui, main.gamepad]:
+		node.process_mode = Node.PROCESS_MODE_ALWAYS
+	kept_effects = {}
+	main.gamepad.let_go()
+	menu_pressed = true
+	taking = true
+	for side in trigger_was:
+		trigger_was[side] = true
+	for id in ["a", "b", "x", "y"]:
+		panel_was[id] = true
+	set_panel(true)
+	main.ui.ready_to_shut()
+
+
 func _process(delta: float) -> void:
 	watch_refresh(delta)
 	# (the views drawn last frame by draw_now() left undrawn: their layers keep showing those pictures)
 	for view in drawn_now:
 		view.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	drawn_now.clear()
+	if away:
+		if not focused:
+			return
+		controls_back()
 	quest_flies = main.ui.app("fly_with") == "quest"
 	var inputs := quest_inputs()
 	var open: bool = main.ui.is_open
