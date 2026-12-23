@@ -45,10 +45,9 @@ const LEFT_A_SECOND := 0.22
 const SWOOP_TURN := 60.0
 const THERE := 0.3
 const THERE_TURN := 3.0
-## The headset's view is black instead, till what stands round there is built: so many builds of the ground (one may
-## still be of the place before) and the arches; and no longer than this (s)
-const GROUND_BUILDS := 2
-const DARK_MOST := 4.0
+## The headset's view is black instead, so long at least and at most (s), till what stands round there is built
+const DARK_LEAST := 0.4
+const DARK_MOST := 5.0
 ## The next arch: one of the next level down, no wider than this share of the last one, from so near to so far (its own
 ## radii), no further aside than this (degrees), and as much more each second none has been found
 const NEXT_WIDEST := 0.6
@@ -76,12 +75,11 @@ var main
 ## The loading of the map it's of (main.loads): another map loaded ends it
 var load_of := 0
 var step := -1
-## How long the ring's been in the middle (s), what's left of the praise, how long the view has been black (under 0: it
-## isn't), and how many times the ground had been built then
+## How long the ring's been in the middle (s), what's left of the praise, and how long the view has been black (under 0:
+## it isn't)
 var held := 0.0
 var praised := 0.0
 var dark := -1.0
-var ground_builds := 0.0
 ## The ring's middle from the drone and how far it reaches (map units), and how many arches were seen on it last look
 var ring := Vector3.ZERO
 var ring_reach := 0.0
@@ -393,7 +391,7 @@ func swoop(effects: Dictionary, up: Vector3, delta: float) -> void:
 	var off := turn_to(effects, (arch_at - go).normalized(), up, INF if main.xr != null else deg_to_rad(SWOOP_TURN) * delta)
 	if main.xr != null:
 		dark += delta
-		if built() or dark >= DARK_MOST:
+		if dark >= DARK_LEAST and main.map.surroundings_built() or dark >= DARK_MOST:
 			curtain(false)
 			guiding = ""
 	elif (to - go).length() < THERE * arch_radius and off < THERE_TURN:
@@ -417,17 +415,6 @@ func curtain(down: bool) -> void:
 	main.hold_load(down)
 	main.load_hold = -1.0
 	dark = 0.0 if down else -1.0
-	ground_builds = main.map.surface_builds()[0]
-
-
-## Whether the ground is, and the two levels of arches under the marked one's
-func built() -> bool:
-	if main.map.surface_builds()[0] < ground_builds + GROUND_BUILDS:
-		return false
-	var levels := {}
-	for a in main.map.arches(Vector3.ZERO, BEFORE * arch_radius, 0.0, NEXT_WIDEST * arch_radius, 1 << 20):
-		levels[a["level"]] = true
-	return levels.has(arch["level"] + 1) and levels.has(arch["level"] + 2)
 
 
 # ----- the look -----

@@ -85,6 +85,7 @@ made-up tileset for tests). See [earth.md](earth.md).
 Surface maps (`ErSurfaceMap`):
 - `lib.rs`: the node: the engine's floor, its tick, the builds' uploads. `util.rs`: shared helpers (including
   `placeable()`, `drawn_within()`, `linear_uniform()`). `readouts.rs`: the stats line, the trace, what tests ask.
+- `reloaded.rs`: where the drone is, found again on the map loaded again from a changed file.
 - `map.rs`: a map file as the add-on's `tools/export_map.py` writes it, loaded.
 - `patches.rs`: a cells map's floor levels drawn with no builds. `sub_patches.rs`: a substitution map's.
 - `built_levels.rs`: the floor's built levels, uploaded as they land. `workers.rs`: the floor's build threads.
@@ -123,6 +124,7 @@ of its own, `py_shapes.rs`, `py_convert.rs`.
 - `menu.gd`: the start menu and the pause menu, over a live world; `worlds.json` and `worlds/` name and picture the
   worlds it lists. `lesson.gd`: the first lesson, through three of the smooth Darb torus's arches
   (`ErSurfaceMap.arches()`, `frames/arches.rs`).
+- `reload.gd`: the open map's file watched, and the map loaded again in place when it changes.
 - `link.gd`, `spectator.gd`: a pilot's flight sent to those watching (the spectator view).
 - `args.gd`: the run's arguments (on the Quest also `user://launch_args`).
 - Shaders: `fog.gdshaderinc` (the fog, the same formula in every material), `look.gdshaderinc` (the unlit look),

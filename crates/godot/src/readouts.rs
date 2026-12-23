@@ -6,21 +6,6 @@ use super::*;
 
 #[godot_api(secondary)]
 impl ErSurfaceMap {
-    /// A test's (fly.gd's --replay-fly): a followed flight flown on from here, the drone this map's to fly again from the
-    /// pose and velocity followed last. Its features start over (a followed drone's are held): a step at rest first
-    /// has them measure from here, as the pilot's had from the step before, or the first step at the pilot's speed
-    /// would be made whole, no nearer the surface than its share and never stopped at it (approach_share(),
-    /// stop_at_surface(): from the last step's measure). The start menu's too (menu.gd)
-    #[func]
-    fn take_flight(&mut self) {
-        self.following = false;
-        self.drone.start_over();
-        let velocity = self.drone.velocity();
-        self.drone.set_velocity([0.0; 3]);
-        self.fly_frame(&[], &BTreeMap::new(), eternal_return_core::features::STEP);
-        self.drone.set_velocity(velocity);
-    }
-
     /// Which side of the surface as it's drawn a ray from the camera that way (Godot's axes) meets first: 1 the side
     /// its polygons face (their corners counterclockwise), -1 the other, 0 if it meets none within the clip end. A
     /// test's: the side seen from where a flight starts, and after it (tests/fast_at_what_you_see.gd)

@@ -181,6 +181,9 @@ var mouse_before := Input.MOUSE_MODE_VISIBLE
 ## A map still loading (its settings not there yet: a big scene's glTF), attached once they are; your settings changed
 ## and not yet saved (saved SAVE_AFTER s on, not every step of a slider's drag)
 var waiting := false
+## How many times a setting or the controller has been changed (reload.gd: a map being loaded again beside this one
+## has them as they were)
+var changes := 0
 var dirty := false
 var since_change := 0.0
 const SAVE_AFTER := 0.5
@@ -271,7 +274,7 @@ func load_schema() -> Dictionary:
 
 ## The map flown now (name: its file's): your saved settings applied to it, those for every map and then those for it,
 ## then every widget shown as its settings are
-func attach(new_map, name := "", path := "") -> void:
+func attach(new_map, name := "", path := "", dressed := false) -> void:
 	map = new_map
 	map_name = name
 	if path != "":
@@ -279,23 +282,29 @@ func attach(new_map, name := "", path := "") -> void:
 	waiting = map != null and map.has_method("settings_json") and map.settings_json() == ""
 	if map == null or not map.has_method("settings_json") or waiting:
 		return
-	# A map exported before a setting existed gets it at the add-on's default, as an old .blend opened with a newer
-	# add-on does (the map's own settings stay)
-	map.fill_settings(JSON.stringify(schema_defaults()))
-	for saved in [profile["settings"], profile["maps"].get(map_name, {})]:
-		for group in saved:
-			# (the app's own kept for a map aren't the map's: told below)
-			if group == "app":
-				continue
-			for id in saved[group]:
-				map.set_setting(group, id, JSON.stringify(saved[group][id]))
+	device_name = connected()
+	if not dressed:
+		dress(map)
 	# The app's settings that are kept by map (the HUD's lines and readouts): as this map has them
 	for key in items:
 		if items[key].get("group", "") == "app" and items[key].get("scope", "") == "map":
 			app_changed.emit(items[key]["id"], app(items[key]["id"]))
-	device_name = connected()
-	apply_device()
 	refresh()
+
+
+## The settings kept for the map flown put on a node of it: yours for every map, its own, the controller's
+func dress(node) -> void:
+	# A map exported before a setting existed gets it at the add-on's default, as an old .blend opened with a newer
+	# add-on does (the map's own settings stay)
+	node.fill_settings(JSON.stringify(schema_defaults()))
+	for saved in [profile["settings"], profile["maps"].get(map_name, {})]:
+		for group in saved:
+			# (the app's own kept for a map aren't the map's: attach() tells them)
+			if group == "app":
+				continue
+			for id in saved[group]:
+				node.set_setting(group, id, JSON.stringify(saved[group][id]))
+	apply_device(node)
 
 
 ## Every setting's default in the schema (group -> id -> value), the app's left out (they're Godot's own)
@@ -450,6 +459,7 @@ func map_defaults(page: Control) -> void:
 
 
 func save() -> void:
+	changes += 1
 	dirty = true
 	since_change = 0.0
 
@@ -466,6 +476,7 @@ func _process(delta: float) -> void:
 	var now := connected()
 	if now != device_name and map != null and not waiting:
 		device_name = now
+		changes += 1
 		apply_device()
 		refresh()
 	if learning != "":
@@ -1410,10 +1421,10 @@ func raw_axis(a: int) -> float:
 
 ## The controller's own settings applied (scope device): those kept for it, the map's own for the rest (a controller
 ## with nothing kept flies as the map was made)
-func apply_device() -> void:
-	if map == null:
+func apply_device(node = map) -> void:
+	if node == null:
 		return
-	var text: String = map.defaults_json()
+	var text: String = node.defaults_json()
 	var own = JSON.parse_string(text) if text != "" else null
 	var kept: Dictionary = profile["devices"].get(device_name, {})
 	for key in items:
@@ -1423,9 +1434,9 @@ func apply_device() -> void:
 		var group: String = item["group"]
 		var id: String = item["id"]
 		if kept.get(group, {}).has(id):
-			map.set_setting(group, id, JSON.stringify(kept[group][id]))
+			node.set_setting(group, id, JSON.stringify(kept[group][id]))
 		elif own is Dictionary and own.get(group, {}).has(id):
-			map.set_setting(group, id, JSON.stringify(own[group][id]))
+			node.set_setting(group, id, JSON.stringify(own[group][id]))
 
 
 ## This controller's settings forgotten: it flies with the map's own again

@@ -186,6 +186,7 @@ func choose(device: String) -> void:
 func home_frame(delta: float) -> void:
 	if returned:
 		returned = false
+		main.map.start_over()
 		main.map.take_flight()
 		set_home(false)
 	else:
