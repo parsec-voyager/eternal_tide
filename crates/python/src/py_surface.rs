@@ -209,7 +209,7 @@ pub(crate) fn surface_cells<'py>(
             topology.flat.as_ref().ok_or_else(|| PyValueError::new_err("a mesh made without its positions"))?,
         ),
     };
-    let ask = cells::Ask { m: &m, scale, center, window, cap, start };
+    let ask = cells::Ask { m: &m, scale, center, window, cap, start, others: Vec::new() };
     match py.detach(|| cells::cells(&topology.mesh, &handle, &world.world, &ask)) {
         Ok(found) => {
             let coefs: Vec<i64> = found.coef.iter().flatten().copied().collect();
@@ -347,7 +347,7 @@ pub(crate) fn cells_floor<'py>(
     let tables =
         bars::Tables { kinds: &kinds, rots: orient.len() / 8, orient: &orient, middles: &middles, radii: &radii };
     let level = bars::Level { scale, small, unit };
-    let ask = cells::Ask { m: &m, scale, center, window, cap, start };
+    let ask = cells::Ask { m: &m, scale, center, window, cap, start, others: Vec::new() };
     let floor = cells::FloorAsk {
         coarse,
         coarse_coef,

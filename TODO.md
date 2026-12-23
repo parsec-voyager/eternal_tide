@@ -391,6 +391,23 @@ made to last a dive made it common; levels built as they were before had it too.
 Origin: found by the second bug hunt's flights, 23 December; common since 16cffe5 (#39), there before it.
 Last checked: 2026-12-23, this change in the cloud: `level_off` 0 of 4 replays with a bar missing (4 of 4 without it).
 
+### [~] The floor's pattern only on the part of the mesh the drone is over
+
+A monkey is three parts with no side in common: the head and the two eyes. A level's cells are found by a walk from
+face to face, so a level had bars only on the part under the drone: over an eye, where these maps open, the head was
+bare, over the head the eyes were, and crossing between them everything came in at once.
+- Mended for the cells maps (`below.rs` `other_parts()`): the walk goes on from the nearest point of every other part
+  within the build's reach. Maps of one part are built as before, to the bit. In the cloud, five flights on the triangles
+  monkey: 13% more building time, most of it as the map opens (the head's levels are now built there). A slow dive's
+  jumps are as many as before.
+- The substitution maps (the Penrose monkey) don't have it: down to 24 halvings their first level takes every face in
+  reach. Below that they walk as well (`centers.rs`), and past 40 halvings so do the cells maps: a part the drone isn't
+  over is bare there, seen only where an eye meets the head.
+- Left: the add-on's own walk, and the Mac's run.
+Origin: there since the floors were first built, found by the slow dives' jumps and the second bug hunt, 23 December.
+Last checked: 2026-12-23, this change in the cloud: the opening view and one over the head have the pattern on all
+three parts.
+
 ### [~] Build-free floor: cells maps
 
 A cells map's levels drawn with no builds (11 December, the Godot host: `crates/engine/src/ground.rs`,
