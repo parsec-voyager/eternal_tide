@@ -6,7 +6,7 @@
 
 use super::address::{Name, Piece};
 use super::place::Place;
-use super::rules::{Rules, Solid, Spot, across};
+use super::rules::{Kind, Rules, Solid, Spot, across};
 use super::{M3, add, dot, length, less, times, turned};
 use crate::chart::V3;
 use crate::mandelbrot::{float_parts, shifted, to_float};
@@ -43,6 +43,8 @@ pub(super) struct Limb {
     pub ends: [Round; 2],
     pub side: Option<Side>,
     pub radii: [f64; 2],
+    /// The radius of its piece's ball
+    pub piece: f64,
     pub color: u32,
 }
 
@@ -84,9 +86,10 @@ fn root(x: &IBig) -> IBig {
 }
 
 impl Limb {
-    /// Of a solid, from its piece's place of the eye: in fixed point, rounded to floats at the end
-    fn new(solid: &Solid, eye: &Point, turn: M3, reach: f64, color: u32) -> Limb {
+    /// Of a solid of a kind, from its piece's place of the eye: in fixed point, rounded to floats at the end
+    fn new(kind: &Kind, solid: &Solid, eye: &Point, turn: M3, reach: f64, color: u32) -> Limb {
         let (bits, radii) = (eye.bits, solid.radii.map(|r| r / eye.unit.float()));
+        let piece = kind.radius / eye.unit.float();
         let fixed = |x: f64| {
             let (mantissa, power) = float_parts(x);
             shifted(&mantissa, power + bits)
@@ -106,7 +109,7 @@ impl Limb {
         };
         let (from, w) = end(solid.from, solid.radii[0]);
         if solid.lean.is_none() {
-            return Limb { ends: [from; 2], side: None, radii, color };
+            return Limb { ends: [from; 2], side: None, radii, piece, color };
         }
         let (to, _) = end(solid.to, solid.radii[1]);
         let (narrow, wide) = (fixed(solid.radii[1]), fixed(solid.radii[0]));
@@ -130,6 +133,7 @@ impl Limb {
                 along: [float(&along), float(&rest)],
             }),
             radii,
+            piece,
             color,
         }
     }
@@ -295,7 +299,7 @@ impl<'a> Look<'a> {
         for solid in &kind.solids {
             // (one with the eye so deep in it that all within reach is inside has nothing there either)
             if solid.away(x).0.abs() - off - ROUNDED * (length(x) + kind.radius) <= within {
-                let limb = Limb::new(solid, self.exact(), piece.turn, reach, solid.color.unwrap_or(color));
+                let limb = Limb::new(kind, solid, self.exact(), piece.turn, reach, solid.color.unwrap_or(color));
                 self.near.limbs.push(limb);
             }
         }

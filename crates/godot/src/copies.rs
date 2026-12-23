@@ -347,7 +347,8 @@ impl ErCopies {
     }
 
     /// A test's: the solids drawn and their triangles; how many batches were picked and how many of them the frame
-    /// waited for (a flight's first alone); and the time picking took (ms), on average and at the most
+    /// waited for (a flight's first alone); the time picking took (ms), on average and at the most; and which piece
+    /// holds the place, so many up from the home piece and so many down from there
     #[func]
     fn drawn(&self) -> VarDictionary {
         let mut out = VarDictionary::new();
@@ -357,7 +358,30 @@ impl ErCopies {
         out.set("waited", self.waited as i64);
         out.set("mean", 1.0e3 * self.pick_time[2] / self.batches.max(1) as f64);
         out.set("most", 1.0e3 * self.pick_time[1]);
+        let (up, down) = self.flown.as_ref().map_or((0, 0), |flown| flown.place().piece().steps());
+        out.set("up", up as i64);
+        out.set("down", down as i64);
         out
+    }
+
+    /// A test's: the way from the drone to where it was in another state of this map's flight (Godot's axes, map units
+    /// here), however many pieces up or down that is (0: no such state)
+    #[func]
+    fn way_to(&self, state: GString) -> Vector3 {
+        let there = || -> Result<Vector3, String> {
+            let flown = self.flown.as_ref().ok_or("no map")?;
+            let state = crate::drone::read_state(&state.to_string(), "copies", &self.name)?;
+            let place = self.read_world(field(&state, "world")?)?;
+            let mut drone = Drone::default();
+            drone.follow(field(&state, "drone")?)?;
+            let at = drone.pose.position;
+            let (origin, by) = flown.place().finds(&flown.rules, &place);
+            Ok(godot_axes([0, 1, 2].map(|k| origin[k] + by * at[k] - self.drone.pose.position[k])))
+        };
+        there().unwrap_or_else(|error| {
+            godot_error!("ErCopies: {error}");
+            Vector3::ZERO
+        })
     }
 
     /// A test's: what the shaders draw (their "show"): 0 the map, 1 zeros, 2 how far each pixel's place is
@@ -408,8 +432,9 @@ impl ErCopies {
         let (up, down) = self.flown.as_ref().map_or((0, 0), |flown| flown.place().piece().steps());
         GString::from(
             format!(
-                "1e{:.1} down, {up} pieces up and {down} down from home, {} loops, distance {:.3e}, drone x{:.3e}, {solids} solids of {pieces} \
-                 pieces, {drawn} triangles, pick {:.0} us (mean {:.0}, most {:.0}; {} of {} waited for)",
+                "1e{:.1} down, {up} pieces up and {down} down from home, {} loops, distance {:.3e}, drone x{:.3e}, \
+                 {solids} solids of {pieces} pieces, {drawn} triangles, pick {:.0} us (mean {:.0}, most {:.0}; {} of \
+                 {} waited for)",
                 self.depth(),
                 self.loops,
                 self.height(),

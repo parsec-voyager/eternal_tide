@@ -92,7 +92,8 @@ func shot(title: String) -> Image:
 	if out != "":
 		again.save_png("%s/%s_%s.png" % [out, main.ui.name_of(main.map_path), title])
 	var share := unlike(flown, again)
-	check(share <= SPECKS, "%s: %.4f%% of the view as flown isn't as picked there (%s)" % [title, 100.0 * share, map.stats()])
+	check(share <= SPECKS, "%s: %.4f%% of the view as flown isn't as picked there (%s)" % [
+		title, 100.0 * share, map.stats()])
 	if share > SPECKS and out != "":
 		flown.save_png("%s/%s_%s_flown.png" % [out, main.ui.name_of(main.map_path), title])
 	return again
@@ -115,6 +116,15 @@ func flown(way: Vector3) -> bool:
 	most = maxi(most, drawn["triangles"])
 	solids = maxi(solids, drawn["solids"])
 	return true
+
+
+## What the flight's drawing took: nothing waited for but the views compared, each picked anew, and the first
+func picked(pictures: int) -> void:
+	var drawn: Dictionary = map.drawn()
+	var told := "%d pictures picked, %d of them waited for; %.2f ms each, %.2f at the most; "
+	told += "%d solids and %d triangles at the most"
+	check(int(drawn["waited"]) <= pictures + 1, told % [
+		drawn["batches"], drawn["waited"], drawn["mean"], drawn["most"], solids, most])
 
 
 func run() -> void:
@@ -149,7 +159,8 @@ func run() -> void:
 			# (looking down at the tree, as fly.gd's autopilot does, turning no faster than a flight would)
 			var before: Basis = main.camera.global_transform.basis
 			main.camera.look_ahead(away)
-			main.camera.global_transform.basis = before.orthonormalized().slerp(main.camera.global_transform.basis.orthonormalized(), 0.1)
+			var turned: Basis = main.camera.global_transform.basis.orthonormalized()
+			main.camera.global_transform.basis = before.orthonormalized().slerp(turned, 0.1)
 			var ahead: Vector3 = -main.camera.global_transform.basis.z
 			if not await flown(-away * DIVE + ahead * GLIDE if leg == "down" else away * DIVE):
 				return finish()
@@ -166,9 +177,7 @@ func run() -> void:
 				check(false, "stuck: %s" % map.stats())
 				return finish()
 		print("COPIES %s, %d frames: %s" % [leg, frames, map.stats()])
-	var drawn: Dictionary = map.drawn()
-	check(int(drawn["waited"]) <= pictures.size() + 1, "%d pictures picked, %d of them waited for; %.2f ms each, %.2f at the most; %d solids and %d triangles at the most" % [
-		drawn["batches"], drawn["waited"], drawn["mean"], drawn["most"], solids, most])
+	picked(pictures.size())
 	# Back through the flight's own states, last to first
 	for i in range(states.size() - 1, -1, -1):
 		var problem: String = map.follow(states[i])

@@ -63,26 +63,27 @@ impl<T: Copy> Queue<T> {
     }
 }
 
-/// The nearest solid as a search has it: how far its wall is, the way there, and whether the search came to its limit
-/// (then it's a length that's surely clear)
+/// The nearest solid as a search has it: how far its wall is, the way there, how big its piece is (its ball's radius),
+/// and whether the search came to its limit (then it's a length that's surely clear)
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Nearest {
     pub distance: f64,
     pub way: V3,
+    pub piece: f64,
     pub limited: bool,
 }
 
 impl Nearest {
-    fn take(&mut self, distance: f64, way: impl FnOnce() -> V3) {
+    fn take(&mut self, distance: f64, piece: f64, way: impl FnOnce() -> V3) {
         if distance < self.distance {
-            (self.distance, self.way) = (distance, way());
+            (self.distance, self.way, self.piece) = (distance, way(), piece);
         }
     }
 
     /// A solid's wall, the point being so far out from it (under 0: in it), out being the way straight out; held back
     /// by so much
-    fn wall(&mut self, away: f64, back: f64, out: impl FnOnce() -> V3) {
-        self.take(away.abs() + back, || times(out(), if away < 0.0 { 1.0 } else { -1.0 }));
+    fn wall(&mut self, away: f64, back: f64, piece: f64, out: impl FnOnce() -> V3) {
+        self.take(away.abs() + back, piece, || times(out(), if away < 0.0 { 1.0 } else { -1.0 }));
     }
 }
 
@@ -122,10 +123,10 @@ impl Near {
     /// (measure()); else never further than it is (step()).
     pub fn nearest(&self, rules: &Rules, p: V3, finest: f64, eased: bool) -> Nearest {
         let by = less(p, self.eye);
-        let mut best = Nearest { distance: f64::INFINITY, way: [1.0, 0.0, 0.0], limited: false };
+        let mut best = Nearest { distance: f64::INFINITY, way: [1.0, 0.0, 0.0], piece: 0.0, limited: false };
         for limb in &self.limbs {
             let (away, out) = limb.away(by);
-            best.wall(away, 0.0, || out);
+            best.wall(away, 0.0, limb.piece, || out);
         }
         let mut queue = Queue::new();
         for twig in &self.twigs {
@@ -145,7 +146,7 @@ impl Near {
             let limited = queue.all.len() > MOST;
             if limited || radius <= finest || (!eased && radius <= SMALL * away) {
                 let way = || if away > 0.0 { turned(turn, times(to, size / away)) } else { [1.0, 0.0, 0.0] };
-                best.take(least.max(0.0), way);
+                best.take(least.max(0.0), radius, way);
                 if limited {
                     best.limited = true;
                     break;
@@ -154,7 +155,7 @@ impl Near {
             }
             for solid in &kind.solids {
                 let (away, out) = solid.away(x);
-                best.wall(away * size, back, || turned(turn, out));
+                best.wall(away * size, back, radius, || turned(turn, out));
             }
             // How far it's open. What's in it is held back by the rest of its ball's width, so that by the time it's
             // shut its copies are all behind its own solids

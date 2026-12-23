@@ -234,7 +234,8 @@ another. The rules are refused by what's wrong with them (`Rules::from_settings`
 kinds, an endless map whose limbs would fill the room about it, an unknown kind.
 
 The drone starts sized by how far the surface is, not by `rig.drone_scale`. What's thinner than a pixel isn't drawn. A
-start inside a branch loads with a warning: the branch's wall holds the drone in.
+start inside a branch loads with a warning: the branch's wall holds the drone in. A map without a top (`endless`)
+wants `auto_scale_max_at_start` off in its `scene`: the drone stops growing at its start's distance else.
 
 ### Earth (`<name>.earth.json`)
 

@@ -112,6 +112,50 @@ impl Place {
         true
     }
 
+    /// The place held by a piece whose ball is no bigger than most (map units) and has the map point p in it or a
+    /// little off it, the nearest there is on the way up from the one that holds it and down again: whether there is
+    /// one. A piece may have p in its ball and nothing but air there, what's near p being another's copies'
+    pub fn hold_smaller(&mut self, rules: &Rules, p: V3, most: f64) -> bool {
+        let (mut piece, mut at, mut from) = (self.piece.clone(), self.point(p), None);
+        loop {
+            if self.smaller(rules, &mut piece, &at, from, most) {
+                *self = self.held_by(rules, piece);
+                return true;
+            }
+            from = piece.piece().which();
+            let below = piece.clone();
+            // (no farther up than anything's looked for)
+            if !piece.go_up(rules) || piece.steps().0 > self.piece.steps().0 + rules.look_up.unwrap_or(0) {
+                return false;
+            }
+            at = below.carried(rules, &at, &piece, self.unit);
+        }
+    }
+
+    /// Goes down from a piece, but for one of its copies, to the first that small with a point (at, in the piece) in
+    /// its ball or a little off it; back to where it was if there's none
+    fn smaller(&self, rules: &Rules, piece: &mut Address, at: &Point, but: Option<usize>, most: f64) -> bool {
+        let (x, map_unit, kind) = (at.floats(), at.unit.float(), piece.piece().kind(rules));
+        for (which, spot) in kind.spots.iter().enumerate().filter(|(which, _)| Some(*which) != but) {
+            let (center, radius) = spot.balls[piece.piece().name.copy(rules, piece.home_side(), which).0];
+            if !(length(less(x, center)) < LET_GO * radius && radius >= LEAST * map_unit) {
+                continue;
+            }
+            piece.go_down(rules, which);
+            let at = spot.inward(at, self.unit.over(piece.piece().size));
+            if radius <= most * map_unit || self.smaller(rules, piece, &at, None, most) {
+                return true;
+            }
+            piece.go_up(rules);
+        }
+        false
+    }
+
+    /// How big the piece that holds the place is: its ball's radius in map units
+    pub fn holder(&self, rules: &Rules) -> f64 {
+        self.piece.piece().kind(rules).radius / self.at.unit.float()
+    }
+
     /// The place as a follower takes it and a flight's world is saved (from_state()): exact
     pub fn state(&self, rules: &Rules) -> Value {
         let mut state = Point { unit: self.unit, ..self.at.clone() }.state();
