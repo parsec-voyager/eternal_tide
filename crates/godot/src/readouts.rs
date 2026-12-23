@@ -365,6 +365,55 @@ impl ErSurfaceMap {
         PackedFloat64Array::from(out.as_slice())
     }
 
+    /// The arches drawn now to fly through, the nearest first (at most so many): those whose hole's middle is within so
+    /// far of a place and whose radius is between these. Each: "at" (its middle), "through" and "up" (ways, their length
+    /// 1), "radius", "level" and "color". The places are from the drone's camera, in Godot's axes and map units
+    #[func]
+    fn arches(&self, near: Vector3, within: f64, least: f64, most: f64, count: i64) -> Array<VarDictionary> {
+        let mut out = Array::new();
+        let frames = self.map.as_ref().and_then(|m| m.frames.as_ref()).zip(self.frames.as_ref());
+        let Some((map, frames)) = frames else { return out };
+        let camera = self.drone.shown().position;
+        let from = map_axes(near);
+        let near = [0, 1, 2].map(|a| camera[a] + from[a]);
+        for arch in frames.arches(map, near, within, [least, most]).into_iter().take(count.max(0) as usize) {
+            let phase = map.phase(arch.level);
+            let color = map.colors.last().map(|c| c[phase % c.len()]).unwrap_or([0.8, 0.8, 0.8, 1.0]);
+            let mut one = VarDictionary::new();
+            one.set("at", godot_axes([0, 1, 2].map(|a| arch.middle[a] - camera[a])));
+            one.set("through", godot_axes(arch.through).try_normalized().unwrap_or(Vector3::BACK));
+            one.set("up", godot_axes(arch.up).try_normalized().unwrap_or(Vector3::UP));
+            one.set("radius", arch.radius);
+            one.set("level", arch.level);
+            one.set("color", Color::from_rgba(color[0], color[1], color[2], 1.0));
+            out.push(&one);
+        }
+        out
+    }
+
+    /// Places to keep hold of however far the drone goes and small it gets, in place of those before: each from the
+    /// drone's camera (Godot's axes, map units) and a radius. marked_places() has them in their turn as the drone is now,
+    /// in the units of now; empty if the world they were in can't be placed any more
+    #[func]
+    fn mark_places(&mut self, places: PackedVector4Array) {
+        let camera = self.drone.shown().position;
+        let placed = |p: &Vector4| {
+            let from = map_axes(Vector3::new(p.x, p.y, p.z));
+            ([0, 1, 2].map(|a| camera[a] + from[a]), p.w as f64)
+        };
+        self.marks = places.as_slice().iter().map(placed).collect();
+    }
+
+    #[func]
+    fn marked_places(&self) -> PackedVector4Array {
+        let camera = self.drone.shown().position;
+        let from = |(place, radius): &(V3, f64)| {
+            let at = godot_axes([0, 1, 2].map(|a| place[a] - camera[a]));
+            Vector4::new(at.x, at.y, at.z, *radius as f32)
+        };
+        self.marks.iter().map(from).collect()
+    }
+
     /// The 3D frames drawn now, as JSON (tests/sub_floor_flight.gd): each instanced level shown (its posts, beams and
     /// reach in cells: null if whole; what it was built from: its world, on a substitution map the drone's foot and the
     /// corner nearest it, and where it stands: floats as their 64 bits, which tools/sub_frames_compare.py builds again
