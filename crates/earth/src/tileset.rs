@@ -48,7 +48,8 @@ const RETRY: f64 = 2.0;
 const RETRY_MAX: f64 = 120.0;
 /// How many selections ago a tile was last needed for it to count as lately (trim())
 const KEEP_SELECTIONS: i64 = 60;
-/// A tile that comes in when the last STALE selections didn't want it isn't made
+/// A tile that comes in when the last STALE selections didn't want it isn't made, unless it's wanted in the latest
+/// selection of some view (Tileset::is_wanted())
 const STALE: i64 = 4;
 /// Detail the view's motion smears isn't loaded: a tile whose place moves up to MOTION_SHARP pixels a frame (of FRAME
 /// seconds) across the screen is refined to the target error, a faster one to as many times the target as it's
@@ -654,7 +655,7 @@ impl Tileset {
                             }
                         }
                         Loaded::Tile(content) => {
-                            if self.nodes[index].drawn < self.selections - STALE {
+                            if self.nodes[index].drawn < self.selections - STALE && !self.is_wanted(index) {
                                 // No selection has wanted it since it was asked for (the view has moved on): not made
                                 self.nodes[index].state = NEW;
                                 self.stale += 1;
@@ -682,6 +683,13 @@ impl Tileset {
             self.reset();
         }
         taken
+    }
+
+    /// Whether some view's latest selection still waits for a node. A view that stands still makes no more selections,
+    /// while another that moves counts them on: the still one's tiles, half a second on their way, were thrown away as
+    /// they came and never asked for again. The code review of 23 December 2026.
+    fn is_wanted(&self, index: usize) -> bool {
+        self.views.values().any(|kept| kept.latest.as_ref().is_some_and(|s| s.wanted.contains(&index)))
     }
 
     /// A node's content, loaded, made its Tile

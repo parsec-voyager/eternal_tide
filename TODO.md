@@ -1079,14 +1079,6 @@ needs to hold that release. How to see each again, and what was looked into and 
   too. Seen in a window in the cloud, the camera turned 150 degrees in place of a head (`torus_penrose_frames`): most of
   the frames gone, and back once told of the view. Not tried in the headset. Pull request 37 leaves the floor's parts
   out by the same call: it would have holes there too. Origin: c4ce07d (pull request 30).
-- Pull request 43, Blender's Earth in two views: a view that stands still can stay coarse for good while another moves.
-  A tile no selection has wanted for 4 selections is thrown away as it comes (`crates/earth/src/tileset.rs`,
-  `take_results()`, STALE), all views' selections counted together, and nothing then tells the still view to ask again.
-  Seen in a test, each tile half a second on its way and the other view with all of its own in: 16 of 16 thrown away,
-  not asked for in the 20 s watched; at 0.4 s a tile all came. Anything else loading mends it. Not thrown away where
-  some view's latest selection still wants it, they all came in the one round. Raising `version` there instead doesn't
-  do: at 0.7 s the same tiles were loaded over and over, 3 still missing after 12 s. Origin: not new, the add-on's
-  Python has the same rule.
 - `godot/tests/hold_swaps.gd` has no `.uid` file beside it, the only script without: Godot's editor would leave one
   untracked. Origin: 16cffe5 (pull request 39).
 
@@ -1557,9 +1549,9 @@ Each Python module deleted once its Rust version has flown in Blender; `build_pr
   textured to a rounding), 1,920 measures of the ground within 32 nanometers, 9 flights on the same path (6 of 43 to
   217 km with the valley level fixed, half a millimeter apart at most; 3 where it eases by the clock, under 3 m apart,
   as two flights of one version are). With tiles streaming, a frame's ticks 1.5 ms in the middle where they were 3.9,
-  the draws' slowest hundredth 18 ms where it was 28. No longer read: Draco, PNG and WebP tiles, which Google's
-  aren't (the view says so). Left: the core's release with it, the add-on's wheels, a flight on the Mac over Google's
-  tiles in a window.
+  the draws' slowest hundredth 18 ms where it was 28. On the Mac (23 December) the same paths too, within 0.4 mm, and
+  ticks of 0.4 ms where they were 1.1. No longer read: Draco, PNG and WebP tiles, which Google's aren't (the view says
+  so). Left: the core's release with it, the add-on's wheels, a flight on the Mac over Google's tiles in a window.
 
 ## 7. Housekeeping
 

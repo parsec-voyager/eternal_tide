@@ -165,6 +165,8 @@ struct Asked {
     sessions: BTreeMap<String, usize>,
     /// Tiles still to refuse (503), as a server in trouble does
     refuse: usize,
+    /// Tiles aren't answered while this is on
+    hold: bool,
 }
 
 /// A folder served over HTTP on this machine as Google's tiles are: each request for its root (tileset.json) starts a
@@ -219,6 +221,9 @@ fn answer(mut stream: TcpStream, folder: &Path, asked: &Mutex<Asked>) {
                 let session = query.split('&').find_map(|p| p.strip_prefix("session=")).unwrap_or("none");
                 *asked.sessions.entry(session.to_string()).or_default() += 1;
             }
+        }
+        while file.ends_with(".glb") && asked.lock().unwrap().hold {
+            std::thread::sleep(Duration::from_millis(5));
         }
         let refused = file.ends_with(".glb") && {
             let mut asked = asked.lock().unwrap();
@@ -292,6 +297,55 @@ fn a_refused_tile_asked_again() {
     settle(&mut tiles, &view(high, down, 16.0), 0.0);
     assert_eq!(asked.lock().unwrap().refuse, 0, "the server refused nothing: the test tests nothing");
     assert!(!tiles.latest().unwrap().draw.is_empty(), "nothing drawn: {}", tiles.info());
+    std::fs::remove_dir_all(&folder).ok();
+}
+
+/// A view that stands still gets its tiles however long they take, with another view turning beside it (till 23
+/// December 2026 they were thrown away as they came once the other had made a few selections, never asked for again)
+#[test]
+fn a_still_view_beside_a_turning_one() {
+    let folder = std::env::temp_dir().join(format!("eternal_return_earth_still_{}", std::process::id()));
+    write(&folder, FOCUS, 2.0, 7).unwrap();
+    let (port, asked) = serve(folder.clone());
+    let root = format!("http://127.0.0.1:{port}/tileset.json");
+    let limits = Limits { workers: 8, decoders: 2, in_flight: 32, memory: 100_000_000 };
+    let mut tiles = Tileset::new(&root, None, limits, Form::default());
+    // Both views' tiles in, the still one's coarse; then it wants finer ones, and none of them comes yet
+    let high = ecef(FOCUS.0.to_radians(), FOCUS.1.to_radians(), 300_000.0);
+    let down = times(up_and_height(high).0, -1.0);
+    let turning = view(high, down, 16.0);
+    let (lat, lon) = (FOCUS.0 + 0.3, FOCUS.1);
+    let low = ecef(lat.to_radians(), lon.to_radians(), height(FOCUS, lat, lon) + 2000.0);
+    let still = view(low, times(up_and_height(low).0, -1.0), 16.0);
+    settle(&mut tiles, &View { target: 40.0, ..still.clone() }, 0.0);
+    settle(&mut tiles, &turning, 300_000.0);
+    let still = View { name: "still".into(), drone: false, ..still };
+    asked.lock().unwrap().hold = true;
+    let (side, _) = across(down);
+    let mut frames = 0;
+    // A frame of both, the turning view 0.04 radians to and fro
+    let mut frame = |tiles: &mut Tileset| {
+        tiles.take_results(&mut || true, &mut |_, _| {});
+        frames += 1;
+        let angle: f64 = if frames % 2 == 0 { 0.0 } else { 0.04 };
+        let forward = add(times(down, angle.cos()), times(side, angle.sin()));
+        tiles.selection(&View { forward, ..turning.clone() }, 300_000.0, false);
+        tiles.selection(&still, 0.0, false);
+        std::thread::sleep(Duration::from_millis(60));
+    };
+    for _ in 0..10 {
+        frame(&mut tiles);
+    }
+    let (first, made) = (tiles.shown("still").unwrap().number, tiles.latest().unwrap().number);
+    let wanted = tiles.shown("still").unwrap().wanted();
+    assert!(wanted > 0 && made > first + 5, "nothing tested: {wanted} wanted, selections {first} and {made}");
+    asked.lock().unwrap().hold = false;
+    let started = Instant::now();
+    while tiles.shown("still").unwrap().wanted() > 0 {
+        assert!(started.elapsed() < Duration::from_secs(5), "{wanted} wanted, never in: {}", tiles.info());
+        frame(&mut tiles);
+    }
+    assert!(tiles.shown("still").unwrap().complete);
     std::fs::remove_dir_all(&folder).ok();
 }
 
