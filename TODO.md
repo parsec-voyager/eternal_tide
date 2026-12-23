@@ -1543,14 +1543,6 @@ GitHub has only the engine, as the add-on's wheels; the README's pitch says so, 
 
 ### [ ] Faces of five or more sides taken as they are (today a build script cuts them into triangles)
 
-### [ ] Smooth videos of any logged flight
-
-A logged surface flight replays at 9 steps a second (the flight state isn't carried across a change of world: see
-`docs/testing.md`, the flight recorder), so only the Earth's flights make smooth videos. Proposed: carry a state
-across a world change in the engine, so every logged flight renders smooth; log the state every frame; and a
-`tools/flights.sh movie` in the repo (today's script is outside it). Held off (the user, 21 December): a live flight
-recorded from the spectator view makes a smooth video today, the README's demo included.
-
 ### [ ] More controls than the radio's switches
 
 The radio's switches now limit how many features the user can use at once (auto scale, tidal lock, ...). Offered,

@@ -1024,6 +1024,13 @@ impl ErSphere {
         placing
     }
 
+    /// Where a flight state's world is in another's (flight_between()): the spheres' own placing, exact
+    fn placing(&mut self, from: &Value, to: &Value, _seconds: f64) -> Option<crate::drone::Placing> {
+        let rho = self.world.as_ref().map(Globe::rho)?;
+        let text = |state: &'_ Value| state.get("world").and_then(Value::as_str).map(str::to_string);
+        SphereKept::default().transform(&text(to)?, rho, &text(from)?)
+    }
+
     /// follow(), its errors as text
     fn follow_state(&mut self, text: &str) -> Result<(), String> {
         let Some(rho) = self.world.as_ref().map(Globe::rho) else { return Err("no map loaded".into()) };
@@ -1233,11 +1240,12 @@ impl ErSphere {
         GString::from(if p.credit.is_empty() { p.name.as_str() } else { p.credit.as_str() })
     }
 
-    /// Whether the view has all it needs: the planet's tiles in view all in (always, without a planet shown); main.gd
-    /// takes a map's picture once it has
+    /// Whether the view has all it needs: the planet's tiles in view all in (always, without a planet shown), and no
+    /// build of the frames' waiting or under way; main.gd takes a map's picture once it has
     #[func]
     fn settled(&self) -> bool {
         self.planet.as_ref().filter(|_| self.planet_shown).is_none_or(|p| p.missing == 0 && p.in_flight() == 0)
+            && self.frames.as_ref().is_none_or(|f| f.frames.settled())
     }
 
     /// The planet shown or not (a test's: the same map's frames with it and without, back to back); without one,

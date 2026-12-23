@@ -1,6 +1,7 @@
 #!/bin/zsh
-# flights.sh [pull|list|report [<flight>]|replay <flight> [mac|quest] [<out>] [<most seconds>] [<speed>]]: the flights the app logged (main.gd's flight
-# log: every flight flown, the last 12 kept, in the app's user://flights), looked at and flown again.
+# flights.sh [pull|list|report [<flight>]|replay <flight> [mac|quest] [<out>] [<most seconds>] [<speed>]|movie <flight>
+# [<out.mp4>]]: the flights the app logged (main.gd's flight log: every flight flown, the last 12 kept, in the app's
+# user://flights), looked at, flown again and made into movies.
 #   pull              the headset's flights copied to flights/quest/ here, the Mac app's own to flights/mac/ (flights/
 #                     is not in git: a flight is where and how its pilot flew)
 #   list              those copied, each with its summary line
@@ -11,6 +12,9 @@
 #                     held: tools/quest_test.sh), the builds the host's own as it follows: the replay's own flight log
 #                     (--flight-log) is then reported beside the flight's, its frames a second and its floor and
 #                     frames against the pilot's. Into <out>, default /tmp/er_replay.
+#   movie <flight> [<out.mp4>] [--from=<s>] [--to=<s>] [--size=1920x1080] [--fps=60]   the flight as a movie, from the
+#                     drone's camera (tests/replay_movie.gd: as evenly as it was flown, each picture with all its
+#                     builds in, however long it takes), made on the Mac. Beside the flight if no other place is named.
 # The headset by adb (the app's files, through run-as); nothing there is changed but the replay's copy of the flight,
 # removed after.
 set -u
@@ -110,5 +114,37 @@ print(int(max(0.0, -best[1] - 2.0)))" $flight $most); fi
       print "no replay log ($out/log.txt)"
     fi
     ;;
-  *) print -u2 "flights.sh: pull, list, report or replay"; exit 2;;
+  movie)
+    flight=${1:?the flight to make a movie of}
+    flight=${flight:A}
+    shift
+    movie=${flight:r}.mp4
+    if (( $# )) && [[ $1 != --* ]]; then movie=${1:A}; shift; fi
+    # (its full path: an app opened has none of this shell's)
+    ffmpeg=$(whence -p ffmpeg) || { print -u2 "flights.sh: a movie needs ffmpeg (brew install ffmpeg)"; exit 1 }
+    map=$(python3 -c "import json,sys; print(json.loads(open(sys.argv[1]).readline())['h']['map'])" $flight) || exit 1
+    [[ -f $root/godot/maps/$map ]] || { print -u2 "flights.sh: no map $map in godot/maps/"; exit 1 }
+    extra=("${@/#--from=/--replay-from=}")
+    extra=("${extra[@]/#--to=/--replay-to=}")
+    out=$(mktemp -d /tmp/er_movie.XXXXXX)
+    $here/godot_test.sh $out --resolution 1280x720 -- --window --map=res://maps/$map --spectator --no-link \
+      --replay-state=$flight --replay-smooth --replay-speed=0 --test=res://tests/replay_movie.gd \
+      --movie=$movie --ffmpeg=$ffmpeg $extra > /dev/null 2>&1 &
+    making=$!
+    trap 'kill $making; exit 130' INT TERM
+    said=""
+    while kill -0 $making 2> /dev/null; do
+      sleep 2
+      now=$(grep '^MOVIE [0-9]' $out/log.txt 2> /dev/null | tail -1)
+      [[ $now == $said ]] || print -r -- "${now#MOVIE }"
+      said=$now
+    done
+    if ! grep '^MOVIE DONE' $out/log.txt; then
+      print -u2 "flights.sh: no movie: $(grep -m1 -E '^MOVIE FAIL|ERROR' $out/log.txt) ($out/log.txt)"
+      exit 1
+    fi
+    rm -rf $out
+    print -r -- $movie
+    ;;
+  *) print -u2 "flights.sh: pull, list, report, replay or movie"; exit 2;;
 esac

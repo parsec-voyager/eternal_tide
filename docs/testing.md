@@ -171,12 +171,23 @@ memory (`process_mb`), triangles and draw calls, and the map's stats line.
   user's RadioMaster Pocket's roll gimbal at times reads only about -80 to 80 of -100 to 100 (a fault of the radio,
   not the code; about 297 degrees a second of roll at their settings instead of the full rate): when the user
   reports odd roll handling, ask which controller they flew first.
-- Videos: the states are logged about 9 times a second (every 0.111 s), and `ErFlight.blend` gives the later state
-  when two states' worlds differ, which on surface maps is 26 to 70% of consecutive states (every loop or recenter),
-  so a replay of a surface flight steps at 9 a second: no good as video. The Earth's states have no world and blend
-  smoothly (an Earth flight's video has been made, 1080p60, from a script kept outside the repo). Until a state can
-  be carried across a world change, a smooth video of a surface map is a live flight with the Mac following and its
-  picture recorded.
+- `tools/flights.sh movie <flight> [<out.mp4>] [--from=<s>] [--to=<s>] [--size=1920x1080] [--fps=60]` makes a video
+  of any logged flight, from the drone's camera, as smooth as it was flown (`tests/replay_movie.gd`; ffmpeg needed). It
+  sets the flight's clock itself, a picture at a time, and each picture waits for all its builds (`settled()`, every
+  map's; its last line says how many didn't get them in time), so a fast Mac and a busy one make the same video. No HUD
+  and no text but a map's credit; edges multisampled 4x, as in the headset at its smoothest.
+- How it's smooth: the log's 9 states a second are put on a curve (`drone.rs`'s `state_between()`, the maps'
+  `flight_between()`; `--replay-smooth` on any replay), each first carried into the world of the nearest across any
+  loops, recenters and wraps between them (each map's `placing()`; a new map kind needs one). A scene's jumps aren't
+  in its states but as a count, so they're worked out from the two states (`scene_jump()`). `tests/replay_smooth.gd`
+  flies a map, keeps every frame and holds the curve against them: on most maps 99 in 100 are within a hundredth of
+  the drone's size (16 hundredths at most, on a scene looping by 4 twice a second), and with every stick thrown from
+  end to end the turn is within 2.2 degrees. So the states aren't logged every frame: the logs would be five times as
+  big and the headset would write them as it flies, for a course the curve already has, and flights already logged
+  would have stayed as they were. A knock and back within a tenth of a second isn't seen.
+- A plain replay (without `--replay-smooth`) still holds each state till the next, 9 a second: what the pilot's app was
+  given is what the tests and batteries follow. The spectator's link blends two states at a time (`ErFlight.blend`), and
+  across a loop shows the nearer.
 - A pilot's report of low fps, lag or something odd: pull, report around their screenshot's time, replay on the
   Mac, then fix. Replay their flight with the pop detector: `--replay-state=<flight.jsonl>
   --test=res://tests/xr_loops.gd --only=floor`.

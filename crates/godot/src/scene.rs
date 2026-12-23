@@ -649,6 +649,19 @@ impl ErScene {
         }
     }
 
+    /// Where the drone's pose of a flight state is in another's space (flight_between()): a scene's world never changes,
+    /// its loops and wraps jump the drone in it (scene_jump(), by the selected object and its settings now)
+    fn placing(&mut self, from: &Value, to: &Value, seconds: f64) -> Option<crate::drone::Placing> {
+        let features = &self.live.flight.as_ref().ok()?.features;
+        let mut measure = |p: V3| {
+            let o = self.selected?;
+            let nearest = self.own.as_deref().and_then(|own| own.nearest(p)).map(|(point, _)| point);
+            let (origin, rotation) = (self.origins[o], self.rotations[o]);
+            Some(Target { origin, nearest, surface_only: false, rotation, selection: self.selection })
+        };
+        crate::drone::scene_jump(features, from, to, seconds, &mut measure)
+    }
+
     /// follow(), its errors as text
     fn follow_state(&mut self, text: &str) -> Result<(), String> {
         let state = crate::drone::read_state(text, "scene", &self.name)?;

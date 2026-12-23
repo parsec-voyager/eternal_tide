@@ -512,6 +512,19 @@ impl ErSurfaceMap {
         self.map.is_none() || self.plain.whole.swaps > 0
     }
 
+    /// Whether the picture is whole: no build of the floor's, the map's own surface's or the frames' waiting, under way
+    /// or still to be drawn (as every map's settled(): main.gd takes a map's picture once it is)
+    #[func]
+    fn settled(&self) -> bool {
+        !self.loading()
+            && self.uploads.is_empty()
+            && self.workers.as_ref().is_none_or(|workers| workers.settled())
+            && self.patches.settled()
+            && self.sub_patches.settled()
+            && self.plain.settled()
+            && self.frames.as_ref().is_none_or(|frames| frames.settled())
+    }
+
     /// The flight as drawn now, for a follower (the spectator view): one line of JSON (drone::flight_state()), its
     /// world the world's text (exact: World::from_text() reads it back) and its selection the map's name while it's
     /// selected
@@ -1865,6 +1878,17 @@ impl ErSurfaceMap {
         };
         (self.world, self.text, self.levels, self.below) = (Some(Arc::new(new)), text, levels, None);
         Ok(placing)
+    }
+
+    /// Where a flight state's world is in another's (flight_between()): the worlds' own placing, exact
+    fn placing(&mut self, from: &serde_json::Value, to: &serde_json::Value, _seconds: f64) -> Option<drone::Placing> {
+        self.charted(true);
+        let map = self.map.clone()?;
+        let read =
+            |state: &serde_json::Value| World::from_text(state.get("world")?.as_str()?, map.rho, map.k, &map.mesh);
+        let ((from_levels, from), (to_levels, to)) = (read(from)?, read(to)?);
+        let chart = map.chart();
+        map.asked(|| to.place_of(&chart, &from, map.k, to_levels, from_levels)).ok()
     }
 
     /// follow(), its errors as text

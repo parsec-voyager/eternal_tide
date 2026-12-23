@@ -189,6 +189,13 @@ impl PlainSurfaces {
         }
     }
 
+    /// Whether neither has a build under way, or one done and still to be drawn
+    pub fn settled(&self) -> bool {
+        [&self.whole, &self.near]
+            .iter()
+            .all(|surface| surface.pending.is_none() && surface.builder.as_ref().is_none_or(|builder| !builder.busy))
+    }
+
     /// Each placed about the camera (map units) and pushed behind the levels (`behind`: that share of its
     /// distance at least), in the giant level's color the drone is in (`tint`), or hidden where its
     /// place is past a float's range

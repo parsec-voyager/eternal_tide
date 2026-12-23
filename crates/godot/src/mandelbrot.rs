@@ -1360,6 +1360,17 @@ impl ErMandelbrot {
         })
     }
 
+    /// Where a flight state's world is in another's (flight_between()): by where the two put the set, the floor's
+    /// heights by their units
+    fn placing(&mut self, from: &Value, to: &Value, _seconds: f64) -> Option<drone::Placing> {
+        let read = |state: &Value| mapping_of(state.get("world")?).ok();
+        let (from, to) = (read(from)?, read(to)?);
+        let scale = ldexp(from.mantissa / to.mantissa, from.exponent - to.exponent);
+        let apart = from.center.minus_scaled(&to.center, to.exponent).map(|x| x / to.mantissa);
+        let [x, y] = [0, 1].map(|k| to.anchor[k] + apart[k] - scale * from.anchor[k]);
+        Some(([x, y, 0.0], scale))
+    }
+
     /// follow(), its errors as text
     fn follow_state(&mut self, text: &str) -> Result<(), String> {
         let state = drone::read_state(text, "mandelbrot", &self.name)?;
