@@ -42,7 +42,7 @@ pub fn loop_due(scale: f64, p: V3) -> Option<f64> {
 pub const MARGIN: i64 = 96;
 
 /// A number whose size no float may hold: value 2^exponent
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Wide {
     pub value: f64,
     pub exponent: i64,
@@ -56,6 +56,11 @@ impl Wide {
 
     pub fn times(self, k: f64) -> Wide {
         Wide::new(self.value * k, self.exponent)
+    }
+
+    /// This one over another
+    pub fn over(self, by: Wide) -> Wide {
+        Wide::new(self.value / by.value, self.exponent - by.exponent)
     }
 
     /// As a float: 0 or an infinity past its range
@@ -92,7 +97,7 @@ pub struct Place {
 
 impl Place {
     /// The bits a place needs at a unit's size
-    fn bits_at(unit: Wide) -> i64 {
+    pub(crate) fn bits_at(unit: Wide) -> i64 {
         MARGIN + ((-unit.log2()).ceil() as i64).max(0)
     }
 
@@ -106,6 +111,11 @@ impl Place {
         let bits = Place::bits_at(unit).max(4 * digits + MARGIN);
         let [x, y, z] = center.map(|c| decimal(c, bits));
         Ok(Place { center: [x?, y?, z?], bits, unit })
+    }
+
+    /// The center as floats
+    pub fn floats(&self) -> V3 {
+        self.center.each_ref().map(|x| to_float(x, self.bits))
     }
 
     /// Where a map point is, in the place's bits

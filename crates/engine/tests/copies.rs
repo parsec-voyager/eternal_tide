@@ -1,0 +1,1137 @@
+//! The maps made of copies of themselves (copies.rs): their pieces' places against whole numbers and fractions, however
+//! deep, and the search for the nearest surface against every piece looked at.
+
+use dashu::base::{BitTest, SquareRoot, UnsignedAbs};
+use dashu::integer::IBig;
+use dashu::rational::RBig;
+use eternal_return_engine::chart::V3;
+use eternal_return_engine::copies::{Address, Flown, M3, Place, Rules, Solid};
+use eternal_return_engine::march::{self, Seen};
+use eternal_return_engine::numbers::{float_rational, quotient};
+use eternal_return_engine::place::{Place as Point, Wide};
+use eternal_return_engine::surface::Surface;
+use serde_json::{Value, json};
+use std::sync::Arc;
+
+struct Random(u64);
+
+impl Random {
+    fn float(&mut self) -> f64 {
+        self.0 ^= self.0 >> 12;
+        self.0 ^= self.0 << 25;
+        self.0 ^= self.0 >> 27;
+        (self.0.wrapping_mul(0x2545F4914F6CDD1D) >> 11) as f64 / (1u64 << 53) as f64
+    }
+
+    fn between(&mut self, a: f64, b: f64) -> f64 {
+        a + (b - a) * self.float()
+    }
+
+    fn below(&mut self, n: usize) -> usize {
+        (self.float() * n as f64) as usize
+    }
+
+    /// Some way, a unit vector
+    fn way(&mut self) -> V3 {
+        loop {
+            let v = [0; 3].map(|_| self.between(-1.0, 1.0));
+            let r = length(v);
+            if (0.1..1.0).contains(&r) {
+                return v.map(|x| x / r);
+            }
+        }
+    }
+
+    /// Some turn, a unit quaternion
+    fn turn(&mut self) -> [f64; 4] {
+        loop {
+            let q = [0; 4].map(|_| self.between(-1.0, 1.0));
+            let r = q.iter().map(|x| x * x).sum::<f64>().sqrt();
+            if (0.1..1.0).contains(&r) {
+                return q.map(|x| x / r);
+            }
+        }
+    }
+}
+
+fn length(v: V3) -> f64 {
+    v.iter().map(|x| x * x).sum::<f64>().sqrt()
+}
+
+fn along(a: V3, way: V3, t: f64) -> V3 {
+    std::array::from_fn(|k| a[k] + way[k] * t)
+}
+
+fn less(a: V3, b: V3) -> V3 {
+    along(a, b, -1.0)
+}
+
+fn turned(m: &M3, v: V3) -> V3 {
+    m.map(|row| (0..3).map(|k| row[k] * v[k]).sum())
+}
+
+/// The seeds a random test runs with: one, or for a look for rare failures as many as COPIES_SEEDS says ("300", or "300 on
+/// from 1000")
+fn seeds(first: u64) -> impl Iterator<Item = u64> {
+    let asked = std::env::var("COPIES_SEEDS").unwrap_or_default();
+    let mut numbers = asked.split(" on from ").filter_map(|n| n.parse::<u64>().ok());
+    let (count, from) = (numbers.next().unwrap_or(1), numbers.next().unwrap_or(0));
+    (from..from + count).map(move |k| first + 0x9e37_79b9 * k)
+}
+
+/// A branch with copies of the whole at its tip, spread over a cap, a free twist each, of these scales
+fn tree(scales: &[f64], endless: bool, seed: u64) -> Value {
+    let mut random = Random(88172645463325252 + seed);
+    let copies = scales.iter().enumerate().map(|(k, scale)| {
+        let lean = (1.0 - (k as f64 + 0.5) / scales.len() as f64 * 0.74f64).acos();
+        let (round, twist) = (2.399963 * k as f64 + 0.4 * random.float(), random.between(0.0, std::f64::consts::TAU));
+        // (the lean about an axis across the branch, after the twist about it)
+        let (s, c) = (0.5 * lean).sin_cos();
+        let (t, u) = (0.5 * twist).sin_cos();
+        let axis = [-round.sin(), round.cos()];
+        let turn = [c * u, s * (axis[0] * u + axis[1] * t), s * (axis[1] * u - axis[0] * t), c * t];
+        json!({ "id": format!("b{k}"), "kind": "branch", "position": [0, 0, 1], "turn": turn, "scale": scale })
+    });
+    let copies: Vec<Value> = copies.collect();
+    let thin = 0.05 * scales.iter().copied().fold(0.0, f64::max);
+    let branch = json!({
+        "solids": [{ "from": [0, 0, 0], "to": [0, 0, 1], "radii": [0.05, thin] }], "copies": copies,
+    });
+    json!({ "kinds": { "branch": branch }, "home": "branch", "endless": endless, "seed": seed })
+}
+
+const NINE: [f64; 9] = [0.4, 0.375, 0.35, 0.325, 0.3, 0.275, 0.25, 0.225, 0.2];
+
+/// A map of a few kinds with whatever solids and copies, over and through one another
+fn jumble(random: &mut Random, endless: bool) -> Rules {
+    loop {
+        let names = ["one", "two", "three"];
+        let count = 1 + random.below(3);
+        let mut kinds = serde_json::Map::new();
+        for (k, name) in names.iter().enumerate().take(count) {
+            let solids = (0..random.below(3) + (k == 0) as usize).map(|_| {
+                let from = random.way().map(|x| 0.6 * x);
+                let to = if random.float() < 0.2 { from } else { random.way().map(|x| 0.8 * x) };
+                json!({ "from": from, "to": to, "radii": [random.between(0.0, 0.2), random.between(0.01, 0.2)] })
+            });
+            let solids: Vec<Value> = solids.collect();
+            let copies = (0..2 + random.below(3)).map(|k| {
+                let held = match random.below(3) {
+                    // (one of them holds the first kind, so nothing's bare for ever)
+                    _ if k == 0 => json!("one"),
+                    0 => json!([names[random.below(count)], names[random.below(count)], "one"]),
+                    _ => json!(names[random.below(count)]),
+                };
+                let at = random.way().map(|x| x * random.between(0.3, 1.2));
+                json!({
+                    "id": format!("c{k}"), "kind": held, "position": at, "turn": random.turn(),
+                    "mirror": random.float() < 0.4, "scale": random.between(0.2, 0.6),
+                })
+            });
+            let copies: Vec<Value> = copies.collect();
+            kinds.insert(name.to_string(), json!({ "solids": solids, "copies": copies }));
+        }
+        let seed = (1e9 * random.float()) as u64;
+        let map = json!({ "kinds": kinds, "home": "one", "endless": endless, "seed": seed });
+        match Rules::from_settings(&map) {
+            Ok(rules) => return rules,
+            Err(error) => assert!(error.contains("too dense") || error.contains("no solid"), "{error}"),
+        }
+    }
+}
+
+/// A place in fractions: x = at + turn x', the turn with its scale
+#[derive(Clone)]
+struct Exact {
+    at: [RBig; 3],
+    turn: [[RBig; 3]; 3],
+}
+
+impl Exact {
+    fn same() -> Exact {
+        let one = |j, k| if j == k { RBig::ONE } else { RBig::ZERO };
+        let turn = std::array::from_fn(|j| std::array::from_fn(|k| one(j, k)));
+        Exact { at: [0; 3].map(|_| RBig::ZERO), turn }
+    }
+
+    /// A copy's, from its map's file, its turn the one its quaternion stands for whatever its length, by the formula with
+    /// the length divided out
+    fn of(copy: &Value) -> Exact {
+        let exact = |x: &Value| float_rational(x.as_f64().unwrap()).unwrap();
+        let q: Vec<RBig> = (0..4).map(|k| exact(&copy["turn"][k])).collect();
+        let norm: RBig = q.iter().map(|x| x * x).fold(RBig::ZERO, |a, b| a + b);
+        let scale = exact(&copy["scale"]);
+        let two = RBig::from(2);
+        // v + 2 w (u x v) / n + 2 u x (u x v) / n of each axis
+        let cross = |v: &[RBig; 3]| -> [RBig; 3] {
+            [&q[2] * &v[2] - &q[3] * &v[1], &q[3] * &v[0] - &q[1] * &v[2], &q[1] * &v[1] - &q[2] * &v[0]]
+        };
+        let mut turn = Exact::same().turn;
+        for (k, mirrored) in [(0, copy["mirror"] == json!(true)), (1, false), (2, false)] {
+            let axis: [RBig; 3] = std::array::from_fn(|j| if j == k { RBig::ONE } else { RBig::ZERO });
+            let once = cross(&axis);
+            let twice = cross(&once);
+            for j in 0..3 {
+                let x = &axis[j] + (&q[0] * &once[j] + &twice[j]) * &two / &norm;
+                turn[j][k] = if mirrored { -(x * &scale) } else { x * &scale };
+            }
+        }
+        Exact { at: std::array::from_fn(|k| exact(&copy["position"][k])), turn }
+    }
+
+    fn point(&self, x: &[RBig; 3]) -> [RBig; 3] {
+        std::array::from_fn(|j| (0..3).fold(self.at[j].clone(), |sum, k| sum + &self.turn[j][k] * &x[k]))
+    }
+
+    fn then(&self, copy: &Exact) -> Exact {
+        let turn = std::array::from_fn(|j| {
+            std::array::from_fn(|k| (0..3).fold(RBig::ZERO, |sum, i| sum + &self.turn[j][i] * &copy.turn[i][k]))
+        });
+        Exact { at: self.point(&copy.at), turn }
+    }
+
+    /// What's at x out here, in there: the turn's rows and columns are at right angles, all as long
+    fn inward(&self, x: &[RBig; 3]) -> [RBig; 3] {
+        let square = (0..3).fold(RBig::ZERO, |sum, k| sum + &self.turn[0][k] * &self.turn[0][k]);
+        let off: [RBig; 3] = std::array::from_fn(|k| &x[k] - &self.at[k]);
+        std::array::from_fn(|k| (0..3).fold(RBig::ZERO, |sum, j| sum + &self.turn[j][k] * &off[j]) / &square)
+    }
+}
+
+fn floats(x: &[RBig; 3]) -> V3 {
+    x.each_ref().map(|x| quotient(x.numerator(), &IBig::from(x.denominator().clone())))
+}
+
+/// The pieces at the end of some steps down from home, in fractions
+fn exactly(map: &Value, steps: &[usize]) -> Exact {
+    let copies = map["kinds"]["branch"]["copies"].as_array().unwrap();
+    let copies: Vec<Exact> = copies.iter().map(Exact::of).collect();
+    steps.iter().fold(Exact::same(), |piece, &step| piece.then(&copies[step]))
+}
+
+fn down(rules: &Rules, steps: &[usize]) -> Address {
+    let mut address = Address::home(rules);
+    steps.iter().for_each(|&step| address.go_down(rules, step));
+    address
+}
+
+#[test]
+fn a_fork_of_whole_numbers_is_right_to_the_last_bit_a_thousand_generations_down() {
+    // Turned by right angles (by quaternions no float holds exactly) and thirds of a turn, at half the size: every place in
+    // it is a whole number over a power of two
+    let h = 0.5f64.sqrt();
+    let map = json!({ "home": "branch", "endless": false, "seed": 1, "kinds": { "branch": {
+        "solids": [{ "from": [0, 0, 0], "to": [0, 0, 1], "radii": [0.05, 0.025] }],
+        "copies": [
+            { "id": "a", "kind": "branch", "position": [0, 0, 1], "turn": [h, h, 0, 0], "scale": 0.5 },
+            { "id": "b", "kind": "branch", "position": [0.25, 0, 1], "turn": [0.5, 0.5, -0.5, 0.5], "scale": 0.5 },
+            { "id": "c", "kind": "branch", "position": [0, 0.75, 0.5], "turn": [h, 0, 0, -h], "mirror": true,
+              "scale": 0.5 },
+        ],
+    } } });
+    // The three in whole numbers: which axis of the copy each axis takes, and its sign, a quarter unit being 1
+    let moves: [([i64; 3], [(usize, i64); 3]); 3] = [
+        ([0, 0, 4], [(0, 1), (2, -1), (1, 1)]),
+        ([1, 0, 4], [(1, -1), (2, -1), (0, 1)]),
+        ([0, 3, 2], [(1, 1), (0, 1), (2, 1)]),
+    ];
+    let rules = Rules::from_settings(&map).unwrap();
+    let mut random = Random(1);
+    let steps: Vec<usize> = (0..1000).map(|_| random.below(3)).collect();
+    // From the deepest piece up: its origin in each above it, in quarter units over 2^generation
+    let deepest = down(&rules, &steps);
+    let mut origin = [0; 3].map(|_| IBig::ZERO);
+    let mut above = deepest.clone();
+    for (up, &step) in steps.iter().rev().enumerate() {
+        let (at, axes) = &moves[step];
+        origin = std::array::from_fn(|k| (IBig::from(at[k]) << (up + 1)) + &origin[axes[k].0] * IBig::from(axes[k].1));
+        assert!(above.go_up(&rules));
+        // (origin is in quarters over 2^(up + 1) of the piece above's units)
+        let (told, _, size) = above.between(&rules, &deepest);
+        let bits = up + 1 + 2;
+        assert!(told.bits as usize >= bits, "{} bits for {bits}", told.bits);
+        for k in 0..3 {
+            assert_eq!(told.center[k], &origin[k] << (told.bits as usize - bits), "{} up, axis {k}", up + 1);
+        }
+        assert_eq!(size, Wide::new(1.0, -(up as i64) - 1));
+    }
+}
+
+#[test]
+fn a_fork_at_any_angles_is_right_to_the_last_bit() {
+    let mut random = Random(2);
+    let mut map = tree(&NINE, false, 5);
+    map["kinds"]["branch"]["copies"][3]["mirror"] = json!(true);
+    let rules = Rules::from_settings(&map).unwrap();
+    for deep in [1, 2, 5, 20, 60] {
+        let shared: Vec<usize> = (0..deep).map(|_| random.below(9)).collect();
+        let [a, b] = [0; 2].map(|_| {
+            let more = random.below(6);
+            shared.iter().copied().chain((0..more).map(|_| random.below(9))).collect::<Vec<usize>>()
+        });
+        // One from the other by the fractions of both all the way from home
+        let (told, turn, size) = down(&rules, &a).between(&rules, &down(&rules, &b));
+        let (here, there) = (exactly(&map, &a), exactly(&map, &b));
+        let exact = here.inward(&there.at);
+        assert_eq!(told.floats(), floats(&exact), "{deep} down, {a:?} and {b:?}");
+        // (its turn is a product of floats)
+        let ends: M3 = std::array::from_fn(|k| {
+            let axis = std::array::from_fn(|j| if j == k { RBig::ONE } else { RBig::ZERO });
+            let end = here.inward(&there.point(&axis));
+            floats(&std::array::from_fn(|j| &end[j] - &exact[j]))
+        });
+        for (j, k) in (0..9).map(|n| (n / 3, n % 3)) {
+            assert!((ends[k][j] / size.float() - turn[j][k]).abs() < 1e-13, "{deep} down: the turn");
+        }
+    }
+}
+
+#[test]
+fn a_thousand_free_generations_come_back_to_their_start() {
+    let rules = Rules::from_settings(&tree(&NINE, false, 7)).unwrap();
+    let mut random = Random(3);
+    let mut steps: Vec<usize> = (0..1000).map(|_| random.below(9)).collect();
+    let (deep, home) = (down(&rules, &steps), Address::home(&rules));
+    steps[999] = (steps[999] + 1) % 9;
+    let beside = down(&rules, &steps);
+    // The two at one tip: the same place
+    let (at, _, _) = deep.between(&rules, &beside);
+    assert!(length(at.floats()) < 1e-25, "{:?}", at.floats());
+    // A place there out to home and back
+    let unit = deep.piece().size.times(1.0 / 64.0);
+    let eye = Point { center: [3, 5, 7].map(|x| IBig::from(x) << 90), bits: 96, unit: Wide::new(1.0, -6) };
+    let out = deep.carried(&rules, &eye, &home, unit);
+    assert!(out.center.iter().any(|x| x.bit_len() > 1400));
+    let back = home.carried(&rules, &out, &deep, unit);
+    for k in 0..3 {
+        let off = (&back.center[k] - (&eye.center[k] << (back.bits - 96) as usize)).unsigned_abs();
+        assert!(off.bit_len() < 14, "{} bits off of {}", off.bit_len(), back.bits);
+    }
+}
+
+/// Some piece a trip goes to from another: up, down or to one side
+fn trip(rules: &Rules, address: &mut Address, random: &mut Random) {
+    let down = random.float() < 0.5;
+    if down || !address.go_up(rules) {
+        address.go_down(rules, random.below(address.piece().kind(rules).spots.len()));
+    }
+}
+
+#[test]
+fn ten_thousand_trips_leave_every_piece_as_it_was() {
+    for seed in seeds(11) {
+        let mut random = Random(seed);
+        for endless in [false, true] {
+            let rules = jumble(&mut random, endless);
+            let mut address = Address::home(&rules);
+            let mut seen: std::collections::HashMap<String, (Address, Vec<(Point, M3, Wide)>)> = Default::default();
+            // (its neighbors: what holds it, the others in that, its own copies)
+            let neighbors = |address: &Address| -> Vec<(Point, M3, Wide)> {
+                let mut near = Vec::new();
+                let mut above = address.clone();
+                for address in if above.go_up(&rules) { vec![address, &above] } else { vec![address] } {
+                    for which in 0..address.piece().kind(&rules).spots.len() {
+                        let mut other = address.clone();
+                        other.go_down(&rules, which);
+                        near.push(address.between(&rules, &other));
+                    }
+                }
+                near.push(address.between(&rules, &above));
+                near
+            };
+            let (mut back, mut most) = (0, (0, 0));
+            for _ in 0..10_000 {
+                trip(&rules, &mut address, &mut random);
+                let steps = address.steps();
+                most = (most.0.max(steps.0), most.1.max(steps.1));
+                let state = address.state(&rules);
+                if let Some((before, near)) = seen.get(&state.to_string()) {
+                    back += 1;
+                    assert_eq!(*before, address);
+                    if back % 40 == 0 {
+                        let now = neighbors(&Address::from_state(&rules, &state).unwrap());
+                        for (a, b) in near.iter().zip(&now) {
+                            assert_eq!((&a.0.center, a.0.bits, a.1, a.2), (&b.0.center, b.0.bits, b.1, b.2));
+                        }
+                    }
+                } else if seen.len() < 2000 {
+                    // (and a cold start there is the same piece)
+                    assert_eq!(Address::from_state(&rules, &state).unwrap(), address);
+                    seen.insert(state.to_string(), (address.clone(), neighbors(&address)));
+                }
+            }
+            assert!(back > 1000 && most.1 > 5, "{back} times back, {most:?} at the most");
+        }
+    }
+}
+
+#[test]
+fn the_climb_is_the_seeds_whatever_order_the_file_has_its_copies_in() {
+    let map = tree(&NINE, true, 13);
+    let mut turned_round = map.clone();
+    turned_round["kinds"]["branch"]["copies"].as_array_mut().unwrap().reverse();
+    let mut other_seed = map.clone();
+    other_seed["seed"] = json!(14);
+    let mut picks = [0; 9];
+    let climb = |map: &Value| -> Vec<V3> {
+        let rules = Rules::from_settings(map).unwrap();
+        let (home, mut above) = (Address::home(&rules), Address::home(&rules));
+        let up = (0..400).map(|_| {
+            above.go_up(&rules);
+            above.between(&rules, &home).0.floats()
+        });
+        up.collect()
+    };
+    let (one, other) = (climb(&map), climb(&turned_round));
+    assert_eq!(one, other);
+    assert_ne!(one, climb(&other_seed));
+    // As often in each copy as that has of the map's endless branches: its scale to the power of the map's dimension
+    let rules = Rules::from_settings(&map).unwrap();
+    let mut above = Address::home(&rules);
+    let mut last = above.piece().size;
+    for _ in 0..4000 {
+        above.go_up(&rules);
+        let scale = last.over(above.piece().size).float();
+        picks[(0..9).min_by(|&a, &b| (NINE[a] - scale).abs().total_cmp(&(NINE[b] - scale).abs())).unwrap()] += 1;
+        last = above.piece().size;
+    }
+    let (mut low, mut high) = (0.0f64, 3.0);
+    for _ in 0..60 {
+        let middle = 0.5 * (low + high);
+        if NINE.iter().map(|s| s.powf(middle)).sum::<f64>() > 1.0 { low = middle } else { high = middle }
+    }
+    for (scale, picked) in NINE.iter().zip(picks) {
+        let share = scale.powf(low);
+        let off = (picked as f64 - 4000.0 * share) / (4000.0 * share * (1.0 - share)).sqrt();
+        assert!(off.abs() < 4.0, "{picked} of 4000 at {scale}, {:.0} due", 4000.0 * share);
+    }
+}
+
+/// How far a point in a piece is from one of its solids, in whole numbers and by another way than the engine's: the ball
+/// along the middle line it's nearest to, found by halving
+fn away_exactly(solid: &Solid, at: &Point) -> f64 {
+    let bits = at.bits as usize;
+    let fixed = |x: f64| {
+        let x = float_rational(x).unwrap();
+        (x.numerator() << bits) / IBig::from(x.denominator().clone())
+    };
+    let axis: [IBig; 3] = std::array::from_fn(|k| fixed(solid.to[k]) - fixed(solid.from[k]));
+    let narrower = fixed(solid.radii[0]) - fixed(solid.radii[1]);
+    let from: [IBig; 3] = std::array::from_fn(|k| &at.center[k] - fixed(solid.from[k]));
+    // At a share of the way (in fixed point): how far off its middle, and whether the ball's nearer further on
+    let ball = |share: &IBig| {
+        let off: [IBig; 3] = std::array::from_fn(|k| &from[k] - ((&axis[k] * share) >> bits));
+        let square = off.iter().map(|x| x * x).sum::<IBig>();
+        let far = IBig::from(square.unsigned_abs().sqrt());
+        let toward = (0..3).map(|k| &off[k] * &axis[k]).sum::<IBig>();
+        // (its slope along the way: -off . axis / far + narrower)
+        let nearer_on = toward > &narrower * &far;
+        (far, nearer_on)
+    };
+    let (mut low, mut high) = (IBig::ZERO, IBig::ONE << bits);
+    while &high - &low > IBig::ONE {
+        let middle = (&low + &high) >> 1;
+        if ball(&middle).1 { low = middle } else { high = middle }
+    }
+    let radius = fixed(solid.radii[0]) - ((&narrower * &low) >> bits);
+    at.unit.under(&(ball(&low).0 - radius), at.bits)
+}
+
+/// A thing met when every piece is looked at: a solid of a piece at a place of the home piece's, or the ball of one that's
+/// too small to be opened
+enum Thing<'a> {
+    Solid(&'a Solid, V3, M3, f64),
+    Ball(V3, f64),
+}
+
+/// Every piece of a map with a top, opened down to those no bigger than finest, nothing left out
+fn every<'a>(rules: &'a Rules, finest: f64) -> Vec<Thing<'a>> {
+    fn open<'a>(rules: &'a Rules, address: &mut Address, at: V3, finest: f64, all: &mut Vec<Thing<'a>>) {
+        let (kind, turn, size) = (address.piece().kind(rules), address.piece().turn, address.piece().size.float());
+        if kind.radius * size <= finest {
+            all.push(Thing::Ball(along(at, turned(&turn, kind.center), size), kind.radius * size));
+            return;
+        }
+        all.extend(kind.solids.iter().map(|solid| Thing::Solid(solid, at, turn, size)));
+        for (which, spot) in kind.spots.iter().enumerate() {
+            address.go_down(rules, which);
+            open(rules, address, along(at, turned(&turn, spot.at), size), finest, all);
+            address.go_up(rules);
+        }
+    }
+    let mut all = Vec::new();
+    open(rules, &mut Address::home(rules), [0.0; 3], finest, &mut all);
+    all
+}
+
+fn back(m: &M3, v: V3) -> V3 {
+    std::array::from_fn(|k| (0..3).map(|j| m[j][k] * v[j]).sum())
+}
+
+/// How far the nearest of them all is
+fn nearest(all: &[Thing], p: V3) -> f64 {
+    let away = |thing: &Thing| match thing {
+        Thing::Solid(solid, at, turn, size) => solid.away(back(turn, less(p, *at)).map(|x| x / size)).0 * size,
+        Thing::Ball(at, radius) => length(less(p, *at)) - radius,
+    };
+    all.iter().map(away).fold(f64::INFINITY, f64::min)
+}
+
+/// How far along a line it first comes within so far of any of them, by steps no longer than it's clear
+fn first(all: &[Thing], a: V3, way: V3, far: f64, within: impl Fn(f64) -> f64) -> Option<f64> {
+    let mut t = 0.0;
+    for _ in 0..100_000 {
+        let clear = nearest(all, along(a, way, t)) - within(t);
+        if clear <= 1e-8 * within(t) + 1e-13 {
+            return Some(t);
+        }
+        // (the most it may be off grows with t at a pixel's rate, which a step allows for)
+        t += 0.999 * clear;
+        if t > far {
+            return None;
+        }
+    }
+    panic!("stalled at {t} of {far}");
+}
+
+/// The map's origin at a point of the home piece, a map unit so many of its own
+fn flown(rules: &Arc<Rules>, center: V3, unit: f64) -> Flown {
+    let center = center.map(|x| format!("{x:.40}"));
+    let place = Place::new(rules, center.each_ref().map(|x| x.as_str()), unit).unwrap();
+    Flown::new(rules.clone(), place)
+}
+
+#[test]
+fn the_search_finds_what_looking_at_everything_does() {
+    for seed in seeds(21) {
+        let mut random = Random(seed);
+        for map in 0..6 {
+            let rules = Arc::new(jumble(&mut random, false));
+            let whole = &rules.kinds[rules.home];
+            let finest = whole.radius * 0.02;
+            let all = every(&rules, finest);
+            for _ in 0..60 {
+                let p = along(whole.center, random.way(), whole.radius * 1.5 * random.float());
+                // (any place and any size of map unit about it)
+                let unit = 10f64.powf(random.between(-3.0, 1.0));
+                let origin = along(p, random.way(), unit * random.float());
+                let eye = less(p, origin).map(|x| x / unit);
+                let map_of = flown(&rules, origin, unit);
+                let exact = nearest(&all, p) / unit;
+                let finest = finest / unit;
+                let step = map_of.step(eye, finest);
+                let slack = 1e-9 * (exact.abs() + finest);
+                let where_ = format!("seed {seed}, map {map}, {p:?} by {unit}: {exact} away");
+                assert!(step <= exact.max(0.0) + slack, "{where_}, a step of {step}");
+                assert!(step >= 0.98 * exact - slack, "{where_}, a step of only {step}");
+                match map_of.measure(eye, finest) {
+                    None => assert!(exact <= slack, "{where_}, told as inside"),
+                    Some((far, way)) => {
+                        assert!(far >= exact - slack && far <= 1.021 * exact + slack, "{where_}, measured {far}");
+                        assert!((length(way) - 1.0).abs() < 1e-9);
+                        let there = nearest(&all, along(p, way, far * unit)) / unit;
+                        assert!(there.abs() <= 0.021 * exact + slack, "{where_}: {there} off at the end of the way");
+                    }
+                }
+                assert_eq!(map_of.limited(), 0);
+            }
+        }
+    }
+}
+
+#[test]
+fn a_move_and_a_ray_meet_what_looking_at_everything_says() {
+    let (mut met, mut missed) = (0, 0);
+    for seed in seeds(31) {
+        let mut random = Random(seed);
+        for map in 0..4 {
+            let rules = Arc::new(jumble(&mut random, false));
+            let whole = &rules.kinds[rules.home];
+            let finest = whole.radius * 0.03;
+            let all = every(&rules, finest);
+            for _ in 0..40 {
+                let p = along(whole.center, random.way(), whole.radius * 1.5 * random.float());
+                if nearest(&all, p) < 1e-3 * finest {
+                    continue;
+                }
+                let way = less(along(whole.center, random.way(), whole.radius * random.float()), p);
+                let (far, way) = (random.between(0.1, 2.0) * length(way), way.map(|x| x / length(way)));
+                let map_of = flown(&rules, p, 1.0);
+                let first_off = map_of.step([0.0; 3], finest);
+                let exact = first(&all, p, way, far, |_| 1e-3 * first_off);
+                let told = map_of.crossing([0.0; 3], way.map(|x| x * far), finest);
+                let where_ = format!("seed {seed}, map {map}, {p:?} toward {way:?}, {far} long");
+                match (told, exact) {
+                    (Some((t, left)), Some(exact)) => {
+                        assert!((t + left - far).abs() < 1e-9 * far);
+                        // (where it grazes, how near is what counts)
+                        let off = nearest(&all, along(p, way, t)) - 1e-3 * first_off;
+                        assert!(t <= exact + 1e-6 * far && off < 1e-6 * far, "{where_}: {t}, not {exact}");
+                        assert!(t > exact - 0.02 * far || off < 1e-9 * far, "{where_}: {t}, not {exact}");
+                        met += 1;
+                    }
+                    (None, None) => missed += 1,
+                    // (or only just by its end, or by a hair)
+                    (told, exact) => {
+                        let nearest = (0..=20_000).map(|k| nearest(&all, along(p, way, far * k as f64 / 2e4)));
+                        let nearest = nearest.fold(f64::INFINITY, f64::min) - 1e-3 * first_off;
+                        assert!(nearest.abs() < 1e-4 * far, "{where_}: {told:?}, not {exact:?} ({nearest:e})");
+                    }
+                }
+                // A ray, told as fine as a pixel sees
+                let pixel = 0.05;
+                let Some(t) = map_of.meets([0.0; 3], way, pixel, far) else { continue };
+                let there = nearest(&all, along(p, way, t));
+                assert!(there <= 2.6 * pixel * t + 2.0 * finest, "{where_}: a ray at {t}, {there} off");
+            }
+        }
+    }
+    assert!(met > 5 && missed > 5, "{met} met, {missed} missed");
+}
+
+/// A flight at a piece so many steps up and down by any of its copies, some ten map units big, the eye (the map's origin)
+/// about its ball
+fn perch(rules: &Arc<Rules>, up: usize, down: usize, random: &mut Random) -> Flown {
+    let mut address = Address::home(rules);
+    for _ in 0..up {
+        address.go_up(rules);
+    }
+    for _ in 0..down {
+        address.go_down(rules, random.below(address.piece().kind(rules).spots.len()));
+    }
+    let kind = address.piece().kind(rules);
+    let eye = along(kind.center, random.way(), kind.radius * random.between(0.2, 1.3));
+    let bits = 90 + ((-address.piece().size.log2()).max(0.0) as i64);
+    let state = json!({
+        "piece": address.state(rules), "bits": bits, "unit": "0.5",
+        "exponent": (address.piece().size.log2() + kind.radius.log2()) as i64 - 3,
+        "center": eye.map(|x| format!("{:x}", IBig::from((x * 2f64.powi(60)) as i64) << (bits - 60) as usize)),
+    });
+    Flown::new(rules.clone(), Place::from_state(rules, &state).unwrap())
+}
+
+/// The nearest solid by every piece whose ball comes nearer than what's been found, from as far up as the map's looked at
+/// (so many over the lowest the home piece is in whose ball p is in), places and distances all in whole numbers
+fn nearest_exactly(rules: &Rules, place: &Place, p: V3) -> f64 {
+    let mut top = Address::home(rules);
+    let out = |top: &Address| {
+        let kind = top.piece().kind(rules);
+        length(less(place.held_by(rules, top.clone()).point(p).floats(), kind.center)) > kind.radius
+    };
+    while out(&top) && top.go_up(rules) {}
+    for _ in 0..rules.look_up.unwrap_or(0) {
+        top.go_up(rules);
+    }
+    let mut best = f64::INFINITY;
+    let mut due = vec![(place.held_by(rules, top.clone()).point(p), top)];
+    while let Some((at, address)) = due.pop() {
+        let (kind, unit) = (address.piece().kind(rules), at.unit.float());
+        let away = (length(less(at.floats(), kind.center)) - kind.radius) / unit;
+        // (what floats are off by, about the piece's own size)
+        let off = 1e-14 * kind.radius / unit;
+        if away - off > best {
+            continue;
+        }
+        if best.is_finite() && kind.radius / unit < 1e-3 * best {
+            best = best.min(away);
+            continue;
+        }
+        for solid in &kind.solids {
+            if solid.away(at.floats()).0 / unit - off < best {
+                best = best.min(away_exactly(solid, &at));
+            }
+        }
+        // (the nearest copies last, to be the first out)
+        let mut copies: Vec<(f64, usize)> = kind
+            .spots
+            .iter()
+            .enumerate()
+            .map(|(which, spot)| {
+                let ball =
+                    spot.balls.iter().map(|b| length(less(at.floats(), b.0)) - b.1).fold(f64::INFINITY, f64::min);
+                (ball, which)
+            })
+            .collect();
+        copies.sort_by(|a, b| b.0.total_cmp(&a.0));
+        for (_, which) in copies {
+            let mut copy = address.clone();
+            copy.go_down(rules, which);
+            due.push((kind.spots[which].inward(&at, place.unit().over(copy.piece().size)), copy));
+        }
+    }
+    best
+}
+
+#[test]
+fn deep_down_and_far_up_the_nearest_is_what_whole_numbers_say() {
+    for seed in seeds(41) {
+        let mut random = Random(seed);
+        let mut outside = 0;
+        for (up, down) in [(0, 3), (0, 12), (0, 50), (2, 4), (9, 3), (12, 20), (30, 0)] {
+            let rules = Arc::new(jumble(&mut random, up > 0));
+            let mut flown = perch(&rules, up, down, &mut random);
+            // (from there by a few moves, so that what's asked isn't always about the eye it was found for)
+            let mut p = [0.0; 3];
+            for _ in 0..4 {
+                let exact = nearest_exactly(&rules, flown.place(), p);
+                let step = flown.step(p, 1e-9);
+                let where_ = format!("seed {seed}, {up} up and {down} down");
+                assert!(step <= exact.max(0.0) * (1.0 + 1e-9), "{where_}: {step}, not {exact}");
+                assert!(step >= 0.98 * exact, "{where_}: only {step}, not {exact}");
+                let Some((far, way)) = flown.measure(p, 1e-9) else { break };
+                assert!(far >= exact * (1.0 - 1e-9) && far <= 1.021 * exact, "{where_}: measured {far}, not {exact}");
+                outside += 1;
+                p = along(p, way, far * random.between(-0.5, 0.99));
+                if random.float() < 0.4 {
+                    flown.rescale(2f64.powi(random.below(12) as i32 - 3), p);
+                    p = [0.0; 3];
+                }
+                flown.hold(p);
+            }
+        }
+        assert!(outside > 6, "seed {seed}: {outside} places outside");
+    }
+}
+
+#[test]
+fn a_solid_is_as_far_as_the_nearest_ball_along_it() {
+    let mut random = Random(5);
+    for _ in 0..40 {
+        let rules = jumble(&mut random, false);
+        for solid in rules.kinds.iter().flat_map(|kind| &kind.solids) {
+            let p = random.way();
+            let at = Point::new(p.map(|x| format!("{x:.30}")).each_ref().map(|x| x.as_str()), 1.0).unwrap();
+            let (far, out) = solid.away(p);
+            assert!((far - away_exactly(solid, &at)).abs() < 1e-14, "{solid:?} from {p:?}");
+            // (and the way out is how it grows)
+            let on = solid.away(along(p, out, 1e-3)).0 - far;
+            assert!((length(out) - 1.0).abs() < 1e-14 && (on - 1e-3).abs() < 1e-12, "{on} {solid:?} from {p:?}");
+        }
+    }
+}
+
+#[test]
+fn from_the_middle_of_a_branch_and_from_its_joints_too() {
+    // The eye first on a solid's own middle line, at an end's middle or on its axis outside: where a way out is any way
+    for seed in seeds(47) {
+        let mut random = Random(seed);
+        for down in [1, 6, 30] {
+            let rules = Arc::new(jumble(&mut random, false));
+            let flown = perch(&rules, 0, down, &mut random);
+            let kind = flown.place().piece().piece().kind(&rules);
+            let Some(solid) = kind.solids.first() else { continue };
+            let axis = less(solid.to, solid.from);
+            for share in [0.0, 1.0, 0.5, 0.25, -0.5, 1.5, 2.0] {
+                let eye = along(solid.from, axis, share);
+                let mut state = flown.place().state(&rules);
+                let bits = state["bits"].as_i64().unwrap() as usize;
+                let exact = |x: f64| {
+                    let x = float_rational(x).unwrap();
+                    (x.numerator() << bits) / IBig::from(x.denominator().clone())
+                };
+                state["center"] = json!(eye.map(|x| format!("{:x}", exact(x))));
+                let place = Place::from_state(&rules, &state).unwrap();
+                let there = Flown::new(rules.clone(), place);
+                for k in 0..6 {
+                    // (the first about the eye itself, then others by what was found for it, off along the axes and any way)
+                    let way = if k < 3 { [0, 1, 2].map(|j| (j == k) as u8 as f64) } else { random.way() };
+                    let p = way.map(|x| x * [0.0, 1.0, 30.0, 0.1, 5.0, 100.0][k]);
+                    let exact = nearest_exactly(&rules, there.place(), p);
+                    let step = there.step(p, 1e-9);
+                    let where_ = format!("seed {seed}, {down} down, {share} along, {p:?}");
+                    assert!(step <= exact.max(0.0) * (1.0 + 1e-9) + 1e-12, "{where_}: {step}, not {exact}");
+                    assert!(step >= 0.98 * exact - 1e-9, "{where_}: only {step}, not {exact}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn numbers_that_are_none_are_answered_without_a_panic() {
+    let rules = Arc::new(Rules::from_settings(&tree(&NINE, true, 1)).unwrap());
+    let mut flown = flown(&rules, [0.8, 0.3, 1.2], 0.05);
+    let (inf, nan) = (f64::INFINITY, f64::NAN);
+    for bad in [[nan, 0.0, 0.0], [0.0, inf, 0.0], [0.0, 0.0, -inf]] {
+        assert_eq!(flown.step(bad, 1e-3), 0.0);
+        assert!(flown.measure(bad, 1e-3).is_none());
+        assert!(flown.crossing([0.0; 3], bad, 1e-3).is_none() && flown.crossing(bad, [0.0; 3], 1e-3).is_none());
+        assert!(flown.meets(bad, [1.0, 0.0, 0.0], 1e-3, 10.0).is_none());
+        assert!(flown.meets([0.0; 3], bad, 1e-3, 10.0).is_none());
+        assert!(!flown.hold(bad));
+    }
+    let p = [1.0, 2.0, 3.0];
+    for finest in [0.0, -1.0, nan, inf] {
+        flown.step(p, finest);
+        flown.measure(p, finest);
+        flown.crossing([0.0; 3], p, finest);
+    }
+    assert!(flown.crossing(p, p, 1e-3).is_none());
+    for (pixel, far) in [(0.0, 10.0), (nan, 10.0), (2.0, 10.0), (1e-3, inf), (1e-3, nan), (1e-3, 0.0)] {
+        flown.meets([0.0; 3], [0.0, 0.6, 0.8], pixel, far);
+    }
+    // Far enough off for a unit no float holds, and back
+    for scale in [1e300, 1e-300] {
+        flown.rescale(scale, [0.0; 3]);
+        flown.step([1e3, 0.0, 0.0], 1e-3);
+        flown.hold([1e3, 0.0, 0.0]);
+    }
+    flown.step([1e200, 1e200, 0.0], 1e-3);
+    assert!(flown.step([0.0; 3], 1e-6) > 0.0);
+}
+
+/// The pieces that may hold a flight's place at p, from some ten above the one that does: any whose ball the drone's in or
+/// about
+fn may_hold(rules: &Rules, flown: &Flown, p: V3) -> Vec<Address> {
+    let mut top = flown.place().piece().clone();
+    for _ in 0..10 {
+        top.go_up(rules);
+    }
+    let (mut all, mut due) = (Vec::new(), vec![top]);
+    while let Some(address) = due.pop() {
+        let at = flown.place().held_by(rules, address.clone()).point(p);
+        let kind = address.piece().kind(rules);
+        if length(less(at.floats(), kind.center)) < 1.25 * kind.radius && kind.radius > at.unit.float() {
+            for which in 0..kind.spots.len() {
+                let mut copy = address.clone();
+                copy.go_down(rules, which);
+                due.push(copy);
+            }
+            all.push(address);
+        }
+    }
+    all
+}
+
+#[test]
+fn whichever_piece_holds_the_place_nothing_is_measured_otherwise() {
+    for seed in seeds(51) {
+        let mut random = Random(seed);
+        let mut held = 0;
+        for (up, down) in [(0, 2), (0, 30), (1, 3), (15, 2), (6, 30)] {
+            let rules = Arc::new(jumble(&mut random, up > 0));
+            let flown = perch(&rules, up, down, &mut random);
+            let ways: Vec<V3> = (0..6).map(|_| random.way()).collect();
+            let asked = |flown: &Flown| -> Vec<f64> {
+                let mut told = Vec::new();
+                for (k, &way) in ways.iter().enumerate() {
+                    let p = way.map(|x| x * k as f64);
+                    told.push(flown.step(p, 1e-6));
+                    match flown.measure(p, 1e-6) {
+                        Some((far, way)) => told.extend([far, way[0], way[1], way[2]]),
+                        None => told.push(-1.0),
+                    }
+                    let to = along(p, ways[(k + 1) % 6], 30.0);
+                    told.push(flown.crossing(p, to, 1e-6).map_or(-1.0, |(t, _)| t));
+                    told.push(flown.meets(p, ways[(k + 2) % 6], 1e-3, 1e4).map_or(-1.0, |t| t));
+                }
+                told
+            };
+            let first = asked(&flown);
+            for piece in may_hold(&rules, &flown, [0.0; 3]).into_iter().take(40) {
+                let steps = piece.steps();
+                let other = Flown::new(rules.clone(), flown.place().held_by(&rules, piece));
+                let told = asked(&other);
+                assert_eq!(told.len(), first.len(), "seed {seed}, {up} up and {down} down, held {steps:?}");
+                for (a, b) in first.iter().zip(&told) {
+                    let off = (a - b).abs() / a.abs().max(1.0);
+                    assert!(off < 1e-9, "seed {seed}, {up} up and {down} down, held {steps:?}: {b}, not {a}");
+                }
+                held += 1;
+            }
+        }
+        assert!(held > 10, "seed {seed}: {held}");
+    }
+}
+
+#[test]
+fn along_a_slow_path_the_distance_never_jumps() {
+    for seed in seeds(61) {
+        let mut random = Random(seed);
+        for (up, down) in [(0, 2), (0, 25), (3, 3), (8, 1)] {
+            let rules = Arc::new(jumble(&mut random, up > 0));
+            let mut flown = perch(&rules, up, down, &mut random);
+            let (mut p, mut way) = ([0.0; 3], random.way());
+            let Some((mut last, _)) = flown.measure(p, 1e-7) else { continue };
+            for step in 0..1500 {
+                // (mostly nearer, the way slowly turning; big and small steps, the map scaled now and then)
+                let by = last * 10f64.powf(random.between(-5.0, -0.7));
+                way = along(way, random.way(), 0.2);
+                way = way.map(|x| x / length(way));
+                let to = along(p, way, by);
+                let here = flown.measure(to, 1e-7).map_or(0.0, |(far, _)| far);
+                assert!(
+                    (here - last).abs() <= 1.05 * by + 1e-9 * last,
+                    "seed {seed}, {up} up and {down} down, step {step}: {last} to {here} in {by}"
+                );
+                if here < 1e-3 {
+                    way = way.map(|x| -x);
+                    continue;
+                }
+                (p, last) = (to, here);
+                if let (true, Some((_, there))) = (step % 7 == 0, flown.measure(p, 1e-7)) {
+                    way = along(way, there, if here < 0.1 { -1.0 } else { 0.5 });
+                }
+                if step % 40 == 0 {
+                    // (the same place in other units)
+                    let k = 2f64.powi((3.0 / last).log2().round().clamp(-8.0, 8.0) as i32);
+                    flown.rescale(k, p);
+                    (p, last) = ([0.0; 3], last * k);
+                }
+                if step % 5 == 0 {
+                    let before = flown.measure(p, 1e-7).map_or(0.0, |(far, _)| far);
+                    flown.hold(p);
+                    let after = flown.measure(p, 1e-7).map_or(0.0, |(far, _)| far);
+                    assert!((before - after).abs() < 1e-12 * before);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_fast_move_misses_no_twig_a_thousandth_as_long() {
+    // One long thin branch after another, each a tenth as big, at the tip of the last
+    let rules = Rules::from_settings(&json!({ "home": "twig", "endless": false, "seed": 0, "kinds": { "twig": {
+        "solids": [{ "from": [0, 0, 0], "to": [0, 0, 1], "radii": [0.01, 0.001] }],
+        "copies": [{ "id": "tip", "kind": "twig", "position": [0, 0, 1], "turn": [0.5, 0.5, 0.5, 0.5], "scale": 0.1 }],
+    } } }));
+    let rules = Arc::new(rules.unwrap());
+    let mut random = Random(71);
+    for generation in [2, 3, 5] {
+        for _ in 0..300 {
+            // Straight through the middle of one so many down, from hundreds or thousands of its lengths away
+            let (at, turn, size) = Address::home(&rules).between(&rules, &down(&rules, &vec![0; generation]));
+            let size = size.float();
+            let middle = along(at.floats(), turned(&turn, [0.0, 0.0, random.between(0.05, 0.95)]), size);
+            let way = random.way();
+            let start = along(middle, way, -size * random.between(300.0, 3000.0));
+            let long = 2.0 * length(less(middle, start));
+            let far = nearest(&every(&rules, 1e-7), start);
+            if far <= 0.0 {
+                continue;
+            }
+            let flown = flown(&rules, start, 1.0);
+            let Some((met, _)) = flown.crossing([0.0; 3], way.map(|x| x * long), 1e-9) else {
+                panic!("{generation} down, from {start:?} by {way:?}: missed");
+            };
+            assert!(met <= 0.5 * long * (1.0 + 1e-9), "{met} of {long}");
+            assert!(nearest(&every(&rules, 1e-7), along(start, way, met)) < 2e-3 * far);
+        }
+    }
+}
+
+/// What every fractal answers alike: a step passes nothing a ray meets, what's measured is there, a move stops where a step
+/// says it's touched, and one no longer than a step meets nothing. exact: what's measured is no estimate, as the bulb's is
+fn asked_alike(name: &str, fractal: &dyn Surface, exact: bool, random: &mut Random) {
+    let origin = [0.0; 3];
+    let finest = 1e-6;
+    let step = fractal.step(origin, finest);
+    let (far, way) = fractal.measure(origin, finest).unwrap_or_else(|| panic!("{name}: inside"));
+    assert!(step > 0.0 && (step <= far * (1.0 + 1e-9) || !exact), "{name}: a step of {step}, {far} away");
+    assert!((length(way) - 1.0).abs() < 1e-9, "{name}: the way there is {} long", length(way));
+    let mut met = 0;
+    for _ in 0..200 {
+        let way = random.way();
+        assert!(fractal.crossing(origin, way.map(|x| 0.99 * x * step), finest).is_none(), "{name}: met within a step");
+        let ray = fractal.meets(origin, way, 1e-3, 50.0 * far);
+        if let Some(t) = ray {
+            assert!(t >= 0.99 * step, "{name}: a ray met {t} off, a step is {step}");
+        }
+        let long = 20.0 * far;
+        let Some((t, left)) = fractal.crossing(origin, way.map(|x| x * long), finest) else { continue };
+        met += 1;
+        assert!(t >= step * 0.99 && (t + left - long).abs() < 1e-9 * long, "{name}: met at {t} and {left} of {long}");
+        // (a march may end in the open once its steps are spent: MOVE_STEPS)
+        let there = fractal.step(along(origin, way, t), finest);
+        assert!(there < 0.1 * far, "{name}: {there} off where a move met it, {far} from its start");
+        // Half way there no more's clear than is left to go
+        let half = fractal.step(along(origin, way, 0.5 * t), finest);
+        assert!(half <= 0.5 * t * 1.01 + there, "{name}: {half} clear, met {} on", 0.5 * t);
+    }
+    assert!(met > 0, "{name}: no move met it");
+}
+
+#[test]
+fn trees_the_sponge_and_the_bulb_answer_the_same_questions() {
+    let mut random = Random(81);
+    let tree = Rules::from_settings(&tree(&NINE, false, 3)).unwrap();
+    let endless = Rules::from_settings(&self::tree(&NINE, true, 3)).unwrap();
+    let at = |rules: Rules, center: V3, unit: f64| flown(&Arc::new(rules), center, unit);
+    let sponge = Point::new(["1.5", "0.4", "0.2"], 0.05).unwrap();
+    let bulb = Point::new(["1.1", "0.7", "0.4"], 0.02).unwrap();
+    let solid = |kind: march::Kind, place: &Point| Seen::new(kind, place, [0.0; 3], 1.0, 2000.0);
+    let all: [(&str, Box<dyn Surface>); 4] = [
+        ("tree", Box::new(at(tree, [0.8, 0.3, 1.2], 0.05))),
+        ("endless tree", Box::new(at(endless, [0.8, 0.3, 1.2], 0.05))),
+        ("sponge", Box::new(solid(march::Kind::Folds, &sponge))),
+        ("bulb", Box::new(solid(march::Kind::Bulb, &bulb))),
+    ];
+    for (name, fractal) in &all {
+        asked_alike(name, &**fractal, *name != "bulb", &mut random);
+    }
+}
+
+#[test]
+fn a_map_that_cannot_be_flown_is_refused_by_name() {
+    let good = tree(&[0.4, 0.3], true, 1);
+    assert!(Rules::from_settings(&good).is_ok());
+    let copy = "/kinds/branch/copies/1";
+    let refused = |path: &str, value: Value, says: &[&str]| {
+        let mut map = good.clone();
+        *map.pointer_mut(path).unwrap_or_else(|| panic!("{path}")) = value;
+        let error = Rules::from_settings(&map).expect_err(path);
+        for word in says {
+            assert!(error.contains(word), "{path}: {error:?} doesn't say {word:?}");
+        }
+    };
+    let at = |key: &str| format!("{copy}/{key}");
+    refused(&at("scale"), json!([0.3, 0.3, 0.2]), &["branch", "b1", "stretched"]);
+    refused(&at("scale"), json!(0), &["branch", "b1", "scale"]);
+    refused(&at("scale"), json!(-0.3), &["branch", "b1", "scale"]);
+    refused(&at("scale"), json!("half"), &["branch", "b1", "scale"]);
+    refused(&at("scale"), json!(1.0), &["branch", "b1", "of its size"]);
+    refused(&at("turn"), json!([1, 0, 0]), &["branch", "b1", "turn"]);
+    refused(&at("turn"), json!([1, 0.5, 0, 0]), &["branch", "b1", "turn"]);
+    refused(&at("turn"), json!([0, 0, 0, 0]), &["branch", "b1", "turn"]);
+    refused(&at("position"), json!([0, 1]), &["branch", "b1", "position"]);
+    refused(&at("position"), json!([0, 1, 1e9]), &["branch", "b1", "position"]);
+    refused(&at("kind"), json!("leaf"), &["branch", "b1", "leaf"]);
+    refused(&at("kind"), json!([]), &["branch", "b1", "no kind"]);
+    refused(&at("kind"), Value::Null, &["branch", "b1"]);
+    refused(&at("id"), json!("b0"), &["branch", "b0", "two copies"]);
+    refused(&at("id"), json!(""), &["branch", "id"]);
+    refused("/kinds/branch/solids/0/radii", json!([0, 0]), &["branch", "solid 0", "thickness"]);
+    refused("/kinds/branch/solids/0/radii", json!([-0.1, 0.1]), &["branch", "solid 0", "thickness"]);
+    refused("/kinds/branch/solids/0/to", json!([0, null, 1]), &["branch", "solid 0", "to"]);
+    refused("/kinds/branch/solids", json!([]), &["branch", "no solid"]);
+    refused("/kinds", json!([]), &["kinds"]);
+    refused("/home", json!("root"), &["home", "root"]);
+    refused("/seed", json!(-1), &["seed"]);
+    refused("/endless", json!("yes"), &["endless"]);
+    // Nine at 0.6 fill all there is on the way up; with a top they're a map like another
+    let mut dense = tree(&[0.6; 9], true, 1);
+    assert!(Rules::from_settings(&dense).expect_err("too dense").contains("dense"));
+    dense["endless"] = json!(false);
+    assert!(Rules::from_settings(&dense).is_ok());
+    // Two kinds that hold each other, one of them bigger than what holds it, but not both ways round
+    let pair = |a: f64, b: f64| {
+        let hold = |kind: &str, scale: f64| {
+            json!({
+                "solids": [{ "from": [0, 0, 0], "to": [0, 0, 1], "radii": [0.1, 0.1] }],
+                "copies": [{ "id": "it", "kind": kind, "position": [0, 0, 1], "turn": [1, 0, 0, 0], "scale": scale }],
+            })
+        };
+        let kinds = json!({ "a": hold("b", a), "b": hold("a", b) });
+        Rules::from_settings(&json!({ "kinds": kinds, "home": "a", "endless": true, "seed": 1 }))
+    };
+    assert!(pair(1.5, 0.4).is_ok());
+    let error = pair(1.5, 0.7).expect_err("it grows");
+    assert!(error.contains("\"it\"") && error.contains("of its size"), "{error}");
+    // A kind nothing on the way up holds can't be the endless map's home
+    let mut lone = tree(&[0.4, 0.3], true, 1);
+    lone["kinds"]["root"] = json!({
+        "copies": [{ "id": "up", "kind": "branch", "position": [0, 0, 0], "turn": [1, 0, 0, 0], "scale": 1 }],
+    });
+    lone["home"] = json!("root");
+    assert!(Rules::from_settings(&lone).expect_err("nothing holds it").contains("root"));
+    lone["endless"] = json!(false);
+    assert!(Rules::from_settings(&lone).is_ok());
+    // And saved places that aren't in the map
+    let rules = Rules::from_settings(&good).unwrap();
+    let state = flown(&Arc::new(rules.clone()), [0.1, 0.2, 0.3], 0.5).place().state(&rules);
+    assert!(Place::from_state(&rules, &state).is_ok());
+    for (path, value) in
+        [("/piece/down", json!(["b7"])), ("/piece/up", json!(-1)), ("/unit", json!("2")), ("/piece", json!(1))]
+    {
+        let mut state = state.clone();
+        *state.pointer_mut(path).unwrap() = value;
+        assert!(Place::from_state(&rules, &state).is_err(), "{path}");
+    }
+}
+
+#[test]
+fn every_kinds_ball_holds_all_that_grows_from_it() {
+    for seed in seeds(91) {
+        let mut random = Random(seed);
+        for _ in 0..10 {
+            let rules = jumble(&mut random, false);
+            let home = &rules.kinds[rules.home];
+            let mut furthest = 0.0f64;
+            for thing in every(&rules, 0.03 * home.radius) {
+                if let Thing::Solid(solid, at, turn, size) = thing {
+                    for (end, radius) in [(solid.from, solid.radii[0]), (solid.to, solid.radii[1])] {
+                        let end = along(at, turned(&turn, end), size);
+                        furthest = furthest.max(length(less(end, home.center)) + radius * size);
+                    }
+                }
+            }
+            assert!(furthest <= home.radius, "{furthest} out of a ball of {}", home.radius);
+            assert!(furthest > 0.5 * home.radius, "a ball of {} for {furthest}", home.radius);
+        }
+    }
+}
+
+#[test]
+fn a_place_is_saved_and_scaled_without_a_digit_lost() {
+    let mut random = Random(101);
+    for (up, down) in [(0, 0), (3, 2), (0, 40), (25, 1)] {
+        let rules = Arc::new(jumble(&mut random, up > 0));
+        let mut flown = perch(&rules, up, down, &mut random);
+        let state = flown.place().state(&rules);
+        assert_eq!(Place::from_state(&rules, &state).unwrap().state(&rules), state);
+        let mut pivots = Vec::new();
+        for _ in 0..40 {
+            // (a pivot a float32 holds: exact in the place's bits)
+            let pivot = random.way().map(|x| (100.0 * x) as f32 as f64);
+            flown.rescale(256.0, pivot);
+            pivots.push(pivot);
+        }
+        let unit = flown.place().unit();
+        for pivot in pivots.iter().rev() {
+            // (the map's origin before is at -256 pivot now)
+            flown.rescale(1.0 / 256.0, pivot.map(|x| -256.0 * x));
+        }
+        assert_eq!(unit.over(flown.place().unit()), Wide::new(1.0, -320));
+        let now = flown.place().point([0.0; 3]);
+        let before = Place::from_state(&rules, &state).unwrap().point([0.0; 3]);
+        assert!(
+            length(less(now.floats(), before.floats())) <= 1e-15 * before.unit.float().max(length(before.floats()))
+        );
+        assert_eq!(flown.place().unit(), Place::from_state(&rules, &state).unwrap().unit());
+    }
+}
+
+#[test]
+fn a_search_past_its_limit_tells_what_is_surely_clear() {
+    // Forty copies nearly as big as the whole, all but on one another
+    let mut random = Random(111);
+    let copies: Vec<Value> = (0..40)
+        .map(|k| {
+            let at = random.way().map(|x| 0.05 * x);
+            json!({ "id": format!("c{k}"), "kind": "a", "position": at, "turn": random.turn(), "scale": 0.93 })
+        })
+        .collect();
+    let solid = json!({ "from": [0, 0, 0], "to": [0.9, 0, 0], "radii": [0.001, 0.001] });
+    let map =
+        json!({ "kinds": { "a": { "solids": [solid], "copies": copies } }, "home": "a", "endless": false, "seed": 3 });
+    let rules = Arc::new(Rules::from_settings(&map).unwrap());
+    let mut limited = 0;
+    for _ in 0..8 {
+        let p = random.way().map(|x| 1.05 * x);
+        let flown = flown(&rules, p, 0.01);
+        let step = flown.step([0.0; 3], 1e-6);
+        // (no further than any solid is: the biggest ones')
+        let mut near = every(&rules, 0.93 * 0.93 * rules.kinds[0].radius * 0.999);
+        near.retain(|thing| matches!(thing, Thing::Solid(..)));
+        let near = 100.0 * nearest(&near, p);
+        assert!(step >= 0.0 && step <= near.max(0.0) + 1e-9, "{step}, {near}");
+        flown.measure([0.0; 3], 1e-6);
+        let to = less([0.0; 3], p).map(|x| 100.0 * x);
+        if let Some((t, _)) = flown.crossing([0.0; 3], to, 1e-6) {
+            assert!(t >= step * 0.99);
+        }
+        limited += flown.limited();
+    }
+    assert!(limited > 0);
+}

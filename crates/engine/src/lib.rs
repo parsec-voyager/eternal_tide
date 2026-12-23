@@ -21,6 +21,8 @@
 //!   point and the search for a longer-lived one, the skip-ahead tables made from one.
 //! - [`march`]: the solid fractals drawn by marching rays (the Menger sponge, the Mandelbulb): how far a point is from one
 //!   at any depth, and what a view's shader is given to draw the same.
+//! - [`copies`]: maps made of copies of themselves (trees whose branches end in trees): their rules, where a flight is in
+//!   one, exactly, however deep or high, and the search for the nearest surface.
 //! - [`place`]: where a map is in a fractal, exactly, at any depth, and the loops that keep its numbers near 1.
 //! - [`surface`]: what a flight asks of a fractal's surface, the same of every fractal map: the nearest point, how far a
 //!   line may go, whether a move or a ray meets it.
@@ -108,6 +110,7 @@ pub mod cells;
 pub mod centers;
 pub mod chart;
 pub mod closest;
+pub mod copies;
 pub mod faces;
 pub mod floor;
 pub mod fractal;

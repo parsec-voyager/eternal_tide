@@ -68,8 +68,15 @@ Sphere maps:
   shader's plan, its frames and giant frames. `sphere_ico.rs`, `sphere_ico_pieces.rs`, `sphere_ico_giants.rs`: the
   icosahedron's. `sphere_sierpinski.rs`: the Sierpinski motifs. `planet.rs`: a planet's image under the motif.
 
-Solid fractals: `march.rs` (where the map is in one, exactly, and what a view and a ray ask of it), `march/folds.rs`
-(the Menger sponge by folding), `march/bulb.rs` (the Mandelbulb).
+Every fractal map: `place.rs` (where the map is in a fractal, exactly, at any depth, and when its world is due to be
+scaled), `surface.rs` (what a flight asks of its surface: how far the nearest is and which way, how far a line may go,
+where a move or a ray meets it).
+- Solid fractals: `march.rs` (what a view and a ray ask of one), `march/folds.rs` (the Menger sponge by folding),
+  `march/bulb.rs` (the Mandelbulb).
+- Maps made of copies of themselves (trees; no host draws them yet): `copies.rs` (a flight in one), `copies/rules.rs`
+  (a map's kinds of piece and their copies, read and checked), `copies/address.rs` (which piece, by the steps up and
+  down from home), `copies/place.rs` (the place in a piece), `copies/near.rs` (the pieces near an eye),
+  `copies/search.rs` (the nearest of them, the first a line meets).
 
 Others: `fractal.rs` (endless digit fractals), `mandelbrot.rs` (the Mandelbrot floor's exact numbers), `hash.rs`
 (the engine's fast hash).
