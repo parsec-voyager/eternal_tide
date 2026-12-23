@@ -85,6 +85,7 @@ made-up tileset for tests). See [earth.md](earth.md).
 Surface maps (`ErSurfaceMap`):
 - `lib.rs`: the node: the engine's floor, its tick, the builds' uploads. `util.rs`: shared helpers (including
   `placeable()`, `drawn_within()`, `linear_uniform()`). `readouts.rs`: the stats line, the trace, what tests ask.
+- `reloaded.rs`: where the drone is, found again on the map loaded again from a changed file.
 - `map.rs`: a map file as the add-on's `tools/export_map.py` writes it, loaded.
 - `patches.rs`: a cells map's floor levels drawn with no builds. `sub_patches.rs`: a substitution map's.
 - `built_levels.rs`: the floor's built levels, uploaded as they land. `workers.rs`: the floor's build threads.
@@ -121,6 +122,7 @@ of its own, `py_shapes.rs`, `py_convert.rs`.
 - `gamepad.gd`, `bindings.gd`, `pads.gd`: controllers and their bindings.
 - `sound.gd`: the wind and the Drone Sound (the panel's Sound tab), there only while one is on; `sounds/`: their loops,
   the wind made by `tools/make_wind.py`, the drone's by the add-on's `tools/make_sounds.py`.
+- `reload.gd`: the open map's file watched, and the map loaded again in place when it changes.
 - `link.gd`, `spectator.gd`: a pilot's flight sent to those watching (the spectator view).
 - `args.gd`: the run's arguments (on the Quest also `user://launch_args`).
 - Shaders: `fog.gdshaderinc` (the fog, the same formula in every material), `look.gdshaderinc` (the unlit look),

@@ -458,6 +458,11 @@ impl Drone {
         if rest > 0.0 && rest.is_finite() { self.features.clip_end / rest } else { 1.0 }
     }
 
+    /// Lens clip set to so many times the scene's own clip end at the drone's size now (lens_clip()'s)
+    pub fn set_lens_clip(&mut self, clip: f64) {
+        self.features.clip_end = clip * self.scene_clip_end * self.pose.scale;
+    }
+
     /// The view's size: world units a meter of the viewer's (the drone's shown scale times the camera's own,
     /// camera_scale): what the host draws the map at one over
     pub fn view_scale(&self) -> f64 {
