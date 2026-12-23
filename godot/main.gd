@@ -37,6 +37,8 @@ var since_load := 0.0
 ## Whether this load's picture has had its turn (taken, or not needed)
 var pictured := false
 const THUMBNAIL_AFTER := 2.0
+## The longest a picture waits for the map's builds (s): flown on, a map always has some under way
+const THUMBNAIL_MOST := 4.0
 ## The headset's thumbnails' size (drawn offscreen: xr.gd's picture())
 const THUMBNAIL_SIZE := Vector2i(640, 360)
 var taking := false
@@ -1007,8 +1009,9 @@ func _process(delta: float) -> void:
 	# A map with no picture yet gets one of its view a few seconds in (not a headless run's: it draws nothing)
 	if load_hold < 0.0:
 		since_load += delta
-	# (once a load, and of a map that streams its picture in, the Earth's tiles, once it has what its view takes)
-	if not pictured and since_load >= THUMBNAIL_AFTER and (not map.has_method("settled") or map.settled()):
+	# (once a load, once the view has all it takes, or without it after THUMBNAIL_MOST; the Earth's waits for its tiles)
+	if not pictured and since_load >= THUMBNAIL_AFTER and (not map.has_method("settled") or map.settled() \
+			or (since_load >= THUMBNAIL_MOST and not map.is_class("ErEarth"))):
 		pictured = true
 		if not ui.is_open and DisplayServer.get_name() != "headless" and not ui.has_thumbnail():
 			take_thumbnail()

@@ -3,11 +3,16 @@ extends Node
 ## --test=res://tests/thumbnail.gd --profile=<a test's own> --build-slow=4, in a window: slowed so its load takes longer
 ## than the 2 s after which main.gd takes the picture). A black picture is put where the map's is kept, as those of 21
 ## December 2026 were (the hunt for new bugs, 22 December: kept for good): the panel's cards let go of it, and the map
-## loaded again gets its own, asked for in the hold or not.
+## loaded again gets its own, asked for in the hold or not. Loaded once more and dived from its first frame, its builds
+## never all in, it still gets one, near its start (the code review of 23 December 2026: it got none till the pilot
+## stopped).
 ## Prints a THUMBNAIL line a check, and THUMBNAIL PASS or FAIL, then quits.
 
 ## The longest a map is waited for (s)
 const LOAD_LIMIT := 60.0
+## The dive (heights a second), and how long its picture may take to be drawn and kept once it's due (s)
+const DIVE := 3.0
+const KEEP_MOST := 2.0
 
 var main: Node
 var failed := false
@@ -43,11 +48,29 @@ func run() -> void:
 	check("no picture taken in the hold", not FileAccess.file_exists(path))
 	while not (main.pictured and FileAccess.file_exists(path)) and Time.get_ticks_msec() - began < LOAD_LIMIT * 1000.0:
 		await get_tree().process_frame
-	var image := Image.load_from_file(path) if FileAccess.file_exists(path) else null
-	var light := 0.0
-	if image != null:
-		image.resize(1, 1, Image.INTERPOLATE_TRILINEAR)
-		light = image.get_pixel(0, 0).get_luminance()
-	check("the map's own picture is kept (light %.3f)" % light, light > 0.02)
+	check("the map's own picture is kept (light %.3f)" % light(path), light(path) > 0.02)
+	# Flown off at once
+	DirAccess.remove_absolute(path)
+	main.camera.dive = DIVE
+	main.camera.autopilot = INF
+	main.load_map(main.map_path)
+	var frames := 0
+	var settled := 0
+	while not FileAccess.file_exists(path) and main.since_load < main.THUMBNAIL_MOST + KEEP_MOST:
+		await get_tree().process_frame
+		if main.load_hold < 0.0:
+			frames += 1
+			settled += int(main.map.settled())
+	print("THUMBNAIL dived %.1f s, its builds all in at %d of %d frames: %s" % [main.since_load, settled, frames, main.map.stats()])
+	check("a map dived at once gets its picture (light %.3f)" % light(path), light(path) > 0.02)
 	print("THUMBNAIL %s" % ("FAIL" if failed else "PASS"))
 	get_tree().quit()
+
+
+## How light the picture kept at path is (0 to 1; 0 without one)
+func light(path: String) -> float:
+	if not FileAccess.file_exists(path):
+		return 0.0
+	var image := Image.load_from_file(path)
+	image.resize(1, 1, Image.INTERPOLATE_TRILINEAR)
+	return image.get_pixel(0, 0).get_luminance()
