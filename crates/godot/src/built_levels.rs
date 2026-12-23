@@ -157,7 +157,12 @@ impl ErSurfaceMap {
                         }
                         self.ready.insert(pending.d, (own, triangles, BuiltFrom { triangles, ..from }));
                     }
-                    finished.push(Finished::Built { d: pending.d, world: pending.text, built, ran: Some(pending.ran) });
+                    finished.push(Finished::Built {
+                        d: pending.d,
+                        world: pending.text,
+                        built: Box::new(built),
+                        ran: Some(pending.ran),
+                    });
                 }
                 Err(()) => finished.push(Finished::Failed { d: pending.d }),
             }
