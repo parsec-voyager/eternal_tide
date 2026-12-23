@@ -1058,11 +1058,11 @@ and pull request 43, the Earth's engine half, at 93030d7). It's the review befor
 needs to hold that release. How to see each again, and what was looked into and dropped: the project's files,
 `code-review-23-dec/`.
 - The headset: with the flight paused, the 3D frames are missing where the head turns to. `frames_look()`
-  (`godot/main.gd:212`) tells the frames what's in view so the rest isn't drawn, and it's called by a node that stops
-  in a pause (`frame_end()`, 237), while the head goes on (`godot/xr.gd:270`). So past some 12 degrees outside the view
-  at the pause, no frames, till the flight goes on: the panel's Pause (`godot/ui.gd:947`), and Assign's wait for a
-  control (1431, 1490). `frames.rs:1019`'s way out, everything drawn once no look has come, needs the map's tick, which
-  stops too. Seen in a window in the cloud, the camera turned 150 degrees in place of a head (`torus_penrose_frames`): most of
+  (`godot/main.gd:212`) tells the frames what's in view so the rest isn't drawn, and it's called by a node that stops in
+  a pause (`frame_end()`, 237), while the head goes on (`godot/xr.gd:270`). So past some 12 degrees outside the view at
+  the pause, no frames, till the flight goes on: the panel's Pause (`godot/ui.gd:947`), and Assign's wait for a control
+  (1431, 1490). `frames.rs:1019`'s way out, everything drawn once no look has come, needs the map's tick, which stops
+  too. Seen in a window in the cloud, the camera turned 150 degrees in place of a head (`torus_penrose_frames`): most of
   the frames gone, and back once told of the view. Not tried in the headset. Pull request 37 leaves the floor's parts
   out by the same call: it would have holes there too. Origin: c4ce07d (pull request 30).
 - Pull request 43, Blender's Earth in two views: a view that stands still can stay coarse for good while another moves.
