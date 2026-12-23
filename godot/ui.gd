@@ -1733,7 +1733,7 @@ func thumbnail_path(name: String) -> String:
 ## the kind its file's name ends in)
 func name_of(path: String) -> String:
 	var name := path.get_file().trim_suffix(".json")
-	for kind in [".scene", ".earth", ".mandelbrot", ".sphere", ".fractal", ".march"]:
+	for kind in [".scene", ".earth", ".mandelbrot", ".sphere", ".fractal", ".march", ".rooms"]:
 		name = name.trim_suffix(kind)
 	return name
 

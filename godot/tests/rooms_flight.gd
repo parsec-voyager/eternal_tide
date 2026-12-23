@@ -1,0 +1,275 @@
+extends Node
+## Endless rooms flown (main.gd --map=res://maps/rooms.rooms.json --test=res://tests/rooms_flight.gd, in a window:
+## headless Godot draws nothing; tools/rooms_map.py makes the map). Three legs, every frame watched (no error logged, the
+## nearest beam's distance a number over 0 that changes no faster than the drone moves, the drone's size within the
+## scene's limits):
+## - the windows: the drone put HAIR this side of a wall and then the other, off the window's middle; the two pictures
+##   the same but for a few pixels on edges (UNLIKE of them at most), the room's address one longer;
+## - round a beam: at a steady distance, from the first room through three others and back into it, by the address, with
+##   the same distance kept all the way (the flat place the core has the drone at ends up somewhere else: in curved space
+##   the round is longer);
+## - by the sticks: FLIGHT s steered from window to window, never the way it came, through ROOMS rooms at least, then
+##   straight at a beam at full throttle for RAM s, which it must never reach; a second node follows the flight's states
+##   (flight_state(), follow()) and must be in the same place as drawn.
+## --only=windows, round or sticks flies that leg alone; --shots=<folder> saves the windows' pictures. Prints each leg,
+## the sticks' frame rate, then ROOMS PASS or FAIL, and quits.
+
+const Args := preload("res://args.gd")
+
+const HAIR := 1e-5
+const UNLIKE := 0.001
+const ROUND_AT := 3.0
+const ROUND_STEP := 0.1
+const FLIGHT := 12.0
+const RAM := 3.0
+const ROOMS := 6
+## The speed it's steered at (its own meters a second)
+const SPEED := 25.0
+
+
+## Godot's errors while it flies (any error, or a warning of the node's)
+class Errors extends Logger:
+	var lock := Mutex.new()
+	var found := PackedStringArray()
+
+	func _log_error(function: String, file: String, line: int, code: String, rationale: String, _editor_notify: bool,
+			error_type: int, _script_backtraces: Array) -> void:
+		var text := "%s %s:%d %s %s" % [function, file, line, code, rationale]
+		if error_type != Logger.ERROR_TYPE_WARNING or text.contains("ErRooms"):
+			lock.lock()
+			found.append(text)
+			lock.unlock()
+
+	func _log_message(message: String, error: bool) -> void:
+		if error:
+			lock.lock()
+			found.append(message.strip_edges())
+			lock.unlock()
+
+
+var main: Node
+var map: Node
+var errors := Errors.new()
+var failed := false
+var shots := ""
+var only := ""
+
+
+func _ready() -> void:
+	main = get_parent()
+	for argument in Args.user():
+		if argument.begins_with("--shots="):
+			shots = argument.trim_prefix("--shots=")
+		elif argument.begins_with("--only="):
+			only = argument.trim_prefix("--only=")
+	OS.add_logger(errors)
+	run()
+
+
+func check(good: bool, what: String) -> void:
+	if not good:
+		failed = true
+		print("  WRONG: " + what)
+
+
+func run() -> void:
+	for k in 3:
+		await get_tree().process_frame
+	map = main.map
+	main.show_text(false)
+	main.hud.visible = false
+	# (the drone flown by this test alone)
+	main.camera.set_process(false)
+	if map == null or not map.has_method("windows") or map.height() <= 0.0:
+		check(false, "no rooms loaded: %s" % main.map_path)
+	else:
+		if only in ["", "windows"]:
+			await windows()
+		if only in ["", "round"]:
+			await round_a_beam()
+		if only in ["", "sticks"]:
+			await sticks()
+	errors.lock.lock()
+	for text in errors.found:
+		check(false, "an error logged: " + text)
+	errors.lock.unlock()
+	print("ROOMS %s" % ("FAIL" if failed else "PASS"))
+	get_tree().quit(1 if failed else 0)
+
+
+func picture() -> Image:
+	for k in 2:
+		await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	return get_viewport().get_texture().get_image()
+
+
+## Put this far along a straight line from the first room's middle, and whether that's still in the first room
+func put(at: Vector3) -> bool:
+	map.put(at)
+	return map.windows().is_empty()
+
+
+func windows() -> void:
+	main.camera.global_transform.basis = map.camera_basis()
+	for wall in [0, 3]:
+		put(Vector3.ZERO)
+		var way: Vector3 = map.window(wall)
+		var aside := way.cross(Vector3(0.3, 0.5, 0.7)).normalized() * 0.15 * way.length()
+		# Where along the way the wall is, by halving
+		var near := 0.5
+		var far := 1.5
+		for k in 40:
+			var middle := (near + far) / 2.0
+			if put(way * middle + aside):
+				near = middle
+			else:
+				far = middle
+		var pictures: Array[Image] = []
+		for side in [-HAIR, HAIR]:
+			var first := put(way * (near if side < 0.0 else far) + aside + way.normalized() * side)
+			check(first == (side < 0.0), "this side of wall %d or the other" % wall)
+			check(map.windows().size() == (0 if side < 0.0 else 1), "%d windows away" % map.windows().size())
+			pictures.append(await picture())
+			if shots != "":
+				DirAccess.make_dir_recursive_absolute(shots)
+				pictures[-1].save_png("%s/window_%d_%s.png" % [shots, wall, "before" if side < 0.0 else "after"])
+		var a := pictures[0].get_data()
+		var b := pictures[1].get_data()
+		var unlike := 0
+		var colors := {}
+		for i in range(0, a.size() - 3, 3):
+			if absi(a[i] - b[i]) > 8 or absi(a[i + 1] - b[i + 1]) > 8 or absi(a[i + 2] - b[i + 2]) > 8:
+				unlike += 1
+			if i % 21 == 0:
+				colors[(a[i] >> 2) << 16 | (a[i + 1] >> 2) << 8 | (a[i + 2] >> 2)] = true
+		var share := 3.0 * unlike / a.size()
+		print("through window %d: %.4f%% of the pixels unlike, %d colors, %s" % [wall, 100.0 * share, colors.size(), map.stats()])
+		check(share <= UNLIKE, "the picture changes in a window")
+		check(colors.size() > 16, "nothing drawn")
+
+
+func round_a_beam() -> void:
+	# Toward the nearest beam from the middle, then about it: always square to the way there and to its line
+	put(Vector3.ZERO)
+	map.fly(-map.up() * (map.height() - ROUND_AT), 0.0)
+	await get_tree().process_frame
+	# (the beam's line: the one way of all square to up() along which up() doesn't change)
+	var up: Vector3 = map.up()
+	var line := Vector3.ZERO
+	var least := INF
+	var aside := up.cross(Vector3.RIGHT if absf(up.x) < 0.9 else Vector3.UP).normalized()
+	for k in 45:
+		var way := aside.rotated(up, PI * k / 45.0)
+		map.fly(way * 0.01, 0.0)
+		await get_tree().process_frame
+		var turned: float = map.up().angle_to(up)
+		map.fly(-way * 0.01, 0.0)
+		await get_tree().process_frame
+		if turned < least:
+			least = turned
+			line = way
+	var passed := [map.windows().duplicate()]
+	var flown := 0.0
+	var worst := 0.0
+	while flown < 200.0 and passed.size() < 5:
+		up = map.up()
+		map.fly(line.cross(up).normalized() * ROUND_STEP - up * (map.height() - ROUND_AT), 0.0)
+		flown += ROUND_STEP
+		await get_tree().process_frame
+		worst = maxf(worst, absf(map.height() - ROUND_AT))
+		if map.windows() != passed[-1]:
+			passed.append(map.windows().duplicate())
+	print("round a beam %.1f m off: rooms %s after %.1f m, never over %.3f m nearer or farther" % [ROUND_AT, passed, flown, worst])
+	check(passed.size() == 5 and passed[4].is_empty(), "not back in the first room")
+	check(worst < 0.05, "the round isn't smooth")
+
+
+## The sticks (their effects, -1 to 1) that turn the drone, which looks the way it's pushed, and push it so that it
+## comes to fly along way at SPEED
+func steer(way: Vector3) -> Dictionary:
+	var push: Vector3 = (way.normalized() * SPEED - map.velocity()) / 0.4
+	var seen: Vector3 = map.camera_basis().inverse() * push.normalized()
+	# (what's behind it: turned to as fast as what's square to it)
+	var aside := Vector2(seen.x, seen.y)
+	if seen.z > 0.0:
+		aside = aside.normalized() if aside.length() > 0.01 else Vector2.RIGHT
+	return {
+		"roll": clampf(1.5 * aside.x, -1.0, 1.0), "pitch": clampf(1.5 * aside.y, -1.0, 1.0),
+		"throttle": clampf(push.length() / 60.0, 0.0, 1.0) * maxf(0.0, -seen.z),
+	}
+
+
+## The window ahead to fly through next: one of the three most ahead, in turn, never the one just come through
+func next_window(come: int, count: int) -> int:
+	var ahead: Vector3 = map.velocity() if map.velocity().length() > 1.0 else -map.camera_basis().z
+	var ways := []
+	for wall in 12:
+		if wall != come and map.window(wall) != Vector3.ZERO:
+			ways.append([-map.window(wall).normalized().dot(ahead.normalized()), wall])
+	ways.sort()
+	return ways[count % 3][1]
+
+
+func sticks() -> void:
+	put(Vector3(1.0, 2.0, -0.5))
+	var follower: Node3D = ClassDB.instantiate("ErRooms")
+	follower.map_path = map.map_path
+	follower.visible = false
+	add_child(follower)
+	var began := Time.get_ticks_msec()
+	var t := 0.0
+	var frames := 0
+	var last: float = map.height()
+	var room := []
+	var passed := 0
+	var aim := next_window(-1, 0)
+	var most_windows := 0
+	var low := INF
+	var rammed := INF
+	var small := INF
+	var sudden := 0.0
+	while t < FLIGHT + RAM and not failed:
+		var dt := 1.0 / 60.0
+		t += dt
+		frames += 1
+		if t < FLIGHT:
+			map.fly_controls(PackedFloat64Array(), steer(map.window(aim)), dt)
+		else:
+			var keys := steer(-map.up())
+			keys["throttle"] = 1.0
+			map.fly_controls(PackedFloat64Array(), keys, dt)
+		main.camera.global_transform.basis = map.camera_basis()
+		await get_tree().process_frame
+		if Array(map.windows()) != room:
+			var now := Array(map.windows())
+			passed += 1
+			aim = next_window(aim, passed)
+			check(absi(now.size() - room.size()) <= 1, "from room %s to %s at once" % [room, now])
+			room = now
+			most_windows = maxi(most_windows, room.size())
+		var height: float = map.height()
+		# (it moves its own meters a second, times its size; the core shows it a step late)
+		var moved: float = map.velocity().length() * map.drone_scale() * dt
+		sudden = maxf(sudden, absf(height - last) - 2.0 * moved)
+		last = height
+		check(is_finite(height) and height > 0.0, "a beam %s m off at %.2f s" % [height, t])
+		check(map.drone_scale() >= 0.000999 and map.drone_scale() <= 1.001, "a drone x%s" % map.drone_scale())
+		if t < FLIGHT:
+			low = minf(low, height)
+		else:
+			rammed = minf(rammed, height)
+			small = minf(small, map.drone_scale())
+		if frames % 20 == 0:
+			var said: String = follower.follow(map.flight_state())
+			await get_tree().process_frame
+			check(said == "", "following: " + said)
+			check(follower.trace() == map.trace() and is_equal_approx(follower.height(), map.height()),
+				"the follower's at %s, the flight at %s" % [follower.trace(), map.trace()])
+	var fps := 1000.0 * frames / maxf(1.0, Time.get_ticks_msec() - began)
+	print("by the sticks: %d rooms in %.0f s, up to %d windows from the first, a beam %.2f m off at the nearest, %.0f fps, %s"
+		% [passed, FLIGHT, most_windows, low, fps, map.stats()])
+	print("into a beam at full throttle: %.4f m off after %.0f s, the drone x%.4f" % [rammed, RAM, small])
+	check(sudden < 0.02, "the nearest beam's distance jumps %.3f m" % sudden)
+	check(passed >= ROOMS, "only %d rooms flown through" % passed)
+	follower.queue_free()
