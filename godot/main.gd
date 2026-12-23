@@ -93,6 +93,8 @@ var fog_drawn := 0.0
 ## The Earth's sky's material (its stars' size follows the view's pixels), and the line Google's terms require of a map
 ## of its tiles (ErEarth.attribution()), at the bottom left
 var sky_material: ShaderMaterial
+## The last sky drawn as Godot's own (sky.gdshader), as its map gave it (show_map())
+var sky_shown := {}
 ## The Earth's sky's quad (earth_sky.gdshader), while an Earth map is flown
 var earth_sky: MeshInstance3D
 var sky_pixel_angle := 0.0
@@ -630,9 +632,13 @@ func show_map(dressed := false) -> void:
 			environment.background_color = Color.BLACK
 		else:
 			sky_material = null
-			var whole_sky := Sky.new()
-			whole_sky.sky_material = material
-			environment.sky = whole_sky
+			# (the same sky kept, as a map loaded again in place has it: Godot works a new one's light on the materials out
+			# in one frame, several times a frame's own length)
+			if sky != sky_shown:
+				var whole_sky := Sky.new()
+				whole_sky.sky_material = material
+				environment.sky = whole_sky
+				sky_shown = sky
 			environment.background_mode = Environment.BG_SKY
 	# The sun that lights the materials (look.gdshaderinc): the sky's, none on a map without one; how much, the scene's
 	var lighting: Color = sky.get("sun_color", Color.WHITE)

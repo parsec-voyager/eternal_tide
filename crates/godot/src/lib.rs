@@ -306,6 +306,8 @@ pub struct ErSurfaceMap {
     clock: Instant,
     /// The last tick's levels placed, and where it stopped short ("" if it didn't): trace()
     placed: usize,
+    /// Whether every floor level the last tick wanted was drawn, or hidden whole under a finer one's bar (caught_up())
+    floor_in: bool,
     /// What the floor's last tick wanted drawn, for the stats line
     wanted_note: String,
     stopped: &'static str,
@@ -389,6 +391,7 @@ impl INode3D for ErSurfaceMap {
             shader: None,
             clock: Instant::now(),
             placed: 0,
+            floor_in: false,
             wanted_note: String::new(),
             stopped: "",
             spent: 0.0,
@@ -532,16 +535,13 @@ impl ErSurfaceMap {
         self.map.is_none() || self.plain.whole.swaps > 0
     }
 
-    /// Whether all that's drawn is in for now: the map's own surface, and nothing being built or on its way to the
-    /// screen, the floor's or the frames' (a map loaded again takes the old one's place then: reload.gd). A drone
-    /// flying on always asks for more.
+    /// Whether every level the last tick wanted is in the picture, the floor's and the frames', and the map's own surface
+    /// (a map loaded again takes the old one's place then: reload.gd). Builds may still be under way: in flight there
+    /// always are, of levels drawn already and of the one ahead, which is kept at rest too till it's to be seen (waited
+    /// for, a reload at rest on a smooth map took its whole MOST).
     #[func]
     fn caught_up(&self) -> bool {
-        self.first_surface_in()
-            && self.ready.is_empty()
-            && self.uploads.is_empty()
-            && self.workers.as_ref().is_none_or(|w| w.load() == (0, 0))
-            && self.frames.as_ref().is_none_or(|f| f.unbuilt == 0 && f.behind == 0)
+        self.first_surface_in() && self.floor_in && self.frames.as_ref().is_none_or(|f| f.unbuilt == 0 && f.behind == 0)
     }
 
     /// Whether what stands round the drone where it is now is built, as of the last tick: the map's own surface, the
@@ -1391,6 +1391,9 @@ impl ErSurfaceMap {
             .chain(sub_levels.iter().copied())
             .chain(unbuilt.iter().copied())
             .collect();
+        // (one of these is drawn this tick, or under a bar that holds the view: nothing of it is still to come)
+        self.floor_in =
+            decided.wanted.iter().all(|(d, ..)| self.patched.contains(d) || self.floor.floor.records.is_drawn(*d));
         let mut order: Vec<i64> = done
             .pushed
             .iter()

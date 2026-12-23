@@ -11,8 +11,7 @@ use serde_json::Value;
 /// its foot (half a cell off at the most, a billionth of a face): the floats a mesh's points are told in can't say
 /// where in the cell it was
 const PLACED_BITS: usize = 30;
-/// A height the same to this share is the same: a map whose shape didn't change leaves the drone where it is to the
-/// last bit
+/// A height the same to this share is the same: the drone is left where it is, to the last bit
 const SAME_HEIGHT: f64 = 1e-9;
 
 /// What the drone is over: its foot's face and place in it (0 to 1), the surface's normal there, and its height along
@@ -42,6 +41,14 @@ fn over(map: &Map, world: &World, p: V3) -> Result<Over, Stop> {
         }
     };
     Ok(Over { face: found.face, at, normal, height: height * map.rho })
+}
+
+/// Whether two maps' surfaces are one and the same, to the last bit: the same mesh at the same size and split (a smooth
+/// one's chart is made from the mesh alone)
+fn same_shape(map: &Map, was: &Map) -> bool {
+    (map.k, map.rho, map.smooth.is_some()) == (was.k, was.rho, was.smooth.is_some())
+        && map.corners == was.corners
+        && map.chart == was.chart
 }
 
 /// The point (the mesh's own units) found on another mesh: the lattice point nearest its foot there, on the level of
@@ -85,15 +92,19 @@ impl drone::Reloaded for ErSurfaceMap {
     }
 
     /// The drone over the same place of the surface, as high over it as it was and on the same side, seeing it as big:
-    /// on the same faces (a color, a pattern, a frame changed; or the faces moved) the same lattice point is its
-    /// anchor still, however deep; on others (a mesh cut finer, another split a level) the surface's nearest point to
-    /// where it was is.
+    /// on the same faces, moved, the same lattice point is its anchor still, however deep; on others (a mesh cut finer,
+    /// another split a level) the surface's nearest point to where it was is.
     fn carried(&mut self, from: &Self, mut state: Value) -> Result<Value, String> {
         // (a dive as eased as it was: started over, it sped up till the frames were late again)
         self.pace.carry(&from.pace);
         let (Some(map), Some(was), Some(world)) = (self.map.as_ref(), from.map.as_ref(), from.world.as_ref()) else {
             return Err("no map loaded".into());
         };
+        // (a color, a pattern, a frame changed: the drone where it is, nothing asked of either map. It's asked each frame
+        // the flight's followed, and on a smooth map waited up to 25 ms for the builders at the chart)
+        if same_shape(map, was) {
+            return Ok(state);
+        }
         let failed = |stop: Stop| format!("the drone's place on the map as it is now: {stop:?}");
         let p = from.drone.shown().position;
         let before = over(was, world, p).map_err(failed)?;
