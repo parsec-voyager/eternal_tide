@@ -139,6 +139,19 @@ rose in turn (the sphere maps' `parts_settings()`), rather than the older Infern
   and self-centering, with no accessory that makes them gimbal-like, so the Quest gets a throttle scheme of its own:
   the pointed throttle (`xr.gd`'s `quest_throttle()`).
 
+## The start menu, the first lesson and the Easy controls
+
+For someone who has never flown; the user's own way of flying is as it was.
+- **The menu** is a short list over the last world flown, drifting by. The app opens on it when launched with nothing
+  asked of it (`--menu` opens it with a map or a test named); Esc in a flight opens it with the flight paused. The
+  very first start asks what to fly with, answered by touching it. In the headset it's in the settings panel's place.
+- **The Easy controls** (Controls in the panel; a newcomer's from the first start, Pilot for any profile that was there
+  before): the drone goes the way it's pushed, stops when let go, and the view keeps itself level over the ground
+  below. A radio always flies as a pilot's.
+- **The first lesson** teaches one thing at a time by doing it: look, fly through an arch, through a smaller one, a
+  smaller one still, back out. Nothing in it flies the wearer of a headset: the view goes black for a moment instead.
+- **No numbers for newcomers:** the engine's lines at the top left are off from a first start (F1 shows them).
+
 ## The spectator view
 
 For VJ shows: the Mac shows the headset's flight at 1920x1080 and 60 fps (50 where the mains are 50 Hz), the VJ norm,

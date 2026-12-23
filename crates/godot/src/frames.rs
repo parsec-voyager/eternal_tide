@@ -58,7 +58,7 @@ use eternal_return_engine::mesh_pieces::{self, Pieces};
 use eternal_return_engine::motion::Motion;
 use eternal_return_engine::settle;
 use eternal_return_engine::smooth::Stop;
-use eternal_return_engine::solids::{Measures, Piece};
+use eternal_return_engine::solids::{Measures, Piece, opening};
 use eternal_return_engine::sphere_ico::{self, IcoWorld};
 use eternal_return_engine::sphere_ico_pieces::{self, IcoLazyPlacer, Icosahedron};
 use eternal_return_engine::sphere_pieces::{self, Cube, LazyPlacer};
@@ -78,6 +78,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, mpsc};
 use std::time::Instant;
 
+mod arches;
 mod builder;
 mod frames_map;
 mod giants;
