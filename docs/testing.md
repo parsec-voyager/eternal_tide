@@ -59,6 +59,8 @@ layering or performance:
   back to back: a speedup of one kind of build can starve another.
 - **Threaded code:** run concurrency tests 24 copies at once on the Mac before pushing (a race once showed only on
   CI's slow Windows arm64).
+- **The menu, the lesson or the Easy controls:** `tests/menu_check.gd` (with `--menu`), `tests/lesson_check.gd` (a
+  made-up beginner flies it with each device) and `tests/easy_controls.gd`; all three run without a window.
 - **Anything at all:** `tools/regress.sh <out> mac` (the verdict tests the batteries don't fly; `quest` in the
   headset).
 - **Over time:** `tools/soak.sh <out> <map> <minutes> [mac|quest]` (memory, video memory, nodes: FAIL where one

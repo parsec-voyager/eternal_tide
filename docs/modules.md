@@ -118,7 +118,11 @@ of its own, `py_shapes.rs`, `py_convert.rs`.
 - `fly.gd`: the camera's flight (the camera stays at the origin and the map is drawn about it), autopilot, replay.
 - `xr.gd`: the headset (OpenXR): the rig, the controllers, the layered HUD and panel, performance levels.
 - `ui.gd`: the settings panel, from `ui_layout.json`; profiles. `hud.gd`: the screen's HUD.
-- `gamepad.gd`, `bindings.gd`, `pads.gd`: controllers and their bindings.
+- `gamepad.gd`, `bindings.gd`, `pads.gd`: controllers and their bindings. `easy.gd`: the Easy controls, one hand
+  pushing and the other looking, on every device (the engine's side: `look.rs` in crates/flight).
+- `menu.gd`: the start menu and the pause menu, over a live world; `worlds.json` and `worlds/` name and picture the
+  worlds it lists. `lesson.gd`: the first lesson, through three of the smooth Darb torus's arches
+  (`ErSurfaceMap.arches()`, `frames/arches.rs`).
 - `link.gd`, `spectator.gd`: a pilot's flight sent to those watching (the spectator view).
 - `args.gd`: the run's arguments (on the Quest also `user://launch_args`).
 - Shaders: `fog.gdshaderinc` (the fog, the same formula in every material), `look.gdshaderinc` (the unlit look),

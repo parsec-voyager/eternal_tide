@@ -112,6 +112,9 @@ cargo build --release -p eternal_return_godot
 cp target/release/libeternal_return_godot.dylib godot/bin/      (.so on Linux, eternal_return_godot.dll on Windows; Godot closed)
 ```
 
+Opened by itself the game starts on its menu: a first lesson, the worlds, the settings. With a map named
+(`-- --map=res://maps/<map>.json`) it goes straight to the flight.
+
 For the Quest 3 (Android, arm64), `tools/fetch_godot_addons.sh` once (the OpenXR Vendors plugin: without it the
 headset shows the game as a flat window), then:
 
