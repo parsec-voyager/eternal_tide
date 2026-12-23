@@ -786,6 +786,51 @@ fn looking_farther_up_changes_nothing() {
     assert!(deep > 0, "none of the places is in a big limb");
 }
 
+/// Maps without a top whose bigger limbs all line up with the small ones, as no tree grown at random has them
+fn lined_up() -> [(&'static str, Value); 4] {
+    let rod = |a: V3, b: V3| json!({"from": a, "to": b, "radii": [0.05, 0.03]});
+    let copy = |at: V3, turn: [f64; 4], scale: f64| json!({"id": "in", "kind": "rod", "position": at, "turn": turn, "scale": scale});
+    let map = |solids: Vec<Value>, copy: Value| {
+        let rod = json!({ "solids": solids, "copies": [copy] });
+        json!({ "kinds": { "rod": rod }, "home": "rod", "endless": true, "seed": 5 })
+    };
+    let (x, y, z) = ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]);
+    let (same, corner) = ([1.0, 0.0, 0.0, 0.0], [0.5; 4]);
+    let through = |v: V3| rod(v.map(|x| -x), v);
+    [
+        ("rods in rods", map(vec![through(z)], copy([0.0; 3], same, 0.9))),
+        ("a rod on a rod", map(vec![rod([0.0; 3], z)], copy(z, same, 0.5))),
+        ("a rod out of a rod's side", map(vec![rod([0.0; 3], z)], copy([0.0, 0.0, 0.25], same, 0.7))),
+        ("stars in stars", map(vec![through(x), through(y), through(z)], copy([0.0; 3], corner, 0.8))),
+    ]
+}
+
+#[test]
+fn bigger_limbs_that_all_line_up_are_looked_for_far_enough_up() {
+    // (how far up to look is worked out from how rare a limb near the place is, which here it never is)
+    let mut random = Random(90);
+    for (name, map) in lined_up() {
+        let rules = Rules::from_settings(&map).unwrap();
+        let mut farther = rules.clone();
+        farther.look_up = rules.look_up.map(|up| up + 100);
+        let (rules, farther) = (Arc::new(rules), Arc::new(farther));
+        for at in 0..300 {
+            let mut flown = flown(&rules, random.way().map(|x| x * 10.0f64.powf(random.between(-4.0, 1.0))), 1.0);
+            flown.hold([0.0; 3]);
+            // (both with nothing known yet)
+            let place = flown.place().clone();
+            let (flown, other) = (Flown::new(rules.clone(), place.clone()), Flown::new(farther.clone(), place));
+            let ways: [V3; 2] = std::array::from_fn(|_| random.way());
+            let far = 10.0f64.powf(random.between(-3.0, 3.0));
+            let asked = |flown: &Flown| {
+                let crossing = flown.crossing([0.0; 3], ways[0].map(|x| x * far), 1e-6 * far);
+                (flown.measure([0.0; 3], 0.0), crossing, flown.meets([0.0; 3], ways[1], 1e-3, 1e3 * far))
+            };
+            assert_eq!(asked(&flown), asked(&other), "{name}, place {at}");
+        }
+    }
+}
+
 #[test]
 fn a_place_inside_a_branch_is_told_from_one_outside() {
     let (mut begun, mut giants) = ([0; 2], 0);
@@ -1002,6 +1047,50 @@ fn whichever_piece_holds_the_place_nothing_is_measured_otherwise() {
         }
         assert!(held > 10, "seed {seed}: {held}");
     }
+}
+
+#[test]
+fn a_place_beside_a_small_branch_isnt_left_to_a_giant() {
+    // The drone come from far off to beside a small piece, the place held all the while: by one about its own size in
+    // the end, though a giant's ball that has it too was gone into on the way
+    let (mut maps, mut gone_into, mut left) = (0, 0, 0);
+    for seed in seeds(92) {
+        let mut random = Random(seed);
+        for map in 0..20 {
+            let endless = map % 2 == 0;
+            let rules = Arc::new(if map < 10 {
+                jumble(&mut random, endless)
+            } else {
+                Rules::from_settings(&tree(&[0.5, 0.5, 0.25], endless, seed + map)).unwrap()
+            });
+            let home = perch(&rules, 0, [2, 40][map as usize / 2 % 2], &mut random);
+            let near = home.step([0.0; 3], 0.0);
+            let most = 1e5 * near.max(home.place().holder(&rules));
+            // (told from a piece high above, in some copy of a copy there)
+            let mut above = home.place().piece().clone();
+            for _ in 0..30 {
+                above.go_up(&rules);
+            }
+            for _ in 0..3 {
+                let kind = above.piece().kind(&rules);
+                above.go_down(&rules, random.below(kind.spots.len()));
+            }
+            let mut flown = Flown::new(rules.clone(), home.place().held_by(&rules, above));
+            flown.hold([0.0; 3]);
+            let size = flown.place().holder(&rules);
+            gone_into += (size > most) as i32;
+            for _ in 0..8 {
+                flown.hold([0.0; 3]);
+            }
+            let size = flown.place().holder(&rules);
+            maps += 1;
+            left += (size > most) as i32;
+            let (before, after) = (home.step([0.0; 3], 0.0), flown.step([0.0; 3], 0.0));
+            assert!((before - after).abs() < 1e-11 * before, "seed {seed}, map {map}: {before} is {after}");
+        }
+    }
+    // (one whose wall is the nearest thing there is may keep it: 1 in 1,500 of these)
+    assert!(gone_into > 0 && 100 * left <= maps, "{gone_into} of {maps} in a giant's hands, {left} left there");
 }
 
 #[test]

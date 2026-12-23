@@ -86,6 +86,10 @@ const REACH: f64 = 8.0;
 const LOST: f64 = 1.0 / (1u64 << 40) as f64;
 /// Past the first, each time round is some hundred times nearer: on a surface to the last digit there'd be no end
 const ROUNDS: usize = 12;
+/// The piece that holds the place is this many times as big as what's near at the most, if there's one BIGGER times
+/// smaller that will do
+const FAR_BIGGER: f64 = 4096.0;
+const BIGGER: f64 = 16.0;
 /// Flown::inside()'s
 const SHUT_IN: f64 = 8.0;
 /// A ray is followed neighborhood by neighborhood, each this many times as far as the last
@@ -108,7 +112,12 @@ impl Flown {
 
     /// The place held by the piece the drone at the map point p is in: bookkeeping, for a tick now and then
     pub fn hold(&mut self, p: V3) -> bool {
-        self.place.hold(&self.rules, p)
+        let another = self.place.hold(&self.rules, p);
+        // (that may be a big one with nothing but air there, what's near p being in another's copies: every search
+        // would go the long way up from it and down again, with digits for all of it)
+        let near = self.nearest(p, 0.0, false).map_or(f64::INFINITY, |found| found.distance.max(found.piece));
+        let holder = self.place.holder(&self.rules);
+        (holder > FAR_BIGGER * near && self.place.hold_smaller(&self.rules, p, holder / BIGGER)) || another
     }
 
     /// How many searches have come to their limit so far (each answered by what's surely clear)
@@ -116,9 +125,9 @@ impl Flown {
         self.limited.get()
     }
 
-    /// How far off the wall is of the solid the point p is in (None: it's in none). A wall over SHUT_IN times as far off as
-    /// the surface nearest p doesn't count: a place in a tree without a top is deep in some giant's limb every few
-    /// hundred pieces up, with nothing of it about. For a map's start: a wall holds the drone in as it keeps it out
+    /// How far off the wall is of the solid the point p is in (None: it's in none). A wall over SHUT_IN times as far
+    /// off as the surface nearest p doesn't count: a place in a tree without a top is deep in some giant's limb every
+    /// few hundred pieces up, with nothing of it about. For a map's start: a wall holds the drone in as it keeps it out
     pub fn inside(&self, p: V3) -> Option<f64> {
         let least = self.nearest(p, 0.0, false)?.distance;
         let most = SHUT_IN * least;

@@ -1516,9 +1516,9 @@ endless climb; the export from Blender; the nine-branch tree, measured in the he
 maps beside their old versions; Blender's drawing, and the digit fractals deleted; bark. The first step was started
 ahead of section 1's bugs (the user, 23 December: "yes do both").
 
-The first step is written (`place.rs`, `surface.rs`, `copies.rs`), tested with no picture, and the second, the fork, drawn
-and flown (`ErCopies`, `.copies.json`, `tools/copies_map.py`). The user asked for the rest up to a small forest straight
-through (23 December), knowing some of it may be redone.
+The first step is written (`place.rs`, `surface.rs`, `copies.rs`), tested with no picture; the second, the fork, drawn
+and flown (`ErCopies`, `.copies.json`, `tools/copies_map.py`); and the third, the endless climb. The user asked for the
+rest up to a small forest straight through (23 December), knowing some of it may be redone.
 Last checked: 23 December.
 - The sponge and the bulb on the shared part flew the same as before, every frame's state alike over 24,000 frames, and
   drew the same pictures to the byte.
@@ -1540,7 +1540,14 @@ Last checked: 23 December.
   decades down, in a mirrored copy, by a wall and from inside a branch; flown through 100 loops and back up by its states,
   every view was the one it was on the way down. A view has up to 1,750 solids and 52,000 triangles and takes 0.3 to 1 ms
   to pick on a cloud core, on a thread of its own. The Mac and the headset aren't timed yet.
-- What's thinner than a pixel isn't drawn. A twig comes in at a pixel's width, which on a still picture isn't seen; whether
+- The climb: from beside the first branch a hundred bigger ones up (some 36 decades), round whatever's in the way, and
+  home by another way, on twelve maps (the fork and one of two kinds at odd angles, six seeds each): back to within a
+  billionth of the distance to the surface, the view the same to the pixel. High up the picture agrees with the engine's
+  rays as it does at the start. The way up was found to hold two traps: auto scale's From the Start stops the drone
+  growing past its start's distance (such maps have it off), and on the way back the drone's place was left to a branch
+  a hundred forks too big, whose ball it had come through (each search went the long way round, slower the farther it
+  was). What's thinner than a pixel isn't drawn. A twig comes in at a pixel's width, which on a still picture isn't
+  seen; whether
   far twigs shimmer in the headset is to be looked at there.
 - A start picked at random beside the home branch was inside another tree's branch in 1 of 20 to 1 of 75 endless trees
   tried. Its distance doesn't tell (a wall's is the same from both sides, and stop at surface then holds the drone in), so

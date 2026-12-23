@@ -83,7 +83,9 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   `COPIES_SEEDS="100 on from 1" cargo test --release -p eternal_return_engine --test copies` (about a minute). In the
   game, on maps `tools/copies_map.py` starts deep, in a mirrored copy and inside a branch: the picture against the engine
   by `tests/march_check.gd` with `--drone`, a dive and the way back by `tests/copies_flight.gd` (no error, no jump, a view
-  picked a way back the same as one picked anew), and each eye's picture by `tests/xr_copies.gd`.
+  picked a way back the same as one picked anew), and each eye's picture by `tests/xr_copies.gd`. A map without a top is
+  climbed and come home in by `tests/copies_climb.gd` (a hundred branches up, then back to the start by the engine's
+  numbers: the same view, the same distance), which leaves its states for `march_check.gd --state=`.
   `tests/fast_approach.gd` is for a surface that fills the view: beside a thin tree it says THROUGH of a flight that went
   past; `tests/blender_lines.gd` finds too few lines beside one (what it judges must still be ok). The lens clip held
   out, as over the solid fractals: `tests/fractal_lens_clip.gd`.
@@ -109,7 +111,8 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   headset).
 - **Loading a map, the panel's settings on it, or what a followed flight carries:** `tests/reload_map.gd` on a map of
   each kind (its file changed, broken, put back, changed with a setting and in a pause while it's flown;
-  `--with=<file>` for another shape under the drone).
+  `--with=<file>` for another shape under the drone). A tree without a top fails its CLIMB with "another SIZE": the drone
+  grows past its start there, as it's meant to. One run at a time: they share a folder.
 - **Over time:** `tools/soak.sh <out> <map> <minutes> [mac|quest]` (memory, video memory, nodes: FAIL where one
   grows).
 - **The spectator view and the link:** `tools/link_check.sh`, `tools/follow_compare.sh`, `tests/spectator_cost.gd`
