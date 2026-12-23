@@ -54,6 +54,12 @@ impl Pace {
         }
     }
 
+    /// The pace found by the node this one takes the flight over from (a map loaded again: reloaded.rs), under this one's
+    /// own budget
+    pub fn carry(&mut self, from: &Pace) {
+        (self.most, self.tick, self.went) = (from.most, from.tick, from.went);
+    }
+
     /// The most a dive may bring the drone's height down (as e to the minus this) a second, a level k times the next
     pub fn rate(&self, k: f64) -> f64 {
         if self.budget.is_some() { self.most * k.ln() } else { f64::INFINITY }
