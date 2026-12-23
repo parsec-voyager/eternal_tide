@@ -1257,15 +1257,6 @@ by the cells round the drone (63edc45) they stay, 0.3% at most, but the map's op
 frames a second on the Mac for 113, and looks clearly denser: the user's call, if ever wanted.
 Origin: the frames' lay-out's own (the add-on's), found by `xr_loops`, 10 December 2026.
 
-### [ ] `xr_loops` counts the light turning with the drone as a pop
-
-The Rendered look's light turns with the drone's camera (`er_look_view`), and `xr_loops`' still view keeps the
-camera's turn of the frame before but is drawn in the light of this one: on a frame where the autopilot's aim snaps
-to another surface point, it counts a pop where the map changed nothing (2.0 to 2.6% of the picture at a turn of 27
-to 28 degrees, `monkey_triangles_smooth` with `--look=20` and `--look=30`, 22 December). Such frames' lines say how far
-the camera turned; to do: not count them, or draw the still view in the light it had.
-Origin: in the test since the look's light came to frames, 10 December 2026; found picturing every frame of a dive.
-
 ### [ ] `a_levels_bars_are_pythons_plain_and_coarse` fails in the cloud container
 
 Case 16 (`sphere_penrose_frames_deep`): a lift of -2.1925 against the recorded -2.1504 (22 December, every
