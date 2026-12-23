@@ -88,7 +88,7 @@ pub(crate) fn material_code(code: &str) -> String {
 }
 
 /// A solid thing's material's code that also says which piece each pixel is of, for the panel's Outlines and Cavity (the
-/// project's lines.gdshader, which draws a line where two meet): number, worked out at each corner from what the material
+/// project's lines.gd, which draws a line where two meet): number, worked out at each corner from what the material
 /// has there and alike over a piece (0 to 1, any two pieces' likely apart), kept as one of 126 in the material's
 /// ROUGHNESS, which an unshaded material's light has no use for and Godot's picture of the normals carries. A lit
 /// material's code, whose light it is, is left as it was, and in a headset every one's (material_code() says when that is):

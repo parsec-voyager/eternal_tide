@@ -1,5 +1,5 @@
 extends Node
-## The panel's Cavity and Outlines, Blender's Solid view's lines (main.gd's show_lines(), lines.gdshader), where the map
+## The panel's Cavity and Outlines, Blender's Solid view's lines (main.gd's show_lines(), lines.gd), where the map
 ## starts (main.gd --map=<map> --test=res://tests/blender_lines.gd, in a window: headless Godot draws nothing). Its
 ## fog off, five pictures: neither, the cavity, the outlines, both, neither again. PASS if
 ## - neither again is the first picture to the last bit;

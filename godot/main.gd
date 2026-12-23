@@ -12,6 +12,7 @@ extends Node3D
 ## spectator to follow (fly.gd's --spectator, --replay-state=<file>).
 
 const Args := preload("res://args.gd")
+const Lines := preload("res://lines.gd")
 const Pads := preload("res://pads.gd")
 
 @export var map_path := "res://maps/torus_strapwork.json"
@@ -87,7 +88,9 @@ var sky_material: ShaderMaterial
 var earth_sky: MeshInstance3D
 var sky_pixel_angle := 0.0
 ## Blender's cavity and outlines over the picture (show_lines()), none while both are off
-var lines: MeshInstance3D
+var lines: Lines
+## The fog's global uniforms as they were last set (set_fog()), for the lines' shader, which isn't one of Godot's own
+var fog_set := {}
 var attribution: Label
 ## A pilot's --record-state=<file>: each frame's flight state as drawn (the map's flight_state(), after the frame's
 ## flight and the map's tick), a line {"t":<seconds flown>,"state":<the state>} (fly.gd's --replay-state plays them
@@ -467,38 +470,27 @@ func app_changed(id: String, value: Variant) -> void:
 				xr.antialias()
 
 
-## The panel's Cavity and Outlines: Blender's Solid view's lines over the picture (lines.gdshader), on a quad over the
-## whole view drawn after everything in it. Off, there's no quad, and the renderer makes no picture of the normals for it.
+## The panel's Cavity and Outlines: Blender's Solid view's lines, put on the view's picture once everything in it is
+## drawn (lines.gd). Both off, there's nothing on the view's compositor, and the renderer makes no picture of the normals.
 func show_lines() -> void:
 	var cavity := lines_on("cavity")
 	var outlines := lines_on("outlines")
 	if not cavity and not outlines:
+		# (another's is left alone: tests/eye_pictures.gd's)
 		if lines != null:
-			lines.queue_free()
 			lines = null
+			camera.compositor = null
 		return
 	if lines == null:
-		var material := ShaderMaterial.new()
-		material.shader = load("res://lines.gdshader")
-		material.render_priority = Material.RENDER_PRIORITY_MAX
-		var quad := QuadMesh.new()
-		quad.size = Vector2(2.0, 2.0)
-		lines = MeshInstance3D.new()
-		lines.mesh = quad
-		lines.material_override = material
-		# (never culled: its shader puts it on the view wherever the node is; and the last of its priority, which the
-		# map's own surface has too)
-		lines.custom_aabb = AABB(Vector3.ONE * -1.0e15, Vector3.ONE * 2.0e15)
-		lines.sorting_offset = 1.0e15
-		lines.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		camera.add_child(lines)
-	var settings: ShaderMaterial = lines.material_override
-	settings.set_shader_parameter("cavity", cavity)
-	settings.set_shader_parameter("ridge", float(ui.app("cavity_ridge")))
-	settings.set_shader_parameter("valley", float(ui.app("cavity_valley")))
-	settings.set_shader_parameter("outline", outlines)
+		lines = Lines.new()
+		lines.fog = fog_set
+		camera.compositor = Compositor.new()
+		camera.compositor.compositor_effects = [lines]
+	lines.ridge = float(ui.app("cavity_ridge")) if cavity else 0.0
+	lines.valley = float(ui.app("cavity_valley")) if cavity else 0.0
+	lines.outline = outlines
 	# (as Blender's, whose lines are a point wide: two pixels on a Retina display)
-	settings.set_shader_parameter("reach", maxf(1.0, roundf(DisplayServer.screen_get_scale(get_window().current_screen))))
+	lines.reach = maxi(1, roundi(DisplayServer.screen_get_scale(get_window().current_screen)))
 
 
 ## Whether the panel's Cavity or Outlines is drawn: on the screen's renderer only (the headset's has no picture of the
@@ -615,8 +607,8 @@ func show_map(dressed := false) -> void:
 			environment.background_mode = Environment.BG_SKY
 	# The sun that lights the materials (look.gdshaderinc): the sky's, none on a map without one; how much, the scene's
 	var lighting: Color = sky.get("sun_color", Color.WHITE)
-	RenderingServer.global_shader_parameter_set("er_sun_direction", sky.get("sun_direction", Vector3.ZERO))
-	RenderingServer.global_shader_parameter_set("er_sun_color", Vector3(lighting.r, lighting.g, lighting.b))
+	set_fog("er_sun_direction", sky.get("sun_direction", Vector3.ZERO))
+	set_fog("er_sun_color", Vector3(lighting.r, lighting.g, lighting.b))
 	RenderingServer.global_shader_parameter_set("er_sun_light", sky.get("sun_light", 0.5))
 	map_fog = sky.has("fog_extinction")
 	if map_fog:
@@ -632,7 +624,7 @@ func show_map(dressed := false) -> void:
 			"er_glow_strength": sky.get("glow_strength", Vector3.ZERO), "er_glow_width": sky.get("glow_width", Vector3.ONE),
 		}
 		for name in globals:
-			RenderingServer.global_shader_parameter_set(name, globals[name])
+			set_fog(name, globals[name])
 	show_fog()
 	show_lines()
 	camera.map = map
@@ -866,7 +858,13 @@ func write_held(all: bool) -> void:
 ## depth, as it was on the Mac till 17 December 2026, has neither (tests/fog_match.gd still draws that one, to hold
 ## the materials' against)
 func show_fog() -> void:
-	RenderingServer.global_shader_parameter_set("er_fog_in_materials", map_fog and ui.app("fog"))
+	set_fog("er_fog_in_materials", map_fog and ui.app("fog"))
+
+
+## One of the fog's global uniforms (fog.gdshaderinc's) set, and kept for the lines (lines.gd)
+func set_fog(name: String, value: Variant) -> void:
+	RenderingServer.global_shader_parameter_set(name, value)
+	fog_set[name] = value
 
 
 ## The view as the map's picture in the panel's Maps: drawn once without the panel, the HUD and the text
@@ -989,7 +987,7 @@ func scale_view(far_most := INF) -> void:
 		var end: float = map.clip_end() * render_scale
 		var share: float = minf(1.0, far_most / end) if end > 0.0 else 1.0
 		fog_drawn = map.fog_distance() * fog_scale * render_scale * share
-		RenderingServer.global_shader_parameter_set("er_fog_distance", fog_drawn)
+		set_fog("er_fog_distance", fog_drawn)
 
 
 ## A pilot's own line of each packet (link.gd): the view it asks its spectators for, and in the headset the head's
