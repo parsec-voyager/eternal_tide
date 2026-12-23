@@ -509,6 +509,20 @@ impl Features {
         self.relabel -= s.log2();
     }
 
+    /// The flight these take over from others (the host's map loaded again, a drone put in the other's place), in units
+    /// s times bigger: what the other's kept of the whole flight goes on, as it does through the host's rescales.
+    /// Max Distance, From the Start (without it the drone could never grow past its size here again) or of the
+    /// selection; what the scale's limits still owe; and the readouts' meters. What auto scale measures from is taken
+    /// anew at the next step, from the pose given here (the other's shown, not its last step's).
+    pub fn resume(&mut self, from: &Features, s: f64) {
+        (self.selection, self.measured_by) = (from.selection, from.measured_by);
+        (self.start, self.carry) = (from.start.map(|d| d * s), from.carry * s);
+        self.remainder = from.remainder;
+        self.relabel = from.relabel - s.log2();
+        // (0: auto_scale() takes the next distance for it, and nothing else starts over)
+        self.reference = from.reference.map(|_| 0.0);
+    }
+
     /// The drone moved with what it rides on (a Blender drone parented to another object, that object moved): every
     /// point p fixed to that is now offset + s * p turned by turn. The pose and the pose a step ago (nothing shows
     /// between), the velocity's way and the clip planes go with it. What the features measured in the world stays where
