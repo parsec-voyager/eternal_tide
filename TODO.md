@@ -1173,6 +1173,31 @@ Tests and comments:
   one: the four scene maps' models and files name the same meshes, as the exporter writes them (18 December).
   Left as it is.
 
+### [ ] The game freezes by a corner of three faces
+
+A smooth map's cells shrink toward a corner of three faces, by the square root of how near it is: d units off, n
+halvings down, they're about (d / 2^n)^(1/2) of an ordinary one. The floor's levels are cut out to the same reach
+there, so by the smooth Darb torus's 108 such corners a level holds thousands of times the pieces. Dives at 1.5
+heights a second from 15 halvings down (without a screen, in the cloud, 23 December 2026), each rung cut on the
+frame's thread:
+- right at the corner: 8 ms a rung at 23 halvings, 390 at 33 (23 million corners to upload, a build of 13 s, 3 GB), then
+  no frame for 25 s and more;
+- 0.03 of a face's side off it: 130 ms at 34 halvings, 235 at 44; 0.1 off: 20 and 30; 0.3 off: 4, as anywhere.
+- a corner of four faces: 25 ms at 41. Of 6, 7 and 14 faces: 1 to 3.
+To do: a level's fineness, and how far it's cut, by the cells' size where they are (the frames' levels are sized by the
+cells under the drone already). The point below is right there down to 2,000 halvings, but no flight gets that deep by
+such a corner before this.
+Origin: the floor's levels' own, found trying the point below's mend in the game.
+
+### [ ] A fast dive stands still now and then deep down a smooth map
+
+Some 13 to 16 halvings past the last build of the map's own surface the drone stands still till the next one comes
+in, likely stopped by that old surface, which a flight's step can't cross (`crossing()`, not looked into). A build
+takes about a second at 400 halvings of the smooth Darb torus and 5 to 8 at 900 (its corners are exact points, whose
+numbers grow with the depth; in the cloud, 23 December 2026): a dive at 3 heights a second, 6.2 halvings a second,
+gets 3.3 at 400 and 1.5 at 900. To do: the builds' cost, or a step that only the point below stops when the surface drawn is that old.
+Origin: unknown; found by the same flights.
+
 ### [ ] Cosmetics, if seen
 
 Cosmetics, if seen: beam ends on uneven meshes, pinholes on bent quads' floors, speckled crossings far away,

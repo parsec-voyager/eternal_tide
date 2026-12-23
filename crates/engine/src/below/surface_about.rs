@@ -148,6 +148,18 @@ impl World {
             }
             Ok(uv.iter().map(|(u, v)| kept[&(u.to_bits(), v.to_bits())]).collect())
         };
+        // The size of a cell with these corners, along the axis it's longest
+        let size = |corners: &[V3]| {
+            let along = |a: usize| {
+                let (low, high) =
+                    corners.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), c| (l.min(c[a]), h.max(c[a])));
+                high - low
+            };
+            (0..3).map(along).fold(0.0, f64::max)
+        };
+        // Units 2^low times the world's hold any of its cells in a float
+        let low = self.n.bit_len().saturating_sub(smooth::WALK_BITS);
+        let share = ldexp(1.0, -(low as i64));
         let mut cells: Vec<(Vec<Corner>, IBig)> = vec![(start, IBig::ONE)];
         let (mut out, mut looked) = (Vec::new(), 0);
         // (each polygon's corners' places on the face, u and v, when shaded)
@@ -155,13 +167,7 @@ impl World {
         while let Some((cell, m)) = cells.pop() {
             looked += 1;
             let corners = place(&cell.iter().map(|(i, j)| (i, j)).collect::<Vec<_>>(), &m)?;
-            let across = (0..3)
-                .map(|a| {
-                    let (low, high) =
-                        corners.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), c| (l.min(c[a]), h.max(c[a])));
-                    high - low
-                })
-                .fold(0.0, f64::max);
+            let mut across = size(&corners);
             // Wholly past one side of the cube: left out. A flat chart's cell lies within its corners' hull. A smooth
             // chart's swells out of it, by less than its own size (a surface that turns no tighter than an eighth of
             // the cell across): left out past the cube by that much only. Deep down a face's swell is far more than
@@ -169,11 +175,25 @@ impl World {
             // cube), and left out by its corners, as it was, the whole surface was: none was built from some 23
             // levels down on a smooth map (the user's maps, 6 and 7 December 2026: no floor between the design's
             // lines there, and nothing for a click or a step of flight to meet).
-            let swell = if smooth { across } else { 0.0 };
-            if (0..3)
-                .any(|a| corners.iter().all(|c| c[a] > reach + swell) || corners.iter().all(|c| c[a] < -reach - swell))
-            {
+            // (A smooth cell with a corner past a float's range has no size in units: it's told in units 2^low times
+            // bigger. Told by its infinite size none was left out: past 1,015 halvings of the smooth Darb torus every
+            // cell of the top levels was split, CELLS_MOST of them, for a surface that never came in, 23 December 2026)
+            let endless = smooth && !(across.is_finite() && corners.iter().flatten().all(|x| x.is_finite()));
+            let (seen, edge) = if endless {
+                let at = |(i, j): &Corner| -> Result<V3, Stop> {
+                    let u = self.offset_in(chart, f, i, j, &m, low)?;
+                    Ok([0, 1, 2].map(|a| self.rho * u[a] - base[a] * share))
+                };
+                (&cell.iter().map(at).collect::<Result<Vec<_>, _>>()?, reach * share)
+            } else {
+                (&corners, reach)
+            };
+            let swell = if smooth { size(seen) } else { 0.0 };
+            if (0..3).any(|a| seen.iter().all(|c| c[a] > edge + swell) || seen.iter().all(|c| c[a] < -edge - swell)) {
                 continue;
+            }
+            if endless {
+                across = f64::INFINITY;
             }
             // Its cells on the next lattice, k times finer: corner + a e1 + b e2 from the corner k times over
             let at = |c: &Corner| (&c.0 * &kb, &c.1 * &kb);

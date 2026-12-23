@@ -85,7 +85,9 @@ fn the_smooth_darb_torus_drawn_surface_and_its_point_below_agree_at_every_depth(
     let map = darb();
     let chart = map.chart();
     let mut worst = 1.0f64;
-    for levels in [0u32, 5, 10, 15, 18, 19, 20, 21, 22, 24, 28, 33] {
+    // (the last two past a float's range: a cell as big as the face has infinite corners there, and every cell of the
+    // top levels was split, for a surface that never came in, 23 December 2026)
+    for levels in [0u32, 5, 10, 15, 18, 19, 20, 21, 22, 24, 28, 33, 300, 1020, 1100] {
         let n = IBig::from(488) * IBig::from(2).pow(levels as usize);
         let half = &n / IBig::from(2);
         let world = World::new(n.clone(), map.rho, 0, half.clone(), half);
@@ -102,6 +104,7 @@ fn the_smooth_darb_torus_drawn_surface_and_its_point_below_agree_at_every_depth(
             "depth {levels:>2}: the point below says {height:.6}, the cells' nearest point {nearest:.6} ({} cells)",
             cells.len()
         );
+        assert!(nearest < 1.1 * height, "depth {levels}: the cells' nearest point {nearest} for {height}");
         worst = worst.min(nearest / height);
     }
     assert!(

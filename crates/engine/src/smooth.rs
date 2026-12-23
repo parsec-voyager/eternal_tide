@@ -329,7 +329,7 @@ impl Expansion {
 /// Past 2^WALK_BITS steps across a face a walk down its exact tree takes its offsets in more steps at a time, a float's
 /// range being 2^1024 (Smooth::steps_expansion(), Smooth::offsets()). (Deeper still a foot's own offset passes it, past
 /// 2,000 halvings by a corner of three faces of the smooth Darb torus: 11 minutes of a dive at 3 heights a second)
-const WALK_BITS: usize = 1000;
+pub(crate) const WALK_BITS: usize = 1000;
 
 /// How many deep searches' bases are kept (Trees::searches) before they're all let go
 const SEARCHES_KEPT: usize = 256;

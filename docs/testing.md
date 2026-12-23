@@ -320,3 +320,6 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   -> `darb_first_cells.rs`'s `inside_faces_past_a_floats_range` and `by_a_vertex_of_many_faces_past_a_floats_range`,
   `supply.rs`'s `a_node_far_under_the_kept_ones_takes_no_more_stack`. A fault of numbers shows at its own depth by each
   kind of corner: try 250, 720 and 1,100 halvings, not only the deepest.
+- 12-23 a test of the drawn surface asked only that it come no nearer than the point below: with no surface at all it
+  passed. The map's own surface never came in past 1,015 halvings; seen only by flying the game there (its stats'
+  "surfaces swapped") -> `darb_surface_deep.rs`'s first test goes to 1,100 halvings and asks for both sides.

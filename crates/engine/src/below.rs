@@ -12,7 +12,7 @@
 use crate::chart::{Chart, Nearest, V3};
 use crate::hash::Map;
 use crate::mesh::{Key, Mesh};
-use crate::numbers::{ExactPoint, int_float, quotient};
+use crate::numbers::{ExactPoint, int_float, ldexp, quotient};
 use crate::patch;
 use crate::smooth::{self, Stop};
 use dashu::base::{BitTest, Gcd, UnsignedAbs};
@@ -379,29 +379,35 @@ impl World {
         if let Some(found) = self.offsets.lock().unwrap().get(&key) {
             return Ok(*found);
         }
-        let found = match chart {
-            // (in fractions never brought to lowest terms: only the float of its difference from the anchor's is
-            // wanted, and lowest terms were most of a surface build deep down: smooth.rs's Relaxed)
-            Chart::Smooth(smooth) => {
-                let Exact::Fractions(anchor) = self.anchor(chart)? else { return bad("an anchor of another chart") };
-                let point = smooth.exact_point_kept(f, i, j, m)?;
-                let n = Relaxed::from_parts(self.n.clone(), dashu::integer::UBig::ONE);
-                [0, 1, 2].map(|k| {
-                    let x = (&point[k] - anchor[k].clone().relax()) * &n;
-                    quotient(x.numerator(), &IBig::from(x.denominator().clone()))
-                })
-            }
-            _ => {
-                let point = Self::exact(chart, f, i, j, m)?;
-                self.offset_of(&point, self.anchor(chart)?)?
-            }
-        };
+        let found = self.offset_in(chart, f, i, j, m, 0)?;
         let mut offsets = self.offsets.lock().unwrap();
         if offsets.len() >= OFFSETS_KEPT {
             offsets.clear();
         }
         offsets.insert(key, found);
         Ok(found)
+    }
+
+    /// World::offset_at() in units 2^low times the world's, for a point in lowest terms, not kept (a smooth chart
+    /// keeps the point itself). (low: 0 for a flat chart)
+    fn offset_in(&self, chart: &Chart, f: usize, i: &IBig, j: &IBig, m: &IBig, low: usize) -> Result<V3, Stop> {
+        match chart {
+            // (in fractions never brought to lowest terms: only the float of its difference from the anchor's is
+            // wanted, and lowest terms were most of a surface build deep down: smooth.rs's Relaxed)
+            Chart::Smooth(smooth) => {
+                let Exact::Fractions(anchor) = self.anchor(chart)? else { return bad("an anchor of another chart") };
+                let point = smooth.exact_point_kept(f, i, j, m)?;
+                let n = Relaxed::from_parts(self.n.clone(), dashu::integer::UBig::ONE);
+                Ok([0, 1, 2].map(|k| {
+                    let x = (&point[k] - anchor[k].clone().relax()) * &n;
+                    quotient(x.numerator(), &(IBig::from(x.denominator().clone()) << low))
+                }))
+            }
+            _ => {
+                let point = Self::exact(chart, f, i, j, m)?;
+                self.offset_of(&point, self.anchor(chart)?)
+            }
+        }
     }
 }
 
