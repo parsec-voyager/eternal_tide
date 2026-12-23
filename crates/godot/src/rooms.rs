@@ -293,6 +293,31 @@ impl ErRooms {
     }
 }
 
+impl drone::Reloaded for ErRooms {
+    fn is_loaded(&self) -> bool {
+        self.rooms.is_some()
+    }
+
+    fn map_name(&self) -> &str {
+        &self.name
+    }
+
+    /// (the drone's place is told in the room's own numbers: in a room of another shape they're another place's)
+    fn carried(&mut self, from: &Self, state: Value) -> Result<Value, String> {
+        let alike = |a: &Room, b: &Room| {
+            let near = |(a, b): (&f64, &f64)| (a - b).abs() < 1e-9;
+            let walls = a.walls.iter().flatten().zip(b.walls.iter().flatten());
+            a.space == b.space && a.walls.len() == b.walls.len() && walls.into_iter().all(near)
+        };
+        let rooms = self.rooms.as_ref().zip(from.rooms.as_ref());
+        if rooms.is_some_and(|(a, b)| alike(&a.room, &b.room)) {
+            Ok(state)
+        } else {
+            Err("a room of another shape".into())
+        }
+    }
+}
+
 // (and the flight #[func]s every map class has alike: drone::flight_funcs!)
 crate::drone::flight_funcs!(ErRooms);
 
