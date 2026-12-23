@@ -1706,7 +1706,8 @@ The user's to say or to try (each written out in its item above):
   stale taps (the reviews' item); the Earth's sky from its start (the orb under the globe, the stars still); a smooth
   map's load, a short wait over black till it's whole (the smooth map's start item).
 - A map exported again while it's flown (desktop): loaded again in place, the drone where it was (`godot/reload.gd`).
-  In the cloud every kind passes `tests/reload_map.gd`; not yet flown on the Mac, nor with an export from Blender.
+  Tests pass on the Mac, an export from Blender 5.2.2 over the map being flown too; not yet flown by hand. The longest
+  frame as it loads is 58 to 114 ms there, a hitch that shows.
 - The spectator view in Resolume or VDMX; the tree maps' branches at the tips or along each branch (section 5).
 
 Older, unchanged:

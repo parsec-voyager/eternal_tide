@@ -326,3 +326,7 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-22 a map loaded again in place was compared by its numbers, and drawn only on a plane: the Earth's air went off for a
   frame as the old node left -> `reload_map.gd`'s pictures with a hovering drone (`--sticks=0,0,0,0`), on a map of each
   kind.
+- 12-23 a map loaded again was flown on down, never back up: the drone couldn't grow past its size at the reload (Max
+  Distance From the Start began anew), and the HUD's Scale and Altitude jumped by the loops made so far -> `reload_map.gd`
+  climbs back out past the start (CLIMB) and reads the HUD's Scale; `features.rs`'s
+  `a_flight_taken_over_deep_down_climbs_out_as_it_would_have`.
