@@ -17,6 +17,8 @@ mod frames;
 mod low_pass;
 mod mandelbrot;
 mod map;
+mod march;
+mod march_low;
 mod mesh_data;
 mod meshes;
 mod pace;
@@ -37,6 +39,7 @@ mod util;
 mod warmer;
 mod window;
 mod workers;
+mod xr_region;
 use built_levels::*;
 
 use crate::drone::GodotDrone;
