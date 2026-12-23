@@ -6,11 +6,14 @@ built and unpacked over python/ (see test_vectors.py), with nothing but the stan
 """
 
 import array
+import base64
 import json
 import pathlib
 import struct
 import sys
+import tempfile
 import threading
+import time
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "python"))
@@ -1255,6 +1258,126 @@ def test_sphere_defines():
             raise AssertionError(f"numbers for a {bad} shader")
 
 
+# An 8 x 8 JPEG, all of it (198, 101, 50)
+JPEG = base64.b64decode(
+    "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDABALDA4MChAODQ4SERATGCgaGBYWGDEjJR0oOjM9PDkzODdASFxOQERXRTc4UG1RV19iZ2hnPk1xeXBk"
+    "eFxlZ2P/2wBDARESEhgVGC8aGi9jQjhCY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2P/wAARCAAIAAgD"
+    "ASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAL/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFAEBAAAAAAAAAAAAAAAAAAAABf/EABQRAQAA"
+    "AAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/AJAFmX//2Q==")
+EQUATOR = 6378137.0             # WGS84's radius there
+EARTH = 6371008.8               # the add-on's sphere's
+
+
+def write_earth(folder, fine_photo=None):
+    """A made-up tileset at latitude 0, longitude 0 (ECEF's x axis): a square 4 km across, level, 100 m up, whose finer
+    tile, 2 km across, is 120 m up; both textured (fine_photo: another image for the finer one). The path of its
+    tileset.json."""
+    def tile(name, half, height, error, photo=JPEG):
+        # A glTF is y-up: its (x, y, z) is the tile's (x, -z, y)
+        corners = [(0.0, z, -y) for y, z in ((-half, -half), (half, -half), (half, half), (-half, half))]
+        parts = [struct.pack("<12f", *(x for corner in corners for x in corner)),
+                 struct.pack("<8f", 0, 1, 1, 1, 1, 0, 0, 0), struct.pack("<6H", 0, 1, 2, 0, 2, 3), photo]
+        views, binary = [], b""
+        for part in parts:
+            views.append({"buffer": 0, "byteOffset": len(binary), "byteLength": len(part)})
+            binary += part + b"\0" * (-len(part) % 4)
+        text = json.dumps({
+            "asset": {"version": "2.0", "copyright": "Nobody; Someone"}, "scenes": [{"nodes": [0]}],
+            "nodes": [{"mesh": 0, "translation": [EQUATOR + height, 0.0, 0.0]}],
+            "meshes": [{"primitives": [{"attributes": {"POSITION": 0, "TEXCOORD_0": 1}, "indices": 2, "material": 0}]}],
+            "materials": [{"pbrMetallicRoughness": {"baseColorTexture": {"index": 0}}}],
+            "textures": [{"source": 0}], "images": [{"bufferView": 3, "mimeType": "image/jpeg"}],
+            "accessors": [{"bufferView": 0, "componentType": 5126, "count": 4, "type": "VEC3"},
+                          {"bufferView": 1, "componentType": 5126, "count": 4, "type": "VEC2"},
+                          {"bufferView": 2, "componentType": 5123, "count": 6, "type": "SCALAR"}],
+            "bufferViews": views, "buffers": [{"byteLength": len(binary)}]}).encode()
+        text += b" " * (-len(text) % 4)
+        (folder / name).write_bytes(
+            struct.pack("<4sIIII", b"glTF", 2, 28 + len(text) + len(binary), len(text), 0x4E4F534A) + text
+            + struct.pack("<II", len(binary), 0x004E4942) + binary)
+        return {"boundingVolume": {"box": [EQUATOR + height, 0, 0, 5, 0, 0, 0, half, 0, 0, 0, half]},
+                "geometricError": error, "refine": "REPLACE", "content": {"uri": name}}
+    root = tile("coarse.glb", 2000.0, 100.0, 50.0)
+    root["children"] = [tile("fine.glb", 1000.0, 120.0, 0.0, fine_photo or JPEG)]
+    path = folder / "tileset.json"
+    path.write_text(json.dumps({"asset": {"version": "1.0"}, "geometricError": 1000.0, "root": root}))
+    return str(path)
+
+
+def test_earth():
+    """EarthTiles and EarthGround: a made-up tileset streamed for two views, the near one (the drone's) down to the finer
+    tile, on the add-on's sphere (the ground's heights over the ellipsoid kept over its RADIUS); the ground measured under
+    the drone, and the floor that holds it off"""
+    with tempfile.TemporaryDirectory() as folder:
+        tiles = _native.EarthTiles(write_earth(pathlib.Path(folder)))
+        made = {}
+        down, half = (-1.0, 0.0, 0.0), 0.5 ** 0.5
+        # 45 degrees to each side, as planes n.x + d >= 0 inside
+        planes = array.array("d", [-half, half, 0, 0, -half, -half, 0, 0, -half, 0, half, 0, -half, 0, -half, 0])
+        views = {"near": ((EARTH + 620.0, 7.0, 3.0), True, 500.0), "far": ((EARTH + 9000.0, 7.0, 3.0), False, 0.0)}
+        deadline = time.monotonic() + 20.0
+        assert tiles.shown("near") is None
+        while not (len(made) == 2 and all((tiles.shown(name) or (0, 0, False))[2] for name in views)
+                   and tiles.shown("near")[0] != tiles.shown("far")[0]):
+            assert time.monotonic() < deadline, f"never in: {tiles.info()} {tiles.trouble(False)}"
+            tiles.take_results(1.0, lambda index, center, parts: made.update({index: (center, parts)}))
+            for name, (camera, drone, around) in views.items():
+                tiles.select(name, camera, down, planes, 500.0, 16.0, drone, around, False)
+            time.sleep(0.03)
+        assert tiles.dropped() == [] and tiles.trouble(False) is None and tiles.attribution("near") == "Nobody; Someone"
+        (fine,), (coarse,) = tiles.shown("near")[0], tiles.shown("far")[0]
+        for index, height, half_width in ((fine, 120.0, 1000.0), (coarse, 100.0, 2000.0)):
+            center, [(positions, uv, triangles, (pixels, width, rows))] = made[index]
+            corners = array.array("f", bytes(positions))
+            assert near((center[0], abs(max(corners[1::3]))), (EARTH + height, half_width), 2e-3), (center, corners)
+            assert list(array.array("f", bytes(uv))) == [0, 1, 1, 1, 1, 0, 0, 0]
+            assert sorted(array.array("I", bytes(triangles))) == [0, 0, 1, 2, 2, 3]
+            color = array.array("f", bytes(pixels))
+            assert (width, rows, len(color)) == (8, 8, 256)
+            assert all(abs(c - w / 255) < 0.02 for c, w in zip(color, (198, 101, 50, 255) * 64)), list(color[:4])
+        # (the flat tile over the round Earth: 5 cm off its height a kilometer out, none in its middle)
+        ground = _native.EarthGround()
+        ground.set(-430.0, 0.0, 1.1)
+        point = views["near"][0]
+        assert abs(ground.height(tiles, point) - 500.0) < 0.01 and ground.height(tiles, (EARTH, 9e4, 0.0)) is None
+        assert ground.measured() is None and abs(ground.distance(tiles, point) - 500.0) < 0.01
+        assert abs(ground.measured() - 500.0) < 0.01
+        ground.follow_base(tiles, point)
+        assert abs(ground.base_height(point) - 1050.0) < 0.01
+        # With a valley to look for, the level is the lowest ground round it
+        valley = _native.EarthGround()
+        valley.set(-430.0, 0.5, 1.1)
+        valley.follow_base(tiles, point)
+        assert abs(valley.base_height(point) - 500.0) < 0.1
+        hit = tiles.step_meets_ground(point, (EARTH - 380.0, 7.0, 3.0))
+        assert abs(hit - 500.0) < 0.01 and tiles.step_meets_ground(point, (EARTH + 130.0, 7.0, 3.0)) is None
+        low = (EARTH + 121.0, 7.0, 3.0)
+        assert abs(ground.floor_of(low, 5.0) - 5.5) < 1e-9
+        move = ground.floor_move(tiles, low, 5.0)
+        assert abs(move[0] - 4.5) < 0.01 and max(abs(move[1]), abs(move[2])) < 0.01, move
+        assert ground.floor_move(tiles, point, 5.0) is None
+        # The far view the drone's: the ground is the coarse tile's
+        for name, (camera, drone, around) in views.items():
+            tiles.select(name, camera, down, planes, 500.0, 16.0, not drone, around, False)
+        assert abs(_native.EarthGround().height(tiles, point) - 520.0) < 0.01
+        lost = _native.EarthTiles(str(pathlib.Path(folder) / "none.json"))
+        while lost.trouble(False) is None:
+            assert time.monotonic() < deadline + 20.0
+            lost.select("near", point, down, planes, 500.0, 16.0, True, 0.0, False)
+            lost.take_results(1.0, print)
+            time.sleep(0.01)
+        assert "none.json" in lost.trouble(False) and lost.trouble(True) is None
+        # A photo that isn't a JPEG: said, though the coarser tile shows
+        png = _native.EarthTiles(write_earth(pathlib.Path(folder), b"\x89PNG\r\n\x1a\n"))
+        while png.trouble(True) is None:
+            assert time.monotonic() < deadline + 20.0
+            png.select("near", point, down, planes, 500.0, 16.0, True, 500.0, False)
+            png.take_results(1.0, lambda *tile: None)
+            time.sleep(0.01)
+        png.select("near", point, down, planes, 500.0, 16.0, True, 500.0, False)
+        assert "PNG photos aren't supported" in png.trouble(True) and png.shown("near")[0], png.shown("near")
+
+
 def test_drone():
     """The flight as Godot's host flies it (Scene, Drone: eternal_return_flight), from a map's export: its scene's
     settings make a flight, the throttle stick (its axis as the scene maps it) flies the drone off from rest, a frame's
@@ -1426,6 +1549,8 @@ if __name__ == "__main__":
     print("engine: a planet's tiles in view, and their places")
     test_sphere_defines()
     print("engine: the sphere shaders' numbers")
+    test_earth()
+    print("engine: an Earth's tiles streamed on the add-on's sphere, and the ground under its drone")
     test_features_vectors()
     print("engine: the flight features (Features.frame()) fly the golden vectors")
     test_drone()

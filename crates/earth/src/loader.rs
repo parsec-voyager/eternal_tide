@@ -8,7 +8,7 @@
 //! starts a session, the one request Google bills: a web tileset's root is kept for the run (KEPT_ROOTS), so the
 //! tiles flown again after another map are in the session they began.
 
-use crate::content::{Content, decode_content};
+use crate::content::{Content, Form, Trouble, decode_content};
 use crate::geo::M4;
 use crate::records::{GLB, JSON, Records, flatten, is_web};
 use std::collections::VecDeque;
@@ -68,6 +68,8 @@ pub enum Loaded {
     /// A tileset, with its root's tile if it has one and it came
     Tileset(Records, Option<Content>),
     Tile(Content),
+    /// A tile in a format that isn't read: which (Trouble::Format)
+    Unread(String),
 }
 
 #[derive(Default)]
@@ -85,6 +87,7 @@ struct Shared {
     requests: AtomicU64,
     received: AtomicU64,
     key: Option<String>,
+    form: Form,
     agent: ureq::Agent,
 }
 
@@ -250,7 +253,9 @@ fn decode(shared: Arc<Shared>) {
             let records = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 serde_json::from_slice::<serde_json::Value>(&data)
                     .map_err(|e| format!("a tileset's JSON: {e}"))
-                    .and_then(|tileset| flatten(&tileset, &job.url, job.transform, job.add, job.error))
+                    .and_then(|tileset| {
+                        flatten(&tileset, &job.url, job.transform, job.add, job.error, shared.form.globe)
+                    })
             }))
             .unwrap_or_else(|_| Err("a tileset that can't be read".into()));
             match records {
@@ -278,13 +283,14 @@ fn decode(shared: Arc<Shared>) {
             // (whatever a tile's bytes can do, a panic too, is a failure of that tile, not the end of this thread:
             // with its two decoders gone nothing would load any more, and nothing would say why)
             let content = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                decode_content(&data, job.transform.as_ref())
+                decode_content(&data, job.transform.as_ref(), shared.form)
             }))
             .unwrap_or_else(|_| Err("a tile that can't be read".into()));
             match (job.records, content) {
                 (Some(records), content) => Ok(Loaded::Tileset(records, content.ok())),
                 (None, Ok(content)) => Ok(Loaded::Tile(content)),
-                (None, Err(message)) => Err(Failed { message, status: None }),
+                (None, Err(Trouble::Format(format))) => Ok(Loaded::Unread(format)),
+                (None, Err(Trouble::Broken(message))) => Err(Failed { message, status: None }),
             }
         };
         let mut queues = shared.queues.lock().unwrap_or_else(|e| e.into_inner());
@@ -293,8 +299,8 @@ fn decode(shared: Arc<Shared>) {
 }
 
 impl Loader {
-    /// workers fetching and decoders decoding; key: Google's (None: none added)
-    pub fn new(key: Option<String>, workers: usize, decoders: usize) -> Loader {
+    /// workers fetching and decoders decoding; key: Google's (None: none added); form: how the host takes the tiles
+    pub fn new(key: Option<String>, workers: usize, decoders: usize, form: Form) -> Loader {
         let agent: ureq::Agent = ureq::Agent::config_builder()
             .timeout_global(Some(Duration::from_secs(TIMEOUT)))
             .http_status_as_error(false)
@@ -311,6 +317,7 @@ impl Loader {
             requests: AtomicU64::new(0),
             received: AtomicU64::new(0),
             key,
+            form,
             agent,
         });
         let mut threads = Vec::new();

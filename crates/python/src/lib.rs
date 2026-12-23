@@ -29,6 +29,7 @@ use std::sync::Mutex;
 
 mod py_convert;
 mod py_drone;
+mod py_earth;
 mod py_features;
 mod py_flight;
 mod py_floor;
@@ -41,6 +42,7 @@ mod py_surface;
 
 use py_convert::*;
 use py_drone::*;
+use py_earth::*;
 use py_features::*;
 use py_flight::*;
 use py_floor::*;
@@ -56,15 +58,16 @@ use py_surface::*;
 mod _native {
     #[pymodule_export]
     use super::{
-        CellFloor, CellGiants, CellMotif, FloorRecords, Lattice, LevelTiles, MeshTopology, PiecesShape, PlanetTiles,
-        PyCommands, PyDrone, PyDroneParams, PyDroneState, PyFeatures, PyMotion, PyScene, PyStickSettings, PySticks,
-        SmoothChart, SpherePlan, SphereWorld, Surface, SurfaceWorld, actual_rate, bar_at, bar_at_tiles, cell_inside,
-        cells_floor, clip_half_planes, euler_xyz, face_topology, flight_mode_params, floor_decide, floor_measure,
-        frames_due, giant_level, giant_pieces, lay_out_pieces, level_bars, level_children, level_from_point,
-        level_keep_near, level_lattice_given, level_lattice_near, level_place_roots, level_side_offsets,
-        mesh_lattice_near, patch_derivatives, patch_evaluate, patch_newton, patch_side_newton, patch_taylor_steps,
-        patch_values, quat_from_euler_xyz, ring_giant_level, sphere_defines, split_near, split_near_flat, split_shells,
-        step, sticks_to_commands, surface_below, surface_cells, surface_floor, view_shown,
+        CellFloor, CellGiants, CellMotif, EarthGround, EarthTiles, FloorRecords, Lattice, LevelTiles, MeshTopology,
+        PiecesShape, PlanetTiles, PyCommands, PyDrone, PyDroneParams, PyDroneState, PyFeatures, PyMotion, PyScene,
+        PyStickSettings, PySticks, SmoothChart, SpherePlan, SphereWorld, Surface, SurfaceWorld, actual_rate, bar_at,
+        bar_at_tiles, cell_inside, cells_floor, clip_half_planes, euler_xyz, face_topology, flight_mode_params,
+        floor_decide, floor_measure, frames_due, giant_level, giant_pieces, lay_out_pieces, level_bars, level_children,
+        level_from_point, level_keep_near, level_lattice_given, level_lattice_near, level_place_roots,
+        level_side_offsets, mesh_lattice_near, patch_derivatives, patch_evaluate, patch_newton, patch_side_newton,
+        patch_taylor_steps, patch_values, quat_from_euler_xyz, ring_giant_level, sphere_defines, split_near,
+        split_near_flat, split_shells, step, sticks_to_commands, surface_below, surface_cells, surface_floor,
+        view_shown,
     };
 
     use pyo3::prelude::*;
