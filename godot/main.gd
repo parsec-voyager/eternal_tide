@@ -455,6 +455,8 @@ func app_changed(id: String, value: Variant) -> void:
 			show_fog()
 		"cavity", "cavity_ridge", "cavity_valley", "outlines":
 			show_lines()
+			if map != null and map.has_method("set_own_outlines"):
+				map.set_own_outlines(not lines_on("outlines"))
 		"send_state", "spectator", "spectator_view", "spectator_fps", "spectator_fullscreen", "spectator_screen":
 			apply_link()
 		"quest_foveation":
@@ -467,15 +469,9 @@ func app_changed(id: String, value: Variant) -> void:
 
 ## The panel's Cavity and Outlines: Blender's Solid view's lines over the picture (lines.gdshader), on a quad over the
 ## whole view drawn after everything in it. Off, there's no quad, and the renderer makes no picture of the normals for it.
-## On the screen's renderer only (the headset's has no such picture), and not over the Earth, whose tiles have no edges to
-## draw (the add-on's Earth has neither in Blender). A scene map's own outlines (its objects' back faces drawn wider,
-## black) stand aside while Blender's are on.
 func show_lines() -> void:
-	var can := xr == null and RenderingServer.get_current_rendering_method() == "forward_plus" and not map_path.ends_with(".earth.json")
-	var cavity := can and bool(ui.app("cavity"))
-	var outlines := can and bool(ui.app("outlines"))
-	if map != null and map.has_method("set_own_outlines"):
-		map.set_own_outlines(not outlines)
+	var cavity := lines_on("cavity")
+	var outlines := lines_on("outlines")
 	if not cavity and not outlines:
 		if lines != null:
 			lines.queue_free()
@@ -503,6 +499,13 @@ func show_lines() -> void:
 	settings.set_shader_parameter("outline", outlines)
 	# (as Blender's, whose lines are a point wide: two pixels on a Retina display)
 	settings.set_shader_parameter("reach", maxf(1.0, roundf(DisplayServer.screen_get_scale(get_window().current_screen))))
+
+
+## Whether the panel's Cavity or Outlines is drawn: on the screen's renderer only (the headset's has no picture of the
+## normals), and not over the Earth, whose tiles have no edges to draw (the add-on's Earth has neither in Blender)
+func lines_on(id: String) -> bool:
+	return xr == null and RenderingServer.get_current_rendering_method() == "forward_plus" \
+		and not map_path.ends_with(".earth.json") and bool(ui.app(id))
 
 
 ## A new map held (hidden over black, not flown: LOAD_HOLD_MOST), or let go
@@ -642,6 +645,9 @@ func show_map(dressed := false) -> void:
 
 ## Godot's own settings on a map's node, as the panel has them
 func fit_map(node: Node3D) -> void:
+	# A scene map's own outlines (its objects' back faces drawn wider, black), which stand aside for Blender's
+	if node.has_method("set_own_outlines"):
+		node.set_own_outlines(not lines_on("outlines"))
 	# Godot's own clip start on every map (the panel's Clip Start, drone lengths), in place of the scene's
 	if node.has_method("set_clip_start"):
 		node.set_clip_start(float(ui.app("clip_start")))
