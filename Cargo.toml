@@ -1,10 +1,10 @@
 [workspace]
 members = ["crates/core", "crates/engine", "crates/earth", "crates/flight", "crates/python", "crates/godot"]
-# Plain `cargo test` / `cargo build` cover the two host-free crates. The Python binding is built by maturin, which
+# Plain `cargo test` / `cargo build` cover the host-free crates. The Python binding is built by maturin, which
 # sets PYO3_BUILD_EXTENSION_MODULE and the macOS linker flags an extension module needs; built by plain cargo it
 # would try to link libpython instead. The Godot host (crates/godot) is built on its own too: `cargo build --release -p
 # eternal_return_godot`.
-default-members = ["crates/core", "crates/engine", "crates/flight"]
+default-members = ["crates/core", "crates/engine", "crates/earth", "crates/flight"]
 resolver = "3"
 
 # Clippy's lints this code keeps as its own way (TODO's "Clippy at none", 15 December 2026), everything else mended:
@@ -18,7 +18,7 @@ too_many_arguments = "allow"
 needless_range_loop = "allow"
 
 [workspace.package]
-version = "0.32.0"
+version = "0.33.0"
 license = "MIT"
 edition = "2024"
 rust-version = "1.85"
