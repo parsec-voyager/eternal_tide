@@ -85,8 +85,8 @@ cd ../eternal_tide
 godot --path godot -- --map=res://maps/my_torus.json
 ```
 
-Dive at it and it never ends. Leave the game open while you work on the map: export it again and it changes around you as
-you fly. That one `.json` file is the whole map, so you can give it to anyone who has the game.
+Dive at it and it never ends. Leave the game open while you work on the map: export it again and it changes around you
+as you fly. That one `.json` file is the whole map, so you can give it to anyone who has the game.
 
 From here:
 - Try your own shapes, and the button's other floors and tiles. The
