@@ -1,0 +1,81 @@
+ETERNAL TIDE DRONE SIM: a test version
+
+You fly an FPV drone over patterns that never end. Fly down at one and it opens into smaller copies of
+itself, and you shrink with it, for as long as you like.
+
+This is an early version for testing. It has no menu and no first lesson yet. The game is open source:
+https://github.com/parsec-voyager/eternal_tide
+
+
+STARTING IT
+
+Windows: unzip the whole folder first (right-click the zip, Extract All), then double-click eternal_tide.exe.
+Windows will probably say it "protected your PC", because the game isn't signed yet: click "More info", then
+"Run anyway".
+
+Mac: it's made for Macs with an Apple chip (M1 or newer), on macOS 13 or newer. Unzip it (a double-click) and drag
+"Eternal Tide Drone Sim" to your Applications folder. The first time, macOS blocks it, because it isn't registered
+with Apple, which costs money every year. To allow it, once:
+  1. Double-click it. macOS says it couldn't be checked. Click Done (not Move to Trash).
+  2. Open System Settings, then Privacy & Security, and scroll down to Security. It says "Eternal Tide Drone Sim" was
+     blocked: click Open Anyway. (It's there for about an hour after step 1.)
+  3. Click Open Anyway again, and give your password or fingerprint.
+From then on it opens like any other app.
+
+Linux: unzip it and run ./eternal_tide.x86_64
+
+A PC needs 64-bit Windows 10 or 11, or Linux, and a graphics card or chip that does Vulkan (most made since about
+2016). If the window stays black or closes at once, update the graphics driver and try again. A map takes a few
+seconds to come up.
+
+
+FLYING WITH A GAMEPAD (Xbox, PlayStation and the like: the best way to try it)
+
+Once: press Tab on the keyboard for the settings, open Controller, and set Fly With to "A gamepad". Tab shuts it.
+
+  Right bumper       throttle on, forward; again: off
+  Left bumper        throttle on, backward; again: off
+  Triggers           more throttle
+  Right stick        up and down: tilt the nose (pull back: nose up); left and right: turn
+  Left stick         left and right: roll; up and down: grow and shrink
+  A                  pick what's in the middle of the view: you're scaled to fly into it; again: let go
+  B                  circle what you picked, on and off
+  Menu / Start       the settings
+  View / Back        the next map
+
+
+FLYING WITH A RADIO (RadioMaster and the like, by USB)
+
+It flies the drone from the start. The settings (Tab), under Controller, show which channel does what, each with an
+Assign button, and the Flight Mode: the maps start in 3D (Hard), so set the one you're used to.
+
+
+WITH THE KEYBOARD AND MOUSE ALONE
+
+A free camera, not a drone: W A S D to move, E up and Q down. Esc lets the mouse turn the view, Esc again gives the
+mouse back. The nearer the surface you are, the slower and finer you move.
+
+
+ANY TIME
+
+  Tab                the settings (the Maps tab has the maps; Quit is at the top)
+  N                  the next map
+  F1                 the engine's numbers at the top left, on and off
+  Sound              it's all off at first: in the settings, the Sound tab has the wind, and a sound for the drone
+
+
+WHAT WE'D LIKE TO KNOW
+
+  - Your graphics card, processor and screen's resolution.
+  - The frame rate at the bottom right, flying slowly and diving fast, on each map.
+  - Anything that flickers, jumps, goes missing, stops for a moment or crashes, and what you were doing.
+  - What confused you.
+
+If it crashed or stuttered, these help a lot. Zip and send the folders "logs" and "flights" found in:
+  Windows: %APPDATA%\Godot\app_userdata\Eternal Tide Drone Sim   (paste that into the File Explorer's address bar)
+  Mac:     ~/Library/Application Support/Godot/app_userdata/Eternal Tide Drone Sim   (in the Finder: Go, Go to Folder)
+  Linux:   ~/.local/share/godot/app_userdata/Eternal Tide Drone Sim
+They hold the game's messages, your graphics card's and controller's names, and your last flights. Nothing is sent by
+itself.
+
+The game's own license is in LICENSE.txt, and those of what it's made with, Godot Engine first, in THIRD_PARTY.txt.
