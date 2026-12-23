@@ -1,20 +1,34 @@
 //! A tile's content decoded (the add-on's tiles3d.decode_content()): a binary glTF (glb, or 3D Tiles 1.0's b3dm around
-//! one) as its center (ECEF, float64 meters) and, per part (a glTF primitive), its vertices in float32 meters from
-//! the center, texture coordinates, triangles and texture's pixels with their smaller copies (mipmaps), ready for a
-//! host's GPU. Made on the loader's threads.
+//! one) as its center (on the host's Globe, float64 meters) and, per part (a glTF primitive), its vertices in float32
+//! meters from the center, texture coordinates, triangles and texture's pixels, with their smaller copies (mipmaps) if
+//! the host takes them, ready for its GPU. Made on the loader's threads.
 //!
 //! Google's tiles (seen 2026-12): one mesh of one primitive, POSITION float32 and TEXCOORD_0 float32, indices uint8
 //! or uint16, a 256 x 256 baseline JPEG, KHR_materials_unlit, the node's matrix the y-up turn and the tile's ECEF
-//! place, asset.copyright the data's providers. Draco-compressed primitives (KHR_draco_mesh_compression) aren't read:
-//! Google serves its tiles decoded.
+//! place, asset.copyright the data's providers. Draco-compressed primitives (KHR_draco_mesh_compression) and textures
+//! that aren't JPEGs aren't read: Google serves neither, and another tileset's say so (Trouble::Format).
 
-use crate::geo::{IDENTITY, M4, V3, length, matrix_from_columns, multiply, sub, transform_point};
+use crate::geo::{Globe, IDENTITY, M4, V3, length, matrix_from_columns, multiply, sub, transform_point};
 use serde_json::Value;
 
 /// glTF is y-up, 3D Tiles z-up: a glTF's (x, y, z) is the tile's (x, -z, y) (3D Tiles' "glTF transforms")
 const Y_UP: M4 = [[1.0, 0.0, 0.0, 0.0], [0.0, 0.0, -1.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 0.0, 1.0]];
 
-/// A texture: RGBA8, rows top down, its width and height, then each smaller copy after it (halved down to 1 x 1)
+/// How a host takes its tiles: the Earth they're put on, and whether their textures come with their smaller copies
+#[derive(Debug, Clone, Copy)]
+pub struct Form {
+    pub globe: Globe,
+    pub mipmaps: bool,
+}
+
+impl Default for Form {
+    fn default() -> Self {
+        Form { globe: Globe::Ellipsoid, mipmaps: true }
+    }
+}
+
+/// A texture: RGBA8, rows top down, its width and height, then each smaller copy after it, if made (halved down to
+/// 1 x 1)
 #[derive(Debug, Clone)]
 pub struct Pixels {
     pub width: u32,
@@ -49,6 +63,21 @@ impl Content {
                     + p.pixels.as_ref().map_or(0, |x| x.rgba.len())
             })
             .sum()
+    }
+}
+
+/// Why a tile's content can't be decoded
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Trouble {
+    /// It's cut short, or not what it says
+    Broken(String),
+    /// It's whole, in a format that isn't read (which), as its whole tileset probably is: asking again won't help
+    Format(String),
+}
+
+impl<T: Into<String>> From<T> for Trouble {
+    fn from(message: T) -> Self {
+        Trouble::Broken(message.into())
     }
 }
 
@@ -247,6 +276,16 @@ fn mesh_instances(gltf: &Value) -> Vec<(M4, &Value)> {
     out
 }
 
+/// The format of an image that isn't read, by its first bytes
+fn unread_image(data: &[u8]) -> Option<&'static str> {
+    match data {
+        [0x89, b'P', b'N', b'G', ..] => Some("PNG photos"),
+        [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P', ..] => Some("WebP photos"),
+        [0xAB, b'K', b'T', b'X', ..] => Some("KTX2 photos"),
+        _ => None,
+    }
+}
+
 /// A primitive's base color texture: (its image's bytes, its texture coordinate set, KHR_texture_transform)
 fn base_color_image<'a>(
     gltf: &'a Value,
@@ -256,7 +295,12 @@ fn base_color_image<'a>(
     let material = gltf.pointer(&format!("/materials/{}", uint(primitive, "material")?))?;
     let info = material.pointer("/pbrMetallicRoughness/baseColorTexture")?;
     let texture = gltf.pointer(&format!("/textures/{}", uint(info, "index")?))?;
-    let image = gltf.pointer(&format!("/images/{}", uint(texture, "source")?))?;
+    // (an extension's image, WebP or KTX2, isn't read, but decode_content() says so)
+    let source = uint(texture, "source").or_else(|| {
+        let mut extensions = texture.get("extensions")?.as_object()?.values();
+        extensions.find_map(|e| uint(e, "source"))
+    });
+    let image = gltf.pointer(&format!("/images/{}", source?))?;
     let view = gltf.pointer(&format!("/bufferViews/{}", uint(image, "bufferView")?))?;
     let start = uint(view, "byteOffset").unwrap_or(0);
     let data = binary.get(start..start.checked_add(uint(view, "byteLength")?)?)?;
@@ -286,19 +330,14 @@ fn with_mipmaps(mut rgba: Vec<u8>, width: u32, height: u32) -> Vec<u8> {
     rgba
 }
 
-/// A JPEG's pixels (RGBA8, rows top down) with their smaller copies
-pub fn decode_image(data: &[u8]) -> Result<Pixels, String> {
-    let Pixels { width, height, rgba } = decode_jpeg(data)?;
-    Ok(Pixels { width, height, rgba: with_mipmaps(rgba, width, height) })
-}
-
-/// A JPEG's pixels alone (RGBA8, rows top down): a sphere map's planet's tiles (the Godot host's planet.rs), which are
-/// drawn without smaller copies, the level of a tile pyramid being picked per pixel instead
+/// A JPEG's pixels alone (RGBA8, rows top down): a tile's texture, and a tile of a sphere map's planet (the Godot host's
+/// planet.rs)
 pub fn decode_jpeg(data: &[u8]) -> Result<Pixels, String> {
+    use zune_jpeg::zune_core::bytestream::ZCursor;
     use zune_jpeg::zune_core::colorspace::ColorSpace;
     use zune_jpeg::zune_core::options::DecoderOptions;
     let options = DecoderOptions::default().jpeg_set_out_colorspace(ColorSpace::RGBA);
-    let mut decoder = zune_jpeg::JpegDecoder::new_with_options(data, options);
+    let mut decoder = zune_jpeg::JpegDecoder::new_with_options(ZCursor::new(data), options);
     let rgba = decoder.decode().map_err(|e| format!("a tile's texture: {e}"))?;
     let info = decoder.info().ok_or("a tile's texture without a size")?;
     let (width, height) = (info.width as u32, info.height as u32);
@@ -309,7 +348,7 @@ pub fn decode_jpeg(data: &[u8]) -> Result<Pixels, String> {
 }
 
 /// A tile's glTF (glb or b3dm) as Content; transform: its node's in the tileset, if it has one
-pub fn decode_content(data: &[u8], transform: Option<&M4>) -> Result<Content, String> {
+pub fn decode_content(data: &[u8], transform: Option<&M4>, form: Form) -> Result<Content, Trouble> {
     let (gltf, binary, rtc) = read_glb(data)?;
     let mut outer = transform.copied().unwrap_or(IDENTITY);
     if let Some(rtc) = rtc {
@@ -321,7 +360,7 @@ pub fn decode_content(data: &[u8], transform: Option<&M4>) -> Result<Content, St
     }
     let outer = multiply(&outer, &Y_UP);
     let copyright = gltf.pointer("/asset/copyright").and_then(|c| c.as_str()).unwrap_or("").to_string();
-    // Each piece: its points (ECEF), texture coordinates, triangles and image
+    // Each piece: its points (on the globe), texture coordinates, triangles and image
     let mut pieces: Vec<(Vec<V3>, Vec<[f32; 2]>, Vec<[u32; 3]>, Option<&[u8]>)> = Vec::new();
     for (matrix, mesh) in mesh_instances(&gltf) {
         let m = multiply(&outer, &matrix);
@@ -331,15 +370,18 @@ pub fn decode_content(data: &[u8], transform: Option<&M4>) -> Result<Content, St
                 continue;
             }
             if primitive.pointer("/extensions/KHR_draco_mesh_compression").is_some() {
-                return Err("a Draco-compressed tile (not read)".into());
+                return Err(Trouble::Format("Draco-compressed shapes".into()));
             }
             let image = base_color_image(&gltf, binary, primitive);
+            if let Some(format) = image.and_then(|i| unread_image(i.0)) {
+                return Err(Trouble::Format(format.into()));
+            }
             let (values, width) = accessor(&gltf, binary, position as usize)?;
             if width != 3 {
                 return Err("positions that aren't three numbers each".into());
             }
             let points: Vec<V3> =
-                values.as_chunks::<3>().0.iter().map(|p| transform_point(&m, [p[0], p[1], p[2]])).collect();
+                values.as_chunks::<3>().0.iter().map(|p| form.globe.place(transform_point(&m, *p))).collect();
             let uv_name = format!("/attributes/TEXCOORD_{}", image.map_or(0, |i| i.1));
             let mut uv: Vec<[f32; 2]> = match primitive.pointer(&uv_name).and_then(|u| u.as_u64()) {
                 Some(index) => {
@@ -397,7 +439,10 @@ pub fn decode_content(data: &[u8], transform: Option<&M4>) -> Result<Content, St
             .iter()
             .map(|p| [(p[0] - center[0]) as f32, (p[1] - center[1]) as f32, (p[2] - center[2]) as f32])
             .collect();
-        let pixels = image.map(decode_image).transpose()?;
+        let mut pixels = image.map(decode_jpeg).transpose()?;
+        if let Some(p) = pixels.as_mut().filter(|_| form.mipmaps) {
+            p.rgba = with_mipmaps(std::mem::take(&mut p.rgba), p.width, p.height);
+        }
         parts.push(Part { positions, uv, triangles, pixels });
     }
     Ok(Content { center, radius, parts, copyright })
@@ -446,7 +491,12 @@ pub fn encode_glb(center: V3, points: &[V3], triangles: &[[u32; 3]], copyright: 
         "scene": 0,
         "scenes": [{"nodes": [0]}],
     });
-    let mut json = serde_json::to_vec(&gltf).unwrap_or_default();
+    glb(&gltf, &binary)
+}
+
+/// A glTF's JSON and buffer as one binary glTF
+fn glb(gltf: &Value, binary: &[u8]) -> Vec<u8> {
+    let mut json = serde_json::to_vec(gltf).unwrap_or_default();
     while !json.len().is_multiple_of(4) {
         json.push(b' ');
     }
@@ -459,7 +509,7 @@ pub fn encode_glb(center: V3, points: &[V3], triangles: &[[u32; 3]], copyright: 
     out.extend_from_slice(&json);
     out.extend_from_slice(&(binary.len() as u32).to_le_bytes());
     out.extend_from_slice(&0x004E4942u32.to_le_bytes());
-    out.extend_from_slice(&binary);
+    out.extend_from_slice(binary);
     out
 }
 
@@ -467,11 +517,26 @@ pub fn encode_glb(center: V3, points: &[V3], triangles: &[[u32; 3]], copyright: 
 mod tests {
     use super::*;
 
+    /// A JPEG whose color changes by its right edge, its chroma at half size, decoded as libjpeg does (Blender's
+    /// images, and the add-on's Earth before this crate): till 22 December 2026 every such texture's last column but
+    /// one had wrong colors (zune-jpeg 0.4's)
+    #[test]
+    fn colors_at_the_edge() {
+        let p = decode_jpeg(include_bytes!("../tests/chroma.jpg")).unwrap();
+        assert_eq!((p.width, p.height), (16, 16));
+        let wanted: [[u8; 3]; 6] =
+            [[23, 60, 192], [57, 60, 157], [132, 65, 96], [179, 60, 56], [201, 46, 42], [217, 44, 38]];
+        for (got, wanted) in p.rgba.as_chunks::<4>().0[5 * 16 + 10..6 * 16].iter().zip(wanted) {
+            assert!((0..3).all(|k| got[k].abs_diff(wanted[k]) <= 2), "{got:?} where libjpeg has {wanted:?}");
+        }
+    }
+
     #[test]
     fn glb_round_trip() {
         let center = [4.0e6, 3.0e6, 4.0e6];
         let points = [[4.0e6, 3.0e6, 4.0e6 + 10.0], [4.0e6 + 100.0, 3.0e6, 4.0e6], [4.0e6, 3.0e6 + 50.0, 4.0e6 - 10.0]];
-        let content = decode_content(&encode_glb(center, &points, &[[0, 1, 2]], "Test; Someone"), None).unwrap();
+        let content =
+            decode_content(&encode_glb(center, &points, &[[0, 1, 2]], "Test; Someone"), None, Form::default()).unwrap();
         assert_eq!(content.copyright, "Test; Someone");
         assert_eq!(content.parts.len(), 1);
         let part = &content.parts[0];
@@ -482,6 +547,34 @@ mod tests {
             }
         }
         assert!(part.pixels.is_none());
+    }
+
+    /// A tile in a format that isn't read says which, its image an extension's or its own
+    #[test]
+    fn unread_formats() {
+        let tile = |extensions: Value, texture: Value, image: &[u8]| {
+            let gltf = serde_json::json!({
+                "asset": {"version": "2.0"},
+                "accessors": [{"componentType": 5126, "count": 3, "type": "VEC3"}],
+                "bufferViews": [{"buffer": 0, "byteLength": image.len()}],
+                "images": [{"bufferView": 0}],
+                "textures": [texture],
+                "materials": [{"pbrMetallicRoughness": {"baseColorTexture": {"index": 0}}}],
+                "meshes": [{"primitives": [{"attributes": {"POSITION": 0}, "material": 0, "extensions": extensions}]}],
+            });
+            decode_content(&glb(&gltf, image), None, Form::default()).map(|_| ())
+        };
+        let (none, plain) = (serde_json::json!({}), serde_json::json!({"source": 0}));
+        let of = |what: &str| Err(Trouble::Format(what.into()));
+        let draco = serde_json::json!({"KHR_draco_mesh_compression": {"bufferView": 0}});
+        assert_eq!(tile(draco, plain.clone(), b""), of("Draco-compressed shapes"));
+        assert_eq!(tile(none.clone(), plain.clone(), b"\x89PNG\r\n\x1a\n"), of("PNG photos"));
+        let webp = serde_json::json!({"extensions": {"EXT_texture_webp": {"source": 0}}});
+        assert_eq!(tile(none.clone(), webp, b"RIFF\0\0\0\0WEBPVP8 "), of("WebP photos"));
+        let ktx = serde_json::json!({"extensions": {"KHR_texture_basisu": {"source": 0}}});
+        assert_eq!(tile(none.clone(), ktx, b"\xabKTX 20\xbb\r\n\x1a\n"), of("KTX2 photos"));
+        // (a JPEG cut short is a broken tile, not a format)
+        assert!(matches!(tile(none, plain, b"\xff\xd8\xff"), Err(Trouble::Broken(_))));
     }
 
     #[test]
