@@ -1016,15 +1016,17 @@ Left:
   before and 0.00 after (3 dives each; under `--build-slow=4`, 4.0 and 4.5 s before, 0.8 and 0.8 after), the
   Penrose monkey 1.8 and 0.1, the knot 1.0 and 0.0; the Darb torus's frames and the Penrose plane 0.0 to 0.1
   either way, the smooth Darb torus's slow dive 0.00 either way; the process's memory the same (within 40 MB of 1
-  GB, run to run). Not yet flown on the Mac or in the headset. Left: the start, tried two ways there. The levels
+  GB, run to run). On the Mac (22 December, merged with the reach's small steps): the smooth Darb torus 0.5 to 0.6 s
+  behind after the first 4 s against 0.9 to 1.8, the longest frame after them 17 to 18 ms against 13 to 16, the
+  frame rate the same. Not yet flown in the headset. Left: the start, tried two ways there. The levels
   with nothing built before any built again (the second level was built again, 0.32 s, before the third and fourth
   were built at all): no gain, 1.1 s behind in a 6 s dive either way (7 dives each), not in. A second frames
   builder (`--builders=2`): the smooth Darb torus's 6 s dive 0.6 to 1.2 s behind, 1.0 on average, against 0.9 to
   2.0 and 1.5 (10 dives each), the Penrose monkey 0.2 to 0.3 against 0.2 to 0.4, the knot, the Darb torus's frames
   and the Penrose plane the same, the 30 s dives as deep and nothing behind after the start either way; but the
   smooth Darb torus's longest frame after the first 4 s was 30 to 50 ms (3 dives) against 22 to 37 (6; three cores,
-  nothing drawn), one second of 78 at 64 frames: the headset's frame times to say, by the switch, before `BUILDERS`
-  is 2.
+  nothing drawn), one second of 78 at 64 frames; and on the Mac the first 4 s were worse with it, 1.7 s behind
+  against 1.3: `BUILDERS` stays 1.
   Also left: the plain surface's builds at depth, which pace the dive; a frames build places 22 corners for each
   it keeps (6,000 for 265); and the count itself, which takes a level built anywhere as standing (the finest built
   but out of the drone's reach 11.7 to 12.8 s of 26.4 in that dive, by a first measure checked once).
@@ -1034,6 +1036,69 @@ Origin: found by the headset's fast dives, 10 December.
 Last checked: 2026-12-21, 383010a: the headset battery's fast dives at 16 and 32 heights a second: the smooth Darb
 torus 2.1 and 2.5 s behind (1.8 and 1.8 in the rerun at 383010a), the Penrose monkey 1.5 and 2.3 (the same then), the
 smooth monkey 0.9 and 1.2, the knot 0.9 and 1.1: present, as 20 December's.
+
+### [~] A fast dive held at the last surface build, deep down
+
+A step of flight stops short of the map's own surface as it's drawn, by `SURFACE_OFF` (0.5%) of its distance from
+where that surface was built (`crossing()`), so one build lets the drone down 200 times at most: at 16 heights a
+second a build has to land every 0.33 s, at 32 every 0.17. A build walked each face from its top down to the drone
+(`World::face_about()`: 95 cells looked at for every loop of depth, each corner an exact point of as many digits;
+on the smooth Darb torus 400 loops down 38,000 cells and 0.7 to 0.9 s for some 500 polygons), so from about 200
+loops down the dive came in steps, the drone held between two builds (14 to 19 of every 19 steps of flight stopped
+by the drawn surface), and a 30 s dive at 32 heights a second went no deeper than one at 16. The flat maps' too,
+further down (the Penrose plane 1,400 loops down: 15 to 20 loops a second of the 66 asked for).
+- 22 December: a build starts from the cells the builder's last build reached (`World::face_about_from()`,
+  `plain.rs`'s `Reached`), when that build's cube holds its own (a dive; a climb, a glide or a jump walks from the
+  top as before, and so do a smooth chart's first 50 loops, in its float points). The same polygons in the same
+  order (the engine's tests: a flat chart 36 levels down, the smooth Darb torus at 15 depths). The game flown
+  without a screen on a Linux machine held to three cores, at the headset's ceilings, by turns with the build
+  before, 30 s dives at 32 and at 16 heights a second:
+  - The smooth Darb torus's builds: every one past the first 50 loops from the last one's cells, 41 to 63 ms at 300
+    to 500 loops (the median; at most 150) and 122 to 152 at 900 to 1,050 (at most 300).
+  - Loops down: the smooth Darb torus 1,022 to 1,048 (3 dives) and 913 to 917 against 417 to 420 and 428 to 437,
+    the knot 1,093 and 902 against 374 and 373, the Penrose monkey 948 and 903 against 381 and 381, the Darb
+    torus's frames 2,035 against 1,299 (at 32), the Penrose plane 2,327 and 1,802 against 1,405 and 1,354.
+  - Frames behind after the first 4 s: 0.0 to 0.2 s either way, but for the 32 heights a second dives of the
+    Penrose monkey, 1.3 s (0.1 before), and the Penrose plane, 0.8 (0.0); under `--build-slow=4` the smooth Darb
+    torus 2.1 s, 563 loops down, against 1.9, 264 down.
+  - Frames a second (nothing is drawn there: the frame's thread and the builders only). Down to the depth the
+    build before reached: at 16 the same on every map (71.1 to 72.0 against 70.8 to 72.0), at 32 too (70.4 to
+    72.0) but for the Penrose monkey, 64.3 through its 4 s there against 71.1. Deeper: the knot 71.7 and 71.8, the
+    Darb torus's frames 72.0, the smooth Darb torus 70.0 to 71.0 at 16 and 68.8 to 69.5 at 32 (1 or 2 seconds of 19
+    under 65, the longest frames 55 to 65 ms against 22 to 44), the Penrose plane 69.9 at 16 and 61.4 at 32 (12
+    seconds of 19 under 65), the Penrose monkey 63.9 and 60.2 (7 of 19 and 17 of 21).
+  - The process's memory at equal depth: the same (84 MB under to 42 over); at the dive's end 0.6 to 1.7 GB against
+    0.5 to 1.0, by the depth.
+  - Dives and climbs back (`xr_yoyo`, 300 loops down at 0.2 of the height a frame, 3 rounds, 4 runs each): the Darb
+    torus's frames no frame over 26 ms either way (1 run each); the smooth Darb torus's frames over 60 ms after
+    the first round 4, 0, 1 and 1 (the longest 137 ms) against 0, 0, 1 and 1 (81): not told apart there.
+  - With the frame's turn at the supplier's lock as well (two commits not in main yet): the same. The smooth Darb
+    torus 1,053 and 1,056 loops down at 32, 68.9 and 69.1 frames a second below today's depth, and 970 at 16,
+    71.5; the Penrose monkey at 16, 65.4 below it; the dives and climbs 0, 1, 1 and 0 frames over 60 ms (74).
+  Not yet flown on the Mac.
+- Left, and to be measured there first: a dive this fast asks more of the frame's thread, whose work for each loop
+  grows with depth (11 to 13 ms of it a loop 200 to 350 loops down the Penrose monkey, 22 to 26 at 500 to 900: "The
+  headset's main thread in fast dives"; the tick's time over the loops a second), and the process's memory grows with
+  depth as it did (0.5 to 1.2 MB a loop), a dive now reaching in 30 s what took minutes. A walk from the top some
+  1,050 loops down a smooth map (a jump there, a climb's first build) would pass `CELLS_MOST` by the count above and
+  stop splitting, as before: not flown.
+- 22 December: held no more, a full dive goes two to three times as fast as main's, and in the headset the two Penrose
+  maps draw it at 38 to 53 frames a second (54 to 65 on main, whose dive stands still 44 to 66% of the time on the
+  curved maps). At one pace the frames are as many as main's: the tick costs by the levels passed. So the dive eases
+  off (`pace.rs`, the panel's Ease Fast Dives, on in the headset, off on the screen; `--pace=<ms>` for a test): the
+  levels passed a second follow the tick's time, averaged, held to 5 ms. In the cloud with frames made as long as the
+  headset's: 57 frames a second on both for 45 and 49, 27 levels a second for 36 on the Penrose monkey and 26 for 47
+  on the flat map, no stand; the triangles monkey, the knot and the smooth Darb torus as fast as without; a dive at 8
+  heights a second untouched.
+- 23 December, the easing in the headset (32 heights a second, 30 s, two rounds by turns; a test's app that also held
+  the floor's cut-ahead thread and the kept draw orders, 448b135): flat Penrose 59.5 and 58.5 frames a second, its
+  least second 53, for 52.7 and 52.0 with the thread and no easing; the Penrose monkey 67.9 and 67.7, least 63, for
+  61.0 and 61.2. No stand of a quarter second on any side. Left: the easing without that thread in the headset (the
+  pace follows the tick, so it should go slower at about the same frames), and the Mac.
+Origin: found by the timed dives on a Linux machine, 22 December (as old as the surface's cells; the headset's 16
+and 32 heights a second dives both ended 401 to 406 loops down).
+Last checked: 2026-12-23, 448b135 in the headset: the easing as above; 22 December, c8fc8fa with this change: the
+dives above: present without it, gone with it down to some 1,000 loops (the smooth maps) there; not flown on the Mac.
 
 ### [~] A fast drone no longer flying through auto scale's target
 

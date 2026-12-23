@@ -309,8 +309,12 @@ impl ErSurfaceMap {
                 format!("{d}'s paint {paint}")
             })
         );
+        let paced = self
+            .pace
+            .budget
+            .map_or(String::new(), |ms| format!(", paced to {:.1} levels a second (budget {ms} ms)", self.pace.most));
         GString::from(format!(
-            "n {} ({} loops, {} recenters), height {:.3e}, {selection}, levels {} (finest {:?}, placed {}{faint}, {wanted_note}), to write {}, builds waiting {} under way {} uploading {} ({} corners), tick {:.2} ms (below {:.2}, decide {:.2}, finish {:.2}, surface {:.2}, world {:.2}, writes {:.2}, ground {:.2}){frames}{hidden}",
+            "n {} ({} loops, {} recenters), height {:.3e}, {selection}, levels {} (finest {:?}, placed {}{faint}, {wanted_note}), to write {}, builds waiting {} under way {} uploading {} ({} corners), tick {:.2} ms (below {:.2}, decide {:.2}, finish {:.2}, surface {:.2}, world {:.2}, writes {:.2}, ground {:.2}){frames}{hidden}{paced}",
             self.levels,
             self.loops,
             self.recenters,
