@@ -15,7 +15,7 @@ use std::collections::BinaryHeap;
 const SMALL: f64 = 0.005;
 /// The most pieces a search looks at: past it, it answers what's surely clear
 const MOST: usize = 100_000;
-/// The most steps in finding where a line meets one solid, each some ten digits' nearer but beside a graze
+/// The most steps in finding where a line meets one solid: a handful, but where it all but grazes it
 const MEETING: usize = 60;
 
 /// Something to look at next, by how near it can be at the least
