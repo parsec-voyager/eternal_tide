@@ -442,3 +442,6 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   follower's.
 - 12-24 nothing answered the headset's first question as its page says to (a trigger, a stick), only by A ->
   `xr_first_start.gd`.
+- 12-24 a dive told by its height alone: `frames_view.gd --flight` said the drone didn't dive after 560 levels of flat
+  Penrose at 20 frames a second (a level's jump there, 1.6 times, less a slow frame's way down, taken for a climb) -> it
+  counts the levels of the world passed.
