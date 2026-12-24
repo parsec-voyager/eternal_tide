@@ -86,7 +86,8 @@ fn seen(viewport: &Gd<Viewport>, about: Vector3) -> Option<Seen> {
     let camera = viewport.get_camera_3d()?;
     let Some(xr) = headset() else {
         let only = Eye::new(camera.get_camera_transform(), &camera.get_camera_projection(), about)?;
-        return Some(Seen { eyes: vec![only], pixels: viewport.get_visible_rect().size, part: [1.0; 2], bend: 0.0 });
+        let pixels = viewport.get_visible_rect().size * viewport.get_scaling_3d_scale();
+        return Some(Seen { eyes: vec![only], pixels, part: [1.0; 2], bend: 0.0 });
     };
     let (pixels, count) = (xr.get_render_target_size(), xr.get_view_count());
     if count == 0 || count as usize > MOST_EYES || !(pixels.x >= 1.0 && pixels.y >= 1.0) {
@@ -155,6 +156,12 @@ impl Low {
         viewport.add_child(&cover);
         let held = crate::user_args().iter().find_map(|x| x.strip_prefix("--bend=")?.parse::<f64>().ok());
         Low { viewport, material, drawn: None, eyes: Vec::new(), bend: 0.0, each: Vector2i::ZERO, held }
+    }
+
+    /// Whether the picture's fourth number is kept as the shader wrote it (Godot reads a picture's that isn't see-through
+    /// as 1)
+    pub(crate) fn hold_alpha(&mut self, on: bool) {
+        self.viewport.set_transparent_background(on);
     }
 
     pub(crate) fn viewport(&self) -> &Gd<SubViewport> {

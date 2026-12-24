@@ -24,11 +24,11 @@ cp target/release/libeternal_return_godot.dylib godot/bin/
 The first build takes about 5 minutes. The file to copy ends in `.so` on Linux, and on Windows it's
 `eternal_return_godot.dll`.
 
-The big maps aren't in the repo, but five small ones are, among the tests' files. Copy them in, let Godot read the
+The big maps aren't in the repo, but six small ones are, among the tests' files. Copy them in, let Godot read the
 project once, and fly:
 
 ```
-cp vectors/maps/{plane,sphere,sierpinski,mandelbrot}*.json godot/maps/
+cp vectors/maps/{plane,sphere,sierpinski,mandelbrot,forest}*.json godot/maps/
 godot --headless --path godot --import
 godot --path godot -- --map=res://maps/plane_penrose_frames.json
 ```

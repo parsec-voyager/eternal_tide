@@ -23,6 +23,34 @@ Google's Photorealistic 3D Tiles, flown on the Mac, in the Quest 3 and in Blende
 From the add-on's repo: `Blender -b ~/blender_tests/sphere/earth/google_earth.blend --python tools/export_earth.py --
 <this repo>/godot/maps google_earth`. `godot/maps` is git-ignored: maps are exported locally and go into the next APK.
 
+## On other shapes
+
+A map with a `"shape"` has the Earth wrapped onto it instead of its globe, keeping angles: bent and stretched from far
+away, ordinary ground close in. The user's Google map has none and is drawn as ever.
+
+- `tools/wrap_shape.py` works the wrap out once, from any closed mesh without handles, into a file:
+  a fine mesh whose every point knows where on the Earth it is, the way up and how many times its size the ground is
+  (0.5 to 24 times on the smooth monkey, 0.45 to 32 on the one with flat faces, half of either within 0.97), and a
+  field of distances for the air. `crates/earth/src/shape.rs` reads it and answers both ways: a place on the Earth to
+  its point on the shape (`at()`), a point in space to the ground nearest it (`near()`).
+- `geo::Globe::Shape` puts the tiles on it as they load, each vertex by its latitude, longitude and height. Heights,
+  the tiles' errors and the valley level are times the ground's scale there, so a hill keeps its look and the detail is
+  chosen as on the ground's own size. A big tile's triangles are cut to follow the shape's bends (`content.rs`), at a
+  sharp edge along it.
+- The air follows the ground (`air_shape.gdshaderinc` on the tiles, `shape_sky.gdshader` round the outline, by steps
+  through the field): thicker where the ground is stretched, the user's choice (23 December), or the same all over
+  with the map's `air.even`.
+- `tools/shape_map.py` writes the map. The clip's end must reach the whole shape, and at most a million times its
+  start (Godot's culling fails past that).
+- A made-up planet to fly with no network and no Google: tiles `"made-up:<folder>"`, the folder made by
+  `tools/made_up_planet.py`. Real coasts, colors and mountains from space (public domain), the rest noise made as it's
+  asked for (`made_up.rs`), down to towns with streets and buildings. It works on the plain globe too (`shape_map.py`'s
+  shape `none`).
+- `tests/shape_views.gd` takes pictures from given places, `tests/shape_dive.gd` a dive's, each waiting for its
+  tiles.
+- Google's tiles haven't been tried on a shape. Their terms (read 23 December 2026) say nothing of bending them: ask
+  Google before a store version has it, and never save bent tiles to a file.
+
 ## The API key
 
 Never in the repo. The game reads the environment's `GOOGLE_MAPS_API_KEY`, else

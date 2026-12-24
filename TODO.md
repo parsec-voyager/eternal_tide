@@ -1477,6 +1477,47 @@ Added with the user's go, 21 December, now that Claude Code and Codex both work 
 
 ## 5. New combinations and engines
 
+### [~] The Earth wrapped onto other shapes
+
+The user, 23 December: "im interested in applying earth tiles to non sphere shapes", conformally, "that way things can
+look distorted from high up, but flatten out and look normal when you dive in", with the monkey as the test, "both smooth
+and mesh"; the fog should "match the shape of the object recieving the earth tiles" (they picked it thicker where the
+ground is stretched). It takes the place of Google's tiles on a sphere map (dropped the same day), and their own Google
+map stays as it is. How it works and how a map is made: docs/earth.md, "On other shapes".
+
+Origin: a new map, no bug.
+
+Done: both monkeys drawn with a made-up planet, from outside the whole shape down to a town's streets, the fog and the
+glow following the shape (pictures and a filmed dive, in the cloud). Flown there too, auto scale on: 14 dives straight
+down from 30,000 km at 20 to 1,000 newtons, 6 on the smooth monkey and 8 on the flat-faced one, all come to rest on the
+ground, 12 drone lengths off. The first ones on the flat-faced monkey didn't always: the search for the ground took down
+as toward the planet's middle (how far down to look, the tiles about the drone, the holes' footprints), so from under a
+finer tile come in over it the drone took the shape's far side for its ground. Mended, and the streaming test has a shape.
+Flown from the head over an ear's rim and on (six flights, 300 and 40 km up, the pilot's and the Easy controls): never
+under the ground. Two more slips of the shape's found and mended there and in more dives, each with a test: while a tile
+was loading, a thin part's far side was taken for the ground (over the smooth ear's tip the drone's size swung seven
+times over; now 1.18 times in a frame at most), and under a finer tile come in over it, by the tile's edge, the drone was
+moved into the ground beside it, half a second long (now lifted straight up: 4 frames under at most in 12 dives at 1,000
+newtons).
+
+Left:
+- Which way is up turns at once where the nearest ground passes from one part of the shape to another: up to 34 degrees in
+  a frame round the smooth ear, 88 where flat faces meet. The picture doesn't jump (three such places compared, on the
+  smooth monkey), and the Easy controls ease it (the view at most 2.6 degrees a frame); the HUD's horizon jumps, as on
+  any flat-faced map. How it feels is a pilot's to say.
+- A pilot's own flight, on the Mac and then worn.
+- On the Quest both monkeys are too slow: 44 to 64 fps (24 December, nothing worn), most of it the ground. More than half
+  of the tiles in view are hidden behind the body, and each of their pixels works the air out in full. The mends are the
+  next pull request.
+- The monkeys' own meshes joined into one closed surface (head and eyes) by scripts that aren't in the repo.
+- Google's tiles on a shape: not tried (a billed session, the user's to start), and their terms are silent on bending.
+  The synthetic tileset, whose tiles are made as theirs are, goes on.
+
+Last checked: 2026-12-24, this pull request: the flights above, in the cloud with software drawing; the Earth
+as it was, five views nine times over against main's (the same to the last pixel but in two runs, 1 to 3 pixels of
+230,400, why isn't known; main's own runs were all the same; made before the last two mends, which change nothing on a
+globe), `earth_synthetic` and `fast_approach` (16 dives) PASS.
+
 ### [~] A general fractal engine, copies of copies, in place of the digit fractals
 
 The user, 13 December: "i want the generality and dont want to limit myself, a forest of trees was just one
@@ -1554,10 +1595,10 @@ ahead of section 1's bugs (the user, 23 December: "yes do both").
 The first step is written (`place.rs`, `surface.rs`, `copies.rs`), tested with no picture; the second, the fork, drawn
 and flown (`ErCopies`, `.copies.json`, `tools/copies_map.py`); the third, the endless climb; the fourth, trees
 designed in Blender and exported (the add-on's `tools/copies_design.py`, `tools/export_map.py`); the fifth, the
-nine-branch tree; and the sixth, a small forest (`tools/copies_map.py`'s `forest`), the last two but for their timing in
-the headset. The user asked for all of it up to the forest straight through (23 December), knowing some may be redone.
-The seventh, the two old maps beside their old versions, is a draft (the user, 24 December: "do all 5"): which look,
-then the old code's end, are the user's to say.
+nine-branch tree; and the sixth, a small forest (`tools/copies_map.py`'s `forest`). The user asked for all of it up to
+the forest straight through (23 December), knowing some may be redone. The seventh, the two old maps, flies beside their
+old versions with the look the user picked (24 December). The old code goes once the headset's times are good and the
+user has said yes to the new maps.
 Last checked: 24 December.
 - The sponge and the bulb on the shared part flew the same as before, every frame's state alike over 24,000 frames,
   and drew the same pictures to the byte.
@@ -1578,8 +1619,7 @@ Last checked: 24 December.
   times the view is as true as a twig. The picture agrees with the engine's own rays within a pixel at the start, 603
   pieces and 243 decades down, in a mirrored copy, by a wall and from inside a branch; flown through 100 loops and
   back up by its states, every view was the one it was on the way down. A view has up to 1,750 solids and 52,000
-  triangles and takes 0.3 to 1 ms to pick on a cloud core, on a thread of its own. The Mac and the headset aren't
-  timed yet.
+  triangles and takes 0.3 to 1 ms to pick on a cloud core, on a thread of its own.
 - The climb: from beside the first branch a hundred bigger ones up (some 36 decades), round whatever's in the way, and
   home by another way, on twelve maps (the fork and one of two kinds at odd angles, six seeds each): back to within a
   billionth of the distance to the surface, the view the same to the pixel. High up the picture agrees with the
@@ -1606,13 +1646,16 @@ Last checked: 24 December.
   with a round edge; one is drawn from two pixels across, or the smallest leaves would be most of a view. By the count
   (900 places, the headset's pixels, all round the drone): 600,000 triangles in a typical view among the trees, 930,000
   in one of ten and 1.2 million at most (110,000 from outside), in 62,000 to 118,000 solids picked in 12 to 54 ms on a
-  thread of a cloud core. That may be more than the headset draws at 72 fps. With one copy fewer at each end of an oak
-  and the smallest leaves a fifth smaller it's 430,000, 660,000 and 780,000, and looks much the same.
-- The forest's look is the user's to say: the kinds, the colors, how full, how many. Blender's design has no disks yet,
-  so its ground and leaves come from the script alone.
+  thread of a cloud core. With one copy fewer at each end of an oak and the smallest leaves a fifth smaller it's
+  430,000, 660,000 and 780,000, and looks much the same: not needed so far (the next line).
+- Timed 24 December, held still, `tests/march_time.gd`: in the headset 72 fps in eight views of the nine-branch tree and
+  the forest, 7.2 to 11.7 ms of the GPU's 13.9; on the user's Mac 120 a second in six, up to 918,000 triangles. Both
+  eyes against the engine (`tests/xr_copies.gd`) are still to be run in the headset.
+- The forest is in the game's list as "The Forest" (`vectors/maps/forest.copies.json`; the user, 24 December, of its
+  film: "the forest looks good!"). Blender's design has no disks yet, so its ground and leaves come from the script alone.
 - Nothing in a tree moves or changes shape as the drone comes nearer, only new twigs come in: flown at made-up trees
   step by step, everything drawn before is still there, where it was.
-- The two old maps, Cantor Cubes and Sierpinski, are on it as a draft (`copies/cells.rs`, `copies_cells.gdshaderinc`;
+- The two old maps, Cantor Cubes and Sierpinski, are on it too (`copies/cells.rs`, `copies_cells.gdshaderinc`;
   the same map files: [docs/maps.md](docs/maps.md)), to be flown beside today's before the old code goes. They have
   no solid at any size, only finer dust, so a cube is whole while it's under 6 pixels wide, and then its gaps come in
   where they are. All cubes that small would be 3 million triangles; drawn is a piece 1/20 as big as it's far, and
@@ -1626,8 +1669,9 @@ Last checked: 24 December.
 - What they cost is the pixels' work. On the user's M1 at 2752x1676, 24 December, where today's maps take 8.3 ms a frame
   or less, the cubes took 20.7 and the Sierpinski 10.9. Brought down, the picture the same: each pixel worked out once
   (Godot's screen renderer draws all that's solid twice, its depth first; these are drawn as what may be seen through
-  is), a ray crossing the widest gap it's in in one step (10.5), the cubes' gaps looked up as the bits of one number
-  (some 8.5), and the panel's lines, which find nothing to draw there, no longer looked for. The headset isn't timed.
+  is), a ray crossing the widest gap it's in in one step (10.5 with both), the cubes' gaps looked up as the bits of one
+  number and the panel's lines, which find nothing to draw there, no longer looked for (8.6), and the fog worked out at
+  the pieces' corners (some 0.45 less in a trial of it, so just under the 8.3). The headset isn't timed.
 - Selected again when it's some nine times bigger than it's far from the nearest speck, the drone is held off that
   one by its floor and is at the next at once, its size jumping (random controls, 24 December; today's maps have no
   floor). A flight that starts ten of its sizes off doesn't come there.
@@ -1670,6 +1714,12 @@ Last checked: 22 December.
   at the light one's size, three times the pixels, till its system has shrunk it a second or two later (its log's
   `SF=0.89` with `App=291ms`, then `SF=0.50`). That's the bulb's long frame; the sponge's 101 to 116 ms look like two such
   in a row, not made sure of. At 0.5 it should be a fifth of that. Nothing done about it.
+- With the panel's Cavity or Outlines on (the screen's), the fractal is drawn into its own picture at full resolution too,
+  which keeps each pixel's normal beside its light, and that's laid over the view as a solid thing: no ray is marched
+  twice. In the cloud (23 December) that adds some 4 ms of software drawing at 640 by 360 whatever the fractal, 5% or so
+  of a near Mandelbulb's frame. The picture shakes 25 to 47% more with the lines as the view turns, still under half as
+  much as `sierpinski`'s or `torus_strapwork`'s. On the Mac still to be timed. The Mandelbox has none (the user's pick from
+  pictures): rough down to the pixel, it got grain from them.
 - The sponge and the bulb stay on their own code: as lists they look the same and go as deep, but cost about 2 to 3 times
   the frame (`march.rs`). An equation typed in could come later, on the same arithmetic (docs/research.md).
 - To do if it goes on: a first pass at a few pixels a ray, the rest starting from it; the picture's edges smoothed (each

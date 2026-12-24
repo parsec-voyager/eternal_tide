@@ -504,8 +504,8 @@ func app_changed(id: String, value: Variant) -> void:
 			show_fog()
 		"cavity", "cavity_ridge", "cavity_valley", "outlines":
 			show_lines()
-			if map != null and map.has_method("set_own_outlines"):
-				map.set_own_outlines(not lines_on("outlines"))
+			if map != null:
+				fit_lines(map)
 		"send_state", "spectator", "spectator_view", "spectator_fps", "spectator_fullscreen", "spectator_screen":
 			apply_link()
 		"wind", "wind_volume", "drone_sound", "drone_volume":
@@ -539,6 +539,16 @@ func show_lines() -> void:
 	lines.outline = outlines
 	# (as Blender's, whose lines are a point wide: two pixels on a Retina display)
 	lines.reach = maxi(1, roundi(DisplayServer.screen_get_scale(get_window().current_screen)))
+
+
+## A map's node told of the lines, where it has something of its own to do for them
+func fit_lines(node: Node3D) -> void:
+	# A scene map's own outlines (its objects' back faces drawn wider, black), which stand aside for Blender's
+	if node.has_method("set_own_outlines"):
+		node.set_own_outlines(not lines_on("outlines"))
+	# A solid fractal's pixels, which way they face and how far off they are (march_lined.gdshaderinc)
+	if node.has_method("set_lined"):
+		node.set_lined(lines_on("cavity") or lines_on("outlines"))
 
 
 ## Whether the panel's Cavity or Outlines is drawn: on the screen's renderer only (the headset's has no picture of the
@@ -639,7 +649,10 @@ func show_map(dressed := false) -> void:
 	else:
 		var material := ShaderMaterial.new()
 		# (the Earth's sky is its air's, up into space: earth_sky.gdshader, from the air's own uniforms)
-		material.shader = load("res://earth_sky.gdshader" if sky.has("earth") else "res://sky.gdshader")
+		# (and round a shape the Earth's wrapped onto, the shape's: shape_sky.gdshader)
+		material.shader = load("res://shape_sky.gdshader" if sky.has("shape") else "res://earth_sky.gdshader" if sky.has("earth") else "res://sky.gdshader")
+		if sky.has("shape"):
+			map.dress_sky(material)
 		var color: Color = sky["color"]
 		material.set_shader_parameter("fog_color", Vector3(color.r, color.g, color.b))
 		if sky.has("sun_direction"):
@@ -706,9 +719,7 @@ func show_map(dressed := false) -> void:
 
 ## Godot's own settings on a map's node, as the panel has them
 func fit_map(node: Node3D) -> void:
-	# A scene map's own outlines (its objects' back faces drawn wider, black), which stand aside for Blender's
-	if node.has_method("set_own_outlines"):
-		node.set_own_outlines(not lines_on("outlines"))
+	fit_lines(node)
 	# Godot's own clip start on every map (the panel's Clip Start, drone lengths), in place of the scene's
 	if node.has_method("set_clip_start"):
 		node.set_clip_start(float(ui.app("clip_start")))
