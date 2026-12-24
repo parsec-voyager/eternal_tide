@@ -13,6 +13,11 @@ flight settings) and flown by `ErScene` (`crates/godot/src/scene.rs`). Godot mak
 a scene map as it loads (`add_lods()`, cached): on the user's vr_drone_simple map they took the headset from 38 to 72
 fps at the start view.
 
+**r6c_looper** and **r6c_configs** are no worlds to fly: small scenes for the tests `replay_smooth_scene` and
+`follow_refused` (`r6c_configs`: three objects, each with scaling settings of its own). Since 24 December 2026 they're in `godot/tests/maps/`, with their `.glb` and `.triangles`: the start menu and the panel list all
+of `godot/maps/`, and the headset's app holds all of it. A map only tests fly goes there too (git-ignored as well: a new
+checkout needs both folders' files), asked for by its path, `--map=res://tests/maps/<map>.json`.
+
 **zoom** (the user's own `zoom.blend`): loops by 64 about Cube.051's origin, C = (-384, -192, -256). Four families
 nested on C, each repeating exactly every 64 times: `spiral` (pairs of cubes per sqrt 2 step, turning 15 degrees
 about a diagonal axis each step: 180 degrees per 64 times, a symmetry of the cube), `chain` (twisted tori), `cone`,
