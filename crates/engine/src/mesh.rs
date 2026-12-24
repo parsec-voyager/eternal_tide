@@ -97,6 +97,7 @@ pub struct Mesh {
     vertex_faces: Vec<Vec<(usize, usize)>>,
     vertex_edges: Vec<Vec<usize>>,
     vertex_power: Vec<Option<f64>>,
+    subdivided: bool,
     sigma_lo: Vec<f64>,
     sigma_hi: Vec<f64>,
     sigma_most: f64,
@@ -312,6 +313,7 @@ impl Mesh {
             vertex_faces,
             vertex_edges,
             vertex_power,
+            subdivided: false,
             sigma_lo,
             sigma_hi,
             sigma_most,
@@ -377,6 +379,34 @@ impl Mesh {
             }
         }
         if most > 1.0 { most } else { least }
+    }
+
+    /// Have the mesh's surface a subdivision's (Loop's or Catmull and Clark's): [`Mesh::pinched`] and the bars' sizes
+    /// ([`crate::cells::grown`]) go by it from here
+    pub fn subdivided(&mut self) {
+        self.subdivided = true;
+    }
+
+    pub fn is_subdivided(&self) -> bool {
+        self.subdivided
+    }
+
+    /// How long a step of face f's parameters is beside how long its sides say, at most, `out` (of a side's length)
+    /// from a point of it on the surface; `off` tells how far the point is from each of the face's corners
+    /// ([`Mesh::off_corner`]). Less than 1 by a subdivision's corners of few faces alone, toward which steps shrink
+    /// ([`Mesh::corner_power`]). (By a corner of many they grow, as slowly as the 0.26th power by one of 14: left
+    /// out, tiles there are drawn as big as their face's.)
+    pub fn pinched(&self, f: usize, out: f64, off: impl Fn(usize) -> f64) -> f64 {
+        if !self.subdivided {
+            return 1.0;
+        }
+        let by = |k: usize| {
+            let Some(power) = self.corner_power(f, k).filter(|&power| power > 1e-9) else { return 1.0 };
+            // (steps s^a long s off the corner: a way of w on the surface takes s to (s^(1 + a) + (1 + a) w)^(1 / (1 + a)))
+            let way = (off(k) / TOLD_FROM).min(1.0).powf(1.0 + power) + (1.0 + power) * out / TOLD_FROM;
+            way.clamp(1e-300, 1.0).powf(power / (1.0 + power))
+        };
+        (0..self.sides[f]).map(by).product()
     }
 
     pub fn len(&self) -> usize {
