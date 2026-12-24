@@ -1,0 +1,55 @@
+# (a trial, never merged)
+name: try
+on:
+  push:
+    branches: ["claude/project-thread-ci5v39"]
+    paths: [".github/workflows/try.yml"]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: try-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Look
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -x
+          ls /c/msys64 /c/msys64/usr/bin | grep -iE "zsh|pacman|cygpath|timeout" || true
+          which python3 python ffmpeg zsh 7z || true
+          ls /c/Windows/System32 | grep -iE "vulkan|d3d1[012]|warp|opengl" || true
+          gh run download 51627312178 -n extension-windows-x64 -D godot/bin
+          ls -la godot/bin
+          curl -sSfL --retry 3 -o godot.zip https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_win64.exe.zip
+          sha512sum godot.zip
+          mkdir -p "$RUNNER_TEMP/gd" && 7z x -bso0 -o"$RUNNER_TEMP/gd" godot.zip; ls -la "$RUNNER_TEMP/gd"
+      - name: MSYS2
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -x
+          time /c/msys64/usr/bin/pacman -Sy --noconfirm zsh
+          /c/msys64/usr/bin/pacman -Ss "mesa|vulkan" | head -80
+          curl -sSfL https://api.github.com/repos/pal1000/mesa-dist-win/releases/latest -H "Authorization: Bearer $GH_TOKEN" | grep -E '"(name|digest|browser_download_url)"'
+      - name: Start it
+        continue-on-error: true
+        shell: bash
+        timeout-minutes: 12
+        run: |
+          set -x
+          g="$RUNNER_TEMP/gd/Godot_v4.7.2-stable_win64_console.exe"
+          mv godot/bin "$RUNNER_TEMP/bin"
+          time "$g" --headless --path godot --import 2>&1 | tail -5
+          mv "$RUNNER_TEMP/bin" godot/bin
+          mkdir -p godot/maps; cp vectors/maps/plane_penrose_frames.json godot/maps/
+          for driver in "" "--rendering-driver d3d12"; do
+            time timeout 150 "$g" $driver --path godot --audio-driver Dummy --verbose -- --map=res://maps/plane_penrose_frames.json --test=res://tests/deselect_check.gd --profile=user://test_profile_a.json 2>&1 | grep -v "Loading resource" | tail -60 | cut -c1-300
+          done
