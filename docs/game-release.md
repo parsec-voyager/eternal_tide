@@ -5,7 +5,7 @@ releases beside it (tags `vX.Y.Z`, the add-on's wheels) are another matter: AGEN
 
 - **Its version** is `config/version` in `godot/project.godot`, its own and not the engine's. The menu shows it at the end
   of its list, with the commit a build was made from; so do the logs, each flight's file, the read-me and the files' names.
-- **Its tag** is `game-vX.Y.Z`. A tag that begins with `v` starts an engine release (`.github/workflows/wheels.yml`);
+- **Its tag** is `game-vX.Y.Z`. A tag that begins with `v` starts an engine release (`.github/workflows/release.yml`);
   this one starts nothing.
 - **It's a pre-release** as long as it's a test version. GitHub then keeps the engine's newest as "Latest".
 - **Its maps are the user's to pick**, each time: most aren't in git, and a release makes the ones in it public for good.
