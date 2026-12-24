@@ -459,6 +459,10 @@ func run() -> void:
 		plain_differing = 0
 		for i in range(list.size()):
 			main.map.set_floor_plain(true)
+			# (the view stood in for a frame first: main.gd says the materials' light by the camera before this test turns
+			# it, so a view's first picture is lit by the view before, and only the second by its own. On the Mac 304 of
+			# 439 views differed for that alone, 24 December 2026)
+			await look(list[i])
 			var plain := await look(list[i])
 			main.map.set_floor_plain(false)
 			var parts := await look(list[i])
