@@ -1,15 +1,15 @@
 extends Node
 ## Whether the frames look the same with the faces turned away left out (frames/inside.rs), along a flight: a replay
 ## (--spectator --no-link --replay-state=<flight> --replay-from=<s>, in a window) stopped --moments=<n> times (4), as
-## the drone goes into a piece of the frames, or after EVERY s without. At each, ahead, behind and to both sides, a
-## picture as the game draws it, one with both sides of every face, one with those turned away left out everywhere, and
-## the first again (one that differs is a moment when something still moved: not counted). FRAMES INSIDE PASS if the
-## first two differ nowhere by a patch of more than PATCH pixels (pixels along edges differ, one wide: where two faces
-## meet, or lie in one place, which is drawn goes by a rounding). Its line says at how many the third did: from inside
-## a piece, or with a post's open bottom in view. None there: another part of the flight says more. Under the surface
-## nothing is left out, and nothing compared. --out=<folder> for the pictures that differ.
+## the drone goes into a piece of the frames, or after --every=<s> (6) without. At each, ahead, behind and to both
+## sides, a picture as the game draws it, one with both sides of every face, one with those turned away left out
+## everywhere, and the first again (one that differs is a moment when something still moved: not counted). FRAMES
+## INSIDE PASS if the first two differ nowhere by a patch of more than PATCH pixels (pixels along edges differ, one
+## wide: where two faces meet, or lie in one place, which is drawn goes by a rounding). Its line says at how many the
+## third did: from inside a piece, or with a post's open bottom in view. None there: another part of the flight says
+## more. Under the surface nothing is left out, and nothing compared: no verdict from a flight all there.
+## --out=<folder> for the pictures that differ.
 
-const EVERY := 6.0
 ## Between one stop and the next at least (s of the flight)
 const APART := 1.0
 ## (more than inside.rs's HELD looks: a level is drawn from both sides for a while after an eye was in it)
@@ -20,6 +20,7 @@ const SEEN := 8
 
 var main: Node
 var moments := 4
+var every := 6.0
 var out := ""
 ## The pieces' shader without the faces turned away
 var code := ""
@@ -34,6 +35,8 @@ func _ready() -> void:
 	for argument in preload("res://args.gd").user():
 		if argument.begins_with("--moments="):
 			moments = int(argument.trim_prefix("--moments="))
+		elif argument.begins_with("--every="):
+			every = float(argument.trim_prefix("--every="))
 		elif argument.begins_with("--out="):
 			out = argument.trim_prefix("--out=")
 	run.call_deferred()
@@ -129,10 +132,12 @@ func run() -> void:
 		material.shader = Shader.new()
 	var counts := {"from inside a piece": 0, "of them wrong": 0, "from outside": 0, "wrong": 0, "moving": 0, "under the surface": 0}
 	var most := Vector2i.ZERO
-	for moment in range(moments):
+	var stops := 0
+	while stops < moments and camera.replayed < camera.replay_end():
+		stops += 1
 		var from: float = camera.replayed
 		var levels: float = main.map.frames_view_stats()[16]
-		while camera.replayed < from + EVERY and camera.replayed < camera.replay_end():
+		while camera.replayed < from + every and camera.replayed < camera.replay_end():
 			await get_tree().process_frame
 			var now: float = main.map.frames_view_stats()[16]
 			if camera.replayed > from + APART and now > levels:
@@ -177,6 +182,12 @@ func run() -> void:
 						pair[1].save_png("%s/%.2f_%s.png" % [out, camera.replayed, pair[0]])
 		forcing = false
 		camera.replay_hold = 0.0
-	var passed: bool = counts["of them wrong"] == 0 and counts["wrong"] == 0 and counts["from inside a piece"] + counts["from outside"] > 0
-	print("FRAMES INSIDE %s%s: %d moments, pictures %s; the most pixels that differ %d, the largest patch %d" % ["PASS" if passed else "FAIL", " (but never from inside a piece)" if counts["from inside a piece"] == 0 else "", moments, counts, most.x, most.y])
+	var compared: int = counts["from inside a piece"] + counts["from outside"]
+	var verdict := "PASS" if counts["of them wrong"] == 0 and counts["wrong"] == 0 else "FAIL"
+	if compared == 0:
+		# (neither: a flight with nothing to compare says nothing of the frames)
+		verdict = "compared nothing, take another part of the flight"
+	elif counts["from inside a piece"] == 0:
+		verdict += " (but never from inside a piece)"
+	print("FRAMES INSIDE %s: %d moments, pictures %s; the most pixels that differ %d, the largest patch %d" % [verdict, stops, counts, most.x, most.y])
 	get_tree().quit()

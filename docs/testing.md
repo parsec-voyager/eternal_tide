@@ -256,6 +256,7 @@ memory (`process_mb`), triangles and draw calls, and the map's stats line.
   `tests/frames_inside.gd` compares the picture with both sides drawn, at moments along a flight, those inside a beam
   first: `--window --spectator --no-link --replay-state=<flight> --replay-from=<s>` with the flight's map, over its
   surface there (it says how many of its pictures were from inside a beam; none: try another part of the flight).
+  `tools/regress.sh` flies it on the newest flight of the smooth monkey.
   `--frames-both` draws both sides always, as before 23 December 2026, for a before and after in one build.
 - A replay's own fps in the headset is lower than the pilot's: frame rates come from the pilot's log; replays are
   for behavior and for the Mac's view of the same flight.
