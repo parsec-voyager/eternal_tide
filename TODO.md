@@ -1525,17 +1525,25 @@ under the ground. Two more slips of the shape's found and mended there and in mo
 was loading, a thin part's far side was taken for the ground (over the smooth ear's tip the drone's size swung seven
 times over; now 1.18 times in a frame at most), and under a finer tile come in over it, by the tile's edge, the drone was
 moved into the ground beside it, half a second long (now lifted straight up: 4 frames under at most in 12 dives at 1,000
-newtons).
+newtons). And the boxes round a few of the big tiles (levels 3 to 6) were up to 37% too small for what's in them, so such
+a tile could go missing at the edge of the view: they hold the shape's own points now, with a test.
+And one of every Earth map's, the globe's too (found by a test that puts the drone under the made-up town again and again,
+24 December): the floor, between two walls nearer together than itself, a hair off facing each other, moved the drone to
+where their planes meet, 955 km off in one frame. A step of it is ten times what's missing at most now, with a test.
 
 Left:
 - Which way is up turns at once where the nearest ground passes from one part of the shape to another: up to 34 degrees in
-  a frame round the smooth ear, 88 where flat faces meet. The picture doesn't jump (three such places compared, on the
-  smooth monkey), and the Easy controls ease it (the view at most 2.6 degrees a frame); the HUD's horizon jumps, as on
-  any flat-faced map. How it feels is a pilot's to say.
+  a frame round the smooth ear, 94 where flat faces meet. The picture doesn't jump (three such places compared, on the
+  smooth monkey), the Easy controls ease it (the view at most 3 degrees a frame), and so does the HUD's horizon on a shape
+  (at most 2.5 a frame; on other flat-faced maps it still jumps). How it feels is a pilot's to say.
 - A pilot's own flight, on the Mac and then worn.
-- On the Quest both monkeys are too slow: 44 to 64 fps (24 December, nothing worn), most of it the ground. More than half
-  of the tiles in view are hidden behind the body, and each of their pixels works the air out in full. The mends are the
-  next pull request.
+- On the Quest both monkeys were too slow: 44 to 64 fps (24 December, `tools/quest_shape.sh`, nothing worn), the globe
+  72. The sky's whole cost was 0.3 to 1.9 ms (5 to 6 fetches of the shape's field a pixel; 15 before took up to 0.4 ms
+  more), and most of the time was the ground's, 10 to 16 ms. Since then the tiles hidden behind the body are left out (34
+  to 50% fewer in the test's four views), and the ground's air is worked out at the triangles' corners (54 instructions a
+  pixel on the headset's chip for 440, counted by its open driver's compiler in the cloud). By that some 8 to 11 ms a frame
+  where 13.9 is the most for 72 fps: an estimate, the headset hasn't drawn it yet. `tools/quest_shape.sh` times each part
+  apart. If it's still too slow: tiles that face away, or that the air all but covers, a level coarser.
 - The monkeys' own meshes joined into one closed surface (head and eyes) by scripts that aren't in the repo.
 - Google's tiles on a shape: not tried (a billed session, the user's to start), and their terms are silent on bending.
   The synthetic tileset, whose tiles are made as theirs are, goes on.
@@ -1543,7 +1551,17 @@ Left:
 Last checked: 2026-12-24, this pull request: the flights above, in the cloud with software drawing; the Earth
 as it was, five views nine times over against main's (the same to the last pixel but in two runs, 1 to 3 pixels of
 230,400, why isn't known; main's own runs were all the same; made before the last two mends, which change nothing on a
-globe), `earth_synthetic` and `fast_approach` (16 dives) PASS.
+globe), `earth_synthetic` and `fast_approach` (16 dives) PASS. The cheaper sky and the eased horizon, the same day: old and
+new pictures from six views of each monkey (the same to the eye but on the flat-faced one from 200 km up, where the far
+edge's rim is a little thicker; both ways are as near the light round the true triangles), both eyes in the stand-in headset
+(PR 25's) from three places, a giant drone's among them, and three flights over the ears' rims. The tiles left out and the
+air at the corners, the same day: 42 views from anywhere about both monkeys with the hidden tiles and without (6,226 tiles
+and 4,259), no ground missing; eight flights the same way at 15 to 2,000 km, at most 3 odd pixels in a picture; the air
+against the pixels' own, six flights of each monkey: over 8 levels of 255 apart in at most 0.05% of the pixels, all on
+outlines; both eyes in the stand-in headset; `earth_synthetic` PASS. On the Mac with all of it, the autopilot's dive onto
+each from about 22,000 km (1280x720): on the ground after 20 and 18 s, 120 frames a second on the way down, 101 to 120 and
+89 to 120 there while tiles came in, 580 and 773 MB of tiles at the end, one long frame aside from the start's and the
+pictures' (55 ms, the smooth one); `fast_approach` on both, 0 of 16 through the ground.
 
 ### [~] A general fractal engine, copies of copies, in place of the digit fractals
 
@@ -1623,7 +1641,9 @@ The first step is written (`place.rs`, `surface.rs`, `copies.rs`), tested with n
 and flown (`ErCopies`, `.copies.json`, `tools/copies_map.py`); the third, the endless climb; the fourth, trees
 designed in Blender and exported (the add-on's `tools/copies_design.py`, `tools/export_map.py`); the fifth, the
 nine-branch tree; and the sixth, a small forest (`tools/copies_map.py`'s `forest`). The user asked for all of it up to
-the forest straight through (23 December), knowing some may be redone.
+the forest straight through (23 December), knowing some may be redone. The seventh, the two old maps, flies beside their
+old versions with the look the user picked (24 December). The old code goes once the headset's times are good and the
+user has said yes to the new maps.
 Last checked: 24 December.
 - The sponge and the bulb on the shared part flew the same as before, every frame's state alike over 24,000 frames,
   and drew the same pictures to the byte.
@@ -1680,6 +1700,28 @@ Last checked: 24 December.
   film: "the forest looks good!"). Blender's design has no disks yet, so its ground and leaves come from the script alone.
 - Nothing in a tree moves or changes shape as the drone comes nearer, only new twigs come in: flown at made-up trees
   step by step, everything drawn before is still there, where it was.
+- The two old maps, Cantor Cubes and Sierpinski, are on it too (`copies/cells.rs`, `copies_cells.gdshaderinc`;
+  the same map files: [docs/maps.md](docs/maps.md)), to be flown beside today's before the old code goes. They have
+  no solid at any size, only finer dust, so a cube is whole while it's under 6 pixels wide, and then its gaps come in
+  where they are. All cubes that small would be 3 million triangles; drawn is a piece 1/20 as big as it's far, and
+  each pixel's ray goes on through the lattice inside it. All round the drone, over 1,000 places at the headset's
+  pixels: 71,000 triangles typically and 95,000 at most for the cubes (411,000 and 579,000 today), 83,000 and 106,000
+  for the Sierpinski. The picture and the engine's rays agree for 99.98% of the pixels or more, at the start, a
+  hundred pieces up and in each eye of the stand-in headset, and a view 1e65 times closer is the same however it was
+  reached. The user's pick from films, 24 December: specks of 6 pixels (blocks of 20 with today's bold cubes were the
+  other). The panel's Outlines and Cavity do nothing on them: a line is as wide as the specks, and each gap just coming
+  in was a black dot.
+- What they cost is the pixels' work. On the user's M1 at 2752x1676, 24 December, where today's maps take 8.3 ms a frame
+  or less, the cubes took 20.7 and the Sierpinski 10.9. Brought down, the picture the same: each pixel worked out once
+  (Godot's screen renderer draws all that's solid twice, its depth first; these are drawn as what may be seen through
+  is), a ray crossing the widest gap it's in in one step (10.5 with both), the cubes' gaps looked up as the bits of one
+  number and the panel's lines, which find nothing to draw there, no longer looked for (8.6), and the fog worked out at
+  the pieces' corners. With all of it the cubes take 8.33, as today's and as a view with nothing in it (what the screen
+  holds a frame at), and the Sierpinski 9.24 in a run where today's took 9.14 and nothing at all 8.90. The headset isn't
+  timed.
+- Selected again when it's some nine times bigger than it's far from the nearest speck, the drone is held off that
+  one by its floor and is at the next at once, its size jumping (random controls, 24 December; today's maps have no
+  floor). A flight that starts ten of its sizes off doesn't come there.
 - A start picked at random beside the home branch was inside another tree's branch in 1 of 20 to 1 of 75 endless trees
   tried. Its distance doesn't tell (a wall's is the same from both sides, and stop at surface then holds the drone
   in), so the engine is asked whether it's inside (`Flown::inside()`), and the map's loading warns of it.
@@ -1999,6 +2041,8 @@ The user's to say or to try (each written out in its item above):
   stale taps (the reviews' item); the Earth's sky from its start (the orb under the globe, the stars still); a smooth
   map's load, a short wait over black till it's whole (the smooth map's start item); a very first start (a new
   profile), its question answered by a trigger or a stick (`tests/xr_first_start.gd` passes in the stand-in headset).
+- By hand in the headset: its own menu opened and shut in flight, then the headset taken off and put on again (the
+  flight paused, the panel open after, a button flies on: `docs/design.md`, the settings panel).
 - A map exported again while it's flown (desktop): loaded again in place, the drone where it was (`godot/reload.gd`).
   Tests pass on the Mac, an export from Blender 5.2.2 over the map being flown too; not yet flown by hand. The longest
   frame as it loads was 58 to 114 ms there; on 24 December 30 to 41 ms by a dive, and by the sticks on the smooth Darb

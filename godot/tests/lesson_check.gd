@@ -2,10 +2,10 @@ extends Node
 ## The first lesson flown through from the menu to the worlds' page (main.gd --test=res://tests/lesson_check.gd, on any
 ## map, the smooth Darb torus among them; a test's own profile), by a made-up beginner who turns to what's marked no
 ## faster than a hand would and pushes: with the keyboard and its mouse, then a gamepad, then the Quest controllers (with
-## no headset, a stand-in for xr.gd's). Each step comes in turn, the arches stay where they are while they're flown at, each is a smaller
-## one, their words name what's flown with; what a pilot has kept for that map (no Auto Scale here, and gravity) is put
-## aside while it lasts, and only then; then it's left early by Esc. In a window: the map's picture is taken without the
-## lesson's words. "LESSON PASS", or what's NOT so and FAIL.
+## no headset, a stand-in for xr.gd's). Each step comes in turn, the arches stay where they are while they're flown at,
+## each is a smaller one, their words name what's flown with; what a pilot has kept for that map (no Auto Scale here, and
+## gravity) is put aside while it lasts, and only then; then it's chosen again over itself, and left early by Esc. In a
+## window: the map's picture is taken without the lesson's words. "LESSON PASS", or what's NOT so and FAIL.
 ## --with=<keyboard|gamepad|quest>: that one alone.
 
 const Args := preload("res://args.gd")
@@ -267,10 +267,16 @@ func run() -> void:
 		main.xr = null
 		xr.origin.queue_free()
 		xr.queue_free()
-	# Left early
+	# Chosen again from the menu over it: the old one ends for good, and the new one goes on
 	main.ui.change("app", "fly_with", "keyboard")
 	main.start_lesson()
 	await frames(3)
+	var first: Node = main.lesson
+	main.menu.open()
+	main.start_lesson()
+	await frames(5)
+	check("chosen again, there's one lesson, a new one", not is_instance_valid(first) and main.lesson != null, [is_instance_valid(first), main.lesson])
+	# Left early
 	while main.lesson != null and (main.load_hold >= 0.0 or main.lesson.step < 0):
 		await get_tree().process_frame
 	await dived()

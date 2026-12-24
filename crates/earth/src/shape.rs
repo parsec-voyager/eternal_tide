@@ -13,15 +13,28 @@
 //! The file also has the field the air's drawn from (a host's sky, [`Shape::field`]): how far a point is from the shape,
 //! and the scale of the ground nearest it.
 
-use crate::geo::{V3, across, add, cross, dot, length, sub, times, unit};
+use crate::content::BEND_SHARE;
+use crate::geo::{LOWEST, V3, across, add, cross, dot, length, sub, times, unit};
 use std::collections::HashMap;
 use std::path::Path;
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 
 /// The share of a cell beside a sharp edge over which the way up turns from one face's to the other's
 const CREASE_BAND: f64 = 0.05;
 /// A tree's leaf's triangles
 const LEAF: usize = 4;
+
+/// A part of the Earth whose furthest place is more than some 78 degrees off its middle (the cosine) has the whole shape's
+/// box: about its middle's way up there may be none
+const WIDEST: f64 = 0.2;
+/// Ways further apart than this (radians) miss what a shape does between them, and than FEW, how big the ground gets there
+const APART: f64 = 0.005;
+const FEW: f64 = 0.12;
+/// How many points of a shape have a ball inside it looked for (Shape::inner_balls()), and the smallest that's kept, meters
+const BALLS: usize = 1500;
+const SMALLEST_BALL: f64 = 2.0e4;
+/// How big a ball has to look to hide tiles (its half angle's sine)
+const LEAST_HIDER: f64 = 0.1;
 
 /// The shapes read this run, by file: a map flown again has its shape already, and a Globe that's on one can be copied
 /// about as any other
@@ -45,6 +58,8 @@ pub struct Shape {
     pub center: V3,
     pub radius: f64,
     pub field: Field,
+    /// Balls inside it (inner_balls()), once they're found
+    balls: OnceLock<Vec<(V3, f64)>>,
 }
 
 /// The air's field: sizes along x, y and z, where its first voxel is and how far apart they are (meters), and each
@@ -75,6 +90,70 @@ pub struct Near {
     pub up: V3,
     pub height: f64,
     pub scale: f64,
+}
+
+/// What balls inside a shape hide from a camera (Shape::shadows()), as the planet hides what's past the horizon. Behind
+/// one ball: within the cone round it from the camera, and past the plane its outline is in
+pub struct Shadows {
+    rows: Vec<Hiders>,
+    margin: f32,
+}
+
+/// So many balls, the numbers of each kind side by side: a processor takes several at once, and some hundred boxes are
+/// tried a selection, each with all the balls there are
+const ABREAST: usize = 32;
+
+/// The way to each one's center from the camera, how far off its outline's plane is that way, and its cone's half angle's
+/// sine and cosine (a ball that isn't there: a plane further off than anything)
+struct Hiders {
+    x: [f32; ABREAST],
+    y: [f32; ABREAST],
+    z: [f32; ABREAST],
+    from: [f32; ABREAST],
+    sin: [f32; ABREAST],
+    cos: [f32; ABREAST],
+}
+
+impl Hiders {
+    /// Which of the balls a point (from the camera) is at least so deep behind (meters, not negative)
+    fn over(&self, p: [f32; 3], least: f32) -> [bool; ABREAST] {
+        let square = p[0] * p[0] + p[1] * p[1] + p[2] * p[2];
+        let mut deep = [false; ABREAST];
+        for (i, deep) in deep.iter_mut().enumerate() {
+            // Past the plane by that much, and as far from the cone's side: along it to the ball, off that line
+            let along = p[0] * self.x[i] + p[1] * self.y[i] + p[2] * self.z[i];
+            let room = along * self.sin[i] - least;
+            let off = (square - along * along) * self.cos[i] * self.cos[i];
+            *deep = (along - self.from[i] >= least) & (room >= 0.0) & (room * room >= off);
+        }
+        deep
+    }
+}
+
+impl Shadows {
+    /// Whether a box (its center from the camera, unit axes, half lengths) is hidden, all of it behind one ball
+    pub fn hide(&self, c: V3, axes: &[V3; 3], halves: &V3) -> bool {
+        // (behind one there are no dents: a box is if its corners are, and then its center is deeper by its least half)
+        let least = halves[0].min(halves[1]).min(halves[2]) as f32 + self.margin;
+        let corners = [0, 1, 2, 3, 4, 5, 6, 7].map(|corner| {
+            let side = |a: usize| if corner >> a & 1 == 1 { halves[a] } else { -halves[a] };
+            (0..3).fold(c, |p, a| add(p, times(axes[a], side(a)))).map(|x| x as f32)
+        });
+        let c = c.map(|x| x as f32);
+        self.rows.iter().any(|row| {
+            let mut left = row.over(c, least);
+            for corner in corners {
+                if !left.contains(&true) {
+                    return false;
+                }
+                let deep = row.over(corner, self.margin);
+                for (left, deep) in left.iter_mut().zip(deep) {
+                    *left &= deep;
+                }
+            }
+            left.contains(&true)
+        })
+    }
 }
 
 impl PartialEq for Shape {
@@ -226,6 +305,8 @@ impl Shape {
         }
         let bytes = std::fs::read(Path::new(path)).map_err(|e| format!("{path}: {e}"))?;
         let shape: &'static Shape = Box::leak(Box::new(Shape::read(&bytes).map_err(|e| format!("{path}: {e}"))?));
+        // (meanwhile nothing is hidden)
+        std::thread::Builder::new().name("shape-balls".into()).spawn(|| shape.inner_balls().len()).ok();
         known.insert(path.to_string(), shape);
         Ok(shape)
     }
@@ -283,7 +364,75 @@ impl Shape {
         let (low, high) = (by_place.nodes[0].low, by_place.nodes[0].high);
         let center = times(add(low, high), 0.5);
         let radius = places.iter().map(|p| length(sub(*p, center))).fold(0.0, f64::max);
-        Shape { ways, places, ups, logs, creased, triangles, folded, by_way, by_place, center, radius, field }
+        let balls = OnceLock::new();
+        Shape { ways, places, ups, logs, creased, triangles, folded, by_way, by_place, center, radius, field, balls }
+    }
+
+    /// Balls inside the shape, the drawn ground over them everywhere: the largest that touch it from inside, at points
+    /// spread over it, sunk as low as ground goes (LOWEST, as many times as the scale is) and as far as a coarse tile's
+    /// straight sides cut under it (BEND_SHARE). Found once, some tenths of a second.
+    pub fn inner_balls(&self) -> &[(V3, f64)] {
+        self.balls.get_or_init(|| {
+            let step = (self.places.len() / BALLS).max(1);
+            let mut found: Vec<(V3, f64)> =
+                (0..self.places.len()).step_by(step).filter_map(|i| self.ball_under(i)).collect();
+            found.sort_by(|a, b| b.1.total_cmp(&a.1));
+            let mut balls: Vec<(V3, f64)> = Vec::new();
+            for (center, r) in found {
+                if !balls.iter().any(|(c, big)| length(sub(*c, center)) + r <= 1.001 * big) {
+                    balls.push((center, r));
+                }
+            }
+            balls
+        })
+    }
+
+    /// inner_balls()'s at one of the shape's points: from one far too big, each next one through that point and the
+    /// nearest of the shape to the last one's center, till nothing's nearer that center than the point is
+    fn ball_under(&self, point: usize) -> Option<(V3, f64)> {
+        let (p, inward) = (self.places[point], times(unit(self.ups[point].map(|x| x as f64)), -1.0));
+        let mut r = self.radius;
+        for _ in 0..30 {
+            let near = self.near(add(p, times(inward, r)));
+            if (near.height < 0.0 && -near.height >= 0.999 * r) || r < SMALLEST_BALL {
+                break;
+            }
+            let q = sub(near.place, p);
+            let along = dot(q, inward);
+            let next = if along > 0.0 { 0.5 * dot(q, q) / along } else { 0.0 };
+            r = if next < r { next } else { 0.9 * r };
+        }
+        let center = add(p, times(inward, r));
+        let near = self.near(center);
+        let scale = (self.logs[point] as f64).exp().max(near.scale);
+        let r = -near.height + LOWEST * scale - BEND_SHARE * self.radius;
+        (r > SMALLEST_BALL).then_some((center, r))
+    }
+
+    /// What the shape's inside hides from a camera, and from within `margin` meters of it (None till inner_balls() are
+    /// found: nothing's known to be hidden)
+    pub fn shadows(&self, camera: V3, margin: f64) -> Option<Shadows> {
+        let balls = self.balls.get()?;
+        let (none, nowhere) = ([0.0; ABREAST], [f32::INFINITY; ABREAST]);
+        let (mut rows, mut count) = (Vec::with_capacity(balls.len().div_ceil(ABREAST)), 0);
+        for (center, r) in balls {
+            let (d, r) = (sub(*center, camera), r - margin);
+            let far = length(d);
+            let sin = r / far;
+            // (one that looks smaller than any tile hides none; and from within one, nothing's behind it)
+            if sin > LEAST_HIDER && sin < 1.0 {
+                if count % ABREAST == 0 {
+                    rows.push(Hiders { x: none, y: none, z: none, from: nowhere, sin: none, cos: none });
+                }
+                if let Some(row) = rows.last_mut() {
+                    let (i, way, cos) = (count % ABREAST, times(d, 1.0 / far), (1.0 - sin * sin).sqrt());
+                    (row.x[i], row.y[i], row.z[i]) = (way[0] as f32, way[1] as f32, way[2] as f32);
+                    (row.from[i], row.sin[i], row.cos[i]) = ((far * cos * cos) as f32, sin as f32, cos as f32);
+                }
+                count += 1;
+            }
+        }
+        Some(Shadows { rows, margin: margin as f32 })
     }
 
     /// The triangle a way from the Earth's center goes through, and its corners' weights there
@@ -418,15 +567,39 @@ impl Shape {
 
     /// A box around what's between heights low and high (the Earth's meters) at these ways from its center, `apart` how
     /// far the furthest neighbors among them are on the Earth (radians): its center, radius, axes and half lengths, and
-    /// the largest scale there. The whole shape for a part of the Earth too big to look at a few points of.
+    /// the largest scale there. The whole shape for no ways, or ones all round the Earth.
     pub fn bounds(&self, ways: &[V3], low: f64, high: f64, apart: f64) -> (V3, f64, [V3; 3], V3, f64) {
-        if apart > 0.12 {
-            let radius = self.radius + 40.0 * high.abs().max(low.abs());
-            let most = self.logs.iter().fold(0.0f32, |a, b| a.max(*b)) as f64;
-            let cube = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
-            return (self.center, radius, cube, [radius; 3], most.exp());
+        let mut spots: Vec<Spot> = ways.iter().map(|w| self.ground(*w)).collect();
+        let mut scale = spots.iter().fold(0.0f64, |a, s| a.max(s.scale));
+        if apart > APART {
+            // The shape's own points between the ways too: the ways are too far apart to tell what it does there. Those
+            // no further north, south, east or west of the ways' middle than the ways are
+            let middle = unit(ways.iter().fold([0.0, 0.0, 1e-9], |a, w| add(a, *w)));
+            let edge = ways.iter().fold(1.0f64, |a, w| a.min(dot(*w, middle)));
+            if ways.is_empty() || edge < WIDEST {
+                let radius = self.radius + 40.0 * high.abs().max(low.abs());
+                let most = self.logs.iter().fold(0.0f32, |a, b| a.max(*b)) as f64;
+                let cube = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+                return (self.center, radius, cube, [radius; 3], most.exp());
+            }
+            let (east, north) = across(middle);
+            let side =
+                |axis: V3| ways.iter().map(move |w| dot(*w, axis)).fold([0.0f64; 2], |a, x| [a[0].min(x), a[1].max(x)]);
+            let ([west_most, east_most], [south_most, north_most]) = (side(east), side(north));
+            let between = |w: &V3| {
+                dot(*w, middle) >= edge
+                    && (west_most..=east_most).contains(&dot(*w, east))
+                    && (south_most..=north_most).contains(&dot(*w, north))
+            };
+            spots.extend((0..self.ways.len()).filter(|k| between(&self.ways[*k])).map(|k| Spot {
+                place: self.places[k],
+                up: self.ups[k].map(|x| x as f64),
+                scale: (self.logs[k] as f64).exp(),
+            }));
+            if apart > FEW {
+                scale = spots.iter().fold(scale, |a, s| a.max(s.scale));
+            }
         }
-        let spots: Vec<Spot> = ways.iter().map(|w| self.ground(*w)).collect();
         let ground = times(spots.iter().fold([0.0; 3], |a, s| add(a, s.place)), 1.0 / spots.len() as f64);
         let up = unit(spots.iter().fold([0.0; 3], |a, s| add(a, unit(s.up))));
         let (side, other) = across(up);
@@ -441,10 +614,9 @@ impl Shape {
                 }
             }
         }
-        let scale = spots.iter().fold(0.0f64, |a, s| a.max(s.scale));
-        // Room for what the shape does between them, more the further apart they are
+        // Room for what the shape does between them (its triangles' corners just past the ways' edges)
         let wide = 0.5 * length(sub(most, least));
-        let room = wide * (0.02 + (2.5 * apart).min(0.3));
+        let room = wide * (0.02 + (2.5 * apart).min(0.05));
         let halves = [0, 1, 2].map(|k| 0.5 * (most[k] - least[k]) + room);
         let center = (0..3).fold(ground, |a, k| add(a, times(axes[k], 0.5 * (least[k] + most[k]))));
         (center, length(halves), axes, halves, scale)
@@ -525,9 +697,107 @@ pub(crate) mod tests {
         }
     }
 
-    /// The box around a part of the Earth holds the part's points
+    /// A sphere's mesh with a waist, half as wide as its two ends, bent toward x: its far side shows past the near one,
+    /// and one end past the other. (Its ups are its triangles' own; its scale isn't what a wrapped shape's would be.)
+    fn waisted(n: usize) -> Shape {
+        let ball = sphere(n, 1.0);
+        let places: Vec<V3> = ball
+            .ways
+            .iter()
+            .map(|w| {
+                let wide = 0.5 + 0.7 * w[2] * w[2];
+                times([wide * w[0] + 0.5 * w[2] * w[2], wide * w[1], 1.5 * w[2]], RADIUS)
+            })
+            .collect();
+        let mut ups = vec![[0.0; 3]; places.len()];
+        for t in &ball.triangles {
+            let [a, b, c] = t.map(|i| places[i as usize]);
+            let up = unit(cross(sub(b, a), sub(c, a)));
+            for i in t {
+                ups[*i as usize] = add(ups[*i as usize], up);
+            }
+        }
+        let ups = ups.iter().map(|u| unit(*u).map(|x| x as f32)).collect();
+        Shape::new(ball.ways, places, ups, ball.logs, ball.creased, ball.triangles, false, ball.field)
+    }
+
+    /// What's hidden behind a shape's inside can't be seen: every way to it from the camera, or from about there, goes
+    /// through the shape. And of what can't be seen, most is known to be hidden.
+    #[test]
+    fn hidden_behind_it() {
+        let shape = waisted(24);
+        assert!(shape.shadows([3.0 * RADIUS, 0.0, 0.0], 0.0).is_none(), "balls nobody looked for");
+        assert!(shape.inner_balls().len() > 50, "{} balls", shape.inner_balls().len());
+        for (center, r) in shape.inner_balls() {
+            assert!(-shape.near(*center).height > *r + 500.0, "a ball that sticks out");
+        }
+        let mut seed = 1u64;
+        let mut random = || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as f64 / (1u64 << 31) as f64
+        };
+        let way = |random: &mut dyn FnMut() -> f64| {
+            let (z, a) = (2.0 * random() - 1.0, std::f64::consts::TAU * random());
+            [(1.0f64 - z * z).sqrt() * a.cos(), (1.0 - z * z).sqrt() * a.sin(), z]
+        };
+        // Whether the shape is between two points
+        let between = |from: V3, to: V3| {
+            let d = sub(to, from);
+            shape.triangles.iter().any(|t| {
+                let [a, b, c] = t.map(|i| sub(shape.places[i as usize], from));
+                let w = [dot(d, cross(b, c)), dot(d, cross(c, a)), dot(d, cross(a, b))];
+                let whole = w[0] + w[1] + w[2];
+                let same = w.iter().all(|x| *x >= 0.0) || w.iter().all(|x| *x <= 0.0);
+                same && whole != 0.0 && (0.0..1.0).contains(&(dot(a, cross(b, c)) / whole))
+            })
+        };
+        let (mut hidden, mut unseen) = (0, 0);
+        for _ in 0..12 {
+            let high = 20_000.0 * 500.0f64.powf(random());
+            let camera = shape.at(way(&mut random), high);
+            let margin = 0.05 * shape.near(camera).height;
+            let shadows = shape.shadows(camera, margin).unwrap();
+            for _ in 0..60 {
+                let (at, size) = (way(&mut random), 0.03 + 0.1 * random());
+                let (side, other) = across(at);
+                let ways: Vec<V3> = (0..25)
+                    .map(|k| [size * (k % 5) as f64 / 2.0 - size, size * (k / 5) as f64 / 2.0 - size])
+                    .map(|[i, j]| unit(add(at, add(times(side, i), times(other, j)))))
+                    .collect();
+                let (center, _, axes, halves, _) = shape.bounds(&ways, -100.0, 5000.0, size / 2.0);
+                let blocked = (0..12).all(|k| {
+                    let to = (0..3).fold(center, |p, a| {
+                        add(p, times(axes[a], if k < 8 { 1.0 - 2.0 * (k >> a & 1) as f64 } else { 0.0 } * halves[a]))
+                    });
+                    between(add(camera, times(way(&mut random), margin * random())), to)
+                });
+                let hides = shadows.hide(sub(center, camera), &axes, &halves);
+                assert!(blocked || !hides, "seen from {camera:?}: {center:?}");
+                hidden += hides as usize;
+                unseen += blocked as usize;
+            }
+        }
+        assert!(10 * hidden > 7 * unseen, "{hidden} known to be hidden of {unseen}");
+    }
+
+    /// The box around a part of the Earth holds the part's points, however big the part
     #[test]
     fn bounds_hold() {
+        for (from, size) in [(-0.9, 1.6), (-1.2, 0.8), (0.3, 0.8), (0.1, 0.4), (0.7, 0.1)] {
+            let shape = waisted(30);
+            let way = |i: f64, j: f64| {
+                let (lat, lon): (f64, f64) = (from + size * i, 2.0 * from + size * j);
+                [lat.cos() * lon.cos(), lat.cos() * lon.sin(), lat.sin()]
+            };
+            let ways: Vec<V3> = (0..49).map(|k| way((k % 7) as f64 / 6.0, (k / 7) as f64 / 6.0)).collect();
+            let (center, radius, axes, halves, _) = shape.bounds(&ways, -100.0, 3000.0, size / 6.0);
+            assert!(size > 1.0 || radius < 0.9 * shape.radius, "{size}: as big as the shape");
+            for k in 0..900 {
+                let d = sub(shape.at(way((k % 30) as f64 / 29.0, (k / 30) as f64 / 29.0), 1500.0), center);
+                assert!(length(d) <= radius, "{size}: out of its sphere");
+                assert!((0..3).all(|a| dot(d, axes[a]).abs() <= halves[a]), "{size}: out of its box");
+            }
+        }
         let shape = sphere(30, 2.0);
         for (from, size) in [(0.1, 0.4), (0.7, 0.1), (-0.5, 0.003), (1.0, 1e-5)] {
             let way = |i: f64, j: f64| {

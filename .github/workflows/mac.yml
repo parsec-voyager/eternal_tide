@@ -120,7 +120,7 @@ jobs:
             for name in $(grep -E 'FAIL|NO VERDICT' $out/summary.txt | awk '{print $2}' | tr -d : | sort -u); do
               [[ -f $out/$name/log.txt ]] || continue
               print "::group::$name"
-              grep -E 'FAIL|WRONG|ERROR|panicked|STUCK' $out/$name/log.txt | cut -c1-400 | head -40 || true
+              grep -E 'FAIL|WRONG| NOT|ERROR|panicked|STUCK' $out/$name/log.txt | cut -c1-400 | head -40 || true
               print "the end of its log:"; tail -15 $out/$name/log.txt | cut -c1-400
               print "::endgroup::"
             done
