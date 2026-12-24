@@ -7,10 +7,15 @@ render_mode unshaded, cull_disabled, depth_draw_never, fog_disabled, shadows_dis
 // (even_air 1: the same everywhere). So the thin blue glow runs round the shape's own outline, wide where its ground is
 // blown up.
 //
-// The ray's steps: no longer than most of the way to the shape or NEAR_STEP, whichever's more (between them the height's
-// taken as even, and over a ball of the Earth's size it's off by 0.3 km then), and near the camera no longer than a share
-// of how far they've come, so the air the camera's in is seen as finely as it changes. The field's voxels are 100 km: the
-// camera's own height, known exactly, puts right what the field has there, for FIELD_TRUST km round it.
+// Made for the headset (5 to 6 fetches of the field a sky pixel on average, 13 in the worst of nine views, where the
+// first way took 15 and 24): the air the camera's in is summed at once, along a parabola from its own height, known
+// exactly, to the field's height NEAR_AIR off, by Gauss-Legendre's four points. From there by steps, as long as most of
+// the way to the shape or NEAR_STEP, whichever's more: between them the height's taken as even, less how far the line
+// bends below that (BEND). And no further than the light goes on rising: past one column it's the air's color whole.
+// Held against the shape itself (its triangles, not the field) in seven views of the two monkeys, it's as near as the
+// first way was: what's off is the field's own coarseness. (Longer steps for a ray leaving the shape save one fetch in
+// six, but where the next step is too long and has to be taken back, or misses a little air, the glow gets a faint
+// edge, on the ears.)
 #include "res://air.gdshaderinc"
 #include "res://tiny.gdshaderinc"
 #include "res://stars.gdshaderinc"
@@ -33,16 +38,28 @@ uniform float from_screen = 0.0;
 varying vec3 ray;
 
 const float SKY_K = 4.0;
-const int STEPS = 72;
+const int STEPS = 40;
 const float NEAR_STEP = 120.0;
-const float FIELD_TRUST = 200.0;
+const float STEP_SHARE = 0.9;
+// km
+const float NEAR_AIR = 80.0;
+// A parabola's mean depth under its chord, by how much its slope turns over it
+const float BEND = 1.0 / 12.0;
+const vec4 GAUSS_AT = vec4(0.0694318, 0.3300095, 0.6699905, 0.9305682);
+const vec4 GAUSS = vec4(0.1739274, 0.3260726, 0.3260726, 0.1739274);
 
 vec2 field_at(vec3 p) {
 	return textureLod(field, (p - field_from) / field_size, 0.0).rg;
 }
 
-// The clear air's columns along a ray from p (km, the map's axes)
-float air_mass(vec3 p, vec3 dir) {
+// The clear air's scale height there (km), from the field's scale
+float size_of(float log_scale) {
+	return exp2((1.0 - even_air) * log_scale) * air_height;
+}
+
+// The clear air's columns along a ray from p (km, the map's axes), which is `height` over the ground, `up` the way up
+// there: one at most
+float air_mass(vec3 p, vec3 dir, float height, vec3 up) {
 	// Where it goes through the field's box
 	vec3 way = mix(vec3(-1.0), vec3(1.0), greaterThanEqual(dir, vec3(0.0))) * max(abs(dir), vec3(1.0e-6));
 	vec3 a = (field_from - p) / way;
@@ -54,33 +71,45 @@ float air_mass(vec3 p, vec3 dir) {
 	if (end <= t) {
 		return 0.0;
 	}
-	vec2 f = field_at(p + t * dir);
-	bool among = t <= 0.0;
-	float lift = among ? camera_height - f.r : 0.0;
-	float grow = among ? log2(max(camera_scale, TINY)) - (1.0 - even_air) * f.g : 0.0;
 	float m = 0.0;
-	float height = f.r + lift;
-	float size = exp2((1.0 - even_air) * f.g + grow) * air_height;
-	float density = max(height, 0.0) / size;
-	for (int i = 0; i < STEPS; i++) {
-		float far = max(0.7 * abs(height), NEAR_STEP);
-		if (among) {
-			far = min(far, max(0.3 * t, 0.5 * abs(height) + 0.2 * size));
-		}
-		far = min(far, end - t + 1.0e-3);
+	float slope = -1.0;
+	vec2 f;
+	float size;
+	if (t <= 0.0) {
+		float size_here = max(mix(camera_scale, 1.0, even_air), TINY) * air_height;
+		t = min(max(NEAR_AIR, STEP_SHARE * height), end);
+		f = field_at(p + t * dir);
+		size = size_of(f.g);
+		float climb = dot(dir, up);
+		float bend = (f.r - height - climb * t) / (t * t);
+		// (only as far as it takes to climb six scale heights, if it does: what's past them is a 400th)
+		float whole = min(t, 12.0 * size_here / max(climb + sqrt(climb * climb + 24.0 * max(bend, 0.0) * size_here), TINY));
+		vec4 at = whole * GAUSS_AT;
+		vec4 sizes = mix(vec4(size_here), vec4(size), at / t);
+		m = whole * dot(exp(-max(height + at * (climb + bend * at), vec4(0.0)) / sizes) / sizes, GAUSS);
+		slope = climb + 2.0 * bend * t;
+	} else {
+		f = field_at(p + t * dir);
+		size = size_of(f.g);
+	}
+	float density = max(f.r, 0.0) / size;
+	float left = exp(-density);
+	for (int i = 0; i < STEPS && m < 1.0 && t < end; i++) {
+		float before = f.r;
+		float far = min(max(STEP_SHARE * abs(before), NEAR_STEP), end - t + 1.0e-3);
 		t += far;
 		f = field_at(p + t * dir);
-		float near = exp(-t / FIELD_TRUST);
-		height = f.r + lift * near;
-		float size_there = exp2((1.0 - even_air) * f.g + grow * near) * air_height;
-		float there = max(height, 0.0) / size_there;
-		float even = abs(there - density) > 1.0e-3 ? (exp(-density) - exp(-there)) / (there - density) : exp(-0.5 * (density + there));
-		m += even * far * 2.0 / (size + size_there);
+		float size_there = size_of(f.g);
+		float there = max(f.r, 0.0) / size_there;
+		float left_there = exp(-there);
+		float even = abs(there - density) > 1.0e-3 ? (left - left_there) / (there - density) : left;
+		float columns = far * 2.0 / (size + size_there);
+		float slope_there = (f.r - before) / far;
+		m += even * columns * exp(min(BEND * max(slope_there - slope, 0.0) * columns, 3.0));
 		density = there;
+		left = left_there;
 		size = size_there;
-		if (m > 2.0 || t >= end) {
-			break;
-		}
+		slope = slope_there;
 	}
 	return m;
 }
@@ -99,7 +128,8 @@ void fragment() {
 			(INV_VIEW_MATRIX * vec4(EYE_OFFSET, 0.0)).xyz, from_view) / max(per_km, TINY);
 	// The map's axes (z up) from Godot's (y up)
 	vec3 d = vec3(dir.x, -dir.z, dir.y);
-	float m = air_mass(camera_at + vec3(eye.x, -eye.z, eye.y), d);
+	float m = air_mass(camera_at + vec3(eye.x, -eye.z, eye.y), d, camera_height + dot(er_air_up, eye),
+			vec3(er_air_up.x, -er_air_up.z, er_air_up.y));
 	float light = clamp((1.0 - exp(-SKY_K * m)) / (1.0 - exp(-SKY_K)), 0.0, 1.0);
 	vec3 color = er_air_color * light;
 	if (light < 0.999) {

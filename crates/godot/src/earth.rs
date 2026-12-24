@@ -34,6 +34,7 @@ use eternal_return_earth::geo::{Globe, V3, add, cross, length, sub, times, unit}
 use eternal_return_earth::made_up::SOURCE;
 use eternal_return_earth::shape::Shape;
 use eternal_return_earth::tileset::{GOOGLE, Limits, MAX_HOLES, Tileset, View};
+use eternal_return_flight::look::Eased;
 use godot::classes::image::Format;
 use godot::classes::mesh::{ArrayType, PrimitiveType};
 use godot::classes::{
@@ -67,24 +68,28 @@ const HEADSET_ERROR: f64 = 2.5;
 /// (air.gdshaderinc); both sides, as the add-on draws them. CLIP lines are the stand-in's: drawn only within its
 /// holes' footprints (Tileset::hole_footprint()), three rows a hole: its center and first half length, its first axis
 /// and second half length, its second axis. SHAPE lines are a shape's (Globe::Shape), GLOBE lines the Earth's: on a shape
-/// each vertex has the way up there, its height (the Earth's meters) and the ground's scale (air_shape.gdshaderinc).
+/// each vertex has the way up there, its height (the Earth's meters) and the ground's scale, and most of the air to it is
+/// worked out there (air_shape.gdshaderinc), not in the pixels: a tile's triangles are small, and it was four fifths of
+/// what the headset's chip had to do for each pixel.
 const TILE: &str = "shader_type spatial;
 render_mode unshaded, cull_disabled;
 //GLOBE #include \"res://air.gdshaderinc\"
 //SHAPE #include \"res://air_shape.gdshaderinc\"
-//SHAPE varying vec3 ground_up;
-//SHAPE varying float ground_scale;
-//SHAPE varying float unit;
+//SHAPE varying vec3 air_level;
+//SHAPE varying vec3 air_slanted;
+//SHAPE varying vec2 air_slope;
 uniform sampler2D tile_color : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
-varying float ground_height;
+//GLOBE varying float ground_height;
 //CLIP varying vec3 tile_point;
 //CLIP uniform vec4 holes[24];
 void vertex() {
     //GLOBE ground_height = er_air_height((MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, VIEW_MATRIX);
-    //SHAPE unit = length(MODEL_MATRIX[0].xyz);
-    //SHAPE ground_height = UV2.x * unit;
-    //SHAPE ground_scale = UV2.y;
-    //SHAPE ground_up = (MODELVIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
+    //SHAPE float unit = length(MODEL_MATRIX[0].xyz);
+    //SHAPE vec3 up = normalize((MODELVIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
+    //SHAPE ErAirTo air = er_air_on_shape((MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, up, UV2.x * unit, UV2.y, unit, VIEW_MATRIX);
+    //SHAPE air_level = air.level;
+    //SHAPE air_slanted = air.slanted;
+    //SHAPE air_slope = air.slope;
     //CLIP tile_point = VERTEX;
 }
 void fragment() {
@@ -100,7 +105,7 @@ void fragment() {
     //CLIP     discard;
     //CLIP }
     //GLOBE ALBEDO = er_air_over(texture(tile_color, UV).rgb, VERTEX, ground_height);
-    //SHAPE ALBEDO = er_air_on_shape(texture(tile_color, UV).rgb, VERTEX, normalize(ground_up), ground_height, ground_scale, unit, VIEW_MATRIX);
+    //SHAPE ALBEDO = er_air_through(texture(tile_color, UV).rgb, air_level, air_slanted, air_slope);
 }
 ";
 
@@ -237,6 +242,8 @@ pub struct ErEarth {
     /// The headset's eyes off the drone's camera (the map's axes and units: set_eyes()); on the screen the spectators'
     /// camera's, off the drone, else zero
     eyes: V3,
+    /// The way up the HUD's horizon is level with on a shape, whose own turns at once over an edge
+    level: Eased,
     target: f64,
     attribution: String,
     /// Which selection the Earth is to the flight's features (look_from() makes it another: a jump)
@@ -379,6 +386,7 @@ impl INode3D for ErEarth {
             corner: 2.3,
             pixels: 800.0,
             eyes: [0.0; 3],
+            level: Eased::default(),
             target: 16.0,
             attribution: String::new(),
             selection: 0,
@@ -396,10 +404,13 @@ impl INode3D for ErEarth {
         }
     }
 
-    fn process(&mut self, _delta: f64) {
+    fn process(&mut self, delta: f64) {
         let began = Instant::now();
         self.stream();
         self.place();
+        if let Globe::Shape(_) = self.globe {
+            self.level.tick(self.globe.up_and_height(add(self.drone.shown().position, self.eyes)).0, delta);
+        }
         // (a hidden Earth, one loaded again beside the one flown (reload.gd), leaves that one's air alone)
         if self.base().is_visible() {
             self.set_air();
@@ -950,6 +961,7 @@ impl ErEarth {
         self.selection += 1;
         self.drone.rescale_about_camera(after / before);
         self.origin = None;
+        self.level = Eased::default();
         // (the jump isn't the view's motion: measured across it, the tiles' selections left detail out till it died
         // down, as a follower's first state did)
         if let Some(tiles) = self.tiles.as_mut() {
@@ -1179,7 +1191,7 @@ impl ErEarth {
         let Ok(flight) = self.live.flight.as_ref() else { return Vector3::ZERO };
         let e = map_axes(eyes);
         let at = add(self.drone.shown().position, e);
-        let up = self.globe.up_and_height(at).0;
+        let up = self.level.drawn(self.globe.up_and_height(at).0);
         let below = sub(at, times(up, self.ground.base_height(at)));
         let target = self.selected.on.then_some(([0.0; 3], Some(below)));
         self.drone.horizon_down(flight, &flight.features, target, e).map_or(Vector3::ZERO, godot_axes)
@@ -1390,6 +1402,8 @@ impl ErEarth {
         let settings = self.ground.settings;
         self.ground = std::mem::replace(&mut from.ground, Ground::new(settings, self.globe));
         self.ground.settings = settings;
+        // (and the HUD's horizon, if it's on its way round an edge)
+        self.level = from.level;
         self.altitude = from.altitude;
         self.attribution = std::mem::take(&mut from.attribution);
         self.made = from.made;
@@ -1412,6 +1426,7 @@ impl ErEarth {
         // (a jump, not flight: another selection to the flight's features, the picture placed anew)
         self.selection += 1;
         self.origin = None;
+        self.level = Eased::default();
         match self.load() {
             Ok(()) => {
                 if let Some(tiles) = self.tiles.as_mut() {
@@ -1441,6 +1456,14 @@ impl ErEarth {
     #[func]
     fn tiles_shown(&self) -> i64 {
         self.visible.len() as i64
+    }
+
+    /// On a shape, the tiles its inside hides drawn all the same (a test's, to time what leaving them out saves)
+    #[func]
+    fn draw_hidden(&mut self, on: bool) {
+        if let Some(tiles) = self.tiles.as_mut() {
+            tiles.choose_hidden(on);
+        }
     }
 
     /// Whether the latest selection covers the view and wants nothing more loaded (or its tiles are another's to give:
