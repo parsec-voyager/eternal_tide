@@ -77,7 +77,7 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   --bend=0.67`. What they cost a frame: `tests/march_time.gd`, which tells the pixels each time was for.
 - **Engine optimizations meant to keep results:** cut both ways in place over a pilot's flight replay and compare
   (tiles and window); the engine's tests for pure arithmetic.
-- **The core, its Python binding or a vector:** the Rust tests ("Quick tests" below has the quickest way) and
+- **The core, its Python binding or a vector:** the Rust tests ("Quick tests" above has the quickest way) and
   `tools/python_tests.sh` (CI's Python tests on a wheel built from the checkout: the binding's replays read the vectors
   their own way, a new setting too).
   Recording the sphere maps' vectors again (`tools/record_engine_sphere_*.py`, and the shader pictures'
