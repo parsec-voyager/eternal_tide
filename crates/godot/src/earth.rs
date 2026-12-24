@@ -68,24 +68,28 @@ const HEADSET_ERROR: f64 = 2.5;
 /// (air.gdshaderinc); both sides, as the add-on draws them. CLIP lines are the stand-in's: drawn only within its
 /// holes' footprints (Tileset::hole_footprint()), three rows a hole: its center and first half length, its first axis
 /// and second half length, its second axis. SHAPE lines are a shape's (Globe::Shape), GLOBE lines the Earth's: on a shape
-/// each vertex has the way up there, its height (the Earth's meters) and the ground's scale (air_shape.gdshaderinc).
+/// each vertex has the way up there, its height (the Earth's meters) and the ground's scale, and most of the air to it is
+/// worked out there (air_shape.gdshaderinc), not in the pixels: a tile's triangles are small, and it was four fifths of
+/// what the headset's chip had to do for each pixel.
 const TILE: &str = "shader_type spatial;
 render_mode unshaded, cull_disabled;
 //GLOBE #include \"res://air.gdshaderinc\"
 //SHAPE #include \"res://air_shape.gdshaderinc\"
-//SHAPE varying vec3 ground_up;
-//SHAPE varying float ground_scale;
-//SHAPE varying float unit;
+//SHAPE varying vec3 air_level;
+//SHAPE varying vec3 air_slanted;
+//SHAPE varying vec2 air_slope;
 uniform sampler2D tile_color : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
-varying float ground_height;
+//GLOBE varying float ground_height;
 //CLIP varying vec3 tile_point;
 //CLIP uniform vec4 holes[24];
 void vertex() {
     //GLOBE ground_height = er_air_height((MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, VIEW_MATRIX);
-    //SHAPE unit = length(MODEL_MATRIX[0].xyz);
-    //SHAPE ground_height = UV2.x * unit;
-    //SHAPE ground_scale = UV2.y;
-    //SHAPE ground_up = (MODELVIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
+    //SHAPE float unit = length(MODEL_MATRIX[0].xyz);
+    //SHAPE vec3 up = normalize((MODELVIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
+    //SHAPE ErAirTo air = er_air_on_shape((MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, up, UV2.x * unit, UV2.y, unit, VIEW_MATRIX);
+    //SHAPE air_level = air.level;
+    //SHAPE air_slanted = air.slanted;
+    //SHAPE air_slope = air.slope;
     //CLIP tile_point = VERTEX;
 }
 void fragment() {
@@ -101,7 +105,7 @@ void fragment() {
     //CLIP     discard;
     //CLIP }
     //GLOBE ALBEDO = er_air_over(texture(tile_color, UV).rgb, VERTEX, ground_height);
-    //SHAPE ALBEDO = er_air_on_shape(texture(tile_color, UV).rgb, VERTEX, normalize(ground_up), ground_height, ground_scale, unit, VIEW_MATRIX);
+    //SHAPE ALBEDO = er_air_through(texture(tile_color, UV).rgb, air_level, air_slanted, air_slope);
 }
 ";
 
@@ -1367,6 +1371,14 @@ impl ErEarth {
     #[func]
     fn tiles_shown(&self) -> i64 {
         self.visible.len() as i64
+    }
+
+    /// On a shape, the tiles its inside hides drawn all the same (a test's, to time what leaving them out saves)
+    #[func]
+    fn draw_hidden(&mut self, on: bool) {
+        if let Some(tiles) = self.tiles.as_mut() {
+            tiles.choose_hidden(on);
+        }
     }
 
     /// Whether the latest selection covers the view and wants nothing more loaded

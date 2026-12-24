@@ -1,15 +1,25 @@
 extends Node
-## What the glow round the Earth wrapped onto a shape costs the headset's GPU (main.gd --map=user://<name>.earth.json
+## What each part of the Earth wrapped onto a shape costs the headset's GPU (main.gd --map=user://<name>.earth.json
 ## --test=res://tests/xr_shape_sky.gd via user://launch_args; tools/quest_shape.sh does it all): the drone put at VIEWS in
-## turn, each settled, then held HOLD s with the sky as it is, with another in its place (--other-sky=<shader file>, the
-## way it was, to compare) and with none. Each is an "XR GPU <view>, <sky>" line, so tools/gpu_segments.py tells the
-## GPU's time of each from the Quest's own log. A picture of each view ("XR SHOT"). On the plain globe (no shape in the
-## map) the two views from outside are the Earth's sky from as far off, the ordinary one, to hold the shape's against.
-## "XR GLOW PASS" if every view with the sky as it is came within 2 frames a second of the display's rate, or of
-## what it is without a sky (then the sky isn't what's slow); else FAIL and which.
+## turn, each settled, then held HOLD s as it is, and so long again with one thing changed at a time: the ground with no
+## air on it, no sky (the glow, and the stars), no ground; on a shape, the tiles its inside hides drawn too; and another
+## ground's or sky's shader, the way it was, to compare (--other-ground=<shader file>, --other-sky=). Each is an
+## "XR GPU <view>, <what>" line, so tools/gpu_segments.py tells the GPU's time of each from the Quest's own log. A
+## picture of each view ("XR SHOT"). On the plain globe (no shape in the map) the two views from outside are the Earth
+## from as far off, to hold the shape's against.
+## "XR SHAPE PASS" if every view as it is came within 2 frames a second of the display's rate; else FAIL and which, with
+## the most any change gave there.
 
 const Args := preload("res://args.gd")
 const HOLD := 8.0
+## The ground with no air: its photograph
+const BARE := "shader_type spatial;
+render_mode unshaded, cull_disabled;
+uniform sampler2D tile_color : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
+void fragment() {
+	ALBEDO = texture(tile_color, UV).rgb;
+}
+"
 ## Seconds a view is given to have its tiles
 const PATIENCE := 40.0
 ## name, then from and to (km, the map's axes), or a place as ErEarth.look_from() has it
@@ -44,6 +54,24 @@ func held(name: String) -> float:
 	return (Engine.get_frames_drawn() - frames) * 1.0e6 / (Time.get_ticks_usec() - began)
 
 
+func settle() -> void:
+	await wait(1.0)
+	var until := Time.get_ticks_msec() + PATIENCE * 1000.0
+	while Time.get_ticks_msec() < until and not main.map.settled():
+		await get_tree().process_frame
+
+
+## The shader the tiles share (their materials', none standing in for others once a view is settled)
+func ground_shader() -> Shader:
+	for tile: MeshInstance3D in main.map.find_children("*", "MeshInstance3D", true, false):
+		if tile.is_visible_in_tree() and tile.mesh != null:
+			for part in tile.mesh.get_surface_count():
+				var material := tile.get_active_material(part) as ShaderMaterial
+				if material != null and "tile_color" in material.shader.code:
+					return material.shader
+	return null
+
+
 func place(view: Dictionary) -> void:
 	var map = main.map
 	if view.has("place"):
@@ -55,10 +83,8 @@ func place(view: Dictionary) -> void:
 		map.stand(PackedFloat64Array([from.x * 1000.0, from.y * 1000.0, from.z * 1000.0]),
 				PackedFloat64Array([way.x, way.y, way.z]), PackedFloat64Array([0.0, 0.0, 1.0]))
 	main.camera.global_transform.basis = map.camera_basis()
-	await wait(2.0)
-	var until := Time.get_ticks_msec() + PATIENCE * 1000.0
-	while Time.get_ticks_msec() < until and not map.settled():
-		await get_tree().process_frame
+	await wait(1.0)
+	await settle()
 
 
 func run() -> void:
@@ -73,31 +99,50 @@ func run() -> void:
 		await get_tree().process_frame
 	main.camera.drone = true
 	var sky: MeshInstance3D = main.earth_sky
-	var skies := {"sky": sky.material_override.shader}
+	var others := {}
 	for argument in Args.user():
-		if argument.begins_with("--other-sky="):
-			var other := Shader.new()
-			other.code = FileAccess.get_file_as_string(argument.trim_prefix("--other-sky="))
-			skies["other sky"] = other
-	skies["no sky"] = null
+		for kind in ["ground", "sky"]:
+			if argument.begins_with("--other-%s=" % kind):
+				others[kind] = FileAccess.get_file_as_string(argument.get_slice("=", 1))
+	var parts := ["as it is", "no air on the ground", "no sky", "no ground"]
+	if main.map.sky().has("shape"):
+		parts += ["hidden tiles too"] + others.keys().map(func(kind): return "other " + kind)
 	var slow := []
 	for view in VIEWS:
 		await place(view)
-		print("XR GPU at: %s, settled %s, %s" % [view["name"], main.map.settled(), main.map.stats()])
 		var frames := {}
-		for name in skies:
-			sky.visible = skies[name] != null
-			if sky.visible:
-				sky.material_override.shader = skies[name]
-			frames[name] = await held("%s, %s" % [view["name"], name])
-			if name == "sky":
+		for part in parts:
+			var ground := ground_shader()
+			var was := {"ground": ground.code if ground != null else "", "sky": sky.material_override.shader.code}
+			match part:
+				"no air on the ground" when ground != null:
+					ground.code = BARE
+				"other ground" when ground != null:
+					ground.code = others["ground"]
+				"other sky":
+					sky.material_override.shader.code = others["sky"]
+				"hidden tiles too":
+					main.map.draw_hidden(true)
+					await settle()
+			sky.visible = part != "no sky"
+			main.map.visible = part != "no ground"
+			print("XR GPU at: %s, %s, settled %s, %s" % [view["name"], part, main.map.settled(), main.map.stats()])
+			frames[part] = await held("%s, %s" % [view["name"], part])
+			if part == "as it is":
 				print("XR SHOT shape_%s" % view["name"])
 				await wait(3.0)
-		sky.visible = true
-		sky.material_override.shader = skies["sky"]
-		print("XR GLOW %s: frames a second %s" % [view["name"], frames])
-		if frames["sky"] < minf(rate, frames["no sky"]) - 2.0:
-			slow.append("%s %.0f, %.0f without" % [view["name"], frames["sky"], frames["no sky"]])
-	print("XR GLOW PASS" if slow.is_empty() else "XR GLOW FAIL: slowed by the sky: %s" % "; ".join(slow))
+			sky.visible = true
+			main.map.visible = true
+			if ground != null and ground.code != was["ground"]:
+				ground.code = was["ground"]
+			if sky.material_override.shader.code != was["sky"]:
+				sky.material_override.shader.code = was["sky"]
+			if part == "hidden tiles too":
+				main.map.draw_hidden(false)
+				await settle()
+		print("XR SHAPE %s: frames a second %s" % [view["name"], frames])
+		if frames["as it is"] < rate - 2.0:
+			slow.append("%s %.0f, at most %.0f with a part changed" % [view["name"], frames["as it is"], frames.values().max()])
+	print("XR SHAPE PASS" if slow.is_empty() else "XR SHAPE FAIL: slow: %s" % "; ".join(slow))
 	if openxr == null or not openxr.is_initialized():
 		get_tree().quit()
