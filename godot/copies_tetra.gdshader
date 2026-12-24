@@ -13,12 +13,12 @@ render_mode unshaded, cull_disabled, depth_draw_always, skip_vertex_transform, s
 #endif
 #include "res://copies_cells.gdshaderinc"
 
+// (Few varyings: copies_cube.gdshader)
 varying flat vec4 eye_in;
 varying flat vec3 camera_in;
 varying vec4 enters;
-varying flat vec4 across;
-// Whose shade each of its walls has (er_wall()), er_seen_into(), and 1 if it's by the sun (er_by_sun()): in one, as a Mac
-// takes 31 varyings, however small each is, and 15 of them are Godot's own
+// Whose shade each of its walls has (er_wall()), er_seen_into(), and the face with whether the piece is by the sun
+// (er_face_told())
 varying flat vec4 told;
 // The fog at the face's corners (er_corner_fog())
 varying vec3 tint_in;
@@ -45,7 +45,7 @@ void vertex() {
 	eye_in = 0.25 + vec4(((eye - middle) * axes) / size, 0.0) * CORNERS;
 	camera_in = (-middle * axes) / size;
 	int face = VERTEX_ID / 3;
-	across = vec4(equal(ivec4(face), ivec4(0, 1, 2, 3)));
+	vec4 across = vec4(equal(ivec4(face), ivec4(0, 1, 2, 3)));
 	enters = 0.25 + vec4(VERTEX, 0.0) * CORNERS;
 	if (dot(eye_in, across) >= 0.0 || er_out_of_view(middle, size, eye, VIEW_MATRIX, PROJECTION_MATRIX, EYE_OFFSET)) {
 		VERTEX = vec3(0.0);
@@ -57,7 +57,7 @@ void vertex() {
 	tint_on = corner.tint_on;
 	fog_in = corner.fog;
 	fog_on = corner.fog_on;
-	told = vec4(INSTANCE_CUSTOM.xy, er_seen_into(length(camera_in), 2.0), er_by_sun(middle - eye) ? 1.0 : 0.0);
+	told = vec4(INSTANCE_CUSTOM.xy, er_seen_into(length(camera_in), 2.0), er_face_told(face, middle - eye));
 	for (int k = 0; k < 4; k++) {
 		lit[k] = vec4(er_look(face_colors[k], axes * er_out(k), mat4(1.0)), 0.0);
 	}
@@ -73,14 +73,15 @@ int er_least(vec4 t) {
 void fragment() {
 	// The ray: from where it comes into the piece, by so many times as far as that is from the eye; from is that, a
 	// hair on (OVER)
-	vec4 start = enters * (1.0 - across);
+	int told_face = int(told.w + 0.5);
+	int face = told_face & 3;
+	vec4 start = mix(enters, vec4(0.0), equal(ivec4(face), ivec4(0, 1, 2, 3)));
 	vec4 way = start - eye_in;
 	bvec4 on = greaterThan(way, vec4(0.0));
 	vec4 slope = 1.0 / max(abs(way), vec4(1.0e-12));
 	vec4 from = start + mix(vec4(-OVER), vec4(OVER), on);
-	// How far along it is, the face it came there by, and whose wall that is: its side and corner
+	// How far along it is (face: the one it came there by), and whose wall that is: its side and corner
 	float far = 0.0;
-	int face = int(dot(across, vec4(0.0, 1.0, 2.0, 3.0)) + 0.5);
 	int wall = er_wall(told.xy, face);
 	float wall_side = 1.0;
 	// How far off the copy it's in is, squared
@@ -156,7 +157,7 @@ void fragment() {
 	vec3 mean = (lit * weights).rgb / max(dot(weights, vec4(1.0)), TINY) * mean_shade;
 	vec3 seen = EYE_OFFSET + (VERTEX - EYE_OFFSET) * (1.0 + far);
 	ErMaterialFog fog = ErMaterialFog(tint_in + far * tint_on, fog_in + far * fog_on);
-	if (told.w > 0.5) {
+	if (told_face >= BY_SUN_TOLD) {
 		fog = er_material_fog(seen, INV_VIEW_MATRIX);
 	}
 	ALBEDO = er_wall_color(lit[face].rgb, shades[wall], mean, wall_side, away) * fog.tint;

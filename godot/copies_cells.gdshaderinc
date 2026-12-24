@@ -52,6 +52,8 @@ const float NO_LINES = 0.0;
 const float OUT = 0.8661;
 // Pieces with their middle this near the sun, as the cosine of how far from it, are in its glow's narrow middle
 const float BY_SUN = 0.95;
+// What they have added to the number of their face (er_face_told())
+const int BY_SUN_TOLD = 4;
 
 // The eye the picture's drawn from, from the drone's camera, in the batch's units
 vec3 er_eye(mat4 inv_view, vec3 eye_offset) {
@@ -86,6 +88,21 @@ ErCornerFog er_corner_fog(vec3 at, float on, vec3 eye_offset, mat4 inv_view) {
 
 bool er_by_sun(vec3 from_eye) {
 	return dot(from_eye, er_sun_direction) > BY_SUN * length(from_eye) * length(er_sun_direction);
+}
+
+// Which of the piece's faces the ray comes in by, and whether the piece is by the sun, in one number
+float er_face_told(int face, vec3 from_eye) {
+	return float(face + (er_by_sun(from_eye) ? BY_SUN_TOLD : 0));
+}
+
+// Two colors in the place of one, each number to a two-thousandth of itself: far less than a step of a color's 256
+uvec3 er_two_colors(vec3 one, vec3 other) {
+	return uvec3(packHalf2x16(one.rg), packHalf2x16(vec2(one.b, other.b)), packHalf2x16(other.rg));
+}
+
+vec3 er_color_of(uvec3 two, bool first) {
+	vec2 blue = unpackHalf2x16(two.y);
+	return vec3(unpackHalf2x16(first ? two.x : two.z), first ? blue.x : blue.y);
 }
 
 // The digit of the piece whose wall a face of this one is
