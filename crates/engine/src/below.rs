@@ -300,7 +300,7 @@ impl World {
         other_levels: i64,
     ) -> Result<(V3, f64), Stop> {
         // (the other's anchor: its own point, kept with it, as offset_at() would work it out)
-        let units = self.offset_of(other.anchor(chart)?, self.anchor(chart)?)?;
+        let units = self.offset_of(other.anchor(chart)?, self.anchor(chart)?, 0)?;
         let offset = [self.rho * units[0], self.rho * units[1], self.rho * units[2]];
         Ok((offset, (k as f64).powf((levels - other_levels) as f64)))
     }
@@ -415,7 +415,7 @@ impl World {
     }
 
     /// World::offset_at() in units 2^low times the world's, for a point in lowest terms, not kept (a smooth chart
-    /// keeps the point itself). (low: 0 for a flat chart)
+    /// keeps the point itself)
     fn offset_in(&self, chart: &Chart, f: usize, i: &IBig, j: &IBig, m: &IBig, low: usize) -> Result<V3, Stop> {
         match chart {
             // (in fractions never brought to lowest terms: only the float of its difference from the anchor's is
@@ -431,23 +431,31 @@ impl World {
             }
             _ => {
                 let point = Self::exact(chart, f, i, j, m)?;
-                self.offset_of(&point, self.anchor(chart)?)
+                self.offset_of(&point, self.anchor(chart)?, low)
             }
         }
     }
 }
 
 impl World {
-    /// An exact point's offset from the anchor's point (anchor(): passed in) in units (the mesh's times N), each
-    /// coordinate rounded once
-    fn offset_of(&self, point: &Exact, anchor: &Exact) -> Result<V3, Stop> {
+    /// An exact point's offset from the anchor's point (anchor(): passed in) in units 2^low times the world's (the
+    /// mesh's times N), each coordinate rounded once (N's last `low` bits dropped: far under a rounding of a coordinate
+    /// where any are asked for, N being past a float's range)
+    fn offset_of(&self, point: &Exact, anchor: &Exact, low: usize) -> Result<V3, Stop> {
+        let coarser;
+        let n = if low == 0 {
+            &self.n
+        } else {
+            coarser = &self.n >> low;
+            &coarser
+        };
         Ok(match (point, anchor) {
             (Exact::Ints(p), Exact::Ints(a)) => {
-                let x = p.sub(a).float(&self.n);
+                let x = p.sub(a).float(n);
                 [x[0], x[1], x[2]]
             }
             (Exact::Fractions(p), Exact::Fractions(a)) => {
-                let n = RBig::from(self.n.clone());
+                let n = RBig::from(n.clone());
                 [0, 1, 2].map(|k| {
                     let x = (&p[k] - &a[k]) * &n;
                     quotient(x.numerator(), &IBig::from(x.denominator().clone()))
