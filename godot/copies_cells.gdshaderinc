@@ -14,8 +14,8 @@
 // data whose shade each of its walls has (Cell::walls). Everything's told in the piece's own axes and sides from here
 // on.
 //
-// (copies_cube.gdshader and copies_tetra.gdshader have the shapes. FACTOR, KEPT and EMPTY are the kind's own:
-// crates/godot/src/copies/cells.rs puts them in.)
+// (copies_cube.gdshader and copies_tetra.gdshader have the shapes. What they #define is the kind's own:
+// crates/godot/src/copies/cells.rs puts it in.)
 #include "res://copies.gdshaderinc"
 
 // Each face's color, and by its digit the shade a copy's walls are multiplied by (the last: none's), all linear, and
@@ -76,20 +76,27 @@ vec3 er_wall_color(vec3 own, vec3 shade, vec3 mean, float side, float away) {
 	return mix(mean, own * shade, smoothstep(MEAN_BELOW * MEAN_BELOW, OWN_FROM * OWN_FROM, side * side / (thin * thin * away)));
 }
 
-// Under what side a copy is whole at a pixel, squared, over how far off it is, squared, factor being how many times as
-// big as its own copies it is: as it nears it's whole at fewer and fewer pixels, from all down to none, as evenly as
-// one flies on. A pixel goes by the same share for all that its ray comes to, so what's there is the same however it's
-// cut into pieces. (A test's picture, of how far off things are: the same side for all)
-float er_whole_below(float factor, vec2 pixel) {
-	float share = fract(52.9829189 * fract(dot(floor(pixel), vec2(0.06711056, 0.00583715))));
-	float side = whole_pixels * thin;
-	return side * side * (show == 0 ? pow(factor, 1.0 - 2.0 * share) : 1.0);
+// A pixel's share, 0 to 1, no two neighbors' alike: a copy is whole at fewer and fewer pixels as it nears, from all down
+// to none, as evenly as one flies on. A pixel goes by the same share for all that its ray comes to, so what's there is
+// the same however it's cut into pieces. (A test's picture, of how far off things are: the same for all, the middle)
+float er_share(vec2 pixel) {
+	return show == 0 ? fract(52.9829189 * fract(dot(floor(pixel), vec2(0.06711056, 0.00583715)))) : 0.5;
 }
 
-// The fewest levels of copies a piece is seen into by at a pixel where it isn't whole itself, whole_below being
-// er_whole_below() and away how far off the piece is, squared: one level fewer is whole nowhere in it
-int er_least_levels(float whole_below, float away, float factor) {
-	float farthest = sqrt(away) + OUT;
+// Under what side a copy is whole at a pixel of that share, squared, over how far off it is, squared, factor being how
+// many times as big as its own copies it is
+float er_whole_below(float factor, float share) {
+	float side = whole_pixels * thin;
+	return side * side * pow(factor, 1.0 - 2.0 * share);
+}
+
+// The fewest levels of copies a piece that isn't whole itself is seen into by, wherever a ray goes in it: from
+// er_seen_into(), the piece's alone, away being how far off it is, and the pixel's share
+float er_seen_into(float away, float factor) {
 	// (a hair under, so that rounding never makes it one too many: whether a copy is whole is asked of each)
-	return max(int(floor(-0.5 * log(whole_below * farthest * farthest) / log(factor) - 1.0e-3)) + 1, 1);
+	return 0.499 - log(whole_pixels * thin * (away + OUT)) / log(factor);
+}
+
+int er_least_levels(float seen_into, float share) {
+	return max(int(floor(seen_into + share)), 1);
 }

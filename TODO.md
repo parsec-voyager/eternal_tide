@@ -1598,10 +1598,14 @@ Last checked: 24 December.
   pixels: 71,000 triangles typically and 95,000 at most for the cubes (411,000 and 579,000 today), 83,000 and 106,000
   for the Sierpinski. The picture and the engine's rays agree for 99.98% of the pixels or more, at the start, a
   hundred pieces up and in each eye of the stand-in headset, and a view 1e65 times closer is the same however it was
-  reached. In software a frame takes 0.55 to 0.6 of today's. On the Mac and in the headset it isn't timed, and there the
-  pixels' work will count, not the triangles. Theirs to say, from films: specks of 6 pixels, or blocks of 20 with
-  today's bold cubes. The panel's Outlines and Cavity do nothing on them: a line is as wide as the specks, and each gap
-  just coming in was a black dot.
+  reached. The user's pick from films, 24 December: specks of 6 pixels (blocks of 20 with today's bold cubes were the
+  other). The panel's Outlines and Cavity do nothing on them: a line is as wide as the specks, and each gap just coming
+  in was a black dot.
+- What they cost is the pixels' work. On the user's M1 at 2752x1676, 24 December, where today's maps take 8.3 ms a frame
+  or less, the cubes took 20.7 and the Sierpinski 10.9. Brought down, the picture the same: each pixel worked out once
+  (Godot's screen renderer draws all that's solid twice, its depth first; these are drawn as what may be seen through
+  is), a ray crossing the widest gap it's in in one step (10.5), the cubes' gaps looked up as the bits of one number
+  (some 8.5), and the panel's lines, which find nothing to draw there, no longer looked for. The headset isn't timed.
 - Selected again when it's some nine times bigger than it's far from the nearest speck, the drone is held off that
   one by its floor and is at the next at once, its size jumping (random controls, 24 December; today's maps have no
   floor). A flight that starts ten of its sizes off doesn't come there.

@@ -406,6 +406,13 @@ impl ErCopies {
         self.batch = None;
     }
 
+    /// Whether anything of the map can have the panel's Outlines and Cavity: what's solid, not the kinds drawn whole
+    /// (NO_LINES in copies_cells.gdshaderinc)
+    #[func]
+    fn has_lines(&self) -> bool {
+        self.flown.as_ref().is_some_and(|flown| flown.rules.kinds.iter().any(|kind| !kind.solids.is_empty()))
+    }
+
     /// How many times the world has been scaled down to the drone, by the loops' factor (up: under 0)
     #[func]
     fn loops(&self) -> i64 {

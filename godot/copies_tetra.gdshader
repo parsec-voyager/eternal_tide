@@ -18,6 +18,7 @@ varying flat vec3 camera_in;
 varying vec4 enters;
 varying flat vec4 across;
 varying flat vec2 walls;
+varying flat float seen_into;
 // The faces as they're lit
 varying flat mat4 lit;
 
@@ -41,6 +42,7 @@ void vertex() {
 	across = vec4(equal(ivec4(face), ivec4(0, 1, 2, 3)));
 	enters = 0.25 + vec4(VERTEX, 0.0) * CORNERS;
 	walls = INSTANCE_CUSTOM.xy;
+	seen_into = er_seen_into(length(camera_in), 2.0);
 	if (dot(eye_in, across) >= 0.0 || er_out_of_view(middle, size, eye, VIEW_MATRIX, PROJECTION_MATRIX, EYE_OFFSET)) {
 		VERTEX = vec3(0.0);
 	} else {
@@ -73,11 +75,12 @@ void fragment() {
 	float wall_side = 1.0;
 	// How far off the copy it's in is, squared
 	float away = dot(camera_in, camera_in);
-	float whole_below = er_whole_below(2.0, FRAGCOORD.xy);
+	float share = er_share(FRAGCOORD.xy);
+	float whole_below = er_whole_below(2.0, share);
 	bool whole = 1.0 < whole_below * away;
 	if (!whole) {
 		// How many copies fit along a side at the last level it's seen into there
-		int least = 1 << er_least_levels(whole_below, away, 2.0);
+		int least = 1 << er_least_levels(seen_into, share);
 		int many = least;
 		// Where it's out of the copy that's seen into by more levels than that, and by which face
 		float until = NEVER;

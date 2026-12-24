@@ -1816,7 +1816,7 @@ fn dust(random: &mut Random, endless: bool) -> Rules {
     };
     let colors = (0..faces).map(|face| [0.1 * face as f64, 0.5, 0.5]).collect::<Vec<_>>();
     let copies = kept.iter().map(copy).collect::<Vec<_>>();
-    let pixels = random.between(2.0, 20.0);
+    let pixels = random.between(4.0, 20.0);
     let cell = json!({"whole": {"shape": shape, "colors": colors, "pixels": pixels}, "copies": copies});
     let map = json!({"kinds": {"cell": cell}, "home": "cell", "endless": endless, "seed": 1 + random.below(1000)});
     Rules::from_settings(&map).unwrap()
@@ -1971,11 +1971,19 @@ fn dust_drawn_stays_as_it_is_on_the_way_in() {
                 let says = format!("seed {seed}, {up} up and {down} down, step {step}");
                 picks += 1;
                 if picked.thin > ask.thin {
-                    // (more than a host's to draw, with nearly all of a lattice's places kept: coarser, by design)
-                    let dense = spots.len() as f64 / whole.shades.len() as f64;
-                    assert!(dense > 0.7, "{says}: {} of {} places", spots.len(), whole.shades.len());
+                    // (more than a host's to draw, with most of a lattice's places kept, more of them in a ball round
+                    // the eye than go with its radius' square by far: coarser, by design)
+                    let dimension = (spots.len() as f64).ln() / (whole.factor as f64).ln();
+                    assert!(dimension > 2.4, "{says}: {} of {} places", spots.len(), whole.shades.len());
                     coarse += 1;
                     break;
+                }
+                // (no deeper to see into any than a host's shader goes: Whole::levels())
+                for cell in &picked.cells {
+                    let deepest = cell.size / (whole.factor as f64).powi(whole.levels() as i32);
+                    let opens = whole.pixels / (whole.factor as f64).sqrt() * ask.thin;
+                    let nearest = length(cell.center) - 0.8661 * cell.size;
+                    assert!(deepest <= opens * nearest || cell.size < opens * length(cell.center), "{says}: {cell:?}");
                 }
                 // The copy in a piece that a smaller one is, so far down as that is
                 let down_to = |big: &Cell, small: &Cell| {
@@ -2027,7 +2035,7 @@ fn dust_drawn_stays_as_it_is_on_the_way_in() {
         }
     }
     assert!(kept > 500 && opened > 50, "{kept} kept, {opened} opened");
-    assert!(coarse * 50 <= picks, "{coarse} of {picks} picked coarser");
+    assert!(coarse * 20 <= picks, "{coarse} of {picks} picked coarser");
 }
 
 /// The dust's distance: never over what every piece looked at says, and as a flight is told it, near it and without a

@@ -28,7 +28,8 @@ use serde_json::Value;
 /// A piece with a side under so many pixels is whole, unless its kind says another number (Whole::pixels)
 pub const WHOLE: f64 = 6.0;
 /// What's picked to be drawn has a side under this share of how far off it is, or if that's more than MOST_CELLS (few of
-/// a lattice's places empty, and a far reach) under twice that and so on, up to MOST_CUT
+/// a lattice's places empty, and a far reach) under twice that and so on, up to MOST_CUT, and as many levels of copies as
+/// a host sees into a piece by (Whole::levels())
 pub const CUT: f64 = 1.0 / 20.0;
 pub(super) const MOST_CELLS: usize = 40_000;
 pub(super) const MOST_CUT: f64 = 0.4;
@@ -36,7 +37,9 @@ pub(super) const MOST_CUT: f64 = 0.4;
 /// it is, which a piece within that can't tell (the shader's OWN_FROM, and as much again for the eye's way till the next
 /// pick)
 const LEAST_CELL: f64 = 10.0;
-/// The most pixels a kind may say its pieces are whole under
+/// The fewest pixels a kind may say its pieces are whole under (finer, and the pieces picked would have to be far smaller:
+/// Whole::levels()), and the most
+const LEAST_WHOLE: f64 = 4.0;
 const MOST_WHOLE: f64 = 100.0;
 /// The wall of no piece's shade (a piece held by another kind), in a piece's walls ([`Whole::walls()`])
 pub const PLAIN_WALL: u32 = 31;
@@ -46,6 +49,8 @@ const MOST_FACTOR: usize = 3;
 const OFF: f64 = 1.0e-9;
 /// How far each corner of a piece is from its middle, in sides
 const HALF: f64 = 0.5;
+/// How far a piece reaches from its middle, in sides
+const OUT: f64 = 0.8661;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Shape {
@@ -129,8 +134,9 @@ impl Whole {
         }
         let places = if shape == Shape::Cube { factor.pow(3) } else { CORNERS.len() };
         let pixels = value.get("pixels").map_or(Some(WHOLE), Value::as_f64);
-        let pixels = pixels.filter(|pixels| (1.0..=MOST_WHOLE).contains(pixels));
-        let pixels = pixels.ok_or_else(|| format!("{name}, whole, pixels: not a number from 1 to {MOST_WHOLE}"))?;
+        let pixels = pixels.filter(|pixels| (LEAST_WHOLE..=MOST_WHOLE).contains(pixels));
+        let pixels =
+            pixels.ok_or_else(|| format!("{name}, whole, pixels: not a number from {LEAST_WHOLE} to {MOST_WHOLE}"))?;
         let mut shades = vec![None; places];
         let mut digits = Vec::with_capacity(spots.len());
         for spot in spots {
@@ -195,6 +201,23 @@ impl Whole {
         self.is_whole(size, far * (self.factor as f64).sqrt(), thin)
     }
 
+    /// The most levels of copies a piece that's picked is seen into by. A host's shader has the gaps along a cube's side
+    /// as one number then, a bit for each of the last level's copies there'd be (27 of thirds, 16 of halves), and finds a
+    /// gap's end in one step; a tetrahedron's places it has as numbers of so many binary digits
+    pub fn levels(&self) -> usize {
+        match (self.shape, self.factor) {
+            (Shape::Tetra, _) => 16,
+            (Shape::Cube, 3) => 3,
+            (Shape::Cube, _) => 4,
+        }
+    }
+
+    /// Whether a piece so far off is seen into by no more levels than that, wherever in it a ray goes
+    fn is_seen_into(&self, size: f64, far: f64, thin: f64) -> bool {
+        let deepest = size / (self.factor as f64).powi(self.levels() as i32);
+        self.is_whole(deepest * (self.factor as f64).sqrt(), far - OUT * size, thin)
+    }
+
     /// Where a line comes into the whole shape, x being where it starts in the piece and way its way there (None: it
     /// goes by, or begins inside)
     pub(super) fn enters(&self, x: V3, way: V3) -> Option<f64> {
@@ -242,7 +265,9 @@ impl Cell {
         let center = turned(twig.turn, times(twig.x, -twig.size));
         let far = length(center);
         let cut = cut.max(LEAST_CELL * whole.factor as f64 * thin);
-        let small = twig.size <= cut * (far - slack).max(least) || whole.is_seen(twig.size, far + slack, thin);
+        let near = (far - slack).max(least);
+        let small = twig.size <= cut * near && whole.is_seen_into(twig.size, near, thin)
+            || whole.is_seen(twig.size, far + slack, thin);
         small.then_some(Cell { kind: twig.name.kind, center, turn: twig.turn, size: twig.size, walls: twig.color })
     }
 }

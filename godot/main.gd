@@ -544,12 +544,15 @@ func show_lines() -> void:
 ## Whether the panel's Cavity or Outlines is drawn: on the screen's renderer only (the headset's has no picture of the
 ## normals), and not over the Earth, whose tiles have no edges to draw (the add-on's Earth has neither in Blender), nor
 ## in the endless rooms: a bent space's beams are drawn nearer than they are (rooms/look.rs), and lines.gd goes by the
-## depth for the fog and by a normal their material doesn't give
+## depth for the fog and by a normal their material doesn't give; nor on a map with nothing that takes a line (the
+## Cantor cubes: ErCopies.has_lines()), where they'd cost a frame all the same: every pixel's normal and depth drawn first
+## and then looked at
 func lines_on(id: String) -> bool:
 	# (headless Godot says it's the screen's renderer too, with no device to draw on)
 	return xr == null and RenderingServer.get_current_rendering_method() == "forward_plus" \
 		and RenderingServer.get_rendering_device() != null and bool(ui.app(id)) \
-		and not (map_path.ends_with(".earth.json") or map_path.ends_with(".rooms.json"))
+		and not (map_path.ends_with(".earth.json") or map_path.ends_with(".rooms.json")) \
+		and not (map != null and map.has_method("has_lines") and not map.has_lines())
 
 
 ## The flight's sound as the panel has it now (sound.gd): made if any of it is on (it goes by itself once it's all off).
