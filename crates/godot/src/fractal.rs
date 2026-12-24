@@ -1017,39 +1017,11 @@ impl ErFractal {
     }
 
     /// What's built relabeled from the world now to one power loops away with that anchor (enter_world()'s): a loop by
-    /// factor^power with the anchor as it is (endless.scale_anchor()'s without its made-up digits: climbing, the
-    /// remainder moves everything, as it moves the drone), then a recenter by the steps left, which the pilot's loops
-    /// and recenters between the two come to in whatever order they came (a recenter before a loop is one scaled by
-    /// it after: exact either way). The steps left are the anchors' difference below the place the random digits are
-    /// made up from (the random settings' "from"; all of it without them), the nearest either way round: a recenter's
-    /// are a few steps, and every digit made up climbing is at that place or above (choose_digit(): from "from" to
-    /// "to"), which changes nothing in view and relabels nothing for the pilot either. The placing, or None (nothing
-    /// relabeled) if the steps are past an i64.
+    /// factor^power with the anchor as it is, then a recenter by the steps left (steps_between()). The placing, or None
+    /// (nothing relabeled) if the steps are past an i64.
     fn relabel_to(&mut self, fractal: &Fractal, anchor: &[IBig; 3], power: i64) -> Option<(V3, f64)> {
         let before = self.lat.as_ref()?.anchor.clone();
-        let f = IBig::from(fractal.factor);
-        let (scaled, remainder): ([IBig; 3], V3) = if power >= 0 {
-            let k = f.pow(power as usize);
-            (before.clone().map(|a| a * &k), [0.0; 3])
-        } else {
-            let divisor = f.pow(power.unsigned_abs() as usize);
-            let split = before.clone().map(|a| a.div_rem_euclid(divisor.clone()));
-            let d = RBig::from(divisor);
-            let remainder = std::array::from_fn(|k| {
-                engine::float(&(RBig::from(IBig::from(split[k].1.clone())) * &fractal.step / &d))
-            });
-            (split.map(|(q, _)| q), remainder)
-        };
-        let below = fractal.random.as_ref().map(|random| f.pow(random.from.max(0) as usize));
-        let mut steps = [0i64; 3];
-        for k in 0..3 {
-            let mut d = &anchor[k] - &scaled[k];
-            if let Some(below) = below.as_ref() {
-                let r = IBig::from(d.div_rem_euclid(below.clone()).1);
-                d = if IBig::from(2u8) * &r > *below { r - below } else { r };
-            }
-            steps[k] = i64::try_from(&d).ok()?;
-        }
+        let (steps, placing) = steps_between(fractal, &before, anchor, power)?;
         if power != 0 {
             self.relabel(Change::Loop { power, before });
             self.measures.looped((fractal.factor as f64).powi(power as i32));
@@ -1057,8 +1029,18 @@ impl ErFractal {
         if steps != [0; 3] {
             self.relabel(Change::Recenter(steps));
         }
-        let (scale, step) = ((fractal.factor as f64).powi(power as i32), fractal.step_value);
-        Some(([0, 1, 2].map(|k| remainder[k] - steps[k] as f64 * step), scale))
+        Some(placing)
+    }
+
+    /// Where a flight state's world is in another's (flight_between()): steps_between() the two
+    fn placing(&mut self, from: &Value, to: &Value, _seconds: f64) -> Option<crate::drone::Placing> {
+        let fractal = self.fractal.clone()?;
+        let read = |state: &Value| -> Option<([IBig; 3], i64)> {
+            let world = state.get("world")?;
+            Some((engine::parse_anchor(world.get("anchor")?.as_str()?)?, world.get("loops")?.as_i64()?))
+        };
+        let ((before, was), (anchor, now)) = (read(from)?, read(to)?);
+        steps_between(&fractal, &before, &anchor, now - was).map(|(_, placing)| placing)
     }
 
     /// Everything built let go (a follower's jump: its world not placed from the last, or placed wrong): the levels
@@ -1111,6 +1093,48 @@ impl ErFractal {
         self.selected.follow(&mut self.live, &state);
         Ok(())
     }
+}
+
+/// From a world with one anchor (before) to the world power loops away with another: the steps of the recenter left after
+/// a loop by factor^power with the anchor as it is (endless.scale_anchor()'s without its made-up digits: climbing, the
+/// remainder moves everything, as it moves the drone), and the placing: where the first world is in the second (its
+/// origin, how many times bigger its units are there).
+///
+/// The loops and recenters between the two come to these steps in whatever order they came (a recenter before a loop is
+/// one scaled by it after: exact either way): the anchors' difference below the place the random digits are made up from
+/// (the random settings' "from"; all of it without them), the nearest either way round: a recenter's are a few steps, and
+/// every digit made up climbing is at that place or above (choose_digit(): from "from" to "to"), which changes nothing in
+/// view and relabels nothing for the pilot either. None if the steps are past an i64.
+fn steps_between(
+    fractal: &Fractal,
+    before: &[IBig; 3],
+    anchor: &[IBig; 3],
+    power: i64,
+) -> Option<([i64; 3], (V3, f64))> {
+    let f = IBig::from(fractal.factor);
+    let (scaled, remainder): ([IBig; 3], V3) = if power >= 0 {
+        let k = f.pow(power as usize);
+        (before.clone().map(|a| a * &k), [0.0; 3])
+    } else {
+        let divisor = f.pow(power.unsigned_abs() as usize);
+        let split = before.clone().map(|a| a.div_rem_euclid(divisor.clone()));
+        let d = RBig::from(divisor);
+        let remainder =
+            std::array::from_fn(|k| engine::float(&(RBig::from(IBig::from(split[k].1.clone())) * &fractal.step / &d)));
+        (split.map(|(q, _)| q), remainder)
+    };
+    let below = fractal.random.as_ref().map(|random| f.pow(random.from.max(0) as usize));
+    let mut steps = [0i64; 3];
+    for k in 0..3 {
+        let mut d = &anchor[k] - &scaled[k];
+        if let Some(below) = below.as_ref() {
+            let r = IBig::from(d.div_rem_euclid(below.clone()).1);
+            d = if IBig::from(2u8) * &r > *below { r - below } else { r };
+        }
+        steps[k] = i64::try_from(&d).ok()?;
+    }
+    let (scale, step) = ((fractal.factor as f64).powi(power as i32), fractal.step_value);
+    Some((steps, ([0, 1, 2].map(|k| remainder[k] - steps[k] as f64 * step), scale)))
 }
 
 /// A cell's shape as a mesh, in cell units: its faces, each fanned into triangles with its own normal, its tint as its

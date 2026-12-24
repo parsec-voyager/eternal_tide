@@ -54,6 +54,14 @@ sphere_shader_check   | mac   | 180 | --map=res://maps/sphere_cube.sphere.json
 sphere_tiles_check    | mac   | 900 | --window --map=res://maps/sphere_cube.sphere.json
 xr_maps               | mac   | 700 | @res=1280x720 --window
 
+# A logged flight's movie (tools/flights.sh movie): on the course flown, across each kind of map's loops
+replay_smooth         | mac   | 90  | --map=res://maps/torus_strapwork.json
+replay_smooth_sphere  | mac   | 90  | @test=replay_smooth --map=res://maps/sphere_cube_sierpinski.sphere.json
+replay_smooth_fractal | mac   | 90  | @test=replay_smooth --map=res://maps/sierpinski.fractal.json --autopilot=60 --dive=3
+replay_smooth_mandelbrot | mac | 90 | @test=replay_smooth --map=res://maps/mandelbrot.mandelbrot.json --autopilot=60 --dive=3
+replay_smooth_scene   | mac   | 90  | @test=replay_smooth --map=res://maps/r6c_looper.scene.json @public=no
+replay_movie          | mac   | 180 | @res=1280x720 --window --map=res://maps/torus_strapwork.json --spectator --no-link --replay-state=@flight:torus_strapwork --replay-smooth --replay-speed=0 --replay-from=10 --replay-to=12 --movie=@out/movie.mp4 --ffmpeg=/opt/homebrew/bin/ffmpeg
+
 # The spectator, the HUD, the panel and the controls
 attribution_wrap      | mac   | 300 | @res=1280x720 --window --map=res://maps/google_earth.earth.json --tiles=/nowhere/a/long/path/to/tiles/that/are/not/there/for/the/attribution/line/to/run/past/the/window/edge/and/then/some/more/folders/deeper/still/so/that/it/wraps/onto/a/second/line/at/any/window/width/tileset.json
 bindings_check        | mac   | 120 | --map=res://maps/torus_strapwork.json
