@@ -1047,6 +1047,12 @@ impl ErSphere {
         SphereKept::default().transform(&text(to)?, rho, &text(from)?)
     }
 
+    /// Where the globe's center is in a flight state's world (flight_between())
+    fn center_of(&mut self, state: &Value) -> Option<V3> {
+        let rho = self.world.as_ref().map(Globe::rho)?;
+        center(&Globe::from_text(state.get("world")?.as_str()?, rho)?)
+    }
+
     /// follow(), its errors as text
     fn follow_state(&mut self, text: &str) -> Result<(), String> {
         let Some(rho) = self.world.as_ref().map(Globe::rho) else { return Err("no map loaded".into()) };
@@ -1087,7 +1093,7 @@ impl ErSphere {
 }
 
 // (and the flight #[func]s every map class has alike: drone::flight_funcs!)
-crate::drone::flight_funcs!(ErSphere);
+crate::drone::flight_funcs!(ErSphere, ErSphere::center_of);
 
 #[godot_api]
 impl ErSphere {

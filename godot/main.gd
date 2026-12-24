@@ -47,7 +47,9 @@ const THUMBNAIL_MOST := 4.0
 const LAST_AFTER := 5.0
 ## The headset's thumbnails' size (drawn offscreen: xr.gd's picture())
 const THUMBNAIL_SIZE := Vector2i(640, 360)
+## Whether a map's picture is being drawn, and whether one is being drawn, read or kept (take_thumbnail())
 var taking := false
+var keeping := false
 ## A test's --frames-whole: the frames' pieces outside the view drawn too (frames_look())
 var frames_whole := false
 ## A test's other cameras that draw this world too (tests/xr_loops.gd's): what they see is drawn as well (frames_look())
@@ -523,8 +525,8 @@ func app_changed(id: String, value: Variant) -> void:
 ## The panel's Cavity and Outlines: Blender's Solid view's lines, put on the view's picture once everything in it is
 ## drawn (lines.gd). Both off, there's nothing on the view's compositor, and the renderer makes no picture of the normals.
 func show_lines() -> void:
-	var cavity := lines_on("cavity")
-	var outlines := lines_on("outlines")
+	var cavity := lines_on("cavity", map)
+	var outlines := lines_on("outlines", map)
 	if not cavity and not outlines:
 		# (another's is left alone: tests/eye_pictures.gd's)
 		if lines != null:
@@ -547,21 +549,24 @@ func show_lines() -> void:
 func fit_lines(node: Node3D) -> void:
 	# A scene map's own outlines (its objects' back faces drawn wider, black), which stand aside for Blender's
 	if node.has_method("set_own_outlines"):
-		node.set_own_outlines(not lines_on("outlines"))
+		node.set_own_outlines(not lines_on("outlines", node))
 	# A solid fractal's pixels, which way they face and how far off they are (march_lined.gdshaderinc)
 	if node.has_method("set_lined"):
-		node.set_lined(lines_on("cavity") or lines_on("outlines"))
+		node.set_lined(lines_on("cavity", node) or lines_on("outlines", node))
 
 
-## Whether the panel's Cavity or Outlines is drawn: on the screen's renderer only (the headset's has no picture of the
-## normals), and not over the Earth, whose tiles have no edges to draw (the add-on's Earth has neither in Blender), nor
-## in the endless rooms: a bent space's beams are drawn nearer than they are (rooms/look.rs), and lines.gd goes by the
-## depth for the fog and by a normal their material doesn't give
-func lines_on(id: String) -> bool:
+## Whether the panel's Cavity or Outlines is drawn over a map's node (the one flown, or a new one of its file made ready:
+## reload.gd): on the screen's renderer only (the headset's has no picture of the normals), and not over the Earth, whose
+## tiles have no edges to draw (the add-on's Earth has neither in Blender), nor in the endless rooms: a bent space's beams
+## are drawn nearer than they are (rooms/look.rs), and lines.gd goes by the depth for the fog and by a normal their
+## material doesn't give; nor on a map with nothing that takes a line (the Cantor cubes: ErCopies.has_lines()), where
+## they'd cost a frame all the same: every pixel's normal and depth drawn first and then looked at
+func lines_on(id: String, node: Node3D) -> bool:
 	# (headless Godot says it's the screen's renderer too, with no device to draw on)
 	return xr == null and RenderingServer.get_current_rendering_method() == "forward_plus" \
 		and RenderingServer.get_rendering_device() != null and bool(ui.app(id)) \
-		and not (map_path.ends_with(".earth.json") or map_path.ends_with(".rooms.json"))
+		and not (map_path.ends_with(".earth.json") or map_path.ends_with(".rooms.json")) \
+		and not (node != null and node.has_method("has_lines") and not node.has_lines())
 
 
 ## The flight's sound as the panel has it now (sound.gd): made if any of it is on (it goes by itself once it's all off).
@@ -961,32 +966,55 @@ func set_fog(name: String, value: Variant) -> void:
 
 
 ## The view as the map's picture in the panel's Maps: drawn once without the panel, the HUD, the text and the lesson's words
-## (not while the map's held over black as it loads, nor kept if another map was loaded before it was drawn)
+## (not while the map's held over black as it loads, nor kept if another map was loaded before it was drawn). Read back
+## and kept while the frames go on
 func take_thumbnail() -> void:
-	if taking or load_hold >= 0.0 or DisplayServer.get_name() == "headless":
+	if taking or keeping or load_hold >= 0.0 or DisplayServer.get_name() == "headless":
 		return
 	taking = true
+	keeping = true
 	var of := loads
+	var name: String = ui.map_name
+	var picture: Image
 	if xr != null:
 		# The headset's frames go to its display, not to a texture to read: drawn offscreen from the drone's camera
-		var picture: Image = await xr.picture(THUMBNAIL_SIZE)
+		picture = await xr.picture(THUMBNAIL_SIZE)
 		taking = false
-		if picture != null and not picture.is_empty() and of == loads:
-			ui.keep_thumbnail(picture)
-		return
-	var over := [ui.panel, hud, readout] + ([lesson] if lesson != null else [])
-	var shown := over.map(func(part: Node) -> bool: return part.visible)
-	for part in over:
-		part.visible = false
-	await RenderingServer.frame_post_draw
-	var image := get_viewport().get_texture().get_image()
-	for k in range(over.size()):
-		# (the lesson may have ended meanwhile)
-		if is_instance_valid(over[k]):
-			over[k].visible = shown[k]
-	taking = false
-	if image != null and not image.is_empty() and of == loads:
-		ui.keep_thumbnail(image)
+		if of != loads:
+			picture = null
+	else:
+		var over := [ui.panel, hud, readout] + ([lesson] if lesson != null else [])
+		var shown := over.map(func(part: Node) -> bool: return part.visible)
+		for part in over:
+			part.visible = false
+		await RenderingServer.frame_post_draw
+		for k in range(over.size()):
+			# (the lesson may have ended meanwhile)
+			if is_instance_valid(over[k]):
+				over[k].visible = shown[k]
+		taking = false
+		if of == loads:
+			picture = await picture_of(get_viewport())
+	if picture != null and not picture.is_empty():
+		await ui.keep_thumbnail(picture, name)
+	keeping = false
+
+
+## A view's picture as it was last drawn (right after a frame is), read from the graphics card a few frames later, with
+## none of them waiting for it. (Godot's own get_image() has the frame wait till the card has drawn all it was given and
+## handed the picture over.)
+func picture_of(view: Viewport) -> Image:
+	var device := RenderingServer.get_rendering_device()
+	var texture := RenderingServer.texture_get_rd_texture(view.get_texture().get_rid()) if device != null else RID()
+	var kept: RDTextureFormat = device.texture_get_format(texture) if texture.is_valid() else null
+	if kept == null or kept.format != RenderingDevice.DATA_FORMAT_R8G8B8A8_UNORM:
+		return view.get_texture().get_image()
+	var read := []
+	if device.texture_get_data_async(texture, 0, func(data: PackedByteArray) -> void: read.append(data)) != OK:
+		return view.get_texture().get_image()
+	while read.is_empty():
+		await get_tree().process_frame
+	return Image.create_from_data(kept.width, kept.height, false, Image.FORMAT_RGBA8, read[0])
 
 
 ## The panel opened or shut by a controller (gamepad.gd: a gamepad's Panel button, a radio's stick command): in the
@@ -1027,6 +1055,9 @@ func menu_button() -> void:
 ## The first lesson (lesson.gd), from the menu, on a world of its own
 func start_lesson() -> void:
 	menu.leave()
+	# (the menu can be open over one: it ended itself a frame later, and took the new one for its own)
+	if lesson != null:
+		lesson.finish()
 	lesson = Lesson.new()
 	add_child(lesson)
 	lesson.start(self)

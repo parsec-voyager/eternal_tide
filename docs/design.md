@@ -83,7 +83,8 @@ go of, so the test needs it off.)
   Mesh switch).
 - The HUD in renders: both, switchable.
 - Orbit's and zoom's pivot on sphere and surface maps is the map's true center (the planet's core, the mesh's
-  origin), not the crosshair's point.
+  origin), not the crosshair's point. Where there's none to go about (an endless plane, or a map so deep that the center
+  is past what the numbers hold the drone's height at), the point straight below.
 - A click never picks the drone's own parts (Drone, Drone_Camera, the clip objects); nor does Select Nearest.
 - A helper mesh the add-on adds to a scene is hidden or has no loose vertices (loose vertices drew as black squares).
 - A flight starts where the last one left off: position, orientation and velocity.
@@ -178,6 +179,9 @@ Godot gets what Blender's side panel offers, not a copy of it.
   per-map overrides of the map's exported defaults (physics, scaling tools, feature factors, the HUD), with "reset to
   map defaults". Each device keeps its own `user://profile.json`.
 - Flying goes on with the panel open, edits applying live, as in Blender, with a pause toggle in it.
+- The headset's own menu pauses the flight, as taking the headset off does, and shutting it leaves the flight paused
+  with the panel open (with the Easy controls the game's own menu): any of the Quest controllers' A, B, X and Y shuts
+  it and flies on.
 - **Its look:** a translucent dark glass panel sliding in from the side (Tab, or a controller's menu button); its
   tabs a vertical list to the left of the open panel, each with an accent from the B = 127 palette; instruments over
   bare numbers (rate curves, live gimbals, "learn axis"). In the headset it's a panel in the world, worked by the

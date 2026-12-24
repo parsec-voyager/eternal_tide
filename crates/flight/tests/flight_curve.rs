@@ -1,6 +1,6 @@
 //! A logged flight's states put on a smooth curve (drone.rs's state_between(): a movie of the flight, more pictures a
-//! second than its log has states): through every state, a dive's height kept for its size, across a world's change and
-//! a scene's loops and wraps, and as it was flown.
+//! second than its log has states): through every state, a dive's height kept for its size, an orbit's over a globe,
+//! across a world's change and a scene's loops and wraps, and as it was flown.
 
 use eternal_return_core::features::Target;
 use eternal_return_flight::drone::{Drone, Placing, flight_state, scene_jump, state_between};
@@ -38,8 +38,18 @@ fn between(
     at: f64,
     place: &mut dyn FnMut(&Value, &Value, f64) -> Option<Placing>,
 ) -> (Value, String) {
+    between_round(states, at, None, place)
+}
+
+/// The same on a map with a center there
+fn between_round(
+    states: &[(f64, String)],
+    at: f64,
+    center: Option<[f64; 3]>,
+    place: &mut dyn FnMut(&Value, &Value, f64) -> Option<Placing>,
+) -> (Value, String) {
     let states: Vec<(f64, &str)> = states.iter().map(|(time, text)| (*time, text.as_str())).collect();
-    let text = state_between(&states, at, place);
+    let text = state_between(&states, at, center, place);
     (serde_json::from_str(&text).unwrap(), text)
 }
 
@@ -109,6 +119,46 @@ fn a_dives_height_goes_as_the_drones_size() {
         let (now, _) = between(&states, 0.1 + 0.005 * k as f64, &mut same_world);
         let heights = position(&now)[2] / scale(&now);
         assert!((heights - 5.0).abs() < 1e-6, "{heights} of its sizes up, not 5");
+    }
+}
+
+#[test]
+fn an_orbit_keeps_its_height_over_a_globe() {
+    // Three of its sizes over a globe, orbiting at 1.5 radians a second as it sinks to two: the height by the drone's
+    // place from the ground's point under the start, the center a radius below that
+    let mut straight = 0.0f64;
+    for radius in [1e3, 1e6, 1e9, 1e12] {
+        let sunk = |t: f64| 3.0 - 2.0 * t;
+        let at = |t: f64| {
+            let (turn, out) = (1.5 * t, radius + sunk(t));
+            // (cos - 1 without its cancellation: the drone stays near the start, as a state's place does its anchor)
+            [out * turn.sin() * 0.6, out * turn.sin() * 0.8, sunk(t) - 2.0 * out * (0.5 * turn).sin().powi(2)]
+        };
+        let height = |p: [f64; 3]| {
+            let aside = p[0] * p[0] + p[1] * p[1];
+            let up = radius + p[2];
+            p[2] + aside / ((up * up + aside).sqrt() + up)
+        };
+        let states: Vec<_> = (0..4).map(|k| 0.1 * k as f64).map(|t| (t, state("w", at(t), 1.0))).collect();
+        let rounded = radius * 1e-15; // (a float's last digit there, some times over)
+        for k in 1..20 {
+            let t = 0.1 + 0.005 * k as f64;
+            let round = |center| position(&between_round(&states, t, center, &mut same_world).0);
+            let now = height(round(Some([0.0, 0.0, -radius])));
+            assert!((now - sunk(t)).abs() < 1e-4 + rounded, "a globe of {radius}: {now} up at {t}, not {}", sunk(t));
+            straight = straight.max((height(round(None)) - sunk(t)).abs());
+        }
+    }
+    assert!(straight > 1e6, "on straight lines it was only {straight} off");
+}
+
+#[test]
+fn a_center_near_the_drone_changes_nothing() {
+    // (a small thing flown past, or through: the course isn't an orbit's, and a line bent round a point on it breaks)
+    let states = climbing(|_| "w");
+    for t in [0.12, 0.17, 0.2] {
+        let plain = between(&states[..4], t, &mut same_world).1;
+        assert_eq!(between_round(&states[..4], t, Some([19.0, 1.0, 3.0]), &mut same_world).1, plain);
     }
 }
 

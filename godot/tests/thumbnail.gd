@@ -5,7 +5,8 @@ extends Node
 ## December 2026 were (the hunt for new bugs, 22 December: kept for good): the panel's cards let go of it, and the map
 ## loaded again gets its own, asked for in the hold or not, and settles: its builds all in at rest (the movies wait for
 ## it: replay_movie.gd). Loaded once more and dived from its first frame, its builds never all in, it still gets one,
-## near its start (the code review of 23 December 2026: it got none till the pilot stopped).
+## near its start (the code review of 23 December 2026: it got none till the pilot stopped). And no frame waits for the
+## whole of it, read back, made small and saved (24 December 2026: an eighth of a second on the user's Mac).
 ## Prints a THUMBNAIL line a check, and THUMBNAIL PASS or FAIL, then quits.
 
 ## The longest a map is waited for (s)
@@ -46,8 +47,11 @@ func run() -> void:
 		await get_tree().process_frame
 	print("THUMBNAIL held %.1f s" % ((Time.get_ticks_msec() - began) / 1000.0))
 	check("no picture taken in the hold", not FileAccess.file_exists(path))
+	var kept_in := 0
 	while not (main.pictured and FileAccess.file_exists(path)) and Time.get_ticks_msec() - began < LOAD_LIMIT * 1000.0:
 		await get_tree().process_frame
+		kept_in += int(main.keeping)
+	check("the frames go on while it's read and saved (%d of them)" % kept_in, kept_in > 1)
 	check("the map's own picture is kept (light %.3f)" % light(path), light(path) > 0.02)
 	while not main.map.settled() and Time.get_ticks_msec() - began < LOAD_LIMIT * 1000.0:
 		await get_tree().process_frame
