@@ -1,7 +1,8 @@
 //! The meshes a copies map's solids are drawn with, one for each level of detail: corners that say where on a rounded
 //! cone they go, which copies.gdshaderinc's placed() then works out for each solid and each eye. A corner is, across
 //! the side (-1 to 1, outline to outline) and along it (0 to 1), and 0; or of a ball at an end, which way from the
-//! middle of what's seen of it, and 2 (the first end's) or 4 (the second's) more than how far out to its outline.
+//! middle of what's seen of it, and 2 (the first end's) or 4 (the second's) more than how far out to its outline. A
+//! disk's corners are of its two faces and its round edge (disk_placed()).
 
 use godot::classes::mesh::{ArrayType, PrimitiveType};
 use godot::classes::multi_mesh::TransformFormat;
@@ -26,7 +27,7 @@ struct Cut {
     rings: usize,
 }
 
-const CUTS: [Cut; LEVELS] = [
+const CUTS: [Cut; LEVELS_OF_CONES] = [
     Cut { pixels: 1.5, strips: 2, rows: 1, wedges: 0, rings: 0 },
     Cut { pixels: 3.0, strips: 2, rows: 1, wedges: 6, rings: 1 },
     Cut { pixels: 6.0, strips: 4, rows: 1, wedges: 8, rings: 2 },
@@ -39,9 +40,50 @@ const CUTS: [Cut; LEVELS] = [
     Cut { pixels: 250.0, strips: 40, rows: 1, wedges: 48, rings: 16 },
     Cut { pixels: f64::INFINITY, strips: 80, rows: 8, wedges: 112, rings: 52 },
 ];
-pub(super) const LEVELS: usize = 10;
+const LEVELS_OF_CONES: usize = 10;
 /// The levels from here on are for what the eye may be inside of
-pub(super) const INSIDE: usize = 7;
+const INSIDE: usize = 7;
+
+/// The same for a disk. One thinner than a pixel is its outline alone (sides), of so many corners. Else into how many
+/// ways round from under the eye its face is cut, each in how many rows, and its round edge, each in how many bands
+enum DiskCut {
+    Thin { pixels: f64, sides: usize },
+    Round { pixels: f64, ways: usize, rows: usize, bands: usize },
+}
+
+const DISK_CUTS: [DiskCut; 10] = [
+    DiskCut::Thin { pixels: 2.0, sides: 6 },
+    DiskCut::Thin { pixels: 4.0, sides: 8 },
+    DiskCut::Thin { pixels: 10.0, sides: 12 },
+    DiskCut::Thin { pixels: 40.0, sides: 24 },
+    DiskCut::Round { pixels: 10.0, ways: 12, rows: 1, bands: 2 },
+    DiskCut::Round { pixels: 30.0, ways: 20, rows: 1, bands: 2 },
+    DiskCut::Round { pixels: 100.0, ways: 36, rows: 1, bands: 4 },
+    DiskCut::Round { pixels: 400.0, ways: 64, rows: 1, bands: 8 },
+    DiskCut::Round { pixels: f64::INFINITY, ways: 96, rows: 8, bands: 20 },
+    // For what the eye may be inside of: with its other face
+    DiskCut::Round { pixels: f64::INFINITY, ways: 128, rows: 8, bands: 48 },
+];
+const DISK_INSIDE: usize = DISK_CUTS.len() - 1;
+
+/// The cones' levels, then the disks'
+pub(super) const LEVELS: usize = LEVELS_OF_CONES + DISK_CUTS.len();
+
+/// Which shader a level's drawn with: the cones', the disks' or what the eye may be inside of
+#[derive(Clone, Copy)]
+pub(super) enum Look {
+    Cone,
+    Disk,
+    Inside,
+}
+
+pub(super) fn look_of(level: usize) -> Look {
+    match level.checked_sub(LEVELS_OF_CONES) {
+        None if level < INSIDE => Look::Cone,
+        Some(disk) if disk < DISK_INSIDE => Look::Disk,
+        _ => Look::Inside,
+    }
+}
 
 /// How a solid's seen: the half of it that faces the eye, all round it from past its point, or maybe from inside
 pub(super) enum Seen {
@@ -59,12 +101,30 @@ pub(super) fn level_of(pixels: f64, seen: Seen) -> usize {
     match seen {
         Seen::Half => first(0..INSIDE),
         Seen::Round => (first(0..INSIDE) + 1).min(INSIDE - 1),
-        Seen::Inside => first(INSIDE..LEVELS),
+        Seen::Inside => first(INSIDE..LEVELS_OF_CONES),
     }
+}
+
+/// The level of detail for a disk whose radius is so many pixels, and its thickness
+pub(super) fn disk_level_of(pixels: f64, thick: f64, inside: bool) -> usize {
+    let fits = |cut: &DiskCut| match *cut {
+        DiskCut::Thin { pixels: most, .. } => thick <= 1.0 && pixels <= most,
+        DiskCut::Round { pixels: most, .. } => pixels <= most,
+    };
+    let first = DISK_CUTS.iter().position(fits).unwrap_or(DISK_INSIDE - 1);
+    LEVELS_OF_CONES + if inside { DISK_INSIDE } else { first }
 }
 
 /// How many triangles a level's solid has
 pub(super) fn triangles(level: usize) -> usize {
+    if let Some(disk) = level.checked_sub(LEVELS_OF_CONES) {
+        return match DISK_CUTS[disk] {
+            DiskCut::Thin { sides, .. } => sides - 2,
+            DiskCut::Round { ways, rows, bands, .. } => {
+                2 * ways * ((1 + (disk == DISK_INSIDE) as usize) * rows + bands)
+            }
+        };
+    }
     let Cut { strips, rows, wedges, rings, .. } = CUTS[level];
     2 * strips * rows + if rings > 0 { 2 * wedges * (2 * rings - 1) } else { 0 }
 }
@@ -105,13 +165,60 @@ impl Cut {
                 }
             }
         }
-        let mut arrays = VarArray::new();
-        arrays.resize(ArrayType::MAX.ord() as usize, &Variant::nil());
-        arrays.set(ArrayType::VERTEX.ord() as usize, &PackedVector3Array::from(corners).to_variant());
-        arrays.set(ArrayType::INDEX.ord() as usize, &PackedInt32Array::from(indices).to_variant());
-        let mut mesh = ArrayMesh::new_gd();
-        mesh.add_surface_from_arrays(PrimitiveType::TRIANGLES, &arrays);
-        mesh
+        made(corners, indices)
+    }
+}
+
+impl DiskCut {
+    /// Its corners as copies.gdshaderinc's disk_placed() has them, each triangle's front (Godot's: clockwise) out
+    fn mesh(&self, inside: bool) -> Gd<ArrayMesh> {
+        let (mut corners, mut indices) = (Vec::<Vector3>::new(), Vec::<i32>::new());
+        let share = |k: usize, of: usize| k as f32 / of as f32;
+        let (ways, rows, bands) = match *self {
+            DiskCut::Thin { sides, .. } => {
+                // (as big as the disk)
+                let out = (TAU / (sides as f64 * (TAU / sides as f64).sin())).sqrt() as f32;
+                corners.extend((0..sides).map(|k| Vector3::new(2.0 * share(k, sides), out, 3.0)));
+                indices.extend((2..sides as i32).flat_map(|k| [0, k, k - 1]));
+                return made(corners, indices);
+            }
+            DiskCut::Round { ways, rows, bands, .. } => (ways, rows, bands),
+        };
+        for (part, rows) in [(0, rows), (1, rows), (2, bands)] {
+            if part == 1 && !inside {
+                continue;
+            }
+            let base = corners.len();
+            for row in 0..=rows {
+                for way in 0..=ways {
+                    corners.push(Vector3::new(2.0 * share(way, ways) - 1.0, share(row, rows), part as f32));
+                }
+            }
+            for (row, way) in (0..rows).flat_map(|row| (0..ways).map(move |way| (row, way))) {
+                let [a, b] = [row, row + 1].map(|row| (base + row * (ways + 1) + way) as i32);
+                // (round the eye the ways of a face go clockwise from above; the edge goes up and to the right)
+                let quad = if part == 1 { [a, b + 1, b, a, a + 1, b + 1] } else { [a, b, b + 1, a, b + 1, a + 1] };
+                indices.extend(quad);
+            }
+        }
+        made(corners, indices)
+    }
+}
+
+fn made(corners: Vec<Vector3>, indices: Vec<i32>) -> Gd<ArrayMesh> {
+    let mut arrays = VarArray::new();
+    arrays.resize(ArrayType::MAX.ord() as usize, &Variant::nil());
+    arrays.set(ArrayType::VERTEX.ord() as usize, &PackedVector3Array::from(corners).to_variant());
+    arrays.set(ArrayType::INDEX.ord() as usize, &PackedInt32Array::from(indices).to_variant());
+    let mut mesh = ArrayMesh::new_gd();
+    mesh.add_surface_from_arrays(PrimitiveType::TRIANGLES, &arrays);
+    mesh
+}
+
+fn mesh(level: usize) -> Gd<ArrayMesh> {
+    match level.checked_sub(LEVELS_OF_CONES) {
+        Some(disk) => DISK_CUTS[disk].mesh(disk == DISK_INSIDE),
+        None => CUTS[level].mesh(),
     }
 }
 
@@ -131,7 +238,7 @@ impl Level {
         solids.set_transform_format(TransformFormat::TRANSFORM_3D);
         solids.set_use_custom_data(true);
         solids.set_custom_aabb(everywhere);
-        solids.set_mesh(&CUTS[level].mesh());
+        solids.set_mesh(&mesh(level));
         let mut node = MultiMeshInstance3D::new_alloc();
         node.set_name(&format!("solids{level}"));
         node.set_multimesh(&solids);

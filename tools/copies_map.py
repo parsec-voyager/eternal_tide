@@ -13,6 +13,8 @@ shape is one of:
   and so on up for ever, which of the three each time by the seed (--seed).
 - "odd": without a biggest too, of two kinds of branch, picked by the seed at every fork and on the way up: the fork's,
   and a bent one that ends in four of odd angles and sizes.
+- "forest": some fifty trees on a round island, each of one of four kinds picked by the seed, which also says where they
+  stand and how big each is. The forest has an edge; every tree in it goes on for ever.
 
 A map point p is at center + unit p of the home piece: the center three decimal strings, exact to their last digit, so a
 map can start any number of digits down (--center x y z --unit u, a digit of the center for each of the unit's and a few
@@ -26,6 +28,7 @@ down:
 import argparse
 import json
 import math
+import random
 from decimal import Decimal, getcontext
 
 from march_map import look
@@ -112,6 +115,156 @@ def odd(seed):
     return plant({"branch": three(), "bent": bent}, True, seed)
 
 
+def toward(way):
+    """The turn that takes a branch's own way, up, straight to another"""
+    x, y, z = (part / math.hypot(*way) for part in way)
+    size = math.sqrt((1 + z) ** 2 + x * x + y * y)
+    return kept([(1 + z) / size, -y / size, x / size, 0.0])
+
+
+def aside(lean, round_, twist=0.0):
+    """The turn of a branch that leans so far that way round, itself turned about its own way first (degrees)"""
+    return then(turn(Z, twist), then(turn(Y, lean), turn(Z, round_)))
+
+
+def leaf(at, axis, size, color):
+    """A leaf: a thin disk"""
+    way = [round(part / math.hypot(*axis), 4) for part in axis]
+    at = [round(part, 4) for part in at]
+    return {"disk": at, "axis": way, "radii": [size, round(0.03 * size, 5)], "color": color}
+
+
+def leaves(count, size, color):
+    """Leaves at the end of a branch: one over its tip and the others down its sides"""
+    made = []
+    for k in range(count):
+        way, lean = math.radians(137.5 * k + 20.0), math.radians(20.0 + 25.0 * (k % 3))
+        out, up = (size, 1.0 - 0.4 * k / count) if k else (0.0, 1.0 + 0.4 * size)
+        across, along = math.cos(way), math.sin(way)
+        axis = [-math.sin(lean) * across, -math.sin(lean) * along, math.cos(lean)]
+        made.append(leaf([out * across, out * along, up], axis, size, color))
+    return made
+
+
+def branched(kind, held, radii, color, tips, more=()):
+    """A kind that's one branch, with a copy at its tip for each turn and scale; one that leads holds the kind itself (a
+    pine's trunk goes on for ever), the others what's held"""
+    copies = [{"id": f"{k}", "kind": kind if leads else held, "position": TIP, "turn": turned, "scale": scale}
+              for k, (turned, scale, leads) in enumerate(tips)]
+    solids = [{"from": [0.0, 0.0, 0.0], "to": TIP, "radii": radii}, *more]
+    return {kind: {"solids": solids, "color": color, "copies": copies}}
+
+
+def round_about(tips, step=137.5):
+    """Copies at a tip, each leaning so far (degrees) and so big, one a step round from the last"""
+    return [(aside(lean, step * k, 50.0 * k), scale, False) for k, (lean, scale) in enumerate(tips)]
+
+
+def oak():
+    bark, green = [0.42, 0.32, 0.24], [0.46, 0.62, 0.22]
+    crown = round_about([(8, 0.48), (46, 0.44), (54, 0.40), (62, 0.36)])
+    return {
+        **branched("oak", "oak limb", [0.10, 0.06], bark, round_about([(6, 0.50), (40, 0.48), (48, 0.45), (56, 0.42)])),
+        **branched("oak limb", "oak twig", [0.10, 0.05], bark, crown, leaves(3, 0.40, green)),
+        **branched("oak twig", "oak twig", [0.05, 0.025], bark, crown, leaves(1, 0.36, green)),
+    }
+
+
+def poplar():
+    bark, gold = [0.84, 0.82, 0.76], [0.94, 0.74, 0.22]
+    crown = round_about([(5, 0.58), (26, 0.40), (30, 0.36), (36, 0.32)])
+    return {
+        **branched("poplar", "poplar limb", [0.07, 0.045], bark, crown),
+        **branched("poplar limb", "poplar twig", [0.07, 0.04], bark, crown, leaves(3, 0.26, gold)),
+        **branched("poplar twig", "poplar twig", [0.035, 0.02], bark, crown, leaves(1, 0.28, gold)),
+    }
+
+
+def pine():
+    """A trunk that goes on up for ever, five limbs round it at each length, and flat sprays of needles on those"""
+    bark, needles = [0.45, 0.31, 0.23], [0.22, 0.50, 0.33]
+    whorl = [(aside(1.5, 40.0, 67.0), 0.78, True)]
+    # (a limb's own x is down)
+    whorl += [(aside(100.0, 72.0 * k), 0.66, False) for k in range(5)]
+    spray = [(turn(X, lean), scale, False) for lean, scale in ((3.0, 0.52), (50.0, 0.40), (-46.0, 0.38))]
+    stem = {"id": "stem", "kind": "pine stem", "position": [0.0, 0.0, 0.35], "turn": turn(Z, 0.0), "scale": 0.5}
+    trunk = {"from": [0.0, 0.0, 0.0], "to": [0.0, 0.0, 0.35], "radii": [0.06, 0.05]}
+    return {
+        "pine": {"solids": [trunk], "color": bark, "copies": [stem]},
+        **branched("pine stem", "pine limb", [0.09, 0.07], bark, whorl),
+        **branched("pine limb", "pine twig", [0.045, 0.025], bark, spray, [
+            leaf([-0.06, 0.0, 0.55], [-1.0, 0.0, 0.1], 0.38, needles),
+            leaf([-0.03, 0.0, 1.1], [-1.0, 0.0, 0.0], 0.34, needles),
+        ]),
+        **branched("pine twig", "pine twig", [0.04, 0.02], bark, spray, [
+            leaf([-0.05, 0.0, 0.8], [-1.0, 0.0, 0.05], 0.36, needles),
+        ]),
+    }
+
+
+# Nine ends, as in the first tree drawn for this in Blender: each branch is as thick, and its copy as big, as it's long
+NINE = [[-5, 0, 5], [0, 5, 5], [5, 0, 5], [0, -5, 5], [0, 0, 15], [-5, -5, 10], [5, 5, 10], [5, -5, 10], [-5, 5, 10]]
+
+
+def maple():
+    """Nine branches from one place, on a trunk"""
+    bark, red = [0.42, 0.29, 0.25], [0.88, 0.34, 0.16]
+    kinds = {}
+    for kind, more in (("maple limb", []), ("maple twig", leaves(1, 0.26, red))):
+        solids, copies = [], []
+        for k, end in enumerate(NINE):
+            at, long = [round(x / 15, 6) for x in end], math.hypot(*end) / 15
+            radii = [round(0.035 * long, 5), round(0.014 * long, 5)]
+            solids.append({"from": [0.0, 0.0, 0.0], "to": at, "radii": radii})
+            scale = round(0.4 * long, 5)
+            copies.append({"id": f"{k}", "kind": "maple twig", "position": at, "turn": toward(end), "scale": scale})
+        kinds[kind] = {"solids": solids + more, "color": bark, "copies": copies}
+    crown = {"id": "crown", "kind": "maple limb", "position": [0.0, 0.0, 0.7], "turn": turn(Z, 0.0), "scale": 1.2}
+    trunk = {"from": [0.0, 0.0, 0.0], "to": [0.0, 0.0, 0.7], "radii": [0.075, 0.045]}
+    return {"maple": {"solids": [trunk], "color": bark, "copies": [crown]}, **kinds}
+
+
+# How far out the forest's trees stand, how many of them, and how many mounds
+STAND, TREES, MOUNDS = 7.0, 44, 14
+MOSSES = [[0.40, 0.50, 0.26], [0.50, 0.52, 0.28], [0.36, 0.45, 0.28], [0.50, 0.42, 0.29]]
+# Its island, from the top: how far down each layer's middle is, how far out it goes, half how thick it is, its color
+LAYERS = [
+    (0.35, 8.0, 0.35, [0.44, 0.48, 0.29]), (1.1, 7.4, 0.55, [0.45, 0.37, 0.29]), (2.1, 6.1, 0.7, [0.50, 0.44, 0.37]),
+    (3.2, 4.6, 0.8, [0.44, 0.39, 0.34]), (4.4, 3.0, 0.9, [0.49, 0.44, 0.39]),
+]
+
+
+def forest(seed):
+    """Trees of a few kinds on an island, with low mounds of moss and of earth"""
+    # Each tree where it's the farthest from all the others, of a few places tried
+    chance = random.Random(seed)
+    stands = []
+    for _ in range(TREES):
+        tried = []
+        for _ in range(12):
+            far, way = STAND * math.sqrt(chance.random()), chance.uniform(0.0, math.tau)
+            at = (far * math.cos(way), far * math.sin(way))
+            tried.append((min([math.dist(at, other) for other in stands], default=0.0), at))
+        stands.append(max(tried)[1])
+    copies = [{
+        "id": f"tree {k + 1}", "kind": ["pine", "oak", "poplar", "maple"], "position": [round(x, 3), round(y, 3), 0.0],
+        "turn": aside(chance.uniform(0.0, 5.0), chance.uniform(0.0, 360.0), chance.uniform(0.0, 360.0)),
+        "scale": round(chance.uniform(0.9, 1.5), 3),
+    } for k, (x, y) in enumerate(stands)]
+    solids = [{"disk": [0.0, 0.0, -deep], "axis": Z, "radii": [far, thick], "color": color}
+              for deep, far, thick, color in LAYERS]
+    for k in range(MOUNDS):
+        far, way = (STAND - 0.6) * math.sqrt(chance.random()), chance.uniform(0.0, math.tau)
+        wide = chance.uniform(0.5, 1.6)
+        solids.append({
+            "disk": [round(far * math.cos(way), 3), round(far * math.sin(way), 3), 0.0], "axis": Z,
+            "radii": [round(wide, 3), round(0.03 + 0.09 * (k + 1) / MOUNDS, 4)], "color": chance.choice(MOSSES),
+        })
+    solids.append({"from": [0.0, 0.0, -4.6], "to": [0.3, 0.2, -7.0], "radii": [1.9, 0.4], "color": [0.42, 0.37, 0.33]})
+    kinds = {**pine(), **oak(), **poplar(), **maple(), "forest": {"solids": solids, "copies": copies}}
+    return {"kinds": kinds, "home": "forest", "endless": False, "seed": seed}
+
+
 def carried(copy, v, point):
     """A point of a copy's (Decimals) in the piece that holds it, or a way of its"""
     # (a turn's numbers as the engine takes them, to 2^-60: its rules.rs)
@@ -148,6 +301,7 @@ SHAPES = {
     "fork": (fork, 1, ["1.1", "-2.9", "1.3"], [-1.0, 2.9, -0.3]),
     "climb": (climb, 2, ["1.1", "-2.9", "1.3"], [-1.0, 2.9, -0.3]),
     "odd": (odd, 4, ["1.1", "-2.9", "1.3"], [-1.0, 2.9, -0.3]),
+    "forest": (forest, 1, ["9.6", "-3.8", "2.5"], [-9.6, 3.8, -1.5]),
 }
 
 
