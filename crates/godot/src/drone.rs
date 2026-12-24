@@ -247,6 +247,7 @@ macro_rules! flight_funcs {
                 self.drone.set_velocity([0.0; 3]);
                 self.fly_frame(&[], &std::collections::BTreeMap::new(), eternal_return_core::features::STEP);
                 self.drone.set_velocity(velocity);
+                self.drone.owe_step();
             }
 
             /// A followed drone's features as a flight's first step finds them, before take_flight(): this map's own

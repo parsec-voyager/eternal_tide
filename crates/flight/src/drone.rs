@@ -473,6 +473,11 @@ impl Drone {
         self.features.resume(&from.features, self.pose.scale / from.shown().scale);
     }
 
+    /// A flight taken over flown on with no stop (Features::owe_step())
+    pub fn owe_step(&mut self) {
+        self.features.owe_step();
+    }
+
     /// The drone moved with what it rides on (a Blender drone parented to another object, that object moved): every
     /// point p fixed to that is now offset + s * p turned by turn. Its pose, its velocity's way and its clip planes go
     /// with it, nothing shown between; what its features measured in the world stays, so a ride counts as flight

@@ -6,6 +6,7 @@
   {"map": "sphere_ico_sierpinski.sphere.json", "name": "The Globe"},
   {"map": "knot_smooth.json", "name": "The Knot"},
   {"map": "plane_penrose_frames.json", "name": "The Plain"},
+  {"map": "forest.copies.json", "name": "The Forest"},
   {"map": "darb_sphere_frames.json", "name": "The Arch Moon"},
   {"map": "sphere_penrose_frames.json", "name": "The Penrose Moon"},
   {"map": "torus_strapwork.json", "name": "The Woven Ring"},

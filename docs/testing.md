@@ -68,8 +68,9 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   closures.
 - **Built against build-free floors:** `tools/floor_truth.sh`.
 - **The panel's Cavity and Outlines, or a solid material:** `tests/blender_lines.gd` on a map with frames, a scene map
-  and a fractal one: off, the picture is as without them; on, each line's strength is Blender's. It prints what they
-  cost, with `--rendering-method mobile` that they do nothing there.
+  and a fractal one, and on a solid fractal (which hands them its pixels' normals itself, `march_lined.gdshaderinc`):
+  off, the picture is as without them; on, each line's strength is Blender's. It prints what they cost, with
+  `--rendering-method mobile` that they do nothing there.
 - **The solid fractals (`march.rs`, `march_*.gdshader`):** the engine's test (`cargo test -p eternal_return_engine
   --test march`: every distance against whole numbers, to 250 decades down, at corners, edges and creases too), and the
   picture against the engine by `tests/march_check.gd` with `--drone`, on a few maps `tools/march_map.py` starts deep
@@ -120,9 +121,10 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
 - **Anything at all:** `tools/regress.sh <out> mac` (the verdict tests the batteries don't fly; `quest` in the
   headset).
 - **Loading a map, the panel's settings on it, or what a followed flight carries:** `tests/reload_map.gd` on a map of
-  each kind (its file changed, broken, put back, changed with a setting and in a pause while it's flown;
-  `--with=<file>` for another shape under the drone). A tree without a top fails its CLIMB with "another SIZE": the drone
-  grows past its start there, as it's meant to. One run at a time: they share a folder.
+  each kind (its file changed, broken, put back, changed with a setting and in a pause while it's flown, by an
+  autopilot's dive and by the sticks; `--with=<file>` for another shape under the drone). A tree without a top fails its
+  CLIMB with "another SIZE": the drone grows past its start there, as it's meant to. One run at a time: they share a
+  folder.
 - **Over time:** `tools/soak.sh <out> <map> <minutes> [mac|quest]` (memory, video memory, nodes: FAIL where one
   grows).
 - **The spectator view and the link:** `tools/link_check.sh`, `tools/follow_compare.sh`, `tests/spectator_cost.gd`
@@ -445,6 +447,19 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   `a_level_finished_and_not_taken_in_yet_is_still_under_way` (a level never has two builds under way).
 - 12-24 that mend was tried on flights that ended far past the distance it acts at, so a bar still missing just short of
   it was called gone -> regress `level_off_knot`, a dive and a stop 18.5 heights aside, where it was.
+- 12-23 a reload was timed by its longest frame only, never by how long it waited: at rest on the smooth Darb torus every
+  one took the whole 5 s it may, for a level built ahead that's never shown there -> `reload_map.gd`'s "in after"; and on a
+  screen, the frame after the swap (a new sky's light was worked out in it).
+- 12-24 a map was loaded again under an autopilot's dive only, which moves the drone itself: flown by the sticks the drone
+  stood still for a step at every reload, and for up to 0.4 s at some on the smooth Darb torus, held at a surface built
+  from far -> `reload_map.gd` flown with `--sticks=0.3,0.2,-0.1,0` too (STOOD STILL); `features.rs`'s
+  `a_flight_taken_over_never_stands_still`.
+- 12-24 an autopilot's dive was only flown with a test's own settings: with the keyboard under Fly With, or the Easy
+  controls, saved in the app's it stood still, and `reload_map.gd` broke off with no verdict -> `reload_map.gd` says FAIL
+  (never FLOWN) at once.
+- 12-24 a reload's longest frame was told with no word of where in the reload it was: the Mac's 0.1 and 0.5 s ones were
+  the new map's first tick, asking the smooth chart 40 to 100 numbers with the chart's warmer at the supplier too ->
+  `reload_map.gd` names what the reload was at in it, the new map's tick, its length and its wait.
 - 12-24 the start menu and the lesson were tested with a new profile only, answered at once, on the first map and on a
   machine that flies: a pilot's profile from before, the first question left unanswered, a second world, a flight begun
   from the menu on a map that starts looking down, a Mac that follows a pilot and a pilot's own settings for the
