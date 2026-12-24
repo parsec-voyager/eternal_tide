@@ -1362,7 +1362,7 @@ the picture. It grows and drops back by turns in a dive, by 4% of the picture in
 and gone the next (54%). Likely the map's own surface, drawn behind the levels: not looked into. Seen with the pop
 detector's view (`xr_loops.gd`), the clip start set by hand; nobody has reported it.
 Origin: found by the check for flicker of the supertiles' finer bars, 24 December 2026; the same before that change.
-Last checked: 2026-12-24, on 7d51f92, in the cloud.
+Last checked: 2026-12-24, on bc378bd, in the cloud.
 
 ### [~] The shaders' guards against dividing by 0: their cost in the headset
 
