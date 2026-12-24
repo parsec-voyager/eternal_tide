@@ -62,8 +62,8 @@ Meta tests it. Recommended rules can be missed; the others can't.
 | Performance.1 | 60 fps or more for 45 minutes | **Not yet.** The longest run is some 20 minutes (71 fps on average, 21 December). A hot headset has held the game to 45. Each map that ships needs its 45 minutes |
 | Performance.3 | Something to see within 4 seconds of opening it | Yes: the loading picture comes at once (24 December). The game's own took 10 to 12 seconds, the last 6 of them black after the loading picture had gone: to mend |
 | Functional.1 | 45 minutes without a crash or a freeze | To fly, with the run above |
-| Functional.2 | The flight pauses when the Quest's menu opens | **Not yet**, being built (23 December) |
-| Input.4 | Under that menu it goes on drawing, shows no hands or controllers and takes no input | The build says it does. To see in the headset with the pause |
+| Functional.2 | The flight pauses when the Quest's menu opens | By design (24 December): it stands still, and goes on once the pilot shuts the panel that's open after. Seen in the made-up headset, its focus taken away and given back. To see worn |
+| Input.4 | Under that menu it goes on drawing, shows no hands or controllers and takes no input | By design (24 December). Seen in the made-up headset too: drawn on, no beam, no panel, and no button does anything. To see worn |
 | Functional.3 | Nobody gets stuck | By design: the start menu, the first lesson and the Easy controls (23 December). To see with someone who has never flown it |
 | Functional.4 | Nothing of the user's is lost | By design: settings are saved as they're changed |
 | Functional.5 | The view follows leaning and stepping, not only turning | By design |
