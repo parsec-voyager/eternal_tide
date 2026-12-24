@@ -616,6 +616,12 @@ impl Features {
         self.held = true;
     }
 
+    /// A step owed already: a flight taken over from the pose another showed goes on from there in the very next frame,
+    /// shown a step behind its steps as the other was (without it, it stood still for a step first)
+    pub fn owe_step(&mut self) {
+        self.left = STEP;
+    }
+
     /// The pose to show now: between the last two steps, by how far the frame got toward the next (positions in a
     /// straight line, the scale by the same share of its ratio, the turn the shorter way round). An orbit's step is an
     /// arc about its pivot, and its straight line passes under it by an eighth of the radius times the angle squared:

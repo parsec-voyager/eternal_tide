@@ -1212,3 +1212,31 @@ fn a_flight_taken_over_deep_down_climbs_out_as_it_would_have() {
         assert!(near(a, b), "{name}: the scale read out {b}, not {a}");
     }
 }
+
+#[test]
+fn a_flight_taken_over_never_stands_still() {
+    // Flown at a steady speed in frames of a third of a step, then taken over by other features from the pose shown, as
+    // a map loaded again does: the drone shown moves as far in each frame after as before (but for the air's drag)
+    let s = settings();
+    let (dt, speed) = (STEP / 3.0, 2.0);
+    let mut d = DroneState { velocity: [speed, 0.0, 0.0], ..DroneState::default() };
+    let (mut before, mut p) = (Features::new(0.1, 1e4), pose());
+    let mut fly = |f: &mut Features, p: &mut Pose| {
+        let from = f.shown(p).position[0];
+        f.frame(p, &mut d, &controls(), &s, dt, &mut nothing());
+        (f.shown(p).position[0] - from) / dt
+    };
+    for k in 0..20 {
+        let moved = fly(&mut before, &mut p);
+        assert!(k < 6 || (moved - speed).abs() < 0.05 * speed, "frame {k}: {moved}");
+    }
+    let mut p = before.shown(&p);
+    let mut after = Features::new(0.1, 1e4);
+    after.hold();
+    after.frame(&mut p, &mut DroneState::default(), &controls(), &s, STEP, &mut nothing());
+    after.owe_step();
+    for k in 0..20 {
+        let moved = fly(&mut after, &mut p);
+        assert!((moved - speed).abs() < 0.05 * speed, "frame {k} after: {moved}");
+    }
+}

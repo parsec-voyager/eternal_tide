@@ -101,6 +101,8 @@ var fog_drawn := 0.0
 ## The Earth's sky's material (its stars' size follows the view's pixels), and the line Google's terms require of a map
 ## of its tiles (ErEarth.attribution()), at the bottom left
 var sky_material: ShaderMaterial
+## The last sky drawn as Godot's own (sky.gdshader), as its map gave it (show_map())
+var sky_shown := {}
 ## The Earth's sky's quad (earth_sky.gdshader), while an Earth map is flown
 var earth_sky: MeshInstance3D
 var sky_pixel_angle := 0.0
@@ -504,8 +506,8 @@ func app_changed(id: String, value: Variant) -> void:
 			show_fog()
 		"cavity", "cavity_ridge", "cavity_valley", "outlines":
 			show_lines()
-			if map != null and map.has_method("set_own_outlines"):
-				map.set_own_outlines(not lines_on("outlines"))
+			if map != null:
+				fit_lines(map)
 		"send_state", "spectator", "spectator_view", "spectator_fps", "spectator_fullscreen", "spectator_screen":
 			apply_link()
 		"wind", "wind_volume", "drone_sound", "drone_volume":
@@ -539,6 +541,16 @@ func show_lines() -> void:
 	lines.outline = outlines
 	# (as Blender's, whose lines are a point wide: two pixels on a Retina display)
 	lines.reach = maxi(1, roundi(DisplayServer.screen_get_scale(get_window().current_screen)))
+
+
+## A map's node told of the lines, where it has something of its own to do for them
+func fit_lines(node: Node3D) -> void:
+	# A scene map's own outlines (its objects' back faces drawn wider, black), which stand aside for Blender's
+	if node.has_method("set_own_outlines"):
+		node.set_own_outlines(not lines_on("outlines"))
+	# A solid fractal's pixels, which way they face and how far off they are (march_lined.gdshaderinc)
+	if node.has_method("set_lined"):
+		node.set_lined(lines_on("cavity") or lines_on("outlines"))
 
 
 ## Whether the panel's Cavity or Outlines is drawn: on the screen's renderer only (the headset's has no picture of the
@@ -608,13 +620,18 @@ func load_map(path: String) -> void:
 	start_flight_log()
 
 
+## The class of the map at path, by its file's name
+func kind_of(path: String) -> String:
+	return "ErScene" if path.ends_with(".scene.json") else "ErEarth" if path.ends_with(".earth.json") else "ErMandelbrot" if path.ends_with(".mandelbrot.json") else "ErSphere" if path.ends_with(".sphere.json") else "ErFractal" if path.ends_with(".fractal.json") else "ErMarch" if path.ends_with(".march.json") else "ErRooms" if path.ends_with(".rooms.json") else "ErCopies" if path.ends_with(".copies.json") else "ErSurfaceMap"
+
+
 ## The node of the map at path, its file read
 func make_map(path: String) -> Node3D:
 	# (a test's --frames-grid=<n>: the frames' chunks a side, set before the map makes its slots)
 	for argument in Args.user():
 		if argument.begins_with("--frames-grid="):
 			ClassDB.class_call_static("ErSurfaceMap", "set_frames_grid", int(argument.trim_prefix("--frames-grid=")))
-	var node: Node3D = ClassDB.instantiate("ErScene" if path.ends_with(".scene.json") else "ErEarth" if path.ends_with(".earth.json") else "ErMandelbrot" if path.ends_with(".mandelbrot.json") else "ErSphere" if path.ends_with(".sphere.json") else "ErFractal" if path.ends_with(".fractal.json") else "ErMarch" if path.ends_with(".march.json") else "ErRooms" if path.ends_with(".rooms.json") else "ErCopies" if path.ends_with(".copies.json") else "ErSurfaceMap")
+	var node: Node3D = ClassDB.instantiate(kind_of(path))
 	node.map_path = path
 	add_child(node)
 	return node
@@ -636,7 +653,10 @@ func show_map(dressed := false) -> void:
 	else:
 		var material := ShaderMaterial.new()
 		# (the Earth's sky is its air's, up into space: earth_sky.gdshader, from the air's own uniforms)
-		material.shader = load("res://earth_sky.gdshader" if sky.has("earth") else "res://sky.gdshader")
+		# (and round a shape the Earth's wrapped onto, the shape's: shape_sky.gdshader)
+		material.shader = load("res://shape_sky.gdshader" if sky.has("shape") else "res://earth_sky.gdshader" if sky.has("earth") else "res://sky.gdshader")
+		if sky.has("shape"):
+			map.dress_sky(material)
 		var color: Color = sky["color"]
 		material.set_shader_parameter("fog_color", Vector3(color.r, color.g, color.b))
 		if sky.has("sun_direction"):
@@ -667,9 +687,13 @@ func show_map(dressed := false) -> void:
 			environment.background_color = Color.BLACK
 		else:
 			sky_material = null
-			var whole_sky := Sky.new()
-			whole_sky.sky_material = material
-			environment.sky = whole_sky
+			# (the same sky kept, as a map loaded again in place has it: Godot works a new one's light on the materials out
+			# in one frame, several times a frame's own length)
+			if sky != sky_shown:
+				var whole_sky := Sky.new()
+				whole_sky.sky_material = material
+				environment.sky = whole_sky
+				sky_shown = sky
 			environment.background_mode = Environment.BG_SKY
 	# The sun that lights the materials (look.gdshaderinc): the sky's, none on a map without one; how much, the scene's
 	var lighting: Color = sky.get("sun_color", Color.WHITE)
@@ -703,9 +727,7 @@ func show_map(dressed := false) -> void:
 
 ## Godot's own settings on a map's node, as the panel has them
 func fit_map(node: Node3D) -> void:
-	# A scene map's own outlines (its objects' back faces drawn wider, black), which stand aside for Blender's
-	if node.has_method("set_own_outlines"):
-		node.set_own_outlines(not lines_on("outlines"))
+	fit_lines(node)
 	# Godot's own clip start on every map (the panel's Clip Start, drone lengths), in place of the scene's
 	if node.has_method("set_clip_start"):
 		node.set_clip_start(float(ui.app("clip_start")))
