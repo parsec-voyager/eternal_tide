@@ -528,6 +528,17 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-24 nothing held the size a level is chosen by (`surface_tile()`) to the surface's own where the drone is: right by a
   corner of three faces it was a thousand times too much, and the game drew levels a thousand times too fine -> the
   engine's `pinched_tiles.rs`: beside the chart's own steps by every corner of 3 to 6 faces of two smooth maps.
+- 12-24 nothing held a deep place's picture, or what's laid out there, to the same place's higher up: right by a corner
+  of a smooth map (of other than four quads or six triangles) the floor's coarse levels stood up like a wall and its
+  fine ones were gone from some 60 halvings, and its bars were bent and scattered from some 45 -> the engine's
+  `smooth_corners.rs` (slopes from 2^-4 to 2^-300 of a side off corners of 3 to 14 faces, by exact points) and
+  `near_cuts.rs`'s `closer_by_...` (every point of a window stepped to as a bar's corner is, 100 to 200 halvings). A
+  corner's surface is the same picture smaller at each halving, so a place at 50 halvings is the check for its like at
+  900: compare the two pictures. Try corners 1 to 3 of a face too, where u or v is 1: a float there tells nothing under
+  2^-53.
+- 12-24 the 3D frames' pieces were held to the add-on's as 64-bit numbers, never as the 32-bit ones a host draws: right
+  by a corner of three triangles past 230 halvings all were 0 and every frame gone -> `mesh_pieces.rs`'s
+  `a_level_drawn_in_by_a_corner_is_held_by_32_bit_floats_in_the_same_place`.
 - 12-24 the Earth's floor was tested against slopes and creases, never between two walls nearer together than itself:
   their planes meet far off, and a drone put under a town was moved there, 955 km in one frame -> `between_two_walls`
   (crates/earth/src/flight.rs).

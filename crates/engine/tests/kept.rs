@@ -4,6 +4,7 @@
 mod common;
 
 use dashu::integer::IBig;
+use eternal_return_engine::keep::Placed;
 use eternal_return_engine::kept::{In, Kept};
 use eternal_return_engine::numbers::Element;
 use eternal_return_engine::rule::{Rule, Tile};
@@ -165,7 +166,8 @@ fn walked() -> (&'static Rule, Kept) {
 #[test]
 fn a_level_in_another_world_is_the_same_tiles_placed_there() {
     let (rule, mut level) = walked();
-    level.roots.values_mut().next().unwrap().placed = Some(([1.0, 2.0, 3.0], 0.25, 0.5));
+    level.roots.values_mut().next().unwrap().placed =
+        Some(Placed { place: [1.0, 2.0, 3.0], uv: [0.25, 0.5], rest: [0.0; 2] });
     let then = In { text: "v", levels: 31, rho: 3.0 };
     let (offset, scale) = ([10.0, 20.0, -30.0], 2.0);
     let fresh = level.rebased(rule, &then, offset, scale);

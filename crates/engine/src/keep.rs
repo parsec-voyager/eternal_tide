@@ -16,7 +16,7 @@ use crate::level::Tiles;
 use crate::mesh::Mesh;
 use crate::numbers::{Element, ExactPoint, Q5, float_sqrt, int_float, ldexp};
 use crate::rule::Rule;
-use crate::smooth::Stop;
+use crate::smooth::{Stop, of_float};
 use dashu::integer::IBig;
 use dashu::rational::RBig;
 use std::cell::OnceCell;
@@ -99,7 +99,18 @@ pub(crate) fn offset_of(point: &[Q5; 3], anchor: &[RBig; 3], n: i64, rho: f64) -
 #[derive(Debug, Clone, PartialEq)]
 pub struct Root {
     pub tau: Element,
-    pub placed: Option<(V3, f64, f64)>,
+    pub placed: Option<Placed>,
+}
+
+/// A root placed: its map place, and the face's (u, v) there, each as its nearest float (`uv`) and what it's past that
+/// (`rest`: [`Smooth::step`]'s).
+///
+/// [`Smooth::step`]: crate::smooth::Smooth::step
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Placed {
+    pub place: V3,
+    pub uv: [f64; 2],
+    pub rest: [f64; 2],
 }
 
 /// The point below as a face near it sees it: its ideal point (x, and y over the stretch), and what the step onto
@@ -158,7 +169,7 @@ pub(crate) fn exact_xy(rule: &Rule, z: &Element) -> (Q5, Q5) {
 /// on the face, `tau` (`grow` = LAMBDA^d): exactly, rounded once (x, and y times the stretch). The point below's
 /// place on a face for every level near it each tick (sub_ground::below_at()), for the giant levels' bars
 /// (rule_giants), and for the tiles a deep level keeps (keep_near()).
-pub(crate) fn place_from_root(rule: &Rule, seen: &Center, tau: &Element, grow: &Q5) -> [f64; 2] {
+pub fn place_from_root(rule: &Rule, seen: &Center, tau: &Element, grow: &Q5) -> [f64; 2] {
     let (x, y) = exact_xy(rule, tau);
     [seen.x.times_less(grow, &x), seen.y.times_less(grow, &y) * rule.ring.stretch]
 }
@@ -244,7 +255,7 @@ impl<'a> Ctx<'a> {
 
     /// A root's (face f's, the ring point tau) map place and (u, v): exactly from the anchor deep down, in float64
     /// from the mesh's own coordinates shallow.
-    fn root_place(&self, f: i64, tau: &Element) -> Result<(V3, f64, f64), Stop> {
+    fn root_place(&self, f: i64, tau: &Element) -> Result<Placed, Stop> {
         let face = f as usize;
         if self.world.n < FLOAT_N {
             let (x, y) = self.rule.ring.xy_float(tau);
@@ -254,7 +265,7 @@ impl<'a> Ctx<'a> {
             let mesh = self.chart.points(&[f], &[ur], &[vr])?[0];
             let anchor = self.world.anchor.float(&IBig::ONE);
             let unit = self.world.rho * ldexp(1.0, self.world.n);
-            Ok(([0, 1, 2].map(|k| unit * (mesh[k] - anchor[k])), ur, vr))
+            Ok(Placed { place: [0, 1, 2].map(|k| unit * (mesh[k] - anchor[k])), uv: [ur, vr], rest: [0.0; 2] })
         } else {
             // The root as the face's (u, v), exactly
             let shrink = self.shrink.get_or_init(|| self.rule.q_grow(-self.d));
@@ -262,12 +273,14 @@ impl<'a> Ctx<'a> {
             // Its place from the anchor's, in map units
             let anchor = self.anchor.get_or_init(|| self.world.anchor_rational());
             let place = offset_of(&self.chart.point_q5(face, &u, &v)?, anchor, self.world.n, self.world.rho);
-            Ok((place, u.float(), v.float()))
+            let uv = [u.float(), v.float()];
+            let past = |way: &Q5, float: f64| Ok::<_, Stop>(way.sub(&Q5::new(of_float(float)?, RBig::ZERO)).float());
+            Ok(Placed { place, uv, rest: [past(&u, uv[0])?, past(&v, uv[1])?] })
         }
     }
 
     /// A level's face's root placed, once.
-    pub(crate) fn place_root(&self, level: &mut Level, f: i64, placed: &mut Vec<i64>) -> Result<(V3, f64, f64), Stop> {
+    pub(crate) fn place_root(&self, level: &mut Level, f: i64, placed: &mut Vec<i64>) -> Result<Placed, Stop> {
         let root = level.roots.get(&f).ok_or_else(|| BadLevel(format!("no root for face {f}")))?;
         if let Some(found) = root.placed {
             return Ok(found);
@@ -295,11 +308,12 @@ impl<'a> Ctx<'a> {
         &self,
         level: &Level,
         faces: &[i64],
-        params: &BTreeMap<i64, (V3, f64, f64)>,
+        params: &BTreeMap<i64, Placed>,
         ideal: &[[f64; 2]],
     ) -> Result<Vec<V3>, Stop> {
         let count = faces.len();
-        let (mut ur, mut vr, mut du, mut dv) = (
+        let (mut ur, mut vr, mut rest, mut du, mut dv) = (
+            Vec::with_capacity(count),
             Vec::with_capacity(count),
             Vec::with_capacity(count),
             Vec::with_capacity(count),
@@ -307,17 +321,18 @@ impl<'a> Ctx<'a> {
         );
         for (t, &face) in faces.iter().enumerate() {
             let f = face as usize;
-            let (_place, u, v) = params[&face];
-            ur.push(u);
-            vr.push(v);
+            let root = &params[&face];
+            ur.push(root.uv[0]);
+            vr.push(root.uv[1]);
+            rest.push(root.rest);
             let (step_u, step_v) = self.frames.uv_float(f, ideal[t][0], ideal[t][1]);
             dv.push(step_v);
             du.push(step_u);
         }
-        let offsets = self.chart.steps(faces, &ur, &vr, &du, &dv, 1, self.small, None)?;
+        let offsets = self.chart.steps(faces, &ur, &vr, &rest, &du, &dv, 1, self.small, None)?;
         Ok((0..count)
             .map(|t| {
-                let place = params[&faces[t]].0;
+                let place = params[&faces[t]].place;
                 [0, 1, 2].map(|k| place[k] + level.scale * offsets[3 * t + k])
             })
             .collect())
@@ -390,7 +405,11 @@ pub fn place_roots(
     let ctx = Ctx::new(rule, &flat, frames, world, d);
     roots
         .iter()
-        .map(|(f, tau)| face_of(*f, chart, frames).and_then(|_| ctx.root_place(*f, tau).map_err(bad_of)))
+        .map(|(f, tau)| {
+            face_of(*f, chart, frames)?;
+            let Placed { place, uv: [u, v], .. } = ctx.root_place(*f, tau).map_err(bad_of)?;
+            Ok((place, u, v))
+        })
         .collect()
 }
 

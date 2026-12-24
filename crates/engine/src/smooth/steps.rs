@@ -391,6 +391,9 @@ impl ExactPlace {
 
 // ----- tiles' steps -----
 
+/// A point tiles are stepped from: its face, and its (u, v) and what it's past those, their floats' bits
+type From = (usize, [u64; 4]);
+
 impl Smooth {
     /// A face's point at (u, v): evaluate()'s for one point, without its arrays (a coarse irregular face's tiles
     /// are stepped a point at a time: the arrays, three allocations a point, were a third of the frames builder's
@@ -420,12 +423,18 @@ impl Smooth {
     /// scale), if that may be finer than the tiles. An irregular face's points in floats are good to some 1e-15 of
     /// the face whatever the step: a tenth of the height of a drone 2^-45 of it. Where floats don't hold `unit`,
     /// an irregular face's steps are exact whatever `small`, the tiles stepped from one point of it all at once.
+    ///
+    /// `rest`: how much further than (ur, vr) each tile's point is, less than those floats tell (none given: nothing).
+    /// By an extraordinary corner the steps go by how far off it they start, and by one at 1 of a parameter that far is
+    /// lost: a root 2^-60 of the face off it was taken to be the corner, and past 50 levels down a level's tiles on that
+    /// face came out as far off their places as they are from it (24 December 2026).
     #[allow(clippy::too_many_arguments)]
     pub fn step(
         &self,
         faces: &[i64],
         ur: &[f64],
         vr: &[f64],
+        rest: &[[f64; 2]],
         du: &[f64],
         dv: &[f64],
         per: usize,
@@ -433,7 +442,8 @@ impl Smooth {
         unit: Option<f64>,
     ) -> Result<Vec<f64>, Stop> {
         let tiles = faces.len();
-        if ur.len() != tiles || vr.len() != tiles || du.len() != tiles * per || dv.len() != tiles * per {
+        let rests = rest.is_empty() || rest.len() == tiles;
+        if !rests || ur.len() != tiles || vr.len() != tiles || du.len() != tiles * per || dv.len() != tiles * per {
             return bad("tiles' steps that don't fit their tiles");
         }
         if let Some(face) = faces.iter().find(|&&f| f < 0 || f as usize >= self.len()) {
@@ -446,11 +456,12 @@ impl Smooth {
         // A level's tiles on a face are stepped from one point of it, its root: each root's tiles together, its
         // expansion worked out once for all their points (a tile's own, every time, was most of a level's steps: a
         // plain level is 15,000 tiles of one point or six each, on a few dozen roots, in no order of them)
-        let mut places: Map<(usize, u64, u64), usize> = Map::default();
-        let mut roots: Vec<((usize, u64, u64), Vec<usize>)> = Vec::new();
+        let mut places: Map<From, usize> = Map::default();
+        let mut roots: Vec<(From, Vec<usize>)> = Vec::new();
         let mut last = usize::MAX;
         for t in 0..tiles {
-            let key = (faces[t] as usize, ur[t].to_bits(), vr[t].to_bits());
+            let [past_u, past_v] = rest.get(t).copied().unwrap_or([0.0; 2]);
+            let key = (faces[t] as usize, [ur[t], vr[t], past_u, past_v].map(f64::to_bits));
             // (most tiles have the last one's root: a piece's corners, a tile's pieces)
             if roots.get(last).is_none_or(|(root, _)| *root != key) {
                 last = *places.entry(key).or_insert_with(|| {
@@ -461,7 +472,7 @@ impl Smooth {
             roots[last].1.push(t);
         }
         // (Each root's tiles left to the exact way: where they are in the answer)
-        let mut by_root: BTreeMap<(usize, u64, u64), Vec<usize>> = BTreeMap::new();
+        let mut by_root: BTreeMap<From, Vec<usize>> = BTreeMap::new();
         let mut out = vec![0.0; tiles * per * 3];
         // A root's tiles' points (du, dv), gathered, and their steps put back where each tile's go
         let gather = |rows: &[usize]| -> (Vec<f64>, Vec<f64>) {
@@ -479,7 +490,7 @@ impl Smooth {
         };
         for (key, rows) in &roots {
             let key = *key;
-            let (f, u0, v0) = (key.0, f64::from_bits(key.1), f64::from_bits(key.2));
+            let (f, [u0, v0, ..]) = (key.0, key.1.map(f64::from_bits));
             if exact && !self.regular[f] {
                 by_root.entry(key).or_default().extend_from_slice(rows);
                 continue;
@@ -569,20 +580,15 @@ impl Smooth {
                 }
             }
         }
-        for ((f, u, v), rows) in by_root {
+        for ((f, from), rows) in by_root {
+            let [u, v, past_u, past_v] = from.map(f64::from_bits);
             let (mut gi, mut gj) = (Vec::with_capacity(rows.len() * per), Vec::with_capacity(rows.len() * per));
             for &t in &rows {
                 gi.extend_from_slice(&du[t * per..(t + 1) * per]);
                 gj.extend_from_slice(&dv[t * per..(t + 1) * per]);
             }
-            let found = self.offsets(
-                f,
-                &of_float(f64::from_bits(u))?,
-                &of_float(f64::from_bits(v))?,
-                &of_float(small)?,
-                &gi,
-                &gj,
-            )?;
+            let (u, v) = (of_float(u)? + of_float(past_u)?, of_float(v)? + of_float(past_v)?);
+            let found = self.offsets(f, &u, &v, &of_float(small)?, &gi, &gj)?;
             for (k, &t) in rows.iter().enumerate() {
                 for (q, point) in found[k * per..(k + 1) * per].iter().enumerate() {
                     out[(t * per + q) * 3..(t * per + q) * 3 + 3].copy_from_slice(point);

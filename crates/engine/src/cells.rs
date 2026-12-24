@@ -12,7 +12,7 @@ use crate::bars;
 use crate::below::World;
 use crate::chart::{Chart, V3};
 use crate::mesh::Mesh;
-use crate::numbers::quotient;
+use crate::numbers::{divided, quotient};
 use crate::smooth::Stop;
 use crate::tiling::split_near_flat;
 
@@ -285,19 +285,24 @@ pub fn floor(mesh: &Mesh, chart: &Chart, world: &World, ask: &Ask, floor: &Floor
         }
     }
     // Each cell's face's root: its place and (u, v), exactly I / m and J / m rounded once
+    // (and what each is past those floats: [`crate::smooth::Smooth::step`]'s)
     let mut placed = vec![None; faces];
     for root in &roots {
-        placed[root.face] = Some((root.place, quotient(&root.i, ask.m), quotient(&root.j, ask.m)));
+        let (u, past_u) = divided(&root.i, ask.m);
+        let (v, past_v) = divided(&root.j, ask.m);
+        placed[root.face] = Some((root.place, [u, v], [past_u, past_v]));
     }
     let (mut place, mut ur, mut vr) = (Vec::with_capacity(3 * n), Vec::with_capacity(n), Vec::with_capacity(n));
+    let mut rest = Vec::with_capacity(n);
     let (mut sigma, mut sigma_hi, mut twist) = (Vec::with_capacity(n), Vec::with_capacity(n), Vec::with_capacity(n));
     for &f in &found.face {
         let f = f as usize;
-        let (p, u, v) =
+        let (p, [u, v], past) =
             placed[f].ok_or_else(|| Stop::Bad(format!("cells on face {f}, which the walk gave no root")))?;
         place.extend_from_slice(&p);
         ur.push(u);
         vr.push(v);
+        rest.push(past);
         sigma.push(floor.sigma[f]);
         sigma_hi.push(floor.sigma_hi[f]);
         twist.push(floor.twist[f]);
@@ -321,6 +326,7 @@ pub fn floor(mesh: &Mesh, chart: &Chart, world: &World, ask: &Ask, floor: &Floor
         place: &place,
         ur: &ur,
         vr: &vr,
+        rest: &rest,
         ev_x: &ev_x,
         ev_y: &ev_y,
         sigma: &sigma,

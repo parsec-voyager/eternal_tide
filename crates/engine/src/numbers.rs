@@ -84,6 +84,14 @@ fn two_power(x: &IBig) -> Option<usize> {
     (x.sign() == Sign::Positive && zeros + 1 == x.bit_len()).then_some(zeros)
 }
 
+/// `a / b` as its nearest float and what's left of it past that, itself as its nearest float: the two together tell how
+/// far a number by 1 is from it to its own last digit (`b` over 0)
+pub fn divided(a: &IBig, b: &IBig) -> (f64, f64) {
+    let near = quotient(a, b);
+    let rest = integer_ratio(near).map_or(0.0, |(top, shift)| quotient(&((a << shift) - top * b), &(b << shift)));
+    (near, rest)
+}
+
 /// `a / b` as the nearest float (ties to even), whatever the sizes: infinity past a float's range, 0 under it. NaN
 /// for `b` = 0.
 pub fn quotient(a: &IBig, b: &IBig) -> f64 {

@@ -199,6 +199,7 @@ pub fn build(
         place: &params.place,
         ur: &params.ur,
         vr: &params.vr,
+        rest: &params.rest,
         ev_x: &ev_x,
         ev_y: &ev_y,
         sigma: &sigma,

@@ -27,9 +27,10 @@ use crate::below::{Below, World};
 use crate::chart::{Chart, V3};
 use crate::mesh::Mesh;
 use crate::numbers::quotient;
-use crate::smooth::Stop;
+use crate::smooth::{Stop, of_float};
 use dashu::base::DivRemEuclid;
 use dashu::integer::IBig;
+use dashu::rational::RBig;
 
 /// The face under the drone for the levels' lattices: see the module's notes. `place`: the foot's, map units from
 /// the anchor's point; `eu` and `ev` a step of the world's level along the face's u and v there; `bend` the most the
@@ -111,26 +112,16 @@ fn norm(a: V3) -> f64 {
 /// The ground under the drone: the point below (of `world`, whose level is `levels`: k to it cells across a face)
 /// and the chart's derivatives at its base.
 pub fn ground(mesh: &Mesh, chart: &Chart, world: &World, levels: i64, k: i64, below: &Below) -> Result<Ground, Stop> {
-    let inv_n = quotient(&IBig::ONE, &world.n);
-    let u = (quotient(&below.base.0, &world.n) + below.d[0] * inv_n).clamp(0.0, 1.0);
-    let v = (quotient(&below.base.1, &world.n) + below.d[1] * inv_n).clamp(0.0, 1.0);
-    let found = chart.derivatives(&[below.face as i64], &[u], &[v])?;
-    let vector = |which: usize| [found[which][0], found[which][1], found[which][2]];
-    // (the mesh's units to the map's: a step is 1 / N of the face's parameter, and a unit 1 / N of the mesh's)
-    let rho = world.rho;
-    let scaled = |a: V3| [rho * a[0], rho * a[1], rho * a[2]];
-    let second = [2, 3, 4].map(|which| norm(vector(which))).into_iter().fold(0.0, f64::max);
-    let (curve, third) = second_order(chart, below.face, u, v, &found, rho, inv_n)?;
+    let Orders { eu, ev, curve, third } = orders(chart, world, below.face, &below.base, below.d)?;
     Ok(Ground {
         face: below.face,
         sides: mesh.sides(below.face),
         base: below.base.clone(),
         foot: below.d,
-        place: scaled(below.foot),
-        eu: scaled(vector(0)),
-        ev: scaled(vector(1)),
-        // (a step each way: the three second derivatives' most, twice over, halved)
-        bend: rho * second * inv_n,
+        place: below.foot.map(|x| world.rho * x),
+        eu,
+        ev,
+        bend: bent(&curve),
         curve,
         third,
         curve_from: [0.0, 0.0],
@@ -229,22 +220,14 @@ fn beside(
     base: (IBig, IBig),
     foot_place: V3,
 ) -> Result<Ground, Stop> {
-    let inv_n = quotient(&IBig::ONE, &world.n);
-    let (u, v) = (quotient(&base.0, &world.n).clamp(0.0, 1.0), quotient(&base.1, &world.n).clamp(0.0, 1.0));
-    let found = chart.derivatives(&[g as i64], &[u], &[v])?;
-    let vector = |which: usize| [found[which][0], found[which][1], found[which][2]];
-    let rho = world.rho;
-    let scaled = |a: V3| [rho * a[0], rho * a[1], rho * a[2]];
-    let (eu, ev) = (scaled(vector(0)), scaled(vector(1)));
-    let at = scaled(world.offset(chart, g, &base.0, &base.1)?);
+    let Orders { eu, ev, curve, third } = orders(chart, world, g, &base, [0.0; 2])?;
+    let at = world.offset(chart, g, &base.0, &base.1)?.map(|x| world.rho * x);
     // The foot in steps along the frame (least squares: what's off the plane dropped)
     let dot = |p: V3, q: V3| p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
     let r = [foot_place[0] - at[0], foot_place[1] - at[1], foot_place[2] - at[2]];
     let (a11, a12, a22, b1, b2) = (dot(eu, eu), dot(eu, ev), dot(ev, ev), dot(eu, r), dot(ev, r));
     let det = (a11 * a22 - a12 * a12).max(1e-300);
     let foot = [(a22 * b1 - a12 * b2) / det, (a11 * b2 - a12 * b1) / det];
-    let second = [2, 3, 4].map(|which| norm(vector(which))).into_iter().fold(0.0, f64::max);
-    let (curve, third) = second_order(chart, g, u, v, &found, rho, inv_n)?;
     Ok(Ground {
         face: g,
         sides: mesh.sides(g),
@@ -253,7 +236,7 @@ fn beside(
         place: [0, 1, 2].map(|c| at[c] + foot[0] * eu[c] + foot[1] * ev[c]),
         eu,
         ev,
-        bend: rho * second * inv_n,
+        bend: bent(&curve),
         curve,
         third,
         // (the frame's point, its derivatives': the foot dropped on the frame is `foot` steps from it)
@@ -265,22 +248,56 @@ fn beside(
     })
 }
 
-/// The surface's second order at (u, v) of face g a step squared, and its third's most a step cubed (map units):
-/// the chart's second derivatives there (`found`, as chart.derivatives() gives them) and its third. (A step is 1 / n
-/// of the face's parameter: a derivative a step to the j is the parameter's times n to the -j, the map's units rho n.)
-fn second_order(
-    chart: &Chart,
-    g: usize,
-    u: f64,
-    v: f64,
-    found: &[Vec<f64>],
-    rho: f64,
-    inv_n: f64,
-) -> Result<([V3; 3], f64), Stop> {
-    let curve = [2, 3, 4].map(|which| [0, 1, 2].map(|k| rho * found[which][k] * inv_n));
+/// The surface about a point of a face in the world's steps along its parameters (map units): a step along each, its
+/// second order a step squared (along u twice, u and v, v twice) and the most of its third a step cubed
+struct Orders {
+    eu: V3,
+    ev: V3,
+    curve: [V3; 3],
+    third: f64,
+}
+
+/// The most the second order strays from a frame a step out each way: the three second derivatives' most, twice over,
+/// halved
+fn bent(curve: &[V3; 3]) -> f64 {
+    curve.iter().map(|&c| norm(c)).fold(0.0, f64::max)
+}
+
+/// Face g's orders at a point of it, `d` steps from its point `base` of the world's level: the chart's derivatives there
+/// as floats, or, closer by an extraordinary corner than those are good for, the exact ones ([`Smooth::orders`]). (A
+/// step is 1 / n of the face's parameter: a derivative a step to the j is the parameter's times n to the -j, the map's
+/// units rho n.)
+///
+/// [`Smooth::orders`]: crate::smooth::Smooth::orders
+fn orders(chart: &Chart, world: &World, g: usize, base: &(IBig, IBig), d: [f64; 2]) -> Result<Orders, Stop> {
+    let inv_n = quotient(&IBig::ONE, &world.n);
+    let rho = world.rho;
+    let u = (quotient(&base.0, &world.n) + d[0] * inv_n).clamp(0.0, 1.0);
+    let v = (quotient(&base.1, &world.n) + d[1] * inv_n).clamp(0.0, 1.0);
+    if let Chart::Smooth(smooth) = chart
+        && smooth.floats_blur(g, u, v)
+    {
+        let h = RBig::ONE / RBig::from(world.n.clone());
+        let along = |x: &IBig, d: f64| -> Result<RBig, Stop> { Ok((RBig::from(x.clone()) + of_float(d)?) * &h) };
+        let found = smooth.orders(g, &along(&base.0, d[0])?, &along(&base.1, d[1])?, &h)?;
+        let scaled = |a: V3| a.map(|x| rho * x);
+        return Ok(Orders {
+            eu: scaled(found.first[0]),
+            ev: scaled(found.first[1]),
+            curve: found.second.map(scaled),
+            third: rho * found.third.into_iter().map(norm).fold(0.0, f64::max),
+        });
+    }
+    let found = chart.derivatives(&[g as i64], &[u], &[v])?;
+    let vector = |which: usize| [found[which][0], found[which][1], found[which][2]];
     let third = chart.third_derivatives(&[g as i64], &[u], &[v])?;
     let most = third.iter().map(|d| norm([d[0], d[1], d[2]])).fold(0.0, f64::max);
-    Ok((curve, rho * most * inv_n * inv_n))
+    Ok(Orders {
+        eu: vector(0).map(|x| rho * x),
+        ev: vector(1).map(|x| rho * x),
+        curve: [2, 3, 4].map(|which| vector(which).map(|x| rho * x * inv_n)),
+        third: rho * most * inv_n * inv_n,
+    })
 }
 
 impl Ground {

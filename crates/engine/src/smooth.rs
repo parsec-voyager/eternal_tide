@@ -31,7 +31,7 @@ mod exact;
 mod nearest;
 mod steps;
 use exact::*;
-pub use exact::{ExactLeaf, Number};
+pub use exact::{ExactLeaf, Number, Orders};
 use steps::*;
 pub(crate) use steps::{of_float, shifted};
 
