@@ -92,6 +92,7 @@ pub use frames_map::{FramesMap, load};
 use giants::*;
 use layout::*;
 pub use solids::Solid;
+pub(crate) use solids::let_go_solids;
 use solids::*;
 pub use sphere_worlds::SphereKept;
 use sphere_worlds::*;
@@ -713,21 +714,7 @@ impl Frames {
         // held that tick 49 to 52 ms in the headset, the triangles monkey's first climb, 18 December 2026)
         crate::warmed(&shaders[1]);
         crate::warmed(&shaders[2]);
-        // (refs are each level color's posts then beams. A beam's levels of detail are cut across its length so the
-        // shader can bend it, where the map's bend at all: a cut beam has 130 triangles for a whole one's 112, 82 for
-        // 56 a little way off, and on flat faces the cut changed nothing seen)
-        let lengths = |r: usize| if r % 2 == 1 && map.bends() { BEAM_LENGTHS } else { 1 };
-        let meshes: Vec<Vec<Detail>> = map
-            .refs
-            .iter()
-            .enumerate()
-            .map(|(r, solid)| {
-                let made = details(solid).into_iter();
-                made.map(|d| Detail { error: d.error, mesh: packed(&d.mesh, lengths(r)) }).collect()
-            })
-            .collect();
-        let under_meshes: Vec<Option<Gd<ArrayMesh>>> =
-            map.refs.iter().enumerate().map(|(r, solid)| under_mesh(solid).map(|m| packed(&m, lengths(r)))).collect();
+        let (meshes, under_meshes) = solid_meshes(&map.refs, map.bends());
         // (each solid's box: its full mesh's, the others' triangles being among its corners, and its part under the
         // ground's)
         let bounds = (meshes.iter().zip(&under_meshes))
