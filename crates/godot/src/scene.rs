@@ -49,8 +49,9 @@ const SURFACE_FLOOR: f64 = 1e-5;
 const REBASE: f64 = 1e3;
 
 /// OBJECT lit by a MatCap instead (look.gdshaderinc's er_look_with(): unshaded, the color times the MatCap's diffuse
-/// layer plus its specular one, the sun's term where the scene has a sun), its normal toward the camera (a flat
-/// face's already is)
+/// layer plus its specular one, the sun's term where the scene has a sun). By the mesh's own normal, a face seen from
+/// behind too, as Blender 5.2's Solid view lights it (a plane drawn there from both sides, 23 December 2026): Godot
+/// turns a back face's toward the camera, and OBJECT a flat one's, so there it's turned back
 fn looked_object() -> String {
     OBJECT
         .replacen("render_mode ", "render_mode unshaded, ", 1)
@@ -61,9 +62,11 @@ fn looked_object() -> String {
         )
         .replacen(
             "    ALBEDO = object_color.rgb * fog.tint;",
-            "    ALBEDO = er_look_with(object_color.rgb, (flat_faces || FRONT_FACING) ? NORMAL : -NORMAL, VERTEX, INV_VIEW_MATRIX, matcap_diffuse, matcap_shine, matcap_specular) * fog.tint;",
+            "    NORMAL = FRONT_FACING ? NORMAL : -NORMAL;\n    ALBEDO = er_look_with(object_color.rgb, NORMAL, VERTEX, INV_VIEW_MATRIX, matcap_diffuse, matcap_shine, matcap_specular) * fog.tint;",
             1,
         )
+        // (an unshaded material's roughness is free to say which object it is: util.rs's numbered())
+        .replacen("    ROUGHNESS = 0.45;\n", "", 1)
 }
 
 /// The objects' material: the object's color (Blender's Solid mode's, as the export has it), a little metallic and
@@ -75,6 +78,8 @@ render_mode blend_mix, depth_draw_opaque, cull_disabled, diffuse_burley, specula
 #include \"res://fog.gdshaderinc\"
 uniform vec4 object_color : source_color;
 uniform float glow = 0.18;
+// (which object it is, for the outlines: util.rs's numbered())
+uniform float object_number = 0.0;
 // A flat-shaded object: each face's own normal (from how the position changes across the pixel), toward the camera:
 // its coarser levels of detail share the full mesh's vertices, whose normals are other faces'
 uniform bool flat_faces = false;
@@ -130,6 +135,9 @@ pub struct ErScene {
     /// the point they're placed about
     stage: Option<Gd<Node3D>>,
     objects: Vec<(Gd<Node3D>, V3)>,
+    /// Each object's material, and the outlines' (its next pass while they're drawn: set_own_outlines())
+    materials: Vec<Gd<ShaderMaterial>>,
+    outlines: Option<Gd<ShaderMaterial>>,
     origin: Option<V3>,
     triangles: Option<Triangles>,
     /// Each triangle's object (its place in `sizes`), and each object's size, origin (world units) and name
@@ -181,6 +189,8 @@ impl INode3D for ErScene {
             name: String::new(),
             stage: None,
             objects: Vec::new(),
+            materials: Vec::new(),
+            outlines: None,
             origin: None,
             triangles: None,
             owners: Vec::new(),
@@ -281,7 +291,9 @@ const MESH_CACHE: &str = "user://map_meshes";
 
 /// The map's meshes (a node each, by its object's name) with their levels of detail: from the cache, else read from
 /// its glTF, the levels made (add_lods) and the whole cached (the one before of this map removed). The cached file is
-/// named for the glTF's length and the scene file's text: a new export makes it again. Also whether it was cached.
+/// named for the glTF's length and the scene file's text: a new export makes it again, and so does a glTF newer than it
+/// (a shape edited with every count and size as it was; in the headset's APK a file has no time). Also whether it was
+/// cached.
 fn meshes(name: &str, glb: &str, text: &str) -> Result<(Gd<Node>, bool), String> {
     // FNV-1a over the scene file's text: the same text, the same name on every device and run
     let hash = text.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100_0000_01b3));
@@ -289,7 +301,7 @@ fn meshes(name: &str, glb: &str, text: &str) -> Result<(Gd<Node>, bool), String>
     let length = FileAccess::open(glb, ModeFlags::READ).map_or(0, |f| f.get_length());
     let file = format!("{name}.{length}.{hash:016x}.scn");
     let cache = format!("{MESH_CACHE}/{file}");
-    if FileAccess::file_exists(&cache) {
+    if FileAccess::file_exists(&cache) && FileAccess::get_modified_time(&cache) >= FileAccess::get_modified_time(glb) {
         let scene = ResourceLoader::singleton().load(&cache).and_then(|r| r.try_cast::<PackedScene>().ok());
         if let Some(root) = scene.and_then(|s| s.instantiate()) {
             return Ok((root, true));
@@ -389,6 +401,27 @@ impl Surroundings for Around<'_> {
     }
 }
 
+impl crate::drone::Reloaded for ErScene {
+    fn is_loaded(&self) -> bool {
+        self.stage.is_some()
+    }
+
+    fn map_name(&self) -> &str {
+        &self.name
+    }
+
+    /// (an object that's gone, or has another name now, is let go: the one the scene pins, or none)
+    fn carried(&mut self, from: &Self, mut state: Value) -> Result<Value, String> {
+        let gone = crate::map::selection_of(&state).0.is_some_and(|name| !self.names.iter().any(|n| n == name));
+        // (the same selection to the flight's features, or another)
+        self.selection = from.selection + u64::from(gone);
+        if gone {
+            state["selected"] = self.pinned.map(|o| self.names[o].as_str()).into();
+        }
+        Ok(state)
+    }
+}
+
 impl ErScene {
     fn load(&mut self) -> Result<(), String> {
         // Read through Godot's files (crate::read_file(): inside the APK on the Quest), its other files beside it
@@ -483,6 +516,8 @@ impl ErScene {
             "color",
             &Color::from_rgba(outline[0], outline[1], outline[2], outline[3]).to_variant(),
         );
+        self.outlines = Some(outline_material.clone());
+        self.materials.clear();
         // The objects' look: the scene's own, as its file's view shows it in Blender (the map's "look": the MatCap of
         // its Solid view, with its specular layer if the view has Specular Highlights; or the Rendered look's of a
         // scene with the fog); a map file that doesn't say is lit as before, as its glTF's materials
@@ -503,11 +538,8 @@ impl ErScene {
             );
         }
         let mut object_shader = Shader::new_gd();
-        object_shader.set_code(&crate::material_code(&if look.is_some() {
-            looked_object()
-        } else {
-            OBJECT.to_string()
-        }));
+        let code = if look.is_some() { looked_object() } else { OBJECT.to_string() };
+        object_shader.set_code(&crate::numbered(&crate::material_code(&code), "object_number"));
         let mut found = 0;
         let mut stack: Vec<Gd<Node>> = vec![root];
         while let Some(node) = stack.pop() {
@@ -531,6 +563,7 @@ impl ErScene {
             material.set_shader(&object_shader);
             material.set_shader_parameter("object_color", &Color::from_rgba(c[0], c[1], c[2], c[3]).to_variant());
             material.set_shader_parameter("flat_faces", &flat.to_variant());
+            material.set_shader_parameter("object_number", &(0.618034 * found as f64).fract().to_variant());
             if let Some((diffuse, shine)) = &look {
                 material.set_shader_parameter("matcap_diffuse", &diffuse.to_variant());
                 material.set_shader_parameter("matcap_shine", &shine.as_ref().unwrap_or(diffuse).to_variant());
@@ -540,6 +573,7 @@ impl ErScene {
                 );
             }
             material.set_next_pass(&outline_material);
+            self.materials.push(material.clone());
             mesh.set_material_override(&material);
             self.objects.push((placed, at));
             found += 1;
@@ -553,6 +587,10 @@ impl ErScene {
             lods_started.elapsed().as_secs_f64()
         );
         Ok(())
+    }
+
+    fn own_outlines(&self) -> bool {
+        self.materials.first().is_some_and(|material| material.get_next_pass().is_some())
     }
 
     fn height_now(&self) -> f64 {
@@ -647,6 +685,19 @@ impl ErScene {
         if let Some(config) = config {
             self.live.apply_config(&config);
         }
+    }
+
+    /// Where the drone's pose of a flight state is in another's space (flight_between()): a scene's world never changes,
+    /// its loops and wraps jump the drone in it (scene_jump(), by the selected object and its settings now)
+    fn placing(&mut self, from: &Value, to: &Value, seconds: f64) -> Option<crate::drone::Placing> {
+        let features = &self.live.flight.as_ref().ok()?.features;
+        let mut measure = |p: V3| {
+            let o = self.selected?;
+            let nearest = self.own.as_deref().and_then(|own| own.nearest(p)).map(|(point, _)| point);
+            let (origin, rotation) = (self.origins[o], self.rotations[o]);
+            Some(Target { origin, nearest, surface_only: false, rotation, selection: self.selection })
+        };
+        crate::drone::scene_jump(features, from, to, seconds, &mut measure)
     }
 
     /// follow(), its errors as text
@@ -772,6 +823,19 @@ impl ErScene {
     #[func]
     fn background(&self) -> Color {
         self.background
+    }
+
+    /// The scene's own outlines (each object's back faces drawn wider) drawn or not: not while the host draws Blender's
+    #[func]
+    fn set_own_outlines(&mut self, on: bool) {
+        let Some(outlines) = self.outlines.as_ref().filter(|_| on != self.own_outlines()) else { return };
+        for material in &mut self.materials {
+            if on {
+                material.set_next_pass(outlines);
+            } else {
+                material.set_next_pass(Gd::null_arg());
+            }
+        }
     }
 
     /// Settings the map was exported without, at defaults (JSON, group -> property -> value: the settings schema's);

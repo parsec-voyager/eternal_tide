@@ -59,6 +59,13 @@ depth, then their children by name, for the map tick's callees. The headset's pr
 - Godot's Environment fog with aerial perspective on the Mobile renderer reads the radiance at about half its light
   (no IBL normalization in `fog_process`) and blurs it by distance over z_far. The maps' fog is our own
   (`fog.gdshaderinc`), the same formula in every material.
+- An unshaded material's `ROUGHNESS` says which piece a pixel is of (`util.rs`'s `numbered()`), for the panel's Cavity
+  and Outlines (`lines.gd`), read back from Godot's picture of the normals: never write it for anything else. A
+  new solid material goes through `numbered()`, or its pieces have no outlines between them.
+- A compositor effect's `get_cam_projection()` (Godot 4.7) is the lens as the card has it, not as `Projection`'s docs
+  and `Camera3D` do: y down the picture, the depth 1 at the clip start and 0 at its end.
+- `FRONT_FACING` and a material drawn from both sides: Godot has already turned a back face's `NORMAL` toward the
+  camera by the time `fragment()` runs. Blender's Solid view lights a back face by the mesh's own normal, away from it.
 - Godot's generated `StandardMaterial3D` code isn't reachable from a script (no `get_shader_rid`): read
   `scene/resources/material.cpp` for the version.
 - In the headset, the vendors plugin's dynamic resolution draws each eye into a part of its picture (a render
@@ -82,6 +89,12 @@ depth, then their children by name, for the map tick's callees. The headset's pr
 - A `--test`'s runtime errors land in `<out>/errors.txt`, not `log.txt`.
   `RenderingServer.global_shader_parameter_get` errors at run time (it's the editor's only).
 - GDScript has no `%e` or `%g` format: `String.num_scientific()`.
+- **A looped sound clicks each time round.** The mixer reads a frame or two past where it is to go between samples, and
+  past the last one of an `AudioStreamWAV` it finds zeros, not the loop's start (measured: a constant looped comes out
+  with a dip to nothing at each seam). Put the first few frames again after the last, `loop_end` where they begin
+  (`sound.gd`'s `loop()`).
+- **`AudioStreamWAV.data` is a copy of it all, every time it's asked for**: asked in a loop over its samples, a test
+  never finished. Ask once.
 
 ## Rust, the binding and CI
 

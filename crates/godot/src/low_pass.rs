@@ -42,6 +42,7 @@ const HEADSET_MAX_RAISE_WAIT: usize = 1728;
 
 /// The share of the view's pixels, across and down, the floor is worked out at (the add-on's AutoResolution): it drops
 /// a step while frames miss the display's refresh and comes back up once they've kept up for a while
+#[derive(Clone)]
 pub(crate) struct AutoResolution {
     /// A multiple of RESOLUTION_STEP, up to the setting
     resolution: Option<f64>,

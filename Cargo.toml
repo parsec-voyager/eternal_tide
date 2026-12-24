@@ -27,3 +27,12 @@ rust-version = "1.85"
 # The binding's per-call cost is mostly FFI overhead; LTO lets the small physics functions inline into it.
 lto = true
 codegen-units = 1
+
+# The tests' (`cargo test --profile quick`): the release's code without link-time optimization, which was done over
+# again for each of some 65 test binaries, and with several threads a crate. Here in 79 s where the release profile
+# takes 354 (4 cores), and the tests run as fast (24 December 2026). What ships is built by the release profile, and
+# the Python tests run on that wheel.
+[profile.quick]
+inherits = "release"
+lto = false
+codegen-units = 16

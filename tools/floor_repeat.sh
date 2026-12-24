@@ -7,6 +7,7 @@
 #   tools/floor_repeat.sh /tmp/floor_repeat 8 monkey_penrose_smooth darb_torus_smooth_frames
 #   EXTRA="--built-floor" tools/floor_repeat.sh ...      (more switches for every run)
 #   EXTRA="--pop-stats" tools/floor_repeat.sh ...        (each jump's stats, the frame before and after)
+#   EXTRA="--from=0.3" tools/floor_repeat.sh ...         (a dive's first 3 seconds counted too: levels landing late)
 # The builders' work is flown SLOW times as long (--build-slow, 4 by default: the headset's processor against the
 # Mac's), so a jump from a build that lands late doesn't hang on how busy the Mac is: quiet, the triangles monkey
 # jumped in none of 16 dives, busy in one of four, and a count taken one way was held against one taken the other

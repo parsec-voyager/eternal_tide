@@ -16,6 +16,10 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 const FOCUS: (f64, f64) = (46.5, 10.0);
+/// The made-up tileset's root, degrees across, and how deep it goes: tiles down to a 64th of a degree. Its 5,461 files
+/// are most of these tests' time where files are slow to write (GitHub's Windows: 2 minutes for 21,845, twice as wide)
+const SPAN: f64 = 1.0;
+const LEVELS: u32 = 6;
 
 /// A view from camera looking along forward, 45 degrees to each side, on a screen 1000 pixels high
 fn view(camera: V3, forward: V3, target: f64) -> View {
@@ -64,7 +68,7 @@ fn streamed_and_measured_on_a_sphere() {
 
 fn on_globe(globe: Globe) {
     let folder = std::env::temp_dir().join(format!("eternal_return_earth_{globe:?}_{}", std::process::id()));
-    let root = write(&folder, FOCUS, 2.0, 7).unwrap();
+    let root = write(&folder, FOCUS, SPAN, LEVELS).unwrap();
     let form = Form { globe, mipmaps: false };
     let limits = Limits { workers: 8, decoders: 2, in_flight: 16, memory: 100_000_000 };
     let mut tiles = Tileset::new(&root, None, limits, form);
@@ -126,7 +130,7 @@ fn on_globe(globe: Globe) {
 #[test]
 fn two_views() {
     let folder = std::env::temp_dir().join(format!("eternal_return_earth_views_{}", std::process::id()));
-    let root = write(&folder, FOCUS, 2.0, 7).unwrap();
+    let root = write(&folder, FOCUS, SPAN, LEVELS).unwrap();
     let limits = Limits { workers: 8, decoders: 2, in_flight: 16, memory: 100_000_000 };
     let mut tiles = Tileset::new(&root, None, limits, Form::default());
     let looking_down = |name: &str, drone: bool, over: f64| {
@@ -246,7 +250,7 @@ fn answer(mut stream: TcpStream, folder: &Path, asked: &Mutex<Asked>) {
 #[test]
 fn a_session_a_run() {
     let folder = std::env::temp_dir().join(format!("eternal_return_earth_session_{}", std::process::id()));
-    write(&folder, FOCUS, 2.0, 7).unwrap();
+    write(&folder, FOCUS, SPAN, LEVELS).unwrap();
     let (port, asked) = serve(folder.clone());
     let root = format!("http://127.0.0.1:{port}/tileset.json");
     let limits = Limits { workers: 4, decoders: 2, in_flight: 8, memory: 100_000_000 };
@@ -286,7 +290,7 @@ fn a_session_a_run() {
 #[test]
 fn a_refused_tile_asked_again() {
     let folder = std::env::temp_dir().join(format!("eternal_return_earth_refused_{}", std::process::id()));
-    write(&folder, FOCUS, 2.0, 7).unwrap();
+    write(&folder, FOCUS, SPAN, LEVELS).unwrap();
     let (port, asked) = serve(folder.clone());
     asked.lock().unwrap().refuse = 3;
     let root = format!("http://127.0.0.1:{port}/tileset.json");
@@ -305,7 +309,7 @@ fn a_refused_tile_asked_again() {
 #[test]
 fn a_still_view_beside_a_turning_one() {
     let folder = std::env::temp_dir().join(format!("eternal_return_earth_still_{}", std::process::id()));
-    write(&folder, FOCUS, 2.0, 7).unwrap();
+    write(&folder, FOCUS, SPAN, LEVELS).unwrap();
     let (port, asked) = serve(folder.clone());
     let root = format!("http://127.0.0.1:{port}/tileset.json");
     let limits = Limits { workers: 8, decoders: 2, in_flight: 32, memory: 100_000_000 };
@@ -315,7 +319,9 @@ fn a_still_view_beside_a_turning_one() {
     let down = times(up_and_height(high).0, -1.0);
     let turning = view(high, down, 16.0);
     let (lat, lon) = (FOCUS.0 + 0.3, FOCUS.1);
-    let low = ecef(lat.to_radians(), lon.to_radians(), height(FOCUS, lat, lon) + 2000.0);
+    // (from 4 km the tiles it waits for are models, a level over the finest: those are behind tilesets of their own, and
+    // one of these coming in has the still view select again)
+    let low = ecef(lat.to_radians(), lon.to_radians(), height(FOCUS, lat, lon) + 4000.0);
     let still = view(low, times(up_and_height(low).0, -1.0), 16.0);
     settle(&mut tiles, &View { target: 40.0, ..still.clone() }, 0.0);
     settle(&mut tiles, &turning, 300_000.0);
@@ -359,7 +365,7 @@ fn a_globe_under_the_patch() {
     // facing the camera is drawn, and the ground is sea level the planet round, the far side too; over the patch the
     // ground is still the patch's
     let folder = std::env::temp_dir().join(format!("eternal_return_earth_globe_{}", std::process::id()));
-    let root = write_globe(&folder, FOCUS, 2.0, 7).unwrap();
+    let root = write_globe(&folder, FOCUS, SPAN, LEVELS).unwrap();
     let limits = Limits { workers: 8, decoders: 2, in_flight: 16, memory: 100_000_000 };
     let mut tiles = Tileset::new(&root, None, limits, Form::default());
     let high = ecef(FOCUS.0.to_radians(), FOCUS.1.to_radians(), 8_900_000.0);

@@ -373,9 +373,12 @@ func gimbals() -> Array:
 ## Every frame: what the layers show taken from the map and the camera as they are now, each layer drawn again if
 ## its own has changed, the moved marks put in place
 func _draw() -> void:
-	var on: bool = map != null and camera != null and map.has_method("hud")
+	var on: bool = map != null and camera != null and map.has_method("hud") and not camera.plain
 	settings = map.hud() if on else {}
 	on = not settings.is_empty()
+	# (the Easy controls fly by no sticks to show)
+	if on and camera.easy:
+		settings["gimbals"] = false
 	# (each layer's visible set once a frame: shown again, a layer is drawn again)
 	for node in [under, fills, lines, words]:
 		node.visible = on

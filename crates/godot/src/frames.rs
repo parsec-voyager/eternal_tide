@@ -58,7 +58,7 @@ use eternal_return_engine::mesh_pieces::{self, Pieces};
 use eternal_return_engine::motion::Motion;
 use eternal_return_engine::settle;
 use eternal_return_engine::smooth::Stop;
-use eternal_return_engine::solids::{Measures, Piece};
+use eternal_return_engine::solids::{Measures, Piece, opening};
 use eternal_return_engine::sphere_ico::{self, IcoWorld};
 use eternal_return_engine::sphere_ico_pieces::{self, IcoLazyPlacer, Icosahedron};
 use eternal_return_engine::sphere_pieces::{self, Cube, LazyPlacer};
@@ -73,18 +73,19 @@ use godot::classes::{
 use godot::prelude::*;
 use serde_json::Value;
 use std::cell::RefCell;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, mpsc};
 use std::time::Instant;
 
+mod arches;
 mod builder;
 mod frames_map;
 mod giants;
 mod layout;
 mod solids;
 mod sphere_worlds;
-mod view;
+pub(crate) mod view;
 use builder::*;
 pub use frames_map::{FramesMap, load};
 use giants::*;
@@ -177,7 +178,8 @@ fn detail_angle(pixels: f64) -> f64 {
     if pixels > 0.0 { pixels / PIXELS_A_RADIAN } else { 0.0 }
 }
 
-/// An instance's floats in a MultiMesh's buffer: its 3 x 4 transform, then its custom data (its bend: instances())
+/// An instance's floats in a MultiMesh's buffer: its 3 x 4 transform, then its custom data (its bend and its number:
+/// instances())
 const INSTANCE_FLOATS: usize = 16;
 /// Diving, the levels wanted within this long are built before they are (parts.EARLY_TIME), this many at most
 /// (parts.EARLY_MOST)
@@ -506,24 +508,7 @@ impl Frames {
     /// The eyes as Godot has them: each one's transform in the world and its projection (Frames::look()'s: a
     /// projection that isn't a perspective is no eye, and everything is drawn)
     pub fn look_from(&mut self, eyes: &Array<Transform3D>, lenses: &Array<Projection>, slack: f64) {
-        let list: Option<Vec<_>> = (eyes.iter_shared().zip(lenses.iter_shared()))
-            .map(|(eye, lens)| {
-                let [x, y, z, w] = lens.cols;
-                // (a perspective: its last row 0 0 -1 0)
-                let perspective = (z.w + 1.0).abs() < 1e-4 && w.w.abs() < 1e-4 && x.x != 0.0 && y.y != 0.0;
-                let basis = eye.basis;
-                let axis = |v: Vector3| [v.x as f64, v.y as f64, v.z as f64];
-                perspective.then(|| {
-                    (
-                        axis(eye.origin),
-                        [axis(basis.col_a()), axis(basis.col_b()), axis(basis.col_c())],
-                        // (the wider side's, of a lens off its middle)
-                        [((1.0 + z.x.abs()) / x.x.abs()) as f64, ((1.0 + z.y.abs()) / y.y.abs()) as f64],
-                    )
-                })
-            })
-            .collect();
-        let list = list.filter(|_| eyes.len() == lenses.len()).unwrap_or_default();
+        let list = given(eyes, lenses);
         self.look(&list, slack);
         if self.view.check && !list.is_empty() {
             self.check_eyes(eyes, lenses);
@@ -691,37 +676,37 @@ impl Frames {
         })
     }
 
+    /// Whether no level's build is asked and not back, a giant levels' window neither
+    pub fn settled(&self) -> bool {
+        self.builder.as_ref().is_none_or(|builder| builder.asked.is_empty()) && !self.giants.pending
+    }
+
     /// The level objects, made under parent (the map's node: Blender's axes), and the pieces' meshes; host the node's
     /// class, which the frames' warnings name
     pub fn new(map: &FramesMap, parent: &mut Gd<Node3D>, host: &'static str) -> Frames {
-        let shaders = [SHADER.to_string(), under_shader()]
-            .map(|code| crate::kept_shader(&crate::material_code(&crate::looked(&code))));
+        let shaders = [SHADER.to_string(), under_shader()].map(|code| {
+            crate::kept_shader(&crate::material_code(&crate::numbered(&crate::looked(&code), PIECE_NUMBER)))
+        });
         let mut material = ShaderMaterial::new_gd();
         material.set_shader(&shaders[0]);
         // (the one from under the surface compiled now too: first set as the camera first went under, dress(), it
         // held that tick 49 to 52 ms in the headset, the triangles monkey's first climb, 18 December 2026)
         crate::warmed(&shaders[1]);
-        // (a beam's levels of detail cut across its length so the shader can bend it: refs are each level color's
-        // posts then beams)
+        // (refs are each level color's posts then beams. A beam's levels of detail are cut across its length so the
+        // shader can bend it, where the map's bend at all: a cut beam has 130 triangles for a whole one's 112, 82 for
+        // 56 a little way off, and on flat faces the cut changed nothing seen)
+        let lengths = |r: usize| if r % 2 == 1 && map.bends() { BEAM_LENGTHS } else { 1 };
         let meshes: Vec<Vec<Detail>> = map
             .refs
             .iter()
             .enumerate()
             .map(|(r, solid)| {
-                let made = details(solid);
-                if r % 2 == 0 {
-                    made
-                } else {
-                    made.into_iter().map(|d| Detail { error: d.error, mesh: sliced(&d.mesh) }).collect()
-                }
+                let made = details(solid).into_iter();
+                made.map(|d| Detail { error: d.error, mesh: packed(&d.mesh, lengths(r)) }).collect()
             })
             .collect();
-        let under_meshes: Vec<Option<Gd<ArrayMesh>>> = map
-            .refs
-            .iter()
-            .enumerate()
-            .map(|(r, solid)| under_mesh(solid).map(|m| if r % 2 == 0 { m } else { sliced(&m) }))
-            .collect();
+        let under_meshes: Vec<Option<Gd<ArrayMesh>>> =
+            map.refs.iter().enumerate().map(|(r, solid)| under_mesh(solid).map(|m| packed(&m, lengths(r)))).collect();
         // (each solid's box: its full mesh's, the others' triangles being among its corners, and its part under the
         // ground's)
         let bounds = (meshes.iter().zip(&under_meshes))
@@ -882,41 +867,14 @@ impl Frames {
         }
         let mut looked = view::Looked::default();
         let mut trims = view::TRIMS;
+        let mut checking = 0.0;
         for slot in &mut self.slots {
             if slot.level.is_none() {
                 continue;
             }
             // The view in the level's own units (its node's: a place and one scale, with its parent's turn if any)
-            let local = lens.as_ref().filter(|_| slot.node.is_visible()).and_then(|lens| {
-                let placed = slot.node.get_global_transform();
-                let columns = [placed.basis.col_a(), placed.basis.col_b(), placed.basis.col_c()]
-                    .map(|c| [c.x as f64, c.y as f64, c.z as f64]);
-                let lengths = columns.map(|c| (c[0] * c[0] + c[1] * c[1] + c[2] * c[2]).sqrt());
-                let scale = lengths[0].min(lengths[1]).min(lengths[2]);
-                let even = lengths.iter().all(|l| (l - scale).abs() <= 1e-4 * scale);
-                if !(scale > 0.0 && scale.is_finite() && even) {
-                    return None;
-                }
-                let off = [
-                    lens.eye[0] - placed.origin.x as f64,
-                    lens.eye[1] - placed.origin.y as f64,
-                    lens.eye[2] - placed.origin.z as f64,
-                ];
-                let into = |v: [f64; 3], by: f64| -> [f32; 3] {
-                    std::array::from_fn(|c| {
-                        ((columns[c][0] * v[0] + columns[c][1] * v[1] + columns[c][2] * v[2]) / (lengths[c] * by))
-                            as f32
-                    })
-                };
-                let local = view::Local {
-                    eye: into(off, scale),
-                    axes: lens.axes.map(|a| into(a, 1.0)),
-                    half: lens.half.map(|h| h as f32),
-                    margin: margin as f32,
-                    widen: ((lens.apart + slack) / scale) as f32,
-                };
-                (local.eye.iter().all(|x| x.is_finite()) && local.widen.is_finite()).then_some(local)
-            });
+            let local = (lens.as_ref().filter(|_| slot.node.is_visible()))
+                .and_then(|lens| view::local(lens, slot.node.get_global_transform(), margin, slack));
             let by = match (&local, &lens) {
                 (Some(local), _) => view::Look::View(local),
                 (None, Some(_)) if !slot.node.is_visible() => view::Look::Hidden,
@@ -924,13 +882,16 @@ impl Frames {
             };
             view::look(slot, by, &mut trims, &mut looked);
             if let (true, Some(local)) = (self.view.check, &local) {
+                let since = Instant::now();
                 self.view.missed += view::missed(slot, local) as u64;
+                checking += since.elapsed().as_secs_f64();
             }
             if slot.node.is_visible() {
                 view::count(slot, &mut looked);
             }
         }
-        let took = 1000.0 * start.elapsed().as_secs_f64();
+        // (a test's check isn't the game's)
+        let took = 1000.0 * (start.elapsed().as_secs_f64() - checking);
         let stats = &mut self.view;
         stats.looks += 1;
         stats.total_ms += took;
@@ -1862,6 +1823,30 @@ fn level_cell(surface: &Surface, f: usize, i: &dashu::integer::IBig, j: &dashu::
 /// radius are sized by it); the mesh's own where the chart can't say
 fn face_size(map: &Arc<Map>, f: usize) -> f64 {
     map.asked(|| map.chart().edge_size(f)).unwrap_or_else(|_| map.chart.edge_size(f))
+}
+
+/// A host's eyes as the looks take them (Frames::look(), floor_view.rs): each one's place, axes and the tangents of
+/// its view's half angles; none if any isn't a perspective, or the lists don't match (everything is drawn then)
+pub(crate) type Eye = ([f64; 3], [[f64; 3]; 3], [f64; 2]);
+pub(crate) fn given(eyes: &Array<Transform3D>, lenses: &Array<Projection>) -> Vec<Eye> {
+    let list: Option<Vec<_>> = (eyes.iter_shared().zip(lenses.iter_shared()))
+        .map(|(eye, lens)| {
+            let [x, y, z, w] = lens.cols;
+            // (a perspective: its last row 0 0 -1 0)
+            let perspective = (z.w + 1.0).abs() < 1e-4 && w.w.abs() < 1e-4 && x.x != 0.0 && y.y != 0.0;
+            let basis = eye.basis;
+            let axis = |v: Vector3| [v.x as f64, v.y as f64, v.z as f64];
+            perspective.then(|| {
+                (
+                    axis(eye.origin),
+                    [axis(basis.col_a()), axis(basis.col_b()), axis(basis.col_c())],
+                    // (the wider side's, of a lens off its middle)
+                    [((1.0 + z.x.abs()) / x.x.abs()) as f64, ((1.0 + z.y.abs()) / y.y.abs()) as f64],
+                )
+            })
+        })
+        .collect();
+    list.filter(|_| eyes.len() == lenses.len()).unwrap_or_default()
 }
 
 #[cfg(test)]

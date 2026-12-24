@@ -7,7 +7,7 @@
 use crate::map::{self, Map};
 use crate::mesh_data::{self, MeshData, Upload};
 use crate::{linear_uniform, panic_message, placeable, polygon_normal, rays, user_args};
-use eternal_return_engine::below::{World, faces_within};
+use eternal_return_engine::below::{self, World, faces_within};
 use eternal_return_engine::chart::{Chart, V3};
 use godot::classes::{ArrayMesh, MeshInstance3D, ShaderMaterial};
 use godot::prelude::*;
@@ -134,6 +134,8 @@ pub(crate) struct PlainSurface {
     builder: Option<SurfaceBuilder>,
     pending: Option<(SurfaceDone, Option<Upload>)>,
     asked: Option<std::time::Instant>,
+    /// Out of date where the drone is now, as the last tick found it (tick()'s `stale`)
+    stale: bool,
     pub swaps: u64,
     given: Option<(InstanceId, [f64; 5], [f32; 4])>,
 }
@@ -186,7 +188,20 @@ impl PlainSurfaces {
             self.near.ask(a, stale, near_reach);
         } else {
             self.near.shown = None;
+            self.near.stale = false;
         }
+    }
+
+    /// Whether neither has a build under way, or one done and still to be drawn
+    pub fn settled(&self) -> bool {
+        [&self.whole, &self.near]
+            .iter()
+            .all(|surface| surface.pending.is_none() && surface.builder.as_ref().is_none_or(|builder| !builder.busy))
+    }
+
+    /// Whether both are built for where the drone is now
+    pub fn up_to_date(&self) -> bool {
+        !self.whole.stale && !self.near.stale
     }
 
     /// Each placed about the camera (map units) and pushed behind the levels (`behind`: that share of its
@@ -265,6 +280,7 @@ impl PlainSurface {
     /// being uploaded (it would be asked for again), nor sooner than --surface-every=<s> after the last ask (a test's:
     /// what the builders' cores cost the rest)
     fn ask(&mut self, a: &Around, stale: bool, reach: f64) {
+        self.stale = stale;
         let rested = self.asked.is_none_or(|at| at.elapsed().as_secs_f64() >= surface_every());
         if !(stale && rested && self.pending.is_none()) {
             return;
@@ -300,22 +316,79 @@ fn placed_now(a: &Around, done: &SurfaceDone) -> Option<(V3, f64)> {
     }
 }
 
+/// Where a builder last built a surface, and the cells of each face its walk reached there: what its next build
+/// starts from when that build's cube holds its own (a dive: each build's cube is smaller, about a point nearer the
+/// surface), in place of each face's walk from its top (World::face_about_from()). (The map by a weak hold: a builder
+/// with no build to do doesn't keep a map that was let go.)
+struct Reached {
+    map: std::sync::Weak<Map>,
+    world: Arc<World>,
+    levels: i64,
+    base: V3,
+    reach: f64,
+    faces: Vec<(usize, below::Reached)>,
+}
+
+impl Reached {
+    /// Whether a build can start from it: of the same map, its cube (placed in the build's world) holding the build's
+    fn holds(&self, map: &Arc<Map>, world: &Arc<World>, levels: i64, base: V3, reach: f64) -> bool {
+        if !std::ptr::eq(self.map.as_ptr(), Arc::as_ptr(map)) {
+            return false;
+        }
+        let Ok((offset, scale)) = map.place(world, levels, &self.world, self.levels) else {
+            return false;
+        };
+        held(offset, scale, self.base, self.reach, base, reach)
+    }
+}
+
+/// Whether the cube reach each way about base lies inside the cube `was_reach` about `was`, another world's, placed in
+/// this one by offset and scale (not where its place is past a float's range)
+fn held(offset: V3, scale: f64, was: V3, was_reach: f64, base: V3, reach: f64) -> bool {
+    (0..3).all(|a| {
+        let off = (base[a] - offset[a] - scale * was[a]).abs();
+        off.is_finite() && scale.is_finite() && off + reach <= scale * was_reach
+    })
+}
+
 /// The map's own surface about base: each face within the cube reach map units each way, as its lattice's cells about
 /// the camera (World::face_about(): flat however deep, a bent face too), in map units from base; None if none of it is
-/// there
-fn surface_about(map: &Map, chart: &Chart, world: &World, base: V3, reach: f64) -> (Option<MeshData>, Vec<Vec<V3>>) {
+/// there. Started from the cells the builder's last build reached where that one's cube holds this one's (last, left
+/// as this build's for the next)
+fn surface_about(
+    map: &Arc<Map>,
+    chart: &Chart,
+    world: &Arc<World>,
+    levels: i64,
+    base: V3,
+    reach: f64,
+    last: &mut Option<Reached>,
+) -> (Option<MeshData>, Vec<Vec<V3>>) {
     let mut mesh = mesh_data::MeshBuilder::chunked(SURFACE_CHUNK);
     let mut all = Vec::new();
-    // (only the faces that may reach the cube: below::faces_within())
-    let faces = map
-        .asked(|| faces_within(&map.search, world, chart, base, reach))
-        .unwrap_or_else(|_| (0..map.corners.len()).collect());
-    for f in faces {
-        let Ok((cells, normals)) =
-            map.asked(|| world.face_about_shaded(chart, f, map.mesh.sides(f), base, reach, map.k as u32))
+    let from = last.take().filter(|last| last.holds(map, world, levels, base, reach));
+    // Only the faces that may reach the cube: the ones that reached the last build's, or below::faces_within()
+    let faces: Vec<usize> = match &from {
+        Some(from) => from.faces.iter().map(|(f, _)| *f).collect(),
+        None => map
+            .asked(|| faces_within(&map.search, world, chart, base, reach))
+            .unwrap_or_else(|_| (0..map.corners.len()).collect()),
+    };
+    // (kept for the next build unless a face's walk fails or isn't one to start from)
+    let mut reached = Some(Vec::new());
+    for (at, f) in faces.into_iter().enumerate() {
+        let start = from.as_ref().map(|from| &from.faces[at].1);
+        let Ok((cells, normals, cells_reached)) =
+            map.asked(|| world.face_about_from(chart, f, map.mesh.sides(f), base, reach, map.k as u32, start))
         else {
+            reached = None;
             continue;
         };
+        match (cells_reached, &mut reached) {
+            (Some(cells), Some(all)) if !cells.is_empty() => all.push((f, cells)),
+            (Some(_), _) => {}
+            (None, _) => reached = None,
+        }
         for (p, corner_normals) in cells.iter().zip(&normals) {
             // (lit by the surface's own normals, smooth across the cells and the same however finely the face is cut;
             // each turned to the side its cell faces, as its facet's was)
@@ -337,6 +410,7 @@ fn surface_about(map: &Map, chart: &Chart, world: &World, base: V3, reach: f64) 
         }
         all.extend(cells);
     }
+    *last = reached.map(|faces| Reached { map: Arc::downgrade(map), world: world.clone(), levels, base, reach, faces });
     if mesh.triangles() == 0 {
         return (None, all);
     }
@@ -420,6 +494,8 @@ impl SurfaceBuilder {
         let (jobs, asked) = std::sync::mpsc::channel::<SurfaceJob>();
         let (finished, done) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
+            // (what the last build reached: a panicked build leaves none)
+            let mut last = None;
             while let Ok(job) = asked.recv() {
                 let chart = job.map.chart();
                 let began = std::time::Instant::now();
@@ -427,7 +503,7 @@ impl SurfaceBuilder {
                 // (a panic caught: no surface this time, the builder going on, or it was never asked again)
                 let (mesh, cells) = crate::workers::slowed(|| {
                     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                        surface_about(&job.map, &chart, &job.world, job.base, job.reach)
+                        surface_about(&job.map, &chart, &job.world, job.levels, job.base, job.reach, &mut last)
                     }))
                 })
                 .unwrap_or_else(|panic| {
@@ -471,6 +547,20 @@ fn surface_every() -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_build_starts_from_the_last_only_inside_its_cube() {
+        // The last build 2 units each way about (10, 0, 0) of a world whose units are 4 of this one's, its origin at
+        // (100, 0, 0) here: the cube 8 each way about (140, 0, 0)
+        let last = |base, reach| held([100.0, 0.0, 0.0], 4.0, [10.0, 0.0, 0.0], 2.0, base, reach);
+        assert!(last([140.0, 0.0, 0.0], 8.0), "the same cube");
+        assert!(last([143.0, -2.0, 1.0], 5.0), "a smaller one inside");
+        assert!(!last([144.0, 0.0, 0.0], 5.0), "one past a side");
+        assert!(!last([140.0, 0.0, 0.0], 9.0), "a bigger one (a climb)");
+        // ... and never where the last one's place is past a float's range
+        assert!(!held([0.0; 3], f64::INFINITY, [1.0, 0.0, 0.0], 2.0, [0.0; 3], 1.0));
+        assert!(!held([f64::NAN; 3], 2.0, [1.0, 0.0, 0.0], 2.0, [0.0; 3], 1.0));
+    }
 
     /// A polygon's corners hold how far its farthest one is from the base, as the shaders read it back from the
     /// color's byte: no less than it is and under twice it, the floor's code beside it as it was

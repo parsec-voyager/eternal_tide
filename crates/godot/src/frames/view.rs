@@ -13,13 +13,13 @@ use super::*;
 
 /// The margin every choosing has past the eyes' own view: for the head's pose at drawing being later than the one
 /// the host gave (Godot asks the headset again as it draws), and the eyes' lenses not being the box they're taken for
-pub(super) const MARGIN: f64 = 4.0 * std::f64::consts::PI / 180.0;
+pub(crate) const MARGIN: f64 = 4.0 * std::f64::consts::PI / 180.0;
 /// How far ahead the view's turning is allowed for (s): the margin grows by the angle it turns in that time, up to
 /// LEAD_MOST (rad). The host gives the view after everything that turns it, so only the headset's own lateness is
 /// left, a few thousandths of a second between its two answers for one frame: 30 is several times that, and a
 /// drone's flip (the whole view at 1,000 degrees a second, known to the frame) needn't send every chunk again.
-pub(super) const LEAD: f64 = 0.03;
-pub(super) const LEAD_MOST: f64 = 20.0 * std::f64::consts::PI / 180.0;
+pub(crate) const LEAD: f64 = 0.03;
+pub(crate) const LEAD_MOST: f64 = 20.0 * std::f64::consts::PI / 180.0;
 /// How far the view may turn before a level's pieces are chosen again (rad), and how much further a chunk's pieces
 /// are sent for when it's sent: the first is what a choosing costs the processor, the second what it sends
 pub(super) const TURN: f64 = 2.0 * std::f64::consts::PI / 180.0;
@@ -34,11 +34,11 @@ pub(super) const TRIMS: usize = 6;
 /// Both eyes' views as one: a point, the view's axes there (right, up, back: unit, the world's), the half angles
 /// across and up that hold every eye's view, and how far any eye is from the point
 #[derive(Clone, Copy, Debug)]
-pub(super) struct Lens {
-    pub(super) eye: [f64; 3],
-    pub(super) axes: [[f64; 3]; 3],
-    pub(super) half: [f64; 2],
-    pub(super) apart: f64,
+pub(crate) struct Lens {
+    pub(crate) eye: [f64; 3],
+    pub(crate) axes: [[f64; 3]; 3],
+    pub(crate) half: [f64; 2],
+    pub(crate) apart: f64,
 }
 
 fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
@@ -53,7 +53,7 @@ fn unit(a: [f64; 3]) -> Option<[f64; 3]> {
 /// The lens of some eyes: each one's place and axes (right, up, back: any length) and the tangents of its view's half
 /// angles across and up (the wider side's, of a lens off its middle). None with no eye, or one whose view isn't ahead
 /// of the first's (nothing is left out then).
-pub(super) fn lens(eyes: &[([f64; 3], [[f64; 3]; 3], [f64; 2])]) -> Option<Lens> {
+pub(crate) fn lens(eyes: &[([f64; 3], [[f64; 3]; 3], [f64; 2])]) -> Option<Lens> {
     let (_, first, _) = eyes.first()?;
     let axes = [unit(first[0])?, unit(first[1])?, unit(first[2])?];
     let mut eye = [0.0; 3];
@@ -91,7 +91,7 @@ pub(super) fn lens(eyes: &[([f64; 3], [[f64; 3]; 3], [f64; 2])]) -> Option<Lens>
 }
 
 /// The angle between two views' axes (rad): how far one has turned from the other
-pub(super) fn turned(a: &[[f32; 3]; 3], b: &[[f32; 3]; 3]) -> f32 {
+pub(crate) fn turned(a: &[[f32; 3]; 3], b: &[[f32; 3]; 3]) -> f32 {
     let trace: f32 = (0..3).map(|i| a[i][0] * b[i][0] + a[i][1] * b[i][1] + a[i][2] * b[i][2]).sum();
     (0.5 * (trace - 1.0)).clamp(-1.0, 1.0).acos()
 }
@@ -99,7 +99,7 @@ pub(super) fn turned(a: &[[f32; 3]; 3], b: &[[f32; 3]; 3]) -> f32 {
 /// A view in a level's own units: the eye, the four sides' inward normals, and what a piece is kept by: within
 /// `widen` of a side, or within the angle whose sine is `sine` of it as the eye sees it
 #[derive(Clone, Copy)]
-pub(super) struct Sides {
+pub(crate) struct Sides {
     eye: [f32; 3],
     normals: [[f32; 3]; 4],
     sine: f32,
@@ -109,7 +109,7 @@ pub(super) struct Sides {
 impl Sides {
     /// The sides of a view from `eye` with `axes` (right, up, back: unit) and half angles `half`, widened by `margin`
     /// (rad) and `widen` (the level's units)
-    pub(super) fn new(eye: [f32; 3], axes: &[[f32; 3]; 3], half: [f32; 2], margin: f32, widen: f32) -> Sides {
+    pub(crate) fn new(eye: [f32; 3], axes: &[[f32; 3]; 3], half: [f32; 2], margin: f32, widen: f32) -> Sides {
         let side = |axis: usize, sign: f32, half: f32| -> [f32; 3] {
             let (sin, cos) = half.sin_cos();
             std::array::from_fn(|i| sign * cos * axes[axis][i] - sin * axes[2][i])
@@ -124,7 +124,7 @@ impl Sides {
 
     /// Whether a ball (its middle and radius) may show: no side has it wholly outside, the margins counted
     #[inline]
-    pub(super) fn holds(&self, ball: &[f32; 4]) -> bool {
+    pub(crate) fn holds(&self, ball: &[f32; 4]) -> bool {
         let d = [ball[0] - self.eye[0], ball[1] - self.eye[1], ball[2] - self.eye[2]];
         let reach = ball[3] + self.widen + self.sine * (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
         self.normals.iter().all(|n| n[0] * d[0] + n[1] * d[1] + n[2] * d[2] >= -reach)
@@ -273,12 +273,44 @@ pub(super) struct Tested {
 /// The view a level is seen by this frame, in its own units: the eye, the axes, the half angles, the margin the
 /// frame needs (rad) and the widening it needs (the eyes' distance from the lens's point, and the host's slack)
 #[derive(Clone, Copy)]
-pub(super) struct Local {
-    pub(super) eye: [f32; 3],
-    pub(super) axes: [[f32; 3]; 3],
-    pub(super) half: [f32; 2],
-    pub(super) margin: f32,
-    pub(super) widen: f32,
+pub(crate) struct Local {
+    pub(crate) eye: [f32; 3],
+    pub(crate) axes: [[f32; 3]; 3],
+    pub(crate) half: [f32; 2],
+    pub(crate) margin: f32,
+    pub(crate) widen: f32,
+}
+
+/// A lens's view in the units of an object placed in the world (a level's node: its place and one scale, with its
+/// parent's turn if any), with the margin the frame needs (rad) and the host's slack (the world's units). None if
+/// the object's scale isn't one, or isn't a number.
+pub(crate) fn local(lens: &Lens, placed: Transform3D, margin: f64, slack: f64) -> Option<Local> {
+    let columns = [placed.basis.col_a(), placed.basis.col_b(), placed.basis.col_c()]
+        .map(|c| [c.x as f64, c.y as f64, c.z as f64]);
+    let lengths = columns.map(|c| (c[0] * c[0] + c[1] * c[1] + c[2] * c[2]).sqrt());
+    let scale = lengths[0].min(lengths[1]).min(lengths[2]);
+    let even = lengths.iter().all(|l| (l - scale).abs() <= 1e-4 * scale);
+    if !(scale > 0.0 && scale.is_finite() && even) {
+        return None;
+    }
+    let off = [
+        lens.eye[0] - placed.origin.x as f64,
+        lens.eye[1] - placed.origin.y as f64,
+        lens.eye[2] - placed.origin.z as f64,
+    ];
+    let into = |v: [f64; 3], by: f64| -> [f32; 3] {
+        std::array::from_fn(|c| {
+            ((columns[c][0] * v[0] + columns[c][1] * v[1] + columns[c][2] * v[2]) / (lengths[c] * by)) as f32
+        })
+    };
+    let local = Local {
+        eye: into(off, scale),
+        axes: lens.axes.map(|a| into(a, 1.0)),
+        half: lens.half.map(|h| h as f32),
+        margin: margin as f32,
+        widen: ((lens.apart + slack) / scale) as f32,
+    };
+    (local.eye.iter().all(|x| x.is_finite()) && local.widen.is_finite()).then_some(local)
 }
 
 /// What a level object's chunks draw of what's written in them
@@ -595,7 +627,7 @@ pub(super) fn missed(slot: &Slot, view: &Local) -> usize {
 /// each [a, b, c, d] with a x + b y + c z + d >= 0 inside and (a, b, c) unit. Made straight from what the host gave,
 /// by none of the choosing's working: the eye's place and axes as columns (any lengths), its projection's rows, and
 /// the level's node's columns and place. None if the eye's axes or the level's are flat.
-pub(super) fn eye_planes(
+pub(crate) fn eye_planes(
     origin: [f64; 3],
     basis: [[f64; 3]; 3],
     lens: [[f64; 4]; 4],
@@ -629,6 +661,50 @@ pub(super) fn eye_planes(
     Some(planes)
 }
 
+/// Whether a ball (its middle and radius) comes into a view of eye_planes()'s: the distance from its middle to the
+/// view, exactly. Within its radius of every side isn't enough: a big ball beside or behind the eye can be, and no
+/// point of the view in it (the floor's balls, wider than they are far, in a fast dive: 22 December 2026). A view's
+/// nearest point to a ball's middle is the middle itself, or its foot on a side or on an edge two sides meet in, or
+/// the eye: the nearest of those that are in the view
+pub(crate) fn eye_reaches(planes: &[[f64; 4]; 4], ball: &[f32; 4]) -> bool {
+    let (at, radius) = ([ball[0] as f64, ball[1] as f64, ball[2] as f64], ball[3] as f64);
+    let heights = planes.map(|p| p[0] * at[0] + p[1] * at[1] + p[2] * at[2] + p[3]);
+    if heights.iter().any(|h| *h < -radius) {
+        return false;
+    }
+    if heights.iter().all(|h| *h >= 0.0) {
+        return true;
+    }
+    let normals = planes.map(|p| [p[0], p[1], p[2]]);
+    let cross =
+        |u: [f64; 3], v: [f64; 3]| [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    // A step from the middle, if it ends in the view (to rounding: a foot on a side is on it only so nearly; counted
+    // in when in doubt)
+    let slip = 1e-9 * (radius + heights.iter().fold(0.0f64, |most, h| most.max(h.abs())));
+    let near = |step: [f64; 3]| {
+        dot(step, step) <= radius * radius && (0..4).all(|i| heights[i] + dot(normals[i], step) >= -slip)
+    };
+    for i in 0..4 {
+        if near(normals[i].map(|x| -heights[i] * x)) {
+            return true;
+        }
+    }
+    // (sides 0 and 1 face each other, and 2 and 3: a view's edges are where one of each meet)
+    for (i, j) in [(0, 2), (0, 3), (1, 2), (1, 3)] {
+        let along = dot(normals[i], normals[j]);
+        let square = 1.0 - along * along;
+        let (a, b) = ((along * heights[j] - heights[i]) / square, (along * heights[i] - heights[j]) / square);
+        if near(std::array::from_fn(|k| a * normals[i][k] + b * normals[j][k])) {
+            return true;
+        }
+    }
+    // The eye: where three of the sides meet
+    let volume = dot(normals[0], cross(normals[1], normals[2]));
+    let (a, b, c) = (cross(normals[1], normals[2]), cross(normals[2], normals[0]), cross(normals[0], normals[1]));
+    let eye: [f64; 3] = std::array::from_fn(|k| -(heights[0] * a[k] + heights[1] * b[k] + heights[2] * c[k]) / volume);
+    dot(eye, eye) <= radius * radius
+}
+
 /// A test's check of one eye by itself: the pieces of a level whose balls reach into that eye's view (no margin at
 /// all), and those of them its chunks don't draw: 0, always
 pub(super) fn eye_missed(slot: &Slot, planes: &[[f64; 4]; 4]) -> (usize, usize) {
@@ -638,10 +714,7 @@ pub(super) fn eye_missed(slot: &Slot, planes: &[[f64; 4]; 4]) -> (usize, usize) 
             continue;
         }
         for (i, ball) in slot.seen.balls[b].iter().enumerate() {
-            let inside = planes.iter().all(|p| {
-                p[0] * ball[0] as f64 + p[1] * ball[1] as f64 + p[2] * ball[2] as f64 + p[3] >= -(ball[3] as f64)
-            });
-            if !inside {
+            if !eye_reaches(planes, ball) {
                 continue;
             }
             held += 1;
@@ -749,11 +822,12 @@ mod tests {
                 far * (2.0 * random() - 1.0),
                 far * (2.0 * random() - 1.0),
                 far * (2.0 * random() - 1.0),
-                0.3 * random(),
+                // (a frame's piece's, and as wide as it is far: the floor's)
+                if random() < 0.5 { 0.3 * random() } else { far * random() },
             ];
             let by_an_eye = eyes.iter().any(|(at, axes, rows)| {
                 let planes = eye_planes(*at, *axes, *rows, PLAIN, [0.0; 3]).unwrap();
-                planes.iter().all(|s| s[0] * ball[0] + s[1] * ball[1] + s[2] * ball[2] + s[3] >= -ball[3])
+                eye_reaches(&planes, &ball.map(|x| x as f32))
             });
             if by_an_eye {
                 reached += 1;
@@ -763,6 +837,52 @@ mod tests {
             }
         }
         assert!(reached > 10_000 && outside > 10_000, "{reached} {outside}");
+    }
+
+    #[test]
+    fn a_ball_reaches_an_eyes_view_where_a_point_of_the_view_is_in_it() {
+        // Against the view's own points: the nearest to the ball on each of 81 x 81 lines from the eye, its corners'
+        // among them. A ball one of them is in reaches; one that reaches has one in it, or as near as lines are apart
+        let planes = eye_planes([0.0; 3], PLAIN, rows(-1.4, 0.85, -1.35, 0.95), PLAIN, [0.0; 3]).unwrap();
+        let mut seed = 777u64;
+        let mut random = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as f64 / (1u64 << 31) as f64
+        };
+        let mut lines = Vec::new();
+        for i in 0..=80 {
+            for j in 0..=80 {
+                let (x, y) = (-1.4 + 2.25 * i as f64 / 80.0, -1.35 + 2.3 * j as f64 / 80.0);
+                lines.push(unit([x, y, -1.0]).unwrap());
+            }
+        }
+        let (mut reached, mut missed, mut only_sides) = (0, 0, 0);
+        for _ in 0..10_000 {
+            let at = [0, 1, 2].map(|_| 10.0 * (2.0 * random() - 1.0));
+            let far = dot(at, at).sqrt();
+            let radius = 1.1 * far * random();
+            let ball = [at[0] as f32, at[1] as f32, at[2] as f32, radius as f32];
+            let nearest = lines
+                .iter()
+                .map(|line| {
+                    let along = dot(at, *line).max(0.0);
+                    let off: [f64; 3] = std::array::from_fn(|k| at[k] - along * line[k]);
+                    dot(off, off).sqrt()
+                })
+                .fold(f64::INFINITY, f64::min);
+            let reaches = eye_reaches(&planes, &ball);
+            if nearest <= radius - 1e-5 * far {
+                assert!(reaches, "{ball:?}: a point of the view {nearest} from its middle");
+            }
+            if nearest > radius + 0.03 * far {
+                assert!(!reaches, "{ball:?}: no point of the view nearer than {nearest}");
+            }
+            reached += usize::from(reaches);
+            missed += usize::from(!reaches);
+            let sides = planes.iter().all(|p| p[0] * at[0] + p[1] * at[1] + p[2] * at[2] + p[3] >= -radius);
+            only_sides += usize::from(sides && !reaches);
+        }
+        assert!(reached > 500 && missed > 500 && only_sides > 50, "{reached} {missed} {only_sides}");
     }
 
     #[test]

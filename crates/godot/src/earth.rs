@@ -344,15 +344,21 @@ impl INode3D for ErEarth {
         let began = Instant::now();
         self.stream();
         self.place();
-        self.set_air();
+        // (a hidden Earth, one loaded again beside the one flown (reload.gd), leaves that one's air alone)
+        if self.base().is_visible() {
+            self.set_air();
+        }
         self.spent += began.elapsed().as_secs_f64();
         self.ticks += 1;
         crate::mesh_data::frame_end();
     }
 
     fn exit_tree(&mut self) {
-        // The air off for the next map's materials
-        set_air_global("er_air", &[0.0; 4]);
+        // The air off for the next map's materials, but not where another Earth's node has taken this one's place
+        // (reload.gd hides it first): the new one's own went off with it for a frame, the whole picture flashing
+        if self.base().is_visible() {
+            set_air_global("er_air", &[0.0; 4]);
+        }
     }
 }
 
@@ -369,6 +375,22 @@ fn google_key() -> Option<String> {
         }
     }
     crate::read_file("user://google_maps_key").ok().and_then(|b| String::from_utf8(b).ok()).and_then(clean)
+}
+
+impl drone::Reloaded for ErEarth {
+    fn is_loaded(&self) -> bool {
+        self.tiles.is_some()
+    }
+
+    fn map_name(&self) -> &str {
+        &self.name
+    }
+
+    /// (the same selection to the flight's features)
+    fn carried(&mut self, from: &Self, state: Value) -> Result<Value, String> {
+        self.selection = from.selection;
+        Ok(state)
+    }
 }
 
 impl ErEarth {
@@ -813,6 +835,11 @@ impl ErEarth {
         self.drone.frame(flight, &flight.features, axes, &|name: &str| keys.get(name).copied(), dt, &mut around);
     }
 
+    /// Where a flight state's world is in another's (flight_between()): the Earth's never changes
+    fn placing(&mut self, _from: &Value, _to: &Value, _seconds: f64) -> Option<drone::Placing> {
+        Some(([0.0; 3], 1.0))
+    }
+
     /// follow(), its errors as text
     fn follow_state(&mut self, text: &str) -> Result<(), String> {
         let state = drone::read_state(text, "earth", &self.name)?;
@@ -867,18 +894,6 @@ impl ErEarth {
     fn flight_state(&self) -> GString {
         let selected = self.selected.state(&self.name);
         GString::from(drone::flight_state("earth", &self.name, &self.drone, Value::Null, selected).as_str())
-    }
-
-    /// A test's (fly.gd's --replay-fly): a followed flight flown on from here, as the surface maps' take_flight(): the
-    /// drone this Earth's to fly again from the pose and velocity followed last, a step at rest first so its features
-    /// measure from here. (Without it a replay on the Earth followed to the moment and stood there.)
-    #[func]
-    fn take_flight(&mut self) {
-        self.following = false;
-        let velocity = self.drone.velocity();
-        self.drone.set_velocity([0.0; 3]);
-        self.fly_frame(&[], &BTreeMap::new(), eternal_return_core::features::STEP);
-        self.drone.set_velocity(velocity);
     }
 
     /// The click pressed (the add-on's click()): the Earth selected if the view points at it within the clip end, its
