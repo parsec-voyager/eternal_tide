@@ -98,7 +98,8 @@ def snapshot_objects():
             continue
         driven = {(f.data_path, f.array_index) for f in obj.animation_data.drivers} if obj.animation_data else set()
         transform = {}
-        # An endless fractal's level objects are moved and scaled by the add-on as the drone flies (fractal.py)
+        # A solid fractal's level objects, in a file from before 24 December 2026, were moved and scaled by the add-on
+        # as the drone flew, and are hidden by it since (copies.adopt())
         flown = "fractal_pool" in obj
         for path in ("location", "rotation_euler", "scale"):
             for i, value in enumerate(getattr(obj, path)):
@@ -106,7 +107,7 @@ def snapshot_objects():
                     transform[f"{path}[{i}]"] = plain(value)
         objects[obj.name] = {
             "type": obj.type, "parent": obj.parent.name if obj.parent else None, "transform": transform,
-            "hide_viewport": obj.hide_viewport, "hide_render": obj.hide_render,
+            "hide_viewport": obj.hide_viewport and not flown, "hide_render": obj.hide_render and not flown,
             "materials": [slot.material.name if slot.material else None for slot in obj.material_slots],
             "collections": sorted(c.name for c in obj.users_collection),
         }

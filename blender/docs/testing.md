@@ -8,7 +8,7 @@ bug counts as fixed, the test gaps) are in [the game's](../../docs/testing.md); 
 ## What to run for a change
 
 - **Every push that changes `blender/`:** the add-on's CI (compile, `tools/checks/defined_twice.py`, the manifest,
-  build, register, the selection check, the live bridge's check).
+  build, register, the selection check, the live bridge's check, the solid fractals' pictures).
 - **The live bridge or the Design panel:** `tools/install_test.sh <profile>`, then `python3 tools/bridge_check.py
   <profile> [<out>]`: the real command against a Blender with its window open, a minute, never the user's own Blender or
   bridge folder. It opens a window on the Mac's screen without taking the focus. The label `mac-addon` on a pull request
@@ -39,6 +39,10 @@ bug counts as fixed, the test gaps) are in [the game's](../../docs/testing.md); 
   `tools/core_flight_check.py <work> --baseline <a checkout of the commit before> [names]` (the core's flight, below):
   its scenarios, and the map dives when named (`darb_dive sphere_dive earth_dive gems_dive mandelbrot_dive
   mandelbrot_climb google_earth_dive`).
+- **The solid fractals** (`copies.py`, `copies_look.py`: Sierpinski, the Cantor cubes), or a core that changes how
+  they're drawn: `tools/checks/copies_drawn.py` (half a minute; on GitHub too, and on one of its Macs with the label
+  `mac-addon`): what the shaders draw against the engine's own rays, down to 400 doublings; the light against
+  Workbench's and EEVEE's of a mesh; an older file's map read, and the export against the map.
 - **The design of maps made of copies of themselves** (`tools/copies_design.py`, its preview and its export):
   `tools/copies_check.py` (on GitHub too), no map needed. After a change to the rules' format, its `--record` for the
   engine's own test.

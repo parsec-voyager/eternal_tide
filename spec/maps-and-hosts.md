@@ -17,11 +17,11 @@ One JSON file a map. The host picks its reader by the file name's suffix (`godot
 |---|---|---|---|
 | `.json` (none of the below) | surface map | `ErSurfaceMap`, `crates/godot/src/map.rs:Map::load` | add-on `tools/export_map.py` |
 | `.sphere.json` | sphere map | `ErSphere`, `crates/godot/src/sphere.rs:ErSphere::load` | core `tools/sphere_map.py` (by hand, flight from an exported surface map) |
-| `.fractal.json` | endless fractal | `ErFractal`, `crates/godot/src/fractal.rs:ErFractal::load` | add-on `tools/export_map.py:fractal_of` |
+| `.fractal.json` | endless fractal | `ErFractal`, `crates/godot/src/fractal.rs:ErFractal::load` | none any more (the add-on's, until 24 December 2026) |
 | `.mandelbrot.json` | Mandelbrot floor | `ErMandelbrot`, `crates/godot/src/mandelbrot.rs:ErMandelbrot::load` | core `tools/mandelbrot_map.py` (by hand) |
 | `.march.json` | solid fractal | `ErMarch`, `crates/godot/src/march.rs:ErMarch::load` | core `tools/march_map.py` (by hand) |
 | `.rooms.json` | endless rooms | `ErRooms`, `crates/godot/src/rooms.rs:ErRooms::load` | core `tools/rooms_map.py` (by hand, flight from an exported surface map) |
-| `.copies.json` | map made of copies of itself (a tree) | `ErCopies`, `crates/godot/src/copies.rs:ErCopies::load` | add-on `export_map.py:copies_of`; core `tools/copies_map.py` (by hand) |
+| `.copies.json` | map made of copies of itself (a tree, a solid fractal) | `ErCopies`, `crates/godot/src/copies.rs:ErCopies::load` | add-on `export_map.py:copies_of`, `fractal_of`; core `tools/copies_map.py` (by hand) |
 | `.earth.json` | Earth of 3D tiles | `ErEarth`, `crates/godot/src/earth.rs:ErEarth::load` | add-on `tools/export_earth.py` |
 | `.scene.json` | scene of objects | `ErScene`, `crates/godot/src/scene.rs` (`load`) | add-on `tools/export_scene.py` |
 
@@ -156,8 +156,8 @@ The drone starts at `camera`, sized `DRONE_HEIGHT` (10) of its meters under its 
 
 ### Endless fractal (`<name>.fractal.json`)
 
-`fractal.rs:ErFractal::load`, `crates/engine/src/fractal.rs:Fractal::from_settings`; written by the add-on's
-`tools/export_map.py:fractal_of`.
+`fractal.rs:ErFractal::load`, `crates/engine/src/fractal.rs:Fractal::from_settings`; written by the add-on until
+24 December 2026. Its solid fractals are exported as `.copies.json` since.
 
 | Field | Type | Meaning | Required |
 |---|---|---|---|
@@ -253,9 +253,10 @@ in these rooms, and the scale's limits hold without a loop (`Live::set_hold_limi
 ### Map made of copies of itself (`<name>.copies.json`)
 
 `copies.rs:ErCopies::load`; written by the add-on's `tools/export_map.py` from a design in Blender
-(`tools/copies_design.py` there), and by `tools/copies_map.py`. A tree is a branch with smaller copies of the tree at
-its tip, and those with theirs: the file has each kind of piece once, and where it holds which others. A map point p is
-at `center` + `unit` p of the home piece, so a map can start any number of digits down.
+(`tools/copies_design.py` there) or a solid fractal's object (`copies.py`, which keeps `rules`, `center` and `unit` on
+it in this very form), and by `tools/copies_map.py`. A tree is a branch with smaller copies of the tree at its tip, and
+those with theirs: the file has each kind of piece once, and where it holds which others. A map point p is at `center` +
+`unit` p of the home piece, so a map can start any number of digits down.
 
 | Field | Type | Meaning | Required (default) |
 |---|---|---|---|
