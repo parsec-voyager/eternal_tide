@@ -43,7 +43,8 @@ jobs:
   mac:
     name: the Mac's tests
     if: github.event_name != 'pull_request' || github.event.label.name == 'mac'
-    runs-on: macos-26
+    # (macOS 27, as the owner's: its math library is what the engine's numbers were recorded with. There's no macos-27 yet)
+    runs-on: xcode-27
     timeout-minutes: 150
     env:
       WHAT: ${{ inputs.what || 'all' }}
@@ -133,7 +134,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-15, macos-26]
+        runner: [macos-26, xcode-27]
     steps:
       - uses: actions/checkout@v7
       - run: |
