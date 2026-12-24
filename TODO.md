@@ -1528,7 +1528,10 @@ edge's rim is a little thicker; both ways are as near the light round the true t
 air at the corners, the same day: 42 views from anywhere about both monkeys with the hidden tiles and without (6,226 tiles
 and 4,259), no ground missing; eight flights the same way at 15 to 2,000 km, at most 3 odd pixels in a picture; the air
 against the pixels' own, six flights of each monkey: over 8 levels of 255 apart in at most 0.05% of the pixels, all on
-outlines; both eyes in the stand-in headset; `earth_synthetic` PASS.
+outlines; both eyes in the stand-in headset; `earth_synthetic` PASS. On the Mac with all of it, the autopilot's dive onto
+each from about 22,000 km (1280x720): on the ground after 20 and 18 s, 120 frames a second on the way down, 101 to 120 and
+89 to 120 there while tiles came in, 580 and 773 MB of tiles at the end, one long frame aside from the start's and the
+pictures' (55 ms, the smooth one); `fast_approach` on both, 0 of 16 through the ground.
 
 ### [~] A general fractal engine, copies of copies, in place of the digit fractals
 
