@@ -1823,8 +1823,6 @@ whatever it points at; orbit turns as it would in flat space; there's no arrow y
   at one and a half, 37 at half a room), where in flat boxes as big it's about twice (16, 25, 55). It looks like a zoom,
   most of it in the last room.
 
-- Blender's cavity lines are off in the rooms: they'd take the wrong fog far off, as the beams are drawn nearer than they
-  are. To have them: the way out given as the material's normal, and the true distance to `lines.gd`.
 
 The order from here, each step flown before the next: the bare beams in the headset (both eyes, the fog, the rooms'
 size, whether the swelling is comfortable); clicks by what they point at, orbit and the arrow; the
