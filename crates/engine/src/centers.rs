@@ -64,6 +64,30 @@ fn exact(x: f64, what: &str) -> Result<RBig, Stop> {
     float_rational(x).ok_or_else(|| Stop::Bad(format!("{what} isn't a number: {x}")))
 }
 
+/// The point below in its own face, exactly: its (u, v) there
+fn own_uv(world: &World, under: &Under) -> Result<(RBig, RBig), Stop> {
+    if world.n < 0 {
+        return Err(Stop::Bad(format!("a world of {} levels", world.n)));
+    }
+    let two_n = RBig::from(IBig::ONE << world.n as usize);
+    let u0 = (RBig::from(under.base.0.clone()) + exact(under.d[0], "the point below's offset")?) / &two_n;
+    let v0 = (RBig::from(under.base.1.clone()) + exact(under.d[1], "the point below's offset")?) / &two_n;
+    Ok((u0, v0))
+}
+
+/// The point below as its own face alone sees it: [`centers`] with no face across a side looked at (none of the
+/// chart is asked, so nothing is needed of a smooth one)
+pub fn own(faces: &Faces, world: &World, under: &Under) -> Result<Centers, Stop> {
+    let f = under.face as i64;
+    let (u, v) = own_uv(world, under)?;
+    let (x, y) = faces.ideal_exact(under.face, &u, &v).ok_or_else(|| Stop::Bad(format!("face {f} has no frame")))?;
+    Ok(Centers {
+        order: vec![f],
+        uv: BTreeMap::from([(f, (u, v))]),
+        seen: BTreeMap::from([(f, Center { x, y, extra: 0.0 })]),
+    })
+}
+
 /// The point below (`under`: its face, its base of the world's level and its offset from it in level steps; `foot`:
 /// its place, map units from the world's anchor) as each face within `window` of it sees it. A smooth chart may
 /// stop at what it needs given: the call is made again then, from the start (nothing is kept between).
@@ -80,12 +104,8 @@ pub fn centers(
     if under.face >= count {
         return Err(Stop::Bad(format!("face {} of {count}", under.face)));
     }
-    if world.n < 0 {
-        return Err(Stop::Bad(format!("a world of {} levels", world.n)));
-    }
+    let (u0, v0) = own_uv(world, under)?;
     let two_n = RBig::from(IBig::ONE << world.n as usize);
-    let u0 = (RBig::from(under.base.0.clone()) + exact(under.d[0], "the point below's offset")?) / &two_n;
-    let v0 = (RBig::from(under.base.1.clone()) + exact(under.d[1], "the point below's offset")?) / &two_n;
     let mut found = Centers { order: vec![under.face as i64], uv: BTreeMap::new(), seen: BTreeMap::new() };
     let mut extra: BTreeMap<i64, f64> = BTreeMap::new();
     found.uv.insert(under.face as i64, (u0, v0));
