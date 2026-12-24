@@ -919,21 +919,24 @@ tick's own time is 0.3 ms more on both (3.3 for 3.05 ms, 2.6 for 2.3: more build
 process's memory at the dive's end 5 to 7% more (904 and 928 MB for 852 and 878; 688 and 742 for 668 and 671; not
 explained, the dives 2% deeper). The two Penrose maps and the smooth Darb torus, whose far-off pieces are nearly
 all worked out in floats: the same within a dive's spread.
-On the Mac (24 December, three dives a side at 0107404) the triangles monkey ran 106 frames a second for 97, but the
-knot's longest frame was 36 ms for 27. A smooth chart's kept exact points (`Smooth::exact_point_kept()`, 16,384 of
-them, one lock for all threads) were all let go at once when full, 32 ms deep down, and the frame's own search of
-the point below waited behind it: 0.3 ms of work in steps of 12 to 34 ms, on main as well, only fuller sooner with
-more builds. They now go two for each that comes, after the lock (`hash::Kept`). Four dives a side by turns (2bc327f,
-this without and with that; three cores, no screen), seconds with a frame over 25 ms: the knot 34, 41 and 4 of 105,
-the triangles monkey 44, 48 and 4; with a flight's step over 10 ms: 34, 38 and 0, and 41, 41 and 1.
+A smooth chart's kept exact points (`Smooth::exact_point_kept()`, 16,384 of them, one lock for all threads) were
+all freed with the store locked when it was full, 32 ms deep down, and the frame's own search of the point below
+waited behind it: 0.3 ms of work in steps of 12 to 34 ms, on main too. They're now freed on a thread of their own.
+Both against bc378bd by turns, four dives a side (three cores, no screen), seconds with a frame over 25 ms: the knot
+24 to 1 of 106, the triangles monkey 23 to 1; on two cores, two dives a side, 11 to 2 and 10 to 6 of 53. Memory at
+equal depth: the monkey 1 to 5% more, the knot 4 to 10%, 1 to 3% with the allocator held to one pool (to 700 levels).
+On the Mac (24 December, three dives a side, c8455cb against this with the points freed two at a time) nothing shows
+but the knot's longest frame, 19 to 26 ms for 19 to 30: 116.8 frames a second for 116.0 on the monkey, and memory up
+to 27% more on the knot at 1,000 levels: that store stayed three quarters full on average for half. Freeing them at
+once, as main did, isn't flown there.
 Still open: the triangles monkey draws 22 levels where a dive at main's speed draws 20.4. What's left of the
 builder's time is spread: the pieces cut exactly (28%), a level's keys near the camera (24%), the exact points
 (17%), the vertices' sizes (15%). And whether a limit on the dive's speed is wanted at all is the user's.
 Origin: found 22 December 2026, by the headset's and the Mac's dives of the surface builds' fix (pull request 33)
 and a sampling profile of the far-off frames' thread.
 Last checked: 2026-12-22, 77b3169: the comparison and the dives above, without a screen on a Linux machine, on
-77b3169 with the surface builds' fix (f9fcee9) merged in; 2026-12-24, 2bc327f: the long frames' dives above. The
-points let go two at a time not flown on the Mac yet, nothing of this in the headset.
+77b3169 with the surface builds' fix (f9fcee9) merged in; 2026-12-24, bc378bd: the long
+frames' dives above, in the cloud. Not flown in the headset.
 
 ### [ ] 72 frames a second in the headset on every map
 

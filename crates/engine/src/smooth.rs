@@ -18,7 +18,7 @@
 //! leaves by, into the face there (a face's own polynomial carried on past its sides is nowhere near the surface).
 
 use crate::chart::{Nearest, V3};
-use crate::hash::{Kept, Map};
+use crate::hash::Map;
 use crate::numbers::{Q5, bits_of, int_float, integer_ratio, ldexp, quotient};
 use crate::patch;
 use dashu::base::{BitTest, UnsignedAbs};
@@ -48,7 +48,7 @@ pub const MOST_HOPS: usize = 8;
 /// How many nodes the trees keep before those not used since the last time there were as many are let go (the roots
 /// and the corner leaves stay).
 pub const NODES_KEPT: usize = 60000;
-/// How many exact points a chart keeps (Smooth::exact_point_kept(); all forgotten when there are this many): a deep
+/// How many exact points a chart keeps (Smooth::exact_point_kept(); all let go when there are this many): a deep
 /// surface build's are some hundreds, half of them the next loop's too
 pub const POINTS_KEPT: usize = 16384;
 /// How many levels an exact walk goes at most.
@@ -436,7 +436,7 @@ pub struct Smooth {
     pub vertex_fix: bool,
     trees: RwLock<Trees>,
     /// Exact points asked so far (Smooth::exact_point_kept(): face, and the point's place on it in lowest terms)
-    points: Mutex<Kept<(usize, IBig, IBig, IBig), [Relaxed; 3]>>,
+    points: Mutex<Map<(usize, IBig, IBig, IBig), [Relaxed; 3]>>,
     /// This chart among every one made (the threads' last leaves are kept by it: LAST_LEAVES)
     id: u64,
 }
@@ -504,7 +504,7 @@ impl Smooth {
             off_corners: None,
             vertex_fix: false,
             trees: RwLock::new(Trees::default()),
-            points: Mutex::new(Kept::new(POINTS_KEPT)),
+            points: Mutex::default(),
             id: CHARTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
         })
     }

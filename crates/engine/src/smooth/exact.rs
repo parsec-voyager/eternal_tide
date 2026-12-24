@@ -3,6 +3,7 @@
 //! review's split of 16 December 2026), moved as it was.
 
 use super::*;
+use crate::hash::map_with;
 
 /// A number the exact questions are asked in: a fraction, or `a + b sqrt 5` (a Penrose or girih point of a face).
 pub trait Number: Clone {
@@ -569,10 +570,17 @@ impl Smooth {
             Relaxed::from_parts(j.clone() * m.signum(), den),
         );
         let point = self.exact_point(face, &u, &v)?;
-        // (The old ones let go a few at a time, and after the lock: all at once were 32 ms deep down, the frame's own
-        // question of the point below waiting behind it: 24 December 2026)
-        let gone = self.points.lock().unwrap().insert(key, point.clone());
-        drop(gone);
+        let mut points = self.points.lock().unwrap();
+        let old = (points.len() >= POINTS_KEPT).then(|| std::mem::replace(&mut *points, map_with(POINTS_KEPT)));
+        points.insert(key, point.clone());
+        drop(points);
+        if let Some(old) = old {
+            // (Freed on a thread of its own, as the trees' old nodes are (Trees::turn()): with the store locked it was
+            // 32 ms deep down, the builders and the frame's own question of the point below waiting behind it, 24
+            // December 2026. No thread to be had: freed here)
+            let freeing = std::thread::Builder::new().name("er points let go".into());
+            crate::threads::let_go(freeing.spawn(move || drop(old)));
+        }
         Ok(point)
     }
 
