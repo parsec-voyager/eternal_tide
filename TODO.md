@@ -1974,7 +1974,14 @@ ahead on 12 December, the user's choice: `org.eternaltide.flight`, the old app's
 
 ### [ ] A 72 to 90 Hz budget as a formal target
 
-### [ ] PC VR confirmed
+### [~] PC VR confirmed
+
+Origin: asked for by the user (24 December), for Steam. Last checked: 24 December, in a made-up headset alone.
+
+Built: the Windows and Linux game flown in a PC's headset, by "Fly in VR" in its start menu or a launch option's words
+(`docs/pc-vr.md`: how it starts and why not by itself, the controllers, what differs from the Quest's app). Left: a real
+headset, by its "What to try in a real one", on SteamVR and on Meta's own program (the user's Quest 3 by Link on a
+friend's PC is one way); then frame rates, and Steam's second launch option once the game has a page there.
 
 ### [ ] The README's demo video
 

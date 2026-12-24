@@ -148,7 +148,8 @@ own; `copies/mesh.rs`: a solid's levels of detail; `copies/cells.rs`: the pieces
 (`ErScene`: a Blender scene of objects).
 
 The rest: `drone.rs` (the drone's Godot side; the flight functions every map class has), `syphon.rs` (Syphon out on
-the Mac), `window.rs` (test windows kept behind), `process.rs` (the process's memory for the flight log).
+the Mac), `window.rs` (test windows kept behind), `process.rs` (the process's memory for the flight log),
+`vr.rs` (whether a PC has a headset's program, for the start menu).
 
 ## crates/python (the Blender add-on's binding)
 
@@ -177,6 +178,8 @@ keeps. It has none of the math of its own.
 - `reload.gd`: the open map's file watched, and the map loaded again in place when it changes.
 - `link.gd`, `spectator.gd`: a pilot's flight sent to those watching (the spectator view).
 - `args.gd`: the run's arguments (on the Quest also `user://launch_args`).
+- `vr_controllers.tres`: a PC's headset's controllers' buttons, by OpenXR ([pc-vr.md](pc-vr.md)), made by
+  `tools/vr_controllers.gd`; the Quest's app has Godot's own.
 - Shaders: `fog.gdshaderinc` (the fog, the same formula in every material), `look.gdshaderinc` (the unlit look),
   `air.gdshaderinc`, `earth_sky.gdshader` and `stars.gdshaderinc` (the Earth), `air_shape.gdshaderinc` and
   `shape_sky.gdshader` (the Earth on another shape), `sky.gdshader`, `sphere*.gdshader*` (sphere maps),

@@ -130,6 +130,11 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   follows a pilot: with `--menu --spectator`); all four run without a window, but the lesson's words are looked for in
   the map's picture only in one. In a headset: `tests/xr_first_start.gd` (with `--menu` and a new profile), first by
   `tools/stand_in_headset.sh`.
+- **The headset's code, for a PC's headset too** (`xr.gd`, `menu.gd`, the settings' defaults, `vr_controllers.tres`):
+  `HANDS=1 tools/stand_in_headset.sh <out> 170 -- --vr --menu --map=... --test=res://tests/pc_headset.gd` (Linux; its
+  own defaults, every button of an Index's, the wearer's place, the first start, a flight, the end). The `xr_*.gd` of
+  the headset's list run there with `--vr --profile=user://<a test's own>.json` too: `xr_menu`, `xr_first_start` (with
+  `--menu`), `xr_panel`, `xr_throttle`, `xr_hands` (24 December 2026). [pc-vr.md](pc-vr.md) has what that can't tell.
 - **Anything at all:** `tools/regress.sh <out> mac` (the verdict tests the batteries don't fly; `quest` in the
   headset).
 - **Orbit, zoom, or the pose drawn between two steps:** `tests/orbit_height.gd` on a sphere map: the height held as the

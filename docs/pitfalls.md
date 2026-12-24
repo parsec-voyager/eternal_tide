@@ -95,6 +95,13 @@ depth, then their children by name, for the map tick's callees. The headset's pr
   (`sound.gd`'s `loop()`).
 - **`AudioStreamWAV.data` is a copy of it all, every time it's asked for**: asked in a loop over its samples, a test
   never finished. Ask once.
+- **A lambda connected to OpenXR's `instance_exiting` or `session_loss_pending` crashes every quit** ("double free or
+  corruption"): Godot 4.7.2 sends them again as it shuts down, the scripts already gone. Connect a method, or a
+  `bind()` of a built-in one (`xr.gd`'s `start_on_pc()`).
+- **An equirect layer where the headset's program can't draw one** is a sphere Godot stands in the world, and the map's
+  levels, drawn in the order of their materials' ranks, went over parts of it: `xr.gd`'s `stand()` puts it last. Monado
+  21 says it draws them, and does it wrong for any but a whole sphere (its `equirect2.frag` leaves out the layer's
+  angles): the HUD's place in it says nothing.
 
 ## Rust, the binding and CI
 
