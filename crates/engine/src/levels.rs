@@ -315,7 +315,10 @@ impl Near {
         let reach = match self.pinch {
             // (toward a corner of few faces steps shrink as the corner's power says, up to it)
             Some((power, _)) if power > 0.0 && share < 1.0 => {
-                (radius, NEAR_SLACK * (1.0 - (1.0 - share).powf(1.0 / (1.0 + power))) / beside)
+                // (1 - (1 - share)^(1 / (1 + power)), to its own last digit: past 55 halvings the share is lost beside 1,
+                // the radius came to nothing, and a level held a tile or none and said it covered its window)
+                let far = -((-share).ln_1p() / (1.0 + power)).exp_m1();
+                (radius, NEAR_SLACK * if share < 1e-9 { 1.0 } else { far / beside })
             }
             _ => (radius, if beside < 0.05 { NEAR_SLACK } else { CORNER_SLACK }),
         };
