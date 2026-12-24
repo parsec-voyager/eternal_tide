@@ -10,6 +10,9 @@
 //!   the next room ([`Place::step`]), so the numbers stay a room's size however far it flies.
 //! - [`Place::beam`]: the nearest beam and the straight way to it, always one of the drone's own room's.
 //! - [`beams::Beams`]: the beams as something solid: how far their surface is, and a room's share of it to draw.
+//! - [`marks::Mark`]: a point of a room kept however far the drone flies on, and the straight way to it: what a click
+//!   points at ([`beams::Beams::ray`]) for orbit to go round ([`marks::Seen::drawn`]), and the first room's middle, the
+//!   way home.
 //! - [`sight::Sight`]: which rooms are in view, and what takes each one's points to where the eye has them.
 //!
 //! The math: a point is four numbers, x, y, z and w. In flat space w is 1. In curved space, measured in the space's own
@@ -23,6 +26,7 @@
 //! lands on one of this room's, and a mirror never takes a point inside farther from what was beyond it.
 
 pub mod beams;
+pub mod marks;
 pub mod sight;
 
 use crate::chart::V3;

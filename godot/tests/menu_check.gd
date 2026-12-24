@@ -136,9 +136,10 @@ func run() -> void:
 	check("its A presses", menu.page == "own", menu.page)
 	await pad({"b": true})
 	check("its B goes back", menu.page == "list", menu.page)
+	# (the same with a headset's program on the computer, whose Fly in VR comes before it)
+	menu.buttons()[0].grab_focus()
 	menu.nav("up")
-	menu.nav("up")
-	check("round from the first to the last", lit() == "Flying with the keyboard and mouse" or lit() == "Quit" or lit().begins_with("Flying with"), lit())
+	check("round from the first to the last", lit().begins_with("Flying with"), lit())
 	menu.show_page("list")
 	await frames(2)
 	for i in range(3):

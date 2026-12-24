@@ -9,24 +9,26 @@
 //! the level s coarser is now, in its own units, round the foot as it will be then: what the tick will ask is known
 //! before it asks. A rung cut here is the tick's own cut (sub_ground::cut_rung()) of the same level from the same tiles,
 //! round a place near the foot and as wide as the asks it's for; the tick takes it where it would cut one, if it covers
-//! what's asked, and cuts its own where it doesn't (a drone that turned, a cut late). A shallow world's cuts are never
-//! made ahead (they're filters of children kept: SubPatches::cut_from_placed()).
+//! what's asked, and cuts its own where it doesn't (a drone that turned, a cut late). A shallow world's are cut from their
+//! parent's children, placed here and given with the rung, for the tick's next cuts of the level from the same tiles
+//! (SubPatches::cut_from_placed()).
 
 use crate::map::Map;
 use dashu::integer::IBig;
 use eternal_return_engine::below::{World, below};
 use eternal_return_engine::chart::V3;
+use eternal_return_engine::keep::FLOAT_N;
 use eternal_return_engine::kept::{In, Kept};
 use eternal_return_engine::levels::Here;
 use eternal_return_engine::smooth::Stop;
-use eternal_return_engine::sub_ground::{self, Rung};
+use eternal_return_engine::sub_ground::{self, Children, Rung};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender};
 use std::time::Instant;
 
 /// One level's rung to cut: round where (map units of the job's world), how wide, and its parent's tiles with where
-/// their world is in the job's (None: the level cut just before it in the same job)
+/// their world is in the job's (None: the level cut just before it in the same job; level 0 has none)
 pub struct Cut {
     pub d: i64,
     pub round: V3,
@@ -44,10 +46,13 @@ pub struct Job {
     pub cuts: Vec<Cut>,
 }
 
+/// A level's rung, and in a shallow world its parent's children it was cut from (level 0 has none)
+pub type Made = (Rung, Option<Children>);
+
 /// A rung of a job, as it's cut, or that there are no more of them and how long the job took from its asking (s), and
 /// the job's world
 pub struct Done {
-    pub rung: Result<(i64, Rung), f64>,
+    pub rung: Result<(i64, Made), f64>,
     pub world: Arc<World>,
     pub levels: i64,
 }
@@ -70,7 +75,7 @@ impl Ahead {
                     let done = |rung| Done { rung, world: Arc::clone(&job.world), levels: job.levels };
                     // (each sent as it's cut: the finest are needed soonest and come last, so the coarser ones under
                     // them don't wait for them too)
-                    let mut each = |d: i64, rung: Rung| send.send(done(Ok((d, rung)))).is_ok();
+                    let mut each = |d: i64, rung: Made| send.send(done(Ok((d, rung)))).is_ok();
                     // (a panic caught: the job's rungs those cut before it, and the thread goes on, as the builds'
                     // workers do)
                     if let Err(panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| cut(&job, &mut each)))
@@ -103,13 +108,13 @@ impl Ahead {
 
 /// A job's rungs, each given to `each` as it's cut (false: no one takes them any more), as many as could be: one that
 /// can't be ends it, those finer cut from it
-fn cut(job: &Job, each: &mut dyn FnMut(i64, Rung) -> bool) {
+fn cut(job: &Job, each: &mut dyn FnMut(i64, Made) -> bool) {
     let map = &job.map;
     let chart = map.chart();
     let Some(of) = map.levels_map(&chart) else { return };
     let here = Here { text: &job.text, world: &job.world, levels: job.levels };
     let within = In { text: &job.text, levels: job.levels, rho: job.world.rho };
-    let mut above: Option<(i64, Arc<Kept>)> = None;
+    let mut above: Option<(i64, Arc<Kept>, Option<Children>)> = None;
     let mut start = job.start.clone();
     // (each place's point below, exactly: a deep level's tiles are kept round the point its faces see. The same place
     // for several levels is asked for once)
@@ -117,11 +122,12 @@ fn cut(job: &Job, each: &mut dyn FnMut(i64, Rung) -> bool) {
     for ask in &job.cuts {
         let parent = match &ask.parent {
             Some((level, offset, scale)) if *offset == [0.0; 3] && *scale == 1.0 && level.world == job.text => {
-                Arc::clone(level)
+                Some(Arc::clone(level))
             }
-            Some((level, offset, scale)) => Arc::new(level.rebased(of.rule, &within, *offset, *scale)),
+            Some((level, offset, scale)) => Some(Arc::new(level.rebased(of.rule, &within, *offset, *scale))),
+            None if ask.d == 0 => None,
             None => match &above {
-                Some((d, level)) if *d == ask.d - 1 => Arc::clone(level),
+                Some((d, level, _)) if *d == ask.d - 1 => Some(Arc::clone(level)),
                 _ => break,
             },
         };
@@ -134,13 +140,24 @@ fn cut(job: &Job, each: &mut dyn FnMut(i64, Rung) -> bool) {
         }
         let Some((_, found)) = last.as_ref() else { break };
         let foot = found.foot.map(|x| x * job.world.rho);
-        let rung: Result<Rung, Stop> = map.asked_apart(|| {
-            sub_ground::cut_rung(&of, &here, found, Some(Arc::clone(&parent)), ask.d, ask.window, foot)
+        // (the children of the level just above, if it was cut here: their rings carried down, as the tick's are)
+        let over = above.as_ref().filter(|(d, ..)| *d == ask.d - 1).and_then(|(.., children)| children.as_ref());
+        let made: Result<Made, Stop> = map.asked_apart(|| match &parent {
+            Some(parent) if job.levels < FLOAT_N => {
+                let over = over.map(|children| (children, [0.0; 3], 1.0));
+                let mut children = Children::of(&of, &here, parent, over, &[])?;
+                let rung = children.cut(&of, &here, parent, ask.window, foot)?;
+                Ok((rung, Some(children)))
+            }
+            parent => {
+                let rung = sub_ground::cut_rung(&of, &here, found, parent.clone(), ask.d, ask.window, foot)?;
+                Ok((rung, None))
+            }
         });
-        match rung {
-            Ok(rung) if !rung.level.tiles.is_empty() => {
-                above = Some((ask.d, Arc::clone(&rung.level)));
-                if !each(ask.d, rung) {
+        match made {
+            Ok((rung, children)) if !rung.level.tiles.is_empty() => {
+                above = Some((ask.d, Arc::clone(&rung.level), children.clone()));
+                if !each(ask.d, (rung, children)) {
                     break;
                 }
             }
@@ -174,7 +191,7 @@ impl Course {
 }
 
 /// The rungs' levels cut ahead and not taken yet, each with its world
-pub type Waiting = BTreeMap<i64, (Rung, Arc<World>, i64)>;
+pub type Waiting = BTreeMap<i64, (Made, Arc<World>, i64)>;
 
 #[cfg(test)]
 mod tests {

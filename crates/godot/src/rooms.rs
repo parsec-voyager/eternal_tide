@@ -14,8 +14,19 @@
 //! the rooms have one size, so there's nothing to see deeper down, and the fog stays as far off as it is however small
 //! the drone. The scene's loop and wrap are off, since neither goes anywhere in these rooms.
 //!
-//! The beams are selected as a surface map is (map::Selection); a click always selects them, whatever it points at. Let
-//! go, nothing is measured and the drone flies free at its size, through the beams too.
+//! The beams are selected as a surface map is (map::Selection): by a click that points at one, however many rooms on, and
+//! a click with none in sight lets go of them. Let go, nothing is measured and the drone flies free at its size, through
+//! the beams too. The click also keeps the point it's at (the engine's Mark): zoom, orbit and tidal lock go about it for
+//! as long as it's as near as they're drawn. (Behind another beam by now, zoom goes to that one, orbit still round the
+//! point.) Without one they go about the nearest beam: orbit round its middle line, the point of it that was nearest as
+//! it was switched on, for as long as it's on.
+//!
+//! What they go about is told to the core where it's drawn (Seen::drawn()), nearer than it is: a turn about there in
+//! flat space is one about the point itself in these rooms, as far from it all the way round and looking at it, however
+//! far off it is. The sticks turn the drone as fast as they do in flight, so a far thing takes longer to go round, as
+//! the way round it is longer in curved space.
+//!
+//! The way home (way_home()) is the straight way to the first room's middle, for the HUD's arrow.
 //!
 //! A follower (the spectator view) takes a pilot's place, pose and selection each frame (flight_state(), follow()). A
 //! state between two of the pilot's (drone::blend_states()) has the later one's place in the rooms and a flat place
@@ -30,6 +41,7 @@ use crate::map::{Live, Selection, Sky, color, configs, field, floats, number};
 use eternal_return_core::features::{Surroundings, Target};
 use eternal_return_engine::chart::V3;
 use eternal_return_engine::rooms::beams::{Beams, Surface};
+use eternal_return_engine::rooms::marks::Mark;
 use eternal_return_engine::rooms::sight::Sight;
 use eternal_return_engine::rooms::{Address, Place, Room, Space};
 use godot::classes::{INode3D, Node3D, RenderingServer};
@@ -46,6 +58,10 @@ const CLIP_CORNER: f64 = 2.3;
 const AWAY: f64 = 1.0e3;
 /// Where a scene's fog hides everything, in its distances (fog.gdshaderinc)
 const FOG_END: f64 = 2.17;
+/// How near a click has to point to a beam to select it (radians): about as wide as a beam is as far off as they're drawn
+const POINTED: f64 = 3e-3;
+/// How near a beam ends the way to the point picked (radians)
+const IN_SIGHT: f64 = 1e-6;
 /// The most rooms gone through each frame for those in view
 const MOST_ROOMS: usize = 100_000;
 
@@ -54,13 +70,22 @@ const MOST_ROOMS: usize = 100_000;
 struct Flown {
     place: Place,
     at: V3,
+    /// Whether it was outside the beams with them selected: carried into one since (zoomed through its surface, say),
+    /// it's put out again
+    outside: bool,
 }
 
 impl Flown {
-    /// The core has it at p now: moved there, straight. unit: a length of 1 in the room's numbers, in map units
-    fn go(&mut self, room: &Room, unit: f64, p: V3) {
+    /// The core has it at p now: moved there, straight, or (round) a step of orbit's way round what's drawn there. unit:
+    /// a length of 1 in the room's numbers, in map units
+    fn go(&mut self, room: &Room, unit: f64, p: V3, round: bool) {
         if p != self.at && p.iter().all(|x| x.is_finite()) {
-            self.place.step(room, [0, 1, 2].map(|k| (p[k] - self.at[k]) / unit));
+            let by = [0, 1, 2].map(|k| (p[k] - self.at[k]) / unit);
+            if round {
+                self.place.round(room, by)
+            } else {
+                self.place.step(room, by)
+            }
             self.at = p;
         }
     }
@@ -73,7 +98,38 @@ struct Rooms {
     sight: Sight,
     /// The bend radius in map units; in flat space a map unit
     unit: f64,
+    /// How far they're drawn (bend radii)
+    reach: f64,
     look: Look,
+}
+
+impl Rooms {
+    /// Where a kept point is drawn from a place, along its x, y and z (map units), or if it's to be in sight and a beam
+    /// is in front of it, that beam's surface there
+    fn drawn(&self, mark: &Mark, from: &Place, in_sight: bool) -> V3 {
+        let seen = mark.seen(&self.room, &from.address);
+        let away = self.away(mark, from);
+        if in_sight && away > 0.0 {
+            let way = seen.way(&self.room, from).map(|x| x / away);
+            if let Some((_, there)) = self.beams.ray(&self.room, from, way, away, IN_SIGHT) {
+                return Mark::of(&there).seen(&self.room, &from.address).drawn(&self.room, from).map(|x| self.unit * x);
+            }
+        }
+        seen.drawn(&self.room, from).map(|x| self.unit * x)
+    }
+
+    /// How far a kept point is from a place (bend radii)
+    fn away(&self, mark: &Mark, from: &Place) -> f64 {
+        let [x, y, z] = mark.seen(&self.room, &from.address).way(&self.room, from);
+        x.hypot(y).hypot(z)
+    }
+
+    /// The point of the nearest beam's middle line nearest the place
+    fn beam(&self, from: &Place) -> Mark {
+        let mut there = from.clone();
+        there.step(&self.room, from.beam(&self.room).way);
+        Mark::of(&there)
+    }
 }
 
 /// What the drone flies through (the core's Surroundings): the beams, and whether they're selected
@@ -83,23 +139,38 @@ struct Around<'a> {
     /// How near a beam the drone may come (map units)
     keep: f64,
     selected: bool,
+    /// What zoom, orbit and tidal lock go about (None: the nearest beam)
+    about: Option<&'a Mark>,
+    /// Whether orbit is on: its round goes on through a beam that's in the way
+    orbiting: bool,
 }
 
 impl Around<'_> {
-    /// The beams' nearest point from p in the core's flat space; None inside a beam, where a drone that let go of them
-    /// may have flown: it flies free till it's out
-    fn nearest(&mut self, p: V3) -> Option<V3> {
-        self.flown.go(&self.rooms.room, self.rooms.unit, p);
-        let Surface { distance, way } = self.rooms.beams.surface(&self.rooms.room, &self.flown.place);
-        (self.selected && distance > 0.0).then(|| [0, 1, 2].map(|k| p[k] + self.rooms.unit * way[k]))
+    /// The beams' surface from p in the core's flat space
+    fn surface(&mut self, p: V3) -> Surface {
+        self.flown.go(&self.rooms.room, self.rooms.unit, p, self.orbiting);
+        let surface = self.rooms.beams.surface(&self.rooms.room, &self.flown.place);
+        self.flown.outside = self.selected && (self.flown.outside || surface.distance > 0.0);
+        surface
     }
 }
 
 impl Surroundings for Around<'_> {
+    /// None inside a beam, where a drone that let go of them may have flown: it flies free till it's out. (Orbit's round
+    /// through one goes on, by how deep in it is: no less than it may come near it, or auto scale would have nothing left
+    /// to scale by.)
     fn measure(&mut self, p: V3) -> Option<Target> {
-        let nearest = self.nearest(p)?;
+        let Surface { distance, way } = self.surface(p);
+        if !self.selected || distance <= 0.0 && !self.orbiting {
+            return None;
+        }
+        let (away, least) = (self.rooms.unit * distance.abs(), if self.orbiting { self.keep } else { 0.0 });
+        let stretch = if away > 0.0 { self.rooms.unit * (least / away).max(1.0) } else { 0.0 };
+        let nearest = [0, 1, 2].map(|k| p[k] + stretch * way[k]);
+        // (what orbit goes round may be behind another beam by now: but for orbit, it's that beam in the way to it)
+        let about = self.about.map(|mark| self.rooms.drawn(mark, &self.flown.place, !self.orbiting));
         Some(Target {
-            origin: nearest,
+            origin: about.map_or(nearest, |way| [0, 1, 2].map(|k| p[k] + way[k])),
             nearest: Some(nearest),
             surface_only: true,
             rotation: [1.0, 0.0, 0.0, 0.0],
@@ -108,7 +179,17 @@ impl Surroundings for Around<'_> {
     }
 
     fn floor(&mut self, p: V3) -> Option<(V3, f64)> {
-        Some((self.nearest(p)?, self.keep))
+        let Surface { distance, way } = self.surface(p);
+        if !self.flown.outside || self.orbiting || distance == 0.0 {
+            return None;
+        }
+        let unit = self.rooms.unit;
+        if distance > 0.0 {
+            return Some(([0, 1, 2].map(|k| p[k] + unit * way[k]), self.keep));
+        }
+        // Carried into one: put out through the nearest side (as from a point as deep again behind it, which is how the
+        // core puts a drone off a surface it's outside of)
+        Some(([0, 1, 2].map(|k| p[k] - unit * way[k]), 2.0 * unit * distance.abs() + self.keep))
     }
 }
 
@@ -134,6 +215,10 @@ struct ErRooms {
     /// Whether the beams are selected, and the configs a click and letting go of them apply
     selected: Selection,
     live: Live,
+    /// The point of their surface the click that selected them was at, and the one orbit goes round without it while
+    /// it's on
+    picked: Option<Mark>,
+    held: Option<Mark>,
     host_clip_start: Option<f64>,
     drone: Drone,
     following: bool,
@@ -152,15 +237,17 @@ impl INode3D for ErRooms {
             map_path: GString::new(),
             name: String::new(),
             rooms: None,
-            flown: Flown { place: Place::default(), at: [0.0; 3] },
+            flown: Flown { place: Place::default(), at: [0.0; 3], outside: false },
             middle: [0.0; 3],
-            shown: Flown { place: Place::default(), at: [0.0; 3] },
+            shown: Flown { place: Place::default(), at: [0.0; 3], outside: false },
             closest: None,
             eyes: vec![],
             slack: 0.0,
             sky: None,
             selected: Selection::new(&Value::Null),
             live: Live::none(),
+            picked: None,
+            held: None,
             host_clip_start: None,
             drone: Drone::default(),
             following: false,
@@ -222,7 +309,7 @@ impl ErRooms {
         let colors = Colors { beam: color(field(colors, "beam")?)?, first: color(field(colors, "first")?)? };
         // The drone, camera from the first room's middle
         let camera: V3 = floats(&data, "camera")?.try_into().map_err(|_| "the camera: not three numbers")?;
-        self.flown.go(&room, unit, camera);
+        self.flown.go(&room, unit, camera, false);
         if beams.surface(&room, &self.flown.place).distance <= 0.0 {
             return Err("the camera is inside a beam".into());
         }
@@ -248,7 +335,7 @@ impl ErRooms {
             sight.count(),
             reach * unit
         );
-        self.rooms = Some(Rooms { room, beams, sight, unit, look });
+        self.rooms = Some(Rooms { room, beams, sight, unit, reach, look });
         self.show();
         // The rooms in view chosen once every node has moved the view's camera, right before the frame is drawn
         let draw = self.base().callable("sync_view");
@@ -259,9 +346,10 @@ impl ErRooms {
     /// Where the drone is as drawn: the core shows it between its last two steps, on the straight line it flew
     fn show(&mut self) {
         let Some(rooms) = self.rooms.as_ref() else { return };
-        self.flown.go(&rooms.room, rooms.unit, self.drone.pose.position);
+        let orbiting = self.drone.pivot_from_camera().is_some();
+        self.flown.go(&rooms.room, rooms.unit, self.drone.pose.position, orbiting);
         self.shown = self.flown.clone();
-        self.shown.go(&rooms.room, rooms.unit, self.drone.shown().position);
+        self.shown.go(&rooms.room, rooms.unit, self.drone.shown().position, orbiting);
         self.closest = Some(rooms.beams.surface(&rooms.room, &self.shown.place));
     }
 
@@ -274,8 +362,16 @@ impl ErRooms {
         }
         let (Ok(flight), Some(rooms)) = (self.live.flight.as_ref(), self.rooms.as_ref()) else { return };
         let keep = CLIP_CORNER * self.drone.features.clip_start;
-        let mut around = Around { rooms, flown: &mut self.flown, keep, selected: self.selected.on };
+        // A picked point that's farther than anything's drawn is let go of
+        let near = |mark: &Mark| rooms.away(mark, &self.flown.place) <= rooms.reach;
+        self.picked = self.picked.take().filter(|mark| self.selected.on && near(mark));
+        let about = self.picked.as_ref().or(self.held.as_ref());
+        let orbiting = self.drone.pivot_from_camera().is_some();
+        let mut around = Around { rooms, flown: &mut self.flown, keep, selected: self.selected.on, about, orbiting };
         self.drone.frame(flight, &flight.features, axes, &|name: &str| keys.get(name).copied(), dt, &mut around);
+        // While orbit is on without one, the point it went round first stays the one
+        let orbiting = self.drone.pivot_from_camera().is_some();
+        self.held = self.held.take().filter(|_| orbiting).or_else(|| orbiting.then(|| rooms.beam(&self.flown.place)));
     }
 
     /// Where a flight state's world is in another's (flight_between()): by where each has the flat origin moved to
@@ -285,25 +381,41 @@ impl ErRooms {
         Some(([0, 1, 2].map(|k| from[k] - to[k]), 1.0))
     }
 
+    /// A room's address from a flight state's list of the walls crossed
+    fn address(room: &Room, of: &Value) -> Result<Address, String> {
+        let mut address = Address::default();
+        for wall in of.get("walls").and_then(Value::as_array).ok_or("no walls crossed")? {
+            let wall = wall.as_u64().filter(|&w| w < room.walls.len() as u64).ok_or("a wall there isn't")?;
+            address.cross(room, wall as usize);
+        }
+        Ok(address)
+    }
+
     /// follow(), its errors as text
     fn follow_state(&mut self, text: &str) -> Result<(), String> {
         let Some(rooms) = self.rooms.as_ref() else { return Err("no map loaded".into()) };
         let state = drone::read_state(text, "rooms", &self.name)?;
         let middle: V3 = drone::floats(state.get("world").ok_or("no world")?, "middle")?;
         let place = state.get("place").ok_or("no place")?;
-        let mut address = Address::default();
-        for wall in place.get("walls").and_then(Value::as_array).ok_or("no walls crossed")? {
-            let wall = wall.as_u64().filter(|&w| w < rooms.room.walls.len() as u64).ok_or("a wall there isn't")?;
-            address.cross(&rooms.room, wall as usize);
-        }
+        let address = Self::address(&rooms.room, place)?;
         let pose: [f64; 16] = drone::floats(place, "pose")?;
         let at: V3 = drone::floats(place, "at")?;
         if !pose.iter().chain(&at).chain(&middle).all(|x| x.is_finite()) {
             return Err(format!("a pose {pose:?} at {at:?} from {middle:?}"));
         }
+        // (the point picked, if there's one: a state from before they were kept says nothing of it)
+        let picked = state.get("picked").filter(|p| !p.is_null()).map(|picked| -> Result<Mark, String> {
+            let at: [f64; 4] = drone::floats(picked, "at")?;
+            if !at.iter().all(|x| x.is_finite()) {
+                return Err(format!("a point picked at {at:?}"));
+            }
+            Ok(Mark { address: Self::address(&rooms.room, picked)?, at })
+        });
+        let picked = picked.transpose()?;
         self.drone.follow(state.get("drone").ok_or("no drone")?)?;
         let pose = std::array::from_fn(|k| std::array::from_fn(|row| pose[4 * k + row]));
-        (self.flown, self.middle) = (Flown { place: Place { address, pose }, at }, middle);
+        (self.flown, self.middle) = (Flown { place: Place { address, pose }, at, outside: false }, middle);
+        (self.picked, self.held) = (picked, None);
         self.following = true;
         self.selected.follow(&mut self.live, &state);
         Ok(())
@@ -358,8 +470,9 @@ impl ErRooms {
     }
 
     /// The flight as drawn now, for a follower (the spectator view): one line of JSON (drone::state_frame()), its world
-    /// where the flat origin has been moved to, and beside the frame the drone's place in the rooms: the walls crossed
-    /// from the first room to its own, its pose there (a matrix by its columns) and the flat place that's at (exact)
+    /// where the flat origin has been moved to, and beside the frame the drone's place in the rooms (the walls crossed
+    /// from the first room to its own, its pose there, a matrix by its columns, and the flat place that's at, exact) and
+    /// the point picked (its room's walls and its four numbers there; null: none)
     #[func]
     fn flight_state(&self) -> GString {
         let pose: Vec<Value> = self.shown.place.pose.iter().flatten().map(|&x| drone::exact(x)).collect();
@@ -369,6 +482,10 @@ impl ErRooms {
         state["place"] = serde_json::json!({
             "walls": self.shown.place.address.walls(), "pose": pose, "at": self.shown.at.map(drone::exact),
         });
+        state["picked"] = self.picked.as_ref().map_or(
+            Value::Null,
+            |mark| serde_json::json!({"walls": mark.address.walls(), "at": mark.at.map(drone::exact)}),
+        );
         GString::from(state.to_string().as_str())
     }
 
@@ -412,22 +529,48 @@ impl ErRooms {
         self.show();
     }
 
-    /// The click pressed: the beams selected, wherever the view points (no ray is traced through the rooms yet), their
-    /// scaling config applied again. A follower's selection is its pilot's (follow()): nothing.
+    /// The click pressed: the beams selected if the view points at one that's drawn, with the point it's at (see the
+    /// module's docs), and their scaling config applied again; at none, nothing selected. A follower's selection is its
+    /// pilot's (follow()): nothing.
     #[func]
     fn select_center(&mut self) {
-        if !self.following {
-            self.selected.click(&mut self.live, true);
+        let (Ok(flight), Some(rooms)) = (self.live.flight.as_ref(), self.rooms.as_ref()) else { return };
+        if self.following {
+            return;
         }
+        let way = self.drone.view(Some(flight));
+        let hit = rooms.beams.ray(&rooms.room, &self.shown.place, way, rooms.reach, POINTED);
+        self.picked = hit.map(|(_, mut there)| {
+            let onto = rooms.beams.surface(&rooms.room, &there).way;
+            there.step(&rooms.room, onto);
+            Mark::of(&there)
+        });
+        self.selected.click(&mut self.live, self.picked.is_some());
     }
 
-    /// The click let go: with Auto Deselect, the beams let go and the scene's default config applied; a follower's,
-    /// nothing
+    /// The click let go: with Auto Deselect, the beams (and the point) let go and the scene's default config applied; a
+    /// follower's, nothing
     #[func]
     fn click_released(&mut self) {
         if !self.following {
             self.selected.release(&mut self.live);
+            self.picked = self.picked.take().filter(|_| self.selected.on);
         }
+    }
+
+    /// The way home: from the drone's camera to where the first room's middle is drawn, along the straight way there
+    /// (Godot's axes, map units); zero in the first room
+    #[func]
+    fn way_home(&self) -> Vector3 {
+        let away = self.rooms.as_ref().filter(|_| !self.shown.place.address.walls().is_empty());
+        away.map_or(Vector3::ZERO, |rooms| godot_axes(rooms.drawn(&Mark::default(), &self.shown.place, false)))
+    }
+
+    /// A test's: how far the point picked is (map units; -1: none)
+    #[func]
+    fn picked_away(&self) -> f64 {
+        let picked = self.rooms.as_ref().zip(self.picked.as_ref());
+        picked.map_or(-1.0, |(rooms, mark)| rooms.unit * rooms.away(mark, &self.shown.place))
     }
 
     /// The selected object's name: the map's while the beams are selected, else ""

@@ -615,9 +615,18 @@ and without (30 s dives in the cloud: 1,389 and 1,388 MB 1,612 loops down the pl
 a second, eased): 23.5 levels a second for 20.5 on the plane and 20.8 for 16.3 on the monkey, at the same 66 and 65
 frames a second (the easing keeps the frame's work level, so what the thread takes off goes into the dive) and as many
 missed frames; on the smooth Darb torus as fast, 2.0 frames missed a second for 3.9, 8 and 7 seconds of 25 with a
-frame's scripts over 10 ms for 25 and 21. Memory at equal depth the same, 45 MB less on the monkey. It does nothing for
-a shallow world (under 24 levels, `FLOAT_N`), where the rungs are cut from children kept: so nothing for the soak's long
-frames (below). To do: the Mac.
+frame's scripts over 10 ms for 25 and 21. Memory at equal depth the same, 45 MB less on the monkey. In a shallow world
+too (under 24 levels, `FLOAT_N`; 23 December), where a rung is cut from its parent's children: placed there and handed
+over with it, rung 0 as well. The first level drawn as supertiles on the smooth Darb torus (n 1) had cost the tick
+thousands of children placed at once. The longest tick of dives and climbs through the first 30 levels, of the thread's
+own time in the cloud, with these and without: 6 and 17 ms there, 10 and 26 on the smooth Penrose monkey, 3 and 6 on the
+Darb torus of frames. 132 rungs taken held to the tick's own cut: no tile missing or extra. A near cut's box may come
+out another width with them, past the sight either way (stretch in tick() goes by the faces the kept rung has). On the
+Mac (24 December, without these shallow ones), 32 heights a second, frames a second with the thread and without: 110,
+109 and 96, 97 on the monkey, 119, 119 and 114, 113 on the smooth Darb torus, 102, 98 and 98, 84 on the plane; no pop in
+16 slow dives. The ten-minute soak beside main's: SOAK FAIL both, 57 and 96 frames over 60 ms, memory level. Its longest
+were rung cuts near the top (seven of its long frames, to 148 ms), which these mend: ten minutes in the cloud (with
+pull request 49's mend on too), seconds with over 15 ms of them 59 to 1. To do: the shallow ones on the Mac.
 Left on the main thread before that: the floor's exact rung and near cuts (15%), placing its supertiles (10.6%), the
 frames (12%), the giant levels' tint answers worked out exactly (3.75%), Godot's own drawing (some 45%).
 The user's Darb torus flight of 15 December (smooth, frames; 64 frames a second, the least 27, the longest 146 ms):
@@ -1337,16 +1346,6 @@ Tests and comments:
   one: the four scene maps' models and files name the same meshes, as the exporter writes them (18 December).
   Left as it is.
 
-### [ ] Bars cut wrong beside a smooth map's uneven corner
-
-On a smooth surface a tile whose root is a rounding off a corner where other than four quads (or six triangles) meet
-has its bars cut by second derivatives that grow without bound there (`bars.rs`'s `Job::frames()`: a rise of 1e11), so
-they ask for cuts under a millionth of a tile, `split_along` gives up, and the bars stay as long as they came: a level's
-few widest bars sag toward the ground, their edges some 3% of their width off. Exactly on the corner it's right. Seen on
-the smooth Penrose sphere and Darb-i Imam torus as the add-on's Python handed them over (22 December 2026); the engine's
-own maps have those roots on the corner to the bit, so what's left is any other tile that near one.
-Origin: found comparing the add-on's old floors with the engine's, 22 December 2026.
-
 ### [ ] Cosmetics, if seen
 
 Cosmetics, if seen: beam ends on uneven meshes, pinholes on bent quads' floors, speckled crossings far away,
@@ -1810,7 +1809,7 @@ How it fits (calculated in the cloud, 22 December; nothing tried in Godot or the
   meet alike: every endless wall has one color.
 - A 4 x 4 matrix a room, one more step for each corner in the shader (its place over its fourth number: straight lines
   stay straight), a ball about the head that serves both eyes. The nearest beam is always one of the drone's own
-  room's 30. The core's flight is as it is, but for orbit, which needs a curved version.
+  room's 30. The core's flight is as it is, orbit too (below).
 - The fog's end sets the load: with rooms 20 m across and made-up windows, a typical view has 434,000 triangles with the
   fog ending at 49 m and 825,000 at 56 m. The headset's own flights want under 800,000.
 - The general form: any room whose walls all meet at right angles, flat boxes too; the map's file lists the walls.
@@ -1833,13 +1832,11 @@ the rooms round a room. Tested with no picture on the dodecahedron, a room with 
 1,000 windows out and back end in the same room and place, against the same way worked out exactly; circling a beam
 turns the drone by 106.26 degrees; no beam is nearer than the room's own; how far the nearest one is never jumps. In the
 cloud a step takes 0.3 microseconds, the nearest beam 0.2, and the 13,157 rooms that matter with the fog ending at 49 m
-are listed in 24 ms, once a map. Left for their own steps: rays, which rooms are in view, the arrow home (the address
-gives the way, but the distance needs a shared exponent past some 440 rooms), an address and pose in a replay.
+are listed in 24 ms, once a map. Left for its own step: an address and pose in a replay.
 
 The bare beams fly in the game (23 December, tested on the Mac; not in the headset yet). The map is `rooms.rooms.json`,
 made by `tools/rooms_map.py`: 20 m rooms, beams 1.2 m thick, drawn as far as 54 m in fog that ends at 80 m, the room the
-flight started in orange. Auto scale and stop at surface work off the nearest beam; a click always selects the beams,
-whatever it points at; orbit turns as it would in flat space; there's no arrow yet.
+flight started in orange. Auto scale and stop at surface work off the nearest beam.
 - `rooms_flight.gd` flies through the window straight ahead, once round a beam (four rooms, back in the first), at a beam
   at full throttle (it stops, a thousandth of its size), and by the sticks. The picture was compared with sight lines
   followed exactly through the rooms: the same but at 0.3% of the pixels, all beside an edge.
@@ -1850,9 +1847,23 @@ whatever it points at; orbit turns as it would in flat space; there's no arrow y
   at one and a half, 37 at half a room), where in flat boxes as big it's about twice (16, 25, 55). It looks like a zoom,
   most of it in the last room.
 
+Finding your way in them (24 December, tested in the cloud; not in the headset yet, so some of it may change):
+- A click selects the beam it points at, as far as they're drawn (54 m), and keeps the point: orbit, zoom and tidal lock
+  go about it till the drone is farther from it than that. Zoom ends at the beam's surface, or at one in the way. With no
+  beam there the click lets go, as at the sky on other maps. With no point kept, orbit goes round the nearest beam, the
+  point that was nearest as it was switched on.
+- Orbit follows the curved space with the core's flight as it is: the core is told the point where it's drawn, 12 m off
+  at the most, and a flat turn about there is exactly the curved one about the point itself, as far from it all the way
+  and looking at it. The sticks turn the drone as fast as ever, so a far thing takes longer to go round, as the way
+  round is longer: at 33 m, seven turns of the drone for one round, through some 40 rooms. A round goes on through the
+  beams in its way.
+- The arrow home stands round the HUD's ring and points the way to turn; within its circle it's a little house on the
+  place itself. None in the first room. The way is exact after thousands of rooms.
+- `rooms_flight.gd` clicks 40 ways against the picture, orbits a beam 33 m off once round, zooms in to it from both
+  sides and checks the mark from 21 places; `xr_rooms.gd` checks the mark in the headset.
 
-The order from here, each step flown before the next: the bare beams in the headset (both eyes, the fog, the rooms'
-size, whether the swelling is comfortable); clicks by what they point at, orbit and the arrow; the
+The order from here, each step flown before the next: all of this in the headset (both eyes, the fog, the rooms'
+size, whether the swelling and orbit are comfortable, where the arrow stands); the
 room's look, designed in Blender and exported, its drawing on the trees' own; Blender's drawing; the endless walls. To
 watch for: in the headset the farthest room looks only 12 m away with 20 m rooms, which may feel cramped.
 
@@ -1890,9 +1901,9 @@ Each Python module deleted once its Rust version has flown in Blender.
   for a sphere's). In the cloud, against the version before, every build made in its tick: 59 flights over 25 maps on
   the same path with the same loops, levels and pieces, the meshes the same to a float's last digits. (A last digit
   apart in the drone's place grows eightfold a loop by 8: two flights that differ by one drift apart some ten loops on.)
-  On the smooth Penrose sphere and Darb-i Imam torus a few bars are cut finer (above, "Bars cut wrong beside a smooth
-  map's uneven corner"), at most 3 sight lines in 1,000 another color. At real time the old version fell up to 35 levels
-  behind the drone where the new keeps up. Left: a run on the Mac of pull request 52, the core's release with it, the
+  On the smooth Penrose sphere and Darb-i Imam torus a few bars by corners where other than four quads meet are cut
+  finer, at most 3 sight lines in 1,000 another color. At real time the old version fell up to 35 levels behind the
+  drone where the new keeps up. Left: a run on the Mac of pull request 52, the core's release with it, the
   add-on's half.
 - The Mandelbrot floor's exact numbers (22 December): where it is in the complex plane, the reference orbit, its search
   and skip-ahead tables, some 340 lines of `mandelbrot.py`, replaced by the engine's `mandelbrot.rs` through

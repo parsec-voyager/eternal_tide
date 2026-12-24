@@ -538,6 +538,9 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   profiles that save none -> `tools/quit_check.sh` closes the app with one being saved, and looks at how it ended. The
   same a few frames sooner, as the picture's read back from the graphics card (PR 121's pictures, some of whose runs
   aborted as they closed) -> it closes with one being read too, in a window.
+- 12-24 `menu_check.gd` was run on computers without a headset's program alone: with one (Monado, for the made-up
+  headset) the start menu's list ended on Fly in VR and it failed -> the list ends the same either way, and it's asked
+  from the first item, not from wherever the last step left it. Run both ways: `XR_RUNTIME_JSON=/nonexistent.json`.
 - 12-24 `spectator_eyes` allowed the watcher's camera 5% for what the drone shrinks between two frames: that was the
   camera placed by the last frame's size, 12% too near in a slow frame, 90% in a loop's -> it's read after a slow frame
   the test makes, to a thousandth.
@@ -586,3 +589,6 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-24 how often a floor's builds are made was held by nothing: a limit on a level's tiles, set by the smooth Darb
   torus, was under what a smooth cone's floor asks for, and its builds were made four times as often, right to look at
   -> `a_window_of_tens_of_thousands_of_tiles_is_covered_and_little_else` (near_cuts.rs).
+- 12-24 no smooth map had been flown over a corner of more than 16 faces, nor how many pieces a level of frames has
+  looked at by any: right on a smooth cylinder's end's middle, a corner of 32, six levels had half a million each ->
+  `levels_by_a_corner_of_many_faces_are_no_larger_than_wanted` (crates/surface/tests/polygons.rs).
