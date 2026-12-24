@@ -462,3 +462,6 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   follower's.
 - 12-24 nothing answered the headset's first question as its page says to (a trigger, a stick), only by A ->
   `xr_first_start.gd`.
+- 12-24 `spectator_eyes` allowed the watcher's camera 5% for what the drone shrinks between two frames: that was the
+  camera placed by the last frame's size, 12% too near in a slow frame, 90% in a loop's -> it's read after a slow frame
+  the test makes, to a thousandth.
