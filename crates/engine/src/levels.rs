@@ -22,7 +22,7 @@
 //! and the call is made again.
 
 use crate::below::{self, Below};
-use crate::centers::{centers, own, unfolded};
+use crate::centers::{Centers, centers, own, unfolded};
 use crate::chart::{Chart, V3};
 use crate::faces::Faces;
 use crate::keep::{self, Center, FLOAT_N};
@@ -243,6 +243,13 @@ fn tile_area(rule: &Rule) -> f64 {
             / 2.0
     };
     rule.prototile.iter().map(area).sum::<f64>() / rule.prototile.len() as f64
+}
+
+/// The point below as the faces a deep level's tiles are kept on for a window round `center` see it ([`centers`]): on a
+/// chart with the vertex fix those within [`FACES_SLACK`] windows, as a cut's are
+pub fn centers_for(map: &Map, world: &keep::World, below: &Below, center: V3, window: f64) -> Result<Centers, Stop> {
+    let slack = if keep::fixes_corners(map.chart) { FACES_SLACK } else { 1.0 };
+    centers(map.mesh, map.chart, map.faces, world, &under(below), center, slack * window)
 }
 
 impl Near {

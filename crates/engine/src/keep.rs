@@ -992,14 +992,17 @@ fn kept_near(
             // (which are near, their places alone tell: by a corner of few faces the surface stretches a tile far less
             // than its face's least, a figure told off the corner, and the step onto the next face lands far off, so
             // by one of four or five a level left out tiles in the window it said it covered; and it said it covered
-            // the quarter of a big tile it's round, whatever lies over its face's sides)
-            rows.iter().for_each(|&t| keep[t] = true);
+            // the quarter of a big tile it's round, whatever lies over its face's sides). Of the faces the point below
+            // is seen from alone: a face's root is placed exactly, a walk of the face's own exact tree, and level 0
+            // kept from the start holds every face of the mesh. Thirty halvings down the smooth Darb torus that took
+            // eight minutes, and left tiles all over it: one by a corner of many faces may reach any way off.
+            rows.iter().for_each(|&t| keep[t] = centers.contains_key(&tiles.face[t]));
             covered = window;
         }
         let kept: Vec<usize> = rows.iter().copied().filter(|&t| keep[t]).collect();
         if kept.len() > FEW_KEPT {
             let mut params = BTreeMap::new();
-            for &f in &faces {
+            for &f in faces.iter().filter(|f| fixed.is_none() || centers.contains_key(f)) {
                 params.insert(f, ctx.place_root(level, f, &mut placed)?);
                 if fixed.is_some() {
                     ends_of.insert(f, ctx.root_ends(level, f)?);

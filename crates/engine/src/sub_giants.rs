@@ -11,13 +11,12 @@
 //! window up, as a cells map's are ([`mesh_giants`]).
 
 use crate::below::Below;
-use crate::centers::centers;
 use crate::chart::V3;
 use crate::giant::{RingAsked, ring_level};
 use crate::keep::{self, FLOAT_N, exact_point_on};
 use crate::kept::Kept;
 use crate::layout::foot_stretch;
-use crate::levels::{Here, Levels, Map, SLACK, SLACK_TILES, TRIM_MIN, under};
+use crate::levels::{Here, Levels, Map, SLACK, SLACK_TILES, TRIM_MIN, centers_for};
 use crate::mesh_giants::{GiantShape, Level, window_rows, window_tolerance};
 use crate::near;
 use crate::numbers::Q5;
@@ -61,11 +60,7 @@ fn trimmed(
     let mut tiles = kept.clone();
     let keep = window * SLACK + SLACK_TILES * cell;
     if tiles.tiles.len() > TRIM_MIN && tiles.window > map.overbuilt * keep {
-        let seen = if here.levels >= FLOAT_N {
-            Some(centers(map.mesh, map.chart, map.faces, world, &under(below), foot, keep)?)
-        } else {
-            None
-        };
+        let seen = if here.levels >= FLOAT_N { Some(centers_for(map, world, below, foot, keep)?) } else { None };
         let none = BTreeMap::new();
         tiles.keep_near(
             map.rule,
