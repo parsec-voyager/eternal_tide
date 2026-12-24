@@ -43,6 +43,7 @@ mod sub_patches;
 mod syphon;
 mod threads;
 mod util;
+mod view_share;
 mod vr;
 mod warmer;
 mod window;
