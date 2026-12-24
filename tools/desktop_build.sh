@@ -2,9 +2,9 @@
 # desktop_build.sh <windows|linux|mac> <out folder> [map ...]: the game as a folder to copy to a computer and play, and
 # the same folder zipped beside it: <out>/eternal-tide-<version>-<system>/ and that name with .zip. The maps are files of
 # godot/maps/ as they're named there (without .json too), or paths; only those named go in, and the game starts on the
-# first by name. The user's maps aren't in git, and what GitHub keeps of a public repo's builds anyone can download: its
-# own builds (.github/workflows/game.yml) have flat Penrose alone, from vectors/maps/. Put others in off GitHub.
-# A version of the game for everyone is made by game_release.sh, which runs this.
+# first of them its menu shows (godot/worlds.json). The user's maps aren't in git, and what GitHub keeps of a public
+# repo's builds anyone can download: its own builds (.github/workflows/game.yml) have flat Penrose alone, from
+# vectors/maps/. Put others in off GitHub. A version of the game for everyone is made by game_release.sh, which runs this.
 #   tools/desktop_build.sh windows /tmp/out darb_torus_smooth_frames monkey_penrose_smooth plane_penrose_frames
 # Never an Earth map in a build for others: its tiles are asked for with the user's own Google key.
 #

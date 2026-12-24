@@ -1,32 +1,32 @@
 extends CanvasLayer
-## The first lesson, some three minutes on the smooth Darb torus (the menu's First Lesson): look about, fly through one
-## of the world's own gates, then through two more, each a smaller one, grow back till the whole ring's in view, and
+## The first lesson, some three minutes on the knot (the menu's First Lesson): look about, fly through one
+## of the world's own gates, then through two more, each a smaller one, grow back till the whole knot's in view, and
 ## pick a world. It's flown by the Easy controls whatever the settings say (a radio flies as a pilot's), and its world is
 ## as its file has it: what's kept for that map is put aside till the lesson's over (with Auto Scale off it never got past
 ## its first gate). A line of words names the key, stick or grip of what's flying, and a yellow ring marks where to go, an
 ## arrow at the view's edge while that's out of sight. Esc, or the button that opens the menu, ends it at any time.
 ##
 ## The gates are the map's (ErSurfaceMap.gates()), each held on to by mark_places() from when it's picked till the
-## drone's through its hole. Before the first the lesson flies for a moment: from out where the whole ring's in view
+## drone's through its hole. Before the first the lesson flies for a moment: from out where the whole knot's in view
 ## down to a blue gate; in the headset, where being flown is hard on the stomach, the view goes black instead and is
 ## there.
 
-const MAP := "res://maps/darb_torus_smooth_frames.json"
+const MAP := "res://maps/knot_smooth.json"
 const YELLOW := Color(0.94, 0.88, 0.5)
 const INK := Color(0.04, 0.055, 0.165)
 ## The steps in turn, and what's said in each, by what flies ("": whatever does); [ ] are drawn as keys
 const STEPS := ["look", "fly", "smaller", "smaller still", "back"]
 const WORDS := {
-	"look": {"keyboard": "Move the [mouse] until the ring is in the middle.", "gamepad": "Push the [right stick] until the ring is in the middle.",
-		"quest": "Turn your head until the ring is in the middle.", "": "Turn until the ring is in the middle."},
-	"swoop": {"": "The ring is built of gates. Down to one of them."},
+	"look": {"keyboard": "Move the [mouse] until the knot is in the middle.", "gamepad": "Push the [right stick] until the knot is in the middle.",
+		"quest": "Turn your head until the knot is in the middle.", "": "Turn until the knot is in the middle."},
+	"swoop": {"": "The knot is built of gates. Down to one of them."},
 	"fly": {"keyboard": "Hold [W] to fly through it. You go where you look.", "gamepad": "Push the [left stick] ahead to fly through it. You go where you look.",
 		"quest": "You go where you point. Hold a [grip] to fly through it.", "": "Throttle up and fly through it."},
 	"smaller": {"": "The closer you fly, the smaller you get. Now a %s gate is your size."},
 	"smaller still": {"": "Now a %s one. This never ends."},
-	"back": {"keyboard": "Look down and hold [S] to back away, until the whole ring is in view.",
-		"gamepad": "Look down and pull the [left stick] back, until the whole ring is in view.",
-		"quest": "Point a hand up and hold the [grip] until the whole ring is below you.", "": "Fly away from it, until the whole ring is in view."}}
+	"back": {"keyboard": "Look down and hold [S] to back away, until the whole knot is in view.",
+		"gamepad": "Look down and pull the [left stick] back, until the whole knot is in view.",
+		"quest": "Point a hand up and hold the [grip] until the whole knot is below you.", "": "Fly away from it, until the whole knot is in view."}}
 const PRAISE := {"look": "That's it.", "fly": "Through!", "smaller": "Through! See how small you are now.", "smaller still": "Through! You're %s times smaller than you began.",
 	"back": "And there it is again, all of it."}
 const GATES := 3
@@ -36,7 +36,7 @@ const PRAISED := 1.6
 const MIDDLE := 9.0
 const MIDDLE_HEADSET := 25.0
 const MIDDLE_FOR := 0.5
-## The first view: this far aside of the ring and this far under level (degrees)
+## The first view: this far aside of the knot and this far under level (degrees)
 const START_ASIDE := 38.0
 const START_TIP := -4.0
 ## The swoop down: to so many of the gate's radii before it, the share of the way left after each second, how fast the
@@ -56,9 +56,12 @@ const NEXT_NEAR := 7.0
 const NEXT_FAR := 32.0
 const NEXT_ASIDE := 50.0
 const ASIDE_MORE := 40.0
+## The next gate stands no higher than this over the drone by its own up (its radii), and as much more each second: one that
+## does is behind the bend of the ground, and flown straight at, the ground's hit first
+const NEXT_OVER := 0.5
 ## The marked gate passed by and this far off (its radii), another's marked in its place
 const LOST := 45.0
-## The whole ring in view: from its middle to its edge no more than this, its middle this near the view's (degrees)
+## The whole knot in view: from its middle to its edge no more than this, its middle this near the view's (degrees)
 const WHOLE := 36.0
 const WHOLE_ASIDE := 28.0
 ## The mark on the screen no smaller than this (the look's units, 720 to the view's height)
@@ -76,15 +79,15 @@ var main
 ## The loading of the map it's of (main.loads): another map loaded ends it
 var load_of := 0
 var step := -1
-## How long the ring's been in the middle (s), what's left of the praise, and how long the view has been black (under 0:
+## How long the knot's been in the middle (s), what's left of the praise, and how long the view has been black (under 0:
 ## it isn't)
 var held := 0.0
 var praised := 0.0
 var dark := -1.0
-## The ring's middle from the drone and how far it reaches (map units), and how many gates were seen on it last look
-var ring := Vector3.ZERO
-var ring_reach := 0.0
-var ring_gates := 0
+## The knot's middle from the drone and how far it reaches (map units), and how many gates were seen on it last look
+var knot := Vector3.ZERO
+var knot_reach := 0.0
+var knot_gates := 0
 ## How big the drone was as the lesson began (size())
 var began := 0.0
 ## The marked gate as it was picked (gates()'s; empty: none), its middle from the drone and its radius now, and which
@@ -97,7 +100,7 @@ var side := 0.0
 var passed := false
 var looked := 0.0
 ## What the lesson flies by itself now ("start": the first view set, "swoop"), and how far the view's level has gone from
-## the map's own up, out where the whole ring is, to the ground's (0 to 1)
+## the map's own up, out where the whole knot is, to the ground's (0 to 1)
 var guiding := ""
 var leaned := 0.0
 ## Whether what the lesson says and marks is shown now: not while its world loads, the panel or the menu is up, or in a
@@ -176,7 +179,7 @@ func _process(delta: float) -> void:
 		return
 	where()
 	if step < 0:
-		find_ring()
+		find_knot()
 	elif praised > 0.0:
 		praised -= delta
 		if praised <= 0.0:
@@ -186,11 +189,11 @@ func _process(delta: float) -> void:
 	else:
 		match now():
 			"look":
-				held = held + delta if guiding == "" and aside(ring) < (MIDDLE_HEADSET if main.xr != null else MIDDLE) else 0.0
+				held = held + delta if guiding == "" and aside(knot) < (MIDDLE_HEADSET if main.xr != null else MIDDLE) else 0.0
 				if held >= MIDDLE_FOR:
 					praise()
 			"back":
-				if ring.length() * sin(deg_to_rad(WHOLE)) > ring_reach and aside(ring) < WHOLE_ASIDE:
+				if knot.length() * sin(deg_to_rad(WHOLE)) > knot_reach and aside(knot) < WHOLE_ASIDE:
 					praise()
 			_:
 				through(delta)
@@ -226,9 +229,9 @@ func praise() -> void:
 	put(words % thousands(began / size()) if words.contains("%s") else words)
 
 
-## The drone's size beside the ring's, whatever the map's units are now
+## The drone's size beside the knot's, whatever the map's units are now
 func size() -> float:
-	return main.map.drone_scale() / ring_reach
+	return main.map.drone_scale() / knot_reach
 
 
 ## A number said roughly: its first digit, then noughts, in threes
@@ -240,12 +243,12 @@ func thousands(number: float) -> String:
 	return digits
 
 
-## Where the ring and the marked gate are from the drone now
+## Where the knot and the marked gate are from the drone now
 func where() -> void:
 	var places: PackedVector4Array = main.map.marked_places()
 	if places.size() > 0:
-		ring = Vector3(places[0].x, places[0].y, places[0].z)
-		ring_reach = places[0].w
+		knot = Vector3(places[0].x, places[0].y, places[0].z)
+		knot_reach = places[0].w
 	if places.size() > 1:
 		gate_at = Vector3(places[1].x, places[1].y, places[1].z)
 		gate_radius = places[1].w
@@ -263,45 +266,51 @@ func aside(at: Vector3) -> float:
 	return rad_to_deg((-eye().z).angle_to(at))
 
 
-## The ring's middle and how far it reaches, by its biggest gates, which all are built out where a flight begins: once
+## The knot's middle and how far it reaches, by its biggest gates, which all are built out where a flight begins: once
 ## a second look finds no more of them than the first
-func find_ring() -> void:
+func find_knot() -> void:
 	var all: Array = main.map.gates(Vector3.ZERO, INF, 0.0, INF, 1 << 20)
 	var level := INF
 	for a in all:
 		level = minf(level, a["level"])
 	var big := all.filter(func(a: Dictionary) -> bool: return a["level"] == level)
-	if big.size() < 100 or big.size() > ring_gates:
-		ring_gates = big.size()
+	if big.size() < 100 or big.size() > knot_gates:
+		knot_gates = big.size()
 		return
 	var middle := Vector3.ZERO
 	for a in big:
 		middle += a["at"] / big.size()
 	for a in big:
-		ring_reach = maxf(ring_reach, a["at"].distance_to(middle))
-	ring = middle
-	main.map.mark_places(PackedVector4Array([Vector4(ring.x, ring.y, ring.z, ring_reach)]), 0)
+		knot_reach = maxf(knot_reach, a["at"].distance_to(middle))
+	knot = middle
+	main.map.mark_places(PackedVector4Array([Vector4(knot.x, knot.y, knot.z, knot_reach)]), 0)
 	began = size()
 	next()
 
 
 # ----- the gates -----
 
-## A gate marked from now on beside the ring ({}: none)
+## A gate marked from now on beside the knot ({}: none)
 func mark(a: Dictionary) -> void:
 	gate = a
 	passed = false
 	looked = 0.0
 	var places := PackedVector4Array()
 	if main.map.marked_places().is_empty():
-		places.append(Vector4(ring.x, ring.y, ring.z, ring_reach))
+		places.append(Vector4(knot.x, knot.y, knot.z, knot_reach))
 	if not a.is_empty():
 		var at: Vector3 = a["at"]
 		places.append(Vector4(at.x, at.y, at.z, a["radius"]))
 		side = signf(a["through"].dot(at))
-	# (the ring's the first of them, held by the map all along: where() has it no farther off than Godot's floats go)
+	# (the knot's the first of them, held by the map all along: where() has it no farther off than Godot's floats go)
 	main.map.mark_places(places, 1)
 	where()
+
+
+## How far a gate stands on the outer side of the whole (1: straight out from its middle; -1: straight in, where backing
+## away from the ground ends at another part of it)
+func outward(a: Dictionary) -> float:
+	return a["up"].dot((a["at"] - knot).normalized())
 
 
 ## The first gate: one of the biggest under the drone, that the view would be turned the least to look through
@@ -312,7 +321,7 @@ func choose_first() -> void:
 	var best := {}
 	var most := -INF
 	for a in main.map.gates(-up * high, 0.3 * high, 0.0, INF, 1 << 20):
-		var worth: float = absf(a["through"].dot(ahead)) + a["up"].dot(up) - 10.0 * a["level"]
+		var worth: float = absf(a["through"].dot(ahead)) + a["up"].dot(up) + outward(a) - 10.0 * a["level"]
 		if worth > most:
 			most = worth
 			best = a
@@ -336,8 +345,10 @@ func choose_next() -> void:
 		var off := rad_to_deg(way.angle_to(ahead))
 		if far < NEXT_NEAR or far > NEXT_FAR or off > NEXT_ASIDE + ASIDE_MORE * looked:
 			continue
+		if a["up"].dot(a["at"]) / a["radius"] > NEXT_OVER * (1.0 + looked):
+			continue
 		# (a big one rather than a small one: a level's gates are of many sizes)
-		var worth: float = absf(way.dot(a["through"])) - off / NEXT_ASIDE - far / NEXT_FAR + 2.0 * a["radius"] / from
+		var worth: float = absf(way.dot(a["through"])) - off / NEXT_ASIDE - far / NEXT_FAR + 2.0 * a["radius"] / from + outward(a)
 		if worth > most:
 			most = worth
 			best = a
@@ -366,7 +377,7 @@ func through(delta: float) -> void:
 
 # ----- the lesson's own flying -----
 
-## The flight's controls made the lesson's: level by the map's own up out where the whole ring is, by the ground's from
+## The flight's controls made the lesson's: level by the map's own up out where the whole knot is, by the ground's from
 ## the swoop on, and while it's guiding, its own moves in place of the pilot's
 func fly(delta: float) -> void:
 	var easy: Node = main.easy
@@ -385,7 +396,7 @@ func fly(delta: float) -> void:
 	effects["up_z"] = up.z
 	if guiding == "start":
 		guiding = ""
-		var flat := (ring - up * ring.dot(up)).normalized().rotated(up, deg_to_rad(START_ASIDE))
+		var flat := (knot - up * knot.dot(up)).normalized().rotated(up, deg_to_rad(START_ASIDE))
 		turn_to(effects, flat * cos(deg_to_rad(START_TIP)) + up * sin(deg_to_rad(START_TIP)), up, INF)
 	elif guiding == "swoop":
 		swoop(effects, up, delta)
@@ -527,12 +538,12 @@ func put(text: String) -> void:
 			line_row.add_child(key(part, 23) if k % 2 == 1 else main.menu.words(part, 27, main.menu.PAPER))
 
 
-## What's marked now: its way from the drone and its radius (map units), the gate or the ring; empty: nothing
+## What's marked now: its way from the drone and its radius (map units), the gate or the knot; empty: nothing
 func marked() -> Array:
 	if step < 0 or step == STEPS.size() or praised > 0.0 or guiding == "start":
 		return []
 	if now() in ["look", "back"]:
-		return [ring, ring_reach]
+		return [knot, knot_reach]
 	return [] if gate.is_empty() or passed else [gate_at, gate_radius]
 
 

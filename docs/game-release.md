@@ -11,7 +11,8 @@ releases beside it (tags `vX.Y.Z`, the add-on's wheels) are another matter: AGEN
 - **Its maps are the user's to pick**, each time: most aren't in git, and a release makes the ones in it public for good.
   Whoever has the file can take them out of it. Never Blender's monkey (`monkey*`, `vr_drone_simple`), a map with a
   downloaded mesh, or the Earth, which asks Google for its tiles with the owner's key. The first lesson is flown on
-  `darb_torus_smooth_frames`: without that map the menu has no lesson.
+  `knot_smooth`: without that map the menu has no lesson. Each map wants a name in `godot/worlds.json` and a picture in
+  `godot/worlds/`, and the game opens on the first of them in that file's order.
 - **Nothing goes out without the user's yes**: what's made below is a draft, which nobody else sees.
 
 ## Making one
@@ -19,7 +20,9 @@ releases beside it (tags `vX.Y.Z`, the add-on's wheels) are another matter: AGEN
 1. The version raised in `godot/project.godot`, and the notes (`docs/game-release-notes.md`) brought up to date, by a pull
    request. The notes say plainly what hasn't been tried.
 2. What only the owner's Mac and headset can say, as before any release.
-3. Once `main`'s "game" run on that commit has passed, on the owner's Mac, in a checkout of that commit:
+3. A run of everything on `main`'s newest commit, by hand (`gh workflow run game.yml --ref main`, half an hour): what
+   `main` runs by itself after a merge often builds nothing, a group having passed. Once it has passed, on the owner's Mac,
+   in a checkout of that commit:
 
    ```
    MAPS=~/workspaces/eternal_tide/godot/maps tools/game_release.sh <run> <out folder> <map> ...

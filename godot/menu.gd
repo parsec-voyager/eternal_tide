@@ -530,6 +530,14 @@ func worlds_page() -> void:
 		grid.add_child(card)
 
 
+## The first world shown of the maps there are: what a build without the app's own first map opens on (main.gd)
+static func first_world(maps: Array) -> String:
+	for world in JSON.parse_string(FileAccess.get_file_as_string(WORLDS))["worlds"]:
+		if maps.has("res://maps/" + world["map"]):
+			return "res://maps/" + world["map"]
+	return maps[0]
+
+
 ## The worlds there are, in the order they're shown: [{path, name, picture}]
 func worlds() -> Array:
 	var named: Array = main.ui.read_json(WORLDS).get("worlds", [])

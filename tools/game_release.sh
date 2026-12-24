@@ -3,7 +3,7 @@
 # GitHub that only the repo's owner sees: Windows, Linux, the Mac and the Quest, with the maps named (files of
 # godot/maps/ as they're named there, or paths). Run on the Mac, in a checkout of the commit to release (a worktree
 # will do: MAPS=<folder> for the maps then); a few minutes, no window opened. The whole way there: docs/game-release.md.
-#   tools/game_release.sh 51543133784 /tmp/release darb_torus_smooth_frames knot_smooth plane_penrose_frames
+#   tools/game_release.sh 51543133784 /tmp/release knot_smooth forest.copies plane_penrose_frames
 # <game run>: a passed "game" run on main of that commit, at most 7 days old: the engine's libraries are its own, the
 # Mac's GitHub's too (mac_builds.sh), so nothing is compiled here.
 # NOTES=<file>: the release's text, else docs/game-release-notes.md (a line a paragraph: GitHub breaks lines as they are).
@@ -78,6 +78,8 @@ for build in builds:
         text = " ".join(names) if inside is None else inside.decode("latin-1")
         found = sorted(set(re.findall(r"maps/([\w.]+?\.json)", text)))
         assert found == maps, f"{build}: the maps in it are {found}, not {maps}"
+        pictures = set(re.findall(r"worlds/(\w+)\.jpg", text))
+        assert pictures == {m.split(".")[0] for m in maps}, f"{build}: the start menu's pictures in it are {sorted(pictures)}"
         sounds = {os.path.basename(s) for s in re.findall(r"[\w./-]+\.(?:mp3|ogg|wav)\b", text)}
         assert sounds <= ours, f"{build}: sounds that aren't the repo's: {sorted(sounds - ours)}"
         assert "THIRD_PARTY.txt" in text, f"{build}: no THIRD_PARTY.txt for the menu"

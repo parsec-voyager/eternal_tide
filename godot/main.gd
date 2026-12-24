@@ -342,10 +342,10 @@ func _ready() -> void:
 	for file in DirAccess.get_files_at("res://maps"):
 		if file.ends_with(".json"):
 			maps.append("res://maps/" + file)
-	# (a build with only some of the maps, tools/desktop_build.sh's, may not have the one flown first: its own first then.
-	# A map asked for by name isn't changed for another)
+	# (a build with only some of the maps, tools/desktop_build.sh's, may not have the one flown first: the first its menu
+	# shows then. A map asked for by name isn't changed for another)
 	if not map_path in maps and not maps.is_empty() and not Array(Args.user()).any(func(a): return a.begins_with("--map=")):
-		map_path = maps[0]
+		map_path = Menu.first_world(maps)
 	print(Menu.version())
 	for device in Pads.connected():
 		print("controller %d: %s" % [device, Input.get_joy_name(device)])

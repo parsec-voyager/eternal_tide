@@ -189,6 +189,7 @@ func run() -> void:
 	for world in menu.worlds():
 		names[world["name"]] = true
 	check("each by a name of its own", names.size() == cards, names.keys())
+	check("the first of them is what a build without the app's own first map opens on", main.Menu.first_world(main.maps) == menu.worlds()[0]["path"], main.Menu.first_world(main.maps))
 	await key(KEY_ESCAPE)
 	check("Esc: back to the list", menu.page == "list", menu.page)
 	await press("Settings")

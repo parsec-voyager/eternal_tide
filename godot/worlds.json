@@ -7,6 +7,7 @@
   {"map": "knot_smooth.json", "name": "The Knot"},
   {"map": "plane_penrose_frames.json", "name": "The Plain"},
   {"map": "forest.copies.json", "name": "The Forest"},
+  {"map": "rooms.rooms.json", "name": "The Endless Rooms"},
   {"map": "darb_sphere_frames.json", "name": "The Girih Moon"},
   {"map": "sphere_penrose_frames.json", "name": "The Penrose Moon"},
   {"map": "torus_strapwork.json", "name": "The Woven Ring"},
@@ -14,6 +15,7 @@
   {"map": "sphere_cube_sierpinski.sphere.json", "name": "The Carpet Globe"},
   {"map": "mandelbrot.mandelbrot.json", "name": "The Mandelbrot Set"},
   {"map": "sierpinski.fractal.json", "name": "The Pyramid"},
+  {"map": "menger.march.json", "name": "The Menger Sponge"},
   {"map": "cantor_cubes.fractal.json", "name": "Cantor Cubes"},
   {"map": "gem_galaxy.fractal.json", "name": "Cantor Cubes"}
  ]

@@ -144,7 +144,7 @@ pointed_throttle      | mac   | 120 | @beside @pc=beside --map=res://maps/torus_
 easy_controls         | mac   | 120 | @pc=headless --map=res://maps/torus_strapwork.json
 menu_check            | mac   | 120 | @beside @pc=beside --map=res://maps/torus_strapwork.json --menu
 menu_watching         | mac!  | 60  | @pc=headless --map=res://maps/torus_strapwork.json --menu --spectator
-lesson_check          | mac   | 200 | --map=res://maps/darb_torus_smooth_frames.json @public=no
+lesson_check          | mac   | 200 | --map=res://maps/knot_smooth.json @public=no
 # (the flight's sound: mixed and measured, played to no one, godot_test.sh)
 sound_check           | mac   | 90  | @pc=headless --map=res://maps/torus_strapwork.json --sound
 

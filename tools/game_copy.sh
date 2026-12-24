@@ -84,9 +84,13 @@ config\/build=\"$(build_commit)\"/" "$project/project.godot"
   done
   # (the licenses, for the menu's Credits)
   cp "$root/THIRD_PARTY.txt" "$project/"
-  # (the start menu's picture of a map, worlds/<map>.jpg, goes with its map alone)
+  # (the start menu's picture of a map, worlds/<map>.jpg, goes with its map alone: <map>.json, or with its kind too,
+  # <map>.sphere.json; "Gem Galaxy" is Cantor Cubes' old name, ui.gd's RENAMED)
   for file in "$project"/worlds/*.jpg; do
-    [[ -f $project/maps/$(basename "$file" .jpg).json ]] || rm -f "$file" "$file.import"
+    map=$project/maps/$(basename "$file" .jpg)
+    compgen -G "$map.json" > /dev/null || compgen -G "$map.*.json" > /dev/null ||
+      { [[ $map == */cantor_cubes ]] && compgen -G "$project/maps/gem_galaxy.*json" > /dev/null; } ||
+      rm -f "$file" "$file.import"
   done
 }
 
