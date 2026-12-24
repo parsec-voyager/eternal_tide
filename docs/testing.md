@@ -338,3 +338,6 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   stood still for a step at every reload, and for up to 0.4 s at some on the smooth Darb torus, held at a surface built
   from far -> `reload_map.gd` flown with `--sticks=0.3,0.2,-0.1,0` too (STOOD STILL); `features.rs`'s
   `a_flight_taken_over_never_stands_still`.
+- 12-24 an autopilot's dive was only flown with a test's own settings: with the keyboard under Fly With, or the Easy
+  controls, saved in the app's it stood still, and `reload_map.gd` broke off with no verdict -> `reload_map.gd` says FAIL
+  (never FLOWN) at once.
