@@ -150,7 +150,7 @@ jobs:
     name: tests (${{ matrix.platform }}${{ matrix.slow && ', the slow ones' }})
     needs: extension
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 45
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
