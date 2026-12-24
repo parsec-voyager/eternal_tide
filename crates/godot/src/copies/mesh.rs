@@ -15,8 +15,9 @@ use std::f64::consts::TAU;
 /// in how many rows; a ball at an end in how many wedges, each in how many rings (none: no balls, the solid's a line).
 ///
 /// A flat strip is off the round side by its turn squared over 8 of the radius, and each level is cut so that this
-/// stays under a pixel: so a level's change is never seen, nor when it came. (Rows add nothing to the shape: they keep
-/// a wall's corners by the eye near it, for float32's sake.)
+/// stays about half a pixel: so a level's change is never seen, nor when it came. (Rows add nothing to the shape: they
+/// keep a wall's corners by the eye near it, for float32's sake.) Nearly all of a tree in view is twigs a few pixels
+/// thick, so what it costs is the first levels'.
 struct Cut {
     pixels: f64,
     strips: usize,
@@ -27,7 +28,9 @@ struct Cut {
 
 const CUTS: [Cut; LEVELS] = [
     Cut { pixels: 1.5, strips: 2, rows: 1, wedges: 0, rings: 0 },
+    Cut { pixels: 3.0, strips: 2, rows: 1, wedges: 6, rings: 1 },
     Cut { pixels: 6.0, strips: 4, rows: 1, wedges: 8, rings: 2 },
+    Cut { pixels: 15.0, strips: 6, rows: 1, wedges: 12, rings: 3 },
     Cut { pixels: 40.0, strips: 8, rows: 1, wedges: 20, rings: 4 },
     Cut { pixels: 250.0, strips: 20, rows: 1, wedges: 48, rings: 8 },
     Cut { pixels: f64::INFINITY, strips: 40, rows: 8, wedges: 96, rings: 16 },
@@ -36,9 +39,9 @@ const CUTS: [Cut; LEVELS] = [
     Cut { pixels: 250.0, strips: 40, rows: 1, wedges: 48, rings: 16 },
     Cut { pixels: f64::INFINITY, strips: 80, rows: 8, wedges: 112, rings: 52 },
 ];
-pub(super) const LEVELS: usize = 8;
+pub(super) const LEVELS: usize = 10;
 /// The levels from here on are for what the eye may be inside of
-pub(super) const INSIDE: usize = 5;
+pub(super) const INSIDE: usize = 7;
 
 /// How a solid's seen: the half of it that faces the eye, all round it from past its point, or maybe from inside
 pub(super) enum Seen {

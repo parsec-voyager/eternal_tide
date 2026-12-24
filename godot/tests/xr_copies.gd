@@ -85,7 +85,7 @@ func run() -> void:
 			for x in size.x:
 				at.append((Vector2(x, y) + Vector2(0.5, 0.5)) / Vector2(size) * Vector2(2.0, -2.0) + Vector2(-1.0, 1.0))
 				var share := told(far[eye].get_pixel(x, y))
-				own.append(pow(2.0, 16.0 * share) if share > 0.0 else -1.0)
+				own.append(pow(2.0, 17.0 * share) if share > 0.0 else -1.0)
 		var ways := eyes.ways(eye, at)
 		var from: Vector3 = eyes.places[eye] - map.global_position
 		var met: PackedFloat64Array = map.meets(from, ways, PackedFloat64Array())
