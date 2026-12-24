@@ -1307,13 +1307,14 @@ Tests and comments:
   one: the four scene maps' models and files name the same meshes, as the exporter writes them (18 December).
   Left as it is.
 
-### [ ] The point below by a corner of three faces past 230 halvings
+### [ ] A flight that starts past 1,000 halvings stands still at first
 
-By a corner of three faces a cell is far under a unit, and the foot a great many cells off it. Past 2.5e38 cells
-the eighth power of that is past a float's range (`patch.rs`'s `evaluate()`), the likely cause (worked out, not
-tried): the search ends short. The smooth Darb torus's face 26, random points a tenth of a unit to 1,000 from its corner: none of 500 wrong at 220
-halvings, 114 of 300 at 250, 224 of 300 at 300 (22 December 2026; before that day 85 of 150 at 220). A dive at 3
-heights a second gets there in 53 s, if it's held on the corner all the way.
+The smooth Darb torus opened at places 1,060 halvings down and dived at 3 heights a second (without a screen, in the
+cloud, 23 December 2026): 3 of 5 flights stood still for 3 to 18 s on the way. The first surface build took 13 to 14 s
+to come in, and later one place stood 7 s at 1,115 halvings, another 3 s at 1,109. A dive's next builds start from its
+last one's cells (`World::face_about_from()`); the first has none and walks from the top, and so would a climb's deep
+down (not flown). A dive that comes down from the top has no such wait, so it takes a deep place saved and opened again.
+Origin: the surface's cells' own; found flying after PR 33.
 
 ### [ ] Bars cut wrong beside a smooth map's uneven corner
 
@@ -1324,17 +1325,6 @@ few widest bars sag toward the ground, their edges some 3% of their width off. E
 the smooth Penrose sphere and Darb-i Imam torus as the add-on's Python handed them over (22 December 2026); the engine's
 own maps have those roots on the corner to the bit, so what's left is any other tile that near one.
 Origin: found comparing the add-on's old floors with the engine's, 22 December 2026.
-
-### [ ] A replayed flight's orbit goes through a big globe
-
-A logged flight played smoothly (`--replay-smooth`, `tools/flights.sh movie`) is put on a curve through its 9 states a
-second, which knows nothing of an orbit's arc about the globe's center: orbiting after a dive on a sphere map, the
-picture between two states is taken under the ground (at 0.92 of the height after a few loops, 2 to 121 heights under
-it some loops on: worked out from a flight's states, 24 December 2026, no movie looked at). The flight itself and a
-spectator's view are right. The mend: the state carries the orbit's pivot, as the readouts have it, and
-`state_between()` turns about it.
-Origin: found checking the same fault in the flight's own picture (`tests/orbit_height.gd`), 24 December 2026; there
-since the replays were made smooth.
 
 ### [ ] Cosmetics, if seen
 
@@ -1492,27 +1482,6 @@ Not built, neither asked for:
 
 ### [ ] Should the frames count as ground for auto scale?
 
-### [ ] Map changes seen as they happen
-
-The user keeps creative control of the maps' design and wants to see an agent's map changes as they happen (14
-December; added to the list 21 December, in this order).
-
-#### A live bridge into the user's open Blender
-
-At the start of the next session of map design with the user, where it pays off: a small bridge of the add-on's own
-(in place of the third-party Blender MCP server: an open port running any code, asset services not needed, Blender
-5.2 unverified) that runs a change in their open Blender as one named undo step, checks the file, sends back a
-viewport screenshot and leaves saving to them. Also: panel sliders for the design settings they change often.
-
-Added with the user's go, 21 December, now that Claude Code and Codex both work here:
-- For every agent: a folder the add-on watches plus a small command any agent's shell runs, not a server set up in
-  each harness. Each undo step names its agent ("Claude: warmer colours"), so the user knows whose change Ctrl+Z
-  takes back. One agent at a time changes the open Blender (as one writer per checkout): another agent's change
-  waits until the first one's turn is over.
-- The agent brings its own ideas within the user's preferences: two or three variations, each a separate named undo
-  step that says what it tries; the user picks.
-- The bridge's rules go into the add-on's AGENTS.md and docs once it's built, so every agent follows them.
-
 ## 5. New combinations and engines
 
 ### [~] The Earth wrapped onto other shapes
@@ -1538,6 +1507,9 @@ times over; now 1.18 times in a frame at most), and under a finer tile come in o
 moved into the ground beside it, half a second long (now lifted straight up: 4 frames under at most in 12 dives at 1,000
 newtons). And the boxes round a few of the big tiles (levels 3 to 6) were up to 37% too small for what's in them, so such
 a tile could go missing at the edge of the view: they hold the shape's own points now, with a test.
+And one of every Earth map's, the globe's too (found by a test that puts the drone under the made-up town again and again,
+24 December): the floor, between two walls nearer together than itself, a hair off facing each other, moved the drone to
+where their planes meet, 955 km off in one frame. A step of it is ten times what's missing at most now, with a test.
 
 Left:
 - Which way is up turns at once where the nearest ground passes from one part of the shape to another: up to 34 degrees in
@@ -1545,13 +1517,12 @@ Left:
   smooth monkey), the Easy controls ease it (the view at most 3 degrees a frame), and so does the HUD's horizon on a shape
   (at most 2.5 a frame; on other flat-faced maps it still jumps). How it feels is a pilot's to say.
 - A pilot's own flight, on the Mac and then worn.
-- On the Quest both monkeys were too slow: 44 to 64 fps (24 December, `tools/quest_shape.sh`, nothing worn), the globe
-  72. The sky's whole cost was 0.3 to 1.9 ms (5 to 6 fetches of the shape's field a pixel; 15 before took up to 0.4 ms
-  more), and most of the time was the ground's, 10 to 16 ms. Since then the tiles hidden behind the body are left out (34
-  to 50% fewer in the test's four views), and the ground's air is worked out at the triangles' corners (54 instructions a
-  pixel on the headset's chip for 440, counted by its open driver's compiler in the cloud). By that some 8 to 11 ms a frame
-  where 13.9 is the most for 72 fps: an estimate, the headset hasn't drawn it yet. `tools/quest_shape.sh` times each part
-  apart. If it's still too slow: tiles that face away, or that the air all but covers, a level coarser.
+- On the Quest both monkeys hold 72 fps now, in all four views of `tools/quest_shape.sh` at the full picture size (24
+  December, 2e8f771, nothing worn, 40 to 43 degrees; 44 to 64 before that day's speed-up): 6.6 to 7.1 ms of the GPU a
+  frame as if at 680 MHz for the smooth one, 6.8 to 7.5 for the flat-faced one, where 13.9 is the most. The sky is 0.6
+  to 2.6 ms of it. With the ground's air in the pixels as before it's 7.0 to 10.1 ms for a picture of 0.60 to 0.89 of
+  the size each way; with the hidden tiles drawn too, up to 8.7 high up and 10.0 low down. No ground missing in the
+  eight pictures. Left: a long dive's memory there, and how it flies (the pilot's flight above).
 - The monkeys' own meshes joined into one closed surface (head and eyes) by scripts that aren't in the repo.
 - Google's tiles on a shape: not tried (a billed session, the user's to start), and their terms are silent on bending.
   The synthetic tileset, whose tiles are made as theirs are, goes on.
@@ -1670,7 +1641,8 @@ Last checked: 24 December.
 - The fork (three copies: straight, leaning, and mirrored at a quarter): each solid is one instance of a mesh whose
   corners the shader works out from 16 numbers told from the eye, so nothing is built or cut, and a trunk a million
   times the view is as true as a twig. The picture agrees with the engine's own rays within a pixel at the start, 603
-  pieces and 243 decades down, in a mirrored copy, by a wall and from inside a branch; flown through 100 loops and
+  pieces and 243 decades down, in a mirrored copy, by a wall and from inside a branch (there at the Mac's whole screen
+  too since 24 December, its wall then cut twice as fine and a line of sky in it closed); flown through 100 loops and
   back up by its states, every view was the one it was on the way down. A view has up to 1,750 solids and 52,000
   triangles and takes 0.3 to 1 ms to pick on a cloud core, on a thread of its own.
 - The climb: from beside the first branch a hundred bigger ones up (some 36 decades), round whatever's in the way, and
@@ -1974,6 +1946,17 @@ Each Python module deleted once its Rust version has flown in Blender.
 
 ## 7. Housekeeping
 
+### [ ] A movie test that now and then fails: `replay_smooth_fractal`
+
+The Sierpinski map's movie, held against the flight it was made from (`tests/replay_smooth.gd`): 2 of 10 runs on
+GitHub's Mac failed on 24 December, one with a frame 0.34 of the drone's size off its course (0.25 is allowed). They
+were on two branches, one without any change to movies (there the Menger sponge's, `replay_smooth_march`, failed too),
+and a recorded flight gave the same frames with and without the other's. 23 runs in the cloud passed, the furthest
+0.235. Likely the test's autopilot, which steers at whichever speck is nearest: a turn between two of the log's states
+is cut short by the curve. To see first: the flight round such a frame, then a steadier autopilot for the test, not
+looser limits.
+Origin: unknown, found by the test.
+
 ### [ ] The headset's hold: its own endings, on the headset itself
 
 `tools/quest_hold.sh`'s hold ends by itself (24 December): 30 minutes after the last test, without power, too hot, or
@@ -2049,6 +2032,8 @@ The user's to say or to try (each written out in its item above):
   stale taps (the reviews' item); the Earth's sky from its start (the orb under the globe, the stars still); a smooth
   map's load, a short wait over black till it's whole (the smooth map's start item); a very first start (a new
   profile), its question answered by a trigger or a stick (`tests/xr_first_start.gd` passes in the stand-in headset).
+- By hand in the headset: its own menu opened and shut in flight, then the headset taken off and put on again (the
+  flight paused, the panel open after, a button flies on: `docs/design.md`, the settings panel).
 - A map exported again while it's flown (desktop): loaded again in place, the drone where it was (`godot/reload.gd`).
   Tests pass on the Mac, an export from Blender 5.2.2 over the map being flown too; not yet flown by hand. The longest
   frame as it loads was 58 to 114 ms there; on 24 December 30 to 41 ms by a dive, and by the sticks on the smooth Darb
@@ -2057,6 +2042,10 @@ The user's to say or to try (each written out in its item above):
   first surfaces are built. The Penrose plane's new map has a first tick of 0.1 to 0.17 s in the cloud: its giant levels
   all cut in it (`decide` and `finish` in `tick_cost()`). An Earth map keeps the tiles it has, unless
   the file names others or another shape (`take_tiles()`).
+- An agent's map changes seen as they're made in the open Blender (the live bridge, on the add-on's main since 24
+  December: `docs/bridge.md` there), and its Design panel's sliders. Tests pass on a Mac of GitHub's; not yet tried in
+  the user's own Blender, on a copy of a map first. Its switch is off each time Blender starts, unless they'd rather
+  have it stay on.
 - The spectator view in Resolume or VDMX; the tree maps' branches at the tips or along each branch (section 5).
 
 Older, unchanged:

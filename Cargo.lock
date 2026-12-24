@@ -194,6 +194,7 @@ dependencies = [
  "eternal_return_flight",
  "eternal_return_surface",
  "godot",
+ "libc",
  "serde_json",
 ]
 

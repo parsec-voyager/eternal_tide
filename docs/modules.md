@@ -113,7 +113,7 @@ on the GPU.
 decoded), `ground.rs` (a tile's ground for rays and nearest points), `flight.rs` (what the flight asks of the
 tiles), `geo.rs` (the Earth's shape, as an ellipsoid for Godot, a sphere for the add-on or any shape it's wrapped
 onto), `shape.rs` (that shape, read from its file), `synthetic.rs` (a small made-up tileset for tests), `made_up.rs` (a
-whole made-up planet). See [earth.md](earth.md).
+whole made-up planet), `threads.rs` (those nobody waits for, for a host to see them end). See [earth.md](earth.md).
 
 ## crates/godot (the Godot extension)
 
@@ -132,6 +132,8 @@ Surface maps (`ErSurfaceMap`):
   `frames/solids.rs`, `frames/giants.rs`, `frames/sphere_worlds.rs`.
 - `mesh_data.rs`: meshes as Godot's renderer keeps them, made off the main thread and uploaded in chunks.
   `meshes.rs`: meshes made once and kept by key. `warmer.rs`: a smooth chart asked ahead of the drone.
+- `threads.rs`: the threads let go to end by themselves, waited for as Godot closes: it takes the engine out of memory
+  then, and one still at work crashes the app. Never drop a `JoinHandle`: join it, or hand it to `let_go()`.
 - `pace.rs`: a dive's pace held to what the frames can take (Ease Fast Dives).
 - `low_pass.rs`: a floor drawn through a lower-resolution pass (auto resolution). `march_low.rs`: the solid fractals'
   own, both of a headset's eyes in one picture, and the coarser pass before it that its rays start from.
@@ -162,7 +164,8 @@ keeps. It has none of the math of its own.
 - `main.gd`: the scene's root: loading maps (`ErSurfaceMap`, `ErScene`, `ErEarth`, ...), settings, the flight log,
   sky and fog.
 - `fly.gd`: the camera's flight (the camera stays at the origin and the map is drawn about it), autopilot, replay.
-- `xr.gd`: the headset (OpenXR): the rig, the controllers, the layered HUD and panel, performance levels.
+- `xr.gd`: the headset (OpenXR): the rig, the controllers, the layered HUD and panel, performance levels, the
+  pause under the headset's own menu.
 - `ui.gd`: the settings panel, from `ui_layout.json`; profiles. `hud.gd`: the screen's HUD.
 - `gamepad.gd`, `bindings.gd`, `pads.gd`: controllers and their bindings. `easy.gd`: the Easy controls, one hand
   pushing and the other looking, on every device (the engine's side: `look.rs` in crates/flight).

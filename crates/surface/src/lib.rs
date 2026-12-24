@@ -668,7 +668,7 @@ impl Surface {
         let m = field(data, "mesh")?;
         let corners = complete::corners(m)?;
         let positions = triples(&floats(m, "positions")?);
-        let mesh = Mesh::new(corners.clone(), floats(m, "sigma_lo")?, floats(m, "sigma_hi")?, floats(m, "bend")?)
+        let mut mesh = Mesh::new(corners.clone(), floats(m, "sigma_lo")?, floats(m, "sigma_hi")?, floats(m, "bend")?)
             .map_err(|e| e.0)?;
         let chart = Bilinear::new(&positions, &corners).map_err(|e| format!("{e:?}"))?;
         let from = m.get("from").map(|_| ints(m, "from")).transpose()?;
@@ -678,7 +678,10 @@ impl Surface {
         // A smooth map: its chart made from the mesh itself
         let smooth = match m.get("chart").and_then(|c| c.as_str()).unwrap_or("bilinear") {
             "bilinear" => None,
-            _ => Some(smooth.map_or_else(|| SmoothChart::of(&positions, &corners), Ok)?),
+            _ => {
+                mesh.subdivided();
+                Some(smooth.map_or_else(|| SmoothChart::of(&positions, &corners), Ok)?)
+            }
         };
         // (a smooth chart's search goes by its faces' polynomials, the export's)
         let fitted = data.get("search").filter(|s| s.is_object());

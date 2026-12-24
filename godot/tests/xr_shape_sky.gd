@@ -7,8 +7,8 @@ extends Node
 ## "XR GPU <view>, <what>" line, so tools/gpu_segments.py tells the GPU's time of each from the Quest's own log. A
 ## picture of each view ("XR SHOT"). On the plain globe (no shape in the map) the two views from outside are the Earth
 ## from as far off, to hold the shape's against.
-## "XR SHAPE PASS" if every view as it is came within 2 frames a second of the display's rate; else FAIL and which, with
-## the most any change gave there.
+## "XR SHAPE PASS" if every view as it is came within 2 frames a second of the display's rate then (the higher of its
+## hold's start and end); else FAIL and which, with the most any change gave there.
 
 const Args := preload("res://args.gd")
 const HOLD := 8.0
@@ -42,6 +42,15 @@ func wait(seconds: float) -> void:
 	var until := Time.get_ticks_msec() + seconds * 1000.0
 	while Time.get_ticks_msec() < until:
 		await get_tree().process_frame
+
+
+## The display's rate now (Hz). Never kept from the test's start: the headset can start an app at 90 and go down to 72
+## half a second later (24 December: four views at 72 told slow)
+func rate() -> float:
+	var openxr = XRServer.find_interface("OpenXR")
+	if openxr != null and openxr.is_initialized():
+		return openxr.display_refresh_rate
+	return DisplayServer.screen_get_refresh_rate()
 
 
 ## Frames a second over the hold, its first two seconds left out
@@ -88,13 +97,12 @@ func place(view: Dictionary) -> void:
 
 
 func run() -> void:
-	var rate := DisplayServer.screen_get_refresh_rate()
 	# The headset's clocks held at their sustained top, so the times are the map's, not the runtime's saving
 	var openxr = XRServer.find_interface("OpenXR")
 	if openxr != null and openxr.is_initialized():
 		openxr.set_cpu_level(OpenXRInterface.PERF_SETTINGS_LEVEL_SUSTAINED_HIGH)
 		openxr.set_gpu_level(OpenXRInterface.PERF_SETTINGS_LEVEL_SUSTAINED_HIGH)
-		rate = openxr.display_refresh_rate
+	print("XR SHAPE at the start: the display at %.0f Hz" % rate())
 	while main.map == null or main.earth_sky == null:
 		await get_tree().process_frame
 	main.camera.drone = true
@@ -111,6 +119,7 @@ func run() -> void:
 	for view in VIEWS:
 		await place(view)
 		var frames := {}
+		var wanted := 0.0
 		for part in parts:
 			var ground := ground_shader()
 			var was := {"ground": ground.code if ground != null else "", "sky": sky.material_override.shader.code}
@@ -127,8 +136,10 @@ func run() -> void:
 			sky.visible = part != "no sky"
 			main.map.visible = part != "no ground"
 			print("XR GPU at: %s, %s, settled %s, %s" % [view["name"], part, main.map.settled(), main.map.stats()])
+			var before := rate()
 			frames[part] = await held("%s, %s" % [view["name"], part])
 			if part == "as it is":
+				wanted = maxf(before, rate())
 				print("XR SHOT shape_%s" % view["name"])
 				await wait(3.0)
 			sky.visible = true
@@ -140,9 +151,10 @@ func run() -> void:
 			if part == "hidden tiles too":
 				main.map.draw_hidden(false)
 				await settle()
-		print("XR SHAPE %s: frames a second %s" % [view["name"], frames])
-		if frames["as it is"] < rate - 2.0:
-			slow.append("%s %.0f, at most %.0f with a part changed" % [view["name"], frames["as it is"], frames.values().max()])
+		print("XR SHAPE %s: frames a second %s, the display at %.0f Hz" % [view["name"], frames, wanted])
+		if frames["as it is"] < wanted - 2.0:
+			slow.append("%s %.0f of %.0f, at most %.0f with a part changed" % [view["name"], frames["as it is"], wanted,
+					frames.values().max()])
 	print("XR SHAPE PASS" if slow.is_empty() else "XR SHAPE FAIL: slow: %s" % "; ".join(slow))
 	if openxr == null or not openxr.is_initialized():
 		get_tree().quit()

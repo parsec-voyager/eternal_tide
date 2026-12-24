@@ -48,6 +48,8 @@ var turning := false
 var fov := 104.0
 var out := ""
 var flight := 0.0
+## The world's level in the map's trace()
+var level_told := RegEx.create_from_string("(?:\\bn |2\\^)(-?\\d+)")
 ## --flight's drone flown by the autopilot (--autopilot), not by whoever wears the headset
 var diving := false
 var eye_pictures: EyePictures
@@ -344,16 +346,22 @@ func fly() -> void:
 	var most_written := 0.0
 	var floor_most := 0.0
 	var floor_sums := [0.0, 0.0]
-	# How far the drone came down: the times its height halved. (Its height jumps up at a loop, the map its own copy's
-	# size again: a rise of half in a frame is one, not the drone's)
+	# How far the drone came down: the levels of the world it passed, and the times its height halved in the frames that
+	# passed none. (Its height jumps up as it passes one, the map its own copy's size again. Told by the height alone, a
+	# Penrose map's jump, 1.6 times, less a slow frame's way down, was taken for the drone's own climb)
 	var halved := 0.0
+	var passed := 0
 	var fell_from: float = absf(main.map.height())
+	var level_from := world_level()
 	while Time.get_ticks_msec() < until:
 		await get_tree().process_frame
 		var height: float = absf(main.map.height())
-		if height > 0.0 and fell_from > 0.0 and height < 1.5 * fell_from:
+		var level := world_level()
+		passed += level - level_from
+		if level == level_from and height > 0.0 and fell_from > 0.0:
 			halved += log(fell_from / height) / log(2.0)
 		fell_from = height
+		level_from = level
 		var now: PackedFloat64Array = main.map.frames_view_stats()
 		if now[8] > 0.0:
 			least = minf(least, now[9] / now[8])
@@ -368,8 +376,8 @@ func fly() -> void:
 	var stats: PackedFloat64Array = main.map.frames_view_stats()
 	print("FRAMES VIEW choosing: %d frames, %.3f ms a frame (the longest %.2f), %.1f chunks sent again a frame (%.0f kB), %.1f levels chosen again a frame; pieces drawn of up to %d written: %.0f%% on average, %.0f%% at the least" % [stats[0], stats[1] / maxf(stats[0], 1.0), stats[2], stats[4] / maxf(stats[0], 1.0), 4.0 * stats[5] / maxf(stats[0], 1.0) / 1000.0, stats[6] / maxf(stats[0], 1.0), most_written, 100.0 * shares / maxf(frames, 1.0), 100.0 * least])
 	var problems: Array[String] = []
-	print("FRAMES VIEW the drone's way down: its height halved %.1f times in %d s" % [halved, flight])
-	if diving and main.camera.dive > 0.0 and halved < 1.0:
+	print("FRAMES VIEW the drone's way down: %d levels of the world passed in %d s, its height halved %.1f times between them" % [passed, flight, halved])
+	if diving and main.camera.dive > 0.0 and passed < 2 and halved < 1.0:
 		problems.append("the drone was to dive and didn't")
 	if stats[11] > 0.0:
 		problems.append("%d pieces in a view weren't drawn" % stats[11])
@@ -385,6 +393,12 @@ func fly() -> void:
 		problems.append("the view stopped reaching the frames %d times" % stats[7])
 	print("FRAMES VIEW %s: a flight of %d s, every frame's choosing checked a piece at a time%s" % ["PASS" if problems.is_empty() else "FAIL", flight, "" if problems.is_empty() else ": " + "; ".join(problems)])
 	await leave()
+
+
+## The level of its world the drone is in (trace(): "n 12" on a surface, "2^12" on a sphere)
+func world_level() -> int:
+	var found := level_told.search(str(main.map.trace()))
+	return int(found.get_string(1)) if found != null else 0
 
 
 ## The app ended, a little after the last lines are printed: quit at once, the headset's log can lose them

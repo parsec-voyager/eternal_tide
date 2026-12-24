@@ -40,6 +40,7 @@ mod solid;
 mod sphere;
 mod sub_patches;
 mod syphon;
+mod threads;
 mod util;
 mod warmer;
 mod window;
@@ -87,6 +88,7 @@ unsafe impl ExtensionLibrary for EternalReturn {
         if stage == InitStage::Scene {
             let_go_shaders();
             frames::let_go_solids();
+            threads::wait_for_all();
         }
     }
 
@@ -353,10 +355,16 @@ pub struct ErSurfaceMap {
 impl Drop for ErSurfaceMap {
     /// What the map holds outside Godot let go on a thread of its own, the workers' builds under way waited for there:
     /// a big smooth chart's memory takes long to free (the smooth Darb torus's 0.16 s of a frame, in the hold of the
-    /// map loaded after it). Its nodes and meshes are Godot's, let go here with the rest.
+    /// map loaded after it). Its nodes and meshes are Godot's, let go here with the rest. Godot's end waits for that
+    /// thread, and for the chart's (threads.rs).
     fn drop(&mut self) {
-        let held = (self.workers.take(), std::mem::take(&mut self.kept), self.charting.take(), self.map.take());
-        let _ = std::thread::Builder::new().name("er map let go".into()).spawn(move || drop(held));
+        let held = (self.workers.take(), std::mem::take(&mut self.kept), self.map.take());
+        if let Some((giving, _)) = self.charting.take() {
+            threads::let_go(giving);
+        }
+        if let Ok(freeing) = std::thread::Builder::new().name("er map let go".into()).spawn(move || drop(held)) {
+            threads::let_go(freeing);
+        }
     }
 }
 
@@ -512,7 +520,7 @@ impl INode3D for ErSurfaceMap {
 }
 
 // (and the flight #[func]s every map class has alike: drone::flight_funcs!)
-crate::drone::flight_funcs!(ErSurfaceMap);
+crate::drone::flight_funcs!(ErSurfaceMap, ErSurfaceMap::center_of);
 
 #[godot_api]
 impl ErSurfaceMap {
@@ -2079,6 +2087,15 @@ impl ErSurfaceMap {
         let ((from_levels, from), (to_levels, to)) = (read(from)?, read(to)?);
         let chart = map.chart();
         map.asked(|| to.place_of(&chart, &from, map.k, to_levels, from_levels)).ok()
+    }
+
+    /// Where the mesh's origin is in a flight state's world (flight_between()): what orbit goes round, a globe's center
+    fn center_of(&mut self, state: &serde_json::Value) -> Option<V3> {
+        self.charted(true);
+        let map = self.map.clone()?;
+        let (_, world) = World::from_text(state.get("world")?.as_str()?, map.rho, map.k, &map.mesh)?;
+        let origin = map.asked(|| world.origin(&map.chart())).ok()?;
+        origin.iter().all(|x| x.is_finite()).then_some(origin)
     }
 
     /// follow(), its errors as text

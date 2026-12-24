@@ -545,7 +545,7 @@ fn far_levels_are_trimmed_and_cut_again_the_same() {
     let seen = eternal_return_engine::centers::own(&map.faces, &kept_world, &under).unwrap().seen;
     let within = |level: &Kept, window: f64| -> Vec<Identity> {
         let mut near = level.clone();
-        near.keep_near(map.rule, &chart, &map.faces, &kept_world, &seen, window, center).unwrap();
+        near.keep_near(map.rule, &chart, None, &map.faces, &kept_world, &seen, window, center).unwrap();
         near.identity(map.rule)
     };
     let holds = |all: &[Identity], some: &[Identity]| some.iter().all(|tile| all.binary_search(tile).is_ok());
