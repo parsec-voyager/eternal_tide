@@ -31,6 +31,9 @@ const FLOOR_MOST: f64 = 0.5;
 /// floor_move()'s passes at most, and how far within the floor counts as on it (a share of it: float64's rounding)
 const FLOOR_PASSES: usize = 4;
 const FLOOR_TOLERANCE: f64 = 1e-6;
+/// A pass's step at most, as many times as far as the ground it found is too near: out of a crease some 12 degrees wide.
+/// Planes nearer to facing each other than that meet far off (off_planes())
+const FLOOR_STEP: f64 = 10.0;
 /// The share of the nearest ground's distance that finer tiles may have moved it by since it was measured
 const FLOOR_SLACK: f64 = 0.1;
 /// floor_move() looks for the nearest ground again only once the drone may be within this many floors of it
@@ -169,6 +172,18 @@ pub fn off_planes(normals: &[V3], bounds: &[f64]) -> V3 {
     }
     // No subset keeps them all (planes facing each other across a gap narrower than the floor): out of the last one
     best.unwrap_or_else(|| times(normals[count - 1], bounds[count - 1]))
+}
+
+/// A floor_move() pass's next move: off all the planes, the last of which the move `before` leaves `depth` to go, or off
+/// that one alone from there if that's further than FLOOR_STEP. Between two walls nearer together than the floor, a hair
+/// off facing each other, the place off both is where their planes meet: a drone put under a town was thrown 955 km
+/// (24 December 2026).
+fn next_move(normals: &[V3], bounds: &[f64], before: V3, depth: f64) -> V3 {
+    let next = off_planes(normals, bounds);
+    match normals.last() {
+        Some(out) if length(sub(next, before)) > FLOOR_STEP * depth => add(before, times(*out, depth)),
+        _ => next,
+    }
 }
 
 impl Ground {
@@ -359,7 +374,7 @@ impl Ground {
     /// isn't in it. The least move out. Each pass finds the ground's nearest point and holds the drone a floor off the
     /// plane through it, square to the way out (from under the ground, the way out through that point; straight up
     /// where none is drawn near), and the move is to the nearest place off all the passes' planes at once
-    /// (off_planes()). In a crease, out of one slope is into the other: pushed out of one at a time, the drone shook.
+    /// (next_move()). In a crease, out of one slope is into the other: pushed out of one at a time, the drone shook.
     pub fn floor_move(&mut self, tiles: &mut Tileset, end: V3, clip_reach: f64) -> Option<V3> {
         let floor = self.floor_of(end, clip_reach);
         if floor <= 0.0 || tiles.latest().is_none() {
@@ -425,7 +440,7 @@ impl Ground {
             // Off the plane by the floor: out . (end + move - point) >= depth
             normals.push(out);
             bounds.push(depth + dot(out, movement));
-            movement = off_planes(&normals, &bounds);
+            movement = next_move(&normals, &bounds, movement, depth);
             contact = nearest;
         }
         // On a shape, still under the ground after all that (a finer tile come in over the drone, whose nearest way out was
@@ -458,6 +473,7 @@ impl Ground {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::geo::unit;
 
     #[test]
     fn planes() {
@@ -472,5 +488,27 @@ mod tests {
         let x = off_planes(&[[0.0, 0.0, 1.0], [1.0, 0.0, 0.0]], &[1.0, -5.0]);
         assert!((x[2] - 1.0).abs() < 1e-12 && x[0].abs() < 1e-12);
         assert_eq!(off_planes(&[[0.0, 0.0, 1.0]], &[-1.0]), [0.0; 3]);
+    }
+
+    /// Between two walls nearer together than the floor the drone stays there, wherever their planes meet
+    #[test]
+    fn between_two_walls() {
+        // 5 m from one, moved off it by a floor of 29 into the other, whose plane leans up or down by a thousandth
+        let floor = 29.0;
+        for lean in [1e-3, -1e-3, 1e-6, 0.0] {
+            let other = unit([-1.0, 0.0, lean]);
+            let first = next_move(&[[1.0, 0.0, 0.0]], &[floor - 5.0], [0.0; 3], floor - 5.0);
+            assert_eq!(first, [floor - 5.0, 0.0, 0.0]);
+            let depth = floor + 10.0;
+            let normals = [[1.0, 0.0, 0.0], other];
+            let next = next_move(&normals, &[floor - 5.0, depth + dot(other, first)], first, depth);
+            assert!(length(next) < 3.0 * floor, "{lean}: moved {next:?}");
+        }
+        // A crease's two slopes, 30 degrees between them: off both at once, still
+        let (s, c) = 15f64.to_radians().sin_cos();
+        let slopes = [[c, 0.0, s], [-c, 0.0, s]];
+        let first = times(slopes[0], 1.0);
+        let next = next_move(&slopes, &[1.0, 1.0], first, 1.0 - dot(slopes[1], first));
+        assert!(length(sub(next, [0.0, 0.0, 1.0 / s])) < 1e-12, "{next:?}");
     }
 }
