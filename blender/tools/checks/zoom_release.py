@@ -3,7 +3,7 @@ at a cube 10 wide, about 1 minute.
 
     python3 tools/checks/zoom_release.py [scene.blend]      (BLENDER=<path>: another Blender than the Mac's)
 
-The scene has the template's drone and a cube named Target, 10 wide, at (0, 60, 0): by default the engine repo's
+The scene has the template's drone and a cube named Target, 10 wide, at (0, 60, 0): by default the engine's
 (tools/record_reference_features.py makes it). Nothing is saved to it. Each case starts so many of the drone's lengths
 from the cube's face:
 - zoom held without flying, in, out, and in till it's within a quarter of its starting lengths: let go, the drone keeps

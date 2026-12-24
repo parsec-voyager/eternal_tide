@@ -2,8 +2,8 @@
 logged to <out>/core_flight.json to compare flights by, and whether the rig Blender draws shows the core's pose
 (core_flight.py).
 
-If the installed core has no flight for Blender yet, it flies by the core repo's own build (CORE_NATIVE, default
-~/workspaces/eternal_tide/python/eternal_return_core/_native.abi3.so), loaded as a module of its own beside the
+If the installed core has no flight for Blender yet, it flies by the core's own build (CORE_NATIVE, default this
+repo's python/eternal_return_core/_native.abi3.so), loaded as a module of its own beside the
 installed wheel. An add-on from when it still had a flight of its own flies by the core with CORE_FLIGHT=1 in the
 environment (its switch, turned on first), and by its own with 0.
 
@@ -25,14 +25,14 @@ import types
 import bpy
 from mathutils import Vector
 
-CORE_NATIVE = os.environ.get("CORE_NATIVE", os.path.expanduser(
-    "~/workspaces/eternal_tide/python/eternal_return_core/_native.abi3.so"))
+CORE_NATIVE = os.environ.get("CORE_NATIVE", os.path.join(
+    os.path.abspath(__file__).rsplit(os.sep, 4)[0], "python", "eternal_return_core", "_native.abi3.so"))
 LOG = {"frames": [], "mode": None, "worst_place": 0.0, "worst_turn": 0.0, "reports": []}
 STATE = {}
 
 
 def dev_native():
-    """The core repo's binding, as er_core_dev._native (its init is PyInit__native, so it keeps that last name)"""
+    """The core's binding, as er_core_dev._native (its init is PyInit__native, so it keeps that last name)"""
     sys.modules.setdefault("er_core_dev", types.ModuleType("er_core_dev"))
     loader = importlib.machinery.ExtensionFileLoader("er_core_dev._native", CORE_NATIVE)
     spec = importlib.util.spec_from_file_location("er_core_dev._native", CORE_NATIVE, loader=loader)

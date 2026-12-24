@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Put the Eternal Tide core's wheels (~/workspaces/eternal_tide) into the add-on's wheels, for install.sh and
+# Put the Eternal Tide core's wheels (this repo's) into the add-on's wheels, for install.sh and
 # build_release.sh to bundle.
 #
 #   update_core_wheel.sh          rebuild the macOS wheel from the core's working tree, for Blender's Python (the
@@ -9,7 +9,7 @@
 #
 # A new core version changes the wheels' names: list them in blender_manifest.toml's wheels in place of the old ones.
 # Blender has to restart to load a new one (a native module can't be reloaded).
-core=~/workspaces/eternal_tide
+core=${0:A:h:h:h}
 py=/Applications/Blender.app/Contents/Resources/5.2/python/bin/python3.13
 wheels=${0:A:h:h}/eternal_return/wheels
 

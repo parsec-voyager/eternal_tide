@@ -5,7 +5,7 @@
 #
 #     git worktree add <scratch>/head HEAD
 #     tools/same_flights.sh <scratch>/head <out>/before
-#     tools/same_flights.sh . <out>/after [map names ...]
+#     tools/same_flights.sh .. <out>/after [map names ...]
 #     tools/same_flights.sh --compare <out>/before <out>/after [tolerance]
 #     CORE=<folder> tools/same_flights.sh ...    (flown with an eternal_return_core wheel unpacked there)
 #
@@ -20,6 +20,7 @@ if [[ $1 == --compare ]]; then
     exec $python ${0:A:h}/checks/same_flights.py $2 $3 ${4:-}
 fi
 repo=${1:A}; out=${2:A}; shift 2
+[[ -d $repo/blender ]] && repo=$repo/blender     # (a whole checkout: the add-on's folder in it)
 mkdir -p $out
 caffeinate -i -w $$ &!      # awake for as long as this runs (see keeping_up.sh); &! so it's no job: not counted
                             # among the flights, and not waited for by the wait below (it waits for this shell)

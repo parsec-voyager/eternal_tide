@@ -18,7 +18,7 @@ Z). A click's scaling config, or a let go's default_config, changes the settings
 applied by the core too (Scene.apply_config()), its settings then against the add-on's
 (config_applied()).
 
-It reads the add-on from outside and contains none of its code. The binding is the core repo's own build
+It reads the add-on from outside and contains none of its code. The binding is the core's own build
 (python/eternal_return_core/_native.abi3.so, or SHADOW_NATIVE), loaded beside the add-on's installed wheel. Writes
 <out>/core_shadow.txt and prints SHADOW lines: each tick that parted, the worst of each measure (and its tick), and how
 many times the settings changed in flight. SHADOW_DEBUG=1 prints each parted tick's details, SHADOW_TICKS=n,m,... those
@@ -33,7 +33,7 @@ import sys
 import types
 
 CORE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ADDON = os.environ.get("ETERNAL_RETURN", os.path.expanduser("~/workspaces/eternal_tide_blender"))
+ADDON = os.environ.get("ETERNAL_RETURN", os.path.expanduser("~/workspaces/eternal_tide/blender"))
 PLACE, TURN, SCALE, CLIP, PULL = 1e-4, 5e-4, 1e-4, 1e-4, 1e-4
 # The add-on's flight tick, and the core's step
 STEP = 0.01
@@ -44,7 +44,7 @@ STATE = {"native": None, "drone": None, "scene": None, "axes": None, "start": No
 
 
 def native():
-    """The core repo's binding, as er_core_dev._native (its init is PyInit__native, so it keeps that last name)"""
+    """The core's binding, as er_core_dev._native (its init is PyInit__native, so it keeps that last name)"""
     if STATE["native"] is None:
         path = os.environ.get("SHADOW_NATIVE", os.path.join(CORE, "python", "eternal_return_core", "_native.abi3.so"))
         sys.modules.setdefault("er_core_dev", types.ModuleType("er_core_dev"))
@@ -57,7 +57,7 @@ def native():
 
 
 def exporter():
-    """The add-on repo's tools/export_common.py (scene_settings(), rig())"""
+    """The add-on's tools/export_common.py (scene_settings(), rig())"""
     spec = importlib.util.spec_from_file_location("er_export_common", os.path.join(ADDON, "tools", "export_common.py"))
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

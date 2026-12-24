@@ -1,4 +1,4 @@
-"""The drone's flight by the core (core_flight.py), checked: the core repo's recorded features scenarios
+"""The drone's flight by the core (core_flight.py), checked: the core's recorded features scenarios
 (eternal_return_core's tools/record_reference_features.py: scale, zoom, lens clip, loop, orbit, auto scale, tidal lock,
 on the features scene's cube) flown through this repo's flight harness (tools/probes/core_flight.py logs them), the rig
 Blender draws against the core's pose. Some are flown again with Camera Tilt changed mid-flight (TILTED:
@@ -14,10 +14,11 @@ add-on's own flight went flies by the core only with its switch registered. The 
 
 With --own <repo>, it's compared frame by frame with the flight the add-on had of its own, which went in OWN_FLIGHT's
 next commit: the camera's place (world units, and as a share of its distance from the target), the drone's scale and the
-clip planes. <repo> is a checkout from before that (git worktree add <repo> <OWN_FLIGHT>, its wheels fetched). The two
-don't match to the bit: that flight's physics stepped a frame at a time (1/60 s), the core's steps 0.01 s at a time.
+clip planes. <repo> is the blender folder of a checkout from before that (a worktree of the commit that
+git log --grep=@<OWN_FLIGHT> finds, its wheels fetched). The two don't match to the bit: that flight's physics
+stepped a frame at a time (1/60 s), the core's steps 0.01 s at a time.
 
-The maps (MAPS: the core repo's shadow run's dives, tools/core_shadow_all.py's, at a surface map, a sphere, the Earth,
+The maps (MAPS: the core's shadow run's dives, tools/core_shadow_all.py's, at a surface map, a sphere, the Earth,
 an endless fractal, a Mandelbrot floor and an Earth of 3D tiles) fly the same way, the map's loops and recenters the
 add-on's, relabeling the core's drone. Two flights' places don't compare (each loop and recenter relabels the world, the
 two a frame apart at times), so they're compared by what a relabel leaves as it was: the drone's height over the map in
@@ -44,15 +45,15 @@ from fractions import Fraction
 
 # (Another machine's by the environment: a cloud session's bpy module behind a script that takes Blender's arguments)
 BLENDER = os.environ.get("BLENDER", "/Applications/Blender.app/Contents/MacOS/Blender")
-# The last commit with the add-on's own flight (--own)
+# The last commit with the add-on's own flight (--own), by its name in the repo the add-on had then
 OWN_FLIGHT = "f6fc22c"
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-CORE = os.environ.get("CORE_REPO", os.path.expanduser("~/workspaces/eternal_tide"))
+CORE = os.environ.get("CORE_REPO", os.path.dirname(REPO))
 SCENE = os.environ.get("FEATURES_SCENE", os.path.expanduser("~/blender_tests/features_vectors/features.blend"))
 TARGET = (0.0, 60.0, 0.0)
 # (Or a folder of tools/make_test_maps.py's, where there are none)
 TESTS = os.environ.get("TEST_MAPS", os.path.expanduser("~/blender_tests"))
-# A dive (the core repo's core_shadow_all.py's): the click held from just after the start, the throttle eased in from
+# A dive (the core's core_shadow_all.py's): the click held from just after the start, the throttle eased in from
 # half a second to 1.5 s
 DIVE = lambda throttle: [{"t": 0.0, "throttle": 0.0, "click": 0}, {"t": 0.02, "click": 1}, {"t": 0.5, "throttle": 0.0},
                          {"t": 1.5, "throttle": throttle}]
@@ -240,7 +241,7 @@ MORE = {
 
 
 def scenarios():
-    """The core repo's recorded scenarios and their starts (record_reference_features.py, read, not run)"""
+    """The core's recorded scenarios and their starts (record_reference_features.py, read, not run)"""
     path = os.path.join(CORE, "tools", "record_reference_features.py")
     spec = importlib.util.spec_from_file_location("record_reference_features", path)
     module = importlib.util.module_from_spec(spec)
@@ -453,7 +454,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("work")
     parser.add_argument("--baseline", help="another checkout, whose flights by the core these must match exactly")
-    parser.add_argument("--own", help=f"a checkout of {OWN_FLIGHT} or before, whose add-on's own flight to compare with")
+    parser.add_argument("--own", help=f"the add-on at {OWN_FLIGHT} or before, whose add-on's own flight to compare with")
     parser.add_argument("only", nargs="*")
     args = parser.parse_args()
     work = os.path.abspath(args.work)

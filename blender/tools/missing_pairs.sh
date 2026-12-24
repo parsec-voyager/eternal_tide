@@ -11,7 +11,7 @@
 #
 # A tree is a checkout of this repo (git worktree add <dir> <commit>). One line a flight; the counts at the end.
 set -u
-out=${1:A}; base=${2:A}; changed=${3:A}; map=${4:A}; plan=${5:A}
+out=${1:A}; base=${2:A}/blender; changed=${3:A}/blender; map=${4:A}; plan=${5:A}
 runs=${RUNS:-8}; spike=${SPIKE:-10}
 BLENDER=/Applications/Blender.app/Contents/MacOS/Blender
 typeset -A cores

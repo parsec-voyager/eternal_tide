@@ -12,7 +12,7 @@ shell can run Python can use it (Claude Code, Codex): it's a folder both sides l
 ## Using it
 
 The user turns on **Let Agents Change This File** in the sidebar (N) > Eternal Tide > Agents. It's off again each time
-Blender starts. Then, from the add-on's checkout:
+Blender starts. Then, from the add-on's folder, `blender/`:
 
     python3 tools/bridge.py status
     python3 tools/bridge.py begin --agent Claude --file monkey.blend      # prints the turn's id
@@ -37,7 +37,7 @@ back and the error comes back.
 - **Never save, open, undo or fly.** A script that tries is refused. To take a change back, make another that sets it
   back, or tell the user Ctrl+Z does.
 - **Bring ideas as variations:** two or three, each its own step that says what it tries, within what the user likes
-  (the engine repo's `docs/design.md`). Each step lies on top of the one before, so every variation sets everything
+  (the engine's `docs/design.md`). Each step lies on top of the one before, so every variation sets everything
   the others set, to values of its own, and removes what the others added. The user goes back and forth with Ctrl+Z
   and Ctrl+Shift+Z, or in Edit > Undo History, and stays at the one they like. `status` marks it with `>`. The next
   change goes on from there, and drops the steps after it: only make it once they've picked.

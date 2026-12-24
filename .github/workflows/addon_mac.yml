@@ -1,10 +1,11 @@
 # The live bridge's check (tools/bridge_check.py) on one of GitHub's own Macs, in a real window: what addon.yml does on
-# Linux with a made-up screen. Not for every push: a Mac takes from seconds to 20 minutes to come, and sometimes none
+# Linux with a made-up screen. The engine's and the game's Mac tests are mac.yml's, with a label of their own.
+# Not for every push: a Mac takes from seconds to 20 minutes to come, and sometimes none
 # does (the job is then cancelled, "not acquired by Runner": run it again). To start it:
-#   - on a pull request, the label `mac` (taken off and put on again for another run)
-#   - by hand: gh workflow run mac.yml --ref <branch>
+#   - on a pull request, the label `mac-addon` (taken off and put on again for another run)
+#   - by hand: gh workflow run addon_mac.yml --ref <branch>
 # It says nothing of speed or looks: its graphics chip is shared with others.
-name: mac
+name: mac add-on
 
 on:
   workflow_dispatch:
@@ -12,7 +13,7 @@ on:
     types: [labeled]
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event.label.name || 'mac' }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event.label.name || 'mac-addon' }}
   cancel-in-progress: true
 
 permissions:
@@ -21,11 +22,12 @@ permissions:
 defaults:
   run:
     shell: zsh -e {0}
+    working-directory: blender
 
 jobs:
   mac:
     name: the live bridge on a Mac
-    if: github.event_name != 'pull_request' || github.event.label.name == 'mac'
+    if: github.event_name != 'pull_request' || github.event.label.name == 'mac-addon'
     runs-on: xcode-27
     timeout-minutes: 40
     env:

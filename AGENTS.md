@@ -20,12 +20,11 @@ engine useful for other kinds of flight too.
   Blender add-on's wheel), `godot` (the Godot extension).
 - `godot/`: the Godot project (scripts, maps, tests). `tools/`: the test and flight scripts. `README.md` and
   `spec/`: the architecture. `TODO.md`: the one to-do list (below).
-- The Blender add-on is its own repo for now (`eternal_tide_blender`, with its own AGENTS.md). Blender is where maps
+- `blender/`: the Blender add-on, with its own AGENTS.md, README and license (GPL-3). Blender is where maps
   are built, headlessly by an agent or by the user in their studio; it stays flyable, and gets the same changes as
   Godot unless the user says otherwise or there's a good reason (say which when skipping). The user flies only the
   Godot game: flight smoothness, keeping up and frame rate are judged there, and Blender's own frame rate is parked
   for good (what's left is Blender's own work). Each new map feature needs an export test: the export is the link.
-  The add-on moves in here as `blender/` once Blender runs on the Rust engine.
 - `docs/`: how the project is built, tested and measured, for any agent: [docs/modules.md](docs/modules.md)
   (where things live), [docs/testing.md](docs/testing.md) (what to run for a change, the flight recorder, the test
   gaps), [docs/quest.md](docs/quest.md) (the headset's build, tests and measuring),
@@ -104,28 +103,34 @@ engine useful for other kinds of flight too.
   in the headset, a half-applied edit, stray processes): an interrupted test once left its session on the headset,
   which the user then flew and reported as a regression. When the user reports something odd from the headset, check
   the log's launch arguments first: their own launch or a test's.
-- Don't bring up TODO's "Blender on the Rust engine" or the add-on's move into this repo until the user does.
-- Don't send the user's personal details (name, email, their projects) to outside services. Both repos are public:
-  nothing private goes into them, in any commit or its message (history is public too). The pre-push hook refuses a
+- Don't bring up TODO's "Blender on the Rust engine" until the user does.
+- Don't send the user's personal details (name, email, their projects) to outside services. The repo is public:
+  nothing private goes into it, in any commit or its message (history is public too). The pre-push hook refuses a
   push whose added lines or messages hold a cloud folder's full name (it has the user's address in it: find it by
   pattern, `ProtonDrive-*-folder`), an API key, or a pattern of the checkout's own `.git/info/private_patterns`, which
   git doesn't track.
 
 ## Git
 
-- In a cloud session the checkout is fresh: no hook runs, and nothing says so. Before the first commit there:
-  `apt-get install -y -o Dpkg::Options::=--force-confold zsh < /dev/null` (the hooks are zsh scripts, and without it
-  every commit and push is refused; `apt-get update` first if it isn't found), then `git config core.hooksPath
-  "$PWD/tools/git-hooks"`, and the same folder by its full path in the add-on's checkout. There's no
-  `.git/info/private_patterns` there either: write one in both, a pattern for each personal detail of the user's
-  you've been given (their address, say). `tools/git-hooks/test.sh` tries the hooks.
+- In a cloud session the checkout is fresh: no hook runs, and nothing says so. Before the first commit there: `apt-get
+  install -y -o Dpkg::Options::=--force-confold zsh < /dev/null` (the hooks are zsh scripts, and without it every commit
+  and push is refused; `apt-get update` first if it isn't found), then `git config core.hooksPath
+  "$PWD/tools/git-hooks"`. There's no `.git/info/private_patterns` there either: write one, a pattern for each personal
+  detail of the user's you've been given (their address, say). `tools/git-hooks/test.sh` tries the hooks.
 - `main` only, no branches. One local commit per fix, its numbers in the message, so any fix can be reverted alone.
   A fix's message says where the bug came from (its Origin, as TODO.md's below).
-- A pull request (how cloud sessions land their work) is always squashed when it's merged, in both repos: one commit on
+- A pull request (how cloud sessions land their work) is always squashed when it's merged: one commit on
   `main`, never a merge commit. `gh api -X PUT repos/<owner>/<repo>/pulls/<n>/merge -f merge_method=squash` (left out,
   GitHub makes a merge commit), with a `commit_title` and `commit_message` written for the whole of it as a commit's
   message is. So one fix to a pull request too, to be reverted alone. No hook reads that message: nothing private in
   it. A branch used again afterwards starts over from `main`.
+- The add-on was its own repo, `eternal_tide_blender` (archived), until it moved in as `blender/` with its history, by
+  the one merge commit made since squashing became the rule. So:
+  - `git log --first-parent` is main's own line, and `git bisect start --first-parent` keeps a bisect on it: in the
+    commits behind the merge there's nothing but `blender/`. Count commits with `--first-parent` too.
+  - An add-on commit named in an older note (`add-on df2f1fe`) is found by `git log --grep=@df2f1fe`.
+- Licenses: `blender/` is GPL-3, the rest MIT. Code may go from the rest into `blender/` as it is; out of `blender/`
+  only what the user wrote (never DroneCam's, never another contributor's unless they agree).
 - Rust is formatted with `cargo fmt --all` (`crates/rustfmt.toml`: 120 wide) before every commit:
   `tools/git-hooks/pre-commit` refuses a commit whose staged Rust isn't (then `cargo fmt --all`, `git add -u`, commit
   again; never `--no-verify`), and CI's rustfmt job a push. The one-time format of 21 December 2026 is in
@@ -152,14 +157,15 @@ engine useful for other kinds of flight too.
     -X POST repos/<owner>/<repo>/pulls/<n>/ccr/convert_to_draft` in a cloud session, and `ready_for_review`).
   - One push for all of a round's mends. Main is merged into a branch for a conflict, or when it changed what the branch
     builds on, not to be up to date.
-- Never register the Mac as a self-hosted runner (the repos are public). Each repo sets its own commit identity; don't
-  set a global one. Ask before changing a repo's visibility or deleting anything on GitHub.
+- Never register the Mac as a self-hosted runner (the repo is public). The repo sets its own commit identity; don't set
+  a global one. Ask before changing a repo's visibility or deleting anything on GitHub.
 - A regression found: bisect the local commits with targeted runs, not full suites.
-- Core releases, when verified work needs one (the suite passed, CI green): bump the version (`Cargo.toml`'s
-  workspace and `pyproject.toml`), commit, tag `vX.Y.Z`, one push of main and the tag (the tag's CI run makes the
-  release from the Linux and Windows wheels), then `tools/mac_wheel.sh vX.Y.Z` from the tag's checkout adds the
-  Mac's (it waits for CI's release; maturin is in `~/.cargo/bin`). The add-on then takes the new wheels (its
-  AGENTS.md). Add-on releases are GitHub drafts the user publishes: a public release is a build they have flown.
+- Core releases, when verified work needs one (the suite passed, CI green): bump the version (`Cargo.toml`'s workspace
+  and `pyproject.toml`), commit, tag `vX.Y.Z`, one push of main and the tag (the tag's CI run makes the release from the
+  Linux and Windows wheels), then `tools/mac_wheel.sh vX.Y.Z` from the tag's checkout adds the Mac's (it waits for CI's
+  release; maturin is in `~/.cargo/bin`). The add-on then takes the new wheels (its AGENTS.md). Add-on releases (tags
+  `blender-vX.Y.Z`: a `v*` tag is the core's) are GitHub drafts the user publishes: a public release is a build they
+  have flown.
 
 ## The to-do list (TODO.md)
 
@@ -185,7 +191,7 @@ engine useful for other kinds of flight too.
 - At push time a push of this repo is refused while the commits being pushed don't touch TODO.md, or any item above
   the code-review item has no `Last checked` line from the last two days. `tools/git-hooks/pre-push` enforces it
   (with the private-details check below), for every agent and the user: a checkout installs it once with `git config
-  core.hooksPath tools/git-hooks` (the add-on's checkout points at the same folder). Never `git push --no-verify`;
+  core.hooksPath tools/git-hooks`. Never `git push --no-verify`;
   the refusal names its one-word override, for when every item was rechecked and really needed no change.
 
 ## Testing

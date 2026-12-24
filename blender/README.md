@@ -1,7 +1,7 @@
 ## Eternal Tide for Blender
 
 The Blender side of *Eternal Tide Drone Sim*, by Parsec Voyager: where its maps are built and exported to the game
-([eternal_tide](https://github.com/parsec-voyager/eternal_tide)). Until December 2026 the add-on was called Eternal
+([Eternal Tide](../README.md)). Until December 2026 the add-on was called Eternal
 Return.
 
 Eternal Tide is a Blender add-on for flying a virtual FPV drone through scenes with an RC radio or gamepad, at any scale. Changing scale continuously, in flight, is the way to move: dive into a fractal, climb out of a planet, and travel between any two points of any size in seconds, on a logarithmic path like the patterns of nature.
@@ -15,7 +15,7 @@ Eternal Tide needs Blender 5.2 or later, on macOS (Apple silicon), Windows (x64)
 - On macOS, `eternal_return/install.sh` builds it and installs it into Blender.
 - On Linux, `BLENDER=/path/to/blender tools/build_release.sh` (it needs zsh) builds one zip per platform into `dist/`. In Blender, use Edit > Preferences > Get Extensions > Install from Disk with yours. The scripts don't run on Windows, but the Windows zip they make installs there the same way.
 
-The Eternal Tide tab is then in the 3D viewport's sidebar (N). To update, install it again the same way; if the tab then asks for it, restart Blender. The core's wheels come from its own repository's releases ([eternal_return_core](https://github.com/parsec-voyager/eternal_tide), `tools/update_core_wheel.sh <tag>`).
+The Eternal Tide tab is then in the 3D viewport's sidebar (N). To update, install it again the same way; if the tab then asks for it, restart Blender. The core's wheels come from this repository's `v*` [releases](https://github.com/parsec-voyager/eternal_tide/releases) (`tools/update_core_wheel.sh <tag>`).
 
 ### Physics
 

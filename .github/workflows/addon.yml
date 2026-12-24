@@ -1,4 +1,5 @@
-# The add-on checked on every push, in Blender 5.2 headless on Linux: its wheels fetched as install.sh fetches them,
+# The add-on (blender/) checked on every push that changes it, in Blender 5.2 headless on Linux:
+# its wheels fetched as install.sh fetches them,
 # every module compiled and no top-level name defined twice, the manifest validated and a release's zips built
 # (tools/build_release.sh), then installed into a profile of its own, registered, turned off and on
 # (tools/ci_register.py), the design of maps made of copies of themselves checked (tools/copies_check.py), and flown:
@@ -8,10 +9,18 @@
 # they're not here.
 name: add-on
 
+# (a change to its Markdown alone checks nothing)
 on:
   push:
+    branches: [main]
+    paths: ["blender/**", ".github/workflows/addon.yml", "!**.md"]
   pull_request:
+    paths: ["blender/**", ".github/workflows/addon.yml", "!**.md"]
   workflow_dispatch:
+
+defaults:
+  run:
+    working-directory: blender
 
 jobs:
   check:

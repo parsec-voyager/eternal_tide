@@ -9,7 +9,7 @@ it (ETERNAL_RETURN=<that checkout>/eternal_return).
 import importlib, json, os, struct, sys, types
 import numpy as np
 out = sys.argv[1]
-package = types.ModuleType("eternal_return"); package.__path__ = [os.environ.get("ETERNAL_RETURN", os.path.expanduser("~/workspaces/eternal_tide_blender/eternal_return"))]
+package = types.ModuleType("eternal_return"); package.__path__ = [os.environ.get("ETERNAL_RETURN", os.path.expanduser("~/workspaces/eternal_tide/blender/eternal_return"))]
 sys.modules["eternal_return"] = package
 tiling = importlib.import_module("eternal_return.tiling")
 bits = lambda a: [struct.unpack("<Q", struct.pack("<d", float(x)))[0] for x in np.asarray(a, dtype=float).ravel()]

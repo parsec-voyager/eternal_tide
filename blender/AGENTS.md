@@ -1,26 +1,24 @@
 # Eternal Tide add-on: notes for AI agents
 
-The working rules for every AI agent in this repo. The project's shared rules (working with the user, git, the
-to-do list, testing, the headset) are in the engine repo's `AGENTS.md`, `~/workspaces/eternal_tide/AGENTS.md`: they
-apply here too, and the one to-do list, `TODO.md`, lives there. What's personal to the user or their machine (private
-folders' paths) stays in each agent's own global config. This checkout's pushes go through the engine repo's
-`tools/git-hooks/pre-push` (`git config core.hooksPath ~/workspaces/eternal_tide/tools/git-hooks`): its
-private-details check; never `git push --no-verify`.
+The working rules for every AI agent in this folder. The project's shared rules (working with the user, git, the to-do
+list, testing, the headset) are in [the repo's AGENTS.md](../AGENTS.md): they apply here too. What's personal to the
+user or their machine (private folders' paths) stays in each agent's own global config. Paths here (`tools/`, `docs/`)
+are this folder's, and its scripts are run from it.
 
 ## The add-on
 
-- This repo is the user's FPV drone add-on for Blender, the Blender side of Eternal Tide. It began as a fork of
+- This folder is the user's FPV drone add-on for Blender, the Blender side of Eternal Tide. It began as a fork of
   Globglob's (Arthur Blaquart) DroneCam (an unmodified copy is in `~/workspaces/dronecam-2.3.0`), was renamed Eternal
-  Return on 2026-11-20, then Eternal Tide on 2026-12-11. Default to this repo for drone or add-on questions.
+  Return on 2026-11-20, then Eternal Tide on 2026-12-11. Default to it for add-on questions.
 - The user's additions center on changing the drone's scale mid-flight, for psychedelic effects and flying into
   fractals: scale, zoom (scale about the selected object), orbit, click-to-select, lens clip scaling, brake, loop,
   wrap, auto scale, and Keep Drone at Origin (against float32 jitter at tiny scales). The README describes them.
-- The source is in the inner `eternal_return/` folder; the repo root's `modifiers.py` is a loose bpy utility script.
+- The source is in the inner `eternal_return/` folder; `modifiers.py` beside it is a loose bpy utility script.
   The manifest id is `eternal_return` and the operator prefix `er` (`bpy.ops.er.fly()`); the sidebar tab is "Eternal
-  Tide" (the ids keep the old name until the add-on moves into `eternal_tide/blender/`). Requires Blender 5.2.0 or
+  Tide" (the ids still have the old name: TODO.md, "The internal names"). Requires Blender 5.2.0 or
   later.
-- The drone's physics run on the Eternal Tide core (`physics.py`, the `eternal_return_core` wheel built from
-  `~/workspaces/eternal_tide`). The `ER_OT_Fly` modal operator in `operators.py` (the loop around
+- The drone's physics run on the Eternal Tide core (`physics.py`, the `eternal_return_core` wheel built from this
+  repo). The `ER_OT_Fly` modal operator in `operators.py` (the loop around
   `flight.FlightFeatures`) reads controllers through SDL2 (`controls.py`) on a 0.01 s timer; the HUD's gimbals read
   gamepads through SDL's gamepad mapping (`gamepad.read_gimbal_inputs`).
 - Match the code style: descriptive docstrings, comments that explain why, module-level globals for drone objects.
@@ -47,10 +45,10 @@ private-details check; never `git push --no-verify`.
 - A new core: `tools/update_core_wheel.sh` (no argument: the Mac wheel from the core's working tree, for
   development; `vX.Y.Z`: every platform's wheel from that core release), then the wheels' names in
   `blender_manifest.toml`, an install, and the tests below.
-- Add-on releases (the public download page) are prepared in full as GitHub drafts (`gh release create vX.Y.Z
-  --draft`, the zips from `tools/build_release.sh`, notes, the manifest bumped); the user reviews and publishes: a
-  public release is a build they have flown. The zips hold only what git tracks and the listed wheels. None is public
-  since 24 December 2026: with the next one, the README's Install offers its zips again.
+- Add-on releases (the public download page) are prepared in full as GitHub drafts (`gh release create blender-vX.Y.Z
+  --draft --latest=false`, the zips from `tools/build_release.sh`, notes, the manifest bumped); the user reviews and
+  publishes: a public release is a build they have flown. The zips hold only what git tracks and the listed wheels. None
+  is public since 24 December 2026: with the next one, the README's Install offers its zips again.
 
 ## Testing in Blender
 

@@ -13,7 +13,7 @@ const Args := preload("res://args.gd")
 const Pads := preload("res://pads.gd")
 
 const WORLDS := "res://worlds.json"
-const GUIDE := "https://github.com/parsec-voyager/eternal_tide_blender#readme"
+const GUIDE := "https://github.com/parsec-voyager/eternal_tide/tree/main/blender#readme"
 const NOTICES := "THIRD_PARTY.txt"
 const NOTICES_PAGE := "https://github.com/parsec-voyager/eternal_tide/blob/main/THIRD_PARTY.txt"
 ## What the pages are laid out in: this many units high and wide on the screen, and this many wide in the headset

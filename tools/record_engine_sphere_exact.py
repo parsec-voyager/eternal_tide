@@ -14,7 +14,7 @@ import decimal, importlib, json, math, os, random, struct, sys, types
 from decimal import Decimal
 from fractions import Fraction
 out = sys.argv[1]
-REPO = os.environ.get("ETERNAL_RETURN", os.path.expanduser("~/workspaces/eternal_tide_blender"))
+REPO = os.environ.get("ETERNAL_RETURN", os.path.expanduser("~/workspaces/eternal_tide/blender"))
 if len(sys.argv) > 2:
     sys.path.insert(1, sys.argv[2])
 package = types.ModuleType("eternal_return")

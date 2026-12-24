@@ -2,17 +2,18 @@
 
 Blender runs the lighter set (since 14 December 2026): the user flies the Godot game, and Blender's tests guard that
 the add-on works, not how its flights feel. The rules for testing in general (measure what the pilot sees, when a
-bug counts as fixed, the test gaps) are in the engine repo's `docs/testing.md`; the summary of what to run is in
+bug counts as fixed, the test gaps) are in [the game's](../../docs/testing.md); the summary of what to run is in
 [AGENTS.md](../AGENTS.md).
 
 ## What to run for a change
 
-- **Every push:** the add-on's CI (compile, `tools/checks/defined_twice.py`, the manifest, build, register, the
-  selection check, the live bridge's check).
+- **Every push that changes `blender/`:** the add-on's CI (compile, `tools/checks/defined_twice.py`, the manifest,
+  build, register, the selection check, the live bridge's check).
 - **The live bridge or the Design panel:** `tools/install_test.sh <profile>`, then `python3 tools/bridge_check.py
-  <profile> [<out>]`: the real command against a Blender with its window open, a minute, never the user's own
-  Blender or bridge folder. It opens a window on the Mac's screen without taking the focus. The label `mac` on a pull
-  request runs it on one of GitHub's Macs instead (`.github/workflows/mac.yml`), put on some 20 s after the push.
+  <profile> [<out>]`: the real command against a Blender with its window open, a minute, never the user's own Blender or
+  bridge folder. It opens a window on the Mac's screen without taking the focus. The label `mac-addon` on a pull request
+  runs it on one of GitHub's Macs instead (the repo's `.github/workflows/addon_mac.yml`), put on some 20 s after the
+  push.
 - **Any add-on code change, or a new core wheel:** the smoke flight, real time so the core's decisions run (a
   frame-stepped flight takes the start path instead): `MODES=dive DIVE=8 BACK=4 tools/keeping_up.sh <out>
   ~/blender_tests/tile_object/tile_monkey.blend ~/blender_tests/tile_object/tile_monkey_penrose.blend
@@ -26,14 +27,14 @@ bug counts as fixed, the test gaps) are in the engine repo's `docs/testing.md`; 
   from itself by up to 1.6% of a frame's pixels, sphere_arches 1.4%, the rest under 0.05%). About 45 minutes a run,
   two Blenders at a time (8 GB). For comment-only edits, compare the parsed code (`ast.dump`, docstrings blanked)
   with HEAD's instead.
-- **Blender's own build or scheduling code, and once per core version the add-on takes:** the full
-  `tools/keeping_up.sh <out>` (no maps named: one of every kind). It flies `tools/dive_back_plan.py` in every mode
-  (dive, glide at 12 degrees, turns: tracked, 30-degree roll sweeps), each with a full-throttle backward climb,
-  `--realtime --addon working --probe tools/probes/missing_view.py`, then the dive's seams. Report the missing view
-  (mean and worst), check the loop counts (a 0.0% run counts only with its loops checked), look at the worst live
-  and settled pictures, and compare with the commit or core before (`git worktree add <scratch>/head HEAD`, running
-  its own `tools/`) before calling anything a regression. Fly a cells map and a Penrose map: one kind's speedup can
-  starve another. Never beside a Godot test (they share the Mac's processor).
+- **Blender's own build or scheduling code, and once per core version the add-on takes:** the full `tools/keeping_up.sh
+  <out>` (no maps named: one of every kind). It flies `tools/dive_back_plan.py` in every mode (dive, glide at 12
+  degrees, turns: tracked, 30-degree roll sweeps), each with a full-throttle backward climb, `--realtime --addon working
+  --probe tools/probes/missing_view.py`, then the dive's seams. Report the missing view (mean and worst), check the loop
+  counts (a 0.0% run counts only with its loops checked), look at the worst live and settled pictures, and compare with
+  the commit or core before (`git worktree add <scratch>/head HEAD`, running its own `blender/tools/`) before calling
+  anything a regression. Fly a cells map and a Penrose map: one kind's speedup can starve another. Never beside a Godot
+  test (they share the Mac's processor).
 - **A core version, or the flight's own code (`flight.py`, `core_flight.py`, `physics.py`):** also
   `tools/core_flight_check.py <work> --baseline <a checkout of the commit before> [names]` (the core's flight, below):
   its scenarios, and the map dives when named (`darb_dive sphere_dive earth_dive gems_dive mandelbrot_dive
@@ -45,10 +46,10 @@ bug counts as fixed, the test gaps) are in the engine repo's `docs/testing.md`; 
   rebuild's POP is the harness's, not the map's). And a dive with `--timing --probe tools/probes/loop_frames.py`: the
   frames a map loops or recenters in, as they're drawn (the seams' pictures settle the maps first, which hid that each
   loop flown by the core showed the map a loop's size off for a frame).
-- **What a surface map draws, where the drone is on it, its loops:** the engine's (the engine repo's
-  `crates/surface` and `crates/engine`), and so are its tests; the add-on kept no second version of it to compare
-  with. Here: `tools/checks/subdivision_check.py` (the engine's smooth surfaces against Blender's own), and for a
-  change meant to draw the same, both versions' flights.
+- **What a surface map draws, where the drone is on it, its loops:** the engine's (`crates/surface` and
+  `crates/engine`), and so are its tests; the add-on kept no second version of it to compare with. Here:
+  `tools/checks/subdivision_check.py` (the engine's smooth surfaces against Blender's own), and for a change meant to
+  draw the same, both versions' flights.
 - **Draw handlers, timers or draw order:** the real operator in a UI Blender (below): frame stepping hides them.
 - **Which views the HUD is in, or Add Drone:** `tools/checks/hud_view.py` (a few seconds; in the CI too).
 - **Auto scale or the zoom control:** `tools/checks/zoom_release.py` (about a minute).
@@ -129,7 +130,7 @@ decisions, the core's drone moved through `flight.rig_moved()`. It needs core 0.
 deep on a map turned the drone about a center too far off). The add-on had a flight of its own until December 2026; its
 last commit is `OWN_FLIGHT` in `tools/core_flight_check.py`.
 
-- `tools/core_flight_check.py` flies the core repo's recorded scenarios (with TILTED, LONGER, MOVED and MORE:
+- `tools/core_flight_check.py` flies the core's recorded scenarios (with TILTED, LONGER, MOVED and MORE:
   recordings, parented drones, Ground, a moving target, the camera's limits, Wrap, altitude), its map dives (when
   named), those recorded (`darb_record sphere_record mandelbrot_record`), those with Wrap on (`sphere_wrapped
   plane_wrapped`, ranges no dive leaves: each as its dive without), those that end in orbit or zoom held (`plane_orbit
@@ -137,22 +138,23 @@ last commit is `OWN_FLIGHT` in `tools/core_flight_check.py`.
   down: the view's turn changes by under 2 degrees from one frame to the next, 19 when it jumped), and `plane_ride` (a
   drone at its Max Scale on a turning carrier: no loops). It checks the rig Blender draws against the core's pose. A
   recording must say `REPLAY exact` and its TIMELINE about 0. The `plane_` ones need `tools/make_test_maps.py`'s endless
-  plane, and `sphere_orbit` its sphere (some 80 levels deep in 9 s). With `--baseline <repo>`, another checkout's flights
-  must match exactly.
-- With `--own <repo>` (a worktree of `OWN_FLIGHT`), it compares them with the add-on's own old flight: 0.3 to 1% apart
-  (that one stepped its physics once a frame, not every 0.01 s). Known: `scale_up_moved_stale` about 9.75%;
-  `lens_clip_bounded` 10.7% (the clip); `gems_dive` ends a loop apart; the core applies a clicked config's new scale
-  limits one tick earlier; 3 m from a surface at 24 fps, a dive is 10% apart (the old auto scale was a frame late).
-  Wrong in the old flight, not the core's: `ground` flew through Ground Height (it took the Drone's own Z for height,
-  sideways on Add Drone's rig), a surface that moved over the drone went through it at full throttle (`target_moves`
-  flies at half), a recording's TIMELINE was a frame off at each loop (`record_loops`, the maps'), and with Scale Camera
-  off the camera shrank with a drone scaled up by hand past the camera's own Max Scale (the core's keeps its size). The
-  Camera control stops up to a frame's step short of its limit by the core (0.4% at 144 fps, 5% at 15).
+  plane, and `sphere_orbit` its sphere (some 80 levels deep in 9 s). With `--baseline <repo>`, the flights of another
+  checkout (its `blender` folder) must match exactly.
+- With `--own <repo>` (the `blender` folder of a worktree of `OWN_FLIGHT`), it compares them with the add-on's own old
+  flight: 0.3 to 1% apart (that one stepped its physics once a frame, not every 0.01 s). Known: `scale_up_moved_stale`
+  about 9.75%; `lens_clip_bounded` 10.7% (the clip); `gems_dive` ends a loop apart; the core applies a clicked config's
+  new scale limits one tick earlier; 3 m from a surface at 24 fps, a dive is 10% apart (the old auto scale was a frame
+  late). Wrong in the old flight, not the core's: `ground` flew through Ground Height (it took the Drone's own Z for
+  height, sideways on Add Drone's rig), a surface that moved over the drone went through it at full throttle
+  (`target_moves` flies at half), a recording's TIMELINE was a frame off at each loop (`record_loops`, the maps'), and
+  with Scale Camera off the camera shrank with a drone scaled up by hand past the camera's own Max Scale (the core's
+  keeps its size). The Camera control stops up to a frame's step short of its limit by the core (0.4% at 144 fps, 5% at
+  15).
 - With no Mac, on Linux: `pip install bpy` (5.2, Python 3.13) and `pysdl2-dll`, a `blender` script that reads Blender's
-  command line and runs it on the `bpy` module, and `BLENDER=<it> CORE_REPO=<the engine repo, its binding built into
+  command line and runs it on the `bpy` module, and `BLENDER=<it> CORE_REPO=<this repo, its binding built into
   python/eternal_return_core> FEATURES_SCENE=<a cube named Target, as the engine's tools/record_reference_features.py
   has it> TEST_MAPS=<a folder tools/make_test_maps.py filled>`. All 46 scenarios fly in about a minute, split in four.
-- The engine repo's `tools/core_shadow_probe.py` and `core_shadow_all.py` flew the core in the shadow of the
+- The engine's `tools/core_shadow_probe.py` and `core_shadow_all.py` flew the core in the shadow of the
   add-on's own flight, tick by tick: they need a checkout of `OWN_FLIGHT`. Build `Scene(surface=True)` for anchored
   and endless maps; apply the host's relabels before the core's step; catch endless recenters at
   `endless.shift_anchor`; the place tolerance counts relabel lengths.
@@ -175,7 +177,7 @@ last commit is `OWN_FLIGHT` in `tools/core_flight_check.py`.
 
 ## The Earth's frame rate in Blender
 
-The tiles are streamed, selected and measured by the core (`EarthTiles`, the engine repo's `crates/earth`, which has
+The tiles are streamed, selected and measured by the core (`EarthTiles`, the engine's `crates/earth`, which has
 the tuning); `eternal_return/tiles3d.py` draws them. What the tuning found (November 2026, on the fanless M1 Air, with
 the loader and the selection in Python still):
 
@@ -206,8 +208,8 @@ skipped it: `controls.py` sets `SDL_HINT_JOYSTICK_MFI` to 0 before SDL starts (t
 
 ## The harness's gaps
 
-What the Blender harness missed, and the plug (one line each, from October to December 2026). Godot's are in the
-engine repo's `docs/testing.md`.
+What the Blender harness missed, and the plug (one line each, from October to December 2026). Godot's are in
+[the game's](../../docs/testing.md).
 
 - 10-27 scripted-camera dives passed while real flights jumped -> `tools/flight_sim.py` flies the real tick.
 - 10-29 tested at the agent's own clip settings -> plans use the user's real settings.
@@ -238,7 +240,7 @@ engine repo's `docs/testing.md`.
 - 11-29 `missing_view` rebuilt giant windows at each sample and said how much was missing, not what ->
   `MISSING_WHY`.
 - 11-30 a floor level standing off the surface passed everything -> `tools/probes/slabs.py`.
-- 11-30 the floor's decisions moved to the core with no Python left to compare -> the engine repo's
+- 11-30 the floor's decisions moved to the core with no Python left to compare -> the engine's
   `vectors/engine/settle.json`; realtime flights exercise the core's decisions, frame-stepped ones don't.
 - 11-30 a single run's worst sample says nothing -> fly it several times.
 - 12-01 a new helper took an existing function's name and compiled -> CI's `defined_twice` check.

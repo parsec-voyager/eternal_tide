@@ -156,6 +156,10 @@ The rest: `drone.rs` (the drone's Godot side; the flight functions every map cla
 the Mac), `window.rs` (test windows kept behind), `process.rs` (the process's memory for the flight log),
 `vr.rs` (whether a PC has a headset's program, for the start menu).
 
+## blender (the add-on)
+
+Its own README, AGENTS.md and docs say what's where; each module's opening comment is the authority.
+
 ## crates/python (the Blender add-on's binding)
 
 `eternal_return_core._native`: `lib.rs`, with `py_flight.rs` (physics and rates), `py_features.rs`, `py_drone.rs` (the

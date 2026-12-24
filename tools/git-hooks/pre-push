@@ -1,6 +1,6 @@
 #!/usr/bin/env zsh
 # The push check, for every agent and the user alike (AGENTS.md, "Git" and "The to-do list"). Git runs it before a
-# push of a checkout whose core.hooksPath is this folder: this repo's, and the add-on's, which points here.
+# push of a checkout whose core.hooksPath is this folder: this repo's.
 #
 #   - Private details: no line the pushed commits add (in any of them, not only the end result: history is public; a
 #     merge's own lines too), and none of their messages or a pushed tag's, may hold a cloud folder's full name, a

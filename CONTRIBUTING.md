@@ -50,14 +50,12 @@ For the headset, see [docs/quest.md](docs/quest.md).
 
 ## Make a map and fly it
 
-Maps are made in Blender with the [Eternal Tide add-on](https://github.com/parsec-voyager/eternal_tide_blender). You
+Maps are made in Blender with the [Eternal Tide add-on](blender/). You
 need Blender 5.2, Python 3.11 or later, and zsh (a Mac has it). Install the add-on from its source: the 0.1.0 download
 is older than the button used here. From inside `eternal_tide`:
 
 ```
-cd ..
-git clone https://github.com/parsec-voyager/eternal_tide_blender
-cd eternal_tide_blender
+cd blender
 eternal_return/install.sh
 ```
 
@@ -83,8 +81,8 @@ Export it into the game, then fly it:
 
 ```
 /Applications/Blender.app/Contents/MacOS/Blender -b my_torus.blend --python tools/export_map.py -- \
-  ../eternal_tide/godot/maps/my_torus.json
-cd ../eternal_tide
+  ../godot/maps/my_torus.json
+cd ..
 godot --path godot -- --map=res://maps/my_torus.json
 ```
 
@@ -93,13 +91,13 @@ as you fly. That one `.json` file is the whole map, so you can give it to anyone
 
 From here:
 - Try your own shapes, and the button's other floors and tiles. The
-  [add-on's README](https://github.com/parsec-voyager/eternal_tide_blender#tile-selected-object) says what each option
+  [add-on's README](blender/README.md#tile-selected-object) says what each option
   does.
 - A shape with open edges, like a bowl or a flat sheet, takes a Penrose floor only with Smooth off.
 - To fly an ordinary scene of objects as it is, export it with `tools/export_scene.py` in place of `export_map.py`. Its
   first lines say how.
-- What's in a map file: [spec/maps-and-hosts.md](spec/maps-and-hosts.md). How bigger maps are built: the add-on's
-  [docs/maps.md](https://github.com/parsec-voyager/eternal_tide_blender/blob/main/docs/maps.md).
+- What's in a map file: [spec/maps-and-hosts.md](spec/maps-and-hosts.md). How bigger maps are built:
+  [blender/docs/maps.md](blender/docs/maps.md).
 
 ## Send in a change
 
@@ -125,9 +123,9 @@ most here, so expect it to be flown on the Mac and in the headset before it's me
 rules in [AGENTS.md](AGENTS.md). The parts about the author's own Mac and headset, and about pushing to `main`, aren't
 for you. Whatever wrote the code, you're the one who says it works.
 
-**Licenses:** this repo is [MIT](LICENSE), and the add-on is GPL 3 or later. What you send comes in under the license of
-the repo you send it to.
-- Don't copy the add-on's code into this repo unless you wrote it.
+**Licenses:** the add-on, `blender/`, is [GPL 3 or later](blender/LICENSE), and all the rest is [MIT](LICENSE). What you
+send comes in under the license of the folder it's for.
+- Don't copy code out of `blender/` into the rest unless you wrote it.
 - Don't bring in code from DroneCam, the add-on that Eternal Tide's began as. The flight here was written
   [without it](README.md#how-it-was-written).
 - For a picture, sound, model or map, say where it came from and what its license is.

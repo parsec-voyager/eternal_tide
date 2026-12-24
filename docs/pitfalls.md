@@ -1,7 +1,7 @@
 # Pitfalls
 
-Traps found the hard way: Godot 4.7.2's, Rust's and the Python binding's, CI's, the shell's. For Blender's, see the
-add-on repo's docs.
+Traps found the hard way: Godot 4.7.2's, Rust's and the Python binding's, CI's, the shell's. For Blender's, see
+[blender/docs/testing.md](../blender/docs/testing.md).
 
 For an unexplained long time inside a Godot call, read Godot's own source for the installed version rather than
 guessing: `https://raw.githubusercontent.com/godotengine/godot/4.7.2-stable/<path>` (e.g.
