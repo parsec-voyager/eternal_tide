@@ -19,6 +19,7 @@ One JSON file a map. The host picks its reader by the file name's suffix (`godot
 | `.sphere.json` | sphere map | `ErSphere`, `crates/godot/src/sphere.rs:ErSphere::load` | core `tools/sphere_map.py` (by hand, flight from an exported surface map) |
 | `.fractal.json` | endless fractal | `ErFractal`, `crates/godot/src/fractal.rs:ErFractal::load` | add-on `tools/export_map.py:fractal_of` |
 | `.mandelbrot.json` | Mandelbrot floor | `ErMandelbrot`, `crates/godot/src/mandelbrot.rs:ErMandelbrot::load` | core `tools/mandelbrot_map.py` (by hand) |
+| `.march.json` | solid fractal | `ErMarch`, `crates/godot/src/march.rs:ErMarch::load` | core `tools/march_map.py` (by hand) |
 | `.rooms.json` | endless rooms | `ErRooms`, `crates/godot/src/rooms.rs:ErRooms::load` | core `tools/rooms_map.py` (by hand, flight from an exported surface map) |
 | `.earth.json` | Earth of 3D tiles | `ErEarth`, `crates/godot/src/earth.rs:ErEarth::load` | add-on `tools/export_earth.py` |
 | `.scene.json` | scene of objects | `ErScene`, `crates/godot/src/scene.rs` (`load`) | add-on `tools/export_scene.py` |
@@ -187,6 +188,25 @@ The drone starts at `camera`, sized `DRONE_HEIGHT` (10) of its meters under its 
 
 The drone starts sized by its height (`camera[2] / DRONE_HEIGHT`), not by `rig.drone_scale`. The floor's own settings
 join the flight's as a settings group `mandelbrot` (the panel edits them alike).
+
+### Solid fractal (`<name>.march.json`)
+
+`march.rs:ErMarch::load`; written by `tools/march_map.py`. A map point p is at `center` + `unit` p in the fractal, so a
+map can start any number of digits down.
+
+| Field | Type | Meaning | Required (default) |
+|---|---|---|---|
+| `fractal` | text | `menger` (the Menger sponge, its cube from -1 to 1) or `mandelbulb` (power 8, within 1.25 of 0) | yes |
+| `center` | [text, text, text] | where the map's origin is in the fractal, decimal strings exact to their last digit | yes |
+| `unit` | number > 0 | how much of the fractal a map unit is | yes |
+| `camera` | [x, y, z] | the start in map units, outside the fractal | yes |
+| `resolution` | number | the share of the view's pixels the fractal is drawn in, across and down; on a headset, of the pixels its system has the view drawn in at the time (a run's `--resolution=<share>` over it) | no (1) |
+| `palette` | 4 of [r, g, b] | the walls' colors, sRGB 0 to 1: the sponge's by the level that cut them, the bulb's by its orbit | no (the node's own) |
+| `name`, `sky`, flight block | | | no |
+| `kind`, `format` | | | |
+
+The drone starts sized by how far the surface is, not by `rig.drone_scale`. A fractal draws no depth yet: it's behind
+everything else drawn.
 
 ### Endless rooms (`<name>.rooms.json`)
 

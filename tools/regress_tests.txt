@@ -28,6 +28,7 @@ frames_glide          | mac   | 200 | --map=res://maps/darb_torus_smooth_frames.
 grown_view            | mac   | 180 | --map=res://maps/torus_strapwork.json
 nearest_part          | mac   | 300 | --map=res://maps/monkey_triangles_smooth.json --thrusts=100
 piece_size_live       | mac   | 180 | @res=1280x720 --window --map=res://maps/darb_torus_smooth_frames.json
+still_view            | mac   | 180 | --map=res://maps/monkey_triangles_smooth.json --look=20
 sub_floor_flight      | mac   | 300 | --map=res://maps/darb_torus_frames.json
 reload_map            | mac   | 180 | @res=1280x720 --window --map=res://maps/torus_strapwork.json --autopilot=200 --dive=1
 surface_under_design  | mac   | 420 | @res=1280x720 --window --map=res://maps/knot_smooth.json --levels=12 --shots=@out
@@ -72,6 +73,9 @@ ui_number_pad         | mac   | 90  | @res=1280x720 --window --map=res://maps/to
 ui_sliders            | mac   | 90  | --map=res://maps/knot_smooth.json
 xr_hud_stub           | mac   | 120 | --map=res://maps/torus_strapwork.json
 pointed_throttle      | mac   | 120 | --map=res://maps/torus_strapwork.json
+easy_controls         | mac   | 120 | --map=res://maps/torus_strapwork.json
+menu_check            | mac   | 120 | --map=res://maps/torus_strapwork.json --menu
+lesson_check          | mac   | 200 | --map=res://maps/darb_torus_smooth_frames.json
 
 # The headset's (the overnight suite)
 xr_air                | quest | 120 | --map=res://maps/google_earth.earth.json --tiles=synthetic

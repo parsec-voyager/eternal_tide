@@ -357,21 +357,21 @@ fn times(a: Vec3, s: f64) -> Vec3 {
     [a[0] * s, a[1] * s, a[2] * s]
 }
 
-fn dot(a: Vec3, b: Vec3) -> f64 {
+pub fn dot(a: Vec3, b: Vec3) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
-fn cross(a: Vec3, b: Vec3) -> Vec3 {
+pub fn cross(a: Vec3, b: Vec3) -> Vec3 {
     [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
 }
 
-fn length(a: Vec3) -> f64 {
+pub fn length(a: Vec3) -> f64 {
     dot(a, a).sqrt()
 }
 
 /// q at unit length: the features compose turns every step, and a turn's rounding, fed through the frame and the
 /// camera into the next turn, grew without bound (an orbit's quaternions overflowed in under half a second)
-fn unit(q: Quat) -> Quat {
+pub fn unit(q: Quat) -> Quat {
     let n = (q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]).sqrt();
     [q[0] / n, q[1] / n, q[2] / n, q[3] / n]
 }
@@ -381,13 +381,13 @@ fn conj(q: Quat) -> Quat {
 }
 
 /// v turned by q
-fn rotate(q: Quat, v: Vec3) -> Vec3 {
+pub fn rotate(q: Quat, v: Vec3) -> Vec3 {
     let m = rotation_matrix(q);
     [dot(m[0], v), dot(m[1], v), dot(m[2], v)]
 }
 
 /// The turn by angle about a unit axis
-fn turn_by(axis: Vec3, angle: f64) -> Quat {
+pub fn turn_by(axis: Vec3, angle: f64) -> Quat {
     let (s, c) = (0.5 * angle).sin_cos();
     [c, axis[0] * s, axis[1] * s, axis[2] * s]
 }
@@ -509,6 +509,20 @@ impl Features {
         self.relabel -= s.log2();
     }
 
+    /// The flight these take over from others (the host's map loaded again, a drone put in the other's place), in units
+    /// s times bigger: what the other's kept of the whole flight goes on, as it does through the host's rescales.
+    /// Max Distance, From the Start (without it the drone could never grow past its size here again) or of the
+    /// selection; what the scale's limits still owe; and the readouts' meters. What auto scale measures from is taken
+    /// anew at the next step, from the pose given here (the other's shown, not its last step's).
+    pub fn resume(&mut self, from: &Features, s: f64) {
+        (self.selection, self.measured_by) = (from.selection, from.measured_by);
+        (self.start, self.carry) = (from.start.map(|d| d * s), from.carry * s);
+        self.remainder = from.remainder;
+        self.relabel = from.relabel - s.log2();
+        // (0: auto_scale() takes the next distance for it, and nothing else starts over)
+        self.reference = from.reference.map(|_| 0.0);
+    }
+
     /// The drone moved with what it rides on (a Blender drone parented to another object, that object moved): every
     /// point p fixed to that is now offset + s * p turned by turn. The pose and the pose a step ago (nothing shows
     /// between), the velocity's way and the clip planes go with it. What the features measured in the world stays where
@@ -526,6 +540,14 @@ impl Features {
         self.velocity_before = rotate(turn, self.velocity_before);
         self.clip_start *= s;
         self.clip_end *= s;
+    }
+
+    /// The drone turned about its camera by the host itself (a mouse's look), at once: the pose a step ago with it, so
+    /// all of the turn is shown now; its velocity and its frame stay as they are
+    pub fn look(&mut self, pose: &mut Pose, turn: Quat) {
+        for p in std::iter::once(pose).chain(self.before.as_mut()) {
+            p.orientation = unit(quat_multiply(turn, p.orientation));
+        }
     }
 
     /// Where stop at surface checks the next step's flight from (where the last step ended; None while there's nothing to

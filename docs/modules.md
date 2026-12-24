@@ -68,6 +68,9 @@ Sphere maps:
   shader's plan, its frames and giant frames. `sphere_ico.rs`, `sphere_ico_pieces.rs`, `sphere_ico_giants.rs`: the
   icosahedron's. `sphere_sierpinski.rs`: the Sierpinski motifs. `planet.rs`: a planet's image under the motif.
 
+Solid fractals: `march.rs` (where the map is in one, exactly, and what a view and a ray ask of it), `march/folds.rs`
+(the Menger sponge by folding), `march/bulb.rs` (the Mandelbulb).
+
 Others: `rooms.rs` (endless rooms, flat or in curved space: which room the drone is in and where in it, the rooms
 round it, the nearest beam; `rooms/beams.rs`: the beams' surface, measured and as triangles; `rooms/sight.rs`: the
 rooms in view from a place), `fractal.rs` (endless digit fractals), `mandelbrot.rs` (the Mandelbrot floor's exact
@@ -97,12 +100,13 @@ Surface maps (`ErSurfaceMap`):
 - `mesh_data.rs`: meshes as Godot's renderer keeps them, made off the main thread and uploaded in chunks.
   `meshes.rs`: meshes made once and kept by key. `warmer.rs`: a smooth chart asked ahead of the drone.
 - `pace.rs`: a dive's pace held to what the frames can take (Ease Fast Dives).
-- `low_pass.rs`: a floor drawn through a lower-resolution pass (auto resolution).
+- `low_pass.rs`: a floor drawn through a lower-resolution pass (auto resolution). `march_low.rs`: the solid fractals'
+  own, both of a headset's eyes in one picture. `xr_region.rs`: the part of its pixels a headset draws the view in.
 
 Other map kinds: `sphere.rs` (`ErSphere`; `sphere/globe.rs`, `sphere/passes.rs`), `planet.rs` (a sphere map's planet
-tiles), `fractal.rs` (`ErFractal`), `mandelbrot.rs` (`ErMandelbrot`), `rooms.rs` (`ErRooms`: endless rooms;
-`rooms/look.rs`, its drawing, to move onto the tree engine's), `earth.rs` (`ErEarth`), `scene.rs` (`ErScene`:
-a Blender scene of objects).
+tiles), `fractal.rs` (`ErFractal`), `mandelbrot.rs` (`ErMandelbrot`), `march.rs` (`ErMarch`, the solid
+fractals), `rooms.rs` (`ErRooms`: endless rooms; `rooms/look.rs`, its drawing, to move onto the tree engine's),
+`earth.rs` (`ErEarth`), `scene.rs` (`ErScene`: a Blender scene of objects).
 
 The rest: `drone.rs` (the drone's Godot side; the flight functions every map class has), `syphon.rs` (Syphon out on
 the Mac), `window.rs` (test windows kept behind), `process.rs` (the process's memory for the flight log).
@@ -121,10 +125,16 @@ of its own, `py_shapes.rs`, `py_convert.rs`.
 - `fly.gd`: the camera's flight (the camera stays at the origin and the map is drawn about it), autopilot, replay.
 - `xr.gd`: the headset (OpenXR): the rig, the controllers, the layered HUD and panel, performance levels.
 - `ui.gd`: the settings panel, from `ui_layout.json`; profiles. `hud.gd`: the screen's HUD.
-- `gamepad.gd`, `bindings.gd`, `pads.gd`: controllers and their bindings.
+- `gamepad.gd`, `bindings.gd`, `pads.gd`: controllers and their bindings. `easy.gd`: the Easy controls, one hand
+  pushing and the other looking, on every device (the engine's side: `look.rs` in crates/flight).
+- `menu.gd`: the start menu and the pause menu, over a live world; `worlds.json` and `worlds/` name and picture the
+  worlds it lists. `lesson.gd`: the first lesson, through three of the smooth Darb torus's arches
+  (`ErSurfaceMap.arches()`, `frames/arches.rs`).
 - `reload.gd`: the open map's file watched, and the map loaded again in place when it changes.
 - `link.gd`, `spectator.gd`: a pilot's flight sent to those watching (the spectator view).
 - `args.gd`: the run's arguments (on the Quest also `user://launch_args`).
 - Shaders: `fog.gdshaderinc` (the fog, the same formula in every material), `look.gdshaderinc` (the unlit look),
-  `air.gdshaderinc` and `earth_sky.gdshader` (the Earth), `sky.gdshader`, `sphere*.gdshader*` (sphere maps).
+  `air.gdshaderinc` and `earth_sky.gdshader` (the Earth), `sky.gdshader`, `sphere*.gdshader*` (sphere maps),
+  `march_*.gdshader*` (the solid fractals: a ray a pixel).
+- `lines.gd`: Blender's outlines and cavity on the screen's picture, a compute shader on the camera's compositor.
 - `tests/`: about 190 test scripts; [testing.md](testing.md) says which to run when.

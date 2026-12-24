@@ -17,6 +17,9 @@ mod frames;
 mod low_pass;
 mod mandelbrot;
 mod map;
+mod march;
+mod march_low;
+mod marks;
 mod mesh_data;
 mod meshes;
 mod pace;
@@ -38,6 +41,7 @@ mod util;
 mod warmer;
 mod window;
 mod workers;
+mod xr_region;
 use built_levels::*;
 
 use crate::drone::GodotDrone;
@@ -237,6 +241,8 @@ pub struct ErSurfaceMap {
     levels: i64,
     loops: i64,
     recenters: i64,
+    /// Places the host marks, with a radius each (map units; mark_places()): carried from world to world as the drone is
+    marks: Vec<marks::Mark>,
     /// The floor: a cells map's is the CellFloor inside (floor.floor), ticked as a cells floor; a substitution map's
     /// is ticked whole, with the map's kept levels (shared with the workers' builds)
     floor: SubFloor,
@@ -350,6 +356,7 @@ impl INode3D for ErSurfaceMap {
             levels: 0,
             loops: 0,
             recenters: 0,
+            marks: Vec::new(),
             floor: SubFloor::default(),
             kept: Arc::new(Levels::default()),
             motion: Motion::default(),
@@ -536,6 +543,16 @@ impl ErSurfaceMap {
     fn caught_up(&self) -> bool {
         self.first_surface_in()
             && self.ready.is_empty()
+            && self.uploads.is_empty()
+            && self.workers.as_ref().is_none_or(|w| w.load() == (0, 0))
+            && self.frames.as_ref().is_none_or(|f| f.unbuilt == 0 && f.behind == 0)
+    }
+
+    /// Whether what stands round the drone where it is now is built, as of the last tick: the map's own surface, the
+    /// floor's levels and the frames' (after a jump the place before's are drawn till then: lesson.gd)
+    #[func]
+    fn surroundings_built(&self) -> bool {
+        self.plain.up_to_date()
             && self.uploads.is_empty()
             && self.workers.as_ref().is_none_or(|w| w.load() == (0, 0))
             && self.frames.as_ref().is_none_or(|f| f.unbuilt == 0 && f.behind == 0)
@@ -1891,6 +1908,9 @@ impl ErSurfaceMap {
                     shown.base = [0, 1, 2].map(|a| offset[a] + scale * shown.base[a]);
                     shown.scale *= scale;
                 }
+                for mark in &mut self.marks {
+                    mark.rescale(offset, scale);
+                }
                 for kept in [&mut self.plain.whole.shown, &mut self.plain.near.shown] {
                     if let Some(shown) = kept.as_mut() {
                         shown.base = [0, 1, 2].map(|a| offset[a] + scale * shown.base[a]);
@@ -1906,6 +1926,7 @@ impl ErSurfaceMap {
             _ => {
                 (self.plain.whole.shown, self.plain.near.shown, self.plain.rays) = (None, None, None);
                 (self.view_last, self.view_before) = (None, None);
+                self.marks.clear();
             }
         }
         if levels == self.levels {

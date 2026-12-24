@@ -27,6 +27,26 @@ Leads for designs: substitution tilings with loop factors that aren't whole numb
 self-similar subdivided girih at the Darb-i Imam shrine. VJ references: Johnathan Singer (Tipper's VJ), Datagrama,
 Panoramical, Minter's VLM, Electric Sheep, Synesthesia, FragTool (TouchDesigner).
 
+## Solid fractals by marching rays (22 December 2026)
+
+What `march.rs` was written from: published math only. Mandelbulber's source, like most viewers', is under the GPL,
+which this project's MIT license can't take in, so none was read.
+
+- J. C. Hart, D. J. Sandin, L. H. Kauffman, "Ray tracing deterministic 3-D fractals" (SIGGRAPH 1989): a ray stepped by a
+  bound on the distance to the fractal.
+- The Mandelbulb: D. White and P. Nylander, 2009 (Wikipedia, "Mandelbulb"). Its distance estimate: V. da Silva and
+  others, "Real-time rendering of complex fractals" (arXiv 2102.01747).
+- Folding: M. H. Christensen, "Distance Estimated 3D Fractals III: Folding Space" (2011), after Knighty's kaleidoscopic
+  iterated function systems (2010).
+- Depth: K. I. Martin's perturbation of the Mandelbrot set (2013), one exact orbit and its neighbors' offsets from it.
+- Longer steps: B. Keinert and others, "Enhanced Sphere Tracing" (2014).
+
+What was found: the sponge is as sharp and as fast at any depth, each cube of it the whole again (a turn and a scaling,
+nothing bent). The Mandelbulb is rich to some 6 to 12 decades down, then drawn out into smooth sheets: z^8 + c in three
+dimensions stretches one way more than another at every step, so the deeper, the longer and thinner its forms. That's
+the shape itself, not lost digits (whole numbers have the same). A fractal made only of folds, turns and scalings (the
+Mandelbox, the other kaleidoscopic ones) keeps its forms at any depth, as the sponge does.
+
 ## Penrose on a torus (November 2026, research only)
 
 A seamless Penrose torus: take the level-0 Robinson wheel (a decagon), remove the central regular decagon of radius
