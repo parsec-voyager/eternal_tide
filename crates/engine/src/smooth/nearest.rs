@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::chart::cross;
+use std::collections::VecDeque;
 
 /// A face's sides in level-N steps from its point (I, J): each as (a point on it, its direction, the range of the
 /// parameter along it), in the order walks number them (a quad's v = 0, u = 1, v = 1, u = 0; a triangle's v = 0,
@@ -178,6 +179,9 @@ const MOST_HALVINGS: usize = 960;
 const PATCH_OFF: f64 = 8.0;
 /// By a corner, a deep search's step cut under this share of itself is a poor one (Smooth::nearest())
 const SMALL_SHARE: f64 = 1.0 / 16.0;
+/// A point of the surface has the target straight over it, for a search by a face's corner to end there, if the way to
+/// the target goes along the surface by less than this share of itself (its height then right to one part in 2 million)
+const STRAIGHT_OVER: f64 = 1e-3;
 /// A target no further to the side of a point's normal than this share of its distance is straight over it (its
 /// distance is then the surface's to 5e-5 of itself)
 const STRAIGHT: f64 = 1e-2;
@@ -456,25 +460,24 @@ impl Smooth {
             let target = [base[0] + r[0] / count, base[1] + r[1] / count, base[2] + r[2] / count];
             let mut best: Option<(f64, [f64; 2])> = None;
             // Where the face's point is by one of its corners (an extraordinary vertex of the chart is at one: the surface
-            // there goes as a power of the distance from it, its derivatives at the corner itself a stand-in), a start more:
-            // of points a level's cell off it, then three, nine, ... cells, into the face, the one nearest the target.
-            // From the corner itself or from the face's middle, Newton's 24 steps didn't reach a target a few cells off it
-            // (the smooth Darb torus over a vertex, depth 15 and down: the point below was the vertex, 7 units off, with the
-            // drone on the surface a few cells from it: held still above a floor it was in)
+            // there goes as a power of the distance from it, its derivatives at the corner itself a stand-in), or where
+            // the search from it ends by one, a start more: of points a level's cell off the corner, then three, nine,
+            // ... cells, into the face, the one nearest the target. From the corner itself or from the face's middle,
+            // Newton's 24 steps didn't reach a target a few cells off it (the smooth Darb torus over a vertex, depth 15
+            // and down: the point below was the vertex, 7 units off, with the drone on the surface a few cells from it:
+            // held still above a floor it was in)
             let corners: &[(f64, f64)] = match kind {
                 Kind::Quad => &[(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)],
                 Kind::Triangle => &[(0.0, 0.0), (1.0, 0.0), (0.0, 1.0)],
             };
-            let corner = corners
-                .iter()
-                .copied()
-                .min_by(|a, b| ((uf - a.0).abs() + (vf - a.1).abs()).total_cmp(&((uf - b.0).abs() + (vf - b.1).abs())))
-                .unwrap();
-            let mut starts: Vec<(bool, (f64, f64))> = vec![(true, (uf, vf))];
-            if self.vertex_fix && (uf - corner.0).abs() + (vf - corner.1).abs() < 1e-2 {
+            // (within a hundredth of the face: the window this start is tried in, and its points go out to)
+            let corner_by = |s: f64, t: f64| {
+                let off = |c: &(f64, f64)| (s - c.0).abs() + (t - c.1).abs();
+                corners.iter().copied().min_by(|a, b| off(a).total_cmp(&off(b))).filter(|c| off(c) < 1e-2)
+            };
+            let by_corner = |corner: (f64, f64)| -> Result<Option<(f64, f64)>, Stop> {
                 let (du, dv) = (if corner.0 < 0.5 { 1.0 } else { -1.0 }, if corner.1 < 0.5 { 1.0 } else { -1.0 });
                 let mut nearest_start: Option<(f64, (f64, f64))> = None;
-                // (out to a hundredth of the face: the window this start is tried in)
                 let mut cells = 1.0;
                 while cells <= 1e-2 * count {
                     for (a, b) in [(1.0, 1.0), (1.0, 0.0), (0.0, 1.0)] {
@@ -488,12 +491,10 @@ impl Smooth {
                     }
                     cells *= 3.0;
                 }
-                if let Some((_, start)) = nearest_start {
-                    starts.push((false, start));
-                }
-            }
-            starts.push((false, kind.middle()));
-            for (first, start) in starts {
+                Ok(nearest_start.map(|(_, start)| start))
+            };
+            let mut starts = VecDeque::from([(true, (uf, vf)), (false, kind.middle())]);
+            while let Some((first, start)) = starts.pop_front() {
                 let (mut s, mut t) = kind.clamp(start.0, start.1);
                 for _ in 0..24 {
                     let (x, ju, jv) = self.point_frame(face, s, t, depth)?;
@@ -535,8 +536,9 @@ impl Smooth {
                         break;
                     }
                 }
-                let x = self.point_frame(face, s, t, depth)?.0;
-                let square = (x[0] - target[0]).powi(2) + (x[1] - target[1]).powi(2) + (x[2] - target[2]).powi(2);
+                let (x, ju, jv) = self.point_frame(face, s, t, depth)?;
+                let e = [x[0] - target[0], x[1] - target[1], x[2] - target[2]];
+                let square = dot3(e, e);
                 if best.is_none_or(|(least, _)| square < least) {
                     best = Some((square, [s, t]));
                 }
@@ -545,8 +547,23 @@ impl Smooth {
                     Kind::Quad => 0.0 < s && s < 1.0 && 0.0 < t && t < 1.0,
                     Kind::Triangle => s > 0.0 && t > 0.0 && s + t < 1.0,
                 };
-                if square <= 1e-24 * (1.0 + dot3(target, target)) || (inside && first) {
+                // (by a corner, straight over it: steps shrink toward a vertex of three faces as the way to it does,
+                // and a search from the far side of the face, or from a hair off the vertex, stopped there for want of
+                // steps; the smooth Darb torus from 10 halvings to 32, the height 1,190 for 5.6)
+                let vertex = if self.vertex_fix { corner_by(uf, vf).or_else(|| corner_by(s, t)) } else { None };
+                let straight = vertex.is_none() || {
+                    let rounding = 64.0 * f64::EPSILON * dot3(target, target).sqrt();
+                    [ju, jv]
+                        .iter()
+                        .all(|j| dot3(*j, e).abs() <= dot3(*j, *j).sqrt() * (STRAIGHT_OVER * square.sqrt() + rounding))
+                };
+                if square <= 1e-24 * (1.0 + dot3(target, target)) || (inside && first && straight) {
                     break;
+                }
+                if let Some(corner) = vertex.filter(|_| first)
+                    && let Some(start) = by_corner(corner)?
+                {
+                    starts.push_front((false, start));
                 }
             }
             uv = best.map(|(_, at)| at).unwrap_or(uv);

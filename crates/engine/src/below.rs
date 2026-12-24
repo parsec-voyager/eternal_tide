@@ -48,6 +48,9 @@ const REBASE_UNITS: f64 = 1_048_576.0;
 /// ... and never from one within so many units of it
 const REBASE_NEAR: f64 = 1e-3;
 const REBASE_PASSES: usize = 3;
+/// On a level the floats' search goes on, a nearest point this near a face's corner (its parameters) is taken for the
+/// corner's own: the other faces round it are looked at too
+const BY_VERTEX: f64 = 1e-6;
 /// How many bases' offsets a world keeps before it lets them all go
 const OFFSETS_KEPT: usize = 4096;
 
@@ -792,7 +795,10 @@ pub fn below(
             let carried = from_foot
                 && (at.face, &at.base.0, &at.base.1) == (first.0, &first.1, &first.2)
                 && !(n_or_zero(&first.1) && n_or_zero(&first.2));
-            let near_corner = corner && deep && !carried && (fu - ru).abs() + (fv - rv).abs() < 1e-2;
+            let off = (fu - ru).abs() + (fv - rv).abs();
+            // (shallow, the floats' search stops a hair off a vertex, not on it: by one of three faces, where steps
+            // shrink as the way to it does, up to some 1e-7 of the face off)
+            let near_corner = corner && if deep { !carried && off < 1e-2 } else { off < BY_VERTEX };
             // (nor where the camera is straight over the point: that is its foot, whichever face it's on. Deep down the
             // surface about it is as good as flat, and a flight by a vertex searched every face round it each tick)
             if (on_corner || near_corner) && !(deep && at.straight) {
