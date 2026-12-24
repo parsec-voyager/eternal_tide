@@ -28,7 +28,10 @@ pub(crate) fn read_ahead(path: &str) {
         let reading = std::thread::Builder::new().name("er map".into()).spawn(move || Map::read(&name, bytes?));
         (path.to_string(), reading.expect("a thread to read a map"))
     });
-    *AHEAD.lock().unwrap_or_else(|e| e.into_inner()) = ahead;
+    let before = std::mem::replace(&mut *AHEAD.lock().unwrap_or_else(|e| e.into_inner()), ahead);
+    if let Some((_, reading)) = before {
+        crate::threads::let_go(reading);
+    }
 }
 
 /// Whether the map read ahead is still being read

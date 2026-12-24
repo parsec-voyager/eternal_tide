@@ -13,6 +13,7 @@
 //! - flight: the ground's height, the valley level auto scale measures over, the floor that holds the drone off.
 //! - synthetic: a small tileset written to a folder, for tests.
 //! - made_up: a whole made-up planet, its tiles worked out as they're asked for.
+//! - threads: the ones nobody here waits for, for a host to see them end.
 
 pub mod content;
 pub mod flight;
@@ -23,4 +24,5 @@ pub mod made_up;
 pub mod records;
 pub mod shape;
 pub mod synthetic;
+pub mod threads;
 pub mod tileset;
