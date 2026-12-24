@@ -32,6 +32,10 @@ pub const MOST_APPROACH: f64 = 0.5;
 /// The least share of the drone's lengths from a surface a zoom held toward it leaves auto scale to keep, unless the
 /// drone is nearer than that itself
 const LEAST_ZOOMED: f64 = 0.25;
+/// How far off (units, a drone's scale about 1) a map's center may be for zoom and orbit to go about it (Target::pivot()):
+/// turned about a point this far, float64 still holds the drone's height to a ten-thousandth of a unit. Past it (a map
+/// over 2^40 units deep) more and more of the height goes in the rounding, all of it some 14 levels on.
+const PIVOT_REACH: f64 = 1e12;
 /// The brake thickens the air up to this density (kg/m^3)
 pub const MAX_DRAG: f64 = 33_000_000.0;
 /// Tidal lock turns the drone by at most this much a step (rad): a bigger change of direction is a jump (the drone
@@ -165,8 +169,8 @@ pub struct Settings {
     pub gravity: f64,
 }
 
-/// The selected object to the drone, as the host measures it: its origin (the pivot zoom and orbit scale and turn
-/// about, and what auto scale, tidal lock and gravity measure to without their Mesh settings), the nearest point of its
+/// The selected object to the drone, as the host measures it: its origin (what zoom and orbit scale and turn the drone
+/// about, pivot(), and what auto scale, tidal lock and gravity measure to without their Mesh settings), the nearest point of its
 /// surface (with their Mesh settings) if the host has one, whether it's always measured to its surface (a surface map:
 /// its origin is its center), its rotation (orbit about its axes) and which selection it is (another starts auto
 /// scale over)
@@ -339,6 +343,8 @@ pub struct Features {
     odometer: Odometer,
     left: f64,
     before: Option<Pose>,
+    /// The last step's orbit, the turn and the point it turned the drone about, for the pose shown in it (shown())
+    arc: Option<(Quat, Vec3)>,
     /// The velocity the last step started from (shown_velocity())
     velocity_before: Vec3,
     /// The host moved the drone itself since the last step (hold())
@@ -384,6 +390,20 @@ fn conj(q: Quat) -> Quat {
 pub fn rotate(q: Quat, v: Vec3) -> Vec3 {
     let m = rotation_matrix(q);
     [dot(m[0], v), dot(m[1], v), dot(m[2], v)]
+}
+
+/// What a share t of the turn q (a unit quaternion) adds to v: t of the way round, less v itself, exact to float64's
+/// rounding of the way it moves, not of v
+fn turned_by(q: Quat, t: f64, v: Vec3) -> Vec3 {
+    let axis = [q[1], q[2], q[3]];
+    let sin = length(axis);
+    if sin == 0.0 {
+        return [0.0; 3];
+    }
+    let axis = times(axis, 1.0 / sin);
+    let half = t * sin.atan2(q[0]);
+    let across = cross(axis, v);
+    add(times(across, (2.0 * half).sin()), times(cross(axis, across), 2.0 * half.sin().powi(2)))
 }
 
 /// The turn by angle about a unit axis
@@ -456,6 +476,15 @@ impl Target {
         }
     }
 
+    /// What zoom and orbit go about, seen from p: the origin, or on a map so deep that its center is past PIVOT_REACH,
+    /// the nearest point of its surface. (Tidal lock and gravity keep the way to the center: only its direction counts.)
+    pub fn pivot(&self, p: Vec3) -> Vec3 {
+        match self.nearest {
+            Some(nearest) if self.surface_only && length(sub(self.origin, p)) > PIVOT_REACH => nearest,
+            _ => self.origin,
+        }
+    }
+
     /// Whether that point stays put as the drone moves (an origin does)
     pub fn fixed(&self, mesh: bool) -> bool {
         self.nearest.is_none() || !(mesh || self.surface_only)
@@ -491,6 +520,7 @@ impl Features {
             odometer: Odometer::default(),
             left: 0.0,
             before: None,
+            arc: None,
             velocity_before: [0.0; 3],
             held: false,
         }
@@ -514,6 +544,7 @@ impl Features {
             before.position = moved(before.position);
             before.scale *= s;
         }
+        self.arc = self.arc.map(|(turn, pivot)| (turn, moved(pivot)));
         self.odometer.last = self.odometer.last.map(moved);
         // (its unit with it: left at the old one, the first stretch after a host's loop counted s times over, the
         // Speed readout a hundred times the drone's for a tenth of a second past a Mandelbrot floor's loop)
@@ -548,6 +579,8 @@ impl Features {
             p.frame = unit(quat_multiply(turn, p.frame));
             p.scale *= s;
         }
+        let moved = |p: Vec3| add(offset, times(rotate(turn, p), s));
+        self.arc = self.arc.map(|(t, pivot)| (unit(quat_multiply(quat_multiply(turn, t), conj(turn))), moved(pivot)));
         drone.velocity = rotate(turn, drone.velocity);
         self.velocity_before = rotate(turn, self.velocity_before);
         self.clip_start *= s;
@@ -590,10 +623,23 @@ impl Features {
     }
 
     /// The pose to show now: between the last two steps, by how far the frame got toward the next (positions in a
-    /// straight line, the scale by the same share of its ratio, the turn the shorter way round)
+    /// straight line, the scale by the same share of its ratio, the turn the shorter way round). An orbit's step is an
+    /// arc about its pivot, and its straight line passes under it by an eighth of the radius times the angle squared:
+    /// nothing round an object near by, but round a globe a million drone sizes in radius some of the drone's own
+    /// sizes, and deep in a map thousands of times its height, another on every frame. So the drone is shown on the
+    /// way it flew, turned by the same share of the orbit about the same point.
     pub fn shown(&self, pose: &Pose) -> Pose {
         let Some(before) = self.before else { return *pose };
-        before.between(pose, (self.left / STEP).clamp(0.0, 1.0))
+        let t = (self.left / STEP).clamp(0.0, 1.0);
+        let mut shown = before.between(pose, t);
+        if let Some((turn, pivot)) = self.arc {
+            // Where the step's flight had it before the orbit, that share of the way there, and the orbit's on top; each
+            // turn as what it adds, so as not to lose the drone's height to the radius's rounding
+            let flown = add(pose.position, turned_by(conj(turn), 1.0, sub(pose.position, pivot)));
+            let along = add(before.position, times(sub(flown, before.position), t));
+            shown.position = add(along, turned_by(turn, t, sub(along, pivot)));
+        }
+        shown
     }
 
     /// The velocity at the time of the pose shown now (between the last two steps' too), for a host that records the
@@ -634,7 +680,7 @@ impl Features {
         while self.left >= STEP {
             self.left -= STEP;
             let start = *pose;
-            self.before = Some(start);
+            (self.before, self.arc) = (Some(start), None);
             self.velocity_before = drone.velocity;
             let (clip, odometer, camera) = ((self.clip_start, self.clip_end), self.odometer.clone(), self.camera);
             frame.distance = self.step(pose, drone, controls, settings, world);
@@ -645,7 +691,7 @@ impl Features {
             // down was drawn 90 m under the ground for a frame, whenever the move's own frame had been too short for a
             // step: deselect_through.gd's one failure in 32, 19 December 2026)
             if std::mem::take(&mut self.held) {
-                (self.before, self.camera_step) = (Some(*pose), 1.0);
+                (self.before, self.arc, self.camera_step) = (Some(*pose), None, 1.0);
             }
             frame.steps += 1;
             let finite = |x: f64| x.is_finite() && x > 0.0;
@@ -655,7 +701,8 @@ impl Features {
                 // (the pose the step started from, not the one shown from, which a wrap or a loop in the step has
                 // moved with its jump: back to that with the clip planes of before it, the drone was a loop's factor
                 // off its clip planes from then on. The readouts' path as it was too, the jump out of it.)
-                (*pose, self.before, (self.clip_start, self.clip_end)) = (start, Some(start), clip);
+                (*pose, self.before, self.arc) = (start, Some(start), None);
+                (self.clip_start, self.clip_end) = clip;
                 (self.odometer, self.camera, self.camera_step) = (odometer, camera, 1.0);
                 (drone.velocity, self.velocity_before) = ([0.0; 3], [0.0; 3]);
                 (self.reference, self.remainder, self.carry, self.surface_start, self.aim) =
@@ -796,15 +843,9 @@ impl Features {
             self.zoomed_apart = 1.0;
         } else {
             let factor = controls.zoom.powf(STEP);
-            let held = self.scale_about(
-                pose,
-                factor,
-                Some(target.origin),
-                settings.scale_lens_clip_zoom,
-                false,
-                looping,
-                settings,
-            );
+            let pivot = target.pivot(pose.position);
+            let held =
+                self.scale_about(pose, factor, Some(pivot), settings.scale_lens_clip_zoom, false, looping, settings);
             let applied = factor / held;
             self.keep_camera(applied, settings.scale_camera_zoom);
             if target.fixed(settings.auto_scale_mesh) {
@@ -1025,7 +1066,7 @@ impl Features {
         Self::turn_about(pose, drone, turn_by(times(axis, 1.0 / sin), angle), camera);
     }
 
-    /// Orbit (its switch past 0): the sticks' turns this step turn the drone about the selected object's origin too, in
+    /// Orbit (its switch past 0): the sticks' turns this step turn the drone about the selected object's pivot too, in
     /// the camera's, the object's or the world's axes; with the camera tilted past 45 degrees (looking ahead, not down),
     /// yaw turns about the view and roll about the camera's up. The nearest surface point turns with the drone.
     fn orbit(
@@ -1052,9 +1093,11 @@ impl Features {
         if let Some(l) = axes.map(unit) {
             turn = quat_multiply(quat_multiply(l, turn), conj(l));
         }
-        Self::turn_about(pose, drone, turn, target.origin);
+        let pivot = target.pivot(pose.position);
+        Self::turn_about(pose, drone, turn, pivot);
+        self.arc = Some((turn, pivot));
         if let Some(n) = target.nearest.as_mut() {
-            *n = add(target.origin, rotate(turn, sub(*n, target.origin)));
+            *n = add(pivot, rotate(turn, sub(*n, pivot)));
         }
     }
 
@@ -1082,6 +1125,7 @@ impl Features {
         if let Some(b) = self.before.as_mut() {
             b.position = add(b.position, jump);
         }
+        self.arc = self.arc.map(|(turn, pivot)| (turn, add(pivot, jump)));
         let unit = settings.unit_log2 + self.relabel;
         self.jumps += 1;
         self.odometer.jump(before, pose.position, unit, 0.0);
@@ -1224,6 +1268,7 @@ impl Features {
             b.position = moved(b.position);
             b.scale *= factor;
         }
+        self.arc = self.arc.map(|(turn, pivot)| (turn, moved(pivot)));
         let scale_change = if settings.loops_go_deeper {
             self.relabel -= factor.log2();
             0.0

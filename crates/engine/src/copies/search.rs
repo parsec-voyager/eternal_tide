@@ -159,7 +159,13 @@ impl Near {
             }
             // How far it's open. What's in it is held back by the rest of its ball's width, so that by the time it's
             // shut its copies are all behind its own solids
-            let open = if eased && !kind.solids.is_empty() { (radius / (SMALL * away) - 1.0).min(1.0) } else { 1.0 };
+            let eased = eased && (!kind.solids.is_empty() || kind.whole.is_some());
+            let open = if eased { (radius / (SMALL * away) - 1.0).min(1.0) } else { 1.0 };
+            if kind.whole.is_some() && open < 1.0 {
+                // (its ball stands for one that has no solids, and is held back in turn, as its copies come in)
+                let away = least + open.max(0.0) * 2.0 * radius;
+                best.take(away.max(0.0), radius, || turned(turn, times(to, 1.0 / length(to))));
+            }
             if open <= 0.0 {
                 continue;
             }
@@ -242,6 +248,14 @@ impl Near {
             if limited || kind.radius * size <= line.finest {
                 return (Some(t), limited);
             }
+            if let Some(whole) = &kind.whole
+                && line.thin > 0.0
+                && whole.is_whole(size, length(x) * size, line.thin)
+            {
+                let met = whole.enters(x, way).map(|t| t * size).filter(|&t| t >= line.from && t <= line.to);
+                first = first.min(met.unwrap_or(f64::INFINITY));
+                continue;
+            }
             for solid in &kind.solids {
                 if line.leaves_out(solid.wide(), size, solid.away(x).0) {
                     continue;
@@ -260,7 +274,8 @@ impl Near {
                 let (picked, name) = name.copy(rules, &self.home, which);
                 let (center, radius) = spot.balls[picked];
                 let thickest = rules.kinds[name.kind].thickest * spot.scale;
-                if line.leaves_out(thickest, size, length(less(x, center)) - radius) {
+                // (what's of a kind with a whole shape is there as far down as that's seen into)
+                if kind.whole.is_none() && line.leaves_out(thickest, size, length(less(x, center)) - radius) {
                     continue;
                 }
                 let enters = line.enters(times(less(x, center), size), way, radius * size);

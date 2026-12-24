@@ -449,7 +449,7 @@ pub(crate) struct Piece<'a> {
 /// A tile's edge on a shape is cut in two where the shape bends away from its middle by more than this share of the
 /// tile's size (a third of a pixel, at the size its texture is made to be seen at), at most BEND_ROUNDS times over and no
 /// further once it has BEND_POINTS points
-const BEND_SHARE: f64 = 0.0012;
+pub(crate) const BEND_SHARE: f64 = 0.0012;
 const BEND_ROUNDS: usize = 6;
 const BEND_POINTS: usize = 30_000;
 
