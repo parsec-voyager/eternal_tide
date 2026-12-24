@@ -84,8 +84,9 @@ where a move or a ray meets it).
   (those two's old map files read as copies).
 
 Others: `rooms.rs` (endless rooms, flat or in curved space: which room the drone is in and where in it, the rooms
-round it, the nearest beam; `rooms/beams.rs`: the beams' surface, measured and as triangles; `rooms/sight.rs`: the
-rooms in view from a place), `fractal.rs` (endless digit fractals), `mandelbrot.rs` (the Mandelbrot floor's exact
+round it, the nearest beam; `rooms/beams.rs`: the beams' surface, measured and as triangles, and the first one a ray
+meets; `rooms/sight.rs`: the rooms in view from a place; `rooms/marks.rs`: points kept as the drone flies on, for a
+click, orbit and the way home), `fractal.rs` (endless digit fractals), `mandelbrot.rs` (the Mandelbrot floor's exact
 numbers), `hash.rs` (the engine's fast hash).
 
 ## crates/surface (a surface map flown, whoever draws it)

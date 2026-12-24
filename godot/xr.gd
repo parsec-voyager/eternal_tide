@@ -147,6 +147,11 @@ var velocity_layer: OpenXRCompositionLayerQuad
 var pivot_layer: OpenXRCompositionLayerQuad
 var dot_layers: Array[OpenXRCompositionLayerQuad] = []
 const PIVOT_PX := 128
+## The way home's mark (hud.gd's arrow or house, on a map with a way home), and whether it's drawn as the house
+var home_layer: OpenXRCompositionLayerQuad
+var home_near := false
+## How much of its picture it fills from the middle to its tip (its dark edge goes on past that)
+const HOME_FILLS := 0.75
 ## Whether the layers' pictures are translucent now (set_translucent())
 var translucent := false
 ## How far the HUD stands with no clip start to go by (room meters: a stand-in head's, in a test)
@@ -383,6 +388,21 @@ func start(owner_main) -> void:
 	pivot_layer.visible = false
 	origin.add_child(pivot_layer)
 	XRServer.find_interface("OpenXR").session_visible.connect(func() -> void: draw_once(pivot_view))
+	# The way home's mark: a layer of its own, over the horizon and under the crosshairs, as on the screen
+	var home_view := viewport(Vector2i(PIVOT_PX, PIVOT_PX))
+	home_view.msaa_2d = Viewport.MSAA_8X
+	home_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	var home := Control.new()
+	home.size = Vector2(home_view.size)
+	home.draw.connect(func() -> void: HUD.draw_home(home, home_near, home.size / 2.0, HOME_FILLS * PIVOT_PX / 2.0))
+	home_view.add_child(home)
+	home_layer = OpenXRCompositionLayerQuad.new()
+	home_layer.layer_viewport = home_view
+	home_layer.alpha_blend = true
+	home_layer.sort_order = 3
+	home_layer.visible = false
+	origin.add_child(home_layer)
+	XRServer.find_interface("OpenXR").session_visible.connect(func() -> void: draw_once(home_view))
 	# The crosshairs: a layer of their own, CROSS_PX across for the few degrees they span, drawn once (in the screen's
 	# layer, SCREEN_PPD a degree, their thin blades were a few soft pixels wide: the user, 7 December 2026, "the
 	# crosshair resolution is a little low")
@@ -1286,6 +1306,17 @@ func draw_hud() -> void:
 		var face := -ahead
 		velocity_layer.quad_size = Vector2.ONE * 2.0 * quad_distance() * tan(velocity_reach())
 		velocity_layer.transform = Transform3D(Basis(up.cross(face), up, face), head.transform.origin + ahead * quad_distance())
+	# The way home, on a map with one: on its circle about the middle of the drone's view, or on the place
+	var home: Vector3 = main.map.way_home() if not settings.is_empty() and main.map.has_method("way_home") else Vector3.ZERO
+	if show_layer(home_layer, home != Vector3.ZERO and place_seen(home - eyes)):
+		var way := to_local * (home - eyes)
+		var at: Array = HUD.homeward(Vector3(way.x, way.y, -way.z))
+		if at[0] != home_near:
+			home_near = at[0]
+			home_layer.layer_viewport.get_child(0).queue_redraw()
+			draw_once(home_layer.layer_viewport)
+		var turn: float = at[2]
+		mark(home_layer, Vector3(at[1].x, at[1].y, -1.0), atan(HUD.HOME_SIZE / HOME_FILLS), Vector3(cos(turn), -sin(turn), 0.0))
 	# A map of Google's tiles says whose they are always (their terms; and its tiles' trouble, a missing key, is told
 	# there too): with no flight and so no HUD as well
 	var credit: String = main.map.attribution() if main.map.has_method("attribution") else ""
@@ -1418,7 +1449,7 @@ func place_seen(to: Vector3) -> bool:
 ## The HUD's Translucent switch (the scene's): every layer's picture at hud.gd's OPACITY, or whole again, drawn anew
 func set_translucent(on: bool) -> void:
 	translucent = on
-	var layers: Array = [screen_layer, horizon_layer, velocity_layer, cross_layer, pivot_layer]
+	var layers: Array = [screen_layer, horizon_layer, velocity_layer, cross_layer, pivot_layer, home_layer]
 	layers.append_array(dot_layers)
 	for layer in layers:
 		var view: SubViewport = layer.layer_viewport
