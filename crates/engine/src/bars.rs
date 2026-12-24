@@ -291,11 +291,16 @@ fn along(polygon: &[[f64; 2]], direction: [f64; 2]) -> (f64, f64) {
     reach
 }
 
+/// How near a bar's end a cut may come, as a share of the bar's length: nearer, what it takes off is rounding alone.
+/// (Bars start at their tiles' corners, where every band has a cut: a piece 1e-16 of a tile long was drawn there or
+/// not by the last digit of a hypot, and its normal, no more than rounding, gave the whole level its lift.)
+const END: f64 = 1e-9;
+
 /// A convex polygon cut across its long way into pieces `spacing` long where the camera is nearest (`seen`, its
 /// point in level units, taken onto that way), each band further out twice as long: band j reaches 4^j `step` from
 /// there. The cuts are whole multiples of each band's length along the way, so a bar's core and its strips are cut
-/// in the same places. Each piece as `of` says (its tile and code), its corners put in `all` and itself in `pieces`;
-/// one that isn't cut, whole.
+/// in the same places, but none within a billionth of its length of its end (END). Each piece as `of` says (its tile
+/// and code), its corners put in `all` and itself in `pieces`; one that isn't cut, whole.
 #[allow(clippy::too_many_arguments)]
 fn split_along(
     polygon: &[[f64; 2]],
@@ -357,6 +362,7 @@ fn cuts_along(polygon: &[[f64; 2]], spacing: f64, seen: [f64; 2], step: f64, spa
         return;
     }
     let spacing = most(spacing, (hi - lo) / MAX_PIECES);
+    let end = END * (hi - lo);
     for j in 0..MAX_BANDS {
         let s = spacing * 2.0f64.powi(j as i32);
         let inner = if j == 0 { 0.0 } else { step * 4.0f64.powi(j as i32 - 1) };
@@ -368,7 +374,7 @@ fn cuts_along(polygon: &[[f64; 2]], spacing: f64, seen: [f64; 2], step: f64, spa
             let n = if n.is_nan() { 0 } else { n.clamp(0.0, MAX_PIECES) as usize };
             for index in 0..n {
                 let at = (first + index as f64) * s;
-                if at > lo && at < hi {
+                if at > lo + end && at < hi - end {
                     cuts.push(at);
                 }
             }
@@ -1449,6 +1455,33 @@ mod tests {
         assert_eq!(away_from_way([1.0, 2.0, 2.0], from, from), 3.0);
     }
     use crate::chart::Bilinear;
+
+    #[test]
+    fn a_bar_is_not_cut_within_rounding_of_its_end() {
+        let split = |bar: &[[f64; 2]]| {
+            let (mut all, mut pieces) = (Corners::default(), Vec::new());
+            let of = Piece { tile: 0, j: 0, code: 0, at: 0, corners: 0 };
+            split_along(bar, 0.2, [0.0, 0.0], 10.0, 0.4, &of, &mut all, &mut pieces, &mut Spare::default());
+            (all, pieces)
+        };
+        // A bar from a tile's corner along x, a cut due at its end (0) and one at 0.2: the end off by rounding either
+        // way, it's the same two pieces, none of them a sliver
+        for off in [-3e-15, -1e-16, 0.0, 1e-16, 3e-15] {
+            let bar = [[off, 0.0], [0.3, 0.0], [0.3, 0.02], [off, 0.02]];
+            for flip in [1.0, -1.0] {
+                let bar = bar.map(|p| [flip * p[0], p[1]]);
+                let (all, pieces) = split(&bar);
+                assert_eq!(pieces.len(), 2, "end off by {off}, way {flip}");
+                for piece in &pieces {
+                    let (lo, hi) = along(all.ideal(piece), [1.0, 0.0]);
+                    assert!(hi - lo > 0.09, "end off by {off}, way {flip}: a piece {} long", hi - lo);
+                }
+            }
+        }
+        // ... and a cut short of the end by more than that is still made
+        let bar = [[-1e-6, 0.0], [0.3, 0.0], [0.3, 0.02], [-1e-6, 0.02]];
+        assert_eq!(split(&bar).1.len(), 3);
+    }
 
     /// One flat unit square in the xy plane, its frame the square's own; a level of unit tiles, one map unit each.
     fn drawn(rel: [f64; 2], sides: Option<(&[f64], &[f64])>, window: f64) -> Plain {
