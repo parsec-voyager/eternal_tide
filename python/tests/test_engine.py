@@ -8,6 +8,7 @@ built and unpacked over python/ (see test_vectors.py), with nothing but the stan
 import array
 import base64
 import json
+import math
 import pathlib
 import struct
 import sys
@@ -388,6 +389,33 @@ def test_surface_points():
     assert refused(_native.surface_points, places, corners[:-1], sides, "bilinear"), "a corner short of its faces"
 
 
+def test_larger_faces():
+    """A five-sided prism, its ends' faces whole: flown in a four-sided tile at each corner of every face, each colored
+    by the face it's of, its vertices still the ones its world and surface_points() name; a box's faces as they are"""
+    ring = [(math.cos(k * math.tau / 5), math.sin(k * math.tau / 5)) for k in range(5)]
+    places = array.array("d", [x for z in (-1.0, 1.0) for a, b in ring for x in (a, b, z)])
+    faces = [[k, (k + 1) % 5, 5 + (k + 1) % 5, 5 + k] for k in range(5)] + [[4, 3, 2, 1, 0], [5, 6, 7, 8, 9]]
+    prism = box_map()
+    prism["mesh"].update(corners=faces, positions=list(places))
+    prism["world"]["text"] = "0 0 7 0 0"
+    whole = json.loads(_native.surface_map_file(json.dumps(prism)))["mesh"]
+    assert whole["from"] == [f for f, face in enumerate(faces) for _ in face]
+    assert len(whole["corners"]) == 30 and {len(face) for face in whole["corners"]} == {4}
+    assert near(whole["positions"][:30], places, 1e-7)
+    assert "from" not in json.loads(_native.surface_map_file(json.dumps(box_map())))["mesh"]
+    flown = _native.SurfaceMap(json.dumps(prism))
+    look = (960.0, 0.05, 0.2, 12.0, 1.5, [1.5, 3.0])
+    surface = flown.tick("0 0 7 0 0", (0.0, 0.0, 0.5), 1e5, 5.0, 4.0, look, 0.0, True, False, 60.0)[0]
+    colors = array.array("f", bytes(flown.colors(None, array.array("f", [f / 8 for f in range(7) for _ in range(4)]))))
+    assert len(colors) == 4 * surface[0] and 6 / 8 in colors and max(colors) == 6 / 8
+
+    args = (array.array("q", sum(faces, [])), array.array("q", map(len, faces)))
+    fitted, miss, _rounds = _native.surface_fitted(places, *args)
+    fitted = array.array("d", bytes(fitted))
+    on = array.array("d", bytes(_native.surface_points(fitted, *args, "stam_loop")))
+    assert miss < 1e-6 and len(on) == len(places) and near(on, places, 1e-6)
+
+
 def test_sphere_frames():
     """SphereFrames, the 3D frames of a sphere map flown as the add-on flies them, both layouts: a start's levels and
     giant levels sound, and nothing changed where nothing moved"""
@@ -737,6 +765,7 @@ if __name__ == "__main__":
     test_surface_map()
     print("engine: a surface map flown as the add-on flies it, its floor, its 3D frames, its loops")
     test_surface_points()
+    test_larger_faces()
     print("engine: a mesh's points on its smooth surface, and that surface through them")
     test_sphere_frames()
     print("engine: a sphere map's 3D frames, both layouts")

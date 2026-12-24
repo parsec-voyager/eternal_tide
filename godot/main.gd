@@ -101,6 +101,8 @@ var fog_drawn := 0.0
 ## The Earth's sky's material (its stars' size follows the view's pixels), and the line Google's terms require of a map
 ## of its tiles (ErEarth.attribution()), at the bottom left
 var sky_material: ShaderMaterial
+## The last sky drawn as Godot's own (sky.gdshader), as its map gave it (show_map())
+var sky_shown := {}
 ## The Earth's sky's quad (earth_sky.gdshader), while an Earth map is flown
 var earth_sky: MeshInstance3D
 var sky_pixel_angle := 0.0
@@ -618,14 +620,21 @@ func load_map(path: String) -> void:
 	start_flight_log()
 
 
-## The node of the map at path, its file read
-func make_map(path: String) -> Node3D:
+## The class of the map at path, by its file's name
+func kind_of(path: String) -> String:
+	return "ErScene" if path.ends_with(".scene.json") else "ErEarth" if path.ends_with(".earth.json") else "ErMandelbrot" if path.ends_with(".mandelbrot.json") else "ErSphere" if path.ends_with(".sphere.json") else "ErFractal" if path.ends_with(".fractal.json") else "ErMarch" if path.ends_with(".march.json") else "ErRooms" if path.ends_with(".rooms.json") else "ErCopies" if path.ends_with(".copies.json") else "ErSurfaceMap"
+
+
+## The node of the map at path, its file read (beside: the map flown, where it's that one's file read again: reload.gd's)
+func make_map(path: String, beside: Node3D = null) -> Node3D:
 	# (a test's --frames-grid=<n>: the frames' chunks a side, set before the map makes its slots)
 	for argument in Args.user():
 		if argument.begins_with("--frames-grid="):
 			ClassDB.class_call_static("ErSurfaceMap", "set_frames_grid", int(argument.trim_prefix("--frames-grid=")))
-	var node: Node3D = ClassDB.instantiate("ErScene" if path.ends_with(".scene.json") else "ErEarth" if path.ends_with(".earth.json") else "ErMandelbrot" if path.ends_with(".mandelbrot.json") else "ErSphere" if path.ends_with(".sphere.json") else "ErFractal" if path.ends_with(".fractal.json") else "ErMarch" if path.ends_with(".march.json") else "ErRooms" if path.ends_with(".rooms.json") else "ErCopies" if path.ends_with(".copies.json") else "ErSurfaceMap")
+	var node: Node3D = ClassDB.instantiate(kind_of(path))
 	node.map_path = path
+	if beside != null and node.has_method("made_beside"):
+		node.made_beside(beside)
 	add_child(node)
 	return node
 
@@ -680,9 +689,13 @@ func show_map(dressed := false) -> void:
 			environment.background_color = Color.BLACK
 		else:
 			sky_material = null
-			var whole_sky := Sky.new()
-			whole_sky.sky_material = material
-			environment.sky = whole_sky
+			# (the same sky kept, as a map loaded again in place has it: Godot works a new one's light on the materials out
+			# in one frame, several times a frame's own length)
+			if sky != sky_shown:
+				var whole_sky := Sky.new()
+				whole_sky.sky_material = material
+				environment.sky = whole_sky
+				sky_shown = sky
 			environment.background_mode = Environment.BG_SKY
 	# The sun that lights the materials (look.gdshaderinc): the sky's, none on a map without one; how much, the scene's
 	var lighting: Color = sky.get("sun_color", Color.WHITE)

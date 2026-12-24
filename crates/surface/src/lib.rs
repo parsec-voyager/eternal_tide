@@ -15,6 +15,7 @@ pub mod labeled;
 pub mod laid;
 pub mod place;
 pub mod plain;
+pub mod polygons;
 pub mod pool;
 pub mod shape;
 pub mod sphere;
@@ -418,6 +419,8 @@ pub struct Today {
 /// read of it. Shared by the frame's thread and the builders' in an `Arc`.
 pub struct Surface {
     pub corners: Vec<Vec<usize>>,
+    /// Which face of the host's mesh each is of, where they were cut from it ([`polygons`]; None: they're its own)
+    pub from: Option<Vec<i64>>,
     pub mesh: Mesh,
     pub chart: Bilinear,
     /// A smooth map's chart (its mesh's subdivision surface), made from the mesh itself, with what answers its trees'
@@ -456,12 +459,17 @@ pub struct Surface {
     /// Each thread's places (the frames' giant levels are placed in their builds' todays on their own thread, and
     /// one cache between them was a new today at every turn, its places let go or moved and worked out again)
     places: Mutex<std::collections::HashMap<std::thread::ThreadId, WorldPlaces>>,
-    /// The frame's thread, the one that made the map (Godot's or Blender's main thread, which ticks it), whose
-    /// questions of a smooth chart give only what they asked for (asked())
+    /// The frame's thread (Godot's or Blender's main thread, which ticks the map: the one that made it, or took it from
+    /// the thread that did, framed_here()), whose questions of a smooth chart give only what they asked for (asked())
     frame: std::thread::ThreadId,
 }
 
 impl Surface {
+    /// Which color a face has: the host's mesh's face it is, or is cut from
+    pub fn look(&self, face: i64) -> u32 {
+        self.from.as_ref().map_or(face, |from| from[face as usize]) as u32
+    }
+
     /// The chart the map is flown on: its smooth one, else its faces' flat patches
     pub fn chart(&self) -> Chart<'_> {
         match &self.smooth {
@@ -578,6 +586,11 @@ impl Surface {
         Ok(found)
     }
 
+    /// The map as this thread's, the frame's, whichever read it
+    pub fn framed_here(self) -> Surface {
+        Surface { frame: std::thread::current().id(), ..self }
+    }
+
     /// A question of the chart asked until it's answered: what a smooth chart's trees lack (Stop::Need) given by the
     /// supplier, and the question asked again (a flat map's chart never asks). On a builder's thread with what
     /// they'll ask for next (Supplier::give_ahead(): the question starts over at each need, and given one need at a
@@ -592,6 +605,18 @@ impl Surface {
     /// locked): the frame's own questions, and a thread that asks ahead of the frame (the chart's warmer)
     pub fn asked_apart<T>(&self, ask: impl FnMut() -> Result<T, Stop>) -> Result<T, Stop> {
         self.asked_by(false, ask)
+    }
+
+    /// asked(), left off (None) once it has gone on for most seconds and lacks something still: what it was given stays
+    /// given, so asked again a frame later it goes on from there
+    pub fn asked_within<T>(&self, most: f64, mut ask: impl FnMut() -> Result<T, Stop>) -> Result<Option<T>, Stop> {
+        let began = std::time::Instant::now();
+        let mut asks = 0;
+        self.asked(|| {
+            asks += 1;
+            // (once at least, however long the lock before it was waited for)
+            if asks > 2 && began.elapsed().as_secs_f64() > most { Ok(None) } else { ask().map(Some) }
+        })
     }
 
     fn asked_by<T>(&self, ahead: bool, mut ask: impl FnMut() -> Result<T, Stop>) -> Result<T, Stop> {
@@ -638,6 +663,10 @@ impl Surface {
         let mesh = Mesh::new(corners.clone(), floats(m, "sigma_lo")?, floats(m, "sigma_hi")?, floats(m, "bend")?)
             .map_err(|e| e.0)?;
         let chart = Bilinear::new(&positions, &corners).map_err(|e| format!("{e:?}"))?;
+        let from = m.get("from").map(|_| ints(m, "from")).transpose()?;
+        if from.as_ref().is_some_and(|from| from.len() != corners.len()) {
+            return Err("from: not one for each face".into());
+        }
         // A smooth map: its chart made from the mesh itself
         let smooth = match m.get("chart").and_then(|c| c.as_str()).unwrap_or("bilinear") {
             "bilinear" => None,
@@ -718,6 +747,7 @@ impl Surface {
             places: Default::default(),
             frame: std::thread::current().id(),
             corners,
+            from,
             mesh,
             chart,
             smooth,

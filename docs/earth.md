@@ -80,6 +80,8 @@ and Tokyo holds; `--dive=<s>`) in one command.
 - The quota is 12,000 tile requests a minute (200 a second).
 - Every Earth load (Back to Start, cycling maps, each test run) starts a new billed Google session (a "root
   request"): count them, and prefer the free tests.
+- A map's file changed while it's flown (`godot/reload.gd`) keeps the tiles as they're loaded, and no request is made,
+  unless it names other tiles or another shape (`ErEarth.take_tiles()`).
 
 ## Free tests (no network, no billing)
 

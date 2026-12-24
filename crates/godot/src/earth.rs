@@ -45,7 +45,7 @@ use godot::prelude::*;
 use serde_json::Value;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::time::Instant;
+use std::time::{Instant, SystemTime};
 
 /// The tiles are placed again about the camera when it's this many clip starts from where they were placed about
 const REBASE: f64 = 1e3;
@@ -146,6 +146,18 @@ struct Air {
     even: bool,
 }
 
+/// What a map's tiles are made from: two loads of a map with the same draw the same ones (take_tiles())
+#[derive(Clone, PartialEq)]
+struct TilesFrom {
+    /// Google's, or a tileset's URL or path, and when a path's file was written (none for the others)
+    source: String,
+    written: Option<SystemTime>,
+    /// The start's place, by which the synthetic tiles are laid out (nothing else's tiles are)
+    start: Option<V3>,
+    /// The file of the shape they're wrapped onto
+    shape: Option<String>,
+}
+
 /// One of the air's globals (air.gdshaderinc) set to a vector, if that isn't what it already is: Godot doesn't look, and
 /// writes a global out to the renderer again at every set. What each is now is the shaders', not a map's (one Earth's
 /// node may leave as the next one's comes: exit_tree()), so it's kept here for all of them (the frame's thread's alone)
@@ -187,6 +199,11 @@ pub struct ErEarth {
     air_at: Vector3,
     name: String,
     tiles: Option<Tileset>,
+    /// What they're made from; what those of the map flown are, where this is its file loaded again beside it
+    /// (made_beside()); and whether that's the same, so this one waits for them (take_tiles())
+    tiles_from: Option<TilesFrom>,
+    beside: Option<TilesFrom>,
+    to_take: bool,
     /// What the tiles are on: the Earth as it is, or a shape it's wrapped onto (the file's "shape")
     globe: Globe,
     /// A shape's sky's material (shape_sky.gdshader, main.gd's), given the camera's place each frame
@@ -335,6 +352,9 @@ impl INode3D for ErEarth {
             placed_about: [0.0; 3],
             name: String::new(),
             tiles: None,
+            tiles_from: None,
+            beside: None,
+            to_take: false,
             globe: Globe::Ellipsoid,
             shape_sky: None,
             ground: Ground::new(Settings::default(), Globe::Ellipsoid),
@@ -426,7 +446,7 @@ fn google_key() -> Option<String> {
 
 impl drone::Reloaded for ErEarth {
     fn is_loaded(&self) -> bool {
-        self.tiles.is_some()
+        self.tiles.is_some() || self.to_take
     }
 
     fn map_name(&self) -> &str {
@@ -484,8 +504,10 @@ impl ErEarth {
         self.live =
             Live::new(scene, data.get("rig").cloned().unwrap_or(Value::Null), configs(data.get("configs")), true);
         // The Earth wrapped onto a shape: its file (tools/wrap_shape.py), res://'s and user://'s as the files they are
-        self.globe = match data.get("shape").and_then(|s| s.as_str()) {
-            Some(path) => Globe::Shape(Shape::at_path(&ProjectSettings::singleton().globalize_path(path).to_string())?),
+        let shape = data.get("shape").and_then(|s| s.as_str());
+        let shape = shape.map(|path| ProjectSettings::singleton().globalize_path(path).to_string());
+        self.globe = match &shape {
+            Some(path) => Globe::Shape(Shape::at_path(path)?),
             None => Globe::Ellipsoid,
         };
         self.ground = Ground::new(Settings::default(), self.globe);
@@ -519,7 +541,19 @@ impl ErEarth {
         }
         // ("synthetic-globe": with the whole planet under the patch, eight coarse tiles at sea level, for what's seen
         // from space: the sky's planet against the tiles' globe. In a folder of its own.)
-        if source == "synthetic" || source == "synthetic-globe" {
+        let synthetic = source == "synthetic" || source == "synthetic-globe";
+        let from = TilesFrom {
+            source: source.clone(),
+            written: std::fs::metadata(&source).and_then(|m| m.modified()).ok(),
+            start: synthetic.then_some(camera),
+            shape,
+        };
+        self.to_take = self.beside.as_ref() == Some(&from);
+        self.tiles_from = Some(from);
+        if self.to_take {
+            return Ok(());
+        }
+        if synthetic {
             let globe = source == "synthetic-globe";
             let folder = ProjectSettings::singleton()
                 .globalize_path(if globe { "user://synthetic_globe" } else { "user://synthetic_tiles" })
@@ -1330,6 +1364,57 @@ impl ErEarth {
         self.detail = if share.is_finite() { share.clamp(0.05, 1.0) } else { 1.0 };
     }
 
+    /// This node told, before its file is read, that it's the file of the map flown loaded again (reload.gd): if its
+    /// tiles are the same it loads none of its own, and waits for that one's (take_tiles()). Not while that one has
+    /// none loaded: its own are another try.
+    #[func]
+    fn made_beside(&mut self, flown: Gd<ErEarth>) {
+        let flown = flown.bind();
+        let loaded = flown.tiles.as_ref().is_some_and(|tiles| tiles.has_tiles());
+        self.beside = flown.tiles_from.clone().filter(|_| loaded);
+    }
+
+    /// The tiles of the map this one takes the flight over from, as they're loaded and shown, if they're this one's too
+    /// (made_beside()): before take_flight(), whose first step stands on them. Its own, loaded from the root, were the
+    /// planet's coarsest where the drone was low, their ground hundreds of meters off, and lifted it by as much.
+    #[func]
+    fn take_tiles(&mut self, flown: Gd<ErEarth>) {
+        if !self.to_take {
+            return;
+        }
+        let mut flown = flown;
+        let mut from = flown.bind_mut();
+        let Some(stage) = from.stage.take() else { return };
+        from.base_mut().remove_child(&stage);
+        self.base_mut().add_child(&stage);
+        self.stage = Some(stage);
+        self.tiles = from.tiles.take();
+        self.to_take = self.tiles.is_none();
+        self.shown = std::mem::take(&mut from.shown);
+        self.visible = std::mem::take(&mut from.visible);
+        self.origin = from.origin;
+        self.placed_about = from.placed_about;
+        self.shader = from.shader.take();
+        self.clip_shader = from.clip_shader.take();
+        self.white = from.white.take();
+        // (and the valley level under the drone, which follows it over some seconds: begun anew, the height over it
+        // stepped, and the drone's size with it)
+        let settings = self.ground.settings;
+        self.ground = std::mem::replace(&mut from.ground, Ground::new(settings, self.globe));
+        self.ground.settings = settings;
+        // (and the HUD's horizon, if it's on its way round an edge)
+        self.level = from.level;
+        self.altitude = from.altitude;
+        self.attribution = std::mem::take(&mut from.attribution);
+        self.made = from.made;
+        if self.air.even != from.air.even {
+            let even = (self.air.even as i32 as f32).to_variant();
+            for material in self.shown.values_mut().flat_map(|shown| shown.materials.iter_mut()) {
+                material.set_shader_parameter("even_air", &even);
+            }
+        }
+    }
+
     /// The map flown again from its start, as it was loaded (the panel's Back to Start), on the tiles it has: a new
     /// node's tileset loads every tile again (in the run's session of Google's all the same: the loader keeps the
     /// root, the one request Google bills). Whether it could (its file read again).
@@ -1381,11 +1466,14 @@ impl ErEarth {
         }
     }
 
-    /// Whether the latest selection covers the view and wants nothing more loaded
+    /// Whether the latest selection covers the view and wants nothing more loaded (or its tiles are another's to give:
+    /// take_tiles())
     #[func]
     fn settled(&self) -> bool {
-        self.tiles
-            .as_ref()
-            .is_some_and(|t| t.latest().is_some_and(|s| s.complete && s.wanted() == 0) && t.requests().1 == 0)
+        self.to_take
+            || self
+                .tiles
+                .as_ref()
+                .is_some_and(|t| t.latest().is_some_and(|s| s.complete && s.wanted() == 0) && t.requests().1 == 0)
     }
 }
