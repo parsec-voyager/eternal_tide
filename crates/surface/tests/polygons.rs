@@ -3,6 +3,8 @@
 mod common;
 
 use common::{Mesh, cells, cube, house, length, less, made, prism, regular, sheet};
+use dashu::integer::IBig;
+use eternal_return_engine::chart::Chart;
 use eternal_return_engine::rule::Rule;
 use eternal_return_surface::Surface;
 use eternal_return_surface::complete::{complete, vertex_points};
@@ -153,6 +155,78 @@ fn whole_tiles() {
             // (flown smooth, a rule's map has no open side: one tile alone isn't a map)
             let open = Surface::from_data(&data);
             assert!(if chart == "bilinear" { open.is_ok() } else { read("chart") == "loop" });
+        }
+    }
+}
+
+/// A level's frames stand on its points out to 14 of its cells, as big as the one below the drone. Right by a corner of
+/// many faces (a cylinder's end's middle, a cone's tip) that one is far bigger than those round it: a level had 72 times
+/// as many points by one of 32, six levels of them at once (24 December 2026). There it ends where every point past it
+/// is over 14 of its own cells off, and by corners of fewer faces it's as it was.
+#[test]
+fn levels_by_a_corner_of_many_faces_are_no_larger_than_wanted() {
+    let spindle = |n: usize| -> Mesh {
+        let mut points: Vec<V3> = regular(n).iter().map(|p| [p[0], p[1], 0.0]).collect();
+        points.extend([[0.0, 0.0, 1.0], [0.0, 0.0, -1.0]]);
+        let faces = (0..n).flat_map(|k| [vec![k, (k + 1) % n, n], vec![(k + 1) % n, k, n + 1]]).collect();
+        (points, faces)
+    };
+    for (chart, n, many) in [
+        ("catmull_clark", 6, false),
+        ("catmull_clark", 8, true),
+        ("catmull_clark", 32, true),
+        ("stam_loop", 12, false),
+        ("stam_loop", 32, true),
+    ] {
+        let mesh = if chart == "stam_loop" { spindle(n) } else { prism(&regular(n), false) };
+        let map = made(cells(&mesh, chart, "0 0 0 0 0", 2));
+        let smooth = Chart::Smooth(&map.smooth.as_ref().unwrap().chart);
+        let mut corners = (0..map.corners.len()).flat_map(|f| (0..map.corners[f].len()).map(move |k| (f, k)));
+        let (f, k) = corners.find(|&(f, k)| map.mesh.corner_faces(f, k) == n).unwrap();
+        // (on the way along the face's first or last side, `away` steps off the corner)
+        for (split, away) in [(4, 0), (4, 1), (12, 0), (12, 1), (12, 5)] {
+            let m = IBig::ONE << split;
+            let on = &m - IBig::from(away);
+            let (i, j) = match (map.corners[f].len(), k) {
+                (_, 0) => (IBig::from(away), IBig::ZERO),
+                (_, 1) => (on, IBig::ZERO),
+                (3, _) => (IBig::ZERO, on),
+                (_, 2) => (m.clone(), on),
+                _ => (IBig::ZERO, on),
+            };
+            let key = map.mesh.key(f, &i, &j, &m);
+            let near = |radius: f64| map.asked(|| map.mesh.near(&smooth, &m, &key, radius)).unwrap();
+            let far = 14.0 * map.asked(|| map.mesh.cell_at(&smooth, &m, &key)).unwrap();
+            let (level, wider) = (near(14.0), near(40.0));
+            let held = level.inner.iter().filter(|&&inner| inner).count();
+            let end = level.places.iter().zip(&level.inner).filter(|(_, inner)| **inner).map(|(p, _)| length(*p));
+            let end = end.fold(0.0, f64::max) * (1.0 + 1e-9);
+            let what = format!("{chart}, {n} faces, {away} steps off at 2^{split}: {held} points");
+            if !many || away > 1 {
+                let all = wider.places.iter().filter(|p| length(**p) <= far * (1.0 + 1e-9)).count();
+                assert_eq!(held, all, "{what}");
+                continue;
+            }
+            // (by a regular corner it's some 110 a quad and 125 a triangle)
+            assert!(held < 220 * n, "{what}");
+            // Each point's own cell: the mean way to its neighbors
+            let mut own = vec![(0.0, 0.0); wider.places.len()];
+            for edge in &wider.edges {
+                let [a, b] = edge.map(|x| x as usize);
+                let way = length(less(wider.places[a], wider.places[b]));
+                for x in [a, b] {
+                    own[x] = (own[x].0 + way, own[x].1 + 1.0);
+                }
+            }
+            // (on this side of the shape: its other end has such a corner too, with cells as big)
+            let (u, v) = (i.to_f64().value(), j.to_f64().value());
+            let across = m.to_f64().value();
+            let top = map.points(&[f as i64], &[u / across], &[v / across]).unwrap()[0][2];
+            let here = |p: &V3| (top + p[2] / across) * top > 0.0;
+            let left = wider.places.iter().zip(&own).filter(|(p, own)| length(**p) > end && own.1 > 2.0 && here(p));
+            let nearest = left.map(|(p, own)| length(*p) * own.1 / own.0).fold(f64::INFINITY, f64::min);
+            println!("{what}, the nearest left out {nearest:.1} of its cells off");
+            assert!(nearest > 14.0, "{what}, one left out {nearest:.1} of its own cells off");
         }
     }
 }
