@@ -12,7 +12,7 @@ extends Node
 ## Where the add-on sets them at once, they glide here (GLIDE): a gamepad's or a Quest controller's throttle is a
 ## button's or a grip's, on in a frame. They fade out while the flight's paused or a map is held as it loads, and what's
 ## silent isn't mixed.
-## A spectator hears the pilot's flight by its own Sound tab. A test hears none without --sound (main.gd's hear()).
+## A spectator hears the pilot's flight by its own Sound tab, and nothing while no state of it comes. A test hears none without --sound (main.gd's hear()).
 
 const FOLDER := "res://sounds/"
 ## The wind's share of its loudest at a speed (drone meters a second): 1 - e^(-speed / WIND_SPEED). Two thirds at the 39
@@ -88,7 +88,7 @@ func _process(delta: float) -> void:
 		speed = map.velocity().length()
 		# (an extension built before it had one)
 		throttle = absf(map.throttle()) if map.has_method("throttle") else 0.0
-	var quiet: bool = get_tree().paused or main.load_hold >= 0.0
+	var quiet: bool = get_tree().paused or main.load_hold >= 0.0 or (camera.spectator and not followed(camera))
 	# (the wind's loudness by more than its share: hardly there at a drift)
 	follow(wind, quiet, 1.0 - exp(-speed / WIND_SPEED), delta)
 	sound(wind, pow(wind.share, 1.5), lerpf(WIND_PITCH[0], WIND_PITCH[1], wind.share))
@@ -97,6 +97,12 @@ func _process(delta: float) -> void:
 	if wind.chosen == "" and drone.chosen == "" and wind.file == "" and drone.file == "":
 		main.sound = null
 		queue_free()
+
+
+## Whether a spectator's camera follows a flight that goes on (a replay's always does): not before its first state, nor
+## on another map than its pilot's, nor once the states have stopped
+func followed(camera: Camera3D) -> bool:
+	return camera.following != "" and (camera.link == null or camera.link.state == "" or camera.link.coming())
 
 
 ## A voice's frame: gliding to its share (to), coming in, or going out for a pause or another choice of the panel's,

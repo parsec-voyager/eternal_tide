@@ -7,7 +7,7 @@ extends Node
 ## - every Drone Sound of the panel: a file of its own, looped whole, silent at rest and louder and higher as the
 ##   throttle is pushed;
 ## - what comes out is the sound, and no two of them at their loudest go past full scale;
-## - a pause fades it out and gives it back, and the last one off, it all goes away.
+## - a pause fades it out and gives it back, for a spectator its pilot's too, and the last one off, it all goes away.
 ## Its cost is printed: the script's a frame, on this thread, and that of reading each file as it's turned on.
 ## "SOUND PASS", or a "SOUND FAIL" line for each thing wrong.
 
@@ -158,12 +158,46 @@ func run() -> void:
 	await wait(2.0 * Sound.FADE + 0.1)
 	check("and flown on, it's back", not wind.player.stream_paused and not main.sound.drone.player.stream_paused, wind.player.volume_linear)
 	costs()
+	await spectator()
 	ui.change("app", "drone_sound", "")
 	ui.change("app", "wind", false)
 	await wait(2.0 * Sound.FADE + 0.1)
 	check("all of it off again: gone", main.sound == null and players(get_tree().root) == 0, players(get_tree().root))
 	check("and nothing mixed", await loudest(0.3) < 1e-4)
 	finish()
+
+
+## A spectator's: the flight's own state sent to it as a pilot's link does (given by hand, no port opened: a headset
+## flying meanwhile isn't followed), then none, as from a pilot that has paused or gone, then again
+func spectator() -> void:
+	var link := Node.new()
+	link.set_script(load("res://link.gd"))
+	link.loaded = main.map_path.get_file()
+	var state: String = main.map.flight_state()
+	main.camera.link = link
+	main.camera.spectator = true
+	var feed := func(seconds: float, comes: bool) -> void:
+		while seconds > 0.0:
+			await get_tree().process_frame
+			seconds -= get_process_delta_time()
+			link.clock += get_process_delta_time()
+			if comes:
+				var words := "ER2 1 %d %s %s\n{}\n" % [link.latest_count + 1, link.clock, link.loaded]
+				link.take((words + state).to_utf8_buffer(), link.by_air)
+	var players := [main.sound.wind.player, main.sound.drone.player]
+	var plays := func() -> bool: return players.all(func(p: AudioStreamPlayer) -> bool: return not p.stream_paused)
+	var silent := func() -> bool: return players.all(func(p: AudioStreamPlayer) -> bool: return p.stream_paused)
+	await feed.call(2.0 * Sound.FADE + 0.1, false)
+	check("a spectator hears nothing before its pilot's first state", silent.call())
+	await feed.call(1.0, true)
+	check("then the pilot's flight", plays.call(), [main.map.velocity().length(), main.map.throttle()])
+	await feed.call(link.STOPPED + 2.0 * Sound.FADE + 0.1, false)
+	check("nothing once the states stop: a pilot paused, or gone", silent.call(), [players[0].volume_linear, players[1].volume_linear])
+	await feed.call(1.0, true)
+	check("and it again as they go on", plays.call())
+	main.camera.link = null
+	main.camera.spectator = false
+	link.free()
 
 
 ## What the sound takes of this thread: its script's frame, both sounds on, and each file read
