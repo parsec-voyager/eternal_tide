@@ -13,6 +13,7 @@ crate-type = ["cdylib"]
 [dependencies]
 godot = { version = "0.5.6", features = ["api-4-7"] }
 eternal_return_engine = { path = "../engine" }
+eternal_return_surface = { path = "../surface" }
 eternal_return_core = { path = "../core" }
 eternal_return_flight = { path = "../flight" }
 eternal_return_earth = { path = "../earth" }

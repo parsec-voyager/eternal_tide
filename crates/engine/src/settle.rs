@@ -31,7 +31,8 @@ pub struct Tunables {
     /// 0 none (the add-on's before 0.29.0, and the ticks recorded from it: vectors/engine/settle.json)
     pub dive_lead: f64,
     /// A level is built again once the drone is lower than this share of the height its part under the drone is cut
-    /// for, however far aside of where it was built that is ([`Levels::cut_height`]): 0 never (the add-on's)
+    /// for, however far aside of where it was built that is ([`Levels::cut_height`]): 0 never (the ticks
+    /// recorded from the add-on's Python)
     pub aside_follow: f64,
 }
 

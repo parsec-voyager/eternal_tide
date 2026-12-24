@@ -4,9 +4,11 @@ where the drone starts in it, and the flight's settings, the latter taken from a
 
     python3 tools/march_map.py godot/maps/torus_strapwork.json menger godot/maps/menger.march.json
     python3 tools/march_map.py godot/maps/torus_strapwork.json mandelbulb godot/maps/mandelbulb.march.json
+    python3 tools/march_map.py godot/maps/torus_strapwork.json mandelbox godot/maps/mandelbox.march.json
 
-fractal is "menger" (the Menger sponge, its whole cube from -1 to 1) or "mandelbulb" (power 8, within 1.25 of the
-origin). A map point p is at center + unit p in it: the center three decimal strings, exact to their last digit, so a
+fractal is "menger" (the Menger sponge, its whole cube from -1 to 1), "mandelbulb" (power 8, within 1.25 of the origin)
+or "mandelbox" (--scale 2: from -6 to 6 each way; -1.5, from -2 to 2, is the other well-known one; --inner is its ball
+fold's inner radius). A map point p is at center + unit p in it: the center three decimal strings, exact to their last digit, so a
 map can start any number of digits down (--center x y z --unit u, a digit of the center for each of the unit's and a
 few more). The drone starts at the center, looking along --look with --up over it (z up), sized for how far the surface
 is. resolution is the share of the view's pixels drawn, across and down (1: every one); palette, if given in the file,
@@ -21,6 +23,7 @@ import math
 STARTS = {
     "menger": (["1.63", "-2.71", "1.42"], [-1.63, 2.71, -1.42]),
     "mandelbulb": (["1.31", "-1.97", "0.83"], [-1.31, 1.97, -0.83]),
+    "mandelbox": (["7.9", "-13.1", "6.3"], [-7.9, 13.1, -6.3]),
 }
 
 
@@ -59,6 +62,8 @@ def main():
     parser.add_argument("--look", nargs=3, type=float)
     parser.add_argument("--up", nargs=3, type=float, default=[0.0, 0.0, 1.0])
     parser.add_argument("--resolution", type=float, default=0.5)
+    parser.add_argument("--scale", type=float, default=2.0)
+    parser.add_argument("--inner", type=float, default=0.5)
     a = parser.parse_args()
     with open(a.flight_from) as file:
         exported = json.load(file)
@@ -69,6 +74,8 @@ def main():
         "unit": a.unit, "camera": [0.0, 0.0, 0.0], "resolution": a.resolution, "sky": exported["sky"],
         "config": exported.get("config"), "configs": exported["configs"], "scene": exported["scene"], "rig": rig,
     }
+    if a.fractal == "mandelbox":
+        data.update(scale=a.scale, inner=a.inner)
     with open(a.out, "w") as file:
         json.dump(data, file, indent=1)
 

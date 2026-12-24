@@ -1,0 +1,158 @@
+# The pass or fail tests that only a Mac can run, on one of GitHub's own, so they don't wait for the owner's: the engine's
+# with those held to a Mac's math to the last bit (skipped everywhere else: crates/engine/tests/built.rs), the Python
+# tests on the Mac's wheel, and the game's own (tools/regress.sh, with the repo's maps alone), its window drawn by Metal.
+#
+# Not for every push: a Mac here takes from seconds to 20 minutes to come, and 6 times of the first 14 none did (the job
+# is then cancelled after 15 to 25 minutes, "not acquired by Runner": run it again). It's one job, so it waits once. The
+# extension and the engine's tests are those made on Linux for the same Rust code (mac_builds.yml), or are built here if
+# those aren't there yet. To start it:
+#   - on a pull request, the label `mac` (taken off and put on again for another run)
+#   - by hand: gh workflow run mac.yml --ref <branch> [-f what=engine|game|script] [-f tests="ui_keys arch_pop"]
+#     [-f script=tools/<its own>.sh]: a script of the branch's own, run too (what=script: that alone), for a check that
+#     isn't among the game's tests. Its lines are in the job's log, and it fails the job by its exit status.
+#
+# Its graphics chip is an M1's shared with others ("Apple Paravirtual device"), so nothing here says how fast the game
+# is, nor how it looks: that's for the owner's Mac and the headset, as are the maps that aren't public.
+
+name: mac
+
+on:
+  workflow_dispatch:
+    inputs:
+      what:
+        description: Which tests
+        type: choice
+        options: [all, engine, game, script]
+        default: all
+      tests:
+        description: Only these of the game's (tools/regress_tests.txt's names), or all
+        default: ""
+      script:
+        description: A script of the branch's own to run too, given a folder for what it writes
+        default: ""
+  pull_request:
+    types: [labeled]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event.label.name || 'mac' }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  actions: read
+
+defaults:
+  run:
+    shell: zsh -e {0}
+
+jobs:
+  mac:
+    name: the Mac's tests
+    if: github.event_name != 'pull_request' || github.event.label.name == 'mac'
+    # (macOS 27, as the owner's: there's no macos-27 yet. macos-26 passes and fails the same)
+    runs-on: xcode-27
+    timeout-minutes: 150
+    env:
+      GH_TOKEN: ${{ github.token }}
+      WHAT: ${{ inputs.what || 'all' }}
+      TESTS: ${{ inputs.tests }}
+      SCRIPT: ${{ inputs.script }}
+      GODOT_VERSION: "4.7.2"
+      GODOT_SHA512: 38aa16e5bba2083941fc5b3e54be0089bd4cc35e32415f5b9fd9a8a6a7b9818255d44532ea8ef94b5aef56c4b407c2d634fa4f657e4ebe681ebbf59b7bac69ca
+    steps:
+      # (the branch as it was pushed, which mac_builds.yml built: a pull request's own commit joins main's newest to it)
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: nextest@0.9.154
+
+      # Saved from main only, as wheels.yml's
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: The extension and the engine's tests, made on Linux
+        id: made
+        run: if tools/mac_builds.sh fetch; then echo "there=1" >> $GITHUB_OUTPUT; fi
+
+      - name: Build the Godot extension
+        if: ${{ !steps.made.outputs.there && env.WHAT != 'engine' }}
+        run: |
+          cargo build --release -p eternal_return_godot
+          mkdir -p godot/bin
+          cp target/release/libeternal_return_godot.dylib godot/bin/
+
+      - name: Godot
+        id: godot
+        if: env.WHAT != 'engine'
+        run: |
+          curl -sSfL --retry 3 -o $RUNNER_TEMP/godot.zip \
+            "https://github.com/godotengine/godot/releases/download/$GODOT_VERSION-stable/Godot_v$GODOT_VERSION-stable_macos.universal.zip"
+          echo "$GODOT_SHA512  $RUNNER_TEMP/godot.zip" | shasum -a 512 -c
+          sudo ditto -xk $RUNNER_TEMP/godot.zip /Applications
+          # (regress.sh's `timeout`: macOS has none)
+          command -v timeout || brew install coreutils
+          # (replay_movie's. Without it that one fails alone)
+          [[ -x /opt/homebrew/bin/ffmpeg ]] || brew install ffmpeg || true
+          # (the pictures imported without the extension there: with it Godot 4.7.2 aborts as it ends the first import)
+          mv godot/bin $RUNNER_TEMP/bin
+          /Applications/Godot.app/Contents/MacOS/Godot --headless --path godot --import > $RUNNER_TEMP/import.txt 2>&1 || { cat $RUNNER_TEMP/import.txt; exit 1 }
+          mv $RUNNER_TEMP/bin godot/bin
+
+      - name: The game's tests
+        if: env.WHAT == 'all' || env.WHAT == 'game'
+        run: |
+          out=$RUNNER_TEMP/regress
+          tools/regress.sh $out public ${=TESTS}
+          { print '```'; cat $out/summary.txt; print '```' } >> $GITHUB_STEP_SUMMARY
+          grep -qE ': PASS' $out/summary.txt || { print "nothing ran"; exit 1 }
+          if grep -qE 'FAIL|NO VERDICT' $out/summary.txt; then
+            # (the failing ones' own words: what's kept below takes a download)
+            for name in $(grep -E 'FAIL|NO VERDICT' $out/summary.txt | awk '{print $2}' | tr -d : | sort -u); do
+              [[ -f $out/$name/log.txt ]] || continue
+              print "::group::$name"
+              grep -E 'FAIL|WRONG|ERROR|panicked|STUCK' $out/$name/log.txt | cut -c1-400 | head -40 || true
+              print "the end of its log:"; tail -15 $out/$name/log.txt | cut -c1-400
+              print "::endgroup::"
+            done
+            exit 1
+          fi
+
+      - name: The branch's own script
+        if: ${{ !cancelled() && env.SCRIPT != '' && steps.godot.outcome == 'success' }}
+        run: |
+          mkdir -p $RUNNER_TEMP/script
+          $SCRIPT $RUNNER_TEMP/script
+
+      - uses: actions/upload-artifact@v7
+        if: failure() && env.WHAT != 'engine'
+        with:
+          name: regress
+          path: |
+            ${{ runner.temp }}/regress
+            ${{ runner.temp }}/script
+          retention-days: 7
+
+      - name: The engine's tests
+        if: ${{ !cancelled() && (env.WHAT == 'all' || env.WHAT == 'engine') }}
+        timeout-minutes: 60
+        run: |
+          if [[ -n "${{ steps.made.outputs.there }}" ]]; then tools/mac_builds.sh test
+          else cargo nextest run --cargo-profile quick; fi
+
+      - name: The Python tests, on the Mac's wheel
+        if: ${{ !cancelled() && (env.WHAT == 'all' || env.WHAT == 'engine') }}
+        run: |
+          pip install maturin
+          mkdir -p ~/.cargo/bin   # (where the script looks for it: the runner's Rust is Homebrew's)
+          ln -sf $(command -v maturin) ~/.cargo/bin/maturin
+          tools/python_tests.sh

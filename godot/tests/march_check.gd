@@ -1,15 +1,16 @@
 extends Node
-## A solid fractal's picture held against the engine's own numbers (main.gd --map=<a .march.json>
-## --test=res://tests/march_check.gd --drone --out=<folder>): the drone held where the map starts it, the picture kept
-## (<map>.png), then drawn as how far each ray went (the shaders' "show" 2), and at every STEP'th pixel each way where the
-## ray met the fractal given to the engine's float64 numbers: how far from the surface do they have that point? The flight
-## measures by them, so the two are one surface or the drone flies by another than you see. Printed: how many rays met it
-## or missed it in both, how far off the engine's surface the points drawn are, and the steps a ray takes. PASS if AGREE
-## of the rays are the same in both and no further off than WITHIN (a ray stops half a pixel off: TOUCH). Those still
-## under way at the shader's last step (MOST_STEPS) end short of the surface by design, a strip along the horizon of a
-## wall, mostly in the fog: they're counted apart, and may be no more than SHORT of all. With the fractal drawn into a
-## smaller picture first (the map's "resolution" or --resolution= under 1), it's that picture's pixels that are held
-## against the engine, each eye's of a headset; that the view then shows them where they belong is xr_march.gd's.
+## A solid fractal's picture held against the engine's own numbers (main.gd --map=<a .march.json or a .copies.json>
+## --test=res://tests/march_check.gd --drone --out=<folder>): the drone held where the map starts it (or where it was in
+## a state of a flight there, a file: --state=), the picture kept (<map>.png), then drawn as how far each ray went (the
+## shaders' "show" 2), and at every STEP'th pixel each way where the ray met the fractal given to the engine's float64
+## numbers: how far from the surface do they have that point? The flight measures by them, so the two are one surface or
+## the drone flies by another than you see. Printed: how many rays met it or missed it in both, how far off the engine's
+## surface the points drawn are, and the steps a ray takes. PASS if AGREE of the rays are the same in both and no
+## further off than WITHIN (a ray stops half a pixel off: TOUCH). Those still under way at the shader's last step
+## (MOST_STEPS) end short of the surface by design, a strip along the horizon of a wall, mostly in the fog: they're
+## counted apart, and may be no more than SHORT of all. With the fractal drawn into a smaller picture first (the map's
+## "resolution" or --resolution= under 1), it's that picture's pixels that are held against the engine, each eye's of a
+## headset; that the view then shows them where they belong is xr_march.gd's.
 
 const Args := preload("res://args.gd")
 const STEP := 7
@@ -23,20 +24,38 @@ const WITHIN := 1.0
 const SETTLE := 3
 
 var out := ""
+var state := ""
+var msaa: Viewport.MSAA
 
 
 func _ready() -> void:
 	for argument in Args.user():
 		if argument.begins_with("--out="):
 			out = argument.trim_prefix("--out=")
+		elif argument.begins_with("--state="):
+			state = argument.trim_prefix("--state=")
 	check.call_deferred()
+
+
+## The smaller picture's viewport, null of a map that has none
+func low_view(map: Node) -> SubViewport:
+	return map.low_view() if map.has_method("low_view") else null
 
 
 func picture(map: Node, what: int) -> Image:
 	map.set_show(what)
+	# (a triangle's edges aren't to mix two pixels' numbers, nor the sky to be read as one)
+	get_viewport().msaa_3d = Viewport.MSAA_DISABLED if what != 0 else msaa
+	var environment: Environment = get_parent().environment
+	if what != 0:
+		# (nor a line on the screen to change one: the screen's renderer draws the cavity on whatever has a normal)
+		get_parent().ui.change("app", "cavity", false)
+		get_parent().ui.change("app", "outlines", false)
+		environment.background_mode = Environment.BG_COLOR
+		environment.background_color = Color.BLACK
 	for i in SETTLE:
 		await RenderingServer.frame_post_draw
-	var low: SubViewport = map.low_view()
+	var low := low_view(map)
 	return (get_viewport() if low == null else low).get_texture().get_image()
 
 
@@ -52,7 +71,7 @@ func told(image: Image, at: Vector2i) -> float:
 ## The ways an eye's pixels look, and last its place from the drone's camera's (Godot's axes): the smaller picture's as
 ## the map tells them (low_ways()), else the camera's; none of an eye there isn't
 func looking(map: Node, eye: int, size: Vector2i, pixels: PackedVector2Array) -> PackedVector3Array:
-	if map.low_view() != null:
+	if low_view(map) != null:
 		var at := PackedVector2Array()
 		for pixel in pixels:
 			at.append(((pixel + Vector2(0.5, 0.5)) / Vector2(size) * 2.0 - Vector2.ONE) * Vector2(1.0, -1.0))
@@ -68,7 +87,13 @@ func looking(map: Node, eye: int, size: Vector2i, pixels: PackedVector2Array) ->
 func check() -> void:
 	var main := get_parent()
 	var map = main.map
+	if state != "":
+		var problem: String = map.follow(FileAccess.get_file_as_string(state))
+		if problem != "":
+			print("FAIL: %s not followed: %s" % [state, problem])
+			return get_tree().quit(1)
 	map.set_frozen(true)
+	msaa = get_viewport().msaa_3d
 	main.show_text(false)
 	if main.hud != null:
 		main.hud.visible = false
@@ -84,7 +109,7 @@ func check() -> void:
 	if out != "":
 		taken.save_png("%s/%s_steps.png" % [out, main.ui.name_of(main.map_path)])
 	# (the eyes of a smaller picture are side by side in it)
-	var size: Vector2i = map.drawn_pixels(far.get_size())
+	var size: Vector2i = map.drawn_pixels(far.get_size()) if map.has_method("drawn_pixels") else far.get_size()
 	var count := 0
 	var steps := 0.0
 	var ended: Array[bool] = []
@@ -112,7 +137,9 @@ func check() -> void:
 			# (a pixel's angle there, the bigger of its two: the shader's)
 			own_angles.append(maxf((looks[i + 1] - looks[i]).length(), (looks[i + 2] - looks[i]).length()))
 			var share := told(far, at)
-			own.append(pow(2.0, 16.0 * share) if share > 0.0 else -1.0)
+			var gone := pow(2.0, 17.0 * share) if share > 0.0 else -1.0
+			# (what a tree has past the view's far end is drawn where one of its solids begins nearer: all fog there)
+			own.append(gone if gone < main.camera.far else -1.0)
 		count += 1
 		met.append_array(map.meets(looks[-1], ways, own_angles))
 		clear.append_array(map.clears(looks[-1], ways, own))

@@ -137,9 +137,9 @@ func _process(delta: float) -> void:
 	camera.extra = effects
 
 
-## The kinds of map with walls all round the drone and no ground: a scene of objects, the fractals, the endless rooms. The
-## nearest wall changes at every turn
-const WALLED := ["ErScene", "ErFractal", "ErMarch", "ErRooms"]
+## The kinds of map with walls all round the drone and no ground: a scene of objects, the fractals, the endless rooms, the
+## trees. The nearest wall changes at every turn
+const WALLED := ["ErScene", "ErFractal", "ErMarch", "ErRooms", "ErCopies"]
 
 
 func walled() -> bool:
