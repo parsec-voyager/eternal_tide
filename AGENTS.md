@@ -143,9 +143,17 @@ engine useful for other kinds of flight too.
   quest`. Godot errors in any test's log are a FAIL.
 - When the local commits pile up past what targeted runs can cover (big refactors, 15 or so floor or frames
   commits), say so in a report rather than starting the suite unasked.
-- CI runs take some 12 minutes (windows-x64 is the slow job), and each failed run emails the user: fewer, batched
-  pushes. Never register the Mac as a self-hosted runner (the repos are public). Each repo sets its own commit
-  identity; don't set a global one. Ask before changing a repo's visibility or deleting anything on GitHub.
+- **Push to a pull request seldom.** GitHub's checks are for work that's done, not for trying things out: a push of engine
+  code starts a dozen jobs and takes an hour of its machines, which every thread shares (40 jobs at once for the
+  account, 5 on Macs), and each failed run emails the user.
+  - Finish first, tested where you are (docs/testing.md, "Quick tests"), then open the pull request. Until then push the
+    branch as often as you like: without a pull request nothing runs.
+  - Work goes on after all? Make it a draft: a draft's pushes run nothing, and marking it ready runs the checks (`gh api
+    -X PUT repos/<owner>/<repo>/pulls/<n>/ccr/convert_to_draft` in a cloud session, and `ready_for_review`).
+  - One push for all of a round's mends. Main is merged into a branch for a conflict, or when it changed what the branch
+    builds on, not to be up to date.
+- Never register the Mac as a self-hosted runner (the repos are public). Each repo sets its own commit identity; don't
+  set a global one. Ask before changing a repo's visibility or deleting anything on GitHub.
 - A regression found: bisect the local commits with targeted runs, not full suites.
 - Core releases, when verified work needs one (the suite passed, CI green): bump the version (`Cargo.toml`'s
   workspace and `pyproject.toml`), commit, tag `vX.Y.Z`, one push of main and the tag (the tag's CI run makes the
