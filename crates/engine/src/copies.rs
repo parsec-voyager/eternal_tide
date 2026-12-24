@@ -17,13 +17,14 @@
 //! it. So a limb a million times the drone's size with the drone deep in it is as good as not there until the drone
 //! comes up to that size, and it changes nothing from which height it's been looked for.
 //!
-//! What's drawn is picked from the same pieces ([`pick`]): the solids a pixel thick or more, as a host's shader takes
-//! them.
+//! What's drawn is picked from the same pieces ([`pick`]): the solids a pixel thick or more (a flat disk two across or
+//! more), as a host's shader takes them.
 //!
 //! What's under a hundredth of its distance is left out of the distance (auto scale's), and comes in smoothly: a
 //! piece's copies are held back by the part of its ball not yet eased in, so the distance never jumps as they come.
 
 mod address;
+mod disk;
 mod near;
 mod place;
 mod rules;

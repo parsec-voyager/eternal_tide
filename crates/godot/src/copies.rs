@@ -37,7 +37,7 @@ use eternal_return_engine::place::Wide;
 use eternal_return_engine::surface::Surface;
 use godot::classes::{INode3D, Node3D, RenderingServer, ShaderMaterial};
 use godot::prelude::*;
-use mesh::{INSIDE, LEVELS, Level, triangles};
+use mesh::{LEVELS, Level, look_of, triangles};
 use serde_json::Value;
 use std::cell::OnceCell;
 use std::sync::Arc;
@@ -69,7 +69,7 @@ struct ErCopies {
     found: Option<(V3, f64)>,
     picker: Option<Picker>,
     levels: Vec<Level>,
-    /// The levels' material, and that of what the eye may be inside of
+    /// The levels' materials (mesh::Look): the cones', the disks', and that of what the eye may be inside of
     materials: Vec<Gd<ShaderMaterial>>,
     /// The nearest point of the surface to the drone's camera (shown), and its distance: the height the scripts read
     /// (None right on it)
@@ -183,13 +183,13 @@ impl ErCopies {
         self.drone = Drone::new(self.live.flight.as_ref().ok(), camera, far / DRONE_HEIGHT);
         self.drone.set_host_clip_start(self.host_clip_start);
         self.flown = Some(flown);
-        for name in ["copies", "copies_inside"] {
+        for name in ["copies", "copies_disk", "copies_inside"] {
             let mut material = ShaderMaterial::new_gd();
             material.set_shader(&shader(&format!("res://{name}.gdshader"))?);
             self.materials.push(material);
         }
         for level in 0..LEVELS {
-            let level = Level::new(level, &self.materials[(level >= INSIDE) as usize]);
+            let level = Level::new(level, &self.materials[look_of(level) as usize]);
             self.base_mut().add_child(&level.node);
             self.levels.push(level);
         }
@@ -278,8 +278,9 @@ impl ErCopies {
             let by = unit / batch.order.size;
             let far = [0, 1, 2].map(|k| eye[k] - from[k]).iter().map(|x| x * x).sum::<f64>().sqrt();
             let ask = &batch.order.ask;
-            let (nearer, finer) = (ask.reach * by < reach, ask.thin > 1.01 * pixel);
-            (far / (by * batch.slack)).max(if nearer || finer { 1.0 } else { 0.0 })
+            // (one picked for a much finer view has more than it needs: as a flight begins, the lens isn't set yet)
+            let (nearer, other) = (ask.reach * by < reach, ask.thin > 1.01 * pixel || ask.thin < 0.9 * pixel);
+            (far / (by * batch.slack)).max(if nearer || other { 1.0 } else { 0.0 })
         });
         let elsewhere = !(gone < ELSEWHERE);
         if gone < MARGIN || (!elsewhere && self.picker.as_ref().is_none_or(|picker| picker.busy)) {
