@@ -6,17 +6,20 @@ extends Node
 ## float64 numbers: how far from the surface do they have that point (or from where the engine's own ray ends)? The
 ## flight measures by them, so the two are one surface or the drone flies by another than you see. Printed: how many
 ## rays met it or missed it in both, how far off the engine's surface the points drawn are, and the steps a ray takes.
-## PASS if AGREE of the rays are the same in both and no further off than WITHIN (a ray stops half a pixel off: TOUCH).
-## Those still under way at the shader's last step (MOST_STEPS) end short of the surface by design, a strip along the
-## horizon of a wall, mostly in the fog: they're counted apart, and may be no more than SHORT of all. With the fractal
-## drawn into a smaller picture first (the map's "resolution" or --resolution= under 1), it's that picture's pixels
-## that are held against the engine, each eye's of a headset; that the view then shows them where they belong is
+## PASS if AGREE of the rays are the same in both and no further off than WITHIN (a ray stops half a pixel off: TOUCH),
+## and no more than PAST of them end beyond where the engine's own do at pixels an eighth the size, by over a hundredth
+## of the way: slipped by an edge, not by a hair's breadth. Those still under way at the shader's last step (MOST_STEPS)
+## end short of the surface by design, a strip along the horizon of a wall, mostly in the fog: they're counted apart,
+## and may be no more than SHORT of all. With the fractal drawn into a smaller picture first (the map's "resolution" or
+## --resolution= under 1), it's that picture's pixels that are held against the engine, each eye's of a headset; that
+## the view then shows them where they belong is
 ## xr_march.gd's.
 
 const Args := preload("res://args.gd")
 const STEP := 7
 const AGREE := 0.995
 const SHORT := 0.05
+const PAST := 0.002
 ## The shaders' (march_head.gdshaderinc)
 const MOST_STEPS := 160
 ## Pixels
@@ -118,6 +121,7 @@ func check() -> void:
 	var drawn := PackedFloat64Array()
 	var met := PackedFloat64Array()
 	var clear := PackedFloat64Array()
+	var close := PackedFloat64Array()
 	var pixels := PackedVector2Array()
 	for y in range(0, size.y, STEP):
 		for x in range(0, size.x, STEP):
@@ -144,10 +148,15 @@ func check() -> void:
 		count += 1
 		met.append_array(map.meets(looks[-1], ways, own_angles))
 		clear.append_array(map.clears(looks[-1], ways, own))
+		var fine := own_angles.duplicate()
+		for i in fine.size():
+			fine[i] /= 8.0
+		close.append_array(map.meets(looks[-1], ways, fine))
 		angles.append_array(own_angles)
 		drawn.append_array(own)
 	var agree := 0
 	var astray := 0
+	var past := 0
 	var off: Array[float] = []
 	for i in drawn.size():
 		if not ended[i]:
@@ -157,6 +166,7 @@ func check() -> void:
 			agree += 1 if same else 0
 			astray += 0 if same else 1
 			continue
+		past += 1 if close[i] > 0.0 and drawn[i] > 1.01 * close[i] else 0
 		# (a speck of a kind drawn whole bridges gaps some pixels wide: there it's the engine's ray, which goes by the same
 		# rule, that has to end where the pixel's did)
 		off.append(minf(absf(clear[i]), absf(met[i] - drawn[i])) / (angles[i] * drawn[i]))
@@ -170,6 +180,7 @@ func check() -> void:
 			off[off.size() * 99 / 100], off[-1]])
 	print("%d rays meet it in one of the two only" % astray)
 	var all := ended.count(true)
-	var passed := agree >= AGREE * all and all >= (1.0 - SHORT) * drawn.size()
-	print("%s: %.2f%% of the rays that ended agree" % ["PASS" if passed else "FAIL", 100.0 * agree / maxi(all, 1)])
+	var passed := agree >= AGREE * all and past <= PAST * all and all >= (1.0 - SHORT) * drawn.size()
+	print("%s: %.2f%% of the rays that ended agree, %.2f%% went past an edge" % ["PASS" if passed else "FAIL",
+		100.0 * agree / maxi(all, 1), 100.0 * past / maxi(all, 1)])
 	get_tree().quit(0 if passed else 1)
