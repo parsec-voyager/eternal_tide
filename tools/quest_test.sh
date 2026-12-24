@@ -7,7 +7,8 @@
 # A test's app is then restarted plain (the log before that is in <out>/all.txt): left running, the user flew on in it
 # with the test's args, a test profile among them, and what they set there went into that, not their own.
 # Off a face (its proximity sensor's last event PROX_OFF: on a table, no one need wear it) the headset is woken and held
-# awake as if worn for the test; under a session's hold (quest_hold.sh) it is already awake and stays held. Lying still
+# awake as if worn for the test (quest_hold.sh's hold, no longer than the test, so its watch on the headset ends it if
+# this can't); under a session's hold (quest_hold.sh) it is already awake and stays held. Lying still
 # since it woke, it never starts tracking (its log says "Device is static" each second), so it has no boundary, and the
 # boundary's setup screen blocks every launch ("a Guardian dialog is currently showing"): then the boundary is paused
 # for the test, as it is with the boundary's dialog in front. Tracking (worn, or put down after), it is left on, unless
@@ -15,31 +16,41 @@
 # paused too and the app launched again with the same args, three launches at most. All undone when this ends, however
 # it ends but a kill -9: a headset this woke then sleeps. (Held, the headset no longer says whether it is worn: tracking
 # tells.)
+# (taken here: in a function $0 is the function's name)
+here=${0:A:h}
 A=~/Library/Android/sdk/platform-tools/adb
 P=org.eternaltide.flight
 out=$1; limit=$2; shift 2
 mkdir -p $out
 held=0; woke=0; paused=-
+# Whether the headset is still held for this test, or was never to be (worn)
+holds() { (( ! held && ! woke )) || [[ $($here/quest_hold.sh status 2>/dev/null) == held* ]] }
 restore() {
   [[ $paused != - ]] && $A shell setprop debug.oculus.guardian_pause ${paused:-0}
-  (( woke )) && $A shell am broadcast -a com.oculus.vrpowermanager.automation_disable > /dev/null
-  (( held )) && ${0:A:h}/quest_hold.sh busy 0
+  # (a hold that ended by itself keeps its reason, which stops the next test: not `off`)
+  (( woke )) && holds && $here/quest_hold.sh off > /dev/null
+  (( held )) && $here/quest_hold.sh busy 0
   (( woke || held )) && echo "headset: $( [[ $paused != - ]] && echo "boundary back as it was, " )$( (( held )) && echo "still held" || echo "left to sleep")"
   true
 }
 trap restore EXIT
 trap 'exit 1' INT TERM HUP
-hold=$(${0:A:h}/quest_hold.sh status 2>/dev/null)
-if [[ $hold == *(too hot|no power)* ]]; then
+hold=$($here/quest_hold.sh status 2>/dev/null)
+if [[ $hold == *(too hot|no power|heat unknown)* ]]; then
   echo "quest_test.sh: $(head -1 <<< $hold): nothing started. Its charger and its heat looked at, quest_hold.sh on or off"
   trap - EXIT
   exit 3
 fi
-[[ $hold == held* ]] && held=1 && ${0:A:h}/quest_hold.sh busy $limit
+if [[ $hold == held* ]]; then
+  $here/quest_hold.sh busy $limit
+  (( $? == 3 )) && { trap - EXIT; exit 3 }
+  held=1
+fi
 if (( ! held )) && $A shell dumpsys vrpowermanager | grep -q "LastEvent: PROX_OFF"; then
+  # (a hold of the test's own length, so it ends by itself too if the Mac doesn't live to end it)
+  $here/quest_hold.sh on $(( (limit + 900) / 3600.0 )) > /dev/null || { trap - EXIT; exit 3 }
   woke=1
-  $A shell input keyevent KEYCODE_WAKEUP
-  $A shell am broadcast -a com.oculus.vrpowermanager.prox_close > /dev/null
+  $here/quest_hold.sh busy $limit
 fi
 now=$($A shell 'date +"%m-%d %H:%M:%S.000"' | tr -d '\r')
 # (or its dialog up: it blocks every launch)
@@ -87,6 +98,7 @@ while (( $(date +%s) - start < limit )); do
       again=
     fi
     if [[ -n $again ]]; then
+      holds || break
       tries=$((tries + 1))
       if [[ $again == held ]]; then
         [[ $paused == - ]] && paused=$($A shell getprop debug.oculus.guardian_pause | tr -d '\r')
@@ -115,6 +127,7 @@ while (( $(date +%s) - start < limit )); do
   # put down on a table, tracking, so its boundary left on, found no boundary to keep, "ANCHOR_QUERY_FAILED", and the
   # app sat 4 minutes with no frame drawn and nothing logged). Its boundary paused and the app launched again
   if (( ! follow && tries < 3 && $(date +%s) - start > 25 )) && ! grep -qE "godot\s*:" $out/all.txt; then
+    holds || break
     tries=$((tries + 1))
     [[ $paused == - ]] && paused=$($A shell getprop debug.oculus.guardian_pause | tr -d '\r')
     $A shell setprop debug.oculus.guardian_pause 1
@@ -147,8 +160,6 @@ if (( ! follow )); then
   # again with nobody watching, the review of 18 December 2026)
   $A shell "run-as $P rm -f files/launch_args" 2> /dev/null
   # (not on a headset whose hold ended meanwhile, for its heat or its power: it sleeps)
-  if (( ! held )) || [[ $(${0:A:h}/quest_hold.sh status 2>/dev/null) == held* ]]; then
-    $A shell am start -n $P/com.godot.game.GodotAppLauncher > /dev/null
-  fi
+  holds && $A shell am start -n $P/com.godot.game.GodotAppLauncher > /dev/null
 fi
 cat $out/log.txt
