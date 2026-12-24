@@ -16,6 +16,8 @@
 //!   own distance's size;
 //! - so a pixel's work and its rounding are the same at every depth, and its numbers ordinary float32 ones.
 //!
+//! (A drawn ray's points in the bulb start later still, by a curve: [`bulb::CURVED`].)
+//!
 //! The nearer a point is to the camera the later the level it may start from: the view is a set of balls about the
 //! camera ([`SHELLS`] of them, each [`SHELL_STEP`] times smaller than the last) with a start of its own each.
 //!
@@ -27,11 +29,12 @@
 //! Mandelbrot set (2013), taken here to three dimensions.
 
 pub mod bulb;
+pub mod curve;
 pub mod folds;
 
 use crate::chart::V3;
 pub use crate::place::{Place, Wide};
-use crate::surface::Surface;
+use crate::surface::{RELAX, Surface};
 use std::ops::{Add, Mul, Neg, Sub};
 
 /// The balls about the camera a view is worked out for, and how many times smaller each is than the one round it
@@ -173,6 +176,20 @@ impl Surface for View {
         }
     }
 
+    fn stride(&self, p: V3, finest: f64) -> f64 {
+        match self {
+            View::Bulb(view) => view.stride(p, finest),
+            View::Folds(view) => view.distance(p, finest),
+        }
+    }
+
+    fn relax(&self) -> f64 {
+        match self {
+            View::Bulb(_) => bulb::RELAX,
+            View::Folds(_) => RELAX,
+        }
+    }
+
     /// All of a pixel where the distances are the fractal's own (the shaders' NEARER)
     fn nearer(&self) -> f64 {
         match self {
@@ -216,6 +233,14 @@ impl Surface for Seen {
     fn measure(&self, p: V3, finest: f64) -> Option<(f64, V3)> {
         let (far, way) = self.view.measure(self.in_view(p), finest / self.size)?;
         Some((self.size * far, way))
+    }
+
+    fn stride(&self, p: V3, finest: f64) -> f64 {
+        self.size * self.view.stride(self.in_view(p), finest / self.size)
+    }
+
+    fn relax(&self) -> f64 {
+        self.view.relax()
     }
 
     fn nearer(&self) -> f64 {

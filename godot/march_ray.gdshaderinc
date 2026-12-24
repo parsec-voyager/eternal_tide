@@ -1,6 +1,6 @@
 // A ray marched through a solid fractal, whichever way it's drawn (march_main.gdshaderinc over the view itself,
 // march_low.gdshaderinc into a smaller picture first), after a shape's own two functions (march_bulb.gdshaderinc,
-// march_folds.gdshaderinc), and the share of a pixel its rays take for one, NEARER:
+// march_folds.gdshaderinc), and its rays' RELAX and NEARER:
 //   float step_from(vec3 p, float fine): how far a ray may go from p without passing the fractal, told down to fine
 //   vec3 surface(vec3 p, float pixel, out vec3 normal): the color of the fractal at p, where a pixel is that big, and the
 //   way its surface faces

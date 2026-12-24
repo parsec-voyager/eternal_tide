@@ -20,7 +20,7 @@ pub const FINE: f64 = 1.0;
 /// A ray steps this many times as far as it's clear: where the ball clear of the fractal at the step's end doesn't reach
 /// back to the one at its start, something may lie between them, and the step is taken again without (B. Keinert and
 /// others, "Enhanced Sphere Tracing", 2014). Over 8 dives' views (2026-12-22) it took 18.5 steps a ray for the sponge's
-/// 23.5 and 43 for the bulb's 60, the rays still under way after MOST_STEPS a fifth as many.
+/// 23.5, the rays still under way after MOST_STEPS a fifth as many. (The bulb's: [`crate::march::bulb::RELAX`].)
 pub const RELAX: f64 = 1.5;
 pub const MOST_STEPS: usize = 160;
 /// Within this share of how far off the surface was at a move's start, the move has met it (stop at surface)
@@ -35,6 +35,16 @@ pub trait Surface {
     /// How far p is from the surface and the way to its nearest point, a unit vector (None: right on it, as far as finest
     /// can tell, or inside a fractal that has an inside: a tree's branches are walls, the same from both sides)
     fn measure(&self, p: V3, finest: f64) -> Option<(f64, V3)>;
+
+    /// How clear a drawn ray takes p to be: [`Surface::step`], or what's further and as good as sure
+    fn stride(&self, p: V3, finest: f64) -> f64 {
+        self.step(p, finest)
+    }
+
+    /// How many times as far as it's clear a ray steps (the shaders' RELAX)
+    fn relax(&self) -> f64 {
+        RELAX
+    }
 
     /// The share of a pixel that a ray takes for one, as it's marched
     fn nearer(&self) -> f64 {
@@ -69,7 +79,7 @@ pub trait Surface {
         let pixel = self.nearer() * pixel;
         let (mut along, mut clear_before, mut went) = (0.0, 0.0, 0.0);
         for _ in 0..MOST_STEPS {
-            let clear = self.step([0, 1, 2].map(|k| from[k] + way[k] * along), FINE * pixel * along);
+            let clear = self.stride([0, 1, 2].map(|k| from[k] + way[k] * along), FINE * pixel * along);
             if went > clear_before && clear + clear_before < went {
                 along += clear_before - went;
                 (went, clear_before) = (0.0, 0.0);
@@ -78,7 +88,7 @@ pub trait Surface {
             if clear < TOUCH * pixel * along {
                 return Some(along);
             }
-            (went, clear_before) = (RELAX * clear, clear);
+            (went, clear_before) = (self.relax() * clear, clear);
             along += went;
             if along > far {
                 return None;

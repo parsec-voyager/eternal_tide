@@ -1567,8 +1567,11 @@ Last checked: 22 December.
   frames appear on a flat surface as you get closer"). The sponge held to it already; the bulb's bumps swelled out of
   smooth walls and its patches changed color. Its rays now stop at half the distance off, and a step of its orbit colors
   only its own small spots (24 December, the user's pick from a film): 4 times nearer, 7 to 8 of 10 points have the
-  color they had (4 to 6 before). It takes 2% more steps a ray from outside, 17 to 22% more close up and deep down: the
-  bulb's times above are to be taken again.
+  color they had (4 to 6 before). It takes 2% more steps a ray from outside, 17 to 22% more close up and deep down.
+- Then the bulb was made faster with the same picture (24 December, `LONGER` and `CURVED` in `march/bulb.rs`): close up
+  and deep down a frame takes some half the time or less in software drawing. The bulb's headset times above are to be
+  taken again. If it's still too slow: a first pass at 8 by 8 pixels a ray (some 20% less, simulated), or the points near
+  a wall started over from one of the ray's own (25% less, before `CURVED`, which may have taken some of that).
 - A heavy view that follows a light one has a long frame or two there, 101 to 313 ms at 1.0, each once: the headset draws it
   at the light one's size, three times the pixels, till its system has shrunk it a second or two later (its log's
   `SF=0.89` with `App=291ms`, then `SF=0.50`). That's the bulb's long frame; the sponge's 101 to 116 ms look like two such
