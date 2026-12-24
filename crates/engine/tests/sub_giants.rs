@@ -162,6 +162,63 @@ fn a_smooth_charts_giant_levels_deep_down_are_built_round_the_camera() {
     }
 }
 
+/// A kept level much wider than a window asked of it is cut down to the window for the build (sub_giants' trimmed()): the
+/// levels come out as from one kept for that window alone. Here a window half a cell across, a far-off level's by the
+/// drone: cut to its reach with no tiles round it, a beam ending on a corner outside had only some of that corner's
+/// tiles, and came out up to a third too wide or narrow (22 December 2026).
+#[test]
+fn a_kept_level_cut_down_to_a_window_builds_what_one_kept_for_it_does() {
+    let data = read("sub_giants.json");
+    let mut seen = std::collections::BTreeSet::new();
+    let mut with_faces = 0;
+    for case in data["cases"].as_array().unwrap() {
+        let name = case["map"].as_str().unwrap();
+        let (level, size) = (case["windows"][0][0].as_i64().unwrap(), float(&case["windows"][0][2]));
+        // (a level of a map once: a build's a second or more unoptimized)
+        if !seen.insert((name, level)) {
+            continue;
+        }
+        let map = sub_map(name);
+        let giant = GiantShape::of(&pieces(&data["maps"][name]["pieces"]));
+        let chart = map.chart();
+        let text = data["worlds"][case["world"].as_u64().unwrap() as usize].as_str().unwrap();
+        let (levels, world) = World::from_text(text, map.rho, 2, &map.mesh).unwrap();
+        let here = Here { text, world: &world, levels };
+        let of = Map {
+            rule: map.rule,
+            mesh: &map.mesh,
+            chart: &chart,
+            search: &map.search,
+            faces: &map.faces,
+            corner_edges: &map.corner_edges,
+            overbuilt: float(&data["overbuilt"]),
+        };
+        let lattice = lattice_of(&map);
+        let (camera, h) = (point(&case["camera"]), float(&case["h"]));
+        let under = map.asked(|| below(&map.mesh, &chart, &map.search, &world, camera, None)).unwrap();
+        let foot = under.foot.map(|x| x * world.rho);
+        let window = 0.5 * size;
+        // The level's faces in the window, from levels kept for one so many times as wide
+        let built = |wider: f64| {
+            let store = Levels::default();
+            let need = |_: i64| wider * window;
+            map.asked(|| store.kept_levels(&of, &here, &under, level, foot, &need, None)).unwrap();
+            let tiles = store.level(&of, &here, level).unwrap().map_or(0, |kept| kept.tiles.len());
+            let ask = Ask { windows: &[(level, window, size)], camera, h, view: window };
+            let made = map.asked(|| sub_giants::build(&of, &lattice, &store, &here, &under, &giant, &ask)).unwrap();
+            let faces = made[0].level.faces.as_ref();
+            (tiles, faces.map_or((0, 0.0), |(c, s, _)| (s.len(), c.iter().map(|x| x.abs()).sum::<f64>())))
+        };
+        let (few, alone) = built(1.0);
+        let (many, after) = built(72.0);
+        println!("{name}, level {level} of {levels}: {few} tiles kept {alone:?}, {many} {after:?}");
+        assert_eq!(alone.0, after.0, "{name}, level {level}: how many faces");
+        assert!((alone.1 - after.1).abs() <= 1e-9 * alone.1, "{name}, level {level}: {} for {}", after.1, alone.1);
+        with_faces += (many > 5000 && alone.0 > 0) as usize;
+    }
+    assert!(with_faces >= 3, "{with_faces} levels cut down that have faces");
+}
+
 struct Counted {
     with_faces: usize,
     split: usize,

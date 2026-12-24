@@ -309,6 +309,9 @@ pub struct Features {
     camera: f64,
     /// How much of that was the last step's (shown_camera())
     camera_step: f64,
+    /// How fast flight may shrink the distance auto scale measures (as e to the minus this, a second), where the host
+    /// can't keep up with more; without end: as fast as it's flown
+    pub approach_most: f64,
     reference: Option<f64>,
     /// While zoom is held toward a surface: how much further the zoom's moves have taken the reference than the zoom's
     /// own factor would (1: no further), and so the drone's lengths from the surface auto scale keeps
@@ -354,21 +357,21 @@ fn times(a: Vec3, s: f64) -> Vec3 {
     [a[0] * s, a[1] * s, a[2] * s]
 }
 
-fn dot(a: Vec3, b: Vec3) -> f64 {
+pub fn dot(a: Vec3, b: Vec3) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
-fn cross(a: Vec3, b: Vec3) -> Vec3 {
+pub fn cross(a: Vec3, b: Vec3) -> Vec3 {
     [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
 }
 
-fn length(a: Vec3) -> f64 {
+pub fn length(a: Vec3) -> f64 {
     dot(a, a).sqrt()
 }
 
 /// q at unit length: the features compose turns every step, and a turn's rounding, fed through the frame and the
 /// camera into the next turn, grew without bound (an orbit's quaternions overflowed in under half a second)
-fn unit(q: Quat) -> Quat {
+pub fn unit(q: Quat) -> Quat {
     let n = (q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]).sqrt();
     [q[0] / n, q[1] / n, q[2] / n, q[3] / n]
 }
@@ -378,13 +381,13 @@ fn conj(q: Quat) -> Quat {
 }
 
 /// v turned by q
-fn rotate(q: Quat, v: Vec3) -> Vec3 {
+pub fn rotate(q: Quat, v: Vec3) -> Vec3 {
     let m = rotation_matrix(q);
     [dot(m[0], v), dot(m[1], v), dot(m[2], v)]
 }
 
 /// The turn by angle about a unit axis
-fn turn_by(axis: Vec3, angle: f64) -> Quat {
+pub fn turn_by(axis: Vec3, angle: f64) -> Quat {
     let (s, c) = (0.5 * angle).sin_cos();
     [c, axis[0] * s, axis[1] * s, axis[2] * s]
 }
@@ -458,6 +461,7 @@ impl Features {
             flown: None,
             camera: 1.0,
             camera_step: 1.0,
+            approach_most: f64::INFINITY,
             reference: None,
             zoomed_apart: 1.0,
             measured_by: (false, None),
@@ -522,6 +526,14 @@ impl Features {
         self.velocity_before = rotate(turn, self.velocity_before);
         self.clip_start *= s;
         self.clip_end *= s;
+    }
+
+    /// The drone turned about its camera by the host itself (a mouse's look), at once: the pose a step ago with it, so
+    /// all of the turn is shown now; its velocity and its frame stay as they are
+    pub fn look(&mut self, pose: &mut Pose, turn: Quat) {
+        for p in std::iter::once(pose).chain(self.before.as_mut()) {
+            p.orientation = unit(quat_multiply(turn, p.orientation));
+        }
     }
 
     /// Where stop at surface checks the next step's flight from (where the last step ended; None while there's nothing to
@@ -862,7 +874,8 @@ impl Features {
         let way = split(sub(point, pose.position), settings.auto_scale_axes);
         // (the move's way toward it times the distance, against the share of the distance's square: no root taken)
         let (toward, square) = (dot(moved, way), dot(way, way));
-        if toward > MOST_APPROACH * square { MOST_APPROACH * square / toward } else { 1.0 }
+        let most = MOST_APPROACH.min(-(-self.approach_most * STEP).exp_m1());
+        if toward > most * square { most * square / toward } else { 1.0 }
     }
 
     /// The distance auto scale keeps the drone's scale in step with: to what it measures to, along its Split Axes

@@ -58,7 +58,7 @@ use eternal_return_engine::mesh_pieces::{self, Pieces};
 use eternal_return_engine::motion::Motion;
 use eternal_return_engine::settle;
 use eternal_return_engine::smooth::Stop;
-use eternal_return_engine::solids::{Measures, Piece};
+use eternal_return_engine::solids::{Measures, Piece, opening};
 use eternal_return_engine::sphere_ico::{self, IcoWorld};
 use eternal_return_engine::sphere_ico_pieces::{self, IcoLazyPlacer, Icosahedron};
 use eternal_return_engine::sphere_pieces::{self, Cube, LazyPlacer};
@@ -73,11 +73,12 @@ use godot::classes::{
 use godot::prelude::*;
 use serde_json::Value;
 use std::cell::RefCell;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, mpsc};
 use std::time::Instant;
 
+mod arches;
 mod builder;
 mod frames_map;
 mod giants;
@@ -177,7 +178,8 @@ fn detail_angle(pixels: f64) -> f64 {
     if pixels > 0.0 { pixels / PIXELS_A_RADIAN } else { 0.0 }
 }
 
-/// An instance's floats in a MultiMesh's buffer: its 3 x 4 transform, then its custom data (its bend: instances())
+/// An instance's floats in a MultiMesh's buffer: its 3 x 4 transform, then its custom data (its bend and its number:
+/// instances())
 const INSTANCE_FLOATS: usize = 16;
 /// Diving, the levels wanted within this long are built before they are (parts.EARLY_TIME), this many at most
 /// (parts.EARLY_MOST)
@@ -677,34 +679,29 @@ impl Frames {
     /// The level objects, made under parent (the map's node: Blender's axes), and the pieces' meshes; host the node's
     /// class, which the frames' warnings name
     pub fn new(map: &FramesMap, parent: &mut Gd<Node3D>, host: &'static str) -> Frames {
-        let shaders = [SHADER.to_string(), under_shader()]
-            .map(|code| crate::kept_shader(&crate::material_code(&crate::looked(&code))));
+        let shaders = [SHADER.to_string(), under_shader()].map(|code| {
+            crate::kept_shader(&crate::material_code(&crate::numbered(&crate::looked(&code), PIECE_NUMBER)))
+        });
         let mut material = ShaderMaterial::new_gd();
         material.set_shader(&shaders[0]);
         // (the one from under the surface compiled now too: first set as the camera first went under, dress(), it
         // held that tick 49 to 52 ms in the headset, the triangles monkey's first climb, 18 December 2026)
         crate::warmed(&shaders[1]);
-        // (a beam's levels of detail cut across its length so the shader can bend it: refs are each level color's
-        // posts then beams)
+        // (refs are each level color's posts then beams. A beam's levels of detail are cut across its length so the
+        // shader can bend it, where the map's bend at all: a cut beam has 130 triangles for a whole one's 112, 82 for
+        // 56 a little way off, and on flat faces the cut changed nothing seen)
+        let lengths = |r: usize| if r % 2 == 1 && map.bends() { BEAM_LENGTHS } else { 1 };
         let meshes: Vec<Vec<Detail>> = map
             .refs
             .iter()
             .enumerate()
             .map(|(r, solid)| {
-                let made = details(solid);
-                if r % 2 == 0 {
-                    made
-                } else {
-                    made.into_iter().map(|d| Detail { error: d.error, mesh: sliced(&d.mesh) }).collect()
-                }
+                let made = details(solid).into_iter();
+                made.map(|d| Detail { error: d.error, mesh: packed(&d.mesh, lengths(r)) }).collect()
             })
             .collect();
-        let under_meshes: Vec<Option<Gd<ArrayMesh>>> = map
-            .refs
-            .iter()
-            .enumerate()
-            .map(|(r, solid)| under_mesh(solid).map(|m| if r % 2 == 0 { m } else { sliced(&m) }))
-            .collect();
+        let under_meshes: Vec<Option<Gd<ArrayMesh>>> =
+            map.refs.iter().enumerate().map(|(r, solid)| under_mesh(solid).map(|m| packed(&m, lengths(r)))).collect();
         // (each solid's box: its full mesh's, the others' triangles being among its corners, and its part under the
         // ground's)
         let bounds = (meshes.iter().zip(&under_meshes))

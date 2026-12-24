@@ -85,6 +85,7 @@ made-up tileset for tests). See [earth.md](earth.md).
 Surface maps (`ErSurfaceMap`):
 - `lib.rs`: the node: the engine's floor, its tick, the builds' uploads. `util.rs`: shared helpers (including
   `placeable()`, `drawn_within()`, `linear_uniform()`). `readouts.rs`: the stats line, the trace, what tests ask.
+- `reloaded.rs`: where the drone is, found again on the map loaded again from a changed file.
 - `map.rs`: a map file as the add-on's `tools/export_map.py` writes it, loaded.
 - `patches.rs`: a cells map's floor levels drawn with no builds. `sub_patches.rs`: a substitution map's.
 - `built_levels.rs`: the floor's built levels, uploaded as they land. `floor_view.rs`: their pieces outside
@@ -95,6 +96,7 @@ Surface maps (`ErSurfaceMap`):
   sent to be drawn), `frames/solids.rs`, `frames/giants.rs`, `frames/sphere_worlds.rs`.
 - `mesh_data.rs`: meshes as Godot's renderer keeps them, made off the main thread and uploaded in chunks.
   `meshes.rs`: meshes made once and kept by key. `warmer.rs`: a smooth chart asked ahead of the drone.
+- `pace.rs`: a dive's pace held to what the frames can take (Ease Fast Dives).
 - `low_pass.rs`: a floor drawn through a lower-resolution pass (auto resolution).
 
 Other map kinds: `sphere.rs` (`ErSphere`; `sphere/globe.rs`, `sphere/passes.rs`), `planet.rs` (a sphere map's planet
@@ -118,9 +120,15 @@ of its own, `py_shapes.rs`, `py_convert.rs`.
 - `fly.gd`: the camera's flight (the camera stays at the origin and the map is drawn about it), autopilot, replay.
 - `xr.gd`: the headset (OpenXR): the rig, the controllers, the layered HUD and panel, performance levels.
 - `ui.gd`: the settings panel, from `ui_layout.json`; profiles. `hud.gd`: the screen's HUD.
-- `gamepad.gd`, `bindings.gd`, `pads.gd`: controllers and their bindings.
+- `gamepad.gd`, `bindings.gd`, `pads.gd`: controllers and their bindings. `easy.gd`: the Easy controls, one hand
+  pushing and the other looking, on every device (the engine's side: `look.rs` in crates/flight).
+- `menu.gd`: the start menu and the pause menu, over a live world; `worlds.json` and `worlds/` name and picture the
+  worlds it lists. `lesson.gd`: the first lesson, through three of the smooth Darb torus's arches
+  (`ErSurfaceMap.arches()`, `frames/arches.rs`).
+- `reload.gd`: the open map's file watched, and the map loaded again in place when it changes.
 - `link.gd`, `spectator.gd`: a pilot's flight sent to those watching (the spectator view).
 - `args.gd`: the run's arguments (on the Quest also `user://launch_args`).
 - Shaders: `fog.gdshaderinc` (the fog, the same formula in every material), `look.gdshaderinc` (the unlit look),
   `air.gdshaderinc` and `earth_sky.gdshader` (the Earth), `sky.gdshader`, `sphere*.gdshader*` (sphere maps).
+- `lines.gd`: Blender's outlines and cavity on the screen's picture, a compute shader on the camera's compositor.
 - `tests/`: about 190 test scripts; [testing.md](testing.md) says which to run when.

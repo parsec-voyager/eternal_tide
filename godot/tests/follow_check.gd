@@ -92,7 +92,7 @@ const SPHERE_SHOTS := [30, 300, 600]
 const SPHERE_LOOK := 25.0
 ## A fractal's: the dive at THRUST, the view turned each frame at the closest point drawn (by at most STEER_MOST of the
 ## yaw and pitch sticks), FRACTAL_OCTAVES deep (in loops of the lattice's factor: 24 of the Sierpinski tetrahedron's 2,
-## 16 of the gem galaxy's 3), pictured a third and two thirds of the way down; the climb FRACTAL_CLIMB octaves a second
+## 16 of the Cantor cubes' 3), pictured a third and two thirds of the way down; the climb FRACTAL_CLIMB octaves a second
 ## to FRACTAL_PAST loops above the start; each leg FRACTAL_LIMIT s at most
 const STEER_MOST := 0.3
 const FRACTAL_OCTAVES := 24.0

@@ -155,6 +155,20 @@ impl ErFlight {
     }
 }
 
+/// A map loaded again from its file while it's flown (reload.gd): what the new node asks of the one it takes the flight
+/// over from (flight_funcs!'s follow_map())
+pub trait Reloaded {
+    /// Whether the map's file was read
+    fn is_loaded(&self) -> bool;
+    /// The map's name, as its file has it
+    fn map_name(&self) -> &str;
+    /// The flight of the node before (its flight_state()) as this map is to take it, where the file's change means more
+    /// than another look: Err where the drone can't be where it was
+    fn carried(&mut self, _from: &Self, state: serde_json::Value) -> Result<serde_json::Value, String> {
+        Ok(state)
+    }
+}
+
 /// The flight #[func]s every map class has alike (ErSurfaceMap, ErSphere, ErEarth, ErFractal, ErMandelbrot, ErScene),
 /// written once as a second #[godot_api] block of the class's: each class has a `live` (map::Live), a `drone` and a
 /// `host_clip_start`, a follow_state(), and GodotDrone and godot's prelude in scope where it's called. (Six copies of
@@ -177,6 +191,55 @@ macro_rules! flight_funcs {
             #[func]
             fn follow(&mut self, state: GString) -> GString {
                 GString::from(self.follow_state(&state.to_string()).err().unwrap_or_default().as_str())
+            }
+
+            /// Whether the map's file was read (one that can't be leaves a node with nothing in it)
+            #[func]
+            fn loaded(&self) -> bool {
+                $crate::drone::Reloaded::is_loaded(self)
+            }
+
+            /// This map's file loaded again: the flight of the node it was followed, as a pilot's is (follow()), by this
+            /// map's own settings, whatever the file changed: "" if it's taken, else why the drone can't be where it was.
+            /// take_flight() then flies on from there.
+            #[func]
+            fn follow_map(&mut self, from: Gd<$class>) -> GString {
+                use $crate::drone::Reloaded;
+                let from = from.bind();
+                let taken = serde_json::from_str(&from.flight_state().to_string())
+                    .map_err(|e| format!("the flight before unread: {e}"))
+                    .and_then(|mut state: serde_json::Value| {
+                        // (the map may have another name now)
+                        state["map"] = self.map_name().into();
+                        self.carried(&from, state)
+                    })
+                    .and_then(|state| self.follow_state(&state.to_string()));
+                if taken.is_ok() {
+                    // (the lens clip as it was, of this map's own clip end)
+                    self.drone.set_lens_clip(from.drone.lens_clip());
+                }
+                GString::from(taken.err().unwrap_or_default().as_str())
+            }
+
+            /// A followed flight flown on from here, the drone this map's to fly again from the pose and velocity
+            /// followed last (a map loaded again, reload.gd's; a test's, fly.gd's --replay-fly). Its features start over
+            /// (a followed drone's are held): a step at rest first has them measure from here, as the pilot's had from
+            /// the step before, or the first step at the pilot's speed would be made whole, no nearer the surface than
+            /// its share and never stopped at it (approach_share(), stop_at_surface(): from the last step's measure)
+            #[func]
+            fn take_flight(&mut self) {
+                self.following = false;
+                let velocity = self.drone.velocity();
+                self.drone.set_velocity([0.0; 3]);
+                self.fly_frame(&[], &std::collections::BTreeMap::new(), eternal_return_core::features::STEP);
+                self.drone.set_velocity(velocity);
+            }
+
+            /// A followed drone's features as a flight's first step finds them, before take_flight(): this map's own
+            /// flight begun again where it began (the start menu's, menu.gd; Drone::start_over())
+            #[func]
+            fn start_over(&mut self) {
+                self.drone.start_over();
             }
 
             /// The controller axis a control is mapped to (a flight stick or a feature control), -1 for none
