@@ -31,8 +31,10 @@ const Args := preload("res://args.gd")
 const EyePictures := preload("res://tests/eye_pictures.gd")
 const SETTLE := 15.0
 ## The most pixels a view may differ by between the floor's levels in pieces and with their polygons in the order they
-## were built in (where two overlap, the first drawn shows)
-const SEAMS := 12
+## were built in (where two overlap, the first drawn shows): this share of the picture, and this many whatever its size.
+## (At the smooth monkey's heaviest moment 9 of 195,000 pixels at the most, and 42 of 3.1 million, 24 December 2026)
+const SEAMS := 40e-6
+const SEAMS_LEAST := 12
 
 var main
 var facing: Basis
@@ -450,6 +452,7 @@ func run() -> void:
 	var plain_differing := -1
 	var plain_pixels := 0
 	var plain_most := 0
+	var plain_allowed := SEAMS_LEAST
 	if floored and "--floor-both" in Args.user():
 		var hidden: Array[Node3D] = []
 		for child in main.map.get_children():
@@ -466,6 +469,7 @@ func run() -> void:
 			var plain := await look(list[i])
 			main.map.set_floor_plain(false)
 			var parts := await look(list[i])
+			plain_allowed = maxi(SEAMS_LEAST, int(SEAMS * plain.get_width() * plain.get_height()))
 			if plain.get_data() != parts.get_data():
 				plain_differing += 1
 				var a := plain.get_data()
@@ -523,8 +527,8 @@ func run() -> void:
 			problems.append("%d pieces of the floor in an eye's own view weren't drawn" % (floor[11] + floor[13]))
 		# (where two polygons overlap the other one may show: a few pixels a view. More is
 		# something of the floor missing or out of place.)
-		if plain_most > SEAMS:
-			problems.append("a view differs from the floor drawn plain by %d pixels" % plain_most)
+		if plain_most > plain_allowed:
+			problems.append("a view differs from the floor drawn plain by %d pixels (%d allowed)" % [plain_most, plain_allowed])
 	if relaid > 0:
 		problems.append("%d of %d new lay-outs differ" % [relaid, details.size()])
 	if differing > 0:
