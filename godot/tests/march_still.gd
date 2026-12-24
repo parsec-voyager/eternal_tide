@@ -80,7 +80,8 @@ func check() -> void:
 	main.ui.visible = false
 	if main.hud != null:
 		main.hud.visible = false
-	RenderingServer.global_shader_parameter_set("er_fog_in_materials", false)
+	main.ui.change("app", "cavity", false)
+	main.set_fog("er_fog_in_materials", false)
 	await picture(0)
 	before = await picture(0)
 	var size := before.get_size()
