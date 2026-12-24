@@ -15,7 +15,9 @@ file: engine_maps.map_of()), all its builds or only those numbered:
 
 On a Mac (its math library's last digits are in the answers: crates/engine/tests/built.rs), and with an add-on that still
 has surface_substitution.built_level(): its commit 66e3ba0 (24 December 2026) and the core 0.33.0. Only answers that come
-out another way are written.
+out another way are written. Both of those still cut bars within rounding of their ends, which bars.rs no longer does (its
+END): give split_along() the same in each first, two lines (the add-on's branch claude/project-thread-lj2uc5 has the
+Python's; in the core's bars.rs, `at > lo + end && at < hi - end`), or the slivers come back.
 
 No Blender, and no level stored: the recorded levels are tens of thousands of tiles each. Each build's level is cut
 anew from the faces down by the Python's own store (State, tiles(): the engine's `Levels::tiles` is held to it by
