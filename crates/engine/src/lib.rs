@@ -91,6 +91,7 @@
 //! - [`cell_floor`]: a cells map's floor kept from tick to tick (records, giant levels, builds).
 //! - [`giants`]: a cells map's giant floor levels' answers: the edge and tint of the level the drone is in.
 //! - [`records`]: a floor's levels and builds as recorded between ticks.
+//! - [`threads`]: the ones nobody here waits for, for a host to see them end.
 //! - [`tick`]: a floor tick's measurement: the levels wanted, by the drone's height and the sight.
 //! - [`motion`]: the drone's motion over the surface, smoothed: its descent (d ln h / dt), speed and the builds' costs.
 //! - [`closest`]: the nearest triangle and ray hits on a scene's meshes.
@@ -167,6 +168,7 @@ pub mod supply;
 pub mod supply_bounds;
 pub mod supply_fit;
 pub mod surface;
+pub mod threads;
 pub mod tick;
 pub mod tiling;
 pub mod view;
