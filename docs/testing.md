@@ -121,8 +121,9 @@ tests, its window drawn by Metal, on this repo's own maps.
 - Start it with the label `mac` on a pull request (off and on again for another run), or by hand: `gh workflow run
   mac.yml --ref <branch>`, with `-f what=engine` or `game` for half of it, `-f tests="ui_keys arch_pop"` for some of
   the game's, `-f script=tools/<name>.sh` for a script of the branch's own as well (`-f what=script`: that alone).
-- Never on every push: GitHub has few Macs. On 23 December 2026 three of five jobs waited 7 to 19 minutes and the other
-  two were cancelled after 20 to 24 with "not acquired by Runner". That's GitHub's capacity, not the code: run it again.
+- Never on every push: GitHub has few Macs. Of the first 14 jobs (23 and 24 December 2026) 8 got one, after 3 seconds
+  to 19 minutes, and 6 were cancelled after 15 to 24 with "not acquired by Runner". That's GitHub's capacity, not the
+  code: run it again. Once there it takes under an hour: the extension 7 minutes, the game's tests 32, the engine's 12.
 - What a pass there leaves out: the maps that aren't public. A flat one is flown in the place of the torus and the smooth
   maps (the runner's line names it), so nothing there bends or has corners or seams but the spheres. A change to the
   floor, the frames or a smooth map still flies its own maps on the user's Mac.
