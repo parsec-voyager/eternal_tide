@@ -71,6 +71,8 @@ var quit_item: Button
 var scrolls: RichTextLabel
 ## Where each controller's axes rested as the devices' page opened ([device, axis] -> position)
 var rested := {}
+## What the list's Sound turned off last, to turn on again (switch_sound())
+var silenced := {"wind": true}
 ## The pictures read so far (own_picture())
 var pictures := {}
 
@@ -395,6 +397,21 @@ func show_page(to: String) -> void:
 	first().grab_focus()
 
 
+## Whether any of the Sound tab's is on: what the list's Sound says
+func sounding() -> bool:
+	return main.ui.app("wind") or main.ui.app("drone_sound") != ""
+
+
+## The list's Sound pressed: all of it off, or what it last turned off on again (the wind, the first time)
+func switch_sound() -> void:
+	var to := silenced
+	if sounding():
+		silenced = {"wind": main.ui.app("wind"), "drone_sound": main.ui.app("drone_sound")}
+		to = {"wind": false, "drone_sound": ""}
+	for id in to:
+		main.ui.change("app", id, to[id])
+
+
 func list_page() -> void:
 	var headset: bool = main.xr != null
 	if home and not headset:
@@ -412,10 +429,10 @@ func list_page() -> void:
 	add_item(column, "Make your own world", show_page.bind("own"))
 	add_item(column, "Settings", settings)
 	if main.ui.schema["app"].has("wind"):
-		var sound := add_item(column, "Sound", Callable(), "on" if main.ui.app("wind") else "off")
+		var sound := add_item(column, "Sound", Callable(), "on" if sounding() else "off")
 		sound.pressed.connect(func() -> void:
-			main.ui.change("app", "wind", not main.ui.app("wind"))
-			(sound.get_child(0) as Label).text = "on" if main.ui.app("wind") else "off")
+			switch_sound()
+			(sound.get_child(0) as Label).text = "on" if sounding() else "off")
 	if not headset:
 		quit_item = add_item(column, "Quit", quit)
 	# What it's flown with, and the way to change it

@@ -157,6 +157,29 @@ func run() -> void:
 	Input.parse_input_event(event)
 	check("a gamepad's A says what to fly with, and presses nothing of the list that comes", menu.is_open and menu.page == "list" and ui.app("fly_with") != "keyboard", [menu.is_open, menu.page, ui.app("fly_with")])
 	ui.change("app", "fly_with", "keyboard")
+	# The sound, all of it at once
+	ui.change("app", "wind", false)
+	ui.change("app", "drone_sound", "")
+	menu.show_page("list")
+	await frames(2)
+	var says := func() -> String:
+		for button in menu.buttons():
+			if button.text == "Sound":
+				return (button.get_child(0) as Label).text
+		return ""
+	check("Sound is off till it's pressed", says.call() == "off", says.call())
+	await press("Sound")
+	check("pressed: the wind", says.call() == "on" and ui.app("wind") and ui.app("drone_sound") == "", [says.call(), ui.app("wind"), ui.app("drone_sound")])
+	ui.change("app", "wind", false)
+	ui.change("app", "drone_sound", "spaceship")
+	menu.show_page("list")
+	await frames(2)
+	check("on with the drone's sound alone", says.call() == "on", says.call())
+	await press("Sound")
+	check("off: that too", says.call() == "off" and not ui.app("wind") and ui.app("drone_sound") == "", [says.call(), ui.app("wind"), ui.app("drone_sound")])
+	await press("Sound")
+	check("on again: what it was", says.call() == "on" and not ui.app("wind") and ui.app("drone_sound") == "spaceship", [says.call(), ui.app("wind"), ui.app("drone_sound")])
+	ui.change("app", "drone_sound", "")
 	# The pages
 	await press("Worlds")
 	var cards: int = menu.buttons().size() - 1
