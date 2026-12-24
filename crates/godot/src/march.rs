@@ -4,9 +4,9 @@
 //! the other maps' nodes. What it is, how deep it goes and what it was written from: the engine's march module.
 //!
 //! A map point p is at center + unit p in the fractal, kept exactly (the engine's Place). The drone's pose is float64
-//! and auto scale keeps its size in step with how far the surface is, so a dive zooms in; whenever the drone's scale
-//! leaves LOW..HIGH the world is scaled by LOOP about the drone, its pose and the place together, so the numbers stay
-//! near 1 however deep it flies, and nothing in view moves.
+//! and auto scale keeps its size in step with how far the surface is, so a dive zooms in; whenever the drone's scale has
+//! left the loops' range (the engine's place module) the world is scaled about the drone, its pose and the place
+//! together, so the numbers stay near 1 however deep it flies, and nothing in view moves.
 //!
 //! Each frame, right before it's drawn, the engine works out the fractal about the drone's camera (View::new(): some
 //! 10 to 100 microseconds to 60 decades down) in the drawn world's units, and the shader marches by it. The next frame's
@@ -29,11 +29,12 @@ use crate::map::{Live, Selection, Sky, configs, field, floats, ray_meets};
 use crate::march_low::{Low, shader};
 use crate::sphere::passes::headset;
 use crate::xr_region::drawn_part;
-use dashu::integer::IBig;
 use eternal_return_core::features::{Surroundings, Target};
 use eternal_return_engine::chart::V3;
 use eternal_return_engine::mandelbrot::shifted;
-use eternal_return_engine::march::{Kind, Place, SHELLS, View, Wide, bulb, folds};
+use eternal_return_engine::march::{Kind, SHELLS, Seen, View, bulb, folds};
+use eternal_return_engine::place::{LOOP, Place, loop_due};
+use eternal_return_engine::surface::Surface;
 use godot::classes::geometry_instance_3d::ShadowCastingSetting;
 use godot::classes::{INode3D, MeshInstance3D, Node3D, QuadMesh, RenderingServer, ShaderMaterial, SubViewport};
 use godot::prelude::*;
@@ -42,44 +43,18 @@ use std::cell::OnceCell;
 use std::collections::BTreeMap;
 use std::time::Instant;
 
-/// The drone's scale is kept between LOW and HIGH map units a meter by scaling the world LOOP times or 1 / LOOP times
-/// about the drone
-const LOW: f64 = 1.0 / LOOP;
-const HIGH: f64 = LOOP;
-const LOOP: f64 = 256.0;
-/// A drone this many of its own meters from the map's origin has the origin moved to it (a flight let go of the
-/// fractal: its floats' digits)
-const AWAY: f64 = 1.0e6;
 /// How far the lens clip reaches over its clip start (its corners' distance, about): the drone is kept that far from the
 /// surface, so the near plane never cuts it
 const CLIP_CORNER: f64 = 2.3;
 /// The flight measures the surface down to this share of the drone's meter: under a pixel at the clip start
 const FINEST: f64 = 1.0e-4;
-/// Within this share of how far off the surface was at a move's start, the move has met it (stop at surface)
-const MET: f64 = 1.0e-3;
-/// The most steps a move is marched in
-const MARCH_STEPS: usize = 64;
 /// The colors (sRGB) a map without its own has: lapis, turquoise, saffron, rose
 const PALETTE: [[f64; 3]; 4] = [[0.16, 0.28, 0.66], [0.20, 0.71, 0.70], [0.95, 0.70, 0.22], [0.86, 0.36, 0.45]];
 
-/// The fractal as last worked out: about the map point eye, a view unit size map units
-struct Seen {
-    view: View,
-    eye: V3,
-    size: f64,
-}
-
-impl Seen {
-    /// The surface nearest the map point p and how far it is (map units); None inside the fractal
-    fn nearest(&self, p: V3) -> Option<(V3, f64)> {
-        let (far, way) = self.view.measure([0, 1, 2].map(|k| (p[k] - self.eye[k]) / self.size), FINEST)?;
-        Some(([0, 1, 2].map(|k| p[k] + self.size * far * way[k]), self.size * far))
-    }
-
-    /// How far a straight line may go from the map point p without meeting the fractal (map units)
-    fn clear(&self, p: V3) -> f64 {
-        self.size * self.view.step([0, 1, 2].map(|k| (p[k] - self.eye[k]) / self.size), FINEST)
-    }
+/// The surface's nearest point to the map point p and how far it is (map units); None inside the fractal
+fn nearest(seen: &Seen, p: V3) -> Option<(V3, f64)> {
+    let (far, way) = seen.measure(p, FINEST * seen.size)?;
+    Some(([0, 1, 2].map(|k| p[k] + far * way[k]), far))
 }
 
 /// What the drone flies through (the core's Surroundings): the fractal as last drawn, and whether it's selected
@@ -97,7 +72,7 @@ impl Surroundings for Around<'_> {
         if !self.selected {
             return None;
         }
-        let nearest = self.seen.nearest(p)?.0;
+        let nearest = nearest(self.seen, p)?.0;
         Some(Target {
             origin: nearest,
             nearest: Some(nearest),
@@ -109,24 +84,7 @@ impl Surroundings for Around<'_> {
 
     /// Whether the move from a to b meets the surface: how far along it from each end, marched by what's clear of it
     fn crossing(&mut self, a: V3, b: V3) -> Option<(f64, f64)> {
-        let by = [0, 1, 2].map(|k| b[k] - a[k]);
-        let length = by.iter().map(|x| x * x).sum::<f64>().sqrt();
-        let first = self.seen.clear(a);
-        if !(length > 0.0) || length < first {
-            return None;
-        }
-        let mut along = first;
-        for _ in 0..MARCH_STEPS {
-            if along >= length {
-                return None;
-            }
-            let clear = self.seen.clear([0, 1, 2].map(|k| a[k] + by[k] * along / length));
-            if clear <= MET * first {
-                return Some((along, length - along));
-            }
-            along += clear;
-        }
-        (along < length).then_some((along, length - along))
+        self.seen.crossing(a, b, FINEST * self.seen.size)
     }
 
     /// The drone no nearer than keep to the surface while it's selected
@@ -134,30 +92,8 @@ impl Surroundings for Around<'_> {
         if !self.selected {
             return None;
         }
-        Some((self.seen.nearest(p)?.0, self.keep))
+        Some((nearest(self.seen, p)?.0, self.keep))
     }
-}
-
-/// The place as a follower takes it (flight_state()'s world)
-fn world_of(place: &Place) -> Value {
-    serde_json::json!({
-        "center": place.center.each_ref().map(|c| format!("{c:x}")), "bits": place.bits,
-        "unit": drone::exact(place.unit.value), "exponent": place.unit.exponent,
-    })
-}
-
-fn place_of(world: &Value) -> Result<Place, String> {
-    let part = |k: usize| -> Result<IBig, String> {
-        let text = world.get("center").and_then(|c| c.get(k)).and_then(Value::as_str);
-        let text = text.ok_or("the center: not three numbers")?;
-        IBig::from_str_radix(text, 16).map_err(|_| format!("the center: {text} isn't a number"))
-    };
-    let whole = |key: &str| world.get(key).and_then(Value::as_i64).ok_or_else(|| format!("{key}: not a whole number"));
-    let (bits, exponent, value) = (whole("bits")?, whole("exponent")?, drone::float(world, "unit")?);
-    if !(0.5..1.0).contains(&value) || !(0..1 << 24).contains(&bits) {
-        return Err(format!("a unit {value} 2^{exponent}, {bits} bits"));
-    }
-    Ok(Place { center: [part(0)?, part(1)?, part(2)?], bits, unit: Wide { value, exponent } })
 }
 
 /// Rows of numbers as a shader's vec4s
@@ -264,7 +200,7 @@ impl INode3D for ErMarch {
             self.look();
         }
         let shown = self.drone.shown();
-        self.closest = self.seen.as_ref().and_then(|seen| seen.nearest(shown.position));
+        self.closest = self.seen.as_ref().and_then(|seen| nearest(seen, shown.position));
     }
 }
 
@@ -320,8 +256,8 @@ impl ErMarch {
             godot_warn!("ErMarch: no drone to fly ({problem}): free flight only");
         }
         // The drone sized for how far the surface is: DRONE_HEIGHT of its meters (auto scale keeps it there)
-        let first = Seen { view: View::new(self.kind, &place, camera, 1.0, 1.0e6), eye: camera, size: 1.0 };
-        let (_, far) = first.nearest(camera).ok_or("the camera is inside the fractal")?;
+        let first = Seen::new(self.kind, &place, camera, 1.0, 1.0e6);
+        let (_, far) = nearest(&first, camera).ok_or("the camera is inside the fractal")?;
         self.drone = Drone::new(self.live.flight.as_ref().ok(), camera, far / DRONE_HEIGHT);
         self.drone.set_host_clip_start(self.host_clip_start);
         (self.place, self.seen) = (Some(place), Some(first));
@@ -349,28 +285,19 @@ impl ErMarch {
         Ok(())
     }
 
-    /// The drone's scale kept between LOW and HIGH and the drone near the map's origin: the world scaled by a power of
+    /// The drone's scale kept near 1 and the drone near the map's origin (the engine's loop_due()): the world scaled by a power of
     /// two about the drone, which lands on the origin, its pose, the place and the fractal as last worked out together. A
     /// follower's world is its pilot's alone.
     fn keep_in_range(&mut self) {
         let Some(place) = self.place.as_mut().filter(|_| !self.following) else { return };
         let (p, scale) = (self.drone.pose.position, self.drone.pose.scale);
-        let by = if scale < LOW {
-            LOOP
-        } else if scale > HIGH {
-            1.0 / LOOP
-        } else if p.iter().any(|x| x.abs() > AWAY * scale) {
-            1.0
-        } else {
-            return;
-        };
+        let Some(by) = loop_due(scale, p) else { return };
         let offset = p.map(|x| -by * x);
         self.drone.rescale(by, offset);
         place.scale(by, p);
         self.world_state = OnceCell::new();
         if let Some(seen) = self.seen.as_mut() {
-            seen.eye = [0, 1, 2].map(|k| by * seen.eye[k] + offset[k]);
-            seen.size *= by;
+            seen.rescale(by, offset);
         }
         self.loops += by.log(LOOP).round() as i64;
     }
@@ -391,7 +318,7 @@ impl ErMarch {
             return;
         }
         let eye = self.drone.shown().position;
-        self.seen = Some(Seen { view: View::new(self.kind, place, eye, size, reach), eye, size });
+        self.seen = Some(Seen::new(self.kind, place, eye, size, reach));
         let spent = began.elapsed().as_secs_f64();
         self.view_time = [spent, self.view_time[1].max(spent), self.view_time[2] + spent];
         self.views += 1;
@@ -512,14 +439,17 @@ impl ErMarch {
     fn fly_frame(&mut self, axes: &[f64], keys: &BTreeMap<String, f64>, dt: f64) {
         self.selected.nearest(&mut self.live);
         let (Ok(flight), Some(seen)) = (self.live.flight.as_ref(), self.seen.as_ref()) else { return };
-        let keep = self.drone.features.clip_start * CLIP_CORNER;
+        // (by the lens clip as it is, but never past its rest, as the Earth's floor: held out to most of the distance, it
+        // had the floor push the drone away, auto scale grow it for that and the clip with it)
+        let rest = self.drone.clip_rest() * self.drone.camera_scale * self.drone.pose.scale;
+        let keep = self.drone.features.clip_start.min(rest) * CLIP_CORNER;
         let mut around = Around { seen, keep, selected: self.selected.on };
         self.drone.frame(flight, &flight.features, axes, &|name: &str| keys.get(name).copied(), dt, &mut around);
     }
 
     /// Where a flight state's world is in another's (flight_between()): a map point p is at center + unit p in each
     fn placing(&mut self, from: &Value, to: &Value, _seconds: f64) -> Option<drone::Placing> {
-        let read = |state: &Value| place_of(state.get("world")?).ok();
+        let read = |state: &Value| Place::from_state(state.get("world")?).ok();
         let (from, to) = (read(from)?, read(to)?);
         let bits = from.bits.max(to.bits);
         let offset = std::array::from_fn(|k| {
@@ -535,13 +465,13 @@ impl ErMarch {
         let world = state.get("world").filter(|w| w.is_object()).ok_or("no world")?;
         // (a state is taken whole or not at all; the place read only when it's another, at the pilot's loops)
         let place = if self.world_state.get() != Some(world) {
-            Some(place_of(world).map_err(|e| format!("a world unread: {e}"))?)
+            Some(Place::from_state(world).map_err(|e| format!("a world unread: {e}"))?)
         } else {
             None
         };
         self.drone.follow(state.get("drone").ok_or("no drone")?)?;
         if let Some(place) = place {
-            self.world_state = OnceCell::from(world_of(&place));
+            self.world_state = OnceCell::from(place.state());
             self.place = Some(place);
             // (what was last worked out is of the world before the pilot's loop, whose units were others)
             self.look_drawn(1.0 / self.drone.view_scale());
@@ -582,11 +512,11 @@ impl ErMarch {
     }
 
     /// The flight as drawn now, for a follower (the spectator view): one line of JSON (drone::flight_state()), its world
-    /// the map's place in the fractal (world_of(): exact, written out only when it changes)
+    /// the map's place in the fractal (Place::state(): exact, written out only when it changes)
     #[func]
     fn flight_state(&self) -> GString {
         let Some(place) = self.place.as_ref() else { return GString::new() };
-        let world = self.world_state.get_or_init(|| world_of(place)).clone();
+        let world = self.world_state.get_or_init(|| place.state()).clone();
         let selected = self.selected.state(&self.name);
         GString::from(crate::drone::flight_state("march", &self.name, &self.drone, world, selected).as_str())
     }
@@ -692,7 +622,7 @@ impl ErMarch {
             return;
         }
         let (from, way) = (self.drone.shown().position, self.drone.view(Some(flight)));
-        let hit = ray_meets(from, way, self.drone.features.clip_end, |p| Some(seen.clear(p)));
+        let hit = ray_meets(from, way, self.drone.features.clip_end, |p| Some(seen.step(p, FINEST * seen.size)));
         self.selected.click(&mut self.live, hit);
     }
 
@@ -768,7 +698,7 @@ impl ErMarch {
         // (searched for only where the horizon is shown and level with it)
         let level = flight.features.horizon && flight.features.horizon_mesh;
         let target = self.selected.on.then(|| {
-            let nearest = level.then(|| seen.nearest([0, 1, 2].map(|k| c[k] + e[k]))).flatten().map(|n| n.0);
+            let nearest = level.then(|| nearest(seen, [0, 1, 2].map(|k| c[k] + e[k]))).flatten().map(|n| n.0);
             (nearest.unwrap_or(c), nearest)
         });
         self.drone.horizon_down(flight, &flight.features, target, e).map_or(Vector3::ZERO, godot_axes)
