@@ -105,7 +105,7 @@ log buffer: `adb logcat -G 16M`.
 - **Lighting:** Godot's lit materials were half the GPU's frame (23.9 ms against 12.1 ms for the unlit look,
   `look.gdshaderinc`). The look is the frames' and floors' default; `--lit` runs the old lighting.
 - **A held moment of a flight on the GPU:** push the flight to `files/tests/replay.jsonl` (as `tools/flights.sh
-  replay` does), then `tools/quest_test.sh <out> 200 --map=... --spectator --no-link
+  replay` does), then `tools/quest_test.sh <out> 240 --map=... --spectator --no-link
   --replay-state=user://tests/replay.jsonl --replay-from=<s> --replay-hold=<s> --test=res://tests/xr_gpu.gd` and
   `python3 tools/gpu_segments.py <out>`. Find the heavy seconds in the flight log (`worst.gpu_ms`).
 - **The GPU by render stage** (the tool to use): `adb shell ovrgpuprofiler -e org.eternaltide.flight` (detailed mode,

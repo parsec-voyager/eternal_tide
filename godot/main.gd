@@ -558,15 +558,14 @@ func fit_lines(node: Node3D) -> void:
 
 ## Whether the panel's Cavity or Outlines is drawn over a map's node (the one flown, or a new one of its file made ready:
 ## reload.gd): on the screen's renderer only (the headset's has no picture of the normals), and not over the Earth, whose
-## tiles have no edges to draw (the add-on's Earth has neither in Blender), nor in the endless rooms: a bent space's beams
-## are drawn nearer than they are (rooms/look.rs), and lines.gd goes by the depth for the fog and by a normal their
-## material doesn't give; nor on a map with nothing that takes a line (the Cantor cubes: ErCopies.has_lines()), where
-## they'd cost a frame all the same: every pixel's normal and depth drawn first and then looked at
+## tiles have no edges to draw (the add-on's Earth has neither in Blender), nor on a map with nothing that takes a line
+## (the Cantor cubes: ErCopies.has_lines()), where they'd cost a frame all the same: every pixel's normal and depth drawn
+## first and then looked at
 func lines_on(id: String, node: Node3D) -> bool:
 	# (headless Godot says it's the screen's renderer too, with no device to draw on)
 	return xr == null and RenderingServer.get_current_rendering_method() == "forward_plus" \
 		and RenderingServer.get_rendering_device() != null and bool(ui.app(id)) \
-		and not (map_path.ends_with(".earth.json") or map_path.ends_with(".rooms.json")) \
+		and not map_path.ends_with(".earth.json") \
 		and not (node != null and node.has_method("has_lines") and not node.has_lines())
 
 
@@ -1182,6 +1181,8 @@ func map_scale() -> float:
 func scale_view(far_most := INF) -> void:
 	render_scale = map_scale()
 	map.scale = Vector3.ONE * render_scale
+	if lines != null:
+		lines.bent = map.drawn_bent() * Vector3(render_scale, 1.0, 1.0) if map.has_method("drawn_bent") else Vector3.ZERO
 	if map_fog:
 		# (a view ended short of the map's clip end, far_most drawn units, has its fog brought in by as much: the fog
 		# always hides where the view ends)
