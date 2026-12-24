@@ -11,10 +11,10 @@
 //! On a smooth chart ([`Chart::Smooth`]) the same, its points worked out by its trees: a call may stop at
 //! [`Stop::Need`], and is made again once what it names is given.
 
-use crate::below::Below;
 use crate::chart::{Bilinear, Chart, V3};
 use crate::level::Tiles;
-use crate::numbers::{Element, ExactPoint, Q5, float_sqrt, int_float, ldexp, quotient};
+use crate::mesh::Mesh;
+use crate::numbers::{Element, ExactPoint, Q5, float_sqrt, int_float, ldexp};
 use crate::rule::Rule;
 use crate::smooth::Stop;
 use dashu::integer::IBig;
@@ -261,6 +261,20 @@ impl<'a> Ctx<'a> {
         Ok(found)
     }
 
+    /// How far a level's face's root is from either end of each of the face's two ways (u and 1 - u, v and 1 - v), each
+    /// to its own last digit
+    fn root_ends(&self, level: &Level, f: i64) -> Result<[[f64; 2]; 2], Stop> {
+        let root = level.roots.get(&f).ok_or_else(|| BadLevel(format!("no root for face {f}")))?;
+        if self.world.n < FLOAT_N {
+            let (x, y) = self.rule.ring.xy_float(&root.tau);
+            let (du, dv) = self.frames.uv_float(f as usize, x, y);
+            return Ok([du, dv].map(|d| [d * self.small, 1.0 - d * self.small]));
+        }
+        let shrink = self.shrink.get_or_init(|| self.rule.q_grow(-self.d));
+        let (u, v) = uv_exact(self.rule, self.frames, f as usize, &root.tau, shrink)?;
+        Ok([u, v].map(|way| [way.float(), Q5::one().sub(&way).float()]))
+    }
+
     /// Ideal points of tiles (level units, from each one's face's root; their faces' roots placed in `params`) as
     /// map points, all in one walk of the chart (a smooth chart steps a face's tiles from one point of it at once,
     /// in the order given, as the host's do).
@@ -444,7 +458,7 @@ pub fn keep_near(
     window: f64,
     center: V3,
 ) -> Result<Kept, Stop> {
-    kept_near(rule, chart, frames, world, level, centers, window, center, None, false).map(|(kept, _)| kept)
+    kept_near(rule, chart, frames, world, level, centers, window, center, None, None).map(|(kept, _)| kept)
 }
 
 /// A tile's middle from its face's root (level units)
@@ -778,17 +792,23 @@ pub(crate) fn keep_disc(
     Ok(rows)
 }
 
-/// The least a step in the frame of the face the drone is over moves its point there (mesh units)
-pub(crate) fn least_stretch(chart: &Chart, frames: &Frames, below: &Below, n: &IBig) -> Result<f64, Stop> {
-    let at = |base: &IBig, d: f64| quotient(base, n) + d * quotient(&IBig::ONE, n);
-    let (f, u, v) = (below.face, at(&below.base.0, below.d[0]), at(&below.base.1, below.d[1]));
+/// How far past a tile what's split from it reaches at most, of its level's units: its children, and theirs past them,
+/// all the way down
+pub(crate) fn child_brim(rule: &Rule) -> f64 {
+    let widest = rule.radii.iter().fold(0.0, |most: f64, &r| most.max(r));
+    (widest + rule.child_reach) / (rule.loop_factor - 1.0)
+}
+
+/// The least and the most a step in face f's frame moves its point at (u, v) (mesh units)
+pub(crate) fn stretches(chart: &Chart, frames: &Frames, (f, u, v): (usize, f64, f64)) -> Result<[f64; 2], Stop> {
     let found = chart.derivatives(&[f as i64], &[u], &[v])?;
     let (ex, ey) = (frames.ev_x[f], frames.ev_y[f]);
     let x: V3 = std::array::from_fn(|k| found[0][k]);
     let y: V3 = std::array::from_fn(|k| (found[1][k] - ex * found[0][k]) / ey);
     // (the least and the most, multiplied, are the area the frame's unit square has there)
     let area = norm3([x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]]);
-    Ok(area / greatest([x, y]))
+    let most = greatest([x, y]);
+    Ok([area / most, most])
 }
 
 /// [`keep_near`], with its tiles' map places (where floats hold the world: the shallow way, each tile's middle placed
@@ -798,11 +818,14 @@ pub(crate) fn least_stretch(chart: &Chart, frames: &Frames, below: &Below, n: &I
 /// before, or deep: none). On a chart with the vertex fix (the game's) a tile the drone is over stays, whatever its
 /// place: by a corner of many faces the surface stretches a tile more than its face's most, a figure told off the
 /// corner, and past 38 halvings by one of 14 a level lost every tile it had. ([`keep_near`] is the add-on's, held to
-/// its own Python's tile for tile.)
+/// its own Python's tile for tile.) `mesh` is asked then how much further by such a corner a tile reaches than its
+/// face's most says ([`Mesh::growth`]): the ones round the drone's were left out, and 20 halvings down by one of 12 a
+/// level came out empty.
 #[allow(clippy::too_many_arguments)]
 pub fn keep_near_placing(
     rule: &Rule,
     chart: &Chart,
+    mesh: Option<&Mesh>,
     frames: &Frames,
     world: &World,
     level: &mut Level,
@@ -811,11 +834,17 @@ pub fn keep_near_placing(
     center: V3,
     given: Option<&[V3]>,
 ) -> Result<(Kept, Option<Vec<V3>>), Stop> {
-    let stays = matches!(chart, Chart::Smooth(smooth) if smooth.vertex_fix);
-    kept_near(rule, chart, frames, world, level, centers, window, center, given, stays)
+    let fixed = mesh.filter(|_| fixes_corners(chart));
+    kept_near(rule, chart, frames, world, level, centers, window, center, given, fixed)
 }
 
-/// [`keep_near_placing`], `stays`: whether a tile the drone is over does whatever its place
+/// Whether a chart is one with the vertex fix: the game's smooth ones (the add-on's are held to its own Python's, tile
+/// for tile)
+pub(crate) fn fixes_corners(chart: &Chart) -> bool {
+    matches!(chart, Chart::Smooth(smooth) if smooth.vertex_fix)
+}
+
+/// [`keep_near_placing`], the mesh on a chart with the vertex fix
 #[allow(clippy::too_many_arguments)]
 fn kept_near(
     rule: &Rule,
@@ -827,7 +856,7 @@ fn kept_near(
     window: f64,
     center: V3,
     given: Option<&[V3]>,
-    stays: bool,
+    fixed: Option<&Mesh>,
 ) -> Result<(Kept, Option<Vec<V3>>), Stop> {
     let tiles = level.tiles;
     tiles.validate(rule).map_err(|error| Stop::Bad(error.0))?;
@@ -863,6 +892,21 @@ fn kept_near(
     let mut over = vec![false; tiles.len()];
     let mut covered;
     let off = |place: V3| norm3([place[0] - center[0], place[1] - center[1], place[2] - center[2]]);
+    // On a chart with the vertex fix, how far past a tile what's split from it reaches (its units): a tile that reaches
+    // the window so stays too, or the level cut from this one had holes at its window's rim
+    let brim = if fixed.is_some() { child_brim(rule) } else { 0.0 };
+    // ... and each face's root's way from either end of the face's two ways
+    let mut ends_of: BTreeMap<i64, [[f64; 2]; 2]> = BTreeMap::new();
+    // How far a tile reaches from its middle at most (map units)
+    let reach = |ends_of: &BTreeMap<i64, [[f64; 2]; 2]>, scale: f64, t: usize| {
+        let (f, r) = (tiles.face[t], radius(t) + brim);
+        let most = r * scale * frames.sigma_hi[f as usize];
+        let (Some(mesh), Some(ends)) = (fixed, ends_of.get(&f)) else { return most };
+        let [x, y] = cent(t);
+        let (du, dv) = frames.uv_float(f as usize, x, y);
+        let ends = [(ends[0], ctx.small * du), (ends[1], ctx.small * dv)].map(|([from, to], d)| [from + d, to - d]);
+        most * mesh.growth(f as usize, ends, ctx.small * r)
+    };
     let mut handed = None;
     if world.n < FLOAT_N {
         let given = given.filter(|g| g.len() == tiles.len());
@@ -890,9 +934,13 @@ fn kept_near(
         }
         let places: Vec<V3> = rows.iter().map(|&t| all[t]).collect();
         handed = Some(all);
+        if fixed.is_some() {
+            for &f in &faces {
+                ends_of.insert(f, ctx.root_ends(level, f)?);
+            }
+        }
         for (i, &t) in rows.iter().enumerate() {
-            let reach = radius(t) * level.scale * frames.sigma_hi[tiles.face[t] as usize];
-            away[t] = off(places[i]) - reach;
+            away[t] = off(places[i]) - reach(&ends_of, level.scale, t);
             keep[t] = away[t] <= window;
         }
         covered = window;
@@ -935,11 +983,22 @@ fn kept_near(
         // the window's reach go too, unless the window is a speck in a tile (a big level's places are only good to
         // a ten-thousandth of a tile). A few kept are near whatever their places: placing each face's root exactly
         // was a third of a deep endless plane's first settle.
+        if fixed.is_some() {
+            // (which are near, their places alone tell: by a corner of few faces the surface stretches a tile far less
+            // than its face's least, a figure told off the corner, and the step onto the next face lands far off, so
+            // by one of four or five a level left out tiles in the window it said it covered; and it said it covered
+            // the quarter of a big tile it's round, whatever lies over its face's sides)
+            rows.iter().for_each(|&t| keep[t] = true);
+            covered = window;
+        }
         let kept: Vec<usize> = rows.iter().copied().filter(|&t| keep[t]).collect();
         if kept.len() > FEW_KEPT {
             let mut params = BTreeMap::new();
             for &f in &faces {
                 params.insert(f, ctx.place_root(level, f, &mut placed)?);
+                if fixed.is_some() {
+                    ends_of.insert(f, ctx.root_ends(level, f)?);
+                }
             }
             let mut least = f64::INFINITY;
             let mut any = false;
@@ -950,13 +1009,17 @@ fn kept_near(
                 let f = tiles.face[t];
                 let size = level.scale * frames.sigma_hi[f as usize];
                 least = least.min(size);
-                let out = off(places[i]) - radius(t) * size;
-                if out.is_finite() && out > window.max(MIN_KEEP * size) && !(stays && over[t]) {
+                let out = off(places[i]) - reach(&ends_of, level.scale, t);
+                let speck = if fixed.is_some() { 0.0 } else { MIN_KEEP * size };
+                if fixed.is_some() {
+                    away[t] = if over[t] { 0.0 } else { out };
+                }
+                if out.is_finite() && out > window.max(speck) && !(fixed.is_some() && over[t]) {
                     keep[t] = false;
                     any = true;
                 }
             }
-            if any {
+            if any && fixed.is_none() {
                 covered = covered.min(window.max(MIN_KEEP * least));
             }
         }

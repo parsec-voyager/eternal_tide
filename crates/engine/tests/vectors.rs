@@ -2301,7 +2301,8 @@ mod kept_near {
                 rel,
             );
             let mut kept = before.clone();
-            kept.keep_near(rule, &Chart::Flat(&chart), &faces, &world, &seen, float(&case["window"]), center).unwrap();
+            kept.keep_near(rule, &Chart::Flat(&chart), None, &faces, &world, &seen, float(&case["window"]), center)
+                .unwrap();
             // What the Python's level is after: the rows it kept, round the center, the roots it placed on the way,
             // the roots of faces left without tiles gone, re-rooted (Kept::take and reroot are kept.json's)
             let wanted = &case["out"];

@@ -174,6 +174,12 @@ struct Near {
     stretch: f64,
     /// How far from the nearest of its face's corners the drone is, of the face's parameters
     corner: f64,
+    /// By a corner toward which steps shrink or grow: the power of the way to it they go as
+    /// ([`Mesh::corner_power`]), and the least a step would move its point a whole face's side off it by that
+    pinch: Option<(f64, f64)>,
+    /// About how many of a level's tiles a window holds that a step of one of its units there reaches across at least
+    /// (more of them the longer the steps, squared)
+    dense: f64,
 }
 
 /// No radius ([`Near::radius`]) past this share of a face: how much the surface stretches a tile changes over it
@@ -183,45 +189,138 @@ const NEAR_SHARE: f64 = 0.02;
 /// the map, a window of w reaches 2.4 times as far as by the steps' size there, at most)
 const NEAR_SLACK: f64 = 1.25;
 const CORNER_SLACK: f64 = 3.0;
+/// ... and than what a window with such a corner in it reaches by how steps grow past the corner (at 180 places by
+/// corners of three to five faces, 1 left out no tile, 0.8 some)
+const ACROSS_SLACK: f64 = 1.5;
+/// How much further than a level's window its faces are looked for ([`centers`] looks along one of a face's two ways
+/// for its side, which may be nearer another way)
+const FACES_SLACK: f64 = 4.0;
+/// How far off a corner, of the face's parameters, the stretch by it is measured at least ([`Near::at`])
+const STRETCH_FROM: f64 = 1e-5;
+/// ... and nearer it than this the drone is at it (so many times as far off is past a float's range)
+const AT_CORNER: f64 = 1e-290;
+/// A level is cut for a window of no more of its tiles than this, about, and said to cover that: by a corner of three
+/// faces a window a few of a level's tiles wide holds more of them the deeper the level (five million were made there
+/// for the 60,000 a level may keep, [`keep::MAX_TILES`]). At an ordinary place of the same map the widest held 7,300.
+const MOST_CUT: f64 = 15000.0;
+/// ... the window brought down to that in so many steps at most
+const CAP_STEPS: usize = 16;
+
+/// How big a rule's tiles are, its kinds' mean (square level units)
+fn tile_area(rule: &Rule) -> f64 {
+    let area = |corners: &Vec<crate::numbers::Element>| {
+        let at: Vec<(f64, f64)> = corners.iter().map(|corner| rule.ring.xy_float(corner)).collect();
+        (0..at.len()).map(|i| (at[i], at[(i + 1) % at.len()])).map(|(a, b)| a.0 * b.1 - a.1 * b.0).sum::<f64>().abs()
+            / 2.0
+    };
+    rule.prototile.iter().map(area).sum::<f64>() / rule.prototile.len() as f64
+}
 
 impl Near {
     fn at(map: &Map, here: &Here, below: &Below) -> Result<Near, Stop> {
-        let n = &here.world.n;
+        let (mesh, n, f) = (map.mesh, &here.world.n, below.face);
         let step = quotient(&IBig::ONE, n);
-        let [u, v] = [(&below.base.0, below.d[0]), (&below.base.1, below.d[1])]
+        // (from either end of each of the face's two ways, each to its own last digit)
+        let ends = [(&below.base.0, below.d[0]), (&below.base.1, below.d[1])]
             .map(|(base, d)| [quotient(base, n) + d * step, quotient(&(n - base), n) - d * step]);
-        // (a triangle's corners are off by u + v, 1 - u and 1 - v; a quad's by the further of its two ways)
-        let corner = if map.mesh.sides(below.face) == 3 {
-            (u[0] + v[0]).min(u[1]).min(v[1])
+        let corners = (0..mesh.sides(f)).map(|k| (mesh.off_corner(f, k, ends), k));
+        let (corner, k) = corners.min_by(|a, b| a.0.total_cmp(&b.0)).unwrap_or((f64::INFINITY, 0));
+        let power = mesh.corner_power(f, k);
+        let of = |at: [f64; 2]| keep::stretches(map.chart, &map.faces.frames, (f, at[0], at[1]));
+        // Right by a corner the chart's derivatives are all rounding (a millionth of the face off one of three faces
+        // they still have four digits, a hundred-millionth none): told from so many times as far off it, where the
+        // steps are as many times longer or shorter as the corner's power says
+        let ([stretch, most], off) = if corner >= STRETCH_FROM {
+            (of(ends.map(|way| way[0]))?, corner)
+        } else if power.is_none() {
+            ([0.0, 1.0], corner)
         } else {
-            u[0].min(u[1]).max(v[0].min(v[1]))
+            let corner_at = mesh.corner_ends(f, k);
+            // (at the corner itself, or as good as at it, any way off it will do)
+            let off = corner > AT_CORNER;
+            let ways = [0, 1].map(|way| if off { ends[way][corner_at[way]].max(0.0) } else { STRETCH_FROM / 2.0 });
+            let out = if off { (STRETCH_FROM / corner).log2().ceil().exp2() } else { 1.0 };
+            let at = [0, 1].map(|way| if corner_at[way] == 0 { ways[way] * out } else { 1.0 - ways[way] * out });
+            (of(at)?, if off { corner * out } else { STRETCH_FROM })
         };
-        Ok(Near { stretch: keep::least_stretch(map.chart, &map.faces.frames, below, n)?, corner: corner.max(0.0) })
+        // (a disc's tiles over its faces, of the sizes the rule's kinds are on the whole, and more by a corner of many)
+        let round = (mesh.corner_faces(f, k) as f64 / if mesh.sides(f) == 3 { 6.0 } else { 4.0 }).max(1.0);
+        let dense = std::f64::consts::PI * round / tile_area(map.rule) * (stretch / most);
+        // (a power a rounding off 0 is a regular corner's)
+        let pinch = power.filter(|&power| power.abs() > 1e-9).map(|power| (power, stretch / off.powf(power)));
+        let stretch = if off > corner { stretch * (corner / off).powf(power.unwrap_or(0.0)) } else { stretch };
+        Ok(Near { stretch, corner, pinch, dense })
     }
 
-    /// A radius (level k's units) round the point below, over the faces, that every tile within `window` of it on the
-    /// map comes within; None where that's not a small share of a face
-    fn radius(&self, rule: &Rule, here: &Here, k: i64, window: f64) -> Option<f64> {
-        let radius = window / (here.world.rho * rule.shrink_float(k, here.levels) * self.stretch);
+    /// The window a level can be cut for of the one asked, by how many tiles it may keep, and the radius for it (level
+    /// k's units, [`Near::reach`]); None where that's not a small share of a face
+    fn radius(&self, rule: &Rule, here: &Here, k: i64, window: f64) -> Option<(f64, f64)> {
+        let (mut window, (mut way, mut slack)) = (window, self.reach(rule, here, k, window));
+        let most = (MOST_CUT / self.dense).sqrt();
+        for _ in 0..CAP_STEPS {
+            if way <= most * (1.0 + 1e-3) {
+                break;
+            }
+            // (the way over the faces goes as the way on the map, or slower by a corner of few)
+            window *= most / way;
+            (way, slack) = self.reach(rule, here, k, window);
+        }
+        let reach = slack * way;
+        // (a stretch of 0, at a corner itself, says nothing by itself)
+        (reach.is_finite() && reach * rule.shrink_float(k, 0) < NEAR_SHARE).then_some((window, reach))
+    }
+
+    /// About how far round the point below, over the faces, a window on the map reaches (level k's units), and how many
+    /// times as far every tile within the window comes
+    fn reach(&self, rule: &Rule, here: &Here, k: i64, window: f64) -> (f64, f64) {
         // (a level's window is said to be this many of its tiles at least, however little is asked)
+        let radius = window / (here.world.rho * rule.shrink_float(k, here.levels) * self.stretch);
         let radius = radius.max(keep::MIN_KEEP);
-        let share = radius * rule.shrink_float(k, 0);
-        let slack = if share < 0.05 * self.corner { NEAR_SLACK } else { CORNER_SLACK };
-        // (a stretch of 0, right at a corner of few faces, says nothing)
-        (radius.is_finite() && slack * share < NEAR_SHARE).then_some(slack * radius)
+        // (how many times as far off as the corner that is, by logs: past 340 levels a tile's share of a face is too small
+        // a number for a float)
+        let beside = (radius.ln() + rule.log_shrink(k, 0) - self.corner.ln()).exp();
+        let share = (1.0 + self.pinch.map_or(0.0, |(power, _)| power)) * beside;
+        let reach = match self.pinch {
+            // (toward a corner of few faces steps shrink as the corner's power says, up to it)
+            Some((power, _)) if power > 0.0 && share < 1.0 => {
+                (radius, NEAR_SLACK * (1.0 - (1.0 - share).powf(1.0 / (1.0 + power))) / beside)
+            }
+            _ => (radius, if beside < 0.05 { NEAR_SLACK } else { CORNER_SLACK }),
+        };
+        // A window with a corner in it reaches less far than by the steps' size where the drone is, or further: past the
+        // corner they grow by one of few faces, and shrink by one of many
+        let by_corner = self.pinch.and_then(|(power, stretch)| {
+            // The way from the corner out to as far as the window alone reaches (its log, of the face's parameters: the
+            // mesh's own units are past a float's range deep down), and in level k's units
+            let whole = ((1.0 + power) * window / (here.world.rho * stretch)).ln() - rule.log_shrink(0, here.levels);
+            let units = |log: f64| (log / (1.0 + power) - rule.log_shrink(k, 0)).exp();
+            if power > 0.0 && beside * (1.0 + power) >= 2.0 {
+                // (w across the corner is at least twice as long as from it out to half as far)
+                let across = 2.0 * units(whole - std::f64::consts::LN_2);
+                Some((across.max(keep::MIN_KEEP), ACROSS_SLACK)).filter(|by| by.0 * by.1 < reach.0 * reach.1)
+            } else if power < 0.0 && beside >= 0.5 {
+                // (the drone's own way to the corner and the window past that, and the way back to it)
+                let past = ((1.0 + power) * self.corner.ln() - whole).exp().ln_1p();
+                Some((2.0 * units(whole + past), ACROSS_SLACK)).filter(|by| by.0 * by.1 > reach.0 * reach.1)
+            } else {
+                None
+            }
+        });
+        by_corner.unwrap_or(reach)
     }
 
     /// The discs level k is cut by, for a window: None where the stretch where the drone is doesn't tell them
     /// ([`Near::radius`])
     fn disc(&self, map: &Map, here: &Here, below: &Below, k: i64, window: f64) -> Result<Option<Disc>, Stop> {
         let rule = map.rule;
-        let Some(radius) = self.radius(rule, here, k, window) else { return Ok(None) };
+        let Some((window, radius)) = self.radius(rule, here, k, window) else { return Ok(None) };
         // (a tile's middle is in its parent, or no further past it than the rule's reach, and the tile round that)
-        let widest = rule.radii.iter().fold(0.0, |most: f64, &r| most.max(r));
-        let parents = (radius + widest + rule.child_reach) / rule.loop_factor;
+        let brim = keep::child_brim(rule);
+        let radius = radius + brim;
+        let parents = radius / rule.loop_factor + brim;
         let reach = keep::DISC_ACROSS * parents * rule.shrink_float(k - 1, here.levels);
         let seen = unfolded(map.mesh, map.faces, here.levels, &under(below), reach)?;
-        Ok(Some(Disc { seen, parents, radius }))
+        Ok(Some(Disc { seen, window, parents, radius }))
     }
 }
 
@@ -229,6 +328,8 @@ impl Near {
 struct Disc {
     /// The point below as the faces about it see it ([`unfolded`])
     seen: BTreeMap<i64, Center>,
+    /// The window the level is cut for (map units): the one asked, or as much of it as its tiles are few enough
+    window: f64,
     /// How far round it a parent is of any tile within the level's own (the level above's units)
     parents: f64,
     /// ... and the level's own (its units)
@@ -266,6 +367,11 @@ pub fn cut_levels(
 ) -> Result<BTreeMap<i64, Arc<Kept>>, Stop> {
     let rule = map.rule;
     let world = keep::World::of(here.world, map.chart, here.levels)?;
+    let vertex_fix = keep::fixes_corners(map.chart);
+    // (as far as any level says it covers: a level 0 had only the faces within less, and a drone that came to another
+    // over its side flew over a hole)
+    let widest = cuts.iter().fold(centers_window, |widest, cut| widest.max(FACES_SLACK * cut.1));
+    let centers_window = if vertex_fix { widest } else { centers_window };
     let seen_from = if here.levels >= FLOAT_N {
         Some(centers(map.mesh, map.chart, map.faces, &world, &under(below), center, centers_window)?)
     } else {
@@ -275,11 +381,7 @@ pub fn cut_levels(
     let seen = seen_from.as_ref().map_or(&nothing, |found| &found.seen);
     let within = here.within();
     let bad = |error: crate::level::BadTiles| Stop::Bad(error.0);
-    // (the game's smooth charts only: the add-on's are held to its own Python's, tile for tile)
-    let near = match map.chart {
-        Chart::Smooth(smooth) if smooth.vertex_fix => Some(Near::at(map, here, below)?),
-        _ => None,
-    };
+    let near = if vertex_fix { Some(Near::at(map, here, below)?) } else { None };
     let mut out: BTreeMap<i64, Arc<Kept>> = BTreeMap::new();
     for &(k, window) in cuts {
         let level = if k == 0 {
@@ -290,7 +392,7 @@ pub fn cut_levels(
             };
             let mut level =
                 Kept::zero(rule, &within, center, &map.faces.tiles, &near, !map.chart.flat()).map_err(bad)?;
-            level.keep_near(rule, map.chart, map.faces, &world, seen, window, center)?;
+            level.keep_near(rule, map.chart, Some(map.mesh), map.faces, &world, seen, window, center)?;
             level
         } else {
             let source = out
@@ -301,6 +403,8 @@ pub fn cut_levels(
                 Some(near) => near.disc(map, here, below, k, window)?,
                 None => None,
             };
+            let asked = window;
+            let window = disc.as_ref().map_or(window, |disc| disc.window);
             let mut trimmed;
             let mut parent: &Kept = source;
             if let Some(disc) = &disc {
@@ -312,18 +416,27 @@ pub fn cut_levels(
             // to what its children can reach first: they straddle it by its rule's pad at most (stretched faces
             // allowed for). Cut whole, a Darb-i Imam parent's 211 children a tile were made and thrown away, up to a
             // million a cut.
-            let reach = window + PAD_STRETCH * rule.pad * tile(map, here, below, k - 1);
-            if parent.tiles.len() * rule.most_children > TRIM_MIN && source.window > map.overbuilt * reach {
+            // On a chart with the vertex fix it's cut to them however wide it was, and by what each tile's children reach
+            // ([`keep::child_brim`]): a disc goes by the least the surface stretches there, and where that's a tenth of
+            // the most it holds ten times the window's (12,000 tiles kept of 640,000 made).
+            let reach =
+                if vertex_fix { window } else { window + PAD_STRETCH * rule.pad * tile(map, here, below, k - 1) };
+            let wide = vertex_fix || source.window > map.overbuilt * reach;
+            if parent.tiles.len() * rule.most_children > TRIM_MIN && wide {
                 trimmed = Kept::clone(parent);
-                trimmed.keep_near(rule, map.chart, map.faces, &world, seen, reach, center)?;
+                trimmed.keep_near(rule, map.chart, Some(map.mesh), map.faces, &world, seen, reach, center)?;
                 parent = &trimmed;
             }
             let mut level = parent.below(rule, &within, center).map_err(bad)?;
+            if vertex_fix {
+                level.placed_as(parent);
+            }
             if let Some(disc) = &disc {
                 disc.keep(map, here, below, &mut level, disc.radius)?;
             }
-            level.keep_near(rule, map.chart, map.faces, &world, seen, window, center)?;
+            level.keep_near(rule, map.chart, Some(map.mesh), map.faces, &world, seen, window, center)?;
             let held = source.window - apart(source.center, center);
+            level.full = window < asked || source.full && held < level.window;
             if held.is_finite() {
                 level.window = py_min(level.window, held);
             }

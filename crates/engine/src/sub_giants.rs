@@ -69,6 +69,7 @@ fn trimmed(
         tiles.keep_near(
             map.rule,
             map.chart,
+            Some(map.mesh),
             map.faces,
             world,
             seen.as_ref().map_or(&none, |found| &found.seen),

@@ -23,6 +23,7 @@ use crate::faces::Faces;
 use crate::inside;
 use crate::keep::{self, Center, Root};
 use crate::level::{BadTiles, Tiles, children_listed};
+use crate::mesh::Mesh;
 use crate::numbers::Element;
 use crate::rule::{Rule, Tile};
 use crate::settle::py_dist;
@@ -34,6 +35,10 @@ use std::sync::{Arc, OnceLock};
 /// A kept level re-roots a face once one of its tiles' coefficients is this big (a root stays where it is as levels
 /// split, so the tiles near the drone get further from it in their own units, by the loop factor a level)
 pub const COEF_LIMIT: i64 = 1 << 40;
+/// ... and on a chart with the vertex fix (the game's), whose tiles by a corner of few faces are far smaller than their
+/// units: placed from a root a whole face off, ten billion units, those of level 11 by a corner of three came out all
+/// at one place, and the level left them out
+const COEF_LIMIT_FIXED: i64 = 1 << 20;
 
 /// What a tile is in any world, from any roots: its face, its place in the ring (its root's plus its own from it), its
 /// kind, turn and mirroring (Kept::identity_of())
@@ -50,6 +55,9 @@ pub struct Kept {
     pub center: V3,
     pub window: f64,
     pub scale: f64,
+    /// Whether it was cut for less than was asked, as much as a level may hold (by a corner of few faces:
+    /// [`crate::levels::cut_levels`]): cut again it would cover no more ([`Kept::covers`])
+    pub full: bool,
     pub roots: BTreeMap<i64, Root>,
     pub tiles: Arc<Tiles>,
     /// Each tile's place from its face's root (level units)
@@ -143,6 +151,7 @@ impl Kept {
             center,
             window: 0.0,
             scale: world.rho * rule.shrink_float(d, world.levels),
+            full: false,
             roots: BTreeMap::new(),
             tiles: Arc::default(),
             rel: Arc::default(),
@@ -168,6 +177,7 @@ impl Kept {
             center,
             window,
             scale,
+            full: false,
             roots,
             tiles: Arc::new(tiles),
             rel: Arc::new(rel),
@@ -246,6 +256,15 @@ impl Kept {
         level
     }
 
+    /// The roots of a level just split from `parent` in its world ([`Kept::below`]) are where their parent's are: placed
+    /// there, those the parent has placed. Placed again, each exactly, every level of a cut waited for the trees of a
+    /// smooth chart its faces' roots need, and was split anew for each.
+    pub(crate) fn placed_as(&mut self, parent: &Kept) {
+        for (f, root) in &mut self.roots {
+            root.placed = parent.roots.get(f).and_then(|parent| parent.placed);
+        }
+    }
+
     /// This level (its world, middle, window and roots) with the tiles `tiles` in place of its own
     pub fn with_tiles(&self, rule: &Rule, tiles: Tiles) -> Kept {
         let mut level = Kept { tiles: Arc::default(), rel: Arc::default(), indexed: Shared::default(), ..self.clone() };
@@ -282,13 +301,14 @@ impl Kept {
         &mut self,
         rule: &Rule,
         chart: &Chart,
+        mesh: Option<&Mesh>,
         faces: &Faces,
         world: &keep::World,
         seen: &BTreeMap<i64, Center>,
         window: f64,
         center: V3,
     ) -> Result<(), Stop> {
-        self.keep_near_placing(rule, chart, faces, world, seen, window, center, None).map(|_| ())
+        self.keep_near_placing(rule, chart, mesh, faces, world, seen, window, center, None).map(|_| ())
     }
 
     /// [`Kept::keep_near`] with its tiles' places given or handed back ([`keep::keep_near_placing`]: each tile's as
@@ -298,6 +318,7 @@ impl Kept {
         &mut self,
         rule: &Rule,
         chart: &Chart,
+        mesh: Option<&Mesh>,
         faces: &Faces,
         world: &keep::World,
         seen: &BTreeMap<i64, Center>,
@@ -312,7 +333,8 @@ impl Kept {
             rel: &self.rel,
             roots: std::mem::take(&mut self.roots),
         };
-        let found = keep::keep_near_placing(rule, chart, &faces.frames, world, &mut level, seen, window, center, given);
+        let found =
+            keep::keep_near_placing(rule, chart, mesh, &faces.frames, world, &mut level, seen, window, center, given);
         self.roots = level.roots;
         let (found, places) = found?;
         self.take(&found.rows).map_err(|error| Stop::Bad(error.0))?;
@@ -324,7 +346,8 @@ impl Kept {
         let tiles = &self.tiles;
         self.roots.retain(|f, _| tiles.face.contains(f));
         self.window = found.window;
-        self.reroot(rule, COEF_LIMIT);
+        let fixed = mesh.is_some() && keep::fixes_corners(chart);
+        self.reroot(rule, if fixed { COEF_LIMIT_FIXED } else { COEF_LIMIT });
         Ok((found.rows, places))
     }
 
@@ -532,6 +555,7 @@ impl Kept {
             center: [0, 1, 2].map(|k| offset[k] + scale * self.center[k]),
             window: scale * self.window,
             scale: world.rho * rule.shrink_float(self.d, world.levels),
+            full: self.full,
             roots: self.roots.iter().map(|(&f, root)| (f, Root { tau: root.tau.clone(), placed: None })).collect(),
             tiles: Arc::clone(&self.tiles),
             rel: Arc::clone(&self.rel),
@@ -569,10 +593,13 @@ impl Kept {
     }
 
     /// Whether the level covers `window` round `center` of a map its world's is at `offset` and `scale` in (the
-    /// add-on's covers(): the distance is math.dist's, and a window that isn't a number covers nothing)
+    /// add-on's covers(): the distance is math.dist's, and a window that isn't a number covers nothing). One that's
+    /// full ([`Kept::full`]) will do for any window till the center is halfway out of what it covers: cut again for
+    /// each, right by a corner of three faces the same levels were cut at every question of a frame, and it never ended.
     pub fn covers(&self, offset: V3, scale: f64, center: V3, window: f64) -> bool {
         let (place, reach) = self.placed_at(offset, scale);
-        py_dist(place, center) + window <= reach
+        let off = py_dist(place, center);
+        off + window <= reach || self.full && off <= 0.5 * reach
     }
 
     /// The tiles as the giant levels' tint reads them (the add-on's level_tiles()), a point's looked up `reach`

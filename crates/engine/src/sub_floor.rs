@@ -142,6 +142,7 @@ pub fn build(
         level.keep_near(
             rule,
             m.chart,
+            Some(m.mesh),
             m.faces,
             &world,
             seen.as_ref().map_or(&none, |found| &found.seen),

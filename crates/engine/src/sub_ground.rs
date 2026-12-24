@@ -268,8 +268,17 @@ pub fn cut_zero(map: &levels::Map, here: &Here, held: &mut ZeroPlaces, window: f
             None => vec![[f64::NAN; 3]; tiles[f as usize].len()],
         })
         .collect();
-    let (_, handed) =
-        level.keep_near_placing(rule, map.chart, map.faces, &world, &BTreeMap::new(), window, foot, Some(&given))?;
+    let (_, handed) = level.keep_near_placing(
+        rule,
+        map.chart,
+        Some(map.mesh),
+        map.faces,
+        &world,
+        &BTreeMap::new(),
+        window,
+        foot,
+        Some(&given),
+    )?;
     if let Some(all) = handed {
         let mut at = 0;
         for &f in &near {
@@ -614,6 +623,7 @@ impl Children {
         let (kept, _) = level.keep_near_placing(
             rule,
             map.chart,
+            Some(map.mesh),
             map.faces,
             &world,
             &BTreeMap::new(),
@@ -709,7 +719,7 @@ impl Children {
         let rule = map.rule;
         let mut placing = self.level.with_tiles(rule, self.tiles.rows(cs));
         let found = placing
-            .keep_near_placing(rule, map.chart, map.faces, world, &BTreeMap::new(), window, foot, None)?
+            .keep_near_placing(rule, map.chart, Some(map.mesh), map.faces, world, &BTreeMap::new(), window, foot, None)?
             .1
             .ok_or_else(|| Stop::Bad(format!("level {} placed deep", placing.d)))?;
         for (&c, at) in cs.iter().zip(found) {
@@ -723,6 +733,7 @@ impl Children {
 fn within_parent(parent: &Kept, level: &mut Kept, foot: V3) {
     let held = parent.window - levels::apart(parent.center, foot);
     if held.is_finite() {
+        level.full = parent.full && held < level.window;
         level.window = crate::settle::py_min(level.window, held);
     }
 }
