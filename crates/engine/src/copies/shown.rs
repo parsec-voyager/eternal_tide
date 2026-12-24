@@ -19,7 +19,7 @@ use crate::chart::V3;
 const SLACK: f64 = 0.5;
 /// The most solids drawn, and pieces looked at for them: with more, what's drawn is a few pixels thick at the least
 /// instead of one
-const MOST: usize = 60_000;
+const MOST: usize = 120_000;
 const MOST_PIECES: usize = 4 * MOST;
 /// How many times coarser it's picked again then
 const COARSER: f64 = 1.5;

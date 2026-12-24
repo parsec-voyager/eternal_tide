@@ -137,7 +137,7 @@ func check() -> void:
 			# (a pixel's angle there, the bigger of its two: the shader's)
 			own_angles.append(maxf((looks[i + 1] - looks[i]).length(), (looks[i + 2] - looks[i]).length()))
 			var share := told(far, at)
-			var gone := pow(2.0, 16.0 * share) if share > 0.0 else -1.0
+			var gone := pow(2.0, 17.0 * share) if share > 0.0 else -1.0
 			# (what a tree has past the view's far end is drawn where one of its solids begins nearer: all fog there)
 			own.append(gone if gone < main.camera.far else -1.0)
 		count += 1
