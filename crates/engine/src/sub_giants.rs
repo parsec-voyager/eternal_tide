@@ -259,8 +259,11 @@ pub fn build(
     let view = ask.windows.iter().map(|w| w.1).fold(f64::INFINITY, f64::min);
     let finest = ask.windows.iter().map(|w| w.0).max().unwrap_or(0);
     // (a level is cut from the one above it and reaches no further: each as wide as the widest window of those as fine
-    // or finer)
-    let need = |d: i64| ask.windows.iter().filter(|w| w.0 >= d).map(|w| w.1).fold(view, f64::max);
+    // or finer. A window is a cube and a level is kept round: out to the cube's corners, and the tiles past them that
+    // its last beams and posts end on. Kept for the window alone, up to 1 in 40 of them were missing at its corners till
+    // the drone had moved on, and some of the rest too wide.)
+    let wide = |w: &(i64, f64, f64)| std::f64::consts::SQRT_2 * w.1 + (SLACK_TILES * w.2).min(8.0 * w.1);
+    let need = |d: i64| ask.windows.iter().filter(|w| w.0 >= d).map(wide).fold(view, f64::max);
     let held = levels.kept_levels(map, here, below, finest, foot, &need, None)?;
     let camera = camera_exact(map, here, ask.camera)?;
     let reach_cells = giant.plan[0].max(giant.plan[1]).max(giant.past).max(giant.reach[0].max(giant.reach[1]));
