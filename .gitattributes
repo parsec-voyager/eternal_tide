@@ -1,0 +1,3 @@
+# Every checkout has the same line ends, Windows too: git there writes CRLF unless told, and a shader put together from
+# the scripts (lines.gd) then no longer compiles
+* text=auto eol=lf

@@ -210,10 +210,36 @@ tests, its window drawn by Metal, on this repo's own maps and those its tools ma
   code: run it again.
 - It takes the extension and the engine's tests that `mac_builds.yml` made on Linux for the branch's Rust code. If
   those aren't there yet (the first 10 minutes after a push), it builds them itself, some 15 minutes longer.
-- What a pass there leaves out: the maps that aren't public. A flat one is flown in the place of the torus and the smooth
-  maps (the runner's line names it), so nothing there bends or has corners or seams but the spheres. A change to the
-  floor, the frames or a smooth map still flies its own maps on the user's Mac.
+- What a pass there leaves out: the maps that aren't public. A made-up one is flown in the place of each (the runner's
+  line names it): since 24 December 2026 curved ones, with corners of three to nine faces and seams
+  (`tools/curved_maps.py`), where it was a flat floor before. They're small, with none of the author's own shapes, so a
+  change to the floor, the frames or a smooth map still flies its own maps on the user's Mac before a release.
 - Nothing timed: its graphics chip is an M1's shared with others. No frame rates, heat, batteries or pops.
+
+## On GitHub's Windows and Linux machines
+
+Every pull request that changes the game or the engine flies the game's tests there too (`.github/workflows/game.yml`,
+"tests"): those marked `@pc` in `tools/regress_tests.txt`, by the same `tools/regress.sh <out> public`. So a break on a
+PC, or one anywhere, shows before the merge and without a Mac.
+
+- A push flies them on Linux, 20 minutes (a draft's flies none). Windows, and the slow ones (Linux, a machine of their
+  own), fly on `main` after each merge and when they're started by hand: `gh workflow run game.yml --ref <branch>`, all
+  three, 35 minutes. GitHub gives the account only so many machines at once, and three jobs on every push had the others
+  wait for hours.
+- Start them by hand once before the merge of a change to the floor, the frames, the levels, a shader, or what Windows
+  does its own way: files, windows, input, sockets.
+- They have no graphics chip. The game is drawn by the processor (Vulkan by Mesa's lavapipe), 2 to 20 pictures a second:
+  every shader is compiled and every picture is right, but nothing there is timed.
+- `@pc=headless` flies a test without drawing at all, at 72 frames a second, for one that looks at no picture: it's
+  steady and quick there. `@pc=beside` the same, four at once.
+- `@pc=slow` are the slow ones, the floor's and the frames' pictures above all: a Linux machine of their own flies them
+  (`SLOW=1`), two at once, Windows none. One that doesn't pass beside others is flown again alone, and its line says so.
+- Left out: what goes by the clock or the frame rate, and `sphere_modes` and `sphere_tiles_check`, 25 and 20 minutes
+  there.
+- A test is marked once it has passed there several times in a row, on both: the user gets an email for each run that
+  fails. A new test starts without the mark, and the run's summary names those left out.
+- The same on a Linux machine of one's own, or a cloud session's: `apt-get install zsh xvfb mesa-vulkan-drivers`, the
+  extension in `godot/bin/`, then `GODOT=<Godot's program> tools/regress.sh /tmp/out public [names]`.
 
 ## The Mac's timings
 

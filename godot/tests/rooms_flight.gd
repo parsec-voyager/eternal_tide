@@ -307,7 +307,10 @@ func clicks() -> void:
 		look_about(random)
 		map.select_center()
 		away = map.picked_away()
+	# (no picture's looked at from here on: drawn by a processor, orbit's 1,400 frames take 5 minutes and more)
+	get_viewport().disable_3d = RenderingServer.get_video_adapter_type() == RenderingDevice.DEVICE_TYPE_CPU
 	await orbit(away)
+	get_viewport().disable_3d = false
 
 
 ## Zoomed by so much of the control for so many frames (some of them drawn); how near a beam it came

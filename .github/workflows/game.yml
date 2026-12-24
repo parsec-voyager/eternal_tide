@@ -1,10 +1,11 @@
 # The Godot game for Windows and Linux PCs: its extension built on each, the game exported from them with
 # tools/desktop_build.sh, and the exported game started on each, so a break on a PC shows here and not first at whoever
-# is sent a build. And the Quest's: its extension, and the app as Meta's store takes it, held against the store's rules.
+# is sent a build. The game's own tests are flown on each too (tests, below). And the Quest's: its extension, and the app
+# as Meta's store takes it, held against the store's rules.
 #
 # The Mac's isn't built here: it's built and flown on the owner's Mac every day, and GitHub's macOS runners are too few
-# (wheels.yml's head; on 23 December 2026 a job here waited 15 minutes for one and got none). The game's own tests run on
-# one of those when they're asked for (mac.yml).
+# (wheels.yml's head; on 23 December 2026 a job here waited 15 minutes for one and got none). The game's tests that need
+# a graphics chip run on one of those when they're asked for (mac.yml).
 #
 # A build made here has one map, flat Penrose, which this repo has among its test maps (vectors/maps/). The others
 # aren't in git, and what a run of a public repo keeps, anyone signed in to GitHub can download. They're put in off
@@ -18,10 +19,14 @@ on:
   push:
     branches: [main]
     paths: ["godot/**", "crates/**", "Cargo.*", "tools/*_build.sh", "tools/game_copy.sh", "tools/fetch_godot_addons.sh",
-            "tools/quest_store_check.py", "docs/playing.txt", ".github/workflows/game.yml"]
+            "tools/quest_store_check.py", "tools/regress*", "tools/godot_test.sh", "tools/*_map.py", "vectors/maps/**",
+            "docs/playing.txt", ".github/workflows/game.yml"]
   pull_request:
+    # (a draft runs nothing)
+    types: [opened, synchronize, reopened, ready_for_review]
     paths: ["godot/**", "crates/**", "Cargo.*", "tools/*_build.sh", "tools/game_copy.sh", "tools/fetch_godot_addons.sh",
-            "tools/quest_store_check.py", "docs/playing.txt", ".github/workflows/game.yml"]
+            "tools/quest_store_check.py", "tools/regress*", "tools/godot_test.sh", "tools/*_map.py", "vectors/maps/**",
+            "docs/playing.txt", ".github/workflows/game.yml"]
   workflow_dispatch:
 
 # (as wheels.yml's: a pull request's new push takes the place of its run, main's runs are let finish)
@@ -42,6 +47,7 @@ env:
 jobs:
   extension:
     name: extension (${{ matrix.platform }})
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ${{ matrix.runner }}
     # Linux in the manylinux image (glibc 2.28), as the wheel's: built on the runner itself, the library asks for the
     # runner's own glibc, newer than most PCs' and than the one Steam runs games in
@@ -88,6 +94,7 @@ jobs:
     # API level, and the tests compiled for Android without running them (no runner has an arm64 Android to run
     # them on): an Android-only break, in the host or in a test, shows here rather than first in the headset.
     name: android-arm64 (Quest)
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -138,6 +145,91 @@ jobs:
         run: >-
           cargo ndk -t arm64-v8a -P 29 test --no-run
           -p eternal_return_core -p eternal_return_engine -p eternal_return_flight -p eternal_return_earth
+
+  tests:
+    # The game's own tests (tools/regress.sh, those its list marks @pc) flown on each system: what breaks there, or
+    # breaks the game anywhere, shows here without a Mac. No graphics chip: the pictures are worked out by the processor,
+    # some 2 to 20 a second, so nothing here says how fast the game is, and what depends on that isn't marked. The maps
+    # are the repo's own. A push to a pull request flies Linux alone, some 20 minutes: GitHub has only so many machines
+    # at once for the account. Windows, and the slow ones, the floor's and the frames' pictures above all (on Linux), are
+    # flown on main and wherever this is started by hand (docs/testing.md says when a change wants that before its merge).
+    name: tests (${{ matrix.machine }})
+    needs: extension
+    runs-on: ${{ matrix.machine == 'windows-x64' && 'windows-latest' || 'ubuntu-latest' }}
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: ${{ fromJSON(github.event_name == 'pull_request' && '["linux-x64"]' || '["windows-x64", "linux-x64", "linux-x64, the slow ones"]') }}
+    defaults:
+      run:
+        shell: ${{ matrix.machine == 'windows-x64' && 'C:\msys64\usr\bin\zsh.exe -e {0}' || 'zsh -e {0}' }}
+    env:
+      SLOW: ${{ endsWith(matrix.machine, 'slow ones') && '1' || '' }}
+      PYTHONUTF8: 1   # (Windows' Python reads files in an older alphabet unless told)
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: extension-${{ matrix.machine == 'windows-x64' && 'windows-x64' || 'linux-x64' }}
+          path: ${{ runner.temp }}/bin
+
+      # zsh, which the scripts are for, and Vulkan by the processor (Mesa's lavapipe)
+      - name: What the tests need (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy zsh xvfb mesa-vulkan-drivers
+
+      # zsh, for the MSYS2 that's on GitHub's Windows machines, and the same lavapipe (built for Windows by
+      # mesa-dist-win). Told to Windows' Vulkan by the registry: run by an administrator, as here, it minds no variable
+      - name: What the tests need (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        env:
+          MESA_VERSION: "26.3.3"
+          MESA_SHA256: 13e1eac06eae95235d9fc539479e76249aae620073db2a9f3724c25a4d92f48c
+        run: |
+          /c/msys64/usr/bin/pacman -Sy --noconfirm zsh
+          curl -sSfL --retry 3 -o mesa.7z "https://github.com/pal1000/mesa-dist-win/releases/download/$MESA_VERSION/mesa3d-$MESA_VERSION-release-msvc.7z"
+          echo "$MESA_SHA256  mesa.7z" | sha256sum -c
+          7z x -bso0 -o"$RUNNER_TEMP/mesa" mesa.7z
+          rm mesa.7z
+          # (a screen the game's windows fit on: the machine's own is 1024x768)
+          powershell -c "Set-DisplayResolution -Width 1920 -Height 1080 -Force"
+          reg add 'HKLM\SOFTWARE\Khronos\Vulkan\Drivers' //v "$(cygpath -w "$RUNNER_TEMP/mesa/x64/lvp_icd.x86_64.json")" //t REG_DWORD //d 0 //f
+
+      # (the pictures imported without the extension there: with it Godot 4.7.2 aborts as it ends the first import)
+      - name: Godot, and the project's first import
+        shell: bash
+        env:
+          FILE: ${{ runner.os == 'Windows' && 'win64.exe' || 'linux.x86_64' }}
+          GODOT_SHA512: ${{ runner.os == 'Windows' && '83decd58fdf67b9d657958a1ae6bf1929c20785315a81effe245874cdc57acb709bf868e00778a96984338c1b29dafdb453c6847747694621c6ecf5da2259993' || '9aa00f7a605200940bce3027a567b782f49bd8e940dd06ae9e987bd65aee1b1467edd56ed84fcdcbdd44354bf613bdbb4e5d2913e925850368e150c59ed54c65' }}
+        run: |
+          curl -sSfL --retry 3 -o godot.zip "https://github.com/godotengine/godot/releases/download/$GODOT_VERSION-stable/Godot_v$GODOT_VERSION-stable_$FILE.zip"
+          echo "$GODOT_SHA512  godot.zip" | sha512sum -c
+          7z x -bso0 -o"$RUNNER_TEMP/godot" godot.zip
+          rm godot.zip
+          # (on Windows the one that prints: the other has no output to read)
+          godot="$RUNNER_TEMP/godot/Godot_v$GODOT_VERSION-stable_${FILE/64.exe/64_console.exe}"
+          echo "GODOT=$godot" >> "$GITHUB_ENV"
+          "$godot" --headless --path godot --import > import.txt 2>&1 || { cat import.txt; exit 1; }
+          mkdir -p godot/bin
+          cp "$RUNNER_TEMP"/bin/* godot/bin/
+
+      - name: The game's tests
+        run: |
+          [[ $OSTYPE == linux* ]] || { export PATH=/usr/bin:$PATH; GODOT=$(cygpath $GODOT); RUNNER_TEMP=$(cygpath $RUNNER_TEMP) }
+          LANES=4 tools/regress_ci.sh $RUNNER_TEMP/regress
+
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: tests-${{ matrix.machine == 'windows-x64' && 'windows' || env.SLOW && 'linux-slow' || 'linux' }}
+          path: ${{ runner.temp }}/regress
+          retention-days: 7
 
   export:
     name: export

@@ -65,6 +65,13 @@ Made by a script, not in Blender:
 and settings are taken), and kept there; copied into `godot/maps/` like any other. How it's drawn and what it takes:
 [TODO.md](../TODO.md), "A general fractal engine".
 
+## The small curved maps
+
+`torus_cells`, `torus_penrose`, `knobs` and `knobs_triangles` (`vectors/maps/`) are for the tests, on machines that
+haven't the user's own maps, which aren't public: a torus in flat faces with the strapwork, a smooth one with the
+Penrose pattern, and a smooth body with three arms, in four-sided faces and in triangles, whose corners join three to
+nine faces. `tools/curved_maps.py` makes them with the Blender add-on's own "Tile Selected Object"; its head says how.
+
 ## The digit fractals
 
 `sierpinski` (the Sierpinski tetrahedron: factor 2, the even-parity corners kept, the middle octahedron shrinking

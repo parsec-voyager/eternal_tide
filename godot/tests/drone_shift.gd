@@ -136,7 +136,8 @@ func run() -> void:
 				marked += 1
 				if Vector2(x, y).distance_to(Vector2(size_px) / 2.0) > 0.08 * size_px.y:
 					off += 1
-	check("the pivot's mark drawn about the view's middle (%d pixels, %d of them elsewhere)" % [marked, off], marked > 50 and off == 0, [marked, off])
+	# (of every other pixel each way: 112 in the Mac's whole screen, 16 to 20 in a small window, 0 without the mark)
+	check("the pivot's mark drawn about the view's middle (%d pixels, %d of them elsewhere)" % [marked, off], marked > 10 and off == 0, [marked, off])
 	for argument in OS.get_cmdline_user_args():
 		if argument.begins_with("--shots="):
 			with.save_png(argument.trim_prefix("--shots=").path_join("pivot.png"))
