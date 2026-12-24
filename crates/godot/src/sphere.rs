@@ -1160,6 +1160,14 @@ impl ErSphere {
         }
     }
 
+    /// Whether the frames' faces turned away are drawn too (a test's --frames-both: frames/inside.rs)
+    #[func]
+    fn set_frames_both(&mut self, both: bool) {
+        if let Some(frames) = self.frames.as_mut().map(|f| &mut f.frames) {
+            frames.set_both(both);
+        }
+    }
+
     /// A test's: every look checked a piece at a time (frames_view_stats()'s last numbers: the pieces in a view and
     /// not drawn, 0 always, then the same for each eye's own view)
     #[func]

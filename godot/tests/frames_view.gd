@@ -418,6 +418,10 @@ func run() -> void:
 	# times. The head's place is held as it was, for the drone)
 	if main.xr != null and main.xr.following:
 		main.xr.test_follow = main.xr.follow_at
+	# (every face from both sides, both times: with everything drawn they are (no eyes given), and where a beam's faces
+	# meet, a pixel or so a view goes by whether the one turned away is there. frames_inside.gd compares that)
+	if main.map.has_method("set_frames_both"):
+		main.map.set_frames_both(true)
 	turning = true
 	var list := views()
 	if only > 0 and only < list.size():
