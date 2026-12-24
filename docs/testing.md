@@ -209,10 +209,9 @@ PC, or one anywhere, shows before the merge and without a Mac.
 - They have no graphics chip. The game is drawn by the processor (Vulkan by Mesa's lavapipe), 2 to 20 pictures a second:
   every shader is compiled and every picture is right, but nothing there is timed.
 - `@pc=headless` flies a test without drawing at all, at 72 frames a second, for one that looks at no picture: it's
-  steady and quick there. `@pc=beside` the same, four at once. Of those that are drawn, two go at once. One that doesn't
-  pass beside others is flown again alone, and its line says so.
+  steady and quick there. `@pc=beside` the same, four at once.
 - `@pc=slow` are the slow ones, the floor's and the frames' pictures above all: a Linux machine of their own flies them
-  (`SLOW=1`), Windows none.
+  (`SLOW=1`), two at once, Windows none. One that doesn't pass beside others is flown again alone, and its line says so.
 - Left out: what goes by the clock or the frame rate, and `sphere_modes` and `sphere_tiles_check`, 25 and 20 minutes
   there.
 - A test is marked once it has passed there several times in a row, on both: the user gets an email for each run that

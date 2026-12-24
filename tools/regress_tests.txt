@@ -18,7 +18,8 @@
 # a row: a new test starts without. For a run with the repo's own maps alone
 # (`regress.sh <out> public`): @public=no, left out of it; @public=--maps=<...>, this in place of the test's own --maps=.
 # Left out are those that need the lesson's own world (lesson_check), a pilot's own flight (spectator_order), a planet's
-# tiles, or a flight recorded on a map that isn't there (level_off, replay_smooth_scene). Nothing else is added:
+# tiles, a flight recorded on a map that isn't there (level_off, replay_smooth_scene), or are held to a figure of one
+# (frames_glide: the frames' reach in the Darb torus's budget). Nothing else is added:
 # --window gives a smaller window than none, and a test's pixel counts were set at the one it was verified in
 # (drone_shift's pivot mark: 112 pixels without, 20 with). Tests a battery already runs (floor_order, hover_flicker, surface_level, xr_loops) are left to it.
 
@@ -31,7 +32,7 @@ frames_view_floor     | mac   | 600 | @pc=slow @test=frames_view --map=res://map
 frames_view_slow      | mac   | 200 | @pc=beside @test=frames_view --map=res://maps/monkey_smooth.json --flight=60 --autopilot=80 --dive=0.15
 frames_inside         | mac   | 300 | @pc=slow @res=960x720 --window --spectator --no-link --map=res://maps/monkey_smooth.json --replay-state=@flight:monkey_smooth --every=3
 click_what_you_see    | mac   | 300 | @beside @pc --map=res://maps/torus_strapwork.json --shots=@out
-deselect_check        | mac   | 120 | @beside @pc --map=res://maps/torus_strapwork.json
+deselect_check        | mac   | 120 | @beside @pc=slow --map=res://maps/torus_strapwork.json
 deselect_through      | mac   | 300 | @beside @pc=beside --map=res://maps/sphere_cube_sierpinski.sphere.json --maps=mandelbrot.mandelbrot,google_earth.earth --tiles=synthetic
 drone_shift           | mac   | 120 | @beside --map=res://maps/torus_strapwork.json
 fast_at_what_you_see  | mac   | 240 | @beside @pc=beside --map=res://maps/torus_strapwork.json --thrusts=100
@@ -39,13 +40,13 @@ fog_lens_clip         | mac   | 180 | @beside @pc=beside --map=res://maps/torus_
 fog_match             | mac   | 400 | @beside @pc=slow --map=res://maps/torus_strapwork.json
 frames_bend           | mac   | 240 | @beside @pc=beside --map=res://maps/sphere_cube_sierpinski.sphere.json
 frames_far            | mac   | 120 | @beside @pc=beside --map=res://maps/torus_strapwork.json
-frames_glide          | mac   | 200 | --map=res://maps/darb_torus_smooth_frames.json --speed=4
+frames_glide          | mac   | 200 | --map=res://maps/darb_torus_smooth_frames.json --speed=4 @public=no
 grown_view            | mac   | 180 | @beside @pc=beside --map=res://maps/torus_strapwork.json
 level_off             | mac   | 300 | @res=1280x720 --window --map=res://maps/monkey_triangles_smooth.json @public=no
 level_off_knot        | mac   | 300 | @test=level_off @res=1280x720 --window --map=res://maps/knot_smooth.json @public=no
 nearest_part          | mac   | 300 | @beside @pc=beside --map=res://maps/monkey_triangles_smooth.json --thrusts=100
 piece_size_live       | mac   | 180 | @pc=headless @res=1280x720 --window --map=res://maps/darb_torus_smooth_frames.json
-still_view            | mac   | 180 | @pc --map=res://maps/monkey_triangles_smooth.json --look=20
+still_view            | mac   | 180 | @pc=slow --map=res://maps/monkey_triangles_smooth.json --look=20
 sub_floor_flight      | mac   | 300 | @pc=slow --map=res://maps/darb_torus_frames.json
 reload_map            | mac   | 180 | @pc=beside @res=1280x720 --window --map=res://maps/torus_strapwork.json --autopilot=200 --dive=1
 reload_map_sticks     | mac   | 180 | @pc=beside @test=reload_map @res=1280x720 --window --map=res://maps/darb_torus_smooth_frames.json --autopilot=200 --sticks=0.3,0.2,-0.1,0 --before=12

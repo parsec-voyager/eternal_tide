@@ -18,7 +18,7 @@
 # On Linux and on Windows (in MSYS2's zsh; GODOT: Godot's program) `public` flies the tests marked @pc, on a machine
 # without a graphics chip too, where the processor draws (GitHub's: .github/workflows/game.yml). Their time limits are 4
 # times as long there, those marked @pc=headless aren't drawn at all, nor those marked @pc=beside, which are flown LANES
-# at once; those that are drawn, half as many. SLOW=1: those marked @pc=slow in the others' place, 20 minutes of their own.
+# at once. SLOW=1: those marked @pc=slow in the others' place, two at once, 25 minutes of their own.
 # On a Mac the tests marked @beside in the list are flown several at once (LANES, 3; 1: one after another, as the
 # headset's are, and `public`'s: on GitHub's Mac, with 3 cores, three at once saved 3 minutes of 25), after the others,
 # flown alone: those that go by the clock, or use the link's ports. One that doesn't pass beside others is flown again
@@ -120,7 +120,7 @@ lanes=${LANES:-$([[ $where == quest || -n $public ]] && print 1 || print 3)}
 beside=() drawn=()
 if (( lanes > 1 )) && [[ -n $pc ]]; then
   beside=(${(M)chosen:#*@pc=beside*})
-  drawn=(${${chosen:#*@pc=beside*}:#*@pc=headless*})
+  drawn=(${(M)chosen:#*@pc=slow*})
 elif (( lanes > 1 )); then
   beside=(${(M)chosen:#*@beside*})
 fi
@@ -266,8 +266,13 @@ side_by_side() {
   done
 }
 (( $#beside )) && side_by_side $lanes $beside
-# (one that's drawn by the processor uses about two cores of it)
-(( $#drawn )) && side_by_side $(( lanes > 3 ? lanes / 2 : 2 )) $drawn
+# (two of the slow ones take little longer than one: much of their time is one core's. The first two starts of all, at
+# once, get in each other's way making the folders the shaders are kept in: so one start alone before them)
+if (( $#drawn )); then
+  $here/godot_test.sh $out/first_start -- --map=res://maps/plane_2x2_strapwork.json --test=res://tests/quit.gd --window --profile=user://test_profile_regress_first.json > /dev/null
+  rm -f "$user_dir/test_profile_regress_first.json"
+  side_by_side 2 $drawn
+fi
 for line in $again; do
   progress_step ${line%%|*}
   fly $line
