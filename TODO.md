@@ -1532,8 +1532,8 @@ ahead of section 1's bugs (the user, 23 December: "yes do both").
 The first step is written (`place.rs`, `surface.rs`, `copies.rs`), tested with no picture; the second, the fork, drawn
 and flown (`ErCopies`, `.copies.json`, `tools/copies_map.py`); the third, the endless climb; the fourth, trees
 designed in Blender and exported (the add-on's `tools/copies_design.py`, `tools/export_map.py`); the fifth, the
-nine-branch tree; and the sixth, a small forest (`tools/copies_map.py`'s `forest`), the last two but for their timing in
-the headset. The user asked for all of it up to the forest straight through (23 December), knowing some may be redone.
+nine-branch tree; and the sixth, a small forest (`tools/copies_map.py`'s `forest`). The user asked for all of it up to
+the forest straight through (23 December), knowing some may be redone.
 Last checked: 24 December.
 - The sponge and the bulb on the shared part flew the same as before, every frame's state alike over 24,000 frames,
   and drew the same pictures to the byte.
@@ -1554,8 +1554,7 @@ Last checked: 24 December.
   times the view is as true as a twig. The picture agrees with the engine's own rays within a pixel at the start, 603
   pieces and 243 decades down, in a mirrored copy, by a wall and from inside a branch; flown through 100 loops and
   back up by its states, every view was the one it was on the way down. A view has up to 1,750 solids and 52,000
-  triangles and takes 0.3 to 1 ms to pick on a cloud core, on a thread of its own. The Mac and the headset aren't
-  timed yet.
+  triangles and takes 0.3 to 1 ms to pick on a cloud core, on a thread of its own.
 - The climb: from beside the first branch a hundred bigger ones up (some 36 decades), round whatever's in the way, and
   home by another way, on twelve maps (the fork and one of two kinds at odd angles, six seeds each): back to within a
   billionth of the distance to the surface, the view the same to the pixel. High up the picture agrees with the
@@ -1582,10 +1581,13 @@ Last checked: 24 December.
   with a round edge; one is drawn from two pixels across, or the smallest leaves would be most of a view. By the count
   (900 places, the headset's pixels, all round the drone): 600,000 triangles in a typical view among the trees, 930,000
   in one of ten and 1.2 million at most (110,000 from outside), in 62,000 to 118,000 solids picked in 12 to 54 ms on a
-  thread of a cloud core. That may be more than the headset draws at 72 fps. With one copy fewer at each end of an oak
-  and the smallest leaves a fifth smaller it's 430,000, 660,000 and 780,000, and looks much the same.
-- The forest's look is the user's to say: the kinds, the colors, how full, how many. Blender's design has no disks yet,
-  so its ground and leaves come from the script alone.
+  thread of a cloud core. With one copy fewer at each end of an oak and the smallest leaves a fifth smaller it's
+  430,000, 660,000 and 780,000, and looks much the same: not needed so far (the next line).
+- Timed 24 December, held still, `tests/march_time.gd`: in the headset 72 fps in eight views of the nine-branch tree and
+  the forest, 7.2 to 11.7 ms of the GPU's 13.9; on the user's Mac 120 a second in six, up to 918,000 triangles. Both
+  eyes against the engine (`tests/xr_copies.gd`) are still to be run in the headset.
+- The forest is in the game's list as "The Forest" (`vectors/maps/forest.copies.json`; the user, 24 December, of its
+  film: "the forest looks good!"). Blender's design has no disks yet, so its ground and leaves come from the script alone.
 - Nothing in a tree moves or changes shape as the drone comes nearer, only new twigs come in: flown at made-up trees
   step by step, everything drawn before is still there, where it was.
 - A start picked at random beside the home branch was inside another tree's branch in 1 of 20 to 1 of 75 endless trees
