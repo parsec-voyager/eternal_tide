@@ -1,7 +1,7 @@
 extends Node
 ## A solid fractal's automatic resolution in a headset (main.gd --map=<a .march.json> --test=res://tests/xr_march_auto.gd,
-## on a stand-in for one: tools/stand_in_headset.sh): is its picture there in both eyes in every frame, each pixel's along
-## its own ray, while the share of the view it's drawn in changes (crates/godot/src/march_share.rs)?
+## on a stand-in for one: tools/stand_in_headset.sh): is its picture there in both eyes all along, each pixel's along its
+## own ray, while the share of the view it's drawn in changes (crates/godot/src/march_share.rs)?
 ##
 ## The headset's own system is made up here, as the Quest's does it (docs/quest.md): it has the view drawn in the part of
 ## its pixels, across and down, that gives the fractal's picture as many as the GPU can take, FITS of all of them one
@@ -19,6 +19,8 @@ const LEAST := 0.2
 ## The view's pixels a ray may be off by, and every how manieth of them is looked at
 const WITHIN := 1.5
 const EVERY := 7
+## Frames from one picture read back to the next (with each frame's read, the GPU's time is told as seconds more and more)
+const APART := 4
 
 var main
 var fits: float = FITS[0]
@@ -76,6 +78,8 @@ func run() -> void:
 			for picture in await eyes.take():
 				pictures += 1
 				wrong += 0 if right(picture) else 1
+			for i in APART - 1:
+				await get_tree().process_frame
 			shares[main.map.resolution()] = true
 		print("XR AUTO %.2f of the view fits: share %.3f of %.2f, %d shares on the way, %d of %d pictures wrong" % [fit,
 			main.map.resolution(), part, shares.size(), wrong, pictures])

@@ -141,7 +141,8 @@ Surface maps (`ErSurfaceMap`):
 - `view_share.rs`: how many of its pixels a screen's view is drawn in, by what the graphics card keeps up with (any
   map's; `godot/resolution.gd` sets it).
 - `low_pass.rs`: a floor drawn through a lower-resolution pass (auto resolution). `march_low.rs`: the solid fractals'
-  own, both of a headset's eyes in one picture, and the coarser pass before it that its rays start from.
+  own, both of a headset's eyes in one picture, and the coarser pass before it that its rays start from;
+  `march_share.rs`: how big that picture is in a headset, by what it keeps up with.
   `xr_region.rs`: the part of its pixels a headset draws the view in.
 
 Other map kinds: `sphere.rs` (`ErSphere`; `sphere/globe.rs`, `sphere/passes.rs`), `planet.rs` (a sphere map's planet

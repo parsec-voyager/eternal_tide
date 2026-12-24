@@ -8,22 +8,22 @@
 //! (24 December 2026), 0.45 and 0.44 of all of them. So the share only keeps the system's part near the top of its
 //! range. Under LOW the share goes down, and the part comes up by as much: the fractal's as sharp as it was, all else in
 //! view sharper, and there's room again for a heavier view. With all of the view drawn it goes up. While frames are slow
-//! it goes down beside the part, and a view too heavy for the least part takes a jump, to what the frames' time says fits.
+//! it doesn't wait for the system, but takes a jump to what their time says fits: the system may be a second or two late,
+//! and in a flight's first eight it left all of the view drawn at 27 frames a second (24 December 2026).
 //!
-//! A headset whose system leaves the view's size alone is told by slow frames with all of the view drawn. There a step
-//! up that turns out one too far is taken back, and tried again after twice as long.
+//! Another headset's system may leave the view's size alone for good. There the GPU's time says when to stop; where that
+//! isn't told either, a step up that turns out one too far is taken back, and tried again after twice as long.
 
 /// The least share. With the least part the picture is a tenth of the view's pixels across: near the Mandelbox 72 frames
 /// a second take an eighth.
 const LEAST: f64 = 0.2;
-/// The system's part of the view's pixels, across or down: kept over LOW, all of them over ALL, and its least under
-/// LEAST_PART (it asks for 0.5). It's on its way up where a look finds it RISING times what the last did.
+/// The system's part of the view's pixels, across or down: kept over LOW, all of them over ALL. It's on its way up where
+/// a look finds it RISING times what the last did.
 const LOW: f64 = 0.8;
 const ALL: f64 = 0.99;
-const LEAST_PART: f64 = 0.52;
 const RISING: f64 = 1.02;
 /// The share goes up and down by STEP at the least and MOST_STEP at the most at a look (but for the jump, which leaves
-/// a MOST_STEP of room). Up by more than STEP only as long as the GPU's own time stays under ROOM of a frame: the
+/// a MOST_STEP of room for the part to come up again). Up by more than STEP only as long as the GPU's own time stays under ROOM of a frame: the
 /// headset's own work isn't in it while it's short, some 3 ms, and its clock goes up only once it's busy.
 const STEP: f64 = 1.03;
 const MOST_STEP: f64 = 1.1;
@@ -35,9 +35,7 @@ const SLOW: f64 = 1.04;
 const WINDOW: f64 = 0.5;
 const FRAMES: usize = 4;
 const IN_FLIGHT: f64 = 0.5;
-/// Seconds from a change to one down for slow frames of a view that's all drawn (the system has had time to follow), and
-/// to a step up after one that was too far: twice as long after each, to MOST_WAIT
-const FOLLOWED: f64 = 2.0;
+/// Seconds from a change to a step up after one that was too far: twice as long after each, to this
 const MOST_WAIT: f64 = 32.0;
 
 /// What a headset tells as a frame is about to be drawn
@@ -99,20 +97,17 @@ impl Share {
         let rising = part > RISING * self.part;
         self.look_again(part);
         if slow > SLOW {
-            // (its time goes by its pixels, but for what doesn't: a hair too little, and the next look does the rest)
+            // (a frame's time goes by its pixels, but for what doesn't: a hair too little, and the next look does the rest)
             let fits = 1.0 / slow.sqrt();
-            if part < LEAST_PART {
-                self.change(fits / MOST_STEP);
-            } else if part <= ALL {
-                // (the system is on its way there, and late)
-                self.change(1.0 / MOST_STEP);
-            } else if self.since >= if self.raised { WINDOW } else { FOLLOWED } {
+            if part > ALL {
                 self.wait = if self.raised { (2.0 * self.wait).min(MOST_WAIT) } else { WINDOW };
                 self.change(fits.min(1.0 / STEP));
+            } else {
+                self.change(fits / MOST_STEP);
             }
         } else if part < LOW && !rising {
             self.change((part / LOW).clamp(1.0 / MOST_STEP, 1.0 / STEP));
-        } else if part > ALL && apart <= SLOW && self.since >= self.wait {
+        } else if part > ALL && apart <= SLOW && busy * STEP * STEP <= 1.0 && self.since >= self.wait {
             let room = if busy > 0.0 { (ROOM / busy).sqrt() } else { 0.0 };
             self.change(room.clamp(STEP, MOST_STEP));
         }
@@ -200,13 +195,25 @@ mod tests {
         }
     }
 
-    /// The heaviest view all at once after the lightest has the rate back in two seconds
+    /// The heaviest view all at once after the lightest has the rate back in a second and a half
     #[test]
     fn a_heavy_view_all_at_once() {
         let mut headset = Headset::new(1.0);
         headset.fly(10.0, VIEWS[0]);
         let (slow, ..) = headset.fly(10.0, VIEWS[5]);
-        assert!(slow > 0.0 && slow < 2.0, "{slow} s of slow frames");
+        assert!(slow > 0.0 && slow < 1.5, "{slow} s of slow frames");
+    }
+
+    /// So has a flight that starts in a heavy view, whose system leaves all of it drawn for its first eight seconds
+    #[test]
+    fn a_flight_starts_in_a_heavy_view() {
+        let mut headset = Headset::new(0.5);
+        headset.least = 1.0;
+        let (slow, ..) = headset.fly(8.0, VIEWS[3]);
+        assert!(slow > 0.0 && slow < 1.5, "{slow} s of slow frames");
+        headset.least = 0.5;
+        let (slow, ..) = headset.fly(20.0, VIEWS[3]);
+        assert!(slow == 0.0 && headset.part > LOW, "{slow} s of slow frames, the view at {}", headset.part);
     }
 
     /// Coming nearer for twenty seconds, twenty times the work at their end, no frame is slow, and going away it gets as
@@ -222,17 +229,20 @@ mod tests {
         assert_eq!(headset.share.now(), 1.0);
     }
 
-    /// Where the system leaves the view's size alone, the rate is there in some seconds and held, but for a step too far
-    /// now and then (all but in the heaviest view, too heavy for the least share alone)
+    /// Where the system leaves the view's size alone, the rate is there in some seconds and held, but for a step too
+    /// far now and then if the GPU's time isn't told (all but in the heaviest view, too heavy for the least share alone)
     #[test]
     fn a_view_always_drawn_whole() {
-        for whole in &VIEWS[..5] {
+        for (whole, tells) in VIEWS[..5].iter().flat_map(|whole| [(whole, true), (whole, false)]) {
             let mut headset = Headset::new(0.5);
-            headset.least = 1.0;
+            (headset.least, headset.tells) = (1.0, tells);
             let (slow, ..) = headset.fly(90.0, *whole);
-            assert!(slow < 12.0, "{whole}: {slow} s slow at first");
+            assert!(slow < if tells { 2.5 } else { 12.0 }, "{whole}: {slow} s slow at first");
             let (slow, least, most) = headset.fly(120.0, *whole);
-            assert!(slow < 6.0 && most <= least * STEP * 1.001, "{whole}: {slow} s slow, {least} to {most}");
+            assert!(
+                slow < if tells { 0.1 } else { 6.0 } && most <= least * STEP * 1.001,
+                "{whole}: {slow} s slow, {least} to {most}"
+            );
         }
     }
 

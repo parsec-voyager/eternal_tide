@@ -1792,14 +1792,17 @@ Last checked: 22 December.
   34.8 and 22.9. (Times of some 12.8 are the headset's own doing: it draws as much of its view as that takes.) So at 0.5
   only the Mandelbox misses 72 fps, close up and deep down.
   Left to try: a pass at 16 by 16 before it (some 5%, simulated).
-- Automatic resolution in the headset (24 December, the user's pick over a faster Mandelbox alone; `march_share.rs`): the
-  share starts at the map's and follows what the headset can keep up with. The headset resizes its view by itself till the
-  GPU is 93% busy, so the share only holds that size over 0.8 of the whole: the fractal's as sharp as the rate allows,
-  the panel and the drone sharper than now. On a made-up headset it rests in every view of the timing above without a slow
-  frame. To be timed in the real one (`march_time.gd --auto`). By its times the Mandelbox close up will take an eighth of
-  the view's pixels across (a quarter today, at 32 fps), and it's the only one that gets coarser.
-  Left to try if that's too coarse: shader code of the Mandelbox's own, as the sponge and the bulb have (1.8 to 2.7 times
-  as fast as their lists of steps; not known for this one).
+- Automatic resolution in the headset (24 December, the user's pick over a faster Mandelbox beside it; `march_share.rs`):
+  the share starts at the map's and follows what the headset can keep up with. The headset resizes its view by itself
+  till the GPU is 93% busy, so the share only holds that size over 0.8 of the whole: the fractal's as sharp as the rate
+  allows, the panel and the drone sharper than before. In the headset (`march_time.gd --auto`), held still, 72 fps in all
+  six views, the share the same from wherever it starts: the sponge whole 1.0, at an edge 0.5, the Mandelbox whole 0.5,
+  close to the bulb 0.3, close to the Mandelbox and deep down it 0.2, the least: 140 pixels across an eye close up (306
+  at a held 0.5, at 32 fps), visibly blocky, its small holes gone. In 25 s dives into each (`--fly`) no second under 69
+  fps. A flight that began in a heavy view was slow for its first two seconds; the rule then waited for the headset's own
+  resizing, and doesn't since (not timed in the headset again).
+  Left to try for the Mandelbox: shader code of its own, as the sponge and the bulb have (1.8 to 2.7 times as fast as
+  their lists of steps; not known for this one).
 - A heavy view that follows a light one has a long frame or two there, 101 to 313 ms at 1.0, each once: the headset draws it
   at the light one's size, three times the pixels, till its system has shrunk it a second or two later (its log's
   `SF=0.89` with `App=291ms`, then `SF=0.50`). That's the bulb's long frame; the sponge's 101 to 116 ms look like two such
