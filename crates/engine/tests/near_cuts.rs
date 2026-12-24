@@ -285,7 +285,7 @@ fn everywhere(name: &str) -> [Counts; 2] {
     let mut seed = 0x9e37_79b9_7f4a_7c15;
     let (mut anywhere, mut threes) = (Counts::default(), Counts::default());
     // (past 55 halvings a window's share of the way to a corner is lost beside 1: by corners of three to five faces
-    // levels came out empty, and said they covered their windows, 24 December 2026)
+    // levels came out with a few tiles, and said they covered their windows, or with none, 24 December 2026)
     for halvings in [14, 22, 26, 40, 60, 120] {
         for _ in 0..8 {
             let face = (rolled(&mut seed) * map.mesh.len() as f64) as usize;
@@ -518,6 +518,54 @@ fn a_level_of_every_face_is_trimmed_by_the_faces_near_alone() {
         }
     }
     println!("asked at most {most} times");
+}
+
+/// A window of tens of thousands of a level's tiles, as a floor asks for where its map's tiles are small, is covered
+/// whole, and the level holds little else: held to 15,000, a level by a smooth cone's tip of seven faces was always short
+/// of the floor's 35,000, and its builds made again at every small move; and near a window's rim a tile was taken to
+/// reach as far as its face's greatest stretch has it, for up to twice the tiles in the window (24 December 2026).
+#[test]
+fn a_window_of_tens_of_thousands_of_tiles_is_covered_and_little_else() {
+    let mut map = sub_map("darb_torus_smooth");
+    let round = round(&map);
+    let mut seed = 0x2545_f491_4f6c_dd1d;
+    for halvings in [30, 60] {
+        for sides in [4, 5, 6, 7, 8] {
+            let corners = corners_of(&map, &round, sides);
+            let (face, k, _) = corners[(rolled(&mut seed) * corners.len() as f64) as usize];
+            let ends = by_corner(&map, face, k, 0.05, rolled(&mut seed));
+            let Over { world, levels, under, cuts } = over(&mut map, face, ends, halvings, None, &mut seed);
+            let (map, chart) = (&map, map.chart());
+            let (here, of) = (Here { text: "here", world: &world, levels }, map_of(map, &chart));
+            let first = cut(map, &of, &here, &under, &cuts[..1]);
+            let mut wide = 1.0;
+            loop {
+                wide *= 1.25;
+                // (each level a little wider than the next, as its children need)
+                let last = cuts.len() - 1;
+                let wider = |d: usize| cuts[d].1.max(wide * cuts[last].1) * (1.0 + 0.1 * (last - d) as f64);
+                let asked: Vec<(i64, f64)> = (1..=last).map(|d| (d as i64, wider(d))).collect();
+                let window = asked[last - 1].1;
+                let mut kept = first.clone();
+                for level in &asked {
+                    kept.extend(
+                        map.asked(|| cut_levels(&of, &here, &under, &kept, &[*level], under.foot, level.1)).unwrap(),
+                    );
+                }
+                let mut level = Kept::clone(&kept[&(last as i64)]);
+                let held = level.tiles.len();
+                let near = nearest(map, &mut level, &world, levels, under.foot);
+                let inside = near.iter().filter(|&&off| off <= window).count();
+                let what = format!("a corner of {sides} of face {face}, {halvings} halvings, {window}");
+                println!("{what}: {held} tiles, {inside} in the window");
+                assert!(level.window >= window, "{what}: {held} tiles cover {} of it", level.window);
+                assert!(inside < 5000 || held as f64 <= 1.15 * inside as f64, "{what}: {held} tiles, {inside} in it");
+                if held > 25000 {
+                    break;
+                }
+            }
+        }
+    }
 }
 
 /// Which of the mesh's shapes each face is of: the least face reached from it over the sides
