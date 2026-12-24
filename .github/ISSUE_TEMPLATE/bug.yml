@@ -35,7 +35,7 @@ body:
     id: version
     attributes:
       label: Which version?
-      description: The release's number, or the day you downloaded it. The add-on's is in Blender, under Edit > Preferences > Add-ons. If you built it yourself, the commit. Not sure? Just say so.
+      description: The game's is at the end of its menu's list. The add-on's is in Blender, under Edit > Preferences > Add-ons. If you built it yourself, the commit. Not sure? Just say so.
     validations:
       required: true
   - type: textarea

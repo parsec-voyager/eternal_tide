@@ -14,6 +14,9 @@ root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 project=$work/godot
+# The game's version, as the menu shows it and the builds' files are named
+version=$(sed -n 's/^config\/version="\(.*\)"$/\1/p' "$root/godot/project.godot")
+[[ -n $version ]] || { echo "no config/version in godot/project.godot"; exit 1; }
 if [[ $(uname) == Darwin ]]; then
   own=libeternal_return_godot.dylib
   templates="$HOME/Library/Application Support/Godot/export_templates/$VERSION.stable"
@@ -59,10 +62,14 @@ fetch_templates() {
   rm "$archive"
 }
 
-# copy_game <map>...: the project's copy ($project): what git tracks, the licenses, and the maps named
+# copy_game <map>...: the project's copy ($project): what git tracks, the licenses, and the maps named. The commit is
+# written into it, for the menu to show beside the version
 copy_game() {
   mkdir -p "$project/maps"
   (cd "$root/godot" && git ls-files -z | tar -cf - --null -T -) | tar -xf - -C "$project"
+  sed -i.before "s/^config\/version=.*/&\\
+config\/build=\"$(build_commit)\"/" "$project/project.godot"
+  rm "$project/project.godot.before"
   local map file
   for map in "$@"; do
     file=$map

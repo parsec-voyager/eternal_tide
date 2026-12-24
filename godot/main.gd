@@ -346,6 +346,7 @@ func _ready() -> void:
 	# A map asked for by name isn't changed for another)
 	if not map_path in maps and not maps.is_empty() and not Array(Args.user()).any(func(a): return a.begins_with("--map=")):
 		map_path = maps[0]
+	print(Menu.version())
 	for device in Pads.connected():
 		print("controller %d: %s" % [device, Input.get_joy_name(device)])
 	camera = Camera3D.new()
@@ -843,7 +844,7 @@ func log_flight(delta: float) -> void:
 		var settings := {}
 		for id in ["detail", "piece_px", "far_arches", "view_reach", "auto_resolution", "quest_foveation", "quest_antialiasing", "fog", "wind", "drone_sound"]:
 			settings[id] = ui.app(id)
-		flight_log.store_string(JSON.stringify({"h": {"map": map_path.get_file(), "when": flight_header, "headset": xr != null,
+		flight_log.store_string(JSON.stringify({"h": {"game": Menu.version(), "map": map_path.get_file(), "when": flight_header, "headset": xr != null,
 			"device": OS.get_model_name(), "app": settings,
 			"refresh": xr.refresh if xr != null else DisplayServer.screen_get_refresh_rate()}}) + "\n")
 		flight_header = ""

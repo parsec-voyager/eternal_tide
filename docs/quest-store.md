@@ -7,10 +7,10 @@ they change, so read them again before an upload.
 
 ## Building it
 
-`tools/quest_build.sh <out folder> <map> ...` makes `<out>/eternal-tide-quest.apk` and checks it against every rule the
-file itself can tell (`tools/quest_store_check.py`, which also reads a build made earlier). GitHub does both after each
-merge that touches the game, and in a pull request that changes how it's built (`.github/workflows/game.yml`, "Quest
-app, by the store's rules"), with flat Penrose alone, the one map that's public. A build with the user's maps is made on
+`tools/quest_build.sh <out folder> <map> ...` makes `<out>/eternal-tide-<version>-quest.apk` and checks it against every
+rule the file itself can tell (`tools/quest_store_check.py`, which also reads a build made earlier). GitHub does both
+after each merge that touches the game, and in a pull request that changes how it's built (`.github/workflows/game.yml`,
+"Quest app, by the store's rules"), with flat Penrose alone, from the repo's own maps. A build with the user's maps is made on
 their Mac. Blender's monkey isn't published (the user's word, 23 December 2026): the check fails a build with one of its
 maps, or with `vr_drone_simple`, which has a small one in it.
 
@@ -45,6 +45,7 @@ both). Never in the repo, in GitHub's settings or in a chat. A build for the sto
 
 Without them `quest_build.sh` signs with a key it makes and throws away, and calls the app
 `org.eternaltide.flight.check`, "Eternal Tide (store check)": it sits beside the daily app and touches nothing of it.
+The one on GitHub's releases page is a third, with a key of its own ([game-release.md](game-release.md)).
 
 To settle before the first upload, since the app's name can't change after it: the daily app is `org.eternaltide.flight`
 too, and Android won't put the store's over it (another key) without the daily one, its settings and its flights being
