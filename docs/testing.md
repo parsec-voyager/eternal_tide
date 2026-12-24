@@ -33,7 +33,8 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   or `cargo test --profile quick` without it. The quick profile leaves out the link-time optimization, which was done
   over again for each of 65 test programs (79 s to build in place of 354, on 4 cores), and the tests run as fast; nextest
   runs all the files' tests side by side (2 minutes in place of 6). `.config/nextest.toml` has the two that hold an
-  answer to a time, run alone. What ships is still built by the release profile, and the Python tests run on that.
+  answer to a time, run alone. What ships is still built by the release profile, and main's Python tests run on that (a
+  pull request's on a wheel of the quick one).
 - **The game's tests side by side:** on the user's Mac `tools/regress.sh` flies those marked `@beside` in
   `tools/regress_tests.txt` three at once (`LANES=1` one after another), the others alone before them, while the Mac is
   cool. Most of their time is waiting for a map or flying it in real time. One that doesn't pass beside others is flown
@@ -125,8 +126,9 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
 - **`crates/surface` or the binding's maps:** its tests, `tools/python_tests.sh`, then the add-on's
   `tools/same_flights.sh` with the new wheel, over a cells map, a Penrose map and a sphere: a speedup of one kind of
   build can starve another. Subdivision: the add-on's `tools/checks/subdivision_check.py` (Blender's own modifier).
-- **Threaded code:** run concurrency tests 24 copies at once on the Mac before pushing (a race once showed only on
-  CI's slow Windows arm64).
+- **Threaded code:** run concurrency tests 24 copies at once on the Mac before pushing, and the branch on Windows on ARM
+  too (`gh workflow run wheels.yml --ref <branch>`): a race once showed only on that slow machine, which runs for main
+  and a release, not for a pull request.
 - **The menu, the lesson or the Easy controls:** `tests/menu_check.gd` (with `--menu`), `tests/lesson_check.gd` (a
   made-up beginner flies it with each device), `tests/easy_controls.gd` and `tests/menu_watching.gd` (a Mac that
   follows a pilot: with `--menu --spectator`); all four run without a window, but the lesson's words are looked for in
