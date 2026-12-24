@@ -531,7 +531,7 @@ func own_picture(path: String) -> Texture2D:
 
 func own_page() -> void:
 	var column := page_column("Make your own world", false)
-	column.add_child(words("Every world here was made in Blender, which is free, with the Eternal Tide add-on, which is free too. Its guide shows how to turn a shape of yours into a world that never runs out, and how to fly it here.", 24, PAPER, true))
+	column.add_child(words("Most worlds here were made in Blender, which is free, with the Eternal Tide add-on, which is free too. Its guide shows how to turn a shape of yours into a world that never runs out, and how to fly it here.", 24, PAPER, true))
 	add_item(column, "Open the guide", func() -> void: OS.shell_open(GUIDE)).set_meta("first", true)
 	column.add_child(words(GUIDE.trim_prefix("https://").trim_suffix("#readme"), 18, DIM, true))
 
