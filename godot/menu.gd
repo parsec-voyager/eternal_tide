@@ -218,8 +218,7 @@ func drift(delta: float) -> Dictionary:
 		return effects
 	drifted += delta
 	effects["look_x"] = deg_to_rad(TURN_RATE) * delta
-	var flat: bool = main.map.is_class("ErScene") or main.map.is_class("ErFractal")
-	if flat:
+	if main.easy.walled():
 		return effects
 	var view: Basis = main.camera.global_transform.basis.orthonormalized()
 	var tip := rad_to_deg(asin(clampf(-view.z.dot(up), -1.0, 1.0)))
