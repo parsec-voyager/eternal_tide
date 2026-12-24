@@ -38,6 +38,8 @@ which this project's MIT license can't take in, so none was read.
   others, "Real-time rendering of complex fractals" (arXiv 2102.01747).
 - Folding: M. H. Christensen, "Distance Estimated 3D Fractals III: Folding Space" (2011), after Knighty's kaleidoscopic
   iterated function systems (2010).
+- The Mandelbox: Tom Lowe, 2010 (Wikipedia, "Mandelbox"; G. Helt, "Extending Mandelbox Fractals with Shape Inversions",
+  arXiv 1809.01720). Its distance estimate: Christensen, "Distance Estimated 3D Fractals VI: The Mandelbox" (2011).
 - Depth: K. I. Martin's perturbation of the Mandelbrot set (2013), one exact orbit and its neighbors' offsets from it.
 - Longer steps: B. Keinert and others, "Enhanced Sphere Tracing" (2014).
 
@@ -46,6 +48,20 @@ nothing bent). The Mandelbulb is rich to some 6 to 12 decades down, then drawn o
 dimensions stretches one way more than another at every step, so the deeper, the longer and thinner its forms. That's
 the shape itself, not lost digits (whole numbers have the same). A fractal made only of folds, turns and scalings (the
 Mandelbox, the other kaleidoscopic ones) keeps its forms at any depth, as the sponge does.
+
+A fractal as a list of steps (`march/steps.rs`), the Mandelbox the first: each step is written once as arithmetic, and
+its exact form, the form for small offsets, its derivative and its shader are made from that by rule.
+- The ratio of the Mandelbox's most stretch to its least stays the same with depth (1.4 at scale 2, 2.1 at -1.5), so it
+  never melts. Scale 2 has something to see all over; at -1.5 a dive into a solid part of it ends at smooth walls.
+- A dive aimed right at a crease has the fold in view at every depth, and one straight start for a ball of the view is
+  wrong on one side of it: the ball is cut in two there. With none cut, a pixel's rounds grew in number with the depth.
+- Coloring that shifts little as the drone nears: a quarter of the palette for each round a point spends in the ball
+  fold's inner radius. Seen from 4 times nearer, colors move by 0.7 of what they vary by over a view; by where the orbit
+  is round an axis, 1.3.
+- Moving the sponge and the Mandelbulb onto lists costs too much: `march.rs` has the figures.
+- An equation typed in could be read into the same arithmetic, and dive as deep. It wouldn't come with the tight bound
+  on its stretch that each known step has, only its derivative's: more work a round, or shorter steps. Nor with how far
+  the fractal reaches, or where an orbit counts as gone. Not tried.
 
 ## Penrose on a torus (November 2026, research only)
 

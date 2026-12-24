@@ -80,10 +80,10 @@ scale (its floors and frames at every level), worked out as flat arrays for the 
 - **Sphere maps:** the cube's and the icosahedron's charts, worlds, plans, frames' pieces and giant levels
   (`sphere_*`), and a planet's tiles (`planet`).
 - **Fractals:** the endless digit fractals (`fractal`), the Mandelbrot floor (`mandelbrot`), the solid ones drawn a ray a
-  pixel (`march`: the Menger sponge and the Mandelbulb, a first trial), and shapes made of copies of themselves (`copies`:
-  trees whose branches end in trees).
+  pixel (`march`: the Menger sponge, the Mandelbulb and the Mandelbox, a first trial), and shapes made of copies of
+  themselves (`copies`: trees whose branches end in trees).
 
-Not here yet: the builds the add-on still makes in Python, and its tick, which calls the engine a piece at a time
+The Blender add-on flies all of these by it, but the digit fractals, which it still works out in Python
 ([TODO.md](TODO.md), "Blender on the Rust engine").
 
 ## Layout
@@ -93,8 +93,9 @@ Not here yet: the builds the add-on still makes in Python, and its tick, which c
   pitfalls, the Earth).
 - `vectors/`: golden test vectors recorded from the add-on's current behavior ([spec/vectors.md](spec/vectors.md));
   `vectors/engine/` holds the engine's, which must match to the bit.
-- `crates/core`: physics, rates and flight features. `crates/engine`: the endless-map engine. `crates/flight`: the
-  flight's front end the hosts share. `crates/earth`: the Earth map's tiles. None knows of any host.
+- `crates/core`: physics, rates and flight features. `crates/engine`: the endless-map engine. `crates/surface`:
+  a surface map flown by it, for any host. `crates/flight`: the flight's front end the hosts share. `crates/earth`: the
+  Earth map's tiles. None knows of any host.
   `crates/python`: the binding Blender loads (`eternal_return_core._native`). `crates/godot`: the Godot extension
   (the maps' nodes, the drone, the HUD's data, the settings panel's settings).
 - `godot/`: the Godot project (main scene, fly script, HUD, fog, settings panel, its tests; maps exported into

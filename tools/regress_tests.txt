@@ -21,6 +21,7 @@ frames_view           | mac   | 400 | --map=res://maps/monkey_smooth.json @res=9
 frames_view_flight    | mac   | 200 | @test=frames_view --map=res://maps/monkey_smooth.json --flight=60 --autopilot=80 --dive=8
 frames_view_floor     | mac   | 600 | @test=frames_view --map=res://maps/monkey_smooth.json --floor-both @res=936x832
 frames_view_slow      | mac   | 200 | @test=frames_view --map=res://maps/monkey_smooth.json --flight=60 --autopilot=80 --dive=0.15
+frames_inside         | mac   | 300 | @res=960x720 --window --spectator --no-link --map=res://maps/monkey_smooth.json --replay-state=@flight:monkey_smooth --every=3
 click_what_you_see    | mac   | 300 | --map=res://maps/torus_strapwork.json --shots=@out
 deselect_check        | mac   | 120 | --map=res://maps/torus_strapwork.json
 deselect_through      | mac   | 300 | --map=res://maps/sphere_cube_sierpinski.sphere.json --maps=mandelbrot.mandelbrot,google_earth.earth --tiles=synthetic
@@ -32,11 +33,14 @@ frames_bend           | mac   | 240 | --map=res://maps/sphere_cube_sierpinski.sp
 frames_far            | mac   | 120 | --map=res://maps/torus_strapwork.json @public=no
 frames_glide          | mac   | 200 | --map=res://maps/darb_torus_smooth_frames.json --speed=4 @public=no
 grown_view            | mac   | 180 | --map=res://maps/torus_strapwork.json
+level_off             | mac   | 300 | @res=1280x720 --window --map=res://maps/monkey_triangles_smooth.json @public=no
+level_off_knot        | mac   | 300 | @test=level_off @res=1280x720 --window --map=res://maps/knot_smooth.json @public=no
 nearest_part          | mac   | 300 | --map=res://maps/monkey_triangles_smooth.json --thrusts=100
 piece_size_live       | mac   | 180 | @res=1280x720 --window --map=res://maps/darb_torus_smooth_frames.json
 still_view            | mac   | 180 | --map=res://maps/monkey_triangles_smooth.json --look=20
 sub_floor_flight      | mac   | 300 | --map=res://maps/darb_torus_frames.json
 reload_map            | mac   | 180 | @res=1280x720 --window --map=res://maps/torus_strapwork.json --autopilot=200 --dive=1
+reload_map_sticks     | mac   | 180 | @test=reload_map @res=1280x720 --window --map=res://maps/darb_torus_smooth_frames.json --autopilot=200 --sticks=0.3,0.2,-0.1,0 --before=12
 surface_under_design  | mac   | 420 | @res=1280x720 --window --map=res://maps/knot_smooth.json --levels=12 --shots=@out
 xr_yoyo               | mac   | 200 | @res=1280x720 --window --map=res://maps/monkey_smooth.json --detail=70 --pieces-most=24 --frames-lod=14
 
@@ -45,6 +49,7 @@ earth_synthetic       | mac   | 300 | @res=1280x720 --window --map=res://maps/go
 fast_approach         | mac   | 300 | --map=res://maps/google_earth.earth.json --tiles=synthetic
 fractal_flight        | mac   | 300 | --map=res://maps/sierpinski.fractal.json
 mandelbrot_settings   | mac   | 180 | --map=res://maps/mandelbrot.mandelbrot.json
+orbit_height          | mac   | 120 | --map=res://maps/sphere_cube.sphere.json
 rooms_flight          | mac   | 200 | --map=res://maps/rooms.rooms.json
 under_surface         | mac   | 120 | --map=res://maps/mandelbrot.mandelbrot.json
 under_sphere          | mac   | 120 | @test=under_surface --map=res://maps/sphere_cube.sphere.json
@@ -60,6 +65,8 @@ xr_maps               | mac   | 700 | @res=1280x720 --window
 # the engine's own numbers, a dive and the way back, a climb without a top, the lens clip, a map loaded again in place
 march_menger          | mac   | 200 | @test=march_check --map=@made:menger.march.json --drone
 march_bulb            | mac   | 200 | @test=march_check --map=@made:mandelbulb.march.json --drone
+march_box             | mac   | 200 | @test=march_check --map=@made:mandelbox.march.json --drone
+march_lines           | mac   | 200 | @test=blender_lines --map=@made:mandelbulb_near.march.json --rounds=1
 march_lens_clip       | mac   | 200 | @test=fractal_lens_clip --map=@made:menger.march.json
 copies_fork           | mac   | 200 | @test=march_check --map=@made:fork_near.copies.json --drone
 copies_fork_deep      | mac   | 200 | @test=march_check --map=@made:fork_deep.copies.json --drone
@@ -73,6 +80,14 @@ copies_climb          | mac   | 300 | --map=@made:climb.copies.json
 copies_climb_odd      | mac   | 300 | @test=copies_climb --map=@made:odd.copies.json
 copies_lens_clip      | mac   | 200 | @test=fractal_lens_clip --map=@made:forest.copies.json
 copies_reload         | mac   | 200 | @test=reload_map --map=@made:forest_in.copies.json --autopilot=200 --dive=0.6
+# (the kinds drawn whole, a ray a pixel; the Sierpinski by the old map's own file)
+cells_cantor          | mac   | 200 | @test=march_check --map=@made:cantor.copies.json --drone
+cells_sierpinski      | mac   | 200 | @test=march_check --map=@made:sierpinski.copies.json --drone
+cells_flight          | mac   | 300 | @res=480x270 @test=copies_flight --map=@made:cantor.copies.json --loops=3
+cells_flight_tetra    | mac   | 300 | @res=480x270 @test=copies_flight --map=@made:sierpinski.copies.json --loops=3
+cells_climb           | mac   | 300 | @res=480x270 @test=copies_climb --map=@made:cantor.copies.json
+cells_lines           | mac   | 200 | @test=blender_lines --map=@made:cantor.copies.json --none --rounds=1
+cells_reload          | mac   | 200 | @test=reload_map --map=@made:cantor.copies.json --autopilot=200 --dive=0.6
 
 # A logged flight's movie (tools/flights.sh movie): on the course flown, across each kind of map's loops
 replay_smooth         | mac   | 90  | --map=res://maps/torus_strapwork.json

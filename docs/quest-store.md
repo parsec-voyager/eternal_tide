@@ -60,7 +60,7 @@ Meta tests it. Recommended rules can be missed; the others can't.
 | Packaging.1 to .6 | The build's manifest, signature, parts, size (under 1 GB), 64-bit | Yes, in GitHub's build (99 MB with one map; the user's own add to that), and in one made on the Mac and run in the headset (24 December) |
 | Security.2 | The fewest permissions | Yes: the internet, for Send to Spectators, and OpenXR's own two |
 | Performance.1 | 60 fps or more for 45 minutes | **Not yet.** The longest run is some 20 minutes (71 fps on average, 21 December). A hot headset has held the game to 45. Each map that ships needs its 45 minutes |
-| Performance.3 | Something to see within 4 seconds of opening it | Yes: the loading picture comes at once (24 December). The game's own took 10 to 12 seconds, the last 6 of them black after the loading picture had gone: to mend |
+| Performance.3 | Something to see within 4 seconds of opening it | Yes: the loading picture comes at once and stays 5 to 7 seconds, then the game's own (24 December). The headset blanks a recording for 6 seconds after it, by its log not what's worn ([quest.md](quest.md), Captures): to see worn |
 | Functional.1 | 45 minutes without a crash or a freeze | To fly, with the run above |
 | Functional.2 | The flight pauses when the Quest's menu opens | By design (24 December): it stands still, and goes on once the pilot shuts the panel that's open after. Seen in the made-up headset, its focus taken away and given back. To see worn |
 | Input.4 | Under that menu it goes on drawing, shows no hands or controllers and takes no input | By design (24 December). Seen in the made-up headset too: drawn on, no beam, no panel, and no button does anything. To see worn |
@@ -87,7 +87,7 @@ Recommended:
 | Functional.10 | No menu stuck to the head | Yes: the HUD turns with the drone, the panel and the menu stay where they're put, the lesson's words follow the head a little behind |
 | Functional.13 | The headset's language, else English | English |
 | Input.1, .2 | The menu button opens the menu, the grip picks things up | Yes: the settings panel, and dragging it |
-| Audio.1 | Sound that comes from somewhere | No sound yet |
+| Audio.1 | Sound that comes from somewhere | No: the wind and the drone's sound, both off at first, are the pilot's own and the same in both ears |
 
 ## What the game keeps, for the privacy policy
 

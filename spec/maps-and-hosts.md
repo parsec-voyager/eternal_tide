@@ -197,14 +197,34 @@ map can start any number of digits down.
 
 | Field | Type | Meaning | Required (default) |
 |---|---|---|---|
-| `fractal` | text | `menger` (the Menger sponge, its cube from -1 to 1) or `mandelbulb` (power 8, within 1.25 of 0) | yes |
+| `fractal` | text | `menger` (the Menger sponge, its cube from -1 to 1), `mandelbulb` (power 8, within 1.25 of 0), `mandelbox`, or any other name with its own `steps` | yes |
+| `scale` | number, over 1 or under -1 | a `mandelbox`'s: within 2 (s + 1) / (s - 1) of 0 each way for a scale s over 1, within 2 under -1 | no (2) |
+| `inner` | number, 0 to 1 | a `mandelbox`'s ball fold's inner radius (its outer one is 1) | no (0.5) |
+| `steps` | list of [name, numbers...] | what a point goes through, round after round (below) | with a name that isn't one of the three |
+| `within` | number > 0 | how far from 0 the fractal of `steps` reaches | with `steps` |
+| `bailout` | number | a point this far out is on its way to infinity | no (3 times `within`) |
 | `center` | [text, text, text] | where the map's origin is in the fractal, decimal strings exact to their last digit | yes |
 | `unit` | number > 0 | how much of the fractal a map unit is | yes |
 | `camera` | [x, y, z] | the start in map units, outside the fractal | yes |
 | `resolution` | number | the share of the view's pixels the fractal is drawn in, across and down; on a headset, of the pixels its system has the view drawn in at the time (a run's `--resolution=<share>` over it) | no (1) |
-| `palette` | 4 of [r, g, b] | the walls' colors, sRGB 0 to 1: the sponge's by the level that cut them, the bulb's by its orbit | no (the node's own) |
+| `palette` | 4 of [r, g, b] | the walls' colors, sRGB 0 to 1: the sponge's by the level that cut them, the others' by the point's orbit | no (the node's own) |
 | `name`, `sky`, flight block | | | no |
 | `kind`, `format` | | | |
+
+The `steps` (the engine's `march/steps.rs`), in the order they're applied:
+
+| Step | What it does to a point |
+|---|---|
+| `["box", side]` | each of its numbers past `side` or `-side` is mirrored back there |
+| `["ball", inner, outer]` | within `outer` of 0 it's turned inside out about that ball; within `inner` it grows as much as at `inner` |
+| `["mirror", x, y, z, offset]` | where (x, y, z) . point + `offset` is under 0, it's mirrored to the other side |
+| `["turn", nine numbers]` | turned, by a rotation's matrix, a row at a time |
+| `["scale", by]` | multiplied |
+| `["shift", x, y, z]` | moved |
+| `["power", n]` | its distance from 0 to the n-th power, its angles from the pole and round it n times (n from 2 to 16) |
+| `["add"]` | the point it started from added |
+
+The Mandelbox is `[["box", 1], ["ball", 0.5, 1], ["scale", 2], ["add"]]`, `within` 10.4, `bailout` 24.
 
 The drone starts sized by how far the surface is, not by `rig.drone_scale`. A fractal draws no depth yet: it's behind
 everything else drawn.
@@ -238,9 +258,10 @@ at `center` + `unit` p of the home piece, so a map can start any number of digit
 
 | Field | Type | Meaning | Required (default) |
 |---|---|---|---|
-| `rules.kinds` | {name: {`solids`, `copies`, `color`}} | the kinds of piece, each in units of its own | yes |
-| `rules.kinds.*.solids` | [{`from`, `to`, `radii`, `color`}] | rounded cones: a ball at each end, of the two radii, and the cone that touches both | no (none; some kind has one) |
+| `rules.kinds` | {name: {`solids`, `whole`, `copies`, `color`}} | the kinds of piece, each in units of its own | yes |
+| `rules.kinds.*.solids` | [{`from`, `to`, `radii`, `color`}] | rounded cones: a ball at each end, of the two radii, and the cone that touches both | no (none; some kind has one, or `whole`) |
 | the same, a disk | [{`disk`, `axis`, `radii`, `color`}] | flat disks with a round edge (the ground, a leaf): the middle, the way its faces look (any length), and how far out it goes and half how thick it is, the first at least the second | no |
+| `rules.kinds.*.whole` | {`shape`, `colors`, `pixels`} | in place of solids, of a kind that's nothing but smaller copies of itself at places of a lattice (the Cantor cubes, the Sierpinski tetrahedron): the shape a piece has while its side is under `pixels` of the view's (from 4 to 100): `cube`, a unit to a side about the piece's origin, its copies 1/2 or 1/3 its size and unturned, or `tetra`, the regular tetrahedron on that cube's corners (---, ++-, +-+, -++), its copies half its size at its corners; and a color a face (the cube's low and high along x, y and z; the tetrahedron's across from each corner). A copy's `color` here is a shade its own walls' colors are multiplied by | no (none; `pixels` 6) |
 | `rules.kinds.*.copies` | [{`id`, `kind`, `position`, `turn`, `mirror`, `scale`, `color`}] | where it holds a smaller piece, and of which kind: a name, or a list of them, of which the seed picks one for each piece. A point x of the copy is at `position` + `scale` `turn` x of the piece that holds it, x mirrored in its own X first with `mirror` on | no (none) |
 | `rules.home` | text | the kind of the piece the map is told from | yes |
 | `rules.endless` | flag | whether the home piece is itself a copy in a bigger one, and so on up for ever; off, it's the top | yes |
@@ -255,6 +276,11 @@ Colors are [r, g, b], sRGB 0 to 1: a solid's own, else its copy's (the spot it's
 quaternion (w, x, y, z) within 1e-6 of a length of 1; more than 15 decimals may be read a hair off by one reader and not
 another. The rules are refused by what's wrong with them (`Rules::from_settings`): a scale of 1 or more round a cycle of
 kinds, an endless map whose limbs would fill the room about it, an unknown kind.
+
+A digit fractal's file (`kind` `fractal`: a `.fractal.json`, copied to a name that ends in `.copies.json`) is read as the
+same fractal made of copies, seen from the same place (`digits.rs:copies_map`): its cells that are kept are the copies,
+its closed shape's tints the faces' colors, its palette the shades, and `endless.fractal.pixels`, if there, the whole
+shape's. What says how its cells open up isn't used, as nothing changes shape here.
 
 The drone starts sized by how far the surface is, not by `rig.drone_scale`. What's thinner than a pixel isn't drawn,
 nor a disk less than two pixels across. A start inside a branch loads with a warning: the branch's wall holds the drone

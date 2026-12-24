@@ -15,6 +15,7 @@
 //! - `home`: the kind of the piece the map's own axes and unit are; `endless`: whether there's always a bigger piece
 //!   it's a copy in, else it's the top; `seed`: a whole number, for every pick.
 
+use super::cells::Whole;
 use super::disk::Disk;
 use super::{M3, add, columns, dot, length, less, times, turned};
 use crate::chart::V3;
@@ -249,6 +250,8 @@ pub struct Kind {
     pub name: String,
     pub solids: Vec<Solid>,
     pub spots: Vec<Spot>,
+    /// What it's seen as from afar, if it's nothing but copies of itself
+    pub whole: Option<Whole>,
     /// A ball about its solids and everything that grows from it
     pub center: V3,
     pub radius: f64,
@@ -295,13 +298,16 @@ fn numbers<const N: usize>(value: Option<&Value>, name: &str) -> Result<[f64; N]
 }
 
 /// A color as 0xRRGGBB
-fn color(value: &Value, name: &str) -> Result<Option<u32>, String> {
-    let Some(value) = value.get("color") else { return Ok(None) };
-    let parts: [f64; 3] = numbers(Some(value), &format!("{name}, color"))?;
+pub(super) fn shade(value: &Value, name: &str) -> Result<u32, String> {
+    let parts: [f64; 3] = numbers(Some(value), name)?;
     if parts.iter().any(|x| !(0.0..=1.0).contains(x)) {
-        return Err(format!("{name}, color: {parts:?}, not from 0 to 1"));
+        return Err(format!("{name}: {parts:?}, not from 0 to 1"));
     }
-    Ok(Some(parts.iter().fold(0, |all, x| 256 * all + (255.0 * x).round() as u32)))
+    Ok(parts.iter().fold(0, |all, x| 256 * all + (255.0 * x).round() as u32))
+}
+
+fn color(value: &Value, name: &str) -> Result<Option<u32>, String> {
+    value.get("color").map(|value| shade(value, &format!("{name}, color"))).transpose()
 }
 
 fn solid(value: &Value, name: &str) -> Result<Solid, String> {
@@ -416,8 +422,13 @@ impl Rules {
             if solids.is_empty() && spots.is_empty() {
                 return Err(format!("{name}: a kind with nothing in it"));
             }
+            let whole = kind.get("whole").map(|whole| Whole::new(whole, name, &spots, made.len())).transpose()?;
+            if whole.is_some() && !solids.is_empty() {
+                return Err(format!("{name}: solids, and a whole shape its copies alone are seen as"));
+            }
             let color = color(kind, name)?;
-            made.push(Kind { name: name.clone(), solids, spots, center: [0.0; 3], radius: 0.0, thickest: 0.0, color });
+            let name = name.clone();
+            made.push(Kind { name, solids, spots, whole, center: [0.0; 3], radius: 0.0, thickest: 0.0, color });
         }
         let home = settings.get("home").and_then(Value::as_str).unwrap_or("");
         let home = names.iter().position(|name| *name == home).ok_or_else(|| format!("home: no kind {home:?}"))?;
@@ -466,7 +477,8 @@ impl Rules {
             }
         }
         // (kinds of copies alone, let go one by one once all they hold is kinds with solids or let go themselves)
-        let mut bare: Vec<usize> = (0..count).filter(|&i| self.kinds[i].solids.is_empty()).collect();
+        let nothing = |kind: &Kind| kind.solids.is_empty() && kind.whole.is_none();
+        let mut bare: Vec<usize> = (0..count).filter(|&i| nothing(&self.kinds[i])).collect();
         loop {
             let holds = |i: &usize| self.kinds[*i].spots.iter().flat_map(|s| &s.kinds).any(|j| bare.contains(j));
             let left: Vec<usize> = bare.iter().copied().filter(|i| holds(i)).collect();
@@ -486,7 +498,8 @@ impl Rules {
         let kind = &self.kinds[kind];
         let ends = kind.solids.iter().flat_map(|s| [(s.from, s.radii[0]), (s.to, s.radii[1])]);
         let held = kind.spots.iter().flat_map(|s| s.kinds.iter().map(|&j| s.ball(balls[j])));
-        ends.chain(held).collect()
+        let corners = kind.whole.iter().flat_map(|whole| whole.shape.corners()).map(|corner| (corner, 0.0));
+        ends.chain(corners).chain(held).collect()
     }
 
     /// Each kind's ball: its center moved to where the ball is about the least, its radius the least that holds the
@@ -549,16 +562,24 @@ impl Rules {
         for _ in 0..self.kinds.len() {
             for i in 0..self.kinds.len() {
                 let kind = &self.kinds[i];
-                let own = kind.solids.iter().map(Solid::wide);
+                let own = kind.solids.iter().map(Solid::wide).chain(kind.whole.iter().map(|_| 0.5));
                 let held = kind.spots.iter().flat_map(|s| s.kinds.iter().map(|&j| s.scale * self.kinds[j].thickest));
                 self.kinds[i].thickest = own.chain(held).fold(0.0, f64::max);
             }
         }
     }
 
-    /// The color of a kind's piece at a spot (None: the top), 0xRRGGBB
-    pub(super) fn color(&self, kind: usize, spot: Option<&Spot>) -> u32 {
-        spot.and_then(|spot| spot.color).or(self.kinds[kind].color).unwrap_or(PLAIN)
+    /// The color of a kind's piece at a spot of a holder with such a color (None: the top), 0xRRGGBB; of a kind with a
+    /// whole shape, whose shades its walls have (Whole::walls())
+    pub(super) fn color(&self, kind: usize, held: Option<(usize, usize, u32)>) -> u32 {
+        if let Some(whole) = &self.kinds[kind].whole {
+            return match held {
+                Some((holder, spot, walls)) if holder == kind => whole.walls(spot, walls),
+                _ => Whole::plain_walls(),
+            };
+        }
+        let spot = held.and_then(|(holder, spot, _)| self.kinds[holder].spots[spot].color);
+        spot.or(self.kinds[kind].color).unwrap_or(PLAIN)
     }
 
     /// The kinds' copies weighed by their scales to a power: how many times more of that weight a generation down has
