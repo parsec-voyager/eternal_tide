@@ -188,13 +188,13 @@ impl CellFloor {
         let (height, foot) = drone(&map.under(), map.world.rho);
         // Every world placed in today's first: placing one, a smooth chart may need something of the host, and the
         // host asks the tick again; by then nothing's changed (no build taken in twice)
-        let mut worlds: Vec<String> = self.records.worlds().chain(self.giants.worlds()).cloned().collect();
-        worlds.extend(motion.last.iter().map(|last| last.world.clone()));
-        worlds.extend(finished.iter().filter_map(|done| match done {
-            Finished::Built { world, .. } => Some(world.clone()),
+        // (their texts as they stand, none copied: sub_tick.rs's note)
+        let built = finished.iter().filter_map(|done| match done {
+            Finished::Built { world, .. } => Some(world),
             Finished::Failed { .. } => None,
-        }));
-        for world in &worlds {
+        });
+        let last = motion.last.iter().map(|last| &last.world);
+        for world in self.records.worlds().chain(self.giants.worlds()).chain(last).chain(built) {
             self.places.place(map.mesh, map.chart, map.k, map.text, map.world, world)?;
         }
         let last_place = match motion.last.as_ref() {
@@ -308,9 +308,15 @@ impl CellFloor {
     }
 
     /// build_ask(), made to hold as the drone dives on ([`BuildAsk::held`]: cut for a drone up to `times` lower on the
-    /// course it's on, down to where its point below comes to)
+    /// course it's on, down to where its point below comes to). A level with no build yet is asked for as it is: made to
+    /// hold it takes 2 to 3 times as long, and till it lands the level isn't there at all. The triangles monkey's slow
+    /// dive, the builders 4 times slow: its first 3 seconds, each level's first build one that holds, had 4.7 changes
+    /// over 2% of the picture a dive, most of them levels landing late, and 0.3 this way (23 December 2026).
     pub fn build_ask_held(&self, action: &Action, times: f64) -> Option<BuildAsk> {
         let ask = self.build_ask(action)?;
+        if !self.records.is_built(ask.d) {
+            return Some(ask);
+        }
         Some(match self.measured.as_ref().and_then(|m| Some((m.foot_soon, m.landing?))) {
             Some((foot_soon, landing)) => ask.held(foot_soon, landing, times),
             None => ask,
@@ -499,7 +505,7 @@ pub fn build(
         cover_reach: ask.coarse.then_some(ask.reach * c.cover_share),
         camera: Some(ask.camera),
         outline_within: if near { ask.outline_within } else { 0.0 },
-        height: ask.height,
+        height: cut_for,
         held: ask.held,
     };
     let [bar_flatness, push_share, push_step, push_least_height, push_least_sin, split_ahead] = c.measures;

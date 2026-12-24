@@ -2,8 +2,9 @@
 //! valley level followed and the floor kept. And served over the web as Google's are, its root starting a session:
 //! asked for once a run, however many times a map of it is flown.
 
+use eternal_return_earth::content::Form;
 use eternal_return_earth::flight::{Ground, Settings};
-use eternal_return_earth::geo::{V3, across, add, ecef, length, sub, times, up_and_height};
+use eternal_return_earth::geo::{Globe, V3, across, add, ecef, length, sub, times, up_and_height};
 use eternal_return_earth::loader::Loader;
 use eternal_return_earth::synthetic::{height, write, write_globe};
 use eternal_return_earth::tileset::{Limits, Tileset, View};
@@ -29,7 +30,7 @@ fn view(camera: V3, forward: V3, target: f64) -> View {
     .iter()
     .map(|n| [n[0], n[1], n[2], 0.0])
     .collect();
-    View { camera, forward, planes, k: 500.0, target }
+    View { name: String::new(), drone: true, camera, forward, planes, k: 500.0, target }
 }
 
 /// The tileset streamed for a view until its selection is complete and nothing's loading (at most 20 s)
@@ -40,7 +41,7 @@ fn settle(tiles: &mut Tileset, view: &View, around: f64) {
     let mut made = false;
     loop {
         tiles.take_results(&mut || true, &mut |_, _| {});
-        made |= tiles.selection(view, around.max(1.0), around, false);
+        made |= tiles.selection(view, around, false);
         let done = made && tiles.latest().is_some_and(|s| s.complete && s.wanted() == 0) && tiles.requests().1 == 0;
         if done || started.elapsed() > Duration::from_secs(20) {
             assert!(done, "the view never completed: {} ({:?})", tiles.info(), tiles.error_message);
@@ -52,25 +53,36 @@ fn settle(tiles: &mut Tileset, view: &View, around: f64) {
 
 #[test]
 fn streamed_and_measured() {
-    let folder = std::env::temp_dir().join(format!("eternal_return_earth_{}", std::process::id()));
+    on_globe(Globe::Ellipsoid);
+}
+
+/// The same on the add-on's sphere: up, the heights and the ground are what they are on the ellipsoid
+#[test]
+fn streamed_and_measured_on_a_sphere() {
+    on_globe(Globe::Sphere);
+}
+
+fn on_globe(globe: Globe) {
+    let folder = std::env::temp_dir().join(format!("eternal_return_earth_{globe:?}_{}", std::process::id()));
     let root = write(&folder, FOCUS, 2.0, 7).unwrap();
+    let form = Form { globe, mipmaps: false };
     let limits = Limits { workers: 8, decoders: 2, in_flight: 16, memory: 100_000_000 };
-    let mut tiles = Tileset::new(&root, None, limits);
+    let mut tiles = Tileset::new(&root, None, limits, form);
     // From 300 km up, looking straight down: the coarse tiles, the view complete
-    let high = ecef(FOCUS.0.to_radians(), FOCUS.1.to_radians(), 300_000.0);
-    let down = times(up_and_height(high).0, -1.0);
+    let high = globe.at(FOCUS.0.to_radians(), FOCUS.1.to_radians(), 300_000.0);
+    let down = times(globe.up_and_height(high).0, -1.0);
     settle(&mut tiles, &view(high, down, 16.0), 0.0);
     let coarse = tiles.latest().unwrap().draw.len();
     assert!(coarse >= 1, "nothing drawn from 300 km: {}", tiles.info());
     // From 2 km over the plain, 0.3 degrees north of the mountain: finer tiles, the ground where the tileset has it
     let (lat, lon) = (FOCUS.0 + 0.3, FOCUS.1);
-    let low = ecef(lat.to_radians(), lon.to_radians(), height(FOCUS, lat, lon) + 2000.0);
-    let down = times(up_and_height(low).0, -1.0);
+    let low = globe.at(lat.to_radians(), lon.to_radians(), height(FOCUS, lat, lon) + 2000.0);
+    let down = times(globe.up_and_height(low).0, -1.0);
     settle(&mut tiles, &view(low, down, 16.0), 2000.0);
     let fine = tiles.latest().unwrap();
     assert!(fine.draw.len() > coarse, "no finer from 2 km: {} then {}", coarse, fine.draw.len());
     assert!(fine.fallbacks.is_empty(), "stand-ins in a complete view");
-    let mut ground = Ground::new(Settings::default());
+    let mut ground = Ground::new(Settings::default(), globe);
     let over = ground.ground_height(&mut tiles, low).expect("ground under the camera");
     // (the finest tiles' cells are flat between their corners: a few meters off the bumpy ground)
     assert!((over - 2000.0).abs() < 20.0, "the ground {over} m under a camera 2000 m over it");
@@ -94,18 +106,55 @@ fn streamed_and_measured() {
     assert!(ground.floor_move(&mut tiles, low, reach).is_none());
     // The valley level: on the mountain's side the base comes down toward the plain's level, never over the ground
     let (lat, lon) = (FOCUS.0, FOCUS.1 + 0.03);
-    let slope = ecef(lat.to_radians(), lon.to_radians(), height(FOCUS, lat, lon) + 500.0);
-    let down = times(up_and_height(slope).0, -1.0);
+    let slope = globe.at(lat.to_radians(), lon.to_radians(), height(FOCUS, lat, lon) + 500.0);
+    let down = times(globe.up_and_height(slope).0, -1.0);
     settle(&mut tiles, &view(slope, down, 16.0), 500.0);
     ground.follow_base(&mut tiles, slope);
-    let below = up_and_height(slope).1 - ground.ground_height(&mut tiles, slope).unwrap();
+    let below = globe.up_and_height(slope).1 - ground.ground_height(&mut tiles, slope).unwrap();
     let base = ground.base();
     assert!(
         base <= below + 1e-6 && base < height(FOCUS, lat, lon) - 200.0 && base > 150.0,
         "the valley level {base} m, the ground below at {below}"
     );
     assert!(ground.base_height(slope) > 500.0);
-    assert_eq!(tiles.attribution(), "Synthetic; Test");
+    assert_eq!(tiles.attribution(""), "Synthetic; Test");
+    std::fs::remove_dir_all(&folder).ok();
+}
+
+/// Two views of a tileset (Blender's viewports), selected in turn: each keeps its own tiles, a view over the plain fine
+/// ones and one from space coarse ones, and the ground is measured in the drone's, whichever was selected last
+#[test]
+fn two_views() {
+    let folder = std::env::temp_dir().join(format!("eternal_return_earth_views_{}", std::process::id()));
+    let root = write(&folder, FOCUS, 2.0, 7).unwrap();
+    let limits = Limits { workers: 8, decoders: 2, in_flight: 16, memory: 100_000_000 };
+    let mut tiles = Tileset::new(&root, None, limits, Form::default());
+    let looking_down = |name: &str, drone: bool, over: f64| {
+        let (lat, lon) = (FOCUS.0 + 0.3, FOCUS.1);
+        let camera = ecef(lat.to_radians(), lon.to_radians(), height(FOCUS, lat, lon) + over);
+        View { name: name.into(), drone, ..view(camera, times(up_and_height(camera).0, -1.0), 16.0) }
+    };
+    let (low, high) = (looking_down("low", true, 2000.0), looking_down("high", false, 300_000.0));
+    let started = Instant::now();
+    let done = |tiles: &Tileset| {
+        ["low", "high"].iter().all(|name| tiles.shown(name).is_some_and(|s| s.complete && s.wanted() == 0))
+            && tiles.requests().1 == 0
+    };
+    while !done(&tiles) {
+        assert!(started.elapsed() < Duration::from_secs(20), "the views never completed: {}", tiles.info());
+        tiles.take_results(&mut || true, &mut |_, _| {});
+        tiles.selection(&low, 2000.0, false);
+        tiles.selection(&high, 0.0, false);
+        std::thread::sleep(Duration::from_millis(60));
+    }
+    let drawn = |name: &str| tiles.shown(name).unwrap().draw.clone();
+    assert!(drawn("low").len() > drawn("high").len(), "{:?} from 2 km, {:?} from 300", drawn("low"), drawn("high"));
+    assert_eq!(tiles.latest().unwrap().draw, drawn("low"), "the ground isn't the drone's view's");
+    assert!(tiles.shown("another").is_none() && tiles.attribution("another").is_empty());
+    // The other the drone's: the ground is its view's
+    tiles.selection(&View { drone: false, ..low }, 0.0, false);
+    tiles.selection(&View { drone: true, ..high }, 300_000.0, false);
+    assert_eq!(tiles.latest().unwrap().draw, tiles.shown("high").unwrap().draw);
     std::fs::remove_dir_all(&folder).ok();
 }
 
@@ -116,6 +165,8 @@ struct Asked {
     sessions: BTreeMap<String, usize>,
     /// Tiles still to refuse (503), as a server in trouble does
     refuse: usize,
+    /// Tiles aren't answered while this is on
+    hold: bool,
 }
 
 /// A folder served over HTTP on this machine as Google's tiles are: each request for its root (tileset.json) starts a
@@ -171,6 +222,9 @@ fn answer(mut stream: TcpStream, folder: &Path, asked: &Mutex<Asked>) {
                 *asked.sessions.entry(session.to_string()).or_default() += 1;
             }
         }
+        while file.ends_with(".glb") && asked.lock().unwrap().hold {
+            std::thread::sleep(Duration::from_millis(5));
+        }
         let refused = file.ends_with(".glb") && {
             let mut asked = asked.lock().unwrap();
             let refused = asked.refuse > 0;
@@ -199,12 +253,12 @@ fn a_session_a_run() {
     let high = ecef(FOCUS.0.to_radians(), FOCUS.1.to_radians(), 300_000.0);
     let down = times(up_and_height(high).0, -1.0);
     // The map flown, then another and this one again: its tiles made anew (a new node's), the root not asked for again
-    let mut first = Tileset::new(&root, None, limits);
+    let mut first = Tileset::new(&root, None, limits, Form::default());
     settle(&mut first, &view(high, down, 16.0), 0.0);
     let shown = first.latest().unwrap().draw.len();
     drop(first);
     let tiles_once: usize = asked.lock().unwrap().sessions.values().sum();
-    let mut again = Tileset::new(&root, None, limits);
+    let mut again = Tileset::new(&root, None, limits, Form::default());
     settle(&mut again, &view(high, down, 16.0), 0.0);
     assert_eq!(again.latest().unwrap().draw.len(), shown, "flown again, a different view: {}", again.info());
     drop(again);
@@ -218,8 +272,8 @@ fn a_session_a_run() {
     }
     // The session run out (as a tileset tells it: its tiles refused for a while): forgotten, and the next tileset
     // starts a new one
-    Loader::new(None, 0, 0).forget_session(&root);
-    let mut renewed = Tileset::new(&root, None, limits);
+    Loader::new(None, 0, 0, Form::default()).forget_session(&root);
+    let mut renewed = Tileset::new(&root, None, limits, Form::default());
     settle(&mut renewed, &view(high, down, 16.0), 0.0);
     let asked = asked.lock().unwrap();
     assert_eq!(asked.files.get("tileset.json"), Some(&2), "no new session once forgotten: {:?}", asked.files);
@@ -239,10 +293,63 @@ fn a_refused_tile_asked_again() {
     let limits = Limits { workers: 4, decoders: 2, in_flight: 8, memory: 100_000_000 };
     let high = ecef(FOCUS.0.to_radians(), FOCUS.1.to_radians(), 300_000.0);
     let down = times(up_and_height(high).0, -1.0);
-    let mut tiles = Tileset::new(&root, None, limits);
+    let mut tiles = Tileset::new(&root, None, limits, Form::default());
     settle(&mut tiles, &view(high, down, 16.0), 0.0);
     assert_eq!(asked.lock().unwrap().refuse, 0, "the server refused nothing: the test tests nothing");
     assert!(!tiles.latest().unwrap().draw.is_empty(), "nothing drawn: {}", tiles.info());
+    std::fs::remove_dir_all(&folder).ok();
+}
+
+/// A view that stands still gets its tiles however long they take, with another view turning beside it (till 23
+/// December 2026 they were thrown away as they came once the other had made a few selections, never asked for again)
+#[test]
+fn a_still_view_beside_a_turning_one() {
+    let folder = std::env::temp_dir().join(format!("eternal_return_earth_still_{}", std::process::id()));
+    write(&folder, FOCUS, 2.0, 7).unwrap();
+    let (port, asked) = serve(folder.clone());
+    let root = format!("http://127.0.0.1:{port}/tileset.json");
+    let limits = Limits { workers: 8, decoders: 2, in_flight: 32, memory: 100_000_000 };
+    let mut tiles = Tileset::new(&root, None, limits, Form::default());
+    // Both views' tiles in, the still one's coarse; then it wants finer ones, and none of them comes yet
+    let high = ecef(FOCUS.0.to_radians(), FOCUS.1.to_radians(), 300_000.0);
+    let down = times(up_and_height(high).0, -1.0);
+    let turning = view(high, down, 16.0);
+    let (lat, lon) = (FOCUS.0 + 0.3, FOCUS.1);
+    let low = ecef(lat.to_radians(), lon.to_radians(), height(FOCUS, lat, lon) + 2000.0);
+    let still = view(low, times(up_and_height(low).0, -1.0), 16.0);
+    settle(&mut tiles, &View { target: 40.0, ..still.clone() }, 0.0);
+    settle(&mut tiles, &turning, 300_000.0);
+    let still = View { name: "still".into(), drone: false, ..still };
+    asked.lock().unwrap().hold = true;
+    let (side, _) = across(down);
+    let mut frames = 0;
+    // A frame of both, the turning view 0.04 radians to and fro
+    let mut frame = |tiles: &mut Tileset| {
+        tiles.take_results(&mut || true, &mut |_, _| {});
+        frames += 1;
+        let angle: f64 = if frames % 2 == 0 { 0.0 } else { 0.04 };
+        let forward = add(times(down, angle.cos()), times(side, angle.sin()));
+        tiles.selection(&View { forward, ..turning.clone() }, 300_000.0, false);
+        tiles.selection(&still, 0.0, false);
+        std::thread::sleep(Duration::from_millis(60));
+    };
+    for _ in 0..10 {
+        frame(&mut tiles);
+    }
+    let (first, made) = (tiles.shown("still").unwrap().number, tiles.latest().unwrap().number);
+    let wanted = tiles.shown("still").unwrap().wanted();
+    assert!(wanted > 0 && made > first + 5, "nothing tested: {wanted} wanted, selections {first} and {made}");
+    asked.lock().unwrap().hold = false;
+    // Thrown away: still wanted with nothing on its way. That, not a time, says so: a busy Windows machine on GitHub took
+    // over 5 s to hand the tiles over
+    let (started, mut idle) = (Instant::now(), 0);
+    while tiles.shown("still").unwrap().wanted() > 0 {
+        idle = if tiles.requests().1 == 0 { idle + 1 } else { 0 };
+        assert!(idle < 10, "{wanted} wanted, never in: {}", tiles.info());
+        assert!(started.elapsed() < Duration::from_secs(60), "{wanted} wanted, still loading: {}", tiles.info());
+        frame(&mut tiles);
+    }
+    assert!(tiles.shown("still").unwrap().complete);
     std::fs::remove_dir_all(&folder).ok();
 }
 
@@ -254,13 +361,13 @@ fn a_globe_under_the_patch() {
     let folder = std::env::temp_dir().join(format!("eternal_return_earth_globe_{}", std::process::id()));
     let root = write_globe(&folder, FOCUS, 2.0, 7).unwrap();
     let limits = Limits { workers: 8, decoders: 2, in_flight: 16, memory: 100_000_000 };
-    let mut tiles = Tileset::new(&root, None, limits);
+    let mut tiles = Tileset::new(&root, None, limits, Form::default());
     let high = ecef(FOCUS.0.to_radians(), FOCUS.1.to_radians(), 8_900_000.0);
     let down = times(up_and_height(high).0, -1.0);
     settle(&mut tiles, &view(high, down, 16.0), 0.0);
     let drawn = tiles.latest().unwrap().draw.len();
     assert!(drawn >= 4, "{drawn} tiles drawn from 8,900 km: {}", tiles.info());
-    let mut ground = Ground::new(Settings::default());
+    let mut ground = Ground::new(Settings::default(), Globe::Ellipsoid);
     for (lat, lon) in [(10.0, 100.0), (-60.0, -120.0), (89.0, 10.0), (-89.5, 45.0), (20.0, -170.0)] {
         let over = ecef(f64::to_radians(lat), f64::to_radians(lon), 50_000.0);
         let down = times(up_and_height(over).0, -1.0);

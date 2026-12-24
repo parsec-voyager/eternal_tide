@@ -1,5 +1,5 @@
 {
- "about": "The settings panel's layout (ui.gd): its tabs, their sections and the settings in each, by the add-on's names (settings_schema.json: group and id), each saved for you on every map (scope user), for the map flown (scope map: over the map's own, which Map Defaults goes back to) or for the controller connected (scope device: its axes and how they're read, over the map's own); 'text' names it as the add-on's panel does; 'under' puts an option under a switch (its id in the same group, or group.id), greyed while that's off (with 'when', unless it's one of those values); 'widget' axis gives an axis its Assign (learn) button and live bar; 'custom' items are the panel's own instruments (device, axes, a rate curve, the maps and this flight's buttons); 'suffix' shows a number's unit in place of the schema's (a rate's °/s); 'log' slides a number over its powers of ten. The app group is Godot's own (its settings are described here); the earth group an Earth map's own (ErEarth: its tiles and the flight over them), its sections shown only on one ('only': earth).",
+ "about": "The settings panel's layout (ui.gd): its tabs, their sections and the settings in each, by the add-on's names (settings_schema.json: group and id), each saved for you on every map (scope user), for the map flown (scope map: over the map's own, which Map Defaults goes back to) or for the controller connected (scope device: its axes and how they're read, over the map's own); 'text' names it as the add-on's panel does; 'under' puts an option under a switch (its id in the same group, or group.id), greyed while that's off (with 'when', unless it's one of those values); 'widget' axis gives an axis its Assign (learn) button and live bar; 'custom' items are the panel's own instruments (device, axes, a rate curve, the maps, this flight's buttons and the credits); 'suffix' shows a number's unit in place of the schema's (a rate's °/s); 'log' slides a number over its powers of ten. The app group is Godot's own (its settings are described here); the earth group an Earth map's own (ErEarth: its tiles and the flight over them), its sections shown only on one ('only': earth).",
  "tabs": [
   {
    "name": "Controller",
@@ -9,6 +9,16 @@
      "name": "Fly with",
      "items": [
       {"group": "app", "id": "fly_with", "scope": "user"}
+     ]
+    },
+    {
+     "name": "Controls",
+     "only": "!joypad",
+     "items": [
+      {"group": "app", "id": "controls", "scope": "user"},
+      {"group": "app", "id": "look_speed", "scope": "user", "under": "app.controls", "when": [ "easy" ], "only": "screen"},
+      {"group": "app", "id": "look_invert", "scope": "user", "under": "app.controls", "when": [ "easy" ], "only": "screen"},
+      {"group": "app", "id": "turning_step", "scope": "user", "under": "app.controls", "when": [ "easy" ], "only": "quest"}
      ]
     },
     {
@@ -106,6 +116,7 @@
     },
     {
      "name": "Flight Mode",
+     "only": "!easy",
      "items": [
       {"group": "control_settings", "id": "flight_mode", "scope": "user"},
       {"group": "control_settings", "id": "level_strength", "scope": "user", "text": "Auto-Level Strength", "under": "flight_mode", "when": [ "HORIZON", "ANGLE" ]},
@@ -235,7 +246,7 @@
    "sections": [
     {
      "name": "Throttle",
-     "only": "!gamepad,quest",
+     "only": "!gamepad,quest,easy",
      "items": [
       {"group": "control_settings", "id": "max_thrust", "scope": "map", "slider": true}
      ]
@@ -439,12 +450,23 @@
      ]
     },
     {
+     "name": "Lines",
+     "only": "screen",
+     "items": [
+      {"group": "app", "id": "cavity", "scope": "user"},
+      {"group": "app", "id": "cavity_ridge", "scope": "user", "under": "app.cavity"},
+      {"group": "app", "id": "cavity_valley", "scope": "user", "under": "app.cavity"},
+      {"group": "app", "id": "outlines", "scope": "user"}
+     ]
+    },
+    {
      "name": "Performance",
      "items": [
       {"group": "app", "id": "detail", "scope": "user"},
       {"group": "app", "id": "piece_px", "scope": "user"},
       {"group": "app", "id": "far_arches", "scope": "user"},
       {"group": "app", "id": "view_reach", "scope": "user"},
+      {"group": "app", "id": "ease_dives", "scope": "user"},
       {"group": "app", "id": "quest_foveation", "scope": "user", "only": "quest"},
       {"group": "app", "id": "quest_antialiasing", "scope": "user", "only": "quest"}
      ]
@@ -509,6 +531,12 @@
      "items": [
       {"custom": "maps"}
      ]
+    },
+    {
+     "name": "About",
+     "items": [
+      {"custom": "credits"}
+     ]
     }
    ]
   }
@@ -519,7 +547,11 @@
   {"id": "readouts", "kind": "bool", "name": "Readouts", "description": "The HUD's readouts: at the bottom right the frame rate and the Altitude, Speed, Scale and Scale Speed turned on below, and at the top left the Engine Stats. Off hides them all", "default": true},
   {"id": "fps", "kind": "bool", "name": "Frame Rate", "description": "The frames a second, first of the HUD's readouts", "default": true},
   {"id": "fog", "kind": "bool", "name": "Fog", "description": "The map's fog, as Blender's Rendered view has it: far things fade into the sky", "default": true},
-  {"id": "fly_with", "kind": "enum", "name": "Fly With", "description": "What flies the drone: a radio (each control an axis of it: its sections below, kept for that radio), a gamepad (its sticks, triggers and buttons bound as below), or in the headset the Quest controllers. In the headset the left controller's menu button opens this panel whichever flies", "default": "joypad", "headset_default": "quest", "headset_items": ["quest"], "items": [["quest", "Quest controllers"], ["joypad", "A radio"], ["gamepad", "A gamepad"]]},
+  {"id": "fly_with", "kind": "enum", "name": "Fly With", "description": "What flies the drone: the keyboard and mouse, a radio (each control an axis of it: its sections below, kept for that radio), a gamepad (its sticks, triggers and buttons bound as below), or in the headset the Quest controllers. In the headset the left controller's menu button opens this panel whichever flies", "default": "joypad", "headset_default": "quest", "headset_items": ["quest"], "screen_items": ["keyboard"], "items": [["quest", "Quest controllers"], ["keyboard", "Keyboard and mouse"], ["joypad", "A radio"], ["gamepad", "A gamepad"]]},
+  {"id": "controls", "kind": "enum", "name": "Controls", "description": "How the drone's flown without a radio. Easy: one hand pushes the drone, the other looks. It goes the way it's pushed, stops by itself when let go, and the view keeps itself level over the ground below. Keyboard: W, S, A and D push ahead, back, left and right, E and Q up and down, Shift harder; the mouse looks, its wheel makes the drone smaller and bigger. Gamepad: the left stick pushes, the right looks, the triggers push down and up, the D-pad makes the drone smaller and bigger. Quest controllers: a squeezed grip pushes the way that hand points, the right stick turns. Pilot: a real drone's throttle, yaw, pitch and roll, by the bindings below. A radio always flies as a pilot's", "default": "pilot", "items": [["easy", "Easy"], ["pilot", "Pilot"]]},
+  {"id": "look_speed", "kind": "float", "name": "Look Speed", "description": "How fast the view turns with the mouse, the arrow keys or the gamepad's right stick", "default": 100.0, "min": 10.0, "max": 400.0, "subtype": "PERCENTAGE", "precision": 0},
+  {"id": "look_invert", "kind": "bool", "name": "Invert Up and Down", "description": "The mouse or the stick pulled back looks up, as an airplane's stick does", "default": false},
+  {"id": "turning_step", "kind": "enum", "name": "Turning Step", "description": "How far one push of the right stick turns you. A step at a time is easier on the stomach than turning smoothly", "default": "30", "items": [["15", "15°"], ["30", "30°"], ["45", "45°"], ["90", "90°"]]},
   {"id": "pad_deadzone", "kind": "float", "name": "Gamepad Stick Deadzone", "description": "How far each gamepad stick moves on an axis before it does anything (a share of its throw, on each axis apart: pushed straight ahead, a stick doesn't roll or yaw)", "default": 20.0, "min": 0.0, "max": 60.0, "subtype": "PERCENTAGE", "precision": 0},
   {"id": "pad_expo", "kind": "float", "name": "Gamepad Stick Expo", "description": "How much each gamepad stick's response is softened round its middle, the same at full deflection (RC expo)", "default": 50.0, "min": 0.0, "max": 100.0, "subtype": "PERCENTAGE", "precision": 0},
   {"id": "pad_throttle_forward", "kind": "enum", "name": "Forward Throttle", "description": "The button that switches the throttle on forward at a third of the full thrust: 33 of 100 newtons, whatever the map's Maximum Thrust (hidden while a gamepad flies). Each trigger squeezed adds up to a third more: 67 with one, 100 with both. With the throttle on, a tap of it or of the back button turns it off", "default": "rb", "items": [["a", "A"], ["b", "B"], ["x", "X"], ["y", "Y"], ["lb", "Left bumper (LB)"], ["rb", "Right bumper (RB)"], ["left_stick", "Left stick click"], ["right_stick", "Right stick click"], ["back", "View / Back"], ["", "None"]]},
@@ -552,9 +584,14 @@
   {"id": "horizon_dots", "kind": "bool", "name": "Up and Down Dots", "description": "The dots straight up and straight down", "default": true},
   {"id": "horizon_rings", "kind": "bool", "name": "45° Rings", "description": "The rings halfway between the horizon and the dots, 45 degrees above and below it", "default": true},
   {"id": "clip_start", "kind": "float", "name": "Clip Start", "description": "How near the view starts, in drone lengths, on every map; the clip end stays the map's. 0.1 on the screen (its depth buffer tells apart surfaces a millionth of their distance apart), 1 in the headset: the Quest's depth buffer is coarser (at 0.1 it couldn't tell apart surfaces 1% of their distance apart 30 km out, tests/xr_depth.gd), and the HUD stands this far from the eyes: what comes nearer than the HUD is about to be cut away", "default": 0.1, "min": 0.01, "max": 10.0, "precision": 2, "headset_default": 1.0},
+  {"id": "cavity", "kind": "bool", "name": "Cavity", "description": "The solid things' edges drawn as Blender's Solid view draws them with its Cavity on (Screen): ridges lighter, valleys darker, a thin line of the same width near and far. On the screen only: the headset hasn't the time for it", "default": true, "headset_default": false},
+  {"id": "cavity_ridge", "kind": "float", "name": "Ridge", "description": "How much lighter the Cavity makes the ridges, as Blender's: 0 not at all, 1 its usual, 2 the most", "default": 1.0, "min": 0.0, "max": 2.0, "precision": 2},
+  {"id": "cavity_valley", "kind": "float", "name": "Valley", "description": "How much darker the Cavity makes the valleys, as Blender's: 0 not at all, 1 its usual, 2 the most", "default": 1.0, "min": 0.0, "max": 2.0, "precision": 2},
+  {"id": "outlines", "kind": "bool", "name": "Outlines", "description": "A dark line where one piece or object meets or passes before another, as Blender's Solid view draws them with its Outline on: soft along a big piece, near black on one a pixel or two wide, so what's far off is darker. On the screen only", "default": false},
   {"id": "detail", "kind": "float", "name": "Floor Detail", "description": "How much of a map's floor is drawn: at 100% each level of it reaches as far as the map gives it; lower, every level reaches that share as far (what's drawn falls as its square), and the Earth's tiles are that much coarser. The 3D frames go by Piece Size. 70% in the headset", "default": 100.0, "min": 20.0, "max": 100.0, "subtype": "PERCENTAGE", "precision": 0, "headset_default": 70.0},
   {"id": "piece_px", "kind": "int", "name": "Piece Size", "description": "How small a piece of the 3D frames is drawn, in pixels of a headset's eye: each level of them stands out to where its pieces are that size, and the finest level drawn is the one whose pieces are that size straight below the drone. Smaller: more levels and further, more to draw; past the headset's ceiling every level reaches alike less far. One rule for every level, in place of Detail's share of the frames' reach, Most Pieces and Whole Frame Levels", "default": 36, "min": 12, "max": 150},
   {"id": "far_arches", "kind": "bool", "name": "Plainer Far Arches", "description": "The 3D frames' pieces a little way off drawn with simpler solids (an arch with half its triangles, from some 4.5 of its lengths away), never more than 14 pixels of a headset's eye off the full ones from anywhere the drone comes before their level is built again: a little more angular there. At a torus's or a sphere's start some 15 to 25% fewer triangles for the headset to draw; little on a plane under the headset's ceiling, whose levels then end nearer than that. On in the headset, off on the screen", "default": false, "headset_default": true},
+  {"id": "ease_dives", "kind": "bool", "name": "Ease Fast Dives", "description": "A dive too fast for the device slows, over a few seconds, to a pace it can draw at a steady frame rate, and never stops; a slower dive, climbing, turning and level flight are as they are without it. Mostly the Penrose maps' fastest dives in the headset. Off, a dive goes as fast as it's flown, at fewer frames a second. On in the headset, off on the screen", "default": false, "headset_default": true},
   {"id": "view_reach", "kind": "bool", "name": "View Reach", "description": "On a Penrose, a Darb-i Imam or a smooth map, each level of the frames reaches about three times as far where the camera looks, as in Blender: in a fast low flight the arches of every size stand out to the horizon, where off the finer ones stand only round the drone. Some ten times the pieces: a Penrose sphere's dive flew at 37 frames a second for 54 on an M1", "default": false},
   {"id": "quest_foveation", "kind": "enum", "name": "Foveation", "description": "The edges of each eye's view shaded coarser, where the lenses are soft anyway: less for the headset to draw (some 0.7 ms of a 13 ms frame on a plane map), the middle untouched. The HUD and this panel are never coarser: they're layers of their own.", "default": "medium", "items": [["off", "Off"], ["low", "Low"], ["medium", "Medium"], ["high", "High"]]},
   {"id": "quest_antialiasing", "kind": "enum", "name": "Antialiasing", "description": "The map's far thin lines smoothed: without it each eye's picture stair-steps and shimmers along them, which reads as grain. 2x samples a pixel twice: some 0.5 to 1 ms more of the headset's 13.9 ms frame at a map's start (the smooth Darb torus 7.1 to 7.7 ms, the strapwork torus 9.6 to 10.8), 1 ms in the Penrose plane's fast dive (16.9 to 18.0). 4x: 1.5 to 10 ms more, the strapwork torus's start at 39 frames a second. The HUD and this panel are sharp either way: they're layers of their own.", "default": "2x", "items": [["off", "Off"], ["2x", "2x"], ["4x", "4x"]]},

@@ -230,11 +230,13 @@ pub(super) fn instances(pieces: &Pieces, choice: &Choice, about: Option<V3>) -> 
         };
         let buffer = &mut buffers[bins.at(kind, detail, bin(plan[n].0) * grid + bin(plan[n].1))];
         // A 3 x 4 transform row by row: the frame's row times the size, then the place's coordinate; then its custom
-        // data, its bend to follow the floor (the shader's)
+        // data, its bend to follow the floor (the shader's) and its number among the level's pieces (0 to 1: solids.rs's
+        // PIECE_NUMBER)
         for r in 0..3 {
             buffer.extend([(f[3 * r] * s) as f32, (f[3 * r + 1] * s) as f32, (f[3 * r + 2] * s) as f32, p[r] as f32]);
         }
-        buffer.extend([pieces.bends.get(n).copied().unwrap_or(0.0) as f32, 0.0, 0.0, 0.0]);
+        let number = (0.618034 * n as f64).fract() as f32;
+        buffer.extend([pieces.bends.get(n).copied().unwrap_or(0.0) as f32, number, 0.0, 0.0]);
     }
     buffers
 }
