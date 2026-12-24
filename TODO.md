@@ -1027,9 +1027,12 @@ with both; the 73 s moment 54.9, 57.5, 71.2, 72.0 (a copy of the floor drawn who
   differ in 439 views in a window and 30 in the stand-in headset's two eyes (`tests/frames_view.gd`), and nothing in
   an eye's own view is left out in five dives. Against the polygons in the order they were built in, as before
   (`--floor-both`), 1 pixel a view differs on average, 9 of 195,000 at the most: polygons overlap at a few places, and
-  the first drawn wins the pixel (42 of 3.1 million in a large window). The test fails over 40 in a million. (On the
-  Mac it failed at d57b819, the floor's shade off in 304 views: the test took a view's first picture with the light
-  of the view before. With one floor drawn both times it found the same differences; mended 24 December.)
+  the first drawn wins the pixel (42 of 3.1 million in a large window). With the pattern on the monkey's eyes too, whose
+  bars lie over the head's close behind them, up to 111 of 779,000 differ, more than most missing pieces would make (70
+  in the middle of 97): since then the test holds the triangles themselves against each other, and fails a picture over
+  300 in a million, 40 before. (On the Mac it failed at d57b819, the floor's shade off in 304 views: the test took a
+  view's first picture with the light of the view before. With one floor drawn both times it found the same
+  differences; mended 24 December.)
 - In the headset (23 December, a trial of it, held; GPU ms a frame at 545 MHz, at 73 and 36 s): everything drawn 13.5
   and 14.0 (58 and 54 frames a second), blanked 11.2 and 12.5 (70 and 60), the view turned all round 11.2 and 12.5
   where everything drawn is 13.8 and 14.4; no floor at all 8.5 and 9.6. A blanked triangle costs nothing to be seen at

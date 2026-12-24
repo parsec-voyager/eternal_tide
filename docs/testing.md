@@ -247,7 +247,9 @@ memory (`process_mb`), triangles and draw calls, and the map's stats line.
   eyes were when it began (a real headset's tracking drifts). The floor's built levels are checked by the same test
   (`floor_view.rs`: their pieces outside the view blanked): the same pictures, each eye's own view against the
   pieces' balls, and with `--floor-both` each view drawn with the levels' polygons in the order they were built in, as
-  before they were laid in pieces (a few pixels a view may differ, where polygons overlap: over `SEAMS` fails).
+  before they were laid in pieces (some pixels a view may differ, where polygons overlap: over `SEAMS` fails), and
+  every triangle of theirs held against those (one missing or out of place fails: a lost piece can be fewer pixels
+  than the overlaps are).
   `--floor-whole` flies any run with the levels so and everything drawn, to measure against. Godot's own counts of
   triangles have the blanked ones in them. A flight
   proves the floor only if it draws built levels: a slow dive does, a fast one with `--built-floor`. Two flown runs

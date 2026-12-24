@@ -32,8 +32,11 @@ const EyePictures := preload("res://tests/eye_pictures.gd")
 const SETTLE := 15.0
 ## The most pixels a view may differ by between the floor's levels in pieces and with their polygons in the order they
 ## were built in (where two overlap, the first drawn shows): this share of the picture, and this many whatever its size.
-## (At the smooth monkey's heaviest moment 9 of 195,000 pixels at the most, and 42 of 3.1 million, 24 December 2026)
-const SEAMS := 40e-6
+## (At the smooth monkey 111 of 779,000 at the most over the 439 views: its eyes, parts of their own, have their
+## bars over the head's close behind them. A piece of the floor that's missing is often less than that, 70 pixels
+## in the middle of 97 left out in turn, so missing() holds the triangles themselves against each other, and this is
+## for anything else amiss. 24 December 2026)
+const SEAMS := 300e-6
 const SEAMS_LEAST := 12
 
 var main
@@ -179,6 +182,57 @@ func eyes(stats: PackedFloat64Array, problems: Array[String]) -> void:
 		problems.append("no eye's own view was checked")
 	if (main.xr != null or main.frames_pair > 0.0) and stats[14] <= 0.0:
 		problems.append("the second eye's own view was never checked")
+
+
+## The floor's levels as they're drawn, in pieces, against the same built plain (--floor-both): the triangles of one that
+## aren't in the other, whatever their order, a line a level that differs; and how many were compared. Read back from
+## what the renderer draws, so with a piece left blanked it's missing here too: with everything drawn (frames_whole)
+func missing(levels: Array[MeshInstance3D]) -> Array:
+	var parts: Array[Mesh] = []
+	for node in levels:
+		parts.append(node.mesh)
+	main.map.set_floor_plain(true)
+	var problems: Array[String] = []
+	var compared := 0
+	for i in range(levels.size()):
+		var plain := levels[i].mesh
+		if plain == parts[i]:
+			continue
+		var whole := triangles_of(plain)
+		var laid := triangles_of(parts[i])
+		var off := 0
+		for triangle in whole:
+			off += absi(whole[triangle] - laid.get(triangle, 0))
+		for triangle in laid:
+			if triangle not in whole:
+				off += laid[triangle]
+		for triangle in whole:
+			compared += whole[triangle]
+		if off > 0:
+			problems.append("%s: %d triangles of its pieces and the same drawn plain aren't in both" % [levels[i].name, off])
+	main.map.set_floor_plain(false)
+	return [problems, compared]
+
+
+## A mesh's triangles by their corners, way out and color, each with how often it's there. One with no size, a blanked
+## piece's, is none
+func triangles_of(mesh: Mesh) -> Dictionary:
+	var counts := {}
+	for surface in range(RenderingServer.mesh_get_surface_count(mesh.get_rid())):
+		var arrays := RenderingServer.mesh_surface_get_arrays(mesh.get_rid(), surface)
+		var corners: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var ways: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+		var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		for k in range(0, indices.size(), 3):
+			var a := indices[k]
+			var b := indices[k + 1]
+			var c := indices[k + 2]
+			if a == b and b == c:
+				continue
+			var key := hash([corners[a], corners[b], corners[c], ways[a], colors[a]])
+			counts[key] = counts.get(key, 0) + 1
+	return counts
 
 
 ## Where the headset's eyes are now, kept (held_at), and with --held-eyes a camera put at each
@@ -453,7 +507,13 @@ func run() -> void:
 	var plain_pixels := 0
 	var plain_most := 0
 	var plain_allowed := SEAMS_LEAST
+	var lost: Array = [[], 0]
 	if floored and "--floor-both" in Args.user():
+		var levels: Array[MeshInstance3D] = []
+		for child in main.map.get_children():
+			if child is MeshInstance3D and child.visible and child.mesh is ArrayMesh:
+				levels.append(child)
+		lost = missing(levels)
 		var hidden: Array[Node3D] = []
 		for child in main.map.get_children():
 			if child is Node3D and not (child is MeshInstance3D) and child.visible and child.find_children("*", "MultiMeshInstance3D", true, false).size() > 0:
@@ -527,6 +587,11 @@ func run() -> void:
 			problems.append("%d pieces of the floor in an eye's own view weren't drawn" % (floor[11] + floor[13]))
 		# (where two polygons overlap the other one may show: a few pixels a view. More is
 		# something of the floor missing or out of place.)
+		if plain_differing >= 0:
+			print("FRAMES VIEW the floor's built levels, their triangles in pieces against those drawn plain: %d compared, %d levels differ" % [lost[1], lost[0].size()])
+			problems.append_array(lost[0])
+			if lost[1] == 0:
+				problems.append("no triangle of the floor's was compared")
 		if plain_most > plain_allowed:
 			problems.append("a view differs from the floor drawn plain by %d pixels (%d allowed)" % [plain_most, plain_allowed])
 	if relaid > 0:
