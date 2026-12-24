@@ -1,0 +1,172 @@
+//! Where the map is in a copies map, exactly: a piece, and a place in it ([`crate::place::Place`]). The piece is one
+//! the drone is in, so the numbers it flies by are about its own size however far from home, up or down. Which piece
+//! holds the place is bookkeeping ([`Place::hold`]): nothing seen, measured or met depends on it.
+
+use super::address::Address;
+use super::rules::Rules;
+use super::{columns, length, less, turned};
+use crate::chart::V3;
+use crate::mandelbrot::shifted;
+use crate::place::{Place as Point, Wide};
+use serde_json::Value;
+
+/// A copy is gone into once the drone is this far inside the ball about everything it holds (its radii from the
+/// middle), and let go of past the second
+const HOLD: f64 = 1.0;
+const LET_GO: f64 = 1.25;
+/// Only copies whose ball is this many map units or more are gone into
+const LEAST: f64 = 1.0;
+
+#[derive(Clone, Debug)]
+pub struct Place {
+    piece: Address,
+    /// The map's origin in the piece, a map unit there its unit
+    at: Point,
+    /// A map unit in the home piece's units: only loops change it, each by a power of two
+    unit: Wide,
+}
+
+impl Place {
+    /// From decimal strings, in the home piece and its units
+    pub fn new(rules: &Rules, center: [&str; 3], unit: f64) -> Result<Place, String> {
+        let at = Point::new(center, unit)?;
+        Ok(Place { piece: Address::home(rules), unit: at.unit, at })
+    }
+
+    /// The piece that holds the place, for now
+    pub fn piece(&self) -> &Address {
+        &self.piece
+    }
+
+    /// A map unit in the home piece's units
+    pub fn unit(&self) -> Wide {
+        self.unit
+    }
+
+    /// The map point p in the piece
+    pub fn point(&self, p: V3) -> Point {
+        let p = turned(columns(&self.piece.piece().turn), p);
+        Point { center: self.at.at(p), bits: self.at.bits, unit: self.at.unit }
+    }
+
+    /// The map scaled by k (a power of two) about pivot, which lands on the map's origin: every piece is where it was
+    pub fn scale(&mut self, k: f64, pivot: V3) {
+        self.at.scale(k, turned(columns(&self.piece.piece().turn), pivot));
+        self.unit = self.unit.times(1.0 / k);
+        self.at.unit = self.unit.over(self.piece.piece().size);
+    }
+
+    /// The same place, held by another piece
+    pub fn held_by(&self, rules: &Rules, piece: Address) -> Place {
+        Place { at: self.piece.carried(rules, &self.at, &piece, self.unit), piece, unit: self.unit }
+    }
+
+    /// Where another place of the same map has its origin in this one's units and axes, and how many of them one of its
+    /// units is: what was worked out there is so many times as big here, about that point
+    pub fn finds(&self, rules: &Rules, other: &Place) -> (V3, f64) {
+        let finer = if self.unit.log2() < other.unit.log2() { self.unit } else { other.unit };
+        let there = other.piece.carried(rules, &other.at, &self.piece, finer);
+        let bits = there.bits.max(self.at.bits);
+        let off = std::array::from_fn(|k| {
+            let there = shifted(&there.center[k], bits - there.bits);
+            self.at.unit.under(&(there - shifted(&self.at.center[k], bits - self.at.bits)), bits)
+        });
+        (turned(self.piece.piece().turn, off), other.unit.over(self.unit).float())
+    }
+
+    /// The place held by the piece the drone is in, at the map point p: whether it's another than before
+    pub fn hold(&mut self, rules: &Rules, p: V3) -> bool {
+        if !p.iter().all(|x| x.is_finite()) {
+            return false;
+        }
+        let (mut at, mut piece) = (self.point(p), None::<Address>);
+        loop {
+            let held = piece.as_ref().unwrap_or(&self.piece);
+            let kind = held.piece().kind(rules);
+            let (x, map_unit) = (at.floats(), at.unit.float());
+            let out = length(less(x, kind.center)) / kind.radius;
+            let next = if out > LET_GO || kind.radius < 0.25 * LEAST * map_unit {
+                None
+            } else {
+                let near = kind.spots.iter().enumerate().filter_map(|(which, spot)| {
+                    let (center, radius) = spot.balls[held.piece().name.copy(rules, held.home_side(), which).0];
+                    let out = length(less(x, center)) / radius;
+                    (out < HOLD && radius >= LEAST * map_unit).then_some((which, out))
+                });
+                match near.min_by(|a, b| a.1.total_cmp(&b.1)) {
+                    Some((which, _)) => Some(which),
+                    None => break,
+                }
+            };
+            let mut to = held.clone();
+            match next {
+                Some(which) => to.go_down(rules, which),
+                None if to.go_up(rules) => (),
+                None => break,
+            }
+            at = held.carried(rules, &at, &to, self.unit);
+            piece = Some(to);
+        }
+        let Some(piece) = piece.filter(|piece| *piece != self.piece) else { return false };
+        *self = self.held_by(rules, piece);
+        true
+    }
+
+    /// The place held by a piece whose ball is no bigger than most (map units) and has the map point p in it or a
+    /// little off it, the nearest there is on the way up from the one that holds it and down again: whether there is
+    /// one. A piece may have p in its ball and nothing but air there, what's near p being another's copies'
+    pub fn hold_smaller(&mut self, rules: &Rules, p: V3, most: f64) -> bool {
+        let (mut piece, mut at, mut from) = (self.piece.clone(), self.point(p), None);
+        loop {
+            if self.smaller(rules, &mut piece, &at, from, most) {
+                *self = self.held_by(rules, piece);
+                return true;
+            }
+            from = piece.piece().which();
+            let below = piece.clone();
+            // (no farther up than anything's looked for)
+            if !piece.go_up(rules) || piece.steps().0 > self.piece.steps().0 + rules.look_up.unwrap_or(0) {
+                return false;
+            }
+            at = below.carried(rules, &at, &piece, self.unit);
+        }
+    }
+
+    /// Goes down from a piece, but for one of its copies, to the first that small with a point (at, in the piece) in
+    /// its ball or a little off it; back to where it was if there's none
+    fn smaller(&self, rules: &Rules, piece: &mut Address, at: &Point, but: Option<usize>, most: f64) -> bool {
+        let (x, map_unit, kind) = (at.floats(), at.unit.float(), piece.piece().kind(rules));
+        for (which, spot) in kind.spots.iter().enumerate().filter(|(which, _)| Some(*which) != but) {
+            let (center, radius) = spot.balls[piece.piece().name.copy(rules, piece.home_side(), which).0];
+            if !(length(less(x, center)) < LET_GO * radius && radius >= LEAST * map_unit) {
+                continue;
+            }
+            piece.go_down(rules, which);
+            let at = spot.inward(at, self.unit.over(piece.piece().size));
+            if radius <= most * map_unit || self.smaller(rules, piece, &at, None, most) {
+                return true;
+            }
+            piece.go_up(rules);
+        }
+        false
+    }
+
+    /// How big the piece that holds the place is: its ball's radius in map units
+    pub fn holder(&self, rules: &Rules) -> f64 {
+        self.piece.piece().kind(rules).radius / self.at.unit.float()
+    }
+
+    /// The place as a follower takes it and a flight's world is saved (from_state()): exact
+    pub fn state(&self, rules: &Rules) -> Value {
+        let mut state = Point { unit: self.unit, ..self.at.clone() }.state();
+        state["piece"] = self.piece.state(rules);
+        state
+    }
+
+    pub fn from_state(rules: &Rules, state: &Value) -> Result<Place, String> {
+        let piece = Address::from_state(rules, state.get("piece").ok_or("piece: missing")?)?;
+        let at = Point::from_state(state)?;
+        let unit = at.unit;
+        Ok(Place { at: Point { unit: unit.over(piece.piece().size), ..at }, piece, unit })
+    }
+}

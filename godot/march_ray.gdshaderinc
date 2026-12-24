@@ -47,7 +47,7 @@ vec3 marched(vec3 from, vec3 along, float pixel) {
 	}
 	if (show == 1 || show == 2) {
 		// (a test's number, 0 to 1, as three digits of 32 values each, all the picture's 10 bits of light keep)
-		float told = show == 1 ? float(steps) / 256.0 : met ? log2(max(far, 1.0)) / 16.0 : 0.0;
+		float told = show == 1 ? float(steps) / 256.0 : met ? log2(max(far, 1.0)) / 17.0 : 0.0;
 		color = (floor(fract(told * vec3(1.0, 32.0, 1024.0)) * 32.0) + 0.5) / 32.0;
 	}
 	return color;
