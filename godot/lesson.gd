@@ -1,9 +1,10 @@
 extends CanvasLayer
 ## The first lesson, some three minutes on the smooth Darb torus (the menu's First Lesson): look about, fly through one
 ## of the world's own arches, then through two more, each a smaller one, grow back till the whole ring's in view, and
-## pick a world. It's flown by the Easy controls whatever the settings say (a radio flies as a pilot's). A line of words
-## names the key, stick or grip of what's flying, and a yellow ring marks where to go, an arrow at the view's edge while
-## that's out of sight. Esc, or the button that opens the menu, ends it at any time.
+## pick a world. It's flown by the Easy controls whatever the settings say (a radio flies as a pilot's), and its world is
+## as its file has it: what's kept for that map is put aside till the lesson's over (with Auto Scale off it never got past
+## its first arch). A line of words names the key, stick or grip of what's flying, and a yellow ring marks where to go, an
+## arrow at the view's edge while that's out of sight. Esc, or the button that opens the menu, ends it at any time.
 ##
 ## The arches are the map's (ErSurfaceMap.arches()), each held on to by mark_places() from when it's picked till the
 ## drone's through its hole. Before the first the lesson flies for a moment: from out where the whole ring's in view
@@ -99,6 +100,10 @@ var looked := 0.0
 ## the map's own up, out where the whole ring is, to the ground's (0 to 1)
 var guiding := ""
 var leaned := 0.0
+## Whether what the lesson says and marks is shown now: not while its world loads, the panel or the menu is up, or in a
+## pause
+var showing := false
+## The screen's picture (none in the headset, which has a layer for each part)
 var canvas: Control
 var line: PanelContainer
 var line_row: HBoxContainer
@@ -123,6 +128,7 @@ func start(owner_main) -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	main.camera.plain = true
 	main.show_text(main.ui.app("text"))
+	main.ui.put_aside = main.ui.name_of(MAP)
 	main.load_map(MAP)
 	load_of = main.loads
 	build()
@@ -133,6 +139,9 @@ func start(owner_main) -> void:
 func finish() -> void:
 	main.lesson = null
 	main.camera.plain = false
+	main.ui.put_aside = ""
+	if main.ui.map_name == main.ui.name_of(MAP):
+		main.ui.dress(main.map)
 	if dark >= 0.0:
 		curtain(false)
 	for shown in [words_layer, ring_layer, arrow_layer]:
@@ -157,9 +166,10 @@ func _process(delta: float) -> void:
 	if main.loads != load_of:
 		finish()
 		return
-	var on: bool = main.load_hold < 0.0 and not main.busy() and not get_tree().paused
-	canvas.visible = on
-	if not on:
+	showing = main.load_hold < 0.0 and not main.busy() and not get_tree().paused
+	if canvas != null:
+		canvas.visible = showing
+	if not showing:
 		if main.xr != null:
 			for shown in [words_layer, ring_layer, arrow_layer]:
 				shown.visible = false
@@ -186,7 +196,8 @@ func _process(delta: float) -> void:
 				through(delta)
 	fly(delta)
 	say()
-	canvas.queue_redraw()
+	if canvas != null:
+		canvas.queue_redraw()
 
 
 func next() -> void:
@@ -445,9 +456,6 @@ func color_name(color: Color) -> String:
 
 
 func build() -> void:
-	canvas = Control.new()
-	canvas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	line = sheet()
 	line_row = HBoxContainer.new()
 	line_row.add_theme_constant_override("separation", 10)
@@ -458,6 +466,9 @@ func build() -> void:
 	if main.xr != null:
 		build_layers()
 		return
+	canvas = Control.new()
+	canvas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(canvas)
 	canvas.draw.connect(draw)
 	skip = sheet()
@@ -645,7 +656,7 @@ func quad(view: SubViewport, order: int) -> OpenXRCompositionLayerQuad:
 ## near the view's middle, pointing there, while it's out of sight. Placed as the HUD's are, after the frame's flight
 ## (xr.gd's place())
 func place_layers() -> void:
-	if not canvas.visible or step < 0:
+	if not showing or step < 0:
 		return
 	where()
 	var delta := get_process_delta_time()

@@ -77,6 +77,9 @@ var flown := 0.0
 var printed := 0.0
 var aimed := false
 var clicked := false
+## How fast free flight moves the camera, as a drone's own meters a second: auto scale keeps a drone 10 of them over the
+## surface, so a height a second is 10 (sound.gd's wind, where there's no drone flown to ask)
+var glide := 0.0
 ## The controller axes that have reported a position (device, axis): Godot reads an axis as 0 until it first moves, which
 ## for a one-way control (the orbit switch, a throttle at the bottom of its stick) is halfway on; until then it's at rest
 var reported := {}
@@ -296,10 +299,11 @@ func view(render_scale: float) -> void:
 		fov = own_lens[1]
 
 
-## Whether the drone is flown here, not the camera alone: a controller found since (Godot finds them a few frames in)
-## flies it too; on either side of the surface (under a sphere's or the Mandelbrot floor the height is negative)
+## Whether the drone is flown here, not the camera alone nor a pilot's followed: a controller found since (Godot finds
+## them a few frames in) flies it too; on either side of the surface (under a sphere's or the Mandelbrot floor the height
+## is negative)
 func flies() -> bool:
-	var flying := drone or keyed or easy or (autopilot == 0.0 and not Pads.connected().is_empty())
+	var flying := not spectator and (drone or keyed or easy or (autopilot == 0.0 and not Pads.connected().is_empty()))
 	return flying and map.has_flight() and absf(map.height()) > 0.0 and map.up() != Vector3.ZERO
 
 
@@ -435,4 +439,5 @@ func _process(delta: float) -> void:
 	# than the whole height: through the surface, the height 40 times less in a frame)
 	var step := minf(delta, 0.35 / absf(dive)) if autopilot > 0.0 and dive != 0.0 else delta
 	handled = handled or move != Vector3.ZERO
+	glide = 10.0 * move.length() * speed
 	map.fly(global_transform.basis * move * h * speed * step + shift, delta)

@@ -215,15 +215,15 @@ macro_rules! flight_funcs {
                     })
                     .and_then(|state| self.follow_state(&state.to_string()));
                 if taken.is_ok() {
-                    // (the lens clip as it was, of this map's own clip end)
-                    self.drone.set_lens_clip(from.drone.lens_clip());
+                    self.drone.resume(&from.drone);
                 }
                 GString::from(taken.err().unwrap_or_default().as_str())
             }
 
             /// A followed flight flown on from here, the drone this map's to fly again from the pose and velocity
-            /// followed last (a map loaded again, reload.gd's; a test's, fly.gd's --replay-fly). Its features start over
-            /// (a followed drone's are held): a step at rest first has them measure from here, as the pilot's had from
+            /// followed last (a map loaded again, reload.gd's; a test's, fly.gd's --replay-fly). What its features measured
+            /// in the last step starts over (a followed drone's are held; what they kept of the whole flight is
+            /// follow_map()'s to give): a step at rest first has them measure from here, as the pilot's had from
             /// the step before, or the first step at the pilot's speed would be made whole, no nearer the surface than
             /// its share and never stopped at it (approach_share(), stop_at_surface(): from the last step's measure)
             #[func]
@@ -314,6 +314,13 @@ macro_rules! flight_funcs {
             #[func]
             fn velocity(&self) -> Vector3 {
                 $crate::drone::godot_axes(self.drone.velocity())
+            }
+
+            /// How hard the drone is thrusting, a share of the most, -1 to 1 (under 0: backward): what sound.gd's
+            /// Drone Sound follows
+            #[func]
+            fn throttle(&self) -> f64 {
+                self.drone.throttle()
             }
 
             /// The camera's rotation (Godot's axes): the drone's, then the camera's own on it

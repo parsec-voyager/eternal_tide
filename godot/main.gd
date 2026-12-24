@@ -1,7 +1,8 @@
 extends Node3D
 ## The prototype's scene: the map (ErSurfaceMap: the Rust engine's floor, ErScene: a Blender scene of objects, or
 ## ErEarth: the Earth's 3D tiles, a map named *.earth.json, ErMandelbrot: a Mandelbrot floor, *.mandelbrot.json, ErSphere:
-## a sphere map, *.sphere.json, or ErFractal: an endless fractal, *.fractal.json), a
+## a sphere map, *.sphere.json, ErFractal: an endless fractal, *.fractal.json, ErMarch: a solid fractal drawn by
+## marching rays, *.march.json, or ErRooms: endless mirrored rooms, *.rooms.json), a
 ## camera flown about it (fly.gd), a sun, the scene's sky (sky.gdshader: its fog color, the sun's disc and glow) and
 ## fog (fog.gdshaderinc: Blender's Rendered fog, each material's own), a readout (the map, the controller and its axes as Godot reads them, and
 ## the floor's stats), and the drone's HUD (hud.gd: the add-on's ring, gimbals, horizon, velocity marker and readouts,
@@ -46,6 +47,8 @@ const THUMBNAIL_SIZE := Vector2i(640, 360)
 var taking := false
 ## A test's --frames-whole: the frames' pieces outside the view drawn too (frames_look())
 var frames_whole := false
+## A test's other cameras that draw this world too (tests/xr_loops.gd's): what they see is drawn as well (frames_look())
+var frames_also: Array[Camera3D] = []
 ## A test's (tests/frames_view.gd --eyes=): the frames given two eyes this far apart (the camera's near distances) with
 ## lenses off their middles, as a headset gives them, in place of the camera's one. The picture is still the camera's.
 var frames_pair := 0.0
@@ -64,6 +67,8 @@ const LOAD_HOLD_MOST := 3.0
 var load_hold := -1.0
 var world_environment: WorldEnvironment
 var hold_environment: Environment
+## The flight's sound (sound.gd), while any of it is on (hear()): none till the pilot turns some on
+var sound: Node
 ## A gamepad's flight by the panel's Gamepad bindings, and what flies (gamepad.gd)
 var gamepad: Node
 ## The Easy controls, and whether they're what flies (easy.gd)
@@ -246,6 +251,11 @@ func frames_look() -> void:
 			elif eye != null:
 				eyes.append(eye.global_transform)
 				lenses.append(eye.get_camera_projection())
+		# (none given by the headset, whose eyes weren't where its head is: everything is drawn, theirs too)
+		if not eyes.is_empty():
+			for eye in frames_also:
+				eyes.append(eye.global_transform)
+				lenses.append(eye.get_camera_projection())
 	map.frames_look(eyes, lenses, slack)
 
 
@@ -403,9 +413,10 @@ func _ready() -> void:
 	(xr.panel_view if xr != null else self).add_child(menu)
 	menu.start(self)
 	ui.menu_wanted.connect(menu_from_panel)
-	if opens:
+	if opens and not follows():
 		menu.go_home()
 	apply_link()
+	hear()
 	# A test flight's --text: the text shown this run, the choice left as it was
 	if Args.user().has("--text"):
 		show_text(true)
@@ -490,6 +501,8 @@ func app_changed(id: String, value: Variant) -> void:
 				map.set_own_outlines(not lines_on("outlines"))
 		"send_state", "spectator", "spectator_view", "spectator_fps", "spectator_fullscreen", "spectator_screen":
 			apply_link()
+		"wind", "wind_volume", "drone_sound", "drone_volume":
+			hear()
 		"quest_foveation":
 			if xr != null:
 				xr.foveate()
@@ -522,11 +535,28 @@ func show_lines() -> void:
 
 
 ## Whether the panel's Cavity or Outlines is drawn: on the screen's renderer only (the headset's has no picture of the
-## normals), and not over the Earth, whose tiles have no edges to draw (the add-on's Earth has neither in Blender)
+## normals), and not over the Earth, whose tiles have no edges to draw (the add-on's Earth has neither in Blender), nor
+## in the endless rooms: a bent space's beams are drawn nearer than they are (rooms/look.rs), and lines.gd goes by the
+## depth for the fog and by a normal their material doesn't give
 func lines_on(id: String) -> bool:
 	# (headless Godot says it's the screen's renderer too, with no device to draw on)
 	return xr == null and RenderingServer.get_current_rendering_method() == "forward_plus" \
-		and RenderingServer.get_rendering_device() != null and not map_path.ends_with(".earth.json") and bool(ui.app(id))
+		and RenderingServer.get_rendering_device() != null and bool(ui.app(id)) \
+		and not (map_path.ends_with(".earth.json") or map_path.ends_with(".rooms.json"))
+
+
+## The flight's sound as the panel has it now (sound.gd): made if any of it is on (it goes by itself once it's all off).
+## A test flies with the pilot's settings, hidden, and plays them nothing (its --sound: it does)
+func hear() -> void:
+	if sound != null:
+		sound.choose()
+		return
+	if not (ui.app("wind") or ui.app("drone_sound") != "") or (testing and not "--sound" in Args.user()):
+		return
+	sound = Node.new()
+	sound.set_script(load("res://sound.gd"))
+	add_child(sound)
+	sound.start(self)
 
 
 ## A new map held (hidden over black, not flown: LOAD_HOLD_MOST), or let go
@@ -577,7 +607,7 @@ func make_map(path: String) -> Node3D:
 	for argument in Args.user():
 		if argument.begins_with("--frames-grid="):
 			ClassDB.class_call_static("ErSurfaceMap", "set_frames_grid", int(argument.trim_prefix("--frames-grid=")))
-	var node: Node3D = ClassDB.instantiate("ErScene" if path.ends_with(".scene.json") else "ErEarth" if path.ends_with(".earth.json") else "ErMandelbrot" if path.ends_with(".mandelbrot.json") else "ErSphere" if path.ends_with(".sphere.json") else "ErFractal" if path.ends_with(".fractal.json") else "ErSurfaceMap")
+	var node: Node3D = ClassDB.instantiate("ErScene" if path.ends_with(".scene.json") else "ErEarth" if path.ends_with(".earth.json") else "ErMandelbrot" if path.ends_with(".mandelbrot.json") else "ErSphere" if path.ends_with(".sphere.json") else "ErFractal" if path.ends_with(".fractal.json") else "ErMarch" if path.ends_with(".march.json") else "ErRooms" if path.ends_with(".rooms.json") else "ErSurfaceMap")
 	node.map_path = path
 	add_child(node)
 	return node
@@ -766,7 +796,7 @@ func log_flight(delta: float) -> void:
 	# (the header with the first frame: the headset's side is up by then, and says its display's rate)
 	if flight_header != "":
 		var settings := {}
-		for id in ["detail", "piece_px", "far_arches", "view_reach", "quest_foveation", "quest_antialiasing", "fog"]:
+		for id in ["detail", "piece_px", "far_arches", "view_reach", "quest_foveation", "quest_antialiasing", "fog", "wind", "drone_sound"]:
 			settings[id] = ui.app(id)
 		flight_log.store_string(JSON.stringify({"h": {"map": map_path.get_file(), "when": flight_header, "headset": xr != null,
 			"device": OS.get_model_name(), "app": settings,
@@ -899,7 +929,7 @@ func set_fog(name: String, value: Variant) -> void:
 	fog_set[name] = value
 
 
-## The view as the map's picture in the panel's Maps: drawn once without the panel, the HUD and the text
+## The view as the map's picture in the panel's Maps: drawn once without the panel, the HUD, the text and the lesson's words
 ## (not while the map's held over black as it loads, nor kept if another map was loaded before it was drawn)
 func take_thumbnail() -> void:
 	if taking or load_hold >= 0.0 or DisplayServer.get_name() == "headless":
@@ -913,15 +943,16 @@ func take_thumbnail() -> void:
 		if picture != null and not picture.is_empty() and of == loads:
 			ui.keep_thumbnail(picture)
 		return
-	var shown := [ui.panel.visible, hud.visible, readout.visible]
-	ui.panel.visible = false
-	hud.visible = false
-	readout.visible = false
+	var over := [ui.panel, hud, readout] + ([lesson] if lesson != null else [])
+	var shown := over.map(func(part: Node) -> bool: return part.visible)
+	for part in over:
+		part.visible = false
 	await RenderingServer.frame_post_draw
 	var image := get_viewport().get_texture().get_image()
-	ui.panel.visible = shown[0]
-	hud.visible = shown[1]
-	readout.visible = shown[2]
+	for k in range(over.size()):
+		# (the lesson may have ended meanwhile)
+		if is_instance_valid(over[k]):
+			over[k].visible = shown[k]
 	taking = false
 	if image != null and not image.is_empty() and of == loads:
 		ui.keep_thumbnail(image)
@@ -993,6 +1024,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		load_map(maps[(maps.find(map_path) + 1) % maps.size()])
 
 
+## Whether it's a pilot's flight that's flown here, followed (--spectator or the panel's Follow a Pilot): never the
+## headset's, nor with --no-link
+func follows() -> bool:
+	return (bool(ui.app("spectator")) or "--spectator" in Args.user()) and not "--no-link" in Args.user() and xr == null
+
+
 ## The link and the spectator view as the launch arguments and the panel have them now: a pilot that sends its flight
 ## (--send-state, --send-state=<host> for a machine named outright, or the panel's Send to Spectators), a spectator
 ## that follows one (--spectator or the panel's Follow a Pilot; --no-link: a spectator given its states by a test or a
@@ -1002,20 +1039,16 @@ func apply_link() -> void:
 	var host := ""
 	var drop := 0.0
 	var sends: bool = ui.app("send_state")
-	var follows: bool = ui.app("spectator")
+	var following := follows()
 	for argument in Args.user():
 		if argument == "--send-state" or argument.begins_with("--send-state="):
 			sends = true
 			host = argument.trim_prefix("--send-state").trim_prefix("=")
 		elif argument.begins_with("--link-drop="):
 			drop = float(argument.trim_prefix("--link-drop="))
-		elif argument == "--spectator":
-			follows = true
-	if "--no-link" in Args.user() or xr != null:
-		follows = false
-	sends = sends and not follows
+	sends = sends and not following
 	var has := 0 if link == null else 1 if link.pilot else 2
-	var wants := 2 if follows else 1 if sends else 0
+	var wants := 2 if following else 1 if sends else 0
 	if has != wants:
 		if link != null:
 			link.stop()
@@ -1162,8 +1195,9 @@ func _process(delta: float) -> void:
 	# A map with no picture yet gets one of its view a few seconds in (not a headless run's: it draws nothing)
 	if load_hold < 0.0:
 		since_load += delta
-	# (the world the app opens on next time, once it's been up long enough to say it can be)
-	if since_load >= LAST_AFTER and ui.profile["app"].get("last_map", "") != map_path:
+	# (the world the app opens on next time, once it's been up long enough to say it can be; not while the first question
+	# waits for its answer: a profile kept says it has been asked)
+	if since_load >= LAST_AFTER and not (ui.first_start and menu.home) and ui.profile["app"].get("last_map", "") != map_path:
 		ui.profile["app"]["last_map"] = map_path
 		ui.save()
 	# (once a load, and of a map that streams its picture in, the Earth's tiles, once it has what its view takes)

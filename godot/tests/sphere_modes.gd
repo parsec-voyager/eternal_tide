@@ -1,15 +1,16 @@
 extends Node
 ## The sphere maps' ways of drawing, timed on the same view (main.gd --map=res://maps/sphere_cube.sphere.json
 ## --test=res://tests/sphere_modes.gd --window, in a window: headless Godot draws nothing; with Godot's --disable-vsync,
-## and with --rendering-method mobile, the Quest's renderer; --out=<folder> saves the pictures): each layout's map with
+## and with --rendering-method mobile, the Quest's renderer): each layout's map with
 ## each motif, the stars' and the Sierpinski motifs' (MAPS) at a
 ## few depths (VIEWS: the globe, 2^20, 2^20 by a corner, 2^60 and 2^120, the drone taken down by ErSphere's descend()
 ## and held, looking toward the horizon, the camera held still too), at each of SIZES (the root viewport drawn at that
 ## size: 2064 x 2208 is a Quest 3 eye's), each mode (MODES): every pixel (the tile pass on, as a map draws by default),
 ## the lower resolution pass at a half and at a quarter of the pixels across and down, and at a half through a lens as
-## wide as a headset's from a camera aside of the view's (as a headset's pass is taken from between its eyes). Each
-## mode's frame time with the display's sync off: the median of ROUNDS times of FRAMES frames, the modes timed one after
-## another, forward then backward, so whatever else the Mac's GPU is doing weighs on all alike. Printed ("MODES"): each
+## wide as a headset's from a camera aside of the view's (as a headset's pass is taken from between its eyes). With
+## --time, each mode's frame time with the display's sync off: the median of ROUNDS times of FRAMES frames, the modes
+## timed one after another, forward then backward, so whatever else the Mac's GPU is doing weighs on all alike (three
+## minutes more, and nothing is judged by it). Printed ("MODES"): with --time each
 ## mode's frame time and its share of every pixel's; how each lower resolution picture differs from every pixel's, and
 ## the one from aside from the half: on how many pixels (a channel more than SLACK of 255 apart), how many of those are
 ## next to a line's edge (within EDGE_REACH pixels of neighbors more than EDGE of 255 apart in the picture compared
@@ -20,10 +21,12 @@ extends Node
 ## Checked: no error logged, the pass drawn and read at each share asked, the picture with every pixel the same again
 ## after the pass (no trace of it: at most HELD_SLACK of the pixels 1 of 255 apart), at least NEAR_EDGES of each
 ## comparison's differing pixels next to an edge, and at most MOST_BLOCKS of its blocks apart (but the quarter's).
-## Pictures: <map>_<view>_<width>x<height>_<mode>.png. Then SPHERE MODES PASS or FAIL, and quits. --maps=<names> and
+## Pictures, in --out=<folder>, of the views where a check failed, or with --pictures of all:
+## <map>_<view>_<width>x<height>_<mode>.png. Then SPHERE MODES PASS or FAIL, and quits. --maps=<names> and
 ## --views=<names> (comma separated: sphere_cube, 2^20, ...) take only those.
 
 const Args := preload("res://args.gd")
+const Pictures := preload("res://tests/pictures.gd")
 
 const MAPS := ["res://maps/sphere_cube.sphere.json", "res://maps/sphere_ico.sphere.json",
 		"res://maps/sphere_cube_sierpinski.sphere.json", "res://maps/sphere_ico_sierpinski.sphere.json"]
@@ -85,6 +88,8 @@ class Errors extends Logger:
 
 var main: Node
 var out := ""
+var timed := false
+var every_picture := false
 var maps: Array = MAPS
 var views: Array = VIEWS
 var errors := Errors.new()
@@ -102,6 +107,10 @@ func _ready() -> void:
 		elif argument.begins_with("--views="):
 			var names := argument.trim_prefix("--views=").split(",")
 			views = VIEWS.filter(func(view): return view[0] in names)
+		elif argument == "--time":
+			timed = true
+		elif argument == "--pictures":
+			every_picture = true
 	OS.add_logger(errors)
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps = 0
@@ -227,7 +236,8 @@ func set_mode(map, mode: Array) -> void:
 	map.set_low_lens(mode[2], mode[3], ASIDE)
 
 
-## A view at each size: every mode's frame time and picture, the lower resolution ones against every pixel's
+## A view at each size: every mode's picture, the lower resolution ones against every pixel's, and with --time its frame
+## time
 func measure(view: Array) -> void:
 	var map = main.map
 	var root := get_tree().root
@@ -237,11 +247,13 @@ func measure(view: Array) -> void:
 		await frames(SETTLE)
 		var title := "%s %s %dx%d" % [map.selected_name(), view[0], size.x, size.y]
 		print("%s: %s" % [title, map.stats()])
+		var failed_before := failed
+		failed = false
 		var pictures := {}
 		var ms := {}
 		for mode: Array in MODES:
 			ms[mode[0]] = []
-		for r in ROUNDS:
+		for r in (ROUNDS if timed else 1):
 			var order := MODES.duplicate()
 			if r % 2 == 1:
 				order.reverse()
@@ -249,7 +261,9 @@ func measure(view: Array) -> void:
 				set_mode(map, mode)
 				await frames(SWITCH)
 				if not pictures.has(mode[0]):
-					pictures[mode[0]] = shot(title, view, size, mode[0], map, mode[1])
+					pictures[mode[0]] = shot(title, mode[0], map, mode[1])
+				if not timed:
+					continue
 				var began := Time.get_ticks_usec()
 				await frames(FRAMES)
 				ms[mode[0]].append((Time.get_ticks_usec() - began) / (1000.0 * FRAMES))
@@ -258,12 +272,13 @@ func measure(view: Array) -> void:
 		await frames(SWITCH)
 		var again := root.get_texture().get_image()
 		again.convert(Image.FORMAT_RGB8)
-		var full: float = median(ms["full"])
-		var line := "MODES %s:" % title
-		for mode: Array in MODES:
-			var m: float = median(ms[mode[0]])
-			line += " %s %.2f ms (%.0f%%, %.1f to %.1f)," % [mode[0], m, 100.0 * m / maxf(full, 1e-6), ms[mode[0]].min(), ms[mode[0]].max()]
-		print(line.trim_suffix(","))
+		if timed:
+			var full: float = median(ms["full"])
+			var line := "MODES %s:" % title
+			for mode: Array in MODES:
+				var m: float = median(ms[mode[0]])
+				line += " %s %.2f ms (%.0f%%, %.1f to %.1f)," % [mode[0], m, 100.0 * m / maxf(full, 1e-6), ms[mode[0]].min(), ms[mode[0]].max()]
+			print(line.trim_suffix(","))
 		held(title, pictures["full"], again)
 		# (the quarter's light only said: its pixels' many lines of several levels each, painted one over another, add
 		# up to other light than the view's pixels' few, most in the icosahedron's dense motifs)
@@ -272,19 +287,22 @@ func measure(view: Array) -> void:
 			var light := blocks(pictures[pair[1]], pictures[pair[0]])
 			check(found[1] >= NEAR_EDGES and (light[0] <= MOST_BLOCKS or not pair[2]), "MODES %s: %s differs from %s on %.2f%% of the pixels, %.0f%% of them next to a line's edge; its light on %.2f%% of the blocks, by at most %d of 255" % [
 					title, pair[0], pair[1], 100.0 * found[0], 100.0 * found[1], 100.0 * light[0], light[1]])
+		if out != "" and (failed or every_picture):
+			DirAccess.make_dir_recursive_absolute(out)
+			pictures["again"] = again
+			for mode: String in pictures:
+				pictures[mode].save_png(out.path_join("%s_%s_%dx%d_%s.png" % [map.selected_name(), view[0].replace("^", ""), size.x, size.y, mode]))
+		failed = failed or failed_before
 	set_mode(map, MODES[0])
 
 
-## The view's picture now (8 bits a channel), saved if asked, with the pass drawn and read at share (but at 1)
-func shot(title: String, view: Array, size: Vector2i, mode: String, map, share: float) -> Image:
+## The view's picture now (8 bits a channel), with the pass drawn and read at share (but at 1)
+func shot(title: String, mode: String, map, share: float) -> Image:
 	var stats: String = map.stats()
 	var want := "resolution %.2f" % share
 	check(stats.contains(want) and not stats.contains("not read"), "%s, %s: %s" % [title, mode, stats.substr(stats.find("resolution")).get_slice(", height", 0)])
 	var image := get_tree().root.get_texture().get_image()
 	image.convert(Image.FORMAT_RGB8)
-	if out != "":
-		DirAccess.make_dir_recursive_absolute(out)
-		image.save_png(out.path_join("%s_%s_%dx%d_%s.png" % [map.selected_name(), view[0].replace("^", ""), size.x, size.y, mode]))
 	return image
 
 
@@ -301,11 +319,13 @@ func held(title: String, before: Image, after: Image) -> void:
 	var b := after.get_data()
 	var differ := 0
 	var worst := 0
-	for i in range(0, mini(a.size(), b.size()), 3):
-		var off := maxi(absi(a[i] - b[i]), maxi(absi(a[i + 1] - b[i + 1]), absi(a[i + 2] - b[i + 2])))
-		if off > 0:
-			differ += 1
-			worst = maxi(worst, off)
+	var runs := Pictures.different_runs(a, b, 3 * before.get_width()) if a.size() == b.size() else PackedInt32Array()
+	for r in range(0, runs.size(), 2):
+		for i in range(runs[r], runs[r + 1], 3):
+			var off := maxi(absi(a[i] - b[i]), maxi(absi(a[i + 1] - b[i + 1]), absi(a[i + 2] - b[i + 2])))
+			if off > 0:
+				differ += 1
+				worst = maxi(worst, off)
 	check(a.size() == b.size() and worst <= 1 and differ <= HELD_SLACK * a.size() / 3, "MODES %s: full again after the pass, %d pixels differ, by at most %d of 255" % [title, differ, worst])
 
 
@@ -322,14 +342,16 @@ func differing(reference: Image, other: Image) -> Array:
 	var count := 0
 	var sampled := 0
 	var at_edges := 0
-	for i in range(0, a.size(), 3):
-		if absi(a[i] - b[i]) > SLACK or absi(a[i + 1] - b[i + 1]) > SLACK or absi(a[i + 2] - b[i + 2]) > SLACK:
-			count += 1
-			if count % EDGE_SAMPLE == 0:
-				var p := i / 3
-				sampled += 1
-				if near_edge(a, width, height, p % width, p / width):
-					at_edges += 1
+	var runs := Pictures.different_runs(a, b, 3 * width)
+	for r in range(0, runs.size(), 2):
+		for i in range(runs[r], runs[r + 1], 3):
+			if absi(a[i] - b[i]) > SLACK or absi(a[i + 1] - b[i + 1]) > SLACK or absi(a[i + 2] - b[i + 2]) > SLACK:
+				count += 1
+				if count % EDGE_SAMPLE == 0:
+					var p := i / 3
+					sampled += 1
+					if near_edge(a, width, height, p % width, p / width):
+						at_edges += 1
 	return [count / float(a.size() / 3), at_edges / float(sampled) if sampled > 0 else 1.0]
 
 

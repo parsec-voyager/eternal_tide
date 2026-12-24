@@ -1,0 +1,19 @@
+# How cargo-nextest runs the Rust tests (GitHub's checks, and anyone who has it: `cargo nextest run --cargo-profile
+# quick`): each test a process of its own, as many at once as there are cores, over all the test files, where `cargo
+# test` ends one file before it begins the next. The same tests, each as it is under `cargo test`.
+
+[profile.default]
+fail-fast = false
+# (a test that hangs is stopped after 10 minutes and named)
+slow-timeout = { period = "60s", terminate-after = 10 }
+
+# The longest first, so none is left running alone at the end
+[[profile.default.overrides]]
+filter = 'binary(levels) + binary(rung_cuts) + binary(darb_first_cells) + binary(darb_corner_ticks) + binary(cold_chart)'
+priority = 50
+
+# Those that hold an answer to a time have the machine to themselves
+[[profile.default.overrides]]
+filter = 'test(=the_point_below_over_an_extraordinary_vertex_far_down_in_time) + test(=the_point_below_from_a_start_far_from_it)'
+threads-required = 'num-test-threads'
+priority = 100

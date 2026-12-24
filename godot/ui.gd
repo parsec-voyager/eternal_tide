@@ -42,6 +42,9 @@ var borrowed := false
 ## Whether the app has never been started here before: there are no settings of yours yet (menu.gd then asks what you'll
 ## fly with)
 var first_start := false
+## The map (its map_name) whose own kept settings are put aside: the first lesson's while it's flown, which needs its
+## world as its file has it (lesson.gd)
+var put_aside := ""
 ## The panel's width and the space round it, in units of a window UNIT_HEIGHT high (scaled to the window: the panel is
 ## as much of it at any size or pixel density)
 const UNIT_HEIGHT := 1000.0
@@ -89,6 +92,9 @@ const PAD_ACTIONS := {
 	"throttle_forward": "Forward throttle on (a third); with it on: off",
 	"throttle_back": "Back throttle on (3D flight mode: a third); with it on: off",
 }
+## Maps renamed since they were exported: the name in their files' names, and theirs now (the Cantor cubes were the gem
+## galaxy until 23 December 2026)
+const RENAMED := {"gem_galaxy": "cantor_cubes"}
 
 var map
 ## The map's name (its file's), which its own saved settings go under, and its file
@@ -292,12 +298,13 @@ func attach(new_map, name := "", path := "", dressed := false) -> void:
 	refresh()
 
 
-## The settings kept for the map flown put on a node of it: yours for every map, its own, the controller's
+## The settings kept for the map flown put on a node of it: yours for every map, its own (but those put aside), the
+## controller's
 func dress(node) -> void:
 	# A map exported before a setting existed gets it at the add-on's default, as an old .blend opened with a newer
 	# add-on does (the map's own settings stay)
 	node.fill_settings(JSON.stringify(schema_defaults()))
-	for saved in [profile["settings"], profile["maps"].get(map_name, {})]:
+	for saved in [profile["settings"], {} if map_name == put_aside else profile["maps"].get(map_name, {})]:
 		for group in saved:
 			# (the app's own kept for a map aren't the map's: attach() tells them)
 			if group == "app":
@@ -1762,16 +1769,17 @@ func thumbnail_path(name: String) -> String:
 
 
 ## A map's name, from its file's: what its card shows, and what its settings and its picture are kept under (without
-## the kind its file's name ends in)
+## the kind its file's name ends in; one renamed since goes by its name now)
 func name_of(path: String) -> String:
 	var name := path.get_file().trim_suffix(".json")
-	for kind in [".scene", ".earth", ".mandelbrot", ".sphere", ".fractal"]:
+	for kind in [".scene", ".earth", ".mandelbrot", ".sphere", ".fractal", ".march", ".rooms"]:
 		name = name.trim_suffix(kind)
-	return name
+	return RENAMED.get(name, name)
 
 
 ## A sphere's and a fractal's settings and pictures were kept with the kind in their names ("sierpinski.fractal", as
-## their cards showed them) until 18 December 2026: taken over under the names without it, once
+## their cards showed them) until 18 December 2026, and a renamed map's under its old name: taken over under the names
+## they have now, once
 func adopt_old_names() -> void:
 	for old in profile["maps"].keys():
 		var name := name_of(String(old) + ".json")
