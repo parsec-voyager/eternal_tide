@@ -438,6 +438,7 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   `tests/xr_menu.gd`, which sends OpenXR's signals itself or, with `--real`, waits for somebody to open the menu.
 - 12-24 no test shut the panel more than a few times, and `xr_menu.gd` once lost the headset's graphics device just after
   it did -> `tests/xr_shut.gd` (`--at-once` for how it was). A headset came through that, so the cause is unknown.
+  `--by-menu` repeats the moment itself, a flight going on after the headset's menu paused it.
 - 12-24 `xr_throttle.gd` took the panel's first section hidden for something for the Throttle's, and #70 put another
   before it -> it looks for the Throttle's own.
 - 12-24 the start menu and the lesson were tested with a new profile only, answered at once, on the first map and on a
