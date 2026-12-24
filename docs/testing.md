@@ -120,6 +120,9 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   `tools/stand_in_headset.sh`.
 - **Anything at all:** `tools/regress.sh <out> mac` (the verdict tests the batteries don't fly; `quest` in the
   headset).
+- **Orbit, zoom, or the pose drawn between two steps:** `tests/orbit_height.gd` on a sphere map: the height held as the
+  drone orbits, from a few loops down to where the globe's center is past what its numbers hold. (Not on the Earth: its
+  hills change the height.)
 - **Loading a map, the panel's settings on it, or what a followed flight carries:** `tests/reload_map.gd` on a map of
   each kind (its file changed, broken, put back, changed with a setting and in a pause while it's flown, by an
   autopilot's dive and by the sticks; `--with=<file>` for another shape under the drone). A tree without a top fails its
