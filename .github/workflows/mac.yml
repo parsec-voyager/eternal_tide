@@ -88,6 +88,8 @@ jobs:
           sudo ditto -xk $RUNNER_TEMP/godot.zip /Applications
           # (regress.sh's `timeout`: macOS has none)
           command -v timeout || brew install coreutils
+          # (replay_movie's. Without it that one fails alone)
+          [[ -x /opt/homebrew/bin/ffmpeg ]] || brew install ffmpeg || true
           # (the pictures imported without the extension there: with it Godot 4.7.2 aborts as it ends the first import)
           mv godot/bin $RUNNER_TEMP/bin
           /Applications/Godot.app/Contents/MacOS/Godot --headless --path godot --import > $RUNNER_TEMP/import.txt 2>&1 || { cat $RUNNER_TEMP/import.txt; exit 1 }
