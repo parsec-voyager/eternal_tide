@@ -48,6 +48,25 @@ pub fn sheet(n: usize) -> Mesh {
     (points, faces)
 }
 
+/// A prism from z = -1 to 1 over a polygon (its corners counterclockwise), open at the bottom if `open`: quads round it,
+/// a face of as many sides as the polygon has at each end
+pub fn prism(polygon: &[[f64; 2]], open: bool) -> Mesh {
+    let n = polygon.len();
+    let points = [-1.0, 1.0].iter().flat_map(|&z| polygon.iter().map(move |p| [p[0], p[1], z])).collect();
+    let mut faces: Vec<Vec<usize>> = (0..n).map(|k| vec![k, (k + 1) % n, n + (k + 1) % n, n + k]).collect();
+    faces.push((n..2 * n).collect());
+    if !open {
+        faces.push((0..n).rev().collect());
+    }
+    (points, faces)
+}
+
+/// A regular polygon, its corners 1 from its middle
+pub fn regular(n: usize) -> Vec<[f64; 2]> {
+    let turn = |k: usize| k as f64 / n as f64 * std::f64::consts::TAU;
+    (0..n).map(|k| [turn(k).cos(), turn(k).sin()]).collect()
+}
+
 /// The cells map of a mesh, `text` its world, its cells split k x k: a frame's two bars in each square and triangle,
 /// outlined
 pub fn cells(mesh: &Mesh, chart: &str, text: &str, k: i64) -> Value {
