@@ -76,6 +76,7 @@ xr_hud_stub           | mac   | 120 | --map=res://maps/torus_strapwork.json
 pointed_throttle      | mac   | 120 | --map=res://maps/torus_strapwork.json
 easy_controls         | mac   | 120 | --map=res://maps/torus_strapwork.json
 menu_check            | mac   | 120 | --map=res://maps/torus_strapwork.json --menu
+menu_watching         | mac!  | 60  | --map=res://maps/torus_strapwork.json --menu --spectator
 lesson_check          | mac   | 200 | --map=res://maps/darb_torus_smooth_frames.json
 # (the flight's sound: mixed and measured, played to no one, godot_test.sh)
 sound_check           | mac   | 90  | --map=res://maps/torus_strapwork.json --sound
@@ -88,6 +89,7 @@ xr_earth              | quest | 100 | --map=res://maps/google_earth.earth.json -
 # (the sky's planet under the tiles' globe at the Earth's start, in each eye: the made-up tiles with a globe)
 xr_sky                | quest | 120 | @test=xr_earth @after=earth_rim.py --map=res://maps/google_earth.earth.json --tiles=synthetic-globe --head=0.3,0.1,0
 xr_far                | quest | 75  | --map=res://maps/torus_strapwork.json
+xr_first_start        | quest | 110 | --map=res://maps/torus_strapwork.json --menu
 xr_follow             | quest | 240 | --map=res://maps/torus_strapwork.json
 xr_glide              | quest | 120 | --map=res://maps/darb_torus_smooth_frames.json
 xr_hands              | quest | 200 |

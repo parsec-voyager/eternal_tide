@@ -3,8 +3,9 @@ extends Node
 ## map, the smooth Darb torus among them; a test's own profile), by a made-up beginner who turns to what's marked no
 ## faster than a hand would and pushes: with the keyboard and its mouse, then a gamepad, then the Quest controllers (with
 ## no headset, a stand-in for xr.gd's). Each step comes in turn, the arches stay where they are while they're flown at,
-## each is a smaller one, their words name what's flown with; then it's chosen again over itself, and left early by Esc.
-## "LESSON PASS", or what's NOT so and FAIL.
+## each is a smaller one, their words name what's flown with; what a pilot has kept for that map (no Auto Scale here, and
+## gravity) is put aside while it lasts, and only then; then it's chosen again over itself, and left early by Esc. In a
+## window: the map's picture is taken without the lesson's words. "LESSON PASS", or what's NOT so and FAIL.
 ## --with=<keyboard|gamepad|quest>: that one alone.
 
 const Args := preload("res://args.gd")
@@ -16,6 +17,8 @@ const LONGEST := 90.0
 ## The dive past the marks: worlds down, each half the size of the one over it (the ring's 2^134 units wide there: past
 ## 2^128 Godot's floats are infinite)
 const DIVE := 128
+## What a pilot has kept for the lesson's map: the lesson can't be done with either
+const KEPT := {"control_settings": {"auto_scale": false}, "drone_physics": {"gravity": -9.8}}
 
 var main
 var failures := 0
@@ -157,6 +160,7 @@ func flown(with: String) -> void:
 		steer(with, what[0], push, delta)
 	let_go()
 	print("LESSON   %5.1f s  over" % time)
+	check("the pilot's own settings for its map back", kept_settings() == KEPT, kept_settings())
 	check("its steps in turn", steps == main.Lesson.STEPS, steps)
 	check("done in %.0f s, the worlds' page over it" % time, main.lesson == null and main.menu.is_open and main.menu.page == "worlds", [time, main.menu.page])
 	check("the marks stayed on their arches (off by %.3f radii at most, seen there %d of %d frames)" % [worst, found, marks], worst < 0.05 and found > marks / 2, [worst, found, marks])
@@ -164,6 +168,17 @@ func flown(with: String) -> void:
 	var words: Dictionary = main.Lesson.WORDS
 	check("said for the %s" % with, ["look", "fly", "back"].all(func(now: String) -> bool: return said.get(now, "") == words[now][with]), said)
 	main.menu.fly()
+
+
+## What the map flown has of the settings in KEPT
+func kept_settings() -> Dictionary:
+	var out := {}
+	var now: Dictionary = main.ui.current()
+	for group in KEPT:
+		out[group] = {}
+		for id in KEPT[group]:
+			out[group][id] = now.get(group, {}).get(id)
+	return out
 
 
 ## Its last step, the ring marked, with a dive on down past what Godot's floats hold and back out: the mark stays where
@@ -233,6 +248,7 @@ func run() -> void:
 	while main.map == null or main.load_hold >= 0.0:
 		await get_tree().process_frame
 	OS.add_logger(errors)
+	main.ui.profile["maps"][main.ui.name_of(main.Lesson.MAP)] = KEPT.duplicate(true)
 	var only := ""
 	for argument in Args.user():
 		if argument.begins_with("--with="):
@@ -264,6 +280,12 @@ func run() -> void:
 	while main.lesson != null and (main.load_hold >= 0.0 or main.lesson.step < 0):
 		await get_tree().process_frame
 	await dived()
+	if DisplayServer.get_name() != "headless":
+		await RenderingServer.frame_post_draw
+		main.take_thumbnail()
+		check("the map's picture is taken without its words", not main.lesson.visible)
+		await frames(2)
+		check("and they're back after", main.lesson.visible)
 	hold(KEY_ESCAPE, true)
 	hold(KEY_ESCAPE, false)
 	await frames(2)
