@@ -39,6 +39,7 @@ earth_synthetic       | mac   | 300 | @res=1280x720 --window --map=res://maps/go
 fast_approach         | mac   | 300 | --map=res://maps/google_earth.earth.json --tiles=synthetic
 fractal_flight        | mac   | 300 | --map=res://maps/sierpinski.fractal.json
 mandelbrot_settings   | mac   | 180 | --map=res://maps/mandelbrot.mandelbrot.json
+rooms_flight          | mac   | 200 | --map=res://maps/rooms.rooms.json
 under_surface         | mac   | 120 | --map=res://maps/mandelbrot.mandelbrot.json
 under_sphere          | mac   | 120 | @test=under_surface --map=res://maps/sphere_cube.sphere.json
 sphere_flight         | mac   | 300 | --map=res://maps/sphere_cube.sphere.json
@@ -92,6 +93,7 @@ xr_inside             | quest | 150 | --map=res://maps/knot_smooth.json --span=7
 xr_lens_clip          | quest | 200 | --map=res://maps/torus_strapwork.json
 xr_panel              | quest | 120 | --map=res://maps/torus_strapwork.json
 xr_panel_list         | quest | 200 | --map=res://maps/torus_strapwork.json
+xr_rooms              | quest | 120 | --map=res://maps/rooms.rooms.json
 xr_stereo             | quest | 90  | @after=stereo_pairs.py --map=res://maps/monkey.json
 xr_throttle           | quest | 120 | --map=res://maps/torus_strapwork.json
 xr_velocity           | quest | 120 | --map=res://maps/torus_strapwork.json
