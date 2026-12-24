@@ -83,6 +83,8 @@ struct Shared {
     queues: Mutex<Queues>,
     jobs_ready: Condvar,
     fetched_ready: Condvar,
+    /// The loader told to stop, for the fetchers that haven't started yet
+    stopping: Condvar,
     stopped: AtomicBool,
     requests: AtomicU64,
     received: AtomicU64,
@@ -204,7 +206,10 @@ fn error_message(data: &[u8]) -> String {
 fn fetch(shared: Arc<Shared>, i: usize) {
     to_background();
     if i >= RAMP_FIRST {
-        std::thread::sleep(Duration::from_secs_f64((i - RAMP_FIRST + 1) as f64 * RAMP_STEP));
+        let ramp = Duration::from_secs_f64((i - RAMP_FIRST + 1) as f64 * RAMP_STEP);
+        let queues = shared.queues.lock().unwrap_or_else(|e| e.into_inner());
+        let on = |_: &mut Queues| !shared.stopped.load(Ordering::Relaxed);
+        drop(shared.stopping.wait_timeout_while(queues, ramp, on).unwrap_or_else(|e| e.into_inner()));
     }
     loop {
         let job = {
@@ -324,6 +329,7 @@ impl Loader {
             queues: Mutex::new(Queues::default()),
             jobs_ready: Condvar::new(),
             fetched_ready: Condvar::new(),
+            stopping: Condvar::new(),
             stopped: AtomicBool::new(false),
             requests: AtomicU64::new(0),
             received: AtomicU64::new(0),
@@ -387,7 +393,7 @@ impl Loader {
 }
 
 impl Drop for Loader {
-    /// The threads told to stop; not waited for (one may be in the middle of a request)
+    /// The threads told to stop; not waited for (one may be in the middle of a request): threads.rs has them
     fn drop(&mut self) {
         // (told under the queues' lock: a thread between its look at the flag and its wait would miss it otherwise,
         // and wait for good)
@@ -395,7 +401,8 @@ impl Drop for Loader {
         self.shared.stopped.store(true, Ordering::Relaxed);
         self.shared.jobs_ready.notify_all();
         self.shared.fetched_ready.notify_all();
+        self.shared.stopping.notify_all();
         drop(queues);
-        self.threads.clear();
+        crate::threads::let_go(self.threads.drain(..));
     }
 }

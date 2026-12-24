@@ -140,6 +140,9 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   autopilot's dive and by the sticks; `--with=<file>` for another shape under the drone). A tree without a top fails its
   CLIMB with "another SIZE": the drone grows past its start there, as it's meant to. One run at a time: they share a
   folder.
+- **A new thread, or a map let go:** `tools/quit_check.sh <out>` (Linux; no window): the app closed right after a load,
+  in a dive and in a map's change, with the engine really taken out of memory as the headset does. A thread still at
+  work then falls and is named.
 - **Over time:** `tools/soak.sh <out> <map> <minutes> [mac|quest]` (memory, video memory, nodes: FAIL where one
   grows).
 - **The spectator view and the link:** `tools/link_check.sh`, `tools/follow_compare.sh`, `tests/spectator_cost.gd`
@@ -528,6 +531,12 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-24 the Earth's floor was tested against slopes and creases, never between two walls nearer together than itself:
   their planes meet far off, and a drone put under a town was moved there, 955 km in one frame -> `between_two_walls`
   (crates/earth/src/flight.rs).
+- 12-24 `copies_fork_inside` had only been flown in small windows, the cloud's and GitHub's Mac's: at the Mac's whole
+  screen (2752 by 1676) a branch's wall from inside was up to 2.4 pixels off, with a line of sky in it -> that wall in
+  twice the strips and closed; a picture test is flown once at that size too (`--resolution 2752x1676`).
+- 12-24 `copies_flight.gd` took its pictures on the way back two frames after a jump: with GitHub's Mac busy the thread
+  that picks what's drawn was later than that, and main failed the same with its picking slowed -> it waits till the map
+  is `settled()`.
 - 12-24 a dive told by its height alone: `frames_view.gd --flight` said the drone didn't dive after 560 levels of flat
   Penrose at 20 frames a second (a level's jump there, 1.6 times, less a slow frame's way down, taken for a climb) -> it
   counts the levels of the world passed.

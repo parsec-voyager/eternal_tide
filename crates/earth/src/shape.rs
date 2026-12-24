@@ -306,7 +306,10 @@ impl Shape {
         let bytes = std::fs::read(Path::new(path)).map_err(|e| format!("{path}: {e}"))?;
         let shape: &'static Shape = Box::leak(Box::new(Shape::read(&bytes).map_err(|e| format!("{path}: {e}"))?));
         // (meanwhile nothing is hidden)
-        std::thread::Builder::new().name("shape-balls".into()).spawn(|| shape.inner_balls().len()).ok();
+        let looking = std::thread::Builder::new().name("shape-balls".into()).spawn(|| {
+            shape.inner_balls();
+        });
+        crate::threads::let_go(looking);
         known.insert(path.to_string(), shape);
         Ok(shape)
     }

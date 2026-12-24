@@ -1642,7 +1642,8 @@ Last checked: 24 December.
 - The fork (three copies: straight, leaning, and mirrored at a quarter): each solid is one instance of a mesh whose
   corners the shader works out from 16 numbers told from the eye, so nothing is built or cut, and a trunk a million
   times the view is as true as a twig. The picture agrees with the engine's own rays within a pixel at the start, 603
-  pieces and 243 decades down, in a mirrored copy, by a wall and from inside a branch; flown through 100 loops and
+  pieces and 243 decades down, in a mirrored copy, by a wall and from inside a branch (there at the Mac's whole screen
+  too since 24 December, its wall then cut twice as fine and a line of sky in it closed); flown through 100 loops and
   back up by its states, every view was the one it was on the way down. A view has up to 1,750 solids and 52,000
   triangles and takes 0.3 to 1 ms to pick on a cloud core, on a thread of its own.
 - The climb: from beside the first branch a hundred bigger ones up (some 36 decades), round whatever's in the way, and
@@ -1945,6 +1946,17 @@ Each Python module deleted once its Rust version has flown in Blender.
   `tiling::split_near`, `tiling::clip_half_planes`, `keep::from_point`, `near::lattice_given`, `Records::set_drawn`.
 
 ## 7. Housekeeping
+
+### [ ] A movie test that now and then fails: `replay_smooth_fractal`
+
+The Sierpinski map's movie, held against the flight it was made from (`tests/replay_smooth.gd`): 2 of 10 runs on
+GitHub's Mac failed on 24 December, one with a frame 0.34 of the drone's size off its course (0.25 is allowed). They
+were on two branches, one without any change to movies (there the Menger sponge's, `replay_smooth_march`, failed too),
+and a recorded flight gave the same frames with and without the other's. 23 runs in the cloud passed, the furthest
+0.235. Likely the test's autopilot, which steers at whichever speck is nearest: a turn between two of the log's states
+is cut short by the curve. To see first: the flight round such a frame, then a steadier autopilot for the test, not
+looser limits.
+Origin: unknown, found by the test.
 
 ### [ ] The headset's hold: its own endings, on the headset itself
 

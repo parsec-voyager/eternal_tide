@@ -737,10 +737,12 @@ impl Frames {
         container.set_name("giant levels");
         let (jobs, asked) = mpsc::channel::<GiantJob>();
         let (finished, done) = mpsc::channel::<GiantDone>();
-        std::thread::Builder::new()
+        let building = std::thread::Builder::new()
             .name("giant levels".into())
             .spawn(move || giant_worker(asked, finished))
             .expect("a thread for the giant levels");
+        // (it ends as jobs goes, after the build it's at)
+        crate::threads::let_go(building);
         let giants = Giants {
             host,
             jobs,
