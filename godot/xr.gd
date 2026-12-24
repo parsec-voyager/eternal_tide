@@ -230,6 +230,8 @@ var test_grip := {}
 ## a test's controls in place of the controllers' (by quest_inputs()' names, and "menu": tests/xr_panel_list.gd)
 var panel_was := {}
 var test_inputs := {}
+## How long the start menu has been held in front of the head since the headset first said where that is (s)
+var placed_for := 0.0
 ## Head Moves Drone: whether it's on as of the last frame, where the head was then (the origin's space, room meters),
 ## the most it moves in a frame, and a test's head in place of the headset's (tests/xr_follow.gd)
 var following := false
@@ -485,7 +487,7 @@ func _process(delta: float) -> void:
 	drawn_now.clear()
 	quest_flies = main.ui.app("fly_with") == "quest"
 	var inputs := quest_inputs()
-	var open: bool = main.ui.is_open
+	var open: bool = main.busy()
 	var throttle := quest_throttle(inputs, open)
 	# The stick axes' actions, the brake and orbit's switch (bindings.gd); the pointing hand's stick scrolls the panel
 	# while it's open: its axes don't fly then. With a radio or gamepad flying, the Quest controllers fly nothing
@@ -550,9 +552,15 @@ func _process(delta: float) -> void:
 	# to the bindings)
 	var menu: bool = test_inputs.get("menu", left.is_button_pressed("menu_button"))
 	if menu and not menu_pressed:
-		set_panel(not open)
+		main.menu_button()
 	menu_pressed = menu
-	if main.ui.is_open:
+	# (opened before the headset had said where the head is, as the app starts, the menu goes in front of it once it has)
+	if main.menu.home and placed_for < 1.0:
+		var tracker := XRServer.get_tracker(&"head") as XRPositionalTracker
+		var pose: XRPose = tracker.get_pose(&"default") if tracker != null else null
+		placed_for = placed_for + delta if pose != null and pose.has_tracking_data else 0.0
+		place_front()
+	if main.busy():
 		# Either controller points: the other one's trigger pulled takes the beam over to it (that pull clicks
 		# nothing: the beam has only just got there)
 		for side in ["left", "right"]:
@@ -579,8 +587,11 @@ func _process(delta: float) -> void:
 		if down:
 			return
 		panel_was.clear()
-	# The click's switch and the next map, by their buttons
-	binds.switches(inputs)
+	# The click's switch and the next map, by their buttons (a pilot's: the Easy controls have neither)
+	if main.easy.on():
+		binds.rest(inputs)
+	else:
+		binds.switches(inputs)
 
 
 ## The throttle this frame, a share of the full thrust (under 0: back), and throttle_hand: the hand that points it. As the
@@ -669,13 +680,25 @@ func quest_inputs() -> Dictionary:
 
 ## The panel opened in front of the head (level, facing it), or closed
 func set_panel(open: bool) -> void:
-	grabbing = false
 	main.ui.set_open(open)
+	show_front()
+
+
+## What's open over the flight, the panel or the menu (main.gd's front(): the menu in the panel's place, menu.gd),
+## shown in front of the head, or neither. One opened from the other takes its place where it is
+func show_front() -> void:
+	var open: bool = main.busy()
+	var stays: bool = open and panel_layer.visible
+	grabbing = false
 	panel_layer.visible = open
 	panel_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS if open else SubViewport.UPDATE_DISABLED
 	cursor.visible = false
-	if not open:
+	if not open or stays:
 		return
+	place_front()
+
+
+func place_front() -> void:
 	var size: float = maxf(XRServer.world_scale, 1e-300)
 	var eye := head.transform.origin / size
 	var ahead := -head.transform.basis.z
@@ -805,6 +828,7 @@ func point(inputs: Dictionary) -> void:
 ## steps back (a choice's list, the number pad) or shuts the panel. The stick had scrolled the page under the beam:
 ## moving through it scrolls it too.
 func work_panel(inputs: Dictionary, delta: float) -> void:
+	var front: CanvasLayer = main.front()
 	var left_push := Vector2(inputs["left_x"], inputs["left_y"])
 	var right_push := Vector2(inputs["right_x"], inputs["right_y"])
 	var push := left_push if left_push.length() >= right_push.length() else right_push
@@ -814,14 +838,14 @@ func work_panel(inputs: Dictionary, delta: float) -> void:
 	# steps, and a radio's stick held went a step a frame)
 	var pushed := maxf(absf(push.x), absf(push.y)) > dead
 	if quest_flies or pushed or stick_pushed:
-		main.ui.nav_sticks(push.x, push.y, delta, dead)
+		front.nav_sticks(push.x, push.y, delta, dead)
 	stick_pushed = pushed
 	for pair in [["a", "press"], ["x", "press"], ["b", "back"], ["y", "back"]]:
 		var held: bool = inputs[pair[0]]
 		if held and not panel_was.get(pair[0], false):
 			if pair[1] == "press":
-				main.ui.nav("press")
-			elif not main.ui.nav_back():
+				front.nav("press")
+			elif not front.nav_back():
 				set_panel(false)
 		panel_was[pair[0]] = held
 
@@ -850,6 +874,8 @@ func place() -> void:
 	head.far = minf(main.map.clip_end() * main.render_scale, FAR_MOST)
 	head.near = minf(main.map.clip_start() * main.render_scale, 0.5 * head.far)
 	draw_hud()
+	if main.lesson != null:
+		main.lesson.place_layers()
 
 
 ## The eyes the headset's picture is drawn from this frame, added to `transforms` (the world's) and `lenses` (their
@@ -1048,7 +1074,7 @@ func draw_velocity(canvas: Control) -> void:
 ## the ring, the gimbals' values, the readouts (the frame rate first), the screen's text. The origin's space is the
 ## drone's camera's (the HUD's own frame), so the screen layer stays as it is
 func draw_hud() -> void:
-	var settings: Dictionary = main.map.hud() if main.map.has_method("hud") else {}
+	var settings: Dictionary = main.map.hud() if main.map.has_method("hud") and not main.camera.plain else {}
 	shapes.clear()
 	deadzone_bands = 0
 	texts.clear()
@@ -1134,7 +1160,7 @@ func draw_hud() -> void:
 		cross_layer.transform = Transform3D(Basis.IDENTITY, head.transform.origin + Vector3(0.0, 0.0, -quad_distance()))
 	var travel: float = HUD.GIMBAL_HALF - HUD.GIMBAL_DOT_HALF
 	var line: float = 2.0 * HUD.GIMBAL_LINE / z
-	var gimbals := [[-1.0, 3, 2], [1.0, 0, 1]] if settings.get("gimbals", false) else []
+	var gimbals := [[-1.0, 3, 2], [1.0, 0, 1]] if settings.get("gimbals", false) and not main.camera.easy else []
 	for g in gimbals:
 		var middle := Vector2(g[0] * -HUD.GIMBAL_CENTER.x, HUD.GIMBAL_CENTER.y)
 		shapes.append([rectangle(middle, HUD.GIMBAL_HALF, HUD.GIMBAL_HALF, z), HUD.COLOR, 0.0, true])

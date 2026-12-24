@@ -77,6 +77,8 @@ for map in "$@"; do
   if grep -q '"~/' "$file"; then echo "$map: it reads files of this computer's (a planet's tiles)"; exit 1; fi
   cp "$file" "$project/maps/"
 done
+# (and the licenses, for the menu's Credits)
+cp "$root/THIRD_PARTY.txt" "$project/"
 
 folder=$out/eternal-tide-$system
 rm -rf "$folder" "$folder.zip"

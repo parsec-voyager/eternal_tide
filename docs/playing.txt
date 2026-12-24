@@ -3,7 +3,7 @@ ETERNAL TIDE DRONE SIM: a test version
 You fly an FPV drone over patterns that never end. Fly down at one and it opens into smaller copies of
 itself, and you shrink with it, for as long as you like.
 
-This is an early version for testing. It has no menu and no first lesson yet. The game is open source:
+This is an early version for testing. The game is open source:
 https://github.com/parsec-voyager/eternal_tide
 
 
@@ -29,9 +29,37 @@ A PC needs 64-bit Windows 10 or 11, or Linux, and a graphics card or chip that d
 seconds to come up.
 
 
-FLYING WITH A GAMEPAD (Xbox, PlayStation and the like: the best way to try it)
+THE FIRST TIME
 
-Once: press Tab on the keyboard for the settings, open Controller, and set Fly With to "A gamepad". Tab shuts it.
+The game asks what you'll fly with: press any key, or move a stick. Then take the First lesson at the top of the menu:
+about 3 minutes, and it shows you everything you need. Esc opens the menu again at any time, and stops the flight
+meanwhile. If the drone ever gets lost, Tab, Maps, Back to Start begins again.
+
+
+FLYING WITH THE KEYBOARD AND MOUSE
+
+You go the way you push, as you see it, and stop when you let go.
+
+  The mouse          look around
+  W S A D            forward, back, left, right
+  E Q                up, down
+  Shift              push harder
+  The wheel          shrink and grow by hand (it happens by itself as you come closer)
+
+
+FLYING WITH A GAMEPAD (Xbox, PlayStation and the like)
+
+  Left stick         forward, back, left, right
+  Right stick        look around
+  Triggers           up (right) and down (left)
+  D-pad up, down     grow and shrink by hand
+  Menu / Start       the menu
+
+
+FLYING WITH A GAMEPAD LIKE A REAL DRONE
+
+It's harder, and freer: the drone tilts, rolls and falls. In the settings (Tab), under Controller, set Controls to
+Pilot.
 
   Right bumper       throttle on, forward; again: off
   Left bumper        throttle on, backward; again: off
@@ -46,18 +74,13 @@ Once: press Tab on the keyboard for the settings, open Controller, and set Fly W
 
 FLYING WITH A RADIO (RadioMaster and the like, by USB)
 
-It flies the drone from the start. The settings (Tab), under Controller, show which channel does what, each with an
+It always flies like a real drone. The settings (Tab), under Controller, show which channel does what, each with an
 Assign button, and the Flight Mode: the maps start in 3D (Hard), so set the one you're used to.
-
-
-WITH THE KEYBOARD AND MOUSE ALONE
-
-A free camera, not a drone: W A S D to move, E up and Q down. Esc lets the mouse turn the view, Esc again gives the
-mouse back. The nearer the surface you are, the slower and finer you move.
 
 
 ANY TIME
 
+  Esc                the menu, with the flight stopped meanwhile
   Tab                the settings (the Maps tab has the maps; Quit is at the top)
   N                  the next map
   F1                 the engine's numbers at the top left, on and off

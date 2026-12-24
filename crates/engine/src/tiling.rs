@@ -320,10 +320,10 @@ pub type FlatPieces = (Vec<f64>, Vec<i64>, Vec<i64>);
 /// corners of `d` numbers as `sizes` add up to), and answered the same way: the pieces' corners in a row, their
 /// sizes, and the polygon each is a piece of, in the same order as `split_near`'s. No padding either way: the
 /// add-on's floors and levels hold their bars flat, and padding them for the cut and taking it off again was a
-/// quarter of a floor build.
+/// quarter of a floor build. (Given up, not lent: nothing too big, they're the answer.)
 pub fn split_near_flat(
-    corners: &[f64],
-    sizes: &[i64],
+    corners: Vec<f64>,
+    sizes: Vec<i64>,
     d: usize,
     middle: [f64; 3],
     tile: f64,
@@ -346,14 +346,14 @@ pub fn split_near_flat(
     let n = sizes.len();
     let mut starts = Vec::with_capacity(n + 1);
     starts.push(0usize);
-    for &c in sizes {
+    for &c in &sizes {
         starts.push(starts.last().unwrap() + c as usize * d);
     }
     let own = |i: usize| &corners[starts[i]..starts[i + 1]];
     let reaches: Vec<Option<f64>> =
         (0..n).map(|i| too_big(own(i), sizes[i] as usize, d, middle, tile, ratio)).collect();
     if reaches.iter().all(Option::is_none) {
-        return Ok((corners.to_vec(), sizes.to_vec(), (0..n as i64).collect()));
+        return Ok((corners, sizes, (0..n as i64).collect()));
     }
     let reach = reaches.iter().flatten().fold(f64::NEG_INFINITY, |a, &b| most(a, b));
     let work: Vec<Piece> = (0..n)
@@ -598,8 +598,8 @@ mod tests {
         assert!(split_near(&polygons, [0.0; 3], 1.0, 4.0).is_err());
         let polygons = Polygons { points: square(0.0, 1.0), counts: vec![5], width: 4, d: 3 };
         assert!(split_near(&polygons, [0.0; 3], 1.0, 4.0).is_err());
-        assert!(split_near_flat(&[0.0; 11], &[4], 3, [0.0; 3], 1.0, 4.0).is_err());
-        assert!(split_near_flat(&square(0.0, 1.0), &[4], 2, [0.0; 3], 1.0, 4.0).is_err());
+        assert!(split_near_flat(vec![0.0; 11], vec![4], 3, [0.0; 3], 1.0, 4.0).is_err());
+        assert!(split_near_flat(square(0.0, 1.0), vec![4], 2, [0.0; 3], 1.0, 4.0).is_err());
     }
 
     #[test]
@@ -632,7 +632,8 @@ mod tests {
         let middle = [1.0, -2.0, 0.5];
         let (padded, rows) =
             split_near(&Polygons { points, counts: sizes.clone(), width, d: 4 }, middle, 0.5, 4.0).unwrap();
-        let (pieces, piece_sizes, flat_rows) = split_near_flat(&flat, &sizes, 4, middle, 0.5, 4.0).unwrap();
+        let (pieces, piece_sizes, flat_rows) =
+            split_near_flat(flat.clone(), sizes.clone(), 4, middle, 0.5, 4.0).unwrap();
         assert!(piece_sizes.len() > sizes.len(), "nothing was cut");
         assert_eq!((piece_sizes.clone(), flat_rows), (padded.counts.clone(), rows));
         let mut unpadded = Vec::new();
@@ -641,7 +642,8 @@ mod tests {
         }
         assert_eq!(pieces, unpadded);
         // Nothing to cut: handed back as it came
-        let (same, same_sizes, same_rows) = split_near_flat(&flat[..16], &sizes[..1], 4, [100.0; 3], 0.5, 4.0).unwrap();
+        let (same, same_sizes, same_rows) =
+            split_near_flat(flat[..16].to_vec(), sizes[..1].to_vec(), 4, [100.0; 3], 0.5, 4.0).unwrap();
         assert_eq!((same, same_sizes, same_rows), (flat[..16].to_vec(), vec![4], vec![0]));
     }
 }

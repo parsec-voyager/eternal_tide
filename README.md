@@ -11,7 +11,7 @@ real momentum and handles the same at every size, whether you're as big as a mou
 
 The worlds are made to be fallen into. There are spheres, rings, knots and planes covered in endless tilings, with
 frames of posts and horseshoe arches standing on them, and some of the patterns, like Penrose's, never repeat. There
-are fractals: a Sierpinski tetrahedron, a galaxy of gem-colored cubes that keep splitting, and the Mandelbrot set as
+are fractals: a Sierpinski tetrahedron, Cantor cubes made of ever smaller gem-colored ones, and the Mandelbrot set as
 a floor to skim over. And there's the Earth, from orbit down to the rooftops, in Google's photorealistic 3D tiles.
 
 Fly it on a computer, or standalone in a Meta Quest 3, with an RC radio, a gamepad or the Quest's own controllers. A
@@ -20,9 +20,9 @@ Tide is meant to be played for a crowd: live visuals for electronic music, with 
 
 It's a work in progress, flown so far on an Apple silicon Mac and a Quest 3. The game itself isn't available to download
 yet: the files under Releases are only its engine, packaged for the Blender add-on. To try it now,
-[build the game](#the-godot-game) and make its worlds in Blender with the
-[Eternal Tide add-on](https://github.com/parsec-voyager/eternal_tide_blender). The Earth also needs a Google Maps API
-key of your own.
+build the game and make its worlds in Blender with the
+[Eternal Tide add-on](https://github.com/parsec-voyager/eternal_tide_blender): [the guide](CONTRIBUTING.md) goes
+through both, and how to send in a change. The Earth also needs a Google Maps API key of your own.
 
 ## What's in this repo
 
@@ -112,12 +112,16 @@ cargo build --release -p eternal_return_godot
 cp target/release/libeternal_return_godot.dylib godot/bin/      (.so on Linux, eternal_return_godot.dll on Windows; Godot closed)
 ```
 
+Opened by itself the game starts on its menu: a first lesson, the worlds, the settings. With a map named
+(`-- --map=res://maps/<map>.json`) it goes straight to the flight.
+
 For the Quest 3 (Android, arm64), `tools/fetch_godot_addons.sh` once (the OpenXR Vendors plugin: without it the
 headset shows the game as a flat window), then:
 
 ```
 cargo ndk -t arm64-v8a -P 29 build --release -p eternal_return_godot
 cp target/aarch64-linux-android/release/libeternal_return_godot.so godot/bin/android/arm64/
+cp THIRD_PARTY.txt godot/
 godot --headless --path godot --export-debug "Quest" build/eternal_return_quest.apk      (it lands in godot/build/)
 ```
 
@@ -134,7 +138,7 @@ is built on a Mac. How to start and fly it, for whoever gets it: [docs/playing.t
 ## Tests
 
 ```
-cargo test
+cargo test --release
 python3 -I python/tests/test_vectors.py
 python3 -I python/tests/test_engine.py      (needs the compiled module)
 tools/regress.sh <out folder> mac           (the game's verdict tests, in windows kept out of the way; quest: the headset's)

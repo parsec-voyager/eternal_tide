@@ -320,7 +320,30 @@ Next:
     work four ticks in five.
 - A level's first arrival, the other kind of jump (the Mac's dives of 22 December, busy: 2.1 to 3.1% at loops 6 to 9,
   levels 4 to 7 each drawn for the first time with every builder busy). Not a swap: nothing of the level was drawn
-  before. Not worked on yet; its measure is `hold_swaps.gd`'s lines whose levels list gains a level.
+  before. Most of them come in a dive's first 3 seconds, which `xr_loops` doesn't count unless told to (`--from=0.3`).
+  - Measured in the cloud, 23 December: the slow dive flown in the frames' own time (a scratch clock: every frame a
+    60th of a second, a build as long as its processor time, times 4), so the slow drawing there changes nothing of
+    what lands when; the levels' ages are the Mac's within a tenth (1.35 loops on average and 4.9 each frame's oldest;
+    the Mac 1.32 and 4.97). The triangles monkey, 6 dives a side, the first 3 seconds: changes over 1% 11.0 a dive and
+    over 2% 4.7 with the builds made to last, 6.5 and 0.8 without (`--build-held=1`). So those builds made a dive's
+    start worse: one takes 2 to 3 times as long to build as the same level's plain one, and a level's first was one.
+  - Mended: a level's first build isn't made to last, only those after it (`build_ask_held()`, a test in
+    `cell_floor.rs`). By the dive test that takes no light's turn for a jump, 6 dives a side: over 1% 6.8 a dive for
+    11.2, over 2% 1.2 for 4.2. The smooth monkey (3 a side) over 1% none for 1.3, the knot none for 0.3. From the 3rd
+    second on none over 0.5% either way, and the builds drawn are as fresh.
+  - What's left there is the builds' own time (flown with each build counted as 0.7 of its time, over 1% 2.7 a dive and
+    over 2% none), so they're made sooner, the same to the bit: the bars' corners in one list, not two for each of
+    50,000 to 150,000 pieces, their cuts in buffers used again, a surface's points at its patches' own orders, a
+    piece's corners finding their root and their patch where the last one did. 145 builds of three slow dives, built
+    again by the code before and after, each at its best of 4 on one core of the cloud's: 0.78 of the time on the
+    triangles monkey, 0.71 on the smooth one, 0.80 on the knot, no build different. 6 dives a side on top of the
+    mend: over 1% 5.7 a dive for 8.8, over 2% 0.7 for 1.5.
+  - Flown on the Mac, 23 December, the triangles monkey, 8 dives a side by turns, the first 3 seconds counted (main,
+    44165b8 / the mend / the sooner builds on top): changes over 1% 14.5 / 10.3 / 6.4 a dive, dives with one over 2%
+    8 / 7 / 3 of 8, the largest 3.1 / 3.1 / 2.7%. The smooth monkey and the smooth knot: none over 1% on any side, 4
+    dives each. So the jumps are fewer, not gone. Not flown in the headset yet.
+  - Where the rest of a build goes: the surface's points at the bars' corners about a third, laying the mesh out a
+    fifth (its bytes written number by number in `mesh_data.rs`, not touched), the cells a tenth.
 - A patch on a face that touches the drone's only at a corner is taken for the surface unmeasured where the corner is
   irregular and the surface has an open edge (its frame there has no third order, so its bound is 0). Today another
   face nearly always refuses the level: 2 of 861 levels drawn as patches were off the surface on such a face
@@ -1167,10 +1190,10 @@ The third round, 21 December (Astra, read-only, at 2fca796: what the rounds befo
 `fractal.rs`, the tests no list runs, the Python tools; the changes since 52a26f8 still wait for the next review).
 "Seen" is found again in the code or reproduced on 21 December; the rest is the reviewer's, to check before fixing.
 - Looked into and left (22 December): the fractal's closest point (`fractal.rs`, `search()`) opens cells finer than the
-  levels drawn, but no flight gets there with the clip start at its 0.1 drone m. On the Gem Galaxy and the Sierpinski,
+  levels drawn, but no flight gets there with the clip start at its 0.1 drone m. On the Cantor cubes and the Sierpinski,
   3,000 frames (`fast_approach` from far and near at 100 and 1,000 N, a 50 s flight among the shapes, `fractal_flight`):
   an undrawn shape was the closest in 69, each nearer than the clip start, where nothing is drawn at all. The pool has
-  one level to spare on the Gem Galaxy and two on the Sierpinski with a shape as near as the clip start; a clip start
+  one level to spare on the Cantor cubes and two on the Sierpinski with a shape as near as the clip start; a clip start
   pulled in under a third of 0.1 m would use them up.
 
 The second round, 18 December (one reviewer, read-only: the regress list's tests in full, the runners, `TODO.md`,
@@ -1390,12 +1413,16 @@ Case 16 (`sphere_penrose_frames_deep`): a lift of -2.1925 against the recorded -
 run, in unchanged code too; GitHub's own Linux run passes it). Not looked into: something of that machine's.
 Origin: unknown, found by the engine's tests run in the cloud.
 
-### [ ] Outlines and Solid view's cavity against Blender's
+### [ ] Blender's outlines and cavity in the headset, and on the floor's bars
 
-Outlines against Blender's, and a Solid view's cavity (the user's scenes have it on: ridges lighter, valleys
-darker, worked out on the screen). (Lit as Blender since 10 December: the frames' pieces, the floors and the
-fractal maps' cells by the Rendered look, `look.gdshaderinc`; a scene map's objects by its own file's view, the
-MatCap of its Solid view, the map's "look".)
+On the screen both are built (the panel's View tab, Lines; Cavity on, Outlines off: the user's pick, 23 December 2026).
+Not built, neither asked for:
+
+- In the headset: its renderer has no picture of the normals, and reading the depth in the middle of its picture
+  breaks its pass in two. The way to try is each edge's distance kept in the pieces' own meshes, and the line drawn by
+  the piece's material: no second picture.
+- The floor's bars have no outlines where one level lies over another, as Blender's have: the levels are drawn over
+  one another by the stencil, after the solid things. Theirs would darken the fine levels most.
 
 ### [ ] Should the frames count as ground for auto scale?
 
@@ -1422,24 +1449,20 @@ Added with the user's go, 21 December, now that Claude Code and Codex both work 
 
 ## 5. New combinations and engines
 
-### [ ] Frames on the Earth maps (standing on the tiles' ground)
-
-### [ ] Google's 3D tiles on a sphere map
-
 ### [ ] A general fractal engine, copies of copies, in place of the digit fractals
 
 The user, 13 December: "i want the generality and dont want to limit myself, a forest of trees was just one
 example ... i ultimately want this to replace the existing fractal engine". A fractal as a set of copies of itself
 (an iterated function system): each copy its parent turned, scaled and moved, any number of them, each with its own
 ratio, overlapping or not. Written once in the engine and drawn by both hosts. Today's digit fractals
-(`crates/engine/src/fractal.rs`, the add-on's `fractal.py`: the Sierpinski tetrahedron and the gem galaxy) are the
+(`crates/engine/src/fractal.rs`, the add-on's `fractal.py`: the Sierpinski tetrahedron and the Cantor cubes) are the
 special case of copies on a cube lattice, never turned, scaled by a whole factor (2 or 3). So this replaces them:
-those two maps rebuilt on it and flown against the old ones till they look and measure the same, then the digit
-fractals deleted from the engine, both hosts and the map export.
+those two maps rebuilt on it and flown against the old ones till they fly the same (they won't open up as they do now:
+"Nothing morphs", below), then the digit fractals deleted from the engine, both hosts and the map export.
 
 What it keeps from the digit fractals: endless both ways (a dive goes down into a copy; a climb makes up the bigger
-piece the current one is a copy of, by a seed, as the made-up digits do now), pieces opening up by their distance in
-their own size, the closest point on what's drawn (auto scale's mesh mode), stop at surface, loops anywhere. What's
+piece the current one is a copy of, by a seed, as the made-up digits do now), more detail the nearer a piece is in its
+own size, the closest point on what's drawn (auto scale's mesh mode), stop at surface, loops anywhere. What's
 new: copies that lean, so the drone's place is a path of copies plus a place by the last one, in float64 (enough for
 the drone at any angle, simulated 22 December; the pieces around it are worked out from the copy they share, with as
 many digits as the depth takes). A loop changes the size and the origin only, never a direction. Pieces have a
@@ -1459,7 +1482,7 @@ Vector points a child up its branch but drops the parent's twist, so only the tr
 and every copy takes the same 0.4, a short branch carrying as big a tree as a long one.
 
 First maps: a plain three-way fork; that tree (its empties `branch` to `branch.008`); a forest of varied trees to fly
-into, any tree endless, the fog scaling with the drone as it does now; the Sierpinski and the gem galaxy.
+into, any tree endless, the fog scaling with the drone as it does now; the Sierpinski and the Cantor cubes.
 
 Decided (the user, 22 December):
 - Branches only at the tips, as trees grow: trunks plain tubes at every zoom, endless detail at the canopy's edges.
@@ -1469,7 +1492,12 @@ Decided (the user, 22 December):
   200,000 with 0.4 down to 0.2. The headset's own flights want under 800,000.
 - A single tree climbs without end, each tree a twig of a bigger one; a forest has an edge.
 - The climb is the same every time, by a seed saved in the map.
-- The Sierpinski and the gem galaxy open up exactly as now while they move over.
+- Nothing morphs, in any map of this engine (23 December, in place of the two old maps opening up as now while they move
+  over). Of those two: "i dont want the objects to visibly morph as you get closer. i want the appearance to be truer to
+  reality, where it is just one consistent shape frozen in time". And of the engine as a whole: "like the way frames
+  appear on a flat surface as you get closer, but nothing visibly moves". So new detail appears in its place, at its
+  full size, and what's drawn already never moves, grows or changes shape: a tree's twig comes in at a pixel's width,
+  and a cube is either whole or its 8 corners, with no shape between.
 
 One system with the solid fractals (the Mandelbulb and the Menger sponge, drawn a pixel at a time by marching rays:
 `march.rs`, being written on a branch of its own), two ways of drawing (the user, 22 December):
@@ -1569,7 +1597,7 @@ a tick later, as the add-on reads them before its click), each config also appli
 (Scene.apply_config(), as stage c will) and its settings checked against the add-on's. Agreeing tick by tick (10
 December, to float32's rounding), all in tools/core_shadow_all.py: the 13 recorded scenarios, wrap, dives at the
 flat Darb torus's vertex (loops, recenters, full throttle: stop at surface's crossing), the cube sphere (a loop),
-the gem galaxy (28 loops, recenters, the world moved), gravity (toward the selection, to its mesh with auto scale
+the Cantor cubes (28 loops, recenters, the world moved), gravity (toward the selection, to its mesh with auto scale
 and tidal lock, let go down the drone's own Z; on the Habitat along its turned Split Axes; on the Earth to the
 ground below), scaling configs (the Gyre's and the Habitat's clicked, one whose scale range loops the drone into
 it, a let go's default_config), Mandelbrot (a dive of 82 loops, a climb of 29) and the Earth planet (loops by 8,
@@ -1588,7 +1616,7 @@ state()), Record Camera, Keep Drone at Origin (Drone.rescale()), the sound, and 
 given to the core's drone as relabels, as the shadow does; the core's flight never held at the limits on a map
 whose world loops, as Godot's). Checked (tools/core_flight_check.py, against the add-on's own flight): the 13
 recorded scenarios 0.3 to 1% apart (the per-frame against per-tick physics); the Darb torus, the cube sphere, the
-Blue Marble Earth and the gem galaxy dives the same loops and recenters, heights 0.2 to 3.5% apart, no jumps; off,
+Blue Marble Earth and the Cantor cubes dives the same loops and recenters, heights 0.2 to 3.5% apart, no jumps; off,
 frame for frame the same as before. Then (add-on 3b53b84) a Mandelbrot floor (the add-on's loops and
 mandelbrot.loop(), the core's drone relabeled about the point below: the dive 82/84 loops, no jump) and an Earth of
 3D tiles (sphere.floor_move() as the core's floor(), follow_base() a tick at a time; flown headless on 22 December with
@@ -1709,4 +1737,4 @@ The user's to say or to try (each written out in its item above):
 
 Older, unchanged:
 - Detail at 70% in the headset; half-resolution sphere maps.
-- The Penrose and Darb-i Imam maps' look in Godot against Blender's.
+- The Penrose and Darb-i Imam maps' look in Godot against Blender's (pictures of both from one place, 23 December).

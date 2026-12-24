@@ -199,6 +199,13 @@ void fragment() {
 }
 ";
 
+/// A piece's number for the outlines and the cavity (numbered()): its level's and kind's by their color, and its own
+/// among its level's pieces, sent with it (instances()). Not INSTANCE_ID: only the pieces in the view are sent, so it
+/// changed as the view turned, and with it which touching pieces had one number by chance (frames_view.gd, 23 December
+/// 2026: up to 0.4% of the picture came and went). A giant level's faces are one mesh: its posts and its beams are
+/// outlined, not each of them.
+pub(super) const PIECE_NUMBER: &str = "dot(COLOR.rgb, vec3(12.9898, 78.233, 37.719)) + INSTANCE_CUSTOM.y";
+
 /// The frames seen from under the surface they stand on (the camera inside the body, Frames::set_under()): each
 /// piece drawn up to its own ground, the height 0 of its own units, and no further. What stands over the ground is on
 /// the floor's far side from there and what's sunk under it reaches through: where a frame is cut is the frame's own,
