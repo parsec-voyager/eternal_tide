@@ -351,17 +351,15 @@ fn reaches_edge(pieces: &Pieces, laid: &mesh_pieces::Laid, rows: &[usize], radiu
 }
 
 /// The least and most stretch of the drone's face's Jacobian under it (at its place in the mesh's own parameters:
-/// surface.face_stretch()), None where it's degenerate (or on a smooth chart, for now)
-pub fn stretch_under(here: &Here) -> Option<(f64, f64)> {
+/// surface.face_stretch()), None where it's degenerate
+pub fn stretch_under(here: &Here) -> Result<Option<(f64, f64)>, Stop> {
     let below = here.below;
-    match (here.chart, cell_place(here.levels, here.k, (&below.base.0, &below.base.1), below.d, 0)) {
-        (Chart::Flat(flat), Some((u, v))) => {
-            let float = |x: &RBig| quotient(x.numerator(), &IBig::from(x.denominator().clone()));
-            let (a, b) = flat.jacobian(below.face, float(&u), float(&v));
-            stretches(a, b)
-        }
-        _ => None,
-    }
+    let place = cell_place(here.levels, here.k, (&below.base.0, &below.base.1), below.d, 0);
+    let Some((u, v)) = place else { return Ok(None) };
+    let float = |x: &RBig| quotient(x.numerator(), &IBig::from(x.denominator().clone()));
+    let found = here.chart.derivatives(&[below.face as i64], &[float(&u)], &[float(&v)])?;
+    let column = |k: usize| [found[k][0], found[k][1], found[k][2]];
+    Ok(stretches(column(0), column(1)))
 }
 
 /// Giant levels built for the camera, each in its window ((level, window, cells' size): map units), as the add-on's
@@ -372,7 +370,7 @@ pub fn build(
     windows: &[(i64, f64, f64)],
     wholes: &dyn Fn(i64) -> Option<std::sync::Arc<Whole>>,
 ) -> Result<Vec<Level>, Stop> {
-    let stretch = stretch_under(here);
+    let stretch = stretch_under(here)?;
     let foot = Solids { edge_top: 0.0, meet: 0.0, ..giant.solids };
     let mut out = Vec::with_capacity(windows.len());
     for &(level, window, size) in windows.iter().rev() {

@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/core", "crates/engine", "crates/earth", "crates/flight", "crates/python", "crates/godot"]
+members = ["crates/core", "crates/engine", "crates/earth", "crates/flight", "crates/surface", "crates/python", "crates/godot"]
 # Plain `cargo test` / `cargo build` cover the host-free crates. The Python binding is built by maturin, which
 # sets PYO3_BUILD_EXTENSION_MODULE and the macOS linker flags an extension module needs; built by plain cargo it
 # would try to link libpython instead. The Godot host (crates/godot) is built on its own too: `cargo build --release -p
@@ -18,7 +18,7 @@ too_many_arguments = "allow"
 needless_range_loop = "allow"
 
 [workspace.package]
-version = "0.33.0"
+version = "0.34.0"
 license = "MIT"
 edition = "2024"
 rust-version = "1.85"
@@ -27,3 +27,12 @@ rust-version = "1.85"
 # The binding's per-call cost is mostly FFI overhead; LTO lets the small physics functions inline into it.
 lto = true
 codegen-units = 1
+
+# The tests' (`cargo test --profile quick`): the release's code without link-time optimization, which was done over
+# again for each of some 65 test binaries, and with several threads a crate. Here in 79 s where the release profile
+# takes 354 (4 cores), and the tests run as fast (24 December 2026). What ships is built by the release profile, and
+# the Python tests run on that wheel.
+[profile.quick]
+inherits = "release"
+lto = false
+codegen-units = 16

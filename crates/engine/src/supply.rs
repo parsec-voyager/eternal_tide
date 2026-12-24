@@ -257,9 +257,8 @@ impl Supplier {
         &self.shapes
     }
 
-    /// Face f's float tree's root: its shape's number, its points in the shape's order, and whether each of the
-    /// face's corners is a regular one for its scheme
-    pub fn root(&mut self, f: usize, chart: Option<&Smooth>) -> Result<(usize, Vec<V3>, Vec<bool>), Stop> {
+    /// The faces round face f, two rings of them, as a shape: the shape, and its vertices (the mesh's) in its order
+    pub(crate) fn shape_round(&self, f: usize) -> Result<(Shape, Vec<usize>), Stop> {
         let (order, at) = self.rings(f);
         let loops: Vec<Vec<usize>> = order.iter().map(|g| self.loops[*g].clone()).collect();
         let used: BTreeSet<usize> = loops.iter().flatten().copied().collect();
@@ -271,8 +270,13 @@ impl Supplier {
             IBig::ONE,
             self.boundary.iter().copied().filter(|e| used.contains(&e.0) && used.contains(&e.1)).collect(),
         );
-        let (shape, vertices) = Shape::of(&mesh, at)
-            .ok_or_else(|| Stop::Bad(format!("face {f}: its faces aren't joined by their edges")))?;
+        Shape::of(&mesh, at).ok_or_else(|| Stop::Bad(format!("face {f}: its faces aren't joined by their edges")))
+    }
+
+    /// Face f's float tree's root: its shape's number, its points in the shape's order, and whether each of the
+    /// face's corners is a regular one for its scheme
+    pub fn root(&mut self, f: usize, chart: Option<&Smooth>) -> Result<(usize, Vec<V3>, Vec<bool>), Stop> {
+        let (shape, vertices) = self.shape_round(f)?;
         let unit = shape.unit();
         let sides = self.loops[f].len();
         let regular = (0..sides).map(|corner| unit.corner_regular(corner, sides)).collect();

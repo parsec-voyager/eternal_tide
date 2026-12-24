@@ -435,9 +435,21 @@ pub fn convert_control(raw: f64, invert: bool, one_way: bool, centered: bool, de
     factor.powf(control_position(raw, invert, one_way, centered, deadzone))
 }
 
+impl Wrap {
+    /// The jump by whole ranges that takes a place nearest another: a wrap between the two told from where they are
+    pub fn between(&self, from: Vec3, to: Vec3) -> Vec3 {
+        let apart = rotate(conj(self.rotation), sub(to, from));
+        let whole = [0, 1, 2].map(|k| match self.ranges[k] {
+            Some((low, high)) if high > low => (apart[k] / (high - low)).round() * (high - low),
+            _ => 0.0,
+        });
+        rotate(self.rotation, whole)
+    }
+}
+
 impl Target {
     /// What auto scale and gravity (mesh: their Mesh setting) measure to: the nearest surface point, or the origin
-    fn point(&self, mesh: bool) -> Vec3 {
+    pub fn point(&self, mesh: bool) -> Vec3 {
         match self.nearest {
             Some(p) if mesh || self.surface_only => p,
             _ => self.origin,
@@ -445,7 +457,7 @@ impl Target {
     }
 
     /// Whether that point stays put as the drone moves (an origin does)
-    fn fixed(&self, mesh: bool) -> bool {
+    pub fn fixed(&self, mesh: bool) -> bool {
         self.nearest.is_none() || !(mesh || self.surface_only)
     }
 }
@@ -509,6 +521,20 @@ impl Features {
         self.relabel -= s.log2();
     }
 
+    /// The flight these take over from others (the host's map loaded again, a drone put in the other's place), in units
+    /// s times bigger: what the other's kept of the whole flight goes on, as it does through the host's rescales.
+    /// Max Distance, From the Start (without it the drone could never grow past its size here again) or of the
+    /// selection; what the scale's limits still owe; and the readouts' meters. What auto scale measures from is taken
+    /// anew at the next step, from the pose given here (the other's shown, not its last step's).
+    pub fn resume(&mut self, from: &Features, s: f64) {
+        (self.selection, self.measured_by) = (from.selection, from.measured_by);
+        (self.start, self.carry) = (from.start.map(|d| d * s), from.carry * s);
+        self.remainder = from.remainder;
+        self.relabel = from.relabel - s.log2();
+        // (0: auto_scale() takes the next distance for it, and nothing else starts over)
+        self.reference = from.reference.map(|_| 0.0);
+    }
+
     /// The drone moved with what it rides on (a Blender drone parented to another object, that object moved): every
     /// point p fixed to that is now offset + s * p turned by turn. The pose and the pose a step ago (nothing shows
     /// between), the velocity's way and the clip planes go with it. What the features measured in the world stays where
@@ -555,6 +581,12 @@ impl Features {
     pub fn hold(&mut self) {
         self.before = None;
         self.held = true;
+    }
+
+    /// A step owed already: a flight taken over from the pose another showed goes on from there in the very next frame,
+    /// shown a step behind its steps as the other was (without it, it stood still for a step first)
+    pub fn owe_step(&mut self) {
+        self.left = STEP;
     }
 
     /// The pose to show now: between the last two steps, by how far the frame got toward the next (positions in a

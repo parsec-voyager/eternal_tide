@@ -19,6 +19,9 @@ One JSON file a map. The host picks its reader by the file name's suffix (`godot
 | `.sphere.json` | sphere map | `ErSphere`, `crates/godot/src/sphere.rs:ErSphere::load` | core `tools/sphere_map.py` (by hand, flight from an exported surface map) |
 | `.fractal.json` | endless fractal | `ErFractal`, `crates/godot/src/fractal.rs:ErFractal::load` | add-on `tools/export_map.py:fractal_of` |
 | `.mandelbrot.json` | Mandelbrot floor | `ErMandelbrot`, `crates/godot/src/mandelbrot.rs:ErMandelbrot::load` | core `tools/mandelbrot_map.py` (by hand) |
+| `.march.json` | solid fractal | `ErMarch`, `crates/godot/src/march.rs:ErMarch::load` | core `tools/march_map.py` (by hand) |
+| `.rooms.json` | endless rooms | `ErRooms`, `crates/godot/src/rooms.rs:ErRooms::load` | core `tools/rooms_map.py` (by hand, flight from an exported surface map) |
+| `.copies.json` | map made of copies of itself (a tree) | `ErCopies`, `crates/godot/src/copies.rs:ErCopies::load` | add-on `export_map.py:copies_of`; core `tools/copies_map.py` (by hand) |
 | `.earth.json` | Earth of 3D tiles | `ErEarth`, `crates/godot/src/earth.rs:ErEarth::load` | add-on `tools/export_earth.py` |
 | `.scene.json` | scene of objects | `ErScene`, `crates/godot/src/scene.rs` (`load`) | add-on `tools/export_scene.py` |
 
@@ -186,6 +189,100 @@ The drone starts at `camera`, sized `DRONE_HEIGHT` (10) of its meters under its 
 
 The drone starts sized by its height (`camera[2] / DRONE_HEIGHT`), not by `rig.drone_scale`. The floor's own settings
 join the flight's as a settings group `mandelbrot` (the panel edits them alike).
+
+### Solid fractal (`<name>.march.json`)
+
+`march.rs:ErMarch::load`; written by `tools/march_map.py`. A map point p is at `center` + `unit` p in the fractal, so a
+map can start any number of digits down.
+
+| Field | Type | Meaning | Required (default) |
+|---|---|---|---|
+| `fractal` | text | `menger` (the Menger sponge, its cube from -1 to 1), `mandelbulb` (power 8, within 1.25 of 0), `mandelbox`, or any other name with its own `steps` | yes |
+| `scale` | number, over 1 or under -1 | a `mandelbox`'s: within 2 (s + 1) / (s - 1) of 0 each way for a scale s over 1, within 2 under -1 | no (2) |
+| `inner` | number, 0 to 1 | a `mandelbox`'s ball fold's inner radius (its outer one is 1) | no (0.5) |
+| `steps` | list of [name, numbers...] | what a point goes through, round after round (below) | with a name that isn't one of the three |
+| `within` | number > 0 | how far from 0 the fractal of `steps` reaches | with `steps` |
+| `bailout` | number | a point this far out is on its way to infinity | no (3 times `within`) |
+| `center` | [text, text, text] | where the map's origin is in the fractal, decimal strings exact to their last digit | yes |
+| `unit` | number > 0 | how much of the fractal a map unit is | yes |
+| `camera` | [x, y, z] | the start in map units, outside the fractal | yes |
+| `resolution` | number | the share of the view's pixels the fractal is drawn in, across and down; on a headset, of the pixels its system has the view drawn in at the time (a run's `--resolution=<share>` over it) | no (1) |
+| `palette` | 4 of [r, g, b] | the walls' colors, sRGB 0 to 1: the sponge's by the level that cut them, the others' by the point's orbit | no (the node's own) |
+| `name`, `sky`, flight block | | | no |
+| `kind`, `format` | | | |
+
+The `steps` (the engine's `march/steps.rs`), in the order they're applied:
+
+| Step | What it does to a point |
+|---|---|
+| `["box", side]` | each of its numbers past `side` or `-side` is mirrored back there |
+| `["ball", inner, outer]` | within `outer` of 0 it's turned inside out about that ball; within `inner` it grows as much as at `inner` |
+| `["mirror", x, y, z, offset]` | where (x, y, z) . point + `offset` is under 0, it's mirrored to the other side |
+| `["turn", nine numbers]` | turned, by a rotation's matrix, a row at a time |
+| `["scale", by]` | multiplied |
+| `["shift", x, y, z]` | moved |
+| `["power", n]` | its distance from 0 to the n-th power, its angles from the pole and round it n times (n from 2 to 16) |
+| `["add"]` | the point it started from added |
+
+The Mandelbox is `[["box", 1], ["ball", 0.5, 1], ["scale", 2], ["add"]]`, `within` 10.4, `bailout` 24.
+
+The drone starts sized by how far the surface is, not by `rig.drone_scale`. A fractal draws no depth yet: it's behind
+everything else drawn.
+
+### Endless rooms (`<name>.rooms.json`)
+
+`rooms.rs:ErRooms::load`, `crates/engine/src/rooms.rs:Room::new`; written by `tools/rooms_map.py`. One room, mirrored
+across its own walls without end, in curved (hyperbolic) space or in flat space. Only its beams are drawn so far, one
+along every line where two walls meet. Lengths are map units (meters).
+
+| Field | Type | Meaning | Required |
+|---|---|---|---|
+| `bend` | number > 0 or null | the space's bend radius; null: flat space, an ordinary box repeated | no (null) |
+| `walls` | list of [x, y, z, distance] | each wall: its direction from the room's middle (any length) and how far it is. Any two must meet square or not at all, and the room must close (`Room::new`) | yes |
+| `beam` | number > 0 | half a beam's thickness | yes |
+| `reach` | number > 0 | how far rooms are drawn, by their middles; the last tenth fades. At most 100,000 rooms within it | yes |
+| `camera` | [x, y, z] | the start from the first room's middle, a straight way in the room's own axes; not inside a beam | yes |
+| `colors` | {`beam`, `first`} | linear RGBA: the beams, and those of the room the flight started in | yes |
+| `name`, `kind`, `format`, flight block | | | no |
+
+`sky.fog`'s distance is true distance here, and doesn't follow the drone's size: the rooms have one size, so a small
+drone sees as far as a big one. The scene's loop and wrap are off whatever the settings say, since neither goes anywhere
+in these rooms, and the scale's limits hold without a loop (`Live::set_hold_limits`).
+
+### Map made of copies of itself (`<name>.copies.json`)
+
+`copies.rs:ErCopies::load`; written by the add-on's `tools/export_map.py` from a design in Blender
+(`tools/copies_design.py` there), and by `tools/copies_map.py`. A tree is a branch with smaller copies of the tree at
+its tip, and those with theirs: the file has each kind of piece once, and where it holds which others. A map point p is
+at `center` + `unit` p of the home piece, so a map can start any number of digits down.
+
+| Field | Type | Meaning | Required (default) |
+|---|---|---|---|
+| `rules.kinds` | {name: {`solids`, `copies`, `color`}} | the kinds of piece, each in units of its own | yes |
+| `rules.kinds.*.solids` | [{`from`, `to`, `radii`, `color`}] | rounded cones: a ball at each end, of the two radii, and the cone that touches both | no (none; some kind has one) |
+| the same, a disk | [{`disk`, `axis`, `radii`, `color`}] | flat disks with a round edge (the ground, a leaf): the middle, the way its faces look (any length), and how far out it goes and half how thick it is, the first at least the second | no |
+| `rules.kinds.*.copies` | [{`id`, `kind`, `position`, `turn`, `mirror`, `scale`, `color`}] | where it holds a smaller piece, and of which kind: a name, or a list of them, of which the seed picks one for each piece. A point x of the copy is at `position` + `scale` `turn` x of the piece that holds it, x mirrored in its own X first with `mirror` on | no (none) |
+| `rules.home` | text | the kind of the piece the map is told from | yes |
+| `rules.endless` | flag | whether the home piece is itself a copy in a bigger one, and so on up for ever; off, it's the top | yes |
+| `rules.seed` | whole number | which kinds are picked, and which copy of its holder each piece on the way up is | yes |
+| `center` | [text, text, text] | where the map's origin is in the home piece, decimal strings exact to their last digit | yes |
+| `unit` | number > 0 | how much of the home piece a map unit is | yes |
+| `camera` | [x, y, z] | the start in map units | yes |
+| `name`, `sky`, flight block | | | no |
+| `kind`, `format` | | | |
+
+Colors are [r, g, b], sRGB 0 to 1: a solid's own, else its copy's (the spot it's held at), else its kind's. A `turn` is a
+quaternion (w, x, y, z) within 1e-6 of a length of 1; more than 15 decimals may be read a hair off by one reader and not
+another. The rules are refused by what's wrong with them (`Rules::from_settings`): a scale of 1 or more round a cycle of
+kinds, an endless map whose limbs would fill the room about it, an unknown kind.
+
+The drone starts sized by how far the surface is, not by `rig.drone_scale`. What's thinner than a pixel isn't drawn,
+nor a disk less than two pixels across. A start inside a branch loads with a warning: the branch's wall holds the drone
+in. A map without a top (`endless`) wants `auto_scale_max_at_start` off in its `scene`: the drone stops growing at its
+start's distance else.
+
+Loaded again from a changed file, the drone is where it was in the piece it's in, and that piece as big about it: the
+copies' `id`s tell which piece that is. Without one of them, the flight starts over.
 
 ### Earth (`<name>.earth.json`)
 

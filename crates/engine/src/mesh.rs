@@ -79,6 +79,32 @@ pub struct Mesh {
     sigma_hi: Vec<f64>,
     sigma_most: f64,
     bend: Vec<f64>,
+    /// Which of the mesh's parts each face is of (part_of())
+    parts: Vec<usize>,
+}
+
+/// Which part of a mesh each face is of, the parts numbered as their first faces come: faces that share an edge are of
+/// one (a monkey's eyes are parts of their own)
+fn parts(side_edge: &[Vec<usize>], edge_sides: &[Vec<(usize, usize, bool)>]) -> Vec<usize> {
+    let mut parts = vec![usize::MAX; side_edge.len()];
+    let mut count = 0;
+    for first in 0..side_edge.len() {
+        if parts[first] != usize::MAX {
+            continue;
+        }
+        parts[first] = count;
+        let mut faces = vec![first];
+        while let Some(f) = faces.pop() {
+            for &(g, ..) in side_edge[f].iter().flat_map(|&e| &edge_sides[e]) {
+                if parts[g] == usize::MAX {
+                    parts[g] = count;
+                    faces.push(g);
+                }
+            }
+        }
+        count += 1;
+    }
+    parts
 }
 
 /// A point of a lattice near a point: one on a face's side, shared with the faces round it, by its key; one inside a
@@ -252,6 +278,7 @@ impl Mesh {
             })
             .collect();
         let sigma_most = sigma_hi.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
+        let parts = parts(&side_edge, &edge_sides);
         Ok(Mesh {
             sides: faces.iter().map(|f| f.len()).collect(),
             corners: faces,
@@ -264,6 +291,7 @@ impl Mesh {
             sigma_hi,
             sigma_most,
             bend,
+            parts,
         })
     }
 
@@ -368,6 +396,20 @@ impl Mesh {
         &self.corners[f]
     }
 
+    /// Whether a key is a point of the mesh's lattice m cells across a face
+    pub fn has(&self, key: &Key, m: &IBig) -> bool {
+        let on = |t: &IBig| *t >= IBig::ZERO && t <= m;
+        match key {
+            Key::Vertex(v) => *v < self.vertex_faces.len(),
+            Key::Edge(e, t) => *e < self.edge_sides.len() && on(t),
+            Key::Face(f, i, j) => match self.sides.get(*f) {
+                Some(3) => on(i) && on(j) && i + j <= *m,
+                Some(_) => on(i) && on(j),
+                None => false,
+            },
+        }
+    }
+
     /// Every (face, I, J) a key is
     pub fn params(&self, key: &Key, m: &IBig) -> Vec<(usize, IBig, IBig)> {
         match key {
@@ -392,6 +434,17 @@ impl Mesh {
     /// A key's (I, J) in a face it's on
     pub fn param_in(&self, key: &Key, m: &IBig, face: usize) -> Option<(IBig, IBig)> {
         self.params(key, m).into_iter().find(|(f, _, _)| *f == face).map(|(_, i, j)| (i, j))
+    }
+
+    /// Which of the mesh's parts face f is of: the faces reached from it across sides (a monkey's eyes are parts of
+    /// their own)
+    pub fn part_of(&self, f: usize) -> usize {
+        self.parts[f]
+    }
+
+    /// How many parts the mesh is in
+    pub fn part_count(&self) -> usize {
+        self.parts.iter().max().map_or(0, |last| last + 1)
     }
 
     /// The face across face f's side s (None at the mesh's rim)

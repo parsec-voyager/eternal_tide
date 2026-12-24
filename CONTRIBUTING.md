@@ -24,11 +24,11 @@ cp target/release/libeternal_return_godot.dylib godot/bin/
 The first build takes about 5 minutes. The file to copy ends in `.so` on Linux, and on Windows it's
 `eternal_return_godot.dll`.
 
-The big maps aren't in the repo, but five small ones are, among the tests' files. Copy them in, let Godot read the
+The big maps aren't in the repo, but six small ones are, among the tests' files. Copy them in, let Godot read the
 project once, and fly:
 
 ```
-cp vectors/maps/{plane,sphere,sierpinski,mandelbrot}*.json godot/maps/
+cp vectors/maps/{plane,sphere,sierpinski,mandelbrot,forest}*.json godot/maps/
 godot --headless --path godot --import
 godot --path godot -- --map=res://maps/plane_penrose_frames.json
 ```
@@ -113,7 +113,7 @@ won't fit. What's already decided about the look is in [docs/design.md](docs/des
 
 **Before you send it:**
 1. Run `cargo fmt --all`, and the tests near your change, such as
-   `cargo test --release -p eternal_return_engine --test below`. GitHub runs all of them on your pull request.
+   `cargo test --profile quick -p eternal_return_engine --test below`. GitHub runs all of them on your pull request.
 2. If it changes anything you can see or feel, fly it. Say which maps you flew, on what machine, and what you couldn't
    try. Pictures from before and after help a lot.
 3. Leave out anything private, such as your own Google Maps key.

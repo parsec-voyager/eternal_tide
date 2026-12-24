@@ -4,7 +4,8 @@
 //! the map's origin is written with whole numbers of thousands of bits that all but cancel. So the engine keeps
 //! places exactly and only rounds at the end, once, correctly:
 //!
-//! - [`quotient`], [`int_float`]: a ratio of whole numbers of any size as the nearest float.
+//! - [`quotient`], [`int_float`]: a ratio of whole numbers of any size as the nearest float ([`nearest_over`]: as the
+//!   nearest whole number).
 //! - [`sqrt_quotient`], [`float_sqrt`]: `(p + q sqrt d) / den` as a float good to its last bits, however nearly
 //!   `p` and `q sqrt d` cancel.
 //! - [`Ring`]: the cyclotomic integers Z[zeta], zeta = e^(2 pi i / N), for N = 8 (Ammann-Beenker) and N = 10
@@ -16,7 +17,7 @@
 //! Whole numbers are [`dashu`]'s (`IBig`, `UBig`), fractions its `RBig` (always in lowest terms), and its `Relaxed`
 //! where a product's reduction can wait till the end ([`Q5::times_less`]: a gcd of thousands of bits a step).
 
-use dashu::base::{BitTest, DivRem, Gcd, Sign, SquareRoot, UnsignedAbs};
+use dashu::base::{BitTest, DivEuclid, DivRem, Gcd, Sign, SquareRoot, UnsignedAbs};
 use dashu::integer::{IBig, UBig};
 use dashu::rational::{RBig, Relaxed};
 
@@ -110,6 +111,16 @@ pub fn quotient(a: &IBig, b: &IBig) -> f64 {
     let (whole, rest) =
         if shift >= 0 { (top << shift as usize).div_rem(&bottom) } else { top.div_rem(&(bottom << (-shift) as usize)) };
     rounded(negative, u64::try_from(whole).unwrap_or(u64::MAX), !rest.is_zero(), -shift)
+}
+
+/// `a / b` as the nearest whole number (a half up), for `b` over 0: how a product in fixed point is brought back to its
+/// bits, rounded once.
+pub fn nearest_over(a: &IBig, b: &IBig) -> IBig {
+    match two_power(b) {
+        Some(0) => a.clone(),
+        Some(power) => (a + (IBig::ONE << (power - 1))) >> power,
+        None => (a * IBig::from(2) + b).div_euclid(b * IBig::from(2)),
+    }
 }
 
 /// About log2 |x|, as it's written: its numerator's bits less its denominator's (within one of it); i64::MIN for 0. What

@@ -129,6 +129,11 @@ impl<K: Ord + Copy + Send + 'static> Meshes<K> {
         true
     }
 
+    /// Whether every mesh asked is made
+    pub fn settled(&self) -> bool {
+        self.asked.is_empty()
+    }
+
     /// Made now, on the frame's thread, from its bytes
     pub fn make(&mut self, key: K, data: impl FnOnce() -> MeshData) -> (Gd<ArrayMesh>, usize) {
         let began = Instant::now();

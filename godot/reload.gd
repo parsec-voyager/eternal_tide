@@ -3,12 +3,12 @@ extends Node
 ## drone where it was. A second node of the map is made from the new file, hidden, and follows the flight of the one
 ## flown (its follow_map(): as a spectator follows a pilot, by the new file's own settings) while its floor and frames
 ## are built; once they're in it takes the flight and the picture over, and the old one goes. The drone flies on all the
-## while, but for the frame the file is read in. A file that can't be read (an export still being written, a broken one)
-## leaves the map as it is, till the file changes again; a map the drone can't be on where it was (a sphere laid out
-## another way) starts over. A setting changed meanwhile, or another map chosen, lets the second node go. On a machine
-## whose maps are packed in the app (the headset) a file has no time, and nothing is watched. All of it goes on while
-## the flight's paused (the panel's Pause): the new map ticks through the pause till it's flown, as one picked in it does
-## (main.gd's load_map(), held_frame()).
+## while, but for the frame the node is made in (a surface map's file, the largest, is read off it). A file that can't
+## be read (an export still being written, a broken one) leaves the map as it is, till the file changes again; a map the
+## drone can't be on where it was (a sphere laid out another way) starts over. A setting changed meanwhile, or another
+## map chosen, lets the second node go. On a machine whose maps are packed in the app (the headset) a file has no time,
+## and nothing is watched. All of it goes on while the flight's paused (the panel's Pause): the new map ticks through
+## the pause till it's flown, as one picked in it does (main.gd's load_map(), held_frame()).
 
 ## The file looked at this often (s), and taken once it has stayed the same this long: the exporters write it in place,
 ## the map's own file last, and a file's time is in whole seconds, so a write a second later is told from this one
@@ -26,6 +26,8 @@ var stamp := ""
 var seen := ""
 var steady := 0.0
 var since_look := 0.0
+## The file as it's being read off the frame (stamp_of()), "" while none is
+var reading := ""
 ## The map's new node while it's made ready, how long it's followed (s, ticks), and the panel's count of changes when
 ## it was given the settings
 var coming: Node3D
@@ -51,6 +53,9 @@ func drop() -> void:
 	if coming != null:
 		coming.queue_free()
 		coming = null
+	if reading != "":
+		reading = ""
+		ClassDB.class_call_static("ErSurfaceMap", "read_ahead", "")
 	seen = ""
 	steady = 0.0
 
@@ -58,6 +63,12 @@ func drop() -> void:
 func _process(delta: float) -> void:
 	if coming != null:
 		bring(delta)
+		return
+	if reading != "":
+		if not ClassDB.class_call_static("ErSurfaceMap", "reading_ahead"):
+			var read := reading
+			reading = ""
+			begin(read)
 		return
 	# (a map packed in the app, or one still held at its own load, or with the first lesson's marks on it)
 	if stamp == "" or main.load_hold >= 0.0 or main.lesson != null:
@@ -70,15 +81,21 @@ func _process(delta: float) -> void:
 	seen = now
 	since_look = 0.0
 	if now != "" and now != stamp and steady >= STEADY:
-		begin(now)
+		if main.kind_of(main.map_path) == "ErSurfaceMap":
+			reading = now
+			ClassDB.class_call_static("ErSurfaceMap", "read_ahead", main.map_path)
+		else:
+			begin(now)
 
 
 ## The map's new node made from the file as it is now
 func begin(now: String) -> void:
 	stamp = now
-	coming = main.make_map(main.map_path)
+	coming = main.make_map(main.map_path, main.map)
 	coming.visible = false
-	coming.process_mode = Node.PROCESS_MODE_ALWAYS
+	# (no tick till it's where the drone is (bring()): one at its own start asks for all that stands there, and its first
+	# tick by the drone then waited behind it)
+	coming.process_mode = Node.PROCESS_MODE_DISABLED
 	followed = 0.0
 	ticks = 0
 	if not coming.loaded():
@@ -113,6 +130,7 @@ func bring(delta: float) -> void:
 		print("RELOAD %s: from its start: %s" % [main.map_path.get_file(), why])
 		main.load_map(main.map_path)
 		return
+	coming.process_mode = Node.PROCESS_MODE_ALWAYS
 	if ticks >= TICKS and (followed >= MOST or whole()):
 		take()
 		return
@@ -128,6 +146,9 @@ func whole() -> bool:
 ## The new node flown and drawn in place of the old one
 func take() -> void:
 	var old: Node3D = main.map
+	# (an Earth's tiles are handed over: loaded again from the coarsest, their ground stood elsewhere under the drone)
+	if coming.has_method("take_tiles"):
+		coming.take_tiles(old)
 	if not main.camera.spectator:
 		coming.take_flight()
 	main.map = coming
