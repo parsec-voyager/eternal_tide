@@ -1667,18 +1667,24 @@ Last checked: 24 December.
   branches at 0.3 instead of 0.19 have 540,000 and 750,000; all nine at the file's 0.4 have 2.6 and 4 million, too
   many still. If the headset's timing says otherwise: solids sorted by which way they are, so that those behind aren't
   sent at all.
-- The forest: 44 pines, oaks, poplars and maples (the nine-branch tree), the seed picking each one's kind and place, on
-  a round island 16 units across. The ground, the rock under it and the leaves are a second kind of solid, a flat disk
-  with a round edge; one is drawn from two pixels across, or the smallest leaves would be most of a view. By the count
-  (900 places, the headset's pixels, all round the drone): 600,000 triangles in a typical view among the trees, 930,000
-  in one of ten and 1.2 million at most (110,000 from outside), in 62,000 to 118,000 solids picked in 12 to 54 ms on a
-  thread of a cloud core. With one copy fewer at each end of an oak and the smallest leaves a fifth smaller it's
-  430,000, 660,000 and 780,000, and looks much the same: not needed so far (the next line).
+- The first forest: 44 pines, oaks, poplars and maples (the nine-branch tree), the seed picking each one's kind and
+  place, on a round island 16 units across. The ground, the rock under it and the leaves are a second kind of solid, a
+  flat disk with a round edge; one is drawn from two pixels across, or the smallest leaves would be most of a view. By
+  the count (900 places, the headset's pixels, all round the drone): 600,000 triangles in a typical view among the
+  trees, 930,000 in one of ten and 1.2 million at most (110,000 from outside), in 62,000 to 118,000 solids picked in 12
+  to 54 ms on a thread of a cloud core. With one copy fewer at each end of an oak and the smallest leaves a fifth
+  smaller it's 430,000, 660,000 and 780,000, and looks much the same: not needed so far (the next line).
 - Timed 24 December, held still, `tests/march_time.gd`: in the headset 72 fps in eight views of the nine-branch tree and
   the forest, 7.2 to 11.7 ms of the GPU's 13.9; on the user's Mac 120 a second in six, up to 918,000 triangles. Both
   eyes against the engine (`tests/xr_copies.gd`) are still to be run in the headset.
 - The forest is in the game's list as "The Forest" (`vectors/maps/forest.copies.json`; the user, 24 December, of its
   film: "the forest looks good!"). Blender's design has no disks yet, so its ground and leaves come from the script alone.
+- Real species (the user, 24 December: "i want to explore some actual tree species. remove the trees from this map that
+  are basically copies of each other so we can clear some space. start by adding a queen annes lace flower. the spirals
+  within spirals is a visual feature ive always loved about this plant"): one tree of each kind is left, with the lace in
+  the middle ([docs/maps.md](docs/maps.md), "The forest"). Next: more species, as the user picks them. By the count (1,000
+  places, as above): by and in the lace 420,000 to 460,000 triangles in a typical view, 590,000 to 680,000 in one of ten
+  and 1.1 million at most; among the trees 270,000 and 540,000 at most. Not timed yet.
 - Nothing in a tree moves or changes shape as the drone comes nearer, only new twigs come in: flown at made-up trees
   step by step, everything drawn before is still there, where it was.
 - The two old maps, Cantor Cubes and Sierpinski, are on it too (`copies/cells.rs`, `copies_cells.gdshaderinc`;

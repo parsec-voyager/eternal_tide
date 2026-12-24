@@ -42,8 +42,19 @@ drone outward each loop (loops relabel about the nest's center), as in Blender.
 
 ## The forest
 
-`forest` (The Forest in the game's list): 44 pines, oaks, poplars and maples on a round island, every tree's branches
-smaller trees of its kind, on and on, so any twig is flown into as a tree. Made by a script, not in Blender:
+`forest` (The Forest in the game's list): plants on a round island, one of a kind, each made of smaller ones of its kind
+on and on. Until 24 December 2026 it was 44 trees of four kinds; the user had those that were near copies of each other
+taken out, to make room for real species, one after the other. The four left are a pine, an oak, a poplar and a maple
+(the first tree drawn for this), any twig of which is flown into as a tree.
+
+In the middle stands the first real species, a Queen Anne's lace (*Daucus carota*), for the spirals within spirals the
+user loves in it. A head is an umbel: 55 rays from one place, each a golden angle (137.5 degrees) round from the last
+and farther out, which is what makes the spirals; on each ray a small umbel of 34 florets, set the same way. As in the
+plant, the outer florets' outer petals are the biggest, one floret in the middle of the head is dark red, and a ring of
+thin, divided bracts is under it. Where the plant ends, this one goes on: every floret holds a whole head, 1/100 to
+1/170 the size of the one it's in. The lace is taller than the trees, which it isn't outdoors.
+
+Made by a script, not in Blender:
 `tools/copies_map.py vectors/maps/plane_2x2_strapwork.json forest vectors/maps/forest.copies.json` (the first map's sky
 and settings are taken), and kept there; copied into `godot/maps/` like any other. How it's drawn and what it takes:
 [TODO.md](../TODO.md), "A general fractal engine".
