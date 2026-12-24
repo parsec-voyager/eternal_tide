@@ -1,0 +1,553 @@
+//! A smooth map's levels cut by discs round the point below (levels::cut_levels() with the chart's vertex_fix, as the
+//! game has it: the surface's stretch where the drone is, not the least and the most of a whole face) against the cuts
+//! without them: every tile the discs leave out is out of the level's window, all of it, by its points on the chart.
+//! Over places picked at random, by edges, by corners of 3 to 14 faces, shallow and deep, on the smooth Darb torus
+//! (Loop's chart, tiles cut to their faces) and the smooth monkey (Catmull-Clark's, its eyes shapes of their own). And
+//! the cuts are the small ones they're for: a tenth of a face off a corner of three a level held 22,000 tiles for
+//! the 35 in its window, and right at one the game froze (23 December 2026).
+
+mod common;
+#[path = "common/sub_map.rs"]
+mod sub_map;
+
+use dashu::integer::IBig;
+use eternal_return_engine::below::{Below, World, below};
+use eternal_return_engine::chart::{Chart, V3};
+use eternal_return_engine::keep::FLOAT_N;
+use eternal_return_engine::kept::{In, Kept};
+use eternal_return_engine::levels::{Here, Map, centers_for, cut_levels};
+use eternal_return_engine::numbers::quotient;
+use eternal_return_engine::sub_ground::Children;
+use eternal_return_engine::tick::{Shrink, Under, surface_tile};
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
+use sub_map::{SubMap, sub_map};
+
+fn map_of<'a>(map: &'a SubMap, chart: &'a Chart<'a>) -> Map<'a> {
+    Map {
+        rule: map.rule,
+        mesh: &map.mesh,
+        chart,
+        search: &map.search,
+        faces: &map.faces,
+        corner_edges: &map.corner_edges,
+        overbuilt: 4.0,
+    }
+}
+
+fn norm(a: V3) -> f64 {
+    a[0].hypot(a[1]).hypot(a[2])
+}
+
+fn dot(a: V3, b: V3) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+fn cross(a: V3, b: V3) -> V3 {
+    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+}
+
+fn rolled(seed: &mut u64) -> f64 {
+    *seed ^= *seed << 13;
+    *seed ^= *seed >> 7;
+    *seed ^= *seed << 17;
+    (*seed >> 11) as f64 / (1u64 << 53) as f64
+}
+
+/// How many faces are round each vertex
+fn round(map: &SubMap) -> BTreeMap<usize, usize> {
+    let mut found = BTreeMap::new();
+    for f in 0..map.mesh.len() {
+        for &corner in map.mesh.face_corners(f) {
+            *found.entry(corner).or_insert(0) += 1;
+        }
+    }
+    found
+}
+
+/// A place `off` of a face's side from its corner k, `t` of the way round from one of its sides to the other: u and
+/// v, each with what's left of it to 1 (right by a corner the one or the other is all rounding)
+fn by_corner(map: &SubMap, face: usize, k: usize, off: f64, t: f64) -> [[f64; 2]; 2] {
+    let (p, q) = (off * (1.0 - t), off * t);
+    let (from, to) = (|x: f64| [x, 1.0 - x], |x: f64| [1.0 - x, x]);
+    match (map.mesh.sides(face), k) {
+        (_, 0) => [from(p), from(q)],
+        (3, 1) => [to(off), from(p)],
+        (3, _) => [from(q), to(off)],
+        (_, 1) => [to(p), from(q)],
+        (_, 2) => [to(p), to(q)],
+        _ => [from(p), to(q)],
+    }
+}
+
+/// The corners of a map's faces with so many faces round them: the face, which of its corners, and the vertex
+fn corners_of(map: &SubMap, round: &BTreeMap<usize, usize>, sides: usize) -> Vec<(usize, usize, usize)> {
+    (0..map.mesh.len())
+        .flat_map(|f| map.mesh.face_corners(f).iter().enumerate().map(move |(k, &c)| (f, k, c)))
+        .filter(|&(_, _, c)| round[&c] == sides)
+        .collect()
+}
+
+/// How far from `center` the nearest point of each of a level's tiles that's on its face is, by its points on the chart
+fn nearest(map: &SubMap, level: &mut Kept, world: &World, levels: i64, center: V3) -> Vec<f64> {
+    let (rule, chart) = (map.rule, map.chart());
+    let world = eternal_return_engine::keep::World::of(world, &chart, levels).unwrap();
+    let params = map.asked(|| level.face_params(rule, &chart, &map.faces, &world)).unwrap();
+    let sides = map.faces.frames.clip.then(|| level.face_sides(rule, &map.faces).unwrap());
+    let tiles = &level.tiles;
+    let (mut of, mut faces, mut ur, mut vr) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    let (mut du, mut dv) = (Vec::new(), Vec::new());
+    for r in 0..tiles.len() {
+        let (face, kind) = (tiles.face[r], tiles.kind[r] as usize);
+        let turn = rule.orient[tiles.rot[r] as usize][tiles.mirror[r] as usize];
+        let middle = rule.middles[kind];
+        let middle = [0, 1].map(|a| level.rel[r][a] + turn[a][0] * middle[0] + turn[a][1] * middle[1]);
+        for ring in 0..=4 {
+            for k in 0..if ring == 0 { 1 } else { 12 } {
+                let (sin, cos) = (std::f64::consts::TAU * k as f64 / 12.0).sin_cos();
+                let out = rule.radii[kind] * ring as f64 / 4.0;
+                let p = [middle[0] + out * cos, middle[1] + out * sin];
+                let on = sides.as_ref().is_none_or(|(normals, offsets)| {
+                    (0..4).all(|s| {
+                        normals[8 * r + 2 * s] * p[0] + normals[8 * r + 2 * s + 1] * p[1] <= offsets[4 * r + s]
+                    })
+                });
+                if on {
+                    let (u, v) = map.faces.frames.uv_float(face as usize, p[0], p[1]);
+                    du.push(u);
+                    dv.push(v);
+                    of.push(r);
+                    faces.push(face);
+                    ur.push(params.ur[r]);
+                    vr.push(params.vr[r]);
+                }
+            }
+        }
+    }
+    let small = rule.shrink_float(level.d, 0);
+    let steps = map.asked(|| chart.steps(&faces, &ur, &vr, &du, &dv, 1, small, None)).unwrap();
+    let mut nearest = vec![f64::INFINITY; tiles.len()];
+    for (&r, step) in of.iter().zip(steps.chunks_exact(3)) {
+        let place = [0, 1, 2].map(|k| params.place[3 * r + k] + level.scale * step[k] - center[k]);
+        nearest[r] = nearest[r].min(norm(place));
+    }
+    nearest
+}
+
+/// What cuts at some places came to: tiles without the discs, tiles with them, and those left out held to the window
+#[derive(Default, Debug)]
+struct Counts {
+    plain: usize,
+    discs: usize,
+    left_out: usize,
+    most: usize,
+}
+
+/// A drone up to three units each way from a place on the map, `halvings` deep, and the levels' cuts it asks for
+struct Over {
+    world: World,
+    levels: i64,
+    under: Below,
+    cuts: Vec<(i64, f64)>,
+}
+
+/// A world's whole number of steps nearest a parameter (of one near 1, told by what's left)
+fn steps(way: f64, left: f64, halvings: usize) -> IBig {
+    let n = IBig::ONE << halvings;
+    // (53 bits of it, whatever its size)
+    let fine = |x: f64| {
+        let bits = if x > 0.0 { 52 - x.log2().floor() as i64 } else { 0 };
+        let whole = IBig::from((x * (bits as f64).exp2()) as i64);
+        let by = halvings as i64 - bits;
+        if by >= 0 { whole << by as usize } else { (whole + (IBig::ONE << (-by - 1) as usize)) >> (-by) as usize }
+    };
+    if way < 0.5 { fine(way) } else { n - fine(left) }
+}
+
+/// ... over (u, v) of a face, each with what's left of it to 1, the tiles by a corner taken to shrink toward it as the
+/// way to it to a power (`by`: how far off it the place is, and the power)
+fn over(
+    map: &mut SubMap,
+    face: usize,
+    [u, v]: [[f64; 2]; 2],
+    halvings: usize,
+    by: Option<(f64, f64)>,
+    seed: &mut u64,
+) -> Over {
+    let place = [u, v].map(|[way, left]| steps(way, left, halvings));
+    let [i, j] = place;
+    let world = World::new(IBig::ONE << halvings, map.rho, face, i, j);
+    let levels = halvings as i64;
+    let foot_near = [0, 1, 2].map(|_| 6.0 * rolled(seed) - 3.0);
+    map.smooth.as_mut().unwrap().chart.vertex_fix = true;
+    let under: Below = {
+        let chart = map.chart();
+        map.asked(|| below(&map.mesh, &chart, &map.search, &world, foot_near, None)).unwrap()
+    };
+    // (as big as the tiles are a window out, past the corner)
+    let tile = |map: &SubMap, d: i64, window: f64| {
+        let at = Under {
+            face: under.face,
+            base: (&under.base.0, &under.base.1),
+            d: under.d,
+            height: under.height,
+            foot: under.foot,
+        };
+        let shrink = Shrink::Rule(map.rule);
+        let size = surface_tile(&map.mesh, &map.corner_edges, &world.n, levels, map.rho, &at, &shrink, d);
+        by.map_or(size, |(off, power)| {
+            let out = window / (map.rho * (halvings as f64).exp2() * map.corner_edges[map.mesh.face_corners(face)[0]]);
+            size * off.max(out.powf(1.0 / (1.0 + power))).min(1.0).powf(power)
+        })
+    };
+    let finest = (0..).find(|&d| tile(map, d, 4.0) < 1.0).unwrap();
+    // Each level's window as the game has them: six tiles or so, the giant levels' no wider than their children need
+    let mut cuts: Vec<(i64, f64)> = Vec::new();
+    for d in (0..=finest).rev() {
+        let below = cuts.last().map_or(0.0, |&(_, window)| window);
+        let own = (6.0 * tile(map, d, 4.0)).min(60.0);
+        let wider = below.max(own) + 1.5 * map.rule.pad * tile(map, d, below.max(own));
+        cuts.push((d, (below + 1.5 * map.rule.pad * tile(map, d, wider)).max(own)));
+    }
+    cuts.reverse();
+    Over { world, levels, under, cuts }
+}
+
+/// Levels cut each from the one before it, as one cut of them all has them (a level at a time: each thing asked of the
+/// chart has a cut made again from its start)
+fn cut(map: &SubMap, of: &Map, here: &Here, under: &Below, cuts: &[(i64, f64)]) -> BTreeMap<i64, Arc<Kept>> {
+    let mut kept = BTreeMap::new();
+    for level in cuts {
+        let level = map.asked(|| cut_levels(of, here, under, &kept, &[*level], under.foot, cuts[0].1)).unwrap();
+        kept.extend(level);
+    }
+    kept
+}
+
+/// The levels from the faces to about where the drone is, `halvings` deep over a place, cut with the discs and without
+/// (what the discs' cuts kept handed back)
+fn cut_both(
+    map: &mut SubMap,
+    (face, u, v): (usize, f64, f64),
+    halvings: usize,
+    seed: &mut u64,
+    counts: &mut Counts,
+) -> BTreeMap<i64, Arc<Kept>> {
+    let what = format!("face {face} at ({u:e}, {v:e}), {halvings} halvings");
+    let Over { world, levels, under, cuts } = over(map, face, [[u, 1.0 - u], [v, 1.0 - v]], halvings, None, seed);
+    let mut cut_with = |discs: bool| -> BTreeMap<i64, Arc<Kept>> {
+        map.smooth.as_mut().unwrap().chart.vertex_fix = discs;
+        let chart = map.chart();
+        let here = Here { text: "here", world: &world, levels };
+        let of = map_of(map, &chart);
+        cut(map, &of, &here, &under, &cuts)
+    };
+    let (with, without) = (cut_with(true), cut_with(false));
+    for &(d, window) in &cuts {
+        let (new, plain) = (&with[&d], &without[&d]);
+        assert!(
+            new.window >= plain.window.min(window) * (1.0 - 1e-9),
+            "{what}, level {d}: covers {} of the {} it did",
+            new.window,
+            plain.window
+        );
+        assert!(!new.tiles.is_empty(), "{what}, level {d}: no tile left");
+        let kept: BTreeSet<_> = new.identity(map.rule).into_iter().collect();
+        let mut left = Kept::clone(plain);
+        let gone = |&r: &usize| !kept.contains(&plain.identity_of(map.rule, r).unwrap());
+        left.take(&(0..plain.tiles.len()).filter(gone).collect::<Vec<_>>()).unwrap();
+        for (r, off) in nearest(map, &mut left, &world, levels, under.foot).into_iter().enumerate() {
+            assert!(
+                off >= new.window * (1.0 - 1e-6),
+                "{what}, level {d}: a tile of face {} left out comes to {off}, the window {}",
+                left.tiles.face[r],
+                new.window
+            );
+            counts.left_out += 1;
+        }
+        counts.plain += plain.tiles.len();
+        counts.discs += new.tiles.len();
+        counts.most = counts.most.max(new.tiles.len());
+    }
+    with
+}
+
+/// The cuts held to those without the discs all over a map: at random places, and by corners of each number of faces
+/// (handed back: the counts at the random places, and by the corners of three)
+fn everywhere(name: &str) -> [Counts; 2] {
+    let mut map = sub_map(name);
+    let round = round(&map);
+    let mut seed = 0x9e37_79b9_7f4a_7c15;
+    let (mut anywhere, mut threes) = (Counts::default(), Counts::default());
+    for halvings in [14, 22, 26, 40] {
+        for _ in 0..8 {
+            let face = (rolled(&mut seed) * map.mesh.len() as f64) as usize;
+            let (u, v) = (rolled(&mut seed), rolled(&mut seed));
+            let (u, v) = if map.mesh.sides(face) == 3 && u + v > 1.0 { (1.0 - u, 1.0 - v) } else { (u, v) };
+            cut_both(&mut map, (face, u, v), halvings, &mut seed, &mut anywhere);
+        }
+    }
+    println!("{name}, anywhere: {anywhere:?}");
+    for sides in 3..=14 {
+        let corners = corners_of(&map, &round, sides);
+        if corners.is_empty() {
+            continue;
+        }
+        // (nearer a corner of three faces the cuts without the discs take seconds, and tens of them; by one of many
+        // the surface is stretched past its face's most: a level had lost every tile it had past 38 halvings)
+        let places: &[(usize, f64)] = match sides {
+            3 => &[(16, 0.3), (16, 0.1), (30, 0.3), (30, 0.2)],
+            4..=6 => &[(16, 0.1), (16, 0.01), (30, 0.1), (30, 0.01), (30, 1e-3)],
+            _ => &[(16, 0.1), (16, 0.01), (30, 0.1), (30, 1e-3), (45, 1e-5)],
+        };
+        let mut counts = Counts::default();
+        for &(halvings, off) in places {
+            let (face, k, _) = corners[(rolled(&mut seed) * corners.len() as f64) as usize];
+            let [[u, _], [v, _]] = by_corner(&map, face, k, off, rolled(&mut seed));
+            cut_both(&mut map, (face, u, v), halvings, &mut seed, &mut counts);
+        }
+        println!("{name}, by a corner of {sides}: {counts:?}");
+        if sides == 3 {
+            threes = counts;
+        }
+    }
+    [anywhere, threes]
+}
+
+#[test]
+fn on_the_smooth_darb_torus_the_discs_leave_out_nothing_in_the_window() {
+    for counts in everywhere("darb_torus_smooth") {
+        assert!(3 * counts.discs < 2 * counts.plain, "{counts:?}: no fewer tiles with the discs");
+    }
+}
+
+#[test]
+fn on_the_smooth_monkey_the_discs_leave_out_nothing_in_the_window() {
+    everywhere("monkey_penrose");
+}
+
+#[test]
+fn right_by_a_corner_of_few_faces_no_level_has_a_hole() {
+    right_by_corners("darb_torus_smooth", [3, 4, 5], 8);
+}
+
+#[test]
+fn right_by_a_corner_of_8_faces_no_level_has_a_hole() {
+    right_by_corners("darb_torus_smooth", [8], 5);
+}
+
+#[test]
+fn right_by_a_corner_of_14_faces_no_level_has_a_hole() {
+    right_by_corners("darb_torus_smooth", [14], 3);
+}
+
+#[test]
+fn right_by_the_smooth_monkeys_corners_no_level_has_a_hole() {
+    right_by_corners("monkey_penrose", [3, 4, 5], 8);
+}
+
+/// Right by a corner, where the cuts without the discs take minutes: every point of the surface in the window a level
+/// says it covers is on a tile it kept, by points at random round the corner, exactly placed. There the chart's
+/// derivatives are all rounding a hundred-millionth of a face off, a level said it covered faces it had never looked
+/// at, by a corner of four or five the tiles left out by their face's least stretch were in the window, and by one of
+/// many a tile reaches many times further than its face's most: 20 halvings down by one of 12 a level had none left.
+fn right_by_corners<const N: usize>(name: &str, numbers: [usize; N], places: usize) {
+    let mut map = sub_map(name);
+    let round = round(&map);
+    let mut seed = 0x1234_5678_9abc_def1;
+    for sides in numbers {
+        let corners = corners_of(&map, &round, sides);
+        let (mut most, mut asked) = (0, 0);
+        for place in 0..places {
+            let (face, k, vertex) = corners[(rolled(&mut seed) * corners.len() as f64) as usize];
+            let power = map.mesh.corner_power(face, k).unwrap();
+            // (so deep that the corner is from a tenth of a unit to a thousand off, the surface there going as the
+            // way to it to the power)
+            let off = 10f64.powf(-3.0 - 8.0 * (place as f64 + rolled(&mut seed)) / places as f64);
+            let away = 10f64.powf(-1.0 + 4.0 * rolled(&mut seed));
+            let halvings = (away / off.powf(1.0 + power)).log2().round() as usize;
+            let ends = by_corner(&map, face, k, off, rolled(&mut seed));
+            let Over { world, levels, under, cuts } =
+                over(&mut map, face, ends, halvings, Some((off, power)), &mut seed);
+            let map = &map;
+            let chart = map.chart();
+            let (here, of) = (Here { text: "here", world: &world, levels }, map_of(map, &chart));
+            let kept = cut(map, &of, &here, &under, &cuts);
+            let what = format!("{name}, {off:e} off a corner of {sides} of face {face}, {halvings} halvings");
+            let about = corners_of(map, &round, sides).into_iter().filter(|c| c.2 == vertex).collect::<Vec<_>>();
+            let mut points = Vec::new();
+            for _ in 0..400 {
+                let (g, k, _) = about[(rolled(&mut seed) * about.len() as f64) as usize];
+                let few = (4.0 / (halvings as f64).exp2()).powf(1.0 / (1.0 + power));
+                let out = off.max(few) * 10f64.powf(2.0 * rolled(&mut seed) - 1.0);
+                let at = by_corner(map, g, k, out.min(0.5), rolled(&mut seed));
+                let [i, j] = at.map(|[way, left]| steps(way, left, halvings));
+                let place = map.asked(|| world.offset(&chart, g, &i, &j)).unwrap();
+                let apart = norm([0, 1, 2].map(|k| map.rho * place[k] - under.foot[k]));
+                points.push((g, [i, j].map(|x| quotient(&x, &world.n)), apart));
+            }
+            let exact = eternal_return_engine::keep::World::of(&world, &chart, levels).unwrap();
+            // ... and near the map's top, as the near ground's rungs are cut: each by the children of the one above,
+            // their parents' rings carried down from it
+            let mut levels_cut: Vec<(i64, &str, Kept)> =
+                kept.iter().map(|(&d, level)| (d, "", Kept::clone(level))).collect();
+            let mut above: Option<Children> = None;
+            let mut parent = Kept::clone(&kept[&0]);
+            for &(d, window) in cuts.iter().filter(|&&(d, _)| d > 0 && levels < FLOAT_N) {
+                let carried = above.as_ref().map(|above| (above, [0.0; 3], 1.0));
+                let mut children = map.asked(|| Children::of(&of, &here, &parent, carried, &[])).unwrap();
+                let rung = map.asked(|| children.cut(&of, &here, &parent, window, under.foot)).unwrap();
+                levels_cut.push((d, " by its parents' children", rung.level.clone()));
+                (above, parent) = (Some(children), rung.level);
+            }
+            for (d, how, mut level) in levels_cut {
+                let params = map.asked(|| level.face_params(map.rule, &chart, &map.faces, &exact)).unwrap();
+                let (rule, frames, tiles) = (map.rule, &map.faces.frames, &level.tiles);
+                let small = rule.shrink_float(d, 0);
+                most = most.max(tiles.len());
+                for &(g, at, apart) in points.iter().filter(|point| point.2 < level.window * (1.0 - 1e-6)) {
+                    asked += 1;
+                    let on = (0..tiles.len()).filter(|&r| tiles.face[r] == g as i64).any(|r| {
+                        let (u, v) = ((at[0] - params.ur[r]) / small, (at[1] - params.vr[r]) / small);
+                        let p = [u + v * frames.ev_x[g], v * frames.ev_y[g]];
+                        let kind = tiles.kind[r] as usize;
+                        let turn = rule.orient[tiles.rot[r] as usize][tiles.mirror[r] as usize];
+                        let [x, y] = rule.middles[kind];
+                        let middle = [0, 1].map(|a| level.rel[r][a] + turn[a][0] * x + turn[a][1] * y);
+                        (p[0] - middle[0]).hypot(p[1] - middle[1]) <= rule.radii[kind] * (1.0 + 1e-3)
+                    });
+                    assert!(on, "{what}, level {d}{how}: a hole {apart} off, the window {}", level.window);
+                }
+            }
+        }
+        println!("{name}, right by a corner of {sides}: {asked} points in windows, {most} tiles at most");
+    }
+}
+
+/// Level 0 kept from a flight's start holds a tile of every face of the mesh, and a build deep down trims it to the few
+/// round the drone: only those faces are placed. Each is a walk of the face's own exact tree: on a climb by the smooth
+/// Darb torus's corners, 30 levels deep, all 1,980 of them were eight minutes in one tick, and tiles across the torus
+/// stayed (24 December 2026).
+#[test]
+fn a_level_of_every_face_is_trimmed_by_the_faces_near_alone() {
+    let mut map = sub_map("darb_torus_smooth");
+    let round = round(&map);
+    let mut seed = 0x51ed_270b_9f3c_a6e1;
+    let every: Vec<i64> = (0..map.mesh.len() as i64).collect();
+    let mut most = 0;
+    for halvings in [24, 30, 45, 200] {
+        for sides in [3, 5, 6, 8, 14] {
+            let corners = corners_of(&map, &round, sides);
+            let (face, k, _) = corners[(rolled(&mut seed) * corners.len() as f64) as usize];
+            let off = 10f64.powf(-1.0 - 5.0 * rolled(&mut seed));
+            let ends = by_corner(&map, face, k, off, rolled(&mut seed));
+            let Over { world, levels, under, .. } = over(&mut map, face, ends, halvings, None, &mut seed);
+            let (map, chart) = (&map, map.chart());
+            let of = map_of(map, &chart);
+            let within = In { text: "here", levels, rho: map.rho };
+            let place = map.asked(|| eternal_return_engine::keep::World::of(&world, &chart, levels)).unwrap();
+            let side = map.rho * (halvings as f64).exp2() * map.corner_edges[map.mesh.face_corners(face)[0]];
+            for window in [30.0, 0.1 * side] {
+                let what = format!("{off:e} off a corner of {sides} of face {face}, {halvings} halvings, {window}");
+                let trimmed = |faces: &[i64], asks: &mut usize| {
+                    let level = Kept::zero(map.rule, &within, under.foot, &map.faces.tiles, faces, true);
+                    let mut level = level.unwrap();
+                    let seen = map.asked(|| centers_for(&of, &place, &under, under.foot, window)).unwrap().seen;
+                    map.asked(|| {
+                        *asks += 1;
+                        assert!(*asks < 200, "{what}: the chart was asked for {asks} things");
+                        let (rule, mesh) = (map.rule, Some(&map.mesh));
+                        level.keep_near(rule, &chart, mesh, &map.faces, &place, &seen, window, under.foot)
+                    })
+                    .unwrap();
+                    (level, seen)
+                };
+                let mut asks = 0;
+                let (level, seen) = trimmed(&every, &mut asks);
+                most = most.max(asks);
+                assert!(level.tiles.face.contains(&(under.face as i64)), "{what}: no tile below the drone");
+                let near: Vec<i64> = seen.keys().copied().collect();
+                assert_eq!(level.identity(map.rule), trimmed(&near, &mut 0).0.identity(map.rule), "{what}");
+                println!("{what}: {} tiles of {} faces seen, {asks} asks", level.tiles.len(), seen.len());
+            }
+        }
+    }
+    println!("asked at most {most} times");
+}
+
+/// Which of the mesh's shapes each face is of: the least face reached from it over the sides
+fn shapes(map: &SubMap) -> Vec<usize> {
+    let mut of = vec![usize::MAX; map.mesh.len()];
+    for first in 0..of.len() {
+        let mut next = vec![first];
+        while let Some(f) = next.pop() {
+            if of[f] == usize::MAX {
+                of[f] = first;
+                next.extend((0..map.mesh.sides(f)).filter_map(|s| map.mesh.side_across(f, s)).map(|(g, ..)| g));
+            }
+        }
+    }
+    of
+}
+
+/// Where the smooth monkey's eye comes through its head the levels have both shapes' tiles, shallow: the discs go over
+/// the faces from side to side, and never get from one to the other
+#[test]
+fn where_two_shapes_cross_both_stay() {
+    let mut map = sub_map("monkey_penrose");
+    let shapes = shapes(&map);
+    // The nearest two points of the two shapes on a grid over each face, then the two moved together
+    let grid: Vec<(usize, f64, f64)> = (0..map.mesh.len())
+        .flat_map(|f| (0..16).map(move |k| (f, 0.125 + 0.25 * (k % 4) as f64, 0.125 + 0.25 * (k / 4) as f64)))
+        .collect();
+    let at = |map: &SubMap, places: &[(usize, f64, f64)]| -> Vec<V3> {
+        let faces: Vec<i64> = places.iter().map(|p| p.0 as i64).collect();
+        let (u, v): (Vec<f64>, Vec<f64>) = places.iter().map(|p| (p.1, p.2)).unzip();
+        map.asked(|| map.chart().points_deep(&faces, &u, &v)).unwrap()
+    };
+    let points = at(&map, &grid);
+    let apart = |a: V3, b: V3| norm([0, 1, 2].map(|k| a[k] - b[k]));
+    let mut seed = 0x2545_f491_4f6c_dd1du64;
+    let mut counts = Counts::default();
+    let mut crossed = 0;
+    for shape in (0..shapes.len()).filter(|&f| f > 0 && shapes[f] == f) {
+        let (own, others): (Vec<usize>, Vec<usize>) = (0..grid.len()).partition(|&k| shapes[grid[k].0] == shape);
+        let (_, a, b) = own
+            .iter()
+            .flat_map(|&a| others.iter().map(move |&b| (a, b)))
+            .map(|(a, b)| (apart(points[a], points[b]), a, b))
+            .min_by(|x, y| x.0.total_cmp(&y.0))
+            .unwrap();
+        let (mut a, mut b) = (grid[a], grid[b]);
+        for _ in 0..20 {
+            // (Newton's way: the least step of the four parameters that closes the gap by the two planes)
+            let points = at(&map, &[a, b]);
+            let gap: V3 = std::array::from_fn(|k| points[1][k] - points[0][k]);
+            let (faces, us, vs) = ([a.0 as i64, b.0 as i64], [a.1, b.1], [a.2, b.2]);
+            let d = map.asked(|| map.chart().derivatives(&faces, &us, &vs)).unwrap();
+            let ways: [V3; 4] =
+                std::array::from_fn(|c| std::array::from_fn(|k| if c < 2 { d[c][k] } else { -d[c - 2][3 + k] }));
+            let rows: [V3; 3] =
+                std::array::from_fn(|i| std::array::from_fn(|j| ways.iter().map(|w| w[i] * w[j]).sum()));
+            let all = dot(rows[0], cross(rows[1], rows[2]));
+            let pull: V3 = std::array::from_fn(|i| dot(gap, cross(rows[(i + 1) % 3], rows[(i + 2) % 3])) / all);
+            let step = ways.map(|way| dot(way, pull));
+            a = (a.0, (a.1 + step[0]).clamp(0.0, 1.0), (a.2 + step[1]).clamp(0.0, 1.0));
+            b = (b.0, (b.1 + step[2]).clamp(0.0, 1.0), (b.2 + step[3]).clamp(0.0, 1.0));
+        }
+        let gap = apart(at(&map, &[a])[0], at(&map, &[b])[0]);
+        assert!(gap < 1e-9, "shape {shape}: {a:?} and {b:?} are {gap} apart");
+        for halvings in [12, 17, 22] {
+            for level in cut_both(&mut map, a, halvings, &mut seed, &mut counts).values() {
+                let own = level.tiles.face.iter().filter(|&&f| shapes[f as usize] == shape).count();
+                assert!(
+                    own > 0 && own < level.tiles.len(),
+                    "{halvings} halvings, level {}: one shape's tiles",
+                    level.d
+                );
+                crossed += 1;
+            }
+        }
+    }
+    println!("where two shapes cross: {counts:?}, {crossed} levels");
+}

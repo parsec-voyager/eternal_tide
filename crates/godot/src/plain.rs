@@ -192,6 +192,13 @@ impl PlainSurfaces {
         }
     }
 
+    /// Whether neither has a build under way, or one done and still to be drawn
+    pub fn settled(&self) -> bool {
+        [&self.whole, &self.near]
+            .iter()
+            .all(|surface| surface.pending.is_none() && surface.builder.as_ref().is_none_or(|builder| !builder.busy))
+    }
+
     /// Whether both are built for where the drone is now
     pub fn up_to_date(&self) -> bool {
         !self.whole.stale && !self.near.stale
@@ -486,7 +493,7 @@ impl SurfaceBuilder {
     fn new() -> SurfaceBuilder {
         let (jobs, asked) = std::sync::mpsc::channel::<SurfaceJob>();
         let (finished, done) = std::sync::mpsc::channel();
-        std::thread::spawn(move || {
+        let building = std::thread::spawn(move || {
             // (what the last build reached: a panicked build leaves none)
             let mut last = None;
             while let Ok(job) = asked.recv() {
@@ -512,6 +519,8 @@ impl SurfaceBuilder {
                 }
             }
         });
+        // (it ends as jobs goes, after the build it's at)
+        crate::threads::let_go(building);
         SurfaceBuilder { jobs, done, busy: false }
     }
 

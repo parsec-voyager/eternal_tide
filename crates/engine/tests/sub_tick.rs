@@ -67,6 +67,7 @@ fn tunables(c: &Value) -> Tunables {
         split_follow: float(&c["split_follow"]),
         write_faces: c["write_faces"].as_i64().unwrap(),
         dive_lead: 0.0,
+        aside_follow: 0.0,
     }
 }
 
@@ -106,7 +107,7 @@ fn finished(f: &Value, texts: &[&str]) -> Finished {
     Finished::Built {
         d: f["d"].as_i64().unwrap(),
         world: texts[b[0].as_u64().unwrap() as usize].to_owned(),
-        built,
+        built: Box::new(built),
         ran: Some(float(&f["ran"])),
     }
 }

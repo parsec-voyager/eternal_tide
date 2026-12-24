@@ -35,6 +35,9 @@ const RECV_BUFFER := 1 << 20
 const BACKLOG := 120
 const BEACON_EVERY := 1.0
 const BEACON_KEPT := 5.0
+## No state for this long (s): the pilot's flight stands or it's gone (coming()). Longer than a frame lost or Wi-Fi's
+## unevenness
+const STOPPED := 0.5
 ## A pilot tries the cable's stream again this often (s) while it's not connected
 const CABLE_EVERY := 2.0
 
@@ -83,6 +86,8 @@ var raw := false
 ## map is being loaded
 var loaded := ""
 var sent_at := 0.0
+## When the newest came, by this end's clock
+var heard_at := -STOPPED
 ## What a spectator has taken in: packets, those that came too late (older than the newest), those never seen (the
 ## counts skipped), and the newest one's delay (s, by the two clocks)
 var received := 0
@@ -265,6 +270,7 @@ func take(packet: PackedByteArray, way: Array) -> void:
 	way[1] += 1
 	latest_session = of
 	latest_count = n
+	heard_at = clock
 	sent_at = float(words[3])
 	delay = Time.get_unix_time_from_system() - sent_at
 	map_file = words[4]
@@ -280,6 +286,12 @@ func take(packet: PackedByteArray, way: Array) -> void:
 	offsets.append(started + clock - sent_at)
 	if offsets.size() > OFFSETS:
 		offsets.remove_at(0)
+
+
+## Whether the pilot's states keep coming: it sends none while its flight's paused, nor once its app is shut, and says
+## neither. What's shown is then the last one, a moment of a flight that still has its speed and throttle (sound.gd)
+func coming() -> bool:
+	return clock - heard_at < STOPPED
 
 
 ## The flight to show now: one update behind the pilot's newest by its own clock, between the two states either side

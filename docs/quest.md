@@ -1,7 +1,8 @@
 # The Quest 3
 
-How the headset's build is made, installed, tested and measured. The rules for using the headset (the hold, handing
-it back, cooling) are in [AGENTS.md](../AGENTS.md); its battery is in [testing.md](testing.md).
+How the headset's daily build is made, installed, tested and measured (the build for Meta's store:
+[quest-store.md](quest-store.md)). The rules for using the headset (the hold, handing it back, cooling) are in
+[AGENTS.md](../AGENTS.md); its battery is in [testing.md](testing.md).
 
 ## Building and installing
 
@@ -47,8 +48,11 @@ log buffer: `adb logcat -G 16M`.
   solid fractals' own as at the panel's medium), and nothing of the vendors plugin's.
 - Captures: `adb exec-out screencap` is 4128x2208, both eyes side by side, each eye rotated (the displays are
   canted: measure by corners and diagonals). `.eye.png`/`.png` are the middle crop, `.full.png` the whole. A capture
-  is black while the headset is off a face. For anything placed by where the eye is (sky shaders, things at
-  infinity, composition layers), look at both eyes in `.full.png`.
+  is black while the headset is off a face, and for some 6 seconds from an app's first frame: the headset's own shell
+  shows something then that it lets nobody record, and the whole recording is blanked while it's up (the log's
+  "hasInhibitedLayer = 1" and "setSecure ... secure=1", till "secure=0"; 24 December 2026, the headset on a table with
+  its controllers asleep). For anything placed by where the eye is (sky shaders, things at infinity, composition
+  layers), look at both eyes in `.full.png`.
 - `xr_loops.gd` without `--light` costs about 40 fps: its fps means nothing then.
 - The RadioMaster Pocket works on the Quest by USB-C (as "EdgeTX Radiomaster Pocket Joystick", the same mapping as
   the Mac). To test it while the Mac reaches the headset: with the Mac's cable in, `adb tcpip 5555` and `adb connect`,
@@ -79,6 +83,17 @@ log buffer: `adb logcat -G 16M`.
   [pitfalls.md](pitfalls.md) (never place anything by `SCREEN_UV` in the headset).
 - A viewport drawn with `UPDATE_ONCE` into an OpenXR composition layer gets a new static swapchain each draw: use
   `draw_now()` (`UPDATE_ALWAYS` one frame, then `DISABLED`) for anything redrawn often.
+- Never hide or free an OpenXR composition layer by its `visible` or `queue_free()`: use `xr.gd`'s `hide_layer()`,
+  `show_layer()` and `drop_layer()`. Godot 4.7 destroys a hidden layer's images as the next frame starts, while the GPU
+  may still be drawing the last one into them, which OpenXR forbids (xrDestroySwapchain). No harm of it is known: a
+  headset came through 300 shuttings hidden at once. `tests/xr_shut.gd` shuts the panel 300 times.
+
+- The headset's own menu open over the flight, or the headset off: OpenXR's session loses its focus
+  (`session_visible` after `session_focussed`; taken off, `session_synchronized` and `session_stopping` too). `xr.gd`
+  pauses there and puts the panel, the start menu and `gamepad.gd` to sleep till the focus is back
+  (`controls_gone()`, `controls_back()`), as Meta's store asks (its rules VRC.Quest.Functional.2 and
+  VRC.Quest.Input.4). A test's run only says so in its log ("xr: the headset's own menu took the controls"): its
+  numbers from there on aren't a flight's in front.
 
 ## Measuring the frame rate
 

@@ -193,7 +193,7 @@ pub struct Rung {
 
 /// Level d's tiles within `window` (map units, today's) of `foot`, cut from its parent level (today's world's: the
 /// kept levels' [`crate::levels::Levels::level`], or a rung of the level above made today's; level 0 from the faces),
-/// and made a rung
+/// and made a rung ([`cut_level`], then [`rung_of`])
 pub fn cut_rung(
     map: &levels::Map,
     here: &Here,
@@ -203,14 +203,26 @@ pub fn cut_rung(
     window: f64,
     foot: V3,
 ) -> Result<Rung, Stop> {
+    rung_of(map, here, cut_level(map, here, below, parent, d, window, foot)?)
+}
+
+/// The level a rung is made of ([`cut_rung`])
+pub fn cut_level(
+    map: &levels::Map,
+    here: &Here,
+    below: &Below,
+    parent: Option<Arc<Kept>>,
+    d: i64,
+    window: f64,
+    foot: V3,
+) -> Result<Kept, Stop> {
     let parents = match parent {
         Some(parent) if parent.d == d - 1 => BTreeMap::from([(d - 1, parent)]),
         None if d == 0 => BTreeMap::new(),
         other => return Err(Stop::Bad(format!("level {d} cut from level {:?}", other.map(|p| p.d)))),
     };
     let mut cut = cut_levels(map, here, below, &parents, &[(d, window)], foot, window)?;
-    let level = cut.remove(&d).ok_or_else(|| Stop::Bad(format!("level {d} wasn't cut")))?;
-    rung_of(map, here, Arc::unwrap_or_clone(level))
+    cut.remove(&d).map(Arc::unwrap_or_clone).ok_or_else(|| Stop::Bad(format!("level {d} wasn't cut")))
 }
 
 /// Level 0's tiles' places, by face (each face's tiles in the map's order, Kept::zero()'s; NaN for one not placed), in
@@ -256,8 +268,17 @@ pub fn cut_zero(map: &levels::Map, here: &Here, held: &mut ZeroPlaces, window: f
             None => vec![[f64::NAN; 3]; tiles[f as usize].len()],
         })
         .collect();
-    let (_, handed) =
-        level.keep_near_placing(rule, map.chart, map.faces, &world, &BTreeMap::new(), window, foot, Some(&given))?;
+    let (_, handed) = level.keep_near_placing(
+        rule,
+        map.chart,
+        Some(map.mesh),
+        map.faces,
+        &world,
+        &BTreeMap::new(),
+        window,
+        foot,
+        Some(&given),
+    )?;
     if let Some(all) = handed {
         let mut at = 0;
         for &f in &near {
@@ -318,6 +339,11 @@ pub struct Children {
     /// Each straddling child listed, to where it is (a rule whose children straddle their parents' edges has some
     /// under two parents)
     seen: crate::hash::Map<Child, usize>,
+    /// On a chart with the vertex fix, how far past a child what's split from it reaches (its level's units:
+    /// keep::child_brim()), and how many times as far as by its face's greatest stretch each parent tile's children
+    /// reach where they are on it (Mesh::growth()): nothing and once on the others
+    brim: f64,
+    growths: Vec<f64>,
     /// The rung the last cut made: its level's tiles, and the child each of them is (the next level's children of
     /// that rung take their parents' rings from these: Children::of())
     cut: Option<(Arc<Tiles>, Vec<usize>)>,
@@ -427,9 +453,27 @@ impl Children {
         }
         let (x, y) = rule.ring.xy_float(&rule.lambda);
         let size = x * x + y * y;
+        let middles: Vec<[f64; 2]> =
+            (0..parent.tiles.len()).map(|t| keep::middle_of(rule, &parent.tiles, &parent.rel, t)).collect();
+        // (by a parent tile and not by a child: a cut lists tens of thousands of those, and working out each one's own
+        // took twice as long as the rest of the cut)
+        let fixed = keep::fixes_corners(map.chart);
+        let brim = if fixed { keep::child_brim(rule) } else { 0.0 };
+        let (small, children_small) = (rule.shrink_float(parent.d, 0), rule.shrink_float(parent.d + 1, 0));
+        let child = (rule.radii.iter().fold(0.0f64, |a, &b| a.max(b)) + brim) * children_small;
+        let growth = |t: usize| -> Result<f64, Stop> {
+            let f = parent.tiles.face[t];
+            let root = parent.roots.get(&f).ok_or_else(|| Stop::Bad(format!("no root for face {f}")))?;
+            let (x, y) = rule.ring.xy_float(&root.tau);
+            let ends = keep::ends_from(&map.faces.frames, f, [x + middles[t][0], y + middles[t][1]], small);
+            Ok(map.mesh.growth(f as usize, ends, out[t] * small, child))
+        };
+        let growths = (0..middles.len()).map(|t| if fixed { growth(t) } else { Ok(1.0) }).collect::<Result<_, _>>()?;
         Ok(Children {
             parent: parent.clone(),
-            middles: (0..parent.tiles.len()).map(|t| keep::middle_of(rule, &parent.tiles, &parent.rel, t)).collect(),
+            middles,
+            brim,
+            growths,
             rings: rings.into_iter().map(|ring| ring.expect("every ring carried or placed")).collect(),
             listed: vec![false; parent.tiles.len()],
             all: parent.tiles.kind.iter().map(|&k| rule.child_kind.get(k as usize).map_or(0, Vec::len)).sum(),
@@ -542,16 +586,14 @@ impl Children {
         let within = here.within();
         let frames = &map.faces.frames;
         let off = |p: V3| ((p[0] - foot[0]).powi(2) + (p[1] - foot[1]).powi(2) + (p[2] - foot[2]).powi(2)).sqrt();
-        let child_radius = rule.radii.iter().fold(0.0f64, |a, &b| a.max(b))
-            * within.rho
-            * rule.shrink_float(self.level.d, within.levels);
+        let most_child = rule.radii.iter().fold(0.0f64, |a, &b| a.max(b)) + self.brim;
+        let child_radius = most_child * within.rho * rule.shrink_float(self.level.d, within.levels);
         // (a place that isn't a number is near: placing its children says where they are. A child reaches past its middle
         // by its face's greatest stretch, or by its parent's ring where that's trusted (Ring::child_reach()), whichever
         // is less: each is the most it can)
-        let most_child = rule.radii.iter().fold(0.0f64, |a, &b| a.max(b));
         let children_reach = |t: usize| {
             let ring = &self.rings[t];
-            let by_face = child_radius * frames.sigma_hi[self.parent.tiles.face[t] as usize];
+            let by_face = child_radius * frames.sigma_hi[self.parent.tiles.face[t] as usize] * self.growths[t];
             let within = rule.radii[self.parent.tiles.kind[t] as usize] + rule.pad;
             ring.children_reach(within, self.up, most_child).map_or(by_face, |by_ring| by_ring.min(by_face))
         };
@@ -565,8 +607,9 @@ impl Children {
             self.list(map, &world, &rows, window, foot)?;
         }
         let scale = self.level.scale;
-        let reach = |tiles: &Tiles, c: usize| {
-            rule.radii[tiles.kind[c] as usize] * scale * frames.sigma_hi[tiles.face[c] as usize]
+        let reach = |own: &Children, c: usize| {
+            let (kind, f) = (own.tiles.kind[c] as usize, own.tiles.face[c] as usize);
+            (rule.radii[kind] + own.brim) * scale * frames.sigma_hi[f] * own.growths[own.order[c].2]
         };
         // (a guess that isn't a number can't rule its child out; one that is, by its face's stretch or by its parent's
         // ring: a reach that isn't a number rules out none)
@@ -575,15 +618,13 @@ impl Children {
             .filter(|&c| {
                 let (at, slack) = self.guesses[c];
                 !self.placed[c]
-                    && !(off(at) - reach(&self.tiles, c) - slack > window)
+                    && !(off(at) - reach(self, c) - slack > window)
                     && by_ring(&self.guesses, &self.reaches, c)
             })
             .collect();
         self.place(map, &world, &maybe, window, foot)?;
         let mut near: Vec<usize> = (0..self.places.len())
-            .filter(|&c| {
-                off(self.places[c]) - reach(&self.tiles, c) <= window && by_ring(&self.guesses, &self.reaches, c)
-            })
+            .filter(|&c| off(self.places[c]) - reach(self, c) <= window && by_ring(&self.guesses, &self.reaches, c))
             .collect();
         near.sort_unstable_by_key(|&c| self.order[c]);
         let empty = near.is_empty();
@@ -602,6 +643,7 @@ impl Children {
         let (kept, _) = level.keep_near_placing(
             rule,
             map.chart,
+            Some(map.mesh),
             map.faces,
             &world,
             &BTreeMap::new(),
@@ -656,7 +698,7 @@ impl Children {
             let ring = &self.rings[t];
             let (guess, reach) = if ring.trusted() {
                 let f = self.off_parent(rule, &new, c, t);
-                (ring.guess(f), ring.child_reach(f, self.up, rule.radii[new.kind[c] as usize]))
+                (ring.guess(f), ring.child_reach(f, self.up, rule.radii[new.kind[c] as usize] + self.brim))
             } else {
                 (None, None)
             };
@@ -697,7 +739,7 @@ impl Children {
         let rule = map.rule;
         let mut placing = self.level.with_tiles(rule, self.tiles.rows(cs));
         let found = placing
-            .keep_near_placing(rule, map.chart, map.faces, world, &BTreeMap::new(), window, foot, None)?
+            .keep_near_placing(rule, map.chart, Some(map.mesh), map.faces, world, &BTreeMap::new(), window, foot, None)?
             .1
             .ok_or_else(|| Stop::Bad(format!("level {} placed deep", placing.d)))?;
         for (&c, at) in cs.iter().zip(found) {
@@ -711,6 +753,7 @@ impl Children {
 fn within_parent(parent: &Kept, level: &mut Kept, foot: V3) {
     let held = parent.window - levels::apart(parent.center, foot);
     if held.is_finite() {
+        level.full = parent.full && held < level.window;
         level.window = crate::settle::py_min(level.window, held);
     }
 }

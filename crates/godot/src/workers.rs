@@ -13,6 +13,7 @@ use eternal_return_engine::chart::V3;
 use eternal_return_engine::levels::{Here, Levels};
 use eternal_return_engine::records::Built;
 use eternal_return_engine::sub_floor;
+use eternal_return_surface::floor::HELD;
 use std::collections::BTreeSet;
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
@@ -42,37 +43,10 @@ pub fn slowed<T>(work: impl FnOnce() -> T) -> T {
     out
 }
 
-/// How many times lower than the drone will be a cells map's level is built for at most (the engine's
-/// BuildAsk::held()): --build-held=<n> among the run's arguments (1: each cut for the drone as it is, as till 22
-/// December 2026), read at the map's load like --build-slow.
-///
-/// A level's bars are in parts as fine as their distance from the camera asks, flat between their corners. Cut for
-/// the drone where it is, the part under it is as far off the surface as a bar may be (the map's bar_flatness of the
-/// height) and a bigger share of the height the lower the drone comes: 1 to 7% of it 64 times lower (the engine's
-/// tests/held_builds.rs), past the map's own surface's PLAIN_BEHIND, where the bar is hidden by it or stands clear of
-/// it. So a level is due again every 3 times lower, all of it built again for the little by the foot that changed,
-/// and a dive at three heights a second is 3 times lower every third of a second: the triangles monkey's slow dive,
-/// its builders 4 times slow, has all four at work and builds waiting from half a second in to its 15th loop, the
-/// levels it draws at loops 6 to 12 from builds 8 to 14 loops old. One of those swapped for a newer is a jump, 1 to
-/// 6% of the picture held still (TODO.md, "Pops where builds land late").
-///
-/// A build's camera is put down the drone's course instead, to where its point below comes to if it dives on as it
-/// does, HELD times nearer the surface: the parts the drone comes near on its way are as fine as it wants them
-/// there and the rest the same, outlined all along the way. Its record is due again by height only once the part
-/// under the drone is cut for one much higher: on its course, HELD times lower; off it, when a build not held
-/// would be. The first two tries (22 December 2026) put the camera over where the drone was half a second on: the
-/// dive glides forward a quarter of its height for each height down, ten loops lower the drone was 40 of its
-/// heights from that point, and the Mac's dives jumped no less for them.
-///
-/// Measured in the cloud, the same dive: 34 builds for 47, held still at eight moments of loops 8 to 13 the largest
-/// change from one build swapped 0.2 to 1.8% of the picture for 0.6 to 6%, the floor's triangles the same within a
-/// tenth either way. Where the course comes down is guessed straight from the point below's speed and the descent:
-/// over a body the drone is higher over than it's round (the dive's first loops) the guess is 6 to 9% of the height
-/// off, and such a build serves 5 loops, not 10. Not flown on the Mac yet.
-const HELD: f64 = 1024.0;
 static HELD_BY: std::sync::OnceLock<f64> = std::sync::OnceLock::new();
 
-/// The run's --build-held=<n>, kept (the frame's thread reads the arguments: Godot's)
+/// The run's --build-held=<n> (HELD without one; 1: each build cut for the drone as it is, as till 22 December 2026),
+/// kept (the frame's thread reads the arguments: Godot's)
 pub fn held_from(args: &[String]) {
     let asked = args.iter().find_map(|a| a.strip_prefix("--build-held=")?.parse().ok());
     let _ = HELD_BY.set(asked.filter(|n: &f64| n.is_finite() && *n >= 1.0).unwrap_or(HELD));
@@ -100,10 +74,10 @@ pub struct Job {
 /// A level's bars as its mesh's surface, each bar's code its corners' color (patches.rs's coded()), laid out on the
 /// worker as Godot keeps it (mesh_data): a smooth map's levels are tens of thousands of bars each, cut to follow the
 /// surface; laid out on the frame's thread they took 6 to 17 ms of it a level, and Godot's own conversion of the arrays
-/// 9 to 17 ms more
+/// 9 to 17 ms more. In small pieces, for those outside the view to be left out (floor_view.rs)
 pub fn level_mesh(bars: &Floor) -> MeshData {
     let corners: usize = bars.sizes.iter().map(|s| *s as usize).sum();
-    let mut mesh = MeshBuilder::with_capacity(corners);
+    let mut mesh = MeshBuilder::in_pieces(corners);
     let mut at = 0usize;
     for (bar, &size) in bars.sizes.iter().enumerate() {
         let size = size as usize;
@@ -115,7 +89,10 @@ pub fn level_mesh(bars: &Floor) -> MeshData {
         let code = crate::patches::coded(bars.codes[bar] as i64);
         mesh.polygon(p.iter().map(|q| [q[0] as f32, q[1] as f32, q[2] as f32]), normal, code);
     }
-    mesh.finish()
+    match crate::floor_view::built() {
+        crate::floor_view::Built::Whole => mesh.finish(),
+        built => mesh.finish_pieces(built == crate::floor_view::Built::Both),
+    }
 }
 
 /// A build finished: its level, the world it was built in (its text), its mesh, record and how many bars it drew (or
@@ -145,6 +122,17 @@ struct Queue {
     running: BTreeSet<i64>,
     done: Vec<Done>,
     stop: bool,
+}
+
+impl Queue {
+    /// Whether a build of level d is under way: running, or finished and not taken in yet. A worker finishes one in the
+    /// middle of a frame as well, after the frame took in the finished ones and before it asks for the level: counted
+    /// as gone, the level had a second build under way, and when both landed in one frame the floor kept the first's
+    /// record and drew the second's mesh by it, all the level's bars beside their place (Finished::Built is taken by its
+    /// level: cell_floor's collect()). On the smooth Penrose monkey 133 of 3,459 builds drawn (23 December 2026).
+    fn under_way(&self, d: i64) -> bool {
+        self.running.contains(&d) || self.done.iter().any(|done| done.d == d)
+    }
 }
 
 pub struct Workers {
@@ -281,7 +269,7 @@ impl Workers {
     pub fn ask(&self, job: Job) -> Asked {
         let (lock, ready) = &*self.shared;
         let mut queue = lock.lock().expect("the queue's lock");
-        if queue.running.contains(&job.d) {
+        if queue.under_way(job.d) {
             return Asked::Running;
         }
         match queue.pending.iter_mut().find(|waiting| waiting.d == job.d) {
@@ -296,7 +284,7 @@ impl Workers {
     /// way; None if there's none
     pub fn rate(&self, d: i64, priority: f64) -> Option<Asked> {
         let mut queue = self.shared.0.lock().expect("the queue's lock");
-        if queue.running.contains(&d) {
+        if queue.under_way(d) {
             return Some(Asked::Running);
         }
         let waiting = queue.pending.iter_mut().find(|waiting| waiting.d == d)?;
@@ -319,6 +307,12 @@ impl Workers {
         let queue = self.shared.0.lock().expect("the queue's lock");
         (queue.pending.len(), queue.running.len())
     }
+
+    /// Whether no build waits, is under way or is done and not yet taken (finished())
+    pub fn settled(&self) -> bool {
+        let queue = self.shared.0.lock().expect("the queue's lock");
+        queue.pending.is_empty() && queue.running.is_empty() && queue.done.is_empty()
+    }
 }
 
 impl Drop for Workers {
@@ -328,5 +322,46 @@ impl Drop for Workers {
         for thread in self.threads.drain(..) {
             let _ = thread.join();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn job(d: i64) -> Job {
+        let ask = BuildAsk {
+            d,
+            coarse: false,
+            center: [0.0; 3],
+            reach: 1.0,
+            height: 1.0,
+            foot: [0.0; 3],
+            camera: [0.0; 3],
+            outline_within: 0.0,
+            held: None,
+        };
+        let world = Arc::new(World::new(1.into(), 1.0, 0, 0.into(), 0.into()));
+        Job { d, priority: 0.0, ask, world, text: String::new(), levels: 0, camera: [0.0; 3], below: None }
+    }
+
+    #[test]
+    fn a_level_finished_and_not_taken_in_yet_is_still_under_way() {
+        // (no threads: the queue alone, a build put through it by hand)
+        let workers = Workers { shared: Arc::default(), threads: Vec::new() };
+        assert!(matches!(workers.ask(job(3)), Asked::Submitted));
+        let queue = || workers.shared.0.lock().unwrap();
+        let taken = queue().pending.remove(0);
+        queue().running.insert(3);
+        assert!(matches!(workers.ask(job(3)), Asked::Running));
+        queue().running.remove(&3);
+        let failed = Err("made up".to_owned());
+        let done = Done { d: 3, text: taken.text, result: failed, ran: 0.0, ask: taken.ask, camera: taken.camera };
+        queue().done.push(done);
+        assert!(matches!(workers.ask(job(3)), Asked::Running), "finished, not taken in");
+        assert!(matches!(workers.rate(3, 1.0), Some(Asked::Running)));
+        assert!(matches!(workers.ask(job(4)), Asked::Submitted), "another level");
+        assert_eq!(workers.finished().len(), 1);
+        assert!(matches!(workers.ask(job(3)), Asked::Submitted), "taken in");
     }
 }

@@ -4,7 +4,7 @@ One list for the add-on (`eternal_tide_blender`) and the engine and Godot host (
 the top is worked on first. Nothing is parked, only lower down. The order follows what would be noticed most when
 flying, and changes as interests do. Kept current as items move.
 
-Last updated: 2026-12-23.
+Last updated: 2026-12-24.
 
 Every bug says where it came from, in its item's `Origin:` line: a regression from a commit (bisected), found by a
 test or flight (there before anything saw it), or unknown, to bisect before it's worked (the user's rule, 20 December).
@@ -341,9 +341,23 @@ Next:
   - Flown on the Mac, 23 December, the triangles monkey, 8 dives a side by turns, the first 3 seconds counted (main,
     44165b8 / the mend / the sooner builds on top): changes over 1% 14.5 / 10.3 / 6.4 a dive, dives with one over 2%
     8 / 7 / 3 of 8, the largest 3.1 / 3.1 / 2.7%. The smooth monkey and the smooth knot: none over 1% on any side, 4
-    dives each. So the jumps are fewer, not gone. Not flown in the headset yet.
-  - Where the rest of a build goes: the surface's points at the bars' corners about a third, laying the mesh out a
-    fifth (its bytes written number by number in `mesh_data.rs`, not touched), the cells a tenth.
+    dives each. So the jumps are fewer, not gone.
+  - In the headset (1dafd7f, 23 December, 3 dives, on a table, 36 to 38 frames a second with the test's own pictures
+    drawn): changes over 1% 3, 6 and 4 a dive, the largest 2.4%, all in the first 11 loops; the Mac's 2, 0 and 0. By
+    the ages of the builds drawn the headset builds the floor some 2.3 times slower than the Mac (the stats line's
+    "build most, mean" is the 3D frames' builders', not the floor's). The cloud's dives at 2.3 times slow: 4.5 a dive.
+  - What they are: as a dive starts every coarse level is due at once, and a new fine one is wanted every quarter of a
+    second, so slow builders are full for a second and a half: fine levels land late, and a level's quick first build
+    is swapped late for the one made to last.
+  - Tried at that speed in the cloud, 24 December, 6 dives a row, changes over 1% / over 2% a dive for 4.5 / 1.2 (none
+    kept): the coarse levels built ahead for a dive straight down while the drone rests, 7.7 / 1.7 (the dive takes
+    another course, and they're built again); every build split perfectly between the four builders, 3.2 / 1.8, the
+    best a split could do. At 4 times slow, for 7.7 / 1.8: a new level's build not called off as it's about to show,
+    9.2 / 1.7; builds made to last 8 or 64 times lower, not 1,024, 9.2 / 3.8 and 9.3 / 3.0.
+  - Next, if it's worth it: less work in a build, the same to the bit. A sixth less leaves 3.0 / 1.0, a third less
+    1.8 / 0.2. Where a build's time goes: the surface's points at the bars' corners about a third, laying the mesh out
+    a fifth (its bytes written number by number in `mesh_data.rs`), the cells a tenth; so a third less takes both of
+    the first two. A fade from one build to the next would hide the swaps, and changes the look: the user's to say.
 - A patch on a face that touches the drone's only at a corner is taken for the surface unmeasured where the corner is
   irregular and the surface has an open edge (its frame there has no third order, so its bound is 0). Today another
   face nearly always refuses the level: 2 of 861 levels drawn as patches were off the surface on such a face
@@ -373,6 +387,47 @@ before it), the knot and the strapwork torus 0 of 8; the Darb torus, flat and sm
 out: `surface_level.gd` failing 1 run in 4 on the triangles monkey (9 of 9 PASS, the worst 11% off), the smooth monkey's band at a dive's start (0 in 32 dives since 19
 December), `darb_torus_frames`' pops on a loaded Mac (the battery's loop test: 0 in 1,660 frames), the Mac's
 twice-fastest dive's thin frames on the smooth Darb torus (0 of 839 and 5 of 900, a pass).
+
+### [~] Floor bars missing after flying far aside of where a level was built
+
+A level's bars are cut finer where the drone is when it's built, and far aside they are long straight pieces that can
+lie under the map's own surface. Flown there, the level wasn't asked for again, and a wide bar stayed missing, while the
+drone hovered too: 14.6% of the picture where a dive turned into level flight, on the triangles monkey. The builds
+made to last a dive made it common; levels built as they were before had it too.
+- Mended: a level is due again once the drone is under a fifth of the height its part under it is cut for, however far
+  aside that is (`aside_follow`, `Levels::due()`): ten of the drone's heights aside, where a bar's 0.2% of its distance
+  off the surface comes to the 2% the map's own is drawn behind. In the cloud, the recorded flight at 8 speeds of the
+  builders: missing in 8 of 8 before, 0 of 8 after; a dive and a level flight from the head to an eye, 6 flights: over
+  3% of the picture wrong in 4 before, 0 after, by the rule alone (both at a tenth).
+- A tenth, 20 heights aside, only made it rare: the third hunt's flights on the smooth knot, a dive and 45 heights of
+  level flight, lost a bar in 5 of 31 on main. Dives on the knot, the drone then put 18.5 heights aside, the floor
+  alone: over 1% of the picture off at 6 of 144 places with a tenth, 3.4% the most; put 9.5 aside, with a fifth, at none.
+- What it costs, in building time: slow dives nothing; flights that are mostly fast level flight (6 to 45 heights at 9 to
+  16 a second), nine on the smooth knot, a tenth 10% more than none, a fifth 20%.
+- The add-on's surface maps on the engine have the rule too (`crates/surface`, one figure for both hosts). Its own Python
+  floor never had it.
+- Left: the Mac's run of `level_off` and `level_off_knot`, and its slow dives; flown in Blender.
+Origin: found by the second bug hunt's flights, 23 December; common since 16cffe5 (#39), there before it.
+Last checked: 2026-12-24, this change on main 9776e87 in the cloud: `level_off` and `level_off_knot` 0 of 2 replays each
+with a bar missing (0.1 and 0.6% of the picture off). Without the rule the knot's is missing in 2 of 2 (4.0 to 4.1%); the
+monkey's was in 4 of 4 on f0184d6 and in 0 of 2 there, so the knot's flight is the one that tells.
+
+### [~] The floor's pattern only on the part of the mesh the drone is over
+
+A monkey is three parts with no side in common: the head and the two eyes. A level's cells are found by a walk from
+face to face, so a level had bars only on the part under the drone: over an eye, where these maps open, the head was
+bare, over the head the eyes were, and crossing between them everything came in at once.
+- Mended for the cells maps (`below.rs` `other_parts()`): the walk goes on from the nearest point of every other part
+  within the build's reach. Maps of one part are built as before, to the bit. In the cloud, five flights on the triangles
+  monkey: 13% more building time, most of it as the map opens (the head's levels are now built there). A slow dive's
+  jumps are as many as before.
+- The substitution maps (the Penrose monkey) don't have it: down to 24 halvings their first level takes every face in
+  reach. Below that they walk as well (`centers.rs`), and past 40 halvings so do the cells maps: a part the drone isn't
+  over is bare there, seen only where an eye meets the head.
+- Left: the add-on's own walk, and the Mac's run.
+Origin: there since the floors were first built, found by the slow dives' jumps and the second bug hunt, 23 December.
+Last checked: 2026-12-23, this change in the cloud: the opening view and one over the head have the pattern on all
+three parts.
 
 ### [~] Build-free floor: cells maps
 
@@ -790,47 +845,22 @@ working memory and the n 16 recuts measured on the Mac as above, the supplier's 
 timed as above, the late replay cuts measured again from a cool Mac; the headset's soak of c575d49 as above (SOAK FAIL
 by 2 frames, both the renderer's; the rung cuts' seconds over 20 ms 7).
 
-### [~] A dive's memory grows with its depth
+### [ ] A far-off frames level now and then holds fewer tiles than the window it's built for
 
-The process holds 0.27 MB more for every loop of depth on the smooth Darb torus in the headset (its logs of 21
-December) and 0.5 to 1.2 MB a loop without a screen on a Linux machine (1.7 GB 2,300 loops down the Penrose plane),
-and gives none of it back on a climb. Godot's own memory, its nodes and its objects stay flat. Two stores never let
-go of a level above the drone (found with heaptrack, the game stopped deep in a dive, and counts of both):
-- The far-off frames' builds (`Giants.exact`): each giant level pointed at the build that last made it, and a build
-  kept the faces of every level it made for as long as one of them was its last. 2,348 loops down the Penrose
-  plane: 708 builds for 1,679 levels, 37 million numbers, 0.3% of them a level's that still stood by its build,
-  some 300 MB. Now each level keeps what its build made of it and no other's (`GiantLevel`). Nothing drawn changes:
-  three 30 s dives at 32 heights a second with the old store kept beside the new, every value read compared
-  (the Penrose plane, the Penrose monkey, the smooth Darb torus: 294,000 looks and 2,977 levels' faces written, 37.6
-  million numbers, none differing), the numbers held at the dives' ends 51,000 to 142,000 against 2.0 to 11.5
-  million. The process's memory at equal depth, old and new by turns (three cores, the headset's ceilings): the
-  Penrose plane 1,200 loops down 660 and 629 MB against 771 and 737, the Penrose monkey 360 down 605 and 612
-  against 684 and 665, the smooth Darb torus 390 down 1,022 and 1,006 against 1,027 and 1,024; with the surface
-  builds' fix, which dives deeper: the plane 2,166 down 1,255 against 1,574, the monkey 881 down 1,106 against
-  1,338, the Darb torus 956 down 1,127 against 1,254. Frames a second the same either way in each pair (builds
-  without link-time optimisation: 67.8 to 71.8 against 67.7 to 72.0; with the surface builds' fix 56.2 to 69.2
-  against 57.3 to 70.2). On the Mac (c32564b with and without it, four 30 s dives each on five maps, by turns): the
-  most memory 2% less on the smooth Darb torus, 9% on the Penrose plane, 11% on the smooth knot, 14% on the Penrose
-  monkey, 18% on the smooth triangles monkey; frames a second and depth the same. Not yet flown in the headset.
-- The kept levels (`Levels.levels`, shared by the floor and the frames): every level from 0 down stays with all the
-  tiles it was cut with, `let_go()` dropping only those finer than the finest drawn. The same dive: 3,392 levels,
-  7.3 million tiles, some 800 MB, 2.2% of them in the 48 levels nearest the drone. A level far above is still
-  needed, as the one the next is cut from, but only for the few of its tiles over the drone. Designed, not built
-  (it waits for the slow dive's jumps to be clear of `levels.rs`): a level more than some 96 coarser than the
-  finest drawn is replaced by a copy trimmed to the tiles over the drone (`Kept::keep_near()`, a few of its own
-  tiles out), one level for each the dive gains. Its cost is the climb, which cuts nothing today and would cut each
-  level again as it comes back near (from the few levels above it that a trimmed level's width takes). To measure
-  first, before and after, on dives and climbs back (`xr_yoyo`) and one long climb from a fast dive's end: how far
-  above the finest anything asks for a level wider than a few of its tiles (sets the 96); on the climb, the
-  frame's longest times and those over 20 ms under `--build-slow=4`, the tick's time in `kept_levels()`, the
-  builds' cut times and how many levels each walks, the finest floor and frames levels' lateness in a climb's
-  first 4 s; frames a second at equal depth down and up; one trim's time 200, 1,000 and 2,000 loops down (in the
-  tick, or on the cutting thread); memory at equal depth and after a climb to the top; and no walk reaching
-  level 0 after the first second.
-Origin: found 22 December, by the deep dives flown for the surface builds' fix and the headset's logs of 21
-December.
-Last checked: 2026-12-22, 58b660e: the counts and the memory above, without a screen on a Linux machine; the Mac's on
-c32564b.
+A lead, not run down. Two stores of kept levels given the same calls (the scratch build that proved the kept
+levels' trim, neither store trimmed) should hand a far-off frames build the same tiles within its window. In 30 s
+dives at 32 heights a second they did not for 3 of 3,926 levels on the Penrose plane (2 to 26 tiles well inside
+the window in one and not in the other, levels 32 to 37 coarser than the finest drawn), and the tint's bar under
+the drone differed twice in 2,948 answers (a level 60 coarser, the same 2,097 tiles in both); with one store
+trimmed the counts are the same (3 and 4 of 4,100 and 1,740 levels, the bar once in 3,000), in levels the trim
+never touches. Builds' own tiles never differed inside their windows. Suspected, not shown: a frames build that
+cuts a level for its own window without waiting (`Levels::tiles_apart()`) keeps its cut over a kept one that
+doesn't cover that window, and the far-off build then reads a level that no longer covers its own; or the scratch
+build's second store sees the calls in another order. What it would look like: a far-off level drawn with a few
+tiles' frames missing for one build.
+Origin: found 22 December 2026 by the comparison build for the kept levels' trim (a scratch patch, not in the
+repository).
+Last checked: 2026-12-22, 77b3169: the counts above, without a screen on a Linux machine.
 
 ### [ ] 72 frames a second in the headset on every map
 
@@ -957,7 +987,7 @@ heights a second): 72 on the Darb maps, 69 to 72 on the knot, the smooth monkey 
 most of the dive on the Penrose plane (53.8 to 53.9), `ico_triangles` (61.9 to 63.7), the triangles monkey (63.6 to
 64.2) and the Penrose monkey (65.2 to 65.6, 8 and 10 of 27 s).
 
-### [~] What's outside the view not drawn: the frames done, to measure in the headset; the floor designed
+### [~] What's outside the view not drawn: the frames and the floor's built levels done, to look at in the headset
 
 Godot drops what's outside the view an object at a time, and the frames' chunks and the floor's levels all surround
 the drone: on the smooth monkey (the user's flight of 16 December, replayed held in the cloud) 47 to 77% of the
@@ -979,17 +1009,43 @@ with both; the 73 s moment 54.9, 57.5, 71.2, 72.0 (a copy of the floor drawn who
   that `frames_view_stats()` shows pieces left out there, then the 36 and 73 s moments with and without
   `--frames-whole`: frames a second, GPU time, and the scripts' time, where the chunks sent again show); the Mac's
   run of the two tests and a flight each way.
-- The floor, designed (the Claude Doc "Floor outside the view: how to cut built levels into sectors"): a built
-  level's polygons sorted by the builder into up to 54 sectors by their direction from the point built round, each
-  its own surface and object, shown or hidden by the game with the frames' view. On the 73 s moment's real floor
-  that leaves out 56% of its 1.36 million triangles (70% a triangle at a time) for about 180 draw calls where
-  there are 64; left to Godot's boxes the same sectors leave out 29%. Not built: the floor's builders are being
-  changed by "Pops where builds land late" and the smooth Darb torus's builds; after them.
+- The floor's built levels, built (`floor_view.rs`, `mesh_data.rs`'s `finish_pieces()`): the builder's thread lays a
+  level's polygons in pieces of up to 512 triangles near each other, each one run of its surface's indices, and each
+  frame the runs of the pieces outside the view (the frames' margin and lead, and eyes) are written over with one
+  corner, so the GPU drops their triangles. The level stays one object. Blanked against everything drawn: 0 pixels
+  differ in 439 views in a window and 30 in the stand-in headset's two eyes (`tests/frames_view.gd`), and nothing in
+  an eye's own view is left out in five dives. Against the polygons in the order they were built in, as before
+  (`--floor-both`), 1 pixel a view differs on average, 9 of 195,000 at the most: polygons overlap at a few places, and
+  the first drawn wins the pixel (42 of 3.1 million in a large window). With the pattern on the monkey's eyes too, whose
+  bars lie over the head's close behind them, up to 111 of 779,000 differ, more than most missing pieces would make (70
+  in the middle of 97): since then the test holds the triangles themselves against each other, and fails a picture over
+  300 in a million, 40 before. (On the Mac it failed at d57b819, the floor's shade off in 304 views: the test took a
+  view's first picture with the light of the view before. With one floor drawn both times it found the same
+  differences; mended 24 December.)
+- In the headset (23 December, a trial of it, held; GPU ms a frame at 545 MHz, at 73 and 36 s): everything drawn 13.5
+  and 14.0 (58 and 54 frames a second), blanked 11.2 and 12.5 (70 and 60), the view turned all round 11.2 and 12.5
+  where everything drawn is 13.8 and 14.4; no floor at all 8.5 and 9.6. A blanked triangle costs nothing to be seen at
+  73 s, 0.7 ms for 0.89 million at 36 s; writing 50 kB of indices a frame nothing, 150 kB up to 0.3 ms, 400 kB 0.6 to
+  0.8. Cutting each level into some 25 objects shown or not, tried first, left it at 13.1 and 13.6: a draw call costs
+  3 to 4 us there. This version there (dd6cdb0, at 73 s, by turns): 68.9 frames a second
+  both times against 57.0 and 56.2 with `--floor-whole`, 11.4 ms against 13.9; no piece in an eye's view left out in a
+  30 s dive. Its held pictures differed with the user's settings and not with the app's own: with Head Moves Drone on,
+  the head's drift moved the drone and the test's cameras with it. In the stand-in headset 0.1 mm of drift does it, as
+  much with everything drawn both times; the test now holds the drone, and 20 of 20 views are the same with that drift.
+  **To do:** somebody watching for flicker in the headset, and the head turned in a pause (the frames were missing where
+  it turned to, 22 to 23 December; `tests/paused_view.gd`). The Mac's run is clean (85d930d: `frames_view` and its
+  floor, flight and slow ones, `paused_view`), and dives there on six maps are no quicker and no slower.
+  Not laid in pieces: the map's own surface (62,000 triangles), the patches, a supertile map's floor.
+  A substitution map's built levels are, and haven't been flown. The indices are kept in memory too, 7.5 MB at 73 s.
+- The frames' choosing in dives: 0.57 to 0.72 ms a frame in the headset with the test's own check in it and its view
+  spun about up to 120 degrees a second. In the cloud, 16 heights a second: 0.40 ms so, 0.30 without the check (now
+  left out of the count), 0.09 with the view as the dive has it (`--steady`).
 
 Origin: found by the count of 22 December (the pieces hidden by the body turned out few: 0 to 9%; those outside the
 view many).
-Last checked: 2026-12-22, this pull request on 0ce96a1: the two tests in the cloud as above (software drawing: no
-frame rates); nothing of it run on the Mac or in the headset yet.
+Last checked: 2026-12-24, 85d930d on the Mac, 3098127 on GitHub's (55 of 55 of the game's tests, on flat maps), and
+with main's 067d5da in the cloud: 60 views, a dive, a pause; the headset at dd6cdb0, the
+figures at 36 s a trial's (at most 512 kB blanked a frame there, 256 now).
 
 ### [~] The frames behind a fast dive in the headset
 
@@ -1159,16 +1215,6 @@ The fifth round, 23 December (Claude, read-only, in the cloud: the files changed
 and pull request 43, the Earth's engine half, at 93030d7). It's the review before engine 0.33.0 too: none of these
 needs to hold that release. How to see each again, and what was looked into and dropped: the project's files,
 `code-review-23-dec/`.
-- The headset: with the flight paused, the 3D frames are missing where the head turns to. `frames_look()`
-  (`godot/main.gd:212`) tells the frames what's in view so the rest isn't drawn, and it's called by a node that stops in
-  a pause (`frame_end()`, 237), while the head goes on (`godot/xr.gd:270`). So past some 12 degrees outside the view at
-  the pause, no frames, till the flight goes on: the panel's Pause (`godot/ui.gd:947`), and Assign's wait for a control
-  (1431, 1490). `frames.rs:1019`'s way out, everything drawn once no look has come, needs the map's tick, which stops
-  too. Seen in a window in the cloud, the camera turned 150 degrees in place of a head (`torus_penrose_frames`): most of
-  the frames gone, and back once told of the view. Not tried in the headset. Pull request 37 leaves the floor's parts
-  out by the same call: it would have holes there too. Origin: c4ce07d (pull request 30).
-- `godot/tests/hold_swaps.gd` has no `.uid` file beside it, the only script without: Godot's editor would leave one
-  untracked. Origin: 16cffe5 (pull request 39).
 
 The fourth round, 22 December (Claude, read-only, in the cloud: the files changed from 52a26f8 to 885a59a, 113 code
 commits). Each was seen to happen in a small test or run unless it says otherwise; none tried on the Mac or in the
@@ -1261,13 +1307,24 @@ Tests and comments:
   one: the four scene maps' models and files name the same meshes, as the exporter writes them (18 December).
   Left as it is.
 
-### [ ] The point below by a corner of three faces past 230 halvings
+### [ ] A flight that starts past 1,000 halvings stands still at first
 
-By a corner of three faces a cell is far under a unit, and the foot a great many cells off it. Past 2.5e38 cells
-the eighth power of that is past a float's range (`patch.rs`'s `evaluate()`), the likely cause (worked out, not
-tried): the search ends short. The smooth Darb torus's face 26, random points a tenth of a unit to 1,000 from its corner: none of 500 wrong at 220
-halvings, 114 of 300 at 250, 224 of 300 at 300 (22 December 2026; before that day 85 of 150 at 220). A dive at 3
-heights a second gets there in 53 s, if it's held on the corner all the way.
+The smooth Darb torus opened at places 1,060 halvings down and dived at 3 heights a second (without a screen, in the
+cloud, 23 December 2026): 3 of 5 flights stood still for 3 to 18 s on the way. The first surface build took 13 to 14 s
+to come in, and later one place stood 7 s at 1,115 halvings, another 3 s at 1,109. A dive's next builds start from its
+last one's cells (`World::face_about_from()`); the first has none and walks from the top, and so would a climb's deep
+down (not flown). A dive that comes down from the top has no such wait, so it takes a deep place saved and opened again.
+Origin: the surface's cells' own; found flying after PR 33.
+
+### [ ] Bars cut wrong beside a smooth map's uneven corner
+
+On a smooth surface a tile whose root is a rounding off a corner where other than four quads (or six triangles) meet
+has its bars cut by second derivatives that grow without bound there (`bars.rs`'s `Job::frames()`: a rise of 1e11), so
+they ask for cuts under a millionth of a tile, `split_along` gives up, and the bars stay as long as they came: a level's
+few widest bars sag toward the ground, their edges some 3% of their width off. Exactly on the corner it's right. Seen on
+the smooth Penrose sphere and Darb-i Imam torus as the add-on's Python handed them over (22 December 2026); the engine's
+own maps have those roots on the corner to the bit, so what's left is any other tile that near one.
+Origin: found comparing the add-on's old floors with the engine's, 22 December 2026.
 
 ### [ ] Cosmetics, if seen
 
@@ -1323,24 +1380,30 @@ is some 4 ms of the headset's GPU and a draw call 3 to 4 microseconds.
 - Built: beams cut in two only where the floor bends (a smooth map's, a sphere's: on flat faces every beam's bend is
   0), and a mesh's corners shared (`frames/solids.rs` `packed()`). At the same moments the frames' triangles are 24%
   fewer on `ico_triangles` (all drawn: 1.31 to 1.09 million) and 18% fewer on the plane, and the corners the GPU
-  works out are 57, 47 (the monkey) and 53% fewer. The picture is the same: at a held moment on five maps, 12 views each drawn with the
-  old meshes and the new in one process, the edge pixels that differ are a fifth or less of those that turning the
-  view a thousandth of a degree changes. **To do:** the Mac's run; the headset's GPU time at the held moments.
+  works out are 57, 47 (the monkey) and 53% fewer. The picture is the same: at a held moment on five maps, 12 views
+  each drawn with the old meshes and the new in one process, the edge pixels that differ are a fifth or less of those
+  that turning the view a thousandth of a degree changes (on the Mac a thirtieth). **To do:** the headset's GPU time at
+  the held moments.
+- Built: the beams' faces turned away from the eye left out by the GPU (`frames/inside.rs`), 0.5 ms of 15.4 in the
+  headset on 4 December. Both sides are still drawn where one sees the inside: from under the surface (pieces cut at
+  the ground), of a level with an eye inside one of its beams (0 levels at the held moments, 2 a frame in a 16x dive
+  on `plane_penrose_frames`), of posts (open at the bottom, seen past a body's edge) and of the giant levels. The
+  picture is the same (`tests/frames_inside.gd`): along four of the user's flights, ahead, behind and to both sides,
+  a third of the pictures from inside a beam, what differs is edge pixels; the Mac's run is clean. **To do:** the
+  headset's GPU time (`--frames-both` for the before).
 - Next, fewer chunks: since only the pieces in the view are sent (`frames/view.rs`), a level's 3 x 3 chunks no longer
   save triangles, and one chunk (`--frames-grid=1`) takes the draw calls above to 20, 35 and 28 and the nodes moved
   each frame to a ninth. It sends more: 84 kB a frame for 34 with the view turning 100 degrees a second, 332 for 275
-  in a dive at 16x on `plane_penrose_frames`. To measure in the headset with that switch, no build needed.
-- Next, the faces turned away left out by the GPU: 0.5 ms of 15.4 in the headset on 4 December. From over the surface
-  the picture is the same (the frames' solids are wound the other way from Godot's: `cull_front`, and the shader's
-  turn of the normal left out); from under it the pieces are open at the ground and need both sides, and so does the
-  moment the drone flies through a beam.
+  in a dive at 16x on `plane_penrose_frames`. The picture is the same (`monkey_smooth` at 36 s, 6 runs: one chunk and
+  nine differ by no more than two runs with nine). To measure in the headset with that switch, no build needed; if it's
+  faster there, `GRID` in `frames.rs` becomes 1.
 - Designed, not built: far beams from a mesh without the sides that can't face the eye, the instance mirrored so the
   eye is always on the drawn side. Some 0.4 to 0.6 ms more, only with one chunk a level (else the draw calls it adds
   take it back) and only 50 to 60% of the beams qualify; less once the GPU drops the faces turned away.
 - Settled, don't retry: leaving out pieces hidden by the body (0 to 9% of them), smaller chunks.
 
 Origin: the cut in two since c6b5832 (8 December, the beams' bend), on every map; found by the count above.
-Last checked: 2026-12-23, on 44165b8, in the cloud (software drawing: counts and pictures, no frame rates).
+Last checked: 2026-12-24, on 6672e11, in the cloud (software drawing: counts and pictures, no frame rates).
 
 ### [ ] The floor's parts by their distance from the eye (A1's 4b: a pushed lens's millions of triangles)
 
@@ -1419,30 +1482,67 @@ Not built, neither asked for:
 
 ### [ ] Should the frames count as ground for auto scale?
 
-### [ ] Map changes seen as they happen
-
-The user keeps creative control of the maps' design and wants to see an agent's map changes as they happen (14
-December; added to the list 21 December, in this order).
-
-#### A live bridge into the user's open Blender
-
-At the start of the next session of map design with the user, where it pays off: a small bridge of the add-on's own
-(in place of the third-party Blender MCP server: an open port running any code, asset services not needed, Blender
-5.2 unverified) that runs a change in their open Blender as one named undo step, checks the file, sends back a
-viewport screenshot and leaves saving to them. Also: panel sliders for the design settings they change often.
-
-Added with the user's go, 21 December, now that Claude Code and Codex both work here:
-- For every agent: a folder the add-on watches plus a small command any agent's shell runs, not a server set up in
-  each harness. Each undo step names its agent ("Claude: warmer colours"), so the user knows whose change Ctrl+Z
-  takes back. One agent at a time changes the open Blender (as one writer per checkout): another agent's change
-  waits until the first one's turn is over.
-- The agent brings its own ideas within the user's preferences: two or three variations, each a separate named undo
-  step that says what it tries; the user picks.
-- The bridge's rules go into the add-on's AGENTS.md and docs once it's built, so every agent follows them.
-
 ## 5. New combinations and engines
 
-### [ ] A general fractal engine, copies of copies, in place of the digit fractals
+### [~] The Earth wrapped onto other shapes
+
+The user, 23 December: "im interested in applying earth tiles to non sphere shapes", conformally, "that way things can
+look distorted from high up, but flatten out and look normal when you dive in", with the monkey as the test, "both smooth
+and mesh"; the fog should "match the shape of the object recieving the earth tiles" (they picked it thicker where the
+ground is stretched). It takes the place of Google's tiles on a sphere map (dropped the same day), and their own Google
+map stays as it is. How it works and how a map is made: docs/earth.md, "On other shapes".
+
+Origin: a new map, no bug.
+
+Done: both monkeys drawn with a made-up planet, from outside the whole shape down to a town's streets, the fog and the
+glow following the shape (pictures and a filmed dive, in the cloud). Flown there too, auto scale on: 14 dives straight
+down from 30,000 km at 20 to 1,000 newtons, 6 on the smooth monkey and 8 on the flat-faced one, all come to rest on the
+ground, 12 drone lengths off. The first ones on the flat-faced monkey didn't always: the search for the ground took down
+as toward the planet's middle (how far down to look, the tiles about the drone, the holes' footprints), so from under a
+finer tile come in over it the drone took the shape's far side for its ground. Mended, and the streaming test has a shape.
+Flown from the head over an ear's rim and on (six flights, 300 and 40 km up, the pilot's and the Easy controls): never
+under the ground. Two more slips of the shape's found and mended there and in more dives, each with a test: while a tile
+was loading, a thin part's far side was taken for the ground (over the smooth ear's tip the drone's size swung seven
+times over; now 1.18 times in a frame at most), and under a finer tile come in over it, by the tile's edge, the drone was
+moved into the ground beside it, half a second long (now lifted straight up: 4 frames under at most in 12 dives at 1,000
+newtons). And the boxes round a few of the big tiles (levels 3 to 6) were up to 37% too small for what's in them, so such
+a tile could go missing at the edge of the view: they hold the shape's own points now, with a test.
+And one of every Earth map's, the globe's too (found by a test that puts the drone under the made-up town again and again,
+24 December): the floor, between two walls nearer together than itself, a hair off facing each other, moved the drone to
+where their planes meet, 955 km off in one frame. A step of it is ten times what's missing at most now, with a test.
+
+Left:
+- Which way is up turns at once where the nearest ground passes from one part of the shape to another: up to 34 degrees in
+  a frame round the smooth ear, 94 where flat faces meet. The picture doesn't jump (three such places compared, on the
+  smooth monkey), the Easy controls ease it (the view at most 3 degrees a frame), and so does the HUD's horizon on a shape
+  (at most 2.5 a frame; on other flat-faced maps it still jumps). How it feels is a pilot's to say.
+- A pilot's own flight, on the Mac and then worn.
+- On the Quest both monkeys hold 72 fps now, in all four views of `tools/quest_shape.sh` at the full picture size (24
+  December, 2e8f771, nothing worn, 40 to 43 degrees; 44 to 64 before that day's speed-up): 6.6 to 7.1 ms of the GPU a
+  frame as if at 680 MHz for the smooth one, 6.8 to 7.5 for the flat-faced one, where 13.9 is the most. The sky is 0.6
+  to 2.6 ms of it. With the ground's air in the pixels as before it's 7.0 to 10.1 ms for a picture of 0.60 to 0.89 of
+  the size each way; with the hidden tiles drawn too, up to 8.7 high up and 10.0 low down. No ground missing in the
+  eight pictures. Left: a long dive's memory there, and how it flies (the pilot's flight above).
+- The monkeys' own meshes joined into one closed surface (head and eyes) by scripts that aren't in the repo.
+- Google's tiles on a shape: not tried (a billed session, the user's to start), and their terms are silent on bending.
+  The synthetic tileset, whose tiles are made as theirs are, goes on.
+
+Last checked: 2026-12-24, this pull request: the flights above, in the cloud with software drawing; the Earth
+as it was, five views nine times over against main's (the same to the last pixel but in two runs, 1 to 3 pixels of
+230,400, why isn't known; main's own runs were all the same; made before the last two mends, which change nothing on a
+globe), `earth_synthetic` and `fast_approach` (16 dives) PASS. The cheaper sky and the eased horizon, the same day: old and
+new pictures from six views of each monkey (the same to the eye but on the flat-faced one from 200 km up, where the far
+edge's rim is a little thicker; both ways are as near the light round the true triangles), both eyes in the stand-in headset
+(PR 25's) from three places, a giant drone's among them, and three flights over the ears' rims. The tiles left out and the
+air at the corners, the same day: 42 views from anywhere about both monkeys with the hidden tiles and without (6,226 tiles
+and 4,259), no ground missing; eight flights the same way at 15 to 2,000 km, at most 3 odd pixels in a picture; the air
+against the pixels' own, six flights of each monkey: over 8 levels of 255 apart in at most 0.05% of the pixels, all on
+outlines; both eyes in the stand-in headset; `earth_synthetic` PASS. On the Mac with all of it, the autopilot's dive onto
+each from about 22,000 km (1280x720): on the ground after 20 and 18 s, 120 frames a second on the way down, 101 to 120 and
+89 to 120 there while tiles came in, 580 and 773 MB of tiles at the end, one long frame aside from the start's and the
+pictures' (55 ms, the smooth one); `fast_approach` on both, 0 of 16 through the ground.
+
+### [~] A general fractal engine, copies of copies, in place of the digit fractals
 
 The user, 13 December: "i want the generality and dont want to limit myself, a forest of trees was just one
 example ... i ultimately want this to replace the existing fractal engine". A fractal as a set of copies of itself
@@ -1493,12 +1593,12 @@ Decided (the user, 22 December):
   and a cube is either whole or its 8 corners, with no shape between.
 
 One system with the solid fractals (the Mandelbulb and the Menger sponge, drawn a pixel at a time by marching rays:
-`march.rs`, being written on a branch of its own), two ways of drawing (the user, 22 December):
+`march.rs`), two ways of drawing (the user, 22 December):
 - Shared: the drone's place (a center in whole numbers, a unit with its own exponent, scaled by a power of two about
   the drone), auto scale, stop at surface, clicks, the HUD's height and horizon, the spectator's state, the map file's
   outer keys. Each fractal answers the same questions: how far the nearest surface is and which way, how far a line may
   go without passing it, where a line meets it. The flight's half of it (`Surroundings`) every map has already.
-- The trees bring an address beside the place, an exact search, and triangles in clumps. The solid fractals bring a
+- The trees bring an address beside the place, an exact search, and triangles. The solid fractals bring a
   distance that's never too far (the sponge's exact, the bulb's 1.04 to 4.3 times too short), and a shader that meets
   the same surface as the engine (99.9 to 100% of the rays that end, in ten views; up to 4%, along a wall's horizon,
   run out of steps short of it).
@@ -1513,30 +1613,161 @@ One system with the solid fractals (the Mandelbulb and the Menger sponge, drawn 
 
 The order, each step flown before the next: the numbers and the closest point, tested with no picture; the fork; the
 endless climb; the export from Blender; the nine-branch tree, measured in the headset; a small forest; the two old
-maps beside their old versions; Blender's drawing, and the digit fractals deleted; bark. It starts once section 1's
-bugs are done (the user, 22 December: the bugs first).
+maps beside their old versions; Blender's drawing, and the digit fractals deleted; bark. The first step was started
+ahead of section 1's bugs (the user, 23 December: "yes do both").
 
-### [~] Solid fractals drawn a ray a pixel: the Menger sponge and the Mandelbulb (`march.rs`)
+The first step is written (`place.rs`, `surface.rs`, `copies.rs`), tested with no picture; the second, the fork, drawn
+and flown (`ErCopies`, `.copies.json`, `tools/copies_map.py`); the third, the endless climb; the fourth, trees
+designed in Blender and exported (the add-on's `tools/copies_design.py`, `tools/export_map.py`); the fifth, the
+nine-branch tree; and the sixth, a small forest (`tools/copies_map.py`'s `forest`). The user asked for all of it up to
+the forest straight through (23 December), knowing some may be redone. The seventh, the two old maps, flies beside their
+old versions with the look the user picked (24 December). The old code goes once the headset's times are good and the
+user has said yes to the new maps.
+Last checked: 24 December.
+- The sponge and the bulb on the shared part flew the same as before, every frame's state alike over 24,000 frames,
+  and drew the same pictures to the byte.
+- A question (how far, whether a move meets it) takes 3 to 17 us on a cloud core for trees of nine and four copies.
+  Each time the flight comes some 30 times nearer or leaves the neighborhood last looked at, the pieces near it are
+  found again: under 1 ms 40 generations down, but 2 to 4 ms at 400 (some 160 decades), as every generation above is
+  gone through. If deep dives hitch on it in the headset: keep how far off each generation above is, and go only
+  through those that may have come near.
+- An endless map is looked at so far above the drone that a limb left out is one in a million: 26 generations for nine
+  copies at 0.4, 16 for 0.4 down to 0.2 (not the 11 first worked out, which counted only limbs of the drone's own size
+  and not a bigger one's side).
+- A limb's wall is a surface from inside as from outside. Where branches grow through others, the drone is deep in
+  some giant's limb every few hundred generations up (in made-up maps: 1 in 200 a generation), its wall as far off as
+  the limb is big; counted as "inside a solid" from the generation it was found at, it would have stopped auto scale
+  there for good (the code review's find, 23 December).
+- The fork (three copies: straight, leaning, and mirrored at a quarter): each solid is one instance of a mesh whose
+  corners the shader works out from 16 numbers told from the eye, so nothing is built or cut, and a trunk a million
+  times the view is as true as a twig. The picture agrees with the engine's own rays within a pixel at the start, 603
+  pieces and 243 decades down, in a mirrored copy, by a wall and from inside a branch (there at the Mac's whole screen
+  too since 24 December, its wall then cut twice as fine and a line of sky in it closed); flown through 100 loops and
+  back up by its states, every view was the one it was on the way down. A view has up to 1,750 solids and 52,000
+  triangles and takes 0.3 to 1 ms to pick on a cloud core, on a thread of its own.
+- The climb: from beside the first branch a hundred bigger ones up (some 36 decades), round whatever's in the way, and
+  home by another way, on twelve maps (the fork and one of two kinds at odd angles, six seeds each): back to within a
+  billionth of the distance to the surface, the view the same to the pixel. High up the picture agrees with the
+  engine's rays as it does at the start. The way up was found to hold two traps: auto scale's From the Start stops the
+  drone growing past its start's distance (such maps have it off), and on the way back the drone's place was left to a
+  branch a hundred forks too big, whose ball it had come through (each search went the long way round, slower the
+  farther it was). What's thinner than a pixel isn't drawn. A twig comes in at a pixel's width, which on a still
+  picture isn't seen; whether far twigs shimmer in the headset is to be looked at there.
+- From Blender: a kind of piece is a collection, each copy an empty, moved, turned, mirrored and sized as any object,
+  with a preview of a few generations. The rules the export writes put every piece where the preview shows it, to 3
+  parts in 100,000 of its size, on 100 made-up designs (4,208 pieces), by the export and by the engine both. The
+  user's own tree (its nine empties, read from the file, which isn't changed) looks the same in Blender and in the
+  game, before and after two of its branches are moved.
+- The nine-branch tree is light enough by the count (1,200 places on the way in, the headset's pixels): 260,000
+  triangles in a typical view and 320,000 at most, all round the drone, in 19,000 to 32,000 solids picked in 2 to 7 ms
+  on a thread of a cloud core. The Cantor Cubes, at 72 fps in the headset, have 411,000 and 579,000. So the clumps of
+  twigs weren't built: a level for what's 1.5 to 3 pixels thick and one for 6 to 15 took a third off, and a solid
+  outside the view is dropped before its corners are worked out. There's room for a fuller tree: the four shortest
+  branches at 0.3 instead of 0.19 have 540,000 and 750,000; all nine at the file's 0.4 have 2.6 and 4 million, too
+  many still. If the headset's timing says otherwise: solids sorted by which way they are, so that those behind aren't
+  sent at all.
+- The forest: 44 pines, oaks, poplars and maples (the nine-branch tree), the seed picking each one's kind and place, on
+  a round island 16 units across. The ground, the rock under it and the leaves are a second kind of solid, a flat disk
+  with a round edge; one is drawn from two pixels across, or the smallest leaves would be most of a view. By the count
+  (900 places, the headset's pixels, all round the drone): 600,000 triangles in a typical view among the trees, 930,000
+  in one of ten and 1.2 million at most (110,000 from outside), in 62,000 to 118,000 solids picked in 12 to 54 ms on a
+  thread of a cloud core. With one copy fewer at each end of an oak and the smallest leaves a fifth smaller it's
+  430,000, 660,000 and 780,000, and looks much the same: not needed so far (the next line).
+- Timed 24 December, held still, `tests/march_time.gd`: in the headset 72 fps in eight views of the nine-branch tree and
+  the forest, 7.2 to 11.7 ms of the GPU's 13.9; on the user's Mac 120 a second in six, up to 918,000 triangles. Both
+  eyes against the engine (`tests/xr_copies.gd`) are still to be run in the headset.
+- The forest is in the game's list as "The Forest" (`vectors/maps/forest.copies.json`; the user, 24 December, of its
+  film: "the forest looks good!"). Blender's design has no disks yet, so its ground and leaves come from the script alone.
+- Nothing in a tree moves or changes shape as the drone comes nearer, only new twigs come in: flown at made-up trees
+  step by step, everything drawn before is still there, where it was.
+- The two old maps, Cantor Cubes and Sierpinski, are on it too (`copies/cells.rs`, `copies_cells.gdshaderinc`;
+  the same map files: [docs/maps.md](docs/maps.md)), to be flown beside today's before the old code goes. They have
+  no solid at any size, only finer dust, so a cube is whole while it's under 6 pixels wide, and then its gaps come in
+  where they are. All cubes that small would be 3 million triangles; drawn is a piece 1/20 as big as it's far, and
+  each pixel's ray goes on through the lattice inside it. All round the drone, over 1,000 places at the headset's
+  pixels: 71,000 triangles typically and 95,000 at most for the cubes (411,000 and 579,000 today), 83,000 and 106,000
+  for the Sierpinski. The picture and the engine's rays agree for 99.98% of the pixels or more, at the start, a
+  hundred pieces up and in each eye of the stand-in headset, and a view 1e65 times closer is the same however it was
+  reached. The user's pick from films, 24 December: specks of 6 pixels (blocks of 20 with today's bold cubes were the
+  other). The panel's Outlines and Cavity do nothing on them: a line is as wide as the specks, and each gap just coming
+  in was a black dot.
+- What they cost is the pixels' work. On the user's M1 at 2752x1676, 24 December, where today's maps take 8.3 ms a frame
+  or less, the cubes took 20.7 and the Sierpinski 10.9. Brought down, the picture the same: each pixel worked out once
+  (Godot's screen renderer draws all that's solid twice, its depth first; these are drawn as what may be seen through
+  is), a ray crossing the widest gap it's in in one step (10.5 with both), the cubes' gaps looked up as the bits of one
+  number and the panel's lines, which find nothing to draw there, no longer looked for (8.6), and the fog worked out at
+  the pieces' corners. With all of it the cubes take 8.38 and the Sierpinski 8.34, today's 8.33 and 8.34, and a view with
+  nothing in it 8.33 (what the screen holds a frame at). In the headset
+  (release 0.34.0, 24 December) the Sierpinski is right in each eye and holds 72 frames a second, its GPU at 7.9 ms of
+  the 13.9 (6.0 with blocks of 20 pixels, 5.9 today's). The cubes' shader wasn't made there: 30 varyings, where the
+  headset takes 28 and a Mac 31. It has 26 now, and is to be looked at there again.
+- Selected again when it's some nine times bigger than it's far from the nearest speck, the drone is held off that
+  one by its floor and is at the next at once, its size jumping (random controls, 24 December; today's maps have no
+  floor). A flight that starts ten of its sizes off doesn't come there.
+- A start picked at random beside the home branch was inside another tree's branch in 1 of 20 to 1 of 75 endless trees
+  tried. Its distance doesn't tell (a wall's is the same from both sides, and stop at surface then holds the drone
+  in), so the engine is asked whether it's inside (`Flown::inside()`), and the map's loading warns of it.
+
+### [~] Solid fractals drawn a ray a pixel: the Menger sponge, the Mandelbulb and the Mandelbox (`march.rs`)
 
 A first trial, 22 December, written from the published math (docs/research.md): a map kind of its own, `.march.json`
-(`tools/march_map.py`), nothing else changed. Both fly with auto scale, stop at surface, clicks and the spectator
+(`tools/march_map.py`), nothing else changed. All fly with auto scale, stop at surface, clicks and the spectator
 view. The sponge is sharp at any depth (flown headless to 1e-340, eight minutes at full throttle and never through a
 wall, drawn and checked at 1e-102, its numbers at 1e-250, at corners and edges too). The Mandelbulb is rich to some 6
-to 12 decades down, then drawn out into smooth sheets, its own shape.
+to 12 decades down, then drawn out into smooth sheets, its own shape. The Mandelbox (the user's wish) is the first made
+from a list of steps, the way for any new shape; it keeps its forms at any depth (flown headless to 1e-277, drawn and
+checked at 1e-100, its numbers at 1e-300, on creases too). The user likes the look of all three (22 December, from
+pictures).
 Last checked: 22 December.
-- The user likes the look (22 December, from pictures). The Mandelbox comes next (the user's wish), a pull request of its
-  own after this one.
 - In the headset (22 December, `tests/march_time.gd`; 13.9 ms is a frame's room, 2.1 of it taken with nothing drawn), the
   GPU's ms at 1.0, 0.7 and 0.5: the sponge 11.2, 11.2 and 6.2, deep down 19.7, 12.4 and 11.7, at an edge 23.1, 12.0 and
   11.3; the Mandelbulb from outside 11.4, 11.3 and 10.7, close to it 88, 31 and 18.6, deep down 94, 33 and 19.4. Maps open
-  at 0.5: 72 fps but for close to the bulb and deep down it, 52 and 48. All of it on the Mac is still to be timed.
+  at 0.5: 72 fps but for close to the bulb and deep down it, 52 and 48.
+- Nothing on a fractal visibly moves as you near it, detail only appears (the user's rule, 23 December: "like the way
+  frames appear on a flat surface as you get closer"). The sponge and the Mandelbox held to it already; the bulb's bumps
+  swelled out of smooth walls and its patches changed color. Its rays now stop at half the distance off, and a step of
+  its orbit colors only its own small spots (24 December, the user's pick from a film): 4 times nearer, 7 to 8 of 10
+  points have the color they had (4 to 6 before). It takes 2% more steps a ray from outside, 17 to 22% more close up and
+  deep down.
+- Then the bulb was made faster with the same picture (24 December, `LONGER` and `CURVED` in `march/bulb.rs`): close up
+  and deep down a frame takes some half the time or less in software drawing. In the headset (24 December), GPU ms at 1.0,
+  0.7 and 0.5, before both changes, with the first, with both: from outside 11.2, 11.6 and 10.6; 12.9, 11.6 and 11.4;
+  12.8, 11.4 and 11.4. Close to it 88, 32 and 19.4; 108, 41 and 23.1; 61, 27 and 15.2. Deep down 94, 35 and 20.7; 116, 44
+  and 27.5; 62, 27 and 14.2. So at 0.5 it was 1.3 ms over a frame's room close up.
+- On the Mac (24 December, 8.3 to 9.3 ms a frame with nothing drawn, one run each), ms a frame at 1.0, 0.7 and 0.5, before
+  both changes and with them: close to the bulb 307, 165 and 86; 203, 108 and 58. Deep down 374, 211 and 109; 218, 129 and
+  72. From far away it's slower: 17.9, 14.1 and 10.5; 23.2, 16.0 and 12.1. The sponge at 1.0 and 0.5: 24
+  and 9.4, at an edge 72 and 28. The Mandelbox: whole 53 and 19, close to it 433 and 138, where it's densest 475 and 156,
+  deep down 290 and 99: too slow for the headset close up as it is, where it hasn't been timed.
+- A first pass goes before the picture (24 December, `march_first.gdshaderinc`): a ray for every 4 by 4 pixels, as far as
+  all of theirs are clear, and theirs start there. In software drawing at 0.5, what a frame takes over one with nothing
+  drawn: close to the bulb 139 ms to 92, deep down it 157 to 100, from far away 39 to 19, the sponge at an edge 88 to 53,
+  close to the Mandelbox 413 to 227. The picture is the same but for pixels along edges, and shakes no more as the view
+  turns. A view along a wall gains least: 0.95 of the work left in the worst of 63 on dives.
+  On the Mac (24 December, 2752 by 1676 pixels, 8.3 to 9.4 ms with nothing drawn), whole frames at 1.0, 0.7 and 0.5,
+  without it and with it: close to the bulb 167, 79 and 42; 107, 53 and 31. Deep down 201, 94 and 49; 126, 62 and 35. From
+  far away 22, 13 and 9; 12, 8 and 8. The sponge at an edge 74, 38 and 22; 40, 23 and 15. The Mandelbox at 0.7 and 0.5: whole
+  25 and 15, 14 and 10; close to it 195 and 103, 102 and 62; where it's densest 223 and 115, 127 and 70; deep down 134 and
+  71, 71 and 41. At 1.0 it gained nothing then: without the panel's lines a fractal was marched over the view itself there,
+  with no first pass. Now it's drawn into a picture first on a screen at any share (in software drawing 581 ms to 318 close
+  to it). To be timed in the headset, which marches over the view itself at 1.0 still.
+  Left to try: a pass at 16 by 16 before it (some 5%, simulated); fewer pixels by themselves where a view is heavy, as the
+  floors have it (auto resolution).
 - A heavy view that follows a light one has a long frame or two there, 101 to 313 ms at 1.0, each once: the headset draws it
   at the light one's size, three times the pixels, till its system has shrunk it a second or two later (its log's
   `SF=0.89` with `App=291ms`, then `SF=0.50`). That's the bulb's long frame; the sponge's 101 to 116 ms look like two such
   in a row, not made sure of. At 0.5 it should be a fifth of that. Nothing done about it.
-- To do if it goes on: a first pass at a few pixels a ray, the rest starting from it; the picture's edges smoothed (each
-  pixel is one ray, so they crawl); its depth written, for anything drawn among it; a gap of the bulb's too thin for
-  the drone told from a wall (five minutes into a dive, 1e-74, among sheets thinner than itself, it stood still).
+- With the panel's Cavity or Outlines on (the screen's), the fractal's own picture keeps each pixel's normal beside its
+  light, and that's laid over the view as a solid thing: no ray is marched twice. In the cloud (23 December) that adds
+  some 4 ms of software drawing at 640 by 360 whatever the fractal, 5% or so of a near Mandelbulb's frame. The picture
+  shakes 25 to 47% more with the lines as the view turns, still under half as much as `sierpinski`'s or
+  `torus_strapwork`'s. On the Mac it adds about 1 ms. The Mandelbox has none (the user's pick from pictures): rough down
+  to the pixel, it got grain from them.
+- The sponge and the bulb stay on their own code: as lists they look the same and go as deep, but cost about 2 to 3 times
+  the frame (`march.rs`). An equation typed in could come later, on the same arithmetic (docs/research.md).
+- To do if it goes on: the picture's edges smoothed (each pixel is one ray, so they crawl); its depth written, for
+  anything drawn among it; a gap of the bulb's too thin for the drone told from a wall (five minutes into a dive, 1e-74,
+  among sheets thinner than itself, it stood still).
 
 ### [~] A hyperbolic map, as a separate place to fly: endless rooms in curved space
 
@@ -1601,8 +1832,6 @@ watch for: in the headset the farthest room looks only 12 m away with 20 m rooms
 ## 6. Blender on the Rust engine
 
 Godot already calls the engine; this makes Blender call it too, so each feature is written once.
-
-### [ ] Blender's tick as one call into the engine (the scheduler and worker threads in Rust)
 
 ### [~] The add-on's flight features as a thin caller over the core
 
@@ -1676,14 +1905,9 @@ d. flight.py's own pose math deleted (scale(), _loop_scale(), auto_scale(), tida
 gravity_pull(), stop_at_surface(), the odometer, controls.convert()), and the features vectors recorded from the
 core's side from then on.
 
-### [ ] The giant functions redesigned
-
-The giant functions redesigned (`parts.settle`, `surface_substitution.settle`, `level_bars`, `build_level`).
-
 ### [~] Each Python module deleted once its Rust version has flown
 
-Each Python module deleted once its Rust version has flown in Blender; `build_process.py` and
-`background.py` removed.
+Each Python module deleted once its Rust version has flown in Blender.
 - The sphere maps (22 December): the add-on's own math, about 3,500 lines (`sphere_chart.py`, `sphere_exact.py`,
   `parts_ico.py` and most of `sphere.py`, `sphere_ico.py`, `sphere_sierpinski.py`, `parts_sphere.py`, `planet.py`),
   replaced by the engine's through the binding (`py_sphere.rs`). In the cloud, against the version before: 336 pictures
@@ -1698,9 +1922,45 @@ Each Python module deleted once its Rust version has flown in Blender; `build_pr
   as two flights of one version are). With tiles streaming, a frame's ticks 1.5 ms in the middle where they were 3.9,
   the draws' slowest hundredth 18 ms where it was 28. On the Mac (23 December) the same paths too, within 0.4 mm, and
   ticks of 0.4 ms where they were 1.1. No longer read: Draco, PNG and WebP tiles, which Google's aren't (the view says
-  so). Left: the core's release with it, the add-on's wheels, a flight on the Mac over Google's tiles in a window.
+  so). Left: the add-on's half on core 0.33.0, a flight on the Mac over Google's tiles in a window.
+- The surface maps (22 December): their floors, 3D frames, giant levels, loops, recenters, point below and builds, some
+  14,000 lines of the add-on (most of `surface.py`, `surface_substitution.py`, `parts.py` and `background.py`; all of
+  `subdivision.py`, `parts_substitution.py`, `substitution.py`, `schedule.py`, `build_process.py`, `motif.py` and
+  others), replaced by `crates/surface`, one call a tick through the binding (`py_map.rs`'s SurfaceMap; SphereFrames
+  for a sphere's). In the cloud, against the version before, every build made in its tick: 59 flights over 25 maps on
+  the same path with the same loops, levels and pieces, the meshes the same to a float's last digits. (A last digit
+  apart in the drone's place grows eightfold a loop by 8: two flights that differ by one drift apart some ten loops on.)
+  On the smooth Penrose sphere and Darb-i Imam torus a few bars are cut finer (above, "Bars cut wrong beside a smooth
+  map's uneven corner"), at most 3 sight lines in 1,000 another color. At real time the old version fell up to 35 levels
+  behind the drone where the new keeps up. Left: a run on the Mac of pull request 52, the core's release with it, the
+  add-on's half.
+- The Mandelbrot floor's exact numbers (22 December): where it is in the complex plane, the reference orbit, its search
+  and skip-ahead tables, some 340 lines of `mandelbrot.py`, replaced by the engine's `mandelbrot.rs` through
+  `py_mandelbrot.rs`; the shaders and settings stay. Four made-up flights of 5,000 to 43,000 frames, down to a zoom of
+  1e290 and over 700 loops, old against new: every place saved, orbit and offset the same to the last bit, the tables
+  to their last digit; 0.4 ms a frame for 3.2. The dive and climb of `tools/core_flight_check.py` the same frame for
+  frame, twenty pictures of a dive to 1e10 pixel for pixel. Left: as above.
+- Left in Python: the digit fractals (`fractal.py`), until the general fractal engine takes them.
+- Once that's out, five functions of the engine that only the old Python called, and only their own tests call now:
+  `tiling::split_near`, `tiling::clip_half_planes`, `keep::from_point`, `near::lattice_given`, `Records::set_drawn`.
 
 ## 7. Housekeeping
+
+### [ ] The headset's hold: its own endings, on the headset itself
+
+`tools/quest_hold.sh`'s hold ends by itself (24 December): 30 minutes after the last test, without power, too hot, or
+with its watch gone, as it's asked for 3 minutes at a time (`prox_close --ei duration`, from Meta's own command line
+tool) and renewed by the watch once a minute. All of it seen only against a stand-in. To look at once on the headset:
+- A hold left on for 5 minutes stays on: that a renewal does put the end off is taken from the tool's words alone. If it
+  doesn't, the headset sleeps and locks after 3 minutes.
+- The cable out for 2 minutes, lying down: held no longer, the app stopped, and `status` says "no power" once it's back.
+  That's also whether the watch outlives the cable.
+- The same on a face: the flight goes on. The app is stopped only if the sensor's last event says nobody wears it,
+  which read right lying down.
+- Whether the battery read every 30 seconds costs a timed test a frame.
+
+Origin: the hold's first version, whose only own end was the 8 hours.
+Last checked: 2026-12-24, on 2ccf9c8: 29 cases against the stand-in, with two shells.
 
 ### [ ] The add-on into this repo, and the internal names
 
@@ -1730,19 +1990,17 @@ December), so macOS blocks it till it's allowed once in System Settings.
 Once the bugs are fixed (agreed with the user, 22 December), so the first version people try is a solid one. Today
 GitHub has only the engine, as the add-on's wheels; the README's pitch says so, to change with it. It needs:
 - The maps to share, the user's to choose, exported into the app (never the Google key: the Earth asks for one's own).
-- The Quest's APK with those maps alone; to install it, people need developer mode on.
+- The Quest's app with those maps alone: `tools/quest_build.sh` makes it, as Meta's store would take it, and checks it
+  against the store's rules for an upload. Which rules the game itself doesn't meet yet, and what's only the user's to
+  do (the signing key, the account): `docs/quest-store.md`. Outside the store, people need developer mode on.
 
 ## 8. Later ideas
 
-### [ ] Faces of five or more sides taken as they are (today a build script cuts them into triangles)
+### [~] Faces of five or more sides taken as they are (the add-on's half)
 
-### [ ] Smooth videos of any logged flight
-
-A logged surface flight replays at 9 steps a second (the flight state isn't carried across a change of world: see
-`docs/testing.md`, the flight recorder), so only the Earth's flights make smooth videos. Proposed: carry a state
-across a world change in the engine, so every logged flight renders smooth; log the state every frame; and a
-`tools/flights.sh movie` in the repo (today's script is outside it). Held off (the user, 21 December): a live flight
-recorded from the spectator view makes a smooth video today, the README's demo included.
+The engine takes them (23 December: a four-sided tile at each corner, `crates/surface/src/polygons.rs`). Left: the
+Blender add-on's Tile Selected Object, whose Own Faces and Penrose still cut them into triangles. Its change is written
+and checked, on top of the add-on's half of the surface maps, and goes out after it, on a core release that has this.
 
 ### [ ] More controls than the radio's switches
 
@@ -1761,10 +2019,22 @@ The user's to say or to try (each written out in its item above):
   the substitution floor's slow-dive item).
 - By hand in the headset: Head Moves Drone with a gamepad flying, the orbit switch with the panel open, a gamepad's
   stale taps (the reviews' item); the Earth's sky from its start (the orb under the globe, the stars still); a smooth
-  map's load, a short wait over black till it's whole (the smooth map's start item).
+  map's load, a short wait over black till it's whole (the smooth map's start item); a very first start (a new
+  profile), its question answered by a trigger or a stick (`tests/xr_first_start.gd` passes in the stand-in headset).
+- By hand in the headset: its own menu opened and shut in flight, then the headset taken off and put on again (the
+  flight paused, the panel open after, a button flies on: `docs/design.md`, the settings panel).
 - A map exported again while it's flown (desktop): loaded again in place, the drone where it was (`godot/reload.gd`).
   Tests pass on the Mac, an export from Blender 5.2.2 over the map being flown too; not yet flown by hand. The longest
-  frame as it loads is 58 to 114 ms there, a hitch that shows.
+  frame as it loads was 58 to 114 ms there; on 24 December 30 to 41 ms by a dive, and by the sticks on the smooth Darb
+  torus 37 to 70, outside the maps' ticks and with no second map being made ready (`tests/reload_map.gd` says so; not
+  looked into). A map changed in the first seconds of a flight there can still hold the drone a second or two, while its
+  first surfaces are built. The Penrose plane's new map has a first tick of 0.1 to 0.17 s in the cloud: its giant levels
+  all cut in it (`decide` and `finish` in `tick_cost()`). An Earth map keeps the tiles it has, unless
+  the file names others or another shape (`take_tiles()`).
+- An agent's map changes seen as they're made in the open Blender (the live bridge, on the add-on's main since 24
+  December: `docs/bridge.md` there), and its Design panel's sliders. Tests pass on a Mac of GitHub's; not yet tried in
+  the user's own Blender, on a copy of a map first. Its switch is off each time Blender starts, unless they'd rather
+  have it stay on.
 - The spectator view in Resolume or VDMX; the tree maps' branches at the tips or along each branch (section 5).
 
 Older, unchanged:

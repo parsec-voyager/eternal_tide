@@ -19,7 +19,7 @@
 
 use crate::chart::{Nearest, V3};
 use crate::hash::Map;
-use crate::numbers::{Q5, int_float, integer_ratio, quotient};
+use crate::numbers::{Q5, bits_of, int_float, integer_ratio, ldexp, quotient};
 use crate::patch;
 use dashu::base::{BitTest, UnsignedAbs};
 use dashu::integer::IBig;
@@ -286,7 +286,7 @@ const ANSWERS_KEPT: usize = 4;
 type Expansions = Vec<(Option<Vec<u8>>, Expansion)>;
 
 /// A patch's expansion in steps about a deep search's base: the point d steps from the base is, in steps from the
-/// base's point, c + sum e[a][b] (d - about)^a (d - about)^b
+/// base's point, c + sum e[a][b] x^a y^b, (x, y) = (d - about) / stride
 #[derive(Debug, Clone)]
 struct Expansion {
     e: Vec<f64>,
@@ -294,13 +294,20 @@ struct Expansion {
     /// Where it's taken about, in steps from the base: the base itself, or for a patch far off it the patch's middle
     /// (Smooth::steps_expansion())
     about: [f64; 2],
+    /// How many steps its offsets are taken in at a time (stride_of())
+    stride: f64,
 }
 
 impl Expansion {
-    /// Its derivatives (a times by u, b by v) d steps from the base, the point itself (0, 0) without c
+    /// Its own offset for d steps from the base
+    fn strides(&self, d: [f64; 2]) -> [f64; 2] {
+        [(d[0] - self.about[0]) / self.stride, (d[1] - self.about[1]) / self.stride]
+    }
+
+    /// Its derivatives (a times by u, b by v; by a stride, not a step) d steps from the base, the point itself (0, 0)
+    /// without c
     fn derivative(&self, order: usize, d: [f64; 2], a: usize, b: usize) -> Result<V3, Stop> {
-        let d = [d[0] - self.about[0], d[1] - self.about[1]];
-        patch::evaluate(&self.e, order, d, a, b).map_err(|error| Stop::Bad(error.0))
+        patch::evaluate(&self.e, order, self.strides(d), a, b).map_err(|error| Stop::Bad(error.0))
     }
 
     /// The point d steps from the base, from the base's
@@ -312,12 +319,17 @@ impl Expansion {
     /// Where it comes nearest a target (from the base's point), by Newton's steps from d
     fn nearest(&self, order: usize, r: V3, d: [f64; 2]) -> Result<[f64; 2], Stop> {
         let (about, c) = (self.about, self.c);
-        let d = [d[0] - about[0], d[1] - about[1]];
-        let found = patch::newton(&self.e, order, [r[0] - c[0], r[1] - c[1], r[2] - c[2]], d)
+        let found = patch::newton(&self.e, order, [r[0] - c[0], r[1] - c[1], r[2] - c[2]], self.strides(d))
             .map_err(|error| Stop::Bad(error.0))?;
+        let found = found.map(|x| x * self.stride);
         Ok(if about == [0.0, 0.0] { found } else { [found[0] + about[0], found[1] + about[1]] })
     }
 }
+
+/// Past 2^WALK_BITS steps across a face a walk down its exact tree takes its offsets in more steps at a time, a float's
+/// range being 2^1024 (Smooth::steps_expansion(), Smooth::offsets()). (Deeper still a foot's own offset passes it, past
+/// 2,000 halvings by a corner of three faces of the smooth Darb torus: 11 minutes of a dive at 3 heights a second)
+pub(crate) const WALK_BITS: usize = 1000;
 
 /// How many deep searches' bases are kept (Trees::searches) before they're all let go
 const SEARCHES_KEPT: usize = 256;
@@ -336,6 +348,9 @@ pub enum Need {
     Patch(usize),
     /// What's at a node of an irregular face's exact tree (the face, the path)
     Node(usize, Vec<u8>),
+    /// On a chart with the vertex fix (the game's): all the nodes of exact trees a walk of many points came to, at once
+    /// (each its face, the path)
+    Nodes(Vec<(usize, Vec<u8>)>),
     /// By a border: the limit point of a corner of a node of a face's exact tree (the face, the path, the corner)
     Corner(usize, Vec<u8>, usize),
 }

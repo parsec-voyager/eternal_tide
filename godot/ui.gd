@@ -42,6 +42,9 @@ var borrowed := false
 ## Whether the app has never been started here before: there are no settings of yours yet (menu.gd then asks what you'll
 ## fly with)
 var first_start := false
+## The map (its map_name) whose own kept settings are put aside: the first lesson's while it's flown, which needs its
+## world as its file has it (lesson.gd)
+var put_aside := ""
 ## The panel's width and the space round it, in units of a window UNIT_HEIGHT high (scaled to the window: the panel is
 ## as much of it at any size or pixel density)
 const UNIT_HEIGHT := 1000.0
@@ -200,6 +203,7 @@ var tab_left := {}
 ## Pause, Quit and the X, in a row over the list: the panel's left column with it
 var head_buttons: HBoxContainer
 var pause_button: Button
+var shut_button: Button
 var message: Label
 var units := 1.0
 
@@ -295,12 +299,13 @@ func attach(new_map, name := "", path := "", dressed := false) -> void:
 	refresh()
 
 
-## The settings kept for the map flown put on a node of it: yours for every map, its own, the controller's
+## The settings kept for the map flown put on a node of it: yours for every map, its own (but those put aside), the
+## controller's
 func dress(node) -> void:
 	# A map exported before a setting existed gets it at the add-on's default, as an old .blend opened with a newer
 	# add-on does (the map's own settings stay)
 	node.fill_settings(JSON.stringify(schema_defaults()))
-	for saved in [profile["settings"], profile["maps"].get(map_name, {})]:
+	for saved in [profile["settings"], {} if map_name == put_aside else profile["maps"].get(map_name, {})]:
 		for group in saved:
 			# (the app's own kept for a map aren't the map's: attach() tells them)
 			if group == "app":
@@ -616,6 +621,25 @@ func set_open(open: bool, by_controller := false) -> void:
 		get_tree().paused = false
 		pause_button.button_pressed = false
 		closed.emit()
+
+
+## The flight paused as by the panel's Pause, its button on, the panel open or not (the headset's own menu: xr.gd, which
+## puts the panel to sleep after). An Assign under way is given up, as it ends its own pause when nothing's moved and the
+## flight would go on under the menu; a setting just changed is saved now, as the app may be quit from there.
+func pause() -> void:
+	if learning != "":
+		stop_learn("")
+	if dirty:
+		write_profile()
+	pause_button.button_pressed = true
+	get_tree().paused = true
+
+
+## The open panel's X marked, for a controller's press to shut it
+func ready_to_shut() -> void:
+	nav_on = true
+	nav_pointer = 0.0
+	nav_to(shut_button)
 
 
 func place() -> void:
@@ -996,10 +1020,10 @@ func build() -> void:
 	menu.tooltip_text = "The start menu: the first lesson, the worlds"
 	menu.pressed.connect(func() -> void: menu_wanted.emit("list"))
 	head_buttons.add_child(menu)
-	var shut := pill("✕", Color(0.9, 0.5, 0.5))
-	shut.tooltip_text = "Close the panel"
-	shut.pressed.connect(func() -> void: shut_wanted.emit())
-	head_buttons.add_child(shut)
+	shut_button = pill("✕", Color(0.9, 0.5, 0.5))
+	shut_button.tooltip_text = "Close the panel"
+	shut_button.pressed.connect(func() -> void: shut_wanted.emit())
+	head_buttons.add_child(shut_button)
 	var title := Label.new()
 	title.text = "Eternal Tide"
 	title.add_theme_font_size_override("font_size", 20)
@@ -1768,14 +1792,15 @@ func thumbnail_path(name: String) -> String:
 ## the kind its file's name ends in; one renamed since goes by its name now)
 func name_of(path: String) -> String:
 	var name := path.get_file().trim_suffix(".json")
-	for kind in [".scene", ".earth", ".mandelbrot", ".sphere", ".fractal", ".march", ".rooms"]:
+	for kind in [".scene", ".earth", ".mandelbrot", ".sphere", ".fractal", ".march", ".rooms", ".copies"]:
 		name = name.trim_suffix(kind)
 	return RENAMED.get(name, name)
 
 
 ## A sphere's and a fractal's settings and pictures were kept with the kind in their names ("sierpinski.fractal", as
 ## their cards showed them) until 18 December 2026, and a renamed map's under its old name: taken over under the names
-## they have now, once
+## they have now. That alone doesn't write your settings' file: they're saved so with your next change (a plain start
+## after a test in the headset wrote it, with nobody there, 24 December 2026)
 func adopt_old_names() -> void:
 	for old in profile["maps"].keys():
 		var name := name_of(String(old) + ".json")
@@ -1783,7 +1808,6 @@ func adopt_old_names() -> void:
 			if not profile["maps"].has(name):
 				profile["maps"][name] = profile["maps"][old]
 			profile["maps"].erase(old)
-			dirty = true
 	if borrowed:
 		return
 	var folder := DirAccess.open(thumbnails_dir())
@@ -1842,14 +1866,26 @@ func has_thumbnail() -> bool:
 	return borrowed or FileAccess.file_exists(thumbnail_path(map_name))
 
 
-## A picture of the view (main.gd's, without the panel, HUD or text) kept as the map flown's
-func keep_thumbnail(image: Image) -> void:
+## A picture of the view (main.gd's, without the panel, HUD or text) kept as a map's. It's made small and saved on
+## another thread, and put on the map's card alone: done in a frame, with every card made anew, that frame took an eighth
+## of a second, two seconds into each map's first flight (on the user's Mac, 24 December 2026)
+func keep_thumbnail(image: Image, name: String) -> void:
 	if borrowed:
 		return
 	DirAccess.make_dir_recursive_absolute(thumbnails_dir())
-	image.resize(320, maxi(1, roundi(320.0 * image.get_height() / image.get_width())), Image.INTERPOLATE_LANCZOS)
-	image.save_png(thumbnail_path(map_name))
-	build_maps()
+	var path := thumbnail_path(name)
+	var saving := WorkerThreadPool.add_task(func() -> void:
+		image.convert(Image.FORMAT_RGB8)
+		image.resize(320, maxi(1, roundi(320.0 * image.get_height() / image.get_width())), Image.INTERPOLATE_LANCZOS)
+		# (whole or not at all, if the game's quit meanwhile)
+		if image.save_png(path + ".part") == OK:
+			DirAccess.rename_absolute(path + ".part", path))
+	while not WorkerThreadPool.is_task_completed(saving):
+		await get_tree().process_frame
+	WorkerThreadPool.wait_for_task_completion(saving)
+	for map in map_cards:
+		if name_of(map) == name:
+			map_cards[map].icon = ImageTexture.create_from_image(image)
 
 
 # ----- the look -----

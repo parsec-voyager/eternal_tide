@@ -15,9 +15,9 @@ into by changing the drone's scale. A major creative goal is live psychedelic vi
 a VJ instrument. The user flies the Godot game on a MacBook Air M1 (fanless, 8 GB) and in a Quest 3 headset; keep the
 engine useful for other kinds of flight too.
 
-- `crates/`: the Rust engine, shared by both hosts. `engine` (floors, tilings, surfaces), `core` and `flight` (the
-  drone's flight; `python` builds them as the Blender add-on's wheel), `earth` (Google's 3D tiles), `godot` (the
-  Godot extension).
+- `crates/`: the Rust engine, shared by both hosts. `engine` (floors, tilings, surfaces), `surface` (a surface map
+  flown by it), `core` and `flight` (the drone's flight), `earth` (Google's 3D tiles), `python` (all of them as the
+  Blender add-on's wheel), `godot` (the Godot extension).
 - `godot/`: the Godot project (scripts, maps, tests). `tools/`: the test and flight scripts. `README.md` and
   `spec/`: the architecture. `TODO.md`: the one to-do list (below).
 - The Blender add-on is its own repo for now (`eternal_tide_blender`, with its own AGENTS.md). Blender is where maps
@@ -29,6 +29,7 @@ engine useful for other kinds of flight too.
 - `docs/`: how the project is built, tested and measured, for any agent: [docs/modules.md](docs/modules.md)
   (where things live), [docs/testing.md](docs/testing.md) (what to run for a change, the flight recorder, the test
   gaps), [docs/quest.md](docs/quest.md) (the headset's build, tests and measuring),
+  [docs/quest-store.md](docs/quest-store.md) (the build for Meta's store, its rules and how the game stands on each),
   [docs/pitfalls.md](docs/pitfalls.md) (Godot's, Rust's, CI's and the shell's traps),
   [docs/earth.md](docs/earth.md) (Google's 3D tiles), [docs/design.md](docs/design.md) (the user's design
   rules), [docs/maps.md](docs/maps.md) (particular maps and their lessons), [docs/research.md](docs/research.md)
@@ -199,20 +200,22 @@ What to run for each kind of change, how the tests run, and every gap they've ha
 
 - Use only the Android SDK's adb, `~/Library/Android/sdk/platform-tools/adb`. It reaches the headset only on the
   Mac's cable; a script stops when an adb read comes back empty (the headset may be on a wall charger).
-- When the user unlocks it: run `tools/quest_hold.sh on` first (the headset stays awake; it has an 8-hour safety
-  stop, run `on` again before it), and tell them at once, in your first line, that the hold is on and they can take
-  it off; look at anything else only after. If headset tests are coming, start the hold the moment they say
-  unlocked: a headset left to sleep locks again. Under the hold it reads as worn though nobody wears it; don't send
-  `automation_disable` under a hold. Before a test, `adb shell dumpsys trust | grep -c deviceLocked=1`: locked, ask
-  the user to unlock it. Never work around the lock screen, ask for the passcode, or dismiss system dialogs blindly.
+- When the user unlocks it: run `tools/quest_hold.sh on` first (the headset stays awake; it wants the Mac on its
+  charger, and ends by itself 30 minutes after the last test, without power, at 52 degrees, or after 8 hours), and
+  tell them at once, in your first line, that the hold is on and they can take it off; look at anything else only
+  after. If headset tests are coming, start the hold the moment they say unlocked: a headset left to sleep locks
+  again. Under the hold it reads as worn though nobody wears it; don't send `automation_disable` under a hold. Before
+  a test, `adb shell dumpsys trust | grep -c deviceLocked=1`: locked, ask the user to unlock it. Never work around the
+  lock screen, ask for the passcode, or dismiss system dialogs blindly.
 - Once the user has given you work, the headset is yours to use: install or restart builds without asking, and say
   so, even while they're flying it. Don't open the app for them after an install. Describe each test ride before it
   starts (what it does, how long), flagging rough ones (fast dives, fast replays): the user often rides along.
-- Handing it back: `adb shell am force-stop org.eternaltide.flight`, `tools/quest_hold.sh off`, and tell the user.
-  Let it cool when it's hot (a running app keeps it at 46 to 47 degrees; a flight right after a long battery ran at
-  45 fps behind the thermal guard): after long batteries tell the user and let it cool, the app stopped and the hold
-  off. Never suggest unplugging or moving it while it's held or about to be used; after an adb drop, say the hold is
-  still on and when its safety stop comes.
+- The tests done, hand it back at once, also with nobody there: a forgotten hold on a Mac that ran empty took its
+  battery to 70 degrees (23 December 2026). Handing it back: `adb shell am force-stop org.eternaltide.flight`,
+  `tools/quest_hold.sh off`, and tell the user. Let it cool when it's hot (a running app keeps it at 46 to 47 degrees;
+  a flight right after a long battery ran at 45 fps behind the thermal guard): after long batteries tell the user and
+  let it cool, the app stopped and the hold off. Never suggest unplugging or moving it while it's held or about to be
+  used; after an adb drop, say the hold is still on and when its safety stop comes.
 - No drastic adb moves (reconnects, kill-server, tcpip, reboots, force-stops, installs) while another agent is using
   it: read-only adb (status, dumpsys, getprop, `logcat -d`) is fine; offer the drastic test for a quiet moment.
 - Building, installing, testing and measuring in the headset: [docs/quest.md](docs/quest.md). The extension for

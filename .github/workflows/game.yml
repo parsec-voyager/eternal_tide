@@ -1,6 +1,6 @@
 # The Godot game for Windows and Linux PCs: its extension built on each, the game exported from them with
 # tools/desktop_build.sh, and the exported game started on each, so a break on a PC shows here and not first at whoever
-# is sent a build.
+# is sent a build. And the Quest's: its extension, and the app as Meta's store takes it, held against the store's rules.
 #
 # The Mac's isn't built here: it's built and flown on the owner's Mac every day, and GitHub's macOS runners are too few
 # (wheels.yml's head; on 23 December 2026 a job here waited 15 minutes for one and got none). The game's own tests run on
@@ -17,11 +17,11 @@ name: game
 on:
   push:
     branches: [main]
-    paths: ["godot/**", "crates/**", "Cargo.*", "tools/desktop_build.sh", "docs/playing.txt",
-            ".github/workflows/game.yml"]
+    paths: ["godot/**", "crates/**", "Cargo.*", "tools/*_build.sh", "tools/game_copy.sh", "tools/fetch_godot_addons.sh",
+            "tools/quest_store_check.py", "docs/playing.txt", ".github/workflows/game.yml"]
   pull_request:
-    paths: ["godot/**", "crates/**", "Cargo.*", "tools/desktop_build.sh", "docs/playing.txt",
-            ".github/workflows/game.yml"]
+    paths: ["godot/**", "crates/**", "Cargo.*", "tools/*_build.sh", "tools/game_copy.sh", "tools/fetch_godot_addons.sh",
+            "tools/quest_store_check.py", "docs/playing.txt", ".github/workflows/game.yml"]
   workflow_dispatch:
 
 # (as wheels.yml's: a pull request's new push takes the place of its run, main's runs are let finish)
@@ -35,6 +35,9 @@ permissions:
 defaults:
   run:
     shell: bash
+
+env:
+  GODOT_VERSION: "4.7.2"
 
 jobs:
   extension:
@@ -80,14 +83,67 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  quest:
+    # The Godot extension for the Quest (Android, arm64) built as the Mac builds it, by cargo-ndk with the same NDK and
+    # API level, and the tests compiled for Android without running them (no runner has an arm64 Android to run
+    # them on): an Android-only break, in the host or in a test, shows here rather than first in the headset.
+    name: android-arm64 (Quest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      # r28, the NDK the Mac's Quest builds use; the runner's image carries r27, r29 and r30, so it's installed
+      NDK_VERSION: "28.1.13356709"
+      CARGO_NDK_VERSION: "4.1.2"
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      # ANDROID_NDK_HOME, which cargo-ndk reads first, is the image's default NDK (r27) until it's set here
+      - name: Android NDK
+        run: |
+          ndk="$ANDROID_HOME/ndk/$NDK_VERSION"
+          if [ ! -f "$ndk/source.properties" ]; then
+            echo y | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" | tail -n 3
+          fi
+          grep Pkg.Revision "$ndk/source.properties"
+          echo "ANDROID_NDK_HOME=$ndk" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$ndk" >> "$GITHUB_ENV"
+
+      # Before cargo-ndk's install, so the cache keeps that too. Saved from main only, as the other extensions'
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk --version "$CARGO_NDK_VERSION" --locked
+
+      - name: Build the Godot extension
+        run: cargo ndk -t arm64-v8a -P 29 build --release -p eternal_return_godot
+
+      # Uploaded before the tests' build, so a test that doesn't compile for Android still leaves the extension
+      - uses: actions/upload-artifact@v7
+        with:
+          name: godot-android-arm64
+          path: target/aarch64-linux-android/release/libeternal_return_godot.so
+          if-no-files-found: error
+          retention-days: 7
+
+      # Every host-free crate's tests (the Python and Godot bindings have none to run on Android), in the debug
+      # profile: a compile break is the same in either, and debug skips the release profile's LTO for each of some
+      # 60 test binaries
+      - name: Build the tests
+        run: >-
+          cargo ndk -t arm64-v8a -P 29 test --no-run
+          -p eternal_return_core -p eternal_return_engine -p eternal_return_flight -p eternal_return_earth
+
   export:
     name: export
     needs: extension
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    env:
-      GODOT_VERSION: "4.7.2"
-      GODOT_SHA512: 9aa00f7a605200940bce3027a567b782f49bd8e940dd06ae9e987bd65aee1b1467edd56ed84fcdcbdd44354bf613bdbb4e5d2913e925850368e150c59ed54c65
     steps:
       - uses: actions/checkout@v7
 
@@ -97,15 +153,19 @@ jobs:
           merge-multiple: true
           path: godot/bin
 
-      # Godot and the two export templates (desktop_build.sh fetches those the first time)
-      - uses: actions/cache@v6
+      # Godot and its export templates (the build scripts fetch those the first time)
+      - &godot-kept
+        uses: actions/cache@v6
         with:
           path: |
             ~/godot
             ~/.local/share/godot/export_templates
           key: godot-${{ env.GODOT_VERSION }}
 
-      - name: Godot
+      - &godot
+        name: Godot
+        env:
+          GODOT_SHA512: 9aa00f7a605200940bce3027a567b782f49bd8e940dd06ae9e987bd65aee1b1467edd56ed84fcdcbdd44354bf613bdbb4e5d2913e925850368e150c59ed54c65
         run: |
           [ -x ~/godot/godot ] && exit 0
           mkdir -p ~/godot
@@ -159,3 +219,53 @@ jobs:
           [ "${code:-0}" = 0 ]
           if grep -E "^(SCRIPT )?ERROR|panicked" log.txt; then exit 1; fi
           grep -E "^t [0-9.]+ s: " log.txt
+
+  quest-app:
+    # The game as Meta's store takes it (tools/quest_build.sh): a release build with flat Penrose, signed with a key made
+    # for it and thrown away, and held against the store's rules for an upload (tools/quest_store_check.py), so a change
+    # that breaks one shows here. No runner can start it.
+    name: Quest app, by the store's rules
+    needs: [extension, quest]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: extension-linux-x64
+          path: godot/bin
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: godot-android-arm64
+          path: godot/bin/android/arm64
+
+      - *godot-kept
+
+      - *godot
+
+      # Gradle itself and what it takes from Maven for the build, kept: fetched anew by every run, it was refused three
+      # times on 24 December 2026 (429, too many requests). What it takes follows from these files: Godot's version, the
+      # plugin's, the preset. After a change of theirs it starts from the last one's and fetches only what's new
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('tools/game_copy.sh', 'tools/quest_build.sh', 'tools/fetch_godot_addons.sh', 'godot/export_presets.cfg') }}
+          restore-keys: gradle-
+
+      # (Gradle's own process stays up after a build, its lists of what's kept still open: ended before they're saved)
+      - name: Build and check it
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          GODOT=~/godot/godot tools/quest_build.sh "$RUNNER_TEMP/quest" vectors/maps/plane_penrose_frames.json
+          for gradle in ~/.gradle/wrapper/dists/*/*/*/bin/gradle; do "$gradle" --stop; done
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: quest-app
+          path: ${{ runner.temp }}/quest/
+          retention-days: 7

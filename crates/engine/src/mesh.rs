@@ -46,6 +46,27 @@ fn inward(sides: usize, s: usize) -> &'static [(i64, i64)] {
     if sides == 4 { INWARD_QUAD[s] } else { INWARD_TRIANGLE[s] }
 }
 
+/// About how far off a face's corners, of its parameters, its bounds are told ([`Mesh::growth`])
+const TOLD_FROM: f64 = 0.35;
+
+/// [`Mesh::corner_power`] by a vertex of these faces and edges
+fn power_by(corners: &[Vec<usize>], faces: &[(usize, usize)], edges: &[usize]) -> Option<f64> {
+    let n = faces.len();
+    let sides = corners[faces.first()?.0].len();
+    if n < 3 || edges.len() != n || faces.iter().any(|&(f, _)| corners[f].len() != sides) {
+        return None;
+    }
+    // How big each split leaves the faces round the corner beside the last: half by a regular one, less by one of
+    // fewer (the second eigenvalue of the scheme's step there)
+    let turn = (std::f64::consts::TAU / n as f64).cos();
+    let shrink = if sides == 3 {
+        0.375 + 0.25 * turn
+    } else {
+        (5.0 + turn + (std::f64::consts::PI / n as f64).cos() * (2.0 * (9.0 + turn)).sqrt()) / 16.0
+    };
+    Some(-shrink.log2() - 1.0)
+}
+
 /// A lattice point, the same from every face it's on; ordered as the add-on's key tuples are (vertices, then edges,
 /// then points inside faces; each by its numbers in turn).
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -75,10 +96,38 @@ pub struct Mesh {
     edge_sides: Vec<Vec<(usize, usize, bool)>>,
     vertex_faces: Vec<Vec<(usize, usize)>>,
     vertex_edges: Vec<Vec<usize>>,
+    vertex_power: Vec<Option<f64>>,
+    subdivided: bool,
     sigma_lo: Vec<f64>,
     sigma_hi: Vec<f64>,
     sigma_most: f64,
     bend: Vec<f64>,
+    /// Which of the mesh's parts each face is of (part_of())
+    parts: Vec<usize>,
+}
+
+/// Which part of a mesh each face is of, the parts numbered as their first faces come: faces that share an edge are of
+/// one (a monkey's eyes are parts of their own)
+fn parts(side_edge: &[Vec<usize>], edge_sides: &[Vec<(usize, usize, bool)>]) -> Vec<usize> {
+    let mut parts = vec![usize::MAX; side_edge.len()];
+    let mut count = 0;
+    for first in 0..side_edge.len() {
+        if parts[first] != usize::MAX {
+            continue;
+        }
+        parts[first] = count;
+        let mut faces = vec![first];
+        while let Some(f) = faces.pop() {
+            for &(g, ..) in side_edge[f].iter().flat_map(|&e| &edge_sides[e]) {
+                if parts[g] == usize::MAX {
+                    parts[g] = count;
+                    faces.push(g);
+                }
+            }
+        }
+        count += 1;
+    }
+    parts
 }
 
 /// A point of a lattice near a point: one on a face's side, shared with the faces round it, by its key; one inside a
@@ -239,7 +288,7 @@ impl Mesh {
             side_edge.push(edges);
             side_forward.push(forwards);
         }
-        let vertex_edges = vertex_faces
+        let vertex_edges: Vec<Vec<usize>> = vertex_faces
             .iter()
             .map(|around| {
                 let mut edges: Vec<usize> = around
@@ -251,7 +300,10 @@ impl Mesh {
                 edges
             })
             .collect();
+        let vertex_power = vertex_faces.iter().zip(&vertex_edges).map(|(round, edges)| power_by(&faces, round, edges));
+        let vertex_power = vertex_power.collect();
         let sigma_most = sigma_hi.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
+        let parts = parts(&side_edge, &edge_sides);
         Ok(Mesh {
             sides: faces.iter().map(|f| f.len()).collect(),
             corners: faces,
@@ -260,11 +312,101 @@ impl Mesh {
             edge_sides,
             vertex_faces,
             vertex_edges,
+            vertex_power,
+            subdivided: false,
             sigma_lo,
             sigma_hi,
             sigma_most,
             bend,
+            parts,
         })
+    }
+
+    /// How far a point of face f is from its corner k, in its parameters, by how far it is from either end of each of
+    /// the face's two ways (u and 1 - u, v and 1 - v): u + v from a triangle's first corner, 1 - u and 1 - v from its
+    /// others, the further of the two ways from a quad's
+    pub fn off_corner(&self, f: usize, k: usize, [u, v]: [[f64; 2]; 2]) -> f64 {
+        let [at_u, at_v] = self.corner_ends(f, k);
+        let off = match (self.sides[f], k) {
+            (3, 0) => u[0] + v[0],
+            (3, 1) => u[1],
+            (3, _) => v[1],
+            _ => u[at_u].max(v[at_v]),
+        };
+        off.max(0.0)
+    }
+
+    /// The end of each of face f's two ways its corner k is at: 0 where u (or v) is 0, 1 where it's 1
+    pub fn corner_ends(&self, f: usize, k: usize) -> [usize; 2] {
+        [(k == 1 || k == 2 && self.sides[f] == 4) as usize, (k >= 2) as usize]
+    }
+
+    /// How many faces are round face f's corner k
+    pub fn corner_faces(&self, f: usize, k: usize) -> usize {
+        self.vertex_faces[self.corners[f][k]].len()
+    }
+
+    /// On a subdivision's surface (Loop's or Catmull and Clark's), the power of the way to face f's corner k a step of
+    /// the face's parameters shrinks as toward it: 0 by a regular corner (six triangles, four quads), more by one of
+    /// fewer faces (by three triangles as the way itself, by four its 0.42th power), and less by one of more, where
+    /// steps grow (by 14 its -0.26th). None by a border, and where quads and triangles meet.
+    pub fn corner_power(&self, f: usize, k: usize) -> Option<f64> {
+        self.vertex_power[self.corners[f][k]]
+    }
+
+    /// How many times as far as by its face's greatest stretch ([`Mesh::sigma_hi`], told off its corners) what lies
+    /// within `r` of a point of face f (both in its parameters, the point as [`Mesh::off_corner`] takes one), or of any
+    /// point within `about` of that one, may reach from it on a subdivision's surface: more than 1 by a corner of many
+    /// faces, where steps grow without end, and less by one of few, where they shrink to nothing (on the smooth Darb
+    /// torus and the smooth monkey a step by a corner of 3 to 16 faces is 0.25 to 0.97 times as long at most as this
+    /// has it, half a side to a ten-thousandth off it)
+    pub fn growth(&self, f: usize, ends: [[f64; 2]; 2], about: f64, r: f64) -> f64 {
+        let (mut least, mut most) = (1.0f64, 1.0f64);
+        for k in 0..self.sides[f] {
+            let Some(power) = self.corner_power(f, k) else { continue };
+            let off = self.off_corner(f, k, ends);
+            if power > 1e-9 {
+                // (a triangle's corner is off by its height's share: a step across it is up to 1.16 times as much)
+                let far = off + about + 2.0 * r;
+                if far < TOLD_FROM {
+                    least = least.min((far / TOLD_FROM).powf(power));
+                }
+            } else if power < -1e-9 {
+                let near = (off - about).max(r);
+                if near < 2.0 * TOLD_FROM {
+                    most = most.max((near / TOLD_FROM).powf(power) / (1.0 + power));
+                }
+            }
+        }
+        if most > 1.0 { most } else { least }
+    }
+
+    /// Have the mesh's surface a subdivision's (Loop's or Catmull and Clark's): [`Mesh::pinched`] and the bars' sizes
+    /// ([`crate::cells::grown`]) go by it from here
+    pub fn subdivided(&mut self) {
+        self.subdivided = true;
+    }
+
+    pub fn is_subdivided(&self) -> bool {
+        self.subdivided
+    }
+
+    /// How long a step of face f's parameters is beside how long its sides say, at most, `out` (of a side's length)
+    /// from a point of it on the surface; `off` tells how far the point is from each of the face's corners
+    /// ([`Mesh::off_corner`]). Less than 1 by a subdivision's corners of few faces alone, toward which steps shrink
+    /// ([`Mesh::corner_power`]). (By a corner of many they grow, as slowly as the 0.26th power by one of 14: left
+    /// out, tiles there are drawn as big as their face's.)
+    pub fn pinched(&self, f: usize, out: f64, off: impl Fn(usize) -> f64) -> f64 {
+        if !self.subdivided {
+            return 1.0;
+        }
+        let by = |k: usize| {
+            let Some(power) = self.corner_power(f, k).filter(|&power| power > 1e-9) else { return 1.0 };
+            // (steps s^a long s off the corner: a way of w on the surface takes s to (s^(1 + a) + (1 + a) w)^(1 / (1 + a)))
+            let way = (off(k) / TOLD_FROM).min(1.0).powf(1.0 + power) + (1.0 + power) * out / TOLD_FROM;
+            way.clamp(1e-300, 1.0).powf(power / (1.0 + power))
+        };
+        (0..self.sides[f]).map(by).product()
     }
 
     pub fn len(&self) -> usize {
@@ -368,6 +510,20 @@ impl Mesh {
         &self.corners[f]
     }
 
+    /// Whether a key is a point of the mesh's lattice m cells across a face
+    pub fn has(&self, key: &Key, m: &IBig) -> bool {
+        let on = |t: &IBig| *t >= IBig::ZERO && t <= m;
+        match key {
+            Key::Vertex(v) => *v < self.vertex_faces.len(),
+            Key::Edge(e, t) => *e < self.edge_sides.len() && on(t),
+            Key::Face(f, i, j) => match self.sides.get(*f) {
+                Some(3) => on(i) && on(j) && i + j <= *m,
+                Some(_) => on(i) && on(j),
+                None => false,
+            },
+        }
+    }
+
     /// Every (face, I, J) a key is
     pub fn params(&self, key: &Key, m: &IBig) -> Vec<(usize, IBig, IBig)> {
         match key {
@@ -392,6 +548,17 @@ impl Mesh {
     /// A key's (I, J) in a face it's on
     pub fn param_in(&self, key: &Key, m: &IBig, face: usize) -> Option<(IBig, IBig)> {
         self.params(key, m).into_iter().find(|(f, _, _)| *f == face).map(|(_, i, j)| (i, j))
+    }
+
+    /// Which of the mesh's parts face f is of: the faces reached from it across sides (a monkey's eyes are parts of
+    /// their own)
+    pub fn part_of(&self, f: usize) -> usize {
+        self.parts[f]
+    }
+
+    /// How many parts the mesh is in
+    pub fn part_count(&self) -> usize {
+        self.parts.iter().max().map_or(0, |last| last + 1)
     }
 
     /// The face across face f's side s (None at the mesh's rim)

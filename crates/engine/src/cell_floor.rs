@@ -39,7 +39,7 @@ pub struct Job {
 /// if known), or failed
 #[derive(Debug, Clone)]
 pub enum Finished {
-    Built { d: i64, world: String, built: Built, ran: Option<f64> },
+    Built { d: i64, world: String, built: Box<Built>, ran: Option<f64> },
     Failed { d: i64 },
 }
 
@@ -274,7 +274,7 @@ impl CellFloor {
                 Finished::Failed { d } => self.forget_job(d),
                 Finished::Built { d, world, built, ran } => {
                     if let Some(job) = self.take_job(d) {
-                        self.records.set_ready(d, &world, built);
+                        self.records.set_ready(d, &world, *built);
                         motion.costs.took(if job.coarse { "floor coarse" } else { "floor plain" }, ran, 1.0);
                         if job.urgent {
                             motion.took("floor", collected_at - job.asked);
@@ -511,13 +511,16 @@ pub fn build(
     let [bar_flatness, push_share, push_step, push_least_height, push_least_sin, split_ahead] = c.measures;
     let measures =
         crate::bars::Measures { bar_flatness, push_share, push_step, push_least_height, push_least_sin, split_ahead };
+    let window = ask.reach * if ask.coarse { c.box_corner } else { 1.0 };
+    let others = crate::below::other_parts(map.mesh, map.chart, map.search, world, ask.center, window, below.face, &m)?;
     let cells_ask = crate::cells::Ask {
         m: &m,
         scale,
         center: ask.center,
-        window: ask.reach * if ask.coarse { c.box_corner } else { 1.0 },
+        window,
         cap: c.cell_reach,
         start: (below.face, i, j),
+        others,
     };
     let floor_ask = crate::cells::FloorAsk {
         coarse: ask.coarse,

@@ -9,6 +9,7 @@ mod common;
 mod sub_map;
 
 use dashu::integer::IBig;
+use dashu::rational::RBig;
 use eternal_return_engine::below::{World, below};
 use eternal_return_engine::chart::V3;
 use std::f64::consts::TAU;
@@ -280,36 +281,108 @@ fn diving_at_a_vertex_of_many_faces() {
 }
 
 /// A camera over random points a tenth of a unit to a thousand from a vertex of four faces and one of three, a cell by
-/// them some 1e-10 and 1e-24 units: patches far smaller than they are off the base, and feet a great many cells off it
+/// them some 1e-10 and 1e-24 units 150 halvings down: patches far smaller than they are off the base, and feet a great
+/// many cells off it. By the one of three also where the eighth power of those is past a float's range, and at 1,100
+/// halvings, where the patches' own coefficients are under it
 #[test]
 fn by_vertices_of_few_faces() {
     let map = darb();
     let chart = map.chart();
     let mut seed = 26_150u64;
     let (mut tried, mut off) = (0, Vec::new());
-    for face in [1usize, 26] {
-        let n = IBig::from(488) << 150usize;
-        let world = World::new(n.clone(), map.rho, face, IBig::ZERO, IBig::ZERO);
+    for (face, depths) in [(1usize, vec![(150usize, 160usize)]), (26, vec![(150, 160), (250, 160), (1100, 20)])] {
         let corner = (face, IBig::ZERO, IBig::ZERO);
-        let up = unit(cross(beside(&corner, &n, (1, 0), 20.0), beside(&corner, &n, (0, 1), 20.0)));
+        let coarse = IBig::from(488) << 150usize;
+        let up = unit(cross(beside(&corner, &coarse, (1, 0), 20.0), beside(&corner, &coarse, (0, 1), 20.0)));
         let up = up.map(|x| x * dot(up, map.asked(|| chart.normal(face, 0.0, 0.0)).unwrap()).signum());
         let (a, b) = in_plane(up);
-        let corners = round(face, &IBig::ZERO, &IBig::ZERO, &n);
-        assert!(corners.len() < 5, "a vertex of few faces");
-        for number in 0..160 {
-            let away = 10f64.powf(-1.0 + 4.0 * rolled(&mut seed));
-            let (turn, height) = (TAU * rolled(&mut seed), 10f64.powf(-1.0 + 2.5 * rolled(&mut seed)));
-            let camera = along([0.0; 3], height, up, away * turn.cos(), a);
-            let camera = along(camera, away * turn.sin(), b, 0.0, a);
-            let start = Some(corners[number % corners.len()].clone());
-            let found = map.asked(|| below(&map.mesh, &chart, &map.search, &world, camera, start.clone())).unwrap();
-            tried += 1;
-            let told = found.height.abs() * map.rho;
-            if (told - height).abs() > 0.006 * away + 0.01 * height {
-                off.push(format!("face {face} {away:.3} off: {told} for {height}"));
+        for (levels, points) in depths {
+            let n = IBig::from(488) << levels;
+            let world = World::new(n.clone(), map.rho, face, IBig::ZERO, IBig::ZERO);
+            let corners = round(face, &IBig::ZERO, &IBig::ZERO, &n);
+            assert!(corners.len() < 5, "a vertex of few faces");
+            for number in 0..points {
+                let away = 10f64.powf(-1.0 + 4.0 * rolled(&mut seed));
+                let (turn, height) = (TAU * rolled(&mut seed), 10f64.powf(-1.0 + 2.5 * rolled(&mut seed)));
+                let camera = along([0.0; 3], height, up, away * turn.cos(), a);
+                let camera = along(camera, away * turn.sin(), b, 0.0, a);
+                let start = Some(corners[number % corners.len()].clone());
+                let found = map.asked(|| below(&map.mesh, &chart, &map.search, &world, camera, start.clone())).unwrap();
+                tried += 1;
+                let told = found.height.abs() * map.rho;
+                if !((told - height).abs() <= 0.006 * away + 0.01 * height) {
+                    off.push(format!("face {face} at {levels}, {away:.3} off: {told} for {height}"));
+                }
             }
         }
     }
     println!("{} of {tried} off: {:#?}", off.len(), &off[..off.len().min(12)]);
     assert!(off.is_empty(), "{} of {tried} off their height", off.len());
+}
+
+/// One face's nearest point, straight from its corner of fourteen faces 900 halvings down: the search there is some
+/// 1,250 down, where the numbers it goes by (a cell's size in its patch, its units, the fourth powers of those) are
+/// past a float's range one by one. (The whole point below looks at all fourteen faces: a minute the first time)
+#[test]
+fn by_a_vertex_of_many_faces_past_a_floats_range() {
+    let map = darb();
+    let smooth = &map.smooth.as_ref().unwrap().chart;
+    let n = IBig::from(488) << 900usize;
+    let corner = (24usize, IBig::ZERO, IBig::ZERO);
+    let (a, b) = (beside(&corner, &n, (1, 0), 20.0), beside(&corner, &n, (0, 1), 20.0));
+    let up = unit(cross(a, b));
+    let foot = beside(&corner, &n, (1, 1), 20.0);
+    assert!(dot(foot, up).abs() < 1e-6 * norm(foot), "flat to a float by the corner, so deep");
+    for (share, height) in [(1.0, 3.0), (0.03, 0.2), (0.4, -9.0)] {
+        let camera = along([0.0; 3], share, foot, height, up);
+        let found = map.asked(|| smooth.nearest(24, &corner.1, &corner.2, &n, camera)).unwrap();
+        let told = norm([0, 1, 2].map(|k| found.place[k] - camera[k]));
+        assert!((told - f64::abs(height)).abs() < 1e-3 * height.abs(), "{told} for {height}, {share} of the way out");
+    }
+}
+
+/// Random places inside irregular faces past 2^1024 cells across a face, where the middle of a face is past a float's
+/// range in cells: the point below a camera a few units up, and the points of the drawn surface about it against the
+/// exact ones
+#[test]
+fn inside_faces_past_a_floats_range() {
+    let map = darb();
+    let chart = map.chart();
+    let smooth = &map.smooth.as_ref().unwrap().chart;
+    let mut seed = 1_100u64;
+    let (mut tried, mut off) = (0, Vec::new());
+    while tried < 60 {
+        let n = IBig::from(488) << [1020usize, 1100, 1500][tried % 3];
+        let face = (rolled(&mut seed) * map.mesh.len() as f64) as usize;
+        let (u, v) = (0.02 + 0.9 * rolled(&mut seed), 0.02 + 0.9 * rolled(&mut seed));
+        if smooth.regular[face] || u + v > 0.97 {
+            continue;
+        }
+        tried += 1;
+        let place = |x: f64| (IBig::from((x * 2f64.powi(52)) as i64) * &n) >> 52usize;
+        let (i, j) = (place(u), place(v));
+        let world = World::new(n.clone(), map.rho, face, i.clone(), j.clone());
+        let up = unit(map.asked(|| chart.normal(face, u, v)).unwrap());
+        let height = 10f64.powf(-1.0 + 2.5 * rolled(&mut seed));
+        let start = Some((face, &i + IBig::from(30), &j - IBig::from(20)));
+        let camera = up.map(|x| x * height);
+        let found = map.asked(|| below(&map.mesh, &chart, &map.search, &world, camera, start.clone())).unwrap();
+        let told = found.height.abs() * map.rho;
+        if !((told - height).abs() <= 0.01 * height) {
+            off.push(format!("face {face} at ({u:.3}, {v:.3}): {told} for {height}"));
+        }
+        let cells = [(700, 300), (-900, 20), (-5, -800), (0, 1)];
+        let (gi, gj): (Vec<f64>, Vec<f64>) = cells.iter().map(|&(a, b)| (a as f64, b as f64)).unzip();
+        let of = |x: &IBig| RBig::from(x.clone()) / RBig::from(n.clone());
+        let drawn = map.asked(|| smooth.offsets(face, &of(&i), &of(&j), &of(&IBig::ONE), &gi, &gj)).unwrap();
+        for (&(a, b), drawn) in cells.iter().zip(&drawn) {
+            let point = (&i + IBig::from(a), &j + IBig::from(b));
+            let exact = map.asked(|| world.offset(&chart, face, &point.0, &point.1)).unwrap();
+            if !(0..3).all(|k| (drawn[k] - exact[k]).abs() <= 1e-9 * norm(exact)) {
+                off.push(format!("face {face} at ({u:.3}, {v:.3}), ({a}, {b}) on: drawn at {drawn:?} for {exact:?}"));
+            }
+        }
+    }
+    println!("{} off at {tried} places: {:#?}", off.len(), &off[..off.len().min(12)]);
+    assert!(off.is_empty(), "{} off at {tried} places", off.len());
 }

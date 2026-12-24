@@ -314,6 +314,17 @@ fn dot(a: V3, b: V3) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
+/// What to multiply a 2 x 2 system of lengths squared of this size by, both its sides, for its determinant to be inside
+/// a float's range: 1 where it is, else a power of 2, which rounds nothing. (A step of a deep level is 1e90 units by a
+/// vertex of sixteen faces: with an infinite determinant every step of the search was 0, and it ended where it began)
+pub(crate) fn in_range(size: f64) -> f64 {
+    if (1e-70..1e70).contains(&size) || !(size > 0.0 && size.is_finite()) {
+        1.0
+    } else {
+        2f64.powi(-size.log2().floor() as i32)
+    }
+}
+
 /// The most steps a nearest point is looked for in.
 pub const NEWTON_STEPS: usize = 12;
 
@@ -364,6 +375,8 @@ pub fn newton(e: &[f64], n: usize, r: V3, d: [f64; 2]) -> Result<[f64; 2], BadSh
             [gram[0][0] + dot(uu, off), gram[0][1] + dot(uv, off)],
             [gram[1][0] + dot(uv, off), gram[1][1] + dot(vv, off)],
         ];
+        let k = in_range(gram[0][0].max(gram[1][1]));
+        let (g, gram, h) = (g.map(|x| k * x), gram.map(|row| row.map(|x| k * x)), h.map(|row| row.map(|x| k * x)));
         let det = h[0][0] * h[1][1] - h[0][1] * h[1][0];
         let mut step = None;
         if det > 0.0 && h[0][0] > 0.0 {
@@ -491,6 +504,21 @@ mod tests {
         // And along a line through it
         let t = side_newton(&c, n, r, [0.0, 0.0], target, -5.0, 5.0, 0.3).unwrap();
         assert!((t - 1.0).abs() < 1e-9, "{t}");
+    }
+
+    #[test]
+    fn newton_takes_lengths_of_any_size() {
+        // The same patch and point in units 2^300 times smaller and larger, their fourth powers past a float's range:
+        // the same offset to the bit
+        let n = 4;
+        let c = patch(n);
+        let r = evaluate(&c, n, [0.21, -0.13], 0, 0).unwrap();
+        let found = newton(&c, n, r, [0.0, 0.0]).unwrap();
+        for power in [-300, 300] {
+            let unit = 2f64.powi(power);
+            let scaled: Vec<f64> = c.iter().map(|x| x * unit).collect();
+            assert_eq!(newton(&scaled, n, r.map(|x| x * unit), [0.0, 0.0]).unwrap(), found, "units of 2^{power}");
+        }
     }
 
     #[test]

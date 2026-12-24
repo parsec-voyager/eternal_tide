@@ -1,8 +1,9 @@
-//! Solid fractals drawn by marching rays (no mesh, nothing built): the Mandelbulb ([`bulb`]) and a folded one, the
-//! Menger sponge ([`folds`]), told by how far the nearest surface is from a point. The host's shader steps along each
+//! Solid fractals drawn by marching rays (no mesh, nothing built): the Mandelbulb ([`bulb`]), a folded one, the Menger
+//! sponge ([`folds`]), and any other that a list of steps makes, the Mandelbox first ([`steps`], its shader written from
+//! the list by [`shader`]), told by how far the nearest surface is from a point. The host's shader steps along each
 //! pixel's ray by that distance; the flight measures by the same numbers here, in float64.
 //!
-//! Both are maps applied over and over: the sponge folds space and makes it 3 times bigger, the bulb takes z to
+//! All are maps applied over and over: the sponge folds space and makes it 3 times bigger, the bulb takes z to
 //! z^8 + c. How far a point is from the surface is how far its orbit ends from the shape, over how much the steps on
 //! the way stretched. Worked out plainly, a point's place holds only a float's digits, and a dive runs out of them:
 //! float32 (a GPU's) some 5 decades in, float64 some 13. Here it never does:
@@ -16,27 +17,35 @@
 //!   own distance's size;
 //! - so a pixel's work and its rounding are the same at every depth, and its numbers ordinary float32 ones.
 //!
+//! (A drawn ray's points in the bulb start later still, by a curve: [`bulb::CURVED`].)
+//!
 //! The nearer a point is to the camera the later the level it may start from: the view is a set of balls about the
 //! camera ([`SHELLS`] of them, each [`SHELL_STEP`] times smaller than the last) with a start of its own each.
+//!
+//! The sponge and the bulb could be lists too, as deep and the same to look at (22 December 2026, drawn in software): the
+//! sponge's frame took 2.1 to 2.7 times as long and the camera's own math 5 to 40 times, the bulb's 1.8 to 2.3 and 2 to 3.
+//! So each keeps its own code (the sponge's knows that it repeats, cube by cube); a list is for new shapes.
 //!
 //! Written from the published math, no code read or taken: the bulb's power is Daniel White's and Paul Nylander's (2009;
 //! Wikipedia's "Mandelbulb"), its distance estimate 0.5 r ln r / dr as in V. da Silva, T. Novello, H. Lopes and L. Velho,
 //! "Real-time rendering of complex fractals" (arXiv 2102.01747); folding as a way to iterated function systems is
 //! Knighty's "Kaleidoscopic (escape time) IFS" (2010), as told in M. H. Christensen's "Distance Estimated 3D Fractals
-//! III: Folding Space" (2011); following one exact orbit by its neighbors' offsets is K. I. Martin's perturbation of the
+//! III: Folding Space" (2011); the Mandelbox is Tom Lowe's (2010), its distance as in Christensen's "Distance Estimated 3D
+//! Fractals VI: The Mandelbox" (2011); following one exact orbit by its neighbors' offsets is K. I. Martin's perturbation of the
 //! Mandelbrot set (2013), taken here to three dimensions.
 
 pub mod bulb;
+pub mod curve;
 pub mod folds;
+pub mod shader;
+pub mod steps;
 
 use crate::chart::V3;
-use crate::mandelbrot::{decimal, float_parts, frexp, shifted, to_float};
-use dashu::integer::IBig;
+pub use crate::place::{Place, Wide};
+use crate::surface::{RELAX, Surface};
 use std::ops::{Add, Mul, Neg, Sub};
+use std::sync::Arc;
 
-/// Fixed point bits a place has beyond what tells apart points a map unit apart: a float64's worth, and room for the
-/// rounding of an orbit's steps to grow along it
-pub const MARGIN: i64 = 96;
 /// The balls about the camera a view is worked out for, and how many times smaller each is than the one round it
 pub const SHELLS: usize = 8;
 pub const SHELL_STEP: f64 = 4.0;
@@ -125,100 +134,16 @@ pub fn stretches(m: &[[f64; 3]; 3]) -> (f64, f64) {
     (most.sqrt(), whole.abs() / (most * second).sqrt())
 }
 
-/// A number whose size no float may hold: value 2^exponent
-#[derive(Clone, Copy, Debug)]
-pub struct Wide {
-    pub value: f64,
-    pub exponent: i64,
-}
-
-impl Wide {
-    pub fn new(value: f64, exponent: i64) -> Wide {
-        let (mantissa, more) = frexp(value);
-        Wide { value: mantissa, exponent: exponent + more }
-    }
-
-    pub fn times(self, k: f64) -> Wide {
-        Wide::new(self.value * k, self.exponent)
-    }
-
-    /// As a float: 0 or an infinity past its range
-    pub fn float(self) -> f64 {
-        if self.exponent < -1070 {
-            return 0.0;
-        }
-        crate::numbers::ldexp(self.value, self.exponent.min(2000))
-    }
-
-    /// A fixed point number of bits over this one, as a float (an infinity past its range)
-    pub fn under(self, x: &IBig, bits: i64) -> f64 {
-        to_float(x, bits + self.exponent.clamp(-(1 << 40), 1 << 40)) / self.value
-    }
-
-    /// Another number in this one's power of two
-    pub fn share(self, other: Wide) -> f64 {
-        Wide { value: other.value, exponent: other.exponent - self.exponent }.float()
-    }
-
-    pub fn log2(self) -> f64 {
-        self.value.log2() + self.exponent as f64
-    }
-}
-
-/// Where the map is in the fractal, exactly: a map point p is at center + unit p, the center in fixed point, the unit
-/// (the fractal's own a map unit) as a mantissa and an exponent
-#[derive(Clone, Debug)]
-pub struct Place {
-    pub center: [IBig; 3],
-    pub bits: i64,
-    pub unit: Wide,
-}
-
-impl Place {
-    /// The bits a place needs at a unit's size
-    fn bits_at(unit: Wide) -> i64 {
-        MARGIN + ((-unit.log2()).ceil() as i64).max(0)
-    }
-
-    /// From decimal strings, exact to their last digit
-    pub fn new(center: [&str; 3], unit: f64) -> Result<Place, String> {
-        if !(unit > 0.0 && unit.is_finite()) {
-            return Err(format!("the unit: {unit}"));
-        }
-        let unit = Wide::new(unit, 0);
-        let digits = center.iter().map(|c| c.len()).max().unwrap_or(0) as i64;
-        let bits = Place::bits_at(unit).max(4 * digits + MARGIN);
-        let [x, y, z] = center.map(|c| decimal(c, bits));
-        Ok(Place { center: [x?, y?, z?], bits, unit })
-    }
-
-    /// Where a map point is, in the place's bits
-    pub fn at(&self, p: V3) -> [IBig; 3] {
-        let (mantissa, power) = float_parts(self.unit.value);
-        std::array::from_fn(|k| {
-            let (along, its) = float_parts(p[k]);
-            &self.center[k] + shifted(&(&mantissa * along), power + its + self.unit.exponent + self.bits)
-        })
-    }
-
-    /// The map scaled by k about pivot, which lands on the map's origin: every point of the fractal is where it was
-    pub fn scale(&mut self, k: f64, pivot: V3) {
-        let center = self.at(pivot);
-        self.unit = self.unit.times(1.0 / k);
-        let bits = Place::bits_at(self.unit);
-        (self.center, self.bits) = (center.map(|x| shifted(&x, bits - self.bits)), bits);
-    }
-}
-
-/// The solid fractals there are
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// The solid fractals there are: two with a code of their own, and any list of steps ([`steps`])
+#[derive(Clone, Debug, PartialEq)]
 pub enum Kind {
     Bulb,
     Folds,
+    Steps(Arc<steps::Formula>),
 }
 
 impl Kind {
-    /// By a map file's name for it
+    /// By a map file's name for it, those that have one
     pub fn named(name: &str) -> Option<Kind> {
         match name {
             "mandelbulb" => Some(Kind::Bulb),
@@ -233,65 +158,107 @@ impl Kind {
 pub enum View {
     Bulb(bulb::View),
     Folds(folds::View),
+    Steps(steps::View),
 }
-
-/// A ray has met the fractal within this share of a pixel of it, and what's finer than FINE of a pixel isn't told apart
-/// (the shaders' own, march_head.gdshaderinc)
-pub const TOUCH: f64 = 0.5;
-pub const FINE: f64 = 1.0;
-/// A ray steps this many times as far as it's clear: where the ball clear of the fractal at the step's end doesn't reach
-/// back to the one at its start, something may lie between them, and the step is taken again without (B. Keinert and
-/// others, "Enhanced Sphere Tracing", 2014). Over 8 dives' views (2026-12-22) it took 18.5 steps a ray for the sponge's
-/// 23.5 and 43 for the bulb's 60, the rays still under way after MOST_STEPS a fifth as many.
-pub const RELAX: f64 = 1.5;
-pub const MOST_STEPS: usize = 160;
 
 impl View {
     /// The fractal about the map point eye, a view unit being size map units, as far as reach view units
-    pub fn new(kind: Kind, place: &Place, eye: V3, size: f64, reach: f64) -> View {
+    pub fn new(kind: &Kind, place: &Place, eye: V3, size: f64, reach: f64) -> View {
         match kind {
             Kind::Bulb => View::Bulb(bulb::View::new(place, eye, size, reach)),
             Kind::Folds => View::Folds(folds::View::new(place, eye, size, reach)),
+            Kind::Steps(formula) => View::Steps(steps::View::new(formula, place, eye, size, reach)),
         }
     }
+}
 
-    /// How far a ray may step from the view point p without passing the fractal, told down to finest
-    pub fn step(&self, p: V3, finest: f64) -> f64 {
+/// In the view's own units, about its camera
+impl Surface for View {
+    fn step(&self, p: V3, finest: f64) -> f64 {
         match self {
             View::Bulb(view) => view.distance(p, finest),
             View::Folds(view) => view.distance(p, finest),
+            View::Steps(view) => view.distance(p, finest),
         }
     }
 
-    /// How far the view point p is from the fractal and the way there (None: inside it, as far as finest can tell)
-    pub fn measure(&self, p: V3, finest: f64) -> Option<(f64, V3)> {
+    fn measure(&self, p: V3, finest: f64) -> Option<(f64, V3)> {
         match self {
             View::Bulb(view) => view.measure(p),
             View::Folds(view) => view.measure(p, finest),
+            View::Steps(view) => view.measure(p),
         }
     }
 
-    /// How far along the ray from from along way (a unit vector) meets the fractal, within far, a pixel being pixel
-    /// radians: marched as the shaders march it (None: it doesn't)
-    pub fn meets(&self, from: V3, way: V3, pixel: f64, far: f64) -> Option<f64> {
-        let (mut along, mut clear_before, mut went) = (0.0, 0.0, 0.0);
-        for _ in 0..MOST_STEPS {
-            let clear = self.step(plus(from, way.map(|w| w * along)), FINE * pixel * along);
-            if went > clear_before && clear + clear_before < went {
-                along += clear_before - went;
-                (went, clear_before) = (0.0, 0.0);
-                continue;
-            }
-            if clear < TOUCH * pixel * along {
-                return Some(along);
-            }
-            (went, clear_before) = (RELAX * clear, clear);
-            along += went;
-            if along > far {
-                return None;
-            }
+    fn stride(&self, p: V3, finest: f64) -> f64 {
+        match self {
+            View::Bulb(view) => view.stride(p, finest),
+            View::Folds(_) | View::Steps(_) => self.step(p, finest),
         }
-        Some(along)
+    }
+
+    fn relax(&self) -> f64 {
+        match self {
+            View::Bulb(_) => bulb::RELAX,
+            View::Folds(_) | View::Steps(_) => RELAX,
+        }
+    }
+
+    /// All of a pixel where the distances are the fractal's own (the shaders' NEARER)
+    fn nearer(&self) -> f64 {
+        match self {
+            View::Bulb(_) => bulb::NEARER,
+            View::Folds(_) | View::Steps(_) => 1.0,
+        }
+    }
+}
+
+/// A fractal as last worked out, for a flight about it in map units: its view about the map point eye, a view unit size map
+/// units
+#[derive(Clone, Debug)]
+pub struct Seen {
+    pub view: View,
+    pub eye: V3,
+    pub size: f64,
+}
+
+impl Seen {
+    /// The fractal about the map point eye, a view unit being size map units, as far as reach view units
+    pub fn new(kind: &Kind, place: &Place, eye: V3, size: f64, reach: f64) -> Seen {
+        Seen { view: View::new(kind, place, eye, size, reach), eye, size }
+    }
+
+    /// The world was made by times bigger, its origin moved to offset (a loop): every point p is at by p + offset now
+    pub fn rescale(&mut self, by: f64, offset: V3) {
+        self.eye = [0, 1, 2].map(|k| by * self.eye[k] + offset[k]);
+        self.size *= by;
+    }
+
+    fn in_view(&self, p: V3) -> V3 {
+        [0, 1, 2].map(|k| (p[k] - self.eye[k]) / self.size)
+    }
+}
+
+impl Surface for Seen {
+    fn step(&self, p: V3, finest: f64) -> f64 {
+        self.size * self.view.step(self.in_view(p), finest / self.size)
+    }
+
+    fn measure(&self, p: V3, finest: f64) -> Option<(f64, V3)> {
+        let (far, way) = self.view.measure(self.in_view(p), finest / self.size)?;
+        Some((self.size * far, way))
+    }
+
+    fn stride(&self, p: V3, finest: f64) -> f64 {
+        self.size * self.view.stride(self.in_view(p), finest / self.size)
+    }
+
+    fn relax(&self) -> f64 {
+        self.view.relax()
+    }
+
+    fn nearer(&self) -> f64 {
+        self.view.nearer()
     }
 }
 

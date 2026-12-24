@@ -93,7 +93,7 @@ func run() -> void:
 	else:
 		if only in ["", "windows"]:
 			await windows()
-		if only in ["", "lines"] and main.lines_on("cavity"):
+		if only in ["", "lines"] and main.lines_on("cavity", map):
 			await lines()
 		if only in ["", "round"]:
 			await round_a_beam()
