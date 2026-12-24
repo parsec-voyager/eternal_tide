@@ -68,8 +68,15 @@ func drawing() -> bool:
 	return DisplayServer.get_name() != "headless"
 
 
-## The view as it's drawn now, once the change before it has been
+## The view as it's drawn now, once the change before it has been, and what's drawn is picked for about where the camera
+## is: that's a thread's work, and a flight's frames don't wait for it. On a busy machine it came later than the two frames
+## did, and a view on the way back was still what was picked for the state after it.
 func view() -> Image:
+	# (a tick has gone by after the second, whatever moment of a frame this is asked at)
+	for i in 2:
+		await get_tree().process_frame
+	while not map.settled():
+		await get_tree().process_frame
 	for i in 2:
 		await RenderingServer.frame_post_draw
 	return get_viewport().get_texture().get_image()

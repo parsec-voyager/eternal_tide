@@ -516,6 +516,12 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-24 the Earth's floor was tested against slopes and creases, never between two walls nearer together than itself:
   their planes meet far off, and a drone put under a town was moved there, 955 km in one frame -> `between_two_walls`
   (crates/earth/src/flight.rs).
+- 12-24 `copies_fork_inside` had only been flown in small windows, the cloud's and GitHub's Mac's: at the Mac's whole
+  screen (2752 by 1676) a branch's wall from inside was up to 2.4 pixels off, with a line of sky in it -> that wall in
+  twice the strips and closed; a picture test is flown once at that size too (`--resolution 2752x1676`).
+- 12-24 `copies_flight.gd` took its pictures on the way back two frames after a jump: with GitHub's Mac busy the thread
+  that picks what's drawn was later than that, and main failed the same with its picking slowed -> it waits till the map
+  is `settled()`.
 - 12-24 a dive told by its height alone: `frames_view.gd --flight` said the drone didn't dive after 560 levels of flat
   Penrose at 20 frames a second (a level's jump there, 1.6 times, less a slow frame's way down, taken for a climb) -> it
   counts the levels of the world passed.

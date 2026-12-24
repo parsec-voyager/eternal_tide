@@ -1649,7 +1649,8 @@ Last checked: 24 December.
 - The fork (three copies: straight, leaning, and mirrored at a quarter): each solid is one instance of a mesh whose
   corners the shader works out from 16 numbers told from the eye, so nothing is built or cut, and a trunk a million
   times the view is as true as a twig. The picture agrees with the engine's own rays within a pixel at the start, 603
-  pieces and 243 decades down, in a mirrored copy, by a wall and from inside a branch; flown through 100 loops and
+  pieces and 243 decades down, in a mirrored copy, by a wall and from inside a branch (there at the Mac's whole screen
+  too since 24 December, its wall then cut twice as fine and a line of sky in it closed); flown through 100 loops and
   back up by its states, every view was the one it was on the way down. A view has up to 1,750 solids and 52,000
   triangles and takes 0.3 to 1 ms to pick on a cloud core, on a thread of its own.
 - The climb: from beside the first branch a hundred bigger ones up (some 36 decades), round whatever's in the way, and
