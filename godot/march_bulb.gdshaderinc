@@ -4,10 +4,11 @@
 #include "res://march_head.gdshaderinc"
 
 // The engine's: an orbit further out than this has left; the bulb is within WITHIN of its middle; how much further than
-// the distance's estimate a ray may step; the steps past the camera's own orbit
+// the distance's estimate a ray may step; the share of a pixel a ray takes for one; the steps past the camera's own orbit
 const float BAILOUT = 2.0;
 const float WITHIN = 1.25;
 const float LENGTHEN = 1.4;
+const float NEARER = 0.5;
 const int MOST_AFTER = 12;
 // The camera's orbit, four a step: (z, rho), (q^2, q^4), (u, u^2), (u^4, u^8), q = z + i rho, u = (x + i y) / rho
 uniform vec4 orbit[256];
@@ -18,8 +19,10 @@ uniform vec3 at_camera;
 uniform float unit = 1.0;
 uniform bool from_first = false;
 // A ball's four numbers: the step it starts at, how far a unit has been stretched by then, what the steps before it add
-// to the color. How much of the palette's round a step's tone is worth:
-const float TONE = 0.22;
+// to the color. A step adds a color of the palette's four where the orbit is near its axis, the height over the distance
+// from the middle past CAPS, and nothing all round: a step told from nearer by colors its own small spots, and the rest
+// stays the color it was.
+const vec2 CAPS = vec2(0.80, 0.88);
 
 vec2 times(vec2 a, vec2 b) {
 	return vec2(a.x * b.x - a.y * b.y, a.x * b.y + a.y * b.x);
@@ -148,7 +151,7 @@ vec3 surface(vec3 p, float pixel, out vec3 normal) {
 		// (a step's tone fades out as a pixel comes to cover a share of its round)
 		grown = sqrt(max(dot(turn[0], turn[0]), max(dot(turn[1], turn[1]), dot(turn[2], turn[2]))));
 		float r = length(z);
-		tone += (1.0 - smoothstep(0.05, 0.5, grown * pixel)) * z.x / max(r, TINY);
+		tone += (1.0 - smoothstep(0.05, 0.5, grown * pixel)) * smoothstep(CAPS.x, CAPS.y, abs(z.z) / max(r, TINY));
 		if (r > BAILOUT || grown * pixel > 1.0) {
 			break;
 		}
@@ -165,5 +168,5 @@ vec3 surface(vec3 p, float pixel, out vec3 normal) {
 		}
 	}
 	normal = normalize(z * turn);
-	return palette_at(TONE * tone);
+	return palette_at(0.25 * tone);
 }

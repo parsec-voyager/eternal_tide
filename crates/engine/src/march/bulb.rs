@@ -25,6 +25,12 @@ pub const WITHIN: f64 = 1.25;
 /// How much further a ray may step than an orbit's end tells: the nearest point of the bulb was never nearer than 1.48 of
 /// it, and 3.8 in the middle of 24 dives' (2026-12-22)
 pub const LENGTHEN: f64 = 1.4;
+/// A ray takes this share of a pixel for one. As the estimate is some 4 times too careful, one that stopped half a pixel
+/// off by it stood 3 off the bulb itself in the middle, over bumps it couldn't tell, that then swelled out of a smooth
+/// wall as the drone neared; at this share it's 1.4, for 2 to 22 in 100 more steps a ray (2026-12-24)
+pub const NEARER: f64 = 0.5;
+/// Where a step of an orbit begins to color its point, and where it does in full ([`tone`])
+pub const CAPS: [f64; 2] = [0.80, 0.88];
 /// The most steps kept of the camera's orbit past the first ball's start, and the most steps a point is taken after it
 pub const MOST_KEPT: usize = 64;
 pub const MOST_AFTER: usize = 12;
@@ -55,12 +61,14 @@ pub struct Shell {
     pub tone: f64,
 }
 
-/// What a step of an orbit adds to its point's color: where the orbit is round the pole, even all the way through it. The
-/// sum over an orbit's steps is the point's own, wherever it's seen from: near by, the last steps are what tells it from
-/// its neighbors, and the first ones what the whole view shares.
+/// What a step of an orbit adds to its point's color: 1 (the palette's next color) where the orbit is near its axis, over
+/// either pole, 0 all round, run into each other between CAPS (the height over the distance from the middle). The sum over
+/// an orbit's steps is the point's own, wherever it's seen from. Near by there are steps to tell that couldn't be from
+/// further off, and each colors only the small spots its caps are on the surface: all round them the color stays as it was.
 pub fn tone(z: V3) -> f64 {
     let r = length(z);
-    if r > 0.0 { z[0] / r } else { 0.0 }
+    let up = if r > 0.0 { ((z[2] / r).abs() - CAPS[0]) / (CAPS[1] - CAPS[0]) } else { 0.0 }.clamp(0.0, 1.0);
+    up * up * (3.0 - 2.0 * up)
 }
 
 /// The bulb about a camera, in the view's units
