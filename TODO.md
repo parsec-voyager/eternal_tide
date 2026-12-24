@@ -1337,16 +1337,6 @@ Tests and comments:
   one: the four scene maps' models and files name the same meshes, as the exporter writes them (18 December).
   Left as it is.
 
-### [ ] Bars cut wrong beside a smooth map's uneven corner
-
-On a smooth surface a tile whose root is a rounding off a corner where other than four quads (or six triangles) meet
-has its bars cut by second derivatives that grow without bound there (`bars.rs`'s `Job::frames()`: a rise of 1e11), so
-they ask for cuts under a millionth of a tile, `split_along` gives up, and the bars stay as long as they came: a level's
-few widest bars sag toward the ground, their edges some 3% of their width off. Exactly on the corner it's right. Seen on
-the smooth Penrose sphere and Darb-i Imam torus as the add-on's Python handed them over (22 December 2026); the engine's
-own maps have those roots on the corner to the bit, so what's left is any other tile that near one.
-Origin: found comparing the add-on's old floors with the engine's, 22 December 2026.
-
 ### [ ] Cosmetics, if seen
 
 Cosmetics, if seen: beam ends on uneven meshes, pinholes on bent quads' floors, speckled crossings far away,
@@ -1890,9 +1880,9 @@ Each Python module deleted once its Rust version has flown in Blender.
   for a sphere's). In the cloud, against the version before, every build made in its tick: 59 flights over 25 maps on
   the same path with the same loops, levels and pieces, the meshes the same to a float's last digits. (A last digit
   apart in the drone's place grows eightfold a loop by 8: two flights that differ by one drift apart some ten loops on.)
-  On the smooth Penrose sphere and Darb-i Imam torus a few bars are cut finer (above, "Bars cut wrong beside a smooth
-  map's uneven corner"), at most 3 sight lines in 1,000 another color. At real time the old version fell up to 35 levels
-  behind the drone where the new keeps up. Left: a run on the Mac of pull request 52, the core's release with it, the
+  On the smooth Penrose sphere and Darb-i Imam torus a few bars by corners where other than four quads meet are cut
+  finer, at most 3 sight lines in 1,000 another color. At real time the old version fell up to 35 levels behind the
+  drone where the new keeps up. Left: a run on the Mac of pull request 52, the core's release with it, the
   add-on's half.
 - The Mandelbrot floor's exact numbers (22 December): where it is in the complex plane, the reference orbit, its search
   and skip-ahead tables, some 340 lines of `mandelbrot.py`, replaced by the engine's `mandelbrot.rs` through
