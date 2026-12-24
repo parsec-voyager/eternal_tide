@@ -5,3 +5,5 @@ maps/
 build/
 addons/godotopenxrvendors/
 android/
+# (the licenses, copied beside the maps for a Quest build: docs/quest.md)
+THIRD_PARTY.txt

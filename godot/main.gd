@@ -13,7 +13,10 @@ extends Node3D
 ## spectator to follow (fly.gd's --spectator, --replay-state=<file>).
 
 const Args := preload("res://args.gd")
+const Lines := preload("res://lines.gd")
 const Pads := preload("res://pads.gd")
+const Menu := preload("res://menu.gd")
+const Lesson := preload("res://lesson.gd")
 
 @export var map_path := "res://maps/torus_strapwork.json"
 var map
@@ -38,6 +41,7 @@ var since_load := 0.0
 ## Whether this load's picture has had its turn (taken, or not needed)
 var pictured := false
 const THUMBNAIL_AFTER := 2.0
+const LAST_AFTER := 5.0
 ## The headset's thumbnails' size (drawn offscreen: xr.gd's picture())
 const THUMBNAIL_SIZE := Vector2i(640, 360)
 var taking := false
@@ -63,6 +67,12 @@ var world_environment: WorldEnvironment
 var hold_environment: Environment
 ## A gamepad's flight by the panel's Gamepad bindings, and what flies (gamepad.gd)
 var gamepad: Node
+## The Easy controls, and whether they're what flies (easy.gd)
+var easy: Node
+## The start menu, which pauses the flight too (menu.gd)
+var menu: CanvasLayer
+## The first lesson while it's flown (lesson.gd), else null
+var lesson: CanvasLayer
 ## The fog's distance times fog_scale (tests/fog_match.gd's: things deep in the fog from where the map starts)
 var fog_scale := 1.0
 ## The map drawn this many times its size about the camera: 1 / the drone's scale, so a drone meter is a drawn unit,
@@ -87,6 +97,10 @@ var sky_material: ShaderMaterial
 ## The Earth's sky's quad (earth_sky.gdshader), while an Earth map is flown
 var earth_sky: MeshInstance3D
 var sky_pixel_angle := 0.0
+## Blender's cavity and outlines over the picture (show_lines()), none while both are off
+var lines: Lines
+## The fog's global uniforms as they were last set (set_fog()), for the lines' shader, which isn't one of Godot's own
+var fog_set := {}
 var attribution: Label
 ## A pilot's --record-state=<file>: each frame's flight state as drawn (the map's flight_state(), after the frame's
 ## flight and the map's tick), a line {"t":<seconds flown>,"state":<the state>} (fly.gd's --replay-state plays them
@@ -305,6 +319,10 @@ func _ready() -> void:
 	for file in DirAccess.get_files_at("res://maps"):
 		if file.ends_with(".json"):
 			maps.append("res://maps/" + file)
+	# (a build with only some of the maps, tools/desktop_build.sh's, may not have the one flown first: its own first then.
+	# A map asked for by name isn't changed for another)
+	if not map_path in maps and not maps.is_empty() and not Array(Args.user()).any(func(a): return a.begins_with("--map=")):
+		map_path = maps[0]
 	for device in Pads.connected():
 		print("controller %d: %s" % [device, Input.get_joy_name(device)])
 	camera = Camera3D.new()
@@ -327,6 +345,11 @@ func _ready() -> void:
 	reload.set_script(load("res://reload.gd"))
 	reload.main = self
 	add_child(reload)
+	# The app opened with nothing asked of it: over the world flown last
+	var opens: bool = Menu.at_start()
+	var last: String = ui.profile["app"].get("last_map", "")
+	if opens and not Array(Args.user()).any(func(a: String) -> bool: return a.begins_with("--map=")) and maps.has(last):
+		map_path = last
 	load_map(map_path)
 	var layer := CanvasLayer.new()
 	readout = Label.new()
@@ -371,8 +394,18 @@ func _ready() -> void:
 		xr.start(self)
 	gamepad = Node.new()
 	gamepad.set_script(load("res://gamepad.gd"))
+	easy = Node.new()
+	easy.set_script(load("res://easy.gd"))
+	easy.start(self)
 	add_child(gamepad)
 	gamepad.start(self)
+	add_child(easy)
+	menu = Menu.new()
+	(xr.panel_view if xr != null else self).add_child(menu)
+	menu.start(self)
+	ui.menu_wanted.connect(menu_from_panel)
+	if opens:
+		menu.go_home()
 	apply_link()
 	# A test flight's --text: the text shown this run, the choice left as it was
 	if Args.user().has("--text"):
@@ -413,7 +446,7 @@ func _ready() -> void:
 func show_text(shown: bool) -> void:
 	# (with the readouts: the panel's Readouts off hides them all, the user's, 7 December 2026)
 	text_shown = shown and bool(ui.app("readouts"))
-	readout.visible = text_shown
+	readout.visible = text_shown and not camera.plain
 
 
 ## One of Godot's own settings changed in the panel (or another map flown, for those kept by map: the HUD's)
@@ -452,6 +485,10 @@ func app_changed(id: String, value: Variant) -> void:
 			hud.show_fps = value
 		"fog":
 			show_fog()
+		"cavity", "cavity_ridge", "cavity_valley", "outlines":
+			show_lines()
+			if map != null and map.has_method("set_own_outlines"):
+				map.set_own_outlines(not lines_on("outlines"))
 		"send_state", "spectator", "spectator_view", "spectator_fps", "spectator_fullscreen", "spectator_screen":
 			apply_link()
 		"quest_foveation":
@@ -460,6 +497,37 @@ func app_changed(id: String, value: Variant) -> void:
 		"quest_antialiasing":
 			if xr != null:
 				xr.antialias()
+
+
+## The panel's Cavity and Outlines: Blender's Solid view's lines, put on the view's picture once everything in it is
+## drawn (lines.gd). Both off, there's nothing on the view's compositor, and the renderer makes no picture of the normals.
+func show_lines() -> void:
+	var cavity := lines_on("cavity")
+	var outlines := lines_on("outlines")
+	if not cavity and not outlines:
+		# (another's is left alone: tests/eye_pictures.gd's)
+		if lines != null:
+			lines = null
+			camera.compositor = null
+		return
+	if lines == null:
+		lines = Lines.new()
+		lines.fog = fog_set
+		camera.compositor = Compositor.new()
+		camera.compositor.compositor_effects = [lines]
+	lines.ridge = float(ui.app("cavity_ridge")) if cavity else 0.0
+	lines.valley = float(ui.app("cavity_valley")) if cavity else 0.0
+	lines.outline = outlines
+	# (as Blender's, whose lines are a point wide: two pixels on a Retina display)
+	lines.reach = maxi(1, roundi(DisplayServer.screen_get_scale(get_window().current_screen)))
+
+
+## Whether the panel's Cavity or Outlines is drawn: on the screen's renderer only (the headset's has no picture of the
+## normals), and not over the Earth, whose tiles have no edges to draw (the add-on's Earth has neither in Blender)
+func lines_on(id: String) -> bool:
+	# (headless Godot says it's the screen's renderer too, with no device to draw on)
+	return xr == null and RenderingServer.get_current_rendering_method() == "forward_plus" \
+		and RenderingServer.get_rendering_device() != null and not map_path.ends_with(".earth.json") and bool(ui.app(id))
 
 
 ## A new map held (hidden over black, not flown: LOAD_HOLD_MOST), or let go
@@ -569,8 +637,8 @@ func show_map(dressed := false) -> void:
 			environment.background_mode = Environment.BG_SKY
 	# The sun that lights the materials (look.gdshaderinc): the sky's, none on a map without one; how much, the scene's
 	var lighting: Color = sky.get("sun_color", Color.WHITE)
-	RenderingServer.global_shader_parameter_set("er_sun_direction", sky.get("sun_direction", Vector3.ZERO))
-	RenderingServer.global_shader_parameter_set("er_sun_color", Vector3(lighting.r, lighting.g, lighting.b))
+	set_fog("er_sun_direction", sky.get("sun_direction", Vector3.ZERO))
+	set_fog("er_sun_color", Vector3(lighting.r, lighting.g, lighting.b))
 	RenderingServer.global_shader_parameter_set("er_sun_light", sky.get("sun_light", 0.5))
 	map_fog = sky.has("fog_extinction")
 	if map_fog:
@@ -586,8 +654,9 @@ func show_map(dressed := false) -> void:
 			"er_glow_strength": sky.get("glow_strength", Vector3.ZERO), "er_glow_width": sky.get("glow_width", Vector3.ONE),
 		}
 		for name in globals:
-			RenderingServer.global_shader_parameter_set(name, globals[name])
+			set_fog(name, globals[name])
 	show_fog()
+	show_lines()
 	camera.map = map
 	if link != null:
 		link.loaded = map_path.get_file()
@@ -598,6 +667,9 @@ func show_map(dressed := false) -> void:
 
 ## Godot's own settings on a map's node, as the panel has them
 func fit_map(node: Node3D) -> void:
+	# A scene map's own outlines (its objects' back faces drawn wider, black), which stand aside for Blender's
+	if node.has_method("set_own_outlines"):
+		node.set_own_outlines(not lines_on("outlines"))
 	# Godot's own clip start on every map (the panel's Clip Start, drone lengths), in place of the scene's
 	if node.has_method("set_clip_start"):
 		node.set_clip_start(float(ui.app("clip_start")))
@@ -816,7 +888,13 @@ func write_held(all: bool) -> void:
 ## depth, as it was on the Mac till 17 December 2026, has neither (tests/fog_match.gd still draws that one, to hold
 ## the materials' against)
 func show_fog() -> void:
-	RenderingServer.global_shader_parameter_set("er_fog_in_materials", map_fog and ui.app("fog"))
+	set_fog("er_fog_in_materials", map_fog and ui.app("fog"))
+
+
+## One of the fog's global uniforms (fog.gdshaderinc's) set, and kept for the lines (lines.gd)
+func set_fog(name: String, value: Variant) -> void:
+	RenderingServer.global_shader_parameter_set(name, value)
+	fog_set[name] = value
 
 
 ## The view as the map's picture in the panel's Maps: drawn once without the panel, the HUD and the text
@@ -858,9 +936,57 @@ func toggle_panel() -> void:
 		ui.toggle(true)
 
 
+## Whether something's open over the flight that has the controls: the panel or the menu
+func busy() -> bool:
+	return ui.is_open or menu.is_open
+
+
+## What a controller works while one's open: the menu, else the panel (both by the panel's names: nav(), nav_sticks(),
+## nav_back(), is_open)
+func front() -> CanvasLayer:
+	return menu if menu.is_open else ui
+
+
+## The button of a controller that opens what's over the flight: with the Easy controls the menu (the settings are a
+## line of it), for a pilot the panel, as ever. Pressed again it shuts it
+func menu_button() -> void:
+	if menu.is_open:
+		menu.nav_back()
+	elif lesson != null and not ui.is_open:
+		leave_lesson()
+	elif ui.is_open or not easy.on():
+		toggle_panel()
+	else:
+		menu.open()
+
+
+## The first lesson (lesson.gd), from the menu, on a world of its own
+func start_lesson() -> void:
+	menu.leave()
+	lesson = Lesson.new()
+	add_child(lesson)
+	lesson.start(self)
+
+
+## The lesson left before its end, for the menu
+func leave_lesson() -> void:
+	lesson.finish()
+	menu.open()
+
+
+## A page of the menu in the panel's place: its list (the panel's Menu button) or the credits
+func menu_from_panel(page: String) -> void:
+	menu.behind = page
+	toggle_panel()
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and event.keycode == KEY_F1:
 		ui.change("app", "text", not bool(ui.app("text")))
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE and not busy() and lesson != null:
+		leave_lesson()
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE and not busy() and camera.flies():
+		menu.open()
 	elif event is InputEventKey and event.pressed and event.keycode == KEY_N and not maps.is_empty():
 		load_map(maps[(maps.find(map_path) + 1) % maps.size()])
 
@@ -939,7 +1065,7 @@ func scale_view(far_most := INF) -> void:
 		var end: float = map.clip_end() * render_scale
 		var share: float = minf(1.0, far_most / end) if end > 0.0 else 1.0
 		fog_drawn = map.fog_distance() * fog_scale * render_scale * share
-		RenderingServer.global_shader_parameter_set("er_fog_distance", fog_drawn)
+		set_fog("er_fog_distance", fog_drawn)
 
 
 ## A pilot's own line of each packet (link.gd): the view it asks its spectators for, and in the headset the head's
@@ -1034,10 +1160,14 @@ func _process(delta: float) -> void:
 	# A map with no picture yet gets one of its view a few seconds in (not a headless run's: it draws nothing)
 	if load_hold < 0.0:
 		since_load += delta
+	# (the world the app opens on next time, once it's been up long enough to say it can be)
+	if since_load >= LAST_AFTER and ui.profile["app"].get("last_map", "") != map_path:
+		ui.profile["app"]["last_map"] = map_path
+		ui.save()
 	# (once a load, and of a map that streams its picture in, the Earth's tiles, once it has what its view takes)
 	if not pictured and since_load >= THUMBNAIL_AFTER and (not map.has_method("settled") or map.settled()):
 		pictured = true
-		if not ui.is_open and DisplayServer.get_name() != "headless" and not ui.has_thumbnail():
+		if not busy() and DisplayServer.get_name() != "headless" and not ui.has_thumbnail():
 			take_thumbnail()
 	show_view()
 	show_readout()

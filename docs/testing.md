@@ -29,7 +29,8 @@ layering or performance:
   pull` first so new flights are in. A battery without the fast and pilot lines is not a pass. In the headset,
   `tools/quest_battery.sh` has the same three (fast and faster read the run's own flight log).
 - **The floor or the frames changed:** `tools/floor_repeat.sh` (8 dives a map, `--build-slow=4` by default), always
-  with `monkey_triangles_smooth`. Intermittent floor changes pass a single dive.
+  with `monkey_triangles_smooth`. Intermittent floor changes pass a single dive. A change to what's built, or when,
+  with `EXTRA="--from=0.3"` too: a dive's first 3 seconds aren't counted without it, and most of its jumps are there.
 - **What a patch or near cut draws:** held pictures can't see a pop. The floor test on the flat plane
   (`--map=res://maps/plane_2x2_triangles.json --test=res://tests/xr_loops.gd --autopilot=50 --dive=3 --span=30
   --quit-after --only=floor`) and the loops test on the triangles monkey, 3 or more runs each, alternating with the
@@ -44,6 +45,9 @@ layering or performance:
   wrong, with held pictures identical and the loops test at 10 pops. Watch for name collisions in renames into
   closures.
 - **Built against build-free floors:** `tools/floor_truth.sh`.
+- **The panel's Cavity and Outlines, or a solid material:** `tests/blender_lines.gd` on a map with frames, a scene map
+  and a fractal one: off, the picture is as without them; on, each line's strength is Blender's. It prints what they
+  cost, with `--rendering-method mobile` that they do nothing there.
 - **The solid fractals (`march.rs`, `march_*.gdshader`):** the engine's test (`cargo test -p eternal_return_engine
   --test march`: every distance against whole numbers, to 250 decades down, at corners and edges too), and the picture
   against the engine by `tests/march_check.gd` with `--drone`, on a few maps `tools/march_map.py` starts deep
@@ -65,6 +69,8 @@ layering or performance:
   back to back: a speedup of one kind of build can starve another.
 - **Threaded code:** run concurrency tests 24 copies at once on the Mac before pushing (a race once showed only on
   CI's slow Windows arm64).
+- **The menu, the lesson or the Easy controls:** `tests/menu_check.gd` (with `--menu`), `tests/lesson_check.gd` (a
+  made-up beginner flies it with each device) and `tests/easy_controls.gd`; all three run without a window.
 - **Anything at all:** `tools/regress.sh <out> mac` (the verdict tests the batteries don't fly; `quest` in the
   headset).
 - **Loading a map, the panel's settings on it, or what a followed flight carries:** `tests/reload_map.gd` on a map of
