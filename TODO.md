@@ -1276,10 +1276,27 @@ gamepad's 100 newtons made it reachable); the Earth's told-past step by `deselec
 Last checked: 2026-12-21, 383010a: the Mac's regress `fast_approach` and `deselect_through` PASS (46 of 46, at 6d8f79e
 too); left as above (the add-on's Earth flown with streamed tiles).
 
+### [ ] A smooth map saved straight over a corner very deep down takes minutes to load
+
+Of other than four quads or six triangles, that is. The smooth Penrose monkey 600 halvings down over a corner of three
+faces had no floor after 100 s (cloud); 3 x 2^-52 of a side off it, it's there in 10 s. Each of its levels is cut on the
+frame's thread at the first tick, its tiles' places by the corner's exact patches in fractions brought to lowest terms
+(`cut_levels()`, `Smooth::offsets()`, `ExactLeaf::expansion()`). Flown to, a level is cut at a time and it isn't
+noticed. A way: past some 100 halvings by a corner the surface repeats itself, so a step there is the one 2^m further
+out times a fixed factor, in plain floats.
+Origin: the hunt in very deep dives, 24 December 2026; there before.
+Last checked: 2026-12-24, 9cccd26.
+
 ### [ ] The code reviews of 17 and 18 December: their findings (read-only reviewers; each to check before fixing)
 
-Reviewed through 3d3d576 (23 December). The next review comes due after 100 code commits since then, once these
-findings are worked: the files changed since, one reviewer. (Pull request 6 is to review once it merges.)
+Reviewed through d8b1ae8 (24 December). The next review comes due after 100 code commits since then, once these
+findings are worked: the files changed since, one reviewer.
+
+The sixth round, 24 December (Claude, in the cloud, with a hunt in very deep dives: the files changed from 3d3d576 to
+d8b1ae8, 93 code commits, and the add-on's pull requests 16 to 27). One fault: the sizes levels are chosen by stopped
+following the surface past 1,000 halvings by corners of few faces (pull requests 101 and 140), mended in 131 with four
+older ones the flights found. Not read: spectator.gd, reload.gd, most of lesson.gd, the tests and tools. What was flown,
+and how to see each: the project's files, `bug-hunt/deep-24-dec/`.
 
 The fifth round, 23 December (Claude, read-only, in the cloud: the files changed from 885a59a to 3d3d576, 36 commits,
 and pull request 43, the Earth's engine half, at 93030d7). It's the review before engine 0.33.0 too: none of these
