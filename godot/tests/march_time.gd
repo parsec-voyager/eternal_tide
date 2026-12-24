@@ -11,22 +11,43 @@ extends Node
 ## the first). A share under 1 is drawn into a smaller picture first (crates/godot/src/march_low.rs): the GPU time is
 ## both's, and its first pass's.
 ##
+## --auto: in a headset, automatic resolution instead (crates/godot/src/march_share.rs): each map from each of FROM, a
+## line a second ("XR MARCH <map> from <share>, 3 s: ...") till the share has stayed as it is for STILL seconds, or MOST
+## of them, then measured as above. The first with a picture of the headset's own before and after ("XR SHOT
+## <map>_<share>", "XR SHOT <map>_auto_<share>").
+## --fly=<seconds>: nothing held still, each map dived into for so long (fly.gd's autopilot, --dive=<heights a second>),
+## a line a second.
+##
 ## A frame of the headset's is 13.9 ms at 72 Hz, both eyes in it. Its system draws a view in fewer pixels as the GPU's
 ## load goes up (docs/quest.md), and the smaller picture is a share of those: each line tells how many it had in the
 ## end.
 
 const Args := preload("res://args.gd")
 const SHARES := [1.0, 0.7, 0.5]
+const FROM := [0.5, 1.0]
+const STILL := 4
+const MOST := 25
+## Seconds for a picture of the headset's own
+const SHOT := 3.0
 ## Seconds a view is left to settle (its shader compiled, the GPU's clock up), then measured
 const SETTLE := 2.0
 const MEASURE := 4.0
 
 var main
+## Seconds of each map's dive (0: the maps are held still)
+var dive := 0
 
 
 func _ready() -> void:
 	main = get_parent()
 	run.call_deferred()
+
+
+## (kept so each frame: a headset's start, after this one's, hands the drone to the controllers)
+func _process(_delta: float) -> void:
+	if dive > 0:
+		main.camera.drone = false
+		main.camera.autopilot = INF
 
 
 func wait(seconds: float) -> void:
@@ -42,8 +63,15 @@ func view_size() -> Vector2i:
 	return Vector2i(xr.get_render_target_size() if on else get_viewport().get_visible_rect().size)
 
 
-func measure(what: String) -> void:
-	await wait(SETTLE)
+## The renderer's GPU time of a frame (ms), all the viewports the map is drawn in
+func gpu_time(views: Array[RID]) -> float:
+	var sum := 0.0
+	for view in views:
+		sum += RenderingServer.viewport_get_measured_render_time_gpu(view)
+	return sum
+
+
+func measured_views() -> Array[RID]:
 	var views: Array[RID] = [get_viewport().get_viewport_rid()]
 	var low: SubViewport = main.map.low_view() if main.map.has_method("low_view") else null
 	if low != null and low.render_target_update_mode != SubViewport.UPDATE_DISABLED:
@@ -54,28 +82,65 @@ func measure(what: String) -> void:
 				views.append(child.get_viewport_rid())
 	for view in views:
 		RenderingServer.viewport_set_measure_render_time(view, true)
+	return views
+
+
+## The frames of so many seconds from now on, and a line of them
+func measure(what: String, seconds := MEASURE) -> void:
+	var views := measured_views()
 	var began := Time.get_ticks_usec()
 	var last := began
 	var longest := 0
 	var frames := 0
 	var gpu := 0.0
-	while last - began < MEASURE * 1e6:
+	while last - began < seconds * 1e6:
 		await get_tree().process_frame
 		var now := Time.get_ticks_usec()
 		longest = maxi(longest, now - last)
 		last = now
 		frames += 1
-		for view in views:
-			gpu += RenderingServer.viewport_get_measured_render_time_gpu(view)
+		gpu += gpu_time(views)
 	var drawn: String = "%s pixels an eye" % main.map.drawn_pixels(view_size()) if main.map.has_method("drawn_pixels") \
 		else "%d triangles" % main.map.drawn()["triangles"] if main.map.has_method("drawn") else "triangles not counted"
 	print("XR MARCH %s: frame %.2f ms, longest %.1f, GPU %.2f ms (%d frames), %s" % [what,
 		(last - began) / 1000.0 / frames, longest / 1000.0, gpu / frames, frames, drawn])
 
 
+func trace(what: String, seconds: int, till_still: bool) -> void:
+	var still := 0
+	for second in seconds:
+		var before: float = main.map.resolution()
+		await measure("%s, %d s" % [what, second + 1], 1.0)
+		var share: float = main.map.resolution()
+		print("XR MARCH     share %.3f" % share)
+		still = still + 1 if share == before else 0
+		if till_still and still >= STILL:
+			return
+
+
+func shot(name: String) -> void:
+	print("XR SHOT %s_%.2f" % [name, main.map.resolution()])
+	await wait(SHOT)
+
+
+func follow(name: String) -> void:
+	for share: float in FROM:
+		main.map.set_resolution(share)
+		await wait(SETTLE)
+		if share == FROM[0]:
+			await shot(name)
+		main.map.set_auto_resolution(true)
+		await trace("%s from %.1f" % [name, share], MOST, true)
+		if share == FROM[0]:
+			await shot("%s_auto" % name)
+		await measure("%s auto from %.1f, at %.3f" % [name, share, main.map.resolution()])
+
+
 func run() -> void:
 	var maps: Array[String] = [main.map_path]
 	for argument in Args.user():
+		if argument.begins_with("--fly="):
+			dive = int(argument.trim_prefix("--fly="))
 		if argument.begins_with("--maps="):
 			maps.assign(Array(argument.trim_prefix("--maps=").split(",")).map(
 				func(name: String) -> String:
@@ -85,18 +150,27 @@ func run() -> void:
 	for path in maps:
 		if path != main.map_path:
 			main.load_map(path)
-		main.map.set_frozen(true)
+		main.map.set_frozen(dive == 0)
 		# (a map flown for the first time has its picture taken for the panel, 2 s in or a little more: a frame of an
 		# eighth of a second on a Mac, which was counted as the map's)
 		while not main.pictured:
 			await get_tree().process_frame
 		var name := path.get_file().trim_suffix(".json").trim_suffix(".march")
-		for share in SHARES if main.map.has_method("set_resolution") else [1.0]:
-			if main.map.has_method("set_resolution"):
-				main.map.set_resolution(share)
-			await measure("%s %.1f" % [name, share])
+		if dive > 0:
+			await trace("%s dive" % name, dive, false)
+			print("XR MARCH %s" % main.map.stats())
+			continue
+		if Args.user().has("--auto") and main.map.has_method("set_auto_resolution"):
+			await follow(name)
+		else:
+			for share in SHARES if main.map.has_method("set_resolution") else [1.0]:
+				if main.map.has_method("set_resolution"):
+					main.map.set_resolution(share)
+				await wait(SETTLE)
+				await measure("%s %.1f" % [name, share])
 		print("XR MARCH %s" % main.map.stats())
 		main.map.visible = false
+		await wait(SETTLE)
 		await measure("%s not drawn" % name)
 		main.map.visible = true
 	print("XR MARCH DONE")

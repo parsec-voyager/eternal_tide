@@ -11,7 +11,7 @@ or "mandelbox" (--scale 2: from -6 to 6 each way; -1.5, from -2 to 2, is the oth
 fold's inner radius). A map point p is at center + unit p in it: the center three decimal strings, exact to their last digit, so a
 map can start any number of digits down (--center x y z --unit u, a digit of the center for each of the unit's and a
 few more). The drone starts at the center, looking along --look with --up over it (z up), sized for how far the surface
-is. resolution is the share of the view's pixels drawn, across and down (1: every one); palette, if given in the file,
+is. resolution is the share of the view's pixels drawn, across and down (1: every one; in a headset where it starts); palette, if given in the file,
 four colors (sRGB, 0 to 1).
 """
 

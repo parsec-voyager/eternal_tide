@@ -89,7 +89,9 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   nears it: `tests/march_still.gd` with `--drone --resolution=1`, the same maps. In a headset: `tests/xr_march.gd` (each
   eye drawn at every resolution, its pixels along their own rays), first by `tools/stand_in_headset.sh` with `--size=3
   --region=0.7 --bend=0.67`. What they cost a frame (the trees too: `--maps=fork.copies`): `tests/march_time.gd`, which
-  tells the pixels each time was for. The lens clip held out near them (the drone stays where it is):
+  tells the pixels each time was for. Automatic resolution in a headset (`march_share.rs`): its rule on a made-up
+  headset (`cargo test -p eternal_return_godot march_share`), the picture there in both eyes all along while the
+  share changes (`tests/xr_march_auto.gd` on the stand-in), and the real one's rate by `march_time.gd --auto`. The lens clip held out near them (the drone stays where it is):
   `tests/fractal_lens_clip.gd`.
   A test that dives at random has to pass with other random numbers too: another system's last digits make it another
   dive.

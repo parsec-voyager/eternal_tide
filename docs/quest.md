@@ -133,5 +133,11 @@ log buffer: `adb logcat -G 16M`.
   foveation (the edges coarser). At half of the view's full size, all as fine, the solid fractals took 1.4 to 1.5 times
   the time of the view at "full resolution", which was itself at half size by then (22 December 2026). So size it by the
   part the view is drawn in, and make its edges coarser yourself (`march_low.rs`, `bent()`): then 88 ms fell to 18.6.
+- **What the system does with the view's size, second by second** (`SF=` and `GPU%=` in the VrApi lines of a
+  `march_time.gd` run, 24 December 2026): it keeps the GPU 92 to 96% busy, Godot's GPU time at 12.7 to 12.9 ms of 13.9,
+  and is there one or two seconds after a change (in a flight's first eight seconds it did nothing, at 27 fps); 1.00 with the GPU under some 90%, 0.50 at the least. So with a picture
+  that's a share of the view's size, the two multiplied come out alike whatever the share: 0.64 of the view at a share
+  of 0.7 and 0.88 at 0.5, the same scene. A share smaller than needed gives the rest of the view its pixels back and
+  costs the picture none. `march_share.rs` goes by that: it holds the system's part over 0.8.
 - The headset's settings change its frame rates (antialiasing above all): compare fps only between runs with the
   same settings ([testing.md](testing.md)).

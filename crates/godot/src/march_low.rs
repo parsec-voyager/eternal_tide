@@ -190,14 +190,21 @@ impl Low {
         &self.viewport
     }
 
+    /// The pass's and the first one's
+    pub(crate) fn viewports(&self) -> [Rid; 2] {
+        [&self.viewport, &self.first].map(|viewport| viewport.get_viewport_rid())
+    }
+
     /// The frame about to be drawn: the pass aimed where the view's eyes look, at a share of the pixels it's drawn in,
-    /// across and down (view: what the map's node is drawn in; about: where the drone's camera is drawn), and the
-    /// materials that show the picture or march in its stead (march_eyes.gdshaderinc) told where it is.
+    /// across and down (most: the most that share can come to; view: what the map's node is drawn in; about: where the
+    /// drone's camera is drawn), and the materials that show the picture or march in its stead (march_eyes.gdshaderinc)
+    /// told where it is.
     pub(crate) fn aim(
         &mut self,
         view: &Gd<Viewport>,
         about: Vector3,
         share: f64,
+        most: f64,
         shown_by: &mut [&mut Gd<ShaderMaterial>],
     ) {
         let Some(Seen { eyes, pixels, part, bend }) = seen(view, about) else {
@@ -212,14 +219,15 @@ impl Low {
             })
             .collect();
         // As fine in the middle, bent or flat: bent, there's less of it, so it takes fewer pixels. Its size is the most
-        // it can come to; how much of that is drawn follows the headset's part of its view, and nothing is made anew.
-        let of = |k: usize, part: f64| {
+        // it can come to; how much of that is drawn follows the share and the headset's part of its view, and nothing is
+        // made anew.
+        let of = |k: usize, share: f64| {
             let less = eyes.iter().map(|(eye, window)| window.half[k] / eye.half[k]).fold(0.0, f64::max);
-            (([pixels.x, pixels.y][k] as f64 * share * less * part).round() as i32).max(2)
+            (([pixels.x, pixels.y][k] as f64 * share * less).round() as i32).max(2)
         };
         // (an even number across, so that no pixel is measured by one of the next eye's)
-        let sized = |part: [f64; 2]| Vector2i::new((of(0, part[0]) + 1) / 2 * 2, of(1, part[1]));
-        let (most, each) = (sized([1.0; 2]), sized(part));
+        let sized = |share: [f64; 2]| Vector2i::new((of(0, share[0]) + 1) / 2 * 2, of(1, share[1]));
+        let (most, each) = (sized([most; 2]), sized(part.map(|part| share * part)));
         let count = eyes.len() as i32;
         let size = Vector2i::new(count * most.x, most.y);
         let ready = self.drawn == Some(size);

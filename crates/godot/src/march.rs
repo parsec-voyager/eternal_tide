@@ -16,7 +16,9 @@
 //!
 //! What a pixel costs is the same at any depth, and too much for every pixel of a big screen: the map's "resolution"
 //! (or a run's --resolution=<share>) has the fractal drawn at a share of the view's pixels across and down, in a picture
-//! of its own that's laid over the view (march_low.rs), on a headset as on a screen.
+//! of its own that's laid over the view (march_low.rs), on a headset as on a screen. In a headset that's only where it
+//! starts: the share follows what the headset can keep up with (march_share.rs), unless the map's "auto_resolution" is
+//! off or the share is a run's.
 //!
 //! The fractal is selected as a surface map's is (map::Selection): a click whose ray meets it selects it, one at the sky
 //! lets go of it; let go, nothing is measured and the drone flies free at its size, through it too.
@@ -29,8 +31,9 @@ use crate::drone::GodotDrone;
 use crate::drone::{self, DRONE_HEIGHT, Drone, map_axes};
 use crate::map::{Live, Selection, Sky, field, floats, ray_meets};
 use crate::march_low::{self, Low};
+use crate::march_share::{Share, Told};
 use crate::solid::{FINEST, flight, nearest};
-use crate::sphere::passes::headset;
+use crate::sphere::passes::{headset, headset_refresh};
 use crate::xr_region::drawn_part;
 use eternal_return_engine::chart::V3;
 use eternal_return_engine::mandelbrot::shifted;
@@ -40,7 +43,9 @@ use eternal_return_engine::march::{Kind, SHELLS, Seen, View, bulb, folds, shader
 use eternal_return_engine::place::{Place, Wide};
 use eternal_return_engine::surface::Surface;
 use godot::classes::geometry_instance_3d::ShadowCastingSetting;
-use godot::classes::{INode3D, MeshInstance3D, Node3D, QuadMesh, RenderingServer, Shader, ShaderMaterial, SubViewport};
+use godot::classes::{
+    INode3D, MeshInstance3D, Node3D, QuadMesh, RenderingServer, Shader, ShaderMaterial, SubViewport, Viewport,
+};
 use godot::prelude::*;
 use serde_json::Value;
 use std::cell::OnceCell;
@@ -148,6 +153,10 @@ struct ErMarch {
     /// The share of the view's pixels drawn, across and down; and once there's one (pictured()), the picture drawn at it
     /// and the material that lays it over the view
     resolution: f64,
+    /// In a headset the share follows what it can keep up with (the map's "auto_resolution"): as it stands, and when the
+    /// last frame was drawn by it (None: at the map's own share still)
+    auto_resolution: bool,
+    auto: Option<(Share, Instant)>,
     low: Option<(Low, Gd<ShaderMaterial>)>,
     /// The panel's Cavity or Outlines is on (lines.gd): they go by the way each pixel's surface faces, which only the
     /// picture it's drawn into first can hold
@@ -187,6 +196,8 @@ impl INode3D for ErMarch {
             material: None,
             sky: None,
             resolution: 1.0,
+            auto_resolution: true,
+            auto: None,
             low: None,
             lined: false,
             unpictured: false,
@@ -239,6 +250,7 @@ impl crate::drone::Reloaded for ErMarch {
         let scale = from.base().get_scale();
         self.base_mut().set_scale(scale);
         self.brought = true;
+        self.auto = from.auto.clone().filter(|_| self.auto_resolution);
         Ok(state)
     }
 }
@@ -258,9 +270,10 @@ impl ErMarch {
         let place = Place::new([part(0)?, part(1)?, part(2)?], unit)?;
         let camera: V3 = floats(&data, "camera")?.try_into().map_err(|_| "the camera: not three numbers")?;
         self.resolution = data.get("resolution").and_then(Value::as_f64).unwrap_or(1.0);
+        self.auto_resolution = data.get("auto_resolution").and_then(Value::as_bool).unwrap_or(true);
         for argument in crate::user_args() {
             if let Some(share) = argument.strip_prefix("--resolution=").and_then(|x| x.parse::<f64>().ok()) {
-                self.resolution = share;
+                self.set_resolution(share);
             }
         }
         (self.sky, self.selected, self.live) = flight(&data, "ErMarch");
@@ -343,6 +356,12 @@ impl ErMarch {
             low.material.set_shader_parameter("palette", &material.get_shader_parameter("palette"));
         }
         self.base_mut().add_child(low.viewport());
+        // (in a headset the GPU's time tells how big the picture may be: share())
+        if let Some(view) = self.base().get_viewport().filter(|_| headset().is_some()) {
+            for view in [view.get_viewport_rid()].into_iter().chain(low.viewports()) {
+                RenderingServer::singleton().viewport_set_measure_render_time(view, true);
+            }
+        }
         let mut picture = ShaderMaterial::new_gd();
         fit_lines(&mut low, &mut picture, self.lined())?;
         if let Some(drawn) = low.viewport().get_texture() {
@@ -355,10 +374,31 @@ impl ErMarch {
     }
 
     /// Whether the fractal is drawn into a picture first, not marched over the view itself: only that has a first pass
-    /// before it, which spares it a third to a half of its time. Not in a headset at full resolution, where the head turns
-    /// a hair between the two, and a picture as fine as the view would be blurred by as much.
+    /// before it, which spares it a third to a half of its time. Not in a headset held at full resolution, where the head
+    /// turns a hair between the two, and a picture as fine as the view would be blurred by as much.
     fn pictured(&self) -> bool {
-        !self.unpictured && (self.resolution < 1.0 || headset().is_none())
+        !self.unpictured && (self.auto_resolution || self.resolution < 1.0 || headset().is_none())
+    }
+
+    /// The share of the pixels a view is drawn in to draw the frame about to be drawn at, and the most it can come to
+    fn share(&mut self, view: &Gd<Viewport>) -> (f64, f64) {
+        let headset = headset().filter(|_| self.auto_resolution);
+        let (Some(xr), Some((low, _))) = (headset, self.low.as_ref()) else {
+            return (self.resolution, self.resolution);
+        };
+        let views = [view.get_viewport_rid()].into_iter().chain(low.viewports());
+        let time = |view| RenderingServer::singleton().viewport_get_measured_render_time_gpu(view);
+        let now = Instant::now();
+        let (share, last) = self.auto.get_or_insert_with(|| (Share::new(self.resolution), now));
+        let [across, down] = drawn_part(xr.get_render_target_size());
+        share.frame(Told {
+            after: (now - *last).as_secs_f64(),
+            refresh: 1.0 / headset_refresh(),
+            part: across.min(down),
+            busy: 1.0e-3 * views.map(time).sum::<f64>(),
+        });
+        *last = now;
+        (share.now(), 1.0)
     }
 
     /// Whether the panel's Cavity or Outlines is drawn on this fractal: on the sponge and the bulb, not on a list of steps
@@ -381,12 +421,13 @@ impl ErMarch {
             self.unpictured = true;
             return;
         }
-        let view = self.base().get_viewport();
+        let view = self.base().get_viewport().filter(|_| wanted);
+        let (share, most) = view.as_ref().map_or((1.0, 1.0), |view| self.share(view));
         let (Some((low, picture)), Some(material)) = (self.low.as_mut(), self.material.as_mut()) else { return };
-        match view.filter(|_| wanted) {
+        match view {
             Some(view) => {
                 picture.set_shader_parameter("drawn_from", &about.to_variant());
-                low.aim(&view, about, self.resolution, &mut [material, picture]);
+                low.aim(&view, about, share, most, &mut [material, picture]);
             }
             None => low.stop(&mut [material, picture]),
         }
@@ -564,13 +605,19 @@ impl ErMarch {
     /// The share of the view's pixels drawn, across and down
     #[func]
     fn resolution(&self) -> f64 {
-        self.resolution
+        self.auto.as_ref().map_or(self.resolution, |(share, _)| share.now())
     }
 
-    /// A test's: the share of the view's pixels drawn from the next frame on
+    /// The share of the view's pixels drawn from the next frame on, held there
     #[func]
     fn set_resolution(&mut self, share: f64) {
-        self.resolution = share;
+        (self.resolution, self.auto_resolution, self.auto) = (share, false, None);
+    }
+
+    /// A test's: whether the share follows, from where it is, what a headset can keep up with
+    #[func]
+    fn set_auto_resolution(&mut self, on: bool) {
+        (self.resolution, self.auto_resolution, self.auto) = (self.resolution(), on, None);
     }
 
     /// A test's: the viewport of the smaller picture (null while the fractal isn't drawn into one)
@@ -636,10 +683,11 @@ impl ErMarch {
         let mean = if self.views > 0 { self.view_time[2] / self.views as f64 } else { 0.0 };
         GString::from(
             format!(
-                "1e{:.1} down, {bits} bits, resolution {:.2}, {} loops, distance {:.3e}, drone x{:.3e}, view {:.0} us (mean \
+                "1e{:.1} down, {bits} bits, resolution {:.2}{}, {} loops, distance {:.3e}, drone x{:.3e}, view {:.0} us (mean \
                  {:.0}, most {:.0})",
                 self.depth(),
-                self.resolution,
+                self.resolution(),
+                if self.auto.is_some() { " auto" } else { "" },
                 self.loops,
                 self.height(),
                 self.drone.pose.scale,
