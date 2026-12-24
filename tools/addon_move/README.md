@@ -56,9 +56,9 @@ Anywhere with git-filter-repo (`pip install git-filter-repo`, `brew install git-
 3. Push its branch `addon-move` (the hook has passed it already) and open a pull request, or push it over the one that's
    open (`--force-with-lease`).
 4. The checks below. Run it once more right before the merge; it's a minute. If the add-on's main moved, the new branch
-   has to go up, as that change would be left behind. If only this repo's main moved, GitHub joins the two by itself, and
-   nothing has to go up when that gives the same files: `git merge-tree --write-tree origin/main <the pull request's
-   branch>` prints what `git rev-parse HEAD^{tree}` does in the new folder. Never merge main into the branch.
+   has to go up, as that change would be left behind. If only this repo's main moved, GitHub joins the two by itself,
+   and nothing has to go up when that gives the same files: `git merge-tree --write-tree origin/main <branch>`, with the
+   pull request's branch, prints what `git rev-parse HEAD^{tree}` does in the new folder. Never merge main into it.
 5. Merge with a real merge, not squashed:
    `gh api -X PUT repos/parsec-voyager/eternal_tide/pulls/<number>/merge -f merge_method=merge`
 6. On the Mac: `mac.sh look` lists what's only in the old checkout, to be committed, pushed or put away. Then
