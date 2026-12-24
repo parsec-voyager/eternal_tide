@@ -1325,17 +1325,6 @@ the smooth Penrose sphere and Darb-i Imam torus as the add-on's Python handed th
 own maps have those roots on the corner to the bit, so what's left is any other tile that near one.
 Origin: found comparing the add-on's old floors with the engine's, 22 December 2026.
 
-### [ ] A replayed flight's orbit goes through a big globe
-
-A logged flight played smoothly (`--replay-smooth`, `tools/flights.sh movie`) is put on a curve through its 9 states a
-second, which knows nothing of an orbit's arc about the globe's center: orbiting after a dive on a sphere map, the
-picture between two states is taken under the ground (at 0.92 of the height after a few loops, 2 to 121 heights under
-it some loops on: worked out from a flight's states, 24 December 2026, no movie looked at). The flight itself and a
-spectator's view are right. The mend: the state carries the orbit's pivot, as the readouts have it, and
-`state_between()` turns about it.
-Origin: found checking the same fault in the flight's own picture (`tests/orbit_height.gd`), 24 December 2026; there
-since the replays were made smooth.
-
 ### [ ] Cosmetics, if seen
 
 Cosmetics, if seen: beam ends on uneven meshes, pinholes on bent quads' floors, speckled crossings far away,
@@ -1491,27 +1480,6 @@ Not built, neither asked for:
   one another by the stencil, after the solid things. Theirs would darken the fine levels most.
 
 ### [ ] Should the frames count as ground for auto scale?
-
-### [ ] Map changes seen as they happen
-
-The user keeps creative control of the maps' design and wants to see an agent's map changes as they happen (14
-December; added to the list 21 December, in this order).
-
-#### A live bridge into the user's open Blender
-
-At the start of the next session of map design with the user, where it pays off: a small bridge of the add-on's own
-(in place of the third-party Blender MCP server: an open port running any code, asset services not needed, Blender
-5.2 unverified) that runs a change in their open Blender as one named undo step, checks the file, sends back a
-viewport screenshot and leaves saving to them. Also: panel sliders for the design settings they change often.
-
-Added with the user's go, 21 December, now that Claude Code and Codex both work here:
-- For every agent: a folder the add-on watches plus a small command any agent's shell runs, not a server set up in
-  each harness. Each undo step names its agent ("Claude: warmer colours"), so the user knows whose change Ctrl+Z
-  takes back. One agent at a time changes the open Blender (as one writer per checkout): another agent's change
-  waits until the first one's turn is over.
-- The agent brings its own ideas within the user's preferences: two or three variations, each a separate named undo
-  step that says what it tries; the user picks.
-- The bridge's rules go into the add-on's AGENTS.md and docs once it's built, so every agent follows them.
 
 ## 5. New combinations and engines
 
@@ -2053,6 +2021,8 @@ The user's to say or to try (each written out in its item above):
   stale taps (the reviews' item); the Earth's sky from its start (the orb under the globe, the stars still); a smooth
   map's load, a short wait over black till it's whole (the smooth map's start item); a very first start (a new
   profile), its question answered by a trigger or a stick (`tests/xr_first_start.gd` passes in the stand-in headset).
+- By hand in the headset: its own menu opened and shut in flight, then the headset taken off and put on again (the
+  flight paused, the panel open after, a button flies on: `docs/design.md`, the settings panel).
 - A map exported again while it's flown (desktop): loaded again in place, the drone where it was (`godot/reload.gd`).
   Tests pass on the Mac, an export from Blender 5.2.2 over the map being flown too; not yet flown by hand. The longest
   frame as it loads was 58 to 114 ms there; on 24 December 30 to 41 ms by a dive, and by the sticks on the smooth Darb
@@ -2061,6 +2031,10 @@ The user's to say or to try (each written out in its item above):
   first surfaces are built. The Penrose plane's new map has a first tick of 0.1 to 0.17 s in the cloud: its giant levels
   all cut in it (`decide` and `finish` in `tick_cost()`). An Earth map keeps the tiles it has, unless
   the file names others or another shape (`take_tiles()`).
+- An agent's map changes seen as they're made in the open Blender (the live bridge, on the add-on's main since 24
+  December: `docs/bridge.md` there), and its Design panel's sliders. Tests pass on a Mac of GitHub's; not yet tried in
+  the user's own Blender, on a copy of a map first. Its switch is off each time Blender starts, unless they'd rather
+  have it stay on.
 - The spectator view in Resolume or VDMX; the tree maps' branches at the tips or along each branch (section 5).
 
 Older, unchanged:
