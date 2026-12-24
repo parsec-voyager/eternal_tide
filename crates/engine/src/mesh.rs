@@ -12,7 +12,7 @@
 use crate::chart::{Chart, V3};
 use crate::hash::Map;
 use crate::near::NORMALS_CANCEL;
-use crate::numbers::quotient;
+use crate::numbers::{log_sum, quotient};
 use crate::patch;
 use crate::smooth::{BORDER_DEPTH, COARSE_DEPTH, Stop, shifted};
 use dashu::base::BitTest;
@@ -333,15 +333,23 @@ impl Mesh {
     /// How far a point of face f is from its corner k, in its parameters, by how far it is from either end of each of
     /// the face's two ways (u and 1 - u, v and 1 - v): u + v from a triangle's first corner, 1 - u and 1 - v from its
     /// others, the further of the two ways from a quad's
-    pub fn off_corner(&self, f: usize, k: usize, [u, v]: [[f64; 2]; 2]) -> f64 {
+    pub fn off_corner(&self, f: usize, k: usize, ends: [[f64; 2]; 2]) -> f64 {
+        self.off(f, k, ends, |a, b| a + b).max(0.0)
+    }
+
+    /// [`Mesh::off_corner`]'s log, from the logs of the two ways' ends: past a float's range deep down
+    pub fn log_off_corner(&self, f: usize, k: usize, log_ends: [[f64; 2]; 2]) -> f64 {
+        self.off(f, k, log_ends, log_sum)
+    }
+
+    fn off(&self, f: usize, k: usize, [u, v]: [[f64; 2]; 2], sum: impl Fn(f64, f64) -> f64) -> f64 {
         let [at_u, at_v] = self.corner_ends(f, k);
-        let off = match (self.sides[f], k) {
-            (3, 0) => u[0] + v[0],
+        match (self.sides[f], k) {
+            (3, 0) => sum(u[0], v[0]),
             (3, 1) => u[1],
             (3, _) => v[1],
             _ => u[at_u].max(v[at_v]),
-        };
-        off.max(0.0)
+        }
     }
 
     /// The end of each of face f's two ways its corner k is at: 0 where u (or v) is 0, 1 where it's 1
@@ -413,9 +421,9 @@ impl Mesh {
 
     /// How long a step of face f's parameters is beside how long its sides say, at most, `out` (of a side's length)
     /// from a point of it on the surface; `off` tells how far the point is from each of the face's corners
-    /// ([`Mesh::off_corner`]). Less than 1 by a subdivision's corners of few faces alone, toward which steps shrink
-    /// ([`Mesh::corner_power`]). (By a corner of many they grow, as slowly as the 0.26th power by one of 14: left
-    /// out, tiles there are drawn as big as their face's.)
+    /// ([`Mesh::log_off_corner`]). Both by their logs: past a float's range deep down. Less than 1 by a subdivision's
+    /// corners of few faces alone, toward which steps shrink ([`Mesh::corner_power`]). (By a corner of many they grow,
+    /// as slowly as the 0.26th power by one of 14: left out, tiles there are drawn as big as their face's.)
     pub fn pinched(&self, f: usize, out: f64, off: impl Fn(usize) -> f64) -> f64 {
         if !self.subdivided {
             return 1.0;
@@ -423,8 +431,9 @@ impl Mesh {
         let by = |k: usize| {
             let Some(power) = self.corner_power(f, k).filter(|&power| power > 1e-9) else { return 1.0 };
             // (steps s^a long s off the corner: a way of w on the surface takes s to (s^(1 + a) + (1 + a) w)^(1 / (1 + a)))
-            let way = (off(k) / TOLD_FROM).min(1.0).powf(1.0 + power) + (1.0 + power) * out / TOLD_FROM;
-            way.clamp(1e-300, 1.0).powf(power / (1.0 + power))
+            let (whole, told) = (1.0 + power, TOLD_FROM.ln());
+            let way = log_sum(whole * (off(k) - told).min(0.0), whole.ln() + out - told);
+            (way.min(0.0) * power / whole).exp().max(1e-300)
         };
         (0..self.sides[f]).map(by).product()
     }

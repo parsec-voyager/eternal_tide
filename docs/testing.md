@@ -548,6 +548,10 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-24 nothing held the size a level is chosen by (`surface_tile()`) to the surface's own where the drone is: right by a
   corner of three faces it was a thousand times too much, and the game drew levels a thousand times too fine -> the
   engine's `pinched_tiles.rs`: beside the chart's own steps by every corner of 3 to 6 faces of two smooth maps.
+- 12-24 the mend of that was never tried deep down: the way to a corner, a float, was held at 1e-300 of a side, so from
+  1,000 halvings levels were too fine again, by three faces a thousand times at 1,016 -> the same file's
+  `a_corner_pinches_as_much_a_halving_however_deep`, to 1,900 halvings. A size told by a power of 2 is worth a try at
+  1,100, past a float's range.
 - 12-24 nothing held a deep place's picture, or what's laid out there, to the same place's higher up: right by a corner
   of a smooth map (of other than four quads or six triangles) the floor's coarse levels stood up like a wall and its
   fine ones were gone from some 60 halvings, and its bars were bent and scattered from some 45 -> the engine's

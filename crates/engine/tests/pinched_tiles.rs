@@ -8,7 +8,7 @@ mod common;
 mod sub_map;
 
 use dashu::integer::IBig;
-use eternal_return_engine::tick::{Shrink, Under, pinch, surface_tile};
+use eternal_return_engine::tick::{Pinched, Shrink, Under, pinch, surface_tile};
 use sub_map::{SubMap, sub_map};
 
 /// How long a step is at (u, v) of a face (the mesh's units a face's side: the root of how much area a square step has)
@@ -116,4 +116,47 @@ fn from_up_high_a_corner_is_as_wide_as_whats_in_view() {
     assert_eq!(pinched(&map, three, 0.0, 1.0), 1.0);
     // By a regular corner a step is as long as anywhere
     assert_eq!(pinched(&map, six, 1e-5, 0.0), 1.0);
+}
+
+/// Right over a corner a level further down is the same picture smaller, so tiles are as much smaller again for each
+/// halving at any depth. (Told by floats the way to the corner stopped at 1e-300 of a side: from 1,000 halvings down
+/// levels were chosen too fine, a thousand times and more at 1,020 by three faces. 24 December 2026)
+#[test]
+fn a_corner_pinches_as_much_a_halving_however_deep() {
+    for (name, few) in [("darb_torus_smooth", vec![3, 4, 5]), ("monkey_penrose", vec![3])] {
+        let mut map = sub_map(name);
+        map.mesh.subdivided();
+        for faces in few {
+            let mut all = (0..map.mesh.len()).flat_map(|f| (0..map.mesh.sides(f)).map(move |k| (f, k)));
+            let (face, _) = all.find(|&(f, k)| k == 0 && map.mesh.corner_faces(f, k) == faces).expect("such a corner");
+            let edge = map.corner_edges[map.mesh.face_corners(face)[0]];
+            let power = map.mesh.corner_power(face, 0).unwrap();
+            // The floor's tiles and the frames' cells (one of ten heights) beside the face's own, log2, `off` halvings
+            // of a side off the corner (or right over it)
+            let told = |halvings: usize, off: Option<usize>| {
+                let n = IBig::ONE << halvings;
+                let step = off.map_or(IBig::ZERO, |off| IBig::ONE << (halvings - off));
+                let under =
+                    Under { face, base: (&step, &IBig::ZERO), d: [0.0; 2], height: 10.0 * edge, foot: [0.0; 3] };
+                let shrink = Shrink::Rule(map.rule);
+                let floor = pinch(&map.mesh, &map.corner_edges, &n, halvings as i64, &under, &shrink, 0.0);
+                let frames = Pinched::at(&map.mesh, &map.corner_edges, &n, halvings as i64, 1.0, &under);
+                [floor, frames.size(&map.mesh, 100.0 * edge) / (100.0 * edge)].map(f64::log2)
+            };
+            let first = told(100, None);
+            for halvings in [900, 1000, 1010, 1100, 1500, 1900] {
+                // Right over it tiles are as pinched as the surface is as far from the corner as the drone is
+                let by = -((halvings - 100) as f64) * power / (1.0 + power);
+                for (now, then) in told(halvings, None).into_iter().zip(first) {
+                    assert!((now - then - by).abs() < 0.01, "{name}, {faces} faces, {halvings} halvings: {now} {then}");
+                }
+                // Off it, too near for a float to tell, as the way to it to the corner's power
+                let off = |halvings: usize| (halvings as f64 * 0.9 / (1.0 + power)) as usize;
+                let by = -((off(halvings) - off(400)) as f64) * power;
+                for (now, then) in told(halvings, Some(off(halvings))).into_iter().zip(told(400, Some(off(400)))) {
+                    assert!((now - then - by).abs() < 0.01, "{name}, {faces} faces, {halvings} halvings: {now} {then}");
+                }
+            }
+        }
+    }
 }

@@ -225,6 +225,18 @@ pub fn power(k: u32, e: i64) -> f64 {
     (k as f64).powf(e as f64)
 }
 
+/// The log of a whole number that isn't under 0, of any size (minus infinity for 0)
+pub fn log_int(value: &IBig) -> f64 {
+    let shift = value.bit_len().saturating_sub(1000);
+    int_float(&(value >> shift)).ln() + shift as f64 * std::f64::consts::LN_2
+}
+
+/// The log of the sum of two numbers told by their logs
+pub fn log_sum(a: f64, b: f64) -> f64 {
+    let (most, least) = (a.max(b), a.min(b));
+    if least == f64::NEG_INFINITY { most } else { most + (least - most).exp().ln_1p() }
+}
+
 /// log `x` to base `k`: a power of 2's exactly, for `k` = 2.
 pub fn log_k(x: f64, k: u32) -> f64 {
     x.log2() / (k as f64).log2()
