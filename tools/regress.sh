@@ -164,6 +164,8 @@ fly() {
   fi
   # (the map flown when none is named, torus_strapwork, isn't there: the first by name would be, the Earth)
   [[ -n $public && -z $script && -z ${flight_args[(r)--map=*]} ]] && flight_args+=(--map=res://maps/plane_penrose_frames.json)
+  # (a window of one size on every PC, Godot's own: filling the screen, it'd be as big as each happens to have)
+  [[ -n $pc ]] && flight_args+=(--window)
   profile=test_profile_regress_$name
   s=$SECONDS
   if [[ $where == mac && -n $script ]]; then

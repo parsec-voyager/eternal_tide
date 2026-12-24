@@ -11,42 +11,86 @@ concurrency:
   group: try-${{ github.ref }}
   cancel-in-progress: true
 env:
-  GH_TOKEN: ${{ github.token }}
-  TESTS: ui_keys march_menger march_bulb copies_fork copies_forest cells_cantor fractal_flight sphere_shader_check click_what_you_see deselect_check under_surface camera_scale link_switch bindings_check menu_check replay_smooth_fractal frames_bend earth_synthetic still_view sound_check spectator_switch
+  GODOT_VERSION: "4.7.2"
 jobs:
-  windows:
-    name: windows ${{ matrix.driver }}
-    runs-on: windows-latest
-    timeout-minutes: 30
+  tests:
+    # The game's own tests (tools/regress.sh, those its list marks @pc) flown on each system: what breaks there, or
+    # breaks the game anywhere, shows here without a Mac. No graphics chip: the pictures are worked out by the processor,
+    # some 2 to 20 a second, so nothing here says how fast the game is, and what depends on that isn't marked. The maps
+    # are the repo's own.
+    name: ${{ matrix.platform }} ${{ matrix.set }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        driver: [vulkan, d3d12]
+        include:
+          - {platform: windows-x64, runner: windows-latest, shell: 'C:\msys64\usr\bin\zsh.exe -e {0}', set: 1, tests: ""}
+          - {platform: windows-x64, runner: windows-latest, shell: 'C:\msys64\usr\bin\zsh.exe -e {0}', set: 2, tests: ""}
+          - {platform: linux-x64, runner: ubuntu-latest, shell: 'zsh -e {0}', set: 1, tests: ""}
+          - {platform: linux-x64, runner: ubuntu-latest, shell: 'zsh -e {0}', set: 2, tests: ""}
+          - {platform: linux-x64, runner: ubuntu-latest, shell: 'zsh -e {0}', set: h0, tests: "frames_view frames_view_floor"}
+          - {platform: linux-x64, runner: ubuntu-latest, shell: 'zsh -e {0}', set: h1, tests: "drone_shift fog_match arch_pop frames_inside surface_under_design"}
+          - {platform: linux-x64, runner: ubuntu-latest, shell: 'zsh -e {0}', set: h2, tests: "sphere_modes sphere_tiles_check sphere_frames_flight"}
+          - {platform: linux-x64, runner: ubuntu-latest, shell: 'zsh -e {0}', set: h3, tests: "sphere_flight rooms_flight sub_floor_flight level_off level_off_knot"}
+    defaults:
+      run:
+        shell: ${{ matrix.shell }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TESTS: ${{ matrix.tests }}
+      PYTHONUTF8: 1   # (Windows' Python reads files in an older alphabet unless told)
     steps:
       - uses: actions/checkout@v7
-      - name: Get things
+
+      - name: Extension
+        shell: bash
+        run: gh run download 51634936743 -n extension-${{ matrix.platform }} -D '${{ runner.temp }}/bin'
+
+      # zsh, which the scripts are for, and Vulkan by the processor (Mesa's lavapipe)
+      - name: What the tests need (Linux)
+        if: runner.os == 'Linux'
         shell: bash
         run: |
-          set -x
-          /c/msys64/usr/bin/pacman -Sy --noconfirm zsh > /dev/null
-          gh run download 51627312178 -n extension-windows-x64 -D "$RUNNER_TEMP/bin"
-          curl -sSfL --retry 3 -o godot.zip https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_win64.exe.zip
-          echo "83decd58fdf67b9d657958a1ae6bf1929c20785315a81effe245874cdc57acb709bf868e00778a96984338c1b29dafdb453c6847747694621c6ecf5da2259993  godot.zip" | sha512sum -c
-          mkdir -p "$RUNNER_TEMP/gd" && 7z x -bso0 -o"$RUNNER_TEMP/gd" godot.zip
-          curl -sSfL --retry 3 -o mesa.7z https://github.com/pal1000/mesa-dist-win/releases/download/26.3.3/mesa3d-26.3.3-release-msvc.7z
-          echo "13e1eac06eae95235d9fc539479e76249aae620073db2a9f3724c25a4d92f48c  mesa.7z" | sha256sum -c
-          mkdir -p "$RUNNER_TEMP/mesa" && 7z x -bso0 -o"$RUNNER_TEMP/mesa" mesa.7z
-          reg add 'HKLM\SOFTWARE\Khronos\Vulkan\Drivers' //v "$(cygpath -w "$RUNNER_TEMP/mesa/x64/lvp_icd.x86_64.json")" //t REG_DWORD //d 0 //f
-          "$RUNNER_TEMP/gd/Godot_v4.7.2-stable_win64_console.exe" --headless --path godot --import > import.txt 2>&1; echo import $?
-          mkdir -p godot/bin; cp "$RUNNER_TEMP"/bin/* godot/bin/
-      - name: Fly
-        shell: C:\msys64\usr\bin\zsh.exe {0}
+          sudo apt-get update -q
+          sudo apt-get install -qy zsh xvfb mesa-vulkan-drivers
+
+      # zsh, for the MSYS2 that's on GitHub's Windows machines, and the same lavapipe (built for Windows by
+      # mesa-dist-win). Told to Windows' Vulkan by the registry: run by an administrator, as here, it minds no variable
+      - name: What the tests need (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        env:
+          MESA_VERSION: "26.3.3"
+          MESA_SHA256: 13e1eac06eae95235d9fc539479e76249aae620073db2a9f3724c25a4d92f48c
         run: |
-          export PATH=/usr/bin:$PATH PYTHONUTF8=1
-          t=$(cygpath -u $RUNNER_TEMP)
-          print "#!/bin/zsh\nexec $t/gd/Godot_v4.7.2-stable_win64_console.exe --rendering-driver ${{ matrix.driver }} \"\$@\"" > $t/godot
-          chmod +x $t/godot
-          export GODOT=$t/godot
-          tools/regress_ci.sh $t/out ${=TESTS}
-          head -8 $t/out/*/log.txt | cut -c1-200 | head -60
-          exit 0
+          /c/msys64/usr/bin/pacman -Sy --noconfirm zsh
+          curl -sSfL --retry 3 -o mesa.7z "https://github.com/pal1000/mesa-dist-win/releases/download/$MESA_VERSION/mesa3d-$MESA_VERSION-release-msvc.7z"
+          echo "$MESA_SHA256  mesa.7z" | sha256sum -c
+          7z x -bso0 -o"$RUNNER_TEMP/mesa" mesa.7z
+          rm mesa.7z
+          powershell -c "Set-DisplayResolution -Width 1920 -Height 1080 -Force; Get-DisplayResolution" || true
+          reg add 'HKLM\SOFTWARE\Khronos\Vulkan\Drivers' //v "$(cygpath -w "$RUNNER_TEMP/mesa/x64/lvp_icd.x86_64.json")" //t REG_DWORD //d 0 //f
+
+      # (the pictures imported without the extension there: with it Godot 4.7.2 aborts as it ends the first import)
+      - name: Godot, and the project's first import
+        shell: bash
+        env:
+          FILE: ${{ runner.os == 'Windows' && 'win64.exe' || 'linux.x86_64' }}
+          GODOT_SHA512: ${{ runner.os == 'Windows' && '83decd58fdf67b9d657958a1ae6bf1929c20785315a81effe245874cdc57acb709bf868e00778a96984338c1b29dafdb453c6847747694621c6ecf5da2259993' || '9aa00f7a605200940bce3027a567b782f49bd8e940dd06ae9e987bd65aee1b1467edd56ed84fcdcbdd44354bf613bdbb4e5d2913e925850368e150c59ed54c65' }}
+        run: |
+          curl -sSfL --retry 3 -o godot.zip "https://github.com/godotengine/godot/releases/download/$GODOT_VERSION-stable/Godot_v$GODOT_VERSION-stable_$FILE.zip"
+          echo "$GODOT_SHA512  godot.zip" | sha512sum -c
+          7z x -bso0 -o"$RUNNER_TEMP/godot" godot.zip
+          rm godot.zip
+          # (on Windows the one that prints: the other has no output to read)
+          godot="$RUNNER_TEMP/godot/Godot_v$GODOT_VERSION-stable_${FILE/64.exe/64_console.exe}"
+          echo "GODOT=$godot" >> "$GITHUB_ENV"
+          "$godot" --headless --path godot --import > import.txt 2>&1 || { cat import.txt; exit 1; }
+          mkdir -p godot/bin
+          cp "$RUNNER_TEMP"/bin/* godot/bin/
+      - name: The game's tests
+        run: |
+          [[ $OSTYPE == linux* ]] || { export PATH=/usr/bin:$PATH; GODOT=$(cygpath $GODOT); RUNNER_TEMP=$(cygpath $RUNNER_TEMP) }
+          LANES=4 tools/regress_ci.sh $RUNNER_TEMP/regress ${=TESTS} || true
+
