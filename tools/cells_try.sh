@@ -11,7 +11,7 @@ cp ${here:h}/vectors/maps/sierpinski.fractal.json $out/sierpinski.copies.json
 for map shape in cantor cube sierpinski tetra; do
     timeout ${LIMIT:-240} $here/godot_test.sh $out/$map --disable-vsync --resolution 1376x838 -- --map=$out/$map.copies.json --drone \
         --test=$here/cells_try/try.gd --here=$here/cells_try --shape=$shape --view=${VIEW:-2752x1676} --turns=${TURNS:-2} \
-        --ab=${AB:-old,new,olda,newa,old@20,newa@20,miss,missa,corners,none} --profile=user://test_profile_try_$map.json
-    grep -hE "^TRY|ERROR" $out/$map/log.txt $out/$map/errors.txt | cut -c1-260
+        --ab=${AB:-old,olda,prod,proda,old@20,olda@20,proda@20,missa,corners,none} --profile=user://test_profile_try_$map.json
+    cat $out/$map/*.txt | grep -E "^TRY|ERROR" | cut -c1-260
 done
 exit 0
