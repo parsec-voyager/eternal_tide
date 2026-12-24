@@ -542,3 +542,6 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   counts the levels of the world passed.
 - 12-24 a control held for a number of frames where what it moves goes by time: `fog_lens_clip.gd` failed where frames
   came faster (at 240 a second the clip end moved 2.2 times, not the 3 it asks for) -> held for seconds of the flight.
+- 12-24 `xr_shape_sky.gd` held every view to the display's rate at its start: the headset had the app at 90 Hz for its
+  first half second, so four views at 72 were told slow (most likely: the rate it read was never said) -> it's read at
+  each view, and said.
