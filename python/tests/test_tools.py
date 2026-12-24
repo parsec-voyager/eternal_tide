@@ -1,7 +1,7 @@
 """The tools' own checks tried on what they're to refuse (tools/earth_rim.py, stereo_pairs.py, png_diff.py,
 gpu_segments.py, battery_compare.py, record_reference_features.py): made-up
 pictures and a made-up Blender, so neither ffmpeg, Blender nor a headset is needed. The game's tests as tests_for.py
-chooses them for a change. And THIRD_PARTY.txt
+chooses them for a change, and the workflows as what_to_run.py does. And THIRD_PARTY.txt
 (tools/third_party.py) held to Cargo.lock, and the game's shaders to what a Mac takes. Run: python -I python/tests/test_tools.py"""
 import contextlib
 import io
@@ -20,6 +20,7 @@ import png_diff
 import record_reference_features as features
 import stereo_pairs
 import tests_for
+import what_to_run
 
 SPACE, AIR, GLOBE, WHITE = (0, 0, 0), (91, 153, 251), (238, 232, 255), (255, 255, 255)
 
@@ -231,9 +232,23 @@ def test_tests_for():
             assert not pattern.startswith("crates/") or any(tests_for.one_of(file, [pattern]) for file in files), pattern
 
 
+def test_what_applies():
+    def applies(*files):
+        return [name for name in ("game", "wheels", "addon") if what_to_run.applies(f"{name}.yml", files)]
+
+    assert applies("TODO.md", "docs/testing.md", "blender/README.md") == []
+    assert applies("crates/engine/src/tick.rs") == ["game", "wheels"]
+    assert applies("godot/main.gd") == applies("tools/regress.sh") == ["game"]
+    assert applies("godot/fog.gdshaderinc") == ["game", "wheels"]
+    assert applies("python/tests/test_tools.py") == ["wheels"]
+    assert applies("blender/eternal_return/hud.py", "blender/README.md") == ["addon"]
+    assert applies("crates/engine/src/tick.rs", "blender/tools/ci_register.py") == ["game", "wheels", "addon"]
+
+
 if __name__ == "__main__":
     test_varyings()
     test_tests_for()
+    test_what_applies()
     test_third_party()
     test_rim()
     test_stereo()
