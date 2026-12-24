@@ -1,10 +1,9 @@
 extends Node
 ## The settings panel opened and shut many times (main.gd --map=<any> --test=res://tests/xr_shut.gd --profile=<a test's
-## own>, in the headset via tools/quest_test.sh, or in the stand-in for one): a layer hidden while the GPU still draws
-## its picture lost the headset's graphics device, and the app with it (xr.gd's hide_layer()). So the app still running
-## at the end is one half of the test. The other: a layer shut is drawn no more from that frame, and hidden only two
-## frames or more after it. --at-once: hidden at once instead, as it was till 24 December 2026, to see whether a headset
-## loses its device so (then the app's gone with no verdict: the last "XR SHUT ... times" says how far it came).
+## own>, in the headset via tools/quest_test.sh, or in the stand-in for one): a layer shut is drawn no more from that
+## frame, and hidden only two frames or more after it, as Godot frees its images while the GPU may still draw them
+## (xr.gd's hide_layer()). --at-once: hidden at once instead, as it was till 24 December 2026; a headset came through
+## that too. An app that loses its graphics device is gone with no verdict: the last "XR SHUT ... times" says how far.
 ## --times=<n>. Prints XR SHUT PASS or FAIL.
 
 const Args := preload("res://args.gd")

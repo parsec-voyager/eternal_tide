@@ -82,8 +82,8 @@ log buffer: `adb logcat -G 16M`.
   `draw_now()` (`UPDATE_ALWAYS` one frame, then `DISABLED`) for anything redrawn often.
 - Never hide or free an OpenXR composition layer by its `visible` or `queue_free()`: use `xr.gd`'s `hide_layer()`,
   `show_layer()` and `drop_layer()`. Godot 4.7 destroys a hidden layer's images as the next frame starts, while the GPU
-  may still be drawing the last one into them, and the headset loses its graphics device ("Vulkan device was lost", the
-  app gone). `tests/xr_shut.gd` shuts the panel 300 times.
+  may still be drawing the last one into them, which OpenXR forbids (xrDestroySwapchain). No harm of it is known: a
+  headset came through 300 shuttings hidden at once. `tests/xr_shut.gd` shuts the panel 300 times.
 
 - The headset's own menu open over the flight, or the headset off: OpenXR's session loses its focus
   (`session_visible` after `session_focussed`; taken off, `session_synchronized` and `session_stopping` too). `xr.gd`

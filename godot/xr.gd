@@ -1104,8 +1104,8 @@ var rest := 3
 
 ## A layer hidden, `rest` frames late, its picture left as it is from now. Hidden, Godot 4.7 gives its images back to
 ## the headset as the next frame starts, while the GPU may still be drawing the last one into them (it's a frame
-## behind; OpenXR asks that all such work be done first, xrDestroySwapchain). As the panel was shut, its picture drawn
-## every frame till then, the headset lost its graphics device and the app with it (its log, 23 December 2026)
+## behind; OpenXR asks that all such work be done first, xrDestroySwapchain). Not known to have done harm: a headset
+## shut the panel 300 times at once and lost nothing (24 December 2026)
 func hide_layer(layer: OpenXRCompositionLayer) -> void:
 	if not layer.visible or leaving.has(layer):
 		return

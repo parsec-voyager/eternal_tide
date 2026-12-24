@@ -436,8 +436,8 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   `a_flight_taken_over_deep_down_climbs_out_as_it_would_have`.
 - 12-23 no test took the headset's controls away in flight, as its own menu does: the drone flew on under the menu ->
   `tests/xr_menu.gd`, which sends OpenXR's signals itself or, with `--real`, waits for somebody to open the menu.
-- 12-24 no test shut the panel more than a few times: once the headset's app died of it, the images of the panel's
-  picture freed while the GPU could still be drawing them -> `tests/xr_shut.gd` (`--at-once` for how it was).
+- 12-24 no test shut the panel more than a few times, and `xr_menu.gd` once lost the headset's graphics device just after
+  it did -> `tests/xr_shut.gd` (`--at-once` for how it was). A headset came through that, so the cause is unknown.
 - 12-24 `xr_throttle.gd` took the panel's first section hidden for something for the Throttle's, and #70 put another
   before it -> it looks for the Throttle's own.
 - 12-24 the start menu and the lesson were tested with a new profile only, answered at once, on the first map and on a
