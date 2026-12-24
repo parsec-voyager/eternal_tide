@@ -20,7 +20,9 @@ use crate::smooth::Stop;
 /// A level's tiles, each with what its face gives it: its kind, turn and mirroring, its place from its face's root in
 /// level units (`rel`), the root's map place and (u, v) (`place`, `ur`, `vr`), the face's frame (`ev_x`, `ev_y`: its
 /// second side's direction), the most a step of its parameters moves its point (`sigma_hi`) and how much it bends
-/// (`twist`; `sigma`: how far such a step moves it where the drone is), and, on a mesh whose tiles are cut to their faces, the face's sides as half planes in level units from
+/// (`twist`; `sigma`: how far such a step moves it where the drone is), whether it's by a corner of a subdivision's
+/// surface toward which it bends without end (`uneven`: its bars are measured, whatever its frame says; none told of on
+/// another surface), and, on a mesh whose tiles are cut to their faces, the face's sides as half planes in level units from
 /// its root (`sides`: four outward unit normals and four offsets a tile).
 pub struct Tiles<'a> {
     pub face: &'a [i64],
@@ -36,6 +38,7 @@ pub struct Tiles<'a> {
     pub sigma: &'a [f64],
     pub sigma_hi: &'a [f64],
     pub twist: &'a [f64],
+    pub uneven: &'a [bool],
     pub sides: Option<(&'a [f64], &'a [f64])>,
 }
 
@@ -201,6 +204,11 @@ struct Frame {
 }
 
 impl Frame {
+    /// The longest of the tile's second derivatives in its face's parameters (map units), as a face's bend is told
+    fn bend(&self) -> f64 {
+        (2.0 * norm(self.bent[0])).max(norm(self.bent[1])).max(2.0 * norm(self.bent[2]))
+    }
+
     fn point(&self, p: [f64; 2], second: u8) -> V3 {
         let mut out = [0.0; 3];
         for k in 0..3 {
@@ -492,6 +500,11 @@ struct Job<'a> {
 }
 
 impl Job<'_> {
+    /// Whether a tile is by an uneven corner ([`Tiles::uneven`])
+    fn uneven(&self, t: usize) -> bool {
+        self.tiles.uneven.get(t).is_some_and(|&by| by)
+    }
+
     fn turn(&self, t: usize) -> [[f64; 2]; 2] {
         let at = (self.tiles.rot[t] as usize * 2 + (self.tiles.mirror[t] != 0) as usize) * 4;
         let m = &self.tables.orient[at..at + 4];
@@ -629,6 +642,9 @@ impl Job<'_> {
         // rounds a halving of both, and the pieces by the foot are HELD_MORE more at most)
         let (rounds, more) =
             if held > 1.0 { (HALVINGS + 2 * held.log2().ceil().min(64.0) as usize, HELD_MORE) } else { (HALVINGS, 0) };
+        // (and those by an uneven corner come whole: up to as many more as they'd have been cut into ahead)
+        let uneven = now.iter().filter(|piece| self.uneven(piece.tile)).count();
+        let more = more + (uneven * MAX_PIECES as usize).min(HELD_MORE);
         // (a piece's corners from their middle, and a half's)
         let (mut c, mut half): (Vec<V3>, Vec<[f64; 2]>) = (Vec::new(), Vec::new());
         for _ in 0..rounds {
@@ -683,6 +699,28 @@ impl Job<'_> {
                 let ahead =
                     push_room(m, most(toward.abs() - height * (1.0 / m.split_ahead - 1.0), 0.0), distance, height);
                 bad[i] = (up[i] > ahead || norm(off) > m.bar_flatness * distance) && n >= 3;
+            }
+            // By an uneven corner a piece can bend one way and back, on the surface at its middle and off it at its
+            // sides' (by up to nine times what it may, of pieces hundreds of the drone's heights long): theirs too
+            let sides: Vec<(usize, usize)> = (0..now.len())
+                .filter(|&i| !bad[i] && now[i].corners >= 3 && self.uneven(now[i].tile))
+                .flat_map(|i| (0..now[i].corners).map(move |k| (i, k)))
+                .collect();
+            let halfway: Vec<[f64; 2]> = sides
+                .iter()
+                .map(|&(i, k)| {
+                    let ideal = all.ideal(&now[i]);
+                    let (a, b) = (ideal[k], ideal[(k + 1) % ideal.len()]);
+                    [(number(a[0]) + number(b[0])) / 2.0, (number(a[1]) + number(b[1])) / 2.0]
+                })
+                .collect();
+            let there = self.map(&sides.iter().map(|&(i, _)| now[i].tile).collect::<Vec<_>>(), &halfway, 1)?;
+            for (&(i, k), truth) in sides.iter().zip(there) {
+                let places = all.places(&now[i]);
+                let (a, b) = (places[k], places[(k + 1) % places.len()]);
+                let off = away([0, 1, 2].map(|x| (a[x] + b[x]) / 2.0), truth);
+                strays[i] = most(strays[i], off / (m.bar_flatness * distances[i]));
+                bad[i] |= off > m.bar_flatness * distances[i];
             }
             // At most HALVED_MOST times the pieces it was given (HALVED_LEAST at least), the worst halved first
             let room_for = ((HALVED_MOST * given).max(HALVED_LEAST) + more).saturating_sub(done.len() + now.len());
@@ -880,6 +918,7 @@ pub fn level_bars(
     if !fits
         || tiles.rel.len() != 2 * n
         || tiles.place.len() != 3 * n
+        || !(tiles.uneven.is_empty() || tiles.uneven.len() == n)
         || tiles.sides.is_some_and(|(normals, offsets)| normals.len() != 8 * n || offsets.len() != 4 * n)
     {
         return bad("a level's tiles whose arrays don't fit");
@@ -991,43 +1030,63 @@ pub fn level_bars(
                 }
             }
             let two = view.camera.is_some() && cores.is_some();
-            // The longest piece where the camera is nearest (level units): by how the face bends, and by the room
-            // the layer over this one leaves toward the camera (each tile's frame's)
-            let bend: Vec<f64> = which.iter().map(|&t| tiles.twist[t] * level.scale * level.small).collect();
+            // Each tile's frame, where a camera measures it by it
+            let bends = which.iter().any(|&t| tiles.twist[t] * level.scale * level.small > 0.0);
+            let frames = if view.camera.is_some() && bends { Some(job.frames(&which)?) } else { None };
+            // How much it bends: as its face does at most, or on a subdivision's surface, where a face's bound is told
+            // off its corners and the surface bends without end toward an uneven one, as it does itself if that's more
+            let bend: Vec<f64> = (0..count)
+                .map(|j| {
+                    let face = tiles.twist[which[j]] * level.scale * level.small;
+                    match &frames {
+                        Some(frames) if !tiles.uneven.is_empty() => face.max(frames[j].bend()),
+                        _ => face,
+                    }
+                })
+                .collect();
+            // The longest piece where the camera is nearest (level units): by how the tile bends, and by the room
+            // the layer over this one leaves toward the camera (each tile's frame's). By an uneven corner nothing is
+            // said ahead, not by its frame either (one whose root is a rounding off the corner had a tile rise 1e11
+            // times its size, asked for pieces under a millionth of it, and got none): its bars are cut as they're
+            // measured (Job::halve_off())
             let mut longest: Vec<f64> = (0..count)
-                .map(|j| if bend[j] > 0.0 { (m.bar_flatness * distance[j] / bend[j]).sqrt() } else { f64::INFINITY })
+                .map(|j| {
+                    if bend[j] > 0.0 && !job.uneven(which[j]) {
+                        (m.bar_flatness * distance[j] / bend[j]).sqrt()
+                    } else {
+                        f64::INFINITY
+                    }
+                })
                 .collect();
             // ... and how far along a bar the camera's distance has surely grown fourfold (its bands, split_along())
             let mut step: Vec<f64> =
                 (0..count).map(|j| 4.0 * distance[j] / (level.scale * most(tiles.sigma[which[j]], 1e-300))).collect();
             let mut measured: Option<Measured> = None;
-            if let Some(camera) = view.camera {
-                if bend.iter().any(|&b| b > 0.0) {
-                    let frames = job.frames(&which)?;
-                    let (mut allowed, mut rise, mut over) =
-                        (Vec::with_capacity(count), Vec::with_capacity(count), Vec::with_capacity(count));
-                    for j in 0..count {
-                        let (room, up, layers, toward) = push_rooms(
-                            m,
-                            &frames[j],
-                            camera,
-                            distance[j],
-                            view.height,
-                            view.height * (1.0 / m.split_ahead - 1.0),
-                        );
-                        let by_push = if up > 0.0 { (4.0 * room / up).sqrt() } else { f64::INFINITY };
-                        if by_push < longest[j] {
-                            longest[j] = by_push;
-                            // Out along a bar the room grows with the camera's height over the surface: room for
-                            // pieces twice as long once the surface's rise is three times the height here
-                            step[j] = least(step[j], (3.0 * layers / if up > 0.0 { up } else { 1.0 }).sqrt());
-                        }
-                        allowed.push(least(m.bar_flatness * distance[j], room));
-                        rise.push(up);
-                        over.push(toward);
+            if let (Some(camera), Some(frames)) = (view.camera, frames) {
+                let (mut allowed, mut rise, mut over) =
+                    (Vec::with_capacity(count), Vec::with_capacity(count), Vec::with_capacity(count));
+                for j in 0..count {
+                    let (room, up, layers, toward) = push_rooms(
+                        m,
+                        &frames[j],
+                        camera,
+                        distance[j],
+                        view.height,
+                        view.height * (1.0 / m.split_ahead - 1.0),
+                    );
+                    let by_push =
+                        if up > 0.0 && !job.uneven(which[j]) { (4.0 * room / up).sqrt() } else { f64::INFINITY };
+                    if by_push < longest[j] {
+                        longest[j] = by_push;
+                        // Out along a bar the room grows with the camera's height over the surface: room for
+                        // pieces twice as long once the surface's rise is three times the height here
+                        step[j] = least(step[j], (3.0 * layers / if up > 0.0 { up } else { 1.0 }).sqrt());
                     }
-                    measured = Some((frames, allowed, rise, over));
+                    allowed.push(least(m.bar_flatness * distance[j], room));
+                    rise.push(up);
+                    over.push(toward);
                 }
+                measured = Some((frames, allowed, rise, over));
             }
             // Where any bar is cut: each tile's camera point in its level units (its blend taken as affine there)
             let span = [Some(outlined), if two { cores } else { None }]
@@ -1071,8 +1130,9 @@ pub fn level_bars(
                 }
                 // The tiles whose bars are all short enough to stay whole, and not across a side of their face
                 // (cut to a box, none stays whole)
-                let (whole, mut rest): (Vec<usize>, Vec<usize>) =
-                    picked.iter().partition(|&&j| !view.boxed && !(longest[j] < bars.span) && !crossing[j]);
+                let (whole, mut rest): (Vec<usize>, Vec<usize>) = picked
+                    .iter()
+                    .partition(|&&j| !view.boxed && !(longest[j] < bars.span) && !crossing[j] && !job.uneven(which[j]));
                 let corner = |p: usize| [bars.polygons[2 * p], bars.polygons[2 * p + 1]];
                 let polygons = bars.counts.len();
                 if !whole.is_empty() {
@@ -1316,7 +1376,8 @@ pub fn level_bars(
                     // as far under the surface as that drone is over it, behind the map's own surface (the
                     // triangles monkey's levels 0 and 1 built plain 8 to 10 worlds down, a slow dive's builds held
                     // 1024 times: the parts by the foot 4 to 19% of their distance off as built and 84 to 92% 64
-                    // times lower, in three dives of three; measured, 0.17% at most all the way, 22 December 2026)
+                    // times lower, in three dives of three; measured, 0.17% at most all the way, 22 December 2026).
+                    // And one by an uneven corner always
                     let check: Vec<bool> = pieces
                         .iter()
                         .map(|piece| {
@@ -1328,8 +1389,9 @@ pub fn level_bars(
                                 }
                             }
                             let size = (hi[0] - lo[0]) * (hi[0] - lo[0]) + (hi[1] - lo[1]) * (hi[1] - lo[1]);
-                            (view.boxed || view.held.is_some() || rise[piece.j] > 0.0)
-                                && !(bend[piece.j] * size <= 0.5 * allowed[piece.j])
+                            job.uneven(piece.tile)
+                                || (view.boxed || view.held.is_some() || rise[piece.j] > 0.0)
+                                    && !(bend[piece.j] * size <= 0.5 * allowed[piece.j])
                         })
                         .collect();
                     let (kept, halved, piece_lift) = job.halve_off(
@@ -1407,6 +1469,7 @@ mod tests {
             sigma: &[1.0],
             sigma_hi: &[1.0],
             twist: &[0.0],
+            uneven: &[],
             sides,
         };
         let tables = Tables {
@@ -1500,6 +1563,7 @@ mod tests {
             sigma: &[1.0],
             sigma_hi: &[1.0],
             twist: &[0.5],
+            uneven: &[],
             sides: None,
         };
         let tables = Tables {
@@ -1587,6 +1651,7 @@ mod tests {
             sigma: &ones,
             sigma_hi: &ones,
             twist: &ones,
+            uneven: &[],
             sides: None,
         };
         let tables = Tables {
