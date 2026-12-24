@@ -29,7 +29,8 @@ layering or performance:
   pull` first so new flights are in. A battery without the fast and pilot lines is not a pass. In the headset,
   `tools/quest_battery.sh` has the same three (fast and faster read the run's own flight log).
 - **The floor or the frames changed:** `tools/floor_repeat.sh` (8 dives a map, `--build-slow=4` by default), always
-  with `monkey_triangles_smooth`. Intermittent floor changes pass a single dive.
+  with `monkey_triangles_smooth`. Intermittent floor changes pass a single dive. A change to what's built, or when,
+  with `EXTRA="--from=0.3"` too: a dive's first 3 seconds aren't counted without it, and most of its jumps are there.
 - **What a patch or near cut draws:** held pictures can't see a pop. The floor test on the flat plane
   (`--map=res://maps/plane_2x2_triangles.json --test=res://tests/xr_loops.gd --autopilot=50 --dive=3 --span=30
   --quit-after --only=floor`) and the loops test on the triangles monkey, 3 or more runs each, alternating with the
