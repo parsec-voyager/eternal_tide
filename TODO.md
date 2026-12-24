@@ -1481,27 +1481,6 @@ Not built, neither asked for:
 
 ### [ ] Should the frames count as ground for auto scale?
 
-### [ ] Map changes seen as they happen
-
-The user keeps creative control of the maps' design and wants to see an agent's map changes as they happen (14
-December; added to the list 21 December, in this order).
-
-#### A live bridge into the user's open Blender
-
-At the start of the next session of map design with the user, where it pays off: a small bridge of the add-on's own
-(in place of the third-party Blender MCP server: an open port running any code, asset services not needed, Blender
-5.2 unverified) that runs a change in their open Blender as one named undo step, checks the file, sends back a
-viewport screenshot and leaves saving to them. Also: panel sliders for the design settings they change often.
-
-Added with the user's go, 21 December, now that Claude Code and Codex both work here:
-- For every agent: a folder the add-on watches plus a small command any agent's shell runs, not a server set up in
-  each harness. Each undo step names its agent ("Claude: warmer colours"), so the user knows whose change Ctrl+Z
-  takes back. One agent at a time changes the open Blender (as one writer per checkout): another agent's change
-  waits until the first one's turn is over.
-- The agent brings its own ideas within the user's preferences: two or three variations, each a separate named undo
-  step that says what it tries; the user picks.
-- The bridge's rules go into the add-on's AGENTS.md and docs once it's built, so every agent follows them.
-
 ## 5. New combinations and engines
 
 ### [~] The Earth wrapped onto other shapes
@@ -2051,6 +2030,10 @@ The user's to say or to try (each written out in its item above):
   first surfaces are built. The Penrose plane's new map has a first tick of 0.1 to 0.17 s in the cloud: its giant levels
   all cut in it (`decide` and `finish` in `tick_cost()`). An Earth map keeps the tiles it has, unless
   the file names others or another shape (`take_tiles()`).
+- An agent's map changes seen as they're made in the open Blender (the live bridge, on the add-on's main since 24
+  December: `docs/bridge.md` there), and its Design panel's sliders. Tests pass on a Mac of GitHub's; not yet tried in
+  the user's own Blender, on a copy of a map first. Its switch is off each time Blender starts, unless they'd rather
+  have it stay on.
 - The spectator view in Resolume or VDMX; the tree maps' branches at the tips or along each branch (section 5).
 
 Older, unchanged:
