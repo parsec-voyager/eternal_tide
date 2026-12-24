@@ -96,8 +96,9 @@ rm -f "$user_dir/test_profile_link.json"
 grep -hE "^LINK|ERROR" $out/link.txt | sed "s/^/link_check $linked: /" | tee -a $out/summary.txt
 grep -q "LINK PASS" $out/link.txt || say "link_check $linked: NO VERDICT or FAIL (${$(tail -3 $out/link.txt)//$'\n'/ | })"
 
-# The panel's cavity lines on the fractals, and what they cost a frame (its ms: only the owner's Mac's count)
-for map in menger_edge mandelbulb_near; do
+# The panel's lines on the fractals, and what they cost a frame (its ms: only the owner's Mac's count). On views with sky in
+# them: a fractal is one piece, so its outline is where it ends (mandelbulb_near fills the picture and has none)
+for map in menger_edge mandelbulb; do
   flown lines_$map --resolution 2560x1600 -- --map=res://maps/$map.march.json --window --drone \
     --test=res://tests/blender_lines.gd
   judged "blender_lines $map" lines_$map
