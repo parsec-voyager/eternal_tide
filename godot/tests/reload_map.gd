@@ -76,6 +76,8 @@ var first_scaled := 0.0
 var rose: Array[float] = []
 ## The longest frame of a step (s, by the clock: Godot tells a script of no frame longer than 0.15 s or so)
 var longest := 0.0
+## What the reload was at in it, and what the new map's own tick took of it (at_work())
+var longest_at := ""
 var ticked := 0
 var hidden := false
 ## The frame a reload came in: the one before, it, and the drone's speed in it
@@ -132,9 +134,29 @@ func look() -> Dictionary:
 		"paced": paced(), "read": readings(state)}
 
 
+## What the reload is at, and what the last tick of the new map (or the one flown, with none) took, of that waiting for
+## a smooth chart's numbers
+func at_work() -> String:
+	var reload = main.reload
+	var map: Node3D = reload.coming if reload.coming != null else main.map
+	var at := "the new map's tick %d" % reload.ticks
+	if reload.reading != "":
+		at = "the file being read"
+	elif reload.coming == null:
+		at = "no new map"
+	elif map.has_method("loading") and map.loading():
+		at = "its chart being made"
+	if map == null or not map.has_method("tick_cost"):
+		return at
+	var cost: Dictionary = map.tick_cost()
+	return at + ", %.0f ms, %.0f waiting" % [cost.get("total", 0.0), cost.get("lock_wait", 0.0)]
+
+
 func _process(delta: float) -> void:
 	var usec := Time.get_ticks_usec()
-	longest = maxf(longest, (usec - ticked) / 1e6)
+	if (usec - ticked) / 1e6 > longest:
+		longest = (usec - ticked) / 1e6
+		longest_at = at_work()
 	ticked = usec
 	if last.is_empty() and speeds.is_empty() and main.load_hold >= 0.0:
 		return
@@ -393,8 +415,8 @@ func change(step: String, text: String, name: String, same: bool, setting := [])
 		wrong.append("the setting LOST")
 	if step == "AGAIN" and swap_redrawn[0] > REDRAWN * swap_redrawn[1] + REDRAWN_SLACK:
 		wrong.append("SEEN")
-	print("RELOAD MAP %s: in after %.2f s, longest frame %.0f ms, at the swap %s m/s (most before %.1f), turned %.4f, height in its meters %+.4f (log), clip end %.4f times, levels %d then %d, world %s then %s%s%s" % [
-		step, took, 1000.0 * longest, "%.1f" % swap["speed"] if swap["speed"] >= 0.0 else "(another world)", swap["most"], turned, higher,
+	print("RELOAD MAP %s: in after %.2f s, longest frame %.0f ms (%s), at the swap %s m/s (most before %.1f), turned %.4f, height in its meters %+.4f (log), clip end %.4f times, levels %d then %d, world %s then %s%s%s" % [
+		step, took, 1000.0 * longest, longest_at, "%.1f" % swap["speed"] if swap["speed"] >= 0.0 else "(another world)", swap["most"], turned, higher,
 		(now["end"] / now["scale"]) / (was["end"] / was["scale"]), was["levels"], now["levels"], was["world"].left(60), now["world"].left(60),
 		"" if picture == null else ", the picture changed %.4f (most before %.4f)" % swap_redrawn,
 		"" if wrong.is_empty() else ": " + ", ".join(wrong)])

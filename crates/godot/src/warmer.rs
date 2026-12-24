@@ -21,7 +21,7 @@ pub(crate) const WARM_AHEAD: [f64; 4] = [0.1, 0.25, 0.5, 1.0];
 /// a second (the user's flight of 10 December 2026, followed again from its log; tests/xr_yoyo.gd flies it). Two
 /// kinds of ask:
 /// - the whole map once (Whole): every face asked for the point below a point on it, nearest the drone first, so
-///   that a face's first visit is this thread's;
+///   that a face's first visit is this thread's. From the map's second tick (ErSurfaceMap::warm_whole());
 /// - the point below where the drone will be over the next second (Ahead: its points, map units, walked to from the
 ///   drone's foot), each tick the drone moves: what a dive needs under it, deeper than the whole map's asking went.
 ///   Only the latest is answered, and before the whole map's next face.

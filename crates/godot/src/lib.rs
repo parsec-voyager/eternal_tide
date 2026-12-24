@@ -144,6 +144,10 @@ const UPLOAD_TICKS: usize = 16;
 pub(crate) const PLAIN_BEHIND: f64 = 0.02;
 /// How many ticks a nearer part of the body isn't searched for again, once the search of every face found none
 const NEARER_WAIT: u32 = 30;
+/// How long (s) a frame goes on giving a smooth chart what a following map's first floor lacks, before the rest is left
+/// to the next (tick()): 40 to 70 numbers near a map's top, each starting the cut it was wanted in over, 40 to 60 ms in
+/// one frame of the cloud's
+const FIRST_CUTS: f64 = 0.004;
 /// The frames' Piece Size by default (pixels of a headset's eye): the finest level they were drawn down to till A1 step
 /// 4 (the map's "fine", 32: cells of a 32nd of the drone's height), kept as the user chose (16 December 2026)
 pub(crate) const PIECE_PX: f64 = 36.0;
@@ -307,6 +311,8 @@ pub struct ErSurfaceMap {
     /// when (the drone's flight over the tick: where it will be)
     warmer: Option<Warmer>,
     warm_from: Option<(V3, f64)>,
+    /// Whether every face was asked about (warm_whole())
+    warmed: bool,
     shader: Option<Gd<Shader>>,
     clock: Instant,
     /// The last tick's levels placed, and where it stopped short ("" if it didn't): trace()
@@ -393,6 +399,7 @@ impl INode3D for ErSurfaceMap {
             nearer_wait: 0,
             warmer: None,
             warm_from: None,
+            warmed: false,
             shader: None,
             clock: Instant::now(),
             placed: 0,
@@ -476,6 +483,7 @@ impl INode3D for ErSurfaceMap {
         let began = Instant::now();
         self.cost = TickCost { lap: Some(began), ..TickCost::default() };
         self.tick();
+        self.warm_whole();
         let ended = Instant::now();
         self.cost.lap_to(PARTS.len(), ended, ended);
         let took = (ended - began).as_secs_f64();
@@ -936,6 +944,30 @@ impl ErSurfaceMap {
         true
     }
 
+    /// Every face of a smooth map asked about once, from the drone's outward (Warmer), once the map's first tick has
+    /// all it asked for: that tick asks the chart's supplier up to 50 times near a map's top (its floor's first cuts,
+    /// all in it), and asked with the warmer at the supplier too it waited 30 ms in the cloud and 0.1 and 0.5 s on the
+    /// Mac, where the lock is seldom handed over: a map loaded again under a drone in flight held the picture for it
+    /// (24 December 2026)
+    fn warm_whole(&mut self) {
+        if self.warmed {
+            return;
+        }
+        let (Some(map), Some(world), Some(below)) = (self.map.as_ref(), self.world.as_ref(), self.below.as_ref())
+        else {
+            return;
+        };
+        self.warmed = true;
+        if map.smooth.is_some() {
+            self.warmer.get_or_insert_with(Warmer::new).ask(WarmJob::Whole {
+                map: map.clone(),
+                world: world.clone(),
+                from: below.face,
+                host: format!("ErSurfaceMap {}", map.name),
+            });
+        }
+    }
+
     fn tick(&mut self) {
         if !self.charted(false) {
             self.stopped = "the chart on its way";
@@ -986,15 +1018,6 @@ impl ErSurfaceMap {
                         start,
                     });
                 }
-            } else if self.warm_from.is_none() {
-                // (the map's first tick: every face asked about once, from the drone's outward)
-                let host = format!("ErSurfaceMap {}", map.name);
-                self.warmer.get_or_insert_with(Warmer::new).ask(WarmJob::Whole {
-                    map: map.clone(),
-                    world: world.clone(),
-                    from: found.face,
-                    host,
-                });
             }
             self.warm_from = Some((camera, now));
         }
@@ -1192,7 +1215,13 @@ impl ErSurfaceMap {
             // (a level whose build was drawn last tick)
             let nodes = &self.nodes;
             let built = |d: i64| nodes.get(&d).is_some_and(|node| node.is_visible());
-            match map.asked(|| {
+            // (a map that follows another's flight, hidden till it's whole (a reload): its first cuts over as many
+            // frames as they take, FIRST_CUTS each. Nothing's lost with a tick left off here: with no build asked for
+            // yet, all it had decided was to ask for some, which the next one decides again)
+            let first = self.following
+                && !self.warmed
+                && decided.actions.iter().all(|action| matches!(action, Action::Ask { .. }));
+            match map.asked_within(if first { FIRST_CUTS } else { f64::INFINITY }, || {
                 subs.tick(
                     &map,
                     of,
@@ -1210,7 +1239,12 @@ impl ErSurfaceMap {
                     &built,
                 )
             }) {
-                Ok(drawn) => {
+                Ok(None) => {
+                    self.sub_patches = subs;
+                    self.stopped = "its floor's first cuts";
+                    return;
+                }
+                Ok(Some(drawn)) => {
                     self.cost.sub_cuts = [subs.rung_cuts.1 - cut_before[0], subs.near_cuts.1 - cut_before[1]];
                     unbuilt.extend(drawn.unbuilt.iter().copied());
                     if left_why.is_empty() {

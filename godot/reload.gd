@@ -93,7 +93,9 @@ func begin(now: String) -> void:
 	stamp = now
 	coming = main.make_map(main.map_path)
 	coming.visible = false
-	coming.process_mode = Node.PROCESS_MODE_ALWAYS
+	# (no tick till it's where the drone is (bring()): one at its own start asks for all that stands there, and its first
+	# tick by the drone then waited behind it)
+	coming.process_mode = Node.PROCESS_MODE_DISABLED
 	followed = 0.0
 	ticks = 0
 	if not coming.loaded():
@@ -128,6 +130,7 @@ func bring(delta: float) -> void:
 		print("RELOAD %s: from its start: %s" % [main.map_path.get_file(), why])
 		main.load_map(main.map_path)
 		return
+	coming.process_mode = Node.PROCESS_MODE_ALWAYS
 	if ticks >= TICKS and (followed >= MOST or whole()):
 		take()
 		return

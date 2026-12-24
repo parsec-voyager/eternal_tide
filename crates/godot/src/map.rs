@@ -615,6 +615,18 @@ impl Map {
         self.asked_by(false, ask)
     }
 
+    /// asked(), left off (None) once it has gone on for most seconds and lacks something still: what it was given stays
+    /// given, so asked again a frame later it goes on from there
+    pub fn asked_within<T>(&self, most: f64, mut ask: impl FnMut() -> Result<T, Stop>) -> Result<Option<T>, Stop> {
+        let began = std::time::Instant::now();
+        let mut asks = 0;
+        self.asked(|| {
+            asks += 1;
+            // (once at least, however long the lock before it was waited for)
+            if asks > 2 && began.elapsed().as_secs_f64() > most { Ok(None) } else { ask().map(Some) }
+        })
+    }
+
     fn asked_by<T>(&self, ahead: bool, mut ask: impl FnMut() -> Result<T, Stop>) -> Result<T, Stop> {
         loop {
             match ask() {
