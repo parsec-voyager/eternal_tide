@@ -1,7 +1,8 @@
 # The Quest 3
 
-How the headset's build is made, installed, tested and measured. The rules for using the headset (the hold, handing
-it back, cooling) are in [AGENTS.md](../AGENTS.md); its battery is in [testing.md](testing.md).
+How the headset's daily build is made, installed, tested and measured (the build for Meta's store:
+[quest-store.md](quest-store.md)). The rules for using the headset (the hold, handing it back, cooling) are in
+[AGENTS.md](../AGENTS.md); its battery is in [testing.md](testing.md).
 
 ## Building and installing
 
