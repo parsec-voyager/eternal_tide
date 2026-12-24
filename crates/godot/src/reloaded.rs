@@ -1,5 +1,6 @@
 //! A surface map loaded again from its file while it's flown (reload.gd), whatever changed in it: where the drone is
-//! on the map as it was, found again on the map as it is now ([`drone::Reloaded::carried`]).
+//! on the map as it was, found again on the map as it is now ([`drone::Reloaded::carried`]); and the file read on a
+//! thread of its own before the map's node is made ([`read_ahead`]).
 
 use super::*;
 use eternal_return_engine::mesh::Key;
@@ -11,9 +12,35 @@ use serde_json::Value;
 /// its foot (half a cell off at the most, a billionth of a face): the floats a mesh's points are told in can't say
 /// where in the cell it was
 const PLACED_BITS: usize = 30;
-/// A height the same to this share is the same: a map whose shape didn't change leaves the drone where it is to the
-/// last bit
+/// A height the same to this share is the same: the drone is left where it is, to the last bit
 const SAME_HEIGHT: f64 = 1e-9;
+
+/// A map read ahead of its node: its path, and the thread that reads it
+type Ahead = (String, std::thread::JoinHandle<Result<Map, String>>);
+static AHEAD: std::sync::Mutex<Option<Ahead>> = std::sync::Mutex::new(None);
+
+/// The map at path read on a thread of its own, for the next node made of it (taken_ahead()), the one read before let
+/// go; "": none. (In the node's own frame the smooth Darb torus's 2.8 MB held it 25 to 33 ms.)
+pub(crate) fn read_ahead(path: &str) {
+    let ahead = (!path.is_empty()).then(|| {
+        // (Godot's files are asked on its own thread: a millisecond of it)
+        let (name, bytes) = (path.to_string(), crate::read_file(path));
+        let reading = std::thread::Builder::new().name("er map".into()).spawn(move || Map::read(&name, bytes?));
+        (path.to_string(), reading.expect("a thread to read a map"))
+    });
+    *AHEAD.lock().unwrap_or_else(|e| e.into_inner()) = ahead;
+}
+
+/// Whether the map read ahead is still being read
+pub(crate) fn reading_ahead() -> bool {
+    AHEAD.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|(_, reading)| !reading.is_finished())
+}
+
+/// The map at path if it was read ahead, once
+pub(crate) fn taken_ahead(path: &str) -> Option<Result<Map, String>> {
+    let (_, reading) = AHEAD.lock().unwrap_or_else(|e| e.into_inner()).take_if(|(of, _)| of == path)?;
+    Some(reading.join().unwrap_or_else(|_| Err(format!("{path}: its reading failed"))).map(Map::framed_here))
+}
 
 /// What the drone is over: its foot's face and place in it (0 to 1), the surface's normal there, and its height along
 /// that (map units, under 0 inside the body)
@@ -42,6 +69,14 @@ fn over(map: &Map, world: &World, p: V3) -> Result<Over, Stop> {
         }
     };
     Ok(Over { face: found.face, at, normal, height: height * map.rho })
+}
+
+/// Whether two maps' surfaces are one and the same, to the last bit: the same mesh at the same size and split (a smooth
+/// one's chart is made from the mesh alone)
+fn same_shape(map: &Map, was: &Map) -> bool {
+    (map.k, map.rho, map.smooth.is_some()) == (was.k, was.rho, was.smooth.is_some())
+        && map.corners == was.corners
+        && map.chart == was.chart
 }
 
 /// The point (the mesh's own units) found on another mesh: the lattice point nearest its foot there, on the level of
@@ -85,15 +120,19 @@ impl drone::Reloaded for ErSurfaceMap {
     }
 
     /// The drone over the same place of the surface, as high over it as it was and on the same side, seeing it as big:
-    /// on the same faces (a color, a pattern, a frame changed; or the faces moved) the same lattice point is its
-    /// anchor still, however deep; on others (a mesh cut finer, another split a level) the surface's nearest point to
-    /// where it was is.
+    /// on the same faces, moved, the same lattice point is its anchor still, however deep; on others (a mesh cut finer,
+    /// another split a level) the surface's nearest point to where it was is.
     fn carried(&mut self, from: &Self, mut state: Value) -> Result<Value, String> {
         // (a dive as eased as it was: started over, it sped up till the frames were late again)
         self.pace.carry(&from.pace);
         let (Some(map), Some(was), Some(world)) = (self.map.as_ref(), from.map.as_ref(), from.world.as_ref()) else {
             return Err("no map loaded".into());
         };
+        // (a color, a pattern, a frame changed: the drone where it is, nothing asked of either map. It's asked each frame
+        // the flight's followed, and on a smooth map waited up to 25 ms for the builders at the chart)
+        if same_shape(map, was) {
+            return Ok(state);
+        }
         let failed = |stop: Stop| format!("the drone's place on the map as it is now: {stop:?}");
         let p = from.drone.shown().position;
         let before = over(was, world, p).map_err(failed)?;

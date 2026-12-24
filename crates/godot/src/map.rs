@@ -322,8 +322,8 @@ pub struct Map {
     /// Each thread's places (the frames' giant levels are placed in their builds' todays on their own thread, and
     /// one cache between them was a new today at every turn, its places let go or moved and worked out again)
     places: Mutex<std::collections::HashMap<std::thread::ThreadId, WorldPlaces>>,
-    /// The frame's thread, the one that loaded the map (Godot's main thread: ErSurfaceMap's load and its ticks), whose
-    /// questions of a smooth chart give only what they asked for (asked())
+    /// The frame's thread (Godot's main thread: the one that loaded the map, or took it from the thread that did,
+    /// framed_here()), whose questions of a smooth chart give only what they asked for (asked())
     frame: std::thread::ThreadId,
     pub fade_grain: f64,
     pub fade_steps: f64,
@@ -594,6 +594,11 @@ impl Map {
         Ok(found)
     }
 
+    /// The map as this thread's, the frame's, whichever read it
+    pub fn framed_here(self) -> Map {
+        Map { frame: std::thread::current().id(), ..self }
+    }
+
     /// A question of the chart asked until it's answered: what a smooth chart's trees lack (Stop::Need) given by the
     /// supplier, and the question asked again (a flat map's chart never asks). On a builder's thread with what
     /// they'll ask for next (Supplier::give_ahead(): the question starts over at each need, and given one need at a
@@ -667,7 +672,12 @@ impl Map {
     /// A map from its file, a smooth one's trees still to be given (give_floats()): the file (the add-on's tools/export_map.py), read through Godot's files (read_file(): inside the
     /// APK on the Quest, where res:// isn't a folder)
     pub fn load(path: &str) -> Result<Map, String> {
-        let text = String::from_utf8(crate::read_file(path)?).map_err(|e| format!("{path}: {e}"))?;
+        Map::read(path, crate::read_file(path)?)
+    }
+
+    /// load(), of the file's bytes: nothing of Godot's is asked, so any thread may (reloaded.rs's read_ahead())
+    pub fn read(path: &str, bytes: Vec<u8>) -> Result<Map, String> {
+        let text = String::from_utf8(bytes).map_err(|e| format!("{path}: {e}"))?;
         let data: Value = serde_json::from_str(&text).map_err(|e| format!("{path}: {e}"))?;
         let format = data.get("format").and_then(|f| f.as_i64()).unwrap_or(1);
         if !(1..=2).contains(&format) {

@@ -297,9 +297,11 @@ func view(render_scale: float) -> void:
 
 
 ## Whether the drone is flown here, not the camera alone: a controller found since (Godot finds them a few frames in)
-## flies it too; on either side of the surface (under a sphere's or the Mandelbrot floor the height is negative)
+## flies it too; on either side of the surface (under a sphere's or the Mandelbrot floor the height is negative). Nor does
+## what the panel has it flown with keep an autopilot from its dive: with the keyboard or the Easy controls saved there it
+## stood still, waiting for them
 func flies() -> bool:
-	var flying := drone or keyed or easy or (autopilot == 0.0 and not Pads.connected().is_empty())
+	var flying := drone or (autopilot == 0.0 and (keyed or easy or not Pads.connected().is_empty()))
 	return flying and map.has_flight() and absf(map.height()) > 0.0 and map.up() != Vector3.ZERO
 
 

@@ -84,6 +84,7 @@ unsafe impl ExtensionLibrary for EternalReturn {
     fn on_stage_deinit(stage: InitStage) {
         if stage == InitStage::Scene {
             let_go_shaders();
+            frames::let_go_solids();
         }
     }
 
@@ -310,6 +311,8 @@ pub struct ErSurfaceMap {
     clock: Instant,
     /// The last tick's levels placed, and where it stopped short ("" if it didn't): trace()
     placed: usize,
+    /// Whether every floor level the last tick wanted was drawn, or hidden whole under a finer one's bar (caught_up())
+    floor_in: bool,
     /// What the floor's last tick wanted drawn, for the stats line
     wanted_note: String,
     stopped: &'static str,
@@ -393,6 +396,7 @@ impl INode3D for ErSurfaceMap {
             shader: None,
             clock: Instant::now(),
             placed: 0,
+            floor_in: false,
             wanted_note: String::new(),
             stopped: "",
             spent: 0.0,
@@ -410,7 +414,8 @@ impl INode3D for ErSurfaceMap {
 
     fn ready(&mut self) {
         map::ID_LEVELS.store(user_args().iter().any(|a| a == "--id-levels"), std::sync::atomic::Ordering::Relaxed);
-        let map = match Map::load(&self.map_path.to_string()) {
+        let path = self.map_path.to_string();
+        let map = match reloaded::taken_ahead(&path).unwrap_or_else(|| Map::load(&path)) {
             Ok(map) => Arc::new(map),
             Err(error) => {
                 godot_error!("ErSurfaceMap: {error}");
@@ -522,6 +527,19 @@ impl ErSurfaceMap {
         self.fly_spent = began.elapsed().as_secs_f64();
     }
 
+    /// The map at path read off the frame, for the next node made of it; "": none, the one read let go (reload.gd's:
+    /// reloaded.rs's read_ahead())
+    #[func]
+    fn read_ahead(path: GString) {
+        reloaded::read_ahead(&path.to_string());
+    }
+
+    /// Whether it's still being read
+    #[func]
+    fn reading_ahead() -> bool {
+        reloaded::reading_ahead()
+    }
+
     /// Whether the map is still being made ready off the frame (a smooth map's chart: charted()): it's held, hidden,
     /// neither flown nor followed till it is (main.gd's load_hold, whose LOAD_HOLD_MOST counts from then)
     #[func]
@@ -536,16 +554,27 @@ impl ErSurfaceMap {
         self.map.is_none() || self.plain.whole.swaps > 0
     }
 
-    /// Whether all that's drawn is in for now: the map's own surface, and nothing being built or on its way to the
-    /// screen, the floor's or the frames' (a map loaded again takes the old one's place then: reload.gd). A drone
-    /// flying on always asks for more.
+    /// Whether every level the last tick wanted is in the picture, the floor's and the frames', and the map's own surface,
+    /// one that lets the drone fly on (a map loaded again takes the old one's place then: reload.gd). Builds may still be
+    /// under way: in flight there always are, of levels drawn already and of the one ahead, which is kept at rest too
+    /// till it's to be seen (waited for, a reload at rest on a smooth map took its whole MOST).
     #[func]
     fn caught_up(&self) -> bool {
         self.first_surface_in()
-            && self.ready.is_empty()
-            && self.uploads.is_empty()
-            && self.workers.as_ref().is_none_or(|w| w.load() == (0, 0))
+            && self.surface_lets_on()
+            && self.floor_in
             && self.frames.as_ref().is_none_or(|f| f.unbuilt == 0 && f.behind == 0)
+    }
+
+    /// Whether the surface as drawn was built near enough to where the drone is now that the drone isn't stopped at it
+    /// (MapAround::crossing() takes it for as far off the chart's own as SURFACE_OFF of the distance to where it was
+    /// built: one from some seven levels up held the drone over the smooth Darb torus up to 0.4 s, till the next was in)
+    fn surface_lets_on(&self) -> bool {
+        self.plain.rays.as_ref().is_none_or(|shown| {
+            let at = self.drone.pose.position;
+            let far = (0..3).map(|a| (at[a] - shown.base[a]).powi(2)).sum::<f64>().sqrt();
+            2.0 * SURFACE_OFF * far < self.height
+        })
     }
 
     /// Whether what stands round the drone where it is now is built, as of the last tick: the map's own surface, the
@@ -1395,6 +1424,9 @@ impl ErSurfaceMap {
             .chain(sub_levels.iter().copied())
             .chain(unbuilt.iter().copied())
             .collect();
+        // (one of these is drawn this tick, or under a bar that holds the view: nothing of it is still to come)
+        self.floor_in =
+            decided.wanted.iter().all(|(d, ..)| self.patched.contains(d) || self.floor.floor.records.is_drawn(*d));
         let mut order: Vec<i64> = done
             .pushed
             .iter()
