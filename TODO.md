@@ -1517,16 +1517,12 @@ Left:
   smooth monkey), the Easy controls ease it (the view at most 3 degrees a frame), and so does the HUD's horizon on a shape
   (at most 2.5 a frame; on other flat-faced maps it still jumps). How it feels is a pilot's to say.
 - A pilot's own flight, on the Mac and then worn.
-- On the Quest both monkeys were too slow: 44 to 64 fps (24 December, `tools/quest_shape.sh`, nothing worn), the globe
-  72, most of the time the ground's. Since then the tiles hidden behind the body are left out and the ground's air is
-  worked out at the triangles' corners, and the smooth one holds 72 in all four views at the full picture size (the same
-  day, 2e8f771, 40 to 42 degrees): 6.6 to 7.1 ms of the GPU a frame as if at 680 MHz, 7.5 to 8.0 at the 599 it chose,
-  where 13.9 is the most. The sky is 0.8 to 2.6 ms of it. With the ground's air in the pixels as before it's 8.0 to 10.1
-  ms for a picture of 0.66 to 0.86 of the size each way; with the hidden tiles drawn too, 8.7 for 6.6 from high up and
-  8.1 for 7.0 low down, no more from outside and by an ear.
-  Left: the flat-faced one, not run yet (if it's too slow: tiles that face away, or that the air all but covers, a level
-  coarser). The test said FAIL for the smooth one's four views: it held them to the display's rate at its start, most
-  likely the 90 Hz the headset had for that half second. It reads the rate at each view now (tried in the stand-in).
+- On the Quest both monkeys hold 72 fps now, in all four views of `tools/quest_shape.sh` at the full picture size (24
+  December, 2e8f771, nothing worn, 40 to 43 degrees; 44 to 64 before that day's speed-up): 6.6 to 7.1 ms of the GPU a
+  frame as if at 680 MHz for the smooth one, 6.8 to 7.5 for the flat-faced one, where 13.9 is the most. The sky is 0.6
+  to 2.6 ms of it. With the ground's air in the pixels as before it's 7.0 to 10.1 ms for a picture of 0.60 to 0.89 of
+  the size each way; with the hidden tiles drawn too, up to 8.7 high up and 10.0 low down. No ground missing in the
+  eight pictures. Left: a long dive's memory there, and how it flies (the pilot's flight above).
 - The monkeys' own meshes joined into one closed surface (head and eyes) by scripts that aren't in the repo.
 - Google's tiles on a shape: not tried (a billed session, the user's to start), and their terms are silent on bending.
   The synthetic tileset, whose tiles are made as theirs are, goes on.
