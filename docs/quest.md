@@ -16,7 +16,7 @@ From the repo's root:
    Quest runs the app as a flat window.
 3. Parse-check the scripts on the desktop first (a `--test` script that `load()`s each `.gd` and checks
    `can_instantiate()`): Godot's export doesn't fail on GDScript parse errors, it ships them.
-4. `Godot --headless --path godot --export-debug "Quest" build/eternal_return_quest.apk`. The path is relative to
+4. `cp THIRD_PARTY.txt godot/` (the licenses, for the menu's Credits), then `Godot --headless --path godot --export-debug "Quest" build/eternal_return_quest.apk`. The path is relative to
    `--path`, so the APK lands in `godot/build/`. The first time, add `--install-android-build-template`.
 5. `~/Library/Android/sdk/platform-tools/adb install -r godot/build/eternal_return_quest.apk`; launch with `adb shell
    am start -n org.eternaltide.flight/com.godot.game.GodotAppLauncher`.
@@ -73,7 +73,7 @@ log buffer: `adb logcat -G 16M`.
 
 - The headset's own menu open over the flight, or the headset off: OpenXR's session loses its focus
   (`session_visible` after `session_focussed`; taken off, `session_synchronized` and `session_stopping` too). `xr.gd`
-  pauses there and puts the panel and `gamepad.gd` to sleep till the focus is back
+  pauses there and puts the panel, the start menu and `gamepad.gd` to sleep till the focus is back
   (`controls_gone()`, `controls_back()`), as Meta's store asks (its rules VRC.Quest.Functional.2 and
   VRC.Quest.Input.4). A test's run only says so in its log ("xr: the headset's own menu took the controls"): its
   numbers from there on aren't a flight's in front.

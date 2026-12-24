@@ -100,6 +100,9 @@ go of, so the test needs it off.)
   once when the map is built; at extraordinary vertices exact, left to drift. Aperiodic designs stay Penrose and
   Darb-i Imam.
 - The endless Inferno: round columns over square piers, random rather than steered, a random start.
+- Lines on the screen: Blender's Solid view's cavity (every edge a thin light line), without its outlines, which took
+  the color from the small far frames (17 to 19% darker; the cavity 5 to 12% lighter). Both are settings; neither in
+  the headset. Picked from pictures beside Blender's, 23 December 2026.
 - The Earth's haze: real air (clear-air Rayleigh scattering plus a haze layer).
 
 ## Color
@@ -136,6 +139,19 @@ rose in turn (the sphere maps' `parts_settings()`), rather than the older Infern
   and self-centering, with no accessory that makes them gimbal-like, so the Quest gets a throttle scheme of its own:
   the pointed throttle (`xr.gd`'s `quest_throttle()`).
 
+## The start menu, the first lesson and the Easy controls
+
+For someone who has never flown; the user's own way of flying is as it was.
+- **The menu** is a short list over the last world flown, drifting by. The app opens on it when launched with nothing
+  asked of it (`--menu` opens it with a map or a test named); Esc in a flight opens it with the flight paused. The
+  very first start asks what to fly with, answered by touching it. In the headset it's in the settings panel's place.
+- **The Easy controls** (Controls in the panel; a newcomer's from the first start, Pilot for any profile that was there
+  before): the drone goes the way it's pushed, stops when let go, and the view keeps itself level over the ground
+  below. A radio always flies as a pilot's.
+- **The first lesson** teaches one thing at a time by doing it: look, fly through an arch, through a smaller one, a
+  smaller one still, back out. Nothing in it flies the wearer of a headset: the view goes black for a moment instead.
+- **No numbers for newcomers:** the engine's lines at the top left are off from a first start (F1 shows them).
+
 ## The spectator view
 
 For VJ shows: the Mac shows the headset's flight at 1920x1080 and 60 fps (50 where the mains are 50 Hz), the VJ norm,
@@ -155,7 +171,8 @@ Godot gets what Blender's side panel offers, not a copy of it.
   map defaults". Each device keeps its own `user://profile.json`.
 - Flying goes on with the panel open, edits applying live, as in Blender, with a pause toggle in it.
 - The headset's own menu pauses the flight, as taking the headset off does, and shutting it leaves the flight paused
-  with the panel open: any of the Quest controllers' A, B, X and Y shuts the panel and flies on.
+  with the panel open (with the Easy controls the game's own menu): any of the Quest controllers' A, B, X and Y shuts
+  it and flies on.
 - **Its look:** a translucent dark glass panel sliding in from the side (Tab, or a controller's menu button); its
   tabs a vertical list to the left of the open panel, each with an accent from the B = 127 palette; instruments over
   bare numbers (rate curves, live gimbals, "learn axis"). In the headset it's a panel in the world, worked by the

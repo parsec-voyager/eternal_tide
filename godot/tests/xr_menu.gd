@@ -8,8 +8,10 @@ extends Node
 ## still stands, the panel before the head with its Pause on, whatever was held as the menu shut does nothing, and any
 ## of A, B, X and Y starts it again, with no throttle left on from before. The same with the panel open and a slider
 ## held, with an Assign waiting (its wait ran out under the menu, and the flight went on), and with a gamepad's
-## throttle switched on. A setting changed the moment before is saved at once. The loss told in several steps (a headset taken off) is one loss, and a run's first frames,
-## before the headset has given the controls at all, lose nothing. Prints each check, then XR MENU PASS or FAIL.
+## throttle switched on. With the Easy controls the game's own menu is what's open after, on its Go on flying; opened over
+## that menu or over the start menu, it comes back as it was. A setting changed the moment before is saved at once. The
+## loss told in several steps (a headset taken off) is one loss, and a run's first frames, before the headset has given
+## the controls at all, lose nothing. Prints each check, then XR MENU PASS or FAIL.
 
 const Args := preload("res://args.gd")
 ## How long the menu stays open (s); with an Assign waiting, longer than its wait (ui.gd's LEARN_WAIT)
@@ -233,6 +235,37 @@ func run() -> void:
 	check("its A shuts the panel and the flight goes on, its throttle off", not main.ui.is_open and not get_tree().paused and not main.camera.extra.has("thrust"), main.camera.extra)
 	pad.test_inputs = {}
 	main.ui.change("app", "fly_with", "quest")
+
+	# The Easy controls, whose button opens the game's menu and not the panel
+	main.ui.change("app", "controls", "easy")
+	xr.test_grip = {"right": 1.0}
+	await wait(0.5)
+	await opened()
+	await under_the_menu("with the Easy controls")
+	xr.test_grip = {}
+	xr.test_inputs = {"a": true}
+	await shut()
+	check("with the Easy controls: the game's menu is open, shown, no panel", main.menu.is_open and xr.panel_layer.visible and not main.ui.is_open)
+	check("A still held pressed nothing, the flight still stands", main.menu.is_open and get_tree().paused and await stands(0.7))
+	xr.test_inputs = {}
+	await frames(4)
+	# (and once more, that menu open)
+	await opened()
+	await under_the_menu("with the game's menu open")
+	await shut()
+	check("the game's menu is back", main.menu.is_open and xr.panel_layer.visible and get_tree().paused)
+	await press("a")
+	check("A goes on flying", not main.busy() and not get_tree().paused and not main.ui.pause_button.button_pressed)
+	# The start menu, nothing flown behind it
+	main.menu.go_home()
+	await wait(0.5)
+	await opened()
+	check("over the start menu: nothing's shown and nothing moves", get_tree().paused and not xr.panel_layer.visible)
+	await shut()
+	check("the start menu is back, not a paused flight's", main.menu.is_open and main.menu.home and xr.panel_layer.visible and not get_tree().paused)
+	main.menu.fly()
+	main.ui.change("app", "controls", "pilot")
+	await frames(4)
 	# (the last lines are lost if the app quits as it prints them)
 	await wait(1.0)
 	print("XR MENU %s" % ("PASS" if failures == 0 else "FAIL (%d)" % failures))
