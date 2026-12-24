@@ -1809,7 +1809,7 @@ How it fits (calculated in the cloud, 22 December; nothing tried in Godot or the
   meet alike: every endless wall has one color.
 - A 4 x 4 matrix a room, one more step for each corner in the shader (its place over its fourth number: straight lines
   stay straight), a ball about the head that serves both eyes. The nearest beam is always one of the drone's own
-  room's 30. The core's flight is as it is, but for orbit, which needs a curved version.
+  room's 30. The core's flight is as it is, orbit too (below).
 - The fog's end sets the load: with rooms 20 m across and made-up windows, a typical view has 434,000 triangles with the
   fog ending at 49 m and 825,000 at 56 m. The headset's own flights want under 800,000.
 - The general form: any room whose walls all meet at right angles, flat boxes too; the map's file lists the walls.
@@ -1832,13 +1832,11 @@ the rooms round a room. Tested with no picture on the dodecahedron, a room with 
 1,000 windows out and back end in the same room and place, against the same way worked out exactly; circling a beam
 turns the drone by 106.26 degrees; no beam is nearer than the room's own; how far the nearest one is never jumps. In the
 cloud a step takes 0.3 microseconds, the nearest beam 0.2, and the 13,157 rooms that matter with the fog ending at 49 m
-are listed in 24 ms, once a map. Left for their own steps: rays, which rooms are in view, the arrow home (the address
-gives the way, but the distance needs a shared exponent past some 440 rooms), an address and pose in a replay.
+are listed in 24 ms, once a map. Left for its own step: an address and pose in a replay.
 
 The bare beams fly in the game (23 December, tested on the Mac; not in the headset yet). The map is `rooms.rooms.json`,
 made by `tools/rooms_map.py`: 20 m rooms, beams 1.2 m thick, drawn as far as 54 m in fog that ends at 80 m, the room the
-flight started in orange. Auto scale and stop at surface work off the nearest beam; a click always selects the beams,
-whatever it points at; orbit turns as it would in flat space; there's no arrow yet.
+flight started in orange. Auto scale and stop at surface work off the nearest beam.
 - `rooms_flight.gd` flies through the window straight ahead, once round a beam (four rooms, back in the first), at a beam
   at full throttle (it stops, a thousandth of its size), and by the sticks. The picture was compared with sight lines
   followed exactly through the rooms: the same but at 0.3% of the pixels, all beside an edge.
@@ -1849,9 +1847,23 @@ whatever it points at; orbit turns as it would in flat space; there's no arrow y
   at one and a half, 37 at half a room), where in flat boxes as big it's about twice (16, 25, 55). It looks like a zoom,
   most of it in the last room.
 
+Finding your way in them (24 December, tested in the cloud; not in the headset yet, so some of it may change):
+- A click selects the beam it points at, as far as they're drawn (54 m), and keeps the point: orbit, zoom and tidal lock
+  go about it till the drone is farther from it than that. Zoom ends at the beam's surface, or at one in the way. With no
+  beam there the click lets go, as at the sky on other maps. With no point kept, orbit goes round the nearest beam, the
+  point that was nearest as it was switched on.
+- Orbit follows the curved space with the core's flight as it is: the core is told the point where it's drawn, 12 m off
+  at the most, and a flat turn about there is exactly the curved one about the point itself, as far from it all the way
+  and looking at it. The sticks turn the drone as fast as ever, so a far thing takes longer to go round, as the way
+  round is longer: at 33 m, seven turns of the drone for one round, through some 40 rooms. A round goes on through the
+  beams in its way.
+- The arrow home stands round the HUD's ring and points the way to turn; within its circle it's a little house on the
+  place itself. None in the first room. The way is exact after thousands of rooms.
+- `rooms_flight.gd` clicks 40 ways against the picture, orbits a beam 33 m off once round, zooms in to it from both
+  sides and checks the mark from 21 places; `xr_rooms.gd` checks the mark in the headset.
 
-The order from here, each step flown before the next: the bare beams in the headset (both eyes, the fog, the rooms'
-size, whether the swelling is comfortable); clicks by what they point at, orbit and the arrow; the
+The order from here, each step flown before the next: all of this in the headset (both eyes, the fog, the rooms'
+size, whether the swelling and orbit are comfortable, where the arrow stands); the
 room's look, designed in Blender and exported, its drawing on the trees' own; Blender's drawing; the endless walls. To
 watch for: in the headset the farthest room looks only 12 m away with 20 m rooms, which may feel cramped.
 
