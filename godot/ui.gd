@@ -36,6 +36,9 @@ const SCHEMA := "res://settings_schema.json"
 const LAYOUT := "res://ui_layout.json"
 ## Where your settings are saved (a test flight's --profile=<path> keeps its own)
 var profile_path := "user://profile.json"
+## And with a PC's headset on, beside the screen's; whether they've only just been taken over from there
+const PC_HEADSET_PROFILE := "user://profile_vr.json"
+var taken_over := false
 ## A test flight with no profile of its own (--test without --profile): it flies with your settings and writes none
 ## of its own changes or pictures into them (nothing kept it from that till 18 December 2026)
 var borrowed := false
@@ -103,8 +106,6 @@ var map_path := ""
 ## Every map there is to fly (main.gd's), and the Maps tab's cards for them (path -> button)
 var map_paths: Array[String] = []
 var map_cards := {}
-## The map's picture being saved on another thread (keep_thumbnail()): the task's id, -1 with none
-var saving := -1
 var maps_grid: GridContainer
 var maps_accent := Color.WHITE
 ## The schema (group -> id -> entry), the layout, your saved settings (settings: group -> id -> value, for every map;
@@ -156,6 +157,8 @@ var instruments: Array[Control] = []
 ## flies (app fly_with). The Quest controllers as xr.gd reads them each frame (grips, triggers, sticks, the click's
 ## switch, the throttle), and a gamepad's as gamepad.gd does
 var headset := false
+## Whether that's a PC's headset (args.gd): other controllers than the Quest's, and a faster computer than it
+var pc := false
 ## The number pad: a headset has no keys to type a number with, so a number's value pressed with the pointer opens
 ## it (on the screen too with a test's --number-pad). What's typed so far, and what takes the number at OK
 var pad: PanelContainer
@@ -214,13 +217,20 @@ func _ready() -> void:
 	layer = 10
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	schema = load_schema()
-	layout = read_json(LAYOUT)
 	var openxr := XRServer.find_interface("OpenXR")
 	headset = openxr != null and openxr.is_initialized()
+	pc = headset and Args.pc()
+	layout = read_json(LAYOUT)
+	if pc:
+		# (its controllers may be anyone's)
+		layout = JSON.parse_string(JSON.stringify(layout).replace("Quest", "VR"))
 	for entry in layout.get("app", []):
 		# A setting whose default differs in the headset (each device keeps its own profile)
 		if headset and entry.has("headset_default"):
 			entry["default"] = entry["headset_default"]
+		# (and in a PC's: the computer draws it)
+		if pc and entry.has("pc_headset_default"):
+			entry["default"] = entry["pc_headset_default"]
 		# A choice only the headset has (Fly With's Quest controllers)
 		if not headset and entry.has("headset_items"):
 			entry["items"] = entry["items"].filter(func(pair: Array) -> bool: return not entry["headset_items"].has(pair[0]))
@@ -238,13 +248,25 @@ func _ready() -> void:
 		elif argument == "--number-pad":
 			pad_always = true
 	var arguments := Array(Args.user())
-	borrowed = arguments.any(func(a: String) -> bool: return a.begins_with("--test=")) and not arguments.any(func(a: String) -> bool: return a.begins_with("--profile="))
-	var saved = read_json(profile_path)
+	var own_profile := arguments.any(func(a: String) -> bool: return a.begins_with("--profile="))
+	borrowed = arguments.any(func(a: String) -> bool: return a.begins_with("--test=")) and not own_profile
+	# (a PC's headset's begins as the screen's is, but for what flies and how much is drawn)
+	var from := profile_path
+	if pc and not own_profile:
+		profile_path = PC_HEADSET_PROFILE
+		if FileAccess.file_exists(profile_path):
+			from = profile_path
+	var saved = read_json(from)
 	if saved is Dictionary:
 		profile["settings"] = saved.get("settings", {})
 		profile["maps"] = saved.get("maps", {})
 		profile["devices"] = saved.get("devices", {})
 		profile["app"] = saved.get("app", {})
+	taken_over = from != profile_path and FileAccess.file_exists(from)
+	if taken_over:
+		for entry in layout.get("app", []):
+			if entry.has("headset_default"):
+				profile["app"].erase(entry["id"])
 	first_start = not FileAccess.file_exists(profile_path) and not borrowed
 	adopt_old_names()
 	build()
@@ -507,13 +529,13 @@ func _process(delta: float) -> void:
 ## Your settings written at once where the app closes or is set aside (Quit, the window closed, the headset taken
 ## off), not SAVE_AFTER on: a change made in that last half second was lost
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_EXIT_TREE:
+		# (one left to the thread pool as the game closes was let go after the scripts it's made of: a crash)
+		for saving in savings:
+			WorkerThreadPool.wait_for_task_completion(saving)
+		savings.clear()
 	if dirty and what in [NOTIFICATION_EXIT_TREE, NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED]:
 		write_profile()
-	# (a map's picture still being saved is waited for: Godot's threads keep hold of the function they were given till
-	# after its scripts' language is gone, and a script let go then crashes it)
-	if what == NOTIFICATION_EXIT_TREE and saving >= 0:
-		WorkerThreadPool.wait_for_task_completion(saving)
-		saving = -1
 
 
 func write_profile() -> void:
@@ -1659,7 +1681,7 @@ func build_custom(item: Dictionary, accent: Color) -> Control:
 			var quest: bool = item["custom"] == "quest"
 			var table := Control.new()
 			table.custom_minimum_size = Vector2(0, (QUEST_CONTROLS if quest else PAD_CONTROLS).size() * QUEST_ROW + 24)
-			table.tooltip_text = "What each %s control does, and each one now" % ("Quest controller" if quest else "gamepad")
+			table.tooltip_text = "What each %s control does, and each one now" % (("VR controller" if pc else "Quest controller") if quest else "gamepad")
 			table.draw.connect(func() -> void: draw_bound(table, accent, quest))
 			instruments.append(table)
 			return table
@@ -1788,7 +1810,8 @@ func draw_curve(on: Control, axis: String, accent: Color) -> void:
 
 ## Where the maps' pictures are kept: beside your profile (a test's profile keeps its own)
 func thumbnails_dir() -> String:
-	return profile_path.get_basename() + "_thumbnails"
+	# (the screen's and its computer's headset's the same)
+	return profile_path.trim_suffix("_vr.json").get_basename() + "_thumbnails"
 
 
 func thumbnail_path(name: String) -> String:
@@ -1873,6 +1896,10 @@ func has_thumbnail() -> bool:
 	return borrowed or FileAccess.file_exists(thumbnail_path(map_name))
 
 
+## The maps' pictures being saved now (keep_thumbnail()), by the thread pool's numbers
+var savings: Array[int] = []
+
+
 ## A picture of the view (main.gd's, without the panel, HUD or text) kept as a map's. It's made small and saved on
 ## another thread, and put on the map's card alone: done in a frame, with every card made anew, that frame took an eighth
 ## of a second, two seconds into each map's first flight (on the user's Mac, 24 December 2026)
@@ -1881,16 +1908,17 @@ func keep_thumbnail(image: Image, name: String) -> void:
 		return
 	DirAccess.make_dir_recursive_absolute(thumbnails_dir())
 	var path := thumbnail_path(name)
-	saving = WorkerThreadPool.add_task(func() -> void:
+	var saving := WorkerThreadPool.add_task(func() -> void:
 		image.convert(Image.FORMAT_RGB8)
 		image.resize(320, maxi(1, roundi(320.0 * image.get_height() / image.get_width())), Image.INTERPOLATE_LANCZOS)
 		# (whole or not at all, if the game's quit meanwhile)
 		if image.save_png(path + ".part") == OK:
 			DirAccess.rename_absolute(path + ".part", path))
+	savings.append(saving)
 	while not WorkerThreadPool.is_task_completed(saving):
 		await get_tree().process_frame
 	WorkerThreadPool.wait_for_task_completion(saving)
-	saving = -1
+	savings.erase(saving)
 	for map in map_cards:
 		if name_of(map) == name:
 			map_cards[map].icon = ImageTexture.create_from_image(image)
