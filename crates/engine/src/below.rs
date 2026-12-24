@@ -239,6 +239,10 @@ impl World {
             _ => return None,
         };
         let n = IBig::from(k).pow(usize::try_from(levels).ok()?);
+        // (a text kept from before its mesh was edited can name a corner or a place the mesh no longer has)
+        if !mesh.has(&key, &n) {
+            return None;
+        }
         let (face, u, v) = mesh.params(&key, &n).into_iter().next()?;
         Some((levels, World::new(n, rho, face, u, v)))
     }
@@ -335,7 +339,7 @@ impl World {
     }
 
     /// The anchor's point in the mesh's own units, in floats (each coordinate rounded once)
-    fn anchor_float(&self, chart: &Chart) -> Result<V3, Stop> {
+    pub(crate) fn anchor_float(&self, chart: &Chart) -> Result<V3, Stop> {
         Ok(match self.anchor(chart)? {
             Exact::Ints(point) => {
                 let x = point.float(&IBig::ONE);
@@ -359,7 +363,7 @@ impl World {
     /// asked in each was worked out again, exactly, at every level of a split (World::face_about() deep down: most of
     /// the map's own surface's builds, the plain surface's two threads 87% in it in a dive, 21 December 2026); in
     /// lowest terms it's one key a point, its numbers smaller to work it out with, the same point rounded the same.
-    pub(crate) fn offset_at(&self, chart: &Chart, f: usize, i: &IBig, j: &IBig, m: &IBig) -> Result<V3, Stop> {
+    pub fn offset_at(&self, chart: &Chart, f: usize, i: &IBig, j: &IBig, m: &IBig) -> Result<V3, Stop> {
         // (from the size, never 0: dashu has no divisor of two zeros, and a corner of the face is 0 one way or both)
         let shared = IBig::from(
             [i, j].into_iter().filter(|x| !x.is_zero()).fold(m.unsigned_abs(), |g, x| g.gcd(&x.unsigned_abs())),
