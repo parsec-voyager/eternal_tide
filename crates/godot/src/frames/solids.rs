@@ -137,6 +137,7 @@ pub(super) fn packed(mesh: &Gd<ArrayMesh>, lengths: usize) -> Gd<ArrayMesh> {
 
 /// One of a solid's levels of detail: its mesh (the full solid's vertices, fewer triangles over them) and how far its
 /// surface is from the full one's at most (the solid's own units; 0 for the full one)
+#[derive(Clone)]
 pub(super) struct Detail {
     pub(super) error: f64,
     pub(super) mesh: Gd<ArrayMesh>,
@@ -172,6 +173,42 @@ pub(super) fn details(solid: &Solid) -> Vec<Detail> {
         made.push(Detail { error, mesh });
     }
     made
+}
+
+/// Every solid's meshes: its levels of detail, and its part under the ground
+type Meshes = (Vec<Vec<Detail>>, Vec<Option<Gd<ArrayMesh>>>);
+
+thread_local! {
+    /// The meshes made last, and of what: the solids and whether their beams bend (solid_meshes())
+    static MADE: std::cell::RefCell<Option<(Vec<Solid>, bool, Meshes)>> = const { std::cell::RefCell::new(None) };
+}
+
+/// The solids' meshes, a color's posts then beams: those made last if they're of the same ones, as a map loaded again in
+/// place mostly has them (made anew, 8 ms of the frame its node was made in). Let go as Godot shuts down
+/// (let_go_solids()).
+pub(super) fn solid_meshes(solids: &[Solid], bends: bool) -> Meshes {
+    MADE.with_borrow_mut(|made| {
+        if let Some((_, _, meshes)) = made.as_ref().filter(|(of, bent, _)| *bent == bends && of == solids) {
+            return meshes.clone();
+        }
+        // (a beam's levels of detail are cut across its length so the shader can bend it, where the map's bend at all: a
+        // cut beam has 130 triangles for a whole one's 112, 82 for 56 a little way off, and on flat faces the cut changed
+        // nothing seen)
+        let lengths = |r: usize| if r % 2 == 1 && bends { BEAM_LENGTHS } else { 1 };
+        let detailed = |(r, solid): (usize, &Solid)| {
+            let made = details(solid).into_iter();
+            made.map(|d| Detail { error: d.error, mesh: packed(&d.mesh, lengths(r)) }).collect()
+        };
+        let under = |(r, solid): (usize, &Solid)| under_mesh(solid).map(|m| packed(&m, lengths(r)));
+        let meshes: Meshes =
+            (solids.iter().enumerate().map(detailed).collect(), solids.iter().enumerate().map(under).collect());
+        *made = Some((solids.to_vec(), bends, meshes.clone()));
+        meshes
+    })
+}
+
+pub(crate) fn let_go_solids() {
+    MADE.with_borrow_mut(|made| *made = None);
 }
 
 /// The pieces' material: their colors (linear, as the add-on's), lit, both sides (a solid's open caps); the fog in
@@ -312,7 +349,7 @@ pub(super) fn newell(p: &[V3]) -> Vector3 {
 
 /// A level color's pieces of a kind as a mesh: each face's corners once (its normal: flat; its piece's color), and
 /// its triangles as indices into them (a vertex a corner of a face, not of a triangle: half the vertices)
-#[derive(Default)]
+#[derive(Default, Clone, PartialEq)]
 pub struct Solid {
     pub corners: Vec<Vector3>,
     pub normals: Vec<Vector3>,

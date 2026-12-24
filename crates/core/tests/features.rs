@@ -495,6 +495,101 @@ fn orbit_turns_the_drone_about_the_selected_object() {
 }
 
 #[test]
+fn an_orbit_round_a_big_globe_is_shown_at_the_drones_height() {
+    // Round a globe from a hundred to a trillion times the drone's height in radius, flying on as it orbits, the world
+    // brought back under the drone every frame as the hosts do: shown between two steps, the drone is at the height it
+    // flies at. In a straight line between them it was R x angle^2 / 8 under it, 4,000 heights at a radius of a billion
+    let s = vacuum();
+    for radius in [3e2, 3e6, 3e9, 3e12] {
+        let mut center = [0.0, 0.0, -radius];
+        let (mut f, mut d) =
+            (Features::new(0.5, 5e4), DroneState { velocity: [0.0, 2.0, 0.0], ..DroneState::default() });
+        let mut p = Pose { position: [0.0, 0.0, 3.0], ..pose() };
+        let c = Controls { orbit: 1.0, commands: Commands { pitch_rate: 1.0, ..Commands::default() }, ..controls() };
+        let height = |at: [f64; 3], center: [f64; 3]| distance(at, center) - radius;
+        let mut between = 0;
+        for _ in 0..48 {
+            let globe = Target { origin: center, ..target(0.0, 1) };
+            f.frame(&mut p, &mut d, &c, &s, 1.0 / 24.0, &mut |_: [f64; 3]| Some(globe));
+            let (shown, flown) = (f.shown(&p), height(p.position, center));
+            assert!(
+                (height(shown.position, center) - flown).abs() < 0.02 + 1e-15 * radius,
+                "radius {radius:e}: shown {} up, flown {flown}",
+                height(shown.position, center)
+            );
+            between += usize::from(distance(shown.position, p.position) > 1e-4 * radius);
+            let offset = shown.position.map(|x| -x);
+            f.rescale(1.0, offset);
+            for k in 0..3 {
+                p.position[k] += offset[k];
+                center[k] += offset[k];
+            }
+            // (and the pose shown went with it)
+            assert!(distance(f.shown(&p).position, [0.0; 3]) < 1e-9 + 1e-15 * radius, "{:?}", f.shown(&p).position);
+        }
+        assert!(between > 10, "frames shown between two steps: {between}");
+    }
+}
+
+#[test]
+fn zoom_and_orbit_deep_in_a_map_hold_the_height_over_its_ground() {
+    // A map so deep that its center is a quadrillion units and more away: turned or scaled about it, the drone's height
+    // went in float64's rounding (3 up, it was moved by eighths of a unit, then by thousands). They go about the
+    // ground straight below instead; tidal lock without its Mesh setting still keeps the way to the center
+    let s = Settings { tidal_lock: true, ..vacuum() };
+    for depth in [1e9, 1e15, 1e19, 1e35] {
+        let ground = |p: [f64; 3]| {
+            let (nearest, surface_only) = (Some([p[0], p[1], 0.0]), true);
+            Some(Target { origin: [0.0, 0.0, -depth], nearest, surface_only, ..target(0.0, 1) })
+        };
+        let start = Pose { position: [0.0, 0.0, 3.0], ..pose() };
+        let fly = |c: Controls| {
+            let (mut f, mut p, mut d) = (Features::new(0.5, 5e4), start, DroneState::default());
+            f.frame(&mut p, &mut d, &controls(), &s, STEP, &mut { ground });
+            for _ in 0..50 {
+                f.frame(&mut p, &mut d, &c, &s, STEP, &mut { ground });
+            }
+            p
+        };
+        let zoomed = fly(Controls { zoom: 0.25, ..controls() });
+        if depth > 1e12 {
+            assert!((zoomed.position[2] - 1.5).abs() < 1e-9, "depth {depth:e}: zoomed to {:?}", zoomed.position);
+            let c =
+                Controls { orbit: 1.0, commands: Commands { pitch_rate: 0.5, ..Commands::default() }, ..controls() };
+            let orbited = fly(c);
+            assert!((orbited.position[2] - 3.0).abs() < 0.01, "depth {depth:e}: orbited to {:?}", orbited.position);
+            let same: f64 = (0..4).map(|k| start.orientation[k] * orbited.orientation[k]).sum();
+            assert!(near(same, 0.125f64.cos()), "depth {depth:e}: turned with it, {:?}", orbited.orientation);
+        } else {
+            // (within reach, about the center: half the way to it in half a second)
+            assert!((zoomed.position[2] / (-0.5 * depth) - 1.0).abs() < 1e-6, "zoomed to {:?}", zoomed.position);
+        }
+    }
+}
+
+#[test]
+fn an_orbit_carried_or_scaled_by_its_host_is_shown_carried() {
+    // Two drones orbit a globe, one of them carried half a step on (what it rides on turned, grew and moved) and its
+    // world's units made 4 times smaller: it's shown where the other is, moved as they moved it
+    let (s, globe) = (vacuum(), Target { origin: [0.0, 0.0, -1e6], ..target(0.0, 1) });
+    let c = Controls { orbit: 1.0, commands: Commands { pitch_rate: 1.0, ..Commands::default() }, ..controls() };
+    let mut still = (Features::new(0.5, 5e4), pose(), DroneState::default());
+    still.0.frame(&mut still.1, &mut still.2, &c, &s, 1.5 * STEP, &mut |_: [f64; 3]| Some(globe));
+    let mut ridden = still.clone();
+    let (turn, size, offset) = (yaw(std::f64::consts::FRAC_PI_2), 2.0, [5.0, -1.0, 0.5]);
+    ridden.0.carry(&mut ridden.1, &mut ridden.2, turn, size, offset);
+    let (at, now) = (still.0.shown(&still.1).position, ridden.0.shown(&ridden.1).position);
+    let to = [offset[0] - size * at[1], offset[1] + size * at[0], offset[2] + size * at[2]];
+    assert!(distance(at, still.1.position) > 1e3, "shown between two steps");
+    assert!(distance(now, to) < 1e-7, "carried: shown {now:?}, not {to:?}");
+    ridden.0.rescale(0.25, [1.0, 2.0, 3.0]);
+    let moved = |p: [f64; 3]| [1.0 + 0.25 * p[0], 2.0 + 0.25 * p[1], 3.0 + 0.25 * p[2]];
+    ridden.1.position = moved(ridden.1.position);
+    let again = ridden.0.shown(&ridden.1).position;
+    assert!(distance(again, moved(now)) < 1e-7, "scaled: shown {again:?}, not {:?}", moved(now));
+}
+
+#[test]
 fn tidal_lock_keeps_the_object_at_the_same_angle() {
     // Flying past the object at 10 m/s: from the first step on, the way to it and the drone's velocity stay the same
     // in the drone's frame (it turns with its flight around the object)
@@ -1115,5 +1210,33 @@ fn a_flight_taken_over_deep_down_climbs_out_as_it_would_have() {
         assert!(grown >= 3, "{name}: grown {grown} times");
         let (a, b) = (through.readings.unwrap().scale, after.readings.unwrap().scale);
         assert!(near(a, b), "{name}: the scale read out {b}, not {a}");
+    }
+}
+
+#[test]
+fn a_flight_taken_over_never_stands_still() {
+    // Flown at a steady speed in frames of a third of a step, then taken over by other features from the pose shown, as
+    // a map loaded again does: the drone shown moves as far in each frame after as before (but for the air's drag)
+    let s = settings();
+    let (dt, speed) = (STEP / 3.0, 2.0);
+    let mut d = DroneState { velocity: [speed, 0.0, 0.0], ..DroneState::default() };
+    let (mut before, mut p) = (Features::new(0.1, 1e4), pose());
+    let mut fly = |f: &mut Features, p: &mut Pose| {
+        let from = f.shown(p).position[0];
+        f.frame(p, &mut d, &controls(), &s, dt, &mut nothing());
+        (f.shown(p).position[0] - from) / dt
+    };
+    for k in 0..20 {
+        let moved = fly(&mut before, &mut p);
+        assert!(k < 6 || (moved - speed).abs() < 0.05 * speed, "frame {k}: {moved}");
+    }
+    let mut p = before.shown(&p);
+    let mut after = Features::new(0.1, 1e4);
+    after.hold();
+    after.frame(&mut p, &mut DroneState::default(), &controls(), &s, STEP, &mut nothing());
+    after.owe_step();
+    for k in 0..20 {
+        let moved = fly(&mut after, &mut p);
+        assert!((moved - speed).abs() < 0.05 * speed, "frame {k} after: {moved}");
     }
 }

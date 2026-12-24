@@ -3,8 +3,9 @@
 # tests on the Mac's wheel, and the game's own (tools/regress.sh, with the repo's maps alone), its window drawn by Metal.
 #
 # Not for every push: a Mac here takes from seconds to 20 minutes to come, and 6 times of the first 14 none did (the job
-# is then cancelled after 15 to 25 minutes, "not acquired by Runner": run it again). It's one job, so it waits once, and
-# takes under an hour. To start it:
+# is then cancelled after 15 to 25 minutes, "not acquired by Runner": run it again). It's one job, so it waits once. The
+# extension and the engine's tests are those made on Linux for the same Rust code (mac_builds.yml), or are built here if
+# those aren't there yet. To start it:
 #   - on a pull request, the label `mac` (taken off and put on again for another run)
 #   - by hand: gh workflow run mac.yml --ref <branch> [-f what=engine|game|script] [-f tests="ui_keys arch_pop"]
 #     [-f script=tools/<its own>.sh]: a script of the branch's own, run too (what=script: that alone), for a check that
@@ -38,6 +39,7 @@ concurrency:
 
 permissions:
   contents: read
+  actions: read
 
 defaults:
   run:
@@ -51,13 +53,17 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 150
     env:
+      GH_TOKEN: ${{ github.token }}
       WHAT: ${{ inputs.what || 'all' }}
       TESTS: ${{ inputs.tests }}
       SCRIPT: ${{ inputs.script }}
       GODOT_VERSION: "4.7.2"
       GODOT_SHA512: 38aa16e5bba2083941fc5b3e54be0089bd4cc35e32415f5b9fd9a8a6a7b9818255d44532ea8ef94b5aef56c4b407c2d634fa4f657e4ebe681ebbf59b7bac69ca
     steps:
+      # (the branch as it was pushed, which mac_builds.yml built: a pull request's own commit joins main's newest to it)
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - uses: actions/setup-python@v7
         with:
@@ -65,14 +71,21 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
 
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: nextest@0.9.154
+
       # Saved from main only, as wheels.yml's
       - uses: Swatinem/rust-cache@v2
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
-      # The game first: its tests take half an hour, the extension's compile 6 minutes of it
+      - name: The extension and the engine's tests, made on Linux
+        id: made
+        run: if tools/mac_builds.sh fetch; then echo "there=1" >> $GITHUB_OUTPUT; fi
+
       - name: Build the Godot extension
-        if: env.WHAT != 'engine'
+        if: ${{ !steps.made.outputs.there && env.WHAT != 'engine' }}
         run: |
           cargo build --release -p eternal_return_godot
           mkdir -p godot/bin
@@ -88,6 +101,8 @@ jobs:
           sudo ditto -xk $RUNNER_TEMP/godot.zip /Applications
           # (regress.sh's `timeout`: macOS has none)
           command -v timeout || brew install coreutils
+          # (replay_movie's. Without it that one fails alone)
+          [[ -x /opt/homebrew/bin/ffmpeg ]] || brew install ffmpeg || true
           # (the pictures imported without the extension there: with it Godot 4.7.2 aborts as it ends the first import)
           mv godot/bin $RUNNER_TEMP/bin
           /Applications/Godot.app/Contents/MacOS/Godot --headless --path godot --import > $RUNNER_TEMP/import.txt 2>&1 || { cat $RUNNER_TEMP/import.txt; exit 1 }
@@ -130,7 +145,9 @@ jobs:
       - name: The engine's tests
         if: ${{ !cancelled() && (env.WHAT == 'all' || env.WHAT == 'engine') }}
         timeout-minutes: 60
-        run: cargo test --release --no-fail-fast
+        run: |
+          if [[ -n "${{ steps.made.outputs.there }}" ]]; then tools/mac_builds.sh test
+          else cargo nextest run --cargo-profile quick; fi
 
       - name: The Python tests, on the Mac's wheel
         if: ${{ !cancelled() && (env.WHAT == 'all' || env.WHAT == 'engine') }}

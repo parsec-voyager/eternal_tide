@@ -48,6 +48,25 @@ record_flight() {
   mv "$user_dir"/flights/*_$1.jsonl(om[1]) ${here:h}/flights/mac/
   rm -f "$user_dir/test_profile_regress_flight.json"
 }
+# A map one of this repo's tools makes, for the tests that ask for it (--map=@made:<name>): into the run's own folder,
+# not godot/maps, which is what the pilot has to pick from
+make_map() {
+  local to=$out/made/$1 like=${1%%.*} start=() close=(--center 0.25 -0.75 1.25 --look -0.311 0.932 -0.186)
+  [[ -f $to ]] && return
+  mkdir -p $out/made
+  case $like in
+    menger|mandelbulb|mandelbox|climb|odd|forest|cantor) ;;
+    sierpinski) cp ${here:h}/vectors/maps/sierpinski.fractal.json $to; return ;;   # the old map's file read as copies
+    mandelbulb_near) start=(--center 0.319454997 -0.743952795 0.465205755 --unit 5.5e-7 --look -0.421 0.713 -0.560) ;;
+    fork_near) start=($close) ;;
+    fork_deep) start=($close --down $(repeat 200 print straight leaning mirrored)) ;;   # 240 decades down a branch
+    fork_inside) start=(--center 0.01 0.0 0.55 --unit 0.0001 --look 0.05 0.02 0.999) ;;   # in a branch
+    forest_in) start=(--center 5.2 0.4 1.0 --look -0.969 -0.242 0.048) ;;   # among its trees
+    forest_ground) start=(--center -0.37 6.93 0.0000001 --unit 1e-10 --look 0.957 -0.287 -0.048) ;;
+    *) print -u2 "regress.sh: no way to make $1"; return 1 ;;
+  esac
+  python3 $here/${${1%.json}##*.}_map.py ${here:h}/vectors/maps/plane_2x2_strapwork.json ${like%%_*} $to $start
+}
 if [[ -n $public ]]; then
   # (none that's there is written over. r6c_configs' meshes aren't in the repo)
   maps=${here:h}/godot/maps
@@ -115,8 +134,10 @@ fly() {
       [[ -n ${stand_in[$map]} ]] && { word=${word/$map/${stand_in[$map]}}; flown=", on ${stand_in[$map]}" }
     fi
     word=${word//@out/$dir/out}
+    [[ $word == --map=@made:* ]] && { make_map ${word#*:}; word=--map=${out:A}/made/${word#*:} }
     if [[ $word == *@flight:* ]]; then
       map=${word##*@flight:}
+      [[ -n $public && -n ${stand_in[$map]} ]] && { word=${word%@flight:*}@flight:${stand_in[$map]}; map=${stand_in[$map]} }
       [[ -n $public && -z $(flight_of $map) ]] && record_flight $map
       [[ -z $(flight_of $map) ]] && no_flight=$map
       word=${word%@flight:*}$(flight_of $map)

@@ -83,7 +83,8 @@ go of, so the test needs it off.)
   Mesh switch).
 - The HUD in renders: both, switchable.
 - Orbit's and zoom's pivot on sphere and surface maps is the map's true center (the planet's core, the mesh's
-  origin), not the crosshair's point.
+  origin), not the crosshair's point. Where there's none to go about (an endless plane, or a map so deep that the center
+  is past what the numbers hold the drone's height at), the point straight below.
 - A click never picks the drone's own parts (Drone, Drone_Camera, the clip objects); nor does Select Nearest.
 - A helper mesh the add-on adds to a scene is hidden or has no loose vertices (loose vertices drew as black squares).
 - A flight starts where the last one left off: position, orientation and velocity.
@@ -99,6 +100,10 @@ go of, so the test needs it off.)
   scheme with Warren's weights, Catmull-Clark for quads, Stam-Loop for mixed meshes); the conformal layout solved
   once when the map is built; at extraordinary vertices exact, left to drift. Aperiodic designs stay Penrose and
   Darb-i Imam.
+- Faces of five or more sides: a four-sided tile at each corner, the square pattern on all of them, and the mesh's
+  other faces cut so too (the user, 23 December, over a triangle for each side): a smooth map is then the shape of
+  Blender's Subdivision Surface, and any split works. A Penrose map has a rhomb at each corner, as on any face; a
+  Darb-i Imam tile given as one face is drawn whole.
 - The endless Inferno: round columns over square piers, random rather than steered, a random start.
 - Lines on the screen: Blender's Solid view's cavity (every edge a thin light line), without its outlines, which took
   the color from the small far frames (17 to 19% darker; the cavity 5 to 12% lighter). Both are settings; neither in
@@ -144,13 +149,17 @@ rose in turn (the sphere maps' `parts_settings()`), rather than the older Infern
 For someone who has never flown; the user's own way of flying is as it was.
 - **The menu** is a short list over the last world flown, drifting by. The app opens on it when launched with nothing
   asked of it (`--menu` opens it with a map or a test named); Esc in a flight opens it with the flight paused. The
-  very first start asks what to fly with, answered by touching it. In the headset it's in the settings panel's place.
+  very first start asks what to fly with, answered by touching it, and so does the next one if it wasn't answered. In
+  the headset it's in the settings panel's place. A Mac that follows a pilot opens on the pilot's picture, and Esc
+  leaves that be.
 - **The Easy controls** (Controls in the panel; a newcomer's from the first start, Pilot for any profile that was there
   before): the drone goes the way it's pushed, stops when let go, and the view keeps itself level over the ground
   below. A radio always flies as a pilot's.
 - **The first lesson** teaches one thing at a time by doing it: look, fly through an arch, through a smaller one, a
   smaller one still, back out. Nothing in it flies the wearer of a headset: the view goes black for a moment instead.
-- **No numbers for newcomers:** the engine's lines at the top left are off from a first start (F1 shows them).
+  Its world is as its file has it, whatever a pilot has kept for that map (put aside till the lesson's over).
+- **No numbers for newcomers:** the engine's lines at the top left are off on every world from a first start (F1 shows
+  them on the one flown).
 
 ## The spectator view
 
@@ -178,6 +187,16 @@ Godot gets what Blender's side panel offers, not a copy of it.
   (names, descriptions as tooltips, ranges, defaults, enums, groups) into `godot/settings_schema.json`;
   `godot/ui_layout.json` lays the panel out and adds Godot's own settings (tags show sections per device). The panel
   edits the same settings the map's export wrote; a clicked object's scaling config still applies on top.
+
+## Sound
+
+The user's, 23 December 2026: "wind sounds are good, i dont want the annoying sound of drone props"; "i like the idea
+of having a sound option that responds to the drone's throttle level etc. but only pleasant sounds. i want all sounds
+to be off by default".
+- Every sound is off till the pilot turns it on, and costs nothing till then.
+- Never propellers or motors, the add-on's Drone Propellers among them.
+- Only sounds the project may give away: its own (`tools/make_wind.py`, the add-on's `tools/make_sounds.py`), never a
+  record's or a site's, an Amen break included. The game goes to stores and its repository is public.
 
 ## The two hosts
 

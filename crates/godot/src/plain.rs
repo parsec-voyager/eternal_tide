@@ -192,6 +192,13 @@ impl PlainSurfaces {
         }
     }
 
+    /// Whether neither has a build under way, or one done and still to be drawn
+    pub fn settled(&self) -> bool {
+        [&self.whole, &self.near]
+            .iter()
+            .all(|surface| surface.pending.is_none() && surface.builder.as_ref().is_none_or(|builder| !builder.busy))
+    }
+
     /// Whether both are built for where the drone is now
     pub fn up_to_date(&self) -> bool {
         !self.whole.stale && !self.near.stale
