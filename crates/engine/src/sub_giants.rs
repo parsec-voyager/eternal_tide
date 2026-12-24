@@ -262,7 +262,9 @@ pub fn build(
     let foot = below.foot.map(|x| x * here.world.rho);
     let view = ask.windows.iter().map(|w| w.1).fold(f64::INFINITY, f64::min);
     let finest = ask.windows.iter().map(|w| w.0).max().unwrap_or(0);
-    let need = |d: i64| ask.windows.iter().find(|w| w.0 == d).map_or(view, |w| w.1);
+    // (a level is cut from the one above it and reaches no further: each as wide as the widest window of those as fine
+    // or finer)
+    let need = |d: i64| ask.windows.iter().filter(|w| w.0 >= d).map(|w| w.1).fold(view, f64::max);
     let held = levels.kept_levels(map, here, below, finest, foot, &need, None)?;
     let camera = camera_exact(map, here, ask.camera)?;
     let reach_cells = giant.plan[0].max(giant.plan[1]).max(giant.past).max(giant.reach[0].max(giant.reach[1]));
