@@ -401,17 +401,19 @@ impl Smooth {
         // A level's tiles on a face are stepped from one point of it, its root: each root's tiles together, its
         // expansion worked out once for all their points (a tile's own, every time, was most of a level's steps: a
         // plain level is 15,000 tiles of one point or six each, on a few dozen roots, in no order of them)
-        let mut roots: Map<(usize, u64, u64), Vec<usize>> = Map::default();
-        let mut order: Vec<(usize, u64, u64)> = Vec::new();
+        let mut places: Map<(usize, u64, u64), usize> = Map::default();
+        let mut roots: Vec<((usize, u64, u64), Vec<usize>)> = Vec::new();
+        let mut last = usize::MAX;
         for t in 0..tiles {
             let key = (faces[t] as usize, ur[t].to_bits(), vr[t].to_bits());
-            roots
-                .entry(key)
-                .or_insert_with(|| {
-                    order.push(key);
-                    Vec::new()
-                })
-                .push(t);
+            // (most tiles have the last one's root: a piece's corners, a tile's pieces)
+            if roots.get(last).is_none_or(|(root, _)| *root != key) {
+                last = *places.entry(key).or_insert_with(|| {
+                    roots.push((key, Vec::new()));
+                    roots.len() - 1
+                });
+            }
+            roots[last].1.push(t);
         }
         // (Each root's tiles left to the exact way: where they are in the answer)
         let mut by_root: BTreeMap<(usize, u64, u64), Vec<usize>> = BTreeMap::new();
@@ -430,8 +432,8 @@ impl Smooth {
                 out[t * per * 3..(t + 1) * per * 3].copy_from_slice(&steps[k * per * 3..(k + 1) * per * 3]);
             }
         };
-        for key in order {
-            let rows = &roots[&key];
+        for (key, rows) in &roots {
+            let key = *key;
             let (f, u0, v0) = (key.0, f64::from_bits(key.1), f64::from_bits(key.2));
             if exact && !self.regular[f] {
                 by_root.entry(key).or_default().extend_from_slice(rows);

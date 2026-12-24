@@ -71,6 +71,9 @@ ui_number_pad         | mac   | 90  | @res=1280x720 --window --map=res://maps/to
 ui_sliders            | mac   | 90  | --map=res://maps/knot_smooth.json
 xr_hud_stub           | mac   | 120 | --map=res://maps/torus_strapwork.json
 pointed_throttle      | mac   | 120 | --map=res://maps/torus_strapwork.json
+easy_controls         | mac   | 120 | --map=res://maps/torus_strapwork.json
+menu_check            | mac   | 120 | --map=res://maps/torus_strapwork.json --menu
+lesson_check          | mac   | 200 | --map=res://maps/darb_torus_smooth_frames.json
 
 # The headset's (the overnight suite)
 xr_air                | quest | 120 | --map=res://maps/google_earth.earth.json --tiles=synthetic
