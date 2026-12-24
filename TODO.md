@@ -4,7 +4,7 @@ One list for the add-on (`eternal_tide_blender`) and the engine and Godot host (
 the top is worked on first. Nothing is parked, only lower down. The order follows what would be noticed most when
 flying, and changes as interests do. Kept current as items move.
 
-Last updated: 2026-12-23.
+Last updated: 2026-12-24.
 
 Every bug says where it came from, in its item's `Origin:` line: a regression from a commit (bisected), found by a
 test or flight (there before anything saw it), or unknown, to bisect before it's worked (the user's rule, 20 December).
@@ -341,9 +341,23 @@ Next:
   - Flown on the Mac, 23 December, the triangles monkey, 8 dives a side by turns, the first 3 seconds counted (main,
     44165b8 / the mend / the sooner builds on top): changes over 1% 14.5 / 10.3 / 6.4 a dive, dives with one over 2%
     8 / 7 / 3 of 8, the largest 3.1 / 3.1 / 2.7%. The smooth monkey and the smooth knot: none over 1% on any side, 4
-    dives each. So the jumps are fewer, not gone. Not flown in the headset yet.
-  - Where the rest of a build goes: the surface's points at the bars' corners about a third, laying the mesh out a
-    fifth (its bytes written number by number in `mesh_data.rs`, not touched), the cells a tenth.
+    dives each. So the jumps are fewer, not gone.
+  - In the headset (1dafd7f, 23 December, 3 dives, on a table, 36 to 38 frames a second with the test's own pictures
+    drawn): changes over 1% 3, 6 and 4 a dive, the largest 2.4%, all in the first 11 loops; the Mac's 2, 0 and 0. By
+    the ages of the builds drawn the headset builds the floor some 2.3 times slower than the Mac (the stats line's
+    "build most, mean" is the 3D frames' builders', not the floor's). The cloud's dives at 2.3 times slow: 4.5 a dive.
+  - What they are: as a dive starts every coarse level is due at once, and a new fine one is wanted every quarter of a
+    second, so slow builders are full for a second and a half: fine levels land late, and a level's quick first build
+    is swapped late for the one made to last.
+  - Tried at that speed in the cloud, 24 December, 6 dives a row, changes over 1% / over 2% a dive for 4.5 / 1.2 (none
+    kept): the coarse levels built ahead for a dive straight down while the drone rests, 7.7 / 1.7 (the dive takes
+    another course, and they're built again); every build split perfectly between the four builders, 3.2 / 1.8, the
+    best a split could do. At 4 times slow, for 7.7 / 1.8: a new level's build not called off as it's about to show,
+    9.2 / 1.7; builds made to last 8 or 64 times lower, not 1,024, 9.2 / 3.8 and 9.3 / 3.0.
+  - Next, if it's worth it: less work in a build, the same to the bit. A sixth less leaves 3.0 / 1.0, a third less
+    1.8 / 0.2. Where a build's time goes: the surface's points at the bars' corners about a third, laying the mesh out
+    a fifth (its bytes written number by number in `mesh_data.rs`), the cells a tenth; so a third less takes both of
+    the first two. A fade from one build to the next would hide the swaps, and changes the look: the user's to say.
 - A patch on a face that touches the drone's only at a corner is taken for the surface unmeasured where the corner is
   irregular and the surface has an open edge (its frame there has no third order, so its bound is 0). Today another
   face nearly always refuses the level: 2 of 861 levels drawn as patches were off the surface on such a face
@@ -830,65 +844,6 @@ dive's; e47d24a: each exact point worked out once, in lowest terms, 18% less). 2
 working memory and the n 16 recuts measured on the Mac as above, the supplier's change in the headset as above; rung 0
 timed as above, the late replay cuts measured again from a cool Mac; the headset's soak of c575d49 as above (SOAK FAIL
 by 2 frames, both the renderer's; the rung cuts' seconds over 20 ms 7).
-
-### [~] A dive's memory grows with its depth
-
-The process holds 0.27 MB more for every loop of depth on the smooth Darb torus in the headset (its logs of 21
-December) and 0.5 to 1.2 MB a loop without a screen on a Linux machine (1.7 GB 2,300 loops down the Penrose plane),
-and gives none of it back on a climb. Godot's own memory, its nodes and its objects stay flat. Two stores never let
-go of a level above the drone (found with heaptrack, the game stopped deep in a dive, and counts of both):
-- The far-off frames' builds (`Giants.exact`): each giant level pointed at the build that last made it, and a build
-  kept the faces of every level it made for as long as one of them was its last. 2,348 loops down the Penrose
-  plane: 708 builds for 1,679 levels, 37 million numbers, 0.3% of them a level's that still stood by its build,
-  some 300 MB. Now each level keeps what its build made of it and no other's (`GiantLevel`). Nothing drawn changes:
-  three 30 s dives at 32 heights a second with the old store kept beside the new, every value read compared
-  (the Penrose plane, the Penrose monkey, the smooth Darb torus: 294,000 looks and 2,977 levels' faces written, 37.6
-  million numbers, none differing), the numbers held at the dives' ends 51,000 to 142,000 against 2.0 to 11.5
-  million. The process's memory at equal depth, old and new by turns (three cores, the headset's ceilings): the
-  Penrose plane 1,200 loops down 660 and 629 MB against 771 and 737, the Penrose monkey 360 down 605 and 612
-  against 684 and 665, the smooth Darb torus 390 down 1,022 and 1,006 against 1,027 and 1,024; with the surface
-  builds' fix, which dives deeper: the plane 2,166 down 1,255 against 1,574, the monkey 881 down 1,106 against
-  1,338, the Darb torus 956 down 1,127 against 1,254. Frames a second the same either way in each pair (builds
-  without link-time optimisation: 67.8 to 71.8 against 67.7 to 72.0; with the surface builds' fix 56.2 to 69.2
-  against 57.3 to 70.2). On the Mac (c32564b with and without it, four 30 s dives each on five maps, by turns): the
-  most memory 2% less on the smooth Darb torus, 9% on the Penrose plane, 11% on the smooth knot, 14% on the Penrose
-  monkey, 18% on the smooth triangles monkey; frames a second and depth the same. Not yet flown in the headset.
-- The kept levels (`Levels.levels`, shared by the floor and the frames): every level from 0 down stayed with all
-  the tiles it was cut with, `let_go()` dropping only those finer than the finest drawn (the same dive: 3,392
-  levels, 7.3 million tiles, some 800 MB, 2.2% of them in the 48 levels nearest the drone). Now a level more than
-  96 coarser than the finest drawn (`KEPT_FAR`) is replaced by a copy trimmed to the tiles within twice the tint's
-  reach of the point below (`Levels::trim_far()`: after a build's cut, on its thread, 16 levels a call at most,
-  0.6 to 1.5 ms a level). Nothing reads more of such a level: in 30 s dives on the three maps below only the tint
-  asked for a level more than 96 above the finest, and it looks no further than its reach. A level is trimmed only
-  where what it keeps is well inside the one face below (`FAR_SIDES`), so a map's few coarsest levels stay as they
-  were cut: trimmed across faces and cut again from each other on a climb back to the top, they came back 40 to
-  400 tiles short on the smooth Penrose monkey and the smooth Darb torus. The cost is the climb, which cuts each
-  level again as it comes back near, from the trimmed ones above it.
-  Nothing drawn changes: with an untrimmed store kept beside the trimmed one and given every call it gets (a
-  scratch build), 30 s dives at 32 heights a second and flights 400 to 500 loops down and back up, twice, on the
-  Penrose plane, the smooth Penrose monkey and the smooth Darb torus: 10,136 builds' tiles compared (17 million),
-  none differing well inside the window asked (in 23 a tile right at the window's edge, as between two untrimmed
-  stores); the tint's 1,917 answers from trimmed levels the same to the last bit. The kept levels' recordings
-  pass, and `far_levels_are_trimmed_and_cut_again_the_same` (levels.rs's tests) holds a dive and a climb to it.
-  With and without it by turns (three cores, the headset's ceilings, on top of pull requests 30, 33 and 36 and the
-  far-off frames' fractions, whose dives go deep), the process's memory at a 30 s dive's end: the Penrose plane
-  2,560 loops down 613 and 626 MB against 1,653 and 1,680 (1.0 million tiles kept against 9.0), the Penrose
-  monkey 1,120 down 762 and 778 against 1,420 and 1,354, the smooth Darb torus 1,200 down 1,203 and 1,145 against
-  1,231 and 1,250 (its 400 levels were never most of its memory). Frames a second the same: 71.0 and 71.0 against
-  70.9 and 70.5, 63.8 and 64.7 against 65.8 and 64.2, 71.0 and 70.8 against 71.0 and 71.4. Climbs (`xr_yoyo`, 400
-  to 500 loops down and back twice at 0.3 of the height a frame, two flights a side), frames over 20 ms a climb:
-  the plane none against 0 to 2, the Darb torus 0 to 1 against none, the monkey's first climb 68 and 83 against
-  62 and 44 and its second none either way; at 0.08 of the height a frame, 150 loops, none either way on the plane
-  and the monkey. The builds cut half as many levels again (5,900 against 3,970 on the plane), the tick's own
-  cuts are the same, and no walk went back to level 0. After a climb to the top the tiles kept are the start's
-  again; the process's memory stays at its peak either way (the allocator's to give back), a peak of 565 MB
-  against 830 on the plane. A build without link-time optimisation, its builders three times slower, had more
-  slow frames on the plane's climbs with the trim (18 climbs a side: 4.5 in the middle both ways, the worst 35
-  against 15): what a slow device may show. Not yet flown on the Mac or in the headset.
-Origin: found 22 December, by the deep dives flown for the surface builds' fix and the headset's logs of 21
-December.
-Last checked: 2026-12-22, 58b660e: the counts and the memory above, without a screen on a Linux machine; the Mac's on
-c32564b. The kept levels' trim: 2026-12-22, 77b3169 with it, the same machine.
 
 ### [ ] A far-off frames level now and then holds fewer tiles than the window it's built for
 
