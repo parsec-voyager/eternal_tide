@@ -47,11 +47,13 @@ func frames(n: int) -> void:
 		await get_tree().process_frame
 
 
-## Some of the flight's time: its steps are 0.01 s, and a small map's frames without a window shorter than one
+## Some of the flight's time: its steps are 0.01 s, and a small map's frames without a window shorter than one. A slower
+## frame than 0.1 s flies no more than that (features.rs's MOST_FRAME): counted whole, on a machine that slow, the drone
+## hadn't stopped when it was looked at
 func fly(seconds: float) -> void:
 	while seconds > 0.0:
 		await get_tree().process_frame
-		seconds -= get_process_delta_time()
+		seconds -= minf(get_process_delta_time(), 0.1)
 
 
 func check(what: String, ok: bool, got = null) -> void:
@@ -212,7 +214,8 @@ func run() -> void:
 	check("the D-pad down: smaller (%.0f%% of it)" % [100.0 * main.map.drone_scale() / size], main.map.drone_scale() < 0.97 * size, main.map.drone_scale())
 	var was := view()
 	pad({"right_x": 1.0})
-	await fly(0.5)
+	# (the view turns by the whole of a slow frame, which the drone doesn't fly)
+	await get_tree().create_timer(0.5).timeout
 	pad({})
 	await frames(3)
 	var turn := rad_to_deg((view() * was.inverse()).get_rotation_quaternion().get_angle())
