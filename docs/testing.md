@@ -220,6 +220,12 @@ Every pull request that changes the game or the engine flies the game's tests th
 "tests"): those marked `@pc` in `tools/regress_tests.txt`, by the same `tools/regress.sh <out> public`. So a break on a
 PC, or one anywhere, shows before the merge and without a Mac.
 
+- A push flies them on Linux, 20 minutes (a draft's flies none). Windows, and the slow ones (Linux, a machine of their
+  own), fly on `main` after each merge and when they're started by hand: `gh workflow run game.yml --ref <branch>`, all
+  three, 35 minutes. GitHub gives the account only so many machines at once, and three jobs on every push had the others
+  wait for hours.
+- Start them by hand once before the merge of a change to the floor, the frames, the levels, a shader, or what Windows
+  does its own way: files, windows, input, sockets.
 - They have no graphics chip. The game is drawn by the processor (Vulkan by Mesa's lavapipe), 2 to 20 pictures a second:
   every shader is compiled and every picture is right, but nothing there is timed.
 - `@pc=headless` flies a test without drawing at all, at 72 frames a second, for one that looks at no picture: it's

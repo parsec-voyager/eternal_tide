@@ -22,6 +22,8 @@ on:
             "tools/quest_store_check.py", "tools/regress*", "tools/godot_test.sh", "tools/*_map.py", "vectors/maps/**",
             "docs/playing.txt", ".github/workflows/game.yml"]
   pull_request:
+    # (a draft runs nothing)
+    types: [opened, synchronize, reopened, ready_for_review]
     paths: ["godot/**", "crates/**", "Cargo.*", "tools/*_build.sh", "tools/game_copy.sh", "tools/fetch_godot_addons.sh",
             "tools/quest_store_check.py", "tools/regress*", "tools/godot_test.sh", "tools/*_map.py", "vectors/maps/**",
             "docs/playing.txt", ".github/workflows/game.yml"]
@@ -45,6 +47,7 @@ env:
 jobs:
   extension:
     name: extension (${{ matrix.platform }})
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ${{ matrix.runner }}
     # Linux in the manylinux image (glibc 2.28), as the wheel's: built on the runner itself, the library asks for the
     # runner's own glibc, newer than most PCs' and than the one Steam runs games in
@@ -91,6 +94,7 @@ jobs:
     # API level, and the tests compiled for Android without running them (no runner has an arm64 Android to run
     # them on): an Android-only break, in the host or in a test, shows here rather than first in the headset.
     name: android-arm64 (Quest)
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -146,37 +150,29 @@ jobs:
     # The game's own tests (tools/regress.sh, those its list marks @pc) flown on each system: what breaks there, or
     # breaks the game anywhere, shows here without a Mac. No graphics chip: the pictures are worked out by the processor,
     # some 2 to 20 a second, so nothing here says how fast the game is, and what depends on that isn't marked. The maps
-    # are the repo's own. The slow ones, the floor's and the frames' pictures above all, are flown on Linux alone.
-    name: tests (${{ matrix.platform }}${{ matrix.slow && ', the slow ones' }})
+    # are the repo's own. A push to a pull request flies Linux alone, some 20 minutes: GitHub has only so many machines
+    # at once for the account. Windows, and the slow ones, the floor's and the frames' pictures above all (on Linux), are
+    # flown on main and wherever this is started by hand (docs/testing.md says when a change wants that before its merge).
+    name: tests (${{ matrix.machine }})
     needs: extension
-    runs-on: ${{ matrix.runner }}
+    runs-on: ${{ matrix.machine == 'windows-x64' && 'windows-latest' || 'ubuntu-latest' }}
     timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - platform: windows-x64
-            runner: windows-latest
-            shell: C:\msys64\usr\bin\zsh.exe -e {0}
-          - platform: linux-x64
-            runner: ubuntu-latest
-            shell: zsh -e {0}
-          - platform: linux-x64
-            runner: ubuntu-latest
-            shell: zsh -e {0}
-            slow: 1
+        machine: ${{ fromJSON(github.event_name == 'pull_request' && '["linux-x64"]' || '["windows-x64", "linux-x64", "linux-x64, the slow ones"]') }}
     defaults:
       run:
-        shell: ${{ matrix.shell }}
+        shell: ${{ matrix.machine == 'windows-x64' && 'C:\msys64\usr\bin\zsh.exe -e {0}' || 'zsh -e {0}' }}
     env:
-      SLOW: ${{ matrix.slow }}
+      SLOW: ${{ endsWith(matrix.machine, 'slow ones') && '1' || '' }}
       PYTHONUTF8: 1   # (Windows' Python reads files in an older alphabet unless told)
     steps:
       - uses: actions/checkout@v7
 
       - uses: actions/download-artifact@v8
         with:
-          name: extension-${{ matrix.platform }}
+          name: extension-${{ matrix.machine == 'windows-x64' && 'windows-x64' || 'linux-x64' }}
           path: ${{ runner.temp }}/bin
 
       # zsh, which the scripts are for, and Vulkan by the processor (Mesa's lavapipe)
@@ -231,7 +227,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: tests-${{ matrix.platform }}${{ matrix.slow && '-slow' }}
+          name: tests-${{ matrix.machine == 'windows-x64' && 'windows' || env.SLOW && 'linux-slow' || 'linux' }}
           path: ${{ runner.temp }}/regress
           retention-days: 7
 
