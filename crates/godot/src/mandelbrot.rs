@@ -1510,6 +1510,12 @@ impl ErMandelbrot {
         (self.resolution, self.auto_resolution) = (share, auto);
     }
 
+    /// Whether it adjusts itself, so that the view isn't to be drawn in fewer pixels for it (resolution.gd)
+    #[func]
+    fn sizes_itself(&self) -> bool {
+        self.auto_resolution
+    }
+
     #[func]
     fn set_skip_ahead(&mut self, on: bool) {
         self.skip_ahead = on;
