@@ -1,7 +1,8 @@
 extends Node3D
 ## The prototype's scene: the map (ErSurfaceMap: the Rust engine's floor, ErScene: a Blender scene of objects, or
 ## ErEarth: the Earth's 3D tiles, a map named *.earth.json, ErMandelbrot: a Mandelbrot floor, *.mandelbrot.json, ErSphere:
-## a sphere map, *.sphere.json, or ErFractal: an endless fractal, *.fractal.json), a
+## a sphere map, *.sphere.json, ErFractal: an endless fractal, *.fractal.json, ErMarch: a solid fractal drawn by
+## marching rays, *.march.json, or ErRooms: endless mirrored rooms, *.rooms.json), a
 ## camera flown about it (fly.gd), a sun, the scene's sky (sky.gdshader: its fog color, the sun's disc and glow) and
 ## fog (fog.gdshaderinc: Blender's Rendered fog, each material's own), a readout (the map, the controller and its axes as Godot reads them, and
 ## the floor's stats), and the drone's HUD (hud.gd: the add-on's ring, gimbals, horizon, velocity marker and readouts,
@@ -46,6 +47,8 @@ const THUMBNAIL_SIZE := Vector2i(640, 360)
 var taking := false
 ## A test's --frames-whole: the frames' pieces outside the view drawn too (frames_look())
 var frames_whole := false
+## A test's other cameras that draw this world too (tests/xr_loops.gd's): what they see is drawn as well (frames_look())
+var frames_also: Array[Camera3D] = []
 ## A test's (tests/frames_view.gd --eyes=): the frames given two eyes this far apart (the camera's near distances) with
 ## lenses off their middles, as a headset gives them, in place of the camera's one. The picture is still the camera's.
 var frames_pair := 0.0
@@ -245,6 +248,11 @@ func frames_look() -> void:
 					eyes.append(eye.global_transform * Transform3D(Basis.IDENTITY, Vector3(0.5 * side * frames_pair * eye.near, 0.0, 0.0)))
 					lenses.append(Projection.create_frustum(-outward if side < 0.0 else -inward, inward if side < 0.0 else outward, -eye.near * tan(deg_to_rad(53.0)), eye.near * tan(deg_to_rad(44.0)), eye.near, eye.far))
 			elif eye != null:
+				eyes.append(eye.global_transform)
+				lenses.append(eye.get_camera_projection())
+		# (none given by the headset, whose eyes weren't where its head is: everything is drawn, theirs too)
+		if not eyes.is_empty():
+			for eye in frames_also:
 				eyes.append(eye.global_transform)
 				lenses.append(eye.get_camera_projection())
 	map.frames_look(eyes, lenses, slack)
@@ -526,11 +534,14 @@ func show_lines() -> void:
 
 
 ## Whether the panel's Cavity or Outlines is drawn: on the screen's renderer only (the headset's has no picture of the
-## normals), and not over the Earth, whose tiles have no edges to draw (the add-on's Earth has neither in Blender)
+## normals), and not over the Earth, whose tiles have no edges to draw (the add-on's Earth has neither in Blender), nor
+## in the endless rooms: a bent space's beams are drawn nearer than they are (rooms/look.rs), and lines.gd goes by the
+## depth for the fog and by a normal their material doesn't give
 func lines_on(id: String) -> bool:
 	# (headless Godot says it's the screen's renderer too, with no device to draw on)
 	return xr == null and RenderingServer.get_current_rendering_method() == "forward_plus" \
-		and RenderingServer.get_rendering_device() != null and not map_path.ends_with(".earth.json") and bool(ui.app(id))
+		and RenderingServer.get_rendering_device() != null and bool(ui.app(id)) \
+		and not (map_path.ends_with(".earth.json") or map_path.ends_with(".rooms.json"))
 
 
 ## A new map held (hidden over black, not flown: LOAD_HOLD_MOST), or let go
@@ -581,7 +592,7 @@ func make_map(path: String) -> Node3D:
 	for argument in Args.user():
 		if argument.begins_with("--frames-grid="):
 			ClassDB.class_call_static("ErSurfaceMap", "set_frames_grid", int(argument.trim_prefix("--frames-grid=")))
-	var node: Node3D = ClassDB.instantiate("ErScene" if path.ends_with(".scene.json") else "ErEarth" if path.ends_with(".earth.json") else "ErMandelbrot" if path.ends_with(".mandelbrot.json") else "ErSphere" if path.ends_with(".sphere.json") else "ErFractal" if path.ends_with(".fractal.json") else "ErSurfaceMap")
+	var node: Node3D = ClassDB.instantiate("ErScene" if path.ends_with(".scene.json") else "ErEarth" if path.ends_with(".earth.json") else "ErMandelbrot" if path.ends_with(".mandelbrot.json") else "ErSphere" if path.ends_with(".sphere.json") else "ErFractal" if path.ends_with(".fractal.json") else "ErMarch" if path.ends_with(".march.json") else "ErRooms" if path.ends_with(".rooms.json") else "ErSurfaceMap")
 	node.map_path = path
 	add_child(node)
 	return node
