@@ -1,16 +1,15 @@
 //! A sphere map of either layout, the cube's or the icosahedron's: its world (SphereWorld), what its floor's shader is
-//! given (SpherePlan, sphere_defines), its 3D frames' levels, and a planet's tiles under its motif (PlanetTiles).
+//! given (SpherePlan, sphere_defines), and a planet's tiles under its motif (PlanetTiles).
 //!
 //! Python's lock is kept throughout: a flight's tick asks all of this, and its thread, having let go of the lock, waits
 //! for a worker thread to give it back, often longer than the call took.
 
 use super::*;
-use eternal_return_engine::{
-    mesh_giants::GiantShape, planet, solids, sphere_chart as sphere, sphere_giants, sphere_ico, sphere_ico_giants,
-    sphere_ico_pieces, sphere_pieces, sphere_plan, sphere_sierpinski, sphere_world,
-};
+use eternal_return_engine::{planet, sphere_chart as sphere, sphere_ico, sphere_plan, sphere_sierpinski};
+use eternal_return_surface::on_globe;
+use eternal_return_surface::sphere::{Globe, Sphere};
 use std::collections::HashSet;
-use std::sync::{MutexGuard, OnceLock};
+use std::sync::MutexGuard;
 
 type Triple = (f64, f64, f64);
 
@@ -18,86 +17,8 @@ fn triple(v: [f64; 3]) -> Triple {
     (v[0], v[1], v[2])
 }
 
-/// The cube every cube sphere's frames stand on, and the icosahedron: one each, since they keep their coarse levels'
-/// whole lattices
-fn cube() -> &'static sphere_pieces::Cube {
-    static CUBE: OnceLock<sphere_pieces::Cube> = OnceLock::new();
-    CUBE.get_or_init(sphere_pieces::Cube::new)
-}
-
-fn ico() -> &'static sphere_ico_pieces::Icosahedron {
-    static ICO: OnceLock<sphere_ico_pieces::Icosahedron> = OnceLock::new();
-    ICO.get_or_init(sphere_ico_pieces::Icosahedron::new)
-}
-
-/// A world of either layout
-enum Globe {
-    Cube(sphere_world::World),
-    Ico(sphere_ico::IcoWorld),
-}
-
-/// The engine has each function twice, once a layout, by the same name: `on!(globe, w, world, pieces => ...)` is the
-/// expression on whichever this is, `w` its world, `world` and `pieces` its layout's modules
-macro_rules! on {
-    ($globe:expr, $w:ident, $world:ident, $pieces:ident => $body:expr) => {
-        match $globe {
-            Globe::Cube($w) => {
-                #[allow(unused_imports)]
-                use {sphere_pieces as $pieces, sphere_world as $world};
-                $body
-            }
-            Globe::Ico($w) => {
-                #[allow(unused_imports)]
-                use {sphere_ico as $world, sphere_ico_pieces as $pieces};
-                $body
-            }
-        }
-    };
-}
-
-/// The placers made for a world, one for each number of digits asked for: a placer keeps the directions it has worked
-/// out
-#[derive(Default)]
-struct Placers {
-    cube: Vec<sphere_pieces::LazyPlacer>,
-    ico: Vec<sphere_ico_pieces::IcoLazyPlacer>,
-}
-
-/// The placer among those kept with as many digits as a new one, or that new one, kept
-fn kept<T>(placers: &mut Vec<T>, new: T, digits: impl Fn(&T) -> usize) -> &mut T {
-    let at = placers.iter().position(|p| digits(p) == digits(&new)).unwrap_or_else(|| {
-        placers.push(new);
-        placers.len() - 1
-    });
-    &mut placers[at]
-}
-
-struct Kept {
-    globe: Globe,
-    /// Each level's cells at the anchor (map units), measured once: measured in another batch, the last bits differ
-    sizes: BTreeMap<i64, f64>,
-    placers: Placers,
-}
-
-impl Kept {
-    /// What was kept for the anchor it had, let go once the world has moved
-    fn moved(&mut self) {
-        self.sizes.clear();
-        self.placers = Placers::default();
-    }
-}
-
 fn no_place(what: &str) -> PyErr {
     PyValueError::new_err(format!("a sphere's {what} that floats can't hold"))
-}
-
-/// A level as the engine's builds take it: past the finest a shift can hold is a mistake, not a level
-fn level_of(level: i64) -> PyResult<i64> {
-    if (0..1 << 24).contains(&level) {
-        Ok(level)
-    } else {
-        Err(PyValueError::new_err(format!("no level {level} on a sphere")))
-    }
 }
 
 /// Loops by 2^k at a time, k from a loop factor
@@ -110,11 +31,11 @@ fn power_of(k: usize) -> PyResult<usize> {
 /// coordinates. Points and directions are three floats in them. recenter(), dive() and climb() move it.
 #[pyclass(frozen)]
 pub(crate) struct SphereWorld {
-    kept: Mutex<Kept>,
+    pub(crate) kept: Arc<Mutex<Sphere>>,
 }
 
 impl SphereWorld {
-    fn lock(&self) -> PyResult<MutexGuard<'_, Kept>> {
+    fn lock(&self) -> PyResult<MutexGuard<'_, Sphere>> {
         self.kept.lock().map_err(|_| PyValueError::new_err("the sphere's lock was poisoned"))
     }
 }
@@ -123,68 +44,52 @@ impl SphereWorld {
 impl SphereWorld {
     #[new]
     pub(crate) fn new(text: &str, rho: f64) -> PyResult<Self> {
-        let globe = if text.split_whitespace().next() == Some(sphere_ico::LAYOUT) {
-            sphere_ico::IcoWorld::from_text(text, rho).map(Globe::Ico)
-        } else {
-            sphere_world::World::from_text(text, rho).map(Globe::Cube)
-        };
+        let globe = Globe::from_text(text, rho);
         let globe = globe.ok_or_else(|| PyValueError::new_err(format!("no sphere's world: {text:?}")))?;
-        Ok(SphereWorld { kept: Mutex::new(Kept { globe, sizes: BTreeMap::new(), placers: Placers::default() }) })
+        Ok(SphereWorld { kept: Arc::new(Mutex::new(Sphere::new(globe))) })
     }
 
     /// "cube" or "ico"
     #[getter]
     pub(crate) fn layout(&self) -> PyResult<&'static str> {
-        Ok(on!(&self.lock()?.globe, _w, world, pieces => world::LAYOUT))
+        Ok(on_globe!(&self.lock()?.globe, _w, world, pieces => world::LAYOUT))
     }
 
     #[getter]
     pub(crate) fn n(&self) -> PyResult<i64> {
-        Ok(on!(&self.lock()?.globe, w, world, pieces => w.n))
+        Ok(on_globe!(&self.lock()?.globe, w, world, pieces => w.n))
     }
 
     #[getter]
     pub(crate) fn rho(&self) -> PyResult<f64> {
-        Ok(on!(&self.lock()?.globe, w, world, pieces => w.rho))
-    }
-
-    /// 1 / R in map units
-    #[getter]
-    pub(crate) fn kappa(&self) -> PyResult<f64> {
-        Ok(on!(&self.lock()?.globe, w, world, pieces => w.kappa()))
-    }
-
-    /// The level whose cells are about a unit at the anchor
-    #[getter]
-    pub(crate) fn unit_level(&self) -> PyResult<i64> {
-        Ok(on!(&self.lock()?.globe, w, world, pieces => pieces::unit_level(w)))
+        Ok(on_globe!(&self.lock()?.globe, w, world, pieces => w.rho))
     }
 
     pub(crate) fn text(&self) -> PyResult<String> {
-        Ok(on!(&self.lock()?.globe, w, world, pieces => w.text()))
+        Ok(on_globe!(&self.lock()?.globe, w, world, pieces => w.text()))
     }
 
     /// The sphere's normal at the anchor
     pub(crate) fn normal(&self) -> PyResult<Triple> {
-        Ok(triple(on!(&self.lock()?.globe, w, world, pieces => w.normal())))
+        Ok(triple(on_globe!(&self.lock()?.globe, w, world, pieces => w.normal())))
     }
 
     /// How far p is over the sphere (negative inside)
     pub(crate) fn height(&self, p: &Bound<'_, PyAny>) -> PyResult<f64> {
         let p = floats::<3>(p, "p")?;
-        Ok(on!(&self.lock()?.globe, w, world, pieces => world::height(w, p)))
+        Ok(on_globe!(&self.lock()?.globe, w, world, pieces => world::height(w, p)))
     }
 
     /// The unit direction from p toward the sphere's center
     pub(crate) fn down(&self, p: &Bound<'_, PyAny>) -> PyResult<Triple> {
         let p = floats::<3>(p, "p")?;
-        Ok(triple(on!(&self.lock()?.globe, w, world, pieces => world::down(w, p))))
+        Ok(triple(on_globe!(&self.lock()?.globe, w, world, pieces => world::down(w, p))))
     }
 
     /// How far along the ray c + t r the sphere is first hit (t), infinite if it isn't
     pub(crate) fn ray_hit(&self, c: &Bound<'_, PyAny>, r: &Bound<'_, PyAny>) -> PyResult<f64> {
         let (c, r) = (floats::<3>(c, "c")?, floats::<3>(r, "r")?);
-        Ok(on!(&self.lock()?.globe, w, world, pieces => world::ray_hit(w, c, r)))
+        Ok(on_globe!(&self.lock()?.globe, w, world, pieces => world::ray_hit(w, c, r)))
     }
 
     /// Moves the anchor to the lattice point below p if p is more than reach units from it: the move of the map's
@@ -192,7 +97,7 @@ impl SphereWorld {
     pub(crate) fn recenter(&self, p: &Bound<'_, PyAny>, reach: f64) -> PyResult<Option<Triple>> {
         let p = floats::<3>(p, "p")?;
         let mut kept = self.lock()?;
-        let offset = on!(&mut kept.globe, w, world, pieces => world::recenter(w, p, reach));
+        let offset = on_globe!(&mut kept.globe, w, world, pieces => world::recenter(w, p, reach));
         if offset.is_some() {
             kept.moved();
         }
@@ -203,7 +108,7 @@ impl SphereWorld {
     pub(crate) fn dive(&self, k: usize) -> PyResult<()> {
         let k = power_of(k)?;
         let mut kept = self.lock()?;
-        on!(&mut kept.globe, w, world, pieces => world::dive(w, k));
+        on_globe!(&mut kept.globe, w, world, pieces => world::dive(w, k));
         kept.moved();
         Ok(())
     }
@@ -214,166 +119,11 @@ impl SphereWorld {
     pub(crate) fn climb(&self, k: usize, p: &Bound<'_, PyAny>) -> PyResult<Option<Triple>> {
         let (k, p) = (power_of(k)?, floats::<3>(p, "p")?);
         let mut kept = self.lock()?;
-        let offset = on!(&mut kept.globe, w, world, pieces => world::climb(w, k, p));
+        let offset = on_globe!(&mut kept.globe, w, world, pieces => world::climb(w, k, p));
         if offset.is_some() {
             kept.moved();
         }
         Ok(offset.map(triple))
-    }
-
-    /// Every level's cells measured at this anchor so far (map units, by level), these levels among them
-    pub(crate) fn cell_sizes(&self, levels: Vec<i64>) -> PyResult<BTreeMap<i64, f64>> {
-        let mut kept = self.lock()?;
-        let Kept { globe, sizes, .. } = &mut *kept;
-        let mut new = Vec::with_capacity(levels.len());
-        for level in levels {
-            if !sizes.contains_key(&level_of(level)?) {
-                new.push(level);
-            }
-        }
-        if !new.is_empty() {
-            let measured = on!(globe, w, world, pieces => pieces::cell_sizes(w, &new));
-            sizes.extend(new.into_iter().zip(measured.ok_or_else(|| no_place("cells"))?));
-        }
-        Ok(sizes.clone())
-    }
-
-    /// Where the map of the world of text `then` (this one's before loops and recenters) is in today's: its origin, and
-    /// how much bigger map units are now
-    pub(crate) fn transform(&self, then: &str) -> PyResult<(Triple, f64)> {
-        let mut kept = self.lock()?;
-        let (offset, scale) = on!(&mut kept.globe, w, world, pieces => pieces::transform(w, then))
-            .ok_or_else(|| PyValueError::new_err(format!("no world of this sphere's: {then:?}")))?;
-        Ok((triple(offset), scale))
-    }
-
-    /// Whether a level is kept whole, its points being few (the frames' coarsest is then built out to all of them)
-    pub(crate) fn is_whole(&self, level: i64) -> PyResult<bool> {
-        let level = level_of(level)?;
-        Ok(match &self.lock()?.globe {
-            Globe::Cube(_) => cube().is_whole(level),
-            Globe::Ico(_) => ico().is_whole(level),
-        })
-    }
-
-    /// A level's 3D frames (`sphere_pieces::build`, `sphere_ico_pieces::build`) of a shape (PiecesShape) round its
-    /// lattice point nearest the point below q, out to radius of its cells (infinite: the whole level). In the pieces'
-    /// own units, from that point, bytearrays of float64: places, ups, sizes, frames (nine each, axes as columns),
-    /// tops, bends and the points distances are measured from; then how many of the pieces, the first ones, are posts
-    /// (the rest beams), the middle post's (place, up, size), the point in the map, and an own unit in map units
-    #[allow(clippy::type_complexity)]
-    pub(crate) fn frames<'py>(
-        &self,
-        py: Python<'py>,
-        shape: &Bound<'py, PiecesShape>,
-        q: &Bound<'py, PyAny>,
-        level: i64,
-        radius: f64,
-    ) -> PyResult<([Bound<'py, PyByteArray>; 7], usize, (Triple, Triple, f64), Triple, f64)> {
-        let (q, level) = (floats::<3>(q, "q")?, level_of(level)?);
-        let shape = shape.get();
-        let giant = shape.giant();
-        let mut kept = self.lock()?;
-        let Kept { globe, placers, .. } = &mut *kept;
-        let built = match globe {
-            Globe::Cube(w) => {
-                let below = sphere_plan::Below::new(w, q).ok_or_else(|| no_place("point below"))?;
-                let center = cube().center(w, &below, level).ok_or_else(|| no_place("lattice point below"))?;
-                let new = sphere_pieces::LazyPlacer::new(w.n, w.rho, sphere_world::height(w, q).abs());
-                let placer = self::kept(&mut placers.cube, new, |p| p.digits);
-                sphere_pieces::build(cube(), w, level, &center, radius, &giant.solids, giant.posts, giant.beams, placer)
-                    .map_err(stop)?
-                    .built
-            }
-            Globe::Ico(w) => {
-                let below = sphere_ico_pieces::Below::new(w, q).ok_or_else(|| no_place("point below"))?;
-                let center = ico().center(w, &below, level).ok_or_else(|| no_place("lattice point below"))?;
-                let new = sphere_ico_pieces::IcoLazyPlacer::new(w.n, w.rho, sphere_ico::height(w, q).abs());
-                let placer = self::kept(&mut placers.ico, new, |p| p.digits);
-                sphere_ico_pieces::build(
-                    ico(),
-                    w,
-                    level,
-                    &center,
-                    radius,
-                    &giant.solids,
-                    giant.posts,
-                    giant.beams,
-                    placer,
-                )
-                .map_err(stop)?
-                .built
-            }
-        };
-        let straight = vec![0.0; if shape.shape.bend.is_none() { built.bends.len() } else { 0 }];
-        let bends = if shape.shape.bend.is_none() { &straight } else { &built.bends };
-        Ok((
-            [
-                floats_out(py, built.places.as_flattened())?,
-                floats_out(py, built.ups.as_flattened())?,
-                floats_out(py, &built.sizes)?,
-                floats_out(py, built.frames.as_flattened())?,
-                floats_out(py, &built.tops)?,
-                floats_out(py, bends)?,
-                floats_out(py, built.distance_points.as_flattened())?,
-            ],
-            built.kinds.iter().filter(|&&kind| kind == 0).count(),
-            (triple(built.center.0), triple(built.center.1), built.center.2),
-            triple(built.origin),
-            built.scale,
-        ))
-    }
-
-    /// The giant levels' frames near the drone, exactly (`sphere_giants::build`, `sphere_ico_giants::build`): of a shape
-    /// (PiecesShape), for a camera in the map, q the same point as the sphere sees it (lifted, with 3D tiles) and h its
-    /// height, each of levels (level, window) cut to a cube of its window's half side round the camera, coarsest first.
-    /// Returns, for each level with a face there, (level, corners: float64 from the camera, sizes: int64, the piece of
-    /// the shape each face is of: int64)
-    #[allow(clippy::type_complexity)]
-    pub(crate) fn giant_frames<'py>(
-        &self,
-        py: Python<'py>,
-        shape: &Bound<'py, PiecesShape>,
-        camera: &Bound<'py, PyAny>,
-        q: &Bound<'py, PyAny>,
-        h: f64,
-        levels: Vec<(i64, f64)>,
-    ) -> PyResult<Vec<(i64, Bound<'py, PyByteArray>, Bound<'py, PyByteArray>, Bound<'py, PyByteArray>)>> {
-        let (camera, q) = (floats::<3>(camera, "camera")?, floats::<3>(q, "q")?);
-        // (each level's cells, only carried through; and no view to split the faces near: ExactFaces.split() does)
-        let levels = levels
-            .into_iter()
-            .map(|(level, window)| Ok((level_of(level)?, window, 0.0)))
-            .collect::<PyResult<Vec<_>>>()?;
-        let view = f64::INFINITY;
-        let giant = shape.get().giant();
-        let mut kept = self.lock()?;
-        let Kept { globe, placers, .. } = &mut *kept;
-        let found = match globe {
-            Globe::Cube(w) => {
-                let new = sphere_pieces::LazyPlacer::new(w.n, w.rho, h);
-                let placer = self::kept(&mut placers.cube, new, |p| p.digits);
-                sphere_giants::build(cube(), w, camera, q, h, view, &levels, giant, placer)
-            }
-            Globe::Ico(w) => {
-                let new = sphere_ico_pieces::IcoLazyPlacer::new(w.n, w.rho, h);
-                let placer = self::kept(&mut placers.ico, new, |p| p.digits);
-                sphere_ico_giants::build(ico(), w, camera, q, h, view, &levels, giant, placer)
-            }
-        }
-        .map_err(stop)?;
-        found
-            .into_iter()
-            .filter_map(|level| level.faces.map(|faces| (level.level, faces)))
-            .map(|(level, (corners, sizes, index))| {
-                Ok((
-                    level,
-                    floats_out(py, &corners)?,
-                    bytearray_of(py, &sizes, i64::to_ne_bytes)?,
-                    bytearray_of(py, &index, i64::to_ne_bytes)?,
-                ))
-            })
-            .collect()
     }
 
     /// What the floor's shader draws of a motif ("sierpinski" or "stars") from a camera, a SpherePlan: pixel_angle the
@@ -458,8 +208,8 @@ impl SpherePlan {
     }
 
     /// The sphere buffer's rows for a frame, 4 float32 each, named by SPHERE_ROWS (the planet's as without one): the
-    /// camera, a pixel's size in clip coordinates, the fog's five rows, the way to the sun, the main pass's size and the
-    /// tile pass's, and whether the sphere's depth is behind everything
+    /// camera, a pixel's size in clip coordinates, the fog's five rows, the way to the sun, the main pass's size and
+    /// the tile pass's, and whether the sphere's depth is behind everything
     pub(crate) fn rows<'py>(
         &self,
         py: Python<'py>,
@@ -499,7 +249,7 @@ pub(crate) fn sphere_defines<'py>(py: Python<'py>, layout: &str, motif: &str) ->
     out.set_item("POLE_GUARD", planet::POLE_GUARD)?;
     let is_ico = match layout {
         sphere_ico::LAYOUT => true,
-        sphere_world::LAYOUT => false,
+        eternal_return_engine::sphere_world::LAYOUT => false,
         _ => return Err(PyValueError::new_err(format!("no sphere's layout: {layout:?}"))),
     };
     let walls = if is_ico {
@@ -589,8 +339,8 @@ pub(crate) fn sphere_defines<'py>(py: Python<'py>, layout: &str, motif: &str) ->
 type TileKey = (i64, i64, i64);
 
 /// A planet's image as tiles (`planet::Grid`) and which of them are in which of an atlas's slots (`planet::Slots`): a
-/// tile's size in texels, level 0's columns and rows, the levels, and the atlas's slots each way. A tile is (level, row,
-/// column).
+/// tile's size in texels, level 0's columns and rows, the levels, and the atlas's slots each way. A tile is (level,
+/// row, column).
 #[pyclass(frozen)]
 pub(crate) struct PlanetTiles {
     grid: planet::Grid,
@@ -637,8 +387,8 @@ impl PlanetTiles {
         Ok(self.lock()?.loads)
     }
 
-    /// The tiles a view needs (`planet::view_tiles`), coarse levels first, each level's from the view's middle out: on a
-    /// SphereWorld from a camera, its rays by columns (a pixel at clip coordinates (x, y) looks along x rays[0] +
+    /// The tiles a view needs (`planet::view_tiles`), coarse levels first, each level's from the view's middle out: on
+    /// a SphereWorld from a camera, its rays by columns (a pixel at clip coordinates (x, y) looks along x rays[0] +
     /// y rays[1] + rays[2]), a pixel's size in clip coordinates, and bias, how many levels coarser than a texel a pixel
     pub(crate) fn view(
         &self,
@@ -655,12 +405,12 @@ impl PlanetTiles {
         }
         let pixel_size = floats::<2>(pixel_size, "pixel_size")?;
         let (normal, kappa, rho, n) =
-            on!(&world.get().lock()?.globe, w, world, pieces => (w.normal(), w.kappa(), w.rho, w.n));
+            on_globe!(&world.get().lock()?.globe, w, world, pieces => (w.normal(), w.kappa(), w.rho, w.n));
         Ok(planet::view_tiles(&self.grid, camera, normal, kappa, rho, n, &columns, pixel_size, bias, planet::GRID))
     }
 
-    /// A new frame, whose view needs these tiles (those in are kept for it); level 0's, every one of which is always in,
-    /// go first. Returns the tiles that aren't in yet, in turn
+    /// A new frame, whose view needs these tiles (those in are kept for it); level 0's, every one of which is always
+    /// in, go first. Returns the tiles that aren't in yet, in turn
     pub(crate) fn needed(&self, view: Vec<TileKey>) -> PyResult<Vec<TileKey>> {
         let mut slots = self.lock()?;
         slots.touch(&view);
@@ -691,17 +441,4 @@ impl PlanetTiles {
     pub(crate) fn rows(&self, on_planet: bool, n: i64, bias: f64) -> [[f64; 4]; 2] {
         planet::planet_rows(&self.grid, on_planet, n, bias, self.across)
     }
-}
-
-/// The frames' solids as a sphere's builds take them, their measures worked out from the shape's prisms
-pub(crate) fn giant_shape(shape: &pieces::Shape) -> GiantShape {
-    let mut found = Vec::new();
-    for (kind, solid) in shape.kinds.iter().enumerate() {
-        for prism in &solid.prisms {
-            let polygon = prism.polygon.clone();
-            let (a, b, low, high) = (prism.a, prism.b, prism.low, prism.high);
-            found.push(solids::Piece { kind, a, b, polygon, low, high, open: Vec::new() });
-        }
-    }
-    GiantShape { shape: shape.clone(), ..GiantShape::of(&found) }
 }

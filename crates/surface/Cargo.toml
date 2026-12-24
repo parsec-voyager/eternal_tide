@@ -1,0 +1,16 @@
+[package]
+name = "eternal_return_surface"
+description = "A surface map of Eternal Tide for any host: its data made once and shared by the frame and the builders."
+version.workspace = true
+license.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+eternal_return_engine = { path = "../engine" }
+dashu = "0.6.2"
+serde_json = "1.0.154"
+
+[lints]
+workspace = true

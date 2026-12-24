@@ -54,10 +54,10 @@ impl EarthTiles {
         EarthTiles { tiles: Tileset::new(source, key, Limits::default(), Form { globe: GLOBE, mipmaps: false }) }
     }
 
-    /// Takes in what's loaded, for `budget` seconds at most. Each tile is handed to `made(index, center, parts)` for the
-    /// GPU: its number, its center, and its parts, each (positions from the center, float32, three a vertex; texture
-    /// coordinates, float32, two a vertex, v down; triangles, uint32, three each; its texture as (pixels, float32, RGBA
-    /// from 0 to 1, rows from the top; width; height) or None), the arrays as bytearrays.
+    /// Takes in what's loaded, for `budget` seconds at most. Each tile is handed to `made(index, center, parts)` for
+    /// the GPU: its number, its center, and its parts, each (positions from the center, float32, three a vertex;
+    /// texture coordinates, float32, two a vertex, v down; triangles, uint32, three each; its texture as (pixels,
+    /// float32, RGBA from 0 to 1, rows from the top; width; height) or None), the arrays as bytearrays.
     fn take_results(&mut self, py: Python<'_>, budget: f64, made: &Bound<'_, PyAny>) -> PyResult<()> {
         let (began, failed) = (Instant::now(), RefCell::new(None));
         let hand_over = |index: usize, content: &Content| -> PyResult<()> {

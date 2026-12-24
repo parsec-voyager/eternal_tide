@@ -61,6 +61,7 @@ xr_maps               | mac   | 700 | @res=1280x720 --window
 # the engine's own numbers, a dive and the way back, a climb without a top, the lens clip, a map loaded again in place
 march_menger          | mac   | 200 | @test=march_check --map=@made:menger.march.json --drone
 march_bulb            | mac   | 200 | @test=march_check --map=@made:mandelbulb.march.json --drone
+march_box             | mac   | 200 | @test=march_check --map=@made:mandelbox.march.json --drone
 march_lens_clip       | mac   | 200 | @test=fractal_lens_clip --map=@made:menger.march.json
 copies_fork           | mac   | 200 | @test=march_check --map=@made:fork_near.copies.json --drone
 copies_fork_deep      | mac   | 200 | @test=march_check --map=@made:fork_deep.copies.json --drone

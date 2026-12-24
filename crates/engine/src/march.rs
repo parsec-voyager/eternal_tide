@@ -1,8 +1,9 @@
-//! Solid fractals drawn by marching rays (no mesh, nothing built): the Mandelbulb ([`bulb`]) and a folded one, the
-//! Menger sponge ([`folds`]), told by how far the nearest surface is from a point. The host's shader steps along each
+//! Solid fractals drawn by marching rays (no mesh, nothing built): the Mandelbulb ([`bulb`]), a folded one, the Menger
+//! sponge ([`folds`]), and any other that a list of steps makes, the Mandelbox first ([`steps`], its shader written from
+//! the list by [`shader`]), told by how far the nearest surface is from a point. The host's shader steps along each
 //! pixel's ray by that distance; the flight measures by the same numbers here, in float64.
 //!
-//! Both are maps applied over and over: the sponge folds space and makes it 3 times bigger, the bulb takes z to
+//! All are maps applied over and over: the sponge folds space and makes it 3 times bigger, the bulb takes z to
 //! z^8 + c. How far a point is from the surface is how far its orbit ends from the shape, over how much the steps on
 //! the way stretched. Worked out plainly, a point's place holds only a float's digits, and a dive runs out of them:
 //! float32 (a GPU's) some 5 decades in, float64 some 13. Here it never does:
@@ -21,21 +22,29 @@
 //! The nearer a point is to the camera the later the level it may start from: the view is a set of balls about the
 //! camera ([`SHELLS`] of them, each [`SHELL_STEP`] times smaller than the last) with a start of its own each.
 //!
+//! The sponge and the bulb could be lists too, as deep and the same to look at (22 December 2026, drawn in software): the
+//! sponge's frame took 2.1 to 2.7 times as long and the camera's own math 5 to 40 times, the bulb's 1.8 to 2.3 and 2 to 3.
+//! So each keeps its own code (the sponge's knows that it repeats, cube by cube); a list is for new shapes.
+//!
 //! Written from the published math, no code read or taken: the bulb's power is Daniel White's and Paul Nylander's (2009;
 //! Wikipedia's "Mandelbulb"), its distance estimate 0.5 r ln r / dr as in V. da Silva, T. Novello, H. Lopes and L. Velho,
 //! "Real-time rendering of complex fractals" (arXiv 2102.01747); folding as a way to iterated function systems is
 //! Knighty's "Kaleidoscopic (escape time) IFS" (2010), as told in M. H. Christensen's "Distance Estimated 3D Fractals
-//! III: Folding Space" (2011); following one exact orbit by its neighbors' offsets is K. I. Martin's perturbation of the
+//! III: Folding Space" (2011); the Mandelbox is Tom Lowe's (2010), its distance as in Christensen's "Distance Estimated 3D
+//! Fractals VI: The Mandelbox" (2011); following one exact orbit by its neighbors' offsets is K. I. Martin's perturbation of the
 //! Mandelbrot set (2013), taken here to three dimensions.
 
 pub mod bulb;
 pub mod curve;
 pub mod folds;
+pub mod shader;
+pub mod steps;
 
 use crate::chart::V3;
 pub use crate::place::{Place, Wide};
 use crate::surface::{RELAX, Surface};
 use std::ops::{Add, Mul, Neg, Sub};
+use std::sync::Arc;
 
 /// The balls about the camera a view is worked out for, and how many times smaller each is than the one round it
 pub const SHELLS: usize = 8;
@@ -125,15 +134,16 @@ pub fn stretches(m: &[[f64; 3]; 3]) -> (f64, f64) {
     (most.sqrt(), whole.abs() / (most * second).sqrt())
 }
 
-/// The solid fractals there are
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// The solid fractals there are: two with a code of their own, and any list of steps ([`steps`])
+#[derive(Clone, Debug, PartialEq)]
 pub enum Kind {
     Bulb,
     Folds,
+    Steps(Arc<steps::Formula>),
 }
 
 impl Kind {
-    /// By a map file's name for it
+    /// By a map file's name for it, those that have one
     pub fn named(name: &str) -> Option<Kind> {
         match name {
             "mandelbulb" => Some(Kind::Bulb),
@@ -148,14 +158,16 @@ impl Kind {
 pub enum View {
     Bulb(bulb::View),
     Folds(folds::View),
+    Steps(steps::View),
 }
 
 impl View {
     /// The fractal about the map point eye, a view unit being size map units, as far as reach view units
-    pub fn new(kind: Kind, place: &Place, eye: V3, size: f64, reach: f64) -> View {
+    pub fn new(kind: &Kind, place: &Place, eye: V3, size: f64, reach: f64) -> View {
         match kind {
             Kind::Bulb => View::Bulb(bulb::View::new(place, eye, size, reach)),
             Kind::Folds => View::Folds(folds::View::new(place, eye, size, reach)),
+            Kind::Steps(formula) => View::Steps(steps::View::new(formula, place, eye, size, reach)),
         }
     }
 }
@@ -166,6 +178,7 @@ impl Surface for View {
         match self {
             View::Bulb(view) => view.distance(p, finest),
             View::Folds(view) => view.distance(p, finest),
+            View::Steps(view) => view.distance(p, finest),
         }
     }
 
@@ -173,20 +186,21 @@ impl Surface for View {
         match self {
             View::Bulb(view) => view.measure(p),
             View::Folds(view) => view.measure(p, finest),
+            View::Steps(view) => view.measure(p),
         }
     }
 
     fn stride(&self, p: V3, finest: f64) -> f64 {
         match self {
             View::Bulb(view) => view.stride(p, finest),
-            View::Folds(view) => view.distance(p, finest),
+            View::Folds(_) | View::Steps(_) => self.step(p, finest),
         }
     }
 
     fn relax(&self) -> f64 {
         match self {
             View::Bulb(_) => bulb::RELAX,
-            View::Folds(_) => RELAX,
+            View::Folds(_) | View::Steps(_) => RELAX,
         }
     }
 
@@ -194,7 +208,7 @@ impl Surface for View {
     fn nearer(&self) -> f64 {
         match self {
             View::Bulb(_) => bulb::NEARER,
-            View::Folds(_) => 1.0,
+            View::Folds(_) | View::Steps(_) => 1.0,
         }
     }
 }
@@ -210,7 +224,7 @@ pub struct Seen {
 
 impl Seen {
     /// The fractal about the map point eye, a view unit being size map units, as far as reach view units
-    pub fn new(kind: Kind, place: &Place, eye: V3, size: f64, reach: f64) -> Seen {
+    pub fn new(kind: &Kind, place: &Place, eye: V3, size: f64, reach: f64) -> Seen {
         Seen { view: View::new(kind, place, eye, size, reach), eye, size }
     }
 

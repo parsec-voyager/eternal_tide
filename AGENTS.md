@@ -15,9 +15,9 @@ into by changing the drone's scale. A major creative goal is live psychedelic vi
 a VJ instrument. The user flies the Godot game on a MacBook Air M1 (fanless, 8 GB) and in a Quest 3 headset; keep the
 engine useful for other kinds of flight too.
 
-- `crates/`: the Rust engine, shared by both hosts. `engine` (floors, tilings, surfaces), `core` and `flight` (the
-  drone's flight; `python` builds them as the Blender add-on's wheel), `earth` (Google's 3D tiles), `godot` (the
-  Godot extension).
+- `crates/`: the Rust engine, shared by both hosts. `engine` (floors, tilings, surfaces), `surface` (a surface map
+  flown by it), `core` and `flight` (the drone's flight), `earth` (Google's 3D tiles), `python` (all of them as the
+  Blender add-on's wheel), `godot` (the Godot extension).
 - `godot/`: the Godot project (scripts, maps, tests). `tools/`: the test and flight scripts. `README.md` and
   `spec/`: the architecture. `TODO.md`: the one to-do list (below).
 - The Blender add-on is its own repo for now (`eternal_tide_blender`, with its own AGENTS.md). Blender is where maps
