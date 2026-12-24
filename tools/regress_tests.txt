@@ -60,7 +60,7 @@ replay_smooth         | mac   | 90  | --map=res://maps/torus_strapwork.json
 replay_smooth_sphere  | mac   | 90  | @test=replay_smooth --map=res://maps/sphere_cube_sierpinski.sphere.json
 replay_smooth_fractal | mac   | 90  | @test=replay_smooth --map=res://maps/sierpinski.fractal.json --autopilot=60 --dive=3
 replay_smooth_mandelbrot | mac | 90 | @test=replay_smooth --map=res://maps/mandelbrot.mandelbrot.json --autopilot=60 --dive=3
-replay_smooth_scene   | mac   | 90  | @test=replay_smooth --map=res://maps/r6c_looper.scene.json
+replay_smooth_scene   | mac   | 90  | @test=replay_smooth --map=res://maps/r6c_looper.scene.json @public=no
 replay_movie          | mac   | 180 | @res=1280x720 --window --map=res://maps/torus_strapwork.json --spectator --no-link --replay-state=@flight:torus_strapwork --replay-smooth --replay-speed=0 --replay-from=10 --replay-to=12 --movie=@out/movie.mp4 --ffmpeg=/opt/homebrew/bin/ffmpeg
 
 # The spectator, the HUD, the panel and the controls

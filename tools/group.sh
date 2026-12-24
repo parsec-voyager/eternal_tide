@@ -4,9 +4,9 @@
 # of the way of whoever is at the Mac. Everything to send back is in <out>/summary.txt.
 #   checks (some 10 minutes): pass or fail, on fractals made here from their formulas: for GitHub's Mac (mac.yml's `script`),
 #     as good on any other
-#   owner (some 15 minutes): what's left for the owner's Mac, cool, nothing else heavy running, the usual maps in
-#     godot/maps/: the timings, and the lesson, whose world isn't public. The fractals' frames are timed on main too, if
-#     its checkout is given
+#   owner (some 20 minutes): what's left for the owner's Mac, cool, nothing else heavy running, the usual maps in
+#     godot/maps/ and the pilot's flights in flights/ (tools/flights.sh pull): the timings, and the tests whose maps aren't
+#     public. The fractals' frames are timed on main too, if its checkout is given
 # Ends with 1 if anything failed.
 here=${0:A:h} group=${0:A:h:h}
 out=${1:?the folder for its output} part=${2:-checks} main=${3:+${3:A}}
@@ -56,6 +56,7 @@ P
 fractals=(menger menger_edge mandelbulb mandelbulb_near mandelbulb_deep)
 boxes=(mandelbox mandelbox_dense mandelbox_near mandelbox_deep)
 maps_into $group $fractals $boxes
+[[ -f $group/godot/maps/plane_2x2_strapwork.json ]] || cp $group/vectors/maps/plane_2x2_strapwork.json $group/godot/maps/
 say "group 2, $part: $(git -C $group log --format=%h -1), $(date '+%Y-%m-%d %H:%M')"
 
 if [[ $part == checks ]]; then
@@ -86,6 +87,15 @@ if [[ $part == checks ]]; then
   done
 fi
 
+# A pilot and a spectator, two windows of this Mac: 47 (the states between two that came), 79 (the spectator's start)
+linked=plane_2x2_strapwork
+[[ $part == owner ]] && linked=torus_strapwork
+rm -f "$user_dir/test_profile_link.json"
+$here/link_check.sh $linked $out/link > $out/link.txt 2>&1
+rm -f "$user_dir/test_profile_link.json"
+grep -hE "^LINK|ERROR" $out/link.txt | sed "s/^/link_check $linked: /" | tee -a $out/summary.txt
+grep -q "LINK PASS" $out/link.txt || say "link_check $linked: NO VERDICT or FAIL (${$(tail -3 $out/link.txt)//$'\n'/ | })"
+
 # The panel's cavity lines on the fractals, and what they cost a frame (its ms: only the owner's Mac's count)
 for map in menger_edge mandelbulb_near; do
   flown lines_$map --resolution 2560x1600 -- --map=res://maps/$map.march.json --window --drone \
@@ -95,8 +105,10 @@ for map in menger_edge mandelbulb_near; do
 done
 
 if [[ $part == owner ]]; then
-  # The lesson: 57 and 79. The longest frame while a map is loaded again, one with frames and one without: 75
-  $here/regress.sh $out/regress mac lesson_check reload_map reload_map_sticks | grep "^regress [lr].*_" | tee -a $out/summary.txt
+  # The lesson: 57 and 79. The longest frame while a map is loaded again, one with frames and one without: 75. A flight on
+  # its curve, a movie of two seconds, the followed picture and the map's own: 47
+  $here/regress.sh $out/regress mac lesson_check reload_map reload_map_sticks replay_smooth_scene replay_movie spectator_order \
+    thumbnail | grep -E "^regress [a-z_]+( errors)?: .*(PASS|FAIL|NO VERDICT)" | tee -a $out/summary.txt
   for name in reload_map reload_map_sticks; do
     grep -h "^RELOAD MAP .*longest frame" $out/regress/$name/log.txt | sed "s/^/$name: /" | tee -a $out/summary.txt
   done
