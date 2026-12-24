@@ -29,10 +29,8 @@ where=${2:?mac, quest or public}
 shift 2
 public=
 [[ $where == public ]] && { public=1; where=mac }
-typeset -A stand_in=(torus_strapwork plane_2x2_strapwork)
-for name in darb_torus_frames darb_torus_smooth_frames knot_smooth monkey_smooth monkey_triangles_smooth; do
-  stand_in[$name]=plane_penrose_frames
-done
+typeset -A stand_in=(torus_strapwork torus_cells darb_torus_frames torus_penrose darb_torus_smooth_frames torus_penrose
+  knot_smooth knobs monkey_smooth knobs monkey_triangles_smooth knobs_triangles)
 mkdir -p $out
 : > $out/summary.txt
 say() { print -r -- "$*" | tee -a $out/summary.txt }
@@ -44,6 +42,9 @@ case $OSTYPE in
   *) user_dir="$(cygpath $APPDATA)/Godot" godot=${GODOT:-godot} ;;
 esac
 user_dir+="/app_userdata/Eternal Tide Drone Sim"
+# (a PC without a graphics chip: what's flown there is marked, and its time is 4 times as long)
+pc=
+[[ $OSTYPE == darwin* ]] || pc=1
 # The newest recorded flight of a map (for @flight:<map>)
 flight_of() { print -r -- ${here:h}/flights/*/*_$1.jsonl(Nom[1]) }
 # A flight of a map recorded where there's none yet: the autopilot's dive, 12 s (--flight-log: the pilot's own are kept)
@@ -86,6 +87,7 @@ say "regress run: $(date '+%Y-%m-%d %H:%M'), ${public:+public, }$where, $(git -C
 # The tests this run takes, chosen first: their count is the progress bar's (tools/progress.sh)
 chosen=()
 left_out=()
+not_drawn=()
 while IFS='|' read -r -u 3 name host seconds args; do
   name=${name// /}; host=${host// /}; seconds=${seconds// /}
   [[ -z $name || $name == \#* ]] && continue
@@ -103,11 +105,13 @@ while IFS='|' read -r -u 3 name host seconds args; do
   [[ $host != $where ]] && continue
   (( $# )) && (( ! ${argv[(Ie)$name]} )) && continue
   [[ -n $public && $args == *@public=no* ]] && (( ! $# )) && { left_out+=($name); continue }
-  chosen+=("$name|$(( seconds * ${SLOWER:-1} ))|$args")
+  [[ -n $public && -n $pc && $args != *@pc* ]] && (( ! $# )) && { not_drawn+=($name); continue }
+  chosen+=("$name|$(( pc ? seconds * 4 : seconds ))|$args")
 done 3< $here/regress_tests.txt
 lanes=${LANES:-$([[ $where == quest || -n $public ]] && print 1 || print 3)}
 beside=()
 (( lanes > 1 )) && beside=(${(M)chosen:#*@beside*})
+[[ -n $pc ]] && beside=(${(M)beside:#*@pc=headless*})
 (( $#beside > 1 )) || beside=()
 alone=(${chosen:|beside})
 source $here/progress.sh
@@ -126,9 +130,11 @@ fly() {
   for word in ${=args}; do
     [[ $word == @script ]] && { script=1; continue }
     [[ $word == @beside ]] && continue
+    [[ $word == @pc=headless && -n $pc ]] && godot_args+=(--headless --max-fps 72)
+    [[ $word == @pc* ]] && continue
     [[ $word == @test=* ]] && { test=${word#@test=}; continue }
     [[ $word == @after=* ]] && { after=${word#@after=}; continue }
-    [[ $word == @res=* ]] && { godot_args=(--resolution ${word#@res=}); continue }
+    [[ $word == @res=* ]] && { godot_args+=(--resolution ${word#@res=}); continue }
     if [[ $word == @public=* ]]; then
       word=${word#@public=}
       [[ -n $public && $word != no ]] && flight_args=(${flight_args:#${word%%=*}=*} $word)
@@ -245,6 +251,7 @@ for line in $again; do
 done
 progress_end
 (( $#left_out )) && say "regress left out, needing what isn't public: $left_out"
+(( $#not_drawn )) && say "regress left out, not for a PC without a graphics chip: $not_drawn"
 [[ $where == quest ]] && $A shell am force-stop $P
 only_alone=$(grep -c "beside others it wasn't a pass" $out/summary.txt)
 say "regress done: $(grep -c ': PASS' $out/summary.txt) pass, $(grep -cE ': FAIL|FAIL \(' $out/summary.txt) fail lines, $(grep -c 'NO VERDICT' $out/summary.txt) without a verdict$( (( only_alone )) && print -r -- "; $only_alone passed or failed alone after going wrong beside others: look at each")"

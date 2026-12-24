@@ -12,12 +12,12 @@ concurrency:
   cancel-in-progress: true
 env:
   GH_TOKEN: ${{ github.token }}
-  TESTS: ui_keys deselect_check march_menger fog_lens_clip sphere_shader_check under_surface frames_view link_switch
+  TESTS: ui_keys march_menger march_bulb copies_fork copies_forest cells_cantor fractal_flight sphere_shader_check click_what_you_see deselect_check under_surface camera_scale link_switch bindings_check menu_check replay_smooth_fractal frames_bend earth_synthetic still_view sound_check spectator_switch
 jobs:
   windows:
     name: windows ${{ matrix.driver }}
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -36,22 +36,17 @@ jobs:
           curl -sSfL --retry 3 -o mesa.7z https://github.com/pal1000/mesa-dist-win/releases/download/26.3.3/mesa3d-26.3.3-release-msvc.7z
           echo "13e1eac06eae95235d9fc539479e76249aae620073db2a9f3724c25a4d92f48c  mesa.7z" | sha256sum -c
           mkdir -p "$RUNNER_TEMP/mesa" && 7z x -bso0 -o"$RUNNER_TEMP/mesa" mesa.7z
-          ls "$RUNNER_TEMP/mesa" "$RUNNER_TEMP/mesa/x64"; cat "$RUNNER_TEMP"/mesa/x64/lvp*.json
           reg add 'HKLM\SOFTWARE\Khronos\Vulkan\Drivers' //v "$(cygpath -w "$RUNNER_TEMP/mesa/x64/lvp_icd.x86_64.json")" //t REG_DWORD //d 0 //f
-          git config core.autocrlf; file godot/lines.gd
           "$RUNNER_TEMP/gd/Godot_v4.7.2-stable_win64_console.exe" --headless --path godot --import > import.txt 2>&1; echo import $?
           mkdir -p godot/bin; cp "$RUNNER_TEMP"/bin/* godot/bin/
       - name: Fly
         shell: C:\msys64\usr\bin\zsh.exe {0}
         run: |
-          export PATH=/usr/bin:$PATH PYTHONUTF8=1 SLOWER=4
+          export PATH=/usr/bin:$PATH PYTHONUTF8=1
           t=$(cygpath -u $RUNNER_TEMP)
           print "#!/bin/zsh\nexec $t/gd/Godot_v4.7.2-stable_win64_console.exe --rendering-driver ${{ matrix.driver }} \"\$@\"" > $t/godot
           chmod +x $t/godot
           export GODOT=$t/godot
-          tools/regress.sh $t/out public ${=TESTS}
-          for d in $t/out/*/; do
-            print "== $d"; head -5 $d/log.txt | cut -c1-200
-            grep -nE "FAIL|ERROR| NOT" $d/log.txt | cut -c1-300 | head -12
-          done
+          tools/regress_ci.sh $t/out ${=TESTS}
+          head -8 $t/out/*/log.txt | cut -c1-200 | head -60
           exit 0
