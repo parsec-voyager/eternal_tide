@@ -271,9 +271,19 @@ impl View {
         }
     }
 
+    /// The share of a pixel that a ray takes for one, all of it where the distances are the fractal's own (the shaders'
+    /// NEARER)
+    pub fn nearer(&self) -> f64 {
+        match self {
+            View::Bulb(_) => bulb::NEARER,
+            View::Folds(_) => 1.0,
+        }
+    }
+
     /// How far along the ray from from along way (a unit vector) meets the fractal, within far, a pixel being pixel
     /// radians: marched as the shaders march it (None: it doesn't)
     pub fn meets(&self, from: V3, way: V3, pixel: f64, far: f64) -> Option<f64> {
+        let pixel = self.nearer() * pixel;
         let (mut along, mut clear_before, mut went) = (0.0, 0.0, 0.0);
         for _ in 0..MOST_STEPS {
             let clear = self.step(plus(from, way.map(|w| w * along)), FINE * pixel * along);
