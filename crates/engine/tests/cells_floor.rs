@@ -148,6 +148,7 @@ fn a_plain_build_is_its_walk_bars_and_cut() {
         place: &place,
         ur: &ur,
         vr: &vr,
+        rest: &[],
         ev_x: &ev_x,
         ev_y: &ones,
         sigma: &ones,

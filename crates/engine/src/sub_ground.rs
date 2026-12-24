@@ -24,7 +24,7 @@ use crate::levels::{self, Here, cut_levels};
 use crate::motif::LevelBars;
 use crate::numbers::{Element, Q5};
 use crate::rule::Rule;
-use crate::smooth::Stop;
+use crate::smooth::{Stop, of_float};
 use dashu::integer::{IBig, UBig};
 use dashu::rational::RBig;
 use std::collections::BTreeMap;
@@ -774,15 +774,18 @@ pub fn rung_of(map: &levels::Map, here: &Here, mut level: Kept) -> Result<Rung, 
             face.rows.push(t);
             continue;
         }
-        let (place, u, v) = level
+        let root = level
             .roots
             .get(&f)
             .and_then(|root| root.placed)
             .ok_or_else(|| Stop::Bad(format!("face {f}'s root unplaced")))?;
-        let found = map.chart.derivatives(&[f], &[u], &[v])?;
+        let along = |way: usize| Ok::<_, Stop>(of_float(root.uv[way])? + of_float(root.rest[way])?);
+        let small = rule.shrink_float(level.d, 0);
+        let found =
+            map.chart.derivatives_at(f as usize, (&along(0)?, &along(1)?), &of_float(small.max(f64::MIN_POSITIVE))?)?;
         let (ex, ey) = (frames.ev_x[f as usize], frames.ev_y[f as usize]);
         let exact = map.chart.flat();
-        let (frame, bend, curve) = face_model(&found, ex, ey, level.scale, rule.shrink_float(level.d, 0));
+        let (frame, bend, curve) = face_model(&found, ex, ey, level.scale, small);
         let sides = sides.as_ref().map(|(normals, offsets)| {
             let mut lines: Vec<([f64; 2], f64)> = Vec::new();
             for s in 0..4 {
@@ -796,7 +799,7 @@ pub fn rung_of(map: &levels::Map, here: &Here, mut level: Kept) -> Result<Rung, 
         });
         faces.push(RungFace {
             face: f,
-            place,
+            place: root.place,
             about: [0.0; 2],
             base: [0.0; 3],
             frame,

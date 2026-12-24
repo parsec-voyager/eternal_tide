@@ -3,6 +3,7 @@
 
 mod common;
 
+use eternal_return_engine::keep::Placed;
 use eternal_return_engine::tiling::{Polygons, clip_half_planes, split_near};
 use serde_json::Value;
 
@@ -16,6 +17,12 @@ fn vectors(name: &str) -> Vec<Value> {
 /// Numbers written as their 64 bits.
 fn floats(value: &Value) -> Vec<f64> {
     value.as_array().unwrap().iter().map(|bits| f64::from_bits(bits.as_u64().unwrap())).collect()
+}
+
+/// A face's root as recorded: its map place and (u, v)
+fn placed_at(value: &Value) -> Placed {
+    let p = floats(value);
+    Placed { place: [p[0], p[1], p[2]], uv: [p[3], p[4]], rest: [0.0; 2] }
 }
 
 fn float(value: &Value) -> f64 {
@@ -715,12 +722,12 @@ mod level_tiles {
 // ----- keep.json: which of a level's tiles are near the drone -----
 
 mod keep_near {
-    use super::{float, floats, same, vectors};
+    use super::{float, floats, placed_at, same, vectors};
     use dashu::integer::{IBig, UBig};
     use dashu::rational::RBig;
     use eternal_return_engine::chart::Bilinear;
     use eternal_return_engine::keep::{
-        Center, Frames, Level, Root, World, from_point, keep_near, place_roots, side_offsets,
+        Center, Frames, Level, Placed, Root, World, from_point, keep_near, place_roots, side_offsets,
     };
     use eternal_return_engine::level::Tiles;
     use eternal_return_engine::numbers::{ExactPoint, Q5};
@@ -814,12 +821,7 @@ mod keep_near {
             let rel: Vec<[f64; 2]> = floats(&level["rel"]).chunks_exact(2).map(|p| [p[0], p[1]]).collect();
             let mut roots = BTreeMap::new();
             for root in case["roots"].as_array().unwrap() {
-                let placed = if root[2].is_null() {
-                    None
-                } else {
-                    let p = floats(&root[2]);
-                    Some(([p[0], p[1], p[2]], p[3], p[4]))
-                };
+                let placed = if root[2].is_null() { None } else { Some(placed_at(&root[2])) };
                 roots.insert(root[0].as_i64().unwrap(), Root { tau: element(&root[1]), placed });
             }
             let world = World {
@@ -876,7 +878,7 @@ mod keep_near {
                 "{name}: which roots were placed"
             );
             for entry in wanted_placed {
-                let (place, ur, vr) = state.roots[&entry[0].as_i64().unwrap()].placed.unwrap();
+                let Placed { place, uv: [ur, vr], .. } = state.roots[&entry[0].as_i64().unwrap()].placed.unwrap();
                 let got = [place[0], place[1], place[2], ur, vr];
                 let wanted = floats(&entry[1]);
                 assert!(
@@ -955,7 +957,7 @@ mod keep_near {
 mod lattice_near {
     use super::keep_near::{big, element, ints, surface_of};
     use super::{float, floats, same, vectors};
-    use eternal_return_engine::keep::{Level, Root, World};
+    use eternal_return_engine::keep::{Level, Placed, Root, World};
     use eternal_return_engine::level::Tiles;
     use eternal_return_engine::near::{Girih, Mesh, Near, Rhombs, copies_placed, lattice_given, lattice_near};
     use eternal_return_engine::numbers::ExactPoint;
@@ -1086,7 +1088,7 @@ mod lattice_near {
                 let wanted = answer["placed"].as_array().unwrap();
                 assert_eq!(found.placed.len(), wanted.len(), "{name}: how many roots were placed");
                 for entry in wanted {
-                    let (place, ur, vr) = state.roots[&entry[0].as_i64().unwrap()].placed.unwrap();
+                    let Placed { place, uv: [ur, vr], .. } = state.roots[&entry[0].as_i64().unwrap()].placed.unwrap();
                     assert!(
                         near(&[place[0], place[1], place[2], ur, vr], &floats(&entry[1])),
                         "{name}: root {}'s place",
@@ -1277,7 +1279,8 @@ mod smooth_chart {
                     let (per, small, within) =
                         (ask["per"].as_u64().unwrap() as usize, float(&ask["small"]), float(&ask["within"]));
                     let found =
-                        asked(&chart, case, name, || chart.step(&faces, &ur, &vr, &du, &dv, per, small, None)).unwrap();
+                        asked(&chart, case, name, || chart.step(&faces, &ur, &vr, &[], &du, &dv, per, small, None))
+                            .unwrap();
                     let wanted = floats(&ask["out"]);
                     let most = wanted.iter().fold(0.0f64, |m, x| m.max(x.abs()));
                     assert!(
@@ -1682,6 +1685,7 @@ mod level_bars {
                 place: &place,
                 ur: &ur,
                 vr: &vr,
+                rest: &[],
                 ev_x: &ev_x,
                 ev_y: &ev_y,
                 sigma: &sigma,
@@ -1824,6 +1828,7 @@ mod level_bars {
                 place: &place,
                 ur: &ur,
                 vr: &vr,
+                rest: &[],
                 ev_x: &ev_x,
                 ev_y: &ev_y,
                 sigma: &sigma,
@@ -2260,7 +2265,7 @@ mod centers_seen {
 
 mod kept_near {
     use super::keep_near::{big, element, ints, q5, surface_of};
-    use super::{float, floats, same, vectors};
+    use super::{float, floats, placed_at, same, vectors};
     use eternal_return_engine::chart::Chart;
     use eternal_return_engine::faces::Faces;
     use eternal_return_engine::keep::{Center, Root, World};
@@ -2289,11 +2294,7 @@ mod kept_near {
             };
             let mut roots = BTreeMap::new();
             for root in case["roots"].as_array().unwrap() {
-                let placed = if root[2].is_null() {
-                    None
-                } else {
-                    Some(floats(&root[2])).map(|p| ([p[0], p[1], p[2]], p[3], p[4]))
-                };
+                let placed = if root[2].is_null() { None } else { Some(placed_at(&root[2])) };
                 roots.insert(root[0].as_i64().unwrap(), Root { tau: element(&root[1]), placed });
             }
             let world = World {
@@ -2333,9 +2334,7 @@ mod kept_near {
             let rows: Vec<usize> = ints(&wanted["rows"]).into_iter().map(|r| r as usize).collect();
             let mut after = before.clone();
             for entry in wanted["placed"].as_array().unwrap() {
-                let p = floats(&entry[1]);
-                after.roots.get_mut(&entry[0].as_i64().unwrap()).unwrap().placed =
-                    Some(([p[0], p[1], p[2]], p[3], p[4]));
+                after.roots.get_mut(&entry[0].as_i64().unwrap()).unwrap().placed = Some(placed_at(&entry[1]));
             }
             after.take(&rows).unwrap();
             if wanted["none"].as_bool().unwrap() {
@@ -2351,6 +2350,8 @@ mod kept_near {
                 after.reroot(rule, COEF_LIMIT);
                 trimmed += (rows.len() < before.tiles.len()) as usize;
             }
+            // (what a root is past its floats isn't recorded: no flat chart reads it)
+            kept.roots.values_mut().filter_map(|root| root.placed.as_mut()).for_each(|placed| placed.rest = [0.0; 2]);
             assert_eq!(kept, after, "{name}");
             // What a build takes of the level as it went in: each tile's face's root placed (every root anew) and,
             // cut to its faces, each tile's face's sides: the Python's own, a tile at a time

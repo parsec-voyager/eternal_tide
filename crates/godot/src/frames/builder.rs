@@ -268,7 +268,9 @@ impl LevelBuilder {
                             }
                         );
                     }
-                    let built = built.map(|made| {
+                    let built = built.map(|mut made| {
+                        // (in units an instance's 32-bit floats hold, however few faces are round the corner it's by)
+                        made.pieces = made.pieces.held();
                         let buffers = instances(&made.pieces, &job.choice, None);
                         (made, buffers)
                     });

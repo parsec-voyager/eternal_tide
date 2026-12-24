@@ -18,7 +18,8 @@ use crate::chart::V3;
 use crate::smooth::Stop;
 
 /// A level's tiles, each with what its face gives it: its kind, turn and mirroring, its place from its face's root in
-/// level units (`rel`), the root's map place and (u, v) (`place`, `ur`, `vr`), the face's frame (`ev_x`, `ev_y`: its
+/// level units (`rel`), the root's map place and (u, v) (`place`, `ur`, `vr`; `rest`: what it's past those floats, see
+/// [`Smooth::step`], or none given: nothing), the face's frame (`ev_x`, `ev_y`: its
 /// second side's direction), the most a step of its parameters moves its point (`sigma_hi`) and how much it bends
 /// (`twist`; `sigma`: how far such a step moves it where the drone is), whether it's by a corner of a subdivision's
 /// surface toward which it bends without end (`uneven`: its bars are measured, whatever its frame says; none told of on
@@ -33,6 +34,7 @@ pub struct Tiles<'a> {
     pub place: &'a [f64],
     pub ur: &'a [f64],
     pub vr: &'a [f64],
+    pub rest: &'a [[f64; 2]],
     pub ev_x: &'a [f64],
     pub ev_y: &'a [f64],
     pub sigma: &'a [f64],
@@ -534,6 +536,8 @@ impl Job<'_> {
             let face: Vec<i64> = rows.iter().map(|&t| tiles.face[t]).collect();
             let ur: Vec<f64> = rows.iter().map(|&t| tiles.ur[t]).collect();
             let vr: Vec<f64> = rows.iter().map(|&t| tiles.vr[t]).collect();
+            let rest: Vec<[f64; 2]> =
+                if tiles.rest.is_empty() { Vec::new() } else { rows.iter().map(|&t| tiles.rest[t]).collect() };
             let (mut du, mut dv) = (Vec::with_capacity(ideal.len()), Vec::with_capacity(ideal.len()));
             for (i, &t) in rows.iter().enumerate() {
                 for p in &ideal[i * per..(i + 1) * per] {
@@ -542,7 +546,7 @@ impl Job<'_> {
                     du.push(p[0] - y * tiles.ev_x[t]);
                 }
             }
-            let steps = self.chart.steps(&face, &ur, &vr, &du, &dv, per, self.level.small, self.level.unit)?;
+            let steps = self.chart.steps(&face, &ur, &vr, &rest, &du, &dv, per, self.level.small, self.level.unit)?;
             for (i, &t) in rows.iter().enumerate() {
                 for q in i * per..(i + 1) * per {
                     out.push([0, 1, 2].map(|k| tiles.place[3 * t + k] + self.level.scale * steps[3 * q + k]));
@@ -922,6 +926,7 @@ pub fn level_bars(
     .iter()
     .all(|&len| len == n);
     if !fits
+        || !(tiles.rest.is_empty() || tiles.rest.len() == n)
         || tiles.rel.len() != 2 * n
         || tiles.place.len() != 3 * n
         || !(tiles.uneven.is_empty() || tiles.uneven.len() == n)
@@ -1497,6 +1502,7 @@ mod tests {
             place: &[0.0, 0.0, 0.0],
             ur: &[0.0],
             vr: &[0.0],
+            rest: &[],
             ev_x: &[0.0],
             ev_y: &[1.0],
             sigma: &[1.0],
@@ -1591,6 +1597,7 @@ mod tests {
             place: &[0.0, 0.0, 0.2],
             ur: &[0.0],
             vr: &[0.0],
+            rest: &[],
             ev_x: &[0.0],
             ev_y: &[1.0],
             sigma: &[1.0],
@@ -1679,6 +1686,7 @@ mod tests {
             place: &place,
             ur: &ur,
             vr: &vr,
+            rest: &[],
             ev_x: &ev_x,
             ev_y: &ev_y,
             sigma: &ones,

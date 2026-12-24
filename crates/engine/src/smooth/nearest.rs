@@ -186,6 +186,31 @@ const STRAIGHT_OVER: f64 = 1e-3;
 /// distance is then the surface's to 5e-5 of itself)
 const STRAIGHT: f64 = 1e-2;
 
+/// A deep search's base in a node's own parameters, and a step of its walk: a point d steps from the base is at
+/// (a + b d / 2^low) / N there (Smooth::steps_expansion())
+struct Inside {
+    a: [IBig; 2],
+    b: IBig,
+}
+
+impl Inside {
+    fn of(place: &ExactPlace, (i, j, n): (&IBig, &IBig, &IBig), low: usize) -> Inside {
+        let turned = |x: IBig| if place.sign < 0 { -x } else { x };
+        Inside {
+            a: [(i, &place.u0), (j, &place.v0)].map(|(at, from)| turned((at << place.levels) - from * n)),
+            b: turned(IBig::ONE << (place.levels + low)),
+        }
+    }
+
+    /// In a child of the node (Kind::children())
+    fn down(self, ((ou, ov), turn): ((f64, f64), f64), n: &IBig) -> Inside {
+        let turned = |x: IBig| if turn < 0.0 { -x } else { x };
+        let [a_s, a_t] = self.a;
+        let along = |a: IBig, o: f64| turned(if o == 0.0 { a << 1 } else { (a << 1) - n });
+        Inside { a: [along(a_s, ou), along(a_t, ov)], b: turned(self.b << 1) }
+    }
+}
+
 impl Smooth {
     fn newton_error(error: patch::BadShape) -> Stop {
         Stop::Bad(error.0)
@@ -227,38 +252,33 @@ impl Smooth {
         // fractions took a gcd at each of their operations (with vertex_fix a search by an extraordinary vertex
         // walks down here some hundreds of times, through as many levels as the level's bits: 400 levels deep a
         // walk down took some milliseconds). The same floats as the fractions' to the bit: a quotient is the exact
-        // one's nearest float however it's written.
+        // one's nearest float however it's written. And each node the once: none of that depends on d but which child
+        // a node's point is in, told from its floats, and a search's points part from one another a few nodes from the
+        // end of their walks (straight over a vertex of five faces of the smooth monkey, 700 levels deep, walking each
+        // down from the top was most of a frame of 150 ms, 24 December 2026)
         // (Past 2^WALK_BITS cells across a face the walk's steps are 2^low of the level's, b with them: in the level's
         // the biggest nodes' middles are past a float's range, and which child a point is in was told from infinities:
         // 1 place in 3 inside the smooth Darb torus's faces had no point below past 1,015 halvings, 23 December 2026)
         let low = n.bit_len().saturating_sub(WALK_BITS);
         let share = ldexp(1.0, -(low as i64));
-        let (mut path, mut a_s, mut a_t, mut b) = (Vec::new(), i.clone(), j.clone(), IBig::ONE << low);
         let four_n = (IBig::from(4) * n) << low;
+        let mut path = Vec::new();
+        // (the base in the node the walk is at, while the walk is the first through it)
+        let mut base = None;
+        if known.nodes.is_empty() {
+            let root = Inside::of(&ExactPlace::root(), (i, j, n), low);
+            known.nodes.push(self.node_at(face, &path, &root, n, &four_n)?);
+            base = Some(root);
+        }
+        let mut at = 0;
         let leaf = loop {
-            if let Some(patch) = self.exact_leaf(face, &path)? {
-                break Some(patch);
-            }
-            let positive = b > IBig::ZERO;
-            let size = if positive { b.clone() } else { -b.clone() };
-            if size > four_n {
-                // (A node under h / 4 with a child that isn't regular: the point is taken as by an extraordinary
-                // vertex, whichever child it's in)
-                let mut all = true;
-                for c in 0..4u8 {
-                    let mut down = path.clone();
-                    down.push(c);
-                    all &= self.exact_leaf(face, &down)?.is_some();
-                }
-                if !all {
-                    break None;
-                }
-            }
-            let sign = if positive { 1.0 } else { -1.0 };
-            // (the middle's offset in steps: (1/2 - A) / B = (N - 2 a) / 2b; + 0.0, a zero's sign as a fraction's)
-            let twice_b = &b << 1;
-            let middle = |a: &IBig| quotient(&(n - (a << 1)), &twice_b) + 0.0;
-            let (ds, dt) = (sign * (d[0] * share - middle(&a_s)), sign * (d[1] * share - middle(&a_t)));
+            let node = &known.nodes[at];
+            let [ms, mt] = match &node.way {
+                Way::On { middle } => *middle,
+                Way::End { patch: Some(patch), .. } => return Ok(known.patches[*patch].1.clone()),
+                Way::End { leaf, .. } => break leaf.clone(),
+            };
+            let (ds, dt) = (node.sign * (d[0] * share - ms), node.sign * (d[1] * share - mt));
             let c = match kind {
                 Kind::Quad => match (ds >= 0.0, dt >= 0.0) {
                     (true, true) => 2,
@@ -271,37 +291,43 @@ impl Smooth {
                         1
                     } else if dt >= 0.0 {
                         2
-                    } else if ds + dt < -quotient(n, &(&size << 1)) {
+                    } else if ds + dt < -node.half {
                         0
                     } else {
                         3
                     }
                 }
             };
-            let ((ou, ov), turn) = kind.children()[c];
-            let turn = IBig::from(turn as i64);
-            (a_s, a_t, b) = (
-                &turn * ((&a_s << 1) - IBig::from(ou as i64) * n),
-                &turn * ((&a_t << 1) - IBig::from(ov as i64) * n),
-                &turn * (&b << 1),
-            );
             path.push(c as u8);
+            at = match node.children[c] {
+                0 => {
+                    let inside = match base.take() {
+                        Some(above) => Inside::down(above, kind.children()[c], n),
+                        None => Inside::of(&ExactPlace::at(kind, &path), (i, j, n), low),
+                    };
+                    let child = self.node_at(face, &path, &inside, n, &four_n)?;
+                    base = Some(inside);
+                    let next = known.nodes.len();
+                    known.nodes[at].children[c] = next;
+                    known.nodes.push(child);
+                    next
+                }
+                child => child,
+            };
         };
-        let b = b >> low;
         let key = leaf.as_ref().map(|_| path.clone());
-        if let Some((_, found)) = known.iter().find(|(path, _)| *path == key) {
-            return Ok(found.clone());
+        let ended = |known: &mut Expansions, patch: usize| {
+            if let Way::End { patch: found, .. } = &mut known.nodes[at].way {
+                *found = Some(patch);
+            }
+            known.patches[patch].1.clone()
+        };
+        if let Some(patch) = known.patches.iter().position(|(path, _)| *path == key) {
+            return Ok(ended(known, patch));
         }
         let leaf = match leaf {
             // (the leaf's place in its face, exactly: only for a patch not worked out yet)
-            Some(patch) => {
-                let mut place = ExactPlace::root();
-                for &c in &path {
-                    let ((ou, ov), turn) = kind.children()[c as usize];
-                    place = place.child(&whole(ou as i64), &whole(ov as i64), &whole(turn as i64));
-                }
-                Some(place.leaf(patch))
-            }
+            Some(patch) => Some(ExactPlace::at(kind, &path).leaf(patch)),
             None => self.leaf_near(face, u, v, h)?,
         };
         // (No regular piece there at all, by a border: an expansion fitted to exact points, not this module's)
@@ -311,8 +337,10 @@ impl Smooth {
         // vertex of four faces 2^102 cells across, from a base 5e9 cells from it, the patches a few hundred cells from
         // the vertex came out nearer the camera than the surface under it: 1.6 for 5.1, in a dive, 22 December 2026)
         let about = if self.vertex_fix && key.is_some() {
+            let Inside { a, b } = base.unwrap_or_else(|| Inside::of(&ExactPlace::at(kind, &path), (i, j, n), low));
+            let b = b >> low;
             let twice_b = &b << 1;
-            let middle = [&a_s, &a_t].map(|a| quotient(&(n - (a << 1)), &twice_b));
+            let middle = [&a[0], &a[1]].map(|a| quotient(&(n - (a << 1)), &twice_b));
             let size = quotient(n, &b).abs();
             let off = middle[0].abs().max(middle[1].abs());
             if off.is_finite() && off > PATCH_OFF * size { middle } else { [0.0, 0.0] }
@@ -321,9 +349,37 @@ impl Smooth {
         };
         let strides = self.vertex_fix && key.is_some();
         let (e, c, stride) = leaf.expansion(self.order, u, v, h, s0, about, strides)?;
-        let found = Expansion { e, c, about, stride };
-        known.push((key, found.clone()));
-        Ok(found)
+        known.patches.push((key, Expansion { e, c, about, stride }));
+        Ok(ended(known, known.patches.len() - 1))
+    }
+
+    /// The node of an irregular face's tree a path leads to, as a search's points come through it, its base inside it:
+    /// whether they go on down from it, and by what. They end at a leaf, and at a node under h / 4 with a child that
+    /// isn't regular: there the point is taken as by an extraordinary vertex, whichever child it's in.
+    fn node_at(&self, face: usize, path: &[u8], inside: &Inside, n: &IBig, four_n: &IBig) -> Result<Passed, Stop> {
+        let Inside { a, b } = inside;
+        let positive = *b > IBig::ZERO;
+        let sign = if positive { 1.0 } else { -1.0 };
+        let ended = |leaf| Passed { sign, half: 0.0, way: Way::End { leaf, patch: None }, children: [0; 4] };
+        if let Some(leaf) = self.exact_leaf(face, path)? {
+            return Ok(ended(Some(leaf)));
+        }
+        let size = if positive { b.clone() } else { -b.clone() };
+        if size > *four_n {
+            let mut all = true;
+            for c in 0..4u8 {
+                let down: Vec<u8> = path.iter().copied().chain([c]).collect();
+                all &= self.exact_leaf(face, &down)?.is_some();
+            }
+            if !all {
+                return Ok(ended(None));
+            }
+        }
+        // (the middle's offset in steps: (1/2 - A) / B = (N - 2 a) / 2b; + 0.0, a zero's sign as a fraction's)
+        let twice_b = b << 1;
+        let middle = [&a[0], &a[1]].map(|a| quotient(&(n - (a << 1)), &twice_b) + 0.0);
+        let half = if self.kinds[face] == Kind::Triangle { quotient(n, &(size << 1)) } else { 0.0 };
+        Ok(Passed { sign, half, way: Way::On { middle }, children: [0; 4] })
     }
 
     /// How many halvings finer a level the point nearest a target `away` units from an extraordinary vertex, the base
@@ -349,7 +405,7 @@ impl Smooth {
         // (the stand-in's Jacobian, half a step in: the cell's size, worked out for the search anyway; a base with a
         // leaf of its own isn't an extraordinary vertex)
         let e = self.steps_expansion(face, (u, v, h), (i, j, n), s0, [0.0, 0.0], known)?.e;
-        if known.iter().all(|(path, _)| path.is_some()) {
+        if known.patches.iter().all(|(path, _)| path.is_some()) {
             return Ok(None);
         }
         let cell = length([e[order * 3], e[order * 3 + 1], e[order * 3 + 2]]) + length([e[3], e[4], e[5]]);
@@ -583,7 +639,7 @@ impl Smooth {
             let found = self.trees.read().unwrap().searches.get(&base_key).cloned();
             match found {
                 Some(kept) => Some(kept),
-                None => Some(Base { s0: self.exact_point(face, &u, &v)?, expansions: Vec::new(), answers: Vec::new() }),
+                None => Some(Base { s0: self.exact_point(face, &u, &v)?, patches: Vec::new(), answers: Vec::new() }),
             }
         };
         // (The same question again, the answer it had: a call that stops for what the trees haven't been given is
@@ -594,11 +650,12 @@ impl Smooth {
         if let Some((_, found)) = kept.as_ref().and_then(|kept| kept.answers.iter().find(|(bits, _)| *bits == target)) {
             return Ok(found.clone());
         }
-        let (s0, mut known, mut answers) = match kept {
-            Some(Base { s0, expansions, answers }) => (Some(s0), expansions, answers),
+        let (s0, patches, mut answers) = match kept {
+            Some(Base { s0, patches, answers }) => (Some(s0), patches, answers),
             None => (None, Vec::new(), Vec::new()),
         };
-        let had = known.len();
+        let had = patches.len();
+        let mut known = Expansions { patches, nodes: Vec::new() };
         let answer = |answers: &mut Vec<(([u64; 3], bool), Nearest)>, found: &Nearest| {
             if answers.len() >= ANSWERS_KEPT {
                 answers.remove(0);
@@ -614,7 +671,7 @@ impl Smooth {
                 if trees.searches.len() >= SEARCHES_KEPT {
                     trees.searches.clear();
                 }
-                trees.searches.insert(base_key.clone(), Base { s0: s0.clone(), expansions: known, answers });
+                trees.searches.insert(base_key.clone(), Base { s0: s0.clone(), patches: known.patches, answers });
             }
         };
         if let Some(s0) = &s0 {
@@ -818,7 +875,7 @@ impl Smooth {
                     return Ok(found);
                 }
                 Err(stop) => {
-                    if matches!(stop, Stop::Need(_)) && known.len() > had {
+                    if matches!(stop, Stop::Need(_)) && known.patches.len() > had {
                         keep(known, answers);
                     }
                     return Err(stop);
@@ -865,5 +922,39 @@ impl Smooth {
             keep(known, answers);
         }
         Ok(found)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A node's place in its face, and a search's base in it, put together from the path's digits are those come to a
+    /// child at a time from the root; the fractions too
+    #[test]
+    fn a_nodes_place_by_its_path_is_its_place_a_child_at_a_time() {
+        let mut seed = 0x2545_f491_4f6c_dd1du64;
+        for kind in [Kind::Quad, Kind::Triangle] {
+            let n: IBig = (IBig::ONE << 130) * 3 + 7;
+            let (i, j) = (&n / IBig::from(5), &n - 2);
+            let (mut path, mut place, low) = (Vec::new(), ExactPlace::root(), 9);
+            let mut inside = Inside::of(&place, (&i, &j, &n), low);
+            assert_eq!((&inside.a, &inside.b), (&[i.clone(), j.clone()], &(IBig::ONE << low)));
+            for _ in 0..200 {
+                seed = seed.wrapping_mul(0x5851_f42d_4c95_7f2d).wrapping_add(0x1405_7b7e_f767_814f);
+                let c = (seed >> 62) as usize;
+                path.push(c as u8);
+                place = place.child(kind.children()[c]);
+                inside = inside.down(kind.children()[c], &n);
+                let at = ExactPlace::at(kind, &path);
+                assert_eq!((&at.u0, &at.v0, at.levels, at.sign), (&place.u0, &place.v0, place.levels, place.sign));
+                let of = Inside::of(&at, (&i, &j, &n), low);
+                assert_eq!((&of.a, &of.b), (&inside.a, &inside.b));
+                let leaf = at.leaf(Arc::new(ExactPatch { d: IBig::ONE, c: Vec::new() }));
+                let whole = RBig::from(IBig::ONE << path.len());
+                assert_eq!([&leaf.u0 * &whole, &leaf.size * &whole], [RBig::from(place.u0.clone()), RBig::ONE]);
+                assert_eq!(&leaf.v0 * whole, RBig::from(place.v0.clone()));
+            }
+        }
     }
 }

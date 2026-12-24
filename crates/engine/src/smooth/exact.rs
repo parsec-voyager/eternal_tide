@@ -480,7 +480,7 @@ impl Smooth {
         let same = |a: &N, b: &N| !a.less(b) && !b.less(a);
         let (two, children) = (whole(2), kind.children());
         let (mut path, mut s, mut t) = (Vec::new(), u.clone(), v.clone());
-        let (mut u0, mut v0, mut size, mut sign) = (RBig::ZERO, RBig::ZERO, RBig::ONE, 1i64);
+        let mut place = ExactPlace::root();
         while path.len() < deepest {
             let node = self
                 .trees
@@ -491,7 +491,7 @@ impl Smooth {
                 .cloned()
                 .ok_or_else(|| Stop::Need(Need::Node(face, path.clone())))?;
             match node {
-                ExactNode::Leaf(patch) => return Ok((Some(ExactLeaf { patch, u0, v0, size, sign }), None)),
+                ExactNode::Leaf(patch) => return Ok((Some(place.leaf(patch)), None)),
                 ExactNode::Split(corner) => {
                     if self.border {
                         for (k, &(cs, ct)) in kind.corners_whole().iter().enumerate() {
@@ -510,15 +510,11 @@ impl Smooth {
                 }
             }
             let c = kind.child_exactly(&s, &t);
+            place = place.child(children[c]);
             let ((ou, ov), turn) = children[c];
             let (ou, ov, turn) = (whole(ou as i64), whole(ov as i64), whole(turn as i64));
             s = s.times(&two).minus(&N::of(&ou)).times(&turn);
             t = t.times(&two).minus(&N::of(&ov)).times(&turn);
-            let step = whole(sign) * &size / &two;
-            u0 += &step * &ou;
-            v0 += &step * &ov;
-            size /= &two;
-            sign *= turn_sign(&turn);
             path.push(c as u8);
         }
         if self.border {
@@ -594,34 +590,89 @@ impl Smooth {
         if face >= self.len() || *m <= IBig::ZERO {
             return bad(format!("face {face} of {}, or a level of no cells", self.len()));
         }
-        let (u, v) = (RBig::from(i.clone()) / RBig::from(m.clone()), RBig::from(j.clone()) / RBig::from(m.clone()));
+        let of = |x: &IBig| RBig::from(x.clone()) / RBig::from(m.clone());
+        self.frame_at(face, &of(i), &of(j), &of(&IBig::ONE))
+    }
+
+    /// [`Smooth::frame`] at (u, v), for steps of `h` of the face's parameters
+    fn frame_at(&self, face: usize, u: &RBig, v: &RBig, h: &RBig) -> Result<(V3, V3, V3), Stop> {
         let float_at = |u: &RBig, v: &RBig| -> Result<(V3, V3, V3), Stop> {
             let d = self.evaluate(&[face as i64], &[to_float(u)], &[to_float(v)], &[(1, 0), (0, 1), (1, 1)], None)?;
             Ok(([d[0][0], d[0][1], d[0][2]], [d[1][0], d[1][1], d[1][2]], [d[2][0], d[2][1], d[2][2]]))
         };
         if self.regular[face] {
-            return float_at(&u, &v);
+            return float_at(u, v);
         }
-        let h = RBig::ONE / RBig::from(m.clone());
-        let (mut leaf, _point) = self.exact_at(face, &u, &v)?;
+        let (mut leaf, _point) = self.exact_at(face, u, v)?;
         if leaf.is_none() {
             let middle = match self.kinds[face] {
                 Kind::Quad => half(),
                 Kind::Triangle => RBig::ONE / whole(3),
             };
-            let inward = |x: &RBig| if *x < middle { x + &h * half() } else { x - &h * half() };
-            leaf = self.exact_at(face, &inward(&u), &inward(&v))?.0;
+            let inward = |x: &RBig| if *x < middle { x + h * half() } else { x - h * half() };
+            leaf = self.exact_at(face, &inward(u), &inward(v))?.0;
         }
+        let scale = to_float(&(RBig::ONE / h));
         let Some(leaf) = leaf else {
-            let fit = self.difference_fit(face, &u, &v, &h)?;
-            let scale = crate::numbers::int_float(m);
+            let fit = self.difference_fit(face, u, v, h)?;
             return Ok((fit[0], fit[1], fit[3].map(|x| x * scale)));
         };
         let n = self.order;
-        let s0 = self.exact_point(face, &u, &v)?;
-        let (e, _c, _) = leaf.expansion(n, &u, &v, &h, &s0, [0.0, 0.0], false)?;
+        let s0 = self.exact_point(face, u, v)?;
+        let (e, _c, _) = leaf.expansion(n, u, v, h, &s0, [0.0, 0.0], false)?;
         let at = |a: usize, b: usize| [0, 1, 2].map(|x| e[(a * n + b) * 3 + x]);
-        let scale = crate::numbers::int_float(m);
         Ok((at(1, 0), at(0, 1), at(1, 1).map(|x| x * scale)))
     }
+
+    /// Whether floats are too coarse for a face's derivatives at (u, v) ([`Smooth::evaluate`]): closer by one of its
+    /// extraordinary corners than [`BLUR`]. (Regular corners aren't told apart from none, nor is any corner of a chart
+    /// not told where they are: [`Smooth::off_corners`].)
+    pub fn floats_blur(&self, face: usize, u: f64, v: f64) -> bool {
+        let Some(off) = &self.off_corners else { return false };
+        let (Some(corners), Some(nudge)) = (off.corner.get(face), off.nudge.get(face)) else { return false };
+        (0..4).any(|k| nudge[k] > 0.0 && (u - corners[k][0]).abs().max((v - corners[k][1]).abs()) < BLUR)
+    }
+
+    /// Face f's surface about its point at exact (u, v), in steps of `h` of its parameters: its patch's own expansion
+    /// there, so as good at any depth and however close by an extraordinary corner. The columns of its Jacobian are
+    /// [`Smooth::frame`]'s. Right at such a corner, where the surface has no orders in its parameters, they're frame()'s
+    /// stand-ins and the third infinite: nothing may be drawn by them.
+    pub fn orders(&self, face: usize, u: &RBig, v: &RBig, h: &RBig) -> Result<Orders, Stop> {
+        if face >= self.len() || *h <= RBig::ZERO {
+            return bad(format!("face {face} of {}, or steps of no length", self.len()));
+        }
+        let (u, v) = self.kinds[face].clamp_exactly(u, v);
+        let leaf = if self.regular[face] { None } else { self.exact_at(face, &u, &v)?.0 };
+        let Some(leaf) = leaf else {
+            let (a, b, _twist) = self.frame_at(face, &u, &v, h)?;
+            return Ok(Orders { first: [a, b], second: [[0.0; 3]; 3], third: [[f64::INFINITY; 3]; 4] });
+        };
+        let n = self.order;
+        let (e, _c, _) = leaf.expansion(n, &u, &v, h, &[RBig::ZERO, RBig::ZERO, RBig::ZERO], [0.0, 0.0], false)?;
+        // (a derivative is its coefficient times a! b!)
+        let at = |a: usize, b: usize, times: f64| {
+            [0, 1, 2].map(|x| if a < n && b < n { times * e[(a * n + b) * 3 + x] } else { 0.0 })
+        };
+        Ok(Orders {
+            first: [at(1, 0, 1.0), at(0, 1, 1.0)],
+            second: [at(2, 0, 2.0), at(1, 1, 1.0), at(0, 2, 2.0)],
+            third: [at(3, 0, 6.0), at(2, 1, 2.0), at(1, 2, 2.0), at(0, 3, 6.0)],
+        })
+    }
+}
+
+/// How close by an extraordinary corner, in the face's parameters, its derivatives are no longer taken in floats: its
+/// pieces halve toward it, their points' rounding (some 1e-16) stays, and so a first derivative is off by that over
+/// the piece's size, in a surface that itself flattens there (by a corner of three triangles by the way to it). This
+/// close it's still good to one part in 4,000; at 3e-8 it was rounding alone, and a level's cells laid out by it stood
+/// up out of the floor like a wall (24 December 2026).
+const BLUR: f64 = 1.0 / 1_048_576.0;
+
+/// A surface's derivatives at a point of a face, over a step of its parameters ([`Smooth::orders`]): along u and along
+/// v; u twice, u and v, v twice; and the four third ones, u thrice first
+#[derive(Debug, Clone, Copy)]
+pub struct Orders {
+    pub first: [V3; 2],
+    pub second: [V3; 3],
+    pub third: [V3; 4],
 }

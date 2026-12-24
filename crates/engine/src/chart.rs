@@ -484,14 +484,16 @@ impl Chart<'_> {
     }
 
     /// Tiles' points (their faces' roots at `ur`, `vr`) `per` steps (du, dv) each of `small` from their roots,
-    /// over `small`: three numbers a point. `unit`: the world's unit in the faces' parameters (see
-    /// [`Smooth::step`]).
+    /// over `small`: three numbers a point. `rest`: what the roots are past those floats (none given: nothing), `unit`:
+    /// the world's unit in the faces' parameters (see [`Smooth::step`] for both; a flat face is the same all over but
+    /// for its slow twist).
     #[allow(clippy::too_many_arguments)]
     pub fn steps(
         &self,
         face: &[i64],
         ur: &[f64],
         vr: &[f64],
+        rest: &[[f64; 2]],
         du: &[f64],
         dv: &[f64],
         per: usize,
@@ -499,7 +501,7 @@ impl Chart<'_> {
         unit: Option<f64>,
     ) -> Result<Vec<f64>, Stop> {
         match self {
-            Chart::Smooth(chart) => chart.step(face, ur, vr, du, dv, per, small, unit),
+            Chart::Smooth(chart) => chart.step(face, ur, vr, rest, du, dv, per, small, unit),
             Chart::Flat(chart) => {
                 let mut out = Vec::with_capacity(du.len() * 3);
                 for t in 0..face.len() {
@@ -538,6 +540,26 @@ impl Chart<'_> {
                 Ok(out)
             }
         }
+    }
+
+    /// Face f's derivatives at one point of it, its exact (u, v), as [`Chart::derivatives`] has them at its floats; or,
+    /// closer by a smooth chart's extraordinary corner than those are good for ([`Smooth::floats_blur`]), as the patch
+    /// there has them ([`Smooth::orders`]). `step`: about how long a step of the parameters is taken by them (right at
+    /// such a corner, where there are none, they go by one so long). Not for steps far longer than the corner is off:
+    /// [`crate::centers::centers`] takes them as long as a face, by the floats' (these sent faces' points thousands of
+    /// faces away)
+    pub fn derivatives_at(&self, f: usize, (u, v): (&RBig, &RBig), step: &RBig) -> Result<Vec<Vec<f64>>, Stop> {
+        let float = |x: &RBig| quotient(x.numerator(), &IBig::from(x.denominator().clone()));
+        let (at_u, at_v) = (float(u), float(v));
+        if let Chart::Smooth(chart) = self
+            && chart.floats_blur(f, at_u, at_v)
+        {
+            let found = chart.orders(f, u, v, step)?;
+            let step = float(step);
+            let second = found.second.map(|by| by.map(|x| x / step));
+            return Ok(found.first.iter().chain(&second).map(|by| by.to_vec()).collect());
+        }
+        self.derivatives(&[f as i64], &[at_u], &[at_v])
     }
 
     /// Faces' points at float (u, v) (a smooth chart's walked down its irregular faces' trees as far as

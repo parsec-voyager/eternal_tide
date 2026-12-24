@@ -13,7 +13,7 @@ use crate::giant::{Asked, FLOAT_ERROR, giant_level};
 use crate::layout::Solids;
 use crate::mesh::{Key, Mesh, Whole};
 use crate::mesh_pieces::{self, Pieces};
-use crate::numbers::quotient;
+use crate::numbers::{ldexp, quotient};
 use crate::pieces::{Prism, Shape, split_shells};
 use crate::smooth::{Stop, of_float};
 use dashu::integer::IBig;
@@ -87,10 +87,16 @@ pub struct Here<'a> {
 
 /// A Jacobian's least and most stretch (surface.stretches()), or None where it's degenerate
 fn stretches(a: V3, b: V3) -> Option<(f64, f64)> {
+    // (in a power of 2 of their own size: squared as they are, by a corner of three faces a thousand halvings down they're
+    // under a float's range)
+    let most = a.iter().chain(&b).fold(0.0f64, |most, x| most.max(x.abs()));
+    let power = if most > 0.0 && most.is_finite() { most.log2().floor() as i64 } else { 0 };
+    let (a, b) = (a.map(|x| ldexp(x, -power)), b.map(|x| ldexp(x, -power)));
     let dot = |x: V3, y: V3| x[0] * y[0] + x[1] * y[1] + x[2] * y[2];
     let (aa, ab, bb) = (dot(a, a), dot(a, b), dot(b, b));
     let (mean, gap) = ((aa + bb) / 2.0, ((aa - bb) / 2.0).hypot(ab));
-    (mean - gap > 0.0 && (mean + gap).is_finite()).then(|| ((mean - gap).sqrt(), (mean + gap).sqrt()))
+    (mean - gap > 0.0 && (mean + gap).is_finite())
+        .then(|| (ldexp((mean - gap).sqrt(), power), ldexp((mean + gap).sqrt(), power)))
 }
 
 /// How many cells round a vertex a giant level's pieces are laid out for a window and pieces reaching reach cells
@@ -356,8 +362,8 @@ pub fn stretch_under(here: &Here) -> Result<Option<(f64, f64)>, Stop> {
     let below = here.below;
     let place = cell_place(here.levels, here.k, (&below.base.0, &below.base.1), below.d, 0);
     let Some((u, v)) = place else { return Ok(None) };
-    let float = |x: &RBig| quotient(x.numerator(), &IBig::from(x.denominator().clone()));
-    let found = here.chart.derivatives(&[below.face as i64], &[float(&u)], &[float(&v)])?;
+    let step = RBig::ONE / RBig::from(here.world.n.clone());
+    let found = here.chart.derivatives_at(below.face, (&u, &v), &step)?;
     let column = |k: usize| [found[k][0], found[k][1], found[k][2]];
     Ok(stretches(column(0), column(1)))
 }
