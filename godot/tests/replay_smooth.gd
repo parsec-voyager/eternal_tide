@@ -1,6 +1,7 @@
 extends Node
 ## A flight's movie moves as it was flown (main.gd --map=<a map that loops> --test=res://tests/replay_smooth.gd
-## [--seconds=<s>]):
+## [--seconds=<s>], and Godot's own --fixed-fps 72: the autopilot's dive goes by the frame, so a busy machine's slow
+## ones make the flight itself uneven, and the curve isn't to blame):
 ## the map flown here for a while by sticks that sweep (or --autopilot=<longer than that> --dive=<heights a second>:
 ## through more of its loops), its state kept every frame, and of those the ones a flight log would have kept (main.gd's
 ## FLIGHT_STATE) put on the curve a movie follows (the map's flight_between()). Every frame between is then compared
