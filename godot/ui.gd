@@ -103,6 +103,8 @@ var map_path := ""
 ## Every map there is to fly (main.gd's), and the Maps tab's cards for them (path -> button)
 var map_paths: Array[String] = []
 var map_cards := {}
+## The map's picture being saved on another thread (keep_thumbnail()): the task's id, -1 with none
+var saving := -1
 var maps_grid: GridContainer
 var maps_accent := Color.WHITE
 ## The schema (group -> id -> entry), the layout, your saved settings (settings: group -> id -> value, for every map;
@@ -507,6 +509,11 @@ func _process(delta: float) -> void:
 func _notification(what: int) -> void:
 	if dirty and what in [NOTIFICATION_EXIT_TREE, NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED]:
 		write_profile()
+	# (a map's picture still being saved is waited for: Godot's threads keep hold of the function they were given till
+	# after its scripts' language is gone, and a script let go then crashes it)
+	if what == NOTIFICATION_EXIT_TREE and saving >= 0:
+		WorkerThreadPool.wait_for_task_completion(saving)
+		saving = -1
 
 
 func write_profile() -> void:
@@ -1874,7 +1881,7 @@ func keep_thumbnail(image: Image, name: String) -> void:
 		return
 	DirAccess.make_dir_recursive_absolute(thumbnails_dir())
 	var path := thumbnail_path(name)
-	var saving := WorkerThreadPool.add_task(func() -> void:
+	saving = WorkerThreadPool.add_task(func() -> void:
 		image.convert(Image.FORMAT_RGB8)
 		image.resize(320, maxi(1, roundi(320.0 * image.get_height() / image.get_width())), Image.INTERPOLATE_LANCZOS)
 		# (whole or not at all, if the game's quit meanwhile)
@@ -1883,6 +1890,7 @@ func keep_thumbnail(image: Image, name: String) -> void:
 	while not WorkerThreadPool.is_task_completed(saving):
 		await get_tree().process_frame
 	WorkerThreadPool.wait_for_task_completion(saving)
+	saving = -1
 	for map in map_cards:
 		if name_of(map) == name:
 			map_cards[map].icon = ImageTexture.create_from_image(image)

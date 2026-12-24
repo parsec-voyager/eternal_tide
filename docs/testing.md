@@ -140,9 +140,10 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   autopilot's dive and by the sticks; `--with=<file>` for another shape under the drone). A tree without a top fails its
   CLIMB with "another SIZE": the drone grows past its start there, as it's meant to. One run at a time: they share a
   folder.
-- **A new thread, or a map let go:** `tools/quit_check.sh <out>` (Linux; no window): the app closed right after a load,
-  in a dive and in a map's change, with the engine really taken out of memory as the headset does. A thread still at
-  work then falls and is named.
+- **A new thread, a map let go, or a function of a script's handed to Godot to call later:** `tools/quit_check.sh <out>`:
+  the app closed right after a load, in a dive and in a map's change, with the engine really taken out of memory as the
+  headset does (Linux; a thread still at work then falls and is named), and as a map's picture is read and saved (Linux
+  with xvfb-run, or a Mac: Godot crashes as it closes if it still holds a script's function then).
 - **Over time:** `tools/soak.sh <out> <map> <minutes> [mac|quest]` (memory, video memory, nodes: FAIL where one
   grows).
 - **The spectator view and the link:** `tools/link_check.sh`, `tools/follow_compare.sh`, `tests/spectator_cost.gd`
