@@ -66,6 +66,8 @@ void vertex() {
 }
 
 void fragment() {
+    // (for the panel's Cavity and Outlines: lines.gd)
+    NORMAL = normalize(er_out);
     // The fog where the point truly is, thin near the eye and closing in with the square of the distance
     float drawn = length(er_place);
     float away = curved ? atanh(min(drawn, 0.999999)) : drawn;
@@ -125,8 +127,9 @@ impl Eye {
 
 pub struct Look {
     space: Space,
-    /// A bend radius in map units (flat: a map unit)
+    /// A bend radius in map units (flat: a map unit), and where the fog hides everything (bend radii)
     unit: f64,
+    haze: f64,
     colors: [[f32; 4]; 2],
     material: Gd<ShaderMaterial>,
     /// For each of PARTS: its instances, the triangles of its mesh, how far a room's middle is at least to be drawn by it
@@ -149,7 +152,8 @@ impl Look {
         haze: f64,
     ) -> Look {
         let mut shader = Shader::new_gd();
-        shader.set_code(&crate::material_code(SHADER));
+        // (a beam's number is the same in each of the four rooms round it: they're each other's mirror images)
+        shader.set_code(&crate::numbered(&crate::material_code(SHADER), "UV.x"));
         let mut material = ShaderMaterial::new_gd();
         material.set_shader(&shader);
         material.set_shader_parameter("curved", &(room.space == Space::Curved).to_variant());
@@ -164,7 +168,7 @@ impl Look {
             instances.set_transform_format(TransformFormat::TRANSFORM_3D);
             instances.set_use_colors(true);
             instances.set_use_custom_data(true);
-            instances.set_mesh(&mesh(&drawn));
+            instances.set_mesh(&mesh(&drawn, room.beams.len()));
             let mut node = MultiMeshInstance3D::new_alloc();
             node.set_name(&format!("beams{count}"));
             node.set_multimesh(&instances);
@@ -179,7 +183,13 @@ impl Look {
             parts.push((node, drawn.triangles.len() / 3, from));
         }
         let colors = [colors.beam, colors.first];
-        Look { space: room.space, unit, colors, material, parts, seen: vec![], drawn: (0, 0) }
+        Look { space: room.space, unit, haze, colors, material, parts, seen: vec![], drawn: (0, 0) }
+    }
+
+    /// How far off things are drawn, for what goes by the depth (the project's lines.gd): how long a bend radius is drawn
+    /// (map units), where the fog hides everything (bend radii), and whether the space is curved (1)
+    pub fn bent(&self) -> Vector3 {
+        Vector3::new(self.unit as f32, self.haze as f32, (self.space == Space::Curved) as u8 as f32)
     }
 
     /// The rooms in view of the eyes (none: all of them) from place, drawn about the map's node as it's placed in the
@@ -220,16 +230,21 @@ impl Look {
     }
 }
 
-fn mesh(drawn: &Drawn) -> Gd<ArrayMesh> {
+/// A room's share of its beams as Godot's mesh, each corner's UV telling which beam it's of
+fn mesh(drawn: &Drawn, beams: usize) -> Gd<ArrayMesh> {
     // (the room's own points, turned to Godot's axes only once they're where the eye has them)
     let vectors = |list: &[[f64; 3]]| -> PackedVector3Array {
         list.iter().map(|v| Vector3::new(v[0] as f32, v[1] as f32, v[2] as f32)).collect()
     };
     let indices: PackedInt32Array = drawn.triangles.iter().map(|&i| i as i32).collect();
+    let each = drawn.corners.len() / beams;
+    let numbers: PackedVector2Array =
+        (0..drawn.corners.len()).map(|k| Vector2::new((k / each) as f32 / beams as f32, 0.0)).collect();
     let mut arrays = VarArray::new();
     arrays.resize(ArrayType::MAX.ord() as usize, &Variant::nil());
     arrays.set(ArrayType::VERTEX.ord() as usize, &vectors(&drawn.corners).to_variant());
     arrays.set(ArrayType::NORMAL.ord() as usize, &vectors(&drawn.out).to_variant());
+    arrays.set(ArrayType::TEX_UV.ord() as usize, &numbers.to_variant());
     arrays.set(ArrayType::INDEX.ord() as usize, &indices.to_variant());
     let mut mesh = ArrayMesh::new_gd();
     mesh.add_surface_from_arrays(PrimitiveType::TRIANGLES, &arrays);
