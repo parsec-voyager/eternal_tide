@@ -17,7 +17,7 @@ publish = false
 [dependencies]
 serde_json = "1.0.154"
 ureq = { version = "3", default-features = false, features = ["rustls", "gzip"] }
-zune-jpeg = "0.4"
+zune-jpeg = "0.5"
 libc = "0.2"
 
 [lints]

@@ -79,21 +79,24 @@ where a move or a ray meets it).
   `copies/search.rs` (the nearest of them, the first a line meets), `copies/shown.rs` (which solids are drawn from an
   eye, and the numbers each is drawn from).
 
-Others: `fractal.rs` (endless digit fractals), `mandelbrot.rs` (the Mandelbrot floor's exact numbers), `hash.rs`
-(the engine's fast hash).
+Others: `rooms.rs` (endless rooms, flat or in curved space: which room the drone is in and where in it, the rooms
+round it, the nearest beam), `fractal.rs` (endless digit fractals), `mandelbrot.rs` (the Mandelbrot floor's exact
+numbers), `hash.rs` (the engine's fast hash).
 
 ## crates/earth (Google's 3D tiles)
 
-`tileset.rs` (the tileset streamed: its tree, tiles loaded, what a view draws, the ground), `loader.rs` (fetching
-and decoding threads), `records.rs` (a tileset's JSON flattened), `content.rs` (a tile's glTF decoded), `ground.rs`
-(a tile's ground for rays and nearest points), `flight.rs` (what the flight asks of the tiles), `geo.rs` (the
-Earth's shape), `synthetic.rs` (a made-up tileset for tests). See [earth.md](earth.md).
+`tileset.rs` (the tileset streamed: its tree, tiles loaded, what a view draws, the ground), `loader.rs`
+(fetching and decoding threads), `records.rs` (a tileset's JSON flattened), `content.rs` (a tile's glTF
+decoded), `ground.rs` (a tile's ground for rays and nearest points), `flight.rs` (what the flight asks of the
+tiles), `geo.rs` (the Earth's shape, as an ellipsoid for Godot or a sphere for the add-on), `synthetic.rs` (a
+made-up tileset for tests). See [earth.md](earth.md).
 
 ## crates/godot (the Godot extension)
 
 Surface maps (`ErSurfaceMap`):
 - `lib.rs`: the node: the engine's floor, its tick, the builds' uploads. `util.rs`: shared helpers (including
   `placeable()`, `drawn_within()`, `linear_uniform()`). `readouts.rs`: the stats line, the trace, what tests ask.
+- `reloaded.rs`: where the drone is, found again on the map loaded again from a changed file.
 - `map.rs`: a map file as the add-on's `tools/export_map.py` writes it, loaded.
 - `patches.rs`: a cells map's floor levels drawn with no builds. `sub_patches.rs`: a substitution map's.
 - `built_levels.rs`: the floor's built levels, uploaded as they land. `workers.rs`: the floor's build threads.
@@ -103,6 +106,7 @@ Surface maps (`ErSurfaceMap`):
   sent to be drawn), `frames/solids.rs`, `frames/giants.rs`, `frames/sphere_worlds.rs`.
 - `mesh_data.rs`: meshes as Godot's renderer keeps them, made off the main thread and uploaded in chunks.
   `meshes.rs`: meshes made once and kept by key. `warmer.rs`: a smooth chart asked ahead of the drone.
+- `pace.rs`: a dive's pace held to what the frames can take (Ease Fast Dives).
 - `low_pass.rs`: a floor drawn through a lower-resolution pass (auto resolution). `march_low.rs`: the solid fractals'
   own, both of a headset's eyes in one picture. `xr_region.rs`: the part of its pixels a headset draws the view in.
 
@@ -117,9 +121,10 @@ the Mac), `window.rs` (test windows kept behind), `process.rs` (the process's me
 
 ## crates/python (the Blender add-on's binding)
 
-`eternal_return_core._native`: `lib.rs`, with `py_flight.rs` (physics and rates), `py_features.rs`, `py_drone.rs`
-(the shared flight), `py_floor.rs`, `py_levels.rs`, `py_surface.rs`, `py_smooth.rs`, `py_pieces.rs`,
-`py_sphere.rs` (sphere maps, whose math the add-on has none of its own), `py_shapes.rs`, `py_convert.rs`.
+`eternal_return_core._native`: `lib.rs`, with `py_flight.rs` (physics and rates), `py_features.rs`,
+`py_drone.rs` (the shared flight), `py_floor.rs`, `py_levels.rs`, `py_surface.rs`, `py_smooth.rs`,
+`py_pieces.rs`, `py_sphere.rs` (sphere maps) and `py_earth.rs` (their 3D tiles), whose math the add-on has none
+of its own, `py_shapes.rs`, `py_convert.rs`.
 
 ## godot/ (the game's scripts)
 
@@ -128,11 +133,17 @@ the Mac), `window.rs` (test windows kept behind), `process.rs` (the process's me
 - `fly.gd`: the camera's flight (the camera stays at the origin and the map is drawn about it), autopilot, replay.
 - `xr.gd`: the headset (OpenXR): the rig, the controllers, the layered HUD and panel, performance levels.
 - `ui.gd`: the settings panel, from `ui_layout.json`; profiles. `hud.gd`: the screen's HUD.
-- `gamepad.gd`, `bindings.gd`, `pads.gd`: controllers and their bindings.
+- `gamepad.gd`, `bindings.gd`, `pads.gd`: controllers and their bindings. `easy.gd`: the Easy controls, one hand
+  pushing and the other looking, on every device (the engine's side: `look.rs` in crates/flight).
+- `menu.gd`: the start menu and the pause menu, over a live world; `worlds.json` and `worlds/` name and picture the
+  worlds it lists. `lesson.gd`: the first lesson, through three of the smooth Darb torus's arches
+  (`ErSurfaceMap.arches()`, `frames/arches.rs`).
+- `reload.gd`: the open map's file watched, and the map loaded again in place when it changes.
 - `link.gd`, `spectator.gd`: a pilot's flight sent to those watching (the spectator view).
 - `args.gd`: the run's arguments (on the Quest also `user://launch_args`).
 - Shaders: `fog.gdshaderinc` (the fog, the same formula in every material), `look.gdshaderinc` (the unlit look),
   `air.gdshaderinc` and `earth_sky.gdshader` (the Earth), `sky.gdshader`, `sphere*.gdshader*` (sphere maps),
   `march_*.gdshader*` (the solid fractals: a ray a pixel), `copies*.gdshader*` (trees: each solid's corners worked out
   from its 16 numbers).
+- `lines.gd`: Blender's outlines and cavity on the screen's picture, a compute shader on the camera's compositor.
 - `tests/`: about 190 test scripts; [testing.md](testing.md) says which to run when.

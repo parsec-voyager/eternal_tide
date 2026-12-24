@@ -14,7 +14,8 @@ extends Node
 ## something appearing or vanishing at once, a piece popping in; one SPREAD over frames is the view's own change (the
 ## camera sweeping past a slab's edge: every jump of a recorded monkey_penrose_smooth dive, 9 December 2026, rose and
 ## fell over 3 to 5 frames). The first START s (the map's first levels coming) aren't counted, from when the map is
-## shown (a new map's hold, main.gd's load_hold, isn't compared at all). The DONE line counts both.
+## shown (a new map's hold, main.gd's load_hold, isn't compared at all); with --from=<s> the first s seconds: most of
+## a slow dive's jumps are levels landing late in its first 3. The DONE line counts both.
 ## And the view's own motion taken out (a map with view_before(), the surface maps): a second view drawn each frame from
 ## where the camera was the frame before (its place, turn and clip planes then, carried through any loop or recenter
 ## since), held against the frame before's own picture: what differs is what the map changed between the two frames, a
@@ -106,6 +107,8 @@ var recenters := -1
 var events := 0
 var started := 0
 var span := SPAN
+## When the counting starts (START, or --from=<s>)
+var start := START
 var changes := []
 var out := ""
 var light_only := false
@@ -140,6 +143,8 @@ func _ready() -> void:
 		for argument in Args.user():
 			if argument.begins_with("--span="):
 				span = float(argument.trim_prefix("--span="))
+			elif argument.begins_with("--from="):
+				start = float(argument.trim_prefix("--from="))
 			# (a light dive with a part hidden: the GPU's time split between the floor and the frames, 16 December)
 			elif argument.begins_with("--only="):
 				only = argument.trim_prefix("--only=")
@@ -179,6 +184,8 @@ func _ready() -> void:
 	for argument in Args.user():
 		if argument.begins_with("--span="):
 			span = float(argument.trim_prefix("--span="))
+		elif argument.begins_with("--from="):
+			start = float(argument.trim_prefix("--from="))
 		elif argument.begins_with("--out="):
 			out = argument.trim_prefix("--out=")
 		elif argument.begins_with("--only="):
@@ -275,7 +282,7 @@ func _process(delta: float) -> void:
 		if age_frames > 0:
 			print("XR LOOPS AGE: the floor's levels drawn %.2f loops old on average, each frame's oldest %.2f on average and %.2f at most (over %d frames, %d levels drawn from builds; a level's age: the loops the drone came down since its build was asked)" % [age_sum / maxi(age_levels, 1), age_oldest_sum / age_frames, age_most, age_frames, age_levels])
 		if held != null:
-			print("XR LOOPS STILL: %d pops in %d frames (the map changing over %.3f of the picture in a frame, the view's motion taken out), %d of them at a loop or recenter; the most in a frame %.4f (%.4f in the first %d s, the map's first levels landing)" % [pops, still_frames, STILL, pops_at_loops, still_most, still_start, int(START)])
+			print("XR LOOPS STILL: %d pops in %d frames (the map changing over %.3f of the picture in a frame, the view's motion taken out), %d of them at a loop or recenter; the most in a frame %.4f (%.4f in the first %.1f s, the map's first levels landing)" % [pops, still_frames, STILL, pops_at_loops, still_most, still_start, start])
 		set_process(false)
 		if Args.user().has("--quit-after"):
 			get_tree().quit()
@@ -316,7 +323,7 @@ func _process(delta: float) -> void:
 	var samples := data.size() / 12.0
 	change /= samples * 3.0 * 255.0
 	light /= samples * 255.0
-	if Time.get_ticks_msec() - started > START * 1000.0:
+	if Time.get_ticks_msec() - started > start * 1000.0:
 		details.append(detail / (samples * 3.0 * 255.0))
 		# --flat-shots=<folder>: a frame with under a fifth of the last two seconds' median pattern saved (the first
 		# twelve), with the map's stats then: what the floor drew where it was all one color
@@ -383,7 +390,7 @@ func _process(delta: float) -> void:
 	# A pop: the map itself changed this much of the picture in one frame, the view's motion taken out. (The pictures
 	# read are of the frame before this process: the loop counted now was in the frame after the pop's, so a pop at a
 	# loop is told by this frame's or the last's world change.)
-	if Time.get_ticks_msec() - started <= START * 1000.0:
+	if Time.get_ticks_msec() - started <= start * 1000.0:
 		still_start = maxf(still_start, still)
 	else:
 		still_most = maxf(still_most, still)
@@ -406,7 +413,7 @@ func _process(delta: float) -> void:
 		if floors.size() > 3:
 			floors.pop_front()
 	# (the floor's builds drawn: how many loops the drone came down since each was asked)
-	if main.map.has_method("floor_ages") and Time.get_ticks_msec() - started > START * 1000.0:
+	if main.map.has_method("floor_ages") and Time.get_ticks_msec() - started > start * 1000.0:
 		var ages: PackedFloat64Array = main.map.floor_ages()
 		var oldest := -INF
 		for i in range(1, ages.size(), 2):
@@ -417,7 +424,7 @@ func _process(delta: float) -> void:
 			age_frames += 1
 			age_oldest_sum += oldest
 			age_most = maxf(age_most, oldest)
-	if still > STILL and Time.get_ticks_msec() - started > START * 1000.0:
+	if still > STILL and Time.get_ticks_msec() - started > start * 1000.0:
 		pops += 1
 		pop_most = maxf(pop_most, still)
 		if world_changed or world_changed_before:
@@ -443,7 +450,7 @@ func _process(delta: float) -> void:
 			print("XR LOOPS   " + kept)
 		print("XR LOOPS > " + line)
 		after = KEEP
-		if jumped and Time.get_ticks_msec() - started > START * 1000.0:
+		if jumped and Time.get_ticks_msec() - started > start * 1000.0:
 			pending = {"event": events, "change": change, "before": changes[changes.size() - 2]}
 		if jumped and out != "" and previous != null:
 			DirAccess.make_dir_recursive_absolute(out)

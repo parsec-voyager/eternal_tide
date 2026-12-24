@@ -136,6 +136,16 @@ impl INode3D for ErCopies {
     }
 }
 
+impl crate::drone::Reloaded for ErCopies {
+    fn is_loaded(&self) -> bool {
+        self.flown.is_some()
+    }
+
+    fn map_name(&self) -> &str {
+        &self.name
+    }
+}
+
 impl ErCopies {
     fn load(&mut self) -> Result<(), String> {
         let path = self.map_path.to_string();

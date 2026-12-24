@@ -454,6 +454,22 @@ impl INode3D for ErSphere {
     }
 }
 
+impl crate::drone::Reloaded for ErSphere {
+    fn is_loaded(&self) -> bool {
+        self.world.is_some()
+    }
+
+    fn map_name(&self) -> &str {
+        &self.name
+    }
+
+    /// (the resolution this machine keeps up with as it was found, as the Mandelbrot floor's)
+    fn carried(&mut self, from: &Self, state: Value) -> Result<Value, String> {
+        self.auto = from.auto.clone();
+        Ok(state)
+    }
+}
+
 impl ErSphere {
     fn load(&mut self) -> Result<(), String> {
         let path = self.map_path.to_string();

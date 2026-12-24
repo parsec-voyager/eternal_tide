@@ -20,8 +20,10 @@ mod mandelbrot;
 mod map;
 mod march;
 mod march_low;
+mod marks;
 mod mesh_data;
 mod meshes;
+mod pace;
 mod patches;
 mod plain;
 mod process;
@@ -30,6 +32,7 @@ use plain::{SURFACE_OFF, nearer_part};
 mod planet;
 mod rays;
 mod readouts;
+mod reloaded;
 mod scene;
 mod solid;
 mod sphere;
@@ -239,6 +242,8 @@ pub struct ErSurfaceMap {
     levels: i64,
     loops: i64,
     recenters: i64,
+    /// Places the host marks, with a radius each (map units; mark_places()): carried from world to world as the drone is
+    marks: Vec<marks::Mark>,
     /// The floor: a cells map's is the CellFloor inside (floor.floor), ticked as a cells floor; a substitution map's
     /// is ticked whole, with the map's kept levels (shared with the workers' builds)
     floor: SubFloor,
@@ -318,6 +323,10 @@ pub struct ErSurfaceMap {
     cost: TickCost,
     /// The drone's last frame (fly_frame()) (s): its points below are asked on the frame's thread too
     fly_spent: f64,
+    /// How fast a dive may pass levels for the frames to keep up (set_ease_dives())
+    pace: pace::Pace,
+    /// When the last tick began
+    ticked: Option<Instant>,
     /// Where the view was as the last tick left it, and as the tick before did (the drone's shown place and size, in
     /// the units of the world now: carried through loops and recenters as the drawn surface is, enter_world()):
     /// view_before()
@@ -348,6 +357,7 @@ impl INode3D for ErSurfaceMap {
             levels: 0,
             loops: 0,
             recenters: 0,
+            marks: Vec::new(),
             floor: SubFloor::default(),
             kept: Arc::new(Levels::default()),
             motion: Motion::default(),
@@ -391,6 +401,8 @@ impl INode3D for ErSurfaceMap {
             ticks: 0,
             cost: TickCost::default(),
             fly_spent: 0.0,
+            pace: pace::Pace::new(None),
+            ticked: None,
             view_last: None,
             view_before: None,
             base,
@@ -467,6 +479,12 @@ impl INode3D for ErSurfaceMap {
         self.cost.asked = map::asked_tally();
         self.spent += took;
         self.ticks += 1;
+        let last = self.ticked.replace(began);
+        if let (Some(last), Some(found), Some(map)) = (last, self.below.as_ref(), self.map.as_ref()) {
+            let k = map.k as f64;
+            let depth = self.levels as f64 - (found.height.abs() * map.rho / LOW).ln() / k.ln();
+            self.pace.saw(1e3 * took, (began - last).as_secs_f64(), depth);
+        }
         mesh_data::frame_end();
     }
 }
@@ -483,7 +501,9 @@ impl ErSurfaceMap {
         if self.following {
             return;
         }
-        self.drone.moved(map_axes(delta));
+        let delta = map_axes(delta);
+        let share = self.pace_share(delta, dt);
+        self.drone.moved(delta.map(|x| x * share));
         let began = Instant::now();
         FLY_CALLS.with(|c| c.set(0));
         self.fly_frame(&[], &BTreeMap::new(), dt);
@@ -515,6 +535,28 @@ impl ErSurfaceMap {
     #[func]
     fn first_surface_in(&self) -> bool {
         self.map.is_none() || self.plain.whole.swaps > 0
+    }
+
+    /// Whether all that's drawn is in for now: the map's own surface, and nothing being built or on its way to the
+    /// screen, the floor's or the frames' (a map loaded again takes the old one's place then: reload.gd). A drone
+    /// flying on always asks for more.
+    #[func]
+    fn caught_up(&self) -> bool {
+        self.first_surface_in()
+            && self.ready.is_empty()
+            && self.uploads.is_empty()
+            && self.workers.as_ref().is_none_or(|w| w.load() == (0, 0))
+            && self.frames.as_ref().is_none_or(|f| f.unbuilt == 0 && f.behind == 0)
+    }
+
+    /// Whether what stands round the drone where it is now is built, as of the last tick: the map's own surface, the
+    /// floor's levels and the frames' (after a jump the place before's are drawn till then: lesson.gd)
+    #[func]
+    fn surroundings_built(&self) -> bool {
+        self.plain.up_to_date()
+            && self.uploads.is_empty()
+            && self.workers.as_ref().is_none_or(|w| w.load() == (0, 0))
+            && self.frames.as_ref().is_none_or(|f| f.unbuilt == 0 && f.behind == 0)
     }
 
     /// The flight as drawn now, for a follower (the spectator view): one line of JSON (drone::flight_state()), its
@@ -706,6 +748,18 @@ impl ErSurfaceMap {
     #[func]
     fn set_far_arches(&mut self, on: bool) {
         self.frames_host.set_far_arches(on);
+    }
+
+    /// The host's Ease Fast Dives (main.gd's: the panel's): a dive slowed, smoothly, to the levels a second the frames
+    /// can take (pace.rs); off, as fast as it's flown. A run's --pace=<ms> in its place (the tick's budget, a test's; 0:
+    /// off)
+    #[func]
+    fn set_ease_dives(&mut self, on: bool) {
+        self.pace.budget = user_args()
+            .iter()
+            .find_map(|a| a.strip_prefix("--pace=")?.parse().ok())
+            .or(on.then_some(pace::BUDGET))
+            .filter(|&ms: &f64| ms > 0.0);
     }
 
     /// Up from the camera's point below: toward the camera (Godot's axes); zero before the first tick
@@ -1611,6 +1665,18 @@ impl ErSurfaceMap {
         false
     }
 
+    /// How much of free flight's move (map units) the pace lets it make in dt: as Features' approach_share() of a
+    /// flown one
+    fn pace_share(&self, moved: V3, dt: f64) -> f64 {
+        let (Some(found), Some(map)) = (self.below.as_ref(), self.map.as_ref()) else { return 1.0 };
+        let most = -(-self.pace.rate(map.k as f64) * dt).exp_m1();
+        let at = self.drone.pose.position;
+        let way = [0, 1, 2].map(|i| map.rho * found.foot[i] - at[i]);
+        let toward: f64 = (0..3).map(|i| moved[i] * way[i]).sum();
+        let square: f64 = way.iter().map(|x| x * x).sum();
+        if toward > most * square { most * square / toward } else { 1.0 }
+    }
+
     /// A frame of dt: the drone flown by the raw axes and the keyboard's overrides (drone::Drone::frame()), auto scale
     /// measuring to the surface below (the point below the camera at each step)
     fn fly_frame(&mut self, axes: &[f64], keys: &BTreeMap<String, f64>, dt: f64) {
@@ -1636,6 +1702,7 @@ impl ErSurfaceMap {
         let drawn =
             self.plain.rays.as_ref().filter(|shown| shown.scale > 0.0).map(|s| (s.rays.clone(), s.base, s.scale));
         let mut around = MapAround { map: &map, chart, world: &world, start, center, selected: self.selected, drawn };
+        self.drone.features.approach_most = self.pace.rate(map.k as f64);
         self.drone.frame(flight, &flight.features, axes, &|name: &str| keys.get(name).copied(), dt, &mut around);
     }
 }
@@ -1842,6 +1909,9 @@ impl ErSurfaceMap {
                     shown.base = [0, 1, 2].map(|a| offset[a] + scale * shown.base[a]);
                     shown.scale *= scale;
                 }
+                for mark in &mut self.marks {
+                    mark.rescale(offset, scale);
+                }
                 for kept in [&mut self.plain.whole.shown, &mut self.plain.near.shown] {
                     if let Some(shown) = kept.as_mut() {
                         shown.base = [0, 1, 2].map(|a| offset[a] + scale * shown.base[a]);
@@ -1857,6 +1927,7 @@ impl ErSurfaceMap {
             _ => {
                 (self.plain.whole.shown, self.plain.near.shown, self.plain.rays) = (None, None, None);
                 (self.view_last, self.view_before) = (None, None);
+                self.marks.clear();
             }
         }
         if levels == self.levels {

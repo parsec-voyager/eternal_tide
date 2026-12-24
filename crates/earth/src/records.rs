@@ -3,7 +3,7 @@
 //! its bounding volume as a sphere and a box. Made on the loader's threads.
 
 use crate::geo::{
-    IDENTITY, M4, RADIUS, V3, cross, dot, ecef, length, matrix_from_columns, multiply, sub, times, transform_point,
+    Globe, IDENTITY, M4, RADIUS, V3, cross, dot, length, matrix_from_columns, multiply, sub, times, transform_point,
     transform_vector, unit,
 };
 use serde_json::Value;
@@ -121,9 +121,9 @@ fn numbers(value: &Value) -> Vec<f64> {
     value.as_array().map(|a| a.iter().filter_map(|x| x.as_f64()).collect()).unwrap_or_default()
 }
 
-/// A tile's boundingVolume (box, sphere or region) as a sphere and a box: center, radius, unit axes (rows) and half
-/// lengths. Other volumes than boxes: cubes around their spheres.
-fn volume(volume: &Value, transform: Option<&M4>) -> Result<(V3, f64, [V3; 3], V3), String> {
+/// A tile's boundingVolume (box, sphere or region) as a sphere and a box around its points on the globe: center,
+/// radius, unit axes (rows) and half lengths. Other volumes than boxes: cubes around their spheres.
+fn volume(volume: &Value, transform: Option<&M4>, globe: Globe) -> Result<(V3, f64, [V3; 3], V3), String> {
     let cube = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
     if let Some(b) = volume.get("box") {
         let b = numbers(b);
@@ -149,7 +149,7 @@ fn volume(volume: &Value, transform: Option<&M4>) -> Result<(V3, f64, [V3; 3], V
                 units[k] = if length(normal) > 1e-9 { unit(normal) } else { cube[k] };
             }
         }
-        return Ok((center, radius, units, lengths));
+        return Ok(globe.volume(center, radius, units, lengths));
     }
     if let Some(s) = volume.get("sphere") {
         let s = numbers(s);
@@ -162,7 +162,7 @@ fn volume(volume: &Value, transform: Option<&M4>) -> Result<(V3, f64, [V3; 3], V
             let stretch = (0..3).map(|j| length([t[0][j], t[1][j], t[2][j]])).fold(0.0, f64::max);
             radius *= stretch;
         }
-        return Ok((center, radius, cube, [radius; 3]));
+        return Ok(globe.volume(center, radius, cube, [radius; 3]));
     }
     if let Some(r) = volume.get("region") {
         let r = numbers(r);
@@ -181,7 +181,7 @@ fn volume(volume: &Value, transform: Option<&M4>) -> Result<(V3, f64, [V3; 3], V
         for h in [low, high] {
             for i in 0..5 {
                 for j in 0..5 {
-                    points.push(ecef(
+                    points.push(globe.at(
                         south + (north - south) * i as f64 / 4.0,
                         west + (east - west) * j as f64 / 4.0,
                         h,
@@ -203,8 +203,16 @@ fn volume(volume: &Value, transform: Option<&M4>) -> Result<(V3, f64, [V3; 3], V
     Err("a bounding volume that's no box, sphere or region".into())
 }
 
-/// A tileset's JSON (linked from a node with this transform, refinement (add: ADD) and error) as Records
-pub fn flatten(tileset: &Value, url: &str, transform: Option<M4>, add: bool, error: f64) -> Result<Records, String> {
+/// A tileset's JSON (linked from a node with this transform, refinement (add: ADD) and error) as Records, its volumes on
+/// the globe
+pub fn flatten(
+    tileset: &Value,
+    url: &str,
+    transform: Option<M4>,
+    add: bool,
+    error: f64,
+    globe: Globe,
+) -> Result<Records, String> {
     let root = tileset.get("root").ok_or("a tileset without a root")?;
     let mut records = Records::default();
     // Breadth first: a tile's children are given their places as it's taken, the next ones free, in a row
@@ -239,8 +247,11 @@ pub fn flatten(tileset: &Value, url: &str, transform: Option<M4>, add: bool, err
         records.errors.push(tile_error);
         records.depths.push(depth);
         records.transforms.push(tile_transform);
-        let (center, radius, axes, halves) =
-            volume(tile.get("boundingVolume").ok_or("a tile without a bounding volume")?, tile_transform.as_ref())?;
+        let (center, radius, axes, halves) = volume(
+            tile.get("boundingVolume").ok_or("a tile without a bounding volume")?,
+            tile_transform.as_ref(),
+            globe,
+        )?;
         records.centers.push(center);
         records.radii.push(radius);
         records.axes.push(axes);
@@ -297,7 +308,7 @@ mod tests {
                      "content": {"uri": "b.glb"}}]}}"#,
         )
         .unwrap();
-        let r = flatten(&tileset, "http://h/t/tileset.json?session=S", None, false, 0.0).unwrap();
+        let r = flatten(&tileset, "http://h/t/tileset.json?session=S", None, false, 0.0, Globe::Ellipsoid).unwrap();
         assert_eq!(r.len(), 4);
         assert_eq!(r.parents, vec![-1, 0, 0, 1]);
         assert_eq!(r.first_child, vec![1, 3, 4, 4]);

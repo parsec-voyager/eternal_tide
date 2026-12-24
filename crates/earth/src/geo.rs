@@ -1,6 +1,7 @@
 //! The Earth's shape and small vector arithmetic: tilesets' coordinates are Earth-centered (ECEF: meters, +z the north
 //! pole, +x longitude 0), their heights over WGS84's ellipsoid. A host in float64 flies in them as they are: up is the
-//! ellipsoid's normal, the way gravity points, and a point's height its distance along it.
+//! ellipsoid's normal, the way gravity points, and a point's height its distance along it. A host whose map is a
+//! sphere has them moved onto one ([`Globe`]).
 
 pub type V3 = [f64; 3];
 /// A 4 x 4 matrix, rows of columns: m[row][column]
@@ -116,7 +117,81 @@ pub fn ecef(lat: f64, lon: f64, h: f64) -> V3 {
 /// ellipsoid (meters)
 pub fn up_and_height(p: V3) -> (V3, f64) {
     let (lat, lon, h) = geodetic(p);
-    ([lat.cos() * lon.cos(), lat.cos() * lon.sin(), lat.sin()], h)
+    (outward(lat, lon), h)
+}
+
+/// The unit vector straight up at a geodetic latitude and longitude (radians)
+fn outward(lat: f64, lon: f64) -> V3 {
+    [lat.cos() * lon.cos(), lat.cos() * lon.sin(), lat.sin()]
+}
+
+/// The Earth a host's tiles are put on: the coordinates its tileset has (Content's points, Records' volumes, the
+/// camera's place, the drone's) are its
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Globe {
+    /// As it is: ECEF, up the ellipsoid's normal, heights over the ellipsoid
+    #[default]
+    Ellipsoid,
+    /// A sphere of RADIUS meters, every point moved onto it with its geodetic latitude, longitude and height (the
+    /// Blender add-on's, whose Earth is a sphere map): the sphere is the planet's sea level and its normal the
+    /// planet's up everywhere, and nothing's shape changes by more than the ellipsoid's 0.6% from a sphere
+    Sphere,
+}
+
+/// The most a point moves onto the sphere (the ellipsoid is 14 km inside it at the poles, 7 km outside at the equator,
+/// and the geodetic latitude is up to 0.19 degrees from the geocentric), meters: room around volumes too big to move
+const MOVED_MOST: f64 = 30000.0;
+/// A volume whose radius is over this share of RADIUS is too big to move by its center alone
+const MOVED_WHOLE: f64 = 0.05;
+
+impl Globe {
+    /// The point at a geodetic latitude and longitude (radians) and height (meters)
+    pub fn at(self, lat: f64, lon: f64, h: f64) -> V3 {
+        match self {
+            Globe::Ellipsoid => ecef(lat, lon, h),
+            Globe::Sphere => times(outward(lat, lon), RADIUS + h),
+        }
+    }
+
+    /// An ECEF point's place on it
+    pub fn place(self, p: V3) -> V3 {
+        match self {
+            Globe::Ellipsoid => p,
+            Globe::Sphere => {
+                let (lat, lon, h) = geodetic(p);
+                self.at(lat, lon, h)
+            }
+        }
+    }
+
+    /// The way up at a point of it (a unit vector) and the point's height over sea level (meters)
+    pub fn up_and_height(self, p: V3) -> (V3, f64) {
+        match self {
+            Globe::Ellipsoid => up_and_height(p),
+            Globe::Sphere => (unit(p), length(p) - RADIUS),
+        }
+    }
+
+    /// The radius of a sphere about its center that's under the ground everywhere (what the horizon is)
+    pub fn inside(self) -> f64 {
+        LOWEST + if self == Globe::Sphere { RADIUS } else { WGS84_B }
+    }
+
+    /// A bounding volume (ECEF: center, radius, unit axes, half lengths along them) around its points on it. A box
+    /// moved onto the sphere keeps its axes (latitude, longitude and height stay, and the sphere's up at a latitude is
+    /// the ellipsoid's normal there), stretched by at most 1% (the ellipsoid's radii of curvature are 6335 to 6400 km)
+    /// and bent by its size squared over RADIUS; a big one stays, a cube with room for the most a point moves.
+    pub fn volume(self, center: V3, radius: f64, axes: [V3; 3], halves: V3) -> (V3, f64, [V3; 3], V3) {
+        if self == Globe::Ellipsoid {
+            return (center, radius, axes, halves);
+        }
+        if radius > MOVED_WHOLE * RADIUS || length(center) < 0.5 * RADIUS {
+            let radius = radius + MOVED_MOST;
+            return (center, radius, [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], [radius; 3]);
+        }
+        let grown = |x: f64| x * 1.01 + radius * radius / RADIUS + 1.0;
+        (self.place(center), grown(radius), axes, halves.map(grown))
+    }
 }
 
 /// Two unit vectors across up, square to each other: with up, a frame (side, other, up) with side x other = up
@@ -140,6 +215,37 @@ mod tests {
             let (up, height) = up_and_height(p);
             let foot = sub(p, times(up, height));
             assert!(geodetic(foot).2.abs() < 1e-6);
+        }
+    }
+
+    /// On the sphere, up and the height are the same as on the ellipsoid, and a volume moved with its points still
+    /// holds them, small or as big as the planet
+    #[test]
+    fn moved_onto_the_sphere() {
+        let globe = Globe::Sphere;
+        for (lat, lon, h) in [(45.98f64, 7.66f64, 4478.0), (-33.9, 151.2, 0.0), (89.9, -120.0, -430.0)] {
+            let p = ecef(lat.to_radians(), lon.to_radians(), h);
+            let q = globe.place(p);
+            let ((up, height), (up_there, height_there)) = (up_and_height(p), globe.up_and_height(q));
+            assert!((height - height_there).abs() < 1e-6 && length(sub(up, up_there)) < 1e-9);
+            assert!((length(q) - RADIUS - h).abs() < 1e-6 && length(sub(p, q)) < MOVED_MOST);
+            let (side, other) = across(up);
+            for size in [100.0, 1.0e4, 2.0e5, 3.0e6] {
+                let halves = [size, 0.5 * size, 0.1 * size];
+                let volume = globe.volume(p, length(halves), [side, other, up], halves);
+                for corner in 0..8 {
+                    let sign = |k: usize| if corner >> k & 1 == 1 { 1.0 } else { -1.0 };
+                    let out = add(
+                        times(side, sign(0) * halves[0]),
+                        add(times(other, sign(1) * halves[1]), times(up, sign(2) * halves[2])),
+                    );
+                    let there = sub(globe.place(add(p, out)), volume.0);
+                    assert!(length(there) <= volume.1, "{size} m at {lat}: out of its sphere");
+                    for k in 0..3 {
+                        assert!(dot(volume.2[k], there).abs() <= volume.3[k], "{size} m at {lat}: out of its box");
+                    }
+                }
+            }
         }
     }
 }

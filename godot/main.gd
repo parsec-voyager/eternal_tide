@@ -13,7 +13,10 @@ extends Node3D
 ## spectator to follow (fly.gd's --spectator, --replay-state=<file>).
 
 const Args := preload("res://args.gd")
+const Lines := preload("res://lines.gd")
 const Pads := preload("res://pads.gd")
+const Menu := preload("res://menu.gd")
+const Lesson := preload("res://lesson.gd")
 
 @export var map_path := "res://maps/torus_strapwork.json"
 var map
@@ -38,6 +41,7 @@ var since_load := 0.0
 ## Whether this load's picture has had its turn (taken, or not needed)
 var pictured := false
 const THUMBNAIL_AFTER := 2.0
+const LAST_AFTER := 5.0
 ## The headset's thumbnails' size (drawn offscreen: xr.gd's picture())
 const THUMBNAIL_SIZE := Vector2i(640, 360)
 var taking := false
@@ -48,6 +52,8 @@ var frames_whole := false
 var frames_pair := 0.0
 ## The headset (xr.gd), when OpenXR started (the Quest)
 var xr: Node
+## The open map's file watched, and the map loaded again in place when it changes (reload.gd)
+var reload: Node
 ## A new map held till its first picture is whole (a map with first_surface_in(), the surface maps): hidden over black,
 ## not flown, while it's made ready off the frame (its loading(): a smooth map's chart, which stopped the app 2.5 s on
 ## the smooth Darb torus in the headset till 22 December 2026), then for LOAD_HOLD_MOST s at the most. A smooth map's own surface is half a second to a second a build at its
@@ -61,6 +67,12 @@ var world_environment: WorldEnvironment
 var hold_environment: Environment
 ## A gamepad's flight by the panel's Gamepad bindings, and what flies (gamepad.gd)
 var gamepad: Node
+## The Easy controls, and whether they're what flies (easy.gd)
+var easy: Node
+## The start menu, which pauses the flight too (menu.gd)
+var menu: CanvasLayer
+## The first lesson while it's flown (lesson.gd), else null
+var lesson: CanvasLayer
 ## The fog's distance times fog_scale (tests/fog_match.gd's: things deep in the fog from where the map starts)
 var fog_scale := 1.0
 ## The map drawn this many times its size about the camera: 1 / the drone's scale, so a drone meter is a drawn unit,
@@ -85,6 +97,10 @@ var sky_material: ShaderMaterial
 ## The Earth's sky's quad (earth_sky.gdshader), while an Earth map is flown
 var earth_sky: MeshInstance3D
 var sky_pixel_angle := 0.0
+## Blender's cavity and outlines over the picture (show_lines()), none while both are off
+var lines: Lines
+## The fog's global uniforms as they were last set (set_fog()), for the lines' shader, which isn't one of Godot's own
+var fog_set := {}
 var attribution: Label
 ## A pilot's --record-state=<file>: each frame's flight state as drawn (the map's flight_state(), after the frame's
 ## flight and the map's tick), a line {"t":<seconds flown>,"state":<the state>} (fly.gd's --replay-state plays them
@@ -303,6 +319,10 @@ func _ready() -> void:
 	for file in DirAccess.get_files_at("res://maps"):
 		if file.ends_with(".json"):
 			maps.append("res://maps/" + file)
+	# (a build with only some of the maps, tools/desktop_build.sh's, may not have the one flown first: its own first then.
+	# A map asked for by name isn't changed for another)
+	if not map_path in maps and not maps.is_empty() and not Array(Args.user()).any(func(a): return a.begins_with("--map=")):
+		map_path = maps[0]
 	for device in Pads.connected():
 		print("controller %d: %s" % [device, Input.get_joy_name(device)])
 	camera = Camera3D.new()
@@ -320,6 +340,16 @@ func _ready() -> void:
 	ui.shut_wanted.connect(func() -> void:
 		if ui.is_open:
 			toggle_panel())
+	# (after the camera and the panel, before any map: its frame comes between the drone's flight and the map's tick)
+	reload = Node.new()
+	reload.set_script(load("res://reload.gd"))
+	reload.main = self
+	add_child(reload)
+	# The app opened with nothing asked of it: over the world flown last
+	var opens: bool = Menu.at_start()
+	var last: String = ui.profile["app"].get("last_map", "")
+	if opens and not Array(Args.user()).any(func(a: String) -> bool: return a.begins_with("--map=")) and maps.has(last):
+		map_path = last
 	load_map(map_path)
 	var layer := CanvasLayer.new()
 	readout = Label.new()
@@ -364,8 +394,18 @@ func _ready() -> void:
 		xr.start(self)
 	gamepad = Node.new()
 	gamepad.set_script(load("res://gamepad.gd"))
+	easy = Node.new()
+	easy.set_script(load("res://easy.gd"))
+	easy.start(self)
 	add_child(gamepad)
 	gamepad.start(self)
+	add_child(easy)
+	menu = Menu.new()
+	(xr.panel_view if xr != null else self).add_child(menu)
+	menu.start(self)
+	ui.menu_wanted.connect(menu_from_panel)
+	if opens:
+		menu.go_home()
 	apply_link()
 	# A test flight's --text: the text shown this run, the choice left as it was
 	if Args.user().has("--text"):
@@ -406,7 +446,7 @@ func _ready() -> void:
 func show_text(shown: bool) -> void:
 	# (with the readouts: the panel's Readouts off hides them all, the user's, 7 December 2026)
 	text_shown = shown and bool(ui.app("readouts"))
-	readout.visible = text_shown
+	readout.visible = text_shown and not camera.plain
 
 
 ## One of Godot's own settings changed in the panel (or another map flown, for those kept by map: the HUD's)
@@ -438,10 +478,17 @@ func app_changed(id: String, value: Variant) -> void:
 		"far_arches":
 			if map != null and map.has_method("set_far_arches"):
 				map.set_far_arches(bool(value))
+		"ease_dives":
+			if map != null and map.has_method("set_ease_dives"):
+				map.set_ease_dives(bool(value))
 		"fps":
 			hud.show_fps = value
 		"fog":
 			show_fog()
+		"cavity", "cavity_ridge", "cavity_valley", "outlines":
+			show_lines()
+			if map != null and map.has_method("set_own_outlines"):
+				map.set_own_outlines(not lines_on("outlines"))
 		"send_state", "spectator", "spectator_view", "spectator_fps", "spectator_fullscreen", "spectator_screen":
 			apply_link()
 		"quest_foveation":
@@ -450,6 +497,37 @@ func app_changed(id: String, value: Variant) -> void:
 		"quest_antialiasing":
 			if xr != null:
 				xr.antialias()
+
+
+## The panel's Cavity and Outlines: Blender's Solid view's lines, put on the view's picture once everything in it is
+## drawn (lines.gd). Both off, there's nothing on the view's compositor, and the renderer makes no picture of the normals.
+func show_lines() -> void:
+	var cavity := lines_on("cavity")
+	var outlines := lines_on("outlines")
+	if not cavity and not outlines:
+		# (another's is left alone: tests/eye_pictures.gd's)
+		if lines != null:
+			lines = null
+			camera.compositor = null
+		return
+	if lines == null:
+		lines = Lines.new()
+		lines.fog = fog_set
+		camera.compositor = Compositor.new()
+		camera.compositor.compositor_effects = [lines]
+	lines.ridge = float(ui.app("cavity_ridge")) if cavity else 0.0
+	lines.valley = float(ui.app("cavity_valley")) if cavity else 0.0
+	lines.outline = outlines
+	# (as Blender's, whose lines are a point wide: two pixels on a Retina display)
+	lines.reach = maxi(1, roundi(DisplayServer.screen_get_scale(get_window().current_screen)))
+
+
+## Whether the panel's Cavity or Outlines is drawn: on the screen's renderer only (the headset's has no picture of the
+## normals), and not over the Earth, whose tiles have no edges to draw (the add-on's Earth has neither in Blender)
+func lines_on(id: String) -> bool:
+	# (headless Godot says it's the screen's renderer too, with no device to draw on)
+	return xr == null and RenderingServer.get_current_rendering_method() == "forward_plus" \
+		and RenderingServer.get_rendering_device() != null and not map_path.ends_with(".earth.json") and bool(ui.app(id))
 
 
 ## A new map held (hidden over black, not flown: LOAD_HOLD_MOST), or let go
@@ -468,6 +546,7 @@ func hold_load(on: bool) -> void:
 func load_map(path: String) -> void:
 	# (a new flight: the controllers' switches off, bindings.gd and gamepad.gd)
 	loads += 1
+	reload.drop()
 	# The same map again (the panel's Back to Start) on a node that can start over as it is (the Earth: a new node
 	# loads every tile again; it stays in the run's session of Google's all the same, the earth crate's loader keeps
 	# the root, so cycling maps back onto the Earth asks for no new one)
@@ -477,18 +556,37 @@ func load_map(path: String) -> void:
 		if map != null:
 			map.queue_free()
 		map_path = path
-		# (a test's --frames-grid=<n>: the frames' chunks a side, set before the map makes its slots)
-		for argument in Args.user():
-			if argument.begins_with("--frames-grid="):
-				ClassDB.class_call_static("ErSurfaceMap", "set_frames_grid", int(argument.trim_prefix("--frames-grid=")))
-		map = ClassDB.instantiate("ErScene" if path.ends_with(".scene.json") else "ErEarth" if path.ends_with(".earth.json") else "ErMandelbrot" if path.ends_with(".mandelbrot.json") else "ErSphere" if path.ends_with(".sphere.json") else "ErFractal" if path.ends_with(".fractal.json") else "ErMarch" if path.ends_with(".march.json") else "ErCopies" if path.ends_with(".copies.json") else "ErSurfaceMap")
-		map.map_path = path
-		add_child(map)
+		reload.stamp = reload.stamp_of(path)
+		map = make_map(path)
 		# (and one held before it let go, if this one isn't held)
 		hold_load(map.has_method("first_surface_in"))
 	# (picked while the flight's paused, it's still made ready and drawn: it ticks through a pause till it's flown,
 	# _process())
 	map.process_mode = Node.PROCESS_MODE_ALWAYS
+	camera.aimed = false
+	camera.basis = Basis()
+	since_load = 0.0
+	pictured = false
+	show_map()
+	fit_map(map)
+	start_flight_log()
+
+
+## The node of the map at path, its file read
+func make_map(path: String) -> Node3D:
+	# (a test's --frames-grid=<n>: the frames' chunks a side, set before the map makes its slots)
+	for argument in Args.user():
+		if argument.begins_with("--frames-grid="):
+			ClassDB.class_call_static("ErSurfaceMap", "set_frames_grid", int(argument.trim_prefix("--frames-grid=")))
+	var node: Node3D = ClassDB.instantiate("ErScene" if path.ends_with(".scene.json") else "ErEarth" if path.ends_with(".earth.json") else "ErMandelbrot" if path.ends_with(".mandelbrot.json") else "ErSphere" if path.ends_with(".sphere.json") else "ErFractal" if path.ends_with(".fractal.json") else "ErMarch" if path.ends_with(".march.json") else "ErCopies" if path.ends_with(".copies.json") else "ErSurfaceMap")
+	node.map_path = path
+	add_child(node)
+	return node
+
+
+## The scene as the map flown has it: its sky, its light and its fog, and the camera, the HUD, the link and the panel
+## told of it (dressed: its settings are set already, reload.gd's)
+func show_map(dressed := false) -> void:
 	# The scene's sky as Blender's Solid mode draws it (sky.gdshader), else its background or a plain one
 	var sky: Dictionary = map.sky() if map.has_method("sky") else {}
 	if earth_sky != null:
@@ -539,8 +637,8 @@ func load_map(path: String) -> void:
 			environment.background_mode = Environment.BG_SKY
 	# The sun that lights the materials (look.gdshaderinc): the sky's, none on a map without one; how much, the scene's
 	var lighting: Color = sky.get("sun_color", Color.WHITE)
-	RenderingServer.global_shader_parameter_set("er_sun_direction", sky.get("sun_direction", Vector3.ZERO))
-	RenderingServer.global_shader_parameter_set("er_sun_color", Vector3(lighting.r, lighting.g, lighting.b))
+	set_fog("er_sun_direction", sky.get("sun_direction", Vector3.ZERO))
+	set_fog("er_sun_color", Vector3(lighting.r, lighting.g, lighting.b))
 	RenderingServer.global_shader_parameter_set("er_sun_light", sky.get("sun_light", 0.5))
 	map_fog = sky.has("fog_extinction")
 	if map_fog:
@@ -556,42 +654,46 @@ func load_map(path: String) -> void:
 			"er_glow_strength": sky.get("glow_strength", Vector3.ZERO), "er_glow_width": sky.get("glow_width", Vector3.ONE),
 		}
 		for name in globals:
-			RenderingServer.global_shader_parameter_set(name, globals[name])
+			set_fog(name, globals[name])
 	show_fog()
+	show_lines()
 	camera.map = map
 	if link != null:
 		link.loaded = map_path.get_file()
 	if hud != null:
 		hud.map = map
-	camera.aimed = false
-	camera.basis = Basis()
-	since_load = 0.0
-	pictured = false
-	ui.attach(map, ui.name_of(map_path), map_path)
+	ui.attach(map, ui.name_of(map_path), map_path, dressed)
+
+
+## Godot's own settings on a map's node, as the panel has them
+func fit_map(node: Node3D) -> void:
+	# A scene map's own outlines (its objects' back faces drawn wider, black), which stand aside for Blender's
+	if node.has_method("set_own_outlines"):
+		node.set_own_outlines(not lines_on("outlines"))
 	# Godot's own clip start on every map (the panel's Clip Start, drone lengths), in place of the scene's
-	if map.has_method("set_clip_start"):
-		map.set_clip_start(float(ui.app("clip_start")))
+	if node.has_method("set_clip_start"):
+		node.set_clip_start(float(ui.app("clip_start")))
 	# And the panel's Detail: how much of a map's finest geometry is drawn
-	if map.has_method("set_detail"):
+	if node.has_method("set_detail"):
 		var detail := float(ui.app("detail"))
 		# (a test's --detail=<percent> in place of the panel's)
 		for argument in Args.user():
 			if argument.begins_with("--detail="):
 				detail = float(argument.trim_prefix("--detail="))
-		map.set_detail(detail / 100.0)
+		node.set_detail(detail / 100.0)
 	# And its View Reach: a Penrose, Darb-i Imam or smooth map's frames as far as the camera sees them
 	# (a test's --view-reach in place of the panel's)
-	if map.has_method("set_view_reach"):
-		map.set_view_reach(bool(ui.app("view_reach")) or "--view-reach" in Args.user())
+	if node.has_method("set_view_reach"):
+		node.set_view_reach(bool(ui.app("view_reach")) or "--view-reach" in Args.user())
 	# And its frames' Piece Size: a piece drawn while it's that many pixels of a headset's eye or more, each level out
 	# to where its pieces are that size (A1 step 4, one rule for every level: in place of Detail's share of the map's
 	# reach, Whole Frame Levels and Most Pieces)
-	if map.has_method("set_piece_px"):
-		map.set_piece_px(float(ui.app("piece_px")))
+	if node.has_method("set_piece_px"):
+		node.set_piece_px(float(ui.app("piece_px")))
 	# And the most of their pieces drawn: the device's ceiling, no longer a setting (the headset's was Most Pieces 24 at
 	# Detail 70%, some 11,800; the screen's none at 100%, some 17,000 to 25,000 drawn), a test's --pieces-most=<thousands>
 	# in its place
-	if map.has_method("set_pieces_most"):
+	if node.has_method("set_pieces_most"):
 		# (the panel's own word for the device: at the first map's load the headset's xr isn't made yet, and the headset
 		# drew to the screen's ceiling, 32,700 pieces on the smooth knot, 16 December 2026)
 		var most := PIECES_MOST_HEADSET if ui.headset else PIECES_MOST_SCREEN
@@ -604,17 +706,19 @@ func load_map(path: String) -> void:
 				most = float(argument.trim_prefix("--pieces-most="))
 			elif argument.begins_with("--reach-most="):
 				reach_most = float(argument.trim_prefix("--reach-most="))
-		if map.has_method("set_frames_reach_most"):
-			map.set_frames_reach_most(reach_most)
-		map.set_pieces_most(most)
+		if node.has_method("set_frames_reach_most"):
+			node.set_frames_reach_most(reach_most)
+		node.set_pieces_most(most)
 	# And their Plainer Far Arches (a test's --frames-lod=<pixels> in its place: the error a coarser solid may show)
-	if map.has_method("set_far_arches"):
-		map.set_far_arches(bool(ui.app("far_arches")))
-	if map.has_method("set_frames_lod"):
+	if node.has_method("set_far_arches"):
+		node.set_far_arches(bool(ui.app("far_arches")))
+	# And Ease Fast Dives (a test's --pace=<ms> in its place, ErSurfaceMap.set_ease_dives())
+	if node.has_method("set_ease_dives"):
+		node.set_ease_dives(bool(ui.app("ease_dives")))
+	if node.has_method("set_frames_lod"):
 		for argument in Args.user():
 			if argument.begins_with("--frames-lod="):
-				map.set_frames_lod(float(argument.trim_prefix("--frames-lod=")))
-	start_flight_log()
+				node.set_frames_lod(float(argument.trim_prefix("--frames-lod=")))
 
 
 ## A new flight's log (see flight_log) made ready: the file itself is made when the pilot first touches a control
@@ -784,7 +888,13 @@ func write_held(all: bool) -> void:
 ## depth, as it was on the Mac till 17 December 2026, has neither (tests/fog_match.gd still draws that one, to hold
 ## the materials' against)
 func show_fog() -> void:
-	RenderingServer.global_shader_parameter_set("er_fog_in_materials", map_fog and ui.app("fog"))
+	set_fog("er_fog_in_materials", map_fog and ui.app("fog"))
+
+
+## One of the fog's global uniforms (fog.gdshaderinc's) set, and kept for the lines (lines.gd)
+func set_fog(name: String, value: Variant) -> void:
+	RenderingServer.global_shader_parameter_set(name, value)
+	fog_set[name] = value
 
 
 ## The view as the map's picture in the panel's Maps: drawn once without the panel, the HUD and the text
@@ -826,9 +936,57 @@ func toggle_panel() -> void:
 		ui.toggle(true)
 
 
+## Whether something's open over the flight that has the controls: the panel or the menu
+func busy() -> bool:
+	return ui.is_open or menu.is_open
+
+
+## What a controller works while one's open: the menu, else the panel (both by the panel's names: nav(), nav_sticks(),
+## nav_back(), is_open)
+func front() -> CanvasLayer:
+	return menu if menu.is_open else ui
+
+
+## The button of a controller that opens what's over the flight: with the Easy controls the menu (the settings are a
+## line of it), for a pilot the panel, as ever. Pressed again it shuts it
+func menu_button() -> void:
+	if menu.is_open:
+		menu.nav_back()
+	elif lesson != null and not ui.is_open:
+		leave_lesson()
+	elif ui.is_open or not easy.on():
+		toggle_panel()
+	else:
+		menu.open()
+
+
+## The first lesson (lesson.gd), from the menu, on a world of its own
+func start_lesson() -> void:
+	menu.leave()
+	lesson = Lesson.new()
+	add_child(lesson)
+	lesson.start(self)
+
+
+## The lesson left before its end, for the menu
+func leave_lesson() -> void:
+	lesson.finish()
+	menu.open()
+
+
+## A page of the menu in the panel's place: its list (the panel's Menu button) or the credits
+func menu_from_panel(page: String) -> void:
+	menu.behind = page
+	toggle_panel()
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and event.keycode == KEY_F1:
 		ui.change("app", "text", not bool(ui.app("text")))
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE and not busy() and lesson != null:
+		leave_lesson()
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE and not busy() and camera.flies():
+		menu.open()
 	elif event is InputEventKey and event.pressed and event.keycode == KEY_N and not maps.is_empty():
 		load_map(maps[(maps.find(map_path) + 1) % maps.size()])
 
@@ -907,7 +1065,7 @@ func scale_view(far_most := INF) -> void:
 		var end: float = map.clip_end() * render_scale
 		var share: float = minf(1.0, far_most / end) if end > 0.0 else 1.0
 		fog_drawn = map.fog_distance() * fog_scale * render_scale * share
-		RenderingServer.global_shader_parameter_set("er_fog_distance", fog_drawn)
+		set_fog("er_fog_distance", fog_drawn)
 
 
 ## A pilot's own line of each packet (link.gd): the view it asks its spectators for, and in the headset the head's
@@ -1002,10 +1160,14 @@ func _process(delta: float) -> void:
 	# A map with no picture yet gets one of its view a few seconds in (not a headless run's: it draws nothing)
 	if load_hold < 0.0:
 		since_load += delta
+	# (the world the app opens on next time, once it's been up long enough to say it can be)
+	if since_load >= LAST_AFTER and ui.profile["app"].get("last_map", "") != map_path:
+		ui.profile["app"]["last_map"] = map_path
+		ui.save()
 	# (once a load, and of a map that streams its picture in, the Earth's tiles, once it has what its view takes)
 	if not pictured and since_load >= THUMBNAIL_AFTER and (not map.has_method("settled") or map.settled()):
 		pictured = true
-		if not ui.is_open and DisplayServer.get_name() != "headless" and not ui.has_thumbnail():
+		if not busy() and DisplayServer.get_name() != "headless" and not ui.has_thumbnail():
 			take_thumbnail()
 	show_view()
 	show_readout()

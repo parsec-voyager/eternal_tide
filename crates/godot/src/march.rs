@@ -148,6 +148,16 @@ impl INode3D for ErMarch {
     }
 }
 
+impl crate::drone::Reloaded for ErMarch {
+    fn is_loaded(&self) -> bool {
+        self.seen.is_some()
+    }
+
+    fn map_name(&self) -> &str {
+        &self.name
+    }
+}
+
 impl ErMarch {
     fn load(&mut self) -> Result<(), String> {
         let path = self.map_path.to_string();
