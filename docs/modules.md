@@ -79,7 +79,8 @@ where a move or a ray meets it).
   `copies/search.rs` (the nearest of them, the first a line meets).
 
 Others: `rooms.rs` (endless rooms, flat or in curved space: which room the drone is in and where in it, the rooms
-round it, the nearest beam), `fractal.rs` (endless digit fractals), `mandelbrot.rs` (the Mandelbrot floor's exact
+round it, the nearest beam; `rooms/beams.rs`: the beams' surface, measured and as triangles; `rooms/sight.rs`: the
+rooms in view from a place), `fractal.rs` (endless digit fractals), `mandelbrot.rs` (the Mandelbrot floor's exact
 numbers), `hash.rs` (the engine's fast hash).
 
 ## crates/earth (Google's 3D tiles)
@@ -111,7 +112,8 @@ Surface maps (`ErSurfaceMap`):
 
 Other map kinds: `sphere.rs` (`ErSphere`; `sphere/globe.rs`, `sphere/passes.rs`), `planet.rs` (a sphere map's planet
 tiles), `fractal.rs` (`ErFractal`), `mandelbrot.rs` (`ErMandelbrot`), `march.rs` (`ErMarch`, the solid
-fractals), `earth.rs` (`ErEarth`), `scene.rs` (`ErScene`: a Blender scene of objects).
+fractals), `rooms.rs` (`ErRooms`: endless rooms; `rooms/look.rs`, its drawing, to move onto the tree engine's),
+`earth.rs` (`ErEarth`), `scene.rs` (`ErScene`: a Blender scene of objects).
 
 The rest: `drone.rs` (the drone's Godot side; the flight functions every map class has), `syphon.rs` (Syphon out on
 the Mac), `window.rs` (test windows kept behind), `process.rs` (the process's memory for the flight log).

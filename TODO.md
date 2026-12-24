@@ -1583,11 +1583,12 @@ Decided (the user, 22 December):
   fractal trees' bark, solved once for both.
 - One color all along each endless wall, and an arrow on the HUD back to the room the flight started in.
 - Rooms all alike but for the walls' colors; a few designs picked by a seed can come later.
-- Its drawing starts after the general fractal engine's nine-branch tree, whose parts it uses: a new kind of map in the
-  game, mirrored copies, the drawing in batches, the export from Blender. The numbers need none of that and came first
-  (the user, 23 December).
+- Its drawing was to start after the general fractal engine's nine-branch tree, whose parts it uses: a new kind of map
+  in the game, mirrored copies, the drawing in batches, the export from Blender. The numbers need none of that and came
+  first; then the bare beams too, with a simple drawing of their own to be moved onto the trees' later (the user, 23
+  December).
 
-The numbers are in (`crates/engine/src/rooms.rs`, 23 December; no host uses them yet): any room whose walls meet only at
+The numbers are in (`crates/engine/src/rooms.rs`, 23 December): any room whose walls meet only at
 right angles, curved or a flat box, checked as it's made; which room the drone is in and where in it; the nearest beam;
 the rooms round a room. Tested with no picture on the dodecahedron, a room with two six-sided walls and a flat box:
 1,000 windows out and back end in the same room and place, against the same way worked out exactly; circling a beam
@@ -1596,11 +1597,27 @@ cloud a step takes 0.3 microseconds, the nearest beam 0.2, and the 13,157 rooms 
 are listed in 24 ms, once a map. Left for their own steps: rays, which rooms are in view, the arrow home (the address
 gives the way, but the distance needs a shared exponent past some 440 rooms), an address and pose in a replay.
 
-The order from here, each step flown before the next: bare beams on the Mac; the headset (both eyes, the fog, the rooms'
-size); auto scale, stop at surface, clicks, orbit and the arrow; the room's look, designed in Blender and exported;
-Blender's drawing; the endless walls. To watch for: far rooms swell fast as they near (true perspective, but it may read
-as stretching: the bare beams will tell), and in the headset the farthest room looks only 12 m away with 20 m rooms,
-which may feel cramped.
+The bare beams fly in the game (23 December, tested on the Mac; not in the headset yet). The map is `rooms.rooms.json`,
+made by `tools/rooms_map.py`: 20 m rooms, beams 1.2 m thick, drawn as far as 54 m in fog that ends at 80 m, the room the
+flight started in orange. Auto scale and stop at surface work off the nearest beam; a click always selects the beams,
+whatever it points at; orbit turns as it would in flat space; there's no arrow yet.
+- `rooms_flight.gd` flies through the window straight ahead, once round a beam (four rooms, back in the first), at a beam
+  at full throttle (it stops, a thousandth of its size), and by the sticks. The picture was compared with sight lines
+  followed exactly through the rooms: the same but at 0.3% of the pixels, all beside an edge.
+- A typical view has 650 rooms and 300,000 triangles. Choosing them takes 1 ms a frame in the cloud. The fog at 60 m and
+  the reach at 100 m would show more, for 670,000 triangles.
+- Far rooms do swell as they near, and nothing bends: a beam stays straight and a pentagon a pentagon. A window straight
+  ahead looks five times wider for each room flown (1.4 degrees from its middle to its edge at two and a half rooms, 7
+  at one and a half, 37 at half a room), where in flat boxes as big it's about twice (16, 25, 55). It looks like a zoom,
+  most of it in the last room.
+
+- Blender's cavity lines are off in the rooms: they'd take the wrong fog far off, as the beams are drawn nearer than they
+  are. To have them: the way out given as the material's normal, and the true distance to `lines.gd`.
+
+The order from here, each step flown before the next: the bare beams in the headset (both eyes, the fog, the rooms'
+size, whether the swelling is comfortable); clicks by what they point at, orbit and the arrow; the
+room's look, designed in Blender and exported, its drawing on the trees' own; Blender's drawing; the endless walls. To
+watch for: in the headset the farthest room looks only 12 m away with 20 m rooms, which may feel cramped.
 
 ## 6. Blender on the Rust engine
 
