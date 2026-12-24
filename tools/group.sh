@@ -38,7 +38,12 @@ if (( ${parts[(Ie)game]} )); then
   maps=(${(u)${(f)"$(print -rl -- $listed | grep -oE 'maps/[a-z_0-9.]+\.json' | cut -c6-)"}})
   lost=()
   for map in $maps; do
-    for side in ${here:h} $main; do [[ -f $side/godot/maps/$map ]] || lost+=($side/godot/maps/$map); done
+    for side in ${here:h} $main; do
+      # (one of the repo's own is copied there, but not through a link, into what the pilot has to pick from)
+      own=${here:h}/vectors/maps/$map to=$side/godot/maps
+      [[ ! -f $to/$map && -f $own && -d $to && ! -L $to ]] && cp $own $to/
+      [[ -f $to/$map ]] || lost+=($to/$map)
+    done
     cmp -s {${here:h},$main}/godot/maps/$map || lost+=("$map the same in both checkouts")
   done
   for map in ${(u)${(f)"$(print -rl -- $listed | grep -oE '@flight:[a-z_0-9.]+' | cut -c9-)"}}; do
