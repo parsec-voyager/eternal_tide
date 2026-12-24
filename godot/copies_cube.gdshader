@@ -1,7 +1,8 @@
 shader_type spatial;
-render_mode unshaded, cull_disabled, skip_vertex_transform, shadows_disabled;
+render_mode unshaded, cull_disabled, depth_draw_always, skip_vertex_transform, shadows_disabled;
 // The pieces of a kind whose copies are cubes in a cube, FACTOR to a side (copies_cells.gdshaderinc). KEPT has a bit for
-// each place there's one at, (x FACTOR + y) FACTOR + z; EMPTY one for each slab across x, y and z there's none in
+// each place there's one at, (x FACTOR + y) FACTOR + z; EMPTY one for each slab across x, y and z there's none in; and
+// HOLES says there are others with none
 //DEFINES
 #ifndef FACTOR
 #define FACTOR 3
@@ -48,111 +49,137 @@ void vertex() {
 	}
 }
 
-bool er_kept(vec3 digit) {
-	return ((KEPT >> int(dot(digit, vec3(F * F, F, 1.0)) + 0.5)) & 1) == 1;
+// Which of three is the most, as a 1 there
+vec3 er_most(vec3 t) {
+	return t.x >= t.y && t.x >= t.z ? vec3(1.0, 0.0, 0.0) : t.y >= t.z ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0);
 }
 
-// Which of three is the least, as a 1 there
-vec3 er_least(vec3 t) {
-	return t.x <= t.y && t.x <= t.z ? vec3(1.0, 0.0, 0.0) : t.y <= t.z ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0);
+// Of a place, by its digit along each axis: the axes across which its whole slab has nothing in it, as 1s
+vec3 er_bare(vec3 digit) {
+	return vec3((ivec3(EMPTY) >> (ivec3(0, FACTOR, 2 * FACTOR) + ivec3(digit))) & ivec3(1));
+}
+
+float er_number(vec3 digit) {
+	return dot(digit, vec3(F * F, F, 1.0));
 }
 
 void fragment() {
-	// The ray: from where it comes in, by so many times as far as that is from the eye
+	// The ray: from where it comes in, by so many times as far as that is from the eye; from is that from the low
+	// corner, a hair on (OVER)
 	vec3 start = mix(enters, sign(enters) * 0.5, across);
 	vec3 way = start - eye_in;
 	vec3 toward = mix(vec3(-1.0), vec3(1.0), greaterThanEqual(way, vec3(0.0)));
 	vec3 ahead = 0.5 + 0.5 * toward;
-	// The faces it can meet, and what they are together along it
-	mat3 lit = mat3(mix(lit_high[0], lit_low[0], ahead.x), mix(lit_high[1], lit_low[1], ahead.y), mix(lit_high[2], lit_low[2], ahead.z));
-	vec3 mean_color = lit * (abs(way) / dot(abs(way), vec3(1.0))) * mean_shade;
-	vec3 slope = 1.0 / (toward * max(abs(way), vec3(1.0e-12)));
-	// The copy it's at: its side, and which of all of its size from the low corner; where the ray comes into it, across
-	// which axis (a 1 there); and whose wall that is: its side and digit (31: the piece's own, or bigger)
-	float side = 1.0;
-	vec3 index = vec3(0.0);
+	vec3 slope = 1.0 / max(abs(way), vec3(1.0e-12));
+	vec3 from = start + 0.5 + OVER * toward;
+	// How far along it is, that place, and across which axis it came there (a 1 there)
 	float far = 0.0;
+	vec3 at = from;
 	vec3 axis = across;
-	float wall_side = 1.0;
-	int wall = -1;
-	// (the piece itself, then its copies)
-	int own_face = int(dot(across, vec3(0.0, 2.0, 4.0)) + 0.5) + (dot(eye_in, across) > 0.0 ? 1 : 0);
+	// How many levels of copies it's seen into there, and how far off that copy is, squared
+	int levels = 0;
 	float away = dot(camera_in, camera_in);
 	float whole_below = er_whole_below(F, FRAGCOORD.xy);
 	bool whole = 1.0 < whole_below * away;
-	bool left = false;
-	side = 1.0 / F;
-	index = mix(clamp(floor((start + 0.5) * F), vec3(0.0), vec3(F - 1.0)), (1.0 - ahead) * (F - 1.0), axis);
-	for (int step_ = 0; step_ < STEPS && !whole && !left; step_++) {
-		vec3 holder = floor((index + 0.5) / F);
-		vec3 digit = index - F * holder;
-		if (er_kept(digit)) {
-			vec3 middle = (index + 0.5) * side - 0.5 - camera_in;
+	if (!whole) {
+		int least = er_least_levels(whole_below, away, F);
+		levels = least;
+		// Where it's out of the copy that's seen into by more levels than that, and across which axis
+		float until = NEVER;
+		vec3 until_axis = across;
+		for (int step_ = 0; step_ < STEPS; step_++) {
+			at = from + far * way;
+			if (any(greaterThan(abs(at - 0.5), vec3(0.5)))) {
+				break;
+			}
+			// All the levels at once: how far it is along each axis to the end of the widest gap across it that this
+			// is in (0: in none), and where in the last level's copy this is
+			vec3 gaps = vec3(0.0);
+			vec3 rest = at;
+			float side = 1.0;
+#ifdef HOLES
+			float hole = 0.0;
+			vec3 hole_axis = across;
+#endif
+			for (int level = 0; level < levels; level++) {
+				rest *= F;
+				vec3 digit = floor(rest);
+				rest -= digit;
+				side /= F;
+				vec3 ends = abs(ahead - rest) * side + OVER;
+				gaps = max(gaps, er_bare(digit) * ends);
+#ifdef HOLES
+				if (((KEPT >> int(er_number(digit) + 0.5)) & 1) == 0) {
+					vec3 out_by = er_most(-ends * slope);
+					float ends_at = dot(ends * slope, out_by);
+					hole_axis = ends_at > hole ? out_by : hole_axis;
+					hole = max(hole, ends_at);
+				}
+#endif
+			}
+			gaps *= slope;
+			vec3 next_axis = er_most(gaps);
+			float next = dot(gaps, next_axis);
+#ifdef HOLES
+			next_axis = hole > next ? hole_axis : next_axis;
+			next = max(next, hole);
+#endif
+			if (next > 0.0) {
+				far += next;
+				axis = next_axis;
+				if (far > until) {
+					far = until;
+					axis = until_axis;
+					until = NEVER;
+					levels = least;
+				}
+				continue;
+			}
+			// In no gap: in a copy, that's whole or seen into by a level more
+			vec3 middle = at - (rest - 0.5) * side - 0.5 - camera_in;
 			away = dot(middle, middle);
 			whole = side * side < whole_below * away;
 			if (whole) {
 				break;
 			}
-			// (in at the copy of its copies that the ray comes in at)
-			side /= F;
-			vec3 low = index * F;
-			index = clamp(floor((start + far * way + 0.5) / side), low, low + F - 1.0);
-			index = mix(index, low + (1.0 - ahead) * (F - 1.0), axis);
-			continue;
+			vec3 ends = (abs(ahead - rest) * side + OVER) * slope;
+			until_axis = er_most(-ends);
+			until = far + dot(ends, until_axis);
+			levels++;
 		}
-		// Nothing here: on to where the ray leaves this place, or the slabs through it that have nothing in them
-		vec3 bare = vec3((ivec3(EMPTY) >> (ivec3(0, FACTOR, 2 * FACTOR) + ivec3(digit + 0.5))) & ivec3(1));
-		vec3 ends = ((index + ahead) * side - 0.5 - start) * slope;
-		bool within = false;
-		if (bare.x + bare.y + bare.z > 0.0) {
-			vec3 slabs = mix(vec3(-1.0), ends, bare);
-			vec3 last = er_least(-slabs);
-			vec3 next = index + toward * last;
-			vec3 low = holder * F;
-			ends = ((holder + ahead) * side * F - 0.5 - start) * slope;
-			within = dot(slabs, last) < min(ends.x, min(ends.y, ends.z)) && abs(dot(next - low - 0.5 * (F - 1.0), last)) < 0.5 * F;
-			if (within) {
-				axis = last;
-				far = max(far, dot(slabs, last));
-				index = mix(clamp(floor((start + far * way + 0.5) / side), low, low + F - 1.0), next, last);
-			} else {
-				index = holder;
-				side *= F;
-			}
-		}
-		if (!within) {
-			axis = er_least(ends);
-			far = max(far, dot(ends, axis));
-			// Over this place's side, and its holder's if it's at the end of that, and so on
-			for (int up = 0; up < STEPS; up++) {
-				if (side > 0.9) {
-					left = true;
-					break;
-				}
-				holder = floor((index + 0.5) / F);
-				if (abs(dot(index - F * holder - ahead * (F - 1.0), axis)) > 0.5) {
-					break;
-				}
-				index = holder;
-				side *= F;
-			}
-			index += toward * axis;
-		}
-		digit = index - F * floor((index + 0.5) / F);
-		wall = int(dot(digit, vec3(F * F, F, 1.0)) + 0.5);
-		wall_side = side;
 	}
 	if (!whole) {
 		discard;
 	}
-	vec3 at = EYE_OFFSET + (VERTEX - EYE_OFFSET) * (1.0 + far);
-	ErMaterialFog fog = er_material_fog(at, INV_VIEW_MATRIX);
-	vec3 shade = shades[wall < 0 ? er_wall(walls, own_face) : wall];
-	ALBEDO = er_wall_color(lit * axis, shade, mean_color, wall_side, away) * fog.tint;
+	// Whose wall it met: that of the biggest copy that begins there, by its side and digit; or the piece's own
+	int face = int(dot(axis, vec3(0.0, 2.0, 4.0)) + 0.5) + (dot(toward, axis) > 0.0 ? 0 : 1);
+	int wall = er_wall(walls, face);
+	float wall_side = 1.0;
+	float first = dot(1.0 - ahead, axis) * (F - 1.0);
+	float side = 1.0;
+	for (int level = 0; level < levels; level++) {
+		at *= F;
+		vec3 digit = floor(at);
+		at -= digit;
+		side /= F;
+		if (dot(digit, axis) != first) {
+			wall = int(er_number(digit) + 0.5);
+			wall_side = side;
+		}
+	}
+	// The faces it can meet, and what they are together along it
+	mat3 lit = mat3(mix(lit_high[0], lit_low[0], ahead.x), mix(lit_high[1], lit_low[1], ahead.y), mix(lit_high[2], lit_low[2], ahead.z));
+	vec3 mean = lit * (abs(way) / dot(abs(way), vec3(1.0))) * mean_shade;
+	vec3 seen = EYE_OFFSET + (VERTEX - EYE_OFFSET) * (1.0 + far);
+	ErMaterialFog fog = er_material_fog(seen, INV_VIEW_MATRIX);
+	ALBEDO = er_wall_color(lit * axis, shades[wall], mean, wall_side, away) * fog.tint;
 	FOG = fog.fog;
 	ROUGHNESS = NO_LINES;
 	if (show != 0) {
-		ALBEDO = er_shown(at);
+		ALBEDO = er_shown(seen);
 		FOG = vec4(0.0);
 	}
+#ifdef DRAWN_ONCE
+	ALPHA = 1.0;
+#endif
 }

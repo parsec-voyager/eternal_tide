@@ -211,9 +211,10 @@ impl ErCopies {
             self.base_mut().add_child(&level.node);
             self.levels.push(level);
         }
+        let alone = rules.kinds.iter().all(|kind| kind.solids.is_empty());
         for kind in cells::whole_kinds(&rules) {
             let Some(whole) = &rules.kinds[kind].whole else { continue };
-            let (level, material) = cells::level(kind, whole)?;
+            let (level, material) = cells::level(kind, whole, alone)?;
             self.base_mut().add_child(&level.node);
             self.cells.push((level, cells::triangles(whole.shape)));
             self.materials.push(material);

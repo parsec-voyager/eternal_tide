@@ -26,8 +26,21 @@ uniform vec3 mean_shade = vec3(1.0);
 // A copy with a side of so many pixels is whole at half of its own
 uniform float whole_pixels = 6.0;
 
-// The most copies looked at along a ray in one piece
+// On a screen Godot draws all that's solid twice, its depth first, and nearly all of a piece's cost is its pixels' ways
+// through it. So there it's drawn as what may be seen through is: once, after the solid things. Not in a map that has
+// others (ALONE, crates/godot/src/copies/cells.rs): the panel's Outlines and Cavity would draw theirs over it. The
+// headset's renderer draws everything once as it is
+#if defined(ALONE) && CURRENT_RENDERER == RENDERER_FORWARD_PLUS
+#define DRAWN_ONCE
+#endif
+
+// The most gaps a ray crosses in one piece, and the copies it's seen into there
 const int STEPS = 48;
+// How far on along each axis a ray is taken to be of where it is, in sides of its piece: where it comes to a gap's end
+// it's past it, however its number is rounded
+const float OVER = 1.0e-5;
+// Farther along a ray than anything
+const float NEVER = 1.0e20;
 // A wall's own color comes in, from the mean of those about it, as the side of the piece whose wall it is goes from so
 // many pixels to so many: specks of three colors a pixel each are what they are together, and don't sparkle
 const float MEAN_BELOW = 1.0;
@@ -71,4 +84,12 @@ float er_whole_below(float factor, vec2 pixel) {
 	float share = fract(52.9829189 * fract(dot(floor(pixel), vec2(0.06711056, 0.00583715))));
 	float side = whole_pixels * thin;
 	return side * side * (show == 0 ? pow(factor, 1.0 - 2.0 * share) : 1.0);
+}
+
+// The fewest levels of copies a piece is seen into by at a pixel where it isn't whole itself, whole_below being
+// er_whole_below() and away how far off the piece is, squared: one level fewer is whole nowhere in it
+int er_least_levels(float whole_below, float away, float factor) {
+	float farthest = sqrt(away) + OUT;
+	// (a hair under, so that rounding never makes it one too many: whether a copy is whole is asked of each)
+	return max(int(floor(-0.5 * log(whole_below * farthest * farthest) / log(factor) - 1.0e-3)) + 1, 1);
 }

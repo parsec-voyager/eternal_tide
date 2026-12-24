@@ -42,10 +42,12 @@ pub(super) fn triangles(shape: Shape) -> usize {
     }
 }
 
-/// A kind's pieces: their node with its mesh, and its material
-pub(super) fn level(kind: usize, whole: &Whole) -> Result<(Level, Gd<ShaderMaterial>), String> {
+/// A kind's pieces: their node with its mesh, and its material. alone: nothing else of the map is solid
+pub(super) fn level(kind: usize, whole: &Whole, alone: bool) -> Result<(Level, Gd<ShaderMaterial>), String> {
     let mut material = ShaderMaterial::new_gd();
-    material.set_shader(&own_shader(whole)?);
+    material.set_shader(&own_shader(whole, alone)?);
+    // (on a screen it's among what may be seen through, DRAWN_ONCE: the first of it, for it writes its depth)
+    material.set_render_priority(-128);
     let mut set = |name: &str, value: Variant| material.set_shader_parameter(name, &value);
     let colors = whole.colors.iter().map(|&color| linear(color));
     let shades = (0..SHADES).map(|digit| whole.shades.get(digit).copied().flatten().map_or(Vector3::ONE, linear));
@@ -59,13 +61,16 @@ pub(super) fn level(kind: usize, whole: &Whole) -> Result<(Level, Gd<ShaderMater
 }
 
 /// The shape's shader with the kind's own lattice in it: a constant there costs a GPU far less than a number it's told
-fn own_shader(whole: &Whole) -> Result<Gd<Shader>, String> {
+fn own_shader(whole: &Whole, alone: bool) -> Result<Gd<Shader>, String> {
     let bits = |there: &dyn Fn(usize) -> bool, many: usize| {
         (0..many).filter(|&bit| there(bit)).fold(0u32, |all, bit| all | 1 << bit)
     };
     let factor = whole.factor;
     let kept = bits(&|digit| whole.shades[digit].is_some(), whole.shades.len());
     let mut defines = format!("#define KEPT {kept:#x}\n");
+    if alone {
+        defines += "#define ALONE\n";
+    }
     let name = match whole.shape {
         Shape::Tetra => "copies_tetra",
         Shape::Cube => {
@@ -74,7 +79,12 @@ fn own_shader(whole: &Whole) -> Result<Gd<Shader>, String> {
                 let mut digits = 0..whole.shades.len();
                 digits.all(|digit| whole.shades[digit].is_none() || along(digit, bit / factor) != bit % factor)
             };
-            defines += &format!("#define FACTOR {factor}\n#define EMPTY {:#x}\n", bits(&bare, 3 * factor));
+            let empty = bits(&bare, 3 * factor);
+            defines += &format!("#define FACTOR {factor}\n#define EMPTY {empty:#x}\n");
+            let bared = |digit| (0..3).any(|axis| empty >> (factor * axis + along(digit, axis)) & 1 == 1);
+            if (0..whole.shades.len()).any(|digit| whole.shades[digit].is_none() && !bared(digit)) {
+                defines += "#define HOLES\n";
+            }
             "copies_cube"
         }
     };

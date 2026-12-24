@@ -1,11 +1,12 @@
 shader_type spatial;
-render_mode unshaded, cull_disabled, skip_vertex_transform, shadows_disabled;
+render_mode unshaded, cull_disabled, depth_draw_always, skip_vertex_transform, shadows_disabled;
 // The pieces of a kind whose copies are tetrahedra at a tetrahedron's corners, half as big (copies_cells.gdshaderinc):
 // KEPT has a bit for each corner there's one at.
 //
 // A place in one is told by four numbers that come to 1, how much of it is each corner's: 0 on the face across from
-// that, 1 at the corner. The copy at a corner is where that's over a half, and its own four are twice as much, less 1
-// for that corner's; so going into a copy and out again is exact.
+// that, 1 at the corner. The copy at a corner is where that's over a half, so in twos the first digit of one of the
+// four is 1 there and the others' are 0; in the copy at one of its own corners the second digits are so, and on. Where
+// all four have a 0 is a gap, what a copy has in its middle between those at its corners.
 //DEFINES
 #ifndef KEPT
 #define KEPT 15
@@ -50,10 +51,6 @@ void vertex() {
 	}
 }
 
-vec4 er_corner_at(int k) {
-	return vec4(equal(ivec4(k), ivec4(0, 1, 2, 3)));
-}
-
 // Which of four is the least
 int er_least(vec4 t) {
 	int a = t.x <= t.y ? 0 : 1;
@@ -62,102 +59,98 @@ int er_least(vec4 t) {
 }
 
 void fragment() {
-	// The ray in the copy it's at: from where it comes into the piece, by so many times as far as that is from the eye
+	// The ray: from where it comes into the piece, by so many times as far as that is from the eye; from is that, a
+	// hair on (OVER)
 	vec4 start = enters * (1.0 - across);
 	vec4 way = start - eye_in;
-	// (what the faces it can meet are together along it)
-	vec4 weights = max(way, vec4(0.0));
-	vec3 mean_color = (lit * weights).rgb / max(dot(weights, vec4(1.0)), TINY) * mean_shade;
-	// The copy: its side, its middle from the camera, and the corners it and those that hold it are at, 2 bits each
-	float side = 1.0;
-	vec3 middle = -camera_in;
-	int path = 0;
-	int down = 0;
+	bvec4 on = greaterThan(way, vec4(0.0));
+	vec4 slope = 1.0 / max(abs(way), vec4(1.0e-12));
+	vec4 from = start + mix(vec4(-OVER), vec4(OVER), on);
+	// How far along it is, the face it came there by, and whose wall that is: its side and corner
 	float far = 0.0;
-	// The face the ray came in by, and whose wall that is: its side and corner (-1: the piece's own, or bigger)
 	int face = int(dot(across, vec4(0.0, 1.0, 2.0, 3.0)) + 0.5);
+	int wall = er_wall(walls, face);
 	float wall_side = 1.0;
-	int wall = -1;
-	int own_face = face;
-	float away = dot(middle, middle);
+	// How far off the copy it's in is, squared
+	float away = dot(camera_in, camera_in);
 	float whole_below = er_whole_below(2.0, FRAGCOORD.xy);
 	bool whole = 1.0 < whole_below * away;
-	bool left = false;
-	// The copy it goes into next (-1: the one it's at the place of, or none: the middle, between them)
-	int next = -1;
-	bool between = false;
-	for (int step_ = 0; step_ < STEPS && !whole; step_++) {
-		if (next < 0 && !between) {
-			vec4 at = start + far * way;
-			next = at.x >= 0.5 ? 0 : at.y >= 0.5 ? 1 : at.z >= 0.5 ? 2 : at.w >= 0.5 ? 3 : -1;
-		}
-		between = false;
-		if (next >= 0) {
-			vec4 corner = er_corner_at(next);
-			middle += (0.5 * side) * CORNERS[next].xyz;
-			side *= 0.5;
-			start = 2.0 * start - corner;
-			way *= 2.0;
-			path = (path << 2) | next;
-			down += 1;
-			next = -1;
-			if (((KEPT >> (path & 3)) & 1) == 0) {
-				// (nothing at this corner: through it to where the ray leaves it)
-				vec4 ends = mix(vec4(1.0e30), -start / min(way, vec4(-TINY)), lessThan(way, vec4(0.0)));
-				int out_by = er_least(ends);
-				far = max(far, ends[out_by]);
-				face = out_by;
-			} else {
+	if (!whole) {
+		// How many copies fit along a side at the last level it's seen into there
+		int least = 1 << er_least_levels(whole_below, away, 2.0);
+		int many = least;
+		// Where it's out of the copy that's seen into by more levels than that, and by which face
+		float until = NEVER;
+		int until_face = face;
+		for (int step_ = 0; step_ < STEPS; step_++) {
+			vec4 at = from + far * way;
+			if (min(min(at.x, at.y), min(at.z, at.w)) < 0.0) {
+				break;
+			}
+			// All the levels at once, a digit each: the first at which none of the four has a 1
+			ivec4 places = ivec4(at * float(many));
+			int gap = ~(places.x | places.y | places.z | places.w) & (many - 1);
+			bool through = gap != 0;
+#if KEPT != 15
+			// (or where the one that has it is a corner there's nothing at, if that's sooner: out of that copy)
+			ivec4 bare = places * ((ivec4(~KEPT) >> ivec4(0, 1, 2, 3)) & ivec4(1));
+			int nothing = (bare.x | bare.y | bare.z | bare.w) & (many - 1);
+			through = through && gap > nothing;
+			gap = max(gap, nothing);
+#endif
+			int digit = gap == 0 ? 0 : findMSB(gap);
+			float side = float(1 << digit) / float(many);
+			vec4 low = vec4(places >> digit) * side;
+			if (gap == 0) {
+				// In a copy, that's whole or seen into by a level more
+				vec3 middle = -camera_in;
+				for (int k = 0; k < 4; k++) {
+					middle += low[k] * CORNERS[k].xyz;
+				}
 				away = dot(middle, middle);
 				whole = side * side < whole_below * away;
+				if (whole) {
+					break;
+				}
+			}
+			// Out of it by a face; or if it's a gap, into the copy at a corner by its face there
+			vec4 ends = mix(at - low, through ? low + side - at : vec4(NEVER), on);
+			ends = (ends + OVER) * slope;
+			int out_by = er_least(ends);
+			float next = far + ends[out_by];
+			if (gap == 0) {
+				until = next;
+				until_face = out_by;
+				many *= 2;
 				continue;
 			}
-		} else {
-			// Across the middle: into the copy at a corner, by its face there, or out by one of the holder's
-			vec4 ends = (mix(vec4(0.0), vec4(0.5), greaterThan(way, vec4(0.0))) - start)
-				/ mix(min(way, vec4(-TINY)), max(way, vec4(TINY)), greaterThan(way, vec4(0.0)));
-			face = er_least(ends);
-			far = max(far, ends[face]);
-			if (way[face] > 0.0) {
-				next = face;
+			far = min(next, until);
+			face = next > until ? until_face : out_by;
+			if (next > until) {
+				until = NEVER;
+				many = least;
+			} else if (on[face]) {
 				wall = face;
-				wall_side = 0.5 * side;
-				continue;
+				wall_side = side;
 			}
-		}
-		// Out by a face: of its holder too, and so on, but for the one across from the corner it's at
-		for (int up = 0; up < STEPS; up++) {
-			if (down == 0) {
-				left = true;
-				break;
-			}
-			int own = path & 3;
-			start = 0.5 * (start + er_corner_at(own));
-			way *= 0.5;
-			side *= 2.0;
-			middle -= (0.5 * side) * CORNERS[own].xyz;
-			path >>= 2;
-			down -= 1;
-			if (own == face) {
-				between = true;
-				break;
-			}
-		}
-		if (left) {
-			break;
 		}
 	}
 	if (!whole) {
 		discard;
 	}
-	vec3 at = EYE_OFFSET + (VERTEX - EYE_OFFSET) * (1.0 + far);
-	ErMaterialFog fog = er_material_fog(at, INV_VIEW_MATRIX);
-	vec3 shade = shades[wall < 0 ? er_wall(walls, own_face) : wall];
-	ALBEDO = er_wall_color(lit[face].rgb, shade, mean_color, wall_side, away) * fog.tint;
+	// (what the faces it can meet are together along it)
+	vec4 weights = max(way, vec4(0.0));
+	vec3 mean = (lit * weights).rgb / max(dot(weights, vec4(1.0)), TINY) * mean_shade;
+	vec3 seen = EYE_OFFSET + (VERTEX - EYE_OFFSET) * (1.0 + far);
+	ErMaterialFog fog = er_material_fog(seen, INV_VIEW_MATRIX);
+	ALBEDO = er_wall_color(lit[face].rgb, shades[wall], mean, wall_side, away) * fog.tint;
 	FOG = fog.fog;
 	ROUGHNESS = NO_LINES;
 	if (show != 0) {
-		ALBEDO = er_shown(at);
+		ALBEDO = er_shown(seen);
 		FOG = vec4(0.0);
 	}
+#ifdef DRAWN_ONCE
+	ALPHA = 1.0;
+#endif
 }
