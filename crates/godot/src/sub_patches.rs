@@ -405,6 +405,9 @@ pub struct SubPatches {
     placed_children: BTreeMap<i64, VecDeque<PlacedChildren>>,
     /// Level 0's tiles placed (sub_ground::ZeroPlaces), and the world and levels they're placed in
     zero: Option<(sub_ground::ZeroPlaces, Arc<World>, i64)>,
+    /// A deep cut whose faces' places a smooth chart's supplier was asked for still: its level, the world, window and
+    /// foot it was cut in
+    half_cut: Option<(Kept, Arc<World>, f64, V3)>,
     cut: u64,
     /// The supertiles' meshes by kind, mirroring, outlined (or the cores alone) and split
     meshes: crate::meshes::Meshes<SuperKey>,
@@ -598,7 +601,12 @@ impl SubPatches {
         let within = In { text: here.text, levels: here.levels, rho: here.world.rho };
         let units: BTreeMap<i64, f64> =
             (lo - 1..=hi).map(|d| (d, self.unit(rule, here.world.rho, here.levels, d))).collect();
-        let past = |d: i64| (levels::PAD_STRETCH * rule.pad + rule.child_reach) * units[&(d - 1)];
+        // (nothing on a chart with the vertex fix, whose cuts keep every tile what's split from it reaches the window:
+        // keep_near_placing())
+        let fixed = keep::fixes_corners(of.chart);
+        let past = |d: i64| {
+            if fixed { 0.0 } else { (levels::PAD_STRETCH * rule.pad + rule.child_reach) * units[&(d - 1)] }
+        };
         let mut window: BTreeMap<i64, f64> = BTreeMap::new();
         let mut finer = 0.0f64;
         for d in (lo..=hi).rev() {
@@ -666,7 +674,23 @@ impl SubPatches {
                 // (level 0's tiles placed once, held across loops: sub_ground::cut_zero())
                 self.cut_zero(of, here, today, w * RUNG_SLACK, foot)?
             } else {
-                sub_ground::cut_rung(of, here, below, parent, d, w * RUNG_SLACK, foot)?
+                // (the level cut once, however often the chart asks for more while its faces are placed: by a corner of
+                // three a cut was made five times in one frame, a tenth of a second each)
+                let window = w * RUNG_SLACK;
+                let same = |half: &(Kept, Arc<World>, f64, V3)| {
+                    half.0.d == d && Arc::ptr_eq(&half.1, today.world) && half.2 == window && half.3 == foot
+                };
+                let level = match self.half_cut.take().filter(same) {
+                    Some((level, ..)) => level,
+                    None => sub_ground::cut_level(of, here, below, parent, d, window, foot)?,
+                };
+                match sub_ground::rung_of(of, here, level.clone()) {
+                    Ok(rung) => rung,
+                    Err(stop) => {
+                        self.half_cut = Some((level, today.world.clone(), window, foot));
+                        return Err(stop);
+                    }
+                }
             };
             // (its faces' models those of the rung before, or of one let go, where they're the same faces)
             if let Some(before) = self.rungs.get(&d) {
@@ -764,6 +788,11 @@ impl SubPatches {
         Ok(rung)
     }
 
+    /// Whether every mesh asked is made, and no cut waits for the rest of its level's
+    pub fn settled(&self) -> bool {
+        self.meshes.settled() && !self.near.values().any(|cut| cut.waiting)
+    }
+
     /// A supertile's mesh (super_mesh(): its key the kind, mirroring, outlined or the cores alone, and its split) and
     /// the key of the one given. One not made yet is asked of the workers, and till it's there the one of the same
     /// supertile with the nearest split is drawn in its place (its bars' parts a little longer or shorter, a frame or
@@ -784,9 +813,8 @@ impl SubPatches {
             .copied();
         if let Some(other) = other {
             let owned = Arc::clone(map);
-            if self.meshes.ask(lane, key, move || {
-                super_mesh(&owned, kind, mirror, outlined, split).unwrap_or(MeshData { surfaces: Vec::new() })
-            }) && let Some((mesh, triangles)) = self.meshes.get(&other)
+            if self.meshes.ask(lane, key, move || super_mesh(&owned, kind, mirror, outlined, split).unwrap_or_default())
+                && let Some((mesh, triangles)) = self.meshes.get(&other)
             {
                 return Some((mesh, triangles, other));
             }

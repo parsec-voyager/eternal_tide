@@ -3,6 +3,7 @@
 //! by it, so a feature is written once (TODO.md, "Blender on the Rust engine").
 
 pub mod drone;
+pub mod look;
 pub mod scene;
 
 /// A point or a vector (f64; the map's or Blender's axes)

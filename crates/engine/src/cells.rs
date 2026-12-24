@@ -52,7 +52,8 @@ fn whole(x: i64) -> IBig {
 
 /// What the walk is asked: the level (m cells across a face of the mesh; scale map units its own unit), the point it's
 /// round (center, map units from the anchor's point) and how far (window, map units), the most steps a face's grid may
-/// reach (cap), and where it starts: the face below the center and the point of the level nearest it there
+/// reach (cap), and where it starts: the face below the center and the point of the level nearest it there, and then
+/// (others) the same on the mesh's other parts within reach, which no side leads to ([`crate::below::other_parts`])
 pub struct Ask<'a> {
     pub m: &'a IBig,
     pub scale: f64,
@@ -60,6 +61,7 @@ pub struct Ask<'a> {
     pub window: f64,
     pub cap: i64,
     pub start: (usize, IBig, IBig),
+    pub others: Vec<(usize, IBig, IBig)>,
 }
 
 /// The level's cells within the window of the center (the add-on's surface_cells.tiles()): their middles no further
@@ -75,7 +77,8 @@ pub fn cells(mesh: &Mesh, chart: &Chart, world: &World, ask: &Ask) -> Result<Cel
     let mut out = Cells::default();
     let mut done = vec![false; mesh.len()];
     let mut queue: VecDeque<(usize, IBig, IBig)> = VecDeque::from([ask.start.clone()]);
-    while let Some((f, ir, jr)) = queue.pop_front() {
+    let mut others = ask.others.iter().cloned();
+    while let Some((f, ir, jr)) = queue.pop_front().or_else(|| others.next()) {
         if f >= mesh.len() {
             return Err(Stop::Bad(format!("face {f} of {}", mesh.len())));
         }
@@ -132,9 +135,9 @@ pub fn cells(mesh: &Mesh, chart: &Chart, world: &World, ask: &Ask) -> Result<Cel
         // Kept: those whose middle is no further than their radius past the window (a NaN place keeps nothing)
         let mut kept: Vec<[i64; 2]> = Vec::new();
         for &(kind, corners, count) in &found {
-            let points: Vec<V3> = corners[..count].iter().map(|&q| place_at(q / width, q % width)).collect();
+            let points = &corners.map(|q| place_at(q / width, q % width))[..count];
             let mut middle = [0.0; 3];
-            for p in &points {
+            for p in points {
                 for c in 0..3 {
                     middle[c] += p[c];
                 }
@@ -358,18 +361,18 @@ pub fn bars_floor(chart: &Chart, tiles: &bars::Tiles, ask: &BarsAsk) -> Result<F
         (plain.corners, plain.sizes, plain.codes)
     } else {
         let (corners, sizes, rows) =
-            split_near_flat(&plain.corners, &plain.sizes, 3, ask.split_middle, ask.split_tile, ask.split_ratio)
+            split_near_flat(plain.corners, plain.sizes, 3, ask.split_middle, ask.split_tile, ask.split_ratio)
                 .map_err(|error| Stop::Bad(error.0))?;
         let codes = rows.iter().map(|&r| plain.codes[r as usize]).collect();
         (corners, sizes, codes)
     };
     let c = ask.view.center;
-    let corners = corners
-        .chunks_exact(3)
-        .flat_map(|p| [(p[0] - c[0]) as f32, (p[1] - c[1]) as f32, (p[2] - c[2]) as f32])
-        .collect();
+    let mut from_center = Vec::with_capacity(corners.len());
+    for p in corners.chunks_exact(3) {
+        from_center.extend_from_slice(&[(p[0] - c[0]) as f32, (p[1] - c[1]) as f32, (p[2] - c[2]) as f32]);
+    }
     Ok(Floor {
-        corners,
+        corners: from_center,
         sizes,
         codes,
         lift: plain.lift,

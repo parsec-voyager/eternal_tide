@@ -3,6 +3,7 @@
 //! of smooth.rs (the code review's split of 16 December 2026), moved as it was.
 
 use super::*;
+use std::collections::BTreeSet;
 
 impl Smooth {
     /// By a border between quads and triangles (no polynomial piece there): the surface about face f's point (U, V)
@@ -130,17 +131,31 @@ pub(crate) fn shifted(coefficients: &[f64], n: usize, u0: f64, v0: f64) -> Vec<f
     out
 }
 
+/// A piece 2^-SMALL_PIECE of its face across, or whose coefficients are all under that, is taken in floats 2^up times
+/// itself (ExactLeaf::floats())
+const SMALL_PIECE: usize = 900;
+
 impl ExactLeaf {
-    /// The patch's coefficients as floats (each a whole number over a whole number, rounded once).
-    fn floats(&self) -> Vec<f64> {
-        self.patch.c.iter().map(|c| quotient(c, &self.patch.d)).collect()
+    /// The patch's coefficients as floats (each a whole number over a whole number, rounded once) times 2^up, and up:
+    /// 0, or for a piece so small beside its face that they or a step over its size would be past a float's range
+    /// (2^-1022) what makes the largest about 1 (the constant ones apart: 0 here, an expansion has its point exactly).
+    fn floats(&self) -> (Vec<f64>, usize) {
+        let (c, d) = (&self.patch.c, &self.patch.d);
+        let bits = c[3..].iter().map(|c| c.bit_len()).max().unwrap_or(0);
+        let under = d.bit_len().saturating_sub(bits);
+        if under < SMALL_PIECE && -bits_of(&self.size) < SMALL_PIECE as i64 {
+            return (c.iter().map(|c| quotient(c, d)).collect(), 0);
+        }
+        let float = |(k, c): (usize, &IBig)| if k < 3 { 0.0 } else { quotient(&(c << under), d) };
+        (c.iter().enumerate().map(float).collect(), under)
     }
 
     /// About the face's point (U, V) + h anchor (a point of this leaf's near the points asked), in steps of h: (E, c),
     /// so the point h (gi, gj) from (U, V) is S0 + h (c + sum E[a][b] (gi - anchor_0)^a (gj - anchor_1)^b): this
     /// patch's Taylor coefficients at the anchor in floats (about a point inside the piece nothing cancels), and
     /// the exact difference of its value there from the surface's at (U, V) (S0), over h, rounded once: a few steps
-    /// of h, as small as 2^-1000 of the face.
+    /// of h, as small as 2^-1000 of the face. With `strides`, (gi - anchor) in strides of so many steps, the third
+    /// returned: 1 but where the powers of an offset within reach may pass a float's range (stride_of()).
     pub(super) fn expansion(
         &self,
         n: usize,
@@ -149,17 +164,21 @@ impl ExactLeaf {
         h: &RBig,
         s0: &[RBig; 3],
         anchor: [f64; 2],
-    ) -> Result<(Vec<f64>, V3), Stop> {
+        strides: bool,
+    ) -> Result<(Vec<f64>, V3, f64), Stop> {
         let (s, t) = self.local(&(u + h * of_float(anchor[0])?), &(v + h * of_float(anchor[1])?));
-        let mut e = shifted(&self.floats(), n, to_float(&s), to_float(&t));
+        let (floats, up) = self.floats();
+        let mut e = shifted(&floats, n, to_float(&s), to_float(&t));
         // h^(a + b - 1) step^(a + b), as step times (h step)^(a + b - 1): h step, the lattice's step in the piece's
         // own parameters, is a number of ordinary size, where step's powers alone overflow (a piece 2^-130 of its
-        // face across, a quartic's eighth power)
-        let step = self.sign as f64 / to_float(&self.size);
+        // face across, a quartic's eighth power); step over the coefficients' 2^up
+        let size = quotient(&(self.size.numerator() << up), &IBig::from(self.size.denominator().clone()));
+        let step = self.sign as f64 / size;
         let ratio = to_float(&(h * whole(self.sign) / &self.size));
+        let stride = if strides { stride_of(&e, n, step, ratio) } else { 1.0 };
         for a in 0..n {
             for b in 0..n {
-                let k = if a + b > 0 { step * ratio.powf((a + b) as f64 - 1.0) } else { 0.0 };
+                let k = if a + b > 0 { step * stride * (ratio * stride).powf((a + b) as f64 - 1.0) } else { 0.0 };
                 for x in 0..3 {
                     e[(a * n + b) * 3 + x] *= k;
                 }
@@ -167,8 +186,25 @@ impl ExactLeaf {
         }
         let value = exact_value(&self.patch, n, &s, &t);
         let c = [0, 1, 2].map(|i| to_float(&((&value[i] - &s0[i]) / h)));
-        Ok((e, c))
+        Ok((e, c, stride))
     }
+}
+
+/// A piece's offsets are taken in steps while a unit, or the piece where it's smaller, is no more steps than this:
+/// their eighth powers are well inside a float's range a thousand units off
+const STRIDE_LEAST: f64 = 18_446_744_073_709_551_616.0;
+
+/// How many of the lattice's steps an offset on a piece is taken in at a time (ExactLeaf::expansion(): e, its
+/// coefficients in its own parameters; step and ratio, a step in them over h and whole): 1, or by a vertex of few faces
+/// deep down, where a step is far under a unit, about as many as a unit is or the piece has across, the less; a power
+/// of 2, so nothing's rounded for it. A foot was 3.4e38 steps off a vertex of three faces 250 halvings down the smooth
+/// Darb torus, that to the eighth past a float's range and the coefficient it's times 0: the piece had no point there,
+/// and the search ended short of it (1 random point in 3 wrong; 3 in 4 at 300 halvings; 23 December 2026).
+fn stride_of(e: &[f64], n: usize, step: f64, ratio: f64) -> f64 {
+    let length = |x: &[f64]| (x[0] * x[0] + x[1] * x[1] + x[2] * x[2]).sqrt() * step.abs();
+    let unit = 1.0 / length(&e[n * 3..n * 3 + 3]).max(length(&e[3..6]));
+    let steps = unit.min(1.0 / ratio.abs());
+    if steps.is_finite() && steps > STRIDE_LEAST { 2f64.powi(steps.log2().floor() as i32) } else { 1.0 }
 }
 
 impl Smooth {
@@ -197,18 +233,30 @@ impl Smooth {
         let (half, two, four) = (half(), whole(2), whole(4));
         // Down the tree: a node's own parameters of the points are A + B (gi, gj), A exact, B its step: which child
         // each is in, from the middle's place in steps, (1/2 - A) / B, exactly, then against the floats
+        // (Past 2^WALK_BITS steps across a face the walk's are 2^low of them, B with them: steps_expansion())
+        let low = usize::try_from(-bits_of(h)).unwrap_or(0).saturating_sub(WALK_BITS);
+        let (share, many) = (ldexp(1.0, -(low as i64)), RBig::from(IBig::ONE << low));
+        let four = four * &many;
         let mut stack: Vec<(Vec<u8>, Vec<usize>, RBig, RBig, RBig, ExactPlace)> =
-            vec![(Vec::new(), (0..gi.len()).collect(), u.clone(), v.clone(), h.clone(), ExactPlace::root())];
+            vec![(Vec::new(), (0..gi.len()).collect(), u.clone(), v.clone(), h * &many, ExactPlace::root())];
+        // The nodes the walk came to and hasn't, on a chart with the vertex fix: it goes on past them, for all the points
+        // need at once. A call is made again from its start for each need: right by a corner of three faces a cut of
+        // 160,000 tiles asked for 148, one at a time, a sixth of a second each.
+        let mut wanted: BTreeSet<(usize, Vec<u8>)> = BTreeSet::new();
         while let Some((path, rows, a_s, a_t, b, place)) = stack.pop() {
             if rows.is_empty() {
                 continue;
             }
-            if let Some(patch) = self.exact_leaf(face, &path)? {
+            let Some(found) = self.had(self.exact_leaf(face, &path), &mut wanted)? else { continue };
+            if let Some(patch) = found {
+                if !wanted.is_empty() {
+                    continue;
+                }
                 // Expanded about a point of the leaf's own among these (the middle one asked, in whole steps)
                 let leaf = place.leaf(patch);
                 let middle = rows[rows.len() / 2];
                 let anchor = [gi[middle].round_ties_even(), gj[middle].round_ties_even()];
-                let (mut e, c) = leaf.expansion(n, u, v, h, &s0, anchor)?;
+                let (mut e, c, _) = leaf.expansion(n, u, v, h, &s0, anchor, false)?;
                 e[..3].fill(0.0);
                 for &row in &rows {
                     let sum = patch::value(&e, n, gi[row] - anchor[0], gj[row] - anchor[1], 0, 0);
@@ -223,7 +271,7 @@ impl Smooth {
             let half_steps = to_float(&(&half / &size));
             let mut parts: [Vec<usize>; 4] = Default::default();
             for &row in &rows {
-                let (ds, dt) = (sign * (gi[row] - middle_s), sign * (gj[row] - middle_t));
+                let (ds, dt) = (sign * (gi[row] * share - middle_s), sign * (gj[row] * share - middle_t));
                 let c = match kind {
                     Kind::Quad => match (ds >= 0.0, dt >= 0.0) {
                         (true, true) => 2,
@@ -253,10 +301,31 @@ impl Smooth {
                 let mut down = path.clone();
                 down.push(c as u8);
                 // (A child under h / 8: |B|, h over the node's size, past 4)
-                if size > four && self.exact_leaf(face, &down)?.is_none() {
+                let near_vertex = if size > four {
+                    let Some(leaf) = self.had(self.exact_leaf(face, &down), &mut wanted)? else { continue };
+                    leaf.is_none()
+                } else {
+                    false
+                };
+                if near_vertex {
                     // Within h / 8 of an extraordinary vertex (at it, on a lattice): exactly, a point at a time
                     for row in sub {
-                        let p = self.exact_point(face, &(u + h * of_float(gi[row])?), &(v + h * of_float(gj[row])?))?;
+                        let (gi, gj) = (gi[row], gj[row]);
+                        let (mut at_u, mut at_v) = (u + h * of_float(gi)?, v + h * of_float(gj)?);
+                        if self.vertex_fix {
+                            // (one its offset's rounding off the vertex is the vertex: placed where it was, it walked
+                            // some fifty nodes of its face's tree down, each a round of the caller's)
+                            let rounding = 8.0 * f64::EPSILON * gi.abs().max(gj.abs());
+                            let near = |x: &RBig, end: i64| to_float(&((x - whole(end)) / h)).abs() <= rounding;
+                            let ends = kind.corners_whole().iter().copied();
+                            for (a, b) in ends {
+                                if near(&at_u, a) && near(&at_v, b) {
+                                    (at_u, at_v) = (whole(a), whole(b));
+                                    break;
+                                }
+                            }
+                        }
+                        let Some(p) = self.had(self.exact_point(face, &at_u, &at_v), &mut wanted)? else { continue };
                         out[row] = [0, 1, 2].map(|k| to_float(&((&p[k] - &s0[k]) / h)));
                     }
                     continue;
@@ -272,7 +341,22 @@ impl Smooth {
                 ));
             }
         }
-        Ok(out)
+        match wanted.len() {
+            0 => Ok(out),
+            1 => Err(Stop::Need(wanted.pop_first().map(|(face, path)| Need::Node(face, path)).expect("one"))),
+            _ => Err(Stop::Need(Need::Nodes(wanted.into_iter().collect()))),
+        }
+    }
+
+    /// What a walk of many points found; None for a node the chart hasn't, on one with the vertex fix, noted in `wanted`
+    fn had<T>(&self, found: Result<T, Stop>, wanted: &mut BTreeSet<(usize, Vec<u8>)>) -> Result<Option<T>, Stop> {
+        match found {
+            Err(Stop::Need(Need::Node(face, path))) if self.vertex_fix => {
+                wanted.insert((face, path));
+                Ok(None)
+            }
+            found => found.map(Some),
+        }
     }
 }
 
@@ -362,17 +446,19 @@ impl Smooth {
         // A level's tiles on a face are stepped from one point of it, its root: each root's tiles together, its
         // expansion worked out once for all their points (a tile's own, every time, was most of a level's steps: a
         // plain level is 15,000 tiles of one point or six each, on a few dozen roots, in no order of them)
-        let mut roots: Map<(usize, u64, u64), Vec<usize>> = Map::default();
-        let mut order: Vec<(usize, u64, u64)> = Vec::new();
+        let mut places: Map<(usize, u64, u64), usize> = Map::default();
+        let mut roots: Vec<((usize, u64, u64), Vec<usize>)> = Vec::new();
+        let mut last = usize::MAX;
         for t in 0..tiles {
             let key = (faces[t] as usize, ur[t].to_bits(), vr[t].to_bits());
-            roots
-                .entry(key)
-                .or_insert_with(|| {
-                    order.push(key);
-                    Vec::new()
-                })
-                .push(t);
+            // (most tiles have the last one's root: a piece's corners, a tile's pieces)
+            if roots.get(last).is_none_or(|(root, _)| *root != key) {
+                last = *places.entry(key).or_insert_with(|| {
+                    roots.push((key, Vec::new()));
+                    roots.len() - 1
+                });
+            }
+            roots[last].1.push(t);
         }
         // (Each root's tiles left to the exact way: where they are in the answer)
         let mut by_root: BTreeMap<(usize, u64, u64), Vec<usize>> = BTreeMap::new();
@@ -391,8 +477,8 @@ impl Smooth {
                 out[t * per * 3..(t + 1) * per * 3].copy_from_slice(&steps[k * per * 3..(k + 1) * per * 3]);
             }
         };
-        for key in order {
-            let rows = &roots[&key];
+        for (key, rows) in &roots {
+            let key = *key;
             let (f, u0, v0) = (key.0, f64::from_bits(key.1), f64::from_bits(key.2));
             if exact && !self.regular[f] {
                 by_root.entry(key).or_default().extend_from_slice(rows);

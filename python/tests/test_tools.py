@@ -1,10 +1,12 @@
 """The tools' own checks tried on what they're to refuse (tools/earth_rim.py, stereo_pairs.py, png_diff.py,
 gpu_segments.py, battery_compare.py, record_reference_features.py): made-up
-pictures and a made-up Blender, so neither ffmpeg, Blender nor a headset is needed. Run: python -I python/tests/test_tools.py"""
+pictures and a made-up Blender, so neither ffmpeg, Blender nor a headset is needed. And THIRD_PARTY.txt
+(tools/third_party.py) held to Cargo.lock, and the game's shaders to what a Mac takes. Run: python -I python/tests/test_tools.py"""
 import contextlib
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -167,7 +169,45 @@ def test_battery_pops():
     assert not flagged(0, 2) and not flagged(5, 8) and not flagged(9, 0)
 
 
+def test_third_party():
+    root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
+    with open(os.path.join(root, "THIRD_PARTY.txt"), encoding="utf-8") as f:
+        named = re.findall(r"^(\S+) (\d\S*): .*\((?:game|Blender wheel)", f.read(), re.M)
+    with open(os.path.join(root, "Cargo.lock"), encoding="utf-8") as f:
+        locked = set(re.findall(r'^name = "(.+)"\nversion = "(.+)"$', f.read(), re.M))
+    stale = [f"{name} {version}" for name, version in named if (name, version) not in locked]
+    assert len(named) > 40 and not stale, f"run tools/third_party.py again: {stale or len(named)}"
+
+
+def varyings(folder, name, read=None):
+    """How many varyings a shader of the game's has, as Godot counts them: one each, however small, and a matrix's
+    columns; its includes' too"""
+    read = {name} if read is None else read
+    with open(os.path.join(folder, name), encoding="utf-8") as f:
+        text = re.sub(r"//.*", "", f.read())
+    many = 0
+    for kind, copies in re.findall(r"^\s*varying\s+(?:flat\s+|smooth\s+)?(\w+)\s+\w+\s*(?:\[(\d+)\])?\s*;", text, re.M):
+        many += {"mat2": 2, "mat3": 3, "mat4": 4}.get(kind, 1) * int(copies or 1)
+    for other in re.findall(r'^\s*#include\s+"res://(.+)"', text, re.M):
+        if other not in read:
+            read.add(other)
+            many += varyings(folder, other, read)
+    return many
+
+
+def test_varyings():
+    # A Mac takes 31 of them, 15 are Godot's own, and a shader with more isn't made there, though it is on Linux: the
+    # Cantor cubes were drawn wrong with 17 (24 December 2026)
+    folder = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "godot")
+    many = {name: varyings(folder, name) for name in os.listdir(folder) if name.endswith(".gdshader")}
+    assert many["copies_cube.gdshader"] > 10, many
+    over = {name: count for name, count in many.items() if count > 31 - 15}
+    assert not over, f"more than the 16 varyings a Mac has room for: {over}"
+
+
 if __name__ == "__main__":
+    test_varyings()
+    test_third_party()
     test_rim()
     test_stereo()
     test_png_blocks()

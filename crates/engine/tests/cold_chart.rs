@@ -15,11 +15,13 @@ mod common;
 mod sub_map;
 
 use dashu::integer::IBig;
+use dashu::rational::RBig;
 use eternal_return_engine::below::{Below, World, below};
 use eternal_return_engine::cell_floor::{BuildAsk, BuildConstants};
 use eternal_return_engine::chart::Chart;
 use eternal_return_engine::levels::{Here, Levels, Map};
 use eternal_return_engine::motif::rule_motifs;
+use eternal_return_engine::numbers::quotient;
 use eternal_return_engine::smooth::{Smooth, Stop};
 use eternal_return_engine::sub_floor::{BuildMap, Drawing, build};
 use eternal_return_engine::supply::Supplier;
@@ -207,6 +209,81 @@ fn a_coarse_level_0_kept_from_the_start_world_builds_deep_down() {
     assert!(sizes.len() < 100, "a coarse level 0 that deep: the few bars round the drone, not {}", sizes.len());
     // (13 when this was written: the faces round the drone's exact trees, fifty levels deep by a corner)
     assert!(asks <= 40, "{asks} asks for the deep build");
+}
+
+/// A point far past a face's sides is, exactly, where the floats' walk over the sides has it, clamped as theirs is when
+/// it's past eight of them: a coarse level's tile is many times a small face's size, and the ends of its frame six of
+/// that face's sides off it. (It was an error, so no coarse build of level 0 came back past 24 levels down over one of
+/// 288 of this torus's 1,980 faces, and the flight stopped there.)
+#[test]
+fn a_point_far_past_a_faces_sides_is_exactly_where_the_floats_have_it() {
+    let map: SubMap = sub_map(NAME);
+    let chart = &map.smooth.as_ref().unwrap().chart;
+    let (mut far, mut most) = (0, 0.0f64);
+    for f in 0..map.mesh.len() {
+        for k in 0..24 {
+            let (sin, cos) = (std::f64::consts::TAU * (k as f64 + 0.3) / 24.0).sin_cos();
+            let out = [0.3, 0.8, 1.7, 3.1, 6.3][k % 5];
+            let (u, v) = (0.33 + out * cos, 0.34 + out * sin);
+            let (g, s, t, _) = chart.relocated(f, u, v);
+            let exact = |x: f64| RBig::try_from(x).unwrap();
+            let (on, a, b) = chart.relocated_exactly(f, &exact(u), &exact(v)).unwrap();
+            assert_eq!(on, g, "face {f}'s point ({u}, {v})");
+            let float = |x: &RBig| quotient(x.numerator(), &IBig::from(x.denominator().clone()));
+            most = most.max((float(&a) - s).abs()).max((float(&b) - t).abs());
+            far += (out > 6.0) as usize;
+        }
+    }
+    assert!(most < 1e-12, "{most} off the floats'");
+    println!("{far} points more than six sides off, {most} off the floats' at most");
+}
+
+/// ... and a coarse build of level 0 thirty levels down over six of those faces comes back
+#[test]
+fn a_coarse_level_0_builds_deep_over_faces_far_smaller_than_its_tiles() {
+    let mut map: SubMap = sub_map(NAME);
+    map.smooth.as_mut().unwrap().chart.vertex_fix = true;
+    let map = &map;
+    let chart = map.chart();
+    let data = read("built_smooth_darb.json");
+    let constants = constants(&data["constants"]);
+    let style = &data["builds"][0];
+    let of = Map {
+        rule: map.rule,
+        mesh: &map.mesh,
+        chart: &chart,
+        search: &map.search,
+        faces: &map.faces,
+        corner_edges: &map.corner_edges,
+        overbuilt: float(&data["constants"]["overbuilt"]),
+    };
+    let (outlined, cores) =
+        rule_motifs(map.rule, style["style"].as_str().unwrap(), float(&style["half_width"]), float(&style["outline"]))
+            .unwrap();
+    let drawing = Drawing::of(map.rule, &outlined, cores.as_ref());
+    let at = BuildMap { levels: &of, twist: &map.bend, drawing: &drawing, constants: &constants };
+    for face in [6, 11, 14, 22, 30, 1373] {
+        let n = IBig::ONE << 30;
+        let third = &n / IBig::from(3);
+        let world = World::new(n, map.rho, face, third.clone(), third);
+        let here = Here { text: "deep", world: &world, levels: 30 };
+        let near = [1.6, 3.5, 1.75];
+        let under = map.asked(|| below(&map.mesh, &chart, &map.search, &world, near, None)).unwrap();
+        let ask = BuildAsk {
+            d: 0,
+            coarse: true,
+            center: under.foot,
+            reach: 88901.0,
+            height: under.height,
+            foot: under.foot,
+            camera: near,
+            outline_within: 108895741715.0,
+            held: None,
+        };
+        let store = Levels::default();
+        let built = map.asked_ahead(|| build(&at, &store, &here, &under, &ask, 0.0));
+        assert!(built.is_ok(), "over face {face}: {:?}", built.err());
+    }
 }
 
 /// A give ahead let go between its splits (the host's builders: map.rs asked()) while another thread asks the same

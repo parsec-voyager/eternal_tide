@@ -12,7 +12,7 @@
 use crate::chart::{Chart, Nearest, V3};
 use crate::hash::Map;
 use crate::mesh::{Key, Mesh};
-use crate::numbers::{ExactPoint, int_float, quotient};
+use crate::numbers::{ExactPoint, int_float, ldexp, quotient};
 use crate::patch;
 use crate::smooth::{self, Stop};
 use dashu::base::{BitTest, Gcd, UnsignedAbs};
@@ -48,6 +48,9 @@ const REBASE_UNITS: f64 = 1_048_576.0;
 /// ... and never from one within so many units of it
 const REBASE_NEAR: f64 = 1e-3;
 const REBASE_PASSES: usize = 3;
+/// On a level the floats' search goes on, a nearest point this near a face's corner (its parameters) is taken for the
+/// corner's own: the other faces round it are looked at too
+const BY_VERTEX: f64 = 1e-6;
 /// How many bases' offsets a world keeps before it lets them all go
 const OFFSETS_KEPT: usize = 4096;
 
@@ -190,6 +193,11 @@ fn round_even(x: f64) -> f64 {
     x.round_ties_even()
 }
 
+/// The same as a whole number, of any size (0 for one that isn't finite)
+fn round_whole(x: f64) -> IBig {
+    IBig::try_from(round_even(x)).unwrap_or(IBig::ZERO)
+}
+
 impl World {
     pub fn new(n: IBig, rho: f64, face: usize, u: IBig, v: IBig) -> World {
         World {
@@ -239,6 +247,10 @@ impl World {
             _ => return None,
         };
         let n = IBig::from(k).pow(usize::try_from(levels).ok()?);
+        // (a text kept from before its mesh was edited can name a corner or a place the mesh no longer has)
+        if !mesh.has(&key, &n) {
+            return None;
+        }
         let (face, u, v) = mesh.params(&key, &n).into_iter().next()?;
         Some((levels, World::new(n, rho, face, u, v)))
     }
@@ -353,7 +365,7 @@ impl World {
     }
 
     /// The anchor's point in the mesh's own units, in floats (each coordinate rounded once)
-    fn anchor_float(&self, chart: &Chart) -> Result<V3, Stop> {
+    pub(crate) fn anchor_float(&self, chart: &Chart) -> Result<V3, Stop> {
         Ok(match self.anchor(chart)? {
             Exact::Ints(point) => {
                 let x = point.float(&IBig::ONE);
@@ -377,7 +389,7 @@ impl World {
     /// asked in each was worked out again, exactly, at every level of a split (World::face_about() deep down: most of
     /// the map's own surface's builds, the plain surface's two threads 87% in it in a dive, 21 December 2026); in
     /// lowest terms it's one key a point, its numbers smaller to work it out with, the same point rounded the same.
-    pub(crate) fn offset_at(&self, chart: &Chart, f: usize, i: &IBig, j: &IBig, m: &IBig) -> Result<V3, Stop> {
+    pub fn offset_at(&self, chart: &Chart, f: usize, i: &IBig, j: &IBig, m: &IBig) -> Result<V3, Stop> {
         // (from the size, never 0: dashu has no divisor of two zeros, and a corner of the face is 0 one way or both)
         let shared = IBig::from(
             [i, j].into_iter().filter(|x| !x.is_zero()).fold(m.unsigned_abs(), |g, x| g.gcd(&x.unsigned_abs())),
@@ -393,29 +405,35 @@ impl World {
         if let Some(found) = self.offsets.lock().unwrap().get(&key) {
             return Ok(*found);
         }
-        let found = match chart {
-            // (in fractions never brought to lowest terms: only the float of its difference from the anchor's is
-            // wanted, and lowest terms were most of a surface build deep down: smooth.rs's Relaxed)
-            Chart::Smooth(smooth) => {
-                let Exact::Fractions(anchor) = self.anchor(chart)? else { return bad("an anchor of another chart") };
-                let point = smooth.exact_point_kept(f, i, j, m)?;
-                let n = Relaxed::from_parts(self.n.clone(), dashu::integer::UBig::ONE);
-                [0, 1, 2].map(|k| {
-                    let x = (&point[k] - anchor[k].clone().relax()) * &n;
-                    quotient(x.numerator(), &IBig::from(x.denominator().clone()))
-                })
-            }
-            _ => {
-                let point = Self::exact(chart, f, i, j, m)?;
-                self.offset_of(&point, self.anchor(chart)?)?
-            }
-        };
+        let found = self.offset_in(chart, f, i, j, m, 0)?;
         let mut offsets = self.offsets.lock().unwrap();
         if offsets.len() >= OFFSETS_KEPT {
             offsets.clear();
         }
         offsets.insert(key, found);
         Ok(found)
+    }
+
+    /// World::offset_at() in units 2^low times the world's, for a point in lowest terms, not kept (a smooth chart
+    /// keeps the point itself). (low: 0 for a flat chart)
+    fn offset_in(&self, chart: &Chart, f: usize, i: &IBig, j: &IBig, m: &IBig, low: usize) -> Result<V3, Stop> {
+        match chart {
+            // (in fractions never brought to lowest terms: only the float of its difference from the anchor's is
+            // wanted, and lowest terms were most of a surface build deep down: smooth.rs's Relaxed)
+            Chart::Smooth(smooth) => {
+                let Exact::Fractions(anchor) = self.anchor(chart)? else { return bad("an anchor of another chart") };
+                let point = smooth.exact_point_kept(f, i, j, m)?;
+                let n = Relaxed::from_parts(self.n.clone(), dashu::integer::UBig::ONE);
+                Ok([0, 1, 2].map(|k| {
+                    let x = (&point[k] - anchor[k].clone().relax()) * &n;
+                    quotient(x.numerator(), &(IBig::from(x.denominator().clone()) << low))
+                }))
+            }
+            _ => {
+                let point = Self::exact(chart, f, i, j, m)?;
+                self.offset_of(&point, self.anchor(chart)?)
+            }
+        }
     }
 }
 
@@ -556,9 +574,63 @@ fn global_face(mesh: &Mesh, chart: &Chart, search: &Search, world: &World, q: V3
     let s = [a[0] + q[0] * (1.0 / n), a[1] + q[1] * (1.0 / n), a[2] + q[2] * (1.0 / n)];
     let reach: Vec<f64> = search.middle.iter().map(|m| norm([m[0] - s[0], m[1] - s[1], m[2] - s[2]])).collect();
     let least = reach.iter().cloned().fold(f64::INFINITY, f64::min);
-    let faces: Vec<usize> = (0..mesh.len()).filter(|&f| reach[f] - search.radius[f] <= least).collect();
+    let faces = (0..mesh.len()).filter(|&f| reach[f] - search.radius[f] <= least);
+    let Some((_, f, u, v)) = nearest_of(mesh, chart, search, s, faces)? else {
+        return bad("no face near the point");
+    };
+    let (i, j) = nearest_point(mesh.sides(f), u * n, v * n, n);
+    Ok((f, IBig::from(i as i64), IBig::from(j as i64)))
+}
+
+/// Where a walk of level m's cells within reach of p (map units from the anchor's point) starts on each of the mesh's
+/// parts that comes so near, but the part of face f, which it walks from the point below: the part's point nearest p,
+/// as a face and the level's lattice point nearest there. A walk goes from face to face across their sides, so it never
+/// leaves the part it's on: over one of the monkey's eyes only the eye had the floor's pattern, the head bare, and over
+/// the head the eyes were (23 December 2026). None on a level of 2^GLOBAL_BITS cells across or more, where the
+/// search's floats can't tell its points apart.
+#[allow(clippy::too_many_arguments)]
+pub fn other_parts(
+    mesh: &Mesh,
+    chart: &Chart,
+    search: &Search,
+    world: &World,
+    p: V3,
+    reach: f64,
+    f: usize,
+    m: &IBig,
+) -> Result<Vec<(usize, IBig, IBig)>, Stop> {
+    let mut starts = Vec::new();
+    if mesh.part_count() < 2 || *m >= (IBig::ONE << GLOBAL_BITS) {
+        return Ok(starts);
+    }
+    let a = world.anchor_float(chart)?;
+    let to_mesh = 1.0 / (world.rho * int_float(&world.n));
+    let s = [a[0] + p[0] * to_mesh, a[1] + p[1] * to_mesh, a[2] + p[2] * to_mesh];
+    let near = faces_within(search, world, chart, p, reach)?;
+    let m = int_float(m);
+    for part in (0..mesh.part_count()).filter(|&part| part != mesh.part_of(f)) {
+        let faces = near.iter().copied().filter(|&g| mesh.part_of(g) == part);
+        if let Some((square, g, u, v)) = nearest_of(mesh, chart, search, s, faces)?
+            && square.sqrt() <= reach * to_mesh
+        {
+            let (i, j) = nearest_point(mesh.sides(g), u * m, v * m, m);
+            starts.push((g, IBig::from(i as i64), IBig::from(j as i64)));
+        }
+    }
+    Ok(starts)
+}
+
+/// The point nearest s (the mesh's own coordinates) of some of its faces: how far it is (squared), its face and place
+/// there, each face searched by a few Gauss-Newton steps from its middle. None of no faces.
+fn nearest_of(
+    mesh: &Mesh,
+    chart: &Chart,
+    search: &Search,
+    s: V3,
+    faces: impl Iterator<Item = usize>,
+) -> Result<Option<(f64, usize, f64, f64)>, Stop> {
     let mut best: Option<(f64, usize, f64, f64)> = None;
-    for &f in &faces {
+    for f in faces {
         let triangle = mesh.sides(f) == 3;
         let (mut u, mut v) = if triangle { (1.0 / 3.0, 1.0 / 3.0) } else { (0.5, 0.5) };
         for _ in 0..SEARCH_STEPS {
@@ -580,9 +652,7 @@ fn global_face(mesh: &Mesh, chart: &Chart, search: &Search, world: &World, q: V3
             best = Some((square, f, u, v));
         }
     }
-    let Some((_, f, u, v)) = best else { return bad("no face near the point") };
-    let (i, j) = nearest_point(mesh.sides(f), u * n, v * n, n);
-    Ok((f, IBig::from(i as i64), IBig::from(j as i64)))
+    Ok(best)
 }
 
 /// A face's point nearest r (units from its lattice point (I, J)), as either chart's nearest() finds it
@@ -693,7 +763,7 @@ pub fn below(
             (4, _) => (-d[1], n - &vb),
             _ => (-d[1], n - &vb),
         };
-        let mut t = t0 + IBig::from(round_even(t_float) as i64);
+        let mut t = t0 + round_whole(t_float);
         if t < IBig::ZERO {
             t = IBig::ZERO;
         }
@@ -757,9 +827,8 @@ pub fn below(
                 if !(deep && at.d[0].is_finite() && at.d[1].is_finite()) {
                     break;
                 }
-                let whole = |d: f64| IBig::try_from(round_even(d)).unwrap_or(IBig::ZERO);
-                let mut i = (at.base.0.clone() + whole(at.d[0])).clamp(IBig::ZERO, n.clone());
-                let mut j = (at.base.1.clone() + whole(at.d[1])).clamp(IBig::ZERO, n.clone());
+                let mut i = (at.base.0.clone() + round_whole(at.d[0])).clamp(IBig::ZERO, n.clone());
+                let mut j = (at.base.1.clone() + round_whole(at.d[1])).clamp(IBig::ZERO, n.clone());
                 if mesh.sides(at.face) == 3 && &(i.clone() + &j) > n {
                     if i > j {
                         i = n - &j;
@@ -788,8 +857,8 @@ pub fn below(
                 (if ru == 0.0 { IBig::ZERO } else { n.clone() }, if rv == 0.0 { IBig::ZERO } else { n.clone() });
             let corner = !(mesh.sides(at.face) == 3 && ru == 1.0 && rv == 1.0);
             let on_corner = corner
-                && at.base.0.clone() + IBig::from(round_even(at.d[0]) as i64) == cu
-                && at.base.1.clone() + IBig::from(round_even(at.d[1]) as i64) == cv
+                && at.base.0.clone() + round_whole(at.d[0]) == cu
+                && at.base.1.clone() + round_whole(at.d[1]) == cv
                 && (at.d[0] - round_even(at.d[0])).abs() < 1e-6
                 && (at.d[1] - round_even(at.d[1])).abs() < 1e-6;
             // (not where the point is the last foot's face's, found from the last foot's base, which isn't a corner's:
@@ -800,7 +869,10 @@ pub fn below(
             let carried = from_foot
                 && (at.face, &at.base.0, &at.base.1) == (first.0, &first.1, &first.2)
                 && !(n_or_zero(&first.1) && n_or_zero(&first.2));
-            let near_corner = corner && deep && !carried && (fu - ru).abs() + (fv - rv).abs() < 1e-2;
+            let off = (fu - ru).abs() + (fv - rv).abs();
+            // (shallow, the floats' search stops a hair off a vertex, not on it: by one of three faces, where steps
+            // shrink as the way to it does, up to some 1e-7 of the face off)
+            let near_corner = corner && if deep { !carried && off < 1e-2 } else { off < BY_VERTEX };
             // (nor where the camera is straight over the point: that is its foot, whichever face it's on. Deep down the
             // surface about it is as good as flat, and a flight by a vertex searched every face round it each tick)
             if (on_corner || near_corner) && !(deep && at.straight) {

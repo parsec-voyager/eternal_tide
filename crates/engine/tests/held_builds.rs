@@ -1,15 +1,18 @@
 //! A floor level's build made to hold as the drone dives on ([`BuildAsk::held`]): cut for a drone 1024 times lower
 //! (the Godot host's) on its way straight down, its bar under that drone is within what a bar may stray from the surface (the map's
-//! bar_flatness, 0.2% of the height). Cut as it is today, for the drone where it is, the same bar is 15% to five
-//! times that drone's height off in a coarse build, and 3% to more than the height in eight plain builds of
+//! bar_flatness, 0.2% of the height). Cut as it is today, for the drone where it is, the same bar is 4% or
+//! more of that drone's height off in a coarse build, and 3% to more than the height in eight plain builds of
 //! fourteen: past the 2% the map's own surface is drawn behind, so hidden by it, or clear of it. On a smooth surface
 //! of triangles, eight round a corner, the drone over the widest bar of a cell: each coarse level's cell by that
 //! corner, from where the sight holds the body (world 14) to where it's a thousandth of a face (world 23), and a
 //! cell in a face's middle of the three levels under the coarsest, built plain in worlds 4 to 12; the levels the
 //! triangles monkey's slow dive leaves to their builds (TODO.md, "Pops where builds land late").
 //!
-//! What it costs in bars: a coarse build some thousand more at most (2,084); a plain one up to 2.7 times today's
-//! where the drone is high over small cells (world 4, 28,094 for 10,389), and fewer than today's from world 8 down.
+//! What it costs in bars: a coarse build some thousand more at most (2,104); a plain one up to 2.2 times today's
+//! where the drone is high over small cells (world 4, 26,077 for 11,760), and fewer than today's from world 8 down.
+//!
+//! And each of these levels built as today, for a drone split_ahead of its height: the same as for one that low with
+//! nothing ahead, to the last bit.
 //!
 //! A build's own limits are what the held one needed more of (bars.rs's HELD_MORE and its rounds): with the add-on's,
 //! the coarsest levels' bar under the foot was left whole, up to 135 of the lower drone's heights off the surface.
@@ -161,7 +164,11 @@ fn builds(coarse: bool, apex: bool, worlds: &[(i64, std::ops::RangeInclusive<i64
     let (outlined, cores) = (owned(&data["bars"]["outlined"]), owned(&data["bars"]["cores"]));
     let (outlined, cores) = (borrowed(&outlined), borrowed(&cores));
     let chart = Chart::Smooth(&smooth);
-    let map = BuildMap {
+    // (the same with nothing ahead: a build for the height it's asked at; the largest cells a coarse build splits go
+    // by the drone's height now either way)
+    let split_tile = constants.split_tile / constants.split_ahead;
+    let at_height = BuildConstants { split_ahead: 1.0, split_tile, ..constants.clone() };
+    let map_of = |constants| BuildMap {
         mesh: &mesh,
         chart: &chart,
         search: &search,
@@ -171,8 +178,9 @@ fn builds(coarse: bool, apex: bool, worlds: &[(i64, std::ops::RangeInclusive<i64
         tables: &tables,
         outlined: &outlined,
         cores: Some(&cores),
-        constants: &constants,
+        constants,
     };
+    let (map, map_at_height) = (map_of(&constants), map_of(&at_height));
     // The motif's widest bar of an up triangle: the drone over its middle
     let bars = outlined.iter().find(|bars| bars.kind == 1).unwrap();
     let corner =
@@ -206,9 +214,9 @@ fn builds(coarse: bool, apex: bool, worlds: &[(i64, std::ops::RangeInclusive<i64
                     other => break other.unwrap(),
                 }
             };
-            let mut built = |ask: &BuildAsk| -> (Floor, f64) {
+            let mut built = |map: &BuildMap, ask: &BuildAsk| -> (Floor, f64) {
                 loop {
-                    match build(&map, &world, levels, 2, ask) {
+                    match build(map, &world, levels, 2, ask) {
                         Err(Stop::Need(need)) => supplier.give(&smooth, &need).unwrap(),
                         other => {
                             other.unwrap();
@@ -217,7 +225,7 @@ fn builds(coarse: bool, apex: bool, worlds: &[(i64, std::ops::RangeInclusive<i64
                     }
                 }
                 let began = std::time::Instant::now();
-                let (floor, _) = build(&map, &world, levels, 2, ask).unwrap();
+                let (floor, _) = build(map, &world, levels, 2, ask).unwrap();
                 (floor, began.elapsed().as_secs_f64())
             };
             let now = BuildAsk {
@@ -257,7 +265,21 @@ fn builds(coarse: bool, apex: bool, worlds: &[(i64, std::ops::RangeInclusive<i64
                 }
                 most * times / height
             };
-            let (floor_now, took_now) = built(&now);
+            let (floor_now, took_now) = built(&map, &now);
+            // (every length that goes by the height goes by the one it's cut for: 22 December 2026, the bars were bent
+            // for the height now and cut for the lower one. Outlined as the build is, near or not)
+            let low = BuildAsk {
+                height: constants.split_ahead * height,
+                outline_within: if height < now.outline_within { now.outline_within } else { 0.0 },
+                ..now.clone()
+            };
+            let (floor_low, _) = built(&map_at_height, &low);
+            assert!(
+                floor_now.sizes == floor_low.sizes && floor_now.corners == floor_low.corners,
+                "world {levels} level {d}: {} bars, {} for a drone at the height it's cut for",
+                floor_now.sizes.len(),
+                floor_low.sizes.len()
+            );
             if floor_now.sizes.is_empty() || off(&floor_now, 1.0).is_nan() {
                 continue;
             }
@@ -271,7 +293,7 @@ fn builds(coarse: bool, apex: bool, worlds: &[(i64, std::ops::RangeInclusive<i64
             );
             for times in [8.0, HELD] {
                 // (the drone diving straight down: its course comes down to the point below)
-                let (floor, took) = built(&now.held([0.0; 3], [0.0; 3], times));
+                let (floor, took) = built(&map, &now.held([0.0; 3], [0.0; 3], times));
                 let (off_now, off_held) = (100.0 * off(&floor_now, times), 100.0 * off(&floor, times));
                 line += &format!(
                     " a drone {times} times lower: {off_now:.2}% of its height off; held {} bars {:.0} ms, {off_held:.2}%;",

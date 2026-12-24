@@ -3,6 +3,8 @@
 Facts about particular maps: how they're made, what they're made of, and the lessons each taught. How maps are built
 in Blender in general is in the add-on repo's `docs/maps.md`; the design rules are in [design.md](design.md).
 The Godot game's maps are exported from Blender into `godot/maps/` (git-ignored); on the Mac `fly <map>` flies one.
+A map exported again while it's flown there is loaded again in place, the drone where it was (`godot/reload.gd`; not
+in the headset, whose maps are packed in the app).
 
 ## Scene maps (a Blender scene of objects)
 
@@ -32,16 +34,33 @@ Decimation was tried and dropped: it fills the lattices' holes and coarsens near
 job. Loops are seamless when diving into TwistedTorus.002's nest by zoom; shrinking in place off-center flings the
 drone outward each loop (loops relabel about the nest's center), as in Blender.
 
+## The forest
+
+`forest` (The Forest in the game's list): 44 pines, oaks, poplars and maples on a round island, every tree's branches
+smaller trees of its kind, on and on, so any twig is flown into as a tree. Made by a script, not in Blender:
+`tools/copies_map.py vectors/maps/plane_2x2_strapwork.json forest vectors/maps/forest.copies.json` (the first map's sky
+and settings are taken), and kept there; copied into `godot/maps/` like any other. How it's drawn and what it takes:
+[TODO.md](../TODO.md), "A general fractal engine".
+
 ## The digit fractals
 
 `sierpinski` (the Sierpinski tetrahedron: factor 2, the even-parity corners kept, the middle octahedron shrinking
-away) and `gem_galaxy` (Cantor cubes: factor 3, 8 corners, a cross of 3 slabs shrinking away until the cube splits
-into 8), drawn as solid faces colored by direction (gems: +x magenta, -x violet, +y gold, -y orange, +z cyan, -z
-blue), the corners shading the value. The engine: `crates/engine/src/fractal.rs` (a cube lattice, kept digits, every
-level built from the anchor exactly) and `ErFractal`; the add-on's `fractal.py`. Built in Blender by
-`~/blender_tests/fractals/build_fractal.py -- <out> --shape sierpinski|gems`, exported as `*.fractal.json`. Auto
-scale in mesh mode on all three axes, loop by the factor. The gem galaxy should feel like zooming into a real object,
-not one that transforms as you get closer.
+away) and the Cantor cubes (factor 3, 8 corners, a cross of 3 slabs shrinking away until the cube splits into 8),
+drawn as solid faces colored by direction (gems: +x magenta, -x violet, +y gold, -y orange, +z cyan, -z blue), the
+corners shading the value. The engine: `crates/engine/src/fractal.rs` (a cube lattice, kept digits, every level built
+from the anchor exactly) and `ErFractal`; the add-on's `fractal.py`. Built in Blender by the add-on repo's
+`tools/map_builds/build_fractal.py -- <out> --shape sierpinski|gems`, exported as `*.fractal.json`. Auto scale in mesh
+mode on all three axes, loop by the factor.
+
+The Cantor cubes were the gem galaxy until 23 December 2026. Files made before keep `gem_galaxy` in their names (the
+map, its recording, its flights), and the game shows such a map under its new name, with the settings and the picture
+kept under the old one (`ui.gd`'s `RENAMED`).
+
+Both should feel like zooming into a real object, not one that transforms as you get closer: "just one consistent shape
+frozen in time" (the user, 23 December). Here they still open up. The engine that replaces this one draws them so that
+nothing moves, and the same files fly on it beside the old maps: `cp godot/maps/gem_galaxy.fractal.json
+godot/maps/cantor_cubes.copies.json`, and the same for `sierpinski`. A cube there is whole while it's under 6 pixels
+wide (the file's `endless.fractal.pixels`), and what opens it is only its gaps, coming in where they are.
 
 To be replaced by a general fractal engine (copies of copies: [TODO.md](../TODO.md), "A general fractal engine");
 the digit fractals stay until both fly the same on it. Lessons that hold for any endless fractal:

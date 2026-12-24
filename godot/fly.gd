@@ -42,6 +42,15 @@ var held := {}
 const KEYS := {"throttle": [KEY_W, KEY_S], "yaw": [KEY_D, KEY_A], "pitch": [KEY_UP, KEY_DOWN], "roll": [KEY_RIGHT, KEY_LEFT],
 	"scale": [KEY_X, KEY_Z], "zoom": [KEY_V, KEY_C], "lens_clip": [KEY_BRACKETRIGHT, KEY_BRACKETLEFT], "brake": [KEY_B, KEY_NONE], "orbit": [KEY_O, KEY_NONE]}
 var drone := false
+## Whether a keyboard flies the drone (the panel's Fly With; gamepad.gd sets it), and whether it's flown by the Easy
+## controls (easy.gd sets it: extra is then all there is to fly by, the mouse and the keys among it)
+var keyed := false
+var easy := false
+## Whether the world drifts by behind the start menu, nobody flying (menu.gd)
+var adrift := false
+## Whether it's shown plain, without the pilot's HUD and lines of numbers: behind the start menu, and in the first lesson
+## (menu.gd and lesson.gd)
+var plain := false
 ## Whether the pilot has touched a control since the app started (touched()): main.gd's flight log begins then, so an
 ## app left idle logs no flight; the controller's axes as they first read
 var handled := false
@@ -68,6 +77,9 @@ var flown := 0.0
 var printed := 0.0
 var aimed := false
 var clicked := false
+## How fast free flight moves the camera, as a drone's own meters a second: auto scale keeps a drone 10 of them over the
+## surface, so a height a second is 10 (sound.gd's wind, where there's no drone flown to ask)
+var glide := 0.0
 ## The controller axes that have reported a position (device, axis): Godot reads an axis as 0 until it first moves, which
 ## for a one-way control (the orbit switch, a throttle at the bottom of its stick) is halfway on; until then it's at rest
 var reported := {}
@@ -88,6 +100,9 @@ var replay_at := 0
 var replay_speed := 1.0
 var replay_to := 0.0
 var replay_loop := false
+## --replay-smooth: the states followed drawn on a smooth curve (the map's flight_between()), a flight log's nine a
+## second too, not each held till the next's time: how a movie of a flight is made (tests/replay_movie.gd)
+var replay_smooth := false
 var replayed := 0.0
 ## --replay-from=<s>: the replay begins that far into the flight (its state there followed from a standing start);
 ## --replay-hold=<s>: and stops there, the state then held (a test's: one moment of a flight looked at for a while)
@@ -118,6 +133,8 @@ func _ready() -> void:
 			spectator = true
 		elif argument == "--replay-loop":
 			replay_loop = true
+		elif argument == "--replay-smooth":
+			replay_smooth = true
 		elif argument.begins_with("--replay-from="):
 			replayed = float(argument.trim_prefix("--replay-from="))
 		elif argument.begins_with("--replay-hold="):
@@ -155,7 +172,16 @@ func replay_end() -> float:
 	return minf(end, replay_to) if replay_to > 0.0 else end
 
 
-## A spectator's frame: the replay's state for now (the last whose time has come), then the latest state followed and
+## The replay's state for now: the last whose time has come, or with --replay-smooth the one on the curve through it and
+## its neighbors (the two before and the two after: flight_between())
+func replay_state() -> String:
+	if not (replay_smooth and map.has_method("flight_between")):
+		return replay_states[replay_at]
+	var first := maxi(replay_at - 1, 0)
+	return map.flight_between(replay_times.slice(first, replay_at + 3), replay_states.slice(first, replay_at + 3), replayed)
+
+
+## A spectator's frame: the replay's state for now (replay_state()), then the latest state followed and
 ## the camera turned as the drone it gives
 func follow_frame(delta: float) -> void:
 	if not replay_states.is_empty():
@@ -167,7 +193,7 @@ func follow_frame(delta: float) -> void:
 		if replay_loop and replayed > replay_end():
 			replayed = 0.0
 			replay_at = 0
-		following = replay_states[replay_at]
+		following = replay_state()
 	if link != null and link.state != "":
 		# (the pilot on another map: nothing to follow till main.gd has loaded it)
 		following = link.shown() if link.map_file == link.loaded else ""
@@ -211,6 +237,8 @@ func axis(device: int, a: int) -> float:
 func _unhandled_input(event: InputEvent) -> void:
 	if spectator:
 		return
+	if easy:
+		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		rotate(Vector3.UP, -event.relative.x * turn)
 		rotate_object_local(Vector3.RIGHT, -event.relative.y * turn)
@@ -220,7 +248,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			map.select_center()
 		elif map.has_method("click_released"):
 			map.click_released()
-	elif event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+	elif event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE and not flies():
+		# (the drone flying, it opens the menu: main.gd's)
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED else Input.MOUSE_MODE_CAPTURED
 
 
@@ -240,7 +269,10 @@ func touched(axes: PackedFloat64Array, effects: Dictionary) -> bool:
 		if not is_nan(axes[a]) and absf(axes[a] - rest_axes[a]) > 0.2:
 			return true
 	for control in effects:
-		if not str(control).begins_with("shift_") and absf(float(effects[control])) > 0.2:
+		# (nor what the Easy controls say of the ground, easy.gd, nor the thrust's way without a thrust)
+		if str(control).get_slice("_", 0) in ["shift", "up", "tip"]:
+			continue
+		if absf(float(effects[control])) > 0.2:
 			return true
 	return false
 
@@ -254,6 +286,8 @@ func keys() -> Dictionary:
 			out[["throttle", "yaw", "pitch", "roll"][k]] = sticks[k]
 		return out
 	var out := extra.duplicate()
+	if easy:
+		return out
 	for control in KEYS:
 		var plus: Key = KEYS[control][0]
 		var minus: Key = KEYS[control][1]
@@ -279,10 +313,12 @@ func view(render_scale: float) -> void:
 		fov = own_lens[1]
 
 
-## Whether the drone is flown here, not the camera alone: a controller found since (Godot finds them a few frames in)
-## flies it too; on either side of the surface (under a sphere's or the Mandelbrot floor the height is negative)
+## Whether the drone is flown here, not the camera alone nor a pilot's followed: a controller found since (Godot finds
+## them a few frames in) flies it too; on either side of the surface (under a sphere's or the Mandelbrot floor the height
+## is negative). Nor does what the panel has it flown with keep an autopilot from its dive: with the keyboard or the Easy
+## controls saved there it stood still, waiting for them
 func flies() -> bool:
-	var flying := drone or (autopilot == 0.0 and not Pads.connected().is_empty())
+	var flying := not spectator and (drone or (autopilot == 0.0 and (keyed or easy or not Pads.connected().is_empty())))
 	return flying and map.has_flight() and absf(map.height()) > 0.0 and map.up() != Vector3.ZERO
 
 
@@ -320,6 +356,14 @@ func _process(delta: float) -> void:
 		return
 	# (a new map held till its first picture is whole, main.gd's load_hold: not flown blind)
 	if get_parent().load_hold >= 0.0:
+		return
+	# The world drifting by behind the start menu
+	if adrift:
+		if map.has_flight():
+			get_parent().menu.home_frame(delta)
+			global_transform.basis = map.camera_basis()
+		else:
+			stand()
 		return
 	# (how far from the surface, either side of it: under a sphere's or the Mandelbrot floor the height is negative, and
 	# the controls went dead there)
@@ -410,4 +454,5 @@ func _process(delta: float) -> void:
 	# than the whole height: through the surface, the height 40 times less in a frame)
 	var step := minf(delta, 0.35 / absf(dive)) if autopilot > 0.0 and dive != 0.0 else delta
 	handled = handled or move != Vector3.ZERO
+	glide = 10.0 * move.length() * speed
 	map.fly(global_transform.basis * move * h * speed * step + shift, delta)

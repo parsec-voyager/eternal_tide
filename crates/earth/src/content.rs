@@ -8,8 +8,14 @@
 //! place, asset.copyright the data's providers. Draco-compressed primitives (KHR_draco_mesh_compression) and textures
 //! that aren't JPEGs aren't read: Google serves neither, and another tileset's say so (Trouble::Format).
 
-use crate::geo::{Globe, IDENTITY, M4, V3, length, matrix_from_columns, multiply, sub, transform_point};
+use crate::geo::{
+    Globe, IDENTITY, M4, V3, add, geodetic, length, matrix_from_columns, multiply, outward, sub, times,
+    transform_point, unit,
+};
+use crate::made_up::Planet;
+use crate::shape::Shape;
 use serde_json::Value;
+use std::collections::HashMap;
 
 /// glTF is y-up, 3D Tiles z-up: a glTF's (x, y, z) is the tile's (x, -z, y) (3D Tiles' "glTF transforms")
 const Y_UP: M4 = [[1.0, 0.0, 0.0, 0.0], [0.0, 0.0, -1.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 0.0, 1.0]];
@@ -19,11 +25,13 @@ const Y_UP: M4 = [[1.0, 0.0, 0.0, 0.0], [0.0, 0.0, -1.0, 0.0], [0.0, 1.0, 0.0, 0
 pub struct Form {
     pub globe: Globe,
     pub mipmaps: bool,
+    /// The planet the tiles are made up from here (a source that starts with [`crate::made_up::SOURCE`]), not loaded
+    pub made_up: Option<&'static Planet>,
 }
 
 impl Default for Form {
     fn default() -> Self {
-        Form { globe: Globe::Ellipsoid, mipmaps: true }
+        Form { globe: Globe::Ellipsoid, mipmaps: true, made_up: None }
     }
 }
 
@@ -42,6 +50,9 @@ pub struct Part {
     pub uv: Vec<[f32; 2]>,
     pub triangles: Vec<[u32; 3]>,
     pub pixels: Option<Pixels>,
+    /// On a shape ([`crate::shape`]), each vertex's ground for the air over it: the way up, its height over sea level on
+    /// the Earth (meters), and the ground's scale. Empty anywhere else.
+    pub ground: Vec<[f32; 5]>,
 }
 
 #[derive(Debug, Clone)]
@@ -360,8 +371,7 @@ pub fn decode_content(data: &[u8], transform: Option<&M4>, form: Form) -> Result
     }
     let outer = multiply(&outer, &Y_UP);
     let copyright = gltf.pointer("/asset/copyright").and_then(|c| c.as_str()).unwrap_or("").to_string();
-    // Each piece: its points (on the globe), texture coordinates, triangles and image
-    let mut pieces: Vec<(Vec<V3>, Vec<[f32; 2]>, Vec<[u32; 3]>, Option<&[u8]>)> = Vec::new();
+    let mut pieces: Vec<Piece> = Vec::new();
     for (matrix, mesh) in mesh_instances(&gltf) {
         let m = multiply(&outer, &matrix);
         for primitive in mesh.get("primitives").and_then(|p| p.as_array()).into_iter().flatten() {
@@ -380,8 +390,7 @@ pub fn decode_content(data: &[u8], transform: Option<&M4>, form: Form) -> Result
             if width != 3 {
                 return Err("positions that aren't three numbers each".into());
             }
-            let points: Vec<V3> =
-                values.as_chunks::<3>().0.iter().map(|p| form.globe.place(transform_point(&m, *p))).collect();
+            let points: Vec<V3> = values.as_chunks::<3>().0.iter().map(|p| transform_point(&m, *p)).collect();
             let uv_name = format!("/attributes/TEXCOORD_{}", image.map_or(0, |i| i.1));
             let mut uv: Vec<[f32; 2]> = match primitive.pointer(&uv_name).and_then(|u| u.as_u64()) {
                 Some(index) => {
@@ -415,11 +424,148 @@ pub fn decode_content(data: &[u8], transform: Option<&M4>, form: Form) -> Result
                 return Err("a triangle's corner past the points".into());
             }
             let triangles = indices.as_chunks::<3>().0.iter().map(|t| [t[0], t[1], t[2]]).collect();
-            pieces.push((points, uv, triangles, image.map(|i| i.0)));
+            pieces.push(Piece::on(form.globe, &points, uv, triangles, image.map(|i| Picture::Jpeg(i.0))));
         }
     }
+    finished(pieces, copyright, form)
+}
+
+/// A tile's piece's picture: a JPEG as it came, or pixels already
+pub(crate) enum Picture<'a> {
+    Jpeg(&'a [u8]),
+    Pixels(Pixels),
+}
+
+/// A piece of a tile on its globe: its points, texture coordinates, triangles, picture, and on a shape its points' ground
+/// (Part's)
+pub(crate) struct Piece<'a> {
+    points: Vec<V3>,
+    uv: Vec<[f32; 2]>,
+    triangles: Vec<[u32; 3]>,
+    picture: Option<Picture<'a>>,
+    ground: Vec<[f32; 5]>,
+}
+
+/// A tile's edge on a shape is cut in two where the shape bends away from its middle by more than this share of the
+/// tile's size (a third of a pixel, at the size its texture is made to be seen at), at most BEND_ROUNDS times over and no
+/// further once it has BEND_POINTS points
+pub(crate) const BEND_SHARE: f64 = 0.0012;
+const BEND_ROUNDS: usize = 6;
+const BEND_POINTS: usize = 30_000;
+
+impl<'a> Piece<'a> {
+    /// A piece put on the globe, its points ECEF meters
+    fn on(
+        globe: Globe,
+        points: &[V3],
+        uv: Vec<[f32; 2]>,
+        triangles: Vec<[u32; 3]>,
+        picture: Option<Picture<'a>>,
+    ) -> Piece<'a> {
+        if let Globe::Shape(shape) = globe {
+            let places = points
+                .iter()
+                .map(|p| {
+                    let (lat, lon, h) = geodetic(*p);
+                    (outward(lat, lon), h)
+                })
+                .collect();
+            return Piece::bent(shape, places, uv, triangles, picture);
+        }
+        Piece { points: points.iter().map(|p| globe.place(*p)).collect(), uv, triangles, picture, ground: Vec::new() }
+    }
+
+    /// A piece put on the globe, its points as the ways there from the Earth's center and their heights (meters)
+    pub(crate) fn of_ways(
+        globe: Globe,
+        places: Vec<(V3, f64)>,
+        uv: Vec<[f32; 2]>,
+        triangles: Vec<[u32; 3]>,
+        picture: Option<Picture<'a>>,
+    ) -> Piece<'a> {
+        if let Globe::Shape(shape) = globe {
+            return Piece::bent(shape, places, uv, triangles, picture);
+        }
+        let points = places.iter().map(|(w, h)| globe.at(w[2].clamp(-1.0, 1.0).asin(), w[1].atan2(w[0]), *h)).collect();
+        Piece { points, uv, triangles, picture, ground: Vec::new() }
+    }
+
+    /// A piece put on a shape, its points as the ways there from the Earth's center and their heights (meters): its long
+    /// triangles cut where the shape bends under them. An edge is cut by itself alone, the same for both its triangles
+    /// (and for the next tile's, as good as): no cracks.
+    fn bent(
+        shape: &Shape,
+        mut places: Vec<(V3, f64)>,
+        mut uv: Vec<[f32; 2]>,
+        mut triangles: Vec<[u32; 3]>,
+        picture: Option<Picture<'a>>,
+    ) -> Piece<'a> {
+        let mut points = Vec::with_capacity(places.len());
+        let mut ground = Vec::with_capacity(places.len());
+        let mut put = |(way, h): (V3, f64), points: &mut Vec<V3>| {
+            let spot = shape.ground(way);
+            points.push(add(spot.place, times(spot.up, h * spot.scale)));
+            let up = unit(spot.up);
+            ground.push([up[0] as f32, up[1] as f32, up[2] as f32, h as f32, spot.scale as f32]);
+        };
+        for place in &places {
+            put(*place, &mut points);
+        }
+        let middle = times(points.iter().fold([0.0; 3], |a, p| add(a, *p)), 1.0 / points.len().max(1) as f64);
+        let slack = BEND_SHARE * points.iter().map(|p| length(sub(*p, middle))).fold(0.0, f64::max);
+        for _ in 0..BEND_ROUNDS {
+            let mut cuts: HashMap<(u32, u32), Option<u32>> = HashMap::new();
+            for t in &triangles {
+                for k in 0..3 {
+                    let (a, b) = (t[k].min(t[(k + 1) % 3]), t[k].max(t[(k + 1) % 3]));
+                    cuts.entry((a, b)).or_insert_with(|| {
+                        let ((wa, ha), (wb, hb)) = (places[a as usize], places[b as usize]);
+                        let place = (unit(add(wa, wb)), 0.5 * (ha + hb));
+                        let straight = times(add(points[a as usize], points[b as usize]), 0.5);
+                        if points.len() > BEND_POINTS || length(sub(shape.at(place.0, place.1), straight)) <= slack {
+                            return None;
+                        }
+                        put(place, &mut points);
+                        places.push(place);
+                        let (p, q) = (uv[a as usize], uv[b as usize]);
+                        uv.push([0.5 * (p[0] + q[0]), 0.5 * (p[1] + q[1])]);
+                        Some(places.len() as u32 - 1)
+                    });
+                }
+            }
+            if cuts.values().all(|c| c.is_none()) {
+                break;
+            }
+            let mut finer = Vec::with_capacity(triangles.len() * 2);
+            for t in &triangles {
+                let cut = [0, 1, 2].map(|k| cuts[&(t[k].min(t[(k + 1) % 3]), t[k].max(t[(k + 1) % 3]))]);
+                match cut {
+                    [None, None, None] => finer.push(*t),
+                    [Some(x), Some(y), Some(z)] => {
+                        finer.extend([[t[0], x, z], [x, t[1], y], [z, y, t[2]], [x, y, z]]);
+                    }
+                    _ => {
+                        // One or two edges cut: turned so that the first is cut and the one before it isn't
+                        let r = (0..3).find(|k| cut[*k].is_some() && cut[(*k + 2) % 3].is_none()).unwrap_or(0);
+                        let (a, b, c) = (t[r], t[(r + 1) % 3], t[(r + 2) % 3]);
+                        let Some(x) = cut[r] else { continue };
+                        match cut[(r + 1) % 3] {
+                            None => finer.extend([[a, x, c], [x, b, c]]),
+                            Some(y) => finer.extend([[a, x, c], [x, y, c], [x, b, y]]),
+                        }
+                    }
+                }
+            }
+            triangles = finer;
+        }
+        Piece { points, uv, triangles, picture, ground }
+    }
+}
+
+/// A tile's pieces as its Content, about the middle of them all
+pub(crate) fn finished(pieces: Vec<Piece>, copyright: String, form: Form) -> Result<Content, Trouble> {
     let (mut least, mut most) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
-    for p in pieces.iter().flat_map(|piece| piece.0.iter()) {
+    for p in pieces.iter().flat_map(|piece| piece.points.iter()) {
         for k in 0..3 {
             least[k] = least[k].min(p[k]);
             most[k] = most[k].max(p[k]);
@@ -429,9 +575,10 @@ pub fn decode_content(data: &[u8], transform: Option<&M4>, form: Form) -> Result
         return Ok(Content { center: [0.0; 3], radius: 0.0, parts: Vec::new(), copyright });
     }
     let center = [0.5 * (least[0] + most[0]), 0.5 * (least[1] + most[1]), 0.5 * (least[2] + most[2])];
-    let radius = pieces.iter().flat_map(|piece| piece.0.iter()).map(|p| length(sub(*p, center))).fold(0.0, f64::max);
+    let radius =
+        pieces.iter().flat_map(|piece| piece.points.iter()).map(|p| length(sub(*p, center))).fold(0.0, f64::max);
     let mut parts = Vec::with_capacity(pieces.len());
-    for (points, uv, triangles, image) in pieces {
+    for Piece { points, uv, triangles, picture, ground } in pieces {
         if triangles.is_empty() {
             continue;
         }
@@ -439,11 +586,15 @@ pub fn decode_content(data: &[u8], transform: Option<&M4>, form: Form) -> Result
             .iter()
             .map(|p| [(p[0] - center[0]) as f32, (p[1] - center[1]) as f32, (p[2] - center[2]) as f32])
             .collect();
-        let mut pixels = image.map(decode_jpeg).transpose()?;
+        let mut pixels = match picture {
+            Some(Picture::Jpeg(data)) => Some(decode_jpeg(data)?),
+            Some(Picture::Pixels(pixels)) => Some(pixels),
+            None => None,
+        };
         if let Some(p) = pixels.as_mut().filter(|_| form.mipmaps) {
             p.rgba = with_mipmaps(std::mem::take(&mut p.rgba), p.width, p.height);
         }
-        parts.push(Part { positions, uv, triangles, pixels });
+        parts.push(Part { positions, uv, triangles, pixels, ground });
     }
     Ok(Content { center, radius, parts, copyright })
 }

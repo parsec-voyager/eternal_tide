@@ -6,20 +6,6 @@ use super::*;
 
 #[godot_api(secondary)]
 impl ErSurfaceMap {
-    /// A test's (fly.gd's --replay-fly): a followed flight flown on from here, the drone this map's to fly again from the
-    /// pose and velocity followed last. Its features start over (a followed drone's are held): a step at rest first
-    /// has them measure from here, as the pilot's had from the step before, or the first step at the pilot's speed
-    /// would be made whole, no nearer the surface than its share and never stopped at it (approach_share(),
-    /// stop_at_surface(): from the last step's measure)
-    #[func]
-    fn take_flight(&mut self) {
-        self.following = false;
-        let velocity = self.drone.velocity();
-        self.drone.set_velocity([0.0; 3]);
-        self.fly_frame(&[], &BTreeMap::new(), eternal_return_core::features::STEP);
-        self.drone.set_velocity(velocity);
-    }
-
     /// Which side of the surface as it's drawn a ray from the camera that way (Godot's axes) meets first: 1 the side
     /// its polygons face (their corners counterclockwise), -1 the other, 0 if it meets none within the clip end. A
     /// test's: the side seen from where a flight starts, and after it (tests/fast_at_what_you_see.gd)
@@ -377,6 +363,59 @@ impl ErSurfaceMap {
             out.extend([level as f64, count as f64, straight, bent]);
         }
         PackedFloat64Array::from(out.as_slice())
+    }
+
+    /// The arches drawn now to fly through, the nearest first (at most so many): those whose hole's middle is within so
+    /// far of a place and whose radius is between these. Each: "at" (its middle), "through" and "up" (ways, their length
+    /// 1), "radius", "level" and "color". The places are from the drone's camera, in Godot's axes and map units
+    #[func]
+    fn arches(&self, near: Vector3, within: f64, least: f64, most: f64, count: i64) -> Array<VarDictionary> {
+        let mut out = Array::new();
+        let frames = self.map.as_ref().and_then(|m| m.frames.as_ref()).zip(self.frames.as_ref());
+        let Some((map, frames)) = frames else { return out };
+        let camera = self.drone.shown().position;
+        let from = map_axes(near);
+        let near = [0, 1, 2].map(|a| camera[a] + from[a]);
+        for arch in frames.arches(map, near, within, [least, most]).into_iter().take(count.max(0) as usize) {
+            let phase = map.phase(arch.level);
+            let color = map.colors.last().map(|c| c[phase % c.len()]).unwrap_or([0.8, 0.8, 0.8, 1.0]);
+            let mut one = VarDictionary::new();
+            one.set("at", godot_axes([0, 1, 2].map(|a| arch.middle[a] - camera[a])));
+            one.set("through", godot_axes(arch.through).try_normalized().unwrap_or(Vector3::BACK));
+            one.set("up", godot_axes(arch.up).try_normalized().unwrap_or(Vector3::UP));
+            one.set("radius", arch.radius);
+            one.set("level", arch.level);
+            one.set("color", Color::from_rgba(color[0], color[1], color[2], 1.0));
+            out.push(&one);
+        }
+        out
+    }
+
+    /// Places to keep hold of however far the drone goes and small it gets, after the first `kept` of those marked
+    /// before (the others are let go): each from the drone's camera (Godot's axes, map units) and a radius.
+    /// marked_places() has them in their turn as the drone is now, in the units of now, held within FAR (drone.rs) with
+    /// the way to them and how wide they look kept; empty if the world they were in can't be placed any more
+    #[func]
+    fn mark_places(&mut self, places: PackedVector4Array, kept: i64) {
+        let camera = self.drone.shown().position;
+        let placed = |p: &Vector4| {
+            let from = map_axes(Vector3::new(p.x, p.y, p.z));
+            marks::Mark::new([0, 1, 2].map(|a| camera[a] + from[a]), p.w as f64)
+        };
+        let new: Vec<_> = places.as_slice().iter().map(placed).collect();
+        self.marks.truncate(kept.max(0) as usize);
+        self.marks.extend(new);
+    }
+
+    #[func]
+    fn marked_places(&self) -> PackedVector4Array {
+        let camera = self.drone.shown().position;
+        let from = |mark: &marks::Mark| {
+            let (at, radius) = mark.from(camera);
+            let at = godot_axes(at);
+            Vector4::new(at.x, at.y, at.z, radius as f32)
+        };
+        self.marks.iter().map(from).collect()
     }
 
     /// The 3D frames drawn now, as JSON (tests/sub_floor_flight.gd): each instanced level shown (its posts, beams and

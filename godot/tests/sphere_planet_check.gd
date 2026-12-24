@@ -174,7 +174,7 @@ func start(path: String) -> bool:
 	main.hud.visible = false
 	# The fog is the map's sky's, not the planet's: off, so the pictures are the planet's and the motif's alone, as
 	# the add-on's are drawn (tools/sphere_planet_reference.py)
-	RenderingServer.global_shader_parameter_set("er_fog_in_materials", false)
+	main.set_fog("er_fog_in_materials", false)
 	var credit: String = map.attribution()
 	check(credit.contains("NASA"), "%s: its attribution is the pyramid's credit (\"%s\")" % [map.selected_name(), credit])
 	return true

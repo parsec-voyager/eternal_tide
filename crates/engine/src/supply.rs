@@ -257,9 +257,8 @@ impl Supplier {
         &self.shapes
     }
 
-    /// Face f's float tree's root: its shape's number, its points in the shape's order, and whether each of the
-    /// face's corners is a regular one for its scheme
-    pub fn root(&mut self, f: usize, chart: Option<&Smooth>) -> Result<(usize, Vec<V3>, Vec<bool>), Stop> {
+    /// The faces round face f, two rings of them, as a shape: the shape, and its vertices (the mesh's) in its order
+    pub(crate) fn shape_round(&self, f: usize) -> Result<(Shape, Vec<usize>), Stop> {
         let (order, at) = self.rings(f);
         let loops: Vec<Vec<usize>> = order.iter().map(|g| self.loops[*g].clone()).collect();
         let used: BTreeSet<usize> = loops.iter().flatten().copied().collect();
@@ -271,8 +270,13 @@ impl Supplier {
             IBig::ONE,
             self.boundary.iter().copied().filter(|e| used.contains(&e.0) && used.contains(&e.1)).collect(),
         );
-        let (shape, vertices) = Shape::of(&mesh, at)
-            .ok_or_else(|| Stop::Bad(format!("face {f}: its faces aren't joined by their edges")))?;
+        Shape::of(&mesh, at).ok_or_else(|| Stop::Bad(format!("face {f}: its faces aren't joined by their edges")))
+    }
+
+    /// Face f's float tree's root: its shape's number, its points in the shape's order, and whether each of the
+    /// face's corners is a regular one for its scheme
+    pub fn root(&mut self, f: usize, chart: Option<&Smooth>) -> Result<(usize, Vec<V3>, Vec<bool>), Stop> {
+        let (shape, vertices) = self.shape_round(f)?;
         let unit = shape.unit();
         let sides = self.loops[f].len();
         let regular = (0..sides).map(|corner| unit.corner_regular(corner, sides)).collect();
@@ -344,38 +348,44 @@ impl Supplier {
         self.patch_ints(self.loops[f].len(), &points, &(IBig::ONE << self.e))
     }
 
-    /// The node of irregular face f's exact tree down path: the faces round it as a mesh, and its face there
+    /// The node of irregular face f's exact tree down path: the faces round it as a mesh, and its face there. Worked
+    /// out from the nearest one kept above it, a level at a time (in a loop: a call a level ran out of its thread's
+    /// stack some thousand levels down, by a corner of the smooth Darb torus whose nodes above had been let go)
     fn node(&mut self, f: usize, path: &[u8]) -> Result<&Node, Stop> {
-        let key = (f, path.to_vec());
-        if !self.nodes.contains_key(&key)
-            && let Some(kept) = self.old_nodes.remove(&key)
-        {
-            self.nodes.insert(key.clone(), kept);
+        let mut kept = path.len();
+        loop {
+            let key = (f, path[..kept].to_vec());
+            if self.nodes.contains_key(&key) {
+                break;
+            }
+            if let Some(node) = self.old_nodes.remove(&key) {
+                self.nodes.insert(key, node);
+                break;
+            }
+            if kept == 0 {
+                let (order, at) = self.rings(f);
+                self.nodes.insert(key, (self.local(&order, true), at));
+                break;
+            }
+            kept -= 1;
         }
-        if !self.nodes.contains_key(&key) {
-            let found = match path.split_last() {
-                None => {
-                    let (order, at) = self.rings(f);
-                    (self.local(&order, true), at)
-                }
-                Some((last, above)) => {
-                    let (mesh, t) = self.node(f, above)?.clone();
-                    // The parent's split, kept for its other children
-                    let above_key = (f, above.to_vec());
-                    if !self.splits.contains_key(&above_key) {
-                        let split = self.old_splits.remove(&above_key).unwrap_or_else(|| mesh.subdivide());
-                        self.splits.insert(above_key.clone(), split);
-                    }
-                    let (finer, children) = &self.splits[&above_key];
-                    let child = children[t].get(*last as usize).copied().flatten().ok_or_else(|| {
-                        Stop::Bad(format!("face {f}: a child down {path:?} can't be worked out from its rings"))
-                    })?;
-                    finer.around(child, 2)
-                }
-            };
-            self.nodes.insert(key.clone(), found);
+        for (level, last) in path.iter().enumerate().skip(kept) {
+            let above = (f, path[..level].to_vec());
+            let (mesh, t) = &self.nodes[&above];
+            // The parent's split, kept for its other children
+            if !self.splits.contains_key(&above) {
+                let split = self.old_splits.remove(&above).unwrap_or_else(|| mesh.subdivide());
+                self.splits.insert(above.clone(), split);
+            }
+            let (finer, children) = &self.splits[&above];
+            let child = children[*t].get(*last as usize).copied().flatten().ok_or_else(|| {
+                let path = &path[..=level];
+                Stop::Bad(format!("face {f}: a child down {path:?} can't be worked out from its rings"))
+            })?;
+            let found = finer.around(child, 2);
+            self.nodes.insert((f, path[..=level].to_vec()), found);
         }
-        Ok(&self.nodes[&key])
+        Ok(&self.nodes[&(f, path.to_vec())])
     }
 
     /// What's at the node down face f's path: a regular piece's patch (its denominator and whole numbers), or a
@@ -447,6 +457,9 @@ impl Supplier {
                 let (leaf, corner) = self.at_node(*f, path)?;
                 chart.set_node(*f, path, leaf, corner)
             }
+            Need::Nodes(nodes) => {
+                nodes.iter().try_for_each(|(f, path)| self.give(chart, &Need::Node(*f, path.clone())))
+            }
             Need::Corner(f, path, k) => {
                 let point = self.corner(*f, path, *k)?;
                 chart.set_corner(*f, path, *k, point)
@@ -480,7 +493,7 @@ impl Supplier {
                 self.give(chart, need)?;
                 self.give_shapes(chart, vec![*shape])
             }
-            Need::Node(..) => {
+            Need::Node(..) | Need::Nodes(..) => {
                 if let Some(mut ahead) = self.give_ahead_from(chart, need)? {
                     while self.give_ahead_step(chart, &mut ahead) {}
                 }
@@ -501,10 +514,15 @@ impl Supplier {
                 self.give(chart, need)?;
                 // (by a border every piece is a split: there only what was asked)
                 Ok((!self.border()).then(|| Ahead {
-                    f: *f,
                     deepest: (2 * path.len()).max(path.len() + AHEAD_LEAST),
-                    splits: vec![path.clone()],
+                    splits: vec![(*f, path.clone())],
                 }))
+            }
+            Need::Nodes(nodes) => {
+                self.give(chart, need)?;
+                let longest = nodes.iter().map(|(_, path)| path.len()).max().unwrap_or(0);
+                Ok((!self.border())
+                    .then(|| Ahead { deepest: (2 * longest).max(longest + AHEAD_LEAST), splits: nodes.clone() }))
             }
             _ => self.give_ahead(chart, need).map(|_| None),
         }
@@ -515,8 +533,7 @@ impl Supplier {
     /// ([`AHEAD_LEAST`] levels at least). What can't be worked out is left for a walk to ask for, if one ever does
     /// (and hear why then).
     pub fn give_ahead_step(&mut self, chart: &Smooth, ahead: &mut Ahead) -> bool {
-        let f = ahead.f;
-        while let Some(at) = ahead.splits.pop() {
+        while let Some((f, at)) = ahead.splits.pop() {
             if at.len() >= ahead.deepest || chart.exact_split(f, &at) != Some(true) {
                 continue;
             }
@@ -529,7 +546,7 @@ impl Supplier {
                         continue;
                     }
                 }
-                ahead.splits.push(down);
+                ahead.splits.push((f, down));
             }
             return !ahead.splits.is_empty();
         }
@@ -611,11 +628,11 @@ impl Supplier {
     }
 }
 
-/// A give ahead's splits still to give, face f's exact tree under a node asked for ([`Supplier::give_ahead_from`])
+/// A give ahead's splits still to give, the faces' exact trees under the nodes asked for (each its face, the path:
+/// [`Supplier::give_ahead_from`])
 pub struct Ahead {
-    f: usize,
     deepest: usize,
-    splits: Vec<Vec<u8>>,
+    splits: Vec<(usize, Vec<u8>)>,
 }
 
 /// How many nodes of the faces' exact trees are kept before those not used since the last time there were as many
@@ -818,6 +835,28 @@ mod tests {
         assert!(most <= 2 * (64 + 25), "{most} nodes or splits kept");
         assert!(all.nodes.len() > 4 * 64, "the cube's chains ({}) are too few to turn the trees over", all.nodes.len());
         eprintln!("exact nodes: all {}, kept at most {most} of them", all.nodes.len());
+    }
+
+    /// A node asked for a long way under the nearest one kept is worked out in a loop, not a call a level (a corner's
+    /// node a thousand levels down, its thread's stack 2 MB: a crash): 600 levels in a thread with 256 KB, on a cube
+    #[test]
+    fn a_node_far_under_the_kept_ones_takes_no_more_stack() {
+        let positions = (0..8).map(|i| [(i >> 2 & 1) as f64, (i >> 1 & 1) as f64, (i & 1) as f64]).collect();
+        let loops = vec![
+            vec![0, 1, 3, 2],
+            vec![4, 6, 7, 5],
+            vec![0, 4, 5, 1],
+            vec![2, 3, 7, 6],
+            vec![0, 2, 6, 4],
+            vec![1, 5, 7, 3],
+        ];
+        let mut supplier = Supplier::new(positions, loops).unwrap();
+        let small = std::thread::Builder::new().stack_size(256 * 1024);
+        let asked = small.spawn(move || {
+            let (leaf, corner) = supplier.at_node(0, &[0; 600]).unwrap();
+            assert!(leaf.is_none() && corner.is_some(), "the node at the cube's corner is a split");
+        });
+        asked.unwrap().join().unwrap();
     }
 
     /// Every shape given at once, worked out side by side (give_floats()), is the shape a walk's own asks are given one at

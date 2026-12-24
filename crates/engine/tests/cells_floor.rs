@@ -69,7 +69,15 @@ fn built<'a>(
     coarse_coef: i64,
 ) -> (Ask<'a>, View, eternal_return_engine::cells::Floor) {
     let window = if coarse { reach * 2f64.sqrt() } else { reach };
-    let ask = Ask { m: &c.m, scale: 16.0, center, window, cap: 1024, start: (0, IBig::from(32), IBig::from(32)) };
+    let ask = Ask {
+        m: &c.m,
+        scale: 16.0,
+        center,
+        window,
+        cap: 1024,
+        start: (0, IBig::from(32), IBig::from(32)),
+        others: Vec::new(),
+    };
     let view = View {
         center,
         window: reach,
@@ -161,7 +169,7 @@ fn a_plain_build_is_its_walk_bars_and_cut() {
     let level = bars::Level { scale: 16.0, small: 1.0 / 64.0, unit: Some(1.0 / 1024.0) };
     let plain = bars::level_bars(&chart, &tiles, &tables, &level, &motif, None, &view, &MEASURES).unwrap();
     let (corners, sizes, rows) =
-        split_near_flat(&plain.corners, &plain.sizes, 3, [center[0], center[1], 40.0], 15.0, 4.0).unwrap();
+        split_near_flat(plain.corners, plain.sizes, 3, [center[0], center[1], 40.0], 15.0, 4.0).unwrap();
     let codes: Vec<i8> = rows.iter().map(|&r| plain.codes[r as usize]).collect();
     let from_center: Vec<f32> = corners
         .chunks_exact(3)

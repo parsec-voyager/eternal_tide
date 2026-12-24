@@ -22,6 +22,12 @@ signal taken
 
 var wanted := false
 var pictures: Array[Image] = []
+## Where each eye of the pictures was, and how it looked: the place it's drawn from (the world's), and the ways that its
+## picture's corners and all between them look (ways())
+var places: Array[Vector3] = []
+var lenses: Array[Projection] = []
+var turn := Basis.IDENTITY
+var offsets: Array[Vector3] = []
 
 
 func _init() -> void:
@@ -41,11 +47,32 @@ func take() -> Array[Image]:
 	return pictures
 
 
+## The ways (the world's, not a unit long) that places in an eye's picture look, each -1 to 1 across and up (the
+## renderer's own projection has up for down)
+func ways(eye: int, at: PackedVector2Array) -> PackedVector3Array:
+	var back := lenses[eye].inverse()
+	var out := PackedVector3Array()
+	for place in at:
+		var seen := back * Vector4(place.x, -place.y, 0.5, 1.0)
+		out.append(turn * (Vector3(seen.x, seen.y, seen.z) / seen.w - offsets[eye]))
+	return out
+
+
 func _render_callback(_type: int, data: RenderData) -> void:
 	if not wanted:
 		return
 	wanted = false
 	pictures = []
+	places = []
+	lenses = []
+	offsets = []
+	var scene := data.get_render_scene_data()
+	var camera := scene.get_cam_transform()
+	turn = camera.basis
+	for eye in scene.get_view_count():
+		offsets.append(scene.get_view_eye_offset(eye))
+		lenses.append(scene.get_view_projection(eye))
+		places.append(camera * offsets[eye])
 	var rd := RenderingServer.get_rendering_device()
 	var buffers: RenderSceneBuffersRD = data.get_render_scene_buffers()
 	var size := buffers.get_internal_size()
