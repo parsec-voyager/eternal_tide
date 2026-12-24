@@ -1,0 +1,4 @@
+shader_type spatial;
+render_mode unshaded, cull_disabled, depth_draw_never, fog_disabled, shadows_disabled;
+#include "res://march_bulb.gdshaderinc"
+#include "res://march_main.gdshaderinc"
