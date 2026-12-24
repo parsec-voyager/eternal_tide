@@ -13,8 +13,10 @@ extends Node
 ##
 ## --auto: in a headset, automatic resolution instead (crates/godot/src/march_share.rs): each map from each of FROM, a
 ## line a second ("XR MARCH <map> from <share>, 3 s: ...") till the share has stayed as it is for STILL seconds, or MOST
-## of them, then measured as above. --fly=<seconds>: nothing held still, each map dived into for so long (fly.gd's
-## autopilot, --dive=<heights a second>), a line a second.
+## of them, then measured as above. The first with a picture of the headset's own before and after ("XR SHOT
+## <map>_<share>", "XR SHOT <map>_auto_<share>").
+## --fly=<seconds>: nothing held still, each map dived into for so long (fly.gd's autopilot, --dive=<heights a second>),
+## a line a second.
 ##
 ## A frame of the headset's is 13.9 ms at 72 Hz, both eyes in it. Its system draws a view in fewer pixels as the GPU's
 ## load goes up (docs/quest.md), and the smaller picture is a share of those: each line tells how many it had in the
@@ -25,6 +27,8 @@ const SHARES := [1.0, 0.7, 0.5]
 const FROM := [0.5, 1.0]
 const STILL := 4
 const MOST := 25
+## Seconds for a picture of the headset's own
+const SHOT := 3.0
 ## Seconds a view is left to settle (its shader compiled, the GPU's clock up), then measured
 const SETTLE := 2.0
 const MEASURE := 4.0
@@ -114,12 +118,21 @@ func trace(what: String, seconds: int, till_still: bool) -> void:
 			return
 
 
+func shot(name: String) -> void:
+	print("XR SHOT %s_%.2f" % [name, main.map.resolution()])
+	await wait(SHOT)
+
+
 func follow(name: String) -> void:
 	for share: float in FROM:
 		main.map.set_resolution(share)
 		await wait(SETTLE)
+		if share == FROM[0]:
+			await shot(name)
 		main.map.set_auto_resolution(true)
 		await trace("%s from %.1f" % [name, share], MOST, true)
+		if share == FROM[0]:
+			await shot("%s_auto" % name)
 		await measure("%s auto from %.1f, at %.3f" % [name, share, main.map.resolution()])
 
 
