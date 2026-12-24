@@ -38,7 +38,12 @@ mkdir -p $out
 say() { print -r -- "$*" | tee -a $out/summary.txt }
 A=~/Library/Android/sdk/platform-tools/adb
 P=org.eternaltide.flight
-user_dir="$HOME/Library/Application Support/Godot/app_userdata/Eternal Tide Drone Sim"
+case $OSTYPE in
+  darwin*) user_dir="$HOME/Library/Application Support/Godot" godot=${GODOT_APP:-/Applications/Godot.app}/Contents/MacOS/Godot ;;
+  linux*) user_dir="${XDG_DATA_HOME:-$HOME/.local/share}/godot" godot=${GODOT:-godot} ;;
+  *) user_dir="$(cygpath $APPDATA)/Godot" godot=${GODOT:-godot} ;;
+esac
+user_dir+="/app_userdata/Eternal Tide Drone Sim"
 # The newest recorded flight of a map (for @flight:<map>)
 flight_of() { print -r -- ${here:h}/flights/*/*_$1.jsonl(Nom[1]) }
 # A flight of a map recorded where there's none yet: the autopilot's dive, 12 s (--flight-log: the pilot's own are kept)
@@ -98,7 +103,7 @@ while IFS='|' read -r -u 3 name host seconds args; do
   [[ $host != $where ]] && continue
   (( $# )) && (( ! ${argv[(Ie)$name]} )) && continue
   [[ -n $public && $args == *@public=no* ]] && (( ! $# )) && { left_out+=($name); continue }
-  chosen+=("$name|$seconds|$args")
+  chosen+=("$name|$(( seconds * ${SLOWER:-1} ))|$args")
 done 3< $here/regress_tests.txt
 lanes=${LANES:-$([[ $where == quest || -n $public ]] && print 1 || print 3)}
 beside=()
@@ -156,7 +161,7 @@ fly() {
   s=$SECONDS
   if [[ $where == mac && -n $script ]]; then
     # (a script of its own, no flight: headless, so no window)
-    timeout $seconds ${GODOT_APP:-/Applications/Godot.app}/Contents/MacOS/Godot --headless --path ${here:h}/godot --script res://tests/$name.gd > $dir/log.txt 2> $dir.run
+    timeout $seconds $godot --headless --path ${here:h}/godot --script res://tests/$name.gd > $dir/log.txt 2> $dir.run
     log=$dir/log.txt
     errors_pattern='^(ERROR|SCRIPT ERROR|USER ERROR)'
   elif [[ $where == mac ]]; then
