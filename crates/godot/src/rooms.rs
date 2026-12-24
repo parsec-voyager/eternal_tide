@@ -17,7 +17,10 @@
 //! The beams are selected as a surface map is (map::Selection); a click always selects them, whatever it points at. Let
 //! go, nothing is measured and the drone flies free at its size, through the beams too.
 //!
-//! A follower (the spectator view) takes a pilot's place, pose and selection each frame (flight_state(), follow()).
+//! A follower (the spectator view) takes a pilot's place, pose and selection each frame (flight_state(), follow()). A
+//! state between two of the pilot's (drone::blend_states()) has the later one's place in the rooms and a flat place
+//! between the two's: the follower goes to it from the later one's, straight back along the drone's way, through a
+//! window if there's one between.
 
 mod look;
 
@@ -47,6 +50,7 @@ const FOG_END: f64 = 2.17;
 const MOST_ROOMS: usize = 100_000;
 
 /// Where the drone is: its place in the rooms, and the flat place the core has it at
+#[derive(Clone)]
 struct Flown {
     place: Place,
     at: V3,
@@ -117,8 +121,11 @@ struct ErRooms {
     name: String,
     rooms: Option<Rooms>,
     flown: Flown,
+    /// Where the flat origin has been moved to in all (map units: process()): flat places tell of one space while it's
+    /// the same
+    middle: V3,
     /// Where the drone is as drawn, and the beams from there: the height the scripts read
-    shown: Place,
+    shown: Flown,
     closest: Option<Surface>,
     /// The eyes the frame's picture is drawn from, and how far each may be from there (frames_look())
     eyes: Vec<Eye>,
@@ -146,7 +153,8 @@ impl INode3D for ErRooms {
             name: String::new(),
             rooms: None,
             flown: Flown { place: Place::default(), at: [0.0; 3] },
-            shown: Place::default(),
+            middle: [0.0; 3],
+            shown: Flown { place: Place::default(), at: [0.0; 3] },
             closest: None,
             eyes: vec![],
             slack: 0.0,
@@ -175,6 +183,7 @@ impl INode3D for ErRooms {
         if !self.following && p.iter().any(|x| x.abs() > AWAY) {
             self.drone.rescale(1.0, p.map(|x| -x));
             self.flown.at = [0, 1, 2].map(|k| self.flown.at[k] - p[k]);
+            self.middle = [0, 1, 2].map(|k| self.middle[k] + p[k]);
         }
         self.show();
     }
@@ -251,10 +260,9 @@ impl ErRooms {
     fn show(&mut self) {
         let Some(rooms) = self.rooms.as_ref() else { return };
         self.flown.go(&rooms.room, rooms.unit, self.drone.pose.position);
-        let mut shown = Flown { place: self.flown.place.clone(), at: self.flown.at };
-        shown.go(&rooms.room, rooms.unit, self.drone.shown().position);
-        self.shown = shown.place;
-        self.closest = Some(rooms.beams.surface(&rooms.room, &self.shown));
+        self.shown = self.flown.clone();
+        self.shown.go(&rooms.room, rooms.unit, self.drone.shown().position);
+        self.closest = Some(rooms.beams.surface(&rooms.room, &self.shown.place));
     }
 
     /// A frame of dt: the drone flown by the raw axes and the keyboard's overrides (Drone::frame()) through the rooms
@@ -282,19 +290,21 @@ impl ErRooms {
     fn follow_state(&mut self, text: &str) -> Result<(), String> {
         let Some(rooms) = self.rooms.as_ref() else { return Err("no map loaded".into()) };
         let state = drone::read_state(text, "rooms", &self.name)?;
-        let world = state.get("world").ok_or("no world")?;
+        let middle: V3 = drone::floats(state.get("world").ok_or("no world")?, "middle")?;
+        let place = state.get("place").ok_or("no place")?;
         let mut address = Address::default();
-        for wall in world.get("walls").and_then(Value::as_array).ok_or("no walls crossed")? {
+        for wall in place.get("walls").and_then(Value::as_array).ok_or("no walls crossed")? {
             let wall = wall.as_u64().filter(|&w| w < rooms.room.walls.len() as u64).ok_or("a wall there isn't")?;
             address.cross(&rooms.room, wall as usize);
         }
-        let pose: [f64; 16] = drone::floats(world, "pose")?;
-        if !pose.iter().all(|x| x.is_finite()) {
-            return Err(format!("a pose {pose:?}"));
+        let pose: [f64; 16] = drone::floats(place, "pose")?;
+        let at: V3 = drone::floats(place, "at")?;
+        if !pose.iter().chain(&at).chain(&middle).all(|x| x.is_finite()) {
+            return Err(format!("a pose {pose:?} at {at:?} from {middle:?}"));
         }
         self.drone.follow(state.get("drone").ok_or("no drone")?)?;
         let pose = std::array::from_fn(|k| std::array::from_fn(|row| pose[4 * k + row]));
-        self.flown = Flown { place: Place { address, pose }, at: self.drone.pose.position };
+        (self.flown, self.middle) = (Flown { place: Place { address, pose }, at }, middle);
         self.following = true;
         self.selected.follow(&mut self.live, &state);
         Ok(())
@@ -348,14 +358,19 @@ impl ErRooms {
         }
     }
 
-    /// The flight as drawn now, for a follower (the spectator view): one line of JSON (drone::flight_state()), its world
-    /// the walls crossed from the first room to the drone's and its pose there (a matrix by its columns, exact)
+    /// The flight as drawn now, for a follower (the spectator view): one line of JSON (drone::state_frame()), its world
+    /// where the flat origin has been moved to, and beside the frame the drone's place in the rooms: the walls crossed
+    /// from the first room to its own, its pose there (a matrix by its columns) and the flat place that's at (exact)
     #[func]
     fn flight_state(&self) -> GString {
-        let pose: Vec<Value> = self.shown.pose.iter().flatten().map(|&x| drone::exact(x)).collect();
-        let world = serde_json::json!({"walls": self.shown.address.walls(), "pose": pose});
+        let pose: Vec<Value> = self.shown.place.pose.iter().flatten().map(|&x| drone::exact(x)).collect();
+        let world = serde_json::json!({"middle": self.middle.map(drone::exact)});
         let selected = self.selected.state(&self.name);
-        GString::from(drone::flight_state("rooms", &self.name, &self.drone, world, selected).as_str())
+        let mut state = drone::state_frame("rooms", &self.name, &self.drone, world, selected);
+        state["place"] = serde_json::json!({
+            "walls": self.shown.place.address.walls(), "pose": pose, "at": self.shown.at.map(drone::exact),
+        });
+        GString::from(state.to_string().as_str())
     }
 
     /// The eyes this frame's picture is drawn from (each one's transform in the world and its projection), for the rooms
@@ -375,7 +390,7 @@ impl ErRooms {
         let began = Instant::now();
         let map = self.base().get_global_transform();
         let Some(rooms) = self.rooms.as_mut() else { return };
-        rooms.look.draw(&rooms.room, &rooms.sight, &self.shown, map, &self.eyes, self.slack);
+        rooms.look.draw(&rooms.room, &rooms.sight, &self.shown.place, map, &self.eyes, self.slack);
         let spent = began.elapsed().as_secs_f64();
         self.draw_time = [spent, self.draw_time[1].max(spent), self.draw_time[2] + spent];
         self.draws += 1;
@@ -503,7 +518,7 @@ impl ErRooms {
     /// The walls crossed from the first room to the drone's: as many as the fewest windows between them
     #[func]
     fn windows(&self) -> PackedInt32Array {
-        self.shown.address.walls().iter().map(|&w| w as i32).collect()
+        self.shown.place.address.walls().iter().map(|&w| w as i32).collect()
     }
 
     /// A test's: the straight way from the drone to the middle of the window in a wall of its room (Godot's axes, map
@@ -513,7 +528,7 @@ impl ErRooms {
         let Some(rooms) = self.rooms.as_ref().filter(|r| (0..r.room.walls.len() as i64).contains(&wall)) else {
             return Vector3::ZERO;
         };
-        godot_axes(self.shown.way(&rooms.room, &rooms.room.window(wall as usize)).map(|x| rooms.unit * x))
+        godot_axes(self.shown.place.way(&rooms.room, &rooms.room.window(wall as usize)).map(|x| rooms.unit * x))
     }
 
     #[func]
@@ -524,7 +539,7 @@ impl ErRooms {
             format!(
                 "{} windows from the first room, {} rooms in view, {}k triangles, a beam {:.3} m off, drone x{:.3e}, \
                  drawing {last:.2} ms (mean {:.2}, most {most:.2})",
-                self.shown.address.walls().len(),
+                self.shown.place.address.walls().len(),
                 rooms.look.drawn.0,
                 rooms.look.drawn.1 / 1000,
                 self.height(),
@@ -537,12 +552,12 @@ impl ErRooms {
 
     #[func]
     fn trace(&self) -> GString {
-        let (at, shown) = (self.shown.pose[3], self.drone.shown());
+        let (at, shown) = (self.shown.place.pose[3], self.drone.shown());
         let way = shown.position;
         GString::from(
             format!(
                 "room {:?} at ({:.6}, {:.6}, {:.6}), flat ({:.4}, {:.4}, {:.4}) x{:.4e}",
-                self.shown.address.walls(),
+                self.shown.place.address.walls(),
                 at[0],
                 at[1],
                 at[2],

@@ -1,0 +1,81 @@
+# The Mac's Godot extension and Rust tests, built on Linux from every push that changes the Rust code and kept 14 days, so
+# that the owner's Mac, which everything waits for, takes them from here (tools/mac_builds.sh fetch) rather than compile
+# them. tools/mac_builds.sh says how they're built and found.
+
+name: mac builds
+
+on:
+  push:
+    branches: [main]
+    paths: &code ["crates/**", "Cargo.*", "tools/mac_builds.sh", ".github/workflows/mac_builds.yml"]
+  pull_request:
+    paths: *code
+  # (for a branch without a pull request, such as several joined for one run on the Mac)
+  workflow_dispatch:
+
+# (as wheels.yml's: a pull request's new push takes the place of its run, main's runs are let finish)
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+  actions: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    name: macos-arm64, from Linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      # The branch as it was pushed, which is what the Mac has: a pull request's own commit joins main's newest to it
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      # A pull request merged with nothing else new on main has the Rust code that was built for it
+      - name: Are there any of this code already?
+        id: before
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "name=$(tools/mac_builds.sh name)" >> "$GITHUB_OUTPUT"
+          if tools/mac_builds.sh find; then echo "there=1" >> "$GITHUB_OUTPUT"; fi
+
+      - uses: dtolnay/rust-toolchain@stable
+        if: ${{ !steps.before.outputs.there }}
+        with:
+          targets: aarch64-apple-darwin
+
+      - uses: taiki-e/install-action@v2
+        if: ${{ !steps.before.outputs.there }}
+        with:
+          tool: nextest@0.9.154
+
+      # Saved from main only, as wheels.yml's Quest job's
+      - uses: Swatinem/rust-cache@v2
+        if: ${{ !steps.before.outputs.there }}
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Build them
+        if: ${{ !steps.before.outputs.there }}
+        run: |
+          python3 -m venv "$RUNNER_TEMP/zig"
+          "$RUNNER_TEMP/zig/bin/pip" install -q ziglang==0.17.1
+          PATH="$RUNNER_TEMP/zig/bin:$PATH" tools/mac_builds.sh build
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !steps.before.outputs.there }}
+        with:
+          name: ${{ steps.before.outputs.name }}
+          path: |
+            target/mac-builds/libeternal_return_godot.dylib
+            target/mac-builds/mac-tests.tar.zst
+            target/mac-builds/built.txt
+          if-no-files-found: error
+          retention-days: 14
