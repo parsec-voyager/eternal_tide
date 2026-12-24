@@ -69,7 +69,8 @@ Sphere maps:
   icosahedron's. `sphere_sierpinski.rs`: the Sierpinski motifs. `planet.rs`: a planet's image under the motif.
 
 Solid fractals: `march.rs` (where the map is in one, exactly, and what a view and a ray ask of it), `march/folds.rs`
-(the Menger sponge by folding), `march/bulb.rs` (the Mandelbulb).
+(the Menger sponge by folding), `march/bulb.rs` (the Mandelbulb), `march/curve.rs` (a number with its slopes and
+second-order curve, for any formula).
 
 Others: `rooms.rs` (endless rooms, flat or in curved space: which room the drone is in and where in it, the rooms
 round it, the nearest beam), `fractal.rs` (endless digit fractals), `mandelbrot.rs` (the Mandelbrot floor's exact

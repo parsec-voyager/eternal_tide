@@ -270,6 +270,7 @@ fn bulb_exactly(place: &Place, view: &bulb::View, p: V3) -> f64 {
 fn the_bulb_keeps_its_digits_however_deep() {
     let mut random = Random(4242424242);
     let (mut told, mut rough) = (0, [0; 2]);
+    let (mut bends, mut balls) = (0, 0);
     dive(Kind::Bulb, &[1.0, 3.0, 6.0, 10.0, 16.0, 24.0], &mut random, |place, view, random| {
         let View::Bulb(view) = view else { unreachable!() };
         let deep = decades(place);
@@ -298,12 +299,26 @@ fn the_bulb_keeps_its_digits_however_deep() {
                 let off = (moved - told).abs() / (shell.stretch * shell.radius);
                 assert!(off < PIXEL, "1e-{deep:.0}: a ball {} across starts {off:.1e} off", shell.radius);
             }
+            // (and where a curve starts it, some steps on)
+            let bent = &shell.bent;
+            for _ in shell.start..bent.start {
+                camera.step();
+                point.step();
+            }
+            for k in 0..3 {
+                let moved = to_float(&(&point.z[k] - &camera.z[k]), place.bits);
+                let off = (moved - bent.offset[k].told(p)).abs() / (bent.stretch * shell.radius);
+                assert!(off < PIXEL, "1e-{deep:.0}: a ball {} across is bent {off:.1e} off", shell.radius);
+            }
+            bends += bent.start - shell.start;
+            balls += 1;
         }
     });
     // (Deep down the power stretches one way far more than another, and what's left out of the one is seen in the other. In
     // 400 dives 1 point in 24,000 was over a pixel off, by 3 at most. With a float32's digits it's about as few overall, but
     // up to 1 in 10 of a single view)
     assert!(rough[0] * 100 < told && rough[1] * 30 < told, "{rough:?} of {told} points over a pixel off");
+    assert!(bends > balls, "{balls} balls' points start only {bends} steps further along by their curves");
 }
 
 #[test]
@@ -393,8 +408,8 @@ fn a_ray_stops_at_the_surface() {
                 }
                 let way = random.way();
                 let Some(far) = view.meets([0.0; 3], way, PIXEL, REACH) else { continue };
-                // Plainly: each step no further than it's clear
-                let (mut along, pixel) = (0.0, view.nearer() * PIXEL);
+                // Plainly, to an eighth as near: each step no further than what's surely clear
+                let (mut along, pixel) = (0.0, PIXEL / 8.0);
                 while along < far && view.step(way.map(|x| x * along), pixel * along) >= TOUCH * pixel * along {
                     along += view.step(way.map(|x| x * along), pixel * along);
                 }

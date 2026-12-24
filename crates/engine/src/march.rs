@@ -16,6 +16,8 @@
 //!   own distance's size;
 //! - so a pixel's work and its rounding are the same at every depth, and its numbers ordinary float32 ones.
 //!
+//! (A drawn ray's points in the bulb start later still, by a curve: [`bulb::CURVED`].)
+//!
 //! The nearer a point is to the camera the later the level it may start from: the view is a set of balls about the
 //! camera ([`SHELLS`] of them, each [`SHELL_STEP`] times smaller than the last) with a start of its own each.
 //!
@@ -27,6 +29,7 @@
 //! Mandelbrot set (2013), taken here to three dimensions.
 
 pub mod bulb;
+pub mod curve;
 pub mod folds;
 
 use crate::chart::V3;
@@ -242,7 +245,7 @@ pub const FINE: f64 = 1.0;
 /// A ray steps this many times as far as it's clear: where the ball clear of the fractal at the step's end doesn't reach
 /// back to the one at its start, something may lie between them, and the step is taken again without (B. Keinert and
 /// others, "Enhanced Sphere Tracing", 2014). Over 8 dives' views (2026-12-22) it took 18.5 steps a ray for the sponge's
-/// 23.5 and 43 for the bulb's 60, the rays still under way after MOST_STEPS a fifth as many.
+/// 23.5, the rays still under way after MOST_STEPS a fifth as many. (The bulb's: [`bulb::RELAX`].)
 pub const RELAX: f64 = 1.5;
 pub const MOST_STEPS: usize = 160;
 
@@ -271,6 +274,14 @@ impl View {
         }
     }
 
+    /// How clear a drawn ray takes the view point p to be: [`View::step`], or what's further and as good as sure
+    pub fn stride(&self, p: V3, finest: f64) -> f64 {
+        match self {
+            View::Bulb(view) => view.stride(p, finest),
+            View::Folds(view) => view.distance(p, finest),
+        }
+    }
+
     /// The share of a pixel that a ray takes for one, all of it where the distances are the fractal's own (the shaders'
     /// NEARER)
     pub fn nearer(&self) -> f64 {
@@ -280,13 +291,21 @@ impl View {
         }
     }
 
+    /// How many times as far as it's clear a ray steps (the shaders' RELAX)
+    fn relax(&self) -> f64 {
+        match self {
+            View::Bulb(_) => bulb::RELAX,
+            View::Folds(_) => RELAX,
+        }
+    }
+
     /// How far along the ray from from along way (a unit vector) meets the fractal, within far, a pixel being pixel
     /// radians: marched as the shaders march it (None: it doesn't)
     pub fn meets(&self, from: V3, way: V3, pixel: f64, far: f64) -> Option<f64> {
         let pixel = self.nearer() * pixel;
         let (mut along, mut clear_before, mut went) = (0.0, 0.0, 0.0);
         for _ in 0..MOST_STEPS {
-            let clear = self.step(plus(from, way.map(|w| w * along)), FINE * pixel * along);
+            let clear = self.stride(plus(from, way.map(|w| w * along)), FINE * pixel * along);
             if went > clear_before && clear + clear_before < went {
                 along += clear_before - went;
                 (went, clear_before) = (0.0, 0.0);
@@ -295,7 +314,7 @@ impl View {
             if clear < TOUCH * pixel * along {
                 return Some(along);
             }
-            (went, clear_before) = (RELAX * clear, clear);
+            (went, clear_before) = (self.relax() * clear, clear);
             along += went;
             if along > far {
                 return None;
