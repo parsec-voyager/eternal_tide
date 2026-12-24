@@ -134,6 +134,24 @@ count apart: 4 or more runs a side. A "regression" from 6 dives a side isn't one
 - **Godot's own errors in any test's log are a FAIL**, as are script errors (every test counts them into its
   verdict; read `errors.txt`). GDScript has no `%e` or `%g`: use `String.num_scientific()`.
 
+## On GitHub's Macs
+
+What's only pass or fail needn't wait for the user's Mac: `.github/workflows/mac.yml` runs it on one of GitHub's,
+free for a public repo. It holds the engine's tests with those held to a Mac's math to the last bit (every other
+platform skips them), the Python tests on the Mac's wheel, and `tools/regress.sh <out> public`: the game's verdict
+tests, its window drawn by Metal, on this repo's own maps.
+
+- Start it with the label `mac` on a pull request (off and on again for another run), or by hand: `gh workflow run
+  mac.yml --ref <branch>`, with `-f what=engine` or `game` for half of it, `-f tests="ui_keys arch_pop"` for some of
+  the game's, `-f script=tools/<name>.sh` for a script of the branch's own as well (`-f what=script`: that alone).
+- Never on every push: GitHub has few Macs. Of the first 14 jobs (23 and 24 December 2026) 8 got one, after 3 seconds
+  to 19 minutes, and 6 were cancelled after 15 to 24 with "not acquired by Runner". That's GitHub's capacity, not the
+  code: run it again. Once there it takes under an hour: the extension 7 minutes, the game's tests 32, the engine's 12.
+- What a pass there leaves out: the maps that aren't public. A flat one is flown in the place of the torus and the smooth
+  maps (the runner's line names it), so nothing there bends or has corners or seams but the spheres. A change to the
+  floor, the frames or a smooth map still flies its own maps on the user's Mac.
+- Nothing timed: its graphics chip is an M1's shared with others. No frame rates, heat, batteries or pops.
+
 ## The Mac's timings
 
 The Mac is a fanless MacBook Air M1 with 8 GB. Its main-thread timings swing 2 to 10 times with heat, earlier load and

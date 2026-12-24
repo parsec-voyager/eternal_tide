@@ -9,7 +9,9 @@
 # The Mac's wheel (macos-arm64) isn't built here: tools/mac_wheel.sh builds and tests it on the owner's Mac, as this
 # job did, and attaches it to the release this workflow makes. GitHub's macOS runners are a fixed pool of real Macs:
 # on 10 December 2026 the macOS job waited 15 minutes for one and was cancelled five times in a day, a release
-# skipped with it, while every change is built and tested on that Mac before it's pushed anyway. The Quest's target isn't a Python wheel but the Godot extension (aarch64-linux-android via cargo-ndk):
+# skipped with it, while every change is built and tested on that Mac before it's pushed anyway. (What a Mac alone can
+# test runs on one of theirs when it's asked for: mac.yml.) The Quest's target isn't a Python wheel but the Godot
+# extension (aarch64-linux-android via cargo-ndk):
 # the quest job below cross-builds it and the tests, which no runner can run.
 
 name: wheels

@@ -142,7 +142,8 @@ is built on a Mac. How to start and fly it, for whoever gets it: [docs/playing.t
 cargo test --profile quick
 python3 -I python/tests/test_vectors.py
 python3 -I python/tests/test_engine.py      (needs the compiled module)
-tools/regress.sh <out folder> mac           (the game's verdict tests, in windows kept out of the way; quest: the headset's)
+tools/regress.sh <out folder> mac           (the game's verdict tests, in windows kept out of the way; quest: the headset's;
+                                            public: on a Mac with this repo's maps alone)
 tools/mac_battery.sh <out folder>           (the flight tests on thirteen maps; tools/quest_battery.sh: in the headset)
 ```
 
