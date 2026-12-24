@@ -15,6 +15,11 @@
 # one flown in its place (stand_in, below), which its line says: a flat one, without a torus's bend, corners and seams,
 # so a pass says less of the floor and the frames than on the map the test was written on. What can't be flown that way
 # (@public=no in the list) is left out, and named at the end.
+# On a Mac the tests marked @beside in the list are flown several at once (LANES, 3; 1: one after another, as the
+# headset's are, and `public`'s: on GitHub's Mac, with 3 cores, three at once saved 3 minutes of 25), after the others,
+# flown alone: those that go by the clock, or use the link's ports. One that doesn't pass beside others is flown again
+# alone at the end, and its line says so: a pass then is one to look at, not yet a pass (a fault that shows now and then
+# is one too).
 #   tools/regress.sh /tmp/er_regress1 mac
 #   tools/regress.sh /tmp/er_regress1 mac ui_keys spectator_switch
 #   tools/regress.sh /tmp/er_regress1 public
@@ -94,16 +99,27 @@ while IFS='|' read -r -u 3 name host seconds args; do
   [[ -n $public && $args == *@public=no* ]] && (( ! $# )) && { left_out+=($name); continue }
   chosen+=("$name|$seconds|$args")
 done 3< $here/regress_tests.txt
+lanes=${LANES:-$([[ $where == quest || -n $public ]] && print 1 || print 3)}
+beside=()
+(( lanes > 1 )) && beside=(${(M)chosen:#*@beside*})
+(( $#beside > 1 )) || beside=()
+alone=(${chosen:|beside})
 source $here/progress.sh
 progress_begin "${(C)where} regression" ${chosen%%|*}
-for line in $chosen; do
+# A flight in the background is stopped with this script (Ctrl-C, a timeout), or it goes on hidden under what's next
+trap 'for pid in $out/*.pid(N); do kill $(<$pid) 2> /dev/null; done; exit 143' TERM INT HUP
+
+# One test flown, and its lines said. Beside others ($2, how many at once), one that doesn't pass says nothing yet: its
+# verdict is kept in <out>/<name>.beside for the flight alone.
+fly() {
+  local line=$1 others=${2:-}
   name=${line%%|*}; line=${line#*|}; seconds=${line%%|*}; args=${line#*|}
-  progress_step $name
   dir=$out/$name
   rm -rf $dir; mkdir -p $dir/out
   flight_args=(); godot_args=(); no_flight=; script=; test=$name; after=; flown=
   for word in ${=args}; do
     [[ $word == @script ]] && { script=1; continue }
+    [[ $word == @beside ]] && continue
     [[ $word == @test=* ]] && { test=${word#@test=}; continue }
     [[ $word == @after=* ]] && { after=${word#@after=}; continue }
     [[ $word == @res=* ]] && { godot_args=(--resolution ${word#@res=}); continue }
@@ -131,7 +147,7 @@ for line in $chosen; do
   # by construction, spectator_order's: the review of 18 December 2026)
   if [[ -n $no_flight ]]; then
     say "regress $name: NO VERDICT (no recorded flight of $no_flight in flights/: tools/flights.sh pull), 0 s"
-    continue
+    return
   fi
   # (the map flown when none is named, torus_strapwork, isn't there: the first by name would be, the Earth)
   [[ -n $public && -z $script && -z ${flight_args[(r)--map=*]} ]] && flight_args+=(--map=res://maps/plane_penrose_frames.json)
@@ -143,7 +159,12 @@ for line in $chosen; do
     log=$dir/log.txt
     errors_pattern='^(ERROR|SCRIPT ERROR|USER ERROR)'
   elif [[ $where == mac ]]; then
-    timeout $seconds $here/godot_test.sh $dir $godot_args -- $flight_args --test=res://tests/$test.gd --profile=user://$profile.json > $dir.run 2>&1
+    # (a run that was stopped leaves its test's settings, which the next then starts with)
+    rm -rf "$user_dir/$profile.json" "$user_dir/${profile}_thumbnails"
+    timeout $seconds $here/godot_test.sh $dir $godot_args -- $flight_args --test=res://tests/$test.gd --profile=user://$profile.json > $dir.run 2>&1 &
+    print $! > $out/$name.pid
+    wait $!
+    rm -f $out/$name.pid
     log=$dir/log.txt
     rm -rf "$user_dir/$profile.json" "$user_dir/${profile}_thumbnails"
     errors_pattern='^(ERROR|SCRIPT ERROR|USER ERROR)'
@@ -172,10 +193,52 @@ for line in $chosen; do
   else
     verdict="NO VERDICT ($(grep -m1 -E "$errors_pattern" $raw 2>/dev/null | sed -E 's/^.*godot *: //' | cut -c1-140))"
   fi
+  wrong=
+  (( ${errors:-0} > 0 )) && wrong="$errors of Godot's in its log FAIL (the most: $(grep -E "$errors_pattern" $raw | grep -v 'leaked at exit' | sed -E 's/^.*godot *: //' | sort | uniq -c | sort -rn | head -1 | sed 's/^ *//' | cut -c1-120))"
+  if [[ -n $others && ( $verdict != PASS || -n $wrong ) ]]; then
+    print -r -- "$verdict${wrong:+, $wrong}, $took s" > $out/$name.beside
+    rm -rf $out/$name.first; mv $dir $out/$name.first
+    print -r -- "regress $name: not a pass beside others, flown again alone later: $(<$out/$name.beside)"
+    return
+  fi
+  [[ -f $out/$name.beside ]] && flown+=", alone; beside others it wasn't a pass ($name.first): ${${$(<$out/$name.beside)//FAIL/fail}//NO VERDICT/no verdict}"
   say "regress $name: $verdict, $took s$flown"
-  (( ${errors:-0} > 0 )) && say "regress $name errors: $errors of Godot's in its log FAIL (the most: $(grep -E "$errors_pattern" $raw | grep -v 'leaked at exit' | sed -E 's/^.*godot *: //' | sort | uniq -c | sort -rn | head -1 | sed 's/^ *//' | cut -c1-120))"
+  [[ -n $wrong ]] && say "regress $name errors: $wrong"
+  return 0
+}
+
+rm -f $out/*.beside(N) $out/*.pid(N)
+# (alone first, on a Mac not yet warmed by several at once)
+for line in $alone; do
+  progress_step ${line%%|*}
+  fly $line
+done
+waiting=($beside) again=()
+typeset -A flying began
+while (( $#waiting || $#flying )); do
+  while (( $#waiting && $#flying < lanes )); do
+    name=${waiting[1]%%|*}
+    fly $waiting[1] $lanes &
+    job=$!   # (by way of a name: straight into the array zsh puts the two characters)
+    flying[$name]=$job began[$name]=$SECONDS
+    shift waiting
+    progress_beside $lanes ${(k)flying}
+  done
+  sleep 0.5
+  for name in ${(k)flying}; do
+    kill -0 $flying[$name] 2> /dev/null && continue
+    unset "flying[$name]"
+    progress_took $name $(( SECONDS - began[$name] ))
+    if [[ -f $out/$name.beside ]]; then again+=(${(M)beside:#$name\|*}); progress_more $name; fi
+    progress_beside $lanes ${(k)flying}
+  done
+done
+for line in $again; do
+  progress_step ${line%%|*}
+  fly $line
 done
 progress_end
 (( $#left_out )) && say "regress left out, needing what isn't public: $left_out"
 [[ $where == quest ]] && $A shell am force-stop $P
-say "regress done: $(grep -c ': PASS' $out/summary.txt) pass, $(grep -cE ': FAIL|FAIL \(' $out/summary.txt) fail lines, $(grep -c 'NO VERDICT' $out/summary.txt) without a verdict"
+only_alone=$(grep -c "beside others it wasn't a pass" $out/summary.txt)
+say "regress done: $(grep -c ': PASS' $out/summary.txt) pass, $(grep -cE ': FAIL|FAIL \(' $out/summary.txt) fail lines, $(grep -c 'NO VERDICT' $out/summary.txt) without a verdict$( (( only_alone )) && print -r -- "; $only_alone passed or failed alone after going wrong beside others: look at each")"
