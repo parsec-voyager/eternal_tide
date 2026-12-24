@@ -38,6 +38,7 @@ The point below and the map's surface:
   `smooth/steps.rs` (a lattice's steps on it), `smooth/nearest.rs` (a face's nearest point).
 - `subdivide.rs`: a few faces split by their scheme's rules, exactly. `supply.rs`, `supply_bounds.rs`: what a
   smooth chart's trees ask for, and its faces' bounds, answered from the mesh itself.
+- `threads.rs`: the threads started here that nobody waits for, for a host to see them end.
 - `numbers.rs`: exact numbers (for scales no float can hold) and their way back to floats.
 - `closest.rs`: the nearest point of a set of triangles, and the first a ray hits.
 - `faces.rs`, `centers.rs`: a labeled mesh's faces and the point below as each face sees it.
@@ -124,6 +125,7 @@ Surface maps (`ErSurfaceMap`):
 - `reloaded.rs`: where the drone is, found again on the map loaded again from a changed file.
 - `map.rs`: a map file as the add-on's `tools/export_map.py` writes it, loaded.
 - `patches.rs`: a cells map's floor levels drawn with no builds. `sub_patches.rs`: a substitution map's.
+  `rungs_ahead.rs`: the thread that cuts a dive's next levels' tiles for it (`--rungs-ahead=0`: none).
 - `built_levels.rs`: the floor's built levels, uploaded as they land. `floor_view.rs`: their pieces outside
   the view blanked (laid by `mesh_data.rs`'s `finish_pieces()` as they're built). `workers.rs`: the floor's build threads.
 - `plain.rs`: the map's own surfaces under every floor level. `rays.rs`: rays against a surface's triangles.
