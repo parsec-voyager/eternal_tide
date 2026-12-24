@@ -167,4 +167,4 @@ xr_shut               | quest | 120 | --map=res://maps/torus_strapwork.json
 xr_stereo             | quest | 90  | @after=stereo_pairs.py --map=res://maps/monkey.json
 xr_throttle           | quest | 120 | --map=res://maps/torus_strapwork.json
 xr_velocity           | quest | 120 | --map=res://maps/torus_strapwork.json
-xr_yoyo               | quest | 200 | @pc=headless --map=res://maps/monkey_smooth.json
+xr_yoyo               | quest | 200 | --map=res://maps/monkey_smooth.json
