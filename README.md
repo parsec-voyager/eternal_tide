@@ -135,12 +135,12 @@ For someone else's computer (Windows, Linux or a Mac), a zip to unpack and play,
 tools/desktop_build.sh windows <out folder> plane_penrose_frames      (or linux, or mac)
 ```
 
-GitHub builds the extension for Windows and Linux in every pull request and starts the game on each
+GitHub builds the extension for Windows and Linux after each merge and starts the game on each
 ([.github/workflows/game.yml](.github/workflows/game.yml)); the script's head says how to use its extensions. The Mac's
 is built on a Mac. How to start and fly it, for whoever gets it: [docs/playing.txt](docs/playing.txt).
 
 For the Quest as Meta's store takes it, a release build checked against the store's rules for an upload
-([docs/quest-store.md](docs/quest-store.md)); GitHub makes and checks one in every pull request too:
+([docs/quest-store.md](docs/quest-store.md)); GitHub makes and checks one after each merge too:
 
 ```
 tools/quest_build.sh <out folder> plane_penrose_frames
@@ -165,8 +165,8 @@ artifacts, and a `v*` tag publishes them as a release. The Mac's wheel (macos-ar
 `tools/mac_wheel.sh`, which attaches it to that release.
 
 The game's own workflow ([game.yml](.github/workflows/game.yml)) builds the Godot extension for the Quest
-(android-arm64) and compiles the tests for Android, so a break that's Android's alone shows there before it does in the
-headset; the Quest app flown every day is built on the Mac.
+(android-arm64) after each merge, and in a pull request checks that the code and the tests compile for it, so a break
+that's Android's alone shows there before it does in the headset; the Quest app flown every day is built on the Mac.
 
 ## License
 

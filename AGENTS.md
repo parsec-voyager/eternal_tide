@@ -95,8 +95,8 @@ engine useful for other kinds of flight too.
 - The user hands over small requests in batches between the list's items: do the whole batch before going on down
   the list; a piece that can't be done right away goes into TODO.md.
 - "cpr" from the user means commit, push and release if needed, then carry on with your recommendation (open
-  decisions default to it). The push goes the usual way (CI checked, TODO.md current); say if what's local hasn't had
-  the full suite. Add-on releases stay drafts.
+  decisions default to it). It goes the usual way: a pull request, merged once its checks pass, TODO.md current; say if
+  it hasn't had the full suite. Add-on releases stay drafts.
 - For a visual decision, build a quick local page from real renders (side by side, differences marked) and open it
   in Firefox, the user's browser.
 - After an interrupted or refused command, check what it may have done before anything else (a test left running
@@ -117,13 +117,14 @@ engine useful for other kinds of flight too.
   and push is refused; `apt-get update` first if it isn't found), then `git config core.hooksPath
   "$PWD/tools/git-hooks"`. There's no `.git/info/private_patterns` there either: write one, a pattern for each personal
   detail of the user's you've been given (their address, say). `tools/git-hooks/test.sh` tries the hooks.
-- `main` only, no branches. One local commit per fix, its numbers in the message, so any fix can be reverted alone.
-  A fix's message says where the bug came from (its Origin, as TODO.md's below).
-- A pull request (how cloud sessions land their work) is always squashed when it's merged: one commit on
-  `main`, never a merge commit. `gh api -X PUT repos/<owner>/<repo>/pulls/<n>/merge -f merge_method=squash` (left out,
-  GitHub makes a merge commit), with a `commit_title` and `commit_message` written for the whole of it as a commit's
-  message is. So one fix to a pull request too, to be reverted alone. No hook reads that message: nothing private in
-  it. A branch used again afterwards starts over from `main`.
+- Every change reaches `main` by a pull request, on the Mac too. Since 24 December 2026 GitHub refuses a push to
+  `main`, forced or not, and its deletion, whoever asks. No approval is needed: merge once the checks have passed.
+- One fix to a pull request, its numbers in the message, so any fix can be reverted alone. A fix's message says where
+  the bug came from (its Origin, as TODO.md's below).
+- A pull request is squashed when it's merged, one commit on `main`; GitHub allows nothing else. `gh api -X PUT
+  repos/<owner>/<repo>/pulls/<n>/merge -f merge_method=squash` (left out, it asks for a merge commit and is refused),
+  with a `commit_title` and `commit_message` written for the whole of it as a commit's message is. No hook reads that
+  message: nothing private in it. A branch used again afterwards starts over from `main`.
 - The add-on was its own repo, `eternal_tide_blender` (archived), until it moved in as `blender/` with its history, by
   the one merge commit made since squashing became the rule. So:
   - `git log --first-parent` is main's own line, and `git bisect start --first-parent` keeps a bisect on it: in the
@@ -136,11 +137,11 @@ engine useful for other kinds of flight too.
   again; never `--no-verify`), and CI's rustfmt job a push. The one-time format of 21 December 2026 is in
   `.git-blame-ignore-revs`: in a new checkout, `git config blame.ignoreRevsFile .git-blame-ignore-revs` so `git blame`
   looks past it (GitHub's blame does).
-- The full suite and the push wait for the user's word that they're stepping away (to bed, to work). Then: the
-  suite, every TODO.md item rechecked, push, and watch CI to the end (`gh run watch <id> --exit-status`). A push to
-  main waits for the run in progress there, and takes the place of one still waiting (`wheels.yml`'s `concurrency`). A
-  job cancelled after some 15 minutes with "not acquired by Runner" is GitHub's capacity, not the code: `gh run rerun
-  <id> --failed`.
+- The full suite waits for the user's word that they're stepping away (to bed, to work). Then: the suite, and every
+  TODO.md item rechecked, in a pull request.
+- After a merge, watch `main`'s own CI to the end (`gh run watch <id> --exit-status`). It waits for the run in
+  progress there, and takes the place of one still waiting (`wheels.yml`'s `concurrency`). A job cancelled after some
+  15 minutes with "not acquired by Runner" is GitHub's capacity, not the code: `gh run rerun <id> --failed`.
 - The suite: on the Mac `tools/regress.sh <out> mac`, `tools/mac_battery.sh <out>` and its pilots
   (`PILOTS_ONLY=1 tools/mac_battery.sh <out> <maps>`), and `tools/floor_repeat.sh` dives when the floor or the frames
   changed (always with `monkey_triangles_smooth`); in the headset, when its code changed, the soak first on a cool
@@ -148,9 +149,9 @@ engine useful for other kinds of flight too.
   quest`. Godot errors in any test's log are a FAIL.
 - When the local commits pile up past what targeted runs can cover (big refactors, 15 or so floor or frames
   commits), say so in a report rather than starting the suite unasked.
-- **Push to a pull request seldom.** GitHub's checks are for work that's done, not for trying things out: a push of engine
-  code starts a dozen jobs and takes an hour of its machines, which every thread shares (40 jobs at once for the
-  account, 5 on Macs), and each failed run emails the user.
+- **Push to a pull request seldom.** GitHub's checks are for work that's done, not for trying things out: a push of
+  engine code takes some 45 minutes of its machines, which every thread shares (40 jobs at once for the account, 5 on
+  Macs), and each failed run emails the user.
   - Finish first, tested where you are (docs/testing.md, "Quick tests"), then open the pull request. Until then push the
     branch as often as you like: without a pull request nothing runs.
   - Work goes on after all? Make it a draft: a draft's pushes run nothing, and marking it ready runs the checks (`gh api
@@ -159,13 +160,14 @@ engine useful for other kinds of flight too.
     builds on, not to be up to date.
 - Never register the Mac as a self-hosted runner (the repo is public). The repo sets its own commit identity; don't set
   a global one. Ask before changing a repo's visibility or deleting anything on GitHub.
-- A regression found: bisect the local commits with targeted runs, not full suites.
+- A regression found: bisect with targeted runs, not full suites.
 - Core releases, when verified work needs one (the suite passed, CI green): bump the version (`Cargo.toml`'s workspace
-  and `pyproject.toml`), commit, tag `vX.Y.Z`, one push of main and the tag (the tag's CI run makes the release from the
-  Linux and Windows wheels), then `tools/mac_wheel.sh vX.Y.Z` from the tag's checkout adds the Mac's (it waits for CI's
-  release; maturin is in `~/.cargo/bin`). The add-on then takes the new wheels (its AGENTS.md). Add-on releases (tags
-  `blender-vX.Y.Z`: a `v*` tag is the core's) are GitHub drafts the user publishes: a public release is a build they
-  have flown.
+  and `pyproject.toml`) in a pull request; once it's merged and `main`'s checks on that commit are green, tag it
+  `vX.Y.Z` and push the tag alone (`git push origin vX.Y.Z`, from the Mac: a cloud session can't push tags). The tag's
+  CI run makes the release from the Linux and Windows wheels. Then `tools/mac_wheel.sh vX.Y.Z` from the tag's checkout
+  adds the Mac's (it waits for CI's release; maturin is in `~/.cargo/bin`). The add-on then takes the new wheels (its
+  AGENTS.md). Add-on releases (tags `blender-vX.Y.Z`: a `v*` tag is the core's) are GitHub drafts the user publishes:
+  a public release is a build they have flown.
 
 ## The to-do list (TODO.md)
 
@@ -188,11 +190,10 @@ engine useful for other kinds of flight too.
   the files changed since the last review. Review the whole repo before a release or a milestone. One reviewer at a
   time, read-only; its findings become a TODO item, each checked before it's fixed. The code-review item says what
   the last review covered, up to which commit. Stop at that item until the user says go.
-- At push time a push of this repo is refused while the commits being pushed don't touch TODO.md, or any item above
-  the code-review item has no `Last checked` line from the last two days. `tools/git-hooks/pre-push` enforces it
-  (with the private-details check below), for every agent and the user: a checkout installs it once with `git config
-  core.hooksPath tools/git-hooks`. Never `git push --no-verify`;
-  the refusal names its one-word override, for when every item was rechecked and really needed no change.
+- Nothing enforces those `Last checked` lines any more: `tools/git-hooks/pre-push` reads them in a push to `main`, and
+  changes come by pull request now. So keep them current yourself: a pull request that changes what an item says changes
+  the item too. The hook still looks for private details in every push, for every agent and the user: a checkout
+  installs it once with `git config core.hooksPath tools/git-hooks`. Never `git push --no-verify`.
 
 ## Testing
 
@@ -200,9 +201,10 @@ What to run for each kind of change, how the tests run, and every gap they've ha
 
 - Run Godot only through `tools/godot_test.sh` or `tools/flights.sh` and the tools built on them (their windows stay
   hidden), never the bare binary.
-- The Mac compiles nothing that's been pushed in a pull request: `tools/mac_builds.sh fetch` puts GitHub's extension of
-  the same code in place, and `tools/mac_builds.sh test` runs GitHub's build of the Rust tests
-  ([docs/testing.md](docs/testing.md), "Quick tests").
+- The Mac compiles nothing that's been pushed: `tools/mac_builds.sh fetch` puts GitHub's extension of the same code in
+  place, and `tools/mac_builds.sh test` runs GitHub's build of the Rust tests ([docs/testing.md](docs/testing.md),
+  "Quick tests"). Main's are made after each merge, a branch's when they're asked for, 6 minutes before the Mac wants
+  them: `gh workflow run mac_builds.yml --ref <branch>`.
 - The Mac's extension built there: copy a new build in as `godot/bin/libeternal_return_godot.dylib.new`, then `mv` it
   over. Copied in place, Godot gets killed (Code Signature Invalid).
 - No compiles or other heavy work on the Mac while a battery, suite or timing test runs: they skew its times.
