@@ -1866,14 +1866,26 @@ func has_thumbnail() -> bool:
 	return borrowed or FileAccess.file_exists(thumbnail_path(map_name))
 
 
-## A picture of the view (main.gd's, without the panel, HUD or text) kept as the map flown's
-func keep_thumbnail(image: Image) -> void:
+## A picture of the view (main.gd's, without the panel, HUD or text) kept as a map's. It's made small and saved on
+## another thread, and put on the map's card alone: done in a frame, with every card made anew, that frame took an eighth
+## of a second, two seconds into each map's first flight (on the user's Mac, 24 December 2026)
+func keep_thumbnail(image: Image, name: String) -> void:
 	if borrowed:
 		return
 	DirAccess.make_dir_recursive_absolute(thumbnails_dir())
-	image.resize(320, maxi(1, roundi(320.0 * image.get_height() / image.get_width())), Image.INTERPOLATE_LANCZOS)
-	image.save_png(thumbnail_path(map_name))
-	build_maps()
+	var path := thumbnail_path(name)
+	var saving := WorkerThreadPool.add_task(func() -> void:
+		image.convert(Image.FORMAT_RGB8)
+		image.resize(320, maxi(1, roundi(320.0 * image.get_height() / image.get_width())), Image.INTERPOLATE_LANCZOS)
+		# (whole or not at all, if the game's quit meanwhile)
+		if image.save_png(path + ".part") == OK:
+			DirAccess.rename_absolute(path + ".part", path))
+	while not WorkerThreadPool.is_task_completed(saving):
+		await get_tree().process_frame
+	WorkerThreadPool.wait_for_task_completion(saving)
+	for map in map_cards:
+		if name_of(map) == name:
+			map_cards[map].icon = ImageTexture.create_from_image(image)
 
 
 # ----- the look -----

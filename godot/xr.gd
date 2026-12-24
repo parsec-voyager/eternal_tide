@@ -1014,7 +1014,10 @@ func picture(size: Vector2i) -> Image:
 	camera.make_current()
 	for i in range(3):
 		await RenderingServer.frame_post_draw
-	var image := view.get_texture().get_image()
+	# (drawn: the frames are the head's alone again while it's read, main.gd's taking)
+	view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	main.taking = false
+	var image: Image = await main.picture_of(view)
 	view.queue_free()
 	return image
 
