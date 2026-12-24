@@ -42,6 +42,8 @@ var since_load := 0.0
 ## Whether this load's picture has had its turn (taken, or not needed)
 var pictured := false
 const THUMBNAIL_AFTER := 2.0
+## The longest a picture waits for the map's builds (s): flown on, a map always has some under way
+const THUMBNAIL_MOST := 4.0
 const LAST_AFTER := 5.0
 ## The headset's thumbnails' size (drawn offscreen: xr.gd's picture())
 const THUMBNAIL_SIZE := Vector2i(640, 360)
@@ -68,6 +70,8 @@ const LOAD_HOLD_MOST := 3.0
 var load_hold := -1.0
 var world_environment: WorldEnvironment
 var hold_environment: Environment
+## The flight's sound (sound.gd), while any of it is on (hear()): none till the pilot turns some on
+var sound: Node
 ## A gamepad's flight by the panel's Gamepad bindings, and what flies (gamepad.gd)
 var gamepad: Node
 ## The Easy controls, and whether they're what flies (easy.gd)
@@ -412,9 +416,10 @@ func _ready() -> void:
 	(xr.panel_view if xr != null else self).add_child(menu)
 	menu.start(self)
 	ui.menu_wanted.connect(menu_from_panel)
-	if opens:
+	if opens and not follows():
 		menu.go_home()
 	apply_link()
+	hear()
 	# A test flight's --text: the text shown this run, the choice left as it was
 	if Args.user().has("--text"):
 		show_text(true)
@@ -499,6 +504,8 @@ func app_changed(id: String, value: Variant) -> void:
 				map.set_own_outlines(not lines_on("outlines"))
 		"send_state", "spectator", "spectator_view", "spectator_fps", "spectator_fullscreen", "spectator_screen":
 			apply_link()
+		"wind", "wind_volume", "drone_sound", "drone_volume":
+			hear()
 		"quest_foveation":
 			if xr != null:
 				xr.foveate()
@@ -539,6 +546,20 @@ func lines_on(id: String) -> bool:
 	return xr == null and RenderingServer.get_current_rendering_method() == "forward_plus" \
 		and RenderingServer.get_rendering_device() != null and bool(ui.app(id)) \
 		and not (map_path.ends_with(".earth.json") or map_path.ends_with(".rooms.json"))
+
+
+## The flight's sound as the panel has it now (sound.gd): made if any of it is on (it goes by itself once it's all off).
+## A test flies with the pilot's settings, hidden, and plays them nothing (its --sound: it does)
+func hear() -> void:
+	if sound != null:
+		sound.choose()
+		return
+	if not (ui.app("wind") or ui.app("drone_sound") != "") or (testing and not "--sound" in Args.user()):
+		return
+	sound = Node.new()
+	sound.set_script(load("res://sound.gd"))
+	add_child(sound)
+	sound.start(self)
 
 
 ## A new map held (hidden over black, not flown: LOAD_HOLD_MOST), or let go
@@ -775,7 +796,7 @@ func log_flight(delta: float) -> void:
 	# (the header with the first frame: the headset's side is up by then, and says its display's rate)
 	if flight_header != "":
 		var settings := {}
-		for id in ["detail", "piece_px", "far_arches", "view_reach", "quest_foveation", "quest_antialiasing", "fog"]:
+		for id in ["detail", "piece_px", "far_arches", "view_reach", "quest_foveation", "quest_antialiasing", "fog", "wind", "drone_sound"]:
 			settings[id] = ui.app(id)
 		flight_log.store_string(JSON.stringify({"h": {"map": map_path.get_file(), "when": flight_header, "headset": xr != null,
 			"device": OS.get_model_name(), "app": settings,
@@ -908,7 +929,7 @@ func set_fog(name: String, value: Variant) -> void:
 	fog_set[name] = value
 
 
-## The view as the map's picture in the panel's Maps: drawn once without the panel, the HUD and the text
+## The view as the map's picture in the panel's Maps: drawn once without the panel, the HUD, the text and the lesson's words
 ## (not while the map's held over black as it loads, nor kept if another map was loaded before it was drawn)
 func take_thumbnail() -> void:
 	if taking or load_hold >= 0.0 or DisplayServer.get_name() == "headless":
@@ -922,15 +943,16 @@ func take_thumbnail() -> void:
 		if picture != null and not picture.is_empty() and of == loads:
 			ui.keep_thumbnail(picture)
 		return
-	var shown := [ui.panel.visible, hud.visible, readout.visible]
-	ui.panel.visible = false
-	hud.visible = false
-	readout.visible = false
+	var over := [ui.panel, hud, readout] + ([lesson] if lesson != null else [])
+	var shown := over.map(func(part: Node) -> bool: return part.visible)
+	for part in over:
+		part.visible = false
 	await RenderingServer.frame_post_draw
 	var image := get_viewport().get_texture().get_image()
-	ui.panel.visible = shown[0]
-	hud.visible = shown[1]
-	readout.visible = shown[2]
+	for k in range(over.size()):
+		# (the lesson may have ended meanwhile)
+		if is_instance_valid(over[k]):
+			over[k].visible = shown[k]
 	taking = false
 	if image != null and not image.is_empty() and of == loads:
 		ui.keep_thumbnail(image)
@@ -1002,6 +1024,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		load_map(maps[(maps.find(map_path) + 1) % maps.size()])
 
 
+## Whether it's a pilot's flight that's flown here, followed (--spectator or the panel's Follow a Pilot): never the
+## headset's, nor with --no-link
+func follows() -> bool:
+	return (bool(ui.app("spectator")) or "--spectator" in Args.user()) and not "--no-link" in Args.user() and xr == null
+
+
 ## The link and the spectator view as the launch arguments and the panel have them now: a pilot that sends its flight
 ## (--send-state, --send-state=<host> for a machine named outright, or the panel's Send to Spectators), a spectator
 ## that follows one (--spectator or the panel's Follow a Pilot; --no-link: a spectator given its states by a test or a
@@ -1011,20 +1039,16 @@ func apply_link() -> void:
 	var host := ""
 	var drop := 0.0
 	var sends: bool = ui.app("send_state")
-	var follows: bool = ui.app("spectator")
+	var following := follows()
 	for argument in Args.user():
 		if argument == "--send-state" or argument.begins_with("--send-state="):
 			sends = true
 			host = argument.trim_prefix("--send-state").trim_prefix("=")
 		elif argument.begins_with("--link-drop="):
 			drop = float(argument.trim_prefix("--link-drop="))
-		elif argument == "--spectator":
-			follows = true
-	if "--no-link" in Args.user() or xr != null:
-		follows = false
-	sends = sends and not follows
+	sends = sends and not following
 	var has := 0 if link == null else 1 if link.pilot else 2
-	var wants := 2 if follows else 1 if sends else 0
+	var wants := 2 if following else 1 if sends else 0
 	if has != wants:
 		if link != null:
 			link.stop()
@@ -1171,12 +1195,14 @@ func _process(delta: float) -> void:
 	# A map with no picture yet gets one of its view a few seconds in (not a headless run's: it draws nothing)
 	if load_hold < 0.0:
 		since_load += delta
-	# (the world the app opens on next time, once it's been up long enough to say it can be)
-	if since_load >= LAST_AFTER and ui.profile["app"].get("last_map", "") != map_path:
+	# (the world the app opens on next time, once it's been up long enough to say it can be; not while the first question
+	# waits for its answer: a profile kept says it has been asked)
+	if since_load >= LAST_AFTER and not (ui.first_start and menu.home) and ui.profile["app"].get("last_map", "") != map_path:
 		ui.profile["app"]["last_map"] = map_path
 		ui.save()
-	# (once a load, and of a map that streams its picture in, the Earth's tiles, once it has what its view takes)
-	if not pictured and since_load >= THUMBNAIL_AFTER and (not map.has_method("settled") or map.settled()):
+	# (once a load, once the view has all it takes, or without it after THUMBNAIL_MOST; the Earth's waits for its tiles)
+	if not pictured and since_load >= THUMBNAIL_AFTER and (not map.has_method("settled") or map.settled() \
+			or (since_load >= THUMBNAIL_MOST and not map.is_class("ErEarth"))):
 		pictured = true
 		if not busy() and DisplayServer.get_name() != "headless" and not ui.has_thumbnail():
 			take_thumbnail()

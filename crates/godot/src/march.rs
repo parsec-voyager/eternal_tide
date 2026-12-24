@@ -24,13 +24,14 @@
 //! Off unless asked for: no map in the list is one. tools/march_map.py writes them (<name>.march.json).
 
 use crate::drone::GodotDrone;
-use crate::drone::{DRONE_HEIGHT, Drone, map_axes};
+use crate::drone::{self, DRONE_HEIGHT, Drone, map_axes};
 use crate::map::{Live, Selection, Sky, field, floats, ray_meets};
 use crate::march_low::{Low, shader};
 use crate::solid::{FINEST, flight, nearest};
 use crate::sphere::passes::headset;
 use crate::xr_region::drawn_part;
 use eternal_return_engine::chart::V3;
+use eternal_return_engine::mandelbrot::shifted;
 use eternal_return_engine::march::{Kind, SHELLS, Seen, View, bulb, folds};
 use eternal_return_engine::place::{Place, Wide};
 use eternal_return_engine::surface::Surface;
@@ -339,6 +340,13 @@ impl ErMarch {
             View::Bulb(view) => {
                 set("rows", vectors(view.shells.iter().flat_map(|s| s.turn.map(|r| [r[0], r[1], r[2], 0.0]))));
                 set("shells", vectors(view.shells.iter().map(|s| [s.start as f64, s.stretch, s.tone, 0.0])));
+                let curves = view.shells.iter().flat_map(|s| {
+                    let bent = &s.bent;
+                    let more = [bent.start as f64, bent.stretch, bent.even, (bent.start - s.start) as f64];
+                    let by = |term: usize| bent.offset.map(|c| c.by[term]);
+                    (0..9).map(move |term| (by(term), more.get(term).copied().unwrap_or(0.0)))
+                });
+                set("curves", vectors(curves.map(|([x, y, z], more)| [x, y, z, more])));
                 let mut orbit: Vec<[f64; 4]> = Vec::with_capacity(4 * bulb::MOST_KEPT);
                 for s in &view.orbit {
                     orbit.push([s.z[0], s.z[1], s.z[2], s.rho]);
@@ -360,6 +368,18 @@ impl ErMarch {
     /// The flight measures as fine as the fractal's drawn
     fn finest(&self) -> f64 {
         FINEST * self.seen.as_ref().map_or(1.0, |seen| seen.size)
+    }
+
+    /// Where a flight state's world is in another's (flight_between()): a map point p is at center + unit p in each
+    fn placing(&mut self, from: &Value, to: &Value, _seconds: f64) -> Option<drone::Placing> {
+        let read = |state: &Value| Place::from_state(state.get("world")?).ok();
+        let (from, to) = (read(from)?, read(to)?);
+        let bits = from.bits.max(to.bits);
+        let offset = std::array::from_fn(|k| {
+            let [a, b] = [&from, &to].map(|place| shifted(&place.center[k], bits - place.bits));
+            to.unit.under(&(a - b), bits)
+        });
+        Some((offset, to.unit.share(from.unit) / to.unit.value))
     }
 
     /// Whether a click's ray meets the fractal within far

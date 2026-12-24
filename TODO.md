@@ -1167,8 +1167,6 @@ needs to hold that release. How to see each again, and what was looked into and 
   too. Seen in a window in the cloud, the camera turned 150 degrees in place of a head (`torus_penrose_frames`): most of
   the frames gone, and back once told of the view. Not tried in the headset. Pull request 37 leaves the floor's parts
   out by the same call: it would have holes there too. Origin: c4ce07d (pull request 30).
-- `godot/tests/hold_swaps.gd` has no `.uid` file beside it, the only script without: Godot's editor would leave one
-  untracked. Origin: 16cffe5 (pull request 39).
 
 The fourth round, 22 December (Claude, read-only, in the cloud: the files changed from 52a26f8 to 885a59a, 113 code
 commits). Each was seen to happen in a small test or run unless it says otherwise; none tried on the Mac or in the
@@ -1609,7 +1607,21 @@ Last checked: 22 December.
 - In the headset (22 December, `tests/march_time.gd`; 13.9 ms is a frame's room, 2.1 of it taken with nothing drawn), the
   GPU's ms at 1.0, 0.7 and 0.5: the sponge 11.2, 11.2 and 6.2, deep down 19.7, 12.4 and 11.7, at an edge 23.1, 12.0 and
   11.3; the Mandelbulb from outside 11.4, 11.3 and 10.7, close to it 88, 31 and 18.6, deep down 94, 33 and 19.4. Maps open
-  at 0.5: 72 fps but for close to the bulb and deep down it, 52 and 48. All of it on the Mac is still to be timed.
+  at 0.5: 72 fps but for close to the bulb and deep down it, 52 and 48.
+- Nothing on a fractal visibly moves as you near it, detail only appears (the user's rule, 23 December: "like the way
+  frames appear on a flat surface as you get closer"). The sponge held to it already; the bulb's bumps swelled out of
+  smooth walls and its patches changed color. Its rays now stop at half the distance off, and a step of its orbit colors
+  only its own small spots (24 December, the user's pick from a film): 4 times nearer, 7 to 8 of 10 points have the
+  color they had (4 to 6 before). It takes 2% more steps a ray from outside, 17 to 22% more close up and deep down.
+- Then the bulb was made faster with the same picture (24 December, `LONGER` and `CURVED` in `march/bulb.rs`): close up
+  and deep down a frame takes some half the time or less in software drawing. In the headset (24 December), GPU ms at 1.0,
+  0.7 and 0.5, before both changes, with the first, with both: from outside 11.2, 11.6 and 10.6; 12.9, 11.6 and 11.4;
+  12.8, 11.4 and 11.4. Close to it 88, 32 and 19.4; 108, 41 and 23.1; 61, 27 and 15.2. Deep down 94, 35 and 20.7; 116, 44
+  and 27.5; 62, 27 and 14.2. So at 0.5 it's 1.3 ms over a frame's room close up. Next: a first pass at a few pixels a ray.
+- On the Mac (24 December, 8.3 to 9.3 ms a frame with nothing drawn, one run each), ms a frame at 1.0, 0.7 and 0.5, before
+  both changes and with them: close to the bulb 307, 165 and 86; 203, 108 and 58. Deep down 374, 211 and 109; 218, 129 and
+  72. From far away it's slower: 17.9, 14.1 and 10.5; 23.2, 16.0 and 12.1, not looked into. The sponge at 1.0 and 0.5: 24
+  and 9.4, at an edge 72 and 28.
 - A heavy view that follows a light one has a long frame or two there, 101 to 313 ms at 1.0, each once: the headset draws it
   at the light one's size, three times the pixels, till its system has shrunk it a second or two later (its log's
   `SF=0.89` with `App=291ms`, then `SF=0.50`). That's the bulb's long frame; the sponge's 101 to 116 ms look like two such
@@ -1812,19 +1824,13 @@ December), so macOS blocks it till it's allowed once in System Settings.
 Once the bugs are fixed (agreed with the user, 22 December), so the first version people try is a solid one. Today
 GitHub has only the engine, as the add-on's wheels; the README's pitch says so, to change with it. It needs:
 - The maps to share, the user's to choose, exported into the app (never the Google key: the Earth asks for one's own).
-- The Quest's APK with those maps alone; to install it, people need developer mode on.
+- The Quest's app with those maps alone: `tools/quest_build.sh` makes it, as Meta's store would take it, and checks it
+  against the store's rules for an upload. Which rules the game itself doesn't meet yet, and what's only the user's to
+  do (the signing key, the account): `docs/quest-store.md`. Outside the store, people need developer mode on.
 
 ## 8. Later ideas
 
 ### [ ] Faces of five or more sides taken as they are (today a build script cuts them into triangles)
-
-### [ ] Smooth videos of any logged flight
-
-A logged surface flight replays at 9 steps a second (the flight state isn't carried across a change of world: see
-`docs/testing.md`, the flight recorder), so only the Earth's flights make smooth videos. Proposed: carry a state
-across a world change in the engine, so every logged flight renders smooth; log the state every frame; and a
-`tools/flights.sh movie` in the repo (today's script is outside it). Held off (the user, 21 December): a live flight
-recorded from the spectator view makes a smooth video today, the README's demo included.
 
 ### [ ] More controls than the radio's switches
 
@@ -1843,7 +1849,8 @@ The user's to say or to try (each written out in its item above):
   the substitution floor's slow-dive item).
 - By hand in the headset: Head Moves Drone with a gamepad flying, the orbit switch with the panel open, a gamepad's
   stale taps (the reviews' item); the Earth's sky from its start (the orb under the globe, the stars still); a smooth
-  map's load, a short wait over black till it's whole (the smooth map's start item).
+  map's load, a short wait over black till it's whole (the smooth map's start item); a very first start (a new
+  profile), its question answered by a trigger or a stick (`tests/xr_first_start.gd` passes in the stand-in headset).
 - A map exported again while it's flown (desktop): loaded again in place, the drone where it was (`godot/reload.gd`).
   Tests pass on the Mac, an export from Blender 5.2.2 over the map being flown too; not yet flown by hand. The longest
   frame as it loads is 58 to 114 ms there, a hitch that shows.

@@ -72,7 +72,8 @@ Every fractal map: `place.rs` (where the map is in a fractal, exactly, at any de
 scaled), `surface.rs` (what a flight asks of its surface: how far the nearest is and which way, how far a line may go,
 where a move or a ray meets it).
 - Solid fractals: `march.rs` (what a view and a ray ask of one), `march/folds.rs` (the Menger sponge by folding),
-  `march/bulb.rs` (the Mandelbulb).
+  `march/bulb.rs` (the Mandelbulb), `march/curve.rs` (a number with its slopes and second-order curve, for any
+  formula).
 - Maps made of copies of themselves (trees, a forest): `copies.rs` (a flight in one), `copies/rules.rs` (a map's kinds
   of piece and their copies, read and checked), `copies/disk.rs` (a flat round piece as an eye sees it: the ground, a
   leaf), `copies/address.rs` (which piece, by the steps up and down from home), `copies/place.rs` (the place in a
@@ -143,6 +144,8 @@ of its own, `py_shapes.rs`, `py_convert.rs`.
 - `menu.gd`: the start menu and the pause menu, over a live world; `worlds.json` and `worlds/` name and picture the
   worlds it lists. `lesson.gd`: the first lesson, through three of the smooth Darb torus's arches
   (`ErSurfaceMap.arches()`, `frames/arches.rs`).
+- `sound.gd`: the wind and the Drone Sound (the panel's Sound tab), there only while one is on; `sounds/`: their loops,
+  the wind made by `tools/make_wind.py`, the drone's by the add-on's `tools/make_sounds.py`.
 - `reload.gd`: the open map's file watched, and the map loaded again in place when it changes.
 - `link.gd`, `spectator.gd`: a pilot's flight sent to those watching (the spectator view).
 - `args.gd`: the run's arguments (on the Quest also `user://launch_args`).

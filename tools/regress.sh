@@ -120,6 +120,7 @@ for line in $chosen; do
     [[ $word == --map=@made:* ]] && { make_map ${word#*:}; word=--map=${out:A}/made/${word#*:} }
     if [[ $word == *@flight:* ]]; then
       map=${word##*@flight:}
+      [[ -n $public && -n ${stand_in[$map]} ]] && { word=${word%@flight:*}@flight:${stand_in[$map]}; map=${stand_in[$map]} }
       [[ -n $public && -z $(flight_of $map) ]] && record_flight $map
       [[ -z $(flight_of $map) ]] && no_flight=$map
       word=${word%@flight:*}$(flight_of $map)

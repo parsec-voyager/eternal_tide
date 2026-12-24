@@ -80,6 +80,16 @@ cells_climb           | mac   | 300 | @res=480x270 @test=copies_climb --map=@mad
 cells_lines           | mac   | 200 | @test=blender_lines --map=@made:cantor.copies.json --none --rounds=1
 cells_reload          | mac   | 200 | @test=reload_map --map=@made:cantor.copies.json --autopilot=200 --dive=0.6
 
+# A logged flight's movie (tools/flights.sh movie): on the course flown, across each kind of map's loops
+replay_smooth         | mac   | 90  | --map=res://maps/torus_strapwork.json
+replay_smooth_sphere  | mac   | 90  | @test=replay_smooth --map=res://maps/sphere_cube_sierpinski.sphere.json
+replay_smooth_fractal | mac   | 90  | @test=replay_smooth --map=res://maps/sierpinski.fractal.json --autopilot=60 --dive=3
+replay_smooth_mandelbrot | mac | 90 | @test=replay_smooth --map=res://maps/mandelbrot.mandelbrot.json --autopilot=60 --dive=3
+replay_smooth_scene   | mac   | 90  | @test=replay_smooth --map=res://maps/r6c_looper.scene.json @public=no
+replay_smooth_march   | mac   | 120 | @test=replay_smooth --map=@made:menger.march.json --autopilot=60 --dive=3
+replay_smooth_copies  | mac   | 120 | @test=replay_smooth --map=res://maps/fork.copies.json --autopilot=60 --dive=3
+replay_movie          | mac   | 180 | @res=1280x720 --window --map=res://maps/torus_strapwork.json --spectator --no-link --replay-state=@flight:torus_strapwork --replay-smooth --replay-speed=0 --replay-from=10 --replay-to=12 --movie=@out/movie.mp4 --ffmpeg=/opt/homebrew/bin/ffmpeg
+
 # The spectator, the HUD, the panel and the controls
 attribution_wrap      | mac   | 300 | @res=1280x720 --window --map=res://maps/google_earth.earth.json --tiles=/nowhere/a/long/path/to/tiles/that/are/not/there/for/the/attribution/line/to/run/past/the/window/edge/and/then/some/more/folders/deeper/still/so/that/it/wraps/onto/a/second/line/at/any/window/width/tileset.json
 bindings_check        | mac   | 120 | --map=res://maps/torus_strapwork.json
@@ -105,7 +115,10 @@ xr_hud_stub           | mac   | 120 | --map=res://maps/torus_strapwork.json
 pointed_throttle      | mac   | 120 | --map=res://maps/torus_strapwork.json
 easy_controls         | mac   | 120 | --map=res://maps/torus_strapwork.json
 menu_check            | mac   | 120 | --map=res://maps/torus_strapwork.json --menu
+menu_watching         | mac!  | 60  | --map=res://maps/torus_strapwork.json --menu --spectator
 lesson_check          | mac   | 200 | --map=res://maps/darb_torus_smooth_frames.json @public=no
+# (the flight's sound: mixed and measured, played to no one, godot_test.sh)
+sound_check           | mac   | 90  | --map=res://maps/torus_strapwork.json --sound
 
 # The headset's (the overnight suite)
 xr_air                | quest | 120 | --map=res://maps/google_earth.earth.json --tiles=synthetic
@@ -115,6 +128,7 @@ xr_earth              | quest | 100 | --map=res://maps/google_earth.earth.json -
 # (the sky's planet under the tiles' globe at the Earth's start, in each eye: the made-up tiles with a globe)
 xr_sky                | quest | 120 | @test=xr_earth @after=earth_rim.py --map=res://maps/google_earth.earth.json --tiles=synthetic-globe --head=0.3,0.1,0
 xr_far                | quest | 75  | --map=res://maps/torus_strapwork.json
+xr_first_start        | quest | 110 | --map=res://maps/torus_strapwork.json --menu
 xr_follow             | quest | 240 | --map=res://maps/torus_strapwork.json
 xr_glide              | quest | 120 | --map=res://maps/darb_torus_smooth_frames.json
 xr_hands              | quest | 200 |

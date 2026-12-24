@@ -89,6 +89,12 @@ depth, then their children by name, for the map tick's callees. The headset's pr
 - A `--test`'s runtime errors land in `<out>/errors.txt`, not `log.txt`.
   `RenderingServer.global_shader_parameter_get` errors at run time (it's the editor's only).
 - GDScript has no `%e` or `%g` format: `String.num_scientific()`.
+- **A looped sound clicks each time round.** The mixer reads a frame or two past where it is to go between samples, and
+  past the last one of an `AudioStreamWAV` it finds zeros, not the loop's start (measured: a constant looped comes out
+  with a dip to nothing at each seam). Put the first few frames again after the last, `loop_end` where they begin
+  (`sound.gd`'s `loop()`).
+- **`AudioStreamWAV.data` is a copy of it all, every time it's asked for**: asked in a loop over its samples, a test
+  never finished. Ask once.
 
 ## Rust, the binding and CI
 
