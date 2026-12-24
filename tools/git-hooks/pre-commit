@@ -1,8 +1,8 @@
 #!/usr/bin/env zsh
 # The Rust format check, for every agent and the user alike (AGENTS.md, "Git"): a commit that stages Rust files is
 # refused while rustfmt would change any of them, so CI's rustfmt job (`cargo fmt --all --check`) never fails a push.
-# Git runs it before a commit in a checkout whose core.hooksPath is this folder: this repo's, and the add-on's, which
-# has no Rust (nothing staged in Rust, nothing run).
+# Git runs it before a commit in a checkout whose core.hooksPath is this folder: this repo's
+# (nothing staged in Rust, nothing run).
 #
 # Only what's staged counts: each staged .rs file's staged copy through `rustfmt --check`, from the file's own folder
 # so it finds the crates' rustfmt.toml as cargo fmt does, with the workspace's edition. (Read from its input, rustfmt

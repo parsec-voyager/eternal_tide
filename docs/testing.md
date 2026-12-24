@@ -1,9 +1,9 @@
 # Testing
 
-What to run for a change, how the tests run, how to read a pilot's flight, and every gap the tests have had. The
-rules for when the full suite runs (only when the user steps away) and what it holds are in
-[AGENTS.md](../AGENTS.md) ("Git"); the headset's own tools are in [quest.md](quest.md). The Blender add-on's lighter
-set is in its own repo's AGENTS.md; its checks and oracles are in that repo's `tools/checks/`.
+What to run for a change, how the tests run, how to read a pilot's flight, and every gap the tests have had. The rules
+for when the full suite runs (only when the user steps away) and what it holds are in [AGENTS.md](../AGENTS.md) ("Git");
+the headset's own tools are in [quest.md](quest.md). The Blender add-on's lighter set is in
+[blender/AGENTS.md](../blender/AGENTS.md); its checks and oracles are in `blender/tools/checks/`.
 
 ## Measure what the pilot sees
 
@@ -115,14 +115,13 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   (tiles and window); the engine's tests for pure arithmetic.
 - **The core, its Python binding or a vector:** the Rust tests ("Quick tests" above has the quickest way) and
   `tools/python_tests.sh` (CI's Python tests on a wheel built from the checkout: the binding's replays read the vectors
-  their own way, a new setting too).
-  Recording vectors again (`tools/record_engine_*.py`, and the shader pictures' `tools/sphere_*_reference.py` and
-  `sphere_shader_fixture.py`) takes the Python they ran, which the add-on had until it switched to the engine: a
-  worktree of `eternal_tide_blender` at 876c361, its folder in `ETERNAL_RETURN`, and the core of that day (0.32.0).
-  The flight features' (`tools/record_reference_features.py`) and the shadow run (`tools/core_shadow_all.py`) likewise
-  take the add-on's own flight: a worktree at f6fc22c in `ETERNAL_RETURN`.
-  Comments in the engine that name the add-on's `parts.py`, `surface_substitution.py`, `motif.py` and so on mean that
-  commit's.
+  their own way, a new setting too). Recording vectors again (`tools/record_engine_*.py`, and the shader pictures'
+  `tools/sphere_*_reference.py` and `sphere_shader_fixture.py`) takes the Python they ran, which the add-on had until it
+  switched to the engine: a worktree of the commit that was the add-on's 876c361 (`git log --grep=@876c361`), its
+  `blender` folder in `ETERNAL_RETURN`, and the core of that day (0.32.0). The flight features'
+  (`tools/record_reference_features.py`) and the shadow run (`tools/core_shadow_all.py`) likewise take the add-on's own
+  flight: a worktree of what was its f6fc22c, the `blender` folder in `ETERNAL_RETURN`. Comments in the engine that name
+  the add-on's `parts.py`, `surface_substitution.py`, `motif.py` and so on mean that commit's.
 - **`crates/surface` or the binding's maps:** its tests, `tools/python_tests.sh`, then the add-on's
   `tools/same_flights.sh` with the new wheel, over a cells map, a Penrose map and a sphere: a speedup of one kind of
   build can starve another. Subdivision: the add-on's `tools/checks/subdivision_check.py` (Blender's own modifier).

@@ -1,6 +1,6 @@
 # Eternal Tide: the to-do list
 
-One list for the add-on (`eternal_tide_blender`) and the engine and Godot host (`eternal_tide`), in priority order:
+One list for the engine, the Godot game and the Blender add-on (`blender/`), in priority order:
 the top is worked on first. Nothing is parked, only lower down. The order follows what would be noticed most when
 flying, and changes as interests do. Kept current as items move.
 
@@ -1958,13 +1958,12 @@ tool) and renewed by the watch once a minute. All of it seen only against a stan
 Origin: the hold's first version, whose only own end was the 8 hours.
 Last checked: 2026-12-24, on 2ccf9c8: 29 cases against the stand-in, with two shells.
 
-### [ ] The add-on into this repo, and the internal names
+### [~] The internal names
 
-Once section 6 is done: the add-on moved into this repo as `blender/`, its history kept and its own GPL-3
-license beside the MIT of the rest; `eternal_tide_blender` archived. With it, the internal names: the extension
-id `eternal_return` (a new id is a new extension: its preferences start fresh), the operator prefix `er`, the
-crates and the Python module `eternal_return_core`, and `eternal_return.gdextension`. (The Android package went
-ahead on 12 December, the user's choice: `org.eternaltide.flight`, the old app's files carried over and it removed.)
+The add-on is in this repo (`blender/`); its names are still the old ones: the extension id `eternal_return` (a new id
+is a new extension: its preferences start fresh), the operator prefix `er`, the crates and the Python module
+`eternal_return_core`, and `eternal_return.gdextension`. (The Android package went ahead on 12 December, the user's
+choice: `org.eternaltide.flight`, the old app's files carried over and it removed.)
 
 ### [ ] A 72 to 90 Hz budget as a formal target
 
