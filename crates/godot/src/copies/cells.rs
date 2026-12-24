@@ -60,49 +60,15 @@ pub(super) fn level(kind: usize, whole: &Whole, alone: bool) -> Result<(Level, G
     Ok((Level::made(&format!("cells{kind}"), &mesh(whole.shape), &material), material))
 }
 
-/// The shape's shader with the kind's own lattice in it: a constant there costs a GPU far less than a number it's told
+/// The shape's shader with the kind's own lattice in it (Whole::defines())
 fn own_shader(whole: &Whole, alone: bool) -> Result<Gd<Shader>, String> {
-    let bits = |there: &dyn Fn(usize) -> bool, many: usize| {
-        (0..many).filter(|&bit| there(bit)).fold(0u32, |all, bit| all | 1 << bit)
-    };
-    let factor = whole.factor;
-    let kept = bits(&|digit| whole.shades[digit].is_some(), whole.shades.len());
-    let mut defines = format!("#define KEPT {kept:#x}\n");
+    let mut defines = whole.defines();
     if alone {
         defines += "#define ALONE\n";
     }
     let name = match whole.shape {
         Shape::Tetra => "copies_tetra",
-        Shape::Cube => {
-            let along = |digit: usize, axis: usize| digit / factor.pow(2 - axis as u32) % factor;
-            let levels = whole.levels();
-            let cells = factor.pow(levels as u32);
-            // (some slab at a place along an axis that has a copy in it)
-            let slab = |axis: usize, place: usize| {
-                (0..whole.shades.len()).any(|digit| whole.shades[digit].is_some() && along(digit, axis) == place)
-            };
-            let there = |up: bool| {
-                let axes = |level: usize| {
-                    [0, 1, 2].map(|axis| {
-                        let seen = |cell: usize| {
-                            let cell = if up { cell } else { cells - 1 - cell };
-                            (0..level).all(|k| slab(axis, cell / factor.pow((levels - 1 - k) as u32) % factor))
-                        };
-                        format!("{:#x}u", bits(&seen, cells) | 1 << cells)
-                    })
-                };
-                let each = (0..=levels).map(|level| format!("uvec3({})", axes(level).join(", ")));
-                each.collect::<Vec<String>>().join(", ")
-            };
-            defines += &format!("#define FACTOR {factor}\n#define LEVELS {levels}\n#define CELLS {cells}\n");
-            defines += &format!("#define UP {{ {} }}\n#define DOWN {{ {} }}\n", there(true), there(false));
-            let hole =
-                |digit: usize| whole.shades[digit].is_none() && (0..3).all(|axis| slab(axis, along(digit, axis)));
-            if (0..whole.shades.len()).any(hole) {
-                defines += "#define HOLES\n";
-            }
-            "copies_cube"
-        }
+        Shape::Cube => "copies_cube",
     };
     let code = shader(&format!("res://{name}.gdshader"))?.get_code().to_string();
     Ok(crate::kept_shader(&code.replace("//DEFINES\n", &defines)))
