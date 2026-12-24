@@ -1554,8 +1554,8 @@ ahead of section 1's bugs (the user, 23 December: "yes do both").
 The first step is written (`place.rs`, `surface.rs`, `copies.rs`), tested with no picture; the second, the fork, drawn
 and flown (`ErCopies`, `.copies.json`, `tools/copies_map.py`); the third, the endless climb; the fourth, trees
 designed in Blender and exported (the add-on's `tools/copies_design.py`, `tools/export_map.py`); the fifth, the
-nine-branch tree; and the sixth, a small forest (`tools/copies_map.py`'s `forest`), the last two but for their timing in
-the headset. The user asked for all of it up to the forest straight through (23 December), knowing some may be redone.
+nine-branch tree; and the sixth, a small forest (`tools/copies_map.py`'s `forest`). The user asked for all of it up to
+the forest straight through (23 December), knowing some may be redone.
 Last checked: 24 December.
 - The sponge and the bulb on the shared part flew the same as before, every frame's state alike over 24,000 frames,
   and drew the same pictures to the byte.
@@ -1576,8 +1576,7 @@ Last checked: 24 December.
   times the view is as true as a twig. The picture agrees with the engine's own rays within a pixel at the start, 603
   pieces and 243 decades down, in a mirrored copy, by a wall and from inside a branch; flown through 100 loops and
   back up by its states, every view was the one it was on the way down. A view has up to 1,750 solids and 52,000
-  triangles and takes 0.3 to 1 ms to pick on a cloud core, on a thread of its own. The Mac and the headset aren't
-  timed yet.
+  triangles and takes 0.3 to 1 ms to pick on a cloud core, on a thread of its own.
 - The climb: from beside the first branch a hundred bigger ones up (some 36 decades), round whatever's in the way, and
   home by another way, on twelve maps (the fork and one of two kinds at odd angles, six seeds each): back to within a
   billionth of the distance to the surface, the view the same to the pixel. High up the picture agrees with the
@@ -1604,10 +1603,13 @@ Last checked: 24 December.
   with a round edge; one is drawn from two pixels across, or the smallest leaves would be most of a view. By the count
   (900 places, the headset's pixels, all round the drone): 600,000 triangles in a typical view among the trees, 930,000
   in one of ten and 1.2 million at most (110,000 from outside), in 62,000 to 118,000 solids picked in 12 to 54 ms on a
-  thread of a cloud core. That may be more than the headset draws at 72 fps. With one copy fewer at each end of an oak
-  and the smallest leaves a fifth smaller it's 430,000, 660,000 and 780,000, and looks much the same.
-- The forest's look is the user's to say: the kinds, the colors, how full, how many. Blender's design has no disks yet,
-  so its ground and leaves come from the script alone.
+  thread of a cloud core. With one copy fewer at each end of an oak and the smallest leaves a fifth smaller it's
+  430,000, 660,000 and 780,000, and looks much the same: not needed so far (the next line).
+- Timed 24 December, held still, `tests/march_time.gd`: in the headset 72 fps in eight views of the nine-branch tree and
+  the forest, 7.2 to 11.7 ms of the GPU's 13.9; on the user's Mac 120 a second in six, up to 918,000 triangles. Both
+  eyes against the engine (`tests/xr_copies.gd`) are still to be run in the headset.
+- The forest is in the game's list as "The Forest" (`vectors/maps/forest.copies.json`; the user, 24 December, of its
+  film: "the forest looks good!"). Blender's design has no disks yet, so its ground and leaves come from the script alone.
 - Nothing in a tree moves or changes shape as the drone comes nearer, only new twigs come in: flown at made-up trees
   step by step, everything drawn before is still there, where it was.
 - A start picked at random beside the home branch was inside another tree's branch in 1 of 20 to 1 of 75 endless trees
@@ -1649,6 +1651,12 @@ Last checked: 22 December.
   at the light one's size, three times the pixels, till its system has shrunk it a second or two later (its log's
   `SF=0.89` with `App=291ms`, then `SF=0.50`). That's the bulb's long frame; the sponge's 101 to 116 ms look like two such
   in a row, not made sure of. At 0.5 it should be a fifth of that. Nothing done about it.
+- With the panel's Cavity or Outlines on (the screen's), the fractal is drawn into its own picture at full resolution too,
+  which keeps each pixel's normal beside its light, and that's laid over the view as a solid thing: no ray is marched
+  twice. In the cloud (23 December) that adds some 4 ms of software drawing at 640 by 360 whatever the fractal, 5% or so
+  of a near Mandelbulb's frame. The picture shakes 25 to 47% more with the lines as the view turns, still under half as
+  much as `sierpinski`'s or `torus_strapwork`'s. On the Mac still to be timed. The Mandelbox has none (the user's pick from
+  pictures): rough down to the pixel, it got grain from them.
 - The sponge and the bulb stay on their own code: as lists they look the same and go as deep, but cost about 2 to 3 times
   the frame (`march.rs`). An equation typed in could come later, on the same arithmetic (docs/research.md).
 - To do if it goes on: a first pass at a few pixels a ray, the rest starting from it; the picture's edges smoothed (each
@@ -1834,6 +1842,22 @@ Each Python module deleted once its Rust version has flown in Blender.
 
 ## 7. Housekeeping
 
+### [ ] The headset's hold: its own endings, on the headset itself
+
+`tools/quest_hold.sh`'s hold ends by itself (24 December): 30 minutes after the last test, without power, too hot, or
+with its watch gone, as it's asked for 3 minutes at a time (`prox_close --ei duration`, from Meta's own command line
+tool) and renewed by the watch once a minute. All of it seen only against a stand-in. To look at once on the headset:
+- A hold left on for 5 minutes stays on: that a renewal does put the end off is taken from the tool's words alone. If it
+  doesn't, the headset sleeps and locks after 3 minutes.
+- The cable out for 2 minutes, lying down: held no longer, the app stopped, and `status` says "no power" once it's back.
+  That's also whether the watch outlives the cable.
+- The same on a face: the flight goes on. The app is stopped only if the sensor's last event says nobody wears it,
+  which read right lying down.
+- Whether the battery read every 30 seconds costs a timed test a frame.
+
+Origin: the hold's first version, whose only own end was the 8 hours.
+Last checked: 2026-12-24, on 2ccf9c8: 29 cases against the stand-in, with two shells.
+
 ### [ ] The add-on into this repo, and the internal names
 
 Once section 6 is done: the add-on moved into this repo as `blender/`, its history kept and its own GPL-3
@@ -1891,11 +1915,11 @@ The user's to say or to try (each written out in its item above):
   profile), its question answered by a trigger or a stick (`tests/xr_first_start.gd` passes in the stand-in headset).
 - A map exported again while it's flown (desktop): loaded again in place, the drone where it was (`godot/reload.gd`).
   Tests pass on the Mac, an export from Blender 5.2.2 over the map being flown too; not yet flown by hand. The longest
-  frame as it loaded was 58 to 114 ms there, a hitch that shows; 30 to 64 with the sky kept, the file read on a thread
-  and the frames' pieces kept, but for one of 0.1 to 0.5 s on the smooth Darb torus: the new map's first tick, mended
-  since (to be timed again on the Mac). A map changed in the first seconds of a flight there can still hold the drone a
-  second or two, while its first surfaces are built. The Penrose plane's first tick is long for another reason, 0.1 to
-  0.17 s in the cloud: its giant levels all cut in it (`decide` and `finish` in `tick_cost()`).
+  frame as it loads was 58 to 114 ms there; on 24 December 30 to 41 ms by a dive, and by the sticks on the smooth Darb
+  torus 37 to 70, outside the maps' ticks and with no second map being made ready (`tests/reload_map.gd` says so; not
+  looked into). A map changed in the first seconds of a flight there can still hold the drone a second or two, while its
+  first surfaces are built. The Penrose plane's new map has a first tick of 0.1 to 0.17 s in the cloud: its giant levels
+  all cut in it (`decide` and `finish` in `tick_cost()`).
 - The spectator view in Resolume or VDMX; the tree maps' branches at the tips or along each branch (section 5).
 
 Older, unchanged:
