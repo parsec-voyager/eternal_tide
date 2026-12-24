@@ -545,3 +545,7 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-24 a shader with more varyings than the device takes isn't made and its map is drawn wrong, and the cloud's software
   drawing takes more than any: the Cantor cubes' had 32 (a Mac takes 31), then 30 (the headset takes 28), and passed all
   but there -> `test_tools.py` counts every shader's, with Godot's own 15, and holds them to the headset's 28.
+- 12-24 what a plain start of the game does to the pilot's own settings was tested by nothing: one after a test in the
+  headset (`quest_test.sh` ends with it) wrote a map's renaming into their file, with nobody there -> `profile_kept.gd`
+  starts the game in a home of its own, by a test with a profile, by one without and plain, and holds the file to the
+  byte.

@@ -1799,7 +1799,8 @@ func name_of(path: String) -> String:
 
 ## A sphere's and a fractal's settings and pictures were kept with the kind in their names ("sierpinski.fractal", as
 ## their cards showed them) until 18 December 2026, and a renamed map's under its old name: taken over under the names
-## they have now, once
+## they have now. That alone doesn't write your settings' file: they're saved so with your next change (a plain start
+## after a test in the headset wrote it, with nobody there, 24 December 2026)
 func adopt_old_names() -> void:
 	for old in profile["maps"].keys():
 		var name := name_of(String(old) + ".json")
@@ -1807,7 +1808,6 @@ func adopt_old_names() -> void:
 			if not profile["maps"].has(name):
 				profile["maps"][name] = profile["maps"][old]
 			profile["maps"].erase(old)
-			dirty = true
 	if borrowed:
 		return
 	var folder := DirAccess.open(thumbnails_dir())
