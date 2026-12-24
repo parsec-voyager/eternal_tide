@@ -171,8 +171,8 @@ pub trait Reloaded {
 
 /// The flight #[func]s every map class has alike (ErSurfaceMap, ErSphere, ErEarth, ErFractal, ErMandelbrot, ErScene),
 /// written once as a second #[godot_api] block of the class's: each class has a `live` (map::Live), a `drone` and a
-/// `host_clip_start`, a follow_state(), and GodotDrone and godot's prelude in scope where it's called. (Six copies of
-/// each had been edited one by one: the code review of 16 December 2026.)
+/// `host_clip_start`, a follow_state(), a placing(), and GodotDrone and godot's prelude in scope where it's called. (Six
+/// copies of each had been edited one by one: the code review of 16 December 2026.)
 macro_rules! flight_funcs {
     ($class:ty) => {
         #[godot_api(secondary)]
@@ -191,6 +191,20 @@ macro_rules! flight_funcs {
             #[func]
             fn follow(&mut self, state: GString) -> GString {
                 GString::from(self.follow_state(&state.to_string()).err().unwrap_or_default().as_str())
+            }
+
+            /// The flight at a moment between states kept of it (flight_state()'s), each with its time, in order: a
+            /// state to follow(), on a smooth curve through the two either side of the moment and one more beyond each,
+            /// through whatever loops and recenters are between them (state_between(), the worlds placed by the class's
+            /// placing())
+            #[func]
+            fn flight_between(&mut self, times: PackedFloat64Array, states: PackedStringArray, at: f64) -> GString {
+                let texts: Vec<String> = states.as_slice().iter().map(|state| state.to_string()).collect();
+                let states: Vec<(f64, &str)> =
+                    times.as_slice().iter().copied().zip(texts.iter().map(String::as_str)).collect();
+                let mut place =
+                    |from: &serde_json::Value, to: &serde_json::Value, seconds: f64| self.placing(from, to, seconds);
+                GString::from($crate::drone::state_between(&states, at, &mut place).as_str())
             }
 
             /// Whether the map's file was read (one that can't be leaves a node with nothing in it)

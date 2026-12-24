@@ -24,13 +24,14 @@
 //! Off unless asked for: no map in the list is one. tools/march_map.py writes them (<name>.march.json).
 
 use crate::drone::GodotDrone;
-use crate::drone::{DRONE_HEIGHT, Drone, map_axes};
+use crate::drone::{self, DRONE_HEIGHT, Drone, map_axes};
 use crate::map::{Live, Selection, Sky, field, floats, ray_meets};
 use crate::march_low::{Low, shader};
 use crate::solid::{FINEST, flight, nearest};
 use crate::sphere::passes::headset;
 use crate::xr_region::drawn_part;
 use eternal_return_engine::chart::V3;
+use eternal_return_engine::mandelbrot::shifted;
 use eternal_return_engine::march::{Kind, SHELLS, Seen, View, bulb, folds};
 use eternal_return_engine::place::{Place, Wide};
 use eternal_return_engine::surface::Surface;
@@ -360,6 +361,18 @@ impl ErMarch {
     /// The flight measures as fine as the fractal's drawn
     fn finest(&self) -> f64 {
         FINEST * self.seen.as_ref().map_or(1.0, |seen| seen.size)
+    }
+
+    /// Where a flight state's world is in another's (flight_between()): a map point p is at center + unit p in each
+    fn placing(&mut self, from: &Value, to: &Value, _seconds: f64) -> Option<drone::Placing> {
+        let read = |state: &Value| Place::from_state(state.get("world")?).ok();
+        let (from, to) = (read(from)?, read(to)?);
+        let bits = from.bits.max(to.bits);
+        let offset = std::array::from_fn(|k| {
+            let [a, b] = [&from, &to].map(|place| shifted(&place.center[k], bits - place.bits));
+            to.unit.under(&(a - b), bits)
+        });
+        Some((offset, to.unit.share(from.unit) / to.unit.value))
     }
 
     /// Whether a click's ray meets the fractal within far

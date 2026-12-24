@@ -24,7 +24,7 @@ mod batch;
 mod mesh;
 
 use crate::drone::GodotDrone;
-use crate::drone::{DRONE_HEIGHT, Drone, godot_axes, map_axes};
+use crate::drone::{self, DRONE_HEIGHT, Drone, godot_axes, map_axes};
 use crate::low_pass;
 use crate::map::{Live, Selection, Sky, field, floats};
 use crate::march_low::shader;
@@ -212,6 +212,13 @@ impl ErCopies {
     /// The flight measures as fine as the drone's shown
     fn finest(&self) -> f64 {
         FINEST * self.drone.view_scale()
+    }
+
+    /// Where a flight state's world is in another's (flight_between()), whichever pieces hold the two
+    fn placing(&mut self, from: &Value, to: &Value, _seconds: f64) -> Option<drone::Placing> {
+        let read = |state: &Value| self.read_world(state.get("world")?).ok();
+        let (from, to) = (read(from)?, read(to)?);
+        Some(to.finds(&self.flown.as_ref()?.rules, &from))
     }
 
     /// A pixel's angle (radians): the view's, or the headset's
