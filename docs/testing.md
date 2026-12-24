@@ -27,7 +27,8 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
 - **The Mac compiles nothing that's pushed.** GitHub builds its extension and its Rust tests on Linux for every push of
   a pull request or of main that changes the Rust code (`.github/workflows/mac_builds.yml`, about 8 minutes; another
   branch's: `gh workflow run mac_builds.yml --ref <branch>`). `tools/mac_builds.sh fetch` puts them in place in seconds,
-  and `tools/mac_builds.sh test` runs the tests. Both sides of a speed comparison come from there, or neither.
+  and `tools/mac_builds.sh test` runs the tests, those held to a Mac's math to the last bit too: every sine and
+  logarithm is left to the Mac. Both sides of a speed comparison come from there, or neither.
 - **The Rust tests** elsewhere: `cargo nextest run --cargo-profile quick` (cargo-nextest: `brew install cargo-nextest`),
   or `cargo test --profile quick` without it. The quick profile leaves out the link-time optimization, which was done
   over again for each of 65 test programs (79 s to build in place of 354, on 4 cores), and the tests run as fast; nextest
