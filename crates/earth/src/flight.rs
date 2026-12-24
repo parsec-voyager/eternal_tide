@@ -15,7 +15,8 @@ use crate::geo::{Globe, V3, across, add, dot, length, sub, times};
 use crate::tileset::Tileset;
 use std::time::Instant;
 
-/// base_height()'s least, meters: where dives end, the drone held a floor over the valley's floor as for this height
+/// base_height()'s least, meters (on a shape, times the ground's scale): where dives end, the drone held a floor over the
+/// valley's floor as for this height
 pub const BASE_LEAST: f64 = 10.0;
 /// follow_base(): the rings looked down from (shares of the reach), the rays on each and how many a tick, how long the
 /// level takes to ease most of the way (seconds, the time constant), and a gap after which a flight starts over
@@ -191,13 +192,14 @@ impl Ground {
             return Some(t);
         }
         let down = times(self.globe.up_and_height(point).0, -1.0);
+        let within = self.globe.plumb(point);
         let t = tiles
-            .ground(point, down)
+            .ground(point, down, within)
             // In a hole (a tile not in yet): the ground of the tile standing in for it, which is what's drawn there
-            .or_else(|| tiles.hole_ground(point, down))
+            .or_else(|| tiles.hole_ground(point, down, within))
             // Off the selection's ground (flown off it since): the finest tile loaded there. None, and auto scale
             // measured to sea level, kilometers below the Alps' ground.
-            .or_else(|| tiles.loaded_ground(point, down, None));
+            .or_else(|| tiles.loaded_ground(point, down, within, None));
         self.last = Some((state, point, t));
         t
     }
@@ -252,9 +254,20 @@ impl Ground {
         self.base.map_or(self.settings.base, |b| b.base)
     }
 
+    /// The lowest valley level there is where a point is, meters over sea level: the setting's, at the ground's scale there
+    fn lowest(&self, point: V3) -> f64 {
+        self.settings.base * self.globe.scale(point)
+    }
+
+    /// BASE_LEAST where a point is: a dive ends as near the buildings wherever it's made
+    pub fn least(&self, point: V3) -> f64 {
+        BASE_LEAST * self.globe.scale(point)
+    }
+
     /// How far a point is over the valley level, at least BASE_LEAST meters: the height auto scale measures
     pub fn base_height(&self, point: V3) -> f64 {
-        (self.globe.up_and_height(point).1 - self.base()).max(BASE_LEAST)
+        let base = self.base.map_or_else(|| self.lowest(point), |b| b.base);
+        (self.globe.up_and_height(point).1 - base).max(self.least(point))
     }
 
     /// The lowest ground (meters over the ellipsoid) of the loaded tiles straight down from points around point, on
@@ -278,7 +291,7 @@ impl Ground {
             let out = VALLEY_RINGS[ring] * reach;
             let q = add(point, add(times(side, out * angle.cos()), times(other, out * angle.sin())));
             let (up_q, h_q) = self.globe.up_and_height(q);
-            if let Some(t) = tiles.loaded_ground(q, times(up_q, -1.0), Some(&among)) {
+            if let Some(t) = tiles.loaded_ground(q, times(up_q, -1.0), self.globe.plumb(q), Some(&among)) {
                 let h = h_q - t;
                 lowest = Some(lowest.map_or(h, |l: f64| l.min(h)));
             }
@@ -294,7 +307,7 @@ impl Ground {
     /// the ground straight below at once, though, so flown off an edge whose lower ground wasn't in reach yet, the
     /// drone isn't measured as under the valley level and shrunk to BASE_LEAST.
     pub fn follow_base(&mut self, tiles: &mut Tileset, point: V3) {
-        let lowest = self.settings.base;
+        let lowest = self.lowest(point);
         let share = self.settings.valley;
         let now = self.now();
         if share <= 0.0 || !tiles.has_tiles() {
@@ -303,7 +316,7 @@ impl Ground {
         }
         let altitude = self.globe.up_and_height(point).1;
         let below = self.ground_height(tiles, point).map(|ground| altitude - ground);
-        let reach = share * (altitude - lowest).max(BASE_LEAST);
+        let reach = share * (altitude - lowest).max(self.least(point));
         let count = VALLEY_RINGS.len() * VALLEY_RAYS;
         let least = |a: Option<f64>, b: Option<f64>| match (a, b) {
             (Some(a), Some(b)) => Some(a.min(b)),
@@ -414,6 +427,22 @@ impl Ground {
             bounds.push(depth + dot(out, movement));
             movement = off_planes(&normals, &bounds);
             contact = nearest;
+        }
+        // On a shape, still under the ground after all that (a finer tile come in over the drone, whose nearest way out was
+        // through its edge's skirt or a wall, into the ground beside it): straight up. A globe's keep to the passes'.
+        if matches!(self.globe, Globe::Shape(_)) && !bounds.is_empty() {
+            let mut under = |movement: V3| {
+                let point = add(end, movement);
+                let ground = self.ground_height(tiles, point).filter(|ground| *ground < 0.0)?;
+                Some(times(self.globe.up_and_height(point).0, floor - ground))
+            };
+            if under(movement).is_some() {
+                (movement, contact) = ([0.0; 3], None);
+                for _ in 0..FLOOR_PASSES {
+                    let Some(up) = under(movement) else { break };
+                    movement = add(movement, up);
+                }
+            }
         }
         if movement == [0.0; 3] {
             return None;
