@@ -75,7 +75,12 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   against the engine by `tests/march_check.gd` with `--drone`, on a few maps `tools/march_map.py` starts deep
   (`--center`, `--unit`), at `--resolution=1` and `0.5`. In a headset: `tests/xr_march.gd` (each eye drawn at every
   resolution, its pixels along their own rays), first by `tools/stand_in_headset.sh` with `--size=3 --region=0.7
-  --bend=0.67`. What they cost a frame: `tests/march_time.gd`, which tells the pixels each time was for.
+  --bend=0.67`. What they cost a frame: `tests/march_time.gd`, which tells the pixels each time was for. The lens clip
+  held out near them (the drone stays where it is): `tests/fractal_lens_clip.gd`.
+- **The maps made of copies (`copies.rs`), and what's shared by every fractal (`place.rs`, `surface.rs`):** the engine's
+  tests, `--test copies` (places against fractions and whole numbers, the search against every piece looked at) and
+  `--test march`. The random ones run one seed; after a change to the numbers or the search run some hundred others:
+  `COPIES_SEEDS="100 on from 1" cargo test --release -p eternal_return_engine --test copies` (about a minute).
 - **Engine optimizations meant to keep results:** cut both ways in place over a pilot's flight replay and compare
   (tiles and window); the engine's tests for pure arithmetic.
 - **The core, its Python binding or a vector:** the Rust tests ("Quick tests" above has the quickest way) and

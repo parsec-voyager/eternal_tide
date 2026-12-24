@@ -1442,7 +1442,7 @@ Added with the user's go, 21 December, now that Claude Code and Codex both work 
 
 ## 5. New combinations and engines
 
-### [ ] A general fractal engine, copies of copies, in place of the digit fractals
+### [~] A general fractal engine, copies of copies, in place of the digit fractals
 
 The user, 13 December: "i want the generality and dont want to limit myself, a forest of trees was just one
 example ... i ultimately want this to replace the existing fractal engine". A fractal as a set of copies of itself
@@ -1513,8 +1513,27 @@ One system with the solid fractals (the Mandelbulb and the Menger sponge, drawn 
 
 The order, each step flown before the next: the numbers and the closest point, tested with no picture; the fork; the
 endless climb; the export from Blender; the nine-branch tree, measured in the headset; a small forest; the two old
-maps beside their old versions; Blender's drawing, and the digit fractals deleted; bark. It starts once section 1's
-bugs are done (the user, 22 December: the bugs first).
+maps beside their old versions; Blender's drawing, and the digit fractals deleted; bark. The first step was started
+ahead of section 1's bugs (the user, 23 December: "yes do both").
+
+The first step is written (`place.rs`, `surface.rs`, `copies.rs`), tested with no picture; nothing draws a tree yet.
+Last checked: 23 December.
+- The sponge and the bulb on the shared part flew the same as before, every frame's state alike over 24,000 frames, and
+  drew the same pictures to the byte.
+- A question (how far, whether a move meets it) takes 3 to 17 us on a cloud core for trees of nine and four copies. Each
+  time the flight comes some 30 times nearer or leaves the neighborhood last looked at, the pieces near it are found
+  again: under 1 ms 40 generations down, but 2 to 4 ms at 400 (some 160 decades), as every generation above is gone
+  through. If deep dives hitch on it in the headset: keep how far off each generation above is, and go only through
+  those that may have come near.
+- An endless map is looked at so far above the drone that a limb left out is one in a million: 26 generations for nine
+  copies at 0.4, 16 for 0.4 down to 0.2 (not the 11 first worked out, which counted only limbs of the drone's own size
+  and not a bigger one's side).
+- A limb's wall is a surface from inside as from outside. Where branches grow through others, the drone is deep in some
+  giant's limb every few hundred generations up (in made-up maps: 1 in 200 a generation), its wall as far off as the limb
+  is big; counted as "inside a solid" from the generation it was found at, it would have stopped auto scale there for
+  good (the code review's find, 23 December).
+- A start picked at random beside the home branch was inside another tree's branch in 1 of 20 to 1 of 75 endless trees
+  tried, so a map's start has to be checked against the engine's distance (the second step's).
 
 ### [~] Solid fractals drawn a ray a pixel: the Menger sponge and the Mandelbulb (`march.rs`)
 
