@@ -47,6 +47,7 @@ const INSIDE: usize = 7;
 
 /// The same for a disk. One thinner than a pixel is its outline alone (sides), of so many corners. Else into how many
 /// ways round from under the eye its face is cut, each in how many rows, and its round edge, each in how many bands
+/// ([`EDGE`]: a thick one takes a level with more)
 enum DiskCut {
     Thin { pixels: f64, sides: usize },
     Round { pixels: f64, ways: usize, rows: usize, bands: usize },
@@ -66,6 +67,9 @@ const DISK_CUTS: [DiskCut; 10] = [
     DiskCut::Round { pixels: f64::INFINITY, ways: 128, rows: 8, bands: 48 },
 ];
 const DISK_INSIDE: usize = DISK_CUTS.len() - 1;
+/// How thick (pixels) the round edge of a disk may be for each of its bands squared: half a pixel off, as above, where
+/// half of the way round it is seen
+const EDGE: f64 = 0.8;
 
 /// The cones' levels, then the disks'
 pub(super) const LEVELS: usize = LEVELS_OF_CONES + DISK_CUTS.len();
@@ -110,7 +114,7 @@ pub(super) fn level_of(pixels: f64, seen: Seen) -> usize {
 pub(super) fn disk_level_of(pixels: f64, thick: f64, inside: bool) -> usize {
     let fits = |cut: &DiskCut| match *cut {
         DiskCut::Thin { pixels: most, .. } => thick <= 1.0 && pixels <= most,
-        DiskCut::Round { pixels: most, .. } => pixels <= most,
+        DiskCut::Round { pixels: most, bands, .. } => pixels <= most && thick <= EDGE * (bands * bands) as f64,
     };
     let first = DISK_CUTS.iter().position(fits).unwrap_or(DISK_INSIDE - 1);
     LEVELS_OF_CONES + if inside { DISK_INSIDE } else { first }
