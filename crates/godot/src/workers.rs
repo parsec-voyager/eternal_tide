@@ -322,6 +322,12 @@ impl Workers {
         let queue = self.shared.0.lock().expect("the queue's lock");
         (queue.pending.len(), queue.running.len())
     }
+
+    /// Whether no build waits, is under way or is done and not yet taken (finished())
+    pub fn settled(&self) -> bool {
+        let queue = self.shared.0.lock().expect("the queue's lock");
+        queue.pending.is_empty() && queue.running.is_empty() && queue.done.is_empty()
+    }
 }
 
 impl Drop for Workers {

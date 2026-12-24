@@ -957,7 +957,7 @@ heights a second): 72 on the Darb maps, 69 to 72 on the knot, the smooth monkey 
 most of the dive on the Penrose plane (53.8 to 53.9), `ico_triangles` (61.9 to 63.7), the triangles monkey (63.6 to
 64.2) and the Penrose monkey (65.2 to 65.6, 8 and 10 of 27 s).
 
-### [~] What's outside the view not drawn: the frames and the floor's built levels done, to measure in the headset
+### [~] What's outside the view not drawn: the frames and the floor's built levels done, to look at in the headset
 
 Godot drops what's outside the view an object at a time, and the frames' chunks and the floor's levels all surround
 the drone: on the smooth monkey (the user's flight of 16 December, replayed held in the cloud) 47 to 77% of the
@@ -1000,8 +1000,9 @@ with both; the 73 s moment 54.9, 57.5, 71.2, 72.0 (a copy of the floor drawn who
   the head's drift moved the drone and the test's cameras with it. In the stand-in headset 0.1 mm of drift does it, as
   much with everything drawn both times; the test now holds the drone, and 20 of 20 views are the same with that drift.
   **To do:** somebody watching for flicker in the headset, and the head turned in a pause (the frames were missing where
-  it turned to, 22 to 23 December; `tests/paused_view.gd`); the Mac's run (`frames_view_floor`, `frames_view_slow`,
-  `paused_view`; at d57b819 all but the first passed). Not laid in pieces: the map's own surface (62,000 triangles), the patches, a supertile map's floor.
+  it turned to, 22 to 23 December; `tests/paused_view.gd`). The Mac's run is clean (85d930d: `frames_view` and its
+  floor, flight and slow ones, `paused_view`), and dives there on six maps are no quicker and no slower.
+  Not laid in pieces: the map's own surface (62,000 triangles), the patches, a supertile map's floor.
   A substitution map's built levels are, and haven't been flown. The indices are kept in memory too, 7.5 MB at 73 s.
 - The frames' choosing in dives: 0.57 to 0.72 ms a frame in the headset with the test's own check in it and its view
   spun about up to 120 degrees a second. In the cloud, 16 heights a second: 0.40 ms so, 0.30 without the check (now
@@ -1009,7 +1010,8 @@ with both; the 73 s moment 54.9, 57.5, 71.2, 72.0 (a copy of the floor drawn who
 
 Origin: found by the count of 22 December (the pieces hidden by the body turned out few: 0 to 9%; those outside the
 view many).
-Last checked: 2026-12-23, this pull request: the cloud's tests as above; the headset at dd6cdb0, the
+Last checked: 2026-12-24, 85d930d on the Mac, 3098127 on GitHub's (55 of 55 of the game's tests, on flat maps), and
+with main's 067d5da in the cloud: 60 views, a dive, a pause; the headset at dd6cdb0, the
 figures at 36 s a trial's (at most 512 kB blanked a frame there, 256 now).
 
 ### [~] The frames behind a fast dive in the headset
@@ -1180,8 +1182,6 @@ The fifth round, 23 December (Claude, read-only, in the cloud: the files changed
 and pull request 43, the Earth's engine half, at 93030d7). It's the review before engine 0.33.0 too: none of these
 needs to hold that release. How to see each again, and what was looked into and dropped: the project's files,
 `code-review-23-dec/`.
-- `godot/tests/hold_swaps.gd` has no `.uid` file beside it, the only script without: Godot's editor would leave one
-  untracked. Origin: 16cffe5 (pull request 39).
 
 The fourth round, 22 December (Claude, read-only, in the cloud: the files changed from 52a26f8 to 885a59a, 113 code
 commits). Each was seen to happen in a small test or run unless it says otherwise; none tried on the Mac or in the
@@ -1764,19 +1764,13 @@ December), so macOS blocks it till it's allowed once in System Settings.
 Once the bugs are fixed (agreed with the user, 22 December), so the first version people try is a solid one. Today
 GitHub has only the engine, as the add-on's wheels; the README's pitch says so, to change with it. It needs:
 - The maps to share, the user's to choose, exported into the app (never the Google key: the Earth asks for one's own).
-- The Quest's APK with those maps alone; to install it, people need developer mode on.
+- The Quest's app with those maps alone: `tools/quest_build.sh` makes it, as Meta's store would take it, and checks it
+  against the store's rules for an upload. Which rules the game itself doesn't meet yet, and what's only the user's to
+  do (the signing key, the account): `docs/quest-store.md`. Outside the store, people need developer mode on.
 
 ## 8. Later ideas
 
 ### [ ] Faces of five or more sides taken as they are (today a build script cuts them into triangles)
-
-### [ ] Smooth videos of any logged flight
-
-A logged surface flight replays at 9 steps a second (the flight state isn't carried across a change of world: see
-`docs/testing.md`, the flight recorder), so only the Earth's flights make smooth videos. Proposed: carry a state
-across a world change in the engine, so every logged flight renders smooth; log the state every frame; and a
-`tools/flights.sh movie` in the repo (today's script is outside it). Held off (the user, 21 December): a live flight
-recorded from the spectator view makes a smooth video today, the README's demo included.
 
 ### [ ] More controls than the radio's switches
 
@@ -1795,7 +1789,8 @@ The user's to say or to try (each written out in its item above):
   the substitution floor's slow-dive item).
 - By hand in the headset: Head Moves Drone with a gamepad flying, the orbit switch with the panel open, a gamepad's
   stale taps (the reviews' item); the Earth's sky from its start (the orb under the globe, the stars still); a smooth
-  map's load, a short wait over black till it's whole (the smooth map's start item).
+  map's load, a short wait over black till it's whole (the smooth map's start item); a very first start (a new
+  profile), its question answered by a trigger or a stick (`tests/xr_first_start.gd` passes in the stand-in headset).
 - A map exported again while it's flown (desktop): loaded again in place, the drone where it was (`godot/reload.gd`).
   Tests pass on the Mac, an export from Blender 5.2.2 over the map being flown too; not yet flown by hand. The longest
   frame as it loads is 58 to 114 ms there, a hitch that shows.

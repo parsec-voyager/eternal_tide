@@ -764,6 +764,11 @@ impl SubPatches {
         Ok(rung)
     }
 
+    /// Whether every mesh asked is made, and no cut waits for the rest of its level's
+    pub fn settled(&self) -> bool {
+        self.meshes.settled() && !self.near.values().any(|cut| cut.waiting)
+    }
+
     /// A supertile's mesh (super_mesh(): its key the kind, mirroring, outlined or the cores alone, and its split) and
     /// the key of the one given. One not made yet is asked of the workers, and till it's there the one of the same
     /// supertile with the nearest split is drawn in its place (its bars' parts a little longer or shorter, a frame or

@@ -77,6 +77,9 @@ var flown := 0.0
 var printed := 0.0
 var aimed := false
 var clicked := false
+## How fast free flight moves the camera, as a drone's own meters a second: auto scale keeps a drone 10 of them over the
+## surface, so a height a second is 10 (sound.gd's wind, where there's no drone flown to ask)
+var glide := 0.0
 ## The controller axes that have reported a position (device, axis): Godot reads an axis as 0 until it first moves, which
 ## for a one-way control (the orbit switch, a throttle at the bottom of its stick) is halfway on; until then it's at rest
 var reported := {}
@@ -97,6 +100,9 @@ var replay_at := 0
 var replay_speed := 1.0
 var replay_to := 0.0
 var replay_loop := false
+## --replay-smooth: the states followed drawn on a smooth curve (the map's flight_between()), a flight log's nine a
+## second too, not each held till the next's time: how a movie of a flight is made (tests/replay_movie.gd)
+var replay_smooth := false
 var replayed := 0.0
 ## --replay-from=<s>: the replay begins that far into the flight (its state there followed from a standing start);
 ## --replay-hold=<s>: and stops there, the state then held (a test's: one moment of a flight looked at for a while)
@@ -127,6 +133,8 @@ func _ready() -> void:
 			spectator = true
 		elif argument == "--replay-loop":
 			replay_loop = true
+		elif argument == "--replay-smooth":
+			replay_smooth = true
 		elif argument.begins_with("--replay-from="):
 			replayed = float(argument.trim_prefix("--replay-from="))
 		elif argument.begins_with("--replay-hold="):
@@ -164,7 +172,16 @@ func replay_end() -> float:
 	return minf(end, replay_to) if replay_to > 0.0 else end
 
 
-## A spectator's frame: the replay's state for now (the last whose time has come), then the latest state followed and
+## The replay's state for now: the last whose time has come, or with --replay-smooth the one on the curve through it and
+## its neighbors (the two before and the two after: flight_between())
+func replay_state() -> String:
+	if not (replay_smooth and map.has_method("flight_between")):
+		return replay_states[replay_at]
+	var first := maxi(replay_at - 1, 0)
+	return map.flight_between(replay_times.slice(first, replay_at + 3), replay_states.slice(first, replay_at + 3), replayed)
+
+
+## A spectator's frame: the replay's state for now (replay_state()), then the latest state followed and
 ## the camera turned as the drone it gives
 func follow_frame(delta: float) -> void:
 	if not replay_states.is_empty():
@@ -176,7 +193,7 @@ func follow_frame(delta: float) -> void:
 		if replay_loop and replayed > replay_end():
 			replayed = 0.0
 			replay_at = 0
-		following = replay_states[replay_at]
+		following = replay_state()
 	if link != null and link.state != "":
 		# (the pilot on another map: nothing to follow till main.gd has loaded it)
 		following = link.shown() if link.map_file == link.loaded else ""
@@ -296,10 +313,11 @@ func view(render_scale: float) -> void:
 		fov = own_lens[1]
 
 
-## Whether the drone is flown here, not the camera alone: a controller found since (Godot finds them a few frames in)
-## flies it too; on either side of the surface (under a sphere's or the Mandelbrot floor the height is negative)
+## Whether the drone is flown here, not the camera alone nor a pilot's followed: a controller found since (Godot finds
+## them a few frames in) flies it too; on either side of the surface (under a sphere's or the Mandelbrot floor the height
+## is negative)
 func flies() -> bool:
-	var flying := drone or keyed or easy or (autopilot == 0.0 and not Pads.connected().is_empty())
+	var flying := not spectator and (drone or keyed or easy or (autopilot == 0.0 and not Pads.connected().is_empty()))
 	return flying and map.has_flight() and absf(map.height()) > 0.0 and map.up() != Vector3.ZERO
 
 
@@ -435,4 +453,5 @@ func _process(delta: float) -> void:
 	# than the whole height: through the surface, the height 40 times less in a frame)
 	var step := minf(delta, 0.35 / absf(dive)) if autopilot > 0.0 and dive != 0.0 else delta
 	handled = handled or move != Vector3.ZERO
+	glide = 10.0 * move.length() * speed
 	map.fly(global_transform.basis * move * h * speed * step + shift, delta)
