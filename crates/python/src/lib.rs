@@ -13,7 +13,7 @@
 
 use dashu::integer::IBig;
 use eternal_return_core::{InvalidInput, physics, rates};
-use eternal_return_engine::{mesh_giants, supply, tiling};
+use eternal_return_engine::{mesh_giants, tiling};
 use pyo3::buffer::{Element, PyUntypedBuffer};
 use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::prelude::*;

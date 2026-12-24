@@ -91,7 +91,7 @@ func _process(delta: float) -> void:
 ## The map's new node made from the file as it is now
 func begin(now: String) -> void:
 	stamp = now
-	coming = main.make_map(main.map_path)
+	coming = main.make_map(main.map_path, main.map)
 	coming.visible = false
 	# (no tick till it's where the drone is (bring()): one at its own start asks for all that stands there, and its first
 	# tick by the drone then waited behind it)
@@ -146,6 +146,9 @@ func whole() -> bool:
 ## The new node flown and drawn in place of the old one
 func take() -> void:
 	var old: Node3D = main.map
+	# (an Earth's tiles are handed over: loaded again from the coarsest, their ground stood elsewhere under the drone)
+	if coming.has_method("take_tiles"):
+		coming.take_tiles(old)
 	if not main.camera.spectator:
 		coming.take_flight()
 	main.map = coming

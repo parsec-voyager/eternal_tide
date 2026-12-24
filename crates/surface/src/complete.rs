@@ -4,7 +4,9 @@
 //!
 //! What a host gives at least:
 //! - "mesh": "chart" ("bilinear": the faces as they are; "catmull_clark", "loop" or "stam_loop": the mesh's smooth
-//!   surface), "corners" (each face's vertices) and "positions" (the vertices' float32 coordinates, three a vertex);
+//!   surface), "corners" (each face's vertices) and "positions" (the vertices' float32 coordinates, three a vertex). A
+//!   mesh with a face of more than four sides is flown on one cut from it ([`crate::polygons`]), written in its place,
+//!   with which of the mesh's faces each of its own is of ("from");
 //! - "world": its "text", "rho" and "k";
 //! - a substitution rule's map: "rule" {"name"}, "motif" {"style", "half_width", "outline"} and "faces", labeled:
 //!   {"rhomb_kind": a kind a face} or {"ideal": each face's corners' ring points, "tiles": [kind, turn, mirror, four
@@ -16,6 +18,7 @@
 //! What's there already stays as it is.
 
 use crate::labeled::{self, Label};
+use crate::polygons::{self, CornerTiles};
 use crate::{SmoothChart, constants, field, floats, ints, number, triples};
 use dashu::integer::IBig;
 use dashu::rational::RBig;
@@ -26,10 +29,56 @@ use eternal_return_engine::numbers::{Element, Q5, numpy_sum};
 use eternal_return_engine::rule::{Rule, Tile};
 use eternal_return_engine::smooth::{COARSE_DEPTH, Stop};
 use eternal_return_engine::sub_pieces::Labels;
+use eternal_return_engine::supply::Supplier;
+use eternal_return_engine::supply_fit::Fit;
 use serde_json::{Map, Value, json};
 
 /// The smooth charts a mesh can have: which one is by its faces' sides, all quads, all triangles or both
 const SMOOTH: [&str; 3] = ["catmull_clark", "loop", "stam_loop"];
+
+/// A mesh as it's flown, one with faces of more than four sides cut: its faces' corners, its vertices' places and its
+/// chart; and if it's been cut, which of the mesh's faces each is of and, on a labeled one, its corners' ring points
+struct Tiled {
+    corners: Vec<Vec<usize>>,
+    places: Vec<V3>,
+    chart: String,
+    from: Option<Vec<usize>>,
+    ideal: Option<Vec<Vec<i64>>>,
+}
+
+impl Tiled {
+    /// A mesh, and if its faces are labeled as pieces of a rule's tiles, the rule and their corners' ring points
+    fn of(
+        corners: Vec<Vec<usize>>,
+        places: Vec<V3>,
+        chart: &str,
+        pieces: Option<(&Rule, Vec<Vec<i64>>)>,
+    ) -> Result<Tiled, String> {
+        let smooth = chart != "bilinear";
+        if !polygons::needed(&corners) {
+            return Ok(Tiled { corners, places, chart: chart.into(), from: None, ideal: None });
+        }
+        if let Some((rule, ideal)) = pieces {
+            // (all in triangles where it's smooth: a rule's floor takes no border between them and quads)
+            let cut = polygons::tile_pieces(rule, &corners, &places, &ideal, if smooth { 3 } else { 4 })?;
+            return Ok(Tiled {
+                corners: cut.corners,
+                places: cut.positions,
+                chart: if smooth { "loop" } else { chart }.into(),
+                from: Some(cut.from),
+                ideal: Some(cut.ideal),
+            });
+        }
+        let tiles = CornerTiles::of(&corners, &places)?;
+        Ok(Tiled {
+            places: tiles.points(&places, smooth),
+            corners: tiles.tiles,
+            chart: if smooth { "catmull_clark" } else { chart }.into(),
+            from: Some(tiles.from),
+            ideal: None,
+        })
+    }
+}
 
 /// A mesh as it's measured: its faces' corners, their flat patches, its smooth surface (None: flown on the patches),
 /// and each face's corners' points on the one it's flown on
@@ -123,19 +172,42 @@ pub fn complete(data: &mut Value) -> Result<Option<SmoothChart>, String> {
     let mut smooth = None;
     if mesh.get("sigma_lo").is_none() {
         // (Blender's coordinates are float32: read from text, one can be its double's last digit off)
-        let positions: Vec<f64> = floats(mesh, "positions")?.into_iter().map(|x| f64::from(x as f32)).collect();
-        let places = triples(&positions);
+        let float32 = |x: f64| f64::from(x as f32);
+        let positions: Vec<f64> = floats(mesh, "positions")?.into_iter().map(float32).collect();
         let chart = mesh.get("chart").and_then(Value::as_str).unwrap_or("bilinear");
-        let shape = Measured::of(corners(mesh)?, &places, chart)?;
+        let (corners, labels) = (corners(mesh)?, data.get("faces").unwrap_or(&Value::Null));
+        let pieces = match rule {
+            Some(name) if labels.get("rhomb_kind").is_some() => {
+                quads_only(name, &corners)?;
+                None
+            }
+            Some(name) if polygons::needed(&corners) => Some((known(name)?, rows(labels, "ideal")?)),
+            _ => None,
+        };
+        let tiled = Tiled::of(corners, triples(&positions), chart, pieces)?;
+        // (a cut mesh's new points too: the fewer digits they have, the shorter the exact arithmetic's numbers)
+        let places: Vec<V3> = tiled.places.iter().map(|p| p.map(float32)).collect();
+        let shape = Measured::of(tiled.corners, &places, &tiled.chart)?;
         let (measured, search) = measures(&shape)?;
         let mut whole = mesh.as_object().ok_or("mesh: not a table")?.clone();
-        whole.insert("positions".into(), json!(positions));
+        whole.insert("positions".into(), json!(places.concat()));
+        let mut labels = labels.clone();
+        if let Some(from) = &tiled.from {
+            whole.insert("chart".into(), json!(tiled.chart));
+            whole.insert("corners".into(), json!(shape.corners));
+            whole.insert("from".into(), json!(from));
+            if let Some(ideal) = &tiled.ideal {
+                let tiles = rows(&labels, "tiles")?;
+                let of = from.iter().map(|&f| tiles.get(f)).collect::<Option<Vec<_>>>();
+                labels = json!({"ideal": ideal, "tiles": of.ok_or("a face with no tile")?});
+            }
+        }
         whole.extend(measured);
         found.insert("mesh".into(), whole.into());
         found.insert("search".into(), search);
         found.insert("corner_edges".into(), json!(shape.corner_edges(places.len())));
         let faces = match rule {
-            Some(name) => rule_faces(name, field(data, "faces")?, &shape)?,
+            Some(name) => rule_faces(name, &labels, &shape)?,
             // (a cell's stretch is its face's: a face's (u, v) are a cell's own frame, k^d times as big)
             None => json!({"sigma": found["mesh"]["sigma_lo"], "sigma_hi": found["mesh"]["sigma_hi"]}),
         };
@@ -223,15 +295,25 @@ fn cell_bars(motif: &Value) -> Result<(Value, Value), String> {
     Ok((json!({"outlined": bars(&outlined), "cores": cores.as_ref().map(bars)}), inside.collect()))
 }
 
+/// The rule of a name
+fn known(name: &str) -> Result<&'static Rule, String> {
+    Rule::shared(name).ok_or_else(|| format!("the rule {name} isn't one the engine has"))
+}
+
+/// A rule's rhombs are a mesh's quads: any other face is refused
+fn quads_only(name: &str, corners: &[Vec<usize>]) -> Result<(), String> {
+    match corners.iter().position(|c| c.len() != 4) {
+        Some(f) => Err(format!("the rule {name} has its tiles as the faces, which are quads only: face {f} isn't")),
+        None => Ok(()),
+    }
+}
+
 /// A labeled mesh's faces as the file has them, from its labels
 fn rule_faces(name: &str, given: &Value, shape: &Measured) -> Result<Value, String> {
-    let rule = Rule::shared(name).ok_or_else(|| format!("the rule {name} isn't one the engine has"))?;
+    let rule = known(name)?;
     let count = shape.corners.len();
     let whole = |row: &[i64]| -> Element { [0, 1, 2, 3].map(|k| IBig::from(row.get(k).copied().unwrap_or(0))) };
     let label = if given.get("rhomb_kind").is_some() {
-        if let Some(f) = shape.corners.iter().position(|c| c.len() != 4) {
-            return Err(format!("the rule {name} has its tiles as the faces, which are quads only: face {f} isn't"));
-        }
         Label::Rhombs(ints(given, "rhomb_kind")?)
     } else {
         let tile = |row: &Vec<i64>| -> Option<Tile> {
@@ -312,12 +394,27 @@ fn distinct(values: impl Iterator<Item = Value>) -> (Vec<Value>, Vec<usize>) {
 /// The surface a mesh is flown on, for a host that asks a question of it before there's a map: each vertex's point on
 /// it (a vertex on no face where it is)
 pub fn vertex_points(corners: &[Vec<usize>], positions: &[V3], chart: &str) -> Result<Vec<V3>, String> {
-    let shape = Measured::of(corners.to_vec(), positions, chart)?;
-    let mut out = positions.to_vec();
-    for (face, points) in corners.iter().zip(&shape.points) {
+    let tiled = Tiled::of(corners.to_vec(), positions.to_vec(), chart, None)?;
+    let shape = Measured::of(tiled.corners, &tiled.places, &tiled.chart)?;
+    let mut out = tiled.places;
+    for (face, points) in shape.corners.iter().zip(&shape.points) {
         for (&x, point) in face.iter().zip(points) {
             out[x] = *point;
         }
     }
+    out.truncate(positions.len());
     Ok(out)
+}
+
+/// The places a mesh's vertices are to have for its smooth surface to go through the ones they're given
+/// ([`Supplier::fitted`])
+pub fn fitted(corners: Vec<Vec<usize>>, wanted: &[V3]) -> Result<Fit, String> {
+    let fit = if polygons::needed(&corners) {
+        let tiles = CornerTiles::of(&corners, wanted)?;
+        let points = |points: &[V3]| tiles.points(points, true);
+        Supplier::new(points(wanted), tiles.tiles.clone())?.fitted_by(wanted, points)
+    } else {
+        Supplier::new(wanted.to_vec(), corners)?.fitted()
+    };
+    fit.map_err(|e| format!("the fit: {e:?}"))
 }
