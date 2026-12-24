@@ -235,6 +235,13 @@ macro_rules! flight_funcs {
                 self.drone.set_velocity(velocity);
             }
 
+            /// A followed drone's features as a flight's first step finds them, before take_flight(): this map's own
+            /// flight begun again where it began (the start menu's, menu.gd; Drone::start_over())
+            #[func]
+            fn start_over(&mut self) {
+                self.drone.start_over();
+            }
+
             /// The controller axis a control is mapped to (a flight stick or a feature control), -1 for none
             #[func]
             fn stick_axis(&self, stick: GString) -> i64 {

@@ -11,6 +11,7 @@
 //! stay there.
 
 use crate::V3;
+use crate::look::Look;
 use crate::scene::{Features as SceneFeatures, Flight};
 use eternal_return_core::features::{
     Controls, Features, Frame, MOST_FRAME, Pose, Readings, Settings, Surroundings, control_position, convert_control,
@@ -51,6 +52,8 @@ pub struct Drone {
     /// exit the ui"
     holding: bool,
     held: Option<Commands>,
+    /// The beginner's view, while the drone's flown by it (frame()'s "look_x")
+    look: Look,
 }
 
 impl Default for Drone {
@@ -82,6 +85,7 @@ impl Drone {
             pivot: None,
             holding: false,
             held: None,
+            look: Look::default(),
         }
     }
 
@@ -214,7 +218,26 @@ impl Drone {
             brake: control("brake"),
             orbit: if holding { 0.0 } else { position("orbit").unwrap_or(0.0) },
         };
-        let (level, limit) = flight_mode_params(s);
+        // A beginner's flight ("look_x" and "look_y" among the overrides: the view turned so far this frame, rad, right
+        // and up; "up_x", "up_y", "up_z": the way up off the ground below, Godot's axes; "tip_most": how far the view
+        // may tip from level, rad): the view is turned outright and kept level over the ground (look.rs), so what else
+        // levels or turns it rests (the flight mode's leveling, tidal lock), and so does gravity; and the auto brake is on:
+        // let go, it stops and hovers
+        let easy = overrides("look_x").is_some();
+        if easy {
+            let by = ["look_x", "look_y"].map(|name| overrides(name).unwrap_or(0.0));
+            let ground = match (overrides("up_x"), overrides("up_y"), overrides("up_z")) {
+                (Some(x), Some(y), Some(z)) => Some([x, -z, y]),
+                _ => None,
+            };
+            let most = overrides("tip_most").unwrap_or(std::f64::consts::FRAC_PI_2);
+            let camera = quat_multiply(self.pose.orientation, flight.camera);
+            let turn = self.look.turn(camera, by, ground, most, dt);
+            self.features.look(&mut self.pose, turn);
+        } else {
+            self.look = Look::flown();
+        }
+        let (level, limit) = if easy { (0.0, None) } else { flight_mode_params(s) };
         let f = features;
         self.scene_clip_start = f.default_clip_start;
         // The scale's limits only where the scene loops at them, or where the host holds them (a float32 host's:
@@ -236,13 +259,13 @@ impl Drone {
             scale_lens_clip_zoom: f.scale_lens_clip_zoom,
             scale_camera: f.scale_camera,
             scale_camera_zoom: f.scale_camera_zoom,
-            auto_brake: f.auto_brake,
+            auto_brake: f.auto_brake || easy,
             brake_factor: f.brake_factor,
             min_scale,
             max_scale,
             loop_factor,
             loops_go_deeper: false,
-            tidal_lock: f.tidal_lock,
+            tidal_lock: f.tidal_lock && !easy,
             tidal_lock_mesh: f.tidal_lock_mesh,
             tidal_lock_axes: f.tidal_lock_axes.get(),
             gravity_mesh: f.gravity_mesh,
@@ -261,7 +284,7 @@ impl Drone {
                 auto_level_strength: level,
                 angle_limit: limit,
             },
-            gravity: flight.gravity,
+            gravity: if easy { 0.0 } else { flight.gravity },
         };
         // The host's own move of the drone this frame ("shift_x", "shift_y", "shift_z" among the overrides: world
         // units, Godot's axes; the headset's Head Moves Drone, the head's own steps). Before the frame's steps, so
@@ -538,6 +561,14 @@ impl Drone {
             })
         });
         Ok(())
+    }
+
+    /// A followed drone's to fly again from where it is: its features as a flight's first step finds them. Kept from a
+    /// flight before the following, auto scale's reference had the drone grow by as much as the ground had been nearer
+    pub fn start_over(&mut self) {
+        let jumps = self.features.jumps;
+        self.features = Features::new(self.features.clip_start, self.features.clip_end);
+        self.features.jumps = jumps;
     }
 
     /// The camera's rotation (shown): the drone's, then the camera's own on it (a 3 x 3 matrix)
