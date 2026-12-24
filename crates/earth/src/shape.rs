@@ -452,12 +452,12 @@ impl Shape {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::geo::RADIUS;
 
     /// A sphere's own mesh as a shape: an octahedron's faces cut n ways, `size` times as big as the Earth
-    fn sphere(n: usize, size: f64) -> Shape {
+    pub(crate) fn sphere(n: usize, size: f64) -> Shape {
         let mut ways: Vec<V3> = Vec::new();
         let mut triangles = Vec::new();
         for corner in 0..8 {

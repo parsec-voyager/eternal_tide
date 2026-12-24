@@ -1444,11 +1444,17 @@ down from 30,000 km at 20 to 1,000 newtons, 6 on the smooth monkey and 8 on the 
 ground, 12 drone lengths off. The first ones on the flat-faced monkey didn't always: the search for the ground took down
 as toward the planet's middle (how far down to look, the tiles about the drone, the holes' footprints), so from under a
 finer tile come in over it the drone took the shape's far side for its ground. Mended, and the streaming test has a shape.
-Finer ground still comes in over the drone in the fastest of them, for 7 frames in a dive at most, and it's lifted out.
+Flown from the head over an ear's rim and on (six flights, 300 and 40 km up, the pilot's and the Easy controls): never
+under the ground. Two more slips of the shape's found and mended there and in more dives, each with a test: while a tile
+was loading, a thin part's far side was taken for the ground (over the smooth ear's tip the drone's size swung seven
+times over; now 1.18 times in a frame at most), and under a finer tile come in over it, by the tile's edge, the drone was
+moved into the ground beside it, half a second long (now lifted straight up: 4 frames under at most in 12 dives at 1,000
+newtons).
 
 Left:
-- Which way is up turns at once where the nearest ground passes from one part of the shape to another (between the ear
-  and the head): not flown there, so whether the horizon needs easing isn't known.
+- Which way is up turns at once where the nearest ground passes from one part of the shape to another: up to 34 degrees in
+  a frame round the smooth ear, 88 where flat faces meet. The picture doesn't jump (three such places compared, on the
+  smooth monkey), and the Easy controls ease it (the view at most 2.6 degrees a frame); the HUD's horizon jumps, as on any flat-faced map. How it feels is a pilot's to say.
 - A pilot's own flight, on the Mac and then worn.
 - On the Quest: the shape's sky takes 72 steps a pixel through its field, too many there; and the tiles' air on a shape
   costs more than the globe's. Neither measured.
@@ -1456,9 +1462,10 @@ Left:
 - Google's tiles on a shape: not tried (a billed session, the user's to start), and their terms are silent on bending.
   The synthetic tileset, whose tiles are made as theirs are, goes on.
 
-Last checked: 2026-12-23, this pull request: the flights above, on 89e8f50, in the cloud with software drawing; the Earth
+Last checked: 2026-12-24, this pull request: the flights above, in the cloud with software drawing; the Earth
 as it was, five views nine times over against main's (the same to the last pixel but in two runs, 1 to 3 pixels of
-230,400, why isn't known; main's own runs were all the same), `earth_synthetic` and `fast_approach` (16 dives) PASS.
+230,400, why isn't known; main's own runs were all the same; made before the last two mends, which change nothing on a
+globe), `earth_synthetic` and `fast_approach` (16 dives) PASS.
 
 
 ### [ ] A general fractal engine, copies of copies, in place of the digit fractals

@@ -76,6 +76,43 @@ fn streamed_and_measured_on_a_shape() {
     assert!(behind > 100.0 && ahead < 0.1 * RADIUS, "{ahead} ahead, {behind} behind");
 }
 
+/// The ground is what's looked down on, not a thin part's far side: a ball pressed to a wafer (9 m thick where the test
+/// is), from just under its near side
+#[test]
+fn a_thin_shape_has_two_sides() {
+    let mut file = ball(48, 1.0, [0.0; 3]);
+    let count = u32::from_le_bytes(file[8..12].try_into().unwrap()) as usize;
+    let places = 8 + 7 * 4 + 4 * 8 + count * 24;
+    let ups = places + count * 24;
+    let press = 1e-6;
+    for k in 0..count {
+        let at = places + k * 24 + 16;
+        let z = f64::from_le_bytes(file[at..at + 8].try_into().unwrap());
+        file[at..at + 8].copy_from_slice(&(z * press).to_le_bytes());
+        let up = [0.0f32, 0.0, if z < 0.0 { -1.0 } else { 1.0 }];
+        for (a, x) in up.iter().enumerate() {
+            file[ups + k * 12 + a * 4..ups + k * 12 + a * 4 + 4].copy_from_slice(&x.to_le_bytes());
+        }
+    }
+    let globe = Globe::Shape(Box::leak(Box::new(Shape::read(&file).unwrap())));
+    let folder = std::env::temp_dir().join(format!("eternal_return_earth_thin_{}", std::process::id()));
+    let root = write_globe(&folder, FOCUS, 2.0, 4).unwrap();
+    let form = Form { globe, mipmaps: false, made_up: None };
+    let limits = Limits { workers: 8, decoders: 2, in_flight: 16, memory: 100_000_000 };
+    let mut tiles = Tileset::new(&root, None, limits, form);
+    let high = globe.at(FOCUS.0.to_radians(), FOCUS.1.to_radians(), 300_000.0);
+    let down = times(globe.up_and_height(high).0, -1.0);
+    settle(&mut tiles, &view(high, down, 16.0), 300_000.0);
+    let mut ground = Ground::new(Settings::default(), globe);
+    let over = ground.ground_height(&mut tiles, high).expect("ground under the camera");
+    // (looked down elsewhere between: the triangle met last is tried first)
+    let beside = globe.at((FOCUS.0 + 0.5).to_radians(), FOCUS.1.to_radians(), 300_000.0);
+    ground.ground_height(&mut tiles, beside).expect("ground beside it");
+    let depth = ground.ground_height(&mut tiles, add(high, times(down, over + 3.0)));
+    assert!(depth.is_some_and(|d| (d + 3.0).abs() < 0.1), "3 m under the near side reads {depth:?}");
+    std::fs::remove_dir_all(&folder).ok();
+}
+
 /// A shape's file (tools/wrap_shape.py's) of a ball `size` times the Earth's, moved by so many of its own radii: an
 /// octahedron's faces cut n ways
 fn ball(n: u32, size: f64, moved: V3) -> Vec<u8> {

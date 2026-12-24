@@ -1052,4 +1052,46 @@ mod tests {
         }
         assert!(url.ends_with(".glb"));
     }
+
+    /// A drone under a shape's ground (a finer tile come in over it) is put out of it wherever it is, and at once: by a
+    /// tile's edge the nearest way out goes through its skirt into the ground beside it, and it sat there half a second
+    #[test]
+    fn lifted_out_of_the_ground() {
+        use crate::flight::{Ground, Settings};
+        use crate::geo::{Globe, across, sub, times};
+        use crate::tileset::{Limits, Tileset, View};
+        use std::time::{Duration, Instant};
+        READ.lock().unwrap().get_or_insert_with(HashMap::new).insert("island".into(), Box::leak(Box::new(island())));
+        let globe = Globe::Shape(Box::leak(Box::new(crate::shape::tests::sphere(40, 1.0))));
+        let limits = Limits { workers: 2, decoders: 2, in_flight: 16, memory: 400_000_000 };
+        let form = Form { globe, mipmaps: false, made_up: None };
+        let mut tiles = Tileset::new("made-up:island", None, limits, form);
+        let camera = globe.at(0.03, 0.05, 20_000.0);
+        let down = times(globe.up_and_height(camera).0, -1.0);
+        let (side, other) = across(down);
+        let planes = [side, times(side, -1.0), other, times(other, -1.0)]
+            .map(|n| add(times(down, 0.5f64.sqrt()), times(n, 0.5f64.sqrt())))
+            .map(|n| [n[0], n[1], n[2], 0.0])
+            .to_vec();
+        let view = View { name: String::new(), drone: true, camera, forward: down, planes, k: 60.0, target: 16.0 };
+        let started = Instant::now();
+        while !tiles.latest().is_some_and(|s| s.complete && s.wanted() == 0) || tiles.requests().1 > 0 {
+            assert!(started.elapsed() < Duration::from_secs(120), "never complete: {}", tiles.info());
+            tiles.take_results(&mut || true, &mut |_, _| {});
+            tiles.selection(&view, 20_000.0, false);
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let mut ground = Ground::new(Settings::default(), globe);
+        let mut still = 0;
+        for k in 0..2000 {
+            let (r, a) = (15_000.0 * (k as f64 * 0.618034).fract().sqrt(), k as f64 * 2.399963);
+            let over = add(camera, add(times(side, r * a.cos()), times(other, r * a.sin())));
+            let far = ground.ground_height(&mut tiles, over).expect("ground under it");
+            let deep = 5.0 + 95.0 * (k as f64 * 0.754878).fract();
+            let point = sub(over, times(globe.up_and_height(over).0, far + deep));
+            let moved = ground.floor_move(&mut tiles, point, 0.4).unwrap_or([0.0; 3]);
+            still += ground.ground_height(&mut tiles, add(point, moved)).is_some_and(|h| h < 0.0) as usize;
+        }
+        assert_eq!(still, 0, "of 2000 places under the ground, still under it");
+    }
 }

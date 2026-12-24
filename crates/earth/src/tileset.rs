@@ -1305,6 +1305,17 @@ impl Tileset {
 
     // ----- the ground -----
 
+    /// Whether a tile's surface so far along the line from point is ground looked down on. On a globe it always is; a
+    /// shape's far side can be close behind its near one (an ear's), met from inside, and while the near one's tile
+    /// wasn't in yet, it was taken for the ground: the drone's size jumped seven times over with each tile.
+    fn faces(&self, point: V3, direction: V3) -> impl Fn(f64) -> bool + use<> {
+        let globe = self.globe;
+        move |t| match globe {
+            Globe::Shape(_) => dot(globe.up_and_height(add(point, times(direction, t))).0, direction) < 0.0,
+            _ => true,
+        }
+    }
+
     /// Of these tiles, the nearest surface ahead along the line from point, else the nearest behind, and the tile it's
     /// in: no further than reach ahead and back behind
     fn first_surface(
@@ -1315,9 +1326,10 @@ impl Tileset {
         (reach, back): (f64, f64),
     ) -> Option<(f64, usize)> {
         let (mut ahead, mut behind): (Option<(f64, usize)>, Option<(f64, usize)>) = (None, None);
+        let faces = self.faces(point, direction);
         for index in indexes {
             let Some(tile) = self.tiles.get(&index) else { continue };
-            let (a, b) = tile.mesh.ground(sub(point, tile.mesh.center), direction, reach);
+            let (a, b) = tile.mesh.ground(sub(point, tile.mesh.center), direction, reach, &faces);
             if let Some(t) = a.filter(|t| ahead.is_none_or(|(best, _)| *t < best)) {
                 ahead = Some((t, index));
             }
@@ -1339,7 +1351,12 @@ impl Tileset {
         // neighbors, for the ground once the drone has crossed over to one)
         if let Some(last) = self.ground_tile.filter(|i| selection.ground.contains(i))
             && let Some(tile) = self.tiles.get(&last)
-            && let Some(t) = tile.mesh.last_hit_again(sub(point, tile.mesh.center), direction, within.0)
+            && let Some(t) = tile.mesh.last_hit_again(
+                sub(point, tile.mesh.center),
+                direction,
+                within.0,
+                &self.faces(point, direction),
+            )
             && t >= -within.1
         {
             return Some(t);
@@ -1386,7 +1403,9 @@ impl Tileset {
     /// ground() where the drawn tiles have a hole: of the stand-ins drawn there, the one with a hole whose footprint
     /// the point is over (as its shader clips it to them). A selection's stand-ins are coarser tiles of every size,
     /// one over another, each drawn only in its own holes: the nearest surface of them all along the line was often
-    /// one standing in for a hole somewhere else, a hundred meters over what's drawn here.
+    /// one standing in for a hole somewhere else, a hundred meters over what's drawn here. On a shape it's the surface
+    /// itself that's in the footprint or not: over an ear's rim, high up, the point stood beside the footprints of
+    /// what's under it, their boxes leaning away.
     pub fn hole_ground(&self, point: V3, direction: V3, within: (f64, f64)) -> Option<f64> {
         let selection = self.latest()?;
         let mut stand_ins: Vec<usize> = Vec::new();
@@ -1394,9 +1413,22 @@ impl Tileset {
             if !self.tiles.contains_key(index) || stand_ins.contains(index) {
                 continue;
             }
+            let at = match self.globe {
+                Globe::Shape(_) => {
+                    let node = &self.nodes[*index];
+                    if !line_meets_box(point, direction, node.center, &node.axes, node.halves) {
+                        continue;
+                    }
+                    let Some((t, _)) = self.first_surface(std::iter::once(*index), point, direction, within) else {
+                        continue;
+                    };
+                    add(point, times(direction, t))
+                }
+                _ => point,
+            };
             let over = holes.iter().any(|h| {
                 let footprint = self.hole_axes(*h);
-                let from = sub(point, self.nodes[*h].center);
+                let from = sub(at, self.nodes[*h].center);
                 (0..2).all(|a| dot(footprint.0[a], from).abs() <= footprint.1[a])
             });
             if over {
@@ -1478,6 +1510,7 @@ impl Tileset {
                 &all
             }
         };
+        let faces = self.faces(point, direction);
         for index in rows {
             let (Some(tile), node) = (self.tiles.get(index), &self.nodes[*index]) else { continue };
             if !line_meets_box(point, direction, node.center, &node.axes, node.halves) {
@@ -1486,7 +1519,7 @@ impl Tileset {
             // (looked down from beside the drone: the triangle the drone's own search hit last is left as it is)
             let last = tile.mesh.last_hit.get();
             tile.mesh.last_hit.set(None);
-            let (ahead, behind) = tile.mesh.ground(sub(point, tile.mesh.center), direction, reach);
+            let (ahead, behind) = tile.mesh.ground(sub(point, tile.mesh.center), direction, reach, &faces);
             tile.mesh.last_hit.set(last);
             if let Some(t) = ahead.or(behind.filter(|t| *t >= -back)) {
                 return Some(t);
