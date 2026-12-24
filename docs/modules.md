@@ -132,7 +132,8 @@ Surface maps (`ErSurfaceMap`):
   `meshes.rs`: meshes made once and kept by key. `warmer.rs`: a smooth chart asked ahead of the drone.
 - `pace.rs`: a dive's pace held to what the frames can take (Ease Fast Dives).
 - `low_pass.rs`: a floor drawn through a lower-resolution pass (auto resolution). `march_low.rs`: the solid fractals'
-  own, both of a headset's eyes in one picture. `xr_region.rs`: the part of its pixels a headset draws the view in.
+  own, both of a headset's eyes in one picture, and the coarser pass before it that its rays start from.
+  `xr_region.rs`: the part of its pixels a headset draws the view in.
 
 Other map kinds: `sphere.rs` (`ErSphere`; `sphere/globe.rs`, `sphere/passes.rs`), `planet.rs` (a sphere map's planet
 tiles), `fractal.rs` (`ErFractal`), `mandelbrot.rs` (`ErMandelbrot`), `march.rs` (`ErMarch`, the solid

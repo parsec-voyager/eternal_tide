@@ -1765,27 +1765,41 @@ Last checked: 22 December.
   and deep down a frame takes some half the time or less in software drawing. In the headset (24 December), GPU ms at 1.0,
   0.7 and 0.5, before both changes, with the first, with both: from outside 11.2, 11.6 and 10.6; 12.9, 11.6 and 11.4;
   12.8, 11.4 and 11.4. Close to it 88, 32 and 19.4; 108, 41 and 23.1; 61, 27 and 15.2. Deep down 94, 35 and 20.7; 116, 44
-  and 27.5; 62, 27 and 14.2. So at 0.5 it's 1.3 ms over a frame's room close up. Next: a first pass at a few pixels a ray.
+  and 27.5; 62, 27 and 14.2. So at 0.5 it was 1.3 ms over a frame's room close up.
 - On the Mac (24 December, 8.3 to 9.3 ms a frame with nothing drawn, one run each), ms a frame at 1.0, 0.7 and 0.5, before
   both changes and with them: close to the bulb 307, 165 and 86; 203, 108 and 58. Deep down 374, 211 and 109; 218, 129 and
-  72. From far away it's slower: 17.9, 14.1 and 10.5; 23.2, 16.0 and 12.1, not looked into. The sponge at 1.0 and 0.5: 24
+  72. From far away it's slower: 17.9, 14.1 and 10.5; 23.2, 16.0 and 12.1. The sponge at 1.0 and 0.5: 24
   and 9.4, at an edge 72 and 28. The Mandelbox: whole 53 and 19, close to it 433 and 138, where it's densest 475 and 156,
   deep down 290 and 99: too slow for the headset close up as it is, where it hasn't been timed.
+- A first pass goes before the picture (24 December, `march_first.gdshaderinc`): a ray for every 4 by 4 pixels, as far as
+  all of theirs are clear, and theirs start there. In software drawing at 0.5, what a frame takes over one with nothing
+  drawn: close to the bulb 139 ms to 92, deep down it 157 to 100, from far away 39 to 19, the sponge at an edge 88 to 53,
+  close to the Mandelbox 413 to 227. The picture is the same but for pixels along edges, and shakes no more as the view
+  turns. A view along a wall gains least: 0.95 of the work left in the worst of 63 on dives.
+  On the Mac (24 December, 2752 by 1676 pixels, 8.3 to 9.4 ms with nothing drawn), whole frames at 1.0, 0.7 and 0.5,
+  without it and with it: close to the bulb 167, 79 and 42; 107, 53 and 31. Deep down 201, 94 and 49; 126, 62 and 35. From
+  far away 22, 13 and 9; 12, 8 and 8. The sponge at an edge 74, 38 and 22; 40, 23 and 15. The Mandelbox at 0.7 and 0.5: whole
+  25 and 15, 14 and 10; close to it 195 and 103, 102 and 62; where it's densest 223 and 115, 127 and 70; deep down 134 and
+  71, 71 and 41. At 1.0 it gained nothing then: without the panel's lines a fractal was marched over the view itself there,
+  with no first pass. Now it's drawn into a picture first on a screen at any share (in software drawing 581 ms to 318 close
+  to it). To be timed in the headset, which marches over the view itself at 1.0 still.
+  Left to try: a pass at 16 by 16 before it (some 5%, simulated); fewer pixels by themselves where a view is heavy, as the
+  floors have it (auto resolution).
 - A heavy view that follows a light one has a long frame or two there, 101 to 313 ms at 1.0, each once: the headset draws it
   at the light one's size, three times the pixels, till its system has shrunk it a second or two later (its log's
   `SF=0.89` with `App=291ms`, then `SF=0.50`). That's the bulb's long frame; the sponge's 101 to 116 ms look like two such
   in a row, not made sure of. At 0.5 it should be a fifth of that. Nothing done about it.
-- With the panel's Cavity or Outlines on (the screen's), the fractal is drawn into its own picture at full resolution too,
-  which keeps each pixel's normal beside its light, and that's laid over the view as a solid thing: no ray is marched
-  twice. In the cloud (23 December) that adds some 4 ms of software drawing at 640 by 360 whatever the fractal, 5% or so
-  of a near Mandelbulb's frame. The picture shakes 25 to 47% more with the lines as the view turns, still under half as
-  much as `sierpinski`'s or `torus_strapwork`'s. On the Mac still to be timed. The Mandelbox has none (the user's pick from
-  pictures): rough down to the pixel, it got grain from them.
+- With the panel's Cavity or Outlines on (the screen's), the fractal's own picture keeps each pixel's normal beside its
+  light, and that's laid over the view as a solid thing: no ray is marched twice. In the cloud (23 December) that adds
+  some 4 ms of software drawing at 640 by 360 whatever the fractal, 5% or so of a near Mandelbulb's frame. The picture
+  shakes 25 to 47% more with the lines as the view turns, still under half as much as `sierpinski`'s or
+  `torus_strapwork`'s. On the Mac it adds about 1 ms. The Mandelbox has none (the user's pick from pictures): rough down
+  to the pixel, it got grain from them.
 - The sponge and the bulb stay on their own code: as lists they look the same and go as deep, but cost about 2 to 3 times
   the frame (`march.rs`). An equation typed in could come later, on the same arithmetic (docs/research.md).
-- To do if it goes on: a first pass at a few pixels a ray, the rest starting from it; the picture's edges smoothed (each
-  pixel is one ray, so they crawl); its depth written, for anything drawn among it; a gap of the bulb's too thin for
-  the drone told from a wall (five minutes into a dive, 1e-74, among sheets thinner than itself, it stood still).
+- To do if it goes on: the picture's edges smoothed (each pixel is one ray, so they crawl); its depth written, for
+  anything drawn among it; a gap of the bulb's too thin for the drone told from a wall (five minutes into a dive, 1e-74,
+  among sheets thinner than itself, it stood still).
 
 ### [~] A hyperbolic map, as a separate place to fly: endless rooms in curved space
 
