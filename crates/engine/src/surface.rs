@@ -32,8 +32,8 @@ pub trait Surface {
     /// How far a straight line may go from p without passing the surface: never further than it is, told down to finest
     fn step(&self, p: V3, finest: f64) -> f64;
 
-    /// How far p is from the surface and the way to its nearest point, a unit vector (None: inside, as far as finest can
-    /// tell)
+    /// How far p is from the surface and the way to its nearest point, a unit vector (None: right on it, as far as finest
+    /// can tell, or inside a fractal that has an inside: a tree's branches are walls, the same from both sides)
     fn measure(&self, p: V3, finest: f64) -> Option<(f64, V3)>;
 
     /// How clear a drawn ray takes p to be: [`Surface::step`], or what's further and as good as sure

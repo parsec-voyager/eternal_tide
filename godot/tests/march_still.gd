@@ -57,7 +57,7 @@ func points(image: Image, ways: PackedVector3Array) -> PackedVector3Array:
 	for i in ways.size():
 		var c := image.get_pixel(i % width, i / width).srgb_to_linear()
 		var told := (floorf(c.r * 32.0) + (floorf(c.g * 32.0) + floorf(c.b * 32.0) / 32.0) / 32.0) / 32.0
-		all[i] = ways[i] * pow(2.0, 16.0 * told) if told > 0.0 else Vector3.INF
+		all[i] = ways[i] * pow(2.0, 17.0 * told) if told > 0.0 else Vector3.INF
 	return all
 
 

@@ -5,7 +5,7 @@
 # last run when it was written or mended (its command line in the sessions' transcripts), the test's own profile and
 # --test= added by the runner (@test=<name>: another test's script, flown this entry's way; @after=<tool>: a tool
 # of tools/ run on the Mac with --verdict and the test's pictures, its lines the test's too); @flight:<map> is the newest recorded flight of that map (flights/), @out a folder of the
-# test's own (--out= is godot_test.sh's); @res=WxH the window's size (Godot's --resolution). @script: a test that
+# test's own (--out= is godot_test.sh's); --map=@made:<name> a map one of this repo's tools makes (regress.sh's make_map); @res=WxH the window's size (Godot's --resolution). @script: a test that
 # is a script of its own with no flight (extends SceneTree), run headless. For a run with the repo's own maps alone
 # (`regress.sh <out> public`): @public=no, left out of it; @public=--maps=<...>, this in place of the test's own --maps=.
 # Left out are those that need more than a flat map (drone_shift, fog_match, frames_far, frames_glide: they fail on the
@@ -54,12 +54,32 @@ sphere_shader_check   | mac   | 180 | --map=res://maps/sphere_cube.sphere.json
 sphere_tiles_check    | mac   | 900 | --window --map=res://maps/sphere_cube.sphere.json
 xr_maps               | mac   | 700 | @res=1280x720 --window
 
+# The solid fractals and the trees, on maps this repo's tools make (@made:<name>, tools/regress.sh): the picture against
+# the engine's own numbers, a dive and the way back, a climb without a top, the lens clip, a map loaded again in place
+march_menger          | mac   | 200 | @test=march_check --map=@made:menger.march.json --drone
+march_bulb            | mac   | 200 | @test=march_check --map=@made:mandelbulb.march.json --drone
+march_lens_clip       | mac   | 200 | @test=fractal_lens_clip --map=@made:menger.march.json
+copies_fork           | mac   | 200 | @test=march_check --map=@made:fork_near.copies.json --drone
+copies_fork_deep      | mac   | 200 | @test=march_check --map=@made:fork_deep.copies.json --drone
+copies_fork_inside    | mac   | 200 | @test=march_check --map=@made:fork_inside.copies.json --drone
+copies_forest         | mac   | 200 | @test=march_check --map=@made:forest_in.copies.json --drone
+copies_forest_ground  | mac   | 200 | @test=march_check --map=@made:forest_ground.copies.json --drone
+copies_lines          | mac   | 200 | @test=blender_lines --map=@made:forest_in.copies.json --rounds=1
+copies_flight         | mac   | 300 | --map=res://maps/fork.copies.json --loops=3
+copies_flight_forest  | mac   | 300 | @test=copies_flight --map=@made:forest.copies.json --loops=2
+copies_climb          | mac   | 300 | --map=@made:climb.copies.json
+copies_climb_odd      | mac   | 300 | @test=copies_climb --map=@made:odd.copies.json
+copies_lens_clip      | mac   | 200 | @test=fractal_lens_clip --map=@made:forest.copies.json
+copies_reload         | mac   | 200 | @test=reload_map --map=@made:forest_in.copies.json --autopilot=200 --dive=0.6
+
 # A logged flight's movie (tools/flights.sh movie): on the course flown, across each kind of map's loops
 replay_smooth         | mac   | 90  | --map=res://maps/torus_strapwork.json
 replay_smooth_sphere  | mac   | 90  | @test=replay_smooth --map=res://maps/sphere_cube_sierpinski.sphere.json
 replay_smooth_fractal | mac   | 90  | @test=replay_smooth --map=res://maps/sierpinski.fractal.json --autopilot=60 --dive=3
 replay_smooth_mandelbrot | mac | 90 | @test=replay_smooth --map=res://maps/mandelbrot.mandelbrot.json --autopilot=60 --dive=3
 replay_smooth_scene   | mac   | 90  | @test=replay_smooth --map=res://maps/r6c_looper.scene.json @public=no
+replay_smooth_march   | mac   | 120 | @test=replay_smooth --map=@made:menger.march.json --autopilot=60 --dive=3
+replay_smooth_copies  | mac   | 120 | @test=replay_smooth --map=res://maps/fork.copies.json --autopilot=60 --dive=3
 replay_movie          | mac   | 180 | @res=1280x720 --window --map=res://maps/torus_strapwork.json --spectator --no-link --replay-state=@flight:torus_strapwork --replay-smooth --replay-speed=0 --replay-from=10 --replay-to=12 --movie=@out/movie.mp4 --ffmpeg=/opt/homebrew/bin/ffmpeg
 
 # The spectator, the HUD, the panel and the controls
