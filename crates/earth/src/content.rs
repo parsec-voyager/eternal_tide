@@ -9,7 +9,7 @@
 //! that aren't JPEGs aren't read: Google serves neither, and another tileset's say so (Trouble::Format).
 
 use crate::geo::{
-    Globe, IDENTITY, M4, V3, add, geodetic, length, matrix_from_columns, multiply, outward, sub, times,
+    Globe, IDENTITY, M4, V3, add, geodetic, heights, length, matrix_from_columns, multiply, outward, sub, times,
     transform_point, unit,
 };
 use crate::made_up::Planet;
@@ -71,6 +71,7 @@ impl Content {
             .map(|p| {
                 2 * (p.positions.len() * 12 + p.triangles.len() * 12)
                     + p.uv.len() * 8
+                    + p.ground.len() * 20
                     + p.pixels.as_ref().map_or(0, |x| x.rgba.len())
             })
             .sum()
@@ -452,6 +453,9 @@ pub(crate) struct Piece<'a> {
 pub(crate) const BEND_SHARE: f64 = 0.0012;
 const BEND_ROUNDS: usize = 6;
 const BEND_POINTS: usize = 30_000;
+/// An edge within one of the shape's flat triangles, and shorter than this on the Earth (radians: a kilometer), bends
+/// nowhere near that much
+const BEND_SHORT: f64 = 1.5e-4;
 
 impl<'a> Piece<'a> {
     /// A piece put on the globe, its points ECEF meters
@@ -463,11 +467,14 @@ impl<'a> Piece<'a> {
         picture: Option<Picture<'a>>,
     ) -> Piece<'a> {
         if let Globe::Shape(shape) = globe {
+            let middle = times(points.iter().fold([0.0; 3], |a, p| add(a, *p)), 1.0 / points.len().max(1) as f64);
+            let radius = points.iter().map(|p| length(sub(*p, middle))).fold(0.0, f64::max);
+            let [least, most] = heights(radius);
             let places = points
                 .iter()
                 .map(|p| {
                     let (lat, lon, h) = geodetic(*p);
-                    (outward(lat, lon), h)
+                    (outward(lat, lon), h.clamp(least, most))
                 })
                 .collect();
             return Piece::bent(shape, places, uv, triangles, picture);
@@ -502,30 +509,40 @@ impl<'a> Piece<'a> {
     ) -> Piece<'a> {
         let mut points = Vec::with_capacity(places.len());
         let mut ground = Vec::with_capacity(places.len());
-        let mut put = |(way, h): (V3, f64), points: &mut Vec<V3>| {
-            let spot = shape.ground(way);
+        // The shape's triangle each point is in
+        let mut cells: Vec<usize> = Vec::with_capacity(places.len());
+        let mut put = |(way, h): (V3, f64), points: &mut Vec<V3>, cells: &mut Vec<usize>| {
+            let (spot, cell) = shape.ground_near(way, cells.last().copied().unwrap_or(0));
             points.push(add(spot.place, times(spot.up, h * spot.scale)));
+            cells.push(cell);
             let up = unit(spot.up);
             ground.push([up[0] as f32, up[1] as f32, up[2] as f32, h as f32, spot.scale as f32]);
         };
         for place in &places {
-            put(*place, &mut points);
+            put(*place, &mut points, &mut cells);
         }
         let middle = times(points.iter().fold([0.0; 3], |a, p| add(a, *p)), 1.0 / points.len().max(1) as f64);
         let slack = BEND_SHARE * points.iter().map(|p| length(sub(*p, middle))).fold(0.0, f64::max);
+        // The edges looked at, and the point each is cut at
+        let mut cuts: HashMap<(u32, u32), Option<u32>> = HashMap::new();
         for _ in 0..BEND_ROUNDS {
-            let mut cuts: HashMap<(u32, u32), Option<u32>> = HashMap::new();
+            let before = points.len();
             for t in &triangles {
                 for k in 0..3 {
                     let (a, b) = (t[k].min(t[(k + 1) % 3]), t[k].max(t[(k + 1) % 3]));
+                    let ((wa, ha), (wb, hb)) = (places[a as usize], places[b as usize]);
+                    if cells[a as usize] == cells[b as usize] && length(sub(wa, wb)) < BEND_SHORT {
+                        continue;
+                    }
                     cuts.entry((a, b)).or_insert_with(|| {
-                        let ((wa, ha), (wb, hb)) = (places[a as usize], places[b as usize]);
                         let place = (unit(add(wa, wb)), 0.5 * (ha + hb));
                         let straight = times(add(points[a as usize], points[b as usize]), 0.5);
-                        if points.len() > BEND_POINTS || length(sub(shape.at(place.0, place.1), straight)) <= slack {
+                        let bent = shape.ground_near(place.0, cells[a as usize]).0;
+                        let bent = add(bent.place, times(bent.up, place.1 * bent.scale));
+                        if points.len() > BEND_POINTS || length(sub(bent, straight)) <= slack {
                             return None;
                         }
-                        put(place, &mut points);
+                        put(place, &mut points, &mut cells);
                         places.push(place);
                         let (p, q) = (uv[a as usize], uv[b as usize]);
                         uv.push([0.5 * (p[0] + q[0]), 0.5 * (p[1] + q[1])]);
@@ -533,12 +550,13 @@ impl<'a> Piece<'a> {
                     });
                 }
             }
-            if cuts.values().all(|c| c.is_none()) {
+            if points.len() == before {
                 break;
             }
             let mut finer = Vec::with_capacity(triangles.len() * 2);
             for t in &triangles {
-                let cut = [0, 1, 2].map(|k| cuts[&(t[k].min(t[(k + 1) % 3]), t[k].max(t[(k + 1) % 3]))]);
+                let ends = |k: usize| (t[k].min(t[(k + 1) % 3]), t[k].max(t[(k + 1) % 3]));
+                let cut = [0, 1, 2].map(|k| cuts.get(&ends(k)).copied().flatten());
                 match cut {
                     [None, None, None] => finer.push(*t),
                     [Some(x), Some(y), Some(z)] => {
@@ -701,6 +719,39 @@ mod tests {
     }
 
     /// A tile in a format that isn't read says which, its image an extension's or its own
+    /// A coarse tile as rough as Google's, its corners far under the sea and over the highest mountain, has its ground
+    /// where the shape's can be, cut to follow it, and its fine edges as they are
+    #[test]
+    fn a_rough_tile_on_a_shape() {
+        let shape: &'static Shape = Box::leak(Box::new(crate::shape::tests::sphere(60, 1.0)));
+        let globe = Globe::Shape(shape);
+        let corner = |lat: f64, lon: f64, h: f64| crate::geo::ecef(lat.to_radians(), lon.to_radians(), h);
+        let points = [
+            corner(10.0, 20.0, -200_000.0),
+            corner(10.0, 30.0, 40_000.0),
+            corner(20.0, 30.0, 0.0),
+            corner(20.0, 20.0, 1000.0),
+        ];
+        let glb = encode_glb(points[0], &points, &[[0, 1, 2], [0, 2, 3]], "");
+        let form = Form { globe, ..Form::default() };
+        let content = decode_content(&glb, None, form).unwrap();
+        let part = &content.parts[0];
+        assert!(part.triangles.len() > 60, "{} triangles", part.triangles.len());
+        let [least, most] = heights(content.radius);
+        for (p, g) in part.positions.iter().zip(&part.ground) {
+            let h = length(add(content.center, p.map(f64::from))) - crate::geo::RADIUS;
+            // (the shape's flat triangles are a kilometer under the sphere they're of)
+            assert!(h > least - 2000.0 && h < most + 1.0 && (h - g[3] as f64).abs() < 2000.0, "{h} m, {}", g[3]);
+        }
+        // A tile of a street: nothing of it bends, and nothing's cut
+        let place = |i: usize, j: usize| corner(15.0 + 1e-5 * i as f64, 25.0 + 1e-5 * j as f64, ((i * j) % 7) as f64);
+        let points: Vec<V3> = (0..900).map(|k| place(k % 30, k / 30)).collect();
+        let square = |k: u32| [[k, k + 1, k + 31], [k, k + 31, k + 30]];
+        let triangles: Vec<[u32; 3]> = (0..870).filter(|k| k % 30 < 29).flat_map(square).collect();
+        let content = decode_content(&encode_glb(points[0], &points, &triangles, ""), None, form).unwrap();
+        assert_eq!((content.parts[0].positions.len(), content.parts[0].triangles.len()), (900, triangles.len()));
+    }
+
     #[test]
     fn unread_formats() {
         let tile = |extensions: Value, texture: Value, image: &[u8]| {
