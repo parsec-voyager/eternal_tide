@@ -330,6 +330,13 @@ macro_rules! flight_funcs {
                 $crate::drone::godot_axes(self.drone.velocity())
             }
 
+            /// How hard the drone is thrusting, a share of the most, -1 to 1 (under 0: backward): what sound.gd's
+            /// Drone Sound follows
+            #[func]
+            fn throttle(&self) -> f64 {
+                self.drone.throttle()
+            }
+
             /// The camera's rotation (Godot's axes): the drone's, then the camera's own on it
             #[func]
             fn camera_basis(&self) -> Basis {
