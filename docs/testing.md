@@ -559,3 +559,6 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-24 `replay_smooth` failed twice on GitHub's Mac with nothing wrong in what it tests: a slow frame is one long
   straight step of the autopilot's dive, so the flight the curve is held against was uneven itself (one frame of 120 ms
   in 500 is enough) -> regress flies it with every frame 1/72 s long (`@fps=72`).
+- 12-24 levels were cut deep down only as far as 45 halvings in the engine's tests, and the flights past that read their
+  frame rate and errors: past 55, by corners of three to five faces, levels came out empty, said they covered their
+  windows, and half the floor's pieces were missing at 72 frames a second -> `near_cuts.rs` cuts at 60 and 120 too.
