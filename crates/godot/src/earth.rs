@@ -385,6 +385,12 @@ impl drone::Reloaded for ErEarth {
     fn map_name(&self) -> &str {
         &self.name
     }
+
+    /// (the same selection to the flight's features)
+    fn carried(&mut self, from: &Self, state: Value) -> Result<Value, String> {
+        self.selection = from.selection;
+        Ok(state)
+    }
 }
 
 impl ErEarth {

@@ -411,8 +411,10 @@ impl crate::drone::Reloaded for ErScene {
     }
 
     /// (an object that's gone, or has another name now, is let go: the one the scene pins, or none)
-    fn carried(&mut self, _from: &Self, mut state: Value) -> Result<Value, String> {
+    fn carried(&mut self, from: &Self, mut state: Value) -> Result<Value, String> {
         let gone = crate::map::selection_of(&state).0.is_some_and(|name| !self.names.iter().any(|n| n == name));
+        // (the same selection to the flight's features, or another)
+        self.selection = from.selection + u64::from(gone);
         if gone {
             state["selected"] = self.pinned.map(|o| self.names[o].as_str()).into();
         }

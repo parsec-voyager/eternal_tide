@@ -466,6 +466,14 @@ impl Drone {
         self.features.rescale(s, offset);
     }
 
+    /// Another drone's flight taken over from where this one follows it (follow()), this host's units however many
+    /// times bigger its scale here is: its lens clip, of this scene's own clip end, and what its features kept of the
+    /// flight (Features::resume())
+    pub fn resume(&mut self, from: &Drone) {
+        self.set_lens_clip(from.lens_clip());
+        self.features.resume(&from.features, self.pose.scale / from.shown().scale);
+    }
+
     /// The drone moved with what it rides on (a Blender drone parented to another object, that object moved): every
     /// point p fixed to that is now offset + s * p turned by turn. Its pose, its velocity's way and its clip planes go
     /// with it, nothing shown between; what its features measured in the world stays, so a ride counts as flight
