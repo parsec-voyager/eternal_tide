@@ -25,7 +25,7 @@ void fragment() {
 	vec3 from = to_map((INV_VIEW_MATRIX * vec4(EYE_OFFSET, 1.0)).xyz - drawn_from);
 	float far;
 	vec3 normal;
-	ALBEDO = marched(from, to_map(way), pixel, far, normal);
+	ALBEDO = marched(from, to_map(way), pixel, 0.0, far, normal);
 	// (drawn with what's see-through, after the sky)
 	ALPHA = 1.0;
 }

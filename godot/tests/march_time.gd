@@ -8,7 +8,7 @@ extends Node
 ##
 ## A solid fractal is drawn at each share of the view's pixels across and down in SHARES (a tree, in triangles, only at
 ## the first). A share under 1 is drawn into a smaller picture first (crates/godot/src/march_low.rs): the GPU time is
-## both's.
+## both's, and its first pass's.
 ##
 ## A frame of the headset's is 13.9 ms at 72 Hz, both eyes in it. Its system draws a view in fewer pixels as the GPU's
 ## load goes up (docs/quest.md), and the smaller picture is a share of those: each line tells how many it had in the
@@ -47,6 +47,10 @@ func measure(what: String) -> void:
 	var low: SubViewport = main.map.low_view() if main.map.has_method("low_view") else null
 	if low != null and low.render_target_update_mode != SubViewport.UPDATE_DISABLED:
 		views.append(low.get_viewport_rid())
+		# (and its first pass)
+		for child in low.get_children():
+			if child is SubViewport:
+				views.append(child.get_viewport_rid())
 	for view in views:
 		RenderingServer.viewport_set_measure_render_time(view, true)
 	var began := Time.get_ticks_usec()
