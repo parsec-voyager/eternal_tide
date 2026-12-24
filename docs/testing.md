@@ -590,6 +590,10 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   corner's surface is the same picture smaller at each halving, so a place at 50 halvings is the check for its like at
   900: compare the two pictures. Try corners 1 to 3 of a face too, where u or v is 1: a float there tells nothing under
   2^-53.
+- 12-24 the Mandelbrot floor was never tried at c = -2 deep down, where its orbit hovers at 2: a rounding past it counted
+  as escaped, and from some 60 halvings the view was one flat color -> `mandelbrot.rs`'s
+  `an_orbit_by_the_needles_tip_lasts`, to 900 halvings. At c = -2 (each 2 halvings) and c = i (each 20) the set is the
+  same picture at any depth, once deep: a map's "center" there and "units" 2^-n are the check for a flight's end.
 - 12-24 the 3D frames' pieces were held to the add-on's as 64-bit numbers, never as the 32-bit ones a host draws: right
   by a corner of three triangles past 230 halvings all were 0 and every frame gone -> `mesh_pieces.rs`'s
   `a_level_drawn_in_by_a_corner_is_held_by_32_bit_floats_in_the_same_place`.
