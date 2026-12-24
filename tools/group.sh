@@ -32,13 +32,17 @@ if (( ${parts[(Ie)tests]} )); then
     frames_view_flight xr_yoyo sub_floor_flight piece_size_live arch_pop fast_at_what_you_see grown_view fog_lens_clip fog_match
     frames_far frames_glide drone_shift reload_map)
   $here/regress.sh $out/tests mac $tests | grep --line-buffered '^regress [a-z_]*\( errors\)*: ' | tee -a $out/summary.txt
-  failed=(${(u)${(f)"$(grep -E ': (FAIL|NO VERDICT)| errors: ' $out/tests/summary.txt | awk '{print $2}' | tr -d :)"}})
+  failing() { print -r -- ${(u)${(f)"$(grep -E ': (FAIL|NO VERDICT)| errors: ' $1/summary.txt | awk '{print $2}' | tr -d :)"}} }
+  failed=(${=$(failing $out/tests)}) mains=()
   if (( $#failed )); then
-    bad=$(( bad + $#failed ))
     say "the same on main:"
     $main/tools/regress.sh $out/tests_main mac $failed | grep --line-buffered '^regress [a-z_]*\( errors\)*: ' | sed 's/^/main: /' | tee -a $out/summary.txt
+    mains=(${=$(failing $out/tests_main)})
+    (( $#mains )) && say "main's own too, not counted: $mains"
+    failed=(${failed:|mains})
   fi
-  say "TESTS: ${$(( $#tests - $#failed ))} of $#tests pass, $(( (SECONDS - began) / 60 )) minutes so far"
+  bad=$(( bad + $#failed ))
+  say "TESTS $( (( $#failed )) && print "FAIL: $failed" || print PASS ) ($#tests flown), $(( (SECONDS - began) / 60 )) minutes so far"
 fi
 
 if (( ${parts[(Ie)speed]} )); then
