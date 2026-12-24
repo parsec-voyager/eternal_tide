@@ -73,14 +73,28 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
 - **The solid fractals (`march.rs`, `march_*.gdshader`):** the engine's test (`cargo test -p eternal_return_engine
   --test march`: every distance against whole numbers, to 250 decades down, at corners and edges too), and the picture
   against the engine by `tests/march_check.gd` with `--drone`, on a few maps `tools/march_map.py` starts deep
-  (`--center`, `--unit`), at `--resolution=1` and `0.5`. In a headset: `tests/xr_march.gd` (each eye drawn at every
-  resolution, its pixels along their own rays), first by `tools/stand_in_headset.sh` with `--size=3 --region=0.7
-  --bend=0.67`. What they cost a frame: `tests/march_time.gd`, which tells the pixels each time was for. The lens clip
-  held out near them (the drone stays where it is): `tests/fractal_lens_clip.gd`.
-- **The maps made of copies (`copies.rs`), and what's shared by every fractal (`place.rs`, `surface.rs`):** the engine's
-  tests, `--test copies` (places against fractions and whole numbers, the search against every piece looked at) and
-  `--test march`. The random ones run one seed; after a change to the numbers or the search run some hundred others:
-  `COPIES_SEEDS="100 on from 1" cargo test --release -p eternal_return_engine --test copies` (about a minute).
+  (`--center`, `--unit`), at `--resolution=1` and `0.5`. That nothing on one moves, swells or changes color as the drone
+  nears it: `tests/march_still.gd` with `--drone --resolution=1`, the same maps. In a headset: `tests/xr_march.gd` (each
+  eye drawn at every resolution, its pixels along their own rays), first by `tools/stand_in_headset.sh` with `--size=3
+  --region=0.7 --bend=0.67`. What they cost a frame (the trees too: `--maps=fork.copies`): `tests/march_time.gd`, which
+  tells the pixels each time was for. The lens clip held out near them (the drone stays where it is):
+  `tests/fractal_lens_clip.gd`.
+- **The maps made of copies (`copies.rs`), and what's shared by every fractal (`place.rs`, `surface.rs`):** the
+  engine's tests, `--test copies` (places against fractions and whole numbers, the search against every piece looked
+  at, and that nothing drawn moves or changes on the way in) and `--test march`. The random ones run one seed; after a
+  change to the numbers or the search run some hundred others (about a minute):
+  `COPIES_SEEDS="100 on from 1" cargo test --release -p eternal_return_engine --test copies`. In the game, on maps
+  `tools/copies_map.py` starts deep, in a mirrored copy and inside a branch (for disks, its `forest`: from over it,
+  among the trees, a hair off the island's rim, on and in the ground, deep in a crown): the picture against the engine
+  by `tests/march_check.gd` with `--drone`, a dive and the way back by `tests/copies_flight.gd` (no error, no jump, a
+  view picked a way back the same as one picked anew), and each eye's picture by `tests/xr_copies.gd`. A map without a
+  top is climbed and come home in by `tests/copies_climb.gd` (a hundred branches up, then back to the start by the
+  engine's numbers: the same view, the same distance), which leaves its states for `march_check.gd --state=`. Their
+  design in Blender has a check of its own (the add-on's `tools/copies_check.py`), whose `--record vectors/engine`
+  writes `copies_blender.json` anew: a design's rules, and where Blender's preview has each of its pieces.
+  `tests/fast_approach.gd` is for a surface that fills the view: beside a thin tree it says THROUGH of a flight that
+  went past; `tests/blender_lines.gd` finds too few lines beside one (what it judges must still be ok). The lens clip
+  held out, as over the solid fractals: `tests/fractal_lens_clip.gd`.
 - **Engine optimizations meant to keep results:** cut both ways in place over a pilot's flight replay and compare
   (tiles and window); the engine's tests for pure arithmetic.
 - **The core, its Python binding or a vector:** the Rust tests ("Quick tests" above has the quickest way) and
@@ -97,12 +111,16 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
 - **Threaded code:** run concurrency tests 24 copies at once on the Mac before pushing (a race once showed only on
   CI's slow Windows arm64).
 - **The menu, the lesson or the Easy controls:** `tests/menu_check.gd` (with `--menu`), `tests/lesson_check.gd` (a
-  made-up beginner flies it with each device) and `tests/easy_controls.gd`; all three run without a window.
+  made-up beginner flies it with each device), `tests/easy_controls.gd` and `tests/menu_watching.gd` (a Mac that
+  follows a pilot: with `--menu --spectator`); all four run without a window, but the lesson's words are looked for in
+  the map's picture only in one. In a headset: `tests/xr_first_start.gd` (with `--menu` and a new profile), first by
+  `tools/stand_in_headset.sh`.
 - **Anything at all:** `tools/regress.sh <out> mac` (the verdict tests the batteries don't fly; `quest` in the
   headset).
 - **Loading a map, the panel's settings on it, or what a followed flight carries:** `tests/reload_map.gd` on a map of
   each kind (its file changed, broken, put back, changed with a setting and in a pause while it's flown;
-  `--with=<file>` for another shape under the drone).
+  `--with=<file>` for another shape under the drone). A tree without a top fails its CLIMB with "another SIZE": the drone
+  grows past its start there, as it's meant to. One run at a time: they share a folder.
 - **Over time:** `tools/soak.sh <out> <map> <minutes> [mac|quest]` (memory, video memory, nodes: FAIL where one
   grows).
 - **The spectator view and the link:** `tools/link_check.sh`, `tools/follow_compare.sh`, `tests/spectator_cost.gd`
@@ -143,7 +161,8 @@ count apart: 4 or more runs a side. A "regression" from 6 dives a side isn't one
 What's only pass or fail needn't wait for the user's Mac: `.github/workflows/mac.yml` runs it on one of GitHub's,
 free for a public repo. It holds the engine's tests with those held to a Mac's math to the last bit (every other
 platform skips them), the Python tests on the Mac's wheel, and `tools/regress.sh <out> public`: the game's verdict
-tests, its window drawn by Metal, on this repo's own maps.
+tests, its window drawn by Metal, on this repo's own maps and those its tools make (the solid fractals, the trees:
+`march_*` and `copies_*` in the list).
 
 - Start it with the label `mac` on a pull request (off and on again for another run), or by hand: `gh workflow run
   mac.yml --ref <branch>`, with `-f what=engine` or `game` for half of it, `-f tests="ui_keys arch_pop"` for some of
@@ -222,7 +241,14 @@ memory (`process_mb`), triangles and draw calls, and the map's stats line.
   `--flight=<s>` it flies instead, no pictures, every frame's choosing checked a piece at a time. Both ways also
   check what's drawn against each eye's own view as the host gave it (the headset's two; off the headset
   `--flight=<s> --eyes=<apart>` gives two such eyes). In a headset its pictures are both eyes' (`eye_pictures.gd`),
-  which compare only with the head held still. Two flown runs
+  which compare only with the head held still: `--held-eyes` takes them from two cameras of its own, fixed where the
+  eyes were when it began (a real headset's tracking drifts). The floor's built levels are checked by the same test
+  (`floor_view.rs`: their pieces outside the view blanked): the same pictures, each eye's own view against the
+  pieces' balls, and with `--floor-both` each view drawn with the levels' polygons in the order they were built in, as
+  before they were laid in pieces (a few pixels a view may differ, where polygons overlap: over `SEAMS` fails).
+  `--floor-whole` flies any run with the levels so and everything drawn, to measure against. Godot's own counts of
+  triangles have the blanked ones in them. A flight
+  proves the floor only if it draws built levels: a slow dive does, a fast one with `--built-floor`. Two flown runs
   can't be compared for this on a smooth map: their builds land at different frames (two runs of one version differ by
   hundreds of pixels, more with the machine busy).
 - A replay's own fps in the headset is lower than the pilot's: frame rates come from the pilot's log; replays are
@@ -233,12 +259,25 @@ memory (`process_mb`), triangles and draw calls, and the map's stats line.
   user's RadioMaster Pocket's roll gimbal at times reads only about -80 to 80 of -100 to 100 (a fault of the radio,
   not the code; about 297 degrees a second of roll at their settings instead of the full rate): when the user
   reports odd roll handling, ask which controller they flew first.
-- Videos: the states are logged about 9 times a second (every 0.111 s), and `ErFlight.blend` gives the later state
-  when two states' worlds differ, which on surface maps is 26 to 70% of consecutive states (every loop or recenter),
-  so a replay of a surface flight steps at 9 a second: no good as video. The Earth's states have no world and blend
-  smoothly (an Earth flight's video has been made, 1080p60, from a script kept outside the repo). Until a state can
-  be carried across a world change, a smooth video of a surface map is a live flight with the Mac following and its
-  picture recorded.
+- `tools/flights.sh movie <flight> [<out.mp4>] [--from=<s>] [--to=<s>] [--size=1920x1080] [--fps=60]` makes a video
+  of any logged flight, from the drone's camera, as smooth as it was flown (`tests/replay_movie.gd`; ffmpeg needed). It
+  sets the flight's clock itself, a picture at a time, and each picture waits for all its builds (`settled()`, every
+  map's; its last line says how many didn't get them in time), so a fast Mac and a busy one make the same video. No HUD
+  and no text but a map's credit; edges multisampled 4x, as in the headset at its smoothest.
+- How it's smooth: the log's 9 states a second are put on a curve (`drone.rs`'s `state_between()`, the maps'
+  `flight_between()`; `--replay-smooth` on any replay), each first carried into the world of the nearest across any
+  loops, recenters and wraps between them (each map's `placing()`; a new map kind needs one). A scene's jumps aren't
+  in its states but as a count, so they're worked out from the two states (`scene_jump()`). `tests/replay_smooth.gd`
+  flies a map, keeps every frame and holds the curve against them: on most maps 99 in 100 are within a hundredth of
+  the drone's size (16 hundredths at most, on a scene looping by 4 twice a second), and with every stick thrown from
+  end to end the turn is within 2.2 degrees. So the states aren't logged every frame: the logs would be five times as
+  big and the headset would write them as it flies, for a course the curve already has, and flights already logged
+  would have stayed as they were. A dead stop is rounded off, and a knock and back within a tenth of a second isn't
+  seen. Where the nearest thing changes many times between two states (the Cantor cubes, the Mandelbox) the drone's
+  size there is a guess, up to a quarter off: as even to watch, but not quite the course flown.
+- A plain replay (without `--replay-smooth`) still holds each state till the next, 9 a second: what the pilot's app was
+  given is what the tests and batteries follow. The spectator's link blends two states at a time (`ErFlight.blend`), and
+  across a loop shows the nearer.
 - A pilot's report of low fps, lag or something odd: pull, report around their screenshot's time, replay on the
   Mac, then fix. Replay their flight with the pop detector: `--replay-state=<flight.jsonl>
   --test=res://tests/xr_loops.gd --only=floor`.
@@ -394,3 +433,10 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   Distance From the Start began anew), and the HUD's Scale and Altitude jumped by the loops made so far -> `reload_map.gd`
   climbs back out past the start (CLIMB) and reads the HUD's Scale; `features.rs`'s
   `a_flight_taken_over_deep_down_climbs_out_as_it_would_have`.
+- 12-24 the start menu and the lesson were tested with a new profile only, answered at once, on the first map and on a
+  machine that flies: a pilot's profile from before, the first question left unanswered, a second world, a flight begun
+  from the menu on a map that starts looking down, a Mac that follows a pilot and a pilot's own settings for the
+  lesson's map each went wrong -> `menu_check.gd` and `lesson_check.gd` go through them, `menu_watching.gd` is the
+  follower's.
+- 12-24 nothing answered the headset's first question as its page says to (a trigger, a stick), only by A ->
+  `xr_first_start.gd`.

@@ -489,6 +489,11 @@ impl Patches {
         out
     }
 
+    /// Whether every mesh asked is made: no level is drawn by another's meanwhile
+    pub fn settled(&self) -> bool {
+        self.meshes.settled()
+    }
+
     /// The levels drawn as patches this frame, each in a slot (a node of the map's, made when first wanted); the
     /// slots left over hidden. A patch cut at its face's sides takes a slot of the other kind (clipped()).
     pub fn place(&mut self, parent: &mut Node3D, map: &Arc<Map>, lane: Option<&Lane>, placed: &[Placed]) {

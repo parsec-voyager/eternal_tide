@@ -1,9 +1,10 @@
 extends CanvasLayer
 ## The first lesson, some three minutes on the smooth Darb torus (the menu's First Lesson): look about, fly through one
 ## of the world's own arches, then through two more, each a smaller one, grow back till the whole ring's in view, and
-## pick a world. It's flown by the Easy controls whatever the settings say (a radio flies as a pilot's). A line of words
-## names the key, stick or grip of what's flying, and a yellow ring marks where to go, an arrow at the view's edge while
-## that's out of sight. Esc, or the button that opens the menu, ends it at any time.
+## pick a world. It's flown by the Easy controls whatever the settings say (a radio flies as a pilot's), and its world is
+## as its file has it: what's kept for that map is put aside till the lesson's over (with Auto Scale off it never got past
+## its first arch). A line of words names the key, stick or grip of what's flying, and a yellow ring marks where to go, an
+## arrow at the view's edge while that's out of sight. Esc, or the button that opens the menu, ends it at any time.
 ##
 ## The arches are the map's (ErSurfaceMap.arches()), each held on to by mark_places() from when it's picked till the
 ## drone's through its hole. Before the first the lesson flies for a moment: from out where the whole ring's in view
@@ -127,6 +128,7 @@ func start(owner_main) -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	main.camera.plain = true
 	main.show_text(main.ui.app("text"))
+	main.ui.put_aside = main.ui.name_of(MAP)
 	main.load_map(MAP)
 	load_of = main.loads
 	build()
@@ -137,6 +139,9 @@ func start(owner_main) -> void:
 func finish() -> void:
 	main.lesson = null
 	main.camera.plain = false
+	main.ui.put_aside = ""
+	if main.ui.map_name == main.ui.name_of(MAP):
+		main.ui.dress(main.map)
 	if dark >= 0.0:
 		curtain(false)
 	for shown in [words_layer, ring_layer, arrow_layer]:

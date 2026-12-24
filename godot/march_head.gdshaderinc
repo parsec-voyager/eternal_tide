@@ -13,12 +13,11 @@
 
 const int SHELLS = 8;
 // A ray has met the fractal within this share of a pixel of it; what's finer than FINE of a pixel isn't told apart; a
-// step goes RELAX times as far as it's clear, taken again without if what's clear at its end doesn't reach back to what
-// was at its start; the most steps of a ray (one still under way then is all but along a surface: drawn as met). The
-// engine's.
+// step goes the shape's RELAX times as far as it's clear, taken again without if what's clear at its end doesn't reach
+// back to what was at its start; the most steps of a ray (one still under way then is all but along a surface: drawn as
+// met). The engine's.
 const float TOUCH = 0.5;
 const float FINE = 1.0;
-const float RELAX = 1.5;
 const int MOST_STEPS = 160;
 
 // Where the drone's camera is drawn (world), and how far the view goes
@@ -29,8 +28,8 @@ uniform float reach = 50000.0;
 uniform vec4 rows[24];
 uniform vec4 shells[8];
 uniform vec4 palette[4];
-// A test's: 1 draws how many steps each ray took over 256, 2 the log2 of how far it went over 16 (0: it met nothing), each
-// as its digits in 32nds: red, green, blue; 3 and 4, march_picture.gdshader's
+// A test's: 1 draws how many steps each ray took over 256, 2 the log2 of how far it went over 17 (0: it met nothing),
+// each as its digits in 32nds: red, green, blue; 3 and 4, march_picture.gdshader's
 uniform int show = 0;
 
 // The smallest ball that holds a point
