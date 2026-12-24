@@ -1292,18 +1292,6 @@ the smooth Penrose sphere and Darb-i Imam torus as the add-on's Python handed th
 own maps have those roots on the corner to the bit, so what's left is any other tile that near one.
 Origin: found comparing the add-on's old floors with the engine's, 22 December 2026.
 
-### [ ] A few far-off beams missing at the rim of what a giant level draws
-
-A build of the far-off frames of a rule's map asks each giant level's kept tiles as wide as its own window, and the
-levels between those it draws only as wide as the narrowest window (`sub_giants::build()`'s `need`). A level is cut from
-the one above it and reaches no further, so one with a wider window than the level above was kept for comes out short.
-Mostly nothing: down the Penrose sphere and plane at 2 heights a second 15 of 776 builds had a level some faces off, 1%
-of its faces at most, 20,000 to 50,000 drone heights away. At worst, one of the recorded builds 739 levels down the
-plane: 53 of 68 pieces. The mend tried: a level's need the widest window of the levels as fine as it and finer (as
-`Levels::tiles_by()` has it). Two of the recorded builds then differ from the add-on's old Python, which has the same
-fault, so their counts in `tests/sub_giants.rs` must be worked out anew.
-Origin: found checking the mend for the beams lost after a jump, 24 December 2026; the add-on's Python had it too.
-
 ### [ ] Cosmetics, if seen
 
 Cosmetics, if seen: beam ends on uneven meshes, pinholes on bent quads' floors, speckled crossings far away,
