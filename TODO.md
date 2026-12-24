@@ -1639,12 +1639,19 @@ Last checked: 22 December.
   and deep down a frame takes some half the time or less in software drawing. In the headset (24 December), GPU ms at 1.0,
   0.7 and 0.5, before both changes, with the first, with both: from outside 11.2, 11.6 and 10.6; 12.9, 11.6 and 11.4;
   12.8, 11.4 and 11.4. Close to it 88, 32 and 19.4; 108, 41 and 23.1; 61, 27 and 15.2. Deep down 94, 35 and 20.7; 116, 44
-  and 27.5; 62, 27 and 14.2. So at 0.5 it's 1.3 ms over a frame's room close up. Next: a first pass at a few pixels a ray.
+  and 27.5; 62, 27 and 14.2. So at 0.5 it was 1.3 ms over a frame's room close up.
 - On the Mac (24 December, 8.3 to 9.3 ms a frame with nothing drawn, one run each), ms a frame at 1.0, 0.7 and 0.5, before
   both changes and with them: close to the bulb 307, 165 and 86; 203, 108 and 58. Deep down 374, 211 and 109; 218, 129 and
-  72. From far away it's slower: 17.9, 14.1 and 10.5; 23.2, 16.0 and 12.1, not looked into. The sponge at 1.0 and 0.5: 24
+  72. From far away it's slower: 17.9, 14.1 and 10.5; 23.2, 16.0 and 12.1. The sponge at 1.0 and 0.5: 24
   and 9.4, at an edge 72 and 28. The Mandelbox: whole 53 and 19, close to it 433 and 138, where it's densest 475 and 156,
   deep down 290 and 99: too slow for the headset close up as it is, where it hasn't been timed.
+- A first pass goes before the picture (24 December, `march_first.gdshaderinc`): a ray for every 4 by 4 pixels, as far as
+  all of theirs are clear, and theirs start there. In software drawing at 0.5, what a frame takes over one with nothing
+  drawn: close to the bulb 139 ms to 92, deep down it 157 to 100, from far away 39 to 19, the sponge at an edge 88 to 53,
+  close to the Mandelbox 413 to 227. The picture is the same but for pixels along edges, and shakes no more as the view
+  turns. A view along a wall gains least: 0.95 of the work left in the worst of 63 on dives. To be timed on the Mac and
+  in the headset. Left to try: a pass at 16 by 16 before it (some 5%, simulated); fewer pixels by themselves where a view
+  is heavy, as the floors have it (auto resolution).
 - A heavy view that follows a light one has a long frame or two there, 101 to 313 ms at 1.0, each once: the headset draws it
   at the light one's size, three times the pixels, till its system has shrunk it a second or two later (its log's
   `SF=0.89` with `App=291ms`, then `SF=0.50`). That's the bulb's long frame; the sponge's 101 to 116 ms look like two such
@@ -1657,9 +1664,9 @@ Last checked: 22 December.
   pictures): rough down to the pixel, it got grain from them.
 - The sponge and the bulb stay on their own code: as lists they look the same and go as deep, but cost about 2 to 3 times
   the frame (`march.rs`). An equation typed in could come later, on the same arithmetic (docs/research.md).
-- To do if it goes on: a first pass at a few pixels a ray, the rest starting from it; the picture's edges smoothed (each
-  pixel is one ray, so they crawl); its depth written, for anything drawn among it; a gap of the bulb's too thin for
-  the drone told from a wall (five minutes into a dive, 1e-74, among sheets thinner than itself, it stood still).
+- To do if it goes on: the picture's edges smoothed (each pixel is one ray, so they crawl); its depth written, for
+  anything drawn among it; a gap of the bulb's too thin for the drone told from a wall (five minutes into a dive, 1e-74,
+  among sheets thinner than itself, it stood still).
 
 ### [~] A hyperbolic map, as a separate place to fly: endless rooms in curved space
 

@@ -6,16 +6,16 @@
 //   way its surface faces
 // in the map's axes (z up), from the drone's camera, in the drawn world's units.
 
-// The light along a ray (along: a unit long) from a place, a pixel there being so many radians; how far it went, and the
-// way the surface it met faces (none: it met nothing)
-vec3 marched(vec3 from, vec3 along, float pixel, out float far, out vec3 normal) {
-	far = 0.0;
+// The light along a ray (along: a unit long) from a place, a pixel there being so many radians, the fractal known to be
+// clear of it as far as start; how far it went, and the way the surface it met faces (none: it met nothing)
+vec3 marched(vec3 from, vec3 along, float pixel, float start, out float far, out vec3 normal) {
+	far = start;
 	normal = vec3(0.0);
 	float clear_before = 0.0;
 	float went = 0.0;
-	bool met = true;
+	bool met = start < reach;
 	int steps = 0;
-	for (; steps < MOST_STEPS; steps++) {
+	for (; met && steps < MOST_STEPS; steps++) {
 		float fine = NEARER * pixel * far;
 		float clear = step_from(from + far * along, FINE * fine);
 		if (went > clear_before && clear + clear_before < went) {

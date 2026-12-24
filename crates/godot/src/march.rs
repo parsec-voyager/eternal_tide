@@ -34,6 +34,7 @@ use crate::sphere::passes::headset;
 use crate::xr_region::drawn_part;
 use eternal_return_engine::chart::V3;
 use eternal_return_engine::mandelbrot::shifted;
+use eternal_return_engine::march::shader::Pass;
 use eternal_return_engine::march::steps::{self, Formula, Step};
 use eternal_return_engine::march::{Kind, SHELLS, Seen, View, bulb, folds, shader};
 use eternal_return_engine::place::{Place, Wide};
@@ -267,7 +268,7 @@ impl ErMarch {
         self.drone.set_host_clip_start(self.host_clip_start);
         (self.place, self.seen) = (Some(place), Some(first));
         let mut material = ShaderMaterial::new_gd();
-        material.set_shader(&self.shader(false)?);
+        material.set_shader(&self.shader(Pass::Main)?);
         let own = data.get("palette").and_then(Value::as_array);
         let colors = (0..4).map(|k| {
             let color = own.and_then(|colors| colors.get(k)).map(|c| [0, 1, 2].map(|i| c[i].as_f64().unwrap_or(0.0)));
@@ -312,24 +313,29 @@ impl ErMarch {
         self.views += 1;
     }
 
-    /// The fractal's shader that marches over the view, or (low) into a smaller picture: a list of steps' own is written
-    /// out of it
-    fn shader(&self, low: bool) -> Result<Gd<Shader>, String> {
+    /// The fractal's shader that marches over the view, into a smaller picture or for that one's first pass: a list of
+    /// steps' own is written out of it
+    fn shader(&self, pass: Pass) -> Result<Gd<Shader>, String> {
         let name = match &self.kind {
             Kind::Bulb => "march_bulb",
             Kind::Folds => "march_folds",
             Kind::Steps(formula) => {
                 let mut shader = Shader::new_gd();
-                shader.set_code(&shader::write(formula, low));
+                shader.set_code(&shader::write(formula, pass));
                 return Ok(shader);
             }
         };
-        march_low::shader(&format!("res://{name}{}.gdshader", if low { "_low" } else { "" }))
+        let of = match pass {
+            Pass::Main => "",
+            Pass::Low => "_low",
+            Pass::First => "_first",
+        };
+        march_low::shader(&format!("res://{name}{of}.gdshader"))
     }
 
     /// The smaller picture and what lays it over the view, made when they're first asked for
     fn make_low(&mut self) -> Result<(), String> {
-        let mut low = Low::new(&self.shader(true)?);
+        let mut low = Low::new(&self.shader(Pass::Low)?, &self.shader(Pass::First)?);
         if let Some(material) = self.material.as_ref() {
             low.material.set_shader_parameter("palette", &material.get_shader_parameter("palette"));
         }
@@ -389,10 +395,10 @@ impl ErMarch {
         self.aim_low(from);
         let reach = self.drone.shown_clip().1;
         let (Some(seen), Some(material)) = (self.seen.as_ref(), self.material.as_mut()) else { return };
-        let mut low = self.low.as_mut().map(|(low, _)| &mut low.material);
+        let mut low = self.low.as_mut().map(|(low, _)| [&mut low.material, &mut low.first_material]);
         let mut set = |name: &str, value: Variant| {
             material.set_shader_parameter(name, &value);
-            if let Some(low) = low.as_mut() {
+            for low in low.iter_mut().flatten() {
                 low.set_shader_parameter(name, &value);
             }
         };
