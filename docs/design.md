@@ -83,7 +83,8 @@ go of, so the test needs it off.)
   Mesh switch).
 - The HUD in renders: both, switchable.
 - Orbit's and zoom's pivot on sphere and surface maps is the map's true center (the planet's core, the mesh's
-  origin), not the crosshair's point.
+  origin), not the crosshair's point. Where there's none to go about (an endless plane, or a map so deep that the center
+  is past what the numbers hold the drone's height at), the point straight below.
 - A click never picks the drone's own parts (Drone, Drone_Camera, the clip objects); nor does Select Nearest.
 - A helper mesh the add-on adds to a scene is hidden or has no loose vertices (loose vertices drew as black squares).
 - A flight starts where the last one left off: position, orientation and velocity.
