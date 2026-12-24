@@ -12,6 +12,7 @@ extends Node3D
 ## spectator to follow (fly.gd's --spectator, --replay-state=<file>).
 
 const Args := preload("res://args.gd")
+const Lines := preload("res://lines.gd")
 const Pads := preload("res://pads.gd")
 const Menu := preload("res://menu.gd")
 const Lesson := preload("res://lesson.gd")
@@ -95,6 +96,10 @@ var sky_material: ShaderMaterial
 ## The Earth's sky's quad (earth_sky.gdshader), while an Earth map is flown
 var earth_sky: MeshInstance3D
 var sky_pixel_angle := 0.0
+## Blender's cavity and outlines over the picture (show_lines()), none while both are off
+var lines: Lines
+## The fog's global uniforms as they were last set (set_fog()), for the lines' shader, which isn't one of Godot's own
+var fog_set := {}
 var attribution: Label
 ## A pilot's --record-state=<file>: each frame's flight state as drawn (the map's flight_state(), after the frame's
 ## flight and the map's tick), a line {"t":<seconds flown>,"state":<the state>} (fly.gd's --replay-state plays them
@@ -479,6 +484,10 @@ func app_changed(id: String, value: Variant) -> void:
 			hud.show_fps = value
 		"fog":
 			show_fog()
+		"cavity", "cavity_ridge", "cavity_valley", "outlines":
+			show_lines()
+			if map != null and map.has_method("set_own_outlines"):
+				map.set_own_outlines(not lines_on("outlines"))
 		"send_state", "spectator", "spectator_view", "spectator_fps", "spectator_fullscreen", "spectator_screen":
 			apply_link()
 		"quest_foveation":
@@ -487,6 +496,37 @@ func app_changed(id: String, value: Variant) -> void:
 		"quest_antialiasing":
 			if xr != null:
 				xr.antialias()
+
+
+## The panel's Cavity and Outlines: Blender's Solid view's lines, put on the view's picture once everything in it is
+## drawn (lines.gd). Both off, there's nothing on the view's compositor, and the renderer makes no picture of the normals.
+func show_lines() -> void:
+	var cavity := lines_on("cavity")
+	var outlines := lines_on("outlines")
+	if not cavity and not outlines:
+		# (another's is left alone: tests/eye_pictures.gd's)
+		if lines != null:
+			lines = null
+			camera.compositor = null
+		return
+	if lines == null:
+		lines = Lines.new()
+		lines.fog = fog_set
+		camera.compositor = Compositor.new()
+		camera.compositor.compositor_effects = [lines]
+	lines.ridge = float(ui.app("cavity_ridge")) if cavity else 0.0
+	lines.valley = float(ui.app("cavity_valley")) if cavity else 0.0
+	lines.outline = outlines
+	# (as Blender's, whose lines are a point wide: two pixels on a Retina display)
+	lines.reach = maxi(1, roundi(DisplayServer.screen_get_scale(get_window().current_screen)))
+
+
+## Whether the panel's Cavity or Outlines is drawn: on the screen's renderer only (the headset's has no picture of the
+## normals), and not over the Earth, whose tiles have no edges to draw (the add-on's Earth has neither in Blender)
+func lines_on(id: String) -> bool:
+	# (headless Godot says it's the screen's renderer too, with no device to draw on)
+	return xr == null and RenderingServer.get_current_rendering_method() == "forward_plus" \
+		and RenderingServer.get_rendering_device() != null and not map_path.ends_with(".earth.json") and bool(ui.app(id))
 
 
 ## A new map held (hidden over black, not flown: LOAD_HOLD_MOST), or let go
@@ -599,8 +639,8 @@ func show_map(dressed := false) -> void:
 			environment.background_mode = Environment.BG_SKY
 	# The sun that lights the materials (look.gdshaderinc): the sky's, none on a map without one; how much, the scene's
 	var lighting: Color = sky.get("sun_color", Color.WHITE)
-	RenderingServer.global_shader_parameter_set("er_sun_direction", sky.get("sun_direction", Vector3.ZERO))
-	RenderingServer.global_shader_parameter_set("er_sun_color", Vector3(lighting.r, lighting.g, lighting.b))
+	set_fog("er_sun_direction", sky.get("sun_direction", Vector3.ZERO))
+	set_fog("er_sun_color", Vector3(lighting.r, lighting.g, lighting.b))
 	RenderingServer.global_shader_parameter_set("er_sun_light", sky.get("sun_light", 0.5))
 	map_fog = sky.has("fog_extinction")
 	if map_fog:
@@ -616,8 +656,9 @@ func show_map(dressed := false) -> void:
 			"er_glow_strength": sky.get("glow_strength", Vector3.ZERO), "er_glow_width": sky.get("glow_width", Vector3.ONE),
 		}
 		for name in globals:
-			RenderingServer.global_shader_parameter_set(name, globals[name])
+			set_fog(name, globals[name])
 	show_fog()
+	show_lines()
 	camera.map = map
 	if link != null:
 		link.loaded = map_path.get_file()
@@ -628,6 +669,9 @@ func show_map(dressed := false) -> void:
 
 ## Godot's own settings on a map's node, as the panel has them
 func fit_map(node: Node3D) -> void:
+	# A scene map's own outlines (its objects' back faces drawn wider, black), which stand aside for Blender's
+	if node.has_method("set_own_outlines"):
+		node.set_own_outlines(not lines_on("outlines"))
 	# Godot's own clip start on every map (the panel's Clip Start, drone lengths), in place of the scene's
 	if node.has_method("set_clip_start"):
 		node.set_clip_start(float(ui.app("clip_start")))
@@ -846,7 +890,13 @@ func write_held(all: bool) -> void:
 ## depth, as it was on the Mac till 17 December 2026, has neither (tests/fog_match.gd still draws that one, to hold
 ## the materials' against)
 func show_fog() -> void:
-	RenderingServer.global_shader_parameter_set("er_fog_in_materials", map_fog and ui.app("fog"))
+	set_fog("er_fog_in_materials", map_fog and ui.app("fog"))
+
+
+## One of the fog's global uniforms (fog.gdshaderinc's) set, and kept for the lines (lines.gd)
+func set_fog(name: String, value: Variant) -> void:
+	RenderingServer.global_shader_parameter_set(name, value)
+	fog_set[name] = value
 
 
 ## The view as the map's picture in the panel's Maps: drawn once without the panel, the HUD and the text
@@ -1017,7 +1067,7 @@ func scale_view(far_most := INF) -> void:
 		var end: float = map.clip_end() * render_scale
 		var share: float = minf(1.0, far_most / end) if end > 0.0 else 1.0
 		fog_drawn = map.fog_distance() * fog_scale * render_scale * share
-		RenderingServer.global_shader_parameter_set("er_fog_distance", fog_drawn)
+		set_fog("er_fog_distance", fog_drawn)
 
 
 ## A pilot's own line of each packet (link.gd): the view it asks its spectators for, and in the headset the head's
