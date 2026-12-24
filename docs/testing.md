@@ -99,7 +99,10 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
 - **Threaded code:** run concurrency tests 24 copies at once on the Mac before pushing (a race once showed only on
   CI's slow Windows arm64).
 - **The menu, the lesson or the Easy controls:** `tests/menu_check.gd` (with `--menu`), `tests/lesson_check.gd` (a
-  made-up beginner flies it with each device) and `tests/easy_controls.gd`; all three run without a window.
+  made-up beginner flies it with each device), `tests/easy_controls.gd` and `tests/menu_watching.gd` (a Mac that
+  follows a pilot: with `--menu --spectator`); all four run without a window, but the lesson's words are looked for in
+  the map's picture only in one. In a headset: `tests/xr_first_start.gd` (with `--menu` and a new profile), first by
+  `tools/stand_in_headset.sh`.
 - **Anything at all:** `tools/regress.sh <out> mac` (the verdict tests the batteries don't fly; `quest` in the
   headset).
 - **Loading a map, the panel's settings on it, or what a followed flight carries:** `tests/reload_map.gd` on a map of
@@ -152,7 +155,9 @@ tests, its window drawn by Metal, on this repo's own maps.
   the game's, `-f script=tools/<name>.sh` for a script of the branch's own as well (`-f what=script`: that alone).
 - Never on every push: GitHub has few Macs. Of the first 14 jobs (23 and 24 December 2026) 8 got one, after 3 seconds
   to 19 minutes, and 6 were cancelled after 15 to 24 with "not acquired by Runner". That's GitHub's capacity, not the
-  code: run it again. Once there it takes under an hour: the extension 7 minutes, the game's tests 32, the engine's 12.
+  code: run it again.
+- It takes the extension and the engine's tests that `mac_builds.yml` made on Linux for the branch's Rust code. If
+  those aren't there yet (the first 10 minutes after a push), it builds them itself, some 15 minutes longer.
 - What a pass there leaves out: the maps that aren't public. A flat one is flown in the place of the torus and the smooth
   maps (the runner's line names it), so nothing there bends or has corners or seams but the spheres. A change to the
   floor, the frames or a smooth map still flies its own maps on the user's Mac.
@@ -394,3 +399,10 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   Distance From the Start began anew), and the HUD's Scale and Altitude jumped by the loops made so far -> `reload_map.gd`
   climbs back out past the start (CLIMB) and reads the HUD's Scale; `features.rs`'s
   `a_flight_taken_over_deep_down_climbs_out_as_it_would_have`.
+- 12-24 the start menu and the lesson were tested with a new profile only, answered at once, on the first map and on a
+  machine that flies: a pilot's profile from before, the first question left unanswered, a second world, a flight begun
+  from the menu on a map that starts looking down, a Mac that follows a pilot and a pilot's own settings for the
+  lesson's map each went wrong -> `menu_check.gd` and `lesson_check.gd` go through them, `menu_watching.gd` is the
+  follower's.
+- 12-24 nothing answered the headset's first question as its page says to (a trigger, a stick), only by A ->
+  `xr_first_start.gd`.
