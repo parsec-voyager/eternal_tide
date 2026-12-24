@@ -40,6 +40,7 @@ mod solid;
 mod sphere;
 mod sub_patches;
 mod syphon;
+mod threads;
 mod util;
 mod warmer;
 mod window;
@@ -87,6 +88,7 @@ unsafe impl ExtensionLibrary for EternalReturn {
         if stage == InitStage::Scene {
             let_go_shaders();
             frames::let_go_solids();
+            threads::wait_for_all();
         }
     }
 
@@ -353,10 +355,16 @@ pub struct ErSurfaceMap {
 impl Drop for ErSurfaceMap {
     /// What the map holds outside Godot let go on a thread of its own, the workers' builds under way waited for there:
     /// a big smooth chart's memory takes long to free (the smooth Darb torus's 0.16 s of a frame, in the hold of the
-    /// map loaded after it). Its nodes and meshes are Godot's, let go here with the rest.
+    /// map loaded after it). Its nodes and meshes are Godot's, let go here with the rest. Godot's end waits for that
+    /// thread, and for the chart's (threads.rs).
     fn drop(&mut self) {
-        let held = (self.workers.take(), std::mem::take(&mut self.kept), self.charting.take(), self.map.take());
-        let _ = std::thread::Builder::new().name("er map let go".into()).spawn(move || drop(held));
+        let held = (self.workers.take(), std::mem::take(&mut self.kept), self.map.take());
+        if let Some((giving, _)) = self.charting.take() {
+            threads::let_go(giving);
+        }
+        if let Ok(freeing) = std::thread::Builder::new().name("er map let go".into()).spawn(move || drop(held)) {
+            threads::let_go(freeing);
+        }
     }
 }
 

@@ -1954,6 +1954,17 @@ Each Python module deleted once its Rust version has flown in Blender.
 
 ## 7. Housekeeping
 
+### [ ] A movie test that now and then fails: `replay_smooth_fractal`
+
+The Sierpinski map's movie, held against the flight it was made from (`tests/replay_smooth.gd`): 2 of 10 runs on
+GitHub's Mac failed on 24 December, one with a frame 0.34 of the drone's size off its course (0.25 is allowed). They
+were on two branches, one without any change to movies (there the Menger sponge's, `replay_smooth_march`, failed too),
+and a recorded flight gave the same frames with and without the other's. 23 runs in the cloud passed, the furthest
+0.235. Likely the test's autopilot, which steers at whichever speck is nearest: a turn between two of the log's states
+is cut short by the curve. To see first: the flight round such a frame, then a steadier autopilot for the test, not
+looser limits.
+Origin: unknown, found by the test.
+
 ### [ ] The headset's hold: its own endings, on the headset itself
 
 `tools/quest_hold.sh`'s hold ends by itself (24 December): 30 minutes after the last test, without power, too hot, or

@@ -216,7 +216,7 @@ impl LevelBuilder {
         for _ in 0..builders() {
             let taken = queue.clone();
             let answers = answers.clone();
-            std::thread::spawn(move || {
+            let building = std::thread::spawn(move || {
                 // The levels kept whole: their whole lattices, made once; a sphere's world and placers, kept by text
                 let mut wholes: std::collections::BTreeMap<i64, Whole> = std::collections::BTreeMap::new();
                 let mut worlds = SphereWorlds::default();
@@ -302,6 +302,8 @@ impl LevelBuilder {
                     }
                 }
             });
+            // (it ends as the queue's closed, after the build it's at)
+            crate::threads::let_go(building);
         }
         LevelBuilder {
             queue,

@@ -38,7 +38,7 @@ pub(crate) enum WarmJob {
 impl Warmer {
     pub(crate) fn new() -> Warmer {
         let (asks, taken) = std::sync::mpsc::channel::<WarmJob>();
-        std::thread::Builder::new()
+        let warming = std::thread::Builder::new()
             .name("er chart warmer".into())
             .spawn(move || {
                 // The whole map's asking under way: the map, its world, the faces still to ask (the last first), when
@@ -125,6 +125,8 @@ impl Warmer {
                 }
             })
             .expect("a thread for the chart's warmer");
+        // (it ends as asks goes, after the question it's at)
+        crate::threads::let_go(warming);
         Warmer { asks }
     }
 
