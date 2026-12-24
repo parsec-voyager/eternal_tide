@@ -465,6 +465,9 @@ pub struct SubPatches {
     shaders: [Option<Gd<Shader>>; 2],
     /// Each level's material, shared by its nodes: its settings set once a frame
     materials: BTreeMap<(i64, bool), Gd<ShaderMaterial>>,
+    /// The share shown each was last given, and given again each frame all the same (the run's --keep-orders=0)
+    shares: BTreeMap<(i64, bool), f64>,
+    pub shares_again: bool,
     /// The levels drawn as supertiles this tick, each with its radius (its own level units)
     plan: BTreeMap<i64, f64>,
     /// Triangles placed last; rungs cut so far (how many, the time they took, s); cuts near so far (the same)
@@ -1571,7 +1574,10 @@ impl SubPatches {
                 let priority = rank.get(&d).copied().unwrap_or(0);
                 for clipped in [false, true] {
                     let mut material = self.material(map, d, clipped);
-                    material.set_shader_parameter("shown", &shown.to_variant());
+                    // (set where it changes: a material given anything is written to the GPU again)
+                    if self.shares.insert((d, clipped), shown) != Some(shown) || self.shares_again {
+                        material.set_shader_parameter("shown", &shown.to_variant());
+                    }
                     crate::patches::ordered(&mut material, priority);
                 }
                 // (the rung's faces read where they are, not copied: a copy a frame of every face's rows, up to 49,000
@@ -1749,6 +1755,7 @@ impl SubPatches {
         }
         let drawn: BTreeSet<i64> = placed.iter().map(|p| p.d).collect();
         self.materials.retain(|(d, _), _| drawn.contains(d));
+        self.shares.retain(|(d, _), _| drawn.contains(d));
         // (a level no longer drawn its nodes let go with its material: kept, its instances stood drawn as last written,
         // on rows other levels' faces had taken since, and a level drawn again had them still, with the material it
         // had, its share frozen)

@@ -625,8 +625,14 @@ out another width with them, past the sight either way (stretch in tick() goes b
 Mac (24 December, without these shallow ones), 32 heights a second, frames a second with the thread and without: 110,
 109 and 96, 97 on the monkey, 119, 119 and 114, 113 on the smooth Darb torus, 102, 98 and 98, 84 on the plane; no pop in
 16 slow dives. The ten-minute soak beside main's: SOAK FAIL both, 57 and 96 frames over 60 ms, memory level. Its longest
-were rung cuts near the top (seven of its long frames, to 148 ms), which these mend: ten minutes in the cloud (with
-pull request 49's mend on too), seconds with over 15 ms of them 59 to 1. To do: the shallow ones on the Mac.
+were rung cuts near the top (seven of its long frames, to 148 ms), which these mend: 14 minutes in the cloud, seconds
+with over 15 ms of them 59 to 1. To do: the shallow ones on the Mac.
+The floor's levels keep their draw orders (24 December): numbered 1 up from the finest each frame, every level's moved
+with each level passed, and Godot makes everything drawn with a material anew when its order changes, some 200 nodes a
+frame of a fast dive on the Penrose maps. Now a level's is numbered again about once in 70 levels, in the same order
+(`floor_order.gd`; pictures as alike as two flights of one way). `--keep-orders=0` is the way before, for a test. In the
+headset with the thread above, 27 and 25 levels a second (23 December) where the thread alone had 23.5 and 20.8 a day
+later: a hint only. To do: the headset, both ways in one app, and the Mac.
 Left on the main thread before that: the floor's exact rung and near cuts (15%), placing its supertiles (10.6%), the
 frames (12%), the giant levels' tint answers worked out exactly (3.75%), Godot's own drawing (some 45%).
 The user's Darb torus flight of 15 December (smooth, frames; 64 frames a second, the least 27, the longest 146 ms):

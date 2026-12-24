@@ -302,6 +302,8 @@ pub struct ErSurfaceMap {
     floor_view: floor_view::FloorView,
     /// The levels drawn with no builds (patches.rs), and which they were last tick
     patches: patches::Patches,
+    /// Every level's draw order, kept from frame to frame
+    orders: patches::Orders,
     /// A substitution map's (sub_patches.rs)
     sub_patches: sub_patches::SubPatches,
     patched: std::collections::BTreeSet<i64>,
@@ -409,6 +411,7 @@ impl INode3D for ErSurfaceMap {
             built_from: BTreeMap::new(),
             patches: Default::default(),
             sub_patches: Default::default(),
+            orders: Default::default(),
             patched: Default::default(),
             uploads: Default::default(),
             nodes: BTreeMap::new(),
@@ -468,6 +471,8 @@ impl INode3D for ErSurfaceMap {
         self.patches = patches::Patches::new(stenciled(&material_code(&looked_floor(patches::SHADER))));
         self.sub_patches = sub_patches::SubPatches::new(stenciled(&material_code(&looked_floor(sub_patches::SHADER))));
         self.sub_patches.ahead_off = user_args().iter().any(|a| a == "--rungs-ahead=0");
+        self.orders.afresh = user_args().iter().any(|a| a == "--keep-orders=0");
+        self.sub_patches.shares_again = self.orders.afresh;
         // (the floor's own shaders compiled now, the ones its map draws with)
         if patches_on() && map.rule_floor.is_some() {
             self.sub_patches.warm();
@@ -1552,9 +1557,9 @@ impl ErSurfaceMap {
         // (each one's draw order, 1 up from the finest, the built levels with the rest: what puts a finer level over a
         // coarser one, each drawn where none before it was. A substitution map's ranked only its supertiles once, its
         // built levels drawn first at 0: the code review of 16 December 2026. Past 126 levels drawn at once, which no
-        // map comes near, the coarsest would share the last place.)
-        let priority: BTreeMap<i64, i32> =
-            order.iter().enumerate().map(|(k, d)| (*d, (1 + k as i32).min(126))).collect();
+        // map comes near, the coarsest would share the last place. A level keeps its own from frame to frame:
+        // patches::Orders)
+        let priority = self.orders.of(&order);
         let shown: Vec<i64> = done.places.iter().map(|(d, _, _)| *d).filter(|d| !self.patched.contains(d)).collect();
         for (d, node) in self.nodes.iter_mut() {
             if !shown.contains(d) {
