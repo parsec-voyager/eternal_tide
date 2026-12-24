@@ -24,7 +24,7 @@ on:
     branches: [main]
     tags: ["v*"]
     paths-ignore: &unread ["**.md", "docs/**", "**.gd", "**.gd.uid", "**.tscn", "tools/**.sh", "tools/regress_tests.txt",
-                           ".github/workflows/game.yml", ".github/workflows/mac_builds.yml"]
+                           ".github/workflows/game.yml", ".github/workflows/mac.yml", ".github/workflows/mac_builds.yml"]
   pull_request:
     paths-ignore: *unread
   workflow_dispatch:
