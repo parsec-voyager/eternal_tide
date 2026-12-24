@@ -1,0 +1,28 @@
+name: Suggest an idea
+description: Something you'd like the game, the Blender add-on or the engine to do.
+labels: [enhancement]
+body:
+  - type: dropdown
+    id: part
+    attributes:
+      label: What is it for?
+      options:
+        - The game
+        - The Blender add-on
+        - The engine
+        - Not sure
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like, and what would you do with it?
+      description: Pictures and links are welcome.
+    validations:
+      required: true
+  - type: checkboxes
+    id: making
+    attributes:
+      label: Would you make it?
+      options:
+        - label: I'd like to make this myself

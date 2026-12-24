@@ -1,0 +1,45 @@
+name: Report a bug
+description: Something in the game, the Blender add-on or the engine goes wrong.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Everyone can read what you write and add here. If it's a way someone could be harmed, such as a map file that runs code, please [report it privately](https://github.com/parsec-voyager/eternal_tide/security/advisories/new) instead.
+  - type: dropdown
+    id: part
+    attributes:
+      label: What is it in?
+      options:
+        - The game
+        - The Blender add-on
+        - The engine, in a program of my own
+    validations:
+      required: true
+  - type: textarea
+    id: happened
+    attributes:
+      label: What did you do, and what happened?
+      description: In the game, say which map you were on and what you flew with (keys, a gamepad, a radio, a headset).
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: What do you run it on?
+      description: Your system and your graphics card. For the add-on, Blender's version too.
+      placeholder: Windows 11, GeForce RTX 3060
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Which version?
+      description: The release's number, or the day you downloaded it. The add-on's is in Blender, under Edit > Preferences > Add-ons. If you built it yourself, the commit. Not sure? Just say so.
+    validations:
+      required: true
+  - type: textarea
+    id: files
+    attributes:
+      label: Pictures, a video or logs
+      description: Drag them in here. If the game crashed or stuttered, a zip of its "logs" and "flights" folders helps a lot. The end of [this page](https://github.com/parsec-voyager/eternal_tide/blob/main/docs/playing.txt) says where they are.

@@ -1,7 +1,7 @@
 # Building on Eternal Tide
 
-How to build the game, make a map of your own and fly it, and send in a change. All of it is open source, so you can
-also take it somewhere else entirely.
+How to build the game, make a map of your own and fly it, report a bug, and send in a change. All of it is open source,
+so you can also take it somewhere else entirely.
 
 **What's been tried.** The game is made and flown on an Apple silicon Mac and a Quest 3. The steps below were followed
 from a fresh copy on Linux on 23 December 2026, on a machine with no graphics card: they work, but nobody has flown the
@@ -99,12 +99,19 @@ From here:
 - What's in a map file: [spec/maps-and-hosts.md](spec/maps-and-hosts.md). How bigger maps are built:
   [blender/docs/maps.md](blender/docs/maps.md).
 
+## Report a bug or suggest an idea
+
+[Open an issue](https://github.com/parsec-voyager/eternal_tide/issues/new/choose): there's a short form for each. For a
+bug, it asks what you did, what you run it on and which version.
+
+A security problem, such as a map file that runs code, goes in privately instead: [SECURITY.md](SECURITY.md) says how.
+
 ## Send in a change
 
 **Before you start:** for a small fix, go ahead. For something bigger, or anything that changes how the game looks or
-flies, [open an issue](https://github.com/parsec-voyager/eternal_tide/issues) first, so you don't build something that
-won't fit. What's already decided about the look is in [docs/design.md](docs/design.md), and what's left to do is in
-[TODO.md](TODO.md).
+flies, [suggest it first](https://github.com/parsec-voyager/eternal_tide/issues/new/choose), so you don't build
+something that won't fit. What's already decided about the look is in [docs/design.md](docs/design.md), and what's left
+to do is in [TODO.md](TODO.md).
 
 **Finding your way:** [docs/modules.md](docs/modules.md) has a line on every source file, `spec/` has the math, and
 [docs/pitfalls.md](docs/pitfalls.md) has the traps others fell into.
