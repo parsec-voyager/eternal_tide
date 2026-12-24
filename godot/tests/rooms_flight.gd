@@ -10,7 +10,7 @@ extends Node
 ##   the round is longer);
 ## - by the sticks: FLIGHT s steered from window to window, never the way it came, through ROOMS rooms at least, then
 ##   straight at a beam at full throttle for RAM s, which it must never reach; a second node follows the flight's states
-##   (flight_state(), follow()) and must be in the same place as drawn.
+##   (flight_state(), follow()) and must be in the same place as drawn, and between two of them where the blend has it.
 ## --only=windows, round or sticks flies that leg alone; --shots=<folder> saves the windows' pictures. Prints each leg,
 ## the sticks' frame rate, then ROOMS PASS or FAIL, and quits.
 
@@ -19,6 +19,8 @@ const Args := preload("res://args.gd")
 const HAIR := 1e-5
 const UNLIKE := 0.001
 const ROUND_AT := 3.0
+## How far off a place between two frames may be (m)
+const BETWEEN_OFF := 0.002
 const ROUND_STEP := 0.1
 const FLIGHT := 12.0
 const RAM := 3.0
@@ -49,6 +51,8 @@ class Errors extends Logger:
 
 var main: Node
 var map: Node
+## A second node, which follows the flight's states
+var follower: Node3D
 var errors := Errors.new()
 var failed := false
 var shots := ""
@@ -211,9 +215,38 @@ func next_window(come: int, count: int) -> int:
 	return ways[count % 3][1]
 
 
+## The follower between two of the pilot's frames, as a watcher's picture has it (ErFlight.blend()): at none of the way
+## it's at the first's place, in its room, though it's told the second's; and each quarter of the way takes it a quarter
+## of what was flown, by the way to a window of the room, or, with a window crossed between the two, by the nearest beam,
+## which gets no more than that nearer or farther
+func between(before: String, after: String) -> void:
+	var at := func(share: float) -> Array:
+		var state: String = ClassDB.class_call_static("ErFlight", "blend", before, after, share) if share < 1.0 else after
+		var said: String = follower.follow(state)
+		check(said == "", "following between two: " + said)
+		follower.notification(NOTIFICATION_PROCESS)
+		return [follower.trace(), follower.windows(), follower.window(0), follower.height()]
+	check(follower.follow(before) == "", "the flight's own state not followed")
+	follower.notification(NOTIFICATION_PROCESS)
+	var first: String = follower.trace()
+	var rooms: PackedInt32Array = follower.windows()
+	var way: Vector3 = follower.window(0)
+	var places := [0.0, 0.25, 0.5, 0.75, 1.0].map(at)
+	check(places[0][1] == rooms and places[0][2].distance_to(way) < BETWEEN_OFF,
+		"none of the way from %s is at %s" % [first, places[0][0]])
+	var flown: float = map.velocity().length() * map.drone_scale() / 60.0
+	for quarter in [1, 2, 3, 4]:
+		var place: Array = places[quarter]
+		if places[0][1] == places[4][1]:
+			var off: float = place[2].distance_to(places[0][2].lerp(places[4][2], quarter / 4.0))
+			check(off < BETWEEN_OFF, "%d quarters from %s to %s: %.4f m off" % [quarter, first, places[4][0], off])
+		var nearer: float = absf(place[3] - places[quarter - 1][3])
+		check(nearer < flown / 4.0 + BETWEEN_OFF, "%.4f m nearer or farther in a quarter of %.4f m" % [nearer, flown])
+
+
 func sticks() -> void:
 	put(Vector3(1.0, 2.0, -0.5))
-	var follower: Node3D = ClassDB.instantiate("ErRooms")
+	follower = ClassDB.instantiate("ErRooms")
 	follower.map_path = map.map_path
 	follower.visible = false
 	add_child(follower)
@@ -229,6 +262,7 @@ func sticks() -> void:
 	var rammed := INF
 	var small := INF
 	var sudden := 0.0
+	var before: String = map.flight_state()
 	while t < FLIGHT + RAM and not failed:
 		var dt := 1.0 / 60.0
 		t += dt
@@ -241,7 +275,8 @@ func sticks() -> void:
 			map.fly_controls(PackedFloat64Array(), keys, dt)
 		main.camera.global_transform.basis = map.camera_basis()
 		await get_tree().process_frame
-		if Array(map.windows()) != room:
+		var crossed := Array(map.windows()) != room
+		if crossed:
 			var now := Array(map.windows())
 			passed += 1
 			aim = next_window(aim, passed)
@@ -260,6 +295,11 @@ func sticks() -> void:
 		else:
 			rammed = minf(rammed, height)
 			small = minf(small, map.drone_scale())
+		var state: String = map.flight_state()
+		# (every two with a window crossed between them, and some without)
+		if t < FLIGHT and (crossed or frames % 20 == 10):
+			between(before, state)
+		before = state
 		if frames % 20 == 0:
 			var said: String = follower.follow(map.flight_state())
 			await get_tree().process_frame
