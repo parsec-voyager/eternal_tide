@@ -278,8 +278,7 @@ impl ErRooms {
         self.drone.frame(flight, &flight.features, axes, &|name: &str| keys.get(name).copied(), dt, &mut around);
     }
 
-    /// Where a flight state's world is in another's (flight_between()): by where each has the flat origin moved to, which
-    /// a state doesn't say yet (None: a movie steps from state to state)
+    /// Where a flight state's world is in another's (flight_between()): by where each has the flat origin moved to
     fn placing(&mut self, from: &Value, to: &Value, _seconds: f64) -> Option<drone::Placing> {
         let read = |state: &Value| -> Option<V3> { drone::floats(state.get("world")?, "middle").ok() };
         let (from, to) = (read(from)?, read(to)?);
