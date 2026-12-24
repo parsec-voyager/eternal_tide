@@ -50,12 +50,12 @@ jobs:
       - name: Seen
         if: always()
         run: |
+          set +e
           sleep 1
           echo "names asked for:"; grep -oE '(A|AAAA)\? [^ ]+' /tmp/dns.txt | sort | uniq -c | sort -rn
           log="$RUNNER_TEMP/quest/eternal-tide-quest.log"
-          echo "log: $(wc -l < "$log") lines; Downloading lines: $(grep -c Downloading "$log")"; grep -iE "Downloading|Resource missing|http" "$log" | head -20
+          cat "$log" | tail -25
           echo "new files in modules-2: $(find ~/.gradle/caches/modules-2/files-2.1 -type f -cnewer /tmp/before | wc -l) of $(find ~/.gradle/caches/modules-2/files-2.1 -type f | wc -l)"
-          grep -E "BUILD SUCC|gradle" "$log" | head -8; tail -5 "$log"
           du -sh ~/.gradle ~/.gradle/* ~/.gradle/caches/*
   warm:
     runs-on: ubuntu-latest
@@ -99,12 +99,12 @@ jobs:
       - name: Seen
         if: always()
         run: |
+          set +e
           sleep 1
           echo "names asked for:"; grep -oE '(A|AAAA)\? [^ ]+' /tmp/dns.txt | sort | uniq -c | sort -rn
           log="$RUNNER_TEMP/quest/eternal-tide-quest.log"
-          echo "log: $(wc -l < "$log") lines; Downloading lines: $(grep -c Downloading "$log")"; grep -iE "Downloading|Resource missing|http" "$log" | head -20
+          cat "$log" | tail -25
           echo "new files in modules-2: $(find ~/.gradle/caches/modules-2/files-2.1 -type f -cnewer /tmp/before | wc -l) of $(find ~/.gradle/caches/modules-2/files-2.1 -type f | wc -l)"
-          grep -E "BUILD SUCC|gradle" "$log" | head -8; tail -5 "$log"
           du -sh ~/.gradle ~/.gradle/* ~/.gradle/caches/*
   blocked:
     runs-on: ubuntu-latest
@@ -148,10 +148,10 @@ jobs:
       - name: Seen
         if: always()
         run: |
+          set +e
           sleep 1
           echo "names asked for:"; grep -oE '(A|AAAA)\? [^ ]+' /tmp/dns.txt | sort | uniq -c | sort -rn
           log="$RUNNER_TEMP/quest/eternal-tide-quest.log"
-          echo "log: $(wc -l < "$log") lines; Downloading lines: $(grep -c Downloading "$log")"; grep -iE "Downloading|Resource missing|http" "$log" | head -20
+          cat "$log" | tail -25
           echo "new files in modules-2: $(find ~/.gradle/caches/modules-2/files-2.1 -type f -cnewer /tmp/before | wc -l) of $(find ~/.gradle/caches/modules-2/files-2.1 -type f | wc -l)"
-          grep -E "BUILD SUCC|gradle" "$log" | head -8; tail -5 "$log"
           du -sh ~/.gradle ~/.gradle/* ~/.gradle/caches/*
