@@ -68,8 +68,8 @@ layering or performance:
 - **Anything at all:** `tools/regress.sh <out> mac` (the verdict tests the batteries don't fly; `quest` in the
   headset).
 - **Loading a map, the panel's settings on it, or what a followed flight carries:** `tests/reload_map.gd` on a map of
-  each kind (its file changed, broken, put back, changed with a setting and in a pause while it's flown;
-  `--with=<file>` for another shape under the drone).
+  each kind (its file changed, broken, put back, changed with a setting and in a pause while it's flown, by an
+  autopilot's dive and by the sticks; `--with=<file>` for another shape under the drone).
 - **Over time:** `tools/soak.sh <out> <map> <minutes> [mac|quest]` (memory, video memory, nodes: FAIL where one
   grows).
 - **The spectator view and the link:** `tools/link_check.sh`, `tools/follow_compare.sh`, `tests/spectator_cost.gd`
@@ -334,3 +334,7 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-23 a reload was timed by its longest frame only, never by how long it waited: at rest on the smooth Darb torus every
   one took the whole 5 s it may, for a level built ahead that's never shown there -> `reload_map.gd`'s "in after"; and on a
   screen, the frame after the swap (a new sky's light was worked out in it).
+- 12-24 a map was loaded again under an autopilot's dive only, which moves the drone itself: flown by the sticks the drone
+  stood still for a step at every reload, and for up to 0.4 s at some on the smooth Darb torus, held at a surface built
+  from far -> `reload_map.gd` flown with `--sticks=0.3,0.2,-0.1,0` too (STOOD STILL); `features.rs`'s
+  `a_flight_taken_over_never_stands_still`.

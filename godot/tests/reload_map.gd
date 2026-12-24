@@ -13,9 +13,9 @@ extends Node
 ## in its own meters changed, the levels drawn just before and after, and where there's a screen how much the picture
 ## changed as the map was swapped, against the most of the second before (a channel's share on average).
 ## RELOAD MAP PASS if
-## - each change came in with the map shown and the drone flying all the while: no jump, the view, the settings and the
-##   HUD's Scale as they were, AGAIN's picture changing no more than flying changes it; and the broken file left the map
-##   alone;
+## - each change came in with the map shown and the drone flying all the while: no jump and no stop (seen with --sticks
+##   only: a dive's autopilot moves the drone past any), the view, the settings and the HUD's Scale as they were, AGAIN's
+##   picture changing no more than flying changes it; and the broken file left the map alone;
 ## - climbing out, the drone grew as it shrank coming in, to the size it began at and no bigger (Max Distance From the
 ##   Start; not held to that where the drone looped: a scene's loop takes the start along);
 ## - a map's new node is given every one of the app's settings the panel changes on the one flown (SETTINGS: main.gd's
@@ -33,6 +33,9 @@ const BROKEN_FOR := 4.0
 ## many of its meters a second more, turn this much (radians), have its height in its own meters change this much (log)
 const FASTER := 2.0
 const SLACK := 5.0
+## Nor may it fly slower than this share of the least of the second before, in this many frames after a reload
+const SLOWER := 0.5
+const STOOD := 5
 const TURNED := 0.05
 const HIGHER := 0.05
 ## A dive's pace (Ease Fast Dives) the same as before if it's within this (log)
@@ -143,9 +146,13 @@ func _process(delta: float) -> void:
 	if not last.is_empty() and last["map"] != now["map"]:
 		since_swap = 0
 		swap_redrawn = [0.0, most_of(redrawn)]
-		swap = {"was": last, "is": now, "speed": speed, "most": most_of(speeds), "scaled": most_of(scaled), "rose": most_of(rose)}
+		swap = {"was": last, "is": now, "speed": speed, "most": most_of(speeds), "scaled": most_of(scaled), "rose": most_of(rose),
+			"least": speeds.min() if not speeds.is_empty() else 0.0, "slow": INF, "frames": 0}
 	elif speed >= 0.0:
 		keep_last(speeds, speed, 60)
+		if swap.has("slow") and swap["frames"] < STOOD:
+			swap["slow"] = minf(swap["slow"], speed)
+			swap["frames"] += 1
 	# (the new node's own first reading: at the swap it has the old one's still)
 	if not swap.is_empty() and not swap.has("read") and now["read"] != swap["is"]["read"]:
 		swap["read"] = now["read"]
@@ -345,6 +352,8 @@ func change(step: String, text: String, name: String, same: bool, setting := [])
 	# (another shape's place under the drone is another place of the world's)
 	if same and swap["speed"] > FASTER * swap["most"] + SLACK:
 		wrong.append("JUMPED")
+	if same and swap["frames"] > 0 and swap["slow"] < SLOWER * swap["least"] - SLACK * SLOWER:
+		wrong.append("STOOD STILL (%.1f m/s, never under %.1f before)" % [swap["slow"], swap["least"]])
 	if turned > TURNED:
 		wrong.append("TURNED")
 	if absf(higher) > HIGHER + swap["rose"]:
