@@ -1518,12 +1518,15 @@ Left:
   (at most 2.5 a frame; on other flat-faced maps it still jumps). How it feels is a pilot's to say.
 - A pilot's own flight, on the Mac and then worn.
 - On the Quest both monkeys were too slow: 44 to 64 fps (24 December, `tools/quest_shape.sh`, nothing worn), the globe
-  72. The sky's whole cost was 0.3 to 1.9 ms (5 to 6 fetches of the shape's field a pixel; 15 before took up to 0.4 ms
-  more), and most of the time was the ground's, 10 to 16 ms. Since then the tiles hidden behind the body are left out (34
-  to 50% fewer in the test's four views), and the ground's air is worked out at the triangles' corners (54 instructions a
-  pixel on the headset's chip for 440, counted by its open driver's compiler in the cloud). By that some 8 to 11 ms a frame
-  where 13.9 is the most for 72 fps: an estimate, the headset hasn't drawn it yet. `tools/quest_shape.sh` times each part
-  apart. If it's still too slow: tiles that face away, or that the air all but covers, a level coarser.
+  72, most of the time the ground's. Since then the tiles hidden behind the body are left out and the ground's air is
+  worked out at the triangles' corners, and the smooth one holds 72 in all four views at the full picture size (the same
+  day, 2e8f771, 40 to 42 degrees): 6.6 to 7.1 ms of the GPU a frame as if at 680 MHz, 7.5 to 8.0 at the 599 it chose,
+  where 13.9 is the most. The sky is 0.8 to 2.6 ms of it. With the ground's air in the pixels as before it's 8.0 to 10.1
+  ms for a picture of 0.66 to 0.86 of the size each way; with the hidden tiles drawn too, 8.7 for 6.6 from high up and
+  8.1 for 7.0 low down, no more from outside and by an ear.
+  Left: the flat-faced one, not run yet (if it's too slow: tiles that face away, or that the air all but covers, a level
+  coarser). The test said FAIL for the smooth one's four views: it held them to the display's rate at its start, most
+  likely the 90 Hz the headset had for that half second. It reads the rate at each view now (tried in the stand-in).
 - The monkeys' own meshes joined into one closed surface (head and eyes) by scripts that aren't in the repo.
 - Google's tiles on a shape: not tried (a billed session, the user's to start), and their terms are silent on bending.
   The synthetic tileset, whose tiles are made as theirs are, goes on.
