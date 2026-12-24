@@ -225,10 +225,13 @@ Every pull request that changes the game or the engine flies the game's tests th
 "tests"): those marked `@pc` in `tools/regress_tests.txt`, by the same `tools/regress.sh <out> public`. So a break on a
 PC, or one anywhere, shows before the merge and without a Mac.
 
-- A push flies them on Linux, 20 minutes (a draft's flies none). Windows, and the slow ones (Linux, a machine of their
-  own), fly on `main` after each merge and when they're started by hand: `gh workflow run game.yml --ref <branch>`, all
-  three, 35 minutes. GitHub gives the account only so many machines at once, and three jobs on every push had the others
-  wait for hours.
+- A push flies them on Linux, and only those its change can break: a change to the endless rooms alone flies no tree,
+  one to `main.gd` flies all (`tools/tests_for.py`, which has the rules; `python3 tools/tests_for.py origin/main` names
+  them for the checkout you're in). Up to three machines share them, some 8 minutes. A draft's push flies none.
+- All of them, on Windows too, and the slow ones, fly on `main` after each merge and when they're started by hand: `gh
+  workflow run game.yml --ref <branch>`, or with `-f tests="ui_keys arch_pop"` only those named, on Linux and Windows.
+- A new kind of map, or a part of the game split out of another: give it its line in `tools/tests_for.py`. Until then a
+  change to it flies everything.
 - Start them by hand once before the merge of a change to the floor, the frames, the levels, a shader, or what Windows
   does its own way: files, windows, input, sockets.
 - What's made as it ships (the extension for Windows and for the Quest, the exported games, the Quest's app) is made
@@ -238,7 +241,7 @@ PC, or one anywhere, shows before the merge and without a Mac.
   every shader is compiled and every picture is right, but nothing there is timed.
 - `@pc=headless` flies a test without drawing at all, at 72 frames a second, for one that looks at no picture: it's
   steady and quick there. `@pc=beside` the same, four at once.
-- `@pc=slow` are the slow ones, the floor's and the frames' pictures above all: a Linux machine of their own flies them
+- `@pc=slow` are the slow ones, the floor's and the frames' pictures above all: Linux machines of their own fly them
   (`SLOW=1`), two at once, Windows none. One that doesn't pass beside others is flown again alone, and its line says so.
 - Left out: what goes by the clock or the frame rate, and `sphere_modes` and `sphere_tiles_check`, 25 and 20 minutes
   there.

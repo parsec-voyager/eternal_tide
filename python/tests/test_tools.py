@@ -1,6 +1,7 @@
 """The tools' own checks tried on what they're to refuse (tools/earth_rim.py, stereo_pairs.py, png_diff.py,
 gpu_segments.py, battery_compare.py, record_reference_features.py): made-up
-pictures and a made-up Blender, so neither ffmpeg, Blender nor a headset is needed. And THIRD_PARTY.txt
+pictures and a made-up Blender, so neither ffmpeg, Blender nor a headset is needed. The game's tests as tests_for.py
+chooses them for a change. And THIRD_PARTY.txt
 (tools/third_party.py) held to Cargo.lock, and the game's shaders to what a Mac takes. Run: python -I python/tests/test_tools.py"""
 import contextlib
 import io
@@ -18,6 +19,7 @@ import gpu_segments
 import png_diff
 import record_reference_features as features
 import stereo_pairs
+import tests_for
 
 SPACE, AIR, GLOBE, WHITE = (0, 0, 0), (91, 153, 251), (238, 232, 255), (255, 255, 255)
 
@@ -205,8 +207,33 @@ def test_varyings():
     assert not over, f"more than the 13 varyings the headset has room for: {over}"
 
 
+def test_tests_for():
+    def chosen(*files):
+        return set(tests_for.chosen(files, tests_for.LIST.read_text(encoding="utf-8")))
+
+    everything = chosen("godot/main.gd")
+    copies, floor = chosen("crates/engine/src/copies/near.rs"), chosen("crates/engine/src/tick.rs")
+    panel = chosen("godot/ui.gd")
+    assert "copies_fork" in copies and "march_bulb" not in copies and "ui_fits" not in copies, copies
+    assert "reload_map" in floor and "copies_fork" not in floor and "ui_fits" not in floor, floor
+    assert "ui_fits" in panel and "copies_fork" not in panel, panel
+    assert copies | floor | panel < everything
+    for names in (copies, floor, panel, chosen("godot/tests/hud_clock.gd")):
+        assert "replay_smooth_sphere" in names, "a flight on each kind of map, whatever is chosen"
+    assert chosen("a_new_file") == everything == chosen("TODO.md", "crates/godot/src/lib.rs")
+    assert chosen("TODO.md", "crates/engine/tests/below.rs") == set()
+    # (a file that's been renamed or split up since is to be listed again)
+    root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
+    files = [os.path.relpath(os.path.join(folder, name), root).replace(os.sep, "/")
+             for folder, _, names in os.walk(os.path.join(root, "crates")) for name in names]
+    for patterns, _ in tests_for.KINDS:
+        for pattern in patterns:
+            assert not pattern.startswith("crates/") or any(tests_for.one_of(file, [pattern]) for file in files), pattern
+
+
 if __name__ == "__main__":
     test_varyings()
+    test_tests_for()
     test_third_party()
     test_rim()
     test_stereo()
