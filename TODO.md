@@ -888,16 +888,17 @@ headset hot from a suite): the strapwork torus 71.2 (12 of 297 under 65), the sm
 smooth monkey 69.1 at 72 Hz (124 of 699 under 65; 203 s at 90 Hz, the thermal guard). Taken up only where the user's
 flights show them, in this order (those that draw less or change the look only after every bug, the user's order of
 21 December):
-- The cells floor's levels drawn from the nearest out, as the substitution floor's are (5849da8: the Penrose
-  monkey's held slow moment 12.4 to 10.8 ms of GPU): the smooth monkey first, measured held as that was
-  (`tests/xr_gpu.gd` at a replayed moment, `--replay-hold`).
 - The stencil floor's price at the Penrose monkey's slow seconds (17 December, the user's choice, kept: their other
   flights' frame rates the same): 11.5 ms of GPU a frame against 10.8 with the levels pushed apart in depth, 68
   frames a second against 71 at the held moment, 65.9 against 67.8 over the flight's busiest minute (a level that
   reads and writes the stencil is filled in and refused pixel by pixel, where the GPU's coarse depth test dropped a
   hidden level's parts whole). Not yet tried: the levels' fog worked out at their corners (the fog is 0.6 ms there);
   the surface's depth pass drawn first of the solid things, not last (`surface_node()`'s 127), so frames behind the
-  floor are dropped before they're lit.
+  floor are dropped before they're lit: little to gain on the smooth monkey (24 December, in the cloud: 24 views at the
+  73 and 36 s moments of the user's flight, the same picture to the pixel, and the surface covers frames in 0 to 8% of
+  it), so only a segment of `tests/xr_gpu.gd` ("surface first") for when it next runs in the headset. The levels
+  themselves are drawn nearest first on every map since 17 December (b4459a6a; `tests/floor_order.gd` on the smooth
+  monkey: 600 frames, none out of order).
 - The Penrose monkey's GPU at its slow seconds, 13 to 15 ms: its near cuts 1.6 ms; the floor's look (matcap) a
   corner, not a fragment, ~1 ms before 72b406b (changes the shading a little: the user's eye first); Piece Size
   coarser in the headset (the user's call).
