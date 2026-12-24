@@ -21,6 +21,11 @@ uniform vec3 gone;
 // How far a disk's round edge goes on under its faces (radians), so that no gap shows: from inside it, and from outside
 const float LAP = 0.02;
 const float UNDER = 0.3;
+// A disk's round edge is shaded as flat as its face up to this many pixels thick, and all round from the second on. So
+// nothing's seen of when a leaf, up to a pixel thick only its outline, is given an edge: by then the eye is an eighth
+// nearer than where it was picked, or little more (SLACK in copies/shown.rs, MARGIN in copies.rs), and the edge that
+// much thicker
+const vec2 ROUNDED = vec2(1.2, 2.4);
 // A solid is looked for in the view before its corners are worked out if its radius is under so many times its distance
 const float WIDE = 100.0;
 // How many radians across what's drawn is at the least, and how far the view goes
@@ -298,6 +303,8 @@ Corner disk_placed(Disk d, vec3 corner, bool whole) {
 	made.facing = (cosine + more) * (d.out_way + round_off) + (sine + higher) * d.axis;
 	made.at = (d.thick * more - ring * cosine - less) * d.out_way + (d.thick * higher - ring * sine) * d.axis
 		+ (d.edge + d.thick * (cosine + more)) * round_off;
+	float pixels = 2.0 * d.thick / max(thin * length(made.at), TINY);
+	made.facing = mix(d.axis, made.facing, smoothstep(ROUNDED.x, ROUNDED.y, pixels));
 	return made;
 }
 
