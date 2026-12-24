@@ -1209,6 +1209,9 @@ mod smooth_chart {
                 };
                 chart.set_node(*face, path, leaf, corner).unwrap();
             }
+            Need::Nodes(nodes) => {
+                return nodes.iter().all(|(face, path)| give_exact(chart, case, &Need::Node(*face, path.clone())));
+            }
             Need::Corner(face, path, corner) => {
                 let Some(found) = exact["corners"].as_array().unwrap().iter().find(|c| {
                     c[0].as_u64() == Some(*face as u64)

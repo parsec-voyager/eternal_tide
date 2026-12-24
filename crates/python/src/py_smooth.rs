@@ -576,6 +576,11 @@ pub(crate) fn needed<'py>(py: Python<'py>, need: smooth::Need) -> PyResult<Bound
         smooth::Need::Node(face, path) => {
             ("node", face, pyo3::types::PyBytes::new(py, &path)).into_pyobject(py)?.into_any()
         }
+        // (only a chart with the vertex fix asks so, the game's)
+        smooth::Need::Nodes(nodes) => {
+            let nodes: Vec<_> = nodes.iter().map(|(f, path)| (*f, pyo3::types::PyBytes::new(py, path))).collect();
+            ("nodes", nodes).into_pyobject(py)?.into_any()
+        }
         smooth::Need::Corner(face, path, corner) => {
             ("corner", face, pyo3::types::PyBytes::new(py, &path), corner).into_pyobject(py)?.into_any()
         }

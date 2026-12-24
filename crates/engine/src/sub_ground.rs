@@ -193,7 +193,7 @@ pub struct Rung {
 
 /// Level d's tiles within `window` (map units, today's) of `foot`, cut from its parent level (today's world's: the
 /// kept levels' [`crate::levels::Levels::level`], or a rung of the level above made today's; level 0 from the faces),
-/// and made a rung
+/// and made a rung ([`cut_level`], then [`rung_of`])
 pub fn cut_rung(
     map: &levels::Map,
     here: &Here,
@@ -203,14 +203,26 @@ pub fn cut_rung(
     window: f64,
     foot: V3,
 ) -> Result<Rung, Stop> {
+    rung_of(map, here, cut_level(map, here, below, parent, d, window, foot)?)
+}
+
+/// The level a rung is made of ([`cut_rung`])
+pub fn cut_level(
+    map: &levels::Map,
+    here: &Here,
+    below: &Below,
+    parent: Option<Arc<Kept>>,
+    d: i64,
+    window: f64,
+    foot: V3,
+) -> Result<Kept, Stop> {
     let parents = match parent {
         Some(parent) if parent.d == d - 1 => BTreeMap::from([(d - 1, parent)]),
         None if d == 0 => BTreeMap::new(),
         other => return Err(Stop::Bad(format!("level {d} cut from level {:?}", other.map(|p| p.d)))),
     };
     let mut cut = cut_levels(map, here, below, &parents, &[(d, window)], foot, window)?;
-    let level = cut.remove(&d).ok_or_else(|| Stop::Bad(format!("level {d} wasn't cut")))?;
-    rung_of(map, here, Arc::unwrap_or_clone(level))
+    cut.remove(&d).map(Arc::unwrap_or_clone).ok_or_else(|| Stop::Bad(format!("level {d} wasn't cut")))
 }
 
 /// Level 0's tiles' places, by face (each face's tiles in the map's order, Kept::zero()'s; NaN for one not placed), in

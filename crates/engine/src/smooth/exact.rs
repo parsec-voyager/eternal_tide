@@ -225,7 +225,7 @@ pub(super) fn half() -> RBig {
 
 impl Kind {
     /// The corners' places as whole numbers.
-    fn corners_whole(self) -> &'static [(i64, i64)] {
+    pub(super) fn corners_whole(self) -> &'static [(i64, i64)] {
         match self {
             Kind::Quad => &[(0, 0), (1, 0), (1, 1), (0, 1)],
             Kind::Triangle => &[(0, 0), (1, 0), (0, 1)],

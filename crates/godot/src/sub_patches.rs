@@ -405,6 +405,9 @@ pub struct SubPatches {
     placed_children: BTreeMap<i64, VecDeque<PlacedChildren>>,
     /// Level 0's tiles placed (sub_ground::ZeroPlaces), and the world and levels they're placed in
     zero: Option<(sub_ground::ZeroPlaces, Arc<World>, i64)>,
+    /// A deep cut whose faces' places a smooth chart's supplier was asked for still: its level, the world, window and
+    /// foot it was cut in
+    half_cut: Option<(Kept, Arc<World>, f64, V3)>,
     cut: u64,
     /// The supertiles' meshes by kind, mirroring, outlined (or the cores alone) and split
     meshes: crate::meshes::Meshes<SuperKey>,
@@ -666,7 +669,23 @@ impl SubPatches {
                 // (level 0's tiles placed once, held across loops: sub_ground::cut_zero())
                 self.cut_zero(of, here, today, w * RUNG_SLACK, foot)?
             } else {
-                sub_ground::cut_rung(of, here, below, parent, d, w * RUNG_SLACK, foot)?
+                // (the level cut once, however often the chart asks for more while its faces are placed: by a corner of
+                // three a cut was made five times in one frame, a tenth of a second each)
+                let window = w * RUNG_SLACK;
+                let same = |half: &(Kept, Arc<World>, f64, V3)| {
+                    half.0.d == d && Arc::ptr_eq(&half.1, today.world) && half.2 == window && half.3 == foot
+                };
+                let level = match self.half_cut.take().filter(same) {
+                    Some((level, ..)) => level,
+                    None => sub_ground::cut_level(of, here, below, parent, d, window, foot)?,
+                };
+                match sub_ground::rung_of(of, here, level.clone()) {
+                    Ok(rung) => rung,
+                    Err(stop) => {
+                        self.half_cut = Some((level, today.world.clone(), window, foot));
+                        return Err(stop);
+                    }
+                }
             };
             // (its faces' models those of the rung before, or of one let go, where they're the same faces)
             if let Some(before) = self.rungs.get(&d) {
