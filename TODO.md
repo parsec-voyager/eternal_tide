@@ -374,6 +374,47 @@ out: `surface_level.gd` failing 1 run in 4 on the triangles monkey (9 of 9 PASS,
 December), `darb_torus_frames`' pops on a loaded Mac (the battery's loop test: 0 in 1,660 frames), the Mac's
 twice-fastest dive's thin frames on the smooth Darb torus (0 of 839 and 5 of 900, a pass).
 
+### [~] Floor bars missing after flying far aside of where a level was built
+
+A level's bars are cut finer where the drone is when it's built, and far aside they are long straight pieces that can
+lie under the map's own surface. Flown there, the level wasn't asked for again, and a wide bar stayed missing, while the
+drone hovered too: 14.6% of the picture where a dive turned into level flight, on the triangles monkey. The builds
+made to last a dive made it common; levels built as they were before had it too.
+- Mended: a level is due again once the drone is under a fifth of the height its part under it is cut for, however far
+  aside that is (`aside_follow`, `Levels::due()`): ten of the drone's heights aside, where a bar's 0.2% of its distance
+  off the surface comes to the 2% the map's own is drawn behind. In the cloud, the recorded flight at 8 speeds of the
+  builders: missing in 8 of 8 before, 0 of 8 after; a dive and a level flight from the head to an eye, 6 flights: over
+  3% of the picture wrong in 4 before, 0 after, by the rule alone (both at a tenth).
+- A tenth, 20 heights aside, only made it rare: the third hunt's flights on the smooth knot, a dive and 45 heights of
+  level flight, lost a bar in 5 of 31 on main. Dives on the knot, the drone then put 18.5 heights aside, the floor
+  alone: over 1% of the picture off at 6 of 144 places with a tenth, 3.4% the most; put 9.5 aside, with a fifth, at none.
+- What it costs, in building time: slow dives nothing; flights that are mostly fast level flight (6 to 45 heights at 9 to
+  16 a second), nine on the smooth knot, a tenth 10% more than none, a fifth 20%.
+- The add-on's surface maps on the engine have the rule too (`crates/surface`, one figure for both hosts). Its own Python
+  floor never had it.
+- Left: the Mac's run of `level_off` and `level_off_knot`, and its slow dives; flown in Blender.
+Origin: found by the second bug hunt's flights, 23 December; common since 16cffe5 (#39), there before it.
+Last checked: 2026-12-24, this change on main 9776e87 in the cloud: `level_off` and `level_off_knot` 0 of 2 replays each
+with a bar missing (0.1 and 0.6% of the picture off). Without the rule the knot's is missing in 2 of 2 (4.0 to 4.1%); the
+monkey's was in 4 of 4 on f0184d6 and in 0 of 2 there, so the knot's flight is the one that tells.
+
+### [~] The floor's pattern only on the part of the mesh the drone is over
+
+A monkey is three parts with no side in common: the head and the two eyes. A level's cells are found by a walk from
+face to face, so a level had bars only on the part under the drone: over an eye, where these maps open, the head was
+bare, over the head the eyes were, and crossing between them everything came in at once.
+- Mended for the cells maps (`below.rs` `other_parts()`): the walk goes on from the nearest point of every other part
+  within the build's reach. Maps of one part are built as before, to the bit. In the cloud, five flights on the triangles
+  monkey: 13% more building time, most of it as the map opens (the head's levels are now built there). A slow dive's
+  jumps are as many as before.
+- The substitution maps (the Penrose monkey) don't have it: down to 24 halvings their first level takes every face in
+  reach. Below that they walk as well (`centers.rs`), and past 40 halvings so do the cells maps: a part the drone isn't
+  over is bare there, seen only where an eye meets the head.
+- Left: the add-on's own walk, and the Mac's run.
+Origin: there since the floors were first built, found by the slow dives' jumps and the second bug hunt, 23 December.
+Last checked: 2026-12-23, this change in the cloud: the opening view and one over the head have the pattern on all
+three parts.
+
 ### [~] Build-free floor: cells maps
 
 A cells map's levels drawn with no builds (11 December, the Godot host: `crates/engine/src/ground.rs`,
@@ -986,9 +1027,12 @@ with both; the 73 s moment 54.9, 57.5, 71.2, 72.0 (a copy of the floor drawn who
   differ in 439 views in a window and 30 in the stand-in headset's two eyes (`tests/frames_view.gd`), and nothing in
   an eye's own view is left out in five dives. Against the polygons in the order they were built in, as before
   (`--floor-both`), 1 pixel a view differs on average, 9 of 195,000 at the most: polygons overlap at a few places, and
-  the first drawn wins the pixel (42 of 3.1 million in a large window). The test fails over 40 in a million. (On the
-  Mac it failed at d57b819, the floor's shade off in 304 views: the test took a view's first picture with the light
-  of the view before. With one floor drawn both times it found the same differences; mended 24 December.)
+  the first drawn wins the pixel (42 of 3.1 million in a large window). With the pattern on the monkey's eyes too, whose
+  bars lie over the head's close behind them, up to 111 of 779,000 differ, more than most missing pieces would make (70
+  in the middle of 97): since then the test holds the triangles themselves against each other, and fails a picture over
+  300 in a million, 40 before. (On the Mac it failed at d57b819, the floor's shade off in 304 views: the test took a
+  view's first picture with the light of the view before. With one floor drawn both times it found the same
+  differences; mended 24 December.)
 - In the headset (23 December, a trial of it, held; GPU ms a frame at 545 MHz, at 73 and 36 s): everything drawn 13.5
   and 14.0 (58 and 54 frames a second), blanked 11.2 and 12.5 (70 and 60), the view turned all round 11.2 and 12.5
   where everything drawn is 13.8 and 14.4; no floor at all 8.5 and 9.6. A blanked triangle costs nothing to be seen at

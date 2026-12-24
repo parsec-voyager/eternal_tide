@@ -69,7 +69,15 @@ fn built<'a>(
     coarse_coef: i64,
 ) -> (Ask<'a>, View, eternal_return_engine::cells::Floor) {
     let window = if coarse { reach * 2f64.sqrt() } else { reach };
-    let ask = Ask { m: &c.m, scale: 16.0, center, window, cap: 1024, start: (0, IBig::from(32), IBig::from(32)) };
+    let ask = Ask {
+        m: &c.m,
+        scale: 16.0,
+        center,
+        window,
+        cap: 1024,
+        start: (0, IBig::from(32), IBig::from(32)),
+        others: Vec::new(),
+    };
     let view = View {
         center,
         window: reach,
