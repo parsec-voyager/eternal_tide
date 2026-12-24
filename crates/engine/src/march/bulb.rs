@@ -41,7 +41,7 @@ pub const LENGTHEN: f64 = 1.4;
 pub const LONGER: f64 = 1.07;
 pub const UNEVEN: f64 = 0.3;
 pub const MOST_LONGER: f64 = 2.0;
-/// How many times as far as it's clear a ray steps ([`super::RELAX`])
+/// How many times as far as it's clear a ray steps ([`crate::surface::RELAX`])
 pub const RELAX: f64 = 1.3;
 /// A ray takes this share of a pixel for one. As the estimate is still several times too careful, a ray's end stands 1
 /// to 1.5 pixels off the bulb itself in the middle; twice that, and bumps it couldn't tell swell out of a smooth wall

@@ -5,7 +5,8 @@ use dashu::base::{SquareRoot, UnsignedAbs};
 use dashu::integer::IBig;
 use eternal_return_engine::chart::V3;
 use eternal_return_engine::mandelbrot::to_float;
-use eternal_return_engine::march::{Kind, Place, SHELLS, TOUCH, View, Wide, bulb, folds, shell_of};
+use eternal_return_engine::march::{Kind, Place, SHELLS, View, Wide, bulb, folds, shell_of};
+use eternal_return_engine::surface::{Surface, TOUCH};
 
 /// A view's reach (its units), and the most a distance may be off (a share of how far the point is): a pixel's angle
 const REACH: f64 = 2000.0;
