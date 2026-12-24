@@ -3,8 +3,8 @@ extends Node
 ## for one by tools/stand_in_headset.sh). Its branches are worked out for each eye by itself (copies.gdshaderinc), so
 ## each is held against the engine by itself: the drone held still, how far every pixel's place is (the shaders' "show"
 ## 2) told from the eye it's drawn for as the frame was drawn (the head sways), and the engine asked how far that
-## pixel's ray goes from there. PASS if AGREE of either eye's rays meet the map in both or miss it in both, and the
-## places drawn are within WITHIN of a pixel of the surface.
+## pixel's ray goes from there. PASS if AGREE of either eye's rays meet the map in both or miss it in both (or would
+## ASIDE of a pixel to a side), and the places drawn are within WITHIN of a pixel of the surface.
 ##
 ## --size=<times>: the eyes' pixels, times the headset's own. --out=<folder>: the eyes' pictures, <map>_<left or
 ## right>.png.
@@ -13,6 +13,10 @@ const Args := preload("res://args.gd")
 const EyePictures := preload("res://tests/eye_pictures.gd")
 const AGREE := 0.995
 const WITHIN := 1.0
+## Pixels: an outline may be drawn this much to a side (a view full of leaves is outlines all over), asked so many ways
+## round
+const ASIDE := 0.25
+const ROUND := 8
 const SETTLE := 4
 const EYES := ["left", "right"]
 
@@ -93,12 +97,25 @@ func run() -> void:
 		var pixel := ways[size.x * size.y / 2 + size.x / 2].normalized().distance_to(ways[size.x * size.y / 2 + size.x / 2 + 1].normalized())
 		var both := 0
 		var agree := 0
+		var unlike := PackedInt32Array()
+		var beside := PackedVector2Array()
 		for i in own.size():
 			if own[i] < 0.0 or met[i] < 0.0:
-				agree += 1 if (own[i] < 0.0) == (met[i] < 0.0) else 0
+				if (own[i] < 0.0) == (met[i] < 0.0):
+					agree += 1
+				else:
+					unlike.append(i)
+					for k in ROUND:
+						beside.append(at[i] + Vector2.from_angle(TAU * k / ROUND) * ASIDE * 2.0 / Vector2(size))
 				continue
 			both += 1
 			agree += 1 if absf(clear[i]) < WITHIN * pixel * own[i] else 0
+		var there: PackedFloat64Array = map.meets(from, eyes.ways(eye, beside), PackedFloat64Array())
+		for i in unlike.size():
+			for k in ROUND:
+				if (there[ROUND * i + k] < 0.0) == (own[unlike[i]] < 0.0):
+					agree += 1
+					break
 		var right := agree >= AGREE * own.size() and both > 0
 		passed = passed and right
 		print("XR COPIES %s: %s by %s pixels, %.1f mm off the drone's camera; %d meet the map in both, %.2f%% agree%s" % [

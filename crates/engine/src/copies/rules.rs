@@ -6,7 +6,8 @@
 //! The file's settings:
 //!
 //! - `kinds`: by name, each `solids`, rounded cones (`from`, `to`, `radii`: a ball at each end and what's between them;
-//!   from and to alike is a ball), and `copies`, each with an `id` of its own for good (picks and saved places go by
+//!   from and to alike is a ball) or flat disks with a round edge (`disk`: the middle, `axis`, `radii`: how far out it
+//!   goes and half how thick it is), and `copies`, each with an `id` of its own for good (picks and saved places go by
 //!   it, not by its place in the list), the `kind` it holds or a list to pick from by the seed, its `position`, `turn`
 //!   (a quaternion, w first), `mirror` (its own X turned round, before the turn) and one even `scale`;
 //! - `color`, for what's drawn (sRGB, 0 to 1): a solid's own, else its piece's, which is that of the copy it's at, else
@@ -14,6 +15,7 @@
 //! - `home`: the kind of the piece the map's own axes and unit are; `endless`: whether there's always a bigger piece
 //!   it's a copy in, else it's the top; `seed`: a whole number, for every pick.
 
+use super::disk::Disk;
 use super::{M3, add, columns, dot, length, less, times, turned};
 use crate::chart::V3;
 use crate::mandelbrot::{float_parts, shifted};
@@ -42,9 +44,12 @@ const RARE: f64 = 1.0e-6;
 /// The color of what isn't given one (0xRRGGBB, sRGB)
 const PLAIN: u32 = 0xc8c4bc;
 
-/// A rounded cone in its piece's units: a ball at each end and the cone that touches both
+/// A rounded cone in its piece's units: a ball at each end and the cone that touches both. Or a disk (flat): from and
+/// to are its middle, axis is across it, radii are how far out it goes and half how thick it is, which is how round its
+/// edge is: all that's within the second of a flat disk of a radius of the one less the other
 #[derive(Clone, Debug)]
 pub struct Solid {
+    pub flat: bool,
     pub from: V3,
     pub to: V3,
     pub radii: [f64; 2],
@@ -65,6 +70,7 @@ impl Solid {
         if narrower.abs() >= (1.0 - 1e-9) * far || far < 1e-9 * radii[0] {
             let (at, radius) = if narrower >= 0.0 { (from, radii[0]) } else { (to, radii[1]) };
             return Solid {
+                flat: false,
                 from: at,
                 to: at,
                 radii: [radius; 2],
@@ -76,7 +82,18 @@ impl Solid {
         }
         let sine = narrower / far;
         let axis = times(along, 1.0 / far);
-        Solid { from, to, radii, axis, length: far, lean: Some((sine, (1.0 - sine * sine).sqrt())), color }
+        let lean = Some((sine, (1.0 - sine * sine).sqrt()));
+        Solid { flat: false, from, to, radii, axis, length: far, lean, color }
+    }
+
+    fn disk(middle: V3, axis: V3, radii: [f64; 2], color: Option<u32>) -> Solid {
+        let axis = times(axis, 1.0 / length(axis));
+        Solid { flat: true, from: middle, to: middle, radii, axis, length: 0.0, lean: None, color }
+    }
+
+    /// Half as wide as it's seen to be, for whether it's a pixel ([`wide`])
+    pub fn wide(&self) -> f64 {
+        wide(self.radii, self.flat)
     }
 
     /// How far off none of it is left, from x
@@ -92,6 +109,9 @@ impl Solid {
             let far = length(out);
             (far - radius, if far > 0.0 { times(out, 1.0 / far) } else { [1.0, 0.0, 0.0] })
         };
+        if self.flat {
+            return Disk::new(self, x).away();
+        }
         let Some((sine, cosine)) = self.lean else { return ball(self.from, self.radii[0]) };
         let out = less(x, self.from);
         let up = dot(out, self.axis);
@@ -107,6 +127,13 @@ impl Solid {
             (far * cosine + up * sine - self.radii[0], add(times(round, cosine), times(self.axis, sine)))
         }
     }
+}
+
+/// Half as wide as a solid of such radii is seen to be: a branch is as wide as it's thick, all along it. A disk counts
+/// for half of that: it's seen at a slant and no longer than it's wide, so it's as much of the view as a branch a pixel
+/// wide once it's two across
+pub(super) fn wide(radii: [f64; 2], flat: bool) -> f64 {
+    if flat { 0.5 * radii[0] } else { radii[0].max(radii[1]) }
 }
 
 /// Some way across an axis
@@ -225,7 +252,7 @@ pub struct Kind {
     /// A ball about its solids and everything that grows from it
     pub center: V3,
     pub radius: f64,
-    /// The radius of the thickest solid of all that
+    /// How wide the widest solid of all that is seen to be, half of it (Solid::wide())
     pub thickest: f64,
     pub color: Option<u32>,
 }
@@ -283,6 +310,16 @@ fn solid(value: &Value, name: &str) -> Result<Solid, String> {
         return Err(format!("{name}: radii {radii:?}, no thickness"));
     }
     let end = |key: &str| numbers::<3>(value.get(key), &format!("{name}, {key}"));
+    if value.get("disk").is_some() {
+        let axis = end("axis")?;
+        if !(length(axis) >= 1.0 / LARGEST) {
+            return Err(format!("{name}: an axis {axis:?}, no way"));
+        }
+        if radii[1] > radii[0] {
+            return Err(format!("{name}: radii {radii:?}, a disk thicker than it's wide"));
+        }
+        return Ok(Solid::disk(end("disk")?, axis, radii, color(value, name)?));
+    }
     Ok(Solid::new(end("from")?, end("to")?, radii, color(value, name)?))
 }
 
@@ -423,7 +460,8 @@ impl Rules {
                 let (scale, spot) = most[i][i];
                 let (name, id) = (&self.kinds[i].name, &self.kinds[i].spots[spot].id);
                 return Err(format!(
-                    "{name}, copy {id:?}: comes back to {name} at {scale} of its size, which has to be under {MOST_SCALE}"
+                    "{name}, copy {id:?}: comes back to {name} at {scale} of its size, which has to be under \
+                     {MOST_SCALE}"
                 ));
             }
         }
@@ -511,7 +549,7 @@ impl Rules {
         for _ in 0..self.kinds.len() {
             for i in 0..self.kinds.len() {
                 let kind = &self.kinds[i];
-                let own = kind.solids.iter().map(|s| s.radii[0].max(s.radii[1]));
+                let own = kind.solids.iter().map(Solid::wide);
                 let held = kind.spots.iter().flat_map(|s| s.kinds.iter().map(|&j| s.scale * self.kinds[j].thickest));
                 self.kinds[i].thickest = own.chain(held).fold(0.0, f64::max);
             }

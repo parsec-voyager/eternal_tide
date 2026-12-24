@@ -111,6 +111,13 @@ fn jumble(random: &mut Random, endless: bool) -> Rules {
         let mut kinds = serde_json::Map::new();
         for (k, name) in names.iter().enumerate().take(count) {
             let solids = (0..random.below(3) + (k == 0) as usize).map(|_| {
+                if random.float() < 0.25 {
+                    let radius = random.between(0.05, 0.5);
+                    let thick = radius * random.between(0.02, 1.0);
+                    return json!({
+                        "disk": random.way().map(|x| 0.5 * x), "axis": random.way(), "radii": [radius, thick],
+                    });
+                }
                 let from = random.way().map(|x| 0.6 * x);
                 let to = if random.float() < 0.2 { from } else { random.way().map(|x| 0.8 * x) };
                 json!({ "from": from, "to": to, "radii": [random.between(0.0, 0.2), random.between(0.01, 0.2)] })
@@ -409,16 +416,26 @@ fn the_climb_is_the_seeds_whatever_order_the_file_has_its_copies_in() {
 }
 
 /// How far a point in a piece is from one of its solids, in whole numbers and by another way than the engine's: the
-/// ball along the middle line it's nearest to, found by halving
+/// ball along the middle line it's nearest to, found by halving (a disk's line: from its middle out toward the point)
 fn away_exactly(solid: &Solid, at: &Point) -> f64 {
     let bits = at.bits as usize;
     let fixed = |x: f64| {
         let x = float_rational(x).unwrap();
         (x.numerator() << bits) / IBig::from(x.denominator().clone())
     };
-    let axis: [IBig; 3] = std::array::from_fn(|k| fixed(solid.to[k]) - fixed(solid.from[k]));
-    let narrower = fixed(solid.radii[0]) - fixed(solid.radii[1]);
+    let mut axis: [IBig; 3] = std::array::from_fn(|k| fixed(solid.to[k]) - fixed(solid.from[k]));
+    let mut narrower = fixed(solid.radii[0]) - fixed(solid.radii[1]);
     let from: [IBig; 3] = std::array::from_fn(|k| &at.center[k] - fixed(solid.from[k]));
+    let mut first = fixed(solid.radii[0]);
+    if solid.flat {
+        let product = |a: &[IBig; 3], b: &[IBig; 3]| (0..3).map(|k| &a[k] * &b[k]).sum::<IBig>();
+        let across = solid.axis.map(fixed);
+        let (up, long) = (product(&from, &across), product(&across, &across));
+        let aside: [IBig; 3] = std::array::from_fn(|k| &from[k] - &up * &across[k] / &long);
+        let far = IBig::from(product(&aside, &aside).unsigned_abs().sqrt()).max(IBig::ONE);
+        axis = aside.map(|x| x * &narrower / &far);
+        (first, narrower) = (fixed(solid.radii[1]), IBig::ZERO);
+    }
     // At a share of the way (in fixed point): how far off its middle, and whether the ball's nearer further on
     let ball = |share: &IBig| {
         let off: [IBig; 3] = std::array::from_fn(|k| &from[k] - ((&axis[k] * share) >> bits));
@@ -434,7 +451,7 @@ fn away_exactly(solid: &Solid, at: &Point) -> f64 {
         let middle = (&low + &high) >> 1;
         if ball(&middle).1 { low = middle } else { high = middle }
     }
-    let radius = fixed(solid.radii[0]) - ((&narrower * &low) >> bits);
+    let radius = first - ((&narrower * &low) >> bits);
     at.unit.under(&(ball(&low).0 - radius), at.bits)
 }
 
@@ -736,8 +753,7 @@ fn a_ray_and_a_move_from_beside_a_whole_tree_meet_its_far_side() {
                 // (what's thinner than a pixel from here isn't there for a ray)
                 let thick = |thing: &Thing| match thing {
                     Thing::Solid(solid, _, _, size) => {
-                        2.0 * solid.radii[0].max(solid.radii[1]) * size
-                            >= 0.05 * nearest(std::slice::from_ref(thing), p)
+                        2.0 * solid.wide() * size >= 0.05 * nearest(std::slice::from_ref(thing), p)
                     }
                     Thing::Ball(..) => false,
                 };
@@ -789,7 +805,8 @@ fn looking_farther_up_changes_nothing() {
 /// Maps without a top whose bigger limbs all line up with the small ones, as no tree grown at random has them
 fn lined_up() -> [(&'static str, Value); 4] {
     let rod = |a: V3, b: V3| json!({"from": a, "to": b, "radii": [0.05, 0.03]});
-    let copy = |at: V3, turn: [f64; 4], scale: f64| json!({"id": "in", "kind": "rod", "position": at, "turn": turn, "scale": scale});
+    let copy =
+        |at: V3, turn: [f64; 4], x: f64| json!({"id": "in", "kind": "rod", "position": at, "turn": turn, "scale": x});
     let map = |solids: Vec<Value>, copy: Value| {
         let rod = json!({ "solids": solids, "copies": [copy] });
         json!({ "kinds": { "rod": rod }, "home": "rod", "endless": true, "seed": 5 })
@@ -915,7 +932,7 @@ fn from_the_middle_of_a_branch_and_from_its_joints_too() {
             let flown = perch(&rules, 0, down, &mut random);
             let kind = flown.place().piece().piece().kind(&rules);
             let Some(solid) = kind.solids.first() else { continue };
-            let axis = less(solid.to, solid.from);
+            let axis = if solid.flat { solid.axis.map(|x| x * solid.radii[1]) } else { less(solid.to, solid.from) };
             for share in [0.0, 1.0, 0.5, 0.25, -0.5, 1.5, 2.0] {
                 let eye = along(solid.from, axis, share);
                 let mut state = flown.place().state(&rules);
@@ -1448,15 +1465,31 @@ fn alike(mut told: Vec<f64>, mut exact: Vec<f64>, says: &str) {
     }
 }
 
+/// Some point of a solid's side, or of a disk's face or round edge, from the eye, as the shader has it
+fn point_of(shown: &Shown, random: &mut Random) -> Option<V3> {
+    let turn = random.between(-3.2, 3.2);
+    if !shown.flat {
+        let side = shown.along[0] + shown.along[1];
+        return (side > 0.0).then(|| shown.side(turn, random.float() * side - shown.along[0]));
+    }
+    if random.float() < 0.5 {
+        let [from, to] = shown.face(turn)?;
+        return Some(shown.on_face(turn, random.between(from, to)));
+    }
+    // (from where the face ends to where the other does: the eye's own place round it is past the first over a face)
+    let own = (shown.away + shown.radii[1]).atan2(-shown.along[0]);
+    Some(shown.edge(turn, random.between(-1.57, 1.57) - own))
+}
+
 #[test]
 fn what_is_drawn_is_every_solid_a_pixel_thick() {
-    let mut points = 0;
+    let mut points = [0; 2];
     for seed in seeds(121) {
         let mut random = Random(seed);
-        for map in 0..12 {
+        for map in 0..60 {
             let rules = Arc::new(jumble(&mut random, false));
             let whole = &rules.kinds[rules.home];
-            let thin = random.between(0.08, 0.2);
+            let thin = random.between(0.05, 0.2);
             let p = along(whole.center, random.way(), whole.radius * random.between(0.3, 1.6));
             let far = nearest(&every(&rules, whole.radius * 0.02), p);
             if far < 0.1 * whole.radius {
@@ -1475,42 +1508,46 @@ fn what_is_drawn_is_every_solid_a_pixel_thick() {
             for k in 0..4 {
                 let by = random.way().map(|x| x * picked.slack * k as f64 / 3.001);
                 let seen_from = along(p, by, unit);
-                let seen = |distance: f64, radii: [f64; 2]| {
-                    distance <= reach && 2.0 * radii[0].max(radii[1]) >= thin * distance
-                };
+                let seen = |distance: f64, wide: f64| distance <= reach && 2.0 * wide >= thin * distance;
                 let moved: Vec<Shown> = picked.solids.iter().map(|s| s.moved(by)).collect();
-                let drawn: Vec<&Shown> = moved.iter().filter(|s| seen(s.distance(), s.radii)).collect();
+                let drawn: Vec<&Shown> = moved.iter().filter(|s| seen(s.distance(), s.wide())).collect();
                 let exact = all.iter().filter_map(|thing| match thing {
                     Thing::Solid(solid, at, turn, size) => {
                         let away = solid.away(back(turn, less(seen_from, *at)).map(|x| x / size)).0 * size / unit;
-                        seen(away, solid.radii.map(|r| r * size / unit)).then_some(away)
+                        seen(away, solid.wide() * size / unit).then_some(away)
                     }
                     Thing::Ball(..) => None,
                 });
                 let says = format!("seed {seed}, map {map}, moved {k}");
                 alike(drawn.iter().map(|s| s.distance()).collect(), exact.collect(), &says);
                 // Any point of a side is on it: on the solid it's of, so none is nearer another than inside it
-                for shown in drawn.iter().take(30) {
-                    let side = shown.along[0] + shown.along[1];
-                    if side == 0.0 {
-                        continue;
-                    }
-                    let point = shown.side(random.between(-3.2, 3.2), random.float() * side - shown.along[0]);
+                for shown in drawn.iter().take(100) {
+                    let side = if shown.flat { 0.0 } else { shown.along[0] + shown.along[1] };
+                    let Some(point) = point_of(shown, &mut random) else { continue };
                     let on = shown.moved(point).distance();
-                    let size = shown.radii[0].max(shown.radii[1]) + side;
+                    let size = shown.radii[0].max(shown.radii[1]) + side + shown.distance().abs();
                     assert!(on.abs() < 1e-8 * size, "{says}: {on} off a side {size} big");
                     let there = nearest(&all, along(seen_from, point, unit)) / unit;
                     assert!(there < 1e-8 * size, "{says}: a side's point {there} from everything");
-                    points += 1;
+                    points[shown.flat as usize] += 1;
                 }
             }
         }
     }
-    assert!(points > 100, "{points}");
+    assert!(points[0] > 100 && points[1] > 20, "{points:?} on branches and disks");
 }
 
-/// Where the middle of the ball at an end of a solid is from the eye
+/// Where the middle of the ball at an end of a solid is from the eye (of a disk: a point of its axis either side of it,
+/// as far as it goes out)
 fn middle(shown: &Shown, end: usize) -> V3 {
+    if shown.flat {
+        let far = shown.radii[0] - shown.radii[1] - shown.along[0];
+        let up = shown.away + shown.radii[1];
+        // (which way its axis points: the same whichever side the eye's on)
+        let way = shown.axis.iter().find(|x| x.abs() > 1e-6).map_or(1.0, |x| x.signum());
+        let up = up + if end == 0 { way } else { -way } * shown.radii[0];
+        return std::array::from_fn(|k| -far * shown.out[k] - up * shown.axis[k]);
+    }
     let cosine = (1.0 - shown.sine * shown.sine).sqrt();
     let out = shown.away + shown.radii[end];
     let along = if end == 0 { shown.along[0] } else { -shown.along[1] };
@@ -1539,7 +1576,7 @@ fn on_the_way_in_nothing_drawn_moves_or_changes() {
                 if picked.nearest <= 0.0 || picked.thin > thin {
                     break;
                 }
-                let seen = |s: &Shown| s.distance() <= reach && 2.0 * s.radii[0].max(s.radii[1]) >= thin * s.distance();
+                let seen = |s: &Shown| s.distance() <= reach && 2.0 * s.wide() >= thin * s.distance();
                 let now: Vec<Shown> = picked.solids.iter().filter(|s| seen(s)).copied().collect();
                 if now.is_empty() {
                     break;
@@ -1547,8 +1584,7 @@ fn on_the_way_in_nothing_drawn_moves_or_changes() {
                 let says = format!("seed {seed}, {up} up and {down} down, step {step}");
                 // The way in, to a side's point of something drawn (its nearest, where it's a ball), and how far
                 let aim = now[random.below(now.len())];
-                let side = aim.along[0] + aim.along[1];
-                let to = aim.side(0.0, if side > 0.0 { random.float() * side - aim.along[0] } else { 0.0 });
+                let to = point_of(&aim, &mut random).unwrap_or_else(|| aim.side(0.0, 0.0));
                 let by = to.map(|x| 0.4 * x).map(|x| x * (picked.nearest / length(to)).min(1.0));
                 if let Some(before) = &before {
                     // (the balls at its ends, and how far it is: a giant's wall is told by that far finer)
@@ -1596,7 +1632,7 @@ fn a_pixels_ray_meets_what_is_drawn() {
             let drawn: Vec<Shown> = picked
                 .solids
                 .into_iter()
-                .filter(|s| s.distance() <= reach && 2.0 * s.radii[0].max(s.radii[1]) >= thin * s.distance())
+                .filter(|s| s.distance() <= reach && 2.0 * s.wide() >= thin * s.distance())
                 .collect();
             let nearest = |p: V3| drawn.iter().map(|s| s.moved(p).distance().abs()).fold(f64::INFINITY, f64::min);
             for _ in 0..40 {

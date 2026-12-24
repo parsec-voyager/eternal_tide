@@ -73,11 +73,11 @@ scaled), `surface.rs` (what a flight asks of its surface: how far the nearest is
 where a move or a ray meets it).
 - Solid fractals: `march.rs` (what a view and a ray ask of one), `march/folds.rs` (the Menger sponge by folding),
   `march/bulb.rs` (the Mandelbulb).
-- Maps made of copies of themselves (trees): `copies.rs` (a flight in one), `copies/rules.rs`
-  (a map's kinds of piece and their copies, read and checked), `copies/address.rs` (which piece, by the steps up and
-  down from home), `copies/place.rs` (the place in a piece), `copies/near.rs` (the pieces near an eye),
-  `copies/search.rs` (the nearest of them, the first a line meets), `copies/shown.rs` (which solids are drawn from an
-  eye, and the numbers each is drawn from).
+- Maps made of copies of themselves (trees, a forest): `copies.rs` (a flight in one), `copies/rules.rs` (a map's kinds
+  of piece and their copies, read and checked), `copies/disk.rs` (a flat round piece as an eye sees it: the ground, a
+  leaf), `copies/address.rs` (which piece, by the steps up and down from home), `copies/place.rs` (the place in a
+  piece), `copies/near.rs` (the pieces near an eye), `copies/search.rs` (the nearest of them, the first a line meets),
+  `copies/shown.rs` (which solids are drawn from an eye, and the numbers each is drawn from).
 
 Others: `rooms.rs` (endless rooms, flat or in curved space: which room the drone is in and where in it, the rooms
 round it, the nearest beam), `fractal.rs` (endless digit fractals), `mandelbrot.rs` (the Mandelbrot floor's exact
@@ -144,6 +144,6 @@ of its own, `py_shapes.rs`, `py_convert.rs`.
 - Shaders: `fog.gdshaderinc` (the fog, the same formula in every material), `look.gdshaderinc` (the unlit look),
   `air.gdshaderinc` and `earth_sky.gdshader` (the Earth), `sky.gdshader`, `sphere*.gdshader*` (sphere maps),
   `march_*.gdshader*` (the solid fractals: a ray a pixel), `copies*.gdshader*` (trees: each solid's corners worked out
-  from its 16 numbers).
+  from its 16 numbers; branches, disks, and what the eye may be inside of each have a material).
 - `lines.gd`: Blender's outlines and cavity on the screen's picture, a compute shader on the camera's compositor.
 - `tests/`: about 190 test scripts; [testing.md](testing.md) says which to run when.

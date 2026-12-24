@@ -137,7 +137,9 @@ func run() -> void:
 	main.camera.set_process(false)
 	main.show_text(false)
 	main.hud.visible = false
-	await get_tree().process_frame
+	# (what's drawn is picked for the map's own lens once that's set, a frame or two in)
+	for i in 4:
+		await get_tree().process_frame
 	main.camera.global_transform.basis = map.camera_basis()
 	print("COPIES start: %s" % map.stats())
 	var states: Array[String] = []

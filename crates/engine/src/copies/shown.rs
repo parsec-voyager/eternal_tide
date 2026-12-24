@@ -9,9 +9,10 @@
 //! from any eye within [`Picked::slack`] of the one asked for, and the host leaves out what's too thin from where the
 //! eye is by then, by [`Shown::distance`]. A click's ray leaves out the same ([`super::Flown::seen`]).
 
+use super::disk::Disk;
 use super::near::{Limb, Near, Twig};
 use super::place::Place;
-use super::rules::{Rules, Solid, across};
+use super::rules::{Rules, Solid, across, wide};
 use super::{add, dot, less, product, times, turned};
 use crate::chart::V3;
 
@@ -38,9 +39,12 @@ pub struct Ask {
 }
 
 /// A solid as an eye has it, in map units and axes: its side is a line leaning toward the axis, turned round it, which
-/// goes on into a ball at each end
+/// goes on into a ball at each end. Or a disk (flat): away is how far the eye is above the face the axis points out of,
+/// along how far it is short of where that ends and the round edge begins and how far from that, as if it were a whole
+/// ring, and radii how far out the disk goes and half how thick it is
 #[derive(Clone, Copy, Debug)]
 pub struct Shown {
+    pub flat: bool,
     /// The way straight out from the axis to the eye, and the axis' own from the first end to the second: unit vectors
     /// at right angles
     pub out: V3,
@@ -63,6 +67,9 @@ pub struct Shown {
 impl Shown {
     /// How far the eye is from it (0 or less: inside)
     pub fn distance(&self) -> f64 {
+        if self.flat {
+            return self.disk().away().0;
+        }
         // (a ball's tangent to the side where that starts: off it by so much out and so much along)
         let ball = |radius: f64, along: f64| {
             let out = self.away + radius;
@@ -77,16 +84,45 @@ impl Shown {
         }
     }
 
+    /// Half as wide as it's seen to be: what's under a pixel isn't drawn
+    pub fn wide(&self) -> f64 {
+        wide(self.radii, self.flat)
+    }
+
+    fn disk(&self) -> Disk {
+        let [short, ring] = self.along;
+        let (out, axis, above, curve) = (self.out, self.axis, self.away, self.curve);
+        Disk { out, axis, above, curve, past: -short, ring, thick: self.radii[1] }
+    }
+
+    fn of_disk(disk: &Disk, radii: [f64; 2], color: u32, mark: u32) -> Shown {
+        Shown {
+            flat: true,
+            out: disk.out,
+            axis: disk.axis,
+            away: disk.above,
+            curve: disk.curve,
+            sine: 0.0,
+            along: [-disk.past, disk.ring],
+            radii,
+            color,
+            mark,
+        }
+    }
+
     /// Whether it's drawn from an eye that has gone by at the most since
     fn drawn(&self, ask: &Ask, by: f64) -> bool {
         let far = self.distance() - by;
-        far <= ask.reach && 2.0 * self.radii[0].max(self.radii[1]) >= ask.thin * far
+        far <= ask.reach && 2.0 * self.wide() >= ask.thin * far
     }
 }
 
 impl Solid {
     /// As a point x of its piece has it, in the piece's units and axes
     fn shown(&self, x: V3, color: u32, mark: u32) -> Shown {
+        if self.flat {
+            return Shown::of_disk(&Disk::new(self, x), self.radii, self.color.unwrap_or(color), mark);
+        }
         let from = less(x, self.from);
         let (sine, cosine) = self.lean.unwrap_or((0.0, 1.0));
         // (a ball's axis: any across the way to it)
@@ -99,6 +135,7 @@ impl Solid {
         let out = if aside > 0.0 { times(round, 1.0 / aside) } else { across(axis) };
         let along = if self.lean.is_some() { up * cosine - aside * sine } else { 0.0 };
         Shown {
+            flat: false,
             out,
             axis,
             away: aside * cosine + up * sine - self.radii[0],
@@ -115,8 +152,12 @@ impl Solid {
 impl Limb {
     fn shown(&self) -> Shown {
         let radii = self.radii.map(|r| r.min(FLAT));
+        if let Some(disk) = &self.disk {
+            return Shown::of_disk(disk, radii, self.color, self.mark);
+        }
         match &self.side {
             Some(side) => Shown {
+                flat: false,
                 out: side.round.out,
                 axis: side.axis,
                 away: side.round.away,
@@ -131,6 +172,7 @@ impl Limb {
                 let ball = &self.ends[0];
                 let (out, axis) = (ball.out, across(ball.out));
                 Shown {
+                    flat: false,
                     out,
                     axis,
                     away: ball.away,
@@ -237,6 +279,9 @@ impl Near {
 impl Shown {
     /// As an eye has it that's by further on, everything else as it was: what the host's shader does with it
     pub fn moved(&self, by: V3) -> Shown {
+        if self.flat {
+            return Shown::of_disk(&self.disk().moved(by), self.radii, self.color, self.mark);
+        }
         let cosine = (1.0 - self.sine * self.sine).sqrt();
         let up = dot(by, self.axis);
         let across = less(by, times(self.axis, up));
@@ -263,6 +308,45 @@ impl Shown {
         let radius = 1.0 / self.curve - self.away * cosine - self.sine * far;
         let round = add(times(self.out, -2.0 * (0.5 * turn).sin().powi(2)), times(aside, turn.sin()));
         add(add(times(normal, -self.away), times(down, far)), times(round, radius))
+    }
+
+    /// Of a disk, how far along the face from the point beside the eye it begins and ends, turn radians round from the
+    /// way to its axis (None: it's not that way): the shader's too
+    pub fn face(&self, turn: f64) -> Option<[f64; 2]> {
+        let [short, _] = self.along;
+        let edge = self.radii[0] - self.radii[1];
+        let far = edge - short;
+        // (where the way crosses the round of the edge, both ways: its product and half its sum)
+        let (both, half) = (short * (far + edge), far * turn.cos());
+        let root = (half * half + both).max(0.0).sqrt();
+        if short >= 0.0 {
+            return Some([0.0, if half >= 0.0 { half + root } else { both / (root - half) }]);
+        }
+        (half > 0.0 && half * half + both >= 0.0).then(|| [-both / (half + root), half + root])
+    }
+
+    /// A point of a disk's face from the eye, so far along it that way
+    pub fn on_face(&self, turn: f64, far: f64) -> V3 {
+        let aside = cross(self.axis, self.out);
+        let way = add(times(self.out, -turn.cos()), times(aside, turn.sin()));
+        add(times(self.axis, -self.away), times(way, far))
+    }
+
+    /// A point of a disk's round edge from the eye, turn radians round the axis from where the eye is and lean radians
+    /// round the edge, toward the axis' own way, from where that's nearest the eye: the shader's too
+    pub fn edge(&self, turn: f64, lean: f64) -> V3 {
+        let ([short, ring], thick) = (self.along, self.radii[1]);
+        let long = ring + thick;
+        let (cosine, sine) = (-short / long, (self.away + thick) / long);
+        let (half, rest) = (0.5 * lean).sin_cos();
+        // (how far the ring's point is out and up of the one nearest the eye)
+        let out = -2.0 * half * (sine * rest + cosine * half) * thick;
+        let up = 2.0 * half * (cosine * rest - sine * half) * thick;
+        let radius = self.radii[0] - thick + thick * cosine + out;
+        let round =
+            add(times(self.out, -2.0 * (0.5 * turn).sin().powi(2)), times(cross(self.axis, self.out), turn.sin()));
+        let near = add(times(self.out, out - ring * cosine), times(self.axis, up - ring * sine));
+        add(near, times(round, radius))
     }
 }
 

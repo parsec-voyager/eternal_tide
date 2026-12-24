@@ -4,9 +4,6 @@ render_mode unshaded, cull_disabled, skip_vertex_transform, shadows_disabled;
 // inside too, less what of its balls is within its side
 #include "res://copies.gdshaderinc"
 
-// How far past the ring a ball goes on under the side, so that no gap shows
-const float LAP = 0.02;
-
 varying vec3 facing;
 varying flat vec3 own_color;
 varying float covered;
@@ -21,6 +18,7 @@ void vertex() {
 }
 
 void fragment() {
+	// (a ball goes on a little under the side, so that no gap shows)
 	if (covered > LAP) {
 		discard;
 	}
