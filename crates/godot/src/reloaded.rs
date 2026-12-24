@@ -1,5 +1,6 @@
 //! A surface map loaded again from its file while it's flown (reload.gd), whatever changed in it: where the drone is
-//! on the map as it was, found again on the map as it is now ([`drone::Reloaded::carried`]).
+//! on the map as it was, found again on the map as it is now ([`drone::Reloaded::carried`]); and the file read on a
+//! thread of its own before the map's node is made ([`read_ahead`]).
 
 use super::*;
 use eternal_return_engine::mesh::Key;
@@ -13,6 +14,33 @@ use serde_json::Value;
 const PLACED_BITS: usize = 30;
 /// A height the same to this share is the same: the drone is left where it is, to the last bit
 const SAME_HEIGHT: f64 = 1e-9;
+
+/// A map read ahead of its node: its path, and the thread that reads it
+type Ahead = (String, std::thread::JoinHandle<Result<Map, String>>);
+static AHEAD: std::sync::Mutex<Option<Ahead>> = std::sync::Mutex::new(None);
+
+/// The map at path read on a thread of its own, for the next node made of it (taken_ahead()), the one read before let
+/// go; "": none. (In the node's own frame the smooth Darb torus's 2.8 MB held it 25 to 33 ms.)
+pub(crate) fn read_ahead(path: &str) {
+    let ahead = (!path.is_empty()).then(|| {
+        // (Godot's files are asked on its own thread: a millisecond of it)
+        let (name, bytes) = (path.to_string(), crate::read_file(path));
+        let reading = std::thread::Builder::new().name("er map".into()).spawn(move || Map::read(&name, bytes?));
+        (path.to_string(), reading.expect("a thread to read a map"))
+    });
+    *AHEAD.lock().unwrap_or_else(|e| e.into_inner()) = ahead;
+}
+
+/// Whether the map read ahead is still being read
+pub(crate) fn reading_ahead() -> bool {
+    AHEAD.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|(_, reading)| !reading.is_finished())
+}
+
+/// The map at path if it was read ahead, once
+pub(crate) fn taken_ahead(path: &str) -> Option<Result<Map, String>> {
+    let (_, reading) = AHEAD.lock().unwrap_or_else(|e| e.into_inner()).take_if(|(of, _)| of == path)?;
+    Some(reading.join().unwrap_or_else(|_| Err(format!("{path}: its reading failed"))).map(Map::framed_here))
+}
 
 /// What the drone is over: its foot's face and place in it (0 to 1), the surface's normal there, and its height along
 /// that (map units, under 0 inside the body)

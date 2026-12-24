@@ -80,6 +80,7 @@ unsafe impl ExtensionLibrary for EternalReturn {
     fn on_stage_deinit(stage: InitStage) {
         if stage == InitStage::Scene {
             let_go_shaders();
+            frames::let_go_solids();
         }
     }
 
@@ -409,7 +410,8 @@ impl INode3D for ErSurfaceMap {
 
     fn ready(&mut self) {
         map::ID_LEVELS.store(user_args().iter().any(|a| a == "--id-levels"), std::sync::atomic::Ordering::Relaxed);
-        let map = match Map::load(&self.map_path.to_string()) {
+        let path = self.map_path.to_string();
+        let map = match reloaded::taken_ahead(&path).unwrap_or_else(|| Map::load(&path)) {
             Ok(map) => Arc::new(map),
             Err(error) => {
                 godot_error!("ErSurfaceMap: {error}");
@@ -519,6 +521,19 @@ impl ErSurfaceMap {
         self.fly_frame(axes.as_slice(), &overrides(&keys), dt);
         FLY_LAST.with(|l| l.set(FLY_CALLS.with(|c| c.get())));
         self.fly_spent = began.elapsed().as_secs_f64();
+    }
+
+    /// The map at path read off the frame, for the next node made of it; "": none, the one read let go (reload.gd's:
+    /// reloaded.rs's read_ahead())
+    #[func]
+    fn read_ahead(path: GString) {
+        reloaded::read_ahead(&path.to_string());
+    }
+
+    /// Whether it's still being read
+    #[func]
+    fn reading_ahead() -> bool {
+        reloaded::reading_ahead()
     }
 
     /// Whether the map is still being made ready off the frame (a smooth map's chart: charted()): it's held, hidden,

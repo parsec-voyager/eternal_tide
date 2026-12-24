@@ -573,13 +573,18 @@ func load_map(path: String) -> void:
 	start_flight_log()
 
 
+## The class of the map at path, by its file's name
+func kind_of(path: String) -> String:
+	return "ErScene" if path.ends_with(".scene.json") else "ErEarth" if path.ends_with(".earth.json") else "ErMandelbrot" if path.ends_with(".mandelbrot.json") else "ErSphere" if path.ends_with(".sphere.json") else "ErFractal" if path.ends_with(".fractal.json") else "ErSurfaceMap"
+
+
 ## The node of the map at path, its file read
 func make_map(path: String) -> Node3D:
 	# (a test's --frames-grid=<n>: the frames' chunks a side, set before the map makes its slots)
 	for argument in Args.user():
 		if argument.begins_with("--frames-grid="):
 			ClassDB.class_call_static("ErSurfaceMap", "set_frames_grid", int(argument.trim_prefix("--frames-grid=")))
-	var node: Node3D = ClassDB.instantiate("ErScene" if path.ends_with(".scene.json") else "ErEarth" if path.ends_with(".earth.json") else "ErMandelbrot" if path.ends_with(".mandelbrot.json") else "ErSphere" if path.ends_with(".sphere.json") else "ErFractal" if path.ends_with(".fractal.json") else "ErSurfaceMap")
+	var node: Node3D = ClassDB.instantiate(kind_of(path))
 	node.map_path = path
 	add_child(node)
 	return node
