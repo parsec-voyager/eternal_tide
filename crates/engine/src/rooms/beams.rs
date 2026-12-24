@@ -16,6 +16,9 @@ const SIDES: [[f64; 2]; 3] = [[1.0, 0.0], [FRAC_1_SQRT_2, FRAC_1_SQRT_2], [0.0, 
 /// Half a side's width over how far it is from the middle line: tan 22.5 degrees
 const HALF_SIDE: f64 = std::f64::consts::SQRT_2 - 1.0;
 
+/// The most steps of a ray: one that grazes a beam all along it stops there
+const MOST_STEPS: usize = 4096;
+
 /// Every beam of the rooms, as thick
 #[derive(Clone, Copy, Debug)]
 pub struct Beams {
@@ -85,6 +88,27 @@ impl Beams {
         let (_, inside, beam, to) = near;
         let way = place.way(room, &Beams::beside(room, &beam, &room.foot(&beam, at), to));
         Surface { distance: if inside { -length(way) } else { length(way) }, way }
+    }
+
+    /// The first beam a straight ray from the place meets, going way (1 long, along the place's own x, y and z), no
+    /// farther than most: how far, and the place there. A ray that passes a beam nearer than fine (an angle, as seen
+    /// from the start) meets it.
+    pub fn ray(&self, room: &Room, from: &Place, way: V3, most: f64, fine: f64) -> Option<(f64, Place)> {
+        let (mut place, mut far) = (from.clone(), 0.0_f64);
+        for _ in 0..MOST_STEPS {
+            // (no beam is nearer than the surface, whatever the way: so far on, the ray can't have met one)
+            let near = self.surface(room, &place).distance;
+            let across = if room.space == Space::Curved { far.sinh() } else { far };
+            if near <= fine * across {
+                return Some((far, place));
+            }
+            far += near;
+            if far.is_nan() || far > most {
+                return None;
+            }
+            place.step(room, way.map(|x| near * x));
+        }
+        None
     }
 
     /// A room's share of its beams, each of its sides in so many parts along it

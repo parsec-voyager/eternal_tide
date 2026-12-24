@@ -7,8 +7,9 @@
 //! has left what they cover, in the world they were cut in and placed in today's as the drone loops (the map's
 //! places, kept through loops). A level's supertiles are a node a mesh on all its faces, the rung's tiles near the foot
 //! its instances (a face's written again only when the rung is cut again, or the foot has moved a share of the level's
-//! radius); each face's place about the camera, its tangents and curve are its row of a texture sent every frame. The
-//! patches' material draws them: a bar's code read against the level's colors.
+//! radius, or of a tile where the bars by the foot are cut finer: BY_FOOT); each face's place about the camera, its
+//! tangents and curve are its row of a texture sent every frame. The patches' material draws them: a bar's code read
+//! against the level's colors.
 //!
 //! How a level is drawn, and when that changes: one rule for both floors (this one and a cells map's, patches.rs),
 //! each tick, the levels finest first.
@@ -102,8 +103,15 @@ const PIECE_SAG: f64 = 0.25;
 /// A level's supertiles are placed again (its instances written) once the foot has moved this share of its radius
 /// since they were
 const REFILL: f64 = 0.25;
-/// A supertile's bars are in parts no more than this many of the drone's heights across (the patches' PATCH_PIECE)
+/// A supertile's bars are in parts no more than this many of the drone's heights across (the patches' PATCH_PIECE,
+/// halved as often at the most) where the drone may be over them: the supertiles within BY_FOOT of a tile of the foot,
+/// written again once it has moved half as far. The rest are drawn whole. They stay over an eighth of a tile off, where
+/// whole bars' corners are as near the truth, for how far they are, as cut ones' under the drone, and their sag
+/// (PIECE_SAG, whole pieces' under the drone) is hundreds of times under the room there. (Every supertile was cut as
+/// the ones under the drone till 24 December 2026: with the lens clip pushed out, the nearest anything is drawn, the
+/// Penrose maps' floors were 2 million triangles for 0.5, the smooth Darb torus's up to 3.3)
 const PIECE: f64 = crate::patches::PATCH_PIECE;
+const BY_FOOT: f64 = 0.25;
 /// A coarse level's bars are cut finest within this many of the drone's heights of the foot (the patches' NEAR_FINE)
 const NEAR_FINE: f64 = 0.125;
 /// Over how many frames a level's share of its colors goes to what the floor wants of it (a new level from nothing):
@@ -678,11 +686,14 @@ impl SubPatches {
                 continue;
             }
             // One cut ahead that covers it, as it would be cut here
-            if let Some((rung, world, levels)) = self.waiting.remove(&d) {
+            if let Some(((rung, children), world, levels)) = self.waiting.remove(&d) {
                 let serves = placed_in(today, &world, levels)
                     .is_some_and(|(offset, scale)| rung.level.covers(offset, scale, foot, w));
                 if serves {
                     self.rung_ahead += 1;
+                    if let Some(children) = children {
+                        self.hold_children(d, PlacedChildren { children, world: Arc::clone(&world), levels });
+                    }
                     self.keep_rung(d, rung, world, levels);
                     ready.insert(d);
                     continue;
@@ -790,8 +801,8 @@ impl SubPatches {
     ) {
         while let Some(done) = self.ahead.as_mut().and_then(Ahead::land) {
             match done.rung {
-                Ok((d, rung)) => {
-                    self.waiting.insert(d, (rung, done.world, done.levels));
+                Ok((d, made)) => {
+                    self.waiting.insert(d, (made, done.world, done.levels));
                 }
                 Err(took) => {
                     self.ahead_took += 0.3 * (took - self.ahead_took);
@@ -802,8 +813,7 @@ impl SubPatches {
         let (rule, hi) = (floor.rule, self.finest);
         // (a level passed, or far below where the drone is now since it turned: not waited for)
         self.waiting.retain(|&d, _| (hi - self.asked.len() as i64..=hi + 2 * AHEAD_MOST).contains(&d));
-        let landing = landing
-            .filter(|_| !self.ahead_off && descent < 0.0 && here.levels >= keep::FLOAT_N && !self.asked.is_empty());
+        let landing = landing.filter(|_| !self.ahead_off && descent < 0.0 && !self.asked.is_empty());
         let (Some(landing), false) = (landing, self.ahead.as_ref().is_some_and(|ahead| ahead.busy)) else { return };
         let pace = -descent / rule.log_loop;
         let course = Course { asked: self.asks.clone(), finest: hi, foot, landing, log_loop: rule.log_loop };
@@ -821,7 +831,7 @@ impl SubPatches {
                 have.entry(d).or_default().push((Arc::clone(&kept.rung.level), offset, scale));
             }
         }
-        for (&d, (rung, world, levels)) in &self.waiting {
+        for (&d, ((rung, _), world, levels)) in &self.waiting {
             if let Some((offset, scale)) = placed_in(today, world, *levels) {
                 have.entry(d).or_default().push((Arc::clone(&rung.level), offset, scale));
             }
@@ -829,7 +839,8 @@ impl SubPatches {
         // Finest first: what a level is asked for within `most` levels, and what the cuts under it need of it
         let mut cuts: Vec<Cut> = Vec::new();
         let mut under: Option<(V3, f64)> = None;
-        for d in (lo + 1..=hi + most).rev() {
+        // (level 0 too, near the top: it's cut again wider for each level that comes in there)
+        for d in (if lo == 0 && here.levels < keep::FLOAT_N { 0 } else { lo + 1 }..=hi + most).rev() {
             let u = units[&d];
             // (the drone is somewhere between a level and the next now, so where it comes to s levels on it asks for
             // from up to a level sooner, its foot further from where it's going)
@@ -864,7 +875,7 @@ impl SubPatches {
             cuts.push(Cut { d, round, window, parent: None });
         }
         // (one with no parent wide enough all the way up: left to the tick)
-        if under.is_some() {
+        if under.is_some() && cuts.last().is_some_and(|cut| cut.d > 0) {
             while cuts.last().is_some_and(|cut| cut.parent.is_none()) {
                 cuts.pop();
             }
@@ -957,13 +968,18 @@ impl SubPatches {
         };
         let mut placed = PlacedChildren { children, world: today.world.clone(), levels: today.levels };
         let rung = placed.children.cut(of, here, parent, window, foot)?;
+        self.hold_children(d, placed);
+        Ok(rung)
+    }
+
+    /// Level d's children just cut from, held for its next cuts, here or ahead
+    fn hold_children(&mut self, d: i64, placed: PlacedChildren) {
         // (a set most of whose rings came from the rung above is held no longer: a new one takes them from there too,
         // and asks the sets before only where it can't: Children::of())
         let held = self.placed_children.entry(d).or_default();
         held.retain(|older| 2 * older.children.ring_counts()[0] < older.children.parents());
         held.push_front(placed);
         held.truncate(HELD_SETS);
-        Ok(rung)
     }
 
     /// Whether every mesh asked is made, and no cut waits for the rest of its level's
@@ -1556,7 +1572,9 @@ impl SubPatches {
                 let Some((offset, scale)) = placed_in(today, &kept_rung.world, kept_rung.levels) else { continue };
                 let number = kept_rung.number;
                 let there = [0, 1, 2].map(|a| (foot[a] - offset[a]) / scale);
-                let split = (u * tile / (PIECE * near)).log2().ceil().clamp(0.0, 8.0) as u32;
+                let split =
+                    (u * tile / (PIECE * near)).log2().ceil().clamp(0.0, crate::patches::PATCH_SPLIT_MOST) as u32;
+                let by_foot = if split > 0 { BY_FOOT * tile } else { f64::INFINITY };
                 let (tiles, rel) = (Arc::clone(&kept_rung.rung.level.tiles), Arc::clone(&kept_rung.rung.level.rel));
                 // The level's material: its share shown and draw order, once a frame
                 let shown = self.faded.get(&d).copied().unwrap_or(level.shown);
@@ -1631,7 +1649,7 @@ impl SubPatches {
                                 && was.outline.is_some() == outline.is_some() =>
                         {
                             let moved = (foot_at[0] - was.from[0]).hypot(foot_at[1] - was.from[1]) * grown;
-                            let anew = moved > REFILL * was.window
+                            let anew = moved > (0.5 * by_foot).min(REFILL * was.window)
                                 || moved + window > (1.0 + REFILL) * was.window
                                 || 2.0 * window < was.window;
                             let crossed = q.is_some_and(|q| !(was.band.0 < q && q <= was.band.1));
@@ -1654,12 +1672,15 @@ impl SubPatches {
                         for &t in &face.rows {
                             let (kind, mirror) = (tiles.kind[t] as usize, tiles.mirror[t]);
                             let m = sub_ground::tile_middle(rule, kind, tiles.rot[t] as u8, mirror);
-                            let apart = ((rel[t][0] + m[0] - foot_at[0]).hypot(rel[t][1] + m[1] - foot_at[1])
-                                - rule.radii[kind])
-                                * grown;
+                            let apart_from = |p: [f64; 2]| {
+                                ((rel[t][0] + m[0] - p[0]).hypot(rel[t][1] + m[1] - p[1]) - rule.radii[kind]) * grown
+                            };
+                            let apart = apart_from(foot_at);
                             if apart > reach {
                                 continue;
                             }
+                            // (its bars reach out of the tile by the rule's pad at most)
+                            let split = if apart_from(from) <= by_foot + rule.pad * grown { split } else { 0 };
                             // (outlined where the drone's height squared less the reach squared is at most minus its
                             // distance squared: the band the height may move in without any changing)
                             let near = match q {

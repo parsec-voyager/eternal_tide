@@ -1,6 +1,6 @@
 extends Node
 ## Endless rooms flown (main.gd --map=res://maps/rooms.rooms.json --test=res://tests/rooms_flight.gd, in a window:
-## headless Godot draws nothing; tools/rooms_map.py makes the map). Four legs, every frame watched (no error logged, the
+## headless Godot draws nothing; tools/rooms_map.py makes the map). Six legs, every frame watched (no error logged, the
 ## nearest beam's distance a number over 0 that changes no faster than the drone moves, the drone's size within the
 ## scene's limits):
 ## - the windows: the drone put HAIR this side of a wall and then the other, off the window's middle; the two pictures
@@ -13,9 +13,14 @@ extends Node
 ##   the round is longer);
 ## - by the sticks: FLIGHT s steered from window to window, never the way it came, through ROOMS rooms at least, then
 ##   straight at a beam at full throttle for RAM s, which it must never reach; a second node follows the flight's states
-##   (flight_state(), follow()) and must be in the same place as drawn, and between two of them where the blend has it.
-## --only=windows, lines, round or sticks flies that leg alone; --shots=<folder> saves the windows' pictures. Prints
-## each leg, the sticks' frame rate, then ROOMS PASS or FAIL, and quits.
+##   (flight_state(), follow()) and must be in the same place as drawn, and between two of them where the blend has it;
+## - clicks: from VIEWS views, a click selects a beam where the middle of the picture is one, and only where one's there;
+##   at one some way off orbit goes round it once, through other rooms, as far from it and looking at it all the way, and
+##   is back where it began; zoom goes straight to it; and a second node that follows has the same one;
+## - home: from places some rooms off, each way round, the way home is the line it came by, and the HUD's mark is drawn
+##   that way from the middle, or on the place; in the first room there's none.
+## --only=windows, lines, round, sticks, clicks or home flies that leg alone; --shots=<folder> saves the windows' pictures
+## and home's. Prints each leg, the sticks' frame rate, then ROOMS PASS or FAIL, and quits.
 
 const Args := preload("res://args.gd")
 
@@ -26,6 +31,8 @@ const ROUND_AT := 3.0
 ## How far off a place between two frames may be (m)
 const BETWEEN_OFF := 0.002
 const ROUND_STEP := 0.1
+## How many ways it clicks
+const VIEWS := 40
 const FLIGHT := 12.0
 const RAM := 3.0
 const ROOMS := 6
@@ -99,6 +106,11 @@ func run() -> void:
 			await round_a_beam()
 		if only in ["", "sticks"]:
 			await sticks()
+		# (last: Auto Deselect lets go of the beams, and sets the scene's own config)
+		if only in ["", "clicks"]:
+			await clicks()
+		if only in ["", "home"]:
+			await home()
 	errors.lock.lock()
 	for text in errors.found:
 		check(false, "an error logged: " + text)
@@ -234,6 +246,198 @@ func round_a_beam() -> void:
 	print("round a beam %.1f m off: rooms %s after %.1f m, never over %.3f m nearer or farther" % [ROUND_AT, passed, flown, worst])
 	check(passed.size() == 5 and passed[4].is_empty(), "not back in the first room")
 	check(worst < 0.05, "the round isn't smooth")
+
+
+## The drone turned where it is by random turns of its sticks, and the view with it
+func look_about(random: RandomNumberGenerator) -> void:
+	for turn in ["yaw", "pitch", "roll"]:
+		var by := random.randf_range(-1.0, 1.0)
+		for k in 30:
+			map.fly_controls(PackedFloat64Array(), {turn: by}, 1.0 / 60.0)
+	for k in 3:
+		map.fly_controls(PackedFloat64Array(), {}, 1.0 / 60.0)
+	map.put(Vector3(1.0, 2.0, -0.5))
+	main.camera.global_transform.basis = map.camera_basis()
+
+
+## The way to orbit's pivot as the camera has it
+func seen_pivot() -> Vector3:
+	return map.camera_basis().inverse() * Vector3(map.hud()["pivot"])
+
+
+func clicks() -> void:
+	# (as big as it can be: zoom ends at the least size, wherever it is by then)
+	put(Vector3.ZERO)
+	for k in 1200:
+		if map.drone_scale() > 0.9:
+			break
+		map.fly_controls(PackedFloat64Array(), {"scale": 1.0}, 1.0 / 60.0)
+	check(map.drone_scale() > 0.9, "the drone's still x%.4f" % map.drone_scale())
+	main.ui.change("app", "fog", false)
+	var random := RandomNumberGenerator.new()
+	random.seed = 5
+	var sky: Color = map.sky()["color"].linear_to_srgb()
+	# (a click takes a beam this near the middle: rooms.rs's POINTED, in pixels, and one more)
+	var reach := 1 + ceili(0.003 * main.hud.focal())
+	var all := (2 * reach + 1) * (2 * reach + 1)
+	var solid := 0
+	var none := 0
+	for k in VIEWS:
+		look_about(random)
+		map.select_center()
+		var away: float = map.picked_away()
+		check((away >= 0.0) == (map.selected_name() != ""), "a point %.1f m off, and selected: %s" % [away, map.selected_name()])
+		var image := await picture()
+		var beams := 0
+		for y in range(-reach, reach + 1):
+			for x in range(-reach, reach + 1):
+				var at := image.get_pixelv(image.get_size() / 2 + Vector2i(x, y))
+				beams += int(Vector3(at.r - sky.r, at.g - sky.g, at.b - sky.b).length() > 0.1)
+		solid += int(beams == all)
+		none += int(away < 0.0)
+		check(beams < all or away >= 0.0, "a click at a beam picks none")
+		check(beams > 0 or away < 0.0, "a click at the sky picks one %.1f m off" % away)
+		map.click_released()
+		check(map.picked_away() < 0.0 and map.selected_name() == "", "the click let go, and a point's still picked")
+	main.ui.change("app", "fog", true)
+	print("clicks: %d of %d at beams that fill the middle, %d pick none" % [solid, VIEWS, none])
+	check(solid > 1 and none > 3, "too few of one kind")
+	var away := -1.0
+	while away < 20.0 or away > 35.0:
+		look_about(random)
+		map.select_center()
+		away = map.picked_away()
+	await orbit(away)
+
+
+## Zoomed by so much of the control for so many frames (some of them drawn); how near a beam it came
+func zoom(by: float, frames: int) -> float:
+	var least := INF
+	for k in frames:
+		map.fly_controls(PackedFloat64Array(), {"zoom": by}, 1.0 / 60.0)
+		if k % 15 == 14:
+			main.camera.global_transform.basis = map.camera_basis()
+			await get_tree().process_frame
+			least = minf(least, map.height())
+	return least
+
+
+## Orbit, by the pitch, till the drone has turned so far (radians), slower at the end; each drawn frame, watched() is
+## called. How far it turned
+func go_round(whole: float, watched := func() -> void: pass) -> float:
+	var turned := 0.0
+	var speed := 0.1
+	# (selected as of a step before: else the sticks turn the drone where it is for one more)
+	map.fly_controls(PackedFloat64Array(), {}, 1.0 / 60.0)
+	for k in 6000:
+		var before: Basis = map.camera_basis()
+		map.fly_controls(PackedFloat64Array(), {"orbit": 1.0, "pitch": clampf(0.5 * (whole - turned) / speed, 0.02, 0.4)}, 1.0 / 60.0)
+		var step := Quaternion(before.inverse() * map.camera_basis()).get_angle()
+		turned += step
+		speed = maxf(speed, step)
+		if k % 10 == 0:
+			main.camera.global_transform.basis = map.camera_basis()
+			await get_tree().process_frame
+			watched.call()
+		if whole - turned < 1e-3:
+			break
+	await get_tree().process_frame
+	return turned
+
+
+## Round the point picked, so far off: the drone turns by the cosh of how far that is (in bend radii) for each radian
+## round it
+func orbit(away: float) -> void:
+	var whole := TAU * cosh(away / map.drawn_bent().x)
+	var basis: Basis = map.camera_basis()
+	var windows: Array = range(12).map(func(w: int) -> Vector3: return basis.inverse() * map.window(w))
+	var rooms := {}
+	# (how much nearer or farther it came, the pivot in view, and how far that slipped: from the second frame, since the
+	# map knows of orbit from the frame after it's switched on)
+	var worst := [0.0]
+	var pivot := [Vector3.ZERO]
+	var slipped := [0.0]
+	var turned: float = await go_round(whole, func() -> void:
+		rooms[map.windows()] = true
+		worst[0] = maxf(worst[0], absf(map.picked_away() - away))
+		if rooms.size() > 1:
+			slipped[0] = maxf(slipped[0], seen_pivot().distance_to(pivot[0]))
+		else:
+			pivot[0] = seen_pivot())
+	var back := 0.0
+	for w in 12:
+		back = maxf(back, (map.camera_basis().inverse() * map.window(w)).distance_to(windows[w]))
+	print("round a beam %.1f m off by orbit: %.1f radians of turning, %d rooms, never over %.4f m nearer or farther, the pivot slipped by %.4f in view, %.3f m off where it began" % [
+		away, turned, rooms.size(), worst[0], slipped[0], back])
+	check(pivot[0].normalized().distance_to(Vector3.FORWARD) < 0.005, "the pivot's not where the view points: %s" % pivot[0])
+	check(slipped[0] < 0.01, "the pivot slips in view")
+	check(worst[0] < 0.01 and rooms.size() > 2, "orbit isn't round the point")
+	# (by 0.1% of the way round, for the turn each frame is told by)
+	check(back < 0.5, "not back where it began")
+	await zoom(-1.0, 60)
+	var nearer: float = map.picked_away()
+	await zoom(1.0, 60)
+	print("zoomed one way and the other: %.2f m off it, then %.2f" % [nearer, map.picked_away()])
+	check(absf(nearer - away) > 1.0, "zoom doesn't go to it")
+	# All the way in to it, and from behind the beam it's on: the beam must stop the drone
+	for behind: bool in [false, true]:
+		if behind:
+			await zoom(1.0, 900)
+			await go_round(PI * cosh(map.picked_away() / map.drawn_bent().x))
+		var least: float = await zoom(-1.0, 1200)
+		print("zoomed all the way in%s: %.4f m off it, %.4f off a beam, never nearer than %.4f, the drone x%.4f" % [
+			" from behind" if behind else "", map.picked_away(), map.height(), least, map.drone_scale()])
+		check(least > 0.0 and map.height() < 0.5 and map.selected_name() != "", "zoomed into a beam")
+		check((map.picked_away() > 0.5) == behind, "not zoomed to the point")
+	var watcher: Node3D = ClassDB.instantiate("ErRooms")
+	watcher.map_path = map.map_path
+	watcher.visible = false
+	add_child(watcher)
+	var said: String = watcher.follow(map.flight_state())
+	watcher.notification(NOTIFICATION_PROCESS)
+	check(said == "" and absf(watcher.picked_away() - map.picked_away()) < 1e-6, "a follower has a point %.2f m off: %s" % [watcher.picked_away(), said])
+	watcher.queue_free()
+
+
+func home() -> void:
+	put(Vector3(1.0, 2.0, -0.5))
+	check(map.way_home() == Vector3.ZERO, "a way home in the first room")
+	var shown: bool = main.hud.visible
+	main.hud.visible = true
+	await picture()
+	check(not main.hud.home.visible, "home's mark in the first room")
+	var bend: float = map.drawn_bent().x
+	var kinds := {true: 0, false: 0}
+	for toward: Vector3 in [Vector3(0, 0, -1), Vector3(0, 0, 1), Vector3(1, 0, 0), Vector3(-1, 0.2, 0.1), Vector3(0, 1, 0), Vector3(0.1, -1, -0.5), Vector3(0.08, 0.1, -1)]:
+		for far: float in [30.0, 200.0, 4000.0]:
+			# (away from there, so home is toward)
+			var way: Vector3 = (map.camera_basis() * toward).normalized()
+			put(-way * far)
+			main.camera.global_transform.basis = map.camera_basis()
+			var home: Vector3 = map.way_home()
+			check(home.distance_to(way * bend * tanh(far / bend)) < 1e-3, "home, %.0f m off, along %s, not %s" % [far, home, way])
+			var image := await picture()
+			# (main.gd hides the HUD for a frame, for the map list's picture of the map)
+			while not main.hud.visible:
+				image = await picture()
+			var mark: Node2D = main.hud.home
+			var aside: Vector2 = mark.position - main.hud.size / 2.0
+			var near: bool = -toward.normalized().z > cos(atan(main.hud.HOME_RING))
+			kinds[near] += 1
+			check(mark.visible and main.hud.home_near == near, "home %s: %s" % [toward, "an arrow" if near else "a house"])
+			if Vector2(toward.x, toward.y).length() > 0.0:
+				check(absf(aside.angle_to(Vector2(toward.x, -toward.y))) < 0.01, "home toward %s: its mark at %s" % [toward, aside])
+			check(aside.length() < main.hud.HOME_RING * main.hud.focal() + 0.5, "its mark %s off" % aside)
+			# (it's of its color in the middle, and an arrow farther out too, toward its tip)
+			var color: Color = main.hud.HOME_COLOR
+			for out: float in [0.0] if near else [0.0, 0.5]:
+				var there: Vector2 = mark.position + aside.normalized() * out * main.hud.HOME_SIZE * main.hud.focal()
+				var pixel := image.get_pixelv(Vector2i(there))
+				check(Vector3(pixel.r - color.r, pixel.g - color.g, pixel.b - color.b).length() < 0.05, "its mark isn't drawn: %s there" % pixel)
+			if shots != "":
+				image.save_png("%s/home_%s_%d.png" % [shots, toward, far])
+	print("home: %d houses, %d arrows" % [kinds[true], kinds[false]])
+	main.hud.visible = shown
 
 
 ## The sticks (their effects, -1 to 1) that turn the drone, which looks the way it's pushed, and push it so that it
