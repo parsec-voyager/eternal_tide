@@ -5,7 +5,9 @@
 # Not for every push: a Mac here takes 7 to 20 minutes to come, and now and then none does (the job is then cancelled
 # after some 20 minutes, "not acquired by Runner": run it again). It's one job, so it waits once. To start it:
 #   - on a pull request, the label `mac` (taken off and put on again for another run)
-#   - by hand: gh workflow run mac.yml --ref <branch> [-f what=engine|game] [-f tests="ui_keys arch_pop"]
+#   - by hand: gh workflow run mac.yml --ref <branch> [-f what=engine|game|script] [-f tests="ui_keys arch_pop"]
+#     [-f script=tools/<its own>.sh]: a script of the branch's own, run too (what=script: that alone), for a check that
+#     isn't among the game's tests. Its lines are in the job's log, and it fails the job by its exit status.
 #
 # Its graphics chip is an M1's shared with others ("Apple Paravirtual device"), so nothing here says how fast the game
 # is, nor how it looks: that's for the owner's Mac and the headset, as are the maps that aren't public.
@@ -18,15 +20,16 @@ on:
       what:
         description: Which tests
         type: choice
-        options: [all, engine, game]
+        options: [all, engine, game, script]
         default: all
       tests:
         description: Only these of the game's (tools/regress_tests.txt's names), or all
         default: ""
+      script:
+        description: A script of the branch's own to run too, given a folder for what it writes
+        default: ""
   pull_request:
     types: [labeled]
-  push:
-    branches: [claude/project-thread-5prfjo]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event.label.name || 'mac' }}
@@ -49,6 +52,7 @@ jobs:
     env:
       WHAT: ${{ inputs.what || 'all' }}
       TESTS: ${{ inputs.tests }}
+      SCRIPT: ${{ inputs.script }}
       GODOT_VERSION: "4.7.2"
       GODOT_SHA512: 38aa16e5bba2083941fc5b3e54be0089bd4cc35e32415f5b9fd9a8a6a7b9818255d44532ea8ef94b5aef56c4b407c2d634fa4f657e4ebe681ebbf59b7bac69ca
     steps:
@@ -74,6 +78,7 @@ jobs:
           cp target/release/libeternal_return_godot.dylib godot/bin/
 
       - name: Godot
+        id: godot
         if: env.WHAT != 'engine'
         run: |
           curl -sSfL --retry 3 -o $RUNNER_TEMP/godot.zip \
@@ -88,7 +93,7 @@ jobs:
           mv $RUNNER_TEMP/bin godot/bin
 
       - name: The game's tests
-        if: env.WHAT != 'engine'
+        if: env.WHAT == 'all' || env.WHAT == 'game'
         run: |
           out=$RUNNER_TEMP/regress
           tools/regress.sh $out public ${=TESTS}
@@ -106,72 +111,30 @@ jobs:
             exit 1
           fi
 
+      - name: The branch's own script
+        if: ${{ !cancelled() && env.SCRIPT != '' && steps.godot.outcome == 'success' }}
+        run: |
+          mkdir -p $RUNNER_TEMP/script
+          $SCRIPT $RUNNER_TEMP/script
+
       - uses: actions/upload-artifact@v7
         if: failure() && env.WHAT != 'engine'
         with:
           name: regress
-          path: ${{ runner.temp }}/regress
+          path: |
+            ${{ runner.temp }}/regress
+            ${{ runner.temp }}/script
           retention-days: 7
 
       - name: The engine's tests
-        if: ${{ !cancelled() && env.WHAT != 'game' }}
+        if: ${{ !cancelled() && (env.WHAT == 'all' || env.WHAT == 'engine') }}
         timeout-minutes: 60
         run: cargo test --release --no-fail-fast
 
       - name: The Python tests, on the Mac's wheel
-        if: ${{ !cancelled() && env.WHAT != 'game' }}
+        if: ${{ !cancelled() && (env.WHAT == 'all' || env.WHAT == 'engine') }}
         run: |
           pip install maturin
           mkdir -p ~/.cargo/bin   # (where the script looks for it: the runner's Rust is Homebrew's)
           ln -sf $(command -v maturin) ~/.cargo/bin/maturin
           tools/python_tests.sh
-
-  trial:
-    name: trial, the math library (${{ matrix.runner }})
-    if: github.event_name == 'push'
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      matrix:
-        runner: [macos-26, xcode-27]
-    steps:
-      - uses: actions/checkout@v7
-      - run: |
-          sw_vers; rustc --version
-          cat > $RUNNER_TEMP/libm_probe.rs <<'S'
-          // The system's math library, one hash a function over the same 2 million arguments: two machines whose hashes agree round
-          // alike. rustc -O libm_probe.rs -o /tmp/libm_probe && /tmp/libm_probe
-          fn main() {
-              let mut s: u64 = 0x9E3779B97F4A7C15;
-              let mut next = || {
-                  s ^= s << 13;
-                  s ^= s >> 7;
-                  s ^= s << 17;
-                  (s >> 11) as f64 / (1u64 << 53) as f64
-              };
-              let args: Vec<(f64, f64)> = (0..2_000_000).map(|_| (next() * 8.0 - 4.0, next() * 8.0 - 4.0)).collect();
-              let all: [(&str, fn(f64, f64) -> f64); 11] = [
-                  ("sin", |a, _| a.sin()),
-                  ("cos", |a, _| a.cos()),
-                  ("tan", |a, _| a.tan()),
-                  ("atan2", |a, b| a.atan2(b)),
-                  ("asin", |a, _| (a / 4.0).asin()),
-                  ("acos", |a, _| (a / 4.0).acos()),
-                  ("hypot", |a, b| a.hypot(b)),
-                  ("pow", |a, b| a.abs().powf(b)),
-                  ("exp", |a, _| a.exp()),
-                  ("ln", |a, _| a.abs().ln()),
-                  ("cbrt", |a, _| a.cbrt()),
-              ];
-              for (name, f) in all {
-                  let mut h: u64 = 0xcbf29ce484222325;
-                  for &(a, b) in &args {
-                      h = (h ^ f(a, b).to_bits()).wrapping_mul(0x100000001b3).rotate_left(23);
-                  }
-                  println!("{name:6} {h:016x}");
-              }
-          }
-          S
-          rustc -O $RUNNER_TEMP/libm_probe.rs -o $RUNNER_TEMP/libm_probe && $RUNNER_TEMP/libm_probe
-      - run: cargo test --release -p eternal_return_engine --test built || true
