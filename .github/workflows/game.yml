@@ -146,8 +146,8 @@ jobs:
     # The game's own tests (tools/regress.sh, those its list marks @pc) flown on each system: what breaks there, or
     # breaks the game anywhere, shows here without a Mac. No graphics chip: the pictures are worked out by the processor,
     # some 2 to 20 a second, so nothing here says how fast the game is, and what depends on that isn't marked. The maps
-    # are the repo's own.
-    name: tests (${{ matrix.platform }})
+    # are the repo's own. The slow ones, the floor's and the frames' pictures above all, are flown on Linux alone.
+    name: tests (${{ matrix.platform }}${{ matrix.slow && ', the slow ones' }})
     needs: extension
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
@@ -161,10 +161,15 @@ jobs:
           - platform: linux-x64
             runner: ubuntu-latest
             shell: zsh -e {0}
+          - platform: linux-x64
+            runner: ubuntu-latest
+            shell: zsh -e {0}
+            slow: 1
     defaults:
       run:
         shell: ${{ matrix.shell }}
     env:
+      SLOW: ${{ matrix.slow }}
       PYTHONUTF8: 1   # (Windows' Python reads files in an older alphabet unless told)
     steps:
       - uses: actions/checkout@v7
@@ -217,6 +222,7 @@ jobs:
           "$godot" --headless --path godot --import > import.txt 2>&1 || { cat import.txt; exit 1; }
           mkdir -p godot/bin
           cp "$RUNNER_TEMP"/bin/* godot/bin/
+
       - name: The game's tests
         run: |
           [[ $OSTYPE == linux* ]] || { export PATH=/usr/bin:$PATH; GODOT=$(cygpath $GODOT); RUNNER_TEMP=$(cygpath $RUNNER_TEMP) }
@@ -225,7 +231,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: tests-${{ matrix.platform }}
+          name: tests-${{ matrix.platform }}${{ matrix.slow && '-slow' }}
           path: ${{ runner.temp }}/regress
           retention-days: 7
 

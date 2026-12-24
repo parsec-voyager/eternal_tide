@@ -17,35 +17,42 @@ jobs:
     # The game's own tests (tools/regress.sh, those its list marks @pc) flown on each system: what breaks there, or
     # breaks the game anywhere, shows here without a Mac. No graphics chip: the pictures are worked out by the processor,
     # some 2 to 20 a second, so nothing here says how fast the game is, and what depends on that isn't marked. The maps
-    # are the repo's own.
-    name: ${{ matrix.platform }} ${{ matrix.set }}
+    # are the repo's own. The slow ones, the floor's and the frames' pictures above all, are flown on Linux alone.
+    name: tests (${{ matrix.platform }}${{ matrix.slow && ', the slow ones' }})
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         include:
-          - {platform: windows-x64, runner: windows-latest, shell: 'C:\msys64\usr\bin\zsh.exe -e {0}', set: 1, tests: ""}
-          - {platform: windows-x64, runner: windows-latest, shell: 'C:\msys64\usr\bin\zsh.exe -e {0}', set: 2, tests: ""}
-          - {platform: linux-x64, runner: ubuntu-latest, shell: 'zsh -e {0}', set: 1, tests: ""}
-          - {platform: linux-x64, runner: ubuntu-latest, shell: 'zsh -e {0}', set: 2, tests: ""}
-          - {platform: linux-x64, runner: ubuntu-latest, shell: 'zsh -e {0}', set: h0, tests: "frames_view frames_view_floor"}
-          - {platform: linux-x64, runner: ubuntu-latest, shell: 'zsh -e {0}', set: h1, tests: "drone_shift fog_match arch_pop frames_inside surface_under_design"}
-          - {platform: linux-x64, runner: ubuntu-latest, shell: 'zsh -e {0}', set: h2, tests: "sphere_modes sphere_tiles_check sphere_frames_flight"}
-          - {platform: linux-x64, runner: ubuntu-latest, shell: 'zsh -e {0}', set: h3, tests: "sphere_flight rooms_flight sub_floor_flight level_off level_off_knot"}
+          - platform: windows-x64
+            runner: windows-latest
+            shell: C:\msys64\usr\bin\zsh.exe -e {0}
+          - platform: linux-x64
+            runner: ubuntu-latest
+            shell: zsh -e {0}
+          - platform: linux-x64
+            runner: ubuntu-latest
+            shell: zsh -e {0}
+            slow: 1
+          - platform: linux-x64
+            runner: ubuntu-latest
+            shell: zsh -e {0}
+            slow: 2
     defaults:
       run:
         shell: ${{ matrix.shell }}
     env:
-      GH_TOKEN: ${{ github.token }}
-      TESTS: ${{ matrix.tests }}
+      SLOW: ${{ matrix.slow }}
       PYTHONUTF8: 1   # (Windows' Python reads files in an older alphabet unless told)
     steps:
       - uses: actions/checkout@v7
 
       - name: Extension
         shell: bash
-        run: gh run download 51634936743 -n extension-${{ matrix.platform }} -D '${{ runner.temp }}/bin'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download 51639736356 -n extension-${{ matrix.platform }} -D '${{ runner.temp }}/bin'
 
       # zsh, which the scripts are for, and Vulkan by the processor (Mesa's lavapipe)
       - name: What the tests need (Linux)
@@ -69,7 +76,8 @@ jobs:
           echo "$MESA_SHA256  mesa.7z" | sha256sum -c
           7z x -bso0 -o"$RUNNER_TEMP/mesa" mesa.7z
           rm mesa.7z
-          powershell -c "Set-DisplayResolution -Width 1920 -Height 1080 -Force; Get-DisplayResolution" || true
+          # (a screen the game's windows fit on: the machine's own is 1024x768)
+          powershell -c "Set-DisplayResolution -Width 1920 -Height 1080 -Force"
           reg add 'HKLM\SOFTWARE\Khronos\Vulkan\Drivers' //v "$(cygpath -w "$RUNNER_TEMP/mesa/x64/lvp_icd.x86_64.json")" //t REG_DWORD //d 0 //f
 
       # (the pictures imported without the extension there: with it Godot 4.7.2 aborts as it ends the first import)
@@ -89,8 +97,16 @@ jobs:
           "$godot" --headless --path godot --import > import.txt 2>&1 || { cat import.txt; exit 1; }
           mkdir -p godot/bin
           cp "$RUNNER_TEMP"/bin/* godot/bin/
+
       - name: The game's tests
         run: |
           [[ $OSTYPE == linux* ]] || { export PATH=/usr/bin:$PATH; GODOT=$(cygpath $GODOT); RUNNER_TEMP=$(cygpath $RUNNER_TEMP) }
-          LANES=4 tools/regress_ci.sh $RUNNER_TEMP/regress ${=TESTS} || true
+          LANES=4 tools/regress_ci.sh $RUNNER_TEMP/regress || true
+
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: tests-${{ matrix.platform }}${{ matrix.slow && '-slow' }}
+          path: ${{ runner.temp }}/regress
+          retention-days: 7
 
