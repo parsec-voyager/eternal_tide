@@ -77,8 +77,9 @@ numbers), `hash.rs` (the engine's fast hash).
 `tileset.rs` (the tileset streamed: its tree, tiles loaded, what a view draws, the ground), `loader.rs`
 (fetching and decoding threads), `records.rs` (a tileset's JSON flattened), `content.rs` (a tile's glTF
 decoded), `ground.rs` (a tile's ground for rays and nearest points), `flight.rs` (what the flight asks of the
-tiles), `geo.rs` (the Earth's shape, as an ellipsoid for Godot or a sphere for the add-on), `synthetic.rs` (a
-made-up tileset for tests). See [earth.md](earth.md).
+tiles), `geo.rs` (the Earth's shape, as an ellipsoid for Godot, a sphere for the add-on or any shape it's wrapped
+onto), `shape.rs` (that shape, read from its file), `synthetic.rs` (a small made-up tileset for tests), `made_up.rs` (a
+whole made-up planet). See [earth.md](earth.md).
 
 ## crates/godot (the Godot extension)
 
@@ -128,5 +129,6 @@ of its own, `py_shapes.rs`, `py_convert.rs`.
 - `link.gd`, `spectator.gd`: a pilot's flight sent to those watching (the spectator view).
 - `args.gd`: the run's arguments (on the Quest also `user://launch_args`).
 - Shaders: `fog.gdshaderinc` (the fog, the same formula in every material), `look.gdshaderinc` (the unlit look),
-  `air.gdshaderinc` and `earth_sky.gdshader` (the Earth), `sky.gdshader`, `sphere*.gdshader*` (sphere maps).
+  `air.gdshaderinc`, `earth_sky.gdshader` and `stars.gdshaderinc` (the Earth), `air_shape.gdshaderinc` and
+  `shape_sky.gdshader` (the Earth on another shape), `sky.gdshader`, `sphere*.gdshader*` (sphere maps).
 - `tests/`: about 190 test scripts; [testing.md](testing.md) says which to run when.

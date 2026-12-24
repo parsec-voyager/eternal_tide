@@ -19,6 +19,8 @@ struct Boxes {
 pub struct TileMesh {
     /// The tile's center (ECEF meters), its vertices from it and its triangles
     pub center: V3,
+    /// On a shape, the way up at it (elsewhere it's the way from the planet's center)
+    up: Option<V3>,
     pub vertices: Vec<[f32; 3]>,
     pub triangles: Vec<[u32; 3]>,
     boxes: OnceCell<Boxes>,
@@ -143,12 +145,14 @@ impl TileMesh {
     /// Every part's vertices and triangles in one
     pub fn new(content: &Content) -> TileMesh {
         let (mut vertices, mut triangles) = (Vec::new(), Vec::new());
+        let ups = content.parts.first().map_or(&[][..], |p| &p.ground);
+        let up = ups.get(ups.len() / 2).map(|g| [g[0] as f64, g[1] as f64, g[2] as f64]);
         for part in &content.parts {
             let first = vertices.len() as u32;
             vertices.extend_from_slice(&part.positions);
             triangles.extend(part.triangles.iter().map(|t| [t[0] + first, t[1] + first, t[2] + first]));
         }
-        TileMesh { center: content.center, vertices, triangles, boxes: OnceCell::new(), last_hit: Cell::new(None) }
+        TileMesh { center: content.center, up, vertices, triangles, boxes: OnceCell::new(), last_hit: Cell::new(None) }
     }
 
     pub fn bytes(&self) -> usize {
@@ -162,7 +166,7 @@ impl TileMesh {
 
     fn boxes(&self) -> &Boxes {
         self.boxes.get_or_init(|| {
-            let up = unit(self.center);
+            let up = self.up.unwrap_or_else(|| unit(self.center));
             let up = if length(up) > 0.0 { up } else { [0.0, 0.0, 1.0] };
             let (e1, e2) = across(up);
             let frame = [e1, e2, up];
@@ -332,7 +336,13 @@ mod tests {
         let content = Content {
             center: [0.0, 0.0, 6.0e6],
             radius: 80.0,
-            parts: vec![Part { positions, uv: vec![[0.0; 2]; 4], triangles: vec![[0, 1, 2], [0, 2, 3]], pixels: None }],
+            parts: vec![Part {
+                positions,
+                uv: vec![[0.0; 2]; 4],
+                triangles: vec![[0, 1, 2], [0, 2, 3]],
+                pixels: None,
+                ground: Vec::new(),
+            }],
             copyright: String::new(),
         };
         TileMesh::new(&content)

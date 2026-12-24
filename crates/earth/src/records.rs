@@ -3,8 +3,8 @@
 //! its bounding volume as a sphere and a box. Made on the loader's threads.
 
 use crate::geo::{
-    Globe, IDENTITY, M4, RADIUS, V3, cross, dot, length, matrix_from_columns, multiply, sub, times, transform_point,
-    transform_vector, unit,
+    Globe, IDENTITY, M4, RADIUS, V3, cross, dot, length, matrix_from_columns, multiply, outward, sub, times,
+    transform_point, transform_vector, unit,
 };
 use serde_json::Value;
 use std::collections::VecDeque;
@@ -122,8 +122,9 @@ fn numbers(value: &Value) -> Vec<f64> {
 }
 
 /// A tile's boundingVolume (box, sphere or region) as a sphere and a box around its points on the globe: center,
-/// radius, unit axes (rows) and half lengths. Other volumes than boxes: cubes around their spheres.
-fn volume(volume: &Value, transform: Option<&M4>, globe: Globe) -> Result<(V3, f64, [V3; 3], V3), String> {
+/// radius, unit axes (rows) and half lengths, and the most its ground is scaled by there. Other volumes than boxes: cubes
+/// around their spheres.
+fn volume(volume: &Value, transform: Option<&M4>, globe: Globe) -> Result<(V3, f64, [V3; 3], V3, f64), String> {
     let cube = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
     if let Some(b) = volume.get("box") {
         let b = numbers(b);
@@ -173,9 +174,17 @@ fn volume(volume: &Value, transform: Option<&M4>, globe: Globe) -> Result<(V3, f
         if east < west {
             east += std::f64::consts::TAU;
         }
+        if let Globe::Shape(shape) = globe {
+            let ways: Vec<V3> = (0..49)
+                .map(|k| {
+                    outward(south + (north - south) * (k / 7) as f64 / 6.0, west + (east - west) * (k % 7) as f64 / 6.0)
+                })
+                .collect();
+            return Ok(shape.bounds(&ways, low, high, (east - west).max(north - south) / 6.0));
+        }
         if (east - west).max(north - south) > 0.5 {
             let radius = RADIUS + high + 30000.0;
-            return Ok(([0.0; 3], radius, cube, [radius; 3]));
+            return Ok(([0.0; 3], radius, cube, [radius; 3], 1.0));
         }
         let mut points = Vec::with_capacity(50);
         for h in [low, high] {
@@ -198,7 +207,7 @@ fn volume(volume: &Value, transform: Option<&M4>, globe: Globe) -> Result<(V3, f
         }
         let center = times([least[0] + most[0], least[1] + most[1], least[2] + most[2]], 0.5);
         let radius = points.iter().map(|p| length(sub(*p, center))).fold(0.0, f64::max) * 1.01 + 1.0;
-        return Ok((center, radius, cube, [radius; 3]));
+        return Ok((center, radius, cube, [radius; 3], 1.0));
     }
     Err("a bounding volume that's no box, sphere or region".into())
 }
@@ -244,14 +253,15 @@ pub fn flatten(
         };
         let tile_error = tile.get("geometricError").and_then(|e| e.as_f64()).unwrap_or(above_error);
         records.adds.push(tile_add);
-        records.errors.push(tile_error);
         records.depths.push(depth);
         records.transforms.push(tile_transform);
-        let (center, radius, axes, halves) = volume(
+        let (center, radius, axes, halves, scale) = volume(
             tile.get("boundingVolume").ok_or("a tile without a bounding volume")?,
             tile_transform.as_ref(),
             globe,
         )?;
+        // (a tile blown up is as much coarser)
+        records.errors.push(tile_error * scale);
         records.centers.push(center);
         records.radii.push(radius);
         records.axes.push(axes);

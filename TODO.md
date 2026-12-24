@@ -1424,6 +1424,39 @@ Added with the user's go, 21 December, now that Claude Code and Codex both work 
 
 ## 5. New combinations and engines
 
+### [~] The Earth wrapped onto other shapes
+
+The user, 23 December: "im interested in applying earth tiles to non sphere shapes", conformally, "that way things can
+look distorted from high up, but flatten out and look normal when you dive in", with the monkey as the test, "both smooth
+and mesh"; the fog should "match the shape of the object recieving the earth tiles" (they picked it thicker where the
+ground is stretched). It takes the place of Google's tiles on a sphere map (dropped the same day), and their own Google
+map stays as it is. How it works and how a map is made: docs/earth.md, "On other shapes".
+
+Origin: a new map, no bug.
+
+Done: both monkeys drawn with a made-up planet, from outside the whole shape down to a town's streets, the fog and the
+glow following the shape (pictures and a filmed dive, in the cloud). Flown there too, auto scale on: 14 dives straight
+down from 30,000 km at 20 to 1,000 newtons, 6 on the smooth monkey and 8 on the flat-faced one, all come to rest on the
+ground, 12 drone lengths off. The first ones on the flat-faced monkey didn't always: the search for the ground took down
+as toward the planet's middle (how far down to look, the tiles about the drone, the holes' footprints), so from under a
+finer tile come in over it the drone took the shape's far side for its ground. Mended, and the streaming test has a shape.
+Finer ground still comes in over the drone in the fastest of them, for 7 frames in a dive at most, and it's lifted out.
+
+Left:
+- Which way is up turns at once where the nearest ground passes from one part of the shape to another (between the ear
+  and the head): not flown there, so whether the horizon needs easing isn't known.
+- A pilot's own flight, on the Mac and then worn.
+- On the Quest: the shape's sky takes 72 steps a pixel through its field, too many there; and the tiles' air on a shape
+  costs more than the globe's. Neither measured.
+- The monkeys' own meshes joined into one closed surface (head and eyes) by scripts that aren't in the repo.
+- Google's tiles on a shape: not tried (a billed session, the user's to start), and their terms are silent on bending.
+  The synthetic tileset, whose tiles are made as theirs are, goes on.
+
+Last checked: 2026-12-23, this pull request: the flights above, on 89e8f50, in the cloud with software drawing; the Earth
+as it was, five views nine times over against main's (the same to the last pixel but in two runs, 1 to 3 pixels of
+230,400, why isn't known; main's own runs were all the same), `earth_synthetic` and `fast_approach` (16 dives) PASS.
+
+
 ### [ ] A general fractal engine, copies of copies, in place of the digit fractals
 
 The user, 13 December: "i want the generality and dont want to limit myself, a forest of trees was just one

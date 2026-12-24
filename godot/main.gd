@@ -559,7 +559,10 @@ func show_map(dressed := false) -> void:
 	else:
 		var material := ShaderMaterial.new()
 		# (the Earth's sky is its air's, up into space: earth_sky.gdshader, from the air's own uniforms)
-		material.shader = load("res://earth_sky.gdshader" if sky.has("earth") else "res://sky.gdshader")
+		# (and round a shape the Earth's wrapped onto, the shape's: shape_sky.gdshader)
+		material.shader = load("res://shape_sky.gdshader" if sky.has("shape") else "res://earth_sky.gdshader" if sky.has("earth") else "res://sky.gdshader")
+		if sky.has("shape"):
+			map.dress_sky(material)
 		var color: Color = sky["color"]
 		material.set_shader_parameter("fog_color", Vector3(color.r, color.g, color.b))
 		if sky.has("sun_direction"):
