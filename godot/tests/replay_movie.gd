@@ -72,6 +72,9 @@ func film() -> void:
 	Engine.max_fps = 0
 	# (its edges smoothed as the headset's are at their smoothest: xr.gd's antialias())
 	get_viewport().msaa_3d = Viewport.MSAA_4X
+	# (and the Cavity's lines a point wide by the movie's size, not this screen's: a point is 1/1440 of a MacBook's width)
+	if main.lines != null:
+		main.lines.reach = maxi(1, roundi(size.x / 1440.0))
 	main.show_text(false)
 	main.hud.visible = false
 	if map.has_method("set_resolution"):
