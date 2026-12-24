@@ -40,7 +40,9 @@ func _init() -> void:
 
 
 func run() -> void:
-	var home := OS.get_environment("HOME")
+	# (your home, which Godot finds its folder by, has another name on Windows)
+	var variable := "APPDATA" if OS.get_name() == "Windows" else "HOME"
+	var home := OS.get_environment(variable).replace("\\", "/")
 	var here := OS.get_user_data_dir()
 	var other := OS.get_cache_dir().path_join("eternal_tide_profile_kept_%d" % OS.get_process_id())
 	folder = other + here.trim_prefix(home)
@@ -57,7 +59,7 @@ func run() -> void:
 	var file := FileAccess.open(folder.path_join("profile.json"), FileAccess.WRITE)
 	file.store_string(yours)
 	file.close()
-	OS.set_environment("HOME", other)
+	OS.set_environment(variable, other)
 	var change := "--set=app.outlines=true"
 	var test := ["--map=" + map, "--test=res://tests/quit.gd", "--after=3", change]
 	check(start(test + ["--profile=user://" + OWN]) and kept("profile.json") == yours, "a test with a profile of its own leaves yours")
@@ -70,7 +72,7 @@ func run() -> void:
 	check(after is Dictionary and not after["maps"].has("gem_galaxy")
 		and after["maps"].get("cantor_cubes", {}).get("control_settings", {}).get("loop_factor") == 9.0,
 		"and that map's settings with it, under its name now")
-	OS.set_environment("HOME", home)
+	OS.set_environment(variable, home)
 	clear(other)
 
 

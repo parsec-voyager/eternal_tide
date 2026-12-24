@@ -17,8 +17,8 @@
 # that way (@public=no in the list) is left out, and named at the end.
 # On Linux and on Windows (in MSYS2's zsh; GODOT: Godot's program) `public` flies the tests marked @pc, on a machine
 # without a graphics chip too, where the processor draws (GitHub's: .github/workflows/game.yml). Their time limits are 4
-# times as long there, those marked @pc=headless aren't drawn at all, and of these the ones marked @beside too are flown
-# LANES at once.
+# times as long there, those marked @pc=headless aren't drawn at all, nor those marked @pc=beside, which are flown LANES
+# at once; those that are drawn, half as many. SHARE=2/3: the second of three parts of the run, each for a machine of its own.
 # On a Mac the tests marked @beside in the list are flown several at once (LANES, 3; 1: one after another, as the
 # headset's are, and `public`'s: on GitHub's Mac, with 3 cores, three at once saved 3 minutes of 25), after the others,
 # flown alone: those that go by the clock, or use the link's ports. One that doesn't pass beside others is flown again
@@ -109,15 +109,25 @@ while IFS='|' read -r -u 3 name host seconds args; do
   [[ $host != $where ]] && continue
   (( $# )) && (( ! ${argv[(Ie)$name]} )) && continue
   [[ -n $public && $args == *@public=no* ]] && (( ! $# )) && { left_out+=($name); continue }
-  [[ -n $public && -n $pc && $args != *@pc* ]] && (( ! $# )) && { not_drawn+=($name); continue }
+  [[ -n $public && -n $pc ]] && (( ! $# )) && [[ $args != *@pc* || ( $args == *@pc=linux* && $OSTYPE != linux* ) ]] && { not_drawn+=($name); continue }
   chosen+=("$name|$(( pc ? seconds * 4 : seconds ))|$args")
 done 3< $here/regress_tests.txt
+if [[ -n $SHARE ]]; then
+  part=()
+  for (( i = ${SHARE%/*}; i <= $#chosen; i += ${SHARE#*/} )); do part+=($chosen[i]); done
+  chosen=($part)
+fi
 lanes=${LANES:-$([[ $where == quest || -n $public ]] && print 1 || print 3)}
-beside=()
-(( lanes > 1 )) && beside=(${(M)chosen:#*@beside*})
-[[ -n $pc ]] && beside=(${(M)beside:#*@pc=headless*})
+beside=() drawn=()
+if (( lanes > 1 )) && [[ -n $pc ]]; then
+  beside=(${(M)chosen:#*@pc=beside*})
+  drawn=(${${chosen:#*@pc=beside*}:#*@pc=headless*})
+elif (( lanes > 1 )); then
+  beside=(${(M)chosen:#*@beside*})
+fi
 (( $#beside > 1 )) || beside=()
-alone=(${chosen:|beside})
+(( $#drawn > 1 )) || drawn=()
+alone=(${${chosen:|beside}:|drawn})
 source $here/progress.sh
 progress_begin "${(C)where} regression" ${chosen%%|*}
 # A flight in the background is stopped with this script (Ctrl-C, a timeout), or it goes on hidden under what's next
@@ -134,7 +144,7 @@ fly() {
   for word in ${=args}; do
     [[ $word == @script ]] && { script=1; continue }
     [[ $word == @beside ]] && continue
-    [[ $word == @pc=headless && -n $pc ]] && godot_args+=(--headless --max-fps 72)
+    [[ $word == @pc=(headless|beside) && -n $pc ]] && godot_args+=(--headless --max-fps 72)
     [[ $word == @pc* ]] && continue
     [[ $word == @test=* ]] && { test=${word#@test=}; continue }
     [[ $word == @after=* ]] && { after=${word#@after=}; continue }
@@ -232,26 +242,33 @@ for line in $alone; do
   progress_step ${line%%|*}
   fly $line
 done
-waiting=($beside) again=()
-typeset -A flying began
-while (( $#waiting || $#flying )); do
-  while (( $#waiting && $#flying < lanes )); do
-    name=${waiting[1]%%|*}
-    fly $waiting[1] $lanes &
-    job=$!   # (by way of a name: straight into the array zsh puts the two characters)
-    flying[$name]=$job began[$name]=$SECONDS
-    shift waiting
-    progress_beside $lanes ${(k)flying}
+again=()
+# The tests given, flown so many ($1) at once
+side_by_side() {
+  local lanes=$1 waiting=("${@:2}") name job
+  typeset -A flying began
+  while (( $#waiting || $#flying )); do
+    while (( $#waiting && $#flying < lanes )); do
+      name=${waiting[1]%%|*}
+      fly $waiting[1] $lanes &
+      job=$!   # (by way of a name: straight into the array zsh puts the two characters)
+      flying[$name]=$job began[$name]=$SECONDS
+      shift waiting
+      progress_beside $lanes ${(k)flying}
+    done
+    sleep 0.5
+    for name in ${(k)flying}; do
+      kill -0 $flying[$name] 2> /dev/null && continue
+      unset "flying[$name]"
+      progress_took $name $(( SECONDS - began[$name] ))
+      if [[ -f $out/$name.beside ]]; then again+=(${(M)chosen:#$name\|*}); progress_more $name; fi
+      progress_beside $lanes ${(k)flying}
+    done
   done
-  sleep 0.5
-  for name in ${(k)flying}; do
-    kill -0 $flying[$name] 2> /dev/null && continue
-    unset "flying[$name]"
-    progress_took $name $(( SECONDS - began[$name] ))
-    if [[ -f $out/$name.beside ]]; then again+=(${(M)beside:#$name\|*}); progress_more $name; fi
-    progress_beside $lanes ${(k)flying}
-  done
-done
+}
+(( $#beside )) && side_by_side $lanes $beside
+# (one that's drawn by the processor uses about two cores of it)
+(( $#drawn )) && side_by_side $(( lanes > 3 ? lanes / 2 : 2 )) $drawn
 for line in $again; do
   progress_step ${line%%|*}
   fly $line
