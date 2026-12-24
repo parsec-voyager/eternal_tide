@@ -23,12 +23,19 @@ held=0; woke=0; paused=-
 restore() {
   [[ $paused != - ]] && $A shell setprop debug.oculus.guardian_pause ${paused:-0}
   (( woke )) && $A shell am broadcast -a com.oculus.vrpowermanager.automation_disable > /dev/null
+  (( held )) && ${0:A:h}/quest_hold.sh busy 0
   (( woke || held )) && echo "headset: $( [[ $paused != - ]] && echo "boundary back as it was, " )$( (( held )) && echo "still held" || echo "left to sleep")"
   true
 }
 trap restore EXIT
 trap 'exit 1' INT TERM HUP
-[[ $(${0:A:h}/quest_hold.sh status 2>/dev/null) == held* ]] && held=1
+hold=$(${0:A:h}/quest_hold.sh status 2>/dev/null)
+if [[ $hold == *(too hot|no power)* ]]; then
+  echo "quest_test.sh: $(head -1 <<< $hold): nothing started. Its charger and its heat looked at, quest_hold.sh on or off"
+  trap - EXIT
+  exit 3
+fi
+[[ $hold == held* ]] && held=1 && ${0:A:h}/quest_hold.sh busy $limit
 if (( ! held )) && $A shell dumpsys vrpowermanager | grep -q "LastEvent: PROX_OFF"; then
   woke=1
   $A shell input keyevent KEYCODE_WAKEUP
@@ -139,6 +146,9 @@ if (( ! follow )); then
   # (the test's arguments, if the app never started to read and delete them: the plain start below would run the test
   # again with nobody watching, the review of 18 December 2026)
   $A shell "run-as $P rm -f files/launch_args" 2> /dev/null
-  $A shell am start -n $P/com.godot.game.GodotAppLauncher > /dev/null
+  # (not on a headset whose hold ended meanwhile, for its heat or its power: it sleeps)
+  if (( ! held )) || [[ $(${0:A:h}/quest_hold.sh status 2>/dev/null) == held* ]]; then
+    $A shell am start -n $P/com.godot.game.GodotAppLauncher > /dev/null
+  fi
 fi
 cat $out/log.txt

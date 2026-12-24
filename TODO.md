@@ -1799,6 +1799,12 @@ Each Python module deleted once its Rust version has flown in Blender; `build_pr
 
 ## 7. Housekeeping
 
+### [ ] A hold that ends without power, on a headset being worn
+
+`tools/quest_hold.sh`'s hold ends by itself after heat or lost power (24 December), and then stops the app and sleeps
+only if nobody wears the headset, by its sensor's last event. Seen right lying down; worn, to look at once: the hold
+on, the headset on a face, the cable out for a minute. Wanted: the flight goes on.
+
 ### [ ] The add-on into this repo, and the internal names
 
 Once section 6 is done: the add-on moved into this repo as `blender/`, its history kept and its own GPL-3
