@@ -11,7 +11,7 @@ real momentum and handles the same at every size, whether you're as big as a mou
 
 The worlds are made to be fallen into. There are spheres, rings, knots and planes covered in endless tilings, with
 frames of posts and horseshoe arches standing on them, and some of the patterns, like Penrose's, never repeat. There
-are fractals: a Sierpinski tetrahedron, a galaxy of gem-colored cubes that keep splitting, and the Mandelbrot set as
+are fractals: a Sierpinski tetrahedron, Cantor cubes made of ever smaller gem-colored ones, and the Mandelbrot set as
 a floor to skim over. And there's the Earth, from orbit down to the rooftops, in Google's photorealistic 3D tiles.
 
 Fly it on a computer, or standalone in a Meta Quest 3, with an RC radio, a gamepad or the Quest's own controllers. A
@@ -79,7 +79,8 @@ scale (its floors and frames at every level), worked out as flat arrays for the 
   (`sub_ground`).
 - **Sphere maps:** the cube's and the icosahedron's charts, worlds, plans, frames' pieces and giant levels
   (`sphere_*`), and a planet's tiles (`planet`).
-- **Fractals:** the endless digit fractals (`fractal`) and the Mandelbrot floor (`mandelbrot`).
+- **Fractals:** the endless digit fractals (`fractal`), the Mandelbrot floor (`mandelbrot`), and the solid ones drawn a
+  ray a pixel (`march`: the Menger sponge and the Mandelbulb, a first trial).
 
 Not here yet: the builds the add-on still makes in Python, and its tick, which calls the engine a piece at a time
 ([TODO.md](TODO.md), "Blender on the Rust engine").
@@ -138,10 +139,11 @@ is built on a Mac. How to start and fly it, for whoever gets it: [docs/playing.t
 ## Tests
 
 ```
-cargo test --release
+cargo test --profile quick
 python3 -I python/tests/test_vectors.py
 python3 -I python/tests/test_engine.py      (needs the compiled module)
-tools/regress.sh <out folder> mac           (the game's verdict tests, in windows kept out of the way; quest: the headset's)
+tools/regress.sh <out folder> mac           (the game's verdict tests, in windows kept out of the way; quest: the headset's;
+                                            public: on a Mac with this repo's maps alone)
 tools/mac_battery.sh <out folder>           (the flight tests on thirteen maps; tools/quest_battery.sh: in the headset)
 ```
 

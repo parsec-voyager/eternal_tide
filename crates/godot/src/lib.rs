@@ -17,6 +17,9 @@ mod frames;
 mod low_pass;
 mod mandelbrot;
 mod map;
+mod march;
+mod march_low;
+mod marks;
 mod mesh_data;
 mod meshes;
 mod pace;
@@ -29,6 +32,7 @@ mod planet;
 mod rays;
 mod readouts;
 mod reloaded;
+mod rooms;
 mod rungs_ahead;
 mod scene;
 mod sphere;
@@ -38,6 +42,7 @@ mod util;
 mod warmer;
 mod window;
 mod workers;
+mod xr_region;
 use built_levels::*;
 
 use crate::drone::GodotDrone;
@@ -238,7 +243,7 @@ pub struct ErSurfaceMap {
     loops: i64,
     recenters: i64,
     /// Places the host marks, with a radius each (map units; mark_places()): carried from world to world as the drone is
-    marks: Vec<(V3, f64)>,
+    marks: Vec<marks::Mark>,
     /// The floor: a cells map's is the CellFloor inside (floor.floor), ticked as a cells floor; a substitution map's
     /// is ticked whole, with the map's kept levels (shared with the workers' builds)
     floor: SubFloor,
@@ -1908,9 +1913,8 @@ impl ErSurfaceMap {
                     shown.base = [0, 1, 2].map(|a| offset[a] + scale * shown.base[a]);
                     shown.scale *= scale;
                 }
-                for (place, radius) in &mut self.marks {
-                    *place = [0, 1, 2].map(|a| offset[a] + scale * place[a]);
-                    *radius *= scale;
+                for mark in &mut self.marks {
+                    mark.rescale(offset, scale);
                 }
                 for kept in [&mut self.plain.whole.shown, &mut self.plain.near.shown] {
                     if let Some(shown) = kept.as_mut() {

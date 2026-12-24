@@ -16,7 +16,7 @@ use eternal_return_engine::mesh::Mesh;
 use eternal_return_engine::near;
 use eternal_return_engine::numbers::Q5;
 use eternal_return_engine::rule::{Rule, Tile};
-use eternal_return_engine::smooth::{Smooth, Stop};
+use eternal_return_engine::smooth::{Need, Smooth, Stop};
 use eternal_return_engine::sub_pieces::{self, Labels};
 use eternal_return_engine::supply::Supplier;
 use serde_json::Value;
@@ -218,13 +218,27 @@ impl SubMap {
 
     /// A call of the chart's made until it is answered: what a smooth chart's trees lack (`Stop::Need`) given by the
     /// supplier, and the call made again whole (a flat map's chart never asks)
-    pub fn asked<T>(&self, mut ask: impl FnMut() -> Result<T, Stop>) -> Result<T, Stop> {
+    pub fn asked<T>(&self, ask: impl FnMut() -> Result<T, Stop>) -> Result<T, Stop> {
+        self.asked_with(Supplier::give, ask)
+    }
+
+    /// asked(), each answer given with what the call will ask for next, as the game gives it (Supplier::give_ahead():
+    /// the same answers): for a call that lacks thousands, which starts over at each
+    pub fn asked_ahead<T>(&self, ask: impl FnMut() -> Result<T, Stop>) -> Result<T, Stop> {
+        self.asked_with(Supplier::give_ahead, ask)
+    }
+
+    fn asked_with<T>(
+        &self,
+        give: fn(&mut Supplier, &Smooth, &Need) -> Result<(), Stop>,
+        mut ask: impl FnMut() -> Result<T, Stop>,
+    ) -> Result<T, Stop> {
         loop {
             match ask() {
                 Err(Stop::Need(need)) => {
                     let smooth =
                         self.smooth.as_ref().ok_or_else(|| Stop::Bad("a flat chart asked for a tree".into()))?;
-                    smooth.supplier.lock().unwrap().give(&smooth.chart, &need)?;
+                    give(&mut smooth.supplier.lock().unwrap(), &smooth.chart, &need)?;
                 }
                 other => return other,
             }

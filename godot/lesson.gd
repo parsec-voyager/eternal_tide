@@ -99,6 +99,10 @@ var looked := 0.0
 ## the map's own up, out where the whole ring is, to the ground's (0 to 1)
 var guiding := ""
 var leaned := 0.0
+## Whether what the lesson says and marks is shown now: not while its world loads, the panel or the menu is up, or in a
+## pause
+var showing := false
+## The screen's picture (none in the headset, which has a layer for each part)
 var canvas: Control
 var line: PanelContainer
 var line_row: HBoxContainer
@@ -157,9 +161,10 @@ func _process(delta: float) -> void:
 	if main.loads != load_of:
 		finish()
 		return
-	var on: bool = main.load_hold < 0.0 and not main.busy() and not get_tree().paused
-	canvas.visible = on
-	if not on:
+	showing = main.load_hold < 0.0 and not main.busy() and not get_tree().paused
+	if canvas != null:
+		canvas.visible = showing
+	if not showing:
 		if main.xr != null:
 			for shown in [words_layer, ring_layer, arrow_layer]:
 				shown.visible = false
@@ -186,7 +191,8 @@ func _process(delta: float) -> void:
 				through(delta)
 	fly(delta)
 	say()
-	canvas.queue_redraw()
+	if canvas != null:
+		canvas.queue_redraw()
 
 
 func next() -> void:
@@ -269,7 +275,7 @@ func find_ring() -> void:
 	for a in big:
 		ring_reach = maxf(ring_reach, a["at"].distance_to(middle))
 	ring = middle
-	mark({})
+	main.map.mark_places(PackedVector4Array([Vector4(ring.x, ring.y, ring.z, ring_reach)]), 0)
 	began = size()
 	next()
 
@@ -281,12 +287,15 @@ func mark(a: Dictionary) -> void:
 	arch = a
 	passed = false
 	looked = 0.0
-	var places := PackedVector4Array([Vector4(ring.x, ring.y, ring.z, ring_reach)])
+	var places := PackedVector4Array()
+	if main.map.marked_places().is_empty():
+		places.append(Vector4(ring.x, ring.y, ring.z, ring_reach))
 	if not a.is_empty():
 		var at: Vector3 = a["at"]
 		places.append(Vector4(at.x, at.y, at.z, a["radius"]))
 		side = signf(a["through"].dot(at))
-	main.map.mark_places(places)
+	# (the ring's the first of them, held by the map all along: where() has it no farther off than Godot's floats go)
+	main.map.mark_places(places, 1)
 	where()
 
 
@@ -442,9 +451,6 @@ func color_name(color: Color) -> String:
 
 
 func build() -> void:
-	canvas = Control.new()
-	canvas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	line = sheet()
 	line_row = HBoxContainer.new()
 	line_row.add_theme_constant_override("separation", 10)
@@ -455,6 +461,9 @@ func build() -> void:
 	if main.xr != null:
 		build_layers()
 		return
+	canvas = Control.new()
+	canvas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(canvas)
 	canvas.draw.connect(draw)
 	skip = sheet()
@@ -642,7 +651,7 @@ func quad(view: SubViewport, order: int) -> OpenXRCompositionLayerQuad:
 ## near the view's middle, pointing there, while it's out of sight. Placed as the HUD's are, after the frame's flight
 ## (xr.gd's place())
 func place_layers() -> void:
-	if not canvas.visible or step < 0:
+	if not showing or step < 0:
 		return
 	where()
 	var delta := get_process_delta_time()

@@ -68,6 +68,11 @@ impl Records {
         self.drawn.contains_key(&d)
     }
 
+    /// Whether level d has a build, drawn or waiting to be
+    pub fn is_built(&self, d: i64) -> bool {
+        self.drawn.contains_key(&d) || self.ready.contains_key(&d)
+    }
+
     /// The coarsest level drawn
     pub fn coarsest_drawn(&self) -> Option<i64> {
         self.drawn.keys().next().copied()

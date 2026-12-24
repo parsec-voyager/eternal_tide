@@ -16,17 +16,19 @@ var main
 var failures := 0
 
 
-## Godot's script errors while it runs
+## Godot's errors and warnings while it runs, its scripts' and its own (a drawing given a point that's no number)
 class Errors extends Logger:
 	var lock := Mutex.new()
 	var found := PackedStringArray()
 
 	func _log_error(function: String, file: String, line: int, code: String, rationale: String, _editor_notify: bool,
-			error_type: int, _script_backtraces: Array) -> void:
-		if error_type == Logger.ERROR_TYPE_SCRIPT:
-			lock.lock()
-			found.append("%s %s:%d %s %s" % [function, file, line, code, rationale])
-			lock.unlock()
+			_error_type: int, script_backtraces: Array) -> void:
+		var from: String = "" if script_backtraces.is_empty() else ", from " + script_backtraces[0].format().replace("\n", " ")
+		lock.lock()
+		# (one said each frame, or for each point of a line, is kept a few times)
+		if found.size() < 20:
+			found.append("%s %s:%d %s %s%s" % [function, file, line, code, rationale, from])
+		lock.unlock()
 
 	func _log_message(_message: String, _error: bool) -> void:
 		pass
@@ -263,7 +265,7 @@ func run() -> void:
 	main.ui.change("app", "fly_with", "joypad")
 	await frames(3)
 	check("a radio always flies as a pilot's", not main.camera.easy and not main.camera.keys().has("look_x"), main.camera.keys())
-	check("no script errors", errors.found.is_empty(), errors.found)
+	check("no errors or warnings", errors.found.is_empty(), errors.found)
 	print("EASY CONTROLS %s" % ("PASS" if failures == 0 else "FAIL (%d)" % failures))
 	await frames(3)
 	get_tree().quit()

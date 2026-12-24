@@ -178,7 +178,8 @@ fn detail_angle(pixels: f64) -> f64 {
     if pixels > 0.0 { pixels / PIXELS_A_RADIAN } else { 0.0 }
 }
 
-/// An instance's floats in a MultiMesh's buffer: its 3 x 4 transform, then its custom data (its bend: instances())
+/// An instance's floats in a MultiMesh's buffer: its 3 x 4 transform, then its custom data (its bend and its number:
+/// instances())
 const INSTANCE_FLOATS: usize = 16;
 /// Diving, the levels wanted within this long are built before they are (parts.EARLY_TIME), this many at most
 /// (parts.EARLY_MOST)
@@ -695,8 +696,9 @@ impl Frames {
     /// The level objects, made under parent (the map's node: Blender's axes), and the pieces' meshes; host the node's
     /// class, which the frames' warnings name
     pub fn new(map: &FramesMap, parent: &mut Gd<Node3D>, host: &'static str) -> Frames {
-        let shaders = [SHADER.to_string(), under_shader()]
-            .map(|code| crate::kept_shader(&crate::material_code(&crate::looked(&code))));
+        let shaders = [SHADER.to_string(), under_shader()].map(|code| {
+            crate::kept_shader(&crate::material_code(&crate::numbered(&crate::looked(&code), PIECE_NUMBER)))
+        });
         let mut material = ShaderMaterial::new_gd();
         material.set_shader(&shaders[0]);
         // (the one from under the surface compiled now too: first set as the camera first went under, dress(), it
