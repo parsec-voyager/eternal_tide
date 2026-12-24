@@ -1544,11 +1544,16 @@ Left:
   the size each way; with the hidden tiles drawn too, up to 8.7 high up and 10.0 low down. No ground missing in the
   eight pictures. Left: a long dive's memory there, and how it flies (the pilot's flight above).
 - The monkeys' own meshes joined into one closed surface (head and eyes) by scripts that aren't in the repo.
-- Google's tiles on a shape: not tried (a billed session, the user's to start), and their terms are silent on bending.
-  The synthetic tileset, whose tiles are made as theirs are, goes on.
+- Google's tiles on both monkeys, the user's wish of 24 December ("i wanted them to use google earth tiles via the
+  api"): ready, flown only with made-up ground served as Google serves its tiles (its rough coarse tiles too). The first
+  flight with Google's own is the user's (a billed session). Their terms are silent on bending: ask Google before a
+  store version has it.
 
-Last checked: 2026-12-24, this pull request: the flights above, in the cloud with software drawing; the Earth
-as it was, five views nine times over against main's (the same to the last pixel but in two runs, 1 to 3 pixels of
+Last checked: 2026-12-24: Google's tiles, by a stand-in for its server on the same machine: four views of each monkey as
+with the made-up ground directly (over 24 levels of 255 apart in at most 0.02% of the pixels), and with coarse tiles as
+rough as Google's (0.19%, 0.28 before their heights were held); nothing standing in, nothing missing; `reload_map` with
+the autopilot's dive and climb on both, PASS; round and back over a town, 2 s for 13. Before that, the same day: the
+flights above, in the cloud with software drawing; the Earth as it was, five views nine times over against main's (the same to the last pixel but in two runs, 1 to 3 pixels of
 230,400, why isn't known; main's own runs were all the same; made before the last two mends, which change nothing on a
 globe), `earth_synthetic` and `fast_approach` (16 dives) PASS. The cheaper sky and the eased horizon, the same day: old and
 new pictures from six views of each monkey (the same to the eye but on the flat-faced one from 200 km up, where the far

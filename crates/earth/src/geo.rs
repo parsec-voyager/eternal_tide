@@ -19,6 +19,10 @@ pub const WGS84_B: f64 = WGS84_A * (1.0 - WGS84_F);
 pub const RADIUS: f64 = 6371008.8;
 /// The lowest ground on Earth (the Dead Sea's shore is 430 m below sea level), for the horizon
 pub const LOWEST: f64 = -500.0;
+/// ... and the highest, with room
+pub const HIGHEST: f64 = 9000.0;
+/// How deep under a tile's ground its skirt may hang on a shape, of the tile's radius
+const SKIRT: f64 = 0.015;
 
 pub fn add(a: V3, b: V3) -> V3 {
     [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
@@ -249,7 +253,7 @@ impl Globe {
         }
         if let Globe::Shape(shape) = self {
             if length(center) < 0.5 * RADIUS {
-                return shape.bounds(&[], LOWEST, 9000.0, f64::INFINITY);
+                return shape.bounds(&[], LOWEST, HIGHEST, f64::INFINITY);
             }
             let (mut ways, mut low, mut high) = (Vec::with_capacity(75), f64::INFINITY, f64::NEG_INFINITY);
             for k in 0..75 {
@@ -259,7 +263,8 @@ impl Globe {
                 ways.push(outward(lat, lon));
                 (low, high) = (low.min(h), high.max(h));
             }
-            return shape.bounds(&ways, low, high, 0.5 * radius / RADIUS);
+            let [least, most] = heights(radius);
+            return shape.bounds(&ways, low.clamp(least, most), high.clamp(least, most), 0.5 * radius / RADIUS);
         }
         if radius > MOVED_WHOLE * RADIUS || length(center) < 0.5 * RADIUS {
             let radius = radius + MOVED_MOST;
@@ -268,6 +273,13 @@ impl Globe {
         let grown = |x: f64| x * 1.01 + radius * radius / RADIUS + 1.0;
         (self.place(center), grown(radius), axes, halves.map(grown), 1.0)
     }
+}
+
+/// The heights the ground of a tile this big (its radius, meters) can have on a shape. Google's coarsest tiles are flat
+/// triangles hundreds of kilometers across, with corners up to 40 km over sea level and 200 km under it, and their boxes
+/// reach thousands of kilometers up and down; on ground scaled 32 times that would stick out of a shape's other side.
+pub fn heights(radius: f64) -> [f64; 2] {
+    [LOWEST - SKIRT * radius, HIGHEST]
 }
 
 /// Two unit vectors across up, square to each other: with up, a frame (side, other, up) with side x other = up
@@ -322,6 +334,40 @@ mod tests {
                     }
                 }
             }
+        }
+    }
+
+    /// Google's boxes round its coarsest tiles reach thousands of kilometers over the ground and under it: on a shape
+    /// they're put round the ground alone
+    #[test]
+    fn a_loose_box_on_a_shape() {
+        let shape: &'static Shape = Box::leak(Box::new(crate::shape::tests::sphere(30, 2.0)));
+        let globe = Globe::Shape(shape);
+        for (lat, lon, size) in [(45.0f64, 45.0f64, 90.0f64), (-20.0, 130.0, 45.0), (10.0, -70.0, 11.25)] {
+            let up = outward(lat.to_radians(), lon.to_radians());
+            let (east, north) = across(up);
+            let axes = [east, north, up];
+            let place = |i: usize, j: usize, h: f64| {
+                let at = |k: usize| size * (k as f64 / 8.0 - 0.5);
+                ((lat + at(i)).to_radians(), (lon + at(j)).to_radians(), h)
+            };
+            let (mut least, mut most) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+            for k in 0..162 {
+                let (a, b, h) = place(k % 9, k / 9 % 9, if k < 81 { 0.0 } else { HIGHEST });
+                let p = ecef(a, b, h);
+                least = [0, 1, 2].map(|k| least[k].min(dot(p, axes[k])));
+                most = [0, 1, 2].map(|k| most[k].max(dot(p, axes[k])));
+            }
+            let center = (0..3).fold([0.0; 3], |c, k| add(c, times(axes[k], 0.5 * (least[k] + most[k]))));
+            let halves = [0, 1, 2].map(|k| 0.5 * (most[k] - least[k]));
+            let (middle, radius, turned, wide, _) = globe.volume(center, length(halves), axes, halves);
+            for k in 0..162 {
+                let (a, b, h) = place(k % 9, k / 9 % 9, if k < 81 { 0.0 } else { HIGHEST });
+                let d = sub(globe.at(a, b, h), middle);
+                assert!((0..3).all(|k| dot(d, turned[k]).abs() <= wide[k]), "{size}: out of its box");
+            }
+            // (twice the Earth's size, so twice as big, and little more: 1.4 and 1.9 times that with the boxes' own heights)
+            assert!(radius < 2.0 * 1.3 * length(halves), "{size}: {} times", radius / length(halves));
         }
     }
 }
