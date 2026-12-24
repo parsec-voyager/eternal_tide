@@ -32,10 +32,9 @@ bad=0 began=$SECONDS
 
 if (( ${parts[(Ie)tests]} )); then
   # 74's own two; then what a change of the floor and the 3D frames wants on a torus, a knot and the monkeys (74 and 90).
-  # (frames_view_floor isn't here: with 74 it fails by its limit, which the PR's to settle. The group's README says why)
   tests=(level_off level_off_knot nearest_part still_view surface_under_design frames_view
-    frames_view_flight xr_yoyo sub_floor_flight piece_size_live arch_pop fast_at_what_you_see grown_view fog_lens_clip
-    frames_far frames_glide reload_map)
+    frames_view_floor frames_view_flight xr_yoyo sub_floor_flight piece_size_live arch_pop fast_at_what_you_see
+    grown_view fog_lens_clip frames_far frames_glide reload_map)
   rm -f $out/tests{,_main}/summary.txt
   $here/regress.sh $out/tests mac $tests | grep --line-buffered '^regress [a-z_]*\( errors\)*: ' | tee -a $out/summary.txt
   # The group's have to say PASS, and no errors: one that wasn't flown (SKIPPED, NO VERDICT, no line at all) didn't pass.
