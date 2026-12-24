@@ -93,9 +93,10 @@ its maps whole by it; Godot reads its maps by it and has its own floor and frame
 on the GPU.
 
 - A map's data (the Blender add-on's, or a map file's): `lib.rs` (`Surface`, a map read, checked and ready to ask),
-  `complete.rs` (what the data leaves out worked out: a file for a host that reads files, a mesh fitted), `labeled.rs`
-  (a substitution map's tiles by their labels), `shape.rs` (the 3D frames' solids), `constants.rs` (how a floor is
-  drawn: the shares, slacks and margins both hosts build by).
+  `complete.rs` (what the data leaves out worked out: a file for a host that reads files, a mesh fitted), `polygons.rs`
+  (a mesh with faces of five or more sides cut into tiles the lattice has), `labeled.rs` (a substitution map's tiles by
+  their labels), `shape.rs` (the 3D frames' solids), `constants.rs` (how a floor is drawn: the shares, slacks and
+  margins both hosts build by).
 - The flight over one: `flown.rs` (`Flown`: a tick of all it draws), `place.rs` (the point below, loops, recenters,
   crossings), `floor.rs` (which levels are drawn, built and kept: built on the workers in flight, all at once at a
   start), `plain.rs` (the map's own surface), `frames.rs` (the 3D frames' levels, instanced and giant) with

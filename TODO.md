@@ -1921,7 +1921,11 @@ GitHub has only the engine, as the add-on's wheels; the README's pitch says so, 
 
 ## 8. Later ideas
 
-### [ ] Faces of five or more sides taken as they are (today a build script cuts them into triangles)
+### [~] Faces of five or more sides taken as they are (the add-on's half)
+
+The engine takes them (23 December: a four-sided tile at each corner, `crates/surface/src/polygons.rs`). Left: the
+Blender add-on's Tile Selected Object, whose Own Faces and Penrose still cut them into triangles. Its change is written
+and checked, on top of the add-on's half of the surface maps, and goes out after it, on a core release that has this.
 
 ### [ ] More controls than the radio's switches
 
@@ -1948,7 +1952,8 @@ The user's to say or to try (each written out in its item above):
   torus 37 to 70, outside the maps' ticks and with no second map being made ready (`tests/reload_map.gd` says so; not
   looked into). A map changed in the first seconds of a flight there can still hold the drone a second or two, while its
   first surfaces are built. The Penrose plane's new map has a first tick of 0.1 to 0.17 s in the cloud: its giant levels
-  all cut in it (`decide` and `finish` in `tick_cost()`).
+  all cut in it (`decide` and `finish` in `tick_cost()`). An Earth map keeps the tiles it has, unless
+  the file names others or another shape (`take_tiles()`).
 - The spectator view in Resolume or VDMX; the tree maps' branches at the tips or along each branch (section 5).
 
 Older, unchanged:

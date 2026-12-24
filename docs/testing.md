@@ -450,6 +450,11 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-24 a reload's longest frame was told with no word of where in the reload it was: the Mac's 0.1 and 0.5 s ones were
   the new map's first tick, asking the smooth chart 40 to 100 numbers with the chart's warmer at the supplier too ->
   `reload_map.gd` names what the reload was at in it, the new map's tick, its length and its wait.
+- 12-24 an Earth map was reloaded only over the synthetic tiles, all in at once: with tiles that come slowly the new map
+  took over on the planet's coarsest, their ground a kilometer off under a low drone, which jumped with it ->
+  `reload_map.gd` on an Earth wrapped onto a shape (`tools/shape_map.py`, made-up tiles), several at once so they're slow.
+  Near the ground its PAUSED may still say another HEIGHT or JUMPED: a flight gone on after a pause has that step with no
+  reload too, the ground having got finer meanwhile.
 - 12-24 the start menu and the lesson were tested with a new profile only, answered at once, on the first map and on a
   machine that flies: a pilot's profile from before, the first question left unanswered, a second world, a flight begun
   from the menu on a map that starts looking down, a Mac that follows a pilot and a pilot's own settings for the
