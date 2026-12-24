@@ -68,8 +68,9 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   closures.
 - **Built against build-free floors:** `tools/floor_truth.sh`.
 - **The panel's Cavity and Outlines, or a solid material:** `tests/blender_lines.gd` on a map with frames, a scene map
-  and a fractal one: off, the picture is as without them; on, each line's strength is Blender's. It prints what they
-  cost, with `--rendering-method mobile` that they do nothing there.
+  and a fractal one, and on a solid fractal (which hands them its pixels' normals itself, `march_lined.gdshaderinc`):
+  off, the picture is as without them; on, each line's strength is Blender's. It prints what they cost, with
+  `--rendering-method mobile` that they do nothing there.
 - **The solid fractals (`march.rs`, `march_*.gdshader`):** the engine's test (`cargo test -p eternal_return_engine
   --test march`: every distance against whole numbers, to 250 decades down, at corners, edges and creases too), and the
   picture against the engine by `tests/march_check.gd` with `--drone`, on a few maps `tools/march_map.py` starts deep
