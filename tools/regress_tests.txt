@@ -95,6 +95,7 @@ xr_menu               | quest | 150 | --map=res://maps/torus_strapwork.json
 xr_panel              | quest | 120 | --map=res://maps/torus_strapwork.json
 xr_panel_list         | quest | 200 | --map=res://maps/torus_strapwork.json
 xr_rooms              | quest | 120 | --map=res://maps/rooms.rooms.json
+xr_shut               | quest | 120 | --map=res://maps/torus_strapwork.json
 xr_stereo             | quest | 90  | @after=stereo_pairs.py --map=res://maps/monkey.json
 xr_throttle           | quest | 120 | --map=res://maps/torus_strapwork.json
 xr_velocity           | quest | 120 | --map=res://maps/torus_strapwork.json

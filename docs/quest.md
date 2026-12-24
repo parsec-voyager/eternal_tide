@@ -79,6 +79,10 @@ log buffer: `adb logcat -G 16M`.
   [pitfalls.md](pitfalls.md) (never place anything by `SCREEN_UV` in the headset).
 - A viewport drawn with `UPDATE_ONCE` into an OpenXR composition layer gets a new static swapchain each draw: use
   `draw_now()` (`UPDATE_ALWAYS` one frame, then `DISABLED`) for anything redrawn often.
+- Never hide or free an OpenXR composition layer by its `visible` or `queue_free()`: use `xr.gd`'s `hide_layer()`,
+  `show_layer()` and `drop_layer()`. Godot 4.7 destroys a hidden layer's images as the next frame starts, while the GPU
+  may still be drawing the last one into them, and the headset loses its graphics device ("Vulkan device was lost", the
+  app gone). `tests/xr_shut.gd` shuts the panel 300 times.
 
 - The headset's own menu open over the flight, or the headset off: OpenXR's session loses its focus
   (`session_visible` after `session_focussed`; taken off, `session_synchronized` and `session_stopping` too). `xr.gd`

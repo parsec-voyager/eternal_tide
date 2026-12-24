@@ -55,7 +55,8 @@ func opened(steps := ["session_visible"]) -> void:
 	else:
 		for step in steps:
 			openxr.emit_signal(step)
-	await frames(2)
+	# (a layer hidden goes some frames later: xr.gd's hide_layer())
+	await frames(5)
 
 
 func shut() -> void:

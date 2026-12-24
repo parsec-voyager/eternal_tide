@@ -144,10 +144,7 @@ func finish() -> void:
 		curtain(false)
 	for shown in [words_layer, ring_layer, arrow_layer]:
 		if shown != null:
-			# (the layer first: gone after its picture, it asked for it once more)
-			var view: SubViewport = shown.layer_viewport
-			shown.queue_free()
-			view.queue_free()
+			main.xr.drop_layer(shown)
 	main.show_text(main.ui.app("text"))
 	main.ui.profile["app"]["lesson_done"] = true
 	main.ui.save()
@@ -170,7 +167,7 @@ func _process(delta: float) -> void:
 	if not showing:
 		if main.xr != null:
 			for shown in [words_layer, ring_layer, arrow_layer]:
-				shown.visible = false
+				main.xr.hide_layer(shown)
 		return
 	where()
 	if step < 0:
@@ -677,11 +674,11 @@ func place_layers() -> void:
 	var to: Vector3 = Vector3.ZERO if what.is_empty() else xr.origin.global_transform.basis.orthonormalized().inverse() * (what[0] - eyes)
 	var seen := to != Vector3.ZERO and gaze.angle_to(to) < deg_to_rad(40.0)
 	var half := 0.0 if what.is_empty() else atan(what[1] / maxf(to.length(), 1e-300))
-	xr.show_layer(ring_layer, seen and half < deg_to_rad(50.0))
-	xr.show_layer(arrow_layer, to != Vector3.ZERO and not seen)
-	if ring_layer.visible:
+	var ringed: bool = xr.show_layer(ring_layer, seen and half < deg_to_rad(50.0))
+	var pointed: bool = xr.show_layer(arrow_layer, to != Vector3.ZERO and not seen)
+	if ringed:
 		xr.mark(ring_layer, to, atan(tan(maxf(half, deg_to_rad(2.0))) / MARK_SHARE), Vector3.ZERO)
-	if arrow_layer.visible:
+	if pointed:
 		# (the picture's up along the way to turn)
 		var across := (to - gaze * to.dot(gaze)).normalized()
 		var stands := (gaze + across * tan(deg_to_rad(ARROW_OFF))).normalized()
