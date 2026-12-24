@@ -1,27 +1,30 @@
-# The verdict tests tools/regress.sh runs: one a line, `name | where | seconds | the flight's arguments`.
-# where: mac (tools/godot_test.sh, windowed) or quest (tools/quest_test.sh, the headset); mac! a spectator's, run on
-# the Mac only while the headset isn't flying (its pilot's packets, its view among them, are followed instead: 14
-# December 2026); radio and syphon need a radio plugged in or a Syphon reader open (run by name, by hand). The arguments as each test was
-# last run when it was written or mended (its command line in the sessions' transcripts), the test's own profile and
-# --test= added by the runner (@test=<name>: another test's script, flown this entry's way; @after=<tool>: a tool
-# of tools/ run on the Mac with --verdict and the test's pictures, its lines the test's too); @flight:<map> is the newest recorded flight of that map (flights/), @out a folder of the
-# test's own (--out= is godot_test.sh's); --map=@made:<name> a map one of this repo's tools makes (regress.sh's
-# make_map); a map in godot/tests/maps/ is one only tests fly (exported, so not in git; out of godot/maps/, all of whose
-# maps the game lists and the headset's app holds); @res=WxH the window's size (Godot's --resolution); @fps=N every
-# frame 1/N s of the flight, however long it took (Godot's --fixed-fps: for a flight that has to be even on a busy
-# machine too). @script: a test that is a script of its own with no flight (extends SceneTree), run headless. @beside:
-# one that's flown while others are, on a Mac (tools/regress.sh says how): what it checks waits for what it needs, not for so many frames or seconds, and it
-# uses no port. A new test starts without. @pc: flown on Linux and Windows too, where GitHub's machines have no graphics
-# chip and the processor draws, 2 to 20 pictures a second; @pc=headless: the same without drawing, 72 frames a second,
-# for a test that looks at no picture; @pc=beside: that, and several of them at once (one that uses no port); @pc=slow:
-# drawn, and slow: GitHub flies those on a Linux machine of their own. Marked once it has passed there several times in
-# a row: a new test starts without. For a run with the repo's own maps alone
-# (`regress.sh <out> public`): @public=no, left out of it; @public=--maps=<...>, this in place of the test's own --maps=.
-# Left out are those that need the lesson's own world (lesson_check), a pilot's own flight (spectator_order), a planet's
-# tiles, a flight recorded on a map that isn't there (level_off, replay_smooth_scene), or are held to a figure of one
-# (frames_glide: the frames' reach in the Darb torus's budget). Nothing else is added:
-# --window gives a smaller window than none, and a test's pixel counts were set at the one it was verified in
-# (drone_shift's pivot mark: 112 pixels without, 20 with). Tests a battery already runs (floor_order, hover_flicker, surface_level, xr_loops) are left to it.
+# The verdict tests tools/regress.sh runs: one a line, `name | where | seconds | the flight's arguments`. where: mac
+# (tools/godot_test.sh, windowed) or quest (tools/quest_test.sh, the headset), or standin, the headset made up in Linux
+# alone (tools/stand_in_headset.sh; @standin: one of the headset's that's flown there too, @standin=<argument> with that
+# then, by `regress.sh <out> standin`); mac! a spectator's, run on the Mac only while the headset isn't flying (its
+# pilot's packets, its view among them, are followed instead: 14 December 2026); radio and syphon need a radio plugged
+# in or a Syphon reader open (run by name, by hand). The arguments as each test was last run when it was written or
+# mended (its command line in the sessions' transcripts), the test's own profile and --test= added by the runner
+# (@test=<name>: another test's script, flown this entry's way; @after=<tool>: a tool of tools/ run on the Mac with
+# --verdict and the test's pictures, its lines the test's too); @flight:<map> is the newest recorded flight of that map
+# (flights/), @out a folder of the test's own (--out= is godot_test.sh's); --map=@made:<name> a map one of this repo's
+# tools makes (regress.sh's make_map); a map in godot/tests/maps/ is one only tests fly (exported, so not in git; out of
+# godot/maps/, all of whose maps the game lists and the headset's app holds); @res=WxH the window's size (Godot's
+# --resolution); @fps=N every frame 1/N s of the flight, however long it took (Godot's --fixed-fps: for a flight that
+# has to be even on a busy machine too). @script: a test that is a script of its own with no flight (extends SceneTree),
+# run headless. @beside: one that's flown while others are, on a Mac (tools/regress.sh says how): what it checks waits
+# for what it needs, not for so many frames or seconds, and it uses no port. A new test starts without. @pc: flown on
+# Linux and Windows too, where GitHub's machines have no graphics chip and the processor draws, 2 to 20 pictures a
+# second; @pc=headless: the same without drawing, 72 frames a second, for a test that looks at no picture; @pc=beside:
+# that, and several of them at once (one that uses no port); @pc=slow: drawn, and slow: GitHub flies those on a Linux
+# machine of their own. Marked once it has passed there several times in a row: a new test starts without. For a run
+# with the repo's own maps alone (`regress.sh <out> public`): @public=no, left out of it; @public=--maps=<...>, this in
+# place of the test's own --maps=. Left out are those that need the lesson's own world (lesson_check), a pilot's own
+# flight (spectator_order), a planet's tiles, a map that isn't there (replay_smooth_scene), or are held to a figure of
+# one (frames_glide: the frames' reach in the Darb torus's budget). Nothing else is added: --window gives a smaller
+# window than none, and a test's pixel counts were set at the one it was verified in (drone_shift's pivot mark: 112
+# pixels without, 20 with). Tests a battery already runs (floor_order, hover_flicker, surface_level, xr_loops) are left
+# to it.
 
 # The floor, the frames and the drone on the surface maps
 arch_pop              | mac   | 400 | @beside @pc=slow --map=res://maps/torus_strapwork.json --drone
@@ -42,8 +45,8 @@ frames_bend           | mac   | 240 | @beside @pc=beside --map=res://maps/sphere
 frames_far            | mac   | 120 | @beside @pc=beside --map=res://maps/torus_strapwork.json
 frames_glide          | mac   | 200 | --map=res://maps/darb_torus_smooth_frames.json --speed=4 @public=no
 grown_view            | mac   | 180 | @beside @pc=beside --map=res://maps/torus_strapwork.json
-level_off             | mac   | 300 | @res=1280x720 --window --map=res://maps/monkey_triangles_smooth.json @public=no
-level_off_knot        | mac   | 300 | @test=level_off @res=1280x720 --window --map=res://maps/knot_smooth.json @public=no
+level_off             | mac   | 300 | @pc=slow @res=1280x720 --window --map=res://maps/monkey_triangles_smooth.json
+level_off_knot        | mac   | 300 | @pc=slow @test=level_off @res=1280x720 --window --map=res://maps/knot_smooth.json
 nearest_part          | mac   | 300 | @beside @pc=beside --map=res://maps/monkey_triangles_smooth.json --thrusts=100
 piece_size_live       | mac   | 180 | @pc=headless @res=1280x720 --window --map=res://maps/darb_torus_smooth_frames.json
 still_view            | mac   | 180 | @pc=slow --map=res://maps/monkey_triangles_smooth.json --look=20
@@ -86,9 +89,9 @@ copies_fork_deep      | mac   | 200 | @pc @test=march_check --map=@made:fork_dee
 copies_fork_inside    | mac   | 200 | @pc @test=march_check --map=@made:fork_inside.copies.json --drone
 copies_forest         | mac   | 200 | @pc @test=march_check --map=@made:forest_in.copies.json --drone
 copies_forest_ground  | mac   | 200 | @pc @test=march_check --map=@made:forest_ground.copies.json --drone
-copies_forest_lace    | mac   | 200 | @test=march_check --map=@made:forest_lace.copies.json --drone --past=0.005
-copies_forest_puzzle  | mac   | 200 | @test=march_check --map=@made:forest_puzzle.copies.json --drone --past=0.004
-copies_forest_dragon  | mac   | 200 | @test=march_check --map=@made:forest_dragon.copies.json --drone
+copies_forest_lace    | mac   | 200 | @pc @test=march_check --map=@made:forest_lace.copies.json --drone --past=0.005
+copies_forest_puzzle  | mac   | 200 | @pc @test=march_check --map=@made:forest_puzzle.copies.json --drone --past=0.004
+copies_forest_dragon  | mac   | 200 | @pc @test=march_check --map=@made:forest_dragon.copies.json --drone
 copies_lines          | mac   | 200 | @pc @test=blender_lines --map=@made:forest_in.copies.json --rounds=1
 copies_flight         | mac   | 300 | @pc --map=res://maps/fork.copies.json --loops=3
 copies_flight_forest  | mac   | 300 | @pc @test=copies_flight --map=@made:forest.copies.json --loops=2
@@ -116,7 +119,7 @@ replay_smooth_copies  | mac   | 120 | @pc=headless @test=replay_smooth @fps=72 -
 replay_movie          | mac   | 180 | @res=1280x720 --window --map=res://maps/torus_strapwork.json --spectator --no-link --replay-state=@flight:torus_strapwork --replay-smooth --replay-speed=0 --replay-from=10 --replay-to=12 --movie=@out/movie.mp4 --ffmpeg=/opt/homebrew/bin/ffmpeg
 
 # The spectator, the HUD, the panel and the controls
-auto_resolution       | mac   | 240 | @res=1280x720 --window --map=res://maps/torus_strapwork.json --auto-resolution
+auto_resolution       | mac   | 240 | @pc @res=1280x720 --window --map=res://maps/torus_strapwork.json --auto-resolution
 attribution_wrap      | mac   | 300 | @beside @pc @res=1280x720 --window --map=res://maps/google_earth.earth.json --tiles=/nowhere/a/long/path/to/tiles/that/are/not/there/for/the/attribution/line/to/run/past/the/window/edge/and/then/some/more/folders/deeper/still/so/that/it/wraps/onto/a/second/line/at/any/window/width/tileset.json
 bindings_check        | mac   | 120 | @beside @pc=beside --map=res://maps/torus_strapwork.json
 hud_clock             | mac   | 120 | @pc=headless @res=1280x720 --window --map=res://maps/darb_torus_smooth_frames.json
@@ -148,27 +151,30 @@ lesson_check          | mac   | 200 | --map=res://maps/darb_torus_smooth_frames.
 # (the flight's sound: mixed and measured, played to no one, godot_test.sh)
 sound_check           | mac   | 90  | @pc=headless --map=res://maps/torus_strapwork.json --sound
 
-# The headset's (the overnight suite)
+# The headset's (the overnight suite; @standin: flown in the made-up headset too, once it has passed there several times.
+# Not xr_inside and xr_rooms, too slow there, nor xr_air, xr_follow, xr_panel_list and xr_velocity, which fail in it)
 xr_air                | quest | 120 | --map=res://maps/google_earth.earth.json --tiles=synthetic
-xr_camera             | quest | 150 | --map=res://maps/torus_strapwork.json
-xr_clip               | quest | 75  | --map=res://maps/torus_strapwork.json
-xr_earth              | quest | 100 | --map=res://maps/google_earth.earth.json --near=1.0 --tiles=synthetic
+xr_camera             | quest | 150 | @standin --map=res://maps/torus_strapwork.json
+xr_clip               | quest | 75  | @standin --map=res://maps/torus_strapwork.json
+xr_earth              | quest | 100 | @standin --map=res://maps/google_earth.earth.json --near=1.0 --tiles=synthetic
 # (the sky's planet under the tiles' globe at the Earth's start, in each eye: the made-up tiles with a globe)
 xr_sky                | quest | 120 | @test=xr_earth @after=earth_rim.py --map=res://maps/google_earth.earth.json --tiles=synthetic-globe --head=0.3,0.1,0
-xr_far                | quest | 75  | --map=res://maps/torus_strapwork.json
-xr_first_start        | quest | 110 | --map=res://maps/torus_strapwork.json --menu
+xr_far                | quest | 75  | @standin --map=res://maps/torus_strapwork.json
+xr_first_start        | quest | 110 | @standin --map=res://maps/torus_strapwork.json --menu
 xr_follow             | quest | 240 | --map=res://maps/torus_strapwork.json
-xr_glide              | quest | 120 | --map=res://maps/darb_torus_smooth_frames.json
-xr_hands              | quest | 200 |
-xr_hud_far            | quest | 120 | --map=res://maps/torus_strapwork.json
+xr_glide              | quest | 120 | @standin --map=res://maps/darb_torus_smooth_frames.json
+xr_hands              | quest | 200 | @standin
+xr_hud_far            | quest | 120 | @standin --map=res://maps/torus_strapwork.json
 xr_inside             | quest | 150 | --map=res://maps/knot_smooth.json --span=70
-xr_lens_clip          | quest | 200 | --map=res://maps/torus_strapwork.json
-xr_menu               | quest | 150 | --map=res://maps/torus_strapwork.json
-xr_panel              | quest | 120 | --map=res://maps/torus_strapwork.json
+xr_lens_clip          | quest | 200 | @standin --map=res://maps/torus_strapwork.json
+xr_menu               | quest | 150 | @standin --map=res://maps/torus_strapwork.json
+xr_panel              | quest | 120 | @standin --map=res://maps/torus_strapwork.json
 xr_panel_list         | quest | 200 | --map=res://maps/torus_strapwork.json
 xr_rooms              | quest | 120 | --map=res://maps/rooms.rooms.json
-xr_shut               | quest | 120 | --map=res://maps/torus_strapwork.json
+xr_shut               | quest | 120 | @standin @standin=--times=25 --map=res://maps/torus_strapwork.json
 xr_stereo             | quest | 90  | @after=stereo_pairs.py --map=res://maps/monkey.json
-xr_throttle           | quest | 120 | --map=res://maps/torus_strapwork.json
+xr_throttle           | quest | 120 | @standin --map=res://maps/torus_strapwork.json
 xr_velocity           | quest | 120 | --map=res://maps/torus_strapwork.json
 xr_yoyo               | quest | 200 | --map=res://maps/monkey_smooth.json
+# (a PC's headset, only a made-up one so far: its hands are moved by the test, its floor kept light for the processor)
+pc_headset            | standin | 60 | --vr --menu --map=res://maps/plane_2x2_strapwork.json --detail=30 --pieces-most=3 --reach-most=4

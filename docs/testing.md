@@ -146,12 +146,13 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
 - **What the game says where it can't run (`start.gd`):** `tools/start_check.sh <out>` (Linux): with no Vulkan, with the
   extension away, and drawn by the processor.
 - **The headset's code, for a PC's headset too** (`xr.gd`, `menu.gd`, the settings' defaults, `vr_controllers.tres`):
-  `HANDS=1 tools/stand_in_headset.sh <out> 170 -- --vr --menu --map=... --test=res://tests/pc_headset.gd` (Linux; its
-  own defaults, every button of an Index's, the wearer's place, the first start, a flight, the end). The `xr_*.gd` of
-  the headset's list run there with `--vr --profile=user://<a test's own>.json` too: `xr_menu`, `xr_first_start` (with
-  `--menu`), `xr_panel`, `xr_throttle`, `xr_hands` (24 December 2026). [pc-vr.md](pc-vr.md) has what that can't tell.
+  `tools/regress.sh <out> standin`, 8 minutes on any Linux machine, no headset and no graphics chip needed (what to
+  install: `tools/stand_in_headset.sh`'s head). It flies the PC headset's test (`pc_headset`: its own defaults, every
+  button of an Index's, the wearer's place, the first start, a flight, the end) and 13 of the headset's, those marked
+  `@standin`: the panel, the menu, the first start, the hands, the throttle, the camera, the clips and the HUD in each
+  eye. All 14 passed on GitHub's Linux machines too (24 December 2026). [pc-vr.md](pc-vr.md) has what that can't tell.
 - **Anything at all:** `tools/regress.sh <out> mac` (the verdict tests the batteries don't fly; `quest` in the
-  headset).
+  headset, `standin` in the made-up one).
 - **Orbit, zoom, or the pose drawn between two steps:** `tests/orbit_height.gd` on a sphere map: the height held as the
   drone orbits, from a few loops down to where the globe's center is past what its numbers hold, and in a movie of it.
   (Not on the Earth: its hills change the height.)
@@ -210,9 +211,28 @@ tests, its window drawn by Metal, on this repo's own maps and those its tools ma
 - Start it with the label `mac` on a pull request (off and on again for another run), or by hand: `gh workflow run
   mac.yml --ref <branch>`, with `-f what=engine` or `game` for half of it, `-f tests="ui_keys arch_pop"` for some of
   the game's, `-f script=tools/<name>.sh` for a script of the branch's own as well (`-f what=script`: that alone).
-- Never on every push: GitHub has few Macs. Of the first 14 jobs (23 and 24 December 2026) 8 got one, after 3 seconds
-  to 19 minutes, and 6 were cancelled after 15 to 24 with "not acquired by Runner". That's GitHub's capacity, not the
-  code: run it again.
+- **When a change needs one** (the user's word, 24 December 2026): only when it could go otherwise on a Mac, and once in
+  full (`-f what=all`) on the commit of each release. Every other change merges on its own checks and its group's
+  ("Finished changes in groups", below). Rather by hand, with no more than the change needs, than by the label, which
+  flies everything, 40 minutes:
+  - What the engine works out for a floor, a frame, a sphere's pieces or the Mandelbrot's search: `-f what=engine`, 7
+    minutes. 18 of its tests go by a Mac's math to the last bit (`built.rs`, `sphere_pieces.rs`, `sub_tick.rs` ...), and
+    everywhere else they're skipped.
+  - A shader, a material, the order things are drawn in, the renderer's settings, a new Godot: Metal draws them there. The
+    picture tests of what's drawn so, say `frames_view frames_inside arch_pop still_view fog_match` for the floor and the
+    frames, `march_menger march_bulb copies_fork copies_forest` for the fractals.
+  - The window, full screen, the keys and their Mac defaults, sound (`window.rs`, `ui.gd`): `hud_clock ui_keys
+    menu_check sound_check`.
+  - Threads, closing the app, files, sockets, memory (`process.rs`): `link_switch spectator_switch paused_load
+    reload_map`, whichever starts and ends what changed.
+  - What only a Mac flies, when the change touches what it checks: `drone_shift` (the drone moved by the head's
+    steps, orbit's mark), `sphere_modes` and `sphere_tiles_check` (the sphere maps' ways of drawing, their tiles),
+    `sphere_frames_flight` and `xr_yoyo` (frames late or missing on the way), `replay_movie`.
+  - Not for docs, tests, tools, Python, maps, the headset's own code, the panel's texts and layout, or rules in GDScript
+    and Rust that Windows and Linux go through as well. That the Mac's own code compiles, `tools/check_systems.sh` says
+    on a pull request, without a Mac.
+- GitHub has few. Of the first 14 jobs (23 and 24 December 2026) 8 got one, after 3 seconds to 19 minutes, and 6 were
+  cancelled after 15 to 24 with "not acquired by Runner". That's GitHub's capacity, not the code: run it again.
 - The extension and the engine's tests are made on Linux first (`mac_builds.yml`, 6 minutes), or found, if they've been
   made for the same Rust code before. Only then does it ask for a Mac.
 - What a pass there leaves out: the maps that aren't public. A made-up one is flown in the place of each (the runner's
