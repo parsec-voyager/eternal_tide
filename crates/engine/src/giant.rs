@@ -5,8 +5,9 @@
 //! exact offset from the piece's first point), then the pieces themselves ([`pieces::giant_pieces`]). In Python the
 //! stands were Fractions a key at a time, some three fifths of a giant window's build.
 
+use dashu::base::UnsignedAbs;
 use dashu::integer::IBig;
-use dashu::rational::RBig;
+use dashu::rational::{RBig, Relaxed};
 
 use std::collections::BTreeMap;
 
@@ -45,18 +46,20 @@ fn norm(x: V3) -> f64 {
     (x[0] * x[0] + x[1] * x[1] + x[2] * x[2]).sqrt()
 }
 
-/// A level's keys' exact points, normals and vertex sizes, each worked out once (the add-on's Known)
+/// A level's keys' exact points, normals and vertex sizes, each worked out once (the add-on's Known). The points in
+/// fractions never brought to lowest terms: only floats of their differences are wanted of them (scaled_gap(), and
+/// the pieces cut exactly: pieces.rs's Number for Relaxed)
 struct Known<'a> {
     mesh: &'a Mesh,
     chart: &'a Chart<'a>,
     m: &'a IBig,
-    points: Map<Key, [RBig; 3]>,
+    points: Map<Key, [Relaxed; 3]>,
     normals: Map<Key, V3>,
     sizes: Map<Key, f64>,
 }
 
 impl Known<'_> {
-    fn point(&mut self, key: &Key) -> Result<[RBig; 3], Stop> {
+    fn point(&mut self, key: &Key) -> Result<[Relaxed; 3], Stop> {
         if let Some(found) = self.points.get(key) {
             return Ok(found.clone());
         }
@@ -66,7 +69,7 @@ impl Known<'_> {
             .into_iter()
             .next()
             .ok_or_else(|| Stop::Bad(format!("a key on no face: {key:?}")))?;
-        let found = World::point_rational(self.chart, f, &i, &j, self.m)?;
+        let found = World::point_relaxed(self.chart, f, &i, &j, self.m)?;
         self.points.insert(key.clone(), found.clone());
         Ok(found)
     }
@@ -116,7 +119,7 @@ impl Known<'_> {
     }
 
     /// (p - from) in the level's own units (the mesh's times m), each coordinate rounded once
-    fn offset(&self, p: &[RBig; 3], from: &[RBig; 3]) -> V3 {
+    fn offset(&self, p: &[Relaxed; 3], from: &[Relaxed; 3]) -> V3 {
         [0, 1, 2].map(|k| scaled_gap(&p[k], &from[k], self.m))
     }
 
@@ -139,9 +142,22 @@ impl Known<'_> {
 
 /// (a - b) m, rounded once: in whole numbers over the product of their denominators, not reduced (reducing it, a gcd of
 /// numbers of hundreds of digits, was most of a giant window's build, and the nearest float to the same number is the
-/// same either way)
-fn scaled_gap(a: &RBig, b: &RBig, m: &IBig) -> f64 {
-    let (a_under, b_under) = (IBig::from(a.denominator().clone()), IBig::from(b.denominator().clone()));
+/// same either way). Where the two denominators are the same but for their halves, as two points of one patch's
+/// are, over the larger alone: the products of each's numerator with the other's denominator and of the two
+/// denominators were three tenths of the far-off frames' builder's time once nothing was brought to lowest terms
+/// (the smooth triangles monkey, 22 December 2026).
+fn scaled_gap(a: &Relaxed, b: &Relaxed, m: &IBig) -> f64 {
+    let (a_under, b_under) = (a.denominator(), b.denominator());
+    let (a_halves, b_halves) = (a_under.trailing_zeros().unwrap_or(0), b_under.trailing_zeros().unwrap_or(0));
+    if a_under >> a_halves == b_under >> b_halves {
+        let (top, under) = if a_halves >= b_halves {
+            (a.numerator() - (b.numerator() << (a_halves - b_halves)), a_under)
+        } else {
+            ((a.numerator() << (b_halves - a_halves)) - b.numerator(), b_under)
+        };
+        return quotient(&(top * m), &IBig::from(under.clone()));
+    }
+    let (a_under, b_under) = (IBig::from(a_under.clone()), IBig::from(b_under.clone()));
     quotient(&((a.numerator() * &b_under - b.numerator() * &a_under) * m), &(a_under * b_under))
 }
 
@@ -163,14 +179,14 @@ pub fn giant_level(mesh: &Mesh, chart: &Chart, world: &World, shape: &Shape, ask
     let n = RBig::from(world.n.clone());
     let mut camera = Vec::with_capacity(3);
     for k in 0..3 {
-        camera.push(&anchor[k] + of_float(asked.camera[k])? / &n);
+        camera.push((&anchor[k] + of_float(asked.camera[k])? / &n).relax());
     }
 
     // A level unit in map units, for the pieces worked out in floats: rho N / m (none past a float's range: every
     // piece exactly then)
     let per_unit = world.rho * quotient(&world.n, m);
     let floats = asked.float_within > 0.0 && per_unit.is_finite() && per_unit > 0.0;
-    let unit = RBig::from(IBig::ONE) / RBig::from(m.clone());
+    let unit = Relaxed::from_parts(IBig::ONE, m.unsigned_abs());
 
     let count = asked.pieces.len();
     let (mut kind, mut counts) = (Vec::with_capacity(count), Vec::with_capacity(count));
