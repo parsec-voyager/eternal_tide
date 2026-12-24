@@ -33,14 +33,14 @@ varying flat vec3 eye_in;
 varying flat vec3 camera_in;
 varying vec3 enters;
 varying flat vec3 across;
-varying flat vec2 walls;
-varying flat float seen_into;
+// Whose shade each of its walls has (er_wall()), er_seen_into(), and 1 if it's by the sun (er_by_sun()): in one, as a Mac
+// takes 31 varyings, however small each is, and 15 of them are Godot's own
+varying flat vec4 told;
 // The fog at the face's corners (er_corner_fog())
 varying vec3 tint_in;
 varying vec3 tint_on;
 varying vec4 fog_in;
 varying vec4 fog_on;
-varying flat float by_sun;
 // The faces across x, y and z as they're lit: those at the low ends, and at the high. (Which of two a ray meets goes by
 // the ray: inside a piece that's beside the eye it's either, by the copy)
 varying flat mat3 lit_low;
@@ -59,8 +59,6 @@ void vertex() {
 	int face = VERTEX_ID / 4;
 	across = vec3(equal(ivec3(face), ivec3(0, 1, 2)));
 	enters = VERTEX * toward;
-	walls = INSTANCE_CUSTOM.xy;
-	seen_into = er_seen_into(length(camera_in), F);
 	if (dot(abs(eye_in), across) <= 0.5 || er_out_of_view(middle, size, eye, VIEW_MATRIX, PROJECTION_MATRIX, EYE_OFFSET)) {
 		VERTEX = vec3(0.0);
 	} else {
@@ -71,7 +69,7 @@ void vertex() {
 	tint_on = corner.tint_on;
 	fog_in = corner.fog;
 	fog_on = corner.fog_on;
-	by_sun = er_by_sun(middle - eye) ? 1.0 : 0.0;
+	told = vec4(INSTANCE_CUSTOM.xy, er_seen_into(length(camera_in), F), er_by_sun(middle - eye) ? 1.0 : 0.0);
 	for (int k = 0; k < 3; k++) {
 		lit_low[k] = er_look(face_colors[2 * k], -axes[k], mat4(1.0));
 		lit_high[k] = er_look(face_colors[2 * k + 1], axes[k], mat4(1.0));
@@ -119,7 +117,7 @@ void fragment() {
 	bool whole = 1.0 < whole_below * away;
 	if (!whole) {
 		// How many levels of copies it's seen into there
-		int least = min(er_least_levels(seen_into, share), LEVELS);
+		int least = min(er_least_levels(told.z, share), LEVELS);
 		int level = least;
 		uvec3 there = er_there(level, up);
 		// Where it's out of the copy that's seen into by more levels than that, and across which axis
@@ -193,7 +191,7 @@ void fragment() {
 		wall_level -= on ? 1 : 0;
 	}
 	int face = int(dot(axis, vec3(0.0, 2.0, 4.0)) + 0.5) + (dot(toward, axis) > 0.0 ? 0 : 1);
-	int wall = er_wall(walls, face);
+	int wall = er_wall(told.xy, face);
 	float wall_side = 1.0;
 	if (wall_level > 0) {
 		wall = er_place(at, toward, MANY[wall_level]);
@@ -204,7 +202,7 @@ void fragment() {
 	vec3 mean = lit * (speed / dot(speed, vec3(1.0))) * mean_shade;
 	vec3 seen = EYE_OFFSET + (VERTEX - EYE_OFFSET) * (1.0 + far);
 	ErMaterialFog fog = ErMaterialFog(tint_in + far * tint_on, fog_in + far * fog_on);
-	if (by_sun > 0.5) {
+	if (told.w > 0.5) {
 		fog = er_material_fog(seen, INV_VIEW_MATRIX);
 	}
 	ALBEDO = er_wall_color(lit * axis, shades[wall], mean, wall_side, away) * fog.tint;
