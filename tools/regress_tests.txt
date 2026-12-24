@@ -9,7 +9,8 @@
 # is a script of its own with no flight (extends SceneTree), run headless. For a run with the repo's own maps alone
 # (`regress.sh <out> public`): @public=no, left out of it; @public=--maps=<...>, this in place of the test's own --maps=.
 # Left out are those that need more than a flat map (drone_shift, fog_match, frames_far, frames_glide: they fail on the
-# stand-ins, 23 December 2026), a pilot's own flight (spectator_order) or a planet's tiles. Nothing else is added:
+# stand-ins, 23 December 2026), the lesson's own world (lesson_check), a pilot's own flight (spectator_order) or a
+# planet's tiles. Nothing else is added:
 # --window gives a smaller window than none, and a test's pixel counts were set at the one it was verified in
 # (drone_shift's pivot mark: 112 pixels without, 20 with). Tests a battery already runs (floor_order, hover_flicker, surface_level, xr_loops) are left to it.
 
@@ -44,7 +45,7 @@ mandelbrot_settings   | mac   | 180 | --map=res://maps/mandelbrot.mandelbrot.jso
 under_surface         | mac   | 120 | --map=res://maps/mandelbrot.mandelbrot.json
 under_sphere          | mac   | 120 | @test=under_surface --map=res://maps/sphere_cube.sphere.json
 sphere_flight         | mac   | 300 | --map=res://maps/sphere_cube.sphere.json
-sphere_frames_flight  | mac   | 1200 | @res=1280x720 --window --map=res://maps/sphere_cube_sierpinski.sphere.json --loops=400 --rate=6
+sphere_frames_flight  | mac   | 1200 | @res=1280x720 --window --map=res://maps/sphere_cube_sierpinski.sphere.json --loops=400 --rate=6 @public=--tick-most=1000
 sphere_modes          | mac   | 900 | --window --map=res://maps/sphere_cube.sphere.json
 sphere_planet_check   | mac   | 180 | --map=res://maps/sphere_cube_sierpinski_planet.sphere.json @public=no
 sphere_shader_check   | mac   | 180 | --map=res://maps/sphere_cube.sphere.json
@@ -76,7 +77,7 @@ xr_hud_stub           | mac   | 120 | --map=res://maps/torus_strapwork.json
 pointed_throttle      | mac   | 120 | --map=res://maps/torus_strapwork.json
 easy_controls         | mac   | 120 | --map=res://maps/torus_strapwork.json
 menu_check            | mac   | 120 | --map=res://maps/torus_strapwork.json --menu
-lesson_check          | mac   | 200 | --map=res://maps/darb_torus_smooth_frames.json
+lesson_check          | mac   | 200 | --map=res://maps/darb_torus_smooth_frames.json @public=no
 
 # The headset's (the overnight suite)
 xr_air                | quest | 120 | --map=res://maps/google_earth.earth.json --tiles=synthetic

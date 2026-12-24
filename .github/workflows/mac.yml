@@ -121,12 +121,56 @@ jobs:
         if: ${{ !cancelled() && env.WHAT != 'game' }}
         run: |
           pip install maturin
+          mkdir -p ~/.cargo/bin   # (where the script looks for it: the runner's Rust is Homebrew's)
           ln -sf $(command -v maturin) ~/.cargo/bin/maturin
           tools/python_tests.sh
 
-      - name: TRIAL ONLY, the ones left out
-        if: ${{ !cancelled() }}
-        continue-on-error: true
-        run: |
-          tools/regress.sh $RUNNER_TEMP/left public drone_shift fog_match frames_far frames_glide || true
-          for name in drone_shift fog_match frames_far frames_glide; do print "== $name"; grep -vE "^t |^$" $RUNNER_TEMP/left/$name/log.txt | cut -c1-300 | tail -45; done
+  trial:
+    name: trial, the math library (${{ matrix.runner }})
+    if: github.event_name == 'push'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-26]
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          sw_vers; rustc --version
+          cat > $RUNNER_TEMP/libm_probe.rs <<'S'
+          // The system's math library, one hash a function over the same 2 million arguments: two machines whose hashes agree round
+          // alike. rustc -O libm_probe.rs -o /tmp/libm_probe && /tmp/libm_probe
+          fn main() {
+              let mut s: u64 = 0x9E3779B97F4A7C15;
+              let mut next = || {
+                  s ^= s << 13;
+                  s ^= s >> 7;
+                  s ^= s << 17;
+                  (s >> 11) as f64 / (1u64 << 53) as f64
+              };
+              let args: Vec<(f64, f64)> = (0..2_000_000).map(|_| (next() * 8.0 - 4.0, next() * 8.0 - 4.0)).collect();
+              let all: [(&str, fn(f64, f64) -> f64); 11] = [
+                  ("sin", |a, _| a.sin()),
+                  ("cos", |a, _| a.cos()),
+                  ("tan", |a, _| a.tan()),
+                  ("atan2", |a, b| a.atan2(b)),
+                  ("asin", |a, _| (a / 4.0).asin()),
+                  ("acos", |a, _| (a / 4.0).acos()),
+                  ("hypot", |a, b| a.hypot(b)),
+                  ("pow", |a, b| a.abs().powf(b)),
+                  ("exp", |a, _| a.exp()),
+                  ("ln", |a, _| a.abs().ln()),
+                  ("cbrt", |a, _| a.cbrt()),
+              ];
+              for (name, f) in all {
+                  let mut h: u64 = 0xcbf29ce484222325;
+                  for &(a, b) in &args {
+                      h = (h ^ f(a, b).to_bits()).wrapping_mul(0x100000001b3).rotate_left(23);
+                  }
+                  println!("{name:6} {h:016x}");
+              }
+          }
+          S
+          rustc -O $RUNNER_TEMP/libm_probe.rs -o $RUNNER_TEMP/libm_probe && $RUNNER_TEMP/libm_probe
+      - run: cargo test --release -p eternal_return_engine --test built || true
