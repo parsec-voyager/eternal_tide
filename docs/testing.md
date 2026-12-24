@@ -241,7 +241,8 @@ memory (`process_mb`), triangles and draw calls, and the map's stats line.
   end to end the turn is within 2.2 degrees. So the states aren't logged every frame: the logs would be five times as
   big and the headset would write them as it flies, for a course the curve already has, and flights already logged
   would have stayed as they were. A dead stop is rounded off, and a knock and back within a tenth of a second isn't
-  seen.
+  seen. Where the nearest thing changes many times between two states (the Cantor cubes, the Mandelbox) the drone's
+  size there is a guess, up to a quarter off: as even to watch, but not quite the course flown.
 - A plain replay (without `--replay-smooth`) still holds each state till the next, 9 a second: what the pilot's app was
   given is what the tests and batteries follow. The spectator's link blends two states at a time (`ErFlight.blend`), and
   across a loop shows the nearer.
