@@ -46,6 +46,8 @@ func _ready() -> void:
 	view.add_child(eye)
 	add_child(view)
 	eye.make_current()
+	# (what this camera sees is drawn too: what's outside the game's own view isn't, and the last view isn't the drone's)
+	main.frames_also.append(eye)
 	run.call_deferred()
 
 
