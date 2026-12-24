@@ -21,3 +21,9 @@ static func user() -> PackedStringArray:
 			DirAccess.remove_absolute(LAUNCH_ARGS)
 			print("launch args: %s" % " ".join(words))
 	return words
+
+
+## Whether a headset is a PC's (SteamVR's, Meta's by its Link, any OpenXR has), the game run by the computer; not the
+## Quest running its own app. A test's --quest: the stand-in headset taken for a Quest all the same
+static func pc() -> bool:
+	return not OS.has_feature("android") and not user().has("--quest")
