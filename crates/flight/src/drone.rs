@@ -23,6 +23,11 @@ use eternal_return_core::{Commands, DroneParams, DroneState};
 /// A surface map's drone starts this high over the surface in its own meters (auto scale keeps it there)
 pub const DRONE_HEIGHT: f64 = 10.0;
 
+/// The most a thrust given outright asks for (newtons: a gamepad's or the Quest controllers', the "thrust" override),
+/// the most a map's Maximum Thrust can be set to: what throttle() is a share of while one flies (bindings.gd's
+/// THRUST_FULL)
+const THRUST_FULL: f64 = 100.0;
+
 pub struct Drone {
     pub pose: Pose,
     state: DroneState,
@@ -51,7 +56,9 @@ pub struct Drone {
     /// clip pushed out to 23 billion units on the smooth knot); "i dont want the changed controls to apply until you
     /// exit the ui"
     holding: bool,
-    held: Option<Commands>,
+    held: Option<(Commands, f64)>,
+    /// The throttle flown by last (throttle())
+    throttle: f64,
     /// The beginner's view, while the drone's flown by it (frame()'s "look_x")
     look: Look,
 }
@@ -85,6 +92,7 @@ impl Drone {
             pivot: None,
             holding: false,
             held: None,
+            throttle: 0.0,
             look: Look::default(),
         }
     }
@@ -148,7 +156,8 @@ impl Drone {
         // A thrust given outright (newtons: a gamepad's, thirds of the most a map can set by its bumper and triggers,
         // whatever the map's Maximum Thrust): in place of the throttle stick's. Backward only in 3D mode, as the
         // stick's.
-        if let Some(thrust) = overrides("thrust") {
+        let outright = overrides("thrust");
+        if let Some(thrust) = outright {
             commands.thrust = if three_d { thrust } else { thrust.max(0.0) };
         }
         // The thrust pointed ("thrust_x", "thrust_y", "thrust_z" among the overrides: a way in the drone camera's own
@@ -162,9 +171,11 @@ impl Drone {
                 (commands.thrust, commands.thrust_direction) = (0.0, None);
             }
         }
+        let full = if outright.is_some() { THRUST_FULL } else { s.max_thrust };
+        self.throttle = if full > 0.0 { (commands.thrust / full).clamp(-1.0, 1.0) } else { 0.0 };
         // (held: as they were at the first frame held, by the settings then)
         if self.holding {
-            commands = *self.held.get_or_insert(commands);
+            (commands, self.throttle) = *self.held.get_or_insert((commands, self.throttle));
         }
         let holding = self.holding;
         let position = |name: &str| -> Option<f64> {
@@ -348,6 +359,12 @@ impl Drone {
         self.state.velocity
     }
 
+    /// How hard the drone is thrusting, as last flown: its thrust as a share of the most its controls can ask for, -1 to
+    /// 1 (under 0: backward). What the host's sound follows.
+    pub fn throttle(&self) -> f64 {
+        self.throttle
+    }
+
     /// The drone's velocity set (a test's: a followed flight flown on from where it was, at its speed then)
     pub fn set_velocity(&mut self, velocity: V3) {
         self.state.velocity = velocity;
@@ -510,8 +527,8 @@ impl Drone {
 
     /// The drone as drawn now, for a follower (the spectator view): its pose as shown (where the camera is, the
     /// drone's and its frame's turns, its scale), the clip planes as shown (world units) and the clip start's rest
-    /// (drone meters: the follower keeps the pilot's lens clip by it, its own clip start being another), and for the
-    /// HUD its velocity and readouts. Every float exact (exact()).
+    /// (drone meters: the follower keeps the pilot's lens clip by it, its own clip start being another), for the HUD its
+    /// velocity and readouts, and for the sound its throttle. Every float exact (exact()).
     pub fn state(&self) -> serde_json::Value {
         use serde_json::json;
         let p = self.shown();
@@ -525,7 +542,7 @@ impl Drone {
             "position": p.position.map(exact), "orientation": p.orientation.map(exact), "frame": p.frame.map(exact),
             "scale": exact(p.scale), "clip": [exact(start), exact(end)], "clip_rest": exact(self.clip_rest()),
             "camera_scale": exact(self.shown_camera_scale()), "jumps": self.features.jumps,
-            "velocity": self.state.velocity.map(exact), "readings": readings,
+            "velocity": self.state.velocity.map(exact), "readings": readings, "throttle": exact(self.throttle),
         })
     }
 
@@ -553,8 +570,10 @@ impl Drone {
         self.features.clip_end = end;
         // (by the rests' ratio, 1 exactly where they're the same: the pilot's clip start to the last bit)
         self.features.clip_start = if rest > 0.0 { start * (self.clip_rest() / rest) } else { start };
-        // (the HUD's: its velocity marker, its readouts)
+        // (the HUD's: its velocity marker, its readouts; the sound's throttle, which flights logged before 23 December
+        // 2026 don't have)
         self.state.velocity = floats(state, "velocity").unwrap_or([0.0; 3]);
+        self.throttle = float(state, "throttle").unwrap_or(0.0);
         self.features.readings = state.get("readings").filter(|r| r.is_object()).and_then(|r| {
             let maybe = |k: &str| r.get(k).filter(|v| !v.is_null()).map(|_| float(r, k)).transpose();
             Some(Readings {

@@ -162,6 +162,9 @@ the licenses it comes under, is in [THIRD_PARTY.txt](THIRD_PARTY.txt), which goe
 `tools/third_party.py` makes it: run it again when a dependency or Godot changes. No GPL code is in the game, and none
 goes in: Meta's and Steam's SDKs can't be shipped with it. So the add-on's code (GPL-3) stays out of the game.
 
+The game's sounds (`godot/sounds/`) are the project's own, synthesized from nothing: the wind by `tools/make_wind.py`,
+the drone's by the add-on's `tools/make_sounds.py`.
+
 ## How it was written
 
 The physics and rates are a clean-room rewrite. The behavior was measured from the outside (`tools/`) and written up

@@ -182,6 +182,16 @@ Godot gets what Blender's side panel offers, not a copy of it.
   `godot/ui_layout.json` lays the panel out and adds Godot's own settings (tags show sections per device). The panel
   edits the same settings the map's export wrote; a clicked object's scaling config still applies on top.
 
+## Sound
+
+The user's, 23 December 2026: "wind sounds are good, i dont want the annoying sound of drone props"; "i like the idea
+of having a sound option that responds to the drone's throttle level etc. but only pleasant sounds. i want all sounds
+to be off by default".
+- Every sound is off till the pilot turns it on, and costs nothing till then.
+- Never propellers or motors, the add-on's Drone Propellers among them.
+- Only sounds the project may give away: its own (`tools/make_wind.py`, the add-on's `tools/make_sounds.py`), never a
+  record's or a site's, an Amen break included. The game goes to stores and its repository is public.
+
 ## The two hosts
 
 - **Godot matches Blender:** a feature ported to the engine or the Godot game behaves exactly as the add-on's, its
