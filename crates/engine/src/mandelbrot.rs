@@ -213,9 +213,15 @@ impl Mapping {
     }
 }
 
+/// By the tip of the set's needle, c = -2, an orbit hovers at 2 for as long as the view is deep, a hair past it: it's
+/// followed till |z|^2 is 2^-HOVER past 4. Let go at the first bit past 4 the drone's own orbit was 2 long and the best
+/// a search found a third of a pixel's (whose floats tell past 2 from 2 later), every pixel went on from its start in
+/// plain float32, and from some 60 halvings down the view was one flat color (24 December 2026).
+const HOVER: usize = 10;
+
 /// The orbit of 0 under z -> z^2 + c for an exact c, in fixed point of `precision` bits, a chunk at a time, until it
-/// escapes (|z| > 2) or reaches limit iterations. The values, as floats, are all a GPU needs: offsets from them are
-/// small next to them. (The add-on's OrbitJob.)
+/// escapes (|z| > 2, and by [`HOVER`]) or reaches limit iterations. The values, as floats, are all a GPU needs: offsets
+/// from them are small next to them. (The add-on's OrbitJob.)
 pub struct Orbit {
     pub c: Fixed,
     pub limit: usize,
@@ -243,7 +249,7 @@ impl Orbit {
     /// Iterate up to count more; true once done
     pub fn step(&mut self, count: usize) -> bool {
         let p = self.c.bits as usize;
-        let four = IBig::from(4) << p;
+        let most = (IBig::from(4) << p) + (IBig::ONE << p.saturating_sub(HOVER));
         for _ in 0..count {
             if self.done {
                 break;
@@ -254,7 +260,7 @@ impl Orbit {
             }
             let (zr2, zi2) = ((&self.zr * &self.zr) >> p, (&self.zi * &self.zi) >> p);
             // The last value escaped: it stays in the orbit, where a pixel that outlasts it rebases
-            if self.values.len() > 1 && &zr2 + &zi2 > four {
+            if self.values.len() > 1 && &zr2 + &zi2 > most {
                 (self.escaped, self.done) = (true, true);
                 break;
             }

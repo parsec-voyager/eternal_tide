@@ -144,6 +144,24 @@ fn orbit_of_i() {
     assert_eq!(orbit.values[1000], [-1.0, 1.0]);
 }
 
+/// By the needle's tip, c = -2, where an orbit grows 4 times further from 2 each iteration: as many iterations long as
+/// it takes from the drone's own way off the tip, at any depth. (Let go a bit past 2 it was 2 long)
+#[test]
+fn an_orbit_by_the_needles_tip_lasts() {
+    for halvings in [40, 100, 300, 900] {
+        let bits = halvings + 90;
+        for (re, im) in [(0, 1), (0, -1), (-1, 0), (-1, 1)] {
+            let off = |by: i64| IBig::from(by) << 90;
+            let c = Fixed { re: (IBig::from(-2) << bits as usize) + off(re), im: off(im), bits };
+            let mut orbit = Orbit::new(&c, bits, 50_000);
+            assert!(orbit.step(50_000));
+            let length = orbit.values.len() as i64;
+            println!("{halvings} halvings, {re} {im}: {length}, escaped {}", orbit.escaped);
+            assert!(orbit.escaped && (length - halvings / 2).abs() < 6, "{halvings} halvings, {re} {im}: {length}");
+        }
+    }
+}
+
 /// Orbits against ones iterated with far more bits: the values to float64's last digits, however the fixed point
 /// rounds, and where they escape
 #[test]
