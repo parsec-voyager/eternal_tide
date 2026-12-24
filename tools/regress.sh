@@ -18,7 +18,8 @@
 # On Linux and on Windows (in MSYS2's zsh; GODOT: Godot's program) `public` flies the tests marked @pc, on a machine
 # without a graphics chip too, where the processor draws (GitHub's: .github/workflows/game.yml). Their time limits are 4
 # times as long there, those marked @pc=headless aren't drawn at all, nor those marked @pc=beside, which are flown LANES
-# at once. SLOW=1: those marked @pc=slow in the others' place, two at once, 25 minutes of their own.
+# at once. SLOW=1: those marked @pc=slow in the others' place, two at once, 25 minutes of their own. PART=2/3: the second
+# of three machines that share a run's tests, each with a third of those flown alone and of those flown beside others.
 # On a Mac the tests marked @beside in the list are flown several at once (LANES, 3; 1: one after another, as the
 # headset's are, and `public`'s: on GitHub's Mac, with 3 cores, three at once saved 3 minutes of 25), after the others,
 # flown alone: those that go by the clock, or use the link's ports. One that doesn't pass beside others is flown again
@@ -90,7 +91,7 @@ if [[ -n $public ]]; then
     [[ -f $maps/$map[1].sphere.json ]] || python3 $here/sphere_map.py $maps/plane_2x2_strapwork.json $maps/$map[1].sphere.json $map[2,-1]
   done
 fi
-say "regress run: $(date '+%Y-%m-%d %H:%M'), ${public:+public, }$where, $(git -C ${here:h} log --oneline -1 | cut -c1-60)"
+say "regress run: $(date '+%Y-%m-%d %H:%M'), ${public:+public, }$where, ${PART:+part $PART, }$(git -C ${here:h} log --oneline -1 | cut -c1-60)"
 # The tests this run takes, chosen first: their count is the progress bar's (tools/progress.sh)
 chosen=()
 left_out=()
@@ -130,6 +131,14 @@ fi
 (( $#beside > 1 )) || beside=()
 (( $#drawn > 1 )) || drawn=()
 alone=(${${chosen:|beside}:|drawn})
+if [[ -n $PART ]]; then
+  for kind in alone beside drawn; do
+    all=(${(P)kind}) mine=()
+    for (( i = ${PART%/*}; i <= $#all; i += ${PART#*/} )); do mine+=($all[i]); done
+    set -A $kind $mine
+  done
+  chosen=($alone $beside $drawn)
+fi
 source $here/progress.sh
 progress_begin "${(C)where} regression" ${chosen%%|*}
 # A flight in the background is stopped with this script (Ctrl-C, a timeout), or it goes on hidden under what's next
