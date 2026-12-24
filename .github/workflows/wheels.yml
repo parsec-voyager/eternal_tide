@@ -23,7 +23,7 @@ on:
     paths-ignore: ["**.md", "blender/**", ".github/workflows/addon.yml", ".github/workflows/addon_mac.yml",
                    "docs/**", "**.gd", "**.gd.uid", "**.tscn", "tools/**.sh", "tools/regress_tests.txt",
                    ".github/workflows/game.yml", ".github/workflows/mac.yml", ".github/workflows/mac_builds.yml",
-                   ".github/workflows/group.yml", ".github/ISSUE_TEMPLATE/**"]
+                   ".github/workflows/group.yml", ".github/ISSUE_TEMPLATE/**", ".github/dependabot.yml"]
   workflow_dispatch:
   # (by checks.yml for a pull request, by group.yml for several joined, and by release.yml for a tag)
   workflow_call:
@@ -75,11 +75,12 @@ jobs:
         with:
           python-version: "3.13"
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
+          toolchain: stable
           targets: ${{ matrix.target }}
 
-      - uses: taiki-e/install-action@v2
+      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
         with:
           tool: nextest@0.9.154
 
@@ -99,8 +100,9 @@ jobs:
       # A pull request's is built as the tests are, by the quick profile and on Linux outside the manylinux image, in a
       # minute less: the code is the same, and nobody is sent it. Those of main and of a release are as they ship
       - name: Build wheel
-        uses: PyO3/maturin-action@v1
+        uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
         with:
+          maturin-version: v1.17.0
           target: ${{ matrix.target }}
           manylinux: ${{ github.event_name == 'pull_request' && 'off' || matrix.manylinux || 'auto' }}
           args: ${{ github.event_name == 'pull_request' && '--profile quick' || '--release' }} --out target/wheels
@@ -157,8 +159,9 @@ jobs:
             echo "passed=1" >> "$GITHUB_OUTPUT"
           fi
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
+          toolchain: stable
           components: rustfmt
 
       - name: cargo fmt --check
