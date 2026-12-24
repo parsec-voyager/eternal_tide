@@ -163,6 +163,19 @@ fn over_view(name: &str, material: &mut Gd<ShaderMaterial>) -> Gd<MeshInstance3D
     drawn
 }
 
+/// The smaller picture holding what the panel's Cavity and Outlines go by as well, and laid over the view as a solid
+/// thing they find it by, or neither (march_lined.gdshaderinc)
+fn fit_lines(low: &mut Low, picture: &mut Gd<ShaderMaterial>, lined: bool) -> Result<(), String> {
+    picture.set_shader(&march_low::shader(if lined {
+        "res://march_solid.gdshader"
+    } else {
+        "res://march_picture.gdshader"
+    })?);
+    low.hold_alpha(lined);
+    low.material.set_shader_parameter("lined", &lined.to_variant());
+    Ok(())
+}
+
 #[derive(GodotClass)]
 #[class(base=Node3D)]
 struct ErMarch {
@@ -185,6 +198,9 @@ struct ErMarch {
     /// material that lays it over the view
     resolution: f64,
     low: Option<(Low, Gd<ShaderMaterial>)>,
+    /// The panel's Cavity or Outlines is on (lines.gd): they go by the way each pixel's surface faces, which only the
+    /// smaller picture can hold, so it's drawn then at full resolution too
+    lined: bool,
     /// Followed this frame to take another node's place (carried()): the smaller picture is drawn before it's shown, or
     /// its first frame there would have every pixel of the view marched
     brought: bool,
@@ -219,6 +235,7 @@ impl INode3D for ErMarch {
             sky: None,
             resolution: 1.0,
             low: None,
+            lined: false,
             brought: false,
             selected: Selection::new(&Value::Null),
             live: Live::none(),
@@ -393,7 +410,7 @@ impl ErMarch {
         }
         self.base_mut().add_child(low.viewport());
         let mut picture = ShaderMaterial::new_gd();
-        picture.set_shader(&march_low::shader("res://march_picture.gdshader")?);
+        fit_lines(&mut low, &mut picture, self.lined())?;
         if let Some(drawn) = low.viewport().get_texture() {
             picture.set_shader_parameter("picture", &drawn.to_variant());
         }
@@ -403,17 +420,29 @@ impl ErMarch {
         Ok(())
     }
 
+    /// Whether the fractal is drawn into a picture first, not marched over the view itself
+    fn pictured(&self) -> bool {
+        self.resolution < 1.0 || self.lined()
+    }
+
+    /// Whether the panel's Cavity or Outlines is drawn on this fractal: on the sponge and the bulb, not on a list of steps
+    /// (the user's pick from pictures, 23 December 2026). The Mandelbox is rough down to the pixel: close to it they were
+    /// grain, and the picture shook 44% more as the view turned.
+    fn lined(&self) -> bool {
+        self.lined && !matches!(self.kind, Kind::Steps(_))
+    }
+
     /// The smaller picture aimed for the frame about to be drawn, or not drawn, with every pixel of the view's asked for
     /// or the map hidden (and not about to be shown)
     fn aim_low(&mut self, about: Vector3) {
         let brought = std::mem::take(&mut self.brought);
-        let wanted = self.resolution < 1.0 && (brought || self.base().is_visible_in_tree());
+        let wanted = self.pictured() && (brought || self.base().is_visible_in_tree());
         if wanted
             && self.low.is_none()
             && let Err(error) = self.make_low()
         {
             godot_error!("ErMarch: {error}");
-            self.resolution = 1.0;
+            (self.resolution, self.lined) = (1.0, false);
             return;
         }
         let view = self.base().get_viewport();
@@ -607,6 +636,18 @@ impl ErMarch {
         }
     }
 
+    /// The panel's Cavity or Outlines switched on or off (main.gd's lines_on(): never in a headset)
+    #[func]
+    fn set_lined(&mut self, on: bool) {
+        self.lined = on;
+        let on = self.lined();
+        if let Some((low, picture)) = self.low.as_mut()
+            && let Err(error) = fit_lines(low, picture, on)
+        {
+            godot_error!("ErMarch: {error}");
+        }
+    }
+
     /// The share of the view's pixels drawn, across and down
     #[func]
     fn resolution(&self) -> f64 {
@@ -629,7 +670,7 @@ impl ErMarch {
     /// none the part of the view's a headset's system has it drawn in (size: all of the view's)
     #[func]
     fn drawn_pixels(&self, size: Vector2i) -> Vector2i {
-        match self.low.as_ref().filter(|_| self.resolution < 1.0) {
+        match self.low.as_ref().filter(|_| self.pictured()) {
             Some((low, _)) => low.each(),
             None if headset().is_some() => {
                 let [across, down] = drawn_part(size.to_vector2());
