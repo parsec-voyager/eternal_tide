@@ -12,9 +12,13 @@
 # unlocked and held for quest (tools/quest_hold.sh).
 # public: the Mac's tests with nothing but this repo's own maps (vectors/maps/, and the sphere maps made from them), on a
 # Mac that hasn't the author's: a contributor's, or GitHub's (.github/workflows/mac.yml). A map that isn't public has
-# one flown in its place (stand_in, below), which its line says: a flat one, without a torus's bend, corners and seams,
-# so a pass says less of the floor and the frames than on the map the test was written on. What can't be flown that way
-# (@public=no in the list) is left out, and named at the end.
+# one flown in its place (stand_in, below), which its line says: a small one made up for it (tools/curved_maps.py), with
+# bends, corners and seams of its own, so a fault that shows on the author's alone still slips by. What can't be flown
+# that way (@public=no in the list) is left out, and named at the end.
+# On Linux and on Windows (in MSYS2's zsh; GODOT: Godot's program) `public` flies the tests marked @pc, on a machine
+# without a graphics chip too, where the processor draws (GitHub's: .github/workflows/game.yml). Their time limits are 4
+# times as long there, those marked @pc=headless aren't drawn at all, nor those marked @pc=beside, which are flown LANES
+# at once. SLOW=1: those marked @pc=slow in the others' place, two at once, 25 minutes of their own.
 # On a Mac the tests marked @beside in the list are flown several at once (LANES, 3; 1: one after another, as the
 # headset's are, and `public`'s: on GitHub's Mac, with 3 cores, three at once saved 3 minutes of 25), after the others,
 # flown alone: those that go by the clock, or use the link's ports. One that doesn't pass beside others is flown again
@@ -29,16 +33,22 @@ where=${2:?mac, quest or public}
 shift 2
 public=
 [[ $where == public ]] && { public=1; where=mac }
-typeset -A stand_in=(torus_strapwork plane_2x2_strapwork)
-for name in darb_torus_frames darb_torus_smooth_frames knot_smooth monkey_smooth monkey_triangles_smooth; do
-  stand_in[$name]=plane_penrose_frames
-done
+typeset -A stand_in=(torus_strapwork torus_cells darb_torus_frames torus_penrose darb_torus_smooth_frames torus_penrose
+  knot_smooth knobs monkey_smooth knobs monkey_triangles_smooth knobs_triangles)
 mkdir -p $out
 : > $out/summary.txt
 say() { print -r -- "$*" | tee -a $out/summary.txt }
 A=~/Library/Android/sdk/platform-tools/adb
 P=org.eternaltide.flight
-user_dir="$HOME/Library/Application Support/Godot/app_userdata/Eternal Tide Drone Sim"
+case $OSTYPE in
+  darwin*) user_dir="$HOME/Library/Application Support/Godot" godot=${GODOT_APP:-/Applications/Godot.app}/Contents/MacOS/Godot ;;
+  linux*) user_dir="${XDG_DATA_HOME:-$HOME/.local/share}/godot" godot=${GODOT:-godot} ;;
+  *) user_dir="$(cygpath $APPDATA)/Godot" godot=${GODOT:-godot} ;;
+esac
+user_dir+="/app_userdata/Eternal Tide Drone Sim"
+# (a PC without a graphics chip: what's flown there is marked, and its time is 4 times as long)
+pc=
+[[ $OSTYPE == darwin* ]] || pc=1
 # The newest recorded flight of a map (for @flight:<map>)
 flight_of() { print -r -- ${here:h}/flights/*/*_$1.jsonl(Nom[1]) }
 # A flight of a map recorded where there's none yet: the autopilot's dive, 12 s (--flight-log: the pilot's own are kept)
@@ -84,6 +94,8 @@ say "regress run: $(date '+%Y-%m-%d %H:%M'), ${public:+public, }$where, $(git -C
 # The tests this run takes, chosen first: their count is the progress bar's (tools/progress.sh)
 chosen=()
 left_out=()
+not_drawn=()
+slow=()
 while IFS='|' read -r -u 3 name host seconds args; do
   name=${name// /}; host=${host// /}; seconds=${seconds// /}
   [[ -z $name || $name == \#* ]] && continue
@@ -101,13 +113,23 @@ while IFS='|' read -r -u 3 name host seconds args; do
   [[ $host != $where ]] && continue
   (( $# )) && (( ! ${argv[(Ie)$name]} )) && continue
   [[ -n $public && $args == *@public=no* ]] && (( ! $# )) && { left_out+=($name); continue }
-  chosen+=("$name|$seconds|$args")
+  if [[ -n $public && -n $pc ]] && (( ! $# )); then
+    [[ $args != *@pc* ]] && { not_drawn+=($name); continue }
+    [[ $args == *@pc=slow* ]] && { [[ -n $SLOW ]] || { slow+=($name); continue } } || { [[ -n $SLOW ]] && continue }
+  fi
+  chosen+=("$name|$(( pc ? seconds * 4 : seconds ))|$args")
 done 3< $here/regress_tests.txt
 lanes=${LANES:-$([[ $where == quest || -n $public ]] && print 1 || print 3)}
-beside=()
-(( lanes > 1 )) && beside=(${(M)chosen:#*@beside*})
+beside=() drawn=()
+if (( lanes > 1 )) && [[ -n $pc ]]; then
+  beside=(${(M)chosen:#*@pc=beside*})
+  drawn=(${(M)chosen:#*@pc=slow*})
+elif (( lanes > 1 )); then
+  beside=(${(M)chosen:#*@beside*})
+fi
 (( $#beside > 1 )) || beside=()
-alone=(${chosen:|beside})
+(( $#drawn > 1 )) || drawn=()
+alone=(${${chosen:|beside}:|drawn})
 source $here/progress.sh
 progress_begin "${(C)where} regression" ${chosen%%|*}
 # A flight in the background is stopped with this script (Ctrl-C, a timeout), or it goes on hidden under what's next
@@ -124,6 +146,8 @@ fly() {
   for word in ${=args}; do
     [[ $word == @script ]] && { script=1; continue }
     [[ $word == @beside ]] && continue
+    [[ $word == @pc=(headless|beside) && -n $pc ]] && godot_args+=(--headless --max-fps 72)
+    [[ $word == @pc* ]] && continue
     [[ $word == @test=* ]] && { test=${word#@test=}; continue }
     [[ $word == @after=* ]] && { after=${word#@after=}; continue }
     [[ $word == @res=* ]] && { godot_args+=(--resolution ${word#@res=}); continue }
@@ -156,11 +180,13 @@ fly() {
   fi
   # (the map flown when none is named, torus_strapwork, isn't there: the first by name would be, the Earth)
   [[ -n $public && -z $script && -z ${flight_args[(r)--map=*]} ]] && flight_args+=(--map=res://maps/plane_penrose_frames.json)
+  # (a window of one size on every PC, Godot's own: filling the screen, it'd be as big as each happens to have)
+  [[ -n $pc ]] && flight_args+=(--window)
   profile=test_profile_regress_$name
   s=$SECONDS
   if [[ $where == mac && -n $script ]]; then
     # (a script of its own, no flight: headless, so no window)
-    timeout $seconds ${GODOT_APP:-/Applications/Godot.app}/Contents/MacOS/Godot --headless --path ${here:h}/godot --script res://tests/$name.gd > $dir/log.txt 2> $dir.run
+    timeout $seconds $godot --headless --path ${here:h}/godot --script res://tests/$name.gd > $dir/log.txt 2> $dir.run
     log=$dir/log.txt
     errors_pattern='^(ERROR|SCRIPT ERROR|USER ERROR)'
   elif [[ $where == mac ]]; then
@@ -218,32 +244,46 @@ for line in $alone; do
   progress_step ${line%%|*}
   fly $line
 done
-waiting=($beside) again=()
-typeset -A flying began
-while (( $#waiting || $#flying )); do
-  while (( $#waiting && $#flying < lanes )); do
-    name=${waiting[1]%%|*}
-    fly $waiting[1] $lanes &
-    job=$!   # (by way of a name: straight into the array zsh puts the two characters)
-    flying[$name]=$job began[$name]=$SECONDS
-    shift waiting
-    progress_beside $lanes ${(k)flying}
+again=()
+# The tests given, flown so many ($1) at once
+side_by_side() {
+  local lanes=$1 waiting=("${@:2}") name job
+  typeset -A flying began
+  while (( $#waiting || $#flying )); do
+    while (( $#waiting && $#flying < lanes )); do
+      name=${waiting[1]%%|*}
+      fly $waiting[1] $lanes &
+      job=$!   # (by way of a name: straight into the array zsh puts the two characters)
+      flying[$name]=$job began[$name]=$SECONDS
+      shift waiting
+      progress_beside $lanes ${(k)flying}
+    done
+    sleep 0.5
+    for name in ${(k)flying}; do
+      kill -0 $flying[$name] 2> /dev/null && continue
+      unset "flying[$name]"
+      progress_took $name $(( SECONDS - began[$name] ))
+      if [[ -f $out/$name.beside ]]; then again+=(${(M)chosen:#$name\|*}); progress_more $name; fi
+      progress_beside $lanes ${(k)flying}
+    done
   done
-  sleep 0.5
-  for name in ${(k)flying}; do
-    kill -0 $flying[$name] 2> /dev/null && continue
-    unset "flying[$name]"
-    progress_took $name $(( SECONDS - began[$name] ))
-    if [[ -f $out/$name.beside ]]; then again+=(${(M)beside:#$name\|*}); progress_more $name; fi
-    progress_beside $lanes ${(k)flying}
-  done
-done
+}
+(( $#beside )) && side_by_side $lanes $beside
+# (two of the slow ones take little longer than one: much of their time is one core's. The first two starts of all, at
+# once, get in each other's way making the folders the shaders are kept in: so one start alone before them)
+if (( $#drawn )); then
+  $here/godot_test.sh $out/first_start -- --map=res://maps/plane_2x2_strapwork.json --test=res://tests/quit.gd --window --profile=user://test_profile_regress_first.json > /dev/null
+  rm -f "$user_dir/test_profile_regress_first.json"
+  side_by_side 2 $drawn
+fi
 for line in $again; do
   progress_step ${line%%|*}
   fly $line
 done
 progress_end
 (( $#left_out )) && say "regress left out, needing what isn't public: $left_out"
+(( $#slow )) && say "regress left out, slow ones (SLOW=1 flies them): $slow"
+(( $#not_drawn )) && say "regress left out, not for a PC without a graphics chip: $not_drawn"
 [[ $where == quest ]] && $A shell am force-stop $P
 only_alone=$(grep -c "beside others it wasn't a pass" $out/summary.txt)
 say "regress done: $(grep -c ': PASS' $out/summary.txt) pass, $(grep -cE ': FAIL|FAIL \(' $out/summary.txt) fail lines, $(grep -c 'NO VERDICT' $out/summary.txt) without a verdict$( (( only_alone )) && print -r -- "; $only_alone passed or failed alone after going wrong beside others: look at each")"

@@ -110,22 +110,7 @@ jobs:
 
       - name: The game's tests
         if: env.WHAT == 'all' || env.WHAT == 'game'
-        run: |
-          out=$RUNNER_TEMP/regress
-          tools/regress.sh $out public ${=TESTS}
-          { print '```'; cat $out/summary.txt; print '```' } >> $GITHUB_STEP_SUMMARY
-          grep -qE ': PASS' $out/summary.txt || { print "nothing ran"; exit 1 }
-          if grep -qE 'FAIL|NO VERDICT' $out/summary.txt; then
-            # (the failing ones' own words: what's kept below takes a download)
-            for name in $(grep -E 'FAIL|NO VERDICT' $out/summary.txt | awk '{print $2}' | tr -d : | sort -u); do
-              [[ -f $out/$name/log.txt ]] || continue
-              print "::group::$name"
-              grep -E 'FAIL|WRONG| NOT|ERROR|panicked|STUCK' $out/$name/log.txt | cut -c1-400 | head -40 || true
-              print "the end of its log:"; tail -15 $out/$name/log.txt | cut -c1-400
-              print "::endgroup::"
-            done
-            exit 1
-          fi
+        run: tools/regress_ci.sh $RUNNER_TEMP/regress ${=TESTS}
 
       - name: The branch's own script
         if: ${{ !cancelled() && env.SCRIPT != '' && steps.godot.outcome == 'success' }}
