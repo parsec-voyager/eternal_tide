@@ -79,7 +79,8 @@ scale (its floors and frames at every level), worked out as flat arrays for the 
   (`sub_ground`).
 - **Sphere maps:** the cube's and the icosahedron's charts, worlds, plans, frames' pieces and giant levels
   (`sphere_*`), and a planet's tiles (`planet`).
-- **Fractals:** the endless digit fractals (`fractal`) and the Mandelbrot floor (`mandelbrot`).
+- **Fractals:** the endless digit fractals (`fractal`), the Mandelbrot floor (`mandelbrot`), and the solid ones drawn a
+  ray a pixel (`march`: the Menger sponge and the Mandelbulb, a first trial).
 
 Not here yet: the builds the add-on still makes in Python, and its tick, which calls the engine a piece at a time
 ([TODO.md](TODO.md), "Blender on the Rust engine").
@@ -138,10 +139,11 @@ is built on a Mac. How to start and fly it, for whoever gets it: [docs/playing.t
 ## Tests
 
 ```
-cargo test --release
+cargo test --profile quick
 python3 -I python/tests/test_vectors.py
 python3 -I python/tests/test_engine.py      (needs the compiled module)
-tools/regress.sh <out folder> mac           (the game's verdict tests, in windows kept out of the way; quest: the headset's)
+tools/regress.sh <out folder> mac           (the game's verdict tests, in windows kept out of the way; quest: the headset's;
+                                            public: on a Mac with this repo's maps alone)
 tools/mac_battery.sh <out folder>           (the flight tests on thirteen maps; tools/quest_battery.sh: in the headset)
 ```
 
