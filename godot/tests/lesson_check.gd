@@ -2,10 +2,11 @@ extends Node
 ## The first lesson flown through from the menu to the worlds' page (main.gd --test=res://tests/lesson_check.gd, on any
 ## map, the smooth Darb torus among them; a test's own profile), by a made-up beginner who turns to what's marked no
 ## faster than a hand would and pushes: with the keyboard and its mouse, then a gamepad, then the Quest controllers (with
-## no headset, a stand-in for xr.gd's). Each step comes in turn, the arches stay where they are while they're flown at,
-## each is a smaller one, their words name what's flown with; what a pilot has kept for that map (no Auto Scale here, and
-## gravity) is put aside while it lasts, and only then; then it's chosen again over itself, and left early by Esc. In a
-## window: the map's picture is taken without the lesson's words. "LESSON PASS", or what's NOT so and FAIL.
+## no headset, a stand-in for xr.gd's). Each step comes in turn, the gates stay where they are while they're flown at,
+## each is a smaller one, and flown through nearer a post than its middle (with the gamepad) it counts too; their words
+## name what's flown with; what a pilot has kept for that map (no Auto Scale here, and gravity) is put aside while it
+## lasts, and only then; then it's chosen again over itself, and left early by Esc. In a window: the map's picture is
+## taken without the lesson's words. "LESSON PASS", or what's NOT so and FAIL.
 ## --with=<keyboard|gamepad|quest>: that one alone.
 
 const Args := preload("res://args.gd")
@@ -14,6 +15,9 @@ const Controls := preload("res://tests/easy_controls.gd")
 const TURN := 90.0
 const AIMED := 6.0
 const LONGEST := 90.0
+## With the gamepad, how far beside a gate's middle the beginner flies through it (its opening's radii: its posts stand
+## some 3 of them aside)
+const BESIDE := 2.0
 ## The dive past the marks: worlds down, each half the size of the one over it (the ring's 2^134 units wide there: past
 ## 2^128 Godot's floats are infinite)
 const DIVE := 128
@@ -126,8 +130,8 @@ func flown(with: String) -> void:
 		if lesson.praised <= 0.0 and lesson.guiding == "" and not lesson.passed and not said.has(now):
 			said[now] = lesson.said
 			var size: float = main.map.drone_scale()
-			print("LESSON   %5.1f s  \"%s\"%s" % [time, lesson.said, "" if lesson.arch.is_empty() else " (an arch of %.1f m's radius, the drone's, %.1f of them off and %.0f degrees aside)" % [
-				lesson.arch_radius / size, lesson.arch_at.length() / lesson.arch_radius, aside(lesson.arch_at)]])
+			print("LESSON   %5.1f s  \"%s\"%s" % [time, lesson.said, "" if lesson.gate.is_empty() else " (a gate of %.1f m's radius, the drone's, %.1f of them off and %.0f degrees aside)" % [
+				lesson.gate_radius / size, lesson.gate_at.length() / lesson.gate_radius, aside(lesson.gate_at)]])
 			if shot.is_valid():
 				await shot.call(with + "_" + now.replace(" ", "_"))
 				if main.lesson == null:
@@ -140,31 +144,34 @@ func flown(with: String) -> void:
 		if what.is_empty() or lesson.guiding != "":
 			let_go()
 			continue
-		if not lesson.arch.is_empty():
-			# (the arch as the map has it now, while it's among those built, is where the mark is: off by so many radii)
+		if not lesson.gate.is_empty():
+			# (the gate as the map has it now, while it's among those built, is where the mark is: off by so many radii)
 			marks += 1
-			for here in main.map.arches(lesson.arch_at, 0.5 * lesson.arch_radius, 0.98 * lesson.arch_radius, 1.02 * lesson.arch_radius, 9):
-				if here["level"] == lesson.arch["level"] and absf(here["through"].dot(lesson.arch["through"])) > 0.999:
+			for here in main.map.gates(lesson.gate_at, 0.5 * lesson.gate_radius, 0.98 * lesson.gate_radius, 1.02 * lesson.gate_radius, 9):
+				if here["level"] == lesson.gate["level"] and absf(here["through"].dot(lesson.gate["through"])) > 0.999:
 					found += 1
-					worst = maxf(worst, here["at"].distance_to(lesson.arch_at) / lesson.arch_radius)
+					worst = maxf(worst, here["at"].distance_to(lesson.gate_at) / lesson.gate_radius)
 					break
-			if not colors.has(lesson.arch["color"]):
-				colors.append(lesson.arch["color"])
+			if not colors.has(lesson.gate["color"]):
+				colors.append(lesson.gate["color"])
+		var to: Vector3 = what[0]
+		if with == "gamepad" and not lesson.gate.is_empty():
+			to += lesson.gate["through"].cross(lesson.gate["up"]) * BESIDE * lesson.gate_radius
 		# (a head and a hand are turned there at once)
-		var off := 0.0 if with == "quest" else aside(what[0])
+		var off := 0.0 if with == "quest" else aside(to)
 		var push := 0.0
 		if now == "back":
 			push = -1.0 if off < 2.0 * AIMED else 0.0
 		elif now != "look":
-			push = 1.0 if off < AIMED or what[0].length() < 3.0 * what[1] else 0.0
-		steer(with, what[0], push, delta)
+			push = 1.0 if off < AIMED or to.length() < 3.0 * what[1] else 0.0
+		steer(with, to, push, delta)
 	let_go()
 	print("LESSON   %5.1f s  over" % time)
 	check("the pilot's own settings for its map back", kept_settings() == KEPT, kept_settings())
 	check("its steps in turn", steps == main.Lesson.STEPS, steps)
 	check("done in %.0f s, the worlds' page over it" % time, main.lesson == null and main.menu.is_open and main.menu.page == "worlds", [time, main.menu.page])
-	check("the marks stayed on their arches (off by %.3f radii at most, seen there %d of %d frames)" % [worst, found, marks], worst < 0.05 and found > marks / 2, [worst, found, marks])
-	check("three arches, each of another color", colors.size() == 3, colors)
+	check("the marks stayed on their gates (off by %.3f radii at most, seen there %d of %d frames)" % [worst, found, marks], worst < 0.05 and found > marks / 2, [worst, found, marks])
+	check("three gates, each of another color", colors.size() == 3, colors)
 	var words: Dictionary = main.Lesson.WORDS
 	check("said for the %s" % with, ["look", "fly", "back"].all(func(now: String) -> bool: return said.get(now, "") == words[now][with]), said)
 	main.menu.fly()

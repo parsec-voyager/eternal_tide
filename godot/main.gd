@@ -774,7 +774,7 @@ func fit_map(node: Node3D) -> void:
 		if node.has_method("set_frames_reach_most"):
 			node.set_frames_reach_most(reach_most)
 		node.set_pieces_most(most)
-	# And their Plainer Far Arches (a test's --frames-lod=<pixels> in its place: the error a coarser solid may show)
+	# And their Plainer Far Frames (a test's --frames-lod=<pixels> in its place: the error a coarser solid may show)
 	if node.has_method("set_far_arches"):
 		node.set_far_arches(bool(ui.app("far_arches")))
 	# And Ease Fast Dives (a test's --pace=<ms> in its place, ErSurfaceMap.set_ease_dives())

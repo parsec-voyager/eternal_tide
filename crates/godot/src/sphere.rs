@@ -1201,7 +1201,7 @@ impl ErSphere {
         self.frames_host.set_pieces_most(thousands);
     }
 
-    /// The host's Plainer Far Arches (ErSurfaceMap.set_far_arches()'s)
+    /// The host's Plainer Far Frames (ErSurfaceMap.set_far_arches()'s)
     #[func]
     fn set_far_arches(&mut self, on: bool) {
         self.frames_host.set_far_arches(on);

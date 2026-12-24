@@ -1,4 +1,4 @@
-//! Places a host has marked in the map (ErSurfaceMap.mark_places(), the first lesson's arches), carried from world to
+//! Places a host has marked in the map (ErSurfaceMap.mark_places(), the first lesson's gates), carried from world to
 //! world as the drone is, however deep it dives past them or far off it flies.
 
 use eternal_return_engine::chart::V3;
