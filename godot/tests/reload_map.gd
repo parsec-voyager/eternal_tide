@@ -241,7 +241,10 @@ func climb() -> void:
 	var own: float = from["own"]
 	var was_small := false
 	var read := {}
-	var smallest: float = log(JSON.parse_string(main.map.settings_json())["control_settings"].get("min_scale", 0.0)) / log(10.0)
+	var control: Dictionary = JSON.parse_string(main.map.settings_json())["control_settings"]
+	var smallest: float = log(control.get("min_scale", 0.0)) / log(10.0)
+	# (Max Distance From the Start off: the drone grows on past its size at the start, as tools/shape_map.py's maps have it)
+	var held: bool = control.get("auto_scale_max_at_start", true)
 	while Time.get_ticks_msec() - began < 1000.0 * (BETWEEN if looped else CLIMBING) and now["altitude"] < first["altitude"] + PAST:
 		await get_tree().process_frame
 		now = look()["read"]
@@ -261,7 +264,7 @@ func climb() -> void:
 	var out: bool = now["altitude"] >= first["altitude"] + PAST
 	if not looped and now["altitude"] < from["altitude"] + CLIMBED:
 		wrong.append("never UP")
-	elif not looped and out and absf(now["scale"] - first["scale"]) > FIRST_SIZE + first_scaled:
+	elif held and not looped and out and absf(now["scale"] - first["scale"]) > FIRST_SIZE + first_scaled:
 		wrong.append("another SIZE than it began at")
 	print("RELOAD MAP CLIMB: from 10^%.1f m to 10^%.1f m (begun at 10^%.1f m), %.1f of the drone's meters then %.1f, its scale 10^%.2f then 10^%.2f (begun at 10^%.2f)%s%s" % [
 		from["altitude"], now["altitude"], first["altitude"], pow(10.0, from["own"]), pow(10.0, now["own"]), from["scale"], now["scale"],
