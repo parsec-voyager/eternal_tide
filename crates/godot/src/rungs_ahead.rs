@@ -1,0 +1,203 @@
+//! A substitution map's rungs cut ahead of a dive, on a thread of their own (Ahead): the tiles near the foot each level
+//! is drawn from (sub_patches.rs), cut from the level above, for the levels the drone comes down to next.
+//!
+//! Each level the drone passes has its rung cut twice or more (as it comes in, finest, and again as it's cut near the
+//! foot, wider), exact arithmetic of as many digits as the dive is deep, and all of it was the frame's: on the smooth
+//! Penrose monkey 40% of the tick's own time in a fast dive, and whole in the frame the level came in (22 December
+//! 2026). A dive says where it goes: the drone comes down by the same share of its height each moment, and the point
+//! below runs toward one place (the engine's Measured::landing). So s levels further down each level is asked for as
+//! the level s coarser is now, in its own units, round the foot as it will be then: what the tick will ask is known
+//! before it asks. A rung cut here is the tick's own cut (sub_ground::cut_rung()) of the same level from the same tiles,
+//! round a place near the foot and as wide as the asks it's for; the tick takes it where it would cut one, if it covers
+//! what's asked, and cuts its own where it doesn't (a drone that turned, a cut late). A shallow world's cuts are never
+//! made ahead (they're filters of children kept: SubPatches::cut_from_placed()).
+
+use crate::map::Map;
+use dashu::integer::IBig;
+use eternal_return_engine::below::{World, below};
+use eternal_return_engine::chart::V3;
+use eternal_return_engine::kept::{In, Kept};
+use eternal_return_engine::levels::Here;
+use eternal_return_engine::smooth::Stop;
+use eternal_return_engine::sub_ground::{self, Rung};
+use std::collections::BTreeMap;
+use std::sync::Arc;
+use std::sync::mpsc::{Receiver, Sender};
+use std::time::Instant;
+
+/// One level's rung to cut: round where (map units of the job's world), how wide, and its parent's tiles with where
+/// their world is in the job's (None: the level cut just before it in the same job)
+pub struct Cut {
+    pub d: i64,
+    pub round: V3,
+    pub window: f64,
+    pub parent: Option<(Arc<Kept>, V3, f64)>,
+}
+
+/// The cuts asked for at once, coarse to fine: the world they're cut in and where in it the point below is now
+pub struct Job {
+    pub map: Arc<Map>,
+    pub world: Arc<World>,
+    pub text: String,
+    pub levels: i64,
+    pub start: (usize, IBig, IBig),
+    pub cuts: Vec<Cut>,
+}
+
+/// A rung of a job, as it's cut, or that there are no more of them and how long the job took from its asking (s), and
+/// the job's world
+pub struct Done {
+    pub rung: Result<(i64, Rung), f64>,
+    pub world: Arc<World>,
+    pub levels: i64,
+}
+
+pub struct Ahead {
+    asks: Sender<(Job, Instant)>,
+    done: Receiver<Done>,
+    /// A job asked for and not taken in yet
+    pub busy: bool,
+}
+
+impl Ahead {
+    pub fn new() -> Ahead {
+        let (asks, taken) = std::sync::mpsc::channel::<(Job, Instant)>();
+        let (send, done) = std::sync::mpsc::channel::<Done>();
+        let cutting = std::thread::Builder::new()
+            .name("er rungs ahead".into())
+            .spawn(move || {
+                while let Ok((job, asked)) = taken.recv() {
+                    let done = |rung| Done { rung, world: Arc::clone(&job.world), levels: job.levels };
+                    // (each sent as it's cut: the finest are needed soonest and come last, so the coarser ones under
+                    // them don't wait for them too)
+                    let mut each = |d: i64, rung: Rung| send.send(done(Ok((d, rung)))).is_ok();
+                    // (a panic caught: the job's rungs those cut before it, and the thread goes on, as the builds'
+                    // workers do)
+                    if let Err(panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| cut(&job, &mut each)))
+                    {
+                        eprintln!("the rungs cut ahead panicked: {}", crate::panic_message(&*panic));
+                    }
+                    if send.send(done(Err(asked.elapsed().as_secs_f64()))).is_err() {
+                        return;
+                    }
+                }
+            })
+            .expect("a thread for the rungs cut ahead");
+        // (it ends as asks goes, after the rung it's at)
+        crate::threads::let_go(cutting);
+        Ahead { asks, done, busy: false }
+    }
+
+    pub fn ask(&mut self, job: Job) {
+        self.busy = self.asks.send((job, Instant::now())).is_ok();
+    }
+
+    /// A rung cut since the last look, or the word that its job is done
+    pub fn land(&mut self) -> Option<Done> {
+        // (its thread gone: never asked again, the tick cuts every rung itself)
+        let done = self.done.try_recv().ok()?;
+        self.busy &= done.rung.is_ok();
+        Some(done)
+    }
+}
+
+/// A job's rungs, each given to `each` as it's cut (false: no one takes them any more), as many as could be: one that
+/// can't be ends it, those finer cut from it
+fn cut(job: &Job, each: &mut dyn FnMut(i64, Rung) -> bool) {
+    let map = &job.map;
+    let chart = map.chart();
+    let Some(of) = map.levels_map(&chart) else { return };
+    let here = Here { text: &job.text, world: &job.world, levels: job.levels };
+    let within = In { text: &job.text, levels: job.levels, rho: job.world.rho };
+    let mut above: Option<(i64, Arc<Kept>)> = None;
+    let mut start = job.start.clone();
+    // (each place's point below, exactly: a deep level's tiles are kept round the point its faces see. The same place
+    // for several levels is asked for once)
+    let mut last: Option<(V3, eternal_return_engine::below::Below)> = None;
+    for ask in &job.cuts {
+        let parent = match &ask.parent {
+            Some((level, offset, scale)) if *offset == [0.0; 3] && *scale == 1.0 && level.world == job.text => {
+                Arc::clone(level)
+            }
+            Some((level, offset, scale)) => Arc::new(level.rebased(of.rule, &within, *offset, *scale)),
+            None => match &above {
+                Some((d, level)) if *d == ask.d - 1 => Arc::clone(level),
+                _ => break,
+            },
+        };
+        if last.as_ref().is_none_or(|(round, _)| *round != ask.round) {
+            let found =
+                map.asked_apart(|| below(&map.mesh, &chart, &map.search, &job.world, ask.round, Some(start.clone())));
+            let Ok(found) = found else { break };
+            start = (found.face, found.base.0.clone(), found.base.1.clone());
+            last = Some((ask.round, found));
+        }
+        let Some((_, found)) = last.as_ref() else { break };
+        let foot = found.foot.map(|x| x * job.world.rho);
+        let rung: Result<Rung, Stop> = map.asked_apart(|| {
+            sub_ground::cut_rung(&of, &here, found, Some(Arc::clone(&parent)), ask.d, ask.window, foot)
+        });
+        match rung {
+            Ok(rung) if !rung.level.tiles.is_empty() => {
+                above = Some((ask.d, Arc::clone(&rung.level)));
+                if !each(ask.d, rung) {
+                    break;
+                }
+            }
+            _ => break,
+        }
+    }
+}
+
+/// What the tick asks of its rungs as it dives: each level's window (in the level's own units: `asked`, a level's place
+/// under the finest one asked for), the widest it has been lately, the finest, the foot, where the point below comes to
+/// and the rule's loop factor (its log)
+pub struct Course {
+    pub asked: Vec<f64>,
+    pub finest: i64,
+    pub foot: V3,
+    pub landing: V3,
+    pub log_loop: f64,
+}
+
+impl Course {
+    /// The foot s levels further down
+    pub fn foot_at(&self, s: f64) -> V3 {
+        let left = (-s * self.log_loop).exp();
+        [0, 1, 2].map(|a| self.landing[a] + left * (self.foot[a] - self.landing[a]))
+    }
+
+    /// The window level d is asked for s levels further down (its own units; None: not asked for then)
+    pub fn window_at(&self, d: i64, s: i64) -> Option<f64> {
+        usize::try_from(self.finest + s - d).ok().and_then(|under| self.asked.get(under)).copied()
+    }
+}
+
+/// The rungs' levels cut ahead and not taken yet, each with its world
+pub type Waiting = BTreeMap<i64, (Rung, Arc<World>, i64)>;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A dive of factor 2 a level toward (1, 0, 0) from (3, 0, 0): a level further down it's half as far off, and each
+    /// level is asked for as the one coarser is now
+    #[test]
+    fn a_dive_asks_each_level_for_what_the_coarser_ones_ask_now() {
+        let course = Course {
+            asked: vec![2.0, 3.0, 5.0],
+            finest: 40,
+            foot: [3.0, 0.0, 0.0],
+            landing: [1.0, 0.0, 0.0],
+            log_loop: 2f64.ln(),
+        };
+        assert_eq!(course.foot_at(0.0), course.foot);
+        for (s, x) in [(1.0, 2.0), (2.0, 1.5), (3.0, 1.25)] {
+            assert!((course.foot_at(s)[0] - x).abs() < 1e-12);
+        }
+        // Now: the finest, those above it, and none finer or coarser
+        assert_eq!([41, 40, 39, 38, 37].map(|d| course.window_at(d, 0)), [None, Some(2.0), Some(3.0), Some(5.0), None]);
+        // Two levels on: 42 the finest, 40 as wide as 38 is now, 39 passed
+        assert_eq!([43, 42, 41, 40, 39].map(|d| course.window_at(d, 2)), [None, Some(2.0), Some(3.0), Some(5.0), None]);
+    }
+}

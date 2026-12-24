@@ -18,6 +18,7 @@ const Lines := preload("res://lines.gd")
 const Pads := preload("res://pads.gd")
 const Menu := preload("res://menu.gd")
 const Lesson := preload("res://lesson.gd")
+const Resolution := preload("res://resolution.gd")
 
 @export var map_path := "res://maps/torus_strapwork.json"
 var map
@@ -78,6 +79,8 @@ var sound: Node
 var gamepad: Node
 ## The Easy controls, and whether they're what flies (easy.gd)
 var easy: Node
+## The view's resolution on a screen, lowered while the graphics card can't keep up (resolution.gd): none in the headset
+var resolution: Node
 ## The start menu, which pauses the flight too (menu.gd)
 var menu: CanvasLayer
 ## The first lesson while it's flown (lesson.gd), else null
@@ -413,6 +416,10 @@ func _ready() -> void:
 		xr.set_script(load("res://xr.gd"))
 		add_child(xr)
 		xr.start(self)
+	else:
+		resolution = Resolution.new()
+		resolution.start(self)
+		add_child(resolution)
 	gamepad = Node.new()
 	gamepad.set_script(load("res://gamepad.gd"))
 	easy = Node.new()
@@ -834,7 +841,7 @@ func log_flight(delta: float) -> void:
 	# (the header with the first frame: the headset's side is up by then, and says its display's rate)
 	if flight_header != "":
 		var settings := {}
-		for id in ["detail", "piece_px", "far_arches", "view_reach", "quest_foveation", "quest_antialiasing", "fog", "wind", "drone_sound"]:
+		for id in ["detail", "piece_px", "far_arches", "view_reach", "auto_resolution", "quest_foveation", "quest_antialiasing", "fog", "wind", "drone_sound"]:
 			settings[id] = ui.app(id)
 		flight_log.store_string(JSON.stringify({"h": {"map": map_path.get_file(), "when": flight_header, "headset": xr != null,
 			"device": OS.get_model_name(), "app": settings,
@@ -907,6 +914,9 @@ func log_flight(delta: float) -> void:
 			# (the headset's display's rate this second: it has gone from 72 to 90 Hz by itself on a table)
 			"hz": xr.refresh if xr != null else DisplayServer.screen_get_refresh_rate(),
 			"prims_most": flight_prims, "draws_most": flight_draws,
+			# (the view's pixels, and the share of them across and down its picture is drawn in)
+			"pixels": [get_viewport().get_visible_rect().size.x, get_viewport().get_visible_rect().size.y],
+			"resolution": resolution.share if resolution != null else null,
 			# (what the app holds: memory, nodes, objects and the renderer's video memory, for what grows over a long
 			# flight; nothing tested ran past 2 minutes nor kept these till 14 December 2026)
 			"mem_mb": Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0,
@@ -1243,7 +1253,8 @@ func show_view() -> void:
 		attribution.offset_top = attribution.offset_bottom
 	if sky_material != null:
 		# (set only when it changes: a sky material's change has its radiance map made again)
-		var angle: float = map.pixel_angle() if map.has_method("pixel_angle") else 0.001
+		# (a pixel of the picture's, wider than the view's while it's drawn in fewer: resolution.gd)
+		var angle: float = (map.pixel_angle() if map.has_method("pixel_angle") else 0.001) / get_viewport().scaling_3d_scale
 		if not is_equal_approx(angle, sky_pixel_angle):
 			sky_pixel_angle = angle
 			sky_material.set_shader_parameter("pixel_angle", angle)
@@ -1314,7 +1325,9 @@ func show_readout() -> void:
 		line = "%s   %s" % [Input.get_joy_name(pads[0]), "  ".join(axes)]
 		for stick in ["throttle", "yaw", "pitch", "roll"]:
 			line += "\n%s on axis %d" % [stick, map.stick_axis(stick)] if stick == "throttle" else ", %s on %d" % [stick, map.stick_axis(stick)]
-	readout.text = "%s   (N: next map, F1: hide these lines)\n%s\n%s" % [ui.name_of(map_path), line, map.stats()]
+	# (and how much of its resolution the view is drawn at, while that isn't all of it)
+	var drawn := "" if resolution == null or resolution.share == 1.0 else "\nresolution %d%%" % roundi(100.0 * resolution.share)
+	readout.text = "%s   (N: next map, F1: hide these lines)\n%s\n%s%s" % [ui.name_of(map_path), line, map.stats(), drawn]
 
 
 ## What goes on for a map just loaded while the flight's paused (held_frame()), after the map's tick as main's own frame is
