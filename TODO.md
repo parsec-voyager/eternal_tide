@@ -1307,29 +1307,6 @@ Tests and comments:
   one: the four scene maps' models and files name the same meshes, as the exporter writes them (18 December).
   Left as it is.
 
-### [~] The game freezes by a corner of three faces
-
-A smooth map's cells shrink toward a corner of three faces, by the square root of how near it is: d units off, n
-halvings down, they're about (d / 2^n)^(1/2) of an ordinary one. The floor's levels are sized as if they didn't, so by
-the smooth Darb torus's 108 such corners a level holds thousands of times the pieces. Dives at 1.5 heights a second,
-30 s, without a screen, in the cloud, timed by the wall clock (the game's own skips over a frame longer than 0.15 s):
-right at such a corner 11 frames a second, then none past 33 halvings (4 GB); 0.03 of a face's side off it 15 a second,
-the longest frame 1.5 s; 0.1 off 60, 0.14 s; and at an ordinary place 69.
-- 23 and 24 December: a level's cut goes by the surface's stretch where the drone is, not by the least and the most of a
-  whole face (`levels.rs`'s `Near`), and by how far each tile reaches where it is (`Mesh::growth`), for no more of a
-  window than some 15,000 tiles fill: the same tiles in the window, without the thousands out of it. The same dives: at
-  the corner 69 frames a second to 85 halvings and on, the longest frame 0.15 s; 0.1 off 72 (0.05 s); the ordinary place
-  72. The 3D frames come up there now, which they didn't.
-- Left: a flight that starts right at the corner (4e-6 of a side off it, 40 halvings down) takes 3.5 s to its first
-  frame, then 7 to 10 a second (none before). To do: a level's fineness by the cells' size where the drone is (the
-  frames' levels are sized by the cells under it already), by corners of three to five faces. Tried: there 71 frames a
-  second, no frame over 0.13 s. It changes the look by such corners a little (a floor as fine as it is elsewhere, not
-  finer): the user's to choose, with pictures.
-- The bars (`bars.rs`) still go by a face's most stretch, told off its corners: too little by a corner of many faces.
-- Who meets it: 1 random landing in 60,000 comes within a tenth of a face's side of such a corner; a pilot who aims at
-  one and holds it through the first 7 to 13 halvings gets there.
-Origin: the floor's levels' own, found trying the point below's mend in the game (PR 51).
-
 ### [ ] A flight that starts past 1,000 halvings stands still at first
 
 The smooth Darb torus opened at places 1,060 halvings down and dived at 3 heights a second (without a screen, in the
