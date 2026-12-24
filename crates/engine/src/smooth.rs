@@ -270,8 +270,8 @@ impl Trees {
             let leaves = std::mem::replace(&mut self.old_leaves, std::mem::take(&mut self.leaves));
             let rough = std::mem::replace(&mut self.old_rough, std::mem::take(&mut self.rough));
             // (no thread to be had: freed here)
-            let _ =
-                std::thread::Builder::new().name("er pieces let go".into()).spawn(move || drop((nodes, leaves, rough)));
+            let freeing = std::thread::Builder::new().name("er pieces let go".into());
+            crate::threads::let_go(freeing.spawn(move || drop((nodes, leaves, rough))));
         }
     }
 }

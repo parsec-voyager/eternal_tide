@@ -63,7 +63,7 @@ impl Ahead {
     pub fn new() -> Ahead {
         let (asks, taken) = std::sync::mpsc::channel::<(Job, Instant)>();
         let (send, done) = std::sync::mpsc::channel::<Done>();
-        std::thread::Builder::new()
+        let cutting = std::thread::Builder::new()
             .name("er rungs ahead".into())
             .spawn(move || {
                 while let Ok((job, asked)) = taken.recv() {
@@ -83,6 +83,8 @@ impl Ahead {
                 }
             })
             .expect("a thread for the rungs cut ahead");
+        // (it ends as asks goes, after the rung it's at)
+        crate::threads::let_go(cutting);
         Ahead { asks, done, busy: false }
     }
 
