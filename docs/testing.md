@@ -53,7 +53,8 @@ layering or performance:
   against the engine by `tests/march_check.gd` with `--drone`, on a few maps `tools/march_map.py` starts deep
   (`--center`, `--unit`), at `--resolution=1` and `0.5`. In a headset: `tests/xr_march.gd` (each eye drawn at every
   resolution, its pixels along their own rays), first by `tools/stand_in_headset.sh` with `--size=3 --region=0.7
-  --bend=0.67`. What they cost a frame: `tests/march_time.gd`, which tells the pixels each time was for.
+  --bend=0.67`. What they cost a frame: `tests/march_time.gd`, which tells the pixels each time was for. The lens clip
+  held out near them (the drone stays where it is): `tests/fractal_lens_clip.gd`.
 - **The maps made of copies (`copies.rs`), and what's shared by every fractal (`place.rs`, `surface.rs`):** the engine's
   tests, `--test copies` (places against fractions and whole numbers, the search against every piece looked at) and
   `--test march`. The random ones run one seed; after a change to the numbers or the search run some hundred others:

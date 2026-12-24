@@ -438,7 +438,10 @@ impl ErMarch {
     fn fly_frame(&mut self, axes: &[f64], keys: &BTreeMap<String, f64>, dt: f64) {
         self.selected.nearest(&mut self.live);
         let (Ok(flight), Some(seen)) = (self.live.flight.as_ref(), self.seen.as_ref()) else { return };
-        let keep = self.drone.features.clip_start * CLIP_CORNER;
+        // (by the lens clip as it is, but never past its rest, as the Earth's floor: held out to most of the distance, it
+        // had the floor push the drone away, auto scale grow it for that and the clip with it)
+        let rest = self.drone.clip_rest() * self.drone.camera_scale * self.drone.pose.scale;
+        let keep = self.drone.features.clip_start.min(rest) * CLIP_CORNER;
         let mut around = Around { seen, keep, selected: self.selected.on };
         self.drone.frame(flight, &flight.features, axes, &|name: &str| keys.get(name).copied(), dt, &mut around);
     }
