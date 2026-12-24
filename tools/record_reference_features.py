@@ -1,7 +1,7 @@
 """Record reference flights of the add-on's flight features (flight.py's FlightFeatures) as golden test vectors for the
 core's features (crates/core/src/features.rs, spec/features.md).
 
-Each scenario is flown headlessly through the add-on's own flight code by its flight harness (the add-on repo's
+Each scenario is flown headlessly through the add-on's own flight code by its flight harness (the add-on's
 tools/flight_sim.py: the real ER_OT_Fly tick every 0.01 s, a virtual controller), with tools/features_probe.py logging
 every tick. It drives the add-on from outside and contains none of its code. The drone stays at rest (no thrust, no
 gravity), so what moves it is the features alone: the scale and zoom controls, lens clip, the loop and orbit, which
@@ -14,7 +14,8 @@ that moves an unmapped control (zoom) takes another's axis in a copy of the scen
 
     python3 tools/record_reference_features.py [vectors/features [scenario ...]]
 
-Nothing is saved to the template.
+Nothing is saved to the template. The add-on had that flight until it switched to the core's: ETERNAL_RETURN is a
+checkout of it at f6fc22c, the last with it.
 """
 import glob
 import json
@@ -24,7 +25,7 @@ import sys
 import tempfile
 
 BLENDER = "/Applications/Blender.app/Contents/MacOS/Blender"
-ADDON = os.path.expanduser("~/workspaces/eternal_tide_blender")
+ADDON = os.environ.get("ETERNAL_RETURN", os.path.expanduser("~/workspaces/eternal_tide/blender"))
 # The user's template map in their cloud-synced Blender folder, found by pattern so the account name isn't written here
 TEMPLATE = next(iter(sorted(glob.glob(os.path.expanduser(
     "~/Library/CloudStorage/ProtonDrive-*-folder/blender/eternal_return.blend")))), "eternal_return.blend")

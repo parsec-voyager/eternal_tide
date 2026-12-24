@@ -84,6 +84,14 @@ fn two_power(x: &IBig) -> Option<usize> {
     (x.sign() == Sign::Positive && zeros + 1 == x.bit_len()).then_some(zeros)
 }
 
+/// `a / b` as its nearest float and what's left of it past that, itself as its nearest float: the two together tell how
+/// far a number by 1 is from it to its own last digit (`b` over 0)
+pub fn divided(a: &IBig, b: &IBig) -> (f64, f64) {
+    let near = quotient(a, b);
+    let rest = integer_ratio(near).map_or(0.0, |(top, shift)| quotient(&((a << shift) - top * b), &(b << shift)));
+    (near, rest)
+}
+
 /// `a / b` as the nearest float (ties to even), whatever the sizes: infinity past a float's range, 0 under it. NaN
 /// for `b` = 0.
 pub fn quotient(a: &IBig, b: &IBig) -> f64 {
@@ -215,6 +223,18 @@ pub fn float_sqrt(a: &RBig, b: &RBig, d: u32, bits: usize) -> f64 {
 /// in a thousand), which is what the engine has always measured its levels with.
 pub fn power(k: u32, e: i64) -> f64 {
     (k as f64).powf(e as f64)
+}
+
+/// The log of a whole number that isn't under 0, of any size (minus infinity for 0)
+pub fn log_int(value: &IBig) -> f64 {
+    let shift = value.bit_len().saturating_sub(1000);
+    int_float(&(value >> shift)).ln() + shift as f64 * std::f64::consts::LN_2
+}
+
+/// The log of the sum of two numbers told by their logs
+pub fn log_sum(a: f64, b: f64) -> f64 {
+    let (most, least) = (a.max(b), a.min(b));
+    if least == f64::NEG_INFINITY { most } else { most + (least - most).exp().ln_1p() }
 }
 
 /// log `x` to base `k`: a power of 2's exactly, for `k` = 2.

@@ -13,7 +13,8 @@ use godot::prelude::*;
 use std::f64::consts::TAU;
 
 /// How a level of detail cuts a solid up, one whose radius is up to so many pixels: its side in how many strips, each
-/// in how many rows; a ball at an end in how many wedges, each in how many rings (none: no balls, the solid's a line).
+/// in how many rows; a ball at an end in how many wedges, each in how many rings (none: no balls, the solid's a line);
+/// and, for a solid that comes to a point, the level its second end's ball is cut as.
 ///
 /// A flat strip is off the round side by its turn squared over 8 of the radius, and each level is cut so that this
 /// stays about half a pixel: so a level's change is never seen, nor when it came. (Rows add nothing to the shape: they
@@ -26,27 +27,37 @@ struct Cut {
     rows: usize,
     wedges: usize,
     rings: usize,
+    point: Option<usize>,
 }
 
 const CUTS: [Cut; LEVELS_OF_CONES] = [
-    Cut { pixels: 1.5, strips: 2, rows: 1, wedges: 0, rings: 0 },
-    Cut { pixels: 3.0, strips: 2, rows: 1, wedges: 6, rings: 1 },
-    Cut { pixels: 6.0, strips: 4, rows: 1, wedges: 8, rings: 2 },
-    Cut { pixels: 15.0, strips: 6, rows: 1, wedges: 12, rings: 3 },
-    Cut { pixels: 40.0, strips: 8, rows: 1, wedges: 20, rings: 4 },
-    Cut { pixels: 250.0, strips: 20, rows: 1, wedges: 48, rings: 8 },
-    Cut { pixels: f64::INFINITY, strips: 40, rows: 8, wedges: 96, rings: 16 },
+    Cut { pixels: 1.5, strips: 2, rows: 1, wedges: 0, rings: 0, point: None },
+    Cut { pixels: 3.0, strips: 2, rows: 1, wedges: 6, rings: 1, point: None },
+    Cut { pixels: 6.0, strips: 4, rows: 1, wedges: 8, rings: 2, point: None },
+    Cut { pixels: 15.0, strips: 6, rows: 1, wedges: 12, rings: 3, point: None },
+    Cut { pixels: 40.0, strips: 8, rows: 1, wedges: 20, rings: 4, point: None },
+    Cut { pixels: 250.0, strips: 20, rows: 1, wedges: 48, rings: 8, point: None },
+    Cut { pixels: f64::INFINITY, strips: 40, rows: 8, wedges: 96, rings: 16, point: None },
+    // What comes to a point (a leaf, a ray): the levels from the fourth to the sixth again, with less at that end
+    // (its ball no coarser than the third level's: thousands of tips cut in six had shown the sky by their corners)
+    Cut { pixels: 15.0, strips: 6, rows: 1, wedges: 12, rings: 3, point: Some(2) },
+    Cut { pixels: 40.0, strips: 8, rows: 1, wedges: 20, rings: 4, point: Some(3) },
+    Cut { pixels: 250.0, strips: 20, rows: 1, wedges: 48, rings: 8, point: Some(4) },
     // What the eye may be inside of, all the way round (copies_inside.gdshader)
-    Cut { pixels: 40.0, strips: 16, rows: 1, wedges: 20, rings: 8 },
-    Cut { pixels: 250.0, strips: 40, rows: 1, wedges: 48, rings: 16 },
-    Cut { pixels: f64::INFINITY, strips: 160, rows: 8, wedges: 112, rings: 52 },
+    Cut { pixels: 40.0, strips: 16, rows: 1, wedges: 20, rings: 8, point: None },
+    Cut { pixels: 250.0, strips: 40, rows: 1, wedges: 48, rings: 16, point: None },
+    Cut { pixels: f64::INFINITY, strips: 160, rows: 8, wedges: 112, rings: 52, point: None },
 ];
-const LEVELS_OF_CONES: usize = 10;
+const LEVELS_OF_CONES: usize = 13;
+/// The levels from here on are for what comes to a point, the first of them the fourth level's
+const POINTED: usize = 7;
+const FOURTH: usize = 3;
 /// The levels from here on are for what the eye may be inside of
-const INSIDE: usize = 7;
+const INSIDE: usize = 10;
 
 /// The same for a disk. One thinner than a pixel is its outline alone (sides), of so many corners. Else into how many
 /// ways round from under the eye its face is cut, each in how many rows, and its round edge, each in how many bands
+/// ([`EDGE`]: a thick one takes a level with more)
 enum DiskCut {
     Thin { pixels: f64, sides: usize },
     Round { pixels: f64, ways: usize, rows: usize, bands: usize },
@@ -66,6 +77,9 @@ const DISK_CUTS: [DiskCut; 10] = [
     DiskCut::Round { pixels: f64::INFINITY, ways: 128, rows: 8, bands: 48 },
 ];
 const DISK_INSIDE: usize = DISK_CUTS.len() - 1;
+/// How thick (pixels) the round edge of a disk may be for each of its bands squared: half a pixel off, as above, where
+/// half of the way round it is seen
+const EDGE: f64 = 0.8;
 
 /// The cones' levels, then the disks'
 pub(super) const LEVELS: usize = LEVELS_OF_CONES + DISK_CUTS.len();
@@ -93,24 +107,30 @@ pub(super) enum Seen {
     Inside,
 }
 
-/// The level of detail for a radius of so many pixels
-pub(super) fn level_of(pixels: f64, seen: Seen) -> usize {
+/// The level of detail for a solid whose wider end has a radius of so many pixels, and its second end
+pub(super) fn level_of(pixels: f64, second: f64, seen: Seen) -> usize {
     let first = |levels: std::ops::Range<usize>| {
         let last = levels.end - 1;
         levels.into_iter().find(|&level| pixels <= CUTS[level].pixels).unwrap_or(last)
     };
-    match seen {
-        Seen::Half => first(0..INSIDE),
-        Seen::Round => (first(0..INSIDE) + 1).min(INSIDE - 1),
-        Seen::Inside => first(INSIDE..LEVELS_OF_CONES),
+    let whole = match seen {
+        Seen::Half => first(0..POINTED),
+        Seen::Round => (first(0..POINTED) + 1).min(POINTED - 1),
+        Seen::Inside => return first(INSIDE..LEVELS_OF_CONES),
+    };
+    if !(FOURTH..FOURTH + INSIDE - POINTED).contains(&whole) {
+        return whole;
     }
+    let pointed = whole - FOURTH + POINTED;
+    let fits = CUTS[pointed].point.is_some_and(|point| second <= CUTS[point].pixels);
+    if fits { pointed } else { whole }
 }
 
 /// The level of detail for a disk whose radius is so many pixels, and its thickness
 pub(super) fn disk_level_of(pixels: f64, thick: f64, inside: bool) -> usize {
     let fits = |cut: &DiskCut| match *cut {
         DiskCut::Thin { pixels: most, .. } => thick <= 1.0 && pixels <= most,
-        DiskCut::Round { pixels: most, .. } => pixels <= most,
+        DiskCut::Round { pixels: most, bands, .. } => pixels <= most && thick <= EDGE * (bands * bands) as f64,
     };
     let first = DISK_CUTS.iter().position(fits).unwrap_or(DISK_INSIDE - 1);
     LEVELS_OF_CONES + if inside { DISK_INSIDE } else { first }
@@ -126,11 +146,17 @@ pub(super) fn triangles(level: usize) -> usize {
             }
         };
     }
-    let Cut { strips, rows, wedges, rings, .. } = CUTS[level];
-    2 * strips * rows + if rings > 0 { 2 * wedges * (2 * rings - 1) } else { 0 }
+    let ball = |cut: &Cut| if cut.rings > 0 { cut.wedges * (2 * cut.rings - 1) } else { 0 };
+    let cut = &CUTS[level];
+    2 * cut.strips * cut.rows + ball(cut) + ball(cut.second())
 }
 
 impl Cut {
+    /// What its second end's ball is cut as
+    fn second(&self) -> &Cut {
+        self.point.map_or(self, |level| &CUTS[level])
+    }
+
     fn mesh(&self) -> Gd<ArrayMesh> {
         let (mut corners, mut indices) = (Vec::<Vector3>::new(), Vec::<i32>::new());
         let share = |k: usize, of: usize| k as f32 / of as f32;
@@ -144,23 +170,23 @@ impl Cut {
             let [a, b] = [row * each + strip, (row + 1) * each + strip].map(|x| x as i32);
             indices.extend([a, a + 1, b, a + 1, b + 1, b]);
         }
-        for end in [2.0, 4.0] {
-            if self.rings == 0 {
+        for (end, &Cut { wedges, rings, .. }) in [(2.0, self), (4.0, self.second())] {
+            if rings == 0 {
                 break;
             }
             let middle = corners.len();
             corners.push(Vector3::new(1.0, 0.0, end));
-            for ring in 1..=self.rings {
-                for wedge in 0..self.wedges {
-                    let (sin, cos) = (TAU * wedge as f64 / self.wedges as f64).sin_cos();
-                    corners.push(Vector3::new(cos as f32, sin as f32, end + share(ring, self.rings)));
+            for ring in 1..=rings {
+                for wedge in 0..wedges {
+                    let (sin, cos) = (TAU * wedge as f64 / wedges as f64).sin_cos();
+                    corners.push(Vector3::new(cos as f32, sin as f32, end + share(ring, rings)));
                 }
             }
-            for wedge in 0..self.wedges {
-                let next = (wedge + 1) % self.wedges;
-                let at = |ring: usize, wedge: usize| (middle + 1 + (ring - 1) * self.wedges + wedge) as i32;
+            for wedge in 0..wedges {
+                let next = (wedge + 1) % wedges;
+                let at = |ring: usize, wedge: usize| (middle + 1 + (ring - 1) * wedges + wedge) as i32;
                 indices.extend([middle as i32, at(1, wedge), at(1, next)]);
-                for ring in 1..self.rings {
+                for ring in 1..rings {
                     let [a, b, c, d] = [at(ring, wedge), at(ring, next), at(ring + 1, wedge), at(ring + 1, next)];
                     indices.extend([a, c, b, b, c, d]);
                 }

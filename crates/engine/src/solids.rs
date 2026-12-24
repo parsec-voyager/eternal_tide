@@ -82,17 +82,17 @@ impl Piece {
     }
 }
 
-/// The hole under a beam to fly through, an arch's: its middle's height at the beam's middle and its radius (the beam's
-/// own units, its length 1): the largest circle there over the ground that no edge piece reaches into, with something
-/// of them over it; None where the beams have none
+/// The opening under a beam to fly through: its middle's height at the beam's middle and its radius (the beam's own
+/// units, its length 1): the largest circle there that neither the ground nor an edge piece reaches into, with
+/// something of them over it; None where the beams have none
 pub fn opening(pieces: &[Piece]) -> Option<(f64, f64)> {
     let edges: Vec<&Piece> = pieces.iter().filter(|p| p.kind == 1 && (p.a, p.b) == (0, 2)).collect();
     let top = edges.iter().flat_map(|p| p.polygon.iter()).fold(0.0, |top: f64, c| top.max(c[1]));
-    let across = |z: f64| edges.iter().map(|p| p.across([0.5, z])).fold(f64::INFINITY, f64::min);
-    let heights: Vec<(f64, f64)> = (0..=200).map(|i| top * i as f64 / 200.0).map(|z| (z, across(z))).collect();
-    // (over the topmost of them is the sky, no hole)
-    let roof = heights.iter().rposition(|&(_, off)| off <= 0.0)?;
-    heights[..roof].iter().copied().filter(|&(_, off)| off > 0.0).max_by(|a, b| a.1.total_cmp(&b.1))
+    let clear = |z: f64| edges.iter().map(|p| p.across([0.5, z])).fold(z, f64::min);
+    let heights: Vec<(f64, f64)> = (0..=400).map(|i| top * i as f64 / 400.0).map(|z| (z, clear(z))).collect();
+    // (over the topmost piece is the sky, no opening; the ground itself is none either)
+    let roof = heights.iter().skip(1).rposition(|&(_, off)| off <= 0.0)?;
+    heights[..=roof].iter().copied().filter(|&(_, off)| off > 0.0).max_by(|a, b| a.1.total_cmp(&b.1))
 }
 
 /// A simple polygon in triangles, each three of its corners' indices, wound as it is (the add-on's
@@ -243,11 +243,16 @@ mod tests {
         Piece { kind: 1, a: 0, b: 2, polygon, low: -0.025, high: 0.025, open: Vec::new() }
     }
 
-    /// The hole of the maps' arch, a ring open at the ground under a beam (its inner circle 0.152 round (0.5, 0.128)),
-    /// and none in a wall that fills its edge
+    /// The opening of the maps' frames, up to their beam; of a beam with a round arch under it (its inner circle 0.152
+    /// round (0.5, 0.128)), as the frames had until 24 December 2026; and none in a wall that fills its edge
     #[test]
-    fn an_arch_has_a_hole_and_a_wall_none() {
-        let beam = edge(vec![[-0.02, 0.31], [1.02, 0.31], [1.02, 0.35], [-0.02, 0.35]]);
+    fn a_beam_has_an_opening_and_a_wall_none() {
+        let beam = || edge(vec![[-0.02, 0.31], [1.02, 0.31], [1.02, 0.35], [-0.02, 0.35]]);
+        let near = |found: Option<(f64, f64)>, height: f64, radius: f64| {
+            let (h, r) = found.expect("an opening");
+            assert!((h - height).abs() < 0.002 && (r - radius).abs() < 0.002, "{h} {r}");
+        };
+        near(opening(&[beam()]), 0.155, 0.155);
         let ring = |r: f64| {
             (0..=24)
                 .map(move |i| (i as f64 / 24.0 - 0.25) * std::f64::consts::TAU)
@@ -258,8 +263,7 @@ mod tests {
         let mut inner: Vec<[f64; 2]> = ring(0.152).map(|p| [0.5 + p[0], 0.128 + p[1]]).collect();
         inner.reverse();
         outline.extend(inner);
-        let (height, radius) = opening(&[beam, edge(outline)]).expect("an arch's hole");
-        assert!((height - 0.128).abs() < 0.005 && (radius - 0.152).abs() < 0.005, "{height} {radius}");
+        near(opening(&[beam(), edge(outline)]), 0.14, 0.14);
         let wall = edge(vec![[0.0, 0.0], [1.0, 0.0], [1.0, 0.35], [0.0, 0.35]]);
         assert!(opening(&[wall]).is_none());
         assert!(opening(&[]).is_none());

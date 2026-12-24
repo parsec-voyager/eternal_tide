@@ -365,26 +365,28 @@ impl ErSurfaceMap {
         PackedFloat64Array::from(out.as_slice())
     }
 
-    /// The arches drawn now to fly through, the nearest first (at most so many): those whose hole's middle is within so
-    /// far of a place and whose radius is between these. Each: "at" (its middle), "through" and "up" (ways, their length
-    /// 1), "radius", "level" and "color". The places are from the drone's camera, in Godot's axes and map units
+    /// The gates drawn now to fly through (the way under a beam, between its posts), the nearest first (at most so
+    /// many): those whose opening's middle is within so far of a place and whose radius is between these. Each: "at"
+    /// (its middle), "through" and "up" (ways, their length 1), "radius", "half" (half its beam's length), "level" and
+    /// "color". The places are from the drone's camera, in Godot's axes and map units
     #[func]
-    fn arches(&self, near: Vector3, within: f64, least: f64, most: f64, count: i64) -> Array<VarDictionary> {
+    fn gates(&self, near: Vector3, within: f64, least: f64, most: f64, count: i64) -> Array<VarDictionary> {
         let mut out = Array::new();
         let frames = self.map.as_ref().and_then(|m| m.frames.as_ref()).zip(self.frames.as_ref());
         let Some((map, frames)) = frames else { return out };
         let camera = self.drone.shown().position;
         let from = map_axes(near);
         let near = [0, 1, 2].map(|a| camera[a] + from[a]);
-        for arch in frames.arches(map, near, within, [least, most]).into_iter().take(count.max(0) as usize) {
-            let phase = map.phase(arch.level);
+        for gate in frames.gates(map, near, within, [least, most]).into_iter().take(count.max(0) as usize) {
+            let phase = map.phase(gate.level);
             let color = map.colors.last().map(|c| c[phase % c.len()]).unwrap_or([0.8, 0.8, 0.8, 1.0]);
             let mut one = VarDictionary::new();
-            one.set("at", godot_axes([0, 1, 2].map(|a| arch.middle[a] - camera[a])));
-            one.set("through", godot_axes(arch.through).try_normalized().unwrap_or(Vector3::BACK));
-            one.set("up", godot_axes(arch.up).try_normalized().unwrap_or(Vector3::UP));
-            one.set("radius", arch.radius);
-            one.set("level", arch.level);
+            one.set("at", godot_axes([0, 1, 2].map(|a| gate.middle[a] - camera[a])));
+            one.set("through", godot_axes(gate.through).try_normalized().unwrap_or(Vector3::BACK));
+            one.set("up", godot_axes(gate.up).try_normalized().unwrap_or(Vector3::UP));
+            one.set("radius", gate.radius);
+            one.set("half", gate.half);
+            one.set("level", gate.level);
             one.set("color", Color::from_rgba(color[0], color[1], color[2], 1.0));
             out.push(&one);
         }

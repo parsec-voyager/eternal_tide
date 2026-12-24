@@ -9,7 +9,10 @@ mod common;
 #[path = "common/sub_map.rs"]
 mod sub_map;
 
-use eternal_return_engine::smooth::Stop;
+use dashu::integer::IBig;
+use dashu::rational::RBig;
+use eternal_return_engine::chart::Chart;
+use eternal_return_engine::smooth::{POINTS_KEPT, Stop};
 use eternal_return_engine::supply::Supplier;
 
 /// The largest difference, as a share of the largest number (or of 1, for tiny ones), which must be under `tolerance`
@@ -78,4 +81,30 @@ fn bounds_of(name: &str) {
         each.iter().map(|(n, w)| format!("{n} {w:e}")).collect::<Vec<_>>().join(", ")
     );
     assert!(irregular >= 6, "{irregular} irregular faces");
+}
+
+/// The exact points kept for every world, asked for past how many are kept: the same as worked out afresh, before the
+/// old ones are let go, after, and those asked again since
+#[test]
+fn the_kept_exact_points_are_the_same_past_letting_the_old_ones_go() {
+    let map = sub_map::sub_map("monkey_penrose");
+    let chart = map.chart();
+    let Chart::Smooth(smooth) = &chart else { panic!("a smooth map") };
+    let m = IBig::from(256);
+    let at = |k: usize| (IBig::from(k % 255 + 1), IBig::from(k / 255 + 1));
+    let kept = |k: usize| {
+        let (i, j) = at(k);
+        map.asked(|| smooth.exact_point_kept(0, &i, &j, &m)).unwrap()
+    };
+    let first: Vec<_> = (0..20).map(kept).collect();
+    for k in 20..POINTS_KEPT + 50 {
+        kept(k);
+    }
+    for k in (0..20).chain(POINTS_KEPT - 10..POINTS_KEPT + 50) {
+        let (i, j) = at(k);
+        let [u, v] = [i, j].map(|x| RBig::from_parts(x, 256u32.into()));
+        let afresh = map.asked(|| smooth.exact_point(0, &u, &v)).unwrap();
+        assert_eq!(kept(k).map(|x| x.canonicalize()), afresh, "point {k}");
+        assert!(k >= 20 || kept(k) == first[k], "point {k}, asked again");
+    }
 }

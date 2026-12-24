@@ -220,6 +220,73 @@ fn a_kept_level_cut_down_to_a_window_builds_what_one_kept_for_it_does() {
     assert!(with_faces >= 3, "{with_faces} levels cut down that have faces");
 }
 
+/// A window is a cube, and a kept level is round: one kept for the window alone, as levels come to be when the drone has
+/// moved on in them, had no tiles at the cube's corners nor round the corners the last beams end on. Up to 1 in 40 of a
+/// level's beams and posts were missing there, and others too wide (24 December 2026). Built from levels kept for a part
+/// of the windows, all of them, and four cells more, a level is the same.
+#[test]
+fn a_level_kept_for_little_more_than_its_window_builds_what_a_wide_one_does() {
+    let mut builds = 0;
+    for file in ["sub_giants.json", "sub_giants_smooth.json"] {
+        let data = read(file);
+        let mut seen = std::collections::BTreeSet::new();
+        for case in data["cases"].as_array().unwrap() {
+            let name = case["map"].as_str().unwrap();
+            if !seen.insert((name, case["levels"].as_i64().unwrap())) {
+                continue;
+            }
+            let map = sub_map(name);
+            let giant = GiantShape::of(&pieces(&data["maps"][name]["pieces"]));
+            let chart = map.chart();
+            let text = data["worlds"][case["world"].as_u64().unwrap() as usize].as_str().unwrap();
+            let (levels, world) = World::from_text(text, map.rho, 2, &map.mesh).unwrap();
+            let here = Here { text, world: &world, levels };
+            let of = Map {
+                rule: map.rule,
+                mesh: &map.mesh,
+                chart: &chart,
+                search: &map.search,
+                faces: &map.faces,
+                corner_edges: &map.corner_edges,
+                overbuilt: float(&data["overbuilt"]),
+            };
+            let lattice = lattice_of(&map);
+            let (camera, h, view) = (point(&case["camera"]), float(&case["h"]), float(&case["view"]));
+            // (a map's first levels lie over many faces, some with far bigger tiles than where the drone is)
+            let windows: Vec<_> = windows_of(case).into_iter().filter(|w| w.0 > 2).collect();
+            let Some(finest) = windows.iter().map(|w| w.0).max() else { continue };
+            let under = map.asked(|| below(&map.mesh, &chart, &map.search, &world, camera, None)).unwrap();
+            let foot = under.foot.map(|x| x * world.rho);
+            let built = |part: f64, cells: f64| -> Vec<(usize, usize, f64)> {
+                let store = Levels::default();
+                let fine = |d: i64| windows.iter().filter(move |w| w.0 >= d);
+                let need = |d: i64| fine(d).map(|w| part * w.1 + cells * w.2).fold(part * view, f64::max);
+                map.asked(|| store.kept_levels(&of, &here, &under, finest, foot, &need, None)).unwrap();
+                let ask = Ask { windows: &windows, camera, h, view };
+                let made = map.asked(|| sub_giants::build(&of, &lattice, &store, &here, &under, &giant, &ask)).unwrap();
+                let sum = |corners: &[f64]| corners.iter().map(|x| x.abs()).sum::<f64>();
+                made.iter()
+                    .map(|g| {
+                        let (faces, sum) = g.level.faces.as_ref().map_or((0, 0.0), |(c, s, _)| (s.len(), sum(c)));
+                        (g.reaching, faces, sum)
+                    })
+                    .collect()
+            };
+            let wide = built(1.0, 4.0);
+            for part in [0.15, 0.35, 0.55, 0.7, 0.9] {
+                for ((got, wide), window) in built(part, 0.0).iter().zip(&wide).zip(&windows) {
+                    builds += 1;
+                    let what =
+                        format!("{name}, {levels} levels down, level {}, kept for {part} of its window", window.0);
+                    assert_eq!((got.0, got.1), (wide.0, wide.1), "{what}: how many pieces reach it, its faces");
+                    assert!((got.2 - wide.2).abs() <= 1e-9 * wide.2, "{what}: {} for {}", got.2, wide.2);
+                }
+            }
+        }
+    }
+    assert!(builds >= 100, "{builds} builds");
+}
+
 /// The levels a build made sure of are the ones it lays its pieces out on, whatever becomes of the kept ones meanwhile:
 /// here another thread lets each go and has a far narrower one cut in its place, over and over, as the tick and a floor's
 /// build may once a build. Looked up again after it was made sure of, a level was that narrower one, and the far-off
@@ -344,7 +411,7 @@ fn a_level_of_a_build_has_the_pieces_it_has_when_asked_for_alone() {
                 assert_eq!(together, alone, "{file}, case {number} ({name}), level {}: pieces, faces", window.0);
                 held += 1;
                 if let Some(&(.., recorded)) = SHORT.iter().find(|s| (s.0, s.1, s.2) == (file, number, window.0)) {
-                    assert!(alone.0 > recorded, "{file}, case {number}, level {}: {} pieces", window.0, alone.0);
+                    assert!(alone.0 >= recorded, "{file}, case {number}, level {}: {} pieces", window.0, alone.0);
                     short += 1;
                 }
             }
@@ -355,13 +422,16 @@ fn a_level_of_a_build_has_the_pieces_it_has_when_asked_for_alone() {
 }
 
 /// The levels the add-on's Python cut short (file, case, level, how many pieces reached the window there): held by
-/// a_level_of_a_build_has_the_pieces_it_has_when_asked_for_alone(), and to its answers only as far as they go
-const SHORT: [(&str, usize, i64, usize); 5] = [
+/// a_level_of_a_build_has_the_pieces_it_has_when_asked_for_alone(), and to its answers only as far as they go (the last
+/// had them all, but a beam's end at a corner of missing tiles, with fewer faces)
+const SHORT: [(&str, usize, i64, usize); 7] = [
     ("sub_giants.json", 2, 1038, 53),
     ("sub_giants.json", 19, 1038, 53),
     ("sub_giants_smooth.json", 7, 96, 54),
     ("sub_giants_smooth.json", 8, 42, 38),
     ("sub_giants_smooth.json", 12, 42, 38),
+    ("sub_giants_smooth.json", 9, 0, 98),
+    ("sub_giants_smooth.json", 9, 2, 759),
 ];
 
 /// The windows a recorded build was asked: (level, window, its cells' size)
@@ -444,8 +514,8 @@ fn replay(file: &str) -> Counted {
             let short = SHORT.iter().any(|s| (s.0, s.1, s.2) == (file, number, level));
             if short {
                 assert!(
-                    got.reaching as u64 > wanted["reaching"].as_u64().unwrap(),
-                    "{what}: no more pieces than it had"
+                    got.reaching as u64 >= wanted["reaching"].as_u64().unwrap(),
+                    "{what}: fewer pieces than it had"
                 );
             }
             let counted = [got.reaching as u64, got.floats as u64];

@@ -23,7 +23,7 @@ pub struct FramesMap {
     pub reaches: [f64; 2],
     pub posts: bool,
     pub beams: bool,
-    /// The hole under a beam, an arch's, to fly through (solids::opening())
+    /// The opening under a beam, to fly through (solids::opening())
     pub opening: Option<(f64, f64)>,
     /// Whether any of a kind's pieces has a side left out (a post, open below its ground): its inside shows there
     pub open: [bool; 2],

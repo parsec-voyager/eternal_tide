@@ -40,6 +40,7 @@ use eternal_return_engine::smooth::{Smooth, Stop};
 use eternal_return_engine::sub_floor::Drawing;
 use eternal_return_engine::sub_pieces::{self, Labels};
 use eternal_return_engine::supply::Supplier;
+use eternal_return_engine::tick::Pinched;
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
@@ -498,6 +499,20 @@ impl Surface {
             corner_edges: &self.corner_edges,
             overbuilt: self.tunables.overbuilt,
         })
+    }
+
+    /// How pinched the surface is where the drone is, for the frames of a substitution map's levels
+    pub fn pinched(&self, world: &World, levels: i64, below: &Below) -> Pinched {
+        Pinched::at(&self.mesh, &self.corner_edges, &world.n, levels, world.rho, &levels::under(below))
+    }
+
+    /// Level d's cells' size where the drone is, on a substitution map (map units): its tiles' edge on a face whose own
+    /// is `edge` ([`sub_pieces::cell_size`]), as pinched as the surface is there. By a corner of three faces, told by the
+    /// face's edge alone, they were taken for eight times their size and more: a far-off level, laid out so many cells
+    /// round the drone, held 1,151 of the 2,521 pieces that reach its window, and took 245 ms to build (24 December
+    /// 2026).
+    pub fn rule_cell(&self, rule: &Rule, pinched: &Pinched, rho: f64, edge: f64, levels: i64, d: i64) -> f64 {
+        pinched.size(&self.mesh, sub_pieces::cell_size(rule, rho, edge, levels, d))
     }
 
     /// Where another world's map is in today's, and how many times bigger its units are there (the engine's

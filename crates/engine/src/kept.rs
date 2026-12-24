@@ -111,12 +111,13 @@ impl std::fmt::Debug for Shared {
 }
 
 /// Each tile's face's root as placed on the map ([`Kept::face_params`]): its map place (three numbers a tile) and
-/// its face's (u, v) there, as [`crate::bars::Tiles`] takes them
+/// its face's (u, v) there with what it's past those floats, as [`crate::bars::Tiles`] takes them
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Params {
     pub place: Vec<f64>,
     pub ur: Vec<f64>,
     pub vr: Vec<f64>,
+    pub rest: Vec<[f64; 2]>,
 }
 
 /// The world a level is made in: its text, its levels (the add-on's world.n) and rho
@@ -505,12 +506,14 @@ impl Kept {
             place: Vec::with_capacity(3 * count),
             ur: Vec::with_capacity(count),
             vr: Vec::with_capacity(count),
+            rest: Vec::with_capacity(count),
         };
         for f in &self.tiles.face {
-            let (place, ur, vr) = self.roots[f].placed.expect("a root just placed");
-            params.place.extend_from_slice(&place);
-            params.ur.push(ur);
-            params.vr.push(vr);
+            let root = self.roots[f].placed.expect("a root just placed");
+            params.place.extend_from_slice(&root.place);
+            params.ur.push(root.uv[0]);
+            params.vr.push(root.uv[1]);
+            params.rest.push(root.rest);
         }
         Ok(params)
     }

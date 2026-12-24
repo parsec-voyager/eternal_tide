@@ -8,6 +8,17 @@ reach, camera, drone height and foot).
 With --smooth, the builds of the smooth monkey (the 13 recorded in flight, n 0 to 99, and four of a wider level kept first;
 write vectors/engine/built_smooth.json: the flat builds' file is not written) on the map vectors/engine/map_monkey_penrose.json.
 
+A file written before can be made again without the recorded flights, from the arguments it holds (each map from its own
+file: engine_maps.map_of()), all its builds or only those numbered:
+
+    ETERNAL_RETURN=<the add-on's eternal_return> <a Python with numpy> -I tools/record_engine_built.py [--smooth] vectors/engine/built.json <the core's folder> --again [13 ...]
+
+On a Mac (its math library's last digits are in the answers: crates/engine/tests/built.rs), and with an add-on that still
+has surface_substitution.built_level(): its commit 66e3ba0 (24 December 2026) and the core 0.33.0. Only answers that come
+out another way are written. Both of those still cut bars within rounding of their ends, which bars.rs no longer does (its
+END): give split_along() the same in each first, two lines (the add-on's branch claude/project-thread-lj2uc5 has the
+Python's; in the core's bars.rs, `at > lo + end && at < hi - end`), or the slivers come back.
+
 No Blender, and no level stored: the recorded levels are tens of thousands of tiles each. Each build's level is cut
 anew from the faces down by the Python's own store (State, tiles(): the engine's `Levels::tiles` is held to it by
 levels.json), given to built_level() as a build is given it, and what that returns is written: the level as it went in
@@ -30,10 +41,14 @@ DARB = sys.argv[1] == "--smooth-darb"   # the smooth Darb torus (Loop's chart on
 if SMOOTH:
     del sys.argv[1]
 out, core_folder = sys.argv[1], sys.argv[2]
+AGAIN = sys.argv[3:4] == ["--again"]
+ONLY = [int(n) for n in sys.argv[4:]]
 recorded = sys.argv[3] if len(sys.argv) > 3 else os.path.expanduser("~/blender_tests/recorded_builds")
 bg, SS, surface = engine_maps.load(core_folder)
 schedule = sys.modules["eternal_return.schedule"]
 tiling = sys.modules["eternal_return.tiling"]
+motif = sys.modules["eternal_return.motif"]
+before = json.load(open(out)) if AGAIN else None
 
 # (map, folder, the recorded build's number): plain and coarse builds, shallow and deep, a coarse one whose box holds no
 # bar and one whose level has hundreds of faces' roots, a level whose tiles are far from their root (coefficients of
@@ -98,14 +113,48 @@ def answer_of(built):
                        "holds": None if record.holds is None else bits(record.holds), "urgent": None if record.urgent is None else bits(record.urgent)}}
 
 
-texts, builds = [], []
-for name, folder, number, wide in BUILDS:
+def flown(folder, number):
+    """A build as it was recorded in flight: its map, and the arguments of its built_level()"""
     path = os.path.join(recorded, folder)
     found = [(file, call) for file, call in engine_maps.calls(bg, path, f"surface_substitution.built_level_{number}")]
     assert len(found) == 1, (folder, number)
     _file, call = found[0]
     function, args = bg.loads(call["call"])
     world, faces, level, motifs, coarse, foot, center, reach, camera, outline_within, height, below = args
+    return world, faces, int(level.d), motifs, coarse, foot, center, reach, camera, outline_within, height, below
+
+
+def again(b):
+    """The same of a build written before (--again): its arguments are in the file, but for the map, which its own file has"""
+    name = b["map"]
+    if name not in made:
+        made[name] = engine_maps.map_of(SS, json.load(open(os.path.join(here, f"map_{name}.json"))))
+    top, faces = made[name]
+    one, some = (lambda w: float(engine_maps.read_floats([w])[0])), lambda a: engine_maps.read_floats(a)
+    rho = one(json.load(open(os.path.join(here, f"map_{name}.json")))["rho"])
+    world = surface.World.from_text(before["worlds"][b["world"]], rho, top, 2)
+    assert world.n == b["levels"]
+    style, half_width, outline = b["style"], one(b["half_width"]), one(b["outline"])
+    motifs = (motif.Hankin(faces.rule, style, half_width, outline), motif.Hankin(faces.rule, style, half_width * (1.0 - 2.0 * outline), 0.0))
+    under = b["below"]
+    below = surface.Below.__new__(surface.Below)
+    below.world, below.n, below.face, below.base = world, world.n, under["face"], tuple(int(x) for x in under["base"])
+    below.d, below.foot, below.base_offset, below.height = some(under["d"]), some(under["foot"]), some(under["base_offset"]), one(under["height"])
+    return (world, faces, b["d"], motifs, b["coarse"], some(b["foot"]), some(b["center"]), one(b["reach"]), some(b["camera"]),
+            one(b["outline_within"]), one(b["height"]), below)
+
+
+texts, builds, made = [], [], {}
+for at, (name, folder, number, wide) in enumerate(BUILDS):
+    if ONLY and at not in ONLY:
+        continue
+    if AGAIN:
+        b = before["builds"][at]
+        assert (b["map"], b["from"], b["wide"]) == (name, f"{folder} {number}", None if wide is None else bits(wide)), (at, b["from"])
+        call = again(b)
+    else:
+        call = flown(folder, number)
+    world, faces, d, motifs, coarse, foot, center, reach, camera, outline_within, height, below = call
     if name not in maps:
         data = json.load(open(os.path.join(here, f"map_{name}.json")))
         if DARB:
@@ -122,21 +171,30 @@ for name, folder, number, wide in BUILDS:
     center, foot, camera = (np.asarray(x, dtype=float) for x in (center, foot, camera))
     window = reach * (SS.BOX_CORNER if coarse else 1.0)
     if wide:
-        SS.tiles(st, world, faces, int(level.d), center, wide * window)
-    taken = SS.tiles(st, world, faces, int(level.d), center, window)
+        SS.tiles(st, world, faces, d, center, wide * window)
+    taken = SS.tiles(st, world, faces, d, center, window)
     went_in = engine_maps.summary(taken)
     built = SS.built_level(world, faces, taken, motifs, coarse, foot, center, reach, camera, outline_within, height, below)
     if world.text() not in texts:
         texts.append(world.text())
     answer = answer_of(built)
     builds.append({"map": name, "from": f"{folder} {number}", "world": texts.index(world.text()), "levels": int(world.n),
-                   "d": int(level.d), "coarse": bool(coarse), "wide": None if wide is None else bits(wide), "foot": B(foot), "center": B(center), "reach": bits(reach), "camera": B(camera),
+                   "d": d, "coarse": bool(coarse), "wide": None if wide is None else bits(wide), "foot": B(foot), "center": B(center), "reach": bits(reach), "camera": B(camera),
                    "outline_within": bits(outline_within), "height": bits(height),
                    "style": outlined.style, "half_width": bits(outlined.half_width), "outline": bits(outlined.outline),
                    "below": below_of(below), "went_in": went_in[1:],
                    "answer": answer})
-    print(f"{name:15s} {folder} {number}{' wide' if wide else ''} d {level.d:5d} n {world.n:5d} coarse {int(coarse)} tiles {went_in[2]:6d} -> {answer['faces']:6d} bars,"
+    print(f"{name:15s} {folder} {number}{' wide' if wide else ''} d {d:5d} n {world.n:5d} coarse {int(coarse)} tiles {went_in[2]:6d} -> {answer['faces']:6d} bars,"
           f" {len(answer['sample'])} sampled", flush=True)
+
+if AGAIN:
+    # The file as it was, but for the answers that came out another way, each said
+    for b, was in zip(builds, [b for at, b in enumerate(before["builds"]) if not ONLY or at in ONLY], strict=True):
+        if b["answer"] != was["answer"]:
+            print(f"{b['from']}{' wide' if b['wide'] else ''}: {', '.join(k for k in b['answer'] if b['answer'][k] != was['answer'][k])} changed")
+            was["answer"] = b["answer"]
+    json.dump(before, open(out, "w"), separators=(",", ":"))
+    sys.exit()
 
 constants = {"coarse_coef": int(SS.COARSE_COEF), "box_corner": bits(SS.BOX_CORNER), "cover_share": bits(SS.COVER_SHARE),
              "measures": B([SS.BAR_FLATNESS, surface.PUSH_SHARE, SS.PUSH_STEP, surface.PUSH_LEAST_HEIGHT, math.sin(surface.PUSH_LEAST_ANGLE), SS.SPLIT_AHEAD]),

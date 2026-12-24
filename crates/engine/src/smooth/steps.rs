@@ -3,6 +3,7 @@
 //! of smooth.rs (the code review's split of 16 December 2026), moved as it was.
 
 use super::*;
+use dashu::integer::UBig;
 use std::collections::BTreeSet;
 
 impl Smooth {
@@ -86,10 +87,6 @@ impl Smooth {
         }
         Ok(fit)
     }
-}
-
-pub(super) fn turn_sign(turn: &RBig) -> i64 {
-    if *turn < RBig::ZERO { -1 } else { 1 }
 }
 
 // ----- a lattice's steps, exactly -----
@@ -293,7 +290,7 @@ impl Smooth {
                 };
                 parts[c].push(row);
             }
-            for (c, ((ou, ov), turn)) in kind.children().into_iter().enumerate() {
+            for (c, child) in kind.children().into_iter().enumerate() {
                 let sub = std::mem::take(&mut parts[c]);
                 if sub.is_empty() {
                     continue;
@@ -330,6 +327,7 @@ impl Smooth {
                     }
                     continue;
                 }
+                let ((ou, ov), turn) = child;
                 let (ou, ov, turn) = (whole(ou as i64), whole(ov as i64), whole(turn as i64));
                 stack.push((
                     down,
@@ -337,7 +335,7 @@ impl Smooth {
                     &turn * (&two * &a_s - &ou),
                     &turn * (&two * &a_t - &ov),
                     &two * &turn * &b,
-                    place.child(&ou, &ov, &turn),
+                    place.child(child),
                 ));
             }
         }
@@ -360,36 +358,66 @@ impl Smooth {
     }
 }
 
-/// Where a node of an exact tree is in its face's parameters.
+/// Where a node of an exact tree is in its face's parameters: whole numbers over 2^levels, their fractions made once at
+/// a leaf (a fraction a level took its common factors out at each: 700 levels down most of a leaf's making, 1.8 ms)
 #[derive(Debug, Clone)]
 pub(super) struct ExactPlace {
-    u0: RBig,
-    v0: RBig,
-    size: RBig,
-    sign: i64,
+    pub(super) u0: IBig,
+    pub(super) v0: IBig,
+    pub(super) levels: usize,
+    pub(super) sign: i64,
 }
 
 impl ExactPlace {
     pub(super) fn root() -> ExactPlace {
-        ExactPlace { u0: RBig::ZERO, v0: RBig::ZERO, size: RBig::ONE, sign: 1 }
+        ExactPlace { u0: IBig::ZERO, v0: IBig::ZERO, levels: 0, sign: 1 }
     }
 
-    pub(super) fn child(&self, ou: &RBig, ov: &RBig, turn: &RBig) -> ExactPlace {
-        let step = whole(self.sign) * &self.size / whole(2);
+    /// The place of the node a path leads to: child() all the way down, but the digits of each number put together at
+    /// once, those that add and those that take away
+    pub(super) fn at(kind: Kind, path: &[u8]) -> ExactPlace {
+        let children = kind.children();
+        let levels = path.len();
+        let mut digits = [[(); 2]; 2].map(|way| way.map(|_| vec![0u8; levels / 8 + 1]));
+        let mut turned = false;
+        for (level, &c) in path.iter().enumerate() {
+            let ((ou, ov), turn) = children[c as usize];
+            let digit = levels - 1 - level;
+            for (way, o) in digits.iter_mut().zip([ou, ov]) {
+                way[turned as usize][digit / 8] |= ((o != 0.0) as u8) << (digit % 8);
+            }
+            turned ^= turn < 0.0;
+        }
+        let [u0, v0] =
+            digits.map(|[more, less]| IBig::from(UBig::from_le_bytes(&more)) - IBig::from(UBig::from_le_bytes(&less)));
+        ExactPlace { u0, v0, levels, sign: if turned { -1 } else { 1 } }
+    }
+
+    /// A child's place, by where it is in its parent (Kind::children())
+    pub(super) fn child(&self, ((ou, ov), turn): ((f64, f64), f64)) -> ExactPlace {
+        let along = |at: &IBig, o: f64| (at << 1) + self.sign * o as i64;
         ExactPlace {
-            u0: &self.u0 + &step * ou,
-            v0: &self.v0 + &step * ov,
-            size: &self.size / whole(2),
-            sign: self.sign * turn_sign(turn),
+            u0: along(&self.u0, ou),
+            v0: along(&self.v0, ov),
+            levels: self.levels + 1,
+            sign: if turn < 0.0 { -self.sign } else { self.sign },
         }
     }
 
-    pub(super) fn leaf(&self, patch: Arc<ExactPatch>) -> ExactLeaf {
-        ExactLeaf { patch, u0: self.u0.clone(), v0: self.v0.clone(), size: self.size.clone(), sign: self.sign }
+    pub(super) fn leaf(self, patch: Arc<ExactPatch>) -> ExactLeaf {
+        let over = |x: IBig| {
+            // (their common factor's a power of two)
+            let twos = x.trailing_zeros().unwrap_or(self.levels).min(self.levels);
+            RBig::from_parts(x >> twos, UBig::ONE << (self.levels - twos))
+        };
+        ExactLeaf { patch, u0: over(self.u0), v0: over(self.v0), size: over(IBig::ONE), sign: self.sign }
     }
 }
 
 // ----- tiles' steps -----
+
+/// A point tiles are stepped from: its face, and its (u, v) and what it's past those, their floats' bits
+type From = (usize, [u64; 4]);
 
 impl Smooth {
     /// A face's point at (u, v): evaluate()'s for one point, without its arrays (a coarse irregular face's tiles
@@ -420,12 +448,18 @@ impl Smooth {
     /// scale), if that may be finer than the tiles. An irregular face's points in floats are good to some 1e-15 of
     /// the face whatever the step: a tenth of the height of a drone 2^-45 of it. Where floats don't hold `unit`,
     /// an irregular face's steps are exact whatever `small`, the tiles stepped from one point of it all at once.
+    ///
+    /// `rest`: how much further than (ur, vr) each tile's point is, less than those floats tell (none given: nothing).
+    /// By an extraordinary corner the steps go by how far off it they start, and by one at 1 of a parameter that far is
+    /// lost: a root 2^-60 of the face off it was taken to be the corner, and past 50 levels down a level's tiles on that
+    /// face came out as far off their places as they are from it (24 December 2026).
     #[allow(clippy::too_many_arguments)]
     pub fn step(
         &self,
         faces: &[i64],
         ur: &[f64],
         vr: &[f64],
+        rest: &[[f64; 2]],
         du: &[f64],
         dv: &[f64],
         per: usize,
@@ -433,7 +467,8 @@ impl Smooth {
         unit: Option<f64>,
     ) -> Result<Vec<f64>, Stop> {
         let tiles = faces.len();
-        if ur.len() != tiles || vr.len() != tiles || du.len() != tiles * per || dv.len() != tiles * per {
+        let rests = rest.is_empty() || rest.len() == tiles;
+        if !rests || ur.len() != tiles || vr.len() != tiles || du.len() != tiles * per || dv.len() != tiles * per {
             return bad("tiles' steps that don't fit their tiles");
         }
         if let Some(face) = faces.iter().find(|&&f| f < 0 || f as usize >= self.len()) {
@@ -446,11 +481,12 @@ impl Smooth {
         // A level's tiles on a face are stepped from one point of it, its root: each root's tiles together, its
         // expansion worked out once for all their points (a tile's own, every time, was most of a level's steps: a
         // plain level is 15,000 tiles of one point or six each, on a few dozen roots, in no order of them)
-        let mut places: Map<(usize, u64, u64), usize> = Map::default();
-        let mut roots: Vec<((usize, u64, u64), Vec<usize>)> = Vec::new();
+        let mut places: Map<From, usize> = Map::default();
+        let mut roots: Vec<(From, Vec<usize>)> = Vec::new();
         let mut last = usize::MAX;
         for t in 0..tiles {
-            let key = (faces[t] as usize, ur[t].to_bits(), vr[t].to_bits());
+            let [past_u, past_v] = rest.get(t).copied().unwrap_or([0.0; 2]);
+            let key = (faces[t] as usize, [ur[t], vr[t], past_u, past_v].map(f64::to_bits));
             // (most tiles have the last one's root: a piece's corners, a tile's pieces)
             if roots.get(last).is_none_or(|(root, _)| *root != key) {
                 last = *places.entry(key).or_insert_with(|| {
@@ -461,7 +497,7 @@ impl Smooth {
             roots[last].1.push(t);
         }
         // (Each root's tiles left to the exact way: where they are in the answer)
-        let mut by_root: BTreeMap<(usize, u64, u64), Vec<usize>> = BTreeMap::new();
+        let mut by_root: BTreeMap<From, Vec<usize>> = BTreeMap::new();
         let mut out = vec![0.0; tiles * per * 3];
         // A root's tiles' points (du, dv), gathered, and their steps put back where each tile's go
         let gather = |rows: &[usize]| -> (Vec<f64>, Vec<f64>) {
@@ -479,7 +515,7 @@ impl Smooth {
         };
         for (key, rows) in &roots {
             let key = *key;
-            let (f, u0, v0) = (key.0, f64::from_bits(key.1), f64::from_bits(key.2));
+            let (f, [u0, v0, ..]) = (key.0, key.1.map(f64::from_bits));
             if exact && !self.regular[f] {
                 by_root.entry(key).or_default().extend_from_slice(rows);
                 continue;
@@ -569,20 +605,15 @@ impl Smooth {
                 }
             }
         }
-        for ((f, u, v), rows) in by_root {
+        for ((f, from), rows) in by_root {
+            let [u, v, past_u, past_v] = from.map(f64::from_bits);
             let (mut gi, mut gj) = (Vec::with_capacity(rows.len() * per), Vec::with_capacity(rows.len() * per));
             for &t in &rows {
                 gi.extend_from_slice(&du[t * per..(t + 1) * per]);
                 gj.extend_from_slice(&dv[t * per..(t + 1) * per]);
             }
-            let found = self.offsets(
-                f,
-                &of_float(f64::from_bits(u))?,
-                &of_float(f64::from_bits(v))?,
-                &of_float(small)?,
-                &gi,
-                &gj,
-            )?;
+            let (u, v) = (of_float(u)? + of_float(past_u)?, of_float(v)? + of_float(past_v)?);
+            let found = self.offsets(f, &u, &v, &of_float(small)?, &gi, &gj)?;
             for (k, &t) in rows.iter().enumerate() {
                 for (q, point) in found[k * per..(k + 1) * per].iter().enumerate() {
                     out[(t * per + q) * 3..(t * per + q) * 3 + 3].copy_from_slice(point);

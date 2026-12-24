@@ -13,7 +13,7 @@ const Args := preload("res://args.gd")
 const Pads := preload("res://pads.gd")
 
 const WORLDS := "res://worlds.json"
-const GUIDE := "https://github.com/parsec-voyager/eternal_tide_blender#readme"
+const GUIDE := "https://github.com/parsec-voyager/eternal_tide/tree/main/blender#readme"
 const NOTICES := "THIRD_PARTY.txt"
 const NOTICES_PAGE := "https://github.com/parsec-voyager/eternal_tide/blob/main/THIRD_PARTY.txt"
 ## What the pages are laid out in: this many units high and wide on the screen, and this many wide in the headset
@@ -27,7 +27,8 @@ const YELLOW := Color(0.94, 0.88, 0.5)
 const GLASS := Color(0.05, 0.06, 0.11, 0.88)
 ## The devices one flies with (the app's fly_with): how the menu names them and their pictures
 const DEVICES := {"keyboard": ["Keyboard and mouse", "keyboard and mouse"], "gamepad": ["Gamepad", "a gamepad"],
-	"joypad": ["Radio", "a radio"], "quest": ["Quest controllers", "the Quest controllers"]}
+	"joypad": ["Radio", "a radio"], "quest": ["Quest controllers", "the Quest controllers"],
+	"vr": ["VR controllers", "the VR controllers"]}
 ## How far a stick is moved from where it rested to say it's the one to fly with
 const MOVED := 0.4
 ## The home view's drift, in the drone's own meters a second (it's ten of them over the ground): on ahead, and down at
@@ -96,17 +97,24 @@ func start(owner_main) -> void:
 
 ## Whether a launch opens on the menu: one with nothing asked of it but where its settings are kept
 static func at_start() -> bool:
-	var asks := Array(Args.user()).filter(func(a: String) -> bool: return not a.begins_with("--profile=") and a != "--window")
+	var asks := Array(Args.user()).filter(func(a: String) -> bool: return not a.begins_with("--profile=") and not a in ["--window", "--vr"])
 	return asks.is_empty() or "--menu" in asks
 
 
 ## The menu over the world drifting by, as the app starts: the very first time, what to fly with first
 func go_home() -> void:
 	set_home(true)
-	open("devices" if main.ui.first_start else "list")
+	open("no headset" if main.xr == null and "--vr" in Args.user() else first_page())
+
+
+func first_page() -> String:
+	return "devices" if main.ui.first_start else "list"
 
 
 func set_home(on: bool) -> void:
+	# (a flight in a PC's headset begins the way its wearer looks as they ask for it, wherever they sat down)
+	if home and not on and main.xr != null and main.xr.pc:
+		main.xr.uncentered = true
 	home = on
 	main.camera.adrift = on
 	main.camera.plain = on
@@ -182,9 +190,11 @@ func settings() -> void:
 func choose(device: String) -> void:
 	if main.ui.first_start:
 		main.ui.first_start = false
-		main.ui.profile["app"]["text"] = false
-		main.show_text(main.ui.app("text"))
-		main.ui.change("app", "controls", "easy")
+		# (not the first time on this computer: the headset's flown as its screen is)
+		if not main.ui.taken_over:
+			main.ui.profile["app"]["text"] = false
+			main.show_text(main.ui.app("text"))
+			main.ui.change("app", "controls", "easy")
 	main.ui.change("app", "fly_with", device)
 	show_page("list")
 
@@ -203,7 +213,7 @@ func home_frame(delta: float) -> void:
 
 
 ## This frame's move of the home view, as the flight's controls (easy.gd's: the view turned and kept level, with the
-## drone's own move, which needs no thrust): down from the map's start to among its arches, then on over them, slowly
+## drone's own move, which needs no thrust): down from the map's start to among its frames, then on over them, slowly
 ## turning. The headset's stands still: nothing moves by itself about a wearer who has just put it on.
 func drift(delta: float) -> Dictionary:
 	var fresh: bool = drift_of != main.loads
@@ -334,7 +344,7 @@ func nav_sticks(x: float, y: float, delta: float, dead := 0.5, first_wait := 0.0
 ## A step back: from a page to the list (from the credits to the settings they're in), from the list to the flight. At home there's nowhere behind the list. Whether
 ## there was a step to take (true always: what shuts the panel otherwise is for the panel)
 func nav_back() -> bool:
-	if page == "devices" and main.ui.first_start:
+	if page == "no headset" or (page == "devices" and main.ui.first_start):
 		return true
 	if page == "credits":
 		settings()
@@ -394,6 +404,8 @@ func show_page(to: String) -> void:
 			credits_page()
 		"devices":
 			devices_page()
+		"no headset":
+			no_headset_page()
 	first().grab_focus()
 
 
@@ -433,21 +445,38 @@ func list_page() -> void:
 		sound.pressed.connect(func() -> void:
 			switch_sound()
 			(sound.get_child(0) as Label).text = "on" if sounding() else "off")
-	if not headset:
+	# (the Quest's own menu quits its apps)
+	if not headset or main.xr.pc:
 		quit_item = add_item(column, "Quit", quit)
 	# What it's flown with, and the way to change it
-	var with := Button.new()
-	with.text = "Flying with %s" % DEVICES[main.ui.app("fly_with")][1]
-	with.add_theme_font_size_override("font_size", 22)
-	dress(with, GLASS)
-	with.pressed.connect(show_page.bind("devices"))
-	root.add_child(with)
-	with.reset_size()
+	var with := add_pill("Flying with %s" % device(main.ui.app("fly_with"))[1], show_page.bind("devices"))
 	if headset:
 		with.position = Vector2(20.0, root.size.y - with.size.y - 20.0)
 	else:
 		# (a paused flight's own numbers are at the bottom right)
 		with.position = Vector2(root.size.x - with.size.x - 40.0, root.size.y - with.size.y - 32.0 if home else 32.0)
+	if home and not headset and ClassDB.class_exists("ErVr") and ClassDB.class_call_static("ErVr", "runtime_there"):
+		# (only on a computer with a headset's program on it)
+		var vr := add_pill("Fly in VR", main.start_over.bind(true))
+		vr.position = Vector2(with.position.x + with.size.x - vr.size.x, with.position.y - vr.size.y - 14.0)
+		# (the arrows come to it before the one under it, and the list ends on that one with it or without)
+		root.move_child(vr, with.get_index())
+
+
+## What a device is called (DEVICES): a PC's headset's controllers may be anyone's
+func device(id: String) -> Array:
+	return DEVICES["vr" if id == "quest" and main.ui.pc else id]
+
+
+## The game was started for a headset and there's none: on the screen, before anything else
+func no_headset_page() -> void:
+	add_haze()
+	add_title("No VR headset found", Vector2(64.0, 30.0), 64)
+	var column := glass_column(Rect2(64.0, 180.0, 620.0, 0.0))
+	column.add_child(words("Connect it, and start its program on this computer: SteamVR, or Meta's own for a Quest. Then try again.", 24, PAPER, true))
+	add_item(column, "Try again", main.start_over.bind(true)).set_meta("first", true)
+	add_item(column, "Fly on the screen", main.start_over.bind(false))
+	quit_item = add_item(column, "Quit", quit)
 
 
 ## The app left: at once from home, at the second press from a flight
@@ -532,7 +561,8 @@ func own_picture(path: String) -> Texture2D:
 func own_page() -> void:
 	var column := page_column("Make your own world", false)
 	column.add_child(words("Most worlds here were made in Blender, which is free, with the Eternal Tide add-on, which is free too. Its guide shows how to turn a shape of yours into a world that never runs out, and how to fly it here.", 24, PAPER, true))
-	add_item(column, "Open the guide", func() -> void: OS.shell_open(GUIDE)).set_meta("first", true)
+	# (a PC's headset shows no window but the game's)
+	add_item(column, "Open the guide" + (" on the computer's screen" if main.ui.pc else ""), func() -> void: OS.shell_open(GUIDE)).set_meta("first", true)
 	column.add_child(words(GUIDE.trim_prefix("https://").trim_suffix("#readme"), 18, DIM, true))
 
 
@@ -585,7 +615,7 @@ func devices_page() -> void:
 		likely = main.ui.app("fly_with")
 	for id in ["quest", "gamepad", "joypad"] if headset else ["keyboard", "gamepad", "joypad"]:
 		var card := Button.new()
-		card.text = DEVICES[id][0] + (" found" if there.has(id) else "")
+		card.text = device(id)[0] + (" found" if there.has(id) else "")
 		card.icon = own_picture("res://menu/%s.svg" % id)
 		card.expand_icon = true
 		card.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -702,6 +732,18 @@ func add_item(column: VBoxContainer, text: String, does: Callable, aside := "") 
 	item.focus_exited.connect(func() -> void: end.add_theme_color_override("font_color", DIM))
 	column.add_child(item)
 	return item
+
+
+## A button by itself over the world, as large as its words
+func add_pill(text: String, does: Callable) -> Button:
+	var pill := Button.new()
+	pill.text = text
+	pill.add_theme_font_size_override("font_size", 22)
+	dress(pill, GLASS)
+	pill.pressed.connect(does)
+	root.add_child(pill)
+	pill.reset_size()
+	return pill
 
 
 ## A button's look: glass, and lit yellow while it's the one a press would press, whichever moved there: the mouse over it

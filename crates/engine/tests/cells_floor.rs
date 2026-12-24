@@ -148,11 +148,13 @@ fn a_plain_build_is_its_walk_bars_and_cut() {
         place: &place,
         ur: &ur,
         vr: &vr,
+        rest: &[],
         ev_x: &ev_x,
         ev_y: &ones,
         sigma: &ones,
         sigma_hi: &ones,
         twist: &zeros,
+        uneven: &[],
         sides: None,
     };
     let tables = Tables { kinds: &[0], rots: 1, orient: &ORIENT, middles: &[0.5, 0.5], radii: &[0.75] };

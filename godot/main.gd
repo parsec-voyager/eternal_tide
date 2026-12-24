@@ -18,6 +18,7 @@ const Lines := preload("res://lines.gd")
 const Pads := preload("res://pads.gd")
 const Menu := preload("res://menu.gd")
 const Lesson := preload("res://lesson.gd")
+const Resolution := preload("res://resolution.gd")
 
 @export var map_path := "res://maps/torus_strapwork.json"
 var map
@@ -57,7 +58,7 @@ var frames_also: Array[Camera3D] = []
 ## A test's (tests/frames_view.gd --eyes=): the frames given two eyes this far apart (the camera's near distances) with
 ## lenses off their middles, as a headset gives them, in place of the camera's one. The picture is still the camera's.
 var frames_pair := 0.0
-## The headset (xr.gd), when OpenXR started (the Quest)
+## The headset (xr.gd), when OpenXR started (the Quest, or a PC's)
 var xr: Node
 ## The open map's file watched, and the map loaded again in place when it changes (reload.gd)
 var reload: Node
@@ -78,6 +79,8 @@ var sound: Node
 var gamepad: Node
 ## The Easy controls, and whether they're what flies (easy.gd)
 var easy: Node
+## The view's resolution on a screen, lowered while the graphics card can't keep up (resolution.gd): none in the headset
+var resolution: Node
 ## The start menu, which pauses the flight too (menu.gd)
 var menu: CanvasLayer
 ## The first lesson while it's flown (lesson.gd), else null
@@ -405,13 +408,18 @@ func _ready() -> void:
 	hud.readouts_shown = ui.app("readouts")
 	for part in hud.horizon_parts:
 		hud.horizon_parts[part] = ui.app("horizon_" + part)
-	# The headset, if OpenXR started (project setting xr/openxr/enabled, on for Android: the Quest)
+	# The headset, if OpenXR started (project setting xr/openxr/enabled, on for Android: the Quest; a PC's by
+	# start_over()'s words alone)
 	var openxr := XRServer.find_interface("OpenXR")
 	if openxr != null and openxr.is_initialized():
 		xr = Node.new()
 		xr.set_script(load("res://xr.gd"))
 		add_child(xr)
 		xr.start(self)
+	else:
+		resolution = Resolution.new()
+		resolution.start(self)
+		add_child(resolution)
 	gamepad = Node.new()
 	gamepad.set_script(load("res://gamepad.gd"))
 	easy = Node.new()
@@ -557,15 +565,14 @@ func fit_lines(node: Node3D) -> void:
 
 ## Whether the panel's Cavity or Outlines is drawn over a map's node (the one flown, or a new one of its file made ready:
 ## reload.gd): on the screen's renderer only (the headset's has no picture of the normals), and not over the Earth, whose
-## tiles have no edges to draw (the add-on's Earth has neither in Blender), nor in the endless rooms: a bent space's beams
-## are drawn nearer than they are (rooms/look.rs), and lines.gd goes by the depth for the fog and by a normal their
-## material doesn't give; nor on a map with nothing that takes a line (the Cantor cubes: ErCopies.has_lines()), where
-## they'd cost a frame all the same: every pixel's normal and depth drawn first and then looked at
+## tiles have no edges to draw (the add-on's Earth has neither in Blender), nor on a map with nothing that takes a line
+## (the Cantor cubes: ErCopies.has_lines()), where they'd cost a frame all the same: every pixel's normal and depth drawn
+## first and then looked at
 func lines_on(id: String, node: Node3D) -> bool:
 	# (headless Godot says it's the screen's renderer too, with no device to draw on)
 	return xr == null and RenderingServer.get_current_rendering_method() == "forward_plus" \
 		and RenderingServer.get_rendering_device() != null and bool(ui.app(id)) \
-		and not (map_path.ends_with(".earth.json") or map_path.ends_with(".rooms.json")) \
+		and not map_path.ends_with(".earth.json") \
 		and not (node != null and node.has_method("has_lines") and not node.has_lines())
 
 
@@ -761,11 +768,13 @@ func fit_map(node: Node3D) -> void:
 	if node.has_method("set_pieces_most"):
 		# (the panel's own word for the device: at the first map's load the headset's xr isn't made yet, and the headset
 		# drew to the screen's ceiling, 32,700 pieces on the smooth knot, 16 December 2026)
-		var most := PIECES_MOST_HEADSET if ui.headset else PIECES_MOST_SCREEN
+		# (a PC's headset is drawn by the computer: the screen's)
+		var standalone: bool = ui.headset and not ui.pc
+		var most := PIECES_MOST_HEADSET if standalone else PIECES_MOST_SCREEN
 		# (and in the headset each level no further out than Detail 70% built it: its builder can't keep up with more
 		# on a smooth map yet)
 		# (a test's --reach-most=<cells> in its place: the headset's frames flown on the Mac)
-		var reach_most := REACH_MOST_HEADSET if ui.headset else 0.0
+		var reach_most := REACH_MOST_HEADSET if standalone else 0.0
 		for argument in Args.user():
 			if argument.begins_with("--pieces-most="):
 				most = float(argument.trim_prefix("--pieces-most="))
@@ -774,7 +783,7 @@ func fit_map(node: Node3D) -> void:
 		if node.has_method("set_frames_reach_most"):
 			node.set_frames_reach_most(reach_most)
 		node.set_pieces_most(most)
-	# And their Plainer Far Arches (a test's --frames-lod=<pixels> in its place: the error a coarser solid may show)
+	# And their Plainer Far Frames (a test's --frames-lod=<pixels> in its place: the error a coarser solid may show)
 	if node.has_method("set_far_arches"):
 		node.set_far_arches(bool(ui.app("far_arches")))
 	# And Ease Fast Dives (a test's --pace=<ms> in its place, ErSurfaceMap.set_ease_dives())
@@ -832,7 +841,7 @@ func log_flight(delta: float) -> void:
 	# (the header with the first frame: the headset's side is up by then, and says its display's rate)
 	if flight_header != "":
 		var settings := {}
-		for id in ["detail", "piece_px", "far_arches", "view_reach", "quest_foveation", "quest_antialiasing", "fog", "wind", "drone_sound"]:
+		for id in ["detail", "piece_px", "far_arches", "view_reach", "auto_resolution", "quest_foveation", "quest_antialiasing", "fog", "wind", "drone_sound"]:
 			settings[id] = ui.app(id)
 		flight_log.store_string(JSON.stringify({"h": {"map": map_path.get_file(), "when": flight_header, "headset": xr != null,
 			"device": OS.get_model_name(), "app": settings,
@@ -905,6 +914,9 @@ func log_flight(delta: float) -> void:
 			# (the headset's display's rate this second: it has gone from 72 to 90 Hz by itself on a table)
 			"hz": xr.refresh if xr != null else DisplayServer.screen_get_refresh_rate(),
 			"prims_most": flight_prims, "draws_most": flight_draws,
+			# (the view's pixels, and the share of them across and down its picture is drawn in)
+			"pixels": [get_viewport().get_visible_rect().size.x, get_viewport().get_visible_rect().size.y],
+			"resolution": resolution.share if resolution != null else null,
 			# (what the app holds: memory, nodes, objects and the renderer's video memory, for what grows over a long
 			# flight; nothing tested ran past 2 minutes nor kept these till 14 December 2026)
 			"mem_mb": Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0,
@@ -1010,7 +1022,9 @@ func picture_of(view: Viewport) -> Image:
 	if kept == null or kept.format != RenderingDevice.DATA_FORMAT_R8G8B8A8_UNORM:
 		return view.get_texture().get_image()
 	var read := []
-	if device.texture_get_data_async(texture, 0, func(data: PackedByteArray) -> void: read.append(data)) != OK:
+	# (the list's own append(), no function of a script's: with the app closed before the picture's in, Godot lets go of
+	# what it was to call only after its scripts' language is gone, and a script let go then crashes it)
+	if device.texture_get_data_async(texture, 0, Callable.create(read, &"append")) != OK:
 		return view.get_texture().get_image()
 	while read.is_empty():
 		await get_tree().process_frame
@@ -1052,6 +1066,21 @@ func menu_button() -> void:
 		menu.open()
 
 
+## The game closed and started over, in a PC's headset or on its screen: which it is, and what draws it, is settled
+## before any of these scripts runs. (docs/pc-vr.md has the same words for Steam's launch option)
+const VR_START := ["--xr-mode", "on", "--rendering-method", "mobile"]
+
+func start_over(vr: bool) -> void:
+	# (Godot's own program needs the project's folder said, an exported game has it in it)
+	var words := [] if OS.has_feature("template") else ["--path", ProjectSettings.globalize_path("res://")]
+	var asked := Array(Args.user()).filter(func(a: String) -> bool: return a != "--vr")
+	if vr:
+		words.append_array(VR_START)
+		asked.append("--vr")
+	OS.set_restart_on_exit(true, PackedStringArray(words + (["--"] + asked if not asked.is_empty() else [])))
+	get_tree().quit()
+
+
 ## The first lesson (lesson.gd), from the menu, on a world of its own
 func start_lesson() -> void:
 	menu.leave()
@@ -1082,6 +1111,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		leave_lesson()
 	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE and not busy() and camera.flies():
 		menu.open()
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE and busy() and xr != null:
+		# (what's open is in a picture of its own for the headset, where the window's keys don't go)
+		menu_button()
 	elif event is InputEventKey and event.pressed and event.keycode == KEY_N and not maps.is_empty():
 		load_map(maps[(maps.find(map_path) + 1) % maps.size()])
 
@@ -1161,6 +1193,8 @@ func map_scale() -> float:
 func scale_view(far_most := INF) -> void:
 	render_scale = map_scale()
 	map.scale = Vector3.ONE * render_scale
+	if lines != null:
+		lines.bent = map.drawn_bent() * Vector3(render_scale, 1.0, 1.0) if map.has_method("drawn_bent") else Vector3.ZERO
 	if map_fog:
 		# (a view ended short of the map's clip end, far_most drawn units, has its fog brought in by as much: the fog
 		# always hides where the view ends)
@@ -1219,7 +1253,8 @@ func show_view() -> void:
 		attribution.offset_top = attribution.offset_bottom
 	if sky_material != null:
 		# (set only when it changes: a sky material's change has its radiance map made again)
-		var angle: float = map.pixel_angle() if map.has_method("pixel_angle") else 0.001
+		# (a pixel of the picture's, wider than the view's while it's drawn in fewer: resolution.gd)
+		var angle: float = (map.pixel_angle() if map.has_method("pixel_angle") else 0.001) / get_viewport().scaling_3d_scale
 		if not is_equal_approx(angle, sky_pixel_angle):
 			sky_pixel_angle = angle
 			sky_material.set_shader_parameter("pixel_angle", angle)
@@ -1290,7 +1325,9 @@ func show_readout() -> void:
 		line = "%s   %s" % [Input.get_joy_name(pads[0]), "  ".join(axes)]
 		for stick in ["throttle", "yaw", "pitch", "roll"]:
 			line += "\n%s on axis %d" % [stick, map.stick_axis(stick)] if stick == "throttle" else ", %s on %d" % [stick, map.stick_axis(stick)]
-	readout.text = "%s   (N: next map, F1: hide these lines)\n%s\n%s" % [ui.name_of(map_path), line, map.stats()]
+	# (and how much of its resolution the view is drawn at, while that isn't all of it)
+	var drawn := "" if resolution == null or resolution.share == 1.0 else "\nresolution %d%%" % roundi(100.0 * resolution.share)
+	readout.text = "%s   (N: next map, F1: hide these lines)\n%s\n%s%s" % [ui.name_of(map_path), line, map.stats(), drawn]
 
 
 ## What goes on for a map just loaded while the flight's paused (held_frame()), after the map's tick as main's own frame is

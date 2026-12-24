@@ -1145,6 +1145,13 @@ impl ErSphere {
         (self.resolution, self.auto_resolution) = (Some(share), Some(auto));
     }
 
+    /// Whether it adjusts itself on a screen (its map asks for it), so that the view isn't to be drawn in fewer pixels
+    /// for it (resolution.gd)
+    #[func]
+    fn sizes_itself(&self) -> bool {
+        self.auto_resolution == Some(true)
+    }
+
     /// The Mandelbrot floor's: nothing to skip here
     #[func]
     fn set_skip_ahead(&mut self, _on: bool) {}
@@ -1201,7 +1208,7 @@ impl ErSphere {
         self.frames_host.set_pieces_most(thousands);
     }
 
-    /// The host's Plainer Far Arches (ErSurfaceMap.set_far_arches()'s)
+    /// The host's Plainer Far Frames (ErSurfaceMap.set_far_arches()'s)
     #[func]
     fn set_far_arches(&mut self, on: bool) {
         self.frames_host.set_far_arches(on);

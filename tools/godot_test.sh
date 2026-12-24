@@ -11,7 +11,11 @@
 #   tools/godot_test.sh /tmp/out -- --map=res://maps/torus_strapwork.json --test=res://tests/dive_cost.gd --autopilot=10
 #   tools/godot_test.sh /tmp/out --rendering-method mobile -- --map=... --test=...
 # GODOT_APP: the app (default /Applications/Godot.app); GODOT_PROJECT: the project (default this checkout's godot/).
+# On Linux, and on Windows in MSYS2's zsh, it's for a machine nobody sits at (GitHub's: .github/workflows/game.yml): GODOT
+# is Godot's program (default `godot`), its window is up on the screen there is, or on Linux on a made-up one if there's
+# none (xvfb-run), and a stuck flight ends with the time limit of whoever runs this.
 set -u
+[[ $OSTYPE == linux* && -z ${DISPLAY:-} ]] && exec xvfb-run -a -s "-screen 0 1440x900x24" $0 "$@"
 out=${1:?the folder for its output}
 shift
 mkdir -p "$out"
@@ -26,6 +30,17 @@ done
 (( $# )) && shift
 # (open adds to the files it is given: a folder used again kept the last flight's output above this one's)
 rm -f "$out/log.txt" "$out/errors.txt" "$out/stuck.txt"
+if [[ $OSTYPE != darwin* ]]; then
+    "${GODOT:-godot}" --path "$project" --audio-driver Dummy "${own[@]}" -- "$@" --out="$out" \
+        > "$out/log.txt" 2> "$out/errors.txt" &
+    flight=$!
+    trap 'kill $flight; exit 143' TERM INT HUP
+    wait $flight
+    code=$?
+    cat "$out/errors.txt" >> "$out/log.txt"
+    rm "$out/errors.txt"
+    exit $code
+fi
 # Stopped (a `timeout` around this script, Ctrl-C), the flight is stopped too: Godot is LaunchServices' child, not in
 # this script's process group, so a signal to the group reaches only open and this shell, and a test that never quit
 # (a script error, a hang) went on hidden, on the GPU, under every later test's numbers. Found by its --out= (the

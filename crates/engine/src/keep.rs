@@ -16,7 +16,7 @@ use crate::level::Tiles;
 use crate::mesh::Mesh;
 use crate::numbers::{Element, ExactPoint, Q5, float_sqrt, int_float, ldexp};
 use crate::rule::Rule;
-use crate::smooth::Stop;
+use crate::smooth::{Stop, of_float};
 use dashu::integer::IBig;
 use dashu::rational::RBig;
 use std::cell::OnceCell;
@@ -99,7 +99,18 @@ pub(crate) fn offset_of(point: &[Q5; 3], anchor: &[RBig; 3], n: i64, rho: f64) -
 #[derive(Debug, Clone, PartialEq)]
 pub struct Root {
     pub tau: Element,
-    pub placed: Option<(V3, f64, f64)>,
+    pub placed: Option<Placed>,
+}
+
+/// A root placed: its map place, and the face's (u, v) there, each as its nearest float (`uv`) and what it's past that
+/// (`rest`: [`Smooth::step`]'s).
+///
+/// [`Smooth::step`]: crate::smooth::Smooth::step
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Placed {
+    pub place: V3,
+    pub uv: [f64; 2],
+    pub rest: [f64; 2],
 }
 
 /// The point below as a face near it sees it: its ideal point (x, and y over the stretch), and what the step onto
@@ -158,7 +169,7 @@ pub(crate) fn exact_xy(rule: &Rule, z: &Element) -> (Q5, Q5) {
 /// on the face, `tau` (`grow` = LAMBDA^d): exactly, rounded once (x, and y times the stretch). The point below's
 /// place on a face for every level near it each tick (sub_ground::below_at()), for the giant levels' bars
 /// (rule_giants), and for the tiles a deep level keeps (keep_near()).
-pub(crate) fn place_from_root(rule: &Rule, seen: &Center, tau: &Element, grow: &Q5) -> [f64; 2] {
+pub fn place_from_root(rule: &Rule, seen: &Center, tau: &Element, grow: &Q5) -> [f64; 2] {
     let (x, y) = exact_xy(rule, tau);
     [seen.x.times_less(grow, &x), seen.y.times_less(grow, &y) * rule.ring.stretch]
 }
@@ -244,7 +255,7 @@ impl<'a> Ctx<'a> {
 
     /// A root's (face f's, the ring point tau) map place and (u, v): exactly from the anchor deep down, in float64
     /// from the mesh's own coordinates shallow.
-    fn root_place(&self, f: i64, tau: &Element) -> Result<(V3, f64, f64), Stop> {
+    fn root_place(&self, f: i64, tau: &Element) -> Result<Placed, Stop> {
         let face = f as usize;
         if self.world.n < FLOAT_N {
             let (x, y) = self.rule.ring.xy_float(tau);
@@ -254,7 +265,7 @@ impl<'a> Ctx<'a> {
             let mesh = self.chart.points(&[f], &[ur], &[vr])?[0];
             let anchor = self.world.anchor.float(&IBig::ONE);
             let unit = self.world.rho * ldexp(1.0, self.world.n);
-            Ok(([0, 1, 2].map(|k| unit * (mesh[k] - anchor[k])), ur, vr))
+            Ok(Placed { place: [0, 1, 2].map(|k| unit * (mesh[k] - anchor[k])), uv: [ur, vr], rest: [0.0; 2] })
         } else {
             // The root as the face's (u, v), exactly
             let shrink = self.shrink.get_or_init(|| self.rule.q_grow(-self.d));
@@ -262,12 +273,14 @@ impl<'a> Ctx<'a> {
             // Its place from the anchor's, in map units
             let anchor = self.anchor.get_or_init(|| self.world.anchor_rational());
             let place = offset_of(&self.chart.point_q5(face, &u, &v)?, anchor, self.world.n, self.world.rho);
-            Ok((place, u.float(), v.float()))
+            let uv = [u.float(), v.float()];
+            let past = |way: &Q5, float: f64| Ok::<_, Stop>(way.sub(&Q5::new(of_float(float)?, RBig::ZERO)).float());
+            Ok(Placed { place, uv, rest: [past(&u, uv[0])?, past(&v, uv[1])?] })
         }
     }
 
     /// A level's face's root placed, once.
-    pub(crate) fn place_root(&self, level: &mut Level, f: i64, placed: &mut Vec<i64>) -> Result<(V3, f64, f64), Stop> {
+    pub(crate) fn place_root(&self, level: &mut Level, f: i64, placed: &mut Vec<i64>) -> Result<Placed, Stop> {
         let root = level.roots.get(&f).ok_or_else(|| BadLevel(format!("no root for face {f}")))?;
         if let Some(found) = root.placed {
             return Ok(found);
@@ -295,11 +308,12 @@ impl<'a> Ctx<'a> {
         &self,
         level: &Level,
         faces: &[i64],
-        params: &BTreeMap<i64, (V3, f64, f64)>,
+        params: &BTreeMap<i64, Placed>,
         ideal: &[[f64; 2]],
     ) -> Result<Vec<V3>, Stop> {
         let count = faces.len();
-        let (mut ur, mut vr, mut du, mut dv) = (
+        let (mut ur, mut vr, mut rest, mut du, mut dv) = (
+            Vec::with_capacity(count),
             Vec::with_capacity(count),
             Vec::with_capacity(count),
             Vec::with_capacity(count),
@@ -307,17 +321,18 @@ impl<'a> Ctx<'a> {
         );
         for (t, &face) in faces.iter().enumerate() {
             let f = face as usize;
-            let (_place, u, v) = params[&face];
-            ur.push(u);
-            vr.push(v);
+            let root = &params[&face];
+            ur.push(root.uv[0]);
+            vr.push(root.uv[1]);
+            rest.push(root.rest);
             let (step_u, step_v) = self.frames.uv_float(f, ideal[t][0], ideal[t][1]);
             dv.push(step_v);
             du.push(step_u);
         }
-        let offsets = self.chart.steps(faces, &ur, &vr, &du, &dv, 1, self.small, None)?;
+        let offsets = self.chart.steps(faces, &ur, &vr, &rest, &du, &dv, 1, self.small, None)?;
         Ok((0..count)
             .map(|t| {
-                let place = params[&faces[t]].0;
+                let place = params[&faces[t]].place;
                 [0, 1, 2].map(|k| place[k] + level.scale * offsets[3 * t + k])
             })
             .collect())
@@ -390,7 +405,11 @@ pub fn place_roots(
     let ctx = Ctx::new(rule, &flat, frames, world, d);
     roots
         .iter()
-        .map(|(f, tau)| face_of(*f, chart, frames).and_then(|_| ctx.root_place(*f, tau).map_err(bad_of)))
+        .map(|(f, tau)| {
+            face_of(*f, chart, frames)?;
+            let Placed { place, uv: [u, v], .. } = ctx.root_place(*f, tau).map_err(bad_of)?;
+            Ok((place, u, v))
+        })
         .collect()
 }
 
@@ -812,17 +831,39 @@ pub(crate) fn child_brim(rule: &Rule) -> f64 {
     (widest + rule.child_reach) / (rule.loop_factor - 1.0)
 }
 
-/// The least and the most a step in face f's frame moves its point at (u, v) (mesh units)
-pub(crate) fn stretches(chart: &Chart, frames: &Frames, (f, u, v): (usize, f64, f64)) -> Result<[f64; 2], Stop> {
-    let found = chart.derivatives(&[f as i64], &[u], &[v])?;
-    let (ex, ey) = (frames.ev_x[f], frames.ev_y[f]);
-    let x: V3 = std::array::from_fn(|k| found[0][k]);
-    let y: V3 = std::array::from_fn(|k| (found[1][k] - ex * found[0][k]) / ey);
-    // (the least and the most, multiplied, are the area the frame's unit square has there)
-    let area = norm3([x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]]);
-    let most = greatest([x, y]);
-    Ok([area / most, most])
+/// The least and the most a step in each point's face's frame moves it (mesh units)
+pub(crate) fn stretches(
+    chart: &Chart,
+    frames: &Frames,
+    face: &[i64],
+    u: &[f64],
+    v: &[f64],
+) -> Result<Vec<[f64; 2]>, Stop> {
+    if face.is_empty() {
+        return Ok(Vec::new());
+    }
+    let found = chart.derivatives(face, u, v)?;
+    let of = |(i, &f): (usize, &i64)| {
+        let (ex, ey) = (frames.ev_x[f as usize], frames.ev_y[f as usize]);
+        let x: V3 = std::array::from_fn(|k| found[0][3 * i + k]);
+        let y: V3 = std::array::from_fn(|k| (found[1][3 * i + k] - ex * found[0][3 * i + k]) / ey);
+        // (the least and the most, multiplied, are the area the frame's unit square has there)
+        let area = norm3([x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]]);
+        let most = greatest([x, y]);
+        [area / most, most]
+    };
+    Ok(face.iter().enumerate().map(of).collect())
 }
+
+/// A tile near a window's rim is told by the surface's stretch at its middle, and so much for how that changes over it
+/// ([`kept_near`])
+const STRETCH_ROOM: f64 = 1.25;
+/// ... where it reaches no further than this share of the way to its face's nearest corner of more or fewer faces than
+/// a regular one (steps go as a power of that way, from its -0.3th up to itself), and no further of a face's side
+const STRETCH_SHARE: f64 = 1.0 / 16.0;
+/// How far off such a corner, of the face's parameters, a stretch is told at least: nearer, the chart's derivatives
+/// are rounding
+pub(crate) const STRETCH_FROM: f64 = 1e-5;
 
 /// [`keep_near`], with its tiles' map places (where floats hold the world: the shallow way, each tile's middle placed
 /// on the chart) given or handed back: `given`, each tile's place as the level's rows are (a level placed before, its
@@ -910,15 +951,45 @@ fn kept_near(
     let brim = if fixed.is_some() { child_brim(rule) } else { 0.0 };
     // ... and each face's root's way from either end of the face's two ways
     let mut ends_of: BTreeMap<i64, [[f64; 2]; 2]> = BTreeMap::new();
+    // How far a tile's middle is from either end of each of its face's two ways, and how far it reaches there (all in the
+    // face's parameters)
+    let middle_ends = |ends: &[[f64; 2]; 2], t: usize| {
+        let [x, y] = cent(t);
+        let (du, dv) = frames.uv_float(tiles.face[t] as usize, x, y);
+        [(ends[0], ctx.small * du), (ends[1], ctx.small * dv)].map(|([from, to], d)| [from + d, to - d])
+    };
     // How far a tile reaches from its middle at most (map units)
     let reach = |ends_of: &BTreeMap<i64, [[f64; 2]; 2]>, scale: f64, t: usize| {
         let (f, r) = (tiles.face[t], radius(t) + brim);
         let most = r * scale * frames.sigma_hi[f as usize];
         let (Some(mesh), Some(ends)) = (fixed, ends_of.get(&f)) else { return most };
-        let [x, y] = cent(t);
-        let (du, dv) = frames.uv_float(f as usize, x, y);
-        let ends = [(ends[0], ctx.small * du), (ends[1], ctx.small * dv)].map(|([from, to], d)| [from + d, to - d]);
-        most * mesh.growth(f as usize, ends, 0.0, ctx.small * r)
+        most * mesh.growth(f as usize, middle_ends(ends, t), 0.0, ctx.small * r)
+    };
+    // ... and of tiles whose middles are out of the window, by the surface's stretch at each one's own middle, where
+    // that's told ([`STRETCH_ROOM`])
+    let reach_there = |ends_of: &BTreeMap<i64, [[f64; 2]; 2]>, scale: f64, doubtful: &[usize]| {
+        let Some(mesh) = fixed else { return Ok(Vec::new()) };
+        let (mut told, mut at) = (Vec::new(), (Vec::new(), Vec::new(), Vec::new()));
+        for &t in doubtful {
+            let (f, r) = (tiles.face[t], ctx.small * (radius(t) + brim));
+            let Some(ends) = ends_of.get(&f) else { continue };
+            let ends = middle_ends(ends, t);
+            let bent = |k: usize| mesh.corner_power(f as usize, k).is_none_or(|power| power.abs() > 1e-9);
+            let corners = (0..mesh.sides(f as usize)).filter(|&k| bent(k));
+            let corner = corners.map(|k| mesh.off_corner(f as usize, k, ends)).fold(1.0, f64::min);
+            let ([u, to_u], [v, to_v]) = (ends[0], ends[1]);
+            let inside =
+                u >= 0.0 && v >= 0.0 && to_u >= 0.0 && to_v >= 0.0 && (mesh.sides(f as usize) == 4 || u + v <= 1.0);
+            if inside && corner >= STRETCH_FROM && r <= STRETCH_SHARE * corner {
+                told.push(t);
+                at.0.push(f);
+                at.1.push(u);
+                at.2.push(v);
+            }
+        }
+        let found = stretches(chart, frames, &at.0, &at.1, &at.2)?;
+        let by = |(t, [_, most]): (usize, [f64; 2])| (t, (radius(t) + brim) * scale * STRETCH_ROOM * most);
+        Ok::<_, Stop>(told.into_iter().zip(found).map(by).collect())
     };
     let mut handed = None;
     if world.n < FLOAT_N {
@@ -952,9 +1023,21 @@ fn kept_near(
                 ends_of.insert(f, ctx.root_ends(level, f)?);
             }
         }
+        let (mut doubtful, mut far_of) = (Vec::new(), vec![0.0; tiles.len()]);
         for (i, &t) in rows.iter().enumerate() {
-            away[t] = off(places[i]) - reach(&ends_of, level.scale, t);
+            let far = off(places[i]);
+            far_of[t] = far;
+            away[t] = far - reach(&ends_of, level.scale, t);
             keep[t] = away[t] <= window;
+            if keep[t] && far > window {
+                doubtful.push(t);
+            }
+        }
+        if fixed.is_some() {
+            for (t, reach) in reach_there(&ends_of, level.scale, &doubtful)? {
+                away[t] = away[t].max(far_of[t] - reach);
+                keep[t] = away[t] <= window;
+            }
         }
         covered = window;
     } else {
@@ -1018,6 +1101,8 @@ fn kept_near(
             }
             let mut least = f64::INFINITY;
             let mut any = false;
+            let mut doubtful = Vec::new();
+            let mut far = vec![0.0; tiles.len()];
             let faces_of: Vec<i64> = kept.iter().map(|&t| tiles.face[t]).collect();
             let cents: Vec<[f64; 2]> = kept.iter().map(|&t| cent(t)).collect();
             let places = ctx.map_points(level, &faces_of, &params, &cents)?;
@@ -1033,7 +1118,14 @@ fn kept_near(
                 if out.is_finite() && out > window.max(speck) && !(fixed.is_some() && over[t]) {
                     keep[t] = false;
                     any = true;
+                } else if fixed.is_some() && !over[t] && off(places[i]) > window {
+                    far[t] = off(places[i]);
+                    doubtful.push(t);
                 }
+            }
+            for (t, reach) in reach_there(&ends_of, level.scale, &doubtful)? {
+                away[t] = away[t].max(far[t] - reach);
+                keep[t] = away[t] <= window;
             }
             if any && fixed.is_none() {
                 covered = covered.min(window.max(MIN_KEEP * least));

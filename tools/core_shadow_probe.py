@@ -1,5 +1,6 @@
 """A flight harness probe (the add-on's tools/flight_sim.py --probe) flying the core's flight beside the add-on's own:
-TODO.md, "Blender on the Rust engine"'s shadow run, the step before Blender's add-on flies by the core (the thin caller).
+the shadow run that came before Blender's add-on flew by the core. The add-on had its own flight until then: this takes
+a checkout of it at f6fc22c, the last with it (ETERNAL_RETURN).
 
 Each tick of the add-on's ER_OT_Fly, a Drone of the core's flight (eternal_return_flight, as Godot's host flies:
 the binding's _native.Scene and _native.Drone) is set to the add-on's pose at the start of the tick (Drone.follow())
@@ -14,10 +15,10 @@ the core's physics took from its last step against the one the add-on's last tic
 is the Drone object's turn, as the add-on's physics flies in its space (with nothing selected, gravity pulls down its
 Z). A click's scaling config, or a let go's default_config, changes the settings the core's Scene is made from
 (scene_now()), the scale's limits a tick later, as the add-on reads them; and each config the add-on applies is
-applied by the core too (Scene.apply_config(), as the thin caller will), its settings then against the add-on's
+applied by the core too (Scene.apply_config()), its settings then against the add-on's
 (config_applied()).
 
-It reads the add-on from outside and contains none of its code. The binding is the core repo's own build
+It reads the add-on from outside and contains none of its code. The binding is the core's own build
 (python/eternal_return_core/_native.abi3.so, or SHADOW_NATIVE), loaded beside the add-on's installed wheel. Writes
 <out>/core_shadow.txt and prints SHADOW lines: each tick that parted, the worst of each measure (and its tick), and how
 many times the settings changed in flight. SHADOW_DEBUG=1 prints each parted tick's details, SHADOW_TICKS=n,m,... those
@@ -32,7 +33,7 @@ import sys
 import types
 
 CORE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ADDON = os.path.expanduser("~/workspaces/eternal_tide_blender")
+ADDON = os.environ.get("ETERNAL_RETURN", os.path.expanduser("~/workspaces/eternal_tide/blender"))
 PLACE, TURN, SCALE, CLIP, PULL = 1e-4, 5e-4, 1e-4, 1e-4, 1e-4
 # The add-on's flight tick, and the core's step
 STEP = 0.01
@@ -43,7 +44,7 @@ STATE = {"native": None, "drone": None, "scene": None, "axes": None, "start": No
 
 
 def native():
-    """The core repo's binding, as er_core_dev._native (its init is PyInit__native, so it keeps that last name)"""
+    """The core's binding, as er_core_dev._native (its init is PyInit__native, so it keeps that last name)"""
     if STATE["native"] is None:
         path = os.environ.get("SHADOW_NATIVE", os.path.join(CORE, "python", "eternal_return_core", "_native.abi3.so"))
         sys.modules.setdefault("er_core_dev", types.ModuleType("er_core_dev"))
@@ -56,7 +57,7 @@ def native():
 
 
 def exporter():
-    """The add-on repo's tools/export_common.py (scene_settings(), rig())"""
+    """The add-on's tools/export_common.py (scene_settings(), rig())"""
     spec = importlib.util.spec_from_file_location("er_export_common", os.path.join(ADDON, "tools", "export_common.py"))
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

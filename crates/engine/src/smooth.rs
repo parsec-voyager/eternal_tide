@@ -31,7 +31,7 @@ mod exact;
 mod nearest;
 mod steps;
 use exact::*;
-pub use exact::{ExactLeaf, Number};
+pub use exact::{ExactLeaf, Number, Orders};
 use steps::*;
 pub(crate) use steps::{of_float, shifted};
 
@@ -260,12 +260,18 @@ impl Trees {
     /// With more nodes than are kept, today's become the old ones and the old ones are let go. (They were all let go
     /// at once: on the smooth Darb torus near its top, where a level's tiles reach over many irregular faces, that
     /// was every half second of the user's flight of 10 December 2026 followed again, 135 times in 75 s, the four
-    /// builders and the surface's working the same nodes out over and over, a build a second or more.)
+    /// builders and the surface's working the same nodes out over and over, a build a second or more.) Those let go are
+    /// freed on a thread of their own: 60,000 nodes and their leaves took 33 to 63 ms in the cloud, with the trees
+    /// locked, in whichever thread's walk came upon it, the frame's too (a dive up and down the smooth Darb torus,
+    /// 23 December 2026: one tick in some ten rounds)
     fn turn(&mut self) {
         if self.nodes.len() > NODES_KEPT {
-            self.old_nodes = std::mem::take(&mut self.nodes);
-            self.old_leaves = std::mem::take(&mut self.leaves);
-            self.old_rough = std::mem::take(&mut self.rough);
+            let nodes = std::mem::replace(&mut self.old_nodes, std::mem::take(&mut self.nodes));
+            let leaves = std::mem::replace(&mut self.old_leaves, std::mem::take(&mut self.leaves));
+            let rough = std::mem::replace(&mut self.old_rough, std::mem::take(&mut self.rough));
+            // (no thread to be had: freed here)
+            let freeing = std::thread::Builder::new().name("er pieces let go".into());
+            crate::threads::let_go(freeing.spawn(move || drop((nodes, leaves, rough))));
         }
     }
 }
@@ -276,14 +282,41 @@ impl Trees {
 #[derive(Debug, Clone)]
 struct Base {
     s0: [RBig; 3],
-    expansions: Expansions,
+    patches: Patches,
     answers: Vec<(([u64; 3], bool), Nearest)>,
 }
 
 /// How many answers a deep search's base keeps (Base::answers)
 const ANSWERS_KEPT: usize = 4;
 
-type Expansions = Vec<(Option<Vec<u8>>, Expansion)>;
+type Patches = Vec<(Option<Vec<u8>>, Expansion)>;
+
+/// What a deep search has worked out: its base's patches (Base::patches), and while it lasts the nodes of the face's
+/// tree its points came down through, the root first (Smooth::steps_expansion())
+struct Expansions {
+    patches: Patches,
+    nodes: Vec<Passed>,
+}
+
+/// A node of an irregular face's tree as a deep search's points come through it: what tells which child each is in
+struct Passed {
+    /// Which way round it is in its face
+    sign: f64,
+    /// Half its size (the walk's steps: 2^low of them one of the level's), for a triangle's middle child
+    half: f64,
+    way: Way,
+    /// Where its children are among the search's nodes (0: none of its points came to that one)
+    children: [usize; 4],
+}
+
+/// Where a search's points go on from a node
+enum Way {
+    /// Into the child on their side of its middle (from the base, the walk's steps)
+    On { middle: [f64; 2] },
+    /// Nowhere: at a leaf, or by an extraordinary vertex (None); and where its expansion is among the search's
+    /// patches, once it's asked for
+    End { leaf: Option<Arc<ExactPatch>>, patch: Option<usize> },
+}
 
 /// A patch's expansion in steps about a deep search's base: the point d steps from the base is, in steps from the
 /// base's point, c + sum e[a][b] x^a y^b, (x, y) = (d - about) / stride

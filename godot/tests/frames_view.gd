@@ -121,6 +121,10 @@ func _process(delta: float) -> void:
 	camera.keep_aspect = Camera3D.KEEP_HEIGHT
 	camera.fov = fov
 	camera.global_transform = Transform3D(facing * turn, from + moved * camera.far)
+	# (the materials' light is the camera's too, and main.gd says it before this turns the camera: a picture was lit by
+	# the view of the frame before. On the Mac 304 of 439 views differed between the floor's two ways for that alone,
+	# and after a view that differed by a pixel every later one did, by none: 121 of 439. 24 December 2026)
+	RenderingServer.global_shader_parameter_set("er_look_view", camera.global_transform.basis.orthonormalized().inverse())
 
 
 ## The views: each a turn from the way the camera faced and a move from where it was (in clip ends)
@@ -540,10 +544,6 @@ func run() -> void:
 		plain_differing = 0
 		for i in range(list.size()):
 			main.map.set_floor_plain(true)
-			# (the view stood in for a frame first: main.gd says the materials' light by the camera before this test turns
-			# it, so a view's first picture is lit by the view before, and only the second by its own. On the Mac 304 of
-			# 439 views differed for that alone, 24 December 2026)
-			await look(list[i])
 			var plain := await look(list[i])
 			main.map.set_floor_plain(false)
 			var parts := await look(list[i])

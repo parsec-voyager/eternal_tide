@@ -19,7 +19,7 @@
 
 use crate::chart::{Bilinear, Chart, V3};
 use crate::hash::{Map, map_with};
-use crate::keep::{BadLevel, Ctx, Frames, Level, World, bad_of, sides_from};
+use crate::keep::{BadLevel, Ctx, Frames, Level, Placed, World, bad_of, sides_from};
 use crate::numbers::{Element, ring_im, ring_re2};
 use crate::rule::Rule;
 use crate::smooth::Stop;
@@ -161,7 +161,7 @@ struct Copies {
 /// Where the copies' places and normals come from: the map's chart here (a flat one), or given (a smooth chart's,
 /// worked out by whoever has it: every copy's, in the copies' order).
 enum Source<'a> {
-    Chart(&'a Ctx<'a>, &'a BTreeMap<i64, (V3, f64, f64)>),
+    Chart(&'a Ctx<'a>, &'a BTreeMap<i64, Placed>),
     Given(&'a [V3], &'a [V3]),
 }
 
@@ -205,8 +205,8 @@ impl Copies {
             let at = params[&f];
             let fi = f as usize;
             let (du, dv) = ctx.frames.uv_float(fi, own_ideal[i][0], own_ideal[i][1]);
-            u.push((at.1 + ctx.small * du).clamp(0.0, 1.0));
-            v.push((at.2 + ctx.small * dv).clamp(0.0, 1.0));
+            u.push((at.uv[0] + ctx.small * du).clamp(0.0, 1.0));
+            v.push((at.uv[1] + ctx.small * dv).clamp(0.0, 1.0));
         }
         let normals = ctx.chart.normals(&own_face, &u, &v)?;
         let place = copy_of.iter().map(|&i| places[i]).collect();

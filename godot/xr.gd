@@ -73,6 +73,10 @@ const HORIZON_COLUMNS := 720
 ## the dots gone)
 const POLE_SHORT := 0.001
 const VELOCITY_LAYER_DISTANCE := 1000.0
+## A sphere of the HUD's in the world (stand()): how many times as far out as the view's start, and of how many pieces
+## round and up (Godot's 10 bent the horizon by 5% between two of them; these by a thousandth)
+const SPHERE_OUT := 4.0
+const SPHERE_SEGMENTS := 72
 const VELOCITY_PX := 256
 const FONT_PX := 64
 const OUTLINE_PX := 6
@@ -113,6 +117,14 @@ const CLICK_AT := 0.6
 ## A grip holding the panel lets go of it below this
 const GRAB_LET_GO := 0.3
 
+## A grip squeezed this hard is squeezed fully (a share of the hardest it can feel), on a controller that feels how hard
+## (Valve's Index: its grip's own value is all there once the hand only lies round it)
+const GRIP_HARD := 0.5
+## Frames a second while a PC's headset shows nothing of the game: still starting, asleep or taken off for long. No
+## headset holds the game to its pace then, and the screen's isn't asked
+const FPS_ASLEEP := 30
+
+const Args := preload("res://args.gd")
 const Bindings := preload("res://bindings.gd")
 
 var main
@@ -147,6 +159,11 @@ var velocity_layer: OpenXRCompositionLayerQuad
 var pivot_layer: OpenXRCompositionLayerQuad
 var dot_layers: Array[OpenXRCompositionLayerQuad] = []
 const PIVOT_PX := 128
+## The way home's mark (hud.gd's arrow or house, on a map with a way home), and whether it's drawn as the house
+var home_layer: OpenXRCompositionLayerQuad
+var home_near := false
+## How much of its picture it fills from the middle to its tip (its dark edge goes on past that)
+const HOME_FILLS := 0.75
 ## Whether the layers' pictures are translucent now (set_translucent())
 var translucent := false
 ## How far the HUD stands with no clip start to go by (room meters: a stand-in head's, in a test)
@@ -265,6 +282,13 @@ var quest_flies := true
 ## (controls_gone(), till controls_back())
 var focused := false
 var away := false
+## Whether it's a PC's headset (args.gd), not the Quest running its own app
+var pc := Args.pc()
+## Whether where the wearer is and looks is still to be made where the drone is and looks (center()), and how long it
+## has waited (s)
+var uncentered := false
+var uncentered_for := 0.0
+const CENTER_AFTER := 0.2
 ## Whether the game heeds it. A test's run doesn't (nobody's there to shut the panel after: a dialog of the system's
 ## over a headset held awake would end the test), but the test of it does (tests/xr_menu.gd)
 var menu_pauses := true
@@ -287,6 +311,8 @@ func start(owner_main) -> void:
 		# (asked again once the session has begun: a level asked for before it has is not kept)
 		openxr.session_begun.connect(perform)
 	menu_pauses = not main.testing
+	if openxr != null and pc:
+		start_on_pc(openxr)
 	if openxr != null:
 		openxr.session_focussed.connect(func() -> void: focused = true)
 		for taken in [openxr.session_visible, openxr.session_synchronized, openxr.session_stopping]:
@@ -383,6 +409,21 @@ func start(owner_main) -> void:
 	pivot_layer.visible = false
 	origin.add_child(pivot_layer)
 	XRServer.find_interface("OpenXR").session_visible.connect(func() -> void: draw_once(pivot_view))
+	# The way home's mark: a layer of its own, over the horizon and under the crosshairs, as on the screen
+	var home_view := viewport(Vector2i(PIVOT_PX, PIVOT_PX))
+	home_view.msaa_2d = Viewport.MSAA_8X
+	home_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	var home := Control.new()
+	home.size = Vector2(home_view.size)
+	home.draw.connect(func() -> void: HUD.draw_home(home, home_near, home.size / 2.0, HOME_FILLS * PIVOT_PX / 2.0))
+	home_view.add_child(home)
+	home_layer = OpenXRCompositionLayerQuad.new()
+	home_layer.layer_viewport = home_view
+	home_layer.alpha_blend = true
+	home_layer.sort_order = 3
+	home_layer.visible = false
+	origin.add_child(home_layer)
+	XRServer.find_interface("OpenXR").session_visible.connect(func() -> void: draw_once(home_view))
 	# The crosshairs: a layer of their own, CROSS_PX across for the few degrees they span, drawn once (in the screen's
 	# layer, SCREEN_PPD a degree, their thin blades were a few soft pixels wide: the user, 7 December 2026, "the
 	# crosshair resolution is a little low")
@@ -462,6 +503,63 @@ func start(owner_main) -> void:
 	print("xr: started (%s, %d Hz)" % [XRServer.primary_interface.get_name(), int(refresh)])
 
 
+## What a PC's headset has and the Quest's own app hasn't: a program of its own beside the game (SteamVR, Meta's), which
+## says when the game is to end (its menu's Quit, or it's closed itself), and which doesn't start the room's space where
+## the head is, nor turned as it is (the last seat somebody set)
+## (nothing connected here is a lambda: Godot tells of the session's end once more as the game closes, its scripts gone
+## by then, and one called so broke the program's memory: "double free or corruption" at every quit)
+func start_on_pc(openxr: XRInterface) -> void:
+	for ends in [openxr.instance_exiting, openxr.session_loss_pending]:
+		ends.connect(headset_ends)
+	Engine.max_fps = FPS_ASLEEP
+	openxr.session_begun.connect(Engine.set_max_fps.bind(0))
+	openxr.session_stopping.connect(Engine.set_max_fps.bind(FPS_ASLEEP))
+	openxr.pose_recentered.connect(set.bind("uncentered", true))
+	uncentered = true
+
+
+func headset_ends() -> void:
+	print("xr: the headset's program ends the game")
+	get_tree().quit()
+
+
+## Where the wearer is and looks (but for up and down) made where the drone is and looks: as the game starts, as a
+## flight begins from the start menu (put on since, turned to the desk or the room) and when they ask their headset's
+## program for it
+func center(delta: float) -> void:
+	if not uncentered or not tracked():
+		uncentered_for = 0.0
+		return
+	# (its first poses are often still settling, and an asked for one comes a little after it's told of)
+	uncentered_for += delta
+	if uncentered_for < CENTER_AFTER:
+		return
+	uncentered = false
+	XRServer.center_on_hmd(XRServer.RESET_BUT_KEEP_TILT, false)
+	# (the head and the hands from there this frame already, and not a move of the head's for Head Moves Drone)
+	for pair in [[head, &"head"], [left, left.tracker], [right, right.tracker]]:
+		var pose := pose_of(pair[1])
+		if pose != null:
+			(pair[0] as Node3D).transform = pose.get_adjusted_transform()
+	following = false
+	print("xr: centered where the wearer is and looks")
+	if main.busy():
+		grabbing = false
+		place_front()
+
+
+## Where the headset's program says a thing is, the head or a hand (null: it hasn't yet)
+func pose_of(what: StringName) -> XRPose:
+	var tracker := XRServer.get_tracker(what) as XRPositionalTracker
+	return tracker.get_pose(&"default") if tracker != null else null
+
+
+## Whether the headset says where the head is
+func tracked() -> bool:
+	var pose := pose_of(&"head")
+	return pose != null and pose.has_tracking_data
+
+
 ## The display's refresh rate as last seen (Hz), and when it was last looked at (s): a change is said in the log.
 ## The headset raises it from 72 to 90 by itself when it runs hot, and holds the app to half of that, 45 frames a
 ## second, till it has cooled (its system log: "perfmgr: New thermal state: 2", then the mitigation "+fps2" and the
@@ -486,7 +584,8 @@ func watch_refresh(delta: float) -> void:
 	if now > 0.0 and absf(now - refresh) > 0.5:
 		print("xr: the display's refresh rate is %d Hz now (it was %d)" % [int(now), int(refresh)])
 		refresh = now
-	if now > 0.0 and not refresh_asked:
+	# (a PC's headset has the rate its wearer chose, 90 or 144 on most)
+	if now > 0.0 and not refresh_asked and not pc:
 		openxr.display_refresh_rate = REFRESH
 		refresh_asked = true
 		print("xr: asked for %d Hz (the display at %d)" % [int(REFRESH), int(now)])
@@ -566,6 +665,7 @@ func _process(delta: float) -> void:
 		view.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	drawn_now.clear()
 	leave()
+	center(delta)
 	if away:
 		if not focused:
 			return
@@ -635,15 +735,14 @@ func _process(delta: float) -> void:
 		main.add_child(specks)
 	# The left menu button opens and closes the panel, in front of the head (the one control not rebound: the way back
 	# to the bindings)
-	var menu: bool = test_inputs.get("menu", left.is_button_pressed("menu_button"))
+	# (on a PC's controllers that have one each, either: the Quest's right one is its system's)
+	var menu: bool = test_inputs.get("menu", left.is_button_pressed("menu_button") or (pc and right.is_button_pressed("menu_button")))
 	if menu and not menu_pressed:
 		main.menu_button()
 	menu_pressed = menu
 	# (opened before the headset had said where the head is, as the app starts, the menu goes in front of it once it has)
 	if main.menu.home and placed_for < 1.0:
-		var tracker := XRServer.get_tracker(&"head") as XRPositionalTracker
-		var pose: XRPose = tracker.get_pose(&"default") if tracker != null else null
-		placed_for = placed_for + delta if pose != null and pose.has_tracking_data else 0.0
+		placed_for = placed_for + delta if tracked() else 0.0
 		place_front()
 	if main.busy():
 		# Either controller points: the other one's trigger pulled takes the beam over to it (that pull clicks
@@ -757,7 +856,7 @@ func quest_inputs() -> Dictionary:
 	var rv: Vector2 = right.get_vector2("primary")
 	var inputs := {
 		"left_x": lv.x, "left_y": lv.y, "right_x": rv.x, "right_y": rv.y,
-		"left_grip": test_grip.get("left", left.get_float("grip")), "right_grip": test_grip.get("right", right.get_float("grip")),
+		"left_grip": test_grip.get("left", squeezed(left)), "right_grip": test_grip.get("right", squeezed(right)),
 		"left_trigger": test_pull.get("left", left.get_float("trigger")), "right_trigger": test_pull.get("right", right.get_float("trigger")),
 		"a": right.is_button_pressed("ax_button"), "b": right.is_button_pressed("by_button"),
 		"x": left.is_button_pressed("ax_button"), "y": left.is_button_pressed("by_button"),
@@ -766,6 +865,11 @@ func quest_inputs() -> Dictionary:
 	inputs.merge(test_inputs, true)
 	inputs.erase("menu")
 	return inputs
+
+
+## How far a controller's grip is squeezed: as it says itself, or as hard as it feels it (GRIP_HARD)
+func squeezed(controller: XRController3D) -> float:
+	return maxf(controller.get_float("grip"), minf(controller.get_float("grip_force") / GRIP_HARD, 1.0))
 
 
 ## The panel opened in front of the head (level, facing it), or closed
@@ -864,7 +968,7 @@ func point(inputs: Dictionary) -> void:
 				to = p
 	# Grabbed with the pointing hand's grip while the beam's on it, it follows the hand till let go (the throttle's grip doesn't
 	# throttle meanwhile)
-	var grip: float = hand.get_float("grip")
+	var grip := squeezed(hand)
 	if grabbing and grip < GRAB_LET_GO:
 		grabbing = false
 	elif not grabbing and grip > CLICK_AT and hit.x >= 0.0:
@@ -1159,6 +1263,7 @@ func equirect(v: SubViewport, side: float, up: float, down: float, order: int) -
 	layer.lower_vertical_angle = deg_to_rad(minf(down, 90.0 - POLE_SHORT))
 	layer.alpha_blend = true
 	layer.sort_order = order
+	layer.fallback_segments = SPHERE_SEGMENTS
 	origin.add_child(layer)
 	return layer
 
@@ -1286,6 +1391,17 @@ func draw_hud() -> void:
 		var face := -ahead
 		velocity_layer.quad_size = Vector2.ONE * 2.0 * quad_distance() * tan(velocity_reach())
 		velocity_layer.transform = Transform3D(Basis(up.cross(face), up, face), head.transform.origin + ahead * quad_distance())
+	# The way home, on a map with one: on its circle about the middle of the drone's view, or on the place
+	var home: Vector3 = main.map.way_home() if not settings.is_empty() and main.map.has_method("way_home") else Vector3.ZERO
+	if show_layer(home_layer, home != Vector3.ZERO and place_seen(home - eyes)):
+		var way := to_local * (home - eyes)
+		var at: Array = HUD.homeward(Vector3(way.x, way.y, -way.z))
+		if at[0] != home_near:
+			home_near = at[0]
+			home_layer.layer_viewport.get_child(0).queue_redraw()
+			draw_once(home_layer.layer_viewport)
+		var turn: float = at[2]
+		mark(home_layer, Vector3(at[1].x, at[1].y, -1.0), atan(HUD.HOME_SIZE / HOME_FILLS), Vector3(cos(turn), -sin(turn), 0.0))
 	# A map of Google's tiles says whose they are always (their terms; and its tiles' trouble, a missing key, is told
 	# there too): with no flight and so no HUD as well
 	var credit: String = main.map.attribution() if main.map.has_method("attribution") else ""
@@ -1385,10 +1501,20 @@ func quad_distance() -> float:
 	return minf(hud_distance(), QUAD_FAR)
 
 
-## An equirect layer at the HUD's distance about the head
+## An equirect layer at the HUD's distance about the head. Where the headset's program doesn't draw such layers itself,
+## Godot stands a sphere of the picture in the world instead, over everything in it: far enough out then that the
+## view's start, a flat plane, leaves it whole out to the edges of what's seen
 func stand(layer: OpenXRCompositionLayerEquirect) -> void:
-	layer.radius = hud_distance()
+	layer.radius = hud_distance() * (1.0 if layer.is_natively_supported() else SPHERE_OUT)
 	layer.transform.origin = head.transform.origin
+	if not layer.is_natively_supported():
+		# (the map's levels, and its surface last, are drawn one after another by their materials' ranks: this at the
+		# surface's, the highest there is, and nearer than anything)
+		for sphere in layer.get_children(true):
+			var look: Material = (sphere as MeshInstance3D).get_surface_override_material(0) if sphere is MeshInstance3D else null
+			if look != null:
+				look.render_priority = Material.RENDER_PRIORITY_MAX
+				sphere.sorting_offset = 1.0e6 * layer.sort_order
 
 
 ## A mark's layer stood the way its point is, as far off as the rest of the HUD (quad_distance()): to, from the head
@@ -1418,7 +1544,7 @@ func place_seen(to: Vector3) -> bool:
 ## The HUD's Translucent switch (the scene's): every layer's picture at hud.gd's OPACITY, or whole again, drawn anew
 func set_translucent(on: bool) -> void:
 	translucent = on
-	var layers: Array = [screen_layer, horizon_layer, velocity_layer, cross_layer, pivot_layer]
+	var layers: Array = [screen_layer, horizon_layer, velocity_layer, cross_layer, pivot_layer, home_layer]
 	layers.append_array(dot_layers)
 	for layer in layers:
 		var view: SubViewport = layer.layer_viewport

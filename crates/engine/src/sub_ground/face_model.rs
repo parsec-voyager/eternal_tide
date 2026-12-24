@@ -88,7 +88,7 @@ pub fn fitted(
     }
     let small = map.rule.shrink_float(level.d, 0);
     let stray = match level.roots.get(&face.face).and_then(|root| root.placed) {
-        Some((_, ur, vr)) => {
+        Some(keep::Placed { uv: [ur, vr], .. }) => {
             let frames = &map.faces.frames;
             let skew = (frames.ev_x[face.face as usize], frames.ev_y[face.face as usize]);
             fit_face(map.chart, skew, (ur, vr), level.scale, small, face, at, reach, foot)?
@@ -270,7 +270,7 @@ pub fn local(
     let small = map.rule.shrink_float(level.d, 0);
     let on = face.on_face(at);
     if small >= FIT_LEAST
-        && let Some((_, ur, vr)) = level.roots.get(&face.face).and_then(|root| root.placed)
+        && let Some(keep::Placed { uv: [ur, vr], .. }) = level.roots.get(&face.face).and_then(|root| root.placed)
     {
         let frames = &map.faces.frames;
         let skew = (frames.ev_x[face.face as usize], frames.ev_y[face.face as usize]);
@@ -297,7 +297,8 @@ pub fn local_stray(map: &levels::Map, level: &Kept, model: &RungFace, at: [f64; 
         return Ok(0.0);
     }
     let small = map.rule.shrink_float(level.d, 0);
-    let Some((_, ur, vr)) = level.roots.get(&model.face).and_then(|root| root.placed).filter(|_| small >= FIT_LEAST)
+    let Some(keep::Placed { uv: [ur, vr], .. }) =
+        level.roots.get(&model.face).and_then(|root| root.placed).filter(|_| small >= FIT_LEAST)
     else {
         return Ok(model.bend * reach * reach);
     };
@@ -403,7 +404,7 @@ impl FaceModels {
     /// A rung's fitted faces' models kept, in place of any kept before for the same level and face
     pub fn keep(&mut self, rung: &Rung) {
         for face in &rung.faces {
-            let (Some(fit), Some((_, ur, vr))) =
+            let (Some(fit), Some(keep::Placed { uv: [ur, vr], .. })) =
                 (face.fit, rung.level.roots.get(&face.face).and_then(|root| root.placed))
             else {
                 continue;
@@ -429,7 +430,10 @@ impl FaceModels {
         let Rung { level, faces } = rung;
         let mut carried = 0;
         for face in faces.iter_mut().filter(|face| !face.exact && face.fit.is_none()) {
-            let Some((_, ur, vr)) = level.roots.get(&face.face).and_then(|root| root.placed) else { continue };
+            let Some(keep::Placed { uv: [ur, vr], .. }) = level.roots.get(&face.face).and_then(|root| root.placed)
+            else {
+                continue;
+            };
             let Some(kept) = self.0.get(&(level.d, face.face)).filter(|kept| kept.root == (ur, vr)) else { continue };
             let r = level.scale / kept.scale;
             if !(r.is_finite() && r > 0.0) {

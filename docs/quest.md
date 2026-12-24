@@ -45,7 +45,8 @@ log buffer: `adb logcat -G 16M`.
   machine (Monado, OpenXR's open runtime; its head sways): two eyes in one picture and OpenXR's own calls, so what
   breaks for being drawn twice, by the head's place or in a part of the picture (`xr_march.gd`'s `--region=`) breaks
   there. `tests/eye_pictures.gd` reads back what each eye is drawn. No frame rates, no foveation (`--bend=0.67` has the
-  solid fractals' own as at the panel's medium), and nothing of the vendors plugin's.
+  solid fractals' own as at the panel's medium), and nothing of the vendors plugin's. With `--vr` it plays a PC's
+  headset instead ([pc-vr.md](pc-vr.md)).
 - Captures: `adb exec-out screencap` is 4128x2208, both eyes side by side, each eye rotated (the displays are
   canted: measure by corners and diagonals). `.eye.png`/`.png` are the middle crop, `.full.png` the whole. A capture
   is black while the headset is off a face, and for some 6 seconds from an app's first frame: the headset's own shell
@@ -104,7 +105,7 @@ log buffer: `adb logcat -G 16M`.
 - **Lighting:** Godot's lit materials were half the GPU's frame (23.9 ms against 12.1 ms for the unlit look,
   `look.gdshaderinc`). The look is the frames' and floors' default; `--lit` runs the old lighting.
 - **A held moment of a flight on the GPU:** push the flight to `files/tests/replay.jsonl` (as `tools/flights.sh
-  replay` does), then `tools/quest_test.sh <out> 200 --map=... --spectator --no-link
+  replay` does), then `tools/quest_test.sh <out> 240 --map=... --spectator --no-link
   --replay-state=user://tests/replay.jsonl --replay-from=<s> --replay-hold=<s> --test=res://tests/xr_gpu.gd` and
   `python3 tools/gpu_segments.py <out>`. Find the heavy seconds in the flight log (`worst.gpu_ms`).
 - **The GPU by render stage** (the tool to use): `adb shell ovrgpuprofiler -e org.eternaltide.flight` (detailed mode,

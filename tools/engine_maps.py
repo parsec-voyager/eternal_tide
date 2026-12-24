@@ -39,7 +39,7 @@ def load(core_folder):
     """The add-on's modules, outside Blender: (background, surface_substitution, surface)"""
     sys.path.insert(1, core_folder)
     package = types.ModuleType("eternal_return")
-    package.__path__ = [os.environ.get("ETERNAL_RETURN", os.path.expanduser("~/workspaces/eternal_tide_blender/eternal_return"))]
+    package.__path__ = [os.environ.get("ETERNAL_RETURN", os.path.expanduser("~/workspaces/eternal_tide/blender/eternal_return"))]
     sys.modules["eternal_return"] = package
     return tuple(importlib.import_module(f"eternal_return.{name}") for name in ("background", "surface_substitution", "surface"))
 
@@ -108,6 +108,29 @@ def summary(level):
     hash, and its hash whatever its tiles' order]"""
     return [level.world_text, int(level.d), len(level.face), len(level.roots), bits(level.window), B(level.center), bits(level.scale),
             level_hash(level), level_hash(level, False)]
+
+
+def map_of(SS, data):
+    """A map's surface made again from its file (write_map()'s): (its Topology, its Faces). The faces' numbers are the
+    file's own, the smooth charts made from the mesh, as the add-on makes them."""
+    number = lambda w: struct.unpack("<d", struct.pack("<Q", w))[0]
+    pair = lambda q: tuple(Fraction(int(a), int(b)) for a, b in q)
+    rows = lambda a: np.ascontiguousarray(read_floats(a)).reshape(-1, 3)
+    module = lambda name: importlib.import_module(f"eternal_return.{name}")
+    top = module("surface").Topology(None, positions=rows(data["positions"]), faces=data["faces"], chart=data.get("chart", "bilinear"))
+    shapes = [data["shapes"][k] for k in data["shape_of"]]
+    tile_sets = [[(k, r, bool(m), tuple(int(c) for c in tau)) for k, r, m, tau in tiles] for tiles in data["tile_sets"]]
+    faces = {"rule": module("substitution").RULES[data["rule"]], "clip": data["clip"], "polygon": None,
+             "ev_x": np.array([number(s["ev_x"]) for s in shapes]), "ev_y": np.array([number(s["ev_y"]) for s in shapes]),
+             "q_ev_x": [pair(s["q_ev_x"]) for s in shapes], "q_ev_y": [pair(s["q_ev_y"]) for s in shapes],
+             "tiles": [tile_sets[k] for k in data["tiles_of"]], "sigma": read_floats(data["sigma"]).copy(), "sigma_hi": read_floats(data["sigma_hi"]).copy(),
+             "middle": rows(data["middle"]), "radius": read_floats(data["radius"]).copy()}
+    faces["kind"] = np.array([tiles[0][0] for tiles in faces["tiles"]], dtype=np.int32)
+    if data["clip"]:
+        point = lambda corner: tuple(int(c) for c in corner)
+        faces.update(polygon=[[point(c) for c in s["polygon"]] for s in shapes], side_normals=np.array([read_floats(s["side_normals"]).reshape(4, 2) for s in shapes]),
+                     side_lengths=np.array([read_floats(s["side_lengths"]) for s in shapes]), turn=np.array(data["turn"], dtype=np.int64))
+    return top, SS.Faces.from_shared(faces)
 
 
 def labels_of(faces):

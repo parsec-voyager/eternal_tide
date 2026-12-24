@@ -8,9 +8,11 @@ on:
   push:
     branches: [main]
     paths: &code ["crates/**", "Cargo.*", "tools/mac_builds.sh", ".github/workflows/mac_builds.yml"]
+  # (a draft runs nothing: AGENTS.md, "Git")
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths: *code
-  # (for a branch without a pull request, such as several joined for one run on the Mac)
+  # (for a draft, or a branch without a pull request, such as several joined for one run on the Mac)
   workflow_dispatch:
 
 # (as wheels.yml's: a pull request's new push takes the place of its run, main's runs are let finish)
@@ -29,6 +31,7 @@ defaults:
 jobs:
   build:
     name: macos-arm64, from Linux
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

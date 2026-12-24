@@ -8,7 +8,7 @@
 
 use crate::chart::V3;
 use crate::mesh::Mesh;
-use crate::numbers::{int_float, quotient};
+use crate::numbers::{int_float, log_int, log_sum, quotient};
 use crate::rule::Rule;
 use crate::settle::{fade, py_max, py_min};
 use dashu::integer::IBig;
@@ -184,6 +184,16 @@ pub fn ends(n: &IBig, under: &Under) -> [[f64; 2]; 2] {
         .map(|(base, d)| [quotient(base, n) + d * step, quotient(&(n - base), n) - d * step])
 }
 
+/// Their logs ([`ends`]): past a float's range deep down, right over a corner
+fn log_ends(n: &IBig, under: &Under) -> [[f64; 2]; 2] {
+    let across = log_int(n);
+    let log = |whole: &IBig, d: f64| {
+        let near = int_float(whole) + d;
+        (if near.is_finite() { near.max(0.0).ln() } else { log_int(whole) }) - across
+    };
+    [(under.base.0, under.d[0]), (under.base.1, under.d[1])].map(|(base, d)| [log(base, d), log(&(n - base), -d)])
+}
+
 /// How long a step of the face's parameters is where the drone is, beside how long the face's sides say
 /// ([`Mesh::pinched`]): 1 but by a smooth surface's corners of few faces. At most, that is, within the drone's height
 /// of the point below (from high up the surface about such a corner is what's in view, not the point's own) and
@@ -200,11 +210,54 @@ pub fn pinch(
     if !mesh.is_subdivided() {
         return 1.0;
     }
-    // (of a side of the face's, past a float's range deep down)
+    // (of a side of the face's)
     let far = (under.height.abs() + out) / edge(mesh, corner_edges, n, under);
-    let far = (far.ln() - shrink.log_shrink(0, levels)).exp();
-    let ends = ends(n, under);
-    mesh.pinched(under.face, far, |k| mesh.off_corner(under.face, k, ends))
+    let ends = log_ends(n, under);
+    mesh.pinched(under.face, far.ln() - shrink.log_shrink(0, levels), |k| mesh.log_off_corner(under.face, k, ends))
+}
+
+/// How pinched the surface is where the drone is ([`pinch`]) as a level's own tiles have it: one far bigger than the
+/// drone's height reaches out to where the surface is less so
+#[derive(Debug, Clone, Copy)]
+pub struct Pinched {
+    face: usize,
+    /// The logs, past a float's range deep down, of how far the point below is from each of its face's corners
+    /// ([`Mesh::log_off_corner`]), of the drone's height (a share of the face's side), and of that side (map units)
+    off: [f64; 4],
+    height: f64,
+    side: f64,
+}
+
+/// No more rounds than this for a tile's own size ([`Pinched::size`]: each has the last's error, its log, times the
+/// share a power is of itself and 1, half by a corner of three faces), and none once it's this near
+const SIZE_ROUNDS: usize = 24;
+const SIZE_NEAR: f64 = 1e-3;
+
+impl Pinched {
+    /// Where the drone is, on a world of n cells across a face (levels of them), its map's rho
+    pub fn at(mesh: &Mesh, corner_edges: &[f64], n: &IBig, levels: i64, rho: f64, under: &Under) -> Pinched {
+        let (edge, ends) = (edge(mesh, corner_edges, n, under), log_ends(n, under));
+        let across = levels as f64 * std::f64::consts::LN_2;
+        let mut off = [0.0; 4];
+        (0..mesh.sides(under.face)).for_each(|k| off[k] = mesh.log_off_corner(under.face, k, ends));
+        let height = (under.height.abs() / edge).ln() - across;
+        Pinched { face: under.face, off, height, side: (rho * edge).ln() + across }
+    }
+
+    /// How big a tile is there that would be `size` by its face's (map units)
+    pub fn size(&self, mesh: &Mesh, size: f64) -> f64 {
+        let mut own = size;
+        for _ in 0..SIZE_ROUNDS {
+            let out = log_sum(self.height, own.ln() - self.side);
+            let last = std::mem::replace(&mut own, size * mesh.pinched(self.face, out, |k| self.off[k]));
+            // (Not ">": a size that isn't a number is what it is)
+            #[allow(clippy::neg_cmp_op_on_partial_ord)]
+            if !((own / last - 1.0).abs() > SIZE_NEAR) {
+                break;
+            }
+        }
+        own
+    }
 }
 
 /// The drone's height over the surface and its foot (map units: rho times the mesh's), the height at least 1e-300

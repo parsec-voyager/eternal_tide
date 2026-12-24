@@ -9,6 +9,7 @@ use crate::below::{Below, World, cell_place, nearest_point_exact};
 use crate::chart::{Bilinear, Chart, V3};
 use crate::layout::{BadLayout, Solids, lay_out};
 use crate::mesh::{Mesh, Whole};
+use crate::numbers::ldexp;
 use crate::smooth::Stop;
 use dashu::integer::IBig;
 
@@ -38,6 +39,30 @@ pub struct Pieces {
     pub bends: Vec<f64>,
     pub distance_points: Vec<V3>,
     pub center: (V3, V3, f64),
+}
+
+/// The sizes of a cell, in its pieces' own units, whose pieces a host's 32-bit floats hold as they are, each side of a
+/// unit in powers of 2 ([`Pieces::held()`])
+const HELD: f64 = 48.0;
+
+impl Pieces {
+    /// The same pieces in own units that a host's 32-bit floats hold: as they are, or, where a cell is under 2^-48 or
+    /// over 2^48 of their units across, in units about a cell across. A level's units are the lattice's steps, some 2^40
+    /// of them a cell (a sphere's) or one (a surface's), as its faces' middles have them: by a corner of few faces the
+    /// surface draws the lattice in, a cell to nothing beside its step, so deep down there every place and size was 0
+    /// as 32-bit floats and every frame was gone (past some 230 halvings right by a corner of three triangles, 24
+    /// December 2026).
+    pub fn held(mut self) -> Pieces {
+        let power = self.center.2.log2().round();
+        if !power.is_finite() || power.abs() <= HELD {
+            return self;
+        }
+        let by = |x: &mut f64| *x = ldexp(*x, -power as i64);
+        self.places.iter_mut().chain(&mut self.distance_points).flatten().for_each(by);
+        self.center.0.iter_mut().chain(&mut self.sizes).chain([&mut self.center.2]).for_each(by);
+        self.scale = ldexp(self.scale, power as i64);
+        self
+    }
 }
 
 /// The point of a level's lattice nearest the point below (the add-on's Below.lattice_point()): its face, (I, J) and
@@ -200,4 +225,56 @@ pub fn laid(
     let laid =
         Laid { near, inner, edges, posts: if posts { out.kinds.iter().filter(|&&k| k == 0).count() } else { 0 } };
     Ok((out, laid))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A post and a beam of a level a cell of whose is `cell` own units across, a unit `scale` of the map's
+    fn pieces(cell: f64, scale: f64) -> Pieces {
+        let turned = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0];
+        Pieces {
+            level: 900,
+            radius: 9.8,
+            origin: [0.5, -2.0, 0.25],
+            scale,
+            places: vec![[0.0; 3], [0.75 * cell, -1.5 * cell, 0.125 * cell]],
+            ups: vec![[0.0, 0.0, 1.0]; 2],
+            sizes: vec![0.3 * cell, 0.2 * cell],
+            frames: vec![turned; 2],
+            kinds: vec![0, 1],
+            tops: vec![1.1, 0.9],
+            bends: vec![0.0, 0.01],
+            distance_points: vec![[0.1 * cell, 0.0, 0.0], [0.5 * cell, -cell, 0.0]],
+            center: ([0.25 * cell, 0.0, 0.0], [0.0, 0.0, 1.0], cell),
+        }
+    }
+
+    #[test]
+    fn a_level_drawn_in_by_a_corner_is_held_by_32_bit_floats_in_the_same_place() {
+        // (a cell in its level's units: a surface's, a sphere's, right by a corner of three triangles 230 and 900
+        // halvings down, and one by a corner of many faces, whose cells grow)
+        for (cell, same) in [(1.0, true), (2f64.powi(41), true), (1e-60, false), (1e-250, false), (1e40, false)] {
+            let made = pieces(cell, 3.0 / cell);
+            let held = made.clone().held();
+            assert_eq!(same, held.sizes == made.sizes && held.scale == made.scale, "a cell of {cell} units");
+            for (a, b) in [(held.sizes[1], made.sizes[1]), (held.places[1][0], made.places[1][0])] {
+                assert!((a as f32).is_normal() && ((a as f32).powi(2)).is_normal(), "a cell of {cell} units: {a}");
+                assert!((a * held.scale / (b * made.scale) - 1.0).abs() < 1e-12, "a cell of {cell} units has moved");
+            }
+            for k in 0..3 {
+                for (a, b) in [
+                    (held.distance_points[1][k], made.distance_points[1][k]),
+                    (held.center.0[k], made.center.0[k]),
+                    (held.places[1][k], made.places[1][k]),
+                    ([held.center.2, held.sizes[0], 0.0][k], [made.center.2, made.sizes[0], 0.0][k]),
+                ] {
+                    let (a, b) = (a * held.scale, b * made.scale);
+                    assert!((a - b).abs() <= 1e-12 * b.abs(), "a cell of {cell} units: {a} for {b}");
+                }
+            }
+            assert_eq!((held.ups, held.tops, held.bends), (made.ups, made.tops, made.bends));
+        }
+    }
 }

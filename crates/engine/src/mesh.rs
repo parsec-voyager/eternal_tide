@@ -12,7 +12,7 @@
 use crate::chart::{Chart, V3};
 use crate::hash::Map;
 use crate::near::NORMALS_CANCEL;
-use crate::numbers::quotient;
+use crate::numbers::{log_sum, quotient};
 use crate::patch;
 use crate::smooth::{BORDER_DEPTH, COARSE_DEPTH, Stop, shifted};
 use dashu::base::BitTest;
@@ -48,6 +48,14 @@ fn inward(sides: usize, s: usize) -> &'static [(i64, i64)] {
 
 /// About how far off a face's corners, of its parameters, its bounds are told ([`Mesh::growth`])
 const TOLD_FROM: f64 = 0.35;
+/// How many times a level's radius off, in cells of its own, a point may be left out by a corner of many faces
+/// ([`Mesh::near`]), and what that is: one whose power is less than this (seven quads or more, thirteen triangles)
+const PAST: f64 = 1.25;
+const MANY_FACES: f64 = -0.25;
+
+/// Nearer an uneven corner than this, of its face's parameters, the surface's derivatives in floats are a stand-in's
+/// ([`Mesh::uneven`]; they're rounding from some three times nearer)
+const FLOATS_FROM: f64 = 1e-7;
 
 /// [`Mesh::corner_power`] by a vertex of these faces and edges
 fn power_by(corners: &[Vec<usize>], faces: &[(usize, usize)], edges: &[usize]) -> Option<f64> {
@@ -325,15 +333,23 @@ impl Mesh {
     /// How far a point of face f is from its corner k, in its parameters, by how far it is from either end of each of
     /// the face's two ways (u and 1 - u, v and 1 - v): u + v from a triangle's first corner, 1 - u and 1 - v from its
     /// others, the further of the two ways from a quad's
-    pub fn off_corner(&self, f: usize, k: usize, [u, v]: [[f64; 2]; 2]) -> f64 {
+    pub fn off_corner(&self, f: usize, k: usize, ends: [[f64; 2]; 2]) -> f64 {
+        self.off(f, k, ends, |a, b| a + b).max(0.0)
+    }
+
+    /// [`Mesh::off_corner`]'s log, from the logs of the two ways' ends: past a float's range deep down
+    pub fn log_off_corner(&self, f: usize, k: usize, log_ends: [[f64; 2]; 2]) -> f64 {
+        self.off(f, k, log_ends, log_sum)
+    }
+
+    fn off(&self, f: usize, k: usize, [u, v]: [[f64; 2]; 2], sum: impl Fn(f64, f64) -> f64) -> f64 {
         let [at_u, at_v] = self.corner_ends(f, k);
-        let off = match (self.sides[f], k) {
-            (3, 0) => u[0] + v[0],
+        match (self.sides[f], k) {
+            (3, 0) => sum(u[0], v[0]),
             (3, 1) => u[1],
             (3, _) => v[1],
             _ => u[at_u].max(v[at_v]),
-        };
-        off.max(0.0)
+        }
     }
 
     /// The end of each of face f's two ways its corner k is at: 0 where u (or v) is 0, 1 where it's 1
@@ -381,6 +397,18 @@ impl Mesh {
         if most > 1.0 { most } else { least }
     }
 
+    /// Whether a point of face f is by a corner of other than six triangles or four quads on a subdivision's surface:
+    /// within twice `r` of it (both in the face's parameters, the point as [`Mesh::off_corner`] takes one). Toward such
+    /// a corner the surface goes as a power of the way to it that's under 2 (by three quads its 1.29th), so its bend
+    /// has no bound, and an expansion of it about the point tells nothing of what's `r` round. So too where floats have
+    /// no derivatives of it, nearer than FLOATS_FROM.
+    pub fn uneven(&self, f: usize, ends: [[f64; 2]; 2], r: f64) -> bool {
+        (0..self.sides[f]).any(|k| {
+            self.corner_power(f, k).is_some_and(|power| power.abs() > 1e-9)
+                && self.off_corner(f, k, ends) < (2.0 * r).max(FLOATS_FROM)
+        })
+    }
+
     /// Have the mesh's surface a subdivision's (Loop's or Catmull and Clark's): [`Mesh::pinched`] and the bars' sizes
     /// ([`crate::cells::grown`]) go by it from here
     pub fn subdivided(&mut self) {
@@ -393,9 +421,9 @@ impl Mesh {
 
     /// How long a step of face f's parameters is beside how long its sides say, at most, `out` (of a side's length)
     /// from a point of it on the surface; `off` tells how far the point is from each of the face's corners
-    /// ([`Mesh::off_corner`]). Less than 1 by a subdivision's corners of few faces alone, toward which steps shrink
-    /// ([`Mesh::corner_power`]). (By a corner of many they grow, as slowly as the 0.26th power by one of 14: left
-    /// out, tiles there are drawn as big as their face's.)
+    /// ([`Mesh::log_off_corner`]). Both by their logs: past a float's range deep down. Less than 1 by a subdivision's
+    /// corners of few faces alone, toward which steps shrink ([`Mesh::corner_power`]). (By a corner of many they grow,
+    /// as slowly as the 0.26th power by one of 14: left out, tiles there are drawn as big as their face's.)
     pub fn pinched(&self, f: usize, out: f64, off: impl Fn(usize) -> f64) -> f64 {
         if !self.subdivided {
             return 1.0;
@@ -403,8 +431,9 @@ impl Mesh {
         let by = |k: usize| {
             let Some(power) = self.corner_power(f, k).filter(|&power| power > 1e-9) else { return 1.0 };
             // (steps s^a long s off the corner: a way of w on the surface takes s to (s^(1 + a) + (1 + a) w)^(1 / (1 + a)))
-            let way = (off(k) / TOLD_FROM).min(1.0).powf(1.0 + power) + (1.0 + power) * out / TOLD_FROM;
-            way.clamp(1e-300, 1.0).powf(power / (1.0 + power))
+            let (whole, told) = (1.0 + power, TOLD_FROM.ln());
+            let way = log_sum(whole * (off(k) - told).min(0.0), whole.ln() + out - told);
+            (way.min(0.0) * power / whole).exp().max(1e-300)
         };
         (0..self.sides[f]).map(by).product()
     }
@@ -967,23 +996,67 @@ impl Mesh {
         Ok(out)
     }
 
-    /// The radius in the level's own units (radius times the mean step from center to its neighbors) and the reach a
-    /// point has to be within to be a neighbor of one inside it (the add-on's LocalLattice.reach())
+    /// The radius in the level's own units (radius times the mean step from center to its neighbors, or as far as
+    /// [`Mesh::past_corner`] has it if that's less) and the reach a point has to be within to be a neighbor of one
+    /// inside it (the add-on's LocalLattice.reach())
     fn reach(&self, chart: &Chart, m: &IBig, center: &Key, radius: f64) -> Result<(f64, f64), Stop> {
+        let step = self.cell_at(chart, m, center)?;
+        let r_in = (radius * step).min(self.past_corner(chart, m, center, radius, step)?);
+        Ok((r_in, r_in + 2.0 * self.sigma_most))
+    }
+
+    /// By a corner of many faces: how far from center (a `step` from its neighbors), in the level's own units, every
+    /// point is over `radius` of its own cells off; anywhere else no end. On a subdivision's surface steps grow toward
+    /// such a corner ([`Mesh::corner_power`]), so cells as big as center's are far more than what's wanted: right on a
+    /// corner of 32 quads 14 of them were 75 cells each way, 72 times the usual points, on six levels at once.
+    fn past_corner(&self, chart: &Chart, m: &IBig, center: &Key, radius: f64, step: f64) -> Result<f64, Stop> {
+        let mut least = f64::INFINITY;
+        if !self.subdivided {
+            return Ok(least);
+        }
+        let across = crate::numbers::int_float(m);
+        for (f, i, j) in self.params(center, m) {
+            for k in 0..self.sides[f] {
+                let Some(power) = self.corner_power(f, k).filter(|&power| power < MANY_FACES) else { continue };
+                let (ci, cj) = Self::corner_point(self.sides[f], k, m);
+                let (Some(di), Some(dj)) = (small(&(ci - &i)), small(&(cj - &j))) else { continue };
+                // (the way to the corner in cells, as off_corner() has it: a triangle's J runs along its first side's
+                // far end)
+                let off = match (self.sides[f], k) {
+                    (3, 0) => (di + dj).abs(),
+                    (3, 1) => di.abs(),
+                    (3, _) => dj.abs(),
+                    _ => di.abs().max(dj.abs()),
+                } as f64;
+                // The x-th step off the corner is x^power of a unit long, x of them x^whole / whole of one: a point
+                // (whole PAST radius) steps off, (PAST radius)^whole whole^power of a unit, is PAST radius of its own
+                // steps from the corner. (Past the faces round the corner, on the coarsest levels, steps go otherwise.)
+                let whole = 1.0 + power;
+                if off > radius || off + whole * PAST * radius > across {
+                    continue;
+                }
+                let (way, unit) = if off < 1.0 {
+                    (0.0, step * whole)
+                } else {
+                    let way = norm(Self::grid_offsets(chart, f, &i, &j, m, &[di as f64], &[dj as f64])?[0]);
+                    (way, way * whole / off.powf(whole))
+                };
+                least = least.min(way + unit * (PAST * radius).powf(whole) * whole.powf(power));
+            }
+        }
+        Ok(least)
+    }
+
+    /// A level's cells at its point center (M cells across a face): the mean distance to its neighbors, in the level's
+    /// own units, which [`Mesh::near`] counts its radius in
+    pub fn cell_at(&self, chart: &Chart, m: &IBig, center: &Key) -> Result<f64, Stop> {
         let neighbors = self.neighbors(center, m);
         let mut total = 0.0;
         for (_key, f, (i0, j0), (i1, j1)) in &neighbors {
             let (si, sj) = (small(&(i1 - i0)).unwrap_or(0) as f64, small(&(j1 - j0)).unwrap_or(0) as f64);
             total += norm(Self::grid_offsets(chart, *f, i0, j0, m, &[si], &[sj])?[0]);
         }
-        let r_in = radius * total / neighbors.len().max(1) as f64;
-        Ok((r_in, r_in + 2.0 * self.sigma_most))
-    }
-
-    /// A level's cells at its point center (M cells across a face): the mean distance to its neighbors, in the level's
-    /// own units, which [`Mesh::near`] counts its radius in
-    pub fn cell_at(&self, chart: &Chart, m: &IBig, center: &Key) -> Result<f64, Stop> {
-        Ok(self.reach(chart, m, center, 1.0)?.0)
+        Ok(total / neighbors.len().max(1) as f64)
     }
 
     /// A level's points (M cells across a face) near its point center out to radius cells (the mean distance from

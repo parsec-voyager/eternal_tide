@@ -1,9 +1,9 @@
 # Testing
 
-What to run for a change, how the tests run, how to read a pilot's flight, and every gap the tests have had. The
-rules for when the full suite runs (only when the user steps away) and what it holds are in
-[AGENTS.md](../AGENTS.md) ("Git"); the headset's own tools are in [quest.md](quest.md). The Blender add-on's lighter
-set is in its own repo's AGENTS.md; its checks and oracles are in that repo's `tools/checks/`.
+What to run for a change, how the tests run, how to read a pilot's flight, and every gap the tests have had. The rules
+for when the full suite runs (only when the user steps away) and what it holds are in [AGENTS.md](../AGENTS.md) ("Git");
+the headset's own tools are in [quest.md](quest.md). The Blender add-on's lighter set is in
+[blender/AGENTS.md](../blender/AGENTS.md); its checks and oracles are in `blender/tools/checks/`.
 
 ## Measure what the pilot sees
 
@@ -33,7 +33,8 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   or `cargo test --profile quick` without it. The quick profile leaves out the link-time optimization, which was done
   over again for each of 65 test programs (79 s to build in place of 354, on 4 cores), and the tests run as fast; nextest
   runs all the files' tests side by side (2 minutes in place of 6). `.config/nextest.toml` has the two that hold an
-  answer to a time, run alone. What ships is still built by the release profile, and the Python tests run on that.
+  answer to a time, run alone. What ships is still built by the release profile, and main's Python tests run on that (a
+  pull request's on a wheel of the quick one).
 - **The game's tests side by side:** on the user's Mac `tools/regress.sh` flies those marked `@beside` in
   `tools/regress_tests.txt` three at once (`LANES=1` one after another), the others alone before them, while the Mac is
   cool. Most of their time is waiting for a map or flying it in real time. One that doesn't pass beside others is flown
@@ -116,22 +117,36 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   (tiles and window); the engine's tests for pure arithmetic.
 - **The core, its Python binding or a vector:** the Rust tests ("Quick tests" above has the quickest way) and
   `tools/python_tests.sh` (CI's Python tests on a wheel built from the checkout: the binding's replays read the vectors
-  their own way, a new setting too).
-  Recording vectors again (`tools/record_engine_*.py`, and the shader pictures' `tools/sphere_*_reference.py` and
-  `sphere_shader_fixture.py`) takes the Python they ran, which the add-on had until it switched to the engine: a
-  worktree of `eternal_tide_blender` at 876c361, its folder in `ETERNAL_RETURN`, and the core of that day (0.32.0).
-  Comments in the engine that name the add-on's `parts.py`, `surface_substitution.py`, `motif.py` and so on mean that
-  commit's.
+  their own way, a new setting too). Recording vectors again (`tools/record_engine_*.py`, and the shader pictures'
+  `tools/sphere_*_reference.py` and `sphere_shader_fixture.py`) takes the Python they ran, which the add-on had until it
+  switched to the engine: a worktree of the commit that was the add-on's 876c361 (`git log --grep=@876c361`), its
+  `blender` folder in `ETERNAL_RETURN`, and the core of that day (0.32.0). The flight features'
+  (`tools/record_reference_features.py`) and the shadow run (`tools/core_shadow_all.py`) likewise take the add-on's own
+  flight: a worktree of what was its f6fc22c, the `blender` folder in `ETERNAL_RETURN`. Comments in the engine that name
+  the add-on's `parts.py`, `surface_substitution.py`, `motif.py` and so on mean that commit's.
 - **`crates/surface` or the binding's maps:** its tests, `tools/python_tests.sh`, then the add-on's
   `tools/same_flights.sh` with the new wheel, over a cells map, a Penrose map and a sphere: a speedup of one kind of
   build can starve another. Subdivision: the add-on's `tools/checks/subdivision_check.py` (Blender's own modifier).
-- **Threaded code:** run concurrency tests 24 copies at once on the Mac before pushing (a race once showed only on
-  CI's slow Windows arm64).
+- **Threaded code:** run concurrency tests 24 copies at once on the Mac before pushing, and the branch on Windows on ARM
+  too (`gh workflow run wheels.yml --ref <branch>`): a race once showed only on that slow machine, which runs for main
+  and a release, not for a pull request.
 - **The menu, the lesson or the Easy controls:** `tests/menu_check.gd` (with `--menu`), `tests/lesson_check.gd` (a
   made-up beginner flies it with each device), `tests/easy_controls.gd` and `tests/menu_watching.gd` (a Mac that
   follows a pilot: with `--menu --spectator`); all four run without a window, but the lesson's words are looked for in
   the map's picture only in one. In a headset: `tests/xr_first_start.gd` (with `--menu` and a new profile), first by
   `tools/stand_in_headset.sh`.
+- **What's drawn by a pixel's size, or the view's resolution (`resolution.gd`, `view_share.rs`):**
+  `tests/auto_resolution.gd` (a made-up graphics card, so any computer will do), and the map held still at a
+  `scaling_3d_scale` of 0.5 beside 1: the same picture, softer. What counts the view's pixels asks for its
+  `scaling_3d_scale` too (`low_pass::lens()`). A test's or a movie's view is always drawn whole, without
+  `--auto-resolution`.
+- **What the game says where it can't run (`start.gd`):** `tools/start_check.sh <out>` (Linux): with no Vulkan, with the
+  extension away, and drawn by the processor.
+- **The headset's code, for a PC's headset too** (`xr.gd`, `menu.gd`, the settings' defaults, `vr_controllers.tres`):
+  `HANDS=1 tools/stand_in_headset.sh <out> 170 -- --vr --menu --map=... --test=res://tests/pc_headset.gd` (Linux; its
+  own defaults, every button of an Index's, the wearer's place, the first start, a flight, the end). The `xr_*.gd` of
+  the headset's list run there with `--vr --profile=user://<a test's own>.json` too: `xr_menu`, `xr_first_start` (with
+  `--menu`), `xr_panel`, `xr_throttle`, `xr_hands` (24 December 2026). [pc-vr.md](pc-vr.md) has what that can't tell.
 - **Anything at all:** `tools/regress.sh <out> mac` (the verdict tests the batteries don't fly; `quest` in the
   headset).
 - **Orbit, zoom, or the pose drawn between two steps:** `tests/orbit_height.gd` on a sphere map: the height held as the
@@ -142,9 +157,10 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   autopilot's dive and by the sticks; `--with=<file>` for another shape under the drone). A tree without a top fails its
   CLIMB with "another SIZE": the drone grows past its start there, as it's meant to. One run at a time: they share a
   folder.
-- **A new thread, or a map let go:** `tools/quit_check.sh <out>` (Linux; no window): the app closed right after a load,
-  in a dive and in a map's change, with the engine really taken out of memory as the headset does. A thread still at
-  work then falls and is named.
+- **A new thread, a map let go, or a function of a script's handed to Godot to call later:** `tools/quit_check.sh <out>`:
+  the app closed right after a load, in a dive and in a map's change, with the engine really taken out of memory as the
+  headset does (Linux; a thread still at work then falls and is named), and as a map's picture is read and saved (Linux
+  with xvfb-run, or a Mac: Godot crashes as it closes if it still holds a script's function then).
 - **Over time:** `tools/soak.sh <out> <map> <minutes> [mac|quest]` (memory, video memory, nodes: FAIL where one
   grows).
 - **The spectator view and the link:** `tools/link_check.sh`, `tools/follow_compare.sh`, `tests/spectator_cost.gd`
@@ -196,10 +212,36 @@ tests, its window drawn by Metal, on this repo's own maps and those its tools ma
   code: run it again.
 - It takes the extension and the engine's tests that `mac_builds.yml` made on Linux for the branch's Rust code. If
   those aren't there yet (the first 10 minutes after a push), it builds them itself, some 15 minutes longer.
-- What a pass there leaves out: the maps that aren't public. A flat one is flown in the place of the torus and the smooth
-  maps (the runner's line names it), so nothing there bends or has corners or seams but the spheres. A change to the
-  floor, the frames or a smooth map still flies its own maps on the user's Mac.
+- What a pass there leaves out: the maps that aren't public. A made-up one is flown in the place of each (the runner's
+  line names it): since 24 December 2026 curved ones, with corners of three to nine faces and seams
+  (`tools/curved_maps.py`), where it was a flat floor before. They're small, with none of the author's own shapes, so a
+  change to the floor, the frames or a smooth map still flies its own maps on the user's Mac before a release.
 - Nothing timed: its graphics chip is an M1's shared with others. No frame rates, heat, batteries or pops.
+
+## On GitHub's Windows and Linux machines
+
+Every pull request that changes the game or the engine flies the game's tests there too (`.github/workflows/game.yml`,
+"tests"): those marked `@pc` in `tools/regress_tests.txt`, by the same `tools/regress.sh <out> public`. So a break on a
+PC, or one anywhere, shows before the merge and without a Mac.
+
+- A push flies them on Linux, 20 minutes (a draft's flies none). Windows, and the slow ones (Linux, a machine of their
+  own), fly on `main` after each merge and when they're started by hand: `gh workflow run game.yml --ref <branch>`, all
+  three, 35 minutes. GitHub gives the account only so many machines at once, and three jobs on every push had the others
+  wait for hours.
+- Start them by hand once before the merge of a change to the floor, the frames, the levels, a shader, or what Windows
+  does its own way: files, windows, input, sockets.
+- They have no graphics chip. The game is drawn by the processor (Vulkan by Mesa's lavapipe), 2 to 20 pictures a second:
+  every shader is compiled and every picture is right, but nothing there is timed.
+- `@pc=headless` flies a test without drawing at all, at 72 frames a second, for one that looks at no picture: it's
+  steady and quick there. `@pc=beside` the same, four at once.
+- `@pc=slow` are the slow ones, the floor's and the frames' pictures above all: a Linux machine of their own flies them
+  (`SLOW=1`), two at once, Windows none. One that doesn't pass beside others is flown again alone, and its line says so.
+- Left out: what goes by the clock or the frame rate, and `sphere_modes` and `sphere_tiles_check`, 25 and 20 minutes
+  there.
+- A test is marked once it has passed there several times in a row, on both: the user gets an email for each run that
+  fails. A new test starts without the mark, and the run's summary names those left out.
+- The same on a Linux machine of one's own, or a cloud session's: `apt-get install zsh xvfb mesa-vulkan-drivers`, the
+  extension in `godot/bin/`, then `GODOT=<Godot's program> tools/regress.sh /tmp/out public [names]`.
 
 ## The Mac's timings
 
@@ -520,6 +562,14 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   follower's.
 - 12-24 nothing answered the headset's first question as its page says to (a trigger, a stick), only by A ->
   `xr_first_start.gd`.
+- 12-24 a test that quit within a second of a map's first flight crashed as it closed, 4 times in 19: the map's picture
+  was still being saved, by a lambda the thread pool let go of after the scripts. The quits were tested on tests'
+  profiles that save none -> `tools/quit_check.sh` closes the app with one being saved, and looks at how it ended. The
+  same a few frames sooner, as the picture's read back from the graphics card (PR 121's pictures, some of whose runs
+  aborted as they closed) -> it closes with one being read too, in a window.
+- 12-24 `menu_check.gd` was run on computers without a headset's program alone: with one (Monado, for the made-up
+  headset) the start menu's list ended on Fly in VR and it failed -> the list ends the same either way, and it's asked
+  from the first item, not from wherever the last step left it. Run both ways: `XR_RUNTIME_JSON=/nonexistent.json`.
 - 12-24 `spectator_eyes` allowed the watcher's camera 5% for what the drone shrinks between two frames: that was the
   camera placed by the last frame's size, 12% too near in a slow frame, 90% in a loop's -> it's read after a slow frame
   the test makes, to a thousandth.
@@ -530,6 +580,24 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-24 nothing held the size a level is chosen by (`surface_tile()`) to the surface's own where the drone is: right by a
   corner of three faces it was a thousand times too much, and the game drew levels a thousand times too fine -> the
   engine's `pinched_tiles.rs`: beside the chart's own steps by every corner of 3 to 6 faces of two smooth maps.
+- 12-24 the mend of that was never tried deep down: the way to a corner, a float, was held at 1e-300 of a side, so from
+  1,000 halvings levels were too fine again, by three faces a thousand times at 1,022 -> the same file's
+  `a_corner_pinches_as_much_a_halving_however_deep`, to 1,900 halvings. A size told by a power of 2 is worth a try at
+  1,100, past a float's range.
+- 12-24 nothing held a deep place's picture, or what's laid out there, to the same place's higher up: right by a corner
+  of a smooth map (of other than four quads or six triangles) the floor's coarse levels stood up like a wall and its
+  fine ones were gone from some 60 halvings, and its bars were bent and scattered from some 45 -> the engine's
+  `smooth_corners.rs` (slopes from 2^-4 to 2^-300 of a side off corners of 3 to 14 faces, by exact points) and
+  `near_cuts.rs`'s `closer_by_...` (every point of a window stepped to as a bar's corner is, 100 to 200 halvings). A
+  corner's surface is the same picture smaller at each halving, so a place at 50 halvings is the check for its like at
+  900: compare the two pictures. Try corners 1 to 3 of a face too, where u or v is 1: a float there tells nothing under
+  2^-53.
+- 12-24 the 3D frames' pieces were held to the add-on's as 64-bit numbers, never as the 32-bit ones a host draws: right
+  by a corner of three triangles past 230 halvings all were 0 and every frame gone -> `mesh_pieces.rs`'s
+  `a_level_drawn_in_by_a_corner_is_held_by_32_bit_floats_in_the_same_place`.
+- 12-24 the same of the 3D frames' levels: by a corner of three faces their cells were eight times and more smaller than
+  the levels were chosen by, and a far-off one lacked half the beams in its window -> `frames_by_corners.rs`
+  (crates/surface): each level's beams beside the cells it's said to have, by such a corner and off it.
 - 12-24 the Earth's floor was tested against slopes and creases, never between two walls nearer together than itself:
   their planes meet far off, and a drone put under a town was moved there, 955 km in one frame -> `between_two_walls`
   (crates/earth/src/flight.rs).
@@ -544,6 +612,34 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   counts the levels of the world passed.
 - 12-24 a control held for a number of frames where what it moves goes by time: `fog_lens_clip.gd` failed where frames
   came faster (at 240 a second the clip end moved 2.2 times, not the 3 it asks for) -> held for seconds of the flight.
+- 12-24 a shader with more varyings than the device takes isn't made and its map is drawn wrong, and the cloud's software
+  drawing takes more than any: the Cantor cubes' had 32 (a Mac takes 31), then 30 (the headset takes 28), and passed all
+  but there -> `test_tools.py` counts every shader's, with Godot's own 15, and holds them to the headset's 28.
+- 12-24 what a plain start of the game does to the pilot's own settings was tested by nothing: one after a test in the
+  headset (`quest_test.sh` ends with it) wrote a map's renaming into their file, with nobody there -> `profile_kept.gd`
+  starts the game in a home of its own, by a test with a profile, by one without and plain, and holds the file to the
+  byte.
 - 12-24 `xr_shape_sky.gd` held every view to the display's rate at its start: the headset had the app at 90 Hz for its
   first half second, so four views at 72 were told slow (most likely: the rate it read was never said) -> it's read at
   each view, and said.
+- 12-23 the free camera was never flown out for more than seconds: after some 90 s its move was past what a Vector3
+  holds, and the drone lost -> regress `far_out` and `far_out_sphere`.
+- 12-23 Lens Clip was tested only with its object nearer than the clip end: farther, the clip start went past the clip
+  end and nothing was drawn -> `features.rs`'s `lens_clip_stops_short_of_the_clip_end`.
+- 12-24 `replay_smooth` failed twice on GitHub's Mac with nothing wrong in what it tests: a slow frame is one long
+  straight step of the autopilot's dive, so the flight the curve is held against was uneven itself (one frame of 120 ms
+  in 500 is enough) -> regress flies it with every frame 1/72 s long (`@fps=72`).
+- 12-24 levels were cut deep down only as far as 45 halvings in the engine's tests, and the flights past that read their
+  frame rate and errors: past 55, by corners of three to five faces, levels came out empty, or with a few tiles and
+  said they covered their windows, and half the floor's pieces were missing at 72 frames a second -> `near_cuts.rs`
+  cuts at 60 and 120 too.
+- 12-24 how often a floor's builds are made was held by nothing: a limit on a level's tiles, set by the smooth Darb
+  torus, was under what a smooth cone's floor asks for, and its builds were made four times as often, right to look at
+  -> `a_window_of_tens_of_thousands_of_tiles_is_covered_and_little_else` (near_cuts.rs).
+- 12-24 no smooth map had been flown over a corner of more than 16 faces, nor how many pieces a level of frames has
+  looked at by any: right on a smooth cylinder's end's middle, a corner of 32, six levels had half a million each ->
+  `levels_by_a_corner_of_many_faces_are_no_larger_than_wanted` (crates/surface/tests/polygons.rs).
+- 12-24 a giant level was built only from tiles cut for its window at that moment, never from ones the drone had moved on
+  in since: up to 1 in 40 beams at the window's corners were missing then. A test with two threads met such a level by
+  chance, 6 runs of 36, and looked unreliable ->
+  `a_level_kept_for_little_more_than_its_window_builds_what_a_wide_one_does` (sub_giants.rs).
