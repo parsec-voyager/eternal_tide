@@ -1308,15 +1308,6 @@ Tests and comments:
   one: the four scene maps' models and files name the same meshes, as the exporter writes them (18 December).
   Left as it is.
 
-### [ ] A flight that starts past 1,000 halvings stands still at first
-
-The smooth Darb torus opened at places 1,060 halvings down and dived at 3 heights a second (without a screen, in the
-cloud, 23 December 2026): 3 of 5 flights stood still for 3 to 18 s on the way. The first surface build took 13 to 14 s
-to come in, and later one place stood 7 s at 1,115 halvings, another 3 s at 1,109. A dive's next builds start from its
-last one's cells (`World::face_about_from()`); the first has none and walks from the top, and so would a climb's deep
-down (not flown). A dive that comes down from the top has no such wait, so it takes a deep place saved and opened again.
-Origin: the surface's cells' own; found flying after PR 33.
-
 ### [ ] Bars cut wrong beside a smooth map's uneven corner
 
 On a smooth surface a tile whose root is a rounding off a corner where other than four quads (or six triangles) meet
