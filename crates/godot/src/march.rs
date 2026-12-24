@@ -33,6 +33,7 @@ use crate::sphere::passes::headset;
 use crate::xr_region::drawn_part;
 use eternal_return_core::features::{Surroundings, Target};
 use eternal_return_engine::chart::V3;
+use eternal_return_engine::mandelbrot::shifted;
 use eternal_return_engine::march::steps::{self, Formula, Step};
 use eternal_return_engine::march::{Kind, SHELLS, Seen, View, bulb, folds, shader};
 use eternal_return_engine::place::{LOOP, Place, loop_due};
@@ -550,6 +551,18 @@ impl ErMarch {
         let keep = self.drone.features.clip_start.min(rest) * CLIP_CORNER;
         let mut around = Around { seen, keep, selected: self.selected.on };
         self.drone.frame(flight, &flight.features, axes, &|name: &str| keys.get(name).copied(), dt, &mut around);
+    }
+
+    /// Where a flight state's world is in another's (flight_between()): a map point p is at center + unit p in each
+    fn placing(&mut self, from: &Value, to: &Value, _seconds: f64) -> Option<drone::Placing> {
+        let read = |state: &Value| Place::from_state(state.get("world")?).ok();
+        let (from, to) = (read(from)?, read(to)?);
+        let bits = from.bits.max(to.bits);
+        let offset = std::array::from_fn(|k| {
+            let [a, b] = [&from, &to].map(|place| shifted(&place.center[k], bits - place.bits));
+            to.unit.under(&(a - b), bits)
+        });
+        Some((offset, to.unit.share(from.unit) / to.unit.value))
     }
 
     /// follow(), its errors as text

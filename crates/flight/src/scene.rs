@@ -121,6 +121,14 @@ pub struct Features {
     pub readouts: Vec<String>,
 }
 
+impl Features {
+    /// What a loop at the scale's limits scales the drone by, where the scene loops: no more than the limits' ratio, as
+    /// the add-on keeps it, so a loop always lands within them
+    pub fn looping(&self) -> Option<f64> {
+        self.loop_on.then(|| self.loop_factor.min(self.max_scale / self.min_scale))
+    }
+}
+
 /// Auto scale's or tidal lock's Split Axes as the scene has them: on or off, which of X, Y and Z, their rotation
 #[derive(Clone, Copy, Debug)]
 pub struct Axes {

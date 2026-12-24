@@ -135,7 +135,7 @@ func bring(delta: float) -> void:
 	ticks += 1
 
 
-## Whether all the new node wants is in
+## Whether all the new node wants is in (a surface map's caught_up(): in flight it's never settled())
 func whole() -> bool:
 	return coming.caught_up() if coming.has_method("caught_up") else not coming.has_method("settled") or coming.settled()
 

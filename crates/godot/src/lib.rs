@@ -282,6 +282,8 @@ pub struct ErSurfaceMap {
     /// Finished builds' meshes (uploaded: None if empty) and their triangles, until they're written, and what they were
     /// built from
     ready: BTreeMap<i64, (Option<Gd<ArrayMesh>>, usize, BuiltFrom)>,
+    /// Whether any of those is a level the last tick wanted drawn (the others are built ahead of a dive, and kept)
+    to_write: bool,
     /// What each level written was built from (levels_drawn())
     built_from: BTreeMap<i64, BuiltFrom>,
     /// The levels drawn with no builds (patches.rs), and which they were last tick
@@ -380,6 +382,7 @@ impl INode3D for ErSurfaceMap {
             under: false,
             height: 1.0,
             ready: BTreeMap::new(),
+            to_write: false,
             built_from: BTreeMap::new(),
             patches: Default::default(),
             sub_patches: Default::default(),
@@ -552,6 +555,22 @@ impl ErSurfaceMap {
     #[func]
     fn first_surface_in(&self) -> bool {
         self.map.is_none() || self.plain.whole.swaps > 0
+    }
+
+    /// Whether the picture is whole: the map's own surface in, and no build of the floor's, that surface's or the frames'
+    /// waiting, under way or still to be drawn (as every map's settled(): main.gd takes a map's picture once it is). A
+    /// drone flying on always asks for more: a map loaded again goes by caught_up().
+    #[func]
+    fn settled(&self) -> bool {
+        !self.loading()
+            && self.first_surface_in()
+            && !self.to_write
+            && self.uploads.is_empty()
+            && self.workers.as_ref().is_none_or(|workers| workers.settled())
+            && self.patches.settled()
+            && self.sub_patches.settled()
+            && self.plain.settled()
+            && self.frames.as_ref().is_none_or(|frames| frames.settled())
     }
 
     /// Whether every level the last tick wanted is in the picture, the floor's and the frames', and the map's own surface,
@@ -1306,6 +1325,7 @@ impl ErSurfaceMap {
                 }
             }
         }
+        self.to_write = decided.wanted.iter().any(|w| self.ready.contains_key(&w.0));
         self.part(5, acting);
         // What the floor wants drawn, for the stats line: its fine levels (the plain ones, fading in), its coarse ones
         // (whole bars, out to where one holds the view) and whether one does (9 December 2026: the knot's floor
@@ -1972,6 +1992,17 @@ impl ErSurfaceMap {
         };
         (self.world, self.text, self.levels, self.below) = (Some(Arc::new(new)), text, levels, None);
         Ok(placing)
+    }
+
+    /// Where a flight state's world is in another's (flight_between()): the worlds' own placing, exact
+    fn placing(&mut self, from: &serde_json::Value, to: &serde_json::Value, _seconds: f64) -> Option<drone::Placing> {
+        self.charted(true);
+        let map = self.map.clone()?;
+        let read =
+            |state: &serde_json::Value| World::from_text(state.get("world")?.as_str()?, map.rho, map.k, &map.mesh);
+        let ((from_levels, from), (to_levels, to)) = (read(from)?, read(to)?);
+        let chart = map.chart();
+        map.asked(|| to.place_of(&chart, &from, map.k, to_levels, from_levels)).ok()
     }
 
     /// follow(), its errors as text
