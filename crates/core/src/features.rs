@@ -435,9 +435,21 @@ pub fn convert_control(raw: f64, invert: bool, one_way: bool, centered: bool, de
     factor.powf(control_position(raw, invert, one_way, centered, deadzone))
 }
 
+impl Wrap {
+    /// The jump by whole ranges that takes a place nearest another: a wrap between the two told from where they are
+    pub fn between(&self, from: Vec3, to: Vec3) -> Vec3 {
+        let apart = rotate(conj(self.rotation), sub(to, from));
+        let whole = [0, 1, 2].map(|k| match self.ranges[k] {
+            Some((low, high)) if high > low => (apart[k] / (high - low)).round() * (high - low),
+            _ => 0.0,
+        });
+        rotate(self.rotation, whole)
+    }
+}
+
 impl Target {
     /// What auto scale and gravity (mesh: their Mesh setting) measure to: the nearest surface point, or the origin
-    fn point(&self, mesh: bool) -> Vec3 {
+    pub fn point(&self, mesh: bool) -> Vec3 {
         match self.nearest {
             Some(p) if mesh || self.surface_only => p,
             _ => self.origin,
@@ -445,7 +457,7 @@ impl Target {
     }
 
     /// Whether that point stays put as the drone moves (an origin does)
-    fn fixed(&self, mesh: bool) -> bool {
+    pub fn fixed(&self, mesh: bool) -> bool {
         self.nearest.is_none() || !(mesh || self.surface_only)
     }
 }
