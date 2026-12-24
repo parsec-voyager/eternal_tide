@@ -182,7 +182,7 @@ func build() -> void:
 
 
 ## The shader's settings as its buffer has them, for a view's lens and place
-func packed(lens: Projection, eye: Transform3D) -> PackedFloat32Array:
+func packed(lens: Projection, eye: Transform3D, share := 1.0) -> PackedFloat32Array:
 	var out := PackedFloat32Array()
 	for column in [eye.basis.x, eye.basis.y, eye.basis.z]:
 		out.append_array([column.x, column.y, column.z, 0.0])
@@ -191,7 +191,8 @@ func packed(lens: Projection, eye: Transform3D) -> PackedFloat32Array:
 	# deep.x / off - deep.y at off along the view)
 	out.append_array([1.0 / lens.x.x, 1.0 / lens.y.y, lens.z.x, lens.z.y])
 	out.append_array([lens.w.z, lens.z.z, 0.0, 0.0])
-	out.append_array([ridge, valley, 1.0 if outline else 0.0, float(reach)])
+	# (a pixel of a picture drawn in a share of the view's, resolution.gd's, is that much wider)
+	out.append_array([ridge, valley, 1.0 if outline else 0.0, maxf(1.0, roundf(reach * share))])
 	out.append_array([bent.x, bent.y, bent.z, 0.0])
 	for name in fog_names:
 		var value = fog.get(name, 0.0)
@@ -208,7 +209,8 @@ func _render_callback(_type: int, data: RenderData) -> void:
 		return
 	var device := RenderingServer.get_rendering_device()
 	var scene := data.get_render_scene_data()
-	var values := packed(scene.get_cam_projection(), scene.get_cam_transform()).to_byte_array()
+	var share := float(buffers.get_internal_size().y) / buffers.get_target_size().y
+	var values := packed(scene.get_cam_projection(), scene.get_cam_transform(), share).to_byte_array()
 	device.buffer_update(settings, 0, values.size(), values)
 	var bound: Array[RDUniform] = []
 	for picture in [buffers.get_texture("forward_clustered", "normal_roughness"), buffers.get_depth_layer(0)]:

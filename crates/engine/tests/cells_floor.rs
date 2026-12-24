@@ -154,6 +154,7 @@ fn a_plain_build_is_its_walk_bars_and_cut() {
         sigma: &ones,
         sigma_hi: &ones,
         twist: &zeros,
+        uneven: &[],
         sides: None,
     };
     let tables = Tables { kinds: &[0], rots: 1, orient: &ORIENT, middles: &[0.5, 0.5], radii: &[0.75] };

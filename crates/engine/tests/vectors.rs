@@ -1674,6 +1674,7 @@ mod level_bars {
                 sigma: &sigma,
                 sigma_hi: &sigma_hi,
                 twist: &twist,
+                uneven: &[],
                 sides: sides.as_ref().map(|(normals, offsets)| (normals.as_slice(), offsets.as_slice())),
             };
             let (kinds, orient, middles, radii) = (
@@ -1811,6 +1812,7 @@ mod level_bars {
                 sigma: &sigma,
                 sigma_hi: &sigma_hi,
                 twist: &twist,
+                uneven: &[],
                 sides: sides.as_ref().map(|(normals, offsets)| (normals.as_slice(), offsets.as_slice())),
             };
             let (kinds, orient, middles, radii) = (

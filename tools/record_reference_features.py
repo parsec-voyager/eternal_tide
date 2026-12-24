@@ -14,7 +14,8 @@ that moves an unmapped control (zoom) takes another's axis in a copy of the scen
 
     python3 tools/record_reference_features.py [vectors/features [scenario ...]]
 
-Nothing is saved to the template.
+Nothing is saved to the template. The add-on had that flight until it switched to the core's: ETERNAL_RETURN is a
+checkout of it at f6fc22c, the last with it.
 """
 import glob
 import json
@@ -24,7 +25,7 @@ import sys
 import tempfile
 
 BLENDER = "/Applications/Blender.app/Contents/MacOS/Blender"
-ADDON = os.path.expanduser("~/workspaces/eternal_tide_blender")
+ADDON = os.environ.get("ETERNAL_RETURN", os.path.expanduser("~/workspaces/eternal_tide_blender"))
 # The user's template map in their cloud-synced Blender folder, found by pattern so the account name isn't written here
 TEMPLATE = next(iter(sorted(glob.glob(os.path.expanduser(
     "~/Library/CloudStorage/ProtonDrive-*-folder/blender/eternal_return.blend")))), "eternal_return.blend")

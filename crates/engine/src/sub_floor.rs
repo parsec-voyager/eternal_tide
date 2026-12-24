@@ -189,7 +189,7 @@ pub fn build(
         keep::ends(rule, frames, f, &root.tau, &grow)
     };
     let of = (level.tiles.face.as_slice(), kind.as_slice(), rel.as_slice());
-    grown(m.mesh, &tables, small, of, (&ev_x, &ev_y), &ends, [&mut sigma, &mut sigma_hi])?;
+    let uneven = grown(m.mesh, &tables, small, of, (&ev_x, &ev_y), &ends, [&mut sigma, &mut sigma_hi])?;
     let tiles = Tiles {
         face: &level.tiles.face,
         kind: &kind,
@@ -205,6 +205,7 @@ pub fn build(
         sigma: &sigma,
         sigma_hi: &sigma_hi,
         twist: &twist,
+        uneven: &uneven,
         sides: sides.as_ref().map(|(normals, offsets)| (normals.as_slice(), offsets.as_slice())),
     };
 

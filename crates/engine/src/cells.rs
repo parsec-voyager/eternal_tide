@@ -316,7 +316,8 @@ pub fn floor(mesh: &Mesh, chart: &Chart, world: &World, ask: &Ask, floor: &Floor
         Ok([&root.i, &root.j].map(|way| [quotient(way, ask.m), quotient(&(ask.m - way), ask.m)]))
     };
     let small = quotient(&IBig::ONE, ask.m);
-    grown(mesh, floor.tables, small, (&found.face, &kind, &rel), (&ev_x, &ev_y), &ends, [&mut sigma, &mut sigma_hi])?;
+    let of = (found.face.as_slice(), kind.as_slice(), rel.as_slice());
+    let uneven = grown(mesh, floor.tables, small, of, (&ev_x, &ev_y), &ends, [&mut sigma, &mut sigma_hi])?;
     let tiles = bars::Tiles {
         face: &found.face,
         kind: &kind,
@@ -332,6 +333,7 @@ pub fn floor(mesh: &Mesh, chart: &Chart, world: &World, ask: &Ask, floor: &Floor
         sigma: &sigma,
         sigma_hi: &sigma_hi,
         twist: &twist,
+        uneven: &uneven,
         sides: None,
     };
     let ask = BarsAsk {
@@ -349,11 +351,11 @@ pub fn floor(mesh: &Mesh, chart: &Chart, world: &World, ask: &Ask, floor: &Floor
 }
 
 /// How far a level's tiles reach at most, by how the surface stretches where each is ([`Mesh::growth`]), put in their
-/// faces' stretches (`sigma`) in place. Taken for as stretched as its face is at its most, a tile by a corner of three
-/// faces was thousands of times its size, so near that all of them were drawn as if under the drone: in millions of
-/// pieces, tens of seconds and gigabytes a build. `small` is a level unit in the faces' parameters, and `root` a
-/// face's root's way from either end of each of its two ways (u and 1 - u, v and 1 - v). Nothing but on a
-/// subdivision's surface.
+/// faces' stretches (`sigma`) in place; and which of them are by an uneven corner ([`Mesh::uneven`]). Taken for as stretched as its face is at its
+/// most, a tile by a corner of three faces was thousands of times its size, so near that all of them were drawn as if
+/// under the drone: in millions of pieces, tens of seconds and gigabytes a build. `small` is a level unit in the faces'
+/// parameters, and `root` a face's root's way from either end of each of its two ways (u and 1 - u, v and 1 - v).
+/// Nothing but on a subdivision's surface (no tile told of).
 pub(crate) fn grown(
     mesh: &Mesh,
     tables: &bars::Tables,
@@ -362,15 +364,16 @@ pub(crate) fn grown(
     (ev_x, ev_y): (&[f64], &[f64]),
     root: &dyn Fn(i64) -> Result<[[f64; 2]; 2], Stop>,
     sigma: [&mut [f64]; 2],
-) -> Result<(), Stop> {
+) -> Result<Vec<bool>, Stop> {
     if !mesh.is_subdivided() {
-        return Ok(());
+        return Ok(Vec::new());
     }
     let mut roots = BTreeMap::new();
     for f in face.iter().copied().collect::<BTreeSet<_>>() {
         roots.insert(f, root(f)?);
     }
     let [sigma, sigma_hi] = sigma;
+    let mut uneven = Vec::with_capacity(face.len());
     for t in 0..face.len() {
         let [u, v] = roots[&face[t]];
         let dv = rel[2 * t + 1] / ev_y[t];
@@ -382,8 +385,9 @@ pub(crate) fn grown(
         let by = mesh.growth(face[t] as usize, at, 0.0, reach);
         sigma[t] *= by;
         sigma_hi[t] *= by;
+        uneven.push(mesh.uneven(face[t] as usize, at, reach));
     }
-    Ok(())
+    Ok(uneven)
 }
 
 /// What a floor build's bars are made with once its tiles are found: [`bars::level_bars`]'s tables, level, motif bars,

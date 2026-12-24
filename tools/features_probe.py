@@ -3,6 +3,8 @@ vector for the core's (spec/features.md, vectors/features/): the scene's setting
 add-on's ER_OT_Fly the controls as it converted them (its dict_controls: the flight's commands, the factor controls'
 factors a second, the orbit switch), the drone camera's place and turn, the drone's scale and the clip planes.
 
+The add-on had that flight until f6fc22c; since then the core flies it, and there's nothing of its own to record.
+
 It reads the add-on from outside, the way any user's script can, and contains none of its code. The vector goes to
 the path in FEATURES_VECTOR, with FEATURES_NAME and FEATURES_DESCRIPTION (tools/record_reference_features.py sets
 them)."""

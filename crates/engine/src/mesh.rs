@@ -49,6 +49,10 @@ fn inward(sides: usize, s: usize) -> &'static [(i64, i64)] {
 /// About how far off a face's corners, of its parameters, its bounds are told ([`Mesh::growth`])
 const TOLD_FROM: f64 = 0.35;
 
+/// Nearer an uneven corner than this, of its face's parameters, the surface's derivatives in floats are a stand-in's
+/// ([`Mesh::uneven`]; they're rounding from some three times nearer)
+const FLOATS_FROM: f64 = 1e-7;
+
 /// [`Mesh::corner_power`] by a vertex of these faces and edges
 fn power_by(corners: &[Vec<usize>], faces: &[(usize, usize)], edges: &[usize]) -> Option<f64> {
     let n = faces.len();
@@ -379,6 +383,18 @@ impl Mesh {
             }
         }
         if most > 1.0 { most } else { least }
+    }
+
+    /// Whether a point of face f is by a corner of other than six triangles or four quads on a subdivision's surface:
+    /// within twice `r` of it (both in the face's parameters, the point as [`Mesh::off_corner`] takes one). Toward such
+    /// a corner the surface goes as a power of the way to it that's under 2 (by three quads its 1.29th), so its bend
+    /// has no bound, and an expansion of it about the point tells nothing of what's `r` round. So too where floats have
+    /// no derivatives of it, nearer than FLOATS_FROM.
+    pub fn uneven(&self, f: usize, ends: [[f64; 2]; 2], r: f64) -> bool {
+        (0..self.sides[f]).any(|k| {
+            self.corner_power(f, k).is_some_and(|power| power.abs() > 1e-9)
+                && self.off_corner(f, k, ends) < (2.0 * r).max(FLOATS_FROM)
+        })
     }
 
     /// Have the mesh's surface a subdivision's (Loop's or Catmull and Clark's): [`Mesh::pinched`] and the bars' sizes

@@ -110,6 +110,7 @@ replay_smooth_copies  | mac   | 120 | @test=replay_smooth @fps=72 --map=res://ma
 replay_movie          | mac   | 180 | @res=1280x720 --window --map=res://maps/torus_strapwork.json --spectator --no-link --replay-state=@flight:torus_strapwork --replay-smooth --replay-speed=0 --replay-from=10 --replay-to=12 --movie=@out/movie.mp4 --ffmpeg=/opt/homebrew/bin/ffmpeg
 
 # The spectator, the HUD, the panel and the controls
+auto_resolution       | mac   | 240 | @res=1280x720 --window --map=res://maps/torus_strapwork.json --auto-resolution
 attribution_wrap      | mac   | 300 | @beside @res=1280x720 --window --map=res://maps/google_earth.earth.json --tiles=/nowhere/a/long/path/to/tiles/that/are/not/there/for/the/attribution/line/to/run/past/the/window/edge/and/then/some/more/folders/deeper/still/so/that/it/wraps/onto/a/second/line/at/any/window/width/tileset.json
 bindings_check        | mac   | 120 | @beside --map=res://maps/torus_strapwork.json
 hud_clock             | mac   | 120 | @res=1280x720 --window --map=res://maps/darb_torus_smooth_frames.json
