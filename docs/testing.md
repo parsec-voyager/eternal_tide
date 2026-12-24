@@ -158,7 +158,8 @@ count apart: 4 or more runs a side. A "regression" from 6 dives a side isn't one
 What's only pass or fail needn't wait for the user's Mac: `.github/workflows/mac.yml` runs it on one of GitHub's,
 free for a public repo. It holds the engine's tests with those held to a Mac's math to the last bit (every other
 platform skips them), the Python tests on the Mac's wheel, and `tools/regress.sh <out> public`: the game's verdict
-tests, its window drawn by Metal, on this repo's own maps.
+tests, its window drawn by Metal, on this repo's own maps and those its tools make (the solid fractals, the trees:
+`march_*` and `copies_*` in the list).
 
 - Start it with the label `mac` on a pull request (off and on again for another run), or by hand: `gh workflow run
   mac.yml --ref <branch>`, with `-f what=engine` or `game` for half of it, `-f tests="ui_keys arch_pop"` for some of
