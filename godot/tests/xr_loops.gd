@@ -14,7 +14,8 @@ extends Node
 ## something appearing or vanishing at once, a piece popping in; one SPREAD over frames is the view's own change (the
 ## camera sweeping past a slab's edge: every jump of a recorded monkey_penrose_smooth dive, 9 December 2026, rose and
 ## fell over 3 to 5 frames). The first START s (the map's first levels coming) aren't counted, from when the map is
-## shown (a new map's hold, main.gd's load_hold, isn't compared at all). The DONE line counts both.
+## shown (a new map's hold, main.gd's load_hold, isn't compared at all); with --from=<s> the first s seconds: most of
+## a slow dive's jumps are levels landing late in its first 3. The DONE line counts both.
 ## And the view's own motion taken out (a map with view_before(), the surface maps): a second view drawn each frame from
 ## where the camera was the frame before (its place, turn and clip planes then, carried through any loop or recenter
 ## since), held against the frame before's own picture: what differs is what the map changed between the two frames, a
@@ -22,7 +23,10 @@ extends Node
 ## still change is over STILL is a pop ("XR LOOPS pop", its pictures saved with --out: popNN_before.png the frame
 ## before, popNN_after.png the same view a frame on), counted in the DONE line with the most and whether a loop or
 ## recenter was in that frame. The fog and the far clip follow the drone's size, so a frame that scales the drone
-## changes the far end of the still view a little: under STILL at any rate flown. XR LOOPS AGE: how many loops old the
+## changes the far end of the still view a little: under STILL at any rate flown. The light each picture is drawn in is
+## its own camera's (light_each_view()), and what each camera sees is drawn whole (main.frames_also): on a frame where
+## the autopilot's aim snaps, the still view was once drawn in the light of the turned camera, and 2 to 2.6% of the
+## picture counted as a pop with nothing changed in the map (22 December 2026). XR LOOPS AGE: how many loops old the
 ## floor's levels drawn from builds were over the flight (the loops the drone came down since each was asked), read
 ## every frame: steadier than pops counted for the builders' lag.
 
@@ -37,6 +41,7 @@ const LONE := 0.5
 const START := 3.0
 const LOOPED := 2.0
 const STILL := 0.01
+const LOOK := "res://look.gdshaderinc"
 
 var main
 ## --dive: the autopilot flies
@@ -55,6 +60,8 @@ var held_ready := false
 var eye_before := Transform3D.IDENTITY
 var clip_before := Vector2.ZERO
 var size_before := 0.0
+## The look's code as this run has it (light_each_view()), kept so every material made later takes it too
+var look: ShaderInclude
 var pops := 0
 var pops_at_loops := 0
 var pop_most := 0.0
@@ -106,6 +113,8 @@ var recenters := -1
 var events := 0
 var started := 0
 var span := SPAN
+## When the counting starts (START, or --from=<s>)
+var start := START
 var changes := []
 var out := ""
 var light_only := false
@@ -129,6 +138,9 @@ var only := ""
 ## How far the camera turned this frame (degrees): a picture that jumps on a frame that turned it far is the autopilot's aim snapping, not a pop
 var last_basis := Basis.IDENTITY
 var turned := 0.0
+## The same two of the frame whose picture is read this frame (the one before): what a line says beside its picture's changes
+var drawn_dt := 0.0
+var drawn_turned := 0.0
 
 
 func _ready() -> void:
@@ -140,6 +152,8 @@ func _ready() -> void:
 		for argument in Args.user():
 			if argument.begins_with("--span="):
 				span = float(argument.trim_prefix("--span="))
+			elif argument.begins_with("--from="):
+				start = float(argument.trim_prefix("--from="))
 			# (a light dive with a part hidden: the GPU's time split between the floor and the frames, 16 December)
 			elif argument.begins_with("--only="):
 				only = argument.trim_prefix("--only=")
@@ -173,12 +187,19 @@ func _ready() -> void:
 		still_view.add_child(held)
 		add_child(still_view)
 		held.make_current()
+		light_each_view()
+	var also: Array[Camera3D] = [eye]
+	if held != null:
+		also.append(held)
+	main.frames_also = also
 	# After the headset's place() (1000), before the frame's transforms go to the renderer
 	process_priority = 1001
 	started = Time.get_ticks_msec()
 	for argument in Args.user():
 		if argument.begins_with("--span="):
 			span = float(argument.trim_prefix("--span="))
+		elif argument.begins_with("--from="):
+			start = float(argument.trim_prefix("--from="))
 		elif argument.begins_with("--out="):
 			out = argument.trim_prefix("--out=")
 		elif argument.begins_with("--only="):
@@ -196,6 +217,18 @@ func read_dive() -> void:
 				dive_rate = float(argument.trim_prefix("--dive="))
 		elif argument.begins_with("--shots="):
 			shots = Array(argument.trim_prefix("--shots=").split(",")).map(func(x): return float(x))
+
+
+## The look's light turned with each view's own camera, for this run: the game says one camera's turn a frame for every
+## view (er_look_view, main.gd's: the drone's), so the still view, placed as the camera was a frame ago, was lit as it
+## is now. The drone's own view is lit the same either way (its camera is that one). (A headset's own eyes are lit by the
+## head's turn meanwhile; nothing here reads their picture.) Changing the code compiles every material that has it again.
+func light_each_view() -> void:
+	look = load(LOOK)
+	var code := look.code.replace("er_look_view * ", "transpose(mat3(inv_view)) * ")
+	if code == look.code:
+		push_error("XR LOOPS: %s no longer says its light as er_look_view: the still view is lit a frame late" % LOOK)
+	look.code = code
 
 
 ## Each of the map's drawn nodes on layer 1 if it's of the part kept (see only), else on none
@@ -240,6 +273,8 @@ func follow() -> void:
 
 
 func _process(delta: float) -> void:
+	drawn_dt = last_dt
+	drawn_turned = turned
 	last_dt = delta
 	if Args.user().has("--pop-stats") and main.map.has_method("stats"):
 		stats_before = stats_now
@@ -275,7 +310,7 @@ func _process(delta: float) -> void:
 		if age_frames > 0:
 			print("XR LOOPS AGE: the floor's levels drawn %.2f loops old on average, each frame's oldest %.2f on average and %.2f at most (over %d frames, %d levels drawn from builds; a level's age: the loops the drone came down since its build was asked)" % [age_sum / maxi(age_levels, 1), age_oldest_sum / age_frames, age_most, age_frames, age_levels])
 		if held != null:
-			print("XR LOOPS STILL: %d pops in %d frames (the map changing over %.3f of the picture in a frame, the view's motion taken out), %d of them at a loop or recenter; the most in a frame %.4f (%.4f in the first %d s, the map's first levels landing)" % [pops, still_frames, STILL, pops_at_loops, still_most, still_start, int(START)])
+			print("XR LOOPS STILL: %d pops in %d frames (the map changing over %.3f of the picture in a frame, the view's motion taken out), %d of them at a loop or recenter; the most in a frame %.4f (%.4f in the first %.1f s, the map's first levels landing)" % [pops, still_frames, STILL, pops_at_loops, still_most, still_start, start])
 		set_process(false)
 		if Args.user().has("--quit-after"):
 			get_tree().quit()
@@ -316,7 +351,7 @@ func _process(delta: float) -> void:
 	var samples := data.size() / 12.0
 	change /= samples * 3.0 * 255.0
 	light /= samples * 255.0
-	if Time.get_ticks_msec() - started > START * 1000.0:
+	if Time.get_ticks_msec() - started > start * 1000.0:
 		details.append(detail / (samples * 3.0 * 255.0))
 		# --flat-shots=<folder>: a frame with under a fifth of the last two seconds' median pattern saved (the first
 		# twelve), with the map's stats then: what the floor drew where it was all one color
@@ -359,7 +394,7 @@ func _process(delta: float) -> void:
 	var giants := RegEx.create_from_string("\\((\\d+) windows").search(stats)
 	var pieces := RegEx.create_from_string("frames (\\d+) levels (\\d+) pieces").search(stats)
 	var line := "frame %d (%.1f ms, turned %.2f deg, giant windows %s, %s frame pieces): change %.3f, still %s, light %.3f, loops %d, recenters %d, scale %s, clip %.3f..%.0f drone m, fog %.0f drone m" % [
-		Engine.get_frames_drawn(), 1000.0 * last_dt, turned, giants.get_string(1) if giants != null else "-", pieces.get_string(2) if pieces != null else "-", change, ("%.4f" % still) if still >= 0.0 else "-", light, l, r, String.num_scientific(size), main.map.clip_start() / size,
+		Engine.get_frames_drawn(), 1000.0 * drawn_dt, drawn_turned, giants.get_string(1) if giants != null else "-", pieces.get_string(2) if pieces != null else "-", change, ("%.4f" % still) if still >= 0.0 else "-", light, l, r, String.num_scientific(size), main.map.clip_start() / size,
 		main.map.clip_end() / size, main.map.fog_distance() / size]
 	var usual := 0.0
 	if changes.size() >= 4:
@@ -383,7 +418,7 @@ func _process(delta: float) -> void:
 	# A pop: the map itself changed this much of the picture in one frame, the view's motion taken out. (The pictures
 	# read are of the frame before this process: the loop counted now was in the frame after the pop's, so a pop at a
 	# loop is told by this frame's or the last's world change.)
-	if Time.get_ticks_msec() - started <= START * 1000.0:
+	if Time.get_ticks_msec() - started <= start * 1000.0:
 		still_start = maxf(still_start, still)
 	else:
 		still_most = maxf(still_most, still)
@@ -406,7 +441,7 @@ func _process(delta: float) -> void:
 		if floors.size() > 3:
 			floors.pop_front()
 	# (the floor's builds drawn: how many loops the drone came down since each was asked)
-	if main.map.has_method("floor_ages") and Time.get_ticks_msec() - started > START * 1000.0:
+	if main.map.has_method("floor_ages") and Time.get_ticks_msec() - started > start * 1000.0:
 		var ages: PackedFloat64Array = main.map.floor_ages()
 		var oldest := -INF
 		for i in range(1, ages.size(), 2):
@@ -417,7 +452,7 @@ func _process(delta: float) -> void:
 			age_frames += 1
 			age_oldest_sum += oldest
 			age_most = maxf(age_most, oldest)
-	if still > STILL and Time.get_ticks_msec() - started > START * 1000.0:
+	if still > STILL and Time.get_ticks_msec() - started > start * 1000.0:
 		pops += 1
 		pop_most = maxf(pop_most, still)
 		if world_changed or world_changed_before:
@@ -443,7 +478,7 @@ func _process(delta: float) -> void:
 			print("XR LOOPS   " + kept)
 		print("XR LOOPS > " + line)
 		after = KEEP
-		if jumped and Time.get_ticks_msec() - started > START * 1000.0:
+		if jumped and Time.get_ticks_msec() - started > start * 1000.0:
 			pending = {"event": events, "change": change, "before": changes[changes.size() - 2]}
 		if jumped and out != "" and previous != null:
 			DirAccess.make_dir_recursive_absolute(out)

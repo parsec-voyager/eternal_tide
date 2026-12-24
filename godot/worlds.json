@@ -13,6 +13,7 @@
   {"map": "sphere_cube_sierpinski.sphere.json", "name": "The Carpet Globe"},
   {"map": "mandelbrot.mandelbrot.json", "name": "The Mandelbrot Set"},
   {"map": "sierpinski.fractal.json", "name": "The Pyramid"},
-  {"map": "gem_galaxy.fractal.json", "name": "The Gem Galaxy"}
+  {"map": "cantor_cubes.fractal.json", "name": "Cantor Cubes"},
+  {"map": "gem_galaxy.fractal.json", "name": "Cantor Cubes"}
  ]
 }

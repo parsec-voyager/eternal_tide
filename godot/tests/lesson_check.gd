@@ -12,6 +12,9 @@ const Controls := preload("res://tests/easy_controls.gd")
 const TURN := 90.0
 const AIMED := 6.0
 const LONGEST := 90.0
+## The dive past the marks: worlds down, each half the size of the one over it (the ring's 2^134 units wide there: past
+## 2^128 Godot's floats are infinite)
+const DIVE := 128
 
 var main
 var failures := 0
@@ -162,6 +165,49 @@ func flown(with: String) -> void:
 	main.menu.fly()
 
 
+## Its last step, the ring marked, with a dive on down past what Godot's floats hold and back out: the mark stays where
+## the ring is, as wide as it looks, and is always drawn (the errors and warnings: a drawing given no numbers)
+func dived() -> void:
+	var lesson = main.lesson
+	lesson.guiding = ""
+	lesson.praised = 0.0
+	lesson.step = main.Lesson.STEPS.find("back")
+	main.map.set_ease_dives(false)
+	await frames(2)
+	var from: Vector3 = lesson.ring
+	var reach: float = lesson.ring_reach
+	var high: float = main.map.height()
+	var time := 0.0
+	var deep := 0
+	var wide := Vector2(INF, 0.0)
+	while loops() < DIVE and time < LONGEST:
+		main.map.fly(-0.5 * main.map.height() * main.map.up(), get_process_delta_time())
+		await get_tree().process_frame
+		time += get_process_delta_time()
+		deep = loops()
+		if deep > DIVE / 2:
+			# (that far down the ring's all round the drone, and the drone moves no part of it)
+			var look: float = lesson.ring_reach / lesson.ring.length()
+			wide = Vector2(minf(wide.x, look), maxf(wide.y, look))
+	var farthest: float = lesson.ring.length()
+	while loops() > 0 and time < LONGEST:
+		main.map.fly(main.map.height() * main.map.up(), get_process_delta_time())
+		await get_tree().process_frame
+		time += get_process_delta_time()
+	main.map.fly((high - main.map.height()) * main.map.up(), get_process_delta_time())
+	await frames(2)
+	main.map.set_ease_dives(true)
+	check("the ring's mark kept %d worlds down (%s units off, %.4f to %.4f of that wide)" % [deep, String.num_scientific(farthest), wide.x, wide.y],
+		deep >= DIVE and farthest > 1e14 and wide.x > 0.0 and wide.y < 1.001 * wide.x, [deep, farthest, wide, time])
+	check("and where it was, back out (off by %.4f of the ring, %.1f s in all)" % [lesson.ring.distance_to(from) / reach, time],
+		lesson.ring.distance_to(from) < 0.05 * reach and is_equal_approx(lesson.ring_reach, reach), [lesson.ring, from, lesson.ring_reach, reach])
+
+
+## How many worlds down the map is, each half the size of the one over it (its stats' "n")
+func loops() -> int:
+	return int(main.map.stats().get_slice(" ", 1))
+
+
 ## xr.gd with what the lesson and a frame need of start()'s, the headset's session left out
 func stand_in() -> Node:
 	var tester = Controls.new()
@@ -210,6 +256,7 @@ func run() -> void:
 	await frames(3)
 	while main.lesson != null and (main.load_hold >= 0.0 or main.lesson.step < 0):
 		await get_tree().process_frame
+	await dived()
 	hold(KEY_ESCAPE, true)
 	hold(KEY_ESCAPE, false)
 	await frames(2)
@@ -218,7 +265,7 @@ func run() -> void:
 	main.menu.fly()
 	await frames(2)
 	check("the settings' own controls again", not main.camera.easy, main.ui.app("controls"))
-	check("no script errors", errors.found.is_empty(), errors.found)
+	check("no errors or warnings", errors.found.is_empty(), errors.found)
 	print("LESSON %s" % ("PASS" if failures == 0 else "FAIL (%d)" % failures))
 	await frames(3)
 	get_tree().quit()

@@ -201,7 +201,7 @@ func run() -> void:
 	check("the lines of a pilot's flight are back", not menu.home and not main.camera.plain)
 	check("a pilot's flight begins where the map does (%.4f high, %.1f s of drift, %.4f high again)" % [began, drifted, main.map.height()], drifted > 1.0 and absf(main.map.height() / began - 1.0) < 0.02 and absf(main.map.drone_scale() / size - 1.0) < 0.05,
 		[began, drifted, main.map.height(), size, main.map.drone_scale()])
-	check("no script errors", errors.found.is_empty(), errors.found)
+	check("no errors or warnings", errors.found.is_empty(), errors.found)
 	print("MENU %s" % ("PASS" if failures == 0 else "FAIL (%d)" % failures))
 	await frames(3)
 	get_tree().quit()

@@ -89,6 +89,9 @@ const PAD_ACTIONS := {
 	"throttle_forward": "Forward throttle on (a third); with it on: off",
 	"throttle_back": "Back throttle on (3D flight mode: a third); with it on: off",
 }
+## Maps renamed since they were exported: the name in their files' names, and theirs now (the Cantor cubes were the gem
+## galaxy until 23 December 2026)
+const RENAMED := {"gem_galaxy": "cantor_cubes"}
 
 var map
 ## The map's name (its file's), which its own saved settings go under, and its file
@@ -1085,7 +1088,7 @@ func build_page(tab: Dictionary, accent: Color) -> Control:
 	notes.append({"label": where, "back": back, "scopes": scopes, "own": own})
 	scope_note(notes[-1], {})
 	for section in tab.get("sections", []):
-		# A section for the headset only (the Quest controllers'): not on the screen
+		# A section for the headset only (the Quest controllers'): not on the screen; and one for the screen only
 		var only := String(section.get("only", ""))
 		if not headset and only == "quest":
 			continue
@@ -1094,7 +1097,7 @@ func build_page(tab: Dictionary, accent: Color) -> Control:
 		var box := PanelContainer.new()
 		box.add_theme_stylebox_override("panel", glass(Color(1.0, 1.0, 1.0, 0.04), 12.0, Color(accent, 0.35)))
 		page.add_child(box)
-		if only != "":
+		if only != "" and only != "screen":
 			by_input.append([box, only])
 		var rows := VBoxContainer.new()
 		rows.add_theme_constant_override("separation", 6)
@@ -1762,16 +1765,17 @@ func thumbnail_path(name: String) -> String:
 
 
 ## A map's name, from its file's: what its card shows, and what its settings and its picture are kept under (without
-## the kind its file's name ends in)
+## the kind its file's name ends in; one renamed since goes by its name now)
 func name_of(path: String) -> String:
 	var name := path.get_file().trim_suffix(".json")
-	for kind in [".scene", ".earth", ".mandelbrot", ".sphere", ".fractal"]:
+	for kind in [".scene", ".earth", ".mandelbrot", ".sphere", ".fractal", ".march", ".rooms"]:
 		name = name.trim_suffix(kind)
-	return name
+	return RENAMED.get(name, name)
 
 
 ## A sphere's and a fractal's settings and pictures were kept with the kind in their names ("sierpinski.fractal", as
-## their cards showed them) until 18 December 2026: taken over under the names without it, once
+## their cards showed them) until 18 December 2026, and a renamed map's under its old name: taken over under the names
+## they have now, once
 func adopt_old_names() -> void:
 	for old in profile["maps"].keys():
 		var name := name_of(String(old) + ".json")

@@ -39,6 +39,11 @@ const SINK_FOR := 14.0
 const SETTLED := -14.0
 const TIP_RATE := 7.0
 const TURN_RATE := 1.2
+## The haze behind the titles over the world (add_haze()): its color where the map has no sky, or one darker than that,
+## and how far down it goes
+const HAZE := Color(0.373, 0.628, 0.961)
+const HAZE_LEAST := 0.25
+const HAZE_DOWN := 250.0
 const QUIT_WAIT := 4.0
 
 var main
@@ -66,6 +71,8 @@ var quit_item: Button
 var scrolls: RichTextLabel
 ## Where each controller's axes rested as the devices' page opened ([device, axis] -> position)
 var rested := {}
+## The pictures read so far (own_picture())
+var pictures := {}
 
 
 func start(owner_main) -> void:
@@ -211,8 +218,7 @@ func drift(delta: float) -> Dictionary:
 		return effects
 	drifted += delta
 	effects["look_x"] = deg_to_rad(TURN_RATE) * delta
-	var flat: bool = main.map.is_class("ErScene") or main.map.is_class("ErFractal")
-	if flat:
+	if main.easy.walled():
 		return effects
 	var view: Basis = main.camera.global_transform.basis.orthonormalized()
 	var tip := rad_to_deg(asin(clampf(-view.z.dot(up), -1.0, 1.0)))
@@ -369,6 +375,7 @@ func show_page(to: String) -> void:
 func list_page() -> void:
 	var headset: bool = main.xr != null
 	if home and not headset:
+		add_haze()
 		add_title("Eternal Tide", Vector2(64.0, 30.0), 92)
 		add_title("Fly into worlds that never run out.", Vector2(68.0, 146.0), 27, false)
 	var column := glass_column(Rect2(20.0, 20.0, root.size.x - 40.0, 0.0) if headset else Rect2(64.0, 212.0, 440.0, 0.0))
@@ -464,11 +471,22 @@ func worlds() -> Array:
 ## A world's picture: the app's own, else the one taken as it was flown
 func picture(path: String) -> Texture2D:
 	var ours: String = "res://worlds/%s.jpg" % main.ui.name_of(path)
-	if ResourceLoader.exists(ours):
-		return load(ours)
+	if FileAccess.file_exists(ours):
+		return own_picture(ours)
 	var taken: String = main.ui.thumbnail_path(main.ui.name_of(path))
 	var image: Image = Image.load_from_file(taken) if FileAccess.file_exists(taken) else null
 	return ImageTexture.create_from_image(image) if image != null else null
+
+
+## One of the menu's own pictures, from its file as it is (importer="keep"): a checkout that took them in with a newer
+## main has them without Godot's --import run again
+func own_picture(path: String) -> Texture2D:
+	if not pictures.has(path):
+		var file := FileAccess.get_file_as_bytes(path)
+		var image := Image.new()
+		var error := image.load_svg_from_buffer(file) if path.ends_with(".svg") else image.load_jpg_from_buffer(file)
+		pictures[path] = ImageTexture.create_from_image(image) if error == OK else null
+	return pictures[path]
 
 
 func own_page() -> void:
@@ -508,10 +526,10 @@ func devices_page() -> void:
 		column.add_child(words(how, 22, DIM))
 		column.add_child(cards)
 	else:
-		add_title(asked, Vector2(0.0, 36.0), 58).size.x = root.size.x
-		add_title(how, Vector2(0.0, 134.0), 27, false).size.x = root.size.x
-		for title in root.get_children():
-			(title as Label).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		add_haze()
+		for title in [add_title(asked, Vector2(0.0, 36.0), 58), add_title(how, Vector2(0.0, 134.0), 27, false)]:
+			title.size.x = root.size.x
+			title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		cards.position = Vector2(44.0, 212.0)
 		cards.size = Vector2(root.size.x - 88.0, 300.0)
 		root.add_child(cards)
@@ -528,7 +546,7 @@ func devices_page() -> void:
 	for id in ["quest", "gamepad", "joypad"] if headset else ["keyboard", "gamepad", "joypad"]:
 		var card := Button.new()
 		card.text = DEVICES[id][0] + (" found" if there.has(id) else "")
-		card.icon = load("res://menu/%s.svg" % id)
+		card.icon = own_picture("res://menu/%s.svg" % id)
 		card.expand_icon = true
 		card.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		card.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
@@ -554,7 +572,7 @@ func words(text: String, size: int, color: Color, wraps := false) -> Label:
 	return label
 
 
-## Large words over the world itself: dark ink with a pale edge, to be read over its sky and its floor alike
+## Large words over the world itself: dark ink with a pale edge (over add_haze())
 func add_title(text: String, at: Vector2, size: int, bold := true) -> Label:
 	var label := words(text, size, INK)
 	if bold:
@@ -567,6 +585,29 @@ func add_title(text: String, at: Vector2, size: int, bold := true) -> Label:
 	label.position = at
 	root.add_child(label)
 	return label
+
+
+## The sky's own color down over the top of the view, for the dark titles: unseen before the sky, a haze before a world
+## that fills the view
+func add_haze() -> void:
+	var sky := HAZE
+	if main.map.has_method("sky") and main.map.sky().has("color"):
+		sky = main.map.sky()["color"].linear_to_srgb()
+		if sky.get_luminance() < HAZE_LEAST:
+			sky = HAZE
+	var fall := Gradient.new()
+	fall.offsets = PackedFloat32Array([0.0, 0.7, 1.0])
+	fall.colors = PackedColorArray([Color(sky, 0.85), Color(sky, 0.7), Color(sky, 0.0)])
+	var shade := GradientTexture2D.new()
+	shade.gradient = fall
+	shade.width = 4
+	shade.fill_to = Vector2(0.0, 1.0)
+	var haze := TextureRect.new()
+	haze.texture = shade
+	haze.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	haze.size = Vector2(root.size.x, HAZE_DOWN)
+	haze.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(haze)
 
 
 ## A sheet of dark glass with a column in it (as high as what it holds, for a height of 0)

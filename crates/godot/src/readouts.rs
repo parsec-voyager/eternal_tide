@@ -391,25 +391,29 @@ impl ErSurfaceMap {
         out
     }
 
-    /// Places to keep hold of however far the drone goes and small it gets, in place of those before: each from the
-    /// drone's camera (Godot's axes, map units) and a radius. marked_places() has them in their turn as the drone is now,
-    /// in the units of now; empty if the world they were in can't be placed any more
+    /// Places to keep hold of however far the drone goes and small it gets, after the first `kept` of those marked
+    /// before (the others are let go): each from the drone's camera (Godot's axes, map units) and a radius.
+    /// marked_places() has them in their turn as the drone is now, in the units of now, held within FAR (drone.rs) with
+    /// the way to them and how wide they look kept; empty if the world they were in can't be placed any more
     #[func]
-    fn mark_places(&mut self, places: PackedVector4Array) {
+    fn mark_places(&mut self, places: PackedVector4Array, kept: i64) {
         let camera = self.drone.shown().position;
         let placed = |p: &Vector4| {
             let from = map_axes(Vector3::new(p.x, p.y, p.z));
-            ([0, 1, 2].map(|a| camera[a] + from[a]), p.w as f64)
+            marks::Mark::new([0, 1, 2].map(|a| camera[a] + from[a]), p.w as f64)
         };
-        self.marks = places.as_slice().iter().map(placed).collect();
+        let new: Vec<_> = places.as_slice().iter().map(placed).collect();
+        self.marks.truncate(kept.max(0) as usize);
+        self.marks.extend(new);
     }
 
     #[func]
     fn marked_places(&self) -> PackedVector4Array {
         let camera = self.drone.shown().position;
-        let from = |(place, radius): &(V3, f64)| {
-            let at = godot_axes([0, 1, 2].map(|a| place[a] - camera[a]));
-            Vector4::new(at.x, at.y, at.z, *radius as f32)
+        let from = |mark: &marks::Mark| {
+            let (at, radius) = mark.from(camera);
+            let at = godot_axes(at);
+            Vector4::new(at.x, at.y, at.z, radius as f32)
         };
         self.marks.iter().map(from).collect()
     }

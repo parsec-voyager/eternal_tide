@@ -57,10 +57,10 @@ Meta tests it. Recommended rules can be missed; the others can't.
 
 | Rule | What it asks | Today |
 |---|---|---|
-| Packaging.1 to .6 | The build's manifest, signature, parts, size (under 1 GB), 64-bit | Yes, in GitHub's build: 99 MB with one map. The user's own maps add to that |
+| Packaging.1 to .6 | The build's manifest, signature, parts, size (under 1 GB), 64-bit | Yes, in GitHub's build (99 MB with one map; the user's own add to that), and in one made on the Mac and run in the headset (24 December) |
 | Security.2 | The fewest permissions | Yes: the internet, for Send to Spectators, and OpenXR's own two |
 | Performance.1 | 60 fps or more for 45 minutes | **Not yet.** The longest run is some 20 minutes (71 fps on average, 21 December). A hot headset has held the game to 45. Each map that ships needs its 45 minutes |
-| Performance.3 | Something to see within 4 seconds of opening it | The loading picture is in the build. To time in the headset |
+| Performance.3 | Something to see within 4 seconds of opening it | Yes: the loading picture comes at once (24 December). The game's own took 10 to 12 seconds, the last 6 of them black after the loading picture had gone: to mend |
 | Functional.1 | 45 minutes without a crash or a freeze | To fly, with the run above |
 | Functional.2 | The flight pauses when the Quest's menu opens | **Not yet**, being built (23 December) |
 | Input.4 | Under that menu it goes on drawing, shows no hands or controllers and takes no input | The build says it does. To see in the headset with the pause |
