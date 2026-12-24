@@ -3,6 +3,7 @@
 //! of smooth.rs (the code review's split of 16 December 2026), moved as it was.
 
 use super::*;
+use dashu::integer::UBig;
 use std::collections::BTreeSet;
 
 impl Smooth {
@@ -86,10 +87,6 @@ impl Smooth {
         }
         Ok(fit)
     }
-}
-
-pub(super) fn turn_sign(turn: &RBig) -> i64 {
-    if *turn < RBig::ZERO { -1 } else { 1 }
 }
 
 // ----- a lattice's steps, exactly -----
@@ -293,7 +290,7 @@ impl Smooth {
                 };
                 parts[c].push(row);
             }
-            for (c, ((ou, ov), turn)) in kind.children().into_iter().enumerate() {
+            for (c, child) in kind.children().into_iter().enumerate() {
                 let sub = std::mem::take(&mut parts[c]);
                 if sub.is_empty() {
                     continue;
@@ -330,6 +327,7 @@ impl Smooth {
                     }
                     continue;
                 }
+                let ((ou, ov), turn) = child;
                 let (ou, ov, turn) = (whole(ou as i64), whole(ov as i64), whole(turn as i64));
                 stack.push((
                     down,
@@ -337,7 +335,7 @@ impl Smooth {
                     &turn * (&two * &a_s - &ou),
                     &turn * (&two * &a_t - &ov),
                     &two * &turn * &b,
-                    place.child(&ou, &ov, &turn),
+                    place.child(child),
                 ));
             }
         }
@@ -360,32 +358,59 @@ impl Smooth {
     }
 }
 
-/// Where a node of an exact tree is in its face's parameters.
+/// Where a node of an exact tree is in its face's parameters: whole numbers over 2^levels, their fractions made once at
+/// a leaf (a fraction a level took its common factors out at each: 700 levels down most of a leaf's making, 1.8 ms)
 #[derive(Debug, Clone)]
 pub(super) struct ExactPlace {
-    u0: RBig,
-    v0: RBig,
-    size: RBig,
-    sign: i64,
+    pub(super) u0: IBig,
+    pub(super) v0: IBig,
+    pub(super) levels: usize,
+    pub(super) sign: i64,
 }
 
 impl ExactPlace {
     pub(super) fn root() -> ExactPlace {
-        ExactPlace { u0: RBig::ZERO, v0: RBig::ZERO, size: RBig::ONE, sign: 1 }
+        ExactPlace { u0: IBig::ZERO, v0: IBig::ZERO, levels: 0, sign: 1 }
     }
 
-    pub(super) fn child(&self, ou: &RBig, ov: &RBig, turn: &RBig) -> ExactPlace {
-        let step = whole(self.sign) * &self.size / whole(2);
+    /// The place of the node a path leads to: child() all the way down, but the digits of each number put together at
+    /// once, those that add and those that take away
+    pub(super) fn at(kind: Kind, path: &[u8]) -> ExactPlace {
+        let children = kind.children();
+        let levels = path.len();
+        let mut digits = [[(); 2]; 2].map(|way| way.map(|_| vec![0u8; levels / 8 + 1]));
+        let mut turned = false;
+        for (level, &c) in path.iter().enumerate() {
+            let ((ou, ov), turn) = children[c as usize];
+            let digit = levels - 1 - level;
+            for (way, o) in digits.iter_mut().zip([ou, ov]) {
+                way[turned as usize][digit / 8] |= ((o != 0.0) as u8) << (digit % 8);
+            }
+            turned ^= turn < 0.0;
+        }
+        let [u0, v0] =
+            digits.map(|[more, less]| IBig::from(UBig::from_le_bytes(&more)) - IBig::from(UBig::from_le_bytes(&less)));
+        ExactPlace { u0, v0, levels, sign: if turned { -1 } else { 1 } }
+    }
+
+    /// A child's place, by where it is in its parent (Kind::children())
+    pub(super) fn child(&self, ((ou, ov), turn): ((f64, f64), f64)) -> ExactPlace {
+        let along = |at: &IBig, o: f64| (at << 1) + self.sign * o as i64;
         ExactPlace {
-            u0: &self.u0 + &step * ou,
-            v0: &self.v0 + &step * ov,
-            size: &self.size / whole(2),
-            sign: self.sign * turn_sign(turn),
+            u0: along(&self.u0, ou),
+            v0: along(&self.v0, ov),
+            levels: self.levels + 1,
+            sign: if turn < 0.0 { -self.sign } else { self.sign },
         }
     }
 
-    pub(super) fn leaf(&self, patch: Arc<ExactPatch>) -> ExactLeaf {
-        ExactLeaf { patch, u0: self.u0.clone(), v0: self.v0.clone(), size: self.size.clone(), sign: self.sign }
+    pub(super) fn leaf(self, patch: Arc<ExactPatch>) -> ExactLeaf {
+        let over = |x: IBig| {
+            // (their common factor's a power of two)
+            let twos = x.trailing_zeros().unwrap_or(self.levels).min(self.levels);
+            RBig::from_parts(x >> twos, UBig::ONE << (self.levels - twos))
+        };
+        ExactLeaf { patch, u0: over(self.u0), v0: over(self.v0), size: over(IBig::ONE), sign: self.sign }
     }
 }
 

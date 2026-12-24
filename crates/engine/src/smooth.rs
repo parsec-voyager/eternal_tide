@@ -282,14 +282,41 @@ impl Trees {
 #[derive(Debug, Clone)]
 struct Base {
     s0: [RBig; 3],
-    expansions: Expansions,
+    patches: Patches,
     answers: Vec<(([u64; 3], bool), Nearest)>,
 }
 
 /// How many answers a deep search's base keeps (Base::answers)
 const ANSWERS_KEPT: usize = 4;
 
-type Expansions = Vec<(Option<Vec<u8>>, Expansion)>;
+type Patches = Vec<(Option<Vec<u8>>, Expansion)>;
+
+/// What a deep search has worked out: its base's patches (Base::patches), and while it lasts the nodes of the face's
+/// tree its points came down through, the root first (Smooth::steps_expansion())
+struct Expansions {
+    patches: Patches,
+    nodes: Vec<Passed>,
+}
+
+/// A node of an irregular face's tree as a deep search's points come through it: what tells which child each is in
+struct Passed {
+    /// Which way round it is in its face
+    sign: f64,
+    /// Half its size (the walk's steps: 2^low of them one of the level's), for a triangle's middle child
+    half: f64,
+    way: Way,
+    /// Where its children are among the search's nodes (0: none of its points came to that one)
+    children: [usize; 4],
+}
+
+/// Where a search's points go on from a node
+enum Way {
+    /// Into the child on their side of its middle (from the base, the walk's steps)
+    On { middle: [f64; 2] },
+    /// Nowhere: at a leaf, or by an extraordinary vertex (None); and where its expansion is among the search's
+    /// patches, once it's asked for
+    End { leaf: Option<Arc<ExactPatch>>, patch: Option<usize> },
+}
 
 /// A patch's expansion in steps about a deep search's base: the point d steps from the base is, in steps from the
 /// base's point, c + sum e[a][b] x^a y^b, (x, y) = (d - about) / stride

@@ -479,7 +479,7 @@ impl Smooth {
         let same = |a: &N, b: &N| !a.less(b) && !b.less(a);
         let (two, children) = (whole(2), kind.children());
         let (mut path, mut s, mut t) = (Vec::new(), u.clone(), v.clone());
-        let (mut u0, mut v0, mut size, mut sign) = (RBig::ZERO, RBig::ZERO, RBig::ONE, 1i64);
+        let mut place = ExactPlace::root();
         while path.len() < deepest {
             let node = self
                 .trees
@@ -490,7 +490,7 @@ impl Smooth {
                 .cloned()
                 .ok_or_else(|| Stop::Need(Need::Node(face, path.clone())))?;
             match node {
-                ExactNode::Leaf(patch) => return Ok((Some(ExactLeaf { patch, u0, v0, size, sign }), None)),
+                ExactNode::Leaf(patch) => return Ok((Some(place.leaf(patch)), None)),
                 ExactNode::Split(corner) => {
                     if self.border {
                         for (k, &(cs, ct)) in kind.corners_whole().iter().enumerate() {
@@ -509,15 +509,11 @@ impl Smooth {
                 }
             }
             let c = kind.child_exactly(&s, &t);
+            place = place.child(children[c]);
             let ((ou, ov), turn) = children[c];
             let (ou, ov, turn) = (whole(ou as i64), whole(ov as i64), whole(turn as i64));
             s = s.times(&two).minus(&N::of(&ou)).times(&turn);
             t = t.times(&two).minus(&N::of(&ov)).times(&turn);
-            let step = whole(sign) * &size / &two;
-            u0 += &step * &ou;
-            v0 += &step * &ov;
-            size /= &two;
-            sign *= turn_sign(&turn);
             path.push(c as u8);
         }
         if self.border {
