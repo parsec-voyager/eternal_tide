@@ -135,6 +135,8 @@ Surface maps (`ErSurfaceMap`):
 - `threads.rs`: the threads let go to end by themselves, waited for as Godot closes: it takes the engine out of memory
   then, and one still at work crashes the app. Never drop a `JoinHandle`: join it, or hand it to `let_go()`.
 - `pace.rs`: a dive's pace held to what the frames can take (Ease Fast Dives).
+- `view_share.rs`: how many of its pixels a screen's view is drawn in, by what the graphics card keeps up with (any
+  map's; `godot/resolution.gd` sets it).
 - `low_pass.rs`: a floor drawn through a lower-resolution pass (auto resolution). `march_low.rs`: the solid fractals'
   own, both of a headset's eyes in one picture, and the coarser pass before it that its rays start from.
   `xr_region.rs`: the part of its pixels a headset draws the view in.
@@ -161,6 +163,8 @@ keeps. It has none of the math of its own.
 
 ## godot/ (the game's scripts)
 
+- `start.gd`: whether this computer can draw the game, looked at first: if so the scene's root becomes `main.gd`, else a
+  plain message says what's missing.
 - `main.gd`: the scene's root: loading maps (`ErSurfaceMap`, `ErScene`, `ErEarth`, ...), settings, the flight log,
   sky and fog.
 - `fly.gd`: the camera's flight (the camera stays at the origin and the map is drawn about it), autopilot, replay.
@@ -174,6 +178,8 @@ keeps. It has none of the math of its own.
   (`ErSurfaceMap.arches()`, `frames/arches.rs`).
 - `sound.gd`: the wind and the Drone Sound (the panel's Sound tab), there only while one is on; `sounds/`: their loops,
   the wind made by `tools/make_wind.py`, the drone's by the add-on's `tools/make_sounds.py`.
+- `resolution.gd`: the view's resolution on a screen, lowered while the graphics card can't keep up (the panel's Auto
+  Resolution), one way for every map.
 - `reload.gd`: the open map's file watched, and the map loaded again in place when it changes.
 - `link.gd`, `spectator.gd`: a pilot's flight sent to those watching (the spectator view).
 - `args.gd`: the run's arguments (on the Quest also `user://launch_args`).

@@ -130,6 +130,13 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   follows a pilot: with `--menu --spectator`); all four run without a window, but the lesson's words are looked for in
   the map's picture only in one. In a headset: `tests/xr_first_start.gd` (with `--menu` and a new profile), first by
   `tools/stand_in_headset.sh`.
+- **What's drawn by a pixel's size, or the view's resolution (`resolution.gd`, `view_share.rs`):**
+  `tests/auto_resolution.gd` (a made-up graphics card, so any computer will do), and the map held still at a
+  `scaling_3d_scale` of 0.5 beside 1: the same picture, softer. What counts the view's pixels asks for its
+  `scaling_3d_scale` too (`low_pass::lens()`). A test's or a movie's view is always drawn whole, without
+  `--auto-resolution`.
+- **What the game says where it can't run (`start.gd`):** `tools/start_check.sh <out>` (Linux): with no Vulkan, with the
+  extension away, and drawn by the processor.
 - **Anything at all:** `tools/regress.sh <out> mac` (the verdict tests the batteries don't fly; `quest` in the
   headset).
 - **Orbit, zoom, or the pose drawn between two steps:** `tests/orbit_height.gd` on a sphere map: the height held as the

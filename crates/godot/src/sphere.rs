@@ -1145,6 +1145,13 @@ impl ErSphere {
         (self.resolution, self.auto_resolution) = (Some(share), Some(auto));
     }
 
+    /// Whether it adjusts itself on a screen (its map asks for it), so that the view isn't to be drawn in fewer pixels
+    /// for it (resolution.gd)
+    #[func]
+    fn sizes_itself(&self) -> bool {
+        self.auto_resolution == Some(true)
+    }
+
     /// The Mandelbrot floor's: nothing to skip here
     #[func]
     fn set_skip_ahead(&mut self, _on: bool) {}

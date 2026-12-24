@@ -1995,6 +1995,23 @@ GitHub has only the engine, as the add-on's wheels; the README's pitch says so, 
   against the store's rules for an upload. Which rules the game itself doesn't meet yet, and what's only the user's to
   do (the signing key, the account): `docs/quest-store.md`. Outside the store, people need developer mode on.
 
+### [~] Slower PCs: the view in fewer pixels, and a plain word where the game can't run
+
+Origin: the user's question, 2026-12-24 (the game to run alike on every platform).
+Last checked: 2026-12-24, on e7ecc67: works in the cloud, the processor drawing; no PC's graphics card has drawn it yet.
+
+A screen's view is drawn in fewer pixels while the graphics card can't keep up, the same way on every map
+(`view_share.rs`, `resolution.gd`; the panel's View, Performance, Auto Resolution: on for Windows and Linux, off on a
+Mac), and a PC with no Vulkan or Direct3D 12, or without the game's extension, gets a message in place of a black window
+(`start.gd`). What only a real PC can show, from any flight's log there (`resolution`, `pixels`, `hz` and the GPU's time
+each second):
+- Whether its driver tells the GPU's time. Where it doesn't (as on the Mac) the rule goes by trying, and takes seconds
+  in place of one.
+- How a laptop's chip that slows its own clock at light load, or warms up, moves the resolution about.
+- That the frames really come quicker: on an old chip a dive's triangles may hold it, not its pixels, and fewer pixels
+  don't help there. Next would be the pieces' own size lowered by the same rule.
+- Direct3D 12 in place of Vulkan on Windows: never tried.
+
 ## 8. Later ideas
 
 ### [~] Faces of five or more sides taken as they are (the add-on's half)

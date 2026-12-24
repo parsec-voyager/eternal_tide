@@ -24,9 +24,20 @@ From then on it opens like any other app.
 
 Linux: unzip it and run ./eternal_tide.x86_64
 
-A PC needs 64-bit Windows 10 or 11, or Linux, and a graphics card or chip that does Vulkan (most made since about
-2016). If the window stays black or closes at once, update the graphics driver and try again. A map takes a few
-seconds to come up.
+A PC needs 64-bit Windows 10 or 11, or Linux, and a graphics card or chip that does Vulkan, or Direct3D 12 on Windows
+(most made since about 2016). Where that's missing the game says so, and what may help. If the window stays black or
+closes at once all the same, update the graphics driver and try again. A map takes a few seconds to come up.
+
+
+ON A SLOW COMPUTER
+
+On Windows and Linux the game draws the view in fewer pixels while the graphics card can't keep up, down to 540 lines
+of them, and in all of them again as soon as it can. The writing stays sharp. In the settings (Tab) it's View,
+Performance, Auto Resolution: off, every pixel is always drawn. On a Mac it's off till you turn it on.
+
+Still slow? A lower Floor Detail and a larger Piece Size, just below it, are the next to try. A laptop is often faster on
+its charger than on its battery, and one with two graphics chips may have picked the slow one: in Windows' Settings,
+under System, Display, Graphics, you can set the fast one for the game.
 
 
 THE FIRST TIME
@@ -83,7 +94,7 @@ ANY TIME
   Esc                the menu, with the flight stopped meanwhile
   Tab                the settings (the Maps tab has the maps; Quit is at the top)
   N                  the next map
-  F1                 the engine's numbers at the top left, on and off
+  F1                 the engine's numbers at the top left, on and off (with the resolution, while it's lowered)
   Sound              all off at first: the menu's Sound turns on the wind, the settings' Sound tab has a sound for the
                      drone too
 

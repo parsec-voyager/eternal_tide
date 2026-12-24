@@ -219,6 +219,9 @@ func _ready() -> void:
 		# A setting whose default differs in the headset (each device keeps its own profile)
 		if headset and entry.has("headset_default"):
 			entry["default"] = entry["headset_default"]
+		# (and one that differs on a Mac)
+		elif not headset and OS.get_name() == "macOS" and entry.has("mac_default"):
+			entry["default"] = entry["mac_default"]
 		# A choice only the headset has (Fly With's Quest controllers)
 		if not headset and entry.has("headset_items"):
 			entry["items"] = entry["items"].filter(func(pair: Array) -> bool: return not entry["headset_items"].has(pair[0]))
