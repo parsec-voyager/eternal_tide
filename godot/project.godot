@@ -24,6 +24,11 @@ openxr/reference_space=0
 ; (off, as it is unless said: the headset's plugin, in checkouts that have it, asks before Godot has set it up, and each
 ; start warned "Property not found")
 openxr/extensions/hand_tracking=false
+; A PC's headset (docs/pc-vr.md) is started by the game's own switch alone, --xr-mode on, which turns both of the above
+; on. Its controllers' buttons by a map of our own: Godot's has none for Valve's, HTC's or Microsoft's
+openxr/default_action_map.pc="res://vr_controllers.tres"
+; Where none is found the game's own menu says so (menu.gd), not a window of the system's
+openxr/startup_alert.pc=false
 
 [shader_globals]
 

@@ -6,9 +6,10 @@
 # --test= added by the runner (@test=<name>: another test's script, flown this entry's way; @after=<tool>: a tool
 # of tools/ run on the Mac with --verdict and the test's pictures, its lines the test's too); @flight:<map> is the newest recorded flight of that map (flights/), @out a folder of the
 # test's own (--out= is godot_test.sh's); --map=@made:<name> a map one of this repo's tools makes (regress.sh's
-# make_map); @res=WxH the window's size (Godot's --resolution); @fps=N every frame 1/N s of the flight, however long it
-# took (Godot's --fixed-fps: for a flight that has to be even on a busy machine too). @script: a test that
-# is a script of its own with no flight (extends SceneTree), run headless. @beside: one that's flown while others are, on
+# make_map); a map in godot/tests/maps/ is one only tests fly (exported, so not in git; out of godot/maps/, all of whose
+# maps the game lists and the headset's app holds); @res=WxH the window's size (Godot's --resolution); @fps=N every
+# frame 1/N s of the flight, however long it took (Godot's --fixed-fps: for a flight that has to be even on a busy
+# machine too). @script: a test that is a script of its own with no flight (extends SceneTree), run headless. @beside: one that's flown while others are, on
 # a Mac (tools/regress.sh says how): what it checks waits for what it needs, not for so many frames or seconds, and it
 # uses no port. A new test starts without. For a run with the repo's own maps alone
 # (`regress.sh <out> public`): @public=no, left out of it; @public=--maps=<...>, this in place of the test's own --maps=.
@@ -102,7 +103,7 @@ replay_smooth         | mac   | 90  | @fps=72 --map=res://maps/torus_strapwork.j
 replay_smooth_sphere  | mac   | 90  | @test=replay_smooth @fps=72 --map=res://maps/sphere_cube_sierpinski.sphere.json
 replay_smooth_fractal | mac   | 90  | @test=replay_smooth @fps=72 --map=res://maps/sierpinski.fractal.json --autopilot=60 --dive=3
 replay_smooth_mandelbrot | mac | 90 | @test=replay_smooth @fps=72 --map=res://maps/mandelbrot.mandelbrot.json --autopilot=60 --dive=3
-replay_smooth_scene   | mac   | 90  | @test=replay_smooth @fps=72 --map=res://maps/r6c_looper.scene.json @public=no
+replay_smooth_scene   | mac   | 90  | @test=replay_smooth @fps=72 --map=res://tests/maps/r6c_looper.scene.json @public=no
 replay_smooth_march   | mac   | 120 | @test=replay_smooth @fps=72 --map=@made:menger.march.json --autopilot=60 --dive=3
 replay_smooth_copies  | mac   | 120 | @test=replay_smooth @fps=72 --map=res://maps/fork.copies.json --autopilot=60 --dive=3
 replay_movie          | mac   | 180 | @res=1280x720 --window --map=res://maps/torus_strapwork.json --spectator --no-link --replay-state=@flight:torus_strapwork --replay-smooth --replay-speed=0 --replay-from=10 --replay-to=12 --movie=@out/movie.mp4 --ffmpeg=/opt/homebrew/bin/ffmpeg
@@ -120,7 +121,7 @@ spectator_order       | mac!  | 120 | @res=1280x720 --window --map=res://maps/da
 spectator_switch      | mac!  | 60  | @res=1280x720 --window --map=res://maps/torus_strapwork.json
 link_switch           | mac!  | 60  | @script
 profile_kept          | mac   | 60  | @script
-follow_refused        | mac   | 200 | @beside @res=1280x720 --window --map=res://maps/torus_strapwork.json --maps=sphere_cube_sierpinski.sphere,sierpinski.fractal,mandelbrot.mandelbrot,r6c_configs.scene @public=--maps=sphere_cube_sierpinski.sphere,sierpinski.fractal,mandelbrot.mandelbrot
+follow_refused        | mac   | 200 | @beside @res=1280x720 --window --map=res://maps/torus_strapwork.json --maps=sphere_cube_sierpinski.sphere,sierpinski.fractal,mandelbrot.mandelbrot,res://tests/maps/r6c_configs.scene.json @public=--maps=sphere_cube_sierpinski.sphere,sierpinski.fractal,mandelbrot.mandelbrot
 syphon_out            | syphon | 120 | --map=res://maps/torus_strapwork.json --seconds=12 --shot=6
 ui_controller         | mac   | 90  | @beside --map=res://maps/torus_strapwork.json
 ui_fits               | mac   | 120 | @beside --map=res://maps/torus_strapwork.json

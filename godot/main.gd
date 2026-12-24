@@ -58,7 +58,7 @@ var frames_also: Array[Camera3D] = []
 ## A test's (tests/frames_view.gd --eyes=): the frames given two eyes this far apart (the camera's near distances) with
 ## lenses off their middles, as a headset gives them, in place of the camera's one. The picture is still the camera's.
 var frames_pair := 0.0
-## The headset (xr.gd), when OpenXR started (the Quest)
+## The headset (xr.gd), when OpenXR started (the Quest, or a PC's)
 var xr: Node
 ## The open map's file watched, and the map loaded again in place when it changes (reload.gd)
 var reload: Node
@@ -408,7 +408,8 @@ func _ready() -> void:
 	hud.readouts_shown = ui.app("readouts")
 	for part in hud.horizon_parts:
 		hud.horizon_parts[part] = ui.app("horizon_" + part)
-	# The headset, if OpenXR started (project setting xr/openxr/enabled, on for Android: the Quest)
+	# The headset, if OpenXR started (project setting xr/openxr/enabled, on for Android: the Quest; a PC's by
+	# start_over()'s words alone)
 	var openxr := XRServer.find_interface("OpenXR")
 	if openxr != null and openxr.is_initialized():
 		xr = Node.new()
@@ -767,11 +768,13 @@ func fit_map(node: Node3D) -> void:
 	if node.has_method("set_pieces_most"):
 		# (the panel's own word for the device: at the first map's load the headset's xr isn't made yet, and the headset
 		# drew to the screen's ceiling, 32,700 pieces on the smooth knot, 16 December 2026)
-		var most := PIECES_MOST_HEADSET if ui.headset else PIECES_MOST_SCREEN
+		# (a PC's headset is drawn by the computer: the screen's)
+		var standalone: bool = ui.headset and not ui.pc
+		var most := PIECES_MOST_HEADSET if standalone else PIECES_MOST_SCREEN
 		# (and in the headset each level no further out than Detail 70% built it: its builder can't keep up with more
 		# on a smooth map yet)
 		# (a test's --reach-most=<cells> in its place: the headset's frames flown on the Mac)
-		var reach_most := REACH_MOST_HEADSET if ui.headset else 0.0
+		var reach_most := REACH_MOST_HEADSET if standalone else 0.0
 		for argument in Args.user():
 			if argument.begins_with("--pieces-most="):
 				most = float(argument.trim_prefix("--pieces-most="))
@@ -1061,6 +1064,21 @@ func menu_button() -> void:
 		menu.open()
 
 
+## The game closed and started over, in a PC's headset or on its screen: which it is, and what draws it, is settled
+## before any of these scripts runs. (docs/pc-vr.md has the same words for Steam's launch option)
+const VR_START := ["--xr-mode", "on", "--rendering-method", "mobile"]
+
+func start_over(vr: bool) -> void:
+	# (Godot's own program needs the project's folder said, an exported game has it in it)
+	var words := [] if OS.has_feature("template") else ["--path", ProjectSettings.globalize_path("res://")]
+	var asked := Array(Args.user()).filter(func(a: String) -> bool: return a != "--vr")
+	if vr:
+		words.append_array(VR_START)
+		asked.append("--vr")
+	OS.set_restart_on_exit(true, PackedStringArray(words + (["--"] + asked if not asked.is_empty() else [])))
+	get_tree().quit()
+
+
 ## The first lesson (lesson.gd), from the menu, on a world of its own
 func start_lesson() -> void:
 	menu.leave()
@@ -1091,6 +1109,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		leave_lesson()
 	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE and not busy() and camera.flies():
 		menu.open()
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE and busy() and xr != null:
+		# (what's open is in a picture of its own for the headset, where the window's keys don't go)
+		menu_button()
 	elif event is InputEventKey and event.pressed and event.keycode == KEY_N and not maps.is_empty():
 		load_map(maps[(maps.find(map_path) + 1) % maps.size()])
 

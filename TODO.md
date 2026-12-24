@@ -1308,15 +1308,6 @@ Tests and comments:
   one: the four scene maps' models and files name the same meshes, as the exporter writes them (18 December).
   Left as it is.
 
-### [ ] A flight that starts past 1,000 halvings stands still at first
-
-The smooth Darb torus opened at places 1,060 halvings down and dived at 3 heights a second (without a screen, in the
-cloud, 23 December 2026): 3 of 5 flights stood still for 3 to 18 s on the way. The first surface build took 13 to 14 s
-to come in, and later one place stood 7 s at 1,115 halvings, another 3 s at 1,109. A dive's next builds start from its
-last one's cells (`World::face_about_from()`); the first has none and walks from the top, and so would a climb's deep
-down (not flown). A dive that comes down from the top has no such wait, so it takes a deep place saved and opened again.
-Origin: the surface's cells' own; found flying after PR 33.
-
 ### [ ] Bars cut wrong beside a smooth map's uneven corner
 
 On a smooth surface a tile whose root is a rounding off a corner where other than four quads (or six triangles) meet
@@ -1973,7 +1964,14 @@ ahead on 12 December, the user's choice: `org.eternaltide.flight`, the old app's
 
 ### [ ] A 72 to 90 Hz budget as a formal target
 
-### [ ] PC VR confirmed
+### [~] PC VR confirmed
+
+Origin: asked for by the user (24 December), for Steam. Last checked: 24 December, in a made-up headset alone.
+
+Built: the Windows and Linux game flown in a PC's headset, by "Fly in VR" in its start menu or a launch option's words
+(`docs/pc-vr.md`: how it starts and why not by itself, the controllers, what differs from the Quest's app). Left: a real
+headset, by its "What to try in a real one", on SteamVR and on Meta's own program (the user's Quest 3 by Link on a
+friend's PC is one way); then frame rates, and Steam's second launch option once the game has a page there.
 
 ### [ ] The README's demo video
 
@@ -1998,7 +1996,7 @@ GitHub has only the engine, as the add-on's wheels; the README's pitch says so, 
 ### [~] Slower PCs: the view in fewer pixels, and a plain word where the game can't run
 
 Origin: the user's question, 2026-12-24 (the game to run alike on every platform).
-Last checked: 2026-12-24, on e7ecc67: works in the cloud, the processor drawing; no PC's graphics card has drawn it yet.
+Last checked: 2026-12-24, on f37ef43: works in the cloud, the processor drawing; no PC's graphics card has drawn it yet.
 
 A screen's view is drawn in fewer pixels while the graphics card can't keep up, the same way on every map
 (`view_share.rs`, `resolution.gd`; the panel's View, Performance, Auto Resolution: on for Windows and Linux, off on a

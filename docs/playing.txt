@@ -89,6 +89,19 @@ It always flies like a real drone. The settings (Tab), under Controller, show wh
 Assign button, and the Flight Mode: the maps start in 3D (Hard), so set the one you're used to.
 
 
+IN A VR HEADSET (Windows and Linux)
+
+With a headset connected to the computer (SteamVR's, or a Quest by Meta's own program), start its program first. Then
+"Fly in VR", at the bottom right of the game's menu, closes the game and opens it again in the headset. If it isn't
+there, no headset's program is set up on this computer. Nobody has tried this in a real headset yet: please say what
+you see, and with which headset. The very first time, take the First lesson there too.
+
+  Point and squeeze  the drone goes where a hand points, as hard as you squeeze its grip
+  Your head          looks around
+  Menu button        the menu (Valve Index: the left hand's B)
+  Center the view    in your headset's own menu, if you aren't looking straight ahead
+
+
 ANY TIME
 
   Esc                the menu, with the flight stopped meanwhile
