@@ -1282,6 +1282,28 @@ tried): the search ends short. The smooth Darb torus's face 26, random points a 
 halvings, 114 of 300 at 250, 224 of 300 at 300 (22 December 2026; before that day 85 of 150 at 220). A dive at 3
 heights a second gets there in 53 s, if it's held on the corner all the way.
 
+### [ ] Bars cut wrong beside a smooth map's uneven corner
+
+On a smooth surface a tile whose root is a rounding off a corner where other than four quads (or six triangles) meet
+has its bars cut by second derivatives that grow without bound there (`bars.rs`'s `Job::frames()`: a rise of 1e11), so
+they ask for cuts under a millionth of a tile, `split_along` gives up, and the bars stay as long as they came: a level's
+few widest bars sag toward the ground, their edges some 3% of their width off. Exactly on the corner it's right. Seen on
+the smooth Penrose sphere and Darb-i Imam torus as the add-on's Python handed them over (22 December 2026); the engine's
+own maps have those roots on the corner to the bit, so what's left is any other tile that near one.
+Origin: found comparing the add-on's old floors with the engine's, 22 December 2026.
+
+### [ ] A few far-off beams missing at the rim of what a giant level draws
+
+A build of the far-off frames of a rule's map asks each giant level's kept tiles as wide as its own window, and the
+levels between those it draws only as wide as the narrowest window (`sub_giants::build()`'s `need`). A level is cut from
+the one above it and reaches no further, so one with a wider window than the level above was kept for comes out short.
+Mostly nothing: down the Penrose sphere and plane at 2 heights a second 15 of 776 builds had a level some faces off, 1%
+of its faces at most, 20,000 to 50,000 drone heights away. At worst, one of the recorded builds 739 levels down the
+plane: 53 of 68 pieces. The mend tried: a level's need the widest window of the levels as fine as it and finer (as
+`Levels::tiles_by()` has it). Two of the recorded builds then differ from the add-on's old Python, which has the same
+fault, so their counts in `tests/sub_giants.rs` must be worked out anew.
+Origin: found checking the mend for the beams lost after a jump, 24 December 2026; the add-on's Python had it too.
+
 ### [ ] Cosmetics, if seen
 
 Cosmetics, if seen: beam ends on uneven meshes, pinholes on bent quads' floors, speckled crossings far away,
@@ -1699,8 +1721,6 @@ watch for: in the headset the farthest room looks only 12 m away with 20 m rooms
 
 Godot already calls the engine; this makes Blender call it too, so each feature is written once.
 
-### [ ] Blender's tick as one call into the engine (the scheduler and worker threads in Rust)
-
 ### [~] The add-on's flight features as a thin caller over the core
 
 The add-on's flight features as a thin caller over the core (R6's Blender half: flight.py's FlightFeatures, 2,000
@@ -1773,14 +1793,9 @@ d. flight.py's own pose math deleted (scale(), _loop_scale(), auto_scale(), tida
 gravity_pull(), stop_at_surface(), the odometer, controls.convert()), and the features vectors recorded from the
 core's side from then on.
 
-### [ ] The giant functions redesigned
-
-The giant functions redesigned (`parts.settle`, `surface_substitution.settle`, `level_bars`, `build_level`).
-
 ### [~] Each Python module deleted once its Rust version has flown
 
-Each Python module deleted once its Rust version has flown in Blender; `build_process.py` and
-`background.py` removed.
+Each Python module deleted once its Rust version has flown in Blender.
 - The sphere maps (22 December): the add-on's own math, about 3,500 lines (`sphere_chart.py`, `sphere_exact.py`,
   `parts_ico.py` and most of `sphere.py`, `sphere_ico.py`, `sphere_sierpinski.py`, `parts_sphere.py`, `planet.py`),
   replaced by the engine's through the binding (`py_sphere.rs`). In the cloud, against the version before: 336 pictures
@@ -1795,7 +1810,27 @@ Each Python module deleted once its Rust version has flown in Blender; `build_pr
   as two flights of one version are). With tiles streaming, a frame's ticks 1.5 ms in the middle where they were 3.9,
   the draws' slowest hundredth 18 ms where it was 28. On the Mac (23 December) the same paths too, within 0.4 mm, and
   ticks of 0.4 ms where they were 1.1. No longer read: Draco, PNG and WebP tiles, which Google's aren't (the view says
-  so). Left: the core's release with it, the add-on's wheels, a flight on the Mac over Google's tiles in a window.
+  so). Left: the add-on's half on core 0.33.0, a flight on the Mac over Google's tiles in a window.
+- The surface maps (22 December): their floors, 3D frames, giant levels, loops, recenters, point below and builds, some
+  14,000 lines of the add-on (most of `surface.py`, `surface_substitution.py`, `parts.py` and `background.py`; all of
+  `subdivision.py`, `parts_substitution.py`, `substitution.py`, `schedule.py`, `build_process.py`, `motif.py` and
+  others), replaced by `crates/surface`, one call a tick through the binding (`py_map.rs`'s SurfaceMap; SphereFrames
+  for a sphere's). In the cloud, against the version before, every build made in its tick: 59 flights over 25 maps on
+  the same path with the same loops, levels and pieces, the meshes the same to a float's last digits. (A last digit
+  apart in the drone's place grows eightfold a loop by 8: two flights that differ by one drift apart some ten loops on.)
+  On the smooth Penrose sphere and Darb-i Imam torus a few bars are cut finer (above, "Bars cut wrong beside a smooth
+  map's uneven corner"), at most 3 sight lines in 1,000 another color. At real time the old version fell up to 35 levels
+  behind the drone where the new keeps up. Left: a run on the Mac of pull request 52, the core's release with it, the
+  add-on's half.
+- The Mandelbrot floor's exact numbers (22 December): where it is in the complex plane, the reference orbit, its search
+  and skip-ahead tables, some 340 lines of `mandelbrot.py`, replaced by the engine's `mandelbrot.rs` through
+  `py_mandelbrot.rs`; the shaders and settings stay. Four made-up flights of 5,000 to 43,000 frames, down to a zoom of
+  1e290 and over 700 loops, old against new: every place saved, orbit and offset the same to the last bit, the tables
+  to their last digit; 0.4 ms a frame for 3.2. The dive and climb of `tools/core_flight_check.py` the same frame for
+  frame, twenty pictures of a dive to 1e10 pixel for pixel. Left: as above.
+- Left in Python: the digit fractals (`fractal.py`), until the general fractal engine takes them.
+- Once that's out, five functions of the engine that only the old Python called, and only their own tests call now:
+  `tiling::split_near`, `tiling::clip_half_planes`, `keep::from_point`, `near::lattice_given`, `Records::set_drawn`.
 
 ## 7. Housekeeping
 

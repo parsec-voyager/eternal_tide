@@ -368,6 +368,20 @@ impl Mesh {
         &self.corners[f]
     }
 
+    /// Whether a key is a point of the mesh's lattice m cells across a face
+    pub fn has(&self, key: &Key, m: &IBig) -> bool {
+        let on = |t: &IBig| *t >= IBig::ZERO && t <= m;
+        match key {
+            Key::Vertex(v) => *v < self.vertex_faces.len(),
+            Key::Edge(e, t) => *e < self.edge_sides.len() && on(t),
+            Key::Face(f, i, j) => match self.sides.get(*f) {
+                Some(3) => on(i) && on(j) && i + j <= *m,
+                Some(_) => on(i) && on(j),
+                None => false,
+            },
+        }
+    }
+
     /// Every (face, I, J) a key is
     pub fn params(&self, key: &Key, m: &IBig) -> Vec<(usize, IBig, IBig)> {
         match key {
