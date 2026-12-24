@@ -37,8 +37,8 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
 - **The game's tests side by side:** on the user's Mac `tools/regress.sh` flies those marked `@beside` in
   `tools/regress_tests.txt` three at once (`LANES=1` one after another), the others alone before them, while the Mac is
   cool. Most of their time is waiting for a map or flying it in real time. One that doesn't pass beside others is flown
-  again alone, and its line says both. On GitHub's Macs they go one after another: with 3 cores three at once saved
-  3 minutes of 25. What makes a test unfit is waiting for so many frames or seconds, not for what it's about to look at:
+  again alone, and its line says both. On the user's Mac that's some 40 minutes in place of 50 (24 December 2026, its
+  8 GB no fuller for it); GitHub's fly them one after another: with 3 cores three at once saved 3 minutes of 25. What makes a test unfit is waiting for so many frames or seconds, not for what it's about to look at:
   `camera_scale`, `sphere_modes`, `sphere_tiles_check`, `frames_view` and `surface_under_design` each failed so there.
 - **A made-up tileset is thousands of files** (`crates/earth/tests/stream.rs`), slow to write on Windows: no larger than
   what the test looks at. But hold a smaller one against the fault its test was written for: with every tile it waits
