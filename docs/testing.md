@@ -98,6 +98,11 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   `tests/fast_approach.gd` is for a surface that fills the view: beside a thin tree it says THROUGH of a flight that
   went past; `tests/blender_lines.gd` finds too few lines beside one (what it judges must still be ok). The lens clip
   held out, as over the solid fractals: `tests/fractal_lens_clip.gd`.
+  The kinds drawn whole (`copies/cells.rs`: the Cantor cubes, the Sierpinski tetrahedron) have the same tests on their
+  own maps ([maps.md](maps.md) says how to have them beside today's). `march_check.gd` holds places against the engine
+  and no colors: those are `copies_flight.gd`'s, in a window. At a small one its pixels are big and the pieces picked
+  few pixels wide, which finds more (`--resolution 320x180`). The panel's lines leave them alone:
+  `tests/blender_lines.gd --none`.
 - **Engine optimizations meant to keep results:** cut both ways in place over a pilot's flight replay and compare
   (tiles and window); the engine's tests for pure arithmetic.
 - **The core, its Python binding or a vector:** the Rust tests ("Quick tests" above has the quickest way) and
@@ -120,6 +125,9 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   `tools/stand_in_headset.sh`.
 - **Anything at all:** `tools/regress.sh <out> mac` (the verdict tests the batteries don't fly; `quest` in the
   headset).
+- **Orbit, zoom, or the pose drawn between two steps:** `tests/orbit_height.gd` on a sphere map: the height held as the
+  drone orbits, from a few loops down to where the globe's center is past what its numbers hold. (Not on the Earth: its
+  hills change the height.)
 - **Loading a map, the panel's settings on it, or what a followed flight carries:** `tests/reload_map.gd` on a map of
   each kind (its file changed, broken, put back, changed with a setting and in a pause while it's flown, by an
   autopilot's dive and by the sticks; `--with=<file>` for another shape under the drone). A tree without a top fails its

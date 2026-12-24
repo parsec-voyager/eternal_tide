@@ -1,6 +1,7 @@
-//! A solid fractal drawn in fewer pixels than the view's: a pass before the view's, into a picture of its own
-//! (march_low.gdshaderinc: a canvas item, no 3D of Godot's), which the view then lays over itself by each pixel's own
-//! ray (march_picture.gdshader). On a headset both eyes are in the one picture, side by side.
+//! A solid fractal drawn in fewer pixels than the view's (on a screen in as many, too, for the coarser pass's sake):
+//! a pass before the view's, into a picture of its own (march_low.gdshaderinc: a canvas item, no 3D of Godot's), which
+//! the view then lays over itself by each pixel's own ray (march_picture.gdshader). On a headset both eyes are in the one
+//! picture, side by side.
 //!
 //! Not by the view's own scaling_3d_scale: a headset's system has the view drawn in a part of its picture, smaller as
 //! the GPU's load goes up (docs/quest.md, "Dynamic resolution"), and Godot (4.7) holds that part against the scaled
@@ -9,6 +10,9 @@
 //!
 //! A headset is asked where its eyes are once more as Godot begins to draw, after this pass was aimed: the head may have
 //! turned a hair since. So the pass goes by where the camera is now, and the view looks its pixels up by where they look.
+//!
+//! A coarser pass still goes before that one: a ray for each block of pixels (march_first.gdshaderinc), from whose end theirs
+//! start. Its viewport is the picture's child, as Godot draws a viewport's children before it.
 //!
 //! What it saves is held against what a headset itself does for a view that's too heavy: it has half the pixels drawn each
 //! way, and the edges coarser still. So the share is one of the pixels the view is drawn in at the time (xr_region.rs),
@@ -122,11 +126,16 @@ pub(crate) fn shader(path: &str) -> Result<Gd<Shader>, String> {
     shader.ok_or(format!("no shader at {path}"))
 }
 
+/// The pixels across and down that share a ray of the first pass (march_blocks.gdshaderinc's)
+const BLOCK: i32 = 4;
+
 /// The pass: its viewport, a child of the map's node, and the material the fractal is drawn into it with (the fractal's
-/// own uniforms are march.rs's to set)
+/// own uniforms are march.rs's to set); and the first pass's
 pub(crate) struct Low {
     viewport: Gd<SubViewport>,
     pub(crate) material: Gd<ShaderMaterial>,
+    first: Gd<SubViewport>,
+    pub(crate) first_material: Gd<ShaderMaterial>,
     /// The picture's size when the last frame was drawn with the pass on (None: off then). It's shown once it has been
     /// drawn at the size it is.
     drawn: Option<Vector2i>,
@@ -138,24 +147,37 @@ pub(crate) struct Low {
     held: Option<f64>,
 }
 
+/// A viewport that a shader fills, not yet drawn
+fn filled(name: &str, shader: &Gd<Shader>) -> (Gd<SubViewport>, Gd<ShaderMaterial>) {
+    let mut material = ShaderMaterial::new_gd();
+    material.set_shader(shader);
+    let mut viewport = SubViewport::new_alloc();
+    viewport.set_name(name);
+    viewport.set_disable_3d(true);
+    viewport.set_use_hdr_2d(true);
+    viewport.set_size(Vector2i::new(2, 2));
+    viewport.set_update_mode(UpdateMode::DISABLED);
+    // (far bigger than its picture can be: the shader keeps it to the part that's drawn, from the very frame it changes)
+    let mut cover = ColorRect::new_alloc();
+    cover.set_material(&material);
+    cover.set_size(Vector2::splat(65536.0));
+    viewport.add_child(&cover);
+    (viewport, material)
+}
+
 impl Low {
-    /// The pass drawn with a shader (march_bulb_low.gdshader's kind), not yet on
-    pub(crate) fn new(shader: &Gd<Shader>) -> Low {
-        let mut material = ShaderMaterial::new_gd();
-        material.set_shader(shader);
-        let mut viewport = SubViewport::new_alloc();
-        viewport.set_name("low");
-        viewport.set_disable_3d(true);
-        viewport.set_use_hdr_2d(true);
-        viewport.set_size(Vector2i::new(2, 2));
-        viewport.set_update_mode(UpdateMode::DISABLED);
-        // (far bigger than its picture can be: the shader keeps it to the part that's drawn, from the very frame it changes)
-        let mut cover = ColorRect::new_alloc();
-        cover.set_material(&material);
-        cover.set_size(Vector2::splat(65536.0));
-        viewport.add_child(&cover);
+    /// The pass drawn with a shader (march_bulb_low.gdshader's kind), and the first one with its own
+    /// (march_bulb_first.gdshader's), not yet on
+    pub(crate) fn new(shader: &Gd<Shader>, first_shader: &Gd<Shader>) -> Low {
+        let (mut viewport, mut material) = filled("low", shader);
+        let (first, first_material) = filled("first", first_shader);
+        viewport.add_child(&first);
+        if let Some(drawn) = first.get_texture() {
+            material.set_shader_parameter("first", &drawn.to_variant());
+        }
         let held = crate::user_args().iter().find_map(|x| x.strip_prefix("--bend=")?.parse::<f64>().ok());
-        Low { viewport, material, drawn: None, eyes: Vec::new(), bend: 0.0, each: Vector2i::ZERO, held }
+        let (eyes, each) = (Vec::new(), Vector2i::ZERO);
+        Low { viewport, material, first, first_material, drawn: None, eyes, bend: 0.0, each, held }
     }
 
     /// Whether the picture's fourth number is kept as the shader wrote it (Godot reads a picture's that isn't see-through
@@ -202,8 +224,12 @@ impl Low {
         let size = Vector2i::new(count * most.x, most.y);
         let ready = self.drawn == Some(size);
         if !ready {
+            let blocks = |pixels: i32| (pixels + BLOCK - 1) / BLOCK;
+            self.first.set_size(Vector2i::new(count * blocks(most.x), blocks(most.y)));
             self.viewport.set_size(size);
-            self.viewport.set_update_mode(UpdateMode::ALWAYS);
+            for viewport in [&mut self.first, &mut self.viewport] {
+                viewport.set_update_mode(UpdateMode::ALWAYS);
+            }
         }
         self.drawn = Some(size);
         // (bent, its last pixels are big ones: the view's edge falls on the middle of them, not half of one further out,
@@ -229,6 +255,7 @@ impl Low {
             material.set_shader_parameter("picture_used", &used);
             material.set_shader_parameter("picture_eyes", &count.to_variant());
         };
+        tell(&mut self.first_material, count);
         tell(&mut self.material, count);
         for material in shown_by {
             tell(material, if ready { count } else { 0 });
@@ -239,7 +266,9 @@ impl Low {
     /// The pass not drawn this frame, and nothing shown of it
     pub(crate) fn stop(&mut self, shown_by: &mut [&mut Gd<ShaderMaterial>]) {
         if self.drawn.take().is_some() {
-            self.viewport.set_update_mode(UpdateMode::DISABLED);
+            for viewport in [&mut self.first, &mut self.viewport] {
+                viewport.set_update_mode(UpdateMode::DISABLED);
+            }
             for material in shown_by {
                 material.set_shader_parameter("picture_eyes", &0.to_variant());
             }

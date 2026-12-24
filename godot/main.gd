@@ -523,8 +523,8 @@ func app_changed(id: String, value: Variant) -> void:
 ## The panel's Cavity and Outlines: Blender's Solid view's lines, put on the view's picture once everything in it is
 ## drawn (lines.gd). Both off, there's nothing on the view's compositor, and the renderer makes no picture of the normals.
 func show_lines() -> void:
-	var cavity := lines_on("cavity")
-	var outlines := lines_on("outlines")
+	var cavity := lines_on("cavity", map)
+	var outlines := lines_on("outlines", map)
 	if not cavity and not outlines:
 		# (another's is left alone: tests/eye_pictures.gd's)
 		if lines != null:
@@ -547,21 +547,24 @@ func show_lines() -> void:
 func fit_lines(node: Node3D) -> void:
 	# A scene map's own outlines (its objects' back faces drawn wider, black), which stand aside for Blender's
 	if node.has_method("set_own_outlines"):
-		node.set_own_outlines(not lines_on("outlines"))
+		node.set_own_outlines(not lines_on("outlines", node))
 	# A solid fractal's pixels, which way they face and how far off they are (march_lined.gdshaderinc)
 	if node.has_method("set_lined"):
-		node.set_lined(lines_on("cavity") or lines_on("outlines"))
+		node.set_lined(lines_on("cavity", node) or lines_on("outlines", node))
 
 
-## Whether the panel's Cavity or Outlines is drawn: on the screen's renderer only (the headset's has no picture of the
-## normals), and not over the Earth, whose tiles have no edges to draw (the add-on's Earth has neither in Blender), nor
-## in the endless rooms: a bent space's beams are drawn nearer than they are (rooms/look.rs), and lines.gd goes by the
-## depth for the fog and by a normal their material doesn't give
-func lines_on(id: String) -> bool:
+## Whether the panel's Cavity or Outlines is drawn over a map's node (the one flown, or a new one of its file made ready:
+## reload.gd): on the screen's renderer only (the headset's has no picture of the normals), and not over the Earth, whose
+## tiles have no edges to draw (the add-on's Earth has neither in Blender), nor in the endless rooms: a bent space's beams
+## are drawn nearer than they are (rooms/look.rs), and lines.gd goes by the depth for the fog and by a normal their
+## material doesn't give; nor on a map with nothing that takes a line (the Cantor cubes: ErCopies.has_lines()), where
+## they'd cost a frame all the same: every pixel's normal and depth drawn first and then looked at
+func lines_on(id: String, node: Node3D) -> bool:
 	# (headless Godot says it's the screen's renderer too, with no device to draw on)
 	return xr == null and RenderingServer.get_current_rendering_method() == "forward_plus" \
 		and RenderingServer.get_rendering_device() != null and bool(ui.app(id)) \
-		and not (map_path.ends_with(".earth.json") or map_path.ends_with(".rooms.json"))
+		and not (map_path.ends_with(".earth.json") or map_path.ends_with(".rooms.json")) \
+		and not (node != null and node.has_method("has_lines") and not node.has_lines())
 
 
 ## The flight's sound as the panel has it now (sound.gd): made if any of it is on (it goes by itself once it's all off).

@@ -49,6 +49,7 @@ earth_synthetic       | mac   | 300 | @res=1280x720 --window --map=res://maps/go
 fast_approach         | mac   | 300 | --map=res://maps/google_earth.earth.json --tiles=synthetic
 fractal_flight        | mac   | 300 | --map=res://maps/sierpinski.fractal.json
 mandelbrot_settings   | mac   | 180 | --map=res://maps/mandelbrot.mandelbrot.json
+orbit_height          | mac   | 120 | --map=res://maps/sphere_cube.sphere.json
 rooms_flight          | mac   | 200 | --map=res://maps/rooms.rooms.json
 under_surface         | mac   | 120 | --map=res://maps/mandelbrot.mandelbrot.json
 under_sphere          | mac   | 120 | @test=under_surface --map=res://maps/sphere_cube.sphere.json
@@ -81,6 +82,14 @@ copies_climb          | mac   | 300 | --map=@made:climb.copies.json
 copies_climb_odd      | mac   | 300 | @test=copies_climb --map=@made:odd.copies.json
 copies_lens_clip      | mac   | 200 | @test=fractal_lens_clip --map=@made:forest.copies.json
 copies_reload         | mac   | 200 | @test=reload_map --map=@made:forest_in.copies.json --autopilot=200 --dive=0.6
+# (the kinds drawn whole, a ray a pixel; the Sierpinski by the old map's own file)
+cells_cantor          | mac   | 200 | @test=march_check --map=@made:cantor.copies.json --drone
+cells_sierpinski      | mac   | 200 | @test=march_check --map=@made:sierpinski.copies.json --drone
+cells_flight          | mac   | 300 | @res=480x270 @test=copies_flight --map=@made:cantor.copies.json --loops=3
+cells_flight_tetra    | mac   | 300 | @res=480x270 @test=copies_flight --map=@made:sierpinski.copies.json --loops=3
+cells_climb           | mac   | 300 | @res=480x270 @test=copies_climb --map=@made:cantor.copies.json
+cells_lines           | mac   | 200 | @test=blender_lines --map=@made:cantor.copies.json --none --rounds=1
+cells_reload          | mac   | 200 | @test=reload_map --map=@made:cantor.copies.json --autopilot=200 --dive=0.6
 
 # A logged flight's movie (tools/flights.sh movie): on the course flown, across each kind of map's loops
 replay_smooth         | mac   | 90  | --map=res://maps/torus_strapwork.json

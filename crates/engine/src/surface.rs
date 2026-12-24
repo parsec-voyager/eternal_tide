@@ -22,7 +22,9 @@ pub const FINE: f64 = 1.0;
 /// others, "Enhanced Sphere Tracing", 2014). Over 8 dives' views (2026-12-22) it took 18.5 steps a ray for the sponge's
 /// 23.5, the rays still under way after MOST_STEPS a fifth as many. (The bulb's: [`crate::march::bulb::RELAX`].)
 pub const RELAX: f64 = 1.5;
-pub const MOST_STEPS: usize = 160;
+/// The most steps of a ray. The shaders' have 160, a picture's a first pass's before them (march_first.gdshaderinc): along
+/// the horizon of a wall they get further than a ray that takes as many alone.
+pub const MOST_STEPS: usize = 640;
 /// Within this share of how far off the surface was at a move's start, the move has met it (stop at surface)
 pub const MET: f64 = 1.0e-3;
 /// The most steps a move is marched in
