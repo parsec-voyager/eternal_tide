@@ -1477,6 +1477,47 @@ Added with the user's go, 21 December, now that Claude Code and Codex both work 
 
 ## 5. New combinations and engines
 
+### [~] The Earth wrapped onto other shapes
+
+The user, 23 December: "im interested in applying earth tiles to non sphere shapes", conformally, "that way things can
+look distorted from high up, but flatten out and look normal when you dive in", with the monkey as the test, "both smooth
+and mesh"; the fog should "match the shape of the object recieving the earth tiles" (they picked it thicker where the
+ground is stretched). It takes the place of Google's tiles on a sphere map (dropped the same day), and their own Google
+map stays as it is. How it works and how a map is made: docs/earth.md, "On other shapes".
+
+Origin: a new map, no bug.
+
+Done: both monkeys drawn with a made-up planet, from outside the whole shape down to a town's streets, the fog and the
+glow following the shape (pictures and a filmed dive, in the cloud). Flown there too, auto scale on: 14 dives straight
+down from 30,000 km at 20 to 1,000 newtons, 6 on the smooth monkey and 8 on the flat-faced one, all come to rest on the
+ground, 12 drone lengths off. The first ones on the flat-faced monkey didn't always: the search for the ground took down
+as toward the planet's middle (how far down to look, the tiles about the drone, the holes' footprints), so from under a
+finer tile come in over it the drone took the shape's far side for its ground. Mended, and the streaming test has a shape.
+Flown from the head over an ear's rim and on (six flights, 300 and 40 km up, the pilot's and the Easy controls): never
+under the ground. Two more slips of the shape's found and mended there and in more dives, each with a test: while a tile
+was loading, a thin part's far side was taken for the ground (over the smooth ear's tip the drone's size swung seven
+times over; now 1.18 times in a frame at most), and under a finer tile come in over it, by the tile's edge, the drone was
+moved into the ground beside it, half a second long (now lifted straight up: 4 frames under at most in 12 dives at 1,000
+newtons).
+
+Left:
+- Which way is up turns at once where the nearest ground passes from one part of the shape to another: up to 34 degrees in
+  a frame round the smooth ear, 88 where flat faces meet. The picture doesn't jump (three such places compared, on the
+  smooth monkey), and the Easy controls ease it (the view at most 2.6 degrees a frame); the HUD's horizon jumps, as on
+  any flat-faced map. How it feels is a pilot's to say.
+- A pilot's own flight, on the Mac and then worn.
+- On the Quest both monkeys are too slow: 44 to 64 fps (24 December, nothing worn), most of it the ground. More than half
+  of the tiles in view are hidden behind the body, and each of their pixels works the air out in full. The mends are the
+  next pull request.
+- The monkeys' own meshes joined into one closed surface (head and eyes) by scripts that aren't in the repo.
+- Google's tiles on a shape: not tried (a billed session, the user's to start), and their terms are silent on bending.
+  The synthetic tileset, whose tiles are made as theirs are, goes on.
+
+Last checked: 2026-12-24, this pull request: the flights above, in the cloud with software drawing; the Earth
+as it was, five views nine times over against main's (the same to the last pixel but in two runs, 1 to 3 pixels of
+230,400, why isn't known; main's own runs were all the same; made before the last two mends, which change nothing on a
+globe), `earth_synthetic` and `fast_approach` (16 dives) PASS.
+
 ### [~] A general fractal engine, copies of copies, in place of the digit fractals
 
 The user, 13 December: "i want the generality and dont want to limit myself, a forest of trees was just one
