@@ -1491,7 +1491,7 @@ Decided (the user, 22 December):
   and a cube is either whole or its 8 corners, with no shape between.
 
 One system with the solid fractals (the Mandelbulb and the Menger sponge, drawn a pixel at a time by marching rays:
-`march.rs`, being written on a branch of its own), two ways of drawing (the user, 22 December):
+`march.rs`), two ways of drawing (the user, 22 December):
 - Shared: the drone's place (a center in whole numbers, a unit with its own exponent, scaled by a power of two about
   the drone), auto scale, stop at surface, clicks, the HUD's height and horizon, the spectator's state, the map file's
   outer keys. Each fractal answers the same questions: how far the nearest surface is and which way, how far a line may
@@ -1577,25 +1577,27 @@ Last checked: 24 December.
   tried. Its distance doesn't tell (a wall's is the same from both sides, and stop at surface then holds the drone
   in), so the engine is asked whether it's inside (`Flown::inside()`), and the map's loading warns of it.
 
-### [~] Solid fractals drawn a ray a pixel: the Menger sponge and the Mandelbulb (`march.rs`)
+### [~] Solid fractals drawn a ray a pixel: the Menger sponge, the Mandelbulb and the Mandelbox (`march.rs`)
 
 A first trial, 22 December, written from the published math (docs/research.md): a map kind of its own, `.march.json`
-(`tools/march_map.py`), nothing else changed. Both fly with auto scale, stop at surface, clicks and the spectator
+(`tools/march_map.py`), nothing else changed. All fly with auto scale, stop at surface, clicks and the spectator
 view. The sponge is sharp at any depth (flown headless to 1e-340, eight minutes at full throttle and never through a
 wall, drawn and checked at 1e-102, its numbers at 1e-250, at corners and edges too). The Mandelbulb is rich to some 6
-to 12 decades down, then drawn out into smooth sheets, its own shape.
+to 12 decades down, then drawn out into smooth sheets, its own shape. The Mandelbox (the user's wish) is the first made
+from a list of steps, the way for any new shape; it keeps its forms at any depth (flown headless to 1e-277, drawn and
+checked at 1e-100, its numbers at 1e-300, on creases too). The user likes the look of all three (22 December, from
+pictures).
 Last checked: 22 December.
-- The user likes the look (22 December, from pictures). The Mandelbox comes next (the user's wish), a pull request of its
-  own after this one.
 - In the headset (22 December, `tests/march_time.gd`; 13.9 ms is a frame's room, 2.1 of it taken with nothing drawn), the
   GPU's ms at 1.0, 0.7 and 0.5: the sponge 11.2, 11.2 and 6.2, deep down 19.7, 12.4 and 11.7, at an edge 23.1, 12.0 and
   11.3; the Mandelbulb from outside 11.4, 11.3 and 10.7, close to it 88, 31 and 18.6, deep down 94, 33 and 19.4. Maps open
   at 0.5: 72 fps but for close to the bulb and deep down it, 52 and 48.
 - Nothing on a fractal visibly moves as you near it, detail only appears (the user's rule, 23 December: "like the way
-  frames appear on a flat surface as you get closer"). The sponge held to it already; the bulb's bumps swelled out of
-  smooth walls and its patches changed color. Its rays now stop at half the distance off, and a step of its orbit colors
-  only its own small spots (24 December, the user's pick from a film): 4 times nearer, 7 to 8 of 10 points have the
-  color they had (4 to 6 before). It takes 2% more steps a ray from outside, 17 to 22% more close up and deep down.
+  frames appear on a flat surface as you get closer"). The sponge and the Mandelbox held to it already; the bulb's bumps
+  swelled out of smooth walls and its patches changed color. Its rays now stop at half the distance off, and a step of
+  its orbit colors only its own small spots (24 December, the user's pick from a film): 4 times nearer, 7 to 8 of 10
+  points have the color they had (4 to 6 before). It takes 2% more steps a ray from outside, 17 to 22% more close up and
+  deep down.
 - Then the bulb was made faster with the same picture (24 December, `LONGER` and `CURVED` in `march/bulb.rs`): close up
   and deep down a frame takes some half the time or less in software drawing. In the headset (24 December), GPU ms at 1.0,
   0.7 and 0.5, before both changes, with the first, with both: from outside 11.2, 11.6 and 10.6; 12.9, 11.6 and 11.4;
@@ -1604,11 +1606,14 @@ Last checked: 22 December.
 - On the Mac (24 December, 8.3 to 9.3 ms a frame with nothing drawn, one run each), ms a frame at 1.0, 0.7 and 0.5, before
   both changes and with them: close to the bulb 307, 165 and 86; 203, 108 and 58. Deep down 374, 211 and 109; 218, 129 and
   72. From far away it's slower: 17.9, 14.1 and 10.5; 23.2, 16.0 and 12.1, not looked into. The sponge at 1.0 and 0.5: 24
-  and 9.4, at an edge 72 and 28.
+  and 9.4, at an edge 72 and 28. The Mandelbox: whole 53 and 19, close to it 433 and 138, where it's densest 475 and 156,
+  deep down 290 and 99: too slow for the headset close up as it is, where it hasn't been timed.
 - A heavy view that follows a light one has a long frame or two there, 101 to 313 ms at 1.0, each once: the headset draws it
   at the light one's size, three times the pixels, till its system has shrunk it a second or two later (its log's
   `SF=0.89` with `App=291ms`, then `SF=0.50`). That's the bulb's long frame; the sponge's 101 to 116 ms look like two such
   in a row, not made sure of. At 0.5 it should be a fifth of that. Nothing done about it.
+- The sponge and the bulb stay on their own code: as lists they look the same and go as deep, but cost about 2 to 3 times
+  the frame (`march.rs`). An equation typed in could come later, on the same arithmetic (docs/research.md).
 - To do if it goes on: a first pass at a few pixels a ray, the rest starting from it; the picture's edges smoothed (each
   pixel is one ray, so they crawl); its depth written, for anything drawn among it; a gap of the bulb's too thin for
   the drone told from a wall (five minutes into a dive, 1e-74, among sheets thinner than itself, it stood still).

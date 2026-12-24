@@ -1227,7 +1227,7 @@ fn trees_the_sponge_and_the_bulb_answer_the_same_questions() {
     let at = |rules: Rules, center: V3, unit: f64| flown(&Arc::new(rules), center, unit);
     let sponge = Point::new(["1.5", "0.4", "0.2"], 0.05).unwrap();
     let bulb = Point::new(["1.1", "0.7", "0.4"], 0.02).unwrap();
-    let solid = |kind: march::Kind, place: &Point| Seen::new(kind, place, [0.0; 3], 1.0, 2000.0);
+    let solid = |kind: march::Kind, place: &Point| Seen::new(&kind, place, [0.0; 3], 1.0, 2000.0);
     let all: [(&str, Box<dyn Surface>); 4] = [
         ("tree", Box::new(at(tree, [0.8, 0.3, 1.2], 0.05))),
         ("endless tree", Box::new(at(endless, [0.8, 0.3, 1.2], 0.05))),
