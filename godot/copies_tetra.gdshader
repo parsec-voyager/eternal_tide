@@ -155,6 +155,7 @@ void fragment() {
 	vec3 shade = shades[wall < 0 ? er_wall(walls, own_face) : wall];
 	ALBEDO = er_wall_color(lit[face].rgb, shade, mean_color, wall_side, away) * fog.tint;
 	FOG = fog.fog;
+	ROUGHNESS = NO_LINES;
 	if (show != 0) {
 		ALBEDO = er_shown(at);
 		FOG = vec4(0.0);

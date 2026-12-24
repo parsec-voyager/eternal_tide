@@ -32,6 +32,9 @@ const int STEPS = 48;
 // many pixels to so many: specks of three colors a pixel each are what they are together, and don't sparkle
 const float MEAN_BELOW = 1.0;
 const float OWN_FROM = 5.0;
+// No piece's number for the panel's Outlines and Cavity (lines.gd): a line is as wide as the specks, and round each gap
+// just coming in it was a black dot
+const float NO_LINES = 0.0;
 // How far a piece reaches from its middle, in sides
 const float OUT = 0.8661;
 
