@@ -1,10 +1,12 @@
 extends Node
 ## Endless rooms in the headset (main.gd --map=res://maps/rooms.rooms.json --test=res://tests/xr_rooms.gd, by
 ## tools/quest_test.sh, no one need wear it; tools/rooms_map.py makes the map). Held still in the first room and then
-## close to a corner ("XR SHOT rooms_start", "XR SHOT rooms_corner": both eyes must show the same beams), then flown from
+## close to a corner ("XR SHOT rooms_start", "XR SHOT rooms_corner": both eyes must show the same beams), then two rooms
+## and more from the first one, turned from the way home and toward it ("XR SHOT rooms_arrow", "XR SHOT rooms_house": the
+## HUD's mark that way from the crosshairs, an arrow, and on the place, a house), then flown from
 ## window to window, whichever is most ahead of the head, at each of SPEEDS, then with the map hidden, LEG s each: "XR
 ## ROOMS <leg>" with its frames a second, the longest frame, the GPU's time a frame and what was drawn. Then XR ROOMS PASS,
-## or FAIL if a leg but the hidden one had under FPS frames a second (--fps=<n> in its place: 0 on a stand-in for a
+## or FAIL if the way home's mark was wrong or a leg but the hidden one had under FPS frames a second (--fps=<n> in its place: 0 on a stand-in for a
 ## headset, which can't tell) or no window was flown through.
 
 const Args := preload("res://args.gd")
@@ -87,6 +89,34 @@ func leg(name: String, speed: float) -> float:
 	return fps
 
 
+## The way home's mark, from where the head is: where it's drawn, and as what
+func home() -> bool:
+	var map = main.map
+	var xr = main.xr
+	var good: bool = not xr.home_layer.visible
+	for shot: Array in [["rooms_arrow", Vector3(-1.0, 0.4, 0.3)], ["rooms_house", Vector3(0.08, 0.05, -1.0)]]:
+		# (away from there, so home is toward it, as the drone's camera has it)
+		map.put(main.camera.global_basis.orthonormalized() * -shot[1].normalized() * 45.0)
+		await wait(1.0)
+		var layer: Node3D = xr.home_layer
+		var way: Vector3 = (layer.transform.origin - xr.head.transform.origin).normalized()
+		var wanted: Vector3 = shot[1].normalized()
+		var near: bool = shot[0] == "rooms_house"
+		if not near:
+			wanted = Vector3(wanted.x, wanted.y, 0.0).normalized() * xr.HUD.HOME_RING + Vector3.FORWARD
+		var off: float = rad_to_deg(way.angle_to(wanted))
+		# (its picture's up the way home, across the view)
+		var up := Vector2(layer.transform.basis.y.x, layer.transform.basis.y.y).normalized()
+		var turned: float = 0.0 if near else rad_to_deg(absf(up.angle_to(Vector2(wanted.x, wanted.y))))
+		print("XR ROOMS %s: the mark %s, %.2f degrees off, turned %.2f off, a house: %s" % [
+			shot[0], "shown" if layer.visible else "hidden", off, turned, xr.home_near])
+		# (from the head, a step from the drone's camera, the place is a little aside: it's 12 m off as drawn)
+		good = good and layer.visible and off < 3.0 and turned < 3.0 and xr.home_near == near
+		print("XR SHOT %s" % shot[0])
+		await wait(SHOT)
+	return good
+
+
 func run() -> void:
 	# (the headset's log is followed from a few seconds in)
 	await wait(9.0)
@@ -109,6 +139,7 @@ func run() -> void:
 	await wait(1.0)
 	print("XR SHOT rooms_corner")
 	await wait(SHOT)
+	var marked: bool = await home()
 	map.put(Vector3.ZERO)
 	for speed: float in SPEEDS:
 		slowest = minf(slowest, await leg("at %.0f m/s" % speed, speed))
@@ -116,6 +147,6 @@ func run() -> void:
 	await leg("hidden", 0.0)
 	map.visible = true
 	print("XR ROOMS %s: %d windows flown through, %.1f fps at the slowest"
-		% ["PASS" if passed > 0 and slowest >= least else "FAIL", passed, slowest])
+		% ["PASS" if marked and passed > 0 and slowest >= least else "FAIL", passed, slowest])
 	if "--quit-after" in Args.user():
 		get_tree().quit()

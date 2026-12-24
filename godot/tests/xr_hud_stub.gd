@@ -69,7 +69,7 @@ func run() -> void:
 	xr.horizon_drawn = main.hud.horizon_parts.duplicate()
 	xr.velocity_layer = OpenXRCompositionLayerQuad.new()
 	# (the marks' own layers: the crosshairs', orbit's pivot's, the horizon's two dots')
-	for layer in ["cross_layer", "pivot_layer"]:
+	for layer in ["cross_layer", "pivot_layer", "home_layer"]:
 		var made := OpenXRCompositionLayerQuad.new()
 		made.layer_viewport = xr.viewport(Vector2i(8, 8))
 		xr.set(layer, made)
