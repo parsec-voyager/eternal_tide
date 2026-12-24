@@ -1016,7 +1016,8 @@ impl ErEarth {
 }
 
 // (and the flight #[func]s every map class has alike: drone::flight_funcs!)
-crate::drone::flight_funcs!(ErEarth);
+// (the Earth's center is its world's origin)
+crate::drone::flight_funcs!(ErEarth, |_: &mut ErEarth, _: &Value| Some([0.0; 3]));
 
 #[godot_api]
 impl ErEarth {
