@@ -1,0 +1,18 @@
+{
+ "about": "The worlds as the start menu shows them (menu.gd), in this order: a map's file in maps/ and the name it goes by. One that isn't there is left out, one that isn't named here comes after these by its file's name. Each has its picture in worlds/ (<the map's name>.jpg).",
+ "worlds": [
+  {"map": "darb_torus_smooth_frames.json", "name": "The Ring"},
+  {"map": "monkey_penrose_smooth.json", "name": "The Monkey"},
+  {"map": "sphere_ico_sierpinski.sphere.json", "name": "The Globe"},
+  {"map": "knot_smooth.json", "name": "The Knot"},
+  {"map": "plane_penrose_frames.json", "name": "The Plain"},
+  {"map": "darb_sphere_frames.json", "name": "The Arch Moon"},
+  {"map": "sphere_penrose_frames.json", "name": "The Penrose Moon"},
+  {"map": "torus_strapwork.json", "name": "The Woven Ring"},
+  {"map": "plane_2x2_strapwork.json", "name": "The Woven Plain"},
+  {"map": "sphere_cube_sierpinski.sphere.json", "name": "The Carpet Globe"},
+  {"map": "mandelbrot.mandelbrot.json", "name": "The Mandelbrot Set"},
+  {"map": "sierpinski.fractal.json", "name": "The Pyramid"},
+  {"map": "gem_galaxy.fractal.json", "name": "The Gem Galaxy"}
+ ]
+}

@@ -44,6 +44,9 @@ layering or performance:
   wrong, with held pictures identical and the loops test at 10 pops. Watch for name collisions in renames into
   closures.
 - **Built against build-free floors:** `tools/floor_truth.sh`.
+- **The panel's Cavity and Outlines, or a solid material:** `tests/blender_lines.gd` on a map with frames, a scene map
+  and a fractal one: off, the picture is as without them; on, each line's strength is Blender's. It prints what they
+  cost, with `--rendering-method mobile` that they do nothing there.
 - **Engine optimizations meant to keep results:** cut both ways in place over a pilot's flight replay and compare
   (tiles and window); the engine's tests for pure arithmetic.
 - **The core, its Python binding or a vector:** `cargo test --release` and `tools/python_tests.sh` (CI's Python tests
@@ -59,6 +62,8 @@ layering or performance:
   back to back: a speedup of one kind of build can starve another.
 - **Threaded code:** run concurrency tests 24 copies at once on the Mac before pushing (a race once showed only on
   CI's slow Windows arm64).
+- **The menu, the lesson or the Easy controls:** `tests/menu_check.gd` (with `--menu`), `tests/lesson_check.gd` (a
+  made-up beginner flies it with each device) and `tests/easy_controls.gd`; all three run without a window.
 - **Anything at all:** `tools/regress.sh <out> mac` (the verdict tests the batteries don't fly; `quest` in the
   headset).
 - **Loading a map, the panel's settings on it, or what a followed flight carries:** `tests/reload_map.gd` on a map of
