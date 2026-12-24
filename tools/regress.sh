@@ -12,9 +12,13 @@
 # unlocked and held for quest (tools/quest_hold.sh).
 # public: the Mac's tests with nothing but this repo's own maps (vectors/maps/, and the sphere maps made from them), on a
 # Mac that hasn't the author's: a contributor's, or GitHub's (.github/workflows/mac.yml). A map that isn't public has
-# one flown in its place (stand_in, below), which its line says: a flat one, without a torus's bend, corners and seams,
-# so a pass says less of the floor and the frames than on the map the test was written on. What can't be flown that way
-# (@public=no in the list) is left out, and named at the end.
+# one flown in its place (stand_in, below), which its line says: a small one made up for it (tools/curved_maps.py), with
+# bends, corners and seams of its own, so a fault that shows on the author's alone still slips by. What can't be flown
+# that way (@public=no in the list) is left out, and named at the end.
+# On Linux and on Windows (in MSYS2's zsh; GODOT: Godot's program) `public` flies the tests marked @pc, on a machine
+# without a graphics chip too, where the processor draws (GitHub's: .github/workflows/game.yml). Their time limits are 4
+# times as long there, those marked @pc=headless aren't drawn at all, and of these the ones marked @beside too are flown
+# LANES at once.
 # On a Mac the tests marked @beside in the list are flown several at once (LANES, 3; 1: one after another, as the
 # headset's are, and `public`'s: on GitHub's Mac, with 3 cores, three at once saved 3 minutes of 25), after the others,
 # flown alone: those that go by the clock, or use the link's ports. One that doesn't pass beside others is flown again

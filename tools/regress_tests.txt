@@ -10,11 +10,13 @@
 # took (Godot's --fixed-fps: for a flight that has to be even on a busy machine too). @script: a test that
 # is a script of its own with no flight (extends SceneTree), run headless. @beside: one that's flown while others are, on
 # a Mac (tools/regress.sh says how): what it checks waits for what it needs, not for so many frames or seconds, and it
-# uses no port. A new test starts without. For a run with the repo's own maps alone
+# uses no port. A new test starts without. @pc: flown on Linux and Windows too, where GitHub's machines have no graphics
+# chip and the processor draws, 2 to 20 pictures a second; @pc=headless: the same without drawing, 72 frames a second,
+# for a test that looks at no picture. Marked once it has passed there several times in a row, on both: a new test starts
+# without. For a run with the repo's own maps alone
 # (`regress.sh <out> public`): @public=no, left out of it; @public=--maps=<...>, this in place of the test's own --maps=.
-# Left out are those that need more than a flat map (drone_shift, fog_match, frames_far, frames_glide: they fail on the
-# stand-ins, 23 December 2026; far_out: a flat one repeats as the drone climbs), the lesson's own world (lesson_check), a
-# pilot's own flight (spectator_order) or a planet's tiles. Nothing else is added:
+# Left out are those that need the lesson's own world (lesson_check), a pilot's own flight (spectator_order), a planet's
+# tiles, or a flight of a map of the author's (replay_smooth_scene). Nothing else is added:
 # --window gives a smaller window than none, and a test's pixel counts were set at the one it was verified in
 # (drone_shift's pivot mark: 112 pixels without, 20 with). Tests a battery already runs (floor_order, hover_flicker, surface_level, xr_loops) are left to it.
 

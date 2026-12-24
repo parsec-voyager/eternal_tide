@@ -5,8 +5,8 @@ also take it somewhere else entirely.
 
 **What's been tried.** The game is made and flown on an Apple silicon Mac and a Quest 3. The steps below were followed
 from a fresh copy on Linux on 23 December 2026, on a machine with no graphics card: they work, but nobody has flown the
-game on a real Linux PC yet. Nobody has tried them on Windows, though GitHub builds the game and starts it there. If you
-do either, [say how it went](https://github.com/parsec-voyager/eternal_tide/issues).
+game on a real Linux PC yet. Nobody has tried them on Windows, though GitHub builds the game and flies its tests there.
+If you do either, [say how it went](https://github.com/parsec-voyager/eternal_tide/issues).
 
 ## Build the game
 
@@ -24,11 +24,11 @@ cp target/release/libeternal_return_godot.dylib godot/bin/
 The first build takes about 5 minutes. The file to copy ends in `.so` on Linux, and on Windows it's
 `eternal_return_godot.dll`.
 
-The big maps aren't in the repo, but six small ones are, among the tests' files. Copy them in, let Godot read the
+The big maps aren't in the repo, but ten small ones are, among the tests' files. Copy them in, let Godot read the
 project once, and fly:
 
 ```
-cp vectors/maps/{plane,sphere,sierpinski,mandelbrot,forest}*.json godot/maps/
+cp vectors/maps/{plane,sphere,torus,knobs,sierpinski,mandelbrot,forest}*.json godot/maps/
 godot --headless --path godot --import
 godot --path godot -- --map=res://maps/plane_penrose_frames.json
 ```
