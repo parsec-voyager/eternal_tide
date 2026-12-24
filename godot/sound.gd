@@ -12,7 +12,8 @@ extends Node
 ## Where the add-on sets them at once, they glide here (GLIDE): a gamepad's or a Quest controller's throttle is a
 ## button's or a grip's, on in a frame. They fade out while the flight's paused or a map is held as it loads, and what's
 ## silent isn't mixed.
-## A spectator hears the pilot's flight by its own Sound tab, and nothing while no state of it comes. A test hears none without --sound (main.gd's hear()).
+## A spectator hears the pilot's flight by its own Sound tab, and nothing while no state of it comes. A test hears none
+## without --sound (main.gd's hear()).
 
 const FOLDER := "res://sounds/"
 ## The wind's share of its loudest at a speed (drone meters a second): 1 - e^(-speed / WIND_SPEED). Two thirds at the 39
