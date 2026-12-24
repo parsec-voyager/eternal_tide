@@ -92,7 +92,7 @@ pub fn build(map: &Surface, ask: &Ask) -> Result<(Laid, Built), String> {
         map.asked(|| cells(&map.mesh, &chart, &today.world, &asked)).map_err(|e| format!("{e:?}"))?
     };
     let (corners, sizes, of) =
-        split_near_flat(&found.corners, &found.sizes, 3, [0.0; 3], SPLIT_TILE * height, map.constants.split_ratio)
+        split_near_flat(found.corners, found.sizes, 3, [0.0; 3], SPLIT_TILE * height, map.constants.split_ratio)
             .map_err(|bad| bad.0)?;
     let looks: Vec<u32> = of.iter().map(|&cell| found.faces[cell as usize] as u32).collect();
     let corners = corners.iter().map(|&x| x as f32).collect();

@@ -4,7 +4,7 @@ One list for the add-on (`eternal_tide_blender`) and the engine and Godot host (
 the top is worked on first. Nothing is parked, only lower down. The order follows what would be noticed most when
 flying, and changes as interests do. Kept current as items move.
 
-Last updated: 2026-12-22.
+Last updated: 2026-12-23.
 
 Every bug says where it came from, in its item's `Origin:` line: a regression from a commit (bisected), found by a
 test or flight (there before anything saw it), or unknown, to bisect before it's worked (the user's rule, 20 December).
@@ -320,7 +320,30 @@ Next:
     work four ticks in five.
 - A level's first arrival, the other kind of jump (the Mac's dives of 22 December, busy: 2.1 to 3.1% at loops 6 to 9,
   levels 4 to 7 each drawn for the first time with every builder busy). Not a swap: nothing of the level was drawn
-  before. Not worked on yet; its measure is `hold_swaps.gd`'s lines whose levels list gains a level.
+  before. Most of them come in a dive's first 3 seconds, which `xr_loops` doesn't count unless told to (`--from=0.3`).
+  - Measured in the cloud, 23 December: the slow dive flown in the frames' own time (a scratch clock: every frame a
+    60th of a second, a build as long as its processor time, times 4), so the slow drawing there changes nothing of
+    what lands when; the levels' ages are the Mac's within a tenth (1.35 loops on average and 4.9 each frame's oldest;
+    the Mac 1.32 and 4.97). The triangles monkey, 6 dives a side, the first 3 seconds: changes over 1% 11.0 a dive and
+    over 2% 4.7 with the builds made to last, 6.5 and 0.8 without (`--build-held=1`). So those builds made a dive's
+    start worse: one takes 2 to 3 times as long to build as the same level's plain one, and a level's first was one.
+  - Mended: a level's first build isn't made to last, only those after it (`build_ask_held()`, a test in
+    `cell_floor.rs`). By the dive test that takes no light's turn for a jump, 6 dives a side: over 1% 6.8 a dive for
+    11.2, over 2% 1.2 for 4.2. The smooth monkey (3 a side) over 1% none for 1.3, the knot none for 0.3. From the 3rd
+    second on none over 0.5% either way, and the builds drawn are as fresh.
+  - What's left there is the builds' own time (flown with each build counted as 0.7 of its time, over 1% 2.7 a dive and
+    over 2% none), so they're made sooner, the same to the bit: the bars' corners in one list, not two for each of
+    50,000 to 150,000 pieces, their cuts in buffers used again, a surface's points at its patches' own orders, a
+    piece's corners finding their root and their patch where the last one did. 145 builds of three slow dives, built
+    again by the code before and after, each at its best of 4 on one core of the cloud's: 0.78 of the time on the
+    triangles monkey, 0.71 on the smooth one, 0.80 on the knot, no build different. 6 dives a side on top of the
+    mend: over 1% 5.7 a dive for 8.8, over 2% 0.7 for 1.5.
+  - Flown on the Mac, 23 December, the triangles monkey, 8 dives a side by turns, the first 3 seconds counted (main,
+    44165b8 / the mend / the sooner builds on top): changes over 1% 14.5 / 10.3 / 6.4 a dive, dives with one over 2%
+    8 / 7 / 3 of 8, the largest 3.1 / 3.1 / 2.7%. The smooth monkey and the smooth knot: none over 1% on any side, 4
+    dives each. So the jumps are fewer, not gone. Not flown in the headset yet.
+  - Where the rest of a build goes: the surface's points at the bars' corners about a third, laying the mesh out a
+    fifth (its bytes written number by number in `mesh_data.rs`, not touched), the cells a tenth.
 - A patch on a face that touches the drone's only at a corner is taken for the surface unmeasured where the corner is
   irregular and the surface has an open edge (its frame there has no third order, so its bound is 0). Today another
   face nearly always refuses the level: 2 of 861 levels drawn as patches were off the surface on such a face
@@ -1311,6 +1334,36 @@ After every bug and regression of section 1 (the user's order, 21 December).
 
 Frames maps are bound by the GPU in the headset (Detail at 70% there to hold 72 frames a second).
 
+### [~] The 3D frames cheaper to draw, the picture the same
+
+Counted 23 December in the cloud, the user's flights held at their slow moments with the headset's settings (what's
+outside the view already left out): the frames are 0.90 of the 1.31 million triangles drawn on `ico_triangles`
+(1,057 s), 0.70 of 1.74 on `monkey_smooth` (36 s), 0.42 of 0.86 on `plane_2x2_triangles` (103 s), in 155, 215 and 135
+draw calls. About half of those triangles face away from the eye. At `monkey_smooth`'s 73 and 182 s and the Penrose
+monkey's 937 s the drone is under the surface, few frames are drawn and the floor is the cost. A million triangles
+is some 4 ms of the headset's GPU and a draw call 3 to 4 microseconds.
+- Built: beams cut in two only where the floor bends (a smooth map's, a sphere's: on flat faces every beam's bend is
+  0), and a mesh's corners shared (`frames/solids.rs` `packed()`). At the same moments the frames' triangles are 24%
+  fewer on `ico_triangles` (all drawn: 1.31 to 1.09 million) and 18% fewer on the plane, and the corners the GPU
+  works out are 57, 47 (the monkey) and 53% fewer. The picture is the same: at a held moment on five maps, 12 views each drawn with the
+  old meshes and the new in one process, the edge pixels that differ are a fifth or less of those that turning the
+  view a thousandth of a degree changes. **To do:** the Mac's run; the headset's GPU time at the held moments.
+- Next, fewer chunks: since only the pieces in the view are sent (`frames/view.rs`), a level's 3 x 3 chunks no longer
+  save triangles, and one chunk (`--frames-grid=1`) takes the draw calls above to 20, 35 and 28 and the nodes moved
+  each frame to a ninth. It sends more: 84 kB a frame for 34 with the view turning 100 degrees a second, 332 for 275
+  in a dive at 16x on `plane_penrose_frames`. To measure in the headset with that switch, no build needed.
+- Next, the faces turned away left out by the GPU: 0.5 ms of 15.4 in the headset on 4 December. From over the surface
+  the picture is the same (the frames' solids are wound the other way from Godot's: `cull_front`, and the shader's
+  turn of the normal left out); from under it the pieces are open at the ground and need both sides, and so does the
+  moment the drone flies through a beam.
+- Designed, not built: far beams from a mesh without the sides that can't face the eye, the instance mirrored so the
+  eye is always on the drawn side. Some 0.4 to 0.6 ms more, only with one chunk a level (else the draw calls it adds
+  take it back) and only 50 to 60% of the beams qualify; less once the GPU drops the faces turned away.
+- Settled, don't retry: leaving out pieces hidden by the body (0 to 9% of them), smaller chunks.
+
+Origin: the cut in two since c6b5832 (8 December, the beams' bend), on every map; found by the count above.
+Last checked: 2026-12-23, on 44165b8, in the cloud (software drawing: counts and pictures, no frame rates).
+
 ### [ ] The floor's parts by their distance from the eye (A1's 4b: a pushed lens's millions of triangles)
 
 A patch level's bars are cut into parts by the nearest the view draws (the drone's height, or the clip start pushed
@@ -1384,12 +1437,16 @@ Case 16 (`sphere_penrose_frames_deep`): a lift of -2.1925 against the recorded -
 run, in unchanged code too; GitHub's own Linux run passes it). Not looked into: something of that machine's.
 Origin: unknown, found by the engine's tests run in the cloud.
 
-### [ ] Outlines and Solid view's cavity against Blender's
+### [ ] Blender's outlines and cavity in the headset, and on the floor's bars
 
-Outlines against Blender's, and a Solid view's cavity (the user's scenes have it on: ridges lighter, valleys
-darker, worked out on the screen). (Lit as Blender since 10 December: the frames' pieces, the floors and the
-fractal maps' cells by the Rendered look, `look.gdshaderinc`; a scene map's objects by its own file's view, the
-MatCap of its Solid view, the map's "look".)
+On the screen both are built (the panel's View tab, Lines; Cavity on, Outlines off: the user's pick, 23 December 2026).
+Not built, neither asked for:
+
+- In the headset: its renderer has no picture of the normals, and reading the depth in the middle of its picture
+  breaks its pass in two. The way to try is each edge's distance kept in the pieces' own meshes, and the line drawn by
+  the piece's material: no second picture.
+- The floor's bars have no outlines where one level lies over another, as Blender's have: the levels are drawn over
+  one another by the stencil, after the solid things. Theirs would darken the fine levels most.
 
 ### [ ] Should the frames count as ground for auto scale?
 
@@ -1397,11 +1454,6 @@ MatCap of its Solid view, the map's "look".)
 
 The user keeps creative control of the maps' design and wants to see an agent's map changes as they happen (14
 December; added to the list 21 December, in this order).
-
-#### A map reloaded in Godot when its file changes
-
-First, since the user flies and judges in Godot (the flown look differs from Blender's viewport): the game notices
-that the open map's file changed (a new export) and loads it again in place, the drone where it was.
 
 #### A live bridge into the user's open Blender
 
@@ -1420,10 +1472,6 @@ Added with the user's go, 21 December, now that Claude Code and Codex both work 
 - The bridge's rules go into the add-on's AGENTS.md and docs once it's built, so every agent follows them.
 
 ## 5. New combinations and engines
-
-### [ ] Frames on the Earth maps (standing on the tiles' ground)
-
-### [ ] Google's 3D tiles on a sphere map
 
 ### [ ] A general fractal engine, copies of copies, in place of the digit fractals
 
@@ -1672,13 +1720,17 @@ ahead on 12 December, the user's choice: `org.eternaltide.flight`, the old app's
 Under the pitch the README opens with (22 December): a live flight of the user's, recorded from the spectator view.
 The user will come back to it (22 December); it'll look best once section 1's jumps are fixed.
 
-### [ ] The game as a download, for the Mac and the Quest
+### [~] The game as a download, for Windows, the Mac, Linux and the Quest
+
+Begun 23 December: `tools/desktop_build.sh` makes a zip for Windows, Linux or the Mac with the maps named (private test
+builds, not a release; how to start and fly it is in `docs/playing.txt`), and GitHub builds and starts it on Windows and
+Linux (`.github/workflows/game.yml`; the Mac's is built on the Mac). Not seen on a PC's graphics card yet: a real
+Windows PC is next. The Mac's is signed but not notarized (which takes a paid Apple account: decided against, 23
+December), so macOS blocks it till it's allowed once in System Settings.
 
 Once the bugs are fixed (agreed with the user, 22 December), so the first version people try is a solid one. Today
 GitHub has only the engine, as the add-on's wheels; the README's pitch says so, to change with it. It needs:
 - The maps to share, the user's to choose, exported into the app (never the Google key: the Earth asks for one's own).
-- A Mac export preset (only the Quest has one). Signed but not notarized (which takes a paid Apple developer account),
-  macOS blocks the app till it's allowed in System Settings.
 - The Quest's APK with those maps alone; to install it, people need developer mode on.
 
 ## 8. Later ideas
@@ -1711,8 +1763,10 @@ The user's to say or to try (each written out in its item above):
 - By hand in the headset: Head Moves Drone with a gamepad flying, the orbit switch with the panel open, a gamepad's
   stale taps (the reviews' item); the Earth's sky from its start (the orb under the globe, the stars still); a smooth
   map's load, a short wait over black till it's whole (the smooth map's start item).
+- A map exported again while it's flown (desktop): loaded again in place, the drone where it was (`godot/reload.gd`).
+  In the cloud every kind passes `tests/reload_map.gd`; not yet flown on the Mac, nor with an export from Blender.
 - The spectator view in Resolume or VDMX; the tree maps' branches at the tips or along each branch (section 5).
 
 Older, unchanged:
 - Detail at 70% in the headset; half-resolution sphere maps.
-- The Penrose and Darb-i Imam maps' look in Godot against Blender's.
+- The Penrose and Darb-i Imam maps' look in Godot against Blender's (pictures of both from one place, 23 December).

@@ -103,6 +103,10 @@ wrap's or a loop's jump in it too), the drone stopped, auto scale, tidal lock an
 - Moves the drone with what it rides on (a Blender drone parented to another object) with `carry(turn, s, offset)`:
   the pose, the pose a step ago, the velocity's way and the clip planes go along, and what the features measured in the
   world stays. So a ride counts as flight: auto scale scales the drone by it, stop at surface stops it.
+- Turns the drone outright with `look(turn)`, as a mouse does a camera, in place of a stick's rate: the pose a step ago
+  turns too, so all of it shows at once, and the velocity keeps its way. The Easy controls' view is turned so
+  (`crates/flight/src/look.rs`): by the hand, then a share 1 - e^(-dt / 0.6 s) of the way to level with the ground
+  below, whose up is itself eased round by the same share.
 - Picks: a click selects what the view points at (an object's `scaling_target` in its place), applying its scaling
   config (the add-on's `set_scaling_config`: only the keys it has); a click at nothing selects nothing; letting go
   with Auto Deselect selects nothing and applies the scene's `default_config`; a selection the scene pins stays.

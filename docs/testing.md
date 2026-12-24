@@ -29,7 +29,8 @@ layering or performance:
   pull` first so new flights are in. A battery without the fast and pilot lines is not a pass. In the headset,
   `tools/quest_battery.sh` has the same three (fast and faster read the run's own flight log).
 - **The floor or the frames changed:** `tools/floor_repeat.sh` (8 dives a map, `--build-slow=4` by default), always
-  with `monkey_triangles_smooth`. Intermittent floor changes pass a single dive.
+  with `monkey_triangles_smooth`. Intermittent floor changes pass a single dive. A change to what's built, or when,
+  with `EXTRA="--from=0.3"` too: a dive's first 3 seconds aren't counted without it, and most of its jumps are there.
 - **What a patch or near cut draws:** held pictures can't see a pop. The floor test on the flat plane
   (`--map=res://maps/plane_2x2_triangles.json --test=res://tests/xr_loops.gd --autopilot=50 --dive=3 --span=30
   --quit-after --only=floor`) and the loops test on the triangles monkey, 3 or more runs each, alternating with the
@@ -44,6 +45,9 @@ layering or performance:
   wrong, with held pictures identical and the loops test at 10 pops. Watch for name collisions in renames into
   closures.
 - **Built against build-free floors:** `tools/floor_truth.sh`.
+- **The panel's Cavity and Outlines, or a solid material:** `tests/blender_lines.gd` on a map with frames, a scene map
+  and a fractal one: off, the picture is as without them; on, each line's strength is Blender's. It prints what they
+  cost, with `--rendering-method mobile` that they do nothing there.
 - **Engine optimizations meant to keep results:** cut both ways in place over a pilot's flight replay and compare
   (tiles and window); the engine's tests for pure arithmetic.
 - **The core, its Python binding or a vector:** `cargo test --release` and `tools/python_tests.sh` (CI's Python tests
@@ -58,8 +62,13 @@ layering or performance:
   build can starve another. Subdivision: the add-on's `tools/checks/subdivision_check.py` (Blender's own modifier).
 - **Threaded code:** run concurrency tests 24 copies at once on the Mac before pushing (a race once showed only on
   CI's slow Windows arm64).
+- **The menu, the lesson or the Easy controls:** `tests/menu_check.gd` (with `--menu`), `tests/lesson_check.gd` (a
+  made-up beginner flies it with each device) and `tests/easy_controls.gd`; all three run without a window.
 - **Anything at all:** `tools/regress.sh <out> mac` (the verdict tests the batteries don't fly; `quest` in the
   headset).
+- **Loading a map, the panel's settings on it, or what a followed flight carries:** `tests/reload_map.gd` on a map of
+  each kind (its file changed, broken, put back, changed with a setting and in a pause while it's flown;
+  `--with=<file>` for another shape under the drone).
 - **Over time:** `tools/soak.sh <out> <map> <minutes> [mac|quest]` (memory, video memory, nodes: FAIL where one
   grows).
 - **The spectator view and the link:** `tools/link_check.sh`, `tools/follow_compare.sh`, `tests/spectator_cost.gd`
@@ -314,3 +323,6 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   has, nor by corners of three and four faces past 80 halvings: each loop by a many-faced corner stopped the frame for
   112 ms, and by the others 1 random point in 7 was wrong -> `darb_first_cells.rs`'s `diving_at_a_vertex_of_many_faces`
   and `by_vertices_of_few_faces`.
+- 12-22 a map loaded again in place was compared by its numbers, and drawn only on a plane: the Earth's air went off for a
+  frame as the old node left -> `reload_map.gd`'s pictures with a hovering drone (`--sticks=0,0,0,0`), on a map of each
+  kind.

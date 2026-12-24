@@ -1,0 +1,160 @@
+# The Godot game for Windows and Linux PCs: its extension built on each, the game exported from them with
+# tools/desktop_build.sh, and the exported game started on each, so a break on a PC shows here and not first at whoever
+# is sent a build.
+#
+# The Mac's isn't built here: it's built and flown on the owner's Mac every day, and GitHub's macOS runners are too few
+# (wheels.yml's head; on 23 December 2026 a job here waited 15 minutes for one and got none).
+#
+# A build made here has one map, flat Penrose, which this repo has among its test maps (vectors/maps/). The others
+# aren't in git, and what a run of a public repo keeps, anyone signed in to GitHub can download. They're put in off
+# GitHub: a run's extensions downloaded into godot/bin/ and tools/desktop_build.sh run with the maps' names (its head
+# says how).
+# Nothing here is a release.
+
+name: game
+
+on:
+  push:
+    branches: [main]
+    paths: ["godot/**", "crates/**", "Cargo.*", "tools/desktop_build.sh", "docs/playing.txt",
+            ".github/workflows/game.yml"]
+  pull_request:
+    paths: ["godot/**", "crates/**", "Cargo.*", "tools/desktop_build.sh", "docs/playing.txt",
+            ".github/workflows/game.yml"]
+  workflow_dispatch:
+
+# (as wheels.yml's: a pull request's new push takes the place of its run, main's runs are let finish)
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  extension:
+    name: extension (${{ matrix.platform }})
+    runs-on: ${{ matrix.runner }}
+    # Linux in the manylinux image (glibc 2.28), as the wheel's: built on the runner itself, the library asks for the
+    # runner's own glibc, newer than most PCs' and than the one Steam runs games in
+    container: ${{ matrix.container }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows-x64
+            runner: windows-latest
+            library: eternal_return_godot.dll
+            # Microsoft's C++ runtime inside the library: asked for from the PC, one without it doesn't load the game
+            # (Godot's own program needs none)
+            rustflags: -C target-feature=+crt-static
+          - platform: linux-x64
+            runner: ubuntu-latest
+            container: quay.io/pypa/manylinux_2_28_x86_64
+            library: libeternal_return_godot.so
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      # Saved from main only, as wheels.yml's Quest job's
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Build the Godot extension
+        env:
+          RUSTFLAGS: ${{ matrix.rustflags }}
+        run: cargo build --release -p eternal_return_godot
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: extension-${{ matrix.platform }}
+          path: target/release/${{ matrix.library }}
+          if-no-files-found: error
+          retention-days: 7
+
+  export:
+    name: export
+    needs: extension
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GODOT_VERSION: "4.7.2"
+      GODOT_SHA512: 9aa00f7a605200940bce3027a567b782f49bd8e940dd06ae9e987bd65aee1b1467edd56ed84fcdcbdd44354bf613bdbb4e5d2913e925850368e150c59ed54c65
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: extension-*
+          merge-multiple: true
+          path: godot/bin
+
+      # Godot and the two export templates (desktop_build.sh fetches those the first time)
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/godot
+            ~/.local/share/godot/export_templates
+          key: godot-${{ env.GODOT_VERSION }}
+
+      - name: Godot
+        run: |
+          [ -x ~/godot/godot ] && exit 0
+          mkdir -p ~/godot
+          curl -sSfL --retry 3 -o godot.zip "https://github.com/godotengine/godot/releases/download/$GODOT_VERSION-stable/Godot_v$GODOT_VERSION-stable_linux.x86_64.zip"
+          echo "$GODOT_SHA512  godot.zip" | sha512sum -c
+          unzip -p godot.zip "Godot_v$GODOT_VERSION-stable_linux.x86_64" > ~/godot/godot
+          chmod +x ~/godot/godot
+          rm godot.zip
+
+      - name: Export
+        run: |
+          for system in windows linux; do
+            GODOT=~/godot/godot tools/desktop_build.sh $system "$RUNNER_TEMP/game" vectors/maps/plane_penrose_frames.json
+          done
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: game
+          path: ${{ runner.temp }}/game/*.zip
+          if-no-files-found: error
+          retention-days: 7
+
+  start:
+    # The exported game run without a screen: it starts, finds its extension, loads its map and dives at it for a few
+    # seconds with no error. What it draws isn't looked at: the runners have no graphics card.
+    name: start (${{ matrix.system }})
+    needs: export
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - system: windows
+            runner: windows-latest
+            program: eternal_tide.exe
+          - system: linux
+            runner: ubuntu-latest
+            program: eternal_tide.x86_64
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: game
+
+      - name: Fly it
+        timeout-minutes: 5
+        run: |
+          7z x -bso0 "eternal-tide-${{ matrix.system }}.zip"   # (Windows has no unzip)
+          "./eternal-tide-${{ matrix.system }}/${{ matrix.program }}" --headless --log-file "$PWD/log.txt" -- --autopilot=8 || code=$?
+          cat log.txt
+          [ "${code:-0}" = 0 ]
+          if grep -E "^(SCRIPT )?ERROR|panicked" log.txt; then exit 1; fi
+          grep -E "^t [0-9.]+ s: " log.txt
