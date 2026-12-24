@@ -14,7 +14,8 @@ use crate::V3;
 use crate::look::Look;
 use crate::scene::{Features as SceneFeatures, Flight};
 use eternal_return_core::features::{
-    Controls, Features, Frame, MOST_FRAME, Pose, Readings, Settings, Surroundings, control_position, convert_control,
+    Controls, Features, Frame, MOST_FRAME, Pose, Readings, Settings, Surroundings, Target, control_position,
+    convert_control,
 };
 use eternal_return_core::physics::{Quat, quat_multiply, rotation_matrix};
 use eternal_return_core::rates::{FlightMode, Sticks, flight_mode_params, sticks_to_commands};
@@ -22,6 +23,11 @@ use eternal_return_core::{Commands, DroneParams, DroneState};
 
 /// A surface map's drone starts this high over the surface in its own meters (auto scale keeps it there)
 pub const DRONE_HEIGHT: f64 = 10.0;
+
+/// The most a thrust given outright asks for (newtons: a gamepad's or the Quest controllers', the "thrust" override),
+/// the most a map's Maximum Thrust can be set to: what throttle() is a share of while one flies (bindings.gd's
+/// THRUST_FULL)
+const THRUST_FULL: f64 = 100.0;
 
 pub struct Drone {
     pub pose: Pose,
@@ -51,7 +57,9 @@ pub struct Drone {
     /// clip pushed out to 23 billion units on the smooth knot); "i dont want the changed controls to apply until you
     /// exit the ui"
     holding: bool,
-    held: Option<Commands>,
+    held: Option<(Commands, f64)>,
+    /// The throttle flown by last (throttle())
+    throttle: f64,
     /// The beginner's view, while the drone's flown by it (frame()'s "look_x")
     look: Look,
 }
@@ -85,6 +93,7 @@ impl Drone {
             pivot: None,
             holding: false,
             held: None,
+            throttle: 0.0,
             look: Look::default(),
         }
     }
@@ -148,7 +157,8 @@ impl Drone {
         // A thrust given outright (newtons: a gamepad's, thirds of the most a map can set by its bumper and triggers,
         // whatever the map's Maximum Thrust): in place of the throttle stick's. Backward only in 3D mode, as the
         // stick's.
-        if let Some(thrust) = overrides("thrust") {
+        let outright = overrides("thrust");
+        if let Some(thrust) = outright {
             commands.thrust = if three_d { thrust } else { thrust.max(0.0) };
         }
         // The thrust pointed ("thrust_x", "thrust_y", "thrust_z" among the overrides: a way in the drone camera's own
@@ -162,9 +172,11 @@ impl Drone {
                 (commands.thrust, commands.thrust_direction) = (0.0, None);
             }
         }
+        let full = if outright.is_some() { THRUST_FULL } else { s.max_thrust };
+        self.throttle = if full > 0.0 { (commands.thrust / full).clamp(-1.0, 1.0) } else { 0.0 };
         // (held: as they were at the first frame held, by the settings then)
         if self.holding {
-            commands = *self.held.get_or_insert(commands);
+            (commands, self.throttle) = *self.held.get_or_insert((commands, self.throttle));
         }
         let holding = self.holding;
         let position = |name: &str| -> Option<f64> {
@@ -242,11 +254,9 @@ impl Drone {
         self.scene_clip_start = f.default_clip_start;
         // The scale's limits only where the scene loops at them, or where the host holds them (a float32 host's:
         // Live::set_hold_limits(); the core holds finite limits wherever there's no loop): a float64 host needs none of
-        // its own. The loop's factor no more than their ratio, as the add-on keeps it, so a loop always lands within
-        // them.
+        // its own.
         let held = f.loop_on || f.hold_limits;
         let (min_scale, max_scale) = if held { (f.min_scale, f.max_scale) } else { (0.0, f64::INFINITY) };
-        let loop_factor = f.loop_on.then(|| f.loop_factor.min(f.max_scale / f.min_scale));
         let settings = Settings {
             auto_scale: f.auto_scale,
             auto_scale_mesh: f.auto_scale_mesh,
@@ -263,7 +273,7 @@ impl Drone {
             brake_factor: f.brake_factor,
             min_scale,
             max_scale,
-            loop_factor,
+            loop_factor: f.looping(),
             loops_go_deeper: false,
             tidal_lock: f.tidal_lock && !easy,
             tidal_lock_mesh: f.tidal_lock_mesh,
@@ -346,6 +356,12 @@ impl Drone {
     /// The drone's velocity (world or map axes, drone meters a second)
     pub fn velocity(&self) -> V3 {
         self.state.velocity
+    }
+
+    /// How hard the drone is thrusting, as last flown: its thrust as a share of the most its controls can ask for, -1 to
+    /// 1 (under 0: backward). What the host's sound follows.
+    pub fn throttle(&self) -> f64 {
+        self.throttle
     }
 
     /// The drone's velocity set (a test's: a followed flight flown on from where it was, at its speed then)
@@ -449,6 +465,19 @@ impl Drone {
         self.features.rescale(s, offset);
     }
 
+    /// Another drone's flight taken over from where this one follows it (follow()), this host's units however many
+    /// times bigger its scale here is: its lens clip, of this scene's own clip end, and what its features kept of the
+    /// flight (Features::resume())
+    pub fn resume(&mut self, from: &Drone) {
+        self.set_lens_clip(from.lens_clip());
+        self.features.resume(&from.features, self.pose.scale / from.shown().scale);
+    }
+
+    /// A flight taken over flown on with no stop (Features::owe_step())
+    pub fn owe_step(&mut self) {
+        self.features.owe_step();
+    }
+
     /// The drone moved with what it rides on (a Blender drone parented to another object, that object moved): every
     /// point p fixed to that is now offset + s * p turned by turn. Its pose, its velocity's way and its clip planes go
     /// with it, nothing shown between; what its features measured in the world stays, so a ride counts as flight
@@ -497,8 +526,8 @@ impl Drone {
 
     /// The drone as drawn now, for a follower (the spectator view): its pose as shown (where the camera is, the
     /// drone's and its frame's turns, its scale), the clip planes as shown (world units) and the clip start's rest
-    /// (drone meters: the follower keeps the pilot's lens clip by it, its own clip start being another), and for the
-    /// HUD its velocity and readouts. Every float exact (exact()).
+    /// (drone meters: the follower keeps the pilot's lens clip by it, its own clip start being another), for the HUD its
+    /// velocity and readouts, and for the sound its throttle. Every float exact (exact()).
     pub fn state(&self) -> serde_json::Value {
         use serde_json::json;
         let p = self.shown();
@@ -512,7 +541,7 @@ impl Drone {
             "position": p.position.map(exact), "orientation": p.orientation.map(exact), "frame": p.frame.map(exact),
             "scale": exact(p.scale), "clip": [exact(start), exact(end)], "clip_rest": exact(self.clip_rest()),
             "camera_scale": exact(self.shown_camera_scale()), "jumps": self.features.jumps,
-            "velocity": self.state.velocity.map(exact), "readings": readings,
+            "velocity": self.state.velocity.map(exact), "readings": readings, "throttle": exact(self.throttle),
         })
     }
 
@@ -540,8 +569,10 @@ impl Drone {
         self.features.clip_end = end;
         // (by the rests' ratio, 1 exactly where they're the same: the pilot's clip start to the last bit)
         self.features.clip_start = if rest > 0.0 { start * (self.clip_rest() / rest) } else { start };
-        // (the HUD's: its velocity marker, its readouts)
+        // (the HUD's: its velocity marker, its readouts; the sound's throttle, which flights logged before 23 December
+        // 2026 don't have)
         self.state.velocity = floats(state, "velocity").unwrap_or([0.0; 3]);
+        self.throttle = float(state, "throttle").unwrap_or(0.0);
         self.features.readings = state.get("readings").filter(|r| r.is_object()).and_then(|r| {
             let maybe = |k: &str| r.get(k).filter(|v| !v.is_null()).map(|_| float(r, k)).transpose();
             Some(Readings {
@@ -702,52 +733,194 @@ fn factor(log10: f64, unit: &str) -> String {
     format!("{mantissa:.2}e{power}{unit}")
 }
 
+/// Where a flight state's world is in another state's, as a map's node works it out (its flight_between()): the
+/// origin of the first in the second's units, and how many times bigger its units are there
+pub type Placing = (V3, f64);
+
+/// What of a flight state moves between two: the drone's pose, and its clip planes and the camera's own size on it
+#[derive(Clone, Copy)]
+struct Moving {
+    pose: Pose,
+    sizes: [f64; 3],
+}
+
+impl Moving {
+    fn read(state: &serde_json::Value) -> Option<Moving> {
+        let drone = state.get("drone")?;
+        let pose = Pose {
+            position: floats(drone, "position").ok()?,
+            orientation: floats(drone, "orientation").ok()?,
+            frame: floats(drone, "frame").ok()?,
+            scale: float(drone, "scale").ok()?,
+        };
+        let [start, end] = floats(drone, "clip").ok()?;
+        Some(Moving { pose, sizes: [start, end, float(drone, "camera_scale").unwrap_or(1.0)] })
+    }
+
+    fn write(&self, state: &mut serde_json::Value) -> Option<()> {
+        let drone = state.get_mut("drone")?.as_object_mut()?;
+        let [start, end, camera] = self.sizes;
+        drone.insert("position".into(), self.pose.position.map(exact).to_vec().into());
+        drone.insert("orientation".into(), self.pose.orientation.map(exact).to_vec().into());
+        drone.insert("frame".into(), self.pose.frame.map(exact).to_vec().into());
+        drone.insert("scale".into(), exact(self.pose.scale));
+        drone.insert("clip".into(), [start, end].map(exact).to_vec().into());
+        drone.insert("camera_scale".into(), exact(camera));
+        Some(())
+    }
+
+    /// The same in another world's units
+    fn placed(mut self, (offset, scale): Placing) -> Moving {
+        self.pose.position = [0, 1, 2].map(|k| offset[k] + scale * self.pose.position[k]);
+        self.pose.scale *= scale;
+        self.sizes = [self.sizes[0] * scale, self.sizes[1] * scale, self.sizes[2]];
+        self
+    }
+
+    /// A share t of the way from this to another, or past either end on the same course (t under 0, or over 1): the
+    /// sizes by the same share of their ratios, the turns the shorter way round, and the position in a straight line
+    /// at a speed that grows and shrinks with the drone. A dive's height over the ground then goes as the drone's
+    /// size does, as auto scale has it: at an even speed the drone halfway through a tenth of a second that made it
+    /// 100 times smaller was 10 times smaller and still half as high, 5 times too far up for its size.
+    fn between(&self, to: &Moving, t: f64) -> Moving {
+        let share = |x: f64, y: f64| if x > 0.0 && y > 0.0 { x * (y / x).powf(t) } else { y };
+        let mut pose = self.pose.between(&to.pose, t);
+        let grown = (to.pose.scale / self.pose.scale).ln();
+        let along = if grown.is_finite() && grown.abs() > 1e-9 { (t * grown).exp_m1() / grown.exp_m1() } else { t };
+        let (p, q) = (self.pose.position, to.pose.position);
+        pose.position = [0, 1, 2].map(|k| p[k] + (q[k] - p[k]) * along);
+        Moving { pose, sizes: [0, 1, 2].map(|k| share(self.sizes[k], to.sizes[k])) }
+    }
+}
+
+/// The flight at a moment (at) between states kept of it (each with its time, in order: a log's, some 9 a second, or
+/// two of a link's packets), as a state to follow: on a smooth curve through them, so a flight followed at more
+/// pictures a second than it has states moves as evenly as it was flown. The curve passes through every state, with no
+/// corner at any (a Catmull-Rom spline, by the pyramid of lines Barry and Goldman build one from: here of
+/// Moving::between()): the two states either side of the moment and one more beyond each make it, where they're given.
+///
+/// Every state is first carried into the world of the one nearest the moment, by place (the first state's world in the
+/// second's: Placing; given the seconds from the first to the second too), asked only where the two aren't in one world
+/// already: a loop or a recenter between them, which leaves their numbers of different spaces, or a jump of the core's
+/// (a wrap, a scene's loop) that moved the drone in its world. The nearest one's everything else is kept (the selection,
+/// the readouts), but a floor's color clock, which goes on evenly too. States it can't place, of another map, or unread
+/// are left out; with nothing to go between, the nearest as it is.
+pub fn state_between(
+    states: &[(f64, &str)],
+    at: f64,
+    place: &mut dyn FnMut(&serde_json::Value, &serde_json::Value, f64) -> Option<Placing>,
+) -> String {
+    use serde_json::Value;
+    let after = states.iter().position(|(time, _)| *time > at).unwrap_or(states.len());
+    if after == 0 || after == states.len() {
+        return states.get(after.saturating_sub(1)).map_or(String::new(), |(_, text)| text.to_string());
+    }
+    let before = after - 1;
+    let nearest = if at - states[before].0 < states[after].0 - at { before } else { after };
+    let mut curve = || -> Option<String> {
+        let read = |k: usize| serde_json::from_str::<Value>(states.get(k)?.1).ok();
+        let mut state = read(nearest)?;
+        // (a state's place on the curve: its time, and what moves of it in the nearest one's world)
+        let mut knot = |k: usize| -> Option<(f64, Moving, Value)> {
+            let other = read(k)?;
+            if ["v", "kind", "map"].iter().any(|key| other.get(key) != state.get(key)) {
+                return None;
+            }
+            // (the core's jumps by the states' counts of them; the first logs' states have none)
+            let still = jumps(&state).is_some() && jumps(&other) == jumps(&state);
+            let same = still && other.get("world") == state.get("world");
+            let placing = if same { ([0.0; 3], 1.0) } else { place(&other, &state, states[nearest].0 - states[k].0)? };
+            Some((states[k].0, Moving::read(&other)?.placed(placing), other))
+        };
+        let (a, b) = (knot(before)?, knot(after)?);
+        let first = before.checked_sub(1).and_then(&mut knot);
+        let last = knot(after + 1);
+        // (on the line through two of a stage's, each with its time, at this moment)
+        let line = |from: (f64, &Moving), to: (f64, &Moving)| from.1.between(to.1, (at - from.0) / (to.0 - from.0));
+        let middle = line((a.0, &a.1), (b.0, &b.1));
+        let left = first.map_or(middle, |f| line((f.0, &line((f.0, &f.1), (a.0, &a.1))), (b.0, &middle)));
+        let right = last.map_or(middle, |l| line((a.0, &middle), (l.0, &line((b.0, &b.1), (l.0, &l.1)))));
+        line((a.0, &left), (b.0, &right)).write(&mut state)?;
+        let clock = |state: &Value| state.get("look").and_then(|look| float(look, "clock").ok());
+        if let (Some(from), Some(to)) = (clock(&a.2), clock(&b.2)) {
+            state["look"]["clock"] = exact(from + (to - from) * (at - a.0) / (b.0 - a.0));
+        }
+        Some(state.to_string())
+    };
+    curve().unwrap_or_else(|| states[nearest].1.to_string())
+}
+
+/// state_between()'s place for a scene's map, whose world never changes and whose jumps move the drone in it: told from
+/// the two states, the seconds from the first to the second and the scene's settings. The drone flown on from the first
+/// at the two's speeds should be at the second: of the loops that bring its size nearest the second's (and one more or
+/// less), each with the wrap that then brings it nearest there, the one that leaves its size and its place the least to
+/// have changed. (By its size alone, a drone twice as big in a tenth of a second had looped by 4 or not, as likely; and
+/// by its place alone, at 30 meters a second it was over half a wrap of 5 on, and one wrap off.) States whose counts say
+/// the drone jumped between them have a loop or a wrap; None with neither there. measure: the selected object, auto
+/// scale's and the loops'.
+pub fn scene_jump(
+    features: &SceneFeatures,
+    from: &serde_json::Value,
+    to: &serde_json::Value,
+    seconds: f64,
+    measure: &mut dyn FnMut(V3) -> Option<Target>,
+) -> Option<Placing> {
+    let read = |state: &serde_json::Value| -> Option<(Pose, V3)> {
+        let pose = Moving::read(state)?.pose;
+        let velocity: V3 = floats(state.get("drone")?, "velocity").ok()?;
+        Some((pose, velocity.map(|x| x * pose.scale)))
+    };
+    let ((before, began), (after, ended)) = (read(from)?, read(to)?);
+    let jumped = jumps(from).zip(jumps(to)).is_some_and(|(before, after)| before != after);
+    let target = measure(before.position);
+    let about = target.map_or([0.0; 3], |target| target.point(features.auto_scale_mesh));
+    // (in the second's space, the first's units scale of its: where the first is flown to, its space's origin at offset)
+    let flown = |(offset, scale): Placing| {
+        [0, 1, 2]
+            .map(|k| offset[k] + scale * (before.position[k] + 0.5 * seconds * began[k]) + 0.5 * seconds * ended[k])
+    };
+    let far = |a: V3, b: V3| (0..3).map(|k| (a[k] - b[k]).powi(2)).sum::<f64>().sqrt();
+    let looping = features.looping().filter(|_| target.is_some());
+    let nearest = looping.map_or(0.0, |factor| ((after.scale / before.scale).ln() / factor.ln()).round());
+    let mut best: Option<(f64, Placing)> = None;
+    for loops in [nearest - 1.0, nearest, nearest + 1.0] {
+        if !loops.is_finite() || (looping.is_none() && loops != 0.0) {
+            continue;
+        }
+        let scale = looping.map_or(1.0, |factor| factor.powf(loops));
+        let mut placing = (about.map(|x| x * (1.0 - scale)), scale);
+        let wrap = features.wrap.get().map_or([0.0; 3], |wrap| wrap.between(flown(placing), after.position));
+        placing.0 = [0, 1, 2].map(|k| placing.0[k] + wrap[k]);
+        if jumped && loops == 0.0 && wrap == [0.0; 3] {
+            continue;
+        }
+        let missed = far(flown(placing), after.position) / far(after.position, about);
+        let changed = (after.scale / (scale * before.scale)).ln().abs() + missed;
+        if best.is_none_or(|(least, _)| changed < least) {
+            best = Some((changed, placing));
+        }
+    }
+    let (_, (mut offset, scale)) = best?;
+    // (a loop about the nearest of a surface is about where that was as it looped, unknown between the two: by how the
+    // drone flew, then)
+    if scale != 1.0 && !target.is_some_and(|target| target.fixed(features.auto_scale_mesh)) {
+        let there = flown((offset, scale));
+        offset = [0, 1, 2].map(|k| offset[k] + after.position[k] - there[k]);
+    }
+    Some((offset, scale))
+}
+
+/// How many times a flight state's drone has been jumped by the core (a wrap, a scene's loop), None in the first logs'
+fn jumps(state: &serde_json::Value) -> Option<u64> {
+    state.get("drone")?.get("jumps")?.as_u64()
+}
+
 /// A flight state a share t of the way from one (a) to the next (b), for a spectator's picture between two that came
 /// (the pilot's frames and the spectator's don't fall together: shown as they come, a 72-a-second flight on a
-/// 60-a-second screen stutters): the drone's pose and clip planes between the two (Pose::between(), the planes by
-/// the same share of their ratios), all else b's. Two states of different worlds (a loop or a recenter between them:
-/// their numbers aren't of one space), maps or kinds, or with a jump of the core's between them (a wrap, a scene's
-/// loop), give b as it is, as does anything unread.
+/// 60-a-second screen stutters): state_between() the two. Two states of different worlds (a loop or a recenter
+/// between them: their numbers aren't of one space), maps or kinds, or with a jump of the core's between them (a wrap,
+/// a scene's loop: halfway through a loop of 64 the camera was 32 times as far and 8 times as big, a frame's view four
+/// times zoomed out, at most of a scene map's loops on a spectator's screen), give the nearer as it is.
 pub fn blend_states(a: &str, b: &str, t: f64) -> String {
-    let blended = || -> Option<String> {
-        let from: serde_json::Value = serde_json::from_str(a).ok()?;
-        let mut to: serde_json::Value = serde_json::from_str(b).ok()?;
-        if ["v", "kind", "map", "world"].iter().any(|key| from.get(key) != to.get(key)) {
-            return None;
-        }
-        // (nor two with a wrap or a scene's loop between them, the core's own jumps, which leave the world as it was:
-        // halfway through a loop of 64 the camera was 32 times as far and 8 times as big, a frame's view four times
-        // zoomed out, at most of a scene map's loops on a spectator's screen)
-        let jumps = |state: &serde_json::Value| state.get("drone").and_then(|d| d.get("jumps")).cloned();
-        if jumps(&from) != jumps(&to) {
-            return None;
-        }
-        let pose = |state: &serde_json::Value| -> Option<(Pose, [f64; 2])> {
-            let drone = state.get("drone")?;
-            let pose = Pose {
-                position: floats(drone, "position").ok()?,
-                orientation: floats(drone, "orientation").ok()?,
-                frame: floats(drone, "frame").ok()?,
-                scale: float(drone, "scale").ok()?,
-            };
-            Some((pose, floats(drone, "clip").ok()?))
-        };
-        let ((before, clip_before), (after, clip_after)) = (pose(&from)?, pose(&to)?);
-        let shown = before.between(&after, t);
-        let clip = [0, 1].map(|k| {
-            let (x, y) = (clip_before[k], clip_after[k]);
-            if x > 0.0 && y > 0.0 { x * (y / x).powf(t) } else { y }
-        });
-        let drone = to.get_mut("drone")?.as_object_mut()?;
-        drone.insert("position".into(), shown.position.map(exact).to_vec().into());
-        drone.insert("orientation".into(), shown.orientation.map(exact).to_vec().into());
-        drone.insert("frame".into(), shown.frame.map(exact).to_vec().into());
-        drone.insert("scale".into(), exact(shown.scale));
-        drone.insert("clip".into(), clip.map(exact).to_vec().into());
-        Some(to.to_string())
-    };
-    if !(t < 1.0) {
-        return b.to_string();
-    }
-    blended().unwrap_or_else(|| b.to_string())
+    state_between(&[(0.0, a), (1.0, b)], t, &mut |_, _, _| None)
 }

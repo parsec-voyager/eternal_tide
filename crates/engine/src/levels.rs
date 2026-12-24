@@ -11,6 +11,10 @@
 //! ([`Levels::kept_levels`]: the tint reads them where it stands), and lets go of the levels finer than any drawn
 //! ([`Levels::let_go`]).
 //!
+//! A level far coarser than the finest drawn (KEPT_FAR) keeps only its tiles near the point below
+//! ([`Levels::trim_far`], after a build's cut, on its thread): each stayed as wide as it was cut, some 2,000 to
+//! 3,000 tiles, and a dive kept every level from 0 down, 0.5 to 1.2 MB a loop of depth never given back.
+//!
 //! A level kept in another world (before a loop or a recenter) covers what it covered, placed in today's map
 //! ([`crate::below::World::place_of`]); asked for, it's made today's ([`Kept::rebased`]) and kept as that.
 //!
@@ -18,7 +22,7 @@
 //! and the call is made again.
 
 use crate::below::{self, Below};
-use crate::centers::{centers, unfolded};
+use crate::centers::{centers, own, unfolded};
 use crate::chart::{Chart, V3};
 use crate::faces::Faces;
 use crate::keep::{self, Center, FLOAT_N};
@@ -48,6 +52,27 @@ pub const PAD_STRETCH: f64 = 4.0;
 /// A level is trimmed before it's split only if its children would be more than this many: trimming a few is more
 /// work than it saves
 pub const TRIM_MIN: usize = 4000;
+/// A level this many coarser than the finest drawn is far: nothing asks for more of it than what is right at the point
+/// below (the tint, [`crate::rule_giants::inside_bar`]) until a climb brings it near again, and it's cut again then,
+/// from the levels above it, as a dive cuts it (in 30 s dives 2,300 levels down the Penrose plane, 1,000 down the
+/// smooth Penrose monkey and 280 down the smooth Darb torus nothing but the tint read a level more than 96 coarser,
+/// 22 December 2026)
+pub const KEPT_FAR: i64 = 96;
+/// A far level keeps the tiles within this many times the tint's reach of the point below
+/// ([`crate::rule_giants::inside_reach`], in the level's tile edges where the drone is)
+pub const FAR_REACH: f64 = 2.0;
+/// A far level is trimmed only where what it keeps is this many times further from the sides of the face below
+/// than it reaches (as the tint reckons the sides' distance, [`crate::rule_giants::from_sides`]): the tiles it keeps
+/// are that face's alone then, picked as a dive's own cuts pick theirs. A map's few coarsest levels, whose tiles are
+/// its faces' size, never are: trimmed round the point as the faces across the sides see it, and cut again from each
+/// other on the climb back to the top, they came back 40 to 400 tiles short of what they were said to hold (the
+/// smooth Penrose monkey's levels 0 to 5 and the smooth Darb torus's 0 and 1, each beside its untrimmed copy,
+/// 22 December 2026), and every such trim asked a smooth chart for faces nothing else needed.
+pub const FAR_SIDES: f64 = 2.0;
+/// A far level of no more tiles than this is left as it is
+pub const FAR_FEW: usize = 256;
+/// The most levels looked at for trimming after one cut
+pub const FAR_AT_ONCE: i64 = 16;
 /// A rule's map's faces split 2 x 2 a level of its world
 pub(crate) const K: i64 = 2;
 /// How many pairs of worlds' places are kept
@@ -108,6 +133,10 @@ struct Inner {
     ended: u64,
     /// Where one world's map is in another's, by their texts (here, then)
     places: BTreeMap<(String, String), (V3, f64)>,
+    /// The finest level drawn, as the tick last said ([`Levels::let_go`]), and the level up to which the far ones
+    /// have been looked at for trimming ([`Levels::trim_far`]): a climb brings it back with the finest
+    finest: i64,
+    far: i64,
 }
 
 /// A map's kept levels (see the module's notes): shared by the tick and the builds' threads
@@ -490,7 +519,7 @@ impl Levels {
     }
 
     /// A kept level made today's, if it's another world's, and kept as that if it's still the one kept
-    fn todays(&self, map: &Map, here: &Here, level: Arc<Kept>) -> Result<Arc<Kept>, Stop> {
+    pub(crate) fn todays(&self, map: &Map, here: &Here, level: Arc<Kept>) -> Result<Arc<Kept>, Stop> {
         if level.world == here.text {
             return Ok(level);
         }
@@ -527,6 +556,10 @@ impl Levels {
     /// ones only up to the first that still covers (deep down there are a thousand and more). `below` is the point
     /// below the drone: a `center` that isn't its foot gets its own.
     ///
+    /// Gives back the levels looked at that cover their need and those cut, as they were then (kept in whatever world:
+    /// [`Levels::todays`]). A caller that reads one reads that: looked up again it may be another, a build's cut on
+    /// another thread put in its place, for a narrower window or round where the drone was before a jump.
+    ///
     /// Only for the levels read in the tick, the giant ones: the levels the builds draw are cut where they're built
     /// ([`Levels::tiles`]).
     #[allow(clippy::too_many_arguments)]
@@ -539,7 +572,7 @@ impl Levels {
         center: V3,
         need: &dyn Fn(i64) -> f64,
         lowest: Option<i64>,
-    ) -> Result<(), Stop> {
+    ) -> Result<BTreeMap<i64, Arc<Kept>>, Stop> {
         let lowest = match lowest {
             None => (finest - KEPT_ASKED).max(0),
             Some(lowest) => lowest.min(finest).max(0),
@@ -569,7 +602,7 @@ impl Levels {
             }
         }
         if now.is_empty() {
-            return Ok(());
+            return Ok(covering_now);
         }
         // The point below the cut's own center: deep down a level's tiles are kept round the point its faces see,
         // and said to be round the center given. Cut round where the drone will be from the point below it now, a
@@ -587,7 +620,11 @@ impl Levels {
         for &k in &now {
             if k > 0 && !now.contains(&(k - 1)) {
                 let parent = match covering_now.remove(&(k - 1)) {
-                    Some(level) => self.todays(map, here, level)?,
+                    Some(level) => {
+                        let level = self.todays(map, here, level)?;
+                        covering_now.insert(k - 1, Arc::clone(&level));
+                        level
+                    }
                     None => {
                         self.level(map, here, k - 1)?.ok_or_else(|| Stop::Bad(format!("level {} isn't kept", k - 1)))?
                     }
@@ -597,8 +634,9 @@ impl Levels {
         }
         let cuts: Vec<(i64, f64)> = now.iter().map(|&k| (k, cut_window(map, here, cut_below, k, need(k)))).collect();
         let cut = cut_levels(map, here, cut_below, &parents, &cuts, center, need(0) * SLACK * 2.0)?;
+        covering_now.extend(cut.iter().map(|(&k, level)| (k, Arc::clone(level))));
         self.lock().levels.extend(cut);
-        Ok(())
+        Ok(covering_now)
     }
 
     /// The kept levels finer than `finest`, and what builds needed of them, let go
@@ -606,6 +644,96 @@ impl Levels {
         let mut inner = self.lock();
         inner.levels.retain(|&k, _| k <= finest);
         inner.needs.retain(|&k, _| k <= finest);
+        inner.finest = finest;
+        inner.far = inner.far.min((finest - KEPT_FAR).max(0));
+    }
+
+    /// The levels come to be far (KEPT_FAR coarser than the finest drawn, as the tick last said) since the last call,
+    /// FAR_AT_ONCE of them at most, each trimmed to its tiles within FAR_REACH times the tint's reach of the point
+    /// below `center` (`below`), in today's world: replaced, as every level is, if it's still the one kept. Deep down
+    /// only (where a level's tiles are picked in its own units, a face at a time), and only a level whose window is
+    /// well clear of the sides of the face below (FAR_SIDES). A level of FAR_FEW tiles or fewer, one already as
+    /// narrow, and one too far up for today's floats to hold its window are left as they are; so is one whose trim
+    /// fails. A smooth chart may stop at what it needs given: the levels not looked at yet are looked at again by
+    /// the next call.
+    ///
+    /// On the builds' threads, after a cut, never in the tick: the tick already does a piece of work for every level
+    /// the drone passes, and that is what bounds a fast dive's frame rate.
+    pub fn trim_far(&self, map: &Map, here: &Here, below: &Below, center: V3) -> Result<(), Stop> {
+        if here.levels < FLOAT_N {
+            return Ok(());
+        }
+        let (from, wide) = {
+            let mut inner = self.lock();
+            let (from, to) = (inner.far, (inner.finest - KEPT_FAR).min(inner.far + FAR_AT_ONCE));
+            if to <= from {
+                return Ok(());
+            }
+            // (taken before they're worked on: another build's thread goes on from here)
+            inner.far = to;
+            let wide: Vec<Arc<Kept>> = inner
+                .levels
+                .range(from..to)
+                .filter(|(_, level)| level.tiles.len() > FAR_FEW)
+                .map(|(_, l)| Arc::clone(l))
+                .collect();
+            (from, wide)
+        };
+        match self.trim_levels(map, here, below, center, wide) {
+            // (a failure that isn't the chart's need: these levels stay as they are)
+            Err(Stop::Bad(_)) => Ok(()),
+            Err(need) => {
+                let mut inner = self.lock();
+                inner.far = inner.far.min(from);
+                Err(need)
+            }
+            Ok(()) => Ok(()),
+        }
+    }
+
+    fn trim_levels(&self, map: &Map, here: &Here, below: &Below, center: V3, wide: Vec<Arc<Kept>>) -> Result<(), Stop> {
+        if wide.is_empty() {
+            return Ok(());
+        }
+        let units = FAR_REACH * crate::rule_giants::inside_reach(map.rule);
+        let world = keep::World::of(here.world, map.chart, here.levels)?;
+        // The point below as its own face sees it, and how far it is from that face's sides
+        let found = own(map.faces, &world, &under(below))?;
+        let side = match found.uv.get(&(below.face as i64)) {
+            Some(uv) => crate::rule_giants::from_sides(map, here, below.face, uv),
+            None => return Ok(()),
+        };
+        for level in wide {
+            // (a failure that isn't the chart's need: the level stays as it is)
+            let level = match self.todays(map, here, level) {
+                Err(Stop::Bad(_)) => continue,
+                other => other?,
+            };
+            // (so many of its tiles' edges where the drone is: by its face's greatest stretch anywhere the smooth Darb
+            // torus's far levels, a level unit 0.175 to 33 map units on a face, were none of them wider than that)
+            let window = units * tile(map, here, below, level.d);
+            // (Not "<=": a window that isn't a number trims nothing)
+            #[allow(clippy::neg_cmp_op_on_partial_ord)]
+            if !window.is_finite() || !(level.window > 2.0 * window) || !(FAR_SIDES * window <= side) {
+                continue;
+            }
+            let mut trimmed = Kept::clone(&level);
+            // (narrower now than it can be: cut again when a climb asks for more of it, Kept::covers())
+            trimmed.full = false;
+            match trimmed.keep_near(map.rule, map.chart, Some(map.mesh), map.faces, &world, &found.seen, window, center)
+            {
+                Err(Stop::Bad(_)) => continue,
+                other => other?,
+            }
+            if trimmed.tiles.is_empty() || !(trimmed.window > 0.0) {
+                continue;
+            }
+            let mut inner = self.lock();
+            if inner.levels.get(&level.d).is_some_and(|kept| Arc::ptr_eq(kept, &level)) {
+                inner.levels.insert(level.d, Arc::new(trimmed));
+            }
+        }
+        Ok(())
     }
 
     /// A build of `engine`'s ("floor", "parts") round `center` out to `window` (map units of the world of that text)
@@ -748,6 +876,7 @@ impl Levels {
             }
         }
         drop(cutting);
+        self.trim_far(map, here, &below, center)?;
         Ok(Taken { level: Kept::clone(&found), source: found })
     }
 

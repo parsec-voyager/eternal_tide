@@ -171,8 +171,8 @@ pub trait Reloaded {
 
 /// The flight #[func]s every map class has alike (ErSurfaceMap, ErSphere, ErEarth, ErFractal, ErMandelbrot, ErScene),
 /// written once as a second #[godot_api] block of the class's: each class has a `live` (map::Live), a `drone` and a
-/// `host_clip_start`, a follow_state(), and GodotDrone and godot's prelude in scope where it's called. (Six copies of
-/// each had been edited one by one: the code review of 16 December 2026.)
+/// `host_clip_start`, a follow_state(), a placing(), and GodotDrone and godot's prelude in scope where it's called. (Six
+/// copies of each had been edited one by one: the code review of 16 December 2026.)
 macro_rules! flight_funcs {
     ($class:ty) => {
         #[godot_api(secondary)]
@@ -191,6 +191,20 @@ macro_rules! flight_funcs {
             #[func]
             fn follow(&mut self, state: GString) -> GString {
                 GString::from(self.follow_state(&state.to_string()).err().unwrap_or_default().as_str())
+            }
+
+            /// The flight at a moment between states kept of it (flight_state()'s), each with its time, in order: a
+            /// state to follow(), on a smooth curve through the two either side of the moment and one more beyond each,
+            /// through whatever loops and recenters are between them (state_between(), the worlds placed by the class's
+            /// placing())
+            #[func]
+            fn flight_between(&mut self, times: PackedFloat64Array, states: PackedStringArray, at: f64) -> GString {
+                let texts: Vec<String> = states.as_slice().iter().map(|state| state.to_string()).collect();
+                let states: Vec<(f64, &str)> =
+                    times.as_slice().iter().copied().zip(texts.iter().map(String::as_str)).collect();
+                let mut place =
+                    |from: &serde_json::Value, to: &serde_json::Value, seconds: f64| self.placing(from, to, seconds);
+                GString::from($crate::drone::state_between(&states, at, &mut place).as_str())
             }
 
             /// Whether the map's file was read (one that can't be leaves a node with nothing in it)
@@ -215,15 +229,15 @@ macro_rules! flight_funcs {
                     })
                     .and_then(|state| self.follow_state(&state.to_string()));
                 if taken.is_ok() {
-                    // (the lens clip as it was, of this map's own clip end)
-                    self.drone.set_lens_clip(from.drone.lens_clip());
+                    self.drone.resume(&from.drone);
                 }
                 GString::from(taken.err().unwrap_or_default().as_str())
             }
 
             /// A followed flight flown on from here, the drone this map's to fly again from the pose and velocity
-            /// followed last (a map loaded again, reload.gd's; a test's, fly.gd's --replay-fly). Its features start over
-            /// (a followed drone's are held): a step at rest first has them measure from here, as the pilot's had from
+            /// followed last (a map loaded again, reload.gd's; a test's, fly.gd's --replay-fly). What its features measured
+            /// in the last step starts over (a followed drone's are held; what they kept of the whole flight is
+            /// follow_map()'s to give): a step at rest first has them measure from here, as the pilot's had from
             /// the step before, or the first step at the pilot's speed would be made whole, no nearer the surface than
             /// its share and never stopped at it (approach_share(), stop_at_surface(): from the last step's measure)
             #[func]
@@ -233,6 +247,7 @@ macro_rules! flight_funcs {
                 self.drone.set_velocity([0.0; 3]);
                 self.fly_frame(&[], &std::collections::BTreeMap::new(), eternal_return_core::features::STEP);
                 self.drone.set_velocity(velocity);
+                self.drone.owe_step();
             }
 
             /// A followed drone's features as a flight's first step finds them, before take_flight(): this map's own
@@ -314,6 +329,13 @@ macro_rules! flight_funcs {
             #[func]
             fn velocity(&self) -> Vector3 {
                 $crate::drone::godot_axes(self.drone.velocity())
+            }
+
+            /// How hard the drone is thrusting, a share of the most, -1 to 1 (under 0: backward): what sound.gd's
+            /// Drone Sound follows
+            #[func]
+            fn throttle(&self) -> f64 {
+                self.drone.throttle()
             }
 
             /// The camera's rotation (Godot's axes): the drone's, then the camera's own on it

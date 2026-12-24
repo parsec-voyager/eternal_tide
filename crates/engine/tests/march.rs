@@ -1,0 +1,772 @@
+//! The solid fractals' distances (march.rs) against every point worked out alone in big whole numbers, a dive at a time to
+//! some 250 decades down, in float64 (the flight's) and float32 (a GPU's, the shaders').
+
+use dashu::base::{SquareRoot, UnsignedAbs};
+use dashu::integer::IBig;
+use eternal_return_engine::chart::V3;
+use eternal_return_engine::mandelbrot::to_float;
+use eternal_return_engine::march::steps::{self, Formula, Next, Step};
+use eternal_return_engine::march::{Kind, Place, SHELLS, View, Wide, bulb, folds, shader, shell_of};
+use eternal_return_engine::surface::{Surface, TOUCH};
+use std::sync::Arc;
+
+/// A view's reach (its units), and the most a distance may be off (a share of how far the point is): a pixel's angle
+const REACH: f64 = 2000.0;
+const PIXEL: f64 = 1.0e-3;
+
+struct Random(u64);
+
+impl Random {
+    fn float(&mut self) -> f64 {
+        self.0 ^= self.0 >> 12;
+        self.0 ^= self.0 << 25;
+        self.0 ^= self.0 >> 27;
+        (self.0.wrapping_mul(0x2545F4914F6CDD1D) >> 11) as f64 / (1u64 << 53) as f64
+    }
+
+    /// Some way, a unit vector
+    fn way(&mut self) -> V3 {
+        loop {
+            let v = [0; 3].map(|_| 2.0 * self.float() - 1.0);
+            let r = length(v);
+            if (0.1..1.0).contains(&r) {
+                return v.map(|x| x / r);
+            }
+        }
+    }
+
+    /// A point some way off, as likely 1 to 10 as 100 to 1000
+    fn point(&mut self) -> V3 {
+        let r = REACH * 1e-4f64.powf(self.float());
+        self.way().map(|x| x * r)
+    }
+}
+
+fn length(v: V3) -> f64 {
+    v.iter().map(|x| x * x).sum::<f64>().sqrt()
+}
+
+fn mandelbox(scale: f64) -> Kind {
+    Kind::Steps(Arc::new(Formula::mandelbox(scale, 0.5)))
+}
+
+/// The decades a place's unit is under the fractal's own
+fn decades(place: &Place) -> f64 {
+    -place.unit.log2() * std::f64::consts::LOG10_2
+}
+
+/// Dives from outside, the surface 10 away at every stop (the views' unit the map's): along some ray that meets it, most
+/// of the way there, then the world made bigger. each: told the place at each of the depths
+fn dive(kind: &Kind, depths: &[f64], random: &mut Random, mut each: impl FnMut(&Place, &View, &mut Random)) {
+    let start = match kind {
+        Kind::Bulb => ["1.1", "0.7", "0.4"],
+        Kind::Folds => ["1.5", "0.4", "0.2"],
+        Kind::Steps(formula) if formula.within > 5.0 => ["7.3", "2.2", "4.1"],
+        Kind::Steps(_) => ["2.3", "1.2", "1.7"],
+    };
+    let mut place = Place::new(start, 0.01).unwrap();
+    let mut left = depths.iter();
+    let mut next = *left.next().unwrap();
+    let mut still = 0;
+    for _ in 0..4000 {
+        // (Some places see next to nothing of it: begun again)
+        if still == 200 {
+            place = Place::new(start, 0.01).unwrap();
+            still = 0;
+        }
+        still += 1;
+        let view = View::new(kind, &place, [0.0; 3], 1.0, REACH);
+        if decades(&place) >= next {
+            each(&place, &view, random);
+            match left.next() {
+                Some(depth) => next = *depth,
+                None => return,
+            }
+        }
+        let way = random.way();
+        let Some(far) = view.meets([0.0; 3], way, PIXEL, REACH) else {
+            // (What was told of the bulb here from further back can be 40 times too near, which leaves the surface out of
+            // the rays' reach)
+            let clear = view.step([0.0; 3], 1e-6);
+            if clear > 20.0 {
+                place.scale(10.0 / clear, [0.0; 3]);
+            }
+            continue;
+        };
+        let to = way.map(|x| x * far * 0.9);
+        let clear = view.step(to, 1e-6);
+        if clear > 0.0 {
+            still = 0;
+            place.scale((10.0 / clear).clamp(0.1, 1e6), to);
+        }
+    }
+    panic!("the dive stopped {:.0} decades down", decades(&place));
+}
+
+/// The sponge's distance from a point folded in whole numbers so many levels (view units), and the first level whose cube
+/// it's outside of
+fn sponge_exactly(place: &Place, p: V3, levels: i64) -> (f64, Option<i64>) {
+    let one = IBig::ONE << place.bits as usize;
+    let third = &one / IBig::from(3);
+    let mut y = place.at(p);
+    let mut scale = place.unit;
+    let mut cut = None;
+    let size = |x: &IBig| if *x < IBig::ZERO { -x } else { x.clone() };
+    for level in 0..=levels {
+        if cut.is_none() && y.iter().any(|x| size(x) > one) {
+            cut = Some(level);
+        }
+        if level == levels {
+            break;
+        }
+        y = y.each_ref().map(size);
+        y.sort_by(|a, b| b.cmp(a));
+        if y[2] > third {
+            y[2] = &third * IBig::from(2) - &y[2];
+        }
+        y = [0, 1, 2].map(|k| &y[k] * IBig::from(3) - &one * IBig::from(folds::SHIFT[k]));
+        scale = scale.times(3.0);
+    }
+    let off = y.each_ref().map(|x| scale.under(&(size(x) - &one), place.bits));
+    (length(off.map(|x| x.max(0.0))) + off[0].max(off[1]).max(off[2]).min(0.0), cut)
+}
+
+/// Some points about a view's camera against the sponge folded in whole numbers: their distances, the levels that cut the
+/// space they're in, and the way to the nearest point
+fn check_sponge(place: &Place, view: &View, points: usize, random: &mut Random) {
+    let View::Folds(view) = view else { unreachable!() };
+    let deep = decades(place);
+    let drawn = view.drawn();
+    for _ in 0..points {
+        let p = random.point();
+        let r = length(p);
+        let finest = 0.3 * PIXEL * r;
+        // (folded as many levels as its ball folds it)
+        let shell = &view.shells[shell_of(REACH, r)];
+        let (mut levels, mut half) = (shell.level, 1.0 / shell.scale);
+        while half >= finest {
+            half /= 3.0;
+            levels += 1;
+        }
+        let (exact, cut) = sponge_exactly(place, p, levels);
+        let size = r.max(exact);
+        let off = (view.distance(p, finest) - exact).abs() / size;
+        assert!(off < 1e-9, "1e-{deep:.0}: float64 {off:.1e} off at {p:?}");
+        // (the points nearest the camera are up to 30 times nearer than its smallest ball reaches, which has its digits)
+        let told = drawn.distance(p.map(|x| x as f32), finest) as f64;
+        let off = (told - exact).abs() / size;
+        assert!(told.is_finite(), "1e-{deep:.0}: float32 {told} at {p:?}");
+        assert!(off < 0.1 * PIXEL || told.min(exact) > 10.0 * REACH, "1e-{deep:.0}: float32 {off:.1e} off at {p:?}");
+        // (the wall's color: which level cut the space, where the point's clear of its cubes' faces)
+        if exact > 1e-3 * r {
+            assert_eq!(view.cut(p, finest), cut, "1e-{deep:.0}: the level at {p:?}");
+        }
+        if let Some((far, way)) = view.measure(p, finest) {
+            assert!((far - exact).abs() < 1e-9 * size && (length(way) - 1.0).abs() < 1e-9);
+            let there = [0, 1, 2].map(|k| p[k] + way[k] * far);
+            let left = view.distance(there, finest);
+            assert!(left < 1e-3 * size, "1e-{deep:.0}: {left:e} from the point it measures {far:e} off to");
+        }
+    }
+}
+
+#[test]
+fn the_sponge_keeps_its_digits_however_deep() {
+    let mut random = Random(88172645463325252);
+    dive(&Kind::Folds, &[1.0, 7.0, 15.0, 40.0, 100.0, 250.0], &mut random, |place, view, random| {
+        check_sponge(place, view, 150, random);
+    });
+}
+
+#[test]
+fn the_sponge_keeps_its_digits_at_corners_and_edges() {
+    // Beside points where every level's mirrors meet again and again: a cube's corners and edges, a hole's, middles
+    const SPOTS: [(i64, i64); 12] =
+        [(1, 1), (1, 3), (1, 9), (5, 9), (7, 9), (1, 2), (0, 1), (1, 4), (3, 4), (2, 3), (7, 27), (19, 27)];
+    let mut random = Random(271828);
+    for spot in 0..240 {
+        let deep = [4, 12, 30][spot % 3];
+        let center = [0; 3].map(|_| {
+            let (over, under) = SPOTS[(random.float() * SPOTS.len() as f64) as usize];
+            // (every fourth on the spot itself, the others some units off)
+            let off = if spot % 4 == 0 { 0 } else { (2e4 * random.float()) as i64 - 10000 };
+            let digits = IBig::from(10).pow(deep + 3) * IBig::from(over) / IBig::from(under) + IBig::from(off);
+            let sign = if digits < IBig::ZERO { "-" } else { "" };
+            let digits = format!("{:0>width$}", digits.unsigned_abs().to_string(), width = deep + 4);
+            let point = digits.len() - deep - 3;
+            format!("{sign}{}.{}", &digits[..point], &digits[point..])
+        });
+        let place = Place::new([&center[0], &center[1], &center[2]], 0.1f64.powi(deep as i32)).unwrap();
+        let view = View::new(&Kind::Folds, &place, [0.0; 3], 1.0, REACH);
+        check_sponge(&place, &view, 12, &mut random);
+    }
+}
+
+#[test]
+fn a_cube_of_the_sponge_is_the_sponge_again() {
+    let whole = View::new(&Kind::Folds, &Place::new(["0", "0", "0"], 1.0).unwrap(), [0.0; 3], 1.0, 4.0);
+    // The cube at a corner of the third level down: 1/27 as big, 2/3 + 2/9 + 2/27 out each way
+    let address = format!("{:.60}", 0.0).replace("0.0", "0.").replace(&"0".repeat(59), "") + &"962".repeat(20);
+    let corner = Place::new([&address, &address, &address], 1.0 / 27.0).unwrap();
+    let corner = View::new(&Kind::Folds, &corner, [0.0; 3], 1.0, 4.0);
+    let (View::Folds(whole), View::Folds(corner)) = (whole, corner) else { unreachable!() };
+    let mut random = Random(5);
+    for _ in 0..500 {
+        let p = random.way().map(|x| 0.9 * x);
+        let (a, b) = (whole.distance(p, 1e-3), corner.distance(p, 1e-3));
+        assert!((a - b).abs() < 1e-12, "{a} of the whole, {b} of its cube at {p:?}");
+        if a > 1e-6 {
+            assert_eq!(whole.cut(p, 1e-3).map(|level| level + 3), corner.cut(p, 1e-3));
+        }
+    }
+}
+
+/// The bulb's orbit of a map point in whole numbers, a step at a time
+struct Orbit {
+    z: [IBig; 3],
+    c: [IBig; 3],
+    bits: i64,
+}
+
+impl Orbit {
+    fn new(place: &Place, p: V3) -> Orbit {
+        let c = place.at(p);
+        Orbit { z: c.clone(), c, bits: place.bits }
+    }
+
+    fn step(&mut self) {
+        let b = self.bits as usize;
+        let square = |a: [IBig; 2]| -> [IBig; 2] { [(&a[0] * &a[0] - &a[1] * &a[1]) >> b, (&a[0] * &a[1]) >> (b - 1)] };
+        let eighth = |a: [IBig; 2]| square(square(square(a)));
+        let z = &self.z;
+        let rho = IBig::from((&z[0] * &z[0] + &z[1] * &z[1]).unsigned_abs().sqrt());
+        let round = eighth([(&z[0] << b) / &rho, (&z[1] << b) / &rho]);
+        let out = eighth([z[2].clone(), rho]);
+        let made = [(&round[0] * &out[1]) >> b, (&round[1] * &out[1]) >> b, out[0].clone()];
+        self.z = [0, 1, 2].map(|k| &made[k] + &self.c[k]);
+    }
+
+    fn floats(&self) -> V3 {
+        self.z.each_ref().map(|x| to_float(x, self.bits))
+    }
+}
+
+/// The bulb's distance from its point's own orbit: the first steps have stretched a view unit so far, each later one as
+/// much as it can; what an orbit that has left tells is taken longer times
+fn bulb_exactly(place: &Place, p: V3, first: usize, stretch: f64, longer: f64) -> f64 {
+    let mut orbit = Orbit::new(place, p);
+    let mut stretched = Wide::new(stretch, 0);
+    for step in 0..first + steps::MOST_KEPT + steps::MOST_AFTER {
+        let z = orbit.floats();
+        let r = length(z);
+        if r > bulb::BAILOUT {
+            return if step == 0 {
+                (r - bulb::WITHIN) / place.unit.float()
+            } else {
+                Wide::new(longer * 0.5 * r * r.ln() / stretched.value, -stretched.exponent).float()
+            };
+        }
+        if step >= first {
+            // (r^2's 8th power's second part, by the angle from the pole)
+            let rho = z[0].hypot(z[1]);
+            let out = r.powi(8) * (8.0 * rho.atan2(z[2])).sin();
+            let by = 8.0 * r.powi(7).max(out.abs() / rho);
+            stretched = Wide::new(stretched.float() * by + place.unit.float(), 0);
+        }
+        orbit.step();
+    }
+    0.0
+}
+
+#[test]
+fn the_bulb_keeps_its_digits_however_deep() {
+    let mut random = Random(4242424242);
+    let (mut told, mut rough) = (0, [0; 2]);
+    let (mut bends, mut balls) = (0, 0);
+    dive(&Kind::Bulb, &[1.0, 3.0, 6.0, 10.0, 16.0, 24.0], &mut random, |place, view, random| {
+        let View::Bulb(view) = view else { unreachable!() };
+        let deep = decades(place);
+        for _ in 0..100 {
+            let p = random.point();
+            let r = length(p);
+            let shell = &view.shells[shell_of(REACH, r)];
+            let exact = bulb_exactly(place, p, view.skipped + shell.start, shell.stretch, bulb::LENGTHEN);
+            let floats = [view.distance(p, 1e-9 * r), view.distance(p.map(|x| x as f32), 1e-9 * r) as f64];
+            told += 1;
+            for (far, rough) in floats.iter().zip(&mut rough) {
+                let off = (far - exact).abs() / r;
+                *rough += (off >= PIXEL) as usize;
+            }
+        }
+        // Each ball's start: the steps before it, taken in one go, are the point's own orbit's there
+        for shell in &view.shells {
+            let p = random.way().map(|x| x * shell.radius);
+            let (mut camera, mut point) = (Orbit::new(place, [0.0; 3]), Orbit::new(place, p));
+            for _ in 0..view.skipped + shell.start {
+                camera.step();
+                point.step();
+            }
+            for k in 0..3 {
+                let moved = to_float(&(&point.z[k] - &camera.z[k]), place.bits);
+                let told: f64 = (0..3).map(|j| shell.turn[k][j] * p[j]).sum();
+                let off = (moved - told).abs() / (shell.stretch * shell.radius);
+                assert!(off < PIXEL, "1e-{deep:.0}: a ball {} across starts {off:.1e} off", shell.radius);
+            }
+            // (and where a curve starts it, some steps on)
+            let bent = &shell.bent;
+            for _ in shell.start..bent.start {
+                camera.step();
+                point.step();
+            }
+            for k in 0..3 {
+                let moved = to_float(&(&point.z[k] - &camera.z[k]), place.bits);
+                let off = (moved - bent.offset[k].told(p)).abs() / (bent.stretch * shell.radius);
+                assert!(off < PIXEL, "1e-{deep:.0}: a ball {} across is bent {off:.1e} off", shell.radius);
+            }
+            bends += bent.start - shell.start;
+            balls += 1;
+        }
+    });
+    // (Deep down the power stretches one way far more than another, and what's left out of the one is seen in the other. In
+    // 400 dives 1 point in 24,000 was over a pixel off, by 3 at most. With a float32's digits it's about as few overall, but
+    // up to 1 in 10 of a single view)
+    assert!(rough[0] * 100 < told && rough[1] * 30 < told, "{rough:?} of {told} points over a pixel off");
+    assert!(bends > balls, "{balls} balls' points start only {bends} steps further along by their curves");
+}
+
+#[test]
+fn between_two_lobes_of_the_bulb_every_ball_has_a_start() {
+    // (where the camera's orbit hardly stretches for tens of steps: more than are kept, before the least ball's start)
+    let place = Place::new(["0.5097085184416785", "0.3288739198509913", "0.4086927076322923"], 1.8e-7).unwrap();
+    let whole = View::new(&Kind::Bulb, &place, [0.0; 3], 1.0, REACH);
+    let View::Bulb(view) = &whole else { unreachable!() };
+    assert_eq!((view.shells.len(), view.orbit.len()), (SHELLS, bulb::MOST_KEPT));
+    let mut random = Random(47);
+    for _ in 0..300 {
+        let p = random.point();
+        let r = length(p);
+        // (0, as inside, where the kept steps end before the point's orbit has left)
+        let far = view.distance(p, 1e-9 * r);
+        let shell = &view.shells[shell_of(REACH, r)];
+        let exact = bulb_exactly(&place, p, view.skipped + shell.start, shell.stretch, bulb::LENGTHEN);
+        let off = (far - exact).abs() / r;
+        assert!(far == 0.0 || off < PIXEL, "{off:.1e} off at {p:?}");
+    }
+}
+
+/// A round of the Mandelbox of an inner radius 1/2 in whole numbers: the point, how much the ball fold grew it, and which
+/// folds it met
+fn box_round(z: &[IBig; 3], c: &[IBig; 3], bits: i64, scale: f64) -> ([IBig; 3], f64, u32) {
+    let b = bits as usize;
+    let one = IBig::ONE << b;
+    let mut met = 0;
+    let folded: [IBig; 3] = std::array::from_fn(|k| {
+        let x = &z[k];
+        if *x > one {
+            met |= 1 << (2 * k);
+            &one * IBig::from(2) - x
+        } else if *x < -&one {
+            met |= 2 << (2 * k);
+            &one * IBig::from(-2) - x
+        } else {
+            x.clone()
+        }
+    });
+    let square: IBig = folded.iter().map(|x| x * x).sum::<IBig>() >> b;
+    let held = if square < &one >> 2 {
+        met |= 64;
+        &one >> 2
+    } else if square < one {
+        met |= 128;
+        square
+    } else {
+        one
+    };
+    let twice = IBig::from((2.0 * scale) as i64);
+    let made = [0, 1, 2].map(|k| ((&folded[k] * &twice) << b) / (&held * IBig::from(2)) + &c[k]);
+    (made, 1.0 / to_float(&held, bits), met)
+}
+
+/// So many of a test's points, some thousands, may not be over a pixel off ([`check_box`])
+const ROUGH: usize = 5;
+
+/// Some points about a view's camera against the Mandelbox's orbit of each in whole numbers, each round's stretch from the
+/// point's start on as View::distance() has it. Told: how many were over a pixel off. (What a ball's rounds taken in one go
+/// leave out moves a point by under a pixel. The distance may change by many times that, each later ball fold's stretch
+/// going by where the point is in it: 2 points of 300,000 were over a pixel off, by 3 and 7)
+fn check_box(place: &Place, view: &steps::View, scale: f64, points: usize, random: &mut Random) -> usize {
+    let mut rough = 0;
+    let (deep, formula, unit) = (decades(place), &view.formula, place.unit.float());
+    for _ in 0..points {
+        let p = random.point();
+        let start = view.at_start(p).0;
+        let first = view.skipped + start.round;
+        let (c, mut z) = (place.at(p), place.at(p));
+        let mut stretched = Wide::new(start.stretch, 0);
+        let mut exact = 0.0;
+        for round in 0..first + steps::MOST_KEPT + steps::MOST_AFTER {
+            if round >= first {
+                let r = length(z.each_ref().map(|x| to_float(x, place.bits)));
+                if r > formula.bailout {
+                    let far = Wide::new((r - formula.within) / stretched.value, -stretched.exponent).float();
+                    exact = if round == 0 { (r - formula.within) / unit } else { far };
+                    break;
+                }
+            }
+            let (made, grown, _) = box_round(&z, &c, place.bits, scale);
+            if round >= first {
+                stretched = Wide::new(stretched.float() * grown * scale.abs() + unit, 0);
+            }
+            z = made;
+        }
+        // (a point the box is out of sight of is as far as a float32 can say)
+        let size = length(p).max(exact);
+        if exact < 1.0e9 * REACH {
+            for far in [view.distance(p, 1e-9 * size), view.distance(p.map(|x| x as f32), 1e-9 * size) as f64] {
+                let off = (far - exact).abs() / size;
+                assert!(off < 20.0 * PIXEL, "1e-{deep:.0}: {off:.1e} off at {p:?}");
+                rough += (off >= PIXEL) as usize;
+            }
+        }
+    }
+    rough
+}
+
+#[test]
+fn the_mandelbox_keeps_its_digits_however_deep() {
+    for (scale, seed) in [(2.0, 1), (-1.5, 2)] {
+        let mut random = Random(88172645463325252 + seed);
+        let mut rough = 0;
+        dive(&mandelbox(scale), &[1.0, 5.0, 14.0, 40.0, 120.0], &mut random, |place, view, random| {
+            let View::Steps(view) = view else { unreachable!() };
+            rough += check_box(place, view, scale, 60, random);
+        });
+        assert!(rough < ROUGH, "scale {scale}: {rough} points over a pixel off");
+    }
+}
+
+#[test]
+fn the_mandelbox_keeps_its_digits_on_a_crease() {
+    // A dive that stays on one fold's crease: at each stop, of the walls that some rays meet the one nearest to where the
+    // points begin to fold otherwise at that round, and right on it, by halving
+    let mut random = Random(314159265);
+    for scale in [2.0, -1.5, 2.0, -1.5] {
+        let formula = Arc::new(Formula::mandelbox(scale, 0.5));
+        let start = if scale > 0.0 { ["7.3", "2.2", "4.1"] } else { ["2.3", "1.2", "1.7"] };
+        let mut place = Place::new(start, 0.01).unwrap();
+        let mut crease = None;
+        let differ = |a: &[IBig; 3], b: &[IBig; 3], bits: i64, most: usize| -> Option<usize> {
+            let (mut x, mut y) = (a.clone(), b.clone());
+            (0..most).find(|_| {
+                let (one, other) = (box_round(&x, a, bits, scale), box_round(&y, b, bits, scale));
+                (x, y) = (one.0, other.0);
+                one.2 != other.2
+            })
+        };
+        let (mut cuts, mut still, mut rough) = (0, 0, 0);
+        for _ in 0..3000 {
+            if decades(&place) > 24.0 {
+                break;
+            }
+            // (Now and then nothing but the crease's own ends is left in view: begun again)
+            if still == 100 {
+                (place, crease, still) = (Place::new(start, 0.01).unwrap(), None, 0);
+            }
+            still += 1;
+            let view = View::new(&Kind::Steps(formula.clone()), &place, [0.0; 3], 1.0, REACH);
+            let mut best: Option<(f64, [IBig; 3], usize)> = None;
+            for _ in 0..8 {
+                let way = random.way();
+                let Some(far) = view.meets([0.0; 3], way, PIXEL, 300.0) else { continue };
+                let near = way.map(|x| 0.97 * x * far);
+                let off = random.way();
+                let from = place.at(near);
+                let to = place.at([0, 1, 2].map(|k| near[k] + off[k] * far));
+                let most = crease.map_or(200, |round| round + 1);
+                let Some(round) = differ(&from, &to, place.bits, most) else { continue };
+                if crease.is_some_and(|its| its != round) {
+                    continue;
+                }
+                let (mut on, mut past) = (from.clone(), to);
+                for _ in 0..80 {
+                    let middle = [0, 1, 2].map(|k| (&on[k] + &past[k]) >> 1);
+                    match differ(&from, &middle, place.bits, round + 1) {
+                        Some(_) => past = middle,
+                        None => on = middle,
+                    }
+                }
+                let moved = length([0, 1, 2].map(|k| to_float(&(&on[k] - &from[k]), place.bits))) / far;
+                if best.as_ref().is_none_or(|b| moved < b.0) {
+                    best = Some((moved, on, round));
+                }
+            }
+            let Some((_, on, round)) = best else { continue };
+            let before = std::mem::replace(&mut place.center, on);
+            let clear = View::new(&Kind::Steps(formula.clone()), &place, [0.0; 3], 1.0, REACH).step([0.0; 3], 1e-6);
+            if clear <= 0.0 {
+                place.center = before;
+                continue;
+            }
+            crease = Some(round);
+            still = 0;
+            place.scale((10.0 / clear).clamp(0.01, 1e6), [0.0; 3]);
+            let view = steps::View::new(&formula, &place, [0.0; 3], 1.0, REACH);
+            cuts = cuts.max(view.splits.len());
+            rough += check_box(&place, &view, scale, 12, &mut random);
+        }
+        assert!(decades(&place) > 24.0 && cuts > 0, "scale {scale}: to 1e-{:.0}, {cuts} cuts", decades(&place));
+        assert!(rough < ROUGH, "scale {scale}: {rough} points over a pixel off");
+    }
+}
+
+#[test]
+fn the_mandelbox_keeps_its_digits_on_the_planes_every_round_folds_at() {
+    // A point at x = 1 or -1 comes back to one of them round after round
+    let mut random = Random(1618);
+    let mut rough = 0;
+    for spot in 0..60 {
+        let scale = if spot % 2 == 0 { 2.0 } else { -1.5 };
+        let formula = Arc::new(Formula::mandelbox(scale, 0.5));
+        let center: [String; 3] = std::array::from_fn(|k| {
+            let side = if random.float() < 0.5 { "1" } else { "-1" };
+            if k <= spot % 3 { side.into() } else { format!("{:.17}", 2.0 * random.float() - 1.0) }
+        });
+        for unit in [1.0e-3, 1.0e-9, 1.0e-15] {
+            let mut place = Place::new([&center[0], &center[1], &center[2]], unit).unwrap();
+            if spot % 4 > 1 {
+                place.scale(1.0, random.way().map(|x| 4.0 * x));
+            }
+            let view = steps::View::new(&formula, &place, [0.0; 3], 1.0, REACH);
+            rough += check_box(&place, &view, scale, 6, &mut random);
+        }
+    }
+    assert!(rough < ROUGH, "{rough} points over a pixel off");
+}
+
+/// The Menger sponge as a list: mirrored into one corner of the cube (its sides, then their order, then the hole's), and
+/// that corner's cube made as big as the whole
+fn sponge_steps() -> Formula {
+    let mirror = |normal: V3, offset: f64| Step::Mirror(normal, offset);
+    let steps = [
+        mirror([1.0, 0.0, 0.0], 0.0),
+        mirror([0.0, 1.0, 0.0], 0.0),
+        mirror([0.0, 0.0, 1.0], 0.0),
+        mirror([1.0, -1.0, 0.0], 0.0),
+        mirror([1.0, 0.0, -1.0], 0.0),
+        mirror([0.0, 1.0, -1.0], 0.0),
+        Step::Scale(3.0),
+        mirror([0.0, 0.0, -1.0], 1.0),
+        Step::Shift([-2.0, -2.0, 0.0]),
+    ];
+    Formula::new(&steps, 6.0, 3f64.sqrt())
+}
+
+#[test]
+fn a_list_is_the_fractal_it_is_a_list_of() {
+    let mut random = Random(2718);
+    // The bulb's distance by its list and by each point's own orbit, over a pixel off as seldom as by its own code
+    let formula = Arc::new(Formula::mandelbulb(8));
+    let (mut told, mut rough) = (0, 0);
+    dive(&Kind::Bulb, &[1.0, 4.0, 9.0, 16.0], &mut random, |place, _, random| {
+        let list = steps::View::new(&formula, place, [0.0; 3], 1.0, REACH);
+        for _ in 0..100 {
+            let p = random.point();
+            let start = list.at_start(p).0;
+            let exact = bulb_exactly(place, p, list.skipped + start.round, start.stretch, 1.0);
+            told += 1;
+            rough += ((list.distance(p, 1e-9 * length(p)) - exact).abs() >= PIXEL * length(p)) as usize;
+        }
+    });
+    assert!(rough * 100 < told, "{rough} of {told} points over a pixel off");
+    // The sponge's: a list's distance is told by a ball about each cube, its own code's by the cube
+    let formula = Arc::new(sponge_steps());
+    dive(&Kind::Folds, &[1.0, 8.0, 30.0], &mut random, |place, view, random| {
+        let list = steps::View::new(&formula, place, [0.0; 3], 1.0, REACH);
+        for _ in 0..100 {
+            let p = random.point();
+            let (cube, ball) = (view.step(p, 1e-4), list.distance(p, 1e-4));
+            assert!(ball <= cube + PIXEL * length(p), "1e-{:.0}: {ball} for {cube} at {p:?}", decades(place));
+            assert!(ball >= 0.05 * cube - PIXEL * length(p), "1e-{:.0}: {ball} for {cube} at {p:?}", decades(place));
+        }
+    });
+}
+
+#[test]
+fn a_list_writes_its_own_shader() {
+    // Only the operations it has, the shared parts by their files; each name told before it's used
+    for formula in [Formula::mandelbox(2.0, 0.5), Formula::mandelbulb(8), sponge_steps()] {
+        let text = shader::write(&formula, shader::Pass::Main);
+        for (node, _) in formula.math.ops.iter().enumerate() {
+            assert_eq!(text.matches(&format!("float n{node} = ")).count(), 2, "n{node}");
+        }
+        assert!(!text.contains("NaN") && !text.contains("inf") && text.contains("march_steps.gdshaderinc"));
+        // (and the same into a smaller picture first, but for how it's drawn)
+        let low = shader::write(&formula, shader::Pass::Low);
+        assert!(low.starts_with("shader_type canvas_item;") && low.contains("march_low.gdshaderinc"));
+        let first = shader::write(&formula, shader::Pass::First);
+        assert!(first.starts_with("shader_type canvas_item;") && first.contains("march_first.gdshaderinc"));
+        assert_eq!(low.lines().skip(2).filter(|&line| !text.contains(line)).count(), 1);
+        let layout = shader::Layout::new(&formula);
+        let place = Place::new(["0.3", "1.1", "0.7"], 1e-3).unwrap();
+        let view = steps::View::new(&Arc::new(formula), &place, [0.0; 3], 1.0, REACH);
+        let numbers = shader::numbers(&view, &layout);
+        assert_eq!(numbers.orbit.len(), layout.stride() * view.orbit.len());
+        assert_eq!(numbers.starts.len(), 4 * view.starts.len());
+        assert!(view.shells.iter().all(|s| matches!(s, Next::Start(at) if *at < view.starts.len())));
+    }
+}
+
+#[test]
+fn a_ray_from_far_outside_meets_the_bulb() {
+    let mut random = Random(5150);
+    for away in [2.1, 2.7, 5.0, 40.0] {
+        for _ in 0..30 {
+            // From so far off its middle toward a point well inside it
+            let (from, to) = (random.way().map(|x| x * away), random.way().map(|x| 0.5 * x));
+            let place = Place::new(from.map(|x| format!("{x:.15}")).each_ref().map(|x| x.as_str()), 0.01).unwrap();
+            let view = View::new(&Kind::Bulb, &place, [0.0; 3], 1.0, 1.0e4);
+            assert!(0.01 * view.step([0.0; 3], 1e-6) <= away - bulb::WITHIN + 1e-9, "a step past it {away} off");
+            let way: V3 = std::array::from_fn(|k| to[k] - from[k]);
+            let far = length(way);
+            let met = view.meets([0.0; 3], way.map(|x| x / far), PIXEL, 1.0e4);
+            assert!(met.is_some_and(|met| 0.01 * met < far), "{away} off: {met:?} toward {to:?} from {from:?}");
+        }
+    }
+}
+
+#[test]
+fn deep_inside_the_bulb_is_told_as_inside() {
+    // (a drone that has let go of it may fly in at any size: the camera's orbit settles there, and stretches nothing)
+    for unit in [1.0e-3, 1.0e-12, 1.0e-40, 1.0e-200] {
+        let place = Place::new(["0.4", "0.3", "0.2"], unit).unwrap();
+        for kind in [Kind::Bulb, Kind::Steps(Arc::new(Formula::mandelbulb(8)))] {
+            let view = View::new(&kind, &place, [0.0; 3], 1.0, REACH);
+            assert_eq!(view.step([0.0; 3], 1e-4), 0.0);
+            assert!(view.measure([1.0, 2.0, 3.0], 1e-4).is_none());
+        }
+    }
+}
+
+#[test]
+fn nothing_is_nearer_than_a_step() {
+    let mut random = Random(77);
+    for (kind, depths) in [
+        (Kind::Folds, [0.5, 5.0, 30.0]),
+        (Kind::Bulb, [0.5, 4.0, 9.0]),
+        (mandelbox(2.0), [0.0, 4.0, 20.0]),
+        (mandelbox(-1.5), [0.0, 4.0, 20.0]),
+        (Kind::Steps(Arc::new(Formula::mandelbulb(8))), [0.5, 4.0, 9.0]),
+        (Kind::Steps(Arc::new(sponge_steps())), [0.5, 5.0, 30.0]),
+    ] {
+        dive(&kind, &depths, &mut random, |place, view, random| {
+            let step = view.step([0.0; 3], 1e-6);
+            let far = view.measure([0.0; 3], 1e-6).expect("outside it").0;
+            for _ in 0..300 {
+                // (each ray stepped a fifth as far as it may, so it can't pass anything the step missed)
+                let way = random.way();
+                let mut along = 0.0;
+                let met = loop {
+                    let clear = 0.2 * view.step(way.map(|x| x * along), PIXEL * along);
+                    if clear < 0.1 * PIXEL * along {
+                        break along;
+                    }
+                    along += clear;
+                    if along > 5.0 * far {
+                        break f64::INFINITY;
+                    }
+                };
+                assert!(met > 0.99 * step, "1e-{:.0}: met {met:.3} off, a step {step:.3}", decades(place));
+            }
+        });
+    }
+}
+
+#[test]
+fn a_ray_stops_at_the_surface() {
+    let mut random = Random(9);
+    for kind in [Kind::Folds, Kind::Bulb, mandelbox(2.0)] {
+        dive(&kind, &[2.0, 8.0], &mut random, |place, view, random| {
+            let (mut met, mut past) = (0, 0);
+            // (400 that meet it: in 200 dives of each fractal 1.75% of them went past at most)
+            for _ in 0..20000 {
+                if met == 400 {
+                    break;
+                }
+                let way = random.way();
+                let Some(far) = view.meets([0.0; 3], way, PIXEL, REACH) else { continue };
+                // Plainly, to an eighth as near: each step no further than what's surely clear
+                let (mut along, pixel) = (0.0, PIXEL / 8.0);
+                while along < far && view.step(way.map(|x| x * along), pixel * along) >= TOUCH * pixel * along {
+                    along += view.step(way.map(|x| x * along), pixel * along);
+                }
+                met += 1;
+                past += (far > 1.01 * along) as usize;
+            }
+            assert!(met > 50 && past * 33 <= met, "1e-{:.0}: {past} of {met} went past", decades(place));
+        });
+    }
+}
+
+/// What's drawn is one shape: nothing swells out of a wall as the drone nears it, so where a ray stops may not be far, in
+/// pixels, from what the fractal itself has there, the detail too small to be drawn yet and all.
+#[test]
+fn a_ray_stops_near_the_fractal_itself() {
+    const MOST: f64 = 6.0;
+    for (kind, within) in [(Kind::Folds, 0.5), (Kind::Bulb, 2.25), (mandelbox(2.0), 1.25)] {
+        let (mut random, mut off) = (Random(21), Vec::new());
+        // (one dive's in the middle may be twice another's)
+        for _ in 0..12 {
+            dive(&kind, &[1.0, 3.0, 5.0, 7.0], &mut random, |_, view, random| {
+                for _ in 0..60 {
+                    let way = random.way();
+                    let Some(far) = view.meets([0.0; 3], way, PIXEL, REACH) else { continue };
+                    // The nearest of what 60 rays from there meet, told down to a 64th of a pixel
+                    let (pixel, from) = (PIXEL * far, way.map(|x| x * far));
+                    let mut nearest = MOST;
+                    for _ in 0..60 {
+                        let way = random.way();
+                        let mut along = 0.0;
+                        while along < nearest * pixel {
+                            let clear = view.step([0, 1, 2].map(|k| from[k] + along * way[k]), pixel / 64.0);
+                            if clear < pixel / 64.0 {
+                                nearest = along / pixel;
+                                break;
+                            }
+                            along += clear;
+                        }
+                    }
+                    off.push(nearest);
+                }
+            });
+        }
+        off.sort_by(f64::total_cmp);
+        let middle = off[off.len() / 2];
+        println!("{kind:?}: {} stops, {middle:.2} pixels off in the middle", off.len());
+        assert!(off.len() > 200 && middle < within, "{kind:?}: {middle:.2} pixels off in the middle of {}", off.len());
+    }
+}
+
+#[test]
+fn a_place_is_the_same_after_any_scaling() {
+    let mut place = Place::new(["0.3333333333333333333333333333333333333333", "-1.25", "0.7"], 0.01).unwrap();
+    let before = place.clone();
+    let mut random = Random(3);
+    let mut pivots = Vec::new();
+    for _ in 0..60 {
+        // (a pivot a float32 holds: exact in the place's bits)
+        let pivot = random.way().map(|x| (100.0 * x) as f32 as f64);
+        place.scale(1024.0, pivot);
+        pivots.push(pivot);
+    }
+    assert!(decades(&place) > 180.0);
+    for pivot in pivots.iter().rev() {
+        // The map's origin was at the pivot, whose old origin is at -1024 of it now
+        place.scale(1.0 / 1024.0, pivot.map(|x| -1024.0 * x));
+    }
+    assert!((place.unit.float() / before.unit.float() - 1.0).abs() < 1e-12);
+    for k in 0..3 {
+        let off =
+            to_float(&(&place.center[k] - (&before.center[k] >> (before.bits - place.bits) as usize)), place.bits);
+        assert!(off.abs() < 1e-25, "{off:e} off along {k}");
+    }
+}

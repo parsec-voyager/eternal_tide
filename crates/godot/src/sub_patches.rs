@@ -788,6 +788,11 @@ impl SubPatches {
         Ok(rung)
     }
 
+    /// Whether every mesh asked is made, and no cut waits for the rest of its level's
+    pub fn settled(&self) -> bool {
+        self.meshes.settled() && !self.near.values().any(|cut| cut.waiting)
+    }
+
     /// A supertile's mesh (super_mesh(): its key the kind, mirroring, outlined or the cores alone, and its split) and
     /// the key of the one given. One not made yet is asked of the workers, and till it's there the one of the same
     /// supertile with the nearest split is drawn in its place (its bars' parts a little longer or shorter, a frame or
@@ -808,9 +813,8 @@ impl SubPatches {
             .copied();
         if let Some(other) = other {
             let owned = Arc::clone(map);
-            if self.meshes.ask(lane, key, move || {
-                super_mesh(&owned, kind, mirror, outlined, split).unwrap_or(MeshData { surfaces: Vec::new() })
-            }) && let Some((mesh, triangles)) = self.meshes.get(&other)
+            if self.meshes.ask(lane, key, move || super_mesh(&owned, kind, mirror, outlined, split).unwrap_or_default())
+                && let Some((mesh, triangles)) = self.meshes.get(&other)
             {
                 return Some((mesh, triangles, other));
             }

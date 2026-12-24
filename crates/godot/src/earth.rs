@@ -29,20 +29,22 @@ use crate::drone::{self, DRONE_HEIGHT, Drone, godot_axes, map_axes, overrides};
 use crate::map::{Live, Selection, configs, field, floats, ray_meets};
 use eternal_return_core::features::{Surroundings, Target};
 use eternal_return_earth::content::{Content, Form};
-use eternal_return_earth::flight::{BASE_LEAST, Ground, Settings};
-use eternal_return_earth::geo::{Globe, V3, add, length, sub, times, unit, up_and_height};
+use eternal_return_earth::flight::{Ground, Settings};
+use eternal_return_earth::geo::{Globe, V3, add, cross, length, sub, times, unit};
+use eternal_return_earth::made_up::SOURCE;
+use eternal_return_earth::shape::Shape;
 use eternal_return_earth::tileset::{GOOGLE, Limits, MAX_HOLES, Tileset, View};
 use godot::classes::image::Format;
 use godot::classes::mesh::{ArrayType, PrimitiveType};
 use godot::classes::{
-    ArrayMesh, Camera3D, INode3D, Image, ImageTexture, MeshInstance3D, Node3D, Os, ProjectSettings, RenderingServer,
-    Shader, ShaderMaterial, XrServer,
+    ArrayMesh, Camera3D, INode3D, Image, ImageTexture, ImageTexture3D, MeshInstance3D, Node3D, Os, ProjectSettings,
+    RenderingServer, Shader, ShaderMaterial, XrServer,
 };
 use godot::prelude::*;
 use serde_json::Value;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::time::Instant;
+use std::time::{Instant, SystemTime};
 
 /// The tiles are placed again about the camera when it's this many clip starts from where they were placed about
 const REBASE: f64 = 1e3;
@@ -64,16 +66,25 @@ const HEADSET_ERROR: f64 = 2.5;
 /// A tile's material: its texture as it is (Google's tiles are unlit photographs), through the Earth's air
 /// (air.gdshaderinc); both sides, as the add-on draws them. CLIP lines are the stand-in's: drawn only within its
 /// holes' footprints (Tileset::hole_footprint()), three rows a hole: its center and first half length, its first axis
-/// and second half length, its second axis.
+/// and second half length, its second axis. SHAPE lines are a shape's (Globe::Shape), GLOBE lines the Earth's: on a shape
+/// each vertex has the way up there, its height (the Earth's meters) and the ground's scale (air_shape.gdshaderinc).
 const TILE: &str = "shader_type spatial;
 render_mode unshaded, cull_disabled;
-#include \"res://air.gdshaderinc\"
+//GLOBE #include \"res://air.gdshaderinc\"
+//SHAPE #include \"res://air_shape.gdshaderinc\"
+//SHAPE varying vec3 ground_up;
+//SHAPE varying float ground_scale;
+//SHAPE varying float unit;
 uniform sampler2D tile_color : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 varying float ground_height;
 //CLIP varying vec3 tile_point;
 //CLIP uniform vec4 holes[24];
 void vertex() {
-    ground_height = er_air_height((MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, VIEW_MATRIX);
+    //GLOBE ground_height = er_air_height((MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, VIEW_MATRIX);
+    //SHAPE unit = length(MODEL_MATRIX[0].xyz);
+    //SHAPE ground_height = UV2.x * unit;
+    //SHAPE ground_scale = UV2.y;
+    //SHAPE ground_up = (MODELVIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
     //CLIP tile_point = VERTEX;
 }
 void fragment() {
@@ -88,9 +99,23 @@ void fragment() {
     //CLIP if (!missing) {
     //CLIP     discard;
     //CLIP }
-    ALBEDO = er_air_over(texture(tile_color, UV).rgb, VERTEX, ground_height);
+    //GLOBE ALBEDO = er_air_over(texture(tile_color, UV).rgb, VERTEX, ground_height);
+    //SHAPE ALBEDO = er_air_on_shape(texture(tile_color, UV).rgb, VERTEX, normalize(ground_up), ground_height, ground_scale, unit, VIEW_MATRIX);
 }
 ";
+
+/// A tile's shader: a stand-in's or not, a shape's or the Earth's
+fn tile_shader(clip: bool, shape: bool) -> String {
+    let kept = |line: &str| -> Option<String> {
+        for (mark, on) in [("//CLIP ", clip), ("//SHAPE ", shape), ("//GLOBE ", !shape)] {
+            if let Some((before, after)) = line.split_once(mark) {
+                return on.then(|| format!("{before}{after}"));
+            }
+        }
+        Some(line.to_string())
+    };
+    TILE.lines().filter_map(kept).collect::<Vec<_>>().join("\n")
+}
 
 /// A tile on the GPU: its node, its center (ECEF meters), its materials (one a part), and the holes it's clipped to
 /// while it stands in for children not in yet
@@ -112,6 +137,20 @@ struct Air {
     haze_height: f64,
     clear: [f64; 3],
     clear_height: f64,
+    /// On a shape, the same air everywhere (the file's air.even), not each place's scaled as its ground is
+    even: bool,
+}
+
+/// What a map's tiles are made from: two loads of a map with the same draw the same ones (take_tiles())
+#[derive(Clone, PartialEq)]
+struct TilesFrom {
+    /// Google's, or a tileset's URL or path, and when a path's file was written (none for the others)
+    source: String,
+    written: Option<SystemTime>,
+    /// The start's place, by which the synthetic tiles are laid out (nothing else's tiles are)
+    start: Option<V3>,
+    /// The file of the shape they're wrapped onto
+    shape: Option<String>,
 }
 
 /// One of the air's globals (air.gdshaderinc) set to a vector, if that isn't what it already is: Godot doesn't look, and
@@ -155,6 +194,15 @@ pub struct ErEarth {
     air_at: Vector3,
     name: String,
     tiles: Option<Tileset>,
+    /// What they're made from; what those of the map flown are, where this is its file loaded again beside it
+    /// (made_beside()); and whether that's the same, so this one waits for them (take_tiles())
+    tiles_from: Option<TilesFrom>,
+    beside: Option<TilesFrom>,
+    to_take: bool,
+    /// What the tiles are on: the Earth as it is, or a shape it's wrapped onto (the file's "shape")
+    globe: Globe,
+    /// A shape's sky's material (shape_sky.gdshader, main.gd's), given the camera's place each frame
+    shape_sky: Option<Gd<ShaderMaterial>>,
     ground: Ground,
     /// The tiles' screen-space error (pixels), and whether the view's motion counts
     error: f64,
@@ -203,6 +251,7 @@ pub struct ErEarth {
 
 /// What the drone flies over, for the core's features: the tiles' ground, and whether the Earth is selected
 struct Around<'a> {
+    globe: Globe,
     tiles: &'a mut Tileset,
     ground: &'a mut Ground,
     clip_reach: f64,
@@ -216,16 +265,17 @@ impl Surroundings for Around<'_> {
     /// The Earth from p, while it's selected (let go, nothing): its center (zoom and orbit turn about it), and what
     /// auto scale, tidal lock, gravity and the horizon measure to: the point straight below, as far below as the
     /// nearest ground is from p whichever way it lies (Scale By's "surface": the distance auto scale's Mesh measures on
-    /// any map; BASE_LEAST at least, and the height over the valley level where no ground is loaded), or as far as p
+    /// any map; Ground::least() at least, and the height over the valley level where no ground is loaded), or as far as p
     /// is over the valley level ("valley"). Straight below either way, so down stays the Earth's for the horizon,
     /// tidal lock and gravity.
     fn measure(&mut self, p: V3) -> Option<Target> {
         if !self.selected {
             return None;
         }
-        let up = up_and_height(p).0;
+        let up = self.globe.up_and_height(p).0;
+        let least = self.ground.least(p);
         let far = match self.by_surface {
-            true => self.ground.surface_distance(self.tiles, p).map(|d| d.max(BASE_LEAST)),
+            true => self.ground.surface_distance(self.tiles, p).map(|d| d.max(least)),
             false => None,
         }
         .unwrap_or_else(|| self.ground.base_height(p));
@@ -261,7 +311,7 @@ impl Surroundings for Around<'_> {
             return None;
         }
         let start = self.ground.ground_height(self.tiles, a)?;
-        let end = start + up_and_height(b).1 - up_and_height(a).1;
+        let end = start + self.globe.up_and_height(b).1 - self.globe.up_and_height(a).1;
         (start > 0.0 && end <= 0.0).then_some((start, end))
     }
 
@@ -295,6 +345,11 @@ impl INode3D for ErEarth {
             placed_about: [0.0; 3],
             name: String::new(),
             tiles: None,
+            tiles_from: None,
+            beside: None,
+            to_take: false,
+            globe: Globe::Ellipsoid,
+            shape_sky: None,
             ground: Ground::new(Settings::default(), Globe::Ellipsoid),
             error: 16.0,
             motion: true,
@@ -306,6 +361,7 @@ impl INode3D for ErEarth {
                 haze_height: 1200.0,
                 clear: [5.8e-6, 13.5e-6, 33.1e-6],
                 clear_height: 8000.0,
+                even: false,
             },
             stage: None,
             shown: HashMap::new(),
@@ -379,11 +435,17 @@ fn google_key() -> Option<String> {
 
 impl drone::Reloaded for ErEarth {
     fn is_loaded(&self) -> bool {
-        self.tiles.is_some()
+        self.tiles.is_some() || self.to_take
     }
 
     fn map_name(&self) -> &str {
         &self.name
+    }
+
+    /// (the same selection to the flight's features)
+    fn carried(&mut self, from: &Self, state: Value) -> Result<Value, String> {
+        self.selection = from.selection;
+        Ok(state)
     }
 }
 
@@ -420,6 +482,7 @@ impl ErEarth {
             haze_height: number("air", "haze_height", self.air.haze_height),
             clear: three("air", "clear", self.air.clear),
             clear_height: number("air", "clear_height", self.air.clear_height),
+            even: data.pointer("/air/even").and_then(|e| e.as_bool()).unwrap_or(false),
         };
         // (selected, as its flight was exported: again from the start too)
         self.selected = Selection::new(&data);
@@ -429,7 +492,14 @@ impl ErEarth {
         }
         self.live =
             Live::new(scene, data.get("rig").cloned().unwrap_or(Value::Null), configs(data.get("configs")), true);
-        self.ground = Ground::new(Settings::default(), Globe::Ellipsoid);
+        // The Earth wrapped onto a shape: its file (tools/wrap_shape.py), res://'s and user://'s as the files they are
+        let shape = data.get("shape").and_then(|s| s.as_str());
+        let shape = shape.map(|path| ProjectSettings::singleton().globalize_path(path).to_string());
+        self.globe = match &shape {
+            Some(path) => Globe::Shape(Shape::at_path(path)?),
+            None => Globe::Ellipsoid,
+        };
+        self.ground = Ground::new(Settings::default(), self.globe);
         self.apply_earth();
         if let Err(problem) = &self.live.flight {
             godot_warn!("ErEarth: no drone to fly ({problem}): free flight only");
@@ -443,8 +513,10 @@ impl ErEarth {
         }
         // The tiles: Google's, or a tileset's URL or path (Godot's res:// and user:// as the files they are)
         let mut source = field(&data, "tiles")?.as_str().ok_or("the tiles' source")?.to_string();
-        if source.starts_with("res://") || source.starts_with("user://") {
-            source = ProjectSettings::singleton().globalize_path(&source).to_string();
+        // (a made-up planet's folder too: made_up::SOURCE)
+        let (kind, path) = source.split_at(if source.starts_with(SOURCE) { SOURCE.len() } else { 0 });
+        if path.starts_with("res://") || path.starts_with("user://") {
+            source = format!("{kind}{}", ProjectSettings::singleton().globalize_path(path));
         }
         // A test's --tiles=<source> in place of the map's; "synthetic": a small made-up tileset about where the drone
         // starts, written into the user's folder (eternal_return_earth::synthetic: no network, no Google). The run's
@@ -458,7 +530,19 @@ impl ErEarth {
         }
         // ("synthetic-globe": with the whole planet under the patch, eight coarse tiles at sea level, for what's seen
         // from space: the sky's planet against the tiles' globe. In a folder of its own.)
-        if source == "synthetic" || source == "synthetic-globe" {
+        let synthetic = source == "synthetic" || source == "synthetic-globe";
+        let from = TilesFrom {
+            source: source.clone(),
+            written: std::fs::metadata(&source).and_then(|m| m.modified()).ok(),
+            start: synthetic.then_some(camera),
+            shape,
+        };
+        self.to_take = self.beside.as_ref() == Some(&from);
+        self.tiles_from = Some(from);
+        if self.to_take {
+            return Ok(());
+        }
+        if synthetic {
             let globe = source == "synthetic-globe";
             let folder = ProjectSettings::singleton()
                 .globalize_path(if globe { "user://synthetic_globe" } else { "user://synthetic_tiles" })
@@ -484,17 +568,18 @@ impl ErEarth {
         } else {
             Limits::default()
         };
-        self.tiles = Some(Tileset::new(&source, key, limits, Form::default()));
+        self.tiles = Some(Tileset::new(&source, key, limits, Form { globe: self.globe, ..Form::default() }));
         let mut stage = Node3D::new_alloc();
         self.base_mut().add_child(&stage);
         stage.set_name("tiles");
         self.stage = Some(stage);
         let mut shader = Shader::new_gd();
-        shader.set_code(TILE);
+        let shape = matches!(self.globe, Globe::Shape(_));
+        shader.set_code(&tile_shader(false, shape));
         let shader_made = shader.clone();
         self.shader = Some(shader);
         let mut clip = Shader::new_gd();
-        clip.set_code(&TILE.replace("//CLIP ", ""));
+        clip.set_code(&tile_shader(true, shape));
         // (both compiled now, not in the tick their first tile lands)
         crate::warmed(&shader_made);
         crate::warmed(&clip);
@@ -502,7 +587,7 @@ impl ErEarth {
         let pixel = PackedByteArray::from([255u8, 255, 255, 255].as_slice());
         self.white = Image::create_from_data(1, 1, false, Format::RGBA8, &pixel)
             .and_then(|i| ImageTexture::create_from_image(&i));
-        let (lat, lon, height) = eternal_return_earth::geo::geodetic(camera);
+        let (lat, lon, height) = self.globe.over(camera);
         godot_print!(
             "ErEarth: {} (tiles {}, over {:.4}, {:.4} at {:.0} m, drone {:.3e} m)",
             self.name,
@@ -601,6 +686,14 @@ impl ErEarth {
             arrays.resize(ArrayType::MAX.ord() as usize, &Variant::nil());
             arrays.set(ArrayType::VERTEX.ord() as usize, &PackedVector3Array::from(vertices.as_slice()).to_variant());
             arrays.set(ArrayType::TEX_UV.ord() as usize, &PackedVector2Array::from(uv.as_slice()).to_variant());
+            if !part.ground.is_empty() {
+                // A shape's: the way up at each point, and its height and scale (tile_shader())
+                let ups: Vec<Vector3> = part.ground.iter().map(|g| Vector3::new(g[0], g[2], -g[1])).collect();
+                let ground: Vec<Vector2> = part.ground.iter().map(|g| Vector2::new(g[3], g[4])).collect();
+                arrays.set(ArrayType::NORMAL.ord() as usize, &PackedVector3Array::from(ups.as_slice()).to_variant());
+                arrays
+                    .set(ArrayType::TEX_UV2.ord() as usize, &PackedVector2Array::from(ground.as_slice()).to_variant());
+            }
             arrays.set(ArrayType::INDEX.ord() as usize, &PackedInt32Array::from(indices.as_slice()).to_variant());
             mesh.add_surface_from_arrays(PrimitiveType::TRIANGLES, &arrays);
             let texture = part
@@ -614,6 +707,9 @@ impl ErEarth {
                 .or_else(|| self.white.clone());
             let mut material = ShaderMaterial::new_gd();
             material.set_shader(shader);
+            if self.air.even {
+                material.set_shader_parameter("even_air", &1.0f32.to_variant());
+            }
             if let Some(texture) = texture {
                 material.set_shader_parameter("tile_color", &texture.to_variant());
             }
@@ -771,7 +867,8 @@ impl ErEarth {
         // the drone is the size of a continent, and the sky's planet (the rays that meet the ground: earth_sky.gdshader)
         // stood a whole disc beside the tiles' globe
         let camera = add(self.drone.shown().position, self.eyes);
-        let (up, height) = up_and_height(camera);
+        let (up, height) = self.globe.up_and_height(camera);
+        self.set_shape_sky(camera, height);
         let fit = |x: f64| x.clamp(-1e30, 1e30) as f32;
         let a = &self.air;
         let fog = a.extinction.map(|e| 1.0 / (a.distance * e));
@@ -786,8 +883,14 @@ impl ErEarth {
             ]
         };
         let error = self.target / self.pixels.max(1.0);
+        // (there's air: 1; on a shape and how many times the Earth's it is at the camera, air_shape.gdshaderinc)
+        let air = match self.globe {
+            Globe::Shape(_) if self.air.even => 2.0,
+            Globe::Shape(_) => 1.0 + self.globe.scale(camera),
+            _ => 1.0,
+        };
         self.air_set =
-            Vector4::new(fit(height * per_meter), fit((length(camera) * per_meter).min(1e18)), fit(error), 1.0);
+            Vector4::new(fit(height * per_meter), fit((length(camera) * per_meter).min(1e18)), fit(error), fit(air));
         set_air_global("er_air", &self.air_set.to_array());
         self.air_up = godot_axes(up);
         set_air_global("er_air_up", &self.air_up.to_array());
@@ -799,6 +902,59 @@ impl ErEarth {
         set_air_global("er_air_haze", &row(&haze, a.haze_height));
         set_air_global("er_air_clear", &row(&clear, a.clear_height));
         set_air_global("er_air_color", &a.color.map(|c| c as f32));
+    }
+
+    /// A shape's sky given where the camera is (km from the shape's middle, the map's axes), its height and the scale of the
+    /// ground under it, and how many drawn units a km is
+    fn set_shape_sky(&mut self, camera: V3, height: f64) {
+        let per_km = 1000.0 * self.base().get_scale().x;
+        let scale = if self.air.even { 1.0 } else { self.globe.scale(camera) };
+        let Some(sky) = self.shape_sky.as_mut() else { return };
+        let km = camera.map(|x| (x / 1000.0) as f32);
+        sky.set_shader_parameter("camera_at", &Vector3::new(km[0], km[1], km[2]).to_variant());
+        sky.set_shader_parameter("camera_height", &((height / 1000.0) as f32).to_variant());
+        sky.set_shader_parameter("camera_scale", &(scale as f32).to_variant());
+        sky.set_shader_parameter("per_km", &per_km.to_variant());
+    }
+
+    /// The drone put at a point of the map, its camera's axes there (right, above and along its view), its size kept in step
+    /// with its height as auto scale would have it
+    fn stand_at(&mut self, at: V3, [right, above, view]: [V3; 3]) {
+        use eternal_return_core::physics::quat_multiply;
+        // The camera's rotation: its x to the right, its y above, its -z the view (as a quaternion w, x, y, z)
+        let m = [[right[0], above[0], -view[0]], [right[1], above[1], -view[1]], [right[2], above[2], -view[2]]];
+        let trace = m[0][0] + m[1][1] + m[2][2];
+        let q = if trace > 0.0 {
+            let s = (trace + 1.0).sqrt() * 2.0;
+            [0.25 * s, (m[2][1] - m[1][2]) / s, (m[0][2] - m[2][0]) / s, (m[1][0] - m[0][1]) / s]
+        } else if m[0][0] > m[1][1] && m[0][0] > m[2][2] {
+            let s = (1.0 + m[0][0] - m[1][1] - m[2][2]).sqrt() * 2.0;
+            [(m[2][1] - m[1][2]) / s, 0.25 * s, (m[0][1] + m[1][0]) / s, (m[0][2] + m[2][0]) / s]
+        } else if m[1][1] > m[2][2] {
+            let s = (1.0 + m[1][1] - m[0][0] - m[2][2]).sqrt() * 2.0;
+            [(m[0][2] - m[2][0]) / s, (m[0][1] + m[1][0]) / s, 0.25 * s, (m[1][2] + m[2][1]) / s]
+        } else {
+            let s = (1.0 + m[2][2] - m[0][0] - m[1][1]).sqrt() * 2.0;
+            [(m[1][0] - m[0][1]) / s, (m[0][2] + m[2][0]) / s, (m[1][2] + m[2][1]) / s, 0.25 * s]
+        };
+        let c = self.live.flight.as_ref().map_or([1.0, 0.0, 0.0, 0.0], |f| f.camera);
+        let before = self.ground.base_height(self.drone.pose.position);
+        self.drone.pose.position = at;
+        self.drone.pose.orientation = quat_multiply(q, [c[0], -c[1], -c[2], -c[3]]);
+        self.drone.pose.frame = [1.0, 0.0, 0.0, 0.0];
+        // (the valley level there isn't known yet: over the lowest, till the tiles are in)
+        self.ground = Ground::new(self.ground.settings, self.globe);
+        let after = self.ground.base_height(at);
+        // Another selection to the flight's features: a jump, not flight (tidal lock and auto scale start over from
+        // here, the drone sized for its height)
+        self.selection += 1;
+        self.drone.rescale_about_camera(after / before);
+        self.origin = None;
+        // (the jump isn't the view's motion: measured across it, the tiles' selections left detail out till it died
+        // down, as a follower's first state did)
+        if let Some(tiles) = self.tiles.as_mut() {
+            tiles.forget_motion();
+        }
     }
 
     /// A frame of dt: Select Nearest's selection, the valley level followed (the floor stands on it, the Earth selected
@@ -819,6 +975,7 @@ impl ErEarth {
         let rest = self.drone.clip_rest() * self.drone.camera_scale * self.drone.pose.scale;
         let clip_reach = self.drone.features.clip_start.min(rest) * self.corner;
         let mut around = Around {
+            globe: self.globe,
             tiles,
             ground: &mut self.ground,
             clip_reach,
@@ -827,6 +984,11 @@ impl ErEarth {
             selected: self.selected.on,
         };
         self.drone.frame(flight, &flight.features, axes, &|name: &str| keys.get(name).copied(), dt, &mut around);
+    }
+
+    /// Where a flight state's world is in another's (flight_between()): the Earth's never changes
+    fn placing(&mut self, _from: &Value, _to: &Value, _seconds: f64) -> Option<drone::Placing> {
+        Some(([0.0; 3], 1.0))
     }
 
     /// follow(), its errors as text
@@ -898,8 +1060,10 @@ impl ErEarth {
         }
         let (from, way) = (self.drone.shown().position, self.drone.view(Some(flight)));
         let reach = self.drone.features.clip_end;
-        let ground = tiles.ground(from, way).is_some_and(|t| t > 0.0 && t <= reach);
-        let hit = ground || up_and_height(from).1 > 0.0 && ray_meets(from, way, reach, |p| Some(up_and_height(p).1));
+        let ground = tiles.ground(from, way, (length(from), f64::INFINITY)).is_some_and(|t| t > 0.0 && t <= reach);
+        let hit = ground
+            || self.globe.up_and_height(from).1 > 0.0
+                && ray_meets(from, way, reach, |p| Some(self.globe.up_and_height(p).1));
         self.selected.click(&mut self.live, hit);
     }
 
@@ -927,7 +1091,7 @@ impl ErEarth {
     /// The way up at the camera (Godot's axes)
     #[func]
     fn up(&self) -> Vector3 {
-        godot_axes(up_and_height(self.drone.shown().position).0)
+        godot_axes(self.globe.up_and_height(self.drone.shown().position).0)
     }
 
     /// The sky's color where there's no air to see (space)
@@ -1015,7 +1179,7 @@ impl ErEarth {
         let Ok(flight) = self.live.flight.as_ref() else { return Vector3::ZERO };
         let e = map_axes(eyes);
         let at = add(self.drone.shown().position, e);
-        let up = up_and_height(at).0;
+        let up = self.globe.up_and_height(at).0;
         let below = sub(at, times(up, self.ground.base_height(at)));
         let target = self.selected.on.then_some(([0.0; 3], Some(below)));
         self.drone.horizon_down(flight, &flight.features, target, e).map_or(Vector3::ZERO, godot_axes)
@@ -1029,7 +1193,42 @@ impl ErEarth {
         let c = self.air.color;
         out.set("color", Color::from_rgba(c[0] as f32, c[1] as f32, c[2] as f32, 1.0));
         out.set("earth", true);
+        if matches!(self.globe, Globe::Shape(_)) {
+            out.set("shape", true);
+        }
         out
+    }
+
+    /// A shape's sky's material (shape_sky.gdshader) given what it draws the air from, the shape's field, and from now
+    /// on, each frame, where the camera is (set_shape_sky())
+    #[func]
+    fn dress_sky(&mut self, material: Gd<ShaderMaterial>) {
+        let Globe::Shape(shape) = self.globe else { return };
+        let mut material = material;
+        let (field, [x, y, z]) = (&shape.field, shape.field.sizes);
+        let layers: Array<Gd<Image>> = field
+            .halves
+            .chunks(4 * x * y)
+            .filter_map(|layer| {
+                Image::create_from_data(x as i32, y as i32, false, Format::RGH, &PackedByteArray::from(layer))
+            })
+            .collect();
+        let mut texture = ImageTexture3D::new_gd();
+        let made = texture.create(Format::RGH, x as i32, y as i32, z as i32, false, &layers);
+        if made != godot::global::Error::OK {
+            godot_error!("ErEarth: the shape's field: {made:?}");
+            return;
+        }
+        let km = |x: f64| (x / 1000.0) as f32;
+        let half = 0.5 * field.step;
+        let vector = |v: V3| Vector3::new(km(v[0]), km(v[1]), km(v[2]));
+        material.set_shader_parameter("field", &texture.to_variant());
+        material.set_shader_parameter("field_from", &vector(field.from.map(|x| x - half)).to_variant());
+        let sizes = field.sizes.map(|n| n as f64 * field.step);
+        material.set_shader_parameter("field_size", &vector(sizes).to_variant());
+        material.set_shader_parameter("air_height", &km(self.air.clear_height).to_variant());
+        material.set_shader_parameter("even_air", &(self.air.even as i32 as f32).to_variant());
+        self.shape_sky = Some(material);
     }
 
     /// No fog by the drone's size: the air is the Earth's own (set_air())
@@ -1072,7 +1271,7 @@ impl ErEarth {
     fn stats(&self) -> GString {
         let ms = if self.ticks > 0 { 1000.0 * self.spent / self.ticks as f64 } else { 0.0 };
         let camera = self.drone.shown().position;
-        let (lat, lon, height) = eternal_return_earth::geo::geodetic(camera);
+        let (lat, lon, height) = self.globe.over(camera);
         let info = self.tiles.as_ref().map(|t| t.info()).unwrap_or_default();
         let latest = self.tiles.as_ref().and_then(|t| t.latest());
         let complete = latest.is_some_and(|s| s.complete);
@@ -1101,57 +1300,49 @@ impl ErEarth {
         GString::from(format!("camera ({:.3}, {:.3}, {:.3}) x{:.4e}", c[0], c[1], c[2], self.drone.pose.scale).as_str())
     }
 
-    /// The drone put over a latitude and longitude (degrees) at a height over the ellipsoid (meters), its camera
+    /// The drone put over a latitude and longitude (degrees) at a height over sea level (meters; on a shape the Earth's,
+    /// so that times the ground's scale there), its camera
     /// looking heading degrees east of north and pitch degrees over the horizon (under it: negative), its size kept in
     /// step with its height as auto scale would have it
     #[func]
     fn look_from(&mut self, latitude: f64, longitude: f64, height: f64, heading: f64, pitch: f64) {
-        use eternal_return_core::physics::quat_multiply;
         let (lat, lon) = (latitude.to_radians(), longitude.to_radians());
-        let at = eternal_return_earth::geo::ecef(lat, lon, height);
-        let east = [-lon.sin(), lon.cos(), 0.0];
-        let north = [-lat.sin() * lon.cos(), -lat.sin() * lon.sin(), lat.cos()];
-        let up = [lat.cos() * lon.cos(), lat.cos() * lon.sin(), lat.sin()];
+        let at = self.globe.at(lat, lon, height);
+        let (up, north) = self.globe.up_and_north(lat, lon);
+        let east = cross(north, up);
         let (sh, ch) = heading.to_radians().sin_cos();
         let (sp, cp) = pitch.to_radians().sin_cos();
         let level = add(times(north, ch), times(east, sh));
         let right = sub(times(east, ch), times(north, sh));
         let view = add(times(level, cp), times(up, sp));
         let above = sub(times(up, cp), times(level, sp));
-        // The camera's rotation: its x to the right, its y above, its -z the view (as a quaternion w, x, y, z)
-        let m = [[right[0], above[0], -view[0]], [right[1], above[1], -view[1]], [right[2], above[2], -view[2]]];
-        let trace = m[0][0] + m[1][1] + m[2][2];
-        let q = if trace > 0.0 {
-            let s = (trace + 1.0).sqrt() * 2.0;
-            [0.25 * s, (m[2][1] - m[1][2]) / s, (m[0][2] - m[2][0]) / s, (m[1][0] - m[0][1]) / s]
-        } else if m[0][0] > m[1][1] && m[0][0] > m[2][2] {
-            let s = (1.0 + m[0][0] - m[1][1] - m[2][2]).sqrt() * 2.0;
-            [(m[2][1] - m[1][2]) / s, 0.25 * s, (m[0][1] + m[1][0]) / s, (m[0][2] + m[2][0]) / s]
-        } else if m[1][1] > m[2][2] {
-            let s = (1.0 + m[1][1] - m[0][0] - m[2][2]).sqrt() * 2.0;
-            [(m[0][2] - m[2][0]) / s, (m[0][1] + m[1][0]) / s, 0.25 * s, (m[1][2] + m[2][1]) / s]
-        } else {
-            let s = (1.0 + m[2][2] - m[0][0] - m[1][1]).sqrt() * 2.0;
-            [(m[1][0] - m[0][1]) / s, (m[0][2] + m[2][0]) / s, (m[1][2] + m[2][1]) / s, 0.25 * s]
-        };
-        let c = self.live.flight.as_ref().map_or([1.0, 0.0, 0.0, 0.0], |f| f.camera);
-        let before = self.ground.base_height(self.drone.pose.position);
-        self.drone.pose.position = at;
-        self.drone.pose.orientation = quat_multiply(q, [c[0], -c[1], -c[2], -c[3]]);
-        self.drone.pose.frame = [1.0, 0.0, 0.0, 0.0];
-        // (the valley level there isn't known yet: over the lowest, till the tiles are in)
-        self.ground = Ground::new(self.ground.settings, Globe::Ellipsoid);
-        let after = self.ground.base_height(at);
-        // Another selection to the flight's features: a jump, not flight (tidal lock and auto scale start over from
-        // here, the drone sized for its height)
-        self.selection += 1;
-        self.drone.rescale_about_camera(after / before);
-        self.origin = None;
-        // (the jump isn't the view's motion: measured across it, the tiles' selections left detail out till it died
-        // down, as a follower's first state did)
-        if let Some(tiles) = self.tiles.as_mut() {
-            tiles.forget_motion();
-        }
+        self.stand_at(at, [right, above, view]);
+    }
+
+    /// The drone put at a point of the map (meters, its axes, x, y and z), its camera looking along view with above up
+    /// in the picture, its size in step with its height: a test's, for a view of a whole shape or a dive's every picture
+    #[func]
+    fn stand(&mut self, at: PackedFloat64Array, view: PackedFloat64Array, above: PackedFloat64Array) {
+        let three = |a: &PackedFloat64Array| -> Option<V3> { a.as_slice().try_into().ok() };
+        let (Some(at), Some(view), Some(above)) = (three(&at), three(&view), three(&above)) else { return };
+        let view = unit(view);
+        let right = unit(cross(view, above));
+        // (placed again each frame, the size keeps step with the height alone: measured over the valley level the last
+        // frame's tick had found, it grew a little every time)
+        self.ground = Ground::new(self.ground.settings, self.globe);
+        self.stand_at(at, [right, cross(right, view), view]);
+    }
+
+    /// The point of the map at a latitude and longitude (degrees) and a height (meters over sea level, the Earth's own),
+    /// the ways up and north there (each x, y, z) and the ground's scale, for a test
+    #[func]
+    fn place_at(&self, latitude: f64, longitude: f64, height: f64) -> PackedFloat64Array {
+        let (lat, lon) = (latitude.to_radians(), longitude.to_radians());
+        let at = self.globe.at(lat, lon, height);
+        let (up, north) = self.globe.up_and_north(lat, lon);
+        let mut out: Vec<f64> = [at, up, north].concat();
+        out.push(self.globe.scale(at));
+        PackedFloat64Array::from(out.as_slice())
     }
 
     /// The host's Detail (a share of 1, main.gd's: the panel's): the tiles' error that much bigger, so fewer and
@@ -1159,6 +1350,55 @@ impl ErEarth {
     #[func]
     fn set_detail(&mut self, share: f64) {
         self.detail = if share.is_finite() { share.clamp(0.05, 1.0) } else { 1.0 };
+    }
+
+    /// This node told, before its file is read, that it's the file of the map flown loaded again (reload.gd): if its
+    /// tiles are the same it loads none of its own, and waits for that one's (take_tiles()). Not while that one has
+    /// none loaded: its own are another try.
+    #[func]
+    fn made_beside(&mut self, flown: Gd<ErEarth>) {
+        let flown = flown.bind();
+        let loaded = flown.tiles.as_ref().is_some_and(|tiles| tiles.has_tiles());
+        self.beside = flown.tiles_from.clone().filter(|_| loaded);
+    }
+
+    /// The tiles of the map this one takes the flight over from, as they're loaded and shown, if they're this one's too
+    /// (made_beside()): before take_flight(), whose first step stands on them. Its own, loaded from the root, were the
+    /// planet's coarsest where the drone was low, their ground hundreds of meters off, and lifted it by as much.
+    #[func]
+    fn take_tiles(&mut self, flown: Gd<ErEarth>) {
+        if !self.to_take {
+            return;
+        }
+        let mut flown = flown;
+        let mut from = flown.bind_mut();
+        let Some(stage) = from.stage.take() else { return };
+        from.base_mut().remove_child(&stage);
+        self.base_mut().add_child(&stage);
+        self.stage = Some(stage);
+        self.tiles = from.tiles.take();
+        self.to_take = self.tiles.is_none();
+        self.shown = std::mem::take(&mut from.shown);
+        self.visible = std::mem::take(&mut from.visible);
+        self.origin = from.origin;
+        self.placed_about = from.placed_about;
+        self.shader = from.shader.take();
+        self.clip_shader = from.clip_shader.take();
+        self.white = from.white.take();
+        // (and the valley level under the drone, which follows it over some seconds: begun anew, the height over it
+        // stepped, and the drone's size with it)
+        let settings = self.ground.settings;
+        self.ground = std::mem::replace(&mut from.ground, Ground::new(settings, self.globe));
+        self.ground.settings = settings;
+        self.altitude = from.altitude;
+        self.attribution = std::mem::take(&mut from.attribution);
+        self.made = from.made;
+        if self.air.even != from.air.even {
+            let even = (self.air.even as i32 as f32).to_variant();
+            for material in self.shown.values_mut().flat_map(|shown| shown.materials.iter_mut()) {
+                material.set_shader_parameter("even_air", &even);
+            }
+        }
     }
 
     /// The map flown again from its start, as it was loaded (the panel's Back to Start), on the tiles it has: a new
@@ -1203,11 +1443,14 @@ impl ErEarth {
         self.visible.len() as i64
     }
 
-    /// Whether the latest selection covers the view and wants nothing more loaded
+    /// Whether the latest selection covers the view and wants nothing more loaded (or its tiles are another's to give:
+    /// take_tiles())
     #[func]
     fn settled(&self) -> bool {
-        self.tiles
-            .as_ref()
-            .is_some_and(|t| t.latest().is_some_and(|s| s.complete && s.wanted() == 0) && t.requests().1 == 0)
+        self.to_take
+            || self
+                .tiles
+                .as_ref()
+                .is_some_and(|t| t.latest().is_some_and(|s| s.complete && s.wanted() == 0) && t.requests().1 == 0)
     }
 }

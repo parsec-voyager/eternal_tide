@@ -137,11 +137,19 @@ func _process(delta: float) -> void:
 	camera.extra = effects
 
 
-## The way up off the ground at the drone. A scene of objects or a solid fractal has walls all round, not a ground, and
-## its nearest one changes at every turn: there, up is the map's own
+## The kinds of map with walls all round the drone and no ground: a scene of objects, the fractals, the endless rooms, the
+## trees. The nearest wall changes at every turn
+const WALLED := ["ErScene", "ErFractal", "ErMarch", "ErRooms", "ErCopies"]
+
+
+func walled() -> bool:
+	return WALLED.any(func(kind: String) -> bool: return main.map.is_class(kind))
+
+
+## The way up off the ground at the drone; with walls all round, the map's own up
 func ground() -> Vector3:
 	var up: Vector3 = main.map.up()
-	return Vector3.UP if up == Vector3.ZERO or main.map.is_class("ErScene") or main.map.is_class("ErFractal") else up
+	return Vector3.UP if up == Vector3.ZERO or walled() else up
 
 
 ## The screen's: the keyboard, its mouse and a gamepad together, and what flies the one touched

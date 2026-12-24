@@ -42,6 +42,9 @@ var borrowed := false
 ## Whether the app has never been started here before: there are no settings of yours yet (menu.gd then asks what you'll
 ## fly with)
 var first_start := false
+## The map (its map_name) whose own kept settings are put aside: the first lesson's while it's flown, which needs its
+## world as its file has it (lesson.gd)
+var put_aside := ""
 ## The panel's width and the space round it, in units of a window UNIT_HEIGHT high (scaled to the window: the panel is
 ## as much of it at any size or pixel density)
 const UNIT_HEIGHT := 1000.0
@@ -295,12 +298,13 @@ func attach(new_map, name := "", path := "", dressed := false) -> void:
 	refresh()
 
 
-## The settings kept for the map flown put on a node of it: yours for every map, its own, the controller's
+## The settings kept for the map flown put on a node of it: yours for every map, its own (but those put aside), the
+## controller's
 func dress(node) -> void:
 	# A map exported before a setting existed gets it at the add-on's default, as an old .blend opened with a newer
 	# add-on does (the map's own settings stay)
 	node.fill_settings(JSON.stringify(schema_defaults()))
-	for saved in [profile["settings"], profile["maps"].get(map_name, {})]:
+	for saved in [profile["settings"], {} if map_name == put_aside else profile["maps"].get(map_name, {})]:
 		for group in saved:
 			# (the app's own kept for a map aren't the map's: attach() tells them)
 			if group == "app":
@@ -1768,7 +1772,7 @@ func thumbnail_path(name: String) -> String:
 ## the kind its file's name ends in; one renamed since goes by its name now)
 func name_of(path: String) -> String:
 	var name := path.get_file().trim_suffix(".json")
-	for kind in [".scene", ".earth", ".mandelbrot", ".sphere", ".fractal"]:
+	for kind in [".scene", ".earth", ".mandelbrot", ".sphere", ".fractal", ".march", ".rooms", ".copies"]:
 		name = name.trim_suffix(kind)
 	return RENAMED.get(name, name)
 
