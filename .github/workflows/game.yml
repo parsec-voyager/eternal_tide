@@ -37,14 +37,22 @@ on:
             "tools/check_systems.sh", "tools/progress.sh", ".github/workflows/game.yml"]
   workflow_dispatch:
     inputs:
-      tests:
+      tests: &tests
         description: Only these of the game's tests, by name (on Linux and Windows). Empty, everything
         type: string
         default: ""
+  # (a group of pull requests, joined: group.yml)
+  workflow_call:
+    inputs:
+      commit:
+        description: The commit to test
+        type: string
+        required: true
+      tests: *tests
 
 # (as wheels.yml's: a pull request's new push takes the place of its run, main's runs are let finish)
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: game-${{ inputs.commit || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
@@ -73,6 +81,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.commit }}
           fetch-depth: 2
 
       - id: what
@@ -90,6 +99,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
 
       - uses: dtolnay/rust-toolchain@stable
 
@@ -121,6 +132,8 @@ jobs:
       LIBRARY: ${{ matrix.platform == 'windows-x64' && 'eternal_return_godot.dll' || 'libeternal_return_godot.so' }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
 
       # The extension of the same Rust code, if a run of this pull request or of main has built it (3 of 10 pushes change
       # none of it). A pull request's own are seen by its own runs alone: that's GitHub's rule for what it keeps
@@ -171,6 +184,8 @@ jobs:
       CARGO_NDK_VERSION: "4.1.2"
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
 
       # (as the extensions' above)
       - id: built
@@ -230,9 +245,9 @@ jobs:
     # breaks the game anywhere, shows here without a Mac. No graphics chip: the pictures are worked out by the processor,
     # some 2 to 20 a second, so nothing here says how fast the game is, and what depends on that isn't marked. The maps
     # are the repo's own. A push to a pull request flies those its change can break (tools/tests_for.py), on Linux alone.
-    # All of them, on Windows too, and the slow ones, the floor's and the frames' pictures above all, are flown on main and
-    # wherever this is started by hand (docs/testing.md says when a change wants that before its merge). Up to three
-    # machines share a system's: one alone takes 20 to 30 minutes for all of them.
+    # All of them, on Windows too, and the slow ones, the floor's and the frames' pictures above all, are flown for a
+    # group of pull requests (group.yml), on main, and wherever this is started by hand. Up to three machines share a
+    # system's: one alone takes 20 to 30 minutes for all of them.
     name: tests (${{ matrix.name }})
     needs: [what, extension]
     if: needs.what.outputs.machines != '[]'
@@ -252,6 +267,8 @@ jobs:
       PYTHONUTF8: 1   # (Windows' Python reads files in an older alphabet unless told)
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
 
       - uses: actions/download-artifact@v8
         with:
@@ -322,6 +339,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
 
       - uses: actions/download-artifact@v8
         with:
@@ -406,6 +425,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
 
       - uses: actions/download-artifact@v8
         with:
