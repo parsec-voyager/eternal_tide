@@ -14,11 +14,10 @@ use crate::bars::{self, Bars, Tables, Tiles};
 use crate::below::Below;
 use crate::cell_floor::{BuildAsk, BuildConstants, record};
 use crate::cells::{BarsAsk, Floor, bars_floor, grown};
-use crate::centers::centers;
 use crate::chart::Chart;
 use crate::keep::{self, FLOAT_N};
 use crate::kept::places;
-use crate::levels::{Here, Levels, Map, SLACK, TRIM_MIN, apart, under};
+use crate::levels::{Here, Levels, Map, SLACK, TRIM_MIN, apart, centers_for};
 use crate::motif::{LevelBars, Motif};
 use crate::numbers::quotient;
 use crate::records::Built;
@@ -133,11 +132,7 @@ pub fn build(
     // face across the torus, for a build that draws the few tiles round the drone. Trimmed, it's built in 50 ms.)
     let exact = here.levels >= FLOAT_N && matches!(m.chart, Chart::Smooth(_));
     if level.window > m.overbuilt * keep && (level.tiles.len() > TRIM_MIN || exact) {
-        let seen = if here.levels >= FLOAT_N {
-            Some(centers(m.mesh, m.chart, m.faces, &world, &under(below), ask.foot, keep)?)
-        } else {
-            None
-        };
+        let seen = if here.levels >= FLOAT_N { Some(centers_for(m, &world, below, ask.foot, keep)?) } else { None };
         let none = BTreeMap::new();
         level.keep_near(
             rule,

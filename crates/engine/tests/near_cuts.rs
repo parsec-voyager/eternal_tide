@@ -14,8 +14,8 @@ use dashu::integer::IBig;
 use eternal_return_engine::below::{Below, World, below};
 use eternal_return_engine::chart::{Chart, V3};
 use eternal_return_engine::keep::FLOAT_N;
-use eternal_return_engine::kept::Kept;
-use eternal_return_engine::levels::{Here, Map, cut_levels};
+use eternal_return_engine::kept::{In, Kept};
+use eternal_return_engine::levels::{Here, Map, centers_for, cut_levels};
 use eternal_return_engine::numbers::quotient;
 use eternal_return_engine::sub_ground::Children;
 use eternal_return_engine::tick::{Shrink, Under, surface_tile};
@@ -422,6 +422,57 @@ fn right_by_corners<const N: usize>(name: &str, numbers: [usize; N], places: usi
         }
         println!("{name}, right by a corner of {sides}: {asked} points in windows, {most} tiles at most");
     }
+}
+
+/// Level 0 kept from a flight's start holds a tile of every face of the mesh, and a build deep down trims it to the few
+/// round the drone: only those faces are placed. Each is a walk of the face's own exact tree: on a climb by the smooth
+/// Darb torus's corners, 30 levels deep, all 1,980 of them were eight minutes in one tick, and tiles across the torus
+/// stayed (24 December 2026).
+#[test]
+fn a_level_of_every_face_is_trimmed_by_the_faces_near_alone() {
+    let mut map = sub_map("darb_torus_smooth");
+    let round = round(&map);
+    let mut seed = 0x51ed_270b_9f3c_a6e1;
+    let every: Vec<i64> = (0..map.mesh.len() as i64).collect();
+    let mut most = 0;
+    for halvings in [24, 30, 45, 200] {
+        for sides in [3, 5, 6, 8, 14] {
+            let corners = corners_of(&map, &round, sides);
+            let (face, k, _) = corners[(rolled(&mut seed) * corners.len() as f64) as usize];
+            let off = 10f64.powf(-1.0 - 5.0 * rolled(&mut seed));
+            let ends = by_corner(&map, face, k, off, rolled(&mut seed));
+            let Over { world, levels, under, .. } = over(&mut map, face, ends, halvings, None, &mut seed);
+            let (map, chart) = (&map, map.chart());
+            let of = map_of(map, &chart);
+            let within = In { text: "here", levels, rho: map.rho };
+            let place = map.asked(|| eternal_return_engine::keep::World::of(&world, &chart, levels)).unwrap();
+            let side = map.rho * (halvings as f64).exp2() * map.corner_edges[map.mesh.face_corners(face)[0]];
+            for window in [30.0, 0.1 * side] {
+                let what = format!("{off:e} off a corner of {sides} of face {face}, {halvings} halvings, {window}");
+                let trimmed = |faces: &[i64], asks: &mut usize| {
+                    let level = Kept::zero(map.rule, &within, under.foot, &map.faces.tiles, faces, true);
+                    let mut level = level.unwrap();
+                    let seen = map.asked(|| centers_for(&of, &place, &under, under.foot, window)).unwrap().seen;
+                    map.asked(|| {
+                        *asks += 1;
+                        assert!(*asks < 200, "{what}: the chart was asked for {asks} things");
+                        let (rule, mesh) = (map.rule, Some(&map.mesh));
+                        level.keep_near(rule, &chart, mesh, &map.faces, &place, &seen, window, under.foot)
+                    })
+                    .unwrap();
+                    (level, seen)
+                };
+                let mut asks = 0;
+                let (level, seen) = trimmed(&every, &mut asks);
+                most = most.max(asks);
+                assert!(level.tiles.face.contains(&(under.face as i64)), "{what}: no tile below the drone");
+                let near: Vec<i64> = seen.keys().copied().collect();
+                assert_eq!(level.identity(map.rule), trimmed(&near, &mut 0).0.identity(map.rule), "{what}");
+                println!("{what}: {} tiles of {} faces seen, {asks} asks", level.tiles.len(), seen.len());
+            }
+        }
+    }
+    println!("asked at most {most} times");
 }
 
 /// Which of the mesh's shapes each face is of: the least face reached from it over the sides
