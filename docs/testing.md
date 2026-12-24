@@ -586,3 +586,6 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-24 how often a floor's builds are made was held by nothing: a limit on a level's tiles, set by the smooth Darb
   torus, was under what a smooth cone's floor asks for, and its builds were made four times as often, right to look at
   -> `a_window_of_tens_of_thousands_of_tiles_is_covered_and_little_else` (near_cuts.rs).
+- 12-24 no smooth map had been flown over a corner of more than 16 faces, nor how many pieces a level of frames has
+  looked at by any: right on a smooth cylinder's end's middle, a corner of 32, six levels had half a million each ->
+  `levels_by_a_corner_of_many_faces_are_no_larger_than_wanted` (crates/surface/tests/polygons.rs).
