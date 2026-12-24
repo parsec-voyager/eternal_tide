@@ -489,3 +489,6 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-24 `spectator_eyes` allowed the watcher's camera 5% for what the drone shrinks between two frames: that was the
   camera placed by the last frame's size, 12% too near in a slow frame, 90% in a loop's -> it's read after a slow frame
   the test makes, to a thousandth.
+- 12-24 the Earth's floor was tested against slopes and creases, never between two walls nearer together than itself:
+  their planes meet far off, and a drone put under a town was moved there, 955 km in one frame -> `between_two_walls`
+  (crates/earth/src/flight.rs).

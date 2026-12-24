@@ -1538,6 +1538,9 @@ times over; now 1.18 times in a frame at most), and under a finer tile come in o
 moved into the ground beside it, half a second long (now lifted straight up: 4 frames under at most in 12 dives at 1,000
 newtons). And the boxes round a few of the big tiles (levels 3 to 6) were up to 37% too small for what's in them, so such
 a tile could go missing at the edge of the view: they hold the shape's own points now, with a test.
+And one of every Earth map's, the globe's too (found by a test that puts the drone under the made-up town again and again,
+24 December): the floor, between two walls nearer together than itself, a hair off facing each other, moved the drone to
+where their planes meet, 955 km off in one frame. A step of it is ten times what's missing at most now, with a test.
 
 Left:
 - Which way is up turns at once where the nearest ground passes from one part of the shape to another: up to 34 degrees in
