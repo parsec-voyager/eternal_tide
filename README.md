@@ -136,6 +136,13 @@ GitHub builds the extension for Windows and Linux in every pull request and star
 ([.github/workflows/game.yml](.github/workflows/game.yml)); the script's head says how to use its extensions. The Mac's
 is built on a Mac. How to start and fly it, for whoever gets it: [docs/playing.txt](docs/playing.txt).
 
+For the Quest as Meta's store takes it, a release build checked against the store's rules for an upload
+([docs/quest-store.md](docs/quest-store.md)); GitHub makes and checks one in every pull request too:
+
+```
+tools/quest_build.sh <out folder> plane_penrose_frames
+```
+
 ## Tests
 
 ```
@@ -153,8 +160,10 @@ GitHub Actions ([.github/workflows/wheels.yml](.github/workflows/wheels.yml)) bu
 Blender 5.2's platforms windows-x64, windows-arm64 and linux-x64 (manylinux_2_28). Each run keeps the wheels as
 artifacts, and a `v*` tag publishes them as a release. The Mac's wheel (macos-arm64) is built and tested on a Mac by
 `tools/mac_wheel.sh`, which attaches it to that release.
-A fourth job builds the Godot extension for the Quest (android-arm64) and compiles the tests for Android, so a break
-that's Android's alone shows there before it does in the headset; the Quest's app itself is built on the Mac.
+
+The game's own workflow ([game.yml](.github/workflows/game.yml)) builds the Godot extension for the Quest
+(android-arm64) and compiles the tests for Android, so a break that's Android's alone shows there before it does in the
+headset; the Quest app flown every day is built on the Mac.
 
 ## License
 
