@@ -118,6 +118,8 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   Recording vectors again (`tools/record_engine_*.py`, and the shader pictures' `tools/sphere_*_reference.py` and
   `sphere_shader_fixture.py`) takes the Python they ran, which the add-on had until it switched to the engine: a
   worktree of `eternal_tide_blender` at 876c361, its folder in `ETERNAL_RETURN`, and the core of that day (0.32.0).
+  The flight features' (`tools/record_reference_features.py`) and the shadow run (`tools/core_shadow_all.py`) likewise
+  take the add-on's own flight: a worktree at f6fc22c in `ETERNAL_RETURN`.
   Comments in the engine that name the add-on's `parts.py`, `surface_substitution.py`, `motif.py` and so on mean that
   commit's.
 - **`crates/surface` or the binding's maps:** its tests, `tools/python_tests.sh`, then the add-on's
