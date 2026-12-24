@@ -38,6 +38,7 @@ concurrency:
 
 permissions:
   contents: read
+  actions: read
 
 defaults:
   run:
@@ -54,6 +55,7 @@ jobs:
       WHAT: ${{ inputs.what || 'all' }}
       TESTS: ${{ inputs.tests }}
       SCRIPT: ${{ inputs.script }}
+      GH_TOKEN: ${{ github.token }}
       GODOT_VERSION: "4.7.2"
       GODOT_SHA512: 38aa16e5bba2083941fc5b3e54be0089bd4cc35e32415f5b9fd9a8a6a7b9818255d44532ea8ef94b5aef56c4b407c2d634fa4f657e4ebe681ebbf59b7bac69ca
     steps:
@@ -74,6 +76,8 @@ jobs:
       - name: Build the Godot extension
         if: env.WHAT != 'engine'
         run: |
+          # (mac_builds.yml's, if it has made this code's)
+          tools/mac_builds.sh fetch && exit 0
           cargo build --release -p eternal_return_godot
           mkdir -p godot/bin
           cp target/release/libeternal_return_godot.dylib godot/bin/
