@@ -109,8 +109,13 @@ func run() -> void:
 	check("a key pressed: the keyboard it is, by the Easy controls", menu.page == "list" and ui.app("fly_with") == "keyboard" and ui.app("controls") == "easy" and not ui.app("text"), [menu.page, ui.app("fly_with"), ui.app("controls")])
 	# At home
 	var high: float = main.map.height()
-	await seconds(1.5)
-	check("the world drifts by behind it, the view nearing the ground", not get_tree().paused and main.camera.adrift and main.map.height() < high, [high, main.map.height()])
+	var nearer := 0.0
+	for i in range(90):
+		await get_tree().process_frame
+		# (a flat world's height is twice as many units again where it loops: that isn't up)
+		nearer += maxf(1.0 - main.map.height() / high, 0.0)
+		high = main.map.height()
+	check("the world drifts by behind it, the view nearing the ground", not get_tree().paused and main.camera.adrift and nearer > 0.01, nearer)
 	check("with no pilot's lines over it", main.camera.plain and not main.readout.visible)
 	var home := func(learned: bool) -> void:
 		ui.profile["app"]["lesson_done"] = learned
