@@ -99,6 +99,42 @@ pub(crate) fn ordered(material: &mut Gd<ShaderMaterial>, priority: i32) {
     }
 }
 
+/// The highest draw order a floor level takes (from 1 up; the map's own surface comes after them all, at 127)
+const LAST_ORDER: i64 = 126;
+
+/// The floor's levels' draw orders (render_priority), each kept while it can be: a level's is its number from `top`
+/// down, so the finest is first whatever its order is, and a dive's next level goes before the ones there without any
+/// of them moving. Numbered from 1 each frame, every level's order moved with each level the drone passed, and Godot
+/// makes everything drawn with a material anew when its order changes: in a fast dive on the Penrose maps, some 200
+/// nodes of 55 levels, every frame (22 December 2026).
+#[derive(Default)]
+pub struct Orders {
+    top: Option<i64>,
+    /// Numbered from 1 each frame, as before: the run's --keep-orders=0, a test's other side
+    pub afresh: bool,
+}
+
+impl Orders {
+    /// The levels' orders, `levels` finest first: 1 at the least and LAST_ORDER at the most. Those of the last frame, or,
+    /// one of them out of that range, all numbered again with the room left on the side it's going to
+    pub fn of(&mut self, levels: &[i64]) -> BTreeMap<i64, i32> {
+        let (Some(&finest), Some(&coarsest)) = (levels.first(), levels.last()) else { return BTreeMap::new() };
+        // (more levels than orders, which no map comes near: from the finest out, the coarsest sharing the last)
+        if self.afresh || finest - coarsest >= LAST_ORDER {
+            self.top = None;
+            return levels.iter().zip(1..).map(|(&d, k): (_, i64)| (d, k.min(LAST_ORDER) as i32)).collect();
+        }
+        let top = match self.top {
+            Some(top) if top - finest >= 1 && top - coarsest <= LAST_ORDER => top,
+            // (climbing: the coarser ones to come after those there)
+            Some(top) if top - finest >= 1 => finest + 1,
+            _ => coarsest + LAST_ORDER,
+        };
+        self.top = Some(top);
+        levels.iter().map(|&d| (d, (top - d) as i32)).collect()
+    }
+}
+
 /// A level drawn as a patch this frame: which patch (its face's sides, its radius in cells), where (the patch's own
 /// units to the map's, from the camera) and the share of its colors it shows
 pub struct Placed {
@@ -971,6 +1007,36 @@ fn norm3(a: V3) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::face_within;
+
+    /// The levels' draw orders: finest first whatever the drone does, from 1 to 126, and a level's own kept from frame to
+    /// frame but where they run out
+    #[test]
+    fn a_levels_draw_order_is_kept_as_the_drone_passes_levels() {
+        let mut orders = super::Orders::default();
+        let mut last = std::collections::BTreeMap::new();
+        let mut moved = 0;
+        // Down 1,000 levels, 55 drawn (one left out here and there), and back up
+        for step in (0..1000).chain((0..1000).rev()) {
+            let levels: Vec<i64> = (step..step + 55).rev().filter(|d| d % 17 != 3).collect();
+            let now = orders.of(&levels);
+            assert_eq!(now.len(), levels.len());
+            assert!(levels.windows(2).all(|w| now[&w[0]] < now[&w[1]]), "not finest first at {step}");
+            assert!(now.values().all(|k| (1..=126).contains(k)), "past the range at {step}: {now:?}");
+            moved += usize::from(last.iter().any(|(d, k)| now.get(d).is_some_and(|n| n != k)));
+            last = now;
+        }
+        assert!(moved <= 30, "numbered again {moved} times in 2,000 levels passed");
+        // Numbered afresh: from 1, whatever they were
+        let mut afresh = super::Orders { afresh: true, ..Default::default() };
+        for finest in [40, 41] {
+            assert_eq!(afresh.of(&[finest, finest - 1, finest - 3]).into_values().collect::<Vec<_>>(), [3, 2, 1]);
+        }
+        // More levels than orders: finest first, the coarsest sharing the last
+        let many: Vec<i64> = (0..200).rev().collect();
+        let now = orders.of(&many);
+        assert_eq!((now[&199], now[&75], now[&0]), (1, 125, 126));
+        assert!(orders.of(&[]).is_empty());
+    }
 
     /// face_within() against a look at the box point by point: a triangle's and a square's sides from points on the
     /// face, beside each side and past each corner. (Past an end of a triangle's long side the sides held one by one
