@@ -100,6 +100,9 @@ var replay_at := 0
 var replay_speed := 1.0
 var replay_to := 0.0
 var replay_loop := false
+## --replay-smooth: the states followed drawn on a smooth curve (the map's flight_between()), a flight log's nine a
+## second too, not each held till the next's time: how a movie of a flight is made (tests/replay_movie.gd)
+var replay_smooth := false
 var replayed := 0.0
 ## --replay-from=<s>: the replay begins that far into the flight (its state there followed from a standing start);
 ## --replay-hold=<s>: and stops there, the state then held (a test's: one moment of a flight looked at for a while)
@@ -130,6 +133,8 @@ func _ready() -> void:
 			spectator = true
 		elif argument == "--replay-loop":
 			replay_loop = true
+		elif argument == "--replay-smooth":
+			replay_smooth = true
 		elif argument.begins_with("--replay-from="):
 			replayed = float(argument.trim_prefix("--replay-from="))
 		elif argument.begins_with("--replay-hold="):
@@ -167,7 +172,16 @@ func replay_end() -> float:
 	return minf(end, replay_to) if replay_to > 0.0 else end
 
 
-## A spectator's frame: the replay's state for now (the last whose time has come), then the latest state followed and
+## The replay's state for now: the last whose time has come, or with --replay-smooth the one on the curve through it and
+## its neighbors (the two before and the two after: flight_between())
+func replay_state() -> String:
+	if not (replay_smooth and map.has_method("flight_between")):
+		return replay_states[replay_at]
+	var first := maxi(replay_at - 1, 0)
+	return map.flight_between(replay_times.slice(first, replay_at + 3), replay_states.slice(first, replay_at + 3), replayed)
+
+
+## A spectator's frame: the replay's state for now (replay_state()), then the latest state followed and
 ## the camera turned as the drone it gives
 func follow_frame(delta: float) -> void:
 	if not replay_states.is_empty():
@@ -179,7 +193,7 @@ func follow_frame(delta: float) -> void:
 		if replay_loop and replayed > replay_end():
 			replayed = 0.0
 			replay_at = 0
-		following = replay_states[replay_at]
+		following = replay_state()
 	if link != null and link.state != "":
 		# (the pilot on another map: nothing to follow till main.gd has loaded it)
 		following = link.shown() if link.map_file == link.loaded else ""

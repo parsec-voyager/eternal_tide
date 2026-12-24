@@ -63,6 +63,9 @@ const AS_SMALL := 0.01
 const SIZE := Vector2i(256, 144)
 const REDRAWN := 2.0
 const REDRAWN_SLACK := 0.005
+## The first frames, whose pictures aren't asked for: the first of all takes a moment longer than the rest, and on a Mac
+## with its graphics shared (GitHub's) more than the second Godot waits for a picture ("timeout waiting for fence")
+const UNSEEN := 30
 
 var main
 var before := BEFORE
@@ -87,6 +90,7 @@ var redrawn: Array[float] = []
 var picture: Image
 var whole_picture: Image
 var since_swap := -1
+var unseen := UNSEEN
 var swap_redrawn := [0.0, 0.0]
 var failed := PackedStringArray()
 ## The readouts as the flight began (readings())
@@ -99,7 +103,7 @@ class Errors extends Logger:
 	func _log_error(function: String, file: String, line: int, code: String, rationale: String, _editor_notify: bool,
 			error_type: int, _script_backtraces: Array) -> void:
 		if error_type != Logger.ERROR_TYPE_WARNING:
-			found.append("%s %s:%d %s %s" % [function, file, line, code, rationale])
+			found.append("%.1f s in: %s %s:%d %s %s" % [Time.get_ticks_msec() / 1000.0, function, file, line, code, rationale])
 
 	func _log_message(_message: String, _error: bool) -> void:
 		pass
@@ -128,7 +132,7 @@ func look() -> Dictionary:
 	if not state is Dictionary:
 		return {}
 	var at: Array = state["drone"]["position"].map(func(x): return float(x))
-	return {"map": map, "name": state["map"], "world": JSON.stringify(state["world"]), "at": at, "scale": map.drone_scale(),
+	return {"map": map, "name": state["map"], "world": JSON.stringify(state["world"]), "jumps": int(state["drone"]["jumps"]), "at": at, "scale": map.drone_scale(),
 		"height": map.height() if map.has_method("height") else 0.0, "basis": map.camera_basis(), "end": map.clip_end(),
 		"levels": map.floor_drawn().size() / 3 if map.has_method("floor_drawn") else 0, "settings": map.settings_json(),
 		"paced": paced(), "read": readings(state)}
@@ -164,15 +168,19 @@ func _process(delta: float) -> void:
 	if now.is_empty():
 		return
 	hidden = hidden or not main.map.visible or main.load_hold >= 0.0
-	# (the world's own units change at a loop or a recenter: no speed is told across one)
+	# (the world's own units change at a loop or a recenter: no speed is told across one, nor across a scene's loop, whose
+	# world has no text)
 	var speed := -1.0
-	if not last.is_empty() and last["world"] == now["world"] and delta > 0.0:
+	if not last.is_empty() and last["world"] == now["world"] and last["jumps"] == now["jumps"] and delta > 0.0:
 		var square := 0.0
 		for a in range(3):
 			square += pow(now["at"][a] - last["at"][a], 2.0)
 		speed = sqrt(square) / now["scale"] / delta
 		fastest = maxf(fastest, speed)
-	look_at_picture()
+	if unseen > 0:
+		unseen -= 1
+	else:
+		look_at_picture()
 	if not last.is_empty() and last["map"] != now["map"]:
 		since_swap = 0
 		swap_redrawn = [0.0, most_of(redrawn)]

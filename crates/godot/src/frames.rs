@@ -694,6 +694,11 @@ impl Frames {
         })
     }
 
+    /// Whether no level's build is asked and not back, a giant levels' window neither
+    pub fn settled(&self) -> bool {
+        self.builder.as_ref().is_none_or(|builder| builder.asked.is_empty()) && !self.giants.pending
+    }
+
     /// The level objects, made under parent (the map's node: Blender's axes), and the pieces' meshes; host the node's
     /// class, which the frames' warnings name
     pub fn new(map: &FramesMap, parent: &mut Gd<Node3D>, host: &'static str) -> Frames {

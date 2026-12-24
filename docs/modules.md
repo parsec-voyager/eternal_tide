@@ -72,11 +72,13 @@ Every fractal map: `place.rs` (where the map is in a fractal, exactly, at any de
 scaled), `surface.rs` (what a flight asks of its surface: how far the nearest is and which way, how far a line may go,
 where a move or a ray meets it).
 - Solid fractals: `march.rs` (what a view and a ray ask of one), `march/folds.rs` (the Menger sponge by folding),
-  `march/bulb.rs` (the Mandelbulb).
-- Maps made of copies of themselves (trees; no host draws them yet): `copies.rs` (a flight in one), `copies/rules.rs`
-  (a map's kinds of piece and their copies, read and checked), `copies/address.rs` (which piece, by the steps up and
-  down from home), `copies/place.rs` (the place in a piece), `copies/near.rs` (the pieces near an eye),
-  `copies/search.rs` (the nearest of them, the first a line meets).
+  `march/bulb.rs` (the Mandelbulb), `march/curve.rs` (a number with its slopes and second-order curve, for any
+  formula).
+- Maps made of copies of themselves (trees, a forest): `copies.rs` (a flight in one), `copies/rules.rs` (a map's kinds
+  of piece and their copies, read and checked), `copies/disk.rs` (a flat round piece as an eye sees it: the ground, a
+  leaf), `copies/address.rs` (which piece, by the steps up and down from home), `copies/place.rs` (the place in a
+  piece), `copies/near.rs` (the pieces near an eye), `copies/search.rs` (the nearest of them, the first a line meets),
+  `copies/shown.rs` (which solids are drawn from an eye, and the numbers each is drawn from).
 
 Others: `rooms.rs` (endless rooms, flat or in curved space: which room the drone is in and where in it, the rooms
 round it, the nearest beam; `rooms/beams.rs`: the beams' surface, measured and as triangles; `rooms/sight.rs`: the
@@ -113,7 +115,9 @@ Surface maps (`ErSurfaceMap`):
 Other map kinds: `sphere.rs` (`ErSphere`; `sphere/globe.rs`, `sphere/passes.rs`), `planet.rs` (a sphere map's planet
 tiles), `fractal.rs` (`ErFractal`), `mandelbrot.rs` (`ErMandelbrot`), `march.rs` (`ErMarch`, the solid
 fractals), `rooms.rs` (`ErRooms`: endless rooms; `rooms/look.rs`, its drawing, to move onto the tree engine's),
-`earth.rs` (`ErEarth`), `scene.rs` (`ErScene`: a Blender scene of objects).
+`copies.rs` (`ErCopies`, maps made of copies of themselves; `copies/batch.rs`: what's drawn, picked on a thread of its
+own; `copies/mesh.rs`: a solid's levels of detail), `solid.rs` (what the solid fractals and those have alike: selection,
+the height, a follower), `earth.rs` (`ErEarth`), `scene.rs` (`ErScene`: a Blender scene of objects).
 
 The rest: `drone.rs` (the drone's Godot side; the flight functions every map class has), `syphon.rs` (Syphon out on
 the Mac), `window.rs` (test windows kept behind), `process.rs` (the process's memory for the flight log).
@@ -144,6 +148,7 @@ of its own, `py_shapes.rs`, `py_convert.rs`.
 - `args.gd`: the run's arguments (on the Quest also `user://launch_args`).
 - Shaders: `fog.gdshaderinc` (the fog, the same formula in every material), `look.gdshaderinc` (the unlit look),
   `air.gdshaderinc` and `earth_sky.gdshader` (the Earth), `sky.gdshader`, `sphere*.gdshader*` (sphere maps),
-  `march_*.gdshader*` (the solid fractals: a ray a pixel).
+  `march_*.gdshader*` (the solid fractals: a ray a pixel), `copies*.gdshader*` (trees: each solid's corners worked out
+  from its 16 numbers; branches, disks, and what the eye may be inside of each have a material).
 - `lines.gd`: Blender's outlines and cavity on the screen's picture, a compute shader on the camera's compositor.
 - `tests/`: about 190 test scripts; [testing.md](testing.md) says which to run when.

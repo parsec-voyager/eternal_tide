@@ -271,6 +271,7 @@ fn bulb_exactly(place: &Place, view: &bulb::View, p: V3) -> f64 {
 fn the_bulb_keeps_its_digits_however_deep() {
     let mut random = Random(4242424242);
     let (mut told, mut rough) = (0, [0; 2]);
+    let (mut bends, mut balls) = (0, 0);
     dive(Kind::Bulb, &[1.0, 3.0, 6.0, 10.0, 16.0, 24.0], &mut random, |place, view, random| {
         let View::Bulb(view) = view else { unreachable!() };
         let deep = decades(place);
@@ -299,12 +300,26 @@ fn the_bulb_keeps_its_digits_however_deep() {
                 let off = (moved - told).abs() / (shell.stretch * shell.radius);
                 assert!(off < PIXEL, "1e-{deep:.0}: a ball {} across starts {off:.1e} off", shell.radius);
             }
+            // (and where a curve starts it, some steps on)
+            let bent = &shell.bent;
+            for _ in shell.start..bent.start {
+                camera.step();
+                point.step();
+            }
+            for k in 0..3 {
+                let moved = to_float(&(&point.z[k] - &camera.z[k]), place.bits);
+                let off = (moved - bent.offset[k].told(p)).abs() / (bent.stretch * shell.radius);
+                assert!(off < PIXEL, "1e-{deep:.0}: a ball {} across is bent {off:.1e} off", shell.radius);
+            }
+            bends += bent.start - shell.start;
+            balls += 1;
         }
     });
     // (Deep down the power stretches one way far more than another, and what's left out of the one is seen in the other. In
     // 400 dives 1 point in 24,000 was over a pixel off, by 3 at most. With a float32's digits it's about as few overall, but
     // up to 1 in 10 of a single view)
     assert!(rough[0] * 100 < told && rough[1] * 30 < told, "{rough:?} of {told} points over a pixel off");
+    assert!(bends > balls, "{balls} balls' points start only {bends} steps further along by their curves");
 }
 
 #[test]
@@ -394,16 +409,55 @@ fn a_ray_stops_at_the_surface() {
                 }
                 let way = random.way();
                 let Some(far) = view.meets([0.0; 3], way, PIXEL, REACH) else { continue };
-                // Plainly: each step no further than it's clear
-                let mut along = 0.0;
-                while along < far && view.step(way.map(|x| x * along), PIXEL * along) >= TOUCH * PIXEL * along {
-                    along += view.step(way.map(|x| x * along), PIXEL * along);
+                // Plainly, to an eighth as near: each step no further than what's surely clear
+                let (mut along, pixel) = (0.0, PIXEL / 8.0);
+                while along < far && view.step(way.map(|x| x * along), pixel * along) >= TOUCH * pixel * along {
+                    along += view.step(way.map(|x| x * along), pixel * along);
                 }
                 met += 1;
                 past += (far > 1.01 * along) as usize;
             }
             assert!(met > 50 && past * 33 <= met, "1e-{:.0}: {past} of {met} went past", decades(place));
         });
+    }
+}
+
+/// What's drawn is one shape: nothing swells out of a wall as the drone nears it, so where a ray stops may not be far, in
+/// pixels, from what the fractal itself has there, the detail too small to be drawn yet and all.
+#[test]
+fn a_ray_stops_near_the_fractal_itself() {
+    const MOST: f64 = 6.0;
+    for (kind, within) in [(Kind::Folds, 0.5), (Kind::Bulb, 2.25)] {
+        let (mut random, mut off) = (Random(21), Vec::new());
+        // (one dive's in the middle may be twice another's)
+        for _ in 0..12 {
+            dive(kind, &[1.0, 3.0, 5.0, 7.0], &mut random, |_, view, random| {
+                for _ in 0..60 {
+                    let way = random.way();
+                    let Some(far) = view.meets([0.0; 3], way, PIXEL, REACH) else { continue };
+                    // The nearest of what 60 rays from there meet, told down to a 64th of a pixel
+                    let (pixel, from) = (PIXEL * far, way.map(|x| x * far));
+                    let mut nearest = MOST;
+                    for _ in 0..60 {
+                        let way = random.way();
+                        let mut along = 0.0;
+                        while along < nearest * pixel {
+                            let clear = view.step([0, 1, 2].map(|k| from[k] + along * way[k]), pixel / 64.0);
+                            if clear < pixel / 64.0 {
+                                nearest = along / pixel;
+                                break;
+                            }
+                            along += clear;
+                        }
+                    }
+                    off.push(nearest);
+                }
+            });
+        }
+        off.sort_by(f64::total_cmp);
+        let middle = off[off.len() / 2];
+        println!("{kind:?}: {} stops, {middle:.2} pixels off in the middle", off.len());
+        assert!(off.len() > 200 && middle < within, "{kind:?}: {middle:.2} pixels off in the middle of {}", off.len());
     }
 }
 
