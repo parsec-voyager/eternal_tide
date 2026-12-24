@@ -1,9 +1,11 @@
 extends Node
 ## Every map in the headset (main.gd --test=res://tests/xr_maps.gd, written to user://launch_args: see args.gd): each
 ## loaded, its builds given SETTLE s, then its meshes counted (MeshInstance3D and MultiMeshInstance3D under the map with
-## something to draw, and of those the ones shown) and "XR SHOT <map>" printed with SHOT s to take the headset's picture
-## (adb exec-out screencap). Prints "XR MAPS PASS" if every map has something shown, else FAIL with the empty ones. On
-## the Mac (no headset: tools/godot_test.sh <out> -- --window --test=res://tests/xr_maps.gd) it quits at the end.
+## something to draw, and of those the ones shown), and in a headset "XR SHOT <map>" printed with SHOT s to take its
+## picture (adb exec-out screencap). Prints "XR MAPS PASS" if every map has something shown, else FAIL with the empty
+## ones. On the Mac (no headset: tools/godot_test.sh <out> -- --window --test=res://tests/xr_maps.gd) it quits at the
+## end. --part=2/3 takes the second third of the maps, every third from the second: it's minutes of waiting, which
+## several games can do side by side.
 
 const Args := preload("res://args.gd")
 const SETTLE := 8.0
@@ -35,10 +37,20 @@ func has_something(node: Node) -> bool:
 
 func run() -> void:
 	var empty := []
-	for path in main.maps:
-		# (not the Earth: each load of it is a session of Google's, billed; tests/xr_earth.gd is its own)
-		if path.ends_with(".earth.json"):
-			continue
+	# (not the Earth: each load of it is a session of Google's, billed; tests/xr_earth.gd is its own)
+	var maps: Array = Array(main.maps).filter(func(path): return not path.ends_with(".earth.json"))
+	var part := 1
+	var parts := 1
+	for argument in Args.user():
+		if argument.begins_with("--part="):
+			part = int(argument.trim_prefix("--part=").get_slice("/", 0))
+			parts = int(argument.get_slice("/", 1))
+	if part < 1 or part > mini(parts, maps.size()):
+		print("XR MAPS FAIL: no part %d of %d of %d maps" % [part, parts, maps.size()])
+		get_tree().quit(1)
+		return
+	for n in range(part - 1, maps.size(), parts):
+		var path: String = maps[n]
 		main.load_map(path)
 		await wait(SETTLE)
 		var meshes := 0
@@ -55,8 +67,9 @@ func run() -> void:
 		print("XR MAP %s: %d meshes, %d shown, %d fps; %s" % [name, meshes, shown, Engine.get_frames_per_second(), main.map.stats() if main.map.has_method("stats") else ""])
 		if shown == 0:
 			empty.append(name)
-		print("XR SHOT %s" % name)
-		await wait(SHOT)
+		if main.xr != null:
+			print("XR SHOT %s" % name)
+			await wait(SHOT)
 	print("XR MAPS %s%s" % ["PASS" if empty.is_empty() else "FAIL: nothing shown in ", ", ".join(empty)])
 	if Args.user().has("--quit-after") or main.xr == null:
 		get_tree().quit()
