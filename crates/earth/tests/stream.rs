@@ -4,8 +4,9 @@
 
 use eternal_return_earth::content::Form;
 use eternal_return_earth::flight::{Ground, Settings};
-use eternal_return_earth::geo::{Globe, V3, across, add, ecef, length, sub, times, up_and_height};
+use eternal_return_earth::geo::{Globe, RADIUS, V3, across, add, ecef, length, sub, times, up_and_height};
 use eternal_return_earth::loader::Loader;
+use eternal_return_earth::shape::Shape;
 use eternal_return_earth::synthetic::{height, write, write_globe};
 use eternal_return_earth::tileset::{Limits, Tileset, View};
 use std::collections::BTreeMap;
@@ -16,6 +17,10 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 const FOCUS: (f64, f64) = (46.5, 10.0);
+/// The made-up tileset's root, degrees across, and how deep it goes: tiles down to a 64th of a degree. Its 5,461 files
+/// are most of these tests' time where files are slow to write (GitHub's Windows: 2 minutes for 21,845, twice as wide)
+const SPAN: f64 = 1.0;
+const LEVELS: u32 = 6;
 
 /// A view from camera looking along forward, 45 degrees to each side, on a screen 1000 pixels high
 fn view(camera: V3, forward: V3, target: f64) -> View {
@@ -62,10 +67,97 @@ fn streamed_and_measured_on_a_sphere() {
     on_globe(Globe::Sphere);
 }
 
+/// The same on a shape (Globe::Shape), everything half its size: a ball half the Earth's size, standing two of its radii
+/// off the middle, so that up isn't away from there as it is on a globe
+#[test]
+fn streamed_and_measured_on_a_shape() {
+    let shape: &'static Shape = Box::leak(Box::new(Shape::read(&ball(48, 0.5, [0.0, 2.0, 0.0])).unwrap()));
+    on_globe(Globe::Shape(shape));
+    // From just under its ground, the ground is over it, not the ball's far side
+    let globe = Globe::Shape(shape);
+    let under = globe.at(0.3, 0.4, -200.0);
+    let (ahead, behind) = globe.plumb(under);
+    assert!(behind > 100.0 && ahead < 0.1 * RADIUS, "{ahead} ahead, {behind} behind");
+}
+
+/// The ground is what's looked down on, not a thin part's far side: a ball pressed to a wafer (9 m thick where the test
+/// is), from just under its near side
+#[test]
+fn a_thin_shape_has_two_sides() {
+    let mut file = ball(48, 1.0, [0.0; 3]);
+    let count = u32::from_le_bytes(file[8..12].try_into().unwrap()) as usize;
+    let places = 8 + 7 * 4 + 4 * 8 + count * 24;
+    let ups = places + count * 24;
+    let press = 1e-6;
+    for k in 0..count {
+        let at = places + k * 24 + 16;
+        let z = f64::from_le_bytes(file[at..at + 8].try_into().unwrap());
+        file[at..at + 8].copy_from_slice(&(z * press).to_le_bytes());
+        let up = [0.0f32, 0.0, if z < 0.0 { -1.0 } else { 1.0 }];
+        for (a, x) in up.iter().enumerate() {
+            file[ups + k * 12 + a * 4..ups + k * 12 + a * 4 + 4].copy_from_slice(&x.to_le_bytes());
+        }
+    }
+    let globe = Globe::Shape(Box::leak(Box::new(Shape::read(&file).unwrap())));
+    let folder = std::env::temp_dir().join(format!("eternal_return_earth_thin_{}", std::process::id()));
+    let root = write_globe(&folder, FOCUS, 2.0, 4).unwrap();
+    let form = Form { globe, mipmaps: false, made_up: None };
+    let limits = Limits { workers: 8, decoders: 2, in_flight: 16, memory: 100_000_000 };
+    let mut tiles = Tileset::new(&root, None, limits, form);
+    let high = globe.at(FOCUS.0.to_radians(), FOCUS.1.to_radians(), 300_000.0);
+    let down = times(globe.up_and_height(high).0, -1.0);
+    settle(&mut tiles, &view(high, down, 16.0), 300_000.0);
+    let mut ground = Ground::new(Settings::default(), globe);
+    let over = ground.ground_height(&mut tiles, high).expect("ground under the camera");
+    // (looked down elsewhere between: the triangle met last is tried first)
+    let beside = globe.at((FOCUS.0 + 0.5).to_radians(), FOCUS.1.to_radians(), 300_000.0);
+    ground.ground_height(&mut tiles, beside).expect("ground beside it");
+    let depth = ground.ground_height(&mut tiles, add(high, times(down, over + 3.0)));
+    assert!(depth.is_some_and(|d| (d + 3.0).abs() < 0.1), "3 m under the near side reads {depth:?}");
+    std::fs::remove_dir_all(&folder).ok();
+}
+
+/// A shape's file (tools/wrap_shape.py's) of a ball `size` times the Earth's, moved by so many of its own radii: an
+/// octahedron's faces cut n ways
+fn ball(n: u32, size: f64, moved: V3) -> Vec<u8> {
+    let (mut ways, mut triangles): (Vec<V3>, Vec<[u32; 3]>) = (Vec::new(), Vec::new());
+    for corner in 0..8 {
+        let sign = [0, 1, 2].map(|k| if corner >> k & 1 == 1 { -1.0 } else { 1.0 });
+        let first = ways.len() as u32;
+        let at = |i: u32, j: u32| first + i * (2 * n + 3 - i) / 2 + j;
+        for (i, j) in (0..=n).flat_map(|i| (0..=n - i).map(move |j| (i, j))) {
+            let v = [i as f64 * sign[0], j as f64 * sign[1], (n - i - j) as f64 * sign[2]];
+            ways.push(times(v, 1.0 / length(v)));
+        }
+        let mut face = |a, b, c| triangles.push(if sign[0] * sign[1] * sign[2] < 0.0 { [a, c, b] } else { [a, b, c] });
+        for (i, j) in (0..n).flat_map(|i| (0..n - i).map(move |j| (i, j))) {
+            face(at(i, j), at(i + 1, j), at(i, j + 1));
+            if i + j + 2 <= n {
+                face(at(i + 1, j), at(i + 1, j + 1), at(i, j + 1));
+            }
+        }
+    }
+    let mut file = b"ETSHAPE1".to_vec();
+    for whole in [ways.len() as u32, triangles.len() as u32, 0, 0, 1, 1, 1] {
+        file.extend(whole.to_le_bytes());
+    }
+    file.extend([0.0f64, 0.0, 0.0, 1.0].iter().flat_map(|x| x.to_le_bytes()));
+    file.extend(ways.iter().flatten().flat_map(|x| x.to_le_bytes()));
+    file.extend(ways.iter().flat_map(|w| times(add(*w, moved), RADIUS * size)).flat_map(|x| x.to_le_bytes()));
+    file.extend(ways.iter().flatten().flat_map(|x| (*x as f32).to_le_bytes()));
+    file.extend(ways.iter().flat_map(|_| (size as f32).to_le_bytes()));
+    file.extend(ways.iter().map(|_| 0u8));
+    file.extend(triangles.iter().flatten().flat_map(|i| i.to_le_bytes()));
+    file.extend([0u8; 4]);
+    file
+}
+
 fn on_globe(globe: Globe) {
     let folder = std::env::temp_dir().join(format!("eternal_return_earth_{globe:?}_{}", std::process::id()));
-    let root = write(&folder, FOCUS, 2.0, 7).unwrap();
-    let form = Form { globe, mipmaps: false };
+    // (how many times its size on Earth the ground is: 1 but on a shape)
+    let size = globe.scale(globe.at(FOCUS.0.to_radians(), FOCUS.1.to_radians(), 0.0));
+    let root = write(&folder, FOCUS, SPAN, LEVELS).unwrap();
+    let form = Form { globe, mipmaps: false, made_up: None };
     let limits = Limits { workers: 8, decoders: 2, in_flight: 16, memory: 100_000_000 };
     let mut tiles = Tileset::new(&root, None, limits, form);
     // From 300 km up, looking straight down: the coarse tiles, the view complete
@@ -78,19 +170,19 @@ fn on_globe(globe: Globe) {
     let (lat, lon) = (FOCUS.0 + 0.3, FOCUS.1);
     let low = globe.at(lat.to_radians(), lon.to_radians(), height(FOCUS, lat, lon) + 2000.0);
     let down = times(globe.up_and_height(low).0, -1.0);
-    settle(&mut tiles, &view(low, down, 16.0), 2000.0);
+    settle(&mut tiles, &view(low, down, 16.0), 2000.0 * size);
     let fine = tiles.latest().unwrap();
     assert!(fine.draw.len() > coarse, "no finer from 2 km: {} then {}", coarse, fine.draw.len());
     assert!(fine.fallbacks.is_empty(), "stand-ins in a complete view");
     let mut ground = Ground::new(Settings::default(), globe);
-    let over = ground.ground_height(&mut tiles, low).expect("ground under the camera");
+    let over = ground.ground_height(&mut tiles, low).expect("ground under the camera") / size;
     // (the finest tiles' cells are flat between their corners: a few meters off the bumpy ground)
     assert!((over - 2000.0).abs() < 20.0, "the ground {over} m under a camera 2000 m over it");
-    let near = ground.surface_distance(&mut tiles, low).unwrap();
+    let near = ground.surface_distance(&mut tiles, low).unwrap() / size;
     assert!(near <= over + 1e-6 && near > 0.9 * over, "the nearest ground {near} m, straight down {over}");
     // Under the ground: negative, and the floor moves the drone out to a floor over it
-    let under = add(low, times(down, over + 50.0));
-    let depth = ground.ground_height(&mut tiles, under).unwrap();
+    let under = add(low, times(down, (over + 50.0) * size));
+    let depth = ground.ground_height(&mut tiles, under).unwrap() / size;
     assert!(depth < 0.0 && depth > -100.0, "50 m under the ground reads {depth}");
     let reach = 5.0;
     let moved = ground.floor_move(&mut tiles, under, reach).expect("a move out of the ground");
@@ -108,15 +200,15 @@ fn on_globe(globe: Globe) {
     let (lat, lon) = (FOCUS.0, FOCUS.1 + 0.03);
     let slope = globe.at(lat.to_radians(), lon.to_radians(), height(FOCUS, lat, lon) + 500.0);
     let down = times(globe.up_and_height(slope).0, -1.0);
-    settle(&mut tiles, &view(slope, down, 16.0), 500.0);
+    settle(&mut tiles, &view(slope, down, 16.0), 500.0 * size);
     ground.follow_base(&mut tiles, slope);
-    let below = globe.up_and_height(slope).1 - ground.ground_height(&mut tiles, slope).unwrap();
-    let base = ground.base();
+    let below = (globe.up_and_height(slope).1 - ground.ground_height(&mut tiles, slope).unwrap()) / size;
+    let base = ground.base() / size;
     assert!(
         base <= below + 1e-6 && base < height(FOCUS, lat, lon) - 200.0 && base > 150.0,
         "the valley level {base} m, the ground below at {below}"
     );
-    assert!(ground.base_height(slope) > 500.0);
+    assert!(ground.base_height(slope) > 500.0 * size);
     assert_eq!(tiles.attribution(""), "Synthetic; Test");
     std::fs::remove_dir_all(&folder).ok();
 }
@@ -126,7 +218,7 @@ fn on_globe(globe: Globe) {
 #[test]
 fn two_views() {
     let folder = std::env::temp_dir().join(format!("eternal_return_earth_views_{}", std::process::id()));
-    let root = write(&folder, FOCUS, 2.0, 7).unwrap();
+    let root = write(&folder, FOCUS, SPAN, LEVELS).unwrap();
     let limits = Limits { workers: 8, decoders: 2, in_flight: 16, memory: 100_000_000 };
     let mut tiles = Tileset::new(&root, None, limits, Form::default());
     let looking_down = |name: &str, drone: bool, over: f64| {
@@ -246,7 +338,7 @@ fn answer(mut stream: TcpStream, folder: &Path, asked: &Mutex<Asked>) {
 #[test]
 fn a_session_a_run() {
     let folder = std::env::temp_dir().join(format!("eternal_return_earth_session_{}", std::process::id()));
-    write(&folder, FOCUS, 2.0, 7).unwrap();
+    write(&folder, FOCUS, SPAN, LEVELS).unwrap();
     let (port, asked) = serve(folder.clone());
     let root = format!("http://127.0.0.1:{port}/tileset.json");
     let limits = Limits { workers: 4, decoders: 2, in_flight: 8, memory: 100_000_000 };
@@ -286,7 +378,7 @@ fn a_session_a_run() {
 #[test]
 fn a_refused_tile_asked_again() {
     let folder = std::env::temp_dir().join(format!("eternal_return_earth_refused_{}", std::process::id()));
-    write(&folder, FOCUS, 2.0, 7).unwrap();
+    write(&folder, FOCUS, SPAN, LEVELS).unwrap();
     let (port, asked) = serve(folder.clone());
     asked.lock().unwrap().refuse = 3;
     let root = format!("http://127.0.0.1:{port}/tileset.json");
@@ -305,7 +397,7 @@ fn a_refused_tile_asked_again() {
 #[test]
 fn a_still_view_beside_a_turning_one() {
     let folder = std::env::temp_dir().join(format!("eternal_return_earth_still_{}", std::process::id()));
-    write(&folder, FOCUS, 2.0, 7).unwrap();
+    write(&folder, FOCUS, SPAN, LEVELS).unwrap();
     let (port, asked) = serve(folder.clone());
     let root = format!("http://127.0.0.1:{port}/tileset.json");
     let limits = Limits { workers: 8, decoders: 2, in_flight: 32, memory: 100_000_000 };
@@ -315,7 +407,9 @@ fn a_still_view_beside_a_turning_one() {
     let down = times(up_and_height(high).0, -1.0);
     let turning = view(high, down, 16.0);
     let (lat, lon) = (FOCUS.0 + 0.3, FOCUS.1);
-    let low = ecef(lat.to_radians(), lon.to_radians(), height(FOCUS, lat, lon) + 2000.0);
+    // (from 4 km the tiles it waits for are models, a level over the finest: those are behind tilesets of their own, and
+    // one of these coming in has the still view select again)
+    let low = ecef(lat.to_radians(), lon.to_radians(), height(FOCUS, lat, lon) + 4000.0);
     let still = view(low, times(up_and_height(low).0, -1.0), 16.0);
     settle(&mut tiles, &View { target: 40.0, ..still.clone() }, 0.0);
     settle(&mut tiles, &turning, 300_000.0);
@@ -359,7 +453,7 @@ fn a_globe_under_the_patch() {
     // facing the camera is drawn, and the ground is sea level the planet round, the far side too; over the patch the
     // ground is still the patch's
     let folder = std::env::temp_dir().join(format!("eternal_return_earth_globe_{}", std::process::id()));
-    let root = write_globe(&folder, FOCUS, 2.0, 7).unwrap();
+    let root = write_globe(&folder, FOCUS, SPAN, LEVELS).unwrap();
     let limits = Limits { workers: 8, decoders: 2, in_flight: 16, memory: 100_000_000 };
     let mut tiles = Tileset::new(&root, None, limits, Form::default());
     let high = ecef(FOCUS.0.to_radians(), FOCUS.1.to_radians(), 8_900_000.0);

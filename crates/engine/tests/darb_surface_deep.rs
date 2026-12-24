@@ -85,7 +85,9 @@ fn the_smooth_darb_torus_drawn_surface_and_its_point_below_agree_at_every_depth(
     let map = darb();
     let chart = map.chart();
     let mut worst = 1.0f64;
-    for levels in [0u32, 5, 10, 15, 18, 19, 20, 21, 22, 24, 28, 33] {
+    // (the last two past a float's range: a cell as big as the face has infinite corners there, and every cell of the
+    // top levels was split, for a surface that never came in, 23 December 2026)
+    for levels in [0u32, 5, 10, 15, 18, 19, 20, 21, 22, 24, 28, 33, 300, 1020, 1100] {
         let n = IBig::from(488) * IBig::from(2).pow(levels as usize);
         let half = &n / IBig::from(2);
         let world = World::new(n.clone(), map.rho, 0, half.clone(), half);
@@ -102,6 +104,7 @@ fn the_smooth_darb_torus_drawn_surface_and_its_point_below_agree_at_every_depth(
             "depth {levels:>2}: the point below says {height:.6}, the cells' nearest point {nearest:.6} ({} cells)",
             cells.len()
         );
+        assert!(nearest < 1.1 * height, "depth {levels}: the cells' nearest point {nearest} for {height}");
         worst = worst.min(nearest / height);
     }
     assert!(
@@ -405,7 +408,8 @@ fn the_point_below_from_a_start_far_from_it() {
 /// polygons and normals in the same order as the walk from the face's top, at every depth, with a small share of the
 /// cells looked at (22 December 2026: 400 loops down in the headset the walk from the top was 0.7 to 0.9 s a build).
 /// The camera 3 units over the middle of face 0 in each world: twice as near the surface as in the world a level up,
-/// its cube inside that one's. Two levels in the chart's float points first, which leave nothing to start from.
+/// its cube inside that one's. Two levels in the chart's float points first, which leave nothing to start from; the
+/// last ones past a float's range, where the walk's first cells have corners endlessly far off.
 #[test]
 fn a_dives_surface_built_from_the_last_builds_cells_is_the_walk_from_the_top() {
     let map = darb();
@@ -415,7 +419,7 @@ fn a_dives_surface_built_from_the_last_builds_cells_is_the_walk_from_the_top() {
     let camera = [3.0 * normal[0] / length, 3.0 * normal[1] / length, 3.0 * normal[2] / length];
     let mut last = None;
     let mut started = 0;
-    for levels in [20usize, 24, 28, 29, 30, 31, 33, 36, 40, 41, 42, 48, 60, 61, 90] {
+    for levels in [20usize, 24, 28, 29, 30, 31, 33, 36, 40, 41, 42, 48, 60, 61, 90, 1014, 1016, 1020, 1021, 1100] {
         let n = IBig::from(488) * IBig::from(2).pow(levels);
         let half = &n / IBig::from(2);
         let world = World::new(n, map.rho, 0, half.clone(), half);
@@ -437,5 +441,39 @@ fn a_dives_surface_built_from_the_last_builds_cells_is_the_walk_from_the_top() {
         }
         last = reached;
     }
-    assert_eq!(started, 12, "builds started from the last one's cells");
+    assert_eq!(started, 17, "builds started from the last one's cells");
+}
+
+/// A flight opened deep down has no last build to start from: its first surface walks from the top, and it's the same
+/// one, to the bit, as a dive's that came down in steps. The walk looked at some 95 cells a level, each exactly: 9 to
+/// 15 s of standing still in the game, and past 1,040 halvings it ran out of cells to look at (CELLS_MOST) and left
+/// over a thousand of them whole, far too big, for a surface (24 December 2026).
+#[test]
+fn a_flights_first_surface_past_a_thousand_halvings_is_the_dives() {
+    let map = darb();
+    let chart = map.chart();
+    // (where on the face, in 997ths of its sides: no place of any level's lattice)
+    for (face, i, j) in [(1usize, 229, 408), (118, 611, 173), (281, 97, 733)] {
+        let (u, v) = (f64::from(i) / 997.0, f64::from(j) / 997.0);
+        let normal = map.asked(|| chart.normal(face, u, v)).unwrap();
+        let length = (normal[0] * normal[0] + normal[1] * normal[1] + normal[2] * normal[2]).sqrt();
+        let camera = normal.map(|x| 5.0 * x / length);
+        let surface = |levels: usize, last: Option<&_>| {
+            let n = IBig::from(2).pow(levels);
+            let world = World::new(n.clone(), map.rho, face, &n * i / 997, &n * j / 997);
+            map.asked(|| world.face_about_from(&chart, face, map.mesh.sides(face), camera, 320.0, 2, last)).unwrap()
+        };
+        let mut last = None;
+        for levels in [500usize, 1000, 1060, 1500] {
+            let (cells, normals, reached) = surface(levels, last.as_ref());
+            let first = surface(levels, None);
+            let what = format!("face {face}, {levels} halvings");
+            assert!(!cells.is_empty(), "{what}: no surface");
+            let count = first.2.as_ref().map_or(0, |reached| reached.len());
+            assert!((1..200).contains(&count), "{what}: {count} cells reached by a first surface");
+            assert_eq!(first.0, cells, "{what}: a first surface's cells");
+            assert_eq!(first.1, normals, "{what}: their normals");
+            last = reached;
+        }
+    }
 }

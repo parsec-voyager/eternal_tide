@@ -10,7 +10,7 @@
 
 use crate::content::{Content, Form, Trouble, decode_content};
 use crate::geo::M4;
-use crate::records::{GLB, JSON, Records, flatten, is_web};
+use crate::records::{GLB, JSON, Records, content_kind, flatten, is_web};
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
@@ -83,6 +83,8 @@ struct Shared {
     queues: Mutex<Queues>,
     jobs_ready: Condvar,
     fetched_ready: Condvar,
+    /// The loader told to stop, for the fetchers that haven't started yet
+    stopping: Condvar,
     stopped: AtomicBool,
     requests: AtomicU64,
     received: AtomicU64,
@@ -121,6 +123,16 @@ impl Shared {
 
     /// A URL's (or a file's) bytes; the key added to a web request's query
     fn get(&self, url: &str) -> Result<Vec<u8>, Failed> {
+        if let Some(planet) = self.form.made_up {
+            // (a tile is made up where others are decoded, from its URL alone)
+            if content_kind(url) != JSON {
+                return Ok(Vec::new());
+            }
+            return planet
+                .tileset(url)
+                .map(|t| t.to_string().into_bytes())
+                .map_err(|message| Failed { message, status: None });
+        }
         if !is_web(url) {
             let path = url.strip_prefix("file://").unwrap_or(url).split(['?', '#']).next().unwrap_or("");
             return std::fs::read(path).map_err(|e| Failed { message: format!("{path}: {e}"), status: None });
@@ -194,7 +206,10 @@ fn error_message(data: &[u8]) -> String {
 fn fetch(shared: Arc<Shared>, i: usize) {
     to_background();
     if i >= RAMP_FIRST {
-        std::thread::sleep(Duration::from_secs_f64((i - RAMP_FIRST + 1) as f64 * RAMP_STEP));
+        let ramp = Duration::from_secs_f64((i - RAMP_FIRST + 1) as f64 * RAMP_STEP);
+        let queues = shared.queues.lock().unwrap_or_else(|e| e.into_inner());
+        let on = |_: &mut Queues| !shared.stopped.load(Ordering::Relaxed);
+        drop(shared.stopping.wait_timeout_while(queues, ramp, on).unwrap_or_else(|e| e.into_inner()));
     }
     loop {
         let job = {
@@ -282,8 +297,9 @@ fn decode(shared: Arc<Shared>) {
         } else {
             // (whatever a tile's bytes can do, a panic too, is a failure of that tile, not the end of this thread:
             // with its two decoders gone nothing would load any more, and nothing would say why)
-            let content = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                decode_content(&data, job.transform.as_ref(), shared.form)
+            let content = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match shared.form.made_up {
+                Some(planet) => planet.tile(&job.url, shared.form),
+                None => decode_content(&data, job.transform.as_ref(), shared.form),
             }))
             .unwrap_or_else(|_| Err("a tile that can't be read".into()));
             match (job.records, content) {
@@ -313,6 +329,7 @@ impl Loader {
             queues: Mutex::new(Queues::default()),
             jobs_ready: Condvar::new(),
             fetched_ready: Condvar::new(),
+            stopping: Condvar::new(),
             stopped: AtomicBool::new(false),
             requests: AtomicU64::new(0),
             received: AtomicU64::new(0),
@@ -376,7 +393,7 @@ impl Loader {
 }
 
 impl Drop for Loader {
-    /// The threads told to stop; not waited for (one may be in the middle of a request)
+    /// The threads told to stop; not waited for (one may be in the middle of a request): threads.rs has them
     fn drop(&mut self) {
         // (told under the queues' lock: a thread between its look at the flag and its wait would miss it otherwise,
         // and wait for good)
@@ -384,7 +401,8 @@ impl Drop for Loader {
         self.shared.stopped.store(true, Ordering::Relaxed);
         self.shared.jobs_ready.notify_all();
         self.shared.fetched_ready.notify_all();
+        self.shared.stopping.notify_all();
         drop(queues);
-        self.threads.clear();
+        crate::threads::let_go(self.threads.drain(..));
     }
 }

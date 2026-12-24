@@ -40,15 +40,17 @@
 use crate::map::Map;
 use crate::mesh_data::{MeshBuilder, MeshData};
 use crate::patches::{NEAR_COARSE, NEAR_REACH, Today};
+use crate::rungs_ahead::{Ahead, Course, Cut, Job, Waiting};
 use crate::workers::Lane;
 use eternal_return_engine::below::{Below, World};
-use eternal_return_engine::chart::V3;
+use eternal_return_engine::chart::{Chart, V3};
 use eternal_return_engine::keep;
 use eternal_return_engine::kept::{In, Kept};
 use eternal_return_engine::levels::{self, Here, Levels};
 use eternal_return_engine::rule::Rule;
 use eternal_return_engine::smooth::Stop;
 use eternal_return_engine::sub_ground::{self, Rung, RungFace};
+use eternal_return_engine::tick;
 use godot::classes::image::Format;
 use godot::classes::multi_mesh::TransformFormat;
 use godot::classes::{
@@ -63,6 +65,21 @@ use std::sync::Arc;
 const SUPER_LEAST: f64 = 2.5;
 /// A rung is cut this many times as wide as it's needed: it's kept till the foot has flown the difference
 const RUNG_SLACK: f64 = 1.5;
+/// Rungs are cut ahead of a dive for the levels asked for within this many times as long as the last ones took to land,
+/// and a moment more (s: a tick or two), AHEAD_MOST levels at most; and each as wide as it's asked for that many levels
+/// further on than that (AHEAD_HOLDS), so that one cut serves
+const AHEAD_TIMES: f64 = 2.0;
+const AHEAD_MORE: f64 = 0.03;
+const AHEAD_MOST: i64 = 8;
+const AHEAD_HOLDS: i64 = 4;
+/// ... and this many times as wide as that (the foot a little off where it was foreseen)
+const AHEAD_SLACK: f64 = 1.1;
+/// How many levels passed the widest a level was asked for is remembered over (e times less after so many)
+const ASKS_KEPT: f64 = 20.0;
+/// Once a level is known to stray too far from its rung's faces to be drawn from them, the rest of those faces are
+/// fitted for no longer than this a tick (seconds), the nearest first, and the others owed (`fits_owed`), as many again
+/// each tick after: the rung's near cuts take their places by the faces' models, and fit one still owed first
+const FIT_BUDGET: f64 = 0.5e-3;
 /// A level drawn with no build is left unbuilt only while its faces stray from their models by under this share of
 /// what's allowed: nearer that, it's built as well (its build not drawn while it's drawn so), and there when it can't
 /// be (the patches' PATCH_ROOM). Its build let go the moment it was drawn, a level ruled too bent went from drawn to
@@ -398,14 +415,35 @@ fn super_mesh(map: &Map, kind: usize, mirror: bool, outlined: bool, split: u32) 
 #[derive(Default)]
 pub struct SubPatches {
     rungs: BTreeMap<i64, KeptRung>,
+    /// Those cut ahead of a dive and not taken yet, the thread that cuts them (made at the first dive), and how long its
+    /// last jobs took to land (s)
+    waiting: Waiting,
+    ahead: Option<Ahead>,
+    ahead_took: f64,
+    /// How many of the rungs cut were taken from those cut ahead
+    pub rung_ahead: usize,
+    /// None cut ahead: the run's --rungs-ahead=0, a test's other side
+    pub ahead_off: bool,
     /// The fitted models of the faces of rungs let go or cut again, for the next rungs' same faces (FaceModels)
     face_models: sub_ground::FaceModels,
+    /// By level, its rung's faces still owed a fit, or a wider one (FIT_BUDGET), whether or not they're in the rung kept
+    /// now, and how far out they were last to be fitted (level units)
+    fits_owed: BTreeMap<i64, (BTreeSet<i64>, f64)>,
     /// Each level's children of its last parent rung, placed (PlacedChildren), and of the rungs before it most of whose
     /// rings weren't carried from the rung above, HELD_SETS in all, newest first, by level
     placed_children: BTreeMap<i64, VecDeque<PlacedChildren>>,
     /// Level 0's tiles placed (sub_ground::ZeroPlaces), and the world and levels they're placed in
     zero: Option<(sub_ground::ZeroPlaces, Arc<World>, i64)>,
+    /// A deep cut whose faces' places a smooth chart's supplier was asked for still: its level, the world, window and
+    /// foot it was cut in
+    half_cut: Option<(Kept, Arc<World>, f64, V3)>,
     cut: u64,
+    /// The windows the last tick asked of the rungs, finest first, each in its level's units, and the finest level
+    asked: Vec<f64>,
+    /// The widest each was lately (keep_rungs()), and the finest level then
+    asks: Vec<f64>,
+    asks_finest: i64,
+    finest: i64,
     /// The supertiles' meshes by kind, mirroring, outlined (or the cores alone) and split
     meshes: crate::meshes::Meshes<SuperKey>,
     /// The supertiles' nodes by level and mesh; the rows by level and face (their indices, those free and how many there
@@ -460,6 +498,8 @@ pub struct SubPatches {
     /// Each level's unit (map units) in the world of so many levels (a rule's shrink to a level's power is worked out
     /// exactly each time it's asked: a tick asks it of every level several times)
     units: (i64, BTreeMap<i64, f64>),
+    /// How long a tile is where the drone is, beside what its face's sides say (tick::pinch(); None before a tick)
+    pinch: Option<f64>,
 }
 
 fn norm(a: V3) -> f64 {
@@ -492,6 +532,13 @@ fn narrowest(frame: &[V3; 2]) -> f64 {
     let [a, b] = frame;
     let cross = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
     norm(cross) / norm(*a).max(norm(*b))
+}
+
+/// What a rung's cut needs of the one above, past its own window: its children's reach out of their parents (the level
+/// above's units). Nothing on a chart with the vertex fix, whose cuts keep every tile what's split from it reaches the
+/// window (keep_near_placing())
+fn past_window(rule: &Rule, chart: &Chart) -> f64 {
+    if keep::fixes_corners(chart) { 0.0 } else { levels::PAD_STRETCH * rule.pad + rule.child_reach }
 }
 
 /// Where a world's map is in today's, and how many times bigger its units are there (None if the chart can't say now,
@@ -564,7 +611,8 @@ impl SubPatches {
         }
     }
 
-    /// Level d's unit (map units a level unit) in a world of `levels` levels and that rho: kept a level
+    /// Level d's unit where the drone is (map units a level unit: `pinch`) in a world of `levels` levels and that rho:
+    /// kept a level
     pub fn unit(&mut self, rule: &Rule, rho: f64, levels: i64, d: i64) -> f64 {
         // (kept in the world of the levels it was first asked in: a world a loop finer has every unit twice that, to
         // the bit, so a loop keeps them all; past a thousand loops they're worked out again)
@@ -574,7 +622,7 @@ impl SubPatches {
         }
         let at = *kept;
         let unit = *units.entry(d).or_insert_with(|| rho * rule.shrink_float(d, at));
-        unit * 2f64.powi((levels - at) as i32)
+        self.pinch.unwrap_or(1.0) * unit * 2f64.powi((levels - at) as i32)
     }
 
     /// The rungs the levels need (level, window: map units round the foot, today's), each kept if it covers its
@@ -592,13 +640,15 @@ impl SubPatches {
         foot: V3,
     ) -> Result<BTreeSet<i64>, Stop> {
         let mut ready = BTreeSet::new();
+        self.asked.clear();
         let (Some(&lo), Some(&hi)) = (needs.keys().next(), needs.keys().next_back()) else { return Ok(ready) };
         let rule = of.rule;
         // What a level's cut needs of the one above, past its own window: its children's reach out of their parents
         let within = In { text: here.text, levels: here.levels, rho: here.world.rho };
         let units: BTreeMap<i64, f64> =
             (lo - 1..=hi).map(|d| (d, self.unit(rule, here.world.rho, here.levels, d))).collect();
-        let past = |d: i64| (levels::PAD_STRETCH * rule.pad + rule.child_reach) * units[&(d - 1)];
+        let past = past_window(rule, of.chart);
+        let past = |d: i64| past * units[&(d - 1)];
         let mut window: BTreeMap<i64, f64> = BTreeMap::new();
         let mut finer = 0.0f64;
         for d in (lo..=hi).rev() {
@@ -611,6 +661,7 @@ impl SubPatches {
             if let Some(kept_rung) = self.rungs.remove(&d) {
                 self.face_models.keep(&kept_rung.rung);
             }
+            self.fits_owed.remove(&d);
         }
         for d in lo..=hi {
             let w = window[&d];
@@ -625,6 +676,20 @@ impl SubPatches {
             if holds {
                 ready.insert(d);
                 continue;
+            }
+            // One cut ahead that covers it, as it would be cut here
+            if let Some(((rung, children), world, levels)) = self.waiting.remove(&d) {
+                let serves = placed_in(today, &world, levels)
+                    .is_some_and(|(offset, scale)| rung.level.covers(offset, scale, foot, w));
+                if serves {
+                    self.rung_ahead += 1;
+                    if let Some(children) = children {
+                        self.hold_children(d, PlacedChildren { children, world: Arc::clone(&world), levels });
+                    }
+                    self.keep_rung(d, rung, world, levels);
+                    ready.insert(d);
+                    continue;
+                }
             }
             // Its parent, today's
             let parent: Option<Arc<Kept>> = if d == 0 {
@@ -644,7 +709,7 @@ impl SubPatches {
             } else {
                 let Some(above) = self.rungs.get(&(d - 1)).filter(|_| ready.contains(&(d - 1))) else { break };
                 if Arc::ptr_eq(&above.world, today.world) {
-                    Some(Arc::new(above.rung.level.clone()))
+                    Some(Arc::clone(&above.rung.level))
                 } else {
                     let Some((offset, scale)) = placed_in(today, &above.world, above.levels) else { break };
                     Some(Arc::new(above.rung.level.rebased(rule, &within, offset, scale)))
@@ -659,26 +724,166 @@ impl SubPatches {
             // tiles of level 0, all ~28,000 of their children placed to keep ~300, 17 to 33 ms of the headset's main
             // thread a cut)
             let from_whole = here.levels < keep::FLOAT_N && parent.is_some();
-            let mut rung = if from_whole {
+            let rung = if from_whole {
                 let parent = parent.expect("a parent");
                 self.cut_from_placed(of, here, today, &parent, d, w * RUNG_SLACK, foot)?
             } else if d == 0 && here.levels < keep::FLOAT_N {
                 // (level 0's tiles placed once, held across loops: sub_ground::cut_zero())
                 self.cut_zero(of, here, today, w * RUNG_SLACK, foot)?
             } else {
-                sub_ground::cut_rung(of, here, below, parent, d, w * RUNG_SLACK, foot)?
+                // (the level cut once, however often the chart asks for more while its faces are placed: by a corner of
+                // three a cut was made five times in one frame, a tenth of a second each)
+                let window = w * RUNG_SLACK;
+                let same = |half: &(Kept, Arc<World>, f64, V3)| {
+                    half.0.d == d && Arc::ptr_eq(&half.1, today.world) && half.2 == window && half.3 == foot
+                };
+                let level = match self.half_cut.take().filter(same) {
+                    Some((level, ..)) => level,
+                    None => sub_ground::cut_level(of, here, below, parent, d, window, foot)?,
+                };
+                match sub_ground::rung_of(of, here, level.clone()) {
+                    Ok(rung) => rung,
+                    Err(stop) => {
+                        self.half_cut = Some((level, today.world.clone(), window, foot));
+                        return Err(stop);
+                    }
+                }
             };
-            // (its faces' models those of the rung before, or of one let go, where they're the same faces)
-            if let Some(before) = self.rungs.get(&d) {
-                self.face_models.keep(&before.rung);
-            }
-            self.face_models.carry(&mut rung);
+            self.keep_rung(d, rung, today.world.clone(), today.levels);
             self.rung_cuts = (self.rung_cuts.0 + 1, self.rung_cuts.1 + began.elapsed().as_secs_f64());
-            self.cut += 1;
-            self.rungs.insert(d, KeptRung { rung, world: today.world.clone(), levels: today.levels, number: self.cut });
             ready.insert(d);
         }
+        self.asked = (lo..=hi).rev().map(|d| window[&d] / units[&d]).collect();
+        // (a level is asked for widest as it comes in, and less as the drone nears the next: what it was at its widest,
+        // let go slowly as levels pass)
+        let passed = (hi - self.asks_finest).unsigned_abs().min(64) as f64;
+        self.asks_finest = hi;
+        self.asks.resize(self.asked.len(), 0.0);
+        for (most, &now) in self.asks.iter_mut().zip(&self.asked) {
+            *most = now.max(now + (*most - now) * (-passed / ASKS_KEPT).exp());
+        }
+        self.finest = hi;
         Ok(ready)
+    }
+
+    /// Level d's rung kept in place of any before, its faces' models those of the rung before, or of one let go, where
+    /// they're the same faces
+    fn keep_rung(&mut self, d: i64, mut rung: Rung, world: Arc<World>, levels: i64) {
+        if let Some(before) = self.rungs.get(&d) {
+            self.face_models.keep(&before.rung);
+        }
+        self.face_models.carry(&mut rung);
+        self.cut += 1;
+        self.rungs.insert(d, KeptRung { rung, world, levels, number: self.cut });
+    }
+
+    /// The rungs the next levels of a dive will ask for, asked of the thread that cuts them (rungs_ahead.rs), after a
+    /// tick: `landing` where the point below comes to if the drone dives on as it does (map units, today's), `descent`
+    /// how fast (its height's log a second, under 0). Those landed since taken in first.
+    #[allow(clippy::too_many_arguments)]
+    pub fn cut_ahead(
+        &mut self,
+        map: &Arc<Map>,
+        here: &Here,
+        below: &Below,
+        today: &Today,
+        foot: V3,
+        landing: Option<V3>,
+        descent: f64,
+    ) {
+        while let Some(done) = self.ahead.as_mut().and_then(Ahead::land) {
+            match done.rung {
+                Ok((d, made)) => {
+                    self.waiting.insert(d, (made, done.world, done.levels));
+                }
+                Err(took) => {
+                    self.ahead_took += 0.3 * (took - self.ahead_took);
+                }
+            }
+        }
+        let Some(floor) = map.rule_floor.as_ref() else { return };
+        let (rule, hi) = (floor.rule, self.finest);
+        // (a level passed, or far below where the drone is now since it turned: not waited for)
+        self.waiting.retain(|&d, _| (hi - self.asked.len() as i64..=hi + 2 * AHEAD_MOST).contains(&d));
+        let landing = landing.filter(|_| !self.ahead_off && descent < 0.0 && !self.asked.is_empty());
+        let (Some(landing), false) = (landing, self.ahead.as_ref().is_some_and(|ahead| ahead.busy)) else { return };
+        let pace = -descent / rule.log_loop;
+        let course = Course { asked: self.asks.clone(), finest: hi, foot, landing, log_loop: rule.log_loop };
+        let most = (((AHEAD_TIMES * self.ahead_took + AHEAD_MORE) * pace).ceil() as i64).clamp(1, AHEAD_MOST);
+        let lo = hi + 1 - course.asked.len() as i64;
+        let units: BTreeMap<i64, f64> =
+            (lo - 1..=hi + most).map(|d| (d, self.unit(rule, here.world.rho, here.levels, d))).collect();
+        let past = past_window(rule, &map.chart());
+        let past = |d: i64| past * units[&(d - 1)];
+        // Each level's kept tiles where they are in today's map
+        let holds = |held: &(Arc<Kept>, V3, f64), round: V3, window: f64| held.0.covers(held.1, held.2, round, window);
+        let mut have: BTreeMap<i64, Vec<(Arc<Kept>, V3, f64)>> = BTreeMap::new();
+        for (&d, kept) in self.rungs.range(lo..) {
+            if let Some((offset, scale)) = placed_in(today, &kept.world, kept.levels) {
+                have.entry(d).or_default().push((Arc::clone(&kept.rung.level), offset, scale));
+            }
+        }
+        for (&d, ((rung, _), world, levels)) in &self.waiting {
+            if let Some((offset, scale)) = placed_in(today, world, *levels) {
+                have.entry(d).or_default().push((Arc::clone(&rung.level), offset, scale));
+            }
+        }
+        // Finest first: what a level is asked for within `most` levels, and what the cuts under it need of it
+        let mut cuts: Vec<Cut> = Vec::new();
+        let mut under: Option<(V3, f64)> = None;
+        // (level 0 too, near the top: it's cut again wider for each level that comes in there)
+        for d in (if lo == 0 && here.levels < keep::FLOAT_N { 0 } else { lo + 1 }..=hi + most).rev() {
+            let u = units[&d];
+            // (the drone is somewhere between a level and the next now, so where it comes to s levels on it asks for
+            // from up to a level sooner, its foot further from where it's going)
+            let ask = |s: i64| {
+                let window = course.window_at(d, s).map(|w| w * u);
+                window.map(|w| [(course.foot_at(s as f64 - 1.0), w), (course.foot_at(s as f64), w)])
+            };
+            let asks: Vec<(V3, f64)> = (1..=most).filter_map(ask).flatten().collect();
+            let held = have.get(&d);
+            let covered = |round: V3, window: f64| held.is_some_and(|h| h.iter().any(|k| holds(k, round, window)));
+            let own = asks.iter().any(|&(round, window)| !covered(round, window));
+            let parent = under.is_some_and(|(round, window)| !covered(round, window));
+            if !own && !parent {
+                // (kept wide enough for the cut under it: that one's parent)
+                if let Some((parent_round, parent_window)) = under.take()
+                    && let (Some(cut), Some(held)) = (cuts.last_mut(), held)
+                {
+                    cut.parent = held.iter().find(|held| holds(held, parent_round, parent_window)).cloned();
+                }
+                continue;
+            }
+            // (round the middle of the foot's way while it's asked for, and as wide as each ask from there)
+            let later: Vec<(V3, f64)> = (1..=most + AHEAD_HOLDS).filter_map(ask).flatten().collect();
+            let (Some(first), Some(last)) = (later.first().or(under.as_ref()), later.last().or(under.as_ref())) else {
+                break;
+            };
+            let round = [0, 1, 2].map(|a| 0.5 * (first.0[a] + last.0[a]));
+            let apart = |p: V3| norm([0, 1, 2].map(|a| p[a] - round[a]));
+            let window = later.iter().chain(under.as_ref()).map(|&(p, w)| apart(p) + w).fold(0.0, f64::max);
+            let window = AHEAD_SLACK * window;
+            under = Some((round, window + past(d)));
+            cuts.push(Cut { d, round, window, parent: None });
+        }
+        // (one with no parent wide enough all the way up: left to the tick)
+        if under.is_some() && cuts.last().is_some_and(|cut| cut.d > 0) {
+            while cuts.last().is_some_and(|cut| cut.parent.is_none()) {
+                cuts.pop();
+            }
+        }
+        cuts.reverse();
+        if cuts.is_empty() {
+            return;
+        }
+        self.ahead.get_or_insert_with(Ahead::new).ask(Job {
+            map: Arc::clone(map),
+            world: Arc::clone(today.world),
+            text: here.text.to_string(),
+            levels: today.levels,
+            start: (below.face, below.base.0.clone(), below.base.1.clone()),
+            cuts,
+        });
     }
 
     /// Rung 0 cut in a shallow world by the places of level 0's tiles held (sub_ground::cut_zero()), moved into today's
@@ -755,13 +960,23 @@ impl SubPatches {
         };
         let mut placed = PlacedChildren { children, world: today.world.clone(), levels: today.levels };
         let rung = placed.children.cut(of, here, parent, window, foot)?;
+        self.hold_children(d, placed);
+        Ok(rung)
+    }
+
+    /// Level d's children just cut from, held for its next cuts, here or ahead
+    fn hold_children(&mut self, d: i64, placed: PlacedChildren) {
         // (a set most of whose rings came from the rung above is held no longer: a new one takes them from there too,
         // and asks the sets before only where it can't: Children::of())
         let held = self.placed_children.entry(d).or_default();
         held.retain(|older| 2 * older.children.ring_counts()[0] < older.children.parents());
         held.push_front(placed);
         held.truncate(HELD_SETS);
-        Ok(rung)
+    }
+
+    /// Whether every mesh asked is made, and no cut waits for the rest of its level's
+    pub fn settled(&self) -> bool {
+        self.meshes.settled() && !self.near.values().any(|cut| cut.waiting)
     }
 
     /// A supertile's mesh (super_mesh(): its key the kind, mirroring, outlined or the cores alone, and its split) and
@@ -784,9 +999,8 @@ impl SubPatches {
             .copied();
         if let Some(other) = other {
             let owned = Arc::clone(map);
-            if self.meshes.ask(lane, key, move || {
-                super_mesh(&owned, kind, mirror, outlined, split).unwrap_or(MeshData { surfaces: Vec::new() })
-            }) && let Some((mesh, triangles)) = self.meshes.get(&other)
+            if self.meshes.ask(lane, key, move || super_mesh(&owned, kind, mirror, outlined, split).unwrap_or_default())
+                && let Some((mesh, triangles)) = self.meshes.get(&other)
             {
                 return Some((mesh, triangles, other));
             }
@@ -829,6 +1043,8 @@ impl SubPatches {
         }
         let Some(floor) = map.rule_floor.as_ref() else { return Ok(out) };
         let rule = of.rule;
+        let (under, shrink) = (levels::under(below), tick::Shrink::Rule(rule));
+        self.pinch = Some(tick::pinch(of.mesh, of.corner_edges, &here.world.n, here.levels, &under, &shrink, 0.0));
         let j = levels_down(rule) as i64;
         let grown = rule.loop_factor.powi(j as i32);
         let tile = rule.radii.iter().copied().fold(0.0, f64::max);
@@ -853,10 +1069,14 @@ impl SubPatches {
             let Some(kept_rung) = self.rungs.get(&r) else { return 1.0 };
             let Some((_, scale)) = placed_in(today, &kept_rung.world, kept_rung.levels) else { return 1.0 };
             let own = unit(r);
+            let owed = self.fits_owed.get(&r);
             kept_rung
                 .rung
                 .faces
                 .iter()
+                // (one still owed its first fit has its root's frame, which may be far from here: up to STRETCH_MOST
+                // times too wide a box)
+                .filter(|face| face.fit.is_some() || owed.is_none_or(|(faces, _)| !faces.contains(&face.face)))
                 .map(|face| own / (scale * narrowest(&face.frame)))
                 .filter(|x| x.is_finite())
                 .fold(1.0, f64::max)
@@ -909,17 +1129,46 @@ impl SubPatches {
         let exact_at = |level: &Kept, face: i64| -> Option<[f64; 2]> {
             below_at.borrow_mut().at(rule, face, level.roots.get(&face)?, level.d)
         };
-        let stray_of = |kept_rung: &mut KeptRung, there: V3, reach: f64, scale: f64| -> Result<f64, Stop> {
+        // (past `most_allowed` the level isn't drawn from its faces, whatever the rest stray: those are fitted within
+        // FIT_BUDGET. Near n 13 of the smooth Darb torus level 1 came to stray thousands of times what it may, and up to
+        // 300 of rung 0's faces were fitted in the one tick: 17 to 45 ms in the cloud, 23 December 2026)
+        let fitting = std::cell::Cell::new(0.0f64);
+        let stray_of = |kept_rung: &mut KeptRung,
+                        owed: &mut (BTreeSet<i64>, f64),
+                        there: V3,
+                        reach: f64,
+                        scale: f64,
+                        most_allowed: f64|
+         -> Result<f64, Stop> {
             let Rung { level, faces } = &mut kept_rung.rung;
-            let mut most = 0.0f64;
-            for face in faces.iter_mut().filter(|face| !face.exact) {
+            let mut asked: Vec<(f64, usize, [f64; 2])> = Vec::new();
+            for (k, face) in faces.iter().enumerate().filter(|(_, face)| !face.exact) {
                 let at = exact_at(level, face.face).unwrap_or_else(|| sub_ground::from_root(face, there));
                 let on = face.on_face(at);
-                if (at[0] - on[0]).hypot(at[1] - on[1]) > reach {
+                let off = (at[0] - on[0]).hypot(at[1] - on[1]);
+                if off <= reach {
+                    // (the face the drone is over before any other)
+                    asked.push((if face.face == over { -1.0 } else { off }, k, at));
+                }
+            }
+            asked.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+            owed.1 = reach;
+            let mut most = 0.0f64;
+            for (_, k, at) in asked {
+                let face = &mut faces[k];
+                let known = most > most_allowed;
+                // (one whose tiles aren't cut to it is never fitted, only asked for its root's bend)
+                if known && face.sides.is_some() && fitting.get() > FIT_BUDGET {
+                    owed.0.insert(face.face);
                     continue;
                 }
+                let began = std::time::Instant::now();
                 let point = (face.face == over).then_some(there);
                 most = most.max(scale * sub_ground::fitted(of, level, face, at, reach, foot_off / scale, point)?);
+                owed.0.remove(&face.face);
+                if known {
+                    fitting.set(fitting.get() + began.elapsed().as_secs_f64());
+                }
             }
             Ok(most)
         };
@@ -959,6 +1208,15 @@ impl SubPatches {
                     (at[0] - on[0]).hypot(at[1] - on[1]) * grown <= tile
                 };
                 let widest = floor.drawing.widest() / grown;
+                // ... and its model the surface out to its radius: no further from it than the patches allow a cells
+                // map's (a share of what a bar may stray, of that distance)
+                let out_to = (radius + tile) / grown;
+                // (a face whose model is the surface's own, a flat chart's, is drawn bent as it is: none strays)
+                let allowed = crate::PATCH_FLAT * flatness * ((radius + tile) * u).max(near);
+                let held = if self.rows.keys().any(|&(level, _)| level == d) { HOLD } else { 1.0 };
+                let kept_rung = self.rungs.get_mut(&from).expect("kept");
+                let stray =
+                    stray_of(kept_rung, self.fits_owed.entry(from).or_default(), there, out_to, scale, held * allowed)?;
                 let sag = kept_rung
                     .rung
                     .faces
@@ -967,13 +1225,6 @@ impl SubPatches {
                     .map(|face| scale * face.piece_sag() * widest * widest)
                     .fold(0.0, f64::max);
                 let sag_allowed = PIECE_SAG * crate::PLAIN_BEHIND * near;
-                // ... and its model the surface out to its radius: no further from it than the patches allow a cells
-                // map's (a share of what a bar may stray, of that distance)
-                let out_to = (radius + tile) / grown;
-                // (a face whose model is the surface's own, a flat chart's, is drawn bent as it is: none strays)
-                let stray = stray_of(self.rungs.get_mut(&from).expect("kept"), there, out_to, scale)?;
-                let allowed = crate::PATCH_FLAT * flatness * ((radius + tile) * u).max(near);
-                let held = if self.rows.keys().any(|&(level, _)| level == d) { HOLD } else { 1.0 };
                 if stray > held * allowed || sag > held * sag_allowed {
                     if out.why.is_empty() {
                         out.why =
@@ -1061,11 +1312,24 @@ impl SubPatches {
                     continue;
                 }
                 self.recut[why] += 1;
+                // (its place on the face is by the face's model: one still owed is fitted first, FIT_BUDGET)
+                if let Some((owed, reach)) = self.fits_owed.get_mut(&from)
+                    && owed.contains(&f)
+                {
+                    let Rung { level, faces } = &mut self.rungs.get_mut(&from).expect("kept").rung;
+                    if let Some(face) = faces.iter_mut().find(|face| face.face == f) {
+                        let at = exact_at(level, f).unwrap_or_else(|| sub_ground::from_root(face, there));
+                        let point = (f == over).then_some(there);
+                        sub_ground::fitted(of, level, face, at, *reach, foot_off / scale, point)?;
+                    }
+                    owed.remove(&f);
+                }
                 let kept_rung = &self.rungs[&from];
                 let Some(face) = kept_rung.rung.faces.iter().find(|face| face.face == f) else { continue };
                 let at = exact_at(&kept_rung.rung.level, f).unwrap_or_else(|| sub_ground::from_root(face, there));
-                // (none of its box on the face: nothing of the level there)
-                if !sub_ground::reaches(face, at, radius) {
+                // (none of its box on the face, or the face nowhere near the foot: nothing of the level there)
+                let widest = STRETCH_MOST * std::f64::consts::SQRT_2 * radius * u / scale;
+                if sub_ground::clear_of(face, at, there, widest) || !sub_ground::reaches(face, at, radius) {
                     if let Some(mut node) = self.near.remove(&key).and_then(|cut| cut.node) {
                         node.queue_free();
                     }
@@ -1081,9 +1345,11 @@ impl SubPatches {
                 // fell short of the sight as it was cut: it served no frame and was cut again every one, 18,000 cuts
                 // a second climbing the smooth Penrose monkey, the ground 55 ms of the headset's frame, the user's
                 // flight of 14 December 2026. Its stray against what a box that wide may stray by, in this level's
-                // terms)
-                let own_radius =
-                    radius.max(NEAR_REACH * sight / narrowest(&model.frame)).min(STRETCH_MOST * NEAR_REACH * sight / u);
+                // terms. The model is in the rung's world, the sight in today's: a rung cut some loops back, or ahead of
+                // the drone, had boxes up to STRETCH_MOST times as wide as the sight asks)
+                let own_radius = radius
+                    .max(NEAR_REACH * sight / (scale * narrowest(&model.frame)))
+                    .min(STRETCH_MOST * NEAR_REACH * sight / u);
                 let own_allowed = crate::PATCH_FLAT * flatness * (own_radius * std::f64::consts::SQRT_2 * u).max(near);
                 let own = sub_ground::local_stray(
                     of,
@@ -1216,6 +1482,28 @@ impl SubPatches {
             covered = drawn && held;
             if drawn && stray <= SPARE * allowed {
                 out.unbuilt.insert(d);
+            }
+        }
+        // (the faces still owed a fit, those of levels no longer asked for too: a face's place at the foot is only as
+        // good as its model, and all those owed would otherwise be fitted in the tick the level is first cut near)
+        'owed: for (d, (owed, reach)) in self.fits_owed.iter_mut().filter(|(_, (owed, _))| !owed.is_empty()) {
+            let Some(kept_rung) = self.rungs.get_mut(d) else { continue };
+            let Some((offset, scale)) = placed_in(today, &kept_rung.world, kept_rung.levels) else { continue };
+            let there = [0, 1, 2].map(|a| (foot[a] - offset[a]) / scale);
+            let Rung { level, faces } = &mut kept_rung.rung;
+            for face in faces.iter_mut().filter(|face| !face.exact) {
+                if fitting.get() > FIT_BUDGET {
+                    break 'owed;
+                }
+                if !owed.contains(&face.face) {
+                    continue;
+                }
+                let began = std::time::Instant::now();
+                let at = exact_at(level, face.face).unwrap_or_else(|| sub_ground::from_root(face, there));
+                let point = (face.face == over).then_some(there);
+                sub_ground::fitted(of, level, face, at, *reach, foot_off / scale, point)?;
+                owed.remove(&face.face);
+                fitting.set(fitting.get() + began.elapsed().as_secs_f64());
             }
         }
         // (kept for the next tick: a tick that stopped early lost it, anchored again then)

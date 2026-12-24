@@ -1,9 +1,10 @@
 # Flight features
 
-What the Eternal Tide add-on's flight features (flight.py's `FlightFeatures`) do to the drone, as the core does it
-(`crates/core/src/features.rs`) for any host: the brake, auto scale, the scale and zoom controls, lens clip, stop at
-surface, tidal lock, gravity, orbit, wrap, loop, and the HUD's readouts. The add-on is the reference: a host flies the
-same as Blender, checked against flights recorded from it (`vectors/features/`, `spec/vectors.md`).
+What the drone's flight features do, in the core (`crates/core/src/features.rs`) for any host: the brake, auto scale,
+the scale and zoom controls, lens clip, stop at surface, tidal lock, gravity, orbit, wrap, loop, and the HUD's
+readouts. They were the add-on's first, in its own Python, and flights recorded from it then are still what the core is
+checked against (`vectors/features/`, `spec/vectors.md`). Since December 2026 the add-on flies by the core like any
+other host.
 
 ## What goes in and out
 
@@ -29,7 +30,8 @@ same as Blender, checked against flights recorded from it (`vectors/features/`, 
 
 The features step in fixed `STEP`s of 0.01 s (the add-on's modal tick), whatever the host's frame rate; a frame's time
 is capped at `MOST_FRAME` (0.1 s). The host draws `shown()`: the pose between the last two steps by how far the frame
-got toward the next (positions in a straight line, the scale by the same share of its ratio, turns the shorter way).
+got toward the next (positions in a straight line, the scale by the same share of its ratio, turns the shorter way; an
+orbit's step along its arc about the pivot, whose straight line passes under a big globe's surface).
 `shown_velocity()` is the velocity at that same moment, for a host that records the flight at its frames.
 A jump (a wrap, a loop, the host's own rescale) moves the pose a step ago with it, so nothing streaks across.
 
@@ -68,15 +70,16 @@ A jump (a wrap, a loop, the host's own rescale) moves the pose a step ago with i
 10. **Scale control**: about the camera (Bounded holds the clip start alone, no nearer than the lower bound); what
     auto scale still owes scales with it. With `scale_camera` off, the camera's own size takes back what the control did
     (`Frame::camera`), so it stays the size it was in the world; `scale_camera_zoom` off, what zoom did.
-11. **Zoom**: about the selected object's origin; the distance and auto scale's reference scale with it (toward a
+11. **Zoom**: about the selected object's origin (in a map so deep that its center is over `PIVOT_REACH`, 1e12 units,
+    off, about the nearest point of its surface: float64 loses the drone's height about the center); the distance and auto scale's reference scale with it (toward a
     surface the distance is measured again, and the reference goes to where the zoom would have left the drone had it not
     flown meanwhile, never under a quarter of its lengths from the surface, or its own distance where that is nearer).
 12. A **loop** in 9-11 (the scale past its limits, the scene looping): the drone scaled by the loop factor's power that
     brings it within them, about auto scale's point, the clip planes with it, a jump; auto scale's reference scaled by
     the jump.
 13. **Orbit** (the switch past 0): the sticks' turns this step (yaw, pitch, roll, as euler (pitch, -roll, -yaw) with the
-    camera tilted past 45 degrees, else (pitch, yaw, -roll)) turn the drone about the selected object's origin, in the
-    camera's, the object's or the world's axes.
+    camera tilted past 45 degrees, else (pitch, yaw, -roll)) turn the drone about the selected object's origin
+    (or zoom's nearest point), in the camera's, the object's or the world's axes.
 14. **Lens clip**: the clip start moved by the control (Bounded: only toward a little short of the distance, auto
     scale's, along its Split Axes; never nearer than the lower bound; else the clip end with it).
 15. **Wrap** again. Then what the next step reads: where it ended (stop at surface), the way tidal lock keeps,
@@ -103,6 +106,10 @@ wrap's or a loop's jump in it too), the drone stopped, auto scale, tidal lock an
 - Moves the drone with what it rides on (a Blender drone parented to another object) with `carry(turn, s, offset)`:
   the pose, the pose a step ago, the velocity's way and the clip planes go along, and what the features measured in the
   world stays. So a ride counts as flight: auto scale scales the drone by it, stop at surface stops it.
+- Turns the drone outright with `look(turn)`, as a mouse does a camera, in place of a stick's rate: the pose a step ago
+  turns too, so all of it shows at once, and the velocity keeps its way. The Easy controls' view is turned so
+  (`crates/flight/src/look.rs`): by the hand, then a share 1 - e^(-dt / 0.6 s) of the way to level with the ground
+  below, whose up is itself eased round by the same share.
 - Picks: a click selects what the view points at (an object's `scaling_target` in its place), applying its scaling
   config (the add-on's `set_scaling_config`: only the keys it has); a click at nothing selects nothing; letting go
   with Auto Deselect selects nothing and applies the scene's `default_config`; a selection the scene pins stays.

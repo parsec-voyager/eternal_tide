@@ -5,9 +5,9 @@ extends Node
 ## are kept by map, the app's own among them; a tab's Map Defaults
 ## puts its settings back to the map's own and forgets them; the Scaling tab's options are greyed while their switches
 ## are off, all the way up (an axis under Split Axes under Auto Scale); a setting a map was exported without is there at
-## its default; a map's card in Maps flies it, and Back to Start flies it again; each tab says where its settings are
-## saved as the map flown has them (the View tab's for every map, its Mandelbrot section's for the map). Prints each
-## step and PASS or FAIL, then quits. Headless is fine.
+## its default; a map's card in Maps flies it, and Back to Start flies it again; a renamed map keeps its settings
+## and its picture; each tab says where its settings are saved as the map flown has them (the View tab's for every map,
+## its Mandelbrot section's for the map). Prints each step and PASS or FAIL, then quits. Headless is fine.
 
 var main
 var failures := 0
@@ -181,6 +181,20 @@ func run() -> void:
 	for path in ["res://maps/sphere_cube.sphere.json", "res://maps/sierpinski.fractal.json", "res://maps/zoom.scene.json", "res://maps/google_earth.earth.json", "res://maps/mandelbrot.mandelbrot.json"]:
 		plain = plain and not "." in ui.name_of(path)
 	check("a map's name is its file's without its kind", plain and ui.name_of("res://maps/sphere_cube.sphere.json") == "sphere_cube")
+	# A map renamed: its file as it was exported, its settings and its picture kept under the old name taken over
+	check("a renamed map goes by its new name", ui.name_of("res://maps/gem_galaxy.fractal.json") == "cantor_cubes"
+		and ui.name_of("res://maps/cantor_cubes.fractal.json") == "cantor_cubes")
+	ui.profile["maps"]["gem_galaxy"] = {"control_settings": {"loop_factor": 9.0}}
+	var old_picture: String = ui.thumbnail_path("gem_galaxy")
+	DirAccess.make_dir_recursive_absolute(ui.thumbnails_dir())
+	Image.create(4, 4, false, Image.FORMAT_RGB8).save_png(old_picture)
+	ui.adopt_old_names()
+	check("its settings come with it", not ui.profile["maps"].has("gem_galaxy")
+		and ui.profile["maps"].get("cantor_cubes", {}).get("control_settings", {}).get("loop_factor") == 9.0)
+	check("and its picture", FileAccess.file_exists(ui.thumbnail_path("cantor_cubes"))
+		and not FileAccess.file_exists(old_picture))
+	ui.profile["maps"].erase("cantor_cubes")
+	DirAccess.remove_absolute(ui.thumbnail_path("cantor_cubes"))
 	check("its card lit, the last one's not", ui.map_cards[other].button_pressed
 		and not ui.map_cards["res://maps/%s.json" % name].button_pressed)
 	var flown = main.map

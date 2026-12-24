@@ -20,7 +20,9 @@ use crate::smooth::Stop;
 /// A level's tiles, each with what its face gives it: its kind, turn and mirroring, its place from its face's root in
 /// level units (`rel`), the root's map place and (u, v) (`place`, `ur`, `vr`), the face's frame (`ev_x`, `ev_y`: its
 /// second side's direction), the most a step of its parameters moves its point (`sigma_hi`) and how much it bends
-/// (`twist`; `sigma`: how far such a step moves it where the drone is), and, on a mesh whose tiles are cut to their faces, the face's sides as half planes in level units from
+/// (`twist`; `sigma`: how far such a step moves it where the drone is), whether it's by a corner of a subdivision's
+/// surface toward which it bends without end (`uneven`: its bars are measured, whatever its frame says; none told of on
+/// another surface), and, on a mesh whose tiles are cut to their faces, the face's sides as half planes in level units from
 /// its root (`sides`: four outward unit normals and four offsets a tile).
 pub struct Tiles<'a> {
     pub face: &'a [i64],
@@ -36,6 +38,7 @@ pub struct Tiles<'a> {
     pub sigma: &'a [f64],
     pub sigma_hi: &'a [f64],
     pub twist: &'a [f64],
+    pub uneven: &'a [bool],
     pub sides: Option<(&'a [f64], &'a [f64])>,
 }
 
@@ -201,6 +204,11 @@ struct Frame {
 }
 
 impl Frame {
+    /// The longest of the tile's second derivatives in its face's parameters (map units), as a face's bend is told
+    fn bend(&self) -> f64 {
+        (2.0 * norm(self.bent[0])).max(norm(self.bent[1])).max(2.0 * norm(self.bent[2]))
+    }
+
     fn point(&self, p: [f64; 2], second: u8) -> V3 {
         let mut out = [0.0; 3];
         for k in 0..3 {
@@ -227,10 +235,11 @@ impl Frame {
 /// across each rises toward the camera, and the camera's height over each along its normal (map units)
 type Measured = (Vec<Frame>, Vec<f64>, Vec<f64>, Vec<f64>);
 
-/// A convex polygon of level units cut to `normal . p <= offset` (tiling::clip_half_planes's arithmetic).
-fn clip(polygon: &[[f64; 2]], normal: [f64; 2], offset: f64) -> Vec<[f64; 2]> {
+/// A convex polygon of level units cut to `normal . p <= offset` (tiling::clip_half_planes's arithmetic), its corners
+/// `out`'s.
+fn clip(polygon: &[[f64; 2]], normal: [f64; 2], offset: f64, out: &mut Vec<[f64; 2]>) {
     let past = |p: &[f64; 2]| 0.0 + p[0] * normal[0] + p[1] * normal[1] - offset;
-    let mut out = Vec::with_capacity(polygon.len() + 1);
+    out.clear();
     for k in 0..polygon.len() {
         let (corner, previous) = (&polygon[k], &polygon[(k + polygon.len() - 1) % polygon.len()]);
         let (f, g) = (past(corner), past(previous));
@@ -242,7 +251,6 @@ fn clip(polygon: &[[f64; 2]], normal: [f64; 2], offset: f64) -> Vec<[f64; 2]> {
             out.push(*corner);
         }
     }
-    out
 }
 
 fn area(polygon: &[[f64; 2]]) -> f64 {
@@ -286,22 +294,69 @@ fn along(polygon: &[[f64; 2]], direction: [f64; 2]) -> (f64, f64) {
 /// A convex polygon cut across its long way into pieces `spacing` long where the camera is nearest (`seen`, its
 /// point in level units, taken onto that way), each band further out twice as long: band j reaches 4^j `step` from
 /// there. The cuts are whole multiples of each band's length along the way, so a bar's core and its strips are cut
-/// in the same places. None: it stays whole.
-fn split_along(polygon: &[[f64; 2]], spacing: f64, seen: [f64; 2], step: f64, span: f64) -> Option<Vec<Vec<[f64; 2]>>> {
-    if !(spacing.is_finite() && spacing > 0.0 && spacing < span && step.is_finite()) || polygon.is_empty() {
-        return None;
+/// in the same places. Each piece as `of` says (its tile and code), its corners put in `all` and itself in `pieces`;
+/// one that isn't cut, whole.
+#[allow(clippy::too_many_arguments)]
+fn split_along(
+    polygon: &[[f64; 2]],
+    spacing: f64,
+    seen: [f64; 2],
+    step: f64,
+    span: f64,
+    of: &Piece,
+    all: &mut Corners,
+    pieces: &mut Vec<Piece>,
+    spare: &mut Spare,
+) {
+    let Spare { cuts, past, piece } = spare;
+    cuts_along(polygon, spacing, seen, step, span, cuts);
+    if cuts.is_empty() {
+        pieces.push(all.add(of, polygon.iter().copied()));
+        return;
     }
-    let mut direction = long_way(polygon);
+    let direction = way_along(polygon);
+    for p in 0..=cuts.len() {
+        let low = if p == 0 { f64::NEG_INFINITY } else { cuts[p - 1] };
+        let high = if p == cuts.len() { f64::INFINITY } else { cuts[p] };
+        clip(polygon, [-direction[0], -direction[1]], -low, past);
+        clip(past, direction, high, piece);
+        if piece.len() >= 3 {
+            pieces.push(all.add(of, piece.iter().copied()));
+        }
+    }
+}
+
+/// split_along()'s lists, kept from bar to bar: its cuts, a polygon cut once, a piece
+#[derive(Default)]
+struct Spare {
+    cuts: Vec<f64>,
+    past: Vec<[f64; 2]>,
+    piece: Vec<[f64; 2]>,
+}
+
+/// A polygon's long way, the same for both of its ends
+fn way_along(polygon: &[[f64; 2]]) -> [f64; 2] {
+    let direction = long_way(polygon);
     if direction[0] < 0.0 || (direction[0] == 0.0 && direction[1] < 0.0) {
-        direction = [-direction[0], -direction[1]];
+        [-direction[0], -direction[1]]
+    } else {
+        direction
     }
+}
+
+/// Where split_along() cuts a polygon, along its way (none: it stays whole)
+fn cuts_along(polygon: &[[f64; 2]], spacing: f64, seen: [f64; 2], step: f64, span: f64, cuts: &mut Vec<f64>) {
+    cuts.clear();
+    if !(spacing.is_finite() && spacing > 0.0 && spacing < span && step.is_finite()) || polygon.is_empty() {
+        return;
+    }
+    let direction = way_along(polygon);
     let (lo, hi) = along(polygon, direction);
     let mid = seen[0] * direction[0] + seen[1] * direction[1];
     if !(spacing < hi - lo) {
-        return None;
+        return;
     }
     let spacing = most(spacing, (hi - lo) / MAX_PIECES);
-    let mut cuts = Vec::new();
     for j in 0..MAX_BANDS {
         let s = spacing * 2.0f64.powi(j as i32);
         let inner = if j == 0 { 0.0 } else { step * 4.0f64.powi(j as i32 - 1) };
@@ -319,21 +374,8 @@ fn split_along(polygon: &[[f64; 2]], spacing: f64, seen: [f64; 2], step: f64, sp
             }
         }
     }
-    if cuts.is_empty() {
-        return None;
-    }
     cuts.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
     cuts.dedup();
-    let mut pieces = Vec::with_capacity(cuts.len() + 1);
-    for p in 0..=cuts.len() {
-        let low = if p == 0 { f64::NEG_INFINITY } else { cuts[p - 1] };
-        let high = if p == cuts.len() { f64::INFINITY } else { cuts[p] };
-        let piece = clip(&clip(polygon, [-direction[0], -direction[1]], -low), direction, high);
-        if piece.len() >= 3 {
-            pieces.push(piece);
-        }
-    }
-    Some(pieces)
 }
 
 /// A bar this many times the view's box wide (the box's half width) or more is cut down to it by halves
@@ -341,10 +383,20 @@ fn split_along(polygon: &[[f64; 2]], spacing: f64, seen: [f64; 2], step: f64, sp
 const BOX_WIDE: f64 = 4.0;
 
 /// A polygon of map points from a center with its level units carried along (five numbers a corner), cut to
-/// `sign x[axis] <= window`.
-fn clip5(polygon: &[[f64; 5]], axis: usize, sign: f64, window: f64) -> Vec<[f64; 5]> {
+/// `sign x[axis] <= window` on each side of each axis (a box's six): cut in place, `spare` a buffer for it.
+fn clip_to_box(polygon: &mut Vec<[f64; 5]>, window: f64, spare: &mut Vec<[f64; 5]>) {
+    for axis in 0..3 {
+        for sign in [1.0, -1.0] {
+            clip5(polygon, axis, sign, window, spare);
+            std::mem::swap(polygon, spare);
+        }
+    }
+}
+
+/// One of clip_to_box()'s cuts, its corners `out`'s
+fn clip5(polygon: &[[f64; 5]], axis: usize, sign: f64, window: f64, out: &mut Vec<[f64; 5]>) {
     let past = |p: &[f64; 5]| sign * p[axis] - window;
-    let mut out = Vec::with_capacity(polygon.len() + 1);
+    out.clear();
     for k in 0..polygon.len() {
         let (corner, previous) = (&polygon[k], &polygon[(k + polygon.len() - 1) % polygon.len()]);
         let (f, g) = (past(corner), past(previous));
@@ -356,7 +408,6 @@ fn clip5(polygon: &[[f64; 5]], axis: usize, sign: f64, window: f64) -> Vec<[f64;
             out.push(*corner);
         }
     }
-    out
 }
 
 /// Whether one of the polygons (map points, each with its code) holds the disk of radius `reach` round `center`
@@ -397,14 +448,41 @@ fn covering(polygons: &[(Vec<V3>, i8)], center: V3, reach: f64) -> Option<i8> {
     None
 }
 
-/// A bar's piece: its tile (its row among the level's, and its place in its group), its code, its corners in level
-/// units and on the surface.
+/// A bar's piece: its tile (its row among the level's, and its place in its group), its code, and its corners among
+/// the build's [`Corners`] (from which, and how many).
+#[derive(Clone, Copy)]
 struct Piece {
     tile: usize,
     j: usize,
     code: i8,
+    at: usize,
+    corners: usize,
+}
+
+/// The corners of a build's pieces, end to end: in level units, and on the surface as far as they're placed
+/// (Job::place()). A piece cut in two leaves its own where they are and adds its halves'. (A build has 50,000 to
+/// 150,000 pieces: a list of its own for each one's corners was memory asked for and given back as many times.)
+#[derive(Default)]
+struct Corners {
     ideal: Vec<[f64; 2]>,
     places: Vec<V3>,
+}
+
+impl Corners {
+    fn ideal(&self, piece: &Piece) -> &[[f64; 2]] {
+        &self.ideal[piece.at..piece.at + piece.corners]
+    }
+
+    fn places(&self, piece: &Piece) -> &[V3] {
+        &self.places[piece.at..piece.at + piece.corners]
+    }
+
+    /// A piece as `of` says, its corners (level units) put after the rest
+    fn add(&mut self, of: &Piece, ideal: impl IntoIterator<Item = [f64; 2]>) -> Piece {
+        let at = self.ideal.len();
+        self.ideal.extend(ideal);
+        Piece { at, corners: self.ideal.len() - at, ..*of }
+    }
 }
 
 /// A number, or 0 for what isn't one (numpy's nan_to_num, of numbers that aren't infinite).
@@ -422,6 +500,11 @@ struct Job<'a> {
 }
 
 impl Job<'_> {
+    /// Whether a tile is by an uneven corner ([`Tiles::uneven`])
+    fn uneven(&self, t: usize) -> bool {
+        self.tiles.uneven.get(t).is_some_and(|&by| by)
+    }
+
     fn turn(&self, t: usize) -> [[f64; 2]; 2] {
         let at = (self.tiles.rot[t] as usize * 2 + (self.tiles.mirror[t] != 0) as usize) * 4;
         let m = &self.tables.orient[at..at + 4];
@@ -431,9 +514,15 @@ impl Job<'_> {
     /// Tiles' map points at `per` ideal points each (level units from their faces' roots), the tiles of `batch`
     /// points at a time.
     fn map(&self, rows: &[usize], ideal: &[[f64; 2]], per: usize) -> Result<Vec<V3>, Stop> {
+        let mut out = Vec::with_capacity(ideal.len());
+        self.map_onto(rows, ideal, per, &mut out)?;
+        Ok(out)
+    }
+
+    /// map(), its points put after `out`'s
+    fn map_onto(&self, rows: &[usize], ideal: &[[f64; 2]], per: usize, out: &mut Vec<V3>) -> Result<(), Stop> {
         let tiles = self.tiles;
         let batch = (self.batch / per.max(1)).max(1);
-        let mut out = Vec::with_capacity(ideal.len());
         for (b, rows) in rows.chunks(batch).enumerate() {
             let ideal = &ideal[b * batch * per..(b * batch + rows.len()) * per];
             let face: Vec<i64> = rows.iter().map(|&t| tiles.face[t]).collect();
@@ -454,7 +543,7 @@ impl Job<'_> {
                 }
             }
         }
-        Ok(out)
+        Ok(())
     }
 
     /// A bar far wider than the view's box (its corners `places` from the box's middle, map units; `polygon` in
@@ -469,6 +558,7 @@ impl Job<'_> {
     ) -> Result<Option<Vec<[f64; 2]>>, Stop> {
         let mut mixed: Vec<[f64; 5]> =
             places.iter().zip(polygon).map(|(p, q)| [p[0], p[1], p[2], q[0], q[1]]).collect();
+        let mut spare = Vec::new();
         loop {
             let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
             for p in &mixed {
@@ -480,11 +570,7 @@ impl Job<'_> {
             let wide = (0..3).map(|k| hi[k] - lo[k]).fold(0.0, most);
             let last = !(wide > BOX_WIDE * view.window);
             let window = if last { view.window } else { wide / BOX_WIDE };
-            for axis in 0..3 {
-                for sign in [1.0, -1.0] {
-                    mixed = clip5(&mixed, axis, sign, window);
-                }
-            }
+            clip_to_box(&mut mixed, window, &mut spare);
             if mixed.len() < 3 {
                 return Ok(None);
             }
@@ -501,25 +587,24 @@ impl Job<'_> {
         }
     }
 
-    /// Pieces' corners put on the surface, `batch` of them at a time (a piece's all in one batch).
-    fn place(&self, pieces: &mut [Piece]) -> Result<(), Stop> {
+    /// Pieces' corners put on the surface, `batch` of them at a time (a piece's all in one batch). The pieces are those
+    /// last added to `all`, in order: the ones before them are placed.
+    fn place(&self, all: &mut Corners, pieces: &[Piece]) -> Result<(), Stop> {
         let (mut tiles, mut ideal) = (Vec::new(), Vec::new());
+        all.places.reserve(all.ideal.len() - all.places.len());
         let mut start = 0;
         while start < pieces.len() {
             let mut end = start;
             tiles.clear();
             ideal.clear();
-            while end < pieces.len() && (end == start || ideal.len() + pieces[end].ideal.len() <= self.batch) {
-                for p in &pieces[end].ideal {
-                    tiles.push(pieces[end].tile);
-                    ideal.push([number(p[0]), number(p[1])]);
-                }
+            while end < pieces.len() && (end == start || ideal.len() + pieces[end].corners <= self.batch) {
+                let piece = &pieces[end];
+                debug_assert_eq!(piece.at, all.places.len() + ideal.len());
+                tiles.extend(std::iter::repeat_n(piece.tile, piece.corners));
+                ideal.extend(all.ideal(piece).iter().map(|p| [number(p[0]), number(p[1])]));
                 end += 1;
             }
-            let mut places = self.map(&tiles, &ideal, 1)?.into_iter();
-            for piece in &mut pieces[start..end] {
-                piece.places = places.by_ref().take(piece.ideal.len()).collect();
-            }
+            self.map_onto(&tiles, &ideal, 1, &mut all.places)?;
             start = end;
         }
         Ok(())
@@ -532,6 +617,7 @@ impl Job<'_> {
     /// whether any was halved, and the lift (see [`Plain`]).
     fn halve_off(
         &self,
+        all: &mut Corners,
         pieces: Vec<Piece>,
         check: &[bool],
         camera: V3,
@@ -540,7 +626,7 @@ impl Job<'_> {
         m: &Measures,
     ) -> Result<(Vec<Piece>, bool, f64), Stop> {
         let given = pieces.len();
-        let (mut done, mut now): (Vec<Piece>, Vec<Piece>) = (Vec::new(), Vec::new());
+        let (mut done, mut now) = (Vec::with_capacity(given), Vec::new());
         for (piece, &checked) in pieces.into_iter().zip(check) {
             if checked {
                 now.push(piece);
@@ -556,13 +642,17 @@ impl Job<'_> {
         // rounds a halving of both, and the pieces by the foot are HELD_MORE more at most)
         let (rounds, more) =
             if held > 1.0 { (HALVINGS + 2 * held.log2().ceil().min(64.0) as usize, HELD_MORE) } else { (HALVINGS, 0) };
+        // (and those by an uneven corner come whole: up to as many more as they'd have been cut into ahead)
+        let uneven = now.iter().filter(|piece| self.uneven(piece.tile)).count();
+        let more = more + (uneven * MAX_PIECES as usize).min(HELD_MORE);
+        // (a piece's corners from their middle, and a half's)
+        let (mut c, mut half): (Vec<V3>, Vec<[f64; 2]>) = (Vec::new(), Vec::new());
         for _ in 0..rounds {
             let middles: Vec<[f64; 2]> = now
                 .iter()
                 .map(|piece| {
-                    let weight = 1.0 / most(piece.ideal.len() as f64, 1.0);
-                    piece
-                        .ideal
+                    let weight = 1.0 / most(piece.corners as f64, 1.0);
+                    all.ideal(piece)
                         .iter()
                         .fold([0.0, 0.0], |sum, p| [sum[0] + weight * number(p[0]), sum[1] + weight * number(p[1])])
                 })
@@ -574,15 +664,16 @@ impl Job<'_> {
             // (how many times its stray a piece is off: what puts the worst first where there's no push room)
             let mut strays = vec![0.0; now.len()];
             for (i, piece) in now.iter().enumerate() {
-                let n = piece.places.len();
+                let (n, places) = (piece.corners, all.places(piece));
                 let weight = 1.0 / most(n as f64, 1.0);
                 let mut flat = [0.0; 3];
-                for p in &piece.places {
+                for p in places {
                     for k in 0..3 {
                         flat[k] += weight * number(p[k]);
                     }
                 }
-                let c: Vec<V3> = piece.places.iter().map(|p| [0, 1, 2].map(|k| number(p[k]) - flat[k])).collect();
+                c.clear();
+                c.extend(places.iter().map(|p| [0, 1, 2].map(|k| number(p[k]) - flat[k])));
                 // The piece's normal (Newell's), toward the camera
                 let mut normal = [0.0; 3];
                 for k in 0..n {
@@ -609,6 +700,28 @@ impl Job<'_> {
                     push_room(m, most(toward.abs() - height * (1.0 / m.split_ahead - 1.0), 0.0), distance, height);
                 bad[i] = (up[i] > ahead || norm(off) > m.bar_flatness * distance) && n >= 3;
             }
+            // By an uneven corner a piece can bend one way and back, on the surface at its middle and off it at its
+            // sides' (by up to nine times what it may, of pieces hundreds of the drone's heights long): theirs too
+            let sides: Vec<(usize, usize)> = (0..now.len())
+                .filter(|&i| !bad[i] && now[i].corners >= 3 && self.uneven(now[i].tile))
+                .flat_map(|i| (0..now[i].corners).map(move |k| (i, k)))
+                .collect();
+            let halfway: Vec<[f64; 2]> = sides
+                .iter()
+                .map(|&(i, k)| {
+                    let ideal = all.ideal(&now[i]);
+                    let (a, b) = (ideal[k], ideal[(k + 1) % ideal.len()]);
+                    [(number(a[0]) + number(b[0])) / 2.0, (number(a[1]) + number(b[1])) / 2.0]
+                })
+                .collect();
+            let there = self.map(&sides.iter().map(|&(i, _)| now[i].tile).collect::<Vec<_>>(), &halfway, 1)?;
+            for (&(i, k), truth) in sides.iter().zip(there) {
+                let places = all.places(&now[i]);
+                let (a, b) = (places[k], places[(k + 1) % places.len()]);
+                let off = away([0, 1, 2].map(|x| (a[x] + b[x]) / 2.0), truth);
+                strays[i] = most(strays[i], off / (m.bar_flatness * distances[i]));
+                bad[i] |= off > m.bar_flatness * distances[i];
+            }
             // At most HALVED_MOST times the pieces it was given (HALVED_LEAST at least), the worst halved first
             let room_for = ((HALVED_MOST * given).max(HALVED_LEAST) + more).saturating_sub(done.len() + now.len());
             let mut worst: Vec<usize> = (0..now.len()).filter(|&i| bad[i]).collect();
@@ -630,41 +743,35 @@ impl Job<'_> {
             if kept && margin > lift {
                 lift = margin;
             }
-            let mut cut = Vec::new();
-            for (piece, &is_bad) in now.into_iter().zip(&bad) {
-                if is_bad {
-                    cut.push(piece);
-                } else {
-                    done.push(piece);
+            // Across its longest side's direction, at the middle of its reach along it: the halves before it, then
+            // those past it
+            let (mut halves, mut ways) = (Vec::new(), Vec::new());
+            for (piece, &is_bad) in now.iter().zip(&bad) {
+                if !is_bad {
+                    done.push(*piece);
+                    continue;
+                }
+                let direction = long_way(all.ideal(piece));
+                let (lo, hi) = along(all.ideal(piece), direction);
+                let at = (lo + hi) / 2.0;
+                ways.push((*piece, direction, at));
+                clip(all.ideal(piece), direction, at, &mut half);
+                if half.len() >= 3 {
+                    halves.push(all.add(piece, half.iter().copied()));
                 }
             }
-            if cut.is_empty() {
+            if ways.is_empty() {
                 return Ok((done, halved, lift));
             }
             halved = true;
-            // Across its longest side's direction, at the middle of its reach along it
-            let (mut low, mut high) = (Vec::with_capacity(cut.len()), Vec::with_capacity(cut.len()));
-            for piece in &cut {
-                let direction = long_way(&piece.ideal);
-                let (lo, hi) = along(&piece.ideal, direction);
-                let at = (lo + hi) / 2.0;
-                low.push(Piece {
-                    tile: piece.tile,
-                    j: piece.j,
-                    code: piece.code,
-                    ideal: clip(&piece.ideal, direction, at),
-                    places: Vec::new(),
-                });
-                high.push(Piece {
-                    tile: piece.tile,
-                    j: piece.j,
-                    code: piece.code,
-                    ideal: clip(&piece.ideal, [-direction[0], -direction[1]], -at),
-                    places: Vec::new(),
-                });
+            for (piece, direction, at) in &ways {
+                clip(all.ideal(piece), [-direction[0], -direction[1]], -at, &mut half);
+                if half.len() >= 3 {
+                    halves.push(all.add(piece, half.iter().copied()));
+                }
             }
-            now = low.into_iter().chain(high).filter(|piece| piece.ideal.len() >= 3).collect();
-            self.place(&mut now)?;
+            now = halves;
+            self.place(all, &now)?;
         }
         // Still off after HALVINGS rounds: kept as they are
         done.extend(now);
@@ -811,6 +918,7 @@ pub fn level_bars(
     if !fits
         || tiles.rel.len() != 2 * n
         || tiles.place.len() != 3 * n
+        || !(tiles.uneven.is_empty() || tiles.uneven.len() == n)
         || tiles.sides.is_some_and(|(normals, offsets)| normals.len() != 8 * n || offsets.len() != 4 * n)
     {
         return bad("a level's tiles whose arrays don't fit");
@@ -922,43 +1030,63 @@ pub fn level_bars(
                 }
             }
             let two = view.camera.is_some() && cores.is_some();
-            // The longest piece where the camera is nearest (level units): by how the face bends, and by the room
-            // the layer over this one leaves toward the camera (each tile's frame's)
-            let bend: Vec<f64> = which.iter().map(|&t| tiles.twist[t] * level.scale * level.small).collect();
+            // Each tile's frame, where a camera measures it by it
+            let bends = which.iter().any(|&t| tiles.twist[t] * level.scale * level.small > 0.0);
+            let frames = if view.camera.is_some() && bends { Some(job.frames(&which)?) } else { None };
+            // How much it bends: as its face does at most, or on a subdivision's surface, where a face's bound is told
+            // off its corners and the surface bends without end toward an uneven one, as it does itself if that's more
+            let bend: Vec<f64> = (0..count)
+                .map(|j| {
+                    let face = tiles.twist[which[j]] * level.scale * level.small;
+                    match &frames {
+                        Some(frames) if !tiles.uneven.is_empty() => face.max(frames[j].bend()),
+                        _ => face,
+                    }
+                })
+                .collect();
+            // The longest piece where the camera is nearest (level units): by how the tile bends, and by the room
+            // the layer over this one leaves toward the camera (each tile's frame's). By an uneven corner nothing is
+            // said ahead, not by its frame either (one whose root is a rounding off the corner had a tile rise 1e11
+            // times its size, asked for pieces under a millionth of it, and got none): its bars are cut as they're
+            // measured (Job::halve_off())
             let mut longest: Vec<f64> = (0..count)
-                .map(|j| if bend[j] > 0.0 { (m.bar_flatness * distance[j] / bend[j]).sqrt() } else { f64::INFINITY })
+                .map(|j| {
+                    if bend[j] > 0.0 && !job.uneven(which[j]) {
+                        (m.bar_flatness * distance[j] / bend[j]).sqrt()
+                    } else {
+                        f64::INFINITY
+                    }
+                })
                 .collect();
             // ... and how far along a bar the camera's distance has surely grown fourfold (its bands, split_along())
             let mut step: Vec<f64> =
                 (0..count).map(|j| 4.0 * distance[j] / (level.scale * most(tiles.sigma[which[j]], 1e-300))).collect();
             let mut measured: Option<Measured> = None;
-            if let Some(camera) = view.camera {
-                if bend.iter().any(|&b| b > 0.0) {
-                    let frames = job.frames(&which)?;
-                    let (mut allowed, mut rise, mut over) =
-                        (Vec::with_capacity(count), Vec::with_capacity(count), Vec::with_capacity(count));
-                    for j in 0..count {
-                        let (room, up, layers, toward) = push_rooms(
-                            m,
-                            &frames[j],
-                            camera,
-                            distance[j],
-                            view.height,
-                            view.height * (1.0 / m.split_ahead - 1.0),
-                        );
-                        let by_push = if up > 0.0 { (4.0 * room / up).sqrt() } else { f64::INFINITY };
-                        if by_push < longest[j] {
-                            longest[j] = by_push;
-                            // Out along a bar the room grows with the camera's height over the surface: room for
-                            // pieces twice as long once the surface's rise is three times the height here
-                            step[j] = least(step[j], (3.0 * layers / if up > 0.0 { up } else { 1.0 }).sqrt());
-                        }
-                        allowed.push(least(m.bar_flatness * distance[j], room));
-                        rise.push(up);
-                        over.push(toward);
+            if let (Some(camera), Some(frames)) = (view.camera, frames) {
+                let (mut allowed, mut rise, mut over) =
+                    (Vec::with_capacity(count), Vec::with_capacity(count), Vec::with_capacity(count));
+                for j in 0..count {
+                    let (room, up, layers, toward) = push_rooms(
+                        m,
+                        &frames[j],
+                        camera,
+                        distance[j],
+                        view.height,
+                        view.height * (1.0 / m.split_ahead - 1.0),
+                    );
+                    let by_push =
+                        if up > 0.0 && !job.uneven(which[j]) { (4.0 * room / up).sqrt() } else { f64::INFINITY };
+                    if by_push < longest[j] {
+                        longest[j] = by_push;
+                        // Out along a bar the room grows with the camera's height over the surface: room for
+                        // pieces twice as long once the surface's rise is three times the height here
+                        step[j] = least(step[j], (3.0 * layers / if up > 0.0 { up } else { 1.0 }).sqrt());
                     }
-                    measured = Some((frames, allowed, rise, over));
+                    allowed.push(least(m.bar_flatness * distance[j], room));
+                    rise.push(up);
+                    over.push(toward);
                 }
+                measured = Some((frames, allowed, rise, over));
             }
             // Where any bar is cut: each tile's camera point in its level units (its blend taken as affine there)
             let span = [Some(outlined), if two { cores } else { None }]
@@ -1002,8 +1130,9 @@ pub fn level_bars(
                 }
                 // The tiles whose bars are all short enough to stay whole, and not across a side of their face
                 // (cut to a box, none stays whole)
-                let (whole, mut rest): (Vec<usize>, Vec<usize>) =
-                    picked.iter().partition(|&&j| !view.boxed && !(longest[j] < bars.span) && !crossing[j]);
+                let (whole, mut rest): (Vec<usize>, Vec<usize>) = picked
+                    .iter()
+                    .partition(|&&j| !view.boxed && !(longest[j] < bars.span) && !crossing[j] && !job.uneven(which[j]));
                 let corner = |p: usize| [bars.polygons[2 * p], bars.polygons[2 * p + 1]];
                 let polygons = bars.counts.len();
                 if !whole.is_empty() {
@@ -1113,56 +1242,65 @@ pub fn level_bars(
                 }
                 // The rest a polygon at a time: cut to its face, and across into pieces
                 rest.sort_unstable();
-                // One row a bar polygon: its tile (in its group), its code, its corners in level units
-                let mut rows: Vec<(usize, i8, Vec<[f64; 2]>)> = Vec::new();
+                // (cut to a box, each bar whole first: `rows`, their corners in `uncut`)
+                let (mut uncut, mut rows) = (Corners::default(), Vec::new());
+                let (mut all, mut pieces) = (Corners::default(), Vec::new());
+                let mut bars_split = 0;
+                let mut spare = Spare::default();
+                let mut split = |of: &Piece, polygon: &[[f64; 2]], all: &mut Corners, pieces: &mut Vec<Piece>| {
+                    bars_split += 1;
+                    let j = of.j;
+                    split_along(polygon, longest[j], seen[j], step[j], span, of, all, pieces, &mut spare);
+                };
+                let (mut turned, mut inner) = (Vec::new(), Vec::new());
                 for &j in &rest {
                     let t = which[j];
                     let turn = job.turn(t);
                     for p in 0..polygons {
-                        let mut polygon: Vec<[f64; 2]> = (0..bars.counts[p] as usize)
-                            .map(|k| {
-                                let c = corner(p * bars.width + k);
-                                [
-                                    turn[0][0] * c[0] + turn[0][1] * c[1] + tiles.rel[2 * t],
-                                    turn[1][0] * c[0] + turn[1][1] * c[1] + tiles.rel[2 * t + 1],
-                                ]
-                            })
-                            .collect();
+                        turned.clear();
+                        turned.extend((0..bars.counts[p] as usize).map(|k| {
+                            let c = corner(p * bars.width + k);
+                            [
+                                turn[0][0] * c[0] + turn[0][1] * c[1] + tiles.rel[2 * t],
+                                turn[1][0] * c[0] + turn[1][1] * c[1] + tiles.rel[2 * t + 1],
+                            ]
+                        }));
                         if let Some((normals, offsets)) = tiles.sides {
                             for s in 0..4 {
-                                polygon = clip(
-                                    &polygon,
-                                    [normals[8 * t + 2 * s], normals[8 * t + 2 * s + 1]],
-                                    offsets[4 * t + s],
-                                );
+                                let normal = [normals[8 * t + 2 * s], normals[8 * t + 2 * s + 1]];
+                                clip(&turned, normal, offsets[4 * t + s], &mut inner);
+                                std::mem::swap(&mut turned, &mut inner);
                             }
                             // Slivers left where a bar's side lies along a face's side dropped
-                            if !(polygon.len() >= 3 && area(&polygon).abs() > SLIVER) {
+                            if !(turned.len() >= 3 && area(&turned).abs() > SLIVER) {
                                 continue;
                             }
                         }
-                        rows.push((j, bars.codes[p], polygon));
+                        let of = Piece { tile: t, j, code: bars.codes[p], at: 0, corners: 0 };
+                        if view.boxed {
+                            rows.push(uncut.add(&of, turned.iter().copied()));
+                        } else {
+                            split(&of, &turned, &mut all, &mut pieces);
+                        }
                     }
                 }
                 if view.boxed {
                     // Cut to the box first, in map units with the level units carried along (a cut's new corner is
                     // the same mix of the corners in both, so it's put back on the face), then split what's left: a
                     // coarse level's bars are long, and split whole, most of the pieces were cut away after
-                    let (mut of, mut flat) = (Vec::new(), Vec::new());
-                    for (j, _code, polygon) in &rows {
-                        for p in polygon {
-                            of.push(which[*j]);
-                            flat.push([number(p[0]), number(p[1])]);
-                        }
-                    }
-                    let mut mapped = job.map(&of, &flat, 1)?.into_iter();
+                    job.place(&mut uncut, &rows)?;
                     let (mut inside, mut across) = (Vec::new(), Vec::new());
-                    for (j, code, polygon) in rows {
-                        let places: Vec<V3> = mapped
-                            .by_ref()
-                            .take(polygon.len())
-                            .map(|p| [p[0] - view.center[0], p[1] - view.center[1], p[2] - view.center[2]])
-                            .collect();
+                    let (mut places, mut mixed, mut inner): (Vec<V3>, Vec<[f64; 5]>, _) =
+                        (Vec::new(), Vec::new(), Vec::new());
+                    for piece in &rows {
+                        let polygon = uncut.ideal(piece);
+                        places.clear();
+                        places.extend(
+                            uncut
+                                .places(piece)
+                                .iter()
+                                .map(|p| [p[0] - view.center[0], p[1] - view.center[1], p[2] - view.center[2]]),
+                        );
                         let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
                         for p in &places {
                             for k in 0..3 {
@@ -1178,8 +1316,8 @@ pub fn level_bars(
                         // picture at once)
                         let wide = (0..3).map(|k| hi[k] - lo[k]).fold(0.0, most);
                         if wide > BOX_WIDE * view.window {
-                            if let Some(cut) = job.cut_down(which[j], &places, &polygon, view)? {
-                                across.push((j, code, cut));
+                            if let Some(cut) = job.cut_down(piece.tile, &places, polygon, view)? {
+                                across.push(uncut.add(piece, cut));
                             }
                             continue;
                         }
@@ -1187,18 +1325,14 @@ pub fn level_bars(
                             continue;
                         }
                         if (0..3).all(|k| lo[k] >= -view.window && hi[k] <= view.window) {
-                            inside.push((j, code, polygon));
+                            inside.push(*piece);
                             continue;
                         }
-                        let mut mixed: Vec<[f64; 5]> =
-                            places.iter().zip(&polygon).map(|(p, q)| [p[0], p[1], p[2], q[0], q[1]]).collect();
-                        for axis in 0..3 {
-                            for sign in [1.0, -1.0] {
-                                mixed = clip5(&mixed, axis, sign, view.window);
-                            }
-                        }
+                        mixed.clear();
+                        mixed.extend(places.iter().zip(polygon).map(|(p, q)| [p[0], p[1], p[2], q[0], q[1]]));
+                        clip_to_box(&mut mixed, view.window, &mut inner);
                         if mixed.len() >= 3 {
-                            across.push((j, code, mixed.iter().map(|p| [p[3], p[4]]).collect()));
+                            across.push(uncut.add(piece, mixed.iter().map(|p| [p[3], p[4]])));
                         }
                     }
                     inside.extend(across);
@@ -1206,58 +1340,34 @@ pub fn level_bars(
                     if let (Some(reach), None) = (view.cover_reach, out.cover) {
                         // Only a bar at least the disk's width across (in level units, at its face's greatest
                         // stretch) can hold it: the rest aren't placed for it
-                        let wide: Vec<&(usize, i8, Vec<[f64; 2]>)> = rows
-                            .iter()
-                            .filter(|(j, _code, polygon)| {
-                                let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
-                                for p in polygon {
-                                    for k in 0..2 {
-                                        lo[k] = least(lo[k], p[k]);
-                                        hi[k] = most(hi[k], p[k]);
-                                    }
-                                }
-                                least(hi[0] - lo[0], hi[1] - lo[1])
-                                    >= 2.0 * reach / (level.scale * most(tiles.sigma_hi[which[*j]], 1e-300))
-                            })
-                            .collect();
-                        if !wide.is_empty() {
-                            let (mut of, mut flat) = (Vec::new(), Vec::new());
-                            for (j, _code, polygon) in &wide {
-                                for p in polygon {
-                                    of.push(which[*j]);
-                                    flat.push([number(p[0]), number(p[1])]);
+                        let (mut held, mut wide) = (Corners::default(), Vec::new());
+                        for piece in &rows {
+                            let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
+                            for p in uncut.ideal(piece) {
+                                for k in 0..2 {
+                                    lo[k] = least(lo[k], p[k]);
+                                    hi[k] = most(hi[k], p[k]);
                                 }
                             }
-                            let mut mapped = job.map(&of, &flat, 1)?.into_iter();
-                            let cut: Vec<(Vec<V3>, i8)> = wide
-                                .iter()
-                                .map(|(_j, code, polygon)| (mapped.by_ref().take(polygon.len()).collect(), *code))
-                                .collect();
+                            if least(hi[0] - lo[0], hi[1] - lo[1])
+                                >= 2.0 * reach / (level.scale * most(tiles.sigma_hi[piece.tile], 1e-300))
+                            {
+                                wide.push(held.add(piece, uncut.ideal(piece).iter().copied()));
+                            }
+                        }
+                        if !wide.is_empty() {
+                            job.place(&mut held, &wide)?;
+                            let cut: Vec<(Vec<V3>, i8)> =
+                                wide.iter().map(|piece| (held.places(piece).to_vec(), piece.code)).collect();
                             out.cover = covering(&cut, view.center, reach);
                         }
                     }
                 }
-                let mut pieces = Vec::new();
-                for (j, code, polygon) in &rows {
-                    match split_along(polygon, longest[*j], seen[*j], step[*j], span) {
-                        Some(cut) => pieces.extend(cut.into_iter().map(|ideal| Piece {
-                            tile: which[*j],
-                            j: *j,
-                            code: *code,
-                            ideal,
-                            places: Vec::new(),
-                        })),
-                        None => pieces.push(Piece {
-                            tile: which[*j],
-                            j: *j,
-                            code: *code,
-                            ideal: polygon.clone(),
-                            places: Vec::new(),
-                        }),
-                    }
+                for row in &rows {
+                    split(row, uncut.ideal(row), &mut all, &mut pieces);
                 }
-                out.split |= pieces.len() > rows.len();
-                job.place(&mut pieces)?;
+                out.split |= pieces.len() > bars_split;
+                job.place(&mut all, &pieces)?;
                 if let (Some((_frames, allowed, rise, _over)), Some(camera)) = (&measured, view.camera) {
                     // Measured: a piece where its tile curves up toward the camera (elsewhere they sag away), unless
                     // the face's bound on its bend already holds it to half its room either way. A build held for a
@@ -1266,23 +1376,26 @@ pub fn level_bars(
                     // as far under the surface as that drone is over it, behind the map's own surface (the
                     // triangles monkey's levels 0 and 1 built plain 8 to 10 worlds down, a slow dive's builds held
                     // 1024 times: the parts by the foot 4 to 19% of their distance off as built and 84 to 92% 64
-                    // times lower, in three dives of three; measured, 0.17% at most all the way, 22 December 2026)
+                    // times lower, in three dives of three; measured, 0.17% at most all the way, 22 December 2026).
+                    // And one by an uneven corner always
                     let check: Vec<bool> = pieces
                         .iter()
                         .map(|piece| {
                             let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
-                            for p in &piece.ideal {
+                            for p in all.ideal(piece) {
                                 for k in 0..2 {
                                     lo[k] = least(lo[k], p[k]);
                                     hi[k] = most(hi[k], p[k]);
                                 }
                             }
                             let size = (hi[0] - lo[0]) * (hi[0] - lo[0]) + (hi[1] - lo[1]) * (hi[1] - lo[1]);
-                            (view.boxed || view.held.is_some() || rise[piece.j] > 0.0)
-                                && !(bend[piece.j] * size <= 0.5 * allowed[piece.j])
+                            job.uneven(piece.tile)
+                                || (view.boxed || view.held.is_some() || rise[piece.j] > 0.0)
+                                    && !(bend[piece.j] * size <= 0.5 * allowed[piece.j])
                         })
                         .collect();
                     let (kept, halved, piece_lift) = job.halve_off(
+                        &mut all,
                         pieces,
                         &check,
                         camera,
@@ -1296,20 +1409,20 @@ pub fn level_bars(
                         out.lift = piece_lift;
                     }
                 }
-                let mut sizes: Vec<usize> = pieces.iter().map(|piece| piece.places.len()).collect();
+                let mut sizes: Vec<usize> = pieces.iter().map(|piece| piece.corners).collect();
                 sizes.sort_unstable();
                 sizes.dedup();
                 for size in sizes {
-                    for piece in pieces.iter().filter(|piece| piece.places.len() == size) {
+                    for piece in pieces.iter().filter(|piece| piece.corners == size) {
                         let mut middle = [0.0; 3];
-                        for p in &piece.places {
+                        for p in all.places(piece) {
                             middle = [middle[0] + p[0], middle[1] + p[1], middle[2] + p[2]];
                         }
                         middle = middle.map(|x| x / size as f64);
                         if !view.boxed && !(away(middle, view.center) <= view.window) {
                             continue;
                         }
-                        for p in &piece.places {
+                        for p in all.places(piece) {
                             out.corners.extend_from_slice(p);
                         }
                         out.sizes.push(size as i64);
@@ -1356,6 +1469,7 @@ mod tests {
             sigma: &[1.0],
             sigma_hi: &[1.0],
             twist: &[0.0],
+            uneven: &[],
             sides,
         };
         let tables = Tables {
@@ -1449,6 +1563,7 @@ mod tests {
             sigma: &[1.0],
             sigma_hi: &[1.0],
             twist: &[0.5],
+            uneven: &[],
             sides: None,
         };
         let tables = Tables {
@@ -1536,6 +1651,7 @@ mod tests {
             sigma: &ones,
             sigma_hi: &ones,
             twist: &ones,
+            uneven: &[],
             sides: None,
         };
         let tables = Tables {
@@ -1557,25 +1673,21 @@ mod tests {
             assert_eq!(job(batch).map(&rows, &ideal, 3).unwrap(), whole, "batch {batch}");
         }
         // Pieces of 3 to 5 corners, never split across batches
-        let pieces = || -> Vec<Piece> {
-            (0..9)
-                .map(|i| Piece {
-                    tile: rows[i],
-                    j: i,
-                    code: i as i8,
-                    ideal: ideal[i..i + 3 + i % 3].to_vec(),
-                    places: Vec::new(),
-                })
-                .collect()
-        };
-        let mut at_once = pieces();
-        job(usize::MAX).place(&mut at_once).unwrap();
-        for batch in [1, 4, 8] {
-            let mut batched = pieces();
-            job(batch).place(&mut batched).unwrap();
-            for (a, b) in batched.iter().zip(&at_once) {
-                assert_eq!((a.places.len(), &a.places), (a.ideal.len(), &b.places), "batch {batch}");
+        let placed = |batch: usize| {
+            let (mut all, mut pieces) = (Corners::default(), Vec::new());
+            for i in 0..9 {
+                let of = Piece { tile: rows[i], j: i, code: i as i8, at: 0, corners: 0 };
+                pieces.push(all.add(&of, ideal[i..i + 3 + i % 3].iter().copied()));
             }
+            // (the last two placed after the rest)
+            job(batch).place(&mut all, &pieces[..7]).unwrap();
+            job(batch).place(&mut all, &pieces[7..]).unwrap();
+            assert_eq!(all.places.len(), all.ideal.len());
+            all.places
+        };
+        let at_once = placed(usize::MAX);
+        for batch in [1, 4, 8] {
+            assert_eq!(placed(batch), at_once, "batch {batch}");
         }
     }
 

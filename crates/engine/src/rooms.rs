@@ -9,6 +9,11 @@
 //! - [`Place`]: where the drone is: a room's address and a pose inside that room. A move that passes a wall goes on in
 //!   the next room ([`Place::step`]), so the numbers stay a room's size however far it flies.
 //! - [`Place::beam`]: the nearest beam and the straight way to it, always one of the drone's own room's.
+//! - [`beams::Beams`]: the beams as something solid: how far their surface is, and a room's share of it to draw.
+//! - [`marks::Mark`]: a point of a room kept however far the drone flies on, and the straight way to it: what a click
+//!   points at ([`beams::Beams::ray`]) for orbit to go round ([`marks::Seen::drawn`]), and the first room's middle, the
+//!   way home.
+//! - [`sight::Sight`]: which rooms are in view, and what takes each one's points to where the eye has them.
 //!
 //! The math: a point is four numbers, x, y, z and w. In flat space w is 1. In curved space, measured in the space's own
 //! bend radius, the point a distance d from the room's middle along a unit vector u is (sinh(d) u, cosh(d)), so
@@ -19,6 +24,10 @@
 //! Beyond a wall lies the mirror image, so a place there is the mirrored place in the next room: that's all crossing a
 //! wall does. It also makes the nearest beam the room's own: mirrored back in, wall by wall, a beam of any other room
 //! lands on one of this room's, and a mirror never takes a point inside farther from what was beyond it.
+
+pub mod beams;
+pub mod marks;
+pub mod sight;
 
 use crate::chart::V3;
 
@@ -214,6 +223,45 @@ impl Room {
         Ok(slot)
     }
 
+    /// A way of 1 square to a wall, beyond it, at any point of it
+    fn across(&self, wall: usize) -> Point {
+        let [x, y, z, w] = self.walls[wall];
+        [x, y, z, if self.space == Space::Curved { -w } else { 0.0 }]
+    }
+
+    /// The point nearest to at on all of these walls at once, which meet at right angles: the foot on a wall of one, on
+    /// a beam's middle line of two, a corner of three
+    fn foot(&self, walls: &[usize], at: &Point) -> Point {
+        let mut foot = *at;
+        for &wall in walls {
+            let (across, height) = (self.across(wall), dot(&self.walls[wall], at));
+            foot = std::array::from_fn(|k| foot[k] - height * across[k]);
+        }
+        if self.space == Space::Curved {
+            let size = (-self.space.product(&foot, &foot)).sqrt();
+            foot = foot.map(|x| x / size);
+        }
+        foot
+    }
+
+    /// The point of a wall nearest the room's middle, the middle of the window there
+    pub fn window(&self, wall: usize) -> Point {
+        self.foot(&[wall], &SAME[3])
+    }
+
+    /// How far the farthest corner is from the middle
+    pub fn corner(&self) -> f64 {
+        let n = self.walls.len();
+        let ends = self.beams.iter().flat_map(|&[i, j]| {
+            (0..n).filter(move |k| self.meet[i * n + k] && self.meet[j * n + k]).map(move |k| [i, j, k])
+        });
+        let away = ends.map(|walls| {
+            let [x, y, z, _] = self.foot(&walls, &SAME[3]);
+            self.space.distance(length([x, y, z]))
+        });
+        away.fold(0.0, f64::max)
+    }
+
     /// The rooms whose middles are within reach of this one's middle, itself first, then the nearest first: the same
     /// ones round every room, each seen from the room it's in. An error past most of them (in curved space there are
     /// some 7 times as many for each radius more).
@@ -341,22 +389,7 @@ impl Place {
         // Its two walls are at right angles, so how far its line is comes from how far they are (Pythagoras)
         let square = |&[i, j]: &[usize; 2]| heights[i] * heights[i] + heights[j] * heights[j];
         let near = room.beams.iter().fold(room.beams[0], |a, b| if square(b) < square(&a) { *b } else { a });
-        // The line's nearest point: the place less its two heights, back among the space's points
-        let mut foot = self.pose[3];
-        for wall in near {
-            let across = &room.walls[wall];
-            for k in 0..3 {
-                foot[k] -= heights[wall] * across[k];
-            }
-            if room.space == Space::Curved {
-                foot[3] += heights[wall] * across[3];
-            }
-        }
-        if room.space == Space::Curved {
-            let size = (1.0 + square(&near)).sqrt();
-            foot = foot.map(|x| x / size);
-        }
-        let way = self.way(room, &foot);
+        let way = self.way(room, &room.foot(&near, &self.pose[3]));
         Beam { walls: near, distance: length(way), way }
     }
 }

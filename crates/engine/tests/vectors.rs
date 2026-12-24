@@ -1209,6 +1209,9 @@ mod smooth_chart {
                 };
                 chart.set_node(*face, path, leaf, corner).unwrap();
             }
+            Need::Nodes(nodes) => {
+                return nodes.iter().all(|(face, path)| give_exact(chart, case, &Need::Node(*face, path.clone())));
+            }
             Need::Corner(face, path, corner) => {
                 let Some(found) = exact["corners"].as_array().unwrap().iter().find(|c| {
                     c[0].as_u64() == Some(*face as u64)
@@ -1667,6 +1670,7 @@ mod level_bars {
                 sigma: &sigma,
                 sigma_hi: &sigma_hi,
                 twist: &twist,
+                uneven: &[],
                 sides: sides.as_ref().map(|(normals, offsets)| (normals.as_slice(), offsets.as_slice())),
             };
             let (kinds, orient, middles, radii) = (
@@ -1803,6 +1807,7 @@ mod level_bars {
                 sigma: &sigma,
                 sigma_hi: &sigma_hi,
                 twist: &twist,
+                uneven: &[],
                 sides: sides.as_ref().map(|(normals, offsets)| (normals.as_slice(), offsets.as_slice())),
             };
             let (kinds, orient, middles, radii) = (
@@ -2298,7 +2303,8 @@ mod kept_near {
                 rel,
             );
             let mut kept = before.clone();
-            kept.keep_near(rule, &Chart::Flat(&chart), &faces, &world, &seen, float(&case["window"]), center).unwrap();
+            kept.keep_near(rule, &Chart::Flat(&chart), None, &faces, &world, &seen, float(&case["window"]), center)
+                .unwrap();
             // What the Python's level is after: the rows it kept, round the center, the roots it placed on the way,
             // the roots of faces left without tiles gone, re-rooted (Kept::take and reroot are kept.json's)
             let wanted = &case["out"];

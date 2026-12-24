@@ -1,7 +1,12 @@
 # Built (cargo build --release -p eternal_return_godot, copied) and exported (the add-on's tools/export_map.py)
 bin/
-maps/
+/maps/
+# (maps only tests fly: tools/regress_tests.txt)
+/tests/maps/*
+!/tests/maps/.gdignore
 .godot/
 build/
 addons/godotopenxrvendors/
 android/
+# (the licenses, copied beside the maps for a Quest build: docs/quest.md)
+THIRD_PARTY.txt

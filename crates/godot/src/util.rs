@@ -4,6 +4,7 @@
 //! polygon's normal and an ArrayMesh from arrays.
 
 use super::*;
+pub(crate) use eternal_return_surface::world_text;
 
 /// A map's color (linear, as all of them are: the levels' tables) for a vec4 uniform: as a
 /// Vector4, which Godot passes as it is. A Color set on a vec4 uniform it takes as sRGB and makes linear, source_color
@@ -85,6 +86,30 @@ pub(crate) fn material_code(code: &str) -> String {
     } else {
         code.replacen("render_mode ", "render_mode specular_disabled, ", 1)
     }
+}
+
+/// A solid thing's material's code that also says which piece each pixel is of, for the panel's Outlines and Cavity (the
+/// project's lines.gd, which draws a line where two meet): number, worked out at each corner from what the material
+/// has there and alike over a piece (0 to 1, any two pieces' likely apart), kept as one of 126 in the material's
+/// ROUGHNESS, which an unshaded material's light has no use for and Godot's picture of the normals carries. A lit
+/// material's code, whose light it is, is left as it was, and in a headset every one's (material_code() says when that is):
+/// its renderer has no such picture.
+pub(crate) fn numbered(code: &str, number: &str) -> String {
+    let headset = XrServer::singleton().find_interface("OpenXR").is_some_and(|openxr| openxr.is_initialized());
+    if headset || !code.contains("unshaded") {
+        return code.to_string();
+    }
+    let at_corners = format!("varying flat float er_piece;\nvoid vertex() {{\n    er_piece = {number};");
+    let code = if code.contains("void vertex() {") {
+        code.replacen("void vertex() {", &at_corners, 1)
+    } else {
+        code.replacen("void fragment() {", &format!("{at_corners}\n}}\nvoid fragment() {{"), 1)
+    };
+    code.replacen(
+        "void fragment() {",
+        "void fragment() {\n    ROUGHNESS = (1.0 + floor(125.99 * fract(er_piece))) / 127.0;",
+        1,
+    )
 }
 
 /// A material's code lit as Blender's Rendered look lights it (the project's look.gdshaderinc: unshaded, its color
@@ -186,15 +211,6 @@ pub(crate) fn sky_dictionary(sky: &map::Sky) -> VarDictionary {
 /// A stick's place in a flight's per-stick arrays (throttle, yaw, pitch, roll)
 pub(crate) fn stick_index(stick: &str) -> Option<usize> {
     ["throttle", "yaw", "pitch", "roll"].iter().position(|s| *s == stick)
-}
-
-/// A world's text (the add-on's World.text(): its levels, then its anchor's key (kind, a, b, c) in hex)
-pub(crate) fn world_text(levels: i64, key: &Key) -> String {
-    match key {
-        Key::Vertex(v) => format!("{levels} 0 {v:x} 0 0"),
-        Key::Edge(e, t) => format!("{levels} 1 {e:x} {t:x} 0"),
-        Key::Face(f, i, j) => format!("{levels} 2 {f:x} {i:x} {j:x}"),
-    }
 }
 
 /// What the guards hid instead of handing Godot a place it refuses ("Condition !v.is_finite()" every frame): far (a

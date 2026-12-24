@@ -39,7 +39,7 @@ pub struct Job {
 /// if known), or failed
 #[derive(Debug, Clone)]
 pub enum Finished {
-    Built { d: i64, world: String, built: Built, ran: Option<f64> },
+    Built { d: i64, world: String, built: Box<Built>, ran: Option<f64> },
     Failed { d: i64 },
 }
 
@@ -274,7 +274,7 @@ impl CellFloor {
                 Finished::Failed { d } => self.forget_job(d),
                 Finished::Built { d, world, built, ran } => {
                     if let Some(job) = self.take_job(d) {
-                        self.records.set_ready(d, &world, built);
+                        self.records.set_ready(d, &world, *built);
                         motion.costs.took(if job.coarse { "floor coarse" } else { "floor plain" }, ran, 1.0);
                         if job.urgent {
                             motion.took("floor", collected_at - job.asked);
@@ -308,9 +308,15 @@ impl CellFloor {
     }
 
     /// build_ask(), made to hold as the drone dives on ([`BuildAsk::held`]: cut for a drone up to `times` lower on the
-    /// course it's on, down to where its point below comes to)
+    /// course it's on, down to where its point below comes to). A level with no build yet is asked for as it is: made to
+    /// hold it takes 2 to 3 times as long, and till it lands the level isn't there at all. The triangles monkey's slow
+    /// dive, the builders 4 times slow: its first 3 seconds, each level's first build one that holds, had 4.7 changes
+    /// over 2% of the picture a dive, most of them levels landing late, and 0.3 this way (23 December 2026).
     pub fn build_ask_held(&self, action: &Action, times: f64) -> Option<BuildAsk> {
         let ask = self.build_ask(action)?;
+        if !self.records.is_built(ask.d) {
+            return Some(ask);
+        }
         Some(match self.measured.as_ref().and_then(|m| Some((m.foot_soon, m.landing?))) {
             Some((foot_soon, landing)) => ask.held(foot_soon, landing, times),
             None => ask,
@@ -499,19 +505,22 @@ pub fn build(
         cover_reach: ask.coarse.then_some(ask.reach * c.cover_share),
         camera: Some(ask.camera),
         outline_within: if near { ask.outline_within } else { 0.0 },
-        height: ask.height,
+        height: cut_for,
         held: ask.held,
     };
     let [bar_flatness, push_share, push_step, push_least_height, push_least_sin, split_ahead] = c.measures;
     let measures =
         crate::bars::Measures { bar_flatness, push_share, push_step, push_least_height, push_least_sin, split_ahead };
+    let window = ask.reach * if ask.coarse { c.box_corner } else { 1.0 };
+    let others = crate::below::other_parts(map.mesh, map.chart, map.search, world, ask.center, window, below.face, &m)?;
     let cells_ask = crate::cells::Ask {
         m: &m,
         scale,
         center: ask.center,
-        window: ask.reach * if ask.coarse { c.box_corner } else { 1.0 },
+        window,
         cap: c.cell_reach,
         start: (below.face, i, j),
+        others,
     };
     let floor_ask = crate::cells::FloorAsk {
         coarse: ask.coarse,

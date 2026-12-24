@@ -64,6 +64,30 @@ fn exact(x: f64, what: &str) -> Result<RBig, Stop> {
     float_rational(x).ok_or_else(|| Stop::Bad(format!("{what} isn't a number: {x}")))
 }
 
+/// The point below in its own face, exactly: its (u, v) there
+fn own_uv(world: &World, under: &Under) -> Result<(RBig, RBig), Stop> {
+    if world.n < 0 {
+        return Err(Stop::Bad(format!("a world of {} levels", world.n)));
+    }
+    let two_n = RBig::from(IBig::ONE << world.n as usize);
+    let u0 = (RBig::from(under.base.0.clone()) + exact(under.d[0], "the point below's offset")?) / &two_n;
+    let v0 = (RBig::from(under.base.1.clone()) + exact(under.d[1], "the point below's offset")?) / &two_n;
+    Ok((u0, v0))
+}
+
+/// The point below as its own face alone sees it: [`centers`] with no face across a side looked at (none of the
+/// chart is asked, so nothing is needed of a smooth one)
+pub fn own(faces: &Faces, world: &World, under: &Under) -> Result<Centers, Stop> {
+    let f = under.face as i64;
+    let (u, v) = own_uv(world, under)?;
+    let (x, y) = faces.ideal_exact(under.face, &u, &v).ok_or_else(|| Stop::Bad(format!("face {f} has no frame")))?;
+    Ok(Centers {
+        order: vec![f],
+        uv: BTreeMap::from([(f, (u, v))]),
+        seen: BTreeMap::from([(f, Center { x, y, extra: 0.0 })]),
+    })
+}
+
 /// The point below (`under`: its face, its base of the world's level and its offset from it in level steps; `foot`:
 /// its place, map units from the world's anchor) as each face within `window` of it sees it. A smooth chart may
 /// stop at what it needs given: the call is made again then, from the start (nothing is kept between).
@@ -80,12 +104,8 @@ pub fn centers(
     if under.face >= count {
         return Err(Stop::Bad(format!("face {} of {count}", under.face)));
     }
-    if world.n < 0 {
-        return Err(Stop::Bad(format!("a world of {} levels", world.n)));
-    }
+    let (u0, v0) = own_uv(world, under)?;
     let two_n = RBig::from(IBig::ONE << world.n as usize);
-    let u0 = (RBig::from(under.base.0.clone()) + exact(under.d[0], "the point below's offset")?) / &two_n;
-    let v0 = (RBig::from(under.base.1.clone()) + exact(under.d[1], "the point below's offset")?) / &two_n;
     let mut found = Centers { order: vec![under.face as i64], uv: BTreeMap::new(), seen: BTreeMap::new() };
     let mut extra: BTreeMap<i64, f64> = BTreeMap::new();
     found.uv.insert(under.face as i64, (u0, v0));
@@ -145,4 +165,95 @@ pub fn centers(
         found.seen.insert(f, Center { x, y, extra: extra[&f] });
     }
     Ok(found)
+}
+
+/// The point below as the faces within `reach` of it, over the faces themselves, see it (`reach` in units of 2^`shift`
+/// of the world's lattice steps, of the faces' ideal units: in the steps themselves a face is past a float's range from
+/// 1,024 levels down, and so is a coarse level's reach): in a face across a side from one already placed, as if the two
+/// lay flat, that one turned about the side they share into this one's frame, the side as long as this one has it. What
+/// a cut finds a level's tiles near the point below by ([`crate::levels::cut_levels`]). [`centers`] has the point where
+/// the map has it, by a step off the side along the face's tangents, and by a corner of few faces, where those shrink to
+/// nothing, the step lands tiles by the hundred off. Never further from a face's points than the way to them over the
+/// faces is (round a corner past half a turn, nearer).
+pub fn unfolded(
+    mesh: &Mesh,
+    faces: &Faces,
+    levels: i64,
+    under: &Under,
+    (reach, shift): (f64, i64),
+) -> Result<BTreeMap<i64, Center>, Stop> {
+    let count = mesh.len().min(faces.frames.q_ev_y.len());
+    if under.face >= count || levels < 0 || !(0..=levels).contains(&shift) {
+        return Err(Stop::Bad(format!("face {} of {count} in a world of {levels} levels, by {shift}", under.face)));
+    }
+    let two_n = RBig::from(IBig::ONE << levels as usize);
+    let offset = "the point below's offset";
+    let u0 = (RBig::from(under.base.0.clone()) + exact(under.d[0], offset)?) / &two_n;
+    let v0 = (RBig::from(under.base.1.clone()) + exact(under.d[1], offset)?) / &two_n;
+    // (how many of the units a face's side is)
+    let units = RBig::from(IBig::ONE << (levels - shift) as usize);
+    // A face's ideal point of a (u, v), as floats
+    let ideal = |f: usize, u: f64, v: f64| [u + faces.frames.ev_x[f] * v, faces.frames.ev_y[f] * v];
+    // The corner a face's side s starts from (its first corner again past the last)
+    let corner = |f: usize, s: usize| {
+        let (u, v) = side_uv(s % mesh.sides(f), &RBig::ZERO, mesh.sides(f));
+        ideal(f, float_of(&u), float_of(&v))
+    };
+    // A side of a face: along it (from its first corner on) and into the face, unit vectors, and its length
+    let side_of = |f: usize, s: usize| {
+        let (a, b, past) = (corner(f, s), corner(f, s + 1), corner(f, s + 2));
+        let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+        let length = dx.hypot(dy);
+        let along = [dx / length, dy / length];
+        let inward = if along[0] * (past[1] - a[1]) - along[1] * (past[0] - a[0]) > 0.0 { 1.0 } else { -1.0 };
+        (along, [-inward * along[1], inward * along[0]], length)
+    };
+    let mut uv: BTreeMap<i64, (RBig, RBig)> = BTreeMap::from([(under.face as i64, (u0, v0))]);
+    let mut queue = VecDeque::from([under.face]);
+    while let Some(f) = queue.pop_front() {
+        let (u, v) = uv[&(f as i64)].clone();
+        let sides = mesh.sides(f);
+        for s in 0..sides {
+            let Some((g, side, same)) = mesh.side_across(f, s) else { continue };
+            if g >= count || uv.contains_key(&(g as i64)) {
+                continue;
+            }
+            let (along, inward, length) = side_of(f, s);
+            // The side's point nearest (its corner past an end), and the way from it (units): a point of the side as
+            // it comes, then how much further along it the nearest is
+            let clamp = |t: RBig| t.max(RBig::ZERO).min(RBig::ONE);
+            let way = |t: &RBig| {
+                let (ue, ve) = side_uv(s, t, sides);
+                let [x, y] = ideal(f, float_of(&((&u - ue) * &units)), float_of(&((&v - ve) * &units)));
+                (x * along[0] + y * along[1], x * inward[0] + y * inward[1])
+            };
+            let t = clamp(side_t(&u, &v, s, sides));
+            // (a way past a float's range is past any reach, and says nothing of where the nearest point is)
+            let (on, off) = way(&t);
+            if !(on.is_finite() && off.is_finite()) {
+                continue;
+            }
+            let t = clamp(&t + exact(on / length, "a step along a side")? / &units);
+            let (on, off) = way(&t);
+            if !(on.hypot(off) <= reach) {
+                continue;
+            }
+            // The same way from the same point in the face across: along the side, and as far out of that face as it is
+            // into this one
+            let (over, into, across) = side_of(g, side);
+            let (on, off) = (if same { on } else { -on } * across / length, -off * across / length);
+            let (du, dv) = faces.frames.uv_float(g, on * over[0] + off * into[0], on * over[1] + off * into[1]);
+            let (ue, ve) = side_uv(side, &if same { t } else { RBig::ONE - t }, mesh.sides(g));
+            let step = "a step off a side";
+            uv.insert(g as i64, (ue + exact(du, step)? / &units, ve + exact(dv, step)? / &units));
+            queue.push_back(g);
+        }
+    }
+    uv.into_iter()
+        .map(|(f, (u, v))| {
+            let (x, y) =
+                faces.ideal_exact(f as usize, &u, &v).ok_or_else(|| Stop::Bad(format!("face {f} has no frame")))?;
+            Ok((f, Center { x, y, extra: 0.0 }))
+        })
+        .collect()
 }

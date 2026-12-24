@@ -16,7 +16,8 @@ use std::time::Instant;
 /// RECENT_FRAMES lower the resolution a step (a lone hitch doesn't), and FAST_FRAMES_TO_RAISE in a row without a miss
 /// raise it a step. A step up that turns out too slow doubles the wait before trying it again (up to
 /// MAX_RAISE_WAIT), so a resolution on the edge doesn't pulse. Frames further apart than IN_FLIGHT seconds aren't
-/// frames in a row.
+/// frames in a row (a tenth of a second till 24 December 2026: a PC at under ten frames a second, the one that needs it
+/// most, never had its resolution lowered).
 const MISSED_FRAME: f64 = 0.025;
 const RECENT_FRAMES: usize = 12;
 const MISSED_TO_LOWER: usize = 2;
@@ -26,7 +27,7 @@ const RESOLUTION_STEP: f64 = 0.05;
 /// The least share drawn at, whatever a map or the panel asks for (the add-on's auto_resolution.MIN_RESOLUTION; the
 /// panel's Resolution slider starts there too)
 pub(crate) const MIN_RESOLUTION: f64 = 0.2;
-const IN_FLIGHT: f64 = 0.1;
+const IN_FLIGHT: f64 = 0.5;
 /// A headset's. Its frames don't come a refresh or two apart as a screen's do: with the GPU full they come evenly, a
 /// little slower than the display (56 a second of 72: 17.8 ms each, none of them a "missed frame" by a screen's
 /// count, every one a judder of the whole view), and on a screen's numbers a dive sat there for good. So there the
@@ -42,6 +43,7 @@ const HEADSET_MAX_RAISE_WAIT: usize = 1728;
 
 /// The share of the view's pixels, across and down, the floor is worked out at (the add-on's AutoResolution): it drops
 /// a step while frames miss the display's refresh and comes back up once they've kept up for a while
+#[derive(Clone)]
 pub(crate) struct AutoResolution {
     /// A multiple of RESOLUTION_STEP, up to the setting
     resolution: Option<f64>,
@@ -181,13 +183,13 @@ pub(crate) struct Lens {
 
 /// The lens of the view drawn to. A headset's (eye: its eye's pixels): wide enough for both eyes' sides (and the head
 /// free to turn a little), its eye's pixels over the tangents they span (both as the Earth's view() takes them).
-/// A screen's: its camera's, the viewport's pixels over it.
+/// A screen's: its camera's, over it the viewport's pixels at its 3D scale (resolution.gd's).
 pub(crate) fn lens(viewport: &Gd<Viewport>, camera: &Gd<Camera3D>, eye: Option<Vector2>) -> Option<Lens> {
     if let Some(size) = eye {
         let (across, up) = HEADSET_TANGENTS;
         return (size.y >= 1.0).then(|| Lens { across, up, pixels: 0.5 * size.y as f64 / HEADSET_HALF_HEIGHT });
     }
-    let size = viewport.get_visible_rect().size;
+    let size = viewport.get_visible_rect().size * viewport.get_scaling_3d_scale();
     if !(size.x >= 1.0 && size.y >= 1.0) {
         return None;
     }

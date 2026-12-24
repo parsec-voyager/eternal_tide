@@ -6,6 +6,8 @@ config/name="Eternal Tide Drone Sim"
 run/main_scene="res://main.tscn"
 config/features=PackedStringArray("4.7")
 config/icon="res://icons/icon_512.png"
+; The log written as it's printed in an exported game too, as in the editor's: one that crashed left it empty
+run/flush_stdout_on_print=true
 
 [rendering]
 renderer/rendering_method="forward_plus"
@@ -19,6 +21,14 @@ shaders/enabled.android=true
 ; The head tracked from where it was when the app started (Local), not from the floor of the room (Stage): its offset
 ; from the drone's camera is scaled by the drone's size, so the eyes must start on it (xr.gd)
 openxr/reference_space=0
+; (off, as it is unless said: the headset's plugin, in checkouts that have it, asks before Godot has set it up, and each
+; start warned "Property not found")
+openxr/extensions/hand_tracking=false
+; A PC's headset (docs/pc-vr.md) is started by the game's own switch alone, --xr-mode on, which turns both of the above
+; on. Its controllers' buttons by a map of our own: Godot's has none for Valve's, HTC's or Microsoft's
+openxr/default_action_map.pc="res://vr_controllers.tres"
+; Where none is found the game's own menu says so (menu.gd), not a window of the system's
+openxr/startup_alert.pc=false
 
 [shader_globals]
 

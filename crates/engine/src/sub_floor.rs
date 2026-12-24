@@ -13,12 +13,11 @@
 use crate::bars::{self, Bars, Tables, Tiles};
 use crate::below::Below;
 use crate::cell_floor::{BuildAsk, BuildConstants, record};
-use crate::cells::{BarsAsk, Floor, bars_floor};
-use crate::centers::centers;
+use crate::cells::{BarsAsk, Floor, bars_floor, grown};
 use crate::chart::Chart;
 use crate::keep::{self, FLOAT_N};
 use crate::kept::places;
-use crate::levels::{Here, Levels, Map, SLACK, TRIM_MIN, apart, under};
+use crate::levels::{Here, Levels, Map, SLACK, TRIM_MIN, apart, centers_for};
 use crate::motif::{LevelBars, Motif};
 use crate::numbers::quotient;
 use crate::records::Built;
@@ -133,15 +132,12 @@ pub fn build(
     // face across the torus, for a build that draws the few tiles round the drone. Trimmed, it's built in 50 ms.)
     let exact = here.levels >= FLOAT_N && matches!(m.chart, Chart::Smooth(_));
     if level.window > m.overbuilt * keep && (level.tiles.len() > TRIM_MIN || exact) {
-        let seen = if here.levels >= FLOAT_N {
-            Some(centers(m.mesh, m.chart, m.faces, &world, &under(below), ask.foot, keep)?)
-        } else {
-            None
-        };
+        let seen = if here.levels >= FLOAT_N { Some(centers_for(m, &world, below, ask.foot, keep)?) } else { None };
         let none = BTreeMap::new();
         level.keep_near(
             rule,
             m.chart,
+            Some(m.mesh),
             m.faces,
             &world,
             seen.as_ref().map_or(&none, |found| &found.seen),
@@ -177,7 +173,7 @@ pub fn build(
     let rot: Vec<i64> = level.tiles.rot.iter().map(|&r| r as i64).collect();
     let mirror: Vec<u8> = level.tiles.mirror.iter().map(|&b| b as u8).collect();
     let rel: Vec<f64> = places(rule, &level.tiles.coef).into_iter().flatten().collect();
-    let (ev_x, ev_y, sigma, sigma_hi, twist) = (
+    let (ev_x, ev_y, mut sigma, mut sigma_hi, twist) = (
         of_face(&frames.ev_x),
         of_face(&frames.ev_y),
         of_face(&frames.sigma),
@@ -185,6 +181,15 @@ pub fn build(
         of_face(map.twist),
     );
     debug_assert_eq!(rel.len(), 2 * count);
+    let tables = map.drawing.tables();
+    let small = rule.shrink_float(level.d, 0);
+    let grow = rule.q_grow(-level.d);
+    let ends = |f: i64| {
+        let root = level.roots.get(&f).ok_or_else(|| Stop::Bad(format!("no root for face {f}")))?;
+        keep::ends(rule, frames, f, &root.tau, &grow)
+    };
+    let of = (level.tiles.face.as_slice(), kind.as_slice(), rel.as_slice());
+    let uneven = grown(m.mesh, &tables, small, of, (&ev_x, &ev_y), &ends, [&mut sigma, &mut sigma_hi])?;
     let tiles = Tiles {
         face: &level.tiles.face,
         kind: &kind,
@@ -199,14 +204,11 @@ pub fn build(
         sigma: &sigma,
         sigma_hi: &sigma_hi,
         twist: &twist,
+        uneven: &uneven,
         sides: sides.as_ref().map(|(normals, offsets)| (normals.as_slice(), offsets.as_slice())),
     };
 
-    let bars_level = bars::Level {
-        scale: level.scale,
-        small: rule.shrink_float(level.d, 0),
-        unit: Some(quotient(&IBig::ONE, &here.world.n)),
-    };
+    let bars_level = bars::Level { scale: level.scale, small, unit: Some(quotient(&IBig::ONE, &here.world.n)) };
     let view = bars::View {
         center: ask.center,
         window: ask.reach,
@@ -222,7 +224,6 @@ pub fn build(
         bars::Measures { bar_flatness, push_share, push_step, push_least_height, push_least_sin, split_ahead };
     let outlined = borrowed(&map.drawing.outlined);
     let cores = map.drawing.cores.as_deref().map(borrowed);
-    let tables = map.drawing.tables();
     let bars_ask = BarsAsk {
         tables: &tables,
         level: &bars_level,

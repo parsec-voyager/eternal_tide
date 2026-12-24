@@ -2,7 +2,8 @@ extends Control
 ## The drone's HUD as the add-on draws it (its hud.py, hud_draw.py, horizon.py and velocity.py), over the view: the ring
 ## round its middle (and crosshairs), the gimbals (a square for each stick with a dot where it is, its value and its
 ## deadzone), the readouts (the frame rate first), the horizon (a line level with what's down, circles 45 degrees either
-## side of it, dots on down and up) and the velocity marker (where the drone flies; an X on it flying backward).
+## side of it, dots on down and up) and the velocity marker (where the drone flies; an X on it flying backward). And one
+## mark of its own, on a map with a way home (ErRooms.way_home()): an arrow that points there.
 ## Everything is in the HUD's space as the add-on's is: x right, y up, z ahead of the camera, in HUD units, 0.1 of
 ## which ahead is the camera's clip start, so it's as big on screen at any scale, drawn through the camera's own lens.
 ## Its text shows with the rest of the text (F1).
@@ -69,6 +70,17 @@ const TICK_LENGTH := 0.0035
 const VELOCITY_LINE := 0.00045
 const VELOCITY_RESOLUTION := 64
 const MIN_SPEED := 0.05
+## The way home's mark: an arrow on a circle about the middle of the view, HOME_RING across from it to there (the tangent
+## of the angle), that points the way to turn, or with home inside the circle a little house on it. HOME_SIZE (as
+## HOME_RING) is from its middle to its tip, its points in those (up is up), with a dark edge HOME_EDGE wide round them.
+## Its color is the first room's beams' (tools/rooms_map.py), brighter
+const HOME_RING := 2.2 * RING_RADIUS / SHAPE_DEPTH
+const HOME_SIZE := 0.028
+const HOME_ARROW := [Vector2(0.0, 1.0), Vector2(0.8, -0.8), Vector2(0.0, -0.4), Vector2(-0.8, -0.8)]
+const HOME_HOUSE := [Vector2(0.0, 1.0), Vector2(1.0, 0.1), Vector2(0.65, 0.1), Vector2(0.65, -0.8), Vector2(-0.65, -0.8),
+	Vector2(-0.65, 0.1), Vector2(-1.0, 0.1)]
+const HOME_EDGE := 0.22
+const HOME_COLOR := Color(1.0, 0.6, 0.2)
 # Solid mode's colors (hud_draw.py's COLORS, LIGHT_MARKS, LIGHT_BANDS): the HUD's, the gimbals' marks', their deadzones'
 const COLOR := Color(0.72, 0.72, 0.72)
 const MARKS := Color(0.25, 0.25, 0.25)
@@ -76,31 +88,34 @@ const BANDS := Color(0.52, 0.52, 0.52)
 
 
 ## The HUD's layers, bottom to top, each drawn again only when what it shows changes, and the marks that only move
-## (the velocity marker, the gimbals' dots) drawn once and moved: every line and fill drawn is a GPU buffer made on
+## (the velocity marker, the way home's, the gimbals' dots) drawn once and moved: every line and fill drawn is a GPU buffer made on
 ## the main thread, and drawn whole every frame the HUD was 28 of them and a millisecond a frame, 4 at times (19
 ## December 2026). This node draws nothing: its _draw(), every frame where its own drawing was (after every script has
 ## moved the camera), sets the layers.
 ##   under   the horizon and orbit's pivot's mark
 ##   fills   the crosshairs' spikes, the gimbals' squares and their deadzones
 ##   marker  the velocity marker
+##   home    the way home's mark
 ##   lines   the ring and the gimbals' cross marks
 ##   dots    the gimbals' dots
 ##   words   the gimbals' values and the readouts
 var under: Control
 var fills: Control
 var marker: Node2D
+var home: Node2D
 var lines: Control
 var dots: Array[Node2D] = []
 var words: Control
 ## What each layer was last drawn from, and what the layers draw: the map's HUD settings, the way down
 ## (the world's), the pivot's (zero for none), whether the marks of places are drawn (placed()), the velocity marker's
-## X (flying backward), and the texts (each its words, anchor, height, align and middle)
+## X (flying backward), whether home is in the way home's circle (homeward()), and the texts (each its words, anchor, height, align and middle)
 var drawn_from := {}
 var settings := {}
 var down := Vector3.ZERO
 var pivot := Vector3.ZERO
 var down_placed := true
 var backward := false
+var home_near := false
 var texts := []
 
 
@@ -110,11 +125,13 @@ func _ready() -> void:
 	under = Control.new()
 	fills = Control.new()
 	marker = Node2D.new()
+	home = Node2D.new()
 	lines = Control.new()
 	words = Control.new()
 	layer(under, draw_under)
 	layer(fills, draw_fills)
 	layer(marker, draw_marker)
+	layer(home, func() -> void: draw_home(home, home_near, Vector2.ZERO, HOME_SIZE * focal()))
 	layer(lines, draw_lines)
 	for k in range(2):
 		var dot := Node2D.new()
@@ -365,6 +382,28 @@ func velocity_marker(behind: bool) -> Array:
 	return shapes
 
 
+## Where the way home's mark is, for home along way (the HUD's space, any length): whether home is inside the circle, the
+## mark's place (its x and y at a depth of 1), and how far its arrow is turned from up, to the right (radians)
+static func homeward(way: Vector3) -> Array:
+	var aside := Vector2(way.x, way.y)
+	if way.z > 0.0 and aside.length() <= HOME_RING * way.z:
+		return [true, aside / way.z, 0.0]
+	# (right behind, any way to turn is as good)
+	aside = aside.normalized() if aside.length() > 1e-6 * absf(way.z) else Vector2.DOWN
+	return [false, aside * HOME_RING, atan2(aside.x, aside.y)]
+
+
+## The way home's mark drawn on a layer about middle (pixels), size pixels from there to its tip: the arrow, or the house
+static func draw_home(on: CanvasItem, near: bool, middle: Vector2, big: float) -> void:
+	var points: PackedVector2Array = Transform2D(0.0, Vector2(big, -big), 0.0, middle) * PackedVector2Array(HOME_HOUSE if near else HOME_ARROW)
+	for shape in [[Geometry2D.offset_polygon(points, HOME_EDGE * big, Geometry2D.JOIN_ROUND)[0], STRIPE_DARK], [points, HOME_COLOR]]:
+		var screen: PackedVector2Array = shape[0]
+		on.draw_colored_polygon(screen, shape[1])
+		# (its edge smooth: a filled shape's is not)
+		screen.append(screen[0])
+		on.draw_polyline(screen, shape[1], 1.0, true)
+
+
 ## The gimbals in the map's HUD settings: each its side (-1 left, 1 right), its axis across and its axis up
 func gimbals() -> Array:
 	return [[-1.0, 3, 2], [1.0, 0, 1]] if settings["gimbals"] else []
@@ -373,14 +412,18 @@ func gimbals() -> Array:
 ## Every frame: what the layers show taken from the map and the camera as they are now, each layer drawn again if
 ## its own has changed, the moved marks put in place
 func _draw() -> void:
-	var on: bool = map != null and camera != null and map.has_method("hud")
+	var on: bool = map != null and camera != null and map.has_method("hud") and not camera.plain
 	settings = map.hud() if on else {}
 	on = not settings.is_empty()
+	# (the Easy controls fly by no sticks to show)
+	if on and camera.easy:
+		settings["gimbals"] = false
 	# (each layer's visible set once a frame: shown again, a layer is drawn again)
 	for node in [under, fills, lines, words]:
 		node.visible = on
 	if not on:
 		marker.visible = false
+		home.visible = false
 		for dot in dots:
 			dot.visible = false
 		return
@@ -417,6 +460,15 @@ func _draw() -> void:
 	if marker.visible:
 		marker.position = at(marked * (VELOCITY_DEPTH / marked.z))
 		redraw(marker, [lens, backward])
+	# The way home, on a map with one
+	var to_home: Vector3 = map.way_home() if map.has_method("way_home") else Vector3.ZERO
+	home.visible = to_home != Vector3.ZERO and placed(to_home)
+	if home.visible:
+		var mark := homeward(in_hud(to_home))
+		home_near = mark[0]
+		home.position = at(Vector3(mark[1].x, mark[1].y, 1.0))
+		home.rotation = mark[2]
+		redraw(home, [lens, home_near])
 	var boxes := gimbals()
 	for k in range(dots.size()):
 		dots[k].visible = k < boxes.size()

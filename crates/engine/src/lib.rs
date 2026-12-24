@@ -19,6 +19,13 @@
 //! - [`level`]: a level's tiles near the drone as arrays, and the next level's from them.
 //! - [`mandelbrot`]: a Mandelbrot floor's exact numbers: where it is in the complex plane, reference orbits in fixed
 //!   point and the search for a longer-lived one, the skip-ahead tables made from one.
+//! - [`march`]: the solid fractals drawn by marching rays (the Menger sponge, the Mandelbulb): how far a point is from one
+//!   at any depth, and what a view's shader is given to draw the same.
+//! - [`copies`]: maps made of copies of themselves (trees whose branches end in trees): their rules, where a flight is in
+//!   one, exactly, however deep or high, and the search for the nearest surface.
+//! - [`place`]: where a map is in a fractal, exactly, at any depth, and the loops that keep its numbers near 1.
+//! - [`surface`]: what a flight asks of a fractal's surface, the same of every fractal map: the nearest point, how far a
+//!   line may go, whether a move or a ray meets it.
 //! - [`levels`]: a substitution map's kept levels: each cut from the one above it once, shared by the tick and the builds.
 //! - [`mesh`]: a mesh's lattice near a point, face by face: what a surface map's frames stand on.
 //! - [`mesh_giants`]: a surface map's giant frames levels: the pieces reaching a window round the camera, exactly.
@@ -84,6 +91,7 @@
 //! - [`cell_floor`]: a cells map's floor kept from tick to tick (records, giant levels, builds).
 //! - [`giants`]: a cells map's giant floor levels' answers: the edge and tint of the level the drone is in.
 //! - [`records`]: a floor's levels and builds as recorded between ticks.
+//! - [`threads`]: the ones nobody here waits for, for a host to see them end.
 //! - [`tick`]: a floor tick's measurement: the levels wanted, by the drone's height and the sight.
 //! - [`motion`]: the drone's motion over the surface, smoothed: its descent (d ln h / dt), speed and the builds' costs.
 //! - [`closest`]: the nearest triangle and ray hits on a scene's meshes.
@@ -105,6 +113,7 @@ pub mod cells;
 pub mod centers;
 pub mod chart;
 pub mod closest;
+pub mod copies;
 pub mod faces;
 pub mod floor;
 pub mod fractal;
@@ -120,6 +129,7 @@ pub mod layout;
 pub mod level;
 pub mod levels;
 pub mod mandelbrot;
+pub mod march;
 pub mod mesh;
 pub mod mesh_giants;
 pub mod mesh_pieces;
@@ -129,6 +139,7 @@ pub mod near;
 pub mod numbers;
 pub mod patch;
 pub mod pieces;
+pub mod place;
 pub mod planet;
 pub mod records;
 pub mod rooms;
@@ -155,6 +166,9 @@ pub mod sub_tick;
 pub mod subdivide;
 pub mod supply;
 pub mod supply_bounds;
+pub mod supply_fit;
+pub mod surface;
+pub mod threads;
 pub mod tick;
 pub mod tiling;
 pub mod view;

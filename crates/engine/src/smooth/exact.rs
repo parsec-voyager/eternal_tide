@@ -225,7 +225,7 @@ pub(super) fn half() -> RBig {
 
 impl Kind {
     /// The corners' places as whole numbers.
-    fn corners_whole(self) -> &'static [(i64, i64)] {
+    pub(super) fn corners_whole(self) -> &'static [(i64, i64)] {
         match self {
             Kind::Quad => &[(0, 0), (1, 0), (1, 1), (0, 1)],
             Kind::Triangle => &[(0, 0), (1, 0), (0, 1)],
@@ -238,6 +238,34 @@ impl Kind {
         match self {
             Kind::Quad => !(s.less(&zero) || t.less(&zero) || one.less(s) || one.less(t)),
             Kind::Triangle => !(s.less(&zero) || t.less(&zero) || one.less(&s.plus(t))),
+        }
+    }
+
+    /// [`Kind::clamp`] for exact numbers: the face's point nearest (s, t).
+    fn clamp_exactly<N: Number>(self, s: &N, t: &N) -> (N, N) {
+        let (zero, one) = (N::of(&RBig::ZERO), N::of(&RBig::ONE));
+        let up = |x: &N| if x.less(&zero) { zero.clone() } else { x.clone() };
+        let down = |x: N| if one.less(&x) { one.clone() } else { x };
+        let (s, t) = (up(s), up(t));
+        match self {
+            Kind::Quad => (down(s), down(t)),
+            Kind::Triangle => {
+                let over = s.plus(&t).minus(&one);
+                if !zero.less(&over) {
+                    return (s, t);
+                }
+                let back = over.times(&half());
+                let (s, t) = (up(&s.minus(&back)), up(&t.minus(&back)));
+                let over = s.plus(&t).minus(&one);
+                if !zero.less(&over) {
+                    (s, t)
+                } else if t.less(&s) {
+                    (s.minus(&over), t)
+                } else {
+                    let t = t.minus(&over);
+                    (s, t)
+                }
+            }
         }
     }
 
@@ -380,11 +408,14 @@ impl Smooth {
 
     // ----- the exact questions -----
 
-    /// [`Smooth::relocated`] exactly: face f's point (u, v) as (the face it's on, its u and v there).
+    /// [`Smooth::relocated`] exactly: face f's point (u, v) as (the face it's on, its u and v there), clamped to the last
+    /// face where it's past MOST_HOPS of them, or past the mesh's edge, as the floats' is. (An error till 24 December
+    /// 2026: a coarse level's tile is many times a small face's size, its frame's ends six sides off it, and past 24
+    /// levels down no coarse build over one of 288 of the smooth Darb torus's 1,980 faces came back.)
     pub fn relocated_exactly<N: Number>(&self, face: usize, u: &N, v: &N) -> Result<(usize, N, N), Stop> {
         let (mut f, mut u, mut v) = (face, u.clone(), v.clone());
         let zero = N::of(&RBig::ZERO);
-        for _ in 0..=MOST_HOPS {
+        for _ in 0..MOST_HOPS {
             let kind = self.kinds[f];
             if kind.holds(&u, &v) {
                 return Ok((f, u, v));
@@ -426,7 +457,8 @@ impl Smooth {
             (u, v) = moved;
             f = g as usize;
         }
-        bad(format!("face {f}: a point past its sides too far to place"))
+        let (u, v) = self.kinds[f].clamp_exactly(&u, &v);
+        Ok((f, u, v))
     }
 
     /// An irregular face's point at exact (u, v): the leaf it's in, or its point if it's an extraordinary vertex's.
@@ -580,7 +612,7 @@ impl Smooth {
         };
         let n = self.order;
         let s0 = self.exact_point(face, &u, &v)?;
-        let (e, _c) = leaf.expansion(n, &u, &v, &h, &s0, [0.0, 0.0])?;
+        let (e, _c, _) = leaf.expansion(n, &u, &v, &h, &s0, [0.0, 0.0], false)?;
         let at = |a: usize, b: usize| [0, 1, 2].map(|x| e[(a * n + b) * 3 + x]);
         let scale = crate::numbers::int_float(m);
         Ok((at(1, 0), at(0, 1), at(1, 1).map(|x| x * scale)))

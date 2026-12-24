@@ -10,7 +10,7 @@ use eternal_return_engine::inside::CellMotif;
 use eternal_return_engine::mesh::Mesh;
 use eternal_return_engine::motion::Motion;
 use eternal_return_engine::records::Built;
-use eternal_return_engine::settle::Tunables;
+use eternal_return_engine::settle::{Action, Tunables};
 use eternal_return_engine::tick::Settings;
 
 fn job(asked: f64, urgent: bool) -> Job {
@@ -36,8 +36,8 @@ fn builds_under_way_in_the_order_they_were_asked_for() {
     assert_eq!(floor.jobs.iter().map(|(d, _)| *d).collect::<Vec<_>>(), vec![3, 5], "gone and asked again: last");
 }
 
-#[test]
-fn a_start_is_the_hosts_and_a_finished_build_is_taken_in() {
+/// `test` run over a cube's floor, the drone a quarter out from the middle of a face
+fn over_a_cube(test: impl FnOnce(Map, Settings, Tunables)) {
     let positions: Vec<[f64; 3]> =
         (0..8).map(|v| [(v & 1) as f64, ((v >> 1) & 1) as f64, ((v >> 2) & 1) as f64]).collect();
     let faces = vec![
@@ -98,19 +98,13 @@ fn a_start_is_the_hosts_and_a_finished_build_is_taken_in() {
         split_follow: 0.7,
         write_faces: 20000,
         dive_lead: 0.0,
+        aside_follow: 0.0,
     };
-    let (mut floor, mut motion) = (CellFloor::default(), Motion::default());
-    // Nothing drawn at a start: the host builds here and now
-    let ticked = floor
-        .tick(&mut motion, &map, [0.5, 0.5, -0.25], settings.clone(), &tunables, 0.0, 0.0, true, true, vec![])
-        .unwrap();
-    assert!(matches!(ticked, Ticked::Start));
-    // A build asked for and finished: kept to write, its job done, its cost learned
-    floor.submitted(
-        2,
-        Job { asked: 0.0, priority: -1.0, center: [0.5, 0.5, 0.0], world: text.into(), coarse: false, urgent: true },
-    );
-    let built = Built {
+    test(map, settings, tunables);
+}
+
+fn built() -> Built {
+    Built {
         center: [0.5, 0.5, 0.0],
         camera: None,
         window: 50.0,
@@ -123,13 +117,74 @@ fn a_start_is_the_hosts_and_a_finished_build_is_taken_in() {
         urgent: None,
         faces: 4,
         held: None,
-    };
-    let done = vec![Finished::Built { d: 2, world: text.into(), built, ran: Some(0.004) }, Finished::Failed { d: 9 }];
-    floor.tick(&mut motion, &map, [0.5, 0.5, -0.25], settings, &tunables, 0.05, 0.05, true, true, done).unwrap();
-    assert!(floor.jobs.is_empty());
-    assert_eq!(motion.costs.guess("floor plain", 1.0, 0.02), 0.004);
-    // The latency, from asked to collected, smoothed from its first guess: 0.1 + 0.2 (0.05 - 0.1)
-    assert!((motion.wait("floor") - 0.09).abs() < 1e-12);
-    let (_, ready) = floor.records.summary();
-    assert_eq!(ready, vec![2]);
+    }
+}
+
+#[test]
+fn a_start_is_the_hosts_and_a_finished_build_is_taken_in() {
+    over_a_cube(|map, settings, tunables| {
+        let (mut floor, mut motion) = (CellFloor::default(), Motion::default());
+        // Nothing drawn at a start: the host builds here and now
+        let ticked = floor
+            .tick(&mut motion, &map, [0.5, 0.5, -0.25], settings.clone(), &tunables, 0.0, 0.0, true, true, vec![])
+            .unwrap();
+        assert!(matches!(ticked, Ticked::Start));
+        // A build asked for and finished: kept to write, its job done, its cost learned
+        floor.submitted(
+            2,
+            Job {
+                asked: 0.0,
+                priority: -1.0,
+                center: [0.5, 0.5, 0.0],
+                world: map.text.into(),
+                coarse: false,
+                urgent: true,
+            },
+        );
+        let done = vec![
+            Finished::Built { d: 2, world: map.text.into(), built: Box::new(built()), ran: Some(0.004) },
+            Finished::Failed { d: 9 },
+        ];
+        floor.tick(&mut motion, &map, [0.5, 0.5, -0.25], settings, &tunables, 0.05, 0.05, true, true, done).unwrap();
+        assert!(floor.jobs.is_empty());
+        assert_eq!(motion.costs.guess("floor plain", 1.0, 0.02), 0.004);
+        // The latency, from asked to collected, smoothed from its first guess: 0.1 + 0.2 (0.05 - 0.1)
+        assert!((motion.wait("floor") - 0.09).abs() < 1e-12);
+        let (_, ready) = floor.records.summary();
+        assert_eq!(ready, vec![2]);
+    });
+}
+
+#[test]
+fn only_a_level_built_already_is_built_to_hold() {
+    over_a_cube(|mut map, settings, tunables| {
+        let (mut floor, mut motion) = (CellFloor::default(), Motion::default());
+        let ask = |d| Action::Ask {
+            d,
+            shown: 1.0,
+            coarse: false,
+            priority: -1.0,
+            urgent: true,
+            center: [0.5, 0.5, 0.0],
+            reach: 1.0,
+        };
+        let holds = |floor: &CellFloor, d| floor.build_ask_held(&ask(d), 1024.0).expect("after a tick").held.is_some();
+        // A dive down and a little forward, level 2's build done on the way
+        let mut dive = |floor: &mut CellFloor, height: f64, now: f64, done: Vec<Finished>| {
+            map.height = -height;
+            map.foot = [0.5 - 0.1 * height, 0.5, 0.0];
+            let camera = [map.foot[0], 0.5, -height];
+            floor.tick(&mut motion, &map, camera, settings.clone(), &tunables, now, now, true, true, done).unwrap();
+        };
+        dive(&mut floor, 0.25, 0.0, vec![]);
+        floor.submitted(2, job(0.0, true));
+        dive(&mut floor, 0.2, 0.05, vec![]);
+        assert!(!holds(&floor, 2) && !holds(&floor, 1), "nothing built yet: as they are");
+        let done = Finished::Built { d: 2, world: "4 2 0 8 8".into(), built: Box::new(built()), ran: Some(0.004) };
+        dive(&mut floor, 0.16, 0.1, vec![done]);
+        assert!(holds(&floor, 2), "built: the next one holds");
+        assert!(!holds(&floor, 1), "level 1 still has none");
+        // (asked to hold for no lower a drone: as it is, built or not)
+        assert!(floor.build_ask_held(&ask(2), 1.0).unwrap().held.is_none());
+    });
 }

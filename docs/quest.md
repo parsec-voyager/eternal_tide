@@ -1,7 +1,8 @@
 # The Quest 3
 
-How the headset's build is made, installed, tested and measured. The rules for using the headset (the hold, handing
-it back, cooling) are in [AGENTS.md](../AGENTS.md); its battery is in [testing.md](testing.md).
+How the headset's daily build is made, installed, tested and measured (the build for Meta's store:
+[quest-store.md](quest-store.md)). The rules for using the headset (the hold, handing it back, cooling) are in
+[AGENTS.md](../AGENTS.md); its battery is in [testing.md](testing.md).
 
 ## Building and installing
 
@@ -16,7 +17,7 @@ From the repo's root:
    Quest runs the app as a flat window.
 3. Parse-check the scripts on the desktop first (a `--test` script that `load()`s each `.gd` and checks
    `can_instantiate()`): Godot's export doesn't fail on GDScript parse errors, it ships them.
-4. `Godot --headless --path godot --export-debug "Quest" build/eternal_return_quest.apk`. The path is relative to
+4. `cp THIRD_PARTY.txt godot/` (the licenses, for the menu's Credits), then `Godot --headless --path godot --export-debug "Quest" build/eternal_return_quest.apk`. The path is relative to
    `--path`, so the APK lands in `godot/build/`. The first time, add `--install-android-build-template`.
 5. `~/Library/Android/sdk/platform-tools/adb install -r godot/build/eternal_return_quest.apk`; launch with `adb shell
    am start -n org.eternaltide.flight/com.godot.game.GodotAppLauncher`.
@@ -37,12 +38,22 @@ log buffer: `adb logcat -G 16M`.
 
 - `tools/quest_test.sh <out> <timeout s> --test=res://tests/xr_<name>.gd [--map=...]` writes the launch arguments
   over `adb shell run-as` (Android strips an intent's extras), restarts the app, follows logcat and takes a capture
-  at every `XR SHOT <name>` line. The left controller's X prints `XR SHOT markN`: the wearer marking a moment.
+  at every `XR SHOT <name>` line (within a second or so: print it once what's to be seen has been up a while, and wait
+  after it). The left controller's X prints `XR SHOT markN`: the wearer marking a moment.
 - Run a headset test on the desktop first.
+- With no headset at hand (a cloud session too): `tools/stand_in_headset.sh` runs the game in a made-up one on a Linux
+  machine (Monado, OpenXR's open runtime; its head sways): two eyes in one picture and OpenXR's own calls, so what
+  breaks for being drawn twice, by the head's place or in a part of the picture (`xr_march.gd`'s `--region=`) breaks
+  there. `tests/eye_pictures.gd` reads back what each eye is drawn. No frame rates, no foveation (`--bend=0.67` has the
+  solid fractals' own as at the panel's medium), and nothing of the vendors plugin's. With `--vr` it plays a PC's
+  headset instead ([pc-vr.md](pc-vr.md)).
 - Captures: `adb exec-out screencap` is 4128x2208, both eyes side by side, each eye rotated (the displays are
   canted: measure by corners and diagonals). `.eye.png`/`.png` are the middle crop, `.full.png` the whole. A capture
-  is black while the headset is off a face. For anything placed by where the eye is (sky shaders, things at
-  infinity, composition layers), look at both eyes in `.full.png`.
+  is black while the headset is off a face, and for some 6 seconds from an app's first frame: the headset's own shell
+  shows something then that it lets nobody record, and the whole recording is blanked while it's up (the log's
+  "hasInhibitedLayer = 1" and "setSecure ... secure=1", till "secure=0"; 24 December 2026, the headset on a table with
+  its controllers asleep). For anything placed by where the eye is (sky shaders, things at infinity, composition
+  layers), look at both eyes in `.full.png`.
 - `xr_loops.gd` without `--light` costs about 40 fps: its fps means nothing then.
 - The RadioMaster Pocket works on the Quest by USB-C (as "EdgeTX Radiomaster Pocket Joystick", the same mapping as
   the Mac). To test it while the Mac reaches the headset: with the Mac's cable in, `adb tcpip 5555` and `adb connect`,
@@ -65,11 +76,25 @@ log buffer: `adb logcat -G 16M`.
   fps; `xr.gd` asks for 72 from its first second (`watch_refresh`). Check the refresh rate before reading fps.
 - Dynamic resolution (the vendors plugin's default, `xr/openxr/extensions/meta/dynamic_resolution`) is on, and
   every headset frame rate rides on it: off, the fast dives fell from 50.1 to 33.0 fps (plane_penrose_frames) and
-  61.1 to 42.9 (monkey_triangles_smooth). The system picks the drawn size by GPU load (88% each way at light load).
+  61.1 to 42.9 (monkey_triangles_smooth). The system picks the drawn size by GPU load: 88% each way at light load, 50%
+  at the least (VrApi's `SF=`), so a view too heavy at "full resolution" has a quarter of its pixels. Godot doesn't
+  tell scripts the size: `xr_region.rs` reads it. It follows the load a second or two late: a heavy view right after a
+  light one is drawn at the light one's size at first, three times the pixels (one frame of 313 ms, the solid fractals').
   A GPU saving may show as a sharper picture before it shows as fps. Shaders: see
   [pitfalls.md](pitfalls.md) (never place anything by `SCREEN_UV` in the headset).
 - A viewport drawn with `UPDATE_ONCE` into an OpenXR composition layer gets a new static swapchain each draw: use
   `draw_now()` (`UPDATE_ALWAYS` one frame, then `DISABLED`) for anything redrawn often.
+- Never hide or free an OpenXR composition layer by its `visible` or `queue_free()`: use `xr.gd`'s `hide_layer()`,
+  `show_layer()` and `drop_layer()`. Godot 4.7 destroys a hidden layer's images as the next frame starts, while the GPU
+  may still be drawing the last one into them, which OpenXR forbids (xrDestroySwapchain). No harm of it is known: a
+  headset came through 300 shuttings hidden at once. `tests/xr_shut.gd` shuts the panel 300 times.
+
+- The headset's own menu open over the flight, or the headset off: OpenXR's session loses its focus
+  (`session_visible` after `session_focussed`; taken off, `session_synchronized` and `session_stopping` too). `xr.gd`
+  pauses there and puts the panel, the start menu and `gamepad.gd` to sleep till the focus is back
+  (`controls_gone()`, `controls_back()`), as Meta's store asks (its rules VRC.Quest.Functional.2 and
+  VRC.Quest.Input.4). A test's run only says so in its log ("xr: the headset's own menu took the controls"): its
+  numbers from there on aren't a flight's in front.
 
 ## Measuring the frame rate
 
@@ -80,7 +105,7 @@ log buffer: `adb logcat -G 16M`.
 - **Lighting:** Godot's lit materials were half the GPU's frame (23.9 ms against 12.1 ms for the unlit look,
   `look.gdshaderinc`). The look is the frames' and floors' default; `--lit` runs the old lighting.
 - **A held moment of a flight on the GPU:** push the flight to `files/tests/replay.jsonl` (as `tools/flights.sh
-  replay` does), then `tools/quest_test.sh <out> 200 --map=... --spectator --no-link
+  replay` does), then `tools/quest_test.sh <out> 240 --map=... --spectator --no-link
   --replay-state=user://tests/replay.jsonl --replay-from=<s> --replay-hold=<s> --test=res://tests/xr_gpu.gd` and
   `python3 tools/gpu_segments.py <out>`. Find the heavy seconds in the flight log (`worst.gpu_ms`).
 - **The GPU by render stage** (the tool to use): `adb shell ovrgpuprofiler -e org.eternaltide.flight` (detailed mode,
@@ -98,6 +123,15 @@ log buffer: `adb logcat -G 16M`.
   there means GPU-throttled, not CPU), and Godot's TIME_PROCESS monitor is the last second's maximum, not a frame's.
   The logs have per-second means (`gpu_ms`, `render_ms`, `tick_ms`).
 - A replay's fps in the headset is lower than the pilot's (following costs): take fps from the pilot's own log.
-- `scaling_3d_scale` on the XR viewport costs an upscale pass: not a way to save GPU time.
+- **Never `scaling_3d_scale` on the XR viewport:** nothing is drawn. The system's dynamic resolution has the view drawn
+  in a part of its picture, and Godot 4.7.2 holds that part against the scaled picture, which it doesn't fit in ("When
+  supplying a custom region, it must be contained within the framebuffer rectangle", then "!draw_list.active"); the GPU
+  time of such a run is an empty frame's (22 December 2026: the solid fractals at 0.7 and 0.5). Once the system has made
+  the part small enough, a heavy view is drawn again, at the part's own size. To draw a thing in fewer pixels: a pass
+  into a picture of its own, laid over the view by each pixel's own ray (`march_low.rs`, `march_picture.gdshader`).
+- **A picture of its own gets nothing of what the system does for the view:** neither its smaller size under load nor its
+  foveation (the edges coarser). At half of the view's full size, all as fine, the solid fractals took 1.4 to 1.5 times
+  the time of the view at "full resolution", which was itself at half size by then (22 December 2026). So size it by the
+  part the view is drawn in, and make its edges coarser yourself (`march_low.rs`, `bent()`): then 88 ms fell to 18.6.
 - The headset's settings change its frame rates (antialiasing above all): compare fps only between runs with the
   same settings ([testing.md](testing.md)).

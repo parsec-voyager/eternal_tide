@@ -1,10 +1,10 @@
 """Every recorded flight-features scenario (tools/record_reference_features.py's SCENARIOS), and flights on the maps with
 their own measures and configs (MAPS), flown through the add-on's own flight with tools/core_shadow_probe.py beside it:
-the core's flight (eternal_return_flight, as Godot's host flies) against the add-on's, tick by tick (TODO.md section
-9's shadow run). Run with the system Python, from the repo root, after building the binding into
-python/eternal_return_core/_native.abi3.so (its Scene and Drone; or SHADOW_NATIVE):
+the core's flight (eternal_return_flight, as Godot's host flies) against the add-on's, tick by tick. Run with the
+system Python, from the repo root, after building the binding into python/eternal_return_core/_native.abi3.so (its Scene
+and Drone; or SHADOW_NATIVE), on a checkout of the add-on at f6fc22c, the last with a flight of its own:
 
-    python3 tools/core_shadow_all.py [scenario ...]
+    ETERNAL_RETURN=<that checkout> python3 tools/core_shadow_all.py [scenario ...]
 
 Prints each scenario's SHADOW lines: its ticks, how many parted, the worst of each measure (and its tick), how many
 times the settings changed in flight, the scaling configs applied (a click's, a let go's default_config) and how many
@@ -52,8 +52,8 @@ MAPS = {
                   {"start": {"click_select": "DarbTorus", "look_at": [0.0, -60.0859430858067, 8.782375786985668],
                              "track": True}, "duration": 20.0, "sticks": DIVE(1.0)}, None),
     "sphere_dive": ("A dive at the cube sphere: a sphere map's loop", f"{TESTS}/sphere/sphere_cube.blend", SPHERE, None),
-    "gems_dive": ("The gem galaxy's 30 s dive: an endless fractal's own measure, its anchor's loops and recenters, Keep "
-                  "Drone at Origin", f"{TESTS}/gem_galaxy/gem_galaxy.blend",
+    "gems_dive": ("The Cantor cubes' 30 s dive: an endless fractal's own measure, its anchor's loops and recenters, "
+                  "Keep Drone at Origin", f"{TESTS}/gem_galaxy/gem_galaxy.blend",
                   f"{TESTS}/gem_galaxy/flights/gems_dive.json", None),
     "gravity_toward": ("Gravity on with the target selected, the sticks at rest for two seconds: the drone falls toward "
                        "the target's origin", rec.SCENE, {"start": rec.START, "duration": 2.0, "sticks": rec.HOLD},

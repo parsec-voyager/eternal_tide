@@ -26,6 +26,9 @@ signal map_chosen(path: String)
 signal thumbnail_wanted
 ## The panel's X: the panel shut (main.gd's: in the headset the panel's layer goes with it)
 signal shut_wanted
+## The panel has shut (menu.gd comes back over a flight it was opened from), and the start menu's button in it pressed
+signal closed
+signal menu_wanted(page: String)
 
 ## Nothing, to look in where there's no dictionary (app())
 const NONE := {}
@@ -33,9 +36,18 @@ const SCHEMA := "res://settings_schema.json"
 const LAYOUT := "res://ui_layout.json"
 ## Where your settings are saved (a test flight's --profile=<path> keeps its own)
 var profile_path := "user://profile.json"
+## And with a PC's headset on, beside the screen's; whether they've only just been taken over from there
+const PC_HEADSET_PROFILE := "user://profile_vr.json"
+var taken_over := false
 ## A test flight with no profile of its own (--test without --profile): it flies with your settings and writes none
 ## of its own changes or pictures into them (nothing kept it from that till 18 December 2026)
 var borrowed := false
+## Whether the app has never been started here before: there are no settings of yours yet (menu.gd then asks what you'll
+## fly with)
+var first_start := false
+## The map (its map_name) whose own kept settings are put aside: the first lesson's while it's flown, which needs its
+## world as its file has it (lesson.gd)
+var put_aside := ""
 ## The panel's width and the space round it, in units of a window UNIT_HEIGHT high (scaled to the window: the panel is
 ## as much of it at any size or pixel density)
 const UNIT_HEIGHT := 1000.0
@@ -83,6 +95,9 @@ const PAD_ACTIONS := {
 	"throttle_forward": "Forward throttle on (a third); with it on: off",
 	"throttle_back": "Back throttle on (3D flight mode: a third); with it on: off",
 }
+## Maps renamed since they were exported: the name in their files' names, and theirs now (the Cantor cubes were the gem
+## galaxy until 23 December 2026)
+const RENAMED := {"gem_galaxy": "cantor_cubes"}
 
 var map
 ## The map's name (its file's), which its own saved settings go under, and its file
@@ -142,6 +157,8 @@ var instruments: Array[Control] = []
 ## flies (app fly_with). The Quest controllers as xr.gd reads them each frame (grips, triggers, sticks, the click's
 ## switch, the throttle), and a gamepad's as gamepad.gd does
 var headset := false
+## Whether that's a PC's headset (args.gd): other controllers than the Quest's, and a faster computer than it
+var pc := false
 ## The number pad: a headset has no keys to type a number with, so a number's value pressed with the pointer opens
 ## it (on the screen too with a test's --number-pad). What's typed so far, and what takes the number at OK
 var pad: PanelContainer
@@ -175,6 +192,9 @@ var mouse_before := Input.MOUSE_MODE_VISIBLE
 ## A map still loading (its settings not there yet: a big scene's glTF), attached once they are; your settings changed
 ## and not yet saved (saved SAVE_AFTER s on, not every step of a slider's drag)
 var waiting := false
+## How many times a setting or the controller has been changed (reload.gd: a map being loaded again beside this one
+## has them as they were)
+var changes := 0
 var dirty := false
 var since_change := 0.0
 const SAVE_AFTER := 0.5
@@ -188,6 +208,7 @@ var tab_left := {}
 ## Pause, Quit and the X, in a row over the list: the panel's left column with it
 var head_buttons: HBoxContainer
 var pause_button: Button
+var shut_button: Button
 var message: Label
 var units := 1.0
 
@@ -196,16 +217,29 @@ func _ready() -> void:
 	layer = 10
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	schema = load_schema()
-	layout = read_json(LAYOUT)
 	var openxr := XRServer.find_interface("OpenXR")
 	headset = openxr != null and openxr.is_initialized()
+	pc = headset and Args.pc()
+	layout = read_json(LAYOUT)
+	if pc:
+		# (its controllers may be anyone's)
+		layout = JSON.parse_string(JSON.stringify(layout).replace("Quest", "VR"))
 	for entry in layout.get("app", []):
 		# A setting whose default differs in the headset (each device keeps its own profile)
 		if headset and entry.has("headset_default"):
 			entry["default"] = entry["headset_default"]
+		# (and in a PC's: the computer draws it)
+		if pc and entry.has("pc_headset_default"):
+			entry["default"] = entry["pc_headset_default"]
+		# (and on a Mac's screen)
+		if not headset and OS.get_name() == "macOS" and entry.has("mac_default"):
+			entry["default"] = entry["mac_default"]
 		# A choice only the headset has (Fly With's Quest controllers)
 		if not headset and entry.has("headset_items"):
 			entry["items"] = entry["items"].filter(func(pair: Array) -> bool: return not entry["headset_items"].has(pair[0]))
+		# (and one only the screen has: its keyboard)
+		if headset and entry.has("screen_items"):
+			entry["items"] = entry["items"].filter(func(pair: Array) -> bool: return not entry["screen_items"].has(pair[0]))
 		schema.get_or_add("app", {})[entry["id"]] = entry
 	# A map's own settings (ErEarth's "earth" group, ErMandelbrot's "mandelbrot"), described in the layout too
 	for group in OWN_GROUPS:
@@ -217,13 +251,26 @@ func _ready() -> void:
 		elif argument == "--number-pad":
 			pad_always = true
 	var arguments := Array(Args.user())
-	borrowed = arguments.any(func(a: String) -> bool: return a.begins_with("--test=")) and not arguments.any(func(a: String) -> bool: return a.begins_with("--profile="))
-	var saved = read_json(profile_path)
+	var own_profile := arguments.any(func(a: String) -> bool: return a.begins_with("--profile="))
+	borrowed = arguments.any(func(a: String) -> bool: return a.begins_with("--test=")) and not own_profile
+	# (a PC's headset's begins as the screen's is, but for what flies and how much is drawn)
+	var from := profile_path
+	if pc and not own_profile:
+		profile_path = PC_HEADSET_PROFILE
+		if FileAccess.file_exists(profile_path):
+			from = profile_path
+	var saved = read_json(from)
 	if saved is Dictionary:
 		profile["settings"] = saved.get("settings", {})
 		profile["maps"] = saved.get("maps", {})
 		profile["devices"] = saved.get("devices", {})
 		profile["app"] = saved.get("app", {})
+	taken_over = from != profile_path and FileAccess.file_exists(from)
+	if taken_over:
+		for entry in layout.get("app", []):
+			if entry.has("headset_default"):
+				profile["app"].erase(entry["id"])
+	first_start = not FileAccess.file_exists(profile_path) and not borrowed
 	adopt_old_names()
 	build()
 	build_pad()
@@ -261,7 +308,7 @@ func load_schema() -> Dictionary:
 
 ## The map flown now (name: its file's): your saved settings applied to it, those for every map and then those for it,
 ## then every widget shown as its settings are
-func attach(new_map, name := "", path := "") -> void:
+func attach(new_map, name := "", path := "", dressed := false) -> void:
 	map = new_map
 	map_name = name
 	if path != "":
@@ -269,23 +316,30 @@ func attach(new_map, name := "", path := "") -> void:
 	waiting = map != null and map.has_method("settings_json") and map.settings_json() == ""
 	if map == null or not map.has_method("settings_json") or waiting:
 		return
-	# A map exported before a setting existed gets it at the add-on's default, as an old .blend opened with a newer
-	# add-on does (the map's own settings stay)
-	map.fill_settings(JSON.stringify(schema_defaults()))
-	for saved in [profile["settings"], profile["maps"].get(map_name, {})]:
-		for group in saved:
-			# (the app's own kept for a map aren't the map's: told below)
-			if group == "app":
-				continue
-			for id in saved[group]:
-				map.set_setting(group, id, JSON.stringify(saved[group][id]))
+	device_name = connected()
+	if not dressed:
+		dress(map)
 	# The app's settings that are kept by map (the HUD's lines and readouts): as this map has them
 	for key in items:
 		if items[key].get("group", "") == "app" and items[key].get("scope", "") == "map":
 			app_changed.emit(items[key]["id"], app(items[key]["id"]))
-	device_name = connected()
-	apply_device()
 	refresh()
+
+
+## The settings kept for the map flown put on a node of it: yours for every map, its own (but those put aside), the
+## controller's
+func dress(node) -> void:
+	# A map exported before a setting existed gets it at the add-on's default, as an old .blend opened with a newer
+	# add-on does (the map's own settings stay)
+	node.fill_settings(JSON.stringify(schema_defaults()))
+	for saved in [profile["settings"], {} if map_name == put_aside else profile["maps"].get(map_name, {})]:
+		for group in saved:
+			# (the app's own kept for a map aren't the map's: attach() tells them)
+			if group == "app":
+				continue
+			for id in saved[group]:
+				node.set_setting(group, id, JSON.stringify(saved[group][id]))
+	apply_device(node)
 
 
 ## Every setting's default in the schema (group -> id -> value), the app's left out (they're Godot's own)
@@ -440,6 +494,7 @@ func map_defaults(page: Control) -> void:
 
 
 func save() -> void:
+	changes += 1
 	dirty = true
 	since_change = 0.0
 
@@ -456,6 +511,7 @@ func _process(delta: float) -> void:
 	var now := connected()
 	if now != device_name and map != null and not waiting:
 		device_name = now
+		changes += 1
 		apply_device()
 		refresh()
 	if learning != "":
@@ -476,6 +532,11 @@ func _process(delta: float) -> void:
 ## Your settings written at once where the app closes or is set aside (Quit, the window closed, the headset taken
 ## off), not SAVE_AFTER on: a change made in that last half second was lost
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_EXIT_TREE:
+		# (one left to the thread pool as the game closes was let go after the scripts it's made of: a crash)
+		for saving in savings:
+			WorkerThreadPool.wait_for_task_completion(saving)
+		savings.clear()
 	if dirty and what in [NOTIFICATION_EXIT_TREE, NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED]:
 		write_profile()
 
@@ -496,8 +557,11 @@ func refresh() -> void:
 	if radio_button_label != null:
 		var at := int(app(RADIO_BUTTON))
 		radio_button_label.text = "Panel Button: %s" % ("none yet" if at < 0 else "the radio's button %d" % (at + 1))
-	# The sections for what flies
+	# The sections for what flies ("easy" while the Easy controls do: whatever they're flown with, a pilot's bindings and
+	# flight modes do nothing then)
 	var flying := String(app("fly_with"))
+	if flying != "joypad" and app("controls") == "easy":
+		flying = "easy"
 	for pair in by_input:
 		# (a section of a map's own, the Earth's or the Mandelbrot's, shows only on such a map)
 		# (and one "only" for all but some ways of flying, "!gamepad,quest": hidden while one of those flies)
@@ -536,7 +600,7 @@ func _input(event: InputEvent) -> void:
 		toggle()
 	elif key and event.keycode == KEY_ESCAPE and is_open:
 		set_open(false)
-	elif (event is InputEventJoypadButton or event is InputEventJoypadMotion) and app("fly_with") in ["gamepad", "joypad"]:
+	elif (event is InputEventJoypadButton or event is InputEventJoypadMotion) and (app("fly_with") in ["gamepad", "joypad"] or app("controls") == "easy"):
 		# A gamepad or radio that flies works the panel by its own controls (gamepad.gd: its Panel binding opens it,
 		# then nav()), not by Godot's own way with a controller: the event stops here
 		pass
@@ -588,6 +652,26 @@ func set_open(open: bool, by_controller := false) -> void:
 		Input.mouse_mode = mouse_before
 		get_tree().paused = false
 		pause_button.button_pressed = false
+		closed.emit()
+
+
+## The flight paused as by the panel's Pause, its button on, the panel open or not (the headset's own menu: xr.gd, which
+## puts the panel to sleep after). An Assign under way is given up, as it ends its own pause when nothing's moved and the
+## flight would go on under the menu; a setting just changed is saved now, as the app may be quit from there.
+func pause() -> void:
+	if learning != "":
+		stop_learn("")
+	if dirty:
+		write_profile()
+	pause_button.button_pressed = true
+	get_tree().paused = true
+
+
+## The open panel's X marked, for a controller's press to shut it
+func ready_to_shut() -> void:
+	nav_on = true
+	nav_pointer = 0.0
+	nav_to(shut_button)
 
 
 func place() -> void:
@@ -903,6 +987,13 @@ func place_nav_mark() -> void:
 ## share of its travel), more while it's held, the faster the further it's pushed; the second not before first s (a
 ## d-pad's: NAV_FIRST)
 func nav_sticks(x: float, y: float, delta: float, dead := 0.5, first := 0.0) -> void:
+	var step := stick_step(x, y, delta, dead, first)
+	if not step.is_empty():
+		nav(step[0], step[1])
+
+
+## The step that push makes this frame ([nav()'s action, whether it's a held stick's further one]), none: empty
+func stick_step(x: float, y: float, delta: float, dead: float, first: float) -> Array:
 	var way := Vector2i.ZERO
 	var push := 0.0
 	if absf(y) > dead and absf(y) >= absf(x):
@@ -913,17 +1004,17 @@ func nav_sticks(x: float, y: float, delta: float, dead := 0.5, first := 0.0) -> 
 		push = absf(x)
 	if way == Vector2i.ZERO:
 		nav_held = way
-		return
+		return []
 	var every := lerpf(NAV_SLOW, NAV_FAST, clampf((push - dead) / maxf(1.0 - dead, 1e-6), 0.0, 1.0))
 	var again := way == nav_held
 	if again:
 		nav_wait -= delta
 		if nav_wait > 0.0:
-			return
+			return []
 	nav_held = way
 	# (a d-pad's first repeat waits: it's all the way over at once, and a press as long as a finger's went two steps)
 	nav_wait = every if again else maxf(every, first)
-	nav("up" if way.y > 0 else ("down" if way.y < 0 else ("right" if way.x > 0 else "left")), again)
+	return ["up" if way.y > 0 else ("down" if way.y < 0 else ("right" if way.x > 0 else "left")), again]
 
 
 # ----- building -----
@@ -957,12 +1048,16 @@ func build() -> void:
 			quit_asked = QUIT_WAIT
 			quit_button.text = "Quit?")
 	head_buttons.add_child(quit_button)
-	var shut := pill("✕", Color(0.9, 0.5, 0.5))
-	shut.tooltip_text = "Close the panel"
-	shut.pressed.connect(func() -> void: shut_wanted.emit())
-	head_buttons.add_child(shut)
+	var menu := pill("Menu", Color(0.55, 0.6, 0.75))
+	menu.tooltip_text = "The start menu: the first lesson, the worlds"
+	menu.pressed.connect(func() -> void: menu_wanted.emit("list"))
+	head_buttons.add_child(menu)
+	shut_button = pill("✕", Color(0.9, 0.5, 0.5))
+	shut_button.tooltip_text = "Close the panel"
+	shut_button.pressed.connect(func() -> void: shut_wanted.emit())
+	head_buttons.add_child(shut_button)
 	var title := Label.new()
-	title.text = "Eternal Tide Drone Sim"
+	title.text = "Eternal Tide"
 	title.add_theme_font_size_override("font_size", 20)
 	title.add_theme_color_override("font_color", TEXT)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1049,7 +1144,7 @@ func build_page(tab: Dictionary, accent: Color) -> Control:
 	notes.append({"label": where, "back": back, "scopes": scopes, "own": own})
 	scope_note(notes[-1], {})
 	for section in tab.get("sections", []):
-		# A section for the headset only (the Quest controllers'): not on the screen
+		# A section for the headset only (the Quest controllers'): not on the screen; and one for the screen only
 		var only := String(section.get("only", ""))
 		if not headset and only == "quest":
 			continue
@@ -1058,7 +1153,7 @@ func build_page(tab: Dictionary, accent: Color) -> Control:
 		var box := PanelContainer.new()
 		box.add_theme_stylebox_override("panel", glass(Color(1.0, 1.0, 1.0, 0.04), 12.0, Color(accent, 0.35)))
 		page.add_child(box)
-		if only != "":
+		if only != "" and only != "screen":
 			by_input.append([box, only])
 		var rows := VBoxContainer.new()
 		rows.add_theme_constant_override("separation", 6)
@@ -1385,10 +1480,10 @@ func raw_axis(a: int) -> float:
 
 ## The controller's own settings applied (scope device): those kept for it, the map's own for the rest (a controller
 ## with nothing kept flies as the map was made)
-func apply_device() -> void:
-	if map == null:
+func apply_device(node = map) -> void:
+	if node == null:
 		return
-	var text: String = map.defaults_json()
+	var text: String = node.defaults_json()
 	var own = JSON.parse_string(text) if text != "" else null
 	var kept: Dictionary = profile["devices"].get(device_name, {})
 	for key in items:
@@ -1398,9 +1493,9 @@ func apply_device() -> void:
 		var group: String = item["group"]
 		var id: String = item["id"]
 		if kept.get(group, {}).has(id):
-			map.set_setting(group, id, JSON.stringify(kept[group][id]))
+			node.set_setting(group, id, JSON.stringify(kept[group][id]))
 		elif own is Dictionary and own.get(group, {}).has(id):
-			map.set_setting(group, id, JSON.stringify(own[group][id]))
+			node.set_setting(group, id, JSON.stringify(own[group][id]))
 
 
 ## This controller's settings forgotten: it flies with the map's own again
@@ -1578,11 +1673,18 @@ func build_custom(item: Dictionary, accent: Color) -> Control:
 			picture.pressed.connect(func() -> void: thumbnail_wanted.emit())
 			line.add_child(picture)
 			return line
+		"credits":
+			var line := HBoxContainer.new()
+			var credits := pill("Credits and Licenses", accent)
+			credits.tooltip_text = "What this app is made with, and its licenses"
+			credits.pressed.connect(func() -> void: menu_wanted.emit("credits"))
+			line.add_child(credits)
+			return line
 		"quest", "pad":
 			var quest: bool = item["custom"] == "quest"
 			var table := Control.new()
 			table.custom_minimum_size = Vector2(0, (QUEST_CONTROLS if quest else PAD_CONTROLS).size() * QUEST_ROW + 24)
-			table.tooltip_text = "What each %s control does, and each one now" % ("Quest controller" if quest else "gamepad")
+			table.tooltip_text = "What each %s control does, and each one now" % (("VR controller" if pc else "Quest controller") if quest else "gamepad")
 			table.draw.connect(func() -> void: draw_bound(table, accent, quest))
 			instruments.append(table)
 			return table
@@ -1626,7 +1728,7 @@ func draw_bound(on: Control, accent: Color, quest: bool) -> void:
 			elif not throttles.has(id):
 				doing.append("With a throttle: another %d%%" % roundi(given * boost) if quest else "With the throttle on: another third")
 		if id == "menu":
-			doing.append("This panel, open and shut")
+			doing.append("The menu, open and shut" if app("controls") == "easy" else "This panel, open and shut")
 		if quest and id == "right_trigger":
 			doing.append("the panel's click")
 		elif quest and id == "right_grip":
@@ -1711,7 +1813,8 @@ func draw_curve(on: Control, axis: String, accent: Color) -> void:
 
 ## Where the maps' pictures are kept: beside your profile (a test's profile keeps its own)
 func thumbnails_dir() -> String:
-	return profile_path.get_basename() + "_thumbnails"
+	# (the screen's and its computer's headset's the same)
+	return profile_path.trim_suffix("_vr.json").get_basename() + "_thumbnails"
 
 
 func thumbnail_path(name: String) -> String:
@@ -1719,16 +1822,18 @@ func thumbnail_path(name: String) -> String:
 
 
 ## A map's name, from its file's: what its card shows, and what its settings and its picture are kept under (without
-## the kind its file's name ends in)
+## the kind its file's name ends in; one renamed since goes by its name now)
 func name_of(path: String) -> String:
 	var name := path.get_file().trim_suffix(".json")
-	for kind in [".scene", ".earth", ".mandelbrot", ".sphere", ".fractal"]:
+	for kind in [".scene", ".earth", ".mandelbrot", ".sphere", ".fractal", ".march", ".rooms", ".copies"]:
 		name = name.trim_suffix(kind)
-	return name
+	return RENAMED.get(name, name)
 
 
 ## A sphere's and a fractal's settings and pictures were kept with the kind in their names ("sierpinski.fractal", as
-## their cards showed them) until 18 December 2026: taken over under the names without it, once
+## their cards showed them) until 18 December 2026, and a renamed map's under its old name: taken over under the names
+## they have now. That alone doesn't write your settings' file: they're saved so with your next change (a plain start
+## after a test in the headset wrote it, with nobody there, 24 December 2026)
 func adopt_old_names() -> void:
 	for old in profile["maps"].keys():
 		var name := name_of(String(old) + ".json")
@@ -1736,7 +1841,6 @@ func adopt_old_names() -> void:
 			if not profile["maps"].has(name):
 				profile["maps"][name] = profile["maps"][old]
 			profile["maps"].erase(old)
-			dirty = true
 	if borrowed:
 		return
 	var folder := DirAccess.open(thumbnails_dir())
@@ -1795,14 +1899,32 @@ func has_thumbnail() -> bool:
 	return borrowed or FileAccess.file_exists(thumbnail_path(map_name))
 
 
-## A picture of the view (main.gd's, without the panel, HUD or text) kept as the map flown's
-func keep_thumbnail(image: Image) -> void:
+## The maps' pictures being saved now (keep_thumbnail()), by the thread pool's numbers
+var savings: Array[int] = []
+
+
+## A picture of the view (main.gd's, without the panel, HUD or text) kept as a map's. It's made small and saved on
+## another thread, and put on the map's card alone: done in a frame, with every card made anew, that frame took an eighth
+## of a second, two seconds into each map's first flight (on the user's Mac, 24 December 2026)
+func keep_thumbnail(image: Image, name: String) -> void:
 	if borrowed:
 		return
 	DirAccess.make_dir_recursive_absolute(thumbnails_dir())
-	image.resize(320, maxi(1, roundi(320.0 * image.get_height() / image.get_width())), Image.INTERPOLATE_LANCZOS)
-	image.save_png(thumbnail_path(map_name))
-	build_maps()
+	var path := thumbnail_path(name)
+	var saving := WorkerThreadPool.add_task(func() -> void:
+		image.convert(Image.FORMAT_RGB8)
+		image.resize(320, maxi(1, roundi(320.0 * image.get_height() / image.get_width())), Image.INTERPOLATE_LANCZOS)
+		# (whole or not at all, if the game's quit meanwhile)
+		if image.save_png(path + ".part") == OK:
+			DirAccess.rename_absolute(path + ".part", path))
+	savings.append(saving)
+	while not WorkerThreadPool.is_task_completed(saving):
+		await get_tree().process_frame
+	WorkerThreadPool.wait_for_task_completion(saving)
+	savings.erase(saving)
+	for map in map_cards:
+		if name_of(map) == name:
+			map_cards[map].icon = ImageTexture.create_from_image(image)
 
 
 # ----- the look -----

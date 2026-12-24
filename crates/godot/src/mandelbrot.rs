@@ -932,6 +932,24 @@ impl INode3D for ErMandelbrot {
     }
 }
 
+impl drone::Reloaded for ErMandelbrot {
+    fn is_loaded(&self) -> bool {
+        self.mapping.is_some()
+    }
+
+    fn map_name(&self) -> &str {
+        &self.name
+    }
+
+    /// (its colors its file's own now, where a follower's are its pilot's; and the resolution this machine keeps up with
+    /// as it was found: started over, the picture turned sharper, and slower, for a while)
+    fn carried(&mut self, from: &Self, mut state: Value) -> Result<Value, String> {
+        state["look"] = self.look_state();
+        self.auto = from.auto.clone();
+        Ok(state)
+    }
+}
+
 impl ErMandelbrot {
     fn load(&mut self) -> Result<(), String> {
         let path = self.map_path.to_string();
@@ -1360,6 +1378,17 @@ impl ErMandelbrot {
         })
     }
 
+    /// Where a flight state's world is in another's (flight_between()): by where the two put the set, the floor's
+    /// heights by their units
+    fn placing(&mut self, from: &Value, to: &Value, _seconds: f64) -> Option<drone::Placing> {
+        let read = |state: &Value| mapping_of(state.get("world")?).ok();
+        let (from, to) = (read(from)?, read(to)?);
+        let scale = ldexp(from.mantissa / to.mantissa, from.exponent - to.exponent);
+        let apart = from.center.minus_scaled(&to.center, to.exponent).map(|x| x / to.mantissa);
+        let [x, y] = [0, 1].map(|k| to.anchor[k] + apart[k] - scale * from.anchor[k]);
+        Some(([x, y, 0.0], scale))
+    }
+
     /// follow(), its errors as text
     fn follow_state(&mut self, text: &str) -> Result<(), String> {
         let state = drone::read_state(text, "mandelbrot", &self.name)?;
@@ -1479,6 +1508,12 @@ impl ErMandelbrot {
     #[func]
     fn set_resolution(&mut self, share: f64, auto: bool) {
         (self.resolution, self.auto_resolution) = (share, auto);
+    }
+
+    /// Whether it adjusts itself, so that the view isn't to be drawn in fewer pixels for it (resolution.gd)
+    #[func]
+    fn sizes_itself(&self) -> bool {
+        self.auto_resolution
     }
 
     #[func]
