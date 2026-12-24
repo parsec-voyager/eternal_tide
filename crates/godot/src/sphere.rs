@@ -120,7 +120,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 mod globe;
-mod passes;
+pub(crate) mod passes;
 use globe::*;
 use passes::*;
 
@@ -451,6 +451,22 @@ impl INode3D for ErSphere {
         self.spent += began.elapsed().as_secs_f64();
         self.ticks += 1;
         crate::mesh_data::frame_end();
+    }
+}
+
+impl crate::drone::Reloaded for ErSphere {
+    fn is_loaded(&self) -> bool {
+        self.world.is_some()
+    }
+
+    fn map_name(&self) -> &str {
+        &self.name
+    }
+
+    /// (the resolution this machine keeps up with as it was found, as the Mandelbrot floor's)
+    fn carried(&mut self, from: &Self, state: Value) -> Result<Value, String> {
+        self.auto = from.auto.clone();
+        Ok(state)
     }
 }
 

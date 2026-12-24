@@ -864,11 +864,6 @@ impl Smooth {
         corner: Option<(usize, usize)>,
     ) -> Result<Arc<Leaf>, Stop> {
         let kind = self.kinds[face];
-        if let Some(corner) = kind.corners().iter().position(|&c| c == (u, v)) {
-            if let Some(leaf) = self.corner_leaf(face, corner)? {
-                return Ok(leaf);
-            }
-        }
         // (one of the thread's last leaves, if the point is strictly inside its piece and the walk would have come as
         // far down: the walk stops at the first regular piece on the point's way down, which is that one for every
         // point inside it, and gives up for a rougher answer only where it's `depth` down with no regular piece next)
@@ -888,6 +883,12 @@ impl Smooth {
                 })
             });
             if let Some(leaf) = found {
+                return Ok(leaf);
+            }
+        }
+        // (a face's corner is strictly inside no piece: none of the last leaves was it)
+        if let Some(corner) = kind.corners().iter().position(|&c| c == (u, v)) {
+            if let Some(leaf) = self.corner_leaf(face, corner)? {
                 return Ok(leaf);
             }
         }

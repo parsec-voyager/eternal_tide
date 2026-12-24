@@ -6,6 +6,8 @@ config/name="Eternal Tide Drone Sim"
 run/main_scene="res://main.tscn"
 config/features=PackedStringArray("4.7")
 config/icon="res://icons/icon_512.png"
+; The log written as it's printed in an exported game too, as in the editor's: one that crashed left it empty
+run/flush_stdout_on_print=true
 
 [rendering]
 renderer/rendering_method="forward_plus"
@@ -19,6 +21,9 @@ shaders/enabled.android=true
 ; The head tracked from where it was when the app started (Local), not from the floor of the room (Stage): its offset
 ; from the drone's camera is scaled by the drone's size, so the eyes must start on it (xr.gd)
 openxr/reference_space=0
+; (off, as it is unless said: the headset's plugin, in checkouts that have it, asks before Godot has set it up, and each
+; start warned "Property not found")
+openxr/extensions/hand_tracking=false
 
 [shader_globals]
 

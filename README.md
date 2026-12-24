@@ -11,7 +11,7 @@ real momentum and handles the same at every size, whether you're as big as a mou
 
 The worlds are made to be fallen into. There are spheres, rings, knots and planes covered in endless tilings, with
 frames of posts and horseshoe arches standing on them, and some of the patterns, like Penrose's, never repeat. There
-are fractals: a Sierpinski tetrahedron, a galaxy of gem-colored cubes that keep splitting, and the Mandelbrot set as
+are fractals: a Sierpinski tetrahedron, Cantor cubes made of ever smaller gem-colored ones, and the Mandelbrot set as
 a floor to skim over. And there's the Earth, from orbit down to the rooftops, in Google's photorealistic 3D tiles.
 
 Fly it on a computer, or standalone in a Meta Quest 3, with an RC radio, a gamepad or the Quest's own controllers. A
@@ -20,9 +20,9 @@ Tide is meant to be played for a crowd: live visuals for electronic music, with 
 
 It's a work in progress, flown so far on an Apple silicon Mac and a Quest 3. The game itself isn't available to download
 yet: the files under Releases are only its engine, packaged for the Blender add-on. To try it now,
-[build the game](#the-godot-game) and make its worlds in Blender with the
-[Eternal Tide add-on](https://github.com/parsec-voyager/eternal_tide_blender). The Earth also needs a Google Maps API
-key of your own.
+build the game and make its worlds in Blender with the
+[Eternal Tide add-on](https://github.com/parsec-voyager/eternal_tide_blender): [the guide](CONTRIBUTING.md) goes
+through both, and how to send in a change. The Earth also needs a Google Maps API key of your own.
 
 ## What's in this repo
 
@@ -79,7 +79,8 @@ scale (its floors and frames at every level), worked out as flat arrays for the 
   (`sub_ground`).
 - **Sphere maps:** the cube's and the icosahedron's charts, worlds, plans, frames' pieces and giant levels
   (`sphere_*`), and a planet's tiles (`planet`).
-- **Fractals:** the endless digit fractals (`fractal`) and the Mandelbrot floor (`mandelbrot`).
+- **Fractals:** the endless digit fractals (`fractal`), the Mandelbrot floor (`mandelbrot`), and the solid ones drawn a
+  ray a pixel (`march`: the Menger sponge and the Mandelbulb, a first trial).
 
 Not here yet: the builds the add-on still makes in Python, and its tick, which calls the engine a piece at a time
 ([TODO.md](TODO.md), "Blender on the Rust engine").
@@ -112,22 +113,37 @@ cargo build --release -p eternal_return_godot
 cp target/release/libeternal_return_godot.dylib godot/bin/      (.so on Linux, eternal_return_godot.dll on Windows; Godot closed)
 ```
 
+Opened by itself the game starts on its menu: a first lesson, the worlds, the settings. With a map named
+(`-- --map=res://maps/<map>.json`) it goes straight to the flight.
+
 For the Quest 3 (Android, arm64), `tools/fetch_godot_addons.sh` once (the OpenXR Vendors plugin: without it the
 headset shows the game as a flat window), then:
 
 ```
 cargo ndk -t arm64-v8a -P 29 build --release -p eternal_return_godot
 cp target/aarch64-linux-android/release/libeternal_return_godot.so godot/bin/android/arm64/
+cp THIRD_PARTY.txt godot/
 godot --headless --path godot --export-debug "Quest" build/eternal_return_quest.apk      (it lands in godot/build/)
 ```
+
+For someone else's computer (Windows, Linux or a Mac), a zip to unpack and play, with only the maps named:
+
+```
+tools/desktop_build.sh windows <out folder> plane_penrose_frames      (or linux, or mac)
+```
+
+GitHub builds the extension for Windows and Linux in every pull request and starts the game on each
+([.github/workflows/game.yml](.github/workflows/game.yml)); the script's head says how to use its extensions. The Mac's
+is built on a Mac. How to start and fly it, for whoever gets it: [docs/playing.txt](docs/playing.txt).
 
 ## Tests
 
 ```
-cargo test
+cargo test --profile quick
 python3 -I python/tests/test_vectors.py
 python3 -I python/tests/test_engine.py      (needs the compiled module)
-tools/regress.sh <out folder> mac           (the game's verdict tests, in windows kept out of the way; quest: the headset's)
+tools/regress.sh <out folder> mac           (the game's verdict tests, in windows kept out of the way; quest: the headset's;
+                                            public: on a Mac with this repo's maps alone)
 tools/mac_battery.sh <out folder>           (the flight tests on thirteen maps; tools/quest_battery.sh: in the headset)
 ```
 
@@ -142,7 +158,10 @@ that's Android's alone shows there before it does in the headset; the Quest's ap
 
 ## License
 
-MIT, see [LICENSE](LICENSE).
+MIT, see [LICENSE](LICENSE). What the builds carry of others' work (Godot, the Rust crates, the headset's plugin), with
+the licenses it comes under, is in [THIRD_PARTY.txt](THIRD_PARTY.txt), which goes with every build given to anyone.
+`tools/third_party.py` makes it: run it again when a dependency or Godot changes. No GPL code is in the game, and none
+goes in: Meta's and Steam's SDKs can't be shipped with it. So the add-on's code (GPL-3) stays out of the game.
 
 ## How it was written
 

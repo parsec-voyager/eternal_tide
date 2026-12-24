@@ -161,7 +161,7 @@ fn a_plain_build_is_its_walk_bars_and_cut() {
     let level = bars::Level { scale: 16.0, small: 1.0 / 64.0, unit: Some(1.0 / 1024.0) };
     let plain = bars::level_bars(&chart, &tiles, &tables, &level, &motif, None, &view, &MEASURES).unwrap();
     let (corners, sizes, rows) =
-        split_near_flat(&plain.corners, &plain.sizes, 3, [center[0], center[1], 40.0], 15.0, 4.0).unwrap();
+        split_near_flat(plain.corners, plain.sizes, 3, [center[0], center[1], 40.0], 15.0, 4.0).unwrap();
     let codes: Vec<i8> = rows.iter().map(|&r| plain.codes[r as usize]).collect();
     let from_center: Vec<f32> = corners
         .chunks_exact(3)

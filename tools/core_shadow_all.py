@@ -52,8 +52,8 @@ MAPS = {
                   {"start": {"click_select": "DarbTorus", "look_at": [0.0, -60.0859430858067, 8.782375786985668],
                              "track": True}, "duration": 20.0, "sticks": DIVE(1.0)}, None),
     "sphere_dive": ("A dive at the cube sphere: a sphere map's loop", f"{TESTS}/sphere/sphere_cube.blend", SPHERE, None),
-    "gems_dive": ("The gem galaxy's 30 s dive: an endless fractal's own measure, its anchor's loops and recenters, Keep "
-                  "Drone at Origin", f"{TESTS}/gem_galaxy/gem_galaxy.blend",
+    "gems_dive": ("The Cantor cubes' 30 s dive: an endless fractal's own measure, its anchor's loops and recenters, "
+                  "Keep Drone at Origin", f"{TESTS}/gem_galaxy/gem_galaxy.blend",
                   f"{TESTS}/gem_galaxy/flights/gems_dive.json", None),
     "gravity_toward": ("Gravity on with the target selected, the sticks at rest for two seconds: the drone falls toward "
                        "the target's origin", rec.SCENE, {"start": rec.START, "duration": 2.0, "sticks": rec.HOLD},

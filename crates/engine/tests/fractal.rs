@@ -1,5 +1,5 @@
-//! fractal_sierpinski.json and fractal_gem_galaxy.json: the endless digit fractals (the Sierpinski tetrahedron, the gem
-//! galaxy's Cantor dust of cubes) against the add-on's own (its fractal.py and endless.py, recorded by
+//! fractal_sierpinski.json and fractal_gem_galaxy.json: the endless digit fractals (the Sierpinski tetrahedron, the
+//! Cantor cubes) against the add-on's own (its fractal.py and endless.py, recorded by
 //! tools/record_engine_fractal.py on the maps' files): the exact settings, each level's base for six anchors, which
 //! cells are alive, the top levels and their cells, the level ranges, whole level builds (frames, counts, every word the
 //! add-on writes for a point, digested, and three builds' first 500 points word for word), keep_background() and

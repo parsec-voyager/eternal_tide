@@ -20,6 +20,28 @@ layering or performance:
   long frames) are compared only under `--build-slow=4` (the builders' work flown 4 times as long, as slow as the
   headset's processor), since the Mac's load changes them.
 
+## Quick tests
+
+Testing is what everything waits for, the Mac most of all, so (24 December 2026):
+
+- **The Mac compiles nothing that's pushed.** GitHub builds its extension and its Rust tests on Linux for every push of
+  a pull request or of main that changes the Rust code (`.github/workflows/mac_builds.yml`, about 8 minutes; another
+  branch's: `gh workflow run mac_builds.yml --ref <branch>`). `tools/mac_builds.sh fetch` puts them in place in seconds,
+  and `tools/mac_builds.sh test` runs the tests, those held to a Mac's math to the last bit too: every sine and
+  logarithm is left to the Mac. Both sides of a speed comparison come from there, or neither.
+- **The Rust tests** elsewhere: `cargo nextest run --cargo-profile quick` (cargo-nextest: `brew install cargo-nextest`),
+  or `cargo test --profile quick` without it. The quick profile leaves out the link-time optimization, which was done
+  over again for each of 65 test programs (79 s to build in place of 354, on 4 cores), and the tests run as fast; nextest
+  runs all the files' tests side by side (2 minutes in place of 6). `.config/nextest.toml` has the two that hold an
+  answer to a time, run alone. What ships is still built by the release profile, and the Python tests run on that.
+- **A made-up tileset is thousands of files** (`crates/earth/tests/stream.rs`), slow to write on Windows: no larger than
+  what the test looks at. But hold a smaller one against the fault its test was written for: with every tile it waits
+  for behind a tileset of its own, `a_still_view_beside_a_turning_one` passed with its bug put back.
+- **Two pictures compared in GDScript** take half a second a pair at a headset's size: `tests/pictures.gd` finds where
+  they differ first. Frame times nobody judges are taken with `--time` alone (`sphere_modes.gd`,
+  `sphere_tiles_check.gd`), and pictures kept where a check failed, or with `--pictures`.
+- **A test made quicker** is shown the fault it was written for once more, and fails on it.
+
 ## What to run for a change
 
 - **Anything the floor or frames draw:** `tools/mac_battery.sh <out>` (unpiped, in the background: 13 maps, about 4
@@ -29,7 +51,8 @@ layering or performance:
   pull` first so new flights are in. A battery without the fast and pilot lines is not a pass. In the headset,
   `tools/quest_battery.sh` has the same three (fast and faster read the run's own flight log).
 - **The floor or the frames changed:** `tools/floor_repeat.sh` (8 dives a map, `--build-slow=4` by default), always
-  with `monkey_triangles_smooth`. Intermittent floor changes pass a single dive.
+  with `monkey_triangles_smooth`. Intermittent floor changes pass a single dive. A change to what's built, or when,
+  with `EXTRA="--from=0.3"` too: a dive's first 3 seconds aren't counted without it, and most of its jumps are there.
 - **What a patch or near cut draws:** held pictures can't see a pop. The floor test on the flat plane
   (`--map=res://maps/plane_2x2_triangles.json --test=res://tests/xr_loops.gd --autopilot=50 --dive=3 --span=30
   --quit-after --only=floor`) and the loops test on the triangles monkey, 3 or more runs each, alternating with the
@@ -44,10 +67,25 @@ layering or performance:
   wrong, with held pictures identical and the loops test at 10 pops. Watch for name collisions in renames into
   closures.
 - **Built against build-free floors:** `tools/floor_truth.sh`.
+- **The panel's Cavity and Outlines, or a solid material:** `tests/blender_lines.gd` on a map with frames, a scene map
+  and a fractal one: off, the picture is as without them; on, each line's strength is Blender's. It prints what they
+  cost, with `--rendering-method mobile` that they do nothing there.
+- **The solid fractals (`march.rs`, `march_*.gdshader`):** the engine's test (`cargo test -p eternal_return_engine
+  --test march`: every distance against whole numbers, to 250 decades down, at corners and edges too), and the picture
+  against the engine by `tests/march_check.gd` with `--drone`, on a few maps `tools/march_map.py` starts deep
+  (`--center`, `--unit`), at `--resolution=1` and `0.5`. In a headset: `tests/xr_march.gd` (each eye drawn at every
+  resolution, its pixels along their own rays), first by `tools/stand_in_headset.sh` with `--size=3 --region=0.7
+  --bend=0.67`. What they cost a frame: `tests/march_time.gd`, which tells the pixels each time was for. The lens clip
+  held out near them (the drone stays where it is): `tests/fractal_lens_clip.gd`.
+- **The maps made of copies (`copies.rs`), and what's shared by every fractal (`place.rs`, `surface.rs`):** the engine's
+  tests, `--test copies` (places against fractions and whole numbers, the search against every piece looked at) and
+  `--test march`. The random ones run one seed; after a change to the numbers or the search run some hundred others:
+  `COPIES_SEEDS="100 on from 1" cargo test --release -p eternal_return_engine --test copies` (about a minute).
 - **Engine optimizations meant to keep results:** cut both ways in place over a pilot's flight replay and compare
   (tiles and window); the engine's tests for pure arithmetic.
-- **The core, its Python binding or a vector:** `cargo test --release` and `tools/python_tests.sh` (CI's Python tests
-  on a wheel built from the checkout: the binding's replays read the vectors their own way, a new setting too).
+- **The core, its Python binding or a vector:** the Rust tests ("Quick tests" above has the quickest way) and
+  `tools/python_tests.sh` (CI's Python tests on a wheel built from the checkout: the binding's replays read the vectors
+  their own way, a new setting too).
   Recording the sphere maps' vectors again (`tools/record_engine_sphere_*.py`, and the shader pictures'
   `tools/sphere_*_reference.py` and `sphere_shader_fixture.py`) takes the Python they ran, which the add-on had until
   it switched to the engine: a worktree of `eternal_tide_blender` at 876c361, its folder in `ETERNAL_RETURN`.
@@ -59,8 +97,13 @@ layering or performance:
   back to back: a speedup of one kind of build can starve another.
 - **Threaded code:** run concurrency tests 24 copies at once on the Mac before pushing (a race once showed only on
   CI's slow Windows arm64).
+- **The menu, the lesson or the Easy controls:** `tests/menu_check.gd` (with `--menu`), `tests/lesson_check.gd` (a
+  made-up beginner flies it with each device) and `tests/easy_controls.gd`; all three run without a window.
 - **Anything at all:** `tools/regress.sh <out> mac` (the verdict tests the batteries don't fly; `quest` in the
   headset).
+- **Loading a map, the panel's settings on it, or what a followed flight carries:** `tests/reload_map.gd` on a map of
+  each kind (its file changed, broken, put back, changed with a setting and in a pause while it's flown;
+  `--with=<file>` for another shape under the drone).
 - **Over time:** `tools/soak.sh <out> <map> <minutes> [mac|quest]` (memory, video memory, nodes: FAIL where one
   grows).
 - **The spectator view and the link:** `tools/link_check.sh`, `tools/follow_compare.sh`, `tests/spectator_cost.gd`
@@ -95,6 +138,26 @@ count apart: 4 or more runs a side. A "regression" from 6 dives a side isn't one
   with empty logs: look in `~/Library/Logs/DiagnosticReports/Godot-*.ips` first.
 - **Godot's own errors in any test's log are a FAIL**, as are script errors (every test counts them into its
   verdict; read `errors.txt`). GDScript has no `%e` or `%g`: use `String.num_scientific()`.
+
+## On GitHub's Macs
+
+What's only pass or fail needn't wait for the user's Mac: `.github/workflows/mac.yml` runs it on one of GitHub's,
+free for a public repo. It holds the engine's tests with those held to a Mac's math to the last bit (every other
+platform skips them), the Python tests on the Mac's wheel, and `tools/regress.sh <out> public`: the game's verdict
+tests, its window drawn by Metal, on this repo's own maps.
+
+- Start it with the label `mac` on a pull request (off and on again for another run), or by hand: `gh workflow run
+  mac.yml --ref <branch>`, with `-f what=engine` or `game` for half of it, `-f tests="ui_keys arch_pop"` for some of
+  the game's, `-f script=tools/<name>.sh` for a script of the branch's own as well (`-f what=script`: that alone).
+- Never on every push: GitHub has few Macs. Of the first 14 jobs (23 and 24 December 2026) 8 got one, after 3 seconds
+  to 19 minutes, and 6 were cancelled after 15 to 24 with "not acquired by Runner". That's GitHub's capacity, not the
+  code: run it again.
+- It takes the extension and the engine's tests that `mac_builds.yml` made on Linux for the branch's Rust code. If
+  those aren't there yet (the first 10 minutes after a push), it builds them itself, some 15 minutes longer.
+- What a pass there leaves out: the maps that aren't public. A flat one is flown in the place of the torus and the smooth
+  maps (the runner's line names it), so nothing there bends or has corners or seams but the spheres. A change to the
+  floor, the frames or a smooth map still flies its own maps on the user's Mac.
+- Nothing timed: its graphics chip is an M1's shared with others. No frame rates, heat, batteries or pops.
 
 ## The Mac's timings
 
@@ -266,6 +329,10 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-22 a pop's cause was read from the last of `xr_loops`' three level lists and its `--pop-stats` lines (a surface
   swapped, a level's first frame), and it was the step before's (a build replaced): the picture a frame reads is the
   one drawn the frame before -> a pop's cause is in the first step of its three lists, the stats' are the frame after's.
+- 12-22 `xr_loops`' still view, drawn as the camera was a frame ago, was lit as it is now, and without what the turned
+  view leaves out: a frame where the autopilot's aim snapped counted as a pop with nothing changed in the map (2 to
+  2.6% of the picture at 28 degrees near a dive's start, 2 to 9% deeper), and the pop's line gave the frame after's turn
+  -> each view lit by its own camera and drawn whole, a line's turn and time its picture's; regress `still_view`.
 - 12-20 the soak's memory check read only Godot's own count, blind to the Rust heap -> `process_mb` each second in
   the flight log (the Mac's footprint, the headset's VmRSS plus VmSwap), judged by each quarter's low.
 - 12-21 nothing read pushes for private details: the cloud folder's full path, the user's account name in it, went
@@ -315,3 +382,16 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   has, nor by corners of three and four faces past 80 halvings: each loop by a many-faced corner stopped the frame for
   112 ms, and by the others 1 random point in 7 was wrong -> `darb_first_cells.rs`'s `diving_at_a_vertex_of_many_faces`
   and `by_vertices_of_few_faces`.
+- 12-22 the solid fractals at under full resolution were drawn on flat screens only, and drew nothing in the headset
+  (its timing run read an empty frame's times as fast ones) -> `xr_march.gd`, on `tools/stand_in_headset.sh` before the
+  headset: it FAILs on an eye with nothing in it.
+- 12-22 a smaller picture was proved to be drawn right, and never held against what the headset does to a heavy view by
+  itself: half the pixels each way took it longer than all of them -> `march_time.gd` tells how many pixels each time
+  was for, the view's own included.
+- 12-22 a map loaded again in place was compared by its numbers, and drawn only on a plane: the Earth's air went off for a
+  frame as the old node left -> `reload_map.gd`'s pictures with a hovering drone (`--sticks=0,0,0,0`), on a map of each
+  kind.
+- 12-23 a map loaded again was flown on down, never back up: the drone couldn't grow past its size at the reload (Max
+  Distance From the Start began anew), and the HUD's Scale and Altitude jumped by the loops made so far -> `reload_map.gd`
+  climbs back out past the start (CLIMB) and reads the HUD's Scale; `features.rs`'s
+  `a_flight_taken_over_deep_down_climbs_out_as_it_would_have`.

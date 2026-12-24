@@ -4,6 +4,9 @@ The working rules for every AI agent in this repo (Claude Code, GPT and any othe
 the same way. What's personal to the user or their machine (accounts, private folders) stays in each agent's own
 global config. A rule that changes is changed here, in its own commit.
 
+Working for a contributor, not the author (a fork, a pull request)? Start with [CONTRIBUTING.md](CONTRIBUTING.md). "The
+user" below is the author: what's said of their Mac, their headset, pushing to `main` and releases isn't yours to do.
+
 ## The project
 
 Eternal Tide ("Eternal Tide Drone Sim by Parsec Voyager") is an FPV drone simulator for flying across many orders of
@@ -138,7 +141,7 @@ engine useful for other kinds of flight too.
   quest`. Godot errors in any test's log are a FAIL.
 - When the local commits pile up past what targeted runs can cover (big refactors, 15 or so floor or frames
   commits), say so in a report rather than starting the suite unasked.
-- CI runs take 20 to 40 minutes (windows-x64 is the slow job), and each failed run emails the user: fewer, batched
+- CI runs take some 12 minutes (windows-x64 is the slow job), and each failed run emails the user: fewer, batched
   pushes. Never register the Mac as a self-hosted runner (the repos are public). Each repo sets its own commit
   identity; don't set a global one. Ask before changing a repo's visibility or deleting anything on GitHub.
 - A regression found: bisect the local commits with targeted runs, not full suites.
@@ -181,8 +184,11 @@ What to run for each kind of change, how the tests run, and every gap they've ha
 
 - Run Godot only through `tools/godot_test.sh` or `tools/flights.sh` and the tools built on them (their windows stay
   hidden), never the bare binary.
-- The Mac's extension: copy a new build in as `godot/bin/libeternal_return_godot.dylib.new`, then `mv` it over.
-  Copied in place, Godot gets killed (Code Signature Invalid).
+- The Mac compiles nothing that's been pushed in a pull request: `tools/mac_builds.sh fetch` puts GitHub's extension of
+  the same code in place, and `tools/mac_builds.sh test` runs GitHub's build of the Rust tests
+  ([docs/testing.md](docs/testing.md), "Quick tests").
+- The Mac's extension built there: copy a new build in as `godot/bin/libeternal_return_godot.dylib.new`, then `mv` it
+  over. Copied in place, Godot gets killed (Code Signature Invalid).
 - No compiles or other heavy work on the Mac while a battery, suite or timing test runs: they skew its times.
 - The Mac's timings swing 2 to 10 times with its heat and load. A/B timings only from a cool Mac, the builds flown by
   turns (A B A B), and a "bad" result rerun cool before it's called a regression. The headset's numbers count most.

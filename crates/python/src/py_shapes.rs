@@ -52,7 +52,7 @@ pub(crate) fn split_near_flat<'py>(
     let sizes = numbers::<i64>(sizes, "sizes", "int64")?;
     let middle = floats::<3>(middle, "middle")?;
     let (pieces, piece_sizes, rows) = py
-        .detach(|| tiling::split_near_flat(&corners, &sizes, d, middle, tile, ratio))
+        .detach(|| tiling::split_near_flat(corners, sizes, d, middle, tile, ratio))
         .map_err(|error| PyValueError::new_err(error.0))?;
     Ok((
         bytearray_of(py, &pieces, f64::to_ne_bytes)?,
