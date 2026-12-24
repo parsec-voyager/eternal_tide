@@ -156,9 +156,10 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   autopilot's dive and by the sticks; `--with=<file>` for another shape under the drone). A tree without a top fails its
   CLIMB with "another SIZE": the drone grows past its start there, as it's meant to. One run at a time: they share a
   folder.
-- **A new thread, or a map let go:** `tools/quit_check.sh <out>` (Linux; no window): the app closed right after a load,
-  in a dive and in a map's change, with the engine really taken out of memory as the headset does. A thread still at
-  work then falls and is named.
+- **A new thread, a map let go, or a function of a script's handed to Godot to call later:** `tools/quit_check.sh <out>`:
+  the app closed right after a load, in a dive and in a map's change, with the engine really taken out of memory as the
+  headset does (Linux; a thread still at work then falls and is named), and as a map's picture is read and saved (Linux
+  with xvfb-run, or a Mac: Godot crashes as it closes if it still holds a script's function then).
 - **Over time:** `tools/soak.sh <out> <map> <minutes> [mac|quest]` (memory, video memory, nodes: FAIL where one
   grows).
 - **The spectator view and the link:** `tools/link_check.sh`, `tools/follow_compare.sh`, `tests/spectator_cost.gd`
@@ -536,7 +537,9 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   `xr_first_start.gd`.
 - 12-24 a test that quit within a second of a map's first flight crashed as it closed, 4 times in 19: the map's picture
   was still being saved, by a lambda the thread pool let go of after the scripts. The quits were tested on tests'
-  profiles that save none -> `tools/quit_check.sh` closes the app with one being saved, and looks at how it ended.
+  profiles that save none -> `tools/quit_check.sh` closes the app with one being saved, and looks at how it ended. The
+  same a few frames sooner, as the picture's read back from the graphics card (PR 121's pictures, some of whose runs
+  aborted as they closed) -> it closes with one being read too, in a window.
 - 12-24 `menu_check.gd` was run on computers without a headset's program alone: with one (Monado, for the made-up
   headset) the start menu's list ended on Fly in VR and it failed -> the list ends the same either way, and it's asked
   from the first item, not from wherever the last step left it. Run both ways: `XR_RUNTIME_JSON=/nonexistent.json`.
