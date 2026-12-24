@@ -12,7 +12,8 @@ varying flat vec3 own_color;
 varying float covered;
 
 void vertex() {
-	Corner made = er_corner(VERTEX, MODEL_MATRIX, INSTANCE_CUSTOM, VIEW_MATRIX, INV_VIEW_MATRIX, EYE_OFFSET, true);
+	Corner made = er_corner(VERTEX, MODEL_MATRIX, INSTANCE_CUSTOM, VIEW_MATRIX, INV_VIEW_MATRIX, PROJECTION_MATRIX,
+		EYE_OFFSET, true);
 	VERTEX = made.at;
 	facing = made.facing;
 	own_color = made.color;

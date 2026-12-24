@@ -17,11 +17,13 @@
 uniform vec3 drawn_from;
 uniform float drawn_unit = 1.0;
 uniform vec3 gone;
+// A solid is looked for in the view before its corners are worked out if its radius is under so many times its distance
+const float WIDE = 100.0;
 // How many radians across what's drawn is at the least, and how far the view goes
 uniform float thin = 0.001;
 uniform float reach = 50000.0;
 // A test's: 1 draws nothing but zeros (what march_ray.gdshaderinc has for a ray's steps), 2 the log2 of how far off it
-// is over 16, as its digits in 32nds
+// is over 17, as its digits in 32nds
 uniform int show = 0;
 
 // A corner worked out: where it is, which way the surface faces there (the world's axes), the solid's color, and how
@@ -100,6 +102,20 @@ float turn_inside(float share, float most, float near, float radius) {
 	return sign(share) * sine_of(x * (x + 2.0 * off));
 }
 
+// Whether the picture has none of a solid: both its balls (their middles in the view's space), and so all between them,
+// are past the same side of the view
+bool past_the_view(vec3 from, vec3 to, vec2 radii, mat4 projection) {
+	mat4 rows = transpose(projection);
+	vec4 a = projection * vec4(from, 1.0);
+	vec4 b = projection * vec4(to, 1.0);
+	// (left, right, down and up: how far in from each, times how long that side's own vector is)
+	vec4 in_a = vec4(a.w + a.x, a.w - a.x, a.w + a.y, a.w - a.y);
+	vec4 in_b = vec4(b.w + b.x, b.w - b.x, b.w + b.y, b.w - b.y);
+	vec4 long = vec4(length(rows[3].xyz + rows[0].xyz), length(rows[3].xyz - rows[0].xyz),
+		length(rows[3].xyz + rows[1].xyz), length(rows[3].xyz - rows[1].xyz));
+	return any(lessThan(max(in_a + radii.x * long, in_b + radii.y * long), vec4(0.0)));
+}
+
 vec3 linear(float packed) {
 	uint bits = uint(packed + 0.5);
 	vec3 c = vec3(float(bits >> 16u), float((bits >> 8u) & 255u), float(bits & 255u)) / 255.0;
@@ -160,7 +176,8 @@ Corner placed(Cone c, vec2 radii, vec3 corner, bool whole) {
 
 // A corner in the view's space, of the picture's own eye: the mesh's, of the solid that an instance's transform and
 // custom data tell
-Corner er_corner(vec3 corner, mat4 told, vec4 more, mat4 view, mat4 inv_view, vec3 eye_offset, bool whole) {
+Corner er_corner(vec3 corner, mat4 told, vec4 more, mat4 view, mat4 inv_view, mat4 projection, vec3 eye_offset,
+		bool whole) {
 	Cone c;
 	c.out_way = told[0].xyz;
 	c.axis = told[1].xyz;
@@ -173,11 +190,25 @@ Corner er_corner(vec3 corner, mat4 told, vec4 more, mat4 view, mat4 inv_view, ve
 	c = moved(c, gone);
 	float far = distance_from(c, radii);
 	bool ball = c.along.x + c.along.y <= 0.0;
-	if (far > reach || 2.0 * max(radii.x, radii.y) < thin * far || (ball && (corner.z < 1.0 || corner.z > 3.5))) {
-		// (all of its corners at one place: nothing)
-		return Corner(vec3(0.0), vec3(0.0, 0.0, 1.0), vec3(0.0), 1.0);
+	// (all of its corners at one place: nothing)
+	Corner none = Corner(vec3(0.0), vec3(0.0, 0.0, 1.0), vec3(0.0), 1.0);
+	float wide = max(radii.x, radii.y);
+	if (far > reach || 2.0 * wide < thin * far || (ball && (corner.z < 1.0 || corner.z > 3.5))) {
+		return none;
 	}
 	vec3 eye = ((inv_view * vec4(eye_offset, 1.0)).xyz - drawn_from) / drawn_unit;
+	// (one much bigger than how far off it is would be told by too few digits: it's drawn, wherever it is)
+	if (wide < WIDE * abs(far)) {
+		vec3 normal = c.cosine * c.out_way + c.sine * c.axis;
+		vec3 down = c.cosine * c.axis - c.sine * c.out_way;
+		vec3 from = -(c.away + radii.x) * normal - c.along.x * down - eye;
+		vec3 to = -(c.away + radii.y) * normal + c.along.y * down - eye;
+		mat3 turn = mat3(view);
+		if (past_the_view(turn * (drawn_unit * from) + eye_offset, turn * (drawn_unit * to) + eye_offset,
+				1.001 * drawn_unit * radii, projection)) {
+			return none;
+		}
+	}
 	Corner made = placed(moved(c, eye), radii, corner, whole);
 	made.at = mat3(view) * (drawn_unit * made.at) + eye_offset;
 	made.color = linear(more.y);
@@ -185,6 +216,6 @@ Corner er_corner(vec3 corner, mat4 told, vec4 more, mat4 view, mat4 inv_view, ve
 }
 
 vec3 er_shown(vec3 at) {
-	float told = show == 2 ? log2(max(length(at), 1.0)) / 16.0 : 0.0;
+	float told = show == 2 ? log2(max(length(at), 1.0)) / 17.0 : 0.0;
 	return (floor(fract(told * vec3(1.0, 32.0, 1024.0)) * 32.0) + 0.5) / 32.0;
 }

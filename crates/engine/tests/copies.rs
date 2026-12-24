@@ -1463,6 +1463,76 @@ fn what_is_drawn_is_every_solid_a_pixel_thick() {
     assert!(points > 100, "{points}");
 }
 
+/// Where the middle of the ball at an end of a solid is from the eye
+fn middle(shown: &Shown, end: usize) -> V3 {
+    let cosine = (1.0 - shown.sine * shown.sine).sqrt();
+    let out = shown.away + shown.radii[end];
+    let along = if end == 0 { shown.along[0] } else { -shown.along[1] };
+    std::array::from_fn(|k| {
+        let normal = cosine * shown.out[k] + shown.sine * shown.axis[k];
+        let down = cosine * shown.axis[k] - shown.sine * shown.out[k];
+        -out * normal - along * down
+    })
+}
+
+/// Flown at a surface step by step, each view picked anew: whatever was drawn still is, where it was and shaped as it
+/// was, and what's new was too thin or too far off to see before. Nothing morphs: a view only gains detail
+#[test]
+fn on_the_way_in_nothing_drawn_moves_or_changes() {
+    let (mut kept, mut came) = (0, 0);
+    for seed in seeds(161) {
+        let mut random = Random(seed);
+        for (up, down) in [(0, 1), (0, 40), (4, 3), (15, 12)] {
+            let rules = Arc::new(jumble(&mut random, up > 0));
+            let mut flown = perch(&rules, up, down, &mut random);
+            let (thin, reach) = (0.05, 1e3);
+            let mut before: Option<Vec<Shown>> = None;
+            for step in 0..12 {
+                let ask = Ask { place: flown.place().clone(), eye: [0.0; 3], reach, thin, least: 0.0 };
+                let picked = pick(&rules, &ask);
+                if picked.nearest <= 0.0 || picked.thin > thin {
+                    break;
+                }
+                let seen = |s: &Shown| s.distance() <= reach && 2.0 * s.radii[0].max(s.radii[1]) >= thin * s.distance();
+                let now: Vec<Shown> = picked.solids.iter().filter(|s| seen(s)).copied().collect();
+                if now.is_empty() {
+                    break;
+                }
+                let says = format!("seed {seed}, {up} up and {down} down, step {step}");
+                // The way in, to a side's point of something drawn (its nearest, where it's a ball), and how far
+                let aim = now[random.below(now.len())];
+                let side = aim.along[0] + aim.along[1];
+                let to = aim.side(0.0, if side > 0.0 { random.float() * side - aim.along[0] } else { 0.0 });
+                let by = to.map(|x| 0.4 * x).map(|x| x * (picked.nearest / length(to)).min(1.0));
+                if let Some(before) = &before {
+                    // (the balls at its ends, and how far it is: a giant's wall is told by that far finer)
+                    let same = |a: &Shown, b: &Shown| {
+                        let far = a.distance().abs();
+                        let size = a.radii[0].max(a.radii[1]) + far + a.along[0].abs() + a.along[1].abs();
+                        let near = |k: usize| {
+                            (a.radii[k] - b.radii[k]).abs() < 1e-9 * a.radii[k]
+                                && length(less(middle(a, k), middle(b, k))) < 1e-7 * size
+                        };
+                        near(0) && near(1) && (far - b.distance().abs()).abs() < 1e-7 * far && a.color == b.color
+                    };
+                    for s in before.iter().filter(|s| seen(s)) {
+                        assert!(now.iter().any(|b| same(s, b)), "{says}: gone or changed: {s:?}");
+                        kept += 1;
+                    }
+                    came += now.iter().filter(|b| !before.iter().any(|s| same(s, b))).count();
+                }
+                before = Some(now.iter().map(|s| s.moved(by)).collect());
+                // (a loop's scaling and another piece holding the place, as a flight has them)
+                flown.rescale(1.0, by);
+                if step % 3 == 2 {
+                    flown.hold([0.0; 3]);
+                }
+            }
+        }
+    }
+    assert!(kept > 500 && came > 50, "{kept} kept, {came} came");
+}
+
 #[test]
 fn a_pixels_ray_meets_what_is_drawn() {
     let (mut met, mut missed) = (0, 0);
@@ -1543,8 +1613,8 @@ fn what_was_picked_is_found_again_from_another_place() {
     }
 }
 
-/// A design made in Blender: its rules as the add-on exported them, and where Blender's preview drew each piece (a matrix
-/// of its floats, row by row), by the add-on's tools/copies_check.py --record
+/// A design made in Blender: its rules as the add-on exported them, and where Blender's preview drew each piece (a
+/// matrix of its floats, row by row), by the add-on's tools/copies_check.py --record
 #[test]
 fn blender_s_preview_has_every_piece_where_the_engine_has_it() {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../vectors/engine/copies_blender.json");

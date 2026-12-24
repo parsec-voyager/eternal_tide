@@ -1364,7 +1364,7 @@ One system with the solid fractals (the Mandelbulb and the Menger sponge, drawn 
   the drone), auto scale, stop at surface, clicks, the HUD's height and horizon, the spectator's state, the map file's
   outer keys. Each fractal answers the same questions: how far the nearest surface is and which way, how far a line may
   go without passing it, where a line meets it. The flight's half of it (`Surroundings`) every map has already.
-- The trees bring an address beside the place, an exact search, and triangles in clumps. The solid fractals bring a
+- The trees bring an address beside the place, an exact search, and triangles. The solid fractals bring a
   distance that's never too far (the sponge's exact, the bulb's 1.04 to 4.3 times too short), and a shader that meets
   the same surface as the engine (99.9 to 100% of the rays that end, in ten views; up to 4%, along a wall's horizon,
   run out of steps short of it).
@@ -1383,46 +1383,58 @@ maps beside their old versions; Blender's drawing, and the digit fractals delete
 ahead of section 1's bugs (the user, 23 December: "yes do both").
 
 The first step is written (`place.rs`, `surface.rs`, `copies.rs`), tested with no picture; the second, the fork, drawn
-and flown (`ErCopies`, `.copies.json`, `tools/copies_map.py`); the third, the endless climb; and the fourth, trees designed
-in Blender and exported (the add-on's `tools/copies_design.py`, `tools/export_map.py`). The user asked for the rest up to a
-small forest straight through (23 December), knowing some of it may be redone.
-Last checked: 23 December.
-- The sponge and the bulb on the shared part flew the same as before, every frame's state alike over 24,000 frames, and
-  drew the same pictures to the byte.
-- A question (how far, whether a move meets it) takes 3 to 17 us on a cloud core for trees of nine and four copies. Each
-  time the flight comes some 30 times nearer or leaves the neighborhood last looked at, the pieces near it are found
-  again: under 1 ms 40 generations down, but 2 to 4 ms at 400 (some 160 decades), as every generation above is gone
-  through. If deep dives hitch on it in the headset: keep how far off each generation above is, and go only through
-  those that may have come near.
+and flown (`ErCopies`, `.copies.json`, `tools/copies_map.py`); the third, the endless climb; the fourth, trees
+designed in Blender and exported (the add-on's `tools/copies_design.py`, `tools/export_map.py`); and the fifth, the
+nine-branch tree, but for its timing in the headset. The user asked for the rest up to a small forest straight through
+(23 December), knowing some of it may be redone.
+Last checked: 24 December.
+- The sponge and the bulb on the shared part flew the same as before, every frame's state alike over 24,000 frames,
+  and drew the same pictures to the byte.
+- A question (how far, whether a move meets it) takes 3 to 17 us on a cloud core for trees of nine and four copies.
+  Each time the flight comes some 30 times nearer or leaves the neighborhood last looked at, the pieces near it are
+  found again: under 1 ms 40 generations down, but 2 to 4 ms at 400 (some 160 decades), as every generation above is
+  gone through. If deep dives hitch on it in the headset: keep how far off each generation above is, and go only
+  through those that may have come near.
 - An endless map is looked at so far above the drone that a limb left out is one in a million: 26 generations for nine
   copies at 0.4, 16 for 0.4 down to 0.2 (not the 11 first worked out, which counted only limbs of the drone's own size
   and not a bigger one's side).
-- A limb's wall is a surface from inside as from outside. Where branches grow through others, the drone is deep in some
-  giant's limb every few hundred generations up (in made-up maps: 1 in 200 a generation), its wall as far off as the limb
-  is big; counted as "inside a solid" from the generation it was found at, it would have stopped auto scale there for
-  good (the code review's find, 23 December).
-- The fork (three copies: straight, leaning, and mirrored at a quarter): each solid is one instance of a mesh whose corners
-  the shader works out from 16 numbers told from the eye, so nothing is built or cut, and a trunk a million times the
-  view is as true as a twig. The picture agrees with the engine's own rays within a pixel at the start, 603 pieces and 243
-  decades down, in a mirrored copy, by a wall and from inside a branch; flown through 100 loops and back up by its states,
-  every view was the one it was on the way down. A view has up to 1,750 solids and 52,000 triangles and takes 0.3 to 1 ms
-  to pick on a cloud core, on a thread of its own. The Mac and the headset aren't timed yet.
+- A limb's wall is a surface from inside as from outside. Where branches grow through others, the drone is deep in
+  some giant's limb every few hundred generations up (in made-up maps: 1 in 200 a generation), its wall as far off as
+  the limb is big; counted as "inside a solid" from the generation it was found at, it would have stopped auto scale
+  there for good (the code review's find, 23 December).
+- The fork (three copies: straight, leaning, and mirrored at a quarter): each solid is one instance of a mesh whose
+  corners the shader works out from 16 numbers told from the eye, so nothing is built or cut, and a trunk a million
+  times the view is as true as a twig. The picture agrees with the engine's own rays within a pixel at the start, 603
+  pieces and 243 decades down, in a mirrored copy, by a wall and from inside a branch; flown through 100 loops and
+  back up by its states, every view was the one it was on the way down. A view has up to 1,750 solids and 52,000
+  triangles and takes 0.3 to 1 ms to pick on a cloud core, on a thread of its own. The Mac and the headset aren't
+  timed yet.
 - The climb: from beside the first branch a hundred bigger ones up (some 36 decades), round whatever's in the way, and
   home by another way, on twelve maps (the fork and one of two kinds at odd angles, six seeds each): back to within a
-  billionth of the distance to the surface, the view the same to the pixel. High up the picture agrees with the engine's
-  rays as it does at the start. The way up was found to hold two traps: auto scale's From the Start stops the drone
-  growing past its start's distance (such maps have it off), and on the way back the drone's place was left to a branch
-  a hundred forks too big, whose ball it had come through (each search went the long way round, slower the farther it
-  was). What's thinner than a pixel isn't drawn. A twig comes in at a pixel's width, which on a still picture isn't
-  seen; whether far twigs shimmer in the headset is to be looked at there.
-- From Blender: a kind of piece is a collection, each copy an empty, moved, turned, mirrored and sized as any object, with
-  a preview of a few generations. The rules the export writes put every piece where the preview shows it, to 3 parts in
-  100,000 of its size, on 100 made-up designs (4,208 pieces), by the export and by the engine both. The user's own tree
-  (its nine empties, read from the file, which isn't changed) looks the same in Blender and in the game, before and after
-  two of its branches are moved.
+  billionth of the distance to the surface, the view the same to the pixel. High up the picture agrees with the
+  engine's rays as it does at the start. The way up was found to hold two traps: auto scale's From the Start stops the
+  drone growing past its start's distance (such maps have it off), and on the way back the drone's place was left to a
+  branch a hundred forks too big, whose ball it had come through (each search went the long way round, slower the
+  farther it was). What's thinner than a pixel isn't drawn. A twig comes in at a pixel's width, which on a still
+  picture isn't seen; whether far twigs shimmer in the headset is to be looked at there.
+- From Blender: a kind of piece is a collection, each copy an empty, moved, turned, mirrored and sized as any object,
+  with a preview of a few generations. The rules the export writes put every piece where the preview shows it, to 3
+  parts in 100,000 of its size, on 100 made-up designs (4,208 pieces), by the export and by the engine both. The
+  user's own tree (its nine empties, read from the file, which isn't changed) looks the same in Blender and in the
+  game, before and after two of its branches are moved.
+- The nine-branch tree is light enough by the count (1,200 places on the way in, the headset's pixels): 260,000
+  triangles in a typical view and 320,000 at most, all round the drone, in 19,000 to 32,000 solids picked in 2 to 7 ms
+  on a thread of a cloud core. The Cantor Cubes, at 72 fps in the headset, have 411,000 and 579,000. So the clumps of
+  twigs weren't built: a level for what's 1.5 to 3 pixels thick and one for 6 to 15 took a third off, and a solid
+  outside the view is dropped before its corners are worked out. There's room for a fuller tree: the four shortest
+  branches at 0.3 instead of 0.19 have 540,000 and 750,000; all nine at the file's 0.4 have 2.6 and 4 million, too
+  many still. If the headset's timing says otherwise: solids sorted by which way they are, so that those behind aren't
+  sent at all.
+- Nothing in a tree moves or changes shape as the drone comes nearer, only new twigs come in: flown at made-up trees
+  step by step, everything drawn before is still there, where it was.
 - A start picked at random beside the home branch was inside another tree's branch in 1 of 20 to 1 of 75 endless trees
-  tried. Its distance doesn't tell (a wall's is the same from both sides, and stop at surface then holds the drone in), so
-  the engine is asked whether it's inside (`Flown::inside()`), and the map's loading warns of it.
+  tried. Its distance doesn't tell (a wall's is the same from both sides, and stop at surface then holds the drone
+  in), so the engine is asked whether it's inside (`Flown::inside()`), and the map's loading warns of it.
 
 ### [~] Solid fractals drawn a ray a pixel: the Menger sponge and the Mandelbulb (`march.rs`)
 

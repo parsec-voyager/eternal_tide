@@ -49,20 +49,21 @@ layering or performance:
   against the engine by `tests/march_check.gd` with `--drone`, on a few maps `tools/march_map.py` starts deep
   (`--center`, `--unit`), at `--resolution=1` and `0.5`. In a headset: `tests/xr_march.gd` (each eye drawn at every
   resolution, its pixels along their own rays), first by `tools/stand_in_headset.sh` with `--size=3 --region=0.7
-  --bend=0.67`. What they cost a frame: `tests/march_time.gd`, which tells the pixels each time was for.
-- **The maps made of copies (`copies.rs`), and what's shared by every fractal (`place.rs`, `surface.rs`):** the engine's
-  tests, `--test copies` (places against fractions and whole numbers, the search against every piece looked at) and
-  `--test march`. The random ones run one seed; after a change to the numbers or the search run some hundred others:
-  `COPIES_SEEDS="100 on from 1" cargo test --release -p eternal_return_engine --test copies` (about a minute). In the
-  game, on maps `tools/copies_map.py` starts deep, in a mirrored copy and inside a branch: the picture against the engine
-  by `tests/march_check.gd` with `--drone`, a dive and the way back by `tests/copies_flight.gd` (no error, no jump, a view
-  picked a way back the same as one picked anew), and each eye's picture by `tests/xr_copies.gd`. A map without a top is
-  climbed and come home in by `tests/copies_climb.gd` (a hundred branches up, then back to the start by the engine's
-  numbers: the same view, the same distance), which leaves its states for `march_check.gd --state=`. Their design in
-  Blender has a check of its own (the add-on's `tools/copies_check.py`), whose `--record vectors/engine` writes
-  `copies_blender.json` anew: a design's rules, and where Blender's preview has each of its pieces.
-  `tests/fast_approach.gd` is for a surface that fills the view: beside a thin tree it says THROUGH of a flight that went
-  past.
+  --bend=0.67`. What they cost a frame (the trees too: `--maps=fork.copies`): `tests/march_time.gd`, which tells the
+  pixels each time was for.
+- **The maps made of copies (`copies.rs`), and what's shared by every fractal (`place.rs`, `surface.rs`):** the
+  engine's tests, `--test copies` (places against fractions and whole numbers, the search against every piece looked
+  at, and that nothing drawn moves or changes on the way in) and `--test march`. The random ones run one seed; after a
+  change to the numbers or the search run some hundred others (about a minute):
+  `COPIES_SEEDS="100 on from 1" cargo test --release -p eternal_return_engine --test copies`. In the game, on maps
+  `tools/copies_map.py` starts deep, in a mirrored copy and inside a branch: the picture against the engine by
+  `tests/march_check.gd` with `--drone`, a dive and the way back by `tests/copies_flight.gd` (no error, no jump, a view picked a way back the same as one picked
+  anew), and each eye's picture by `tests/xr_copies.gd`. A map without a top is climbed and come home in by
+  `tests/copies_climb.gd` (a hundred branches up, then back to the start by the engine's numbers: the same view, the
+  same distance), which leaves its states for `march_check.gd --state=`. Their design in Blender has a check of its
+  own (the add-on's `tools/copies_check.py`), whose `--record vectors/engine` writes `copies_blender.json` anew: a
+  design's rules, and where Blender's preview has each of its pieces. `tests/fast_approach.gd` is for a surface that
+  fills the view: beside a thin tree it says THROUGH of a flight that went past.
 - **Engine optimizations meant to keep results:** cut both ways in place over a pilot's flight replay and compare
   (tiles and window); the engine's tests for pure arithmetic.
 - **The core, its Python binding or a vector:** `cargo test --release` and `tools/python_tests.sh` (CI's Python tests

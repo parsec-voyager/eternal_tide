@@ -29,8 +29,8 @@ uniform float reach = 50000.0;
 uniform vec4 rows[24];
 uniform vec4 shells[8];
 uniform vec4 palette[4];
-// A test's: 1 draws how many steps each ray took over 256, 2 the log2 of how far it went over 16 (0: it met nothing), each
-// as its digits in 32nds: red, green, blue; 3 and 4, march_picture.gdshader's
+// A test's: 1 draws how many steps each ray took over 256, 2 the log2 of how far it went over 17 (0: it met nothing),
+// each as its digits in 32nds: red, green, blue; 3 and 4, march_picture.gdshader's
 uniform int show = 0;
 
 // The smallest ball that holds a point

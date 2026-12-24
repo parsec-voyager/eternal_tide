@@ -8,7 +8,8 @@ varying vec3 facing;
 varying flat vec3 own_color;
 
 void vertex() {
-	Corner made = er_corner(VERTEX, MODEL_MATRIX, INSTANCE_CUSTOM, VIEW_MATRIX, INV_VIEW_MATRIX, EYE_OFFSET, false);
+	Corner made = er_corner(VERTEX, MODEL_MATRIX, INSTANCE_CUSTOM, VIEW_MATRIX, INV_VIEW_MATRIX, PROJECTION_MATRIX,
+		EYE_OFFSET, false);
 	VERTEX = made.at;
 	facing = made.facing;
 	own_color = made.color;
