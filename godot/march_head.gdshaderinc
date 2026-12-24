@@ -13,12 +13,11 @@
 
 const int SHELLS = 8;
 // A ray has met the fractal within this share of a pixel of it; what's finer than FINE of a pixel isn't told apart; a
-// step goes RELAX times as far as it's clear, taken again without if what's clear at its end doesn't reach back to what
-// was at its start; the most steps of a ray (one still under way then is all but along a surface: drawn as met). The
-// engine's.
+// step goes the shape's RELAX times as far as it's clear, taken again without if what's clear at its end doesn't reach
+// back to what was at its start; the most steps of a ray (one still under way then is all but along a surface: drawn as
+// met). The engine's.
 const float TOUCH = 0.5;
 const float FINE = 1.0;
-const float RELAX = 1.5;
 const int MOST_STEPS = 160;
 
 // Where the drone's camera is drawn (world), and how far the view goes

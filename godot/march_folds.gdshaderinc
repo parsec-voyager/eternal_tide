@@ -6,6 +6,9 @@
 // Mirrors a ball at most, and levels a point is folded through past its ball's start (the engine's)
 const int MOST_MIRRORS = 8;
 const int MOST_LEVELS = 24;
+// How many times as far as it's clear a ray steps, and the share of a pixel it takes for one
+const float RELAX = 1.5;
+const float NEARER = 1.0;
 // A ball's mirrors: (normal, the camera's distance). A ball's four numbers: its first level's cube half across, that
 // level, how many mirrors it has
 uniform vec4 mirrors[64];

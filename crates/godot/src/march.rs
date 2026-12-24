@@ -416,6 +416,13 @@ impl ErMarch {
             View::Bulb(view) => {
                 set("rows", vectors(view.shells.iter().flat_map(|s| s.turn.map(|r| [r[0], r[1], r[2], 0.0]))));
                 set("shells", vectors(view.shells.iter().map(|s| [s.start as f64, s.stretch, s.tone, 0.0])));
+                let curves = view.shells.iter().flat_map(|s| {
+                    let bent = &s.bent;
+                    let more = [bent.start as f64, bent.stretch, bent.even, (bent.start - s.start) as f64];
+                    let by = |term: usize| bent.offset.map(|c| c.by[term]);
+                    (0..9).map(move |term| (by(term), more.get(term).copied().unwrap_or(0.0)))
+                });
+                set("curves", vectors(curves.map(|([x, y, z], more)| [x, y, z, more])));
                 let mut orbit: Vec<[f64; 4]> = Vec::with_capacity(4 * bulb::MOST_KEPT);
                 for s in &view.orbit {
                     orbit.push([s.z[0], s.z[1], s.z[2], s.rho]);
