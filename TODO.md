@@ -1502,13 +1502,14 @@ newtons).
 
 Left:
 - Which way is up turns at once where the nearest ground passes from one part of the shape to another: up to 34 degrees in
-  a frame round the smooth ear, 88 where flat faces meet. The picture doesn't jump (three such places compared, on the
-  smooth monkey), and the Easy controls ease it (the view at most 2.6 degrees a frame); the HUD's horizon jumps, as on
-  any flat-faced map. How it feels is a pilot's to say.
+  a frame round the smooth ear, 94 where flat faces meet. The picture doesn't jump (three such places compared, on the
+  smooth monkey), the Easy controls ease it (the view at most 3 degrees a frame), and so does the HUD's horizon on a shape
+  (at most 2.5 a frame; on other flat-faced maps it still jumps). How it feels is a pilot's to say.
 - A pilot's own flight, on the Mac and then worn.
-- On the Quest both monkeys are too slow: 44 to 64 fps (24 December, nothing worn), most of it the ground. More than half
-  of the tiles in view are hidden behind the body, and each of their pixels works the air out in full. The mends are the
-  next pull request.
+- On the Quest both monkeys are too slow: 44 to 64 fps (24 December, `tools/quest_shape.sh`, nothing worn), the globe 72.
+  The sky is in 5 to 6 fetches of the shape's field a pixel for 15 before (72 was only its limit), which bought 0 to 0.4 ms
+  there: its whole cost is 0.3 to 1.9 ms, and most of the time is the ground's. More than half of the tiles in view are
+  hidden behind the body, and each of their pixels works the air out in full. The mends are the next commit.
 - The monkeys' own meshes joined into one closed surface (head and eyes) by scripts that aren't in the repo.
 - Google's tiles on a shape: not tried (a billed session, the user's to start), and their terms are silent on bending.
   The synthetic tileset, whose tiles are made as theirs are, goes on.
@@ -1516,7 +1517,10 @@ Left:
 Last checked: 2026-12-24, this pull request: the flights above, in the cloud with software drawing; the Earth
 as it was, five views nine times over against main's (the same to the last pixel but in two runs, 1 to 3 pixels of
 230,400, why isn't known; main's own runs were all the same; made before the last two mends, which change nothing on a
-globe), `earth_synthetic` and `fast_approach` (16 dives) PASS.
+globe), `earth_synthetic` and `fast_approach` (16 dives) PASS. The cheaper sky and the eased horizon, the same day: old and
+new pictures from six views of each monkey (the same to the eye but on the flat-faced one from 200 km up, where the far
+edge's rim is a little thicker; both ways are as near the light round the true triangles), both eyes in the stand-in headset
+(PR 25's) from three places, a giant drone's among them, and three flights over the ears' rims.
 
 ### [~] A general fractal engine, copies of copies, in place of the digit fractals
 

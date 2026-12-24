@@ -34,6 +34,7 @@ use eternal_return_earth::geo::{Globe, V3, add, cross, length, sub, times, unit}
 use eternal_return_earth::made_up::SOURCE;
 use eternal_return_earth::shape::Shape;
 use eternal_return_earth::tileset::{GOOGLE, Limits, MAX_HOLES, Tileset, View};
+use eternal_return_flight::look::Eased;
 use godot::classes::image::Format;
 use godot::classes::mesh::{ArrayType, PrimitiveType};
 use godot::classes::{
@@ -220,6 +221,8 @@ pub struct ErEarth {
     /// The headset's eyes off the drone's camera (the map's axes and units: set_eyes()); on the screen the spectators'
     /// camera's, off the drone, else zero
     eyes: V3,
+    /// The way up the HUD's horizon is level with on a shape, whose own turns at once over an edge
+    level: Eased,
     target: f64,
     attribution: String,
     /// Which selection the Earth is to the flight's features (look_from() makes it another: a jump)
@@ -359,6 +362,7 @@ impl INode3D for ErEarth {
             corner: 2.3,
             pixels: 800.0,
             eyes: [0.0; 3],
+            level: Eased::default(),
             target: 16.0,
             attribution: String::new(),
             selection: 0,
@@ -376,10 +380,13 @@ impl INode3D for ErEarth {
         }
     }
 
-    fn process(&mut self, _delta: f64) {
+    fn process(&mut self, delta: f64) {
         let began = Instant::now();
         self.stream();
         self.place();
+        if let Globe::Shape(_) = self.globe {
+            self.level.tick(self.globe.up_and_height(add(self.drone.shown().position, self.eyes)).0, delta);
+        }
         // (a hidden Earth, one loaded again beside the one flown (reload.gd), leaves that one's air alone)
         if self.base().is_visible() {
             self.set_air();
@@ -916,6 +923,7 @@ impl ErEarth {
         self.selection += 1;
         self.drone.rescale_about_camera(after / before);
         self.origin = None;
+        self.level = Eased::default();
         // (the jump isn't the view's motion: measured across it, the tiles' selections left detail out till it died
         // down, as a follower's first state did)
         if let Some(tiles) = self.tiles.as_mut() {
@@ -1145,7 +1153,7 @@ impl ErEarth {
         let Ok(flight) = self.live.flight.as_ref() else { return Vector3::ZERO };
         let e = map_axes(eyes);
         let at = add(self.drone.shown().position, e);
-        let up = self.globe.up_and_height(at).0;
+        let up = self.level.drawn(self.globe.up_and_height(at).0);
         let below = sub(at, times(up, self.ground.base_height(at)));
         let target = self.selected.on.then_some(([0.0; 3], Some(below)));
         self.drone.horizon_down(flight, &flight.features, target, e).map_or(Vector3::ZERO, godot_axes)
@@ -1329,6 +1337,7 @@ impl ErEarth {
         // (a jump, not flight: another selection to the flight's features, the picture placed anew)
         self.selection += 1;
         self.origin = None;
+        self.level = Eased::default();
         match self.load() {
             Ok(()) => {
                 if let Some(tiles) = self.tiles.as_mut() {

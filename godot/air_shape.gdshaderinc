@@ -59,8 +59,10 @@ vec3 er_air_on_shape(vec3 color, vec3 at, vec3 up, float h, float scale, float u
 		float er_h = max(h * scale / er_size, 0.0) / (1.0 + er_trust * er_trust);
 		float er_slope = mix((max(er_top, 0.0) - er_h) / max(er_d, TINY) - er_bend * er_d, er_climb, er_off);
 		er_depth += er_layer.rgb * er_shape_layer(er_h, er_slope, er_bend, er_d, er_layer.w);
-		er_depth += er_off * er_layer.rgb * er_shape_layer(max(er_air.x, 0.0) / er_size_at, max(er_climb_at, 0.0), er_bend_at,
-				er_far / er_size_at, er_layer.w);
+		if (er_off > 0.0) {
+			er_depth += er_off * er_layer.rgb * er_shape_layer(max(er_air.x, 0.0) / er_size_at, max(er_climb_at, 0.0),
+					er_bend_at, er_far / er_size_at, er_layer.w);
+		}
 	}
 	vec3 er_left = exp(-er_depth);
 	return color * er_left + er_air_color * (1.0 - er_left);

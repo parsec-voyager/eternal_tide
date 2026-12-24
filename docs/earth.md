@@ -37,15 +37,19 @@ away, ordinary ground close in. The user's Google map has none and is drawn as e
   the tiles' errors and the valley level are times the ground's scale there, so a hill keeps its look and the detail is
   chosen as on the ground's own size. A big tile's triangles are cut to follow the shape's bends (`content.rs`), at a
   sharp edge along it.
-- The air follows the ground (`air_shape.gdshaderinc` on the tiles, `shape_sky.gdshader` round the outline, by steps
-  through the field): thicker where the ground is stretched, the user's choice (23 December), or the same all over
-  with the map's `air.even`.
+- The air follows the ground (`air_shape.gdshaderinc` on the tiles, `shape_sky.gdshader` round the outline, by a few
+  steps through the field, 5 to 6 a pixel): thicker where the ground is stretched, the user's choice (23 December), or
+  the same all over with the map's `air.even`.
 - `tools/shape_map.py` writes the map. The clip's end must reach the whole shape, and at most a million times its
   start (Godot's culling fails past that).
 - A made-up planet to fly with no network and no Google: tiles `"made-up:<folder>"`, the folder made by
   `tools/made_up_planet.py`. Real coasts, colors and mountains from space (public domain), the rest noise made as it's
   asked for (`made_up.rs`), down to towns with streets and buildings. It works on the plain globe too (`shape_map.py`'s
   shape `none`).
+- Which way is up can turn at once there, over an edge or an ear's rim: the Easy controls ease the view round
+  (`Look`), and the HUD's horizon is drawn eased too (`Eased`, both in `crates/flight/src/look.rs`).
+- `tools/quest_shape.sh <folder> <map> <out>` times the glow in the headset (`tests/xr_shape_sky.gd`: four views of each
+  shape with it and without, and of the plain globe).
 - `tests/shape_views.gd` takes pictures from given places, `tests/shape_dive.gd` a dive's, each waiting for its
   tiles.
 - Google's tiles haven't been tried on a shape. Their terms (read 23 December 2026) say nothing of bending them: ask
