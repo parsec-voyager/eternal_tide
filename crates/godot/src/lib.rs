@@ -146,8 +146,9 @@ pub(crate) const PLAIN_BEHIND: f64 = 0.02;
 const NEARER_WAIT: u32 = 30;
 /// How long (s) a frame goes on giving a smooth chart what a following map's first floor lacks, before the rest is left
 /// to the next (tick()): 40 to 70 numbers near a map's top, each starting the cut it was wanted in over, 40 to 60 ms in
-/// one frame of the cloud's
+/// one frame of the cloud's; and the share of a frame's length it may take where frames are longer
 const FIRST_CUTS: f64 = 0.004;
+const FIRST_CUTS_SHARE: f64 = 0.25;
 /// The frames' Piece Size by default (pixels of a headset's eye): the finest level they were drawn down to till A1 step
 /// 4 (the map's "fine", 32: cells of a 32nd of the drone's height), kept as the user chose (16 December 2026)
 pub(crate) const PIECE_PX: f64 = 36.0;
@@ -1216,12 +1217,14 @@ impl ErSurfaceMap {
             let nodes = &self.nodes;
             let built = |d: i64| nodes.get(&d).is_some_and(|node| node.is_visible());
             // (a map that follows another's flight, hidden till it's whole (a reload): its first cuts over as many
-            // frames as they take, FIRST_CUTS each. Nothing's lost with a tick left off here: with no build asked for
-            // yet, all it had decided was to ask for some, which the next one decides again)
+            // frames as they take, a while of each (FIRST_CUTS). Nothing's lost with a tick left off here: with no
+            // build asked for yet, all it had decided was to ask for some, which the next one decides again)
             let first = self.following
                 && !self.warmed
                 && decided.actions.iter().all(|action| matches!(action, Action::Ask { .. }));
-            match map.asked_within(if first { FIRST_CUTS } else { f64::INFINITY }, || {
+            let frame = self.ticked.map_or(0.0, |last| last.elapsed().as_secs_f64());
+            let most = if first { FIRST_CUTS.max(FIRST_CUTS_SHARE * frame) } else { f64::INFINITY };
+            match map.asked_within(most, || {
                 subs.tick(
                     &map,
                     of,
