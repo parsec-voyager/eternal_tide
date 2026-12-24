@@ -229,15 +229,15 @@ macro_rules! flight_funcs {
                     })
                     .and_then(|state| self.follow_state(&state.to_string()));
                 if taken.is_ok() {
-                    // (the lens clip as it was, of this map's own clip end)
-                    self.drone.set_lens_clip(from.drone.lens_clip());
+                    self.drone.resume(&from.drone);
                 }
                 GString::from(taken.err().unwrap_or_default().as_str())
             }
 
             /// A followed flight flown on from here, the drone this map's to fly again from the pose and velocity
-            /// followed last (a map loaded again, reload.gd's; a test's, fly.gd's --replay-fly). Its features start over
-            /// (a followed drone's are held): a step at rest first has them measure from here, as the pilot's had from
+            /// followed last (a map loaded again, reload.gd's; a test's, fly.gd's --replay-fly). What its features measured
+            /// in the last step starts over (a followed drone's are held; what they kept of the whole flight is
+            /// follow_map()'s to give): a step at rest first has them measure from here, as the pilot's had from
             /// the step before, or the first step at the pilot's speed would be made whole, no nearer the surface than
             /// its share and never stopped at it (approach_share(), stop_at_surface(): from the last step's measure)
             #[func]
@@ -247,6 +247,13 @@ macro_rules! flight_funcs {
                 self.drone.set_velocity([0.0; 3]);
                 self.fly_frame(&[], &std::collections::BTreeMap::new(), eternal_return_core::features::STEP);
                 self.drone.set_velocity(velocity);
+            }
+
+            /// A followed drone's features as a flight's first step finds them, before take_flight(): this map's own
+            /// flight begun again where it began (the start menu's, menu.gd; Drone::start_over())
+            #[func]
+            fn start_over(&mut self) {
+                self.drone.start_over();
             }
 
             /// The controller axis a control is mapped to (a flight stick or a feature control), -1 for none

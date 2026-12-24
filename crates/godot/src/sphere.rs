@@ -120,7 +120,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 mod globe;
-mod passes;
+pub(crate) mod passes;
 use globe::*;
 use passes::*;
 

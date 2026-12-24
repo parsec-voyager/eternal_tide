@@ -59,8 +59,8 @@ func _process(delta: float) -> void:
 	if coming != null:
 		bring(delta)
 		return
-	# (a map packed in the app, or one still held at its own load)
-	if stamp == "" or main.load_hold >= 0.0:
+	# (a map packed in the app, or one still held at its own load, or with the first lesson's marks on it)
+	if stamp == "" or main.load_hold >= 0.0 or main.lesson != null:
 		return
 	since_look += delta
 	if since_look < LOOK_EVERY:

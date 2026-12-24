@@ -42,6 +42,15 @@ var held := {}
 const KEYS := {"throttle": [KEY_W, KEY_S], "yaw": [KEY_D, KEY_A], "pitch": [KEY_UP, KEY_DOWN], "roll": [KEY_RIGHT, KEY_LEFT],
 	"scale": [KEY_X, KEY_Z], "zoom": [KEY_V, KEY_C], "lens_clip": [KEY_BRACKETRIGHT, KEY_BRACKETLEFT], "brake": [KEY_B, KEY_NONE], "orbit": [KEY_O, KEY_NONE]}
 var drone := false
+## Whether a keyboard flies the drone (the panel's Fly With; gamepad.gd sets it), and whether it's flown by the Easy
+## controls (easy.gd sets it: extra is then all there is to fly by, the mouse and the keys among it)
+var keyed := false
+var easy := false
+## Whether the world drifts by behind the start menu, nobody flying (menu.gd)
+var adrift := false
+## Whether it's shown plain, without the pilot's HUD and lines of numbers: behind the start menu, and in the first lesson
+## (menu.gd and lesson.gd)
+var plain := false
 ## Whether the pilot has touched a control since the app started (touched()): main.gd's flight log begins then, so an
 ## app left idle logs no flight; the controller's axes as they first read
 var handled := false
@@ -225,6 +234,8 @@ func axis(device: int, a: int) -> float:
 func _unhandled_input(event: InputEvent) -> void:
 	if spectator:
 		return
+	if easy:
+		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		rotate(Vector3.UP, -event.relative.x * turn)
 		rotate_object_local(Vector3.RIGHT, -event.relative.y * turn)
@@ -234,7 +245,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			map.select_center()
 		elif map.has_method("click_released"):
 			map.click_released()
-	elif event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+	elif event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE and not flies():
+		# (the drone flying, it opens the menu: main.gd's)
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED else Input.MOUSE_MODE_CAPTURED
 
 
@@ -254,7 +266,10 @@ func touched(axes: PackedFloat64Array, effects: Dictionary) -> bool:
 		if not is_nan(axes[a]) and absf(axes[a] - rest_axes[a]) > 0.2:
 			return true
 	for control in effects:
-		if not str(control).begins_with("shift_") and absf(float(effects[control])) > 0.2:
+		# (nor what the Easy controls say of the ground, easy.gd, nor the thrust's way without a thrust)
+		if str(control).get_slice("_", 0) in ["shift", "up", "tip"]:
+			continue
+		if absf(float(effects[control])) > 0.2:
 			return true
 	return false
 
@@ -268,6 +283,8 @@ func keys() -> Dictionary:
 			out[["throttle", "yaw", "pitch", "roll"][k]] = sticks[k]
 		return out
 	var out := extra.duplicate()
+	if easy:
+		return out
 	for control in KEYS:
 		var plus: Key = KEYS[control][0]
 		var minus: Key = KEYS[control][1]
@@ -296,7 +313,7 @@ func view(render_scale: float) -> void:
 ## Whether the drone is flown here, not the camera alone: a controller found since (Godot finds them a few frames in)
 ## flies it too; on either side of the surface (under a sphere's or the Mandelbrot floor the height is negative)
 func flies() -> bool:
-	var flying := drone or (autopilot == 0.0 and not Pads.connected().is_empty())
+	var flying := drone or keyed or easy or (autopilot == 0.0 and not Pads.connected().is_empty())
 	return flying and map.has_flight() and absf(map.height()) > 0.0 and map.up() != Vector3.ZERO
 
 
@@ -334,6 +351,14 @@ func _process(delta: float) -> void:
 		return
 	# (a new map held till its first picture is whole, main.gd's load_hold: not flown blind)
 	if get_parent().load_hold >= 0.0:
+		return
+	# The world drifting by behind the start menu
+	if adrift:
+		if map.has_flight():
+			get_parent().menu.home_frame(delta)
+			global_transform.basis = map.camera_basis()
+		else:
+			stand()
 		return
 	# (how far from the surface, either side of it: under a sphere's or the Mandelbrot floor the height is negative, and
 	# the controls went dead there)

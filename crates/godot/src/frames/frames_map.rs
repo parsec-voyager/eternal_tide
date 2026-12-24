@@ -23,6 +23,8 @@ pub struct FramesMap {
     pub reaches: [f64; 2],
     pub posts: bool,
     pub beams: bool,
+    /// The hole under a beam, an arch's, to fly through (solids::opening())
+    pub opening: Option<(f64, f64)>,
     /// Each level color's posts, then its beams (phase * 2 + kind)
     pub refs: Vec<Solid>,
     /// The giant levels' shape, and each piece's colors (a level's phase picks one)
@@ -154,6 +156,7 @@ pub fn load(data: &Value) -> Result<Option<FramesMap>, String> {
         reaches: measures.reach,
         posts: pieces.iter().any(|p| p.kind == 0),
         beams: pieces.iter().any(|p| p.kind == 1),
+        opening: opening(&pieces),
         giant: {
             let mut giant = GiantShape::of(&pieces);
             cut_at_ground(&mut giant.shape, pieces.len());

@@ -1,5 +1,5 @@
 //! An endless fractal flown in Godot: the node ErFractal draws an endless digit fractal (the add-on's fractal.py: the
-//! Sierpinski tetrahedron, the gem galaxy's Cantor dust of cubes) round the drone and flies the engine's drone through
+//! Sierpinski tetrahedron, the Cantor cubes) round the drone and flies the engine's drone through
 //! it (drone::Drone: the core's physics and flight features), the same calls for the scripts as the other maps' nodes.
 //! The fractal's logic is the engine's fractal module, the add-on's function for function; this node keeps its
 //! world (the exact anchor, the levels held) and draws it.
@@ -94,7 +94,7 @@ const JUMP_STEPS: f64 = 0.5;
 /// one of its frame's cells when it's built (1.7 cells), and is built again once it's margin cells from it, which lands
 /// a frame or two later; twice the margin and 2 more leaves room for that. Every cell runs its shapes' vertices every
 /// frame, a cell too far to show its middle for nothing: on the Sierpinski tetrahedron the middles' MultiMesh holds a
-/// third of the cells, on the gem galaxy (whose middle is three slabs, 72 corners to its closed cube's 24) a tenth.
+/// third of the cells, on the Cantor cubes (whose middle is three slabs, 72 corners to a closed cube's 24) a tenth.
 const MIDDLE_SLACK: f64 = 2.0;
 
 /// The cells' material: a cell's shapes as the map's geometry nodes draw them (see the module's docs), lit as Blender's
@@ -382,8 +382,8 @@ impl Surroundings for Around<'_> {
 /// engine's search() with its eye in two, what's drawn seen from eye and the distance measured from p, which a click's
 /// ray is traced by. Traced by what's drawn seen from each of its own points (the engine's search() and crossing()),
 /// the ray met another fractal than the picture's: near a cell that cell is open, the shape the camera draws gone, and
-/// the ray goes on through its gaps (a gem galaxy's cube's empty cross, a Sierpinski tetrahedron's middle). Of 441 rays
-/// over the start's view, those that meet what the camera draws, and those of them the other way met: the gem galaxy
+/// the ray goes on through its gaps (a Cantor cube's empty cross, a Sierpinski tetrahedron's middle). Of 441 rays
+/// over the start's view, those that meet what the camera draws, and those of them the other way met: the Cantor cubes
 /// 222 and 82, the Sierpinski tetrahedron 266 and 152 (2026-12-05).
 fn search_seen(lat: &Lattice, eye: V3, p: V3, bound: f64) -> (Option<V3>, f64) {
     let fractal = &lat.fractal;
@@ -657,7 +657,9 @@ impl ErFractal {
         let shapes = field(&data, "shapes")?;
         let meshes = [cell_mesh(field(shapes, "closed")?, 0)?, cell_mesh(field(shapes, "middle")?, 1)?];
         let mut shader = Shader::new_gd();
-        shader.set_code(&crate::material_code(SHADER));
+        // (a cell's number for the outlines: its own colors' and its place in its level's list)
+        let number = "0.0137 * INSTANCE_CUSTOM.w + 0.618034 * float(INSTANCE_ID)";
+        shader.set_code(&crate::numbered(&crate::material_code(SHADER), number));
         let mut material = ShaderMaterial::new_gd();
         material.set_shader(&shader);
         let mut colors = vec![Vector4::ZERO; PALETTE];

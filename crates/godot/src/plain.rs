@@ -134,6 +134,8 @@ pub(crate) struct PlainSurface {
     builder: Option<SurfaceBuilder>,
     pending: Option<(SurfaceDone, Option<Upload>)>,
     asked: Option<std::time::Instant>,
+    /// Out of date where the drone is now, as the last tick found it (tick()'s `stale`)
+    stale: bool,
     pub swaps: u64,
     given: Option<(InstanceId, [f64; 5], [f32; 4])>,
 }
@@ -186,6 +188,7 @@ impl PlainSurfaces {
             self.near.ask(a, stale, near_reach);
         } else {
             self.near.shown = None;
+            self.near.stale = false;
         }
     }
 
@@ -194,6 +197,11 @@ impl PlainSurfaces {
         [&self.whole, &self.near]
             .iter()
             .all(|surface| surface.pending.is_none() && surface.builder.as_ref().is_none_or(|builder| !builder.busy))
+    }
+
+    /// Whether both are built for where the drone is now
+    pub fn up_to_date(&self) -> bool {
+        !self.whole.stale && !self.near.stale
     }
 
     /// Each placed about the camera (map units) and pushed behind the levels (`behind`: that share of its
@@ -272,6 +280,7 @@ impl PlainSurface {
     /// being uploaded (it would be asked for again), nor sooner than --surface-every=<s> after the last ask (a test's:
     /// what the builders' cores cost the rest)
     fn ask(&mut self, a: &Around, stale: bool, reach: f64) {
+        self.stale = stale;
         let rested = self.asked.is_none_or(|at| at.elapsed().as_secs_f64() >= surface_every());
         if !(stale && rested && self.pending.is_none()) {
             return;

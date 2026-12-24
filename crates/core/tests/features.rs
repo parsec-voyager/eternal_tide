@@ -1065,3 +1065,55 @@ fn tidal_locks_measure_switched_in_flight_turns_nothing() {
     f.frame(&mut p, &mut d, &controls(), &s, STEP, &mut { both });
     assert!(turned_by(&p) < 1e-12, "tidal lock's Mesh switched on: the frame {:?}", p.frame);
 }
+
+#[test]
+fn a_flight_taken_over_deep_down_climbs_out_as_it_would_have() {
+    // The drone set along X: in to a thousandth of its first distance, the host's world relabeled on the way (a loop:
+    // units 8 times bigger), then out past where it began. At the deepest, other features take the flight over in units
+    // 3 times bigger, as a map loaded again does: from there on the drone is as big in the world as the one flown
+    // straight through, by Max Distance From the Start, by a Max Distance, and by the scale's limits (held at a tenth, it
+    // grows only once it's back out where it got there); and so is the scale read out
+    let from_start = Settings { auto_scale: true, auto_scale_max_at_start: true, ..settings() };
+    let by_number = Settings { auto_scale: true, auto_scale_max_distance: 5.0, ..settings() };
+    let limited = Settings { min_scale: 0.1, max_scale: 100.0, ..from_start };
+    let along_x = SplitAxes { axes: [true, false, false], rotation: NO_TURN };
+    let split = Settings { auto_scale_axes: Some(along_x), ..from_start };
+    let all = [("from the start", from_start), ("by a number", by_number), ("limited", limited), ("split", split)];
+    for (name, s) in all {
+        // (off to the side of what Split Axes measures along)
+        let y = if name == "split" { 50.0 } else { 0.0 };
+        let (mut through, mut p, mut d) = (Features::new(0.1, 1e4), pose(), DroneState::default());
+        let step = |f: &mut Features, p: &mut Pose, d: &mut DroneState, x: f64| {
+            p.position = [x, y, 0.0];
+            f.frame(p, d, &controls(), &s, STEP, &mut sel(0.0, 1));
+        };
+        for x in [10.0, 1.0, 0.1] {
+            step(&mut through, &mut p, &mut d, x);
+        }
+        let looped = if name == "limited" { 1.0 } else { 8.0 };
+        through.rescale(looped, [0.0; 3]);
+        p.scale *= looped;
+        step(&mut through, &mut p, &mut d, 0.01 * looped);
+        let mut after = Features::new(0.1, 1e4);
+        after.resume(&through, 3.0);
+        let mut q = Pose { position: p.position.map(|x| 3.0 * x), scale: 3.0 * p.scale, ..p };
+        let mut e = d;
+        let mut wide = s;
+        // (the host's limits in its own units)
+        (wide.min_scale, wide.max_scale) = (3.0 * s.min_scale, 3.0 * s.max_scale);
+        let mut grown = 0;
+        for x in [0.01, 0.03, 0.3, 2.0, 7.0, 10.0, 200.0, 4.0] {
+            let was = p.scale;
+            for _ in 0..12 {
+                step(&mut through, &mut p, &mut d, x * looped);
+                q.position = [3.0 * x * looped, 3.0 * y, 0.0];
+                after.frame(&mut q, &mut e, &controls(), &wide, STEP, &mut sel(0.0, 1));
+            }
+            assert!(near(q.scale / 3.0, p.scale), "{name}, {x} away: {} for {}", q.scale / 3.0, p.scale);
+            grown += (p.scale > was) as u32;
+        }
+        assert!(grown >= 3, "{name}: grown {grown} times");
+        let (a, b) = (through.readings.unwrap().scale, after.readings.unwrap().scale);
+        assert!(near(a, b), "{name}: the scale read out {b}, not {a}");
+    }
+}
