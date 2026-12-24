@@ -100,10 +100,10 @@ pub struct Job {
 /// A level's bars as its mesh's surface, each bar's code its corners' color (patches.rs's coded()), laid out on the
 /// worker as Godot keeps it (mesh_data): a smooth map's levels are tens of thousands of bars each, cut to follow the
 /// surface; laid out on the frame's thread they took 6 to 17 ms of it a level, and Godot's own conversion of the arrays
-/// 9 to 17 ms more
+/// 9 to 17 ms more. In small pieces, for those outside the view to be left out (floor_view.rs)
 pub fn level_mesh(bars: &Floor) -> MeshData {
     let corners: usize = bars.sizes.iter().map(|s| *s as usize).sum();
-    let mut mesh = MeshBuilder::with_capacity(corners);
+    let mut mesh = MeshBuilder::in_pieces(corners);
     let mut at = 0usize;
     for (bar, &size) in bars.sizes.iter().enumerate() {
         let size = size as usize;
@@ -115,7 +115,10 @@ pub fn level_mesh(bars: &Floor) -> MeshData {
         let code = crate::patches::coded(bars.codes[bar] as i64);
         mesh.polygon(p.iter().map(|q| [q[0] as f32, q[1] as f32, q[2] as f32]), normal, code);
     }
-    mesh.finish()
+    match crate::floor_view::built() {
+        crate::floor_view::Built::Whole => mesh.finish(),
+        built => mesh.finish_pieces(built == crate::floor_view::Built::Both),
+    }
 }
 
 /// A build finished: its level, the world it was built in (its text), its mesh, record and how many bars it drew (or
@@ -318,6 +321,12 @@ impl Workers {
     pub fn load(&self) -> (usize, usize) {
         let queue = self.shared.0.lock().expect("the queue's lock");
         (queue.pending.len(), queue.running.len())
+    }
+
+    /// Whether no build waits, is under way or is done and not yet taken (finished())
+    pub fn settled(&self) -> bool {
+        let queue = self.shared.0.lock().expect("the queue's lock");
+        queue.pending.is_empty() && queue.running.is_empty() && queue.done.is_empty()
     }
 }
 

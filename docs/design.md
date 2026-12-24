@@ -144,13 +144,17 @@ rose in turn (the sphere maps' `parts_settings()`), rather than the older Infern
 For someone who has never flown; the user's own way of flying is as it was.
 - **The menu** is a short list over the last world flown, drifting by. The app opens on it when launched with nothing
   asked of it (`--menu` opens it with a map or a test named); Esc in a flight opens it with the flight paused. The
-  very first start asks what to fly with, answered by touching it. In the headset it's in the settings panel's place.
+  very first start asks what to fly with, answered by touching it, and so does the next one if it wasn't answered. In
+  the headset it's in the settings panel's place. A Mac that follows a pilot opens on the pilot's picture, and Esc
+  leaves that be.
 - **The Easy controls** (Controls in the panel; a newcomer's from the first start, Pilot for any profile that was there
   before): the drone goes the way it's pushed, stops when let go, and the view keeps itself level over the ground
   below. A radio always flies as a pilot's.
 - **The first lesson** teaches one thing at a time by doing it: look, fly through an arch, through a smaller one, a
   smaller one still, back out. Nothing in it flies the wearer of a headset: the view goes black for a moment instead.
-- **No numbers for newcomers:** the engine's lines at the top left are off from a first start (F1 shows them).
+  Its world is as its file has it, whatever a pilot has kept for that map (put aside till the lesson's over).
+- **No numbers for newcomers:** the engine's lines at the top left are off on every world from a first start (F1 shows
+  them on the one flown).
 
 ## The spectator view
 
@@ -178,6 +182,16 @@ Godot gets what Blender's side panel offers, not a copy of it.
   (names, descriptions as tooltips, ranges, defaults, enums, groups) into `godot/settings_schema.json`;
   `godot/ui_layout.json` lays the panel out and adds Godot's own settings (tags show sections per device). The panel
   edits the same settings the map's export wrote; a clicked object's scaling config still applies on top.
+
+## Sound
+
+The user's, 23 December 2026: "wind sounds are good, i dont want the annoying sound of drone props"; "i like the idea
+of having a sound option that responds to the drone's throttle level etc. but only pleasant sounds. i want all sounds
+to be off by default".
+- Every sound is off till the pilot turns it on, and costs nothing till then.
+- Never propellers or motors, the add-on's Drone Propellers among them.
+- Only sounds the project may give away: its own (`tools/make_wind.py`, the add-on's `tools/make_sounds.py`), never a
+  record's or a site's, an Amen break included. The game goes to stores and its repository is public.
 
 ## The two hosts
 
