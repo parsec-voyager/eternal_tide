@@ -393,6 +393,14 @@ pub fn tunables(constants: &Value) -> Result<Tunables, String> {
         split_follow: t[10],
         write_faces: t[11] as i64,
         dive_lead: t.get(12).copied().unwrap_or(1.0),
+        // (no map says: every host's. A bar may lie bar_flatness under the surface, 0.2% of its distance from where its
+        // level was cut, and the Godot host draws the map's own surface PLAIN_BEHIND, 2% of its distance, behind: a bar
+        // under the drone can be hidden by it from ten of the drone's heights aside on, where it's cut for a drone at half
+        // that distance, five times higher. So a fifth. A tenth, 20 heights, left a wide bar missing at 6 of 144 places
+        // 18.5 heights past a dive's end on the smooth knot, up to 3.4% of the floor's picture; a fifth, at 9.5 heights,
+        // at none. In flights that are mostly fast level flight a tenth costs 10% more building time than none and a
+        // fifth 20%, in slow dives neither costs any. 24 December 2026)
+        aside_follow: 0.2,
     })
 }
 
