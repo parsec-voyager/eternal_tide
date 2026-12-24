@@ -590,7 +590,8 @@ func run() -> void:
 		if plain_differing >= 0:
 			print("FRAMES VIEW the floor's built levels, their triangles in pieces against those drawn plain: %d compared, %d levels differ" % [lost[1], lost[0].size()])
 			problems.append_array(lost[0])
-			if lost[1] == 0:
+			# (a map whose floor is all patches or supertiles has no built level: the flat map GitHub's Mac flies here)
+			if lost[1] == 0 and floor_pieces[1] > 0.0:
 				problems.append("no triangle of the floor's was compared")
 		if plain_most > plain_allowed:
 			problems.append("a view differs from the floor drawn plain by %d pixels (%d allowed)" % [plain_most, plain_allowed])
