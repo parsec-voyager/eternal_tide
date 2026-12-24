@@ -1,6 +1,6 @@
 // A ray marched through a solid fractal, whichever way it's drawn (march_main.gdshaderinc over the view itself,
 // march_low.gdshaderinc into a smaller picture first), after a shape's own two functions (march_bulb.gdshaderinc,
-// march_folds.gdshaderinc):
+// march_folds.gdshaderinc), and its rays' RELAX and NEARER:
 //   float step_from(vec3 p, float fine): how far a ray may go from p without passing the fractal, told down to fine
 //   vec3 surface(vec3 p, float pixel, out vec3 normal): the color of the fractal at p, where a pixel is that big, and the
 //   way its surface faces
@@ -14,7 +14,7 @@ vec3 marched(vec3 from, vec3 along, float pixel) {
 	bool met = true;
 	int steps = 0;
 	for (; steps < MOST_STEPS; steps++) {
-		float fine = pixel * far;
+		float fine = NEARER * pixel * far;
 		float clear = step_from(from + far * along, FINE * fine);
 		if (went > clear_before && clear + clear_before < went) {
 			far += clear_before - went;
@@ -37,8 +37,8 @@ vec3 marched(vec3 from, vec3 along, float pixel) {
 	vec3 color = er_sky_light(way, 1.0);
 	if (met) {
 		vec3 normal;
-		// (half a pixel back along the ray: a step may have ended a rounding inside the wall)
-		vec3 own = surface(from + far * (1.0 - TOUCH * pixel) * along, pixel * far, normal);
+		// (as far back along the ray as it may have stopped short: a step may have ended a rounding inside the wall)
+		vec3 own = surface(from + far * (1.0 - TOUCH * NEARER * pixel) * along, pixel * far, normal);
 		color = er_look(own, to_world(normal), mat4(1.0));
 		if (er_fog_in_materials && er_fog_distance > 0.0) {
 			ErFog fog = er_fog_at(way * far, mat4(1.0));

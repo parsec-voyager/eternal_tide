@@ -72,7 +72,8 @@ Every fractal map: `place.rs` (where the map is in a fractal, exactly, at any de
 scaled), `surface.rs` (what a flight asks of its surface: how far the nearest is and which way, how far a line may go,
 where a move or a ray meets it).
 - Solid fractals: `march.rs` (what a view and a ray ask of one), `march/folds.rs` (the Menger sponge by folding),
-  `march/bulb.rs` (the Mandelbulb).
+  `march/bulb.rs` (the Mandelbulb), `march/curve.rs` (a number with its slopes and second-order curve, for any
+  formula).
 - Maps made of copies of themselves (trees, a forest): `copies.rs` (a flight in one), `copies/rules.rs` (a map's kinds
   of piece and their copies, read and checked), `copies/disk.rs` (a flat round piece as an eye sees it: the ground, a
   leaf), `copies/address.rs` (which piece, by the steps up and down from home), `copies/place.rs` (the place in a
