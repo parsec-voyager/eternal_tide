@@ -783,7 +783,7 @@ func fit_map(node: Node3D) -> void:
 		if node.has_method("set_frames_reach_most"):
 			node.set_frames_reach_most(reach_most)
 		node.set_pieces_most(most)
-	# And their Plainer Far Arches (a test's --frames-lod=<pixels> in its place: the error a coarser solid may show)
+	# And their Plainer Far Frames (a test's --frames-lod=<pixels> in its place: the error a coarser solid may show)
 	if node.has_method("set_far_arches"):
 		node.set_far_arches(bool(ui.app("far_arches")))
 	# And Ease Fast Dives (a test's --pace=<ms> in its place, ErSurfaceMap.set_ease_dives())
@@ -1022,7 +1022,9 @@ func picture_of(view: Viewport) -> Image:
 	if kept == null or kept.format != RenderingDevice.DATA_FORMAT_R8G8B8A8_UNORM:
 		return view.get_texture().get_image()
 	var read := []
-	if device.texture_get_data_async(texture, 0, func(data: PackedByteArray) -> void: read.append(data)) != OK:
+	# (the list's own append(), no function of a script's: with the app closed before the picture's in, Godot lets go of
+	# what it was to call only after its scripts' language is gone, and a script let go then crashes it)
+	if device.texture_get_data_async(texture, 0, Callable.create(read, &"append")) != OK:
 		return view.get_texture().get_image()
 	while read.is_empty():
 		await get_tree().process_frame

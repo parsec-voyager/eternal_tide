@@ -88,7 +88,8 @@ impl Batch {
             } else {
                 Seen::Half
             };
-            let level = if shown.flat { disk_level_of(pixels, 2.0 * second, inside) } else { level_of(pixels, seen) };
+            let level =
+                if shown.flat { disk_level_of(pixels, 2.0 * second, inside) } else { level_of(pixels, second, seen) };
             instances[level].extend_from_slice(&instance(shown, order.size));
         }
         // (a GPU works out no pixel that's behind what's there already)

@@ -6,11 +6,11 @@
 
 In Eternal Tide, size is one more direction to fly in. Dive at a surface and you shrink as you near it, so you never
 reach the ground: the pattern below opens into a smaller one, and that into a smaller one again, for as long as you
-keep diving. Climb and you grow, until the arches you were just weaving between are specks far below. The drone has
+keep diving. Climb and you grow, until the gates you were just weaving through are specks far below. The drone has
 real momentum and handles the same at every size, whether you're as big as a mountain or as small as a grain of sand.
 
 The worlds are made to be fallen into. There are spheres, rings, knots and planes covered in endless tilings, with
-frames of posts and horseshoe arches standing on them, and some of the patterns, like Penrose's, never repeat. There
+open frames of posts and beams standing on them, and some of the patterns, like Penrose's, never repeat. There
 are fractals: a Sierpinski tetrahedron, Cantor cubes made of ever smaller gem-colored ones, and the Mandelbrot set as
 a floor to skim over. And there's the Earth, from orbit down to the rooftops, in Google's photorealistic 3D tiles.
 
@@ -21,14 +21,14 @@ Tide is meant to be played for a crowd: live visuals for electronic music, with 
 It's a work in progress, flown so far on an Apple silicon Mac and a Quest 3. The game itself isn't available to download
 yet: the files under Releases are only its engine, packaged for the Blender add-on. To try it now,
 build the game and make its worlds in Blender with the
-[Eternal Tide add-on](https://github.com/parsec-voyager/eternal_tide_blender): [the guide](CONTRIBUTING.md) goes
+[Eternal Tide add-on](blender/): [the guide](CONTRIBUTING.md) goes
 through both, and how to send in a change. The Earth also needs a Google Maps API key of your own.
 
 ## What's in this repo
 
-The engine and the Godot game (until December 2026 this was Eternal Return Core). The engine is the math that doesn't
+The engine, the Godot game and the Blender add-on (`blender/`). The engine is the math that doesn't
 depend on Blender or any game engine, written once and used by both. Blender loads it as a Python wheel (from the
-Eternal Tide add-on); Godot loads it as a GDExtension (`crates/godot`, the project in `godot/`), where the maps the
+add-on); Godot loads it as a GDExtension (`crates/godot`, the project in `godot/`), where the maps the
 add-on exports are flown.
 
 - **Physics:** the drone's flight model as one pure `step(state, commands, params, dt)`, in float64 ([spec/physics.md](spec/physics.md)).
@@ -100,6 +100,7 @@ The Blender add-on flies all of these by it, but the digit fractals, which it st
   (the maps' nodes, the drone, the HUD's data, the settings panel's settings).
 - `godot/`: the Godot project (main scene, fly script, HUD, fog, settings panel, its tests; maps exported into
   `godot/maps/` by the add-on's tools).
+- `blender/`: the Blender add-on, where the maps are built and exported ([its README](blender/README.md)).
 - `python/`: the pure-Python reference implementation and the vector tests. It's the readable spec in code, and the
   fallback when no compiled wheel is available.
 - `tools/`: scripts that record the vectors by driving the add-on in headless Blender, and the Godot game's test
@@ -169,8 +170,10 @@ headset; the Quest app flown every day is built on the Mac.
 
 ## License
 
-MIT, see [LICENSE](LICENSE). What the builds carry of others' work (Godot, the Rust crates, the headset's plugin), with
-the licenses it comes under, is in [THIRD_PARTY.txt](THIRD_PARTY.txt), which goes with every build given to anyone.
+MIT, see [LICENSE](LICENSE), but for the Blender add-on: `blender/` is under the GNU GPL, version 3 or later, see
+[blender/LICENSE](blender/LICENSE). It runs on Blender's Python API, which is under Blender's own GPL, and it began as a
+fork of a GPL add-on, DroneCam. What the builds carry of others' work (Godot, the Rust crates, the headset's plugin),
+with the licenses it comes under, is in [THIRD_PARTY.txt](THIRD_PARTY.txt), which goes with every build given to anyone.
 `tools/third_party.py` makes it: run it again when a dependency or Godot changes. No GPL code is in the game, and none
 goes in: Meta's and Steam's SDKs can't be shipped with it. So the add-on's code (GPL-3) stays out of the game.
 

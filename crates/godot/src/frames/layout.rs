@@ -225,7 +225,7 @@ pub(super) fn instances(pieces: &Pieces, choice: &Choice, about: Option<V3>) -> 
             let d = pieces.distance_points.get(n).unwrap_or(&p);
             // (along the surface past where the drone may roam, and up to the eye's least height, each less the
             // piece's own reach toward it: a level's pieces seen from the drone's height, its finest some 32 of its
-            // cells up, all its pieces far; along the surface only, Plainer Far Arches drew none plainer in the
+            // cells up, all its pieces far; along the surface only, Plainer Far Frames drew none plainer in the
             // headset, its levels 9.8 cells round a roam of 6: 16 December 2026)
             let reach = choice.reach[kind] * s;
             let along =

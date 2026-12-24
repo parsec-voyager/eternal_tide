@@ -12,6 +12,7 @@ use eternal_return_engine::mesh::Whole;
 use eternal_return_engine::mesh_giants::{self, GiantShape};
 use eternal_return_engine::mesh_pieces::{self, Pieces};
 use eternal_return_engine::sphere_pieces::GLOBAL_POINTS;
+use eternal_return_engine::tick::Pinched;
 use eternal_return_engine::{sub_giants, sub_pieces};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
@@ -57,6 +58,8 @@ pub struct OnSurface {
     /// it's over), and of the edge of the anchor's face
     unit: f64,
     anchor: f64,
+    /// How pinched the surface is there
+    pinched: Pinched,
 }
 
 impl OnSurface {
@@ -91,13 +94,17 @@ impl OnSurface {
             clock: Clock::at(now),
             unit,
             anchor,
+            pinched: map.pinched(world, today.levels, &today.below),
         })
     }
 
     /// A level's cells (map units), those of the world's own level (or a rule's face's edge) unit across
     fn size(&self, unit: f64, level: i64) -> f64 {
         match &self.map.rule_floor {
-            Some(floor) => sub_pieces::cell_size(floor.rule, self.today.world.rho, unit, self.today.levels, level),
+            Some(floor) => {
+                let (rho, levels) = (self.today.world.rho, self.today.levels);
+                self.map.rule_cell(floor.rule, &self.pinched, rho, unit, levels, level)
+            }
             None => unit * (self.map.k as f64).powf((self.today.levels - level) as f64),
         }
     }

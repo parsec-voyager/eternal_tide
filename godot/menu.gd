@@ -13,7 +13,7 @@ const Args := preload("res://args.gd")
 const Pads := preload("res://pads.gd")
 
 const WORLDS := "res://worlds.json"
-const GUIDE := "https://github.com/parsec-voyager/eternal_tide_blender#readme"
+const GUIDE := "https://github.com/parsec-voyager/eternal_tide/tree/main/blender#readme"
 const NOTICES := "THIRD_PARTY.txt"
 const NOTICES_PAGE := "https://github.com/parsec-voyager/eternal_tide/blob/main/THIRD_PARTY.txt"
 ## What the pages are laid out in: this many units high and wide on the screen, and this many wide in the headset
@@ -213,7 +213,7 @@ func home_frame(delta: float) -> void:
 
 
 ## This frame's move of the home view, as the flight's controls (easy.gd's: the view turned and kept level, with the
-## drone's own move, which needs no thrust): down from the map's start to among its arches, then on over them, slowly
+## drone's own move, which needs no thrust): down from the map's start to among its frames, then on over them, slowly
 ## turning. The headset's stands still: nothing moves by itself about a wearer who has just put it on.
 func drift(delta: float) -> Dictionary:
 	var fresh: bool = drift_of != main.loads

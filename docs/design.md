@@ -44,7 +44,7 @@ it, as long as loops stay seamless. The maps are flown live, so frame rate alway
 ## Inside a surface
 
 Flying inside a surface map's solid is part of the game: from under the surface one sees what of the 3D frames
-reaches through it (sunk post feet, arch sills, beam undersides, coarse levels' long beams cutting under a curve).
+reaches through it (sunk post feet, beam undersides, coarse levels' long beams cutting under a curve).
 That look is kept; never hide frames from inside. Its rule: the cut on a frame never moves with distance (the floor
 never moves relative to the frames, and smaller and smaller frames appear as you get closer). Built in the geometry,
 not by a fragment discard (which cost the headset 2.3 ms a frame): each piece drawn up to its own ground from inside
@@ -120,11 +120,13 @@ middle). Walking round that square's edge is a hue circle (blue (0, 0, 127), vio
 yellow (255, 255, 127), lime, spring green (0, 255, 127), teal), so a rainbow still works. These are display values:
 convert to linear for materials and shader uniforms.
 
-## Arches
+## The 3D frames
 
-Arches default to horseshoe arches between octagonal pillars: a spandrel wall above a horseshoe arc (jamb 0.06,
-springing 0.32, radius 0.46), reaching into octagonal ivory pillars, each level's arches lapis, turquoise, saffron or
-rose in turn (the sphere maps' `parts_settings()`), rather than the older Inferno maps' arches.
+Vertical and horizontal bars alone, one design on every map (the add-on's `designs.frames_settings()`): an octagonal
+ivory post on every corner and a beam along every edge, 0.35 of the edge up, each level's beams lapis, turquoise,
+saffron or rose in turn. A horseshoe arch stood under every beam until 24 December 2026: "the design is a little busy
+and its easy to colide into things with the drone" (the user, who took it out and kept everything else the same). The
+older Inferno halls have arches of their own, and keep them.
 
 ## The headset
 
@@ -155,9 +157,10 @@ For someone who has never flown; the user's own way of flying is as it was.
 - **The Easy controls** (Controls in the panel; a newcomer's from the first start, Pilot for any profile that was there
   before): the drone goes the way it's pushed, stops when let go, and the view keeps itself level over the ground
   below. A radio always flies as a pilot's.
-- **The first lesson** teaches one thing at a time by doing it: look, fly through an arch, through a smaller one, a
-  smaller one still, back out. Nothing in it flies the wearer of a headset: the view goes black for a moment instead.
-  Its world is as its file has it, whatever a pilot has kept for that map (put aside till the lesson's over).
+- **The first lesson** teaches one thing at a time by doing it: look, fly through a gate (the way under a beam,
+  between its posts), through a smaller one, a smaller one still, back out. Nothing in it flies the wearer of a
+  headset: the view goes black for a moment instead. Its world is as its file has it, whatever a pilot has kept for
+  that map (put aside till the lesson's over).
 - **No numbers for newcomers:** the engine's lines at the top left are off on every world from a first start (F1 shows
   them on the one flown).
 

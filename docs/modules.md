@@ -156,6 +156,10 @@ The rest: `drone.rs` (the drone's Godot side; the flight functions every map cla
 the Mac), `window.rs` (test windows kept behind), `process.rs` (the process's memory for the flight log),
 `vr.rs` (whether a PC has a headset's program, for the start menu).
 
+## blender (the add-on)
+
+Its own README, AGENTS.md and docs say what's where; each module's opening comment is the authority.
+
 ## crates/python (the Blender add-on's binding)
 
 `eternal_return_core._native`: `lib.rs`, with `py_flight.rs` (physics and rates), `py_features.rs`, `py_drone.rs` (the
@@ -178,8 +182,8 @@ keeps. It has none of the math of its own.
 - `gamepad.gd`, `bindings.gd`, `pads.gd`: controllers and their bindings. `easy.gd`: the Easy controls, one hand
   pushing and the other looking, on every device (the engine's side: `look.rs` in crates/flight).
 - `menu.gd`: the start menu and the pause menu, over a live world; `worlds.json` and `worlds/` name and picture the
-  worlds it lists. `lesson.gd`: the first lesson, through three of the smooth Darb torus's arches
-  (`ErSurfaceMap.arches()`, `frames/arches.rs`).
+  worlds it lists. `lesson.gd`: the first lesson, through three of the smooth Darb torus's gates
+  (`ErSurfaceMap.gates()`, `frames/gates.rs`).
 - `sound.gd`: the wind and the Drone Sound (the panel's Sound tab), there only while one is on; `sounds/`: their loops,
   the wind made by `tools/make_wind.py`, the drone's by the add-on's `tools/make_sounds.py`.
 - `resolution.gd`: the view's resolution on a screen, lowered while the graphics card can't keep up (the panel's Auto
