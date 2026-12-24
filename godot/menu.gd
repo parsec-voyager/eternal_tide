@@ -120,8 +120,8 @@ func open(to := "list", over := "Worlds") -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	is_open = true
 	root.visible = true
-	# (a flight stops under it; the home view goes on)
-	get_tree().paused = not home
+	# (a flight stops under it; the home view goes on, and so does a pilot's that's only watched here)
+	get_tree().paused = not home and not main.camera.spectator
 	show_page(to)
 	if main.xr != null:
 		main.xr.show_front()
@@ -144,7 +144,7 @@ func fly() -> void:
 	Input.mouse_mode = mouse_before
 	if not home:
 		return
-	if main.easy.on() or drifted == 0.0 or drift_of != main.loads:
+	if main.easy.on() or main.camera.spectator or drifted == 0.0 or drift_of != main.loads:
 		set_home(false)
 	elif began != "" and main.map.has_method("take_flight") and main.map.follow(began) == "":
 		# (home_frame() has the rest)
@@ -176,14 +176,14 @@ func settings() -> void:
 
 
 ## What it's flown with from now on; the first time, by the Easy controls (a radio is a pilot's either way), without the
-## engine's lines of numbers
+## engine's lines of numbers on any world (they're kept by map: F1 brings them back on the one flown)
 func choose(device: String) -> void:
-	main.ui.change("app", "fly_with", device)
-	if not main.ui.profile["app"].has("controls"):
-		main.ui.change("app", "controls", "easy")
 	if main.ui.first_start:
 		main.ui.first_start = false
-		main.ui.change("app", "text", false)
+		main.ui.profile["app"]["text"] = false
+		main.show_text(main.ui.app("text"))
+		main.ui.change("app", "controls", "easy")
+	main.ui.change("app", "fly_with", device)
 	show_page("list")
 
 
@@ -212,11 +212,14 @@ func drift(delta: float) -> Dictionary:
 	elif began == "" and main.map.has_method("flight_state"):
 		# (once it has flown a frame: its size is set in its first)
 		began = main.map.flight_state()
+	if fresh:
+		# (its first frame as the map has it, nothing leveled yet: that's what a pilot's flight begins from)
+		return {}
 	var up: Vector3 = main.easy.ground()
 	var effects := {"look_x": 0.0, "look_y": 0.0, "up_x": up.x, "up_y": up.y, "up_z": up.z, "tip_most": 0.0 if main.xr != null else main.easy.TIP_MOST}
-	if main.xr != null or fresh:
-		return effects
 	drifted += delta
+	if main.xr != null:
+		return effects
 	effects["look_x"] = deg_to_rad(TURN_RATE) * delta
 	if main.easy.walled():
 		return effects
@@ -254,7 +257,7 @@ func _input(event: InputEvent) -> void:
 
 
 ## The devices' page answered by what's touched: a key or the mouse, a gamepad's button or stick, a radio's stick (one
-## Godot doesn't know as a gamepad), any of the Quest controllers' buttons (xr.gd's press comes by nav())
+## Godot doesn't know as a gamepad). In the headset, where no controller's events reach the menu, xr.gd hands them on
 func touched(event: InputEvent) -> bool:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode != KEY_ESCAPE and main.xr == null:
 		choose("keyboard")
@@ -268,8 +271,28 @@ func touched(event: InputEvent) -> bool:
 			return false
 	elif not (event is InputEventJoypadButton and event.pressed):
 		return false
+	# (the button that says so isn't the list's press as well: gamepad.gd looks at it later this frame)
+	main.gamepad.panel_was["a"] = true
 	choose("gamepad" if Input.is_joy_known(number) else "joypad")
 	return true
+
+
+## The same by the Quest controllers (xr.gd's, each frame it's shown): a stick moved, or a trigger pulled now (pulled), the
+## beam at that spot of the page: on a card the pull presses that one. A or X presses what's lit, by nav()
+func touched_in_hand(inputs: Dictionary, pulled: bool, at: Vector2) -> bool:
+	if page != "devices":
+		return false
+	var said := pulled and not buttons().any(func(card: Button) -> bool:
+		return Rect2(Vector2.ZERO, card.size).has_point(card.get_global_transform_with_canvas().affine_inverse() * at))
+	for id in ["left_x", "left_y", "right_x", "right_y"]:
+		# (one still held over from the page before isn't moved for this one: it's seen let go first)
+		if absf(inputs[id]) < MOVED:
+			rested[id] = 0.0
+		else:
+			said = said or rested.has(id)
+	if said:
+		choose("quest")
+	return said
 
 
 ## A step or a press from a controller, by the panel's names (ui.gd's nav()): up, down, left and right to the nearest

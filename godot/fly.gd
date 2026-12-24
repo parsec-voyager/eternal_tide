@@ -296,10 +296,11 @@ func view(render_scale: float) -> void:
 		fov = own_lens[1]
 
 
-## Whether the drone is flown here, not the camera alone: a controller found since (Godot finds them a few frames in)
-## flies it too; on either side of the surface (under a sphere's or the Mandelbrot floor the height is negative)
+## Whether the drone is flown here, not the camera alone nor a pilot's followed: a controller found since (Godot finds
+## them a few frames in) flies it too; on either side of the surface (under a sphere's or the Mandelbrot floor the height
+## is negative)
 func flies() -> bool:
-	var flying := drone or keyed or easy or (autopilot == 0.0 and not Pads.connected().is_empty())
+	var flying := not spectator and (drone or keyed or easy or (autopilot == 0.0 and not Pads.connected().is_empty()))
 	return flying and map.has_flight() and absf(map.height()) > 0.0 and map.up() != Vector3.ZERO
 
 
