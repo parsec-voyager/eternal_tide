@@ -1,0 +1,167 @@
+"""The game's tests (tools/regress_tests.txt) that a change can break, by the files it changes: what a pull request's
+push flies on GitHub (what_to_run.py). A list of names for tools/regress.sh, of those marked @pc, for what this checkout
+has changed since a commit:
+
+  tools/regress.sh /tmp/out public $(python3 tools/tests_for.py origin/main)
+
+A map's kind is in its name (sphere_cube.sphere.json; the surface maps have none), and each kind is drawn and flown by
+files of its own, listed here: a change to those alone flies the tests that open a map of that kind. So does one to a
+part of the game that few tests use. Any other file of the game's, or one that isn't listed, flies all of them; a file no
+test here reads flies none (notes, the crates' own tests). In doubt a file isn't listed: what's left out here is flown
+later all the same, on main after the merge, but one that fails there is found late.
+"""
+import collections
+import fnmatch
+import pathlib
+import re
+import subprocess
+import sys
+
+LIST = pathlib.Path(__file__).parent / "regress_tests.txt"
+Test = collections.namedtuple("Test", "line script kinds slow")
+
+# Files that every test goes by, and then those that none does (a kind of map's own, below, come before these)
+ALL = [".github/workflows/game.yml", "tools/what_to_run.py", "tools/tests_for.py", "tools/regress.sh",
+       "tools/regress_ci.sh", "tools/godot_test.sh", "tools/progress.sh", "crates/surface/src/lib.rs",
+       "crates/earth/src/threads.rs"]
+NONE = ["*.md", "*.uid", "docs/*", "crates/*/tests/*", "crates/python/*", "python/*", "blender/*", "spec/*",
+        "flights/*", "tools/*", "vectors/engine/*", "vectors/features/*", "vectors/flight/*", "vectors/physics/*",
+        "vectors/rates/*", "LICENSE", "THIRD_PARTY.txt", "pyproject.toml", "*.gitignore", ".config/*", ".github/*",
+        "godot/export_presets.cfg"]
+# One short flight on a map of each kind, and every map of the repo's opened: flown with whatever else is chosen
+ALWAYS = ["replay_smooth*", "xr_maps_*", "ui_maps"]
+# The panel, the menus and the controls, whatever the map
+INTERFACE = ["ui_*", "menu_*", "pad_*", "bindings_check", "hud_clock", "xr_hud_stub", "pointed_throttle",
+             "easy_controls", "sound_check", "profile_kept", "link_switch"]
+# A kind of map's own files: measured on 24 December 2026, by which functions of the Rust code each test runs. The first
+# line that has a file counts, so a file that two kinds share stands above those of one
+KINDS = [
+    (["crates/godot/src/sphere/passes.rs", "crates/godot/src/low_pass.rs"], "sphere mandelbrot march copies"),
+    (["crates/engine/src/mandelbrot.rs"], "mandelbrot march copies"),
+    (["crates/engine/src/march.rs", "crates/engine/src/place.rs", "crates/godot/src/march_low.rs",
+      "crates/godot/src/solid.rs"], "march copies"),
+    (["crates/engine/src/fractal.rs"], "fractal copies"),
+    (["crates/engine/src/planet.rs", "crates/godot/src/planet.rs", "godot/air*"], "sphere earth"),
+    (["crates/engine/src/copies*", "crates/godot/src/copies*", "godot/copies*", "tools/copies_map.py"], "copies"),
+    (["crates/engine/src/march/*", "crates/godot/src/march.rs", "crates/godot/src/march_share.rs",
+      "godot/march_*", "tools/march_map.py"], "march"),
+    (["crates/engine/src/sphere_*", "crates/godot/src/sphere*", "crates/godot/src/frames/sphere_worlds.rs",
+      "crates/surface/src/sphere.rs", "godot/sphere*", "tools/sphere_map.py"], "sphere"),
+    (["crates/engine/src/rooms*", "crates/godot/src/rooms*", "tools/rooms_map.py"], "rooms"),
+    (["crates/earth/*", "crates/godot/src/earth.rs", "godot/earth_sky.gdshader", "tools/made_up_planet.py"], "earth"),
+    (["crates/godot/src/mandelbrot.rs", "tools/mandelbrot_map.py"], "mandelbrot"),
+    (["crates/godot/src/fractal.rs"], "fractal"),
+    # (the surface maps' frames, which a sphere has too, and their floor. The Earth's tests begin on such a map)
+    ([f"crates/engine/src/{name}.rs" for name in (
+        "chart", "frames", "hash", "layout", "mesh", "mesh_giants", "mesh_pieces", "motion", "pieces", "settle",
+        "solids")]
+     + [f"crates/godot/src/{name}.rs" for name in (
+         "frames", "frames/builder", "frames/frames_map", "frames/gates", "frames/giants", "frames/inside",
+         "frames/layout", "frames/view", "workers")] + ["crates/surface/src/shape.rs"], "surface sphere earth copies"),
+    ([f"crates/engine/src/{name}" for name in (
+        "bars.rs", "below*", "cell_floor.rs", "cells.rs", "centers.rs", "faces.rs", "giant.rs",
+        "giants.rs", "ground.rs", "inside.rs", "keep.rs", "kept.rs", "level.rs", "levels.rs", "motif.rs",
+        "near*", "patch.rs", "records.rs", "rule.rs", "rule_giants.rs", "smooth*", "sub_*", "subdivide.rs", "supply*",
+        "tick.rs", "tiling.rs")]
+     + [f"crates/godot/src/{name}.rs" for name in (
+         "built_levels", "floor_view", "meshes", "pace", "patches", "plain", "rays", "readouts", "rungs_ahead",
+         "sub_patches", "warmer")]
+     + ["crates/surface/*", "tools/curved_maps.py"], "surface earth"),
+]
+# The scripts that few tests do more with than load them
+SCRIPTS = {
+    "bindings.gd gamepad.gd pads.gd": INTERFACE,
+    "easy.gd": INTERFACE,
+    "hud.gd": INTERFACE + ["attribution_wrap", "earth_synthetic", "fast_approach", "follow_refused", "orbit_height",
+                          "spectator_*", "thumbnail"],
+    "link.gd spectator.gd": INTERFACE + ["spectator_*", "follow_refused"],
+    "menu.gd lesson.gd start.gd worlds.json": INTERFACE + ["paused_*", "thumbnail"],
+    "reload.gd": ["*reload*", "paused_*"],
+    "sound.gd": INTERFACE,
+    "ui.gd ui_layout.json": INTERFACE + [
+        "attribution_wrap", "camera_scale", "click_what_you_see", "deselect_*", "follow_refused", "mandelbrot_settings",
+        "paused_*", "piece_size_live", "spectator_*", "thumbnail"],
+    "xr.gd": INTERFACE,
+}
+
+
+def one_of(name, patterns):
+    return any(fnmatch.fnmatch(name, pattern) for pattern in patterns)
+
+
+def listed(text=None):
+    """The tests a PC flies, in the list's order: each its line, its script, the kinds of map it opens, whether it's
+    slow. Of the list as it is here, or as it's given."""
+    tests = {}
+    for line in (LIST.read_text(encoding="utf-8") if text is None else text).splitlines():
+        if line.startswith("#") or "@pc" not in line:
+            continue
+        name, _, _, words = (part.strip() for part in line.split("|", 3))
+        script = re.search(r"@test=(\S+)", words)
+        maps = [pathlib.PurePath(file).name.removesuffix(".json").partition(".")
+                for word in re.findall(r"--maps?=(\S+)", words) for file in word.split(",")]
+        tests[name] = Test(line, script[1] if script else name, {kind or "surface" for _, _, kind in maps},
+                           "@pc=slow" in words)
+    return tests
+
+
+def of_file(file, tests):
+    """The names of those a change to this file can break; None if that may be any."""
+    folder, _, name = file.rpartition("/")
+    if one_of(file, ALL):
+        return None
+    for files, kinds in KINDS:
+        if one_of(file, files):
+            kinds = set(kinds.split())
+            return [test for test in tests if tests[test].kinds & kinds
+                    and not ("surface" in kinds and one_of(test, INTERFACE))]
+    if one_of(file, NONE):
+        return []
+    if folder == "vectors/maps" and name.count(".") == 2:
+        return [test for test in tests if name.split(".")[1] in tests[test].kinds]
+    if folder == "godot/worlds":
+        return [test for test in tests if one_of(test, INTERFACE)]
+    if folder == "godot":
+        for names, patterns in SCRIPTS.items():
+            if name in names.split():
+                return [test for test in tests if one_of(test, patterns)]
+    return None
+
+
+def chosen(files, before):
+    """The names of the tests for a change to these files, `before` being the list of tests as it was: in the list's
+    order. The slow ones only where their own script or line is what changed, or their kind of map has no other test."""
+    tests, old = listed(), listed(before)
+    plain = {test for test in tests if not tests[test].slow}
+    names, own = set(), {test for test in tests if test not in old or tests[test].line != old[test].line}
+    for file in files:
+        if file == "tools/regress_tests.txt":
+            continue
+        if file.startswith("godot/tests/") and file.endswith(".gd"):
+            script = pathlib.PurePath(file).stem
+            flown = {test for test in tests if tests[test].script == script}
+            own |= flown
+            # (one that others load, or one that isn't flown here)
+            found = None if not flown and used(script) else []
+        else:
+            found = of_file(file, tests)
+        names |= plain if found is None else set(found)
+    names = {test for test in names if test in plain or tests[test].kinds == {"rooms"}} | own
+    return [test for test in tests if names and (test in names or one_of(test, ALWAYS))]
+
+
+def used(script):
+    return any(f"/{script}.gd" in other.read_text(encoding="utf-8")
+               for other in (LIST.parent.parent / "godot/tests").glob("*.gd") if other.stem != script)
+
+
+def since(commit, to=None):
+    """The tests for what has changed since this commit, in the checkout as it is or in another commit."""
+    def git(*command):
+        return subprocess.run(["git", *command], capture_output=True, text=True, check=True, cwd=LIST.parent).stdout
+    files = git("diff", "--name-only", "--no-renames", commit, *([to] if to else []), "--", ":/").splitlines()
+    return chosen(files, git("show", f"{commit}:tools/regress_tests.txt"))
+
+
+if __name__ == "__main__":
+    print(" ".join(since(sys.argv[1])))

@@ -1,19 +1,30 @@
-"""What GitHub's checks of the game do for a change (.github/workflows/game.yml), printed as the first job's outputs.
+"""What GitHub's checks of the game do for a change (.github/workflows/game.yml), printed as the first job's outputs:
 
-  release=1   what's made as it ships: the extension for Windows and the Quest, the exported games, started, and the
-              Quest's app. On main and by hand always, for a pull request only if it changes how they're made
-  rust=1      the game's Rust code tested, and checked for the other systems (check_systems.sh): for a change to any of
-              the Rust code or to a shader
-  code=...    a name for the Rust code the extension is built from, the same as long as that is: an extension built
-              earlier is found by it
+  systems     the systems the extension is built for
+  release     what's made of them as it ships: the exported games, started, the Quest's extension and its app
+  rust        the game's Rust code tested, and checked for the other systems (check_systems.sh)
+  tests       the game's tests by name, where not all those marked are flown
+  machines    the machines that share them
+  code        a name for the Rust code the extension is built from, the same as long as that is: one built earlier is
+              found by it
 
-A pull request's change is what its merge would bring to main: the commit GitHub checks out for it, against its first
-parent. By hand, for the newest commit of a checkout: `python3 tools/what_to_run.py pull_request`.
+A pull request's push does what its change can have broken: the tests as tests_for.py chooses them, on Linux, `rust` for
+a change to the Rust code or a shader, `release` for a change to how those are made. Its change is what its merge would
+bring to main: the commit GitHub checks out for it, against its first parent.
+Everything is done for a group of pull requests (tools/group.sh), by hand, and on main after a merge, unless these very
+files have passed in a group. By hand with tests named, those alone, on Linux and Windows.
+
+By hand, for the newest commit of a checkout: `python3 tools/what_to_run.py pull_request`.
 """
-import fnmatch
 import hashlib
+import json
+import math
+import os
 import subprocess
 import sys
+
+import tests_for
+from tests_for import one_of
 
 WORKFLOW = [".github/workflows/game.yml", "tools/what_to_run.py"]
 CODE = ["crates/*", "Cargo.toml", "Cargo.lock"]
@@ -25,21 +36,46 @@ RELEASE = WORKFLOW + ["tools/*_build.sh", "tools/game_copy.sh", "tools/fetch_god
 
 
 def git(*command):
-    return subprocess.run(["git", *command], capture_output=True, text=True, check=True).stdout.splitlines()
+    return subprocess.run(["git", *command], capture_output=True, text=True, check=True).stdout
 
 
-def one_of(file, patterns):
-    return any(fnmatch.fnmatch(file, pattern) for pattern in patterns)
+def machines(system, parts, slow=False):
+    """The machines that share a system's tests (regress.sh's PART), each as the workflow's matrix has it."""
+    name = f"{system}, the slow ones" if slow else system
+    return [{"name": f"{name}, {part} of {parts}" if parts > 1 else name, "system": system, "slow": "1" if slow else "",
+             "part": f"{part}/{parts}"} for part in range(1, parts + 1)]
+
+
+def parts(tests):
+    """How many machines so many tests are worth: one takes 2 minutes to get ready, and flies 30 in some 7."""
+    return min(3, math.ceil(len(tests) / 30))
 
 
 def main():
-    pull_request = sys.argv[1] == "pull_request"
-    changed = git("diff", "--name-only", "--no-renames", "HEAD^1", "HEAD")
-    for output, patterns in (("release", RELEASE), ("rust", RUST)):
-        print(f"{output}={1 if not pull_request or any(one_of(file, patterns) for file in changed) else ''}")
-    # (the workflow too: it says how it's built. The crates' tests aren't in it)
-    files = [line for line in git("ls-tree", "-r", "HEAD")
+    event, named = sys.argv[1], os.environ.get("TESTS", "").split()
+    systems, release, rust, tests, shared = ["windows-x64", "linux-x64"], "1", "1", [], []
+    if named:
+        release, rust, tests = "", "", named
+        shared = machines("windows-x64", parts(named)) + machines("linux-x64", parts(named))
+    elif event == "pull_request":
+        changed = git("diff", "--name-only", "--no-renames", "HEAD^1", "HEAD").splitlines()
+        release = "1" if any(one_of(file, RELEASE) for file in changed) else ""
+        rust = "1" if any(one_of(file, RUST) for file in changed) else ""
+        tests = tests_for.since("HEAD^1", "HEAD")
+        shared = machines("linux-x64", parts(tests))
+        systems = systems if release else ["linux-x64"] if tests else []
+    elif event == "push" and git("ls-remote", "origin", "refs/passed/" + git("rev-parse", "HEAD^{tree}").strip()):
+        systems, release, rust = [], "", ""
+    else:
+        shared = machines("windows-x64", 3) + machines("linux-x64", 3) + machines("linux-x64", 2, slow=True)
+    # (the workflow is in it: it says how the extension is built. The crates' tests aren't)
+    files = [line for line in git("ls-tree", "-r", "HEAD").splitlines()
              if one_of(line.split("\t")[1], CODE + WORKFLOW[:1]) and not one_of(line, ["*\tcrates/*/tests/*"])]
+    print("systems=" + json.dumps(systems))
+    print("release=" + release)
+    print("rust=" + rust)
+    print("tests=" + " ".join(tests))
+    print("machines=" + json.dumps(shared))
     print("code=" + hashlib.sha256("\n".join(files).encode()).hexdigest()[:16])
 
 

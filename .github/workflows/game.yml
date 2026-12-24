@@ -26,20 +26,33 @@ on:
     branches: [main]
     paths: ["godot/**", "crates/**", "Cargo.*", "tools/*_build.sh", "tools/game_copy.sh", "tools/fetch_godot_addons.sh",
             "tools/quest_store_check.py", "tools/regress*", "tools/godot_test.sh", "tools/*_map.py", "vectors/maps/**",
-            "docs/playing.txt", "THIRD_PARTY.txt", "tools/what_to_run.py", "tools/check_systems.sh",
-            ".github/workflows/game.yml"]
+            "docs/playing.txt", "THIRD_PARTY.txt", "tools/what_to_run.py", "tools/tests_for.py",
+            "tools/check_systems.sh", "tools/progress.sh", ".github/workflows/game.yml"]
   pull_request:
     # (a draft runs nothing)
     types: [opened, synchronize, reopened, ready_for_review]
     paths: ["godot/**", "crates/**", "Cargo.*", "tools/*_build.sh", "tools/game_copy.sh", "tools/fetch_godot_addons.sh",
             "tools/quest_store_check.py", "tools/regress*", "tools/godot_test.sh", "tools/*_map.py", "vectors/maps/**",
-            "docs/playing.txt", "THIRD_PARTY.txt", "tools/what_to_run.py", "tools/check_systems.sh",
-            ".github/workflows/game.yml"]
+            "docs/playing.txt", "THIRD_PARTY.txt", "tools/what_to_run.py", "tools/tests_for.py",
+            "tools/check_systems.sh", "tools/progress.sh", ".github/workflows/game.yml"]
   workflow_dispatch:
+    inputs:
+      tests: &tests
+        description: Only these of the game's tests, by name (on Linux and Windows). Empty, everything
+        type: string
+        default: ""
+  # (a group of pull requests, joined: group.yml)
+  workflow_call:
+    inputs:
+      commit:
+        description: The commit to test
+        type: string
+        required: true
+      tests: *tests
 
 # (as wheels.yml's: a pull request's new push takes the place of its run, main's runs are let finish)
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: game-${{ inputs.commit || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
@@ -59,15 +72,21 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
+      systems: ${{ steps.what.outputs.systems }}
       release: ${{ steps.what.outputs.release }}
       rust: ${{ steps.what.outputs.rust }}
+      tests: ${{ steps.what.outputs.tests }}
+      machines: ${{ steps.what.outputs.machines }}
       code: ${{ steps.what.outputs.code }}
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.commit }}
           fetch-depth: 2
 
       - id: what
+        env:
+          TESTS: ${{ inputs.tests }}
         run: python3 tools/what_to_run.py "$GITHUB_EVENT_NAME" | tee -a "$GITHUB_OUTPUT"
 
   rust:
@@ -80,6 +99,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
 
       - uses: dtolnay/rust-toolchain@stable
 
@@ -97,6 +118,7 @@ jobs:
   extension:
     name: extension (${{ matrix.platform }})
     needs: what
+    if: needs.what.outputs.systems != '[]'
     runs-on: ${{ matrix.platform == 'windows-x64' && 'windows-latest' || 'ubuntu-latest' }}
     # Linux in the manylinux image (glibc 2.28), as the wheel's: built on the runner itself, the library asks for the
     # runner's own glibc, newer than most PCs' and than the one Steam runs games in
@@ -105,11 +127,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: ${{ fromJSON(needs.what.outputs.release && '["windows-x64", "linux-x64"]' || '["linux-x64"]') }}
+        platform: ${{ fromJSON(needs.what.outputs.systems) }}
     env:
       LIBRARY: ${{ matrix.platform == 'windows-x64' && 'eternal_return_godot.dll' || 'libeternal_return_godot.so' }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
 
       # The extension of the same Rust code, if a run of this pull request or of main has built it (3 of 10 pushes change
       # none of it). A pull request's own are seen by its own runs alone: that's GitHub's rule for what it keeps
@@ -160,6 +184,8 @@ jobs:
       CARGO_NDK_VERSION: "4.1.2"
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
 
       # (as the extensions' above)
       - id: built
@@ -218,29 +244,35 @@ jobs:
     # The game's own tests (tools/regress.sh, those its list marks @pc) flown on each system: what breaks there, or
     # breaks the game anywhere, shows here without a Mac. No graphics chip: the pictures are worked out by the processor,
     # some 2 to 20 a second, so nothing here says how fast the game is, and what depends on that isn't marked. The maps
-    # are the repo's own. A push to a pull request flies Linux alone, some 20 minutes: GitHub has only so many machines
-    # at once for the account. Windows, and the slow ones, the floor's and the frames' pictures above all (on Linux), are
-    # flown on main and wherever this is started by hand (docs/testing.md says when a change wants that before its merge).
-    name: tests (${{ matrix.machine }})
-    needs: extension
-    runs-on: ${{ matrix.machine == 'windows-x64' && 'windows-latest' || 'ubuntu-latest' }}
+    # are the repo's own. A push to a pull request flies those its change can break (tools/tests_for.py), on Linux alone.
+    # All of them, on Windows too, and the slow ones, the floor's and the frames' pictures above all, are flown for a
+    # group of pull requests (group.yml), on main, and wherever this is started by hand. Up to three machines share a
+    # system's: one alone takes 20 to 30 minutes for all of them.
+    name: tests (${{ matrix.name }})
+    needs: [what, extension]
+    if: needs.what.outputs.machines != '[]'
+    runs-on: ${{ matrix.system == 'windows-x64' && 'windows-latest' || 'ubuntu-latest' }}
     timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
-        machine: ${{ fromJSON(github.event_name == 'pull_request' && '["linux-x64"]' || '["windows-x64", "linux-x64", "linux-x64, the slow ones"]') }}
+        include: ${{ fromJSON(needs.what.outputs.machines) }}
     defaults:
       run:
-        shell: ${{ matrix.machine == 'windows-x64' && 'C:\msys64\usr\bin\zsh.exe -e {0}' || 'zsh -e {0}' }}
+        shell: ${{ matrix.system == 'windows-x64' && 'C:\msys64\usr\bin\zsh.exe -e {0}' || 'zsh -e {0}' }}
     env:
-      SLOW: ${{ endsWith(matrix.machine, 'slow ones') && '1' || '' }}
+      SLOW: ${{ matrix.slow }}
+      PART: ${{ matrix.part }}
+      TESTS: ${{ needs.what.outputs.tests }}
       PYTHONUTF8: 1   # (Windows' Python reads files in an older alphabet unless told)
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
 
       - uses: actions/download-artifact@v8
         with:
-          name: extension-${{ matrix.machine == 'windows-x64' && 'windows-x64' || 'linux-x64' }}
+          name: extension-${{ matrix.system }}
           path: ${{ runner.temp }}/bin
 
       # zsh, which the scripts are for, and Vulkan by the processor (Mesa's lavapipe)
@@ -290,12 +322,12 @@ jobs:
       - name: The game's tests
         run: |
           [[ $OSTYPE == linux* ]] || { export PATH=/usr/bin:$PATH; GODOT=$(cygpath $GODOT); RUNNER_TEMP=$(cygpath $RUNNER_TEMP) }
-          LANES=4 tools/regress_ci.sh $RUNNER_TEMP/regress
+          LANES=4 tools/regress_ci.sh $RUNNER_TEMP/regress ${=TESTS}
 
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: tests-${{ matrix.machine == 'windows-x64' && 'windows' || env.SLOW && 'linux-slow' || 'linux' }}
+          name: tests (${{ matrix.name }})
           path: ${{ runner.temp }}/regress
           retention-days: 7
 
@@ -307,6 +339,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
 
       - uses: actions/download-artifact@v8
         with:
@@ -392,6 +426,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
 
       - uses: actions/download-artifact@v8
         with:

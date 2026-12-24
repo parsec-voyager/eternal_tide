@@ -1,0 +1,86 @@
+# Several finished pull requests tested as one: joined onto main, and everything run on the join once. Each alone runs
+# only what's quick (game.yml, wheels.yml); the rest, an hour and a half of GitHub's machines, is run here for all of
+# them together, and main doesn't run it again after their merges. tools/group.sh begins one, says for which pull
+# requests its result holds, and what to do when it fails. The workflows are main's own: a pull request that changes
+# one can't be in a group, its own run tries it.
+
+name: group
+run-name: "group: ${{ inputs.prs }}${{ inputs.tests && format(' only: {0}', inputs.tests) }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      prs:
+        description: The pull requests' numbers, in the order they'll be merged
+        required: true
+      tests:
+        description: Only these of the game's tests, by name (empty for everything)
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  join:
+    name: join
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # (nothing of a pull request's is run in this job, which may write to the repo)
+    permissions:
+      contents: write
+      pull-requests: read
+    outputs:
+      commit: ${{ steps.join.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - id: join
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRS: ${{ inputs.prs }}
+        run: |
+          cp tools/group.sh "$RUNNER_TEMP/"   # (a pull request may change it as it's joined)
+          "$RUNNER_TEMP/group.sh" join $PRS | tee -a "$GITHUB_STEP_SUMMARY"
+          git push -q origin "HEAD:refs/groups/$GITHUB_RUN_ID"
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  game:
+    needs: join
+    uses: ./.github/workflows/game.yml
+    with:
+      commit: ${{ needs.join.outputs.commit }}
+      tests: ${{ inputs.tests }}
+
+  wheels:
+    needs: join
+    if: ${{ !inputs.tests }}
+    uses: ./.github/workflows/wheels.yml
+    with:
+      commit: ${{ needs.join.outputs.commit }}
+
+  passed:
+    name: remembered for main
+    needs: [join, game, wheels]
+    if: ${{ !inputs.tests }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # (main's own script, on the joined commits: nothing of a pull request's is run here either)
+      - env:
+          COMMIT: ${{ needs.join.outputs.commit }}
+        run: |
+          cp tools/group.sh "$RUNNER_TEMP/"
+          git fetch -q origin "$COMMIT"
+          git checkout -q "$COMMIT"
+          "$RUNNER_TEMP/group.sh" passed "$(git merge-base "$COMMIT" origin/main)"
