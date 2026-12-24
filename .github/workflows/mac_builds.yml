@@ -6,7 +6,7 @@ name: mac builds
 
 on:
   push:
-    branches: [main]
+    branches: [main, claude/project-thread-vqszyu]
     paths: &code ["crates/**", "Cargo.*", "tools/mac_builds.sh", ".github/workflows/mac_builds.yml"]
   pull_request:
     paths: *code
