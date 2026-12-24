@@ -253,12 +253,7 @@ fn a_build_keeps_its_levels_when_another_thread_cuts_them_narrower() {
         };
         let lattice = lattice_of(&map);
         let (camera, h, view) = (point(&case["camera"]), float(&case["h"]), float(&case["view"]));
-        let windows: Vec<(i64, f64, f64)> = case["windows"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|w| (w[0].as_i64().unwrap(), float(&w[1]), float(&w[2])))
-            .collect();
+        let windows = windows_of(case);
         let under = map.asked(|| below(&map.mesh, &chart, &map.search, &world, camera, None)).unwrap();
         let foot = under.foot.map(|x| x * world.rho);
         let built = |store: &Levels| -> Vec<(i64, usize, usize, f64)> {
@@ -301,6 +296,78 @@ fn a_build_keeps_its_levels_when_another_thread_cuts_them_narrower() {
         }
     }
     assert!(with_faces >= 10, "{with_faces} levels with faces");
+}
+
+/// Every level of a build has all the pieces that reach its window, as when it's asked for alone: a level is cut from the
+/// one above it, and those between the levels drawn were kept only as wide as the narrowest window of the build, so one
+/// with a wider window came out short of far-off beams at its rim (at worst 38 of 85, on the smooth monkey; the add-on's
+/// Python too, so its recorded answers are short there: [`SHORT`]).
+#[test]
+fn a_level_of_a_build_has_the_pieces_it_has_when_asked_for_alone() {
+    let (mut held, mut short) = (0, 0);
+    for file in ["sub_giants.json", "sub_giants_smooth.json", "sub_giants_smooth_darb.json"] {
+        let data = read(file);
+        let mut maps: BTreeMap<String, SubMap> = BTreeMap::new();
+        for (number, case) in data["cases"].as_array().unwrap().iter().enumerate() {
+            let windows = windows_of(case);
+            if windows.len() < 2 {
+                continue;
+            }
+            let name = case["map"].as_str().unwrap();
+            let map = maps.entry(name.to_owned()).or_insert_with(|| sub_map(name));
+            let giant = GiantShape::of(&pieces(&data["maps"][name]["pieces"]));
+            let chart = map.chart();
+            let text = data["worlds"][case["world"].as_u64().unwrap() as usize].as_str().unwrap();
+            let (levels, world) = World::from_text(text, map.rho, 2, &map.mesh).unwrap();
+            let here = Here { text, world: &world, levels };
+            let of = Map {
+                rule: map.rule,
+                mesh: &map.mesh,
+                chart: &chart,
+                search: &map.search,
+                faces: &map.faces,
+                corner_edges: &map.corner_edges,
+                overbuilt: float(&data["overbuilt"]),
+            };
+            let lattice = lattice_of(map);
+            let (camera, h, view) = (point(&case["camera"]), float(&case["h"]), float(&case["view"]));
+            let under = map.asked(|| below(&map.mesh, &chart, &map.search, &world, camera, None)).unwrap();
+            let built = |windows: &[(i64, f64, f64)]| -> Vec<(usize, usize)> {
+                let (store, ask) = (Levels::default(), Ask { windows, camera, h, view });
+                let made = map.asked(|| sub_giants::build(&of, &lattice, &store, &here, &under, &giant, &ask)).unwrap();
+                made.iter()
+                    .map(|g| (g.reaching, g.level.faces.as_ref().map_or(0, |(_, sizes, _)| sizes.len())))
+                    .collect()
+            };
+            for (window, together) in windows.iter().zip(built(&windows)) {
+                let alone = built(&[*window])[0];
+                assert_eq!(together, alone, "{file}, case {number} ({name}), level {}: pieces, faces", window.0);
+                held += 1;
+                if let Some(&(.., recorded)) = SHORT.iter().find(|s| (s.0, s.1, s.2) == (file, number, window.0)) {
+                    assert!(alone.0 > recorded, "{file}, case {number}, level {}: {} pieces", window.0, alone.0);
+                    short += 1;
+                }
+            }
+        }
+    }
+    println!("{held} levels");
+    assert!(held >= 39 && short == SHORT.len(), "{held} levels, {short} of them short in the Python's");
+}
+
+/// The levels the add-on's Python cut short (file, case, level, how many pieces reached the window there): held by
+/// a_level_of_a_build_has_the_pieces_it_has_when_asked_for_alone(), and to its answers only as far as they go
+const SHORT: [(&str, usize, i64, usize); 5] = [
+    ("sub_giants.json", 2, 1038, 53),
+    ("sub_giants.json", 19, 1038, 53),
+    ("sub_giants_smooth.json", 7, 96, 54),
+    ("sub_giants_smooth.json", 8, 42, 38),
+    ("sub_giants_smooth.json", 12, 42, 38),
+];
+
+/// The windows a recorded build was asked: (level, window, its cells' size)
+fn windows_of(case: &Value) -> Vec<(i64, f64, f64)> {
+    let windows = case["windows"].as_array().unwrap();
+    windows.iter().map(|w| (w[0].as_i64().unwrap(), float(&w[1]), float(&w[2]))).collect()
 }
 
 struct Counted {
@@ -348,12 +415,7 @@ fn replay(file: &str) -> Counted {
         let lattice = lattice_of(map);
         let camera = point(&case["camera"]);
         let (h, view) = (float(&case["h"]), float(&case["view"]));
-        let windows: Vec<(i64, f64, f64)> = case["windows"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|w| (w[0].as_i64().unwrap(), float(&w[1]), float(&w[2])))
-            .collect();
+        let windows = windows_of(case);
         // The point below the camera: the engine finds the Python's
         let found = map.asked(|| below(&map.mesh, &chart, &map.search, &world, camera, None)).unwrap();
         let b = &case["below"];
@@ -378,18 +440,41 @@ fn replay(file: &str) -> Counted {
             assert_eq!(got.level.level, level, "{what}");
             assert_eq!(got.level.reach, float(&wanted["window"]), "{what}: its window");
             assert_eq!(got.level.size, float(&wanted["size"]), "{what}: its cells' size");
-            assert_eq!(
-                got.reaching as u64,
-                wanted["reaching"].as_u64().unwrap(),
-                "{what}: how many pieces reach the window"
-            );
-            assert_eq!(
-                got.floats as u64,
-                wanted["floats"].as_u64().unwrap(),
-                "{what}: how many of them float64 is enough for"
-            );
+            // (where the Python was short, the engine has more, and the same where the Python had every tile)
+            let short = SHORT.iter().any(|s| (s.0, s.1, s.2) == (file, number, level));
+            if short {
+                assert!(
+                    got.reaching as u64 > wanted["reaching"].as_u64().unwrap(),
+                    "{what}: no more pieces than it had"
+                );
+            }
+            let counted = [got.reaching as u64, got.floats as u64];
+            let theirs = [&wanted["reaching"], &wanted["floats"]].map(|n| n.as_u64().unwrap());
+            assert!(short || counted == theirs, "{what}: pieces reaching the window, float64 enough: {counted:?}");
             match (&got.level.faces, wanted.get("faces")) {
                 (None, None) => {}
+                (Some((corners, sizes, _)), Some(w)) if short => {
+                    assert!(sizes.len() as u64 > w["count"].as_u64().unwrap(), "{what}: no more faces than it had");
+                    let mut mine = Vec::with_capacity(sizes.len());
+                    let mut at = 0;
+                    for &size in sizes {
+                        mine.push(&corners[3 * at..3 * (at + size as usize)]);
+                        at += size as usize;
+                    }
+                    // (a beam's end at a corner some of whose tiles were missing came out up to 7% of a cell off there)
+                    let same = |face: &&Value| {
+                        let face = floats(face);
+                        let near = |(x, y): (&f64, &f64)| (x - y).abs() <= CORNER_SHARE * got.level.reach;
+                        mine.iter().any(|m| m.len() == face.len() && m.iter().zip(&face).all(near))
+                    };
+                    let sample = w["sample"].as_array().unwrap();
+                    let found = sample.iter().filter(same).count();
+                    assert!(3 * found >= sample.len(), "{what}: {found} of the {} faces sampled", sample.len());
+                    sampled += found;
+                    faces_made += sizes.len();
+                    with_faces += 1;
+                    split += (view < got.level.reach) as usize;
+                }
                 (Some((corners, sizes, index)), Some(w)) => {
                     assert_eq!(sizes.len() as u64, w["count"].as_u64().unwrap(), "{what}: how many faces");
                     assert_eq!(corners.len() as u64, 3 * w["corners"].as_u64().unwrap(), "{what}: how many corners");
