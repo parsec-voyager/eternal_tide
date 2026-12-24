@@ -156,6 +156,8 @@ engine useful for other kinds of flight too.
     branch as often as you like: without a pull request nothing runs.
   - Work goes on after all? Make it a draft: a draft's pushes run nothing, and marking it ready runs the checks (`gh api
     -X POST repos/<owner>/<repo>/pulls/<n>/ccr/convert_to_draft` in a cloud session, and `ready_for_review`).
+  - Its checks green, it waits for its group: everything else is run once for three to five finished pull requests joined
+    (`tools/group.sh start <numbers>`; docs/testing.md, "Finished changes in groups"), and each is then merged by itself.
   - One push for all of a round's mends. Main is merged into a branch for a conflict, or when it changed what the branch
     builds on, not to be up to date.
 - Never register the Mac as a self-hosted runner (the repo is public). The repo sets its own commit identity; don't set

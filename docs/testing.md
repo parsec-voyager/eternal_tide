@@ -234,8 +234,8 @@ PC, or one anywhere, shows before the merge and without a Mac.
   workflow run game.yml --ref <branch>`, or with `-f tests="ui_keys arch_pop"` only those named, on Linux and Windows.
 - A new kind of map, or a part of the game split out of another: give it its line in `tools/tests_for.py`. Until then a
   change to it flies everything.
-- Start them by hand once before the merge of a change to the floor, the frames, the levels, a shader, or what Windows
-  does its own way: files, windows, input, sockets.
+- Before the merge everything is flown once, for a group of finished changes together ("Finished changes in groups",
+  below).
 - What's made as it ships (the extension for Windows and for the Quest, the exported games, the Quest's app) is made
   after the merge, by hand, and in a pull request that changes how it's made (`tools/what_to_run.py`). In every other
   one the code and its tests are only compiled for Windows and the Quest ("the game's Rust code").
@@ -251,6 +251,27 @@ PC, or one anywhere, shows before the merge and without a Mac.
   fails. A new test starts without the mark, and the run's summary names those left out.
 - The same on a Linux machine of one's own, or a cloud session's: `apt-get install zsh xvfb mesa-vulkan-drivers`, the
   extension in `godot/bin/`, then `GODOT=<Godot's program> tools/regress.sh /tmp/out public [names]`.
+
+## Finished changes in groups
+
+A pull request's own push runs what finds most faults, quickly. The rest, Windows, the slow tests, every test for every
+change and the builds as they ship, is an hour and a half of machines, and it's run once for three to five finished pull
+requests together (`.github/workflows/group.yml`), some 20 minutes. Main then doesn't run it again.
+
+1. Their own checks green, `tools/group.sh start 131 129 138`: they're joined onto main in that order, each a commit, and
+   everything runs on the join. A conflict between them shows within seconds, before anything is started: leave one out,
+   or have it mended. One alone can go this way too, when it can't wait: `tools/group.sh start 131`.
+2. When it has passed, each is merged by itself, squashed, in that order. Before each merge `tools/group.sh counts <run>
+   <pull request>` says whether the result still holds for it: it does while neither the pull request nor one joined
+   before it has changed since, and main has gained nothing that changes the same files. It names what else main has
+   gained: see that it isn't something the change builds on.
+3. When it has failed, the run names the tests. `tools/group.sh start -t "<those tests>" <half of them>`, and the other
+   half beside it, then the half that fails halved again: a few minutes each. The half that passes is as good as a group
+   that passed, since all else has passed on the whole. The one at fault is mended and goes with the next group.
+
+A change to notes, or to nothing the game or the engine reads, needs none. One that changes a workflow can't go in a group
+(GitHub lets no run push such a change): its own run tries the new workflow, and by hand on its branch the rest (`gh
+workflow run game.yml --ref <branch>`, `wheels.yml` the same).
 
 ## The Mac's timings
 

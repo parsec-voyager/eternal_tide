@@ -11,7 +11,8 @@
 A pull request's push does what its change can have broken: the tests as tests_for.py chooses them, on Linux, `rust` for
 a change to the Rust code or a shader, `release` for a change to how those are made. Its change is what its merge would
 bring to main: the commit GitHub checks out for it, against its first parent.
-Everything is done on main after a merge, and by hand; by hand with tests named, those alone, on Linux and Windows.
+Everything is done for a group of pull requests (tools/group.sh), by hand, and on main after a merge, unless these very
+files have passed in a group. By hand with tests named, those alone, on Linux and Windows.
 
 By hand, for the newest commit of a checkout: `python3 tools/what_to_run.py pull_request`.
 """
@@ -63,6 +64,8 @@ def main():
         tests = tests_for.since("HEAD^1", "HEAD")
         shared = machines("linux-x64", parts(tests))
         systems = systems if release else ["linux-x64"] if tests else []
+    elif event == "push" and git("ls-remote", "origin", "refs/passed/" + git("rev-parse", "HEAD^{tree}").strip()):
+        systems, release, rust = [], "", ""
     else:
         shared = machines("windows-x64", 3) + machines("linux-x64", 3) + machines("linux-x64", 2, slow=True)
     # (the workflow is in it: it says how the extension is built. The crates' tests aren't)
