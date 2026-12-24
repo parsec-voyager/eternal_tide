@@ -1,6 +1,7 @@
-//! A solid fractal drawn in fewer pixels than the view's: a pass before the view's, into a picture of its own
-//! (march_low.gdshaderinc: a canvas item, no 3D of Godot's), which the view then lays over itself by each pixel's own
-//! ray (march_picture.gdshader). On a headset both eyes are in the one picture, side by side.
+//! A solid fractal drawn in fewer pixels than the view's (on a screen in as many, too, for the coarser pass's sake):
+//! a pass before the view's, into a picture of its own (march_low.gdshaderinc: a canvas item, no 3D of Godot's), which
+//! the view then lays over itself by each pixel's own ray (march_picture.gdshader). On a headset both eyes are in the one
+//! picture, side by side.
 //!
 //! Not by the view's own scaling_3d_scale: a headset's system has the view drawn in a part of its picture, smaller as
 //! the GPU's load goes up (docs/quest.md, "Dynamic resolution"), and Godot (4.7) holds that part against the scaled

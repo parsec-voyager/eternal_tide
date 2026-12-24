@@ -145,13 +145,15 @@ struct ErMarch {
     closest: Option<(V3, f64)>,
     material: Option<Gd<ShaderMaterial>>,
     sky: Option<Sky>,
-    /// The share of the view's pixels drawn, across and down; and once it's under 1, the picture drawn at it and the
-    /// material that lays it over the view
+    /// The share of the view's pixels drawn, across and down; and once there's one (pictured()), the picture drawn at it
+    /// and the material that lays it over the view
     resolution: f64,
     low: Option<(Low, Gd<ShaderMaterial>)>,
     /// The panel's Cavity or Outlines is on (lines.gd): they go by the way each pixel's surface faces, which only the
-    /// smaller picture can hold, so it's drawn then at full resolution too
+    /// picture it's drawn into first can hold
     lined: bool,
+    /// That picture couldn't be made: it's marched over the view itself
+    unpictured: bool,
     /// Followed this frame to take another node's place (carried()): the smaller picture is drawn before it's shown, or
     /// its first frame there would have every pixel of the view marched
     brought: bool,
@@ -187,6 +189,7 @@ impl INode3D for ErMarch {
             resolution: 1.0,
             low: None,
             lined: false,
+            unpictured: false,
             brought: false,
             selected: Selection::new(&Value::Null),
             live: Live::none(),
@@ -351,9 +354,11 @@ impl ErMarch {
         Ok(())
     }
 
-    /// Whether the fractal is drawn into a picture first, not marched over the view itself
+    /// Whether the fractal is drawn into a picture first, not marched over the view itself: only that has a first pass
+    /// before it, which spares it a third to a half of its time. Not in a headset at full resolution, where the head turns
+    /// a hair between the two, and a picture as fine as the view would be blurred by as much.
     fn pictured(&self) -> bool {
-        self.resolution < 1.0 || self.lined()
+        !self.unpictured && (self.resolution < 1.0 || headset().is_none())
     }
 
     /// Whether the panel's Cavity or Outlines is drawn on this fractal: on the sponge and the bulb, not on a list of steps
@@ -373,7 +378,7 @@ impl ErMarch {
             && let Err(error) = self.make_low()
         {
             godot_error!("ErMarch: {error}");
-            (self.resolution, self.lined) = (1.0, false);
+            self.unpictured = true;
             return;
         }
         let view = self.base().get_viewport();
