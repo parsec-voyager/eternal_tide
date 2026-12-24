@@ -1517,13 +1517,12 @@ Left:
   smooth monkey), the Easy controls ease it (the view at most 3 degrees a frame), and so does the HUD's horizon on a shape
   (at most 2.5 a frame; on other flat-faced maps it still jumps). How it feels is a pilot's to say.
 - A pilot's own flight, on the Mac and then worn.
-- On the Quest both monkeys were too slow: 44 to 64 fps (24 December, `tools/quest_shape.sh`, nothing worn), the globe
-  72. The sky's whole cost was 0.3 to 1.9 ms (5 to 6 fetches of the shape's field a pixel; 15 before took up to 0.4 ms
-  more), and most of the time was the ground's, 10 to 16 ms. Since then the tiles hidden behind the body are left out (34
-  to 50% fewer in the test's four views), and the ground's air is worked out at the triangles' corners (54 instructions a
-  pixel on the headset's chip for 440, counted by its open driver's compiler in the cloud). By that some 8 to 11 ms a frame
-  where 13.9 is the most for 72 fps: an estimate, the headset hasn't drawn it yet. `tools/quest_shape.sh` times each part
-  apart. If it's still too slow: tiles that face away, or that the air all but covers, a level coarser.
+- On the Quest both monkeys hold 72 fps now, in all four views of `tools/quest_shape.sh` at the full picture size (24
+  December, 2e8f771, nothing worn, 40 to 43 degrees; 44 to 64 before that day's speed-up): 6.6 to 7.1 ms of the GPU a
+  frame as if at 680 MHz for the smooth one, 6.8 to 7.5 for the flat-faced one, where 13.9 is the most. The sky is 0.6
+  to 2.6 ms of it. With the ground's air in the pixels as before it's 7.0 to 10.1 ms for a picture of 0.60 to 0.89 of
+  the size each way; with the hidden tiles drawn too, up to 8.7 high up and 10.0 low down. No ground missing in the
+  eight pictures. Left: a long dive's memory there, and how it flies (the pilot's flight above).
 - The monkeys' own meshes joined into one closed surface (head and eyes) by scripts that aren't in the repo.
 - Google's tiles on a shape: not tried (a billed session, the user's to start), and their terms are silent on bending.
   The synthetic tileset, whose tiles are made as theirs are, goes on.
@@ -1697,8 +1696,8 @@ Last checked: 24 December.
   (Godot's screen renderer draws all that's solid twice, its depth first; these are drawn as what may be seen through
   is), a ray crossing the widest gap it's in in one step (10.5 with both), the cubes' gaps looked up as the bits of one
   number and the panel's lines, which find nothing to draw there, no longer looked for (8.6), and the fog worked out at
-  the pieces' corners. With all of it the cubes take 8.33, as today's and as a view with nothing in it (what the screen
-  holds a frame at), and the Sierpinski 9.24 in a run where today's took 9.14 and nothing at all 8.90. In the headset
+  the pieces' corners. With all of it the cubes take 8.38 and the Sierpinski 8.34, today's 8.33 and 8.34, and a view with
+  nothing in it 8.33 (what the screen holds a frame at). In the headset
   (release 0.34.0, 24 December) the Sierpinski is right in each eye and holds 72 frames a second, its GPU at 7.9 ms of
   the 13.9 (6.0 with blocks of 20 pixels, 5.9 today's). The cubes' shader wasn't made there: 30 varyings, where the
   headset takes 28 and a Mac 31. It has 26 now, and is to be looked at there again.

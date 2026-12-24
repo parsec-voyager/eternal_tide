@@ -549,3 +549,6 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   headset (`quest_test.sh` ends with it) wrote a map's renaming into their file, with nobody there -> `profile_kept.gd`
   starts the game in a home of its own, by a test with a profile, by one without and plain, and holds the file to the
   byte.
+- 12-24 `xr_shape_sky.gd` held every view to the display's rate at its start: the headset had the app at 90 Hz for its
+  first half second, so four views at 72 were told slow (most likely: the rate it read was never said) -> it's read at
+  each view, and said.
