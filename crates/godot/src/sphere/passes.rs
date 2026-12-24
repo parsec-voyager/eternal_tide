@@ -4,7 +4,7 @@
 use super::*;
 
 /// The headset, while the view is a headset's
-pub(super) fn headset() -> Option<Gd<XrInterface>> {
+pub(crate) fn headset() -> Option<Gd<XrInterface>> {
     XrServer::singleton().find_interface("OpenXR").filter(|xr| xr.is_initialized())
 }
 
@@ -64,7 +64,7 @@ pub(super) fn inverse3(m: &[[f64; 3]; 3]) -> Option<[[f64; 3]; 3]> {
 /// A perspective projection's rays in its view's space by columns: a pixel at clip coordinates (x, y) looks along them
 /// times (x, y, 1). Only its x and y rows' scales and offsets say where a pixel looks (its depth's rows don't), as
 /// Projection's set_perspective() and set_frustum() make them: x_clip = sx x + ox z, y_clip = sy y + oy z, w = -z.
-pub(super) fn projection_rays(p: &Projection) -> Option<[[f64; 3]; 3]> {
+pub(crate) fn projection_rays(p: &Projection) -> Option<[[f64; 3]; 3]> {
     let (sx, sy, ox, oy) = (p.cols[0].x as f64, p.cols[1].y as f64, p.cols[2].x as f64, p.cols[2].y as f64);
     let rays = [[1.0 / sx, 0.0, 0.0], [0.0, 1.0 / sy, 0.0], [ox / sx, oy / sy, -1.0]];
     rays.iter().flatten().all(|x| x.is_finite()).then_some(rays)
