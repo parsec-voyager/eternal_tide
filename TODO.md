@@ -1325,6 +1325,17 @@ the smooth Penrose sphere and Darb-i Imam torus as the add-on's Python handed th
 own maps have those roots on the corner to the bit, so what's left is any other tile that near one.
 Origin: found comparing the add-on's old floors with the engine's, 22 December 2026.
 
+### [ ] A replayed flight's orbit goes through a big globe
+
+A logged flight played smoothly (`--replay-smooth`, `tools/flights.sh movie`) is put on a curve through its 9 states a
+second, which knows nothing of an orbit's arc about the globe's center: orbiting after a dive on a sphere map, the
+picture between two states is taken under the ground (at 0.92 of the height after a few loops, 2 to 121 heights under
+it some loops on: worked out from a flight's states, 24 December 2026, no movie looked at). The flight itself and a
+spectator's view are right. The mend: the state carries the orbit's pivot, as the readouts have it, and
+`state_between()` turns about it.
+Origin: found checking the same fault in the flight's own picture (`tests/orbit_height.gd`), 24 December 2026; there
+since the replays were made smooth.
+
 ### [ ] Cosmetics, if seen
 
 Cosmetics, if seen: beam ends on uneven meshes, pinholes on bent quads' floors, speckled crossings far away,
