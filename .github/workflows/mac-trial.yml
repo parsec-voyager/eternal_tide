@@ -1,4 +1,4 @@
-# Temporary (taken out before the pull request): why two of tests/built.rs differ on GitHub's Mac
+# Temporary (taken out before the pull request): tests/built.rs just before f8ad6eb and at it
 name: mac-trial
 on:
   push:
@@ -10,39 +10,18 @@ defaults:
     shell: zsh -e {0}
 jobs:
   trial:
-    name: trial, built.rs by compiler
+    name: trial, built.rs before and after
     runs-on: macos-26
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - run: |
-          sw_vers; rustc --version; which rustc rustup; sysctl -n machdep.cpu.brand_string hw.ncpu; sysctl hw.optional.arm | head -60
-          print 'fn main() { let x = std::hint::black_box(36.0f64); println!("{:016x} {:016x}", x.to_radians().tan().to_bits(), 36.0f64.to_radians().tan().to_bits()); }' > $RUNNER_TEMP/c.rs
-          rustc -O $RUNNER_TEMP/c.rs -o $RUNNER_TEMP/c && $RUNNER_TEMP/c
-      - run: |
-          rustup toolchain install 1.100.0 --profile minimal
-          for t in 1.100.0 stable; do
-            print "== $t"; rustc +$t --version
-            cargo +$t test --release -p eternal_return_engine --test built > $RUNNER_TEMP/$t.txt 2>&1 || true
-            grep -E '^test |panicked|^build|corner|error' $RUNNER_TEMP/$t.txt | cut -c1-300 || true
+          sw_vers; rustc --version
+          for c in f8ad6eb~1 f8ad6eb; do
+            git checkout -q $c
+            print "== $c: $(git log --oneline -1)"
+            cargo test --release -p eternal_return_engine --test built > $RUNNER_TEMP/out.txt 2>&1 || true
+            grep -E '^test |panicked|^build|error' $RUNNER_TEMP/out.txt | cut -c1-300 || true
           done
-      - run: |
-          python3 - <<'P'
-          import re
-          p='crates/engine/tests/built.rs'; s=open(p).read()
-          m='''
-          macro_rules! assert {
-              ($c:expr, $($a:tt)+) => { if !($c) { eprintln!("SOFT {}", format!($($a)+)); } };
-              ($c:expr $(,)?) => { if !($c) { eprintln!("SOFT {}", stringify!($c)); } };
-          }
-          macro_rules! assert_eq {
-              ($x:expr, $y:expr, $($a:tt)+) => { if $x != $y { eprintln!("SOFT {}: {:?} for {:?}", format!($($a)+), $x, $y); } };
-              ($x:expr, $y:expr $(,)?) => { if $x != $y { eprintln!("SOFT {}: {:?} for {:?}", stringify!($x), $x, $y); } };
-          }
-          '''
-          i=re.search(r'^(use |mod |#\[|fn |struct |const )', s, re.M).start()
-          open(p,'w').write(s[:i]+m+s[i:])
-          P
-          cargo test --release -p eternal_return_engine --test built -- --nocapture > $RUNNER_TEMP/soft.txt 2>&1 || true
-          grep -c SOFT $RUNNER_TEMP/soft.txt || true
-          grep SOFT $RUNNER_TEMP/soft.txt | cut -c1-240 | head -150 || true
