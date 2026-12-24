@@ -1294,8 +1294,9 @@ Left from the levels' depth pushes (the stencil orders them now), each a look to
   step: looser, fewer levels wait on builds, so fewer pops where builds land late.
 - A substitution floor's near cuts held to the point below (`sub_patches.rs:1217-1236`, a `BelowAt` a cut a tick,
   the engine's three roots kept): for a tilt of 0.1% of the height that can't come out in front now.
-- `PATCH_PIECE` 4096 may go higher (it cuts only the 16 cells by a patch's point since 18 December: little left
-  to gain). The levels' shader still has the plain surface's `push` (`lib.rs:161`);
+- `PATCH_PIECE` 4096 may go higher (it cuts only the 16 cells by a patch's point since 18 December, and the
+  supertiles by the foot since 24 December: little left to gain, 1 to 2% of the floor's triangles at the usual clip,
+  10 to 20% with the lens clip pushed far out). The levels' shader still has the plain surface's `push` (`lib.rs:161`);
   `sub_patches.rs:725-746` works out `room` and `tight` and drops them.
 
 Tests and comments:
@@ -1331,6 +1332,17 @@ Origin: found comparing the add-on's old floors with the engine's, 22 December 2
 
 Cosmetics, if seen: beam ends on uneven meshes, pinholes on bent quads' floors, speckled crossings far away,
 strapwork bends on arbitrary meshes.
+
+### [ ] A dark strip along the ground's near edge with the lens clip pushed out
+
+With the clip start past the ground below (20 of the drone's sizes and up), the floor's bars end where the near plane
+cuts the ground, and under that edge a dark strip goes on toward the eye, over half as tall as the ground's own part of
+the picture. It grows and drops back by turns in a dive, by 4% of the picture in a frame every loop or so on
+`plane_penrose_frames`; on the smooth Penrose monkey at 100 sizes, looking down, it's the whole picture, there one frame
+and gone the next (54%). Likely the map's own surface, drawn behind the levels: not looked into. Seen with the pop
+detector's view (`xr_loops.gd`), the clip start set by hand; nobody has reported it.
+Origin: found by the check for flicker of the supertiles' finer bars, 24 December 2026; the same before that change.
+Last checked: 2026-12-24, on 7d51f92, in the cloud.
 
 ### [~] The shaders' guards against dividing by 0: their cost in the headset
 
@@ -1405,44 +1417,6 @@ is some 4 ms of the headset's GPU and a draw call 3 to 4 microseconds.
 
 Origin: the cut in two since c6b5832 (8 December, the beams' bend), on every map; found by the count above.
 Last checked: 2026-12-24, on 6672e11, in the cloud (software drawing: counts and pictures, no frame rates).
-
-### [ ] The floor's parts by their distance from the eye (A1's 4b: a pushed lens's millions of triangles)
-
-A patch level's bars are cut into parts by the nearest the view draws (the drone's height, or the clip start pushed
-out), every cell alike: the cells far from the foot cut as finely as the one under it. The user's smooth knot flight
-of 12 December with lens clip pushed out (clip start 460,000 units): the coarse patches (cells of a million to 170
-million units, 12 cells out) were cut up to 256 ways, 5 million triangles (the map's usual 0.3 to 0.5). Each cell's
-parts by its own distance from the eye, as the near cuts already are.
-Open again since 17 December: the floor's levels are ordered by the stencil now, not pushed apart in depth (the
-user's choice; `util.rs`'s `stenciled()`), so a part's sag off a curved surface (curve x part^2 / 8) no longer has to
-stay within a level's push: only within the plain surface's 2% of the distance behind, and what the eye sees of a
-chord. Both earlier tries (below) were reverted for what that sag did in depth; the parts are 4 times as far across
-already (`PATCH_PIECE` 4096). Test any next try with the floor test on the flat plane and the loops test on the
-triangles monkey, several runs each, before anything else.
-Also seen: a dive down near a corner of faces (9 faces near, 1 run in 10) flashed at loops 17 to 25 where its
-levels didn't change at all (the coarse levels' builds swapped, same size): look again once the above is done.
-
-16 December, 5b46d66 again on the day's code (Mac, plane_2x2_triangles' floor test, 9 runs; the triangles monkey's
-loops test, 3): the floor pops 1.0 to 1.4% in 7 runs (as before it), but 15.3% in one; the monkey 3 to 6 pops (at
-most 2.8%) where battery 39 had 1. The 15% pop's pictures (tools/godot_test.sh gives the test its own folder as
---out: pop01_before/after.png there): the cyan tile cores of one level gone gold, the bars' lines unchanged on top:
-the coarsest level (1004) let go the frame before, as levels are, and where it had covered, the plain surface's tint
-(the giant level's gold) shows, not the next finer level. So the next finer level's whole cells (past the cells cut near)
-lose to the plain surface pushed behind everything: a depth question (whole cells' depth against the plain surface's,
-not the bend: the plane is flat). Start there: the next level's whole cells and the plain surface in one held frame.
-
-Then 5b46d66 (by distance and bend; the pushed-lens knot 6.7 to 1.0 million patch triangles), reverted: Mac battery
-37's floor test on the flat plane_2x2_triangles 9.5% of the picture in a frame (before: 0.8 to 1.3%); A/B 3 runs
-each, 6.6/1.0/3.7% against 1.1/1.1/1.3%. Flat, so not the bend: cells drawn whole past 2 change what's drawn some
-other way (their depth against the near cuts' or the coarser levels'?). Test any next try with the floor test on
-the plane and the loops test on the triangles monkey, several runs each, before anything else.
-
-Tried 15 December (b33089a, reverted): every cell past 2 cells from the lattice point drawn whole: the pushed-lens
-knot's patch triangles 6.7 to 1.0 million, the held pictures the same, but the loops test on the triangles monkey
-showed a coarse level's gold bar over the whole view for a frame (one run in three): the parts also carry the bend
-(the shader bends at their corners; a whole bar over a coarse cell is the chord, off the curved surface by curve x
-cell^2 / 8, past the layers' push). The rule wants each cell's parts by its distance from the eye AND by the bend:
-part^2 x |curve| / 8 under the push between layers at that distance (the patch's curve_xx/xy/yy, in its units).
 
 ### [ ] View Reach on by default; the icosahedron Sierpinski sphere at 72
 

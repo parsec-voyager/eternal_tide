@@ -924,7 +924,7 @@ const PATCH_NEAR: i64 = 2;
 /// The most halvings of a patch's parts by the point (4^5 parts a cell, 16 cells) and further out (four times the
 /// parts, every other cell): the triangles a patch may cost. A level bent past them, a dive's first loops' coarsest
 /// patch, is drawn with parts that long still.
-const PATCH_SPLIT_MOST: f64 = 5.0;
+pub(crate) const PATCH_SPLIT_MOST: f64 = 5.0;
 const PATCH_FAR_MOST: f64 = 1.0;
 /// The faces across the sides of the drone's that are within this many sights of the foot are drawn with it
 /// (ground::grounds()): as far as the coarsest patch and its cells to spare reach (PATCH_ROOM), and a cut level's
