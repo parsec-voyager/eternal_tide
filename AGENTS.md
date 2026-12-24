@@ -148,9 +148,9 @@ engine useful for other kinds of flight too.
   quest`. Godot errors in any test's log are a FAIL.
 - When the local commits pile up past what targeted runs can cover (big refactors, 15 or so floor or frames
   commits), say so in a report rather than starting the suite unasked.
-- **Push to a pull request seldom.** GitHub's checks are for work that's done, not for trying things out: a push of engine
-  code starts a dozen jobs and takes an hour of its machines, which every thread shares (40 jobs at once for the
-  account, 5 on Macs), and each failed run emails the user.
+- **Push to a pull request seldom.** GitHub's checks are for work that's done, not for trying things out: a push of
+  engine code takes some 45 minutes of its machines, which every thread shares (40 jobs at once for the account, 5 on
+  Macs), and each failed run emails the user.
   - Finish first, tested where you are (docs/testing.md, "Quick tests"), then open the pull request. Until then push the
     branch as often as you like: without a pull request nothing runs.
   - Work goes on after all? Make it a draft: a draft's pushes run nothing, and marking it ready runs the checks (`gh api
@@ -200,9 +200,10 @@ What to run for each kind of change, how the tests run, and every gap they've ha
 
 - Run Godot only through `tools/godot_test.sh` or `tools/flights.sh` and the tools built on them (their windows stay
   hidden), never the bare binary.
-- The Mac compiles nothing that's been pushed in a pull request: `tools/mac_builds.sh fetch` puts GitHub's extension of
-  the same code in place, and `tools/mac_builds.sh test` runs GitHub's build of the Rust tests
-  ([docs/testing.md](docs/testing.md), "Quick tests").
+- The Mac compiles nothing that's been pushed: `tools/mac_builds.sh fetch` puts GitHub's extension of the same code in
+  place, and `tools/mac_builds.sh test` runs GitHub's build of the Rust tests ([docs/testing.md](docs/testing.md),
+  "Quick tests"). Main's are made after each merge, a branch's when they're asked for, 6 minutes before the Mac wants
+  them: `gh workflow run mac_builds.yml --ref <branch>`.
 - The Mac's extension built there: copy a new build in as `godot/bin/libeternal_return_godot.dylib.new`, then `mv` it
   over. Copied in place, Godot gets killed (Code Signature Invalid).
 - No compiles or other heavy work on the Mac while a battery, suite or timing test runs: they skew its times.
