@@ -39,7 +39,8 @@ const HIGHER := 0.05
 ## Nor may it fly slower than this share of the least of the second before, in this many frames after a reload
 const SLOWER := 0.5
 const STOOD := 5
-## A drone that's to be flown and is slower than this (its own meters a second) before the first change never set off
+## A drone that's to be flown and was never faster than this (its own meters a second) before the first change never set
+## off (one a scene's dive has brought down onto an object rests there)
 const STILL := 0.01
 ## A dive's pace (Ease Fast Dives) the same as before if it's within this (log)
 const PACED := 0.2
@@ -65,6 +66,7 @@ var main
 var before := BEFORE
 var last := {}
 var speeds: Array[float] = []
+var fastest := 0.0
 ## How much the HUD's Scale changed between each two of the last readings (log10), between the first two, and how much
 ## the drone's height in its own meters did in each of the last frames (log): what a fast dive does by itself
 var scaled: Array[float] = []
@@ -145,6 +147,7 @@ func _process(delta: float) -> void:
 		for a in range(3):
 			square += pow(now["at"][a] - last["at"][a], 2.0)
 		speed = sqrt(square) / now["scale"] / delta
+		fastest = maxf(fastest, speed)
 	look_at_picture()
 	if not last.is_empty() and last["map"] != now["map"]:
 		since_swap = 0
@@ -415,9 +418,9 @@ func run() -> void:
 	print("RELOAD MAP flown %.0f s: %s" % [before, String(main.map.stats()).left(200) if main.map.has_method("stats") else ""])
 	# (hovering, --sticks=0,0,0,0, it's to stand still)
 	var flying: bool = main.camera.dive != 0.0 if main.camera.sticks.is_empty() else main.camera.sticks.any(func(x): return x != 0.0)
-	if flying and (first.is_empty() or most_of(speeds) < STILL):
-		print("RELOAD MAP FAIL (never FLOWN: %.3f m/s at the most in its last second, %s: nothing can be told of a reload)" % [
-			most_of(speeds), "never read by the HUD" if first.is_empty() else "%d loops" % last["read"].get("jumps", 0)])
+	if flying and (first.is_empty() or fastest < STILL):
+		print("RELOAD MAP FAIL (never FLOWN: %.3f m/s at the most, %s: nothing can be told of a reload)" % [
+			fastest, "never read by the HUD" if first.is_empty() else "%d loops" % last["read"].get("jumps", 0)])
 		get_tree().quit(1)
 		return
 	# Another color and name
