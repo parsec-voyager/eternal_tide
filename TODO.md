@@ -1581,17 +1581,22 @@ under the ground. Two more slips of the shape's found and mended there and in mo
 was loading, a thin part's far side was taken for the ground (over the smooth ear's tip the drone's size swung seven
 times over; now 1.18 times in a frame at most), and under a finer tile come in over it, by the tile's edge, the drone was
 moved into the ground beside it, half a second long (now lifted straight up: 4 frames under at most in 12 dives at 1,000
-newtons).
+newtons). And the boxes round a few of the big tiles (levels 3 to 6) were up to 37% too small for what's in them, so such
+a tile could go missing at the edge of the view: they hold the shape's own points now, with a test.
 
 Left:
 - Which way is up turns at once where the nearest ground passes from one part of the shape to another: up to 34 degrees in
-  a frame round the smooth ear, 88 where flat faces meet. The picture doesn't jump (three such places compared, on the
-  smooth monkey), and the Easy controls ease it (the view at most 2.6 degrees a frame); the HUD's horizon jumps, as on
-  any flat-faced map. How it feels is a pilot's to say.
+  a frame round the smooth ear, 94 where flat faces meet. The picture doesn't jump (three such places compared, on the
+  smooth monkey), the Easy controls ease it (the view at most 3 degrees a frame), and so does the HUD's horizon on a shape
+  (at most 2.5 a frame; on other flat-faced maps it still jumps). How it feels is a pilot's to say.
 - A pilot's own flight, on the Mac and then worn.
-- On the Quest both monkeys are too slow: 44 to 64 fps (24 December, nothing worn), most of it the ground. More than half
-  of the tiles in view are hidden behind the body, and each of their pixels works the air out in full. The mends are the
-  next pull request.
+- On the Quest both monkeys were too slow: 44 to 64 fps (24 December, `tools/quest_shape.sh`, nothing worn), the globe
+  72. The sky's whole cost was 0.3 to 1.9 ms (5 to 6 fetches of the shape's field a pixel; 15 before took up to 0.4 ms
+  more), and most of the time was the ground's, 10 to 16 ms. Since then the tiles hidden behind the body are left out (34
+  to 50% fewer in the test's four views), and the ground's air is worked out at the triangles' corners (54 instructions a
+  pixel on the headset's chip for 440, counted by its open driver's compiler in the cloud). By that some 8 to 11 ms a frame
+  where 13.9 is the most for 72 fps: an estimate, the headset hasn't drawn it yet. `tools/quest_shape.sh` times each part
+  apart. If it's still too slow: tiles that face away, or that the air all but covers, a level coarser.
 - The monkeys' own meshes joined into one closed surface (head and eyes) by scripts that aren't in the repo.
 - Google's tiles on a shape: not tried (a billed session, the user's to start), and their terms are silent on bending.
   The synthetic tileset, whose tiles are made as theirs are, goes on.
@@ -1599,7 +1604,17 @@ Left:
 Last checked: 2026-12-24, this pull request: the flights above, in the cloud with software drawing; the Earth
 as it was, five views nine times over against main's (the same to the last pixel but in two runs, 1 to 3 pixels of
 230,400, why isn't known; main's own runs were all the same; made before the last two mends, which change nothing on a
-globe), `earth_synthetic` and `fast_approach` (16 dives) PASS.
+globe), `earth_synthetic` and `fast_approach` (16 dives) PASS. The cheaper sky and the eased horizon, the same day: old and
+new pictures from six views of each monkey (the same to the eye but on the flat-faced one from 200 km up, where the far
+edge's rim is a little thicker; both ways are as near the light round the true triangles), both eyes in the stand-in headset
+(PR 25's) from three places, a giant drone's among them, and three flights over the ears' rims. The tiles left out and the
+air at the corners, the same day: 42 views from anywhere about both monkeys with the hidden tiles and without (6,226 tiles
+and 4,259), no ground missing; eight flights the same way at 15 to 2,000 km, at most 3 odd pixels in a picture; the air
+against the pixels' own, six flights of each monkey: over 8 levels of 255 apart in at most 0.05% of the pixels, all on
+outlines; both eyes in the stand-in headset; `earth_synthetic` PASS. On the Mac with all of it, the autopilot's dive onto
+each from about 22,000 km (1280x720): on the ground after 20 and 18 s, 120 frames a second on the way down, 101 to 120 and
+89 to 120 there while tiles came in, 580 and 773 MB of tiles at the end, one long frame aside from the start's and the
+pictures' (55 ms, the smooth one); `fast_approach` on both, 0 of 16 through the ground.
 
 ### [~] A general fractal engine, copies of copies, in place of the digit fractals
 
