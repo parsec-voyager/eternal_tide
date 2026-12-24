@@ -15,6 +15,7 @@
 
 pub use crate::chart::Chart;
 use crate::chart::V3;
+use crate::numbers::Small;
 use crate::smooth::Stop;
 
 /// A level's tiles, each with what its face gives it: its kind, turn and mirroring, its place from its face's root in
@@ -58,7 +59,7 @@ pub struct Tables<'a> {
 /// those parameters (`unit`: see [`Smooth::step`]).
 pub struct Level {
     pub scale: f64,
-    pub small: f64,
+    pub small: Small,
     pub unit: Option<f64>,
 }
 
@@ -790,7 +791,7 @@ impl Job<'_> {
 
     /// The tiles' frames (the chart's expansion about each, to its second terms).
     fn frames(&self, rows: &[usize]) -> Result<Vec<Frame>, Stop> {
-        let (tiles, level) = (self.tiles, self.level);
+        let (tiles, level, small) = (self.tiles, self.level, self.level.small.float());
         let face: Vec<i64> = rows.iter().map(|&t| tiles.face[t]).collect();
         let (mut at_u, mut at_v, mut rel) =
             (Vec::with_capacity(rows.len()), Vec::with_capacity(rows.len()), Vec::with_capacity(rows.len()));
@@ -798,14 +799,14 @@ impl Job<'_> {
             let (sin, cos) = (tiles.ev_y[t], tiles.ev_x[t]);
             let dv0 = tiles.rel[2 * t + 1] / sin;
             let du0 = tiles.rel[2 * t] - dv0 * cos;
-            at_u.push(tiles.ur[t] + level.small * du0);
-            at_v.push(tiles.vr[t] + level.small * dv0);
+            at_u.push(tiles.ur[t] + small * du0);
+            at_v.push(tiles.vr[t] + small * dv0);
             rel.push([tiles.rel[2 * t], tiles.rel[2 * t + 1]]);
         }
         let d = self.chart.derivatives(&face, &at_u, &at_v)?;
         let places = self.map(rows, &rel, 1)?;
         let vector = |k: usize, i: usize| -> V3 { [d[k][3 * i], d[k][3 * i + 1], d[k][3 * i + 2]] };
-        let second = level.scale * level.small;
+        let second = level.scale * small;
         let mut out = Vec::with_capacity(rows.len());
         for (i, &t) in rows.iter().enumerate() {
             let (sin, cos) = (tiles.ev_y[t], tiles.ev_x[t]);
@@ -1042,13 +1043,14 @@ pub fn level_bars(
             }
             let two = view.camera.is_some() && cores.is_some();
             // Each tile's frame, where a camera measures it by it
-            let bends = which.iter().any(|&t| tiles.twist[t] * level.scale * level.small > 0.0);
+            let small = level.small.float();
+            let bends = which.iter().any(|&t| tiles.twist[t] * level.scale * small > 0.0);
             let frames = if view.camera.is_some() && bends { Some(job.frames(&which)?) } else { None };
             // How much it bends: as its face does at most, or on a subdivision's surface, where a face's bound is told
             // off its corners and the surface bends without end toward an uneven one, as it does itself if that's more
             let bend: Vec<f64> = (0..count)
                 .map(|j| {
-                    let face = tiles.twist[which[j]] * level.scale * level.small;
+                    let face = tiles.twist[which[j]] * level.scale * small;
                     match &frames {
                         Some(frames) if !tiles.uneven.is_empty() => face.max(frames[j].bend()),
                         _ => face,
@@ -1552,7 +1554,7 @@ mod tests {
             &Chart::Flat(&chart),
             &tiles,
             &tables,
-            &Level { scale: 0.125, small: 0.125, unit: None },
+            &Level { scale: 0.125, small: 0.125.into(), unit: None },
             &bars,
             None,
             &view,
@@ -1646,7 +1648,7 @@ mod tests {
             &Chart::Flat(&chart),
             &tiles,
             &tables,
-            &Level { scale: 1.0, small: 1.0, unit: None },
+            &Level { scale: 1.0, small: 1.0.into(), unit: None },
             &bars,
             None,
             &view,
@@ -1702,7 +1704,7 @@ mod tests {
             middles: &[0.5, 0.5],
             radii: &[0.75],
         };
-        let level = Level { scale: 0.125, small: 0.125, unit: None };
+        let level = Level { scale: 0.125, small: 0.125.into(), unit: None };
         let chart = Chart::Flat(&chart);
         let job = |batch: usize| Job { chart: &chart, tiles: &tiles, tables: &tables, level: &level, batch };
         // Three points a tile (a batch of 7 is two tiles' and some over), the rows out of order and one twice

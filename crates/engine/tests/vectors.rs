@@ -1278,9 +1278,10 @@ mod smooth_chart {
                     );
                     let (per, small, within) =
                         (ask["per"].as_u64().unwrap() as usize, float(&ask["small"]), float(&ask["within"]));
-                    let found =
-                        asked(&chart, case, name, || chart.step(&faces, &ur, &vr, &[], &du, &dv, per, small, None))
-                            .unwrap();
+                    let found = asked(&chart, case, name, || {
+                        chart.step(&faces, &ur, &vr, &[], &du, &dv, per, small.into(), None)
+                    })
+                    .unwrap();
                     let wanted = floats(&ask["out"]);
                     let most = wanted.iter().fold(0.0f64, |m, x| m.max(x.abs()));
                     assert!(
@@ -1704,7 +1705,7 @@ mod level_bars {
                 Tables { kinds: &kinds, rots: orient.len() / 8, orient: &orient, middles: &middles, radii: &radii };
             let level = Level {
                 scale: float(&case["level"]["scale"]),
-                small: float(&case["level"]["small"]),
+                small: float(&case["level"]["small"]).into(),
                 unit: Some(float(&case["level"]["unit"])),
             };
             let outlined = motif(&case["outlined"]);
@@ -1847,7 +1848,7 @@ mod level_bars {
                 Tables { kinds: &kinds, rots: orient.len() / 8, orient: &orient, middles: &middles, radii: &radii };
             let level = Level {
                 scale: float(&case["level"]["scale"]),
-                small: float(&case["level"]["small"]),
+                small: float(&case["level"]["small"]).into(),
                 unit: Some(float(&case["level"]["unit"])),
             };
             let outlined = motif(&case["outlined"]);

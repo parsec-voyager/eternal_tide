@@ -13,6 +13,7 @@ use crate::giants::{Giants, Here, Tint};
 use crate::inside::CellMotif;
 use crate::mesh::Mesh;
 use crate::motion::Motion;
+use crate::numbers::Small;
 use crate::records::{Built, Records};
 use crate::settle::{self, Action, Tunables};
 use crate::smooth::Stop;
@@ -495,7 +496,7 @@ pub fn build(
     let cut_for = ask.height * c.split_ahead;
     let level = crate::bars::Level {
         scale,
-        small: shrink.shrink_float(ask.d, 0),
+        small: Small::one_over(&m),
         unit: Some(crate::numbers::quotient(&IBig::ONE, &world.n)),
     };
     let view = crate::bars::View {

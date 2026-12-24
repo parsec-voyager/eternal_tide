@@ -438,8 +438,9 @@ impl Smooth {
         Ok(found[0])
     }
 
-    /// Faces' points at (ur + small du, vr + small dv) from their points at (ur, vr), over small: for each face
-    /// (a tile's) `per` offsets, three numbers each. A regular face's from its patch's Taylor expansion about
+    /// Faces' points at (ur + small du, vr + small dv) from their points at (ur, vr), over small (`step`, as a float: 0
+    /// past 2^-1074, where the exact ones still go by what it is): for each face (a tile's) `per` offsets, three numbers
+    /// each. A regular face's from its patch's Taylor expansion about
     /// (ur, vr) (an end past its sides, where floats hold small: the surface's there); an irregular face's, where
     /// floats hold small, from its points; deeper, from the patch of the leaf the tile is in if that's far bigger
     /// than the tile, else exactly ([`Smooth::offsets`]).
@@ -463,7 +464,7 @@ impl Smooth {
         du: &[f64],
         dv: &[f64],
         per: usize,
-        small: f64,
+        step: Small,
         unit: Option<f64>,
     ) -> Result<Vec<f64>, Stop> {
         let tiles = faces.len();
@@ -474,6 +475,7 @@ impl Smooth {
         if let Some(face) = faces.iter().find(|&&f| f < 0 || f as usize >= self.len()) {
             return bad(format!("face {face} of {}", self.len()));
         }
+        let small = step.float();
         let n = self.order;
         let size = n * n * 3;
         let coarse = small >= FLOAT_STEP;
@@ -613,7 +615,8 @@ impl Smooth {
                 gj.extend_from_slice(&dv[t * per..(t + 1) * per]);
             }
             let (u, v) = (of_float(u)? + of_float(past_u)?, of_float(v)? + of_float(past_v)?);
-            let found = self.offsets(f, &u, &v, &of_float(small)?, &gi, &gj)?;
+            let h = step.exact().ok_or_else(|| Stop::Bad("a step that isn't a number".into()))?;
+            let found = self.offsets(f, &u, &v, &h, &gi, &gj)?;
             for (k, &t) in rows.iter().enumerate() {
                 for (q, point) in found[k * per..(k + 1) * per].iter().enumerate() {
                     out[(t * per + q) * 3..(t * per + q) * 3 + 3].copy_from_slice(point);

@@ -172,6 +172,44 @@ pub fn ldexp(x: f64, n: i64) -> f64 {
     rounded(x < 0.0, mantissa, false, exponent.saturating_add(n))
 }
 
+/// A length over 0 that may be shorter than a float tells, `by` 2^-`halvings`: a plain float, no halvings, till that has
+/// lost digits (under 2^-1022, and it's 0 under 2^-1074).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Small {
+    by: f64,
+    halvings: i64,
+}
+
+impl Small {
+    /// The length whose float times 2^n `times` gives, itself `about` 2^that many (a float, whole or not)
+    pub fn of(times: impl Fn(i64) -> f64, about: f64) -> Small {
+        let halvings = if about > f64::from(f64::MIN_EXP) { 0 } else { -about.floor() as i64 };
+        Small { by: times(halvings), halvings }
+    }
+
+    /// 1 / n
+    pub fn one_over(n: &IBig) -> Small {
+        Small::of(|halvings| quotient(&(IBig::ONE << halvings as usize), n), -(n.bit_len() as f64))
+    }
+
+    /// As the nearest float: 0 where it's under them all
+    pub fn float(&self) -> f64 {
+        ldexp(self.by, -self.halvings)
+    }
+
+    /// As a fraction (its digits a float's); None if it's no number
+    pub fn exact(&self) -> Option<RBig> {
+        let (top, under) = integer_ratio(self.by)?;
+        Some(RBig::from_parts(top, UBig::ONE << (under + self.halvings as usize)))
+    }
+}
+
+impl From<f64> for Small {
+    fn from(by: f64) -> Small {
+        Small { by, halvings: 0 }
+    }
+}
+
 /// A float as a ratio in lowest terms, `(numerator, the power of 2 under it)`: None for infinity and NaN.
 pub fn integer_ratio(value: f64) -> Option<(IBig, usize)> {
     if !value.is_finite() {

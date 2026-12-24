@@ -564,6 +564,10 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   corner's surface is the same picture smaller at each halving, so a place at 50 halvings is the check for its like at
   900: compare the two pictures. Try corners 1 to 3 of a face too, where u or v is 1: a float there tells nothing under
   2^-53.
+- 12-24 no test, and no flight but one in Blender, had been both past 1,075 halvings and by a smooth map's corner of
+  three to five faces: a step of the finest level there is under 2^-1074, 0 as a float, and the floor stopped with "a
+  lattice with no step" -> `deep_by_corners.rs` (crates/surface): the floor by such corners at 1,100 halvings is the
+  picture it is at 1,000.
 - 12-24 the 3D frames' pieces were held to the add-on's as 64-bit numbers, never as the 32-bit ones a host draws: right
   by a corner of three triangles past 230 halvings all were 0 and every frame gone -> `mesh_pieces.rs`'s
   `a_level_drawn_in_by_a_corner_is_held_by_32_bit_floats_in_the_same_place`.

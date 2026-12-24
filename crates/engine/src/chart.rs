@@ -7,7 +7,7 @@
 //! - [`Chart`]: either that or a smooth limit surface ([`crate::smooth::Smooth`]), for the calls that work a level's
 //!   points out on whichever the map has.
 
-use crate::numbers::{ExactPoint, Q5, int_float, integer_ratio, quotient};
+use crate::numbers::{ExactPoint, Q5, Small, int_float, integer_ratio, quotient};
 use crate::smooth::{COARSE_DEPTH, Smooth, Stop};
 use dashu::integer::IBig;
 use dashu::rational::RBig;
@@ -497,12 +497,14 @@ impl Chart<'_> {
         du: &[f64],
         dv: &[f64],
         per: usize,
-        small: f64,
+        small: impl Into<Small>,
         unit: Option<f64>,
     ) -> Result<Vec<f64>, Stop> {
+        let small = small.into();
         match self {
             Chart::Smooth(chart) => chart.step(face, ur, vr, rest, du, dv, per, small, unit),
             Chart::Flat(chart) => {
+                let small = small.float();
                 let mut out = Vec::with_capacity(du.len() * 3);
                 for t in 0..face.len() {
                     for q in t * per..(t + 1) * per {

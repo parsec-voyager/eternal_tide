@@ -9,7 +9,7 @@
 //! Imam's girih tiles (decagons, elongated hexagons, bowties, looping by `2 phi^3`). What the rules' makers worked
 //! out with a platform's sine and cosine is part of the data, so a rule gives the same numbers everywhere.
 
-use crate::numbers::{Element, Q5, Ring, phi_power_float, q_phi};
+use crate::numbers::{Element, Q5, Ring, Small, phi_power_float, q_phi};
 use dashu::integer::{IBig, UBig};
 use dashu::rational::RBig;
 use serde_json::Value;
@@ -411,6 +411,11 @@ impl Rule {
     /// in level 0's.
     pub fn shrink_float(&self, d: i64, shift: i64) -> f64 {
         phi_power_float(self.phi_power * d, shift - self.two_power * d)
+    }
+
+    /// Level d's tile size in level 0's, however deep down
+    pub fn small(&self, d: i64) -> Small {
+        Small::of(|halvings| self.shrink_float(d, halvings), self.log_shrink(d, 0) / std::f64::consts::LN_2)
     }
 
     /// The log of [`Rule::shrink_float`], past a float's range too.

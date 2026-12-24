@@ -182,14 +182,14 @@ pub fn build(
     );
     debug_assert_eq!(rel.len(), 2 * count);
     let tables = map.drawing.tables();
-    let small = rule.shrink_float(level.d, 0);
+    let small = rule.small(level.d);
     let grow = rule.q_grow(-level.d);
     let ends = |f: i64| {
         let root = level.roots.get(&f).ok_or_else(|| Stop::Bad(format!("no root for face {f}")))?;
         keep::ends(rule, frames, f, &root.tau, &grow)
     };
     let of = (level.tiles.face.as_slice(), kind.as_slice(), rel.as_slice());
-    let uneven = grown(m.mesh, &tables, small, of, (&ev_x, &ev_y), &ends, [&mut sigma, &mut sigma_hi])?;
+    let uneven = grown(m.mesh, &tables, small.float(), of, (&ev_x, &ev_y), &ends, [&mut sigma, &mut sigma_hi])?;
     let tiles = Tiles {
         face: &level.tiles.face,
         kind: &kind,
