@@ -30,7 +30,7 @@ jobs:
     name: the add-on on a Mac
     if: github.event_name != 'pull_request' || github.event.label.name == 'mac-addon'
     runs-on: xcode-27
-    timeout-minutes: 40
+    timeout-minutes: 60
     env:
       BLENDER_VERSION: 5.2.2
     steps:
@@ -64,6 +64,18 @@ jobs:
           sudo ditto $RUNNER_TEMP/blender/Blender.app /Applications/Blender.app
           /Applications/Blender.app/Contents/MacOS/Blender --version | head -1
 
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: (Trial) the core's wheel from this branch, under each platform's name
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" -q install maturin
+          (cd .. && "$RUNNER_TEMP/venv/bin/maturin" build --release -o "$RUNNER_TEMP/wheel" )
+          mkdir -p eternal_return/wheels
+          for platform in macosx_11_0_arm64 manylinux_2_28_x86_64 win_amd64; do
+            cp "$RUNNER_TEMP"/wheel/*.whl "eternal_return/wheels/eternal_return_core-0.35.0-cp311-abi3-$platform.whl"
+          done
+
       - name: The live bridge, in a window
         run: |
           tools/fetch_wheels.sh
@@ -78,3 +90,7 @@ jobs:
           export BLENDER=/Applications/Blender.app/Contents/MacOS/Blender
           $BLENDER -b --factory-startup --addons bl_ext.user_default.eternal_return --python-exit-code 1 \
             --python tools/checks/copies_drawn.py
+
+      - name: (Trial) both fractals in a real window
+        if: ${{ !cancelled() }}
+        run: tools/trial.sh $RUNNER_TEMP/profile $RUNNER_TEMP/trial

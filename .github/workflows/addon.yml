@@ -63,6 +63,18 @@ jobs:
           echo "BLENDER=$HOME/blender/blender" >> "$GITHUB_ENV"
           echo "BLENDER_PYTHON=$(ls -d $HOME/blender/5.2/python/bin/python3.* | head -1)" >> "$GITHUB_ENV"
 
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: (Trial) the core's wheel from this branch, under each platform's name
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" -q install maturin
+          (cd .. && "$RUNNER_TEMP/venv/bin/maturin" build --release -o "$RUNNER_TEMP/wheel" --compatibility linux)
+          mkdir -p eternal_return/wheels
+          for platform in macosx_11_0_arm64 manylinux_2_28_x86_64 win_amd64; do
+            cp "$RUNNER_TEMP"/wheel/*.whl "eternal_return/wheels/eternal_return_core-0.35.0-cp311-abi3-$platform.whl"
+          done
+
       - name: Wheels
         run: zsh tools/fetch_wheels.sh
 
