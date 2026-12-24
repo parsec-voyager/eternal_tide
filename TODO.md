@@ -1346,24 +1346,30 @@ is some 4 ms of the headset's GPU and a draw call 3 to 4 microseconds.
 - Built: beams cut in two only where the floor bends (a smooth map's, a sphere's: on flat faces every beam's bend is
   0), and a mesh's corners shared (`frames/solids.rs` `packed()`). At the same moments the frames' triangles are 24%
   fewer on `ico_triangles` (all drawn: 1.31 to 1.09 million) and 18% fewer on the plane, and the corners the GPU
-  works out are 57, 47 (the monkey) and 53% fewer. The picture is the same: at a held moment on five maps, 12 views each drawn with the
-  old meshes and the new in one process, the edge pixels that differ are a fifth or less of those that turning the
-  view a thousandth of a degree changes. **To do:** the Mac's run; the headset's GPU time at the held moments.
+  works out are 57, 47 (the monkey) and 53% fewer. The picture is the same: at a held moment on five maps, 12 views
+  each drawn with the old meshes and the new in one process, the edge pixels that differ are a fifth or less of those
+  that turning the view a thousandth of a degree changes (on the Mac a thirtieth). **To do:** the headset's GPU time at
+  the held moments.
+- Built: the beams' faces turned away from the eye left out by the GPU (`frames/inside.rs`), 0.5 ms of 15.4 in the
+  headset on 4 December. Both sides are still drawn where one sees the inside: from under the surface (pieces cut at
+  the ground), of a level with an eye inside one of its beams (0 levels at the held moments, 2 a frame in a 16x dive
+  on `plane_penrose_frames`), of posts (open at the bottom, seen past a body's edge) and of the giant levels. The
+  picture is the same (`tests/frames_inside.gd`): along four of the user's flights, ahead, behind and to both sides,
+  a third of the pictures from inside a beam, what differs is edge pixels; the Mac's run is clean. **To do:** the
+  headset's GPU time (`--frames-both` for the before).
 - Next, fewer chunks: since only the pieces in the view are sent (`frames/view.rs`), a level's 3 x 3 chunks no longer
   save triangles, and one chunk (`--frames-grid=1`) takes the draw calls above to 20, 35 and 28 and the nodes moved
   each frame to a ninth. It sends more: 84 kB a frame for 34 with the view turning 100 degrees a second, 332 for 275
-  in a dive at 16x on `plane_penrose_frames`. To measure in the headset with that switch, no build needed.
-- Next, the faces turned away left out by the GPU: 0.5 ms of 15.4 in the headset on 4 December. From over the surface
-  the picture is the same (the frames' solids are wound the other way from Godot's: `cull_front`, and the shader's
-  turn of the normal left out); from under it the pieces are open at the ground and need both sides, and so does the
-  moment the drone flies through a beam.
+  in a dive at 16x on `plane_penrose_frames`. The picture is the same (`monkey_smooth` at 36 s, 6 runs: one chunk and
+  nine differ by no more than two runs with nine). To measure in the headset with that switch, no build needed; if it's
+  faster there, `GRID` in `frames.rs` becomes 1.
 - Designed, not built: far beams from a mesh without the sides that can't face the eye, the instance mirrored so the
   eye is always on the drawn side. Some 0.4 to 0.6 ms more, only with one chunk a level (else the draw calls it adds
   take it back) and only 50 to 60% of the beams qualify; less once the GPU drops the faces turned away.
 - Settled, don't retry: leaving out pieces hidden by the body (0 to 9% of them), smaller chunks.
 
 Origin: the cut in two since c6b5832 (8 December, the beams' bend), on every map; found by the count above.
-Last checked: 2026-12-23, on 44165b8, in the cloud (software drawing: counts and pictures, no frame rates).
+Last checked: 2026-12-24, on 6672e11, in the cloud (software drawing: counts and pictures, no frame rates).
 
 ### [ ] The floor's parts by their distance from the eye (A1's 4b: a pushed lens's millions of triangles)
 
