@@ -144,13 +144,17 @@ rose in turn (the sphere maps' `parts_settings()`), rather than the older Infern
 For someone who has never flown; the user's own way of flying is as it was.
 - **The menu** is a short list over the last world flown, drifting by. The app opens on it when launched with nothing
   asked of it (`--menu` opens it with a map or a test named); Esc in a flight opens it with the flight paused. The
-  very first start asks what to fly with, answered by touching it. In the headset it's in the settings panel's place.
+  very first start asks what to fly with, answered by touching it, and so does the next one if it wasn't answered. In
+  the headset it's in the settings panel's place. A Mac that follows a pilot opens on the pilot's picture, and Esc
+  leaves that be.
 - **The Easy controls** (Controls in the panel; a newcomer's from the first start, Pilot for any profile that was there
   before): the drone goes the way it's pushed, stops when let go, and the view keeps itself level over the ground
   below. A radio always flies as a pilot's.
 - **The first lesson** teaches one thing at a time by doing it: look, fly through an arch, through a smaller one, a
   smaller one still, back out. Nothing in it flies the wearer of a headset: the view goes black for a moment instead.
-- **No numbers for newcomers:** the engine's lines at the top left are off from a first start (F1 shows them).
+  Its world is as its file has it, whatever a pilot has kept for that map (put aside till the lesson's over).
+- **No numbers for newcomers:** the engine's lines at the top left are off on every world from a first start (F1 shows
+  them on the one flown).
 
 ## The spectator view
 

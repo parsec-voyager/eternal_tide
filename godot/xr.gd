@@ -479,6 +479,14 @@ func watch_refresh(delta: float) -> void:
 		print("xr: asked for %d Hz (the display at %d)" % [int(REFRESH), int(now)])
 
 
+## A gamepad or a radio touched answers the menu's page of what to fly with (menu.gd's touched()): the menu is in the
+## panel's picture, where their events don't go
+func _input(event: InputEvent) -> void:
+	if main != null and main.menu != null and main.menu.is_open and main.menu.page == "devices" \
+			and (event is InputEventJoypadButton or event is InputEventJoypadMotion) and main.menu.touched(event):
+		get_viewport().set_input_as_handled()
+
+
 func _process(delta: float) -> void:
 	watch_refresh(delta)
 	# (the views drawn last frame by draw_now() left undrawn: their layers keep showing those pictures)
@@ -563,8 +571,10 @@ func _process(delta: float) -> void:
 	if main.busy():
 		# Either controller points: the other one's trigger pulled takes the beam over to it (that pull clicks
 		# nothing: the beam has only just got there)
+		var pull := false
 		for side in ["left", "right"]:
 			var pulled: bool = float(inputs[side + "_trigger"]) > CLICK_AT
+			pull = pull or (pulled and not trigger_was[side])
 			if pulled and not trigger_was[side] and side != pointing and not pressing and not grabbing:
 				pointing = side
 				taking = true
@@ -572,6 +582,9 @@ func _process(delta: float) -> void:
 			trigger_was[side] = pulled
 		point(inputs)
 		work_panel(inputs, delta)
+		if main.menu.is_open and main.menu.touched_in_hand(inputs, pull, pointed):
+			# (nor does that pull click anything of the page that comes then)
+			taking = true
 		# (the switches' buttons as they are, nothing done: one held as the panel shuts isn't a press the frame after)
 		binds.rest(inputs)
 		return
