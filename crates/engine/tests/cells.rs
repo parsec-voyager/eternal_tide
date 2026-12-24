@@ -1,10 +1,10 @@
 //! A cells map's cells near a point ([`eternal_return_engine::cells`]) on a flat unit cube, against every cell of every
 //! face looked at one by one: the walk finds exactly the cells whose middle is within their radius of the window, in
 //! the middle of a face and by an edge (where it goes on into the face across it). (On real maps it's held against the
-//! add-on's own walk on recorded builds: its tools/checks/cells.py.)
+//! add-on's own walk on recorded builds: its tools/checks/cells.py.) And on two cubes apart, a mesh of two parts.
 
 use dashu::integer::IBig;
-use eternal_return_engine::below::World;
+use eternal_return_engine::below::{Search, World, other_parts};
 use eternal_return_engine::cells::{Ask, SQUARE, cells};
 use eternal_return_engine::chart::{Bilinear, Chart, V3};
 use eternal_return_engine::mesh::Mesh;
@@ -82,6 +82,7 @@ fn a_cubes_cells_near_a_point() {
         window,
         cap: 1024,
         start: (start.0, IBig::from(start.1), IBig::from(start.2)),
+        others: Vec::new(),
     };
 
     // At the face's middle: 32 cells round it on face 0 alone, its root there
@@ -114,5 +115,53 @@ fn a_cubes_cells_near_a_point() {
     got.sort();
     let wanted = brute_force(&positions, &faces, 8, 1024.0, anchor, center, 200.0);
     assert!(wanted.iter().any(|c| c.0 == 5));
+    assert_eq!(got, wanted);
+}
+
+#[test]
+fn a_mesh_of_two_parts_has_its_cells_on_both() {
+    // The unit cube and another a quarter of its side past x = 1, no side or corner shared: two parts, as a monkey's
+    // head and its eyes are
+    let (mut positions, mut faces) = cube();
+    positions.extend(cube().0.iter().map(|p| [p[0] + 1.25, p[1], p[2]]));
+    faces.extend(cube().1.iter().map(|f| f.iter().map(|v| v + 8).collect::<Vec<_>>()));
+    let chart = Bilinear::new(&positions, &faces).unwrap();
+    let mesh = Mesh::new(faces.clone(), vec![1.0; 12], vec![1.0; 12], vec![0.0; 12]).unwrap();
+    let flat = Chart::Flat(&chart);
+    assert_eq!(mesh.part_count(), 2);
+    assert!((0..12).all(|f| mesh.part_of(f) == f / 6));
+    let world = World::new(IBig::from(1024), 1.0, 0, IBig::from(512), IBig::from(512));
+    let anchor = [0.5, 0.5, 0.0];
+    let middle =
+        faces.iter().map(|f| [0, 1, 2].map(|k| f.iter().map(|&v| positions[v][k]).sum::<f64>() / 4.0)).collect();
+    let search = Search { middle, radius: vec![0.5f64.sqrt(); 12], order: 0, patches: None };
+    let m = IBig::from(8);
+    // By the edge x = 1 of face 0: the other cube's nearest side is 320 map units off
+    let center = [448.0, 0.0, 0.0];
+    let others = |window: f64| other_parts(&mesh, &flat, &search, &world, center, window, 0, &m).unwrap();
+    assert!(others(300.0).is_empty(), "the other cube out of reach");
+    let window = 600.0;
+    assert_eq!(others(window).len(), 1);
+    assert_eq!(mesh.part_of(others(window)[0].0), 1);
+    let ask = Ask {
+        m: &m,
+        scale: 128.0,
+        center,
+        window,
+        cap: 1024,
+        start: (0, IBig::from(4), IBig::from(8)),
+        others: others(window),
+    };
+    let found = cells(&mesh, &flat, &world, &ask).unwrap();
+    let mut got: Vec<(i64, i64, i64)> = (0..found.face.len())
+        .map(|c| {
+            let root = found.roots.iter().find(|r| r.face as i64 == found.face[c]).unwrap();
+            let (i, j) = (i64::try_from(&root.i).unwrap(), i64::try_from(&root.j).unwrap());
+            (found.face[c], i + found.coef[c][0], j + found.coef[c][1])
+        })
+        .collect();
+    got.sort();
+    let wanted = brute_force(&positions, &faces, 8, 1024.0, anchor, center, window);
+    assert!(wanted.iter().any(|c| c.0 >= 6));
     assert_eq!(got, wanted);
 }

@@ -249,7 +249,9 @@ memory (`process_mb`), triangles and draw calls, and the map's stats line.
   eyes were when it began (a real headset's tracking drifts). The floor's built levels are checked by the same test
   (`floor_view.rs`: their pieces outside the view blanked): the same pictures, each eye's own view against the
   pieces' balls, and with `--floor-both` each view drawn with the levels' polygons in the order they were built in, as
-  before they were laid in pieces (a few pixels a view may differ, where polygons overlap: over `SEAMS` fails).
+  before they were laid in pieces (some pixels a view may differ, where polygons overlap: over `SEAMS` fails), and
+  every triangle of theirs held against those (one missing or out of place fails: a lost piece can be fewer pixels
+  than the overlaps are).
   `--floor-whole` flies any run with the levels so and everything drawn, to measure against. Godot's own counts of
   triangles have the blanked ones in them. A flight
   proves the floor only if it draws built levels: a slow dive does, a fast one with `--built-floor`. Two flown runs
@@ -443,6 +445,14 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   Distance From the Start began anew), and the HUD's Scale and Altitude jumped by the loops made so far -> `reload_map.gd`
   climbs back out past the start (CLIMB) and reads the HUD's Scale; `features.rs`'s
   `a_flight_taken_over_deep_down_climbs_out_as_it_would_have`.
+- 12-23 slow dives and level flight were tested apart, and every dive's end was a dive's: a wide bar went missing for
+  good where a dive turned into level flight, since the builds made to last a dive -> regress `level_off`, a recorded
+  flight that does, its last view held against the place come to fresh.
+- 12-23 nothing held a floor level's mesh against the record that places it: two builds of a level landing in one frame
+  drew it beside its place, on the Penrose monkey in most flights -> `workers.rs`'s
+  `a_level_finished_and_not_taken_in_yet_is_still_under_way` (a level never has two builds under way).
+- 12-24 that mend was tried on flights that ended far past the distance it acts at, so a bar still missing just short of
+  it was called gone -> regress `level_off_knot`, a dive and a stop 18.5 heights aside, where it was.
 - 12-23 a reload was timed by its longest frame only, never by how long it waited: at rest on the smooth Darb torus every
   one took the whole 5 s it may, for a level built ahead that's never shown there -> `reload_map.gd`'s "in after"; and on a
   screen, the frame after the swap (a new sky's light was worked out in it).
