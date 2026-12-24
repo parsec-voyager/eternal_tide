@@ -325,24 +325,24 @@ impl Mesh {
     }
 
     /// How many times as far as by its face's greatest stretch ([`Mesh::sigma_hi`], told off its corners) what lies
-    /// within `r` of a point of face f (both in its parameters, the point as [`Mesh::off_corner`] takes one) may reach
-    /// from it on a subdivision's surface: more than 1 by a corner of many faces, where steps grow without end, and
-    /// less by one of few, where they shrink to nothing (on the smooth Darb torus and the smooth monkey a step by a
-    /// corner of 3 to 16 faces is 0.25 to 0.97 times as long at most as this has it, half a side to a ten-thousandth
-    /// off it)
-    pub fn growth(&self, f: usize, ends: [[f64; 2]; 2], r: f64) -> f64 {
+    /// within `r` of a point of face f (both in its parameters, the point as [`Mesh::off_corner`] takes one), or of any
+    /// point within `about` of that one, may reach from it on a subdivision's surface: more than 1 by a corner of many
+    /// faces, where steps grow without end, and less by one of few, where they shrink to nothing (on the smooth Darb
+    /// torus and the smooth monkey a step by a corner of 3 to 16 faces is 0.25 to 0.97 times as long at most as this
+    /// has it, half a side to a ten-thousandth off it)
+    pub fn growth(&self, f: usize, ends: [[f64; 2]; 2], about: f64, r: f64) -> f64 {
         let (mut least, mut most) = (1.0f64, 1.0f64);
         for k in 0..self.sides[f] {
             let Some(power) = self.corner_power(f, k) else { continue };
             let off = self.off_corner(f, k, ends);
             if power > 1e-9 {
                 // (a triangle's corner is off by its height's share: a step across it is up to 1.16 times as much)
-                let far = off + 2.0 * r;
+                let far = off + about + 2.0 * r;
                 if far < TOLD_FROM {
                     least = least.min((far / TOLD_FROM).powf(power));
                 }
             } else if power < -1e-9 {
-                let near = off.max(r);
+                let near = (off - about).max(r);
                 if near < 2.0 * TOLD_FROM {
                     most = most.max((near / TOLD_FROM).powf(power) / (1.0 + power));
                 }

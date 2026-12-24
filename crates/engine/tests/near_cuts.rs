@@ -13,9 +13,11 @@ mod sub_map;
 use dashu::integer::IBig;
 use eternal_return_engine::below::{Below, World, below};
 use eternal_return_engine::chart::{Chart, V3};
+use eternal_return_engine::keep::FLOAT_N;
 use eternal_return_engine::kept::Kept;
 use eternal_return_engine::levels::{Here, Map, cut_levels};
 use eternal_return_engine::numbers::quotient;
+use eternal_return_engine::sub_ground::Children;
 use eternal_return_engine::tick::{Shrink, Under, surface_tile};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -385,8 +387,20 @@ fn right_by_corners<const N: usize>(name: &str, numbers: [usize; N], places: usi
                 points.push((g, [i, j].map(|x| quotient(&x, &world.n)), apart));
             }
             let exact = eternal_return_engine::keep::World::of(&world, &chart, levels).unwrap();
-            for (&d, level) in &kept {
-                let mut level = Kept::clone(level);
+            // ... and near the map's top, as the near ground's rungs are cut: each by the children of the one above,
+            // their parents' rings carried down from it
+            let mut levels_cut: Vec<(i64, &str, Kept)> =
+                kept.iter().map(|(&d, level)| (d, "", Kept::clone(level))).collect();
+            let mut above: Option<Children> = None;
+            let mut parent = Kept::clone(&kept[&0]);
+            for &(d, window) in cuts.iter().filter(|&&(d, _)| d > 0 && levels < FLOAT_N) {
+                let carried = above.as_ref().map(|above| (above, [0.0; 3], 1.0));
+                let mut children = map.asked(|| Children::of(&of, &here, &parent, carried, &[])).unwrap();
+                let rung = map.asked(|| children.cut(&of, &here, &parent, window, under.foot)).unwrap();
+                levels_cut.push((d, " by its parents' children", rung.level.clone()));
+                (above, parent) = (Some(children), rung.level);
+            }
+            for (d, how, mut level) in levels_cut {
                 let params = map.asked(|| level.face_params(map.rule, &chart, &map.faces, &exact)).unwrap();
                 let (rule, frames, tiles) = (map.rule, &map.faces.frames, &level.tiles);
                 let small = rule.shrink_float(d, 0);
@@ -402,7 +416,7 @@ fn right_by_corners<const N: usize>(name: &str, numbers: [usize; N], places: usi
                         let middle = [0, 1].map(|a| level.rel[r][a] + turn[a][0] * x + turn[a][1] * y);
                         (p[0] - middle[0]).hypot(p[1] - middle[1]) <= rule.radii[kind] * (1.0 + 1e-3)
                     });
-                    assert!(on, "{what}, level {d}: a hole {apart} off, the window {}", level.window);
+                    assert!(on, "{what}, level {d}{how}: a hole {apart} off, the window {}", level.window);
                 }
             }
         }

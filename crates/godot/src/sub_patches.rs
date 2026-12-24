@@ -601,7 +601,12 @@ impl SubPatches {
         let within = In { text: here.text, levels: here.levels, rho: here.world.rho };
         let units: BTreeMap<i64, f64> =
             (lo - 1..=hi).map(|d| (d, self.unit(rule, here.world.rho, here.levels, d))).collect();
-        let past = |d: i64| (levels::PAD_STRETCH * rule.pad + rule.child_reach) * units[&(d - 1)];
+        // (nothing on a chart with the vertex fix, whose cuts keep every tile what's split from it reaches the window:
+        // keep_near_placing())
+        let fixed = keep::fixes_corners(of.chart);
+        let past = |d: i64| {
+            if fixed { 0.0 } else { (levels::PAD_STRETCH * rule.pad + rule.child_reach) * units[&(d - 1)] }
+        };
         let mut window: BTreeMap<i64, f64> = BTreeMap::new();
         let mut finer = 0.0f64;
         for d in (lo..=hi).rev() {

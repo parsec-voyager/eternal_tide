@@ -1279,8 +1279,7 @@ the longest frame 1.5 s; 0.1 off 60, 0.14 s; and at an ordinary place 69.
   frames' levels are sized by the cells under it already), by corners of three to five faces. Tried: there 71 frames a
   second, no frame over 0.13 s. It changes the look by such corners a little (a floor as fine as it is elsewhere, not
   finer): the user's to choose, with pictures.
-- The near ground's rungs near the top (`sub_ground.rs`'s `Children::cut`) and the bars (`bars.rs`) still go by a face's
-  most stretch, told off its corners: too little by a corner of many faces.
+- The bars (`bars.rs`) still go by a face's most stretch, told off its corners: too little by a corner of many faces.
 - Who meets it: 1 random landing in 60,000 comes within a tenth of a face's side of such a corner; a pilot who aims at
   one and holds it through the first 7 to 13 halvings gets there.
 Origin: the floor's levels' own, found trying the point below's mend in the game (PR 51).

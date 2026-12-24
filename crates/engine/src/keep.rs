@@ -211,6 +211,13 @@ fn uv_exact(rule: &Rule, frames: &Frames, f: usize, z: &Element, shrink: &Q5) ->
     Ok((u.mul(shrink), v.mul(shrink)))
 }
 
+/// How far `at` (units of a level from face f's corner 0, `small` one in the face's parameters) is from either end of
+/// each of the face's two ways, as [`crate::mesh::Mesh::off_corner`] takes it
+pub(crate) fn ends_from(frames: &Frames, f: i64, at: [f64; 2], small: f64) -> [[f64; 2]; 2] {
+    let (u, v) = frames.uv_float(f as usize, at[0], at[1]);
+    [u, v].map(|way| [way * small, 1.0 - way * small])
+}
+
 impl<'a> Ctx<'a> {
     pub(crate) fn new(rule: &'a Rule, chart: &'a Chart<'a>, frames: &'a Frames, world: &'a World, d: i64) -> Self {
         Ctx {
@@ -266,9 +273,7 @@ impl<'a> Ctx<'a> {
     fn root_ends(&self, level: &Level, f: i64) -> Result<[[f64; 2]; 2], Stop> {
         let root = level.roots.get(&f).ok_or_else(|| BadLevel(format!("no root for face {f}")))?;
         if self.world.n < FLOAT_N {
-            let (x, y) = self.rule.ring.xy_float(&root.tau);
-            let (du, dv) = self.frames.uv_float(f as usize, x, y);
-            return Ok([du, dv].map(|d| [d * self.small, 1.0 - d * self.small]));
+            return Ok(ends_from(self.frames, f, self.rule.ring.xy_float(&root.tau).into(), self.small));
         }
         let shrink = self.shrink.get_or_init(|| self.rule.q_grow(-self.d));
         let (u, v) = uv_exact(self.rule, self.frames, f as usize, &root.tau, shrink)?;
@@ -840,7 +845,7 @@ pub fn keep_near_placing(
 
 /// Whether a chart is one with the vertex fix: the game's smooth ones (the add-on's are held to its own Python's, tile
 /// for tile)
-pub(crate) fn fixes_corners(chart: &Chart) -> bool {
+pub fn fixes_corners(chart: &Chart) -> bool {
     matches!(chart, Chart::Smooth(smooth) if smooth.vertex_fix)
 }
 
@@ -905,7 +910,7 @@ fn kept_near(
         let [x, y] = cent(t);
         let (du, dv) = frames.uv_float(f as usize, x, y);
         let ends = [(ends[0], ctx.small * du), (ends[1], ctx.small * dv)].map(|([from, to], d)| [from + d, to - d]);
-        most * mesh.growth(f as usize, ends, ctx.small * r)
+        most * mesh.growth(f as usize, ends, 0.0, ctx.small * r)
     };
     let mut handed = None;
     if world.n < FLOAT_N {
