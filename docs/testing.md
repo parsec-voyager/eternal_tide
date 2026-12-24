@@ -24,11 +24,14 @@ layering or performance:
 
 Testing is what everything waits for, the Mac most of all, so (24 December 2026):
 
-- **The Mac compiles nothing that's pushed.** GitHub builds its extension and its Rust tests on Linux for every push of
-  a pull request or of main that changes the Rust code (`.github/workflows/mac_builds.yml`, about 8 minutes; another
-  branch's: `gh workflow run mac_builds.yml --ref <branch>`). `tools/mac_builds.sh fetch` puts them in place in seconds,
+- **The Mac compiles nothing that's pushed.** GitHub builds its extension and its Rust tests on Linux, main's after each
+  merge that changes the Rust code, a branch's when it's asked to (`gh workflow run mac_builds.yml --ref <branch>`, 6
+  minutes: ask when the branch is ready for the Mac). `tools/mac_builds.sh fetch` puts them in place in seconds,
   and `tools/mac_builds.sh test` runs the tests, those held to a Mac's math to the last bit too: every sine and
   logarithm is left to the Mac. Both sides of a speed comparison come from there, or neither.
+- **Does it compile for Windows, the Quest and the Mac?** `tools/check_systems.sh`, on any machine, 2 minutes the first
+  time and seconds after. GitHub runs it for each pull request that changes the Rust code; the builds themselves come
+  after the merge.
 - **The Rust tests** elsewhere: `cargo nextest run --cargo-profile quick` (cargo-nextest: `brew install cargo-nextest`),
   or `cargo test --profile quick` without it. The quick profile leaves out the link-time optimization, which was done
   over again for each of 65 test programs (79 s to build in place of 354, on 4 cores), and the tests run as fast; nextest
@@ -208,8 +211,8 @@ tests, its window drawn by Metal, on this repo's own maps and those its tools ma
 - Never on every push: GitHub has few Macs. Of the first 14 jobs (23 and 24 December 2026) 8 got one, after 3 seconds
   to 19 minutes, and 6 were cancelled after 15 to 24 with "not acquired by Runner". That's GitHub's capacity, not the
   code: run it again.
-- It takes the extension and the engine's tests that `mac_builds.yml` made on Linux for the branch's Rust code. If
-  those aren't there yet (the first 10 minutes after a push), it builds them itself, some 15 minutes longer.
+- The extension and the engine's tests are made on Linux first (`mac_builds.yml`, 6 minutes), or found, if they've been
+  made for the same Rust code before. Only then does it ask for a Mac.
 - What a pass there leaves out: the maps that aren't public. A made-up one is flown in the place of each (the runner's
   line names it): since 24 December 2026 curved ones, with corners of three to nine faces and seams
   (`tools/curved_maps.py`), where it was a flat floor before. They're small, with none of the author's own shapes, so a
@@ -228,6 +231,9 @@ PC, or one anywhere, shows before the merge and without a Mac.
   wait for hours.
 - Start them by hand once before the merge of a change to the floor, the frames, the levels, a shader, or what Windows
   does its own way: files, windows, input, sockets.
+- What's made as it ships (the extension for Windows and for the Quest, the exported games, the Quest's app) is made
+  after the merge, by hand, and in a pull request that changes how it's made (`tools/what_to_run.py`). In every other
+  one the code and its tests are only compiled for Windows and the Quest ("the game's Rust code").
 - They have no graphics chip. The game is drawn by the processor (Vulkan by Mesa's lavapipe), 2 to 20 pictures a second:
   every shader is compiled and every picture is right, but nothing there is timed.
 - `@pc=headless` flies a test without drawing at all, at 72 frames a second, for one that looks at no picture: it's

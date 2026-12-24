@@ -3,6 +3,12 @@
 # is sent a build. The game's own tests are flown on each too (tests, below). And the Quest's: its extension, and the app
 # as Meta's store takes it, held against the store's rules.
 #
+# A pull request's push does what finds most faults: the Linux extension, the game's tests on it, the game's Rust code
+# tested, and the compiler's check of it for Windows, the Quest and the Mac. What's made as it ships (Windows' extension and the Quest's, the
+# exported games, the app) is made after each merge, by hand (`gh workflow run game.yml --ref <branch>`), and for a pull
+# request that changes how it's made (tools/what_to_run.py says which files do): of this workflow's first 309 runs two
+# found a fault there, both of such a change (24 December 2026).
+#
 # The Mac's isn't built here: it's built and flown on the owner's Mac every day, and GitHub's macOS runners are too few
 # (wheels.yml's head; on 23 December 2026 a job here waited 15 minutes for one and got none). The game's tests that need
 # a graphics chip run on one of those when they're asked for (mac.yml).
@@ -20,13 +26,15 @@ on:
     branches: [main]
     paths: ["godot/**", "crates/**", "Cargo.*", "tools/*_build.sh", "tools/game_copy.sh", "tools/fetch_godot_addons.sh",
             "tools/quest_store_check.py", "tools/regress*", "tools/godot_test.sh", "tools/*_map.py", "vectors/maps/**",
-            "docs/playing.txt", ".github/workflows/game.yml"]
+            "docs/playing.txt", "THIRD_PARTY.txt", "tools/what_to_run.py", "tools/check_systems.sh",
+            ".github/workflows/game.yml"]
   pull_request:
     # (a draft runs nothing)
     types: [opened, synchronize, reopened, ready_for_review]
     paths: ["godot/**", "crates/**", "Cargo.*", "tools/*_build.sh", "tools/game_copy.sh", "tools/fetch_godot_addons.sh",
             "tools/quest_store_check.py", "tools/regress*", "tools/godot_test.sh", "tools/*_map.py", "vectors/maps/**",
-            "docs/playing.txt", ".github/workflows/game.yml"]
+            "docs/playing.txt", "THIRD_PARTY.txt", "tools/what_to_run.py", "tools/check_systems.sh",
+            ".github/workflows/game.yml"]
   workflow_dispatch:
 
 # (as wheels.yml's: a pull request's new push takes the place of its run, main's runs are let finish)
@@ -45,47 +53,95 @@ env:
   GODOT_VERSION: "4.7.2"
 
 jobs:
-  extension:
-    name: extension (${{ matrix.platform }})
+  what:
+    name: what to run
     if: ${{ !github.event.pull_request.draft }}
-    runs-on: ${{ matrix.runner }}
-    # Linux in the manylinux image (glibc 2.28), as the wheel's: built on the runner itself, the library asks for the
-    # runner's own glibc, newer than most PCs' and than the one Steam runs games in
-    container: ${{ matrix.container }}
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - platform: windows-x64
-            runner: windows-latest
-            library: eternal_return_godot.dll
-            # Microsoft's C++ runtime inside the library: asked for from the PC, one without it doesn't load the game
-            # (Godot's own program needs none)
-            rustflags: -C target-feature=+crt-static
-          - platform: linux-x64
-            runner: ubuntu-latest
-            container: quay.io/pypa/manylinux_2_28_x86_64
-            library: libeternal_return_godot.so
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      release: ${{ steps.what.outputs.release }}
+      rust: ${{ steps.what.outputs.rust }}
+      code: ${{ steps.what.outputs.code }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      - id: what
+        run: python3 tools/what_to_run.py "$GITHUB_EVENT_NAME" | tee -a "$GITHUB_OUTPUT"
+
+  rust:
+    # The game's own Rust code (crates/godot): its tests, which wheels.yml doesn't run. And what's Windows', the Quest's or
+    # the Mac's alone in any crate, gone through by the compiler: each system's own build comes after the merge
+    name: the game's Rust code
+    needs: what
+    if: needs.what.outputs.rust
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
 
       - uses: dtolnay/rust-toolchain@stable
 
-      # Saved from main only, as wheels.yml's Quest job's
+      # Saved from main only, as wheels.yml's
       - uses: Swatinem/rust-cache@v2
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
+      - name: Test it
+        run: cargo test -p eternal_return_godot
+
+      - name: Check it for the other systems
+        run: tools/check_systems.sh
+
+  extension:
+    name: extension (${{ matrix.platform }})
+    needs: what
+    runs-on: ${{ matrix.platform == 'windows-x64' && 'windows-latest' || 'ubuntu-latest' }}
+    # Linux in the manylinux image (glibc 2.28), as the wheel's: built on the runner itself, the library asks for the
+    # runner's own glibc, newer than most PCs' and than the one Steam runs games in
+    container: ${{ matrix.platform == 'linux-x64' && 'quay.io/pypa/manylinux_2_28_x86_64' || '' }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: ${{ fromJSON(needs.what.outputs.release && '["windows-x64", "linux-x64"]' || '["linux-x64"]') }}
+    env:
+      LIBRARY: ${{ matrix.platform == 'windows-x64' && 'eternal_return_godot.dll' || 'libeternal_return_godot.so' }}
+    steps:
+      - uses: actions/checkout@v7
+
+      # The extension of the same Rust code, if a run of this pull request or of main has built it (3 of 10 pushes change
+      # none of it). A pull request's own are seen by its own runs alone: that's GitHub's rule for what it keeps
+      - id: built
+        uses: actions/cache@v6
+        with:
+          path: built
+          key: extension-${{ matrix.platform }}-${{ needs.what.outputs.code }}
+
+      - uses: dtolnay/rust-toolchain@stable
+        if: steps.built.outputs.cache-hit != 'true'
+
+      - uses: Swatinem/rust-cache@v2
+        if: steps.built.outputs.cache-hit != 'true'
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
       - name: Build the Godot extension
+        if: steps.built.outputs.cache-hit != 'true'
         env:
-          RUSTFLAGS: ${{ matrix.rustflags }}
-        run: cargo build --release -p eternal_return_godot
+          # Microsoft's C++ runtime inside Windows' library: asked for from the PC, one without it doesn't load the game
+          # (Godot's own program needs none)
+          RUSTFLAGS: ${{ matrix.platform == 'windows-x64' && '-C target-feature=+crt-static' || '' }}
+        run: |
+          cargo build --release -p eternal_return_godot
+          mkdir built
+          cp "target/release/$LIBRARY" built/
 
       - uses: actions/upload-artifact@v7
         with:
           name: extension-${{ matrix.platform }}
-          path: target/release/${{ matrix.library }}
+          path: built/
           if-no-files-found: error
           retention-days: 7
 
@@ -94,7 +150,8 @@ jobs:
     # API level, and the tests compiled for Android without running them (no runner has an arm64 Android to run
     # them on): an Android-only break, in the host or in a test, shows here rather than first in the headset.
     name: android-arm64 (Quest)
-    if: ${{ !github.event.pull_request.draft }}
+    needs: what
+    if: needs.what.outputs.release
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -103,6 +160,13 @@ jobs:
       CARGO_NDK_VERSION: "4.1.2"
     steps:
       - uses: actions/checkout@v7
+
+      # (as the extensions' above)
+      - id: built
+        uses: actions/cache@v6
+        with:
+          path: built
+          key: extension-android-arm64-${{ needs.what.outputs.code }}
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -128,13 +192,17 @@ jobs:
         run: cargo install cargo-ndk --version "$CARGO_NDK_VERSION" --locked
 
       - name: Build the Godot extension
-        run: cargo ndk -t arm64-v8a -P 29 build --release -p eternal_return_godot
+        if: steps.built.outputs.cache-hit != 'true'
+        run: |
+          cargo ndk -t arm64-v8a -P 29 build --release -p eternal_return_godot
+          mkdir built
+          cp target/aarch64-linux-android/release/libeternal_return_godot.so built/
 
       # Uploaded before the tests' build, so a test that doesn't compile for Android still leaves the extension
       - uses: actions/upload-artifact@v7
         with:
           name: godot-android-arm64
-          path: target/aarch64-linux-android/release/libeternal_return_godot.so
+          path: built/
           if-no-files-found: error
           retention-days: 7
 
@@ -233,7 +301,8 @@ jobs:
 
   export:
     name: export
-    needs: extension
+    needs: [what, extension]
+    if: needs.what.outputs.release
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

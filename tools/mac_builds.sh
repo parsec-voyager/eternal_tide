@@ -2,14 +2,15 @@
 # mac_builds.sh <what>: what the Mac flies and tests, the Godot extension and the Rust tests, without the Mac compiling
 # them. The extension takes the MacBook Air 3 to 6 minutes and heats it, so a timed flight has to wait 2 to 4 more for it
 # to cool, twice for a comparison; the tests take it 3 to 6 more (measured 23 December 2026).
-#   build  on Linux, as GitHub does for every push that changes the Rust code (.github/workflows/mac_builds.yml): both
+#   build  on Linux, as GitHub does for main and wherever it's asked to (.github/workflows/mac_builds.yml): both
 #          cross-built (pip install ziglang==0.17.1; rustup target add aarch64-apple-darwin), the extension with the
 #          release profile, as the Mac builds it, the tests with the quick one, by cargo-nextest. Into target/mac-builds/.
 #   fetch  on the Mac, in the checkout that wants them: GitHub's of the same Rust code, the extension put into
 #          godot/bin/, the tests into target/. Found by the code, not the commit: a change to a script or a note needs no
-#          new ones. Kept by GitHub for 14 days. Needs gh signed in. It fails, and changes nothing, if the checkout's Rust
-#          code has changes of its own or GitHub has none of it (not pushed, not built yet): then build them here,
-#          `cargo build --release -p eternal_return_godot` and `cargo nextest run --cargo-profile quick`.
+#          new ones. Kept by GitHub for 14 days. Needs gh signed in. It fails, and changes nothing, if GitHub has none of
+#          it (a pull request's are made when they're asked for: `gh workflow run mac_builds.yml --ref <branch>`, 6
+#          minutes), or if the checkout's Rust code has changes of its own: then build them here, `cargo build --release
+#          -p eternal_return_godot` and `cargo nextest run --cargo-profile quick`.
 #   test   on the Mac: the Rust tests fetched, run (brew install cargo-nextest). What follows is nextest's: a test's name,
 #          `--no-capture`, ...
 #   find   GitHub's number for those of this Rust code, or a failure; name: what they're called there.
@@ -91,7 +92,7 @@ SH
     ls -l "$own" ;;
   fetch)
     unchanged
-    id=$(find_them) || { echo "GitHub has no $name (not pushed, not built yet, or over 14 days old): build it here" >&2; exit 1; }
+    id=$(find_them) || { echo "GitHub has no $name: ask for it, gh workflow run mac_builds.yml --ref <the branch, pushed>, 6 minutes" >&2; exit 1; }
     mkdir -p godot/bin target
     new=$(mktemp -d target/mac-builds.XXXXXX)
     trap 'rm -rf "$new"' EXIT
