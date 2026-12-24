@@ -167,11 +167,12 @@ pub fn centers(
     Ok(found)
 }
 
-/// The point below as the faces within `reach` of it, over the faces themselves, see it (`reach` in the world's
-/// lattice steps, of the faces' ideal units): in a face across a side from one already placed, as if the two lay flat,
-/// that one turned about the side they share into this one's frame, the side as long as this one has it. What a cut
-/// finds a level's tiles near the point below by ([`crate::levels::cut_levels`]). [`centers`] has the point where the
-/// map has it, by a step off the side along the face's tangents, and by a corner of few faces, where those shrink to
+/// The point below as the faces within `reach` of it, over the faces themselves, see it (`reach` in units of 2^`shift`
+/// of the world's lattice steps, of the faces' ideal units: in the steps themselves a face is past a float's range from
+/// 1,024 levels down, and so is a coarse level's reach): in a face across a side from one already placed, as if the two
+/// lay flat, that one turned about the side they share into this one's frame, the side as long as this one has it. What
+/// a cut finds a level's tiles near the point below by ([`crate::levels::cut_levels`]). [`centers`] has the point where
+/// the map has it, by a step off the side along the face's tangents, and by a corner of few faces, where those shrink to
 /// nothing, the step lands tiles by the hundred off. Never further from a face's points than the way to them over the
 /// faces is (round a corner past half a turn, nearer).
 pub fn unfolded(
@@ -179,16 +180,18 @@ pub fn unfolded(
     faces: &Faces,
     levels: i64,
     under: &Under,
-    reach: f64,
+    (reach, shift): (f64, i64),
 ) -> Result<BTreeMap<i64, Center>, Stop> {
     let count = mesh.len().min(faces.frames.q_ev_y.len());
-    if under.face >= count || levels < 0 {
-        return Err(Stop::Bad(format!("face {} of {count} in a world of {levels} levels", under.face)));
+    if under.face >= count || levels < 0 || !(0..=levels).contains(&shift) {
+        return Err(Stop::Bad(format!("face {} of {count} in a world of {levels} levels, by {shift}", under.face)));
     }
     let two_n = RBig::from(IBig::ONE << levels as usize);
     let offset = "the point below's offset";
     let u0 = (RBig::from(under.base.0.clone()) + exact(under.d[0], offset)?) / &two_n;
     let v0 = (RBig::from(under.base.1.clone()) + exact(under.d[1], offset)?) / &two_n;
+    // (how many of the units a face's side is)
+    let units = RBig::from(IBig::ONE << (levels - shift) as usize);
     // A face's ideal point of a (u, v), as floats
     let ideal = |f: usize, u: f64, v: f64| [u + faces.frames.ev_x[f] * v, faces.frames.ev_y[f] * v];
     // The corner a face's side s starts from (its first corner again past the last)
@@ -216,16 +219,21 @@ pub fn unfolded(
                 continue;
             }
             let (along, inward, length) = side_of(f, s);
-            // The side's point nearest (its corner past an end), and the way from it (steps): a point of the side as
+            // The side's point nearest (its corner past an end), and the way from it (units): a point of the side as
             // it comes, then how much further along it the nearest is
             let clamp = |t: RBig| t.max(RBig::ZERO).min(RBig::ONE);
             let way = |t: &RBig| {
                 let (ue, ve) = side_uv(s, t, sides);
-                let [x, y] = ideal(f, float_of(&((&u - ue) * &two_n)), float_of(&((&v - ve) * &two_n)));
+                let [x, y] = ideal(f, float_of(&((&u - ue) * &units)), float_of(&((&v - ve) * &units)));
                 (x * along[0] + y * along[1], x * inward[0] + y * inward[1])
             };
             let t = clamp(side_t(&u, &v, s, sides));
-            let t = clamp(&t + exact(way(&t).0 / length, "a step along a side")? / &two_n);
+            // (a way past a float's range is past any reach, and says nothing of where the nearest point is)
+            let (on, off) = way(&t);
+            if !(on.is_finite() && off.is_finite()) {
+                continue;
+            }
+            let t = clamp(&t + exact(on / length, "a step along a side")? / &units);
             let (on, off) = way(&t);
             if !(on.hypot(off) <= reach) {
                 continue;
@@ -237,7 +245,7 @@ pub fn unfolded(
             let (du, dv) = faces.frames.uv_float(g, on * over[0] + off * into[0], on * over[1] + off * into[1]);
             let (ue, ve) = side_uv(side, &if same { t } else { RBig::ONE - t }, mesh.sides(g));
             let step = "a step off a side";
-            uv.insert(g as i64, (ue + exact(du, step)? / &two_n, ve + exact(dv, step)? / &two_n));
+            uv.insert(g as i64, (ue + exact(du, step)? / &units, ve + exact(dv, step)? / &units));
             queue.push_back(g);
         }
     }
