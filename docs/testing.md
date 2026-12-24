@@ -460,6 +460,13 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   Distance From the Start began anew), and the HUD's Scale and Altitude jumped by the loops made so far -> `reload_map.gd`
   climbs back out past the start (CLIMB) and reads the HUD's Scale; `features.rs`'s
   `a_flight_taken_over_deep_down_climbs_out_as_it_would_have`.
+- 12-23 no test took the headset's controls away in flight, as its own menu does: the drone flew on under the menu ->
+  `tests/xr_menu.gd`, which sends OpenXR's signals itself or, with `--real`, waits for somebody to open the menu.
+- 12-24 no test shut the panel more than a few times, and `xr_menu.gd` once lost the headset's graphics device just after
+  it did -> `tests/xr_shut.gd` (`--at-once` for how it was; `--by-menu` repeats the moment itself, a flight going on
+  after the headset's menu paused it). A headset came through 300 of each, so that loss's cause is unknown.
+- 12-24 `xr_throttle.gd` took the panel's first section hidden for something for the Throttle's, and #70 put another
+  before it -> it looks for the Throttle's own.
 - 12-23 slow dives and level flight were tested apart, and every dive's end was a dive's: a wide bar went missing for
   good where a dive turned into level flight, since the builds made to last a dive -> regress `level_off`, a recorded
   flight that does, its last view held against the place come to fresh.
