@@ -1635,11 +1635,28 @@ mod level_bars {
             .collect()
     }
 
+    /// Whether a polygon is no more than rounding wide: its area under a billionth of its longest side's square.
+    fn sliver(corners: &[f64]) -> bool {
+        let p: Vec<[f64; 3]> = corners.chunks_exact(3).map(|p| [p[0], p[1], p[2]]).collect();
+        let less = |a: [f64; 3], b: [f64; 3]| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+        let (mut twice, mut longest) = ([0.0; 3], 0.0f64);
+        for k in 0..p.len() {
+            let (a, b) = (less(p[k], p[0]), less(p[(k + 1) % p.len()], p[0]));
+            twice[0] += a[1] * b[2] - a[2] * b[1];
+            twice[1] += a[2] * b[0] - a[0] * b[2];
+            twice[2] += a[0] * b[1] - a[1] * b[0];
+            let side = less(b, a);
+            longest = longest.max(side.iter().map(|x| x * x).sum());
+        }
+        twice.iter().map(|x| x * x).sum::<f64>().sqrt() <= 1e-9 * longest
+    }
+
     #[test]
     fn a_levels_bars_are_pythons_plain_and_coarse() {
         let cases = vectors("bars.json");
         assert!(cases.len() >= 10);
         let (mut cut, mut clipped, mut boxed, mut covered) = (0, 0, 0, 0);
+        let mut slivers = 0;
         for (number, case) in cases.iter().enumerate() {
             let from = &case["from"];
             let (chart, _frames) = surface_of(&case["surface"]);
@@ -1737,7 +1754,11 @@ mod level_bars {
             // The same polygons, in any order: each of the Python's is one of these, its corners within a billionth
             // of their size
             let wanted_codes: Vec<i8> = ints(&out["codes"]).iter().map(|&c| c as i8).collect();
-            let wanted = polygons(&floats(&out["corners"]), &ints(&out["sizes"]), &wanted_codes);
+            let mut wanted = polygons(&floats(&out["corners"]), &ints(&out["sizes"]), &wanted_codes);
+            // (but for the slivers the Python cut off bars within rounding of their ends, which aren't drawn here)
+            let all = wanted.len();
+            wanted.retain(|(_, _, corners)| !sliver(corners));
+            slivers += all - wanted.len();
             let got = polygons(&found.corners, &found.sizes, &found.codes);
             assert_eq!(got.len(), wanted.len(), "case {number} ({from}): how many polygons");
             let mut taken = vec![false; got.len()];
@@ -1769,6 +1790,7 @@ mod level_bars {
         // (the cases cover what the module does: bars cut into pieces, tiles cut to their faces, coarse levels cut
         // to their box, and a bar that holds the view)
         assert!(cut >= 1 && clipped >= 1 && boxed >= 1 && covered >= 1);
+        assert_eq!(slivers, 15, "slivers in the Python's");
     }
 
     #[test]

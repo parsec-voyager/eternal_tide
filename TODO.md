@@ -1450,12 +1450,6 @@ by the cells round the drone (63edc45) they stay, 0.3% at most, but the map's op
 frames a second on the Mac for 113, and looks clearly denser: the user's call, if ever wanted.
 Origin: the frames' lay-out's own (the add-on's), found by `xr_loops`, 10 December 2026.
 
-### [ ] `a_levels_bars_are_pythons_plain_and_coarse` fails in the cloud container
-
-Case 16 (`sphere_penrose_frames_deep`): a lift of -2.1925 against the recorded -2.1504 (22 December, every
-run, in unchanged code too; GitHub's own Linux run passes it). Not looked into: something of that machine's.
-Origin: unknown, found by the engine's tests run in the cloud.
-
 ### [ ] Blender's outlines and cavity in the headset, and on the floor's bars
 
 On the screen both are built (the panel's View tab, Lines; Cavity on, Outlines off: the user's pick, 23 December 2026).
