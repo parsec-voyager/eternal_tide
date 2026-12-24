@@ -124,7 +124,7 @@ fn dot3(a: V3, b: V3) -> f64 {
 /// A step from offsets d (steps, on the face) that brings the surface nearer the target and doesn't leave the face:
 /// Gauss-Newton's, or where that would cross a side d is on, the best of those along the parameters and along a
 /// triangle's long side. None where there's none: d is the nearest there is about it. (by_u, by_v: the surface's
-/// derivatives at d; off: its place there from the target.)
+/// derivatives at d, by a step or a stride of them, as the step told is; off: its place there from the target.)
 fn step_nearer(kind: Kind, d: [f64; 2], limits: [f64; 4], by_u: V3, by_v: V3, off: V3) -> Option<[f64; 2]> {
     let [lo_u, hi_u, lo_v, hi_v] = limits;
     let stays = |w: [f64; 2]| {
@@ -141,8 +141,10 @@ fn step_nearer(kind: Kind, d: [f64; 2], limits: [f64; 4], by_u: V3, by_v: V3, of
     let (guu, guv, gvv) = (dot3(by_u, by_u), dot3(by_u, by_v), dot3(by_v, by_v));
     let (gu, gv) = (dot3(by_u, off), dot3(by_v, off));
     let least = 1e-12 * dot3(off, off);
-    let det = guu * gvv - guv * guv;
-    let whole = [(guv * gv - gvv * gu) / det, (guv * gu - guu * gv) / det];
+    let k = patch::in_range(guu.max(gvv));
+    let (a, b, c, p, q) = (k * guu, k * guv, k * gvv, k * gu, k * gv);
+    let det = a * c - b * b;
+    let whole = [(b * q - c * p) / det, (b * p - a * q) / det];
     if stays(whole) {
         return (-(whole[0] * gu + whole[1] * gv) > least).then_some(whole);
     }
@@ -221,9 +223,14 @@ impl Smooth {
         // fractions took a gcd at each of their operations (with vertex_fix a search by an extraordinary vertex
         // walks down here some hundreds of times, through as many levels as the level's bits: 400 levels deep a
         // walk down took some milliseconds). The same floats as the fractions' to the bit: a quotient is the exact
-        // one's nearest float however it's written
-        let (mut path, mut a_s, mut a_t, mut b) = (Vec::new(), i.clone(), j.clone(), IBig::ONE);
-        let four_n = IBig::from(4) * n;
+        // one's nearest float however it's written.
+        // (Past 2^WALK_BITS cells across a face the walk's steps are 2^low of the level's, b with them: in the level's
+        // the biggest nodes' middles are past a float's range, and which child a point is in was told from infinities:
+        // 1 place in 3 inside the smooth Darb torus's faces had no point below past 1,015 halvings, 23 December 2026)
+        let low = n.bit_len().saturating_sub(WALK_BITS);
+        let share = ldexp(1.0, -(low as i64));
+        let (mut path, mut a_s, mut a_t, mut b) = (Vec::new(), i.clone(), j.clone(), IBig::ONE << low);
+        let four_n = (IBig::from(4) * n) << low;
         let leaf = loop {
             if let Some(patch) = self.exact_leaf(face, &path)? {
                 break Some(patch);
@@ -247,7 +254,7 @@ impl Smooth {
             // (the middle's offset in steps: (1/2 - A) / B = (N - 2 a) / 2b; + 0.0, a zero's sign as a fraction's)
             let twice_b = &b << 1;
             let middle = |a: &IBig| quotient(&(n - (a << 1)), &twice_b) + 0.0;
-            let (ds, dt) = (sign * (d[0] - middle(&a_s)), sign * (d[1] - middle(&a_t)));
+            let (ds, dt) = (sign * (d[0] * share - middle(&a_s)), sign * (d[1] * share - middle(&a_t)));
             let c = match kind {
                 Kind::Quad => match (ds >= 0.0, dt >= 0.0) {
                     (true, true) => 2,
@@ -276,6 +283,7 @@ impl Smooth {
             );
             path.push(c as u8);
         };
+        let b = b >> low;
         let key = leaf.as_ref().map(|_| path.clone());
         if let Some((_, found)) = known.iter().find(|(path, _)| *path == key) {
             return Ok(found.clone());
@@ -307,8 +315,9 @@ impl Smooth {
         } else {
             [0.0, 0.0]
         };
-        let (e, c) = leaf.expansion(self.order, u, v, h, s0, about)?;
-        let found = Expansion { e, c, about };
+        let strides = self.vertex_fix && key.is_some();
+        let (e, c, stride) = leaf.expansion(self.order, u, v, h, s0, about, strides)?;
+        let found = Expansion { e, c, about, stride };
         known.push((key, found.clone()));
         Ok(found)
     }
@@ -679,7 +688,10 @@ impl Smooth {
                         let golden = 0.381_966_011_250_105_1;
                         while high - low > 3.0 {
                             let (x1, x2) = (low + golden * (high - low), high - golden * (high - low));
-                            if rung(x1.round() as usize, &mut known)? < rung(x2.round() as usize, &mut known)? {
+                            let nearer = rung(x1.round() as usize, &mut known)?;
+                            let farther = rung(x2.round() as usize, &mut known)?;
+                            // (a rung whose distance squared is past a float's range is past the valley)
+                            if nearer < farther || farther == f64::INFINITY {
                                 high = x2;
                             } else {
                                 low = x1;
@@ -736,7 +748,9 @@ impl Smooth {
                             if let Some(step) = step_nearer(kind, d, limits, by_u, by_v, off) {
                                 let mut share = 1.0;
                                 while share > SMALL_SHARE * SMALL_SHARE {
-                                    let to = [d[0] + share * step[0], d[1] + share * step[1]];
+                                    // (a step in the patch's own strides, as the derivatives are)
+                                    let along = share * patch_here.stride;
+                                    let to = [d[0] + along * step[0], d[1] + along * step[1]];
                                     let to = clip_steps(kind, to, limits, true);
                                     let square = far(to, &mut known)?;
                                     if square < there {

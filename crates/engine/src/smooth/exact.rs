@@ -580,7 +580,7 @@ impl Smooth {
         };
         let n = self.order;
         let s0 = self.exact_point(face, &u, &v)?;
-        let (e, _c) = leaf.expansion(n, &u, &v, &h, &s0, [0.0, 0.0])?;
+        let (e, _c, _) = leaf.expansion(n, &u, &v, &h, &s0, [0.0, 0.0], false)?;
         let at = |a: usize, b: usize| [0, 1, 2].map(|x| e[(a * n + b) * 3 + x]);
         let scale = crate::numbers::int_float(m);
         Ok((at(1, 0), at(0, 1), at(1, 1).map(|x| x * scale)))

@@ -130,17 +130,31 @@ pub(crate) fn shifted(coefficients: &[f64], n: usize, u0: f64, v0: f64) -> Vec<f
     out
 }
 
+/// A piece 2^-SMALL_PIECE of its face across, or whose coefficients are all under that, is taken in floats 2^up times
+/// itself (ExactLeaf::floats())
+const SMALL_PIECE: usize = 900;
+
 impl ExactLeaf {
-    /// The patch's coefficients as floats (each a whole number over a whole number, rounded once).
-    fn floats(&self) -> Vec<f64> {
-        self.patch.c.iter().map(|c| quotient(c, &self.patch.d)).collect()
+    /// The patch's coefficients as floats (each a whole number over a whole number, rounded once) times 2^up, and up:
+    /// 0, or for a piece so small beside its face that they or a step over its size would be past a float's range
+    /// (2^-1022) what makes the largest about 1 (the constant ones apart: 0 here, an expansion has its point exactly).
+    fn floats(&self) -> (Vec<f64>, usize) {
+        let (c, d) = (&self.patch.c, &self.patch.d);
+        let bits = c[3..].iter().map(|c| c.bit_len()).max().unwrap_or(0);
+        let under = d.bit_len().saturating_sub(bits);
+        if under < SMALL_PIECE && -bits_of(&self.size) < SMALL_PIECE as i64 {
+            return (c.iter().map(|c| quotient(c, d)).collect(), 0);
+        }
+        let float = |(k, c): (usize, &IBig)| if k < 3 { 0.0 } else { quotient(&(c << under), d) };
+        (c.iter().enumerate().map(float).collect(), under)
     }
 
     /// About the face's point (U, V) + h anchor (a point of this leaf's near the points asked), in steps of h: (E, c),
     /// so the point h (gi, gj) from (U, V) is S0 + h (c + sum E[a][b] (gi - anchor_0)^a (gj - anchor_1)^b): this
     /// patch's Taylor coefficients at the anchor in floats (about a point inside the piece nothing cancels), and
     /// the exact difference of its value there from the surface's at (U, V) (S0), over h, rounded once: a few steps
-    /// of h, as small as 2^-1000 of the face.
+    /// of h, as small as 2^-1000 of the face. With `strides`, (gi - anchor) in strides of so many steps, the third
+    /// returned: 1 but where the powers of an offset within reach may pass a float's range (stride_of()).
     pub(super) fn expansion(
         &self,
         n: usize,
@@ -149,17 +163,21 @@ impl ExactLeaf {
         h: &RBig,
         s0: &[RBig; 3],
         anchor: [f64; 2],
-    ) -> Result<(Vec<f64>, V3), Stop> {
+        strides: bool,
+    ) -> Result<(Vec<f64>, V3, f64), Stop> {
         let (s, t) = self.local(&(u + h * of_float(anchor[0])?), &(v + h * of_float(anchor[1])?));
-        let mut e = shifted(&self.floats(), n, to_float(&s), to_float(&t));
+        let (floats, up) = self.floats();
+        let mut e = shifted(&floats, n, to_float(&s), to_float(&t));
         // h^(a + b - 1) step^(a + b), as step times (h step)^(a + b - 1): h step, the lattice's step in the piece's
         // own parameters, is a number of ordinary size, where step's powers alone overflow (a piece 2^-130 of its
-        // face across, a quartic's eighth power)
-        let step = self.sign as f64 / to_float(&self.size);
+        // face across, a quartic's eighth power); step over the coefficients' 2^up
+        let size = quotient(&(self.size.numerator() << up), &IBig::from(self.size.denominator().clone()));
+        let step = self.sign as f64 / size;
         let ratio = to_float(&(h * whole(self.sign) / &self.size));
+        let stride = if strides { stride_of(&e, n, step, ratio) } else { 1.0 };
         for a in 0..n {
             for b in 0..n {
-                let k = if a + b > 0 { step * ratio.powf((a + b) as f64 - 1.0) } else { 0.0 };
+                let k = if a + b > 0 { step * stride * (ratio * stride).powf((a + b) as f64 - 1.0) } else { 0.0 };
                 for x in 0..3 {
                     e[(a * n + b) * 3 + x] *= k;
                 }
@@ -167,8 +185,25 @@ impl ExactLeaf {
         }
         let value = exact_value(&self.patch, n, &s, &t);
         let c = [0, 1, 2].map(|i| to_float(&((&value[i] - &s0[i]) / h)));
-        Ok((e, c))
+        Ok((e, c, stride))
     }
+}
+
+/// A piece's offsets are taken in steps while a unit, or the piece where it's smaller, is no more steps than this:
+/// their eighth powers are well inside a float's range a thousand units off
+const STRIDE_LEAST: f64 = 18_446_744_073_709_551_616.0;
+
+/// How many of the lattice's steps an offset on a piece is taken in at a time (ExactLeaf::expansion(): e, its
+/// coefficients in its own parameters; step and ratio, a step in them over h and whole): 1, or by a vertex of few faces
+/// deep down, where a step is far under a unit, about as many as a unit is or the piece has across, the less; a power
+/// of 2, so nothing's rounded for it. A foot was 3.4e38 steps off a vertex of three faces 250 halvings down the smooth
+/// Darb torus, that to the eighth past a float's range and the coefficient it's times 0: the piece had no point there,
+/// and the search ended short of it (1 random point in 3 wrong; 3 in 4 at 300 halvings; 23 December 2026).
+fn stride_of(e: &[f64], n: usize, step: f64, ratio: f64) -> f64 {
+    let length = |x: &[f64]| (x[0] * x[0] + x[1] * x[1] + x[2] * x[2]).sqrt() * step.abs();
+    let unit = 1.0 / length(&e[n * 3..n * 3 + 3]).max(length(&e[3..6]));
+    let steps = unit.min(1.0 / ratio.abs());
+    if steps.is_finite() && steps > STRIDE_LEAST { 2f64.powi(steps.log2().floor() as i32) } else { 1.0 }
 }
 
 impl Smooth {
@@ -197,8 +232,12 @@ impl Smooth {
         let (half, two, four) = (half(), whole(2), whole(4));
         // Down the tree: a node's own parameters of the points are A + B (gi, gj), A exact, B its step: which child
         // each is in, from the middle's place in steps, (1/2 - A) / B, exactly, then against the floats
+        // (Past 2^WALK_BITS steps across a face the walk's are 2^low of them, B with them: steps_expansion())
+        let low = usize::try_from(-bits_of(h)).unwrap_or(0).saturating_sub(WALK_BITS);
+        let (share, many) = (ldexp(1.0, -(low as i64)), RBig::from(IBig::ONE << low));
+        let four = four * &many;
         let mut stack: Vec<(Vec<u8>, Vec<usize>, RBig, RBig, RBig, ExactPlace)> =
-            vec![(Vec::new(), (0..gi.len()).collect(), u.clone(), v.clone(), h.clone(), ExactPlace::root())];
+            vec![(Vec::new(), (0..gi.len()).collect(), u.clone(), v.clone(), h * &many, ExactPlace::root())];
         while let Some((path, rows, a_s, a_t, b, place)) = stack.pop() {
             if rows.is_empty() {
                 continue;
@@ -208,7 +247,7 @@ impl Smooth {
                 let leaf = place.leaf(patch);
                 let middle = rows[rows.len() / 2];
                 let anchor = [gi[middle].round_ties_even(), gj[middle].round_ties_even()];
-                let (mut e, c) = leaf.expansion(n, u, v, h, &s0, anchor)?;
+                let (mut e, c, _) = leaf.expansion(n, u, v, h, &s0, anchor, false)?;
                 e[..3].fill(0.0);
                 for &row in &rows {
                     let sum = patch::value(&e, n, gi[row] - anchor[0], gj[row] - anchor[1], 0, 0);
@@ -223,7 +262,7 @@ impl Smooth {
             let half_steps = to_float(&(&half / &size));
             let mut parts: [Vec<usize>; 4] = Default::default();
             for &row in &rows {
-                let (ds, dt) = (sign * (gi[row] - middle_s), sign * (gj[row] - middle_t));
+                let (ds, dt) = (sign * (gi[row] * share - middle_s), sign * (gj[row] * share - middle_t));
                 let c = match kind {
                     Kind::Quad => match (ds >= 0.0, dt >= 0.0) {
                         (true, true) => 2,

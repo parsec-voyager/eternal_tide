@@ -1307,13 +1307,21 @@ Tests and comments:
   one: the four scene maps' models and files name the same meshes, as the exporter writes them (18 December).
   Left as it is.
 
-### [ ] The point below by a corner of three faces past 230 halvings
+### [ ] The game freezes by a corner of three faces
 
-By a corner of three faces a cell is far under a unit, and the foot a great many cells off it. Past 2.5e38 cells
-the eighth power of that is past a float's range (`patch.rs`'s `evaluate()`), the likely cause (worked out, not
-tried): the search ends short. The smooth Darb torus's face 26, random points a tenth of a unit to 1,000 from its corner: none of 500 wrong at 220
-halvings, 114 of 300 at 250, 224 of 300 at 300 (22 December 2026; before that day 85 of 150 at 220). A dive at 3
-heights a second gets there in 53 s, if it's held on the corner all the way.
+A smooth map's cells shrink toward a corner of three faces, by the square root of how near it is: d units off, n
+halvings down, they're about (d / 2^n)^(1/2) of an ordinary one. The floor's levels are cut out to the same reach
+there, so by the smooth Darb torus's 108 such corners a level holds thousands of times the pieces. Dives at 1.5
+heights a second from 15 halvings down (without a screen, in the cloud, 23 December 2026), each rung cut on the
+frame's thread:
+- right at the corner: 8 ms a rung at 23 halvings, 390 at 33 (23 million corners to upload, a build of 13 s, 3 GB), then
+  no frame for 25 s and more;
+- 0.03 of a face's side off it: 130 ms at 34 halvings, 235 at 44; 0.1 off: 20 and 30; 0.3 off: 4, as anywhere.
+- a corner of four faces: 25 ms at 41. Of 6, 7 and 14 faces: 1 to 3.
+To do: a level's fineness, and how far it's cut, by the cells' size where they are (the frames' levels are sized by the
+cells under the drone already). The point below is right there down to 2,000 halvings, but no flight gets that deep by
+such a corner before this.
+Origin: the floor's levels' own, found trying the point below's mend in the game.
 
 ### [ ] Bars cut wrong beside a smooth map's uneven corner
 

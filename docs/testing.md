@@ -458,6 +458,14 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-22 a map loaded again in place was compared by its numbers, and drawn only on a plane: the Earth's air went off for a
   frame as the old node left -> `reload_map.gd`'s pictures with a hovering drone (`--sticks=0,0,0,0`), on a map of each
   kind.
+- 12-23 nothing asked for the point below, or for a level's points, past 2^1024 cells across a face (1,015 halvings of
+  the smooth Darb torus): 1 place in 3 inside its faces had neither, and by a corner the search crashed for its stack
+  -> `darb_first_cells.rs`'s `inside_faces_past_a_floats_range` and `by_a_vertex_of_many_faces_past_a_floats_range`,
+  `supply.rs`'s `a_node_far_under_the_kept_ones_takes_no_more_stack`. A fault of numbers shows at its own depth by each
+  kind of corner: try 250, 720 and 1,100 halvings, not only the deepest.
+- 12-23 a test of the drawn surface asked only that it come no nearer than the point below: with no surface at all it
+  passed. The map's own surface never came in past 1,015 halvings; seen only by flying the game there (its stats'
+  "surfaces swapped") -> `darb_surface_deep.rs`'s first test goes to 1,100 halvings and asks for both sides.
 - 12-23 a map loaded again was flown on down, never back up: the drone couldn't grow past its size at the reload (Max
   Distance From the Start began anew), and the HUD's Scale and Altitude jumped by the loops made so far -> `reload_map.gd`
   climbs back out past the start (CLIMB) and reads the HUD's Scale; `features.rs`'s
