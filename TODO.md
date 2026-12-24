@@ -957,7 +957,7 @@ heights a second): 72 on the Darb maps, 69 to 72 on the knot, the smooth monkey 
 most of the dive on the Penrose plane (53.8 to 53.9), `ico_triangles` (61.9 to 63.7), the triangles monkey (63.6 to
 64.2) and the Penrose monkey (65.2 to 65.6, 8 and 10 of 27 s).
 
-### [~] What's outside the view not drawn: the frames done, to measure in the headset; the floor designed
+### [~] What's outside the view not drawn: the frames and the floor's built levels done, to look at in the headset
 
 Godot drops what's outside the view an object at a time, and the frames' chunks and the floor's levels all surround
 the drone: on the smooth monkey (the user's flight of 16 December, replayed held in the cloud) 47 to 77% of the
@@ -979,17 +979,40 @@ with both; the 73 s moment 54.9, 57.5, 71.2, 72.0 (a copy of the floor drawn who
   that `frames_view_stats()` shows pieces left out there, then the 36 and 73 s moments with and without
   `--frames-whole`: frames a second, GPU time, and the scripts' time, where the chunks sent again show); the Mac's
   run of the two tests and a flight each way.
-- The floor, designed (the Claude Doc "Floor outside the view: how to cut built levels into sectors"): a built
-  level's polygons sorted by the builder into up to 54 sectors by their direction from the point built round, each
-  its own surface and object, shown or hidden by the game with the frames' view. On the 73 s moment's real floor
-  that leaves out 56% of its 1.36 million triangles (70% a triangle at a time) for about 180 draw calls where
-  there are 64; left to Godot's boxes the same sectors leave out 29%. Not built: the floor's builders are being
-  changed by "Pops where builds land late" and the smooth Darb torus's builds; after them.
+- The floor's built levels, built (`floor_view.rs`, `mesh_data.rs`'s `finish_pieces()`): the builder's thread lays a
+  level's polygons in pieces of up to 512 triangles near each other, each one run of its surface's indices, and each
+  frame the runs of the pieces outside the view (the frames' margin and lead, and eyes) are written over with one
+  corner, so the GPU drops their triangles. The level stays one object. Blanked against everything drawn: 0 pixels
+  differ in 439 views in a window and 30 in the stand-in headset's two eyes (`tests/frames_view.gd`), and nothing in
+  an eye's own view is left out in five dives. Against the polygons in the order they were built in, as before
+  (`--floor-both`), 1 pixel a view differs on average, 9 of 195,000 at the most: polygons overlap at a few places, and
+  the first drawn wins the pixel (42 of 3.1 million in a large window). The test fails over 40 in a million. (On the
+  Mac it failed at d57b819, the floor's shade off in 304 views: the test took a view's first picture with the light
+  of the view before. With one floor drawn both times it found the same differences; mended 24 December.)
+- In the headset (23 December, a trial of it, held; GPU ms a frame at 545 MHz, at 73 and 36 s): everything drawn 13.5
+  and 14.0 (58 and 54 frames a second), blanked 11.2 and 12.5 (70 and 60), the view turned all round 11.2 and 12.5
+  where everything drawn is 13.8 and 14.4; no floor at all 8.5 and 9.6. A blanked triangle costs nothing to be seen at
+  73 s, 0.7 ms for 0.89 million at 36 s; writing 50 kB of indices a frame nothing, 150 kB up to 0.3 ms, 400 kB 0.6 to
+  0.8. Cutting each level into some 25 objects shown or not, tried first, left it at 13.1 and 13.6: a draw call costs
+  3 to 4 us there. This version there (dd6cdb0, at 73 s, by turns): 68.9 frames a second
+  both times against 57.0 and 56.2 with `--floor-whole`, 11.4 ms against 13.9; no piece in an eye's view left out in a
+  30 s dive. Its held pictures differed with the user's settings and not with the app's own: with Head Moves Drone on,
+  the head's drift moved the drone and the test's cameras with it. In the stand-in headset 0.1 mm of drift does it, as
+  much with everything drawn both times; the test now holds the drone, and 20 of 20 views are the same with that drift.
+  **To do:** somebody watching for flicker in the headset, and the head turned in a pause (the frames were missing where
+  it turned to, 22 to 23 December; `tests/paused_view.gd`). The Mac's run is clean (85d930d: `frames_view` and its
+  floor, flight and slow ones, `paused_view`), and dives there on six maps are no quicker and no slower.
+  Not laid in pieces: the map's own surface (62,000 triangles), the patches, a supertile map's floor.
+  A substitution map's built levels are, and haven't been flown. The indices are kept in memory too, 7.5 MB at 73 s.
+- The frames' choosing in dives: 0.57 to 0.72 ms a frame in the headset with the test's own check in it and its view
+  spun about up to 120 degrees a second. In the cloud, 16 heights a second: 0.40 ms so, 0.30 without the check (now
+  left out of the count), 0.09 with the view as the dive has it (`--steady`).
 
 Origin: found by the count of 22 December (the pieces hidden by the body turned out few: 0 to 9%; those outside the
 view many).
-Last checked: 2026-12-22, this pull request on 0ce96a1: the two tests in the cloud as above (software drawing: no
-frame rates); nothing of it run on the Mac or in the headset yet.
+Last checked: 2026-12-24, 85d930d on the Mac, 3098127 on GitHub's (55 of 55 of the game's tests, on flat maps), and
+with main's 067d5da in the cloud: 60 views, a dive, a pause; the headset at dd6cdb0, the
+figures at 36 s a trial's (at most 512 kB blanked a frame there, 256 now).
 
 ### [~] The frames behind a fast dive in the headset
 
@@ -1159,14 +1182,6 @@ The fifth round, 23 December (Claude, read-only, in the cloud: the files changed
 and pull request 43, the Earth's engine half, at 93030d7). It's the review before engine 0.33.0 too: none of these
 needs to hold that release. How to see each again, and what was looked into and dropped: the project's files,
 `code-review-23-dec/`.
-- The headset: with the flight paused, the 3D frames are missing where the head turns to. `frames_look()`
-  (`godot/main.gd:212`) tells the frames what's in view so the rest isn't drawn, and it's called by a node that stops in
-  a pause (`frame_end()`, 237), while the head goes on (`godot/xr.gd:270`). So past some 12 degrees outside the view at
-  the pause, no frames, till the flight goes on: the panel's Pause (`godot/ui.gd:947`), and Assign's wait for a control
-  (1431, 1490). `frames.rs:1019`'s way out, everything drawn once no look has come, needs the map's tick, which stops
-  too. Seen in a window in the cloud, the camera turned 150 degrees in place of a head (`torus_penrose_frames`): most of
-  the frames gone, and back once told of the view. Not tried in the headset. Pull request 37 leaves the floor's parts
-  out by the same call: it would have holes there too. Origin: c4ce07d (pull request 30).
 
 The fourth round, 22 December (Claude, read-only, in the cloud: the files changed from 52a26f8 to 885a59a, 113 code
 commits). Each was seen to happen in a small test or run unless it says otherwise; none tried on the Mac or in the
