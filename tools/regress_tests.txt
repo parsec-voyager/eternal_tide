@@ -21,6 +21,7 @@ frames_view           | mac   | 400 | --map=res://maps/monkey_smooth.json @res=9
 frames_view_flight    | mac   | 200 | @test=frames_view --map=res://maps/monkey_smooth.json --flight=60 --autopilot=80 --dive=8
 frames_view_floor     | mac   | 600 | @test=frames_view --map=res://maps/monkey_smooth.json --floor-both @res=936x832
 frames_view_slow      | mac   | 200 | @test=frames_view --map=res://maps/monkey_smooth.json --flight=60 --autopilot=80 --dive=0.15
+frames_inside         | mac   | 300 | @res=960x720 --window --spectator --no-link --map=res://maps/monkey_smooth.json --replay-state=@flight:monkey_smooth --every=3
 click_what_you_see    | mac   | 300 | --map=res://maps/torus_strapwork.json --shots=@out
 deselect_check        | mac   | 120 | --map=res://maps/torus_strapwork.json
 deselect_through      | mac   | 300 | --map=res://maps/sphere_cube_sierpinski.sphere.json --maps=mandelbrot.mandelbrot,google_earth.earth --tiles=synthetic
@@ -32,6 +33,8 @@ frames_bend           | mac   | 240 | --map=res://maps/sphere_cube_sierpinski.sp
 frames_far            | mac   | 120 | --map=res://maps/torus_strapwork.json @public=no
 frames_glide          | mac   | 200 | --map=res://maps/darb_torus_smooth_frames.json --speed=4 @public=no
 grown_view            | mac   | 180 | --map=res://maps/torus_strapwork.json
+level_off             | mac   | 300 | @res=1280x720 --window --map=res://maps/monkey_triangles_smooth.json @public=no
+level_off_knot        | mac   | 300 | @test=level_off @res=1280x720 --window --map=res://maps/knot_smooth.json @public=no
 nearest_part          | mac   | 300 | --map=res://maps/monkey_triangles_smooth.json --thrusts=100
 piece_size_live       | mac   | 180 | @res=1280x720 --window --map=res://maps/darb_torus_smooth_frames.json
 still_view            | mac   | 180 | --map=res://maps/monkey_triangles_smooth.json --look=20

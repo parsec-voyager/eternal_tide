@@ -52,7 +52,8 @@ fn whole(x: i64) -> IBig {
 
 /// What the walk is asked: the level (m cells across a face of the mesh; scale map units its own unit), the point it's
 /// round (center, map units from the anchor's point) and how far (window, map units), the most steps a face's grid may
-/// reach (cap), and where it starts: the face below the center and the point of the level nearest it there
+/// reach (cap), and where it starts: the face below the center and the point of the level nearest it there, and then
+/// (others) the same on the mesh's other parts within reach, which no side leads to ([`crate::below::other_parts`])
 pub struct Ask<'a> {
     pub m: &'a IBig,
     pub scale: f64,
@@ -60,6 +61,7 @@ pub struct Ask<'a> {
     pub window: f64,
     pub cap: i64,
     pub start: (usize, IBig, IBig),
+    pub others: Vec<(usize, IBig, IBig)>,
 }
 
 /// The level's cells within the window of the center (the add-on's surface_cells.tiles()): their middles no further
@@ -75,7 +77,8 @@ pub fn cells(mesh: &Mesh, chart: &Chart, world: &World, ask: &Ask) -> Result<Cel
     let mut out = Cells::default();
     let mut done = vec![false; mesh.len()];
     let mut queue: VecDeque<(usize, IBig, IBig)> = VecDeque::from([ask.start.clone()]);
-    while let Some((f, ir, jr)) = queue.pop_front() {
+    let mut others = ask.others.iter().cloned();
+    while let Some((f, ir, jr)) = queue.pop_front().or_else(|| others.next()) {
         if f >= mesh.len() {
             return Err(Stop::Bad(format!("face {f} of {}", mesh.len())));
         }
