@@ -62,6 +62,7 @@ make_map() {
     fork_deep) start=($close --down $(repeat 200 print straight leaning mirrored)) ;;   # 240 decades down a branch
     fork_inside) start=(--center 0.01 0.0 0.55 --unit 0.0001 --look 0.05 0.02 0.999) ;;   # in a branch
     forest_in) start=(--center 5.2 0.4 1.0 --look -0.969 -0.242 0.048) ;;   # among its trees
+    forest_lace) start=(--down lace head --center 0.35 -0.75 1.55 --look -0.279 0.669 -0.689) ;;   # over its flower
     forest_ground) start=(--center -0.37 6.93 0.0000001 --unit 1e-10 --look 0.957 -0.287 -0.048) ;;
     *) print -u2 "regress.sh: no way to make $1"; return 1 ;;
   esac

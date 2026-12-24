@@ -1,0 +1,1057 @@
+[gd_resource type="OpenXRActionMap" format=3]
+
+[sub_resource type="OpenXRAction" id="default_pose"]
+resource_name = "default_pose"
+localized_name = "Where the hand points"
+action_type = 3
+toplevel_paths = PackedStringArray("/user/hand/left", "/user/hand/right")
+
+[sub_resource type="OpenXRAction" id="primary"]
+resource_name = "primary"
+localized_name = "Stick"
+action_type = 2
+toplevel_paths = PackedStringArray("/user/hand/left", "/user/hand/right")
+
+[sub_resource type="OpenXRAction" id="primary_click"]
+resource_name = "primary_click"
+localized_name = "Stick pressed"
+action_type = 0
+toplevel_paths = PackedStringArray("/user/hand/left", "/user/hand/right")
+
+[sub_resource type="OpenXRAction" id="primary_touch"]
+resource_name = "primary_touch"
+localized_name = "Stick touched"
+action_type = 0
+toplevel_paths = PackedStringArray("/user/hand/left", "/user/hand/right")
+
+[sub_resource type="OpenXRAction" id="trigger"]
+resource_name = "trigger"
+localized_name = "Trigger"
+toplevel_paths = PackedStringArray("/user/hand/left", "/user/hand/right")
+
+[sub_resource type="OpenXRAction" id="trigger_touch"]
+resource_name = "trigger_touch"
+localized_name = "Trigger touched"
+action_type = 0
+toplevel_paths = PackedStringArray("/user/hand/left", "/user/hand/right")
+
+[sub_resource type="OpenXRAction" id="grip"]
+resource_name = "grip"
+localized_name = "Grip"
+toplevel_paths = PackedStringArray("/user/hand/left", "/user/hand/right")
+
+[sub_resource type="OpenXRAction" id="grip_force"]
+resource_name = "grip_force"
+localized_name = "Grip squeezed hard"
+toplevel_paths = PackedStringArray("/user/hand/left", "/user/hand/right")
+
+[sub_resource type="OpenXRAction" id="ax_button"]
+resource_name = "ax_button"
+localized_name = "A or X"
+action_type = 0
+toplevel_paths = PackedStringArray("/user/hand/left", "/user/hand/right")
+
+[sub_resource type="OpenXRAction" id="ax_touch"]
+resource_name = "ax_touch"
+localized_name = "A or X touched"
+action_type = 0
+toplevel_paths = PackedStringArray("/user/hand/left", "/user/hand/right")
+
+[sub_resource type="OpenXRAction" id="by_button"]
+resource_name = "by_button"
+localized_name = "B or Y"
+action_type = 0
+toplevel_paths = PackedStringArray("/user/hand/left", "/user/hand/right")
+
+[sub_resource type="OpenXRAction" id="by_touch"]
+resource_name = "by_touch"
+localized_name = "B or Y touched"
+action_type = 0
+toplevel_paths = PackedStringArray("/user/hand/left", "/user/hand/right")
+
+[sub_resource type="OpenXRAction" id="menu_button"]
+resource_name = "menu_button"
+localized_name = "Menu"
+action_type = 0
+toplevel_paths = PackedStringArray("/user/hand/left", "/user/hand/right")
+
+[sub_resource type="OpenXRActionSet" id="flight"]
+resource_name = "flight"
+localized_name = "Eternal Tide"
+actions = [SubResource("default_pose"), SubResource("primary"), SubResource("primary_click"), SubResource("primary_touch"), SubResource("trigger"), SubResource("trigger_touch"), SubResource("grip"), SubResource("grip_force"), SubResource("ax_button"), SubResource("ax_touch"), SubResource("by_button"), SubResource("by_touch"), SubResource("menu_button")]
+
+[sub_resource type="OpenXRIPBinding" id="oculus_touch_controller_0"]
+action = SubResource("default_pose")
+binding_path = "/user/hand/left/input/aim/pose"
+
+[sub_resource type="OpenXRIPBinding" id="oculus_touch_controller_1"]
+action = SubResource("default_pose")
+binding_path = "/user/hand/right/input/aim/pose"
+
+[sub_resource type="OpenXRIPBinding" id="oculus_touch_controller_2"]
+action = SubResource("primary")
+binding_path = "/user/hand/left/input/thumbstick"
+
+[sub_resource type="OpenXRIPBinding" id="oculus_touch_controller_3"]
+action = SubResource("primary")
+binding_path = "/user/hand/right/input/thumbstick"
+
+[sub_resource type="OpenXRIPBinding" id="oculus_touch_controller_4"]
+action = SubResource("primary_click")
+binding_path = "/user/hand/left/input/thumbstick/click"
+
+[sub_resource type="OpenXRIPBinding" id="oculus_touch_controller_5"]
+action = SubResource("primary_click")
+binding_path = "/user/hand/right/input/thumbstick/click"
+
+[sub_resource type="OpenXRIPBinding" id="oculus_touch_controller_6"]
+action = SubResource("ax_button")
+binding_path = "/user/hand/left/input/x/click"
+
+[sub_resource type="OpenXRIPBinding" id="oculus_touch_controller_7"]
+action = SubResource("ax_button")
+binding_path = "/user/hand/right/input/a/click"
+
+[sub_resource type="OpenXRIPBinding" id="oculus_touch_controller_8"]
+action = SubResource("by_button")
+binding_path = "/user/hand/left/input/y/click"
+
+[sub_resource type="OpenXRIPBinding" id="oculus_touch_controller_9"]
+action = SubResource("by_button")
+binding_path = "/user/hand/right/input/b/click"
+
+[sub_resource type="OpenXRIPBinding" id="oculus_touch_controller_10"]
+action = SubResource("primary_touch")
+binding_path = "/user/hand/left/input/thumbstick/touch"
+
+[sub_resource type="OpenXRIPBinding" id="oculus_touch_controller_11"]
+action = SubResource("primary_touch")
+binding_path = "/user/hand/right/input/thumbstick/touch"
+
+[sub_resource type="OpenXRIPBinding" id="oculus_touch_controller_12"]
+action = SubResource("trigger_touch")
+binding_path = "/user/hand/left/input/trigger/touch"
+
+[sub_resource type="OpenXRIPBinding" id="oculus_touch_controller_13"]
+action = SubResource("trigger_touch")
+binding_path = "/user/hand/right/input/trigger/touch"
+
+[sub_resource type="OpenXRIPBinding" id="oculus_touch_controller_14"]
+action = SubResource("ax_touch")
+binding_path = "/user/hand/left/input/x/touch"
+
+[sub_resource type="OpenXRIPBinding" id="oculus_touch_controller_15"]
+action = SubResource("ax_touch")
+binding_path = "/user/hand/right/input/a/touch"
+
+[sub_resource type="OpenXRIPBinding" id="oculus_touch_controller_16"]
+action = SubResource("by_touch")
+binding_path = "/user/hand/left/input/y/touch"
+
+[sub_resource type="OpenXRIPBinding" id="oculus_touch_controller_17"]
+action = SubResource("by_touch")
+binding_path = "/user/hand/right/input/b/touch"
+
+[sub_resource type="OpenXRIPBinding" id="oculus_touch_controller_18"]
+action = SubResource("trigger")
+binding_path = "/user/hand/left/input/trigger/value"
+
+[sub_resource type="OpenXRIPBinding" id="oculus_touch_controller_19"]
+action = SubResource("trigger")
+binding_path = "/user/hand/right/input/trigger/value"
+
+[sub_resource type="OpenXRIPBinding" id="oculus_touch_controller_20"]
+action = SubResource("grip")
+binding_path = "/user/hand/left/input/squeeze/value"
+
+[sub_resource type="OpenXRIPBinding" id="oculus_touch_controller_21"]
+action = SubResource("grip")
+binding_path = "/user/hand/right/input/squeeze/value"
+
+[sub_resource type="OpenXRIPBinding" id="oculus_touch_controller_22"]
+action = SubResource("menu_button")
+binding_path = "/user/hand/left/input/menu/click"
+
+[sub_resource type="OpenXRInteractionProfile" id="oculus_touch_controller"]
+interaction_profile_path = "/interaction_profiles/oculus/touch_controller"
+bindings = [SubResource("oculus_touch_controller_0"), SubResource("oculus_touch_controller_1"), SubResource("oculus_touch_controller_2"), SubResource("oculus_touch_controller_3"), SubResource("oculus_touch_controller_4"), SubResource("oculus_touch_controller_5"), SubResource("oculus_touch_controller_6"), SubResource("oculus_touch_controller_7"), SubResource("oculus_touch_controller_8"), SubResource("oculus_touch_controller_9"), SubResource("oculus_touch_controller_10"), SubResource("oculus_touch_controller_11"), SubResource("oculus_touch_controller_12"), SubResource("oculus_touch_controller_13"), SubResource("oculus_touch_controller_14"), SubResource("oculus_touch_controller_15"), SubResource("oculus_touch_controller_16"), SubResource("oculus_touch_controller_17"), SubResource("oculus_touch_controller_18"), SubResource("oculus_touch_controller_19"), SubResource("oculus_touch_controller_20"), SubResource("oculus_touch_controller_21"), SubResource("oculus_touch_controller_22")]
+
+[sub_resource type="OpenXRIPBinding" id="valve_index_controller_0"]
+action = SubResource("default_pose")
+binding_path = "/user/hand/left/input/aim/pose"
+
+[sub_resource type="OpenXRIPBinding" id="valve_index_controller_1"]
+action = SubResource("default_pose")
+binding_path = "/user/hand/right/input/aim/pose"
+
+[sub_resource type="OpenXRIPBinding" id="valve_index_controller_2"]
+action = SubResource("primary")
+binding_path = "/user/hand/left/input/thumbstick"
+
+[sub_resource type="OpenXRIPBinding" id="valve_index_controller_3"]
+action = SubResource("primary")
+binding_path = "/user/hand/right/input/thumbstick"
+
+[sub_resource type="OpenXRIPBinding" id="valve_index_controller_4"]
+action = SubResource("primary_click")
+binding_path = "/user/hand/left/input/thumbstick/click"
+
+[sub_resource type="OpenXRIPBinding" id="valve_index_controller_5"]
+action = SubResource("primary_click")
+binding_path = "/user/hand/right/input/thumbstick/click"
+
+[sub_resource type="OpenXRIPBinding" id="valve_index_controller_6"]
+action = SubResource("trigger")
+binding_path = "/user/hand/left/input/trigger/value"
+
+[sub_resource type="OpenXRIPBinding" id="valve_index_controller_7"]
+action = SubResource("trigger")
+binding_path = "/user/hand/right/input/trigger/value"
+
+[sub_resource type="OpenXRIPBinding" id="valve_index_controller_8"]
+action = SubResource("grip_force")
+binding_path = "/user/hand/left/input/squeeze/force"
+
+[sub_resource type="OpenXRIPBinding" id="valve_index_controller_9"]
+action = SubResource("grip_force")
+binding_path = "/user/hand/right/input/squeeze/force"
+
+[sub_resource type="OpenXRIPBinding" id="valve_index_controller_10"]
+action = SubResource("ax_button")
+binding_path = "/user/hand/left/input/a/click"
+
+[sub_resource type="OpenXRIPBinding" id="valve_index_controller_11"]
+action = SubResource("ax_button")
+binding_path = "/user/hand/right/input/a/click"
+
+[sub_resource type="OpenXRIPBinding" id="valve_index_controller_12"]
+action = SubResource("by_button")
+binding_path = "/user/hand/right/input/b/click"
+
+[sub_resource type="OpenXRIPBinding" id="valve_index_controller_13"]
+action = SubResource("menu_button")
+binding_path = "/user/hand/left/input/b/click"
+
+[sub_resource type="OpenXRIPBinding" id="valve_index_controller_14"]
+action = SubResource("menu_button")
+binding_path = "/user/hand/left/input/trackpad/force"
+
+[sub_resource type="OpenXRIPBinding" id="valve_index_controller_15"]
+action = SubResource("primary_touch")
+binding_path = "/user/hand/left/input/thumbstick/touch"
+
+[sub_resource type="OpenXRIPBinding" id="valve_index_controller_16"]
+action = SubResource("primary_touch")
+binding_path = "/user/hand/right/input/thumbstick/touch"
+
+[sub_resource type="OpenXRIPBinding" id="valve_index_controller_17"]
+action = SubResource("trigger_touch")
+binding_path = "/user/hand/left/input/trigger/touch"
+
+[sub_resource type="OpenXRIPBinding" id="valve_index_controller_18"]
+action = SubResource("trigger_touch")
+binding_path = "/user/hand/right/input/trigger/touch"
+
+[sub_resource type="OpenXRIPBinding" id="valve_index_controller_19"]
+action = SubResource("ax_touch")
+binding_path = "/user/hand/left/input/a/touch"
+
+[sub_resource type="OpenXRIPBinding" id="valve_index_controller_20"]
+action = SubResource("ax_touch")
+binding_path = "/user/hand/right/input/a/touch"
+
+[sub_resource type="OpenXRIPBinding" id="valve_index_controller_21"]
+action = SubResource("by_touch")
+binding_path = "/user/hand/left/input/b/touch"
+
+[sub_resource type="OpenXRIPBinding" id="valve_index_controller_22"]
+action = SubResource("by_touch")
+binding_path = "/user/hand/right/input/b/touch"
+
+[sub_resource type="OpenXRInteractionProfile" id="valve_index_controller"]
+interaction_profile_path = "/interaction_profiles/valve/index_controller"
+bindings = [SubResource("valve_index_controller_0"), SubResource("valve_index_controller_1"), SubResource("valve_index_controller_2"), SubResource("valve_index_controller_3"), SubResource("valve_index_controller_4"), SubResource("valve_index_controller_5"), SubResource("valve_index_controller_6"), SubResource("valve_index_controller_7"), SubResource("valve_index_controller_8"), SubResource("valve_index_controller_9"), SubResource("valve_index_controller_10"), SubResource("valve_index_controller_11"), SubResource("valve_index_controller_12"), SubResource("valve_index_controller_13"), SubResource("valve_index_controller_14"), SubResource("valve_index_controller_15"), SubResource("valve_index_controller_16"), SubResource("valve_index_controller_17"), SubResource("valve_index_controller_18"), SubResource("valve_index_controller_19"), SubResource("valve_index_controller_20"), SubResource("valve_index_controller_21"), SubResource("valve_index_controller_22")]
+
+[sub_resource type="OpenXRIPBinding" id="valve_frame_controller_valve_0"]
+action = SubResource("default_pose")
+binding_path = "/user/hand/left/input/aim/pose"
+
+[sub_resource type="OpenXRIPBinding" id="valve_frame_controller_valve_1"]
+action = SubResource("default_pose")
+binding_path = "/user/hand/right/input/aim/pose"
+
+[sub_resource type="OpenXRIPBinding" id="valve_frame_controller_valve_2"]
+action = SubResource("primary")
+binding_path = "/user/hand/left/input/thumbstick"
+
+[sub_resource type="OpenXRIPBinding" id="valve_frame_controller_valve_3"]
+action = SubResource("primary")
+binding_path = "/user/hand/right/input/thumbstick"
+
+[sub_resource type="OpenXRIPBinding" id="valve_frame_controller_valve_4"]
+action = SubResource("primary_click")
+binding_path = "/user/hand/left/input/thumbstick/click"
+
+[sub_resource type="OpenXRIPBinding" id="valve_frame_controller_valve_5"]
+action = SubResource("primary_click")
+binding_path = "/user/hand/right/input/thumbstick/click"
+
+[sub_resource type="OpenXRIPBinding" id="valve_frame_controller_valve_6"]
+action = SubResource("trigger")
+binding_path = "/user/hand/left/input/trigger/value"
+
+[sub_resource type="OpenXRIPBinding" id="valve_frame_controller_valve_7"]
+action = SubResource("trigger")
+binding_path = "/user/hand/right/input/trigger/value"
+
+[sub_resource type="OpenXRIPBinding" id="valve_frame_controller_valve_8"]
+action = SubResource("grip")
+binding_path = "/user/hand/left/input/squeeze/value"
+
+[sub_resource type="OpenXRIPBinding" id="valve_frame_controller_valve_9"]
+action = SubResource("grip")
+binding_path = "/user/hand/right/input/squeeze/value"
+
+[sub_resource type="OpenXRIPBinding" id="valve_frame_controller_valve_10"]
+action = SubResource("ax_button")
+binding_path = "/user/hand/left/input/dpad_down/click"
+
+[sub_resource type="OpenXRIPBinding" id="valve_frame_controller_valve_11"]
+action = SubResource("ax_button")
+binding_path = "/user/hand/right/input/a/click"
+
+[sub_resource type="OpenXRIPBinding" id="valve_frame_controller_valve_12"]
+action = SubResource("by_button")
+binding_path = "/user/hand/left/input/dpad_up/click"
+
+[sub_resource type="OpenXRIPBinding" id="valve_frame_controller_valve_13"]
+action = SubResource("by_button")
+binding_path = "/user/hand/right/input/b/click"
+
+[sub_resource type="OpenXRIPBinding" id="valve_frame_controller_valve_14"]
+action = SubResource("menu_button")
+binding_path = "/user/hand/left/input/view/click"
+
+[sub_resource type="OpenXRIPBinding" id="valve_frame_controller_valve_15"]
+action = SubResource("menu_button")
+binding_path = "/user/hand/right/input/menu/click"
+
+[sub_resource type="OpenXRIPBinding" id="valve_frame_controller_valve_16"]
+action = SubResource("primary_touch")
+binding_path = "/user/hand/left/input/thumbstick/touch"
+
+[sub_resource type="OpenXRIPBinding" id="valve_frame_controller_valve_17"]
+action = SubResource("primary_touch")
+binding_path = "/user/hand/right/input/thumbstick/touch"
+
+[sub_resource type="OpenXRIPBinding" id="valve_frame_controller_valve_18"]
+action = SubResource("trigger_touch")
+binding_path = "/user/hand/left/input/trigger/touch"
+
+[sub_resource type="OpenXRIPBinding" id="valve_frame_controller_valve_19"]
+action = SubResource("trigger_touch")
+binding_path = "/user/hand/right/input/trigger/touch"
+
+[sub_resource type="OpenXRIPBinding" id="valve_frame_controller_valve_20"]
+action = SubResource("ax_touch")
+binding_path = "/user/hand/left/input/dpad_down/touch"
+
+[sub_resource type="OpenXRIPBinding" id="valve_frame_controller_valve_21"]
+action = SubResource("ax_touch")
+binding_path = "/user/hand/right/input/a/touch"
+
+[sub_resource type="OpenXRIPBinding" id="valve_frame_controller_valve_22"]
+action = SubResource("by_touch")
+binding_path = "/user/hand/left/input/dpad_up/touch"
+
+[sub_resource type="OpenXRIPBinding" id="valve_frame_controller_valve_23"]
+action = SubResource("by_touch")
+binding_path = "/user/hand/right/input/b/touch"
+
+[sub_resource type="OpenXRInteractionProfile" id="valve_frame_controller_valve"]
+interaction_profile_path = "/interaction_profiles/valve/frame_controller_valve"
+bindings = [SubResource("valve_frame_controller_valve_0"), SubResource("valve_frame_controller_valve_1"), SubResource("valve_frame_controller_valve_2"), SubResource("valve_frame_controller_valve_3"), SubResource("valve_frame_controller_valve_4"), SubResource("valve_frame_controller_valve_5"), SubResource("valve_frame_controller_valve_6"), SubResource("valve_frame_controller_valve_7"), SubResource("valve_frame_controller_valve_8"), SubResource("valve_frame_controller_valve_9"), SubResource("valve_frame_controller_valve_10"), SubResource("valve_frame_controller_valve_11"), SubResource("valve_frame_controller_valve_12"), SubResource("valve_frame_controller_valve_13"), SubResource("valve_frame_controller_valve_14"), SubResource("valve_frame_controller_valve_15"), SubResource("valve_frame_controller_valve_16"), SubResource("valve_frame_controller_valve_17"), SubResource("valve_frame_controller_valve_18"), SubResource("valve_frame_controller_valve_19"), SubResource("valve_frame_controller_valve_20"), SubResource("valve_frame_controller_valve_21"), SubResource("valve_frame_controller_valve_22"), SubResource("valve_frame_controller_valve_23")]
+
+[sub_resource type="OpenXRIPBinding" id="htc_vive_controller_0"]
+action = SubResource("default_pose")
+binding_path = "/user/hand/left/input/aim/pose"
+
+[sub_resource type="OpenXRIPBinding" id="htc_vive_controller_1"]
+action = SubResource("default_pose")
+binding_path = "/user/hand/right/input/aim/pose"
+
+[sub_resource type="OpenXRIPBinding" id="htc_vive_controller_2"]
+action = SubResource("trigger")
+binding_path = "/user/hand/left/input/trigger/value"
+
+[sub_resource type="OpenXRIPBinding" id="htc_vive_controller_3"]
+action = SubResource("trigger")
+binding_path = "/user/hand/right/input/trigger/value"
+
+[sub_resource type="OpenXRIPBinding" id="htc_vive_controller_4"]
+action = SubResource("grip")
+binding_path = "/user/hand/left/input/squeeze/click"
+
+[sub_resource type="OpenXRIPBinding" id="htc_vive_controller_5"]
+action = SubResource("grip")
+binding_path = "/user/hand/right/input/squeeze/click"
+
+[sub_resource type="OpenXRIPBinding" id="htc_vive_controller_6"]
+action = SubResource("ax_button")
+binding_path = "/user/hand/left/input/trackpad/click"
+
+[sub_resource type="OpenXRIPBinding" id="htc_vive_controller_7"]
+action = SubResource("ax_button")
+binding_path = "/user/hand/right/input/trackpad/click"
+
+[sub_resource type="OpenXRIPBinding" id="htc_vive_controller_8"]
+action = SubResource("by_button")
+binding_path = "/user/hand/right/input/menu/click"
+
+[sub_resource type="OpenXRIPBinding" id="htc_vive_controller_9"]
+action = SubResource("menu_button")
+binding_path = "/user/hand/left/input/menu/click"
+
+[sub_resource type="OpenXRIPBinding" id="htc_vive_controller_10"]
+action = SubResource("primary")
+binding_path = "/user/hand/left/input/trackpad"
+
+[sub_resource type="OpenXRIPBinding" id="htc_vive_controller_11"]
+action = SubResource("primary")
+binding_path = "/user/hand/right/input/trackpad"
+
+[sub_resource type="OpenXRIPBinding" id="htc_vive_controller_12"]
+action = SubResource("primary_touch")
+binding_path = "/user/hand/left/input/trackpad/touch"
+
+[sub_resource type="OpenXRIPBinding" id="htc_vive_controller_13"]
+action = SubResource("primary_touch")
+binding_path = "/user/hand/right/input/trackpad/touch"
+
+[sub_resource type="OpenXRInteractionProfile" id="htc_vive_controller"]
+interaction_profile_path = "/interaction_profiles/htc/vive_controller"
+bindings = [SubResource("htc_vive_controller_0"), SubResource("htc_vive_controller_1"), SubResource("htc_vive_controller_2"), SubResource("htc_vive_controller_3"), SubResource("htc_vive_controller_4"), SubResource("htc_vive_controller_5"), SubResource("htc_vive_controller_6"), SubResource("htc_vive_controller_7"), SubResource("htc_vive_controller_8"), SubResource("htc_vive_controller_9"), SubResource("htc_vive_controller_10"), SubResource("htc_vive_controller_11"), SubResource("htc_vive_controller_12"), SubResource("htc_vive_controller_13")]
+
+[sub_resource type="OpenXRIPBinding" id="htc_vive_cosmos_controller_0"]
+action = SubResource("default_pose")
+binding_path = "/user/hand/left/input/aim/pose"
+
+[sub_resource type="OpenXRIPBinding" id="htc_vive_cosmos_controller_1"]
+action = SubResource("default_pose")
+binding_path = "/user/hand/right/input/aim/pose"
+
+[sub_resource type="OpenXRIPBinding" id="htc_vive_cosmos_controller_2"]
+action = SubResource("primary")
+binding_path = "/user/hand/left/input/thumbstick"
+
+[sub_resource type="OpenXRIPBinding" id="htc_vive_cosmos_controller_3"]
+action = SubResource("primary")
+binding_path = "/user/hand/right/input/thumbstick"
+
+[sub_resource type="OpenXRIPBinding" id="htc_vive_cosmos_controller_4"]
+action = SubResource("primary_click")
+binding_path = "/user/hand/left/input/thumbstick/click"
+
+[sub_resource type="OpenXRIPBinding" id="htc_vive_cosmos_controller_5"]
+action = SubResource("primary_click")
+binding_path = "/user/hand/right/input/thumbstick/click"
+
+[sub_resource type="OpenXRIPBinding" id="htc_vive_cosmos_controller_6"]
+action = SubResource("ax_button")
+binding_path = "/user/hand/left/input/x/click"
+
+[sub_resource type="OpenXRIPBinding" id="htc_vive_cosmos_controller_7"]
+action = SubResource("ax_button")
+binding_path = "/user/hand/right/input/a/click"
+
+[sub_resource type="OpenXRIPBinding" id="htc_vive_cosmos_controller_8"]
+action = SubResource("by_button")
+binding_path = "/user/hand/left/input/y/click"
+
+[sub_resource type="OpenXRIPBinding" id="htc_vive_cosmos_controller_9"]
+action = SubResource("by_button")
+binding_path = "/user/hand/right/input/b/click"
+
+[sub_resource type="OpenXRIPBinding" id="htc_vive_cosmos_controller_10"]
+action = SubResource("trigger")
+binding_path = "/user/hand/left/input/trigger/value"
+
+[sub_resource type="OpenXRIPBinding" id="htc_vive_cosmos_controller_11"]
+action = SubResource("trigger")
+binding_path = "/user/hand/right/input/trigger/value"
+
+[sub_resource type="OpenXRIPBinding" id="htc_vive_cosmos_controller_12"]
+action = SubResource("grip")
+binding_path = "/user/hand/left/input/squeeze/click"
+
+[sub_resource type="OpenXRIPBinding" id="htc_vive_cosmos_controller_13"]
+action = SubResource("grip")
+binding_path = "/user/hand/right/input/squeeze/click"
+
+[sub_resource type="OpenXRIPBinding" id="htc_vive_cosmos_controller_14"]
+action = SubResource("menu_button")
+binding_path = "/user/hand/left/input/menu/click"
+
+[sub_resource type="OpenXRIPBinding" id="htc_vive_cosmos_controller_15"]
+action = SubResource("primary_touch")
+binding_path = "/user/hand/left/input/thumbstick/touch"
+
+[sub_resource type="OpenXRIPBinding" id="htc_vive_cosmos_controller_16"]
+action = SubResource("primary_touch")
+binding_path = "/user/hand/right/input/thumbstick/touch"
+
+[sub_resource type="OpenXRInteractionProfile" id="htc_vive_cosmos_controller"]
+interaction_profile_path = "/interaction_profiles/htc/vive_cosmos_controller"
+bindings = [SubResource("htc_vive_cosmos_controller_0"), SubResource("htc_vive_cosmos_controller_1"), SubResource("htc_vive_cosmos_controller_2"), SubResource("htc_vive_cosmos_controller_3"), SubResource("htc_vive_cosmos_controller_4"), SubResource("htc_vive_cosmos_controller_5"), SubResource("htc_vive_cosmos_controller_6"), SubResource("htc_vive_cosmos_controller_7"), SubResource("htc_vive_cosmos_controller_8"), SubResource("htc_vive_cosmos_controller_9"), SubResource("htc_vive_cosmos_controller_10"), SubResource("htc_vive_cosmos_controller_11"), SubResource("htc_vive_cosmos_controller_12"), SubResource("htc_vive_cosmos_controller_13"), SubResource("htc_vive_cosmos_controller_14"), SubResource("htc_vive_cosmos_controller_15"), SubResource("htc_vive_cosmos_controller_16")]
+
+[sub_resource type="OpenXRIPBinding" id="htc_vive_focus3_controller_0"]
+action = SubResource("default_pose")
+binding_path = "/user/hand/left/input/aim/pose"
+
+[sub_resource type="OpenXRIPBinding" id="htc_vive_focus3_controller_1"]
+action = SubResource("default_pose")
+binding_path = "/user/hand/right/input/aim/pose"
+
+[sub_resource type="OpenXRIPBinding" id="htc_vive_focus3_controller_2"]
+action = SubResource("primary")
+binding_path = "/user/hand/left/input/thumbstick"
+
+[sub_resource type="OpenXRIPBinding" id="htc_vive_focus3_controller_3"]
+action = SubResource("primary")
+binding_path = "/user/hand/right/input/thumbstick"
+
+[sub_resource type="OpenXRIPBinding" id="htc_vive_focus3_controller_4"]
+action = SubResource("primary_click")
+binding_path = "/user/hand/left/input/thumbstick/click"
+
+[sub_resource type="OpenXRIPBinding" id="htc_vive_focus3_controller_5"]
+action = SubResource("primary_click")
+binding_path = "/user/hand/right/input/thumbstick/click"
+
+[sub_resource type="OpenXRIPBinding" id="htc_vive_focus3_controller_6"]
+action = SubResource("ax_button")
+binding_path = "/user/hand/left/input/x/click"
+
+[sub_resource type="OpenXRIPBinding" id="htc_vive_focus3_controller_7"]
+action = SubResource("ax_button")
+binding_path = "/user/hand/right/input/a/click"
+
+[sub_resource type="OpenXRIPBinding" id="htc_vive_focus3_controller_8"]
+action = SubResource("by_button")
+binding_path = "/user/hand/left/input/y/click"
+
+[sub_resource type="OpenXRIPBinding" id="htc_vive_focus3_controller_9"]
+action = SubResource("by_button")
+binding_path = "/user/hand/right/input/b/click"
+
+[sub_resource type="OpenXRIPBinding" id="htc_vive_focus3_controller_10"]
+action = SubResource("trigger")
+binding_path = "/user/hand/left/input/trigger/value"
+
+[sub_resource type="OpenXRIPBinding" id="htc_vive_focus3_controller_11"]
+action = SubResource("trigger")
+binding_path = "/user/hand/right/input/trigger/value"
+
+[sub_resource type="OpenXRIPBinding" id="htc_vive_focus3_controller_12"]
+action = SubResource("grip")
+binding_path = "/user/hand/left/input/squeeze/value"
+
+[sub_resource type="OpenXRIPBinding" id="htc_vive_focus3_controller_13"]
+action = SubResource("grip")
+binding_path = "/user/hand/right/input/squeeze/value"
+
+[sub_resource type="OpenXRIPBinding" id="htc_vive_focus3_controller_14"]
+action = SubResource("menu_button")
+binding_path = "/user/hand/left/input/menu/click"
+
+[sub_resource type="OpenXRIPBinding" id="htc_vive_focus3_controller_15"]
+action = SubResource("primary_touch")
+binding_path = "/user/hand/left/input/thumbstick/touch"
+
+[sub_resource type="OpenXRIPBinding" id="htc_vive_focus3_controller_16"]
+action = SubResource("primary_touch")
+binding_path = "/user/hand/right/input/thumbstick/touch"
+
+[sub_resource type="OpenXRIPBinding" id="htc_vive_focus3_controller_17"]
+action = SubResource("trigger_touch")
+binding_path = "/user/hand/left/input/trigger/touch"
+
+[sub_resource type="OpenXRIPBinding" id="htc_vive_focus3_controller_18"]
+action = SubResource("trigger_touch")
+binding_path = "/user/hand/right/input/trigger/touch"
+
+[sub_resource type="OpenXRInteractionProfile" id="htc_vive_focus3_controller"]
+interaction_profile_path = "/interaction_profiles/htc/vive_focus3_controller"
+bindings = [SubResource("htc_vive_focus3_controller_0"), SubResource("htc_vive_focus3_controller_1"), SubResource("htc_vive_focus3_controller_2"), SubResource("htc_vive_focus3_controller_3"), SubResource("htc_vive_focus3_controller_4"), SubResource("htc_vive_focus3_controller_5"), SubResource("htc_vive_focus3_controller_6"), SubResource("htc_vive_focus3_controller_7"), SubResource("htc_vive_focus3_controller_8"), SubResource("htc_vive_focus3_controller_9"), SubResource("htc_vive_focus3_controller_10"), SubResource("htc_vive_focus3_controller_11"), SubResource("htc_vive_focus3_controller_12"), SubResource("htc_vive_focus3_controller_13"), SubResource("htc_vive_focus3_controller_14"), SubResource("htc_vive_focus3_controller_15"), SubResource("htc_vive_focus3_controller_16"), SubResource("htc_vive_focus3_controller_17"), SubResource("htc_vive_focus3_controller_18")]
+
+[sub_resource type="OpenXRIPBinding" id="microsoft_motion_controller_0"]
+action = SubResource("default_pose")
+binding_path = "/user/hand/left/input/aim/pose"
+
+[sub_resource type="OpenXRIPBinding" id="microsoft_motion_controller_1"]
+action = SubResource("default_pose")
+binding_path = "/user/hand/right/input/aim/pose"
+
+[sub_resource type="OpenXRIPBinding" id="microsoft_motion_controller_2"]
+action = SubResource("primary")
+binding_path = "/user/hand/left/input/thumbstick"
+
+[sub_resource type="OpenXRIPBinding" id="microsoft_motion_controller_3"]
+action = SubResource("primary")
+binding_path = "/user/hand/right/input/thumbstick"
+
+[sub_resource type="OpenXRIPBinding" id="microsoft_motion_controller_4"]
+action = SubResource("primary_click")
+binding_path = "/user/hand/left/input/thumbstick/click"
+
+[sub_resource type="OpenXRIPBinding" id="microsoft_motion_controller_5"]
+action = SubResource("primary_click")
+binding_path = "/user/hand/right/input/thumbstick/click"
+
+[sub_resource type="OpenXRIPBinding" id="microsoft_motion_controller_6"]
+action = SubResource("trigger")
+binding_path = "/user/hand/left/input/trigger/value"
+
+[sub_resource type="OpenXRIPBinding" id="microsoft_motion_controller_7"]
+action = SubResource("trigger")
+binding_path = "/user/hand/right/input/trigger/value"
+
+[sub_resource type="OpenXRIPBinding" id="microsoft_motion_controller_8"]
+action = SubResource("grip")
+binding_path = "/user/hand/left/input/squeeze/click"
+
+[sub_resource type="OpenXRIPBinding" id="microsoft_motion_controller_9"]
+action = SubResource("grip")
+binding_path = "/user/hand/right/input/squeeze/click"
+
+[sub_resource type="OpenXRIPBinding" id="microsoft_motion_controller_10"]
+action = SubResource("ax_button")
+binding_path = "/user/hand/left/input/trackpad/click"
+
+[sub_resource type="OpenXRIPBinding" id="microsoft_motion_controller_11"]
+action = SubResource("ax_button")
+binding_path = "/user/hand/right/input/trackpad/click"
+
+[sub_resource type="OpenXRIPBinding" id="microsoft_motion_controller_12"]
+action = SubResource("by_button")
+binding_path = "/user/hand/right/input/menu/click"
+
+[sub_resource type="OpenXRIPBinding" id="microsoft_motion_controller_13"]
+action = SubResource("menu_button")
+binding_path = "/user/hand/left/input/menu/click"
+
+[sub_resource type="OpenXRInteractionProfile" id="microsoft_motion_controller"]
+interaction_profile_path = "/interaction_profiles/microsoft/motion_controller"
+bindings = [SubResource("microsoft_motion_controller_0"), SubResource("microsoft_motion_controller_1"), SubResource("microsoft_motion_controller_2"), SubResource("microsoft_motion_controller_3"), SubResource("microsoft_motion_controller_4"), SubResource("microsoft_motion_controller_5"), SubResource("microsoft_motion_controller_6"), SubResource("microsoft_motion_controller_7"), SubResource("microsoft_motion_controller_8"), SubResource("microsoft_motion_controller_9"), SubResource("microsoft_motion_controller_10"), SubResource("microsoft_motion_controller_11"), SubResource("microsoft_motion_controller_12"), SubResource("microsoft_motion_controller_13")]
+
+[sub_resource type="OpenXRIPBinding" id="samsung_odyssey_controller_0"]
+action = SubResource("default_pose")
+binding_path = "/user/hand/left/input/aim/pose"
+
+[sub_resource type="OpenXRIPBinding" id="samsung_odyssey_controller_1"]
+action = SubResource("default_pose")
+binding_path = "/user/hand/right/input/aim/pose"
+
+[sub_resource type="OpenXRIPBinding" id="samsung_odyssey_controller_2"]
+action = SubResource("primary")
+binding_path = "/user/hand/left/input/thumbstick"
+
+[sub_resource type="OpenXRIPBinding" id="samsung_odyssey_controller_3"]
+action = SubResource("primary")
+binding_path = "/user/hand/right/input/thumbstick"
+
+[sub_resource type="OpenXRIPBinding" id="samsung_odyssey_controller_4"]
+action = SubResource("primary_click")
+binding_path = "/user/hand/left/input/thumbstick/click"
+
+[sub_resource type="OpenXRIPBinding" id="samsung_odyssey_controller_5"]
+action = SubResource("primary_click")
+binding_path = "/user/hand/right/input/thumbstick/click"
+
+[sub_resource type="OpenXRIPBinding" id="samsung_odyssey_controller_6"]
+action = SubResource("trigger")
+binding_path = "/user/hand/left/input/trigger/value"
+
+[sub_resource type="OpenXRIPBinding" id="samsung_odyssey_controller_7"]
+action = SubResource("trigger")
+binding_path = "/user/hand/right/input/trigger/value"
+
+[sub_resource type="OpenXRIPBinding" id="samsung_odyssey_controller_8"]
+action = SubResource("grip")
+binding_path = "/user/hand/left/input/squeeze/click"
+
+[sub_resource type="OpenXRIPBinding" id="samsung_odyssey_controller_9"]
+action = SubResource("grip")
+binding_path = "/user/hand/right/input/squeeze/click"
+
+[sub_resource type="OpenXRIPBinding" id="samsung_odyssey_controller_10"]
+action = SubResource("ax_button")
+binding_path = "/user/hand/left/input/trackpad/click"
+
+[sub_resource type="OpenXRIPBinding" id="samsung_odyssey_controller_11"]
+action = SubResource("ax_button")
+binding_path = "/user/hand/right/input/trackpad/click"
+
+[sub_resource type="OpenXRIPBinding" id="samsung_odyssey_controller_12"]
+action = SubResource("by_button")
+binding_path = "/user/hand/right/input/menu/click"
+
+[sub_resource type="OpenXRIPBinding" id="samsung_odyssey_controller_13"]
+action = SubResource("menu_button")
+binding_path = "/user/hand/left/input/menu/click"
+
+[sub_resource type="OpenXRInteractionProfile" id="samsung_odyssey_controller"]
+interaction_profile_path = "/interaction_profiles/samsung/odyssey_controller"
+bindings = [SubResource("samsung_odyssey_controller_0"), SubResource("samsung_odyssey_controller_1"), SubResource("samsung_odyssey_controller_2"), SubResource("samsung_odyssey_controller_3"), SubResource("samsung_odyssey_controller_4"), SubResource("samsung_odyssey_controller_5"), SubResource("samsung_odyssey_controller_6"), SubResource("samsung_odyssey_controller_7"), SubResource("samsung_odyssey_controller_8"), SubResource("samsung_odyssey_controller_9"), SubResource("samsung_odyssey_controller_10"), SubResource("samsung_odyssey_controller_11"), SubResource("samsung_odyssey_controller_12"), SubResource("samsung_odyssey_controller_13")]
+
+[sub_resource type="OpenXRIPBinding" id="hp_mixed_reality_controller_0"]
+action = SubResource("default_pose")
+binding_path = "/user/hand/left/input/aim/pose"
+
+[sub_resource type="OpenXRIPBinding" id="hp_mixed_reality_controller_1"]
+action = SubResource("default_pose")
+binding_path = "/user/hand/right/input/aim/pose"
+
+[sub_resource type="OpenXRIPBinding" id="hp_mixed_reality_controller_2"]
+action = SubResource("primary")
+binding_path = "/user/hand/left/input/thumbstick"
+
+[sub_resource type="OpenXRIPBinding" id="hp_mixed_reality_controller_3"]
+action = SubResource("primary")
+binding_path = "/user/hand/right/input/thumbstick"
+
+[sub_resource type="OpenXRIPBinding" id="hp_mixed_reality_controller_4"]
+action = SubResource("primary_click")
+binding_path = "/user/hand/left/input/thumbstick/click"
+
+[sub_resource type="OpenXRIPBinding" id="hp_mixed_reality_controller_5"]
+action = SubResource("primary_click")
+binding_path = "/user/hand/right/input/thumbstick/click"
+
+[sub_resource type="OpenXRIPBinding" id="hp_mixed_reality_controller_6"]
+action = SubResource("ax_button")
+binding_path = "/user/hand/left/input/x/click"
+
+[sub_resource type="OpenXRIPBinding" id="hp_mixed_reality_controller_7"]
+action = SubResource("ax_button")
+binding_path = "/user/hand/right/input/a/click"
+
+[sub_resource type="OpenXRIPBinding" id="hp_mixed_reality_controller_8"]
+action = SubResource("by_button")
+binding_path = "/user/hand/left/input/y/click"
+
+[sub_resource type="OpenXRIPBinding" id="hp_mixed_reality_controller_9"]
+action = SubResource("by_button")
+binding_path = "/user/hand/right/input/b/click"
+
+[sub_resource type="OpenXRIPBinding" id="hp_mixed_reality_controller_10"]
+action = SubResource("trigger")
+binding_path = "/user/hand/left/input/trigger/value"
+
+[sub_resource type="OpenXRIPBinding" id="hp_mixed_reality_controller_11"]
+action = SubResource("trigger")
+binding_path = "/user/hand/right/input/trigger/value"
+
+[sub_resource type="OpenXRIPBinding" id="hp_mixed_reality_controller_12"]
+action = SubResource("grip")
+binding_path = "/user/hand/left/input/squeeze/value"
+
+[sub_resource type="OpenXRIPBinding" id="hp_mixed_reality_controller_13"]
+action = SubResource("grip")
+binding_path = "/user/hand/right/input/squeeze/value"
+
+[sub_resource type="OpenXRIPBinding" id="hp_mixed_reality_controller_14"]
+action = SubResource("menu_button")
+binding_path = "/user/hand/left/input/menu/click"
+
+[sub_resource type="OpenXRIPBinding" id="hp_mixed_reality_controller_15"]
+action = SubResource("menu_button")
+binding_path = "/user/hand/right/input/menu/click"
+
+[sub_resource type="OpenXRInteractionProfile" id="hp_mixed_reality_controller"]
+interaction_profile_path = "/interaction_profiles/hp/mixed_reality_controller"
+bindings = [SubResource("hp_mixed_reality_controller_0"), SubResource("hp_mixed_reality_controller_1"), SubResource("hp_mixed_reality_controller_2"), SubResource("hp_mixed_reality_controller_3"), SubResource("hp_mixed_reality_controller_4"), SubResource("hp_mixed_reality_controller_5"), SubResource("hp_mixed_reality_controller_6"), SubResource("hp_mixed_reality_controller_7"), SubResource("hp_mixed_reality_controller_8"), SubResource("hp_mixed_reality_controller_9"), SubResource("hp_mixed_reality_controller_10"), SubResource("hp_mixed_reality_controller_11"), SubResource("hp_mixed_reality_controller_12"), SubResource("hp_mixed_reality_controller_13"), SubResource("hp_mixed_reality_controller_14"), SubResource("hp_mixed_reality_controller_15")]
+
+[sub_resource type="OpenXRIPBinding" id="bytedance_pico4_controller_0"]
+action = SubResource("default_pose")
+binding_path = "/user/hand/left/input/aim/pose"
+
+[sub_resource type="OpenXRIPBinding" id="bytedance_pico4_controller_1"]
+action = SubResource("default_pose")
+binding_path = "/user/hand/right/input/aim/pose"
+
+[sub_resource type="OpenXRIPBinding" id="bytedance_pico4_controller_2"]
+action = SubResource("primary")
+binding_path = "/user/hand/left/input/thumbstick"
+
+[sub_resource type="OpenXRIPBinding" id="bytedance_pico4_controller_3"]
+action = SubResource("primary")
+binding_path = "/user/hand/right/input/thumbstick"
+
+[sub_resource type="OpenXRIPBinding" id="bytedance_pico4_controller_4"]
+action = SubResource("primary_click")
+binding_path = "/user/hand/left/input/thumbstick/click"
+
+[sub_resource type="OpenXRIPBinding" id="bytedance_pico4_controller_5"]
+action = SubResource("primary_click")
+binding_path = "/user/hand/right/input/thumbstick/click"
+
+[sub_resource type="OpenXRIPBinding" id="bytedance_pico4_controller_6"]
+action = SubResource("ax_button")
+binding_path = "/user/hand/left/input/x/click"
+
+[sub_resource type="OpenXRIPBinding" id="bytedance_pico4_controller_7"]
+action = SubResource("ax_button")
+binding_path = "/user/hand/right/input/a/click"
+
+[sub_resource type="OpenXRIPBinding" id="bytedance_pico4_controller_8"]
+action = SubResource("by_button")
+binding_path = "/user/hand/left/input/y/click"
+
+[sub_resource type="OpenXRIPBinding" id="bytedance_pico4_controller_9"]
+action = SubResource("by_button")
+binding_path = "/user/hand/right/input/b/click"
+
+[sub_resource type="OpenXRIPBinding" id="bytedance_pico4_controller_10"]
+action = SubResource("primary_touch")
+binding_path = "/user/hand/left/input/thumbstick/touch"
+
+[sub_resource type="OpenXRIPBinding" id="bytedance_pico4_controller_11"]
+action = SubResource("primary_touch")
+binding_path = "/user/hand/right/input/thumbstick/touch"
+
+[sub_resource type="OpenXRIPBinding" id="bytedance_pico4_controller_12"]
+action = SubResource("trigger_touch")
+binding_path = "/user/hand/left/input/trigger/touch"
+
+[sub_resource type="OpenXRIPBinding" id="bytedance_pico4_controller_13"]
+action = SubResource("trigger_touch")
+binding_path = "/user/hand/right/input/trigger/touch"
+
+[sub_resource type="OpenXRIPBinding" id="bytedance_pico4_controller_14"]
+action = SubResource("ax_touch")
+binding_path = "/user/hand/left/input/x/touch"
+
+[sub_resource type="OpenXRIPBinding" id="bytedance_pico4_controller_15"]
+action = SubResource("ax_touch")
+binding_path = "/user/hand/right/input/a/touch"
+
+[sub_resource type="OpenXRIPBinding" id="bytedance_pico4_controller_16"]
+action = SubResource("by_touch")
+binding_path = "/user/hand/left/input/y/touch"
+
+[sub_resource type="OpenXRIPBinding" id="bytedance_pico4_controller_17"]
+action = SubResource("by_touch")
+binding_path = "/user/hand/right/input/b/touch"
+
+[sub_resource type="OpenXRIPBinding" id="bytedance_pico4_controller_18"]
+action = SubResource("trigger")
+binding_path = "/user/hand/left/input/trigger/value"
+
+[sub_resource type="OpenXRIPBinding" id="bytedance_pico4_controller_19"]
+action = SubResource("trigger")
+binding_path = "/user/hand/right/input/trigger/value"
+
+[sub_resource type="OpenXRIPBinding" id="bytedance_pico4_controller_20"]
+action = SubResource("grip")
+binding_path = "/user/hand/left/input/squeeze/value"
+
+[sub_resource type="OpenXRIPBinding" id="bytedance_pico4_controller_21"]
+action = SubResource("grip")
+binding_path = "/user/hand/right/input/squeeze/value"
+
+[sub_resource type="OpenXRIPBinding" id="bytedance_pico4_controller_22"]
+action = SubResource("menu_button")
+binding_path = "/user/hand/left/input/menu/click"
+
+[sub_resource type="OpenXRInteractionProfile" id="bytedance_pico4_controller"]
+interaction_profile_path = "/interaction_profiles/bytedance/pico4_controller"
+bindings = [SubResource("bytedance_pico4_controller_0"), SubResource("bytedance_pico4_controller_1"), SubResource("bytedance_pico4_controller_2"), SubResource("bytedance_pico4_controller_3"), SubResource("bytedance_pico4_controller_4"), SubResource("bytedance_pico4_controller_5"), SubResource("bytedance_pico4_controller_6"), SubResource("bytedance_pico4_controller_7"), SubResource("bytedance_pico4_controller_8"), SubResource("bytedance_pico4_controller_9"), SubResource("bytedance_pico4_controller_10"), SubResource("bytedance_pico4_controller_11"), SubResource("bytedance_pico4_controller_12"), SubResource("bytedance_pico4_controller_13"), SubResource("bytedance_pico4_controller_14"), SubResource("bytedance_pico4_controller_15"), SubResource("bytedance_pico4_controller_16"), SubResource("bytedance_pico4_controller_17"), SubResource("bytedance_pico4_controller_18"), SubResource("bytedance_pico4_controller_19"), SubResource("bytedance_pico4_controller_20"), SubResource("bytedance_pico4_controller_21"), SubResource("bytedance_pico4_controller_22")]
+
+[sub_resource type="OpenXRIPBinding" id="bytedance_pico_neo3_controller_0"]
+action = SubResource("default_pose")
+binding_path = "/user/hand/left/input/aim/pose"
+
+[sub_resource type="OpenXRIPBinding" id="bytedance_pico_neo3_controller_1"]
+action = SubResource("default_pose")
+binding_path = "/user/hand/right/input/aim/pose"
+
+[sub_resource type="OpenXRIPBinding" id="bytedance_pico_neo3_controller_2"]
+action = SubResource("primary")
+binding_path = "/user/hand/left/input/thumbstick"
+
+[sub_resource type="OpenXRIPBinding" id="bytedance_pico_neo3_controller_3"]
+action = SubResource("primary")
+binding_path = "/user/hand/right/input/thumbstick"
+
+[sub_resource type="OpenXRIPBinding" id="bytedance_pico_neo3_controller_4"]
+action = SubResource("primary_click")
+binding_path = "/user/hand/left/input/thumbstick/click"
+
+[sub_resource type="OpenXRIPBinding" id="bytedance_pico_neo3_controller_5"]
+action = SubResource("primary_click")
+binding_path = "/user/hand/right/input/thumbstick/click"
+
+[sub_resource type="OpenXRIPBinding" id="bytedance_pico_neo3_controller_6"]
+action = SubResource("ax_button")
+binding_path = "/user/hand/left/input/x/click"
+
+[sub_resource type="OpenXRIPBinding" id="bytedance_pico_neo3_controller_7"]
+action = SubResource("ax_button")
+binding_path = "/user/hand/right/input/a/click"
+
+[sub_resource type="OpenXRIPBinding" id="bytedance_pico_neo3_controller_8"]
+action = SubResource("by_button")
+binding_path = "/user/hand/left/input/y/click"
+
+[sub_resource type="OpenXRIPBinding" id="bytedance_pico_neo3_controller_9"]
+action = SubResource("by_button")
+binding_path = "/user/hand/right/input/b/click"
+
+[sub_resource type="OpenXRIPBinding" id="bytedance_pico_neo3_controller_10"]
+action = SubResource("primary_touch")
+binding_path = "/user/hand/left/input/thumbstick/touch"
+
+[sub_resource type="OpenXRIPBinding" id="bytedance_pico_neo3_controller_11"]
+action = SubResource("primary_touch")
+binding_path = "/user/hand/right/input/thumbstick/touch"
+
+[sub_resource type="OpenXRIPBinding" id="bytedance_pico_neo3_controller_12"]
+action = SubResource("trigger_touch")
+binding_path = "/user/hand/left/input/trigger/touch"
+
+[sub_resource type="OpenXRIPBinding" id="bytedance_pico_neo3_controller_13"]
+action = SubResource("trigger_touch")
+binding_path = "/user/hand/right/input/trigger/touch"
+
+[sub_resource type="OpenXRIPBinding" id="bytedance_pico_neo3_controller_14"]
+action = SubResource("ax_touch")
+binding_path = "/user/hand/left/input/x/touch"
+
+[sub_resource type="OpenXRIPBinding" id="bytedance_pico_neo3_controller_15"]
+action = SubResource("ax_touch")
+binding_path = "/user/hand/right/input/a/touch"
+
+[sub_resource type="OpenXRIPBinding" id="bytedance_pico_neo3_controller_16"]
+action = SubResource("by_touch")
+binding_path = "/user/hand/left/input/y/touch"
+
+[sub_resource type="OpenXRIPBinding" id="bytedance_pico_neo3_controller_17"]
+action = SubResource("by_touch")
+binding_path = "/user/hand/right/input/b/touch"
+
+[sub_resource type="OpenXRIPBinding" id="bytedance_pico_neo3_controller_18"]
+action = SubResource("trigger")
+binding_path = "/user/hand/left/input/trigger/value"
+
+[sub_resource type="OpenXRIPBinding" id="bytedance_pico_neo3_controller_19"]
+action = SubResource("trigger")
+binding_path = "/user/hand/right/input/trigger/value"
+
+[sub_resource type="OpenXRIPBinding" id="bytedance_pico_neo3_controller_20"]
+action = SubResource("grip")
+binding_path = "/user/hand/left/input/squeeze/value"
+
+[sub_resource type="OpenXRIPBinding" id="bytedance_pico_neo3_controller_21"]
+action = SubResource("grip")
+binding_path = "/user/hand/right/input/squeeze/value"
+
+[sub_resource type="OpenXRIPBinding" id="bytedance_pico_neo3_controller_22"]
+action = SubResource("menu_button")
+binding_path = "/user/hand/left/input/menu/click"
+
+[sub_resource type="OpenXRInteractionProfile" id="bytedance_pico_neo3_controller"]
+interaction_profile_path = "/interaction_profiles/bytedance/pico_neo3_controller"
+bindings = [SubResource("bytedance_pico_neo3_controller_0"), SubResource("bytedance_pico_neo3_controller_1"), SubResource("bytedance_pico_neo3_controller_2"), SubResource("bytedance_pico_neo3_controller_3"), SubResource("bytedance_pico_neo3_controller_4"), SubResource("bytedance_pico_neo3_controller_5"), SubResource("bytedance_pico_neo3_controller_6"), SubResource("bytedance_pico_neo3_controller_7"), SubResource("bytedance_pico_neo3_controller_8"), SubResource("bytedance_pico_neo3_controller_9"), SubResource("bytedance_pico_neo3_controller_10"), SubResource("bytedance_pico_neo3_controller_11"), SubResource("bytedance_pico_neo3_controller_12"), SubResource("bytedance_pico_neo3_controller_13"), SubResource("bytedance_pico_neo3_controller_14"), SubResource("bytedance_pico_neo3_controller_15"), SubResource("bytedance_pico_neo3_controller_16"), SubResource("bytedance_pico_neo3_controller_17"), SubResource("bytedance_pico_neo3_controller_18"), SubResource("bytedance_pico_neo3_controller_19"), SubResource("bytedance_pico_neo3_controller_20"), SubResource("bytedance_pico_neo3_controller_21"), SubResource("bytedance_pico_neo3_controller_22")]
+
+[sub_resource type="OpenXRIPBinding" id="khr_generic_controller_0"]
+action = SubResource("default_pose")
+binding_path = "/user/hand/left/input/aim/pose"
+
+[sub_resource type="OpenXRIPBinding" id="khr_generic_controller_1"]
+action = SubResource("default_pose")
+binding_path = "/user/hand/right/input/aim/pose"
+
+[sub_resource type="OpenXRIPBinding" id="khr_generic_controller_2"]
+action = SubResource("primary")
+binding_path = "/user/hand/left/input/thumbstick"
+
+[sub_resource type="OpenXRIPBinding" id="khr_generic_controller_3"]
+action = SubResource("primary")
+binding_path = "/user/hand/right/input/thumbstick"
+
+[sub_resource type="OpenXRIPBinding" id="khr_generic_controller_4"]
+action = SubResource("primary_click")
+binding_path = "/user/hand/left/input/thumbstick/click"
+
+[sub_resource type="OpenXRIPBinding" id="khr_generic_controller_5"]
+action = SubResource("primary_click")
+binding_path = "/user/hand/right/input/thumbstick/click"
+
+[sub_resource type="OpenXRIPBinding" id="khr_generic_controller_6"]
+action = SubResource("trigger")
+binding_path = "/user/hand/left/input/trigger/value"
+
+[sub_resource type="OpenXRIPBinding" id="khr_generic_controller_7"]
+action = SubResource("trigger")
+binding_path = "/user/hand/right/input/trigger/value"
+
+[sub_resource type="OpenXRIPBinding" id="khr_generic_controller_8"]
+action = SubResource("grip")
+binding_path = "/user/hand/left/input/squeeze/value"
+
+[sub_resource type="OpenXRIPBinding" id="khr_generic_controller_9"]
+action = SubResource("grip")
+binding_path = "/user/hand/right/input/squeeze/value"
+
+[sub_resource type="OpenXRIPBinding" id="khr_generic_controller_10"]
+action = SubResource("ax_button")
+binding_path = "/user/hand/left/input/primary/click"
+
+[sub_resource type="OpenXRIPBinding" id="khr_generic_controller_11"]
+action = SubResource("ax_button")
+binding_path = "/user/hand/right/input/primary/click"
+
+[sub_resource type="OpenXRIPBinding" id="khr_generic_controller_12"]
+action = SubResource("by_button")
+binding_path = "/user/hand/right/input/secondary/click"
+
+[sub_resource type="OpenXRIPBinding" id="khr_generic_controller_13"]
+action = SubResource("menu_button")
+binding_path = "/user/hand/left/input/secondary/click"
+
+[sub_resource type="OpenXRInteractionProfile" id="khr_generic_controller"]
+interaction_profile_path = "/interaction_profiles/khr/generic_controller"
+bindings = [SubResource("khr_generic_controller_0"), SubResource("khr_generic_controller_1"), SubResource("khr_generic_controller_2"), SubResource("khr_generic_controller_3"), SubResource("khr_generic_controller_4"), SubResource("khr_generic_controller_5"), SubResource("khr_generic_controller_6"), SubResource("khr_generic_controller_7"), SubResource("khr_generic_controller_8"), SubResource("khr_generic_controller_9"), SubResource("khr_generic_controller_10"), SubResource("khr_generic_controller_11"), SubResource("khr_generic_controller_12"), SubResource("khr_generic_controller_13")]
+
+[sub_resource type="OpenXRIPBinding" id="khr_simple_controller_0"]
+action = SubResource("default_pose")
+binding_path = "/user/hand/left/input/aim/pose"
+
+[sub_resource type="OpenXRIPBinding" id="khr_simple_controller_1"]
+action = SubResource("default_pose")
+binding_path = "/user/hand/right/input/aim/pose"
+
+[sub_resource type="OpenXRIPBinding" id="khr_simple_controller_2"]
+action = SubResource("trigger")
+binding_path = "/user/hand/left/input/select/click"
+
+[sub_resource type="OpenXRIPBinding" id="khr_simple_controller_3"]
+action = SubResource("trigger")
+binding_path = "/user/hand/right/input/select/click"
+
+[sub_resource type="OpenXRIPBinding" id="khr_simple_controller_4"]
+action = SubResource("menu_button")
+binding_path = "/user/hand/left/input/menu/click"
+
+[sub_resource type="OpenXRIPBinding" id="khr_simple_controller_5"]
+action = SubResource("menu_button")
+binding_path = "/user/hand/right/input/menu/click"
+
+[sub_resource type="OpenXRInteractionProfile" id="khr_simple_controller"]
+interaction_profile_path = "/interaction_profiles/khr/simple_controller"
+bindings = [SubResource("khr_simple_controller_0"), SubResource("khr_simple_controller_1"), SubResource("khr_simple_controller_2"), SubResource("khr_simple_controller_3"), SubResource("khr_simple_controller_4"), SubResource("khr_simple_controller_5")]
+
+[resource]
+action_sets = [SubResource("flight")]
+interaction_profiles = [SubResource("oculus_touch_controller"), SubResource("valve_index_controller"), SubResource("valve_frame_controller_valve"), SubResource("htc_vive_controller"), SubResource("htc_vive_cosmos_controller"), SubResource("htc_vive_focus3_controller"), SubResource("microsoft_motion_controller"), SubResource("samsung_odyssey_controller"), SubResource("hp_mixed_reality_controller"), SubResource("bytedance_pico4_controller"), SubResource("bytedance_pico_neo3_controller"), SubResource("khr_generic_controller"), SubResource("khr_simple_controller")]

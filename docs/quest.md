@@ -45,7 +45,8 @@ log buffer: `adb logcat -G 16M`.
   machine (Monado, OpenXR's open runtime; its head sways): two eyes in one picture and OpenXR's own calls, so what
   breaks for being drawn twice, by the head's place or in a part of the picture (`xr_march.gd`'s `--region=`) breaks
   there. `tests/eye_pictures.gd` reads back what each eye is drawn. No frame rates, no foveation (`--bend=0.67` has the
-  solid fractals' own as at the panel's medium), and nothing of the vendors plugin's.
+  solid fractals' own as at the panel's medium), and nothing of the vendors plugin's. With `--vr` it plays a PC's
+  headset instead ([pc-vr.md](pc-vr.md)).
 - Captures: `adb exec-out screencap` is 4128x2208, both eyes side by side, each eye rotated (the displays are
   canted: measure by corners and diagonals). `.eye.png`/`.png` are the middle crop, `.full.png` the whole. A capture
   is black while the headset is off a face, and for some 6 seconds from an app's first frame: the headset's own shell
