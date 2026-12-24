@@ -24,6 +24,31 @@ pub fn octahedron() -> Mesh {
     (points.to_vec(), faces.map(|f| f.to_vec()).to_vec())
 }
 
+/// Twenty triangles, each corner of five
+pub fn icosahedron() -> Mesh {
+    let gold = (1.0 + 5f64.sqrt()) / 2.0;
+    let points: Vec<V3> = (0..12)
+        .map(|c| {
+            let mut point = [0.0; 3];
+            point[(c / 4 + 1) % 3] = if c & 1 == 0 { 1.0 } else { -1.0 };
+            point[(c / 4 + 2) % 3] = if c & 2 == 0 { gold } else { -gold };
+            point
+        })
+        .collect();
+    let beside = |a: usize, b: usize| length(less(points[a], points[b])) < 2.1;
+    let mut faces = Vec::new();
+    for (a, b, c) in (0..12).flat_map(|a| (a + 1..12).flat_map(move |b| (b + 1..12).map(move |c| (a, b, c)))) {
+        if beside(a, b) && beside(b, c) && beside(a, c) {
+            let [p, q, r] = [a, b, c].map(|k| points[k]);
+            let turn = p[0] * (q[1] * r[2] - q[2] * r[1])
+                + p[1] * (q[2] * r[0] - q[0] * r[2])
+                + p[2] * (q[0] * r[1] - q[1] * r[0]);
+            faces.push(if turn > 0.0 { vec![a, b, c] } else { vec![a, c, b] });
+        }
+    }
+    (points, faces)
+}
+
 /// The box with a pyramid of four triangles for its top: quads and triangles, borders between them
 pub fn house() -> Mesh {
     let (mut points, mut faces) = cube();

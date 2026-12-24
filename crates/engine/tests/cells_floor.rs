@@ -89,7 +89,7 @@ fn built<'a>(
         held: None,
     };
     let tables = Tables { kinds: &[0], rots: 1, orient: &ORIENT, middles: &[0.5, 0.5], radii: &[0.75] };
-    let level = bars::Level { scale: 16.0, small: 1.0 / 64.0, unit: Some(1.0 / 1024.0) };
+    let level = bars::Level { scale: 16.0, small: (1.0 / 64.0).into(), unit: Some(1.0 / 1024.0) };
     let motif = [Bars {
         kind: 0,
         mirror: false,
@@ -168,7 +168,7 @@ fn a_plain_build_is_its_walk_bars_and_cut() {
         span: 2f64.sqrt(),
         probe: &[0, 2],
     }];
-    let level = bars::Level { scale: 16.0, small: 1.0 / 64.0, unit: Some(1.0 / 1024.0) };
+    let level = bars::Level { scale: 16.0, small: (1.0 / 64.0).into(), unit: Some(1.0 / 1024.0) };
     let plain = bars::level_bars(&chart, &tiles, &tables, &level, &motif, None, &view, &MEASURES).unwrap();
     let (corners, sizes, rows) =
         split_near_flat(plain.corners, plain.sizes, 3, [center[0], center[1], 40.0], 15.0, 4.0).unwrap();

@@ -329,7 +329,7 @@ impl<'a> Ctx<'a> {
             dv.push(step_v);
             du.push(step_u);
         }
-        let offsets = self.chart.steps(faces, &ur, &vr, &rest, &du, &dv, 1, self.small, None)?;
+        let offsets = self.chart.steps(faces, &ur, &vr, &rest, &du, &dv, 1, self.rule.small(self.d), None)?;
         Ok((0..count)
             .map(|t| {
                 let place = params[&faces[t]].place;

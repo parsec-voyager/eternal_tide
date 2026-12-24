@@ -598,6 +598,10 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   corner's surface is the same picture smaller at each halving, so a place at 50 halvings is the check for its like at
   900: compare the two pictures. Try corners 1 to 3 of a face too, where u or v is 1: a float there tells nothing under
   2^-53.
+- 12-24 no test, and no flight but one in Blender, had been both past 1,075 halvings and by a smooth map's corner of
+  three to five faces: a step of the finest level there is under 2^-1074, 0 as a float, and the floor stopped with "a
+  lattice with no step" -> `deep_by_corners.rs` (crates/surface): the floor by such corners at 1,100 halvings is the
+  picture it is at 1,000.
 - 12-24 the Mandelbrot floor was never tried at c = -2 deep down, where its orbit hovers at 2: a rounding past it counted
   as escaped, and from some 60 halvings the view was one flat color -> `mandelbrot.rs`'s
   `an_orbit_by_the_needles_tip_lasts`, to 900 halvings. At c = -2 (each 2 halvings) and c = i (each 20) the set is the

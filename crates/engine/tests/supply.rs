@@ -375,7 +375,8 @@ fn exact_questions_of_a_chart_from_the_mesh_alone() {
                 let (per, small, within) =
                     (ask["per"].as_u64().unwrap() as usize, float(&ask["small"]), float(&ask["within"]));
                 let found =
-                    asked(&chart, &supplier, || chart.step(&faces, &ur, &vr, &[], &du, &dv, per, small, None)).unwrap();
+                    asked(&chart, &supplier, || chart.step(&faces, &ur, &vr, &[], &du, &dv, per, small.into(), None))
+                        .unwrap();
                 let wanted = floats(&ask["out"]);
                 let most = wanted.iter().fold(0.0f64, |m, x| m.max(x.abs()));
                 assert!(

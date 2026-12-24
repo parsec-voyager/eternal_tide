@@ -19,7 +19,7 @@
 
 use crate::chart::{Nearest, V3};
 use crate::hash::Map;
-use crate::numbers::{Q5, bits_of, int_float, integer_ratio, ldexp, quotient};
+use crate::numbers::{Q5, Small, bits_of, int_float, integer_ratio, ldexp, quotient};
 use crate::patch;
 use dashu::base::{BitTest, UnsignedAbs};
 use dashu::integer::IBig;
