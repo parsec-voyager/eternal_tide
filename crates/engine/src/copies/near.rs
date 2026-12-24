@@ -5,8 +5,9 @@
 //! how far they may be off, only tell what's surely out of reach.
 
 use super::address::{Name, Piece};
+use super::disk::Disk;
 use super::place::Place;
-use super::rules::{Kind, Rules, Solid, Spot, across};
+use super::rules::{Kind, Rules, Solid, Spot, across, wide};
 use super::{M3, add, dot, length, less, times, turned};
 use crate::chart::V3;
 use crate::mandelbrot::{float_parts, shifted, to_float};
@@ -42,6 +43,7 @@ pub(super) struct Twig {
 pub(super) struct Limb {
     pub ends: [Round; 2],
     pub side: Option<Side>,
+    pub disk: Option<Disk>,
     pub radii: [f64; 2],
     /// The radius of its piece's ball
     pub piece: f64,
@@ -110,8 +112,34 @@ impl Limb {
             (round(&w, &long, &(&long - fixed(radius)), [1.0, 0.0, 0.0]), w)
         };
         let (from, w) = end(solid.from, solid.radii[0]);
+        // How far the eye is along an axis so long, and the way out from that and how far
+        let beside = |axis: &[IBig; 3], long: &IBig| {
+            let up = sum(&w, axis) / long;
+            let aside: [IBig; 3] = std::array::from_fn(|k| &w[k] - (&up * &axis[k]) / long);
+            let far = root(&sum(&aside, &aside));
+            (up, aside, far)
+        };
+        if solid.flat {
+            let axis = solid.axis.map(fixed);
+            let (up, aside, far) = beside(&axis, &root(&sum(&axis, &axis)));
+            let back = up < IBig::ZERO;
+            let (up, thick) = (if back { -up } else { up }, fixed(solid.radii[1]));
+            let past = &far - (fixed(solid.radii[0]) - &thick);
+            let axis = times(turned(turn, solid.axis), if back { -1.0 } else { 1.0 });
+            let round = round(&aside, &far, &past, across(axis));
+            let disk = Disk {
+                out: round.out,
+                axis,
+                above: float(&(&up - &thick)),
+                curve: round.curve,
+                past: round.away,
+                ring: float(&(root(&(&past * &past + &up * &up)) - &thick)),
+                thick: radii[1],
+            };
+            return Limb { ends: [from; 2], side: None, disk: Some(disk), radii, piece, color, mark };
+        }
         if solid.lean.is_none() {
-            return Limb { ends: [from; 2], side: None, radii, piece, color, mark };
+            return Limb { ends: [from; 2], side: None, disk: None, radii, piece, color, mark };
         }
         let (to, _) = end(solid.to, solid.radii[1]);
         let (narrow, wide) = (fixed(solid.radii[1]), fixed(solid.radii[0]));
@@ -119,9 +147,7 @@ impl Limb {
         let long = root(&sum(&axis, &axis));
         let sine = ((&wide - narrow) << bits as usize) / &long;
         let cosine = root(&((IBig::ONE << (2 * bits as usize)) - &sine * &sine));
-        let up = sum(&w, &axis) / &long;
-        let aside: [IBig; 3] = std::array::from_fn(|k| &w[k] - (&up * &axis[k]) / &long);
-        let far = root(&sum(&aside, &aside));
+        let (up, aside, far) = beside(&axis, &long);
         let away = product(&far, &cosine) + product(&up, &sine) - wide;
         let along = product(&up, &cosine) - product(&far, &sine);
         let rest = product(&long, &cosine) - &along;
@@ -134,11 +160,16 @@ impl Limb {
                 lean: (to_float(&sine, bits), to_float(&cosine, bits)),
                 along: [float(&along), float(&rest)],
             }),
+            disk: None,
             radii,
             piece,
             color,
             mark,
         }
+    }
+
+    pub fn wide(&self) -> f64 {
+        wide(self.radii, self.disk.is_some())
     }
 
     /// How far off none of it is left, from a point by from the eye
@@ -150,6 +181,9 @@ impl Limb {
 
     /// How far a point by from the eye is from its side (under 0 inside), and the way straight out from it there
     pub fn away(&self, by: V3) -> (f64, V3) {
+        if let Some(disk) = &self.disk {
+            return disk.moved(by).away();
+        }
         let Some(side) = &self.side else { return self.ends[0].away(by) };
         let (sine, cosine) = side.lean;
         let up = dot(by, side.axis);

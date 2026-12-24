@@ -3,7 +3,7 @@
 //! copies.gdshaderinc works its corners out from. A batch is good for any eye near the one it was picked for, so the
 //! thread is asked for the next one while the last is still whole, and the frame never waits for it.
 
-use super::mesh::{LEVELS, Seen, level_of};
+use super::mesh::{LEVELS, Seen, disk_level_of, level_of};
 use crate::panic_message;
 use crate::workers::slowed;
 use eternal_return_engine::chart::V3;
@@ -60,7 +60,7 @@ fn instance(shown: &Shown, size: f64) -> [f32; FLOATS] {
         floats[4 * k..4 * k + 4].copy_from_slice(&[out[k], axis[k], told[0][k], told[1][k]]);
     }
     // (24 bits: a float holds them all)
-    (floats[12], floats[13]) = (length(shown.radii[1]), shown.color as f32);
+    (floats[12], floats[13], floats[14]) = (length(shown.radii[1]), shown.color as f32, shown.flat as u8 as f32);
     floats[15] = shown.mark as f32;
     floats
 }
@@ -73,15 +73,18 @@ impl Batch {
         for shown in &picked.solids {
             let far = shown.distance();
             // (as near as it comes while the next batch is on its way: ErCopies::MARGIN)
-            let seen = if far - 0.5 * picked.slack < order.near {
+            let inside = far - 0.5 * picked.slack < order.near;
+            // (under 0 in it: its wall is so far off all the same)
+            let [first, second] = shown.radii.map(|radius| radius / (far.abs() * picked.thin));
+            let pixels = first.max(second);
+            let seen = if inside {
                 Seen::Inside
             } else if shown.away <= 0.0 || shown.away * shown.curve > ROUND {
                 Seen::Round
             } else {
                 Seen::Half
             };
-            // (under 0 in it: its wall is so far off all the same)
-            let level = level_of(shown.radii[0].max(shown.radii[1]) / (far.abs() * picked.thin), seen);
+            let level = if shown.flat { disk_level_of(pixels, 2.0 * second, inside) } else { level_of(pixels, seen) };
             instances[level].extend_from_slice(&instance(shown, order.size));
         }
         Batch {

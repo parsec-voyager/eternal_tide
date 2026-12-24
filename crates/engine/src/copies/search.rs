@@ -209,7 +209,7 @@ impl Near {
         let by = less(line.a, self.eye);
         let mut first = f64::INFINITY;
         for limb in &self.limbs {
-            if line.leaves_out(limb.radii, 1.0, limb.away(by).0) {
+            if line.leaves_out(limb.wide(), 1.0, limb.away(by).0) {
                 continue;
             }
             let met = line.meets(
@@ -243,7 +243,7 @@ impl Near {
                 return (Some(t), limited);
             }
             for solid in &kind.solids {
-                if line.leaves_out(solid.radii, size, solid.away(x).0) {
+                if line.leaves_out(solid.wide(), size, solid.away(x).0) {
                     continue;
                 }
                 let met = line.meets(
@@ -260,7 +260,7 @@ impl Near {
                 let (picked, name) = name.copy(rules, &self.home, which);
                 let (center, radius) = spot.balls[picked];
                 let thickest = rules.kinds[name.kind].thickest * spot.scale;
-                if line.leaves_out([thickest; 2], size, length(less(x, center)) - radius) {
+                if line.leaves_out(thickest, size, length(less(x, center)) - radius) {
                     continue;
                 }
                 let enters = line.enters(times(less(x, center), size), way, radius * size);
@@ -275,10 +275,10 @@ impl Near {
 }
 
 impl Line {
-    /// Whether a solid of a piece (or all of a ball, none of it thicker) is too thin to be there, the line's start
-    /// being so far from it, in units of size
-    fn leaves_out(&self, radii: [f64; 2], size: f64, far: f64) -> bool {
-        self.thin > 0.0 && 2.0 * radii[0].max(radii[1]) * size < self.thin * far * size
+    /// Whether a solid of a piece half so wide (or all of a ball, none of it wider) is too thin to be there, the line's
+    /// start being so far from it, in units of size
+    fn leaves_out(&self, wide: f64, size: f64, far: f64) -> bool {
+        self.thin > 0.0 && 2.0 * wide * size < self.thin * far * size
     }
 
     /// Where it comes within reach of a ball, w being from its center to the line's start

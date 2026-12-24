@@ -83,8 +83,9 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   at, and that nothing drawn moves or changes on the way in) and `--test march`. The random ones run one seed; after a
   change to the numbers or the search run some hundred others (about a minute):
   `COPIES_SEEDS="100 on from 1" cargo test --release -p eternal_return_engine --test copies`. In the game, on maps
-  `tools/copies_map.py` starts deep, in a mirrored copy and inside a branch: the picture against the engine by
-  `tests/march_check.gd` with `--drone`, a dive and the way back by `tests/copies_flight.gd` (no error, no jump, a
+  `tools/copies_map.py` starts deep, in a mirrored copy and inside a branch (for disks, its `forest`: from over it,
+  among the trees, a hair off the island's rim, on and in the ground, deep in a crown): the picture against the engine
+  by `tests/march_check.gd` with `--drone`, a dive and the way back by `tests/copies_flight.gd` (no error, no jump, a
   view picked a way back the same as one picked anew), and each eye's picture by `tests/xr_copies.gd`. A map without a
   top is climbed and come home in by `tests/copies_climb.gd` (a hundred branches up, then back to the start by the
   engine's numbers: the same view, the same distance), which leaves its states for `march_check.gd --state=`. Their

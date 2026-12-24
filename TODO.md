@@ -1518,9 +1518,9 @@ ahead of section 1's bugs (the user, 23 December: "yes do both").
 
 The first step is written (`place.rs`, `surface.rs`, `copies.rs`), tested with no picture; the second, the fork, drawn
 and flown (`ErCopies`, `.copies.json`, `tools/copies_map.py`); the third, the endless climb; the fourth, trees
-designed in Blender and exported (the add-on's `tools/copies_design.py`, `tools/export_map.py`); and the fifth, the
-nine-branch tree, but for its timing in the headset. The user asked for the rest up to a small forest straight through
-(23 December), knowing some of it may be redone.
+designed in Blender and exported (the add-on's `tools/copies_design.py`, `tools/export_map.py`); the fifth, the
+nine-branch tree; and the sixth, a small forest (`tools/copies_map.py`'s `forest`), the last two but for their timing in
+the headset. The user asked for all of it up to the forest straight through (23 December), knowing some may be redone.
 Last checked: 24 December.
 - The sponge and the bulb on the shared part flew the same as before, every frame's state alike over 24,000 frames,
   and drew the same pictures to the byte.
@@ -1564,6 +1564,15 @@ Last checked: 24 December.
   branches at 0.3 instead of 0.19 have 540,000 and 750,000; all nine at the file's 0.4 have 2.6 and 4 million, too
   many still. If the headset's timing says otherwise: solids sorted by which way they are, so that those behind aren't
   sent at all.
+- The forest: 44 pines, oaks, poplars and maples (the nine-branch tree), the seed picking each one's kind and place, on
+  a round island 16 units across. The ground, the rock under it and the leaves are a second kind of solid, a flat disk
+  with a round edge; one is drawn from two pixels across, or the smallest leaves would be most of a view. By the count
+  (900 places, the headset's pixels, all round the drone): 600,000 triangles in a typical view among the trees, 930,000
+  in one of ten and 1.2 million at most (110,000 from outside), in 62,000 to 118,000 solids picked in 12 to 54 ms on a
+  thread of a cloud core. That may be more than the headset draws at 72 fps. With one copy fewer at each end of an oak
+  and the smallest leaves a fifth smaller it's 430,000, 660,000 and 780,000, and looks much the same.
+- The forest's look is the user's to say: the kinds, the colors, how full, how many. Blender's design has no disks yet,
+  so its ground and leaves come from the script alone.
 - Nothing in a tree moves or changes shape as the drone comes nearer, only new twigs come in: flown at made-up trees
   step by step, everything drawn before is still there, where it was.
 - A start picked at random beside the home branch was inside another tree's branch in 1 of 20 to 1 of 75 endless trees
