@@ -330,6 +330,8 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-23 slow dives and level flight were tested apart, and every dive's end was a dive's: a wide bar went missing for
   good where a dive turned into level flight, since the builds made to last a dive -> regress `level_off`, a recorded
   flight that does, its last view held against the place come to fresh.
+- 12-24 that mend was tried on flights that ended far past the distance it acts at, so a bar still missing just short of
+  it was called gone -> regress `level_off_knot`, a dive and a stop 18.5 heights aside, where it was.
 - 12-23 nothing held a floor level's mesh against the record that places it: two builds of a level landing in one frame
   drew it beside its place, on the Penrose monkey in most flights -> `workers.rs`'s
   `a_level_finished_and_not_taken_in_yet_is_still_under_way` (a level never has two builds under way).

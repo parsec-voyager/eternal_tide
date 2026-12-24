@@ -9,12 +9,17 @@ extends Node
 ## 14.6% of the picture (settle.rs, Levels::due()). Which builds land when differs from run to run and the fault with
 ## it, so the flight's flown TIMES times (--times=<n>; --out=<folder>: the pictures kept). Prints "LEVEL OFF PASS", or
 ## FAIL and how much differed.
+## On res://maps/knot_smooth.json its own flight (level_off_knot.json): a dive, a rest, and the drone put 18.5 of its
+## heights aside, looking down, the floor alone in the picture. A level built again only from 20 heights aside on left a
+## wide bar missing there, 3.5% of the picture (24 December 2026).
 
 const Args := preload("res://args.gd")
 const FLIGHT := "res://tests/level_off_flight.json"
+const FLIGHT_KNOT := "res://tests/level_off_knot.json"
 const SIZE := Vector2i(480, 270)
 const TIMES := 4
 const MOST := 0.03
+const MOST_KNOT := 0.015
 ## A pixel differs if one of its channels does by this much (of 255)
 const DIFFERS := 24
 ## A rest is over once nothing has been under way for this many frames, a load that never settles after this long (s)
@@ -23,6 +28,7 @@ const LONGEST := 60.0
 
 var main: Node
 var flight: Dictionary
+var knot := false
 var view: SubViewport
 var eye: Camera3D
 
@@ -30,7 +36,8 @@ var eye: Camera3D
 func _ready() -> void:
 	main = get_parent()
 	process_priority = 5
-	flight = JSON.parse_string(FileAccess.get_file_as_string(FLIGHT))
+	knot = main.map_path.get_file() == "knot_smooth.json"
+	flight = JSON.parse_string(FileAccess.get_file_as_string(FLIGHT_KNOT if knot else FLIGHT))
 	view = SubViewport.new()
 	view.size = SIZE
 	view.world_3d = get_viewport().world_3d
@@ -85,10 +92,22 @@ func loaded() -> void:
 		await get_tree().process_frame
 
 
+## The floor alone in every camera's picture: what isn't drawn by its materials (they have a floor_color) on no layer
+func floor_alone(node: Node) -> void:
+	for child in node.get_children():
+		if child is GeometryInstance3D:
+			var material = child.material_override
+			var of_floor: bool = material is ShaderMaterial and material.get_shader_parameter("floor_color") != null
+			child.layers = 1 if of_floor else 0
+		floor_alone(child)
+
+
 func picture(frame: Array) -> Image:
 	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	for i in range(3):
 		await place(frame)
+		if knot:
+			floor_alone(main.map)
 	await RenderingServer.frame_post_draw
 	view.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	var image := view.get_texture().get_image()
@@ -136,5 +155,6 @@ func run() -> void:
 			flown.save_png(out.path_join("flown%d.png" % time))
 		shares.append(differing(flown, fresh))
 		print("flown %d: %.2f%% of the picture differs from the place come to fresh" % [time, 100.0 * shares[-1]])
-	print("LEVEL OFF %s" % ("PASS" if shares.max() <= MOST else "FAIL: %.1f%% of the picture differs" % (100.0 * shares.max())))
+	var most := MOST_KNOT if knot else MOST
+	print("LEVEL OFF %s" % ("PASS" if shares.max() <= most else "FAIL: %.1f%% of the picture differs" % (100.0 * shares.max())))
 	get_tree().quit()

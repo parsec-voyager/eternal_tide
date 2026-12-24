@@ -394,10 +394,14 @@ pub fn tunables(constants: &Value) -> Result<Tunables, String> {
         write_faces: i64::MAX,
         // (the host's own: the add-on's maps were exported before the dive led a rebuild)
         dive_lead: 1.0,
-        // (the host's own too. A tenth cures the flights it's for: a third did as well for a quarter more building
-        // time, a twentieth left something missing in 1 of 6; on the monkey and the knot a tenth costs 2 to 5% more
-        // building time than none, in dives, turns, level flight and climbs. 23 December 2026)
-        aside_follow: 0.1,
+        // (the host's own too. A bar may lie bar_flatness under the surface, 0.2% of its distance from where its level was
+        // cut, and the map's own surface is drawn PLAIN_BEHIND, 2% of its distance, behind: a bar under the drone can be
+        // hidden by it from ten of the drone's heights aside on, where it's cut for a drone at half that distance, five
+        // times higher. So a fifth. A tenth, 20 heights, left a wide bar missing at 6 of 144 places 18.5 heights past a
+        // dive's end on the smooth knot, up to 3.4% of the floor's picture; a fifth, at 9.5 heights, at none. In
+        // flights that are mostly fast level flight a tenth costs 10% more building time than none and a fifth 20%,
+        // in slow dives neither costs any. 24 December 2026)
+        aside_follow: 0.2,
     })
 }
 

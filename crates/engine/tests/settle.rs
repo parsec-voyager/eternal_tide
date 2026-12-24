@@ -371,7 +371,7 @@ fn a_level_built_to_hold_is_asked_again_only_once_the_dive_has_outrun_it_or_left
     assert!(asked(1.0 / 8.0, 1.0, 64.0), "held, the drone 8 times lower and far off its course");
     assert!(!asked(1.0 / 3.0, 1.0, 64.0), "held, the drone 3 times lower and far off its course");
     assert!(!asked(1.0 / 8.0, 0.2, 64.0), "held, the drone 8 times lower and near its course");
-    // Levelling off (aside_follow a tenth): the part under the drone cut for one ten times higher, it's asked again,
+    // Levelling off (aside_follow a fifth): the part under the drone cut for one five times higher, it's asked again,
     // made to hold or not, and no nearer than that. With none it's kept however far aside, to its window's end
     let asked_aside = |aside: f64, times: f64, aside_follow: f64| {
         let tunables = Tunables { aside_follow, ..tunables() };
@@ -379,8 +379,8 @@ fn a_level_built_to_hold_is_asked_again_only_once_the_dive_has_outrun_it_or_left
         decided.actions.iter().any(|action| matches!(action, Action::Ask { d: 0, .. }))
     };
     for times in [1.0, 64.0] {
-        assert!(asked_aside(13.0, times, 0.1), "{times} times held, flown well aside of where it was built");
-        assert!(!asked_aside(11.0, times, 0.1), "{times} times held, flown a little aside of where it was built");
+        assert!(asked_aside(6.5, times, 0.2), "{times} times held, flown well aside of where it was built");
+        assert!(!asked_aside(5.5, times, 0.2), "{times} times held, flown a little aside of where it was built");
         assert!(!asked_aside(80.0, times, 0.0), "{times} times held, no aside_follow");
     }
 }

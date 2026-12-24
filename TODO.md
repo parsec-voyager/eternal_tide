@@ -380,16 +380,21 @@ A level's bars are cut finer where the drone is when it's built, and far aside t
 lie under the map's own surface. Flown there, the level wasn't asked for again, and a wide bar stayed missing, while the
 drone hovered too: 14.6% of the picture where a dive turned into level flight, on the triangles monkey. The builds
 made to last a dive made it common; levels built as they were before had it too.
-- Mended: a level is due again once the drone is under a tenth of the height its part under it is cut for, however far
-  aside that is (`aside_follow`, `Levels::due()`). In the cloud, the recorded flight at 8 speeds of the builders: missing
-  in 8 of 8 before, 0 of 8 after; a dive and a level flight from the head to an eye, 6 flights: over 3% of the picture
-  wrong in 4 before, 0 after, by the rule alone.
-- What it costs, five flights a map (dives, turns, level flight, climbs, 13 to 14 s; builders 4 times slow): 2% more
-  building time on the triangles monkey, 5% on the smooth knot.
-- Left: the Mac's run of `level_off`, and its slow dives. The add-on doesn't ask for this rule (its tunables' fourteenth):
-  its surface maps on the engine should.
+- Mended: a level is due again once the drone is under a fifth of the height its part under it is cut for, however far
+  aside that is (`aside_follow`, `Levels::due()`): ten of the drone's heights aside, where a bar's 0.2% of its distance
+  off the surface comes to the 2% the map's own is drawn behind. In the cloud, the recorded flight at 8 speeds of the
+  builders: missing in 8 of 8 before, 0 of 8 after; a dive and a level flight from the head to an eye, 6 flights: over
+  3% of the picture wrong in 4 before, 0 after, by the rule alone (both at a tenth).
+- A tenth, 20 heights aside, only made it rare: the third hunt's flights on the smooth knot, a dive and 45 heights of
+  level flight, lost a bar in 5 of 31 on main. Dives on the knot, the drone then put 18.5 heights aside, the floor
+  alone: over 1% of the picture off at 6 of 144 places with a tenth, 3.4% the most; put 9.5 aside, with a fifth, at none.
+- What it costs, in building time: slow dives nothing; flights that are mostly fast level flight (6 to 45 heights at 9 to
+  16 a second), nine on the smooth knot, a tenth 10% more than none, a fifth 20%.
+- Left: the Mac's run of `level_off` and `level_off_knot`, and its slow dives. The add-on doesn't ask for this rule (its
+  tunables' fourteenth): its surface maps on the engine should.
 Origin: found by the second bug hunt's flights, 23 December; common since 16cffe5 (#39), there before it.
-Last checked: 2026-12-23, this change in the cloud: `level_off` 0 of 4 replays with a bar missing (4 of 4 without it).
+Last checked: 2026-12-24, this change in the cloud: `level_off` 0 of 4 replays with a bar missing (4 of 4 without it),
+`level_off_knot` 0 of 6 (0.6% of the picture off; 2 of 2 without it and 6 of 6 with a tenth, 4.0 to 4.1%).
 
 ### [~] The floor's pattern only on the part of the mesh the drone is over
 
