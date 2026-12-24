@@ -1282,6 +1282,28 @@ tried): the search ends short. The smooth Darb torus's face 26, random points a 
 halvings, 114 of 300 at 250, 224 of 300 at 300 (22 December 2026; before that day 85 of 150 at 220). A dive at 3
 heights a second gets there in 53 s, if it's held on the corner all the way.
 
+### [ ] Bars cut wrong beside a smooth map's uneven corner
+
+On a smooth surface a tile whose root is a rounding off a corner where other than four quads (or six triangles) meet
+has its bars cut by second derivatives that grow without bound there (`bars.rs`'s `Job::frames()`: a rise of 1e11), so
+they ask for cuts under a millionth of a tile, `split_along` gives up, and the bars stay as long as they came: a level's
+few widest bars sag toward the ground, their edges some 3% of their width off. Exactly on the corner it's right. Seen on
+the smooth Penrose sphere and Darb-i Imam torus as the add-on's Python handed them over (22 December 2026); the engine's
+own maps have those roots on the corner to the bit, so what's left is any other tile that near one.
+Origin: found comparing the add-on's old floors with the engine's, 22 December 2026.
+
+### [ ] A few far-off beams missing at the rim of what a giant level draws
+
+A build of the far-off frames of a rule's map asks each giant level's kept tiles as wide as its own window, and the
+levels between those it draws only as wide as the narrowest window (`sub_giants::build()`'s `need`). A level is cut from
+the one above it and reaches no further, so one with a wider window than the level above was kept for comes out short.
+Mostly nothing: down the Penrose sphere and plane at 2 heights a second 15 of 776 builds had a level some faces off, 1%
+of its faces at most, 20,000 to 50,000 drone heights away. At worst, one of the recorded builds 739 levels down the
+plane: 53 of 68 pieces. The mend tried: a level's need the widest window of the levels as fine as it and finer (as
+`Levels::tiles_by()` has it). Two of the recorded builds then differ from the add-on's old Python, which has the same
+fault, so their counts in `tests/sub_giants.rs` must be worked out anew.
+Origin: found checking the mend for the beams lost after a jump, 24 December 2026; the add-on's Python had it too.
+
 ### [ ] Cosmetics, if seen
 
 Cosmetics, if seen: beam ends on uneven meshes, pinholes on bent quads' floors, speckled crossings far away,
@@ -1506,7 +1528,7 @@ Decided (the user, 22 December):
   and a cube is either whole or its 8 corners, with no shape between.
 
 One system with the solid fractals (the Mandelbulb and the Menger sponge, drawn a pixel at a time by marching rays:
-`march.rs`, being written on a branch of its own), two ways of drawing (the user, 22 December):
+`march.rs`), two ways of drawing (the user, 22 December):
 - Shared: the drone's place (a center in whole numbers, a unit with its own exponent, scaled by a power of two about
   the drone), auto scale, stop at surface, clicks, the HUD's height and horizon, the spectator's state, the map file's
   outer keys. Each fractal answers the same questions: how far the nearest surface is and which way, how far a line may
@@ -1613,25 +1635,27 @@ Last checked: 24 December.
   tried. Its distance doesn't tell (a wall's is the same from both sides, and stop at surface then holds the drone
   in), so the engine is asked whether it's inside (`Flown::inside()`), and the map's loading warns of it.
 
-### [~] Solid fractals drawn a ray a pixel: the Menger sponge and the Mandelbulb (`march.rs`)
+### [~] Solid fractals drawn a ray a pixel: the Menger sponge, the Mandelbulb and the Mandelbox (`march.rs`)
 
 A first trial, 22 December, written from the published math (docs/research.md): a map kind of its own, `.march.json`
-(`tools/march_map.py`), nothing else changed. Both fly with auto scale, stop at surface, clicks and the spectator
+(`tools/march_map.py`), nothing else changed. All fly with auto scale, stop at surface, clicks and the spectator
 view. The sponge is sharp at any depth (flown headless to 1e-340, eight minutes at full throttle and never through a
 wall, drawn and checked at 1e-102, its numbers at 1e-250, at corners and edges too). The Mandelbulb is rich to some 6
-to 12 decades down, then drawn out into smooth sheets, its own shape.
+to 12 decades down, then drawn out into smooth sheets, its own shape. The Mandelbox (the user's wish) is the first made
+from a list of steps, the way for any new shape; it keeps its forms at any depth (flown headless to 1e-277, drawn and
+checked at 1e-100, its numbers at 1e-300, on creases too). The user likes the look of all three (22 December, from
+pictures).
 Last checked: 22 December.
-- The user likes the look (22 December, from pictures). The Mandelbox comes next (the user's wish), a pull request of its
-  own after this one.
 - In the headset (22 December, `tests/march_time.gd`; 13.9 ms is a frame's room, 2.1 of it taken with nothing drawn), the
   GPU's ms at 1.0, 0.7 and 0.5: the sponge 11.2, 11.2 and 6.2, deep down 19.7, 12.4 and 11.7, at an edge 23.1, 12.0 and
   11.3; the Mandelbulb from outside 11.4, 11.3 and 10.7, close to it 88, 31 and 18.6, deep down 94, 33 and 19.4. Maps open
   at 0.5: 72 fps but for close to the bulb and deep down it, 52 and 48.
 - Nothing on a fractal visibly moves as you near it, detail only appears (the user's rule, 23 December: "like the way
-  frames appear on a flat surface as you get closer"). The sponge held to it already; the bulb's bumps swelled out of
-  smooth walls and its patches changed color. Its rays now stop at half the distance off, and a step of its orbit colors
-  only its own small spots (24 December, the user's pick from a film): 4 times nearer, 7 to 8 of 10 points have the
-  color they had (4 to 6 before). It takes 2% more steps a ray from outside, 17 to 22% more close up and deep down.
+  frames appear on a flat surface as you get closer"). The sponge and the Mandelbox held to it already; the bulb's bumps
+  swelled out of smooth walls and its patches changed color. Its rays now stop at half the distance off, and a step of
+  its orbit colors only its own small spots (24 December, the user's pick from a film): 4 times nearer, 7 to 8 of 10
+  points have the color they had (4 to 6 before). It takes 2% more steps a ray from outside, 17 to 22% more close up and
+  deep down.
 - Then the bulb was made faster with the same picture (24 December, `LONGER` and `CURVED` in `march/bulb.rs`): close up
   and deep down a frame takes some half the time or less in software drawing. In the headset (24 December), GPU ms at 1.0,
   0.7 and 0.5, before both changes, with the first, with both: from outside 11.2, 11.6 and 10.6; 12.9, 11.6 and 11.4;
@@ -1640,11 +1664,14 @@ Last checked: 22 December.
 - On the Mac (24 December, 8.3 to 9.3 ms a frame with nothing drawn, one run each), ms a frame at 1.0, 0.7 and 0.5, before
   both changes and with them: close to the bulb 307, 165 and 86; 203, 108 and 58. Deep down 374, 211 and 109; 218, 129 and
   72. From far away it's slower: 17.9, 14.1 and 10.5; 23.2, 16.0 and 12.1, not looked into. The sponge at 1.0 and 0.5: 24
-  and 9.4, at an edge 72 and 28.
+  and 9.4, at an edge 72 and 28. The Mandelbox: whole 53 and 19, close to it 433 and 138, where it's densest 475 and 156,
+  deep down 290 and 99: too slow for the headset close up as it is, where it hasn't been timed.
 - A heavy view that follows a light one has a long frame or two there, 101 to 313 ms at 1.0, each once: the headset draws it
   at the light one's size, three times the pixels, till its system has shrunk it a second or two later (its log's
   `SF=0.89` with `App=291ms`, then `SF=0.50`). That's the bulb's long frame; the sponge's 101 to 116 ms look like two such
   in a row, not made sure of. At 0.5 it should be a fifth of that. Nothing done about it.
+- The sponge and the bulb stay on their own code: as lists they look the same and go as deep, but cost about 2 to 3 times
+  the frame (`march.rs`). An equation typed in could come later, on the same arithmetic (docs/research.md).
 - To do if it goes on: a first pass at a few pixels a ray, the rest starting from it; the picture's edges smoothed (each
   pixel is one ray, so they crawl); its depth written, for anything drawn among it; a gap of the bulb's too thin for
   the drone told from a wall (five minutes into a dive, 1e-74, among sheets thinner than itself, it stood still).
@@ -1714,8 +1741,6 @@ watch for: in the headset the farthest room looks only 12 m away with 20 m rooms
 ## 6. Blender on the Rust engine
 
 Godot already calls the engine; this makes Blender call it too, so each feature is written once.
-
-### [ ] Blender's tick as one call into the engine (the scheduler and worker threads in Rust)
 
 ### [~] The add-on's flight features as a thin caller over the core
 
@@ -1789,14 +1814,9 @@ d. flight.py's own pose math deleted (scale(), _loop_scale(), auto_scale(), tida
 gravity_pull(), stop_at_surface(), the odometer, controls.convert()), and the features vectors recorded from the
 core's side from then on.
 
-### [ ] The giant functions redesigned
-
-The giant functions redesigned (`parts.settle`, `surface_substitution.settle`, `level_bars`, `build_level`).
-
 ### [~] Each Python module deleted once its Rust version has flown
 
-Each Python module deleted once its Rust version has flown in Blender; `build_process.py` and
-`background.py` removed.
+Each Python module deleted once its Rust version has flown in Blender.
 - The sphere maps (22 December): the add-on's own math, about 3,500 lines (`sphere_chart.py`, `sphere_exact.py`,
   `parts_ico.py` and most of `sphere.py`, `sphere_ico.py`, `sphere_sierpinski.py`, `parts_sphere.py`, `planet.py`),
   replaced by the engine's through the binding (`py_sphere.rs`). In the cloud, against the version before: 336 pictures
@@ -1811,9 +1831,45 @@ Each Python module deleted once its Rust version has flown in Blender; `build_pr
   as two flights of one version are). With tiles streaming, a frame's ticks 1.5 ms in the middle where they were 3.9,
   the draws' slowest hundredth 18 ms where it was 28. On the Mac (23 December) the same paths too, within 0.4 mm, and
   ticks of 0.4 ms where they were 1.1. No longer read: Draco, PNG and WebP tiles, which Google's aren't (the view says
-  so). Left: the core's release with it, the add-on's wheels, a flight on the Mac over Google's tiles in a window.
+  so). Left: the add-on's half on core 0.33.0, a flight on the Mac over Google's tiles in a window.
+- The surface maps (22 December): their floors, 3D frames, giant levels, loops, recenters, point below and builds, some
+  14,000 lines of the add-on (most of `surface.py`, `surface_substitution.py`, `parts.py` and `background.py`; all of
+  `subdivision.py`, `parts_substitution.py`, `substitution.py`, `schedule.py`, `build_process.py`, `motif.py` and
+  others), replaced by `crates/surface`, one call a tick through the binding (`py_map.rs`'s SurfaceMap; SphereFrames
+  for a sphere's). In the cloud, against the version before, every build made in its tick: 59 flights over 25 maps on
+  the same path with the same loops, levels and pieces, the meshes the same to a float's last digits. (A last digit
+  apart in the drone's place grows eightfold a loop by 8: two flights that differ by one drift apart some ten loops on.)
+  On the smooth Penrose sphere and Darb-i Imam torus a few bars are cut finer (above, "Bars cut wrong beside a smooth
+  map's uneven corner"), at most 3 sight lines in 1,000 another color. At real time the old version fell up to 35 levels
+  behind the drone where the new keeps up. Left: a run on the Mac of pull request 52, the core's release with it, the
+  add-on's half.
+- The Mandelbrot floor's exact numbers (22 December): where it is in the complex plane, the reference orbit, its search
+  and skip-ahead tables, some 340 lines of `mandelbrot.py`, replaced by the engine's `mandelbrot.rs` through
+  `py_mandelbrot.rs`; the shaders and settings stay. Four made-up flights of 5,000 to 43,000 frames, down to a zoom of
+  1e290 and over 700 loops, old against new: every place saved, orbit and offset the same to the last bit, the tables
+  to their last digit; 0.4 ms a frame for 3.2. The dive and climb of `tools/core_flight_check.py` the same frame for
+  frame, twenty pictures of a dive to 1e10 pixel for pixel. Left: as above.
+- Left in Python: the digit fractals (`fractal.py`), until the general fractal engine takes them.
+- Once that's out, five functions of the engine that only the old Python called, and only their own tests call now:
+  `tiling::split_near`, `tiling::clip_half_planes`, `keep::from_point`, `near::lattice_given`, `Records::set_drawn`.
 
 ## 7. Housekeeping
+
+### [ ] The headset's hold: its own endings, on the headset itself
+
+`tools/quest_hold.sh`'s hold ends by itself (24 December): 30 minutes after the last test, without power, too hot, or
+with its watch gone, as it's asked for 3 minutes at a time (`prox_close --ei duration`, from Meta's own command line
+tool) and renewed by the watch once a minute. All of it seen only against a stand-in. To look at once on the headset:
+- A hold left on for 5 minutes stays on: that a renewal does put the end off is taken from the tool's words alone. If it
+  doesn't, the headset sleeps and locks after 3 minutes.
+- The cable out for 2 minutes, lying down: held no longer, the app stopped, and `status` says "no power" once it's back.
+  That's also whether the watch outlives the cable.
+- The same on a face: the flight goes on. The app is stopped only if the sensor's last event says nobody wears it,
+  which read right lying down.
+- Whether the battery read every 30 seconds costs a timed test a frame.
+
+Origin: the hold's first version, whose only own end was the 8 hours.
+Last checked: 2026-12-24, on 2ccf9c8: 29 cases against the stand-in, with two shells.
 
 ### [ ] The add-on into this repo, and the internal names
 

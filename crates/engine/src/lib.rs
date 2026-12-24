@@ -165,6 +165,7 @@ pub mod sub_tick;
 pub mod subdivide;
 pub mod supply;
 pub mod supply_bounds;
+pub mod supply_fit;
 pub mod surface;
 pub mod tick;
 pub mod tiling;

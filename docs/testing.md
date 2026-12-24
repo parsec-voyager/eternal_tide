@@ -71,14 +71,16 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   and a fractal one: off, the picture is as without them; on, each line's strength is Blender's. It prints what they
   cost, with `--rendering-method mobile` that they do nothing there.
 - **The solid fractals (`march.rs`, `march_*.gdshader`):** the engine's test (`cargo test -p eternal_return_engine
-  --test march`: every distance against whole numbers, to 250 decades down, at corners and edges too), and the picture
-  against the engine by `tests/march_check.gd` with `--drone`, on a few maps `tools/march_map.py` starts deep
+  --test march`: every distance against whole numbers, to 250 decades down, at corners, edges and creases too), and the
+  picture against the engine by `tests/march_check.gd` with `--drone`, on a few maps `tools/march_map.py` starts deep
   (`--center`, `--unit`), at `--resolution=1` and `0.5`. That nothing on one moves, swells or changes color as the drone
   nears it: `tests/march_still.gd` with `--drone --resolution=1`, the same maps. In a headset: `tests/xr_march.gd` (each
   eye drawn at every resolution, its pixels along their own rays), first by `tools/stand_in_headset.sh` with `--size=3
   --region=0.7 --bend=0.67`. What they cost a frame (the trees too: `--maps=fork.copies`): `tests/march_time.gd`, which
   tells the pixels each time was for. The lens clip held out near them (the drone stays where it is):
   `tests/fractal_lens_clip.gd`.
+  A test that dives at random has to pass with other random numbers too: another system's last digits make it another
+  dive.
 - **The maps made of copies (`copies.rs`), and what's shared by every fractal (`place.rs`, `surface.rs`):** the
   engine's tests, `--test copies` (places against fractions and whole numbers, the search against every piece looked
   at, and that nothing drawn moves or changes on the way in) and `--test march`. The random ones run one seed; after a
@@ -105,15 +107,14 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
 - **The core, its Python binding or a vector:** the Rust tests ("Quick tests" above has the quickest way) and
   `tools/python_tests.sh` (CI's Python tests on a wheel built from the checkout: the binding's replays read the vectors
   their own way, a new setting too).
-  Recording the sphere maps' vectors again (`tools/record_engine_sphere_*.py`, and the shader pictures'
-  `tools/sphere_*_reference.py` and `sphere_shader_fixture.py`) takes the Python they ran, which the add-on had until
-  it switched to the engine: a worktree of `eternal_tide_blender` at 876c361, its folder in `ETERNAL_RETURN`.
-- **The core's level calls or a walk over a mesh's faces:** every recorded set replayed with the new wheel (the
-  add-on's `tools/checks/replay_builds.py`, all of `~/blender_tests/recorded_builds`, `--tolerance 1e-7 --floor
-  1e-12 --ignore _face_sides`) and the add-on's oracles (`keep_near.py`, `lattice_near.py`, `giant_pieces.py`,
-  `mesh_lattice.py`, `cells.py`, `below.py`; `face_grids.py` for grid sizing). Subdivision or chart math:
-  `subdivision_check.py`; the point below across a loop: `below_after_loop.py`. And fly a cells map and a Penrose map
-  back to back: a speedup of one kind of build can starve another.
+  Recording vectors again (`tools/record_engine_*.py`, and the shader pictures' `tools/sphere_*_reference.py` and
+  `sphere_shader_fixture.py`) takes the Python they ran, which the add-on had until it switched to the engine: a
+  worktree of `eternal_tide_blender` at 876c361, its folder in `ETERNAL_RETURN`, and the core of that day (0.32.0).
+  Comments in the engine that name the add-on's `parts.py`, `surface_substitution.py`, `motif.py` and so on mean that
+  commit's.
+- **`crates/surface` or the binding's maps:** its tests, `tools/python_tests.sh`, then the add-on's
+  `tools/same_flights.sh` with the new wheel, over a cells map, a Penrose map and a sphere: a speedup of one kind of
+  build can starve another. Subdivision: the add-on's `tools/checks/subdivision_check.py` (Blender's own modifier).
 - **Threaded code:** run concurrency tests 24 copies at once on the Mac before pushing (a race once showed only on
   CI's slow Windows arm64).
 - **The menu, the lesson or the Easy controls:** `tests/menu_check.gd` (with `--menu`), `tests/lesson_check.gd` (a

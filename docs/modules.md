@@ -73,7 +73,8 @@ scaled), `surface.rs` (what a flight asks of its surface: how far the nearest is
 where a move or a ray meets it).
 - Solid fractals: `march.rs` (what a view and a ray ask of one), `march/folds.rs` (the Menger sponge by folding),
   `march/bulb.rs` (the Mandelbulb), `march/curve.rs` (a number with its slopes and second-order curve, for any
-  formula).
+  formula), `march/steps.rs` (any other, as a list of steps: the Mandelbox), `march/shader.rs` (such a list's shader,
+  written from the same arithmetic).
 - Maps made of copies of themselves (trees, a forest): `copies.rs` (a flight in one), `copies/rules.rs` (a map's kinds
   of piece and their copies, read and checked), `copies/disk.rs` (a flat round piece as an eye sees it: the ground, a
   leaf), `copies/address.rs` (which piece, by the steps up and down from home), `copies/place.rs` (the place in a
@@ -86,6 +87,23 @@ Others: `rooms.rs` (endless rooms, flat or in curved space: which room the drone
 round it, the nearest beam; `rooms/beams.rs`: the beams' surface, measured and as triangles; `rooms/sight.rs`: the
 rooms in view from a place), `fractal.rs` (endless digit fractals), `mandelbrot.rs` (the Mandelbrot floor's exact
 numbers), `hash.rs` (the engine's fast hash).
+
+## crates/surface (a surface map flown, whoever draws it)
+
+Between the engine and its hosts: what a host needs to fly a map without knowing how it's made. Blender's binding flies
+its maps whole by it; Godot reads its maps by it and has its own floor and frames, which draw by shaders and instances
+on the GPU.
+
+- A map's data (the Blender add-on's, or a map file's): `lib.rs` (`Surface`, a map read, checked and ready to ask),
+  `complete.rs` (what the data leaves out worked out: a file for a host that reads files, a mesh fitted), `labeled.rs`
+  (a substitution map's tiles by their labels), `shape.rs` (the 3D frames' solids), `constants.rs` (how a floor is
+  drawn: the shares, slacks and margins both hosts build by).
+- The flight over one: `flown.rs` (`Flown`: a tick of all it draws), `place.rs` (the point below, loops, recenters,
+  crossings), `floor.rs` (which levels are drawn, built and kept: built on the workers in flight, all at once at a
+  start), `plain.rs` (the map's own surface), `frames.rs` (the 3D frames' levels, instanced and giant) with
+  `frames_ground.rs` and `sphere.rs` (what they stand on: a surface map, a sphere map), `laid.rs` (a build as the arrays
+  a mesh is made of), `pool.rs` (the workers and their queue).
+- `tests/` makes its maps itself (`common/mod.rs`), as the add-on hands them over.
 
 ## crates/earth (Google's 3D tiles)
 
@@ -128,10 +146,12 @@ the Mac), `window.rs` (test windows kept behind), `process.rs` (the process's me
 
 ## crates/python (the Blender add-on's binding)
 
-`eternal_return_core._native`: `lib.rs`, with `py_flight.rs` (physics and rates), `py_features.rs`,
-`py_drone.rs` (the shared flight), `py_floor.rs`, `py_levels.rs`, `py_surface.rs`, `py_smooth.rs`,
-`py_pieces.rs`, `py_sphere.rs` (sphere maps) and `py_earth.rs` (their 3D tiles), whose math the add-on has none
-of its own, `py_shapes.rs`, `py_convert.rs`.
+`eternal_return_core._native`: `lib.rs`, with `py_flight.rs` (physics and rates), `py_features.rs`, `py_drone.rs` (the
+shared flight), `py_map.rs` (a surface map flown, `SurfaceMap`, and a sphere map's 3D frames, `SphereFrames`:
+`crates/surface`'s), `py_mandelbrot.rs` (a Mandelbrot floor's place and reference orbit), `py_sphere.rs` (sphere maps'
+worlds, floors and planets), `py_earth.rs` (their 3D tiles) and `py_convert.rs`. The add-on hands over what a map is
+made of and, each tick, where the drone is; what comes back is what changed of what's drawn, as the arrays Blender
+keeps. It has none of the math of its own.
 
 ## godot/ (the game's scripts)
 
