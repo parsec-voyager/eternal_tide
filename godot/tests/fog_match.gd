@@ -80,10 +80,15 @@ func pictures() -> Array:
 	main.map.visible = false
 	var alone := await picture()
 	main.map.visible = true
-	RenderingServer.global_shader_parameter_set("er_fog_in_materials", false)
+	main.set_fog("er_fog_in_materials", false)
 	screen_fog.visible = true
+	# (the panel's Cavity is drawn over everything, in the materials' own fog: not over this one, whose sky hides it)
+	if main.lines != null:
+		main.lines.enabled = false
 	var screen := await picture()
 	screen_fog.visible = false
+	if main.lines != null:
+		main.lines.enabled = true
 	main.show_fog()
 	var headset := await picture()
 	return [alone, screen, headset]
@@ -92,7 +97,7 @@ func pictures() -> Array:
 ## The sun the way direction is, in the sky and in the fog (fog.gdshaderinc's global uniform)
 func sun_toward(direction: Vector3) -> void:
 	main.environment.sky.sky_material.set_shader_parameter("sun_direction", direction)
-	RenderingServer.global_shader_parameter_set("er_sun_direction", direction)
+	main.set_fog("er_sun_direction", direction)
 
 
 func run() -> void:

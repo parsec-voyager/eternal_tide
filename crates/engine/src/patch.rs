@@ -67,8 +67,38 @@ pub fn values(c: &[f64], n: usize, u: &[f64], v: &[f64], a: usize, b: usize) -> 
     Ok(out)
 }
 
-/// `(d/du)^a (d/dv)^b` of one patch (`n * n * 3` numbers) at one point.
+/// `(d/du)^a (d/dv)^b` of one patch (`n * n * 3` numbers) at one point. The smooth surfaces' own orders (quads' 4,
+/// triangles' 5) have their loops' lengths known to the compiler: the same sums in the same order, sooner (a tenth
+/// of a floor build was here, 23 December 2026).
 pub fn value(patch: &[f64], n: usize, u: f64, v: f64, a: usize, b: usize) -> V3 {
+    match n {
+        4 => value_of::<4>(patch, u, v, a, b),
+        5 => value_of::<5>(patch, u, v, a, b),
+        _ => value_any(patch, n, u, v, a, b),
+    }
+}
+
+fn value_of<const N: usize>(patch: &[f64], u: f64, v: f64, a: usize, b: usize) -> V3 {
+    let (mut pu, mut pv) = ([0.0; N], [0.0; N]);
+    powers_into(u, a, &mut pu);
+    powers_into(v, b, &mut pv);
+    let patch = &patch[..N * N * 3];
+    let mut point = [0.0; 3];
+    for j in 0..N {
+        let mut by_b = [0.0; 3];
+        for i in 0..N {
+            for k in 0..3 {
+                by_b[k] += pu[i] * patch[(i * N + j) * 3 + k];
+            }
+        }
+        for k in 0..3 {
+            point[k] += pv[j] * by_b[k];
+        }
+    }
+    point
+}
+
+fn value_any(patch: &[f64], n: usize, u: f64, v: f64, a: usize, b: usize) -> V3 {
     let mut stack = [0.0; 2 * STACK_ORDER];
     let mut heap = Vec::new();
     let both: &mut [f64] = if n <= STACK_ORDER {
@@ -416,6 +446,20 @@ mod tests {
             }
         }
         out
+    }
+
+    #[test]
+    fn a_smooth_surface_s_order_has_the_same_sums() {
+        for n in [4, 5] {
+            // (numbers whose sums round)
+            let c: Vec<f64> = (0..n * n * 3).map(|i| (1.7 * i as f64).sin() * 10f64.powi(i as i32 % 7 - 3)).collect();
+            for (u, v) in [(0.3, -0.7), (1.0 / 3.0, 0.9), (0.0, 1.0)] {
+                for (a, b) in [(0, 0), (1, 0), (1, 1), (0, 3)] {
+                    let (got, want) = (value(&c, n, u, v, a, b), value_any(&c, n, u, v, a, b));
+                    assert_eq!(got.map(f64::to_bits), want.map(f64::to_bits), "{n} {u} {v} {a} {b}");
+                }
+            }
+        }
     }
 
     #[test]
