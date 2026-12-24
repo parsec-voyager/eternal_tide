@@ -65,6 +65,7 @@ layering or performance:
   own (the add-on's `tools/copies_check.py`), whose `--record vectors/engine` writes `copies_blender.json` anew: a
   design's rules, and where Blender's preview has each of its pieces. `tests/fast_approach.gd` is for a surface that
   fills the view: beside a thin tree it says THROUGH of a flight that went past.
+  The lens clip held out over any of these fractals, the solid ones too: `tests/fractal_lens_clip.gd`.
 - **The panel's Cavity and Outlines, or a solid material:** `tests/blender_lines.gd` on a map with frames, a scene map
   and a fractal one: off, the picture is as without them; on, each line's strength is Blender's. It prints what they
   cost, with `--rendering-method mobile` that they do nothing there.
