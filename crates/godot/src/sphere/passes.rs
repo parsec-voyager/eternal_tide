@@ -9,7 +9,7 @@ pub(crate) fn headset() -> Option<Gd<XrInterface>> {
 }
 
 /// How many times a second the headset's display refreshes (72 where it doesn't say)
-pub(super) fn headset_refresh() -> f64 {
+pub(crate) fn headset_refresh() -> f64 {
     let rate = XrServer::singleton()
         .find_interface("OpenXR")
         .and_then(|xr| xr.try_cast::<godot::classes::OpenXrInterface>().ok())

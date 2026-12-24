@@ -21,6 +21,7 @@ mod mandelbrot;
 mod map;
 mod march;
 mod march_low;
+mod march_share;
 mod marks;
 mod mesh_data;
 mod meshes;
