@@ -31,12 +31,33 @@ float er_shape_layer(float h0, float slope, float bend, float far, float H) {
 	return er_whole * dot(exp(-er_h / H), vec3(0.2777778, 0.4444444, 0.2777778));
 }
 
-// color (linear) at view-space point at, on ground whose way up is `up` (the view's axes), h high there (drawn units of
-// the Earth's own), the ground's scale there `scale` (times its size on Earth), `unit` drawn units a meter, and the
-// world's turn into the view's axes
-vec3 er_air_on_shape(vec3 color, vec3 at, vec3 up, float h, float scale, float unit, mat4 view) {
+// How far a ray that climbs by `slope` from the ground goes through the air there, against one straight up: 1 / this. The
+// air's own top bends away from the ray's straight line by `curve`: what keeps a level ray's way out finite.
+float er_air_slant(vec2 slope) {
+	float er_climb = max(slope.x, 0.0);
+	return er_climb + sqrt(er_climb * er_climb + slope.y);
+}
+
+// The air to a point as a triangle's corners have it: er_air_on_shape()
+struct ErAirTo {
+	vec3 level;
+	vec3 slanted;
+	vec2 slope;
+};
+
+// For a vertex shader: the air's thickness (each channel's) to view-space point at, on ground whose way up is `up` (the
+// view's axes), h high there (drawn units of the Earth's own), the ground's scale there `scale` (times its size on
+// Earth), `unit` drawn units a meter, and the world's turn into the view's axes. In two parts and the ray's slope, each as
+// good as straight between a triangle's corners, for er_air_through() to put together in a pixel: `level`, and what's the
+// more the more level the ray leaves the ground, `slanted`. The thickness itself isn't straight there: beside a sharp edge
+// up turns within one triangle.
+ErAirTo er_air_on_shape(vec3 at, vec3 up, float h, float scale, float unit, mat4 view) {
+	ErAirTo er_to;
+	er_to.level = vec3(0.0);
+	er_to.slanted = vec3(0.0);
+	er_to.slope = vec2(1.0, 0.0);
 	if (er_air.w < 0.5) {
-		return color;
+		return er_to;
 	}
 	// How many times its size on Earth the air is here; and everything from here on in that air's own units
 	float er_size = mix(max(scale, TINY), 1.0, even_air);
@@ -45,13 +66,15 @@ vec3 er_air_on_shape(vec3 color, vec3 at, vec3 up, float h, float scale, float u
 	float er_top = er_air.x / er_size;
 	float er_error = er_air.z * er_d;
 	float er_ball = ROUND * unit / er_size;
-	float er_climb = max(-dot(up, at) / max(er_far, TINY), 0.0);
+	er_to.slope.x = -dot(up, at) / max(er_far, TINY);
+	float er_climb = max(er_to.slope.x, 0.0);
 	float er_bend = 0.5 * (1.0 - er_climb * er_climb) / er_ball;
 	float er_off = smoothstep(0.02, 0.2, er_d / er_ball);
 	// The camera's end: how many times its size the air is there (er_air.w: 1 more), how steeply the ray climbs from it
 	float er_size_at = max(er_air.w - 1.0, TINY);
 	float er_climb_at = dot((view * vec4(er_air_up, 0.0)).xyz, at) / max(er_far, TINY);
 	float er_bend_at = 0.5 * (1.0 - er_climb_at * er_climb_at) * er_size_at / (ROUND * unit);
+	er_to.slope.y = 4.0 * HEIGHTS * er_air_clear.w * 0.5 / er_ball;
 	vec3 er_depth = vec3(0.0);
 	for (int i = 0; i < 2; i++) {
 		vec4 er_layer = i == 0 ? er_air_haze : er_air_clear;
@@ -59,9 +82,18 @@ vec3 er_air_on_shape(vec3 color, vec3 at, vec3 up, float h, float scale, float u
 		float er_h = max(h * scale / er_size, 0.0) / (1.0 + er_trust * er_trust);
 		float er_slope = mix((max(er_top, 0.0) - er_h) / max(er_d, TINY) - er_bend * er_d, er_climb, er_off);
 		er_depth += er_layer.rgb * er_shape_layer(er_h, er_slope, er_bend, er_d, er_layer.w);
-		er_depth += er_off * er_layer.rgb * er_shape_layer(max(er_air.x, 0.0) / er_size_at, max(er_climb_at, 0.0), er_bend_at,
-				er_far / er_size_at, er_layer.w);
+		if (er_off > 0.0) {
+			er_to.level += er_off * er_layer.rgb * er_shape_layer(max(er_air.x, 0.0) / er_size_at, max(er_climb_at, 0.0),
+					er_bend_at, er_far / er_size_at, er_layer.w);
+		}
 	}
-	vec3 er_left = exp(-er_depth);
+	er_to.level += (1.0 - er_off) * er_depth;
+	er_to.slanted = er_off * er_air_slant(er_to.slope) * er_depth;
+	return er_to;
+}
+
+// color (linear) seen through that air
+vec3 er_air_through(vec3 color, vec3 level, vec3 slanted, vec2 slope) {
+	vec3 er_left = exp(-(level + slanted / max(er_air_slant(slope), TINY)));
 	return color * er_left + er_air_color * (1.0 - er_left);
 }
