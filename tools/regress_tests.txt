@@ -51,7 +51,7 @@ sub_floor_flight      | mac   | 300 | @pc=slow --map=res://maps/darb_torus_frame
 reload_map            | mac   | 180 | @pc=beside @res=1280x720 --window --map=res://maps/torus_strapwork.json --autopilot=200 --dive=1
 reload_map_sticks     | mac   | 180 | @pc=beside @test=reload_map @res=1280x720 --window --map=res://maps/darb_torus_smooth_frames.json --autopilot=200 --sticks=0.3,0.2,-0.1,0 --before=12
 surface_under_design  | mac   | 420 | @pc=slow @res=1280x720 --window --map=res://maps/knot_smooth.json --levels=12 --shots=@out
-xr_yoyo               | mac   | 200 | @pc=beside @res=1280x720 --window --map=res://maps/monkey_smooth.json --detail=70 --pieces-most=24 --frames-lod=14
+xr_yoyo               | mac   | 200 | @res=1280x720 --window --map=res://maps/monkey_smooth.json --detail=70 --pieces-most=24 --frames-lod=14
 
 # The other map kinds
 earth_synthetic       | mac   | 300 | @beside @pc @res=1280x720 --window --map=res://maps/google_earth.earth.json --tiles=synthetic
