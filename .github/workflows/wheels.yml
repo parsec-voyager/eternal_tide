@@ -14,8 +14,8 @@
 
 name: wheels
 
-# A change to nothing but notes, the add-on, the game's scripts or the shell scripts builds nothing and runs
-# nothing: no test here reads those (the add-on's are addon.yml; the game's scripts are flown by game.yml; its
+# A change to nothing but notes, issue forms, the add-on, the game's scripts or the shell scripts builds nothing and
+# runs nothing: no test here reads those (the add-on's are addon.yml; the game's scripts are flown by game.yml; its
 # shaders are read, by crates/godot/src/util.rs' tests). GitHub doesn't apply path filters to tags, so a v* tag
 # always builds its release.
 on:
@@ -24,7 +24,8 @@ on:
     tags: ["v*"]
     paths-ignore: &unread ["**.md", "blender/**", ".github/workflows/addon.yml", ".github/workflows/addon_mac.yml",
                            "docs/**", "**.gd", "**.gd.uid", "**.tscn", "tools/**.sh", "tools/regress_tests.txt",
-                           ".github/workflows/game.yml", ".github/workflows/mac.yml", ".github/workflows/mac_builds.yml"]
+                           ".github/workflows/game.yml", ".github/workflows/mac.yml",
+                           ".github/workflows/mac_builds.yml", ".github/ISSUE_TEMPLATE/**"]
   # (a draft runs nothing: AGENTS.md, "Git")
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
