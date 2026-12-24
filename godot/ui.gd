@@ -1768,7 +1768,7 @@ func thumbnail_path(name: String) -> String:
 ## the kind its file's name ends in; one renamed since goes by its name now)
 func name_of(path: String) -> String:
 	var name := path.get_file().trim_suffix(".json")
-	for kind in [".scene", ".earth", ".mandelbrot", ".sphere", ".fractal"]:
+	for kind in [".scene", ".earth", ".mandelbrot", ".sphere", ".fractal", ".march"]:
 		name = name.trim_suffix(kind)
 	return RENAMED.get(name, name)
 
