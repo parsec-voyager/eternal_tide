@@ -275,6 +275,10 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-22 a pop's cause was read from the last of `xr_loops`' three level lists and its `--pop-stats` lines (a surface
   swapped, a level's first frame), and it was the step before's (a build replaced): the picture a frame reads is the
   one drawn the frame before -> a pop's cause is in the first step of its three lists, the stats' are the frame after's.
+- 12-22 `xr_loops`' still view, drawn as the camera was a frame ago, was lit as it is now, and without what the turned
+  view leaves out: a frame where the autopilot's aim snapped counted as a pop with nothing changed in the map (2 to
+  2.6% of the picture at 28 degrees near a dive's start, 2 to 9% deeper), and the pop's line gave the frame after's turn
+  -> each view lit by its own camera and drawn whole, a line's turn and time its picture's; regress `still_view`.
 - 12-20 the soak's memory check read only Godot's own count, blind to the Rust heap -> `process_mb` each second in
   the flight log (the Mac's footprint, the headset's VmRSS plus VmSwap), judged by each quarter's low.
 - 12-21 nothing read pushes for private details: the cloud folder's full path, the user's account name in it, went
@@ -327,3 +331,7 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-22 a map loaded again in place was compared by its numbers, and drawn only on a plane: the Earth's air went off for a
   frame as the old node left -> `reload_map.gd`'s pictures with a hovering drone (`--sticks=0,0,0,0`), on a map of each
   kind.
+- 12-23 a map loaded again was flown on down, never back up: the drone couldn't grow past its size at the reload (Max
+  Distance From the Start began anew), and the HUD's Scale and Altitude jumped by the loops made so far -> `reload_map.gd`
+  climbs back out past the start (CLIMB) and reads the HUD's Scale; `features.rs`'s
+  `a_flight_taken_over_deep_down_climbs_out_as_it_would_have`.
