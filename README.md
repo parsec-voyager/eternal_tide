@@ -138,7 +138,7 @@ is built on a Mac. How to start and fly it, for whoever gets it: [docs/playing.t
 ## Tests
 
 ```
-cargo test --release
+cargo test --profile quick
 python3 -I python/tests/test_vectors.py
 python3 -I python/tests/test_engine.py      (needs the compiled module)
 tools/regress.sh <out folder> mac           (the game's verdict tests, in windows kept out of the way; quest: the headset's)

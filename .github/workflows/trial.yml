@@ -24,25 +24,14 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: nextest@0.9.154
-      - name: its own extension
-        continue-on-error: true
-        run: |
-          sw_vers; rustc --version; sysctl hw.ncpu hw.memsize
-          time cargo build --release -p eternal_return_godot
-          mkdir -p $RUNNER_TEMP/own; cp target/release/libeternal_return_godot.dylib $RUNNER_TEMP/own/
       - name: Linux's
         continue-on-error: true
         run: |
           for i in {1..60}; do tools/mac_builds.sh find && break; sleep 15; done
           time tools/mac_builds.sh fetch
-          ls -l godot/bin target/mac-tests.tar.zst $RUNNER_TEMP/own; otool -L godot/bin/*.dylib; otool -L $RUNNER_TEMP/own/*.dylib
-          otool -l godot/bin/*.dylib | grep -A4 -E 'LC_BUILD_VERSION|LC_CODE_SIG'; otool -l $RUNNER_TEMP/own/*.dylib | grep -A4 -E 'LC_BUILD_VERSION|LC_CODE_SIG'
       - name: Linux's tests, the ones held to a Mac's math to the last bit among them
         continue-on-error: true
         run: time tools/mac_builds.sh test
-      - name: the two extensions' code and constants
-        continue-on-error: true
-        run: python3 .github/trial_compare.py $RUNNER_TEMP/own/libeternal_return_godot.dylib godot/bin/libeternal_return_godot.dylib
       - name: Godot
         continue-on-error: true
         run: |
@@ -53,28 +42,16 @@ jobs:
           command -v timeout || brew install coreutils
           git fetch --depth 1 origin claude/project-thread-5prfjo
           git checkout FETCH_HEAD -- tools/regress.sh tools/regress_tests.txt godot/tests/sphere_frames_flight.gd
+          cp .github/trial/regress.sh .github/trial/progress.sh .github/trial/regress_tests.txt tools/
           mv godot/bin $RUNNER_TEMP/bin
           /Applications/Godot.app/Contents/MacOS/Godot --headless --path godot --import > $RUNNER_TEMP/import.txt 2>&1 || cat $RUNNER_TEMP/import.txt
           mv $RUNNER_TEMP/bin godot/bin
-      - name: The changed tests, on Linux's
-        continue-on-error: true
-        run: |
-          tools/regress.sh $RUNNER_TEMP/r1 public xr_maps sphere_modes sphere_tiles_check
-          grep -hE "XR MAP|TILES|MODES" $RUNNER_TEMP/r1/*/log.txt | cut -c1-260 | head -150
-      - name: Dives without a screen, by turns
-        continue-on-error: true
-        run: |
-          cp -r godot/bin $RUNNER_TEMP/linux
-          for turn in 1 2 3; do for whose in own linux; do
-            cp $RUNNER_TEMP/$whose/libeternal_return_godot.dylib godot/bin/new; mv -f godot/bin/new godot/bin/libeternal_return_godot.dylib
-            /Applications/Godot.app/Contents/MacOS/Godot --headless --max-fps 72 --path godot -- --map=plane_penrose_frames --test=res://tests/xr_loops.gd --light --autopilot=20 --dive=32 --span=16 --quit-after > $RUNNER_TEMP/dive.txt 2>&1 || true
-            echo "== $whose $turn"; grep -vE "^$|Godot Engine" $RUNNER_TEMP/dive.txt | tail -6 | cut -c1-300
-          done; done
-      - name: Every test of the game's, on Linux's
+      - name: Every test of the game's, three at once
         continue-on-error: true
         run: |
           tools/regress.sh $RUNNER_TEMP/r2 public || true
-          for name in $(grep -E 'FAIL|NO VERDICT' $RUNNER_TEMP/r2/summary.txt | awk '{print $2}' | tr -d : | sort -u); do
-            [[ -f $RUNNER_TEMP/r2/$name/log.txt ]] || continue
-            echo "::group::$name"; tail -15 $RUNNER_TEMP/r2/$name/log.txt | cut -c1-300; echo "::endgroup::"
+          cd $RUNNER_TEMP/r2; cat summary.txt; ls
+          for name in *.first(N) ${(fu)"$(grep -E 'FAIL|NO VERDICT' summary.txt | awk '{print $2}' | tr -d :)"}; do
+            [[ -f $name/log.txt ]] || continue
+            echo "::group::$name"; grep -E 'FAIL|WRONG|ERROR|STUCK' $name/log.txt | cut -c1-300 | head -12; tail -6 $name/log.txt | cut -c1-300; echo "::endgroup::"
           done
