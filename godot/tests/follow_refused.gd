@@ -1,9 +1,9 @@
 extends Node
 ## A pilot's state refused leaves a follower as it was (main.gd --map=<a map> --test=res://tests/follow_refused.gd
-## --profile=<a test's own> [--maps=<name>,...: more maps of godot/maps, in turn after it], in a window). A state is
-## taken whole or not at all: one with a good world and a bad drone left a follower in the pilot's new world with the
-## drone where it was in the old one (the code review of 17 December 2026: the world entered before the drone was
-## read), on every kind of map whose world changes.
+## --profile=<a test's own> [--maps=<name>,...: more maps of godot/maps, or res:// paths, in turn after it], in a
+## window). A state is taken whole or not at all: one with a good world and a bad drone left a follower in the pilot's
+## new world with the drone where it was in the old one (the code review of 17 December 2026: the world entered before
+## the drone was read), on every kind of map whose world changes.
 ## The map node is flown by the test itself (fly.gd and the controllers' node stopped): straight at the surface by a
 ## share of its distance a frame till its world is another (a loop or a recenter), its states before and after kept.
 ## A second node of the map (as the spectator view's) follows the first state; then is handed the second with its
@@ -46,7 +46,7 @@ func run() -> void:
 	for argument in Args.user():
 		if argument.begins_with("--maps="):
 			for name in argument.trim_prefix("--maps=").split(",", false):
-				paths.append("res://maps/%s.json" % name)
+				paths.append(name if name.begins_with("res://") else "res://maps/%s.json" % name)
 	for path in paths:
 		if path != main.map_path:
 			main.load_map(path)

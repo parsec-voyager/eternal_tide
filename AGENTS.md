@@ -30,6 +30,7 @@ engine useful for other kinds of flight too.
   (where things live), [docs/testing.md](docs/testing.md) (what to run for a change, the flight recorder, the test
   gaps), [docs/quest.md](docs/quest.md) (the headset's build, tests and measuring),
   [docs/quest-store.md](docs/quest-store.md) (the build for Meta's store, its rules and how the game stands on each),
+  [docs/pc-vr.md](docs/pc-vr.md) (the desktop game in a PC's headset: how it starts, its controllers, what's untried),
   [docs/pitfalls.md](docs/pitfalls.md) (Godot's, Rust's, CI's and the shell's traps),
   [docs/earth.md](docs/earth.md) (Google's 3D tiles), [docs/design.md](docs/design.md) (the user's design
   rules), [docs/maps.md](docs/maps.md) (particular maps and their lessons), [docs/research.md](docs/research.md)

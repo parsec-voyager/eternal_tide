@@ -287,7 +287,8 @@ func run() -> void:
 	while main.lesson != null and (main.load_hold >= 0.0 or main.lesson.step < 0):
 		await get_tree().process_frame
 	await dived()
-	if DisplayServer.get_name() != "headless":
+	# (a headset's words are layers of its own, never in the picture)
+	if DisplayServer.get_name() != "headless" and main.xr == null:
 		await RenderingServer.frame_post_draw
 		main.take_thumbnail()
 		check("the map's picture is taken without its words", not main.lesson.visible)

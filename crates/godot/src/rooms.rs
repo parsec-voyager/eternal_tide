@@ -503,6 +503,12 @@ impl ErRooms {
         fog.map_or(0.0, |f| f.distance * self.drone.lens_clip())
     }
 
+    /// How the rooms are drawn nearer than they are (Look::bent())
+    #[func]
+    fn drawn_bent(&self) -> Vector3 {
+        self.rooms.as_ref().map_or(Vector3::ZERO, |rooms| rooms.look.bent())
+    }
+
     #[func]
     fn readouts(&self) -> GString {
         GString::from(self.live.flight.as_ref().map(|f| self.drone.readouts(f)).unwrap_or_default().as_str())

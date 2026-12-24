@@ -1,7 +1,7 @@
 extends Node
 ## The app closed --after=<s> seconds after its map is loaded (0: at once; main.gd --map=<map> --test=res://tests/quit.gd),
-## or --after=<s> seconds after another's begun to load in its place (--then=<map>). tools/quit_check.sh looks at what
-## comes of it.
+## or --after=<s> seconds after another's begun to load in its place (--then=<map>); --picture: with a map's picture
+## (ui.gd's keep_thumbnail()) being saved. tools/quit_check.sh looks at what comes of it.
 
 const Args := preload("res://args.gd")
 
@@ -21,5 +21,7 @@ func _ready() -> void:
 		await get_tree().create_timer(2.0).timeout
 		main.load_map(next)
 	await get_tree().create_timer(after).timeout
+	if "--picture" in Args.user():
+		main.ui.keep_thumbnail(Image.create_empty(4000, 2500, false, Image.FORMAT_RGBA8), "quit")
 	print("QUIT ASKED %d" % int(1000.0 * Time.get_unix_time_from_system()))
 	get_tree().quit()

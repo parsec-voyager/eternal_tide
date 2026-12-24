@@ -26,6 +26,8 @@ mac="$HOME/Library/Application Support/Godot/app_userdata/Eternal Tide Drone Sim
 what=${1:-list}
 (( $# )) && shift
 newest() { ls -t $root/flights/*/*.jsonl 2>/dev/null | head -1 }
+# Where a flight's map is in the project: godot/maps/, or godot/tests/maps/ for one that only tests fly now
+map_path() { [[ -f $root/godot/maps/$1 || ! -f $root/godot/tests/maps/$1 ]] && print maps/$1 || print tests/maps/$1 }
 case $what in
   pull)
     mkdir -p $root/flights/quest $root/flights/mac
@@ -101,7 +103,7 @@ print(int(max(0.0, -best[1] - 2.0)))" $flight $most); fi
       $A shell "am force-stop $P; run-as $P rm -f files/tests/replay.jsonl"
     else
       before=$(ls "$mac" 2>/dev/null | sort | tail -1)
-      timeout $(( seconds + 120 )) $here/godot_test.sh $out --resolution 1280x720 -- --window --map=res://maps/$map --spectator --no-link --replay-state=$flight --flight-log --test=res://tests/replay_end.gd $extra > /dev/null 2>&1
+      timeout $(( seconds + 120 )) $here/godot_test.sh $out --resolution 1280x720 -- --window --map=res://$(map_path $map) --spectator --no-link --replay-state=$flight --flight-log --test=res://tests/replay_end.gd $extra > /dev/null 2>&1
       after=$(ls "$mac" 2>/dev/null | sort | tail -1)
       [[ -n $after && $after != $before ]] && mv "$mac/$after" $out/replay.jsonl
     fi
@@ -123,11 +125,11 @@ print(int(max(0.0, -best[1] - 2.0)))" $flight $most); fi
     # (its full path: an app opened has none of this shell's)
     ffmpeg=$(whence -p ffmpeg) || { print -u2 "flights.sh: a movie needs ffmpeg (brew install ffmpeg)"; exit 1 }
     map=$(python3 -c "import json,sys; print(json.loads(open(sys.argv[1]).readline())['h']['map'])" $flight) || exit 1
-    [[ -f $root/godot/maps/$map ]] || { print -u2 "flights.sh: no map $map in godot/maps/"; exit 1 }
+    [[ -f $root/godot/$(map_path $map) ]] || { print -u2 "flights.sh: no map $map in godot/maps/"; exit 1 }
     extra=("${@/#--from=/--replay-from=}")
     extra=("${extra[@]/#--to=/--replay-to=}")
     out=$(mktemp -d /tmp/er_movie.XXXXXX)
-    $here/godot_test.sh $out --resolution 1280x720 -- --window --map=res://maps/$map --spectator --no-link \
+    $here/godot_test.sh $out --resolution 1280x720 -- --window --map=res://$(map_path $map) --spectator --no-link \
       --replay-state=$flight --replay-smooth --replay-speed=0 --test=res://tests/replay_movie.gd \
       --movie=$movie --ffmpeg=$ffmpeg $extra > /dev/null 2>&1 &
     making=$!

@@ -898,16 +898,17 @@ headset hot from a suite): the strapwork torus 71.2 (12 of 297 under 65), the sm
 smooth monkey 69.1 at 72 Hz (124 of 699 under 65; 203 s at 90 Hz, the thermal guard). Taken up only where the user's
 flights show them, in this order (those that draw less or change the look only after every bug, the user's order of
 21 December):
-- The cells floor's levels drawn from the nearest out, as the substitution floor's are (5849da8: the Penrose
-  monkey's held slow moment 12.4 to 10.8 ms of GPU): the smooth monkey first, measured held as that was
-  (`tests/xr_gpu.gd` at a replayed moment, `--replay-hold`).
 - The stencil floor's price at the Penrose monkey's slow seconds (17 December, the user's choice, kept: their other
   flights' frame rates the same): 11.5 ms of GPU a frame against 10.8 with the levels pushed apart in depth, 68
   frames a second against 71 at the held moment, 65.9 against 67.8 over the flight's busiest minute (a level that
   reads and writes the stencil is filled in and refused pixel by pixel, where the GPU's coarse depth test dropped a
   hidden level's parts whole). Not yet tried: the levels' fog worked out at their corners (the fog is 0.6 ms there);
   the surface's depth pass drawn first of the solid things, not last (`surface_node()`'s 127), so frames behind the
-  floor are dropped before they're lit.
+  floor are dropped before they're lit: little to gain on the smooth monkey (24 December, in the cloud: 24 views at the
+  73 and 36 s moments of the user's flight, the same picture to the pixel, and the surface covers frames in 0 to 8% of
+  it), so only a segment of `tests/xr_gpu.gd` ("surface first") for when it next runs in the headset. The levels
+  themselves are drawn nearest first on every map since 17 December (b4459a6a; `tests/floor_order.gd` on the smooth
+  monkey: 600 frames, none out of order).
 - The Penrose monkey's GPU at its slow seconds, 13 to 15 ms: its near cuts 1.6 ms; the floor's look (matcap) a
   corner, not a fragment, ~1 ms before 72b406b (changes the shading a little: the user's eye first); Piece Size
   coarser in the headset (the user's call).
@@ -1316,15 +1317,6 @@ Tests and comments:
 - A scene map's mesh its map file doesn't name keeps its glTF material, unfogged (`scene.rs:497`). No map has
   one: the four scene maps' models and files name the same meshes, as the exporter writes them (18 December).
   Left as it is.
-
-### [ ] A flight that starts past 1,000 halvings stands still at first
-
-The smooth Darb torus opened at places 1,060 halvings down and dived at 3 heights a second (without a screen, in the
-cloud, 23 December 2026): 3 of 5 flights stood still for 3 to 18 s on the way. The first surface build took 13 to 14 s
-to come in, and later one place stood 7 s at 1,115 halvings, another 3 s at 1,109. A dive's next builds start from its
-last one's cells (`World::face_about_from()`); the first has none and walks from the top, and so would a climb's deep
-down (not flown). A dive that comes down from the top has no such wait, so it takes a deep place saved and opened again.
-Origin: the surface's cells' own; found flying after PR 33.
 
 ### [ ] Bars cut wrong beside a smooth map's uneven corner
 
@@ -1833,8 +1825,6 @@ whatever it points at; orbit turns as it would in flat space; there's no arrow y
   at one and a half, 37 at half a room), where in flat boxes as big it's about twice (16, 25, 55). It looks like a zoom,
   most of it in the last room.
 
-- Blender's cavity lines are off in the rooms: they'd take the wrong fog far off, as the beams are drawn nearer than they
-  are. To have them: the way out given as the material's normal, and the true distance to `lines.gd`.
 
 The order from here, each step flown before the next: the bare beams in the headset (both eyes, the fog, the rooms'
 size, whether the swelling is comfortable); clicks by what they point at, orbit and the arrow; the
@@ -1984,7 +1974,14 @@ ahead on 12 December, the user's choice: `org.eternaltide.flight`, the old app's
 
 ### [ ] A 72 to 90 Hz budget as a formal target
 
-### [ ] PC VR confirmed
+### [~] PC VR confirmed
+
+Origin: asked for by the user (24 December), for Steam. Last checked: 24 December, in a made-up headset alone.
+
+Built: the Windows and Linux game flown in a PC's headset, by "Fly in VR" in its start menu or a launch option's words
+(`docs/pc-vr.md`: how it starts and why not by itself, the controllers, what differs from the Quest's app). Left: a real
+headset, by its "What to try in a real one", on SteamVR and on Meta's own program (the user's Quest 3 by Link on a
+friend's PC is one way); then frame rates, and Steam's second launch option once the game has a page there.
 
 ### [ ] The README's demo video
 
