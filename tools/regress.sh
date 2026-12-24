@@ -123,7 +123,8 @@ fly() {
     [[ $word == @beside ]] && continue
     [[ $word == @test=* ]] && { test=${word#@test=}; continue }
     [[ $word == @after=* ]] && { after=${word#@after=}; continue }
-    [[ $word == @res=* ]] && { godot_args=(--resolution ${word#@res=}); continue }
+    [[ $word == @res=* ]] && { godot_args+=(--resolution ${word#@res=}); continue }
+    [[ $word == @fps=* ]] && { godot_args+=(--fixed-fps ${word#@fps=}); continue }
     if [[ $word == @public=* ]]; then
       word=${word#@public=}
       [[ -n $public && $word != no ]] && flight_args=(${flight_args:#${word%%=*}=*} $word)

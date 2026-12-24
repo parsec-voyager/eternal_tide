@@ -545,3 +545,10 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-24 `xr_shape_sky.gd` held every view to the display's rate at its start: the headset had the app at 90 Hz for its
   first half second, so four views at 72 were told slow (most likely: the rate it read was never said) -> it's read at
   each view, and said.
+- 12-23 the free camera was never flown out for more than seconds: after some 90 s its move was past what a Vector3
+  holds, and the drone lost -> regress `far_out` and `far_out_sphere`.
+- 12-23 Lens Clip was tested only with its object nearer than the clip end: farther, the clip start went past the clip
+  end and nothing was drawn -> `features.rs`'s `lens_clip_stops_short_of_the_clip_end`.
+- 12-24 `replay_smooth` failed twice on GitHub's Mac with nothing wrong in what it tests: a slow frame is one long
+  straight step of the autopilot's dive, so the flight the curve is held against was uneven itself (one frame of 120 ms
+  in 500 is enough) -> regress flies it with every frame 1/72 s long (`@fps=72`).

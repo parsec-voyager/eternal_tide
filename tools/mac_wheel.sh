@@ -57,7 +57,7 @@ wheel=${wheel[1]}
 print "mac_wheel: the wheel's tests ($wheel:t)"
 scratch=$(mktemp -d)
 cp -R python $scratch/python
-rm -f $scratch/python/eternal_return_core/_native*.so
+rm -f $scratch/python/eternal_return_core/_native*.so(N)
 $python -m zipfile -e $wheel $scratch/python/
 cp -R vectors $scratch/vectors
 ERC_IMPL=native $python -I $scratch/python/tests/test_vectors.py | tail -1
