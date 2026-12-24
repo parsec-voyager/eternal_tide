@@ -2,13 +2,15 @@
 //! exactly in Q(sqrt 5), and it, a room with two six-sided walls and a flat box against what must hold in any: the same
 //! room by every way there, nothing changed by crossing a wall, the nearest beam of all, no jump in how far it is. Then
 //! what's drawn (rooms::beams, rooms::sight): the beams' surface against its own drawing, and the picture against sight
-//! lines followed step by step through the rooms.
+//! lines followed step by step through the rooms. Last, points kept (rooms::marks): the way back to them from anywhere,
+//! what a ray points at, and going round one.
 
 use dashu::base::BitTest;
 use dashu::integer::{IBig, UBig};
 use dashu::rational::RBig;
 use eternal_return_engine::numbers::Q5;
 use eternal_return_engine::rooms::beams::{Beams, Drawn};
+use eternal_return_engine::rooms::marks::Mark;
 use eternal_return_engine::rooms::sight::{Seen, Sight, side};
 use eternal_return_engine::rooms::{Address, Place, Point, Pose, Room, Space};
 use std::collections::{HashMap, HashSet};
@@ -941,4 +943,194 @@ fn no_room_in_view_is_left_out() {
     }
     // A plane that's nowhere in the curved space cuts nothing off
     assert_eq!(side(Space::Curved, [0.1, 0.0, 0.0, 1.0]), None);
+}
+
+// ----- points kept -----
+
+fn less(a: V3, b: V3) -> V3 {
+    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+}
+
+/// v turned about an axis, as far (radians) as it's long
+fn turned(by: V3, v: V3) -> V3 {
+    let angle = length(by);
+    let axis = by.map(|x| x / angle.max(1e-300));
+    let along: f64 = (0..3).map(|k| axis[k] * v[k]).sum();
+    let across = [axis[1] * v[2] - axis[2] * v[1], axis[2] * v[0] - axis[0] * v[2], axis[0] * v[1] - axis[1] * v[0]];
+    std::array::from_fn(|k| angle.cos() * v[k] + angle.sin() * across[k] + (1.0 - angle.cos()) * along * axis[k])
+}
+
+#[test]
+fn the_way_back_to_a_kept_point() {
+    let mut random = Random(16);
+    for (name, room, size) in rooms() {
+        for round in 0..60 {
+            // Kept somewhere (a room or more from the first), and flown away from straight, up to a thousand rooms and
+            // more: far past where a float holds the point's own numbers. The way back is the same line
+            let mut place = somewhere(&room, &mut random, size);
+            place.step(&room, random.way().map(|x| x * 6.0 * size * random.next()));
+            let mark = Mark::of(&place);
+            let far = size * [0.0, 0.3, 3.0, 40.0, 1500.0][round % 5] * random.next();
+            let flown = random.way().map(|x| x * far);
+            place.step(&room, flown);
+            let back = mark.seen(&room, &place.address).way(&room, &place);
+            let off = length([0, 1, 2].map(|k| back[k] + flown[k]));
+            assert!(off < 1e-9 * (size + far), "{name}: {off} off the way back, {far} on");
+            let drawn = mark.seen(&room, &place.address).drawn(&room, &place);
+            let long = if room.space == Space::Curved { far.tanh() } else { far };
+            let off = length([0, 1, 2].map(|k| drawn[k] * far + flown[k] * long));
+            assert!(off < 1e-9 * (size + far) * long.max(1e-3), "{name}: {off} off where it's drawn, {far} on");
+        }
+        // The walls between two rooms lead from the one to the other, and none is crossed for nothing
+        for _ in 0..60 {
+            let mut walk = |from: &Address, steps: usize| {
+                let mut address = from.clone();
+                (0..steps).for_each(|_| address.cross(&room, random.below(room.walls.len())));
+                address
+            };
+            let shared = walk(&Address::default(), 12);
+            let (a, b) = (walk(&shared, 9), walk(&shared, 9));
+            let between = a.from(&room, &b);
+            let mut there = b.clone();
+            between.walls().iter().for_each(|&wall| there.cross(&room, wall as usize));
+            assert_eq!(there, a, "{name}: from {b:?} by {between:?}");
+            assert_eq!(a.from(&room, &a), Address::default(), "{name}");
+            assert_eq!(a.from(&room, &Address::default()), a, "{name}");
+            assert_eq!(between.walls().len(), b.from(&room, &a).walls().len(), "{name}: another way back");
+        }
+    }
+}
+
+#[test]
+fn a_ray_meets_the_beam_its_pointed_at() {
+    let mut random = Random(17);
+    for (name, room, size) in rooms() {
+        let beams = Beams::new(room.space, THICK * size);
+        let (far, mut met, mut unmet) = (3.0 * size, 0, 0);
+        for _ in 0..300 {
+            let (place, way) = (free(&room, &beams, &mut random, size), random.way());
+            let truly = sight_line(&room, &beams, &place, way, far);
+            let ray = beams.ray(&room, &place, way, far, 1e-7);
+            match (truly, &ray) {
+                (Some(a), Some((b, there))) => {
+                    assert!((a - b).abs() < 1e-4 * size, "{name}: met {b} on, not {a}");
+                    let mut straight = place.clone();
+                    straight.step(&room, way.map(|x| x * b));
+                    assert_eq!(straight.address, there.address, "{name}");
+                    assert!(off(&straight.pose, &there.pose) < 1e-9, "{name}: not straight there");
+                    met += 1;
+                }
+                (None, None) => unmet += 1,
+                _ => panic!("{name}: met {truly:?} on, the ray {:?}", ray.map(|r| r.0)),
+            }
+        }
+        assert!(met > 50 && unmet > 5, "{name}: {met} met, {unmet} not");
+        // As fine as an angle it stops by the first beam that's that near, as seen from the start, or in it (a graze
+        // between two of its steps may go by)
+        let (fine, mut stopped) = (0.05, 0);
+        let near = |far: f64| fine * if room.space == Space::Curved { far.sinh() } else { far };
+        for _ in 0..60 {
+            let (place, way) = (free(&room, &beams, &mut random, size), random.way());
+            let ray = beams.ray(&room, &place, way, far, fine);
+            let (mut on, end) = (place.clone(), ray.as_ref().map_or(far, |r| r.0));
+            for k in 1..100 {
+                on.step(&room, way.map(|x| x * end / 100.0));
+                let (clear, on) = (beams.surface(&room, &on).distance, end * k as f64 / 100.0);
+                let by = end - on < 2.0 * near(on);
+                assert!(clear > 0.7 * near(on) || by, "{name}: past a beam {clear} off");
+            }
+            if let Some((far, there)) = ray {
+                let clear = beams.surface(&room, &there).distance;
+                assert!(clear <= near(far), "{name}: stopped {clear} off a beam, {far} on");
+                stopped += 1;
+            }
+        }
+        assert!(stopped > 20, "{name}: {stopped} stopped");
+        // One that passes a beam by a little less than the angle it's to be as fine as meets it, by more doesn't: past
+        // the nearest beam, along it neither
+        for fine in [0.01, 0.05] {
+            let mut passed = 0;
+            for _ in 0..40 {
+                let place = free(&room, &beams, &mut random, size);
+                let beam = place.beam(&room);
+                let (to, away) = (beam.way.map(|x| x / beam.distance), beam.distance);
+                // (seen from the eye, a round thing as far and as thick has its edge at the angle whose sine is this)
+                let half = THICK * size;
+                let edge = if room.space == Space::Curved { half.sinh() / away.sinh() } else { half / away }.asin();
+                // Across the beam: its line runs square to the way there, so turned about the line
+                let mut ahead = place.clone();
+                ahead.step(&room, beam.way);
+                let [i, _] = beam.walls;
+                let out = room.walls[i];
+                let n: V3 = std::array::from_fn(|k| {
+                    (0..3).map(|row| ahead.pose[k][row] * out[row]).sum::<f64>()
+                        - if room.space == Space::Curved { ahead.pose[k][3] * -out[3] } else { 0.0 }
+                });
+                let line = [to[1] * n[2] - to[2] * n[1], to[2] * n[0] - to[0] * n[2], to[0] * n[1] - to[1] * n[0]];
+                if edge > 0.3 || length(line) < 0.3 {
+                    continue;
+                }
+                let line = line.map(|x| x / length(line));
+                let reach = away + 0.2 * size;
+                let at = |by: f64| beams.ray(&room, &place, turned(line.map(|x| x * by), to), reach, fine).is_some();
+                // (the beam has eight sides: an edge between two of them is 8% farther out than a round one's)
+                assert!(at(0.9 * edge) && at(0.92 * edge + 0.8 * fine), "{name}: missed by {fine}");
+                assert!(!at(1.09 * edge + 1.3 * fine), "{name}: met {fine} past it");
+                passed += 1;
+            }
+            assert!(passed > 5, "{name}: {passed} beams passed by");
+        }
+    }
+}
+
+#[test]
+fn a_drone_goes_round_a_kept_point() {
+    let mut random = Random(18);
+    for (name, room, size) in rooms() {
+        for round in 0..12 {
+            let far = size * [0.2, 1.0, 3.0][round % 3] * (0.7 + 0.3 * random.next());
+            let start = somewhere(&room, &mut random, size);
+            let mut place = start.clone();
+            place.step(&room, random.way().map(|x| x * far));
+            let mark = Mark::of(&place);
+            place = start.clone();
+            let to = mark.seen(&room, &place.address).way(&room, &place);
+            assert!((length(to) - far).abs() < 1e-9 * size, "{name}");
+            // Round it once, square to the way there, in even steps, short ones and as long as a fast turn's. The drone
+            // turns more than the way round does, by about the cosh of how far it is: a step's two ends and the middle
+            // make a triangle, whose half angles' tangents are that far apart
+            let out = to.map(|x| x / far);
+            let side = random.way();
+            let along: f64 = (0..3).map(|k| side[k] * out[k]).sum();
+            let round_it: V3 = std::array::from_fn(|k| side[k] - along * out[k]);
+            let round_it = round_it.map(|x| x / length(round_it));
+            let longer = if room.space == Space::Curved { far.cosh() } else { 1.0 };
+            let steps = (std::f64::consts::TAU * longer / [0.01, 0.1][round % 2]).ceil();
+            let turn = 2.0 * (longer * (std::f64::consts::PI / steps).tan()).atan();
+            // The drone's axes along the flat ones, the place's
+            let mut axes = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+            let (mut farthest, mut nearest, mut rooms) = (far, far, HashSet::new());
+            for _ in 0..steps as usize {
+                let pivot = mark.seen(&room, &place.address).drawn(&room, &place);
+                // (the turn's axis stays with the drone)
+                let by = round_it.map(|x| x * turn);
+                let by: V3 = std::array::from_fn(|k| (0..3).map(|a| axes[a][k] * by[a]).sum());
+                // The flat drone turned about the flat pivot, and its straight way there flown here
+                place.round(&room, less(pivot, turned(by, pivot)));
+                axes = axes.map(|axis| turned(by, axis));
+                let way = mark.seen(&room, &place.address).way(&room, &place);
+                let long = length(way);
+                (farthest, nearest) = (long.max(farthest), long.min(nearest));
+                let looked: V3 = std::array::from_fn(|a| (0..3).map(|k| axes[a][k] * way[k]).sum::<f64>() / long);
+                assert!(length(less(looked, out)) < 1e-9, "{name}: {far} off it looks {looked:?}, not {out:?}");
+                rooms.insert(place.address.clone());
+            }
+            assert!(farthest - nearest < 1e-9 * size, "{name}: {nearest} to {farthest} off it");
+            assert!(far < size || rooms.len() > 2, "{name}: {} rooms on the way", rooms.len());
+            // All the way round: where it was, looking as it did (a flat one's axes are as they were, not these)
+            let back =
+                place.way(&room, &in_room(&room, &place.address, &from_home(&room, &start.address, &start.pose[3])));
+            assert!(length(back) < 1e-9 * size, "{name}: {far} off it, {} from the start", length(back));
+        }
+    }
 }

@@ -16,7 +16,8 @@ Google's Photorealistic 3D Tiles, flown on the Mac, in the Quest 3 and in Blende
   decode. In Godot, true ECEF meters in f64, no warp. The altitude readout is the nearest ground.
   `ErEarth.look_from(lat, lon, height, heading, pitch)` places the drone.
 - The panel's View > Earth: tile error, motion, valley, floor, base. The headset uses 2.5 times the tile error
-  (`HEADSET_ERROR`); in the Quest at most 24 workers and 400 MB.
+  (`HEADSET_ERROR`); in the Quest at most 24 workers and 400 MB (on a computer 500), three times that on a shape and for
+  made-up tiles. What a view needs is never dropped, so it can take more.
 
 ## Making the map
 
@@ -26,7 +27,8 @@ From the add-on's repo: `Blender -b ~/blender_tests/sphere/earth/google_earth.bl
 ## On other shapes
 
 A map with a `"shape"` has the Earth wrapped onto it instead of its globe, keeping angles: bent and stretched from far
-away, ordinary ground close in. The user's Google map has none and is drawn as ever.
+away, ordinary ground close in. Its tiles are Google's (`"tiles": "google"`: the user's wish for both monkeys, 24
+December) or made up. The user's Google map has no shape and is drawn as ever.
 
 - `tools/wrap_shape.py` works the wrap out once, from any closed mesh without handles, into a file:
   a fine mesh whose every point knows where on the Earth it is, the way up and how many times its size the ground is
@@ -60,8 +62,17 @@ away, ordinary ground close in. The user's Google map has none and is drawn as e
   with another shader for the ground or the sky).
 - `tests/shape_views.gd` takes pictures from given places, `tests/shape_dive.gd` a dive's, each waiting for its
   tiles.
-- Google's tiles haven't been tried on a shape. Their terms (read 23 December 2026) say nothing of bending them: ask
-  Google before a store version has it, and never save bent tiles to a file.
+- Google's tiles are bent as they're drawn, never saved bent, and their credits stay flat on the screen. Google's terms
+  (read 23 and 24 December 2026) say nothing of bending them: ask Google before a store version has it.
+  - Google's coarsest tiles are rough: corners up to 200 km under the sea and 40 km over it, boxes thousands of
+    kilometers deep. On ground scaled 32 times that would come out of the shape's other side, so heights are held to
+    what ground there can be (`geo::heights()`).
+  - A view takes in more ground than on the globe: 615 and 570 tiles low over a town on the two monkeys, 463 on the
+    globe, 1,150 and 1,060 MB for 730. With the globe's memory, looking back loaded 400 tiles again.
+  - Bending a dense tile (19,000 points) takes 9 ms: a point's triangle is looked for in the last point's first, and an
+    edge inside one isn't tested for a bend. It was 30.
+  - Tested against a stand-in on the same machine, made-up ground served as Google serves its tiles: no session of
+    Google's was started for it.
 
 ## The API key
 
@@ -78,8 +89,9 @@ and Tokyo holds; `--dive=<s>`) in one command.
   (`Tileset::trouble()`).
 - A city tile is about 0.9 MB as RGBA with mipmaps (Tokyo at 400 m: 224 tiles, about 520 MB).
 - The quota is 12,000 tile requests a minute (200 a second).
-- Every Earth load (Back to Start, cycling maps, each test run) starts a new billed Google session (a "root
-  request"): count them, and prefer the free tests.
+- Every run that flies Google's tiles, a test's too, starts a billed Google session (a "root request"): count them, and
+  prefer the free tests. All the run's maps of them share it (`KEPT_ROOTS`, `crates/earth/src/loader.rs`), until it runs
+  out.
 - A map's file changed while it's flown (`godot/reload.gd`) keeps the tiles as they're loaded, and no request is made,
   unless it names other tiles or another shape (`ErEarth.take_tiles()`).
 

@@ -3,9 +3,10 @@ hand like tools/sphere_map.py's maps: the flight's settings and the sky taken fr
 
     python3 tools/shape_map.py <exported map> <tiles> <shape> <out.earth.json> [--even] [--lens mm]
 
-The tiles: "made-up:<folder>" (tools/made_up_planet.py), no network and no Google. The shape: a file of
-tools/wrap_shape.py's, or "none" for the plain globe, to compare with. The fog and the haze are as high as the ground under
-them is stretched, unless --even: then they're as high all over. The map starts 30,000 km in front of the shape.
+The tiles: "google" (the player's own key, and a billed session a run), or "made-up:<folder>"
+(tools/made_up_planet.py), no network and no Google. The shape: a file of tools/wrap_shape.py's, or "none" for the plain
+globe, to compare with. The fog and the haze are as high as the ground under them is stretched, unless --even: then
+they're as high all over. The map starts 30,000 km in front of the shape.
 """
 
 import argparse

@@ -319,6 +319,12 @@ impl Tileset {
         let google = source == GOOGLE;
         let mut source = source;
         let mut trouble = None;
+        if source.starts_with(SOURCE) || matches!(form.globe, Globe::Shape(_)) {
+            // (a made-up planet's pictures have the walls' in them, and are made again if dropped: slower than a decoding.
+            // And on a shape a view takes in more ground than the round Earth's shows, half again as many tiles low over a
+            // town: past what's kept, every turn of the head loaded them all again)
+            limits.memory *= 3;
+        }
         if let Some(folder) = source.strip_prefix(SOURCE) {
             match Planet::at_path(folder) {
                 Ok(planet) => {
@@ -326,8 +332,6 @@ impl Tileset {
                     source = ROOT;
                     // (nothing to wait for: the work is all in the decoders)
                     limits.workers = 2;
-                    // (its pictures have the walls' in them, and are made again if dropped: slower than a decoding)
-                    limits.memory *= 3;
                     limits.decoders =
                         std::thread::available_parallelism().map_or(2, |n| n.get().saturating_sub(1).clamp(1, 4));
                 }

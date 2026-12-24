@@ -882,23 +882,6 @@ working memory and the n 16 recuts measured on the Mac as above, the supplier's 
 timed as above, the late replay cuts measured again from a cool Mac; the headset's soak of c575d49 as above (SOAK FAIL
 by 2 frames, both the renderer's; the rung cuts' seconds over 20 ms 7).
 
-### [ ] A far-off frames level now and then holds fewer tiles than the window it's built for
-
-A lead, not run down. Two stores of kept levels given the same calls (the scratch build that proved the kept
-levels' trim, neither store trimmed) should hand a far-off frames build the same tiles within its window. In 30 s
-dives at 32 heights a second they did not for 3 of 3,926 levels on the Penrose plane (2 to 26 tiles well inside
-the window in one and not in the other, levels 32 to 37 coarser than the finest drawn), and the tint's bar under
-the drone differed twice in 2,948 answers (a level 60 coarser, the same 2,097 tiles in both); with one store
-trimmed the counts are the same (3 and 4 of 4,100 and 1,740 levels, the bar once in 3,000), in levels the trim
-never touches. Builds' own tiles never differed inside their windows. Suspected, not shown: a frames build that
-cuts a level for its own window without waiting (`Levels::tiles_apart()`) keeps its cut over a kept one that
-doesn't cover that window, and the far-off build then reads a level that no longer covers its own; or the scratch
-build's second store sees the calls in another order. What it would look like: a far-off level drawn with a few
-tiles' frames missing for one build.
-Origin: found 22 December 2026 by the comparison build for the kept levels' trim (a scratch patch, not in the
-repository).
-Last checked: 2026-12-22, 77b3169: the counts above, without a screen on a Linux machine.
-
 ### [ ] 72 frames a second in the headset on every map
 
 A 15-minute soak after a battery is a hot headset's (18 December: `darb_torus_smooth_frames`, 50 degrees, its
@@ -1332,8 +1315,9 @@ Left from the levels' depth pushes (the stencil orders them now), each a look to
   step: looser, fewer levels wait on builds, so fewer pops where builds land late.
 - A substitution floor's near cuts held to the point below (`sub_patches.rs:1217-1236`, a `BelowAt` a cut a tick,
   the engine's three roots kept): for a tilt of 0.1% of the height that can't come out in front now.
-- `PATCH_PIECE` 4096 may go higher (it cuts only the 16 cells by a patch's point since 18 December: little left
-  to gain). The levels' shader still has the plain surface's `push` (`lib.rs:161`);
+- `PATCH_PIECE` 4096 may go higher (it cuts only the 16 cells by a patch's point since 18 December, and the
+  supertiles by the foot since 24 December: little left to gain, 1 to 2% of the floor's triangles at the usual clip,
+  10 to 20% with the lens clip pushed far out). The levels' shader still has the plain surface's `push` (`lib.rs:161`);
   `sub_patches.rs:725-746` works out `room` and `tight` and drops them.
 
 Tests and comments:
@@ -1350,6 +1334,17 @@ Tests and comments:
 
 Cosmetics, if seen: beam ends on uneven meshes, pinholes on bent quads' floors, speckled crossings far away,
 strapwork bends on arbitrary meshes.
+
+### [ ] A dark strip along the ground's near edge with the lens clip pushed out
+
+With the clip start past the ground below (20 of the drone's sizes and up), the floor's bars end where the near plane
+cuts the ground, and under that edge a dark strip goes on toward the eye, over half as tall as the ground's own part of
+the picture. It grows and drops back by turns in a dive, by 4% of the picture in a frame every loop or so on
+`plane_penrose_frames`; on the smooth Penrose monkey at 100 sizes, looking down, it's the whole picture, there one frame
+and gone the next (54%). Likely the map's own surface, drawn behind the levels: not looked into. Seen with the pop
+detector's view (`xr_loops.gd`), the clip start set by hand; nobody has reported it.
+Origin: found by the check for flicker of the supertiles' finer bars, 24 December 2026; the same before that change.
+Last checked: 2026-12-24, on bc378bd, in the cloud.
 
 ### [~] The shaders' guards against dividing by 0: their cost in the headset
 
@@ -1424,44 +1419,6 @@ is some 4 ms of the headset's GPU and a draw call 3 to 4 microseconds.
 
 Origin: the cut in two since c6b5832 (8 December, the beams' bend), on every map; found by the count above.
 Last checked: 2026-12-24, on 6672e11, in the cloud (software drawing: counts and pictures, no frame rates).
-
-### [ ] The floor's parts by their distance from the eye (A1's 4b: a pushed lens's millions of triangles)
-
-A patch level's bars are cut into parts by the nearest the view draws (the drone's height, or the clip start pushed
-out), every cell alike: the cells far from the foot cut as finely as the one under it. The user's smooth knot flight
-of 12 December with lens clip pushed out (clip start 460,000 units): the coarse patches (cells of a million to 170
-million units, 12 cells out) were cut up to 256 ways, 5 million triangles (the map's usual 0.3 to 0.5). Each cell's
-parts by its own distance from the eye, as the near cuts already are.
-Open again since 17 December: the floor's levels are ordered by the stencil now, not pushed apart in depth (the
-user's choice; `util.rs`'s `stenciled()`), so a part's sag off a curved surface (curve x part^2 / 8) no longer has to
-stay within a level's push: only within the plain surface's 2% of the distance behind, and what the eye sees of a
-chord. Both earlier tries (below) were reverted for what that sag did in depth; the parts are 4 times as far across
-already (`PATCH_PIECE` 4096). Test any next try with the floor test on the flat plane and the loops test on the
-triangles monkey, several runs each, before anything else.
-Also seen: a dive down near a corner of faces (9 faces near, 1 run in 10) flashed at loops 17 to 25 where its
-levels didn't change at all (the coarse levels' builds swapped, same size): look again once the above is done.
-
-16 December, 5b46d66 again on the day's code (Mac, plane_2x2_triangles' floor test, 9 runs; the triangles monkey's
-loops test, 3): the floor pops 1.0 to 1.4% in 7 runs (as before it), but 15.3% in one; the monkey 3 to 6 pops (at
-most 2.8%) where battery 39 had 1. The 15% pop's pictures (tools/godot_test.sh gives the test its own folder as
---out: pop01_before/after.png there): the cyan tile cores of one level gone gold, the bars' lines unchanged on top:
-the coarsest level (1004) let go the frame before, as levels are, and where it had covered, the plain surface's tint
-(the giant level's gold) shows, not the next finer level. So the next finer level's whole cells (past the cells cut near)
-lose to the plain surface pushed behind everything: a depth question (whole cells' depth against the plain surface's,
-not the bend: the plane is flat). Start there: the next level's whole cells and the plain surface in one held frame.
-
-Then 5b46d66 (by distance and bend; the pushed-lens knot 6.7 to 1.0 million patch triangles), reverted: Mac battery
-37's floor test on the flat plane_2x2_triangles 9.5% of the picture in a frame (before: 0.8 to 1.3%); A/B 3 runs
-each, 6.6/1.0/3.7% against 1.1/1.1/1.3%. Flat, so not the bend: cells drawn whole past 2 change what's drawn some
-other way (their depth against the near cuts' or the coarser levels'?). Test any next try with the floor test on
-the plane and the loops test on the triangles monkey, several runs each, before anything else.
-
-Tried 15 December (b33089a, reverted): every cell past 2 cells from the lattice point drawn whole: the pushed-lens
-knot's patch triangles 6.7 to 1.0 million, the held pictures the same, but the loops test on the triangles monkey
-showed a coarse level's gold bar over the whole view for a frame (one run in three): the parts also carry the bend
-(the shader bends at their corners; a whole bar over a coarse cell is the chord, off the curved surface by curve x
-cell^2 / 8, past the layers' push). The rule wants each cell's parts by its distance from the eye AND by the bend:
-part^2 x |curve| / 8 under the push between layers at that distance (the patch's curve_xx/xy/yy, in its units).
 
 ### [ ] View Reach on by default; the icosahedron Sierpinski sphere at 72
 
@@ -1544,11 +1501,16 @@ Left:
   the size each way; with the hidden tiles drawn too, up to 8.7 high up and 10.0 low down. No ground missing in the
   eight pictures. Left: a long dive's memory there, and how it flies (the pilot's flight above).
 - The monkeys' own meshes joined into one closed surface (head and eyes) by scripts that aren't in the repo.
-- Google's tiles on a shape: not tried (a billed session, the user's to start), and their terms are silent on bending.
-  The synthetic tileset, whose tiles are made as theirs are, goes on.
+- Google's tiles on both monkeys, the user's wish of 24 December ("i wanted them to use google earth tiles via the
+  api"): ready, flown only with made-up ground served as Google serves its tiles (its rough coarse tiles too). The first
+  flight with Google's own is the user's (a billed session). Their terms are silent on bending: ask Google before a
+  store version has it.
 
-Last checked: 2026-12-24, this pull request: the flights above, in the cloud with software drawing; the Earth
-as it was, five views nine times over against main's (the same to the last pixel but in two runs, 1 to 3 pixels of
+Last checked: 2026-12-24: Google's tiles, by a stand-in for its server on the same machine: four views of each monkey as
+with the made-up ground directly (over 24 levels of 255 apart in at most 0.02% of the pixels), and with coarse tiles as
+rough as Google's (0.19%, 0.28 before their heights were held); nothing standing in, nothing missing; `reload_map` with
+the autopilot's dive and climb on both, PASS; round and back over a town, 2 s for 13. Before that, the same day: the
+flights above, in the cloud with software drawing; the Earth as it was, five views nine times over against main's (the same to the last pixel but in two runs, 1 to 3 pixels of
 230,400, why isn't known; main's own runs were all the same; made before the last two mends, which change nothing on a
 globe), `earth_synthetic` and `fast_approach` (16 dives) PASS. The cheaper sky and the eased horizon, the same day: old and
 new pictures from six views of each monkey (the same to the eye but on the flat-faced one from 200 km up, where the far
@@ -1809,7 +1771,7 @@ How it fits (calculated in the cloud, 22 December; nothing tried in Godot or the
   meet alike: every endless wall has one color.
 - A 4 x 4 matrix a room, one more step for each corner in the shader (its place over its fourth number: straight lines
   stay straight), a ball about the head that serves both eyes. The nearest beam is always one of the drone's own
-  room's 30. The core's flight is as it is, but for orbit, which needs a curved version.
+  room's 30. The core's flight is as it is, orbit too (below).
 - The fog's end sets the load: with rooms 20 m across and made-up windows, a typical view has 434,000 triangles with the
   fog ending at 49 m and 825,000 at 56 m. The headset's own flights want under 800,000.
 - The general form: any room whose walls all meet at right angles, flat boxes too; the map's file lists the walls.
@@ -1832,13 +1794,11 @@ the rooms round a room. Tested with no picture on the dodecahedron, a room with 
 1,000 windows out and back end in the same room and place, against the same way worked out exactly; circling a beam
 turns the drone by 106.26 degrees; no beam is nearer than the room's own; how far the nearest one is never jumps. In the
 cloud a step takes 0.3 microseconds, the nearest beam 0.2, and the 13,157 rooms that matter with the fog ending at 49 m
-are listed in 24 ms, once a map. Left for their own steps: rays, which rooms are in view, the arrow home (the address
-gives the way, but the distance needs a shared exponent past some 440 rooms), an address and pose in a replay.
+are listed in 24 ms, once a map. Left for its own step: an address and pose in a replay.
 
 The bare beams fly in the game (23 December, tested on the Mac; not in the headset yet). The map is `rooms.rooms.json`,
 made by `tools/rooms_map.py`: 20 m rooms, beams 1.2 m thick, drawn as far as 54 m in fog that ends at 80 m, the room the
-flight started in orange. Auto scale and stop at surface work off the nearest beam; a click always selects the beams,
-whatever it points at; orbit turns as it would in flat space; there's no arrow yet.
+flight started in orange. Auto scale and stop at surface work off the nearest beam.
 - `rooms_flight.gd` flies through the window straight ahead, once round a beam (four rooms, back in the first), at a beam
   at full throttle (it stops, a thousandth of its size), and by the sticks. The picture was compared with sight lines
   followed exactly through the rooms: the same but at 0.3% of the pixels, all beside an edge.
@@ -1849,9 +1809,23 @@ whatever it points at; orbit turns as it would in flat space; there's no arrow y
   at one and a half, 37 at half a room), where in flat boxes as big it's about twice (16, 25, 55). It looks like a zoom,
   most of it in the last room.
 
+Finding your way in them (24 December, tested in the cloud; not in the headset yet, so some of it may change):
+- A click selects the beam it points at, as far as they're drawn (54 m), and keeps the point: orbit, zoom and tidal lock
+  go about it till the drone is farther from it than that. Zoom ends at the beam's surface, or at one in the way. With no
+  beam there the click lets go, as at the sky on other maps. With no point kept, orbit goes round the nearest beam, the
+  point that was nearest as it was switched on.
+- Orbit follows the curved space with the core's flight as it is: the core is told the point where it's drawn, 12 m off
+  at the most, and a flat turn about there is exactly the curved one about the point itself, as far from it all the way
+  and looking at it. The sticks turn the drone as fast as ever, so a far thing takes longer to go round, as the way
+  round is longer: at 33 m, seven turns of the drone for one round, through some 40 rooms. A round goes on through the
+  beams in its way.
+- The arrow home stands round the HUD's ring and points the way to turn; within its circle it's a little house on the
+  place itself. None in the first room. The way is exact after thousands of rooms.
+- `rooms_flight.gd` clicks 40 ways against the picture, orbits a beam 33 m off once round, zooms in to it from both
+  sides and checks the mark from 21 places; `xr_rooms.gd` checks the mark in the headset.
 
-The order from here, each step flown before the next: the bare beams in the headset (both eyes, the fog, the rooms'
-size, whether the swelling is comfortable); clicks by what they point at, orbit and the arrow; the
+The order from here, each step flown before the next: all of this in the headset (both eyes, the fog, the rooms'
+size, whether the swelling and orbit are comfortable, where the arrow stands); the
 room's look, designed in Blender and exported, its drawing on the trees' own; Blender's drawing; the endless walls. To
 watch for: in the headset the farthest room looks only 12 m away with 20 m rooms, which may feel cramped.
 

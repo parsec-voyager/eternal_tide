@@ -438,6 +438,14 @@ impl Shape {
         Some(Shadows { rows, margin: margin as f32 })
     }
 
+    /// A way's three weights in a triangle's corners, not yet made to add up to 1: all of one sign where it goes through it
+    fn weights(&self, triangle: usize, way: V3) -> [f64; 3] {
+        let [a, b, c] = self.triangles[triangle].map(|i| self.ways[i as usize]);
+        // (differences from the way itself, so three numbers near nothing don't come of ones near 1)
+        let (a, b, c) = (sub(a, way), sub(b, way), sub(c, way));
+        [dot(way, cross(b, c)), dot(way, cross(c, a)), dot(way, cross(a, b))]
+    }
+
     /// The triangle a way from the Earth's center goes through, and its corners' weights there
     fn found(&self, way: V3) -> (usize, [f64; 3]) {
         let mut best = (0usize, [1.0, 0.0, 0.0], f64::NEG_INFINITY);
@@ -452,10 +460,7 @@ impl Shape {
                 continue;
             }
             for t in &self.by_way.order[node.first as usize..(node.first + node.count) as usize] {
-                let [a, b, c] = self.triangles[*t as usize].map(|i| self.ways[i as usize]);
-                // (differences from the way itself, so three numbers near nothing don't come of ones near 1)
-                let (a, b, c) = (sub(a, way), sub(b, way), sub(c, way));
-                let w = [dot(way, cross(b, c)), dot(way, cross(c, a)), dot(way, cross(a, b))];
+                let w = self.weights(*t as usize, way);
                 let whole = w[0] + w[1] + w[2];
                 if whole <= 0.0 {
                     continue;
@@ -511,6 +516,16 @@ impl Shape {
     pub fn ground(&self, way: V3) -> Spot {
         let (triangle, weights) = self.found(way);
         self.spot(triangle, weights)
+    }
+
+    /// ground(), with the triangle it's in: `last`, if it's in that one (a tile's points are mostly in the same few)
+    pub fn ground_near(&self, way: V3, last: usize) -> (Spot, usize) {
+        let w = self.weights(last, way);
+        let whole = w[0] + w[1] + w[2];
+        // (on the far side of the Earth all three are under nothing)
+        let (triangle, w) =
+            if whole > 0.0 && w.iter().all(|x| *x >= 0.0) { (last, w.map(|x| x / whole)) } else { self.found(way) };
+        (self.spot(triangle, w), triangle)
     }
 
     /// The point of the Earth that way from its center and h meters high, on the shape
@@ -697,6 +712,21 @@ pub(crate) mod tests {
             let t = k as f64 * 3.1e-4;
             let step = length(sub(at(t + 1e-9), at(t)));
             assert!(step < 2.5e-9 * RADIUS, "{t}: {step}");
+        }
+    }
+
+    /// The ground's the same looked for from another triangle: the last point's, the one across the Earth
+    #[test]
+    fn from_the_last_triangle() {
+        let shape = waisted(12);
+        let mut last = 0;
+        for k in 0..20000 {
+            let t = k as f64 * 3.1e-4;
+            let way = times(unit([t.cos(), t.sin(), 0.8 * (3.0 * t).sin()]), if k % 7 == 0 { -1.0 } else { 1.0 });
+            let (spot, triangle) = shape.ground_near(way, last);
+            let whole = shape.ground(way);
+            assert!(length(sub(spot.place, whole.place)) < 1e-6 && length(sub(spot.up, whole.up)) < 1e-6, "{t}");
+            last = triangle;
         }
     }
 

@@ -459,6 +459,8 @@ func list_page() -> void:
 		# (only on a computer with a headset's program on it)
 		var vr := add_pill("Fly in VR", main.start_over.bind(true))
 		vr.position = Vector2(with.position.x + with.size.x - vr.size.x, with.position.y - vr.size.y - 14.0)
+		# (the arrows come to it before the one under it, and the list ends on that one with it or without)
+		root.move_child(vr, with.get_index())
 
 
 ## What a device is called (DEVICES): a PC's headset's controllers may be anyone's
