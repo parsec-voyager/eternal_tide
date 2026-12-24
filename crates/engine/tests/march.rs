@@ -595,14 +595,16 @@ fn a_list_is_the_fractal_it_is_a_list_of() {
 fn a_list_writes_its_own_shader() {
     // Only the operations it has, the shared parts by their files; each name told before it's used
     for formula in [Formula::mandelbox(2.0, 0.5), Formula::mandelbulb(8), sponge_steps()] {
-        let text = shader::write(&formula, false);
+        let text = shader::write(&formula, shader::Pass::Main);
         for (node, _) in formula.math.ops.iter().enumerate() {
             assert_eq!(text.matches(&format!("float n{node} = ")).count(), 2, "n{node}");
         }
         assert!(!text.contains("NaN") && !text.contains("inf") && text.contains("march_steps.gdshaderinc"));
         // (and the same into a smaller picture first, but for how it's drawn)
-        let low = shader::write(&formula, true);
+        let low = shader::write(&formula, shader::Pass::Low);
         assert!(low.starts_with("shader_type canvas_item;") && low.contains("march_low.gdshaderinc"));
+        let first = shader::write(&formula, shader::Pass::First);
+        assert!(first.starts_with("shader_type canvas_item;") && first.contains("march_first.gdshaderinc"));
         assert_eq!(low.lines().skip(2).filter(|&line| !text.contains(line)).count(), 1);
         let layout = shader::Layout::new(&formula);
         let place = Place::new(["0.3", "1.1", "0.7"], 1e-3).unwrap();

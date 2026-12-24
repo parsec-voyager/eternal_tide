@@ -330,6 +330,8 @@ pub(super) struct Seen {
     pub(super) shown: Vec<bool>,
     out: Vec<bool>,
     last: Option<Tested>,
+    /// Where an eye was last looked for among the pieces' solids, and how far it was from any (inside.rs)
+    pub(super) away: Option<([f32; 3], f32)>,
 }
 
 /// What a look did, for the stats: the pieces written in the levels shown and those sent to be drawn, the chunks
@@ -341,6 +343,8 @@ pub(super) struct Looked {
     pub(super) sends: usize,
     pub(super) floats: usize,
     pub(super) chosen: usize,
+    /// The levels drawn from both sides (inside.rs)
+    pub(super) open: usize,
 }
 
 impl Seen {
@@ -355,6 +359,7 @@ impl Seen {
             shown: vec![false; bins],
             out: vec![false; bins],
             last: None,
+            away: None,
         }
     }
 
@@ -371,6 +376,7 @@ impl Seen {
         self.any_waiting |= self.waiting[b];
         self.out[b] = false;
         self.last = None;
+        self.away = None;
     }
 
     /// The level's bins all written: their pieces' mean radius
@@ -387,6 +393,11 @@ impl Seen {
     /// Whether any bin has been sent less than what's written in it, or is hidden as out of the view
     fn partly(&self) -> bool {
         self.kept.iter().any(Option::is_some) || self.out.iter().any(|&out| out)
+    }
+
+    /// A bin's pieces' balls, in the order written, and the ball holding them all
+    pub(super) fn balls(&self, b: usize) -> (&[[f32; 4]], &[f32; 4]) {
+        (&self.balls[b], &self.all[b])
     }
 
     /// How many of a bin's pieces its MultiMesh has been sent

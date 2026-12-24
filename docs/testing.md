@@ -34,6 +34,13 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   over again for each of 65 test programs (79 s to build in place of 354, on 4 cores), and the tests run as fast; nextest
   runs all the files' tests side by side (2 minutes in place of 6). `.config/nextest.toml` has the two that hold an
   answer to a time, run alone. What ships is still built by the release profile, and the Python tests run on that.
+- **The game's tests side by side:** on the user's Mac `tools/regress.sh` flies those marked `@beside` in
+  `tools/regress_tests.txt` three at once (`LANES=1` one after another), the others alone before them, while the Mac is
+  cool. Most of their time is waiting for a map or flying it in real time. One that doesn't pass beside others is flown
+  again alone, and its line says both. On the user's Mac that's some 40 minutes in place of 50 (24 December 2026, its 8
+  GB no fuller for it); GitHub's fly them one after another: with 3 cores three at once saved 3 minutes of 25. What
+  makes a test unfit is waiting for so many frames or seconds, not for what it's about to look at: `camera_scale`,
+  `sphere_modes`, `sphere_tiles_check`, `frames_view` and `surface_under_design` each failed so there.
 - **A made-up tileset is thousands of files** (`crates/earth/tests/stream.rs`), slow to write on Windows: no larger than
   what the test looks at. But hold a smaller one against the fault its test was written for: with every tile it waits
   for behind a tileset of its own, `a_still_view_beside_a_turning_one` passed with its bug put back.
@@ -68,8 +75,9 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   closures.
 - **Built against build-free floors:** `tools/floor_truth.sh`.
 - **The panel's Cavity and Outlines, or a solid material:** `tests/blender_lines.gd` on a map with frames, a scene map
-  and a fractal one: off, the picture is as without them; on, each line's strength is Blender's. It prints what they
-  cost, with `--rendering-method mobile` that they do nothing there.
+  and a fractal one, and on a solid fractal (which hands them its pixels' normals itself, `march_lined.gdshaderinc`):
+  off, the picture is as without them; on, each line's strength is Blender's. It prints what they cost, with
+  `--rendering-method mobile` that they do nothing there.
 - **The solid fractals (`march.rs`, `march_*.gdshader`):** the engine's test (`cargo test -p eternal_return_engine
   --test march`: every distance against whole numbers, to 250 decades down, at corners, edges and creases too), and the
   picture against the engine by `tests/march_check.gd` with `--drone`, on a few maps `tools/march_map.py` starts deep
@@ -97,6 +105,11 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   `tests/fast_approach.gd` is for a surface that fills the view: beside a thin tree it says THROUGH of a flight that
   went past; `tests/blender_lines.gd` finds too few lines beside one (what it judges must still be ok). The lens clip
   held out, as over the solid fractals: `tests/fractal_lens_clip.gd`.
+  The kinds drawn whole (`copies/cells.rs`: the Cantor cubes, the Sierpinski tetrahedron) have the same tests on their
+  own maps ([maps.md](maps.md) says how to have them beside today's). `march_check.gd` holds places against the engine
+  and no colors: those are `copies_flight.gd`'s, in a window. At a small one its pixels are big and the pieces picked
+  few pixels wide, which finds more (`--resolution 320x180`). The panel's lines leave them alone:
+  `tests/blender_lines.gd --none`.
 - **Engine optimizations meant to keep results:** cut both ways in place over a pilot's flight replay and compare
   (tiles and window); the engine's tests for pure arithmetic.
 - **The core, its Python binding or a vector:** the Rust tests ("Quick tests" above has the quickest way) and
@@ -119,10 +132,14 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   `tools/stand_in_headset.sh`.
 - **Anything at all:** `tools/regress.sh <out> mac` (the verdict tests the batteries don't fly; `quest` in the
   headset).
+- **Orbit, zoom, or the pose drawn between two steps:** `tests/orbit_height.gd` on a sphere map: the height held as the
+  drone orbits, from a few loops down to where the globe's center is past what its numbers hold, and in a movie of it.
+  (Not on the Earth: its hills change the height.)
 - **Loading a map, the panel's settings on it, or what a followed flight carries:** `tests/reload_map.gd` on a map of
-  each kind (its file changed, broken, put back, changed with a setting and in a pause while it's flown;
-  `--with=<file>` for another shape under the drone). A tree without a top fails its CLIMB with "another SIZE": the drone
-  grows past its start there, as it's meant to. One run at a time: they share a folder.
+  each kind (its file changed, broken, put back, changed with a setting and in a pause while it's flown, by an
+  autopilot's dive and by the sticks; `--with=<file>` for another shape under the drone). A tree without a top fails its
+  CLIMB with "another SIZE": the drone grows past its start there, as it's meant to. One run at a time: they share a
+  folder.
 - **Over time:** `tools/soak.sh <out> <map> <minutes> [mac|quest]` (memory, video memory, nodes: FAIL where one
   grows).
 - **The spectator view and the link:** `tools/link_check.sh`, `tools/follow_compare.sh`, `tests/spectator_cost.gd`
@@ -247,12 +264,20 @@ memory (`process_mb`), triangles and draw calls, and the map's stats line.
   eyes were when it began (a real headset's tracking drifts). The floor's built levels are checked by the same test
   (`floor_view.rs`: their pieces outside the view blanked): the same pictures, each eye's own view against the
   pieces' balls, and with `--floor-both` each view drawn with the levels' polygons in the order they were built in, as
-  before they were laid in pieces (a few pixels a view may differ, where polygons overlap: over `SEAMS` fails).
+  before they were laid in pieces (some pixels a view may differ, where polygons overlap: over `SEAMS` fails), and
+  every triangle of theirs held against those (one missing or out of place fails: a lost piece can be fewer pixels
+  than the overlaps are).
   `--floor-whole` flies any run with the levels so and everything drawn, to measure against. Godot's own counts of
   triangles have the blanked ones in them. A flight
   proves the floor only if it draws built levels: a slow dive does, a fast one with `--built-floor`. Two flown runs
   can't be compared for this on a smooth map: their builds land at different frames (two runs of one version differ by
   hundreds of pixels, more with the machine busy).
+- The frames' beams are drawn without their faces turned away, unless an eye is inside one (`frames/inside.rs`).
+  `tests/frames_inside.gd` compares the picture with both sides drawn, at moments along a flight, those inside a beam
+  first: `--window --spectator --no-link --replay-state=<flight> --replay-from=<s>` with the flight's map, over its
+  surface there (it says how many of its pictures were from inside a beam; none: try another part of the flight).
+  `tools/regress.sh` flies it on the newest flight of the smooth monkey.
+  `--frames-both` draws both sides always, as before 23 December 2026, for a before and after in one build.
 - A replay's own fps in the headset is lower than the pilot's: frame rates come from the pilot's log; replays are
   for behavior and for the Mac's view of the same flight.
 - The frames' builder logs `SLOW BUILD` for a build over 0.3 s: look for it in a replay's log.
@@ -268,7 +293,9 @@ memory (`process_mb`), triangles and draw calls, and the map's stats line.
   and no text but a map's credit; edges multisampled 4x, as in the headset at its smoothest.
 - How it's smooth: the log's 9 states a second are put on a curve (`drone.rs`'s `state_between()`, the maps'
   `flight_between()`; `--replay-smooth` on any replay), each first carried into the world of the nearest across any
-  loops, recenters and wraps between them (each map's `placing()`; a new map kind needs one). A scene's jumps aren't
+  loops, recenters and wraps between them (each map's `placing()`; a new map kind needs one). On a map with a center
+  the curve goes round it (`Moving::over()`, the class's `$center` in `flight_funcs!`), or an orbit would be drawn under
+  a globe's ground: `tests/orbit_height.gd` holds its height. A scene's jumps aren't
   in its states but as a count, so they're worked out from the two states (`scene_jump()`). `tests/replay_smooth.gd`
   flies a map, keeps every frame and holds the curve against them: on most maps 99 in 100 are within a hundredth of
   the drone's size (16 hundredths at most, on a scene looping by 4 twice a second), and with every stick thrown from
@@ -435,6 +462,39 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   Distance From the Start began anew), and the HUD's Scale and Altitude jumped by the loops made so far -> `reload_map.gd`
   climbs back out past the start (CLIMB) and reads the HUD's Scale; `features.rs`'s
   `a_flight_taken_over_deep_down_climbs_out_as_it_would_have`.
+- 12-23 no test took the headset's controls away in flight, as its own menu does: the drone flew on under the menu ->
+  `tests/xr_menu.gd`, which sends OpenXR's signals itself or, with `--real`, waits for somebody to open the menu.
+- 12-24 no test shut the panel more than a few times, and `xr_menu.gd` once lost the headset's graphics device just after
+  it did -> `tests/xr_shut.gd` (`--at-once` for how it was; `--by-menu` repeats the moment itself, a flight going on
+  after the headset's menu paused it). A headset came through 300 of each, so that loss's cause is unknown.
+- 12-24 `xr_throttle.gd` took the panel's first section hidden for something for the Throttle's, and #70 put another
+  before it -> it looks for the Throttle's own.
+- 12-23 slow dives and level flight were tested apart, and every dive's end was a dive's: a wide bar went missing for
+  good where a dive turned into level flight, since the builds made to last a dive -> regress `level_off`, a recorded
+  flight that does, its last view held against the place come to fresh.
+- 12-23 nothing held a floor level's mesh against the record that places it: two builds of a level landing in one frame
+  drew it beside its place, on the Penrose monkey in most flights -> `workers.rs`'s
+  `a_level_finished_and_not_taken_in_yet_is_still_under_way` (a level never has two builds under way).
+- 12-24 that mend was tried on flights that ended far past the distance it acts at, so a bar still missing just short of
+  it was called gone -> regress `level_off_knot`, a dive and a stop 18.5 heights aside, where it was.
+- 12-23 a reload was timed by its longest frame only, never by how long it waited: at rest on the smooth Darb torus every
+  one took the whole 5 s it may, for a level built ahead that's never shown there -> `reload_map.gd`'s "in after"; and on a
+  screen, the frame after the swap (a new sky's light was worked out in it).
+- 12-24 a map was loaded again under an autopilot's dive only, which moves the drone itself: flown by the sticks the drone
+  stood still for a step at every reload, and for up to 0.4 s at some on the smooth Darb torus, held at a surface built
+  from far -> `reload_map.gd` flown with `--sticks=0.3,0.2,-0.1,0` too (STOOD STILL); `features.rs`'s
+  `a_flight_taken_over_never_stands_still`.
+- 12-24 an autopilot's dive was only flown with a test's own settings: with the keyboard under Fly With, or the Easy
+  controls, saved in the app's it stood still, and `reload_map.gd` broke off with no verdict -> `reload_map.gd` says FAIL
+  (never FLOWN) at once.
+- 12-24 a reload's longest frame was told with no word of where in the reload it was: the Mac's 0.1 and 0.5 s ones were
+  the new map's first tick, asking the smooth chart 40 to 100 numbers with the chart's warmer at the supplier too ->
+  `reload_map.gd` names what the reload was at in it, the new map's tick, its length and its wait.
+- 12-24 an Earth map was reloaded only over the synthetic tiles, all in at once: with tiles that come slowly the new map
+  took over on the planet's coarsest, their ground a kilometer off under a low drone, which jumped with it ->
+  `reload_map.gd` on an Earth wrapped onto a shape (`tools/shape_map.py`, made-up tiles), several at once so they're slow.
+  Near the ground its PAUSED may still say another HEIGHT or JUMPED: a flight gone on after a pause has that step with no
+  reload too, the ground having got finer meanwhile.
 - 12-24 the start menu and the lesson were tested with a new profile only, answered at once, on the first map and on a
   machine that flies: a pilot's profile from before, the first question left unanswered, a second world, a flight begun
   from the menu on a map that starts looking down, a Mac that follows a pilot and a pilot's own settings for the
@@ -442,6 +502,12 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   follower's.
 - 12-24 nothing answered the headset's first question as its page says to (a trigger, a stick), only by A ->
   `xr_first_start.gd`.
+- 12-24 `spectator_eyes` allowed the watcher's camera 5% for what the drone shrinks between two frames: that was the
+  camera placed by the last frame's size, 12% too near in a slow frame, 90% in a loop's -> it's read after a slow frame
+  the test makes, to a thousandth.
+- 12-24 the Earth's floor was tested against slopes and creases, never between two walls nearer together than itself:
+  their planes meet far off, and a drone put under a town was moved there, 955 km in one frame -> `between_two_walls`
+  (crates/earth/src/flight.rs).
 - 12-24 a dive told by its height alone: `frames_view.gd --flight` said the drone didn't dive after 560 levels of flat
   Penrose at 20 frames a second (a level's jump there, 1.6 times, less a slow frame's way down, taken for a climb) -> it
   counts the levels of the world passed.

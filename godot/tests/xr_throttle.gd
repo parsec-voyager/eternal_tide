@@ -51,10 +51,11 @@ func pointed_as(hand: XRController3D) -> bool:
 	return way != Vector3.ZERO and way.angle_to(-hand.transform.basis.z) < deg_to_rad(5.0)
 
 
-## Whether the panel's Throttle section (the one hidden for some ways of flying) is shown
+## Whether the panel's Throttle section (the one hidden for a gamepad and others: not the only section with a "!") is
+## shown
 func throttle_section() -> bool:
 	for pair in main.ui.by_input:
-		if String(pair[1]).begins_with("!"):
+		if String(pair[1]).begins_with("!gamepad"):
 			return pair[0].visible
 	return false
 

@@ -47,7 +47,9 @@ const THUMBNAIL_MOST := 4.0
 const LAST_AFTER := 5.0
 ## The headset's thumbnails' size (drawn offscreen: xr.gd's picture())
 const THUMBNAIL_SIZE := Vector2i(640, 360)
+## Whether a map's picture is being drawn, and whether one is being drawn, read or kept (take_thumbnail())
 var taking := false
+var keeping := false
 ## A test's --frames-whole: the frames' pieces outside the view drawn too (frames_look())
 var frames_whole := false
 ## A test's other cameras that draw this world too (tests/xr_loops.gd's): what they see is drawn as well (frames_look())
@@ -101,6 +103,8 @@ var fog_drawn := 0.0
 ## The Earth's sky's material (its stars' size follows the view's pixels), and the line Google's terms require of a map
 ## of its tiles (ErEarth.attribution()), at the bottom left
 var sky_material: ShaderMaterial
+## The last sky drawn as Godot's own (sky.gdshader), as its map gave it (show_map())
+var sky_shown := {}
 ## The Earth's sky's quad (earth_sky.gdshader), while an Earth map is flown
 var earth_sky: MeshInstance3D
 var sky_pixel_angle := 0.0
@@ -504,8 +508,8 @@ func app_changed(id: String, value: Variant) -> void:
 			show_fog()
 		"cavity", "cavity_ridge", "cavity_valley", "outlines":
 			show_lines()
-			if map != null and map.has_method("set_own_outlines"):
-				map.set_own_outlines(not lines_on("outlines"))
+			if map != null:
+				fit_lines(map)
 		"send_state", "spectator", "spectator_view", "spectator_fps", "spectator_fullscreen", "spectator_screen":
 			apply_link()
 		"wind", "wind_volume", "drone_sound", "drone_volume":
@@ -521,8 +525,8 @@ func app_changed(id: String, value: Variant) -> void:
 ## The panel's Cavity and Outlines: Blender's Solid view's lines, put on the view's picture once everything in it is
 ## drawn (lines.gd). Both off, there's nothing on the view's compositor, and the renderer makes no picture of the normals.
 func show_lines() -> void:
-	var cavity := lines_on("cavity")
-	var outlines := lines_on("outlines")
+	var cavity := lines_on("cavity", map)
+	var outlines := lines_on("outlines", map)
 	if not cavity and not outlines:
 		# (another's is left alone: tests/eye_pictures.gd's)
 		if lines != null:
@@ -541,15 +545,28 @@ func show_lines() -> void:
 	lines.reach = maxi(1, roundi(DisplayServer.screen_get_scale(get_window().current_screen)))
 
 
-## Whether the panel's Cavity or Outlines is drawn: on the screen's renderer only (the headset's has no picture of the
-## normals), and not over the Earth, whose tiles have no edges to draw (the add-on's Earth has neither in Blender), nor
-## in the endless rooms: a bent space's beams are drawn nearer than they are (rooms/look.rs), and lines.gd goes by the
-## depth for the fog and by a normal their material doesn't give
-func lines_on(id: String) -> bool:
+## A map's node told of the lines, where it has something of its own to do for them
+func fit_lines(node: Node3D) -> void:
+	# A scene map's own outlines (its objects' back faces drawn wider, black), which stand aside for Blender's
+	if node.has_method("set_own_outlines"):
+		node.set_own_outlines(not lines_on("outlines", node))
+	# A solid fractal's pixels, which way they face and how far off they are (march_lined.gdshaderinc)
+	if node.has_method("set_lined"):
+		node.set_lined(lines_on("cavity", node) or lines_on("outlines", node))
+
+
+## Whether the panel's Cavity or Outlines is drawn over a map's node (the one flown, or a new one of its file made ready:
+## reload.gd): on the screen's renderer only (the headset's has no picture of the normals), and not over the Earth, whose
+## tiles have no edges to draw (the add-on's Earth has neither in Blender), nor in the endless rooms: a bent space's beams
+## are drawn nearer than they are (rooms/look.rs), and lines.gd goes by the depth for the fog and by a normal their
+## material doesn't give; nor on a map with nothing that takes a line (the Cantor cubes: ErCopies.has_lines()), where
+## they'd cost a frame all the same: every pixel's normal and depth drawn first and then looked at
+func lines_on(id: String, node: Node3D) -> bool:
 	# (headless Godot says it's the screen's renderer too, with no device to draw on)
 	return xr == null and RenderingServer.get_current_rendering_method() == "forward_plus" \
 		and RenderingServer.get_rendering_device() != null and bool(ui.app(id)) \
-		and not (map_path.ends_with(".earth.json") or map_path.ends_with(".rooms.json"))
+		and not (map_path.ends_with(".earth.json") or map_path.ends_with(".rooms.json")) \
+		and not (node != null and node.has_method("has_lines") and not node.has_lines())
 
 
 ## The flight's sound as the panel has it now (sound.gd): made if any of it is on (it goes by itself once it's all off).
@@ -608,14 +625,21 @@ func load_map(path: String) -> void:
 	start_flight_log()
 
 
-## The node of the map at path, its file read
-func make_map(path: String) -> Node3D:
+## The class of the map at path, by its file's name
+func kind_of(path: String) -> String:
+	return "ErScene" if path.ends_with(".scene.json") else "ErEarth" if path.ends_with(".earth.json") else "ErMandelbrot" if path.ends_with(".mandelbrot.json") else "ErSphere" if path.ends_with(".sphere.json") else "ErFractal" if path.ends_with(".fractal.json") else "ErMarch" if path.ends_with(".march.json") else "ErRooms" if path.ends_with(".rooms.json") else "ErCopies" if path.ends_with(".copies.json") else "ErSurfaceMap"
+
+
+## The node of the map at path, its file read (beside: the map flown, where it's that one's file read again: reload.gd's)
+func make_map(path: String, beside: Node3D = null) -> Node3D:
 	# (a test's --frames-grid=<n>: the frames' chunks a side, set before the map makes its slots)
 	for argument in Args.user():
 		if argument.begins_with("--frames-grid="):
 			ClassDB.class_call_static("ErSurfaceMap", "set_frames_grid", int(argument.trim_prefix("--frames-grid=")))
-	var node: Node3D = ClassDB.instantiate("ErScene" if path.ends_with(".scene.json") else "ErEarth" if path.ends_with(".earth.json") else "ErMandelbrot" if path.ends_with(".mandelbrot.json") else "ErSphere" if path.ends_with(".sphere.json") else "ErFractal" if path.ends_with(".fractal.json") else "ErMarch" if path.ends_with(".march.json") else "ErRooms" if path.ends_with(".rooms.json") else "ErCopies" if path.ends_with(".copies.json") else "ErSurfaceMap")
+	var node: Node3D = ClassDB.instantiate(kind_of(path))
 	node.map_path = path
+	if beside != null and node.has_method("made_beside"):
+		node.made_beside(beside)
 	add_child(node)
 	return node
 
@@ -636,7 +660,10 @@ func show_map(dressed := false) -> void:
 	else:
 		var material := ShaderMaterial.new()
 		# (the Earth's sky is its air's, up into space: earth_sky.gdshader, from the air's own uniforms)
-		material.shader = load("res://earth_sky.gdshader" if sky.has("earth") else "res://sky.gdshader")
+		# (and round a shape the Earth's wrapped onto, the shape's: shape_sky.gdshader)
+		material.shader = load("res://shape_sky.gdshader" if sky.has("shape") else "res://earth_sky.gdshader" if sky.has("earth") else "res://sky.gdshader")
+		if sky.has("shape"):
+			map.dress_sky(material)
 		var color: Color = sky["color"]
 		material.set_shader_parameter("fog_color", Vector3(color.r, color.g, color.b))
 		if sky.has("sun_direction"):
@@ -667,9 +694,13 @@ func show_map(dressed := false) -> void:
 			environment.background_color = Color.BLACK
 		else:
 			sky_material = null
-			var whole_sky := Sky.new()
-			whole_sky.sky_material = material
-			environment.sky = whole_sky
+			# (the same sky kept, as a map loaded again in place has it: Godot works a new one's light on the materials out
+			# in one frame, several times a frame's own length)
+			if sky != sky_shown:
+				var whole_sky := Sky.new()
+				whole_sky.sky_material = material
+				environment.sky = whole_sky
+				sky_shown = sky
 			environment.background_mode = Environment.BG_SKY
 	# The sun that lights the materials (look.gdshaderinc): the sky's, none on a map without one; how much, the scene's
 	var lighting: Color = sky.get("sun_color", Color.WHITE)
@@ -703,9 +734,7 @@ func show_map(dressed := false) -> void:
 
 ## Godot's own settings on a map's node, as the panel has them
 func fit_map(node: Node3D) -> void:
-	# A scene map's own outlines (its objects' back faces drawn wider, black), which stand aside for Blender's
-	if node.has_method("set_own_outlines"):
-		node.set_own_outlines(not lines_on("outlines"))
+	fit_lines(node)
 	# Godot's own clip start on every map (the panel's Clip Start, drone lengths), in place of the scene's
 	if node.has_method("set_clip_start"):
 		node.set_clip_start(float(ui.app("clip_start")))
@@ -755,6 +784,9 @@ func fit_map(node: Node3D) -> void:
 		for argument in Args.user():
 			if argument.begins_with("--frames-lod="):
 				node.set_frames_lod(float(argument.trim_prefix("--frames-lod=")))
+	# And their faces turned away from the eye drawn too (a test's --frames-both: a before and after in one build)
+	if node.has_method("set_frames_both") and "--frames-both" in Args.user():
+		node.set_frames_both(true)
 
 
 ## A new flight's log (see flight_log) made ready: the file itself is made when the pilot first touches a control
@@ -934,32 +966,55 @@ func set_fog(name: String, value: Variant) -> void:
 
 
 ## The view as the map's picture in the panel's Maps: drawn once without the panel, the HUD, the text and the lesson's words
-## (not while the map's held over black as it loads, nor kept if another map was loaded before it was drawn)
+## (not while the map's held over black as it loads, nor kept if another map was loaded before it was drawn). Read back
+## and kept while the frames go on
 func take_thumbnail() -> void:
-	if taking or load_hold >= 0.0 or DisplayServer.get_name() == "headless":
+	if taking or keeping or load_hold >= 0.0 or DisplayServer.get_name() == "headless":
 		return
 	taking = true
+	keeping = true
 	var of := loads
+	var name: String = ui.map_name
+	var picture: Image
 	if xr != null:
 		# The headset's frames go to its display, not to a texture to read: drawn offscreen from the drone's camera
-		var picture: Image = await xr.picture(THUMBNAIL_SIZE)
+		picture = await xr.picture(THUMBNAIL_SIZE)
 		taking = false
-		if picture != null and not picture.is_empty() and of == loads:
-			ui.keep_thumbnail(picture)
-		return
-	var over := [ui.panel, hud, readout] + ([lesson] if lesson != null else [])
-	var shown := over.map(func(part: Node) -> bool: return part.visible)
-	for part in over:
-		part.visible = false
-	await RenderingServer.frame_post_draw
-	var image := get_viewport().get_texture().get_image()
-	for k in range(over.size()):
-		# (the lesson may have ended meanwhile)
-		if is_instance_valid(over[k]):
-			over[k].visible = shown[k]
-	taking = false
-	if image != null and not image.is_empty() and of == loads:
-		ui.keep_thumbnail(image)
+		if of != loads:
+			picture = null
+	else:
+		var over := [ui.panel, hud, readout] + ([lesson] if lesson != null else [])
+		var shown := over.map(func(part: Node) -> bool: return part.visible)
+		for part in over:
+			part.visible = false
+		await RenderingServer.frame_post_draw
+		for k in range(over.size()):
+			# (the lesson may have ended meanwhile)
+			if is_instance_valid(over[k]):
+				over[k].visible = shown[k]
+		taking = false
+		if of == loads:
+			picture = await picture_of(get_viewport())
+	if picture != null and not picture.is_empty():
+		await ui.keep_thumbnail(picture, name)
+	keeping = false
+
+
+## A view's picture as it was last drawn (right after a frame is), read from the graphics card a few frames later, with
+## none of them waiting for it. (Godot's own get_image() has the frame wait till the card has drawn all it was given and
+## handed the picture over.)
+func picture_of(view: Viewport) -> Image:
+	var device := RenderingServer.get_rendering_device()
+	var texture := RenderingServer.texture_get_rd_texture(view.get_texture().get_rid()) if device != null else RID()
+	var kept: RDTextureFormat = device.texture_get_format(texture) if texture.is_valid() else null
+	if kept == null or kept.format != RenderingDevice.DATA_FORMAT_R8G8B8A8_UNORM:
+		return view.get_texture().get_image()
+	var read := []
+	if device.texture_get_data_async(texture, 0, func(data: PackedByteArray) -> void: read.append(data)) != OK:
+		return view.get_texture().get_image()
+	while read.is_empty():
+		await get_tree().process_frame
+	return Image.create_from_data(kept.width, kept.height, false, Image.FORMAT_RGBA8, read[0])
 
 
 ## The panel opened or shut by a controller (gamepad.gd: a gamepad's Panel button, a radio's stick command): in the
@@ -1000,6 +1055,9 @@ func menu_button() -> void:
 ## The first lesson (lesson.gd), from the menu, on a world of its own
 func start_lesson() -> void:
 	menu.leave()
+	# (the menu can be open over one: it ended itself a frame later, and took the new one for its own)
+	if lesson != null:
+		lesson.finish()
 	lesson = Lesson.new()
 	add_child(lesson)
 	lesson.start(self)
@@ -1090,13 +1148,18 @@ func apply_link() -> void:
 		spectating.settings()
 
 
+## What the map is drawn at now: 1 / the viewer's size (the drone's times its camera's own, the Camera control's).
+## render_scale is this as the last frame was drawn, till scale_view()
+func map_scale() -> float:
+	var drone: float = map.view_scale() if map.has_method("view_scale") else (map.drone_scale() if map.has_method("drone_scale") else 1.0)
+	return 1.0 / drone if drone > 0.0 and is_finite(drone) else 1.0
+
+
 ## The map scaled to the drone about the camera (render_scale), and the fog's distance with it: the frame's, set
 ## after its flight and the map's tick (in the headset by xr.gd's place(), just before the frame is drawn, the view
 ## ending no further than far_most drawn units)
 func scale_view(far_most := INF) -> void:
-	# (the viewer's size: the drone's times its camera's own, the Camera control's)
-	var drone: float = map.view_scale() if map.has_method("view_scale") else (map.drone_scale() if map.has_method("drone_scale") else 1.0)
-	render_scale = 1.0 / drone if drone > 0.0 and is_finite(drone) else 1.0
+	render_scale = map_scale()
 	map.scale = Vector3.ONE * render_scale
 	if map_fog:
 		# (a view ended short of the map's clip end, far_most drawn units, has its fog brought in by as much: the fog

@@ -15,7 +15,8 @@ use crate::geo::{Globe, V3, across, add, dot, length, sub, times};
 use crate::tileset::Tileset;
 use std::time::Instant;
 
-/// base_height()'s least, meters: where dives end, the drone held a floor over the valley's floor as for this height
+/// base_height()'s least, meters (on a shape, times the ground's scale): where dives end, the drone held a floor over the
+/// valley's floor as for this height
 pub const BASE_LEAST: f64 = 10.0;
 /// follow_base(): the rings looked down from (shares of the reach), the rays on each and how many a tick, how long the
 /// level takes to ease most of the way (seconds, the time constant), and a gap after which a flight starts over
@@ -30,6 +31,9 @@ const FLOOR_MOST: f64 = 0.5;
 /// floor_move()'s passes at most, and how far within the floor counts as on it (a share of it: float64's rounding)
 const FLOOR_PASSES: usize = 4;
 const FLOOR_TOLERANCE: f64 = 1e-6;
+/// A pass's step at most, as many times as far as the ground it found is too near: out of a crease some 12 degrees wide.
+/// Planes nearer to facing each other than that meet far off (off_planes())
+const FLOOR_STEP: f64 = 10.0;
 /// The share of the nearest ground's distance that finer tiles may have moved it by since it was measured
 const FLOOR_SLACK: f64 = 0.1;
 /// floor_move() looks for the nearest ground again only once the drone may be within this many floors of it
@@ -170,6 +174,18 @@ pub fn off_planes(normals: &[V3], bounds: &[f64]) -> V3 {
     best.unwrap_or_else(|| times(normals[count - 1], bounds[count - 1]))
 }
 
+/// A floor_move() pass's next move: off all the planes, the last of which the move `before` leaves `depth` to go, or off
+/// that one alone from there if that's further than FLOOR_STEP. Between two walls nearer together than the floor, a hair
+/// off facing each other, the place off both is where their planes meet: a drone put under a town was thrown 955 km
+/// (24 December 2026).
+fn next_move(normals: &[V3], bounds: &[f64], before: V3, depth: f64) -> V3 {
+    let next = off_planes(normals, bounds);
+    match normals.last() {
+        Some(out) if length(sub(next, before)) > FLOOR_STEP * depth => add(before, times(*out, depth)),
+        _ => next,
+    }
+}
+
 impl Ground {
     pub fn new(settings: Settings, globe: Globe) -> Ground {
         Ground { settings, globe, started: Instant::now(), nearest: None, base: None, last: None }
@@ -191,13 +207,14 @@ impl Ground {
             return Some(t);
         }
         let down = times(self.globe.up_and_height(point).0, -1.0);
+        let within = self.globe.plumb(point);
         let t = tiles
-            .ground(point, down)
+            .ground(point, down, within)
             // In a hole (a tile not in yet): the ground of the tile standing in for it, which is what's drawn there
-            .or_else(|| tiles.hole_ground(point, down))
+            .or_else(|| tiles.hole_ground(point, down, within))
             // Off the selection's ground (flown off it since): the finest tile loaded there. None, and auto scale
             // measured to sea level, kilometers below the Alps' ground.
-            .or_else(|| tiles.loaded_ground(point, down, None));
+            .or_else(|| tiles.loaded_ground(point, down, within, None));
         self.last = Some((state, point, t));
         t
     }
@@ -252,9 +269,20 @@ impl Ground {
         self.base.map_or(self.settings.base, |b| b.base)
     }
 
+    /// The lowest valley level there is where a point is, meters over sea level: the setting's, at the ground's scale there
+    fn lowest(&self, point: V3) -> f64 {
+        self.settings.base * self.globe.scale(point)
+    }
+
+    /// BASE_LEAST where a point is: a dive ends as near the buildings wherever it's made
+    pub fn least(&self, point: V3) -> f64 {
+        BASE_LEAST * self.globe.scale(point)
+    }
+
     /// How far a point is over the valley level, at least BASE_LEAST meters: the height auto scale measures
     pub fn base_height(&self, point: V3) -> f64 {
-        (self.globe.up_and_height(point).1 - self.base()).max(BASE_LEAST)
+        let base = self.base.map_or_else(|| self.lowest(point), |b| b.base);
+        (self.globe.up_and_height(point).1 - base).max(self.least(point))
     }
 
     /// The lowest ground (meters over the ellipsoid) of the loaded tiles straight down from points around point, on
@@ -278,7 +306,7 @@ impl Ground {
             let out = VALLEY_RINGS[ring] * reach;
             let q = add(point, add(times(side, out * angle.cos()), times(other, out * angle.sin())));
             let (up_q, h_q) = self.globe.up_and_height(q);
-            if let Some(t) = tiles.loaded_ground(q, times(up_q, -1.0), Some(&among)) {
+            if let Some(t) = tiles.loaded_ground(q, times(up_q, -1.0), self.globe.plumb(q), Some(&among)) {
                 let h = h_q - t;
                 lowest = Some(lowest.map_or(h, |l: f64| l.min(h)));
             }
@@ -294,7 +322,7 @@ impl Ground {
     /// the ground straight below at once, though, so flown off an edge whose lower ground wasn't in reach yet, the
     /// drone isn't measured as under the valley level and shrunk to BASE_LEAST.
     pub fn follow_base(&mut self, tiles: &mut Tileset, point: V3) {
-        let lowest = self.settings.base;
+        let lowest = self.lowest(point);
         let share = self.settings.valley;
         let now = self.now();
         if share <= 0.0 || !tiles.has_tiles() {
@@ -303,7 +331,7 @@ impl Ground {
         }
         let altitude = self.globe.up_and_height(point).1;
         let below = self.ground_height(tiles, point).map(|ground| altitude - ground);
-        let reach = share * (altitude - lowest).max(BASE_LEAST);
+        let reach = share * (altitude - lowest).max(self.least(point));
         let count = VALLEY_RINGS.len() * VALLEY_RAYS;
         let least = |a: Option<f64>, b: Option<f64>| match (a, b) {
             (Some(a), Some(b)) => Some(a.min(b)),
@@ -346,7 +374,7 @@ impl Ground {
     /// isn't in it. The least move out. Each pass finds the ground's nearest point and holds the drone a floor off the
     /// plane through it, square to the way out (from under the ground, the way out through that point; straight up
     /// where none is drawn near), and the move is to the nearest place off all the passes' planes at once
-    /// (off_planes()). In a crease, out of one slope is into the other: pushed out of one at a time, the drone shook.
+    /// (next_move()). In a crease, out of one slope is into the other: pushed out of one at a time, the drone shook.
     pub fn floor_move(&mut self, tiles: &mut Tileset, end: V3, clip_reach: f64) -> Option<V3> {
         let floor = self.floor_of(end, clip_reach);
         if floor <= 0.0 || tiles.latest().is_none() {
@@ -412,8 +440,24 @@ impl Ground {
             // Off the plane by the floor: out . (end + move - point) >= depth
             normals.push(out);
             bounds.push(depth + dot(out, movement));
-            movement = off_planes(&normals, &bounds);
+            movement = next_move(&normals, &bounds, movement, depth);
             contact = nearest;
+        }
+        // On a shape, still under the ground after all that (a finer tile come in over the drone, whose nearest way out was
+        // through its edge's skirt or a wall, into the ground beside it): straight up. A globe's keep to the passes'.
+        if matches!(self.globe, Globe::Shape(_)) && !bounds.is_empty() {
+            let mut under = |movement: V3| {
+                let point = add(end, movement);
+                let ground = self.ground_height(tiles, point).filter(|ground| *ground < 0.0)?;
+                Some(times(self.globe.up_and_height(point).0, floor - ground))
+            };
+            if under(movement).is_some() {
+                (movement, contact) = ([0.0; 3], None);
+                for _ in 0..FLOOR_PASSES {
+                    let Some(up) = under(movement) else { break };
+                    movement = add(movement, up);
+                }
+            }
         }
         if movement == [0.0; 3] {
             return None;
@@ -429,6 +473,7 @@ impl Ground {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::geo::unit;
 
     #[test]
     fn planes() {
@@ -443,5 +488,27 @@ mod tests {
         let x = off_planes(&[[0.0, 0.0, 1.0], [1.0, 0.0, 0.0]], &[1.0, -5.0]);
         assert!((x[2] - 1.0).abs() < 1e-12 && x[0].abs() < 1e-12);
         assert_eq!(off_planes(&[[0.0, 0.0, 1.0]], &[-1.0]), [0.0; 3]);
+    }
+
+    /// Between two walls nearer together than the floor the drone stays there, wherever their planes meet
+    #[test]
+    fn between_two_walls() {
+        // 5 m from one, moved off it by a floor of 29 into the other, whose plane leans up or down by a thousandth
+        let floor = 29.0;
+        for lean in [1e-3, -1e-3, 1e-6, 0.0] {
+            let other = unit([-1.0, 0.0, lean]);
+            let first = next_move(&[[1.0, 0.0, 0.0]], &[floor - 5.0], [0.0; 3], floor - 5.0);
+            assert_eq!(first, [floor - 5.0, 0.0, 0.0]);
+            let depth = floor + 10.0;
+            let normals = [[1.0, 0.0, 0.0], other];
+            let next = next_move(&normals, &[floor - 5.0, depth + dot(other, first)], first, depth);
+            assert!(length(next) < 3.0 * floor, "{lean}: moved {next:?}");
+        }
+        // A crease's two slopes, 30 degrees between them: off both at once, still
+        let (s, c) = 15f64.to_radians().sin_cos();
+        let slopes = [[c, 0.0, s], [-c, 0.0, s]];
+        let first = times(slopes[0], 1.0);
+        let next = next_move(&slopes, &[1.0, 1.0], first, 1.0 - dot(slopes[1], first));
+        assert!(length(sub(next, [0.0, 0.0, 1.0 / s])) < 1e-12, "{next:?}");
     }
 }

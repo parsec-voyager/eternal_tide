@@ -473,6 +473,11 @@ impl Drone {
         self.features.resume(&from.features, self.pose.scale / from.shown().scale);
     }
 
+    /// A flight taken over flown on with no stop (Features::owe_step())
+    pub fn owe_step(&mut self) {
+        self.features.owe_step();
+    }
+
     /// The drone moved with what it rides on (a Blender drone parented to another object, that object moved): every
     /// point p fixed to that is now offset + s * p turned by turn. Its pose, its velocity's way and its clip planes go
     /// with it, nothing shown between; what its features measured in the world stays, so a ride counts as flight
@@ -732,6 +737,10 @@ fn factor(log10: f64, unit: &str) -> String {
 /// origin of the first in the second's units, and how many times bigger its units are there
 pub type Placing = (V3, f64);
 
+/// How far off (in the drone's sizes) a map's center is for a flight's curve to go round it (Moving::over()): nearer, the
+/// straight lines it's made of are off an orbit's arc by less than a hundredth of the drone's size
+const ROUND: f64 = 1000.0;
+
 /// What of a flight state moves between two: the drone's pose, and its clip planes and the camera's own size on it
 #[derive(Clone, Copy)]
 struct Moving {
@@ -776,16 +785,63 @@ impl Moving {
     /// sizes by the same share of their ratios, the turns the shorter way round, and the position in a straight line
     /// at a speed that grows and shrinks with the drone. A dive's height over the ground then goes as the drone's
     /// size does, as auto scale has it: at an even speed the drone halfway through a tenth of a second that made it
-    /// 100 times smaller was 10 times smaller and still half as high, 5 times too far up for its size.
-    fn between(&self, to: &Moving, t: f64) -> Moving {
+    /// 100 times smaller was 10 times smaller and still half as high, 5 times too far up for its size. With the center of
+    /// the map given, that line bent round it (over()).
+    fn between(&self, to: &Moving, t: f64, center: Option<V3>) -> Moving {
         let share = |x: f64, y: f64| if x > 0.0 && y > 0.0 { x * (y / x).powf(t) } else { y };
         let mut pose = self.pose.between(&to.pose, t);
         let grown = (to.pose.scale / self.pose.scale).ln();
         let along = if grown.is_finite() && grown.abs() > 1e-9 { (t * grown).exp_m1() / grown.exp_m1() } else { t };
         let (p, q) = (self.pose.position, to.pose.position);
         pose.position = [0, 1, 2].map(|k| p[k] + (q[k] - p[k]) * along);
+        let size = self.pose.scale.max(to.pose.scale);
+        if let Some(lifted) = center.and_then(|center| Self::over(center, p, q, along, ROUND * size)) {
+            pose.position = lifted;
+        }
         Moving { pose, sizes: [0, 1, 2].map(|k| share(self.sizes[k], to.sizes[k])) }
     }
+
+    /// The point a share t of the way from p to q on a line bent round a center: as far from it as the same share of the
+    /// way from p's distance to q's. A straight line passes under the arc of an orbit about a globe's center by an eighth
+    /// of the radius times its angle squared: from one of a log's states to the next, a few loops down, that is far under
+    /// the ground. None with p or q nearer the center than so far.
+    ///
+    /// How far the line is under that is worked out from its length, not from the two distances, which are all but the
+    /// same: by Stewart's theorem the line's own distance squared is t's share of the two's squared less
+    /// t (1 - t) |q - p|^2. So the height holds to a float's last digits of the way flown, however big the globe.
+    fn over(center: V3, p: V3, q: V3, t: f64, far: f64) -> Option<V3> {
+        let dot = |a: V3, b: V3| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        let from = |x: V3| [0, 1, 2].map(|k| x[k] - center[k]);
+        let line = [0, 1, 2].map(|k| p[k] + (q[k] - p[k]) * t);
+        let ((a, b, c), way) = ((from(p), from(q), from(line)), [0, 1, 2].map(|k| q[k] - p[k]));
+        let (first, last, now) = (dot(a, a).sqrt(), dot(b, b).sqrt(), dot(c, c).sqrt());
+        if !(first.min(last) > far && now > 0.0) {
+            return None;
+        }
+        let higher = dot(way, [0, 1, 2].map(|k| a[k] + b[k])) / (first + last);
+        let meant = first + higher * t;
+        let lift = t * (1.0 - t) * (dot(way, way) - higher * higher) / (meant + now);
+        let lifted = [0, 1, 2].map(|k| line[k] + lift * c[k] / now);
+        lifted.iter().all(|x| x.is_finite()).then_some(lifted)
+    }
+}
+
+/// Which of a flight's kept states (each with its time, in order) is the nearest to a moment, the one before it and the
+/// one after it; the one end's three times where there's none before or after
+fn about(states: &[(f64, &str)], at: f64) -> Option<(usize, usize, usize)> {
+    let after = states.iter().position(|(time, _)| *time > at).unwrap_or(states.len());
+    if after == 0 || after == states.len() {
+        let end = after.saturating_sub(1);
+        return (end < states.len()).then_some((end, end, end));
+    }
+    let before = after - 1;
+    let nearest = if at - states[before].0 < states[after].0 - at { before } else { after };
+    Some((nearest, before, after))
+}
+
+/// The state of a flight's kept ones nearest to a moment: the one whose world state_between() puts them all into
+pub fn nearest_state<'a>(states: &[(f64, &'a str)], at: f64) -> Option<&'a str> {
+    about(states, at).map(|(nearest, _, _)| states[nearest].1)
 }
 
 /// The flight at a moment (at) between states kept of it (each with its time, in order: a log's, some 9 a second, or
@@ -800,18 +856,20 @@ impl Moving {
 /// (a wrap, a scene's loop) that moved the drone in its world. The nearest one's everything else is kept (the selection,
 /// the readouts), but a floor's color clock, which goes on evenly too. States it can't place, of another map, or unread
 /// are left out; with nothing to go between, the nearest as it is.
+///
+/// center: where the center of the map is in the nearest state's world (nearest_state()), for a map orbit goes round;
+/// the curve then goes round it too, so an orbit keeps its height over a globe's ground.
 pub fn state_between(
     states: &[(f64, &str)],
     at: f64,
+    center: Option<V3>,
     place: &mut dyn FnMut(&serde_json::Value, &serde_json::Value, f64) -> Option<Placing>,
 ) -> String {
     use serde_json::Value;
-    let after = states.iter().position(|(time, _)| *time > at).unwrap_or(states.len());
-    if after == 0 || after == states.len() {
-        return states.get(after.saturating_sub(1)).map_or(String::new(), |(_, text)| text.to_string());
+    let Some((nearest, before, after)) = about(states, at) else { return String::new() };
+    if before == after {
+        return states[nearest].1.to_string();
     }
-    let before = after - 1;
-    let nearest = if at - states[before].0 < states[after].0 - at { before } else { after };
     let mut curve = || -> Option<String> {
         let read = |k: usize| serde_json::from_str::<Value>(states.get(k)?.1).ok();
         let mut state = read(nearest)?;
@@ -831,7 +889,8 @@ pub fn state_between(
         let first = before.checked_sub(1).and_then(&mut knot);
         let last = knot(after + 1);
         // (on the line through two of a stage's, each with its time, at this moment)
-        let line = |from: (f64, &Moving), to: (f64, &Moving)| from.1.between(to.1, (at - from.0) / (to.0 - from.0));
+        let line =
+            |from: (f64, &Moving), to: (f64, &Moving)| from.1.between(to.1, (at - from.0) / (to.0 - from.0), center);
         let middle = line((a.0, &a.1), (b.0, &b.1));
         let left = first.map_or(middle, |f| line((f.0, &line((f.0, &f.1), (a.0, &a.1))), (b.0, &middle)));
         let right = last.map_or(middle, |l| line((a.0, &middle), (l.0, &line((b.0, &b.1), (l.0, &l.1)))));
@@ -917,5 +976,5 @@ fn jumps(state: &serde_json::Value) -> Option<u64> {
 /// a scene's loop: halfway through a loop of 64 the camera was 32 times as far and 8 times as big, a frame's view four
 /// times zoomed out, at most of a scene map's loops on a spectator's screen), give the nearer as it is.
 pub fn blend_states(a: &str, b: &str, t: f64) -> String {
-    state_between(&[(0.0, a), (1.0, b)], t, &mut |_, _, _| None)
+    state_between(&[(0.0, a), (1.0, b)], t, None, &mut |_, _, _| None)
 }

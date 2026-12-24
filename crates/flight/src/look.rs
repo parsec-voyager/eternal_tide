@@ -106,6 +106,54 @@ impl Look {
     }
 }
 
+/// How far a way up may turn in a frame and still be the drone's flight over round ground (rad): any further, the
+/// ground's nearest face changed
+const JUMP: f64 = 0.03;
+
+/// A way up to draw, the HUD's horizon's: the ground's own as it comes, with no lag, but where it turns at once (over an
+/// edge) it's drawn from where it was, coming round in LEVEL_TIME
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Eased {
+    last: Option<V3>,
+    /// The turn from the ground's own to the one drawn: its axis, as long as its angle
+    behind: V3,
+}
+
+impl Eased {
+    /// The ground's way up this frame (of unit length), dt after the last
+    pub fn tick(&mut self, up: V3, dt: f64) {
+        if let Some(last) = self.last
+            && turned(last, up).1 > JUMP
+        {
+            let (axis, angle) = turned(up, self.drawn(last));
+            self.behind = axis.map(|x| x * angle);
+        }
+        self.behind = self.behind.map(|x| x * (-dt.clamp(0.0, MOST_FRAME) / LEVEL_TIME).exp());
+        self.last = Some(up);
+    }
+
+    /// The way up to draw for the ground's own, `up` (tick()'s, or as the eyes a little off have it; one that has turned
+    /// at once since then waits for the next tick)
+    pub fn drawn(&self, up: V3) -> V3 {
+        let up = self.last.filter(|last| turned(*last, up).1 > JUMP).unwrap_or(up);
+        let angle = length(self.behind);
+        if angle > 1e-9 { rotate(turn_by(self.behind.map(|x| x / angle), angle), up) } else { up }
+    }
+}
+
+/// The turn that takes the unit a to the unit b the short way: its axis and angle
+fn turned(a: V3, b: V3) -> (V3, f64) {
+    let axis = cross(a, b);
+    let sin = length(axis);
+    if sin > 1e-9 {
+        return (axis.map(|x| x / sin), sin.atan2(dot(a, b)));
+    }
+    // (none, or right over: round anything across it)
+    let side = if a[0].abs() < 0.9 { [1.0, 0.0, 0.0] } else { [0.0, 1.0, 0.0] };
+    let axis = across(side, a).unwrap_or(side);
+    (axis, if dot(a, b) < 0.0 { std::f64::consts::PI } else { 0.0 })
+}
+
 /// The turn whose matrix has these columns (right, up and back: at right angles, of unit length)
 fn quaternion([x, y, z]: [V3; 3]) -> Quat {
     let trace = x[0] + y[1] + z[2];
@@ -120,4 +168,47 @@ fn quaternion([x, y, z]: [V3; 3]) -> Quat {
         [x[1] - y[0], z[0] + x[2], y[2] + z[1], 1.0 + z[2] - x[0] - y[1]]
     };
     unit(q)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tipped(degrees: f64) -> V3 {
+        let (sin, cos) = degrees.to_radians().sin_cos();
+        [sin, 0.0, cos]
+    }
+
+    fn degrees(a: V3, b: V3) -> f64 {
+        turned(a, b).1.to_degrees()
+    }
+
+    /// Round ground's way up is drawn as it is; over an edge the horizon comes round, no frame far from the last, and is
+    /// the ground's own again soon after, whatever it does meanwhile
+    #[test]
+    fn a_horizon_over_an_edge() {
+        let dt = 1.0 / 72.0;
+        let mut eased = Eased::default();
+        for k in 0..100 {
+            eased.tick(tipped(k as f64), dt);
+            assert!(degrees(eased.drawn(tipped(k as f64)), tipped(k as f64)) < 1e-6);
+        }
+        let mut last = eased.drawn(tipped(99.0));
+        // (an edge of 88 degrees, another back 10 frames on, the ground round between and after)
+        for k in 0..400 {
+            let up = tipped(99.0 + 0.5 * k as f64 + if (0..10).contains(&k) { 88.0 } else { 0.0 });
+            eased.tick(up, dt);
+            let drawn = eased.drawn(up);
+            assert!(degrees(last, drawn) < 3.0, "frame {k}: the horizon jumps by {}", degrees(last, drawn));
+            last = drawn;
+        }
+        assert!(degrees(last, tipped(99.0 + 0.5 * 399.0)) < 0.1);
+        // Turned at once between two ticks: as it was till the next
+        assert!(degrees(eased.drawn(tipped(0.0)), last) < 0.1);
+        // Right over
+        let mut eased = Eased::default();
+        eased.tick([0.0, 0.0, 1.0], dt);
+        eased.tick([0.0, 0.0, -1.0], dt);
+        assert!(degrees(eased.drawn([0.0, 0.0, -1.0]), [0.0, 0.0, 1.0]) < 5.0);
+    }
 }

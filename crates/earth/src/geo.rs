@@ -1,7 +1,9 @@
 //! The Earth's shape and small vector arithmetic: tilesets' coordinates are Earth-centered (ECEF: meters, +z the north
 //! pole, +x longitude 0), their heights over WGS84's ellipsoid. A host in float64 flies in them as they are: up is the
 //! ellipsoid's normal, the way gravity points, and a point's height its distance along it. A host whose map is a
-//! sphere has them moved onto one ([`Globe`]).
+//! sphere has them moved onto one, and one whose map is another shape onto that ([`Globe`], [`crate::shape`]).
+
+use crate::shape::Shape;
 
 pub type V3 = [f64; 3];
 /// A 4 x 4 matrix, rows of columns: m[row][column]
@@ -121,7 +123,7 @@ pub fn up_and_height(p: V3) -> (V3, f64) {
 }
 
 /// The unit vector straight up at a geodetic latitude and longitude (radians)
-fn outward(lat: f64, lon: f64) -> V3 {
+pub fn outward(lat: f64, lon: f64) -> V3 {
     [lat.cos() * lon.cos(), lat.cos() * lon.sin(), lat.sin()]
 }
 
@@ -136,6 +138,9 @@ pub enum Globe {
     /// Blender add-on's, whose Earth is a sphere map): the sphere is the planet's sea level and its normal the
     /// planet's up everywhere, and nothing's shape changes by more than the ellipsoid's 0.6% from a sphere
     Sphere,
+    /// Any closed shape without holes, the whole Earth wrapped onto it keeping its angles: a place is where its geodetic
+    /// latitude and longitude are on it, its height along the shape's normal times the scale of the ground there
+    Shape(&'static Shape),
 }
 
 /// The most a point moves onto the sphere (the ellipsoid is 14 km inside it at the poles, 7 km outside at the equator,
@@ -144,12 +149,16 @@ const MOVED_MOST: f64 = 30000.0;
 /// A volume whose radius is over this share of RADIUS is too big to move by its center alone
 const MOVED_WHOLE: f64 = 0.05;
 
+/// How far from sea level a shape's ground is looked for (Globe::plumb()), the Earth's meters
+const RELIEF: f64 = 25_000.0;
+
 impl Globe {
     /// The point at a geodetic latitude and longitude (radians) and height (meters)
     pub fn at(self, lat: f64, lon: f64, h: f64) -> V3 {
         match self {
             Globe::Ellipsoid => ecef(lat, lon, h),
             Globe::Sphere => times(outward(lat, lon), RADIUS + h),
+            Globe::Shape(shape) => shape.at(outward(lat, lon), h),
         }
     }
 
@@ -157,40 +166,107 @@ impl Globe {
     pub fn place(self, p: V3) -> V3 {
         match self {
             Globe::Ellipsoid => p,
-            Globe::Sphere => {
+            Globe::Sphere | Globe::Shape(_) => {
                 let (lat, lon, h) = geodetic(p);
                 self.at(lat, lon, h)
             }
         }
     }
 
-    /// The way up at a point of it (a unit vector) and the point's height over sea level (meters)
+    /// The way up at a point of it (a unit vector) and the point's height over sea level (meters; on a shape, its own, the
+    /// ground's scale times the Earth's)
     pub fn up_and_height(self, p: V3) -> (V3, f64) {
         match self {
             Globe::Ellipsoid => up_and_height(p),
             Globe::Sphere => (unit(p), length(p) - RADIUS),
+            Globe::Shape(shape) => {
+                let near = shape.near(p);
+                (near.up, near.height)
+            }
         }
     }
 
-    /// The radius of a sphere about its center that's under the ground everywhere (what the horizon is)
+    /// Where on Earth a point of it is over: the latitude and longitude (radians), and its height (up_and_height()'s)
+    pub fn over(self, p: V3) -> (f64, f64, f64) {
+        match self {
+            Globe::Ellipsoid => geodetic(p),
+            Globe::Sphere => (unit(p)[2].clamp(-1.0, 1.0).asin(), p[1].atan2(p[0]), length(p) - RADIUS),
+            Globe::Shape(shape) => {
+                let near = shape.near(p);
+                (near.way[2].clamp(-1.0, 1.0).asin(), near.way[1].atan2(near.way[0]), near.height)
+            }
+        }
+    }
+
+    /// The ways up and north at a latitude and longitude (radians) of it (unit vectors)
+    pub fn up_and_north(self, lat: f64, lon: f64) -> (V3, V3) {
+        let north = [-lat.sin() * lon.cos(), -lat.sin() * lon.sin(), lat.cos()];
+        let Globe::Shape(shape) = self else { return (outward(lat, lon), north) };
+        // (from the ground a hair south to that a hair north, and off it what isn't square to up)
+        let way = outward(lat, lon);
+        let ground = |step: f64| shape.ground(unit(add(way, times(north, step)))).place;
+        let (up, along) = (unit(shape.ground(way).up), sub(ground(1e-6), ground(-1e-6)));
+        (up, unit(sub(along, times(up, dot(along, up)))))
+    }
+
+    /// How many times its size on Earth the ground nearest a point of it is
+    pub fn scale(self, p: V3) -> f64 {
+        match self {
+            Globe::Ellipsoid | Globe::Sphere => 1.0,
+            Globe::Shape(shape) => shape.near(p).scale,
+        }
+    }
+
+    /// How far straight down from a point of it, and how far straight up, the tiles' ground under it (or over it, from under
+    /// the ground) can be, meters: down to the planet's center, since the line's next surface from under the ground is the
+    /// planet's far side. A shape's far side can be near, and another part of it overhead: there no further than sea
+    /// level, and RELIEF more for mountains and the straight sides of coarse tiles.
+    pub fn plumb(self, p: V3) -> (f64, f64) {
+        let Globe::Shape(shape) = self else { return (length(p), f64::INFINITY) };
+        let near = shape.near(p);
+        let room = RELIEF * near.scale;
+        (1.05 * near.height.max(0.0) + room, 1.05 * (-near.height).max(0.0) + room)
+    }
+
+    /// The radius of a sphere about its center that's under the ground everywhere (what the horizon is: none on a shape,
+    /// whose far side can show past its near one)
     pub fn inside(self) -> f64 {
-        LOWEST + if self == Globe::Sphere { RADIUS } else { WGS84_B }
+        match self {
+            Globe::Ellipsoid => LOWEST + WGS84_B,
+            Globe::Sphere => LOWEST + RADIUS,
+            Globe::Shape(_) => 0.0,
+        }
     }
 
     /// A bounding volume (ECEF: center, radius, unit axes, half lengths along them) around its points on it. A box
     /// moved onto the sphere keeps its axes (latitude, longitude and height stay, and the sphere's up at a latitude is
     /// the ellipsoid's normal there), stretched by at most 1% (the ellipsoid's radii of curvature are 6335 to 6400 km)
-    /// and bent by its size squared over RADIUS; a big one stays, a cube with room for the most a point moves.
-    pub fn volume(self, center: V3, radius: f64, axes: [V3; 3], halves: V3) -> (V3, f64, [V3; 3], V3) {
+    /// and bent by its size squared over RADIUS; a big one stays, a cube with room for the most a point moves. On a shape,
+    /// a box around where a few of its points are. Last, the most its ground is scaled by.
+    pub fn volume(self, center: V3, radius: f64, axes: [V3; 3], halves: V3) -> (V3, f64, [V3; 3], V3, f64) {
         if self == Globe::Ellipsoid {
-            return (center, radius, axes, halves);
+            return (center, radius, axes, halves, 1.0);
+        }
+        if let Globe::Shape(shape) = self {
+            if length(center) < 0.5 * RADIUS {
+                return shape.bounds(&[], LOWEST, 9000.0, f64::INFINITY);
+            }
+            let (mut ways, mut low, mut high) = (Vec::with_capacity(75), f64::INFINITY, f64::NEG_INFINITY);
+            for k in 0..75 {
+                let out = [k % 5, k / 5 % 5, k / 25 * 2].map(|i| i as f64 / 2.0 - 1.0);
+                let p = (0..3).fold(center, |p, a| add(p, times(axes[a], out[a] * halves[a])));
+                let (lat, lon, h) = geodetic(p);
+                ways.push(outward(lat, lon));
+                (low, high) = (low.min(h), high.max(h));
+            }
+            return shape.bounds(&ways, low, high, 0.5 * radius / RADIUS);
         }
         if radius > MOVED_WHOLE * RADIUS || length(center) < 0.5 * RADIUS {
             let radius = radius + MOVED_MOST;
-            return (center, radius, [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], [radius; 3]);
+            return (center, radius, [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], [radius; 3], 1.0);
         }
         let grown = |x: f64| x * 1.01 + radius * radius / RADIUS + 1.0;
-        (self.place(center), grown(radius), axes, halves.map(grown))
+        (self.place(center), grown(radius), axes, halves.map(grown), 1.0)
     }
 }
 

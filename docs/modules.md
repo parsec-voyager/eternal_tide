@@ -79,7 +79,9 @@ where a move or a ray meets it).
   of piece and their copies, read and checked), `copies/disk.rs` (a flat round piece as an eye sees it: the ground, a
   leaf), `copies/address.rs` (which piece, by the steps up and down from home), `copies/place.rs` (the place in a
   piece), `copies/near.rs` (the pieces near an eye), `copies/search.rs` (the nearest of them, the first a line meets),
-  `copies/shown.rs` (which solids are drawn from an eye, and the numbers each is drawn from).
+  `copies/shown.rs` (which solids are drawn from an eye, and the numbers each is drawn from), `copies/cells.rs` (kinds
+  that are nothing but smaller copies on a lattice: the Cantor cubes, the Sierpinski tetrahedron), `copies/digits.rs`
+  (those two's old map files read as copies).
 
 Others: `rooms.rs` (endless rooms, flat or in curved space: which room the drone is in and where in it, the rooms
 round it, the nearest beam; `rooms/beams.rs`: the beams' surface, measured and as triangles; `rooms/sight.rs`: the
@@ -93,9 +95,10 @@ its maps whole by it; Godot reads its maps by it and has its own floor and frame
 on the GPU.
 
 - A map's data (the Blender add-on's, or a map file's): `lib.rs` (`Surface`, a map read, checked and ready to ask),
-  `complete.rs` (what the data leaves out worked out: a file for a host that reads files, a mesh fitted), `labeled.rs`
-  (a substitution map's tiles by their labels), `shape.rs` (the 3D frames' solids), `constants.rs` (how a floor is
-  drawn: the shares, slacks and margins both hosts build by).
+  `complete.rs` (what the data leaves out worked out: a file for a host that reads files, a mesh fitted), `polygons.rs`
+  (a mesh with faces of five or more sides cut into tiles the lattice has), `labeled.rs` (a substitution map's tiles by
+  their labels), `shape.rs` (the 3D frames' solids), `constants.rs` (how a floor is drawn: the shares, slacks and
+  margins both hosts build by).
 - The flight over one: `flown.rs` (`Flown`: a tick of all it draws), `place.rs` (the point below, loops, recenters,
   crossings), `floor.rs` (which levels are drawn, built and kept: built on the workers in flight, all at once at a
   start), `plain.rs` (the map's own surface), `frames.rs` (the 3D frames' levels, instanced and giant) with
@@ -108,8 +111,9 @@ on the GPU.
 `tileset.rs` (the tileset streamed: its tree, tiles loaded, what a view draws, the ground), `loader.rs`
 (fetching and decoding threads), `records.rs` (a tileset's JSON flattened), `content.rs` (a tile's glTF
 decoded), `ground.rs` (a tile's ground for rays and nearest points), `flight.rs` (what the flight asks of the
-tiles), `geo.rs` (the Earth's shape, as an ellipsoid for Godot or a sphere for the add-on), `synthetic.rs` (a
-made-up tileset for tests). See [earth.md](earth.md).
+tiles), `geo.rs` (the Earth's shape, as an ellipsoid for Godot, a sphere for the add-on or any shape it's wrapped
+onto), `shape.rs` (that shape, read from its file), `synthetic.rs` (a small made-up tileset for tests), `made_up.rs` (a
+whole made-up planet). See [earth.md](earth.md).
 
 ## crates/godot (the Godot extension)
 
@@ -124,19 +128,22 @@ Surface maps (`ErSurfaceMap`):
 - `plain.rs`: the map's own surfaces under every floor level. `rays.rs`: rays against a surface's triangles.
 - `frames.rs`: the 3D frames; `frames/builder.rs` (the build thread and queue), `frames/frames_map.rs` (the
   exported frames), `frames/layout.rs` (level objects, LODs), `frames/view.rs` (the pieces outside the view not
-  sent to be drawn), `frames/solids.rs`, `frames/giants.rs`, `frames/sphere_worlds.rs`.
+  sent to be drawn), `frames/inside.rs` (the beams' faces turned away left out, but not with an eye inside one),
+  `frames/solids.rs`, `frames/giants.rs`, `frames/sphere_worlds.rs`.
 - `mesh_data.rs`: meshes as Godot's renderer keeps them, made off the main thread and uploaded in chunks.
   `meshes.rs`: meshes made once and kept by key. `warmer.rs`: a smooth chart asked ahead of the drone.
 - `pace.rs`: a dive's pace held to what the frames can take (Ease Fast Dives).
 - `low_pass.rs`: a floor drawn through a lower-resolution pass (auto resolution). `march_low.rs`: the solid fractals'
-  own, both of a headset's eyes in one picture. `xr_region.rs`: the part of its pixels a headset draws the view in.
+  own, both of a headset's eyes in one picture, and the coarser pass before it that its rays start from.
+  `xr_region.rs`: the part of its pixels a headset draws the view in.
 
 Other map kinds: `sphere.rs` (`ErSphere`; `sphere/globe.rs`, `sphere/passes.rs`), `planet.rs` (a sphere map's planet
 tiles), `fractal.rs` (`ErFractal`), `mandelbrot.rs` (`ErMandelbrot`), `march.rs` (`ErMarch`, the solid
 fractals), `rooms.rs` (`ErRooms`: endless rooms; `rooms/look.rs`, its drawing, to move onto the tree engine's),
 `copies.rs` (`ErCopies`, maps made of copies of themselves; `copies/batch.rs`: what's drawn, picked on a thread of its
-own; `copies/mesh.rs`: a solid's levels of detail), `solid.rs` (what the solid fractals and those have alike: selection,
-the height, a follower), `earth.rs` (`ErEarth`), `scene.rs` (`ErScene`: a Blender scene of objects).
+own; `copies/mesh.rs`: a solid's levels of detail; `copies/cells.rs`: the pieces a ray is followed into), `solid.rs`
+(what the solid fractals and those have alike: selection, the height, a follower), `earth.rs` (`ErEarth`), `scene.rs`
+(`ErScene`: a Blender scene of objects).
 
 The rest: `drone.rs` (the drone's Godot side; the flight functions every map class has), `syphon.rs` (Syphon out on
 the Mac), `window.rs` (test windows kept behind), `process.rs` (the process's memory for the flight log).
@@ -155,7 +162,8 @@ keeps. It has none of the math of its own.
 - `main.gd`: the scene's root: loading maps (`ErSurfaceMap`, `ErScene`, `ErEarth`, ...), settings, the flight log,
   sky and fog.
 - `fly.gd`: the camera's flight (the camera stays at the origin and the map is drawn about it), autopilot, replay.
-- `xr.gd`: the headset (OpenXR): the rig, the controllers, the layered HUD and panel, performance levels.
+- `xr.gd`: the headset (OpenXR): the rig, the controllers, the layered HUD and panel, performance levels, the
+  pause under the headset's own menu.
 - `ui.gd`: the settings panel, from `ui_layout.json`; profiles. `hud.gd`: the screen's HUD.
 - `gamepad.gd`, `bindings.gd`, `pads.gd`: controllers and their bindings. `easy.gd`: the Easy controls, one hand
   pushing and the other looking, on every device (the engine's side: `look.rs` in crates/flight).
@@ -168,8 +176,11 @@ keeps. It has none of the math of its own.
 - `link.gd`, `spectator.gd`: a pilot's flight sent to those watching (the spectator view).
 - `args.gd`: the run's arguments (on the Quest also `user://launch_args`).
 - Shaders: `fog.gdshaderinc` (the fog, the same formula in every material), `look.gdshaderinc` (the unlit look),
-  `air.gdshaderinc` and `earth_sky.gdshader` (the Earth), `sky.gdshader`, `sphere*.gdshader*` (sphere maps),
+  `air.gdshaderinc`, `earth_sky.gdshader` and `stars.gdshaderinc` (the Earth), `air_shape.gdshaderinc` and
+  `shape_sky.gdshader` (the Earth on another shape), `sky.gdshader`, `sphere*.gdshader*` (sphere maps),
   `march_*.gdshader*` (the solid fractals: a ray a pixel), `copies*.gdshader*` (trees: each solid's corners worked out
-  from its 16 numbers; branches, disks, and what the eye may be inside of each have a material).
+  from its 16 numbers; branches, disks, and what the eye may be inside of each have a material; `copies_cube`,
+  `copies_tetra` and `copies_cells`: the Cantor cubes and the Sierpinski tetrahedron, a few triangles to find a piece
+  and each pixel's ray followed on inside).
 - `lines.gd`: Blender's outlines and cavity on the screen's picture, a compute shader on the camera's compositor.
 - `tests/`: about 190 test scripts; [testing.md](testing.md) says which to run when.

@@ -184,9 +184,28 @@ fn round(formula: &Formula, layout: &Layout, plain: bool) -> String {
     )
 }
 
-/// The whole shader: march_steps.gdshaderinc about the list's own rounds. Over the view itself, or (low) into a smaller
-/// picture first, as march_bulb.gdshader and march_bulb_low.gdshader are.
-pub fn write(formula: &Formula, low: bool) -> String {
+/// What a fractal's shader draws: over the view itself, into a picture of its own first, or that picture's first pass
+/// (march_bulb.gdshader, march_bulb_low.gdshader and march_bulb_first.gdshader are the bulb's)
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Pass {
+    Main,
+    Low,
+    First,
+}
+
+impl Pass {
+    /// Its fragment(), a file of the game's
+    fn include(self) -> &'static str {
+        match self {
+            Pass::Main => "march_main",
+            Pass::Low => "march_low",
+            Pass::First => "march_first",
+        }
+    }
+}
+
+/// The whole shader: march_steps.gdshaderinc about the list's own rounds
+pub fn write(formula: &Formula, pass: Pass) -> String {
     let layout = Layout::new(formula);
     let stride = layout.stride();
     let left = if formula.power > 1.0 { "0.5 * r * log(r)" } else { "(r - WITHIN)" };
@@ -196,7 +215,7 @@ pub fn write(formula: &Formula, low: bool) -> String {
         ("TOLD", formula.told),
         ("GROWN", formula.adds as u8 as f64),
     ];
-    let mut text = String::from(if low {
+    let mut text = String::from(if pass != Pass::Main {
         "shader_type canvas_item;\nrender_mode unshaded, blend_disabled;\n"
     } else {
         "shader_type spatial;\nrender_mode unshaded, cull_disabled, depth_draw_never, fog_disabled, shadows_disabled;\n"
@@ -217,7 +236,7 @@ pub fn write(formula: &Formula, low: bool) -> String {
     writeln!(text, "float left(float r) {{\n\treturn {left};\n}}").unwrap();
     text += &round(formula, &layout, false);
     text += &round(formula, &layout, true);
-    let main = if low { "march_low" } else { "march_main" };
+    let main = pass.include();
     writeln!(text, "#include \"res://march_steps.gdshaderinc\"\n#include \"res://{main}.gdshaderinc\"").unwrap();
     text
 }
