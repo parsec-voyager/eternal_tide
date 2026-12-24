@@ -28,13 +28,13 @@ const uvec3 THERE_DOWN[LEVELS + 1] = DOWN;
 // How many copies of a level fit along a side
 const float MANY[5] = { 1.0, F, F * F, F * F * F, F * F * F * F };
 
-// The eye and the drone's camera from the piece's middle, where the ray comes into it, and which face that's on
+// (Few varyings: the headset takes 28 and a Mac 31, however small each is, and 15 of them are Godot's own)
+// The eye and the drone's camera from the piece's middle, and where the ray comes into it
 varying flat vec3 eye_in;
 varying flat vec3 camera_in;
 varying vec3 enters;
-varying flat vec3 across;
-// Whose shade each of its walls has (er_wall()), er_seen_into(), and 1 if it's by the sun (er_by_sun()): in one, as a Mac
-// takes 31 varyings, however small each is, and 15 of them are Godot's own
+// Whose shade each of its walls has (er_wall()), er_seen_into(), and the face with whether the piece is by the sun
+// (er_face_told())
 varying flat vec4 told;
 // The fog at the face's corners (er_corner_fog())
 varying vec3 tint_in;
@@ -42,9 +42,10 @@ varying vec3 tint_on;
 varying vec4 fog_in;
 varying vec4 fog_on;
 // The faces across x, y and z as they're lit: those at the low ends, and at the high. (Which of two a ray meets goes by
-// the ray: inside a piece that's beside the eye it's either, by the copy)
-varying flat mat3 lit_low;
-varying flat mat3 lit_high;
+// the ray: inside a piece that's beside the eye it's either, by the copy.) Two colors in one (er_two_colors())
+varying flat uvec3 lit_x;
+varying flat uvec3 lit_y;
+varying flat uvec3 lit_z;
 
 void vertex() {
 	// (three faces of four corners each: those of the three that face the eye, made at the high ends)
@@ -57,7 +58,7 @@ void vertex() {
 	camera_in = (-middle * axes) / size;
 	vec3 toward = mix(vec3(-1.0), vec3(1.0), greaterThanEqual(eye_in, vec3(0.0)));
 	int face = VERTEX_ID / 4;
-	across = vec3(equal(ivec3(face), ivec3(0, 1, 2)));
+	vec3 across = vec3(equal(ivec3(face), ivec3(0, 1, 2)));
 	enters = VERTEX * toward;
 	if (dot(abs(eye_in), across) <= 0.5 || er_out_of_view(middle, size, eye, VIEW_MATRIX, PROJECTION_MATRIX, EYE_OFFSET)) {
 		VERTEX = vec3(0.0);
@@ -69,11 +70,10 @@ void vertex() {
 	tint_on = corner.tint_on;
 	fog_in = corner.fog;
 	fog_on = corner.fog_on;
-	told = vec4(INSTANCE_CUSTOM.xy, er_seen_into(length(camera_in), F), er_by_sun(middle - eye) ? 1.0 : 0.0);
-	for (int k = 0; k < 3; k++) {
-		lit_low[k] = er_look(face_colors[2 * k], -axes[k], mat4(1.0));
-		lit_high[k] = er_look(face_colors[2 * k + 1], axes[k], mat4(1.0));
-	}
+	told = vec4(INSTANCE_CUSTOM.xy, er_seen_into(length(camera_in), F), er_face_told(face, middle - eye));
+	lit_x = er_two_colors(er_look(face_colors[0], -axes[0], mat4(1.0)), er_look(face_colors[1], axes[0], mat4(1.0)));
+	lit_y = er_two_colors(er_look(face_colors[2], -axes[1], mat4(1.0)), er_look(face_colors[3], axes[1], mat4(1.0)));
+	lit_z = er_two_colors(er_look(face_colors[4], -axes[2], mat4(1.0)), er_look(face_colors[5], axes[2], mat4(1.0)));
 }
 
 // Which of three is the most, as a 1 there
@@ -98,6 +98,8 @@ int er_place(vec3 at, vec3 toward, float many) {
 void fragment() {
 	// The ray: from where it comes in, by so many times as far as that is from the eye. From here on each axis is taken
 	// the way the ray goes along it, from the end it comes from (0) to the other (1)
+	int told_face = int(told.w + 0.5);
+	vec3 across = vec3(equal(ivec3(told_face & 3), ivec3(0, 1, 2)));
 	vec3 start = mix(enters, sign(enters) * 0.5, across);
 	vec3 way = start - eye_in;
 	bvec3 up = greaterThanEqual(way, vec3(0.0));
@@ -198,11 +200,11 @@ void fragment() {
 		wall_side = 1.0 / MANY[wall_level];
 	}
 	// The faces it can meet, and what they are together along it
-	mat3 lit = mat3(mix(lit_high[0], lit_low[0], bvec3(up.x)), mix(lit_high[1], lit_low[1], bvec3(up.y)), mix(lit_high[2], lit_low[2], bvec3(up.z)));
+	mat3 lit = mat3(er_color_of(lit_x, up.x), er_color_of(lit_y, up.y), er_color_of(lit_z, up.z));
 	vec3 mean = lit * (speed / dot(speed, vec3(1.0))) * mean_shade;
 	vec3 seen = EYE_OFFSET + (VERTEX - EYE_OFFSET) * (1.0 + far);
 	ErMaterialFog fog = ErMaterialFog(tint_in + far * tint_on, fog_in + far * fog_on);
-	if (told.w > 0.5) {
+	if (told_face >= BY_SUN_TOLD) {
 		fog = er_material_fog(seen, INV_VIEW_MATRIX);
 	}
 	ALBEDO = er_wall_color(lit * axis, shades[wall], mean, wall_side, away) * fog.tint;

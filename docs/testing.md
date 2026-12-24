@@ -542,6 +542,20 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   counts the levels of the world passed.
 - 12-24 a control held for a number of frames where what it moves goes by time: `fog_lens_clip.gd` failed where frames
   came faster (at 240 a second the clip end moved 2.2 times, not the 3 it asks for) -> held for seconds of the flight.
+- 12-24 a shader with more varyings than the device takes isn't made and its map is drawn wrong, and the cloud's software
+  drawing takes more than any: the Cantor cubes' had 32 (a Mac takes 31), then 30 (the headset takes 28), and passed all
+  but there -> `test_tools.py` counts every shader's, with Godot's own 15, and holds them to the headset's 28.
+- 12-24 what a plain start of the game does to the pilot's own settings was tested by nothing: one after a test in the
+  headset (`quest_test.sh` ends with it) wrote a map's renaming into their file, with nobody there -> `profile_kept.gd`
+  starts the game in a home of its own, by a test with a profile, by one without and plain, and holds the file to the
+  byte.
 - 12-24 `xr_shape_sky.gd` held every view to the display's rate at its start: the headset had the app at 90 Hz for its
   first half second, so four views at 72 were told slow (most likely: the rate it read was never said) -> it's read at
   each view, and said.
+- 12-23 the free camera was never flown out for more than seconds: after some 90 s its move was past what a Vector3
+  holds, and the drone lost -> regress `far_out` and `far_out_sphere`.
+- 12-23 Lens Clip was tested only with its object nearer than the clip end: farther, the clip start went past the clip
+  end and nothing was drawn -> `features.rs`'s `lens_clip_stops_short_of_the_clip_end`.
+- 12-24 `replay_smooth` failed twice on GitHub's Mac with nothing wrong in what it tests: a slow frame is one long
+  straight step of the autopilot's dive, so the flight the curve is held against was uneven itself (one frame of 120 ms
+  in 500 is enough) -> regress flies it with every frame 1/72 s long (`@fps=72`).

@@ -196,13 +196,13 @@ def varyings(folder, name, read=None):
 
 
 def test_varyings():
-    # A Mac takes 31 of them, 15 are Godot's own, and a shader with more isn't made there, though it is on Linux: the
-    # Cantor cubes were drawn wrong with 17 (24 December 2026)
+    # The headset takes 28 of them and a Mac 31, 15 are Godot's own, and a shader with more isn't made there, though it is
+    # on Linux: the Cantor cubes were drawn wrong on a Mac with 17, and in the headset with 15 (24 December 2026)
     folder = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "godot")
     many = {name: varyings(folder, name) for name in os.listdir(folder) if name.endswith(".gdshader")}
-    assert many["copies_cube.gdshader"] > 10, many
-    over = {name: count for name, count in many.items() if count > 31 - 15}
-    assert not over, f"more than the 16 varyings a Mac has room for: {over}"
+    assert many["copies_cube.gdshader"] > 8, many
+    over = {name: count for name, count in many.items() if count > 28 - 15}
+    assert not over, f"more than the 13 varyings the headset has room for: {over}"
 
 
 if __name__ == "__main__":

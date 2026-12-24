@@ -5,14 +5,16 @@
 # last run when it was written or mended (its command line in the sessions' transcripts), the test's own profile and
 # --test= added by the runner (@test=<name>: another test's script, flown this entry's way; @after=<tool>: a tool
 # of tools/ run on the Mac with --verdict and the test's pictures, its lines the test's too); @flight:<map> is the newest recorded flight of that map (flights/), @out a folder of the
-# test's own (--out= is godot_test.sh's); --map=@made:<name> a map one of this repo's tools makes (regress.sh's make_map); @res=WxH the window's size (Godot's --resolution). @script: a test that
+# test's own (--out= is godot_test.sh's); --map=@made:<name> a map one of this repo's tools makes (regress.sh's
+# make_map); @res=WxH the window's size (Godot's --resolution); @fps=N every frame 1/N s of the flight, however long it
+# took (Godot's --fixed-fps: for a flight that has to be even on a busy machine too). @script: a test that
 # is a script of its own with no flight (extends SceneTree), run headless. @beside: one that's flown while others are, on
 # a Mac (tools/regress.sh says how): what it checks waits for what it needs, not for so many frames or seconds, and it
 # uses no port. A new test starts without. For a run with the repo's own maps alone
 # (`regress.sh <out> public`): @public=no, left out of it; @public=--maps=<...>, this in place of the test's own --maps=.
 # Left out are those that need more than a flat map (drone_shift, fog_match, frames_far, frames_glide: they fail on the
-# stand-ins, 23 December 2026), the lesson's own world (lesson_check), a pilot's own flight (spectator_order) or a
-# planet's tiles. Nothing else is added:
+# stand-ins, 23 December 2026; far_out: a flat one repeats as the drone climbs), the lesson's own world (lesson_check), a
+# pilot's own flight (spectator_order) or a planet's tiles. Nothing else is added:
 # --window gives a smaller window than none, and a test's pixel counts were set at the one it was verified in
 # (drone_shift's pivot mark: 112 pixels without, 20 with). Tests a battery already runs (floor_order, hover_flicker, surface_level, xr_loops) are left to it.
 
@@ -55,6 +57,8 @@ orbit_height          | mac   | 120 | @pc=headless --map=res://maps/sphere_cube.
 rooms_flight          | mac   | 200 | @pc --map=res://maps/rooms.rooms.json
 under_surface         | mac   | 120 | @beside @pc=headless --map=res://maps/mandelbrot.mandelbrot.json
 under_sphere          | mac   | 120 | @beside @pc=headless @test=under_surface --map=res://maps/sphere_cube.sphere.json
+far_out               | mac   | 120 | @pc=headless --map=res://maps/torus_strapwork.json @public=no
+far_out_sphere        | mac   | 120 | @pc=headless @test=far_out --map=res://maps/sphere_cube.sphere.json
 sphere_flight         | mac   | 300 | @beside @pc --map=res://maps/sphere_cube.sphere.json
 sphere_frames_flight  | mac   | 1200 | @pc @res=1280x720 --window --map=res://maps/sphere_cube_sierpinski.sphere.json --loops=400 --rate=6 @public=--tick-most=1000
 sphere_modes          | mac   | 900 | @pc --window --map=res://maps/sphere_cube.sphere.json
@@ -94,13 +98,13 @@ cells_lines           | mac   | 200 | @pc @test=blender_lines --map=@made:cantor
 cells_reload          | mac   | 200 | @pc=headless @test=reload_map --map=@made:cantor.copies.json --autopilot=200 --dive=0.6
 
 # A logged flight's movie (tools/flights.sh movie): on the course flown, across each kind of map's loops
-replay_smooth         | mac   | 90  | @pc=headless --map=res://maps/torus_strapwork.json
-replay_smooth_sphere  | mac   | 90  | @pc=headless @test=replay_smooth --map=res://maps/sphere_cube_sierpinski.sphere.json
-replay_smooth_fractal | mac   | 90  | @pc=headless @test=replay_smooth --map=res://maps/sierpinski.fractal.json --autopilot=60 --dive=3
-replay_smooth_mandelbrot | mac | 90 | @pc=headless @test=replay_smooth --map=res://maps/mandelbrot.mandelbrot.json --autopilot=60 --dive=3
-replay_smooth_scene   | mac   | 90  | @test=replay_smooth --map=res://maps/r6c_looper.scene.json @public=no
-replay_smooth_march   | mac   | 120 | @pc=headless @test=replay_smooth --map=@made:menger.march.json --autopilot=60 --dive=3
-replay_smooth_copies  | mac   | 120 | @pc=headless @test=replay_smooth --map=res://maps/fork.copies.json --autopilot=60 --dive=3
+replay_smooth         | mac   | 90  | @pc=headless @fps=72 --map=res://maps/torus_strapwork.json
+replay_smooth_sphere  | mac   | 90  | @pc=headless @test=replay_smooth @fps=72 --map=res://maps/sphere_cube_sierpinski.sphere.json
+replay_smooth_fractal | mac   | 90  | @pc=headless @test=replay_smooth @fps=72 --map=res://maps/sierpinski.fractal.json --autopilot=60 --dive=3
+replay_smooth_mandelbrot | mac | 90 | @pc=headless @test=replay_smooth @fps=72 --map=res://maps/mandelbrot.mandelbrot.json --autopilot=60 --dive=3
+replay_smooth_scene   | mac   | 90  | @test=replay_smooth @fps=72 --map=res://maps/r6c_looper.scene.json @public=no
+replay_smooth_march   | mac   | 120 | @pc=headless @test=replay_smooth @fps=72 --map=@made:menger.march.json --autopilot=60 --dive=3
+replay_smooth_copies  | mac   | 120 | @pc=headless @test=replay_smooth @fps=72 --map=res://maps/fork.copies.json --autopilot=60 --dive=3
 replay_movie          | mac   | 180 | @res=1280x720 --window --map=res://maps/torus_strapwork.json --spectator --no-link --replay-state=@flight:torus_strapwork --replay-smooth --replay-speed=0 --replay-from=10 --replay-to=12 --movie=@out/movie.mp4 --ffmpeg=/opt/homebrew/bin/ffmpeg
 
 # The spectator, the HUD, the panel and the controls
@@ -114,18 +118,19 @@ spectator_eyes        | mac!  | 120 | @pc=headless @res=1280x720 --window --spec
 spectator_order       | mac!  | 120 | @res=1280x720 --window --map=res://maps/darb_torus_smooth_frames.json --spectator --replay-state=@flight:darb_torus_smooth_frames @public=no
 spectator_switch      | mac!  | 60  | @pc=headless @res=1280x720 --window --map=res://maps/torus_strapwork.json
 link_switch           | mac!  | 60  | @pc @script
+profile_kept          | mac   | 60  | @pc @script
 follow_refused        | mac   | 200 | @beside @pc=headless @res=1280x720 --window --map=res://maps/torus_strapwork.json --maps=sphere_cube_sierpinski.sphere,sierpinski.fractal,mandelbrot.mandelbrot,r6c_configs.scene @public=--maps=sphere_cube_sierpinski.sphere,sierpinski.fractal,mandelbrot.mandelbrot
 syphon_out            | syphon | 120 | --map=res://maps/torus_strapwork.json --seconds=12 --shot=6
 ui_controller         | mac   | 90  | @beside @pc=headless --map=res://maps/torus_strapwork.json
 ui_fits               | mac   | 120 | @beside @pc --map=res://maps/torus_strapwork.json
 ui_keys               | mac   | 90  | @pc @beside
-thumbnail             | mac   | 120 | @beside @pc=headless --map=res://maps/darb_torus_smooth_frames.json --window --build-slow=4
+thumbnail             | mac   | 120 | @beside @pc --map=res://maps/darb_torus_smooth_frames.json --window --build-slow=4
 paused_load           | mac   | 120 | @beside @pc=headless --map=res://maps/torus_strapwork.json --window @public=--maps=plane_2x2_strapwork,plane_penrose_frames,sphere_cube_sierpinski.sphere,sierpinski.fractal
 paused_view           | mac   | 120 | @pc --map=res://maps/monkey_smooth.json --autopilot=60 --dive=0.15 --window
 ui_maps               | mac   | 180 | @pc=headless @beside
 ui_number_pad         | mac   | 90  | @beside @pc @res=1280x720 --window --map=res://maps/torus_strapwork.json --number-pad
 ui_sliders            | mac   | 90  | @beside @pc --map=res://maps/knot_smooth.json
-xr_hud_stub           | mac   | 120 | @beside @pc=headless --map=res://maps/torus_strapwork.json
+xr_hud_stub           | mac   | 120 | @beside @pc --map=res://maps/torus_strapwork.json
 pointed_throttle      | mac   | 120 | @beside @pc=headless --map=res://maps/torus_strapwork.json
 easy_controls         | mac   | 120 | @pc=headless --map=res://maps/torus_strapwork.json
 menu_check            | mac   | 120 | @beside @pc=headless --map=res://maps/torus_strapwork.json --menu

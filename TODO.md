@@ -1696,9 +1696,11 @@ Last checked: 24 December.
   (Godot's screen renderer draws all that's solid twice, its depth first; these are drawn as what may be seen through
   is), a ray crossing the widest gap it's in in one step (10.5 with both), the cubes' gaps looked up as the bits of one
   number and the panel's lines, which find nothing to draw there, no longer looked for (8.6), and the fog worked out at
-  the pieces' corners. With all of it the cubes take 8.33, as today's and as a view with nothing in it (what the screen
-  holds a frame at), and the Sierpinski 9.24 in a run where today's took 9.14 and nothing at all 8.90. The headset isn't
-  timed.
+  the pieces' corners. With all of it the cubes take 8.38 and the Sierpinski 8.34, today's 8.33 and 8.34, and a view with
+  nothing in it 8.33 (what the screen holds a frame at). In the headset
+  (release 0.34.0, 24 December) the Sierpinski is right in each eye and holds 72 frames a second, its GPU at 7.9 ms of
+  the 13.9 (6.0 with blocks of 20 pixels, 5.9 today's). The cubes' shader wasn't made there: 30 varyings, where the
+  headset takes 28 and a Mac 31. It has 26 now, and is to be looked at there again.
 - Selected again when it's some nine times bigger than it's far from the nearest speck, the drone is held off that
   one by its floor and is at the next at once, its size jumping (random controls, 24 December; today's maps have no
   floor). A flight that starts ten of its sizes off doesn't come there.
@@ -1945,17 +1947,6 @@ Each Python module deleted once its Rust version has flown in Blender.
   `tiling::split_near`, `tiling::clip_half_planes`, `keep::from_point`, `near::lattice_given`, `Records::set_drawn`.
 
 ## 7. Housekeeping
-
-### [ ] A movie test that now and then fails: `replay_smooth_fractal`
-
-The Sierpinski map's movie, held against the flight it was made from (`tests/replay_smooth.gd`): 2 of 10 runs on
-GitHub's Mac failed on 24 December, one with a frame 0.34 of the drone's size off its course (0.25 is allowed). They
-were on two branches, one without any change to movies (there the Menger sponge's, `replay_smooth_march`, failed too),
-and a recorded flight gave the same frames with and without the other's. 23 runs in the cloud passed, the furthest
-0.235. Likely the test's autopilot, which steers at whichever speck is nearest: a turn between two of the log's states
-is cut short by the curve. To see first: the flight round such a frame, then a steadier autopilot for the test, not
-looser limits.
-Origin: unknown, found by the test.
 
 ### [ ] The headset's hold: its own endings, on the headset itself
 
