@@ -135,6 +135,9 @@ func start(owner_main) -> void:
 ## The lesson over, the flight the settings' again: done, or left early, which counts as done (the menu doesn't put it
 ## first again)
 func finish() -> void:
+	# (ended for a new one, it still has this frame's turn to come, on the new one's map: not again, over that one)
+	if is_queued_for_deletion():
+		return
 	main.lesson = null
 	main.camera.plain = false
 	if dark >= 0.0:

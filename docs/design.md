@@ -170,6 +170,9 @@ Godot gets what Blender's side panel offers, not a copy of it.
   per-map overrides of the map's exported defaults (physics, scaling tools, feature factors, the HUD), with "reset to
   map defaults". Each device keeps its own `user://profile.json`.
 - Flying goes on with the panel open, edits applying live, as in Blender, with a pause toggle in it.
+- The headset's own menu pauses the flight, as taking the headset off does, and shutting it leaves the flight paused
+  with the panel open (with the Easy controls the game's own menu): any of the Quest controllers' A, B, X and Y shuts
+  it and flies on.
 - **Its look:** a translucent dark glass panel sliding in from the side (Tab, or a controller's menu button); its
   tabs a vertical list to the left of the open panel, each with an accent from the B = 127 palette; instruments over
   bare numbers (rate curves, live gimbals, "learn axis"). In the headset it's a panel in the world, worked by the

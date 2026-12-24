@@ -366,3 +366,5 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-24 an autopilot's dive was only flown with a test's own settings: with the keyboard under Fly With, or the Easy
   controls, saved in the app's it stood still, and `reload_map.gd` broke off with no verdict -> `reload_map.gd` says FAIL
   (never FLOWN) at once.
+- 12-23 no test took the headset's controls away in flight, as its own menu does: the drone flew on under the menu ->
+  `tests/xr_menu.gd`, which sends OpenXR's signals itself or, with `--real`, waits for somebody to open the menu.
