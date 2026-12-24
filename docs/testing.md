@@ -133,8 +133,8 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
 - **Anything at all:** `tools/regress.sh <out> mac` (the verdict tests the batteries don't fly; `quest` in the
   headset).
 - **Orbit, zoom, or the pose drawn between two steps:** `tests/orbit_height.gd` on a sphere map: the height held as the
-  drone orbits, from a few loops down to where the globe's center is past what its numbers hold. (Not on the Earth: its
-  hills change the height.)
+  drone orbits, from a few loops down to where the globe's center is past what its numbers hold, and in a movie of it.
+  (Not on the Earth: its hills change the height.)
 - **Loading a map, the panel's settings on it, or what a followed flight carries:** `tests/reload_map.gd` on a map of
   each kind (its file changed, broken, put back, changed with a setting and in a pause while it's flown, by an
   autopilot's dive and by the sticks; `--with=<file>` for another shape under the drone). A tree without a top fails its
@@ -293,7 +293,9 @@ memory (`process_mb`), triangles and draw calls, and the map's stats line.
   and no text but a map's credit; edges multisampled 4x, as in the headset at its smoothest.
 - How it's smooth: the log's 9 states a second are put on a curve (`drone.rs`'s `state_between()`, the maps'
   `flight_between()`; `--replay-smooth` on any replay), each first carried into the world of the nearest across any
-  loops, recenters and wraps between them (each map's `placing()`; a new map kind needs one). A scene's jumps aren't
+  loops, recenters and wraps between them (each map's `placing()`; a new map kind needs one). On a map with a center
+  the curve goes round it (`Moving::over()`, the class's `$center` in `flight_funcs!`), or an orbit would be drawn under
+  a globe's ground: `tests/orbit_height.gd` holds its height. A scene's jumps aren't
   in its states but as a count, so they're worked out from the two states (`scene_jump()`). `tests/replay_smooth.gd`
   flies a map, keeps every frame and holds the curve against them: on most maps 99 in 100 are within a hundredth of
   the drone's size (16 hundredths at most, on a scene looping by 4 twice a second), and with every stick thrown from
@@ -526,3 +528,8 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-24 the Earth's floor was tested against slopes and creases, never between two walls nearer together than itself:
   their planes meet far off, and a drone put under a town was moved there, 955 km in one frame -> `between_two_walls`
   (crates/earth/src/flight.rs).
+- 12-24 a dive told by its height alone: `frames_view.gd --flight` said the drone didn't dive after 560 levels of flat
+  Penrose at 20 frames a second (a level's jump there, 1.6 times, less a slow frame's way down, taken for a climb) -> it
+  counts the levels of the world passed.
+- 12-24 a control held for a number of frames where what it moves goes by time: `fog_lens_clip.gd` failed where frames
+  came faster (at 240 a second the clip end moved 2.2 times, not the 3 it asks for) -> held for seconds of the flight.

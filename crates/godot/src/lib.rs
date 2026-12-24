@@ -512,7 +512,7 @@ impl INode3D for ErSurfaceMap {
 }
 
 // (and the flight #[func]s every map class has alike: drone::flight_funcs!)
-crate::drone::flight_funcs!(ErSurfaceMap);
+crate::drone::flight_funcs!(ErSurfaceMap, ErSurfaceMap::center_of);
 
 #[godot_api]
 impl ErSurfaceMap {
@@ -2079,6 +2079,15 @@ impl ErSurfaceMap {
         let ((from_levels, from), (to_levels, to)) = (read(from)?, read(to)?);
         let chart = map.chart();
         map.asked(|| to.place_of(&chart, &from, map.k, to_levels, from_levels)).ok()
+    }
+
+    /// Where the mesh's origin is in a flight state's world (flight_between()): what orbit goes round, a globe's center
+    fn center_of(&mut self, state: &serde_json::Value) -> Option<V3> {
+        self.charted(true);
+        let map = self.map.clone()?;
+        let (_, world) = World::from_text(state.get("world")?.as_str()?, map.rho, map.k, &map.mesh)?;
+        let origin = map.asked(|| world.origin(&map.chart())).ok()?;
+        origin.iter().all(|x| x.is_finite()).then_some(origin)
     }
 
     /// follow(), its errors as text

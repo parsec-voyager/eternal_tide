@@ -172,9 +172,13 @@ pub trait Reloaded {
 /// The flight #[func]s every map class has alike (ErSurfaceMap, ErSphere, ErEarth, ErFractal, ErMandelbrot, ErScene),
 /// written once as a second #[godot_api] block of the class's: each class has a `live` (map::Live), a `drone` and a
 /// `host_clip_start`, a follow_state(), a placing(), and GodotDrone and godot's prelude in scope where it's called. (Six
-/// copies of each had been edited one by one: the code review of 16 December 2026.)
+/// copies of each had been edited one by one: the code review of 16 December 2026.) $center is where the map's center is
+/// in a flight state's world, for a class whose maps have one that orbit goes round.
 macro_rules! flight_funcs {
     ($class:ty) => {
+        crate::drone::flight_funcs!($class, |_: &mut $class, _: &serde_json::Value| None);
+    };
+    ($class:ty, $center:expr) => {
         #[godot_api(secondary)]
         impl $class {
             /// The controller's controls held while the panel has it (fly.gd: on as it takes the radio, off as it
@@ -202,9 +206,12 @@ macro_rules! flight_funcs {
                 let texts: Vec<String> = states.as_slice().iter().map(|state| state.to_string()).collect();
                 let states: Vec<(f64, &str)> =
                     times.as_slice().iter().copied().zip(texts.iter().map(String::as_str)).collect();
+                let center = $crate::drone::nearest_state(&states, at)
+                    .and_then(|state| serde_json::from_str(state).ok())
+                    .and_then(|state| $center(self, &state));
                 let mut place =
                     |from: &serde_json::Value, to: &serde_json::Value, seconds: f64| self.placing(from, to, seconds);
-                GString::from($crate::drone::state_between(&states, at, &mut place).as_str())
+                GString::from($crate::drone::state_between(&states, at, center, &mut place).as_str())
             }
 
             /// Whether the map's file was read (one that can't be leaves a node with nothing in it)
