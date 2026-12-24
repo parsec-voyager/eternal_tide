@@ -37,13 +37,19 @@ drone outward each loop (loops relabel about the nest's center), as in Blender.
 ## The digit fractals
 
 `sierpinski` (the Sierpinski tetrahedron: factor 2, the even-parity corners kept, the middle octahedron shrinking
-away) and `gem_galaxy` (Cantor cubes: factor 3, 8 corners, a cross of 3 slabs shrinking away until the cube splits
-into 8), drawn as solid faces colored by direction (gems: +x magenta, -x violet, +y gold, -y orange, +z cyan, -z
-blue), the corners shading the value. The engine: `crates/engine/src/fractal.rs` (a cube lattice, kept digits, every
-level built from the anchor exactly) and `ErFractal`; the add-on's `fractal.py`. Built in Blender by
-`~/blender_tests/fractals/build_fractal.py -- <out> --shape sierpinski|gems`, exported as `*.fractal.json`. Auto
-scale in mesh mode on all three axes, loop by the factor. The gem galaxy should feel like zooming into a real object,
-not one that transforms as you get closer.
+away) and the Cantor cubes (factor 3, 8 corners, a cross of 3 slabs shrinking away until the cube splits into 8),
+drawn as solid faces colored by direction (gems: +x magenta, -x violet, +y gold, -y orange, +z cyan, -z blue), the
+corners shading the value. The engine: `crates/engine/src/fractal.rs` (a cube lattice, kept digits, every level built
+from the anchor exactly) and `ErFractal`; the add-on's `fractal.py`. Built in Blender by the add-on repo's
+`tools/map_builds/build_fractal.py -- <out> --shape sierpinski|gems`, exported as `*.fractal.json`. Auto scale in mesh
+mode on all three axes, loop by the factor.
+
+The Cantor cubes were the gem galaxy until 23 December 2026. Files made before keep `gem_galaxy` in their names (the
+map, its recording, its flights), and the game shows such a map under its new name, with the settings and the picture
+kept under the old one (`ui.gd`'s `RENAMED`).
+
+Both should feel like zooming into a real object, not one that transforms as you get closer: "just one consistent shape
+frozen in time" (the user, 23 December). Here they still open up; the engine that replaces this one won't.
 
 To be replaced by a general fractal engine (copies of copies: [TODO.md](../TODO.md), "A general fractal engine");
 the digit fractals stay until both fly the same on it. Lessons that hold for any endless fractal:
