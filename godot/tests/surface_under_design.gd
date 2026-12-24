@@ -197,7 +197,7 @@ func mark(on: bool) -> bool:
 	code = code.replace("    FOG = fog.fog;",
 		"    FOG = vec4(0.0);\n    ALBEDO = vec3(0.0);\n    EMISSION = height > 0.0 ? vec3(1.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);")
 	marked_shader.code = code
-	RenderingServer.global_shader_parameter_set("er_fog_in_materials", false)
+	main.set_fog("er_fog_in_materials", false)
 	return true
 
 
