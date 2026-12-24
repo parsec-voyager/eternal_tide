@@ -470,8 +470,8 @@ fn right_by_corners<const N: usize>(
                 let carried = above.as_ref().map(|above| (above, [0.0; 3], 1.0));
                 let mut children = map.asked(|| Children::of(&of, &here, &parent, carried, &[])).unwrap();
                 let rung = map.asked(|| children.cut(&of, &here, &parent, window, under.foot)).unwrap();
-                levels_cut.push((d, " by its parents' children", rung.level.clone()));
-                (above, parent) = (Some(children), rung.level);
+                levels_cut.push((d, " by its parents' children", Kept::clone(&rung.level)));
+                (above, parent) = (Some(children), Arc::unwrap_or_clone(rung.level));
             }
             for (d, how, mut level) in levels_cut {
                 let params = map.asked(|| level.face_params(map.rule, &chart, &map.faces, &exact)).unwrap();

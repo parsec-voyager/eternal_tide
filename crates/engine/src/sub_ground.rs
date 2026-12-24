@@ -187,7 +187,8 @@ impl RungFace {
 /// what it covers) and each of its faces
 #[derive(Debug, Clone)]
 pub struct Rung {
-    pub level: Kept,
+    /// (shared: the next finer level is cut from it, on another thread too)
+    pub level: Arc<Kept>,
     pub faces: Vec<RungFace>,
 }
 
@@ -811,7 +812,7 @@ pub fn rung_of(map: &levels::Map, here: &Here, mut level: Kept) -> Result<Rung, 
             rows: vec![t],
         });
     }
-    Ok(Rung { level, faces })
+    Ok(Rung { level: Arc::new(level), faces })
 }
 
 /// A face's sides from the foot (level units from its root): each its normal and how far it is along it
@@ -823,6 +824,19 @@ fn sides_about(face: &RungFace, foot: [f64; 2]) -> Vec<([f64; 2], f64)> {
 /// [`near`] cuts something, a box past the face's sides having nothing of it
 pub fn reaches(face: &RungFace, foot: [f64; 2], half: f64) -> bool {
     Cutter::new(half, 0.0, sides_about(face, foot)).is_some()
+}
+
+/// Whether a fitted face is nowhere within `reach` of the foot (both the rung's world's map units; `at`: the foot's
+/// place on the face by its model, [`from_root`]), by more than its model may be off. That place drops how far the foot
+/// is off the face's plane, so [`reaches`] alone took faces on a torus's far side to have the foot on them, and the
+/// surface's bend at one of those ruled a level out that every face by the drone could be cut on (the smooth Darb
+/// torus's level 0, 23 December 2026). A face with no fit isn't judged: its root's model may be anywhere.
+pub fn clear_of(face: &RungFace, at: [f64; 2], foot: V3, reach: f64) -> bool {
+    face.fit.is_some_and(|fit| {
+        let near = face.surface_at(face.on_face(at));
+        let off: f64 = (0..3).map(|a| (face.place[a] + near[a] - foot[a]).powi(2)).sum();
+        off.sqrt() > reach + 2.0 * fit.stray
+    })
 }
 
 /// A rung's bars on one of its faces near the foot (`foot`: from the face's root, level units), cut to the box of
@@ -882,6 +896,40 @@ mod tests {
     use super::*;
     use crate::numbers::Element;
     use dashu::integer::IBig;
+
+    /// A torus's far side, as flat as the near one: the foot, 1 off the origin, is 100 straight over the face's middle,
+    /// so its place by the face's model is well on the face, and the face is still nowhere near it
+    #[test]
+    fn a_face_across_the_torus_is_clear_of_the_foot() {
+        let mut face = RungFace {
+            face: 0,
+            place: [0.0; 3],
+            about: [0.0; 2],
+            base: [0.0; 3],
+            frame: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
+            curve: [[0.0; 3]; 3],
+            bend: 0.0,
+            drift: 0.0,
+            exact: false,
+            fit: None,
+            sides: Some(vec![([1.0, 0.0], 5.0), ([-1.0, 0.0], 5.0), ([0.0, 1.0], 5.0), ([0.0, -1.0], 5.0)]),
+            rows: Vec::new(),
+        };
+        let clear = |face: &RungFace, foot: V3| {
+            let at = from_root(face, foot);
+            (reaches(face, at, 2.0), clear_of(face, at, foot, 4.0))
+        };
+        // (no fit yet: not judged)
+        assert_eq!(clear(&face, [1.0, 0.0, 100.0]), (true, false));
+        face.fit = Some(Fit { about: [0.0; 2], reach: 10.0, stray: 0.5 });
+        assert_eq!(clear(&face, [1.0, 0.0, 100.0]), (true, true));
+        // The foot on it, off it by no more than its model may be, and past its side with its box still over it
+        for foot in [[1.0, 0.0, 0.0], [1.0, 0.0, 0.9], [6.5, 0.0, 0.0]] {
+            assert_eq!(clear(&face, foot), (true, false), "{foot:?}");
+        }
+        // ... and past its side by more than any box reaches
+        assert_eq!(clear(&face, [15.0, 0.0, 0.0]), (false, true));
+    }
 
     /// A level's tiles as a sorted list of (kind, turn, mirroring, place), for comparing two as sets
     fn as_set(tiles: &Tiles) -> Vec<(i8, i8, bool, [i64; 4])> {

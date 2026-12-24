@@ -14,7 +14,7 @@ mod sub_map;
 use eternal_return_engine::below::{World, below};
 use eternal_return_engine::chart::Chart;
 use eternal_return_engine::keep::{self, FLOAT_N};
-use eternal_return_engine::kept::In;
+use eternal_return_engine::kept::{In, Kept};
 use eternal_return_engine::levels::{Here, Levels, Map};
 use eternal_return_engine::sub_ground::{self, Children, ROOT_NEAR, Rung, ZeroPlaces};
 use std::collections::BTreeSet;
@@ -99,7 +99,7 @@ fn the_two_rung_cuts_are_the_same_rung() {
                     (placed_first, all) = (placed_first + placed, all + count);
                     // The next level cut from this rung, its parents' rings carried down from these children's: the
                     // same rung as from rings placed, and as cut_rung()'s; each carried ring round its placed one
-                    let next = Arc::new(first.level.clone());
+                    let next = Arc::clone(&first.level);
                     let nw = 0.5 * w;
                     if !next.tiles.face.is_empty()
                         && let Ok(scratch) =
@@ -222,12 +222,12 @@ fn a_levels_tiles_are_the_same_tiles_re_rooted_and_rebased() {
     let level = if d == 0 {
         rung.level
     } else {
-        sub_ground::cut_rung(&of, &here, &below, Some(Arc::new(rung.level)), 1, window, foot).unwrap().level
+        sub_ground::cut_rung(&of, &here, &below, Some(rung.level), 1, window, foot).unwrap().level
     };
     assert!(!level.tiles.face.is_empty(), "no tiles cut");
     let tiles = level.identity(map.rule);
     // Re-rooted: its roots moved among its tiles, each tile's place from them with it
-    let mut rerooted = level.clone();
+    let mut rerooted = Kept::clone(&level);
     rerooted.reroot(map.rule, 1);
     rerooted.reroot(map.rule, ROOT_NEAR);
     assert_eq!(rerooted.identity(map.rule), tiles, "re-rooted");
@@ -241,7 +241,7 @@ fn a_levels_tiles_are_the_same_tiles_re_rooted_and_rebased() {
     assert_eq!(back.identity(map.rule), tiles, "rebased back");
     assert!(back.same_tiles(&level), "rebased levels share their tiles");
     // And a level that isn't these tiles isn't: one tile fewer
-    let mut fewer = level.clone();
+    let mut fewer = Kept::clone(&level);
     fewer.take(&(1..level.tiles.face.len()).collect::<Vec<_>>()).unwrap();
     assert_ne!(fewer.identity(map.rule), tiles, "a tile fewer");
 }
@@ -376,13 +376,13 @@ fn a_cut_by_the_parents_rings_keeps_what_reaches_and_no_more() {
                 mine.difference(&theirs).count()
             );
             let world = map.asked(|| keep::World::of(here.world, &chart, here.levels)).unwrap();
-            let mut own = plain.level.clone();
+            let mut own = Kept::clone(&plain.level);
             let outs: Vec<f64> = own.tiles.kind.iter().map(|&k| rule.radii[k as usize]).collect();
             let rings = map.asked(|| own.tile_reaches(rule, &chart, &map.faces, &world, &outs)).unwrap();
             let off =
                 |p: [f64; 3]| ((p[0] - foot[0]).powi(2) + (p[1] - foot[1]).powi(2) + (p[2] - foot[2]).powi(2)).sqrt();
             let rows: Vec<usize> = (0..rings.len()).filter(|&r| off(rings[r].at) - rings[r].reach <= window).collect();
-            let mut near = plain.level.clone();
+            let mut near = Kept::clone(&plain.level);
             near.take(&rows).unwrap();
             let left_out = near.identity(rule).into_iter().filter(|tile| !mine.contains(tile)).count();
             assert_eq!(
@@ -426,7 +426,7 @@ fn a_cut_by_the_parents_rings_keeps_what_reaches_and_no_more() {
                         .asked(|| sub_ground::cut_rung(&of, &here, &below, Some(Arc::clone(&parent)), d, w, foot))
                         .unwrap();
                     hold(&what, narrow, d, &here, &first, &plain, w, foot);
-                    let next = Arc::new(first.level.clone());
+                    let next = Arc::clone(&first.level);
                     if next.tiles.face.is_empty() {
                         continue;
                     }
@@ -631,4 +631,67 @@ fn rung_zero_from_held_places_is_rung_zero() {
     }
     println!("{cuts} rung 0 cuts from places held, {held_faces} faces' places held in all");
     assert!(cuts >= 20 && held_faces > 0, "only {cuts} cuts, {held_faces} faces held");
+}
+
+/// A rung cut ahead of the drone (the host's rungs_ahead.rs: round a place near the foot, wider, from its parent's rung
+/// cut so too) has the tiles the frame's own cut has wherever what's asked reaches, and no others there: a rung cut
+/// ahead is the one the frame would have cut
+#[test]
+fn a_rung_cut_wider_round_another_place_has_the_same_tiles_in_the_window() {
+    let mut held = 0;
+    for name in ["sphere_penrose", "darb_torus"] {
+        let map = sub_map(name);
+        let chart = Chart::Flat(&map.chart);
+        let of = map_of(&map, &chart);
+        let rule = map.rule;
+        let runs = read("levels.json");
+        let run = runs["runs"].as_array().unwrap().iter().find(|run| run["map"] == name).unwrap();
+        for text in run["worlds"].as_array().unwrap().iter().map(|t| t.as_str().unwrap()) {
+            let (levels, world) = World::from_text(text, map.rho, 2, &map.mesh).unwrap();
+            let here = Here { text, world: &world, levels };
+            for ask in run["ops"].as_array().unwrap().iter().filter(|op| op["op"] == "tiles") {
+                let (d, foot) = (ask["d"].as_i64().unwrap(), point(&ask["center"]));
+                if d < 1 {
+                    continue;
+                }
+                let unit = |d: i64| map.rho * rule.shrink_float(d, levels);
+                let window = 6.0 * unit(d);
+                // The parent's tiles round the foot, as wide as both cuts need
+                // (the recorded place itself may be off the surface)
+                let under = below(&map.mesh, &chart, &map.search, &world, foot, None).unwrap();
+                let foot = under.foot.map(|x| x * map.rho);
+                let (store, need) = (Levels::default(), 12.0 * unit(d - 1) + 2.0 * window);
+                store.kept_levels(&of, &here, &under, d - 1, foot, &|_| need, Some(d - 1)).unwrap();
+                let Some(parent) = store.kept(&of, &here, d - 1, foot, need).unwrap() else { continue };
+                let own = sub_ground::cut_rung(&of, &here, &under, Some(parent.clone()), d, window, foot).unwrap();
+                // Ahead: round a place a third of the window off the foot, on the surface, wide enough to hold it
+                let aside = [foot[0] + window / 3.0, foot[1], foot[2]];
+                let over = below(&map.mesh, &chart, &map.search, &world, aside, None).unwrap();
+                let round = over.foot.map(|x| x * map.rho);
+                let apart = (0..3).map(|a| (round[a] - foot[a]).powi(2)).sum::<f64>().sqrt();
+                let wide = 1.1 * (window + apart);
+                let ahead = sub_ground::cut_rung(&of, &here, &over, Some(parent), d, wide, round).unwrap();
+                assert!(ahead.level.covers([0.0; 3], 1.0, foot, window), "{name} level {d}: the window not covered");
+                // Each cut's tiles whose circles come well within the window, by their places on their faces' models
+                let inside = |rung: &Rung| -> BTreeSet<_> {
+                    let (tiles, rel) = (&rung.level.tiles, &rung.level.rel);
+                    let near = |t: usize| {
+                        let face = rung.faces.iter().find(|face| face.rows.contains(&t)).unwrap();
+                        let m =
+                            sub_ground::tile_middle(rule, tiles.kind[t] as usize, tiles.rot[t] as u8, tiles.mirror[t]);
+                        let at = face.surface_at([rel[t][0] + m[0], rel[t][1] + m[1]]);
+                        let off = (0..3).map(|a| (face.place[a] + at[a] - foot[a]).powi(2)).sum::<f64>().sqrt();
+                        off - rule.radii[tiles.kind[t] as usize] * unit(d) < 0.95 * window
+                    };
+                    let named = |t: usize| rung.level.identity_of(rule, t).expect("a tile's face without its root");
+                    (0..tiles.face.len()).filter(|&t| near(t)).map(named).collect()
+                };
+                let (mine, theirs) = (inside(&own), inside(&ahead));
+                assert_eq!(mine, theirs, "{name} level {d}, world {text:.12}…: not the same tiles in the window");
+                held += mine.len();
+            }
+        }
+    }
+    println!("{held} tiles the same");
+    assert!(held > 500, "only {held} tiles compared");
 }
