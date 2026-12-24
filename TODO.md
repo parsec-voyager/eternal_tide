@@ -1698,7 +1698,9 @@ Last checked: 24 December.
   (Godot's screen renderer draws all that's solid twice, its depth first; these are drawn as what may be seen through
   is), a ray crossing the widest gap it's in in one step (10.5 with both), the cubes' gaps looked up as the bits of one
   number and the panel's lines, which find nothing to draw there, no longer looked for (8.6), and the fog worked out at
-  the pieces' corners (some 0.45 less in a trial of it, so just under the 8.3). The headset isn't timed.
+  the pieces' corners. With all of it the cubes take 8.33, as today's and as a view with nothing in it (what the screen
+  holds a frame at), and the Sierpinski 9.24 in a run where today's took 9.14 and nothing at all 8.90. The headset isn't
+  timed.
 - Selected again when it's some nine times bigger than it's far from the nearest speck, the drone is held off that
   one by its floor and is at the next at once, its size jumping (random controls, 24 December; today's maps have no
   floor). A flight that starts ten of its sizes off doesn't come there.
