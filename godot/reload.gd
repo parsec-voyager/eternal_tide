@@ -122,7 +122,7 @@ func bring(delta: float) -> void:
 
 ## Whether all the new node wants is in
 func whole() -> bool:
-	return not coming.has_method("settled") or coming.settled()
+	return coming.caught_up() if coming.has_method("caught_up") else not coming.has_method("settled") or coming.settled()
 
 
 ## The new node flown and drawn in place of the old one

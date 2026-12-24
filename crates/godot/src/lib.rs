@@ -532,16 +532,9 @@ impl ErSurfaceMap {
         self.charting.as_ref().is_some_and(|(giving, _)| !giving.is_finished())
     }
 
-    /// Whether the map's own surface has come in once (its first build drawn, empty or not; or no map to build it):
-    /// main.gd holds a new map, hidden, till it has (its load_hold)
-    #[func]
-    fn first_surface_in(&self) -> bool {
-        self.map.is_none() || self.plain.whole.swaps > 0
-    }
-
     /// Whether the picture is whole: the map's own surface in, and no build of the floor's, that surface's or the frames'
     /// waiting, under way or still to be drawn (as every map's settled(): main.gd takes a map's picture once it is, and a
-    /// map loaded again takes the old one's place, reload.gd). A drone flying on always asks for more.
+    /// movie each of its own, tests/replay_movie.gd). A drone flying on always asks for more.
     #[func]
     fn settled(&self) -> bool {
         !self.loading()
@@ -553,6 +546,25 @@ impl ErSurfaceMap {
             && self.sub_patches.settled()
             && self.plain.settled()
             && self.frames.as_ref().is_none_or(|frames| frames.settled())
+    }
+
+    /// Whether the map's own surface has come in once (its first build drawn, empty or not; or no map to build it):
+    /// main.gd holds a new map, hidden, till it has (its load_hold)
+    #[func]
+    fn first_surface_in(&self) -> bool {
+        self.map.is_none() || self.plain.whole.swaps > 0
+    }
+
+    /// Whether all that's drawn is in for now: the map's own surface, and nothing being built or on its way to the
+    /// screen, the floor's or the frames' (a map loaded again takes the old one's place then: reload.gd). A drone
+    /// flying on always asks for more.
+    #[func]
+    fn caught_up(&self) -> bool {
+        self.first_surface_in()
+            && self.ready.is_empty()
+            && self.uploads.is_empty()
+            && self.workers.as_ref().is_none_or(|w| w.load() == (0, 0))
+            && self.frames.as_ref().is_none_or(|f| f.unbuilt == 0 && f.behind == 0)
     }
 
     /// Whether what stands round the drone where it is now is built, as of the last tick: the map's own surface, the
