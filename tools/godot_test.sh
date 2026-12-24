@@ -4,7 +4,8 @@
 # brings itself forward as it starts all the same, a test (`--test=` among its arguments) hides the application (the
 # extension's window.rs, main.gd's _ready()): its window is in front for a moment at most, and is seen again only by
 # switching to Godot. Hidden, it's drawn and timed as a shown one (main.gd). `--show` among the flight's arguments
-# leaves the window up, to watch a test.
+# leaves the window up, to watch a test. Nothing of it is played aloud either (Godot's Dummy audio driver: the sound is
+# mixed all the same, so a test can measure it).
 # Waits for the flight to end; its output is <out>/log.txt (its errors after its prints), and --out=<out> is given to
 # the flight.
 #   tools/godot_test.sh /tmp/out -- --map=res://maps/torus_strapwork.json --test=res://tests/dive_cost.gd --autopilot=10
@@ -36,7 +37,7 @@ trap 'pkill -f -- "--out=$out\$"; [[ -n $watcher ]] && kill $watcher 2> /dev/nul
 envs=()
 [[ -n ${RUST_BACKTRACE:-} ]] && envs=(--env RUST_BACKTRACE=$RUST_BACKTRACE)
 for name in ${(k)parameters[(I)ER_*]}; do envs+=(--env "$name=${(P)name}"); done
-open -g -n -W -a "$app" "${envs[@]}" --stdout "$out/log.txt" --stderr "$out/errors.txt" --args --path "$project" "${own[@]}" -- "$@" --out="$out" &
+open -g -n -W -a "$app" "${envs[@]}" --stdout "$out/log.txt" --stderr "$out/errors.txt" --args --path "$project" --audio-driver Dummy "${own[@]}" -- "$@" --out="$out" &
 flight=$!
 # A flight that uses next to no CPU for GODOT_STUCK seconds (60) is stuck (a deadlock, a wait that never ends: a
 # running one draws every frame, hidden or not, some tenths of a core; a stuck one's audio thread still runs, so not

@@ -137,6 +137,8 @@ of its own, `py_shapes.rs`, `py_convert.rs`.
 - `menu.gd`: the start menu and the pause menu, over a live world; `worlds.json` and `worlds/` name and picture the
   worlds it lists. `lesson.gd`: the first lesson, through three of the smooth Darb torus's arches
   (`ErSurfaceMap.arches()`, `frames/arches.rs`).
+- `sound.gd`: the wind and the Drone Sound (the panel's Sound tab), there only while one is on; `sounds/`: their loops,
+  the wind made by `tools/make_wind.py`, the drone's by the add-on's `tools/make_sounds.py`.
 - `reload.gd`: the open map's file watched, and the map loaded again in place when it changes.
 - `link.gd`, `spectator.gd`: a pilot's flight sent to those watching (the spectator view).
 - `args.gd`: the run's arguments (on the Quest also `user://launch_args`).
