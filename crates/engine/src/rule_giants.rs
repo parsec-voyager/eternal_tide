@@ -42,6 +42,19 @@ fn float_of(x: &RBig) -> f64 {
     quotient(x.numerator(), &IBig::from(x.denominator().clone()))
 }
 
+/// How far a face's point ((u, v) there) is from the face's sides, map units at least
+pub fn from_sides(map: &Map, here: &Here, face: usize, uv: &(RBig, RBig)) -> f64 {
+    let (u, v) = (float_of(&uv.0), float_of(&uv.1));
+    let inside = if map.mesh.sides(face) == 3 {
+        py_min(py_min(u, v), 1.0 - u - v)
+    } else {
+        py_min(py_min(py_min(u, 1.0 - u), v), 1.0 - v)
+    };
+    // (Deep down, an endless plane's, the face's sides are past any sight)
+    let wide = ldexp(map.mesh.sigma_lo(face), here.levels);
+    if wide.is_infinite() { f64::INFINITY } else { inside * here.world.rho * wide }
+}
+
 /// Which bar of giant level `d` (`level`, in today's world, None if it isn't kept) the point below is in, and how far
 /// it is from any of the level's bars' edges: (whether the bar is an outline strip, None if it's in none; the least
 /// of that clearance and how far it is from its face's sides and the level's window, map units at least). `bars` are
@@ -66,19 +79,8 @@ pub fn inside_bar(
         map.faces.frames.sigma.get(face).copied().ok_or_else(|| Stop::Bad(format!("no sigma for face {face}")))?;
     let per = level.scale * py_max(sigma, 1e-300);
     // How far the point is from its face's sides: past them, other faces' bars aren't looked at
-    let (u, v) = centers
-        .uv
-        .get(&f)
-        .map(|(u, v)| (float_of(u), float_of(v)))
-        .ok_or_else(|| Stop::Bad(format!("no (u, v) for face {face}")))?;
-    let inside = if map.mesh.sides(face) == 3 {
-        py_min(py_min(u, v), 1.0 - u - v)
-    } else {
-        py_min(py_min(py_min(u, 1.0 - u), v), 1.0 - v)
-    };
-    // (Deep down, an endless plane's, the face's sides are past any sight)
-    let wide = ldexp(map.mesh.sigma_lo(face), here.levels);
-    let side = if wide.is_infinite() { f64::INFINITY } else { inside * here.world.rho * wide };
+    let uv = centers.uv.get(&f).ok_or_else(|| Stop::Bad(format!("no (u, v) for face {face}")))?;
+    let side = from_sides(map, here, face, uv);
     let clearance = py_min(side, level.window);
     let Some(root) = level.roots.get(&f) else { return Ok((None, clearance)) };
     // The point in the level's own units from its face's root, exactly, then as floats

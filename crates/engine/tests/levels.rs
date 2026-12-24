@@ -14,7 +14,8 @@ mod sub_map;
 use eternal_return_engine::below::{Below, World, below};
 use eternal_return_engine::chart::Chart;
 use eternal_return_engine::keep::MAX_TILES;
-use eternal_return_engine::levels::{Here, Levels, Map, Taken};
+use eternal_return_engine::kept::{Identity, Kept};
+use eternal_return_engine::levels::{FAR_AT_ONCE, FAR_FEW, FAR_REACH, Here, KEPT_FAR, Levels, Map, Taken};
 use serde_json::Value;
 use std::cell::Cell;
 use std::collections::BTreeMap;
@@ -489,4 +490,112 @@ fn two_builds_cut_a_level_once() {
     assert!(store.covers(&of, &here, &lost, center, window).is_err());
     store.let_go(-1);
     assert!(store.all().is_empty());
+}
+
+/// A dive on the Penrose plane, a level at a time from the recorded start: the levels come to be far above the finest
+/// are trimmed to the tiles round the point below, the nearer ones left as they are, and a far one asked as wide as
+/// it was is cut again from the trimmed levels above it, the tiles it was.
+#[test]
+fn far_levels_are_trimmed_and_cut_again_the_same() {
+    let map = sub_map("plane_penrose");
+    let chart = Chart::Flat(&map.chart);
+    let of = map_of(&map, &chart);
+    let run = &read("levels.json")["runs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|run| run["map"] == "plane_penrose")
+        .unwrap()
+        .clone();
+    let text = run["worlds"][0].as_str().unwrap();
+    let (levels, world) = World::from_text(text, map.rho, 2, &map.mesh).unwrap();
+    let here = Here { text, world: &world, levels };
+    let ask = run["ops"].as_array().unwrap().iter().find(|op| op["op"] == "tiles").unwrap();
+    let (first, center) = (ask["d"].as_i64().unwrap(), point(&ask["center"]));
+    // (each level asked ten of its own tiles' edges wide: some 1,500 tiles)
+    let scale = |d: i64| map.rho * map.rule.shrink_float(d, levels);
+    let wide = |d: i64| 10.0 * scale(d);
+    let store = Levels::default();
+    let finest = first + KEPT_FAR + 14;
+    for d in first..=finest {
+        store.tiles(&of, &here, d, center, wide(d), 0.0).unwrap();
+        assert_eq!(store.get(d).unwrap().scale, scale(d));
+    }
+    let before = store.all();
+    // Nothing is trimmed until the tick has said which level is the finest drawn
+    for (d, level) in &before {
+        assert!(Arc::ptr_eq(level, &store.get(*d).unwrap()));
+    }
+    store.let_go(finest);
+    let point_below = below(&map.mesh, &chart, &map.search, &world, center, None).unwrap();
+    for _ in 0..=finest / FAR_AT_ONCE {
+        store.trim_far(&of, &here, &point_below, center).unwrap();
+    }
+    let after = store.all();
+    assert_eq!(after.len(), before.len());
+    // A level's tiles within a window of the point, as what they are however they were cut
+    let kept_world = eternal_return_engine::keep::World::of(&world, &chart, levels).unwrap();
+    let under = eternal_return_engine::tick::Under {
+        face: point_below.face,
+        base: (&point_below.base.0, &point_below.base.1),
+        d: point_below.d,
+        height: point_below.height,
+        foot: point_below.foot,
+    };
+    let seen = eternal_return_engine::centers::own(&map.faces, &kept_world, &under).unwrap().seen;
+    let within = |level: &Kept, window: f64| -> Vec<Identity> {
+        let mut near = level.clone();
+        near.keep_near(map.rule, &chart, &map.faces, &kept_world, &seen, window, center).unwrap();
+        near.identity(map.rule)
+    };
+    let holds = |all: &[Identity], some: &[Identity]| some.iter().all(|tile| all.binary_search(tile).is_ok());
+    let far = finest - KEPT_FAR;
+    let reach = eternal_return_engine::rule_giants::inside_reach(map.rule);
+    let mut trimmed = 0;
+    for (&d, was) in &before {
+        let now = &after[&d];
+        if d >= far || was.tiles.len() <= FAR_FEW {
+            assert!(Arc::ptr_eq(was, now), "level {d} ({} tiles, the finest {finest}) was changed", was.tiles.len());
+            continue;
+        }
+        if was.window <= 2.02 * FAR_REACH * reach * scale(d) {
+            // (already about as narrow as a trim leaves it)
+            assert!(Arc::ptr_eq(was, now), "level {d}, narrow already, was changed");
+            continue;
+        }
+        trimmed += 1;
+        assert!(now.tiles.len() * 2 < was.tiles.len(), "level {d}: {} tiles of {}", now.tiles.len(), was.tiles.len());
+        // It holds what the tint reads round the point, says no more than it holds, and all it says it holds is
+        // what the level held there
+        assert!(
+            now.covers([0.0; 3], 1.0, center, reach * scale(d)),
+            "level {d} holds {} of its tiles' edges",
+            now.window / scale(d)
+        );
+        assert!(now.window < was.window);
+        assert!(holds(&was.identity(map.rule), &now.identity(map.rule)));
+        assert!(
+            holds(&now.identity(map.rule), &within(was, 0.99 * now.window)),
+            "level {d} lacks tiles it says it holds"
+        );
+    }
+    assert!(trimmed >= 10, "{trimmed} levels trimmed");
+    // A climb back: a far level asked as wide as it was is cut again from the trimmed ones above it. The tiles it
+    // was: all well within the window of either are the other's (one right at the window's edge may fall on either
+    // side, its place summed from another root)
+    let d = far - 3;
+    assert!(store.kept(&of, &here, d, center, wide(d)).unwrap().is_none());
+    let again = store.tiles(&of, &here, d, center, wide(d), 0.0).unwrap().level;
+    assert!(!again.same_tiles(&before[&d]) && !again.same_tiles(&after[&d]));
+    let (was, now) = (within(&before[&d], wide(d)), within(&again, wide(d)));
+    assert!(was.len() > FAR_FEW);
+    assert!(holds(&now, &within(&before[&d], 0.99 * wide(d))), "the level cut again lacks tiles it had");
+    assert!(holds(&was, &within(&again, 0.99 * wide(d))), "the level cut again has tiles it hadn't");
+    // The climb's own levels are looked at again on the next dive
+    store.let_go(d + KEPT_FAR / 2);
+    store.let_go(finest);
+    for _ in 0..=finest / FAR_AT_ONCE {
+        store.trim_far(&of, &here, &point_below, center).unwrap();
+    }
+    assert!(store.get(d).unwrap().tiles.len() * 2 < again.tiles.len());
 }
