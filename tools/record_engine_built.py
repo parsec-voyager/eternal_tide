@@ -119,7 +119,7 @@ def flown(folder, number):
     _file, call = found[0]
     function, args = bg.loads(call["call"])
     world, faces, level, motifs, coarse, foot, center, reach, camera, outline_within, height, below = args
-    return world, faces, d, motifs, coarse, foot, center, reach, camera, outline_within, height, below
+    return world, faces, int(level.d), motifs, coarse, foot, center, reach, camera, outline_within, height, below
 
 
 def again(b):
