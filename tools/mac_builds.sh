@@ -3,7 +3,7 @@
 # them. The extension takes the MacBook Air 3 to 6 minutes and heats it, so a timed flight has to wait 2 to 4 more for it
 # to cool, twice for a comparison; the tests take it 3 to 6 more (measured 23 December 2026).
 #   build  on Linux, as GitHub does for every push that changes the Rust code (.github/workflows/mac_builds.yml): both
-#          cross-built by cargo-zigbuild (pip install cargo-zigbuild==0.25.1 ziglang==0.17.1), the extension with the
+#          cross-built (pip install ziglang==0.17.1; rustup target add aarch64-apple-darwin), the extension with the
 #          release profile, as the Mac builds it, the tests with the quick one, by cargo-nextest. Into target/mac-builds/.
 #   fetch  on the Mac, in the checkout that wants them: GitHub's of the same Rust code, the extension put into
 #          godot/bin/, the tests into target/. Found by the code, not the commit: a change to a script or a note needs no
@@ -42,39 +42,50 @@ case $what in
   find)
     find_them ;;
   build)
-    # Apple's SDK isn't needed: the library asks the system for its C library, which zig knows, and for Objective-C's
-    # runtime (window.rs, syphon.rs), whose functions are named here. One missing fails the link by its name.
+    # Apple's SDK isn't needed, nor its linker: rustc's own (rust-lld) links them, to the system's libraries as listed
+    # here. zig has the C library's list and its headers, for ring's C; Objective-C's runtime (window.rs, syphon.rs) and
+    # iconv are named by the functions called, and one missing fails the link by its name.
+    # Every sine and logarithm is the Mac's own (measured 24 December 2026: 16 tests held to a Mac's math to the last bit
+    # failed on Linux's build): the linker isn't zig, which puts its own C library's in a program, and rustc works none
+    # out as it compiles (-disable-fp-call-folding), which it does with the math library of the machine it's on.
     own=$PWD/target/mac-builds
-    mkdir -p "$own"
-    cat > "$own/libobjc.tbd" <<'TBD'
---- !tapi-tbd
-tbd-version: 4
-targets: [ arm64-macos ]
-install-name: '/usr/lib/libobjc.A.dylib'
-exports:
-  - targets: [ arm64-macos ]
-    symbols: [ _class_getInstanceMethod, _method_setImplementation, _objc_autoreleasePoolPop,
-               _objc_autoreleasePoolPush, _objc_getClass, _objc_msgSend, _objc_release, _objc_retain,
-               _object_getClassName, _sel_registerName ]
-...
-TBD
-    # (nextest asks cargo to build the tests: that one call goes to cargo-zigbuild)
-    cat > "$own/cargo" <<'SH'
-#!/bin/sh
-cargo=$REAL_CARGO
-export CARGO="$cargo"
-case " $* " in
-  *" test "*"--no-run"*) while [ "$1" != test ]; do shift; done; exec cargo-zigbuild "$@" ;;
-esac
-exec "$cargo" "$@"
+    zig=$(python3 -I -c 'import os, ziglang; print(os.path.dirname(ziglang.__file__))')
+    lib=$own/sdk/usr/lib
+    mkdir -p "$lib"
+    sed 's/arm64e\.x1-/arm64e-/g; s/arm64e-macos/arm64-macos/g' "$zig/lib/libc/darwin/libSystem.tbd" > "$lib/libSystem.tbd"
+    ln -sf libSystem.tbd "$lib/libc.tbd"
+    ln -sf libSystem.tbd "$lib/libm.tbd"
+    library_list() {
+      printf -- '--- !tapi-tbd\ntbd-version: 4\ntargets: [ arm64-macos ]\ninstall-name: %s\nexports:\n' "$1"
+      printf -- '  - targets: [ arm64-macos ]\n    symbols: [ %s ]\n...\n' "$2"
+    }
+    library_list /usr/lib/libiconv.2.dylib '_iconv, _iconv_close, _iconv_open' > "$lib/libiconv.tbd"
+    library_list /usr/lib/libobjc.A.dylib '_class_getInstanceMethod, _method_setImplementation, _objc_autoreleasePoolPop,
+      _objc_autoreleasePoolPush, _objc_getClass, _objc_msgSend, _objc_release, _objc_retain, _object_getClassName,
+      _sel_registerName' > "$lib/libobjc.tbd"
+    # (the C compiler: zig's, told the Mac's name in its own way and not in cc's)
+    cat > "$own/cc" <<SH
+#!/bin/bash
+arguments=()
+while (( \$# )); do
+  case \$1 in
+    -target|-isysroot|-arch) shift ;;
+    --target=*|-mmacosx-version-min=*) ;;
+    *) arguments+=("\$1") ;;
+  esac
+  shift
+done
+exec "$zig/zig" cc -target aarch64-macos.11.0 "\${arguments[@]}"
 SH
-    chmod +x "$own/cargo"
-    export CARGO_TARGET_AARCH64_APPLE_DARWIN_RUSTFLAGS="-L native=$own" CARGO_TARGET_DIR=$PWD/target
-    cargo zigbuild --release -p eternal_return_godot --target aarch64-apple-darwin
+    printf '#!/bin/sh\nexec "%s/zig" ar "$@"\n' "$zig" > "$own/ar"
+    chmod +x "$own/cc" "$own/ar"
+    export SDKROOT=$own/sdk CC_aarch64_apple_darwin=$own/cc AR_aarch64_apple_darwin=$own/ar CARGO_TARGET_DIR=$PWD/target
+    export CARGO_TARGET_AARCH64_APPLE_DARWIN_RUSTFLAGS="-C linker=rust-lld -C linker-flavor=ld64.lld -C llvm-args=-disable-fp-call-folding"
+    cargo build --release -p eternal_return_godot --target aarch64-apple-darwin
     cp "target/aarch64-apple-darwin/release/$library" "$own/"
     ln -sfn "$PWD" "$folder"
-    REAL_CARGO=$(command -v cargo) CARGO=$own/cargo cargo-nextest nextest archive --cargo-profile quick \
-      --target aarch64-apple-darwin --manifest-path "$folder/Cargo.toml" --archive-file "$own/$tests"
+    cargo-nextest nextest archive --cargo-profile quick --target aarch64-apple-darwin \
+      --manifest-path "$folder/Cargo.toml" --archive-file "$own/$tests"
     rm "$folder"
     rustc --version > "$own/built.txt"
     ls -l "$own" ;;

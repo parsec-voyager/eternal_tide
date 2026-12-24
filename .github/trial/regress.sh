@@ -16,9 +16,9 @@
 # so a pass says less of the floor and the frames than on the map the test was written on. What can't be flown that way
 # (@public=no in the list) is left out, and named at the end.
 # On a Mac the tests marked @beside in the list are flown several at once (LANES, 3; 1: one after another, as the
-# headset's are), then the others alone: those that go by the clock, or use the link's ports. One that doesn't pass
-# beside others is flown again alone, and its line says so: a pass then is one to look at, not yet a pass (a fault that
-# shows now and then is one too).
+# headset's are), after the others, flown alone: those that go by the clock, or use the link's ports. One that doesn't
+# pass beside others is flown again alone at the end, and its line says so: a pass then is one to look at, not yet a pass
+# (a fault that shows now and then is one too).
 #   tools/regress.sh /tmp/er_regress1 mac
 #   tools/regress.sh /tmp/er_regress1 mac ui_keys spectator_switch
 #   tools/regress.sh /tmp/er_regress1 public
@@ -188,7 +188,12 @@ fly() {
 }
 
 rm -f $out/*.beside(N) $out/*.pid(N)
-waiting=($beside)
+# (alone first, on a Mac not yet warmed by several at once)
+for line in $alone; do
+  progress_step ${line%%|*}
+  fly $line
+done
+waiting=($beside) again=()
 typeset -A flying began
 while (( $#waiting || $#flying )); do
   while (( $#waiting && $#flying < lanes )); do
@@ -204,11 +209,11 @@ while (( $#waiting || $#flying )); do
     kill -0 $flying[$name] 2> /dev/null && continue
     unset "flying[$name]"
     progress_took $name $(( SECONDS - began[$name] ))
-    if [[ -f $out/$name.beside ]]; then alone+=(${(M)beside:#$name\|*}); progress_more $name; fi
+    if [[ -f $out/$name.beside ]]; then again+=(${(M)beside:#$name\|*}); progress_more $name; fi
     progress_beside $lanes ${(k)flying}
   done
 done
-for line in $alone; do
+for line in $again; do
   progress_step ${line%%|*}
   fly $line
 done

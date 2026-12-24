@@ -12,6 +12,7 @@ defaults:
     shell: zsh -e {0}
 jobs:
   mac:
+    name: tests, and the game's three at once
     runs-on: xcode-27
     timeout-minutes: 120
     env:
@@ -55,3 +56,49 @@ jobs:
             [[ -f $name/log.txt ]] || continue
             echo "::group::$name"; grep -E 'FAIL|WRONG|ERROR|STUCK' $name/log.txt | cut -c1-300 | head -12; tail -6 $name/log.txt | cut -c1-300; echo "::endgroup::"
           done
+  speed:
+    name: speed against its own
+    runs-on: xcode-27
+    timeout-minutes: 120
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GODOT_VERSION: "4.7.2"
+      GODOT_SHA512: 38aa16e5bba2083941fc5b3e54be0089bd4cc35e32415f5b9fd9a8a6a7b9818255d44532ea8ef94b5aef56c4b407c2d634fa4f657e4ebe681ebbf59b7bac69ca
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: nextest@0.9.154
+      - name: Linux's
+        continue-on-error: true
+        run: |
+          for i in {1..60}; do tools/mac_builds.sh find && break; sleep 15; done
+          time tools/mac_builds.sh fetch
+      - name: Godot
+        continue-on-error: true
+        run: |
+          curl -sSfL --retry 3 -o $RUNNER_TEMP/godot.zip \
+            "https://github.com/godotengine/godot/releases/download/$GODOT_VERSION-stable/Godot_v$GODOT_VERSION-stable_macos.universal.zip"
+          echo "$GODOT_SHA512  $RUNNER_TEMP/godot.zip" | shasum -a 512 -c
+          sudo ditto -xk $RUNNER_TEMP/godot.zip /Applications
+          command -v timeout || brew install coreutils
+          git fetch --depth 1 origin claude/project-thread-5prfjo
+          git checkout FETCH_HEAD -- tools/regress.sh tools/regress_tests.txt godot/tests/sphere_frames_flight.gd
+          cp .github/trial/regress.sh .github/trial/progress.sh .github/trial/regress_tests.txt tools/
+          mv godot/bin $RUNNER_TEMP/bin
+          /Applications/Godot.app/Contents/MacOS/Godot --headless --path godot --import > $RUNNER_TEMP/import.txt 2>&1 || cat $RUNNER_TEMP/import.txt
+          mv $RUNNER_TEMP/bin godot/bin
+      - name: its own extension
+        run: |
+          mv godot/bin/libeternal_return_godot.dylib $RUNNER_TEMP/linux.dylib
+          cargo build --release -p eternal_return_godot
+          cp target/release/libeternal_return_godot.dylib $RUNNER_TEMP/own.dylib
+          mkdir -p godot/maps; cp vectors/maps/plane_penrose_frames.json godot/maps/
+      - name: Dives without a screen, by turns
+        run: |
+          for turn in 1 2 3 4 5; do for whose in own linux; do
+            cp $RUNNER_TEMP/$whose.dylib godot/bin/new; mv -f godot/bin/new godot/bin/libeternal_return_godot.dylib
+            /Applications/Godot.app/Contents/MacOS/Godot --headless --max-fps 72 --path godot -- --map=res://maps/plane_penrose_frames.json --test=res://tests/xr_loops.gd --light --autopilot=20 --dive=32 --span=16 --quit-after --flight-log --profile=user://test_profile_$whose$turn.json > $RUNNER_TEMP/dive.txt 2>&1 || true
+            echo "== $whose $turn: $(grep -E '^t ' $RUNNER_TEMP/dive.txt | tail -1 | tr ',' '\n' | grep -E ' ms' | tr '\n' ',' | cut -c1-700)"
+          done; done
