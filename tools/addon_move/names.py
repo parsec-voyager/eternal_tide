@@ -31,13 +31,13 @@ SKIPPED = ("vectors/", "tools/addon_move/", "TODO.md")
 # A script in tools/ that reads or imports the add-on's old modules, by their package's name
 OLD_PYTHON = re.compile(r"""["']eternal_return["']|["']eternal_return\.(?!blend)|inner eternal_return folder""")
 ENGINE = [
-    (r"eternal_return(?=_(?:core|engine|flight|earth|godot|quest)|\.gdextension)", "eternal_tide"),
+    (r"eternal_return(?=_(?:core|engine|flight|surface|earth|godot|quest)|\.gdextension)", "eternal_tide"),
     (r"struct EternalReturn\b|for EternalReturn\b", lambda match: match.group().replace("Return", "Tide")),
     (r"(?<=\.config/)eternal_return\b", "eternal_tide"),
     (r'(?<=user_agent\(")eternal_return\b', "eternal_tide"),
 ]
 # In blender/ the engine step touches only what's said of the crates: its wheels stay the last release's till its own
-ENGINE_IN_ADDON = [(r"eternal_return(?=_(?:engine|flight|earth|godot)\b)", "eternal_tide")]
+ENGINE_IN_ADDON = [(r"eternal_return(?=_(?:engine|flight|surface|earth|godot)\b)", "eternal_tide")]
 ADDON = [
     (r"\beternal_return(?=_core\b|\b(?!\.blend\b))", "eternal_tide"),
     (r"\bEternalReturnPreferences\b", "EternalTidePreferences"),

@@ -1,8 +1,9 @@
 # The add-on's move into this repo
 
 How `eternal_tide_blender` becomes `blender/` here, and the internal names change from Eternal Return to Eternal Tide
-(TODO.md, section 7). Prepared and tried on copies on 23 December 2026; nothing of it is done yet. This folder isn't
-merged: run it from a checkout of its branch, and close its pull request once the move is over.
+(TODO.md, section 7). Prepared and tried on copies on 23 December 2026, and brought up to date on the 24th for step 1.
+This folder isn't merged. It's kept in the pull request it was made in: `git fetch origin refs/pull/62/head`, then a
+worktree of `FETCH_HEAD`.
 
 - `move.py`: step 1, the move, made again from whatever both mains are that day.
 - `names.py`: steps 2 and 3, the names, and open branches carried over them.
@@ -10,11 +11,10 @@ merged: run it from a checkout of its branch, and close its pull request once th
 
 ## When
 
-All of these first:
+All of these first, and all done on 24 December but the last:
 
-- The add-on's open pull requests merged or closed (3, 5, 6, 7 and 8 on 23 December), then the Earth's half and the
-  surface maps. `move.py` stops while one is open. After the move a patch made for the old repo still goes in, with
-  `git apply --directory=blender`, but its commits don't.
+- The add-on's open pull requests merged or closed. `move.py` stops while one is open. After the move a patch made for
+  the old repo still goes in, with `git apply --directory=blender`, but its commits don't.
 - The user's test flight of "Fly by the Core" in Blender, and the old flight code out.
 - No thread at work in the add-on or on the Mac's checkouts, and no timed flights running.
 
@@ -39,7 +39,7 @@ What was measured on copies of that day's mains:
 - The hashes change, as they must for the files to have always been in `blender/`. Each message ends with the commit it
   was, so `git log --grep=@876c361` finds the add-on's old 876c361. `#4` in an old message says whose 4 it was.
 - The moved history goes through the push hook's rule for folder names, so the hook passes all of it.
-- With a merge in main, a bisect needs `git bisect start --first-parent`, or it wanders into 229 commits with no engine
+- With a merge in main, a bisect needs `git bisect start --first-parent`, or it wanders into 252 commits with no engine
   in them. Step 1 writes this into AGENTS.md.
 - Merging this one by habit, squashed, loses the history and can't be mended without rewriting main. The command is
   below; on GitHub's page it's "Create a merge commit".
@@ -51,10 +51,14 @@ Anywhere with git-filter-repo (`pip install git-filter-repo`, `brew install git-
 1. `python3 tools/addon_move/move.py <new folder>`, with `--end <file>` for an agent's own last lines of a message. It
    must end with `MOVE ok`. If an edit no longer finds its text, it says which: bring EDITS up to date and run it again
    in another new folder. (`--rehearsal` goes on regardless, to see everything at once.)
-2. Read `git show` of the newest commit in `<new folder>/eternal_tide`: the edits, some 150 lines. All else is the
-   history.
-3. Push its branch `addon-move` (the hook has passed it already) and open a pull request.
-4. The checks below. If main moves meanwhile, run it again rather than merge main in; it's a minute.
+2. Read `git show` of the newest commit in `<new folder>/eternal_tide`: the edits, some 230 lines, a third
+   of them one path in the recording scripts. All else is the history.
+3. Push its branch `addon-move` (the hook has passed it already) and open a pull request, or push it over the one that's
+   open (`--force-with-lease`).
+4. The checks below. Run it once more right before the merge; it's a minute. If the add-on's main moved, the new branch
+   has to go up, as that change would be left behind. If only this repo's main moved, GitHub joins the two by itself, and
+   nothing has to go up when that gives the same files: `git merge-tree --write-tree origin/main <the pull request's
+   branch>` prints what `git rev-parse HEAD^{tree}` does in the new folder. Never merge main into the branch.
 5. Merge with a real merge, not squashed:
    `gh api -X PUT repos/parsec-voyager/eternal_tide/pulls/<number>/merge -f merge_method=merge`
 6. On the Mac: `mac.sh look` lists what's only in the old checkout, to be committed, pushed or put away. Then
@@ -65,18 +69,23 @@ Anywhere with git-filter-repo (`pip install git-filter-repo`, `brew install git-
 **Checks before the merge:**
 
 - [ ] `MOVE ok`. It has then checked every old commit's files against the new one's, that the extension differs from
-      the add-on's main by its website line alone, that nothing the game or the engine is built from changed, that no
-      note still names the old repo, and the push hook on all of it.
-- [ ] GitHub's checks, the add-on's among them: it runs from this repo for the first time.
-- [ ] On the Mac, in a worktree of the branch: `blender/tools/install_test.sh <profile>`, and the smoke flight of
-      `blender/AGENTS.md`. The add-on is the same to the letter, so no full suite.
+      the add-on's main by its website line alone, that nothing the game or the engine is built from changed but the
+      game's link to the guide, that no note still names the old repo, and the push hook on all of it.
+- [ ] GitHub's checks, the add-on's among them (it runs from this repo for the first time), and the live bridge on one
+      of GitHub's Macs: the label `mac-addon` on the pull request.
+
+Nothing has to be flown on the user's Mac: the extension is the same to the letter, and since 24 December changes merge
+on the cloud's and GitHub's tests. What only the Mac can say comes with the session before the next release: in a
+checkout of main `blender/tools/install_test.sh <profile>`, and the smoke flight of `blender/AGENTS.md`.
 
 **After it:**
 
 - [ ] Main's checks on GitHub. Then a change to a file in `blender/` alone runs only the add-on's check, and one to the
       engine alone doesn't run it.
 - [ ] `git log --first-parent -3` on main shows the move as one commit.
-- [ ] One of the user's map scripts through the links, on a copy of a map.
+- [ ] On the Mac, after `mac.sh swap`: one of the user's map scripts through the links, on a copy of a map.
+- [ ] The user's own Blender needs nothing: what's installed there works on. To install a newer add-on from then on, the
+      `blender` folder is the add-on's checkout.
 
 **Going back:** `git revert -m 1 <the merge>`, then `mac.sh undo`. The old repo is whole until it's archived, and
 archiving can be undone.
@@ -124,10 +133,11 @@ The extension's folder and id (`eternal_tide`), and the release of step 2 as its
 
 ## Branches open at the time
 
-Any open branch on this repo merges over step 1 as over any other change. Over a rename it would conflict wherever it
-touches a renamed file. For those: `python3 <this folder>/names.py carry <branch> engine` (or `"addon X.Y.Z"`) prints a
-commit with the branch's changes on top of the renamed main. Tried on six open branches that day (24, 25, 37, 49, 51,
-52): none had a conflict in code; three had one in the notes, by hand in a minute.
+Any open branch on this repo merges over step 1 as over any other change: of the nine open on 24 December, none has a
+conflict with the move that it doesn't have with main. Over a rename it would conflict wherever it touches a renamed
+file. For those: `python3 <this folder>/names.py carry <branch> engine` (or `"addon X.Y.Z"`) prints a commit with the
+branch's changes on top of the renamed main. Tried on six open branches on 23 December (24, 25, 37, 49, 51, 52): none
+had a conflict in code; three had one in the notes, by hand in a minute.
 
 ## What the user does at GitHub
 
@@ -151,20 +161,22 @@ Agents don't do these.
   main repo".
 - The user's map scripts in `~/blender_tests` and `~/blender_scripts` need nothing, thanks to the links. One probe
   there, `build_gap.py`, imports the extension by its id, and needs the new one after step 3.
-- `CONTRIBUTING.md` (PR 61) is in `move.py`'s list: the clone step goes, paths and license change.
+- The game's menu opened the add-on's README at the old address; `move.py` gives it the new one. A game built before
+  the move still opens the old repo's page, which is why it's archived and not deleted.
 
 ## What was tried, and what wasn't
 
-On copies, on Linux, 23 December:
+On copies, on Linux, 23 and 24 December:
 
-- `move.py` with that day's mains; with the add-on's PRs 3, 5, 6, 7 and 8 and this repo's 54, 55, 57, 59 and 61 merged;
-  and with the Earth's half and the surface maps too. `MOVE ok` each time. No relative link in the notes broke.
-- The add-on's GitHub check, run by hand in Blender 5.2.3: passes before the move, after it and after both renames.
+- `move.py` with both days' mains, and on the 23rd with the pull requests then open merged first. `MOVE ok` each time.
+  No relative link in the notes broke.
+- The add-on's GitHub check, every step run by hand in Blender 5.2.3 before the move and after it, the live bridge in a
+  window among them. The three zips of a release hold the same files, but for the website in the manifest.
 - After step 2: every Rust and Python test passes but `level_bars`, which fails off a Mac on main too. The game loads
-  and dives 36 loops.
+  and dives 36 loops. (On the 23rd's main. On the 24th's: it all compiles, and a new crate was added to `names.py`.)
 - `mac.sh`, all five, on a copy with a made-up profile: 106 settings carried over and read back.
 
-Not tried: the Mac itself, the headset, Windows, GitHub running the moved check, and the user's own Blender profile.
+Not tried: the user's Mac itself, the headset, Windows, and the user's own Blender profile.
 
 ## Later
 

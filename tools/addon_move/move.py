@@ -36,7 +36,10 @@ OWNER = "parsec-voyager"
 ENGINE = f"https://github.com/{OWNER}/eternal_tide.git"
 ADDON = f"https://github.com/{OWNER}/eternal_tide_blender.git"
 WHEELS = "eternal_return/wheels/*.whl"
+# The add-on's workflows, by what they're called beside the engine's (which has a mac.yml of its own)
 WORKFLOW = ".github/workflows/addon.yml"
+MAC = ".github/workflows/addon_mac.yml"
+WORKFLOWS = {"addon.yml": WORKFLOW, "mac.yml": MAC}
 # The push hook's rule for folder names (tools/git-hooks/pre-push), and the form it wants them in
 PRIVATE = r"ProtonDrive-[^*/\"\[ ]*@[^/\" ]*-folder==>ProtonDrive-*-folder"
 
@@ -55,9 +58,9 @@ commit.message = text + (b'\n' if trailers else b'\n\n') + origin + b'\n'
 PATTERNS = [
     (r"~/workspaces/eternal_tide_blender\b", "~/workspaces/eternal_tide/blender"),
     (r"\b(the|The)(\s+)(engine|core|add-on) repo's\b", r"\1\2\3's"),
-    (r"<the engine repo,", "<a checkout of this repo,"),
 ]
 EXTENSION = "blender/eternal_return/"
+GUIDE = "godot/menu.gd"
 
 # (file, the text there, the text it becomes): each must be found once. Spaces and line ends match any of each other, so
 # a paragraph wrapped anew still matches; a text that has changed is reported, to be done by hand.
@@ -86,6 +89,8 @@ EDITS = [
     ("AGENTS.md", "is always squashed when it's merged, in both repos: one commit on `main`, never a merge commit.",
      "is always squashed when it's merged: one commit on\n"
      "  `main`, never a merge commit."),
+    ("AGENTS.md", "(the repos are public). Each repo sets its own commit identity; don't set a global one.",
+     "(the repo is public). The repo sets its own commit identity; don't set a global one."),
     ("AGENTS.md", "- Rust is formatted with `cargo fmt --all`",
      "HISTORY\n"
      "- Licenses: `blender/` is GPL-3, the rest MIT. Code may go from the rest into `blender/` as it is; out of "
@@ -167,9 +172,31 @@ EDITS = [
      "Its own README, AGENTS.md and docs say what's where; each module's opening comment is the authority.\n"
      "\n"
      "## crates/python (the Blender add-on's binding)"),
-    ("docs/testing.md", "a worktree of `eternal_tide_blender` at 876c361, its folder in `ETERNAL_RETURN`.",
-     "a worktree of the commit that was the add-on's 876c361\n"
-     "  (`git log --grep=@876c361`), its `blender` folder in `ETERNAL_RETURN`."),
+    ("docs/testing.md",
+     "a worktree of `eternal_tide_blender` at 876c361, its folder in `ETERNAL_RETURN`, and the core of that day "
+     "(0.32.0).",
+     "a worktree of the commit that was the add-on's 876c361 (`git log --grep=@876c361`), its `blender` folder in "
+     "`ETERNAL_RETURN`, and the core of that day (0.32.0)."),
+    ("docs/testing.md", "take the add-on's own flight: a worktree at f6fc22c in `ETERNAL_RETURN`.",
+     "take the add-on's own flight: a worktree of what was its f6fc22c, the `blender` folder in `ETERNAL_RETURN`."),
+    ("docs/testing.md",
+     "The Blender add-on's lighter set is in its own repo's AGENTS.md; its checks and oracles are in that repo's "
+     "`tools/checks/`.",
+     "The Blender add-on's lighter set is in [blender/AGENTS.md](../blender/AGENTS.md); its checks and oracles are in "
+     "`blender/tools/checks/`."),
+    ("spec/vectors.md",
+     "The add-on had that flight until f6fc22c (December 2026), and has flown by the core since: a new vector takes a "
+     "checkout of it from then.",
+     "The add-on had that flight until its f6fc22c (December 2026; `git log --grep=@f6fc22c`), and has flown by the "
+     "core since: a new vector takes a checkout of it from then."),
+    ("tools/git-hooks/pre-commit",
+     "this repo's, and the add-on's, which # has no Rust (nothing staged in Rust, nothing run).",
+     "this repo's\n"
+     "# (nothing staged in Rust, nothing run)."),
+    ("tools/git-hooks/pre-push", "this repo's, and the add-on's, which points here.", "this repo's."),
+    # The game's one line: its link to the guide for making a world
+    (GUIDE, "https://github.com/parsec-voyager/eternal_tide_blender#readme",
+     "https://github.com/parsec-voyager/eternal_tide/tree/main/blender#readme"),
     # The add-on's own notes
     ("blender/AGENTS.md",
      "The working rules for every AI agent in this repo. The project's shared rules (working with the user, git, the "
@@ -213,6 +240,22 @@ EDITS = [
     ("blender/docs/testing.md", "Godot's are in the engine repo's `docs/testing.md`.",
      "Godot's are in\n"
      "[the game's](../../docs/testing.md)."),
+    ("blender/docs/testing.md", "- **Every push:** the add-on's CI (compile,",
+     "- **Every push that changes `blender/`:** the add-on's CI (compile,"),
+    ("blender/docs/testing.md",
+     "The label `mac` on a pull request runs it on one of GitHub's Macs instead (`.github/workflows/mac.yml`), put on",
+     "The label `mac-addon` on a pull request runs it on one of GitHub's Macs instead (the repo's "
+     "`.github/workflows/addon_mac.yml`), put on"),
+    ("blender/docs/testing.md", "the engine's (the engine repo's `crates/surface` and `crates/engine`)",
+     "the engine's (`crates/surface` and `crates/engine`)"),
+    ("blender/docs/testing.md", "With `--baseline <repo>`, another checkout's flights must match exactly.",
+     "With `--baseline <repo>`, the flights of another checkout (its `blender` folder) must match exactly."),
+    ("blender/docs/testing.md", "- With `--own <repo>` (a worktree of `OWN_FLIGHT`), it",
+     "- With `--own <repo>` (the `blender` folder of a worktree of `OWN_FLIGHT`), it"),
+    ("blender/docs/testing.md",
+     "`BLENDER=<it> CORE_REPO=<the engine repo, its binding built into python/eternal_return_core>",
+     "`BLENDER=<it> CORE_REPO=<this repo, its binding built into python/eternal_return_core>"),
+    ("blender/docs/bridge.md", "Then, from the add-on's checkout:", "Then, from the add-on's folder, `blender/`:"),
     ("blender/docs/testing.md", "(`git worktree add <scratch>/head HEAD`, running its own `tools/`)",
      "(`git worktree add <scratch>/head HEAD`,\n"
      "  running its own `blender/tools/`)"),
@@ -222,9 +265,21 @@ EDITS = [
      'website = "https://github.com/parsec-voyager/eternal_tide"'),
     ("blender/tools/core_flight_check.py", 'os.path.expanduser("~/workspaces/eternal_tide")',
      "os.path.dirname(REPO)"),
+    ("blender/tools/core_flight_check.py",
+     "<repo> is a checkout from before that (git worktree add <repo> <OWN_FLIGHT>, its wheels fetched). The two don't "
+     "match to the bit: that flight's physics stepped a frame at a time (1/60 s), the core's steps 0.01 s at a time.",
+     "<repo> is the blender folder of a checkout from before that (a worktree of the commit that\n"
+     "git log --grep=@<OWN_FLIGHT> finds, its wheels fetched). The two don't match to the bit: that flight's physics\n"
+     "stepped a frame at a time (1/60 s), the core's steps 0.01 s at a time."),
+    ("blender/tools/core_flight_check.py", "# The last commit with the add-on's own flight (--own)",
+     "# The last commit with the add-on's own flight (--own), by its name in the repo the add-on had then"),
+    ("blender/tools/core_flight_check.py", "a checkout of {OWN_FLIGHT} or before,",
+     "the add-on at {OWN_FLIGHT} or before,"),
     ("blender/tools/probes/core_flight.py",
-     "(CORE_NATIVE, default ~/workspaces/eternal_tide/python/eternal_return_core/_native.abi3.so)",
-     "(CORE_NATIVE, default python/eternal_return_core/_native.abi3.so)"),
+     "it flies by the core repo's own build (CORE_NATIVE, default "
+     "~/workspaces/eternal_tide/python/eternal_return_core/_native.abi3.so), loaded",
+     "it flies by the core's own build (CORE_NATIVE, default this\n"
+     "repo's python/eternal_return_core/_native.abi3.so), loaded"),
     ("blender/tools/probes/core_flight.py",
      'os.path.expanduser( "~/workspaces/eternal_tide/python/eternal_return_core/_native.abi3.so")',
      "os.path.join(\n"
@@ -241,6 +296,29 @@ EDITS = [
     ("blender/tools/missing_pairs.sh", "out=${1:A}; base=${2:A}; changed=${3:A};",
      "out=${1:A}; base=${2:A}/blender; changed=${3:A}/blender;"),
     # Its check on GitHub, run for a change to the add-on alone, and the engine's not run for one
+    (".github/workflows/wheels.yml",
+     "# A change to nothing but notes, the game's scripts or the shell scripts builds nothing and runs nothing: no "
+     "test here # reads those (the game's scripts are flown by game.yml; its shaders are read, by "
+     "crates/godot/src/util.rs' tests). GitHub # doesn't apply path filters to tags, so a v* tag always builds its "
+     "release.",
+     "# A change to nothing but notes, the add-on, the game's scripts or the shell scripts builds nothing and runs\n"
+     "# nothing: no test here reads those (the add-on's are addon.yml; the game's scripts are flown by game.yml; its\n"
+     "# shaders are read, by crates/godot/src/util.rs' tests). GitHub doesn't apply path filters to tags, so a v* tag\n"
+     "# always builds its release."),
+    (MAC, "# Linux with a made-up screen.",
+     "# Linux with a made-up screen. The engine's and the game's Mac tests are mac.yml's, with a label of their own.\n"
+     "#"),
+    (MAC, "the label `mac` (taken", "the label `mac-addon` (taken"),
+    (MAC, "gh workflow run mac.yml --ref", "gh workflow run addon_mac.yml --ref"),
+    (MAC, "name: mac on:",
+     "name: mac add-on\n"
+     "\n"
+     "on:"),
+    (MAC, "github.event.label.name || 'mac' }}", "github.event.label.name || 'mac-addon' }}"),
+    (MAC, "github.event.label.name == 'mac'", "github.event.label.name == 'mac-addon'"),
+    (MAC, "shell: zsh -e {0}",
+     "shell: zsh -e {0}\n"
+     "    working-directory: blender"),
     (WORKFLOW, "on: push: pull_request: workflow_dispatch:",
      "# (a change to its Markdown alone checks nothing)\n"
      "on:\n"
@@ -257,13 +335,13 @@ EDITS = [
     (WORKFLOW,
      "# The add-on checked on every push, in Blender 5.2 headless on Linux: its wheels fetched as install.sh fetches "
      "them,",
-     "# The add-on (blender/) checked on every push that changes it, in Blender 5.2 headless on Linux: its wheels "
-     "fetched as\n"
-     "# install.sh fetches them,"),
+     "# The add-on (blender/) checked on every push that changes it, in Blender 5.2 headless on Linux:\n"
+     "# its wheels fetched as install.sh fetches them,"),
 ]
 # Files that may not be there yet, and need no edit then
 MAYBE = {"CONTRIBUTING.md"}
-# What the game, the headset's app and the engine's wheels are built from: the move leaves it as it is
+# What the game, the headset's app and the engine's wheels are built from: the move leaves it as it is, but for the
+# game's link to the add-on's README
 BUILT = ("crates", "godot", "python", "vectors", "Cargo.toml", "Cargo.lock", "pyproject.toml")
 # What AGENTS.md says of the add-on's past ("HISTORY" above)
 HISTORY = """\
@@ -273,7 +351,12 @@ HISTORY = """\
     commits behind the merge there's nothing but `blender/`. Count commits with `--first-parent` too.
   - An add-on commit named in an older note (`add-on df2f1fe`) is found by `git log --grep=@df2f1fe`."""
 # What the engine's workflows leave out: a change to the add-on alone builds none of them
-IGNORED = ('paths-ignore: ["**.md"', 'paths-ignore: ["**.md", "blender/**", ".github/workflows/addon.yml"')
+IGNORED = (re.compile(r'(paths-ignore: (?:&\w+ )?\["\*\*\.md", )'),
+           r'\1"blender/**", ".github/workflows/addon.yml", ".github/workflows/addon_mac.yml",'
+           "\n                           ")
+# A workflow that a change to the add-on alone doesn't start: it leaves blender/ out, or has a list of its own folders,
+# or waits for a label
+LEAVES_OUT = re.compile(r'"blender/\*\*"|^    paths: (?:&\w+ )?\["[^*]|^  pull_request:\n    types: \[labeled\]', re.M)
 # Where the old repo is still named, on purpose: what's said of the past, and the add-on's one release so far
 NAMED = {"AGENTS.md", "TODO.md", "blender/README.md", "tools/record_reference_flights.py"}
 
@@ -370,8 +453,11 @@ def refilled(text, start, end):
 def edit(repo):
     """The new place told to what has to know it; what couldn't be is returned"""
     failed = []
-    os.makedirs(os.path.join(repo, ".github", "workflows"), exist_ok=True)
-    run("git", "mv", f"blender/{WORKFLOW}", WORKFLOW, cwd=repo)
+    for path in run("git", "ls-files", "blender/.github", cwd=repo).splitlines():
+        if new := WORKFLOWS.get(os.path.relpath(path, "blender/.github/workflows")):
+            run("git", "mv", path, new, cwd=repo)
+        else:
+            failed.append(f"{path}: GitHub reads it at the top alone; say in WORKFLOWS what it's called there")
     texts = {}
 
     def text(path):
@@ -403,11 +489,9 @@ def edit(repo):
             continue
         for old, new in PATTERNS:
             texts[path] = re.sub(old, new, texts[path])
-        if path.startswith(".github/workflows/") and path != WORKFLOW:
-            texts[path] = texts[path].replace(*IGNORED)
-            # (one with a list of its own folders doesn't run for blender/)
-            if re.search(r"^  (push|pull_request):", texts[path], re.M) and not re.search(
-                    r'"blender/\*\*"|^    paths: \["[^*]', texts[path], re.M):
+        if path.startswith(".github/workflows/") and path not in WORKFLOWS.values():
+            texts[path] = IGNORED[0].sub(IGNORED[1], texts[path])
+            if re.search(r"^  (push|pull_request):", texts[path], re.M) and not LEAVES_OUT.search(texts[path]):
                 failed.append(f"{path}: runs for a change to the add-on alone; leave blender/** out of its paths")
     for path, content in texts.items():
         if content is not None:
@@ -418,11 +502,28 @@ def edit(repo):
 
 def leftovers(repo):
     """The lines that still name the old repo or its folder where nothing says they should"""
-    names = r"eternal_tide_blender|(engine|core|add-on('s)?) repo\b"
+    names = (r"eternal_tide_blender|(engine|core|add-on('s)?) repo\b|its own repo\b|both repos|the repos\b"
+             r"|add-on's checkout")
     found = subprocess.run(["git", "grep", "-nIE", names, "--", ":!tools/addon_move"], cwd=repo, text=True,
                            capture_output=True).stdout.splitlines()
     return [line[:200] for line in found if line.split(":", 1)[0] not in NAMED
             and (not line.startswith(EXTENSION) or "eternal_tide_blender" in line)]
+
+
+def overlong(repo):
+    """The lines the edits made longer than 120 (the add-on's README has a line a paragraph)"""
+    diff = run("git", "diff", "--unified=0", "HEAD^", "--", ":!blender/README.md", cwd=repo).splitlines()
+    path, before, long = "", 0, []
+    for line in diff:
+        if line.startswith("+++ "):
+            path = line[6:]
+        elif line.startswith("@@"):
+            before = 0
+        elif line.startswith("-"):
+            before = max(before, len(line) - 1)
+        elif line.startswith("+") and len(line) - 1 > max(before, 120):
+            long.append(f"{path}: {len(line) - 1} long: {line[1:91]}")
+    return long
 
 
 def hook(repo, base):
@@ -489,10 +590,14 @@ def main():
     if any(not line[1:].startswith("website = ") for line in shipped):
         sys.exit("the extension changed by more than its website:\n" + "\n".join(shipped))
     print("  the extension's own folder: the same to the letter but for its website")
-    if touched := run("git", "diff", "--name-only", base, "HEAD", "--", *BUILT, cwd=repo):
-        sys.exit(f"the move changed what the game or the engine is built from:\n{touched}")
-    print("  the game, the engine and its wheels: built from the same files as before")
+    built = run("git", "diff", "--unified=0", base, "HEAD", "--", *BUILT, cwd=repo).splitlines()
+    built = [line for line in built if re.match(r"[+-](?![+-]{2} )", line)]
+    if len(built) != 2 or any(not line[1:].startswith("const GUIDE := ") for line in built):
+        sys.exit("of what the game or the engine is built from, the move changed more than the game's link to the "
+                 "guide:\n" + "\n".join(built))
+    print("  the game, the engine and its wheels: the same to the letter but for the game's link to the guide")
     left = leftovers(repo)
+    failed += overlong(repo)
     refused = hook(repo, base)
     for title, lines in (("TO DO BY HAND", failed), ("STILL NAMES THE OLD REPO", left),
                          ("THE PUSH HOOK", refused.splitlines())):
