@@ -48,6 +48,12 @@ layering or performance:
 - **The panel's Cavity and Outlines, or a solid material:** `tests/blender_lines.gd` on a map with frames, a scene map
   and a fractal one: off, the picture is as without them; on, each line's strength is Blender's. It prints what they
   cost, with `--rendering-method mobile` that they do nothing there.
+- **The solid fractals (`march.rs`, `march_*.gdshader`):** the engine's test (`cargo test -p eternal_return_engine
+  --test march`: every distance against whole numbers, to 250 decades down, at corners and edges too), and the picture
+  against the engine by `tests/march_check.gd` with `--drone`, on a few maps `tools/march_map.py` starts deep
+  (`--center`, `--unit`), at `--resolution=1` and `0.5`. In a headset: `tests/xr_march.gd` (each eye drawn at every
+  resolution, its pixels along their own rays), first by `tools/stand_in_headset.sh` with `--size=3 --region=0.7
+  --bend=0.67`. What they cost a frame: `tests/march_time.gd`, which tells the pixels each time was for.
 - **Engine optimizations meant to keep results:** cut both ways in place over a pilot's flight replay and compare
   (tiles and window); the engine's tests for pure arithmetic.
 - **The core, its Python binding or a vector:** `cargo test --release` and `tools/python_tests.sh` (CI's Python tests
@@ -328,6 +334,12 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   has, nor by corners of three and four faces past 80 halvings: each loop by a many-faced corner stopped the frame for
   112 ms, and by the others 1 random point in 7 was wrong -> `darb_first_cells.rs`'s `diving_at_a_vertex_of_many_faces`
   and `by_vertices_of_few_faces`.
+- 12-22 the solid fractals at under full resolution were drawn on flat screens only, and drew nothing in the headset
+  (its timing run read an empty frame's times as fast ones) -> `xr_march.gd`, on `tools/stand_in_headset.sh` before the
+  headset: it FAILs on an eye with nothing in it.
+- 12-22 a smaller picture was proved to be drawn right, and never held against what the headset does to a heavy view by
+  itself: half the pixels each way took it longer than all of them -> `march_time.gd` tells how many pixels each time
+  was for, the view's own included.
 - 12-22 a map loaded again in place was compared by its numbers, and drawn only on a plane: the Earth's air went off for a
   frame as the old node left -> `reload_map.gd`'s pictures with a hovering drone (`--sticks=0,0,0,0`), on a map of each
   kind.
