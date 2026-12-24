@@ -6,15 +6,20 @@ extends Node
 ## same once more (AGAIN: nothing may be seen of it), again with a setting changed while it's made ready (SETTING), and
 ## again while the flight's paused (PAUSED).
 ## --with=<file>: with that file last (WITH: another shape, a finer mesh), --starts-over if the drone can't be where it
-## was on it (a sphere laid out another way). "RELOAD MAP <step>" says how long the
-## change took to be seen and flown, the longest frame meanwhile, how far the drone moved in the frame the map was
-## swapped (drone meters a second, against the most of the second before), how its height in its own meters changed,
-## the levels drawn just before and after, and where there's a screen how much the picture changed as the map was
-## swapped, against the most of the second before (a channel's share on average). RELOAD MAP PASS if each change came in
-## with the map shown and the drone flying all the while: no jump, the view and the settings as they were, AGAIN's
-## picture changing no more than flying changes it, and the broken file left the map alone; and if a map's new node is
-## given every one of the app's settings the panel changes on the one flown (SETTINGS: main.gd's fit_map() against its
-## app_changed()).
+## was on it (a sphere laid out another way). An autopilot's dive is climbed back out of at the end (CLIMB), past where
+## the flight began.
+## "RELOAD MAP <step>" says how long the change took to be seen and flown, the longest frame meanwhile, how far the drone
+## moved in the frame the map was swapped (drone meters a second, against the most of the second before), how its height
+## in its own meters changed, the levels drawn just before and after, and where there's a screen how much the picture
+## changed as the map was swapped, against the most of the second before (a channel's share on average).
+## RELOAD MAP PASS if
+## - each change came in with the map shown and the drone flying all the while: no jump, the view, the settings and the
+##   HUD's Scale as they were, AGAIN's picture changing no more than flying changes it; and the broken file left the map
+##   alone;
+## - climbing out, the drone grew as it shrank coming in, to the size it began at and no bigger (Max Distance From the
+##   Start; not held to that where the drone looped: a scene's loop takes the start along);
+## - a map's new node is given every one of the app's settings the panel changes on the one flown (SETTINGS: main.gd's
+##   fit_map() against its app_changed()).
 
 const Args := preload("res://args.gd")
 const FOLDER := "user://reload_map"
@@ -32,6 +37,16 @@ const TURNED := 0.05
 const HIGHER := 0.05
 ## A dive's pace (Ease Fast Dives) the same as before if it's within this (log)
 const PACED := 0.2
+## The HUD's Scale just after a swap is what it was if it's within this (log10: a dive goes on meanwhile)
+const READ := 1.0
+## The climb out: this many heights a second at the least (twice the dive's else), for this long at the most (s: out of a
+## fractal's holes it's slow), at least this far (log10), to this far past the flight's first height (log10), the drone's
+## size there within this of its first (log10: the first reading is a moment into the dive)
+const CLIMBS := 4.0
+const CLIMBING := 40.0
+const CLIMBED := 0.5
+const PAST := 1.0
+const FIRST_SIZE := 0.15
 ## The picture compared at this size; a swap may change it this many times the most of the second before, and this much
 ## more (a channel's share), in the frame it's drawn and the two after
 const SIZE := Vector2i(256, 144)
@@ -55,6 +70,8 @@ var whole_picture: Image
 var since_swap := -1
 var swap_redrawn := [0.0, 0.0]
 var failed := PackedStringArray()
+## The readouts as the flight began (readings())
+var first := {}
 
 
 class Errors extends Logger:
@@ -95,7 +112,7 @@ func look() -> Dictionary:
 	return {"map": map, "name": state["map"], "world": JSON.stringify(state["world"]), "at": at, "scale": map.drone_scale(),
 		"height": map.height() if map.has_method("height") else 0.0, "basis": map.camera_basis(), "end": map.clip_end(),
 		"levels": map.floor_drawn().size() / 3 if map.has_method("floor_drawn") else 0, "settings": map.settings_json(),
-		"paced": paced()}
+		"paced": paced(), "read": readings(state)}
 
 
 func _process(delta: float) -> void:
@@ -125,6 +142,48 @@ func _process(delta: float) -> void:
 		if speeds.size() > 60:
 			speeds.pop_front()
 	last = now
+	if first.is_empty():
+		first = now["read"]
+
+
+## The altitude and the drone's true scale as the HUD has them (log10), how much higher in its own meters that is, and the
+## jumps so far; empty before the first reading
+func readings(state: Dictionary) -> Dictionary:
+	var drone: Dictionary = state["drone"]
+	if drone["readings"] == null or drone["readings"]["altitude"] == null:
+		return {}
+	var altitude := float(drone["readings"]["altitude"])
+	var scale := float(drone["readings"]["scale"])
+	return {"altitude": altitude, "scale": scale, "own": altitude - scale, "jumps": int(drone["jumps"])}
+
+
+## The dive flown back out of, past the height the flight began at
+func climb() -> void:
+	var from: Dictionary = look()["read"]
+	var dived: float = main.camera.dive
+	main.camera.dive = -maxf(CLIMBS, 2.0 * dived)
+	var began := Time.get_ticks_msec()
+	var now := from
+	var wrong := PackedStringArray()
+	# (a loop of the scene's takes the start's distance along: only how it grows is held to then)
+	var looped: bool = from["jumps"] != first["jumps"]
+	while Time.get_ticks_msec() - began < 1000.0 * (BETWEEN if looped else CLIMBING) and now["altitude"] < first["altitude"] + PAST:
+		await get_tree().process_frame
+		now = look()["read"]
+		looped = looped or now["jumps"] != first["jumps"]
+		if now["altitude"] < first["altitude"] and wrong.is_empty() and absf(now["own"] - from["own"]) > HIGHER:
+			wrong.append("another HEIGHT in its meters at 10^%.1f m" % now["altitude"])
+	main.camera.dive = dived
+	var out: bool = now["altitude"] >= first["altitude"] + PAST
+	if not looped and now["altitude"] < from["altitude"] + CLIMBED:
+		wrong.append("never UP")
+	elif not looped and out and absf(now["scale"] - first["scale"]) > FIRST_SIZE:
+		wrong.append("another SIZE than it began at")
+	print("RELOAD MAP CLIMB: from 10^%.1f m to 10^%.1f m (begun at 10^%.1f m), %.1f of the drone's meters then %.1f, its scale 10^%.2f then 10^%.2f (begun at 10^%.2f)%s%s" % [
+		from["altitude"], now["altitude"], first["altitude"], pow(10.0, from["own"]), pow(10.0, now["own"]), from["scale"], now["scale"],
+		first["scale"], ", looped" if looped else "" if out else ", still on its way", "" if wrong.is_empty() else ": " + ", ".join(wrong)])
+	if not wrong.is_empty():
+		failed.append("CLIMB")
 
 
 ## The levels a second Ease Fast Dives lets a dive pass now, as the map's stats() say it (0: not eased)
@@ -266,6 +325,10 @@ func change(step: String, text: String, name: String, same: bool, setting := [])
 		wrong.append("TURNED")
 	if absf(higher) > HIGHER:
 		wrong.append("another HEIGHT")
+	# (the new node's own reading by now, not the old one's it was given)
+	var read: Dictionary = look()["read"]
+	if not read.is_empty() and not was["read"].is_empty() and absf(read["scale"] - was["read"]["scale"]) > READ:
+		wrong.append("the HUD's SCALE 10^%.1f, then 10^%.1f" % [was["read"]["scale"], read["scale"]])
 	if now["name"] != name:
 		wrong.append("the OLD file's name")
 	if same and now["settings"] != was["settings"]:
@@ -350,6 +413,8 @@ func run() -> void:
 		await wait(BETWEEN)
 		var other := FileAccess.get_file_as_string(with)
 		await change("WITH", other, find.search(other).get_string().trim_prefix("\"name\": \"").trim_suffix("\""), false)
+	if main.camera.dive > 0.0 and not main.camera.drone and not "--starts-over" in Args.user():
+		await climb()
 	await wait(1.0)
 	settings_kept()
 	print("RELOAD MAP at the end: %s" % (String(main.map.stats()).left(200) if main.map.has_method("stats") else ""))
