@@ -138,14 +138,14 @@ dependencies = [
 
 [[package]]
 name = "eternal_return_core"
-version = "0.34.0"
+version = "0.34.1"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "eternal_return_core_python"
-version = "0.34.0"
+version = "0.34.1"
 dependencies = [
  "dashu",
  "eternal_return_core",
@@ -159,7 +159,7 @@ dependencies = [
 
 [[package]]
 name = "eternal_return_earth"
-version = "0.34.0"
+version = "0.34.1"
 dependencies = [
  "libc",
  "serde_json",
@@ -169,7 +169,7 @@ dependencies = [
 
 [[package]]
 name = "eternal_return_engine"
-version = "0.34.0"
+version = "0.34.1"
 dependencies = [
  "dashu",
  "serde_json",
@@ -177,7 +177,7 @@ dependencies = [
 
 [[package]]
 name = "eternal_return_flight"
-version = "0.34.0"
+version = "0.34.1"
 dependencies = [
  "eternal_return_core",
  "serde_json",
@@ -185,7 +185,7 @@ dependencies = [
 
 [[package]]
 name = "eternal_return_godot"
-version = "0.34.0"
+version = "0.34.1"
 dependencies = [
  "dashu",
  "eternal_return_core",
@@ -200,7 +200,7 @@ dependencies = [
 
 [[package]]
 name = "eternal_return_surface"
-version = "0.34.0"
+version = "0.34.1"
 dependencies = [
  "dashu",
  "eternal_return_engine",

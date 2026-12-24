@@ -142,7 +142,7 @@ fn a_start_is_the_hosts_and_a_finished_build_is_taken_in() {
             },
         );
         let done = vec![
-            Finished::Built { d: 2, world: map.text.into(), built: built(), ran: Some(0.004) },
+            Finished::Built { d: 2, world: map.text.into(), built: Box::new(built()), ran: Some(0.004) },
             Finished::Failed { d: 9 },
         ];
         floor.tick(&mut motion, &map, [0.5, 0.5, -0.25], settings, &tunables, 0.05, 0.05, true, true, done).unwrap();
@@ -180,7 +180,7 @@ fn only_a_level_built_already_is_built_to_hold() {
         floor.submitted(2, job(0.0, true));
         dive(&mut floor, 0.2, 0.05, vec![]);
         assert!(!holds(&floor, 2) && !holds(&floor, 1), "nothing built yet: as they are");
-        let done = Finished::Built { d: 2, world: "4 2 0 8 8".into(), built: built(), ran: Some(0.004) };
+        let done = Finished::Built { d: 2, world: "4 2 0 8 8".into(), built: Box::new(built()), ran: Some(0.004) };
         dive(&mut floor, 0.16, 0.1, vec![done]);
         assert!(holds(&floor, 2), "built: the next one holds");
         assert!(!holds(&floor, 1), "level 1 still has none");

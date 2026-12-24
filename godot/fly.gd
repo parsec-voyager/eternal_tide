@@ -24,6 +24,8 @@ const Args := preload("res://args.gd")
 const Pads := preload("res://pads.gd")
 
 var map
+## The height past which the free camera flies no faster (map units)
+const MOST_HEIGHT := 1e30
 @export var speed := 1.0
 @export var turn := 0.003
 var autopilot := 0.0
@@ -455,4 +457,6 @@ func _process(delta: float) -> void:
 	var step := minf(delta, 0.35 / absf(dive)) if autopilot > 0.0 and dive != 0.0 else delta
 	handled = handled or move != Vector3.ZERO
 	glide = 10.0 * move.length() * speed
-	map.fly(global_transform.basis * move * h * speed * step + shift, delta)
+	# (a move is a Vector3, 32-bit numbers: past 1e37 map units, some 90 s of climbing, it came out infinite and the
+	# drone's place no number, for good. Past MOST_HEIGHT it goes on at that height's speed, out and back alike)
+	map.fly(global_transform.basis * move * minf(h, MOST_HEIGHT) * speed * step + shift, delta)

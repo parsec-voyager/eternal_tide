@@ -279,7 +279,9 @@ fn everywhere(name: &str) -> [Counts; 2] {
     let round = round(&map);
     let mut seed = 0x9e37_79b9_7f4a_7c15;
     let (mut anywhere, mut threes) = (Counts::default(), Counts::default());
-    for halvings in [14, 22, 26, 40] {
+    // (past 55 halvings a window's share of the way to a corner is lost beside 1: by corners of three to five faces
+    // levels came out empty, and said they covered their windows, 24 December 2026)
+    for halvings in [14, 22, 26, 40, 60, 120] {
         for _ in 0..8 {
             let face = (rolled(&mut seed) * map.mesh.len() as f64) as usize;
             let (u, v) = (rolled(&mut seed), rolled(&mut seed));
