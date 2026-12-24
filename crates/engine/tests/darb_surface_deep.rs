@@ -443,3 +443,37 @@ fn a_dives_surface_built_from_the_last_builds_cells_is_the_walk_from_the_top() {
     }
     assert_eq!(started, 17, "builds started from the last one's cells");
 }
+
+/// A flight opened deep down has no last build to start from: its first surface walks from the top, and it's the same
+/// one, to the bit, as a dive's that came down in steps. The walk looked at some 95 cells a level, each exactly: 9 to
+/// 15 s of standing still in the game, and past 1,040 halvings it ran out of cells to look at (CELLS_MOST) and left
+/// over a thousand of them whole, far too big, for a surface (24 December 2026).
+#[test]
+fn a_flights_first_surface_past_a_thousand_halvings_is_the_dives() {
+    let map = darb();
+    let chart = map.chart();
+    // (where on the face, in 997ths of its sides: no place of any level's lattice)
+    for (face, i, j) in [(1usize, 229, 408), (118, 611, 173), (281, 97, 733)] {
+        let (u, v) = (f64::from(i) / 997.0, f64::from(j) / 997.0);
+        let normal = map.asked(|| chart.normal(face, u, v)).unwrap();
+        let length = (normal[0] * normal[0] + normal[1] * normal[1] + normal[2] * normal[2]).sqrt();
+        let camera = normal.map(|x| 5.0 * x / length);
+        let surface = |levels: usize, last: Option<&_>| {
+            let n = IBig::from(2).pow(levels);
+            let world = World::new(n.clone(), map.rho, face, &n * i / 997, &n * j / 997);
+            map.asked(|| world.face_about_from(&chart, face, map.mesh.sides(face), camera, 320.0, 2, last)).unwrap()
+        };
+        let mut last = None;
+        for levels in [500usize, 1000, 1060, 1500] {
+            let (cells, normals, reached) = surface(levels, last.as_ref());
+            let first = surface(levels, None);
+            let what = format!("face {face}, {levels} halvings");
+            assert!(!cells.is_empty(), "{what}: no surface");
+            let count = first.2.as_ref().map_or(0, |reached| reached.len());
+            assert!((1..200).contains(&count), "{what}: {count} cells reached by a first surface");
+            assert_eq!(first.0, cells, "{what}: a first surface's cells");
+            assert_eq!(first.1, normals, "{what}: their normals");
+            last = reached;
+        }
+    }
+}
