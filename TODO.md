@@ -1834,6 +1834,22 @@ Each Python module deleted once its Rust version has flown in Blender.
 
 ## 7. Housekeeping
 
+### [ ] The headset's hold: its own endings, on the headset itself
+
+`tools/quest_hold.sh`'s hold ends by itself (24 December): 30 minutes after the last test, without power, too hot, or
+with its watch gone, as it's asked for 3 minutes at a time (`prox_close --ei duration`, from Meta's own command line
+tool) and renewed by the watch once a minute. All of it seen only against a stand-in. To look at once on the headset:
+- A hold left on for 5 minutes stays on: that a renewal does put the end off is taken from the tool's words alone. If it
+  doesn't, the headset sleeps and locks after 3 minutes.
+- The cable out for 2 minutes, lying down: held no longer, the app stopped, and `status` says "no power" once it's back.
+  That's also whether the watch outlives the cable.
+- The same on a face: the flight goes on. The app is stopped only if the sensor's last event says nobody wears it,
+  which read right lying down.
+- Whether the battery read every 30 seconds costs a timed test a frame.
+
+Origin: the hold's first version, whose only own end was the 8 hours.
+Last checked: 2026-12-24, on 2ccf9c8: 29 cases against the stand-in, with two shells.
+
 ### [ ] The add-on into this repo, and the internal names
 
 Once section 6 is done: the add-on moved into this repo as `blender/`, its history kept and its own GPL-3
