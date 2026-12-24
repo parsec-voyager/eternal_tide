@@ -1634,7 +1634,9 @@ The first step is written (`place.rs`, `surface.rs`, `copies.rs`), tested with n
 and flown (`ErCopies`, `.copies.json`, `tools/copies_map.py`); the third, the endless climb; the fourth, trees
 designed in Blender and exported (the add-on's `tools/copies_design.py`, `tools/export_map.py`); the fifth, the
 nine-branch tree; and the sixth, a small forest (`tools/copies_map.py`'s `forest`). The user asked for all of it up to
-the forest straight through (23 December), knowing some may be redone.
+the forest straight through (23 December), knowing some may be redone. The seventh, the two old maps, flies beside their
+old versions with the look the user picked (24 December). The old code goes once the headset's times are good and the
+user has said yes to the new maps.
 Last checked: 24 December.
 - The sponge and the bulb on the shared part flew the same as before, every frame's state alike over 24,000 frames,
   and drew the same pictures to the byte.
@@ -1691,6 +1693,28 @@ Last checked: 24 December.
   film: "the forest looks good!"). Blender's design has no disks yet, so its ground and leaves come from the script alone.
 - Nothing in a tree moves or changes shape as the drone comes nearer, only new twigs come in: flown at made-up trees
   step by step, everything drawn before is still there, where it was.
+- The two old maps, Cantor Cubes and Sierpinski, are on it too (`copies/cells.rs`, `copies_cells.gdshaderinc`;
+  the same map files: [docs/maps.md](docs/maps.md)), to be flown beside today's before the old code goes. They have
+  no solid at any size, only finer dust, so a cube is whole while it's under 6 pixels wide, and then its gaps come in
+  where they are. All cubes that small would be 3 million triangles; drawn is a piece 1/20 as big as it's far, and
+  each pixel's ray goes on through the lattice inside it. All round the drone, over 1,000 places at the headset's
+  pixels: 71,000 triangles typically and 95,000 at most for the cubes (411,000 and 579,000 today), 83,000 and 106,000
+  for the Sierpinski. The picture and the engine's rays agree for 99.98% of the pixels or more, at the start, a
+  hundred pieces up and in each eye of the stand-in headset, and a view 1e65 times closer is the same however it was
+  reached. The user's pick from films, 24 December: specks of 6 pixels (blocks of 20 with today's bold cubes were the
+  other). The panel's Outlines and Cavity do nothing on them: a line is as wide as the specks, and each gap just coming
+  in was a black dot.
+- What they cost is the pixels' work. On the user's M1 at 2752x1676, 24 December, where today's maps take 8.3 ms a frame
+  or less, the cubes took 20.7 and the Sierpinski 10.9. Brought down, the picture the same: each pixel worked out once
+  (Godot's screen renderer draws all that's solid twice, its depth first; these are drawn as what may be seen through
+  is), a ray crossing the widest gap it's in in one step (10.5 with both), the cubes' gaps looked up as the bits of one
+  number and the panel's lines, which find nothing to draw there, no longer looked for (8.6), and the fog worked out at
+  the pieces' corners. With all of it the cubes take 8.33, as today's and as a view with nothing in it (what the screen
+  holds a frame at), and the Sierpinski 9.24 in a run where today's took 9.14 and nothing at all 8.90. The headset isn't
+  timed.
+- Selected again when it's some nine times bigger than it's far from the nearest speck, the drone is held off that
+  one by its floor and is at the next at once, its size jumping (random controls, 24 December; today's maps have no
+  floor). A flight that starts ten of its sizes off doesn't come there.
 - A start picked at random beside the home branch was inside another tree's branch in 1 of 20 to 1 of 75 endless trees
   tried. Its distance doesn't tell (a wall's is the same from both sides, and stop at surface then holds the drone
   in), so the engine is asked whether it's inside (`Flown::inside()`), and the map's loading warns of it.

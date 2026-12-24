@@ -5,9 +5,9 @@ extends Node
 ## PLACES pixels spread over the eye's picture is (the shaders' "show" 2) told from the eye it's drawn for as the frame
 ## was drawn (the head sways), and the engine asked how far that pixel's ray goes from there. PASS if AGREE of either
 ## eye's rays meet the map in both or miss it in both (or would ASIDE of a pixel to a side), and the places drawn are
-## within WITHIN of a pixel of the surface. The antialiasing and the foveation are off meanwhile (they'd have a number
-## stand for more than its own pixel); the part of the picture that the headset's system has the view drawn in is as it
-## is (docs/quest.md, "Dynamic resolution").
+## within WITHIN of a pixel of the surface, or of where the engine's own ray ends. The antialiasing and the foveation are
+## off meanwhile (they'd have a number stand for more than its own pixel); the part of the picture that the headset's
+## system has the view drawn in is as it is (docs/quest.md, "Dynamic resolution").
 ##
 ## --size=<times>: the eyes' pixels, times the headset's own. --region=<share>: the part of the picture drawn in, across
 ## and down, for a stand-in, whose system asks for none. --out=<folder>: the eyes' pictures, <map>_<left or right>.png.
@@ -138,7 +138,8 @@ func run() -> void:
 						beside.append(at[i] + Vector2.from_angle(TAU * k / ROUND) * ASIDE * 2.0 / Vector2(size))
 				continue
 			both += 1
-			agree += 1 if absf(clear[i]) < WITHIN * pixel * own[i] else 0
+			# (where a speck drawn whole bridges a gap, the engine's ray has to end there: march_check.gd)
+			agree += 1 if minf(absf(clear[i]), absf(met[i] - own[i])) < WITHIN * pixel * own[i] else 0
 		var there: PackedFloat64Array = map.meets(from, eyes.ways(eye, beside), PackedFloat64Array())
 		for i in unlike.size():
 			for k in ROUND:
@@ -148,8 +149,8 @@ func run() -> void:
 		var right := agree >= AGREE * own.size() and both > 0
 		passed = passed and right
 		var line := "XR COPIES %s: %s of %s by %s pixels asked about, %.1f mm off the drone's camera; "
-		line += "%d meet the map in both, %.2f%% agree%s; %.1f s"
-		print(line % [EYES[eye], own.size(), size.x, size.y, 1000.0 * from.length(), both, 100.0 * agree / own.size(),
-			"" if right else " (FAIL)", (Time.get_ticks_msec() - began) / 1000.0])
+		line += "%d meet the map in both, %d in one, %.2f%% agree%s; %.1f s"
+		print(line % [EYES[eye], own.size(), size.x, size.y, 1000.0 * from.length(), both, unlike.size(),
+			100.0 * agree / own.size(), "" if right else " (FAIL)", (Time.get_ticks_msec() - began) / 1000.0])
 	print("XR COPIES %s" % ("PASS" if passed else "FAIL"))
 	get_tree().quit(0 if passed else 1)

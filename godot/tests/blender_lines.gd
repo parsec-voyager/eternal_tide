@@ -7,7 +7,8 @@ extends Node
 ## - on a map without outlines of its own (a scene's stand aside, so its picture without them isn't to be had): each
 ##   pixel the outlines change is 1, 2, 3 or 4 quarters of the way to black (Blender's: one for each neighbor of another
 ##   piece), and each the cavity changes is lighter or darker within Blender's limits (0.28 to 2 times).
-## With --rendering-method mobile (the headset's, which has neither) all five must be the same picture.
+## With --rendering-method mobile (the headset's, which has neither) all five must be the same picture, and with
+## --none on a map that has none (the Cantor cubes and the Sierpinski on the copies' engine).
 ## Then what they cost: the picture's GPU and CPU time (Godot's own) and the whole frame's, with neither, each and both,
 ## taken in turns over ROUNDS rounds (--rounds=<n>) as fast as the machine draws, the medians printed. On a Mac the GPU's
 ## reads 0 (Metal gives Godot no such time): the whole frames' tell there, and as they're never shorter than its screen's
@@ -167,7 +168,7 @@ func run() -> void:
 	var both := await picture("both", "both")
 	var again := await picture("neither", "again")
 	check("neither again is the same picture", again.get_data() == plain.get_data())
-	if RenderingServer.get_current_rendering_method() != "forward_plus":
+	if RenderingServer.get_current_rendering_method() != "forward_plus" or "--none" in Args.user():
 		for lined in [cavity, outlines, both]:
 			check("no lines with this renderer", lined.get_data() == plain.get_data())
 	else:
