@@ -4,9 +4,9 @@ import bpy
 
 from . import bridge
 from . import controls
+from . import copies
 from . import design
 from . import flight
-from . import fractal
 from . import hud
 from . import hud_draw
 from . import hud_render
@@ -42,8 +42,9 @@ CLASSES = (
 )
 
 # The add-on's own modules with draw handlers, load handlers or properties of their own, registered after the settings
-# they read; solid_sky before the floors' draw handlers (mandelbrot, sphere), so they draw over its fog layers.
-MODULES = (solid_sky, mandelbrot, sphere, parts, surface, hud_draw, design, bridge)
+# they read; solid_sky before the maps' own draw handlers (mandelbrot, sphere, copies), so they draw over its fog
+# layers.
+MODULES = (solid_sky, mandelbrot, sphere, copies, parts, surface, hud_draw, design, bridge)
 
 
 def register():
@@ -59,10 +60,6 @@ def register():
     bpy.types.WindowManager.er_fly_modal_running = bpy.props.BoolProperty(
         name="Flying", description="The Fly operator is running", default=False)
 
-    # Endless fractals' eyes follow the drone camera once a frame, flying or not
-    if fractal.follow_eyes not in bpy.app.handlers.frame_change_pre:
-        bpy.app.handlers.frame_change_pre.append(fractal.follow_eyes)
-
     for module in MODULES:
         module.register()
 
@@ -70,9 +67,6 @@ def register():
 def unregister():
     for module in reversed(MODULES):
         module.unregister()
-
-    if fractal.follow_eyes in bpy.app.handlers.frame_change_pre:
-        bpy.app.handlers.frame_change_pre.remove(fractal.follow_eyes)
 
     del bpy.types.WindowManager.er_fly_modal_running
     for name in reversed(SCENE_GROUPS):

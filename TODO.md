@@ -1589,10 +1589,10 @@ The user, 13 December: "i want the generality and dont want to limit myself, a f
 example ... i ultimately want this to replace the existing fractal engine". A fractal as a set of copies of itself
 (an iterated function system): each copy its parent turned, scaled and moved, any number of them, each with its own
 ratio, overlapping or not. Written once in the engine and drawn by both hosts. Today's digit fractals
-(`crates/engine/src/fractal.rs`, the add-on's `fractal.py`: the Sierpinski tetrahedron and the Cantor cubes) are the
-special case of copies on a cube lattice, never turned, scaled by a whole factor (2 or 3). So this replaces them:
-those two maps rebuilt on it and flown against the old ones till they fly the same (they won't open up as they do now:
-"Nothing morphs", below), then the digit fractals deleted from the engine, both hosts and the map export.
+(`crates/engine/src/fractal.rs`, and until 24 December the add-on's `fractal.py`: the Sierpinski tetrahedron and the
+Cantor cubes) are the special case of copies on a cube lattice, never turned, scaled by a whole factor (2 or 3). So this
+replaces them: those two maps rebuilt on it and flown against the old ones till they fly the same (they won't open up as
+they do now: "Nothing morphs", below), then the digit fractals deleted from the engine, both hosts and the map export.
 
 What it keeps from the digit fractals: endless both ways (a dive goes down into a copy; a climb makes up the bigger
 piece the current one is a copy of, by a seed, as the made-up digits do now), more detail the nearer a piece is in its
@@ -1733,7 +1733,8 @@ Last checked: 24 December.
 - Nothing in a tree moves or changes shape as the drone comes nearer, only new twigs come in: flown at made-up trees
   step by step, everything drawn before is still there, where it was.
 - The two old maps, Cantor Cubes and Sierpinski, are on it too (`copies/cells.rs`, `copies_cells.gdshaderinc`;
-  the same map files: [docs/maps.md](docs/maps.md)), to be flown beside today's before the old code goes. They have
+  the same map files: [docs/maps.md](docs/maps.md)), to be flown beside today's before the game's old code goes (the
+  add-on's went on 24 December: section 6). They have
   no solid at any size, only finer dust, so a cube is whole while it's under 6 pixels wide, and then its gaps come in
   where they are. All cubes that small would be 3 million triangles; drawn is a piece 1/20 as big as it's far, and
   each pixel's ray goes on through the lattice inside it. All round the drone, over 1,000 places at the headset's
@@ -1952,8 +1953,16 @@ Each Python module deleted once its Rust version has flown in Blender.
   1e290 and over 700 loops, old against new: every place saved, orbit and offset the same to the last bit, the tables
   to their last digit; 0.4 ms a frame for 3.2. The dive and climb of `tools/core_flight_check.py` the same frame for
   frame, twenty pictures of a dive to 1e10 pixel for pixel. Left: as above.
-- Left in Python: the digit fractals (`fractal.py`), until the general fractal engine takes them.
-- Once that's out, five functions of the engine that only the old Python called, and only their own tests call now:
+- The digit fractals, Sierpinski and the Cantor cubes (24 December; the user: "yes to that too"): `fractal.py` and
+  `endless.py`, some 1,000 lines, and the geometry nodes that drew them, replaced by the general fractal engine through
+  `py_copies.rs`, drawn by `copies_look.py` as the game draws them there. So they look as they do in the game: finer
+  pieces, nothing that opens or closes as it's neared, no cavity lines (the user, of pictures side by side: "Yes, the
+  new look"). In the cloud, against the version before: the eight recorded flights of the two maps at the same depth and
+  as far from the walls; the shape against the engine's rays, down to 400 doublings (`tools/checks/copies_drawn.py`),
+  and the light against a mesh of the same pieces in both modes. A file from before opens as the new kind, where it was.
+  Not drawn in a final render (F12), nor in Rendered with the overlays off. Left: a look on the user's Mac, before the
+  next release.
+- Left: five functions of the engine that only the old Python called, and only their own tests call now:
   `tiling::split_near`, `tiling::clip_half_planes`, `keep::from_point`, `near::lattice_given`, `Records::set_drawn`.
 
 ## 7. Housekeeping
