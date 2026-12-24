@@ -35,6 +35,12 @@ varying vec3 enters;
 varying flat vec3 across;
 varying flat vec2 walls;
 varying flat float seen_into;
+// The fog at the face's corners (er_corner_fog())
+varying vec3 tint_in;
+varying vec3 tint_on;
+varying vec4 fog_in;
+varying vec4 fog_on;
+varying flat float by_sun;
 // The faces across x, y and z as they're lit: those at the low ends, and at the high. (Which of two a ray meets goes by
 // the ray: inside a piece that's beside the eye it's either, by the copy)
 varying flat mat3 lit_low;
@@ -60,6 +66,12 @@ void vertex() {
 	} else {
 		VERTEX = mat3(VIEW_MATRIX) * (drawn_unit * (middle - eye + own * enters)) + EYE_OFFSET;
 	}
+	ErCornerFog corner = er_corner_fog(VERTEX, 2.0 * OUT * size / length(middle - eye), EYE_OFFSET, INV_VIEW_MATRIX);
+	tint_in = corner.tint;
+	tint_on = corner.tint_on;
+	fog_in = corner.fog;
+	fog_on = corner.fog_on;
+	by_sun = er_by_sun(middle - eye) ? 1.0 : 0.0;
 	for (int k = 0; k < 3; k++) {
 		lit_low[k] = er_look(face_colors[2 * k], -axes[k], mat4(1.0));
 		lit_high[k] = er_look(face_colors[2 * k + 1], axes[k], mat4(1.0));
@@ -191,7 +203,10 @@ void fragment() {
 	mat3 lit = mat3(mix(lit_high[0], lit_low[0], bvec3(up.x)), mix(lit_high[1], lit_low[1], bvec3(up.y)), mix(lit_high[2], lit_low[2], bvec3(up.z)));
 	vec3 mean = lit * (speed / dot(speed, vec3(1.0))) * mean_shade;
 	vec3 seen = EYE_OFFSET + (VERTEX - EYE_OFFSET) * (1.0 + far);
-	ErMaterialFog fog = er_material_fog(seen, INV_VIEW_MATRIX);
+	ErMaterialFog fog = ErMaterialFog(tint_in + far * tint_on, fog_in + far * fog_on);
+	if (by_sun > 0.5) {
+		fog = er_material_fog(seen, INV_VIEW_MATRIX);
+	}
 	ALBEDO = er_wall_color(lit * axis, shades[wall], mean, wall_side, away) * fog.tint;
 	FOG = fog.fog;
 	ROUGHNESS = NO_LINES;

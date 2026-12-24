@@ -82,6 +82,10 @@ func run() -> void:
 		if path != main.map_path:
 			main.load_map(path)
 		main.map.set_frozen(true)
+		# (a map flown for the first time has its picture taken for the panel, 2 s in or a little more: a frame of an
+		# eighth of a second on a Mac, which was counted as the map's)
+		while not main.pictured:
+			await get_tree().process_frame
 		var name := path.get_file().trim_suffix(".json").trim_suffix(".march")
 		for share in SHARES if main.map.has_method("set_resolution") else [1.0]:
 			if main.map.has_method("set_resolution"):

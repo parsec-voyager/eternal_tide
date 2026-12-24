@@ -50,6 +50,8 @@ const float OWN_FROM = 5.0;
 const float NO_LINES = 0.0;
 // How far a piece reaches from its middle, in sides
 const float OUT = 0.8661;
+// Pieces with their middle this near the sun, as the cosine of how far from it, are in its glow's narrow middle
+const float BY_SUN = 0.95;
 
 // The eye the picture's drawn from, from the drone's camera, in the batch's units
 vec3 er_eye(mat4 inv_view, vec3 eye_offset) {
@@ -63,6 +65,27 @@ bool er_out_of_view(vec3 middle, float size, vec3 eye, mat4 view, mat4 projectio
 	}
 	vec3 at = mat3(view) * (drawn_unit * (middle - eye)) + eye_offset;
 	return past_the_view(at, at, vec2(1.001 * OUT * size * drawn_unit), projection);
+}
+
+// The fog over a piece (fog.gdshaderinc), worked out where its faces' corners are and not at each pixel, which was a
+// twentieth of a frame: what it is there (ErMaterialFog's) and how much more for a ray that goes on inside for as far
+// again as it is from the eye. Over a piece, 1/20 as big as it's far, that's right to within half of a color's 256
+// steps; but not by the sun, whose glow is narrower than that. There each pixel works out its own (by_sun)
+struct ErCornerFog {
+	vec3 tint;
+	vec3 tint_on;
+	vec4 fog;
+	vec4 fog_on;
+};
+
+ErCornerFog er_corner_fog(vec3 at, float on, vec3 eye_offset, mat4 inv_view) {
+	ErMaterialFog er_here = er_material_fog(at, inv_view);
+	ErMaterialFog er_there = er_material_fog(at + (at - eye_offset) * on, inv_view);
+	return ErCornerFog(er_here.tint, (er_there.tint - er_here.tint) / on, er_here.fog, (er_there.fog - er_here.fog) / on);
+}
+
+bool er_by_sun(vec3 from_eye) {
+	return dot(from_eye, er_sun_direction) > BY_SUN * length(from_eye) * length(er_sun_direction);
 }
 
 // The digit of the piece whose wall a face of this one is
