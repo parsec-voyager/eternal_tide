@@ -1,0 +1,72 @@
+# A pull request's checks: the workflows its change applies to, each called from here (the game's, the wheels' and the
+# engine's tests, the add-on's), and one at the end, "all checks", which passes only when every one of them has. That's
+# the one that main asks for, so it's there for every pull request, whatever it changes, a note's too: none of the
+# others is. On main each workflow starts by itself (its own `on: push`, whose paths say here too when it applies).
+#
+# A Mac's tests aren't among them: they're asked for (mac.yml, addon_mac.yml).
+
+name: checks
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+# A pull request's new push takes the place of its run
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  what:
+    name: what applies
+    # (a draft runs nothing: AGENTS.md, "Git")
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      game: ${{ steps.what.outputs.game }}
+      wheels: ${{ steps.what.outputs.wheels }}
+      addon: ${{ steps.what.outputs.addon }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      - id: what
+        run: python3 tools/what_to_run.py workflows | tee -a "$GITHUB_OUTPUT"
+
+  game:
+    needs: what
+    if: needs.what.outputs.game
+    uses: ./.github/workflows/game.yml
+
+  wheels:
+    needs: what
+    if: needs.what.outputs.wheels
+    uses: ./.github/workflows/wheels.yml
+
+  addon:
+    name: add-on
+    needs: what
+    if: needs.what.outputs.addon
+    uses: ./.github/workflows/addon.yml
+
+  all:
+    # (a draft's has another name: skipped, it would count as passed, and still would as the draft is made ready)
+    name: ${{ github.event.pull_request.draft && 'a draft runs nothing' || 'all checks' }}
+    needs: [what, game, wheels, addon]
+    if: ${{ always() && !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # One that applies has to have passed, not been cancelled or skipped; one that doesn't has to have been skipped
+      - name: Did all that apply pass?
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$NEEDS"
+          jq -e '.what as $what | $what.result == "success" and all(to_entries[] | select(.key != "what");
+            .value.result == (if $what.outputs[.key] == "1" then "success" else "skipped" end))' <<< "$NEEDS"

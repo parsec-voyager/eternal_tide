@@ -156,6 +156,8 @@ engine useful for other kinds of flight too.
     branch as often as you like: without a pull request nothing runs.
   - Work goes on after all? Make it a draft: a draft's pushes run nothing, and marking it ready runs the checks (`gh api
     -X POST repos/<owner>/<repo>/pulls/<n>/ccr/convert_to_draft` in a cloud session, and `ready_for_review`).
+  - Its checks are one run (`checks.yml`), those its change needs, and the last of them, "all checks", passes only when
+    every other has: that's the one to wait for. A pull request older than that rule has none until its next push.
   - Its checks green, it waits for its group: everything else is run once for three to five finished pull requests joined
     (`tools/group.sh start <numbers>`; docs/testing.md, "Finished changes in groups"), and each is then merged by itself.
   - One push for all of a round's mends. Main is merged into a branch for a conflict, or when it changed what the branch
