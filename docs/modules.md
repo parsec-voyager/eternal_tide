@@ -103,7 +103,8 @@ Surface maps (`ErSurfaceMap`):
 - `reloaded.rs`: where the drone is, found again on the map loaded again from a changed file.
 - `map.rs`: a map file as the add-on's `tools/export_map.py` writes it, loaded.
 - `patches.rs`: a cells map's floor levels drawn with no builds. `sub_patches.rs`: a substitution map's.
-- `built_levels.rs`: the floor's built levels, uploaded as they land. `workers.rs`: the floor's build threads.
+- `built_levels.rs`: the floor's built levels, uploaded as they land. `floor_view.rs`: their pieces outside
+  the view blanked (laid by `mesh_data.rs`'s `finish_pieces()` as they're built). `workers.rs`: the floor's build threads.
 - `plain.rs`: the map's own surfaces under every floor level. `rays.rs`: rays against a surface's triangles.
 - `frames.rs`: the 3D frames; `frames/builder.rs` (the build thread and queue), `frames/frames_map.rs` (the
   exported frames), `frames/layout.rs` (level objects, LODs), `frames/view.rs` (the pieces outside the view not

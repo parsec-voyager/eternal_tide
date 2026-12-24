@@ -13,6 +13,7 @@ mod built_levels;
 mod copies;
 mod drone;
 mod earth;
+mod floor_view;
 mod fractal;
 mod frames;
 mod low_pass;
@@ -287,6 +288,8 @@ pub struct ErSurfaceMap {
     to_write: bool,
     /// What each level written was built from (levels_drawn())
     built_from: BTreeMap<i64, BuiltFrom>,
+    /// The built levels' pieces, those outside the view left out (floor_view.rs)
+    floor_view: floor_view::FloorView,
     /// The levels drawn with no builds (patches.rs), and which they were last tick
     patches: patches::Patches,
     /// A substitution map's (sub_patches.rs)
@@ -382,6 +385,7 @@ impl INode3D for ErSurfaceMap {
             height: 1.0,
             ready: BTreeMap::new(),
             to_write: false,
+            floor_view: Default::default(),
             built_from: BTreeMap::new(),
             patches: Default::default(),
             sub_patches: Default::default(),
@@ -415,6 +419,7 @@ impl INode3D for ErSurfaceMap {
 
     fn ready(&mut self) {
         map::ID_LEVELS.store(user_args().iter().any(|a| a == "--id-levels"), std::sync::atomic::Ordering::Relaxed);
+        floor_view::read();
         let map = match Map::load(&self.map_path.to_string()) {
             Ok(map) => Arc::new(map),
             Err(error) => {
@@ -732,15 +737,40 @@ impl ErSurfaceMap {
         if let Some(frames) = self.frames.as_mut() {
             frames.look_from(&eyes, &lenses, slack);
         }
+        // (and the floor's built levels' pieces: floor_view.rs)
+        let ready = &self.ready;
+        let given = frames::given(&eyes, &lenses);
+        self.floor_view.look(&self.nodes, |d| ready.contains_key(&d), &given, (&eyes, &lenses), slack);
     }
 
     /// A test's: every look checked a piece at a time (frames_view_stats()'s last numbers: the pieces in a view and
-    /// not drawn, 0 always, then the same for each eye's own view)
+    /// not drawn, 0 always, then the same for each eye's own view), and the floor's pieces' too (floor_view_stats())
     #[func]
     fn set_frames_view_check(&mut self, on: bool) {
         if let Some(frames) = self.frames.as_mut() {
             frames.set_view_check(on);
         }
+        self.floor_view.check = on;
+    }
+
+    /// What the floor's looks have done (floor_view.rs's FloorView::stats())
+    #[func]
+    fn floor_view_stats(&self) -> PackedFloat64Array {
+        self.floor_view.stats()
+    }
+
+    /// A test's, with --floor-both: the built levels drawn with their polygons in the order they were built in, as
+    /// they were before they were laid in pieces, or in pieces again
+    #[func]
+    fn set_floor_plain(&mut self, plain: bool) {
+        self.floor_view.set_plain(plain, &mut self.nodes);
+    }
+
+    /// A test's: the floor's pieces left out in the first look they're outside the view, however many (a picture of
+    /// any view then has that view's own pieces alone)
+    #[func]
+    fn set_floor_view_at_once(&mut self, on: bool) {
+        self.floor_view.at_once = on;
     }
 
     /// What the looks have done (frames.rs's Frames::view_stats()); empty with no frames
