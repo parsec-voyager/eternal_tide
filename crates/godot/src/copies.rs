@@ -30,6 +30,7 @@ use crate::map::{Live, Selection, Sky, field, floats};
 use crate::march_low::shader;
 use crate::solid::{CLIP_CORNER, FINEST, flight, nearest};
 use crate::sphere::passes::headset;
+use crate::xr_region::drawn_part;
 use batch::{Batch, Order, Picker};
 use eternal_return_engine::chart::V3;
 use eternal_return_engine::copies::{Ask, Flown, Place, Rules};
@@ -361,6 +362,13 @@ impl ErCopies {
     #[func]
     fn settled(&self) -> bool {
         self.batch.is_some() && self.picker.as_ref().is_some_and(|picker| !picker.busy)
+    }
+
+    /// A test's: the part of a headset's eye the last frame was drawn in, across and down, of so many pixels
+    #[func]
+    fn drawn_part(&self, pixels: Vector2) -> Vector2 {
+        let [across, down] = drawn_part(pixels);
+        Vector2::new(across as f32, down as f32)
     }
 
     /// A test's: what's drawn picked again at the next tick, for just where the camera is
