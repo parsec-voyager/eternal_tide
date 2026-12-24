@@ -97,7 +97,8 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   The kinds drawn whole (`copies/cells.rs`: the Cantor cubes, the Sierpinski tetrahedron) have the same tests on their
   own maps ([maps.md](maps.md) says how to have them beside today's). `march_check.gd` holds places against the engine
   and no colors: those are `copies_flight.gd`'s, in a window. At a small one its pixels are big and the pieces picked
-  few pixels wide, which finds more (`--resolution 320x180`).
+  few pixels wide, which finds more (`--resolution 320x180`). The panel's lines leave them alone:
+  `tests/blender_lines.gd --none`.
 - **Engine optimizations meant to keep results:** cut both ways in place over a pilot's flight replay and compare
   (tiles and window); the engine's tests for pure arithmetic.
 - **The core, its Python binding or a vector:** the Rust tests ("Quick tests" above has the quickest way) and

@@ -79,9 +79,7 @@ fn own_shader(whole: &Whole) -> Result<Gd<Shader>, String> {
         }
     };
     let code = shader(&format!("res://{name}.gdshader"))?.get_code().to_string();
-    let mut shader = Shader::new_gd();
-    shader.set_code(&code.replace("//DEFINES\n", &defines));
-    Ok(shader)
+    Ok(crate::kept_shader(&code.replace("//DEFINES\n", &defines)))
 }
 
 /// 0xRRGGBB, sRGB, as a shader's linear color

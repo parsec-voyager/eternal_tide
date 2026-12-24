@@ -1587,7 +1587,8 @@ Last checked: 24 December.
   hundred pieces up and in each eye of the stand-in headset, and a view 1e65 times closer is the same however it was
   reached. In software a frame takes 0.55 to 0.6 of today's. On the Mac and in the headset it isn't timed, and there the
   pixels' work will count, not the triangles. Theirs to say, from films: specks of 6 pixels, or blocks of 20 with
-  today's bold cubes.
+  today's bold cubes. The panel's Outlines and Cavity do nothing on them: a line is as wide as the specks, and each gap
+  just coming in was a black dot.
 - Selected again when it's some nine times bigger than it's far from the nearest speck, the drone is held off that
   one by its floor and is at the next at once, its size jumping (random controls, 24 December; today's maps have no
   floor). A flight that starts ten of its sizes off doesn't come there.
