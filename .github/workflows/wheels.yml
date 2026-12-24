@@ -14,15 +14,18 @@
 
 name: wheels
 
-# A change to Markdown alone (the to-do list, a README) builds nothing and runs nothing: no run for it. GitHub
-# doesn't apply path filters to tags, so a v* tag always builds its release.
+# A change to nothing but notes, the game's scripts and shaders or the shell scripts builds nothing and runs nothing: no
+# test here reads those (the game's scripts are flown by game.yml). GitHub doesn't apply path filters to tags, so a v*
+# tag always builds its release.
 on:
   push:
     branches: [main]
     tags: ["v*"]
-    paths-ignore: ["**.md"]
+    paths-ignore: &unread ["**.md", "docs/**", "**.gd", "**.gd.uid", "**.gdshader", "**.gdshaderinc", "**.tscn",
+                           "tools/**.sh", "tools/regress_tests.txt", ".github/workflows/game.yml",
+                           ".github/workflows/mac_builds.yml"]
   pull_request:
-    paths-ignore: ["**.md"]
+    paths-ignore: *unread
   workflow_dispatch:
 
 # A new push to a pull request's branch cancels the run of the one before it. On main a run is let finish, and the next
@@ -67,12 +70,17 @@ jobs:
         with:
           targets: ${{ matrix.target }}
 
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: nextest@0.9.154
+
       - name: Rust tests
-        # (every test file run whatever fails: one that fails first on a platform otherwise hides the rest, as the
-        # level's build tests hid cold_chart's behind them for two days. A time limit: a test that hangs fails the step
-        # with its log kept, where a run cancelled by hand lost its log, and it ran on for 40 minutes)
-        timeout-minutes: 45
-        run: cargo test --release --no-fail-fast
+        # (the quick profile and nextest: Cargo.toml and .config/nextest.toml say what each saves. Every test run
+        # whatever fails: one that fails first on a platform otherwise hides the rest, as the level's build tests hid
+        # cold_chart's behind them for two days. A time limit: a test that hangs fails the step with its log kept, where
+        # a run cancelled by hand lost its log, and it ran on for 40 minutes)
+        timeout-minutes: 30
+        run: cargo nextest run --cargo-profile quick
 
       - name: Python reference tests
         run: |
