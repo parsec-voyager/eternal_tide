@@ -413,7 +413,7 @@ func _ready() -> void:
 	(xr.panel_view if xr != null else self).add_child(menu)
 	menu.start(self)
 	ui.menu_wanted.connect(menu_from_panel)
-	if opens:
+	if opens and not follows():
 		menu.go_home()
 	apply_link()
 	hear()
@@ -926,7 +926,7 @@ func set_fog(name: String, value: Variant) -> void:
 	fog_set[name] = value
 
 
-## The view as the map's picture in the panel's Maps: drawn once without the panel, the HUD and the text
+## The view as the map's picture in the panel's Maps: drawn once without the panel, the HUD, the text and the lesson's words
 ## (not while the map's held over black as it loads, nor kept if another map was loaded before it was drawn)
 func take_thumbnail() -> void:
 	if taking or load_hold >= 0.0 or DisplayServer.get_name() == "headless":
@@ -940,15 +940,16 @@ func take_thumbnail() -> void:
 		if picture != null and not picture.is_empty() and of == loads:
 			ui.keep_thumbnail(picture)
 		return
-	var shown := [ui.panel.visible, hud.visible, readout.visible]
-	ui.panel.visible = false
-	hud.visible = false
-	readout.visible = false
+	var over := [ui.panel, hud, readout] + ([lesson] if lesson != null else [])
+	var shown := over.map(func(part: Node) -> bool: return part.visible)
+	for part in over:
+		part.visible = false
 	await RenderingServer.frame_post_draw
 	var image := get_viewport().get_texture().get_image()
-	ui.panel.visible = shown[0]
-	hud.visible = shown[1]
-	readout.visible = shown[2]
+	for k in range(over.size()):
+		# (the lesson may have ended meanwhile)
+		if is_instance_valid(over[k]):
+			over[k].visible = shown[k]
 	taking = false
 	if image != null and not image.is_empty() and of == loads:
 		ui.keep_thumbnail(image)
@@ -1023,6 +1024,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		load_map(maps[(maps.find(map_path) + 1) % maps.size()])
 
 
+## Whether it's a pilot's flight that's flown here, followed (--spectator or the panel's Follow a Pilot): never the
+## headset's, nor with --no-link
+func follows() -> bool:
+	return (bool(ui.app("spectator")) or "--spectator" in Args.user()) and not "--no-link" in Args.user() and xr == null
+
+
 ## The link and the spectator view as the launch arguments and the panel have them now: a pilot that sends its flight
 ## (--send-state, --send-state=<host> for a machine named outright, or the panel's Send to Spectators), a spectator
 ## that follows one (--spectator or the panel's Follow a Pilot; --no-link: a spectator given its states by a test or a
@@ -1032,20 +1039,16 @@ func apply_link() -> void:
 	var host := ""
 	var drop := 0.0
 	var sends: bool = ui.app("send_state")
-	var follows: bool = ui.app("spectator")
+	var following := follows()
 	for argument in Args.user():
 		if argument == "--send-state" or argument.begins_with("--send-state="):
 			sends = true
 			host = argument.trim_prefix("--send-state").trim_prefix("=")
 		elif argument.begins_with("--link-drop="):
 			drop = float(argument.trim_prefix("--link-drop="))
-		elif argument == "--spectator":
-			follows = true
-	if "--no-link" in Args.user() or xr != null:
-		follows = false
-	sends = sends and not follows
+	sends = sends and not following
 	var has := 0 if link == null else 1 if link.pilot else 2
-	var wants := 2 if follows else 1 if sends else 0
+	var wants := 2 if following else 1 if sends else 0
 	if has != wants:
 		if link != null:
 			link.stop()
@@ -1192,8 +1195,9 @@ func _process(delta: float) -> void:
 	# A map with no picture yet gets one of its view a few seconds in (not a headless run's: it draws nothing)
 	if load_hold < 0.0:
 		since_load += delta
-	# (the world the app opens on next time, once it's been up long enough to say it can be)
-	if since_load >= LAST_AFTER and ui.profile["app"].get("last_map", "") != map_path:
+	# (the world the app opens on next time, once it's been up long enough to say it can be; not while the first question
+	# waits for its answer: a profile kept says it has been asked)
+	if since_load >= LAST_AFTER and not (ui.first_start and menu.home) and ui.profile["app"].get("last_map", "") != map_path:
 		ui.profile["app"]["last_map"] = map_path
 		ui.save()
 	# (once a load, and of a map that streams its picture in, the Earth's tiles, once it has what its view takes)

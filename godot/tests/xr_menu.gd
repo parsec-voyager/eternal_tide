@@ -22,6 +22,9 @@ var main
 var openxr
 var real := "--real" in Args.user()
 var failures := 0
+## The head in the frame the controls came back, which the panel is placed by (it moves on, and in the stand-in two frames
+## can take a second)
+var head_then: Transform3D
 
 
 func _ready() -> void:
@@ -65,6 +68,10 @@ func shut() -> void:
 		await focus(true)
 	else:
 		openxr.session_focussed.emit()
+	head_then = main.xr.head.transform
+	while main.xr.away:
+		head_then = main.xr.head.transform
+		await get_tree().process_frame
 	await frames(2)
 
 
@@ -105,12 +112,11 @@ func under_the_menu(where: String, seconds := MENU) -> void:
 ## What holds once it's shut
 func after_the_menu(where: String) -> void:
 	var xr = main.xr
-	# (asked at once: the head moves on)
-	var to: Vector3 = xr.panel_place.origin - xr.head.transform.origin / maxf(XRServer.world_scale, 1e-300)
-	var ahead: Vector3 = -xr.head.transform.basis.z
+	var to: Vector3 = xr.panel_place.origin - head_then.origin / maxf(XRServer.world_scale, 1e-300)
+	var ahead: Vector3 = -head_then.basis.z
 	var aside := rad_to_deg(Vector2(to.x, to.z).angle_to(Vector2(ahead.x, ahead.z)))
 	check("%s: the panel is before the head, its Pause on" % where, main.ui.is_open and xr.panel_layer.visible and main.ui.pause_button.button_pressed
-		and absf(aside) < 10.0, "open %s, shown %s, %.0f degrees aside" % [main.ui.is_open, xr.panel_layer.visible, aside])
+		and absf(aside) < 2.0, "open %s, shown %s, %.0f degrees aside" % [main.ui.is_open, xr.panel_layer.visible, aside])
 	check("%s: the flight still stands" % where, get_tree().paused and await stands(0.7))
 
 
@@ -264,6 +270,17 @@ func run() -> void:
 	check("over the start menu: nothing's shown and nothing moves", get_tree().paused and not xr.panel_layer.visible)
 	await shut()
 	check("the start menu is back, not a paused flight's", main.menu.is_open and main.menu.home and xr.panel_layer.visible and not get_tree().paused)
+	# (its page of what to fly with is answered by any gamepad's button: not by one pressed under the headset's menu)
+	main.menu.show_page("devices")
+	await opened()
+	var button := InputEventJoypadButton.new()
+	button.button_index = JOY_BUTTON_X
+	for down in [true, false]:
+		button.pressed = down
+		Input.parse_input_event(button.duplicate())
+		await frames(3)
+	check("over what to fly with: a gamepad's button answers nothing", main.menu.page == "devices", main.menu.page)
+	await shut()
 	main.menu.fly()
 	main.ui.change("app", "controls", "pilot")
 	await frames(4)

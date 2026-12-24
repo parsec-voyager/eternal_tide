@@ -1782,7 +1782,8 @@ The user's to say or to try (each written out in its item above):
   the substitution floor's slow-dive item).
 - By hand in the headset: Head Moves Drone with a gamepad flying, the orbit switch with the panel open, a gamepad's
   stale taps (the reviews' item); the Earth's sky from its start (the orb under the globe, the stars still); a smooth
-  map's load, a short wait over black till it's whole (the smooth map's start item).
+  map's load, a short wait over black till it's whole (the smooth map's start item); a very first start (a new
+  profile), its question answered by a trigger or a stick (`tests/xr_first_start.gd` passes in the stand-in headset).
 - By hand in the headset: its own menu opened and shut in flight, then the headset taken off and put on again (the
   flight paused, the panel open after, a button flies on: `docs/design.md`, the settings panel).
 - A map exported again while it's flown (desktop): loaded again in place, the drone where it was (`godot/reload.gd`).

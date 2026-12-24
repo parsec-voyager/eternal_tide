@@ -1,7 +1,8 @@
 extends Node
 ## The start menu (main.gd --test=res://tests/menu_check.gd --menu, any map with a floor, a test's own profile): the very
-## first start asks what to fly with and takes what's touched; the world drifts by behind the list, nobody flying, and
-## Fly begins the flight, a pilot's from the map's own start; Esc pauses a flight under the list and goes on with it; the
+## first start asks what to fly with, again the next time if it's left unanswered, and takes what's touched, with no lines
+## of numbers on any world from then on; a pilot who changes the device stays a pilot; the world drifts by behind the list,
+## nobody flying, and Fly begins the flight, a pilot's from the map's own start and with its view; Esc pauses a flight under the list and goes on with it; the
 ## keyboard, a gamepad and a radio's steps go down the list and round, and press it; each page opens and goes back; the
 ## settings come back to the menu, the credits to the settings; a world picked is flown; the Easy controls' menu button
 ## opens the menu, a pilot's the panel. "MENU PASS", or what's NOT so and FAIL.
@@ -89,6 +90,12 @@ func loaded() -> void:
 	await frames(3)
 
 
+## How high the view is as the HUD tells it, loops and all (log10 of m): the map's own height() is as many times more
+## after a loop
+func altitude() -> float:
+	return float(JSON.parse_string(main.map.flight_state())["drone"]["readings"]["altitude"])
+
+
 func run() -> void:
 	while main.map == null or main.menu == null:
 		await get_tree().process_frame
@@ -101,12 +108,15 @@ func run() -> void:
 	check("the app opens on the menu, asking what to fly with", menu.is_open and menu.home and menu.page == "devices", [menu.is_open, menu.home, menu.page])
 	await key(KEY_ESCAPE)
 	check("which Esc doesn't pass", menu.page == "devices", menu.page)
+	main.since_load = main.LAST_AFTER
+	await seconds(1.0)
+	check("left there, it asks again the next time: nothing's kept yet", not FileAccess.file_exists(ui.profile_path))
 	await key(KEY_K)
 	check("a key pressed: the keyboard it is, by the Easy controls", menu.page == "list" and ui.app("fly_with") == "keyboard" and ui.app("controls") == "easy" and not ui.app("text"), [menu.page, ui.app("fly_with"), ui.app("controls")])
 	# At home
-	var high: float = main.map.height()
+	var high := altitude()
 	await seconds(1.5)
-	check("the world drifts by behind it, the view nearing the ground", not get_tree().paused and main.camera.adrift and main.map.height() < high, [high, main.map.height()])
+	check("the world drifts by behind it, the view nearing the ground", not get_tree().paused and main.camera.adrift and altitude() < high, [high, altitude()])
 	check("with no pilot's lines over it", main.camera.plain and not main.readout.visible)
 	var home := func(learned: bool) -> void:
 		ui.profile["app"]["lesson_done"] = learned
@@ -135,6 +145,18 @@ func run() -> void:
 		menu.nav_sticks(0.0, -1.0, 0.01)
 		menu.nav_sticks(0.0, 0.0, 0.01)
 	check("a radio's stick steps down it", lit() != "Fly" and lit() != "", lit())
+	await press("Flying with")
+	var event := InputEventJoypadButton.new()
+	event.button_index = JOY_BUTTON_A
+	event.pressed = true
+	Input.parse_input_event(event)
+	Input.flush_buffered_events()
+	await pad({"a": true})
+	event = event.duplicate()
+	event.pressed = false
+	Input.parse_input_event(event)
+	check("a gamepad's A says what to fly with, and presses nothing of the list that comes", menu.is_open and menu.page == "list" and ui.app("fly_with") != "keyboard", [menu.is_open, menu.page, ui.app("fly_with")])
+	ui.change("app", "fly_with", "keyboard")
 	# The sound, all of it at once
 	ui.change("app", "wind", false)
 	ui.change("app", "drone_sound", "")
@@ -202,7 +224,16 @@ func run() -> void:
 				await press(world["name"])
 		await loaded()
 		check("a world picked is flown (%s)" % other.get_file(), main.map_path == other and not menu.is_open and not get_tree().paused, main.map_path)
-	# A pilot's
+		check("with no lines of numbers there either", not ui.app("text") and not main.readout.visible)
+		await key(KEY_F1)
+		check("till F1", ui.app("text") and main.readout.visible)
+	# A pilot's, one from before there were Easy controls first
+	ui.profile["app"].erase("controls")
+	await key(KEY_ESCAPE)
+	await press("Flying with")
+	await press("Gamepad")
+	check("a pilot who picks another device stays a pilot", ui.app("fly_with") == "gamepad" and ui.app("controls") == "pilot", [ui.app("fly_with"), ui.app("controls")])
+	await press("Go on flying")
 	ui.change("app", "controls", "pilot")
 	if main.map_path != first:
 		main.load_map(first)
@@ -212,18 +243,23 @@ func run() -> void:
 	check("a pilot's menu button opens the panel, as ever", ui.is_open and not menu.is_open)
 	await pad({"menu": true})
 	await seconds(0.3)
-	main.load_map(first)
-	await loaded()
-	var began: float = main.map.height()
-	var size: float = main.map.drone_scale()
-	menu.go_home()
-	await seconds(1.5)
-	var drifted: float = menu.drifted
-	await press("Fly")
-	await loaded()
-	check("the lines of a pilot's flight are back", not menu.home and not main.camera.plain)
-	check("a pilot's flight begins where the map does (%.4f high, %.1f s of drift, %.4f high again)" % [began, drifted, main.map.height()], drifted > 1.0 and absf(main.map.height() / began - 1.0) < 0.02 and absf(main.map.drone_scale() / size - 1.0) < 0.05,
-		[began, drifted, main.map.height(), size, main.map.drone_scale()])
+	# (on the first lesson's world too, whose flight begins looking almost straight down)
+	for path in [first] + ([main.Lesson.MAP] if there else []):
+		main.load_map(path)
+		await loaded()
+		var began: float = main.map.height()
+		var size: float = main.map.drone_scale()
+		var view: Basis = main.map.camera_basis()
+		menu.go_home()
+		await seconds(1.5)
+		var drifted: float = menu.drifted
+		await press("Fly")
+		await loaded()
+		check("the lines of a pilot's flight are back (%s)" % path.get_file(), not menu.home and not main.camera.plain)
+		check("it begins where the map does (%.4f high, %.1f s of drift, %.4f high again)" % [began, drifted, main.map.height()], drifted > 1.0 and absf(main.map.height() / began - 1.0) < 0.02 and absf(main.map.drone_scale() / size - 1.0) < 0.05,
+			[began, drifted, main.map.height(), size, main.map.drone_scale()])
+		var turned := rad_to_deg(view.get_rotation_quaternion().angle_to(main.map.camera_basis().get_rotation_quaternion()))
+		check("and looks as it does there (%.2f degrees off)" % turned, turned < 0.2, turned)
 	check("no errors or warnings", errors.found.is_empty(), errors.found)
 	print("MENU %s" % ("PASS" if failures == 0 else "FAIL (%d)" % failures))
 	await frames(3)
