@@ -8,6 +8,9 @@ extends Node
 ## clip pulled in ended the view short of the fog: the far side of the map cut off sharp (the user's, 7 December
 ## 2026). Prints each step and FOG CLIP PASS or FAIL.
 
+## The longest frame a flight takes in, s (features.rs)
+const MOST_FRAME := 0.1
+
 var main: Node
 var failures := 0
 var held := {}
@@ -36,15 +39,25 @@ func frames(n: int) -> void:
 		await get_tree().process_frame
 
 
+## So many seconds of the flight: its frames' own, each no longer than a flight's step takes in (features.rs's MOST_FRAME)
+func flown(seconds: float) -> void:
+	var left := seconds
+	while left > 0.0:
+		await get_tree().process_frame
+		left -= minf(get_process_delta_time(), MOST_FRAME)
+
+
 ## The fog's distance over the clip end's, and the clip end in drone meters
 func share() -> Array:
 	var map = main.map
 	return [map.fog_distance() / map.clip_end(), map.clip_end() / map.drone_scale()]
 
 
-func hold(controls: Dictionary, n: int) -> void:
+## The controls held for so many seconds of the flight: what they move goes by time. (Held for a number of frames, a
+## screen or a machine that draws more of them a second had moved them less, and the clip end not far enough)
+func hold(controls: Dictionary, seconds: float) -> void:
 	held = controls
-	await frames(n)
+	await flown(seconds)
 	held = {}
 	main.camera.extra = {}
 	await frames(20)
@@ -65,21 +78,23 @@ func run() -> void:
 	# Lens clip one way, then the other past where it started
 	var ends := []
 	for way in [1.0, -1.0]:
-		await hold({"lens_clip": way}, 90 if way > 0.0 else 180)
+		await hold({"lens_clip": way}, 1.5 if way > 0.0 else 3.0)
 		var now := share()
 		ends.append(now[1])
 		check("lens clip %s: the clip end %s drone m, the fog still %.3f of the way" % ["one way" if way > 0.0 else "the other", String.num_scientific(snappedf(now[1], now[1] * 0.001)), now[0]],
 			absf(now[0] / start[0] - 1.0) < 1e-9 and absf(log(now[1] / start[1])) > log(3.0), now)
 	check("the two ways apart", (ends[0] - start[1]) * (ends[1] - start[1]) < 0.0, ends)
 	var before := share()
-	await hold({"scale": -1.0}, 60)
+	await hold({"scale": -1.0}, 1.0)
 	check("the drone shrunk by hand: the same share", absf(share()[0] / start[0] - 1.0) < 1e-9, share())
-	await hold({"scale": 1.0}, 90)
+	await hold({"scale": 1.0}, 1.5)
 	check("and grown: the same share", absf(share()[0] / start[0] - 1.0) < 1e-9, share())
-	for i in range(200):
+	var left := 200.0 / 60.0
+	while left > 0.0:
 		var lean: Vector3 = -map.up() * 0.2 * map.drone_scale()
 		main.camera.extra = {"shift_x": lean.x, "shift_y": lean.y, "shift_z": lean.z}
 		await get_tree().process_frame
+		left -= minf(get_process_delta_time(), MOST_FRAME)
 	main.camera.extra = {}
 	await frames(20)
 	check("leaning toward the map with auto scale on: the same share, the clip end as many drone m (%.1f)" % share()[1],

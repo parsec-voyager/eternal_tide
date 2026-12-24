@@ -508,3 +508,8 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-24 the Earth's floor was tested against slopes and creases, never between two walls nearer together than itself:
   their planes meet far off, and a drone put under a town was moved there, 955 km in one frame -> `between_two_walls`
   (crates/earth/src/flight.rs).
+- 12-24 a dive told by its height alone: `frames_view.gd --flight` said the drone didn't dive after 560 levels of flat
+  Penrose at 20 frames a second (a level's jump there, 1.6 times, less a slow frame's way down, taken for a climb) -> it
+  counts the levels of the world passed.
+- 12-24 a control held for a number of frames where what it moves goes by time: `fog_lens_clip.gd` failed where frames
+  came faster (at 240 a second the clip end moved 2.2 times, not the 3 it asks for) -> held for seconds of the flight.
