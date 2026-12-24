@@ -917,12 +917,20 @@ impl Frames {
                 _ => view::Look::Whole,
             };
             view::look(slot, by, &mut trims, &mut looked);
+            // (with every face drawn from both sides anyway, a test's, no level is given the other material for an eye
+            // inside a piece: Godot draws by material, and of two faces in one place another was drawn last. Everything
+            // drawn has no eyes to end it by: a level left so stayed so, frames_view.gd's odd pixels, 24 December 2026)
+            if self.both && slot.open {
+                slot.open_for = 0;
+                inside::open(slot, self.bins, false, [&self.material, &self.giants.material]);
+            }
             // An eye may see a piece's faces from behind, inside it or with it cut open by the clip start: its level
             // drawn from both sides then
             if let (Some(local), false) = (&local, self.under) {
                 let size = slot.node.get_global_transform().basis.col_a().length() as f64;
                 let reach = local.widen + (clip / size) as f32;
-                let open = inside::reached(slot, self.bins, (&self.bounds, &self.faces), local.eye, reach);
+                let open =
+                    !self.both && inside::reached(slot, self.bins, (&self.bounds, &self.faces), local.eye, reach);
                 inside::open(slot, self.bins, open, [&self.material, &self.giants.material]);
                 looked.open += slot.open as usize;
             }
