@@ -65,6 +65,14 @@ func show_floor_kind(node: Node, multi: bool, shown: bool) -> void:
 		show_floor_kind(child, multi, shown)
 
 
+## The map's own surfaces' depth pass drawn first of the solid things, or last (lib.rs's surface_node())
+func surface_first(first: bool) -> void:
+	for name in ["PlainWhole", "PlainNear"]:
+		var plain = main.map.find_child(name, false, false)
+		if plain != null:
+			plain.material_override.render_priority = -128 if first else 127
+
+
 func run() -> void:
 	var openxr = XRServer.find_interface("OpenXR")
 	# The GPU's clock held at its sustained top, so its use compares from segment to segment
@@ -116,6 +124,13 @@ func run() -> void:
 			var plain = main.map.find_child(name, false, false)
 			if plain != null:
 				plain.layers = 1
+		# (the surfaces' depth drawn before the frames, not after them, so a frame behind the body is dropped before it's
+		# lit: the picture is the same. By turns with it as flown, the gain being small if there's one)
+		for turn in range(2):
+			surface_first(true)
+			await segment("surface first %d" % (turn + 1))
+			surface_first(false)
+			await segment("surface last, as flown %d" % (turn + 1))
 		# (the floor's levels by how they're drawn: a substitution map's supertiles, MultiMeshes, and its levels cut
 		# near the drone, MeshInstances, the plain surfaces' kind but not them)
 		show_floor_kind(main.map, true, false)

@@ -151,6 +151,9 @@ struct Over {
     cuts: Vec<(i64, f64)>,
 }
 
+/// How far a drone sees, at most (map units; its height's about one)
+const SIGHT: f64 = 1e6;
+
 /// A world's whole number of steps nearest a parameter (of one near 1, told by what's left)
 fn steps(way: f64, left: f64, halvings: usize) -> IBig {
     let n = IBig::ONE << halvings;
@@ -210,6 +213,8 @@ fn over(
         cuts.push((d, (below + 1.5 * map.rule.pad * tile(map, d, wider)).max(own)));
     }
     cuts.reverse();
+    // (none further than a drone sees)
+    cuts.iter_mut().for_each(|cut| cut.1 = cut.1.min(SIGHT));
     Over { world, levels, under, cuts }
 }
 
@@ -326,6 +331,44 @@ fn on_the_smooth_darb_torus_the_discs_leave_out_nothing_in_the_window() {
 #[test]
 fn on_the_smooth_monkey_the_discs_leave_out_nothing_in_the_window() {
     everywhere("monkey_penrose");
+}
+
+/// From 1,024 halvings down a face is more of the world's steps than a float holds: every tick of a smooth map failed
+/// there ("a step along a side isn't a number: NaN"), nothing of the map was drawn, and the drone met nothing (24
+/// December 2026). Every level is cut there: over a face, by a side of it (the face across within a coarse level's
+/// reach, not a fine one's) and on one; on the monkey against the cuts without the discs too, which on the torus take
+/// minutes that deep.
+#[test]
+fn past_a_floats_range_every_level_is_cut() {
+    for (name, halvings, off) in [
+        ("monkey_penrose", 1060, 0.3),
+        ("monkey_penrose", 1100, 1e-3),
+        ("monkey_penrose", 1500, 1e-300),
+        ("darb_torus_smooth", 1060, 0.3),
+        ("darb_torus_smooth", 1100, 1e-3),
+        ("darb_torus_smooth", 1500, 0.0),
+    ] {
+        let mut map = sub_map(name);
+        let mut seed = 0x6c62_272e_07bb_0142 ^ halvings as u64;
+        let face = (rolled(&mut seed) * map.mesh.len() as f64) as usize;
+        let place = (face, 0.1 + 0.4 * rolled(&mut seed), off);
+        if name == "monkey_penrose" {
+            cut_both(&mut map, place, halvings, &mut seed, &mut Counts::default());
+            continue;
+        }
+        let ends = [[place.1, 1.0 - place.1], [off, 1.0 - off]];
+        let Over { world, levels, under, cuts } = over(&mut map, face, ends, halvings, None, &mut seed);
+        let chart = map.chart();
+        let (here, of) = (Here { text: "here", world: &world, levels }, map_of(&map, &chart));
+        let kept = cut(&map, &of, &here, &under, &cuts);
+        for &(d, window) in &cuts {
+            let level = &kept[&d];
+            let faces: BTreeSet<i64> = level.tiles.face.iter().copied().collect();
+            assert!(faces.contains(&(under.face as i64)), "{name}, {halvings} halvings, level {d}: {faces:?}");
+            assert!(level.window >= 0.99 * window, "{name}, {halvings}, level {d}: {} of {window}", level.window);
+            assert!(off > 0.0 || faces.len() > 1, "{name}, {halvings}, level {d}: one face at a side of it");
+        }
+    }
 }
 
 #[test]
