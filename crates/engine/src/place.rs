@@ -11,6 +11,7 @@
 
 use crate::chart::V3;
 use crate::mandelbrot::{decimal, float_parts, frexp, shifted, to_float};
+use dashu::base::{BitTest, UnsignedAbs};
 use dashu::integer::IBig;
 use serde_json::{Value, json};
 
@@ -52,6 +53,12 @@ impl Wide {
     pub fn new(value: f64, exponent: i64) -> Wide {
         let (mantissa, more) = frexp(value);
         Wide { value: mantissa, exponent: exponent + more }
+    }
+
+    /// A fixed point number of bits
+    pub fn of(x: &IBig, bits: i64) -> Wide {
+        let size = x.unsigned_abs().bit_len() as i64;
+        Wide::new(to_float(x, size), size - bits)
     }
 
     pub fn times(self, k: f64) -> Wide {

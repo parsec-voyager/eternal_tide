@@ -49,13 +49,15 @@ layering or performance:
   and a fractal one: off, the picture is as without them; on, each line's strength is Blender's. It prints what they
   cost, with `--rendering-method mobile` that they do nothing there.
 - **The solid fractals (`march.rs`, `march_*.gdshader`):** the engine's test (`cargo test -p eternal_return_engine
-  --test march`: every distance against whole numbers, to 250 decades down, at corners and edges too), and the picture
-  against the engine by `tests/march_check.gd` with `--drone`, on a few maps `tools/march_map.py` starts deep
+  --test march`: every distance against whole numbers, to 250 decades down, at corners, edges and creases too), and the
+  picture against the engine by `tests/march_check.gd` with `--drone`, on a few maps `tools/march_map.py` starts deep
   (`--center`, `--unit`), at `--resolution=1` and `0.5`. That nothing on one moves, swells or changes color as the drone
   nears it: `tests/march_still.gd` with `--drone --resolution=1`, the same maps. In a headset: `tests/xr_march.gd` (each
   eye drawn at every resolution, its pixels along their own rays), first by `tools/stand_in_headset.sh` with `--size=3
   --region=0.7 --bend=0.67`. What they cost a frame: `tests/march_time.gd`, which tells the pixels each time was for. The
   lens clip held out near them (the drone stays where it is): `tests/fractal_lens_clip.gd`.
+  A test that dives at random has to pass with other random numbers too: another system's last digits make it another
+  dive.
 - **The maps made of copies (`copies.rs`), and what's shared by every fractal (`place.rs`, `surface.rs`):** the engine's
   tests, `--test copies` (places against fractions and whole numbers, the search against every piece looked at) and
   `--test march`. The random ones run one seed; after a change to the numbers or the search run some hundred others:

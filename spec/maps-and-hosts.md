@@ -196,14 +196,34 @@ map can start any number of digits down.
 
 | Field | Type | Meaning | Required (default) |
 |---|---|---|---|
-| `fractal` | text | `menger` (the Menger sponge, its cube from -1 to 1) or `mandelbulb` (power 8, within 1.25 of 0) | yes |
+| `fractal` | text | `menger` (the Menger sponge, its cube from -1 to 1), `mandelbulb` (power 8, within 1.25 of 0), `mandelbox`, or any other name with its own `steps` | yes |
+| `scale` | number, over 1 or under -1 | a `mandelbox`'s: within 2 (s + 1) / (s - 1) of 0 each way for a scale s over 1, within 2 under -1 | no (2) |
+| `inner` | number, 0 to 1 | a `mandelbox`'s ball fold's inner radius (its outer one is 1) | no (0.5) |
+| `steps` | list of [name, numbers...] | what a point goes through, round after round (below) | with a name that isn't one of the three |
+| `within` | number > 0 | how far from 0 the fractal of `steps` reaches | with `steps` |
+| `bailout` | number | a point this far out is on its way to infinity | no (3 times `within`) |
 | `center` | [text, text, text] | where the map's origin is in the fractal, decimal strings exact to their last digit | yes |
 | `unit` | number > 0 | how much of the fractal a map unit is | yes |
 | `camera` | [x, y, z] | the start in map units, outside the fractal | yes |
 | `resolution` | number | the share of the view's pixels the fractal is drawn in, across and down; on a headset, of the pixels its system has the view drawn in at the time (a run's `--resolution=<share>` over it) | no (1) |
-| `palette` | 4 of [r, g, b] | the walls' colors, sRGB 0 to 1: the sponge's by the level that cut them, the bulb's by its orbit | no (the node's own) |
+| `palette` | 4 of [r, g, b] | the walls' colors, sRGB 0 to 1: the sponge's by the level that cut them, the others' by the point's orbit | no (the node's own) |
 | `name`, `sky`, flight block | | | no |
 | `kind`, `format` | | | |
+
+The `steps` (the engine's `march/steps.rs`), in the order they're applied:
+
+| Step | What it does to a point |
+|---|---|
+| `["box", side]` | each of its numbers past `side` or `-side` is mirrored back there |
+| `["ball", inner, outer]` | within `outer` of 0 it's turned inside out about that ball; within `inner` it grows as much as at `inner` |
+| `["mirror", x, y, z, offset]` | where (x, y, z) . point + `offset` is under 0, it's mirrored to the other side |
+| `["turn", nine numbers]` | turned, by a rotation's matrix, a row at a time |
+| `["scale", by]` | multiplied |
+| `["shift", x, y, z]` | moved |
+| `["power", n]` | its distance from 0 to the n-th power, its angles from the pole and round it n times (n from 2 to 16) |
+| `["add"]` | the point it started from added |
+
+The Mandelbox is `[["box", 1], ["ball", 0.5, 1], ["scale", 2], ["add"]]`, `within` 10.4, `bailout` 24.
 
 The drone starts sized by how far the surface is, not by `rig.drone_scale`. A fractal draws no depth yet: it's behind
 everything else drawn.

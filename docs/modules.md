@@ -73,7 +73,8 @@ scaled), `surface.rs` (what a flight asks of its surface: how far the nearest is
 where a move or a ray meets it).
 - Solid fractals: `march.rs` (what a view and a ray ask of one), `march/folds.rs` (the Menger sponge by folding),
   `march/bulb.rs` (the Mandelbulb), `march/curve.rs` (a number with its slopes and second-order curve, for any
-  formula).
+  formula), `march/steps.rs` (any other, as a list of steps: the Mandelbox), `march/shader.rs` (such a list's shader,
+  written from the same arithmetic).
 - Maps made of copies of themselves (trees; no host draws them yet): `copies.rs` (a flight in one), `copies/rules.rs`
   (a map's kinds of piece and their copies, read and checked), `copies/address.rs` (which piece, by the steps up and
   down from home), `copies/place.rs` (the place in a piece), `copies/near.rs` (the pieces near an eye),

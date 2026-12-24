@@ -80,7 +80,7 @@ scale (its floors and frames at every level), worked out as flat arrays for the 
 - **Sphere maps:** the cube's and the icosahedron's charts, worlds, plans, frames' pieces and giant levels
   (`sphere_*`), and a planet's tiles (`planet`).
 - **Fractals:** the endless digit fractals (`fractal`), the Mandelbrot floor (`mandelbrot`), and the solid ones drawn a
-  ray a pixel (`march`: the Menger sponge and the Mandelbulb, a first trial).
+  ray a pixel (`march`: the Menger sponge, the Mandelbulb and the Mandelbox, a first trial).
 
 Not here yet: the builds the add-on still makes in Python, and its tick, which calls the engine a piece at a time
 ([TODO.md](TODO.md), "Blender on the Rust engine").

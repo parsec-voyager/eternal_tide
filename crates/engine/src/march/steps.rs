@@ -1,0 +1,1096 @@
+//! A solid fractal as a list of steps, each applied to a point over and over: fold it at a box's faces, turn it inside out
+//! about a ball, mirror it, turn it, scale it, raise it to a power, add the point it started from. The Mandelbox is four
+//! of them, the Mandelbulb two, the Menger sponge nine.
+//!
+//! A step is written once, as the arithmetic it does to a point's three numbers ([`Step::write`], on [`Math`]). What a
+//! dive needs is made from that arithmetic, an operation at a time, by rules that hold for any step:
+//!
+//! - its value in whole numbers with as many bits as the dive is deep ([`Math::exactly`]): the camera's own orbit;
+//! - how much it changes for a point an offset from the camera ([`Math::apart`]): no two nearly equal numbers are taken
+//!   from each other, so an offset keeps a float's digits however small it is. The host's shader is these same lines;
+//! - its derivative ([`Math::along`]): which way the surface faces;
+//! - what it does to a whole ball of the view at once ([`Math::over_all`]): the rounds so far down that the ball only
+//!   turns, grows and moves are taken in one go, as one matrix. A fold's plane that goes through the ball cuts it in two,
+//!   each with a matrix of its own ([`Split`]): a dive aimed right at a crease has it in view at every depth.
+
+use super::{Place, Real, SHELL_STEP, SHELLS, Wide, dot, length, plus, real3, shell_of, stretches};
+use crate::chart::V3;
+use crate::mandelbrot::{float_parts, shifted, to_float};
+use dashu::base::{SquareRoot, UnsignedAbs};
+use dashu::integer::IBig;
+use std::sync::Arc;
+
+/// An operation's place in the list it's in
+pub type Node = usize;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Op {
+    /// The point as the last step left it, and the one the orbit started from, by its k-th number
+    Z(usize),
+    C(usize),
+    Of(f64),
+    Add(Node, Node),
+    Sub(Node, Node),
+    Mul(Node, Node),
+    Times(Node, f64),
+    Plus(Node, f64),
+    Over(Node, Node),
+    Root(Node),
+    Abs(Node),
+    Clamp(Node, f64, f64),
+}
+
+/// Arithmetic on a point, one operation after another
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Math {
+    pub ops: Vec<Op>,
+}
+
+/// What the camera's orbit is at one round of the steps, as an offset from it needs it: each operation's value, and how
+/// far its number is from where a fold turns it back (an absolute value's from 0, a clamp's over its lower end and under
+/// its upper): exactly worked out, as near a crease they're far smaller than the number, and than any float
+#[derive(Clone, Debug)]
+pub struct Round {
+    pub at: Vec<f64>,
+    pub ends: Vec<[Wide; 2]>,
+}
+
+/// A clamp's three numbers, by how far its own is over the lower end and under the upper: how far it's outside them, and
+/// from what it gives to each end
+pub fn clamped([over, under]: [f64; 2], wide: f64) -> [f64; 3] {
+    if under < 0.0 {
+        [-under, -wide, 0.0]
+    } else if over < 0.0 {
+        [over, 0.0, wide]
+    } else {
+        [0.0, -over, under]
+    }
+}
+
+impl Round {
+    pub fn clamp(&self, node: Node, wide: f64) -> [f64; 3] {
+        clamped(self.ends[node].map(Wide::float), wide)
+    }
+}
+
+/// A number over a ball of the view: how much it differs from the camera's own at the view point p, by . (p, 1), and at
+/// most how far off that is
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Spread {
+    pub by: [f64; 4],
+    pub off: f64,
+}
+
+/// What a round does to a part of a ball
+pub enum Went {
+    /// Turned, grown and moved, no more
+    On([[f64; 4]; 3]),
+    /// Bent: by more than a matrix tells
+    Bent,
+    /// A fold's plane goes through it, where this . (p, 1) is 0
+    Cut([f64; 4]),
+}
+
+/// A part of a ball about the camera: within the radius, and on the side of each plane where cut . (p, 1) is 0 or more
+/// (their normals unit ones)
+#[derive(Clone, Debug)]
+pub struct Part {
+    pub radius: f64,
+    pub cuts: Vec<[f64; 4]>,
+}
+
+impl Part {
+    /// The most a . p is over the part: at the ball's own end that way, or where up to three of its planes meet it
+    fn most(&self, a: V3) -> f64 {
+        let r = self.radius;
+        let size = length(a);
+        if !(size > 0.0) || r == 0.0 {
+            return 0.0;
+        }
+        let mut most = f64::NEG_INFINITY;
+        let mut look = |p: V3| {
+            if self.cuts.iter().all(|c| dot([c[0], c[1], c[2]], p) + c[3] >= -1.0e-9 * r) {
+                most = most.max(dot(a, p));
+            }
+        };
+        look(a.map(|x| x * r / size));
+        let cross =
+            |a: V3, b: V3| -> V3 { [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]] };
+        let to = |a: V3, b: V3, k: f64| -> V3 { std::array::from_fn(|i| a[i] + b[i] * k) };
+        for (i, c) in self.cuts.iter().enumerate() {
+            let n = [c[0], c[1], c[2]];
+            let middle = n.map(|x| -x * c[3]);
+            let across = (r * r - c[3] * c[3]).max(0.0).sqrt();
+            let along = to(a, n, -dot(a, n));
+            let its = length(along);
+            look(if its > 1.0e-12 * size { to(middle, along, across / its) } else { middle });
+            for (j, d) in self.cuts[..i].iter().enumerate() {
+                let m = [d[0], d[1], d[2]];
+                let line = cross(n, m);
+                let square = dot(line, line);
+                if square < 1.0e-18 {
+                    continue;
+                }
+                // (the line's point nearest the camera)
+                let near = to(cross(m, line).map(|x| -x * c[3]), cross(line, n), -d[3]).map(|x| x / square);
+                let left = (r * r - dot(near, near)).max(0.0).sqrt() / square.sqrt();
+                look(to(near, line, left));
+                look(to(near, line, -left));
+                for e in &self.cuts[..j] {
+                    let o = [e[0], e[1], e[2]];
+                    let steep = dot(o, line);
+                    if steep.abs() > 1.0e-9 {
+                        let p = to(near, line, -(dot(o, near) + e[3]) / steep);
+                        if length(p) <= r {
+                            look(p);
+                        }
+                    }
+                }
+            }
+        }
+        if most.is_finite() { most } else { 0.0 }
+    }
+}
+
+/// A list's constants in fixed point ([`Math::fixed`])
+pub struct Fixed {
+    pub bits: i64,
+    own: Vec<[IBig; 2]>,
+    by: Vec<(IBig, i64)>,
+    /// The numbers an offset's rules need as floats
+    told: Vec<bool>,
+}
+
+impl Math {
+    /// An operation, the one there already if it was asked before
+    fn put(&mut self, op: Op) -> Node {
+        self.ops.iter().position(|o| *o == op).unwrap_or_else(|| {
+            self.ops.push(op);
+            self.ops.len() - 1
+        })
+    }
+
+    pub fn of(&mut self, x: f64) -> Node {
+        self.put(Op::Of(x))
+    }
+
+    pub fn add(&mut self, a: Node, b: Node) -> Node {
+        self.put(Op::Add(a, b))
+    }
+
+    pub fn sub(&mut self, a: Node, b: Node) -> Node {
+        self.put(Op::Sub(a, b))
+    }
+
+    pub fn mul(&mut self, a: Node, b: Node) -> Node {
+        match (self.ops[a], self.ops[b]) {
+            (_, Op::Of(x)) => self.times(a, x),
+            (Op::Of(x), _) => self.times(b, x),
+            _ => self.put(Op::Mul(a.min(b), a.max(b))),
+        }
+    }
+
+    pub fn times(&mut self, a: Node, x: f64) -> Node {
+        match self.ops[a] {
+            _ if x == 1.0 => a,
+            Op::Of(y) => self.of(x * y),
+            _ => self.put(Op::Times(a, x)),
+        }
+    }
+
+    pub fn plus(&mut self, a: Node, x: f64) -> Node {
+        if x == 0.0 { a } else { self.put(Op::Plus(a, x)) }
+    }
+
+    pub fn over(&mut self, a: Node, b: Node) -> Node {
+        self.put(Op::Over(a, b))
+    }
+
+    pub fn root(&mut self, a: Node) -> Node {
+        self.put(Op::Root(a))
+    }
+
+    pub fn abs(&mut self, a: Node) -> Node {
+        self.put(Op::Abs(a))
+    }
+
+    pub fn clamp(&mut self, a: Node, low: f64, high: f64) -> Node {
+        self.put(Op::Clamp(a, low, high))
+    }
+
+    pub fn most(&mut self, a: Node, b: Node) -> Node {
+        let (sum, apart) = (self.add(a, b), self.sub(a, b));
+        let apart = self.abs(apart);
+        let twice = self.add(sum, apart);
+        self.times(twice, 0.5)
+    }
+
+    pub fn dot(&mut self, a: [Node; 3], b: [Node; 3]) -> Node {
+        let [x, y, z] = [0, 1, 2].map(|k| self.mul(a[k], b[k]));
+        let sum = self.add(x, y);
+        self.add(sum, z)
+    }
+
+    /// Its constants in fixed point of bits: an operation's own, or a clamp's two ends; stretch: the operation that tells
+    /// how much it stretches
+    pub fn fixed(&self, bits: i64, stretch: Node) -> Fixed {
+        let fixed = |x: f64| {
+            let (mantissa, power) = float_parts(x);
+            shifted(&mantissa, power + bits)
+        };
+        let own = self.ops.iter().map(|op| match *op {
+            Op::Of(x) | Op::Plus(_, x) => [fixed(x), IBig::ZERO],
+            Op::Clamp(_, low, high) => [fixed(low), fixed(high)],
+            _ => [IBig::ZERO, IBig::ZERO],
+        });
+        let own = own.collect();
+        // (a multiplier as a whole number, its zeros at the end taken off, and a power of two)
+        let by = self.ops.iter().map(|op| match *op {
+            Op::Times(_, x) => {
+                let (mantissa, power) = float_parts(x);
+                let zeros = mantissa.trailing_zeros().unwrap_or(0);
+                (mantissa >> zeros, power + zeros as i64)
+            }
+            _ => (IBig::ZERO, 0),
+        });
+        let mut told = vec![false; self.ops.len()];
+        for (node, op) in self.ops.iter().enumerate() {
+            match *op {
+                Op::Z(_) => told[node] = true,
+                Op::Mul(a, b) => (told[a], told[b]) = (true, true),
+                Op::Over(a, b) => (told[a], told[b], told[node]) = (true, true, true),
+                Op::Root(a) => (told[a], told[node]) = (true, true),
+                Op::Abs(a) => (told[a], told[node]) = (true, true),
+                Op::Clamp(a, ..) => told[a] = true,
+                _ => {}
+            }
+        }
+        told[stretch] = true;
+        Fixed { bits, own, by: by.collect(), told }
+    }
+
+    /// Every operation's value in fixed point, for a point z of the orbit of c
+    pub fn exactly(&self, z: &[IBig; 3], c: &[IBig; 3], fixed: &Fixed) -> Vec<IBig> {
+        let b = fixed.bits as usize;
+        let mut made: Vec<IBig> = Vec::with_capacity(self.ops.len());
+        for (node, op) in self.ops.iter().enumerate() {
+            let value = match *op {
+                Op::Z(k) => z[k].clone(),
+                Op::C(k) => c[k].clone(),
+                Op::Of(_) => fixed.own[node][0].clone(),
+                Op::Add(a, b) => &made[a] + &made[b],
+                Op::Sub(a, b) => &made[a] - &made[b],
+                Op::Mul(a, d) if a == d => IBig::from(made[a].sqr()) >> b,
+                Op::Mul(a, d) => (&made[a] * &made[d]) >> b,
+                Op::Times(a, _) => {
+                    let (whole, power) = &fixed.by[node];
+                    if *whole == IBig::ONE { shifted(&made[a], *power) } else { shifted(&(&made[a] * whole), *power) }
+                }
+                Op::Plus(a, _) => &made[a] + &fixed.own[node][0],
+                Op::Over(a, d) if made[d] == IBig::ZERO => made[a].clone(),
+                Op::Over(a, d) => (&made[a] << b) / &made[d],
+                Op::Root(a) if made[a] <= IBig::ZERO => IBig::ZERO,
+                Op::Root(a) => IBig::from((&made[a] << b).unsigned_abs().sqrt()),
+                Op::Abs(a) => IBig::from((&made[a]).unsigned_abs()),
+                Op::Clamp(a, ..) => {
+                    let [low, high] = &fixed.own[node];
+                    (&made[a]).clamp(low, high).clone()
+                }
+            };
+            made.push(value);
+        }
+        made
+    }
+
+    /// The orbit's round as floats
+    pub fn round(&self, made: &[IBig], fixed: &Fixed) -> Round {
+        let bits = fixed.bits;
+        let ends = self.ops.iter().enumerate().map(|(node, op)| match *op {
+            Op::Abs(a) => [Wide::of(&made[a], bits); 2],
+            Op::Clamp(a, ..) => {
+                let [low, high] = &fixed.own[node];
+                [Wide::of(&(&made[a] - low), bits), Wide::of(&(high - &made[a]), bits)]
+            }
+            _ => [Wide { value: 0.0, exponent: 0 }; 2],
+        });
+        let at = made.iter().zip(&fixed.told).map(|(x, &told)| if told { to_float(x, bits) } else { 0.0 });
+        Round { at: at.collect(), ends: ends.collect() }
+    }
+
+    /// Every operation's value for a point plainly, in floats
+    pub fn plainly<T: Real>(&self, z: [T; 3], c: [T; 3], made: &mut Vec<T>) {
+        made.clear();
+        for op in &self.ops {
+            let value = match *op {
+                Op::Z(k) => z[k],
+                Op::C(k) => c[k],
+                Op::Of(x) => T::of(x),
+                Op::Add(a, b) => made[a] + made[b],
+                Op::Sub(a, b) => made[a] - made[b],
+                Op::Mul(a, b) => made[a] * made[b],
+                Op::Times(a, x) => made[a] * T::of(x),
+                Op::Plus(a, x) => made[a] + T::of(x),
+                Op::Over(a, b) if made[b] == T::of(0.0) => made[a],
+                Op::Over(a, b) => made[a].over(made[b]),
+                Op::Root(a) => made[a].most(T::of(0.0)).sqrt(),
+                Op::Abs(a) => made[a].abs(),
+                Op::Clamp(a, low, high) => made[a].most(T::of(low)).least(T::of(high)),
+            };
+            made.push(value);
+        }
+    }
+
+    /// How much every operation's value differs from the orbit's own, for a point z off it in the round and c off it at
+    /// the start: exactly but for rounding, and the rounding a share of the difference
+    pub fn apart<T: Real>(&self, round: &Round, z: [T; 3], c: [T; 3], made: &mut Vec<T>) {
+        made.clear();
+        let zero = T::of(0.0);
+        for (node, op) in self.ops.iter().enumerate() {
+            let at = |a: Node| T::of(round.at[a]);
+            let value = match *op {
+                Op::Z(k) => z[k],
+                Op::C(k) => c[k],
+                Op::Of(_) => zero,
+                Op::Add(a, b) => made[a] + made[b],
+                Op::Sub(a, b) => made[a] - made[b],
+                Op::Mul(a, b) if a == b => made[a] * (at(a) + at(a) + made[a]),
+                Op::Mul(a, b) => at(a) * made[b] + made[a] * (at(b) + made[b]),
+                Op::Times(a, x) => made[a] * T::of(x),
+                Op::Plus(a, _) => made[a],
+                Op::Over(a, b) => {
+                    let under = at(b) + made[b];
+                    if under == zero { zero } else { (made[a] - at(node) * made[b]).over(under) }
+                }
+                Op::Root(a) => {
+                    let both = at(node) + (at(node) * at(node) + made[a]).most(zero).sqrt();
+                    if both == zero { zero } else { made[a].over(both) }
+                }
+                Op::Abs(a) => {
+                    // (as it is on its own side of 0, the other way past it)
+                    let on = if round.at[a] < 0.0 { -made[a] } else { made[a] };
+                    on.most(-(on + at(node) + at(node)))
+                }
+                Op::Clamp(a, low, high) => {
+                    let [off, down, up] = round.clamp(node, high - low).map(T::of);
+                    (made[a] + off).most(down).least(up)
+                }
+            };
+            made.push(value);
+        }
+    }
+
+    /// Every operation's derivative where its values are at, for a point whose own are the rows z and c (each number's
+    /// change along the three ways the point may move)
+    pub fn along(&self, at: &[f64], z: &[V3; 3], c: &[V3; 3], made: &mut Vec<V3>) {
+        made.clear();
+        let mix = |a: V3, x: f64, b: V3, y: f64| -> V3 { std::array::from_fn(|k| a[k] * x + b[k] * y) };
+        for (node, op) in self.ops.iter().enumerate() {
+            let value = match *op {
+                Op::Z(k) => z[k],
+                Op::C(k) => c[k],
+                Op::Of(_) => [0.0; 3],
+                Op::Add(a, b) => plus(made[a], made[b]),
+                Op::Sub(a, b) => mix(made[a], 1.0, made[b], -1.0),
+                Op::Mul(a, b) => mix(made[a], at[b], made[b], at[a]),
+                Op::Times(a, x) => made[a].map(|m| m * x),
+                Op::Plus(a, _) => made[a],
+                Op::Over(a, b) if at[b] == 0.0 => made[a],
+                Op::Over(a, b) => mix(made[a], 1.0 / at[b], made[b], -at[node] / at[b]),
+                Op::Root(_) if at[node] == 0.0 => [0.0; 3],
+                Op::Root(a) => made[a].map(|m| 0.5 * m / at[node]),
+                Op::Abs(a) if at[a] < 0.0 => made[a].map(|m| -m),
+                Op::Abs(a) => made[a],
+                Op::Clamp(a, low, high) if at[a] < low || at[a] > high => made[a].map(|m| 0.0 * m),
+                Op::Clamp(a, ..) => made[a],
+            };
+            made.push(value);
+        }
+    }
+
+    /// What the round does to a part of a ball, whose points are off the camera's orbit by the rows z and at its start by
+    /// c, both in scale's units; made: each operation's number over it
+    pub fn over_all(
+        &self,
+        round: &Round,
+        (part, longest): (&Part, f64),
+        (z, c): ([[f64; 4]; 3], [[f64; 4]; 3]),
+        scale: Wide,
+        out: [Node; 3],
+        made: &mut Vec<Spread>,
+    ) -> Went {
+        made.clear();
+        let mix =
+            |a: [f64; 4], x: f64, b: [f64; 4], y: f64| -> [f64; 4] { std::array::from_fn(|k| a[k] * x + b[k] * y) };
+        let way = |by: [f64; 4]| [by[0], by[1], by[2]];
+        // (the most a number is off the camera's own over the ball)
+        let most = |s: &Spread| part.radius * length(way(s.by)) + s.by[3].abs() + s.off;
+        let units = scale.float();
+        let allowed = STRAIGHT * longest * part.radius;
+        // Which side of a crease a part is on, the camera's own number being far over it; and how much of it isn't, at
+        // most, if that's little enough to leave be
+        let side = |s: &Spread, far: f64| -> Result<(bool, f64), [f64; 4]> {
+            let (at, reach) = (far + s.by[3], part.radius * length(way(s.by)) + s.off);
+            if at.abs() >= reach {
+                return Ok((at > 0.0 || (at == 0.0 && far >= 0.0), 0.0));
+            }
+            let under = part.most(way(s.by).map(|x| -x)) + s.off - at;
+            let over = part.most(way(s.by)) + s.off + at;
+            if under.min(over) <= allowed || part.cuts.len() == MOST_CUTS {
+                let past = under.min(over).clamp(0.0, allowed);
+                return Ok((over >= under, past));
+            }
+            Err([s.by[0], s.by[1], s.by[2], at])
+        };
+        for (node, op) in self.ops.iter().enumerate() {
+            let at = |a: Node| round.at[a];
+            let far = |end: Wide| scale.share(end) / scale.value;
+            let value = match *op {
+                Op::Z(k) => Spread { by: z[k], off: 0.0 },
+                Op::C(k) => Spread { by: c[k], off: 0.0 },
+                Op::Of(_) => Spread::default(),
+                Op::Add(a, b) => Spread { by: mix(made[a].by, 1.0, made[b].by, 1.0), off: made[a].off + made[b].off },
+                Op::Sub(a, b) => Spread { by: mix(made[a].by, 1.0, made[b].by, -1.0), off: made[a].off + made[b].off },
+                Op::Mul(a, b) => Spread {
+                    by: mix(made[a].by, at(b), made[b].by, at(a)),
+                    off: made[a].off * at(b).abs()
+                        + made[b].off * at(a).abs()
+                        + most(&made[a]) * most(&made[b]) * units,
+                },
+                Op::Times(a, x) => Spread { by: made[a].by.map(|m| m * x), off: made[a].off * x.abs() },
+                Op::Plus(a, _) => made[a],
+                Op::Over(a, b) => {
+                    // (B + d within a share of B: what's left out is at most that share of the difference)
+                    let bend = most(&made[b]) * units / at(b).abs();
+                    if !(bend < 0.5) {
+                        return Went::Bent;
+                    }
+                    let by = mix(made[a].by, 1.0 / at(b), made[b].by, -at(node) / at(b));
+                    let whole = most(&made[a]) + most(&made[b]) * at(node).abs();
+                    let off = made[a].off + made[b].off * at(node).abs() + 2.0 * bend * whole;
+                    Spread { by, off: off / at(b).abs() }
+                }
+                Op::Root(a) => {
+                    let bend = most(&made[a]) * units / at(a).abs();
+                    if !(bend < 0.5) {
+                        return Went::Bent;
+                    }
+                    let half = 0.5 / at(node);
+                    let off = made[a].off + bend * most(&made[a]);
+                    Spread { by: made[a].by.map(|m| m * half), off: off * half }
+                }
+                Op::Abs(a) => {
+                    let far = far(round.ends[node][0]);
+                    let (over, past) = match side(&made[a], far) {
+                        Ok(told) => told,
+                        Err(plane) => return Went::Cut(plane),
+                    };
+                    // (as it is on its own side of 0, the other way past it)
+                    let mut by = made[a].by.map(|m| if over { m } else { -m });
+                    if over != (far >= 0.0) {
+                        by[3] -= 2.0 * far.abs();
+                    }
+                    Spread { by, off: made[a].off + 2.0 * past }
+                }
+                Op::Clamp(a, low, high) => {
+                    let [over, under] = round.ends[node].map(far);
+                    let [off, down, up] = clamped([over, under], (high - low) / units);
+                    let s = made[a];
+                    let mirrored = Spread { by: s.by.map(|m| -m), off: s.off };
+                    let (above, past) = match side(&s, over) {
+                        Ok(told) => told,
+                        Err(plane) => return Went::Cut(plane),
+                    };
+                    let (below, more) = match side(&mirrored, under) {
+                        Ok(told) => told,
+                        Err(plane) => return Went::Cut(plane.map(|x| -x)),
+                    };
+                    if above && below {
+                        let mut by = s.by;
+                        by[3] += off;
+                        Spread { by, off: s.off + past + more }
+                    } else {
+                        Spread { by: [0.0, 0.0, 0.0, if above { up } else { down }], off: past + more }
+                    }
+                }
+            };
+            made.push(value);
+        }
+        if out.iter().any(|&node| made[node].off > allowed) {
+            return Went::Bent;
+        }
+        Went::On(out.map(|node| made[node].by))
+    }
+}
+
+/// One of a fractal's steps
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Step {
+    /// Each number past the box's faces, this far out, mirrored back at them
+    Box(f64),
+    /// Turned inside out about the ball of the second radius if it's inside it: r to radius^2 / r, those within the first
+    /// all grown as much as at it
+    Ball(f64, f64),
+    /// Mirrored to the side of a plane where normal . z + offset is 0 or more
+    Mirror(V3, f64),
+    Turn([[f64; 3]; 3]),
+    Scale(f64),
+    Shift(V3),
+    /// Its distance from the origin to the power, its angles from the pole and round it as many times
+    Power(u32),
+    /// The point the orbit started from added
+    Add,
+}
+
+impl Step {
+    /// The step's arithmetic on z, the c it started from; and how much it stretches there at most, times stretch
+    pub fn write(&self, m: &mut Math, z: [Node; 3], c: [Node; 3], stretch: Node) -> ([Node; 3], Node) {
+        match *self {
+            Step::Box(side) => {
+                // Twice what's within the faces, less itself
+                let folded = z.map(|x| {
+                    let held = m.clamp(x, -side, side);
+                    let twice = m.times(held, 2.0);
+                    m.sub(twice, x)
+                });
+                (folded, stretch)
+            }
+            Step::Ball(inner, outer) => {
+                let square = m.dot(z, z);
+                let within = m.clamp(square, inner * inner, outer * outer);
+                let whole = m.of(outer * outer);
+                let by = m.over(whole, within);
+                (z.map(|x| m.mul(x, by)), m.mul(stretch, by))
+            }
+            Step::Mirror(normal, offset) => {
+                // (by the normal as it's given: a whole number's half is exact, a unit one's root isn't)
+                let square = dot(normal, normal);
+                let mut side = m.of(0.0);
+                for k in 0..3 {
+                    if normal[k] != 0.0 {
+                        let part = m.times(z[k], normal[k]);
+                        side = if m.ops[side] == Op::Of(0.0) { part } else { m.add(side, part) };
+                    }
+                }
+                let side = m.plus(side, offset);
+                // (twice what it's past the plane by, or 0)
+                let away = m.abs(side);
+                let past = m.sub(away, side);
+                let made = std::array::from_fn(|k| {
+                    if normal[k] == 0.0 {
+                        return z[k];
+                    }
+                    let moved = m.times(past, normal[k] / square);
+                    m.add(z[k], moved)
+                });
+                (made, stretch)
+            }
+            Step::Turn(rows) => {
+                let made = rows.map(|row| {
+                    let parts: [Node; 3] = std::array::from_fn(|k| m.times(z[k], row[k]));
+                    let sum = m.add(parts[0], parts[1]);
+                    m.add(sum, parts[2])
+                });
+                (made, stretch)
+            }
+            Step::Scale(by) => (z.map(|x| m.times(x, by)), m.times(stretch, by.abs())),
+            Step::Shift(by) => (std::array::from_fn(|k| m.plus(z[k], by[k])), stretch),
+            Step::Power(n) => {
+                let times = |m: &mut Math, a: [Node; 2], b: [Node; 2]| -> [Node; 2] {
+                    let (x, y) = (m.mul(a[0], b[0]), m.mul(a[1], b[1]));
+                    let (s, t) = (m.mul(a[0], b[1]), m.mul(a[1], b[0]));
+                    [m.sub(x, y), m.add(s, t)]
+                };
+                let to_the = |m: &mut Math, a: [Node; 2]| -> [Node; 2] {
+                    let (mut power, mut made, mut left) = (a, None, n);
+                    loop {
+                        if left & 1 == 1 {
+                            made = Some(made.map_or(power, |made| times(m, made, power)));
+                        }
+                        left >>= 1;
+                        if left == 0 {
+                            return made.unwrap_or(power);
+                        }
+                        power = times(m, power, power);
+                    }
+                };
+                // With w = x + i y, rho = |w| and q = z + i rho: z' = Re q^n, w' = (w / rho)^n Im q^n
+                let (xx, yy, zz) = (m.mul(z[0], z[0]), m.mul(z[1], z[1]), m.mul(z[2], z[2]));
+                let round = m.add(xx, yy);
+                let rho = m.root(round);
+                let around = [m.over(z[0], rho), m.over(z[1], rho)];
+                let around = to_the(m, around);
+                let out = to_the(m, [z[2], rho]);
+                let made = [m.mul(around[0], out[1]), m.mul(around[1], out[1]), out[0]];
+                // Along the orbit and toward the pole n r^(n - 1), round the pole that times |sin n a / sin a|
+                let square = m.add(round, zz);
+                let r = m.root(square);
+                let (mut toward, mut power, mut left) = (None, r, n - 1);
+                while left > 0 {
+                    if left & 1 == 1 {
+                        toward = Some(toward.map_or(power, |t| m.mul(t, power)));
+                    }
+                    left >>= 1;
+                    power = if left > 0 { m.mul(power, power) } else { power };
+                }
+                let toward = toward.unwrap_or(r);
+                let round = m.abs(out[1]);
+                let round = m.over(round, rho);
+                let by = m.most(toward, round);
+                let by = m.times(by, n as f64);
+                (made, m.mul(stretch, by))
+            }
+            Step::Add => (std::array::from_fn(|k| m.add(z[k], c[k])), stretch),
+        }
+    }
+}
+
+/// How far a part of a ball may bend, or be over a crease, in a round taken with those before it in one go: this share of
+/// its size
+pub const STRAIGHT: f64 = 1.0e-4;
+/// The most planes a part of a ball is cut by (one more goes uncut: its smaller side is drawn as if it weren't folded),
+/// and how many rounds later than the fold a cut's sides must start for it to be worth making
+pub const MOST_CUTS: usize = 4;
+const WORTH: usize = 6;
+/// The most cuts a view keeps
+pub const MOST_SPLITS: usize = 64;
+/// The most rounds kept of the camera's orbit past the first ball's start, and the most a point is taken after it
+pub const MOST_KEPT: usize = 64;
+pub const MOST_AFTER: usize = 24;
+/// The camera's orbit is followed until it has stretched a view unit this far: what's told apart by later rounds is far
+/// under a pixel at the clip start
+const STRETCHED: f64 = 1.0e7;
+
+/// What a round of an orbit adds to its point's color, in rounds of the palette. The sum over an orbit is the point's own,
+/// wherever it's seen from; a round too fine for the pixel is left out, so what a point shows nearer by is more of the same
+/// sum: best little of it, or its color would run through the palette as the drone nears it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Tone {
+    /// A quarter where the point is within a ball fold's inner radius (this clamp's lower end), else nothing: every knob a
+    /// new color, all round it left as it was. Over 25,000 places seen from 4 times nearer (2026-12-22) the Mandelbox's
+    /// colors shifted by 0.7 of how much they vary over a view, and 1.3 by where the orbit is round an axis.
+    Held(Node),
+    /// Where the point is round the pole, even all the way round it (the bulb's: [`super::bulb::tone`])
+    Around,
+}
+
+/// How much of the palette's round each is worth
+pub const HELD: f64 = 0.25;
+pub const AROUND: f64 = 0.22;
+
+const TOLD: f64 = 4.0;
+
+/// A fractal as its steps, and how a point's distance is told from where its orbit ends
+#[derive(Clone, Debug, PartialEq)]
+pub struct Formula {
+    pub steps: Vec<Step>,
+    pub math: Math,
+    /// The point after the steps, and how much they stretch at most where it is
+    pub out: [Node; 3],
+    pub stretch: Node,
+    /// Whether they add the point itself (each round then stretches by a unit more)
+    pub adds: bool,
+    /// The power they raise a point far out to (1: they scale it)
+    pub power: f64,
+    /// An orbit further out than this is on its way to infinity; the fractal is within this of its middle
+    pub bailout: f64,
+    pub within: f64,
+    /// An orbit still about when it has stretched the finest thing told apart this far is taken as the fractal's own: the
+    /// fractal is some TOLD-th of that thing away or nearer
+    pub told: f64,
+    /// The most rounds a camera's orbit is followed for each bit its place has: by the fractal's surface a round
+    /// stretches by more than that on average, and inside it the orbit may settle and never stretch at all
+    pub patience: f64,
+    pub tone: Tone,
+}
+
+impl Formula {
+    pub fn new(steps: &[Step], bailout: f64, within: f64) -> Formula {
+        let mut math = Math::default();
+        let mut z = [0, 1, 2].map(|k| math.put(Op::Z(k)));
+        let c = [0, 1, 2].map(|k| math.put(Op::C(k)));
+        let mut stretch = math.of(1.0);
+        for step in steps {
+            (z, stretch) = step.write(&mut math, z, c, stretch);
+        }
+        let power = steps.iter().map(|s| if let Step::Power(n) = s { *n as f64 } else { 1.0 }).product();
+        let adds = steps.contains(&Step::Add);
+        // (a list that scales stretches by that each round at least, a ball fold only by more)
+        let scaled: f64 = steps.iter().map(|s| if let Step::Scale(by) = s { by.abs() } else { 1.0 }).product();
+        let patience = if scaled > 1.0 { 1.0 + 1.0 / scaled.log2() } else { 2.0 };
+        let held = math.ops.iter().position(|op| matches!(op, Op::Clamp(a, ..) if matches!(math.ops[*a], Op::Add(..))));
+        let tone = match held.filter(|_| steps.iter().any(|s| matches!(s, Step::Ball(..)))) {
+            Some(node) => Tone::Held(node),
+            None => Tone::Around,
+        };
+        let steps = steps.to_vec();
+        let told = if power > 1.0 { 1.0 } else { TOLD * bailout };
+        Formula { steps, math, out: z, stretch, adds, power, bailout, within, told, patience, tone }
+    }
+
+    /// The Mandelbox: a box fold, a ball fold, a scaling, the point added
+    pub fn mandelbox(scale: f64, inner: f64) -> Formula {
+        // (it's within 2 (s + 1) / (s - 1) of its middle each way for a scale s over 1, within 2 for one under -1)
+        let side = if scale > 0.0 { 2.0 * (scale + 1.0) / (scale - 1.0) } else { 2.0 };
+        let steps = [Step::Box(1.0), Step::Ball(inner, 1.0), Step::Scale(scale), Step::Add];
+        Formula::new(&steps, 4.0 * side, side * 3f64.sqrt())
+    }
+
+    pub fn mandelbulb(power: u32) -> Formula {
+        Formula::new(&[Step::Power(power), Step::Add], 2.0, 1.25)
+    }
+
+    /// What the camera's own round adds to the color
+    fn tone(&self, round: &Round) -> f64 {
+        match self.tone {
+            Tone::Held(node) => HELD * (round.ends[node][0].value <= 0.0) as u8 as f64,
+            Tone::Around => {
+                let r = length([round.at[0], round.at[1], round.at[2]]);
+                if r > 0.0 { AROUND * round.at[0] / r } else { 0.0 }
+            }
+        }
+    }
+
+    /// The distance told by an orbit that has left, r out and stretched this far at most. No longer steps are worth taking:
+    /// of 432 places' nearest points (2026-12-22: the Mandelbox at scales -1.5, 2 and 3, and the bulb) the nearest were
+    /// 1.00 to 1.07 of it away, the middle ones 1.25 to 2.7; steps 1.15 times it took 8% fewer, and 1.6% of the rays
+    /// through a wall's edge for 0.3%.
+    fn left(&self, r: f64, stretched: f64) -> f64 {
+        if self.power > 1.0 { 0.5 * r * r.ln() / stretched } else { (r - self.within) / stretched }
+    }
+}
+
+/// How a part of a ball starts: the first rounds taken in one go
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Start {
+    /// The round it starts at (an index of the view's orbit), a point's offset from the orbit there (turn (p, 1)), and how
+    /// far a view unit has been stretched at most
+    pub round: usize,
+    pub turn: [[f64; 4]; 3],
+    pub stretch: f64,
+    /// What the rounds before it add to the color
+    pub tone: f64,
+}
+
+/// Where a ball, or a cut's side, goes on: cut again, or started
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Next {
+    Split(usize),
+    Start(usize),
+}
+
+/// A ball cut in two by a fold's plane: where cut . (p, 1) is under 0, and where it isn't
+#[derive(Clone, Copy, Debug)]
+pub struct Split {
+    pub cut: [f64; 4],
+    pub sides: [Next; 2],
+}
+
+/// A fractal about a camera, in the view's units
+#[derive(Clone, Debug)]
+pub struct View {
+    pub formula: Arc<Formula>,
+    /// The balls about the camera, the largest first, and the cuts and starts they lead to
+    pub radius: f64,
+    pub shells: [Next; SHELLS],
+    pub splits: Vec<Split>,
+    pub starts: Vec<Start>,
+    /// The camera's orbit, from the first start on; and the rounds before it
+    pub orbit: Vec<Round>,
+    pub skipped: usize,
+    /// The camera's place (the fractal's units) and a view unit there, as floats: a point's once it's left the orbit
+    pub at: V3,
+    pub unit: f64,
+}
+
+/// A part of a ball on its way down the rounds
+struct Way {
+    part: Part,
+    /// Whose it is: a ball's, or a cut's side (and with it all smaller balls, not yet cut or bent)
+    whose: Whose,
+    rest: bool,
+    /// Its points' offsets from the camera's orbit, kept near 1, their size apart: no float holds a deep dive's
+    turn: [[f64; 4]; 3],
+    scale: Wide,
+    longest: f64,
+}
+
+#[derive(Clone, Copy)]
+enum Whose {
+    Ball(usize),
+    Side(usize, usize),
+    Camera,
+}
+
+impl Way {
+    /// A round further
+    fn go(&mut self, turn: [[f64; 4]; 3]) {
+        let by = stretches(&turn.map(|row| [row[0], row[1], row[2]])).0;
+        self.longest = 1.0;
+        if by > 0.0 && by.is_finite() {
+            self.turn = turn.map(|row| row.map(|x| x / by));
+            self.scale = self.scale.times(by);
+        } else {
+            self.turn = turn;
+        }
+    }
+
+    fn start(&self, round: usize, tone: f64) -> Start {
+        let by = self.scale.float();
+        Start { round, turn: self.turn.map(|row| row.map(|x| x * by)), stretch: self.longest * by, tone }
+    }
+}
+
+impl View {
+    /// The fractal about the map point eye, a view unit being size map units, as far as reach view units
+    pub fn new(formula: &Arc<Formula>, place: &Place, eye: V3, size: f64, reach: f64) -> View {
+        let c = place.at(eye);
+        let unit = place.unit.times(size);
+        let math = &formula.math;
+        let fixed = math.fixed(place.bits, formula.stretch);
+        let radius = |ball: usize| if ball < SHELLS { reach / SHELL_STEP.powi(ball as i32) } else { 0.0 };
+        let mut z = c.clone();
+        let mut orbit: Vec<Round> = Vec::new();
+        let (mut splits, mut starts): (Vec<(Split, Start)>, Vec<Start>) = (Vec::new(), Vec::new());
+        let mut shells = [Next::Start(0); SHELLS];
+        let first = [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0]];
+        let part = Part { radius: reach, cuts: Vec::new() };
+        let mut ways = vec![Way { part, whose: Whose::Ball(0), rest: true, turn: first, scale: unit, longest: 1.0 }];
+        let mut spread: Vec<Spread> = Vec::new();
+        // The rounds so far, and those before the first one kept
+        let (mut rounds, mut before, mut tone) = (0usize, 0, 0.0);
+        loop {
+            let made = math.exactly(&z, &c, &fixed);
+            let round = math.round(&made, &fixed);
+            let out = length([round.at[0], round.at[1], round.at[2]]) > formula.bailout;
+            let mut going: Vec<Way> = Vec::new();
+            let tired = rounds as f64 > formula.patience * place.bits as f64;
+            let mut last = out || tired;
+            while let Some(mut way) = ways.pop() {
+                let own = way.scale.share(unit) / way.scale.value;
+                let c = [[own, 0.0, 0.0, 0.0], [0.0, own, 0.0, 0.0], [0.0, 0.0, own, 0.0]];
+                let went = if out || tired {
+                    Went::Bent
+                } else {
+                    let whole = (&way.part, way.longest);
+                    math.over_all(&round, whole, (way.turn, c), way.scale, formula.out, &mut spread)
+                };
+                if let Whose::Camera = way.whose {
+                    // (the camera's own: no ball's)
+                    if let Went::On(turn) = went {
+                        way.go(turn);
+                        last |= way.scale.times(way.longest).float() > STRETCHED;
+                        going.push(way);
+                    }
+                    continue;
+                }
+                if let Went::On(turn) = went {
+                    way.go(turn);
+                    going.push(way);
+                    continue;
+                }
+                if way.rest {
+                    // The smaller balls go on without this one
+                    let Whose::Ball(ball) = way.whose else { unreachable!() };
+                    let next = if ball + 1 < SHELLS { Whose::Ball(ball + 1) } else { Whose::Camera };
+                    let part = Part { radius: radius(ball + 1), cuts: Vec::new() };
+                    ways.push(Way { part, whose: next, rest: ball + 1 < SHELLS, ..way });
+                    way.rest = false;
+                }
+                let start = way.start(rounds, tone);
+                let next = if let Went::Cut(cut) = went {
+                    let size = length([cut[0], cut[1], cut[2]]);
+                    let cut = cut.map(|x| x / size);
+                    let at = splits.len();
+                    for side in 0..2 {
+                        let mut part = way.part.clone();
+                        part.cuts.push(if side == 0 { cut.map(|x| -x) } else { cut });
+                        ways.push(Way { part, whose: Whose::Side(at, side), ..way });
+                    }
+                    splits.push((Split { cut, sides: [Next::Start(0); 2] }, start));
+                    Next::Split(at)
+                } else {
+                    starts.push(start);
+                    Next::Start(starts.len() - 1)
+                };
+                match way.whose {
+                    Whose::Ball(ball) => shells[ball] = next,
+                    Whose::Side(split, side) => splits[split].0.sides[side] = next,
+                    Whose::Camera => {}
+                }
+            }
+            ways = going;
+            tone = (tone + formula.tone(&round)).fract();
+            if splits.is_empty() && starts.is_empty() {
+                before += 1;
+            } else {
+                orbit.push(round);
+            }
+            rounds += 1;
+            if last {
+                break;
+            }
+            z = formula.out.map(|node| made[node].clone());
+        }
+        let at = std::array::from_fn(|k| to_float(&c[k], place.bits));
+        let mut view = View {
+            formula: formula.clone(),
+            radius: reach,
+            shells,
+            splits: Vec::new(),
+            starts: Vec::new(),
+            orbit,
+            skipped: before,
+            at,
+            unit: unit.float(),
+        };
+        view.shells = shells.map(|next| view.keep(next, &splits, &starts));
+        let first = view.starts.iter().map(|start| start.round).min().unwrap_or(before);
+        view.orbit.drain(..first - before);
+        view.orbit.truncate(MOST_KEPT);
+        view.skipped = first;
+        for start in &mut view.starts {
+            start.round = (start.round - first).min(MOST_KEPT - 1);
+        }
+        view
+    }
+
+    /// A ball's cuts and starts, those worth making (a cut whose sides start right after it is a start there)
+    fn keep(&mut self, next: Next, splits: &[(Split, Start)], starts: &[Start]) -> Next {
+        fn latest(next: Next, splits: &[(Split, Start)], starts: &[Start]) -> usize {
+            match next {
+                Next::Start(at) => starts[at].round,
+                Next::Split(at) => {
+                    splits[at].0.sides.map(|side| latest(side, splits, starts)).into_iter().max().unwrap()
+                }
+            }
+        }
+        let start = match next {
+            Next::Start(at) => starts[at],
+            Next::Split(at)
+                if latest(next, splits, starts) < splits[at].1.round + WORTH || self.splits.len() >= MOST_SPLITS =>
+            {
+                splits[at].1
+            }
+            Next::Split(at) => {
+                let sides = splits[at].0.sides.map(|side| self.keep(side, splits, starts));
+                self.splits.push(Split { cut: splits[at].0.cut, sides });
+                return Next::Split(self.splits.len() - 1);
+            }
+        };
+        self.starts.push(start);
+        Next::Start(self.starts.len() - 1)
+    }
+
+    /// Where the view point p starts, and its offset there
+    pub fn at_start<T: Real>(&self, p: [T; 3]) -> (&Start, [T; 3]) {
+        let along = |row: [f64; 4]| dot(real3([row[0], row[1], row[2]]), p) + T::of(row[3]);
+        let mut next = self.shells[shell_of(self.radius, length(p.map(T::float)))];
+        loop {
+            match next {
+                Next::Split(at) => {
+                    let Split { cut, sides } = self.splits[at];
+                    next = sides[(along(cut) >= T::of(0.0)) as usize];
+                }
+                Next::Start(at) => return (&self.starts[at], self.starts[at].turn.map(along)),
+            }
+        }
+    }
+
+    /// How far a ray may go from the view point p without passing the fractal, about (view units; 0 inside it, and where
+    /// nothing finer than finest could be told)
+    pub fn distance<T: Real>(&self, p: [T; 3], finest: f64) -> T {
+        let formula = &self.formula;
+        let (start, mut d) = self.at_start(p);
+        let own = p.map(|x| x * T::of(self.unit));
+        let grown = if formula.adds { T::of(self.unit) } else { T::of(0.0) };
+        let mut stretched = T::of(start.stretch);
+        let mut made: Vec<T> = Vec::with_capacity(formula.math.ops.len());
+        let mut z = [T::of(0.0); 3];
+        for (i, round) in self.orbit[start.round..].iter().enumerate() {
+            z = plus(real3([round.at[0], round.at[1], round.at[2]]), d);
+            let r = dot(z, z).sqrt();
+            if r > T::of(formula.bailout) {
+                if self.skipped + start.round + i == 0 {
+                    return (r - T::of(formula.within)).over(T::of(self.unit));
+                }
+                return T::of(formula.left(r.float(), stretched.float()));
+            }
+            if stretched * T::of(finest) > T::of(formula.told) {
+                return T::of(0.0);
+            }
+            if start.round + i + 1 == self.orbit.len() {
+                break;
+            }
+            formula.math.apart(round, d, own, &mut made);
+            stretched = stretched * (T::of(round.at[formula.stretch]) + made[formula.stretch]) + grown;
+            d = formula.out.map(|node| made[node]);
+        }
+        // Past the camera's orbit: the point's own, plainly
+        let c = plus(real3(self.at), own);
+        for _ in 0..MOST_AFTER {
+            let r = dot(z, z).sqrt();
+            if r > T::of(formula.bailout) {
+                return T::of(formula.left(r.float(), stretched.float()));
+            }
+            if stretched * T::of(finest) > T::of(formula.told) {
+                return T::of(0.0);
+            }
+            formula.math.plainly(z, c, &mut made);
+            stretched = stretched * made[formula.stretch] + grown;
+            z = formula.out.map(|node| made[node]);
+        }
+        T::of(0.0)
+    }
+
+    /// How far the view point p is from the fractal and the way there (view units; None: inside it), by how far and which
+    /// way p would have to move for its orbit's end to come back to the origin's side
+    pub fn measure(&self, p: V3) -> Option<(f64, V3)> {
+        let formula = &self.formula;
+        let (start, mut d) = self.at_start(p);
+        let mut turn = start.turn.map(|row| [row[0], row[1], row[2]]);
+        let own = p.map(|x| x * self.unit);
+        let mut unit3 = [[0.0; 3]; 3];
+        for (k, row) in unit3.iter_mut().enumerate() {
+            row[k] = self.unit;
+        }
+        let c = plus(self.at, own);
+        let mut z = [0.0; 3];
+        let (mut made, mut along): (Vec<f64>, Vec<V3>) = (Vec::new(), Vec::new());
+        for index in (start.round..).take(MOST_KEPT + MOST_AFTER) {
+            let round = self.orbit.get(index);
+            if let Some(round) = round {
+                z = plus([round.at[0], round.at[1], round.at[2]], d);
+            }
+            let r = length(z);
+            if r > formula.bailout {
+                if self.skipped + index == 0 {
+                    return Some(((r - formula.within) / self.unit, z.map(|x| -x / r)));
+                }
+                let way: V3 = std::array::from_fn(|k| (0..3).map(|row| turn[row][k] * z[row]).sum::<f64>() / r);
+                let size = length(way);
+                return (size > 0.0).then(|| (formula.left(r, size), way.map(|x| -x / size)));
+            }
+            match round.filter(|_| index + 1 < self.orbit.len()) {
+                Some(round) => {
+                    formula.math.apart(round, d, own, &mut made);
+                    d = formula.out.map(|node| made[node]);
+                    for (value, at) in made.iter_mut().zip(&round.at) {
+                        *value += at;
+                    }
+                }
+                None => {
+                    formula.math.plainly(z, c, &mut made);
+                    z = formula.out.map(|node| made[node]);
+                }
+            }
+            formula.math.along(&made, &turn, &unit3, &mut along);
+            turn = formula.out.map(|node| along[node]);
+        }
+        None
+    }
+}
+
+/// How deep a place is, by the bits its numbers need
+pub fn decades(unit: Wide) -> f64 {
+    -unit.log2() * std::f64::consts::LOG10_2
+}
