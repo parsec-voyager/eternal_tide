@@ -615,9 +615,18 @@ and without (30 s dives in the cloud: 1,389 and 1,388 MB 1,612 loops down the pl
 a second, eased): 23.5 levels a second for 20.5 on the plane and 20.8 for 16.3 on the monkey, at the same 66 and 65
 frames a second (the easing keeps the frame's work level, so what the thread takes off goes into the dive) and as many
 missed frames; on the smooth Darb torus as fast, 2.0 frames missed a second for 3.9, 8 and 7 seconds of 25 with a
-frame's scripts over 10 ms for 25 and 21. Memory at equal depth the same, 45 MB less on the monkey. It does nothing for
-a shallow world (under 24 levels, `FLOAT_N`), where the rungs are cut from children kept: so nothing for the soak's long
-frames (below). To do: the Mac.
+frame's scripts over 10 ms for 25 and 21. Memory at equal depth the same, 45 MB less on the monkey. In a shallow world
+too (under 24 levels, `FLOAT_N`; 23 December), where a rung is cut from its parent's children: placed there and handed
+over with it, rung 0 as well. The first level drawn as supertiles on the smooth Darb torus (n 1) had cost the tick
+thousands of children placed at once. The longest tick of dives and climbs through the first 30 levels, of the thread's
+own time in the cloud, with these and without: 6 and 17 ms there, 10 and 26 on the smooth Penrose monkey, 3 and 6 on the
+Darb torus of frames. 132 rungs taken held to the tick's own cut: no tile missing or extra. A near cut's box may come
+out another width with them, past the sight either way (stretch in tick() goes by the faces the kept rung has). On the
+Mac (24 December, without these shallow ones), 32 heights a second, frames a second with the thread and without: 110,
+109 and 96, 97 on the monkey, 119, 119 and 114, 113 on the smooth Darb torus, 102, 98 and 98, 84 on the plane; no pop in
+16 slow dives. The ten-minute soak beside main's: SOAK FAIL both, 57 and 96 frames over 60 ms, memory level. Its longest
+were rung cuts near the top (seven of its long frames, to 148 ms), which these mend: ten minutes in the cloud (with
+pull request 49's mend on too), seconds with over 15 ms of them 59 to 1. To do: the shallow ones on the Mac.
 Left on the main thread before that: the floor's exact rung and near cuts (15%), placing its supertiles (10.6%), the
 frames (12%), the giant levels' tint answers worked out exactly (3.75%), Godot's own drawing (some 45%).
 The user's Darb torus flight of 15 December (smooth, frames; 64 frames a second, the least 27, the longest 146 ms):
@@ -1338,16 +1347,6 @@ Tests and comments:
   one: the four scene maps' models and files name the same meshes, as the exporter writes them (18 December).
   Left as it is.
 
-### [ ] Bars cut wrong beside a smooth map's uneven corner
-
-On a smooth surface a tile whose root is a rounding off a corner where other than four quads (or six triangles) meet
-has its bars cut by second derivatives that grow without bound there (`bars.rs`'s `Job::frames()`: a rise of 1e11), so
-they ask for cuts under a millionth of a tile, `split_along` gives up, and the bars stay as long as they came: a level's
-few widest bars sag toward the ground, their edges some 3% of their width off. Exactly on the corner it's right. Seen on
-the smooth Penrose sphere and Darb-i Imam torus as the add-on's Python handed them over (22 December 2026); the engine's
-own maps have those roots on the corner to the bit, so what's left is any other tile that near one.
-Origin: found comparing the add-on's old floors with the engine's, 22 December 2026.
-
 ### [ ] Cosmetics, if seen
 
 Cosmetics, if seen: beam ends on uneven meshes, pinholes on bent quads' floors, speckled crossings far away,
@@ -1784,7 +1783,7 @@ How it fits (calculated in the cloud, 22 December; nothing tried in Godot or the
   meet alike: every endless wall has one color.
 - A 4 x 4 matrix a room, one more step for each corner in the shader (its place over its fourth number: straight lines
   stay straight), a ball about the head that serves both eyes. The nearest beam is always one of the drone's own
-  room's 30. The core's flight is as it is, but for orbit, which needs a curved version.
+  room's 30. The core's flight is as it is, orbit too (below).
 - The fog's end sets the load: with rooms 20 m across and made-up windows, a typical view has 434,000 triangles with the
   fog ending at 49 m and 825,000 at 56 m. The headset's own flights want under 800,000.
 - The general form: any room whose walls all meet at right angles, flat boxes too; the map's file lists the walls.
@@ -1807,13 +1806,11 @@ the rooms round a room. Tested with no picture on the dodecahedron, a room with 
 1,000 windows out and back end in the same room and place, against the same way worked out exactly; circling a beam
 turns the drone by 106.26 degrees; no beam is nearer than the room's own; how far the nearest one is never jumps. In the
 cloud a step takes 0.3 microseconds, the nearest beam 0.2, and the 13,157 rooms that matter with the fog ending at 49 m
-are listed in 24 ms, once a map. Left for their own steps: rays, which rooms are in view, the arrow home (the address
-gives the way, but the distance needs a shared exponent past some 440 rooms), an address and pose in a replay.
+are listed in 24 ms, once a map. Left for its own step: an address and pose in a replay.
 
 The bare beams fly in the game (23 December, tested on the Mac; not in the headset yet). The map is `rooms.rooms.json`,
 made by `tools/rooms_map.py`: 20 m rooms, beams 1.2 m thick, drawn as far as 54 m in fog that ends at 80 m, the room the
-flight started in orange. Auto scale and stop at surface work off the nearest beam; a click always selects the beams,
-whatever it points at; orbit turns as it would in flat space; there's no arrow yet.
+flight started in orange. Auto scale and stop at surface work off the nearest beam.
 - `rooms_flight.gd` flies through the window straight ahead, once round a beam (four rooms, back in the first), at a beam
   at full throttle (it stops, a thousandth of its size), and by the sticks. The picture was compared with sight lines
   followed exactly through the rooms: the same but at 0.3% of the pixels, all beside an edge.
@@ -1824,9 +1821,23 @@ whatever it points at; orbit turns as it would in flat space; there's no arrow y
   at one and a half, 37 at half a room), where in flat boxes as big it's about twice (16, 25, 55). It looks like a zoom,
   most of it in the last room.
 
+Finding your way in them (24 December, tested in the cloud; not in the headset yet, so some of it may change):
+- A click selects the beam it points at, as far as they're drawn (54 m), and keeps the point: orbit, zoom and tidal lock
+  go about it till the drone is farther from it than that. Zoom ends at the beam's surface, or at one in the way. With no
+  beam there the click lets go, as at the sky on other maps. With no point kept, orbit goes round the nearest beam, the
+  point that was nearest as it was switched on.
+- Orbit follows the curved space with the core's flight as it is: the core is told the point where it's drawn, 12 m off
+  at the most, and a flat turn about there is exactly the curved one about the point itself, as far from it all the way
+  and looking at it. The sticks turn the drone as fast as ever, so a far thing takes longer to go round, as the way
+  round is longer: at 33 m, seven turns of the drone for one round, through some 40 rooms. A round goes on through the
+  beams in its way.
+- The arrow home stands round the HUD's ring and points the way to turn; within its circle it's a little house on the
+  place itself. None in the first room. The way is exact after thousands of rooms.
+- `rooms_flight.gd` clicks 40 ways against the picture, orbits a beam 33 m off once round, zooms in to it from both
+  sides and checks the mark from 21 places; `xr_rooms.gd` checks the mark in the headset.
 
-The order from here, each step flown before the next: the bare beams in the headset (both eyes, the fog, the rooms'
-size, whether the swelling is comfortable); clicks by what they point at, orbit and the arrow; the
+The order from here, each step flown before the next: all of this in the headset (both eyes, the fog, the rooms'
+size, whether the swelling and orbit are comfortable, where the arrow stands); the
 room's look, designed in Blender and exported, its drawing on the trees' own; Blender's drawing; the endless walls. To
 watch for: in the headset the farthest room looks only 12 m away with 20 m rooms, which may feel cramped.
 
@@ -1834,77 +1845,10 @@ watch for: in the headset the farthest room looks only 12 m away with 20 m rooms
 
 Godot already calls the engine; this makes Blender call it too, so each feature is written once.
 
-### [~] The add-on's flight features as a thin caller over the core
+### [ ] An object that moves over the drone, over 100 fps
 
-The add-on's flight features as a thin caller over the core (R6's Blender half: flight.py's FlightFeatures, 2,000
-lines that read and write the drone directly, becomes a caller of the same flight Godot's host flies). In so far
-(10 December): `_native.Features` (the core's features.rs) flies the 13 recorded add-on flights (vectors/features)
-within the core's tolerances; the Godot host's flight front end is its own crate, `eternal_return_flight` (the
-scene's settings made into a flight, scaling configs, the selection's rules, the drone flown by raw axes), and the
-binding has it as `_native.Scene` and `_native.Drone` (test_engine.py's test_drone). Then, each checked first:
-
-#### [~] b. The shadow run in the add-on
-
-b. The shadow run in the add-on: tools/core_shadow_probe.py (a flight_sim probe; tools/core_shadow_all.py flies
-every recorded scenario and the maps' flights) flies a `Drone` beside the add-on's own flight, each tick from the
-add-on's pose at its start (Drone.follow()), by the raw axes it read and a `Scene` of the scene's settings as the
-exporter writes them, the selection measured as the add-on measures it (an object's origin and mesh, a sphere's or
-surface map's center and point below, an endless fractal's shapes), the host's own moves given to it as relabels
-(a map's loops and recenters, an endless anchor's, Keep Drone at Origin's world moves), the flight sticks at rest
-but while orbiting (the add-on's physics moves the drone between ticks), gravity's pull compared by starting each
-tick with the velocity the add-on's pull takes away in a step (what's left is how far apart the pulls are), the
-physics' frame the Drone object's turn, a click's config in the settings the Scene is made from (the scale's limits
-a tick later, as the add-on reads them before its click), each config also applied by the core
-(Scene.apply_config(), as stage c will) and its settings checked against the add-on's. Agreeing tick by tick (10
-December, to float32's rounding), all in tools/core_shadow_all.py: the 13 recorded scenarios, wrap, dives at the
-flat Darb torus's vertex (loops, recenters, full throttle: stop at surface's crossing), the cube sphere (a loop),
-the Cantor cubes (28 loops, recenters, the world moved), gravity (toward the selection, to its mesh with auto scale
-and tidal lock, let go down the drone's own Z; on the Habitat along its turned Split Axes; on the Earth to the
-ground below), scaling configs (the Gyre's and the Habitat's clicked, one whose scale range loops the drone into
-it, a let go's default_config), Mandelbrot (a dive of 82 loops, a climb of 29) and the Earth planet (loops by 8,
-recenters). Left: the Earth of 3D tiles streams no tiles headless (no window draws), so its flight there measures
-to the valley level it starts with, not the ground: its valley levels (sphere.follow_base()) want a flight with
-tiles, in a window.
-
-#### [~] c. The switch: Fly by the Core
-
-c. The switch: the add-on's Extras has "Fly by the Core (Experimental)" (flight_options.core_flight, off by
-default; add-on df2f1fe, core 0.22.0 shipped): on, the drone is flown by a `Drone` once a frame (fly_core_frame():
-the 0.01 s ticks beat against the 1/60 s frames, a judder; once a frame, even), its pose written to the rig and
-get_camera_matrix(); the add-on keeps picking, the selection and its configs, the HUD (readouts from the core's
-state()), Record Camera, Keep Drone at Origin (Drone.rescale()), the sound, and the maps' own moves (add-on
-92f5884: sphere, surface and endless maps' loops and recenters decided by the add-on's own code, their drone part
-given to the core's drone as relabels, as the shadow does; the core's flight never held at the limits on a map
-whose world loops, as Godot's). Checked (tools/core_flight_check.py, against the add-on's own flight): the 13
-recorded scenarios 0.3 to 1% apart (the per-frame against per-tick physics); the Darb torus, the cube sphere, the
-Blue Marble Earth and the Cantor cubes dives the same loops and recenters, heights 0.2 to 3.5% apart, no jumps; off,
-frame for frame the same as before. Then (add-on 3b53b84) a Mandelbrot floor (the add-on's loops and
-mandelbrot.loop(), the core's drone relabeled about the point below: the dive 82/84 loops, no jump) and an Earth of
-3D tiles (sphere.floor_move() as the core's floor(), follow_base() a tick at a time; flown headless on 22 December with
-a made-up Earth's tiles drawn off screen each frame), and the add-on's scale limits kept on a scene without a loop (the
-core kept none there: a minute of scaling down took Blender's float32 drone to scale 0). The scale's limits without a
-loop, the core's side: the flight crate's Live::set_hold_limits(), the binding's `Scene(..., hold_limits=True)` (the
-scene's limits held where it doesn't loop, never on a surface map; the core's features hold any finite limits, and now
-fit them with nothing selected too, as fit_scale_range()). The add-on flies by it since core 0.23.0 (add-on fb68596: its
-held_limits() keeps its own clamps, the loop by 1 retired). A review's four findings fixed (add-on 6765045..23470b5: the
-tilt at rest, the HUD's readouts in the add-on's meters, the scale held where a map's host can't loop, Reset Scale and
-Reset Locations mid-flight). It fell back to the add-on's own flight with Record (inputs) on or a parented Drone, and
-left out Ground, stop at surface on a plain mesh and Scale Camera off. What those need of the engine is in (22
-December): `Drone.carry()` (the drone rides with its parent), `Drone.flown` and `shown_velocity()` (what a step's
-physics was given and the velocity shown, for the recording's keys), `surface_start` (a surface moved over the drone)
-and `scale_camera` in the core. The add-on's half flies by them, in its own pull request, once a release has them: 37
-flights and 7 map flights old against new in the cloud, 17 and 3 of them new to its check. On the Mac too (48 flights,
-22 December), which showed a fault of the pose drawn: an object moving over the drone had it drawn inside the object on
-every third frame, up to 8 times as far where it looped (mended: shown from where it was on the object). Left: on frames
-with no step in them (a scene over 100 fps) the object is still drawn over the drone for that frame, as in the add-on's
-own flight; the maps' loops in the frame-change handler in a windowed Blender; and the user's flight with the sticks
-(the Earth's tiles and a Mandelbrot floor among them).
-
-#### [ ] d. flight.py's own pose math deleted
-
-d. flight.py's own pose math deleted (scale(), _loop_scale(), auto_scale(), tidal_lock(), orbit(),
-gravity_pull(), stop_at_surface(), the odometer, controls.convert()), and the features vectors recorded from the
-core's side from then on.
+On a frame with no step in it (a Blender scene over 100 fps), the selected object is drawn over the drone for that
+frame: its move waits for the next step. The add-on's old flight did the same.
 
 ### [~] Each Python module deleted once its Rust version has flown
 
@@ -1931,9 +1875,9 @@ Each Python module deleted once its Rust version has flown in Blender.
   for a sphere's). In the cloud, against the version before, every build made in its tick: 59 flights over 25 maps on
   the same path with the same loops, levels and pieces, the meshes the same to a float's last digits. (A last digit
   apart in the drone's place grows eightfold a loop by 8: two flights that differ by one drift apart some ten loops on.)
-  On the smooth Penrose sphere and Darb-i Imam torus a few bars are cut finer (above, "Bars cut wrong beside a smooth
-  map's uneven corner"), at most 3 sight lines in 1,000 another color. At real time the old version fell up to 35 levels
-  behind the drone where the new keeps up. Left: a run on the Mac of pull request 52, the core's release with it, the
+  On the smooth Penrose sphere and Darb-i Imam torus a few bars by corners where other than four quads meet are cut
+  finer, at most 3 sight lines in 1,000 another color. At real time the old version fell up to 35 levels behind the
+  drone where the new keeps up. Left: a run on the Mac of pull request 52, the core's release with it, the
   add-on's half.
 - The Mandelbrot floor's exact numbers (22 December): where it is in the complex plane, the reference orbit, its search
   and skip-ahead tables, some 340 lines of `mandelbrot.py`, replaced by the engine's `mandelbrot.rs` through
@@ -2001,6 +1945,23 @@ GitHub has only the engine, as the add-on's wheels; the README's pitch says so, 
 - The Quest's app with those maps alone: `tools/quest_build.sh` makes it, as Meta's store would take it, and checks it
   against the store's rules for an upload. Which rules the game itself doesn't meet yet, and what's only the user's to
   do (the signing key, the account): `docs/quest-store.md`. Outside the store, people need developer mode on.
+
+### [~] Slower PCs: the view in fewer pixels, and a plain word where the game can't run
+
+Origin: the user's question, 2026-12-24 (the game to run alike on every platform).
+Last checked: 2026-12-24, on f37ef43: works in the cloud, the processor drawing; no PC's graphics card has drawn it yet.
+
+A screen's view is drawn in fewer pixels while the graphics card can't keep up, the same way on every map
+(`view_share.rs`, `resolution.gd`; the panel's View, Performance, Auto Resolution: on for Windows and Linux, off on a
+Mac), and a PC with no Vulkan or Direct3D 12, or without the game's extension, gets a message in place of a black window
+(`start.gd`). What only a real PC can show, from any flight's log there (`resolution`, `pixels`, `hz` and the GPU's time
+each second):
+- Whether its driver tells the GPU's time. Where it doesn't (as on the Mac) the rule goes by trying, and takes seconds
+  in place of one.
+- How a laptop's chip that slows its own clock at light load, or warms up, moves the resolution about.
+- That the frames really come quicker: on an old chip a dive's triangles may hold it, not its pixels, and fewer pixels
+  don't help there. Next would be the pieces' own size lowered by the same rule.
+- Direct3D 12 in place of Vulkan on Windows: never tried.
 
 ## 8. Later ideas
 

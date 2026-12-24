@@ -1,10 +1,10 @@
 """Every recorded flight-features scenario (tools/record_reference_features.py's SCENARIOS), and flights on the maps with
 their own measures and configs (MAPS), flown through the add-on's own flight with tools/core_shadow_probe.py beside it:
-the core's flight (eternal_return_flight, as Godot's host flies) against the add-on's, tick by tick (TODO.md section
-9's shadow run). Run with the system Python, from the repo root, after building the binding into
-python/eternal_return_core/_native.abi3.so (its Scene and Drone; or SHADOW_NATIVE):
+the core's flight (eternal_return_flight, as Godot's host flies) against the add-on's, tick by tick. Run with the
+system Python, from the repo root, after building the binding into python/eternal_return_core/_native.abi3.so (its Scene
+and Drone; or SHADOW_NATIVE), on a checkout of the add-on at f6fc22c, the last with a flight of its own:
 
-    python3 tools/core_shadow_all.py [scenario ...]
+    ETERNAL_RETURN=<that checkout> python3 tools/core_shadow_all.py [scenario ...]
 
 Prints each scenario's SHADOW lines: its ticks, how many parted, the worst of each measure (and its tick), how many
 times the settings changed in flight, the scaling configs applied (a click's, a let go's default_config) and how many

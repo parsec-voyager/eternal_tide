@@ -1,9 +1,10 @@
 # Flight features
 
-What the Eternal Tide add-on's flight features (flight.py's `FlightFeatures`) do to the drone, as the core does it
-(`crates/core/src/features.rs`) for any host: the brake, auto scale, the scale and zoom controls, lens clip, stop at
-surface, tidal lock, gravity, orbit, wrap, loop, and the HUD's readouts. The add-on is the reference: a host flies the
-same as Blender, checked against flights recorded from it (`vectors/features/`, `spec/vectors.md`).
+What the drone's flight features do, in the core (`crates/core/src/features.rs`) for any host: the brake, auto scale,
+the scale and zoom controls, lens clip, stop at surface, tidal lock, gravity, orbit, wrap, loop, and the HUD's
+readouts. They were the add-on's first, in its own Python, and flights recorded from it then are still what the core is
+checked against (`vectors/features/`, `spec/vectors.md`). Since December 2026 the add-on flies by the core like any
+other host.
 
 ## What goes in and out
 

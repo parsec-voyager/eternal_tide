@@ -686,11 +686,14 @@ impl SubPatches {
                 continue;
             }
             // One cut ahead that covers it, as it would be cut here
-            if let Some((rung, world, levels)) = self.waiting.remove(&d) {
+            if let Some(((rung, children), world, levels)) = self.waiting.remove(&d) {
                 let serves = placed_in(today, &world, levels)
                     .is_some_and(|(offset, scale)| rung.level.covers(offset, scale, foot, w));
                 if serves {
                     self.rung_ahead += 1;
+                    if let Some(children) = children {
+                        self.hold_children(d, PlacedChildren { children, world: Arc::clone(&world), levels });
+                    }
                     self.keep_rung(d, rung, world, levels);
                     ready.insert(d);
                     continue;
@@ -798,8 +801,8 @@ impl SubPatches {
     ) {
         while let Some(done) = self.ahead.as_mut().and_then(Ahead::land) {
             match done.rung {
-                Ok((d, rung)) => {
-                    self.waiting.insert(d, (rung, done.world, done.levels));
+                Ok((d, made)) => {
+                    self.waiting.insert(d, (made, done.world, done.levels));
                 }
                 Err(took) => {
                     self.ahead_took += 0.3 * (took - self.ahead_took);
@@ -810,8 +813,7 @@ impl SubPatches {
         let (rule, hi) = (floor.rule, self.finest);
         // (a level passed, or far below where the drone is now since it turned: not waited for)
         self.waiting.retain(|&d, _| (hi - self.asked.len() as i64..=hi + 2 * AHEAD_MOST).contains(&d));
-        let landing = landing
-            .filter(|_| !self.ahead_off && descent < 0.0 && here.levels >= keep::FLOAT_N && !self.asked.is_empty());
+        let landing = landing.filter(|_| !self.ahead_off && descent < 0.0 && !self.asked.is_empty());
         let (Some(landing), false) = (landing, self.ahead.as_ref().is_some_and(|ahead| ahead.busy)) else { return };
         let pace = -descent / rule.log_loop;
         let course = Course { asked: self.asks.clone(), finest: hi, foot, landing, log_loop: rule.log_loop };
@@ -829,7 +831,7 @@ impl SubPatches {
                 have.entry(d).or_default().push((Arc::clone(&kept.rung.level), offset, scale));
             }
         }
-        for (&d, (rung, world, levels)) in &self.waiting {
+        for (&d, ((rung, _), world, levels)) in &self.waiting {
             if let Some((offset, scale)) = placed_in(today, world, *levels) {
                 have.entry(d).or_default().push((Arc::clone(&rung.level), offset, scale));
             }
@@ -837,7 +839,8 @@ impl SubPatches {
         // Finest first: what a level is asked for within `most` levels, and what the cuts under it need of it
         let mut cuts: Vec<Cut> = Vec::new();
         let mut under: Option<(V3, f64)> = None;
-        for d in (lo + 1..=hi + most).rev() {
+        // (level 0 too, near the top: it's cut again wider for each level that comes in there)
+        for d in (if lo == 0 && here.levels < keep::FLOAT_N { 0 } else { lo + 1 }..=hi + most).rev() {
             let u = units[&d];
             // (the drone is somewhere between a level and the next now, so where it comes to s levels on it asks for
             // from up to a level sooner, its foot further from where it's going)
@@ -872,7 +875,7 @@ impl SubPatches {
             cuts.push(Cut { d, round, window, parent: None });
         }
         // (one with no parent wide enough all the way up: left to the tick)
-        if under.is_some() {
+        if under.is_some() && cuts.last().is_some_and(|cut| cut.d > 0) {
             while cuts.last().is_some_and(|cut| cut.parent.is_none()) {
                 cuts.pop();
             }
@@ -965,13 +968,18 @@ impl SubPatches {
         };
         let mut placed = PlacedChildren { children, world: today.world.clone(), levels: today.levels };
         let rung = placed.children.cut(of, here, parent, window, foot)?;
+        self.hold_children(d, placed);
+        Ok(rung)
+    }
+
+    /// Level d's children just cut from, held for its next cuts, here or ahead
+    fn hold_children(&mut self, d: i64, placed: PlacedChildren) {
         // (a set most of whose rings came from the rung above is held no longer: a new one takes them from there too,
         // and asks the sets before only where it can't: Children::of())
         let held = self.placed_children.entry(d).or_default();
         held.retain(|older| 2 * older.children.ring_counts()[0] < older.children.parents());
         held.push_front(placed);
         held.truncate(HELD_SETS);
-        Ok(rung)
     }
 
     /// Whether every mesh asked is made, and no cut waits for the rest of its level's

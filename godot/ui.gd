@@ -231,6 +231,9 @@ func _ready() -> void:
 		# (and in a PC's: the computer draws it)
 		if pc and entry.has("pc_headset_default"):
 			entry["default"] = entry["pc_headset_default"]
+		# (and on a Mac's screen)
+		if not headset and OS.get_name() == "macOS" and entry.has("mac_default"):
+			entry["default"] = entry["mac_default"]
 		# A choice only the headset has (Fly With's Quest controllers)
 		if not headset and entry.has("headset_items"):
 			entry["items"] = entry["items"].filter(func(pair: Array) -> bool: return not entry["headset_items"].has(pair[0]))
