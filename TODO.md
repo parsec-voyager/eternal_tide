@@ -394,8 +394,9 @@ made to last a dive made it common; levels built as they were before had it too.
   floor never had it.
 - Left: the Mac's run of `level_off` and `level_off_knot`, and its slow dives; flown in Blender.
 Origin: found by the second bug hunt's flights, 23 December; common since 16cffe5 (#39), there before it.
-Last checked: 2026-12-24, this change in the cloud: `level_off` 0 of 4 replays with a bar missing (4 of 4 without it),
-`level_off_knot` 0 of 6 (0.6% of the picture off; 2 of 2 without it and 6 of 6 with a tenth, 4.0 to 4.1%).
+Last checked: 2026-12-24, this change on main 9776e87 in the cloud: `level_off` and `level_off_knot` 0 of 2 replays each
+with a bar missing (0.1 and 0.6% of the picture off). Without the rule the knot's is missing in 2 of 2 (4.0 to 4.1%); the
+monkey's was in 4 of 4 on f0184d6 and in 0 of 2 there, so the knot's flight is the one that tells.
 
 ### [~] The floor's pattern only on the part of the mesh the drone is over
 
