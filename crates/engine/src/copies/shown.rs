@@ -9,10 +9,11 @@
 //! from any eye within [`Picked::slack`] of the one asked for, and the host leaves out what's too thin from where the
 //! eye is by then, by [`Shown::distance`]. A click's ray leaves out the same ([`super::Flown::seen`]).
 
+use super::cells::{CUT, Cell, MOST_CELLS, MOST_CUT};
 use super::disk::Disk;
 use super::near::{Limb, Near, Twig};
 use super::place::Place;
-use super::rules::{Rules, Solid, across, wide};
+use super::rules::{Kind, Rules, Solid, across, wide};
 use super::{add, dot, less, product, times, turned};
 use crate::chart::V3;
 
@@ -186,6 +187,8 @@ impl Limb {
 #[derive(Clone, Debug)]
 pub struct Picked {
     pub solids: Vec<Shown>,
+    /// The pieces of kinds with a whole shape, each to be seen into from here on by the host
+    pub cells: Vec<Cell>,
     /// How far the surface is from the eye, as far as reach
     pub nearest: f64,
     /// How far the eye may go before something may be missing (map units)
@@ -202,38 +205,57 @@ pub fn pick(rules: &Rules, ask: &Ask) -> Picked {
     let near = Near::new(rules, &ask.place, ask.eye, (1.0 + SLACK) * ask.reach);
     let nearest = near.nearest(rules, ask.eye, 0.0, false).distance.clamp(0.0, ask.reach);
     let least = nearest.max(ask.least).min(ask.reach);
-    let mut ask = ask.clone();
+    let (mut ask, mut cut) = (ask.clone(), CUT);
     loop {
-        let mut picked =
-            Picked { solids: Vec::new(), nearest, slack: SLACK * least, thin: ask.thin, pieces: near.twigs.len() };
-        if near.pick(rules, &ask, least, &mut picked) {
+        let mut picked = Picked {
+            solids: Vec::new(),
+            cells: Vec::new(),
+            nearest,
+            slack: SLACK * least,
+            thin: ask.thin,
+            pieces: near.twigs.len(),
+        };
+        if near.pick(rules, &ask, least, cut, &mut picked) {
             return picked;
         }
-        ask.thin *= COARSER;
+        // (bigger cells look the same)
+        if picked.cells.len() > MOST_CELLS && cut < MOST_CUT {
+            cut *= 2.0;
+        } else {
+            ask.thin *= COARSER;
+        }
     }
 }
 
 impl Near {
     /// The solids for an ask, no surface being nearer than least: whether that's all of them (MOST)
-    fn pick(&self, rules: &Rules, ask: &Ask, least: f64, picked: &mut Picked) -> bool {
+    fn pick(&self, rules: &Rules, ask: &Ask, least: f64, cut: f64, picked: &mut Picked) -> bool {
         let slack = picked.slack;
         let limbs = self.limbs.iter().map(Limb::shown);
         picked.solids.extend(limbs.filter(|shown| shown.drawn(ask, slack)));
-        // Whether any of a ball may be drawn whose thickest solid is so thick: none of it is nearer than its side
-        let seen = |away: f64, thickest: f64| {
+        // Whether any of a kind's ball may be drawn, one a unit of which is so big: none of it is nearer than its side.
+        // (What's of a kind with a whole shape is there as far down as that's seen into)
+        let seen = |away: f64, kind: &Kind, size: f64| {
             let far = away.max(least) - slack;
-            far <= ask.reach && 2.0 * thickest >= ask.thin * far
+            far <= ask.reach && (kind.whole.is_some() || 2.0 * kind.thickest * size >= ask.thin * far)
         };
         let away = |x: V3, (center, radius): (V3, f64)| dot(less(x, center), less(x, center)).sqrt() - radius;
         let mut left: Vec<Twig> = Vec::new();
         for twig in &self.twigs {
             let kind = &rules.kinds[twig.name.kind];
-            if seen(away(twig.x, (kind.center, kind.radius)) * twig.size, kind.thickest * twig.size) {
+            if seen(away(twig.x, (kind.center, kind.radius)) * twig.size, kind, twig.size) {
                 left.push(*twig);
             }
         }
-        while let Some(Twig { name, turn, size, x, color }) = left.pop() {
-            let kind = &rules.kinds[name.kind];
+        while let Some(twig) = left.pop() {
+            let Twig { name, turn, size, x, color } = twig;
+            let (held_by, kind) = (name.kind, &rules.kinds[name.kind]);
+            if let Some(whole) = &kind.whole
+                && let Some(cell) = Cell::of(&twig, whole, slack, least, ask.thin, cut)
+            {
+                picked.cells.push(cell);
+                continue;
+            }
             for solid in &kind.solids {
                 let own = solid.shown(x, color);
                 let shown = Shown {
@@ -249,19 +271,19 @@ impl Near {
                     picked.solids.push(shown);
                 }
             }
-            if picked.solids.len() > MOST || picked.pieces > MOST_PIECES {
+            if picked.solids.len() > MOST || picked.cells.len() > MOST_CELLS || picked.pieces > MOST_PIECES {
                 return false;
             }
             for (which, spot) in kind.spots.iter().enumerate() {
                 let (held, name) = name.copy(rules, &self.home, which);
                 picked.pieces += 1;
-                if seen(away(x, spot.balls[held]) * size, rules.kinds[name.kind].thickest * spot.scale * size) {
+                if seen(away(x, spot.balls[held]) * size, &rules.kinds[name.kind], spot.scale * size) {
                     left.push(Twig {
                         name,
                         turn: product(&turn, &spot.turn),
                         size: size * spot.scale,
                         x: spot.inward_floats(x),
-                        color: rules.color(name.kind, Some(spot)),
+                        color: rules.color(name.kind, Some((held_by, which, color))),
                     });
                 }
             }

@@ -205,7 +205,7 @@ impl DiskCut {
     }
 }
 
-fn made(corners: Vec<Vector3>, indices: Vec<i32>) -> Gd<ArrayMesh> {
+pub(super) fn made(corners: Vec<Vector3>, indices: Vec<i32>) -> Gd<ArrayMesh> {
     let mut arrays = VarArray::new();
     arrays.resize(ArrayType::MAX.ord() as usize, &Variant::nil());
     arrays.set(ArrayType::VERTEX.ord() as usize, &PackedVector3Array::from(corners).to_variant());
@@ -232,15 +232,19 @@ pub(super) struct Level {
 
 impl Level {
     pub fn new(level: usize, material: &Gd<ShaderMaterial>) -> Level {
+        Level::made(&format!("solids{level}"), &mesh(level), material)
+    }
+
+    pub fn made(name: &str, mesh: &Gd<ArrayMesh>, material: &Gd<ShaderMaterial>) -> Level {
         // (the shader places every corner by the camera: never culled, wherever the node is)
         let everywhere = Aabb::new(Vector3::splat(-1.0e15), Vector3::splat(2.0e15));
         let mut solids = MultiMesh::new_gd();
         solids.set_transform_format(TransformFormat::TRANSFORM_3D);
         solids.set_use_custom_data(true);
         solids.set_custom_aabb(everywhere);
-        solids.set_mesh(&mesh(level));
+        solids.set_mesh(mesh);
         let mut node = MultiMeshInstance3D::new_alloc();
-        node.set_name(&format!("solids{level}"));
+        node.set_name(name);
         node.set_multimesh(&solids);
         node.set_material_override(material);
         node.set_cast_shadows_setting(ShadowCastingSetting::OFF);

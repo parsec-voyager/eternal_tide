@@ -4,6 +4,7 @@
 //! are picked by, its turn and its size. So however it's come to, it's the same to the last bit, and going back up
 //! needs nothing remembered.
 
+use super::cells::Whole;
 use super::rules::{Kind, Rules, Spot, mixed};
 use super::{M3, columns, product, same};
 use crate::place::{Place, Wide};
@@ -60,9 +61,22 @@ impl Piece {
         &rules.kinds[self.name.kind]
     }
 
-    /// Its color (0xRRGGBB, sRGB)
-    pub(super) fn color(&self, rules: &Rules) -> u32 {
-        rules.color(self.name.kind, self.spot(rules))
+    /// Its color (Rules::color()), above being the pieces that hold it, the nearest first: as many of them as it takes,
+    /// most have nothing to say to it
+    pub(super) fn color<'a>(&self, rules: &Rules, above: impl Iterator<Item = &'a Piece>) -> u32 {
+        let own = |piece: &Piece| {
+            let held = piece.above.map(|(kind, spot)| (kind, spot, Whole::plain_walls()));
+            rules.color(piece.name.kind, held)
+        };
+        let mut color = own(self);
+        let Some(whole) = &self.kind(rules).whole else { return color };
+        for holder in above {
+            if whole.settled(color) || holder.name.kind != self.name.kind {
+                break;
+            }
+            color = whole.filled(color, own(holder));
+        }
+        color
     }
 
     /// Where it is in the piece that holds it

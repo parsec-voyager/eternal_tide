@@ -1,16 +1,17 @@
 extends Node
 ## A solid fractal's picture held against the engine's own numbers (main.gd --map=<a .march.json or a .copies.json>
-## --test=res://tests/march_check.gd --drone --out=<folder>): the drone held where the map starts it (or where it was in
-## a state of a flight there, a file: --state=), the picture kept (<map>.png), then drawn as how far each ray went (the
-## shaders' "show" 2), and at every STEP'th pixel each way where the ray met the fractal given to the engine's float64
-## numbers: how far from the surface do they have that point? The flight measures by them, so the two are one surface or
-## the drone flies by another than you see. Printed: how many rays met it or missed it in both, how far off the engine's
-## surface the points drawn are, and the steps a ray takes. PASS if AGREE of the rays are the same in both and no
-## further off than WITHIN (a ray stops half a pixel off: TOUCH). Those still under way at the shader's last step
-## (MOST_STEPS) end short of the surface by design, a strip along the horizon of a wall, mostly in the fog: they're
-## counted apart, and may be no more than SHORT of all. With the fractal drawn into a smaller picture first (the map's
-## "resolution" or --resolution= under 1), it's that picture's pixels that are held against the engine, each eye's of a
-## headset; that the view then shows them where they belong is xr_march.gd's.
+## --test=res://tests/march_check.gd --drone --out=<folder>): the drone held where the map starts it (or where it was
+## in a state of a flight there, a file: --state=), the picture kept (<map>.png), then drawn as how far each ray went
+## (the shaders' "show" 2), and at every STEP'th pixel each way where the ray met the fractal given to the engine's
+## float64 numbers: how far from the surface do they have that point (or from where the engine's own ray ends)? The
+## flight measures by them, so the two are one surface or the drone flies by another than you see. Printed: how many
+## rays met it or missed it in both, how far off the engine's surface the points drawn are, and the steps a ray takes.
+## PASS if AGREE of the rays are the same in both and no further off than WITHIN (a ray stops half a pixel off: TOUCH).
+## Those still under way at the shader's last step (MOST_STEPS) end short of the surface by design, a strip along the
+## horizon of a wall, mostly in the fog: they're counted apart, and may be no more than SHORT of all. With the fractal
+## drawn into a smaller picture first (the map's "resolution" or --resolution= under 1), it's that picture's pixels
+## that are held against the engine, each eye's of a headset; that the view then shows them where they belong is
+## xr_march.gd's.
 
 const Args := preload("res://args.gd")
 const STEP := 7
@@ -143,14 +144,19 @@ func check() -> void:
 		angles.append_array(own_angles)
 		drawn.append_array(own)
 	var agree := 0
+	var astray := 0
 	var off: Array[float] = []
 	for i in drawn.size():
 		if not ended[i]:
 			continue
 		if drawn[i] < 0.0 or met[i] < 0.0:
-			agree += 1 if (drawn[i] < 0.0) == (met[i] < 0.0) else 0
+			var same := (drawn[i] < 0.0) == (met[i] < 0.0)
+			agree += 1 if same else 0
+			astray += 0 if same else 1
 			continue
-		off.append(absf(clear[i]) / (angles[i] * drawn[i]))
+		# (a speck of a kind drawn whole bridges gaps some pixels wide: there it's the engine's ray, which goes by the same
+		# rule, that has to end where the pixel's did)
+		off.append(minf(absf(clear[i]), absf(met[i] - drawn[i])) / (angles[i] * drawn[i]))
 		agree += 1 if off[-1] < WITHIN else 0
 	off.sort()
 	print("%d rays of %d by %d pixels%s, %d meet the fractal in both, %.1f steps a ray, %.2f%% still under way at the last" % [
@@ -159,6 +165,7 @@ func check() -> void:
 	if not off.is_empty():
 		print("off the engine's surface (pixels): middle %.3f, 99 in 100 under %.3f, most %.1f" % [off[off.size() / 2],
 			off[off.size() * 99 / 100], off[-1]])
+	print("%d rays meet it in one of the two only" % astray)
 	var all := ended.count(true)
 	var passed := agree >= AGREE * all and all >= (1.0 - SHORT) * drawn.size()
 	print("%s: %.2f%% of the rays that ended agree" % ["PASS" if passed else "FAIL", 100.0 * agree / maxi(all, 1)])

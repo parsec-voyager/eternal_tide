@@ -4,7 +4,8 @@ extends Node
 ## each is held against the engine by itself: the drone held still, how far every pixel's place is (the shaders' "show"
 ## 2) told from the eye it's drawn for as the frame was drawn (the head sways), and the engine asked how far that
 ## pixel's ray goes from there. PASS if AGREE of either eye's rays meet the map in both or miss it in both (or would
-## ASIDE of a pixel to a side), and the places drawn are within WITHIN of a pixel of the surface.
+## ASIDE of a pixel to a side), and the places drawn are within WITHIN of a pixel of the surface, or of where the
+## engine's own ray ends.
 ##
 ## --size=<times>: the eyes' pixels, times the headset's own. --out=<folder>: the eyes' pictures, <map>_<left or
 ## right>.png.
@@ -109,7 +110,8 @@ func run() -> void:
 						beside.append(at[i] + Vector2.from_angle(TAU * k / ROUND) * ASIDE * 2.0 / Vector2(size))
 				continue
 			both += 1
-			agree += 1 if absf(clear[i]) < WITHIN * pixel * own[i] else 0
+			# (where a speck drawn whole bridges a gap, the engine's ray has to end there: march_check.gd)
+			agree += 1 if minf(absf(clear[i]), absf(met[i] - own[i])) < WITHIN * pixel * own[i] else 0
 		var there: PackedFloat64Array = map.meets(from, eyes.ways(eye, beside), PackedFloat64Array())
 		for i in unlike.size():
 			for k in ROUND:
@@ -118,7 +120,7 @@ func run() -> void:
 					break
 		var right := agree >= AGREE * own.size() and both > 0
 		passed = passed and right
-		print("XR COPIES %s: %s by %s pixels, %.1f mm off the drone's camera; %d meet the map in both, %.2f%% agree%s" % [
-			EYES[eye], size.x, size.y, 1000.0 * from.length(), both, 100.0 * agree / own.size(), "" if right else " (FAIL)"])
+		print("XR COPIES %s: %s by %s pixels, %.1f mm off the drone's camera; %d meet the map in both, %d in one, %.2f%% agree%s" % [
+			EYES[eye], size.x, size.y, 1000.0 * from.length(), both, unlike.size(), 100.0 * agree / own.size(), "" if right else " (FAIL)"])
 	print("XR COPIES %s" % ("PASS" if passed else "FAIL"))
 	get_tree().quit(0 if passed else 1)

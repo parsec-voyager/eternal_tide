@@ -3,10 +3,12 @@
 //! copies.gdshaderinc works its corners out from. A batch is good for any eye near the one it was picked for, so the
 //! thread is asked for the next one while the last is still whole, and the frame never waits for it.
 
+use super::cells::{self, whole_kinds};
 use super::mesh::{LEVELS, Seen, disk_level_of, level_of};
 use crate::panic_message;
 use crate::workers::slowed;
 use eternal_return_engine::chart::V3;
+use eternal_return_engine::copies::cells::Cell;
 use eternal_return_engine::copies::{Ask, Rules, Shown, pick};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
@@ -31,7 +33,8 @@ pub(super) struct Order {
 }
 
 /// A batch picked: the order it's for, how far from its eye it's good (map units), how fine it is (Picked::thin), its
-/// instances by level of detail, how many of how many pieces, and the time it took (s)
+/// instances by level of detail, how many of how many pieces, those of the pieces with a whole shape by their kind
+/// (cells::whole_kinds()), the nearest first, and the time it took (s)
 pub(super) struct Batch {
     pub order: Order,
     pub slack: f64,
@@ -39,11 +42,12 @@ pub(super) struct Batch {
     pub instances: [Vec<f32>; LEVELS],
     pub solids: usize,
     pub pieces: usize,
+    pub cells: Vec<Vec<f32>>,
     pub took: f64,
 }
 
 /// (y up, as drone::godot_axes())
-fn axes(v: V3) -> [f32; 3] {
+pub(super) fn axes(v: V3) -> [f32; 3] {
     [v[0] as f32, v[2] as f32, -v[1] as f32]
 }
 
@@ -67,7 +71,7 @@ fn instance(shown: &Shown, size: f64) -> [f32; FLOATS] {
 impl Batch {
     pub fn new(rules: &Rules, order: Order) -> Batch {
         let began = Instant::now();
-        let picked = pick(rules, &order.ask);
+        let mut picked = pick(rules, &order.ask);
         let mut instances: [Vec<f32>; LEVELS] = Default::default();
         for shown in &picked.solids {
             let far = shown.distance();
@@ -86,7 +90,15 @@ impl Batch {
             let level = if shown.flat { disk_level_of(pixels, 2.0 * second, inside) } else { level_of(pixels, seen) };
             instances[level].extend_from_slice(&instance(shown, order.size));
         }
+        // (a GPU works out no pixel that's behind what's there already)
+        let far = |cell: &Cell| cell.center.iter().map(|x| x * x).sum::<f64>();
+        picked.cells.sort_unstable_by(|a, b| far(a).total_cmp(&far(b)));
+        let cells = whole_kinds(rules).into_iter().map(|kind| {
+            let own = picked.cells.iter().filter(|cell| cell.kind == kind);
+            own.flat_map(|cell| cells::instance(cell, order.size)).collect()
+        });
         Batch {
+            cells: cells.collect(),
             slack: picked.slack,
             thin: picked.thin,
             instances,

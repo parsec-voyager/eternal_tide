@@ -1529,7 +1529,8 @@ The first step is written (`place.rs`, `surface.rs`, `copies.rs`), tested with n
 and flown (`ErCopies`, `.copies.json`, `tools/copies_map.py`); the third, the endless climb; the fourth, trees
 designed in Blender and exported (the add-on's `tools/copies_design.py`, `tools/export_map.py`); and the fifth, the
 nine-branch tree, but for its timing in the headset. The user asked for the rest up to a small forest straight through
-(23 December), knowing some of it may be redone.
+(23 December), knowing some of it may be redone. The seventh, the two old maps beside their old versions, is a draft
+(the user, 24 December: "do all 5"): which look, then the old code's end, are the user's to say.
 Last checked: 24 December.
 - The sponge and the bulb on the shared part flew the same as before, every frame's state alike over 24,000 frames,
   and drew the same pictures to the byte.
@@ -1575,6 +1576,20 @@ Last checked: 24 December.
   sent at all.
 - Nothing in a tree moves or changes shape as the drone comes nearer, only new twigs come in: flown at made-up trees
   step by step, everything drawn before is still there, where it was.
+- The two old maps, Cantor Cubes and Sierpinski, are on it as a draft (`copies/cells.rs`, `copies_cells.gdshaderinc`;
+  the same map files: [docs/maps.md](docs/maps.md)), to be flown beside today's before the old code goes. They have
+  no solid at any size, only finer dust, so a cube is whole while it's under 6 pixels wide, and then its gaps come in
+  where they are. All cubes that small would be 3 million triangles; drawn is a piece 1/20 as big as it's far, and
+  each pixel's ray goes on through the lattice inside it. All round the drone, over 1,000 places at the headset's
+  pixels: 71,000 triangles typically and 95,000 at most for the cubes (411,000 and 579,000 today), 83,000 and 106,000
+  for the Sierpinski. The picture and the engine's rays agree for 99.98% of the pixels or more, at the start, a
+  hundred pieces up and in each eye of the stand-in headset, and a view 1e65 times closer is the same however it was
+  reached. In software a frame takes 0.55 to 0.6 of today's. On the Mac and in the headset it isn't timed, and there the
+  pixels' work will count, not the triangles. Theirs to say, from films: specks of 6 pixels, or blocks of 20 with
+  today's bold cubes.
+- Selected again when it's some nine times bigger than it's far from the nearest speck, the drone is held off that
+  one by its floor and is at the next at once, its size jumping (random controls, 24 December; today's maps have no
+  floor). A flight that starts ten of its sizes off doesn't come there.
 - A start picked at random beside the home branch was inside another tree's branch in 1 of 20 to 1 of 75 endless trees
   tried. Its distance doesn't tell (a wall's is the same from both sides, and stop at surface then holds the drone
   in), so the engine is asked whether it's inside (`Flown::inside()`), and the map's loading warns of it.
