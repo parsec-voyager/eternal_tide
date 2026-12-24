@@ -1117,13 +1117,18 @@ func apply_link() -> void:
 		spectating.settings()
 
 
+## What the map is drawn at now: 1 / the viewer's size (the drone's times its camera's own, the Camera control's).
+## render_scale is this as the last frame was drawn, till scale_view()
+func map_scale() -> float:
+	var drone: float = map.view_scale() if map.has_method("view_scale") else (map.drone_scale() if map.has_method("drone_scale") else 1.0)
+	return 1.0 / drone if drone > 0.0 and is_finite(drone) else 1.0
+
+
 ## The map scaled to the drone about the camera (render_scale), and the fog's distance with it: the frame's, set
 ## after its flight and the map's tick (in the headset by xr.gd's place(), just before the frame is drawn, the view
 ## ending no further than far_most drawn units)
 func scale_view(far_most := INF) -> void:
-	# (the viewer's size: the drone's times its camera's own, the Camera control's)
-	var drone: float = map.view_scale() if map.has_method("view_scale") else (map.drone_scale() if map.has_method("drone_scale") else 1.0)
-	render_scale = 1.0 / drone if drone > 0.0 and is_finite(drone) else 1.0
+	render_scale = map_scale()
 	map.scale = Vector3.ONE * render_scale
 	if map_fog:
 		# (a view ended short of the map's clip end, far_most drawn units, has its fog brought in by as much: the fog
