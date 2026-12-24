@@ -171,7 +171,9 @@ tests, its window drawn by Metal, on this repo's own maps and those its tools ma
   the game's, `-f script=tools/<name>.sh` for a script of the branch's own as well (`-f what=script`: that alone).
 - Never on every push: GitHub has few Macs. Of the first 14 jobs (23 and 24 December 2026) 8 got one, after 3 seconds
   to 19 minutes, and 6 were cancelled after 15 to 24 with "not acquired by Runner". That's GitHub's capacity, not the
-  code: run it again. Once there it takes under an hour: the extension 7 minutes, the game's tests 32, the engine's 12.
+  code: run it again.
+- It takes the extension and the engine's tests that `mac_builds.yml` made on Linux for the branch's Rust code. If
+  those aren't there yet (the first 10 minutes after a push), it builds them itself, some 15 minutes longer.
 - What a pass there leaves out: the maps that aren't public. A flat one is flown in the place of the torus and the smooth
   maps (the runner's line names it), so nothing there bends or has corners or seams but the spheres. A change to the
   floor, the frames or a smooth map still flies its own maps on the user's Mac.
