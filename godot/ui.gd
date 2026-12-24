@@ -529,6 +529,11 @@ func _process(delta: float) -> void:
 ## Your settings written at once where the app closes or is set aside (Quit, the window closed, the headset taken
 ## off), not SAVE_AFTER on: a change made in that last half second was lost
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_EXIT_TREE:
+		# (one left to the thread pool as the game closes was let go after the scripts it's made of: a crash)
+		for saving in savings:
+			WorkerThreadPool.wait_for_task_completion(saving)
+		savings.clear()
 	if dirty and what in [NOTIFICATION_EXIT_TREE, NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED]:
 		write_profile()
 
@@ -1891,6 +1896,10 @@ func has_thumbnail() -> bool:
 	return borrowed or FileAccess.file_exists(thumbnail_path(map_name))
 
 
+## The maps' pictures being saved now (keep_thumbnail()), by the thread pool's numbers
+var savings: Array[int] = []
+
+
 ## A picture of the view (main.gd's, without the panel, HUD or text) kept as a map's. It's made small and saved on
 ## another thread, and put on the map's card alone: done in a frame, with every card made anew, that frame took an eighth
 ## of a second, two seconds into each map's first flight (on the user's Mac, 24 December 2026)
@@ -1905,9 +1914,11 @@ func keep_thumbnail(image: Image, name: String) -> void:
 		# (whole or not at all, if the game's quit meanwhile)
 		if image.save_png(path + ".part") == OK:
 			DirAccess.rename_absolute(path + ".part", path))
+	savings.append(saving)
 	while not WorkerThreadPool.is_task_completed(saving):
 		await get_tree().process_frame
 	WorkerThreadPool.wait_for_task_completion(saving)
+	savings.erase(saving)
 	for map in map_cards:
 		if name_of(map) == name:
 			map_cards[map].icon = ImageTexture.create_from_image(image)
