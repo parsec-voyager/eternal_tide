@@ -50,7 +50,8 @@ make_map() {
   [[ -f $to ]] && return
   mkdir -p $out/made
   case $like in
-    menger|mandelbulb|climb|odd|forest) ;;
+    menger|mandelbulb|climb|odd|forest|cantor) ;;
+    sierpinski) cp ${here:h}/vectors/maps/sierpinski.fractal.json $to; return ;;   # the old map's file read as copies
     fork_near) start=($close) ;;
     fork_deep) start=($close --down $(repeat 200 print straight leaning mirrored)) ;;   # 240 decades down a branch
     fork_inside) start=(--center 0.01 0.0 0.55 --unit 0.0001 --look 0.05 0.02 0.999) ;;   # in a branch

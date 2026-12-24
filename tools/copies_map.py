@@ -15,6 +15,9 @@ shape is one of:
   and a bent one that ends in four of odd angles and sizes.
 - "forest": 44 trees on a round island, each of one of four kinds picked by the seed, which also says where they
   stand and how big each is. The forest has an edge; every tree in it goes on for ever.
+- "cantor": the Cantor cubes, a cube's eight corners each a third its size and made of its own eight, without a biggest:
+  a kind with a whole shape and no solids. (The add-on's digit fractals, this one and the Sierpinski tetrahedron, need
+  no making: a .fractal.json copied to a name that ends in .copies.json is read as one.)
 
 A map point p is at center + unit p of the home piece: the center three decimal strings, exact to their last digit, so a
 map can start any number of digits down (--center x y z --unit u, a digit of the center for each of the unit's and a few
@@ -265,6 +268,19 @@ def forest(seed):
     return {"kinds": kinds, "home": "forest", "endless": False, "seed": seed}
 
 
+def cantor(seed):
+    # (a color a face, the low and the high along x, y and z; and a shade a corner)
+    faces = [[0.55, 0.30, 0.12], [0.93, 0.62, 0.20], [0.20, 0.22, 0.52], [0.30, 0.62, 0.92], [0.42, 0.10, 0.30],
+             [0.90, 0.32, 0.55]]
+    corners = [[x, y, z] for x in (0, 2) for y in (0, 2) for z in (0, 2)]
+    copies = [{
+        "id": "".join(map(str, corner)), "kind": "cube", "position": [(place - 1) / 3 for place in corner],
+        "turn": [1.0, 0.0, 0.0, 0.0], "scale": 1 / 3, "color": [round(1.0 - 0.05 * k, 2)] * 3,
+    } for k, corner in enumerate(corners)]
+    cube = {"whole": {"shape": "cube", "colors": faces}, "copies": copies}
+    return {"kinds": {"cube": cube}, "home": "cube", "endless": True, "seed": seed}
+
+
 def carried(copy, v, point):
     """A point of a copy's (Decimals) in the piece that holds it, or a way of its"""
     # (a turn's numbers as the engine takes them, to 2^-60: its rules.rs)
@@ -302,6 +318,7 @@ SHAPES = {
     "climb": (climb, 2, ["1.1", "-2.9", "1.3"], [-1.0, 2.9, -0.3]),
     "odd": (odd, 4, ["1.1", "-2.9", "1.3"], [-1.0, 2.9, -0.3]),
     "forest": (forest, 1, ["9.6", "-3.8", "2.5"], [-9.6, 3.8, -1.5]),
+    "cantor": (cantor, 1, ["0.03", "-0.02", "0.01"], [0.7, 0.6, 0.35]),
 }
 
 
