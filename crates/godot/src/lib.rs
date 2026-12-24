@@ -267,7 +267,7 @@ pub struct ErSurfaceMap {
     /// (the frames' since Piece Size, 16 December 2026, by pixels: piece_px)
     detail: f64,
     view_reach: bool,
-    /// What the host tells its frames: Piece Size, the device's reach cap and ceiling, Plainer Far Arches' pixels
+    /// What the host tells its frames: Piece Size, the device's reach cap and ceiling, Plainer Far Frames' pixels
     frames_host: frames::HostSettings,
     /// The drone as the core flies it (its place is the camera's)
     drone: Drone,
@@ -849,7 +849,7 @@ impl ErSurfaceMap {
         self.frames_host.set_pieces_most(thousands);
     }
 
-    /// The host's Plainer Far Arches (main.gd's: the panel's): the frames' pieces a little way off drawn with their
+    /// The host's Plainer Far Frames (main.gd's: the panel's): the frames' pieces a little way off drawn with their
     /// solids' coarser levels of detail, as far as they stay within frames::FAR_PIXELS of a headset's eye of the full
     /// ones (frames::Here::lod); off, every piece in full
     #[func]

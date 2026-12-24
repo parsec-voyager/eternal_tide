@@ -6,11 +6,11 @@
 
 In Eternal Tide, size is one more direction to fly in. Dive at a surface and you shrink as you near it, so you never
 reach the ground: the pattern below opens into a smaller one, and that into a smaller one again, for as long as you
-keep diving. Climb and you grow, until the arches you were just weaving between are specks far below. The drone has
+keep diving. Climb and you grow, until the gates you were just weaving through are specks far below. The drone has
 real momentum and handles the same at every size, whether you're as big as a mountain or as small as a grain of sand.
 
 The worlds are made to be fallen into. There are spheres, rings, knots and planes covered in endless tilings, with
-frames of posts and horseshoe arches standing on them, and some of the patterns, like Penrose's, never repeat. There
+open frames of posts and beams standing on them, and some of the patterns, like Penrose's, never repeat. There
 are fractals: a Sierpinski tetrahedron, Cantor cubes made of ever smaller gem-colored ones, and the Mandelbrot set as
 a floor to skim over. And there's the Earth, from orbit down to the rooftops, in Google's photorealistic 3D tiles.
 

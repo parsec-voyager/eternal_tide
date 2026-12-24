@@ -213,7 +213,7 @@ func home_frame(delta: float) -> void:
 
 
 ## This frame's move of the home view, as the flight's controls (easy.gd's: the view turned and kept level, with the
-## drone's own move, which needs no thrust): down from the map's start to among its arches, then on over them, slowly
+## drone's own move, which needs no thrust): down from the map's start to among its frames, then on over them, slowly
 ## turning. The headset's stands still: nothing moves by itself about a wearer who has just put it on.
 func drift(delta: float) -> Dictionary:
 	var fresh: bool = drift_of != main.loads

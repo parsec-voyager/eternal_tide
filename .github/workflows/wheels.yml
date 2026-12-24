@@ -23,7 +23,9 @@ on:
     tags: ["v*"]
     paths-ignore: &unread ["**.md", "docs/**", "**.gd", "**.gd.uid", "**.tscn", "tools/**.sh", "tools/regress_tests.txt",
                            ".github/workflows/game.yml", ".github/workflows/mac.yml", ".github/workflows/mac_builds.yml"]
+  # (a draft runs nothing: AGENTS.md, "Git")
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths-ignore: *unread
   workflow_dispatch:
 
@@ -41,6 +43,7 @@ defaults:
 jobs:
   wheel:
     name: ${{ matrix.platform }}
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -49,15 +52,12 @@ jobs:
           - platform: windows-x64
             runner: windows-latest
             target: x86_64-pc-windows-msvc
-          - platform: windows-arm64
-            runner: windows-11-arm
-            target: aarch64-pc-windows-msvc
           - platform: linux-x64
             runner: ubuntu-latest
             target: x86_64-unknown-linux-gnu
             # Blender's Linux builds need glibc 2.28, like the add-on's SDL wheel
             manylinux: "2_28"
-    steps:
+    steps: &wheel
       - uses: actions/checkout@v7
 
       # Blender 5.2 bundles Python 3.13. The wheel is abi3 (3.11+), so this is only the Python it's tested with.
@@ -86,12 +86,14 @@ jobs:
           ERC_IMPL=reference python -I python/tests/test_vectors.py
           python -I python/tests/test_tools.py
 
+      # A pull request's is built as the tests are, by the quick profile and on Linux outside the manylinux image, in a
+      # minute less: the code is the same, and nobody is sent it. Those of main and of a release are as they ship
       - name: Build wheel
         uses: PyO3/maturin-action@v1
         with:
           target: ${{ matrix.target }}
-          manylinux: ${{ matrix.manylinux || 'auto' }}
-          args: --release --out target/wheels
+          manylinux: ${{ github.event_name == 'pull_request' && 'off' || matrix.manylinux || 'auto' }}
+          args: ${{ github.event_name == 'pull_request' && '--profile quick' || '--release' }} --out target/wheels
 
       # The test script imports the package from python/, so the wheel is unpacked over it: its __init__ and
       # reference.py are this commit's own files, and its _native module is what gets tested.
@@ -108,11 +110,26 @@ jobs:
           path: target/wheels/*.whl
           if-no-files-found: error
 
+  wheel-arm64:
+    # Windows on ARM: after a merge, for a release and by hand (`gh workflow run wheels.yml --ref <branch>`), not for a
+    # pull request. Of 160 runs on 24 December 2026 none failed there alone, and each took 10 minutes of a machine that
+    # another change was waiting for
+    name: windows-arm64
+    if: github.event_name != 'pull_request'
+    runs-on: windows-11-arm
+    strategy:
+      matrix:
+        include:
+          - platform: windows-arm64
+            target: aarch64-pc-windows-msvc
+    steps: *wheel
+
   rustfmt:
     # The crates laid out as crates/rustfmt.toml says, every agent's Rust alike, so no change carries another's
     # reformatting (the whole of them formatted once, 21 December 2026: the layout had drifted from it, 1,850 lines past
     # its width). The release doesn't wait on it: the layout changes no wheel.
     name: rustfmt
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -129,7 +146,7 @@ jobs:
     # A v* tag publishes these platforms' wheels as one release, the add-on's download source (the Mac's wheel is
     # attached to it by tools/mac_wheel.sh)
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: wheel
+    needs: [wheel, wheel-arm64]
     runs-on: ubuntu-latest
     permissions:
       contents: write

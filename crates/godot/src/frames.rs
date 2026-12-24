@@ -79,9 +79,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, mpsc};
 use std::time::Instant;
 
-mod arches;
 mod builder;
 mod frames_map;
+mod gates;
 mod giants;
 mod inside;
 mod layout;
@@ -116,7 +116,7 @@ pub fn set_grid(chunks: usize) {
 /// A headset eye's pixels a radian (20 a degree), which the level of detail's error is told in
 pub(crate) const PIXELS_A_RADIAN: f64 = 1146.0;
 
-/// The host's Plainer Far Arches: the pixels of a headset's eye a coarser solid's surface may be off from the full
+/// The host's Plainer Far Frames: the pixels of a headset's eye a coarser solid's surface may be off from the full
 /// one's (Here::lod). A headset's GPU goes with the triangles sent (some 4 ms a million, 2026-12-04), and a plane map's
 /// are mostly its pieces a little way off, 128 to 256 pixels across: at 14 the beam's 56 triangles of its 112 stand
 /// from some 4.5 of its lengths away, under some 256 pixels across ("visibly more angular there").
@@ -125,7 +125,7 @@ pub const FAR_PIXELS: f64 = 14.0;
 /// What a host tells its frames, ErSurfaceMap's and ErSphere's alike (each one's #[func]s a line into this; three
 /// commits of 16 December each changed both hosts' copies): Piece Size (pixels of a headset's eye), the furthest a
 /// level is built (cells, the device's; infinite: none), the device's ceiling (pieces; 0: none), and the pixels a
-/// coarser solid may be off by (Plainer Far Arches' FAR_PIXELS, a test's --frames-lod; 0: every piece in full)
+/// coarser solid may be off by (Plainer Far Frames' FAR_PIXELS, a test's --frames-lod; 0: every piece in full)
 #[derive(Clone, Copy, Debug)]
 pub struct HostSettings {
     pub piece_px: f64,
@@ -156,7 +156,7 @@ impl HostSettings {
         self.pieces_most = if thousands > 0.0 { 1000.0 * thousands } else { 0.0 };
     }
 
-    /// Plainer Far Arches on or off
+    /// Plainer Far Frames on or off
     pub fn set_far_arches(&mut self, on: bool) {
         self.lod = if on { FAR_PIXELS } else { 0.0 };
     }
@@ -465,7 +465,7 @@ pub struct Here<'a> {
     /// The most instanced pieces drawn (the host's, by the device: a ceiling, no longer a setting); 0: no limit
     pub most: f64,
     /// The pieces' level of detail: the pixels of a headset's eye a coarser solid's surface may be off from the full
-    /// one's (the host's Plainer Far Arches: FAR_PIXELS; a test's --frames-lod); 0: every piece in full
+    /// one's (the host's Plainer Far Frames: FAR_PIXELS; a test's --frames-lod); 0: every piece in full
     pub lod: f64,
     /// How many of a cells map's coarsest levels are kept whole, where they're small enough (the map's
     /// global_points): 1 is the coarsest alone, as the add-on keeps it
@@ -918,12 +918,20 @@ impl Frames {
                 _ => view::Look::Whole,
             };
             view::look(slot, by, &mut trims, &mut looked);
+            // (with every face drawn from both sides anyway, a test's, no level is given the other material for an eye
+            // inside a piece: Godot draws by material, and of two faces in one place another was drawn last. Everything
+            // drawn has no eyes to end it by: a level left so stayed so, frames_view.gd's odd pixels, 24 December 2026)
+            if self.both && slot.open {
+                slot.open_for = 0;
+                inside::open(slot, self.bins, false, [&self.material, &self.giants.material]);
+            }
             // An eye may see a piece's faces from behind, inside it or with it cut open by the clip start: its level
             // drawn from both sides then
             if let (Some(local), false) = (&local, self.under) {
                 let size = slot.node.get_global_transform().basis.col_a().length() as f64;
                 let reach = local.widen + (clip / size) as f32;
-                let open = inside::reached(slot, self.bins, (&self.bounds, &self.faces), local.eye, reach);
+                let open =
+                    !self.both && inside::reached(slot, self.bins, (&self.bounds, &self.faces), local.eye, reach);
                 inside::open(slot, self.bins, open, [&self.material, &self.giants.material]);
                 looked.open += slot.open as usize;
             }
@@ -1464,7 +1472,7 @@ impl Frames {
             cost_cells: motion.costs.guess("parts", 1.0, map.cost_first),
             cost_whole: motion.costs.guess("parts whole", 1.0, map.cost_first),
         };
-        // The pieces' level of detail: a level laid out for another (the host's Plainer Far Arches switched, or a
+        // The pieces' level of detail: a level laid out for another (the host's Plainer Far Frames switched, or a
         // build asked before) laid out again, as it would be built now
         let limit = detail_angle(here.lod);
         // ... and a level kept whole, never built again, laid out again about the drone once it's flown half of what

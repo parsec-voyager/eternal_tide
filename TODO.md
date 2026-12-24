@@ -22,6 +22,16 @@ those. The user's order (21 December): every known bug, and any new bug or regre
 anything that draws fewer triangles or otherwise changes the look (section 2, and those parts of the 72 frames a
 second item): how well the engine can be designed first, its appearance after. Each item says where it stands and what's left; how it got there is in the commits.
 
+### [~] The arches out of the 3D frames
+
+The user, 24 December: "i want you to remove the circular arch portion of this design, i want there to only be vertical
+and horizontal bars". The add-on's design (`designs.frames_settings()`), the public test maps, the lesson (its targets
+are gates of two posts and a beam, `ErSurfaceMap.gates()`) and the menu's pictures have only posts and beams. A map
+keeps its own copy of the design: the user's .blend files are done (39 of 128 had it, 24 December, with the add-on's
+`tools/batch_edits/frames_without_arches.py`, each backed up). Left: the game's exported files on the Mac, then the app
+with them on the headset. Pictures elsewhere (the store pages' drafts) still have the arches.
+Last checked: 24 December 2026.
+
 ### [~] Pops where builds land late (the slow dive's jumps)
 
 A jump of 2 to 9% of the picture in one frame of a slow dive, at loops 14 to 28, on `monkey_triangles_smooth`. With
@@ -1663,9 +1673,14 @@ Last checked: 24 December.
 - Real species (the user, 24 December: "i want to explore some actual tree species. remove the trees from this map that
   are basically copies of each other so we can clear some space. start by adding a queen annes lace flower. the spirals
   within spirals is a visual feature ive always loved about this plant"): one tree of each kind is left, with the lace in
-  the middle ([docs/maps.md](docs/maps.md), "The forest"). Next: more species, as the user picks them. By the count (1,000
+  the middle ([docs/maps.md](docs/maps.md), "The forest"). Then a monkey puzzle tree and a dragon tree ("do both the
+  monkey puzzle tree and dragon tree"). Next: more species, as the user picks them. By the count before those two (1,000
   places, as above): by and in the lace 420,000 to 460,000 triangles in a typical view, 590,000 to 680,000 in one of ten
-  and 1.1 million at most; among the trees 270,000 and 540,000 at most. Not timed yet.
+  and 1.1 million at most; among the trees 270,000 and 540,000 at most. With them (300 places): by the monkey puzzle
+  890,000 to 1.05 million typically and 2.1 million at most, by the dragon tree 850,000 to 980,000 and 1.6 million, by
+  the lace 720,000 and 1.15 million, among the trees 540,000 and 1.1 million. That's past what the headset was timed at:
+  time it there. If it's too slow, 34 leaves a branch in place of 55, 27 in a tuft in place of 34 and smaller trees in
+  the tufts take off a quarter to a third.
 - Nothing in a tree moves or changes shape as the drone comes nearer, only new twigs come in: flown at made-up trees
   step by step, everything drawn before is still there, where it was.
 - The two old maps, Cantor Cubes and Sierpinski, are on it too (`copies/cells.rs`, `copies_cells.gdshaderinc`;
