@@ -308,6 +308,8 @@ pub struct Tileset {
     /// The tile ground() last found the ground in
     ground_tile: Option<usize>,
     around: Option<Around>,
+    /// Whether what a shape's inside hides is chosen all the same (choose_hidden())
+    hidden_too: bool,
 }
 
 impl Tileset {
@@ -386,6 +388,7 @@ impl Tileset {
             unread: None,
             ground_tile: None,
             around: None,
+            hidden_too: false,
         };
         tileset.reset();
         tileset
@@ -826,12 +829,12 @@ impl Tileset {
     /// and, in view or not, as finely as if in view, the drone's ground as it moves until the next selection: within
     /// AROUND times `around` (its distance to it, meters) of the camera, and straight down from anywhere within
     /// AROUND - 1 times around of it. motion: the camera's velocity (meters a second) and how fast the view turns
-    /// (radians a second), if it counts.
+    /// (radians a second), if it counts. nearest: how far the nearest ground is from the camera, as far as it's known.
     ///
     /// The tree is walked a depth at a time: down, which nodes are in view and which of them refine into their
     /// children; up, how many holes each one's part of the view has (tiles not in yet); then what's drawn, what stands
     /// in for holes, and what's wanted.
-    fn select(&mut self, view: &View, around: f64, motion: Option<(V3, f64)>) -> Selection {
+    fn select(&mut self, view: &View, around: f64, nearest: f64, motion: Option<(V3, f64)>) -> Selection {
         struct Visit {
             index: usize,
             viewed: bool,
@@ -853,6 +856,13 @@ impl Tileset {
         let down = times(self.globe.up_and_height(camera).0, -1.0);
         let camera_reach = (d_camera > occluder).then(|| (occluder / d_camera).acos());
         let (ball, margin) = (AROUND * around, (AROUND - 1.0) * around);
+        // On a shape, what its inside hides instead of a horizon, from wherever the camera gets to before the next
+        // selection (and each eye)
+        let shadows = match self.globe {
+            Globe::Shape(shape) if !self.hidden_too => shape.shadows(camera, SELECT_MOVE * nearest),
+            _ => None,
+        };
+        let mut hidden: Vec<bool> = vec![false];
         let mut visits: Vec<Visit> = Vec::new();
         let mut bounds: Vec<usize> = vec![0];
         let mut prefetched: Vec<(usize, f64)> = Vec::new();
@@ -860,7 +870,8 @@ impl Tileset {
         let mut level = 0;
         while !current.is_empty() {
             let mut next: Vec<usize> = Vec::new();
-            for &index in &current {
+            let mut next_hidden: Vec<bool> = Vec::new();
+            for (at, &index) in current.iter().enumerate() {
                 let node = &self.nodes[index];
                 let c = sub(node.center, camera);
                 let (r, distance) = (node.radius, length(c));
@@ -883,6 +894,12 @@ impl Tileset {
                     let reach = camera_reach + (occluder / (q + r).max(occluder)).min(1.0).acos();
                     seen = angle - spread <= reach;
                 }
+                // (under one that is, so is everything)
+                let mut behind = hidden[at];
+                if let (true, Some(shadows)) = (seen && !behind && level > 0, &shadows) {
+                    behind = shadows.hide(c, &node.axes, &node.halves);
+                }
+                seen &= !behind;
                 let mut viewed = seen;
                 // The ground straight below the camera and around it, in view or not: the drone measures to it. Only
                 // down to the planet's center: beyond it is the far side, whose ground isn't below.
@@ -941,11 +958,12 @@ impl Tileset {
                 if count > 0 && (link || refine) {
                     let first = node.first_child as usize;
                     next.extend(first..first + count as usize);
+                    next_hidden.resize(next.len(), behind);
                 }
                 visits.push(Visit { index, viewed, under, near, kind, count, refine, replaced });
             }
             bounds.push(visits.len());
-            current = next;
+            (current, hidden) = (next, next_hidden);
             level += 1;
         }
         let n = visits.len();
@@ -1252,7 +1270,7 @@ impl Tileset {
             self.selections += 1;
             // (the next of the failed loads still to come due, if any)
             self.retry_next = self.retries.values().map(|r| r.1).filter(|at| *at > now).fold(f64::INFINITY, f64::min);
-            let mut selection = self.select(view, around, moving.then_some((velocity, turning)));
+            let mut selection = self.select(view, around, nearest, moving.then_some((velocity, turning)));
             (selection.camera, selection.forward, selection.key) = (view.camera, view.forward, key);
             (selection.made, selection.version, selection.smear) = (self.now(), version, smear);
             kept.latest = Some(selection);
@@ -1272,6 +1290,12 @@ impl Tileset {
             self.prune();
         }
         again
+    }
+
+    /// Tiles a shape's inside hides chosen all the same, or left out again: a test's, to time what that saves
+    pub fn choose_hidden(&mut self, on: bool) {
+        self.hidden_too = on;
+        self.version += 1;
     }
 
     /// The drone's view's latest selection (selection()): the one the ground is measured in
