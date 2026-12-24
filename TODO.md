@@ -882,23 +882,6 @@ working memory and the n 16 recuts measured on the Mac as above, the supplier's 
 timed as above, the late replay cuts measured again from a cool Mac; the headset's soak of c575d49 as above (SOAK FAIL
 by 2 frames, both the renderer's; the rung cuts' seconds over 20 ms 7).
 
-### [ ] A far-off frames level now and then holds fewer tiles than the window it's built for
-
-A lead, not run down. Two stores of kept levels given the same calls (the scratch build that proved the kept
-levels' trim, neither store trimmed) should hand a far-off frames build the same tiles within its window. In 30 s
-dives at 32 heights a second they did not for 3 of 3,926 levels on the Penrose plane (2 to 26 tiles well inside
-the window in one and not in the other, levels 32 to 37 coarser than the finest drawn), and the tint's bar under
-the drone differed twice in 2,948 answers (a level 60 coarser, the same 2,097 tiles in both); with one store
-trimmed the counts are the same (3 and 4 of 4,100 and 1,740 levels, the bar once in 3,000), in levels the trim
-never touches. Builds' own tiles never differed inside their windows. Suspected, not shown: a frames build that
-cuts a level for its own window without waiting (`Levels::tiles_apart()`) keeps its cut over a kept one that
-doesn't cover that window, and the far-off build then reads a level that no longer covers its own; or the scratch
-build's second store sees the calls in another order. What it would look like: a far-off level drawn with a few
-tiles' frames missing for one build.
-Origin: found 22 December 2026 by the comparison build for the kept levels' trim (a scratch patch, not in the
-repository).
-Last checked: 2026-12-22, 77b3169: the counts above, without a screen on a Linux machine.
-
 ### [ ] 72 frames a second in the headset on every map
 
 A 15-minute soak after a battery is a hot headset's (18 December: `darb_torus_smooth_frames`, 50 degrees, its

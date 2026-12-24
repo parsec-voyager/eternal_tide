@@ -18,10 +18,11 @@
 //! A substitution rule's map (Penrose, Darb-i Imam: the add-on's parts_substitution.py) the same way, with the
 //! engine's calls for a rule: its frames stand on the corners and edges of a level's tiles (sub_pieces::build, round
 //! the corner nearest the drone's foot), on every level_step-th level only (Penrose's every other one, phi^2 apart:
-//! on every level they were dense), a level's cells its tiles' edge there (sub_pieces::cell_size). Its levels' tiles
-//! come from the map's kept levels, which the floor's workers cut and share, so every build is on the level builder's
-//! thread (never on the frame's: a level's tiles may wait for a cut), and its giant levels' windows are
-//! sub_giants::build on theirs. The pieces come out as a cells map's, and are instanced and placed the same way.
+//! on every level they were dense), a level's cells its tiles' edge there, as small as a smooth map's corner of few
+//! faces makes them (Surface::rule_cell). Its levels' tiles come from the map's kept levels, which the floor's workers
+//! cut and share, so every build is on the level builder's thread (never on the frame's: a level's tiles may wait for a
+//! cut), and its giant levels' windows are sub_giants::build on theirs. The pieces come out as a cells map's, and are
+//! instanced and placed the same way.
 //!
 //! A sphere map's (ErSphere: the add-on's parts_sphere.py on the cube, with parts_ico.py on the icosahedron) the same
 //! way again, with the engine's calls for its layout (the third lattice kind, [`Lattice::Sphere`]; the two layouts'
@@ -1045,17 +1046,18 @@ impl Frames {
         // Each level's cells where the drone is (surface.cell_sizes()): at the anchor where the face folds flat there.
         // A rule's level's, its tiles' edge on the face below (parts_substitution's cell_sizes()), measured from the
         // level whose tiles are about a map unit at the anchor (its unit_level()), a level the rule's loop factor finer
-        // than the next coarser. A sphere's measured at the anchor (parts_sphere's cell_sizes(): the chart changes
-        // them smoothly and little between the anchor and the drone, which the anchor follows), from the level whose
-        // cells are about a unit there (its layout's), measured alone as the add-on's are, 2 times the next finer's.
+        // than the next coarser, and as pinched as the surface is by a smooth map's corner of few faces, as its floor's
+        // are. A sphere's measured at the anchor (parts_sphere's cell_sizes(): the chart changes them smoothly and little
+        // between the anchor and the drone, which the anchor follows), from the level whose cells are about a unit there
+        // (its layout's), measured alone as the add-on's are, 2 times the next finer's.
         let (from, ratio, size): (i64, f64, Box<dyn Fn(i64) -> f64 + '_>) = match (&here.on, rule) {
             (Lattice::Surface(s), Some(rule)) => {
                 let (b, w) = (s.below, s.world);
                 let edge = face_size(s.map, w.face);
                 let level = ((w.rho * edge).ln() + here.levels as f64 * std::f64::consts::LN_2) / rule.log_loop;
-                let unit = face_size(s.map, b.face);
+                let (unit, pinched) = (face_size(s.map, b.face), s.map.pinched(w, here.levels, b));
                 let (rho, levels) = (w.rho, here.levels);
-                let size = move |level: i64| sub_pieces::cell_size(rule, rho, unit, levels, level);
+                let size = move |level: i64| s.map.rule_cell(rule, &pinched, rho, unit, levels, level);
                 ((level.floor() as i64).max(0), rule.loop_factor, Box::new(size))
             }
             (Lattice::Surface(s), None) => {
@@ -1644,8 +1646,9 @@ impl Frames {
                     world: s.world.clone(),
                     round: Round::Foot {
                         foot: [0, 1, 2].map(|i| s.below.foot[i] * s.world.rho + ahead[i]),
-                        cell: sub_pieces::cell_size(
+                        cell: s.map.rule_cell(
                             rule,
+                            &s.map.pinched(s.world, here.levels, s.below),
                             s.world.rho,
                             face_size(s.map, s.world.face),
                             here.levels,

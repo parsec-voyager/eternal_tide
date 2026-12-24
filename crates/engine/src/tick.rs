@@ -207,6 +207,51 @@ pub fn pinch(
     mesh.pinched(under.face, far, |k| mesh.off_corner(under.face, k, ends))
 }
 
+/// How pinched the surface is where the drone is ([`pinch`]) as a level's own tiles have it: one far bigger than the
+/// drone's height reaches out to where the surface is less so
+#[derive(Debug, Clone, Copy)]
+pub struct Pinched {
+    face: usize,
+    /// How far the point below is from each of its face's corners ([`Mesh::off_corner`]), and the drone's height (a
+    /// share of the face's side)
+    off: [f64; 4],
+    height: f64,
+    /// The face's side (map units), its log: past a float's range deep down
+    side: f64,
+}
+
+/// No more rounds than this for a tile's own size ([`Pinched::size`]: each has the last's error, its log, times the
+/// share a power is of itself and 1, half by a corner of three faces), and none once it's this near
+const SIZE_ROUNDS: usize = 24;
+const SIZE_NEAR: f64 = 1e-3;
+
+impl Pinched {
+    /// Where the drone is, on a world of n cells across a face (levels of them), its map's rho
+    pub fn at(mesh: &Mesh, corner_edges: &[f64], n: &IBig, levels: i64, rho: f64, under: &Under) -> Pinched {
+        let (edge, ends) = (edge(mesh, corner_edges, n, under), ends(n, under));
+        let across = levels as f64 * std::f64::consts::LN_2;
+        let mut off = [1.0; 4];
+        (0..mesh.sides(under.face)).for_each(|k| off[k] = mesh.off_corner(under.face, k, ends));
+        let height = ((under.height.abs() / edge).ln() - across).exp();
+        Pinched { face: under.face, off, height, side: (rho * edge).ln() + across }
+    }
+
+    /// How big a tile is there that would be `size` by its face's (map units)
+    pub fn size(&self, mesh: &Mesh, size: f64) -> f64 {
+        let mut own = size;
+        for _ in 0..SIZE_ROUNDS {
+            let out = self.height + (own.ln() - self.side).exp();
+            let last = std::mem::replace(&mut own, size * mesh.pinched(self.face, out, |k| self.off[k]));
+            // (Not ">": a size that isn't a number is what it is)
+            #[allow(clippy::neg_cmp_op_on_partial_ord)]
+            if !((own / last - 1.0).abs() > SIZE_NEAR) {
+                break;
+            }
+        }
+        own
+    }
+}
+
 /// The drone's height over the surface and its foot (map units: rho times the mesh's), the height at least 1e-300
 pub fn drone(under: &Under, rho: f64) -> (f64, V3) {
     (py_max(under.height.abs() * rho, 1e-300), [rho * under.foot[0], rho * under.foot[1], rho * under.foot[2]])

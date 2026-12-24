@@ -548,6 +548,9 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-24 nothing held the size a level is chosen by (`surface_tile()`) to the surface's own where the drone is: right by a
   corner of three faces it was a thousand times too much, and the game drew levels a thousand times too fine -> the
   engine's `pinched_tiles.rs`: beside the chart's own steps by every corner of 3 to 6 faces of two smooth maps.
+- 12-24 the same of the 3D frames' levels: by a corner of three faces their cells were eight times and more smaller than
+  the levels were chosen by, and a far-off one lacked half the beams in its window -> `frames_by_corners.rs`
+  (crates/surface): each level's beams beside the cells it's said to have, by such a corner and off it.
 - 12-24 the Earth's floor was tested against slopes and creases, never between two walls nearer together than itself:
   their planes meet far off, and a drone put under a town was moved there, 955 km in one frame -> `between_two_walls`
   (crates/earth/src/flight.rs).
