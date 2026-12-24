@@ -51,7 +51,7 @@ would wait for SteamVR to come up, or bring it up, on each computer that has it.
   A make that isn't here is flown by OpenXR's names for any controller, or is taken for one of these by its own program.
 - Where the wearer is and looks is where the drone is and looks, set as the game starts, again as a flight begins from the
   start menu, and whenever they ask their headset's program to center the view. The Quest does the first by itself.
-- As much of a map is drawn as on the screen, not the Quest's share of it (Floor Detail 100%, no Plainer Far Arches, the
+- As much of a map is drawn as on the screen, not the Quest's share of it (Floor Detail 100%, no Plainer Far Frames, the
   screen's ceiling of pieces), with 4x antialiasing and no foveation: each a default, in the panel. Ease Fast Dives is on,
   as in the Quest.
 - The headset's own rate (90 Hz, 120, 144) is left as it is.

@@ -1,14 +1,14 @@
 extends CanvasLayer
 ## The first lesson, some three minutes on the smooth Darb torus (the menu's First Lesson): look about, fly through one
-## of the world's own arches, then through two more, each a smaller one, grow back till the whole ring's in view, and
+## of the world's own gates, then through two more, each a smaller one, grow back till the whole ring's in view, and
 ## pick a world. It's flown by the Easy controls whatever the settings say (a radio flies as a pilot's), and its world is
 ## as its file has it: what's kept for that map is put aside till the lesson's over (with Auto Scale off it never got past
-## its first arch). A line of words names the key, stick or grip of what's flying, and a yellow ring marks where to go, an
+## its first gate). A line of words names the key, stick or grip of what's flying, and a yellow ring marks where to go, an
 ## arrow at the view's edge while that's out of sight. Esc, or the button that opens the menu, ends it at any time.
 ##
-## The arches are the map's (ErSurfaceMap.arches()), each held on to by mark_places() from when it's picked till the
+## The gates are the map's (ErSurfaceMap.gates()), each held on to by mark_places() from when it's picked till the
 ## drone's through its hole. Before the first the lesson flies for a moment: from out where the whole ring's in view
-## down to a blue arch; in the headset, where being flown is hard on the stomach, the view goes black instead and is
+## down to a blue gate; in the headset, where being flown is hard on the stomach, the view goes black instead and is
 ## there.
 
 const MAP := "res://maps/darb_torus_smooth_frames.json"
@@ -19,17 +19,17 @@ const STEPS := ["look", "fly", "smaller", "smaller still", "back"]
 const WORDS := {
 	"look": {"keyboard": "Move the [mouse] until the ring is in the middle.", "gamepad": "Push the [right stick] until the ring is in the middle.",
 		"quest": "Turn your head until the ring is in the middle.", "": "Turn until the ring is in the middle."},
-	"swoop": {"": "The ring is built of arches. Down to one of them."},
+	"swoop": {"": "The ring is built of gates. Down to one of them."},
 	"fly": {"keyboard": "Hold [W] to fly through it. You go where you look.", "gamepad": "Push the [left stick] ahead to fly through it. You go where you look.",
 		"quest": "You go where you point. Hold a [grip] to fly through it.", "": "Throttle up and fly through it."},
-	"smaller": {"": "The closer you fly, the smaller you get. Now a %s arch is your size."},
+	"smaller": {"": "The closer you fly, the smaller you get. Now a %s gate is your size."},
 	"smaller still": {"": "Now a %s one. This never ends."},
 	"back": {"keyboard": "Look down and hold [S] to back away, until the whole ring is in view.",
 		"gamepad": "Look down and pull the [left stick] back, until the whole ring is in view.",
 		"quest": "Point a hand up and hold the [grip] until the whole ring is below you.", "": "Fly away from it, until the whole ring is in view."}}
 const PRAISE := {"look": "That's it.", "fly": "Through!", "smaller": "Through! See how small you are now.", "smaller still": "Through! You're %s times smaller than you began.",
 	"back": "And there it is again, all of it."}
-const ARCHES := 3
+const GATES := 3
 ## How long a word of praise stays (s)
 const PRAISED := 1.6
 ## In the middle: this near the view's middle (degrees), for this long (s); in the headset not so near
@@ -39,7 +39,7 @@ const MIDDLE_FOR := 0.5
 ## The first view: this far aside of the ring and this far under level (degrees)
 const START_ASIDE := 38.0
 const START_TIP := -4.0
-## The swoop down: to so many of the arch's radii before it, the share of the way left after each second, how fast the
+## The swoop down: to so many of the gate's radii before it, the share of the way left after each second, how fast the
 ## view turns to it (degrees a second), and near enough (radii off, degrees off)
 const BEFORE := 7.0
 const LEFT_A_SECOND := 0.22
@@ -49,14 +49,14 @@ const THERE_TURN := 3.0
 ## The headset's view is black instead, so long at least and at most (s), till what stands round there is built
 const DARK_LEAST := 0.4
 const DARK_MOST := 5.0
-## The next arch: one of the next level down, no wider than this share of the last one, from so near to so far (its own
+## The next gate: one of the next level down, no wider than this share of the last one, from so near to so far (its own
 ## radii), no further aside than this (degrees), and as much more each second none has been found
 const NEXT_WIDEST := 0.6
 const NEXT_NEAR := 7.0
 const NEXT_FAR := 32.0
 const NEXT_ASIDE := 50.0
 const ASIDE_MORE := 40.0
-## The marked arch passed by and this far off (its radii), another's marked in its place
+## The marked gate passed by and this far off (its radii), another's marked in its place
 const LOST := 45.0
 ## The whole ring in view: from its middle to its edge no more than this, its middle this near the view's (degrees)
 const WHOLE := 36.0
@@ -81,19 +81,19 @@ var step := -1
 var held := 0.0
 var praised := 0.0
 var dark := -1.0
-## The ring's middle from the drone and how far it reaches (map units), and how many arches were seen on it last look
+## The ring's middle from the drone and how far it reaches (map units), and how many gates were seen on it last look
 var ring := Vector3.ZERO
 var ring_reach := 0.0
-var ring_arches := 0
+var ring_gates := 0
 ## How big the drone was as the lesson began (size())
 var began := 0.0
-## The marked arch as it was picked (arches()'s; empty: none), its middle from the drone and its radius now, and which
+## The marked gate as it was picked (gates()'s; empty: none), its middle from the drone and its radius now, and which
 ## side of it the drone is on
-var arch := {}
-var arch_at := Vector3.ZERO
-var arch_radius := 0.0
+var gate := {}
+var gate_at := Vector3.ZERO
+var gate_radius := 0.0
 var side := 0.0
-## The marked arch is behind: the next is looked for, and for how long it has been (s)
+## The marked gate is behind: the next is looked for, and for how long it has been (s)
 var passed := false
 var looked := 0.0
 ## What the lesson flies by itself now ("start": the first view set, "swoop"), and how far the view's level has gone from
@@ -240,17 +240,17 @@ func thousands(number: float) -> String:
 	return digits
 
 
-## Where the ring and the marked arch are from the drone now
+## Where the ring and the marked gate are from the drone now
 func where() -> void:
 	var places: PackedVector4Array = main.map.marked_places()
 	if places.size() > 0:
 		ring = Vector3(places[0].x, places[0].y, places[0].z)
 		ring_reach = places[0].w
 	if places.size() > 1:
-		arch_at = Vector3(places[1].x, places[1].y, places[1].z)
-		arch_radius = places[1].w
+		gate_at = Vector3(places[1].x, places[1].y, places[1].z)
+		gate_radius = places[1].w
 	else:
-		arch = {}
+		gate = {}
 
 
 ## The view: the head's in the headset, else the drone's
@@ -263,16 +263,16 @@ func aside(at: Vector3) -> float:
 	return rad_to_deg((-eye().z).angle_to(at))
 
 
-## The ring's middle and how far it reaches, by its biggest arches, which all are built out where a flight begins: once
+## The ring's middle and how far it reaches, by its biggest gates, which all are built out where a flight begins: once
 ## a second look finds no more of them than the first
 func find_ring() -> void:
-	var all: Array = main.map.arches(Vector3.ZERO, INF, 0.0, INF, 1 << 20)
+	var all: Array = main.map.gates(Vector3.ZERO, INF, 0.0, INF, 1 << 20)
 	var level := INF
 	for a in all:
 		level = minf(level, a["level"])
 	var big := all.filter(func(a: Dictionary) -> bool: return a["level"] == level)
-	if big.size() < 100 or big.size() > ring_arches:
-		ring_arches = big.size()
+	if big.size() < 100 or big.size() > ring_gates:
+		ring_gates = big.size()
 		return
 	var middle := Vector3.ZERO
 	for a in big:
@@ -285,11 +285,11 @@ func find_ring() -> void:
 	next()
 
 
-# ----- the arches -----
+# ----- the gates -----
 
-## An arch marked from now on beside the ring ({}: none)
+## A gate marked from now on beside the ring ({}: none)
 func mark(a: Dictionary) -> void:
-	arch = a
+	gate = a
 	passed = false
 	looked = 0.0
 	var places := PackedVector4Array()
@@ -304,14 +304,14 @@ func mark(a: Dictionary) -> void:
 	where()
 
 
-## The first arch: one of the biggest under the drone, that the view would be turned the least to look through
+## The first gate: one of the biggest under the drone, that the view would be turned the least to look through
 func choose_first() -> void:
 	var up: Vector3 = main.easy.ground()
 	var high: float = absf(main.map.height())
 	var ahead := -eye().z
 	var best := {}
 	var most := -INF
-	for a in main.map.arches(-up * high, 0.3 * high, 0.0, INF, 1 << 20):
+	for a in main.map.gates(-up * high, 0.3 * high, 0.0, INF, 1 << 20):
 		var worth: float = absf(a["through"].dot(ahead)) + a["up"].dot(up) - 10.0 * a["level"]
 		if worth > most:
 			most = worth
@@ -322,21 +322,21 @@ func choose_first() -> void:
 ## The next: one a level smaller ahead, faced as squarely as can be. None there yet (they're built as the drone comes): looked
 ## for again the next frame
 func choose_next() -> void:
-	var from := arch_radius
+	var from := gate_radius
 	var ahead := -eye().z
 	var up: Vector3 = main.easy.ground()
 	ahead = (ahead - up * minf(ahead.dot(up), 0.0) * 0.5).normalized()
 	var best := {}
 	var most := -INF
-	for a in main.map.arches(Vector3.ZERO, NEXT_FAR * NEXT_WIDEST * from, 0.0, NEXT_WIDEST * from, 1 << 20):
-		if a["level"] != arch["level"] + 1:
+	for a in main.map.gates(Vector3.ZERO, NEXT_FAR * NEXT_WIDEST * from, 0.0, NEXT_WIDEST * from, 1 << 20):
+		if a["level"] != gate["level"] + 1:
 			continue
 		var far: float = a["at"].length() / a["radius"]
 		var way: Vector3 = a["at"].normalized()
 		var off := rad_to_deg(way.angle_to(ahead))
 		if far < NEXT_NEAR or far > NEXT_FAR or off > NEXT_ASIDE + ASIDE_MORE * looked:
 			continue
-		# (a big one rather than a small one: a level's arches are of many sizes)
+		# (a big one rather than a small one: a level's gates are of many sizes)
 		var worth: float = absf(way.dot(a["through"])) - off / NEXT_ASIDE - far / NEXT_FAR + 2.0 * a["radius"] / from
 		if worth > most:
 			most = worth
@@ -345,17 +345,20 @@ func choose_next() -> void:
 		mark(best)
 
 
-## Whether the drone has come through the marked arch: from one side of it to the other, within its hole or nearly
+## Whether the drone has come through the marked gate: from one side of it to the other, between its posts and under its
+## beam or nearly
 func through(delta: float) -> void:
 	if guiding != "":
 		return
-	passed = passed or (arch_at.length() > LOST * arch_radius and aside(arch_at) > 60.0)
+	passed = passed or (gate_at.length() > LOST * gate_radius and aside(gate_at) > 60.0)
 	if passed:
 		looked += delta
 		choose_next()
 		return
-	var along: float = arch["through"].dot(arch_at)
-	if along * side < 0.0 and (arch_at - arch["through"] * along).length() < 1.25 * arch_radius:
+	var along: float = gate["through"].dot(gate_at)
+	var high: float = gate["up"].dot(gate_at) / gate_radius
+	var aside_by: float = gate["through"].cross(gate["up"]).dot(gate_at) / gate_radius
+	if along * side < 0.0 and absf(high) < 1.25 and absf(aside_by) < gate["half"] / gate["radius"]:
 		praise()
 		return
 	side = signf(along)
@@ -390,25 +393,25 @@ func fly(delta: float) -> void:
 
 
 func swoop(effects: Dictionary, up: Vector3, delta: float) -> void:
-	if arch.is_empty():
+	if gate.is_empty():
 		guiding = ""
 		if dark >= 0.0:
 			curtain(false)
 		return
-	# To before the arch, level with its middle, on the side of it the drone's on
-	var before: Vector3 = arch["through"] * -side
-	var to: Vector3 = arch_at + before * BEFORE * arch_radius
+	# To before the gate, level with its middle, on the side of it the drone's on
+	var before: Vector3 = gate["through"] * -side
+	var to: Vector3 = gate_at + before * BEFORE * gate_radius
 	var go := to * (1.0 if main.xr != null else 1.0 - pow(LEFT_A_SECOND, delta))
 	effects["shift_x"] = go.x
 	effects["shift_y"] = go.y
 	effects["shift_z"] = go.z
-	var off := turn_to(effects, (arch_at - go).normalized(), up, INF if main.xr != null else deg_to_rad(SWOOP_TURN) * delta)
+	var off := turn_to(effects, (gate_at - go).normalized(), up, INF if main.xr != null else deg_to_rad(SWOOP_TURN) * delta)
 	if main.xr != null:
 		dark += delta
 		if dark >= DARK_LEAST and main.map.surroundings_built() or dark >= DARK_MOST:
 			curtain(false)
 			guiding = ""
-	elif (to - go).length() < THERE * arch_radius and off < THERE_TURN:
+	elif (to - go).length() < THERE * gate_radius and off < THERE_TURN:
 		guiding = ""
 
 
@@ -434,8 +437,8 @@ func curtain(down: bool) -> void:
 # ----- the look -----
 
 func say() -> void:
-	count.visible = step >= 1 and step <= ARCHES and guiding == ""
-	count_words.text = "Arch %d of %d" % [step, ARCHES]
+	count.visible = step >= 1 and step <= GATES and guiding == ""
+	count_words.text = "Gate %d of %d" % [step, GATES]
 	if praised > 0.0 or step < 0:
 		return
 	var words: Dictionary = WORDS["swoop" if guiding == "swoop" else now()]
@@ -444,7 +447,7 @@ func say() -> void:
 		# (which color's known once it's found)
 		if passed:
 			return
-		text = text % color_name(arch["color"])
+		text = text % color_name(gate["color"])
 	put(text)
 
 
@@ -524,13 +527,13 @@ func put(text: String) -> void:
 			line_row.add_child(key(part, 23) if k % 2 == 1 else main.menu.words(part, 27, main.menu.PAPER))
 
 
-## What's marked now: its way from the drone and its radius (map units), the arch or the ring; empty: nothing
+## What's marked now: its way from the drone and its radius (map units), the gate or the ring; empty: nothing
 func marked() -> Array:
 	if step < 0 or step == STEPS.size() or praised > 0.0 or guiding == "start":
 		return []
 	if now() in ["look", "back"]:
 		return [ring, ring_reach]
-	return [] if arch.is_empty() or passed else [arch_at, 1.18 * arch_radius]
+	return [] if gate.is_empty() or passed else [gate_at, gate_radius]
 
 
 ## The screen's: the words, the view's middle (where it flies), and the mark

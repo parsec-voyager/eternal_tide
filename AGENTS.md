@@ -51,7 +51,7 @@ engine useful for other kinds of flight too.
 - Nothing morphs, stretches or slides with distance. Pieces stay drawn when flown into: only the clip end or fog
   removes them. Frames seen from inside a surface stay. Levels are static, every motif reachable by scale; one floor
   visible at a time. Confirm a new look with the user before building it. All the design rules (tidal lock, color,
-  arches, Godot matching Blender) are in [docs/design.md](docs/design.md).
+  the 3D frames, Godot matching Blender) are in [docs/design.md](docs/design.md).
 - For flight experiments, tell recorded controller input from authored replay poses, native rendering from offline
   effects, and visual gates from collision geometry; check clearance and playback where practical. Earlier
   experiments live under `~/Movies/TideSessions/` (Slipstream introduced the ring course, whose peak speed and abrupt

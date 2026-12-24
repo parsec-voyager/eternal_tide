@@ -84,7 +84,7 @@ func run() -> void:
 	main.camera.set_process(false)
 	main.gamepad.set_process(false)
 	main.hud.visible = false
-	# (Plainer Far Arches, as the headset has it: the pieces' levels of detail are what the last check is about)
+	# (Plainer Far Frames, as the headset has it: the pieces' levels of detail are what the last check is about)
 	main.ui.change("app", "far_arches", true)
 	for argument in Args.user():
 		# (the frames' Piece Size and ceiling, and how many of the coarsest kept whole: the map's own, no longer

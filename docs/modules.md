@@ -178,8 +178,8 @@ keeps. It has none of the math of its own.
 - `gamepad.gd`, `bindings.gd`, `pads.gd`: controllers and their bindings. `easy.gd`: the Easy controls, one hand
   pushing and the other looking, on every device (the engine's side: `look.rs` in crates/flight).
 - `menu.gd`: the start menu and the pause menu, over a live world; `worlds.json` and `worlds/` name and picture the
-  worlds it lists. `lesson.gd`: the first lesson, through three of the smooth Darb torus's arches
-  (`ErSurfaceMap.arches()`, `frames/arches.rs`).
+  worlds it lists. `lesson.gd`: the first lesson, through three of the smooth Darb torus's gates
+  (`ErSurfaceMap.gates()`, `frames/gates.rs`).
 - `sound.gd`: the wind and the Drone Sound (the panel's Sound tab), there only while one is on; `sounds/`: their loops,
   the wind made by `tools/make_wind.py`, the drone's by the add-on's `tools/make_sounds.py`.
 - `resolution.gd`: the view's resolution on a screen, lowered while the graphics card can't keep up (the panel's Auto

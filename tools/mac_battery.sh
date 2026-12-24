@@ -17,7 +17,7 @@
 #   faster tests/xr_loops.gd        the same at 32, twice the pilot's fastest: what breaks next
 #   yoyo   tests/xr_yoyo.gd         three dives and climbs back to the top: long frames on the way back up (YOYO
 #                                   PASS/FAIL; the batteries flew only dives till 14 December 2026)
-#   hsyoyo tests/xr_yoyo.gd         the same with the headset's frames settings (Plainer Far Arches' 14 px, its
+#   hsyoyo tests/xr_yoyo.gd         the same with the headset's frames settings (Plainer Far Frames' 14 px, its
 #                                   ceiling and reach cap: --frames-lod --pieces-most --reach-most), and the frames'
 #                                   reach share least and budget changes most in its first 10 s: the Mac's battery
 #                                   flew only the screen's, and two headset bugs of 16 December showed only there (its
