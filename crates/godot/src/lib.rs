@@ -35,6 +35,7 @@ mod rays;
 mod readouts;
 mod reloaded;
 mod rooms;
+mod rungs_ahead;
 mod scene;
 mod solid;
 mod sphere;
@@ -42,6 +43,7 @@ mod sub_patches;
 mod syphon;
 mod threads;
 mod util;
+mod vr;
 mod warmer;
 mod window;
 mod workers;
@@ -464,6 +466,7 @@ impl INode3D for ErSurfaceMap {
         self.shader = Some(kept_shader(&stenciled(&material_code(&looked_floor(SHADER)))));
         self.patches = patches::Patches::new(stenciled(&material_code(&looked_floor(patches::SHADER))));
         self.sub_patches = sub_patches::SubPatches::new(stenciled(&material_code(&looked_floor(sub_patches::SHADER))));
+        self.sub_patches.ahead_off = user_args().iter().any(|a| a == "--rungs-ahead=0");
         // (the floor's own shaders compiled now, the ones its map draws with)
         if patches_on() && map.rule_floor.is_some() {
             self.sub_patches.warm();
@@ -1314,6 +1317,8 @@ impl ErSurfaceMap {
                     return;
                 }
                 Ok(Some(drawn)) => {
+                    let landing = self.floor.measured().and_then(|m| m.landing);
+                    subs.cut_ahead(&map, &sub.here, &found, &today, foot_place, landing, self.motion.descent);
                     self.cost.sub_cuts = [subs.rung_cuts.1 - cut_before[0], subs.near_cuts.1 - cut_before[1]];
                     unbuilt.extend(drawn.unbuilt.iter().copied());
                     if left_why.is_empty() {
@@ -1456,10 +1461,11 @@ impl ErSurfaceMap {
                 if map.rule_floor.is_some() {
                     let (rungs, near) = (self.sub_patches.rung_cuts, self.sub_patches.near_cuts);
                     format!(
-                        "; rungs {} cut, {:.2} ms each, {} from placed children; near {} cut, {:.2} ms each (new {}, outgrown {}, fine {}, stray {}; {} put off); placing {:.2} ms, {} nodes of {} supertiles shown, {}k floats sent",
+                        "; rungs {} cut, {:.2} ms each, {} from placed children, {} more cut ahead; near {} cut, {:.2} ms each (new {}, outgrown {}, fine {}, stray {}; {} put off); placing {:.2} ms, {} nodes of {} supertiles shown, {}k floats sent",
                         rungs.0,
                         1000.0 * rungs.1 / rungs.0.max(1) as f64,
                         self.sub_patches.rung_reused,
+                        self.sub_patches.rung_ahead,
                         near.0,
                         1000.0 * near.1 / near.0.max(1) as f64,
                         self.sub_patches.recut[0],

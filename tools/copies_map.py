@@ -13,8 +13,8 @@ shape is one of:
   one's, and so on up for ever, which of the three each time by the seed (--seed).
 - "odd": without a biggest too, of two kinds of branch, picked by the seed at every fork and on the way up: the fork's,
   and a bent one that ends in four of odd angles and sizes.
-- "forest": 44 trees on a round island, each of one of four kinds picked by the seed, which also says where they
-  stand and how big each is. The forest has an edge; every tree in it goes on for ever.
+- "forest": plants on a round island, one of a kind: a Queen Anne's lace in the middle, and a pine, an oak, a poplar and
+  a maple round it. The forest has an edge; every plant in it goes on for ever.
 - "cantor": the Cantor cubes, a cube's eight corners each a third its size and made of its own eight, without a biggest:
   a kind with a whole shape and no solids. (The add-on's digit fractals, this one and the Sierpinski tetrahedron, need
   no making: a .fractal.json copied to a name that ends in .copies.json is read as one.)
@@ -130,11 +130,11 @@ def aside(lean, round_, twist=0.0):
     return then(turn(Z, twist), then(turn(Y, lean), turn(Z, round_)))
 
 
-def leaf(at, axis, size, color):
+def leaf(at, axis, size, color, thick=0.03):
     """A leaf: a thin disk"""
     way = [round(part / math.hypot(*axis), 4) for part in axis]
     at = [round(part, 4) for part in at]
-    return {"disk": at, "axis": way, "radii": [size, round(0.03 * size, 5)], "color": color}
+    return {"disk": at, "axis": way, "radii": [size, round(thick * size, 5)], "color": color}
 
 
 def leaves(count, size, color):
@@ -227,8 +227,117 @@ def maple():
     return {"maple": {"solids": [trunk], "color": bark, "copies": [crown]}, **kinds}
 
 
-# How far out the forest's trees stand, how many of them, and how many mounds
-STAND, TREES, MOUNDS = 7.0, 44, 14
+# Each of a plant's parts comes up this far round from the last, which is what makes its spirals (the golden angle)
+GOLDEN = 180.0 * (3.0 - math.sqrt(5.0))
+STALK, FROND, PETAL, CRIMSON = [0.50, 0.62, 0.32], [0.36, 0.54, 0.26], [0.90, 0.89, 0.85], [0.42, 0.04, 0.14]
+
+
+def umbel(inner, outer, count, high, dome, thick, size, lean):
+    """A kind that's an umbel: rays from one place, their ends in spirals on a low dome a unit wide (the first straight
+    up, each after it a golden angle on and farther out). Each has a copy at its end, its own x outward: how big in the
+    middle and at the rim, and how far leaning at the rim"""
+    solids, copies = [], []
+    for k in range(count):
+        far, way = math.sqrt(k / (count - 0.5)), math.radians(GOLDEN * k)
+        up = high + dome * (1.0 - far * far)
+        across, along = far * math.cos(way), far * math.sin(way)
+        # (a ray goes out before it goes up)
+        bend = [round(x, 4) for x in (0.58 * across, 0.58 * along, 0.47 * up)]
+        end = [round(x, 4) for x in (across, along, up)]
+        radii = [thick, round(0.8 * thick, 5), round(0.4 * thick, 5)]
+        solids += [{"from": [0.0, 0.0, 0.0], "to": bend, "radii": radii[:2]},
+                   {"from": bend, "to": end, "radii": radii[1:]}]
+        copies.append({
+            "id": f"{k}", "kind": inner if far < 0.72 else outer, "position": end,
+            "turn": aside(lean * far, GOLDEN * k % 360.0), "scale": round(size[0] + (size[1] - size[0]) * far, 4),
+        })
+    return {"solids": solids, "color": STALK, "copies": copies}
+
+
+def petals(shape, color):
+    """A floret's five petals: how far out the middle of each is and its radius, the first along its x"""
+    made = []
+    for k in range(5):
+        (out, wide), way = shape[min(k, 5 - k)], math.radians(72.0 * k)
+        across, along = math.cos(way), math.sin(way)
+        # (a little cupped, and half as thick as a leaf)
+        at, axis = [out * across, out * along, 0.12 * out], [-0.24 * across, -0.24 * along, 1.0]
+        made.append(leaf(at, axis, wide, color, 0.015))
+    return made
+
+
+def bowed(start, bend, end, thick, thin, steps=5):
+    """A bowed stem from start to end, setting out toward the bend"""
+    made, last = [], (start, thick)
+    for k in range(1, steps + 1):
+        t = k / steps
+        at = [round((1 - t) ** 2 * a + 2 * t * (1 - t) * b + t * t * c, 4) for a, b, c in zip(start, bend, end)]
+        now = (at, round(thick + (thin - thick) * t, 4))
+        made.append({"from": last[0], "to": at, "radii": [last[1], now[1]]})
+        last = now
+    return made
+
+
+def lace():
+    """Queen Anne's lace (Daucus carota): a head is an umbel of 55 rays, each with a small umbel of 34 florets, all in
+    spirals, the outer florets with bigger petals on the outside; one floret in the middle of the head is dark red.
+    Where the plant ends there, this one goes on: every floret holds a whole head"""
+    head = {"id": "head", "kind": "lace head", "position": [0.0, 0.0, 0.03], "turn": turn(Z, 0.0), "scale": 0.40}
+    even = [(0.56, 0.40)] * 3
+    outer = [(0.82, 0.70), (0.62, 0.48), (0.46, 0.33)]
+    umbels = umbel("lace floret", "lace ray", 34, 0.60, 0.16, 0.016, (0.14, 0.18), 34.0)
+    heads = umbel("lace umbel", "lace umbel", 55, 0.80, 0.09, 0.011, (0.10, 0.145), 32.0)
+    heads["copies"][0].update(kind="lace red", scale=0.062)
+    # Its bracts, a ring of them under it, every other one smaller: a thin blade each, with thin lobes in pairs
+    heads["copies"] += [{
+        "id": f"bract {k + 1}", "kind": "lace bract", "position": [0.0, 0.0, 0.0], "scale": (0.62, 0.496)[k % 2],
+        "turn": aside(100.0, 360.0 * k / 13),
+    } for k in range(13)]
+    blade = [[0.0, 0.0, 0.0], [0.02, 0.0, 0.5], [-0.06, 0.0, 1.0]]
+    lobes = [{"from": a, "to": b, "radii": [0.016, 0.011]} for a, b in zip(blade, blade[1:])]
+    for up, long in ((0.34, 0.42), (0.52, 0.36), (0.70, 0.24)):
+        for side in (-1.0, 1.0):
+            tip = [-0.03, round(0.5 * side * long, 4), round(up + 0.87 * long, 4)]
+            lobes.append({"from": [0.01, 0.0, up], "to": tip, "radii": [0.011, 0.007]})
+    # Its leaves: a stem, a pair of leaves at its tip and the rest of it going on
+    pair = [(aside(5.0, 0.0), 0.78, True), (turn(X, 50.0), 0.42, True), (turn(X, -50.0), 0.42, True)]
+    # The plant: a stem, three branches off it with a head each, and leaves at its foot and where the branches leave it
+    foot, low, high, top = [0.0, 0.0, 0.0], [0.10, 0.04, 1.5], [-0.05, 0.10, 2.9], [0.06, 0.0, 4.3]
+    solids = bowed(foot, [0.10, 0.0, 0.8], low, 0.095, 0.08) + bowed(low, [0.10, 0.08, 2.2], high, 0.08, 0.065)
+    solids += bowed(high, [-0.20, 0.12, 3.6], top, 0.065, 0.05)
+    copies = [{"id": "head", "kind": "lace head", "position": top, "turn": aside(6.0, 330.0), "scale": 2.0}]
+    for name, start, bend, end, scale, (lean, way) in (
+        ("low", low, [1.35, 0.85, 2.0], [1.75, 1.15, 3.35], 1.05, (16.0, 33.0)),
+        ("high", high, [-1.15, 0.75, 3.3], [-1.55, 1.10, 4.45], 0.8, (20.0, 140.0)),
+        ("late", low, [-0.75, -1.15, 1.8], [-1.0, -1.65, 2.95], 0.62, (24.0, 239.0)),
+    ):
+        solids += bowed(start, bend, end, 0.055, 0.03)
+        copies.append({"id": name, "kind": "lace head", "position": end, "turn": aside(lean, way), "scale": scale})
+    for k, (at, lean, way, scale) in enumerate([
+        (foot, 52.0, 20.0, 0.48), (foot, 62.0, 75.0, 0.41), (foot, 48.0, 128.0, 0.45), (foot, 60.0, 180.0, 0.40),
+        (foot, 50.0, 232.0, 0.47), (foot, 64.0, 282.0, 0.42), (foot, 54.0, 330.0, 0.44), (low, 50.0, 100.0, 0.34),
+        (low, 52.0, 285.0, 0.32), (high, 48.0, 215.0, 0.24),
+    ]):
+        copies.append({"id": f"leaf {k + 1}", "kind": "lace leaf", "position": at, "turn": aside(lean, way),
+                       "scale": scale})
+    return {
+        "lace": {"solids": solids, "color": STALK, "copies": copies},
+        "lace head": heads, "lace umbel": umbels,
+        "lace floret": {"solids": petals(even, PETAL), "color": PETAL, "copies": [head]},
+        "lace ray": {"solids": petals(outer, PETAL), "color": PETAL, "copies": [head]},
+        "lace red": {"solids": petals(even, CRIMSON), "color": CRIMSON, "copies": [head]},
+        "lace bract": {"solids": lobes, "color": FROND},
+        **branched("lace leaf", "lace leaf", [0.060, 0.052], FROND, pair),
+    }
+
+
+# The forest's plants: one of each kind, where it stands and how big it is
+STANDS = [
+    ("lace", [0.0, 0.0], 1.25), ("maple", [6.524, 1.27], 1.362), ("poplar", [0.726, 6.452], 1.46),
+    ("oak", [-6.119, -0.551], 1.438), ("pine", [2.132, -6.375], 1.435),
+]
+# How far out the plants may stand, and how many mounds there are
+STAND, MOUNDS = 7.0, 14
 MOSSES = [[0.40, 0.50, 0.26], [0.50, 0.52, 0.28], [0.36, 0.45, 0.28], [0.50, 0.42, 0.29]]
 # Its island, from the top: how far down each layer's middle is, how far out it goes, half how thick it is, its color
 LAYERS = [
@@ -238,22 +347,12 @@ LAYERS = [
 
 
 def forest(seed):
-    """Trees of a few kinds on an island, with low mounds of moss and of earth"""
-    # Each tree where it's the farthest from all the others, of a few places tried
+    """Plants on an island, one of a kind, with low mounds of moss and of earth"""
     chance = random.Random(seed)
-    stands = []
-    for _ in range(TREES):
-        tried = []
-        for _ in range(12):
-            far, way = STAND * math.sqrt(chance.random()), chance.uniform(0.0, math.tau)
-            at = (far * math.cos(way), far * math.sin(way))
-            tried.append((min([math.dist(at, other) for other in stands], default=0.0), at))
-        stands.append(max(tried)[1])
     copies = [{
-        "id": f"tree {k + 1}", "kind": ["pine", "oak", "poplar", "maple"], "position": [round(x, 3), round(y, 3), 0.0],
+        "id": kind, "kind": kind, "position": [*at, 0.0], "scale": scale,
         "turn": aside(chance.uniform(0.0, 5.0), chance.uniform(0.0, 360.0), chance.uniform(0.0, 360.0)),
-        "scale": round(chance.uniform(0.9, 1.5), 3),
-    } for k, (x, y) in enumerate(stands)]
+    } for kind, at, scale in STANDS]
     solids = [{"disk": [0.0, 0.0, -deep], "axis": Z, "radii": [far, thick], "color": color}
               for deep, far, thick, color in LAYERS]
     for k in range(MOUNDS):
@@ -264,7 +363,7 @@ def forest(seed):
             "radii": [round(wide, 3), round(0.03 + 0.09 * (k + 1) / MOUNDS, 4)], "color": chance.choice(MOSSES),
         })
     solids.append({"from": [0.0, 0.0, -4.6], "to": [0.3, 0.2, -7.0], "radii": [1.9, 0.4], "color": [0.42, 0.37, 0.33]})
-    kinds = {**pine(), **oak(), **poplar(), **maple(), "forest": {"solids": solids, "copies": copies}}
+    kinds = {**lace(), **pine(), **oak(), **poplar(), **maple(), "forest": {"solids": solids, "copies": copies}}
     return {"kinds": kinds, "home": "forest", "endless": False, "seed": seed}
 
 
@@ -317,7 +416,7 @@ SHAPES = {
     "fork": (fork, 1, ["1.1", "-2.9", "1.3"], [-1.0, 2.9, -0.3]),
     "climb": (climb, 2, ["1.1", "-2.9", "1.3"], [-1.0, 2.9, -0.3]),
     "odd": (odd, 4, ["1.1", "-2.9", "1.3"], [-1.0, 2.9, -0.3]),
-    "forest": (forest, 1, ["9.6", "-3.8", "2.5"], [-9.6, 3.8, -1.5]),
+    "forest": (forest, 1, ["3.9", "-3.6", "10.1"], [-3.9, 3.6, -4.6]),
     "cantor": (cantor, 1, ["0.03", "-0.02", "0.01"], [0.7, 0.6, 0.35]),
 }
 

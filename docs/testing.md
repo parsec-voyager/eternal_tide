@@ -130,6 +130,11 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   follows a pilot: with `--menu --spectator`); all four run without a window, but the lesson's words are looked for in
   the map's picture only in one. In a headset: `tests/xr_first_start.gd` (with `--menu` and a new profile), first by
   `tools/stand_in_headset.sh`.
+- **The headset's code, for a PC's headset too** (`xr.gd`, `menu.gd`, the settings' defaults, `vr_controllers.tres`):
+  `HANDS=1 tools/stand_in_headset.sh <out> 170 -- --vr --menu --map=... --test=res://tests/pc_headset.gd` (Linux; its
+  own defaults, every button of an Index's, the wearer's place, the first start, a flight, the end). The `xr_*.gd` of
+  the headset's list run there with `--vr --profile=user://<a test's own>.json` too: `xr_menu`, `xr_first_start` (with
+  `--menu`), `xr_panel`, `xr_throttle`, `xr_hands` (24 December 2026). [pc-vr.md](pc-vr.md) has what that can't tell.
 - **Anything at all:** `tools/regress.sh <out> mac` (the verdict tests the batteries don't fly; `quest` in the
   headset).
 - **Orbit, zoom, or the pose drawn between two steps:** `tests/orbit_height.gd` on a sphere map: the height held as the
@@ -518,6 +523,9 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   follower's.
 - 12-24 nothing answered the headset's first question as its page says to (a trigger, a stick), only by A ->
   `xr_first_start.gd`.
+- 12-24 a test that quit within a second of a map's first flight crashed as it closed, 4 times in 19: the map's picture
+  was still being saved, by a lambda the thread pool let go of after the scripts. The quits were tested on tests'
+  profiles that save none -> `tools/quit_check.sh` closes the app with one being saved, and looks at how it ended.
 - 12-24 `spectator_eyes` allowed the watcher's camera 5% for what the drone shrinks between two frames: that was the
   camera placed by the last frame's size, 12% too near in a slow frame, 90% in a loop's -> it's read after a slow frame
   the test makes, to a thousandth.
@@ -560,5 +568,9 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   straight step of the autopilot's dive, so the flight the curve is held against was uneven itself (one frame of 120 ms
   in 500 is enough) -> regress flies it with every frame 1/72 s long (`@fps=72`).
 - 12-24 levels were cut deep down only as far as 45 halvings in the engine's tests, and the flights past that read their
-  frame rate and errors: past 55, by corners of three to five faces, levels came out empty, said they covered their
-  windows, and half the floor's pieces were missing at 72 frames a second -> `near_cuts.rs` cuts at 60 and 120 too.
+  frame rate and errors: past 55, by corners of three to five faces, levels came out empty, or with a few tiles and
+  said they covered their windows, and half the floor's pieces were missing at 72 frames a second -> `near_cuts.rs`
+  cuts at 60 and 120 too.
+- 12-24 how often a floor's builds are made was held by nothing: a limit on a level's tiles, set by the smooth Darb
+  torus, was under what a smooth cone's floor asks for, and its builds were made four times as often, right to look at
+  -> `a_window_of_tens_of_thousands_of_tiles_is_covered_and_little_else` (near_cuts.rs).

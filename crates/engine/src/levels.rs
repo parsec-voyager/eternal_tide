@@ -25,7 +25,7 @@ use crate::below::{self, Below};
 use crate::centers::{Centers, centers, own, unfolded};
 use crate::chart::{Chart, V3};
 use crate::faces::Faces;
-use crate::keep::{self, Center, FLOAT_N};
+use crate::keep::{self, Center, FLOAT_N, STRETCH_FROM};
 use crate::kept::{In, Kept};
 use crate::mesh::Mesh;
 use crate::rule::Rule;
@@ -223,14 +223,16 @@ const ACROSS_SLACK: f64 = 1.5;
 /// How much further than a level's window its faces are looked for ([`centers`] looks along one of a face's two ways
 /// for its side, which may be nearer another way)
 const FACES_SLACK: f64 = 4.0;
-/// How far off a corner, of the face's parameters, the stretch by it is measured at least ([`Near::at`])
-const STRETCH_FROM: f64 = 1e-5;
-/// ... and nearer it than this the drone is at it (so many times as far off is past a float's range)
+/// Nearer a corner than this, of the face's parameters, the drone is at it (so many times as far off is past a float's
+/// range)
 const AT_CORNER: f64 = 1e-290;
 /// A level is cut for a window of no more of its tiles than this, about, and said to cover that: by a corner of three
 /// faces a window a few of a level's tiles wide holds more of them the deeper the level (five million were made there
-/// for the 60,000 a level may keep, [`keep::MAX_TILES`]). At an ordinary place of the same map the widest held 7,300.
-const MOST_CUT: f64 = 15000.0;
+/// for the 60,000 a level may keep, [`keep::MAX_TILES`]). Not far under those: a floor's builds draw what a level
+/// covers, and one that's short of what they ask is built again at every small move. At 15,000 a dive on a smooth cone
+/// tiled by Penrose's rhombs, down by its tip of seven faces, where a floor's window holds 35,000, made 3,400 builds
+/// for 900.
+const MOST_CUT: f64 = 50000.0;
 /// ... the window brought down to that in so many steps at most
 const CAP_STEPS: usize = 16;
 
@@ -258,7 +260,9 @@ impl Near {
         let corners = (0..mesh.sides(f)).map(|k| (mesh.off_corner(f, k, ends), k));
         let (corner, k) = corners.min_by(|a, b| a.0.total_cmp(&b.0)).unwrap_or((f64::INFINITY, 0));
         let power = mesh.corner_power(f, k);
-        let of = |at: [f64; 2]| keep::stretches(map.chart, &map.faces.frames, (f, at[0], at[1]));
+        let of = |at: [f64; 2]| {
+            keep::stretches(map.chart, &map.faces.frames, &[f as i64], &[at[0]], &[at[1]]).map(|found| found[0])
+        };
         // Right by a corner the chart's derivatives are all rounding (a millionth of the face off one of three faces
         // they still have four digits, a hundred-millionth none): told from so many times as far off it, where the
         // steps are as many times longer or shorter as the corner's power says
@@ -285,9 +289,15 @@ impl Near {
     }
 
     /// The window a level can be cut for of the one asked, by how many tiles it may keep, and the radius for it (level
-    /// k's units, [`Near::reach`]); None where that's not a small share of a face
+    /// k's units, [`Near::reach`]); None where that's not a small share of a face (nor is it told there how many tiles
+    /// the window holds: 25,000 by a corner of seven faces, where 430,000 were told)
     fn radius(&self, rule: &Rule, here: &Here, k: i64, window: f64) -> Option<(f64, f64)> {
         let (mut window, (mut way, mut slack)) = (window, self.reach(rule, here, k, window));
+        // (a stretch of 0, at a corner itself, says nothing by itself)
+        let small = |reach: f64| reach.is_finite() && reach * rule.shrink_float(k, 0) < NEAR_SHARE;
+        if !small(slack * way) {
+            return None;
+        }
         let most = (MOST_CUT / self.dense).sqrt();
         for _ in 0..CAP_STEPS {
             if way <= most * (1.0 + 1e-3) {
@@ -298,8 +308,7 @@ impl Near {
             (way, slack) = self.reach(rule, here, k, window);
         }
         let reach = slack * way;
-        // (a stretch of 0, at a corner itself, says nothing by itself)
-        (reach.is_finite() && reach * rule.shrink_float(k, 0) < NEAR_SHARE).then_some((window, reach))
+        small(reach).then_some((window, reach))
     }
 
     /// About how far round the point below, over the faces, a window on the map reaches (level k's units), and how many
@@ -316,7 +325,7 @@ impl Near {
             // (toward a corner of few faces steps shrink as the corner's power says, up to it)
             Some((power, _)) if power > 0.0 && share < 1.0 => {
                 // (1 - (1 - share)^(1 / (1 + power)), to its own last digit: past 55 halvings the share is lost beside 1,
-                // the radius came to nothing, and a level held a tile or none and said it covered its window)
+                // the radius came to nothing, and a level held a few tiles and said it covered its window, or none)
                 let far = -((-share).ln_1p() / (1.0 + power)).exp_m1();
                 (radius, NEAR_SLACK * if share < 1e-9 { 1.0 } else { far / beside })
             }

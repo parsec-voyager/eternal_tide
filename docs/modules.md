@@ -38,6 +38,7 @@ The point below and the map's surface:
   `smooth/steps.rs` (a lattice's steps on it), `smooth/nearest.rs` (a face's nearest point).
 - `subdivide.rs`: a few faces split by their scheme's rules, exactly. `supply.rs`, `supply_bounds.rs`: what a
   smooth chart's trees ask for, and its faces' bounds, answered from the mesh itself.
+- `threads.rs`: the threads started here that nobody waits for, for a host to see them end.
 - `numbers.rs`: exact numbers (for scales no float can hold) and their way back to floats.
 - `closest.rs`: the nearest point of a set of triangles, and the first a ray hits.
 - `faces.rs`, `centers.rs`: a labeled mesh's faces and the point below as each face sees it.
@@ -123,6 +124,7 @@ Surface maps (`ErSurfaceMap`):
 - `reloaded.rs`: where the drone is, found again on the map loaded again from a changed file.
 - `map.rs`: a map file as the add-on's `tools/export_map.py` writes it, loaded.
 - `patches.rs`: a cells map's floor levels drawn with no builds. `sub_patches.rs`: a substitution map's.
+  `rungs_ahead.rs`: the thread that cuts a dive's next levels' tiles for it (`--rungs-ahead=0`: none).
 - `built_levels.rs`: the floor's built levels, uploaded as they land. `floor_view.rs`: their pieces outside
   the view blanked (laid by `mesh_data.rs`'s `finish_pieces()` as they're built). `workers.rs`: the floor's build threads.
 - `plain.rs`: the map's own surfaces under every floor level. `rays.rs`: rays against a surface's triangles.
@@ -148,7 +150,8 @@ own; `copies/mesh.rs`: a solid's levels of detail; `copies/cells.rs`: the pieces
 (`ErScene`: a Blender scene of objects).
 
 The rest: `drone.rs` (the drone's Godot side; the flight functions every map class has), `syphon.rs` (Syphon out on
-the Mac), `window.rs` (test windows kept behind), `process.rs` (the process's memory for the flight log).
+the Mac), `window.rs` (test windows kept behind), `process.rs` (the process's memory for the flight log),
+`vr.rs` (whether a PC has a headset's program, for the start menu).
 
 ## crates/python (the Blender add-on's binding)
 
@@ -177,6 +180,8 @@ keeps. It has none of the math of its own.
 - `reload.gd`: the open map's file watched, and the map loaded again in place when it changes.
 - `link.gd`, `spectator.gd`: a pilot's flight sent to those watching (the spectator view).
 - `args.gd`: the run's arguments (on the Quest also `user://launch_args`).
+- `vr_controllers.tres`: a PC's headset's controllers' buttons, by OpenXR ([pc-vr.md](pc-vr.md)), made by
+  `tools/vr_controllers.gd`; the Quest's app has Godot's own.
 - Shaders: `fog.gdshaderinc` (the fog, the same formula in every material), `look.gdshaderinc` (the unlit look),
   `air.gdshaderinc`, `earth_sky.gdshader` and `stars.gdshaderinc` (the Earth), `air_shape.gdshaderinc` and
   `shape_sky.gdshader` (the Earth on another shape), `sky.gdshader`, `sphere*.gdshader*` (sphere maps),
