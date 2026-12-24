@@ -18,9 +18,12 @@
 //! The flight measures by the same pieces, exactly, and a click's ray meets what's drawn. Selection, the horizon, a
 //! follower (the spectator view): the solid module's.
 //!
-//! Off unless asked for: no map in the list is one. tools/copies_map.py writes them (<name>.copies.json).
+//! Off unless asked for: no map in the list is one. tools/copies_map.py writes them (<name>.copies.json), and a digit
+//! fractal's file (<name>.fractal.json) under such a name is read as one (the engine's copies/digits.rs): its kind has
+//! no solids, only copies on a lattice, and copies/cells.rs says how those are drawn.
 
 mod batch;
+mod cells;
 mod mesh;
 
 use crate::drone::GodotDrone;
@@ -32,6 +35,7 @@ use crate::solid::{CLIP_CORNER, FINEST, flight, nearest};
 use crate::sphere::passes::headset;
 use batch::{Batch, Order, Picker};
 use eternal_return_engine::chart::V3;
+use eternal_return_engine::copies::digits::copies_map;
 use eternal_return_engine::copies::{Ask, Flown, Place, Rules};
 use eternal_return_engine::place::Wide;
 use eternal_return_engine::surface::Surface;
@@ -69,6 +73,8 @@ struct ErCopies {
     found: Option<(V3, f64)>,
     picker: Option<Picker>,
     levels: Vec<Level>,
+    /// The pieces of each kind with a whole shape, and how many triangles one has (cells.rs)
+    cells: Vec<(Level, usize)>,
     /// The levels' materials (mesh::Look): the cones', the disks', and that of what the eye may be inside of
     materials: Vec<Gd<ShaderMaterial>>,
     /// The nearest point of the surface to the drone's camera (shown), and its distance: the height the scripts read
@@ -104,6 +110,7 @@ impl INode3D for ErCopies {
             found: None,
             picker: None,
             levels: Vec::new(),
+            cells: Vec::new(),
             materials: Vec::new(),
             closest: None,
             sky: None,
@@ -165,7 +172,10 @@ impl ErCopies {
     fn load(&mut self) -> Result<(), String> {
         let path = self.map_path.to_string();
         let text = String::from_utf8(crate::read_file(&path)?).map_err(|e| format!("{path}: {e}"))?;
-        let data: Value = serde_json::from_str(&text).map_err(|e| format!("{path}: {e}"))?;
+        let mut data: Value = serde_json::from_str(&text).map_err(|e| format!("{path}: {e}"))?;
+        if data.get("kind").and_then(Value::as_str) == Some("fractal") {
+            data = copies_map(&data).map_err(|e| format!("{path}: {e}"))?;
+        }
         self.name = data.get("name").and_then(Value::as_str).unwrap_or("copies").to_string();
         let rules = Arc::new(Rules::from_settings(field(&data, "rules")?)?);
         // The center as decimal strings, exact to their last digit
@@ -199,6 +209,13 @@ impl ErCopies {
             let level = Level::new(level, &self.materials[look_of(level) as usize]);
             self.base_mut().add_child(&level.node);
             self.levels.push(level);
+        }
+        for kind in cells::whole_kinds(&rules) {
+            let Some(whole) = &rules.kinds[kind].whole else { continue };
+            let (level, material) = cells::level(kind, whole)?;
+            self.base_mut().add_child(&level.node);
+            self.cells.push((level, cells::triangles(whole.shape)));
+            self.materials.push(material);
         }
         self.picker = Some(Picker::new(rules));
         // What's drawn is told where the camera is once every node has moved it, right before the frame is drawn
@@ -313,6 +330,9 @@ impl ErCopies {
         for (level, instances) in self.levels.iter_mut().zip(&mut batch.instances) {
             level.set(std::mem::take(instances));
         }
+        for ((level, _), instances) in self.cells.iter_mut().zip(&mut batch.cells) {
+            level.set(std::mem::take(instances));
+        }
         self.pick_time = [batch.took, self.pick_time[1].max(batch.took), self.pick_time[2] + batch.took];
         self.batches += 1;
         self.batch = Some(batch);
@@ -321,7 +341,8 @@ impl ErCopies {
 
     /// How many triangles the batch is drawn with
     fn triangles(&self) -> usize {
-        self.levels.iter().enumerate().map(|(level, held)| triangles(level) * held.count).sum()
+        let solids = self.levels.iter().enumerate().map(|(level, held)| triangles(level) * held.count);
+        solids.chain(self.cells.iter().map(|(held, each)| each * held.count)).sum()
     }
 
     /// The frame about to be drawn: the shaders told where the camera is by now
@@ -382,6 +403,7 @@ impl ErCopies {
     fn drawn(&self) -> VarDictionary {
         let mut out = VarDictionary::new();
         out.set("solids", self.batch.as_ref().map_or(0, |batch| batch.solids as i64));
+        out.set("cells", self.cells.iter().map(|(held, _)| held.count as i64).sum::<i64>());
         out.set("triangles", self.triangles() as i64);
         out.set("batches", self.batches as i64);
         out.set("waited", self.waited as i64);
@@ -456,13 +478,14 @@ impl ErCopies {
     #[func]
     fn stats(&self) -> GString {
         let mean = if self.batches > 0 { self.pick_time[2] / self.batches as f64 } else { 0.0 };
+        let cells = self.cells.iter().map(|(held, _)| held.count).sum::<usize>();
         let (solids, pieces) = self.batch.as_ref().map_or((0, 0), |batch| (batch.solids, batch.pieces));
         let drawn = self.triangles();
         let (up, down) = self.flown.as_ref().map_or((0, 0), |flown| flown.place().piece().steps());
         GString::from(
             format!(
                 "1e{:.1} down, {up} pieces up and {down} down from home, {} loops, distance {:.3e}, drone x{:.3e}, \
-                 {solids} solids of {pieces} pieces, {drawn} triangles, pick {:.0} us (mean {:.0}, most {:.0}; {} of \
+                 {solids} solids and {cells} cells of {pieces} pieces, {drawn} triangles, pick {:.0} us (mean {:.0}, most {:.0}; {} of \
                  {} waited for)",
                 self.depth(),
                 self.loops,

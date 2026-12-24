@@ -49,7 +49,10 @@ map, its recording, its flights), and the game shows such a map under its new na
 kept under the old one (`ui.gd`'s `RENAMED`).
 
 Both should feel like zooming into a real object, not one that transforms as you get closer: "just one consistent shape
-frozen in time" (the user, 23 December). Here they still open up; the engine that replaces this one won't.
+frozen in time" (the user, 23 December). Here they still open up. The engine that replaces this one draws them so that
+nothing moves, and the same files fly on it beside the old maps: `cp godot/maps/gem_galaxy.fractal.json
+godot/maps/cantor_cubes.copies.json`, and the same for `sierpinski`. A cube there is whole while it's under 6 pixels
+wide (the file's `endless.fractal.pixels`), and what opens it is only its gaps, coming in where they are.
 
 To be replaced by a general fractal engine (copies of copies: [TODO.md](../TODO.md), "A general fractal engine");
 the digit fractals stay until both fly the same on it. Lessons that hold for any endless fractal:

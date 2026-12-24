@@ -238,9 +238,10 @@ at `center` + `unit` p of the home piece, so a map can start any number of digit
 
 | Field | Type | Meaning | Required (default) |
 |---|---|---|---|
-| `rules.kinds` | {name: {`solids`, `copies`, `color`}} | the kinds of piece, each in units of its own | yes |
-| `rules.kinds.*.solids` | [{`from`, `to`, `radii`, `color`}] | rounded cones: a ball at each end, of the two radii, and the cone that touches both | no (none; some kind has one) |
+| `rules.kinds` | {name: {`solids`, `whole`, `copies`, `color`}} | the kinds of piece, each in units of its own | yes |
+| `rules.kinds.*.solids` | [{`from`, `to`, `radii`, `color`}] | rounded cones: a ball at each end, of the two radii, and the cone that touches both | no (none; some kind has one, or `whole`) |
 | the same, a disk | [{`disk`, `axis`, `radii`, `color`}] | flat disks with a round edge (the ground, a leaf): the middle, the way its faces look (any length), and how far out it goes and half how thick it is, the first at least the second | no |
+| `rules.kinds.*.whole` | {`shape`, `colors`, `pixels`} | in place of solids, of a kind that's nothing but smaller copies of itself at places of a lattice (the Cantor cubes, the Sierpinski tetrahedron): the shape a piece has while its side is under `pixels` of the view's (from 1 to 100): `cube`, a unit to a side about the piece's origin, its copies 1/2 or 1/3 its size and unturned, or `tetra`, the regular tetrahedron on that cube's corners (---, ++-, +-+, -++), its copies half its size at its corners; and a color a face (the cube's low and high along x, y and z; the tetrahedron's across from each corner). A copy's `color` here is a shade its own walls' colors are multiplied by | no (none; `pixels` 6) |
 | `rules.kinds.*.copies` | [{`id`, `kind`, `position`, `turn`, `mirror`, `scale`, `color`}] | where it holds a smaller piece, and of which kind: a name, or a list of them, of which the seed picks one for each piece. A point x of the copy is at `position` + `scale` `turn` x of the piece that holds it, x mirrored in its own X first with `mirror` on | no (none) |
 | `rules.home` | text | the kind of the piece the map is told from | yes |
 | `rules.endless` | flag | whether the home piece is itself a copy in a bigger one, and so on up for ever; off, it's the top | yes |
@@ -255,6 +256,11 @@ Colors are [r, g, b], sRGB 0 to 1: a solid's own, else its copy's (the spot it's
 quaternion (w, x, y, z) within 1e-6 of a length of 1; more than 15 decimals may be read a hair off by one reader and not
 another. The rules are refused by what's wrong with them (`Rules::from_settings`): a scale of 1 or more round a cycle of
 kinds, an endless map whose limbs would fill the room about it, an unknown kind.
+
+A digit fractal's file (`kind` `fractal`: a `.fractal.json`, copied to a name that ends in `.copies.json`) is read as the
+same fractal made of copies, seen from the same place (`digits.rs:copies_map`): its cells that are kept are the copies,
+its closed shape's tints the faces' colors, its palette the shades, and `endless.fractal.pixels`, if there, the whole
+shape's. What says how its cells open up isn't used, as nothing changes shape here.
 
 The drone starts sized by how far the surface is, not by `rig.drone_scale`. What's thinner than a pixel isn't drawn,
 nor a disk less than two pixels across. A start inside a branch loads with a warning: the branch's wall holds the drone

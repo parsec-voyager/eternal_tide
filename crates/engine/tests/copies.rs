@@ -5,7 +5,10 @@ use dashu::base::{BitTest, SquareRoot, UnsignedAbs};
 use dashu::integer::IBig;
 use dashu::rational::RBig;
 use eternal_return_engine::chart::V3;
+use eternal_return_engine::copies::cells::{Cell, PLAIN_WALL, Shape};
+use eternal_return_engine::copies::digits::copies_map;
 use eternal_return_engine::copies::{Address, Ask, Flown, M3, Place, Rules, Shown, Solid, pick};
+use eternal_return_engine::fractal::{Cells, Fractal, Lattice, parse_anchor};
 use eternal_return_engine::march::{self, Seen};
 use eternal_return_engine::numbers::{float_rational, quotient};
 use eternal_return_engine::place::{Place as Point, Wide};
@@ -1783,4 +1786,384 @@ fn a_map_too_dense_to_draw_is_drawn_coarser() {
     assert!(picked.thin > ask.thin && picked.solids.len() > 1000, "{} at {}", picked.solids.len(), picked.thin);
     let again = pick(&rules, &Ask { thin: picked.thin, ..ask });
     assert_eq!(again.solids.len(), picked.solids.len());
+}
+
+/// Some kind with a whole shape (cells.rs): a cube of 2 or 3 to a side or a tetrahedron, some of its places taken, each
+/// with a shade of its own
+fn dust(random: &mut Random, endless: bool) -> Rules {
+    let (shape, factor, faces) = [("cube", 2, 6), ("cube", 3, 6), ("tetra", 2, 4)][random.below(3)];
+    let places: Vec<V3> = match shape {
+        "cube" => (0..factor * factor * factor)
+            .map(|digit| [digit / factor / factor, digit / factor % factor, digit % factor])
+            .map(|digit| digit.map(|d| (d as f64 + 0.5) / factor as f64 - 0.5))
+            .collect(),
+        _ => vec![[-0.25, -0.25, -0.25], [0.25, 0.25, -0.25], [0.25, -0.25, 0.25], [-0.25, 0.25, 0.25]],
+    };
+    let odds = random.between(0.3, 1.0);
+    let mut kept: Vec<usize> = (0..places.len()).filter(|_| random.float() < odds).collect();
+    while kept.len() < 2 {
+        kept = vec![random.below(places.len()), random.below(places.len())];
+        kept.dedup();
+    }
+    if shape == "cube" && kept.len() == places.len() {
+        // (a solid cube can't be climbed without end: it'd be all there is)
+        kept.pop();
+    }
+    let copy = |digit: &usize| {
+        let shade = [0.99 - 0.03 * *digit as f64; 3];
+        json!({"id": format!("c{digit}"), "kind": "cell", "position": places[*digit], "turn": [1.0, 0.0, 0.0, 0.0],
+            "scale": 1.0 / factor as f64, "color": shade})
+    };
+    let colors = (0..faces).map(|face| [0.1 * face as f64, 0.5, 0.5]).collect::<Vec<_>>();
+    let copies = kept.iter().map(copy).collect::<Vec<_>>();
+    let pixels = random.between(2.0, 20.0);
+    let cell = json!({"whole": {"shape": shape, "colors": colors, "pixels": pixels}, "copies": copies});
+    let map = json!({"kinds": {"cell": cell}, "home": "cell", "endless": endless, "seed": 1 + random.below(1000)});
+    Rules::from_settings(&map).unwrap()
+}
+
+/// Where a ray from the eye first meets a piece of a kind with a whole shape, everything in it looked at: its middle is
+/// at from there, and size long its side
+fn into_dust(rules: &Rules, kind: usize, at: V3, turn: &M3, size: f64, way: V3, thin: f64) -> Option<f64> {
+    let whole = rules.kinds[kind].whole.as_ref().unwrap();
+    let (x, along_) = (back(turn, at).map(|x| -x / size), back(turn, way));
+    let (mut enters, mut leaves) = (f64::NEG_INFINITY, f64::INFINITY);
+    for (out, far) in (0..whole.shape.faces()).map(|face| whole.shape.plane(face)) {
+        let dot = |a: V3, b: V3| (0..3).map(|k| a[k] * b[k]).sum::<f64>();
+        let (left, slope) = (far - dot(out, x), dot(out, along_));
+        if slope < 0.0 { enters = enters.max(left / slope) } else { leaves = leaves.min(left / slope) }
+    }
+    if enters >= leaves || leaves < 0.0 {
+        return None;
+    }
+    if size < whole.pixels * thin * length(at) {
+        return Some(enters * size);
+    }
+    let copies = rules.kinds[kind].spots.iter().filter_map(|spot| {
+        let at = along(at, turned(turn, spot.at), size);
+        into_dust(rules, kind, at, turn, size * spot.scale, way, thin)
+    });
+    copies.min_by(f64::total_cmp)
+}
+
+#[test]
+fn a_ray_into_the_dust_meets_the_first_speck_a_few_pixels_wide() {
+    let (mut met, mut missed) = (0, 0);
+    for seed in seeds(171) {
+        let mut random = Random(seed);
+        for map in 0..20 {
+            let rules = Arc::new(dust(&mut random, false));
+            let straight = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+            let p = random.way().map(|x| x * random.between(0.0, 2.5));
+            let unit = 10f64.powf(random.between(-3.0, 1.0));
+            let flown = flown(&rules, p, unit);
+            let thin = 10f64.powf(random.between(-3.0, -1.5));
+            let ask = Ask { place: flown.place().clone(), eye: [0.0; 3], reach: 10.0 / unit, thin, least: 0.0 };
+            let picked = pick(&rules, &ask);
+            assert!(picked.solids.is_empty() && (picked.nearest == 0.0 || !picked.cells.is_empty()));
+            if picked.nearest <= 1e-6 / unit {
+                continue;
+            }
+            for ray in 0..50 {
+                // (some way, or toward some piece)
+                let cell = picked.cells[random.below(picked.cells.len())];
+                let way = along(cell.center, random.way(), 0.6 * cell.size);
+                let way = if ray % 5 == 0 { random.way() } else { way.map(|x| x / length(way)) };
+                let exact = into_dust(&rules, rules.home, p.map(|x| -x / unit), &straight, 1.0 / unit, way, thin);
+                let cells = picked.cells.iter();
+                let drawn = cells.filter_map(|c| into_dust(&rules, c.kind, c.center, &c.turn, c.size, way, thin));
+                let drawn = drawn.min_by(f64::total_cmp);
+                let seen = flown.seen([0.0; 3], way, thin, 10.0 / unit);
+                let says = format!("seed {seed}, map {map}, ray {ray}: {exact:?}, drawn {drawn:?}, seen {seen:?}");
+                match exact {
+                    Some(exact) => {
+                        met += 1;
+                        let same = |t: Option<f64>| t.is_some_and(|t| (t - exact).abs() < 1e-9 * exact);
+                        assert!(same(drawn) && same(seen), "{says}");
+                    }
+                    None => {
+                        missed += 1;
+                        assert!(drawn.is_none() && seen.is_none(), "{says}");
+                    }
+                }
+            }
+        }
+    }
+    assert!(met > 300 && missed > 100, "{met} met, {missed} missed");
+}
+
+/// Which digit's shade each wall of a piece has, by the digits of all that hold it from the top on: the first piece's
+/// whose face it's on, that being the wall of all smaller ones there
+fn walls(rules: &Rules, digits: &[usize]) -> u32 {
+    let whole = rules.kinds[rules.home].whole.as_ref().unwrap();
+    (0..whole.shape.faces()).fold(0, |all, face| {
+        let on = |digit: usize| match whole.shape {
+            Shape::Cube => {
+                let along = digit / whole.factor.pow(2 - face as u32 / 2) % whole.factor;
+                along == (face % 2) * (whole.factor - 1)
+            }
+            Shape::Tetra => digit != face,
+        };
+        let own = digits.iter().rev().find(|digit| !on(**digit)).map_or(PLAIN_WALL, |digit| *digit as u32);
+        all | own << (5 * face)
+    })
+}
+
+#[test]
+fn a_wall_has_the_shade_of_the_biggest_piece_whose_face_it_is() {
+    for seed in seeds(181) {
+        let mut random = Random(seed);
+        for map in 0..10 {
+            let rules = Arc::new(dust(&mut random, false));
+            let whole = rules.kinds[rules.home].whole.clone().unwrap();
+            // An eye beside some piece some way down
+            let (mut at, mut size) = ([0.0; 3], 1.0);
+            for _ in 0..random.below(7) {
+                let spot = &rules.kinds[rules.home].spots[random.below(whole.digits.len())];
+                (at, size) = (along(at, spot.at, size), size * spot.scale);
+            }
+            let eye = along(at, random.way(), size * random.between(0.5, 1.5));
+            let flown = flown(&rules, eye, 1.0);
+            let picked =
+                pick(&rules, &Ask { place: flown.place().clone(), eye: [0.0; 3], reach: 5.0, thin: 1e-3, least: 0.0 });
+            if picked.nearest < 1e-6 {
+                continue;
+            }
+            assert!(!picked.cells.is_empty());
+            for cell in &picked.cells {
+                // The digits down to it by where it is
+                let middle = along(eye, cell.center, 1.0);
+                let (mut digits, mut at, mut size) = (Vec::new(), [0.0; 3], 1.0);
+                while size > 1.5 * cell.size {
+                    let spots = &rules.kinds[rules.home].spots;
+                    let far = |spot: usize| length(less(middle, along(at, spots[spot].at, size)));
+                    let spot = (0..spots.len()).min_by(|a, b| far(*a).total_cmp(&far(*b))).unwrap();
+                    digits.push(whole.digits[spot]);
+                    (at, size) = (along(at, spots[spot].at, size), size * spots[spot].scale);
+                }
+                assert!(length(less(at, middle)) < 1e-9 && (size / cell.size - 1.0).abs() < 1e-9);
+                assert_eq!(cell.walls, walls(&rules, &digits), "seed {seed}, map {map}, {digits:?}");
+            }
+        }
+    }
+}
+
+/// Flown at the dust, step by step, each view picked anew, up in it and deep down: a piece that's drawn stays where it
+/// is and has the same walls, and once it's its copies that are drawn, they're where the lattice has them, with walls
+/// by its own
+#[test]
+fn dust_drawn_stays_as_it_is_on_the_way_in() {
+    let (mut kept, mut opened, mut picks, mut coarse) = (0, 0, 0, 0);
+    for seed in seeds(191) {
+        let mut random = Random(seed);
+        for (up, down) in [(0, 1), (0, 60), (5, 4), (40, 40)] {
+            let rules = Arc::new(dust(&mut random, up > 0));
+            let whole = rules.kinds[rules.home].whole.clone().unwrap();
+            let spots = &rules.kinds[rules.home].spots;
+            let mut flown = perch(&rules, up, down, &mut random);
+            let mut before: Vec<Cell> = Vec::new();
+            for step in 0..14 {
+                let ask = Ask { place: flown.place().clone(), eye: [0.0; 3], reach: 40.0, thin: 1e-3, least: 0.0 };
+                let picked = pick(&rules, &ask);
+                if picked.nearest <= 0.0 {
+                    break;
+                }
+                let says = format!("seed {seed}, {up} up and {down} down, step {step}");
+                picks += 1;
+                if picked.thin > ask.thin {
+                    // (more than a host's to draw, with nearly all of a lattice's places kept: coarser, by design)
+                    let dense = spots.len() as f64 / whole.shades.len() as f64;
+                    assert!(dense > 0.7, "{says}: {} of {} places", spots.len(), whole.shades.len());
+                    coarse += 1;
+                    break;
+                }
+                // The copy in a piece that a smaller one is, so far down as that is
+                let down_to = |big: &Cell, small: &Cell| {
+                    let mut copy = *big;
+                    while copy.size > 1.5 * small.size {
+                        let at = |which: usize| along(copy.center, turned(&copy.turn, spots[which].at), copy.size);
+                        let far = |which: usize| length(less(at(which), small.center));
+                        let which = (0..spots.len()).min_by(|a, b| far(*a).total_cmp(&far(*b))).unwrap();
+                        let own = walls(&rules, &[whole.digits[which]]);
+                        let shades = (0..whole.shape.faces()).map(|face| {
+                            let all = PLAIN_WALL << (5 * face);
+                            all & if own & all == all { copy.walls } else { own }
+                        });
+                        copy.walls = shades.sum();
+                        copy = Cell { center: at(which), size: copy.size * spots[which].scale, ..copy };
+                    }
+                    copy
+                };
+                let same = |a: &Cell, b: &Cell| {
+                    // (near.rs's TWIG_OFF of the reach a pick goes to, in each of the two)
+                    let off = 1e-7 * a.size + 2.0 * 1e-14 * 1.5 * ask.reach;
+                    length(less(a.center, b.center)) < off && (a.size / b.size - 1.0).abs() < 1e-9
+                };
+                for cell in before.iter().step_by(1 + before.len() / 200).filter(|cell| length(cell.center) < 35.0) {
+                    let mut there = 0;
+                    for now in &picked.cells {
+                        if length(less(cell.center, now.center)) > cell.size.max(now.size) {
+                            continue;
+                        }
+                        let (big, small) = if cell.size >= now.size { (cell, now) } else { (now, cell) };
+                        let copy = down_to(big, small);
+                        if same(&copy, small) {
+                            assert_eq!(copy.walls, small.walls, "{says}: {big:?} to {small:?}");
+                            there += 1;
+                            if big.size > 1.5 * small.size { opened += 1 } else { kept += 1 }
+                        }
+                    }
+                    assert!(there > 0, "{says}: gone: {cell:?}");
+                }
+                let to = picked.cells[random.below(picked.cells.len())].center;
+                let by = to.map(|x| x * (0.6 * picked.nearest / length(to)).min(0.5));
+                before = picked.cells;
+                before.iter_mut().for_each(|cell| cell.center = less(cell.center, by));
+                flown.rescale(1.0, by);
+                if step % 3 == 2 {
+                    flown.hold([0.0; 3]);
+                }
+            }
+        }
+    }
+    assert!(kept > 500 && opened > 50, "{kept} kept, {opened} opened");
+    assert!(coarse * 50 <= picks, "{coarse} of {picks} picked coarser");
+}
+
+/// The dust's distance: never over what every piece looked at says, and as a flight is told it, near it and without a
+/// jump
+#[test]
+fn dust_is_as_far_as_its_nearest_speck() {
+    for seed in seeds(201) {
+        let mut random = Random(seed);
+        for map in 0..6 {
+            let rules = Arc::new(dust(&mut random, false));
+            let p = random.way().map(|x| x * random.between(0.0, 2.0));
+            let flown = flown(&rules, p, 1.0);
+            // The nearest corner of any piece down to one far smaller than it's away: some speck is there or by it
+            let corners = |at: V3, size: f64| {
+                let all = (0..8).map(move |k| [4, 2, 1].map(|bit| if k & bit == 0 { -0.5 } else { 0.5 }));
+                all.map(move |corner| along(at, corner, size))
+            };
+            let mut exact = f64::INFINITY;
+            let mut left: Vec<(V3, f64)> = vec![([0.0; 3], 1.0)];
+            while let Some((at, size)) = left.pop() {
+                let away: V3 = std::array::from_fn(|k| ((p[k] - at[k]).abs() - 0.5 * size).max(0.0));
+                if length(away) >= exact {
+                    continue;
+                }
+                if size < 1e-4 {
+                    exact = corners(at, size).map(|c| length(less(p, c))).fold(0.0, f64::max).min(exact);
+                    continue;
+                }
+                let mut copies = rules.kinds[rules.home].spots.iter().collect::<Vec<_>>();
+                copies.sort_by(|a, b| {
+                    let far = |spot: &V3| length(less(p, along(at, *spot, size)));
+                    far(&b.at).total_cmp(&far(&a.at))
+                });
+                left.extend(copies.iter().map(|spot| (along(at, spot.at, size), size * spot.scale)));
+            }
+            if exact < 0.01 {
+                continue;
+            }
+            let step = flown.step([0.0; 3], 1e-9);
+            let (told, _) = flown.measure([0.0; 3], 1e-9).unwrap();
+            let says = format!("seed {seed}, map {map}, {p:?}: {exact}, a step of {step}, told {told}");
+            assert!(step <= exact && step > 0.97 * exact - 2e-4, "{says}");
+            assert!(told > 0.9 * exact - 2e-4 && told < 1.1 * exact, "{says}");
+        }
+        // (the slow path of the test for trees)
+        for (up, down) in [(0, 2), (0, 25), (3, 3)] {
+            let rules = Arc::new(dust(&mut random, up > 0));
+            let flown = perch(&rules, up, down, &mut random);
+            let mut p = [0.0; 3];
+            let Some((mut last, mut way)) = flown.measure(p, 1e-9) else { continue };
+            for step in 0..300 {
+                let by = last * 10f64.powf(random.between(-5.0, -0.7));
+                way = along(way, random.way(), 0.5);
+                way = way.map(|x| x / length(way));
+                let to = along(p, way, by);
+                let here = flown.measure(to, 1e-9).map_or(0.0, |(far, _)| far);
+                let says = format!("seed {seed}, {up} up and {down} down, step {step}: {last} to {here} in {by}");
+                assert!((here - last).abs() <= 1.05 * by + 1e-9 * last, "{says}");
+                if here < 1e-4 {
+                    way = way.map(|x| -x);
+                    continue;
+                }
+                (p, last) = (to, here);
+                if let (true, Some((_, there))) = (step % 7 == 0, flown.measure(p, 1e-9)) {
+                    way = along(way, there, if here < 0.1 { -1.0 } else { 0.5 });
+                }
+            }
+        }
+    }
+}
+
+/// A digit fractal's file as it is, and as a copies map: the same cells are there, as far down as one cares to look
+#[test]
+fn a_digit_fractals_map_is_the_same_fractal_as_copies() {
+    let text = std::fs::read_to_string("../../vectors/maps/sierpinski.fractal.json").unwrap();
+    let sierpinski: Value = serde_json::from_str(&text).unwrap();
+    // The Cantor cubes: the same file but for the lattice and its shape, a cube
+    let mut cubes = sierpinski.clone();
+    let corners = (0..8).flat_map(|k| [4, 2, 1].map(|bit| if k & bit == 0 { -0.5 } else { 0.5 })).collect::<Vec<_>>();
+    let digits = (0..8).map(|k| [4, 2, 1].map(|bit| if k & bit == 0 { 0 } else { 2 })).collect::<Vec<_>>();
+    let settings = &mut cubes["endless"];
+    settings["factor"] = 3.into();
+    settings["step"] = 729.0.into();
+    settings["fractal"]["kept"] = json!(digits);
+    settings["fractal"]["palette"] = json!((0..8).map(|k| [1.0 - 0.05 * k as f64; 3]).collect::<Vec<_>>());
+    settings["fractal"]["closed"] = json!([{"kind": "box", "size": 0.5}]);
+    cubes["anchor"] = "0x57ad7e1ea 0x57ad70df4 0x57ad7c062".into();
+    cubes["shapes"]["closed"] = json!({
+        "positions": corners,
+        "faces": [[0, 1, 3, 2], [4, 5, 7, 6], [0, 1, 5, 4], [2, 3, 7, 6], [0, 2, 6, 4], [1, 3, 7, 5]],
+        "tints": (0..6).map(|k| [0.1 * k as f64; 3]).collect::<Vec<_>>(),
+    });
+    for (name, map, shape) in [("sierpinski", sierpinski, Shape::Tetra), ("cubes", cubes, Shape::Cube)] {
+        let fractal = Arc::new(Fractal::from_settings(&map["endless"]).unwrap());
+        let anchor = parse_anchor(map["anchor"].as_str().unwrap()).unwrap();
+        let lattice = Lattice::new(fractal.clone(), anchor);
+        let copies = copies_map(&map).unwrap();
+        let rules = Arc::new(Rules::from_settings(&copies["rules"]).unwrap());
+        assert_eq!(rules.kinds[rules.home].whole.as_ref().unwrap().shape, shape);
+        let center = [0, 1, 2].map(|k| copies["center"][k].as_str().unwrap().to_string());
+        let unit = copies["unit"].as_f64().unwrap();
+        let flown = Flown::new(rules.clone(), Place::new(&rules, center.each_ref().map(|x| x.as_str()), unit).unwrap());
+        let mut random = Random(211);
+        let (mut there, mut empty) = (0, 0);
+        for look in 0..300 {
+            // A cell of some level about the view, one that's there or beside one
+            let mut level = lattice.top_level(fractal.window);
+            let about = |level: i64| lattice.top(level, [0.0; 3], 0.5 * lattice.size_f(level));
+            while about(level).is_empty() {
+                level -= 1;
+            }
+            let mut cells = about(level);
+            for _ in 0..random.below(12) {
+                let one = random.below(cells.len());
+                let one = Cells { cells: vec![cells.cells[one]], digits: vec![cells.digits[one]], ..Cells::default() };
+                (cells, level) = (lattice.children(level, &one), level + 1);
+            }
+            let mut index = cells.cells[random.below(cells.len())];
+            if look % 3 > 0 {
+                index = index.map(|k| k + random.below(3) as i64 - 1);
+            }
+            let size = lattice.size_f(level);
+            let base = lattice.base_index(level);
+            let alive = lattice.alive(&std::array::from_fn(|k| base[k].clone() + IBig::from(index[k])));
+            // Whether anything of the copies' is by its middle
+            let step = flown.step(lattice.center(level, index), 1e-3 * size);
+            if alive {
+                there += 1
+            } else {
+                empty += 1
+            }
+            // (from its middle a cell that's there has a corner of a third 0.29 away, or an edge of a half
+            // tetrahedron 0.36; an empty one has nothing nearer than its sides, half of it away)
+            let told = step < 0.45 * size;
+            assert_eq!(alive, told, "{name}, look {look}, level {level}, {index:?}: {step} in a cell of {size}");
+        }
+        assert!(there > 50 && empty > 50, "{name}: {there} there, {empty} not");
+    }
 }
