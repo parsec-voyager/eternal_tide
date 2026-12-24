@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::{Dice, V3, cells, cube, house, length, less, made, octahedron};
+use common::{Dice, V3, cells, cube, house, length, less, made, octahedron, prism, regular};
 use eternal_return_surface::flown::Flown;
 use std::sync::Arc;
 
@@ -37,13 +37,16 @@ fn below_a_box() {
 #[test]
 fn loops_and_recenters() {
     // (a smooth surface's point below is walked to until a step brings it no nearer: from far off, a little round it is
-    // as near to a ten thousandth, by a border between quads and triangles to a thousandth)
-    let charts: [(&str, fn() -> common::Mesh, i64, f64); 5] = [
+    // as near to a ten thousandth, by a border between quads and triangles, or over the nearly round
+    // shape of a six-sided prism, to a thousandth)
+    let charts: [(&str, fn() -> common::Mesh, i64, f64); 7] = [
         ("bilinear", cube, 3, 1e-10),
         ("catmull_clark", cube, 2, 1e-4),
         ("loop", octahedron, 2, 1e-4),
         ("stam_loop", house, 2, 1e-3),
         ("bilinear", house, 2, 1e-10),
+        ("stam_loop", || prism(&regular(6), false), 3, 1e-3),
+        ("bilinear", || prism(&regular(7), false), 2, 1e-10),
     ];
     let mut dice = Dice::new(5);
     for (chart, mesh, k, rough) in charts {

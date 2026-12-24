@@ -93,9 +93,10 @@ its maps whole by it; Godot reads its maps by it and has its own floor and frame
 on the GPU.
 
 - A map's data (the Blender add-on's, or a map file's): `lib.rs` (`Surface`, a map read, checked and ready to ask),
-  `complete.rs` (what the data leaves out worked out: a file for a host that reads files, a mesh fitted), `labeled.rs`
-  (a substitution map's tiles by their labels), `shape.rs` (the 3D frames' solids), `constants.rs` (how a floor is
-  drawn: the shares, slacks and margins both hosts build by).
+  `complete.rs` (what the data leaves out worked out: a file for a host that reads files, a mesh fitted), `polygons.rs`
+  (a mesh with faces of five or more sides cut into tiles the lattice has), `labeled.rs` (a substitution map's tiles by
+  their labels), `shape.rs` (the 3D frames' solids), `constants.rs` (how a floor is drawn: the shares, slacks and
+  margins both hosts build by).
 - The flight over one: `flown.rs` (`Flown`: a tick of all it draws), `place.rs` (the point below, loops, recenters,
   crossings), `floor.rs` (which levels are drawn, built and kept: built on the workers in flight, all at once at a
   start), `plain.rs` (the map's own surface), `frames.rs` (the 3D frames' levels, instanced and giant) with
@@ -108,8 +109,9 @@ on the GPU.
 `tileset.rs` (the tileset streamed: its tree, tiles loaded, what a view draws, the ground), `loader.rs`
 (fetching and decoding threads), `records.rs` (a tileset's JSON flattened), `content.rs` (a tile's glTF
 decoded), `ground.rs` (a tile's ground for rays and nearest points), `flight.rs` (what the flight asks of the
-tiles), `geo.rs` (the Earth's shape, as an ellipsoid for Godot or a sphere for the add-on), `synthetic.rs` (a
-made-up tileset for tests). See [earth.md](earth.md).
+tiles), `geo.rs` (the Earth's shape, as an ellipsoid for Godot, a sphere for the add-on or any shape it's wrapped
+onto), `shape.rs` (that shape, read from its file), `synthetic.rs` (a small made-up tileset for tests), `made_up.rs` (a
+whole made-up planet). See [earth.md](earth.md).
 
 ## crates/godot (the Godot extension)
 
@@ -124,7 +126,8 @@ Surface maps (`ErSurfaceMap`):
 - `plain.rs`: the map's own surfaces under every floor level. `rays.rs`: rays against a surface's triangles.
 - `frames.rs`: the 3D frames; `frames/builder.rs` (the build thread and queue), `frames/frames_map.rs` (the
   exported frames), `frames/layout.rs` (level objects, LODs), `frames/view.rs` (the pieces outside the view not
-  sent to be drawn), `frames/solids.rs`, `frames/giants.rs`, `frames/sphere_worlds.rs`.
+  sent to be drawn), `frames/inside.rs` (the beams' faces turned away left out, but not with an eye inside one),
+  `frames/solids.rs`, `frames/giants.rs`, `frames/sphere_worlds.rs`.
 - `mesh_data.rs`: meshes as Godot's renderer keeps them, made off the main thread and uploaded in chunks.
   `meshes.rs`: meshes made once and kept by key. `warmer.rs`: a smooth chart asked ahead of the drone.
 - `pace.rs`: a dive's pace held to what the frames can take (Ease Fast Dives).
@@ -168,7 +171,8 @@ keeps. It has none of the math of its own.
 - `link.gd`, `spectator.gd`: a pilot's flight sent to those watching (the spectator view).
 - `args.gd`: the run's arguments (on the Quest also `user://launch_args`).
 - Shaders: `fog.gdshaderinc` (the fog, the same formula in every material), `look.gdshaderinc` (the unlit look),
-  `air.gdshaderinc` and `earth_sky.gdshader` (the Earth), `sky.gdshader`, `sphere*.gdshader*` (sphere maps),
+  `air.gdshaderinc`, `earth_sky.gdshader` and `stars.gdshaderinc` (the Earth), `air_shape.gdshaderinc` and
+  `shape_sky.gdshader` (the Earth on another shape), `sky.gdshader`, `sphere*.gdshader*` (sphere maps),
   `march_*.gdshader*` (the solid fractals: a ray a pixel), `copies*.gdshader*` (trees: each solid's corners worked out
   from its 16 numbers; branches, disks, and what the eye may be inside of each have a material).
 - `lines.gd`: Blender's outlines and cavity on the screen's picture, a compute shader on the camera's compositor.

@@ -3,23 +3,35 @@
 
 mod common;
 
-use common::{Dice, Mesh, cells, cube, house, length, less, made, octahedron, sheet};
-use eternal_return_engine::supply::Supplier;
-use eternal_return_surface::complete::{complete, vertex_points};
+use common::{Dice, Mesh, cells, cube, house, length, less, made, octahedron, prism, regular, sheet};
+use eternal_return_surface::complete::{complete, fitted, vertex_points};
 use eternal_return_surface::{Surface, shape};
 use serde_json::{Value, json};
 
-const CHARTS: [(&str, fn() -> Mesh); 6] = [
+const CHARTS: [(&str, fn() -> Mesh); 10] = [
     ("bilinear", cube),
     ("bilinear", house),
     ("catmull_clark", cube),
     ("catmull_clark", open),
     ("loop", octahedron),
     ("stam_loop", house),
+    ("bilinear", pentagons),
+    ("catmull_clark", pentagons),
+    ("stam_loop", cup),
+    ("bilinear", cup),
 ];
 
 fn open() -> Mesh {
     sheet(4)
+}
+
+fn pentagons() -> Mesh {
+    prism(&regular(5), false)
+}
+
+/// Six-sided, open at the bottom
+fn cup() -> Mesh {
+    prism(&regular(6), true)
 }
 
 /// A step of a face's (u, v) moves its point by as much as the mesh's measures say it may, and never leaves the ball
@@ -35,9 +47,9 @@ fn faces_measures_hold() {
         let (lo, hi) = (bound("sigma_lo"), bound("sigma_hi"));
         let map = made(data);
         for _ in 0..400 {
-            let f = dice.below(mesh.1.len());
+            let f = dice.below(map.corners.len());
             let (mut u, mut v) = (0.001 + 0.99 * dice.roll(), 0.001 + 0.99 * dice.roll());
-            if mesh.1[f].len() == 3 && u + v > 0.999 {
+            if map.corners[f].len() == 3 && u + v > 0.999 {
                 (u, v) = (0.999 - u * 0.99, 0.999 - v * 0.99);
                 (u, v) = (u.max(0.0), v.max(0.0));
             }
@@ -69,7 +81,7 @@ fn a_boxs_smooth_corner() {
 fn fitted_through_the_points() {
     for (chart, mesh) in CHARTS.into_iter().filter(|(chart, _)| *chart != "bilinear") {
         let (points, faces) = mesh();
-        let fit = Supplier::new(points.clone(), faces.clone()).unwrap().fitted().unwrap();
+        let fit = fitted(faces.clone(), &points).unwrap();
         assert!(fit.miss <= 1e-9 && fit.rounds > 0, "{chart}: {} after {}", fit.miss, fit.rounds);
         for (at, wanted) in vertex_points(&faces, &fit.points, chart).unwrap().iter().zip(&points) {
             assert!(length(less(*at, *wanted)) < 1e-8, "{chart}: {at:?} for {wanted:?}");
@@ -107,7 +119,9 @@ fn refused() {
     let mut penrose = cells(&house(), "bilinear", "0 0 0 0 0", 2);
     penrose["rule"] = json!({"name": "penrose"});
     penrose["faces"] = json!({"rhomb_kind": [1, 1, 1, 1, 1, 1, 1, 1, 1]});
-    assert!(refused(penrose).contains("quads only"));
+    assert!(refused(penrose.clone()).contains("quads only"));
+    penrose["mesh"] = cells(&pentagons(), "bilinear", "0 0 0 0 0", 2)["mesh"].clone();
+    assert!(refused(penrose).contains("quads only: face 5"));
 }
 
 /// A Penrose rhomb labeled as a rhomb, and as a piece of the tiling's plane wherever that has it: moved and turned
