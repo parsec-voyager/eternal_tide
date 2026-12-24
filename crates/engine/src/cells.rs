@@ -4,7 +4,7 @@
 //! faces across the sides its kept cells reach. A cells floor build's own walk, its last big piece in Python (some
 //! three tenths of it).
 
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use dashu::integer::IBig;
 
@@ -305,6 +305,13 @@ pub fn floor(mesh: &Mesh, chart: &Chart, world: &World, ask: &Ask, floor: &Floor
     let kind: Vec<i64> = found.kind.iter().map(|&k| k as i64).collect();
     let rel: Vec<f64> = coef.iter().flat_map(|c| [c[0] as f64, c[1] as f64]).collect();
     let (rot, mirror, ev_x, ev_y) = (vec![0i64; n], vec![0u8; n], vec![0.0; n], vec![1.0; n]);
+    let ends = |f: i64| {
+        let root = roots.iter().find(|root| root.face as i64 == f);
+        let root = root.ok_or_else(|| Stop::Bad(format!("cells on face {f}, which the walk gave no root")))?;
+        Ok([&root.i, &root.j].map(|way| [quotient(way, ask.m), quotient(&(ask.m - way), ask.m)]))
+    };
+    let small = quotient(&IBig::ONE, ask.m);
+    grown(mesh, floor.tables, small, (&found.face, &kind, &rel), (&ev_x, &ev_y), &ends, [&mut sigma, &mut sigma_hi])?;
     let tiles = bars::Tiles {
         face: &found.face,
         kind: &kind,
@@ -333,6 +340,44 @@ pub fn floor(mesh: &Mesh, chart: &Chart, world: &World, ask: &Ask, floor: &Floor
         split_ratio: floor.split_ratio,
     };
     bars_floor(chart, &tiles, &ask)
+}
+
+/// How far a level's tiles reach at most, by how the surface stretches where each is ([`Mesh::growth`]), put in their
+/// faces' stretches (`sigma`) in place. Taken for as stretched as its face is at its most, a tile by a corner of three
+/// faces was thousands of times its size, so near that all of them were drawn as if under the drone: in millions of
+/// pieces, tens of seconds and gigabytes a build. `small` is a level unit in the faces' parameters, and `root` a
+/// face's root's way from either end of each of its two ways (u and 1 - u, v and 1 - v). Nothing but on a
+/// subdivision's surface.
+pub(crate) fn grown(
+    mesh: &Mesh,
+    tables: &bars::Tables,
+    small: f64,
+    (face, kind, rel): (&[i64], &[i64], &[f64]),
+    (ev_x, ev_y): (&[f64], &[f64]),
+    root: &dyn Fn(i64) -> Result<[[f64; 2]; 2], Stop>,
+    sigma: [&mut [f64]; 2],
+) -> Result<(), Stop> {
+    if !mesh.is_subdivided() {
+        return Ok(());
+    }
+    let mut roots = BTreeMap::new();
+    for f in face.iter().copied().collect::<BTreeSet<_>>() {
+        roots.insert(f, root(f)?);
+    }
+    let [sigma, sigma_hi] = sigma;
+    for t in 0..face.len() {
+        let [u, v] = roots[&face[t]];
+        let dv = rel[2 * t + 1] / ev_y[t];
+        let du = rel[2 * t] - dv * ev_x[t];
+        let at = [[u[0] + small * du, u[1] - small * du], [v[0] + small * dv, v[1] - small * dv]];
+        // (from the tile's own first point, all of it)
+        let k = kind[t] as usize;
+        let reach = small * (tables.middles[2 * k].hypot(tables.middles[2 * k + 1]) + tables.radii[k]);
+        let by = mesh.growth(face[t] as usize, at, 0.0, reach);
+        sigma[t] *= by;
+        sigma_hi[t] *= by;
+    }
+    Ok(())
 }
 
 /// What a floor build's bars are made with once its tiles are found: [`bars::level_bars`]'s tables, level, motif bars,

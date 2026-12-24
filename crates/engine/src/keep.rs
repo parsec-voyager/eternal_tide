@@ -218,6 +218,16 @@ pub(crate) fn ends_from(frames: &Frames, f: i64, at: [f64; 2], small: f64) -> [[
     [u, v].map(|way| [way * small, 1.0 - way * small])
 }
 
+/// How far a ring point of level d on face f is from either end of each of the face's two ways: u and 1 - u, v and
+/// 1 - v, each rounded once
+pub(crate) fn ends(rule: &Rule, frames: &Frames, f: i64, tau: &Element, shrink: &Q5) -> Result<[[f64; 2]; 2], Stop> {
+    if f < 0 || f as usize >= frames.ev_y.len() {
+        return Err(Stop::Bad(format!("face {f} of {}", frames.ev_y.len())));
+    }
+    let (u, v) = uv_exact(rule, frames, f as usize, tau, shrink)?;
+    Ok([u, v].map(|way| [way.float(), Q5::one().sub(&way).float()]))
+}
+
 impl<'a> Ctx<'a> {
     pub(crate) fn new(rule: &'a Rule, chart: &'a Chart<'a>, frames: &'a Frames, world: &'a World, d: i64) -> Self {
         Ctx {
@@ -275,9 +285,7 @@ impl<'a> Ctx<'a> {
         if self.world.n < FLOAT_N {
             return Ok(ends_from(self.frames, f, self.rule.ring.xy_float(&root.tau).into(), self.small));
         }
-        let shrink = self.shrink.get_or_init(|| self.rule.q_grow(-self.d));
-        let (u, v) = uv_exact(self.rule, self.frames, f as usize, &root.tau, shrink)?;
-        Ok([u, v].map(|way| [way.float(), Q5::one().sub(&way).float()]))
+        ends(self.rule, self.frames, f, &root.tau, self.shrink.get_or_init(|| self.rule.q_grow(-self.d)))
     }
 
     /// Ideal points of tiles (level units, from each one's face's root; their faces' roots placed in `params`) as

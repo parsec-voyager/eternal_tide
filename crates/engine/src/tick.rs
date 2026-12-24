@@ -145,8 +145,8 @@ impl Measured<'_> {
 }
 
 /// Level `level`'s tile edge where the drone is (map units): the faces' edges blended across the face below from its
-/// corners' (corner_edges: each mesh vertex's, the mean of its faces' sizes: the host's, a map's constant), on a
-/// world of n cells across a face (levels of them), its map's rho
+/// corners' (corner_edges: each mesh vertex's, the mean of its faces' sizes: the host's, a map's constant), as
+/// pinched as the surface is there ([`pinch`]), on a world of n cells across a face (levels of them), its map's rho
 #[allow(clippy::too_many_arguments)]
 pub fn surface_tile(
     mesh: &Mesh,
@@ -158,17 +158,53 @@ pub fn surface_tile(
     shrink: &Shrink,
     level: i64,
 ) -> f64 {
+    let pinch = pinch(mesh, corner_edges, n, levels, under, shrink, 0.0);
+    rho * edge(mesh, corner_edges, n, under) * pinch * shrink.shrink_float(level, levels)
+}
+
+/// The faces' edges blended across the face below from its corners' (the mesh's units)
+fn edge(mesh: &Mesh, corner_edges: &[f64], n: &IBig, under: &Under) -> f64 {
     let corners = mesh.face_corners(under.face);
     let inv_n = quotient(&IBig::ONE, n);
     let u = py_min(py_max(quotient(under.base.0, n) + under.d[0] * inv_n, 0.0), 1.0);
     let v = py_min(py_max(quotient(under.base.1, n) + under.d[1] * inv_n, 0.0), 1.0);
     let c = |k: usize| corner_edges[corners[k]];
-    let edge = if corners.len() == 4 {
+    if corners.len() == 4 {
         (1.0 - u) * (1.0 - v) * c(0) + u * (1.0 - v) * c(1) + u * v * c(2) + (1.0 - u) * v * c(3)
     } else {
         (1.0 - u - v) * c(0) + u * c(1) + v * c(2)
-    };
-    rho * edge * shrink.shrink_float(level, levels)
+    }
+}
+
+/// How far the point below is from either end of each of its face's two ways (its parameters: u and 1 - u, v and
+/// 1 - v), each to its own last digit
+pub fn ends(n: &IBig, under: &Under) -> [[f64; 2]; 2] {
+    let step = quotient(&IBig::ONE, n);
+    [(under.base.0, under.d[0]), (under.base.1, under.d[1])]
+        .map(|(base, d)| [quotient(base, n) + d * step, quotient(&(n - base), n) - d * step])
+}
+
+/// How long a step of the face's parameters is where the drone is, beside how long the face's sides say
+/// ([`Mesh::pinched`]): 1 but by a smooth surface's corners of few faces. At most, that is, within the drone's height
+/// of the point below (from high up the surface about such a corner is what's in view, not the point's own) and
+/// `out` (map units over rho, the world's)
+pub fn pinch(
+    mesh: &Mesh,
+    corner_edges: &[f64],
+    n: &IBig,
+    levels: i64,
+    under: &Under,
+    shrink: &Shrink,
+    out: f64,
+) -> f64 {
+    if !mesh.is_subdivided() {
+        return 1.0;
+    }
+    // (of a side of the face's, past a float's range deep down)
+    let far = (under.height.abs() + out) / edge(mesh, corner_edges, n, under);
+    let far = (far.ln() - shrink.log_shrink(0, levels)).exp();
+    let ends = ends(n, under);
+    mesh.pinched(under.face, far, |k| mesh.off_corner(under.face, k, ends))
 }
 
 /// The drone's height over the surface and its foot (map units: rho times the mesh's), the height at least 1e-300

@@ -494,3 +494,6 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-24 `spectator_eyes` allowed the watcher's camera 5% for what the drone shrinks between two frames: that was the
   camera placed by the last frame's size, 12% too near in a slow frame, 90% in a loop's -> it's read after a slow frame
   the test makes, to a thousandth.
+- 12-24 nothing held the size a level is chosen by (`surface_tile()`) to the surface's own where the drone is: right by a
+  corner of three faces it was a thousand times too much, and the game drew levels a thousand times too fine -> the
+  engine's `pinched_tiles.rs`: beside the chart's own steps by every corner of 3 to 6 faces of two smooth maps.

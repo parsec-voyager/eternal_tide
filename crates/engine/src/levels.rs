@@ -28,12 +28,10 @@ use crate::faces::Faces;
 use crate::keep::{self, Center, FLOAT_N};
 use crate::kept::{In, Kept};
 use crate::mesh::Mesh;
-use crate::numbers::quotient;
 use crate::rule::Rule;
 use crate::settle::{py_max, py_min};
 use crate::smooth::Stop;
-use crate::tick::{Shrink, Under, surface_tile};
-use dashu::integer::IBig;
+use crate::tick::{Shrink, Under, ends, surface_tile};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 
@@ -162,7 +160,8 @@ impl Drop for Cutting<'_> {
     }
 }
 
-pub(crate) fn under(below: &Below) -> Under<'_> {
+/// The point below, as a tick's measure takes it
+pub fn under(below: &Below) -> Under<'_> {
     Under { face: below.face, base: (&below.base.0, &below.base.1), d: below.d, height: below.height, foot: below.foot }
 }
 
@@ -248,10 +247,7 @@ fn tile_area(rule: &Rule) -> f64 {
 impl Near {
     fn at(map: &Map, here: &Here, below: &Below) -> Result<Near, Stop> {
         let (mesh, n, f) = (map.mesh, &here.world.n, below.face);
-        let step = quotient(&IBig::ONE, n);
-        // (from either end of each of the face's two ways, each to its own last digit)
-        let ends = [(&below.base.0, below.d[0]), (&below.base.1, below.d[1])]
-            .map(|(base, d)| [quotient(base, n) + d * step, quotient(&(n - base), n) - d * step]);
+        let ends = ends(n, &under(below));
         let corners = (0..mesh.sides(f)).map(|k| (mesh.off_corner(f, k, ends), k));
         let (corner, k) = corners.min_by(|a, b| a.0.total_cmp(&b.0)).unwrap_or((f64::INFINITY, 0));
         let power = mesh.corner_power(f, k);
