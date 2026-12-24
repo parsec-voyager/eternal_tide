@@ -1,23 +1,27 @@
 extends Node
 ## Endless rooms flown (main.gd --map=res://maps/rooms.rooms.json --test=res://tests/rooms_flight.gd, in a window:
-## headless Godot draws nothing; tools/rooms_map.py makes the map). Three legs, every frame watched (no error logged, the
+## headless Godot draws nothing; tools/rooms_map.py makes the map). Four legs, every frame watched (no error logged, the
 ## nearest beam's distance a number over 0 that changes no faster than the drone moves, the drone's size within the
 ## scene's limits):
 ## - the windows: the drone put HAIR this side of a wall and then the other, off the window's middle; the two pictures
 ##   the same but for a few pixels on edges (UNLIKE of them at most), the room's address one longer;
+## - the lines (the panel's Cavity, lines.gd; the screen's renderer only): in the fog as what they're on, however much
+##   nearer it's drawn than it is. Each line's strength from two pictures without the fog, the fog there from two without
+##   the lines, and the picture with both must be what the two make together (LINE_OFF at the most, on average);
 ## - round a beam: at a steady distance, from the first room through three others and back into it, by the address, with
 ##   the same distance kept all the way (the flat place the core has the drone at ends up somewhere else: in curved space
 ##   the round is longer);
 ## - by the sticks: FLIGHT s steered from window to window, never the way it came, through ROOMS rooms at least, then
 ##   straight at a beam at full throttle for RAM s, which it must never reach; a second node follows the flight's states
 ##   (flight_state(), follow()) and must be in the same place as drawn, and between two of them where the blend has it.
-## --only=windows, round or sticks flies that leg alone; --shots=<folder> saves the windows' pictures. Prints each leg,
-## the sticks' frame rate, then ROOMS PASS or FAIL, and quits.
+## --only=windows, lines, round or sticks flies that leg alone; --shots=<folder> saves the windows' pictures. Prints
+## each leg, the sticks' frame rate, then ROOMS PASS or FAIL, and quits.
 
 const Args := preload("res://args.gd")
 
 const HAIR := 1e-5
 const UNLIKE := 0.001
+const LINE_OFF := 0.01
 const ROUND_AT := 3.0
 ## How far off a place between two frames may be (m)
 const BETWEEN_OFF := 0.002
@@ -89,6 +93,8 @@ func run() -> void:
 	else:
 		if only in ["", "windows"]:
 			await windows()
+		if only in ["", "lines"] and main.lines_on("cavity", map):
+			await lines()
 		if only in ["", "round"]:
 			await round_a_beam()
 		if only in ["", "sticks"]:
@@ -151,6 +157,47 @@ func windows() -> void:
 		print("through window %d: %.4f%% of the pixels unlike, %d colors, %s" % [wall, 100.0 * share, colors.size(), map.stats()])
 		check(share <= UNLIKE, "the picture changes in a window")
 		check(colors.size() > 16, "nothing drawn")
+
+
+func lines() -> void:
+	put(Vector3.ZERO)
+	main.camera.global_transform.basis = map.camera_basis()
+	var pictures := {}
+	for fog in [true, false]:
+		main.ui.change("app", "fog", fog)
+		for cavity in [true, false]:
+			main.ui.change("app", "cavity", cavity)
+			await picture()
+			pictures[[fog, cavity]] = await picture()
+	main.ui.change("app", "fog", true)
+	main.ui.change("app", "cavity", true)
+	# In blue, by how much of a thing's own light the fog leaves: the sky's is the most, so most things are far from it
+	var sky: float = map.sky()["color"].b
+	var off := [0.0, 0.0, 0.0]
+	var strong := [0.0, 0.0, 0.0]
+	var count := [0, 0, 0]
+	var size: Vector2i = pictures[[true, true]].get_size()
+	for y in range(0, size.y, 2):
+		for x in range(0, size.x, 2):
+			var seen := func(fog: bool, cavity: bool) -> float:
+				return pictures[[fog, cavity]].get_pixel(x, y).srgb_to_linear().b
+			var clear: float = seen.call(false, false)
+			var light: float = seen.call(false, true) / maxf(clear, 1e-4)
+			if absf(light - 1.0) < 0.08 or absf(clear - sky) < 0.15:
+				continue
+			var plain: float = seen.call(true, false)
+			var left := (plain - sky) / (clear - sky)
+			var lined: float = seen.call(true, true)
+			var which := clampi(int(left * 3.0), 0, 2)
+			off[which] += lined - (clear * left * light + sky * (1.0 - left))
+			strong[which] += absf(lined - plain)
+			count[which] += 1
+	for k in 3:
+		var many := maxi(1, count[k])
+		print("the lines where %d to %d%% of a thing's light is left: %d pixels, %.4f strong, %+.4f off" % [
+			100 * k / 3, 100 * (k + 1) / 3, count[k], strong[k] / many, off[k] / many])
+		check(count[k] > 100, "hardly any lines")
+		check(absf(off[k] / many) < LINE_OFF, "the lines take another fog than the beams")
 
 
 func round_a_beam() -> void:

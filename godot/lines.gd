@@ -33,6 +33,9 @@ layout(set = 0, binding = 3, std140) uniform Settings {
 	// Blender's Ridge and Valley (1 its default, 0 none, 2 the most; the cavity off, both 0), the outline's on, and how
 	// far a pixel's neighbors are: the screen's pixels a point (Blender's: 2 on a Retina display)
 	vec4 looks;
+	// The endless rooms' (rooms/look.rs), whose things are drawn nearer than they are: how long a bend radius is drawn,
+	// where their fog hides everything (bend radii), and whether the space is curved. All 0 on any other map
+	vec4 bent;
 FOG_FIELDS};
 FOG
 // Two normals nearer than this are one: the normals' picture has 8 bits a channel, and a smooth surface's steps from one
@@ -58,7 +61,14 @@ float bend(float turn, float control) {
 // The air in front of what's at this depth, in the pixel at uv
 vec3 air(vec2 uv, float z) {
 	float off = deep.x / (z + deep.y);
-	return er_fog_at(vec3((uv * 2.0 - 1.0 + across.zw) * across.xy, -1.0) * off, inv_view).air;
+	vec3 there = vec3((uv * 2.0 - 1.0 + across.zw) * across.xy, -1.0) * off;
+	if (bent.y > 0.0) {
+		// (as their material has it)
+		float shown = length(there) / bent.x;
+		float away = bent.z > 0.0 ? atanh(min(shown, 0.999999)) : shown;
+		there = normalize(there) * away * away / bent.y * bent.x;
+	}
+	return er_fog_at(there, inv_view).air;
 }
 
 void main() {
@@ -119,6 +129,8 @@ var ridge := 0.0
 var valley := 0.0
 var outline := false
 var reach := 1
+## How the endless rooms' things are drawn nearer than they are (the shader's bent; main.gd's, each frame)
+var bent := Vector3.ZERO
 ## The fog's global uniforms by their names, as main.gd last set them (a shader of Godot's own reads them itself)
 var fog := {}
 ## The fog's uniforms the shader has, in their order in its settings
@@ -180,6 +192,7 @@ func packed(lens: Projection, eye: Transform3D) -> PackedFloat32Array:
 	out.append_array([1.0 / lens.x.x, 1.0 / lens.y.y, lens.z.x, lens.z.y])
 	out.append_array([lens.w.z, lens.z.z, 0.0, 0.0])
 	out.append_array([ridge, valley, 1.0 if outline else 0.0, float(reach)])
+	out.append_array([bent.x, bent.y, bent.z, 0.0])
 	for name in fog_names:
 		var value = fog.get(name, 0.0)
 		if value is Vector3:

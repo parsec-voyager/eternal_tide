@@ -353,8 +353,11 @@ impl Near {
         let brim = keep::child_brim(rule);
         let radius = radius + brim;
         let parents = radius / rule.loop_factor + brim;
-        let reach = keep::DISC_ACROSS * parents * rule.shrink_float(k - 1, here.levels);
-        let seen = unfolded(map.mesh, map.faces, here.levels, &under(below), reach)?;
+        // (in units about as big as the level's tiles: in the world's steps a coarse level's reach is past a float's
+        // range from 1,024 levels down, and every tick of a smooth map failed there)
+        let shift = ((rule.log_shrink(k - 1, here.levels) / std::f64::consts::LN_2) as i64).clamp(0, here.levels);
+        let reach = keep::DISC_ACROSS * parents * rule.shrink_float(k - 1, here.levels - shift);
+        let seen = unfolded(map.mesh, map.faces, here.levels, &under(below), (reach, shift))?;
         Ok(Some(Disc { seen, window, parents, radius }))
     }
 }

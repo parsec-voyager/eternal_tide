@@ -18,7 +18,7 @@
 # On Linux and on Windows (in MSYS2's zsh; GODOT: Godot's program) `public` flies the tests marked @pc, on a machine
 # without a graphics chip too, where the processor draws (GitHub's: .github/workflows/game.yml). Their time limits are 4
 # times as long there, those marked @pc=headless aren't drawn at all, nor those marked @pc=beside, which are flown LANES
-# at once; those that are drawn, half as many. SHARE=2/3: the second of three parts of the run, each for a machine of its own.
+# at once; those that are drawn, half as many. SLOW=1: those marked @pc=slow in the others' place, 20 minutes of their own.
 # On a Mac the tests marked @beside in the list are flown several at once (LANES, 3; 1: one after another, as the
 # headset's are, and `public`'s: on GitHub's Mac, with 3 cores, three at once saved 3 minutes of 25), after the others,
 # flown alone: those that go by the clock, or use the link's ports. One that doesn't pass beside others is flown again
@@ -92,6 +92,7 @@ say "regress run: $(date '+%Y-%m-%d %H:%M'), ${public:+public, }$where, $(git -C
 chosen=()
 left_out=()
 not_drawn=()
+slow=()
 while IFS='|' read -r -u 3 name host seconds args; do
   name=${name// /}; host=${host// /}; seconds=${seconds// /}
   [[ -z $name || $name == \#* ]] && continue
@@ -109,14 +110,12 @@ while IFS='|' read -r -u 3 name host seconds args; do
   [[ $host != $where ]] && continue
   (( $# )) && (( ! ${argv[(Ie)$name]} )) && continue
   [[ -n $public && $args == *@public=no* ]] && (( ! $# )) && { left_out+=($name); continue }
-  [[ -n $public && -n $pc ]] && (( ! $# )) && [[ $args != *@pc* || ( $args == *@pc=linux* && $OSTYPE != linux* ) ]] && { not_drawn+=($name); continue }
+  if [[ -n $public && -n $pc ]] && (( ! $# )); then
+    [[ $args != *@pc* ]] && { not_drawn+=($name); continue }
+    [[ $args == *@pc=slow* ]] && { [[ -n $SLOW ]] || { slow+=($name); continue } } || { [[ -n $SLOW ]] && continue }
+  fi
   chosen+=("$name|$(( pc ? seconds * 4 : seconds ))|$args")
 done 3< $here/regress_tests.txt
-if [[ -n $SHARE ]]; then
-  part=()
-  for (( i = ${SHARE%/*}; i <= $#chosen; i += ${SHARE#*/} )); do part+=($chosen[i]); done
-  chosen=($part)
-fi
 lanes=${LANES:-$([[ $where == quest || -n $public ]] && print 1 || print 3)}
 beside=() drawn=()
 if (( lanes > 1 )) && [[ -n $pc ]]; then
@@ -275,6 +274,7 @@ for line in $again; do
 done
 progress_end
 (( $#left_out )) && say "regress left out, needing what isn't public: $left_out"
+(( $#slow )) && say "regress left out, slow ones (SLOW=1 flies them): $slow"
 (( $#not_drawn )) && say "regress left out, not for a PC without a graphics chip: $not_drawn"
 [[ $where == quest ]] && $A shell am force-stop $P
 only_alone=$(grep -c "beside others it wasn't a pass" $out/summary.txt)
