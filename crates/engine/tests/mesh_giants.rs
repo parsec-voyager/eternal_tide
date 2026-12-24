@@ -226,7 +226,7 @@ fn giant_levels_match_the_add_on() {
                         )
                     })
                     .collect();
-                let stretch = mesh_giants::stretch_under(&here);
+                let stretch = mesh_giants::stretch_under(&here).unwrap();
                 let found =
                     mesh_giants::level_keys(&here, &giant, level, window, stretch, wholes.get(&level).map(|w| &**w))
                         .unwrap();

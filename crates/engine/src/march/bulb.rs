@@ -9,6 +9,7 @@
 //! While d is under [`STRAIGHT`] of the orbit's distance from the pole it only turns and stretches, by the power's
 //! derivative there: those steps are one matrix for a whole ball of the view.
 
+use super::curve::Curve;
 use super::{Place, Real, SHELL_STEP, SHELLS, dot, length, plus, real3, shell_of, stretches, turned};
 use crate::chart::V3;
 use crate::mandelbrot::to_float;
@@ -18,6 +19,10 @@ use dashu::integer::IBig;
 /// Offsets under this share of the orbit's own distance from the pole and the origin are taken as straight: what's left
 /// out moves a point by some 4 times this share of its distance from the camera, under a tenth of a pixel
 pub const STRAIGHT: f64 = 2.0e-5;
+/// Under this share as curved, to the second order ([`Curve`]), which leaves out as little (of 150 places' balls,
+/// 2026-12-24: 99 in 100 offsets within 1.2e-4 of themselves, hardly more than at a 25th of this share; 4.3e-4 at 6e-3).
+/// A drawn ray's points start there, 2.3 of their some 8 steps further along in the middle
+pub const CURVED: f64 = 2.5e-3;
 /// An orbit further out than this is on its way to infinity (its next steps are the 8th power alone, near enough)
 pub const BAILOUT: f64 = 2.0;
 /// The bulb is within this of its middle: a point further out than BAILOUT itself is told by it
@@ -25,6 +30,25 @@ pub const WITHIN: f64 = 1.25;
 /// How much further a ray may step than an orbit's end tells: the nearest point of the bulb was never nearer than 1.48 of
 /// it, and 3.8 in the middle of 24 dives' (2026-12-22)
 pub const LENGTHEN: f64 = 1.4;
+/// How much further than that a drawn ray may step: this many times for each step of the orbit worked out after the
+/// first, times how much more those stretched round the pole than along the orbit, to the power of UNEVEN; MOST_LONGER
+/// at most. Each step takes the most it stretches any way for what it stretches the way that counts, so the estimate
+/// gets more careful with every one, the more so the more its ways differ: of 100,000 places (200 dives, 2026-12-24)
+/// the bulb was 1.7 times it away in the middle after 1 step, 4.2 after 4, 10 after 8. Told by LENGTHEN alone, a ray
+/// crept up to a wall close by: 41 to 47 steps for its 24 to 26 now. MOST_LONGER is for orbits that linger: without it
+/// nearly all rays of a rare view slipped past an edge. With it 8 in 100,000 do over 1,245 views, 1 in 40 of one view
+/// at most.
+pub const LONGER: f64 = 1.07;
+pub const UNEVEN: f64 = 0.3;
+pub const MOST_LONGER: f64 = 2.0;
+/// How many times as far as it's clear a ray steps ([`crate::surface::RELAX`])
+pub const RELAX: f64 = 1.3;
+/// A ray takes this share of a pixel for one. As the estimate is still several times too careful, a ray's end stands 1
+/// to 1.5 pixels off the bulb itself in the middle; twice that, and bumps it couldn't tell swell out of a smooth wall
+/// as the drone nears (2026-12-24)
+pub const NEARER: f64 = 0.9;
+/// Where a step of an orbit begins to color its point, and where it does in full ([`tone`])
+pub const CAPS: [f64; 2] = [0.80, 0.88];
 /// The most steps kept of the camera's orbit past the first ball's start, and the most steps a point is taken after it
 pub const MOST_KEPT: usize = 64;
 pub const MOST_AFTER: usize = 12;
@@ -53,14 +77,50 @@ pub struct Shell {
     pub stretch: f64,
     /// What the steps before it add to the color ([`tone`])
     pub tone: f64,
+    pub bent: Bent,
 }
 
-/// What a step of an orbit adds to its point's color: where the orbit is round the pole, even all the way through it. The
-/// sum over an orbit's steps is the point's own, wherever it's seen from: near by, the last steps are what tells it from
-/// its neighbors, and the first ones what the whole view shares.
+/// Where a ball's points may start by a curve ([`CURVED`])
+#[derive(Clone, Debug)]
+pub struct Bent {
+    /// The step, and a point's offset from the orbit there
+    pub start: usize,
+    pub offset: [Curve; 3],
+    /// How far a view unit has been stretched at most, and along the orbit alone, by the steps since the ball's start
+    /// on top of what it was there
+    pub stretch: f64,
+    pub even: f64,
+}
+
+/// What a step of an orbit adds to its point's color: 1 (the palette's next color) where the orbit is near its axis, over
+/// either pole, 0 all round, run into each other between CAPS (the height over the distance from the middle). The sum over
+/// an orbit's steps is the point's own, wherever it's seen from. Near by there are steps to tell that couldn't be from
+/// further off, and each colors only the small spots its caps are on the surface: all round them the color stays as it was.
 pub fn tone(z: V3) -> f64 {
     let r = length(z);
-    if r > 0.0 { z[0] / r } else { 0.0 }
+    let up = if r > 0.0 { ((z[2] / r).abs() - CAPS[0]) / (CAPS[1] - CAPS[0]) } else { 0.0 }.clamp(0.0, 1.0);
+    up * up * (3.0 - 2.0 * up)
+}
+
+impl Shell {
+    /// The ball's start taken on along the camera's orbit for as long as a curve holds its points
+    fn bend(&mut self, orbit: &[Step], unit: f64) {
+        let axis = |k: usize| Curve { at: 0.0, by: std::array::from_fn(|j| (j == k) as u8 as f64) };
+        let point = [0, 1, 2].map(axis);
+        let bent = &mut self.bent;
+        while bent.start + 1 < orbit.len() {
+            let (step, r) = (&orbit[bent.start], orbit[bent.start].radius());
+            let longest = stretches(&bent.offset.map(|c| [c.by[0], c.by[1], c.by[2]])).0;
+            if !(longest * self.radius <= CURVED * step.rho.min(r)) {
+                break;
+            }
+            let (moved, rho, out) = apart(step, bent.offset);
+            let by = stretch(r * r, rho.float(), out.float());
+            (bent.stretch, bent.even) = (bent.stretch * by.0 + unit, bent.even * by.1 + unit);
+            bent.offset = plus(moved, point.map(|x| x * Curve::of(unit)));
+            bent.start += 1;
+        }
+    }
 }
 
 /// The bulb about a camera, in the view's units
@@ -147,12 +207,12 @@ fn apart<T: Real>(step: &Step, d: [T; 3]) -> ([T; 3], T, T) {
 }
 
 /// How much a step stretches at most: 8 r^7 along the orbit and toward the pole, and round the pole that times
-/// |sin 8a / sin a|, a the angle from it (up to 8 at the pole itself)
-fn stretch<T: Real>(r2: T, rho: T, out: T) -> T {
+/// |sin 8a / sin a|, a the angle from it (up to 8 at the pole itself); and along the orbit alone
+fn stretch<T: Real>(r2: T, rho: T, out: T) -> (T, T) {
     let r = r2.sqrt();
     let r7 = r2 * r2 * r2 * r;
     let round = if rho > T::of(0.0) { out.abs().over(rho) } else { T::of(8.0) * r7 };
-    T::of(8.0) * r7.most(round)
+    (T::of(8.0) * r7.most(round), T::of(8.0) * r7)
 }
 
 /// The step's derivative at the orbit, on each column of a matrix
@@ -227,7 +287,10 @@ impl View {
                 }
                 let by = scale.float();
                 let turn = turn.map(|row| row.map(|x| x * by));
-                shells.push(Shell { radius, start: orbit.len(), turn, stretch: longest, tone: toned });
+                let start = orbit.len();
+                let row = |r: V3| Curve { at: 0.0, by: std::array::from_fn(|k| if k < 3 { r[k] } else { 0.0 }) };
+                let bent = Bent { start, offset: turn.map(row), stretch: longest, even: longest };
+                shells.push(Shell { radius, start, turn, stretch: longest, tone: toned, bent });
             }
             toned += tone(step.z);
             if shells.is_empty() {
@@ -252,53 +315,83 @@ impl View {
             }
             z = exact_step(&z, &c, place.bits);
         }
-        View { shells, orbit, skipped, at: float(&c), unit: unit.float() }
+        let unit = unit.float();
+        shells.iter_mut().for_each(|shell| shell.bend(&orbit, unit));
+        View { shells, orbit, skipped, at: float(&c), unit }
     }
 
-    /// How far a ray may go from the view point p without passing the bulb, about (view units; 0 inside it, and where
+    /// How far a line may go from the view point p without passing the bulb, about (view units; 0 inside it, and where
     /// nothing finer than finest could be told)
     pub fn distance<T: Real>(&self, p: [T; 3], finest: f64) -> T {
-        let shell = &self.shells[shell_of(self.shells[0].radius, length(p.map(T::float)))];
+        let shell = self.shell(p);
+        let stretched = T::of(shell.stretch);
+        self.told(p, finest, shell.start, turned(shell.turn, p), [stretched; 2]).0
+    }
+
+    fn shell<T: Real>(&self, p: [T; 3]) -> &Shell {
+        &self.shells[shell_of(self.shells[0].radius, length(p.map(T::float)))]
+    }
+
+    /// How far a drawn ray may ([`LONGER`], from where a curve starts it: the shader's)
+    pub fn stride<T: Real>(&self, p: [T; 3], finest: f64) -> T {
+        let bent = &self.shell(p).bent;
+        let d = bent.offset.map(|c| c.told(p));
+        let (clear, longer) = self.told(p, finest, bent.start, d, [bent.stretch, bent.even].map(T::of));
+        clear * T::of(longer)
+    }
+
+    /// distance() by a point's offset d from the orbit's step from on, the most a view unit has been stretched by then
+    /// (and what it would have been with no more of it round the pole); and how many times further a drawn ray may go
+    fn told<T: Real>(&self, p: [T; 3], finest: f64, from: usize, d: [T; 3], stretched: [T; 2]) -> (T, f64) {
+        let first = self.shell(p).start;
         let bailout = T::of(BAILOUT * BAILOUT);
-        let mut d = turned(shell.turn, p);
-        let mut stretched = T::of(shell.stretch);
+        let (mut d, [mut stretched, mut even]) = (d, stretched);
         let near = plus::<T>;
         // The estimate from an orbit that has left: 0.5 r ln r / how far a view unit has stretched
-        let left = |r2: T, stretched: T| T::of(LENGTHEN * 0.25 * r2.float().ln()) * r2.sqrt().over(stretched);
+        let left = |r2: T, stretched: T, even: T, steps: usize| {
+            let longer = LONGER.powi(steps as i32 - 1) * stretched.over(even).float().powf(UNEVEN);
+            let clear = T::of(LENGTHEN * 0.25 * r2.float().ln()) * r2.sqrt().over(stretched);
+            (clear, if steps > 0 { longer.min(MOST_LONGER) } else { 1.0 })
+        };
         let mut z = [T::of(0.0); 3];
-        for (i, step) in self.orbit[shell.start..].iter().enumerate() {
+        for (i, step) in self.orbit.iter().enumerate().skip(from) {
             z = near(real3(step.z), d);
             let r2 = dot(z, z);
             if r2 > bailout {
-                if self.skipped + shell.start + i == 0 {
-                    return (r2.sqrt() - T::of(WITHIN)).over(T::of(self.unit));
+                if self.skipped + i == 0 {
+                    return ((r2.sqrt() - T::of(WITHIN)).over(T::of(self.unit)), 1.0);
                 }
-                return left(r2, stretched);
+                return left(r2, stretched, even, i - first);
             }
             if stretched * T::of(finest) > T::of(1.0) {
-                return T::of(0.0);
+                return (T::of(0.0), 1.0);
             }
-            if shell.start + i + 1 == self.orbit.len() {
+            if i + 1 == self.orbit.len() {
                 break;
             }
             let (moved, rho, out) = apart(step, d);
-            stretched = stretched * stretch(r2, rho, out) + T::of(self.unit);
+            let by = stretch(r2, rho, out);
+            stretched = stretched * by.0 + T::of(self.unit);
+            even = even * by.1 + T::of(self.unit);
             d = near(moved, p.map(|x| x * T::of(self.unit)));
         }
         // Past the camera's orbit: the point's own, plainly
-        for _ in 0..MOST_AFTER {
+        let before = self.orbit.len() - 1 - first;
+        for i in 0..MOST_AFTER {
             let r2 = dot(z, z);
             if r2 > bailout {
-                return left(r2, stretched);
+                return left(r2, stretched, even, before + i);
             }
             if stretched * T::of(finest) > T::of(1.0) {
-                return T::of(0.0);
+                return (T::of(0.0), 1.0);
             }
             let (next, rho, out) = power(z);
-            stretched = stretched * stretch(r2, rho, out) + T::of(self.unit);
+            let by = stretch(r2, rho, out);
+            stretched = stretched * by.0 + T::of(self.unit);
+            even = even * by.1 + T::of(self.unit);
             z = near(next, near(real3(self.at), p.map(|x| x * T::of(self.unit))));
         }
-        T::of(0.0)
+        (T::of(0.0), 1.0)
     }
 
     /// How far the view point p is from the bulb and the way there (view units; None: inside it), by how far and which

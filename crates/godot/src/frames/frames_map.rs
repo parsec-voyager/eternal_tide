@@ -80,42 +80,21 @@ pub fn load(data: &Value) -> Result<Option<FramesMap>, String> {
         Some(f) if f.len() >= 2 => Some([f[0].as_f64().unwrap_or(4.0), f[1].as_f64().unwrap_or(8.0)]),
         _ => None,
     };
-    let (mut pieces, mut colors): (Vec<Piece>, Vec<Vec<[f32; 4]>>) = (Vec::new(), Vec::new());
-    for piece in field(frames, "pieces")?.as_array().ok_or("frames' pieces: not a list")? {
-        let axes = piece.get("axes").and_then(|a| a.as_str()).unwrap_or("xy");
-        let axis = |ch: Option<char>| "xyz".find(ch.unwrap_or('x')).unwrap_or(0);
-        let (a, b) = (axis(axes.chars().next()), axis(axes.chars().nth(1)));
-        let polygon: Vec<[f64; 2]> = field(piece, "polygon")?
-            .as_array()
-            .ok_or("a piece's polygon: not a list")?
-            .iter()
-            .map(|p| [p[0].as_f64().unwrap_or(0.0), p[1].as_f64().unwrap_or(0.0)])
-            .collect();
-        if polygon.len() < 3 || a == b {
-            return Err("a piece's polygon: under three corners, or one axis twice".into());
-        }
-        colors.push(
+    let list = field(frames, "pieces")?;
+    let pieces: Vec<Piece> = eternal_return_surface::shape::pieces(list)?;
+    let colors: Vec<Vec<[f32; 4]>> = list
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|piece| {
             piece
                 .get("colors")
                 .and_then(|c| c.as_array())
                 .map(|list| list.iter().map(|c| [0, 1, 2, 3].map(|i| c[i].as_f64().unwrap_or(1.0) as f32)).collect())
                 .filter(|list: &Vec<[f32; 4]>| !list.is_empty())
-                .unwrap_or_else(|| vec![[0.8, 0.8, 0.8, 1.0]]),
-        );
-        pieces.push(Piece {
-            kind: usize::from(piece.get("on").and_then(|o| o.as_str()) == Some("edge")),
-            a,
-            b,
-            polygon,
-            low: piece.get("low").and_then(|v| v.as_f64()).unwrap_or(0.0),
-            high: piece.get("high").and_then(|v| v.as_f64()).unwrap_or(1.0),
-            open: piece
-                .get("open")
-                .and_then(|o| o.as_array())
-                .map(|o| o.iter().filter_map(|x| x.as_str().map(String::from)).collect())
-                .unwrap_or_default(),
-        });
-    }
+                .unwrap_or_else(|| vec![[0.8, 0.8, 0.8, 1.0]])
+        })
+        .collect();
     let phases = colors.iter().map(|c| c.len()).max().unwrap_or(1).max(1);
     let measures = Measures::of(&pieces);
     // Each level color's posts, then its beams: every piece of the kind in its color at that phase

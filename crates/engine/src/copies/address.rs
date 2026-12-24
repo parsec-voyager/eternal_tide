@@ -1,8 +1,8 @@
 //! Which piece of a copies map: how many pieces up from the home piece, and which copy down from there at each step
 //! ([`Address`]). A piece has one address (the first step down is never back to the home piece's side), and all that's
 //! known of a piece comes from its address alone, step by step from the home piece's: its kind, the hash its own copies
-//! are picked by, its turn and its size. So however it's come to, it's the same to the last bit, and going back up needs
-//! nothing remembered.
+//! are picked by, its turn and its size. So however it's come to, it's the same to the last bit, and going back up
+//! needs nothing remembered.
 
 use super::rules::{Kind, Rules, Spot, mixed};
 use super::{M3, columns, product, same};
@@ -24,8 +24,13 @@ pub(super) struct Name {
 }
 
 impl Name {
-    /// The copy at one of its spots, and which of the spot's kinds that is; up: the pieces the home piece is in, from it
-    /// up to the one under this at the least
+    /// A number of the piece's own, the same wherever it's seen from: 24 bits, so a float32 holds it
+    pub fn mark(&self) -> u32 {
+        (self.hash >> 40) as u32
+    }
+
+    /// The copy at one of its spots, and which of the spot's kinds that is; up: the pieces the home piece is in, from
+    /// it up to the one under this at the least
     pub fn copy(&self, rules: &Rules, up: &[Piece], which: usize) -> (usize, Name) {
         let spot = &rules.kinds[self.kind].spots[which];
         let below = self.height.and_then(|height| up.get(height.checked_sub(1)?));
@@ -58,6 +63,11 @@ impl Piece {
 
     pub fn kind<'a>(&self, rules: &'a Rules) -> &'a Kind {
         &rules.kinds[self.name.kind]
+    }
+
+    /// Its color (0xRRGGBB, sRGB)
+    pub(super) fn color(&self, rules: &Rules) -> u32 {
+        rules.color(self.name.kind, self.spot(rules))
     }
 
     /// Where it is in the piece that holds it
@@ -162,8 +172,8 @@ impl Address {
         (up, home_side.chain(&to.down[shared..]))
     }
 
-    /// A place in this piece as a place in another, whose unit is a map unit in the home piece's units (Place::unit): each
-    /// step in whole numbers, rounded once, 96 bits under the unit
+    /// A place in this piece as a place in another, whose unit is a map unit in the home piece's units (Place::unit):
+    /// each step in whole numbers, rounded once, 96 bits under the unit
     pub fn carried(&self, rules: &Rules, at: &Place, to: &Address, unit: Wide) -> Place {
         let (up, down) = self.way(to);
         let (mut at, mut piece) = (at.clone(), *self.piece());
