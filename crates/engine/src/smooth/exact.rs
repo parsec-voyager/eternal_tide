@@ -569,11 +569,10 @@ impl Smooth {
             Relaxed::from_parts(j.clone() * m.signum(), den),
         );
         let point = self.exact_point(face, &u, &v)?;
-        let mut points = self.points.lock().unwrap();
-        if points.len() >= POINTS_KEPT {
-            points.clear();
-        }
-        points.insert(key, point.clone());
+        // (The old ones let go a few at a time, and after the lock: all at once were 32 ms deep down, the frame's own
+        // question of the point below waiting behind it: 24 December 2026)
+        let gone = self.points.lock().unwrap().insert(key, point.clone());
+        drop(gone);
         Ok(point)
     }
 
