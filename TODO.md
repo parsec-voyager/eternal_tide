@@ -1921,7 +1921,11 @@ GitHub has only the engine, as the add-on's wheels; the README's pitch says so, 
 
 ## 8. Later ideas
 
-### [ ] Faces of five or more sides taken as they are (today a build script cuts them into triangles)
+### [~] Faces of five or more sides taken as they are (the add-on's half)
+
+The engine takes them (23 December: a four-sided tile at each corner, `crates/surface/src/polygons.rs`). Left: the
+Blender add-on's Tile Selected Object, whose Own Faces and Penrose still cut them into triangles. Its change is written
+and checked, on top of the add-on's half of the surface maps, and goes out after it, on a core release that has this.
 
 ### [ ] More controls than the radio's switches
 

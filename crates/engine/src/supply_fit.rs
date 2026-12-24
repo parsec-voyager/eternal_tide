@@ -57,7 +57,12 @@ impl Supplier {
     /// The mesh's points moved until its limit points are the points it was given (see the module's notes). An error
     /// where the rounds don't close in on them.
     pub fn fitted(&self) -> Result<Fit, Stop> {
-        let wanted = &self.positions;
+        self.fitted_by(&self.positions, <[V3]>::to_vec)
+    }
+
+    /// fitted(), of the mesh another one's points make this one's (`made`: this one's vertices, the other's own first):
+    /// the other's points, moved until the limit points of its vertices are the ones wanted
+    pub fn fitted_by(&self, wanted: &[V3], made: impl Fn(&[V3]) -> Vec<V3>) -> Result<Fit, Stop> {
         let blends = self.limit_blends()?;
         let spread = |a: usize| {
             let (least, most) = wanted
@@ -67,14 +72,15 @@ impl Supplier {
         };
         let size = spread(0).max(spread(1)).max(spread(2));
         let size = if size > 0.0 { size } else { 1.0 };
-        let mut points = wanted.clone();
+        let mut points = wanted.to_vec();
         let mut worst = f64::INFINITY;
         for rounds in 0..=ROUNDS {
+            let mesh = made(&points);
             let misses: Vec<V3> = (0..points.len())
                 .map(|x| {
-                    let mut limit = if blends[x].is_empty() { points[x] } else { [0.0; 3] };
+                    let mut limit = if blends[x].is_empty() { mesh[x] } else { [0.0; 3] };
                     for &(y, weight) in &blends[x] {
-                        limit = [0, 1, 2].map(|a| limit[a] + weight * points[y][a]);
+                        limit = [0, 1, 2].map(|a| limit[a] + weight * mesh[y][a]);
                     }
                     [0, 1, 2].map(|a| wanted[x][a] - limit[a])
                 })
