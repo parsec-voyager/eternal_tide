@@ -98,6 +98,7 @@ fn over_a_cube(test: impl FnOnce(Map, Settings, Tunables)) {
         split_follow: 0.7,
         write_faces: 20000,
         dive_lead: 0.0,
+        aside_follow: 0.0,
     };
     test(map, settings, tunables);
 }

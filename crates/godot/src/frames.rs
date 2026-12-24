@@ -82,6 +82,7 @@ mod arches;
 mod builder;
 mod frames_map;
 mod giants;
+mod inside;
 mod layout;
 mod solids;
 mod sphere_worlds;
@@ -259,12 +260,18 @@ struct Built {
 pub struct Frames {
     /// The node's class, which its warnings name
     host: &'static str,
-    /// The pieces' shader seen from over the surface and from under it (under_shader()); whether the camera is
-    /// under it, and whether the frames are cut at their ground then (not for a test that shows what the cut is
-    /// for: set_cut())
-    shaders: [Gd<Shader>; 2],
+    /// The pieces' shader seen from over the surface and from under it (under_shader()), and from over it without the
+    /// faces turned away (inside.rs); the closed pieces' material (the giant levels' own always has both sides: the
+    /// open pieces' too, and a level's with an eye inside a piece), and which shader each of the two has; whether the
+    /// camera is under the surface, and whether the frames are cut at their ground then (not for a test that shows
+    /// what the cut is for: set_cut())
+    shaders: [Gd<Shader>; 3],
+    material: Gd<ShaderMaterial>,
+    painted: [usize; 2],
     under: bool,
     grounded: bool,
+    /// Every face drawn from both sides whatever the eyes (a test's: set_both())
+    both: bool,
     slots: Vec<Slot>,
     /// Each solid's levels of detail (details()), the full one first, and the level objects' bins for them
     meshes: Vec<Vec<Detail>>,
@@ -273,6 +280,8 @@ pub struct Frames {
     under_meshes: Vec<Option<Gd<ArrayMesh>>>,
     /// Each solid's bounds, for its pieces' balls (view.rs: the pieces outside the view aren't sent to be drawn)
     bounds: Vec<Bound>,
+    /// And its faces, for whether an eye is inside a piece (inside.rs)
+    faces: Vec<inside::Faces>,
     /// Whether the host says where the eyes are every frame (look()): a write then waits for it. The ticks since it
     /// last did, the view it gave then and when (for how fast it turns), and what the looks have done.
     looking: bool,
@@ -335,6 +344,8 @@ pub struct Frames {
 #[derive(Default, Clone, Copy)]
 pub struct ViewStats {
     pub looks: u64,
+    /// The levels drawn from both sides for an eye inside a piece (inside.rs), summed over the looks
+    pub open: u64,
     pub total_ms: f64,
     pub most_ms: f64,
     pub last_ms: f64,
@@ -510,7 +521,8 @@ impl Frames {
     /// projection that isn't a perspective is no eye, and everything is drawn)
     pub fn look_from(&mut self, eyes: &Array<Transform3D>, lenses: &Array<Projection>, slack: f64) {
         let list = given(eyes, lenses);
-        self.look(&list, slack);
+        let clip = lenses.iter_shared().map(|lens| inside::clip_corner(&lens)).fold(0.0, f64::max);
+        self.look(&list, slack, clip);
         if self.view.check && !list.is_empty() {
             self.check_eyes(eyes, lenses);
         }
@@ -550,7 +562,9 @@ impl Frames {
     /// again, their floats, levels chosen again, times the view stopped coming, pieces written in the levels shown,
     /// pieces sent to be drawn, the last margin (degrees; NaN: everything drawn), the pieces in a view and not
     /// drawn, summed (NaN: not checked, set_view_check()), then the same check by each eye's own view (check_eyes()):
-    /// the pieces the first eye's view reached and those of them not drawn, and the other eyes' (NaN: not checked)]
+    /// the pieces the first eye's view reached and those of them not drawn, and the other eyes' (NaN: not checked);
+    /// the levels drawn from both sides for an eye inside a piece, summed, and whether the others are drawn without
+    /// the faces turned away (inside.rs)]
     pub fn view_stats(&self) -> PackedFloat64Array {
         let v = &self.view;
         PackedFloat64Array::from(
@@ -571,6 +585,8 @@ impl Frames {
                 if v.check { v.eyes[0].1 as f64 } else { f64::NAN },
                 if v.check { v.eyes[1].0 as f64 } else { f64::NAN },
                 if v.check { v.eyes[1].1 as f64 } else { f64::NAN },
+                v.open as f64,
+                (self.painted[0] == 2) as u8 as f64,
             ][..],
         )
     }
@@ -685,14 +701,19 @@ impl Frames {
     /// The level objects, made under parent (the map's node: Blender's axes), and the pieces' meshes; host the node's
     /// class, which the frames' warnings name
     pub fn new(map: &FramesMap, parent: &mut Gd<Node3D>, host: &'static str) -> Frames {
-        let shaders = [SHADER.to_string(), under_shader()].map(|code| {
+        let shaders = [SHADER.to_string(), under_shader(), inside::outside_shader()].map(|code| {
             crate::kept_shader(&crate::material_code(&crate::numbered(&crate::looked(&code), PIECE_NUMBER)))
         });
-        let mut material = ShaderMaterial::new_gd();
-        material.set_shader(&shaders[0]);
+        // (the closed pieces' and the giant levels', both drawn from both sides till the first look)
+        let [material, giants_material] = [0, 1].map(|_| {
+            let mut material = ShaderMaterial::new_gd();
+            material.set_shader(&shaders[0]);
+            material
+        });
         // (the one from under the surface compiled now too: first set as the camera first went under, dress(), it
         // held that tick 49 to 52 ms in the headset, the triangles monkey's first climb, 18 December 2026)
         crate::warmed(&shaders[1]);
+        crate::warmed(&shaders[2]);
         let (meshes, under_meshes) = solid_meshes(&map.refs, map.bends());
         // (each solid's box: its full mesh's, the others' triangles being among its corners, and its part under the
         // ground's)
@@ -708,8 +729,9 @@ impl Frames {
         // (a kind's levels of detail: the most of any level color's solid of it)
         let most = |kind: usize| meshes.iter().skip(kind).step_by(2).map(|d| d.len()).max().unwrap_or(0);
         let has = [map.posts, map.beams];
-        let bins = Bins { details: [0, 1].map(|kind| if has[kind] { most(kind) } else { 0 }), grid: grid() };
-        let slots = (0..map.count).map(|_| new_slot(parent, bins.len(), &material)).collect();
+        let bins =
+            Bins { details: [0, 1].map(|kind| if has[kind] { most(kind) } else { 0 }), grid: grid(), open: map.open };
+        let slots = (0..map.count).map(|_| new_slot(parent, bins, [&material, &giants_material])).collect();
         let mut container = Node3D::new_alloc();
         parent.add_child(&container);
         container.set_name("giant levels");
@@ -729,7 +751,7 @@ impl Frames {
             nodes: BTreeMap::new(),
             free: Vec::new(),
             container,
-            material: material.clone(),
+            material: giants_material,
             places: BTreeMap::new(),
             numbers: 0,
             built: 0,
@@ -742,12 +764,16 @@ impl Frames {
         Frames {
             host,
             shaders,
+            material,
+            painted: [0; 2],
             under: false,
             grounded: true,
+            both: false,
             slots,
             meshes,
             under_meshes,
             bounds,
+            faces: map.refs.iter().map(inside::Faces::new).collect(),
             looking: false,
             unlooked: 0,
             looked_at: None,
@@ -799,10 +825,30 @@ impl Frames {
         }
     }
 
-    /// The written levels' meshes and the giant levels' shader as the camera's side of the surface has them
+    /// Whether every face is drawn from both sides from the next look on (a test's --frames-both: as before the faces
+    /// turned away were left out, inside.rs)
+    pub fn set_both(&mut self, both: bool) {
+        self.both = both;
+    }
+
+    /// The two materials' shaders as the camera's side of the surface has them, the closed pieces' without the faces
+    /// turned away (inside.rs) while the host says where the eyes are (`seen`). A change of either costs a frame some
+    /// ms: every node drawn with it is looked at anew.
+    fn paint(&mut self, seen: bool) {
+        let under = self.under && self.grounded;
+        let shaders = [if seen && !self.under { 2 } else { under as usize }, under as usize];
+        for (i, material) in [&mut self.material, &mut self.giants.material].into_iter().enumerate() {
+            if self.painted[i] != shaders[i] {
+                material.set_shader(&self.shaders[shaders[i]]);
+            }
+        }
+        self.painted = shaders;
+    }
+
+    /// The written levels' meshes and the shaders as the camera's side of the surface has them
     fn dress(&mut self) {
         let on = self.under && self.grounded;
-        self.giants.material.set_shader(&self.shaders[on as usize]);
+        self.paint(self.painted[0] == 2);
         for slot in &mut self.slots {
             for b in 0..slot.chunks.len() {
                 if slot.counts[b] == 0 {
@@ -829,10 +875,11 @@ impl Frames {
 
     /// The eyes the picture is drawn from this frame, for the pieces outside their view to be left out of what's drawn
     /// (view.rs): each eye's place in the world, its axes (right, up, back) and the tangents of its view's half angles
-    /// across and up; `slack` is how far an eye may be from where it's said to be (the world's units). Called once a
-    /// frame after everything that moves the camera or the levels, by a host that goes on calling it: a write waits
-    /// for it. No eyes: everything written is drawn (another camera draws the same world this frame, say).
-    pub fn look(&mut self, eyes: &[([f64; 3], [[f64; 3]; 3], [f64; 2])], slack: f64) {
+    /// across and up; `slack` is how far an eye may be from where it's said to be, `clip` how far from an eye its clip
+    /// start's corners are (the world's units). Called once a frame after everything that moves the camera or the
+    /// levels, by a host that goes on calling it: a write waits for it. No eyes: everything written is drawn (another
+    /// camera draws the same world this frame, say), from both sides.
+    pub fn look(&mut self, eyes: &[([f64; 3], [[f64; 3]; 3], [f64; 2])], slack: f64, clip: f64) {
         let start = Instant::now();
         self.looking = true;
         self.unlooked = 0;
@@ -868,6 +915,15 @@ impl Frames {
                 _ => view::Look::Whole,
             };
             view::look(slot, by, &mut trims, &mut looked);
+            // An eye may see a piece's faces from behind, inside it or with it cut open by the clip start: its level
+            // drawn from both sides then
+            if let (Some(local), false) = (&local, self.under) {
+                let size = slot.node.get_global_transform().basis.col_a().length() as f64;
+                let reach = local.widen + (clip / size) as f32;
+                let open = inside::reached(slot, self.bins, (&self.bounds, &self.faces), local.eye, reach);
+                inside::open(slot, self.bins, open, [&self.material, &self.giants.material]);
+                looked.open += slot.open as usize;
+            }
             if let (true, Some(local)) = (self.view.check, &local) {
                 let since = Instant::now();
                 self.view.missed += view::missed(slot, local) as u64;
@@ -877,10 +933,12 @@ impl Frames {
                 view::count(slot, &mut looked);
             }
         }
+        self.paint(lens.is_some() && !self.both);
         // (a test's check isn't the game's)
         let took = 1000.0 * (start.elapsed().as_secs_f64() - checking);
         let stats = &mut self.view;
         stats.looks += 1;
+        stats.open += looked.open as u64;
         stats.total_ms += took;
         stats.most_ms = stats.most_ms.max(took);
         stats.last_ms = took;
@@ -966,7 +1024,7 @@ impl Frames {
         if self.looking {
             self.unlooked += 1;
             if self.unlooked > 1 {
-                self.look(&[], 0.0);
+                self.look(&[], 0.0, 0.0);
                 self.looking = false;
                 self.view.dropped += 1;
             }
@@ -1197,15 +1255,9 @@ impl Frames {
         if needed > free && self.slots.len() < SLOTS_MOST {
             let made = (needed - free).min(SLOTS_MOST - self.slots.len());
             let parent = self.slots.first().and_then(|s| s.node.get_parent()).and_then(|p| p.try_cast::<Node3D>().ok());
-            let material = self
-                .slots
-                .first()
-                .and_then(|s| s.chunks.first())
-                .and_then(|c| c.get_material_override())
-                .and_then(|m| m.try_cast::<ShaderMaterial>().ok());
-            if let (Some(mut parent), Some(material)) = (parent, material) {
+            if let Some(mut parent) = parent {
                 for _ in 0..made {
-                    self.slots.push(new_slot(&mut parent, self.bins.len(), &material));
+                    self.slots.push(new_slot(&mut parent, self.bins, [&self.material, &self.giants.material]));
                 }
             }
         }

@@ -59,6 +59,8 @@ func run() -> void:
 	get_tree().paused = true
 	turning = true
 	main.map.set_frames_view_check(true)
+	# (every face from both sides, both times: frames_view.gd's run() says why)
+	main.map.set_frames_both(true)
 	# (the text over the picture isn't the map's)
 	for shown in [main.hud, main.readout, main.ui.panel]:
 		if shown != null:

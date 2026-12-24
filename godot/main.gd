@@ -779,6 +779,9 @@ func fit_map(node: Node3D) -> void:
 		for argument in Args.user():
 			if argument.begins_with("--frames-lod="):
 				node.set_frames_lod(float(argument.trim_prefix("--frames-lod=")))
+	# And their faces turned away from the eye drawn too (a test's --frames-both: a before and after in one build)
+	if node.has_method("set_frames_both") and "--frames-both" in Args.user():
+		node.set_frames_both(true)
 
 
 ## A new flight's log (see flight_log) made ready: the file itself is made when the pilot first touches a control
