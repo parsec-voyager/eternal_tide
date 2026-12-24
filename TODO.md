@@ -615,9 +615,18 @@ and without (30 s dives in the cloud: 1,389 and 1,388 MB 1,612 loops down the pl
 a second, eased): 23.5 levels a second for 20.5 on the plane and 20.8 for 16.3 on the monkey, at the same 66 and 65
 frames a second (the easing keeps the frame's work level, so what the thread takes off goes into the dive) and as many
 missed frames; on the smooth Darb torus as fast, 2.0 frames missed a second for 3.9, 8 and 7 seconds of 25 with a
-frame's scripts over 10 ms for 25 and 21. Memory at equal depth the same, 45 MB less on the monkey. It does nothing for
-a shallow world (under 24 levels, `FLOAT_N`), where the rungs are cut from children kept: so nothing for the soak's long
-frames (below). To do: the Mac.
+frame's scripts over 10 ms for 25 and 21. Memory at equal depth the same, 45 MB less on the monkey. In a shallow world
+too (under 24 levels, `FLOAT_N`; 23 December), where a rung is cut from its parent's children: placed there and handed
+over with it, rung 0 as well. The first level drawn as supertiles on the smooth Darb torus (n 1) had cost the tick
+thousands of children placed at once. The longest tick of dives and climbs through the first 30 levels, of the thread's
+own time in the cloud, with these and without: 6 and 17 ms there, 10 and 26 on the smooth Penrose monkey, 3 and 6 on the
+Darb torus of frames. 132 rungs taken held to the tick's own cut: no tile missing or extra. A near cut's box may come
+out another width with them, past the sight either way (stretch in tick() goes by the faces the kept rung has). On the
+Mac (24 December, without these shallow ones), 32 heights a second, frames a second with the thread and without: 110,
+109 and 96, 97 on the monkey, 119, 119 and 114, 113 on the smooth Darb torus, 102, 98 and 98, 84 on the plane; no pop in
+16 slow dives. The ten-minute soak beside main's: SOAK FAIL both, 57 and 96 frames over 60 ms, memory level. Its longest
+were rung cuts near the top (seven of its long frames, to 148 ms), which these mend: ten minutes in the cloud (with
+pull request 49's mend on too), seconds with over 15 ms of them 59 to 1. To do: the shallow ones on the Mac.
 Left on the main thread before that: the floor's exact rung and near cuts (15%), placing its supertiles (10.6%), the
 frames (12%), the giant levels' tint answers worked out exactly (3.75%), Godot's own drawing (some 45%).
 The user's Darb torus flight of 15 December (smooth, frames; 64 frames a second, the least 27, the longest 146 ms):
