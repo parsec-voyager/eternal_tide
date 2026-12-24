@@ -172,7 +172,12 @@ impl Map {
     /// A map from its file, a smooth one's trees still to be given (give_floats()): the file (the add-on's tools/export_map.py), read through Godot's files (read_file(): inside the
     /// APK on the Quest, where res:// isn't a folder)
     pub fn load(path: &str) -> Result<Map, String> {
-        let text = String::from_utf8(crate::read_file(path)?).map_err(|e| format!("{path}: {e}"))?;
+        Map::read(path, crate::read_file(path)?)
+    }
+
+    /// load(), of the file's bytes: nothing of Godot's is asked, so any thread may (reloaded.rs's read_ahead())
+    pub fn read(path: &str, bytes: Vec<u8>) -> Result<Map, String> {
+        let text = String::from_utf8(bytes).map_err(|e| format!("{path}: {e}"))?;
         let data: Value = serde_json::from_str(&text).map_err(|e| format!("{path}: {e}"))?;
         let format = data.get("format").and_then(|f| f.as_i64()).unwrap_or(1);
         if !(1..=2).contains(&format) {
@@ -241,6 +246,11 @@ impl Map {
             scene: data.get("scene").filter(|s| s.is_object()).cloned(),
             rig: data.get("rig").cloned().unwrap_or(Value::Null),
         })
+    }
+
+    /// The map as this thread's, the frame's, whichever read it (Surface::framed_here())
+    pub fn framed_here(self) -> Map {
+        Map { surface: self.surface.framed_here(), ..self }
     }
 
     /// The map's flight as it starts: its scene's settings (a surface map's)

@@ -1956,7 +1956,11 @@ The user's to say or to try (each written out in its item above):
   profile), its question answered by a trigger or a stick (`tests/xr_first_start.gd` passes in the stand-in headset).
 - A map exported again while it's flown (desktop): loaded again in place, the drone where it was (`godot/reload.gd`).
   Tests pass on the Mac, an export from Blender 5.2.2 over the map being flown too; not yet flown by hand. The longest
-  frame as it loads is 58 to 114 ms there, a hitch that shows.
+  frame as it loads was 58 to 114 ms there; on 24 December 30 to 41 ms by a dive, and by the sticks on the smooth Darb
+  torus 37 to 70, outside the maps' ticks and with no second map being made ready (`tests/reload_map.gd` says so; not
+  looked into). A map changed in the first seconds of a flight there can still hold the drone a second or two, while its
+  first surfaces are built. The Penrose plane's new map has a first tick of 0.1 to 0.17 s in the cloud: its giant levels
+  all cut in it (`decide` and `finish` in `tick_cost()`).
 - The spectator view in Resolume or VDMX; the tree maps' branches at the tips or along each branch (section 5).
 
 Older, unchanged:
