@@ -245,10 +245,23 @@ jobs:
 
       - *godot
 
+      # Gradle itself and what it takes from Maven for the build, kept: fetched anew by every run, it was refused three
+      # times on 24 December 2026 (429, too many requests). What it takes follows from these files: Godot's version, the
+      # plugin's, the preset. After a change of theirs it starts from the last one's and fetches only what's new
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('tools/game_copy.sh', 'tools/quest_build.sh', 'tools/fetch_godot_addons.sh', 'godot/export_presets.cfg') }}
+          restore-keys: gradle-
+
+      # (Gradle's own process stays up after a build, its lists of what's kept still open: ended before they're saved)
       - name: Build and check it
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
           GODOT=~/godot/godot tools/quest_build.sh "$RUNNER_TEMP/quest" vectors/maps/plane_penrose_frames.json
+          for gradle in ~/.gradle/wrapper/dists/*/*/*/bin/gradle; do "$gradle" --stop; done
 
       - uses: actions/upload-artifact@v7
         if: always()
