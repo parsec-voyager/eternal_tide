@@ -52,6 +52,9 @@ const FIRST_SIZE := 0.15
 const SIZE := Vector2i(256, 144)
 const REDRAWN := 2.0
 const REDRAWN_SLACK := 0.005
+## The first frames, whose pictures aren't asked for: the first of all takes a moment longer than the rest, and on a Mac
+## with its graphics shared (GitHub's) more than the second Godot waits for a picture ("timeout waiting for fence")
+const UNSEEN := 30
 
 var main
 var before := BEFORE
@@ -68,6 +71,7 @@ var redrawn: Array[float] = []
 var picture: Image
 var whole_picture: Image
 var since_swap := -1
+var unseen := UNSEEN
 var swap_redrawn := [0.0, 0.0]
 var failed := PackedStringArray()
 ## The readouts as the flight began (readings())
@@ -80,7 +84,7 @@ class Errors extends Logger:
 	func _log_error(function: String, file: String, line: int, code: String, rationale: String, _editor_notify: bool,
 			error_type: int, _script_backtraces: Array) -> void:
 		if error_type != Logger.ERROR_TYPE_WARNING:
-			found.append("%s %s:%d %s %s" % [function, file, line, code, rationale])
+			found.append("%.1f s in: %s %s:%d %s %s" % [Time.get_ticks_msec() / 1000.0, function, file, line, code, rationale])
 
 	func _log_message(_message: String, _error: bool) -> void:
 		pass
@@ -132,7 +136,10 @@ func _process(delta: float) -> void:
 		for a in range(3):
 			square += pow(now["at"][a] - last["at"][a], 2.0)
 		speed = sqrt(square) / now["scale"] / delta
-	look_at_picture()
+	if unseen > 0:
+		unseen -= 1
+	else:
+		look_at_picture()
 	if not last.is_empty() and last["map"] != now["map"]:
 		since_swap = 0
 		swap_redrawn = [0.0, redrawn.max() if not redrawn.is_empty() else 0.0]

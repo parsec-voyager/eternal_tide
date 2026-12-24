@@ -21,6 +21,7 @@ One JSON file a map. The host picks its reader by the file name's suffix (`godot
 | `.mandelbrot.json` | Mandelbrot floor | `ErMandelbrot`, `crates/godot/src/mandelbrot.rs:ErMandelbrot::load` | core `tools/mandelbrot_map.py` (by hand) |
 | `.march.json` | solid fractal | `ErMarch`, `crates/godot/src/march.rs:ErMarch::load` | core `tools/march_map.py` (by hand) |
 | `.rooms.json` | endless rooms | `ErRooms`, `crates/godot/src/rooms.rs:ErRooms::load` | core `tools/rooms_map.py` (by hand, flight from an exported surface map) |
+| `.copies.json` | map made of copies of itself (a tree) | `ErCopies`, `crates/godot/src/copies.rs:ErCopies::load` | add-on `export_map.py:copies_of`; core `tools/copies_map.py` (by hand) |
 | `.earth.json` | Earth of 3D tiles | `ErEarth`, `crates/godot/src/earth.rs:ErEarth::load` | add-on `tools/export_earth.py` |
 | `.scene.json` | scene of objects | `ErScene`, `crates/godot/src/scene.rs` (`load`) | add-on `tools/export_scene.py` |
 
@@ -227,6 +228,41 @@ along every line where two walls meet. Lengths are map units (meters).
 `sky.fog`'s distance is true distance here, and doesn't follow the drone's size: the rooms have one size, so a small
 drone sees as far as a big one. The scene's loop and wrap are off whatever the settings say, since neither goes anywhere
 in these rooms, and the scale's limits hold without a loop (`Live::set_hold_limits`).
+
+### Map made of copies of itself (`<name>.copies.json`)
+
+`copies.rs:ErCopies::load`; written by the add-on's `tools/export_map.py` from a design in Blender
+(`tools/copies_design.py` there), and by `tools/copies_map.py`. A tree is a branch with smaller copies of the tree at
+its tip, and those with theirs: the file has each kind of piece once, and where it holds which others. A map point p is
+at `center` + `unit` p of the home piece, so a map can start any number of digits down.
+
+| Field | Type | Meaning | Required (default) |
+|---|---|---|---|
+| `rules.kinds` | {name: {`solids`, `copies`, `color`}} | the kinds of piece, each in units of its own | yes |
+| `rules.kinds.*.solids` | [{`from`, `to`, `radii`, `color`}] | rounded cones: a ball at each end, of the two radii, and the cone that touches both | no (none; some kind has one) |
+| the same, a disk | [{`disk`, `axis`, `radii`, `color`}] | flat disks with a round edge (the ground, a leaf): the middle, the way its faces look (any length), and how far out it goes and half how thick it is, the first at least the second | no |
+| `rules.kinds.*.copies` | [{`id`, `kind`, `position`, `turn`, `mirror`, `scale`, `color`}] | where it holds a smaller piece, and of which kind: a name, or a list of them, of which the seed picks one for each piece. A point x of the copy is at `position` + `scale` `turn` x of the piece that holds it, x mirrored in its own X first with `mirror` on | no (none) |
+| `rules.home` | text | the kind of the piece the map is told from | yes |
+| `rules.endless` | flag | whether the home piece is itself a copy in a bigger one, and so on up for ever; off, it's the top | yes |
+| `rules.seed` | whole number | which kinds are picked, and which copy of its holder each piece on the way up is | yes |
+| `center` | [text, text, text] | where the map's origin is in the home piece, decimal strings exact to their last digit | yes |
+| `unit` | number > 0 | how much of the home piece a map unit is | yes |
+| `camera` | [x, y, z] | the start in map units | yes |
+| `name`, `sky`, flight block | | | no |
+| `kind`, `format` | | | |
+
+Colors are [r, g, b], sRGB 0 to 1: a solid's own, else its copy's (the spot it's held at), else its kind's. A `turn` is a
+quaternion (w, x, y, z) within 1e-6 of a length of 1; more than 15 decimals may be read a hair off by one reader and not
+another. The rules are refused by what's wrong with them (`Rules::from_settings`): a scale of 1 or more round a cycle of
+kinds, an endless map whose limbs would fill the room about it, an unknown kind.
+
+The drone starts sized by how far the surface is, not by `rig.drone_scale`. What's thinner than a pixel isn't drawn,
+nor a disk less than two pixels across. A start inside a branch loads with a warning: the branch's wall holds the drone
+in. A map without a top (`endless`) wants `auto_scale_max_at_start` off in its `scene`: the drone stops growing at its
+start's distance else.
+
+Loaded again from a changed file, the drone is where it was in the piece it's in, and that piece as big about it: the
+copies' `id`s tell which piece that is. Without one of them, the flight starts over.
 
 ### Earth (`<name>.earth.json`)
 

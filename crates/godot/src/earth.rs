@@ -952,6 +952,11 @@ impl ErEarth {
         self.drone.frame(flight, &flight.features, axes, &|name: &str| keys.get(name).copied(), dt, &mut around);
     }
 
+    /// Where a flight state's world is in another's (flight_between()): the Earth's never changes
+    fn placing(&mut self, _from: &Value, _to: &Value, _seconds: f64) -> Option<drone::Placing> {
+        Some(([0.0; 3], 1.0))
+    }
+
     /// follow(), its errors as text
     fn follow_state(&mut self, text: &str) -> Result<(), String> {
         let state = drone::read_state(text, "earth", &self.name)?;
