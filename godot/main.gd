@@ -625,14 +625,16 @@ func kind_of(path: String) -> String:
 	return "ErScene" if path.ends_with(".scene.json") else "ErEarth" if path.ends_with(".earth.json") else "ErMandelbrot" if path.ends_with(".mandelbrot.json") else "ErSphere" if path.ends_with(".sphere.json") else "ErFractal" if path.ends_with(".fractal.json") else "ErMarch" if path.ends_with(".march.json") else "ErRooms" if path.ends_with(".rooms.json") else "ErCopies" if path.ends_with(".copies.json") else "ErSurfaceMap"
 
 
-## The node of the map at path, its file read
-func make_map(path: String) -> Node3D:
+## The node of the map at path, its file read (beside: the map flown, where it's that one's file read again: reload.gd's)
+func make_map(path: String, beside: Node3D = null) -> Node3D:
 	# (a test's --frames-grid=<n>: the frames' chunks a side, set before the map makes its slots)
 	for argument in Args.user():
 		if argument.begins_with("--frames-grid="):
 			ClassDB.class_call_static("ErSurfaceMap", "set_frames_grid", int(argument.trim_prefix("--frames-grid=")))
 	var node: Node3D = ClassDB.instantiate(kind_of(path))
 	node.map_path = path
+	if beside != null and node.has_method("made_beside"):
+		node.made_beside(beside)
 	add_child(node)
 	return node
 
