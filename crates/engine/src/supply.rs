@@ -457,6 +457,9 @@ impl Supplier {
                 let (leaf, corner) = self.at_node(*f, path)?;
                 chart.set_node(*f, path, leaf, corner)
             }
+            Need::Nodes(nodes) => {
+                nodes.iter().try_for_each(|(f, path)| self.give(chart, &Need::Node(*f, path.clone())))
+            }
             Need::Corner(f, path, k) => {
                 let point = self.corner(*f, path, *k)?;
                 chart.set_corner(*f, path, *k, point)
@@ -490,7 +493,7 @@ impl Supplier {
                 self.give(chart, need)?;
                 self.give_shapes(chart, vec![*shape])
             }
-            Need::Node(..) => {
+            Need::Node(..) | Need::Nodes(..) => {
                 if let Some(mut ahead) = self.give_ahead_from(chart, need)? {
                     while self.give_ahead_step(chart, &mut ahead) {}
                 }
@@ -511,10 +514,15 @@ impl Supplier {
                 self.give(chart, need)?;
                 // (by a border every piece is a split: there only what was asked)
                 Ok((!self.border()).then(|| Ahead {
-                    f: *f,
                     deepest: (2 * path.len()).max(path.len() + AHEAD_LEAST),
-                    splits: vec![path.clone()],
+                    splits: vec![(*f, path.clone())],
                 }))
+            }
+            Need::Nodes(nodes) => {
+                self.give(chart, need)?;
+                let longest = nodes.iter().map(|(_, path)| path.len()).max().unwrap_or(0);
+                Ok((!self.border())
+                    .then(|| Ahead { deepest: (2 * longest).max(longest + AHEAD_LEAST), splits: nodes.clone() }))
             }
             _ => self.give_ahead(chart, need).map(|_| None),
         }
@@ -525,8 +533,7 @@ impl Supplier {
     /// ([`AHEAD_LEAST`] levels at least). What can't be worked out is left for a walk to ask for, if one ever does
     /// (and hear why then).
     pub fn give_ahead_step(&mut self, chart: &Smooth, ahead: &mut Ahead) -> bool {
-        let f = ahead.f;
-        while let Some(at) = ahead.splits.pop() {
+        while let Some((f, at)) = ahead.splits.pop() {
             if at.len() >= ahead.deepest || chart.exact_split(f, &at) != Some(true) {
                 continue;
             }
@@ -539,7 +546,7 @@ impl Supplier {
                         continue;
                     }
                 }
-                ahead.splits.push(down);
+                ahead.splits.push((f, down));
             }
             return !ahead.splits.is_empty();
         }
@@ -621,11 +628,11 @@ impl Supplier {
     }
 }
 
-/// A give ahead's splits still to give, face f's exact tree under a node asked for ([`Supplier::give_ahead_from`])
+/// A give ahead's splits still to give, the faces' exact trees under the nodes asked for (each its face, the path:
+/// [`Supplier::give_ahead_from`])
 pub struct Ahead {
-    f: usize,
     deepest: usize,
-    splits: Vec<Vec<u8>>,
+    splits: Vec<(usize, Vec<u8>)>,
 }
 
 /// How many nodes of the faces' exact trees are kept before those not used since the last time there were as many

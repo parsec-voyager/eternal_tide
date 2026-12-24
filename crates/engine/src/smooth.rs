@@ -348,6 +348,9 @@ pub enum Need {
     Patch(usize),
     /// What's at a node of an irregular face's exact tree (the face, the path)
     Node(usize, Vec<u8>),
+    /// On a chart with the vertex fix (the game's): all the nodes of exact trees a walk of many points came to, at once
+    /// (each its face, the path)
+    Nodes(Vec<(usize, Vec<u8>)>),
     /// By a border: the limit point of a corner of a node of a face's exact tree (the face, the path, the corner)
     Corner(usize, Vec<u8>, usize),
 }
