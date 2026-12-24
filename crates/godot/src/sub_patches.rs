@@ -661,6 +661,7 @@ impl SubPatches {
             if let Some(kept_rung) = self.rungs.remove(&d) {
                 self.face_models.keep(&kept_rung.rung);
             }
+            self.fits_owed.remove(&d);
         }
         for d in lo..=hi {
             let w = window[&d];
