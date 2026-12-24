@@ -32,8 +32,11 @@ const EyePictures := preload("res://tests/eye_pictures.gd")
 const SETTLE := 15.0
 ## The most pixels a view may differ by between the floor's levels in pieces and with their polygons in the order they
 ## were built in (where two overlap, the first drawn shows): this share of the picture, and this many whatever its size.
-## (At the smooth monkey's heaviest moment 9 of 195,000 pixels at the most, and 42 of 3.1 million, 24 December 2026)
-const SEAMS := 40e-6
+## (At the smooth monkey 111 of 779,000 at the most over the 439 views: its eyes, parts of their own, have their
+## bars over the head's close behind them. A piece of the floor that's missing is often less than that, 70 pixels
+## in the middle of 97 left out in turn, so missing() holds the triangles themselves against each other, and this is
+## for anything else amiss. 24 December 2026)
+const SEAMS := 300e-6
 const SEAMS_LEAST := 12
 
 var main
@@ -45,6 +48,8 @@ var turning := false
 var fov := 104.0
 var out := ""
 var flight := 0.0
+## The world's level in the map's trace()
+var level_told := RegEx.create_from_string("(?:\\bn |2\\^)(-?\\d+)")
 ## --flight's drone flown by the autopilot (--autopilot), not by whoever wears the headset
 var diving := false
 var eye_pictures: EyePictures
@@ -181,6 +186,57 @@ func eyes(stats: PackedFloat64Array, problems: Array[String]) -> void:
 		problems.append("the second eye's own view was never checked")
 
 
+## The floor's levels as they're drawn, in pieces, against the same built plain (--floor-both): the triangles of one that
+## aren't in the other, whatever their order, a line a level that differs; and how many were compared. Read back from
+## what the renderer draws, so with a piece left blanked it's missing here too: with everything drawn (frames_whole)
+func missing(levels: Array[MeshInstance3D]) -> Array:
+	var parts: Array[Mesh] = []
+	for node in levels:
+		parts.append(node.mesh)
+	main.map.set_floor_plain(true)
+	var problems: Array[String] = []
+	var compared := 0
+	for i in range(levels.size()):
+		var plain := levels[i].mesh
+		if plain == parts[i]:
+			continue
+		var whole := triangles_of(plain)
+		var laid := triangles_of(parts[i])
+		var off := 0
+		for triangle in whole:
+			off += absi(whole[triangle] - laid.get(triangle, 0))
+		for triangle in laid:
+			if triangle not in whole:
+				off += laid[triangle]
+		for triangle in whole:
+			compared += whole[triangle]
+		if off > 0:
+			problems.append("%s: %d triangles of its pieces and the same drawn plain aren't in both" % [levels[i].name, off])
+	main.map.set_floor_plain(false)
+	return [problems, compared]
+
+
+## A mesh's triangles by their corners, way out and color, each with how often it's there. One with no size, a blanked
+## piece's, is none
+func triangles_of(mesh: Mesh) -> Dictionary:
+	var counts := {}
+	for surface in range(RenderingServer.mesh_get_surface_count(mesh.get_rid())):
+		var arrays := RenderingServer.mesh_surface_get_arrays(mesh.get_rid(), surface)
+		var corners: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var ways: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+		var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		for k in range(0, indices.size(), 3):
+			var a := indices[k]
+			var b := indices[k + 1]
+			var c := indices[k + 2]
+			if a == b and b == c:
+				continue
+			var key := hash([corners[a], corners[b], corners[c], ways[a], colors[a]])
+			counts[key] = counts.get(key, 0) + 1
+	return counts
+
+
 ## Where the headset's eyes are now, kept (held_at), and with --held-eyes a camera put at each
 func hold() -> void:
 	var interface := XRServer.primary_interface
@@ -290,16 +346,22 @@ func fly() -> void:
 	var most_written := 0.0
 	var floor_most := 0.0
 	var floor_sums := [0.0, 0.0]
-	# How far the drone came down: the times its height halved. (Its height jumps up at a loop, the map its own copy's
-	# size again: a rise of half in a frame is one, not the drone's)
+	# How far the drone came down: the levels of the world it passed, and the times its height halved in the frames that
+	# passed none. (Its height jumps up as it passes one, the map its own copy's size again. Told by the height alone, a
+	# Penrose map's jump, 1.6 times, less a slow frame's way down, was taken for the drone's own climb)
 	var halved := 0.0
+	var passed := 0
 	var fell_from: float = absf(main.map.height())
+	var level_from := world_level()
 	while Time.get_ticks_msec() < until:
 		await get_tree().process_frame
 		var height: float = absf(main.map.height())
-		if height > 0.0 and fell_from > 0.0 and height < 1.5 * fell_from:
+		var level := world_level()
+		passed += level - level_from
+		if level == level_from and height > 0.0 and fell_from > 0.0:
 			halved += log(fell_from / height) / log(2.0)
 		fell_from = height
+		level_from = level
 		var now: PackedFloat64Array = main.map.frames_view_stats()
 		if now[8] > 0.0:
 			least = minf(least, now[9] / now[8])
@@ -314,8 +376,8 @@ func fly() -> void:
 	var stats: PackedFloat64Array = main.map.frames_view_stats()
 	print("FRAMES VIEW choosing: %d frames, %.3f ms a frame (the longest %.2f), %.1f chunks sent again a frame (%.0f kB), %.1f levels chosen again a frame; pieces drawn of up to %d written: %.0f%% on average, %.0f%% at the least" % [stats[0], stats[1] / maxf(stats[0], 1.0), stats[2], stats[4] / maxf(stats[0], 1.0), 4.0 * stats[5] / maxf(stats[0], 1.0) / 1000.0, stats[6] / maxf(stats[0], 1.0), most_written, 100.0 * shares / maxf(frames, 1.0), 100.0 * least])
 	var problems: Array[String] = []
-	print("FRAMES VIEW the drone's way down: its height halved %.1f times in %d s" % [halved, flight])
-	if diving and main.camera.dive > 0.0 and halved < 1.0:
+	print("FRAMES VIEW the drone's way down: %d levels of the world passed in %d s, its height halved %.1f times between them" % [passed, flight, halved])
+	if diving and main.camera.dive > 0.0 and passed < 2 and halved < 1.0:
 		problems.append("the drone was to dive and didn't")
 	if stats[11] > 0.0:
 		problems.append("%d pieces in a view weren't drawn" % stats[11])
@@ -331,6 +393,12 @@ func fly() -> void:
 		problems.append("the view stopped reaching the frames %d times" % stats[7])
 	print("FRAMES VIEW %s: a flight of %d s, every frame's choosing checked a piece at a time%s" % ["PASS" if problems.is_empty() else "FAIL", flight, "" if problems.is_empty() else ": " + "; ".join(problems)])
 	await leave()
+
+
+## The level of its world the drone is in (trace(): "n 12" on a surface, "2^12" on a sphere)
+func world_level() -> int:
+	var found := level_told.search(str(main.map.trace()))
+	return int(found.get_string(1)) if found != null else 0
 
 
 ## The app ended, a little after the last lines are printed: quit at once, the headset's log can lose them
@@ -364,6 +432,10 @@ func run() -> void:
 	# times. The head's place is held as it was, for the drone)
 	if main.xr != null and main.xr.following:
 		main.xr.test_follow = main.xr.follow_at
+	# (every face from both sides, both times: with everything drawn they are (no eyes given), and where a beam's faces
+	# meet, a pixel or so a view goes by whether the one turned away is there. frames_inside.gd compares that)
+	if main.map.has_method("set_frames_both"):
+		main.map.set_frames_both(true)
 	turning = true
 	var list := views()
 	if only > 0 and only < list.size():
@@ -453,7 +525,13 @@ func run() -> void:
 	var plain_pixels := 0
 	var plain_most := 0
 	var plain_allowed := SEAMS_LEAST
+	var lost: Array = [[], 0]
 	if floored and "--floor-both" in Args.user():
+		var levels: Array[MeshInstance3D] = []
+		for child in main.map.get_children():
+			if child is MeshInstance3D and child.visible and child.mesh is ArrayMesh:
+				levels.append(child)
+		lost = missing(levels)
 		var hidden: Array[Node3D] = []
 		for child in main.map.get_children():
 			if child is Node3D and not (child is MeshInstance3D) and child.visible and child.find_children("*", "MultiMeshInstance3D", true, false).size() > 0:
@@ -527,6 +605,12 @@ func run() -> void:
 			problems.append("%d pieces of the floor in an eye's own view weren't drawn" % (floor[11] + floor[13]))
 		# (where two polygons overlap the other one may show: a few pixels a view. More is
 		# something of the floor missing or out of place.)
+		if plain_differing >= 0:
+			print("FRAMES VIEW the floor's built levels, their triangles in pieces against those drawn plain: %d compared, %d levels differ" % [lost[1], lost[0].size()])
+			problems.append_array(lost[0])
+			# (a map whose floor is all patches or supertiles has no built level: the flat map GitHub's Mac flies here)
+			if lost[1] == 0 and floor_pieces[1] > 0.0:
+				problems.append("no triangle of the floor's was compared")
 		if plain_most > plain_allowed:
 			problems.append("a view differs from the floor drawn plain by %d pixels (%d allowed)" % [plain_most, plain_allowed])
 	if relaid > 0:

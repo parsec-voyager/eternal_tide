@@ -17,8 +17,9 @@ use std::f64::consts::TAU;
 ///
 /// A flat strip is off the round side by its turn squared over 8 of the radius, and each level is cut so that this
 /// stays about half a pixel: so a level's change is never seen, nor when it came. (Rows add nothing to the shape: they
-/// keep a wall's corners by the eye near it, for float32's sake.) Nearly all of a tree in view is twigs a few pixels
-/// thick, so what it costs is the first levels'.
+/// keep a wall's corners by the eye near it, for float32's sake.) What the eye's inside of is seen from as near as its
+/// radius, however big it is: its last level is cut for a view some 2,800 pixels across. Nearly all of a tree in view is
+/// twigs a few pixels thick, so what it costs is the first levels'.
 struct Cut {
     pixels: f64,
     strips: usize,
@@ -38,7 +39,7 @@ const CUTS: [Cut; LEVELS_OF_CONES] = [
     // What the eye may be inside of, all the way round (copies_inside.gdshader)
     Cut { pixels: 40.0, strips: 16, rows: 1, wedges: 20, rings: 8 },
     Cut { pixels: 250.0, strips: 40, rows: 1, wedges: 48, rings: 16 },
-    Cut { pixels: f64::INFINITY, strips: 80, rows: 8, wedges: 112, rings: 52 },
+    Cut { pixels: f64::INFINITY, strips: 160, rows: 8, wedges: 112, rings: 52 },
 ];
 const LEVELS_OF_CONES: usize = 10;
 /// The levels from here on are for what the eye may be inside of
@@ -205,7 +206,7 @@ impl DiskCut {
     }
 }
 
-fn made(corners: Vec<Vector3>, indices: Vec<i32>) -> Gd<ArrayMesh> {
+pub(super) fn made(corners: Vec<Vector3>, indices: Vec<i32>) -> Gd<ArrayMesh> {
     let mut arrays = VarArray::new();
     arrays.resize(ArrayType::MAX.ord() as usize, &Variant::nil());
     arrays.set(ArrayType::VERTEX.ord() as usize, &PackedVector3Array::from(corners).to_variant());
@@ -232,15 +233,19 @@ pub(super) struct Level {
 
 impl Level {
     pub fn new(level: usize, material: &Gd<ShaderMaterial>) -> Level {
+        Level::made(&format!("solids{level}"), &mesh(level), material)
+    }
+
+    pub fn made(name: &str, mesh: &Gd<ArrayMesh>, material: &Gd<ShaderMaterial>) -> Level {
         // (the shader places every corner by the camera: never culled, wherever the node is)
         let everywhere = Aabb::new(Vector3::splat(-1.0e15), Vector3::splat(2.0e15));
         let mut solids = MultiMesh::new_gd();
         solids.set_transform_format(TransformFormat::TRANSFORM_3D);
         solids.set_use_custom_data(true);
         solids.set_custom_aabb(everywhere);
-        solids.set_mesh(&mesh(level));
+        solids.set_mesh(mesh);
         let mut node = MultiMeshInstance3D::new_alloc();
-        node.set_name(&format!("solids{level}"));
+        node.set_name(name);
         node.set_multimesh(&solids);
         node.set_material_override(material);
         node.set_cast_shadows_setting(ShadowCastingSetting::OFF);

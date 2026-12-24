@@ -34,6 +34,7 @@ use crate::sphere::passes::headset;
 use crate::xr_region::drawn_part;
 use eternal_return_engine::chart::V3;
 use eternal_return_engine::mandelbrot::shifted;
+use eternal_return_engine::march::shader::Pass;
 use eternal_return_engine::march::steps::{self, Formula, Step};
 use eternal_return_engine::march::{Kind, SHELLS, Seen, View, bulb, folds, shader};
 use eternal_return_engine::place::{Place, Wide};
@@ -113,6 +114,19 @@ fn over_view(name: &str, material: &mut Gd<ShaderMaterial>) -> Gd<MeshInstance3D
     drawn
 }
 
+/// The smaller picture holding what the panel's Cavity and Outlines go by as well, and laid over the view as a solid
+/// thing they find it by, or neither (march_lined.gdshaderinc)
+fn fit_lines(low: &mut Low, picture: &mut Gd<ShaderMaterial>, lined: bool) -> Result<(), String> {
+    picture.set_shader(&march_low::shader(if lined {
+        "res://march_solid.gdshader"
+    } else {
+        "res://march_picture.gdshader"
+    })?);
+    low.hold_alpha(lined);
+    low.material.set_shader_parameter("lined", &lined.to_variant());
+    Ok(())
+}
+
 #[derive(GodotClass)]
 #[class(base=Node3D)]
 struct ErMarch {
@@ -131,10 +145,15 @@ struct ErMarch {
     closest: Option<(V3, f64)>,
     material: Option<Gd<ShaderMaterial>>,
     sky: Option<Sky>,
-    /// The share of the view's pixels drawn, across and down; and once it's under 1, the picture drawn at it and the
-    /// material that lays it over the view
+    /// The share of the view's pixels drawn, across and down; and once there's one (pictured()), the picture drawn at it
+    /// and the material that lays it over the view
     resolution: f64,
     low: Option<(Low, Gd<ShaderMaterial>)>,
+    /// The panel's Cavity or Outlines is on (lines.gd): they go by the way each pixel's surface faces, which only the
+    /// picture it's drawn into first can hold
+    lined: bool,
+    /// That picture couldn't be made: it's marched over the view itself
+    unpictured: bool,
     /// Followed this frame to take another node's place (carried()): the smaller picture is drawn before it's shown, or
     /// its first frame there would have every pixel of the view marched
     brought: bool,
@@ -169,6 +188,8 @@ impl INode3D for ErMarch {
             sky: None,
             resolution: 1.0,
             low: None,
+            lined: false,
+            unpictured: false,
             brought: false,
             selected: Selection::new(&Value::Null),
             live: Live::none(),
@@ -250,7 +271,7 @@ impl ErMarch {
         self.drone.set_host_clip_start(self.host_clip_start);
         (self.place, self.seen) = (Some(place), Some(first));
         let mut material = ShaderMaterial::new_gd();
-        material.set_shader(&self.shader(false)?);
+        material.set_shader(&self.shader(Pass::Main)?);
         let own = data.get("palette").and_then(Value::as_array);
         let colors = (0..4).map(|k| {
             let color = own.and_then(|colors| colors.get(k)).map(|c| [0, 1, 2].map(|i| c[i].as_f64().unwrap_or(0.0)));
@@ -295,30 +316,35 @@ impl ErMarch {
         self.views += 1;
     }
 
-    /// The fractal's shader that marches over the view, or (low) into a smaller picture: a list of steps' own is written
-    /// out of it
-    fn shader(&self, low: bool) -> Result<Gd<Shader>, String> {
+    /// The fractal's shader that marches over the view, into a smaller picture or for that one's first pass: a list of
+    /// steps' own is written out of it
+    fn shader(&self, pass: Pass) -> Result<Gd<Shader>, String> {
         let name = match &self.kind {
             Kind::Bulb => "march_bulb",
             Kind::Folds => "march_folds",
             Kind::Steps(formula) => {
                 let mut shader = Shader::new_gd();
-                shader.set_code(&shader::write(formula, low));
+                shader.set_code(&shader::write(formula, pass));
                 return Ok(shader);
             }
         };
-        march_low::shader(&format!("res://{name}{}.gdshader", if low { "_low" } else { "" }))
+        let of = match pass {
+            Pass::Main => "",
+            Pass::Low => "_low",
+            Pass::First => "_first",
+        };
+        march_low::shader(&format!("res://{name}{of}.gdshader"))
     }
 
     /// The smaller picture and what lays it over the view, made when they're first asked for
     fn make_low(&mut self) -> Result<(), String> {
-        let mut low = Low::new(&self.shader(true)?);
+        let mut low = Low::new(&self.shader(Pass::Low)?, &self.shader(Pass::First)?);
         if let Some(material) = self.material.as_ref() {
             low.material.set_shader_parameter("palette", &material.get_shader_parameter("palette"));
         }
         self.base_mut().add_child(low.viewport());
         let mut picture = ShaderMaterial::new_gd();
-        picture.set_shader(&march_low::shader("res://march_picture.gdshader")?);
+        fit_lines(&mut low, &mut picture, self.lined())?;
         if let Some(drawn) = low.viewport().get_texture() {
             picture.set_shader_parameter("picture", &drawn.to_variant());
         }
@@ -328,17 +354,31 @@ impl ErMarch {
         Ok(())
     }
 
+    /// Whether the fractal is drawn into a picture first, not marched over the view itself: only that has a first pass
+    /// before it, which spares it a third to a half of its time. Not in a headset at full resolution, where the head turns
+    /// a hair between the two, and a picture as fine as the view would be blurred by as much.
+    fn pictured(&self) -> bool {
+        !self.unpictured && (self.resolution < 1.0 || headset().is_none())
+    }
+
+    /// Whether the panel's Cavity or Outlines is drawn on this fractal: on the sponge and the bulb, not on a list of steps
+    /// (the user's pick from pictures, 23 December 2026). The Mandelbox is rough down to the pixel: close to it they were
+    /// grain, and the picture shook 44% more as the view turned.
+    fn lined(&self) -> bool {
+        self.lined && !matches!(self.kind, Kind::Steps(_))
+    }
+
     /// The smaller picture aimed for the frame about to be drawn, or not drawn, with every pixel of the view's asked for
     /// or the map hidden (and not about to be shown)
     fn aim_low(&mut self, about: Vector3) {
         let brought = std::mem::take(&mut self.brought);
-        let wanted = self.resolution < 1.0 && (brought || self.base().is_visible_in_tree());
+        let wanted = self.pictured() && (brought || self.base().is_visible_in_tree());
         if wanted
             && self.low.is_none()
             && let Err(error) = self.make_low()
         {
             godot_error!("ErMarch: {error}");
-            self.resolution = 1.0;
+            self.unpictured = true;
             return;
         }
         let view = self.base().get_viewport();
@@ -360,10 +400,10 @@ impl ErMarch {
         self.aim_low(from);
         let reach = self.drone.shown_clip().1;
         let (Some(seen), Some(material)) = (self.seen.as_ref(), self.material.as_mut()) else { return };
-        let mut low = self.low.as_mut().map(|(low, _)| &mut low.material);
+        let mut low = self.low.as_mut().map(|(low, _)| [&mut low.material, &mut low.first_material]);
         let mut set = |name: &str, value: Variant| {
             material.set_shader_parameter(name, &value);
-            if let Some(low) = low.as_mut() {
+            for low in low.iter_mut().flatten() {
                 low.set_shader_parameter(name, &value);
             }
         };
@@ -509,6 +549,18 @@ impl ErMarch {
         }
     }
 
+    /// The panel's Cavity or Outlines switched on or off (main.gd's lines_on(): never in a headset)
+    #[func]
+    fn set_lined(&mut self, on: bool) {
+        self.lined = on;
+        let on = self.lined();
+        if let Some((low, picture)) = self.low.as_mut()
+            && let Err(error) = fit_lines(low, picture, on)
+        {
+            godot_error!("ErMarch: {error}");
+        }
+    }
+
     /// The share of the view's pixels drawn, across and down
     #[func]
     fn resolution(&self) -> f64 {
@@ -521,17 +573,17 @@ impl ErMarch {
         self.resolution = share;
     }
 
-    /// A test's: the viewport of the smaller picture (null while there's none)
+    /// A test's: the viewport of the smaller picture (null while the fractal isn't drawn into one)
     #[func]
     fn low_view(&self) -> Option<Gd<SubViewport>> {
-        self.low.as_ref().map(|(low, _)| low.viewport().clone())
+        self.low.as_ref().filter(|_| self.pictured()).map(|(low, _)| low.viewport().clone())
     }
 
     /// A test's: the pixels the fractal is worked out in for each eye: the smaller picture's as it was last drawn, or with
     /// none the part of the view's a headset's system has it drawn in (size: all of the view's)
     #[func]
     fn drawn_pixels(&self, size: Vector2i) -> Vector2i {
-        match self.low.as_ref().filter(|_| self.resolution < 1.0) {
+        match self.low.as_ref().filter(|_| self.pictured()) {
             Some((low, _)) => low.each(),
             None if headset().is_some() => {
                 let [across, down] = drawn_part(size.to_vector2());

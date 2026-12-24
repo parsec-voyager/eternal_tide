@@ -30,7 +30,15 @@ pub struct Tunables {
     /// How much of a floor build's wait a level's rebuilds are led by in a dive ([`Levels::sinking`]): 1 the hosts',
     /// 0 none (the add-on's before 0.29.0, and the ticks recorded from it: vectors/engine/settle.json)
     pub dive_lead: f64,
+    /// A level is built again once the drone is lower than this share of the height its part under the drone is cut
+    /// for, however far aside of where it was built that is ([`Levels::cut_height`]): 0 never (the ticks
+    /// recorded from the add-on's Python)
+    pub aside_follow: f64,
 }
+
+/// The share of the drone's height a floor build's bars are cut for (the hosts' split_ahead), and of a part's distance
+/// from there it's cut for a drone at: what cut_height() goes by where a record doesn't say
+const CUT_SHARE: f64 = 0.5;
 
 /// A level's build as drawn or finished: its middle, the camera its outlines were cut for (if any) and how much
 /// bigger map units are than when it was built (all placed in today's map), its window (its own units), how much
@@ -333,11 +341,21 @@ impl Levels<'_> {
         // distance from it asks: due where it would be if it weren't held, once the part under the drone is cut for
         // a drone that many times higher than it will be. On its course it's due again once it's that far under
         // the build's camera, and off it as soon as a build not held would be)
-        let fits = |held: Held| !(height < self.tunables.split_follow * held.share * py_dist(held.camera, t.foot_soon));
-        if (below(record.split_height, self.tunables.split_follow) && !record.held.is_some_and(fits))
+        let cut_height = self.cut_height(record);
+        let under_cut = |share: f64| cut_height.is_some_and(|cut| height < share * cut);
+        let split_follow = self.tunables.split_follow;
+        if (below(record.split_height, split_follow) && (record.held.is_none() || under_cut(split_follow)))
             || below(record.holds, 1.0)
             || below(record.urgent, 1.0)
         {
+            return true;
+        }
+        // (and flown aside of where it was built, once its part under the drone is cut for one far higher: the bars there
+        // are long straight pieces that lie under the map's own surface, which hid a wide bar whole, for as long as the
+        // drone stayed. A dive that turns into level flight left the course a held build was made for, 90 heights
+        // aside, on the smooth triangles monkey, and 14.6% of the picture was missing in 8 replays of 8; levels not
+        // made to hold had it too, in 4 flights of 6 from the monkey's head to an eye. 23 December 2026)
+        if under_cut(self.tunables.aside_follow) {
             return true;
         }
         let outline = self.outline_within(d);
@@ -352,6 +370,17 @@ impl Levels<'_> {
             }
             (Some(camera), None) => !(py_dist(camera, t.camera_soon) <= 0.5 * outline),
         }
+    }
+
+    /// The height of a drone the part of a level under the drone is cut for, when a build asked for now lands: a share
+    /// of the part's distance from where the camera was that it was cut from (a build made to hold: down the drone's
+    /// course). None for a level with no bar cut, right from any height.
+    fn cut_height(&self, record: &Record) -> Option<f64> {
+        let straight_down = record.scale * record.split_height?;
+        Some(match record.held {
+            Some(held) => held.share * py_dist(held.camera, self.tick.foot_soon),
+            None => straight_down.hypot(CUT_SHARE * py_dist(record.center, self.tick.foot_soon)),
+        })
     }
 
     /// How far down the drone dives while a build asked for now is made and lands (e-folds of its height: the

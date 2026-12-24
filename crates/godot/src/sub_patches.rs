@@ -43,13 +43,14 @@ use crate::patches::{NEAR_COARSE, NEAR_REACH, Today};
 use crate::rungs_ahead::{Ahead, Course, Cut, Job, Waiting};
 use crate::workers::Lane;
 use eternal_return_engine::below::{Below, World};
-use eternal_return_engine::chart::V3;
+use eternal_return_engine::chart::{Chart, V3};
 use eternal_return_engine::keep;
 use eternal_return_engine::kept::{In, Kept};
 use eternal_return_engine::levels::{self, Here, Levels};
 use eternal_return_engine::rule::Rule;
 use eternal_return_engine::smooth::Stop;
 use eternal_return_engine::sub_ground::{self, Rung, RungFace};
+use eternal_return_engine::tick;
 use godot::classes::image::Format;
 use godot::classes::multi_mesh::TransformFormat;
 use godot::classes::{
@@ -433,6 +434,9 @@ pub struct SubPatches {
     placed_children: BTreeMap<i64, VecDeque<PlacedChildren>>,
     /// Level 0's tiles placed (sub_ground::ZeroPlaces), and the world and levels they're placed in
     zero: Option<(sub_ground::ZeroPlaces, Arc<World>, i64)>,
+    /// A deep cut whose faces' places a smooth chart's supplier was asked for still: its level, the world, window and
+    /// foot it was cut in
+    half_cut: Option<(Kept, Arc<World>, f64, V3)>,
     cut: u64,
     /// The windows the last tick asked of the rungs, finest first, each in its level's units, and the finest level
     asked: Vec<f64>,
@@ -494,6 +498,8 @@ pub struct SubPatches {
     /// Each level's unit (map units) in the world of so many levels (a rule's shrink to a level's power is worked out
     /// exactly each time it's asked: a tick asks it of every level several times)
     units: (i64, BTreeMap<i64, f64>),
+    /// How long a tile is where the drone is, beside what its face's sides say (tick::pinch(); None before a tick)
+    pinch: Option<f64>,
 }
 
 fn norm(a: V3) -> f64 {
@@ -526,6 +532,13 @@ fn narrowest(frame: &[V3; 2]) -> f64 {
     let [a, b] = frame;
     let cross = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
     norm(cross) / norm(*a).max(norm(*b))
+}
+
+/// What a rung's cut needs of the one above, past its own window: its children's reach out of their parents (the level
+/// above's units). Nothing on a chart with the vertex fix, whose cuts keep every tile what's split from it reaches the
+/// window (keep_near_placing())
+fn past_window(rule: &Rule, chart: &Chart) -> f64 {
+    if keep::fixes_corners(chart) { 0.0 } else { levels::PAD_STRETCH * rule.pad + rule.child_reach }
 }
 
 /// Where a world's map is in today's, and how many times bigger its units are there (None if the chart can't say now,
@@ -598,7 +611,8 @@ impl SubPatches {
         }
     }
 
-    /// Level d's unit (map units a level unit) in a world of `levels` levels and that rho: kept a level
+    /// Level d's unit where the drone is (map units a level unit: `pinch`) in a world of `levels` levels and that rho:
+    /// kept a level
     pub fn unit(&mut self, rule: &Rule, rho: f64, levels: i64, d: i64) -> f64 {
         // (kept in the world of the levels it was first asked in: a world a loop finer has every unit twice that, to
         // the bit, so a loop keeps them all; past a thousand loops they're worked out again)
@@ -608,7 +622,7 @@ impl SubPatches {
         }
         let at = *kept;
         let unit = *units.entry(d).or_insert_with(|| rho * rule.shrink_float(d, at));
-        unit * 2f64.powi((levels - at) as i32)
+        self.pinch.unwrap_or(1.0) * unit * 2f64.powi((levels - at) as i32)
     }
 
     /// The rungs the levels need (level, window: map units round the foot, today's), each kept if it covers its
@@ -633,7 +647,8 @@ impl SubPatches {
         let within = In { text: here.text, levels: here.levels, rho: here.world.rho };
         let units: BTreeMap<i64, f64> =
             (lo - 1..=hi).map(|d| (d, self.unit(rule, here.world.rho, here.levels, d))).collect();
-        let past = |d: i64| (levels::PAD_STRETCH * rule.pad + rule.child_reach) * units[&(d - 1)];
+        let past = past_window(rule, of.chart);
+        let past = |d: i64| past * units[&(d - 1)];
         let mut window: BTreeMap<i64, f64> = BTreeMap::new();
         let mut finer = 0.0f64;
         for d in (lo..=hi).rev() {
@@ -712,7 +727,23 @@ impl SubPatches {
                 // (level 0's tiles placed once, held across loops: sub_ground::cut_zero())
                 self.cut_zero(of, here, today, w * RUNG_SLACK, foot)?
             } else {
-                sub_ground::cut_rung(of, here, below, parent, d, w * RUNG_SLACK, foot)?
+                // (the level cut once, however often the chart asks for more while its faces are placed: by a corner of
+                // three a cut was made five times in one frame, a tenth of a second each)
+                let window = w * RUNG_SLACK;
+                let same = |half: &(Kept, Arc<World>, f64, V3)| {
+                    half.0.d == d && Arc::ptr_eq(&half.1, today.world) && half.2 == window && half.3 == foot
+                };
+                let level = match self.half_cut.take().filter(same) {
+                    Some((level, ..)) => level,
+                    None => sub_ground::cut_level(of, here, below, parent, d, window, foot)?,
+                };
+                match sub_ground::rung_of(of, here, level.clone()) {
+                    Ok(rung) => rung,
+                    Err(stop) => {
+                        self.half_cut = Some((level, today.world.clone(), window, foot));
+                        return Err(stop);
+                    }
+                }
             };
             self.keep_rung(d, rung, today.world.clone(), today.levels);
             self.rung_cuts = (self.rung_cuts.0 + 1, self.rung_cuts.1 + began.elapsed().as_secs_f64());
@@ -779,7 +810,8 @@ impl SubPatches {
         let lo = hi + 1 - course.asked.len() as i64;
         let units: BTreeMap<i64, f64> =
             (lo - 1..=hi + most).map(|d| (d, self.unit(rule, here.world.rho, here.levels, d))).collect();
-        let past = |d: i64| (levels::PAD_STRETCH * rule.pad + rule.child_reach) * units[&(d - 1)];
+        let past = past_window(rule, &map.chart());
+        let past = |d: i64| past * units[&(d - 1)];
         // Each level's kept tiles where they are in today's map
         let holds = |held: &(Arc<Kept>, V3, f64), round: V3, window: f64| held.0.covers(held.1, held.2, round, window);
         let mut have: BTreeMap<i64, Vec<(Arc<Kept>, V3, f64)>> = BTreeMap::new();
@@ -1002,6 +1034,8 @@ impl SubPatches {
         }
         let Some(floor) = map.rule_floor.as_ref() else { return Ok(out) };
         let rule = of.rule;
+        let (under, shrink) = (levels::under(below), tick::Shrink::Rule(rule));
+        self.pinch = Some(tick::pinch(of.mesh, of.corner_edges, &here.world.n, here.levels, &under, &shrink, 0.0));
         let j = levels_down(rule) as i64;
         let grown = rule.loop_factor.powi(j as i32);
         let tile = rule.radii.iter().copied().fold(0.0, f64::max);

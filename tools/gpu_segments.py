@@ -2,7 +2,8 @@
     python3 tools/gpu_segments.py <out>
 Each "XR GPU <segment>" line of <out>/all.txt with the VrApi lines of the seconds after it (the first two left out:
 the change settling): the frames a second, the app's GPU time (VrApi's App=, ms a frame) and the GPU's use, each the
-segment's median, with the GPU's clock then."""
+segment's median, with the GPU's clock then and the size drawn (SF=, a share of full resolution each way: the system's
+choice, less under load, so the same time at a smaller size is more work)."""
 import re
 import statistics
 import sys
@@ -16,8 +17,8 @@ segment = re.compile(r"(?<!\S)XR GPU (.*)")
 
 
 def read(lines):
-    """The log's segments (when, name) and the seconds' VrApi numbers (when, frames a second, GPU ms, use, level, MHz),
-    each time in seconds from the first line's midnight, on through the next (the log's own date names no year)"""
+    """The log's segments (when, name) and the seconds' VrApi numbers (when, frames a second, GPU ms, use, level, MHz, the
+    size drawn), each time in seconds from the first line's midnight, on through the next (the log's own date names no year)"""
     segments, seconds = [], []
     days, last = 0.0, None
     for line in lines:
@@ -38,8 +39,10 @@ def read(lines):
             app = re.search(r"App=([0-9.]+)ms", line)
             use = re.search(r"GPU%=([0-9.]+)", line)
             clock = re.search(r"CPU\d+/GPU=\d+/(\d+),\d+/(\d+)MHz", line)
+            size = re.search(r"\bSF=([0-9.]+)", line)
             if fps and app and use and clock:
-                seconds.append((t, int(fps.group(1)), float(app.group(1)), float(use.group(1)), int(clock.group(1)), int(clock.group(2))))
+                seconds.append((t, int(fps.group(1)), float(app.group(1)), float(use.group(1)), int(clock.group(1)), int(clock.group(2)),
+                                float(size.group(1)) if size else float("nan")))
     return segments, seconds
 
 
@@ -63,7 +66,7 @@ def report(segments, seconds):
         work = statistics.median(r[2] * r[5] / TOP for r in rows)
         out.append(f"  {name:28s} fps {statistics.median(r[1] for r in rows):4.0f}   GPU {statistics.median(r[2] for r in rows):5.1f} ms a frame at "
                    f"{statistics.median(r[5] for r in rows):4.0f} MHz (level {statistics.median(r[4] for r in rows):.0f}), use "
-                   f"{100 * statistics.median(r[3] for r in rows):3.0f}%: {work:5.1f} ms at {TOP} MHz   ({len(rows)} s)")
+                   f"{100 * statistics.median(r[3] for r in rows):3.0f}%: {work:5.1f} ms at {TOP} MHz, drawn at {statistics.median(r[6] for r in rows):.2f}   ({len(rows)} s)")
     return out
 
 

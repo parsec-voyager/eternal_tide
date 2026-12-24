@@ -41,6 +41,7 @@ mod solid;
 mod sphere;
 mod sub_patches;
 mod syphon;
+mod threads;
 mod util;
 mod warmer;
 mod window;
@@ -56,7 +57,6 @@ use eternal_return_engine::below::{Below, World, below, below_anywhere, cell_pla
 use eternal_return_engine::cell_floor::{self, BuildAsk, Finished, Ticked};
 use eternal_return_engine::chart::{Chart, V3};
 use eternal_return_engine::levels::{Here, Levels};
-use eternal_return_engine::mesh::Key;
 use eternal_return_engine::motion::Motion;
 use eternal_return_engine::settle::Action;
 use eternal_return_engine::sub_tick::{SubFloor, SubMap};
@@ -88,6 +88,8 @@ unsafe impl ExtensionLibrary for EternalReturn {
     fn on_stage_deinit(stage: InitStage) {
         if stage == InitStage::Scene {
             let_go_shaders();
+            frames::let_go_solids();
+            threads::wait_for_all();
         }
     }
 
@@ -147,6 +149,11 @@ const UPLOAD_TICKS: usize = 16;
 pub(crate) const PLAIN_BEHIND: f64 = 0.02;
 /// How many ticks a nearer part of the body isn't searched for again, once the search of every face found none
 const NEARER_WAIT: u32 = 30;
+/// How long (s) a frame goes on giving a smooth chart what a following map's first floor lacks, before the rest is left
+/// to the next (tick()): 40 to 70 numbers near a map's top, each starting the cut it was wanted in over, 40 to 60 ms in
+/// one frame of the cloud's; and the share of a frame's length it may take where frames are longer
+const FIRST_CUTS: f64 = 0.004;
+const FIRST_CUTS_SHARE: f64 = 0.25;
 /// The frames' Piece Size by default (pixels of a headset's eye): the finest level they were drawn down to till A1 step
 /// 4 (the map's "fine", 32: cells of a 32nd of the drone's height), kept as the user chose (16 December 2026)
 pub(crate) const PIECE_PX: f64 = 36.0;
@@ -314,10 +321,14 @@ pub struct ErSurfaceMap {
     /// when (the drone's flight over the tick: where it will be)
     warmer: Option<Warmer>,
     warm_from: Option<(V3, f64)>,
+    /// Whether every face was asked about (warm_whole())
+    warmed: bool,
     shader: Option<Gd<Shader>>,
     clock: Instant,
     /// The last tick's levels placed, and where it stopped short ("" if it didn't): trace()
     placed: usize,
+    /// Whether every floor level the last tick wanted was drawn, or hidden whole under a finer one's bar (caught_up())
+    floor_in: bool,
     /// What the floor's last tick wanted drawn, for the stats line
     wanted_note: String,
     stopped: &'static str,
@@ -345,10 +356,16 @@ pub struct ErSurfaceMap {
 impl Drop for ErSurfaceMap {
     /// What the map holds outside Godot let go on a thread of its own, the workers' builds under way waited for there:
     /// a big smooth chart's memory takes long to free (the smooth Darb torus's 0.16 s of a frame, in the hold of the
-    /// map loaded after it). Its nodes and meshes are Godot's, let go here with the rest.
+    /// map loaded after it). Its nodes and meshes are Godot's, let go here with the rest. Godot's end waits for that
+    /// thread, and for the chart's (threads.rs).
     fn drop(&mut self) {
-        let held = (self.workers.take(), std::mem::take(&mut self.kept), self.charting.take(), self.map.take());
-        let _ = std::thread::Builder::new().name("er map let go".into()).spawn(move || drop(held));
+        let held = (self.workers.take(), std::mem::take(&mut self.kept), self.map.take());
+        if let Some((giving, _)) = self.charting.take() {
+            threads::let_go(giving);
+        }
+        if let Ok(freeing) = std::thread::Builder::new().name("er map let go".into()).spawn(move || drop(held)) {
+            threads::let_go(freeing);
+        }
     }
 }
 
@@ -400,9 +417,11 @@ impl INode3D for ErSurfaceMap {
             nearer_wait: 0,
             warmer: None,
             warm_from: None,
+            warmed: false,
             shader: None,
             clock: Instant::now(),
             placed: 0,
+            floor_in: false,
             wanted_note: String::new(),
             stopped: "",
             spent: 0.0,
@@ -421,7 +440,8 @@ impl INode3D for ErSurfaceMap {
     fn ready(&mut self) {
         map::ID_LEVELS.store(user_args().iter().any(|a| a == "--id-levels"), std::sync::atomic::Ordering::Relaxed);
         floor_view::read();
-        let map = match Map::load(&self.map_path.to_string()) {
+        let path = self.map_path.to_string();
+        let map = match reloaded::taken_ahead(&path).unwrap_or_else(|| Map::load(&path)) {
             Ok(map) => Arc::new(map),
             Err(error) => {
                 godot_error!("ErSurfaceMap: {error}");
@@ -483,6 +503,7 @@ impl INode3D for ErSurfaceMap {
         let began = Instant::now();
         self.cost = TickCost { lap: Some(began), ..TickCost::default() };
         self.tick();
+        self.warm_whole();
         let ended = Instant::now();
         self.cost.lap_to(PARTS.len(), ended, ended);
         let took = (ended - began).as_secs_f64();
@@ -501,7 +522,7 @@ impl INode3D for ErSurfaceMap {
 }
 
 // (and the flight #[func]s every map class has alike: drone::flight_funcs!)
-crate::drone::flight_funcs!(ErSurfaceMap);
+crate::drone::flight_funcs!(ErSurfaceMap, ErSurfaceMap::center_of);
 
 #[godot_api]
 impl ErSurfaceMap {
@@ -534,6 +555,19 @@ impl ErSurfaceMap {
         self.fly_spent = began.elapsed().as_secs_f64();
     }
 
+    /// The map at path read off the frame, for the next node made of it; "": none, the one read let go (reload.gd's:
+    /// reloaded.rs's read_ahead())
+    #[func]
+    fn read_ahead(path: GString) {
+        reloaded::read_ahead(&path.to_string());
+    }
+
+    /// Whether it's still being read
+    #[func]
+    fn reading_ahead() -> bool {
+        reloaded::reading_ahead()
+    }
+
     /// Whether the map is still being made ready off the frame (a smooth map's chart: charted()): it's held, hidden,
     /// neither flown nor followed till it is (main.gd's load_hold, whose LOAD_HOLD_MOST counts from then)
     #[func]
@@ -564,16 +598,27 @@ impl ErSurfaceMap {
         self.map.is_none() || self.plain.whole.swaps > 0
     }
 
-    /// Whether all that's drawn is in for now: the map's own surface, and nothing being built or on its way to the
-    /// screen, the floor's or the frames' (a map loaded again takes the old one's place then: reload.gd). A drone
-    /// flying on always asks for more.
+    /// Whether every level the last tick wanted is in the picture, the floor's and the frames', and the map's own surface,
+    /// one that lets the drone fly on (a map loaded again takes the old one's place then: reload.gd). Builds may still be
+    /// under way: in flight there always are, of levels drawn already and of the one ahead, which is kept at rest too
+    /// till it's to be seen (waited for, a reload at rest on a smooth map took its whole MOST).
     #[func]
     fn caught_up(&self) -> bool {
         self.first_surface_in()
-            && self.ready.is_empty()
-            && self.uploads.is_empty()
-            && self.workers.as_ref().is_none_or(|w| w.load() == (0, 0))
+            && self.surface_lets_on()
+            && self.floor_in
             && self.frames.as_ref().is_none_or(|f| f.unbuilt == 0 && f.behind == 0)
+    }
+
+    /// Whether the surface as drawn was built near enough to where the drone is now that the drone isn't stopped at it
+    /// (MapAround::crossing() takes it for as far off the chart's own as SURFACE_OFF of the distance to where it was
+    /// built: one from some seven levels up held the drone over the smooth Darb torus up to 0.4 s, till the next was in)
+    fn surface_lets_on(&self) -> bool {
+        self.plain.rays.as_ref().is_none_or(|shown| {
+            let at = self.drone.pose.position;
+            let far = (0..3).map(|a| (at[a] - shown.base[a]).powi(2)).sum::<f64>().sqrt();
+            2.0 * SURFACE_OFF * far < self.height
+        })
     }
 
     /// Whether what stands round the drone where it is now is built, as of the last tick: the map's own surface, the
@@ -743,6 +788,14 @@ impl ErSurfaceMap {
         let ready = &self.ready;
         let given = frames::given(&eyes, &lenses);
         self.floor_view.look(&self.nodes, |d| ready.contains_key(&d), &given, (&eyes, &lenses), slack);
+    }
+
+    /// Whether the frames' faces turned away are drawn too (a test's --frames-both: frames/inside.rs)
+    #[func]
+    fn set_frames_both(&mut self, both: bool) {
+        if let Some(frames) = self.frames.as_mut() {
+            frames.set_both(both);
+        }
     }
 
     /// A test's: every look checked a piece at a time (frames_view_stats()'s last numbers: the pieces in a view and
@@ -960,6 +1013,30 @@ impl ErSurfaceMap {
         true
     }
 
+    /// Every face of a smooth map asked about once, from the drone's outward (Warmer), once the map's first tick has
+    /// all it asked for: that tick asks the chart's supplier up to 50 times near a map's top (its floor's first cuts,
+    /// all in it), and asked with the warmer at the supplier too it waited 30 ms in the cloud and 0.1 and 0.5 s on the
+    /// Mac, where the lock is seldom handed over: a map loaded again under a drone in flight held the picture for it
+    /// (24 December 2026)
+    fn warm_whole(&mut self) {
+        if self.warmed {
+            return;
+        }
+        let (Some(map), Some(world), Some(below)) = (self.map.as_ref(), self.world.as_ref(), self.below.as_ref())
+        else {
+            return;
+        };
+        self.warmed = true;
+        if map.smooth.is_some() {
+            self.warmer.get_or_insert_with(Warmer::new).ask(WarmJob::Whole {
+                map: map.clone(),
+                world: world.clone(),
+                from: below.face,
+                host: format!("ErSurfaceMap {}", map.name),
+            });
+        }
+    }
+
     fn tick(&mut self) {
         if !self.charted(false) {
             self.stopped = "the chart on its way";
@@ -1010,15 +1087,6 @@ impl ErSurfaceMap {
                         start,
                     });
                 }
-            } else if self.warm_from.is_none() {
-                // (the map's first tick: every face asked about once, from the drone's outward)
-                let host = format!("ErSurfaceMap {}", map.name);
-                self.warmer.get_or_insert_with(Warmer::new).ask(WarmJob::Whole {
-                    map: map.clone(),
-                    world: world.clone(),
-                    from: found.face,
-                    host,
-                });
             }
             self.warm_from = Some((camera, now));
         }
@@ -1216,7 +1284,15 @@ impl ErSurfaceMap {
             // (a level whose build was drawn last tick)
             let nodes = &self.nodes;
             let built = |d: i64| nodes.get(&d).is_some_and(|node| node.is_visible());
-            match map.asked(|| {
+            // (a map that follows another's flight, hidden till it's whole (a reload): its first cuts over as many
+            // frames as they take, a while of each (FIRST_CUTS). Nothing's lost with a tick left off here: with no
+            // build asked for yet, all it had decided was to ask for some, which the next one decides again)
+            let first = self.following
+                && !self.warmed
+                && decided.actions.iter().all(|action| matches!(action, Action::Ask { .. }));
+            let frame = self.ticked.map_or(0.0, |last| last.elapsed().as_secs_f64());
+            let most = if first { FIRST_CUTS.max(FIRST_CUTS_SHARE * frame) } else { f64::INFINITY };
+            match map.asked_within(most, || {
                 subs.tick(
                     &map,
                     of,
@@ -1234,7 +1310,12 @@ impl ErSurfaceMap {
                     &built,
                 )
             }) {
-                Ok(drawn) => {
+                Ok(None) => {
+                    self.sub_patches = subs;
+                    self.stopped = "its floor's first cuts";
+                    return;
+                }
+                Ok(Some(drawn)) => {
                     let landing = self.floor.measured().and_then(|m| m.landing);
                     subs.cut_ahead(&map, &sub.here, &found, &today, foot_place, landing, self.motion.descent);
                     self.cost.sub_cuts = [subs.rung_cuts.1 - cut_before[0], subs.near_cuts.1 - cut_before[1]];
@@ -1452,6 +1533,9 @@ impl ErSurfaceMap {
             .chain(sub_levels.iter().copied())
             .chain(unbuilt.iter().copied())
             .collect();
+        // (one of these is drawn this tick, or under a bar that holds the view: nothing of it is still to come)
+        self.floor_in =
+            decided.wanted.iter().all(|(d, ..)| self.patched.contains(d) || self.floor.floor.records.is_drawn(*d));
         let mut order: Vec<i64> = done
             .pushed
             .iter()
@@ -2008,6 +2092,15 @@ impl ErSurfaceMap {
         let ((from_levels, from), (to_levels, to)) = (read(from)?, read(to)?);
         let chart = map.chart();
         map.asked(|| to.place_of(&chart, &from, map.k, to_levels, from_levels)).ok()
+    }
+
+    /// Where the mesh's origin is in a flight state's world (flight_between()): what orbit goes round, a globe's center
+    fn center_of(&mut self, state: &serde_json::Value) -> Option<V3> {
+        self.charted(true);
+        let map = self.map.clone()?;
+        let (_, world) = World::from_text(state.get("world")?.as_str()?, map.rho, map.k, &map.mesh)?;
+        let origin = map.asked(|| world.origin(&map.chart())).ok()?;
+        origin.iter().all(|x| x.is_finite()).then_some(origin)
     }
 
     /// follow(), its errors as text

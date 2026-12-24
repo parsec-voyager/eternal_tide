@@ -15,6 +15,7 @@ use crate::numbers::quotient;
 use crate::place::{Place as Point, Wide};
 use dashu::base::SquareRoot;
 use dashu::integer::{IBig, UBig};
+use std::collections::VecDeque;
 
 /// Floats' own rounding, with the sums a step makes
 const ROUNDED: f64 = 8.0 * f64::EPSILON;
@@ -24,6 +25,9 @@ const OFF: f64 = 1.0e-13;
 const TWIG_OFF: f64 = 1.0e-14;
 /// No way to a solid's middle line is told nearer to it than this share of the reach
 const MIDDLE: f64 = 1.0e-30;
+/// How many pieces up a piece of a kind with a whole shape is asked for its walls' shades: one in thousands of millions
+/// has a wall that's still not told by then, and that one's is plain
+const COLORED: usize = 32;
 
 /// A piece small enough for floats beside the eye
 #[derive(Clone, Copy, Debug)]
@@ -33,6 +37,7 @@ pub(super) struct Twig {
     /// Its unit in map units, and the eye in it
     pub size: f64,
     pub x: V3,
+    /// Rules::color()'s
     pub color: u32,
 }
 
@@ -265,6 +270,8 @@ impl<'a> Look<'a> {
     fn climb(&mut self, place: &Place) {
         let rules = self.rules;
         let (mut piece, mut from) = (*place.piece().piece(), None);
+        // Those above it, as far up as they've been asked for
+        let mut ahead = VecDeque::new();
         let (mut x, mut off) = (self.held.floats(), 0.0);
         let mut above = place.piece().above(rules);
         // The last piece up to look in, of a map without a top
@@ -279,20 +286,26 @@ impl<'a> Look<'a> {
             if let (Some(rare), Some(height), None, true) = (rules.look_up, height, last, holds) {
                 last = Some(self.lowest(height, x) + rare);
             }
+            // (its color may be told by those above it)
+            while ahead.len() < if kind.whole.is_some() { COLORED } else { 1 } {
+                let Some(holder) = above.next() else { break };
+                ahead.push_back(holder);
+            }
+            let color = piece.color(rules, ahead.iter());
             if whole {
                 // (with whatever was found in it)
                 self.near.twigs.clear();
                 self.near.limbs.clear();
                 if out - off <= kind.radius + self.near.reach / size {
-                    self.twig(&piece, x, off);
+                    self.twig(&piece, x, off, color);
                 }
             } else {
-                self.inside(&piece, x, off, from);
+                self.inside(&piece, x, off, from, color);
             }
             if last.is_some_and(|last| height.is_some_and(|height| height >= last)) {
                 return;
             }
-            let (Some(spot), Some(holder)) = (piece.spot(rules), above.next()) else {
+            let (Some(spot), Some(holder)) = (piece.spot(rules), ahead.pop_front()) else {
                 self.near.all = whole;
                 return;
             };
@@ -323,15 +336,14 @@ impl<'a> Look<'a> {
     }
 
     /// A piece bigger than the reach: its own solids and the copies it holds, but for the one the search comes from.
-    /// The eye in it is x, off at the most
-    fn inside(&mut self, piece: &Piece, mut x: V3, mut off: f64, but: Option<usize>) {
+    /// The eye in it is x, off at the most, and its color is known
+    fn inside(&mut self, piece: &Piece, mut x: V3, mut off: f64, but: Option<usize>, color: u32) {
         let (rules, kind) = (self.rules, piece.kind(self.rules));
         if off > OFF * kind.radius {
             x = self.exact().floats();
             off = ROUNDED * length(x);
         }
         let (size, reach) = (piece.size.over(self.unit), self.near.reach);
-        let color = piece.color(rules);
         let within = Wide::new(reach, 0).over(size).float();
         for solid in &kind.solids {
             // (one with the eye so deep in it that all within reach is inside has nothing there either)
@@ -351,21 +363,21 @@ impl<'a> Look<'a> {
             let off = (off + ROUNDED * (length(x) + length(spot.at))) / spot.scale;
             let x = spot.inward_floats(x);
             self.way.push(Step { spot, up: false, size: copy.size, eye: None });
+            let color = rules.color(copy.name.kind, Some((piece.name.kind, which, color)));
             if radius * size.float() <= reach {
-                self.twig(&copy, x, off);
+                self.twig(&copy, x, off, color);
             } else {
-                self.inside(&copy, x, off, None);
+                self.inside(&copy, x, off, None, color);
             }
             self.way.pop();
         }
     }
 
-    fn twig(&mut self, piece: &Piece, mut x: V3, off: f64) {
+    fn twig(&mut self, piece: &Piece, mut x: V3, off: f64, color: u32) {
         let size = piece.size.over(self.unit).float();
         if off * size > TWIG_OFF * self.near.reach {
             x = self.exact().floats();
         }
-        let color = piece.color(self.rules);
         self.near.twigs.push(Twig { name: piece.name, turn: piece.turn, size, x, color });
     }
 }

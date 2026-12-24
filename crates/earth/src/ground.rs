@@ -19,6 +19,8 @@ struct Boxes {
 pub struct TileMesh {
     /// The tile's center (ECEF meters), its vertices from it and its triangles
     pub center: V3,
+    /// On a shape, the way up at it (elsewhere it's the way from the planet's center)
+    up: Option<V3>,
     pub vertices: Vec<[f32; 3]>,
     pub triangles: Vec<[u32; 3]>,
     boxes: OnceCell<Boxes>,
@@ -143,12 +145,14 @@ impl TileMesh {
     /// Every part's vertices and triangles in one
     pub fn new(content: &Content) -> TileMesh {
         let (mut vertices, mut triangles) = (Vec::new(), Vec::new());
+        let ups = content.parts.first().map_or(&[][..], |p| &p.ground);
+        let up = ups.get(ups.len() / 2).map(|g| [g[0] as f64, g[1] as f64, g[2] as f64]);
         for part in &content.parts {
             let first = vertices.len() as u32;
             vertices.extend_from_slice(&part.positions);
             triangles.extend(part.triangles.iter().map(|t| [t[0] + first, t[1] + first, t[2] + first]));
         }
-        TileMesh { center: content.center, vertices, triangles, boxes: OnceCell::new(), last_hit: Cell::new(None) }
+        TileMesh { center: content.center, up, vertices, triangles, boxes: OnceCell::new(), last_hit: Cell::new(None) }
     }
 
     pub fn bytes(&self) -> usize {
@@ -162,7 +166,7 @@ impl TileMesh {
 
     fn boxes(&self) -> &Boxes {
         self.boxes.get_or_init(|| {
-            let up = unit(self.center);
+            let up = self.up.unwrap_or_else(|| unit(self.center));
             let up = if length(up) > 0.0 { up } else { [0.0, 0.0, 1.0] };
             let (e1, e2) = across(up);
             let frame = [e1, e2, up];
@@ -194,20 +198,27 @@ impl TileMesh {
     /// Where the line meets the triangle it hit last, alone, if it still does (no further ahead than reach): the
     /// drone's usually still over it the next tick. Nothing else of the tile is looked at: a tile's skirt reaches out
     /// under its neighbors, and the line straight down from over a neighbor meets it below the neighbor's own ground.
-    pub fn last_hit_again(&self, origin: V3, direction: V3, reach: f64) -> Option<f64> {
+    pub fn last_hit_again(&self, origin: V3, direction: V3, reach: f64, counts: &dyn Fn(f64) -> bool) -> Option<f64> {
         let [a, b, c] = self.corners(self.last_hit.get()?);
-        triangle_hit(a, b, c, origin, direction).filter(|t| *t <= reach)
+        triangle_hit(a, b, c, origin, direction).filter(|t| *t <= reach && counts(*t))
     }
 
     /// Where the line origin + t direction (meters from the tile's center; direction a unit vector) meets the tile's
-    /// triangles, no further ahead than reach: the nearest ahead (t >= 0) and the nearest behind (t < 0)
-    pub fn ground(&self, origin: V3, direction: V3, reach: f64) -> (Option<f64>, Option<f64>) {
+    /// triangles, no further ahead than reach: the nearest ahead (t >= 0) and the nearest behind (t < 0). Only where it
+    /// counts as ground (counts, given t: Tileset::faces()).
+    pub fn ground(
+        &self,
+        origin: V3,
+        direction: V3,
+        reach: f64,
+        counts: &dyn Fn(f64) -> bool,
+    ) -> (Option<f64>, Option<f64>) {
         if self.triangles.is_empty() {
             return (None, None);
         }
         if let Some(last) = self.last_hit.get() {
             let [a, b, c] = self.corners(last);
-            if let Some(t) = triangle_hit(a, b, c, origin, direction).filter(|t| *t <= reach) {
+            if let Some(t) = triangle_hit(a, b, c, origin, direction).filter(|t| *t <= reach && counts(*t)) {
                 return if t >= 0.0 { (Some(t), None) } else { (None, Some(t)) };
             }
         }
@@ -241,10 +252,10 @@ impl TileMesh {
             let [a, b, c] = self.corners(t);
             let Some(hit) = triangle_hit(a, b, c, origin, direction).filter(|hit| *hit <= reach) else { continue };
             if hit >= 0.0 {
-                if ahead.is_none_or(|(best, _)| hit < best) {
+                if ahead.is_none_or(|(best, _)| hit < best) && counts(hit) {
                     ahead = Some((hit, t));
                 }
-            } else if behind.is_none_or(|(best, _)| hit > best) {
+            } else if behind.is_none_or(|(best, _)| hit > best) && counts(hit) {
                 behind = Some((hit, t));
             }
         }
@@ -332,7 +343,13 @@ mod tests {
         let content = Content {
             center: [0.0, 0.0, 6.0e6],
             radius: 80.0,
-            parts: vec![Part { positions, uv: vec![[0.0; 2]; 4], triangles: vec![[0, 1, 2], [0, 2, 3]], pixels: None }],
+            parts: vec![Part {
+                positions,
+                uv: vec![[0.0; 2]; 4],
+                triangles: vec![[0, 1, 2], [0, 2, 3]],
+                pixels: None,
+                ground: Vec::new(),
+            }],
             copyright: String::new(),
         };
         TileMesh::new(&content)
@@ -342,11 +359,11 @@ mod tests {
     fn down_and_nearest() {
         let mesh = slab();
         let down = [0.0, 0.0, -1.0];
-        assert_eq!(mesh.ground([10.0, 20.0, 110.0], down, 1e9), (Some(100.0), None));
+        assert_eq!(mesh.ground([10.0, 20.0, 110.0], down, 1e9, &|_| true), (Some(100.0), None));
         // From under it, it's behind
-        assert_eq!(mesh.ground([10.0, 20.0, 4.0], down, 1e9), (None, Some(-6.0)));
+        assert_eq!(mesh.ground([10.0, 20.0, 4.0], down, 1e9, &|_| true), (None, Some(-6.0)));
         // Off its edge, nothing
-        assert_eq!(mesh.ground([60.0, 20.0, 110.0], down, 1e9), (None, None));
+        assert_eq!(mesh.ground([60.0, 20.0, 110.0], down, 1e9, &|_| true), (None, None));
         let (d, q) = mesh.nearest([60.0, 20.0, 10.0], 100.0).unwrap();
         assert!((d - 10.0).abs() < 1e-9 && (q[0] - 50.0).abs() < 1e-9 && (q[1] - 20.0).abs() < 1e-9);
         assert!(mesh.nearest([60.0, 20.0, 10.0], 5.0).is_none());

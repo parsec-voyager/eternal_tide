@@ -20,6 +20,10 @@ const SHOTS := 4
 const APART := 0.12
 const SPECKS := 0.0005
 const JUMP := 0.05
+## In the middle of a hollow (the Sierpinski's have dust all round) every way off what's nearest comes nearer to something
+## else: no farther up in so many frames, the drone's flown any one way for a while, and so out of it sooner or later
+const HOLLOW := 60
+const ONWARD := 100
 ## Frames between the states kept to follow back
 const KEPT := 24
 
@@ -64,8 +68,15 @@ func drawing() -> bool:
 	return DisplayServer.get_name() != "headless"
 
 
-## The view as it's drawn now, once the change before it has been
+## The view as it's drawn now, once the change before it has been, and what's drawn is picked for about where the camera
+## is: that's a thread's work, and a flight's frames don't wait for it. On a busy machine it came later than the two frames
+## did, and a view on the way back was still what was picked for the state after it.
 func view() -> Image:
+	# (a tick has gone by after the second, whatever moment of a frame this is asked at)
+	for i in 2:
+		await get_tree().process_frame
+	while not map.settled():
+		await get_tree().process_frame
 	for i in 2:
 		await RenderingServer.frame_post_draw
 	return get_viewport().get_texture().get_image()
@@ -149,10 +160,15 @@ func run() -> void:
 	states.append(map.flight_state())
 	bases.append(main.camera.global_transform.basis)
 	var start: float = map.zoom()
+	var random := RandomNumberGenerator.new()
+	random.seed = 1
 	for leg in ["down", "up"]:
 		var frames := 0
 		var taken := 0
 		var bottom: int = map.loops()
+		var best: float = map.zoom()
+		var since := 0
+		var onward := Vector3.ZERO
 		while (map.loops() < loops) if leg == "down" else (map.zoom() < start - 0.3):
 			var away: Vector3 = map.up()
 			if away == Vector3.ZERO:
@@ -164,7 +180,17 @@ func run() -> void:
 			var turned: Basis = main.camera.global_transform.basis.orthonormalized()
 			main.camera.global_transform.basis = before.orthonormalized().slerp(turned, 0.1)
 			var ahead: Vector3 = -main.camera.global_transform.basis.z
-			if not await flown(-away * DIVE + ahead * GLIDE if leg == "down" else away * DIVE):
+			var way := -away * DIVE + ahead * GLIDE
+			if leg == "up":
+				since += 1
+				if map.zoom() > best + 0.01 or since == HOLLOW + ONWARD:
+					best = maxf(best, map.zoom())
+					since = 0
+					onward = Vector3.ZERO
+				elif since == HOLLOW:
+					onward = Vector3(random.randfn(), random.randfn(), random.randfn()).normalized()
+				way = (away if onward == Vector3.ZERO else onward) * DIVE
+			if not await flown(way):
 				return finish()
 			frames += 1
 			var due: bool = taken < SHOTS and ((map.loops() >= (taken + 1) * loops / SHOTS) if leg == "down"
