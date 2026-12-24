@@ -589,3 +589,7 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-24 no smooth map had been flown over a corner of more than 16 faces, nor how many pieces a level of frames has
   looked at by any: right on a smooth cylinder's end's middle, a corner of 32, six levels had half a million each ->
   `levels_by_a_corner_of_many_faces_are_no_larger_than_wanted` (crates/surface/tests/polygons.rs).
+- 12-24 a giant level was built only from tiles cut for its window at that moment, never from ones the drone had moved on
+  in since: up to 1 in 40 beams at the window's corners were missing then. A test with two threads met such a level by
+  chance, 6 runs of 36, and looked unreliable ->
+  `a_level_kept_for_little_more_than_its_window_builds_what_a_wide_one_does` (sub_giants.rs).
