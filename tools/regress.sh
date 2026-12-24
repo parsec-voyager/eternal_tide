@@ -63,6 +63,8 @@ make_map() {
     fork_inside) start=(--center 0.01 0.0 0.55 --unit 0.0001 --look 0.05 0.02 0.999) ;;   # in a branch
     forest_in) start=(--center 5.2 0.4 1.0 --look -0.969 -0.242 0.048) ;;   # among its trees
     forest_lace) start=(--down lace head --center 0.35 -0.75 1.55 --look -0.279 0.669 -0.689) ;;   # over its flower
+    forest_puzzle) start=(--down puzzle "cone 1" --center 1.4 -1.8 0.9 --look -0.571 0.734 -0.367) ;;   # by a cone of it
+    forest_dragon) start=(--down dragon 20 --center 0.6 -1.1 1.2 --look -0.387 0.703 -0.597) ;;   # over its crown
     forest_ground) start=(--center -0.37 6.93 0.0000001 --unit 1e-10 --look 0.957 -0.287 -0.048) ;;
     *) print -u2 "regress.sh: no way to make $1"; return 1 ;;
   esac
