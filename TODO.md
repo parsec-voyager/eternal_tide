@@ -933,16 +933,17 @@ headset hot from a suite): the strapwork torus 71.2 (12 of 297 under 65), the sm
 smooth monkey 69.1 at 72 Hz (124 of 699 under 65; 203 s at 90 Hz, the thermal guard). Taken up only where the user's
 flights show them, in this order (those that draw less or change the look only after every bug, the user's order of
 21 December):
-- The cells floor's levels drawn from the nearest out, as the substitution floor's are (5849da8: the Penrose
-  monkey's held slow moment 12.4 to 10.8 ms of GPU): the smooth monkey first, measured held as that was
-  (`tests/xr_gpu.gd` at a replayed moment, `--replay-hold`).
 - The stencil floor's price at the Penrose monkey's slow seconds (17 December, the user's choice, kept: their other
   flights' frame rates the same): 11.5 ms of GPU a frame against 10.8 with the levels pushed apart in depth, 68
   frames a second against 71 at the held moment, 65.9 against 67.8 over the flight's busiest minute (a level that
   reads and writes the stencil is filled in and refused pixel by pixel, where the GPU's coarse depth test dropped a
   hidden level's parts whole). Not yet tried: the levels' fog worked out at their corners (the fog is 0.6 ms there);
   the surface's depth pass drawn first of the solid things, not last (`surface_node()`'s 127), so frames behind the
-  floor are dropped before they're lit.
+  floor are dropped before they're lit: little to gain on the smooth monkey (24 December, in the cloud: 24 views at the
+  73 and 36 s moments of the user's flight, the same picture to the pixel, and the surface covers frames in 0 to 8% of
+  it), so only a segment of `tests/xr_gpu.gd` ("surface first") for when it next runs in the headset. The levels
+  themselves are drawn nearest first on every map since 17 December (b4459a6a; `tests/floor_order.gd` on the smooth
+  monkey: 600 frames, none out of order).
 - The Penrose monkey's GPU at its slow seconds, 13 to 15 ms: its near cuts 1.6 ms; the floor's look (matcap) a
   corner, not a fragment, ~1 ms before 72b406b (changes the shading a little: the user's eye first); Piece Size
   coarser in the headset (the user's call).
@@ -1562,13 +1563,12 @@ Left:
   smooth monkey), the Easy controls ease it (the view at most 3 degrees a frame), and so does the HUD's horizon on a shape
   (at most 2.5 a frame; on other flat-faced maps it still jumps). How it feels is a pilot's to say.
 - A pilot's own flight, on the Mac and then worn.
-- On the Quest both monkeys were too slow: 44 to 64 fps (24 December, `tools/quest_shape.sh`, nothing worn), the globe
-  72. The sky's whole cost was 0.3 to 1.9 ms (5 to 6 fetches of the shape's field a pixel; 15 before took up to 0.4 ms
-  more), and most of the time was the ground's, 10 to 16 ms. Since then the tiles hidden behind the body are left out (34
-  to 50% fewer in the test's four views), and the ground's air is worked out at the triangles' corners (54 instructions a
-  pixel on the headset's chip for 440, counted by its open driver's compiler in the cloud). By that some 8 to 11 ms a frame
-  where 13.9 is the most for 72 fps: an estimate, the headset hasn't drawn it yet. `tools/quest_shape.sh` times each part
-  apart. If it's still too slow: tiles that face away, or that the air all but covers, a level coarser.
+- On the Quest both monkeys hold 72 fps now, in all four views of `tools/quest_shape.sh` at the full picture size (24
+  December, 2e8f771, nothing worn, 40 to 43 degrees; 44 to 64 before that day's speed-up): 6.6 to 7.1 ms of the GPU a
+  frame as if at 680 MHz for the smooth one, 6.8 to 7.5 for the flat-faced one, where 13.9 is the most. The sky is 0.6
+  to 2.6 ms of it. With the ground's air in the pixels as before it's 7.0 to 10.1 ms for a picture of 0.60 to 0.89 of
+  the size each way; with the hidden tiles drawn too, up to 8.7 high up and 10.0 low down. No ground missing in the
+  eight pictures. Left: a long dive's memory there, and how it flies (the pilot's flight above).
 - The monkeys' own meshes joined into one closed surface (head and eyes) by scripts that aren't in the repo.
 - Google's tiles on a shape: not tried (a billed session, the user's to start), and their terms are silent on bending.
   The synthetic tileset, whose tiles are made as theirs are, goes on.
@@ -1742,9 +1742,11 @@ Last checked: 24 December.
   (Godot's screen renderer draws all that's solid twice, its depth first; these are drawn as what may be seen through
   is), a ray crossing the widest gap it's in in one step (10.5 with both), the cubes' gaps looked up as the bits of one
   number and the panel's lines, which find nothing to draw there, no longer looked for (8.6), and the fog worked out at
-  the pieces' corners. With all of it the cubes take 8.33, as today's and as a view with nothing in it (what the screen
-  holds a frame at), and the Sierpinski 9.24 in a run where today's took 9.14 and nothing at all 8.90. The headset isn't
-  timed.
+  the pieces' corners. With all of it the cubes take 8.38 and the Sierpinski 8.34, today's 8.33 and 8.34, and a view with
+  nothing in it 8.33 (what the screen holds a frame at). In the headset
+  (release 0.34.0, 24 December) the Sierpinski is right in each eye and holds 72 frames a second, its GPU at 7.9 ms of
+  the 13.9 (6.0 with blocks of 20 pixels, 5.9 today's). The cubes' shader wasn't made there: 30 varyings, where the
+  headset takes 28 and a Mac 31. It has 26 now, and is to be looked at there again.
 - Selected again when it's some nine times bigger than it's far from the nearest speck, the drone is held off that
   one by its floor and is at the next at once, its size jumping (random controls, 24 December; today's maps have no
   floor). A flight that starts ten of its sizes off doesn't come there.
@@ -1867,8 +1869,6 @@ whatever it points at; orbit turns as it would in flat space; there's no arrow y
   at one and a half, 37 at half a room), where in flat boxes as big it's about twice (16, 25, 55). It looks like a zoom,
   most of it in the last room.
 
-- Blender's cavity lines are off in the rooms: they'd take the wrong fog far off, as the beams are drawn nearer than they
-  are. To have them: the way out given as the material's normal, and the true distance to `lines.gd`.
 
 The order from here, each step flown before the next: the bare beams in the headset (both eyes, the fog, the rooms'
 size, whether the swelling is comfortable); clicks by what they point at, orbit and the arrow; the
@@ -1991,17 +1991,6 @@ Each Python module deleted once its Rust version has flown in Blender.
   `tiling::split_near`, `tiling::clip_half_planes`, `keep::from_point`, `near::lattice_given`, `Records::set_drawn`.
 
 ## 7. Housekeeping
-
-### [ ] A movie test that now and then fails: `replay_smooth_fractal`
-
-The Sierpinski map's movie, held against the flight it was made from (`tests/replay_smooth.gd`): 2 of 10 runs on
-GitHub's Mac failed on 24 December, one with a frame 0.34 of the drone's size off its course (0.25 is allowed). They
-were on two branches, one without any change to movies (there the Menger sponge's, `replay_smooth_march`, failed too),
-and a recorded flight gave the same frames with and without the other's. 23 runs in the cloud passed, the furthest
-0.235. Likely the test's autopilot, which steers at whichever speck is nearest: a turn between two of the log's states
-is cut short by the curve. To see first: the flight round such a frame, then a steadier autopilot for the test, not
-looser limits.
-Origin: unknown, found by the test.
 
 ### [ ] The headset's hold: its own endings, on the headset itself
 

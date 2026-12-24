@@ -397,6 +397,24 @@ fn the_brake_thickens_the_air_while_the_throttle_is_at_zero() {
 }
 
 #[test]
+fn lens_clip_stops_short_of_the_clip_end() {
+    // An object past the clip end (4 times as far), the clip start pushed out for 10 s: it stops short of the clip end,
+    // where it went on toward the object, and comes back as the control's turned
+    let s = Settings { bounded: true, ..settings() };
+    let (mut f, mut p, mut d) = (Features::new(0.5, 5e4), pose(), DroneState::default());
+    let mut held = |f: &mut Features, effect: f64| {
+        let c = Controls { lens_clip: effect, ..controls() };
+        for _ in 0..600 {
+            f.frame(&mut p, &mut d, &c, &s, 1.0 / 60.0, &mut sel(2e5, 1));
+        }
+    };
+    held(&mut f, 8.0);
+    assert!(f.clip_start > 0.9 * f.clip_end && f.clip_start < 0.995 * f.clip_end, "{}..{}", f.clip_start, f.clip_end);
+    held(&mut f, 0.125);
+    assert!(near(f.clip_start, 0.5) && near(f.clip_end, 5e4), "{}..{}", f.clip_start, f.clip_end);
+}
+
+#[test]
 fn lens_clip_moves_the_clip_planes() {
     // Unbounded: both planes, 8 a second for a second
     let (mut f, mut p, mut d) = (Features::new(0.1, 1e4), pose(), DroneState::default());

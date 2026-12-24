@@ -301,7 +301,7 @@ impl Levels {
                 Ok(found) => {
                     let (world, laid, built) = *found;
                     self.ready.insert(d, laid);
-                    out.push(Finished::Built { d, world, built, ran: Some(done.ran) });
+                    out.push(Finished::Built { d, world, built: Box::new(built), ran: Some(done.ran) });
                 }
                 Err(error) => {
                     eprintln!("Eternal Tide: level {d}'s build failed on a worker: {error}");

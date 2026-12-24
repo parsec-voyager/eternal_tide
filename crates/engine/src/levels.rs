@@ -315,7 +315,10 @@ impl Near {
         let reach = match self.pinch {
             // (toward a corner of few faces steps shrink as the corner's power says, up to it)
             Some((power, _)) if power > 0.0 && share < 1.0 => {
-                (radius, NEAR_SLACK * (1.0 - (1.0 - share).powf(1.0 / (1.0 + power))) / beside)
+                // (1 - (1 - share)^(1 / (1 + power)), to its own last digit: past 55 halvings the share is lost beside 1,
+                // the radius came to nothing, and a level held a tile or none and said it covered its window)
+                let far = -((-share).ln_1p() / (1.0 + power)).exp_m1();
+                (radius, NEAR_SLACK * if share < 1e-9 { 1.0 } else { far / beside })
             }
             _ => (radius, if beside < 0.05 { NEAR_SLACK } else { CORNER_SLACK }),
         };
@@ -350,8 +353,11 @@ impl Near {
         let brim = keep::child_brim(rule);
         let radius = radius + brim;
         let parents = radius / rule.loop_factor + brim;
-        let reach = keep::DISC_ACROSS * parents * rule.shrink_float(k - 1, here.levels);
-        let seen = unfolded(map.mesh, map.faces, here.levels, &under(below), reach)?;
+        // (in units about as big as the level's tiles: in the world's steps a coarse level's reach is past a float's
+        // range from 1,024 levels down, and every tick of a smooth map failed there)
+        let shift = ((rule.log_shrink(k - 1, here.levels) / std::f64::consts::LN_2) as i64).clamp(0, here.levels);
+        let reach = keep::DISC_ACROSS * parents * rule.shrink_float(k - 1, here.levels - shift);
+        let seen = unfolded(map.mesh, map.faces, here.levels, &under(below), (reach, shift))?;
         Ok(Some(Disc { seen, window, parents, radius }))
     }
 }
