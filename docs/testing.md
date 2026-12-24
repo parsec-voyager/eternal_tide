@@ -499,3 +499,6 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-24 the Earth's floor was tested against slopes and creases, never between two walls nearer together than itself:
   their planes meet far off, and a drone put under a town was moved there, 955 km in one frame -> `between_two_walls`
   (crates/earth/src/flight.rs).
+- 12-24 `copies_fork_inside` had only been flown in small windows, the cloud's and GitHub's Mac's: at the Mac's whole
+  screen (2752 by 1676) a branch's wall from inside was up to 2.4 pixels off, with a line of sky in it -> that wall in
+  twice the strips and closed; a picture test is flown once at that size too (`--resolution 2752x1676`).

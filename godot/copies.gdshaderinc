@@ -96,6 +96,11 @@ float sine_of(float x) {
 // The sine of half the turn at a share (-1 to 1) of the way to the outline, whose own is most, round a circle of a
 // radius that's near off: evenly where it's small, and where it's all but a wall as much finer as it's nearer
 float half_turn(float share, float most, float near, float radius) {
+	// (all the way round its two ends are one place: their sine a hair under 1, they were apart by that hair's root, and
+	// a line of sky showed in the wall)
+	if (abs(share) >= 1.0 && most >= 1.0) {
+		return share;
+	}
 	float whole = asin(min(most, 1.0));
 	float over = max(2.0 * radius * whole / max(near, TINY), 0.01);
 	float x = share * log(over + sqrt(over * over + 1.0));
@@ -105,6 +110,9 @@ float half_turn(float share, float most, float near, float radius) {
 // The same of a solid seen from inside, all the way round: the strips as wide as keeps each as near the round wall, for
 // how far off it is itself (some near off and as much more as it's round from there), however near the wall the eye is
 float turn_inside(float share, float most, float near, float radius) {
+	if (abs(share) >= 1.0 && most >= 1.0) {
+		return share;
+	}
 	float whole = asin(min(most, 1.0));
 	float off = sqrt(near / max(2.0 * radius, TINY));
 	float x = abs(share) * whole / (sqrt(off * off + whole) + off);
