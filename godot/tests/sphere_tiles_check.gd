@@ -14,12 +14,14 @@ extends Node
 ##   one without the pass the same again at the end, so the view held still
 ## - the tile pass's picture (the main pass's mask), read back at the first size: whole numbers from -2048 to 2047
 ##   only (sphere_tile_pass.gdshaderinc), and how many of the levels drawn its tiles keep, on average
-## - the frame time of each, the pass's own included (the display's sync off): the median of PAIRS times of FRAMES
-##   frames each way, timed off, on, on, off, off, on, ... so whatever else the Mac is doing weighs on both alike
-## Saves the pictures with --out=<folder> (<map>_<view>_<width>x<height>_<off|on>.png). Prints each of those, then
-## SPHERE TILES PASS or FAIL, and quits.
+## - with --time, the frame time of each, the pass's own included (the display's sync off): the median of PAIRS times of
+##   FRAMES frames each way, timed off, on, on, off, off, on, ... so whatever else the Mac is doing weighs on both alike
+##   (three minutes more, and nothing is judged by it)
+## Saves the pictures of a view where a check failed, or with --pictures of all, in --out=<folder>
+## (<map>_<view>_<width>x<height>_<off|on|again>.png). Prints each of those, then SPHERE TILES PASS or FAIL, and quits.
 
 const Args := preload("res://args.gd")
+const Pictures := preload("res://tests/pictures.gd")
 
 ## The stars' maps and the Sierpinski motifs' (tools/sphere_map.py writes them)
 const MAPS := ["res://maps/sphere_cube.sphere.json", "res://maps/sphere_ico.sphere.json",
@@ -64,6 +66,8 @@ class Errors extends Logger:
 
 var main: Node
 var out := ""
+var timed := false
+var every_picture := false
 var maps: Array = MAPS
 var errors := Errors.new()
 var failed := false
@@ -77,6 +81,10 @@ func _ready() -> void:
 		elif argument.begins_with("--maps="):
 			var names := argument.trim_prefix("--maps=").split(",")
 			maps = MAPS.filter(func(path): return path.get_file().get_slice(".", 0) in names)
+		elif argument == "--time":
+			timed = true
+		elif argument == "--pictures":
+			every_picture = true
 	OS.add_logger(errors)
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps = 0
@@ -198,7 +206,7 @@ func corners(layout: String) -> Array[Vector3]:
 	return found
 
 
-## A view at each size: its pictures with the tile pass and without, the pass's picture, and both frame times
+## A view at each size: its pictures with the tile pass and without, the pass's picture, and with --time both frame times
 func measure(view: Array) -> void:
 	var map = main.map
 	var root := get_tree().root
@@ -208,33 +216,44 @@ func measure(view: Array) -> void:
 		await frames(SETTLE)
 		var title := "%s %s %dx%d" % [map.selected_name(), view[0], size.x, size.y]
 		print("%s: %s" % [title, map.stats()])
+		var failed_before := failed
+		failed = false
 		var pictures := {}
 		var ms := {"off": [], "on": []}
-		for pair in PAIRS:
+		# (off, on, and off again last)
+		var pairs := PAIRS if timed else 2
+		for pair in pairs:
 			for on in ([false, true] if pair % 2 == 0 else [true, false]):
 				var mode := "on" if on else "off"
+				if on and pair > 0 and not timed:
+					continue
 				map.set_tile_pass(on)
 				await frames(SWITCH)
 				# The first picture each way, and the last without the pass again: that the view held still
-				var shot := mode if not pictures.has(mode) else "again" if not on and pair == PAIRS - 1 else ""
+				var shot := mode if not pictures.has(mode) else "again" if not on and pair == pairs - 1 else ""
 				if shot != "":
 					var image := root.get_texture().get_image()
 					image.convert(Image.FORMAT_RGB8)
 					pictures[shot] = image
-					if out != "" and shot != "again":
-						DirAccess.make_dir_recursive_absolute(out)
-						image.save_png(out.path_join("%s_%s_%dx%d_%s.png" % [map.selected_name(), view[0].replace("^", ""), size.x, size.y, mode]))
 					if on and size == SIZES[0]:
 						check_mask(title, map)
+				if not timed:
+					continue
 				var began := Time.get_ticks_usec()
 				await frames(FRAMES)
 				ms[mode].append((Time.get_ticks_usec() - began) / (1000.0 * FRAMES))
-		var without := median(ms["off"])
-		var with := median(ms["on"])
-		print("TILES %s: %.2f ms a frame without the pass, %.2f ms with (%.0f%%; the medians of %d times each, %.1f to %.1f ms without, %.1f to %.1f with)" % [
-				title, without, with, 100.0 * with / maxf(without, 1e-6), PAIRS, ms["off"].min(), ms["off"].max(), ms["on"].min(), ms["on"].max()])
+		if timed:
+			var without := median(ms["off"])
+			var with := median(ms["on"])
+			print("TILES %s: %.2f ms a frame without the pass, %.2f ms with (%.0f%%; the medians of %d times each, %.1f to %.1f ms without, %.1f to %.1f with)" % [
+					title, without, with, 100.0 * with / maxf(without, 1e-6), PAIRS, ms["off"].min(), ms["off"].max(), ms["on"].min(), ms["on"].max()])
 		compare(title + ", held", pictures["off"], pictures["again"], "without the pass again")
 		compare(title, pictures["off"], pictures["on"], "with the tile pass")
+		if out != "" and (failed or every_picture):
+			DirAccess.make_dir_recursive_absolute(out)
+			for shot: String in pictures:
+				pictures[shot].save_png(out.path_join("%s_%s_%dx%d_%s.png" % [map.selected_name(), view[0].replace("^", ""), size.x, size.y, shot]))
+		failed = failed or failed_before
 	map.set_tile_pass(true)
 
 
@@ -255,11 +274,13 @@ func compare(title: String, without: Image, with: Image, how: String) -> void:
 		return
 	var differ := 0
 	var worst := 0
-	for i in range(0, a.size(), 3):
-		var off := maxi(absi(a[i] - b[i]), maxi(absi(a[i + 1] - b[i + 1]), absi(a[i + 2] - b[i + 2])))
-		if off > 0:
-			differ += 1
-			worst = maxi(worst, off)
+	var runs := Pictures.different_runs(a, b, 3 * without.get_width())
+	for r in range(0, runs.size(), 2):
+		for i in range(runs[r], runs[r + 1], 3):
+			var off := maxi(absi(a[i] - b[i]), maxi(absi(a[i + 1] - b[i + 1]), absi(a[i + 2] - b[i + 2])))
+			if off > 0:
+				differ += 1
+				worst = maxi(worst, off)
 	var pixels := a.size() / 3
 	check(worst <= 1 and differ <= SLACK * pixels, "%s: %s, %d of %d pixels differ from without it, by at most %d of 255" % [title, how, differ, pixels, worst])
 

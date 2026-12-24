@@ -6,7 +6,7 @@ extends Node
 ## --rendering-method mobile, the Quest's renderer): fly.gd's autopilot (its free flight's dive, which this test steers
 ## by its dive and look, and ends) from the globe down through at least LOOPS of the map's loops, then back up to the
 ## globe, as tests/sphere_flight.gd flies it, every frame watched: no error logged, the drone's true height (its zoom)
-## without a jump, the frames' tick (frames_tick()) no longer than TICK_MOST ms after the first second. Every second the
+## without a jump, the frames' tick (frames_tick()) no longer than tick_most ms after the first second. Every second the
 ## frames drawn are printed (frames_drawn(): the instanced levels shown, their range and pieces, the giant levels drawn
 ## and their faces, the window builds), the node's stats checked for a number that isn't one, and a second after
 ## FRAMES_GRACE with no level of frames shown (instanced or giant) fails. At a few depths on the way the drone is held
@@ -45,9 +45,9 @@ const RELABEL_AT := ["globe", "down60", "bottom", "up60"]
 ## A held drone's frames are taken as in once no build is asked and not back for SETTLE frames, or after HOLD_LIMIT s
 const SETTLE := 8
 const HOLD_LIMIT := 6.0
-## The longest frames tick allowed after the first second (ms), and the seconds after which a level of frames is
-## always shown
-const TICK_MOST := 50.0
+## The longest frames tick allowed after the first second (ms; --tick-most=<ms>: a machine shared with others holds one
+## up, 244 ms on GitHub's Mac), and the seconds after which a level of frames is always shown
+var tick_most := 50.0
 const FRAMES_GRACE := 3.0
 ## A picture is one flat color if its most common color covers more than FLAT of it, or it has fewer than COLORS colors
 ## (6 bits a channel, every STRIDE-th pixel)
@@ -97,7 +97,7 @@ var out := ""
 var errors := Errors.new()
 var failed := false
 var name_ := ""
-## The flight's clock (s, holds left out), when the frames were last printed, the frames ticks over TICK_MOST after the
+## The flight's clock (s, holds left out), when the frames were last printed, the frames ticks over tick_most after the
 ## first second and the worst, the seconds after FRAMES_GRACE with no level of frames shown, and those whose stats had a
 ## number that isn't one
 var flown := 0.0
@@ -118,6 +118,8 @@ func _ready() -> void:
 			loops_deep = int(argument.trim_prefix("--loops="))
 		elif argument.begins_with("--rate="):
 			rate = float(argument.trim_prefix("--rate="))
+		elif argument.begins_with("--tick-most="):
+			tick_most = float(argument.trim_prefix("--tick-most="))
 	OS.add_logger(errors)
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps = 0
@@ -202,7 +204,7 @@ func run() -> void:
 	finish()
 
 
-## The frames' tick this frame watched (over TICK_MOST after the first second), and once a second the frames drawn
+## The frames' tick this frame watched (over tick_most after the first second), and once a second the frames drawn
 ## printed and the stats checked
 func watch(step: float) -> void:
 	flown += step
@@ -212,7 +214,7 @@ func watch(step: float) -> void:
 		if tick > worst:
 			worst = tick
 			worst_at = flown
-		if tick > TICK_MOST:
+		if tick > tick_most:
 			over += 1
 			print("FRAMES t %.2f: a frames tick of %.1f ms: %s" % [flown, tick, main.map.stats()])
 	if flown - printed >= 1.0:
@@ -384,7 +386,7 @@ func finish() -> void:
 	for text in logged:
 		print("error: %s" % text)
 	check(logged.is_empty(), "%d errors logged" % logged.size())
-	check(over == 0, "%d frames ticks over %.0f ms after the first second (worst %.2f ms at %.1f s)" % [over, TICK_MOST, worst, worst_at])
+	check(over == 0, "%d frames ticks over %.0f ms after the first second (worst %.2f ms at %.1f s)" % [over, tick_most, worst, worst_at])
 	check(bare == 0, "%d seconds after %.0f s with no level of frames shown" % [bare, FRAMES_GRACE])
 	check(nans == 0, "%d seconds with a number that isn't one in the stats" % nans)
 	# (a built level whose place about the camera isn't a number in Godot's floats is hidden: frames.rs's unplaced,

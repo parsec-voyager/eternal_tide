@@ -56,6 +56,8 @@ const CLIMBING := 40.0
 const CLIMBED := 0.5
 const PAST := 1.0
 const FIRST_SIZE := 0.15
+## At the map's own smallest size (Min Scale) if it's within this (log10)
+const AS_SMALL := 0.01
 ## The picture compared at this size; a swap may change it this many times the most of the second before, and this much
 ## more (a channel's share), in the frame it's drawn and the two after
 const SIZE := Vector2i(256, 144)
@@ -206,11 +208,24 @@ func climb() -> void:
 	var wrong := PackedStringArray()
 	# (a loop of the scene's takes the start's distance along: only how it grows is held to then)
 	var looped: bool = from["jumps"] != first["jumps"]
+	var own: float = from["own"]
+	var was_small := false
+	var read := {}
+	var smallest: float = log(JSON.parse_string(main.map.settings_json())["control_settings"].get("min_scale", 0.0)) / log(10.0)
 	while Time.get_ticks_msec() - began < 1000.0 * (BETWEEN if looped else CLIMBING) and now["altitude"] < first["altitude"] + PAST:
 		await get_tree().process_frame
 		now = look()["read"]
 		looped = looped or now["jumps"] != first["jumps"]
-		if now["altitude"] < first["altitude"] and wrong.is_empty() and absf(now["own"] - from["own"]) > HIGHER:
+		# (as small as the map lets it be, one that doesn't loop, the rooms: its height grows alone, to what it was as the
+		# flight began, till it may grow too, and is held to what it is at the first reading it does. At each new reading:
+		# the drone's scale is this frame's)
+		if now != read:
+			var small: bool = now["scale"] < smallest + AS_SMALL and absf(now["scale"] - log(main.map.drone_scale()) / log(10.0)) < AS_SMALL
+			if (small or was_small) and now["own"] < first["own"] + HIGHER:
+				own = now["own"]
+			was_small = small
+			read = now
+		if now["altitude"] < first["altitude"] and wrong.is_empty() and absf(now["own"] - own) > HIGHER:
 			wrong.append("another HEIGHT in its meters at 10^%.1f m" % now["altitude"])
 	main.camera.dive = dived
 	var out: bool = now["altitude"] >= first["altitude"] + PAST

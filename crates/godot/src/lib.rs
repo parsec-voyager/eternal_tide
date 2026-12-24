@@ -32,6 +32,7 @@ mod planet;
 mod rays;
 mod readouts;
 mod reloaded;
+mod rooms;
 mod scene;
 mod sphere;
 mod sub_patches;
