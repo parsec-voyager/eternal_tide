@@ -62,6 +62,13 @@ pub struct Piece {
 /// The most triangles a piece has
 pub const PIECE: usize = 512;
 
+/// A corner further out than this along any axis isn't laid, nor the polygon it's of: past 3.4e38 a float is infinite,
+/// and a surface twice as wide as this still has a size. A level some 120 levels coarser than the world it's built in is
+/// that far across: a drone let down on the surface again and again at its own size, each time deeper, or the lens clip
+/// pushed out past all of a deep dive. Its bounds were infinite, and joining them ended the tick with every build taken in
+/// it lost (25 December 2026: late_pipelines.gd on GitHub's Mac).
+const FARTHEST: f32 = 1e37;
+
 /// One surface's bytes as Godot keeps them (copied into Godot's arrays on the frame's thread: gdext won't make them
 /// on another without its experimental threads)
 pub struct Surface {
@@ -190,10 +197,16 @@ impl MeshBuilder {
     }
 
     /// A flat polygon: its corners, one normal and color for them all, fanned into triangles from its first corner;
-    /// in a surface of its own if it would take the last one past the builder's chunk of corners (CHUNK unless chunked())
+    /// in a surface of its own if it would take the last one past the builder's chunk of corners (CHUNK unless chunked()).
+    /// One that reaches past FARTHEST is left out.
     pub fn polygon(&mut self, corners: impl IntoIterator<Item = [f32; 3]>, normal: Vector3, color: Color) {
         let first = self.positions.len();
         self.positions.extend(corners);
+        // (one that isn't a number is no nearer)
+        if !self.positions[first..].iter().flatten().all(|x| x.abs() <= FARTHEST) {
+            self.positions.truncate(first);
+            return;
+        }
         let size = self.positions.len() - first;
         if let Some(polygons) = &mut self.polygons {
             polygons.push((first as u32, size as u32));
@@ -766,6 +779,37 @@ mod tests {
                 })
             })
             .collect()
+    }
+
+    #[test]
+    fn a_polygon_past_a_floats_range_is_left_out() {
+        // Both ways a mesh is laid, some of its polygons with a corner that's infinite, not a number or nearly as far
+        // out as a float goes: they're gone whole, the rest are as they'd be without them, and the bounds have a size
+        let near = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]];
+        let out = [f32::INFINITY, f32::NEG_INFINITY, f32::NAN, 3e38, -2e37];
+        for pieces in [false, true] {
+            let new = || if pieces { MeshBuilder::in_pieces(0) } else { MeshBuilder::default() };
+            let (mut mesh, mut without, mut nothing) = (new(), new(), new());
+            for (k, far) in out.into_iter().enumerate() {
+                let mut corners = near;
+                corners[k % 3][k % 2] = far;
+                mesh.polygon(corners, Vector3::UP, Color::WHITE);
+                mesh.polygon_shaded(corners, &[Vector3::UP; 3], Color::WHITE);
+                nothing.polygon(corners, Vector3::UP, Color::WHITE);
+                for mesh in [&mut mesh, &mut without] {
+                    mesh.polygon_shaded(near.map(|p| p.map(|x| x * 9e36)), &[Vector3::RIGHT; 3], Color::BLACK);
+                }
+            }
+            let laid = |mesh: MeshBuilder| if pieces { mesh.finish_pieces(true) } else { mesh.finish() };
+            assert!(laid(nothing).is_empty());
+            let (mesh, without) = (laid(mesh), laid(without));
+            assert_eq!(mesh.triangles(), out.len());
+            assert_eq!(mesh.surfaces.len(), without.surfaces.len());
+            for (a, b) in mesh.surfaces.iter().zip(&without.surfaces) {
+                assert_eq!((&a.vertex, &a.attribute, &a.index), (&b.vertex, &b.attribute, &b.index));
+                assert!(a.aabb.is_finite() && a.aabb.merge(b.aabb) == b.aabb);
+            }
+        }
     }
 
     #[test]
