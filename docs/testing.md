@@ -710,3 +710,9 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   in since: up to 1 in 40 beams at the window's corners were missing then. A test with two threads met such a level by
   chance, 6 runs of 36, and looked unreliable ->
   `a_level_kept_for_little_more_than_its_window_builds_what_a_wide_one_does` (sub_giants.rs).
+- 12-25 every flight by a smooth map's corner (of other than four quads or six triangles) went down there a level at a
+  time, and none was opened straight over one: its floor, all cut at once by walks of hundreds of splits a tile, took
+  minutes at 600 halvings -> `corner_rings.rs` (the engine): places by corners of 3 to 12 faces are the exact ones, and
+  nothing past some 160 splits down is asked for however deep the drone is; `deep_by_corners.rs`: the floor right over
+  a corner is the same 600 halvings down as 140. Points past a face's sides are to be among those a change to
+  `Smooth::offsets()` is tried on.

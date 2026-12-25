@@ -306,9 +306,12 @@ impl World {
         // (each polygon's corners' places on the face, u and v, when shaded)
         let mut places: Vec<Vec<[f64; 2]>> = Vec::new();
         let split = children(sides, k as i64);
+        // What the walk came to and the chart hasn't: it goes on past those cells, for all of it at once
+        let mut wanted = chart.wanted();
         while let Some((cell, m, mut kept_over)) = cells.pop() {
             looked += 1;
-            let corners = place(&cell.iter().map(|(i, j)| (i, j)).collect::<Vec<_>>(), &m)?;
+            let corners = place(&cell.iter().map(|(i, j)| (i, j)).collect::<Vec<_>>(), &m);
+            let Some(corners) = wanted.had(corners)? else { continue };
             let mut across = size(&corners);
             // Wholly past one side of the cube: left out. A flat chart's cell lies within its corners' hull. A smooth
             // chart's swells out of it, by less than its own size (a surface that turns no tighter than an eighth of
@@ -325,8 +328,12 @@ impl World {
                 Ok([0, 1, 2].map(|a| self.rho * u[a] - base[a] * share))
             };
             let endless = !(across.is_finite() && corners.iter().flatten().all(|x| x.is_finite()));
+            let far_corners;
             let (seen, edge) = if endless {
-                (&cell.iter().map(|at| endless_at(at, &m)).collect::<Result<Vec<_>, _>>()?, reach * share)
+                let found = wanted.had(cell.iter().map(|at| endless_at(at, &m)).collect::<Result<Vec<_>, _>>())?;
+                let Some(found) = found else { continue };
+                far_corners = found;
+                (&far_corners, reach * share)
             } else {
                 (&corners, reach)
             };
@@ -348,13 +355,16 @@ impl World {
                 let k = k as i64;
                 let (finer, h) = (&m * &kb, (k / 2).max(1));
                 let fourth = if sides == 3 { (k - h, h) } else { (k, k) };
-                let mut bend = TOLD_LEAST * wide;
+                let mut bend = Some(TOLD_LEAST * wide);
                 for place_on in [(h, 0), (0, h), fourth] {
                     let at = step(&kb, place_on);
-                    let point = if endless { endless_at(&at, &finer)? } else { place(&[(&at.0, &at.1)], &finer)?[0] };
+                    let point =
+                        if endless { endless_at(&at, &finer) } else { place(&[(&at.0, &at.1)], &finer).map(|p| p[0]) };
                     let flat = flat_at(seen, place_on, k);
-                    bend = (0..3).fold(bend, |bend, x| bend.max((point[x] - flat[x]).abs()));
+                    let point = wanted.had(point)?;
+                    bend = bend.zip(point).map(|(bend, p)| (0..3).fold(bend, |b, x| b.max((p[x] - flat[x]).abs())));
                 }
+                let Some(bend) = bend else { continue };
                 let levels = (TOLD_OFF * wide / bend).min(4.0 * wide / (TOLD_FROM * edge)).ln() / (k as f64).ln();
                 if levels >= 1.0 {
                     let levels = levels as u32;
@@ -481,6 +491,7 @@ impl World {
                 out.push(polygon);
             }
         }
+        wanted.all()?;
         let reached = reached.map(Reached);
         if !shaded {
             return Ok((out, Vec::new(), reached));

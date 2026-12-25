@@ -1481,6 +1481,7 @@ mod smooth_chart {
             corner: vec![[[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]; faces],
             middle: vec![[0.5, 0.5]; faces],
             nudge: vec![[0.125, 0.0, 0.0, 0.0]; faces],
+            ..Default::default()
         });
         assert_eq!(chart.off_corner(0, 0.0, 0.0), (0.125, 0.125), "right at the corner: toward the middle");
         assert_eq!(chart.off_corner(0, 0.05, 0.025), (0.125, 0.0625), "near it: along the way it lies");

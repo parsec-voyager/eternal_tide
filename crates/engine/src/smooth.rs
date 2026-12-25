@@ -29,7 +29,8 @@ use std::sync::{Arc, Mutex, RwLock};
 
 mod exact;
 mod nearest;
-mod steps;
+mod rings;
+pub(crate) mod steps;
 use exact::*;
 pub use exact::{ExactLeaf, Number, Orders};
 use steps::*;
@@ -254,6 +255,8 @@ struct Trees {
     /// Deep searches' bases on irregular faces (face, I, J, N): the base's exact point and its patches' expansions
     /// (Smooth::nearest()); the tick asks from the same base, the anchor's, until it moves
     searches: Map<(usize, IBig, IBig, IBig), Base>,
+    /// The rings of regular pieces by extraordinary corners (face, corner, how many splits down: [`rings`])
+    rings: Map<(usize, usize, usize), Option<Arc<rings::Ring>>>,
 }
 
 impl Trees {
@@ -436,6 +439,9 @@ pub struct OffCorners {
     pub corner: Vec<[[f64; 2]; 4]>,
     pub middle: Vec<[f64; 2]>,
     pub nudge: Vec<[f64; 4]>,
+    /// What a split toward each corner leaves of the surface by it, beside the split before's: its scheme's own share
+    /// there ([`crate::mesh::shrink_by`]); 0 for a regular corner, and by a border
+    pub shrink: Vec<[f64; 4]>,
 }
 
 /// A smooth chart, for points in floats.

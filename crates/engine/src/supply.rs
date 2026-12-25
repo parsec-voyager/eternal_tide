@@ -12,6 +12,7 @@
 //! their borders no piece is ever regular, as along open edges), closed or with open edges.
 
 use crate::chart::V3;
+use crate::mesh::shrink_by;
 use crate::smooth::{Kind, Need, OffCorners, Patch, Sides, Smooth, Stop};
 use crate::subdivide::{LocalMesh, SchemePatch, Shape, ShapeKey, catmull_clark_patch, loop_patch};
 use dashu::integer::IBig;
@@ -747,12 +748,12 @@ impl Supplier {
         // Where normals are taken by extraordinary corners: each face's corners' places (a triangle's last twice),
         // its middle, and how far off each corner (0: a regular one for its kind, among faces of its kind only)
         let rim: BTreeSet<usize> = self.boundary.iter().flat_map(|e| [e.0, e.1]).collect();
-        let mut off = OffCorners { corner: Vec::new(), middle: Vec::new(), nudge: Vec::new() };
+        let mut off = OffCorners::default();
         for (f, face) in self.loops.iter().enumerate() {
             let (corners, m) = (kinds[f].corners(), face.len());
             let regular_valence = if m == 4 { 4 } else { 6 };
             let middle = kinds[f].middle();
-            let (mut corner, mut nudge) = ([[0.0; 2]; 4], [0.0; 4]);
+            let (mut corner, mut nudge, mut shrink) = ([[0.0; 2]; 4], [0.0; 4], [0.0; 4]);
             for k in 0..4 {
                 let at = corners[k.min(m - 1)];
                 corner[k] = [at.0, at.1];
@@ -767,10 +768,14 @@ impl Supplier {
                 } else {
                     CORNER_NUDGE
                 };
+                if nudge[k] > 0.0 && !on_rim && same_kind {
+                    shrink[k] = shrink_by(self.valence[*x], m);
+                }
             }
             off.corner.push(corner);
             off.middle.push([middle.0, middle.1]);
             off.nudge.push(nudge);
+            off.shrink.push(shrink);
         }
         chart.off_corners = Some(off);
         Ok(chart)
