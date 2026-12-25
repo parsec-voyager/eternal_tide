@@ -12,10 +12,11 @@ const float NEARER = 1.0;
 // A ball's mirrors: (normal, the camera's distance). A ball's four numbers: its first level's cube half across, that
 // level, how many mirrors it has
 uniform vec4 mirrors[64];
-// The cubes about the camera's as big as the biggest ball's first, 3 a side: the camera's place across its own and how many
-// a unit is, and the level that cut out each, by x, then y, then z
-uniform vec4 cells;
-uniform float cut_by[27];
+// The cubes about the camera's as big as a ball's first, 3 a side: how far the middle one goes down each axis from the
+// camera and how far up (two a ball), and the level that cut out each: an int for each x, 3 bits a cube by y, then z (0: none did;
+// else 1 more than which of the palette's colors its walls have)
+uniform vec4 ends[16];
+uniform ivec4 cut_by[SHELLS];
 // A hole's walls have no color or light of their own while it's under twice this many pixels across, all of it at 6 times:
 // finer, they'd only glitter
 const float SEEN = 1.5;
@@ -52,29 +53,26 @@ float step_from(vec3 p, float fine) {
 	return across * (length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0));
 }
 
-// The level that cut the space p is in (the first whose cube p is outside of) and that level's cube half across, told
-// by the smallest ball that starts before it, or by the cubes about the camera's; the level -1 for none
+// The level that cut the space p is in (the first whose cube p is outside of) and that level's cube half across; the level
+// -1 for none. One before p's ball starts is told by the cubes about the camera's: by how far off their faces are, as a
+// float has a wall close to the camera on either side of itself by where it lies across a cube that big
 vec2 cut_at(vec3 p, float fine) {
-	for (int k = shell_at(p); k >= 0; k--) {
-		vec3 y = placed(k, p);
-		float across = shells[k].x;
-		for (int i = 0; i < MOST_LEVELS; i++) {
-			vec3 q = abs(y);
-			if (max(q.x, max(q.y, q.z)) > 1.0) {
-				if (i == 0) {
-					break;
-				}
-				return vec2(shells[k].y + float(i), across);
-			}
-			if (across < fine) {
-				return vec2(-1.0, across);
-			}
-			y = folded(y);
-			across /= 3.0;
+	int k = shell_at(p);
+	float across = shells[k].x;
+	ivec3 at = 1 - ivec3(lessThan(p, -ends[2 * k].xyz)) + ivec3(greaterThan(p, ends[2 * k + 1].xyz));
+	int before = (cut_by[k][at.x] >> (3 * (3 * at.y + at.z))) & 7;
+	if (before > 0) {
+		return vec2(float(before - 1), across);
+	}
+	vec3 y = clamp(placed(k, p), -1.0, 1.0);
+	for (int i = 1; i < MOST_LEVELS && across >= fine; i++) {
+		y = folded(y);
+		across /= 3.0;
+		if (any(greaterThan(abs(y), vec3(1.0)))) {
+			return vec2(shells[k].y + float(i), across);
 		}
 	}
-	ivec3 at = ivec3(clamp(floor(cells.xyz + cells.w * p), -1.0, 1.0)) + 1;
-	return vec2(cut_by[9 * at.x + 3 * at.y + at.z], shells[0].x);
+	return vec2(-1.0, across);
 }
 
 // The way out of the cube y is in (or the nearest to it), by its axes as they lie in the view

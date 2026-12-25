@@ -1935,6 +1935,12 @@ Last checked: 22 December.
   at the light one's size, three times the pixels, till its system has shrunk it a second or two later (its log's
   `SF=0.89` with `App=291ms`, then `SF=0.50`). That's the bulb's long frame; the sponge's 101 to 116 ms look like two such
   in a row, not made sure of. At 0.5 it should be a fifth of that. Nothing done about it.
+- The sponge's big walls no longer turn gray for a frame (25 December, seen by the user in the headset with a large
+  drone). A wall's color is that of the level that cut the space before it, and for a space bigger than the view that was
+  told by where the point lies across a cube some 100,000 drone units wide, where a float32 can't tell a point half a
+  pixel before a wall 3 units off from one behind it. Now it's told by how far the cube's faces are from the camera. In a
+  logged flight at 3.5 drone units from the walls, 27 of 120 frames had 2% or more of the picture gray, up to 25%, and
+  at 6 to 13 units none; with it none at all, every other pixel as before.
 - With the panel's Cavity or Outlines on (the screen's), the fractal's own picture keeps each pixel's normal beside its
   light, and that's laid over the view as a solid thing: no ray is marched twice. In the cloud (23 December) that adds
   some 4 ms of software drawing at 640 by 360 whatever the fractal, 5% or so of a near Mandelbulb's frame. The picture
