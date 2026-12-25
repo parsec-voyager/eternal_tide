@@ -1948,8 +1948,14 @@ Last checked: 22 December.
   close up 140 to 176, deep down 200 to 268. Close up it still ends at the least share, 0.2, its small holes smeared.
   The fewer the pixels the more each costs there: 94 ns at 428 across, 108 at 306, 172 at 176 (perhaps as rays side by
   side then differ more, and the GPU waits for the longest of a group: not looked into).
-  Left to try: a ray's own start, the rounds of one of its points kept for its later steps (simulated for the headset's
-  GPU: a third less work close up, an eighth deep down; the headset has gained less than was simulated so far).
+- Then its rays stopped feeling their way along the walls (25 December, `march/arcs.rs`, docs/research.md; the user's yes
+  to one more speedup): a ray goes in one step to where it first comes too near, 0.9 steps close up for 9.3, 2.7 deep down
+  for 5.9 and 1.3 where it's densest for 16. And a point met and the four about it that its light is told by share the rounds that
+  fold them alike. The same forms, colors and light; a wall's far edge against the sky is a line now, where rays that ran
+  out of steps drew a haze. In software drawing at 480 by 270, its marching alone: close up 30 ms to 11, deep down 19 to
+  14, where it's densest 26 to 11, whole 33 to 30. Not timed in the headset yet: it gained under half of what software
+  drawing said last time, and by its GPU's compiler deep down costs some 15% more than before
+  (`march_time.gd --maps=mandelbox,mandelbox_near,mandelbox_deep`, held at 0.5, then `--auto`).
 - A heavy view that follows a light one has a long frame or two there, 101 to 313 ms at 1.0, each once: the headset draws it
   at the light one's size, three times the pixels, till its system has shrunk it a second or two later (its log's
   `SF=0.89` with `App=291ms`, then `SF=0.50`). That's the bulb's long frame; the sponge's 101 to 116 ms look like two such
