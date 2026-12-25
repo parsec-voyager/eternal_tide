@@ -1,11 +1,12 @@
 """The add-on's real Fly operator flown with no window and no controller, for the checks of a flight's start, end and
-recording (recorded_flight.py, flight_life.py): a made-up controller, its timer's events and playback's frames made
-here, playback starting over at the timeline's end as Blender's does."""
+recording, and for any that flies a map (rebuilt_map.py): a made-up controller, its timer's events and playback's
+frames made here, playback starting over at the timeline's end as Blender's does."""
 import math
 import sys
 from types import SimpleNamespace
 
 import bpy
+from mathutils import Vector
 
 
 def module(name):
@@ -52,8 +53,10 @@ def flying():
 
 
 def camera_at(obj):
-    """Where a camera is from the Cube, which Keep Drone at Origin moves with the rest of the scene"""
-    return obj.matrix_world.translation - bpy.data.objects["Cube"].matrix_world.translation
+    """Where a camera is from the Cube, which Keep Drone at Origin moves with the rest of the scene (in a scene with no
+    Cube, where it is)"""
+    cube = bpy.data.objects.get("Cube")
+    return obj.matrix_world.translation - (cube.matrix_world.translation if cube else Vector())
 
 
 def play(frames):

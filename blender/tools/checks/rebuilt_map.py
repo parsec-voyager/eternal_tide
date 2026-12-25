@@ -21,14 +21,14 @@ import json
 import os
 import sys
 import tempfile
-from types import SimpleNamespace
 
 import bpy
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "map_builds"))
+CHECKS = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [CHECKS, os.path.join(os.path.dirname(CHECKS), "map_builds")]
+import hand_flown  # noqa: E402
 import user_settings  # noqa: E402
 
-TIMER = SimpleNamespace(type='TIMER')
 CONFIG = "made_up_config"
 wrong = []
 
@@ -210,37 +210,11 @@ def nothing():
 
 
 def fly():
-    """A few seconds flown by the real Fly operator with a made-up controller, the tiled torus in reach"""
-    module = {name: next(found for key, found in sys.modules.items() if key.endswith("eternal_return." + name))
-              for name in ("controls", "flight", "gamepad")}
-    controls, flight, gamepad = module["controls"], module["flight"], module["gamepad"]
-    flown = []
-
-    def sticks(_controller):
-        axes, mapped = [0.0] * 16, bpy.context.scene.control_axes
-        axes[int(mapped.throttle)], axes[int(mapped.pitch)] = 0.8, 0.3
-        return axes
-
-    def start_flight(operator, context, controller, start=flight.FlightFeatures.start_flight):
-        flown.append(operator)
-        start(operator, context, controller)
-
-    with contextlib.ExitStack() as after:
-        for owner, name, stand_in in ((controls, "get_controller", lambda report: object()),
-                                      (controls, "close_controller", lambda controller: None),
-                                      (controls, "quit_sdl", lambda: None), (controls, "read_axes", sticks),
-                                      (gamepad, "open_gamepad", lambda controller: None),
-                                      (flight.FlightFeatures, "start_flight", start_flight)):
-            after.callback(setattr, owner, name, getattr(owner, name))
-            setattr(owner, name, stand_in)
-        start = obj("Drone").location.copy()
-        assert bpy.ops.er.fly() == {'RUNNING_MODAL'}
-        for _ in range(300):
-            flown[0].modal(bpy.context, TIMER)
-            bpy.context.scene.frame_set(bpy.context.scene.frame_current + 1)
-        assert bpy.ops.er.fly() == {'CANCELLED'}
-        flown[0].modal(bpy.context, TIMER)
-        assert (obj("Drone").location - start).length > 1.0, "the drone didn't fly"
+    """A few seconds flown by the real Fly operator (hand_flown.py), the tiled torus in reach"""
+    start = obj("Drone").location.copy()
+    hand_flown.fly(120)
+    hand_flown.land()
+    assert (obj("Drone").location - start).length > 1.0, "the drone didn't fly"
 
 
 # --- The cases -----------------------------------------------------------------------------------------------------
