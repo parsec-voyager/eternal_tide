@@ -38,7 +38,8 @@ The point below and the map's surface:
 - `smooth.rs`: a smooth chart's points in floats (subdivision limit surfaces); `smooth/exact.rs` (exactly),
   `smooth/steps.rs` (a lattice's steps on it), `smooth/nearest.rs` (a face's nearest point).
 - `subdivide.rs`: a few faces split by their scheme's rules, exactly. `supply.rs`, `supply_bounds.rs`: what a
-  smooth chart's trees ask for, and its faces' bounds, answered from the mesh itself.
+  smooth chart's trees ask for, and its faces' bounds, answered from the mesh itself. `weights.rs`: its points as
+  blends of others.
 - `threads.rs`: the threads started here that nobody waits for, for a host to see them end.
 - `numbers.rs`: exact numbers (for scales no float can hold) and their way back to floats.
 - `closest.rs`: the nearest point of a set of triangles, and the first a ray hits.

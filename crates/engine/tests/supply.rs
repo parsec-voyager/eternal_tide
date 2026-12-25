@@ -177,7 +177,7 @@ fn the_supplier_gives_what_the_add_on_gave() {
                         "{name}: shape {theirs}'s child {child}'s shape"
                     );
                     let columns = supplier.shapes()[shape].n;
-                    let mut want = vec![0.0; matrix.len()];
+                    let mut want = vec![0.0; matrix.len() * columns];
                     for entry in told[1].as_array().unwrap().chunks(3) {
                         let (row, column, weight) = (
                             entry[0].as_u64().unwrap() as usize,
@@ -186,7 +186,7 @@ fn the_supplier_gives_what_the_add_on_gave() {
                         );
                         want[row * columns + column] = weights[weight];
                     }
-                    close(&format!("{name}: shape {theirs}'s child {child}'s matrix"), &matrix, &want);
+                    close(&format!("{name}: shape {theirs}'s child {child}'s matrix"), &matrix.full(), &want);
                     matrices += 1;
                 }
                 false
@@ -203,7 +203,7 @@ fn the_supplier_gives_what_the_add_on_gave() {
             if let Some(limits) = case["limits"].get(theirs.to_string()) {
                 close(
                     &format!("{name}: shape {theirs}'s limit masks"),
-                    &supplier.limits(*shape).unwrap(),
+                    &supplier.limits(*shape).unwrap().full(),
                     &floats(limits),
                 );
             }
