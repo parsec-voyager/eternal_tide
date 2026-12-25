@@ -220,8 +220,8 @@ func page() -> void:
 	if place() == "" and not headset:
 		for k in range(STEPS.size()):
 			how.add_child(menu.words("%d.  %s" % [k + 1, STEPS[k]], size, menu.PAPER, true))
-	# (a headset without a key has a phone's page to say it)
-	if place() != "" or not alone():
+	# (where a headset waits for a key, a phone's page says it; and there's no room for it with something wrong to say)
+	if not headset or (said in ["", "good"] and not (alone() and (place() == "" or changing))):
 		how.add_child(menu.words(COST, size - 2, menu.DIM, true))
 	if not alone():
 		link(how, "How to get a key, step by step" + (" (on the computer's screen)" if headset else ""), GUIDE)

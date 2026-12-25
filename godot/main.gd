@@ -421,6 +421,7 @@ func _ready() -> void:
 	google_mark.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
 	google_mark.visible = false
 	google_mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	google_mark.accessibility_name = "Google Maps"
 	layer.add_child(google_mark)
 	hud = Control.new()
 	hud.set_script(load("res://hud.gd"))

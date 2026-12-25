@@ -84,6 +84,9 @@ class Google extends Node:
 		peer.put_data(("HTTP/1.1 %d X\r\nContent-Length: %d\r\n\r\n%s" % [status, text.length(), text]).to_utf8_buffer())
 
 
+const Xr := preload("res://xr.gd")
+
+
 ## Enough of the headset for the menu's page (its narrow one, and the phone's)
 class Headset extends Node:
 	var pc := false
@@ -256,6 +259,24 @@ func headset() -> void:
 	check("a refused one: the phone's told why", bad[1].contains(keys.WORDS["off"]) and bad[1].contains("false"), bad)
 	var good: Array = await phone("POST /key", JSON.stringify({"token": keys.wifi.token, "key": locked.call(GOOD)}))
 	check("a good one is kept", good[1].contains("true") and ClassDB.class_call_static("ErGoogleKey", "ending") == GOOD.right(4), good)
+	# Every answer in the room the headset's panel has, by itself and as a PC's: with a key, and for another in its place
+	var window := get_window()
+	var size := window.size
+	window.size = Xr.PANEL_SIZE
+	await frames(2)
+	var over := []
+	for pc in [false, true]:
+		main.xr.pc = pc
+		for changing in [false, true]:
+			for word in [""] + keys.WORDS.keys():
+				keys.said = word
+				keys.changing = changing
+				menu.show_page("key")
+				await frames(2)
+				if not fits():
+					over.append([pc, changing, word])
+	check("the headset's page fits its panel, whatever it says", over.is_empty() and menu.root.size.y > menu.root.size.x, [over, menu.root.size])
+	window.size = size
 	menu.show_page("list")
 	await frames(3)
 	check("the page's gone with the headset's", keys.wifi == null)
