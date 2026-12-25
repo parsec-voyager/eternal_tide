@@ -104,6 +104,11 @@ var render_scale := 1.0
 ## the headset's what Most Pieces 24 at Detail 70% gave, the screen's some twice what it drew with none
 const PIECES_MOST_HEADSET := 11.8
 const PIECES_MOST_SCREEN := 40.0
+## The same with View Reach on, what's built ahead of the drone counted too (thousands): the headset's to be told by it
+## (TODO.md), with twice the reach or so on most maps and, in the cloud, the triangles in the view of 11.8 without it
+## before the beams were cheaper; the screen's twice what it draws without
+const PIECES_AHEAD_HEADSET := 30.0
+const PIECES_AHEAD_SCREEN := 80.0
 ## The furthest a level of the frames is built in the headset, its cells (14 x Detail 70%: the reach it had before Piece
 ## Size; its builds over twice as long further out, the smooth Darb torus's frames 7.5 s behind in a fast dive)
 const REACH_MOST_HEADSET := 9.8
@@ -779,8 +784,8 @@ func fit_map(node: Node3D) -> void:
 			if argument.begins_with("--detail="):
 				detail = float(argument.trim_prefix("--detail="))
 		node.set_detail(detail / 100.0)
-	# And its View Reach: a Penrose, Darb-i Imam or smooth map's frames as far as the camera sees them
-	# (a test's --view-reach in place of the panel's)
+	# And its View Reach: a surface map's frames built out ahead of the drone too (a test's --view-reach in place of the
+	# panel's)
 	if node.has_method("set_view_reach"):
 		node.set_view_reach(bool(ui.app("view_reach")) or "--view-reach" in Args.user())
 	# And its frames' Piece Size: a piece drawn while it's that many pixels of a headset's eye or more, each level out
@@ -801,14 +806,20 @@ func fit_map(node: Node3D) -> void:
 		# on a smooth map yet)
 		# (a test's --reach-most=<cells> in its place: the headset's frames flown on the Mac)
 		var reach_most := REACH_MOST_HEADSET if standalone else 0.0
+		# (and with View Reach on, a ceiling of its own for what's built ahead: a test's --pieces-ahead=<thousands>)
+		var pieces_ahead := PIECES_AHEAD_HEADSET if standalone else PIECES_AHEAD_SCREEN
 		for argument in Args.user():
 			if argument.begins_with("--pieces-most="):
 				most = float(argument.trim_prefix("--pieces-most="))
 			elif argument.begins_with("--reach-most="):
 				reach_most = float(argument.trim_prefix("--reach-most="))
+			elif argument.begins_with("--pieces-ahead="):
+				pieces_ahead = float(argument.trim_prefix("--pieces-ahead="))
 		if node.has_method("set_frames_reach_most"):
 			node.set_frames_reach_most(reach_most)
 		node.set_pieces_most(most)
+		if node.has_method("set_pieces_ahead"):
+			node.set_pieces_ahead(pieces_ahead)
 	# And their Plainer Far Frames (a test's --frames-lod=<pixels> in its place: the error a coarser solid may show)
 	if node.has_method("set_far_arches"):
 		node.set_far_arches(bool(ui.app("far_arches")))
