@@ -317,7 +317,8 @@ The `earth` table becomes a settings group `earth` (`tiles_error`, `tiles_motion
 ### Scene of objects (`<name>.scene.json`)
 
 `scene.rs` (`ErScene`'s load); written by `tools/export_scene.py` beside `<name>.glb` (the meshes, no materials: what's
-in view that has a surface, an object's copies of others joined in one with it, each a node right under the scene) and
+in view that has a surface, an object's copies of others joined in one with it, each a node right under the scene; until
+25 December 2026 a parented object's in its parent's, which the load takes out of it) and
 `<name>.triangles` (every triangle, 9 little-endian f64 each, world units, objects in `order`).
 
 | Field | Type | Meaning | Required |
@@ -325,7 +326,7 @@ in view that has a surface, an object's copies of others joined in one with it, 
 | `name` | text | | yes |
 | `colors` | {`outline`, `background`} | RGBA | yes |
 | `camera` | [x, y, z] | the start, world units | yes |
-| `objects` | table: name to {`location`, `color`, `triangles`, `rotation`, `size`, `flat`, `config`, `target`, `level`} | each object's origin (required), color (sRGB RGBA, required), its count of triangles (required for objects in `order`), rotation (default identity), size (default 0), flat shading (default false), scaling config (or null), the object a click on it selects instead (or null) | yes |
+| `objects` | table: name to {`location`, `color`, `triangles`, `node`, `rotation`, `size`, `flat`, `config`, `target`, `level`} | each object's origin (required), color (sRGB RGBA, required), its count of triangles (required for objects in `order`), its node's name in the glTF (null with nothing to draw; default, for a map exported until 25 December 2026: its own name, with `_` for `.:@/"%`), rotation (default identity), size (default 0), flat shading (default false), scaling config (or null), the object a click on it selects instead (or null) | yes |
 | `order` | list of names | the objects in the triangles file's order | yes |
 | `triangles`, `glb` | text | the files beside it | yes |
 | `selected` | text or null | selected at the start, after a pinned `selected_obj` | no |
