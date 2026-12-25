@@ -63,8 +63,9 @@ pub struct Drone {
     held: Option<(Commands, f64)>,
     /// The throttle flown by last (throttle())
     throttle: f64,
-    /// The beginner's view, while the drone's flown by it (frame()'s "look_x")
+    /// The beginner's view, while the drone's flown by it (frame()'s "look_x"), and whether the last frame was
     look: Look,
+    easy: bool,
     /// The camera's turn on the drone as last flown (Camera Tilt's: Flight::camera), or as the pilot followed has it
     camera: Quat,
     /// Whether it has flown a frame since it was made, or started over: till then it stands under the view its flight
@@ -103,6 +104,7 @@ impl Drone {
             held: None,
             throttle: 0.0,
             look: Look::default(),
+            easy: false,
             camera,
             flown: false,
         }
@@ -274,7 +276,9 @@ impl Drone {
         // and up; "up_x", "up_y", "up_z": the way up off the ground below, Godot's axes; "tip_most": how far the view
         // may tip from level, rad): the view is turned outright and kept level over the ground (look.rs), so what else
         // levels or turns it rests (the flight mode's leveling, tidal lock), and so does gravity; and the auto brake is on:
-        // let go, it stops and hovers
+        // let go, it stops and hovers. What a pilot's modes call level after it is the view it's handed over with, as at
+        // a flight's start: kept from there, it was upside down once the drone had been flown round to a globe's far
+        // side (tidal lock, which takes level round with the ground, rests too)
         if easy {
             let by = ["look_x", "look_y"].map(|name| overrides(name).unwrap_or(0.0));
             let ground = match (overrides("up_x"), overrides("up_y"), overrides("up_z")) {
@@ -287,7 +291,11 @@ impl Drone {
             self.features.look(&mut self.pose, turn);
         } else {
             self.look = Look::flown();
+            if self.easy {
+                self.pose.frame = self.pose.orientation;
+            }
         }
+        self.easy = easy;
         let (level, limit) = if easy { (0.0, None) } else { flight_mode_params(s) };
         let f = features;
         self.scene_clip_start = f.default_clip_start;
@@ -505,9 +513,10 @@ impl Drone {
     }
 
     /// Another drone's flight taken over from where this one follows it (follow()), this host's units however many
-    /// times bigger its scale here is: its lens clip, of this scene's own clip end, and what its features kept
-    /// of the flight (Features::resume())
+    /// times bigger its scale here is: its lens clip, of this scene's own clip end, what its features kept of the
+    /// flight (Features::resume()), and whether it's a beginner's
     pub fn resume(&mut self, from: &Drone) {
+        self.easy = from.easy;
         self.set_lens_clip(from.lens_clip());
         self.features.resume(&from.features, self.pose.scale / from.shown().scale);
     }
@@ -652,7 +661,7 @@ impl Drone {
         let jumps = self.features.jumps;
         self.features = Features::new(self.features.clip_start, self.features.clip_end);
         self.features.jumps = jumps;
-        self.flown = false;
+        (self.flown, self.easy) = (false, false);
     }
 
     /// The camera's rotation (shown): the drone's, then the camera's own on it (a 3 x 3 matrix)

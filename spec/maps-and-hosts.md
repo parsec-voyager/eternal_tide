@@ -367,7 +367,7 @@ at most `max_scale / min_scale`.
 `Drone::new(flight, position, scale)`: the camera at `position` (world or map units, f64), `scale` world units a drone
 meter, turned as `rig.camera_rotation` less the camera's turn on the drone (Camera Tilt's), its clip planes `rig.clip`
 times `scale`. Level (`pose.frame`: what Angle and Horizon level to) is the view a flight starts with, turned by tidal
-lock and orbit from there.
+lock and orbit from there; after the Easy controls, which rest those, it's the view they hand over.
 `stand(position, view)`: put somewhere else, looking another way, as at a start.
 `set_host_clip_start(drone_meters)`: the host's own clip start (its depth buffer's) in place of the scene's.
 
