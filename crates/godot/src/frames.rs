@@ -5,9 +5,9 @@
 //! it's small; capped by the device's reach, and every level alike less far when they'd draw more pieces than the
 //! device's ceiling), on
 //! the main thread within the add-on's budget a tick as Blender builds a flat map's, rated by the core's
-//! frames::due(), and drawn as instances of its pieces' solids (its posts' and its beams' MultiMeshes, in chunks the
-//! view culls; each piece in the coarsest of its solid's levels of detail the host's limit allows from wherever the
-//! drone comes before the level's built again) placed by one transform, exact from the anchor at any depth. With no
+//! frames::due(), and drawn as instances of its pieces' solids (its posts' and its beams' MultiMeshes, those in
+//! the view: view.rs; each piece in the coarsest of its solid's levels of detail the host's limit allows from wherever
+//! the drone comes before the level's built again) placed by one transform, exact from the anchor at any depth. With no
 //! fade (every one of the exported maps) every piece stands, as in Blender.
 //!
 //! The giant levels (cells past exact_from drone heights) are each the faces of its pieces that reach a window round
@@ -100,9 +100,10 @@ use sphere_worlds::*;
 use view::{Bound, Seen};
 
 /// A level's instances in grid() x grid() chunks of each kind across the surface (write()): the more of them, the
-/// fewer pieces drawn that the camera doesn't see (a chunk is culled whole or not at all), in more draw calls. Set
-/// before a map is loaded (a test's --frames-grid: the slots made then keep their count).
-static GRID: AtomicUsize = AtomicUsize::new(3);
+/// fewer floats sent as the view turns or the drone dives, in more draw calls. One: only the pieces in the view are
+/// drawn whatever it is (view.rs), and in the headset 3 x 3 took 160 and 238 more draw calls (25 December 2026,
+/// TODO.md). Set before a map is loaded (a test's --frames-grid: the slots made then keep their count).
+static GRID: AtomicUsize = AtomicUsize::new(1);
 
 fn grid() -> usize {
     GRID.load(Ordering::Relaxed)

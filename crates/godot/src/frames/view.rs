@@ -1,5 +1,5 @@
 //! The frames' pieces outside the view left out of what's drawn. Godot culls a level's pieces a chunk at a time (a
-//! MultiMesh by its box), and the chunks round the drone always touch the view: of the smooth monkey's frames'
+//! MultiMesh by its box), and a chunk round the drone always touches the view: of the smooth monkey's frames'
 //! triangles drawn in the headset, 47 to 77% were of pieces wholly outside both eyes' view, and leaving them out,
 //! with the floor's, took a held view from 51 to 69 frames a second (22 December 2026). Here each chunk sends Godot
 //! only the pieces in the view, with a margin: the picture is the same.

@@ -181,14 +181,13 @@ pub(super) fn choice(
 
 /// A level's pieces as its slot's instances (parts.write_level()): its posts' and its beams', each its place and its
 /// frame times its size, in the level's own units, a 3 x 4 transform each. Each kind in grid() x grid() chunks across the
-/// surface round the point built round (along two ways square to its up), so that the camera's view culls those it
-/// doesn't see: a MultiMesh is culled whole, and with a lens as wide as the drone's, most of a coarse level is outside
-/// it. And each piece in the coarsest of its solid's levels of detail whose error stays under the choice's limit from
-/// wherever the camera is until the level is built again: the error times the piece's size, over how far the piece is
-/// from the point built round less how far the drone may roam from it and the piece's own reach. Chosen once a
-/// build, for its pieces one by one: chosen a chunk at a time each tick, the chunk the drone is in, most of what's on
-/// screen, never changed. Made on the level builder's thread for a smooth map (a level is tens of thousands of pieces:
-/// worked out on the frame's thread, a few ms of it).
+/// surface round the point built round (along two ways square to its up): one, unless a test asks for more. And each
+/// piece in the coarsest of its solid's levels of detail whose error stays under the choice's limit from wherever the
+/// camera is until the level is built again: the error times the piece's size, over how far the piece is from the point
+/// built round less how far the drone may roam from it and the piece's own reach. Chosen once a build, for its pieces
+/// one by one: chosen a chunk at a time each tick, the chunk the drone is in, most of what's on screen, never changed.
+/// Made on the level builder's thread for a smooth map (a level is tens of thousands of pieces: worked out on the
+/// frame's thread, a few ms of it).
 ///
 /// about: the point the levels of detail are chosen about, if not the one built round (the level's own units): a
 /// level kept whole is never built again, so its pieces are laid out again about the drone as it moves
