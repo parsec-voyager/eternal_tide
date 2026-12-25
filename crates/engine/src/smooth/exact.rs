@@ -482,23 +482,17 @@ impl Smooth {
         let (mut path, mut s, mut t) = (Vec::new(), u.clone(), v.clone());
         let mut place = ExactPlace::root();
         while path.len() < deepest {
-            let node = self
-                .trees
-                .read()
-                .unwrap()
-                .exact
-                .get(&(face, path.clone()))
-                .cloned()
-                .ok_or_else(|| Stop::Need(Need::Node(face, path.clone())))?;
+            let key = (face, path.clone());
+            let node = self.had(|trees| trees.exact.get(&key).cloned(), || Need::Node(face, path.clone()))?;
             match node {
                 ExactNode::Leaf(patch) => return Ok((Some(place.leaf(patch)), None)),
                 ExactNode::Split(corner) => {
                     if self.border {
                         for (k, &(cs, ct)) in kind.corners_whole().iter().enumerate() {
                             if same(&s, &N::of(&whole(cs))) && same(&t, &N::of(&whole(ct))) {
-                                let point =
-                                    self.trees.read().unwrap().exact_corners.get(&(face, path.clone(), k)).cloned();
-                                return Ok((None, Some(point.ok_or(Stop::Need(Need::Corner(face, path, k)))?)));
+                                let key = (face, path.clone(), k);
+                                let given = |trees: &Trees| trees.exact_corners.get(&key).cloned();
+                                return Ok((None, Some(self.had(given, || Need::Corner(face, path.clone(), k))?)));
                             }
                         }
                     } else if let Some((k, point)) = corner {
@@ -526,7 +520,7 @@ impl Smooth {
     }
 
     fn exact_patch(&self, face: usize) -> Result<Arc<ExactPatch>, Stop> {
-        self.trees.read().unwrap().exact_patches.get(&face).cloned().ok_or(Stop::Need(Need::Patch(face)))
+        self.had(|trees| trees.exact_patches.get(&face).cloned(), || Need::Patch(face))
     }
 
     /// Face f's point at exact (u, v), in fractions or in Q(sqrt 5): past its sides, the surface's there.

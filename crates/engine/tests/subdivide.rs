@@ -5,6 +5,7 @@
 use dashu::integer::{IBig, UBig};
 use dashu::rational::RBig;
 use eternal_return_engine::subdivide::LocalMesh;
+use eternal_return_engine::weights::Weights;
 use serde_json::Value;
 use std::collections::{BTreeSet, HashMap};
 
@@ -175,10 +176,10 @@ fn key_of(sides: usize, k: &Value) -> eternal_return_engine::subdivide::ShapeKey
     (sides, loops, valence, boundary)
 }
 
-fn rows_close(name: &str, got: &[Vec<f64>], want: &Value) {
-    let want = want.as_array().unwrap();
-    assert_eq!(got.len(), want.len(), "{name}: how many rows");
-    for (g, w) in got.iter().zip(want) {
+fn rows_close(name: &str, got: &Weights, want: &Value) {
+    let (got, columns, want) = (got.full(), got.from(), want.as_array().unwrap());
+    assert_eq!(got.len(), want.len() * columns, "{name}: how many rows");
+    for (g, w) in got.chunks_exact(columns).zip(want) {
         let w: Vec<f64> = w.as_array().unwrap().iter().map(|x| f64::from_bits(x.as_u64().unwrap())).collect();
         assert_eq!(g.len(), w.len(), "{name}: a row's length");
         for (a, b) in g.iter().zip(&w) {
@@ -210,7 +211,7 @@ fn shape_matches(name: &str, sides: usize, shape: &eternal_return_engine::subdiv
 
 #[test]
 fn shapes_match_the_add_on() {
-    use eternal_return_engine::subdivide::Shape;
+    use eternal_return_engine::subdivide::{Shape, canonical};
     let text =
         std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../vectors/engine/subdivide.json")).unwrap();
     let data: Value = serde_json::from_str(&text).unwrap();
@@ -220,7 +221,8 @@ fn shapes_match_the_add_on() {
         let sides = index(&case["sides"]);
         let mesh = mesh_of(sides, &case["mesh"]);
         let (about, at) = mesh.around(0, 2);
-        let (shape, order) = Shape::of(&about, at).expect("the faces round a face are joined");
+        let (key, order) = canonical(&about, at).expect("the faces round a face are joined");
+        let shape = Shape::new(key);
         let want_order: Vec<usize> = case["shapes"]["order"].as_array().unwrap().iter().map(index).collect();
         assert_eq!(order, want_order, "{name}: the vertices' order");
         checked += shape_matches(name, sides, &shape, &case["shapes"]["root"]);

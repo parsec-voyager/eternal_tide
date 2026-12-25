@@ -8,8 +8,9 @@
 
 use crate::chart::V3;
 use crate::smooth::Stop;
-use crate::subdivide::ShapeKey;
+use crate::subdivide::{Shape, ShapeKey};
 use crate::supply::Supplier;
+use crate::weights::Weights;
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 
@@ -38,18 +39,18 @@ impl Supplier {
         let mut blends = vec![Vec::new(); self.positions.len()];
         // (a face's shape and vertices, and a shape's masks, worked out once: most faces share a few shapes)
         let mut faces: HashMap<usize, (ShapeKey, Vec<usize>)> = HashMap::new();
-        let mut masks: HashMap<ShapeKey, Vec<Vec<f64>>> = HashMap::new();
+        let mut masks: HashMap<ShapeKey, Weights> = HashMap::new();
         for (x, blend) in blends.iter_mut().enumerate() {
             let Some(&f) = self.faces_of[x].iter().min() else { continue };
             if let Entry::Vacant(face) = faces.entry(f) {
-                let (shape, vertices) = self.shape_round(f)?;
-                masks.entry(shape.key.clone()).or_insert_with(|| shape.limits());
-                face.insert((shape.key, vertices));
+                let (key, vertices, _) = self.shape_round(f)?;
+                masks.entry(key.clone()).or_insert_with_key(|key| Shape::new(key.clone()).limits());
+                face.insert((key, vertices));
             }
             let (key, vertices) = &faces[&f];
-            let row = self.loops[f].iter().position(|&y| y == x).and_then(|corner| masks[key].get(corner));
+            let row = self.loops[f].iter().position(|&y| y == x).and_then(|corner| masks[key].blend(corner));
             let row = row.ok_or_else(|| Stop::Bad(format!("vertex {x}: no limit mask")))?;
-            *blend = vertices.iter().copied().zip(row.iter().copied()).filter(|(_, weight)| *weight != 0.0).collect();
+            *blend = row.weights().filter(|(_, weight)| *weight != 0.0).map(|(y, w)| (vertices[y], w)).collect();
         }
         Ok(blends)
     }

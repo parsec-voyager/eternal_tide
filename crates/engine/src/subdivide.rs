@@ -10,11 +10,12 @@
 //! - The whole mesh's open edges (its boundary) split and smoothed along themselves, by the rim's cubic B-spline.
 //!
 //! A mesh's points are whole numbers over one whole scale (exactly: a split's are whole numbers over that scale times
-//! every rule's denominator), or floats; any number of coordinates (a shape's are unit vectors). A vertex has its
+//! every rule's denominator), or floats, or blends of a shape's own (weights). A vertex has its
 //! whole ring here when as many of its faces are as it has in the whole mesh (its valence): only then can its split
 //! and its limit be worked out. New vertices are numbered as they're made: the faces' points (quads), then the
 //! edges', in the order the faces' sides first meet them, then the vertices', in the order the faces first meet them.
 
+use crate::weights::{Blend, Weights};
 use dashu::integer::IBig;
 use dashu::rational::RBig;
 use std::collections::{BTreeSet, HashMap};
@@ -139,6 +140,23 @@ enum Made {
 
 fn edge(a: usize, b: usize) -> (usize, usize) {
     (a.min(b), a.max(b))
+}
+
+/// The faces within rings of some of a mesh's (sharing a corner, again and again), in order: its faces' corners, and each
+/// vertex's faces
+pub fn faces_within<'a>(
+    faces: &[usize],
+    rings: usize,
+    loops: &[Vec<usize>],
+    faces_of: impl Fn(usize) -> &'a [usize],
+) -> Vec<usize> {
+    let mut keep: BTreeSet<usize> = faces.iter().copied().collect();
+    for _ in 0..rings {
+        // (each corner once: the middle of a round cap is a corner of all its faces, some hundreds)
+        let corners: BTreeSet<usize> = keep.iter().flat_map(|f| loops[*f].iter().copied()).collect();
+        keep.extend(corners.into_iter().flat_map(&faces_of));
+    }
+    keep.into_iter().collect()
 }
 
 impl<N: Coordinate> LocalMesh<N> {
@@ -319,13 +337,14 @@ impl<N: Coordinate> LocalMesh<N> {
 
     /// The faces within rings of t (sharing a corner, again and again) as a mesh of their own, and t's index there
     pub fn around(&self, t: usize, rings: usize) -> (LocalMesh<N>, usize) {
-        let mut keep: BTreeSet<usize> = BTreeSet::from([t]);
-        for _ in 0..rings {
-            let more: Vec<usize> =
-                keep.iter().flat_map(|f| self.loops[*f].iter()).flat_map(|x| self.faces(*x).iter().copied()).collect();
-            keep.extend(more);
-        }
-        let order: Vec<usize> = keep.into_iter().collect();
+        let (mesh, order) = self.within(&[t], rings);
+        let at = order.iter().position(|f| *f == t).unwrap_or(0);
+        (mesh, at)
+    }
+
+    /// The faces within rings of these as a mesh of their own, and the faces in its order
+    pub fn within(&self, faces: &[usize], rings: usize) -> (LocalMesh<N>, Vec<usize>) {
+        let order = faces_within(faces, rings, &self.loops, |x| self.faces(x));
         let loops: Vec<Vec<usize>> = order.iter().map(|f| self.loops[*f].clone()).collect();
         let used: BTreeSet<usize> = loops.iter().flatten().copied().collect();
         let mesh = LocalMesh::new(
@@ -336,8 +355,7 @@ impl<N: Coordinate> LocalMesh<N> {
             self.scale.clone(),
             self.boundary.iter().copied().filter(|e| used.contains(&e.0) && used.contains(&e.1)).collect(),
         );
-        let at = order.iter().position(|f| *f == t).unwrap_or(0);
-        (mesh, at)
+        (mesh, order)
     }
 
     /// A sum of points, each times a small whole number
@@ -1000,7 +1018,7 @@ pub fn canonical<N: Coordinate>(mesh: &LocalMesh<N>, t: usize) -> Option<(ShapeK
 
 /// A tree's node as a pattern (the add-on's subdivision.Shape). What a node's points make is linear in them, so a
 /// child's points are the shape's matrix for it times the node's, and its corners' limit points likewise, each worked
-/// out once from a split of unit vectors (the shape as a mesh whose vertex k is the k-th unit vector).
+/// out once from a split of the points themselves as blends of them (the shape as a mesh whose vertex k is point k).
 #[derive(Clone, Debug)]
 pub struct Shape {
     pub key: ShapeKey,
@@ -1010,8 +1028,8 @@ pub struct Shape {
     pub control: Option<Vec<usize>>,
 }
 
-/// A node's child: its shape's key, and the matrix (its n rows of this node's n) taking this node's points to its
-pub type ShapeChild = Option<(ShapeKey, Vec<Vec<f64>>)>;
+/// A node's child: its shape's key, and the matrix taking this node's points to its
+pub type ShapeChild = Option<(ShapeKey, Weights)>;
 
 impl Shape {
     pub fn new(key: ShapeKey) -> Shape {
@@ -1021,19 +1039,13 @@ impl Shape {
         shape
     }
 
-    /// The shape of a mesh about its face t, and the mesh's vertices in its order
-    pub fn of<N: Coordinate>(mesh: &LocalMesh<N>, t: usize) -> Option<(Shape, Vec<usize>)> {
-        let (key, order) = canonical(mesh, t)?;
-        Some((Shape::new(key), order))
-    }
-
-    /// The shape as a mesh of unit vectors
-    pub fn unit(&self) -> LocalMesh<f64> {
+    /// The shape as a mesh whose points are blends of themselves
+    pub fn unit(&self) -> LocalMesh<Blend> {
         let n = self.n;
         let (sides, loops, valence, boundary) = &self.key;
         LocalMesh::new(
             *sides,
-            (0..n).map(|x| (x, (0..n).map(|y| if y == x { 1.0 } else { 0.0 }).collect())).collect(),
+            (0..n).map(|x| (x, vec![Blend::unit(x)])).collect(),
             valence.iter().copied().enumerate().collect(),
             loops.clone(),
             IBig::ONE,
@@ -1049,14 +1061,14 @@ impl Shape {
             .map(|index| {
                 let (mesh, t) = finer.around((*index)?, 2);
                 let (key, order) = canonical(&mesh, t)?;
-                Some((key, order.iter().map(|x| mesh.points[x].clone()).collect()))
+                Some((key, Weights::new(self.n, order.iter().flat_map(|x| mesh.points[x].iter().cloned()))))
             })
             .collect()
     }
 
-    /// The node's corners' limit masks (a row a corner, n long): a corner's limit point is its row times the points
-    pub fn limits(&self) -> Vec<Vec<f64>> {
+    /// The node's corners' limit masks: the matrix taking its points to its corners' limit points
+    pub fn limits(&self) -> Weights {
         let unit = self.unit();
-        self.key.1[0].iter().map(|x| unit.limit(*x)).collect()
+        Weights::new(self.n, self.key.1[0].iter().flat_map(|x| unit.limit(*x)))
     }
 }

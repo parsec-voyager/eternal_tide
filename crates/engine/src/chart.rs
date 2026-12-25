@@ -8,7 +8,6 @@
 //!   points out on whichever the map has.
 
 use crate::numbers::{ExactPoint, Q5, Small, int_float, integer_ratio, quotient};
-use crate::smooth::steps::Wanted;
 use crate::smooth::{COARSE_DEPTH, Smooth, Stop};
 use dashu::integer::IBig;
 use dashu::rational::RBig;
@@ -460,8 +459,8 @@ pub fn nearest_in_triangle(a: V3, b: V3, r: V3, lo_u: f64, lo_v: f64, room: f64)
 }
 
 /// The shape the tiles are on: a mesh's flat or twisted faces, or its smooth limit surface. A smooth chart's
-/// irregular faces' trees are given as they're asked for, so its answer may be [`Stop::Need`] first: given what it
-/// names, the same question is asked again.
+/// irregular faces' trees are given as they're asked for, by its giver ([`crate::smooth::Giver`]); with none its answer
+/// may be [`Stop::Need`] first: given what it names, the same question is asked again.
 pub enum Chart<'a> {
     Flat(&'a Bilinear),
     Smooth(&'a Smooth),
@@ -653,14 +652,6 @@ impl Chart<'_> {
                 let (p0, p1, p3) = (at(corners[0])?, at(corners[1])?, at(corners[corners.len() - 1])?);
                 Ok((norm(sub(p1, p0)) * norm(sub(p3, p0))).sqrt())
             }
-        }
-    }
-
-    /// The nodes of a smooth chart's trees that a walk of many points comes to and hasn't (a flat one has none)
-    pub(crate) fn wanted(&self) -> Wanted {
-        match self {
-            Chart::Flat(_) => Wanted::default(),
-            Chart::Smooth(chart) => chart.wanted(),
         }
     }
 
