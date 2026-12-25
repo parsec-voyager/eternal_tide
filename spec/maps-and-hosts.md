@@ -503,6 +503,7 @@ All under `vectors/`; formats in [vectors.md](vectors.md).
 | `engine/` | the map engine against the add-on's Python, exactly (bars, below, levels, frames, spheres, fractals, Mandelbrot, whole maps `map_<name>.json`) | `crates/engine/tests/*.rs` (`common::vectors`, `common/sub_map.rs`), parts in `python/tests/test_engine.py` |
 | `flight/` | `scene_monkey_smooth.json`: a map's `scene`, `rig`, `configs` | `crates/flight/tests/hold_limits.rs`, `python/tests/test_engine.py` (`test_drone`) |
 | `maps/` | one small map file of each kind, copied from `godot/maps/` | `crates/flight/tests/maps.rs` |
+| `starts/` | flights of those maps in every flight mode, as Blender flew them | `blender/tools/checks/same_start.py`, `godot/tests/same_start.gd` |
 
 `crates/flight/tests/maps.rs` holds each file in `vectors/maps/` to the required fields and types this spec lists for
 its kind (by suffix), and checks its flight block makes a flight (`Live::new`), with its `config` and its

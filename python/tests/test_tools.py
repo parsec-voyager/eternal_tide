@@ -258,6 +258,7 @@ def test_tests_for():
     assert headset == [True] * 5 + [False] * 4, headset
     for names in (copies, floor, panel, chosen("godot/tests/hud_clock.gd")):
         assert "replay_smooth_sphere" in names, "a flight on each kind of map, whatever is chosen"
+    assert "same_start" in chosen("vectors/starts/flights.json") <= copies & floor & panel
     assert chosen("a_new_file") == everything == chosen("TODO.md", "crates/godot/src/lib.rs")
     assert chosen("TODO.md", "crates/engine/tests/below.rs") == set()
     # (a file that's been renamed or split up since is to be listed again)
@@ -292,6 +293,7 @@ def test_what_applies():
     assert applies("crates/engine/src/tick.rs") == ["game", "wheels"]
     assert applies("godot/main.gd") == applies("tools/regress.sh") == applies("tools/stand_in_headset.sh") == ["game"]
     assert applies("tools/regress_verdicts.sh") == ["game"]
+    assert applies("vectors/starts/flights.json") == ["game", "addon"], "the flights both are held to"
     assert applies("godot/fog.gdshaderinc") == ["game", "wheels"]
     assert applies("python/tests/test_tools.py") == ["wheels"]
     assert applies("blender/eternal_return/hud.py", "blender/README.md") == ["addon"]

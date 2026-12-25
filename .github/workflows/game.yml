@@ -27,7 +27,7 @@ on:
     branches: [main]
     paths: ["godot/**", "crates/**", "Cargo.*", "tools/*_build.sh", "tools/game_copy.sh", "tools/fetch_godot_addons.sh",
             "tools/quest_store_check.py", "tools/regress*", "tools/godot_test.sh", "tools/*_map.py", "vectors/maps/**",
-            "docs/playing.txt", "THIRD_PARTY.txt", "tools/what_to_run.py", "tools/tests_for.py",
+            "vectors/starts/**", "docs/playing.txt", "THIRD_PARTY.txt", "tools/what_to_run.py", "tools/tests_for.py",
             "tools/check_systems.sh", "tools/progress.sh", "tools/stand_in_headset.sh", "tools/start_check.sh",
             ".github/workflows/game.yml"]
   workflow_dispatch:
