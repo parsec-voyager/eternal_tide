@@ -71,6 +71,7 @@ use eternal_return_engine::mandelbrot::{
     decimal, frexp, skip_tables,
 };
 use eternal_return_engine::numbers::ldexp;
+use eternal_return_engine::place::MOST_BITS;
 use godot::classes::camera_3d::KeepAspect;
 use godot::classes::environment::BgMode;
 use godot::classes::image::Format;
@@ -105,9 +106,6 @@ const SET_WIDTH: f64 = 3.0;
 const LOW: f64 = 1.0;
 const HIGH: f64 = 4194304.0;
 const LOOP: f64 = 1024.0;
-/// How far the lens clip reaches over its clip start (its corners' distance, about): the drone is kept that far over
-/// the floor, so the near plane never cuts it
-const CLIP_CORNER: f64 = 2.3;
 /// The earth palette, in sRGB (as a color picker shows them): ocean from deep to the surf at the coast, shoals (coast
 /// finer than a pixel), beach, land
 const EARTH_COLORS: [(&str, [u8; 3]); 7] = [
@@ -659,7 +657,11 @@ fn mapping_of(world: &Value) -> Result<Mapping, String> {
     let (bits, exponent) = (whole("bits")?, whole("exponent")?);
     let anchor: [f64; 2] = drone::floats(world, "anchor")?;
     let mantissa = drone::float(world, "mantissa")?;
-    if !(0.5..1.0).contains(&mantissa) || !(0..1 << 24).contains(&bits) || !anchor.iter().all(|x| x.is_finite()) {
+    if !(0.5..1.0).contains(&mantissa)
+        || !(0..MOST_BITS).contains(&bits)
+        || !(-MOST_BITS..MOST_BITS).contains(&exponent)
+        || !anchor.iter().all(|x| x.is_finite())
+    {
         return Err(format!("units {mantissa} 2^{exponent}, {bits} bits, about {anchor:?}"));
     }
     Ok(Mapping { center: Fixed { re: part(0)?, im: part(1)?, bits }, anchor, mantissa, exponent })
@@ -1360,7 +1362,7 @@ impl ErMandelbrot {
     fn fly_frame(&mut self, axes: &[f64], keys: &BTreeMap<String, f64>, dt: f64) {
         self.selected.nearest(&mut self.live);
         let Ok(flight) = self.live.flight.as_ref() else { return };
-        let mut around = Around { keep: self.drone.features.clip_start * CLIP_CORNER, selected: self.selected.on };
+        let mut around = Around { keep: self.drone.keep(), selected: self.selected.on };
         self.drone.frame(flight, &flight.features, axes, &|name: &str| keys.get(name).copied(), dt, &mut around);
     }
 
@@ -1631,11 +1633,10 @@ impl ErMandelbrot {
     /// sky, nothing selected. A follower's selection is its pilot's (follow()): nothing.
     #[func]
     fn select_center(&mut self) {
-        let Ok(flight) = self.live.flight.as_ref() else { return };
-        if self.following {
+        if self.following || self.live.flight.is_err() {
             return;
         }
-        let (from, way) = (self.drone.shown().position, self.drone.view(Some(flight)));
+        let (from, way) = (self.drone.shown().position, self.drone.view());
         let hit = ray_meets(from, way, self.drone.features.clip_end, |p| Some(p[2]));
         self.selected.click(&mut self.live, hit);
     }

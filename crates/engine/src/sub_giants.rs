@@ -59,7 +59,7 @@ fn trimmed(
     let mut tiles = kept.clone();
     let keep = window * SLACK + SLACK_TILES * cell;
     if tiles.tiles.len() > TRIM_MIN && tiles.window > map.overbuilt * keep {
-        let seen = if here.levels >= FLOAT_N { Some(centers_for(map, world, below, foot, keep)?) } else { None };
+        let seen = if here.levels >= FLOAT_N { Some(centers_for(map, here, world, below, foot, keep)?) } else { None };
         let none = BTreeMap::new();
         tiles.keep_near(
             map.rule,

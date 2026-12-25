@@ -254,10 +254,44 @@ impl INode3D for ErScene {
     }
 }
 
-/// A Godot node's name for an exported object's (Godot's importer turns the characters a node name can't have, as
-/// Blender's ".001", into "_")
+/// A Godot node's name for an object of a map exported until 25 December 2026, which doesn't say its node (Godot's
+/// importer turns the characters a node name can't have, as Blender's ".001", into "_")
 fn node_name(name: &str) -> String {
     name.chars().map(|c| if matches!(c, '.' | ':' | '@' | '/' | '"' | '%') { '_' } else { c }).collect()
+}
+
+/// The nodes among these that hang in another object's taken out of it, right under the scene's root, where they stand:
+/// each object's place is the world's (process()), in its parent's node it would be put there from the parent's own.
+/// (Maps exported until 25 December 2026 have an object that's parented to another in the other's node.)
+fn unparented(root: &Gd<Node>, objects: &mut [(Gd<Node3D>, V3)]) {
+    let nested: Vec<(usize, Transform3D)> = objects
+        .iter()
+        .enumerate()
+        .filter_map(|(k, (node, _))| {
+            let (mut place, mut above) = (node.get_transform(), node.get_parent()?);
+            if above == *root {
+                return None;
+            }
+            while above != *root {
+                if let Ok(parent) = above.clone().try_cast::<Node3D>() {
+                    place = parent.get_transform() * place;
+                }
+                above = above.get_parent()?;
+            }
+            Some((k, place))
+        })
+        .collect();
+    let mut root = root.clone();
+    for (k, place) in nested {
+        let node = &mut objects[k].0;
+        if let Some(mut parent) = node.get_parent() {
+            // (its owner is the scene it was read as part of, for saving it, which it's no more)
+            node.set_owner(Gd::null_arg());
+            parent.remove_child(&*node);
+            root.add_child(&*node);
+            node.set_transform(place);
+        }
+    }
 }
 
 /// The angle (degrees) under which a mesh's corners at one place count as one for its levels of detail (Godot's
@@ -449,14 +483,15 @@ impl ErScene {
         let scale = self.live.flight.as_ref().map_or(1.0, |f| f.drone_scale);
         self.drone = Drone::new(self.live.flight.as_ref().ok(), camera, scale);
         self.drone.set_host_clip_start(self.host_clip_start);
-        // The objects: their places and colors by their Godot names
+        // The objects: their places and colors by their nodes' names
         let mut wanted: BTreeMap<String, (V3, [f32; 4], bool)> = BTreeMap::new();
         let objects = field(&data, "objects")?.as_object().ok_or("objects: not a table")?;
         for (name, entry) in objects {
             let at: V3 =
                 floats(entry, "location")?.try_into().map_err(|_| format!("{name}: a location not three numbers"))?;
             let flat = entry.get("flat").and_then(|f| f.as_bool()).unwrap_or(false);
-            wanted.insert(node_name(name), (at, color(field(entry, "color")?)?, flat));
+            let node = entry.get("node").and_then(|n| n.as_str()).map_or_else(|| node_name(name), String::from);
+            wanted.insert(node, (at, color(field(entry, "color")?)?, flat));
         }
         // Each triangle's object, the objects' triangles in turn as the file has them
         let mut target_names = Vec::new();
@@ -541,7 +576,7 @@ impl ErScene {
         let code = if look.is_some() { looked_object() } else { OBJECT.to_string() };
         object_shader.set_code(&crate::numbered(&crate::material_code(&code), "object_number"));
         let mut found = 0;
-        let mut stack: Vec<Gd<Node>> = vec![root];
+        let mut stack: Vec<Gd<Node>> = vec![root.clone()];
         while let Some(node) = stack.pop() {
             for child in node.get_children().iter_shared() {
                 stack.push(child);
@@ -578,6 +613,7 @@ impl ErScene {
             self.objects.push((placed, at));
             found += 1;
         }
+        unparented(&root, &mut self.objects);
         godot_print!(
             "ErScene: {} ({found} objects of {}, {} triangles; the meshes {} in {:.1} s)",
             self.name,
@@ -766,16 +802,14 @@ impl ErScene {
     /// pilot's (follow()): nothing.
     #[func]
     fn select_center(&mut self) {
-        let (Some(triangles), Ok(flight)) = (self.triangles.as_ref(), self.live.flight.as_ref()) else { return };
+        let (Some(triangles), Ok(_)) = (self.triangles.as_ref(), self.live.flight.as_ref()) else { return };
         if self.following {
             return;
         }
         // (as far as the view reaches: what's past the clip end isn't drawn, and the add-on's click picks only what
         // is, as the other map classes' do. It had no reach: the code review of 17 December 2026)
         let reach = self.drone.shown_clip().1;
-        let hit = triangles
-            .ray(self.drone.shown().position, self.drone.view(Some(flight)))
-            .filter(|(along, _)| *along <= reach);
+        let hit = triangles.ray(self.drone.shown().position, self.drone.view()).filter(|(along, _)| *along <= reach);
         let owner = hit.and_then(|(_, t)| self.owners.get(t).copied());
         let selected = self.pinned.or(owner.map(|o| self.targets[o].unwrap_or(o)));
         self.select(selected);

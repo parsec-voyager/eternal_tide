@@ -859,7 +859,14 @@ impl Mesh {
     /// The grid of face f's points within reach of the walk's origin, found from its point (I, J) placed at reference
     /// (in scale times the level's own units): as many steps either way as the face's Jacobian there takes to reach
     /// that far (local_steps()), unless a point where the grid stops short of the face's sides is within reach; else as
-    /// many as its least stretch anywhere takes; no more than cap
+    /// many as its least stretch anywhere takes, and twice as many while the window still goes on past them; no more
+    /// than cap.
+    ///
+    /// The least stretch is told off the face's corners ([`Mesh::growth`]), and toward one of few faces steps shrink
+    /// without end: by a corner of three quads the grid stopped after two steps of the three there are to the window's
+    /// edge, or, from a point outside the window, before it came to the window at all. A level of a smooth map lacked
+    /// its bars there, at the window's edge or on the whole of the face (found by crates/surface's random dives, 25
+    /// December 2026).
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn face_grid(
         &self,
@@ -889,13 +896,82 @@ impl Mesh {
                 if di < d || dj < d {
                     let (di, dj) = (di.min(d), dj.min(d));
                     let grid = self.grid(chart, f, i, j, m, reference, di, dj, scale)?;
-                    if !self.short_of(f, i, j, m, di, dj, &grid, reach + step * scale) {
+                    if !self.short_of(f, i, j, m, di, dj, &grid, reach + step * scale)
+                        && self.comes_to(f, i, j, m, [di, dj], &grid, reference, reach)
+                    {
                         return Ok(grid);
                     }
                 }
             }
         }
-        self.grid(chart, f, i, j, m, reference, d, d, scale)
+        let mut d = d;
+        loop {
+            let grid = self.grid(chart, f, i, j, m, reference, d, d, scale)?;
+            let goes_on = || {
+                self.crossed(f, i, j, m, [d; 2], &grid, [0.0; 3], reach)
+                    || !self.comes_to(f, i, j, m, [d; 2], &grid, reference, reach)
+            };
+            if d >= cap || !goes_on() {
+                return Ok(grid);
+            }
+            d = d.saturating_mul(2).min(cap);
+        }
+    }
+
+    /// Whether a grid of so many steps either way of a point placed at reference has come to all of the face there may
+    /// be within reach: one of its points is, or it goes on as far as reaches past the walk's origin
+    #[allow(clippy::too_many_arguments)]
+    fn comes_to(
+        &self,
+        f: usize,
+        i: &IBig,
+        j: &IBig,
+        m: &IBig,
+        steps: [i64; 2],
+        grid: &Grid,
+        reference: V3,
+        reach: f64,
+    ) -> bool {
+        grid.places.iter().any(|&p| norm(p) <= reach)
+            || !self.crossed(f, i, j, m, steps, grid, reference, norm(reference) + reach)
+    }
+
+    /// Whether any of the lines where a grid of di and dj steps either way stops short of the face's sides comes within
+    /// so far of a point between two of the grid's points
+    #[allow(clippy::too_many_arguments)]
+    fn crossed(
+        &self,
+        f: usize,
+        i: &IBig,
+        j: &IBig,
+        m: &IBig,
+        [di, dj]: [i64; 2],
+        grid: &Grid,
+        of: V3,
+        within: f64,
+    ) -> bool {
+        let (rows, width) = (grid.rows(), grid.width());
+        let point = |x: usize, y: usize| {
+            let out = self.sides[f] == 3 && (grid.di.0 + x as i64 + grid.dj.0 + y as i64) as f64 > grid.rem;
+            (!out).then(|| [0, 1, 2].map(|k| grid.places[x * width + y][k] - of[k]))
+        };
+        let near = |line: Vec<Option<V3>>| {
+            line.windows(2).any(|ends| match (ends[0], ends[1]) {
+                (Some(a), Some(b)) => {
+                    let way = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+                    let along = (-dot(a, way) / dot(way, way)).clamp(0.0, 1.0);
+                    norm([0, 1, 2].map(|k| a[k] + along * way[k])) < within
+                }
+                _ => false,
+            })
+        };
+        let row = |x: usize| (0..width).map(|y| point(x, y)).collect();
+        let column = |y: usize| (0..rows).map(|x| point(x, y)).collect();
+        let (di, dj) = (whole(di), whole(dj));
+        (i > &di && near(row(0)))
+            || (&(i + &di) < m && near(row(rows - 1)))
+            || (j > &dj && near(column(0)))
+            || (&(j + &dj) < m && near(column(width - 1)))
     }
 
     /// Whether any of a grid's points where it stops short of the face's sides is within reach (within): then the

@@ -25,6 +25,8 @@ const OFF: f64 = 1.0e-13;
 const TWIG_OFF: f64 = 1.0e-14;
 /// No way to a solid's middle line is told nearer to it than this share of the reach
 const MIDDLE: f64 = 1.0e-30;
+/// The most pieces a neighborhood is made of. Of a map whose copies lie in each other there may be more, without end
+const MOST: usize = 20_000;
 /// How many pieces up a piece of a kind with a whole shape is asked for its walls' shades: one in thousands of millions
 /// has a wall that's still not told by then, and that one's is plain
 const COLORED: usize = 32;
@@ -214,6 +216,10 @@ pub(super) struct Near {
     pub home: Vec<Piece>,
     /// Whether there's nothing further: a map with a top, all of it within reach
     pub all: bool,
+    /// How many pieces were looked in for it, and whether that's too many ([`MOST`]): then there may be anything else,
+    /// right by the eye too
+    looked: usize,
+    pub crowded: bool,
 }
 
 /// How far the nearest solid's side is from p at the most: somewhere in the piece that holds the place there's one
@@ -245,7 +251,8 @@ struct Look<'a> {
 impl Near {
     pub fn new(rules: &Rules, place: &Place, eye: V3, reach: f64) -> Near {
         let home = place.piece().home_side().to_vec();
-        let near = Near { eye, reach, twigs: Vec::new(), limbs: Vec::new(), home, all: false };
+        let (twigs, limbs) = (Vec::new(), Vec::new());
+        let near = Near { eye, reach, twigs, limbs, home, all: false, looked: 0, crowded: false };
         let mut look = Look { rules, unit: place.unit(), near, held: place.point(eye), way: Vec::new() };
         look.climb(place);
         look.near
@@ -302,7 +309,8 @@ impl<'a> Look<'a> {
             } else {
                 self.inside(&piece, x, off, from, color);
             }
-            if last.is_some_and(|last| height.is_some_and(|height| height >= last)) {
+            let highest = last.is_some_and(|last| height.is_some_and(|height| height >= last));
+            if highest || self.near.crowded {
                 return;
             }
             let (Some(spot), Some(holder)) = (piece.spot(rules), ahead.pop_front()) else {
@@ -338,6 +346,11 @@ impl<'a> Look<'a> {
     /// A piece bigger than the reach: its own solids and the copies it holds, but for the one the search comes from.
     /// The eye in it is x, off at the most, and its color is known
     fn inside(&mut self, piece: &Piece, mut x: V3, mut off: f64, but: Option<usize>, color: u32) {
+        self.near.looked += 1;
+        self.near.crowded |= self.near.looked + self.near.twigs.len() > MOST;
+        if self.near.crowded {
+            return;
+        }
         let (rules, kind) = (self.rules, piece.kind(self.rules));
         if off > OFF * kind.radius {
             x = self.exact().floats();

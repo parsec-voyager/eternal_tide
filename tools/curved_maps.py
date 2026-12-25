@@ -109,4 +109,5 @@ def main():
                 json.dump(made, f)
 
 
-main()
+if __name__ == "__main__":
+    main()

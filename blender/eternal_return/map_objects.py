@@ -15,6 +15,8 @@ stayed beside them for good.) The name is still written, and put right at a flig
 
 remove() is the one way a map goes: Remove Map, a tiling that fails halfway, and sweep(), after a map's object is
 deleted by hand (X), which used to leave its frames standing, unselectable.
+
+A file holds a map without its levels' design, which is nearly all of its weight: before_save(), draw_left_out().
 """
 
 import re
@@ -32,6 +34,8 @@ KINDS = (FLOOR, DESIGN, FRAMES, GIANTS)
 SOURCE = "surface_source"        # the object of its mesh
 ORIGINAL = "surface_original"    # the object it was made of (maps made since 25 December 2026)
 CONFIG = "scaling_config"        # its scaling config's text
+
+LEFT_OUT = "er_design_left_out"  # in a file, that its levels' design was left out of it (before_save())
 
 # On a collection: the pieces' settings it was made from (parts.references())
 STAMP = "stamp"
@@ -61,14 +65,26 @@ def children(obj, kind):
     return kept
 
 
+def in_view(obj):
+    """Whether a map (flight.anchored_map()) is there to be flown: its object is in view, or something that's drawn of
+    it. One that's hidden (H, the eye or the screen in the Outliner) or out of the view layer is as if it weren't in the
+    scene. (A map's object alone may be hidden, for its axes: what's drawn of the map isn't then. A solid fractal has no
+    other object.)"""
+    return obj.visible_get() or any(child.visible_get() for kind in KINDS for child in children(obj, kind))
+
+
 def make(obj, name, kind):
-    """A new mesh object of a kind for the map: a child of its object, in its collections. Clicking it in flight
-    selects the map (scaling_target)."""
+    """A new mesh object of a kind for the map: a child of its object, in its collections, hidden if the map is.
+    Clicking it in flight selects the map (scaling_target)."""
     mine = children(obj, kind)
+    hidden = not in_view(obj)
     child = bpy.data.objects.new(name, bpy.data.meshes.new(name))
     for collection in obj.users_collection:
         collection.objects.link(child)
     child.parent = obj
+    if hidden and child.visible_get():
+        child.hide_viewport = obj.hide_viewport
+        child.hide_set(obj.hide_get())
     child[kind] = obj.name
     child["scaling_target"] = obj
     mine.append(child)
@@ -233,6 +249,85 @@ def sweep(show=True):
             del obj[ORIGINAL]
 
 
+# ----- saved without its weight -----
+
+# What's put back once a file is written: the maps marked, and the levels' objects with their meshes and those that
+# stand in for them
+_marked, _aside = [], []
+
+
+@bpy.app.handlers.persistent
+def before_save(_path=None):
+    """The levels' design left out of the file that's about to be written: one tiled Suzanne weighed 9 MB with it, 30
+    after a dive, and weighs 1 and 2 without. A map is drawn whole again as its file opens (draw_left_out()). Its floor
+    and its frames are kept, so it still shows its shape in the file's thumbnail, linked to another file, and in a
+    Blender without the add-on. (Blender writes no mesh that no object has, so an empty one takes each one's place and
+    name while it writes.)"""
+    from . import sphere, surface
+    after_save()
+    if drone_camera() is None or sphere.drone_clip_end() <= 0.0:
+        return
+    for obj in surface.surface_objects(bpy.context.scene):
+        levels = [child for child in children(obj, DESIGN) if len(child.data.vertices) and child.mode == 'OBJECT']
+        if not levels or obj.library is not None:
+            continue
+        try:
+            surface.flown_of(obj)
+        except ValueError:
+            # (nothing could draw it again)
+            continue
+        obj[LEFT_OUT] = True
+        _marked.append(obj)
+        for child in levels:
+            mesh, name = child.data, child.data.name
+            empty = bpy.data.meshes.new(name)
+            for material in mesh.materials:
+                empty.materials.append(material)
+            mesh.name = f"{name} (drawn)"
+            empty.name = name
+            child.data = empty
+            _aside.append((child, mesh, empty, name))
+
+
+@bpy.app.handlers.persistent
+def after_save(_path=None):
+    """What before_save() left out put back, whether the file was written or not"""
+    while _aside:
+        child, mesh, empty, name = _aside.pop()
+        child.data = mesh
+        bpy.data.meshes.remove(empty)
+        mesh.name = name
+    while _marked:
+        _marked.pop().pop(LEFT_OUT, None)
+
+
+def draw_soon():
+    """draw_left_out() once Blender has worked the scene out: a file just opened has no object's place yet, nor has one
+    after an undo. (Nor does it say when: it calls no handler of its dependency graph's then.)"""
+    if not bpy.app.timers.is_registered(draw_left_out):
+        bpy.app.timers.register(draw_left_out)
+
+
+@bpy.app.handlers.persistent
+def draw_left_out(_scene=None, _depsgraph=None):
+    """The maps of the scene that came from a file without their levels' design drawn whole, as a flight's start draws
+    them. (Before a render too: a Blender without a window runs no timers.)"""
+    from . import parts, sphere, surface
+    found = [obj for obj in bpy.context.scene.objects if LEFT_OUT in obj and obj.library is None]
+    camera = drone_camera()
+    if not found or camera is None or sphere.drone_clip_end() <= 0.0:
+        return
+    bpy.context.view_layer.update()
+    for obj in found:
+        del obj[LEFT_OUT]
+        try:
+            surface.settle(obj, camera.matrix_world.translation)
+            if parts.is_parts(obj):
+                parts.settle(obj, camera.matrix_world.translation)
+        except ValueError as error:
+            print(f"{obj.name} can't be drawn: {error}")
+
+
 # ----- forgotten -----
 
 def forget():
@@ -250,6 +345,13 @@ def after_load(_path=None):
     were made of stay as the file has them."""
     forget()
     sweep(show=False)
+    draw_soon()
+
+
+@bpy.app.handlers.persistent
+def after_import(_context=None):
+    """Maps appended from another file are drawn whole"""
+    draw_soon()
 
 
 @bpy.app.handlers.persistent
@@ -257,6 +359,7 @@ def after_undo(_scene=None, _depsgraph=None):
     """After an undo or a redo the file's objects are others than those drawn in, some of them gone. (Until 25 December
     2026, after an undo that went back past a flight, no flight started till another file was loaded.)"""
     forget()
+    draw_soon()
 
 
 @bpy.app.handlers.persistent
@@ -268,7 +371,9 @@ def after_update(_scene, depsgraph=None):
 
 
 HANDLERS = (("load_post", after_load), ("undo_post", after_undo), ("redo_post", after_undo),
-            ("depsgraph_update_post", after_update), ("frame_change_post", after_update))
+            ("blend_import_post", after_import), ("depsgraph_update_post", after_update),
+            ("frame_change_post", after_update), ("save_pre", before_save), ("save_post", after_save),
+            ("save_post_fail", after_save), ("render_init", draw_left_out))
 
 
 def is_ours(handler):
@@ -287,3 +392,5 @@ def unregister():
         handlers = getattr(bpy.app.handlers, name)
         for handler in filter(is_ours, list(handlers)):
             handlers.remove(handler)
+    if bpy.app.timers.is_registered(draw_left_out):
+        bpy.app.timers.unregister(draw_left_out)

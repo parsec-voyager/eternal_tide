@@ -194,17 +194,23 @@ def material_color(material):
     return srgb(material.diffuse_color) if material is not None else None
 
 
+def size_of(axes):
+    """The size of an object by its axes (its matrix's first three columns, 3 x 3), and whether it's mirrored. No size
+    (None) for one that's stretched, skewed or flat: it has more than one"""
+    determinant = float(np.linalg.det(axes))
+    size = abs(determinant) ** (1 / 3)
+    square = axes.T @ axes / size ** 2 if size > 0 else np.zeros((3, 3))
+    return size if np.abs(square - np.eye(3)).max() <= UNEVEN else None, determinant < 0
+
+
 def copy_of(name, m, size, kinds, empty):
     """A copy as the rules have it: a point x of it is at position + scale turn x in its holder, x mirrored in its
     own X first with "mirror" on"""
     axes = m[:3, :3]
-    determinant = float(np.linalg.det(axes))
-    scale = abs(determinant) ** (1 / 3)
-    square = axes.T @ axes / scale ** 2 if scale > 0 else np.zeros((3, 3))
-    if np.abs(square - np.eye(3)).max() > UNEVEN:
+    scale, mirror = size_of(axes)
+    if scale is None:
         raise SystemExit(f"{name}: stretched or skewed: a copy has one size for all three axes")
     rotation = axes / scale
-    mirror = determinant < 0
     if mirror:
         rotation = rotation @ np.diag([-1.0, 1.0, 1.0])
     out = {"id": re.sub(r"[/:]", " ", name), "kind": kinds[0] if len(kinds) == 1 else kinds,

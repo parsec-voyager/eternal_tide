@@ -170,6 +170,10 @@ fn constants_and_worlds() {
     assert!(World::new(-1, anchor(1, 0, 0), 1.0).is_none() && World::new(0, anchor(1, -1, 0), 1.0).is_some());
     assert!(World::from_text("ico 4 0 1 2 8 4 4", 1.0).is_none() && World::from_text("3 8 0", 1.0).is_none());
     assert!(World::from_text("3 8 0 -8", 1.0).is_some() && World::from_text("3 8 0 -8 1", 1.0).is_none());
+    // (told by the anchor's digits: 2^n itself is more than there's memory for)
+    for n in ["4000000000000", "9223372036854775807"] {
+        assert!(World::from_text(&format!("{n} 8 0 -8"), 1.0).is_none());
+    }
     tally.report();
     println!("{} worlds", worlds.len());
 }

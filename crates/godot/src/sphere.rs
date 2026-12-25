@@ -200,9 +200,6 @@ const RECENTER_HEIGHTS: f64 = 2.0;
 /// height to this share (the add-on's PLAN_MOVE): the shader gets the camera's place every frame, the plan only says
 /// which levels to draw and how to scale them
 const PLAN_MOVE: f64 = 0.05;
-/// How far the lens clip reaches over its clip start (its corners' distance, about): the drone is kept that far over
-/// the sphere, so the near plane never cuts it
-const CLIP_CORNER: f64 = 2.3;
 /// The sun without the scene's (the add-on's, map axes)
 const DEFAULT_SUN: V3 = [0.35, -0.45, 0.82];
 
@@ -744,7 +741,7 @@ impl ErSphere {
             text: &self.text,
             levels: world.n(),
             camera,
-            forward: self.drone.view(self.live.flight.as_ref().ok()),
+            forward: self.drone.view(),
             // (the nearest the view draws anything, the clip start if lens clip has pushed it further than the
             // drone's height: the frames' detail goes by it)
             h: world.height(camera).abs().max(1e-300).max(self.drone.features.clip_start),
@@ -1016,8 +1013,7 @@ impl ErSphere {
         }
         self.selected.nearest(&mut self.live);
         let (Ok(flight), Some(world)) = (self.live.flight.as_ref(), self.world.as_ref()) else { return };
-        let keep = self.drone.features.clip_start * CLIP_CORNER;
-        let mut around = Around { world, keep, selected: self.selected.on };
+        let mut around = Around { world, keep: self.drone.keep(), selected: self.selected.on };
         self.drone.frame(flight, &flight.features, axes, &|name: &str| keys.get(name).copied(), dt, &mut around);
     }
 
@@ -1379,11 +1375,11 @@ impl ErSphere {
     /// sky, nothing selected. A follower's selection is its pilot's (follow()): nothing.
     #[func]
     fn select_center(&mut self) {
-        let (Ok(flight), Some(world)) = (self.live.flight.as_ref(), self.world.as_ref()) else { return };
+        let (Ok(_), Some(world)) = (self.live.flight.as_ref(), self.world.as_ref()) else { return };
         if self.following {
             return;
         }
-        let (from, way) = (self.drone.shown().position, self.drone.view(Some(flight)));
+        let (from, way) = (self.drone.shown().position, self.drone.view());
         let hit = ray_meets(from, way, self.drone.features.clip_end, |p| Some(world.height(p)));
         self.selected.click(&mut self.live, hit);
     }

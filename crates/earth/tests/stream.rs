@@ -6,9 +6,10 @@ use eternal_return_earth::content::Form;
 use eternal_return_earth::flight::{Ground, Settings};
 use eternal_return_earth::geo::{Globe, RADIUS, V3, across, add, ecef, length, sub, times, up_and_height};
 use eternal_return_earth::loader::Loader;
+use eternal_return_earth::records::GLB;
 use eternal_return_earth::shape::Shape;
 use eternal_return_earth::synthetic::{height, write, write_globe};
-use eternal_return_earth::tileset::{Limits, Tileset, View};
+use eternal_return_earth::tileset::{GOOGLE, Limits, Tileset, View};
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Write};
 use std::net::{TcpListener, TcpStream};
@@ -259,6 +260,17 @@ struct Asked {
     refuse: usize,
     /// Tiles aren't answered while this is on
     hold: bool,
+    /// Half of a tile comes this much later than the other
+    drags: Duration,
+    /// The root's answered this much later, and cut short in the middle so many times, or is no tileset's
+    root_waits: Duration,
+    root_cut: usize,
+    root_unreadable: bool,
+    /// The first session still served (those before it have run out), and whether a link is served only in the session it was
+    /// given in
+    served_from: usize,
+    links_change: bool,
+    refused: usize,
 }
 
 /// A folder served over HTTP on this machine as Google's tiles are: each request for its root (tileset.json) starts a
@@ -297,6 +309,7 @@ fn answer(mut stream: TcpStream, folder: &Path, asked: &Mutex<Asked>) {
         }
         let target = line.split_whitespace().nth(1).unwrap_or("/").trim_start_matches('/').to_string();
         let (file, query) = target.split_once('?').unwrap_or((target.as_str(), ""));
+        let mut cut = false;
         let mut body = std::fs::read(folder.join(file)).ok();
         {
             let mut asked = asked.lock().unwrap();
@@ -306,9 +319,17 @@ fn answer(mut stream: TcpStream, folder: &Path, asked: &Mutex<Asked>) {
                 let session = asked.files["tileset.json"];
                 body = body.map(|b| {
                     let text = String::from_utf8(b).unwrap();
-                    let text = text.replace(".glb\"", &format!(".glb?session={session}\""));
-                    text.replace(".json\"", &format!(".json?session={session}\"")).into_bytes()
+                    let query = format!("?session={session}&edition={session}\"");
+                    text.replace(".glb\"", &format!(".glb{query}"))
+                        .replace(".json\"", &format!(".json{query}"))
+                        .into_bytes()
                 });
+                cut = asked.root_cut > 0;
+                asked.root_cut -= cut as usize;
+                body = body.map(|b| if asked.root_unreadable { b"another format".to_vec() } else { b });
+                let wait = asked.root_waits;
+                drop(asked);
+                std::thread::sleep(wait);
             } else {
                 let session = query.split('&').find_map(|p| p.strip_prefix("session=")).unwrap_or("none");
                 *asked.sessions.entry(session.to_string()).or_default() += 1;
@@ -317,6 +338,14 @@ fn answer(mut stream: TcpStream, folder: &Path, asked: &Mutex<Asked>) {
         while file.ends_with(".glb") && asked.lock().unwrap().hold {
             std::thread::sleep(Duration::from_millis(5));
         }
+        let run_out = file != "tileset.json" && {
+            let mut asked = asked.lock().unwrap();
+            let number = |name: &str| query.split('&').find_map(|p| p.strip_prefix(name)?.parse::<usize>().ok());
+            let (session, edition) = (number("session="), number("edition="));
+            let out = session < Some(asked.served_from) || (asked.links_change && edition != session);
+            asked.refused += out as usize;
+            out
+        };
         let refused = file.ends_with(".glb") && {
             let mut asked = asked.lock().unwrap();
             let refused = asked.refuse > 0;
@@ -324,12 +353,21 @@ fn answer(mut stream: TcpStream, folder: &Path, asked: &Mutex<Asked>) {
             refused
         };
         let (status, body) = match body {
+            _ if run_out => ("403 Forbidden", br#"{"error": {"message": "The session has expired."}}"#.to_vec()),
             _ if refused => ("503 Service Unavailable", Vec::new()),
             Some(body) => ("200 OK", body),
             None => ("404 Not Found", Vec::new()),
         };
         let head = format!("HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: keep-alive\r\n\r\n", body.len());
-        if stream.write_all(head.as_bytes()).and_then(|_| stream.write_all(&body)).is_err() {
+        let (sent, rest) = body.split_at(body.len() / 2);
+        if stream.write_all(head.as_bytes()).and_then(|_| stream.write_all(sent)).is_err() || cut {
+            return;
+        }
+        let drags = asked.lock().unwrap().drags;
+        if file.ends_with(".glb") && !drags.is_zero() {
+            std::thread::sleep(drags);
+        }
+        if stream.write_all(rest).is_err() {
             return;
         }
     }
@@ -371,6 +409,175 @@ fn a_session_a_run() {
     assert_eq!(asked.files.get("tileset.json"), Some(&2), "no new session once forgotten: {:?}", asked.files);
     assert!(asked.sessions.get("2").is_some_and(|n| *n > 0), "the tiles not in the new session: {:?}", asked.sessions);
     std::fs::remove_dir_all(&folder).ok();
+}
+
+/// A root is a session its asker pays for: three maps in a row before the first one's root is in wait for that one, and one
+/// cut short isn't asked for twice at once, nor one that can't be read every few seconds
+#[test]
+fn a_root_on_its_way_is_waited_for() {
+    let folder = std::env::temp_dir().join(format!("eternal_return_earth_waited_{}", std::process::id()));
+    write(&folder, FOCUS, SPAN, 2).unwrap();
+    let (port, asked) = serve(folder.clone());
+    let root = format!("http://127.0.0.1:{port}/tileset.json");
+    let roots = || asked.lock().unwrap().files.get("tileset.json").copied().unwrap_or_default();
+    let limits = Limits { workers: 4, decoders: 2, in_flight: 8, memory: 100_000_000 };
+    let high = ecef(FOCUS.0.to_radians(), FOCUS.1.to_radians(), 300_000.0);
+    let down = view(high, times(up_and_height(high).0, -1.0), 16.0);
+    let fly = |tiles: &mut Tileset, seconds: f64| {
+        let started = Instant::now();
+        while started.elapsed().as_secs_f64() < seconds {
+            tiles.take_results(&mut || true, &mut |_, _| {});
+            tiles.selection(&down, 0.0, false);
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    };
+    asked.lock().unwrap().root_waits = Duration::from_millis(400);
+    for _ in 0..2 {
+        let mut passed = Tileset::new(&root, None, limits, Form::default());
+        passed.selection(&down, 0.0, false);
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    settle(&mut Tileset::new(&root, None, limits, Form::default()), &down, 0.0);
+    assert_eq!(roots(), 1, "a session for each map passed through");
+    // Cut short: asked for again only when its wait (2 s) is over
+    let forget = || Loader::new(None, 0, 0, Form::default()).forget_session(&root);
+    forget();
+    *asked.lock().unwrap() = Asked { root_cut: 1, ..Asked::default() };
+    let mut cut = Tileset::new(&root, None, limits, Form::default());
+    fly(&mut cut, 1.0);
+    assert_eq!(roots(), 1, "a root cut short asked for twice at once ({:?})", cut.error_message);
+    settle(&mut cut, &down, 0.0);
+    assert_eq!(roots(), 2);
+    // Whole, and nothing that can be read: not asked for again after those 2 s
+    forget();
+    *asked.lock().unwrap() = Asked { root_unreadable: true, ..Asked::default() };
+    let mut unreadable = Tileset::new(&root, None, limits, Form::default());
+    fly(&mut unreadable, 3.0);
+    assert_eq!(roots(), 1, "a root that can't be read asked for again ({:?})", unreadable.error_message);
+    assert!(unreadable.error_message.is_some());
+    std::fs::remove_dir_all(&folder).ok();
+}
+
+/// A session that runs out is followed by another, with what's loaded still drawn and under the drone: in flight, after
+/// the computer has slept, and with links the server has changed since; and by one alone
+#[test]
+fn a_session_run_out() {
+    let folder = std::env::temp_dir().join(format!("eternal_return_earth_run_out_{}", std::process::id()));
+    write(&folder, FOCUS, SPAN, LEVELS).unwrap();
+    let (port, asked) = serve(folder.clone());
+    let root = format!("http://127.0.0.1:{port}/tileset.json");
+    let roots = || asked.lock().unwrap().files.get("tileset.json").copied().unwrap_or_default();
+    let slept = || Loader::new(None, 0, 0, Form::default()).slept(&root, Duration::from_secs(4 * 3600));
+    let limits = Limits { workers: 8, decoders: 2, in_flight: 32, memory: 100_000_000 };
+    let over = |lon: f64| {
+        let camera = ecef(FOCUS.0.to_radians(), lon.to_radians(), height(FOCUS, FOCUS.0, lon) + 2000.0);
+        (camera, view(camera, times(up_and_height(camera).0, -1.0), 16.0))
+    };
+    let mut tiles = Tileset::new(&root, None, limits, Form::default());
+    let (start, below) = over(FOCUS.1 - 0.3);
+    settle(&mut tiles, &below, 2000.0);
+    let mut ground = Ground::new(Settings::default(), Globe::Ellipsoid);
+    let was = ground.ground_height(&mut tiles, start).unwrap();
+    // The session's run out: every tile new to the view is refused. It's young yet, so there's no other
+    asked.lock().unwrap().served_from = 2;
+    let refused = || asked.lock().unwrap().refused;
+    // Flown on, till so much is true, over tiles that all stay
+    let mut lon = FOCUS.1 - 0.3;
+    let mut fly = |tiles: &mut Tileset, until: &dyn Fn(&Tileset) -> bool| {
+        let started = Instant::now();
+        while !until(tiles) {
+            assert!(started.elapsed() < Duration::from_secs(30), "{}, {} refused", tiles.info(), refused());
+            tiles.take_results(&mut || true, &mut |_, _| {});
+            lon = (lon + 0.01).min(FOCUS.1 + 0.3);
+            tiles.selection(&over(lon).1, 2000.0, false);
+            assert!(tiles.dropped().is_empty(), "tiles thrown away for a new session");
+            assert!(tiles.latest().is_some_and(|s| s.complete), "a hole in the view: {}", tiles.info());
+            let height = ground.ground_height(tiles, start).expect("no ground where there was");
+            assert!((height - was).abs() < 1.0, "the ground {height} m under a drone it was {was} m under");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    };
+    fly(&mut tiles, &|_| refused() >= 48);
+    assert_eq!(roots(), 1, "a session after half a minute of the last");
+    // The night over, it's as old as it is: the next one's asked for, and gives the tiles the last one refused
+    slept();
+    fly(&mut tiles, &|tiles| tiles.latest().unwrap().wanted() == 0 && tiles.requests().1 == 0);
+    assert_eq!(roots(), 2);
+    // Come back to after hours elsewhere: the first refusal is enough
+    drop(tiles);
+    slept();
+    {
+        let mut asked = asked.lock().unwrap();
+        (asked.served_from, asked.refused) = (3, 0);
+    }
+    let high = ecef(FOCUS.0.to_radians(), FOCUS.1.to_radians(), 1_000_000.0);
+    let mut tiles = Tileset::new(&root, None, limits, Form::default());
+    settle(&mut tiles, &view(high, times(up_and_height(high).0, -1.0), 16.0), 0.0);
+    assert!(roots() == 3 && (1..=4).contains(&refused()), "{} roots, {} refused", roots(), refused());
+    // Links the next session doesn't know: a tree of its own, from the root it began with
+    settle(&mut tiles, &below, 2000.0);
+    slept();
+    {
+        let mut asked = asked.lock().unwrap();
+        (asked.served_from, asked.links_change) = (4, true);
+    }
+    settle(&mut tiles, &over(FOCUS.1 + 0.3).1, 2000.0);
+    assert_eq!(roots(), 4, "more than one session");
+    std::fs::remove_dir_all(&folder).ok();
+}
+
+/// On a line that takes long over what's asked for, less is asked for at once, and as much as may be on a quick one
+#[test]
+fn a_slow_line() {
+    let folder = std::env::temp_dir().join(format!("eternal_return_earth_slow_{}", std::process::id()));
+    write(&folder, FOCUS, SPAN, 1).unwrap();
+    let names = std::fs::read_dir(&folder).unwrap().map(|f| f.unwrap().file_name().into_string().unwrap());
+    let tile = names.into_iter().find(|name| name.ends_with(".glb")).unwrap();
+    let (port, asked) = serve(folder.clone());
+    let loader = Loader::new(None, 8, 1, Form::default());
+    let fetch = |tiles: usize| {
+        for i in 0..tiles {
+            loader.submit(
+                (0, i, 0, 0),
+                format!("http://127.0.0.1:{port}/{tile}?session=1"),
+                GLB,
+                None,
+                false,
+                0.0,
+                false,
+            );
+        }
+        let started = Instant::now();
+        let mut came = 0;
+        while came < tiles {
+            assert!(started.elapsed() < Duration::from_secs(20), "{came} of {tiles} tiles");
+            match loader.result() {
+                Some((_, result)) => came += result.is_ok() as usize,
+                None => std::thread::sleep(Duration::from_millis(5)),
+            }
+        }
+        loader.at_once()
+    };
+    asked.lock().unwrap().drags = Duration::from_millis(5200);
+    let (first, slow) = (loader.at_once(), fetch(4));
+    assert!(slow < first && slow > 0, "{first} at once, then {slow}");
+    asked.lock().unwrap().drags = Duration::ZERO;
+    assert_eq!(fetch(100), 8);
+    std::fs::remove_dir_all(&folder).ok();
+}
+
+/// Google isn't asked for its tiles without a key. (Nor by this test: a loader with no fetchers asks nobody)
+#[test]
+fn nothing_asked_without_a_key() {
+    let limits = Limits { workers: 0, decoders: 0, in_flight: 8, memory: 100_000_000 };
+    let high = ecef(FOCUS.0.to_radians(), FOCUS.1.to_radians(), 300_000.0);
+    let down = view(high, times(up_and_height(high).0, -1.0), 16.0);
+    for (key, on_its_way) in [(None, 0), (Some("a-made-up-key"), 1)] {
+        let mut tiles = Tileset::new(GOOGLE, key.map(String::from), limits, Form::default());
+        tiles.selection(&down, 0.0, false);
+        assert_eq!(tiles.requests(), (0, on_its_way), "key: {key:?}");
+        assert_eq!(tiles.error_message.is_some(), key.is_none());
+    }
 }
 
 /// A tile the server refuses once is asked for again when its wait is over, with the view held still: the view

@@ -29,10 +29,10 @@
 
 use crate::drone::GodotDrone;
 use crate::drone::{self, DRONE_HEIGHT, Drone, map_axes};
-use crate::map::{Live, Selection, Sky, field, floats, ray_meets};
+use crate::map::{Live, Selection, Sky, field, floats};
 use crate::march_low::{self, Low};
 use crate::march_share::{Share, Told};
-use crate::solid::{FINEST, flight, nearest};
+use crate::solid::{FINEST, flight, nearest, pixel};
 use crate::sphere::passes::{headset, headset_refresh};
 use crate::xr_region::drawn_part;
 use eternal_return_engine::chart::V3;
@@ -538,10 +538,12 @@ impl ErMarch {
         Some((offset, to.unit.share(from.unit) / to.unit.value))
     }
 
-    /// Whether a click's ray meets the fractal within far
+    /// Whether a click's ray meets the fractal within far: marched as its picture's are, a pixel of it as wide. (By a
+    /// surface map's click, map::ray_meets(), which wants the surface within a millionth of the way in 256 steps, one at
+    /// the Mandelbulb's wall ran out of them short of it 1 time in 3, and let go of it.)
     fn looks_at(&self, from: V3, way: V3, far: f64) -> bool {
-        let finest = self.finest();
-        self.seen.as_ref().is_some_and(|seen| ray_meets(from, way, far, |p| Some(seen.step(p, finest))))
+        let pixel = pixel(&self.base()) / self.resolution();
+        self.seen.as_ref().is_some_and(|seen| seen.meets(from, way, pixel, far).is_some())
     }
 
     fn unit(&self) -> Option<Wide> {

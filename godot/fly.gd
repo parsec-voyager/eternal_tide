@@ -43,10 +43,12 @@ var held := {}
 ## The keyboard's controls: each control's keys (more, less)
 const KEYS := {"throttle": [KEY_W, KEY_S], "yaw": [KEY_D, KEY_A], "pitch": [KEY_UP, KEY_DOWN], "roll": [KEY_RIGHT, KEY_LEFT],
 	"scale": [KEY_X, KEY_Z], "zoom": [KEY_V, KEY_C], "lens_clip": [KEY_BRACKETRIGHT, KEY_BRACKETLEFT], "brake": [KEY_B, KEY_NONE], "orbit": [KEY_O, KEY_NONE]}
+## Every key a flight is flown by, easy.gd's and the free camera's among them
+const HOLDS := [KEY_W, KEY_A, KEY_S, KEY_D, KEY_Q, KEY_E, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_SHIFT, KEY_SPACE, KEY_Z,
+	KEY_X, KEY_C, KEY_V, KEY_B, KEY_O, KEY_BRACKETLEFT, KEY_BRACKETRIGHT]
 var drone := false
-## Whether a keyboard flies the drone (the panel's Fly With; gamepad.gd sets it), and whether it's flown by the Easy
-## controls (easy.gd sets it: extra is then all there is to fly by, the mouse and the keys among it)
-var keyed := false
+## Whether it's flown by the Easy controls (easy.gd sets it: extra is then all there is to fly by, the mouse and the keys
+## among it)
 var easy := false
 ## Whether the free camera has the mouse (a click in the window gave it), to be given back once the drone's flown
 var mouse_taken := false
@@ -63,22 +65,18 @@ var rest_axes := PackedFloat64Array()
 ## ("look_x": the Easy controls', easy.gd, and the first lesson's own turns, lesson.gd) is one frame's, gone once it's
 ## flown (_process()): whoever turns it so says it anew each frame, and nothing of it is left on whoever flies next
 var extra := {}
-## Whether a radio connected flies the drone by its axes (and clicks): while the panel's Fly With says a radio
-## (gamepad.gd sets it); and the sticks for the HUD's gimbals while a gamepad flies (the radio's axes 0 to 3; empty:
-## the controller's own)
-var joypad_flies := true
-## Whether a radio's sticks are the panel's for now (gamepad.gd: the panel opened by its stick command): they fly
-## nothing, every control at rest
+## Whether a radio's sticks are the panel's for now (gamepad.gd): the flight goes on by its axes as they last were
+## (helm.gd's kept_axes()), its feature controls at rest
 var radio_rests := false
-## The controller's axes as they last were while it flew (not while its sticks made the panel's command:
-## commanding, gamepad.gd's): what the flight goes on with while the panel has the controller
-var kept_axes := PackedFloat64Array()
-var commanding := false
 ## The map whose controls are held while the panel has the radio (its hold_controls(): the drone flies on by the flight
 ## sticks as they were, every feature control at rest, a setting changed meanwhile applied once the panel gives the
 ## radio back): the map then, or null
 var held_on: Object = null
+## The sticks for the HUD's gimbals while a gamepad flies (as a radio's axes 0 to 3; empty: the radio's own)
 var shown_sticks := []
+## The frame the drone was last flown in: held (paused, a map being loaded, behind the start menu) it takes nothing of what's
+## asked of it, the head's moves neither (xr.gd's follow_head())
+var flown_on := -1
 var flown := 0.0
 var printed := 0.0
 var aimed := false
@@ -87,7 +85,8 @@ var clicked := false
 ## surface, so a height a second is 10 (sound.gd's wind, where there's no drone flown to ask)
 var glide := 0.0
 ## The controller axes that have reported a position (device, axis): Godot reads an axis as 0 until it first moves, which
-## for a one-way control (the orbit switch, a throttle at the bottom of its stick) is halfway on; until then it's at rest
+## for a one-way control (the orbit switch, a throttle at the bottom of its stick) is halfway on; until then it's at
+## rest. Forgotten with the controller gone (gone()): Godot has them all at 0 again when it's back, a radio's cable nudged
 var reported := {}
 ## --spectator: the pilot's latest flight state (its map's flight_state(); "" before the first), followed each frame,
 ## what the map last said was wrong with one (told once while it stays), and how long the last follow() took (us)
@@ -121,6 +120,7 @@ var replay_fly := -1.0
 
 func _ready() -> void:
 	own_lens = [keep_aspect, fov]
+	Input.joy_connection_changed.connect(gone)
 	for argument in Args.user():
 		if argument.begins_with("--autopilot"):
 			autopilot = float(argument.trim_prefix("--autopilot=")) if "=" in argument else 20.0
@@ -227,6 +227,26 @@ func _input(event: InputEvent) -> void:
 		reported[Vector2i(event.device, event.axis)] = true
 
 
+func gone(device: int, connected: bool) -> void:
+	if not connected:
+		for key in reported.keys():
+			if key.x == device:
+				reported.erase(key)
+
+
+## The keys held as another window takes the keyboard are let go: their own release goes to that window, and on Linux
+## Godot had them down till they were pressed again (W held, Alt-Tab, and the drone thrust on by itself)
+func _notification(what: int) -> void:
+	if what != NOTIFICATION_APPLICATION_FOCUS_OUT and what != NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		return
+	for code in HOLDS:
+		for physical in [false, true]:
+			if Input.is_physical_key_pressed(code) if physical else Input.is_key_pressed(code):
+				var event := InputEventKey.new()
+				event.set("physical_keycode" if physical else "keycode", code)
+				Input.parse_input_event(event)
+
+
 ## An axis's raw position, NAN until it has reported one (the core takes that as the control at rest). Reported: its
 ## event seen (_input), or its position read as anything but the 0 Godot gives an axis that hasn't moved yet. Not by
 ## the event alone: the panel takes a flying controller's events before this node sees them (ui.gd's _input, so
@@ -324,7 +344,8 @@ func view(render_scale: float) -> void:
 ## is negative). Nor does what the panel has it flown with keep an autopilot from its dive: with the keyboard or the Easy
 ## controls saved there it stood still, waiting for them
 func flies() -> bool:
-	var flying := not spectator and (drone or (autopilot == 0.0 and (keyed or easy or not Pads.connected().is_empty())))
+	var helm: RefCounted = get_parent().helm
+	var flying: bool = not spectator and (drone or (autopilot == 0.0 and (helm.with() in ["easy", "keyboard"] or helm.joypad() >= 0)))
 	return flying and map.has_flight() and absf(map.height()) > 0.0 and map.up() != Vector3.ZERO
 
 
@@ -384,16 +405,18 @@ func _process(delta: float) -> void:
 				map.click_released()
 			click_state = 2
 			print("let go at %.2f s: %s" % [flown, map.stats()])
-	var pads := Pads.connected()
-	# (a radio's click is the panel's while its sticks are: radio_rests)
-	if joypad_flies and not radio_rests and map.has_method("click_pressed") and not pads.is_empty() and map.click_axis() >= 0:
-		var raw := axis(pads[0], map.click_axis())
-		var pressed: bool = not is_nan(raw) and map.click_pressed(raw)
-		if pressed and not clicked:
+	# The radio that flies, and its click, the panel's while its sticks are (a press that shut it isn't the flight's too)
+	var helm: RefCounted = get_parent().helm
+	var pad: int = helm.joypad() if helm.with() == "joypad" else -1
+	var radio: RefCounted = get_parent().gamepad.radio
+	if pad >= 0 and not radio_rests:
+		if radio.pressed("click"):
 			map.select_center()
-		elif clicked and not pressed and map.has_method("click_released"):
-			map.click_released()
-		clicked = pressed
+			clicked = true
+		elif clicked and not radio.held("click"):
+			clicked = false
+			if map.has_method("click_released"):
+				map.click_released()
 	if flies():
 		if mouse_taken:
 			mouse_taken = false
@@ -401,17 +424,17 @@ func _process(delta: float) -> void:
 			if not easy:
 				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		var axes := PackedFloat64Array()
-		if joypad_flies and not pads.is_empty() and sticks.is_empty() and held.is_empty():
+		if pad >= 0 and sticks.is_empty() and held.is_empty():
 			if radio_rests:
 				# The panel has the controller: the flight goes on as its controls were when the panel took it (a
 				# throttle that was on stays on: the drone keeps flying past while a setting is changed)
-				axes = kept_axes
+				axes = helm.kept_axes()
 			else:
 				for a in range(8):
-					axes.append(axis(pads[0], a))
+					axes.append(axis(pad, a))
 				# (not the sticks held in the panel's stick command: as they were before it)
-				if not commanding:
-					kept_axes = axes
+				if not radio.held("command"):
+					helm.keep_axes(axes)
 		var effects := keys()
 		if effects.has("look_x"):
 			# (that frame's alone: kept, the first lesson's first turn was made again every frame, in every map, till the
@@ -431,6 +454,7 @@ func _process(delta: float) -> void:
 			if is_instance_valid(held_on):
 				held_on.hold_controls(false)
 			held_on = null
+		flown_on = Engine.get_process_frames()
 		map.fly_controls(axes, effects, delta)
 		global_transform.basis = map.camera_basis()
 		if autopilot > 0.0:
@@ -460,17 +484,19 @@ func _process(delta: float) -> void:
 			get_tree().quit()
 	else:
 		move.x = Input.get_axis("ui_left", "ui_right") + float(Input.is_key_pressed(KEY_D)) - float(Input.is_key_pressed(KEY_A))
-		move.z = float(Input.is_key_pressed(KEY_S)) - float(Input.is_key_pressed(KEY_W)) + Input.get_joy_axis(0, JOY_AXIS_LEFT_Y)
-		move.x += Input.get_joy_axis(0, JOY_AXIS_LEFT_X)
-		move.y = float(Input.is_key_pressed(KEY_E)) - float(Input.is_key_pressed(KEY_Q)) + Input.get_joy_axis(0, JOY_AXIS_TRIGGER_RIGHT) - Input.get_joy_axis(0, JOY_AXIS_TRIGGER_LEFT)
-		rotate(Vector3.UP, -Input.get_joy_axis(0, JOY_AXIS_RIGHT_X) * 2.0 * delta)
-		rotate_object_local(Vector3.RIGHT, -Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y) * 2.0 * delta)
+		var stick := func(a: JoyAxis) -> float: return Input.get_joy_axis(Pads.gamepad(), a) if Pads.gamepad() >= 0 else 0.0
+		move.z = float(Input.is_key_pressed(KEY_S)) - float(Input.is_key_pressed(KEY_W)) + stick.call(JOY_AXIS_LEFT_Y)
+		move.x += stick.call(JOY_AXIS_LEFT_X)
+		move.y = float(Input.is_key_pressed(KEY_E)) - float(Input.is_key_pressed(KEY_Q)) + stick.call(JOY_AXIS_TRIGGER_RIGHT) - stick.call(JOY_AXIS_TRIGGER_LEFT)
+		rotate(Vector3.UP, -stick.call(JOY_AXIS_RIGHT_X) * 2.0 * delta)
+		rotate_object_local(Vector3.RIGHT, -stick.call(JOY_AXIS_RIGHT_Y) * 2.0 * delta)
 	# (and the host's own move of the drone, the headset's Head Moves Drone, as the flown drone takes it)
 	var shift := Vector3(extra.get("shift_x", 0.0), extra.get("shift_y", 0.0), extra.get("shift_z", 0.0))
 	# (the autopilot's dive on a long frame: no more than a third of a second's dive at once. A step is so much of the
 	# height as the frame began, and a frame of 137 ms at 6 heights a second, the glide's own descent with it, was more
 	# than the whole height: through the surface, the height 40 times less in a frame)
 	var step := minf(delta, 0.35 / absf(dive)) if autopilot > 0.0 and dive != 0.0 else delta
+	flown_on = Engine.get_process_frames()
 	handled = handled or move != Vector3.ZERO
 	glide = 10.0 * move.length() * speed
 	# (a move is a Vector3, 32-bit numbers: past 1e37 map units, some 90 s of climbing, it came out infinite and the

@@ -61,7 +61,7 @@ func run() -> void:
 	main.gamepad.test_inputs = pad
 	await frames(3)
 	var extra: Dictionary = main.camera.extra
-	check("idle, a gamepad flies nothing", extra.is_empty() and not main.camera.joypad_flies, [extra, main.camera.joypad_flies])
+	check("idle, a gamepad flies nothing", extra.is_empty() and main.helm.with() == "gamepad", [extra, main.helm.with()])
 	await tap("rb")
 	check("a tap of RB: forward at a third of the full thrust", near(main.camera.extra.get("thrust"), 100.0 / 3.0), main.camera.extra)
 	await hold("right_trigger", 1.0)
@@ -126,7 +126,7 @@ func run() -> void:
 	# A radio flying: the pad's effects taken back, fly.gd reads the radio
 	main.ui.change("app", "fly_with", "joypad")
 	await frames(3)
-	check("Fly With a radio: the pad flies nothing, fly.gd reads the radio's axes", main.camera.extra.is_empty() and main.camera.joypad_flies and main.camera.shown_sticks.is_empty(), [main.camera.extra, main.camera.joypad_flies])
+	check("Fly With a radio: the pad flies nothing, fly.gd reads the radio's axes", main.camera.extra.is_empty() and main.helm.with() == "joypad" and main.camera.shown_sticks.is_empty(), [main.camera.extra, main.helm.with()])
 	main.gamepad.test_inputs = {}
 	# A radio's stick command: both sticks down and inward ([right x, right y, left y, left x]) held opens the panel,
 	# its sticks then work it and fly nothing; the command again shuts it
@@ -265,8 +265,8 @@ func run() -> void:
 	var sliders: Array = [main.ui.pages[main.ui.current_tab()]]
 	while not sliders.is_empty() and slider == null:
 		var node: Node = sliders.pop_front()
-		if node is LineEdit and (node as Control).is_visible_in_tree() and node.has_meta("pad"):
-			slider = node
+		if node is SpinBox and (node as Control).is_visible_in_tree():
+			slider = (node as SpinBox).get_line_edit()
 		sliders.append_array(node.get_children())
 	if slider != null:
 		slider.grab_focus()
@@ -340,9 +340,11 @@ func run() -> void:
 	# A frame as xr.gd's and gamepad.gd's: the effects, then the switches (orbit's among them: it flies from the frame
 	# after its press)
 	var frame := func() -> Dictionary:
+		quest.take(controls)
 		var flown: Dictionary = quest.effects(controls, 0.0, func(_id: String) -> bool: return false)
-		quest.switches(controls)
+		quest.switches()
 		return flown
+	frame.call()
 	controls["right_stick"] = true
 	frame.call()
 	out = frame.call()
@@ -355,13 +357,15 @@ func run() -> void:
 	frame.call()
 	out = frame.call()
 	check("Quest: pressed again, orbit off", not out.has("orbit"), out)
-	# The panel open, as xr.gd has it: the effects worked out (and kept as they were), the bindings at rest, no
-	# switches. A stick clicked there switched orbit behind the panel (the code review of 17 December 2026)
+	# A stick clicked with the panel open isn't orbit's, then or as it shuts
 	controls["right_stick"] = false
 	frame.call()
+	main.ui.set_open(true)
+	quest.take(controls)
 	controls["right_stick"] = true
-	quest.effects(controls, 0.0, func(_id: String) -> bool: return false)
-	quest.rest(controls)
+	quest.take(controls)
+	main.ui.set_open(false)
+	frame.call()
 	out = frame.call()
 	check("Quest: clicked with the panel open, and still held as it shuts: orbit stays off", not out.has("orbit") and not quest.orbiting, out)
 	main.ui.change("app", "fly_with", was)

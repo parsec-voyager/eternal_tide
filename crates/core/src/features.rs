@@ -61,25 +61,27 @@ pub struct Pose {
     pub scale: f64,
 }
 
+/// The turn a share t of the way from one to another, the shorter way round
+pub fn turned(from: Quat, mut to: Quat, t: f64) -> Quat {
+    if from[0] * to[0] + from[1] * to[1] + from[2] * to[2] + from[3] * to[3] < 0.0 {
+        to = to.map(|x| -x);
+    }
+    let q = [0, 1, 2, 3].map(|k| from[k] + (to[k] - from[k]) * t);
+    let n = (q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]).sqrt();
+    q.map(|x| x / n)
+}
+
 impl Pose {
     /// The pose a share t of the way from this one to another: positions in a straight line, the scale by the same
     /// share of its ratio, the turn the shorter way round
     pub fn between(&self, to: &Pose, t: f64) -> Pose {
         let p = |k: usize| self.position[k] + (to.position[k] - self.position[k]) * t;
-        let between = |a: Quat, mut b: Quat| {
-            if a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3] < 0.0 {
-                b = [-b[0], -b[1], -b[2], -b[3]];
-            }
-            let q = [0, 1, 2, 3].map(|k| a[k] + (b[k] - a[k]) * t);
-            let n = (q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]).sqrt();
-            q.map(|x| x / n)
-        };
         let scale =
             if self.scale > 0.0 && to.scale > 0.0 { self.scale * (to.scale / self.scale).powf(t) } else { to.scale };
         Pose {
             position: [p(0), p(1), p(2)],
-            orientation: between(self.orientation, to.orientation),
-            frame: between(self.frame, to.frame),
+            orientation: turned(self.orientation, to.orientation, t),
+            frame: turned(self.frame, to.frame, t),
             scale,
         }
     }
@@ -391,7 +393,8 @@ pub fn unit(q: Quat) -> Quat {
     [q[0] / n, q[1] / n, q[2] / n, q[3] / n]
 }
 
-fn conj(q: Quat) -> Quat {
+/// The turn back
+pub fn conj(q: Quat) -> Quat {
     [q[0], -q[1], -q[2], -q[3]]
 }
 
@@ -848,10 +851,14 @@ impl Features {
         if controls.scale != 1.0 {
             let bounded = settings.bounded && (settings.auto_scale || controls.zoom != 1.0);
             // Scaling by hand changes the drone's scale for its distance: it applies to what auto scale still owes
-            let factor = controls.scale.powf(STEP) * self.remainder;
+            let owed = self.remainder;
+            let factor = controls.scale.powf(STEP) * owed;
             let held = self.scale_about(pose, factor, None, settings.scale_lens_clip, bounded, looping, settings);
             self.keep_camera(factor / held, settings.scale_camera);
-            self.remainder = self.owed(held, settings);
+            // (of what the limits held back, no more than it owed already: the hand's own share is gone. Kept too, the
+            // control held on at a limit was dead the other way for as long, and auto scale with it)
+            self.remainder =
+                self.owed(if held > 1.0 { held.min(owed.max(1.0)) } else { held.max(owed.min(1.0)) }, settings);
         }
         if controls.zoom == 1.0 {
             self.zoomed_apart = 1.0;

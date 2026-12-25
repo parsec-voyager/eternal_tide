@@ -1163,6 +1163,11 @@ def sphere_objects(scene):
     return [obj for obj in scene.objects if is_sphere(obj)]
 
 
+def shown_spheres(scene):
+    """The sphere maps drawn in the scene: not those hidden or out of the view layer"""
+    return [obj for obj in sphere_objects(scene) if obj.visible_get()]
+
+
 def to_map(obj):
     """(origin, M, M inverse): world point w is map point M_inv (w - origin), as float64 arrays. A flight tick asks
     some fifteen times, the object's matrix the same each time: its inverse is kept for it."""
@@ -1505,7 +1510,7 @@ def select_if_looking_at_it(scene, camera, rig_names=("Drone", "Drone_Camera", "
     import bpy
     if camera is None or any(o.name not in rig_names for o in bpy.context.selected_objects):
         return
-    for obj in sphere_objects(scene):
+    for obj in shown_spheres(scene):
         world = world_of(obj)
         c = lifted(world, map_point(obj, camera.matrix_world.translation), lift_of(obj))
         forward = map_vector(obj, np.array(camera.matrix_world.to_3x3())[:, 2] * -1.0)
@@ -1858,16 +1863,15 @@ def draw_spheres():
     context = bpy.context
     if context.region_data is None:
         return
-    for obj in sphere_objects(context.scene):
-        if obj.visible_get():
-            floor().draw(context, context.scene, obj)
+    for obj in shown_spheres(context.scene):
+        floor().draw(context, context.scene, obj)
 
 
 def draw_info():
     import bpy
     if _floor is None:
         return
-    for obj in sphere_objects(bpy.context.scene):
+    for obj in shown_spheres(bpy.context.scene):
         _floor.draw_info(obj, bpy.context.preferences.system.ui_scale)
 
 

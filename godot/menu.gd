@@ -291,9 +291,8 @@ func touched(event: InputEvent) -> bool:
 			return false
 	elif not (event is InputEventJoypadButton and event.pressed):
 		return false
-	# (the button that says so isn't the list's press as well: gamepad.gd looks at it later this frame)
-	main.gamepad.panel_was["a"] = true
-	choose("gamepad" if Input.is_joy_known(number) else "joypad")
+	# (the button that says so isn't the list's press as well: another page has the controls then, helm.gd)
+	choose("gamepad" if Pads.is_gamepad(number) else "joypad")
 	return true
 
 
@@ -685,7 +684,7 @@ func devices_page() -> void:
 	rested = {}
 	var there := {}
 	for device in Pads.connected():
-		there["gamepad" if Input.is_joy_known(device) else "joypad"] = true
+		there["gamepad" if Pads.is_gamepad(device) else "joypad"] = true
 		for axis in range(8):
 			rested[[device, axis]] = Input.get_joy_axis(device, axis)
 	var likely := "gamepad" if there.has("gamepad") else ("quest" if headset else "keyboard")

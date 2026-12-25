@@ -12,6 +12,12 @@ slow-timeout = { period = "60s", terminate-after = 10 }
 filter = 'binary(levels) + binary(rung_cuts) + binary(darb_first_cells) + binary(darb_corner_ticks) + binary(cold_chart)'
 priority = 50
 
+# The random dives take a thread for each core themselves
+[[profile.default.overrides]]
+filter = 'binary(random_dives)'
+threads-required = 'num-test-threads'
+priority = 60
+
 # Those that hold an answer to a time have the machine to themselves
 [[profile.default.overrides]]
 filter = 'test(=the_point_below_over_an_extraordinary_vertex_far_down_in_time) + test(=the_point_below_from_a_start_far_from_it)'

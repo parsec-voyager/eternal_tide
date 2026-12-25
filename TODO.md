@@ -72,65 +72,35 @@ dives over 2% against 0 of 8; from 1 height, the cut kept while its level is bui
 5.9%). The jumps came as a level's cut first came (loops 13 and 14) or as nine levels went from build to cut (loop 23,
 where its first version drew a small box for a frame): a cut put in where the build is some loops old is the same jump
 as a newer build landing. Not kept.
+- Since 25 December a patch and a near cut are bent by all of the surface's polynomial at the foot, not by its second
+  order alone (`Lattice::bent()`; tried 21 December, the work of `claude/project-thread-eyakfl`). A smooth map's face is
+  pieces that are each one polynomial, so a patch inside the foot's piece is on the surface exactly, and past it its
+  stray is measured at 32 points instead of bounded (`Ground::strays()`; the bound is some 6 times too much). So more
+  levels need no build.
+  - By turns with the four mends of the same day alone (below), in the cloud in the frames' own time, the triangles
+    monkey, 3 s at rest and then the slow dive; changes over 1% / over 2% a dive, and all over 0.5% added up:
+    - 4 times slow, 3 dives a side: 8.3 / 4.0, 17.9% of the picture; with it 6.7 / 1.3, 13.2%
+    - the headset's speed (2.3 times slow), 6 a side: 6.7 / 2.0, 15.4%; with it 4.7 / 2.0, 11.6%
+    - the Mac's own speed, 2 a side: 1.5 / 0, 4.0%; with it 1.0 / 0, 3.5%
+    - the smooth monkey, the Penrose monkey and the knot at the headset's speed, 2 a side: none over 1% either way.
+    What's left is by the monkey's irregular corners, where a patch reaches over pieces no one polynomial fits.
+    Again the same day with each part's own patches in main (#204; 3ad80ca without it and with it): 4 times slow, 3 a
+    side, 9.0 / 3.3, 19.4% and 6.3 / 2.7, 15.4%; 2.3 times, 6 a side, 5.7 / 0.8, 14.4% and 3.3 / 1.2, 11.9%.
+  - The still picture: at 14 of 15 moments of three recorded dives (the knot, the smooth and the triangles monkey) no
+    further from the built floor's than main's, by 0.02% of its blocks at most; at one of the knot's 0.44% against
+    none, the finest level's rim and some bars' outlines, a cell further out than a build's. A patch only this fit lets
+    be is outlined where a build would be; one flat enough by the second order alone always is, as before. (All of them
+    always outlined: as many jumps, 11.6 and 13.0% of the picture, 6 dives a side, but dark edges by the drone where
+    main had none.)
+  - Why it wasn't in on 21 December: the knot jumped 7.4 and 4.6% in 2 of 39 dives, a coarse level's wide bar back in
+    one frame. A patch's parts are halved `PATCH_SPLIT_MOST` times at most; past that a coarse level's flat parts sag
+    under the map's own surface (drawn `PLAIN_BEHIND` behind), and the whole level is hidden by it. Such a level is cut
+    near the drone as soon as its finest parts would sag by `PATCH_SAG` of that room, while its cut holds.
+  - What it costs: 0.2 ms of the main thread a frame in a dive's first 5 s, 0.03 to 0.06 ms after (the cloud, 2 dives a
+    side of three maps). On the graphics chip, two more shaders, only for the levels bent enough to need them: with one
+    for all patches it was 0.2 to 0.8 ms a frame on the Mac, 21 December. Left: that timed again on a cool Mac and in
+    the headset, before the next release.
 Next:
-- A patch bent by all of the surface's polynomial at the foot, not its second order alone (tried 21 December, not in:
-  the code is kept as a patch against e54d8a1). A smooth map's face is pieces that are each one polynomial, so a patch
-  inside the foot's piece is on the surface exactly, and past it its stray is measured at 32 points instead of bounded
-  (the bound is some 6 times too much). By turns with today's code, the builders 4 times slow:
-  - Levels built at loops 8 to 30: the triangles monkey 8.3 to 4.0 (10 dives each), the smooth monkey 7.5 to 2.5, the
-    knot 4.5 to 1.0 (4 each). Held still, within 0.0005 of the built floor's picture on the triangles monkey.
-  - The jumps: the triangles monkey's changes over 1% at loops 13 to 22 went from 6 to 1; its dives over 2% 2 of 10 to
-    1 of 10, too few to tell. What's left there is levels 0 to 6, still built to loop 19 or so: by an irregular corner
-    their patches reach over faces and pieces no one polynomial fits.
-  - Why it isn't in: the knot, which didn't jump in 15 dives of today's code flown the same evening, jumped 7.4%
-    (loop 16) and 4.6% (loop 15) in 2 of 39 dives. Both the same: one coarse level's wide bar goes out of the picture
-    over a few frames and is back in one, the floor's triangles down by 87,000 and 90,000 in that frame, nothing being
-    built. So most likely a level handed from its patch to its near cut, the patch under the map's own surface just
-    before (`PATCH_PIECE`'s note: a patch's flat parts at their most halvings, `PATCH_SPLIT_MOST`, on a surface bent
-    more than they follow); not shown yet. 0 of 12 before the higher orders had a shader of their own, too few to
-    clear it or blame it. Tried: such a level cut near the foot as well, over its patch (eight held moments the same,
-    none of them a moment with the bar out; 0 of 8 dives, too few to tell). Ruled out: the plain surface late in front
-    of the floor (the second jump had no new one). Not likely: a mesh stood in for by one cut coarser (each held back
-    90 frames: 0 of 6).
-  - Its cost: with one shader for all patches 0.2 to 0.8 ms of a frame on the smooth monkey and the knot through much
-    of a dive. With a shader of its own for the levels that need it, the knot's two dives timed so were at today's
-    rate; the smooth monkey isn't timed again.
-  - The knot's jump found (21 December: each level's way of being drawn, and how much of it lies under the map's own
-    surface, logged every frame of a dive). A patch's parts are halved `PATCH_SPLIT_MOST` times at most; past that a
-    coarse level's flat parts sag under the map's own surface (drawn `PLAIN_BEHIND` behind) even under the drone, and
-    the whole level is hidden by it till its cells are big enough to be cut near: the knot's levels 2 to 4 for two or
-    three loops each, at loops 13 to 16, in 7 of 7 dives logged. Where a wide bar of such a level is in view, its
-    coming back in one frame is the jump. Main builds those levels, so it's the full fit's, which draws them as
-    patches.
-  - Mended on the branch `claude/project-thread-eyakfl` (the full fit and this over it; not in main, still being
-    tested): such a level is cut near the drone as soon as its finest parts would sag by `PATCH_SAG` (0.9) of that
-    room, while its cut holds. No level sunk at those loops since (3 of 3 dives logged, and 6 of 6 at a threshold of
-    0.5); the knot's level changes there 0.4% of the picture at most, 1.1% before.
-  - Dives by pairs, main's code and the branch's at the same time (so the Mac twice as busy as for a dive alone: not
-    to be held against the counts above), the builders 4 times slow, 12 to 14 s each. Over 2% of the picture: the knot
-    0 of 10 either way (the most 1.3 and 1.2%); the smooth monkey 1 of 5 (5.3% at loop 23) and 0 of 5; the triangles
-    monkey 10 of 10 (2.0 to 3.0% at loops 6 to 10 in each, and 5.1, 4.8, 2.4, 2.4 and 2.3% at loops 16 to 27) and 4 of
-    10. Levels built at loops 8 to 30: the knot 5.3 to 1.5, the smooth monkey 8.3 to 3.4, the triangles monkey 8.8 to
-    5.8.
-  - One of the triangles monkey's 4 jumped 10.3 and 10.2% at loops 20 and 22, in a dive with frames up to 125 ms
-    (three loops in three frames): levels 0, 3 and 4 swapped for newer builds, then levels 0 to 7, left to their
-    builds till then and drawn from builds of worlds up to 15 loops up, all handed to near cuts in one frame. Old
-    builds swapped for what's new, as every jump before: what's left on that map is the builds' lag where its levels 0
-    to 7 can't be drawn without them.
-  - Held still at ten moments of two recorded dives (`tools/floor_truth.sh`), the branch's floor against the built one:
-    0.1 to 0.8% of the picture's blocks apart on the knot, 0 to 1.1% on the triangles monkey; no bar missing in the two
-    furthest apart.
-  - The standard dives by turns, main's code and the branch's, 8 each a map (30 s, builders 4 times slow, one at a time;
-    the Mac warm all through, "fair", not cool). Over 2%: the triangles monkey 4 of 8 either way (the most 5.9% and
-    8.8%); the smooth monkey 0 and 1 (3.3% at loop 19); the knot and the strapwork torus 0 and 0. So fewer jumps isn't
-    shown on the triangles monkey. Levels built at loops 8 to 30: the knot 4.5 to 1.1, the smooth monkey 7.8 to 2.9,
-    the triangles monkey 8.4 to 5.3, the torus 1.0 either way. Frames drawn in a dive the same within the spread (by
-    pair, +57, +72, +71 and -54 of some 1,600, each give or take 50 to 70).
-  - The smooth monkey's 3.3%: in the three frames around it, levels 0 to 3 went from builds of worlds 1 to 7 levels
-    up to near cuts, and those cuts changed again (which of the two jumped isn't told apart yet). The triangles monkey's
-    two largest here (8.8 and 4.1%): a build of level 1 or 0, of a world 10 and 6 levels up, swapped for one of a
-    world one up.
-  - Left before main: the late builds (above), then the headset, and frame times on a cool Mac.
 - A jump is the swap of one build of a level for a newer one, late or not: two builds of a level don't draw the same
   picture (22 December).
   - Shown without a dive's luck: `tests/hold_swaps.gd` follows a recorded dive to a moment, holds the view still there
@@ -387,13 +357,8 @@ Next:
     1.8 / 0.2. Where a build's time goes: the surface's points at the bars' corners about a third, laying the mesh out
     a fifth (its bytes written number by number in `mesh_data.rs`), the cells a tenth; so a third less takes both of
     the first two. A fade from one build to the next would hide the swaps, and changes the look: the user's to say.
-- A patch on a face that touches the drone's only at a corner is taken for the surface unmeasured where the corner is
-  irregular and the surface has an open edge (its frame there has no third order, so its bound is 0). Today another
-  face nearly always refuses the level: 2 of 861 levels drawn as patches were off the surface on such a face
-  (the triangles monkey, 400 places, half of them by a corner). Any looser rule draws them: 544 of 2,067. Mended in the
-  same patch, with a test (`patch_ground.rs`).
-- `PATCH_FLAT` looser (19 December, above) built fewer levels too and jumped as often: it let those corners in, which
-  may be why.
+- `PATCH_FLAT` looser (19 December, above) built fewer levels too and jumped as often: it let in faces that touch
+  the drone's only at an irregular corner, unmeasured till #131, which may be why.
 The Darb torus's small ones, flat and smooth (`darb_torus_frames`, `darb_torus_smooth_frames`: 1.0 to 1.5% of the
 picture, deep down, none over 2%), were no late builds: on the smooth one no build was waiting or under way at any of
 the 13 looked at, and they come at the builders' own speed too. A built bar's color was written at its corners as
@@ -406,9 +371,10 @@ looked at yet), and the headset's.
 Origin: the triangles monkey's jumps found by the repeated slow dives (`tools/floor_repeat.sh`), 14 December (the
 built floor had more); the Darb torus's small ones found by the dives with the builders slowed (`--build-slow`),
 19 December (the colors cut to bytes since the floors were first built).
-Last checked: 2026-12-25, 9a1dd7f and the four mends: the triangles monkey's slow dives in the cloud, still there
-(figures above). 2026-12-22, f651bd5 and the colors' fix: 4 dives of the smooth Darb torus, none of its changes over 1%
-left. 2026-12-21, a253883: 8 slow dives a map (builds 4 times slow, 30 s): the triangles monkey 4 of 8 over 2%
+Last checked: 2026-12-25, 9a1dd7f with the four mends and the whole polynomial: the triangles monkey's slow dives in
+the cloud, still there, about half as much of the picture as before both (figures above). 2026-12-22, f651bd5 and the
+colors' fix: 4 dives of the smooth Darb torus, none of its changes over 1% left. 2026-12-21, a253883: 8 slow dives a
+map (builds 4 times slow, 30 s): the triangles monkey 4 of 8 over 2%
 (5.9% the most), present; the smooth monkey, the knot and the strapwork torus 0 of 8 each. Before that, 6d8f79e:
 the suite's slow dives (builds 4 times slow, 8 a map): the triangles monkey 3 of 8
 over 2% (5.4, 4.9 and 3.9%; the builds drawn 1.32 loops old on average, each frame's oldest 4.59), present (6ac4d4d
@@ -442,22 +408,15 @@ Last checked: 2026-12-24, this change on main 9776e87 in the cloud: `level_off` 
 with a bar missing (0.1 and 0.6% of the picture off). Without the rule the knot's is missing in 2 of 2 (4.0 to 4.1%); the
 monkey's was in 4 of 4 on f0184d6 and in 0 of 2 there, so the knot's flight is the one that tells.
 
-### [~] The floor's pattern only on the part of the mesh the drone is over
+### [ ] A cells map's 3D frames only on the part of the mesh the drone is over
 
-A monkey is three parts with no side in common: the head and the two eyes. A level's cells are found by a walk from
-face to face, so a level had bars only on the part under the drone: over an eye, where these maps open, the head was
-bare, over the head the eyes were, and crossing between them everything came in at once.
-- Mended for the cells maps (`below.rs` `other_parts()`): the walk goes on from the nearest point of every other part
-  within the build's reach. Maps of one part are built as before, to the bit. In the cloud, five flights on the triangles
-  monkey: 13% more building time, most of it as the map opens (the head's levels are now built there). A slow dive's
-  jumps are as many as before.
-- The substitution maps (the Penrose monkey) don't have it: down to 24 halvings their first level takes every face in
-  reach. Below that they walk as well (`centers.rs`), and past 40 halvings so do the cells maps: a part the drone isn't
-  over is bare there, seen only where an eye meets the head.
-- Left: the add-on's own walk, and the Mac's run.
-Origin: there since the floors were first built, found by the slow dives' jumps and the second bug hunt, 23 December.
-Last checked: 2026-12-23, this change in the cloud: the opening view and one over the head have the pattern on all
-three parts.
+A monkey is three parts with no side in common: the head and the two eyes. Its floor's pattern is on all three at any
+depth (25 December), and so are the Penrose monkey's 3D frames. The triangles monkey's and the smooth monkey's stand on
+the part under the drone alone: their cells are found by a walk from face to face (`frames_ground.rs`), and that doesn't
+go on from the other parts' nearest points (`below.rs` `elsewhere()`), as the floor's does. Seen where an eye meets the
+head: frames on one side of the crease, the floor alone on the other.
+Origin: there since the frames were first built, found by the pictures of the floor's mend, 25 December 2026.
+Last checked: 2026-12-25, the triangles monkey 16 and 36 halvings down in the crease, in the cloud: still so.
 
 ### [~] Build-free floor: cells maps
 
@@ -1332,11 +1291,69 @@ other rims, under 0.5 ms everywhere else.
 A way, for open edges: a piece on one whose corners are regular there is a polynomial like any other, with the row of
 points beyond the edge it hasn't (2b - a for quads, b + b' - a for triangles). Given to the trees as leaves
 (`supply.rs`), only the edge's uneven corners would be left without one.
-Two rarer slips of the point below, seen only in jumps no flight makes: 33 halvings down by such a corner of five, 1
-place in 30 has it 6% too far; by a corner of three triangles (that monkey's vertex 409), asked with no last one to
-start from, the search of every face can start it on a face far off, ten million times too far.
+A rarer slip of the point below, seen only in jumps no flight makes: 33 halvings down by such a corner of five, 1 place
+in 30 has it 6% too far.
 Origin: the first is there since smooth maps with borders are; found mending the stop past 32 halvings, 25 December 2026.
 Last checked: 2026-12-25, in the cloud: the point below on main f3504a7, the floors on main 95f84fe with that change.
+
+### [ ] A near face the floor's walk comes to only from far off is bare
+
+A floor's level goes from face to face across the sides in its window, and on from the nearest point of each other part
+of the mesh (`below.rs` `elsewhere()`). A face of the drone's own part that's in the window, but joined to the point
+below's only by a way round outside it, has no pattern. Seen by the random dives over boxes with sides missing
+(`crates/surface/tests/random_dives.rs`, which looks past it), not looked for in a picture: the far wall of a narrow gap
+should show it, or a knot's strand beside the one the drone is over.
+A way: `elsewhere()` for the faces the walk didn't come to, not only for other parts.
+Origin: there since the floors were first built; found by the random dives, 25 December 2026.
+Last checked: 2026-12-25, main 3203f61, in the cloud, in the engine only.
+
+### [ ] The floor's pattern too coarse straight over a smooth map's corner of many faces
+
+By a corner of more than six triangles, or four quads, a face's steps grow without end toward it, and the floor's
+levels are picked as if they didn't (`mesh.rs` `pinched()`: "left out", for the growth is slow). It adds up: over flat
+ground the finest level's tiles are 0.03 of the drone's height; a height off a corner of eight triangles they're 0.3
+heights 20 levels down, 1 at 30, and by 60 the floor has no bars at all; by thirteen, as on the smooth Darb torus, 2.7
+at 20 and 15 at 30. Only a dive steered onto the very corner sees it: a map's start may be on one.
+A way: count such corners' growth as the shrinking by corners of few faces is, a power of the way to the corner, so that
+finer levels are drawn there. More bars, so its cost is to be measured, and what it looks like shown.
+Origin: there since levels are picked by the drone's height; numbers from a try beside the random dives, 25 December
+2026 (a lead of the 24 December work by uneven corners).
+Last checked: 2026-12-25, main b560d36, in the cloud, in the engine only.
+
+### [ ] Levels far too fine by a smooth map's corner on an open edge
+
+The other way round: by a corner of few faces that's on an open edge, or where quads meet triangles, steps shrink toward
+the corner, and nothing says how fast (`corner_power()` is None there). Some 40 levels down such a corner the finest
+levels' tiles are thousands of times too small, hold only what's right by the corner, and take 5 to 17 s a build.
+A way: the powers of the subdivision's own rules by an edge, worked out as those of the corners inside are.
+Origin: there since smooth maps with borders are; found by the random dives, 25 December 2026, which go no deeper than 5
+levels there.
+Last checked: 2026-12-25, main b560d36, in the cloud, in the engine only.
+
+### [ ] The biggest bars end short of their level's edge
+
+A bar longer than the window its level is drawn in is cut into pieces, and a piece whose middle is out of the window is
+left out, though its near half is in it (`bars.rs`, at the end of `level_bars()`): by a big tile, or a stretched one,
+such a bar ends at a third to nine tenths of the way out. Told by the random dives, not looked for in a picture.
+A way: leave out only what's wholly past the window. The recorded builds hold the engine to the present rule.
+Origin: the Python add-on's rule, from the first floors on; found by the random dives, 25 December 2026.
+Last checked: 2026-12-25, main b560d36, in the cloud, in the engine only.
+
+### [ ] The point below too far, high over a map
+
+On smooth maps, within some six levels of the top, where the drone is about as high as the surface curves, once in a
+thousand random dives it's too far: mostly 1.02 to 1.6 times as far as the nearest, once 4.5 (over an icosahedron
+squashed flat, 0.69 for 0.15), so the drone flies too big and too fast there. The walk from face to face goes across one
+side at a time and not back, and a face that only shares a corner is looked at only from right on it. On flat maps every
+face round is looked at (`below.rs` `round_about()`). The same on smooth ones, in the top levels only, where a place is
+worked out in floats, would do; what it adds to a frame there is to be measured first.
+On flat maps, in the top two levels, it's rarer (twice in 24,000): another of the map's folds may be nearer than the one
+the walk from the anchor's point comes to, 0.83 for the 1.26 told, till a loop puts the anchor nearer or the drone has
+been over that fold. The search of every face finds it, and is made only when the anchor is far off (`WALK_REACH`): made
+each time in those levels it would take some 0.05 ms, and the answers recorded from the old add-on would have to be
+looked at again.
+Origin: there since the point below is walked to; found by the random dives, 25 December 2026.
+Last checked: 2026-12-25, main b560d36 with the mends of that day, in the cloud, in the engine only.
 
 ### [ ] A round face of more than 72 sides is cut lopsidedly
 
@@ -2040,6 +2057,8 @@ Each Python module deleted once its Rust version has flown in Blender.
   next release.
 - Left: five functions of the engine that only the old Python called, and only their own tests call now:
   `tiling::split_near`, `tiling::clip_half_planes`, `keep::from_point`, `near::lattice_given`, `Records::set_drawn`.
+- Left: `build_point_line_plane.py --endless`, a hall with no biggest level. It calls parts of the add-on that went as
+  the surface maps moved, so it stops with an error: out with it, or an endless plane of `surface.py`'s in its place.
 
 ## 7. Housekeeping
 

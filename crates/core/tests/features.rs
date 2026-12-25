@@ -466,6 +466,44 @@ fn scale_limits_hold_back() {
 }
 
 #[test]
+fn a_scale_control_held_on_at_a_limit_is_felt_at_once_the_other_way() {
+    // Held up at the most size or down at the least for three seconds, the drone 10 off what's selected: scaled the
+    // other way, it changes from the first step on, as if the control had never been held on; and let go, auto scale
+    // goes by the distance as before (at a limit the control's own share was kept as if auto scale owed it, a thousand
+    // times here, and nothing changed the drone's size till that was worked off)
+    let s = Settings { auto_scale: true, min_scale: 0.001, max_scale: 1.0, ..settings() };
+    for (limit, on, back) in [(1.0, 6.0, 1.0 / 6.0), (0.001, 1.0 / 6.0, 6.0)] {
+        let held = || {
+            let (mut f, mut p, mut d) = (Features::new(0.1, 1e4), pose(), DroneState::default());
+            p.scale = limit;
+            let c = Controls { scale: on, ..controls() };
+            for _ in 0..300 {
+                f.frame(&mut p, &mut d, &c, &s, STEP, &mut sel(0.0, 1));
+            }
+            assert!(near(p.scale, limit), "held on at {limit}: {}", p.scale);
+            (f, p, d)
+        };
+        let (mut f, mut p, mut d) = held();
+        f.frame(&mut p, &mut d, &Controls { scale: back, ..controls() }, &s, STEP, &mut sel(0.0, 1));
+        assert!(near(p.scale / limit, back.powf(STEP)), "at {limit}, a step back: {}", p.scale / limit);
+        let (mut f, mut p, mut d) = held();
+        let nearer = 10f64.powi(if limit == 1.0 { -2 } else { 2 });
+        f.frame(&mut p, &mut d, &controls(), &s, STEP, &mut sel(10.0 - 10.0 * nearer, 1));
+        assert!(near(p.scale / limit, nearer), "at {limit}, the distance {nearer} times: {}", p.scale / limit);
+    }
+    // What auto scale owes itself is kept: from 4 times as far off, at the most size, with the control held on out
+    // there, it's the same size back where it was
+    let (mut f, mut p, mut d) = (Features::new(0.1, 1e4), pose(), DroneState::default());
+    let still = controls();
+    for (scale, away, steps) in [(1.0, 10.0, 1), (1.0, 40.0, 1), (6.0, 40.0, 300), (1.0, 10.0, 1), (1.0, 5.0, 1)] {
+        for _ in 0..steps {
+            f.frame(&mut p, &mut d, &Controls { scale, ..still }, &s, STEP, &mut sel(10.0 - away, 1));
+        }
+        assert!(near(p.scale, if away < 10.0 { 0.5 } else { 1.0 }), "{} at {away}", p.scale);
+    }
+}
+
+#[test]
 fn the_brake_thickens_the_air_while_the_throttle_is_at_zero() {
     // Moving at 10 m/s with no thrust: braked, it's down to under half the speed it coasts at after half a second
     // (the air 30 times thicker by then; drag grows with the square of the speed, so slow drones slow gently)

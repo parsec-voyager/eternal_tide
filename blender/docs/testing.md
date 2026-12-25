@@ -60,17 +60,24 @@ bug counts as fixed, the test gaps) are in [the game's](../../docs/testing.md); 
 - **How a flight starts and ends, Record, Keep Drone at Origin, or anything undo touches while flying:**
   `tools/checks/recorded_flight.py` and `tools/checks/flight_life.py`, which ends one every way there is and compares
   what's left with before (5 s each; in the CI too).
+- **How the drone stands at a flight's start, a flight mode, or Camera Tilt:** `tools/checks/same_start.py` (30 s; in the
+  CI too): the game's maps flown in every flight mode, held to `vectors/starts/flights.json`, as the game's
+  `tests/same_start.gd` is. When the flight is meant to change, `-- --write` writes the file anew.
 - **Auto scale or the zoom control:** `tools/checks/zoom_release.py` (about a minute).
 - **Tile Selected Object, or how a floor and its levels are placed:** `tools/checks/new_map_floor.py` (10 s; in the CI
   too).
 - **What a map is made of (`map_objects.py`), or how the add-on finds, renames, removes or repairs it:**
-  `tools/checks/map_life.py` (20 s; in the CI too).
+  `tools/checks/map_life.py` (25 s; in the CI too).
+- **Which maps a flight flies, draws or clicks:** `tools/checks/hidden_map.py` (25 s; in the CI too).
 - **Lens Clip:** `tools/checks/lens_clip_end.py` (a few seconds).
 - **Stop at surface, or what a flight does after Blender has evaluated a frame:** `tools/checks/moved_over.py` (a few
   seconds; in the CI too).
 - **Drivers, or anything a build or edit script writes into maps' drivers:** `tools/checks/drivers_valid.py` on the
   maps, with the add-on and with `--factory-startup` (a driver that errors once is switched off for the session).
-- **How Tile Selected Object lays a shape out (layout.py):** `tools/checks/tile_shapes.py` (about 20 s).
+- **How Tile Selected Object lays a shape out (layout.py):** `tools/checks/tile_shapes.py` (about 35 s; in the CI too).
+- **What a scene's export holds (`export_scene.py`):** `tools/checks/scene_export.py` (a few seconds; in the CI too).
+- **What units an exported map is flown in (`export_map.py`):** `tools/checks/map_size.py` (a few seconds; in the CI
+  too).
 - **What an exported Earth map holds:** `tools/checks/earth_key.py` (a few seconds, asks nobody for tiles; in the CI
   too).
 - **How a planet is made (`tools/make_planet.py`):** `tools/checks/planet_again.py` (a few seconds; in the CI too).
@@ -284,11 +291,25 @@ What the Blender harness missed, and the plug (one line each, from October to De
 - 12-25 a tiled map was only ever made and flown: renamed or appended, its old picture stood beside it for good;
   deleted, its frames stayed, unselectable; and a tiling that failed late hid the object and left half a map (found by
   a code review) -> `tools/checks/map_life.py`.
+- 12-25 nobody looked at what a file with a map in it weighs: 30 MB after a dive, nearly all of it what's drawn, which
+  each flight's start draws again anyway (found by a code review) -> `tools/checks/map_life.py`.
+- 12-25 every map flown past was one in view: a hidden one pulled the drone back to it every few meters (found by a
+  code review) -> `tools/checks/hidden_map.py`.
+- 12-25 only shapes with no scale, or a plain one, were ever tiled: a mirrored object's map was inside out, its frames
+  standing into the shape (found by a code review) -> `tools/checks/tile_shapes.py`.
+- 12-25 Merge Parts was only ever tried on straight cubes and text: nearly any curved or turned shape was refused, and
+  so was any object a few millimeters across (found by a code review) -> `tools/checks/tile_shapes.py`.
 - 12-25 the harness and the checks flew flights that start well and are landed: an error in a frame froze the drone
   without a word, and a start that failed left half a flight behind, no recording replaying after it (found by a code
   review) -> `tools/checks/flight_life.py`.
 - 12-25 `target_moves` measured the drone against where its object had been a frame before, as the core does: the object
   was drawn over the drone in every frame of its move -> `tools/checks/moved_over.py`, against the frame as it's drawn.
+- 12-25 `export_scene.py` was only ever run on scenes of plain, selectable meshes: an unselectable object was solid but
+  not drawn, and curves, text, copies and scattered objects were left out without a word (found by a code review) ->
+  `tools/checks/scene_export.py`.
+- 12-25 `export_map.py` was only ever run on maps whose objects aren't scaled: the drone was exported at its size in the
+  scene, twice too big for a map made twice as big, and a stretched or mirrored map came out neither (found by a code
+  review) -> `tools/checks/map_size.py`.
 - 12-25 Earth maps were only ever exported with Google's tiles, whose key is kept apart: a tileset's address with a key
   in it went into the map's file whole (found by a code review) -> `tools/checks/earth_key.py`.
 - 12-25 `make_planet.py` was only ever run once a folder: run again with an image's name mistyped, it emptied the planet

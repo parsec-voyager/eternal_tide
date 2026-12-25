@@ -88,7 +88,7 @@ func still(what: String) -> void:
 func flown(with: String) -> void:
 	main.ui.change("app", "controls", "pilot")
 	main.ui.change("app", "fly_with", with)
-	Pads.made.assign([RADIO] if with == "joypad" else [])
+	Pads.made = {RADIO: ["Made-up radio", false]} if with == "joypad" else null
 	if with == "joypad":
 		for axis in range(4):
 			move(axis, 0.2)
@@ -128,6 +128,6 @@ func run() -> void:
 	check("the Easy controls keep the view level", main.camera.easy)
 	main.ui.change("app", "controls", "pilot")
 	await still("the Easy controls changed for the pilot's")
-	Pads.made.clear()
+	Pads.made = null
 	print("LETS GO %s" % ("PASS" if failures == 0 else "FAIL"))
 	get_tree().quit(1 if failures > 0 else 0)

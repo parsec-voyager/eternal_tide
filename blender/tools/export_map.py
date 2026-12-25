@@ -28,18 +28,37 @@ import export_common  # noqa: E402
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PACKAGE = "eternal_return"
+# Auto scale's Max Distance, in the scene's settings and in a scaling config's "auto_scale_config"
+MAX_DISTANCE = "auto_scale_max_distance"
 
 
 def floats(a):
     return [float(x) for x in np.asarray(a, dtype=np.float64).ravel()]
 
 
+def size_of(obj):
+    """How big a map is in the scene: the scene's units that one of its own is, its object's scale. SystemExit for one
+    that's stretched or mirrored: a map file has the map as it is in its own axes, at one size"""
+    size, mirrored = copies_design.size_of(np.array(obj.matrix_world, dtype=np.float64)[:3, :3])
+    if size is None or mirrored:
+        what = "mirrored" if size else "stretched or skewed"
+        raise SystemExit(f"{obj.name}: not exported: it's {what} by its Scale, which a map in the game can't be. Give "
+                         "it one Scale over 0 for all three axes. (To stretch or mirror a tiled map, do that to the "
+                         "object it's made from, and tile it after)")
+    # (a turned object's axes are off by a float32's last digit: one that isn't scaled is 1)
+    return float(f"{size:.6g}")
+
+
 def flown_from(obj, camera):
     """What the host flies any map with: the drone's camera where it starts (map units), the sky, the scaling configs in
     flight (the map's own, applied again when a click selects it, and the scene's default), the scene's settings with
-    the map selected (it's what's flown: its scaling config applied first, as the add-on does on a click) and the rig"""
+    the map selected (it's what's flown: its scaling config applied first, as the add-on does on a click) and the rig.
+    The host has the map in its own units, so what's in the scene's is written in the map's: how big the drone is, the
+    meters a unit is and auto scale's Max Distance. (Its loops are a map's own, not the scale's limits, and it isn't
+    wrapped.) Until 25 December 2026 a map scaled by 2 after it was tiled was flown by a drone twice too big for it."""
+    size = size_of(obj)
     export_common.apply_scaling_config(obj)
-    return {
+    out = {
         "camera": None if camera is None else floats(camera),
         "sky": export_common.sky(obj.matrix_world),
         "config": export_common.config_json(obj.get("scaling_config")),
@@ -47,6 +66,14 @@ def flown_from(obj, camera):
         "scene": export_common.scene_settings(),
         "rig": export_common.rig(obj.matrix_world),
     }
+    out["rig"]["drone_scale"] /= size
+    out["scene"]["unit_scale"] *= size
+    configs = [config.get("auto_scale_config") for config in (out["config"], out["configs"]["default"]) if config]
+    for settings in [out["scene"]["control_settings"], *configs]:
+        distance = settings.get(MAX_DISTANCE) if isinstance(settings, dict) else None
+        if isinstance(distance, (int, float)):
+            settings[MAX_DISTANCE] = distance / size
+    return out
 
 
 def fractal_of(obj, copies):

@@ -171,6 +171,13 @@ pub(crate) const PIECE_PX: f64 = 36.0;
 const LOW: f64 = 4.0;
 /// A tick dives at most this many levels at once (a height of nothing, or not a number, would be endless)
 const MOST_DIVES: i64 = 64;
+/// The farthest below its own world a follower is taken to one at once, in levels (follow_state()): minutes of the
+/// fastest dives, where a pilot's next state is a level or so on. There from nothing, a flat map as deep as this takes
+/// under a minute's work and 3 GB, and a smooth one, whose places are walks of all the levels, two minutes and 1.5 GB
+/// (the cloud, 25 December 2026); without an end, one packet from anyone on the pilot's network hung the spectator, or
+/// took all of its memory
+const MOST_LEVELS: i64 = 1 << 14;
+const MOST_LEVELS_SMOOTH: i64 = 1 << 11;
 
 /// How many levels a dive takes the world down for a height (map units) under LOW: as many as bring it back over LOW,
 /// one if it's within k of it. A fast dive shrinks the drone more than k times a tick (auto scale up to twice a step),
@@ -661,11 +668,10 @@ impl ErSurfaceMap {
     #[func]
     fn select_center(&mut self) {
         let Some(map) = self.map.clone() else { return };
-        if self.following || !self.charted(false) {
+        if self.following || !self.charted(false) || self.live.flight.is_err() {
             return;
         }
-        let Ok(flight) = self.live.flight.as_ref() else { return };
-        let hit = self.meets(self.drone.view(Some(flight)));
+        let hit = self.meets(self.drone.view());
         (self.selected, self.released) = (hit, false);
         if hit && let Some(config) = map.config.as_ref() {
             self.live.apply_config(config);
@@ -1650,6 +1656,8 @@ impl ErSurfaceMap {
                     };
                     let curve = level.lattice.curve.map(own);
                     let curve = if curve.iter().all(|c| c.is_finite()) { curve } else { [Vector3::ZERO; 3] };
+                    let high = level.lattice.high.map(|high| high.map(own));
+                    let high = high.filter(|high| high.iter().all(|c| c.is_finite()));
                     let at = column([0, 1, 2].map(|a| level.lattice.origin[a] - camera[a]));
                     let transform = Transform3D::new(Basis::from_cols(eu, ev, normal), at);
                     patches::Placed {
@@ -1659,8 +1667,10 @@ impl ErSurfaceMap {
                         split: level.split,
                         far: level.far,
                         curve,
+                        high,
                         curve_at: Vector2::new(level.lattice.curve_at[0] as f32, level.lattice.curve_at[1] as f32),
                         clip: level.clip,
+                        outlined: level.outlined,
                         transform,
                         shown: level.shown,
                     }
@@ -1796,7 +1806,7 @@ impl ErSurfaceMap {
                 text: &text,
                 levels: self.levels,
                 camera,
-                forward: self.drone.view(self.live.flight.as_ref().ok()),
+                forward: self.drone.view(),
                 // (the nearest the view draws anything: the frames' detail goes by it as the floor's does)
                 h: nearest,
                 clip_end,
@@ -2171,6 +2181,11 @@ impl ErSurfaceMap {
         // before the drone was read, a state with a good world and a bad drone left the follower in the pilot's new
         // world with its drone where it was in the old one: the code review of 17 December 2026, every map's alike)
         let entering = if world != self.text {
+            let levels: i64 = world.split(' ').next().and_then(|n| n.parse().ok()).ok_or("no world's levels")?;
+            let most = if matches!(map.chart(), Chart::Smooth(_)) { MOST_LEVELS_SMOOTH } else { MOST_LEVELS };
+            if levels.saturating_sub(self.levels) > most {
+                return Err(format!("a world {levels} levels down, more than {most} below this one's {}", self.levels));
+            }
             Some(World::from_text(world, map.rho, map.k, &map.mesh).ok_or_else(|| format!("a world {world} unread"))?)
         } else {
             None

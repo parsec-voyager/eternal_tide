@@ -5,42 +5,79 @@
 //! own).
 //!
 //! Google: requests carry the key, which is never in a URL that's kept or in an error's text. The root's request
-//! starts a session, the one request Google bills: a web tileset's root is kept for the run (KEPT_ROOTS), so the
-//! tiles flown again after another map are in the session they began.
+//! starts a session, the one request Google bills: a web tileset's root is asked for once and kept for the run
+//! (KEPT_ROOTS), so the tiles flown again after another map are in the session they began.
 
 use crate::content::{Content, Form, Trouble, decode_content};
 use crate::geo::M4;
+use crate::pace::{Pace, Went};
 use crate::records::{GLB, JSON, Records, content_kind, flatten, is_web};
 use std::collections::VecDeque;
+use std::io::Read;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread::JoinHandle;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
-/// A request's timeout (s)
+/// How long (s) a request may go with nothing coming, and the tree's root's in all. A tile's may take longer, a slow line's
+/// share of it going on coming, but no longer than LONGEST
 const TIMEOUT: u64 = 20;
-/// Fetchers start RAMP_STEP s apart after the first RAMP_FIRST, so connections open a few at a time: 32 opened at
-/// once took 1 to 5 s for their first requests, the root's tilesets among them
-const RAMP_FIRST: usize = 4;
-const RAMP_STEP: f64 = 0.05;
+const LONGEST: u64 = 120;
+/// How much of an answer (bytes) comes between two looks whether its loader is still wanted
+const PART: u64 = 1 << 14;
+/// How a tile that's made up, or a file's, went: there's no line to it
+const NO_LINE: Went = Went::Took(Duration::ZERO);
+/// How often a fetcher waiting for a root another has asked for looks whether its own loader is still wanted (s)
+const LOOK: f64 = 0.1;
 
 /// A web tileset's root as first fetched this run, by its URL and the key it went with, and when. Its links carry the
 /// session its request started (Google's: the one request Google bills, whose session the tiles under it are asked
 /// for in), so a loader made again for the same tiles (a map of them flown again after another: the host's node for
 /// it is a new one, its tileset and loader too) starts from it, in that session, rather than asking for the root
-/// again. Forgotten when the session runs out (forget_session()), so the next one is asked for. Not a file's: a
-/// synthetic tileset is written again for each map's place.
+/// again. It's here from the moment it's asked for, and a loader that needs it meanwhile waits for it (ROOT_ANSWERED):
+/// three maps of Google's passed through before the first root was in were three sessions (the code review of 24
+/// December 2026). Forgotten when the session runs out (forget_session()), so the next one is asked for. Not a file's:
+/// a synthetic tileset is written again for each map's place.
 static KEPT_ROOTS: Mutex<Vec<KeptRoot>> = Mutex::new(Vec::new());
+static ROOT_ANSWERED: Condvar = Condvar::new();
 
 struct KeptRoot {
     url: String,
     key: Option<String>,
-    data: Vec<u8>,
+    /// None while it's being asked for. (Why it didn't come is for those who waited for it: the next asks again)
+    answer: Option<Result<Vec<u8>, Failed>>,
+    /// When it was asked for, then when it came; and by the computer's clock, which goes on while it sleeps
     at: Instant,
+    clock: SystemTime,
 }
 
-/// Whose a job is: the tree's generation, the node, and the node's row's epoch when it was asked for
-pub type Key = (u64, usize, u32);
+impl KeptRoot {
+    fn is(&self, url: &str, key: &Option<String>) -> bool {
+        self.url == url && self.key == *key
+    }
+
+    fn came(&self) -> bool {
+        matches!(self.answer, Some(Ok(_)))
+    }
+
+    /// How long ago (s) that was, a sleep in between counted (an Instant stands still in one, on a Mac and in the headset:
+    /// flown on the next morning, a session that had run out was 10 minutes old by it, and too young to renew. The code
+    /// review of 25 December 2026)
+    fn age(&self) -> f64 {
+        self.at.elapsed().max(self.clock.elapsed().unwrap_or_default()).as_secs_f64()
+    }
+}
+
+/// A web tileset's session: when its root came (which tells it from the next one), and how old it is (s)
+#[derive(Debug, Clone, Copy)]
+pub struct Session {
+    pub came: Instant,
+    pub age: f64,
+}
+
+/// Whose a job is: the tree's generation, the node, and when it was asked for its row's epoch and the tileset's session (its
+/// count)
+pub type Key = (u64, usize, u32, u32);
 
 pub struct Job {
     pub key: Key,
@@ -72,9 +109,10 @@ pub enum Loaded {
     Unread(String),
 }
 
-#[derive(Default)]
 struct Queues {
     jobs: VecDeque<Job>,
+    /// How many of the jobs are fetched at once
+    pace: Pace,
     fetched: VecDeque<(Job, Vec<u8>)>,
     results: VecDeque<(Key, Result<Loaded, Failed>)>,
 }
@@ -83,8 +121,6 @@ struct Shared {
     queues: Mutex<Queues>,
     jobs_ready: Condvar,
     fetched_ready: Condvar,
-    /// The loader told to stop, for the fetchers that haven't started yet
-    stopping: Condvar,
     stopped: AtomicBool,
     requests: AtomicU64,
     received: AtomicU64,
@@ -121,21 +157,21 @@ impl Shared {
         }
     }
 
-    /// A URL's (or a file's) bytes; the key added to a web request's query
-    fn get(&self, url: &str) -> Result<Vec<u8>, Failed> {
+    /// A URL's (or a file's) bytes, and how it went, for the pace; the key added to a web request's query; a web server asked
+    /// once more when no answer comes, or half of one, but not for the tree's root (root())
+    fn get(&self, url: &str, root: bool) -> (Result<Vec<u8>, Failed>, Went) {
         if let Some(planet) = self.form.made_up {
             // (a tile is made up where others are decoded, from its URL alone)
-            if content_kind(url) != JSON {
-                return Ok(Vec::new());
-            }
-            return planet
-                .tileset(url)
-                .map(|t| t.to_string().into_bytes())
-                .map_err(|message| Failed { message, status: None });
+            let made = match content_kind(url) {
+                JSON => planet.tileset(url).map(|t| t.to_string().into_bytes()),
+                _ => Ok(Vec::new()),
+            };
+            return (made.map_err(|message| Failed { message, status: None }), NO_LINE);
         }
         if !is_web(url) {
             let path = url.strip_prefix("file://").unwrap_or(url).split(['?', '#']).next().unwrap_or("");
-            return std::fs::read(path).map_err(|e| Failed { message: format!("{path}: {e}"), status: None });
+            let read = std::fs::read(path).map_err(|e| Failed { message: format!("{path}: {e}"), status: None });
+            return (read, NO_LINE);
         }
         let target = match &self.key {
             Some(key) => format!("{url}{}key={key}", if url.contains('?') { "&" } else { "?" }),
@@ -144,52 +180,84 @@ impl Shared {
         let host = url.split("://").nth(1).and_then(|r| r.split('/').next()).unwrap_or("");
         // A kept-alive connection the server closed fails its next request: once more on another
         let mut last = Failed { message: String::new(), status: None };
-        for _attempt in 0..2 {
-            let response = match self.agent.get(&target).call() {
-                Ok(response) => response,
+        for _attempt in 0..if root { 1 } else { 2 } {
+            let (status, data, took) = match self.ask(&target, root) {
+                Ok(answer) => answer,
                 Err(error) => {
                     last = Failed { message: self.redact(&format!("{host}: {error}")), status: None };
-                    continue;
-                }
-            };
-            let status = response.status().as_u16();
-            let mut body = response.into_body();
-            let data = match body.with_config().limit(1 << 28).read_to_vec() {
-                Ok(data) => data,
-                Err(error) => {
-                    last = Failed { message: self.redact(&format!("{host}: {error}")), status: None };
-                    continue;
+                    // (not once more at once where nothing came for so long: the line's too full, or there is none)
+                    match error {
+                        ureq::Error::Timeout(_) => return (Err(last), Went::Stalled),
+                        _ if self.stopped.load(Ordering::Relaxed) => return (Err(last), Went::Untold),
+                        _ => continue,
+                    }
                 }
             };
             self.requests.fetch_add(1, Ordering::Relaxed);
             self.received.fetch_add(data.len() as u64, Ordering::Relaxed);
             if status != 200 {
-                return Err(Failed {
-                    message: self.redact(&format!("HTTP {status}: {}", error_message(&data))),
-                    status: Some(status),
-                });
+                let message = self.redact(&format!("HTTP {status}: {}", error_message(&data)));
+                return (Err(Failed { message, status: Some(status) }), Went::Untold);
             }
-            return Ok(data);
+            return (Ok(data), Went::Took(took));
         }
-        Err(last)
+        (Err(last), Went::Untold)
     }
 
-    /// The tree's root's tileset: as kept this run for its URL and this key, else fetched (and kept, if it's a web
-    /// one: KEPT_ROOTS)
+    /// One request's answer: its status, its body and how long the body took to come. A tile's is given up with the loader
+    /// (the root's is of use to the next one: it began a session)
+    fn ask(&self, target: &str, root: bool) -> Result<(u16, Vec<u8>, Duration), ureq::Error> {
+        let longest = Some(Duration::from_secs(if root { TIMEOUT } else { LONGEST }));
+        let response = self.agent.get(target).config().timeout_global(longest).build().call()?;
+        let (status, began) = (response.status().as_u16(), Instant::now());
+        let mut body = response.into_body();
+        let mut reader = body.with_config().limit(1 << 28).reader();
+        let mut data = Vec::new();
+        loop {
+            if reader.by_ref().take(PART).read_to_end(&mut data)? == 0 {
+                return Ok((status, data, began.elapsed()));
+            }
+            if !root && self.stopped.load(Ordering::Relaxed) {
+                return Err(std::io::Error::other("the tiles let go").into());
+            }
+        }
+    }
+
+    /// The tree's root's tileset: as kept this run for its URL and this key, or as another loader's request for it just now
+    /// is answered, else fetched (and kept, if it's a web one: KEPT_ROOTS). Asked for once: a request whose answer was cut
+    /// short has started a session all the same
     fn root(&self, url: &str) -> Result<Vec<u8>, Failed> {
+        if !is_web(url) {
+            return self.get(url, true).0;
+        }
         let mut kept = KEPT_ROOTS.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(root) = kept.iter().find(|r| r.url == url && r.key == self.key) {
-            return Ok(root.data.clone());
+        let mut waited = false;
+        while let Some(root) = kept.iter().find(|r| r.is(url, &self.key)) {
+            match &root.answer {
+                Some(Ok(data)) => return Ok(data.clone()),
+                Some(Err(failed)) if waited => return Err(failed.clone()),
+                Some(Err(_)) => break,
+                // (its request is over by now, one way or the other)
+                None if root.at.elapsed() > Duration::from_secs(2 * TIMEOUT) => break,
+                None => {}
+            }
+            if self.stopped.load(Ordering::Relaxed) {
+                return Err(Failed { message: "the tiles let go".into(), status: None });
+            }
+            waited = true;
+            let look = Duration::from_secs_f64(LOOK);
+            kept = ROOT_ANSWERED.wait_timeout(kept, look).unwrap_or_else(|e| e.into_inner()).0;
         }
-        // (not held while it's fetched: another loader's root, or this one's again, waits on no one's request)
-        drop(kept);
-        let data = self.get(url)?;
-        if is_web(url) {
-            kept = KEPT_ROOTS.lock().unwrap_or_else(|e| e.into_inner());
-            kept.retain(|r| !(r.url == url && r.key == self.key));
-            kept.push(KeptRoot { url: url.to_string(), key: self.key.clone(), data: data.clone(), at: Instant::now() });
-        }
-        Ok(data)
+        let put = |mut kept: MutexGuard<Vec<KeptRoot>>, answer| {
+            kept.retain(|r| !r.is(url, &self.key));
+            let (at, clock) = (Instant::now(), SystemTime::now());
+            kept.push(KeptRoot { url: url.to_string(), key: self.key.clone(), answer, at, clock });
+        };
+        put(kept, None);
+        let answer = self.get(url, true).0;
+        put(KEPT_ROOTS.lock().unwrap_or_else(|e| e.into_inner()), Some(answer.clone()));
+        ROOT_ANSWERED.notify_all();
+        answer
     }
 }
 
@@ -203,31 +271,35 @@ fn error_message(data: &[u8]) -> String {
     }
 }
 
-fn fetch(shared: Arc<Shared>, i: usize) {
+fn fetch(shared: Arc<Shared>) {
     to_background();
-    if i >= RAMP_FIRST {
-        let ramp = Duration::from_secs_f64((i - RAMP_FIRST + 1) as f64 * RAMP_STEP);
-        let queues = shared.queues.lock().unwrap_or_else(|e| e.into_inner());
-        let on = |_: &mut Queues| !shared.stopped.load(Ordering::Relaxed);
-        drop(shared.stopping.wait_timeout_while(queues, ramp, on).unwrap_or_else(|e| e.into_inner()));
-    }
     loop {
-        let job = {
+        let (job, began) = {
             let mut queues = shared.queues.lock().unwrap_or_else(|e| e.into_inner());
             loop {
                 if shared.stopped.load(Ordering::Relaxed) {
                     return;
                 }
-                if let Some(job) = queues.jobs.pop_front() {
-                    break job;
+                if queues.pace.room()
+                    && let Some(job) = queues.jobs.pop_front()
+                {
+                    let now = Instant::now();
+                    queues.pace.begin(now);
+                    break (job, now);
                 }
                 queues = shared.jobs_ready.wait(queues).unwrap_or_else(|e| e.into_inner());
             }
         };
-        let fetched = if job.root { shared.root(&job.url) } else { shared.get(&job.url) };
+        let (fetched, went) = match job.root {
+            true => (shared.root(&job.url), Went::Untold),
+            false => shared.get(&job.url, false),
+        };
+        let mut queues = shared.queues.lock().unwrap_or_else(|e| e.into_inner());
+        queues.pace.end(began, went, Instant::now());
+        // (this thread takes the next job; another one, should there be room for one more now)
+        shared.jobs_ready.notify_one();
         match fetched {
             Ok(data) => {
-                let mut queues = shared.queues.lock().unwrap_or_else(|e| e.into_inner());
                 // Tilesets first: what's under them isn't known, nor asked for, till they're in
                 if job.kind == JSON {
                     queues.fetched.push_front((job, data));
@@ -237,7 +309,6 @@ fn fetch(shared: Arc<Shared>, i: usize) {
                 shared.fetched_ready.notify_one();
             }
             Err(failed) => {
-                let mut queues = shared.queues.lock().unwrap_or_else(|e| e.into_inner());
                 // A tileset's root's tile that didn't come: the tileset without it
                 let result = match job.records {
                     Some(records) => Ok(Loaded::Tileset(records, None)),
@@ -292,7 +363,8 @@ fn decode(shared: Arc<Shared>) {
                     continue;
                 }
                 Ok(records) => Ok(Loaded::Tileset(records, None)),
-                Err(message) => Err(Failed { message, status: None }),
+                // (a web server's came whole, or it wouldn't be here)
+                Err(message) => Err(Failed { message, status: is_web(&job.url).then_some(200) }),
             }
         } else {
             // (whatever a tile's bytes can do, a panic too, is a failure of that tile, not the end of this thread:
@@ -318,7 +390,10 @@ impl Loader {
     /// workers fetching and decoders decoding; key: Google's (None: none added); form: how the host takes the tiles
     pub fn new(key: Option<String>, workers: usize, decoders: usize, form: Form) -> Loader {
         let agent: ureq::Agent = ureq::Agent::config_builder()
-            .timeout_global(Some(Duration::from_secs(TIMEOUT)))
+            .timeout_resolve(Some(Duration::from_secs(TIMEOUT)))
+            .timeout_connect(Some(Duration::from_secs(TIMEOUT)))
+            .timeout_per_read(Some(Duration::from_secs(TIMEOUT)))
+            .timeout_per_write(Some(Duration::from_secs(TIMEOUT)))
             .http_status_as_error(false)
             .max_idle_connections(workers + 8)
             .max_idle_connections_per_host(workers + 8)
@@ -326,10 +401,14 @@ impl Loader {
             .build()
             .into();
         let shared = Arc::new(Shared {
-            queues: Mutex::new(Queues::default()),
+            queues: Mutex::new(Queues {
+                jobs: VecDeque::new(),
+                pace: Pace::new(workers),
+                fetched: VecDeque::new(),
+                results: VecDeque::new(),
+            }),
             jobs_ready: Condvar::new(),
             fetched_ready: Condvar::new(),
-            stopping: Condvar::new(),
             stopped: AtomicBool::new(false),
             requests: AtomicU64::new(0),
             received: AtomicU64::new(0),
@@ -341,7 +420,7 @@ impl Loader {
         for i in 0..workers {
             let shared = shared.clone();
             if let Ok(thread) =
-                std::thread::Builder::new().name(format!("earth-fetch-{i}")).spawn(move || fetch(shared, i))
+                std::thread::Builder::new().name(format!("earth-fetch-{i}")).spawn(move || fetch(shared))
             {
                 threads.push(thread);
             }
@@ -366,21 +445,35 @@ impl Loader {
         self.shared.jobs_ready.notify_one();
     }
 
-    /// How long ago (s) the root kept for url and this loader's key was fetched, if one is: its session's age
-    pub fn session_age(&self, url: &str) -> Option<f64> {
+    /// The session of the root kept for url and this loader's key, if one is
+    pub fn session(&self, url: &str) -> Option<Session> {
         let kept = KEPT_ROOTS.lock().unwrap_or_else(|e| e.into_inner());
-        kept.iter().find(|r| r.url == url && r.key == self.shared.key).map(|r| r.at.elapsed().as_secs_f64())
+        let root = kept.iter().find(|r| r.is(url, &self.shared.key) && r.came())?;
+        Some(Session { came: root.at, age: root.age() })
+    }
+
+    /// That session as if the computer had slept so long since: a test's
+    pub fn slept(&self, url: &str, long: Duration) {
+        let mut kept = KEPT_ROOTS.lock().unwrap_or_else(|e| e.into_inner());
+        for root in kept.iter_mut().filter(|r| r.is(url, &self.shared.key)) {
+            root.clock -= long;
+        }
     }
 
     /// The root kept for url and this loader's key forgotten (its session ran out): the next is asked for afresh
     pub fn forget_session(&self, url: &str) {
         let mut kept = KEPT_ROOTS.lock().unwrap_or_else(|e| e.into_inner());
-        kept.retain(|r| !(r.url == url && r.key == self.shared.key));
+        kept.retain(|r| !(r.is(url, &self.shared.key) && r.came()));
     }
 
     /// The next result, if one's in
     pub fn result(&self) -> Option<(Key, Result<Loaded, Failed>)> {
         self.shared.queues.lock().unwrap_or_else(|e| e.into_inner()).results.pop_front()
+    }
+
+    /// How many requests go at once now (pace.rs)
+    pub fn at_once(&self) -> usize {
+        self.shared.queues.lock().unwrap_or_else(|e| e.into_inner()).pace.at_once()
     }
 
     pub fn requests(&self) -> u64 {
@@ -401,7 +494,6 @@ impl Drop for Loader {
         self.shared.stopped.store(true, Ordering::Relaxed);
         self.shared.jobs_ready.notify_all();
         self.shared.fetched_ready.notify_all();
-        self.shared.stopping.notify_all();
         drop(queues);
         crate::threads::let_go(self.threads.drain(..));
     }

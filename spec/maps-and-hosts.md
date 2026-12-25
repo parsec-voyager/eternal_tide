@@ -52,6 +52,13 @@ Written by `tools/export_common.py` (add-on), from the add-on's `flight_settings
 The exporters apply the selected object's scaling config to the settings before writing them
 (`export_common.py:apply_scaling_config`), so `scene` is the flight as it starts.
 
+A map's units are its object's own: one of them is as many of the scene's as the object's scale.
+`export_map.py:flown_from` writes `rig.drone_scale`, `scene.unit_scale` and `auto_scale_max_distance` (in the settings,
+`config` and `configs.default`) in the map's units, and refuses a stretched, skewed or mirrored object. What stays in
+the scene's goes into the map's by `configs` (below), or is no use to a map (`wrap_range`, `min_scale`, `max_scale`).
+In maps exported before 25 December 2026 those three are in the scene's units too: the same, unless the object was
+scaled.
+
 `scene` (`flight_settings.py:scene_settings`): the groups `control_settings`, `control_axes`, `stick_rates`,
 `drone_physics`, `drone_hud` (`SETTINGS_GROUPS`), each every property of the add-on's PropertyGroup by its identifier
 (numbers, booleans, strings for enums, lists for vectors), and `unit_scale` (meters a unit; the Earth's export sets 1).
@@ -80,11 +87,12 @@ the add-on's defaults (`Live::fill`, from `godot/settings_schema.json`, written 
 
 | Field | Type | Meaning | Default |
 |---|---|---|---|
-| `drone_scale` | number | world units a drone meter at the start | 1 (also for 0 or less) |
+| `drone_scale` | number | the map's units a drone meter at the start | 1 (also for 0 or less) |
 | `clip` | [start, end] | the camera's clip planes, drone meters | [0.1, 10000] |
 | `lens` | {`lens` mm, `sensor` mm, `fit` text, `aspect`} | the field of view (`scene.rs:field_of_view`) | none; `fit` AUTO, `aspect` 16/9 |
 | `camera_rotation` | quaternion | the camera's turn in the map's axes at the start | none (drone unturned) |
-| `camera` | quaternion | the camera's turn on the drone | identity |
+| `camera` | quaternion | the camera's turn on the drone, at `camera_tilt` | identity |
+| `camera_tilt` | number (rad) | the Camera Tilt that turn was measured at (a host's that measures its rig in flight); the exporters write none | the map's own `drone_physics.camera_tilt` |
 
 `configs` (`export_common.py:configs`; `scene.rs:configs`): `default` (the scene's `default_config` Text as a table, or
 null: applied when the drone lets go), `frame_inverse` (4 rows of 4: the map object's inverse matrix; default
@@ -308,14 +316,17 @@ copies' `id`s tell which piece that is. Without one of them, the flight starts o
 
 A run's `--tiles=<source>` takes another source in place of the map's. `synthetic` and `synthetic-globe` are made-up
 tilesets for tests (`crates/earth/src/synthetic.rs`: a patch of terrain 2 degrees across about the start; with
-`-globe`, the whole planet at sea level under it), so a test makes no request to Google.
+`-globe`, the whole planet at sea level under it), so a test makes no request to Google. A test (`--test=`) of a map of
+Google's tiles asks for them only with `--tiles=google`: without a `--tiles=` it has none.
 
 The `earth` table becomes a settings group `earth` (`tiles_error`, `tiles_motion`, `tiles_scale_by`, `tiles_valley`,
 `tiles_floor`, `tiles_base`: `ErEarth::apply_earth`).
 
 ### Scene of objects (`<name>.scene.json`)
 
-`scene.rs` (`ErScene`'s load); written by `tools/export_scene.py` beside `<name>.glb` (the meshes, no materials) and
+`scene.rs` (`ErScene`'s load); written by `tools/export_scene.py` beside `<name>.glb` (the meshes, no materials: what's
+in view that has a surface, an object's copies of others joined in one with it, each a node right under the scene; until
+25 December 2026 a parented object's in its parent's, which the load takes out of it) and
 `<name>.triangles` (every triangle, 9 little-endian f64 each, world units, objects in `order`).
 
 | Field | Type | Meaning | Required |
@@ -323,7 +334,7 @@ The `earth` table becomes a settings group `earth` (`tiles_error`, `tiles_motion
 | `name` | text | | yes |
 | `colors` | {`outline`, `background`} | RGBA | yes |
 | `camera` | [x, y, z] | the start, world units | yes |
-| `objects` | table: name to {`location`, `color`, `triangles`, `rotation`, `size`, `flat`, `config`, `target`, `level`} | each object's origin (required), color (sRGB RGBA, required), its count of triangles (required for objects in `order`), rotation (default identity), size (default 0), flat shading (default false), scaling config (or null), the object a click on it selects instead (or null) | yes |
+| `objects` | table: name to {`location`, `color`, `triangles`, `node`, `rotation`, `size`, `flat`, `config`, `target`, `level`} | each object's origin (required), color (sRGB RGBA, required), its count of triangles (required for objects in `order`), its node's name in the glTF (null with nothing to draw; default, for a map exported until 25 December 2026: its own name, with `_` for `.:@/"%`), rotation (default identity), size (default 0), flat shading (default false), scaling config (or null), the object a click on it selects instead (or null) | yes |
 | `order` | list of names | the objects in the triangles file's order | yes |
 | `triangles`, `glb` | text | the files beside it | yes |
 | `selected` | text or null | selected at the start, after a pinned `selected_obj` | no |
@@ -337,8 +348,8 @@ The triangles file must hold exactly as many triangles as `order`'s objects coun
 
 | Call | What it does |
 |---|---|
-| `Live::new(settings, rig, configs, surface)` | the flight derived (`flight: Result<Flight, String>`); `surface`: a map whose loops are the host's (every kind but a scene): the scene's loop is forced off (`derive`) |
-| `set_hold_limits(on)` | hold the scene's scale limits where it doesn't loop (never on a surface map); off at first |
+| `Live::new(settings, rig, configs, surface)` | the flight derived (`flight: Result<Flight, String>`); `surface`: a map whose loops are the host's (every kind but a scene): the scene's loop is forced off, and its wrap, since such a world doesn't repeat (`derive`) |
+| `set_hold_limits(on)` | hold the scene's scale limits where it doesn't loop; on a surface map only while the host can't loop it, whose loops start past them; off at first |
 | `apply_config(config)` | a scaling config applied as a click applies it (below) |
 | `set(group, prop, value)` | one setting changed; refused (and undone) if the type differs or the flight fails |
 | `fill(defaults)` | settings the map lacks, at defaults (group to property to value) |
@@ -347,6 +358,11 @@ The triangles file must hold exactly as many triangles as `order`'s objects coun
 Binding: `_native.Scene(settings, rig, configs=None, surface=False, hold_limits=False)` (JSON text in), with `error`
 (None or the reason), `hold_limits`, `settings` (JSON text), `set(group, prop, value_json)`, `apply_config(json)`,
 `fill(json)` (`py_drone.rs:PyScene`).
+
+Camera Tilt turns the camera on the drone about its own X (`derive`: `rig.camera`, turned by as much as the setting is
+from the tilt it was measured at), as the add-on's rig does. A change in flight tilts the view, and the drone flies on as
+it was. The view a flight starts with is the map's at any tilt, and one flown by the Easy controls is where the hand has
+it: there the drone turns under the camera (`drone.rs:mount`).
 
 ### Float64 and float32 hosts
 
@@ -359,7 +375,10 @@ at most `max_scale / min_scale`.
 ### The drone: `Drone` (`crates/flight/src/drone.rs`)
 
 `Drone::new(flight, position, scale)`: the camera at `position` (world or map units, f64), `scale` world units a drone
-meter, turned as `rig.camera_rotation` less `rig.camera`, its clip planes `rig.clip` times `scale`.
+meter, turned as `rig.camera_rotation` less the camera's turn on the drone (Camera Tilt's), its clip planes `rig.clip`
+times `scale`. Level (`pose.frame`: what Angle and Horizon level to) is the view a flight starts with, turned by tidal
+lock and orbit from there; after the Easy controls, which rest those, it's the view they hand over.
+`stand(position, view)`: put somewhere else, looking another way, as at a start.
 `set_host_clip_start(drone_meters)`: the host's own clip start (its depth buffer's) in place of the scene's.
 
 `frame(flight, features, axes, overrides, dt, surroundings) -> Frame { steps, distance }`:
@@ -407,14 +426,14 @@ point below's heights.
 | `shown()` | the pose to draw now, between the last two steps |
 | `shown_velocity()` | the velocity at the moment of the pose drawn (a host that records the flight at its frames) |
 | `shown_clip()` | the clip planes to draw now (world units) |
-| `view(flight)`, `camera_rotation(flight)` | where the camera looks, its 3 x 3 rotation (shown) |
+| `view()`, `camera_rotation()` | where the camera looks, its 3 x 3 rotation (shown) |
 | `view_scale()` | world units a viewer's meter (`shown().scale * shown_camera_scale()`: the camera's own size, at the moment of the pose drawn) |
 | `fog_distance(scene)` | the fog's distance for the scene's (drone m), following lens clip |
 | `readouts_with(flight, clock)` | the HUD's readout lines |
 | `features.flown` | what the last step's physics was given: the commands, the parameters, the share of its move made (a host that records inputs) |
-| `state()` / `follow(state)` | the drone as drawn, as JSON (the spectator view's), and set to one (held: no step flown); with `jumps`, the core's count of its wraps and loops: `blend_states()` blends no two states with one between them |
+| `state()` / `follow(state)` | the drone as drawn, as JSON (the spectator view's), and set to one (held: no step flown); with `camera`, the camera's turn on the drone (a state without one, logged before 25 December 2026, keeps the map's), and `jumps`, the core's count of its wraps and loops: `blend_states()` blends no two states with one between them |
 
-Binding: `pose`, `shown()`, `shown_velocity()`, `clip`, `shown_clip()`, `view(scene)`, `readouts(scene, clock)`, `flown`,
+Binding: `pose`, `shown()`, `shown_velocity()`, `clip`, `shown_clip()`, `view()`, `readouts(scene, clock)`, `flown`,
 `state()`, `follow(json)`.
 
 ### Relabels and rides: the host's own moves
@@ -494,6 +513,7 @@ All under `vectors/`; formats in [vectors.md](vectors.md).
 | `engine/` | the map engine against the add-on's Python, exactly (bars, below, levels, frames, spheres, fractals, Mandelbrot, whole maps `map_<name>.json`) | `crates/engine/tests/*.rs` (`common::vectors`, `common/sub_map.rs`), parts in `python/tests/test_engine.py` |
 | `flight/` | `scene_monkey_smooth.json`: a map's `scene`, `rig`, `configs` | `crates/flight/tests/hold_limits.rs`, `python/tests/test_engine.py` (`test_drone`) |
 | `maps/` | one small map file of each kind, copied from `godot/maps/` | `crates/flight/tests/maps.rs` |
+| `starts/` | flights of those maps in every flight mode, as Blender flew them | `blender/tools/checks/same_start.py`, `godot/tests/same_start.gd` |
 
 `crates/flight/tests/maps.rs` holds each file in `vectors/maps/` to the required fields and types this spec lists for
 its kind (by suffix), and checks its flight block makes a flight (`Live::new`), with its `config` and its

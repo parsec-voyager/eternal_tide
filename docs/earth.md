@@ -10,6 +10,10 @@ Google's Photorealistic 3D Tiles, flown on the Mac, in the Quest 3 and in Blende
   `EarthGround`: `crates/python/src/py_earth.rs`). Its Earth is a sphere map, so the tiles are moved onto a
   sphere as they load (`geo::Globe::Sphere`: the same latitude, longitude and height), and each of its viewports
   is a view with its own selection, the ground measured in the drone's. Its `tiles3d.py` draws them.
+- The loader asks for as many tiles at once as the line carries (`pace.rs`): 4 to begin with, up to 48 (24 in the
+  headset) while they come quickly, half as many when one takes over 5 s, 2 at the least. A request is given up when
+  nothing came for 20 s, not for taking long. On a line of 1 Mbit/s, tiles of 100 kB: 112 in 95 s; with 48 always at
+  once it was 1. On lines of 25 Mbit/s and more it makes no difference.
 - The Godot node `ErEarth` (`crates/godot/src/earth.rs`), with `godot/air.gdshaderinc` and `earth_sky.gdshader`;
   `main.gd` picks it for `*.earth.json` maps.
 - The tileset runs on the frame's thread (selection well under 1 ms); the loader's threads only fetch and
@@ -93,7 +97,13 @@ and Tokyo holds; `--dive=<s>`) in one command.
 - The quota is 12,000 tile requests a minute (200 a second).
 - Every run that flies Google's tiles, a test's too, starts a billed Google session (a "root request"): count them, and
   prefer the free tests. All the run's maps of them share it (`KEPT_ROOTS`, `crates/earth/src/loader.rs`), until it runs
-  out.
+  out: one that needs the root while another's request for it is under way waits for that.
+- A session lasts about three hours. Refused after that, the tiles are asked for in a new one (a billed root request, at
+  most one in half an hour), and those loaded stay meanwhile (`InSession`, `crates/earth/src/tileset.rs`). Whether
+  Google serves a link in another session than the one it came in isn't known: if not, the planet is loaded again from
+  the new session's root, without another request for it.
+- A test asks Google for its tiles only with `--tiles=google` among its arguments. Without it, or without a key, nothing
+  is asked for.
 - A map's file changed while it's flown (`godot/reload.gd`) keeps the tiles as they're loaded, and no request is made,
   unless it names other tiles or another shape (`ErEarth.take_tiles()`).
 

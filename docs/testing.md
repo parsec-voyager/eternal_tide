@@ -34,10 +34,11 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   after the merge.
 - **The Rust tests** elsewhere: `cargo nextest run --cargo-profile quick` (cargo-nextest: `brew install cargo-nextest`),
   or `cargo test --profile quick` without it. The quick profile leaves out the link-time optimization, which was done
-  over again for each of 65 test programs (79 s to build in place of 354, on 4 cores), and the tests run as fast; nextest
-  runs all the files' tests side by side (2 minutes in place of 6). `.config/nextest.toml` has the two that hold an
-  answer to a time, run alone. What ships is still built by the release profile, and main's Python tests run on that (a
-  pull request's on a wheel of the quick one).
+  over again for each test program (79 s to build 65 of them in place of 354, on 4 cores), and the tests run as fast;
+  nextest runs all the files' tests side by side (2 minutes in place of 6). They're those of the workspace's
+  `default-members` (Cargo.toml): a new crate with tests belongs there, and `test_tools.py` says so if it isn't.
+  `.config/nextest.toml` has the two that hold an answer to a time, run alone. What ships is still built by the release
+  profile, and main's Python tests run on that (a pull request's on a wheel of the quick one).
 - **The game's tests side by side:** on the user's Mac `tools/regress.sh` flies those marked `@beside` in
   `tools/regress_tests.txt` three at once (`LANES=1` one after another), the others alone before them, while the Mac is
   cool. Most of their time is waiting for a map or flying it in real time. One that doesn't pass beside others is flown
@@ -91,8 +92,9 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   --region=0.7 --bend=0.67`. What they cost a frame (the trees too: `--maps=fork.copies`): `tests/march_time.gd`, which
   tells the pixels each time was for. Automatic resolution in a headset (`march_share.rs`): its rule on a made-up
   headset (`cargo test -p eternal_return_godot march_share`), the picture there in both eyes all along while the
-  share changes (`tests/xr_march_auto.gd` on the stand-in), and the real one's rate by `march_time.gd --auto`. The lens clip held out near them (the drone stays where it is):
-  `tests/fractal_lens_clip.gd`.
+  share changes (`tests/xr_march_auto.gd` on the stand-in), and the real one's rate by `march_time.gd --auto`. The lens
+  clip held out near them (the drone stays where it is), and over a sphere, the Mandelbrot floor and in the rooms:
+  `tests/fractal_lens_clip.gd`. That a click at the wall ahead selects it, and at the sky lets go: `tests/march_click.gd`.
   A test that dives at random has to pass with other random numbers too: another system's last digits make it another
   dive.
 - **The maps made of copies (`copies.rs`), and what's shared by every fractal (`place.rs`, `surface.rs`):** the
@@ -118,6 +120,18 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   and no colors: those are `copies_flight.gd`'s, in a window. At a small one its pixels are big and the pieces picked
   few pixels wide, which finds more (`--resolution 320x180`). The panel's lines leave them alone:
   `tests/blender_lines.gd --none`.
+- **The point below, a level's cells, or what of the floor is built, on a cells map:** random short dives over odd
+  shapes (`crates/surface/tests/random_dives.rs`: corners, seams and open edges on purpose, to 130 levels down, with a
+  check after every frame against plain searches of its own). Every run of the Rust tests makes 200, half a minute;
+  after such a change make some thousands of others (3 to 5 minutes a thousand on 4 cores):
+  `DIVES="2000 on from 100000" cargo test --release -p eternal_return_surface --test random_dives`. One that fails says
+  its seed, and `DIVES="1 on from <seed>"` makes it again. Each night GitHub makes 5,000 no run made before, on main
+  (`.github/workflows/dives.yml`; `gh workflow run dives.yml --ref <branch>` for a branch, with
+  `-f dives="20000 on from 100000"` for others): a night that fails mails whoever last changed its hour. The first
+  twenty thousand found six faults no test or review had seen, among them heights up to half off and a floor squashed
+  onto one line. A fault found gets a small test of its own beside its mend: a seed is another dive as soon as a shape
+  or a check is added. They don't see jumps from frame to frame or colors, and fly no rule maps (Penrose, Darb), 3D
+  frames or builder threads.
 - **Engine optimizations meant to keep results:** cut both ways in place over a pilot's flight replay and compare
   (tiles and window); the engine's tests for pure arithmetic.
 - **The core, its Python binding or a vector:** the Rust tests ("Quick tests" above has the quickest way) and
@@ -130,6 +144,13 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
 - **Threaded code:** run concurrency tests 24 copies at once on the Mac before pushing, and the branch on Windows on ARM
   too (`gh workflow run wheels.yml --ref <branch>`): a race once showed only on that slow machine, which runs for main
   and a release, not for a pull request.
+- **What reads a keyboard, gamepad, radio or Quest controller (`helm.gd` says who flies), and the panel's own devices:**
+  `tests/who_flies.gd` (devices plugged, pulled out and swapped, the panel opened and shut in between), and
+  `tests/xr_handover.gd` in a made-up headset. `tests/joypads.gd` makes up a radio or a gamepad for a test, down to the
+  events Godot sends for a real one: none has to be plugged in, and one that is doesn't count.
+- **The panel's numbers and what it shows:** `tests/ui_typed.gd` types them; `tests/loop_shown.gd` holds the Loop and
+  Scale Limits shown on each kind of map against what they do there. A setting that does nothing on a kind of map isn't
+  shown there (`"on"` in `ui_layout.json`).
 - **The menu, the lesson or the Easy controls:** `tests/menu_check.gd` (with `--menu`), `tests/lesson_check.gd` (a
   made-up beginner flies it with each device), `tests/lesson_lets_go.gd` (what the lesson turned stops with it, whatever
   flies), `tests/easy_controls.gd`, `tests/menu_watching.gd` (a Mac that follows a pilot: with `--menu --spectator`),
@@ -143,7 +164,7 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   `scaling_3d_scale` too (`low_pass::lens()`). A test's or a movie's view is always drawn whole, without
   `--auto-resolution`.
 - **What the game says where it can't run (`start.gd`):** `tools/start_check.sh <out>` (Linux): with no Vulkan, with the
-  extension away, and drawn by the processor.
+  extension away, and drawn by the processor. `tests/pressed_as_it_loads.gd`: keys pressed before the first frame.
 - **The headset's code, for a PC's headset too** (`xr.gd`, `menu.gd`, the settings' defaults, `vr_controllers.tres`):
   `tools/regress.sh <out> standin`, 8 minutes on any Linux machine, no headset and no graphics chip needed (what to
   install: `tools/stand_in_headset.sh`'s head). It flies the PC headset's test (`pc_headset`: its own defaults, every
@@ -166,6 +187,12 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   autopilot's dive and by the sticks; `--with=<file>` for another shape under the drone). A tree without a top fails its
   CLIMB with "another SIZE": the drone grows past its start there, as it's meant to. One run at a time: they share a
   folder.
+- **How a flight starts, a flight mode, Camera Tilt, or what the drone's flight reads of a map's settings:**
+  `tests/same_start.gd` (20 s, headless): the repo's maps flown in every flight mode by the sticks, the view, the speed
+  and the readouts held to flights of the same maps in Blender (`vectors/starts/flights.json`, which the add-on's
+  `tools/checks/same_start.py -- --write` writes). When the flight is meant to change, it changes in both, and the file
+  is written anew. For maps of your own: the check with `--write <file> <maps>`, the test with
+  `--flights=<file> --maps-in=<folder>`.
 - **A new thread, a map let go, or a function of a script's handed to Godot to call later:** `tools/quit_check.sh <out>`:
   the app closed right after a load, in a dive and in a map's change, with the engine really taken out of memory as the
   headset does (Linux; a thread still at work then falls and is named), and as a map's picture is read and saved (Linux
@@ -443,7 +470,8 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-03 the Earth had no network-free test -> `--tiles=synthetic`, `tests/earth_synthetic.gd`, crates/earth's tests.
 - 12-04 one picture is not two eyes (the Earth's orb at different angles per eye) -> look at both halves of the
   headset's `.full.png` for anything placed by where the eye is.
-- 12-04 a controller's whole way in was never tested -> `tests/radio_panel.gd` moves a connected joystick's real axes.
+- 12-04 a controller's whole way in was never tested -> `tests/radio_panel.gd` moves a joystick's axes (since 12-25 a
+  made-up one's, everywhere: it had run only by hand, a radio plugged in).
 - 12-05 per-frame script errors hidden behind a PASS -> every test counts script errors into its verdict.
 - 12-05 nothing compared the plain surface with the design -> `tests/surface_under_design.gd`.
 - 12-06 one map, one aim -> `tests/click_what_you_see.gd` on all maps of a kind before saying a kind works.
@@ -698,6 +726,12 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-25 no two copies of the game had been open at once on one settings' file: each saved all of them as it had found
   them, and so undid what had been changed in the other (found by a code review) -> `profile_two.gd` opens a second copy
   between two changes of its own.
+- 12-25 a spectator had never stopped reading for as long as the cable's stream takes to fill, a minute or so: the
+  pilot's game stood still till it read again (found by a code review) -> `link_stalled.gd` sends 20 MB to one that
+  reads nothing.
+- 12-25 a spectator was only ever sent what a pilot sends: a state with a world 100,000 levels down, or a packet said to
+  be 4 GB, hung it or filled its memory, from anyone on the network (found by a code review) -> `follow_refused.gd`
+  hands each kind of map worlds no flight comes to, `link_strangers.gd` the cable what isn't a pilot's.
 - 12-24 `xr_shape_sky.gd` held every view to the display's rate at its start: the headset had the app at 90 Hz for its
   first half second, so four views at 72 were told slow (most likely: the rate it read was never said) -> it's read at
   each view, and said.
@@ -748,6 +782,13 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   answered no control, in no map, without a word -> `follow_nobody.gd`.
 - 12-25 a download was only flown by the autopilot, on a new profile: neither of those two showed -> `flown_by_hand.gd`, in
   the exported app too (`tools/game_release.sh`).
+- 12-25 every test touched its first key with the game long up: a key, a mouse button or a trigger pressed as it loaded
+  closed it in its first frame (the node that looks at the computer first, `start.gd`, was still there, and any key
+  closes its message), in the headset 2 starts of 2 -> `pressed_as_it_loads.gd`, and a key at the start of
+  `flown_by_hand.gd`, so in the exported app too.
+- 12-25 the app was only closed with a map loaded: closed while The Forest loaded, it stayed for good with no window, 5 of
+  30 times on Linux. Godot 4.7.2 never ends if work of low priority (its shaders') is still queued as it begins to close
+  -> `tools/quit_check.sh`'s `busy`, which hung every time.
 - 12-25 no smooth map had been made with more than some hundred faces, or with a face of more than a few dozen sides:
   Blender's Tile Selected Object froze for 17 s on a cylinder of 128 sides, and for minutes past 20,000 faces (found by a
   code review) -> `round_and_dense_smooth_maps_take_seconds` (crates/surface/tests/flown.rs), a limit ten times what they
@@ -760,6 +801,29 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   still, and not a word of why; Esc only hid the mouse then -> `cant_fly.gd`. The exporters wrote such maps as well: a
   tree the engine refuses, a scene with no camera -> `copies_problem()` asked first (test_engine.py's
   `test_copies_map`), blender/tools/copies_check.py and ci_register.py.
+- 12-25 no tree had been flown through whose copies lie in each other: with three branches at 0.75 the game stood still in
+  the crown, its memory filling (found by a code review) -> `a_crown_of_copies_in_each_other_is_flown_through`
+  (crates/engine/tests/copies.rs), all a frame asks at each place of a way through.
+- 12-25 a level's cells by a smooth map's corner of three to five faces were held to nothing but one another: bars at the
+  edge of what a level draws were missing there, now and then all of a face's (found by random dives) ->
+  `every_cell_in_reach_by_a_corner_is_found` (crates/surface/tests/cells_by_corners.rs), every cell round such corners
+  looked at one by one. The same for a triangle's long side, past which a level that only just came over it had no bars
+  -> `every_cell_in_reach_over_a_long_side_is_found` (the same file).
+- 12-25 the point below on flat maps was only asked over boxes, beside whose sides no other face is nearer: by a corner
+  whose faces fold up and down, off an open mesh's rim and beside a room's wall the height was up to 2.7 times too much
+  (found by a code review, and by random dives) -> `no_other_face_round_a_corner_is_nearer`
+  (crates/surface/tests/nearest_on_flat_faces.rs), against every triangle round.
+- 12-25 smooth maps with an open edge were asked for the point below only right by the edge, and by their other corners
+  not between 2^24 and 2^32 cells across a face: out past the edge the height was up to 4 times too much, and 25 to 32
+  levels down by a corner the point was cells away from where it was said to be (found by a code review, and by random
+  dives) -> `off_an_open_edge_the_nearest_of_it_is_found`, `a_corner_off_the_border_is_told_exactly` and
+  `the_point_below_is_no_further_than_where_the_world_begins` (crates/surface/tests/deep_by_borders.rs).
+- 12-25 the point below was asked for beside a smooth map's corners, never straight over one of many faces: 27 to 31
+  levels down, over eight quads or more, the height was up to half off (found by random dives) ->
+  `straight_over_a_corner_of_many_faces_the_point_below_is_told_exactly` (the same file).
+- 12-25 no floor past 40 levels was looked at over an open edge: past some 105, over one of triangles, it was all on one
+  line half the time (found by random dives) -> `the_floor_over_an_open_edge_of_triangles_is_whole` (the same file), as
+  much in bars 130 levels down as at 60.
 - 12-25 every picture was taken with the ground under the drone in view: with the lens clip pushed out past it, the map's
   own surface went on under the ground's near edge, and past 2^34 cells to a smooth face lay up to 210 units off
   the ground, seen through the part that's cut -> `ground_near_edge.gd` (where the surface ends, against where the view
@@ -770,3 +834,20 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   dives between 50 and 117 decades down -> `a_drone_between_two_walls_can_move` (crates/engine/tests/march.rs). To see
   it flown, a dive has to go past 1e50 and look about when it gets no further: one that only goes the way it's told is
   caught between the estimate's own waves.
+- 12-25 no test was where two of a mesh's parts meet, deep down: past 24 halvings (a substitution map; some 20, a cells
+  map) the floor's pattern was on the part under the drone alone, and a monkey's head was bare beside its eye, or a
+  Penrose monkey's 3D frames gone altogether -> `where_two_shapes_cross_both_stay_however_deep`
+  (crates/engine/tests/near_cuts.rs) and `where_two_parts_cross_both_have_cells_however_deep` (cells.rs), down to 1,060
+  and 1,100 halvings, and `crossing_parts.gd` in the game, which puts a second part through a map's face.
+- 12-25 the tests of `crates/surface` ran only where someone ran them by hand: `cargo nextest run`, GitHub's and the
+  Mac's, takes the workspace's `default-members`, and that crate wasn't one -> it is, and `test_every_crates_tests_run`
+  (python/tests/test_tools.py) holds every crate with tests to it.
+- 12-25 no test flew a scene map of its own (their files aren't in git), and none anywhere had an object parented to
+  another: each was drawn far from where it's hit (found by a code review) -> regress `scene_places`, which makes up its
+  maps.
+- 12-25 nothing ever changed Camera Tilt in the game, nor flew the same sticks in both programs: the setting turned
+  nothing, or the drone instead of the camera, for as long as the game has had it (found by a code review) ->
+  `crates/flight/tests/tilt.rs`, and `same_start.gd` with the add-on's `tools/checks/same_start.py`.
+- 12-25 the Easy controls were flown and the pilot's were flown, never one after the other round a globe: Angle and
+  Horizon then leveled the view upside down (found by a code review) -> `after_easy_level_is_the_view_its_handed_over_with`
+  (crates/flight/tests/level.rs).

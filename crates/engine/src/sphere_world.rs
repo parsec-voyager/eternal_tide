@@ -88,9 +88,9 @@ impl World {
         if n < 0 {
             return None;
         }
-        let big_n = IBig::ONE << n as usize;
-        let size = |c: &IBig| IBig::from(c.unsigned_abs());
-        if anchor.iter().map(size).max() != Some(big_n) {
+        // (one with the wrong digits is none of 2^n: no need to make 2^n)
+        let most = anchor.iter().map(|c| c.unsigned_abs()).max()?;
+        if most.bit_len() as i64 - 1 != n || IBig::from(most) != IBig::ONE << n as usize {
             return None;
         }
         let (folded, g) = chart::fold_point(&anchor);

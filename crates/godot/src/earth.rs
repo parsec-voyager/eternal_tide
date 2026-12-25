@@ -429,6 +429,13 @@ impl INode3D for ErEarth {
     }
 }
 
+/// Whether this run may ask Google for its tiles: a test (--test=) only when it's told to fly them, by --tiles=google.
+/// Each run of one is a session its owner pays for, and one started on a map of Google's without --tiles= asked for one
+/// unseen (the code review of 24 December 2026)
+fn google_allowed(arguments: &[String]) -> bool {
+    !arguments.iter().any(|a| a.starts_with("--test=")) || arguments.iter().any(|a| a == "--tiles=google")
+}
+
 /// Google's key (never printed): the environment's, else the file in the user's configuration, else user://'s
 fn google_key() -> Option<String> {
     let clean = |text: String| text.lines().next().map(|l| l.trim().to_string()).filter(|k| !k.is_empty());
@@ -529,7 +536,7 @@ impl ErEarth {
         if path.starts_with("res://") || path.starts_with("user://") {
             source = format!("{kind}{}", ProjectSettings::singleton().globalize_path(path));
         }
-        // A test's --tiles=<source> in place of the map's; "synthetic": a small made-up tileset about where the drone
+        // A run's --tiles=<source> in place of the map's; "synthetic": a small made-up tileset about where the drone
         // starts, written into the user's folder (eternal_return_earth::synthetic: no network, no Google). The run's
         // arguments as main.gd has them (args.gd: in the headset they're a file's, which the command line doesn't have)
         let arguments = crate::user_args();
@@ -566,8 +573,13 @@ impl ErEarth {
             };
             source = write(std::path::Path::new(&folder), (lat.to_degrees(), lon.to_degrees()), 2.0, 7)?;
         }
-        let key = if source == GOOGLE { google_key() } else { None };
-        if source == GOOGLE && key.is_none() {
+        let told = google_allowed(&arguments);
+        let key = if source == GOOGLE && told { google_key() } else { None };
+        if source == GOOGLE && !told {
+            godot_warn!(
+                "ErEarth: no tiles. A test asks for Google's only with --tiles=google: each time is a session its owner pays for"
+            );
+        } else if source == GOOGLE && key.is_none() {
             godot_warn!(
                 "ErEarth: no Google Maps key (GOOGLE_MAPS_API_KEY, ~/.config/eternal_return/google_maps_key or user://google_maps_key)"
             );
@@ -931,7 +943,6 @@ impl ErEarth {
     /// The drone put at a point of the map, its camera's axes there (right, above and along its view), its size kept in step
     /// with its height as auto scale would have it
     fn stand_at(&mut self, at: V3, [right, above, view]: [V3; 3]) {
-        use eternal_return_core::physics::quat_multiply;
         // The camera's rotation: its x to the right, its y above, its -z the view (as a quaternion w, x, y, z)
         let m = [[right[0], above[0], -view[0]], [right[1], above[1], -view[1]], [right[2], above[2], -view[2]]];
         let trace = m[0][0] + m[1][1] + m[2][2];
@@ -948,12 +959,8 @@ impl ErEarth {
             let s = (1.0 + m[2][2] - m[0][0] - m[1][1]).sqrt() * 2.0;
             [(m[1][0] - m[0][1]) / s, (m[0][2] + m[2][0]) / s, (m[1][2] + m[2][1]) / s, 0.25 * s]
         };
-        let c = self.live.flight.as_ref().map_or([1.0, 0.0, 0.0, 0.0], |f| f.camera);
         let before = self.ground.base_height(self.drone.pose.position);
-        self.drone.pose.position = at;
-        self.drone.pose.orientation = quat_multiply(q, [c[0], -c[1], -c[2], -c[3]]);
-        // (level from here on, as a new drone's: Drone::new())
-        self.drone.pose.frame = self.drone.pose.orientation;
+        self.drone.stand(at, q);
         // (the valley level there isn't known yet: over the lowest, till the tiles are in)
         self.ground = Ground::new(self.ground.settings, self.globe);
         let after = self.ground.base_height(at);
@@ -980,13 +987,7 @@ impl ErEarth {
         self.selected.nearest(&mut self.live);
         let (Ok(flight), Some(tiles)) = (self.live.flight.as_ref(), self.tiles.as_mut()) else { return };
         self.ground.follow_base(tiles, self.drone.pose.position);
-        // (the floor by the lens clip as it is, but never past its rest: the floor is a share of the clip's reach, the
-        // clip goes with the drone's scale and auto scale sizes the drone by its height, so a lens made long enough
-        // had the floor outgrow the height, lift the drone and grow with it: the user's Earth flight of 14 December,
-        // the lens at 9.4 times its rest, the drone lifted 2.8 km in 1.3 s. Made longer, the lens cuts into the
-        // ground, as it's meant to; made shorter, the drone may come that much nearer)
-        let rest = self.drone.clip_rest() * self.drone.camera_scale * self.drone.pose.scale;
-        let clip_reach = self.drone.features.clip_start.min(rest) * self.corner;
+        let clip_reach = self.drone.clip_reach() * self.corner;
         let mut around = Around {
             globe: self.globe,
             tiles,
@@ -1068,11 +1069,11 @@ impl ErEarth {
     /// follower's selection is its pilot's (follow()): nothing.
     #[func]
     fn select_center(&mut self) {
-        let (Ok(flight), Some(tiles)) = (self.live.flight.as_ref(), self.tiles.as_mut()) else { return };
+        let (Ok(_), Some(tiles)) = (self.live.flight.as_ref(), self.tiles.as_mut()) else { return };
         if self.following {
             return;
         }
-        let (from, way) = (self.drone.shown().position, self.drone.view(Some(flight)));
+        let (from, way) = (self.drone.shown().position, self.drone.view());
         let reach = self.drone.features.clip_end;
         let ground = tiles.ground(from, way, (length(from), f64::INFINITY)).is_some_and(|t| t > 0.0 && t <= reach);
         let hit = ground
@@ -1477,5 +1478,18 @@ impl ErEarth {
                 .tiles
                 .as_ref()
                 .is_some_and(|t| t.latest().is_some_and(|s| s.complete && s.wanted() == 0) && t.requests().1 == 0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::google_allowed;
+
+    #[test]
+    fn a_test_asks_google_only_when_told_to() {
+        let run = |arguments: &[&str]| google_allowed(&arguments.iter().map(|a| a.to_string()).collect::<Vec<_>>());
+        assert!(run(&["--map=res://maps/google_earth.earth.json"]));
+        assert!(!run(&["--map=res://maps/google_earth.earth.json", "--test=res://tests/shape_views.gd"]));
+        assert!(run(&["--test=res://tests/earth_view.gd", "--tiles=google"]));
     }
 }

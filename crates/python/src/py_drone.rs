@@ -17,10 +17,11 @@ fn json(text: &str, what: &str) -> PyResult<Value> {
 }
 
 /// A scene's flight: its settings groups (the add-on's names: control_settings, control_axes, stick_rates,
-/// drone_physics, drone_hud, ...), its rig (the drone's scale, the camera's clip, lens and rotation) and its scaling
-/// configs' frame (configs: the export's, None for an identity frame), surface: a surface map's (whose loops are its
-/// world's), hold_limits: the scene's scale limits held where it doesn't loop at them (Blender draws in float32: its
-/// drone scaled past them rounds to a scale of 0; never on a surface map, whose loops are the host's:
+/// drone_physics, drone_hud, ...), its rig (the drone's scale, the camera's clip, lens and rotation; "camera_tilt": the
+/// Camera Tilt its camera was measured at, else the settings' own) and its scaling configs' frame (configs: the
+/// export's, None for an identity frame), surface: a surface map's (whose loops are its world's, and which has no
+/// wrap), hold_limits: the scene's scale limits held where it doesn't loop at them (Blender draws in float32: its
+/// drone scaled past them rounds to a scale of 0; on a surface map only while the host can't loop it:
 /// Live::set_hold_limits()). error is None while the settings make a flight, else what's wrong.
 #[pyclass(name = "Scene", module = "eternal_return_core._native")]
 pub(crate) struct PyScene(pub(crate) Live);
@@ -153,8 +154,8 @@ impl PyDrone {
     }
 
     /// Which way the camera looks (a unit vector)
-    pub(crate) fn view(&self, scene: &PyScene) -> (f64, f64, f64) {
-        let [x, y, z] = self.0.view(scene.0.flight.as_ref().ok());
+    pub(crate) fn view(&self) -> (f64, f64, f64) {
+        let [x, y, z] = self.0.view();
         (x, y, z)
     }
 

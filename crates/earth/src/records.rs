@@ -117,6 +117,23 @@ pub fn resolve(base: &str, uri: &str) -> String {
     }
 }
 
+/// The session a link carries (its query's "session", as Google's do), if it does
+pub fn session_of(url: &str) -> Option<&str> {
+    split(url).2.split('&').find_map(|p| p.strip_prefix("session=")).filter(|id| !id.is_empty())
+}
+
+/// A link asked for in another session than the one it carries; one that carries none, as it is
+pub fn in_session(url: &str, session: &str) -> String {
+    match session_of(url) {
+        Some(old) if old != session => {
+            // (split()'s parts are the URL's own: where the id begins in it)
+            let at = old.as_ptr() as usize - url.as_ptr() as usize;
+            format!("{}{session}{}", &url[..at], &url[at + old.len()..])
+        }
+        _ => url.to_string(),
+    }
+}
+
 fn numbers(value: &Value) -> Vec<f64> {
     value.as_array().map(|a| a.iter().filter_map(|x| x.as_f64()).collect()).unwrap_or_default()
 }

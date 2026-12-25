@@ -1,22 +1,15 @@
 """Build the Mandelbrot floor test map for the Zero Gravity Drone add-on, from eternal_return.blend.
 
 Usage:
-    Blender -b eternal_return.blend --python build_mandelbrot.py -- <output.blend> [--exact] [--overwrite-map-changes]
+    Blender -b eternal_return.blend --python build_mandelbrot.py -- <output.blend> [--overwrite-map-changes]
 
---exact builds the floor for the add-on's mandelbrot.py instead of the prototype script: the mapping kept exactly
-(mandelbrot_c, mandelbrot_anchor, mandelbrot_scale, written by that module from the repo), the scene's
-"mandelbrot_object" naming the floor's object, and the plane shown as its bounds from the start (the add-on draws the
-floor and selects the plane on a click that hits nothing). No prototype script.
+A flat floor painted with the Mandelbrot set, drawn per pixel on the GPU by the add-on's mandelbrot.py, which finds it
+by the scene's "mandelbrot_object".
 
-A flat floor painted with the Mandelbrot set, drawn per pixel on the GPU by mandelbrot_floor.py,
-which the map holds as a text (external, so a fixed script on disk reloads): run it in the Text Editor to start
-drawing. The floor is a prototype: no add-on changes, and the zoom ends around 1e-13 of the set's width (the float64
-reference orbit's limit).
-
-The map's object, Mandelbrot, is a plane at the origin, 200 km across: what you click, and what auto scale measures to
-in mesh mode, so loops happen about the point under the drone and the drone never drifts off it. Its custom
-properties hold the floor's mapping, c = center + units_per_meter * (p - anchor), which the floor script scales with
-every loop, and its look (see the script).
+The map's object, Mandelbrot, is a plane at the origin, 200 km across: what auto scale measures to in mesh mode, so
+loops happen about the point under the drone and the drone never drifts off it. It shows as its bounds, since the
+add-on draws the floor in its place, and a click that hits nothing selects it. Its custom properties hold the floor's
+mapping from the map to the set, kept exactly (mandelbrot_c, mandelbrot_anchor, mandelbrot_scale), and its look.
 
 The drone starts 9 m above Seahorse Valley, between the main cardioid and the period-2 bulb, looking along +X (the
 real axis, toward the cardioid), with the whole set stretching away to the horizon.
@@ -31,11 +24,9 @@ ARGS = sys.argv[sys.argv.index("--") + 1:]
 OUTPUT_PATH = os.path.abspath(ARGS[0])
 OUTPUT_DIR = os.path.dirname(OUTPUT_PATH)
 MAP_NAME = os.path.splitext(os.path.basename(OUTPUT_PATH))[0]
-EXACT = "--exact" in ARGS
 HERE = os.path.dirname(os.path.realpath(__file__))     # tools/map_builds, through a link to this script too
 REPO = os.path.dirname(os.path.dirname(HERE))
 sys.path[:0] = [HERE, os.path.join(REPO, "tools")]
-FLOOR_SCRIPT = os.path.join(HERE, "mandelbrot_floor.py")
 
 NAME = "Mandelbrot"
 PLANE_HALF = 100000.0
@@ -133,29 +124,18 @@ def build_floor(config_text):
     mesh.from_pydata([(-h, -h, 0.0), (h, -h, 0.0), (h, h, 0.0), (-h, h, 0.0)], [], [(0, 1, 2, 3)])
     obj = bpy.data.objects.new(NAME, mesh)
     bpy.context.scene.collection.objects.link(obj)
-    # Dark, for where the floor script isn't drawing
+    # Dark, for where the add-on isn't drawing the floor
     obj.color = (0.02, 0.02, 0.03, 1.0)
     obj["scaling_config"] = config_text
-    if EXACT:
-        # The mapping as the repo's add-on module writes it, loaded as part of its package, for the modules it imports
-        sys.path.insert(0, REPO)
-        import importlib
-        module = importlib.import_module("eternal_return.mandelbrot")
-        module.Mapping.write_new(obj, complex(*START_C), UNITS_PER_METER)
-        bpy.context.scene[module.SCENE_KEY] = obj.name
-        obj.display_type = 'BOUNDS'
-        for name, value in module.DEFAULTS.items():
-            obj[name] = value
-        return obj
-    obj["mandelbrot_center"] = START_C
-    obj["mandelbrot_anchor"] = (0.0, 0.0)
-    obj["mandelbrot_units_per_meter"] = UNITS_PER_METER
-    obj["iterations"] = 200
-    obj["iterations_per_decade"] = 250
-    obj["color_density"] = 0.03
-    obj["color_speed"] = 0.0
-    obj["resolution"] = 0.5
-    obj["show_info"] = True
+    # The mapping as the repo's add-on module writes it, loaded as part of its package, for the modules it imports
+    sys.path.insert(0, REPO)
+    import importlib
+    module = importlib.import_module("eternal_return.mandelbrot")
+    module.Mapping.write_new(obj, complex(*START_C), UNITS_PER_METER)
+    bpy.context.scene[module.SCENE_KEY] = obj.name
+    obj.display_type = 'BOUNDS'
+    for name, value in module.DEFAULTS.items():
+        obj[name] = value
     return obj
 
 
@@ -174,21 +154,6 @@ def aim_drone(location, target, scale=1.0):
     return camera
 
 
-def floor_script_text():
-    """The floor script as an external text, opened in the Scripting workspace's Text Editor. Loaded from the file,
-    not written into a new text with its path set afterward: that one stayed internal (is_in_memory), with Text >
-    Reload and Resolve Conflict greyed out."""
-    old = bpy.data.texts.get("mandelbrot_floor.py")
-    if old:
-        bpy.data.texts.remove(old)
-    text = bpy.data.texts.load(FLOOR_SCRIPT, internal=False)
-    for screen in bpy.data.screens:
-        for area in screen.areas:
-            if area.type == 'TEXT_EDITOR':
-                area.spaces[0].text = text
-    return text
-
-
 def main():
     scene = bpy.context.scene
     import fog_look
@@ -205,8 +170,6 @@ def main():
     texts = write_configs()
     floor = build_floor(texts[CONFIG_NAME])
     fog_look.ensure_fog_look(scene, [floor], earth=True)
-    if not EXACT:
-        floor_script_text()
     for text in bpy.data.texts:
         if text.filepath.startswith("//"):
             text.filepath = bpy.path.abspath(text.filepath)

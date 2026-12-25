@@ -18,8 +18,10 @@
 use crate::map::Map;
 use crate::mesh_data::MeshBuilder;
 use crate::workers::Lane;
-use eternal_return_engine::below::{Below, World};
+use eternal_return_engine::below::{Below, World, elsewhere};
 use eternal_return_engine::chart::{Chart, V3};
+use eternal_return_engine::ground::{Ground, Lattice, grounds};
+use eternal_return_engine::smooth::Stop;
 use godot::classes::{ArrayMesh, MeshInstance3D, Node3D, Shader, ShaderMaterial};
 use godot::prelude::*;
 use std::collections::BTreeMap;
@@ -111,11 +113,15 @@ pub struct Placed {
     /// The surface's second order at the foot in the patch's own units (a cell a unit, its transform's columns):
     /// along x twice, x and y, y twice
     pub curve: [Vector3; 3],
+    /// The rest of the surface's polynomial there, the same way (the engine's HIGH orders), if it has more
+    pub high: Option<[Vector3; HIGH]>,
     /// The foot in the patch's cells from its point, where the curve was taken
     pub curve_at: Vector2,
     /// The face's sides from the patch's point, in cells (the engine's Lattice::sides), where the patch reaches
     /// past one: it's drawn up to them and no further (the faces across them have patches of their own)
     pub clip: Option<[f64; 4]>,
+    /// Whether its cells by the point are outlined (PatchLevel's)
+    pub outlined: bool,
     pub transform: Transform3D,
     pub shown: f64,
 }
@@ -127,8 +133,15 @@ struct Drawn {
     patch: PatchKey,
     shown: f64,
     curve: [Vector3; 3],
+    high: [Vector3; HIGH],
     curve_at: Vector2,
 }
+
+/// How many kinds of patch there are (Patches::slots)
+const KINDS: usize = 4;
+
+/// How many orders past the second a patch is bent by
+pub const HIGH: usize = eternal_return_engine::chart::HIGH.len();
 
 /// A coarse level drawn from the bars near the drone (the engine's ground::near()): its mesh, each corner from the
 /// foot it was cut round; the world it was cut in and where that foot is (map units from the anchor's point); how far
@@ -163,6 +176,34 @@ pub struct PlacedNear {
     pub face: usize,
 }
 
+/// What a patch bent by the rest of the surface's polynomial does besides ([`bent`])
+const BENT: &str = "    // (and by the rest of its polynomial, the engine's HIGH orders: Lattice::bent() again)
+    float x = at.x;
+    float y = at.y;
+    float xx = x * x;
+    float yy = y * y;
+    float xy = x * y;
+    VERTEX += xx * (x * (high[0] + x * high[4]) + y * (high[1] + x * high[5])) + yy * (x * (high[2] + y * high[7]) + y * (high[3] + y * high[8])) + xx * yy * (high[6] + x * high[9] + y * high[10] + xy * high[11]);
+    along_x += xx * (3.0 * high[0] + 4.0 * x * high[4] + 3.0 * y * high[5]) + 2.0 * xy * high[1] + yy * (high[2] + y * high[7] + 2.0 * x * high[6] + 3.0 * xx * high[9] + 2.0 * xy * high[10] + 3.0 * xx * y * high[11]);
+    along_y += yy * (3.0 * high[3] + 4.0 * y * high[8] + 3.0 * x * high[7]) + 2.0 * xy * high[2] + xx * (high[1] + x * high[5] + 2.0 * y * high[6] + 2.0 * xy * high[9] + 3.0 * yy * high[10] + 3.0 * x * yy * high[11]);
+";
+
+/// The patches' material for a level bent by all of the surface's polynomial (the engine's Lattice::bent()): the same
+/// code with the orders past the second added to its vertices and normals. A shader of its own, so the levels too flat
+/// for them, most of a dive's, don't pay for them
+fn bent(code: &str) -> String {
+    const NORMAL: &str = "    NORMAL = (NORMAL.z < 0.0 ?";
+    let out = code.replacen("void vertex() {\n", "uniform vec3 high[12];\nvoid vertex() {\n", 1).replacen(
+        NORMAL,
+        &format!("{BENT}{NORMAL}"),
+        1,
+    );
+    if !(out.contains("uniform vec3 high[12]") && out.contains(BENT)) {
+        godot_warn!("patches: the material's code has no vertex() or normal to bend by the surface's higher orders");
+    }
+    out
+}
+
 /// The patches' material cut at a face's sides: the same code with each fragment's place in the patch's cells
 /// held against them (`face_sides`, `triangle_face`). A material of its own, so the patches inside a face, nearly
 /// all of them, keep one whose fragments are never thrown away (a renderer sorts and culls those ahead).
@@ -194,14 +235,15 @@ pub struct Patches {
     /// Every cut so far: how many, the time they took (s), the polygons they made
     pub cut: (usize, f64, usize),
     meshes: crate::meshes::Meshes<PatchKey>,
-    /// The patches' nodes: those inside their face, and those cut at its sides (each kind its own material)
-    slots: [Vec<(Gd<MeshInstance3D>, Drawn)>; 2],
+    /// The patches' nodes by kind, each its own material: those inside their face, those cut at its sides (1 more),
+    /// and either bent by all of the surface's polynomial (2 more)
+    slots: [Vec<(Gd<MeshInstance3D>, Drawn)>; KINDS],
     /// The coarse levels cut, by level and face
     near: BTreeMap<(i64, usize), Near>,
-    /// The levels drawn as patches last tick (decide())
-    patched: std::collections::BTreeSet<i64>,
+    /// The levels drawn as patches last tick (decide()), each with the mesh's part it was on, and whether outlined
+    patched: BTreeMap<(usize, i64), bool>,
     shader_code: String,
-    shaders: [Option<Gd<Shader>>; 2],
+    shaders: [Option<Gd<Shader>>; KINDS],
     /// How many triangles the patches placed last have
     pub triangles: usize,
 }
@@ -212,17 +254,20 @@ impl Patches {
         Patches { shader_code, ..Default::default() }
     }
 
-    /// The patches' shader, whole (0) or cut at its face's sides (1): made once
+    /// The patches' shader of a kind (`slots`): made once
     fn shader(&mut self, kind: usize) -> Gd<Shader> {
         let code = &self.shader_code;
         self.shaders[kind]
-            .get_or_insert_with(|| crate::kept_shader(&if kind == 1 { clipped(code) } else { code.clone() }))
+            .get_or_insert_with(|| {
+                let code = if kind >= 2 { bent(code) } else { code.clone() };
+                crate::kept_shader(&if kind % 2 == 1 { clipped(&code) } else { code })
+            })
             .clone()
     }
 
     /// Its shaders made and compiled as the map loads (crate::warmed()), not in the tick its first patch is drawn
     pub fn warm(&mut self) {
-        for kind in [0, 1] {
+        for kind in 0..KINDS {
             crate::warmed(&self.shader(kind));
         }
     }
@@ -234,35 +279,42 @@ impl Patches {
         s.focal * s.outline * 2.0 * s.half_width / eternal_return_engine::tick::OUTLINE_PX
     }
 
-    /// A patch's mesh (patch_mesh(): its key the face's sides, the radius, the two splits and the sides kept) and the
-    /// key of the one given. One not made yet is asked of the workers, and till it's there the nearest of those made
-    /// is drawn in its place: the same face's sides, the same sides kept or all of them (the cells past a side are
-    /// thrown away by the material), and the nearest radius above the one wanted (its cells further out are past the
-    /// sight: more triangles a frame or two, the same picture) or, with none, one no more than a quarter under it.
-    /// With none like it, made at once.
+    /// A patch's mesh (patch_mesh()) and its key. One not made yet is asked of the workers, and till it's there the
+    /// nearest of those made is drawn in its place: the same face's sides, the same sides kept or all of them (the cells
+    /// past a side are thrown away by the material), and the nearest radius above the one wanted (its cells further out
+    /// are past the sight: more triangles a frame or two, the same picture) or, with none, one no more than a quarter
+    /// under it. With none like it, made at once.
     fn mesh(&mut self, map: &Arc<Map>, lane: Option<&Lane>, key: PatchKey) -> (Gd<ArrayMesh>, usize, PatchKey) {
         if let Some((mesh, triangles)) = self.meshes.get(&key) {
             return (mesh, triangles, key);
         }
-        let (sides, radius, split, far_split, keep) = key;
+        let (sides, radius, split, far_split, keep, outlined) = key;
         let near = |k: &&PatchKey| k.0 == sides && (k.4 == keep || k.4 == 0) && 4 * (radius - k.1) <= radius.max(4);
         let other = self
             .meshes
             .keys()
             .filter(near)
             .min_by_key(|k| {
-                (k.1 < radius, (k.1 - radius).abs(), k.4 != keep, k.2.abs_diff(split), k.3.abs_diff(far_split))
+                (
+                    k.1 < radius,
+                    (k.1 - radius).abs(),
+                    k.5 != outlined,
+                    k.4 != keep,
+                    k.2.abs_diff(split),
+                    k.3.abs_diff(far_split),
+                )
             })
             .copied();
         if let Some(other) = other {
             let owned = Arc::clone(map);
-            if self.meshes.ask(lane, key, move || patch_mesh(&owned, sides, radius, split, far_split, keep))
+            if self.meshes.ask(lane, key, move || patch_mesh(&owned, sides, radius, split, far_split, keep, outlined))
                 && let Some((mesh, triangles)) = self.meshes.get(&other)
             {
                 return (mesh, triangles, other);
             }
         }
-        let (mesh, triangles) = self.meshes.make(key, || patch_mesh(map, sides, radius, split, far_split, keep));
+        let (mesh, triangles) =
+            self.meshes.make(key, || patch_mesh(map, sides, radius, split, far_split, keep, outlined));
         (mesh, triangles, key)
     }
 
@@ -282,7 +334,7 @@ impl Patches {
         d: i64,
         face: usize,
         sides: usize,
-        lattice: &eternal_return_engine::ground::Lattice,
+        lattice: &Lattice,
         foot: [f64; 3],
         half: f64,
         sight: f64,
@@ -355,28 +407,20 @@ impl Patches {
         let mut mesh = MeshBuilder::default();
         let mut at = 0;
         for (&size, &code) in found.sizes.iter().zip(&found.codes) {
-            // Each corner on the surface to its second order about the foot (the lattice's curve: the cut is a piece
-            // of the surface, kept as the drone flies on), its normal bent with it
-            let [xx, xy, yy] = lattice.curve;
+            // Each corner on the surface by its polynomial about the foot (Lattice::bent(): the cut is a piece of the
+            // surface, kept as the drone flies on), its normal bent with it
             // (about where the curve was taken: its cells from the foot)
             let from = [lattice.curve_at[0] - lattice.foot[0], lattice.curve_at[1] - lattice.foot[1]];
             let polygon = &found.corners[at..at + size];
-            let corners = polygon.iter().map(|c| {
-                let (x, y) = (c[0], c[1]);
-                let (bx, by) = (x - from[0], y - from[1]);
-                [0, 1, 2].map(|a| {
-                    (x * lattice.eu[a]
-                        + y * lattice.ev[a]
-                        + 0.5 * (bx * bx * xx[a] + 2.0 * bx * by * xy[a] + by * by * yy[a])) as f32
-                })
-            });
-            at += size;
-            let normals: Vec<Vector3> = polygon
+            let bent: Vec<_> = polygon.iter().map(|c| lattice.bent(c[0] - from[0], c[1] - from[1])).collect();
+            let corners = polygon
                 .iter()
-                .map(|c| {
-                    let (x, y) = (c[0] - from[0], c[1] - from[1]);
-                    let eu: [f64; 3] = std::array::from_fn(|a| lattice.eu[a] + x * xx[a] + y * xy[a]);
-                    let ev: [f64; 3] = std::array::from_fn(|a| lattice.ev[a] + x * xy[a] + y * yy[a]);
+                .zip(&bent)
+                .map(|(c, (off, _))| [0, 1, 2].map(|a| (c[0] * lattice.eu[a] + c[1] * lattice.ev[a] + off[a]) as f32));
+            at += size;
+            let normals: Vec<Vector3> = bent
+                .iter()
+                .map(|&(_, [eu, ev])| {
                     // (over the larger side first: a coarse level's are far past a float's range squared)
                     let s = eu.iter().chain(&ev).fold(0.0f64, |m, x| m.max(x.abs())).max(1e-300);
                     let (eu, ev) = (eu.map(|x| x / s), ev.map(|x| x / s));
@@ -495,20 +539,29 @@ impl Patches {
     }
 
     /// The levels drawn as patches this frame, each in a slot (a node of the map's, made when first wanted); the
-    /// slots left over hidden. A patch cut at its face's sides takes a slot of the other kind (clipped()).
+    /// slots left over hidden. A patch cut at its face's sides, or bent by the surface's higher orders, takes a slot of
+    /// another kind (clipped(), bent()).
     pub fn place(&mut self, parent: &mut Node3D, map: &Arc<Map>, lane: Option<&Lane>, placed: &[Placed]) {
         let began = std::time::Instant::now();
         self.triangles = 0;
         self.meshes.tick();
-        let mut used = [0usize; 2];
+        let mut used = [0usize; KINDS];
         for level in placed {
             // (the sides within a cell of the point: the engine's Lattice::sides)
             let keep =
                 level.clip.map_or(0, |from| (0..4).filter(|&s| from[s] <= 1.0).fold(0u8, |bits, s| bits | 1 << s));
             let (mesh, triangles, given) =
-                self.mesh(map, lane, (level.sides, level.radius, level.split, level.far, keep));
+                self.mesh(map, lane, (level.sides, level.radius, level.split, level.far, keep, level.outlined));
             self.triangles += triangles;
-            let kind = level.clip.is_some() as usize;
+            let edge = level.radius as f32 + 2.0;
+            // (how far off each order puts the edge, cells: a patch they move by under a thousandth is bent without)
+            let at_edge = |i: usize, c: Vector3| {
+                let (a, b) = eternal_return_engine::chart::HIGH[i];
+                c.length() * edge.powi((a + b) as i32)
+            };
+            let high = level.high.filter(|high| (0..HIGH).any(|i| at_edge(i, high[i]) >= 1e-3));
+            let is_bent = high.is_some();
+            let kind = level.clip.is_some() as usize + 2 * is_bent as usize;
             let slot = used[kind];
             used[kind] += 1;
             if slot == self.slots[kind].len() {
@@ -530,6 +583,7 @@ impl Patches {
                 patch: given,
                 shown: level.shown,
                 curve: level.curve,
+                high: high.unwrap_or_default(),
                 curve_at: level.curve_at,
             };
             if drawn.patch != now.patch || drawn.d.is_none() {
@@ -542,26 +596,35 @@ impl Patches {
             if drawn.shown != now.shown || drawn.d.is_none() {
                 material.set_shader_parameter("shown", &level.shown.to_variant());
             }
-            // (the curve moves a little every frame as the foot does: sent again once it's moved by a hundredth, or
-            // the foot by a 64th of a cell where the bend is a thousandth of a cell or more at the patch's edge; a
-            // flatter one is sent as none, once)
-            let edge = level.radius as f32 + 2.0;
+            // (the curve moves a little every frame as the foot does: sent again once what was sent would put the
+            // patch's edge CURVE_STALE of its distance off; one that bends the edge by under a thousandth of a cell is
+            // sent as none, once)
             if now.curve.iter().map(|c| 0.5 * c.length() * edge * edge).fold(0.0, f32::max) < 1e-3 {
                 now.curve = [Vector3::ZERO; 3];
                 now.curve_at = Vector2::ZERO;
             }
-            let moved = (0..3).any(|i| {
-                (now.curve[i] - drawn.curve[i]).length() > 0.01 * now.curve[i].length().max(drawn.curve[i].length())
-            }) || (now.curve != [Vector3::ZERO; 3]
-                && (now.curve_at - drawn.curve_at).length() > 1.0 / 64.0);
+            let bends = |curve: [Vector3; 3], high: [Vector3; HIGH]| {
+                curve.iter().map(|c| 0.5 * c.length() * edge * edge).sum::<f32>()
+                    + if is_bent { (0..HIGH).map(|i| at_edge(i, high[i])).sum::<f32>() } else { 0.0 }
+            };
+            let change = bends(
+                std::array::from_fn(|i| now.curve[i] - drawn.curve[i]),
+                std::array::from_fn(|i| now.high[i] - drawn.high[i]),
+            );
+            // (the foot's move turns every order's own power of the way out: the bend's slope there, 6 at most)
+            let slid = 6.0 * bends(now.curve, now.high) * (now.curve_at - drawn.curve_at).length() / edge;
+            let moved = !(change + slid <= CURVE_STALE * edge);
             if moved || drawn.d != now.d {
                 for (name, c) in [("curve_xx", now.curve[0]), ("curve_xy", now.curve[1]), ("curve_yy", now.curve[2])] {
                     material.set_shader_parameter(name, &c.to_variant());
                 }
                 material.set_shader_parameter("curve_at", &now.curve_at.to_variant());
+                if is_bent {
+                    material.set_shader_parameter("high", &PackedVector3Array::from(now.high.as_slice()).to_variant());
+                }
             } else {
                 // (what's on the material: the curve last sent)
-                (now.curve, now.curve_at) = (drawn.curve, drawn.curve_at);
+                (now.curve, now.high, now.curve_at) = (drawn.curve, drawn.high, drawn.curve_at);
             }
             if let Some(sides) = level.clip {
                 // (a side too far to matter as far as a float goes)
@@ -584,8 +647,8 @@ impl Patches {
             node.set_transform(level.transform);
             node.set_visible(true);
         }
-        for kind in 0..2 {
-            for (node, _) in self.slots[kind].iter_mut().skip(used[kind]) {
+        for (slots, used) in self.slots.iter_mut().zip(used) {
+            for (node, _) in slots.iter_mut().skip(used) {
                 node.set_visible(false);
             }
         }
@@ -594,8 +657,9 @@ impl Patches {
     }
 }
 
-/// A patch's mesh's key: its face's sides, its radius in cells, its two splits and the sides kept (patch_mesh())
-type PatchKey = (usize, i64, u32, u32, u8);
+/// A patch's mesh's key: its face's sides, its radius in cells, its two splits, the sides kept and whether it's
+/// outlined (patch_mesh())
+type PatchKey = (usize, i64, u32, u32, u8, bool);
 
 /// The patch of `radius` cells round a lattice point of a face of so many sides, its bars in parts no more
 /// than 2^-split of a cell across in the cells by the point (PATCH_NEAR) and 2^-far_split in the rest (the engine's
@@ -612,6 +676,7 @@ fn patch_mesh(
     split: u32,
     far_split: u32,
     keep: u8,
+    outlined: bool,
 ) -> crate::mesh_data::MeshData {
     // (a side a cell from the point at most: the cells two short of the point and beyond are past it)
     let kept = |i: i64, j: i64| {
@@ -623,7 +688,7 @@ fn patch_mesh(
         }
     };
     let kinds: &[i64] = if sides == 3 { &[1, 2] } else { &[0] };
-    let near = Patches::outlined_within(map);
+    let near = if outlined { Patches::outlined_within(map) } else { 0.0 };
     let away = |x: f64, y: f64| eternal_return_engine::ground::away(x, y, sides == 3);
     let mut mesh = MeshBuilder::default();
     for i in -radius - 2..=radius + 1 {
@@ -713,196 +778,322 @@ impl Patches {
         let mut near_levels: Vec<(i64, usize)> = Vec::new();
         let mut left_why = String::new();
         let mut unbuilt = std::collections::BTreeSet::new();
+        let mut patched = BTreeMap::new();
         let mut faces_near = 1;
-        match map.asked(|| {
-            eternal_return_engine::ground::grounds(&map.mesh, chart, world, levels, map.k, found, GROUND_REACH * sight)
-        }) {
-            Ok(grounds) => {
-                faces_near = grounds.len();
-                // (how far the surface may stray from a level's plane so far out: a share of that distance)
-                let allowed = |reach: f64| PATCH_FLAT * map.constants.measures[0] * reach.max(height);
-                let mut covered = false;
+        match self.feet(map, chart, world, levels, found, sight, full, height, nearest, wanted) {
+            Ok((feet, mut known)) => {
+                faces_near = feet.iter().map(|foot| foot.grounds.len()).sum();
                 let today = Today {
                     world,
                     levels,
                     place: &|other, other_levels| map.place(world, levels, other, other_levels).ok(),
                 };
+                // (on each part of the mesh, whether a bar holds the view there)
+                let mut covered = vec![false; feet.len()];
                 // (finest first: wanted's order. A level that doesn't show yet is only looked at: a build for one that
                 // will be a patch is made for nothing. On the triangles monkey's slow dive four or five were, a tenth
                 // of the builders' time in its first two seconds)
                 let ahead = ahead.iter().map(|&d| (d, 0.0));
                 for (d, shown) in ahead.chain(wanted.iter().map(|&(d, shown, _coarse)| (d, shown))) {
                     let early = shown <= 0.0;
-                    if covered {
+                    if covered.iter().all(|&held| held) {
                         // (under a bar that holds the view: neither drawn nor built)
                         unbuilt.insert(d);
                         continue;
                     }
-                    // The level on each face near the drone (the drone's own first)
-                    let lattices: Vec<eternal_return_engine::ground::Lattice> =
-                        grounds.iter().map(|ground| ground.level(d)).collect();
-                    if !lattices.iter().all(|l| [l.origin, l.eu, l.ev].iter().flatten().all(|x| x.is_finite())) {
+                    // How the level is drawn on each of the mesh's parts: on them all with no build, or left to its
+                    // build, which is on them all
+                    let mut ways = Vec::new();
+                    let mut left = None;
+                    for (which, foot) in feet.iter().enumerate().filter(|&(which, _)| !covered[which]) {
+                        let known = if which == 0 { known.remove(&d) } else { None };
+                        match known.unwrap_or_else(|| self.way(map, chart, foot, d, sight, full, height, nearest)) {
+                            Ok(way) => ways.push(way),
+                            Err(why) => {
+                                left = Some(why);
+                                break;
+                            }
+                        }
+                    }
+                    if let Some(why) = left {
+                        if left_why.is_empty() && !early {
+                            left_why = why;
+                        }
                         continue;
                     }
-                    let cell = norm3(lattices[0].eu).max(norm3(lattices[0].ev)).max(1e-300);
-                    // (as far as the sight from the foot, which is up to a cell's half diagonal from the point)
-                    let cells = sight / cell + 0.75;
-                    // (a level cut near last frame drawn as a patch again only past PATCH_BACK times the cells: a
-                    // drone hovering where a level is handed from one to the other otherwise flips it back and forth)
-                    let was_near = self.near.keys().any(|&(level, _)| level == d);
-                    let least = if was_near { PATCH_BACK * PATCH_LEAST } else { PATCH_LEAST };
-                    if cells >= least || cells >= full {
-                        let radius = cells.ceil().min(full);
-                        // (a patch's cells reach two past its radius: the faces any of it is on)
-                        let on: Vec<usize> = (0..grounds.len())
-                            .filter(|&g| face_within(&lattices[g].sides, grounds[g].sides == 3, radius + 2.0))
-                            .collect();
-                        // (a level drawn as a patch last tick kept so while its bend is up to the substitution floor's
-                        // HOLD times what's allowed, as a near cut is: the one rule, sub_patches.rs)
-                        let held = if self.patched.contains(&d) { crate::sub_patches::HOLD } else { 1.0 };
-                        let fits = |spare: f64, held: f64| {
-                            // (the patch bent by the surface's second order: what's left is its third, stray())
-                            on.iter().all(|&g| {
-                                lattices[g].room >= radius + spare
-                                    && lattices[g].stray(radius + spare, [0.0; 2])
-                                        <= held * allowed((radius + spare) * cell)
-                            })
-                        };
-                        if early {
-                            if fits(PATCH_ROOM, 1.0) {
-                                unbuilt.insert(d);
-                            }
-                        } else if fits(1.0, held) {
-                            // (its bars in parts by the drone's height, PATCH_PIECE, and by the surface's bend: the
-                            // shader bends a part's corners onto the surface and the part is flat between them, off
-                            // the surface by the bend (a cell out: times the square of the cells out) across its half
-                            // diagonal. By the point, no more than a bar may stray under the drone, the map's
-                            // bar_flatness of the height; further out, PATCH_NEAR, no more than keeps it over the
-                            // map's own surface, drawn behind by PLAIN_BEHIND of the distance and up to half of that
-                            // off itself (plain.rs). Each up to its most: a level that wants more is drawn so still,
-                            // not left to its build, which a level drawn as a patch till then hasn't got)
-                            let bend = on.iter().map(|&g| lattices[g].bend).fold(0.0, f64::max);
-                            let halvings = |stray: f64| ((bend / (2.0 * stray)).log2() / 2.0).ceil().max(0.0);
-                            let split = (cell / (PATCH_PIECE * nearest))
-                                .log2()
-                                .ceil()
-                                .max(halvings(map.constants.measures[0] * nearest))
-                                .min(PATCH_SPLIT_MOST);
-                            let far = halvings(0.5 * crate::PLAIN_BEHIND * nearest).min(PATCH_FAR_MOST).min(split);
-                            let (split, far) = (split as u32, far as u32);
-                            for &g in &on {
-                                let lattice = lattices[g];
-                                let clip =
-                                    lattice.sides.iter().any(|&side| side < radius + 2.0).then_some(lattice.sides);
-                                patch_levels.push(PatchLevel {
-                                    d,
-                                    lattice,
-                                    radius: radius as i64,
-                                    shown,
-                                    split,
-                                    far,
-                                    sides: grounds[g].sides,
-                                    clip,
-                                });
-                            }
-                            if fits(PATCH_ROOM, 1.0) {
-                                unbuilt.insert(d);
-                            }
-                        } else if left_why.is_empty() {
-                            let worst = on
-                                .iter()
-                                .map(|&g| lattices[g])
-                                .min_by(|a, b| a.room.total_cmp(&b.room))
-                                .unwrap_or(lattices[0]);
-                            left_why = format!(
-                                " ({d}: {:.3} cells to a side for {radius}, bent {:.2e} of {:.2e})",
-                                worst.room,
-                                worst.stray(radius + 1.0, [0.0; 2]),
-                                allowed((radius + 1.0) * cell)
-                            );
+                    if early {
+                        let patch = |way: &Way| way.on.is_empty() || matches!(way.draw, Draw::Patch { .. });
+                        if ways.iter().all(|way| way.spare && patch(way)) {
+                            unbuilt.insert(d);
                         }
-                    } else if !early {
-                        // (the box the sight and a quarter each way, by the face's shorter side, STRETCH_MOST times
-                        // the longer's at most: it's cut again once the drone has flown that quarter, or sooner for
-                        // its depth, Patches::near(). By the longer side, as it was till 17 December 2026, on the
-                        // smooth monkey's faces, half as long one way as the other, it reached two thirds of the sight
-                        // and was cut again every tick, every level.)
-                        let half_on = |g: usize| {
-                            let longer = norm3(lattices[g].eu).max(norm3(lattices[g].ev));
-                            NEAR_REACH * sight
-                                / width(&lattices[g]).max(longer / crate::sub_patches::STRETCH_MOST).max(1e-300)
-                        };
-                        let on: Vec<usize> = (0..grounds.len())
-                            .filter(|&g| face_within(&lattices[g].foot_sides, grounds[g].sides == 3, half_on(g)))
-                            .collect();
-                        // (a level cut near last frame kept so while its bend is up to the substitution floor's HOLD
-                        // times what's allowed, one that wasn't up to what's allowed: each tick measured afresh, a
-                        // level at the limit went from its cut to its build and back, and as the dive came down every
-                        // coarse level's box, the same size on the ground, passed in the same tick. Its room to the
-                        // face's sides isn't held: past them the cut isn't the surface.)
-                        let fits = |spare: f64, held: f64| {
-                            // (a cut bent by the surface's second order about the foot, where it's cut and bent: what's
-                            // left is its third, stray())
-                            on.iter().all(|&g| {
-                                let half = half_on(g);
-                                lattices[g].foot_room >= spare * half
-                                    && lattices[g].stray(spare * half, lattices[g].foot)
-                                        <= held * allowed(spare * half * cell)
-                            })
-                        };
-                        if fits(1.0, if was_near { crate::sub_patches::HOLD } else { 1.0 }) {
-                            // (held by a bar on every face it's on: nothing coarser is seen)
-                            let (mut held, mut drawn) = (true, false);
-                            for &g in &on {
-                                let ground = &grounds[g];
-                                if let Some(cover) = self.near(
-                                    map,
-                                    &today,
-                                    d,
-                                    ground.face,
-                                    ground.sides,
-                                    &lattices[g],
-                                    ground.place,
-                                    half_on(g),
-                                    sight,
-                                    nearest,
-                                ) {
-                                    near_levels.push((d, ground.face));
-                                    held &= cover;
-                                    drawn = true;
+                        continue;
+                    }
+                    if ways.iter().all(|way| way.spare) {
+                        unbuilt.insert(d);
+                    }
+                    let open: Vec<usize> = (0..feet.len()).filter(|&which| !covered[which]).collect();
+                    for (which, Way { lattices, on, draw, .. }) in open.into_iter().zip(ways) {
+                        let grounds = &feet[which].grounds;
+                        match draw {
+                            Draw::Patch { radius, split, far, outlined } => {
+                                for g in on {
+                                    let lattice = lattices[g];
+                                    let clip =
+                                        lattice.sides.iter().any(|&side| side < radius + 2.0).then_some(lattice.sides);
+                                    patch_levels.push(PatchLevel {
+                                        d,
+                                        lattice,
+                                        radius: radius as i64,
+                                        shown,
+                                        split,
+                                        far,
+                                        sides: grounds[g].sides,
+                                        clip,
+                                        outlined,
+                                    });
+                                    patched.insert((map.mesh.part_of(grounds[g].face), d), outlined);
                                 }
                             }
-                            covered = drawn && held;
-                            if fits(2.0, 1.0) {
-                                unbuilt.insert(d);
+                            Draw::Near => {
+                                // (held by a bar on every face it's on: nothing coarser is seen)
+                                let (mut held, mut drawn) = (true, false);
+                                for g in on {
+                                    let ground = &grounds[g];
+                                    if let Some(cover) = self.near(
+                                        map,
+                                        &today,
+                                        d,
+                                        ground.face,
+                                        ground.sides,
+                                        &lattices[g],
+                                        ground.place,
+                                        near_half(&lattices[g], sight),
+                                        sight,
+                                        nearest,
+                                    ) {
+                                        near_levels.push((d, ground.face));
+                                        held &= cover;
+                                        drawn = true;
+                                    }
+                                }
+                                covered[which] = drawn && held;
                             }
-                        } else if left_why.is_empty() {
-                            let worst = on
-                                .iter()
-                                .copied()
-                                .min_by(|&a, &b| lattices[a].foot_room.total_cmp(&lattices[b].foot_room))
-                                .unwrap_or(0);
-                            let (lattice, half) = (lattices[worst], half_on(worst));
-                            left_why = format!(
-                                " ({d}: {:.3} cells to a side for {half:.3}, bent {:.2e} of {:.2e})",
-                                lattice.foot_room,
-                                lattice.stray(half, lattice.foot),
-                                allowed(half * cell)
-                            );
                         }
                     }
                 }
             }
             Err(error) => godot_warn!("ErSurfaceMap: the ground: {error:?}"),
         }
-        self.patched = patch_levels.iter().map(|level| level.d).collect();
+        self.patched = patched;
         Decided { patch_levels, near_levels, left_why, unbuilt, faces_near }
+    }
+
+    /// The drone's foot with the faces near it, and on each other part of the mesh the point nearest it with those near
+    /// that: as far off as the levels that need no build under the drone reach, the rest being left to their builds on
+    /// every part. (Of the monkey's three parts all are in sight till some 12 halvings: as far as the sight on each, a
+    /// tick took 0.8 ms more for a dozen faces a part no level was drawn on, 25 December 2026.) And how the levels are
+    /// drawn under the drone, where that had to be known for it (way()).
+    #[allow(clippy::too_many_arguments)]
+    fn feet(
+        &self,
+        map: &Map,
+        chart: &Chart,
+        world: &Arc<World>,
+        levels: i64,
+        found: &Below,
+        sight: f64,
+        full: f64,
+        height: f64,
+        nearest: f64,
+        wanted: &[(i64, f64, bool)],
+    ) -> Result<(Vec<Foot>, BTreeMap<i64, Result<Way, String>>), Stop> {
+        let near = |at: &Below, reach: f64| map.asked(|| grounds(&map.mesh, chart, world, levels, map.k, at, reach));
+        let mut feet = vec![Foot { grounds: near(found, GROUND_REACH * sight)?, off: 0.0 }];
+        if map.mesh.part_count() < 2 {
+            return Ok((feet, BTreeMap::new()));
+        }
+        let known: BTreeMap<i64, Result<Way, String>> = wanted
+            .iter()
+            .map(|&(d, ..)| (d, self.way(map, chart, &feet[0], d, sight, full, height, nearest)))
+            .collect();
+        let reach = known
+            .values()
+            .flatten()
+            .map(|way| match way.draw {
+                // (its cells may be twice as big there; bigger yet, the level is left to its build)
+                Draw::Patch { radius, .. } => {
+                    let cell = norm3(way.lattices[0].eu).max(norm3(way.lattices[0].ev));
+                    2.0 * (radius + PATCH_ROOM) * cell
+                }
+                Draw::Near => f64::INFINITY,
+            })
+            .fold(0.0, f64::max);
+        let foot = found.foot.map(|x| world.rho * x);
+        let off = reach.min(sight);
+        for there in map.asked(|| elsewhere(&map.mesh, chart, &map.search, world, foot, off, found.face))? {
+            feet.push(Foot { grounds: near(&there.at, reach.min(GROUND_REACH * sight))?, off: there.off });
+        }
+        Ok((feet, known))
+    }
+
+    /// How level d is drawn on one of the mesh's parts with no build, or why it can't be (empty where its lattice has no
+    /// place): a patch, or its bars near the foot there
+    #[allow(clippy::too_many_arguments)]
+    fn way(
+        &self,
+        map: &Map,
+        chart: &Chart,
+        foot: &Foot,
+        d: i64,
+        sight: f64,
+        full: f64,
+        height: f64,
+        nearest: f64,
+    ) -> Result<Way, String> {
+        let grounds = &foot.grounds;
+        let part = map.mesh.part_of(grounds[0].face);
+        // (how far the surface may stray from a level's plane so far out: a share of that distance)
+        let allowed = |reach: f64| PATCH_FLAT * map.constants.measures[0] * reach.max(height);
+        // The level on each face near the foot (its own first)
+        let lattices: Vec<Lattice> = grounds.iter().map(|ground| ground.level(d)).collect();
+        if !lattices.iter().all(|l| [l.origin, l.eu, l.ev].iter().flatten().all(|x| x.is_finite())) {
+            return Err(String::new());
+        }
+        let cell = norm3(lattices[0].eu).max(norm3(lattices[0].ev)).max(1e-300);
+        // (as far as the sight from the foot, which is up to a cell's half diagonal from the point)
+        let cells = sight / cell + 0.75;
+        // (a level cut near last frame drawn as a patch again only past PATCH_BACK times the cells: a
+        // drone hovering where a level is handed from one to the other otherwise flips it back and forth)
+        let was_near = self.near.keys().any(|&(level, face)| level == d && map.mesh.part_of(face) == part);
+        let least = if was_near { PATCH_BACK * PATCH_LEAST } else { PATCH_LEAST };
+        let whole = cells >= least || cells >= full;
+        // (a part off the drone's foot is in the level's reach round that foot only so far round its own point)
+        let (off, reach) = (foot.off / cell, cells.min(full));
+        if whole && off >= reach {
+            return Ok(Way { lattices, on: Vec::new(), draw: Draw::Near, spare: true });
+        }
+        // (a level too bent for a patch is cut near as well, while its cut holds: past PATCH_SPLIT_MOST
+        // halvings its flat parts under the drone sag below the map's own surface, drawn PLAIN_BEHIND
+        // behind, and the whole level is hidden by it till its cells are big enough to be cut: levels 2 to 4
+        // of the smooth knot for two or three loops of every dive, and a jump of 4.6 and 7.4% of the picture
+        // as one came back where a wide bar of it was in view (2 dives in 39, 21 December 2026). A cut's
+        // parts by the drone are as fine as its height wants, but coarser than a patch's further out: so no
+        // sooner than that)
+        let bend = (0..grounds.len())
+            .filter(|&g| face_within(&lattices[g].foot_sides, grounds[g].sides == 3, FOOT_BY))
+            .map(|g| lattices[g].bend)
+            .fold(0.0, f64::max);
+        let sag = bend / 4.0 * 0.25f64.powf(PATCH_SPLIT_MOST);
+        let sunk = sag > PATCH_SAG * crate::PLAIN_BEHIND * nearest / if was_near { PATCH_BACK } else { 1.0 };
+        // (the faces its cut is on, if it may be cut near)
+        let half_on = |g: usize| near_half(&lattices[g], sight);
+        let cut_on: Vec<usize> = if whole && !sunk {
+            Vec::new()
+        } else {
+            (0..grounds.len())
+                .filter(|&g| face_within(&lattices[g].foot_sides, grounds[g].sides == 3, half_on(g)))
+                .collect()
+        };
+        // (a level cut near last frame kept so while its bend is up to the substitution floor's HOLD
+        // times what's allowed, one that wasn't up to what's allowed: each tick measured afresh, a
+        // level at the limit went from its cut to its build and back, and as the dive came down every
+        // coarse level's box, the same size on the ground, passed in the same tick. Its room to the
+        // face's sides isn't held: past them the cut isn't the surface.)
+        let cut_fits = |spare: f64, held: f64| {
+            // (a cut bent about the foot, where it's cut, as a patch is; its box's corners further out
+            // than its sides, by the lattice)
+            cut_on.iter().all(|&g| {
+                let (lattice, half) = (&lattices[g], spare * half_on(g));
+                let most = held * allowed(half * cell);
+                let corner = half * if grounds[g].sides == 3 { 3f64.sqrt() } else { 2f64.sqrt() };
+                lattice.foot_room >= half
+                    && (lattice.stray(half, lattice.foot) <= most
+                        || !grounds[g].strays(chart, d, lattice, corner, lattice.foot, most))
+            })
+        };
+        let held_near = if was_near { crate::sub_patches::HOLD } else { 1.0 };
+        if whole && !(sunk && cells < full && cut_fits(1.0, held_near)) {
+            let reach = if off > 0.0 { (reach * reach - off * off).sqrt() } else { reach };
+            let radius = reach.ceil().min(full);
+            // (a patch's cells reach two past its radius: the faces any of it is on)
+            let on: Vec<usize> = (0..grounds.len())
+                .filter(|&g| face_within(&lattices[g].sides, grounds[g].sides == 3, radius + 2.0))
+                .collect();
+            // (a level drawn as a patch last tick kept so while its bend is up to the substitution floor's
+            // HOLD times what's allowed, as a near cut is: the one rule, sub_patches.rs)
+            let held = if self.patched.contains_key(&(part, d)) { crate::sub_patches::HOLD } else { 1.0 };
+            let fits = |spare: f64, held: f64| {
+                // (the patch bent by all of the surface's polynomial: off it only where it reaches past the
+                // piece of the surface that's of)
+                on.iter().all(|&g| {
+                    let (lattice, r) = (&lattices[g], radius + spare);
+                    lattice.room >= r && !grounds[g].strays(chart, d, lattice, r, [0.0; 2], held * allowed(r * cell))
+                })
+            };
+            if !fits(1.0, held) {
+                let worst =
+                    on.iter().map(|&g| lattices[g]).min_by(|a, b| a.room.total_cmp(&b.room)).unwrap_or(lattices[0]);
+                return Err(format!(
+                    " ({d}: {:.3} cells to a side for {radius}, bent {:.2e} of {:.2e})",
+                    worst.room,
+                    worst.stray(radius + 1.0, [0.0; 2]),
+                    allowed((radius + 1.0) * cell)
+                ));
+            }
+            // (its bars in parts by the drone's height, PATCH_PIECE, and by the surface's bend: the
+            // shader bends a part's corners onto the surface and the part is flat between them, off
+            // the surface by the bend (a cell out: times the square of the cells out) across its half
+            // diagonal. By the point, no more than a bar may stray under the drone, the map's
+            // bar_flatness of the height; further out, PATCH_NEAR, no more than keeps it over the
+            // map's own surface, drawn behind by PLAIN_BEHIND of the distance and up to half of that
+            // off itself (plain.rs). Each up to its most: a level that wants more is drawn so still,
+            // not left to its build, which a level drawn as a patch till then hasn't got)
+            let bend = on.iter().map(|&g| lattices[g].bend).fold(0.0, f64::max);
+            let halvings = |stray: f64| ((bend / (2.0 * stray)).log2() / 2.0).ceil().max(0.0);
+            let split = (cell / (PATCH_PIECE * nearest))
+                .log2()
+                .ceil()
+                .max(halvings(map.constants.measures[0] * nearest))
+                .min(PATCH_SPLIT_MOST);
+            let far = halvings(0.5 * crate::PLAIN_BEHIND * nearest).min(PATCH_FAR_MOST).min(split);
+            // (outlined where the drone is within the outlines' reach of its cells, as a build is
+            // (cell_floor.rs, build_ask_held()); and one flat enough for the surface's second order alone
+            // always, as it was when only those were patches. Held so while either is nearly so)
+            let was = self.patched.get(&(part, d)) == Some(&true);
+            let (near, flat) = if was { (PATCH_BACK, crate::sub_patches::HOLD) } else { (1.0, 1.0) };
+            let outlined = height.hypot(foot.off) < near * Self::outlined_within(map) * cell
+                || on
+                    .iter()
+                    .all(|&g| lattices[g].stray(radius + 1.0, [0.0; 2]) <= flat * allowed((radius + 1.0) * cell));
+            let spare = fits(PATCH_ROOM, 1.0);
+            let draw = Draw::Patch { radius, split: split as u32, far: far as u32, outlined };
+            return Ok(Way { lattices, on, draw, spare });
+        }
+        if !cut_fits(1.0, held_near) {
+            let worst = cut_on
+                .iter()
+                .copied()
+                .min_by(|&a, &b| lattices[a].foot_room.total_cmp(&lattices[b].foot_room))
+                .unwrap_or(0);
+            let (lattice, half) = (lattices[worst], half_on(worst));
+            return Err(format!(
+                " ({d}: {:.3} cells to a side for {half:.3}, bent {:.2e} of {:.2e})",
+                lattice.foot_room,
+                lattice.stray(half, lattice.foot),
+                allowed(half * cell)
+            ));
+        }
+        let spare = cut_fits(2.0, 1.0);
+        Ok(Way { lattices, on: cut_on, draw: Draw::Near, spare })
     }
 }
 
 /// A level is drawn as a patch where the surface strays from the patch's plane by no more than this share of what a
 /// bar may stray (the map's bar_flatness of the patch's reach, or of the drone's height where that's more)
 pub(crate) const PATCH_FLAT: f64 = 0.25;
+/// How far off a patch's edge may be by a curve sent some frames ago, a share of its distance: a fifth of what the patch
+/// may stray (PATCH_FLAT of the maps' bar_flatness)
+const CURVE_STALE: f32 = 1e-4;
 /// A level drawn as a patch is built as well once it has fewer cells than this to spare
 pub(crate) const PATCH_ROOM: f64 = 4.0;
 /// A level is a patch of whole cells if its patch is at least this many cells out, and its bars cut to a box round
@@ -937,6 +1128,11 @@ const PATCH_NEAR: i64 = 2;
 /// patch, is drawn with parts that long still.
 pub(crate) const PATCH_SPLIT_MOST: f64 = 5.0;
 const PATCH_FAR_MOST: f64 = 1.0;
+/// A level is too bent for a patch once its finest parts sag by this share of the room they have over the map's own
+/// surface (PLAIN_BEHIND of the height): a part's sag is a quarter of the bend across a cell, times its size squared ...
+const PATCH_SAG: f64 = 0.9;
+/// ... on the drone's face, and on one across a side this share of a cell from the foot: a patch's finest part
+const FOOT_BY: f64 = 1.0 / 32.0;
 /// The faces across the sides of the drone's that are within this many sights of the foot are drawn with it
 /// (ground::grounds()): as far as the coarsest patch and its cells to spare reach (PATCH_ROOM), and a cut level's
 /// box twice over
@@ -945,7 +1141,7 @@ const GROUND_REACH: f64 = 4.5;
 /// radius in cells, its bars' split, the face's sides) and the face's sides from its point where it's cut at them
 pub(crate) struct PatchLevel {
     pub d: i64,
-    pub lattice: eternal_return_engine::ground::Lattice,
+    pub lattice: Lattice,
     pub radius: i64,
     pub shown: f64,
     /// Its bars' parts 2^-split of a cell across at most in the cells by the point (PATCH_NEAR), 2^-far further out
@@ -954,10 +1150,41 @@ pub(crate) struct PatchLevel {
     pub far: u32,
     pub sides: usize,
     pub clip: Option<[f64; 4]>,
+    /// Whether its cells within the outlines' reach (outlined_within()) of its point are outlined
+    pub outlined: bool,
+}
+/// Where the levels are placed on one of the mesh's parts (Patches::feet()): its faces near the point there (the one it's
+/// on first), and how far the point is from the drone's foot (map units: 0, the drone's own)
+struct Foot {
+    grounds: Vec<Ground>,
+    off: f64,
+}
+/// How a level is drawn on one of the mesh's parts with no build (Patches::way()): its lattice on each of the faces near
+/// the foot there, which of them it's drawn on, and whether it has room to spare, so needs no build as well
+struct Way {
+    lattices: Vec<Lattice>,
+    on: Vec<usize>,
+    draw: Draw,
+    spare: bool,
+}
+/// ... as a patch of so many cells round its lattice point, its bars split so and outlined or not (PatchLevel's), or as
+/// its bars near the foot
+enum Draw {
+    Patch { radius: f64, split: u32, far: u32, outlined: bool },
+    Near,
+}
+/// How many cells a coarse level's bars near the foot are cut out to each way: the sight and a quarter by the face's
+/// shorter side, STRETCH_MOST times the longer's at most: it's cut again once the drone has flown that quarter, or
+/// sooner for its depth, Patches::near(). (By the longer side, as it was till 17 December 2026, on the smooth monkey's
+/// faces, half as long one way as the other, it reached two thirds of the sight and was cut again every tick, every
+/// level.)
+fn near_half(lattice: &Lattice, sight: f64) -> f64 {
+    let longer = norm3(lattice.eu).max(norm3(lattice.ev));
+    NEAR_REACH * sight / width(lattice).max(longer / crate::sub_patches::STRETCH_MOST).max(1e-300)
 }
 /// How far a box of a lattice's cells reaches from its middle, a cell each way: its narrowest width, the cells' area
 /// over their longer side (as the substitution floor's narrowest())
-fn width(lattice: &eternal_return_engine::ground::Lattice) -> f64 {
+fn width(lattice: &Lattice) -> f64 {
     let (a, b) = (lattice.eu, lattice.ev);
     let cross = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
     norm3(cross) / norm3(a).max(norm3(b)).max(1e-300)

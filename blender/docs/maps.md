@@ -13,8 +13,8 @@ are in [AGENTS.md](../AGENTS.md); this is the detail.
 - The maps' build scripts are in `tools/map_builds/`; the maps they build, their configs and their source meshes stay
   outside the repo, in `~/blender_tests/<map>/`. Never commit a map, nor a mesh's JSON.
   - `build_point_line_plane.py` (the Gyre, the Habitat, the Inferno with a biggest level), `build_fractal.py`
-    (Sierpinski and the Cantor cubes; `make_flights.py` writes flight plans for one), `build_mandelbrot.py` (`--exact`
-    for the add-on's own floor; without it the first prototype, `mandelbrot_floor.py`) and `build_maelstrom.py`.
+    (Sierpinski and the Cantor cubes; `make_flights.py` writes flight plans for one), `build_mandelbrot.py` and
+    `build_maelstrom.py`.
   - The source meshes: `generate_meshes.py` (Penrose; `rhomb_mesh.py`, `ring_map.py`), `darb_mesh.py` (Darb-i Imam),
     `plane_mesh.py` (the endless planes) and `layout_shapes.py` (the pretzel and the knot). The first two need scipy,
     which Blender's Python hasn't: run them with `~/blender_tests/penrose_surface/venv/bin/python`. The two tilings'
@@ -25,7 +25,8 @@ are in [AGENTS.md](../AGENTS.md); this is the detail.
   `iteration_log.py`, `live_preview.py` and `make_timelapse.py` (watching a build's iterations).
 - `~/blender_scripts/` holds the scripts written for the user to run in their own Blender.
 - The Godot game's maps are exported from these by `tools/export_map.py`, `export_scene.py` and `export_earth.py`
-  into the game's `godot/maps/` (git-ignored).
+  into the game's `godot/maps/` (git-ignored). A map scaled after it was made is flown by a drone that much smaller for
+  it, as in Blender; one stretched or mirrored by its Scale isn't exported.
 - A solid fractal's map (Sierpinski, the Cantor cubes) is one empty that holds the map's rules and where the drone is in
   it, as the game's map files have them (`eternal_return/copies.py`): the engine picks what's drawn and shaders draw it
   (`copies_look.py`), lit and fogged as the scene's meshes are. Like the sphere maps it's drawn in the 3D views alone:

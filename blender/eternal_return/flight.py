@@ -14,6 +14,7 @@ from . import core_flight
 from . import horizon
 from . import hud
 from . import mandelbrot
+from . import map_objects
 from . import odometer
 from . import parts
 from . import physics
@@ -771,6 +772,11 @@ class FlightFeatures:
 
         if not selected_obj:
             selected_obj = bpy.context.active_object
+            # H leaves the object it hides the active one. A map is let go of then; any other still leads the drone (a
+            # hidden empty can be a scaling_target).
+            if selected_obj and (anchored_map(selected_obj) is not None or mandelbrot.CENTER in selected_obj) \
+                    and not map_objects.in_view(selected_obj):
+                selected_obj = None
         if not selected_obj:
             selected_obj = drone_camera
 
@@ -1008,18 +1014,18 @@ class FlightFeatures:
 
     def get_ground(self):
         """What the Altitude readout measures to: the selected object, or with nothing selected, a sphere or surface
-        map in the scene (they recenter and build around the drone then, too), so on the Earth it's the height over the
+        map in view (they recenter and build around the drone then, too), so on the Earth it's the height over the
         ground between clicks, or None"""
         if selected_obj_bool:
             return selected_obj
         return next(iter(self.flown_maps()), None)
 
     def get_unit_log2(self):
-        """log2 of the meters a Blender unit is in the world the drone flies through: the Earth's, if the scene has
-        one, otherwise the scene's, after its loops while the drone is in a world they went deeper into
+        """log2 of the meters a Blender unit is in the world the drone flies through: the Earth's, if there's one in
+        view, otherwise the scene's, after its loops while the drone is in a world they went deeper into
         (loops_go_deeper(); see odometer.py)"""
         for obj in self._earths:
-            meters = sphere.meters_log2(obj)
+            meters = sphere.meters_log2(obj) if map_objects.in_view(obj) else None
             if meters is not None:
                 return meters
         scene = bpy.context.scene
@@ -1138,10 +1144,10 @@ class FlightFeatures:
 
     def flown_maps(self):
         """The maps to keep the drone near the origin of: the selected object if it's one, or with nothing selected,
-        every one in the scene (flying through a map without its config held)"""
+        every one in view (flying through a map without its config held)"""
         if selected_obj_bool:
             return [selected_obj] if anchored_map(selected_obj) is not None else []
-        return anchored_maps(bpy.context.scene)
+        return [obj for obj in anchored_maps(bpy.context.scene) if map_objects.in_view(obj)]
 
     def settle_maps(self):
         """The maps brought round the camera where it is now, at the tick's end and after a map's own move (map_moves()):

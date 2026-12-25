@@ -12,5 +12,5 @@ out=${1:-/tmp/quest_earth}; limit=${2:-150}
 $A install -r $here/../godot/build/eternal_return_quest.apk || exit 1
 $A shell "run-as $P sh -c 'mkdir -p files && cat > files/google_maps_key'" < ~/.config/eternal_return/google_maps_key || exit 1
 $A logcat -G 16M
-$here/quest_test.sh $out $limit --map=res://maps/google_earth.earth.json --test=res://tests/xr_earth.gd --profile=user://test_profile_b.json "$@"
+$here/quest_test.sh $out $limit --map=res://maps/google_earth.earth.json --tiles=google --test=res://tests/xr_earth.gd --profile=user://test_profile_b.json "$@"
 grep -E "FPS=" $out/vrapi.txt | sed -E 's/.*(FPS=[0-9]+\/[0-9]+).*(GPU%=[0-9.]+).*/\1 \2/' | sort | uniq -c | sort -rn | head -12
