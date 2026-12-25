@@ -445,19 +445,29 @@ pub(super) const GIANTS_SWEEP: i64 = 16;
 /// A giant level's faces as a mesh's surface: each face (convex: a solid's side or cap triangle, cut to cubes) fanned
 /// from its first corner, its normal flat, its piece's color at the level's phase
 pub(super) fn giant_mesh(map: &FramesMap, corners: &[f64], sizes: &[i64], index: &[i64], phase: usize) -> MeshData {
-    let mut mesh = MeshBuilder::default();
+    let mut starts = Vec::with_capacity(sizes.len());
     let mut at = 0usize;
-    for (face, &count) in sizes.iter().enumerate() {
-        let count = count as usize;
-        let points: Vec<V3> =
-            (at..at + count).map(|c| [corners[3 * c], corners[3 * c + 1], corners[3 * c + 2]]).collect();
-        at += count;
+    for &count in sizes {
+        starts.push(at..at + count as usize);
+        at += count as usize;
+    }
+    let points = |face: usize| -> Vec<V3> {
+        starts[face].clone().map(|c| [corners[3 * c], corners[3 * c + 1], corners[3 * c + 2]]).collect()
+    };
+    let sides = map.lines.then(|| crate::edges::polygon_sides(sizes.len(), &points));
+    let mut mesh = if sides.is_some() { MeshBuilder::sided() } else { MeshBuilder::default() };
+    for (face, &piece) in index.iter().enumerate().take(sizes.len()) {
+        let points = points(face);
         let normal = newell(&points);
         // (the piece it's of, and which side of its ground: cut_at_ground())
-        let (piece, pieces) = (index[face].max(0) as usize, map.colors.len().max(1));
+        let (piece, pieces) = (piece.max(0) as usize, map.colors.len().max(1));
         let c = map.colors.get(piece % pieces).map_or([0.8, 0.8, 0.8, 1.0], |list| list[phase % list.len()]);
         let color = Color::from_rgba(c[0], c[1], c[2], if piece >= pieces { OVER_ALPHA } else { UNDER_ALPHA });
-        mesh.polygon(points.iter().map(|p| [p[0] as f32, p[1] as f32, p[2] as f32]), normal, color);
+        let places = points.iter().map(|p| [p[0] as f32, p[1] as f32, p[2] as f32]);
+        match &sides {
+            Some(sides) => mesh.polygon_sided(places, &sides[face], normal, color),
+            None => mesh.polygon(places, normal, color),
+        }
     }
     mesh.finish()
 }

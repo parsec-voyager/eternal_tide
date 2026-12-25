@@ -11,20 +11,20 @@
 # tools makes (regress.sh's make_map); a map in godot/tests/maps/ is one only tests fly (exported, so not in git; out of
 # godot/maps/, all of whose maps the game lists and the headset's app holds); @res=WxH the window's size (Godot's
 # --resolution); @fps=N every frame 1/N s of the flight, however long it took (Godot's --fixed-fps: for a flight that
-# has to be even on a busy machine too). @script: a test that is a script of its own with no flight (extends SceneTree),
-# run headless. @beside: one that's flown while others are, on a Mac (tools/regress.sh says how): what it checks waits
-# for what it needs, not for so many frames or seconds, and it uses no port. A new test starts without. @pc: flown on
-# Linux and Windows too, where GitHub's machines have no graphics chip and the processor draws, 2 to 20 pictures a
-# second; @pc=headless: the same without drawing, 72 frames a second, for a test that looks at no picture; @pc=beside:
-# that, and several of them at once (one that uses no port); @pc=slow: drawn, and slow: GitHub flies those on a Linux
-# machine of their own. Marked once it has passed there several times in a row: a new test starts without. For a run
-# with the repo's own maps alone (`regress.sh <out> public`): @public=no, left out of it; @public=--maps=<...>, this in
-# place of the test's own --maps=. Left out are those that need the lesson's own world (lesson_check), a pilot's own
-# flight (spectator_order), a planet's tiles, a map that isn't there (replay_smooth_scene), or are held to a figure of
-# one (frames_glide: the frames' reach in the Darb torus's budget). Nothing else is added: --window gives a smaller
-# window than none, and a test's pixel counts were set at the one it was verified in (drone_shift's pivot mark: 112
-# pixels without, 20 with). Tests a battery already runs (floor_order, hover_flicker, surface_level, xr_loops) are left
-# to it.
+# has to be even on a busy machine too). @mobile: the headset's renderer on the screen. @script: a test that is a script
+# of its own with no flight (extends SceneTree), run headless. @beside: one that's flown while others are, on a Mac
+# (tools/regress.sh says how): what it checks waits for what it needs, not for so many frames or seconds, and it uses no
+# port. A new test starts without. @pc: flown on Linux and Windows too, where GitHub's machines have no graphics chip
+# and the processor draws, 2 to 20 pictures a second; @pc=headless: the same without drawing, 72 frames a second, for a
+# test that looks at no picture; @pc=beside: that, and several of them at once (one that uses no port); @pc=slow: drawn,
+# and slow: GitHub flies those on a Linux machine of their own. Marked once it has passed there several times in a row:
+# a new test starts without. For a run with the repo's own maps alone (`regress.sh <out> public`): @public=no, left out
+# of it; @public=--maps=<...>, this in place of the test's own --maps=. Left out are those that need the lesson's own
+# world (lesson_check), a pilot's own flight (spectator_order), a planet's tiles, a map that isn't there
+# (replay_smooth_scene), or are held to a figure of one (frames_glide: the frames' reach in the Darb torus's budget).
+# Nothing else is added: --window gives a smaller window than none, and a test's pixel counts were set at the one it was
+# verified in (drone_shift's pivot mark: 112 pixels without, 20 with). Tests a battery already runs (floor_order,
+# hover_flicker, surface_level, xr_loops) are left to it.
 
 # The floor, the frames and the drone on the surface maps
 arch_pop              | mac   | 400 | @beside @pc=slow --map=res://maps/torus_strapwork.json --drone
@@ -47,6 +47,9 @@ fog_match             | mac   | 400 | @beside @pc=slow --map=res://maps/torus_st
 frames_bend           | mac   | 240 | @beside @pc=beside --map=res://maps/sphere_cube_sierpinski.sphere.json
 frames_far            | mac   | 120 | @beside @pc=beside --map=res://maps/torus_strapwork.json
 frames_glide          | mac   | 200 | --map=res://maps/darb_torus_smooth_frames.json --speed=4 @public=no
+own_lines             | mac   | 240 | @pc @mobile @test=blender_lines --map=res://maps/torus_strapwork.json
+own_lines_sphere      | mac   | 240 | @pc @mobile @test=blender_lines --map=res://maps/sphere_cube_sierpinski.sphere.json
+own_lines_rooms       | mac   | 240 | @pc @mobile @test=blender_lines --map=res://maps/rooms.rooms.json
 ground_near_edge      | mac   | 120 | @beside @pc --map=res://maps/plane_penrose_frames.json
 grown_view            | mac   | 180 | @beside @pc=beside --map=res://maps/torus_strapwork.json
 floor_in_dives        | mac   | 180 | --map=res://maps/knot_smooth.json --maps=torus_penrose,monkey_penrose_smooth @public=--maps=torus_penrose
@@ -167,6 +170,7 @@ ui_fits               | mac   | 120 | @beside @pc --map=res://maps/torus_strapwo
 ui_keys               | mac   | 90  | @pc @beside
 thumbnail             | mac   | 120 | @beside @pc --map=res://maps/darb_torus_smooth_frames.json --window --build-slow=4
 paused_load           | mac   | 120 | @beside @pc=beside --map=res://maps/torus_strapwork.json --window @public=--maps=plane_2x2_strapwork,plane_penrose_frames,sphere_cube_sierpinski.sphere,sierpinski.fractal
+view_reach            | mac   | 120 | --map=res://maps/plane_penrose_frames.json --pieces-most=11.8 --reach-most=9.8 --pieces-ahead=30 --window
 paused_view           | mac   | 120 | @pc --map=res://maps/monkey_smooth.json --autopilot=60 --dive=0.15 --window
 ui_maps               | mac   | 180 | @pc=beside @beside
 ui_number_pad         | mac   | 90  | @beside @pc @res=1280x720 --window --map=res://maps/torus_strapwork.json --number-pad

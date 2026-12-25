@@ -1,6 +1,6 @@
-//! Smooth maps with borders, which no regular piece touches (an open edge, a line between quads and triangles), past
-//! 2^32 cells across a face, where the point below is searched for on exact pieces. Till 25 December 2026 there was none
-//! there, nor by some corners of seven or eight triangles anywhere on such a map: a dive onto one froze.
+//! Smooth maps with borders (an open edge, a line between quads and triangles), past 2^32 cells across a face, where the
+//! point below is searched for on exact pieces. Till 25 December 2026 there was none there, nor by some corners of seven
+//! or eight triangles anywhere on such a map: a dive onto one froze.
 
 mod common;
 
@@ -156,7 +156,7 @@ fn a_dive_onto_a_border_goes_on() {
             Ok(())
         };
         for bits in 28..=40 {
-            // (by the corner of one quad a floor takes half a minute, at 30 halvings as at 40)
+            // (by the corner of one quad a floor takes 2 s at 30 halvings and 8 at 40)
             let floor = bits == 40 && deepest > 60;
             flown_at(bits, floor).unwrap_or_else(|why| panic!("{name}, 2^{bits} cells: {why}"));
         }
@@ -238,6 +238,64 @@ fn off_an_open_edge_the_nearest_of_it_is_found() {
                     foot = Some((found.face, found.base.0, found.base.1));
                 }
             }
+        }
+    }
+}
+
+/// By an uneven corner of an open edge the surface's steps one way are hundreds of times those another, and more the
+/// deeper: straight over any place there the point below is no further than the place, from afar as from nearby. (45
+/// halvings down it was up to 25 times as far at 1 place in 100 by the corner of one quad, at half of them by one of
+/// seven triangles.)
+#[test]
+fn over_any_place_by_an_open_edges_corner_the_point_below_is_no_further() {
+    for (name, mesh, chart) in [
+        ("four triangles", fan(4, true), "loop"),
+        ("five triangles", fan(5, true), "loop"),
+        ("seven triangles", fan(7, true), "loop"),
+        ("one quad", sheet(4), "catmull_clark"),
+    ] {
+        let map = made(cells(&mesh, chart, "0 0 0 0 0", 2));
+        for bits in [20usize, 33, 45, 80] {
+            let mut dice = Dice::new(5);
+            let world = world(&map, (0, [0, 0]), bits);
+            let (n, fine) = (&world.n, &world.n << 40);
+            let key = map.mesh.key(0, &world.u, &world.v, n);
+            let faces: Vec<_> = (0..map.mesh.len()).filter_map(|f| Some((f, map.mesh.param_in(&key, n, f)?))).collect();
+            let (mut tried, mut last) = (0, None);
+            for k in 0..800 {
+                // A place so many cells off the corner in one of its faces, every other time a small share of one
+                let (face, (i, j)) = &faces[dice.below(faces.len())];
+                let least = if k % 2 == 0 { 1.0 } else { 1.0 + 0.08 * bits as f64 };
+                let far = 10f64.powf((4.0 + least) * dice.roll() - least);
+                let [a, b] = [i, j].map(|at| {
+                    let in_from = IBig::try_from((far * dice.roll() * 2f64.powi(40)).round()).unwrap();
+                    if at.is_zero() { in_from } else { (at << 40) - in_from }
+                });
+                let inside = |x: &IBig| *x >= IBig::ZERO && *x <= fine;
+                if !inside(&a) || !inside(&b) || map.mesh.sides(*face) == 3 && &a + &b > fine {
+                    continue;
+                }
+                let place = map.asked(|| world.offset_at(&map.chart(), *face, &a, &b, &fine)).unwrap();
+                if length(place) > 100.0 {
+                    continue;
+                }
+                let [u, v] = [&a, &b].map(|x| quotient(x, &fine)).map(|x| x + 1e-6 * (0.3 - x));
+                let normal = map.asked(|| map.chart().normals(&[*face as i64], &[u], &[v])).unwrap()[0];
+                let high = 10f64.powf(2.0 * dice.roll() - 0.5);
+                let camera = [0, 1, 2].map(|k| place[k] + high * normal[k]);
+                for from in [None, last.clone()] {
+                    let found = map.asked(|| below(&map.mesh, &map.chart(), &map.search, &world, camera, from.clone()));
+                    let found = found.unwrap();
+                    let height = length(less(found.foot, camera));
+                    assert!(
+                        height < high * (1.0 + 1e-3),
+                        "{name}, 2^{bits} cells, {high} over {place:?} from {from:?}: {height} down"
+                    );
+                    last = Some((found.face, found.base.0, found.base.1));
+                }
+                tried += 1;
+            }
+            assert!(tried > 60, "{name}, 2^{bits} cells: {tried} places");
         }
     }
 }
