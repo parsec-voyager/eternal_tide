@@ -732,6 +732,10 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   drone: the height was 0, the levels wanted a thousand deep, and Blender ran out of memory; in the game the drone's
   size and place weren't numbers -> `a_drone_on_the_surface_builds_no_more_than_one_a_hair_over_it`
   (crates/surface/tests/flown.rs) and regress `start_on_surface`.
+- 12-25 every test of auto scale started the drone well off what it measures to: from exactly on a plain object, in
+  Blender and the game alike, the drone was 33 million times its size a third of a second after taking off, or as small
+  as it may be, flown along it -> `a_drone_taking_off_from_a_surface_keeps_its_size_till_least_start` and
+  `max_distance_from_the_start_holds_a_drone_that_starts_on_a_surface` (crates/core/tests/features.rs).
 - 12-25 the lesson was only flown by what writes a frame's moves anew (the Easy controls, a gamepad, the headset): with a
   radio its first turn went on in every map till the game was quit, and a pilot's drone stayed level after it ->
   `lesson_lets_go.gd`.
