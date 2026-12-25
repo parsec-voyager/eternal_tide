@@ -867,6 +867,10 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-25 nothing ever changed Camera Tilt in the game, nor flew the same sticks in both programs: the setting turned
   nothing, or the drone instead of the camera, for as long as the game has had it (found by a code review) ->
   `crates/flight/tests/tilt.rs`, and `same_start.gd` with the add-on's `tools/checks/same_start.py`.
+- 12-25 what's built was never counted with the clip start pushed out: the game's floor has gone by it since 12 December,
+  Blender's went on building the levels too fine to show from there on (found by a code review) ->
+  `no_level_is_built_that_the_clip_start_hides` (crates/surface/tests/flown.rs) and `test_surface_map`
+  (python/tests/test_engine.py).
 - 12-25 the Easy controls were flown and the pilot's were flown, never one after the other round a globe: Angle and
   Horizon then leveled the view upside down (found by a code review) -> `after_easy_level_is_the_view_its_handed_over_with`
   (crates/flight/tests/level.rs).

@@ -81,6 +81,9 @@ pub struct Flown {
     pub(crate) kept_below: Vec<(V3, Today)>,
     wholes: Arc<Wholes>,
     frames: Option<frames::Levels>,
+    /// How near the host's camera draws anything (map units: its clip start; 0 until the host says): the floor has no
+    /// level finer than shows there ([`floor::Ask`]'s `near`)
+    pub near: f64,
 }
 
 impl Flown {
@@ -97,6 +100,7 @@ impl Flown {
             kept_below: Vec::new(),
             wholes: Arc::default(),
             frames: None,
+            near: 0.0,
         }
     }
 
@@ -141,6 +145,7 @@ impl Flown {
                 today: &today,
                 camera: ask.camera,
                 sight: ask.window * ask.view,
+                near: self.near,
                 look,
                 now: ask.now,
                 start: ask.first,
