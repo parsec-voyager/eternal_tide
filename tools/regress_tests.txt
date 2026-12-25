@@ -39,7 +39,8 @@ crossing_parts        | mac   | 120 | @beside @pc --map=res://maps/torus_strapwo
 deselect_check        | mac   | 120 | @beside @pc=slow --map=res://maps/torus_strapwork.json
 deselect_through      | mac   | 300 | @beside @pc=beside --map=res://maps/sphere_cube_sierpinski.sphere.json --maps=mandelbrot.mandelbrot,google_earth.earth --tiles=synthetic
 drone_shift           | mac   | 120 | @beside --map=res://maps/torus_strapwork.json
-fast_at_what_you_see  | mac   | 240 | @beside @pc=beside --map=res://maps/torus_strapwork.json --thrusts=100
+fast_at_what_you_see  | mac   | 240 | @beside @pc=beside --map=res://maps/torus_strapwork.json --thrusts=100 --grid=3
+fast_approach_surface | mac   | 240 | @beside @pc=beside @test=fast_approach --map=res://maps/torus_strapwork.json
 fog_lens_clip         | mac   | 180 | @beside @pc=beside --map=res://maps/torus_strapwork.json
 fog_match             | mac   | 400 | @beside @pc=slow --map=res://maps/torus_strapwork.json
 frames_bend           | mac   | 240 | @beside @pc=beside --map=res://maps/sphere_cube_sierpinski.sphere.json

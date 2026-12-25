@@ -249,7 +249,7 @@ tests, its window drawn by Metal, on this repo's own maps and those its tools ma
   ("Finished changes in groups", below). Rather by hand, with no more than the change needs, than by the label, which
   flies everything, 40 minutes:
   - What the engine works out for a floor, a frame, a sphere's pieces or the Mandelbrot's search: `-f what=engine`, 7
-    minutes. 18 of its tests go by a Mac's math to the last bit (`built.rs`, `sphere_pieces.rs`, `sub_tick.rs` ...), and
+    minutes. 15 of its tests go by a Mac's math to the last bit (`built.rs`, `sphere_pieces.rs`, `motif.rs` ...), and
     everywhere else they're skipped.
   - A shader, a material, the order things are drawn in, the renderer's settings, a new Godot: Metal draws them there. The
     picture tests of what's drawn so, say `frames_view frames_inside arch_pop still_view fog_match` for the floor and the
@@ -859,3 +859,14 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-25 the Easy controls were flown and the pilot's were flown, never one after the other round a globe: Angle and
   Horizon then leveled the view upside down (found by a code review) -> `after_easy_level_is_the_view_its_handed_over_with`
   (crates/flight/tests/level.rs).
+- 12-25 the tick of every Penrose and Darb-i Imam floor was held by no test a pull request runs: its three were held to
+  a Mac's last bit and skipped everywhere else, and three of the things it does were held by none anywhere (found by a
+  code review, 20 faults put in on purpose) -> `sub_tick.rs` (crates/engine/tests) to 1e-13 of a number's size, on every
+  system, with a climb that must leave no finer levels behind, a giant level's edge come upon, and how far a level is
+  kept against how far its build reaches. Another machine's last digit is no reason to skip a test: say how far off it
+  may be.
+- 12-25 the two tests that a fast drone doesn't fly through the map could not fail: one began ten of its meters off,
+  where auto scale keeps it and a frame is three meters, the other flew where the ground is always far (the same review,
+  with both guards taken out of the core) -> `fast_at_what_you_see.gd` begins a quarter of a meter off, and
+  `fast_approach_surface` flies a surface map. Before a test of a guard is called done, take the guard out and see it
+  fail.
