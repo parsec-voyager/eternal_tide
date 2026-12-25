@@ -63,7 +63,7 @@ bug counts as fixed, the test gaps) are in [the game's](../../docs/testing.md); 
 - **Tile Selected Object, or how a floor and its levels are placed:** `tools/checks/new_map_floor.py` (10 s; in the CI
   too).
 - **What a map is made of (`map_objects.py`), or how the add-on finds, renames, removes or repairs it:**
-  `tools/checks/map_life.py` (25 s; in the CI too).
+  `tools/checks/map_life.py` (45 s; in the CI too).
 - **Which maps a flight flies, draws or clicks:** `tools/checks/hidden_map.py` (25 s; in the CI too).
 - **Lens Clip:** `tools/checks/lens_clip_end.py` (a few seconds).
 - **Stop at surface, or what a flight does after Blender has evaluated a frame:** `tools/checks/moved_over.py` (a few
@@ -287,6 +287,8 @@ What the Blender harness missed, and the plug (one line each, from October to De
 - 12-25 a tiled map was only ever made and flown: renamed or appended, its old picture stood beside it for good;
   deleted, its frames stayed, unselectable; and a tiling that failed late hid the object and left half a map (found by
   a code review) -> `tools/checks/map_life.py`.
+- 12-25 a map was deleted whole, never in part: with one of its own objects deleted in the Outliner no flight started
+  till an undo (found by a code review) -> `tools/checks/map_life.py`.
 - 12-25 nobody looked at what a file with a map in it weighs: 30 MB after a dive, nearly all of it what's drawn, which
   each flight's start draws again anyway (found by a code review) -> `tools/checks/map_life.py`.
 - 12-25 every map flown past was one in view: a hidden one pulled the drone back to it every few meters (found by a
