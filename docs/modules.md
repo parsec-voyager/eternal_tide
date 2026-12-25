@@ -87,12 +87,12 @@ where a move or a ray meets it).
   that are nothing but smaller copies on a lattice: the Cantor cubes, the Sierpinski tetrahedron), `copies/digits.rs`
   (those two's old map files read as copies).
 
-Others: `rooms.rs` (endless rooms, flat or in curved space: which room the drone is in and where in it, the rooms
-round it, the nearest beam; `rooms/beams.rs`: the beams' surface, measured and as triangles, and the first one a ray
-meets; `rooms/sight.rs`: the rooms in view from a place; `rooms/marks.rs`: points kept as the drone flies on, for a
-click, orbit and the way home), `fractal.rs` (endless digit fractals), `mandelbrot.rs` (the Mandelbrot floor's exact
-numbers; `mandelbrot/drawing.rs`: the reference orbit and skip-ahead tables a floor is drawn from, the next ones made on
-threads of their own), `hash.rs` (the engine's fast hash).
+Others: `rooms.rs` (endless rooms, flat or in curved space: which room the drone is in and where in it, the rooms round
+it, the nearest beam; `rooms/beams.rs`: the beams' surface, measured and as triangles, and the first one a ray meets;
+`rooms/sight.rs`: the rooms in view from a place; `rooms/marks.rs`: points kept as the drone flies on, for a click,
+orbit and the way home), `mandelbrot.rs` (the Mandelbrot floor's exact numbers; `mandelbrot/drawing.rs`: the reference
+orbit and skip-ahead tables a floor is drawn from, the next ones made on threads of their own), `hash.rs` (the engine's
+fast hash).
 
 ## crates/surface (a surface map flown, whoever draws it)
 
@@ -155,13 +155,13 @@ Surface maps (`ErSurfaceMap`):
   `xr_region.rs`: the part of its pixels a headset draws the view in.
 
 Other map kinds: `sphere.rs` (`ErSphere`; `sphere/globe.rs`, `sphere/passes.rs`), `planet.rs` (a sphere map's planet
-tiles), `fractal.rs` (`ErFractal`, the digit fractals' older drawing: no map is flown on it any more), `mandelbrot.rs`
-(`ErMandelbrot`), `march.rs` (`ErMarch`, the solid fractals), `rooms.rs` (`ErRooms`: endless rooms; `rooms/look.rs`, its
-drawing, to move onto the tree engine's; `rooms/told.rs`: the walls crossed as a flight's log has them), `copies.rs`
-(`ErCopies`, maps made of copies of themselves; `copies/batch.rs`: what's drawn, picked on a thread of its own;
-`copies/view.rs`: what of that is outside the view and isn't drawn; `copies/mesh.rs`: a solid's levels of detail;
-`copies/cells.rs`: the pieces a ray is followed into), `solid.rs` (what the solid fractals and those have alike:
-selection, the height, a follower), `earth.rs` (`ErEarth`), `scene.rs` (`ErScene`: a Blender scene of objects).
+tiles), `mandelbrot.rs` (`ErMandelbrot`), `march.rs` (`ErMarch`, the solid fractals), `rooms.rs` (`ErRooms`: endless
+rooms; `rooms/look.rs`, its drawing, to move onto the tree engine's; `rooms/told.rs`: the walls crossed as a flight's
+log has them), `copies.rs` (`ErCopies`, maps made of copies of themselves; `copies/batch.rs`: what's drawn, picked on a
+thread of its own; `copies/view.rs`: what of that is outside the view and isn't drawn; `copies/mesh.rs`: a solid's
+levels of detail; `copies/cells.rs`: the pieces a ray is followed into), `solid.rs` (what the solid fractals and those
+have alike: selection, the height, a follower), `earth.rs` (`ErEarth`), `scene.rs` (`ErScene`: a Blender scene of
+objects).
 
 The rest: `drone.rs` (the drone's Godot side; the flight functions every map class has), `syphon.rs` (Syphon out on
 the Mac), `window.rs` (test windows kept behind), `process.rs` (the process's memory for the flight log),

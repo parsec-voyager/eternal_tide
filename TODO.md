@@ -1393,16 +1393,6 @@ headset. How to see each again, and what was looked into and dropped: the projec
 The line numbers below are as of 17 to 19 December: nearly every file they name has changed since (looked at 20
 December), so each finding is found again in the code before it's checked.
 
-The third round, 21 December (Astra, read-only, at 2fca796: what the rounds before hadn't reached, the engine's
-`fractal.rs`, the tests no list runs, the Python tools).
-"Seen" is found again in the code or reproduced on 21 December; the rest is the reviewer's, to check before fixing.
-- Looked into and left (22 December): the fractal's closest point (`fractal.rs`, `search()`) opens cells finer than the
-  levels drawn, but no flight gets there with the clip start at its 0.1 drone m. On the Cantor cubes and the Sierpinski,
-  3,000 frames (`fast_approach` from far and near at 100 and 1,000 N, a 50 s flight among the shapes, `fractal_flight`):
-  an undrawn shape was the closest in 69, each nearer than the clip start, where nothing is drawn at all. The pool has
-  one level to spare on the Cantor cubes and two on the Sierpinski with a shape as near as the clip start; a clip start
-  pulled in under a third of 0.1 m would use them up.
-
 The second round, 18 December (one reviewer, read-only: the regress list's tests in full, the runners, `TODO.md`,
 `README.md`, `spec/maps-and-hosts.md`), each to check before fixing.
 The tests no list runs, the reviewer's sorting: by hand, kept:
@@ -1680,22 +1670,22 @@ pictures' (55 ms, the smooth one); `fast_approach` on both, 0 of 16 through the 
 
 ### [~] A general fractal engine, copies of copies, in place of the digit fractals
 
-The user, 13 December: "i want the generality and dont want to limit myself, a forest of trees was just one
-example ... i ultimately want this to replace the existing fractal engine". A fractal as a set of copies of itself
-(an iterated function system): each copy its parent turned, scaled and moved, any number of them, each with its own
-ratio, overlapping or not. Written once in the engine and drawn by both hosts. Today's digit fractals
-(`crates/engine/src/fractal.rs`, and until 24 December the add-on's `fractal.py`: the Sierpinski tetrahedron and the
-Cantor cubes) are the special case of copies on a cube lattice, never turned, scaled by a whole factor (2 or 3). So this
-replaces them: those two maps rebuilt on it and flown against the old ones till they fly the same (they won't open up as
-they do now: "Nothing morphs", below), then the digit fractals deleted from the engine, both hosts and the map export.
+The user, 13 December: "i want the generality and dont want to limit myself, a forest of trees was just one example ...
+i ultimately want this to replace the existing fractal engine". A fractal as a set of copies of itself (an iterated
+function system): each copy its parent turned, scaled and moved, any number of them, each with its own ratio,
+overlapping or not. Written once in the engine and drawn by both hosts. The digit fractals of before (the Sierpinski
+tetrahedron and the Cantor cubes, on an engine of their own) are the special case of copies on a cube lattice, never
+turned, scaled by a whole factor (2 or 3). Those two maps are on it since 24 and 25 December, in the add-on and the
+game, and nothing in them opens up any more ("Nothing morphs", below); their own engine is deleted from both hosts and
+the map export.
 
-What it keeps from the digit fractals: endless both ways (a dive goes down into a copy; a climb makes up the bigger
-piece the current one is a copy of, by a seed, as the made-up digits do now), more detail the nearer a piece is in its
-own size, the closest point on what's drawn (auto scale's mesh mode), stop at surface, loops anywhere. What's
-new: copies that lean, so the drone's place is a path of copies plus a place by the last one, in float64 (enough for
-the drone at any angle, simulated 22 December; the pieces around it are worked out from the copy they share, with as
-many digits as the depth takes). A loop changes the size and the origin only, never a direction. Pieces have a
-thickness to measure to (a branch a tube, not a line).
+What it kept from the digit fractals: endless both ways (a dive goes down into a copy; a climb makes up the bigger piece
+the current one is a copy of, by a seed, as the made-up digits did), more detail the nearer a piece is in its own size,
+the closest point on what's drawn (auto scale's mesh mode), stop at surface, loops anywhere. What's new: copies that
+lean, so the drone's place is a path of copies plus a place by the last one, in float64 (enough for the drone at any
+angle, simulated 22 December; the pieces around it are worked out from the copy they share, with as many digits as the
+depth takes). A loop changes the size and the origin only, never a direction. Pieces have a thickness to measure to (a
+branch a tube, not a line).
 
 The general form: a map has kinds of piece, each with its own copies of the other kinds (a graph-directed iterated
 function system): a forest whose copies are trees, a trunk whose copies are branches, trees picked from several by a
@@ -1753,12 +1743,11 @@ maps beside their old versions; Blender's drawing, and the digit fractals delete
 ahead of section 1's bugs (the user, 23 December: "yes do both").
 
 The first step is written (`place.rs`, `surface.rs`, `copies.rs`), tested with no picture; the second, the fork, drawn
-and flown (`ErCopies`, `.copies.json`, `tools/copies_map.py`); the third, the endless climb; the fourth, trees
-designed in Blender and exported (the add-on's `tools/copies_design.py`, `tools/export_map.py`); the fifth, the
-nine-branch tree; and the sixth, a small forest (`tools/copies_map.py`'s `forest`). The user asked for all of it up to
-the forest straight through (23 December), knowing some may be redone. The seventh, the two old maps, flies beside their
-old versions with the look the user picked (24 December). The old code goes once the headset's times are good and the
-user has said yes to the new maps.
+and flown (`ErCopies`, `.copies.json`, `tools/copies_map.py`); the third, the endless climb; the fourth, trees designed
+in Blender and exported (the add-on's `tools/copies_design.py`, `tools/export_map.py`); the fifth, the nine-branch tree;
+and the sixth, a small forest (`tools/copies_map.py`'s `forest`). The user asked for all of it up to the forest straight
+through (23 December), knowing some may be redone. The seventh, the two old maps, took their old versions' place on 25
+December, with the look the user picked, and the old code is out. Bark is left.
 Last checked: 24 December.
 - The sponge and the bulb on the shared part flew the same as before, every frame's state alike over 24,000 frames,
   and drew the same pictures to the byte.
@@ -1862,8 +1851,9 @@ Last checked: 24 December.
   both are right in each eye and hold 72 frames a second, the GPU at 10.4 ms of the 13.9 for the cubes (10.3 the old
   map, 8.0 with blocks of 20 pixels) and 6.3 for the Sierpinski (6.9 and 5.4).
 - They took the old maps' place on 25 December (the user: "Replace them"): a `.fractal.json` is flown as a copies map,
-  and the start menu's The Pyramid and Cantor Cubes are these. Left: a dive of each timed in the headset, then
-  `ErFractal` and what only it uses of the engine's `fractal.rs` deleted, with its vectors and their recorder.
+  and the start menu's The Pyramid and Cantor Cubes are these. Dived into in the headset at 2 heights a second
+  (7a8e516f), both hold 72 frames a second. Then `ErFractal` and the engine's `fractal.rs` were deleted, with their
+  vectors and the script that recorded them. Left: the same dives at 8 heights a second.
 - Selected again when the drone was some nine times bigger than it was far from the nearest speck, it was held off that
   one by its floor and was at the next at once, its size jumping, or growing by itself at rest (random controls, 24
   December). Dust has no floor now, as the old maps had none (`tests/copies_selected.gd`).
