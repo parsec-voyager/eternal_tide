@@ -872,3 +872,6 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   up to 5% of its side away from its neighbors on a smooth map (found by a code review) ->
   `turned_faces_leave_the_surface_the_same` (crates/surface/tests/turned_faces.rs) and two more beside it, every fifth
   of the random dives, and `turned()` in the add-on's `tools/checks/tile_shapes.py`.
+- 12-25 no test's cells were more than a few times longer than wide: on ones over some 9 to 1 (a wall, a plank, a
+  building's faces as they are) a level's posts and beams stopped short on two sides (found by a code review) ->
+  `the_walk_goes_as_far_across_long_thin_cells` (crates/engine/tests/mesh.rs), from squares to 100 to 1.
