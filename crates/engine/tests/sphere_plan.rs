@@ -1,8 +1,8 @@
 //! sphere_plan.json: what a cube sphere map's floor shader is given for the stars, against the add-on's own (its
-//! sphere.py, recorded by tools/record_engine_sphere_plan.py): each level's cell at the anchor exactly, the uniform
-//! answers, the Newton steps, the point below and its lattice points, and for cameras over each world the plan and
-//! the rows of the two buffers; and the add-on's five views of the shader's fixture (godot/tests), whose rows the
-//! plan must come to.
+//! sphere.py, recorded by record_engine_sphere_plan.py, see spec/vectors.md): each level's cell at the anchor exactly,
+//! the uniform answers, the Newton steps, the point below and its lattice points, and for cameras over each world the
+//! plan and the rows of the two buffers; and the add-on's five views of the shader's fixture (godot/tests), whose rows
+//! the plan must come to.
 
 mod common;
 

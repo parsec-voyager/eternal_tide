@@ -54,7 +54,7 @@
 //! recenters relabel the world.
 
 use crate::drone::GodotDrone;
-use crate::drone::{Drone, godot_axes, map_axes, overrides};
+use crate::drone::{self, Drone, godot_axes, map_axes, overrides};
 use crate::map::{Live, Selection, Sky, configs, field, floats, ray_meets};
 use dashu::base::{BitTest, DivRemEuclid};
 use dashu::integer::IBig;
@@ -571,7 +571,7 @@ impl INode3D for ErFractal {
 
     fn ready(&mut self) {
         if let Err(error) = self.load() {
-            godot_error!("ErFractal: {error}");
+            drone::refused(&mut self.base_mut(), "ErFractal", &error);
         }
     }
 

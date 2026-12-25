@@ -1,5 +1,4 @@
-//! What a smooth chart's trees ask for (smooth::Need), answered from the mesh itself: the part of the add-on's
-//! subdivision.SubdivisionChart that a host without Python needs to fly a smooth map. The float trees' roots (the
+//! What a smooth chart's trees ask for (smooth::Need), answered from the mesh itself. The float trees' roots (the
 //! faces within two rings of a face, as a shape and its points), the shapes' children and limit masks (subdivide's
 //! Shape), and the exact trees: a regular face's patch in whole numbers over D 2^E, what's at a node down an irregular
 //! face's path (a regular piece's patch, or a split and its corner that's an extraordinary vertex with the vertex's

@@ -910,7 +910,7 @@ impl INode3D for ErMandelbrot {
 
     fn ready(&mut self) {
         if let Err(error) = self.load() {
-            godot_error!("ErMandelbrot: {error}");
+            drone::refused(&mut self.base_mut(), "ErMandelbrot", &error);
         }
     }
 
@@ -1152,8 +1152,8 @@ impl ErMandelbrot {
         let (had_search, had_job) = (self.references.search.is_some(), self.references.job.is_some());
         let orbit_before = self.references.job.as_ref().map(|job| job.values.len());
         let change = self.references.update_stepping(&below, units_per_height, self.max_iterations, self.orbit_steps);
-        // The next orbit's steps a frame kept to ORBIT_BUDGET of the frame's thread, by what this frame's took (the
-        // add-on's ORBIT_STEPS at most: a step costs with the orbit's bits, and a headset's cores are several times
+        // The next orbit's steps a frame kept to ORBIT_BUDGET of the frame's thread, by what this frame's took
+        // (ORBIT_STEPS at most: a step costs with the orbit's bits, and a headset's cores are several times
         // slower)
         if let (Some(before), Some(after)) = (orbit_before, self.references.job.as_ref().map(|job| job.values.len()))
             && after > before

@@ -1,6 +1,6 @@
-//! A cells map's floor kept by the engine ([`eternal_return_engine::cell_floor`]): a start left to the host, the
-//! builds under way in the order they were asked for, and a finished build taken in. (The whole tick is held to the
-//! bit against the add-on's FloorTick in flight by its tools/probes/cell_floor_check.py.)
+//! A cells map's floor kept by the engine ([`eternal_return_engine::cell_floor`]): a start left to the host, the builds
+//! under way in the order they were asked for, and a finished build taken in. (The whole tick was held to the bit
+//! against the add-on's own Python in flight, before that went.)
 
 use dashu::integer::IBig;
 use eternal_return_engine::below::World;

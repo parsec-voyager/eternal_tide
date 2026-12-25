@@ -25,6 +25,8 @@ Test = collections.namedtuple("Test", "line script kinds slow")
 ALL = [".github/workflows/game.yml", "tools/what_to_run.py", "tools/tests_for.py", "tools/regress.sh",
        "tools/regress_ci.sh", "tools/godot_test.sh", "tools/progress.sh", "crates/surface/src/lib.rs",
        "crates/earth/src/threads.rs"]
+# What regress_ci.sh tries before the tests, whichever they are (regress_verdicts.sh): the fewest
+VERDICTS = ["tools/regress_verdicts.sh"]
 NONE = ["*.md", "*.uid", "docs/*", "crates/*/tests/*", "crates/python/*", "python/*", "blender/*", "spec/*",
         "flights/*", "tools/*", "vectors/engine/*", "vectors/features/*", "vectors/flight/*", "vectors/physics/*",
         "vectors/rates/*", "LICENSE", "THIRD_PARTY.txt", "pyproject.toml", "*.gitignore", ".config/*", ".github/*",
@@ -33,7 +35,7 @@ NONE = ["*.md", "*.uid", "docs/*", "crates/*/tests/*", "crates/python/*", "pytho
 ALWAYS = ["replay_smooth*", "xr_maps_*", "ui_maps"]
 # The panel, the menus and the controls, whatever the map
 INTERFACE = ["ui_*", "menu_*", "pad_*", "bindings_check", "hud_clock", "xr_hud_stub", "pointed_throttle",
-             "easy_controls", "sound_check", "profile_*", "link_switch"]
+             "easy_controls", "sound_check", "profile_*", "link_switch", "cant_fly"]
 # A kind of map's own files: measured on 24 December 2026, by which functions of the Rust code each test runs. The first
 # line that has a file counts, so a file that two kinds share stands above those of one
 KINDS = [
@@ -77,8 +79,8 @@ SCRIPTS = {
     "hud.gd": INTERFACE + ["attribution_wrap", "earth_synthetic", "fast_approach", "follow_refused", "orbit_height",
                           "spectator_*", "thumbnail"],
     "link.gd spectator.gd": INTERFACE + ["spectator_*", "follow_refused"],
-    "menu.gd lesson.gd start.gd worlds.json": INTERFACE + ["paused_*", "thumbnail"],
-    "reload.gd": ["*reload*", "paused_*"],
+    "menu.gd lesson.gd notice.gd start.gd worlds.json": INTERFACE + ["paused_*", "thumbnail"],
+    "reload.gd": ["*reload*", "paused_*", "cant_fly"],
     "sound.gd": INTERFACE,
     "ui.gd ui_layout.json": INTERFACE + [
         "attribution_wrap", "camera_scale", "click_what_you_see", "deselect_*", "follow_refused", "mandelbrot_settings",
@@ -109,6 +111,14 @@ def listed(text=None):
         tests[name] = Test(line, script[1] if script else name, {OLDER.get(kind, kind) or "surface" for _, _, kind in maps},
                            "@pc=slow" in words)
     return tests
+
+
+def unknown(names):
+    """Those of the names that GitHub flies no test by, as each says: a test of another place's, or of none."""
+    lines = [line.split("|") for line in LIST.read_text(encoding="utf-8").splitlines() if line.count("|") > 2]
+    where = {line[0].strip(): line[1].strip() for line in lines if not line[0].startswith("#")}
+    ours = {name for name, place in where.items() if place in ("mac", "mac!")} | set(headset())
+    return [f"{name} (it's flown on {where[name]} alone)" if name in where else name for name in names if name not in ours]
 
 
 def headset(text=None):
@@ -145,6 +155,8 @@ def of_file(file, tests):
             kinds = set(kinds.split())
             return [test for test in tests if tests[test].kinds & kinds
                     and not ("surface" in kinds and one_of(test, INTERFACE))]
+    if one_of(file, VERDICTS):
+        return [test for test in tests if one_of(test, ALWAYS)]
     if one_of(file, NONE):
         return []
     if folder == "vectors/maps" and name.count(".") == 2:

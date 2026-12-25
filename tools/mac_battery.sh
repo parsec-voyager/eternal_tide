@@ -51,6 +51,9 @@ errors() {
   count=$(grep -cE '^(ERROR|SCRIPT ERROR|USER ERROR)' $log 2>/dev/null)
   # (a surface map's drone that never had auto scale: its flight never made or never started, the drone growing as
   # it dives, battery 31's darb_torus; every stats line saying so)
+  # (how it ended, if it didn't close by itself: tools/godot_test.sh's last line. A crash after its result was none's to
+  # say, till 25 December 2026)
+  grep -q '^GODOT_TEST' $log 2>/dev/null && say "$what ended: FAIL ($(grep -m1 '^GODOT_TEST' $log | cut -c1-140))"
   local on=$(grep -c 'auto scale on' $log 2>/dev/null) off=$(grep -c 'auto scale off' $log 2>/dev/null)
   (( ${off:-0} > 0 && ${on:-0} == 0 )) && say "$what no flight: auto scale off all through ($(grep -m1 -oE 'auto scale off[^,]*' $log)) FAIL"
   # (the app's own warnings that say a part of it failed: a build, the giant levels' windows; said, not raised, so

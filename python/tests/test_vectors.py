@@ -1,17 +1,15 @@
-"""Check a eternal_return_core implementation against the golden vectors and the spec's extra properties.
-
-Run from anywhere (stdlib only, Python 3.13+):
+"""Check the drone's physics and stick rates, through the Python binding, against the golden vectors and the spec's
+extra properties. Needs the compiled module: run after the wheel is built and unpacked over python/, from anywhere, with
+nothing but the standard library (Python 3.13+):
 
     python3 -I python/tests/test_vectors.py
 
-``ERC_IMPL`` picks what is tested: ``reference`` (the pure-Python model), ``native`` (the compiled module, which
-must exist) or ``auto`` (default: whatever the package exposes, native if built). After the tests a summary of the
-worst error per vector file is printed, both absolute and as a fraction of the tolerance, so the headroom is visible.
+After the tests a summary of the worst error per vector file is printed, both absolute and as a fraction of the
+tolerance, so the headroom is visible.
 """
 
 import json
 import math
-import os
 import random
 import sys
 import unittest
@@ -22,23 +20,7 @@ PYTHON_DIR = HERE.parent
 VECTORS = PYTHON_DIR.parent / "vectors"
 sys.path.insert(0, str(PYTHON_DIR))
 
-
-def load_implementation():
-    """Import the implementation named by ERC_IMPL; returns (module, name)."""
-    choice = os.environ.get("ERC_IMPL", "auto").strip().lower()
-    if choice == "reference":
-        from eternal_return_core import reference as impl
-        return impl, "reference"
-    if choice == "native":
-        from eternal_return_core import _native as impl  # an ImportError here is the right failure: nothing to test
-        return impl, "native"
-    if choice == "auto":
-        import eternal_return_core as impl
-        return impl, impl.IMPLEMENTATION
-    raise SystemExit(f"ERC_IMPL must be reference, native or auto, not {choice!r}")
-
-
-zgc, IMPL_NAME = load_implementation()
+import eternal_return_core as zgc  # noqa: E402
 
 # Tolerances from spec/vectors.md. The recordings ran in float32, hence the loose bounds.
 POS_TOL = 1e-4
@@ -52,7 +34,7 @@ WORST = {}
 
 
 # ---------------------------------------------------------------------------------------------------------------
-# Small vector and quaternion helpers, written here so they don't depend on the implementation under test
+# Small vector and quaternion helpers, written here so they don't depend on the code under test
 # ---------------------------------------------------------------------------------------------------------------
 
 def norm(a):
@@ -436,7 +418,7 @@ class PhysicsProperties(unittest.TestCase):
 
 def print_summary():
     """Worst error per vector file: absolute value, then its share of the tolerance in parentheses."""
-    print(f"\nWorst errors ({IMPL_NAME} implementation, Python {sys.version.split()[0]}); "
+    print(f"\nWorst errors (Python {sys.version.split()[0]}); "
           f"(n%) = share of the tolerance, @i = step")
     short = {"position": "p", "velocity": "v", "orientation": "q"}
     for file in sorted(k for k in WORST if k != "rates"):

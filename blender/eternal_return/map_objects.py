@@ -1,0 +1,289 @@
+"""A map's own objects: found, made, put right and taken away here, whichever module draws in them (surface.py its
+floor, surface_substitution.py its levels' design, parts.py its 3D frames).
+
+A map isn't one thing in Blender. It's the map's object (a surface map's: an empty at its origin, which holds its
+settings and its world), and with it
+- what's drawn of it: mesh objects, children of the map's object, each marked with its kind (KINDS). They're made as
+  they're needed and filled as the drone flies.
+- the collection of its frames' pieces, which those that hold the frames instance (parts.references())
+- a surface map's mesh, in an object hidden everywhere (SOURCE), and its scaling config, a text
+- the object it was made of, hidden while the map draws its shape (ORIGINAL; Tile Selected Object, tile_object.py)
+
+What's drawn of a map is known by its parent and its kind. (Until 25 December 2026 it was by the map's name, which each
+has written on it: a map renamed, or appended to a file that had one of its name, got new ones, and the old picture
+stayed beside them for good.) The name is still written, and put right at a flight's start: repair().
+
+remove() is the one way a map goes: Remove Map, a tiling that fails halfway, and sweep(), after a map's object is
+deleted by hand (X), which used to leave its frames standing, unselectable.
+"""
+
+import re
+
+import bpy
+
+# What's drawn of a map, by the property that marks an object as it. Its value is the map's object's name.
+FLOOR = "surface_floor_of"
+DESIGN = "surface_substitution_level_of"
+FRAMES = "parts_of"
+GIANTS = "parts_exact_of"
+KINDS = (FLOOR, DESIGN, FRAMES, GIANTS)
+
+# On the map's object:
+SOURCE = "surface_source"        # the object of its mesh
+ORIGINAL = "surface_original"    # the object it was made of (maps made since 25 December 2026)
+CONFIG = "scaling_config"        # its scaling config's text
+
+# On a collection: the pieces' settings it was made from (parts.references())
+STAMP = "stamp"
+
+
+# ----- found and made -----
+
+_children = {}       # (map object's session_uid, kind) -> its objects of that kind (children())
+
+
+def is_drawn(obj):
+    """Whether obj is one that something of a map is drawn in"""
+    return any(kind in obj for kind in KINDS)
+
+
+def children(obj, kind):
+    """The map's objects of a kind, by name. Kept once found (asked several times a tick, and Blender finds an object's
+    children by going through every object in the file) while they're all there and the map's."""
+    key = (obj.session_uid, kind)
+    kept = _children.get(key)
+    try:
+        if kept is not None and all(child.parent == obj for child in kept):
+            return kept
+    except ReferenceError:
+        pass
+    kept = _children[key] = sorted((child for child in obj.children if kind in child), key=lambda child: child.name)
+    return kept
+
+
+def make(obj, name, kind):
+    """A new mesh object of a kind for the map: a child of its object, in its collections. Clicking it in flight
+    selects the map (scaling_target)."""
+    mine = children(obj, kind)
+    child = bpy.data.objects.new(name, bpy.data.meshes.new(name))
+    for collection in obj.users_collection:
+        collection.objects.link(child)
+    child.parent = obj
+    child[kind] = obj.name
+    child["scaling_target"] = obj
+    mine.append(child)
+    return child
+
+
+def home(context, obj):
+    """The collection for a map of obj: the first of obj's that's seen in this view layer and can be changed, else the
+    scene's own. (Any other hides the map, and an object that isn't in the view layer can't be selected.)"""
+    def seen(layer):
+        if not layer.exclude and layer.is_visible:
+            yield layer.collection
+        for child in layer.children:
+            yield from seen(child)
+
+    found = set(seen(context.view_layer.layer_collection))
+    return next((collection for collection in obj.users_collection
+                 if collection in found and collection.is_editable), context.scene.collection)
+
+
+def map_of(obj):
+    """The surface map that obj is, or that it draws something of; None for any other object"""
+    if obj is None:
+        return None
+    found = obj.parent if is_drawn(obj) else obj
+    return found if found is not None and found.get(SOURCE) is not None else None
+
+
+# ----- put right -----
+
+def drone_camera():
+    """The scene's drone camera, as the file has it now. (Until 25 December 2026 the last flight's was taken first, gone
+    once that flight is undone or another file opened: Tile Selected Object failed halfway.)"""
+    drone_rig = getattr(bpy.context.scene, "drone_rig", None)
+    return getattr(drone_rig, "camera", None) or bpy.data.objects.get("Drone_Camera")
+
+
+def repair(obj):
+    """What's drawn of the map put right, at a flight's start.
+    - Its objects of a kind that are named for the map as it's called now are its own. If there are any, the others are
+      the picture it had under an older name, and go; if there are none, it has been renamed or appended since they were
+      made, and they take its name. It has one floor.
+    - Its floor and levels are scaled about the drone camera there is (surface_substitution.add_push_drivers()): the one
+      they were made with may be deleted since, and Blender doesn't run a driver that reads an object that's gone. So a
+      file saved after that (Add Drone deleted it, until 25 December 2026) is put right by its next flight."""
+    if obj.library is not None:
+        return
+    stale = []
+    for kind in KINDS:
+        mine = [child for child in obj.children if kind in child]
+        named = [child for child in mine if child[kind] == obj.name]
+        for child in mine:
+            if not named:
+                if child.name.startswith(child[kind]):
+                    child.name = obj.name + child.name.removeprefix(child[kind])
+                child[kind] = obj.name
+            elif child not in named:
+                stale.append(child)
+        if kind == FLOOR:
+            stale += (named or mine)[1:]
+    if stale:
+        remove_drawn(stale)
+        # (what's drawn may have been in one of them: a map renamed in flight)
+        forget()
+    for kind in KINDS:
+        _children.pop((obj.session_uid, kind), None)
+    camera = drone_camera()
+    for child in obj.children if camera is not None else ():
+        if "sub_push" not in child or child.animation_data is None:
+            continue
+        for fcurve in child.animation_data.drivers:
+            for axis in "xyz":
+                variable = fcurve.driver.variables.get(axis)
+                if variable is not None and variable.targets[0].id != camera:
+                    variable.targets[0].id = camera
+
+
+# ----- taken away -----
+
+def remove_object(obj):
+    """Remove an object, and its mesh if nothing else has it"""
+    data = obj.data
+    bpy.data.objects.remove(obj)
+    if isinstance(data, bpy.types.Mesh) and data.users == 0:
+        bpy.data.meshes.remove(data)
+
+
+def remove_drawn(drawn):
+    """Remove these objects that something of a map is drawn in, and the collections of pieces that nothing instances
+    now"""
+    for child in drawn:
+        remove_object(child)
+    for collection in list(bpy.data.collections):
+        if STAMP in collection and collection.users == 0:
+            for piece in list(collection.objects):
+                remove_object(piece)
+            bpy.data.collections.remove(collection)
+
+
+def original_of(obj):
+    """The object a map was made of, or None if it's gone or not known. A map from before 25 December 2026 has it only
+    in its mesh's name: "<object> Map Source", both with a number after it if they were appended."""
+    found = obj.get(ORIGINAL)
+    if found is None and obj.get(SOURCE) is not None:
+        named = re.fullmatch(r"(.+) Map Source(\.\d+)?", obj[SOURCE].name)
+        names = (named[1] + (named[2] or ""), named[1]) if named else ()
+        # (tiling hid it: any other's another object of that name, or has been shown again)
+        found = next((other for other in map(bpy.data.objects.get, names) if other is not None and other.hide_render),
+                     None)
+    return found if found is not None and found.users_collection else None
+
+
+def remove(obj, show=True):
+    """Remove a map with all that's its own: what's drawn of it, its mesh and its config. The user's own objects
+    parented to it stay where they are. The object it was made of is shown again (with show), and returned."""
+    original = original_of(obj)
+    source, config = obj.get(SOURCE), obj.get(CONFIG)
+    remove_drawn([child for child in obj.children if is_drawn(child)])
+    for child in obj.children:
+        placed = child.matrix_world.copy()
+        child.parent = None
+        child.matrix_world = placed
+    bpy.data.objects.remove(obj)
+    forget()
+
+    # What another map has too (one duplicated from this one) stays, and so does what isn't the add-on's to delete: a
+    # mesh that's an object of the scene, a config from a file
+    def another_has(key, value):
+        return any(other.get(key) == value for other in bpy.data.objects)
+
+    if source is not None and not another_has(SOURCE, source) \
+            and source.hide_viewport and source.hide_render and source.hide_select:
+        remove_object(source)
+    if isinstance(config, bpy.types.Text) and not another_has(CONFIG, config) \
+            and config.is_in_memory and re.search(r" config(\.\d+)?$", config.name):
+        bpy.data.texts.remove(config)
+    if original is None or not show or any(original_of(other) == original for other in bpy.data.objects):
+        return None
+    if original.is_editable:
+        original.hide_render = False
+    if original.name in bpy.context.view_layer.objects:
+        original.hide_set(False)
+    return original
+
+
+def deleted_maps():
+    """The maps whose object was deleted by hand, with something of them still in the file. Blender keeps a deleted
+    object, in no collection, as long as others name it: its children, for their parent."""
+    found = {obj.parent for obj in bpy.data.objects if obj.parent is not None and is_drawn(obj)}
+    found.update(obj for obj in bpy.data.objects if obj.get(SOURCE) is not None)
+    return [obj for obj in found if obj.library is None and not obj.users_collection]
+
+
+def sweep(show=True):
+    """What's left of maps deleted by hand removed, the objects they were made of shown again (with show). A deleted
+    object that a map was made of is let go of, or every save would hold it."""
+    for obj in deleted_maps():
+        remove(obj, show)
+    for obj in bpy.data.objects:
+        original = obj.get(ORIGINAL)
+        if original is not None and obj.library is None and not original.users_collection:
+            del obj[ORIGINAL]
+
+
+# ----- forgotten -----
+
+def forget():
+    """Nothing known of any map, nor of what's drawn of it: each is read, found and built again at its next settle"""
+    from . import parts, surface, surface_substitution
+    _children.clear()
+    surface.forget()
+    surface_substitution.forget()
+    parts.forget()
+
+
+@bpy.app.handlers.persistent
+def after_load(_path=None):
+    """Another file's maps don't apply. What an older version left of maps deleted in this one goes; the objects they
+    were made of stay as the file has them."""
+    forget()
+    sweep(show=False)
+
+
+@bpy.app.handlers.persistent
+def after_undo(_scene=None, _depsgraph=None):
+    """After an undo or a redo the file's objects are others than those drawn in, some of them gone. (Until 25 December
+    2026, after an undo that went back past a flight, no flight started till another file was loaded.)"""
+    forget()
+
+
+@bpy.app.handlers.persistent
+def after_update(_scene, depsgraph=None):
+    """An object deleted leaves a collection, so nothing's looked for after any other change. (While the timeline plays,
+    it's a frame's change that Blender works that out in.)"""
+    if depsgraph is not None and depsgraph.mode == 'VIEWPORT' and depsgraph.id_type_updated('COLLECTION'):
+        sweep()
+
+
+HANDLERS = (("load_post", after_load), ("undo_post", after_undo), ("redo_post", after_undo),
+            ("depsgraph_update_post", after_update), ("frame_change_post", after_update))
+
+
+def is_ours(handler):
+    """Whether a handler is one of this module's, from before a reload too"""
+    return getattr(handler, "__module__", "") == __name__
+
+
+def register():
+    unregister()
+    for name, handler in HANDLERS:
+        getattr(bpy.app.handlers, name).append(handler)
+
+
+def unregister():
+    for name, _handler in HANDLERS:
+        handlers = getattr(bpy.app.handlers, name)
+        for handler in filter(is_ours, list(handlers)):
+            handlers.remove(handler)

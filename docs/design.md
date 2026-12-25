@@ -150,10 +150,13 @@ older Inferno halls have arches of their own, and keep them.
 
 For someone who has never flown; the user's own way of flying is as it was.
 - **The menu** is a short list over the last world flown, drifting by. The app opens on it when launched with nothing
-  asked of it (`--menu` opens it with a map or a test named); Esc in a flight opens it with the flight paused. The
-  very first start asks what to fly with, answered by touching it, and so does the next one if it wasn't answered. In
-  the headset it's in the settings panel's place. A Mac that follows a pilot opens on the pilot's picture, and Esc
-  leaves that be.
+  asked of it (`--menu` opens it with a map or a test named); Esc in a flight opens it with the flight paused, whatever
+  flies, a radio that isn't there included (a click lets the mouse turn the free camera). The very first start asks
+  what to fly with, answered by touching it, and so does the next one if it wasn't answered. In the headset it's in the
+  settings panel's place. A Mac that follows a pilot opens on the pilot's picture, and Esc leaves that be.
+- **What keeps the game from flying** is said over the view, with the way out, for as long as it's so (`notice.gd`): a
+  map that can't be opened, and why; a map exported again that can't be (the one from before is flown on); a radio or
+  gamepad to fly with that isn't connected.
 - **The Easy controls** (Controls in the panel; a newcomer's from the first start, Pilot for any profile that was there
   before): the drone goes the way it's pushed, stops when let go, and the view keeps itself level over the ground
   below. A radio always flies as a pilot's.

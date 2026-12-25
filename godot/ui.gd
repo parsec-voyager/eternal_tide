@@ -672,7 +672,7 @@ func refresh() -> void:
 ## The panel's keys: Tab and the controller's menu button open and close it, Esc closes it, a gamepad's shoulder
 ## buttons go to the tab before or after. Here, not main.gd's: the
 ## panel goes on while the flight's paused (Pause, Assign); and before its own widgets see them (Tab moves their focus
-## otherwise) and fly.gd's (Esc frees the mouse in free flight): a child's _input comes before its parent's
+## otherwise) and main.gd's (Esc opens the menu): a child's _input comes before its parent's
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
 		# (the pointer moved on purpose: a headset's beam on the panel trembles a pixel or two every frame, and the

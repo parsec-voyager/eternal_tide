@@ -3,11 +3,13 @@
 # for what a change broke away from the maps and tests the batteries fly. 68 of the 94 test scripts print PASS or FAIL,
 # and the batteries ran 4 of them: a spectator following a pilot onto ico_triangles drew errors every frame for a day with
 # every battery passing (14 December 2026). Per test, its own profile (removed after) and folder; its verdict:
-#   PASS       a PASS printed and no FAIL
-#   FAIL       a FAIL printed (its first FAIL line given)
-#   NO VERDICT neither (timed out, or the app didn't start: its first error given)
+#   PASS       a PASS printed and no FAIL, and the game closed by itself, with 0
+#   FAIL       a FAIL printed (its first FAIL line given), or a PASS and then a crash, or a hang to the time limit
+#   NO VERDICT neither printed (how it ended, and its first error, given)
 # and Godot's errors in its log counted, any of them a FAIL of its own (as the batteries' errors()). The summary's
-# lines are "regress <name>: ...", so tools/battery_compare.py holds two runs side by side (a pass turned fail).
+# lines are "regress <name>: ...", so tools/battery_compare.py holds two runs side by side (a pass turned fail). A name
+# that's in no list is a FAIL too, and so is a test that was to be flown and has no line at the end. Exits with 0 only
+# if every test chosen passed. (tools/regress_verdicts.sh tries all this on a made-up Godot.)
 # Mac tests windowed and out of the way (tools/godot_test.sh); not during a battery (their frame rates). The headset
 # unlocked and held for quest (tools/quest_hold.sh).
 # public: the Mac's tests with nothing but this repo's own maps (vectors/maps/, and the sphere maps made from them), on a
@@ -105,12 +107,14 @@ say "regress run: $(date '+%Y-%m-%d %H:%M'), ${public:+public, }$where, ${PART:+
 (( $#other )) && say "regress: flown as they are in godot/maps, not as in vectors/maps: $other"
 # The tests this run takes, chosen first: their count is the progress bar's (tools/progress.sh)
 chosen=()
+listed=()
 left_out=()
 not_drawn=()
 slow=()
 while IFS='|' read -r -u 3 name host seconds args; do
   name=${name// /}; host=${host// /}; seconds=${seconds// /}
   [[ -z $name || $name == \#* ]] && continue
+  listed+=($name)
   # (a spectator's test on the Mac: mac!, skipped while the headset's app runs, whose pilot it would follow)
   if [[ $host == mac! && $where == mac ]]; then
     if [[ -n $($A shell pidof $P 2>/dev/null | tr -d '\r') ]]; then
@@ -132,6 +136,13 @@ while IFS='|' read -r -u 3 name host seconds args; do
   fi
   chosen+=("$name|$(( pc ? seconds * 4 : seconds ))|$args")
 done 3< $here/regress_tests.txt
+# (a name spelt wrong was dropped without a word, and the run a pass by the others: 25 December 2026)
+elsewhere=()
+for name in ${(u)argv}; do
+  if (( ! ${listed[(Ie)$name]} )); then say "regress $name: FAIL (no test of that name in tools/regress_tests.txt)"
+  elif [[ -z ${(M)chosen:#$name\|*} ]] && ! grep -q "^regress $name: " $out/summary.txt; then elsewhere+=($name); fi
+done
+(( $#elsewhere )) && say "regress not flown here, by the list (${public:+public, }$where): $elsewhere"
 lanes=${LANES:-$([[ $where == quest || -n $public ]] && print 1 || print 3)}
 beside=() drawn=()
 if [[ $where == standin ]]; then
@@ -163,7 +174,7 @@ trap 'for pid in $out/*.pid(N); do kill $(<$pid) 2> /dev/null; done; exit 143' T
 fly() {
   local line=$1 others=${2:-}
   name=${line%%|*}; line=${line#*|}; seconds=${line%%|*}; args=${line#*|}
-  dir=$out/$name
+  dir=$out/$name code=0
   rm -rf $dir; mkdir -p $dir/out
   flight_args=(); godot_args=(); no_flight=; script=; test=$name; after=; flown=
   for word in ${=args}; do
@@ -212,6 +223,7 @@ fly() {
   if [[ $where == mac && -n $script ]]; then
     # (a script of its own, no flight: headless, so no window)
     timeout $seconds $godot --headless --path ${here:h}/godot --script res://tests/$name.gd > $dir/log.txt 2> $dir.run
+    code=$?
     log=$dir/log.txt
     errors_pattern='^(ERROR|SCRIPT ERROR|USER ERROR)'
   elif [[ $where == mac ]]; then
@@ -220,6 +232,7 @@ fly() {
     timeout $seconds $here/godot_test.sh $dir $godot_args -- $flight_args --test=res://tests/$test.gd --profile=user://$profile.json > $dir.run 2>&1 &
     print $! > $out/$name.pid
     wait $!
+    code=$?
     rm -f $out/$name.pid
     log=$dir/log.txt
     rm -rf "$user_dir/$profile.json"{,.last} "$user_dir/${profile}_thumbnails"
@@ -228,8 +241,10 @@ fly() {
     HANDS=${${(M)flight_args:#--vr}:+1} $here/stand_in_headset.sh $dir $seconds -- $flight_args --test=res://tests/$test.gd > $dir.run 2>&1 &
     print $! > $out/$name.pid
     wait $!
+    code=$?
     rm -f $out/$name.pid
     # (up to its verdict: it's stopped after that, not closed. The one error is Godot's own, each start's)
+    (( code == 143 )) && code=0
     sed -E '/^(XR|YOYO|PC)[A-Z ]* (PASS|FAIL)/q' $dir/log.txt | grep -v 'Condition "image_acquired" is true' > $dir/to_verdict.txt
     log=$dir/to_verdict.txt
     errors_pattern='^(ERROR:|SCRIPT ERROR|USER ERROR)'
@@ -237,7 +252,8 @@ fly() {
     $here/quest_test.sh $dir $seconds $flight_args --test=res://tests/$test.gd --profile=user://$profile.json > $dir.run 2>&1
     log=$dir/all.txt
     $A shell "run-as $P rm -rf files/$profile.json files/$profile.json.last files/${profile}_thumbnails"
-    errors_pattern='godot *: (ERROR|SCRIPT ERROR|USER ERROR)'
+    # (its end isn't seen, only its log: a crash there is the system's to say, or Godot's)
+    errors_pattern='godot *: (ERROR|SCRIPT ERROR|USER ERROR)|Fatal signal|Program crashed with signal'
   fi
   took=$(( SECONDS - s ))
   # (the app's own lines: in the headset's log every process's are there, one's "WaitFor... FAIL" decided xr_earth's)
@@ -251,12 +267,22 @@ fly() {
   # (Godot's own leak notes as a test quits mid-frame aren't the flight's: "N RID allocations ... leaked at exit")
   fails=$(grep -cE '\bFAIL' $log 2>/dev/null)
   errors=$(grep -E "$errors_pattern" $raw 2>/dev/null | grep -vc 'leaked at exit')
+  # How it ended, but for the ends a verdict comes with: by itself with 0, or with 1 after a FAIL
+  ended=
+  if grep -aq '^GODOT_TEST STUCK' $raw 2>/dev/null; then ended="stuck, and killed"
+  elif (( code == 124 )); then ended="still running at its time limit, $seconds s"
+  elif (( code == 70 )); then ended="a crash as it closed, or before"
+  elif (( code > 128 )); then ended="a crash (it ended with $code, $(kill -l $(( code - 128 )) 2> /dev/null))"
+  elif (( code )); then ended="it ended with $code"
+  fi
   if (( ${fails:-0} > 0 )); then
-    verdict="FAIL ($(grep -m1 -E '\bFAIL' $log | sed -E 's/^.*godot *: //' | cut -c1-140))"
+    verdict="FAIL ($(grep -m1 -E '\bFAIL' $log | sed -E 's/^.*godot *: //' | cut -c1-140)$( (( code > 1 )) && print -r -- "; then $ended"))"
+  elif (( ${passes:-0} > 0 )) && [[ -n $ended ]]; then
+    verdict="FAIL (it said it had passed, and then: $ended)"
   elif (( ${passes:-0} > 0 )); then
     verdict="PASS"
   else
-    verdict="NO VERDICT ($(grep -m1 -E "$errors_pattern" $raw 2>/dev/null | sed -E 's/^.*godot *: //' | cut -c1-140))"
+    verdict="NO VERDICT (${ended:-it ended without one}$(grep -m1 -E "$errors_pattern" $raw 2>/dev/null | sed -E 's/^.*godot *: //; s/^/: /' | cut -c1-140))"
   fi
   wrong=
   (( ${errors:-0} > 0 )) && wrong="$errors of Godot's in its log FAIL (the most: $(grep -E "$errors_pattern" $raw | grep -v 'leaked at exit' | sed -E 's/^.*godot *: //' | sort | uniq -c | sort -rn | head -1 | sed 's/^ *//' | cut -c1-120))"
@@ -319,5 +345,10 @@ progress_end
 (( $#slow )) && say "regress left out, slow ones (SLOW=1 flies them): $slow"
 (( $#not_drawn )) && say "regress left out, not for a PC without a graphics chip: $not_drawn"
 [[ $where == quest ]] && $A shell am force-stop $P
+for line in $chosen; do
+  grep -q "^regress ${line%%|*}: " $out/summary.txt || say "regress ${line%%|*}: FAIL (it was to be flown, and there's no word of it)"
+done
 only_alone=$(grep -c "beside others it wasn't a pass" $out/summary.txt)
 say "regress done: $(grep -c ': PASS' $out/summary.txt) pass, $(grep -cE ': FAIL|FAIL \(' $out/summary.txt) fail lines, $(grep -c 'NO VERDICT' $out/summary.txt) without a verdict$( (( only_alone )) && print -r -- "; $only_alone passed or failed alone after going wrong beside others: look at each")"
+# (not the first line, which has the newest commit's title)
+! sed 1d $out/summary.txt | grep -qE 'FAIL|NO VERDICT' && grep -q '^regress [^ ]*: PASS' $out/summary.txt

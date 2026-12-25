@@ -122,13 +122,8 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   (tiles and window); the engine's tests for pure arithmetic.
 - **The core, its Python binding or a vector:** the Rust tests ("Quick tests" above has the quickest way) and
   `tools/python_tests.sh` (CI's Python tests on a wheel built from the checkout: the binding's replays read the vectors
-  their own way, a new setting too). Recording vectors again (`tools/record_engine_*.py`, and the shader pictures'
-  `tools/sphere_*_reference.py` and `sphere_shader_fixture.py`) takes the Python they ran, which the add-on had until it
-  switched to the engine: a worktree of the commit that was the add-on's 876c361 (`git log --grep=@876c361`), its
-  `blender` folder in `ETERNAL_RETURN`, and the core of that day (0.32.0). The flight features'
-  (`tools/record_reference_features.py`) and the shadow run (`tools/core_shadow_all.py`) likewise take the add-on's own
-  flight: a worktree of what was its f6fc22c, the `blender` folder in `ETERNAL_RETURN`. Comments in the engine that name
-  the add-on's `parts.py`, `surface_substitution.py`, `motif.py` and so on mean that commit's.
+  their own way, a new setting too). How the vectors were recorded, and where the scripts and the Python that did it
+  are now: `spec/vectors.md`.
 - **`crates/surface` or the binding's maps:** its tests, `tools/python_tests.sh`, then the add-on's
   `tools/same_flights.sh` with the new wheel, over a cells map, a Penrose map and a sphere: a speedup of one kind of
   build can starve another. Subdivision: the add-on's `tools/checks/subdivision_check.py` (Blender's own modifier).
@@ -156,7 +151,13 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   `@standin`: the panel, the menu, the first start, the hands, the throttle, the camera, the clips and the HUD in each
   eye. All 14 passed on GitHub's Linux machines too (24 December 2026). [pc-vr.md](pc-vr.md) has what that can't tell.
 - **Anything at all:** `tools/regress.sh <out> mac` (the verdict tests the batteries don't fly; `quest` in the
-  headset, `standin` in the made-up one).
+  headset, `standin` in the made-up one). A test passes only if it says PASS and the game then closes by itself: a crash
+  or a hang after it is a FAIL, and so is a name that isn't in the list.
+- **The runners themselves** (`regress.sh`, `regress_ci.sh`, `godot_test.sh`, `soak.sh`): `tools/regress_verdicts.sh`, 10
+  seconds on Linux or a Mac: a made-up Godot that passes, fails, crashes, hangs or says nothing, and what each has to
+  come out as. GitHub runs it before the game's tests.
+- **What keeps the game from flying** (a map that can't be opened, a radio or gamepad that isn't there) and Esc:
+  `tests/cant_fly.gd`, with no controller connected; `--shots=<folder>` for a picture of each line it says.
 - **Orbit, zoom, or the pose drawn between two steps:** `tests/orbit_height.gd` on a sphere map: the height held as the
   drone orbits, from a few loops down to where the globe's center is past what its numbers hold, and in a movie of it.
   (Not on the Earth: its hills change the height.)
@@ -170,13 +171,14 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   headset does (Linux; a thread still at work then falls and is named), and as a map's picture is read and saved (Linux
   with xvfb-run, or a Mac: Godot crashes as it closes if it still holds a script's function then).
 - **Over time:** `tools/soak.sh <out> <map> <minutes> [mac|quest]` (memory, video memory, nodes: FAIL where one
-  grows).
+  grows, or where the flight ends before its minutes are up).
 - **The spectator view and the link:** `tools/link_check.sh`, `tools/follow_compare.sh`, `tests/spectator_cost.gd`
   (`--no-link` for a plain follower). Measured: Wi-Fi lost 1 packet in 1751, the cable none; the Quest at 72 fps
   while sending; 30-minute soaks with the spectator alone at 60.0 fps every minute, pilot and spectator on one Mac 55
   to 59.
 
-**Comparing runs:** `tools/battery_compare.py` holds two runs side by side. The headset battery copies the user's
+**Comparing runs:** `tools/battery_compare.py` holds two runs side by side: a pass that isn't one any more, for whatever
+reason, and a test that the later run hasn't are flagged too. The headset battery copies the user's
 profile, so their settings (antialiasing above all) change its frame rates: its summary's second line says the
 settings and the comparison prints SETTINGS DIFFER. Compare pass and fail always, fps only between runs with the
 same settings; CPU-side numbers (rung ms, stats) compare regardless. One run can't tell a fast dive's flat-frame
@@ -746,8 +748,21 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   answered no control, in no map, without a word -> `follow_nobody.gd`.
 - 12-25 a download was only flown by the autopilot, on a new profile: neither of those two showed -> `flown_by_hand.gd`, in
   the exported app too (`tools/game_release.sh`).
+- 12-25 a flight that crashed or hung after its PASS was a pass, a test's name spelt wrong was dropped without a word, a
+  soak was judged by the log of the one before, and two runs side by side said nothing of tests that crashed or were gone
+  in the later one -> the runners go by how a flight ends too, tried by `tools/regress_verdicts.sh` before GitHub flies
+  anything, and `test_battery_gone` and `test_named` (python/tests/test_tools.py).
+- 12-25 no test opened a map that can't be opened, nor flew with the radio unplugged: an empty sky, or a view that stood
+  still, and not a word of why; Esc only hid the mouse then -> `cant_fly.gd`. The exporters wrote such maps as well: a
+  tree the engine refuses, a scene with no camera -> `copies_problem()` asked first (test_engine.py's
+  `test_copies_map`), blender/tools/copies_check.py and ci_register.py.
 - 12-25 every picture was taken with the ground under the drone in view: with the lens clip pushed out past it, the map's
   own surface went on under the ground's near edge, and past 2^34 cells to a smooth face lay up to 210 units off
   the ground, seen through the part that's cut -> `ground_near_edge.gd` (where the surface ends, against where the view
   begins), and `a_smooth_maps_own_surface_about_the_camera_however_deep` (cold_chart.rs) out to a thousand times the
   usual reach, over no corner of a cell: the corners are on the surface however coarse the cells are.
+- 12-25 the bulb's told distance was held to be no nearer than a step, never to be no further than a drone sized by it
+  can use: halfway between two walls it was told thousands of times too far, and the drone stood still for good, 5 of 8
+  dives between 50 and 117 decades down -> `a_drone_between_two_walls_can_move` (crates/engine/tests/march.rs). To see
+  it flown, a dive has to go past 1e50 and look about when it gets no further: one that only goes the way it's told is
+  caught between the estimate's own waves.

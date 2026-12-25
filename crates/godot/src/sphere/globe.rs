@@ -12,8 +12,7 @@ pub(super) enum Globe {
 }
 
 impl Globe {
-    /// The world a map's text holds: the icosahedron's if the text starts with its layout's name, else the cube's (the
-    /// add-on's World.from_text())
+    /// The world a map's text holds: the icosahedron's if the text starts with its layout's name, else the cube's
     pub(super) fn from_text(text: &str, rho: f64) -> Option<Globe> {
         if text.split_whitespace().next() == Some(ico::LAYOUT) {
             IcoWorld::from_text(text, rho).map(Globe::Ico)

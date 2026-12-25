@@ -1,9 +1,8 @@
-//! Which of a level's bars a point is in, and how far it is from their edges (the add-on's
-//! surface_substitution.bar_at(): the giant levels' tint, the color of the bar the drone is in, kept for as long as
-//! the sight round it stays clear of every bar's edge). Over plain data: the level's tiles (face, place in level units
-//! from their face's root, turn, mirror, kind), the point on one face, the rule's turns, the prototiles' middles and
-//! reaches, and the motif's bars per kind (polygons in tile units, convex, counterclockwise; listed the other way
-//! round for mirrored tiles) and which of them are outline strips.
+//! Which of a level's bars a point is in, and how far it is from their edges (the giant levels' tint, the color of the
+//! bar the drone is in, kept for as long as the sight round it stays clear of every bar's edge). Over plain data: the
+//! level's tiles (face, place in level units from their face's root, turn, mirror, kind), the point on one face, the
+//! rule's turns, the prototiles' middles and reaches, and the motif's bars per kind (polygons in tile units, convex,
+//! counterclockwise; listed the other way round for mirrored tiles) and which of them are outline strips.
 //!
 //! Its arithmetic is numpy's, term for term: a turn of a point summed left to right, a norm of two the plain sum of
 //! squares, hypot the platform's, and min keeping a NaN as numpy's does.
@@ -127,8 +126,8 @@ pub fn bar(
 /// A level's tiles' middles placed (as [`bar`] places them) in a grid of squares a face at a time, each face's the
 /// first time it's asked about: an ask looks at the tiles in the nine squares round the point only, not every tile on
 /// its face (a giant level's tens of thousands, a third of a millisecond an ask, and a walk down the giant levels after
-/// a loop asks some twenty: the add-on's giant_tint()). A walk asks about the face under the drone only, so the rest
-/// are never put in a grid. Its rule's middles turned every way are worked out once (turned).
+/// a loop asks some twenty). A walk asks about the face under the drone only, so the rest are never put in a grid. Its
+/// rule's middles turned every way are worked out once (turned).
 pub struct Index {
     size: f64,
     turned: Vec<[f64; 2]>,
@@ -365,11 +364,11 @@ pub struct CellMotif {
 }
 
 /// Whether the point below is in one of a cells map's level's pieces (a giant level's answer: the add-on's
-/// surface_cells.inside()): (None, or (whether it's an outline strip, its paint), how far it is from any piece's edge in
-/// its cell or from its face's sides, map units at least). The point is the world's base (I, J) on a face of so many
+/// surface_cells.inside()): (None, or (whether it's an outline strip, its paint), how far it is from any piece's edge
+/// in its cell or from its face's sides, map units at least). The point is the world's base (I, J) on a face of so many
 /// sides plus d level steps, in a world of n cells across a face (levels of them, k x k a level; its map's rho, the
-/// face's sigma); its place in the level's cells exact however deep (the add-on's Below.cell_place()), and since every
-/// piece is cut to its cell, the cell it's in holds all that can hold it. NaN for a d that isn't finite.
+/// face's sigma); its place in the level's cells exact however deep, and since every piece is cut to its cell, the cell
+/// it's in holds all that can hold it. NaN for a d that isn't finite.
 #[allow(clippy::too_many_arguments)]
 pub fn cell(
     n: &IBig,

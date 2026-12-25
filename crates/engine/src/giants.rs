@@ -1,10 +1,9 @@
-//! A floor's giant levels (levels too big to draw, past tick::GIANT sights): the add-on's
-//! surface_substitution.giant_answer(), the giant levels' edge in FloorTick._take() and giant_tint(), for maps whose
-//! levels are cells. A giant level's answer is the piece the point below is in (inside::cell()) and how far it is
-//! from any piece's edge, kept while the sight round the drone stays clear of them. The edge: a giant level one of
-//! whose pieces' edges is within sight is drawn, not left to the tint (it would show all or nothing, and change in a
-//! frame). The tint: the piece of the finest giant level the drone is in, walked down level by level, the walk kept
-//! whole (Walked) so a tick asks once however deep the map is.
+//! A floor's giant levels (levels too big to draw, past tick::GIANT sights): their answers, their edge and their tint,
+//! for maps whose levels are cells. A giant level's answer is the piece the point below is in (inside::cell()) and how
+//! far it is from any piece's edge, kept while the sight round the drone stays clear of them. The edge: a giant level
+//! one of whose pieces' edges is within sight is drawn, not left to the tint (it would show all or nothing, and change
+//! in a frame). The tint: the piece of the finest giant level the drone is in, walked down level by level, the walk
+//! kept whole (Walked) so a tick asks once however deep the map is.
 //!
 //! A substitution map's giant levels are the same walk with another [`Source`] of answers (its kept levels' bars:
 //! [`crate::rule_giants`]).
@@ -60,7 +59,7 @@ pub struct Here<'a> {
 /// substitution map's is the bar of the level's kept tiles ([`crate::rule_giants::RuleSource`]).
 pub trait Source {
     /// Called before level d is asked about in the edge (not in the tint): a substitution map keeps the level first
-    /// if it isn't kept (the add-on's `kept_levels(.., lowest=d)`), a cells map's levels are found anew
+    /// if it isn't kept, a cells map's levels are found anew
     fn ensure(&mut self, _d: i64) -> Result<(), Stop> {
         Ok(())
     }

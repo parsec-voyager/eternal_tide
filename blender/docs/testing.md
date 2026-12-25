@@ -59,6 +59,8 @@ bug counts as fixed, the test gaps) are in [the game's](../../docs/testing.md); 
 - **Auto scale or the zoom control:** `tools/checks/zoom_release.py` (about a minute).
 - **Tile Selected Object, or how a floor and its levels are placed:** `tools/checks/new_map_floor.py` (10 s; in the CI
   too).
+- **What a map is made of (`map_objects.py`), or how the add-on finds, renames, removes or repairs it:**
+  `tools/checks/map_life.py` (20 s; in the CI too).
 - **Lens Clip:** `tools/checks/lens_clip_end.py` (a few seconds).
 - **Stop at surface, or what a flight does after Blender has evaluated a frame:** `tools/checks/moved_over.py` (a few
   seconds; in the CI too).
@@ -165,10 +167,8 @@ last commit is `OWN_FLIGHT` in `tools/core_flight_check.py`.
   command line and runs it on the `bpy` module, and `BLENDER=<it> CORE_REPO=<this repo, its binding built into
   python/eternal_return_core> FEATURES_SCENE=<a cube named Target, as the engine's tools/record_reference_features.py
   has it> TEST_MAPS=<a folder tools/make_test_maps.py filled>`. All 46 scenarios fly in about a minute, split in four.
-- The engine's `tools/core_shadow_probe.py` and `core_shadow_all.py` flew the core in the shadow of the
-  add-on's own flight, tick by tick: they need a checkout of `OWN_FLIGHT`. Build `Scene(surface=True)` for anchored
-  and endless maps; apply the host's relabels before the core's step; catch endless recenters at
-  `endless.shift_anchor`; the place tolerance counts relabel lengths.
+- The core was also flown in the shadow of the add-on's own flight, tick by tick, before it took over (the engine's
+  `tools/core_shadow_probe.py` and `core_shadow_all.py`, gone since: `spec/vectors.md` says where such scripts are).
 
 ## Measuring Blender's frame time
 
@@ -277,6 +277,9 @@ What the Blender harness missed, and the plug (one line each, from October to De
 - 12-25 a recorded flight with Keep Drone at Origin on was only played back, never followed by another flight or by
   Reset Locations: it left keys on every object of the scene, which played on (found by a code review) ->
   `tools/checks/recorded_flight.py`.
+- 12-25 a tiled map was only ever made and flown: renamed or appended, its old picture stood beside it for good;
+  deleted, its frames stayed, unselectable; and a tiling that failed late hid the object and left half a map (found by
+  a code review) -> `tools/checks/map_life.py`.
 - 12-25 the harness and the checks flew flights that start well and are landed: an error in a frame froze the drone
   without a word, and a start that failed left half a flight behind, no recording replaying after it (found by a code
   review) -> `tools/checks/flight_life.py`.

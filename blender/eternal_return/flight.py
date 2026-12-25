@@ -109,6 +109,19 @@ def rig_gravity():
     axis, wherever tidal lock and orbit have turned it"""
     return bpy.context.scene.drone_physics.gravity
 
+def held_selection():
+    """The object the last tick found selected, or None: the drone's own, or one that's gone from the file since. Until
+    the next tick nothing's selected then."""
+    global selected_obj, selected_obj_bool
+    try:
+        if selected_obj_bool:
+            selected_obj.session_uid
+            return selected_obj
+    except ReferenceError:
+        selected_obj, selected_obj_bool = drone_camera, False
+    return None
+
+
 def anchored_map(obj):
     """sphere.py or surface.py if obj is one of their maps, else None: maps anchored at a point of a lattice drawn on a
     surface (a sphere's, or any mesh's faces), which loop about the anchor's point by powers of 2, keep the drone near
@@ -306,7 +319,7 @@ def fly_frame(scene):
     dt = round(dt, 9)
     flown.ride(drone_obj)
     flown.edited(drone_obj)
-    selected = selected_obj if selected_obj_bool else None
+    selected = held_selection()
     # (a map whose world loops, or a Mandelbrot floor's world: the add-on loops it, not the core)
     on_map = core_flight.host_loops(scene, selected)
     # (held at the scale's limits where the add-on can't loop it now)
@@ -328,7 +341,7 @@ def stay_beside(scene):
     evaluates the scene once more before it draws where that moved the drone, and only then."""
     flown = core_flight.current
     if flown is not None and flown.frame_time is not None:
-        selected = selected_obj if selected_obj_bool else None
+        selected = held_selection()
         flown.stay_beside(drone_obj, core_flight.Surroundings(flown.features, selected, anchored_map(selected)))
 
 
@@ -1288,16 +1301,25 @@ class FlightFeatures:
         if not start_physics(context, self.report):
             return False
 
-        # Endless maps make up their random digits now, rather than in a hitch on the first loop
-        for obj in context.scene.objects:
+        # Endless maps make up their random digits now, rather than in a hitch on the first loop. (The maps are found
+        # first: a map put right at its settle loses objects (map_objects.repair()), and Blender crashes if they're
+        # gone from under a loop over the scene's.)
+        maps = [obj for obj in context.scene.objects if endless.is_endless(obj) or fractal.is_fractal(obj)
+                or surface.is_surface(obj) or parts.is_parts(obj)]
+        for obj in maps:
             if endless.is_endless(obj):
                 endless.prepare(obj, drone_camera.matrix_world.translation)
             if fractal.is_fractal(obj):
                 fractal.settle(obj, drone_camera.matrix_world)
                 fractal.follow(obj, drone_camera.matrix_world)
-            surface.settle(obj, drone_camera.matrix_world.translation)
-            if parts.is_parts(obj):
-                parts.settle(obj, drone_camera.matrix_world.translation)
+            try:
+                surface.settle(obj, drone_camera.matrix_world.translation)
+                if parts.is_parts(obj):
+                    parts.settle(obj, drone_camera.matrix_world.translation)
+            except ValueError as error:
+                # (such as a map that Tile Selected Object left when it failed halfway, until 25 December 2026)
+                self.report({'ERROR'}, f"{error}. This map can't be flown: Remove Map, in the Maps panel, removes it")
+                return False
 
         self._earths = [obj for obj in sphere.sphere_objects(context.scene) if sphere.meters_log2(obj) is not None]
 

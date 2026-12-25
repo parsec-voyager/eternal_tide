@@ -1,10 +1,10 @@
-// What both layouts' star motifs share (the add-on's sphere.py: star_defines()'s constants and STAR_HELPERS, which each
-// star motif's paint_source() puts before its own): their lines in cell units and their colors, a star's colors by its
-// parity, and the finest level they draw. Included first by each layout's stars (sphere_cube_stars.gdshaderinc,
+// What both layouts' star motifs share (the add-on's sphere.py: STAR_HELPERS, and its stars' constants, the engine's
+// sphere_plan::star_defines()): their lines in cell units and their colors, a star's colors by its parity, and the
+// finest level they draw. Included first by each layout's stars (sphere_cube_stars.gdshaderinc,
 // sphere_ico_stars.gdshaderinc); the Sierpinski motifs have none of it (they say how fine a level shows themselves).
 
-// Both layouts' star motifs' constants (star_defines()): their lines in cell units, dyadic fractions with few bits, and
-// their colors (linear)
+// Both layouts' star motifs' constants: their lines in cell units, dyadic fractions with few bits, and their colors
+// (linear)
 const float STAR = 0.359375;
 const float S_HALF = 0.25390625;
 const float LINE = 0.009765625;

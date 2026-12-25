@@ -1,8 +1,24 @@
 # Golden test vectors
 
-Recorded from the Eternal Tide add-on's current behavior by `tools/record_reference_flights.py` and
-`tools/record_reference_rates.py` (they drive the add-on from outside; they contain none of its code). Both the Rust
-core and the Python reference must pass all of them.
+Recorded in November and December 2026 from the Eternal Tide add-on, while it still flew its drone and built its maps in
+Python of its own. They hold the Rust core and engine to what that gave: the Rust tests read them, and
+`python/tests/test_vectors.py` and `test_engine.py` read them again through the Python binding.
+
+That Python is gone, and most of the scripts that recorded with it are too. The physics were recorded by
+`record_reference_flights.py`, the rates by `record_reference_rates.py` (both drove the add-on from outside and contain
+none of its code), the engine's vectors by a `record_engine_<name>.py` each (`engine_maps.py` writes the maps several of
+them share), and the views of `godot/tests/sphere_*shader_fixture.json` by `sphere_shader_fixture.py`
+(`sphere_shader_reference.py` and `sphere_planet_reference.py` drew the same views with the add-on's own shader). To see
+how a vector was made:
+
+- `git log --diff-filter=D --format=%h -- tools/engine_maps.py` finds the commit that took the scripts out, and
+  `git show <it>^:tools/<script>` prints one.
+- They ran the Python that was in the add-on's 876c361 (`git log --grep=@876c361` finds it here by its new name), with
+  the core of that day, 0.32.0. Its modules and scripts are what a vector's `about`, a script or a test means by
+  `parts.py`, `surface_substitution.py`, `motif.py`, `tools/probes/record_builds.py` and so on. To run one again: a
+  worktree of the scripts' last commit, and one of that, its `blender` folder in `ETERNAL_RETURN`.
+
+Still in `tools/`: `record_reference_features.py` (its section below says what it takes) and `record_engine_fractal.py`.
 
 ## Physics: `vectors/physics/*.json`
 
@@ -35,7 +51,7 @@ Run three checks per file:
    angle limit, with each step's thrust pointed (`thrust_direction`) where the recorded previous state's local +Z was,
    turned into the held drone's axes. It takes the recorded path.
 
-Measured headroom (both implementations, 2026-11-20): the tightest check is the `negative_thrust` rollout position
+Measured headroom (2026-11-20): the tightest check is the `negative_thrust` rollout position
 at about 25% of its tolerance; orientation stays within 5.6e-5 rad (11%). If a check fails by a lot, that's a real
 bug, not noise. The recorded flights never level or limit from an orientation where the second Euler solution wins,
 so the tests also check that choice directly: (3, 0.1, 3) must read back as (3 − π, π − 0.1, 3 − π).
@@ -55,9 +71,9 @@ Each sample puts the same raw position `stick` on all four axes and lists the fo
 ## Engine: `vectors/engine/*.json`
 
 The endless-map engine's vectors hold it to what Eternal Tide's Python engine gave, exactly: these are whole numbers
-and correctly rounded floats, not measurements, so there are no tolerances. Recorded by `tools/record_engine_*.py`,
-which run the add-on's own Python (the port's oracle, for as long as it exists) outside Blender, on random and edge
-cases and on the calls that builds recorded in flight make (the add-on's `tools/probes/record_builds.py`).
+and correctly rounded floats, not measurements, so there are no tolerances. Recorded by running the add-on's own Python
+(the port's oracle, while it lasted) outside Blender, on random and edge cases and on the calls that builds recorded in
+flight made.
 
 - A float is written as its 64 bits, an integer (JSON's decimal floats don't all round-trip).
 - A whole number of any size is a decimal string; a fraction is `[numerator, denominator]`.

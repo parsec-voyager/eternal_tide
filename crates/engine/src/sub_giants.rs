@@ -1,14 +1,13 @@
 //! A substitution map's giant frames levels, those whose cells are past what instancing can draw: each as the faces of
-//! its pieces that reach a window round the camera, worked out for the camera and cut to it (the add-on's
-//! parts_substitution `add_levels_job()`, `giant_levels_pieces()`, `levels_pieces()` and `giant_faces()`, then
-//! parts.exact_build()). For each level: its tiles as the kept levels have them ([`Levels::level`], cut down to the
-//! window round the foot if much wider), its pieces laid out round the corner nearest the foot out to the window's reach
-//! ([`sub_pieces::lay`]), those within the window of the camera ([`window_rows`]: the camera put in the pieces' own units
-//! from that corner, rounded once from exact numbers), and each one's faces worked out for the camera and cut to the
-//! window ([`pieces::giant_pieces`]): in float64 where its rounding is well under the drone's height ([`EXACT_SHARE`]),
-//! exactly past that ([`giant::ring_level`]: each corner's point in Q(sqrt 5), the camera's offset from it with as many
-//! bits as the depth needs). Every face comes out in map units from the camera, split at cubes round it from the view's
-//! window up, as a cells map's are ([`mesh_giants`]).
+//! its pieces that reach a window round the camera, worked out for the camera and cut to it. For each level: its tiles
+//! as the kept levels have them ([`Levels::level`], cut down to the window round the foot if much wider), its pieces
+//! laid out round the corner nearest the foot out to the window's reach ([`sub_pieces::lay`]), those within the window
+//! of the camera ([`window_rows`]: the camera put in the pieces' own units from that corner, rounded once from exact
+//! numbers), and each one's faces worked out for the camera and cut to the window ([`pieces::giant_pieces`]): in
+//! float64 where its rounding is well under the drone's height ([`EXACT_SHARE`]), exactly past that
+//! ([`giant::ring_level`]: each corner's point in Q(sqrt 5), the camera's offset from it with as many bits as the depth
+//! needs). Every face comes out in map units from the camera, split at cubes round it from the view's window up, as a
+//! cells map's are ([`mesh_giants`]).
 
 use crate::below::Below;
 use crate::chart::V3;
@@ -28,8 +27,8 @@ use dashu::rational::RBig;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-/// A piece is worked out in float64 where float64 would put it off by less than this share of the drone's height (the
-/// add-on's parts.EXACT_SHARE: float64 places a point to about FLOAT_ERROR of its distance from where it's measured from)
+/// A piece is worked out in float64 where float64 would put it off by less than this share of the drone's height
+/// (float64 places a point to about FLOAT_ERROR of its distance from where it's measured from)
 pub const EXACT_SHARE: f64 = 1e-7;
 
 /// What a window build is asked: each giant level's window and its cells' size where the drone is (map units: (level,
@@ -116,7 +115,7 @@ fn group(built: &Built, giant: &GiantShape, rows: &[usize]) -> Group {
 }
 
 /// The faces of a level's pieces `rows` that reach the window, worked out for the camera: first those float64 is enough
-/// for, then the rest exactly (the add-on's giant_faces(); [`Faces::corners`] from the camera, map units)
+/// for, then the rest exactly ([`Faces::corners`] from the camera, map units)
 #[allow(clippy::too_many_arguments)]
 fn level_faces(
     map: &Map,
@@ -216,8 +215,7 @@ fn camera_exact(map: &Map, here: &Here, camera: V3) -> Result<[RBig; 3], Stop> {
     Ok(out)
 }
 
-/// The camera in a level's own units from the corner its pieces are laid out round, both exactly, rounded once (the
-/// add-on's SubstitutionPieces.camera())
+/// The camera in a level's own units from the corner its pieces are laid out round, both exactly, rounded once
 fn camera_from_corner(map: &Map, tiles: &Kept, corner: (i64, [i64; 4]), camera: &[RBig; 3]) -> Result<V3, Stop> {
     let (f, rel) = corner;
     let root = tiles.roots.get(&f).ok_or_else(|| Stop::Bad(format!("no root for face {f}")))?;

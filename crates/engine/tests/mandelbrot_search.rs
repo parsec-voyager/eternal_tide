@@ -1,5 +1,5 @@
 //! mandelbrot_search.json: a Mandelbrot floor's reference search (mandelbrot.rs: Fixed::plus(), Search, References)
-//! against the add-on's own (tools/record_engine_mandelbrot_search.py: its exact_plus(), Search and
+//! against the add-on's own (record_engine_mandelbrot_search.py, see spec/vectors.md: its exact_plus(), Search and
 //! Floor.update_reference() on its OrbitJob's orbits). All to the bit: the orbits are the same fixed point, the
 //! search's products numpy's fused multiply-adds, so every candidate escapes where the add-on's does, the same one
 //! wins, and every frame of a recorded flight does what the add-on's did.

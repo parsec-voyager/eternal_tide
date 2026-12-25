@@ -16,9 +16,8 @@
 //! A pixel's place is measured from its nearest lattice corner, exactly, in skew coordinates (I along the face's
 //! first edge, J along its second, at 60 degrees).
 //!
-//! The add-on's surface_offsets() and placed() and its Below read the folded anchor as the cube's (N, a, b), so they
-//! have no answer for this layout, and there are none here to match; [`IcoBelow`] is this layout's own, checked
-//! against [`nearest_vertex`], which it splits in two.
+//! [`IcoBelow`] is this layout's own (the cube's reads the folded anchor as (N, a, b)), checked against
+//! [`nearest_vertex`], which it splits in two.
 //!
 //! Nothing here panics on bad numbers: where the add-on raises (a view past a float's range, a point with no offset,
 //! an anchor that is no lattice point) these return `None`.
@@ -751,7 +750,7 @@ pub fn uniform_exact(world: &IcoWorld, level: usize, extent: f64) -> Option<Unif
     Some(pieces.iter().find(|(at, _)| *at == Side::Inside).map_or(Uniform::Uncut, |(_, color)| Uniform::Color(*color)))
 }
 
-/// The shader's chart and fold numbers for this layout (the add-on's chart_defines()).
+/// The shader's chart and fold numbers for this layout.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ChartDefines {
     /// G's coefficients from the first (the shader's SERIES_TABLE).
@@ -777,7 +776,7 @@ pub fn chart_defines() -> ChartDefines {
     }
 }
 
-/// The star motif's own numbers for the shader (the add-on's star_defines() of both layouts' stars and this one's).
+/// The star motif's own numbers for the shader (both layouts' stars' and this one's).
 #[derive(Clone, Debug, PartialEq)]
 pub struct IcoStarDefines {
     /// Both layouts' stars' (the cube's too: the shader defines them all).

@@ -1,8 +1,9 @@
 //! centers_smooth.json: the faces a level 0 takes (faces::Faces::near) and the point below as each face near it sees it
 //! (centers::centers), on the smooth monkey's map (vectors/engine/map_monkey_penrose.json: its chart made from the mesh
-//! by the supplier, each call made again at a `Stop::Need`), against the add-on's Python (tools/record_engine_centers.py
-//! --smooth: surface_substitution.near_faces() and Centers over the worlds of the calls recorded in flight on
-//! tile_monkey_penrose). The flat cases are vectors.rs's `faces_near` and `centers_seen`; the checks are the same.
+//! by the supplier, each call made again at a `Stop::Need`), against the add-on's Python (record_engine_centers.py
+//! --smooth, see spec/vectors.md: surface_substitution.near_faces() and Centers over the worlds of the calls recorded
+//! in flight on tile_monkey_penrose). The flat cases are vectors.rs's `faces_near` and `centers_seen`; the checks are
+//! the same.
 //!
 //! Exactly: the faces taken, the faces placed and their order, the point's own face's (u, v) and ideal point, the
 //! anchor's exact point, every ideal point worked out again from the (u, v) given. Within a tolerance: the (u, v) and
@@ -66,8 +67,8 @@ fn the_faces_a_shallow_level_zero_takes_on_a_smooth_chart_are_pythons() {
     assert!(asked >= 8 && taken >= 1000 && left >= 1000, "{asked} asks took {taken} faces and left {left}");
 }
 
-/// centers_smooth_darb.json: the same on the smooth Darb torus (Loop's chart on 1,980 triangles, a girih rule whose tiles
-/// are cut to the faces; tools/record_engine_centers.py --smooth over the calls of a flight on it, n 0 to 54): a case's
+/// centers_smooth_darb.json: the same on the smooth Darb torus (Loop's chart on 1,980 triangles, a girih rule whose
+/// tiles are cut to the faces; record_engine_centers.py --smooth over the calls of a flight on it, n 0 to 54): a case's
 /// faces are the map's own, and the tolerance is the monkey's. Most of the placed faces are at the walks' ends, across
 /// sides of triangles that meet five and seven to a corner
 #[test]

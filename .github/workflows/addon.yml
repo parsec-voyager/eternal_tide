@@ -5,7 +5,8 @@
 # (tools/ci_register.py), the design of maps made of copies of themselves checked (tools/copies_check.py), and flown:
 # tools/selection_check.py (Select Nearest, auto scale's Max Distance) on a scene it builds from Blender's startup
 # scene and the add-on's Add Drone, tools/checks/new_map_floor.py (Tile Selected Object's floor in place),
-# tools/checks/drone_again.py (a map after a second Add Drone), tools/checks/recorded_flight.py (recordings and undo),
+# tools/checks/map_life.py (a map renamed, appended, deleted, removed), tools/checks/drone_again.py (a map after a
+# second Add Drone), tools/checks/recorded_flight.py (recordings and undo),
 # tools/checks/flight_life.py (every way a flight ends, or can't start) and tools/checks/moved_over.py (the selected
 # object moved over the drone). Then the map-making scripts:
 # tools/checks/earth_key.py (no key in an exported Earth map), tools/checks/planet_again.py (a planet made again) and
@@ -115,6 +116,11 @@ jobs:
         run: |
           export BLENDER_USER_RESOURCES="$RUNNER_TEMP/profile"
           "$BLENDER" -b --python-exit-code 1 --python tools/checks/new_map_floor.py
+
+      - name: A map renamed, appended, duplicated, deleted, removed
+        run: |
+          export BLENDER_USER_RESOURCES="$RUNNER_TEMP/profile"
+          "$BLENDER" -b --python-exit-code 1 --python tools/checks/map_life.py
 
       - name: A map after Add Drone again
         run: |
