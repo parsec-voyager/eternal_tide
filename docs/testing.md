@@ -157,7 +157,7 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   `scaling_3d_scale` too (`low_pass::lens()`). A test's or a movie's view is always drawn whole, without
   `--auto-resolution`.
 - **What the game says where it can't run (`start.gd`):** `tools/start_check.sh <out>` (Linux): with no Vulkan, with the
-  extension away, and drawn by the processor.
+  extension away, and drawn by the processor. `tests/pressed_as_it_loads.gd`: keys pressed before the first frame.
 - **The headset's code, for a PC's headset too** (`xr.gd`, `menu.gd`, the settings' defaults, `vr_controllers.tres`):
   `tools/regress.sh <out> standin`, 8 minutes on any Linux machine, no headset and no graphics chip needed (what to
   install: `tools/stand_in_headset.sh`'s head). It flies the PC headset's test (`pc_headset`: its own defaults, every
@@ -768,6 +768,10 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   answered no control, in no map, without a word -> `follow_nobody.gd`.
 - 12-25 a download was only flown by the autopilot, on a new profile: neither of those two showed -> `flown_by_hand.gd`, in
   the exported app too (`tools/game_release.sh`).
+- 12-25 every test touched its first key with the game long up: a key, a mouse button or a trigger pressed as it loaded
+  closed it in its first frame (the node that looks at the computer first, `start.gd`, was still there, and any key
+  closes its message), in the headset 2 starts of 2 -> `pressed_as_it_loads.gd`, and a key at the start of
+  `flown_by_hand.gd`, so in the exported app too.
 - 12-25 no smooth map had been made with more than some hundred faces, or with a face of more than a few dozen sides:
   Blender's Tile Selected Object froze for 17 s on a cylinder of 128 sides, and for minutes past 20,000 faces (found by a
   code review) -> `round_and_dense_smooth_maps_take_seconds` (crates/surface/tests/flown.rs), a limit ten times what they
