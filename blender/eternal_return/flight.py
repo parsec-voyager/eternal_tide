@@ -670,7 +670,7 @@ class FlightFeatures:
 
     def select_nearest(self):
         """Select Nearest (control_settings.select_nearest): every NEAREST_EVERY s, the object nearest the drone camera
-        (its surface: get_selected_object_diff_vector() with mesh, as auto scale's To Mesh measures) selected as a click
+        (its surface: get_selected_object_diff_vector() with mesh, as auto scale's To Surface measures) selected as a click
         on it selects it, its scaling target in its place and its scaling config applied, once it's NEAREST_MARGIN
         nearer than the selected object. The candidates are what a click could select (visible, selectable, not the
         drone's); each is measured only while its bounding sphere is nearer than the nearest surface found yet (on 700
@@ -828,7 +828,7 @@ class FlightFeatures:
 
     def get_selected_object_diff_vector(self, selected_obj, mesh=None):
         """From the drone camera to the selected object's origin, or with mesh, to the closest point on its surface.
-        mesh defaults to auto scale's Mesh setting."""
+        mesh defaults to auto scale's To Surface."""
         camera_location = get_camera_matrix().translation
 
         if mesh is None:
@@ -1037,8 +1037,8 @@ class FlightFeatures:
 
     def get_altitude(self, camera_location, unit):
         """The drone's height in the world's meters, as (its log10, or None at 0, its sign): over what it falls toward
-        (get_ground()), the distance auto scale measures to it (its Mesh and Split Axes settings, which each map's
-        config sets for its ground: a floor's plane, a planet's surface), or with nothing there, its height over the
+        (get_ground()), the distance auto scale measures to it (its To Surface and Split Axes, which each map's config
+        sets for its ground: a floor's plane, a planet's surface), or with nothing there, its height over the
         world's Z = 0, Keep Drone at Origin's moves left out. On the Earth's 3D tiles, the distance to their nearest
         ground, which auto scale doesn't measure (it measures height alone, sphere.surface_vector())."""
         ground = self.get_ground()

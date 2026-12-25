@@ -134,11 +134,11 @@ def draw_scaling_tools(body, context):
         icon='LOOP_BACK'
     )
 
-    # Not greyed out with Auto Scale off: its Mesh and Split Axes are also how the horizon, gravity and the
+    # Not greyed out with Auto Scale off: its To Surface and Split Axes are also how the horizon, gravity and the
     # Altitude readout measure to the selected object
     body.prop(control_settings, "auto_scale", text="Auto Scale")
     options = feature_options(body, True)
-    options.prop(control_settings, "auto_scale_mesh", text="To Mesh")
+    options.prop(control_settings, "auto_scale_mesh", text="To Surface")
     options.prop(control_settings, "auto_scale_max_at_start", text="Max Distance From the Start")
     row = options.row()
     row.active = not control_settings.auto_scale_max_at_start

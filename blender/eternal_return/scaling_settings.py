@@ -161,16 +161,18 @@ class ScalingSettings:
         default=False
     )
 
+    # Shown as Auto Scale Surface since 25 December 2026. Its id is still the old name: saved scenes, the game's profiles
+    # and the maps' scaling configs all hold the setting by it
     auto_scale_mesh: bpy.props.BoolProperty(
-        name="Auto Scale Mesh",
-        description="Measure the auto scale distance to the closest point on the selected object's mesh (faces, edges and vertices) instead of its origin.",
+        name="Auto Scale Surface",
+        description="Measure the auto scale distance to the closest point on the selected object's surface (faces, edges and vertices) instead of its origin.",
         default=False
     )
 
     auto_scale_max_distance: bpy.props.FloatProperty(
         name="Auto Scale Max Distance",
         description="Past this distance from what auto scale measures to (the selected object's origin, or its "
-                    "surface with To Mesh), auto scale holds the drone's scale, so flying out of an object its scale "
+                    "surface with To Surface), auto scale holds the drone's scale, so flying out of an object its scale "
                     "and speed stop growing; back within it, auto scale goes on from there. Measured where the object "
                     "was selected: a loop carries it along. 0: no limit",
         default=0.0, min=0.0, soft_max=1000.0, subtype='DISTANCE'

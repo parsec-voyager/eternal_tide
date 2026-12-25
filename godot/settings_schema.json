@@ -166,15 +166,15 @@
    {
     "id": "auto_scale_mesh",
     "kind": "bool",
-    "name": "Auto Scale Mesh",
-    "description": "Measure the auto scale distance to the closest point on the selected object's mesh (faces, edges and vertices) instead of its origin.",
+    "name": "Auto Scale Surface",
+    "description": "Measure the auto scale distance to the closest point on the selected object's surface (faces, edges and vertices) instead of its origin.",
     "default": false
    },
    {
     "id": "auto_scale_max_distance",
     "kind": "float",
     "name": "Auto Scale Max Distance",
-    "description": "Past this distance from what auto scale measures to (the selected object's origin, or its surface with To Mesh), auto scale holds the drone's scale, so flying out of an object its scale and speed stop growing; back within it, auto scale goes on from there. Measured where the object was selected: a loop carries it along. 0: no limit",
+    "description": "Past this distance from what auto scale measures to (the selected object's origin, or its surface with To Surface), auto scale holds the drone's scale, so flying out of an object its scale and speed stop growing; back within it, auto scale goes on from there. Measured where the object was selected: a loop carries it along. 0: no limit",
     "default": 0.0,
     "min": 0.0,
     "soft_max": 1000.0,

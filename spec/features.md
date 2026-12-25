@@ -48,7 +48,7 @@ A jump (a wrap, a loop, the host's own rescale) moves the pose a step ago with i
    add-on's selection falls back to the drone camera), then lens clip, wrap about the world's origin (or the Pivot),
    and the readouts; a scale outside its limits brought within them. Nothing else.
 5. **Stop at surface** (with auto scale): a step that crossed the surface auto scale measures to (the host's `crossing`
-   with the Mesh setting or on a surface map; a plane with Split Axes on one axis) goes back to halfway to it, no
+   with its To Surface or on a surface map; a plane with Split Axes on one axis) goes back to halfway to it, no
    nearer than half the lower bound (`default_clip_start` x scale). A host whose selected object moved since the last
    step says where that took the step's start (`surface_start_moved`), so a surface moving over the drone stops it too.
    What's shown between the steps then goes from there, not from where the drone was in the world, past the surface now.
@@ -59,14 +59,14 @@ A jump (a wrap, a loop, the host's own rescale) moves the pose a step ago with i
    them at once, looping if the scene loops, else held in place (the add-on's `fit_scale_range`).
 8. **Wrap**, before measuring too: back within the ranges by whole ranges, a jump; the selected object measured again.
 9. **Auto scale** (on): the drone's scale kept in step with its distance (to the origin, or the nearest point with its
-   Mesh setting, along its Split Axes) since the selection, starting over when its Mesh setting or Split Axes are
+   To Surface, along its Split Axes) since the selection, starting over when its To Surface or Split Axes are
    switched (another measure); nothing while zoom is held (within the lower bound it goes on in step too: the user
    grows the drone past there by hand). With **Max Distance** (`auto_scale_max_distance`, 0 for none) both distances of a step
    are taken at most that far: past it the scale holds, back within it auto scale goes on from there. It's measured
    where the object was selected: loops, the scale limits' fit and the host's rescales carry it, as they carry the
    reference distance (zoom, which moves the drone, doesn't). With **From the Start** (`auto_scale_max_at_start`, the add-on's default) the cap is
    instead the distance auto scale first measured in the flight, carried the same way and kept when another object is
-   selected: the drone grows no bigger than it started. Mesh or Split Axes switched, it's `D max(1, start / d)`, d and D
+   selected: the drone grows no bigger than it started. To Surface or Split Axes switched, it's `D max(1, start / d)`, d and D
    the distance by the old measure and the new: where the new one has the drone at its starting size.
    **Selected from on it**, nearer than `ON_SURFACE` (0.001 drone meters: a drone standing on what it measures to, or in
    its origin; how near is only rounding), the drone keeps its size until it's `LEAST_START` off (0.1), and is in step
