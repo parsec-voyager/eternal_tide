@@ -52,6 +52,13 @@ Written by `tools/export_common.py` (add-on), from the add-on's `flight_settings
 The exporters apply the selected object's scaling config to the settings before writing them
 (`export_common.py:apply_scaling_config`), so `scene` is the flight as it starts.
 
+A map's units are its object's own: one of them is as many of the scene's as the object's scale.
+`export_map.py:flown_from` writes `rig.drone_scale`, `scene.unit_scale` and `auto_scale_max_distance` (in the settings,
+`config` and `configs.default`) in the map's units, and refuses a stretched, skewed or mirrored object. What stays in
+the scene's goes into the map's by `configs` (below), or is no use to a map (`wrap_range`, `min_scale`, `max_scale`).
+In maps exported before 25 December 2026 those three are in the scene's units too: the same, unless the object was
+scaled.
+
 `scene` (`flight_settings.py:scene_settings`): the groups `control_settings`, `control_axes`, `stick_rates`,
 `drone_physics`, `drone_hud` (`SETTINGS_GROUPS`), each every property of the add-on's PropertyGroup by its identifier
 (numbers, booleans, strings for enums, lists for vectors), and `unit_scale` (meters a unit; the Earth's export sets 1).
@@ -80,7 +87,7 @@ the add-on's defaults (`Live::fill`, from `godot/settings_schema.json`, written 
 
 | Field | Type | Meaning | Default |
 |---|---|---|---|
-| `drone_scale` | number | world units a drone meter at the start | 1 (also for 0 or less) |
+| `drone_scale` | number | the map's units a drone meter at the start | 1 (also for 0 or less) |
 | `clip` | [start, end] | the camera's clip planes, drone meters | [0.1, 10000] |
 | `lens` | {`lens` mm, `sensor` mm, `fit` text, `aspect`} | the field of view (`scene.rs:field_of_view`) | none; `fit` AUTO, `aspect` 16/9 |
 | `camera_rotation` | quaternion | the camera's turn in the map's axes at the start | none (drone unturned) |
