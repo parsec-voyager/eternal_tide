@@ -59,6 +59,8 @@ bug counts as fixed, the test gaps) are in [the game's](../../docs/testing.md); 
 - **Tile Selected Object, or how a floor and its levels are placed:** `tools/checks/new_map_floor.py` (10 s; in the CI
   too).
 - **Lens Clip:** `tools/checks/lens_clip_end.py` (a few seconds).
+- **Stop at surface, or what a flight does after Blender has evaluated a frame:** `tools/checks/moved_over.py` (a few
+  seconds; in the CI too).
 - **Drivers, or anything a build or edit script writes into maps' drivers:** `tools/checks/drivers_valid.py` on the
   maps, with the add-on and with `--factory-startup` (a driver that errors once is switched off for the session).
 - **How Tile Selected Object lays a shape out (layout.py):** `tools/checks/tile_shapes.py` (about 20 s).
@@ -261,3 +263,5 @@ What the Blender harness missed, and the plug (one line each, from October to De
 - 12-25 Add Drone was only ever pressed before a map was made: pressed again it deleted the camera the map's level
   drivers read, which Blender then didn't run, and the file was saved so (found by a code review) ->
   `tools/checks/drone_again.py`.
+- 12-25 `target_moves` measured the drone against where its object had been a frame before, as the core does: the object
+  was drawn over the drone in every frame of its move -> `tools/checks/moved_over.py`, against the frame as it's drawn.
