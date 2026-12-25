@@ -346,30 +346,6 @@ impl Smooth {
         [d[0] + by * way[0], d[1] + by * way[1]]
     }
 
-    /// What a walk to the point d steps from the base needs, come to a node it hasn't on a chart with borders: that
-    /// one and every one after it toward the point that's bigger than the point is off the nearest border. They're
-    /// splits, each with a corner or a side on it, so the walk asks for them all; one at a time the search started over
-    /// for each, 1,200 times and two seconds for one point below by a corner of an open edge (25 December 2026).
-    fn splits_toward(
-        &self,
-        face: usize,
-        (mut path, mut inside): (Vec<u8>, Inside),
-        (i, j, n): (&IBig, &IBig, &IBig),
-        d: [f64; 2],
-    ) -> Stop {
-        let (kind, share) = (self.kinds[face], ldexp(1.0, -(low_of(n) as i64)));
-        let off = self.off_border(face, (i, j, n), d).max(0.25);
-        let mut wanted = vec![(face, path.clone())];
-        while quotient(n, &(IBig::ONE << path.len())) > off
-            && let Some(c) = inside.split(kind, n).toward(kind, d.map(|d| d * share))
-        {
-            path.push(c as u8);
-            inside = inside.down(kind.children()[c], n);
-            wanted.push((face, path.clone()));
-        }
-        Stop::Need(Need::Nodes(wanted))
-    }
-
     /// Down an irregular face's tree to where the point d steps from the base (I, J) comes to its end
     /// ([`Smooth::node_at`]): that node's number among the search's, its path, and the base inside it if this walk was
     /// the first to come to it
@@ -416,12 +392,7 @@ impl Smooth {
                         Some(above) => Inside::down(above, kind.children()[c], n),
                         None => Inside::of(&ExactPlace::at(kind, &path), (i, j, n), low),
                     };
-                    let child = match self.node_at(face, &path, &inside, n, &four_n) {
-                        Err(Stop::Need(Need::Node(_, node))) if self.stands_in() && node == path => {
-                            return Err(self.splits_toward(face, (path, inside), (i, j, n), d));
-                        }
-                        child => child?,
-                    };
+                    let child = self.node_at(face, &path, &inside, n, &four_n)?;
                     base = Some(inside);
                     let next = known.nodes.len();
                     known.nodes[at].children[c] = next;

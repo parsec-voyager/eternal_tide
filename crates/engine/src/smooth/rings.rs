@@ -8,7 +8,6 @@
 //! It was worked out by fractions, down the face's tree from its root for each of a level's tiles' roots: a map saved
 //! 600 halvings down over a corner of three faces stood for minutes as it was opened, all of its levels cut at once.
 
-use super::steps::Wanted;
 use super::*;
 use std::collections::BTreeSet;
 
@@ -296,17 +295,7 @@ impl Smooth {
 
     fn ring_afresh(&self, face: usize, corner: usize, shrink: f64, depth: usize) -> Result<Option<Ring>, Stop> {
         let point = self.corner_point(face, corner)?;
-        let mut wanted = self.wanted();
-        let found = self.leaves(face, corner, depth, &mut wanted)?;
-        if wanted.any() {
-            // (with every other ring's to where they're likely to settle: whoever asks a point by the corner asks for
-            // others as it goes down to it, and starts again at each stop)
-            for depth in 1..=SETTLED_FROM + 1 {
-                self.leaves(face, corner, depth, &mut wanted)?;
-            }
-            wanted.all()?;
-        }
-        let Some(leaves) = found else { return Ok(None) };
+        let Some(leaves) = self.leaves(face, corner, depth)? else { return Ok(None) };
         let mut ring = Ring(Default::default());
         // (the pieces are the shrink to the depth's power as big as the face's own: over that, near 1)
         let small = -(depth as f64) * shrink.log2();
@@ -330,33 +319,27 @@ impl Smooth {
     /// The patches of the pieces a corner's split under so many others leaves beside it: each one's number, and whether
     /// the patch is the piece's or its middle's (by a corner of three triangles the middle piece is no leaf, two of its
     /// patch's twelve points being the same one, and its own four are: they're all of one patch). None where one is
-    /// neither, or a node of theirs is still wanted.
+    /// neither.
     fn leaves(
         &self,
         face: usize,
         corner: usize,
         depth: usize,
-        wanted: &mut Wanted,
     ) -> Result<Option<Vec<(usize, Arc<ExactPatch>, bool)>>, Stop> {
-        let (mut leaves, mut all) = (Vec::new(), true);
+        let mut leaves = Vec::new();
         for piece in (0..4).filter(|&piece| piece != corner) {
             let mut path = vec![corner as u8; depth];
             path.push(piece as u8);
-            let Some(mut found) = wanted.had(self.exact_leaf(face, &path))? else {
-                all = false;
-                continue;
-            };
+            let mut found = self.exact_leaf(face, &path)?;
             let whole = found.is_some() || self.kinds[face] == Kind::Quad || piece != MIDDLE;
             if !whole {
                 path.push(MIDDLE as u8);
-                found = wanted.had(self.exact_leaf(face, &path))?.flatten();
+                found = self.exact_leaf(face, &path)?;
             }
-            match found {
-                Some(patch) => leaves.push((piece, patch, whole)),
-                None => all = false,
-            }
+            let Some(patch) = found else { return Ok(None) };
+            leaves.push((piece, patch, whole));
         }
-        Ok(all.then_some(leaves))
+        Ok(Some(leaves))
     }
 }
 

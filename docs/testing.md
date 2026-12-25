@@ -748,6 +748,10 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   answered no control, in no map, without a word -> `follow_nobody.gd`.
 - 12-25 a download was only flown by the autopilot, on a new profile: neither of those two showed -> `flown_by_hand.gd`, in
   the exported app too (`tools/game_release.sh`).
+- 12-25 no smooth map had been made with more than some hundred faces, or with a face of more than a few dozen sides:
+  Blender's Tile Selected Object froze for 17 s on a cylinder of 128 sides, and for minutes past 20,000 faces (found by a
+  code review) -> `round_and_dense_smooth_maps_take_seconds` (crates/surface/tests/flown.rs), a limit ten times what they
+  take.
 - 12-25 a flight that crashed or hung after its PASS was a pass, a test's name spelt wrong was dropped without a word, a
   soak was judged by the log of the one before, and two runs side by side said nothing of tests that crashed or were gone
   in the later one -> the runners go by how a flight ends too, tried by `tools/regress_verdicts.sh` before GitHub flies
