@@ -118,6 +118,15 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   and no colors: those are `copies_flight.gd`'s, in a window. At a small one its pixels are big and the pieces picked
   few pixels wide, which finds more (`--resolution 320x180`). The panel's lines leave them alone:
   `tests/blender_lines.gd --none`.
+- **The point below, a level's cells, or what of the floor is built, on a cells map:** random short dives over odd
+  shapes (`crates/surface/tests/random_dives.rs`: corners, seams and open edges on purpose, to 130 levels down, with a
+  check after every frame against plain searches of its own). Every run of the Rust tests makes 200, half a minute;
+  after such a change make some thousands of others (3 to 5 minutes a thousand on 4 cores):
+  `DIVES="2000 on from 100000" cargo test --release -p eternal_return_surface --test random_dives`. One that fails says
+  its seed, and `DIVES="1 on from <seed>"` makes it again. The first twenty thousand found six faults no test or review
+  had seen, among them heights up to half off and a floor squashed onto one line. A fault found gets a small test of its
+  own beside its mend: a seed is another dive as soon as a shape or a check is added. They don't see jumps from frame to
+  frame or colors, and fly no rule maps (Penrose, Darb), 3D frames or builder threads.
 - **Engine optimizations meant to keep results:** cut both ways in place over a pilot's flight replay and compare
   (tiles and window); the engine's tests for pure arithmetic.
 - **The core, its Python binding or a vector:** the Rust tests ("Quick tests" above has the quickest way) and
