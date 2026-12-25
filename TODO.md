@@ -1418,17 +1418,6 @@ Tests and comments:
 Cosmetics, if seen: beam ends on uneven meshes, pinholes on bent quads' floors, speckled crossings far away,
 strapwork bends on arbitrary meshes.
 
-### [ ] A dark strip along the ground's near edge with the lens clip pushed out
-
-With the clip start past the ground below (20 of the drone's sizes and up), the floor's bars end where the near plane
-cuts the ground, and under that edge a dark strip goes on toward the eye, over half as tall as the ground's own part of
-the picture. It grows and drops back by turns in a dive, by 4% of the picture in a frame every loop or so on
-`plane_penrose_frames`; on the smooth Penrose monkey at 100 sizes, looking down, it's the whole picture, there one frame
-and gone the next (54%). Likely the map's own surface, drawn behind the levels: not looked into. Seen with the pop
-detector's view (`xr_loops.gd`), the clip start set by hand; nobody has reported it.
-Origin: found by the check for flicker of the supertiles' finer bars, 24 December 2026; the same before that change.
-Last checked: 2026-12-24, on bc378bd, in the cloud.
-
 ### [~] The shaders' guards against dividing by 0: their cost in the headset
 
 Last checked: 22 December. Godot compiled the `1e-30` of 25 guards to 0 (the sphere floors', the planet's, the Earth's
