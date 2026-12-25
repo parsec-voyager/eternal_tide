@@ -41,9 +41,9 @@ KINDS = [
     (["crates/engine/src/mandelbrot.rs"], "mandelbrot march copies"),
     (["crates/engine/src/march.rs", "crates/engine/src/place.rs", "crates/godot/src/march_low.rs",
       "crates/godot/src/solid.rs"], "march copies"),
-    (["crates/engine/src/fractal.rs"], "fractal copies"),
     (["crates/engine/src/planet.rs", "crates/godot/src/planet.rs", "godot/air*"], "sphere earth"),
-    (["crates/engine/src/copies*", "crates/godot/src/copies*", "godot/copies*", "tools/copies_map.py"], "copies"),
+    (["crates/engine/src/copies*", "crates/engine/src/fractal.rs", "crates/godot/src/copies*", "godot/copies*",
+      "tools/copies_map.py"], "copies"),
     (["crates/engine/src/march/*", "crates/godot/src/march.rs", "crates/godot/src/march_share.rs",
       "godot/march_*", "tools/march_map.py"], "march"),
     (["crates/engine/src/sphere_*", "crates/godot/src/sphere*", "crates/godot/src/frames/sphere_worlds.rs",
@@ -51,7 +51,6 @@ KINDS = [
     (["crates/engine/src/rooms*", "crates/godot/src/rooms*", "tools/rooms_map.py"], "rooms"),
     (["crates/earth/*", "crates/godot/src/earth.rs", "godot/earth_sky.gdshader", "tools/made_up_planet.py"], "earth"),
     (["crates/godot/src/mandelbrot.rs", "tools/mandelbrot_map.py"], "mandelbrot"),
-    (["crates/godot/src/fractal.rs"], "fractal"),
     # (the surface maps' frames, which a sphere has too, and their floor. The Earth's tests begin on such a map)
     ([f"crates/engine/src/{name}.rs" for name in (
         "chart", "frames", "hash", "layout", "mesh", "mesh_giants", "mesh_pieces", "motion", "pieces", "settle",
@@ -69,6 +68,8 @@ KINDS = [
          "sub_patches", "warmer")]
      + ["crates/surface/*", "tools/curved_maps.py"], "surface earth"),
 ]
+# A kind's older files, by what ends their names
+OLDER = {"fractal": "copies"}
 # The scripts that few tests do more with than load them
 SCRIPTS = {
     "bindings.gd gamepad.gd pads.gd": INTERFACE,
@@ -105,7 +106,7 @@ def listed(text=None):
         script = re.search(r"@test=(\S+)", words)
         maps = [pathlib.PurePath(file).name.removesuffix(".json").partition(".")
                 for word in re.findall(r"--maps?=(\S+)", words) for file in word.split(",")]
-        tests[name] = Test(line, script[1] if script else name, {kind or "surface" for _, _, kind in maps},
+        tests[name] = Test(line, script[1] if script else name, {OLDER.get(kind, kind) or "surface" for _, _, kind in maps},
                            "@pc=slow" in words)
     return tests
 
@@ -147,7 +148,8 @@ def of_file(file, tests):
     if one_of(file, NONE):
         return []
     if folder == "vectors/maps" and name.count(".") == 2:
-        return [test for test in tests if name.split(".")[1] in tests[test].kinds]
+        kind = name.split(".")[1]
+        return [test for test in tests if OLDER.get(kind, kind) in tests[test].kinds]
     if folder == "godot/worlds":
         return [test for test in tests if one_of(test, INTERFACE)]
     if folder == "godot":

@@ -139,7 +139,7 @@ func _process(delta: float) -> void:
 
 ## The kinds of map with walls all round the drone and no ground: a scene of objects, the fractals, the endless rooms, the
 ## trees. The nearest wall changes at every turn
-const WALLED := ["ErScene", "ErFractal", "ErMarch", "ErRooms", "ErCopies"]
+const WALLED := ["ErScene", "ErMarch", "ErRooms", "ErCopies"]
 
 
 func walled() -> bool:
