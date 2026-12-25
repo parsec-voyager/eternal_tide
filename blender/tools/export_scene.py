@@ -11,7 +11,8 @@ triangle in world units (f64: the nearest geometry, auto scale's and gravity's, 
     Blender -b <scene.blend> --python tools/export_scene.py -- <folder> [<name>] [--start x,y,z --look x,y,z]
         [--drone-scale s] [--auto-scale]
 Writes <name>.scene.json, <name>.glb and <name>.triangles in the folder (the name: the file's, by default). The drone's
-rig (its Drone and camera and what hangs on them) and hidden objects are left out. --start and --look (world units)
+rig (its Drone and camera and what hangs on them) and hidden objects are left out. A scene without a drone's camera
+isn't exported, unless --start and --look say where to begin. --start and --look (world units)
 start the drone there looking at that point, in place of where the scene's camera is, the object whose origin is
 nearest that point selected (auto scale measures to it); without them, what the add-on's flight would start with (the
 scene's Selected Object, else the active object). --drone-scale: the drone's size at the start (world units a
@@ -89,6 +90,11 @@ def main():
     folder = arguments[0]
     name = arguments[1] if len(arguments) > 1 else os.path.splitext(os.path.basename(bpy.data.filepath))[0]
     scene = bpy.context.scene
+    camera = scene.drone_rig.camera
+    if camera is None and (start is None or look is None):
+        # (written without one, the game couldn't open it, and nothing here said so)
+        raise SystemExit(f"{name}: no drone camera in the scene, so no place to start from: Add Drone puts one there, or "
+                         "give --start and --look")
     rig = rig_objects(scene)
     objects = [o for o in scene.objects if o.type == "MESH" and o.name not in rig and o.visible_get()]
     depsgraph = bpy.context.evaluated_depsgraph_get()
@@ -129,7 +135,6 @@ def main():
     with open(os.path.join(folder, name + ".triangles"), "wb") as f:
         for t in triangles:
             f.write(struct.pack("<9d", *t[0], *t[1], *t[2]))
-    camera = scene.drone_rig.camera
     # The object selected at the start, its scaling config applied first, as the add-on does on a click: with --look
     # the one nearest what the drone looks at, else what the add-on's flight would start with (the scene's Selected
     # Object setting, else the active object)

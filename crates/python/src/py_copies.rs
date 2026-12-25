@@ -150,25 +150,39 @@ fn given<'py>(py: Python<'py>, pieces: &Pieces) -> PyResult<PiecesOut<'py>> {
     Ok((kinds.collect::<PyResult<Vec<_>>>()?, pieces.slack, pieces.thin, pieces.nearest))
 }
 
+/// A map's file as it's read (what of a digit fractal's becomes a copies map's), its rules and where it starts
+fn read(text: &str) -> Result<(Value, Arc<Rules>, Place), String> {
+    let mut file: Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
+    if file.get("kind").and_then(Value::as_str) == Some("fractal") {
+        file = copies_map(&file)?;
+    }
+    let rules = Arc::new(Rules::from_settings(file.get("rules").ok_or("no rules")?)?);
+    let part = |k: usize| file.get("center").and_then(|c| c.get(k)).and_then(Value::as_str);
+    let center = [part(0), part(1), part(2)].map(|part| part.ok_or("the center: three decimal strings"));
+    let [x, y, z] = center;
+    let unit = file.get("unit").and_then(Value::as_f64).ok_or("the unit: not a number")?;
+    let place = Place::new(&rules, [x?, y?, z?], unit)?;
+    Ok((file, rules, place))
+}
+
+/// Why the game doesn't open a map made of copies of itself, from its file's text (as CopiesMap takes it, but with solids
+/// too), by the rules the game reads it by; None for one it opens. For the exporters, before they write it.
+#[pyfunction]
+pub(crate) fn copies_problem(text: &str) -> Option<String> {
+    read(text).err()
+}
+
 #[pymethods]
 impl CopiesMap {
     #[new]
     fn new(text: &str) -> PyResult<CopiesMap> {
         let made = || -> Result<CopiesMap, String> {
-            let mut file: Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
-            if file.get("kind").and_then(Value::as_str) == Some("fractal") {
-                file = copies_map(&file)?;
-            }
-            let rules = Arc::new(Rules::from_settings(file.get("rules").ok_or("no rules")?)?);
+            let (file, rules, place) = read(text)?;
             let wholes = (0..rules.kinds.len()).filter(|&kind| rules.kinds[kind].whole.is_some()).collect::<Vec<_>>();
             if let Some(kind) = rules.kinds.iter().find(|kind| !kind.solids.is_empty()) {
                 return Err(format!("{}: a kind with solids, which only the game draws", kind.name));
             }
-            let part = |k: usize| file.get("center").and_then(|c| c.get(k)).and_then(Value::as_str);
-            let center = [part(0), part(1), part(2)].map(|part| part.ok_or("the center: three decimal strings"));
-            let [x, y, z] = center;
-            let unit = file.get("unit").and_then(Value::as_f64).ok_or("the unit: not a number")?;
-            let start = Place::new(&rules, [x?, y?, z?], unit)?.state(&rules).to_string();
+            let start = place.state(&rules).to_string();
             Ok(CopiesMap { rules, wholes, file, start, flown: Mutex::new(None), owner: pool::owner() })
         };
         made().map_err(PyValueError::new_err)

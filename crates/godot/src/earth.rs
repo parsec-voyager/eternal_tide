@@ -400,7 +400,7 @@ impl INode3D for ErEarth {
 
     fn ready(&mut self) {
         if let Err(error) = self.load() {
-            godot_error!("ErEarth: {error}");
+            drone::refused(&mut self.base_mut(), "ErEarth", &error);
         }
     }
 

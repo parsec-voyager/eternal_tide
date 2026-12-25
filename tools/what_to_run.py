@@ -93,6 +93,9 @@ def main():
         return
     systems, release, rust, tests, shared = ["windows-x64", "linux-x64"], "1", "1", [], []
     if named:
+        # (one spelt wrong was left out without a word, and the run passed by the others)
+        if tests_for.unknown(named):
+            sys.exit(f"no such test on GitHub: {', '.join(tests_for.unknown(named))}. They're named in tools/regress_tests.txt")
         release, rust, tests = "", "", named
         shared = shared_by("windows-x64", named) + shared_by("linux-x64", named)
     elif event == "pull_request":

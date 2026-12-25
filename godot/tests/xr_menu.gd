@@ -11,7 +11,8 @@ extends Node
 ## throttle switched on. With the Easy controls the game's own menu is what's open after, on its Go on flying; opened over
 ## that menu or over the start menu, it comes back as it was. A setting changed the moment before is saved at once. The
 ## loss told in several steps (a headset taken off) is one loss, and a run's first frames, before the headset has given
-## the controls at all, lose nothing. Prints each check, then XR MENU PASS or FAIL.
+## the controls at all, lose nothing. And last, a radio to fly with that isn't there is said on the screen layer
+## (notice.gd). Prints each check, then XR MENU PASS or FAIL.
 
 const Args := preload("res://args.gd")
 ## How long the menu stays open (s); with an Assign waiting, longer than its wait (ui.gd's LEARN_WAIT)
@@ -96,6 +97,14 @@ func press(id: String) -> void:
 	await frames(4)
 	main.xr.test_inputs = {}
 	await frames(4)
+
+
+## What the screen layer says of what keeps the game from flying
+func said() -> String:
+	for text in main.xr.screen_texts(true):
+		if text[6] == main.xr.NOTICE_ORDER:
+			return text[0]
+	return ""
 
 
 ## What holds from the menu's opening to its shutting, whatever the flight was doing
@@ -284,6 +293,20 @@ func run() -> void:
 	main.menu.fly()
 	main.ui.change("app", "controls", "pilot")
 	await frames(4)
+	# What keeps the game from flying is said here too, on the screen layer (notice.gd), in the headset's own words
+	main.ui.change("app", "fly_with", "joypad")
+	await frames(2)
+	if main.gamepad.device() < 0:
+		main.notice.looks = true
+		# (its wait is counted in frames' time, which a slow one is told less of than it takes)
+		var end := Time.get_ticks_msec() + 40000
+		while said() == "" and Time.get_ticks_msec() < end:
+			await get_tree().process_frame
+		check("a radio to fly with that isn't there is said", said().begins_with("No radio connected\n") and "the menu button" in said() and xr.screen_layer.visible, said())
+		main.notice.looks = false
+	main.ui.change("app", "fly_with", "quest")
+	await frames(2)
+	check("and nothing once it's flown by the headset's own controllers", said() == "", said())
 	# (the last lines are lost if the app quits as it prints them)
 	await wait(1.0)
 	print("XR MENU %s" % ("PASS" if failures == 0 else "FAIL (%d)" % failures))

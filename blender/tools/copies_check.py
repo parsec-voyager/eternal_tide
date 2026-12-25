@@ -10,7 +10,7 @@ some mirrored, some colored.
 - Each limb Blender draws against its rounded cone, and a bent curve's and bare edges' thickness against theirs.
 - Live: an empty moved, one added and one taken away show with nothing run.
 - What the engine can't do is refused, with the name of what's at fault: a stretched copy, a kind that isn't there, a
-  mesh with faces, edges without a thickness.
+  mesh with faces, edges without a thickness; and what the game's own rules refuse, where there's a core to ask.
 - --record: a design's rules and where Blender has each piece, for the engine's own test (copies_blender.json, in
   eternal_tide's vectors/engine/).
 """
@@ -21,6 +21,7 @@ import math
 import os
 import random
 import sys
+import types
 
 import bpy
 import numpy as np
@@ -301,6 +302,38 @@ def check_refusals():
     refused("bare edges", bare, "radius")
 
 
+def check_asked():
+    """The game's own rules asked before a map's written (copies_design.check()): made-up ones here, the real being the
+    core's (its copies_problem(), which eternal_tide's python/tests/test_engine.py tries)"""
+    asked = []
+
+    def problem(text):
+        asked.append(json.loads(text))
+        return "a copy too big" if len(asked) == 2 else None
+
+    core = types.ModuleType("eternal_return_core")
+    core._native = types.SimpleNamespace(copies_problem=problem)
+    before = sys.modules.get("eternal_return_core")
+    sys.modules["eternal_return_core"] = core
+    try:
+        copies_design.check("a tree", {"rules": 1})
+        try:
+            copies_design.check("a tree", {"rules": 2})
+        except SystemExit as error:
+            assert "a tree: not exported" in str(error) and "a copy too big" in str(error), error
+        else:
+            raise AssertionError("a map the game can't open: not refused")
+        # (a core from before 0.35.0 can't say)
+        del core._native.copies_problem
+        copies_design.check("a tree", {"rules": 3})
+    finally:
+        del sys.modules["eternal_return_core"]
+        if before is not None:
+            sys.modules["eternal_return_core"] = before
+    assert asked == [{"rules": 1}, {"rules": 2}], asked
+    print("  refused by the game's own rules, where the core's there to ask")
+
+
 def record(folder):
     """A design's rules and Blender's places of its pieces, each beside the ids that lead there: the engine's test"""
     # (the first with three kinds and a mirrored copy)
@@ -330,6 +363,7 @@ def main():
     check_live()
     check_curve()
     check_refusals()
+    check_asked()
     if a.record is not None:
         record(a.record)
     print("COPIES DESIGN PASS")

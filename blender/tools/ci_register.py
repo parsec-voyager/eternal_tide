@@ -2,14 +2,18 @@
 without an error: its operators (er.fly among them) and the scene's settings groups there when it's on and gone when
 it's off. And a new scene's Drone Sound is none, each sound under the number scenes have it saved by. And turned on with
 another version of the core in memory than the one installed, as after an update in an open Blender, it's a panel that
-asks for a restart, not an error, and nothing of the add-on's is left out of the preferences (restart.py). Run in
-Blender with --python-exit-code 1:
+asks for a restart, not an error, and nothing of the add-on's is left out of the preferences (restart.py). And a scene
+with no drone in it isn't exported for the game, which couldn't open it (export_scene.py). Run in Blender with
+--python-exit-code 1:
 
     Blender -b --python-exit-code 1 --python tools/ci_register.py
 
 Prints REGISTER ok or raises."""
 
+import os
+import runpy
 import sys
+import tempfile
 
 import addon_utils
 import bpy
@@ -66,6 +70,29 @@ def check_restart(name):
     assert hasattr(bpy.types, "ER_PT_UI") and not hasattr(bpy.types, "ER_PT_Restart"), "the add-on's panel is missing"
 
 
+def check_export():
+    """A new file's scene, a cube and no drone: refused with the reason, and nothing written; with a place to start from
+    given, exported"""
+    bpy.ops.wm.read_homefile(use_factory_startup=False)
+    arguments = sys.argv
+    script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "export_scene.py")
+    with tempfile.TemporaryDirectory() as folder:
+        try:
+            sys.argv = ["blender", "--", folder, "no_drone"]
+            try:
+                runpy.run_path(script, run_name="__main__")
+            except SystemExit as error:
+                assert "no drone camera" in str(error), error
+            else:
+                raise AssertionError("a scene with no drone camera was exported, which the game can't open")
+            assert not os.listdir(folder), os.listdir(folder)
+            sys.argv += ["--start", "5,0,0", "--look", "0,0,0"]
+            runpy.run_path(script, run_name="__main__")
+            assert "no_drone.scene.json" in os.listdir(folder), os.listdir(folder)
+        finally:
+            sys.argv = arguments
+
+
 names = [name for name in bpy.context.preferences.addons.keys() if name.endswith("eternal_return")]
 assert names, f"the add-on isn't enabled: {list(bpy.context.preferences.addons.keys())}"
 name = names[0]
@@ -76,5 +103,6 @@ check(False)
 addon_utils.enable(name, default_set=True)
 check(True)
 check_restart(name)
+check_export()
 print(f"REGISTER ok: {name}, {len(GROUPS)} settings groups and {len(OPERATORS)} operators, off and on again, and over "
       "an older core")
