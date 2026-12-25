@@ -85,6 +85,7 @@ use godot::prelude::*;
 use serde_json::Value;
 use std::cell::OnceCell;
 use std::collections::BTreeMap;
+use std::thread::JoinHandle;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 /// The reference orbit is a texture this many texels wide, one complex number a texel
@@ -747,6 +748,8 @@ pub struct ErMandelbrot {
     /// What the references did (Counts), and the worst times a frame of each kind took
     counts: Counts,
     worst: Worst,
+    /// A spare reference being iterated on a thread of its own (the engine's next_spare()), a new one each time
+    spare: Option<JoinHandle<Orbit>>,
     /// How many steps of the next reference's orbit a frame iterates now (ORBIT_BUDGET's worth, ORBIT_STEPS at most)
     orbit_steps: usize,
     spent: f64,
@@ -766,11 +769,13 @@ enum Next {
     Making { drawn: Drawn, values: Vec<[f64; 2]>, then: bool },
 }
 
-/// What the references did so far: references made at once (the first, and any too far or imprecise to keep),
-/// finished orbits taken and dropped, searches begun and their finds, and references drawn by (each new drawing)
+/// What the references did so far: references made at once (the first, and any too far or imprecise to keep with no
+/// spare ready), spares taken, finished orbits taken and dropped, searches begun and their finds, and references drawn
+/// by (each new drawing)
 #[derive(Default)]
 struct Counts {
     replaced: u64,
+    spares: u64,
     taken: u64,
     dropped: u64,
     searches: u64,
@@ -853,6 +858,15 @@ impl Surroundings for Around {
     }
 }
 
+impl Drop for ErMandelbrot {
+    /// A spare still being iterated ends by itself (a quarter of a second at the most), and Godot's end waits for it
+    fn drop(&mut self) {
+        if let Some(iterating) = self.spare.take() {
+            crate::threads::let_go(iterating);
+        }
+    }
+}
+
 #[godot_api]
 impl INode3D for ErMandelbrot {
     fn init(base: Base<Node3D>) -> Self {
@@ -903,6 +917,7 @@ impl INode3D for ErMandelbrot {
             loops: 0,
             counts: Counts::default(),
             worst: Worst::default(),
+            spare: None,
             orbit_steps: ORBIT_STEPS,
             spent: 0.0,
             ticks: 0,
@@ -1129,8 +1144,10 @@ impl ErMandelbrot {
     /// Floor.update(): the engine's References, frame for frame). The frame's thread does a piece of work a frame: a
     /// chunk of the search or of the next orbit, then once that's taken its texture, then its skip-ahead tables a
     /// piece a frame (Next), the reference before drawn by until the new one's drawing is whole, so no frame draws by
-    /// half of each. One made at once (the first, or one replacing a reference that can't be drawn by any more) is
-    /// drawn by at once, its tables made in the same frame, as the add-on's.
+    /// half of each. A dive quicker than its searches goes on by a spare, iterated on a thread of its own as soon as
+    /// the reference has to go (the add-on has none). One made at once (the first, or one replacing a reference that
+    /// can't be drawn by any more with no spare ready) is drawn by at once, its tables made in the same frame, as the
+    /// add-on's.
     fn update_reference(&mut self) {
         let Some(mapping) = self.mapping.as_ref() else { return };
         let p = self.drone.shown().position;
@@ -1151,6 +1168,11 @@ impl ErMandelbrot {
         }
         let below = mapping.c_at([p[0], p[1]]);
         let began = Instant::now();
+        if let Some(iterated) = self.spare.take_if(|spare| spare.is_finished())
+            && let Ok(orbit) = iterated.join()
+        {
+            self.references.offer(orbit);
+        }
         let (had_search, had_job) = (self.references.search.is_some(), self.references.job.is_some());
         let orbit_before = self.references.job.as_ref().map(|job| job.values.len());
         let change = self.references.update_stepping(&below, units_per_height, self.max_iterations, self.orbit_steps);
@@ -1163,6 +1185,15 @@ impl ErMandelbrot {
             let fits = (after - before) as f64 * ORBIT_BUDGET / began.elapsed().as_secs_f64().max(1e-9);
             self.orbit_steps =
                 ((0.5 * (self.orbit_steps as f64 + fits)) as usize).clamp(ORBIT_STEPS_LEAST, ORBIT_STEPS);
+        }
+        if self.references.spare_wanted && self.spare.is_none() {
+            let mut orbit = References::next_spare(&below, units_per_height, self.max_iterations);
+            let iterating = move || {
+                orbit.step(MAX_ITERATIONS + 1);
+                orbit
+            };
+            // (no thread to be had: the reference is replaced at once when it has to be)
+            self.spare = std::thread::Builder::new().name("er spare orbit".into()).spawn(iterating).ok();
         }
         let Some(reference) = self.references.reference.as_ref() else { return };
         let (searching, job) = (self.references.search.is_some(), self.references.job.is_some());
@@ -1180,15 +1211,19 @@ impl ErMandelbrot {
                 (counts.replaced, counts.drawn) = (counts.replaced + 1, counts.drawn + 1);
                 return;
             }
-            Some(Handover::Taken) => {
-                // (this frame iterated its orbit's last steps: its drawing begins next frame, or once the one under
-                // way is drawn)
+            Some(how @ (Handover::Taken | Handover::Spare)) => {
+                // (a taken one's orbit had its last steps iterated this frame: its drawing begins next frame, or once
+                // the one under way is drawn)
                 match self.next.as_mut() {
                     Some(Next::Making { then, .. }) => *then = true,
                     _ => self.next = Some(Next::Wanted),
                 }
-                counts.taken += 1;
-                worst.orbit.add(began.elapsed().as_secs_f64());
+                if how == Handover::Spare {
+                    counts.spares += 1;
+                } else {
+                    counts.taken += 1;
+                    worst.orbit.add(began.elapsed().as_secs_f64());
+                }
                 return;
             }
             None if had_job => {
@@ -1574,6 +1609,7 @@ impl ErMandelbrot {
         let (c, w) = (&self.counts, &self.worst);
         for (name, count) in [
             ("replaced", c.replaced),
+            ("spares", c.spares),
             ("taken", c.taken),
             ("dropped", c.dropped),
             ("searches", c.searches),
@@ -1748,7 +1784,7 @@ impl ErMandelbrot {
         };
         GString::from(
             format!(
-                "zoom 1e{:.1}, {} iterations, {}{}, resolution {:.2}{}, skip-ahead {}, {reference}, {} orbits ({} at once, {} taken of {} searches){under_way}, {} loops, height {:.3e}, drone x{:.3e}, tick {:.2} ms, worst tick {:.2} ms",
+                "zoom 1e{:.1}, {} iterations, {}{}, resolution {:.2}{}, skip-ahead {}, {reference}, {} orbits ({} at once, {} spares, {} taken of {} searches){under_way}, {} loops, height {:.3e}, drone x{:.3e}, tick {:.2} ms, worst tick {:.2} ms",
                 self.zoom_log10,
                 self.max_iterations,
                 if self.look.rainbow { "rainbow" } else { "earth" },
@@ -1756,8 +1792,9 @@ impl ErMandelbrot {
                 self.drawn_resolution,
                 if self.auto_resolution { " auto" } else { "" },
                 self.drawn.as_ref().and_then(|d| d.skip.as_ref()).filter(|_| self.skip_ahead).map_or(String::from("off"), |s| format!("{} levels", s.levels)),
-                c.replaced + c.taken,
+                c.replaced + c.spares + c.taken,
                 c.replaced,
+                c.spares,
                 c.taken,
                 c.searches,
                 self.loops,
