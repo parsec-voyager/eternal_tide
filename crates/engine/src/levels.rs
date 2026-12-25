@@ -21,7 +21,7 @@
 //! On a smooth chart any call may stop at what the chart needs given ([`Stop::Need`]): nothing is half done then,
 //! and the call is made again.
 
-use crate::below::{self, Below};
+use crate::below::{self, Below, Elsewhere, elsewhere};
 use crate::centers::{Centers, centers, own, unfolded};
 use crate::chart::{Chart, V3};
 use crate::faces::Faces;
@@ -248,9 +248,31 @@ fn tile_area(rule: &Rule) -> f64 {
 
 /// The point below as the faces a deep level's tiles are kept on for a window round `center` see it ([`centers`]): on a
 /// chart with the vertex fix those within [`FACES_SLACK`] windows, as a cut's are
-pub fn centers_for(map: &Map, world: &keep::World, below: &Below, center: V3, window: f64) -> Result<Centers, Stop> {
+pub fn centers_for(
+    map: &Map,
+    here: &Here,
+    world: &keep::World,
+    below: &Below,
+    center: V3,
+    window: f64,
+) -> Result<Centers, Stop> {
     let slack = if keep::fixes_corners(map.chart) { FACES_SLACK } else { 1.0 };
-    centers(map.mesh, map.chart, map.faces, world, &under(below), center, slack * window)
+    Ok(seen_within(map, here, world, below, center, slack * window)?.0)
+}
+
+/// The point below as the faces within a window of it see it, those of the mesh's other parts too, and the points of
+/// those parts they're seen from
+fn seen_within(
+    map: &Map,
+    here: &Here,
+    world: &keep::World,
+    below: &Below,
+    center: V3,
+    window: f64,
+) -> Result<(Centers, Vec<Elsewhere>), Stop> {
+    let others = elsewhere(map.mesh, map.chart, map.search, here.world, center, window, below.face)?;
+    let seen = centers(map.mesh, map.chart, map.faces, world, &under(below), center, window, &others)?;
+    Ok((seen, others))
 }
 
 impl Near {
@@ -386,13 +408,16 @@ struct Disc {
 impl Disc {
     /// Keep only a level's tiles within `radius` of its units. Shallow, those of faces that share no corner with the
     /// one the drone is over stay, unless they're seen to be out of it: another part of the surface may come by (the
-    /// smooth monkey's eyes in its head), which only the tiles' places on the map tell. (Deep, a cut has never had
-    /// those: [`centers`] goes from side to side too.)
+    /// smooth monkey's eyes in its head), which only the tiles' places on the map tell. Deep, only another of the mesh's
+    /// parts may ([`elsewhere`]; a cut has never had any more of its own: [`centers`] goes from side to side too).
     fn keep(&self, map: &Map, here: &Here, below: &Below, level: &mut Kept, radius: f64) -> Result<(), Stop> {
         let world = keep::World::of(here.world, map.chart, here.levels)?;
         let corners = map.mesh.face_corners(below.face);
+        let part = map.mesh.part_of(below.face);
         let apart = |f: i64| {
-            here.levels < FLOAT_N && !map.mesh.face_corners(f as usize).iter().any(|corner| corners.contains(corner))
+            map.mesh.part_of(f as usize) != part
+                || here.levels < FLOAT_N
+                    && !map.mesh.face_corners(f as usize).iter().any(|corner| corners.contains(corner))
         };
         level.keep_disc(map.rule, map.chart, map.faces, &world, &self.seen, (below.face as i64, &apart), radius)
     }
@@ -418,16 +443,26 @@ pub fn cut_levels(
     // over its side flew over a hole)
     let widest = cuts.iter().fold(centers_window, |widest, cut| widest.max(FACES_SLACK * cut.1));
     let centers_window = if vertex_fix { widest } else { centers_window };
-    let seen_from = if here.levels >= FLOAT_N {
-        Some(centers(map.mesh, map.chart, map.faces, &world, &under(below), center, centers_window)?)
+    let (seen_from, others) = if here.levels >= FLOAT_N {
+        let (seen, others) = seen_within(map, here, &world, below, center, centers_window)?;
+        (Some(seen), others)
     } else {
-        None
+        (None, Vec::new())
     };
     let nothing = BTreeMap::new();
     let seen = seen_from.as_ref().map_or(&nothing, |found| &found.seen);
     let within = here.within();
     let bad = |error: crate::level::BadTiles| Stop::Bad(error.0);
     let near = if vertex_fix { Some(Near::at(map, here, below)?) } else { None };
+    // (and by the points of the mesh's other parts: a level climbed back to is cut from one a dive kept wide, half of its
+    // 21,000 tiles another part's, each placed on the map to be let go. 1 ms, 4 to 7 with them, 25 December 2026)
+    let others: Vec<(Elsewhere, Near)> = match near {
+        Some(_) => others
+            .into_iter()
+            .map(|there| Near::at(map, here, &there.at).map(|near| (there, near)))
+            .collect::<Result<_, Stop>>()?,
+        None => Vec::new(),
+    };
     let mut out: BTreeMap<i64, Arc<Kept>> = BTreeMap::new();
     for &(k, window) in cuts {
         let level = if k == 0 {
@@ -449,6 +484,13 @@ pub fn cut_levels(
                 Some(near) => near.disc(map, here, below, k, window)?,
                 None => None,
             };
+            // (as far round theirs as the window reaches on those parts, where it holds no more tiles than a cut may)
+            let mut besides = Vec::new();
+            for (there, near) in &others {
+                let window = window + there.off;
+                let found = near.disc(map, here, &there.at, k, window)?;
+                besides.extend(found.filter(|disc| disc.window >= window).map(|disc| (&there.at, disc)));
+            }
             let asked = window;
             let window = disc.as_ref().map_or(window, |disc| disc.window);
             let mut trimmed;
@@ -456,6 +498,9 @@ pub fn cut_levels(
             if let Some(disc) = &disc {
                 trimmed = Kept::clone(source);
                 disc.keep(map, here, below, &mut trimmed, disc.parents)?;
+                for (at, disc) in &besides {
+                    disc.keep(map, here, at, &mut trimmed, disc.parents)?;
+                }
                 parent = &trimmed;
             }
             // A parent kept far wider than this window (a coarse level the floor keeps out to the clip end) is cut
@@ -479,6 +524,9 @@ pub fn cut_levels(
             }
             if let Some(disc) = &disc {
                 disc.keep(map, here, below, &mut level, disc.radius)?;
+                for (at, disc) in &besides {
+                    disc.keep(map, here, at, &mut level, disc.radius)?;
+                }
             }
             level.keep_near(rule, map.chart, Some(map.mesh), map.faces, &world, seen, window, center)?;
             let held = source.window - apart(source.center, center);
@@ -737,8 +785,15 @@ impl Levels {
             let mut trimmed = Kept::clone(&level);
             // (narrower now than it can be: cut again when a climb asks for more of it, Kept::covers())
             trimmed.full = false;
-            match trimmed.keep_near(map.rule, map.chart, Some(map.mesh), map.faces, &world, &found.seen, window, center)
-            {
+            // (another of the mesh's parts may come by within the window)
+            let wider;
+            let seen = if map.mesh.part_count() < 2 {
+                &found.seen
+            } else {
+                wider = seen_within(map, here, &world, below, center, window)?.0;
+                &wider.seen
+            };
+            match trimmed.keep_near(map.rule, map.chart, Some(map.mesh), map.faces, &world, seen, window, center) {
                 Err(Stop::Bad(_)) => continue,
                 other => other?,
             }

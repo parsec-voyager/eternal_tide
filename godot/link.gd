@@ -7,7 +7,8 @@ extends Node
 ## answers it straight (a headset hears no broadcasts, Android keeps them from an app: it's found by its own), and a
 ## pilot sends to every spectator it has heard from in the last few seconds, and to a host named outright
 ## (--send-state=<host>). Over the headset's cable a stream (TCP): the pilot connects to this machine's own
-## STATE_PORT, which `adb reverse tcp:47475 tcp:47475` carries to the Mac's, where the spectator listens.
+## STATE_PORT, which `adb reverse tcp:47475 tcp:47475` carries to the Mac's, where the spectator listens (to its own
+## machine alone, where adb comes from: not to the network).
 ##
 ## A packet: a line "ER2 <session> <count> <time> <map's file>", a line of the pilot's own besides the map's state
 ## (JSON: its head's turn in the headset, the view it asks its spectators for), then the state's text. The session is
@@ -33,6 +34,9 @@ const RECV_BUFFER := 1 << 20
 ## After a stall, the states that piled up are thrown away but this many of the newest (about 1.7 s of a headset's 72 a
 ## second): the newest is what's followed, and taking in hundreds at once would be a stall of its own
 const BACKLOG := 120
+## No packet's bigger than this (a state is a kilobyte or two, 10,000 levels down some ten): a stream that says one is
+## isn't a pilot's
+const MOST_BYTES := 1 << 20
 const BEACON_EVERY := 1.0
 const BEACON_KEPT := 5.0
 ## No state for this long (s): the pilot's flight stands or it's gone (coming()). Longer than a frame lost or Wi-Fi's
@@ -51,6 +55,8 @@ var named := ""
 var socket := PacketPeerUDP.new()
 var cable := StreamPeerTCP.new()
 var cable_tried := -CABLE_EVERY
+## What of the last state sent down the cable it had no room for yet (send_down_cable())
+var unsent := PackedByteArray()
 var clock := 0.0
 ## A pilot's packets' time: when it started (s since 1970) and its frames' own time since (clock), not the clock on the
 ## wall as each is sent: the states are the flight at its frames' times, and a spectator places them by these
@@ -115,13 +121,16 @@ func start_pilot(host: String) -> void:
 	beacon.set_broadcast_enabled(true)
 
 
-## A spectator's link: taking states in by datagram and by the cable's stream, and announcing itself
+## A spectator's link: taking states in by datagram and by the cable's stream, and announcing itself. While its view's
+## paused too: the pilot flies on, and is followed where it is once the view goes on
 func start_spectator() -> void:
+	process_mode = PROCESS_MODE_ALWAYS
 	started = Time.get_unix_time_from_system()
 	var error := socket.bind(STATE_PORT, "*", RECV_BUFFER)
 	if error != OK:
 		push_error("link: no listening on port %d (%s): another spectator running?" % [STATE_PORT, error_string(error)])
-	error = server.listen(STATE_PORT)
+	# (this machine's own address: any other was taken too till 25 December 2026, anyone's on the network)
+	error = server.listen(STATE_PORT, "127.0.0.1")
 	if error != OK:
 		push_warning("link: no listening for the cable on port %d (%s)" % [STATE_PORT, error_string(error)])
 	beacon.set_broadcast_enabled(true)
@@ -172,13 +181,31 @@ func send(text: String, file: String, own: String) -> void:
 		socket.put_packet(packet)
 	cable.poll()
 	if cable.get_status() == StreamPeerTCP.STATUS_CONNECTED:
-		# (a stream has no packets of its own: each is told by its length first)
-		cable.put_32(packet.size())
-		cable.put_data(packet)
+		send_down_cable(packet)
 	elif cable.get_status() != StreamPeerTCP.STATUS_CONNECTING and clock - cable_tried >= CABLE_EVERY:
 		cable_tried = clock
 		cable = StreamPeerTCP.new()
+		unsent.clear()
 		cable.connect_to_host("127.0.0.1", STATE_PORT)
+
+
+## A packet down the cable, told by its length first (a stream has no packets of its own). Never waited for: once the
+## spectator has stopped reading (its machine asleep, its app held up) and what's between them is full, the rest of the
+## packet under way goes as there's room for it, and those that come meanwhile are left out whole. (Each was waited for
+## till 25 December 2026: a spectator that was paused for longer than a minute stopped the pilot's game with it)
+func send_down_cable(packet: PackedByteArray) -> void:
+	push_unsent()
+	if unsent.is_empty():
+		unsent.resize(4)
+		unsent.encode_u32(0, packet.size())
+		unsent.append_array(packet)
+		push_unsent()
+
+
+func push_unsent() -> void:
+	if not unsent.is_empty():
+		# (the error, and how much of it went; a stream that broke is found so by the next send())
+		unsent = unsent.slice(cable.put_partial_data(unsent)[1])
 
 
 func hear_spectators() -> void:
@@ -230,15 +257,30 @@ func take_in() -> void:
 		var waiting := peer.get_available_bytes()
 		if waiting > 0:
 			stream[1].append_array(peer.get_data(waiting)[1])
-		# (whole packets off the front: a length, then that many bytes)
-		var bytes: PackedByteArray = stream[1]
-		while bytes.size() >= 4:
-			var length := bytes.decode_u32(0)
-			if bytes.size() < 4 + length:
-				break
-			take(bytes.slice(4, 4 + length), by_cable)
-			bytes = bytes.slice(4 + length)
-		stream[1] = bytes
+		if not take_whole(stream):
+			push_warning("link: no pilot on the cable: a packet of over %d bytes" % MOST_BYTES)
+			peer.disconnect_from_host()
+			streams.erase(stream)
+
+
+## The whole packets at the front of a stream's text (each its length, then that many bytes) taken in, the newest
+## BACKLOG of them, and what's left kept: false if it says a length no packet has
+func take_whole(stream: Array) -> bool:
+	var bytes: PackedByteArray = stream[1]
+	var packets: Array[Vector2i] = []
+	var at := 0
+	while bytes.size() - at >= 4:
+		var length := bytes.decode_u32(at)
+		if length > MOST_BYTES:
+			return false
+		if bytes.size() - at - 4 < length:
+			break
+		packets.append(Vector2i(at + 4, at + 4 + length))
+		at += 4 + length
+	for packet in packets.slice(-BACKLOG):
+		take(bytes.slice(packet.x, packet.y), by_cable)
+	stream[1] = bytes.slice(at)
+	return true
 
 
 ## A packet taken in: kept if it's newer than the newest (or a new session's first)

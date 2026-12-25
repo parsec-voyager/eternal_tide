@@ -4,14 +4,15 @@
 
 mod common;
 
-use common::{Mesh, V3, cells, fan, house, length, less, made, sheet};
+use common::{Dice, Mesh, V3, cells, fan, house, length, less, made, sheet};
 use dashu::base::BitTest;
 use dashu::integer::IBig;
 use eternal_return_engine::below::{Below, World, below};
 use eternal_return_engine::numbers::{integer_ratio, quotient};
-use eternal_return_surface::Surface;
 use eternal_return_surface::floor::Look;
 use eternal_return_surface::flown::{Ask, Flown};
+use eternal_return_surface::laid::Laid;
+use eternal_return_surface::{Surface, world_text};
 use std::sync::Arc;
 
 /// How high the cameras are (the point below is no further than that, however the surface bends)
@@ -160,4 +161,206 @@ fn a_dive_onto_a_border_goes_on() {
             flown_at(bits, floor).unwrap_or_else(|why| panic!("{name}, 2^{bits} cells: {why}"));
         }
     }
+}
+
+/// A corner no border comes to is as on any other map, though this one has an open edge: before 2^32 cells across a
+/// face too, where floats look for the point below
+#[test]
+fn a_corner_off_the_border_is_told_exactly() {
+    for n in [5, 7, 8] {
+        let map = made(cells(&fan(n, false), "loop", "0 0 0 0 0", 2));
+        for bits in [10, 20, 25, 28, 31] {
+            let world = world(&map, (0, [0, 0]), bits);
+            for far in [0.3, 3.0, 30.0] {
+                for camera in cameras(&map, &world, far) {
+                    let found =
+                        map.asked(|| below(&map.mesh, &map.chart(), &map.search, &world, camera, None)).unwrap();
+                    let (height, off) = (length(less(found.foot, camera)), off(&map, &world, &found));
+                    assert!(
+                        height < HEIGHT * (1.0 + 1e-3) && off < 1e-4 * HEIGHT,
+                        "{n} triangles, 2^{bits} cells, {far} off: {height} down, to {off} off the surface"
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// Out past an open edge the point below is the nearest of the edge, not only the one straight in by the face's
+/// parameters, which on a stretched face, or by a corner of the edge, is far along it
+#[test]
+fn off_an_open_edge_the_nearest_of_it_is_found() {
+    let (points, faces) = sheet(2);
+    let stretched: Mesh = (points.iter().map(|p| [4.0 * p[0] + p[1], 0.25 * p[1], 4.0 * p[2]]).collect(), faces);
+    let mut dice = Dice::new(7);
+    for (name, mesh, chart) in [
+        ("a stretched sheet", stretched, "catmull_clark"),
+        ("seven triangles", fan(7, false), "loop"),
+        ("half of five", fan(5, true), "loop"),
+    ] {
+        let map = made(cells(&mesh, chart, "0 0 0 0 0", 2));
+        let open = |f: usize| (0..map.mesh.sides(f)).find(|&s| map.mesh.across(f, s).is_none());
+        let (face, side) = (0..map.mesh.len()).find_map(|f| open(f).map(|s| (f, s))).unwrap();
+        for bits in [6, 12, 25] {
+            let n = IBig::ONE << bits;
+            // (so far along the side, on a level so many halvings finer)
+            let along = |t: IBig, finer: usize| {
+                let (n, zero) = (&n << finer, IBig::ZERO);
+                match (map.mesh.sides(face), side) {
+                    (_, 0) => (t, zero),
+                    (4, 1) => (n, t),
+                    (4, 2) => (&n - t, n),
+                    (_, 1) => (n - &t, t),
+                    _ => (zero, n - t),
+                }
+            };
+            let middle = along((&n * IBig::from(3)) >> 3, 0);
+            let world = World::new(n.clone(), map.rho, face, middle.0, middle.1);
+            // The edge, a 32nd of a cell a step, 12 cells either way
+            let edge: Vec<V3> = (-384..=384)
+                .map(|k| {
+                    let (i, j) = along((((&n * IBig::from(3)) >> 3) << 5) + IBig::from(k), 5);
+                    map.asked(|| world.offset_at(&map.chart(), face, &i, &j, &(&n << 5))).unwrap()
+                })
+                .collect();
+            let near = |p: V3| edge.iter().map(|q| length(less(*q, p))).fold(f64::INFINITY, f64::min);
+            let mut foot = None;
+            for _ in 0..60 {
+                let camera = [0; 3].map(|_| 3.0 * dice.roll() - 1.5);
+                for from in [None, foot.clone()] {
+                    let found = map.asked(|| below(&map.mesh, &map.chart(), &map.search, &world, camera, from.clone()));
+                    let found = found.unwrap();
+                    let (height, nearest) = (length(less(found.foot, camera)), near(camera));
+                    assert!(
+                        height <= 1.003 * nearest + 1e-6,
+                        "{name}, 2^{bits} cells, {camera:?}: {height} down, {nearest} to the edge"
+                    );
+                    foot = Some((found.face, found.base.0, found.base.1));
+                }
+            }
+        }
+    }
+}
+
+/// The world's own first point is on the surface: come to fresh, the point below is no further than that
+#[test]
+fn the_point_below_is_no_further_than_where_the_world_begins() {
+    let mut dice = Dice::new(11);
+    let (points, faces) = sheet(3);
+    let stretched: Mesh = (points.iter().map(|p| [0.25 * p[0], 2.0 * p[1], 4.0 * p[2]]).collect(), faces);
+    let map = made(cells(&stretched, "catmull_clark", "0 0 0 0 0", 2));
+    for bits in [3, 5, 12, 30] {
+        let n = IBig::ONE << bits;
+        for _ in 0..200 {
+            let face = dice.below(map.mesh.len());
+            let [u, v] = [0; 2].map(|_| (&n * IBig::from(dice.below(9))) >> 3);
+            let world = World::new(n.clone(), map.rho, face, u, v);
+            let camera = [0; 3].map(|_| 3.0 * dice.roll() - 1.5);
+            let found = map.asked(|| below(&map.mesh, &map.chart(), &map.search, &world, camera, None)).unwrap();
+            let height = length(less(found.foot, camera));
+            assert!(
+                height <= length(camera) * (1.0 + 1e-6),
+                "2^{bits} cells, {camera:?} from {} {} of face {face}: {height} down, {} to that",
+                world.u,
+                world.v,
+                length(camera)
+            );
+        }
+    }
+}
+
+/// Straight over a corner of many faces the point below is on the surface where it's said to be, at every depth: on a
+/// map without a border as on one with. (By 40 splits toward it, 2^31 cells across a face, the pieces there are still
+/// units wide: the height came out up to half off from 2^27 to 2^32 cells.)
+#[test]
+fn straight_over_a_corner_of_many_faces_the_point_below_is_told_exactly() {
+    for n in [8usize, 14] {
+        let ring = |points: usize, r: f64, z: f64| {
+            let turn = std::f64::consts::TAU / points as f64;
+            (0..points).map(move |k| [r * (turn * k as f64).cos(), r * (turn * k as f64).sin(), z])
+        };
+        // Two pyramids foot to foot; and quads round a point, more round them
+        let next = |k: usize, points: usize| (k + 1) % points;
+        let pyramids: Mesh = (
+            [[0.0, 0.0, 1.0], [0.0, 0.0, -1.0]].into_iter().chain(ring(n, 1.0, 0.0)).collect(),
+            (0..n).flat_map(|k| [vec![0, 2 + k, 2 + next(k, n)], vec![1, 2 + next(k, n), 2 + k]]).collect(),
+        );
+        let m = 2 * n;
+        let inner = (0..n).map(|k| vec![0, 1 + 2 * k, 2 + 2 * k, 1 + next(2 * k + 1, m)]);
+        let outer = (0..m).map(|k| vec![1 + k, 1 + m + k, 1 + m + next(k, m), 1 + next(k, m)]);
+        let quads: Mesh = (
+            [[0.0, 0.0, 0.3]].into_iter().chain(ring(m, 1.0, 0.2)).chain(ring(m, 2.0, 0.1)).collect(),
+            inner.chain(outer).collect(),
+        );
+        for (mesh, chart) in [(pyramids, "loop"), (fan(n, false), "loop"), (quads, "catmull_clark")] {
+            let map = made(cells(&mesh, chart, "0 0 0 0 0", 2));
+            for bits in [20, 27, 29, 31, 33] {
+                let world = world(&map, (0, [0, 0]), bits);
+                for [x, y] in [[0.0, 0.0], [0.3, 0.1], [-0.2, 0.5], [0.0, -1.0]] {
+                    let camera = [x, y, 0.8];
+                    let found = map.asked(|| below(&map.mesh, &map.chart(), &map.search, &world, camera, None));
+                    let off = off(&map, &world, &found.unwrap());
+                    assert!(off < 1e-3, "{n} faces, {chart}, 2^{bits} cells, over {x} {y}: {off} off the surface");
+                }
+            }
+        }
+    }
+}
+
+/// The floor over an open edge of triangles is as whole 130 halvings down as at 60: as much of it in bars. (Past some
+/// 105 the point a face's tiles are stepped from came out millions of cells off the edge half the time, and all its
+/// tiles on one line.)
+#[test]
+fn the_floor_over_an_open_edge_of_triangles_is_whole() {
+    let map = Arc::new(made(cells(&fan(6, false), "loop", "0 0 0 0 0", 2)));
+    let look = Look { focal: 20.0, half_width: 0.05, outline: 0.2, radius: 2.0, min_bar_px: 6.0, fade: vec![1.5, 3.0] };
+    // (u + v = 1 is the open side, and here a point on it whose u and v, each as a float and what it's past that as
+    // another, come to more than 1)
+    let face = (0..map.mesh.len()).find(|&f| map.mesh.across(f, 1).is_none()).unwrap();
+    let u = IBig::from_str_radix("3cd613e30d8f16adf91b7584a2265b1f5", 16).unwrap();
+    let mut flown = Flown::new(map.clone());
+    let mut bars_at = |bits: usize| -> f64 {
+        let n = IBig::ONE << bits;
+        let u = &u >> (130 - bits);
+        let v = &n - &u;
+        let text = world_text(bits as i64, &map.mesh.key(face, &u, &v, &n));
+        let [a, b] = [&u, &v].map(|x| quotient(x, &n));
+        let normal = map.asked(|| map.chart().normals(&[face as i64], &[a], &[b])).unwrap()[0];
+        let ask = Ask {
+            text: &text,
+            camera: normal.map(|x| 0.8 * x),
+            view: 4.0,
+            window: 1.25,
+            cells: 4.0,
+            look: Some(&look),
+            now: 0.0,
+            first: true,
+            workers: false,
+            budget: 60.0,
+        };
+        let written = flown.tick(&ask).unwrap().levels.unwrap().written;
+        // (the three finest levels')
+        let finest = bits as i64 - 3..bits as i64;
+        written.iter().filter(|(d, ..)| finest.contains(d)).filter_map(|(.., laid)| laid.as_ref()).map(area).sum()
+    };
+    let (known, deep) = (bars_at(60), bars_at(130));
+    assert!((deep / known - 1.0).abs() < 0.2, "bars of {deep} for {known} at 60");
+}
+
+/// How much a level's polygons cover
+fn area(laid: &Laid) -> f64 {
+    let point = |v: i32| [0, 1, 2].map(|k| laid.vertices[3 * v as usize + k] as f64);
+    let triangle = |a: V3, b: V3, c: V3| {
+        let (x, y) = (less(b, a), less(c, a));
+        0.5 * length([x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]])
+    };
+    let mut sum = 0.0;
+    for (n, &start) in laid.face_starts.iter().enumerate() {
+        let end = laid.face_starts.get(n + 1).map_or(laid.corner_verts.len(), |&end| end as usize);
+        let corners = &laid.corner_verts[start as usize..end];
+        sum += (2..corners.len())
+            .map(|k| triangle(point(corners[0]), point(corners[k - 1]), point(corners[k])))
+            .sum::<f64>();
+    }
+    sum
 }

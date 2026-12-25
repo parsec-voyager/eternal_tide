@@ -22,6 +22,9 @@
 //! the foot as its own parameters have it, off the face), and a level is each one's patch cut at its face's sides
 //! ([`Lattice::sides`]): a dive down a mesh's edge, where a torus of flat faces starts its drone, needs no builds
 //! either. What limits a level then is a side with a face across it that isn't among them (`open`).
+//!
+//! A mesh may be of several parts that share no side (the monkey's head and its two eyes) and cross each other: each
+//! part in sight is a point below of its own ([`crate::below::elsewhere`]) with its own grounds, a level drawn on each.
 
 use crate::below::{Below, World};
 use crate::chart::{Chart, HIGH, V3};

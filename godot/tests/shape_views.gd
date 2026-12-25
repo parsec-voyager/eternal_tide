@@ -4,7 +4,8 @@ extends Node
 ##   from, to (km, the map's axes) and optionally up: the whole shape from outside, or
 ##   place: [latitude, longitude, height m, heading, pitch], as ErEarth.look_from() has them: anywhere on it.
 ## Each is held till it's settled (every tile it wants loaded) and saved into --out=<folder> as <name>.png, one after
-## another, then the run ends. "VIEW" lines say how long each took and what the map says of it.
+## another, then the run ends. "VIEW" lines say how long each took and what the map says of it. (A map of Google's tiles
+## has none here without --tiles=google, a session its owner pays for.)
 
 const Args := preload("res://args.gd")
 ## Frames a view stays settled before it's taken, and seconds it's given at most

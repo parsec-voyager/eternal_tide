@@ -23,8 +23,10 @@ const SLACK: f64 = 0.5;
 /// instead of one
 const MOST: usize = 120_000;
 const MOST_PIECES: usize = 4 * MOST;
-/// How many times coarser it's picked again then
+/// How many times coarser it's picked again then, up to what's this many radians across (what's about the eye itself is
+/// as wide as any)
 const COARSER: f64 = 1.5;
+const COARSEST: f64 = 1.0;
 /// Radii past this many map units are as good as flat
 const FLAT: f64 = 1.0e30;
 
@@ -221,7 +223,7 @@ pub fn pick(rules: &Rules, ask: &Ask) -> Picked {
             thin: ask.thin,
             pieces: near.twigs.len(),
         };
-        if near.pick(rules, &ask, least, cut, &mut picked) {
+        if near.pick(rules, &ask, least, cut, &mut picked) || ask.thin > COARSEST {
             return picked;
         }
         // (bigger cells look the same)

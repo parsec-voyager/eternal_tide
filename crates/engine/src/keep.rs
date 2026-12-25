@@ -14,9 +14,9 @@
 use crate::chart::{Bilinear, Chart, V3};
 use crate::level::Tiles;
 use crate::mesh::Mesh;
-use crate::numbers::{Element, ExactPoint, Q5, float_sqrt, int_float, ldexp};
+use crate::numbers::{Element, ExactPoint, Q5, float_sqrt, int_float, ldexp, rest_inside};
 use crate::rule::Rule;
-use crate::smooth::{Stop, of_float};
+use crate::smooth::{Kind, Stop, of_float};
 use dashu::integer::IBig;
 use dashu::rational::RBig;
 use std::cell::OnceCell;
@@ -275,7 +275,11 @@ impl<'a> Ctx<'a> {
             let place = offset_of(&self.chart.point_q5(face, &u, &v)?, anchor, self.world.n, self.world.rho);
             let uv = [u.float(), v.float()];
             let past = |way: &Q5, float: f64| Ok::<_, Stop>(way.sub(&Q5::new(of_float(float)?, RBig::ZERO)).float());
-            Ok(Placed { place, uv, rest: [past(&u, uv[0])?, past(&v, uv[1])?] })
+            let mut rest = [past(&u, uv[0])?, past(&v, uv[1])?];
+            if matches!(self.chart, Chart::Smooth(smooth) if smooth.kinds[face] == Kind::Triangle) {
+                rest = rest_inside(uv, rest, Q5::one().sub(&u).sub(&v).float());
+            }
+            Ok(Placed { place, uv, rest })
         }
     }
 
@@ -945,7 +949,12 @@ fn kept_near(
     let mut away = vec![f64::INFINITY; tiles.len()];
     let mut over = vec![false; tiles.len()];
     let mut covered;
-    let off = |place: V3| norm3([place[0] - center[0], place[1] - center[1], place[2] - center[2]]);
+    let off = |place: V3| {
+        let way = [place[0] - center[0], place[1] - center[1], place[2] - center[2]];
+        // (squared, past 500 halvings a coarse level's is past a float's range: every tile of another of the mesh's parts
+        // stayed, each level's more than the last's)
+        Some(norm3(way)).filter(|off| off.is_finite()).unwrap_or_else(|| way[0].hypot(way[1]).hypot(way[2]))
+    };
     // On a chart with the vertex fix, how far past a tile what's split from it reaches (its units): a tile that reaches
     // the window so stays too, or the level cut from this one had holes at its window's rim
     let brim = if fixed.is_some() { child_brim(rule) } else { 0.0 };

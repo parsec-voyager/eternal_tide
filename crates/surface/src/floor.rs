@@ -187,6 +187,12 @@ impl Levels {
         self.floor.floor.records.counts()
     }
 
+    /// How far a level drawn says it holds what's to be seen of it, round its middle, in the units it was built in
+    /// ([`Drawn::places`] has both)
+    pub fn window(&self, d: i64) -> Option<f64> {
+        self.floor.floor.records.window(d)
+    }
+
     /// A tick: what's finished taken in, the levels wanted where the drone is now, those due asked of the workers (or
     /// built here), and what's to change of what's drawn. `owner`: the map's number in the pool. The motion is the
     /// map's, shared with its 3D frames.

@@ -84,6 +84,8 @@ as a newer build landing. Not kept.
     - the Mac's own speed, 2 a side: 1.5 / 0, 4.0%; with it 1.0 / 0, 3.5%
     - the smooth monkey, the Penrose monkey and the knot at the headset's speed, 2 a side: none over 1% either way.
     What's left is by the monkey's irregular corners, where a patch reaches over pieces no one polynomial fits.
+    Again the same day with each part's own patches in main (#204; 3ad80ca without it and with it): 4 times slow, 3 a
+    side, 9.0 / 3.3, 19.4% and 6.3 / 2.7, 15.4%; 2.3 times, 6 a side, 5.7 / 0.8, 14.4% and 3.3 / 1.2, 11.9%.
   - The still picture: at 14 of 15 moments of three recorded dives (the knot, the smooth and the triangles monkey) no
     further from the built floor's than main's, by 0.02% of its blocks at most; at one of the knot's 0.44% against
     none, the finest level's rim and some bars' outlines, a cell further out than a build's. A patch only this fit lets
@@ -406,22 +408,15 @@ Last checked: 2026-12-24, this change on main 9776e87 in the cloud: `level_off` 
 with a bar missing (0.1 and 0.6% of the picture off). Without the rule the knot's is missing in 2 of 2 (4.0 to 4.1%); the
 monkey's was in 4 of 4 on f0184d6 and in 0 of 2 there, so the knot's flight is the one that tells.
 
-### [~] The floor's pattern only on the part of the mesh the drone is over
+### [ ] A cells map's 3D frames only on the part of the mesh the drone is over
 
-A monkey is three parts with no side in common: the head and the two eyes. A level's cells are found by a walk from
-face to face, so a level had bars only on the part under the drone: over an eye, where these maps open, the head was
-bare, over the head the eyes were, and crossing between them everything came in at once.
-- Mended for the cells maps (`below.rs` `other_parts()`): the walk goes on from the nearest point of every other part
-  within the build's reach. Maps of one part are built as before, to the bit. In the cloud, five flights on the triangles
-  monkey: 13% more building time, most of it as the map opens (the head's levels are now built there). A slow dive's
-  jumps are as many as before.
-- The substitution maps (the Penrose monkey) don't have it: down to 24 halvings their first level takes every face in
-  reach. Below that they walk as well (`centers.rs`), and past 40 halvings so do the cells maps: a part the drone isn't
-  over is bare there, seen only where an eye meets the head.
-- Left: the add-on's own walk, and the Mac's run.
-Origin: there since the floors were first built, found by the slow dives' jumps and the second bug hunt, 23 December.
-Last checked: 2026-12-23, this change in the cloud: the opening view and one over the head have the pattern on all
-three parts.
+A monkey is three parts with no side in common: the head and the two eyes. Its floor's pattern is on all three at any
+depth (25 December), and so are the Penrose monkey's 3D frames. The triangles monkey's and the smooth monkey's stand on
+the part under the drone alone: their cells are found by a walk from face to face (`frames_ground.rs`), and that doesn't
+go on from the other parts' nearest points (`below.rs` `elsewhere()`), as the floor's does. Seen where an eye meets the
+head: frames on one side of the crease, the floor alone on the other.
+Origin: there since the frames were first built, found by the pictures of the floor's mend, 25 December 2026.
+Last checked: 2026-12-25, the triangles monkey 16 and 36 halvings down in the crease, in the cloud: still so.
 
 ### [~] Build-free floor: cells maps
 
@@ -1296,11 +1291,69 @@ other rims, under 0.5 ms everywhere else.
 A way, for open edges: a piece on one whose corners are regular there is a polynomial like any other, with the row of
 points beyond the edge it hasn't (2b - a for quads, b + b' - a for triangles). Given to the trees as leaves
 (`supply.rs`), only the edge's uneven corners would be left without one.
-Two rarer slips of the point below, seen only in jumps no flight makes: 33 halvings down by such a corner of five, 1
-place in 30 has it 6% too far; by a corner of three triangles (that monkey's vertex 409), asked with no last one to
-start from, the search of every face can start it on a face far off, ten million times too far.
+A rarer slip of the point below, seen only in jumps no flight makes: 33 halvings down by such a corner of five, 1 place
+in 30 has it 6% too far.
 Origin: the first is there since smooth maps with borders are; found mending the stop past 32 halvings, 25 December 2026.
 Last checked: 2026-12-25, in the cloud: the point below on main f3504a7, the floors on main 95f84fe with that change.
+
+### [ ] A near face the floor's walk comes to only from far off is bare
+
+A floor's level goes from face to face across the sides in its window, and on from the nearest point of each other part
+of the mesh (`below.rs` `elsewhere()`). A face of the drone's own part that's in the window, but joined to the point
+below's only by a way round outside it, has no pattern. Seen by the random dives over boxes with sides missing
+(`crates/surface/tests/random_dives.rs`, which looks past it), not looked for in a picture: the far wall of a narrow gap
+should show it, or a knot's strand beside the one the drone is over.
+A way: `elsewhere()` for the faces the walk didn't come to, not only for other parts.
+Origin: there since the floors were first built; found by the random dives, 25 December 2026.
+Last checked: 2026-12-25, main 3203f61, in the cloud, in the engine only.
+
+### [ ] The floor's pattern too coarse straight over a smooth map's corner of many faces
+
+By a corner of more than six triangles, or four quads, a face's steps grow without end toward it, and the floor's
+levels are picked as if they didn't (`mesh.rs` `pinched()`: "left out", for the growth is slow). It adds up: over flat
+ground the finest level's tiles are 0.03 of the drone's height; a height off a corner of eight triangles they're 0.3
+heights 20 levels down, 1 at 30, and by 60 the floor has no bars at all; by thirteen, as on the smooth Darb torus, 2.7
+at 20 and 15 at 30. Only a dive steered onto the very corner sees it: a map's start may be on one.
+A way: count such corners' growth as the shrinking by corners of few faces is, a power of the way to the corner, so that
+finer levels are drawn there. More bars, so its cost is to be measured, and what it looks like shown.
+Origin: there since levels are picked by the drone's height; numbers from a try beside the random dives, 25 December
+2026 (a lead of the 24 December work by uneven corners).
+Last checked: 2026-12-25, main b560d36, in the cloud, in the engine only.
+
+### [ ] Levels far too fine by a smooth map's corner on an open edge
+
+The other way round: by a corner of few faces that's on an open edge, or where quads meet triangles, steps shrink toward
+the corner, and nothing says how fast (`corner_power()` is None there). Some 40 levels down such a corner the finest
+levels' tiles are thousands of times too small, hold only what's right by the corner, and take 5 to 17 s a build.
+A way: the powers of the subdivision's own rules by an edge, worked out as those of the corners inside are.
+Origin: there since smooth maps with borders are; found by the random dives, 25 December 2026, which go no deeper than 5
+levels there.
+Last checked: 2026-12-25, main b560d36, in the cloud, in the engine only.
+
+### [ ] The biggest bars end short of their level's edge
+
+A bar longer than the window its level is drawn in is cut into pieces, and a piece whose middle is out of the window is
+left out, though its near half is in it (`bars.rs`, at the end of `level_bars()`): by a big tile, or a stretched one,
+such a bar ends at a third to nine tenths of the way out. Told by the random dives, not looked for in a picture.
+A way: leave out only what's wholly past the window. The recorded builds hold the engine to the present rule.
+Origin: the Python add-on's rule, from the first floors on; found by the random dives, 25 December 2026.
+Last checked: 2026-12-25, main b560d36, in the cloud, in the engine only.
+
+### [ ] The point below too far, high over a map
+
+On smooth maps, within some six levels of the top, where the drone is about as high as the surface curves, once in a
+thousand random dives it's too far: mostly 1.02 to 1.6 times as far as the nearest, once 4.5 (over an icosahedron
+squashed flat, 0.69 for 0.15), so the drone flies too big and too fast there. The walk from face to face goes across one
+side at a time and not back, and a face that only shares a corner is looked at only from right on it. On flat maps every
+face round is looked at (`below.rs` `round_about()`). The same on smooth ones, in the top levels only, where a place is
+worked out in floats, would do; what it adds to a frame there is to be measured first.
+On flat maps, in the top two levels, it's rarer (twice in 24,000): another of the map's folds may be nearer than the one
+the walk from the anchor's point comes to, 0.83 for the 1.26 told, till a loop puts the anchor nearer or the drone has
+been over that fold. The search of every face finds it, and is made only when the anchor is far off (`WALK_REACH`): made
+each time in those levels it would take some 0.05 ms, and the answers recorded from the old add-on would have to be
+looked at again.
+Origin: there since the point below is walked to; found by the random dives, 25 December 2026.
+Last checked: 2026-12-25, main b560d36 with the mends of that day, in the cloud, in the engine only.
 
 ### [ ] A round face of more than 72 sides is cut lopsidedly
 

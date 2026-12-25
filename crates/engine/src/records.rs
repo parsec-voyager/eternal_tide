@@ -76,6 +76,11 @@ impl Records {
         self.drawn.keys().next().copied()
     }
 
+    /// How far level d as drawn holds what's to be seen of it, round its middle (its own units)
+    pub fn window(&self, d: i64) -> Option<f64> {
+        self.drawn.get(&d).map(|(_, _, built)| built.window)
+    }
+
     /// The levels drawn with an object, the finest first
     pub fn with_objects(&self) -> Vec<i64> {
         self.drawn.iter().rev().filter(|(_, (has_object, _, _))| *has_object).map(|(&d, _)| d).collect()

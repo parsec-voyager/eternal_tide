@@ -39,6 +39,11 @@ pub(crate) use steps::{of_float, shifted};
 
 /// How many levels toward an extraordinary corner floats look.
 pub const FLOAT_DEPTH: usize = 40;
+/// ... and how many in the search for the point below, on a chart with the vertex fix (all but as deep as a [`Path`] is
+/// told). Toward a corner of many faces pieces shrink by three fifths or two thirds a level only: what stands in for the
+/// surface 40 levels down was many cells wide with 2^27 to 2^32 of them across a face, and straight over a corner of
+/// eight quads or more the height came out up to half off (crates/surface's random dives, 25 December 2026)
+const BELOW_DEPTH: usize = 58;
 /// How many levels toward an extraordinary corner a point right at it looks for its derivatives' stand-in.
 pub const CORNER_DEPTH: usize = 8;
 /// How many levels down floats look for a regular piece by a border, unless told.

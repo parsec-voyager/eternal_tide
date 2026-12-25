@@ -118,6 +118,15 @@ Testing is what everything waits for, the Mac most of all, so (24 December 2026)
   and no colors: those are `copies_flight.gd`'s, in a window. At a small one its pixels are big and the pieces picked
   few pixels wide, which finds more (`--resolution 320x180`). The panel's lines leave them alone:
   `tests/blender_lines.gd --none`.
+- **The point below, a level's cells, or what of the floor is built, on a cells map:** random short dives over odd
+  shapes (`crates/surface/tests/random_dives.rs`: corners, seams and open edges on purpose, to 130 levels down, with a
+  check after every frame against plain searches of its own). Every run of the Rust tests makes 200, half a minute;
+  after such a change make some thousands of others (3 to 5 minutes a thousand on 4 cores):
+  `DIVES="2000 on from 100000" cargo test --release -p eternal_return_surface --test random_dives`. One that fails says
+  its seed, and `DIVES="1 on from <seed>"` makes it again. The first twenty thousand found six faults no test or review
+  had seen, among them heights up to half off and a floor squashed onto one line. A fault found gets a small test of its
+  own beside its mend: a seed is another dive as soon as a shape or a check is added. They don't see jumps from frame to
+  frame or colors, and fly no rule maps (Penrose, Darb), 3D frames or builder threads.
 - **Engine optimizations meant to keep results:** cut both ways in place over a pilot's flight replay and compare
   (tiles and window); the engine's tests for pure arithmetic.
 - **The core, its Python binding or a vector:** the Rust tests ("Quick tests" above has the quickest way) and
@@ -698,6 +707,12 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-25 no two copies of the game had been open at once on one settings' file: each saved all of them as it had found
   them, and so undid what had been changed in the other (found by a code review) -> `profile_two.gd` opens a second copy
   between two changes of its own.
+- 12-25 a spectator had never stopped reading for as long as the cable's stream takes to fill, a minute or so: the
+  pilot's game stood still till it read again (found by a code review) -> `link_stalled.gd` sends 20 MB to one that
+  reads nothing.
+- 12-25 a spectator was only ever sent what a pilot sends: a state with a world 100,000 levels down, or a packet said to
+  be 4 GB, hung it or filled its memory, from anyone on the network (found by a code review) -> `follow_refused.gd`
+  hands each kind of map worlds no flight comes to, `link_strangers.gd` the cable what isn't a pilot's.
 - 12-24 `xr_shape_sky.gd` held every view to the display's rate at its start: the headset had the app at 90 Hz for its
   first half second, so four views at 72 were told slow (most likely: the rate it read was never said) -> it's read at
   each view, and said.
@@ -760,6 +775,29 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   still, and not a word of why; Esc only hid the mouse then -> `cant_fly.gd`. The exporters wrote such maps as well: a
   tree the engine refuses, a scene with no camera -> `copies_problem()` asked first (test_engine.py's
   `test_copies_map`), blender/tools/copies_check.py and ci_register.py.
+- 12-25 no tree had been flown through whose copies lie in each other: with three branches at 0.75 the game stood still in
+  the crown, its memory filling (found by a code review) -> `a_crown_of_copies_in_each_other_is_flown_through`
+  (crates/engine/tests/copies.rs), all a frame asks at each place of a way through.
+- 12-25 a level's cells by a smooth map's corner of three to five faces were held to nothing but one another: bars at the
+  edge of what a level draws were missing there, now and then all of a face's (found by random dives) ->
+  `every_cell_in_reach_by_a_corner_is_found` (crates/surface/tests/cells_by_corners.rs), every cell round such corners
+  looked at one by one. The same for a triangle's long side, past which a level that only just came over it had no bars
+  -> `every_cell_in_reach_over_a_long_side_is_found` (the same file).
+- 12-25 the point below on flat maps was only asked over boxes, beside whose sides no other face is nearer: by a corner
+  whose faces fold up and down, off an open mesh's rim and beside a room's wall the height was up to 2.7 times too much
+  (found by a code review, and by random dives) -> `no_other_face_round_a_corner_is_nearer`
+  (crates/surface/tests/nearest_on_flat_faces.rs), against every triangle round.
+- 12-25 smooth maps with an open edge were asked for the point below only right by the edge, and by their other corners
+  not between 2^24 and 2^32 cells across a face: out past the edge the height was up to 4 times too much, and 25 to 32
+  levels down by a corner the point was cells away from where it was said to be (found by a code review, and by random
+  dives) -> `off_an_open_edge_the_nearest_of_it_is_found`, `a_corner_off_the_border_is_told_exactly` and
+  `the_point_below_is_no_further_than_where_the_world_begins` (crates/surface/tests/deep_by_borders.rs).
+- 12-25 the point below was asked for beside a smooth map's corners, never straight over one of many faces: 27 to 31
+  levels down, over eight quads or more, the height was up to half off (found by random dives) ->
+  `straight_over_a_corner_of_many_faces_the_point_below_is_told_exactly` (the same file).
+- 12-25 no floor past 40 levels was looked at over an open edge: past some 105, over one of triangles, it was all on one
+  line half the time (found by random dives) -> `the_floor_over_an_open_edge_of_triangles_is_whole` (the same file), as
+  much in bars 130 levels down as at 60.
 - 12-25 every picture was taken with the ground under the drone in view: with the lens clip pushed out past it, the map's
   own surface went on under the ground's near edge, and past 2^34 cells to a smooth face lay up to 210 units off
   the ground, seen through the part that's cut -> `ground_near_edge.gd` (where the surface ends, against where the view
@@ -770,3 +808,8 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
   dives between 50 and 117 decades down -> `a_drone_between_two_walls_can_move` (crates/engine/tests/march.rs). To see
   it flown, a dive has to go past 1e50 and look about when it gets no further: one that only goes the way it's told is
   caught between the estimate's own waves.
+- 12-25 no test was where two of a mesh's parts meet, deep down: past 24 halvings (a substitution map; some 20, a cells
+  map) the floor's pattern was on the part under the drone alone, and a monkey's head was bare beside its eye, or a
+  Penrose monkey's 3D frames gone altogether -> `where_two_shapes_cross_both_stay_however_deep`
+  (crates/engine/tests/near_cuts.rs) and `where_two_parts_cross_both_have_cells_however_deep` (cells.rs), down to 1,060
+  and 1,100 halvings, and `crossing_parts.gd` in the game, which puts a second part through a map's face.
