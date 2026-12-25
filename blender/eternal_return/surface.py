@@ -346,14 +346,16 @@ def settle(obj, camera_world, start=True):
     whole), and on the engine's worker threads in flight (surface_substitution.settle())"""
     if not is_surface(obj):
         return
-    clip_end = drone_clip_end() / float(np.linalg.norm(world_vector(obj, (1.0, 0.0, 0.0))))
-    if clip_end <= 0.0:
+    # The drone camera's clip in map units: nothing nearer or further is drawn
+    size = float(np.linalg.norm(world_vector(obj, (1.0, 0.0, 0.0))))
+    clip = sphere.drone_clip_start() / size, drone_clip_end() / size
+    if clip[1] <= 0.0:
         return
     map_objects.find_missing(obj)
     if start:
         map_objects.repair(obj)
     from . import surface_substitution
-    surface_substitution.settle(obj, map_point(obj, camera_world), clip_end, start)
+    surface_substitution.settle(obj, map_point(obj, camera_world), clip, start)
 
 
 def forget():

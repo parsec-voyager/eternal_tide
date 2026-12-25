@@ -17,9 +17,11 @@ the open file; "look", a picture of the 3D view; "read", one expression's value.
 - One agent at a time: a change needs a turn, and another agent's begin waits until the turn is over: ended by its
   agent, by the user (End Turn in the panel), by another file opened, or by TURN_IDLE without a request.
 - A turn is for the file its agent named: a change is refused once another one is open.
-- One undo step a change, named "<agent>: <what it does>". A change that fails is taken back whole. Changes wait while
-  the user flies, plays the timeline, renders, is in the middle of an operator (moving something) or in another mode
-  than Object Mode.
+- One undo step a change, named "<agent>: <what it does>". A change that fails is taken back whole, the steps it made
+  itself too. (What the user could have redone is gone then, as after any change: Blender drops it at the first new
+  step, and a change is only taken back from a step of its own: undone without one, Blender keeps what it takes for
+  unchanged. Those steps leave the turn's list, and the reply names them.) Changes wait while the user flies, plays the
+  timeline, renders, is in the middle of an operator (moving something) or in another mode than Object Mode.
 - Some of what the user does changes the file with no undo step of its own (the timeline played, Reset Scale, Add
   Drone): the next step's undo would take that back too. So a change after one first keeps the file as it is, in a
   step named BEFORE. When that's needed: on_update().
@@ -36,6 +38,7 @@ import io
 import json
 import linecache
 import os
+import re
 import secrets
 import shutil
 import sys
@@ -81,6 +84,7 @@ BEFORE = "Before the agent's change"
 SAVING = "saving is left to the user"
 FILES = "opening files is left to the user"
 UNDOING = "undoing is left to the user: make a change that sets it back"
+OWN_STEP = "the bridge makes each change's one undo step itself"
 # Operators a change may not call, by the last two parts of their name, with why
 REFUSED = {
     "wm.save_mainfile": SAVING, "wm.save_as_mainfile": SAVING, "wm.save_homefile": SAVING, "wm.save_userpref": SAVING,
@@ -88,7 +92,7 @@ REFUSED = {
     "wm.revert_mainfile": FILES, "wm.recover_last_session": FILES, "wm.recover_auto_save": FILES,
     "wm.quit_blender": "quitting is left to the user",
     "ed.undo": UNDOING, "ed.redo": UNDOING, "ed.undo_history": UNDOING, "ed.undo_redo": UNDOING,
-    "ed.undo_push": "the bridge makes each change's one undo step itself",
+    "ed.undo_push": OWN_STEP,
     "er.fly": "flying is left to the user",
 }
 
@@ -217,9 +221,13 @@ def redraw():
 # ----- changes -----
 
 def refused_calls(tree):
-    """The operators REFUSED that the parsed code calls or names, with their lines"""
+    """The operators REFUSED that the parsed code calls or names, and those it asks for an undo step of their own (True
+    among what's given by place), with their lines"""
     found = []
     for node in ast.walk(tree):
+        if (isinstance(node, ast.Call) and re.search(r"\bops\.\w+\.\w+$", ast.unparse(node.func))
+                and any(isinstance(given, ast.Constant) and given.value is True for given in node.args)):
+            found.append(f"line {node.lineno}: {ast.unparse(node.func)}(..., True): {OWN_STEP}")
         if isinstance(node, ast.Attribute) and isinstance(node.value, (ast.Attribute, ast.Name)):
             owner = node.value.attr if isinstance(node.value, ast.Attribute) else node.value.id
             why = REFUSED.get(f"{owner}.{node.attr}")
@@ -242,6 +250,29 @@ def push(name, marked=True):
         mesh["step"] = name
     bpy.ops.ed.undo_push(message=name)
     in_step()
+
+
+def let_go(turn):
+    """The turn's steps after the one the file is at taken off its list: the user went back past them, and the next step
+    drops them from Blender's history. Their names."""
+    here = mark()
+    after = next((at + 1 for at in reversed(range(len(turn.steps))) if turn.steps[at] == here), 0)
+    gone = turn.steps[after:]
+    del turn.steps[after:]
+    return gone
+
+
+def take_back(name, change):
+    """The file as it was before the change that failed: what it left made a step, then undone past every step that has
+    its number (on MARK's mesh since before its first line), the script's own too. Whether it is."""
+    push(f"{name} (failed)"[:LONGEST_NAME], marked=False)
+    for _step in range(bpy.context.preferences.edit.undo_steps or 256):
+        if 'FINISHED' not in bpy.ops.ed.undo():
+            return False
+        mesh = bpy.data.meshes.get(MARK)
+        if mesh is None or mesh.get("change") != change:
+            return True
+    return False
 
 
 def in_step():
@@ -274,6 +305,8 @@ def run(request):
     with bpy.context.temp_override(**view()):
         if _loose:
             push(BEFORE, marked=False)
+        gone, change = let_go(turn), secrets.token_hex(4)
+        (bpy.data.meshes.get(MARK) or bpy.data.meshes.new(MARK))["change"] = change
         with contextlib.redirect_stdout(printed), contextlib.redirect_stderr(printed):
             try:
                 exec(compiled, {"__name__": "__main__", "__file__": script, "bpy": bpy, "C": bpy.context,
@@ -281,8 +314,9 @@ def run(request):
             except SystemExit as leaving:
                 # sys.exit() in a script ends the script, not the user's Blender
                 failed = None if leaving.code in (None, 0) else f"the script stopped: {leaving.code}"
-            except Exception as error:
-                # Its own frames only: the first is this function's
+            except BaseException as error:
+                # (a panic in the engine is no Exception, nor is Ctrl+C in the terminal Blender was started from.) Its
+                # own frames only: the first is this function's
                 failed = "".join(traceback.format_exception(type(error), error, error.__traceback__.tb_next))
         linecache.cache.pop(script, None)
         if bpy.context.mode != 'OBJECT':
@@ -291,16 +325,18 @@ def run(request):
             bpy.context.view_layer.update()
             push(name)
         else:
-            # Undo goes back to the step before the last: a step of what the failed change left, then back over it
-            push(f"{name} (failed)"[:LONGEST_NAME], marked=False)
-            bpy.ops.ed.undo()
+            back = take_back(name, change)
     redraw()
 
     reply = {"ok": failed is None, "output": printed.getvalue()[-MOST_OUTPUT:]}
     if bpy.data.filepath != file:
         reply["warning"] = f"the open file changed from {file} to {bpy.data.filepath}"
     if failed is not None:
-        reply["why"] = f"the change failed, and all of it was taken back:\n{failed}"
+        taken = "all of it was taken back" if back else "NOT all of it could be taken back: tell the user"
+        if gone:
+            taken += (f". The user had gone back past {', '.join(gone)}: gone from the undo history now, so make them "
+                      "again if they're still wanted")
+        reply["why"] = f"the change failed, and {taken}:\n{failed}"
     else:
         reply["step"] = name
         turn.steps.append(name)
@@ -460,7 +496,7 @@ def serve(name, request):
         reply = KINDS[request["kind"]](request)
     except Refused as why:
         reply = {"ok": False, "why": str(why), "wait": why.wait}
-    except Exception:
+    except BaseException:
         reply = {"ok": False, "why": f"the bridge itself failed:\n{traceback.format_exc()}"}
     if reply["ok"] and request.get("picture"):
         _picture = (name, reply, time.time())
@@ -500,7 +536,7 @@ def poll():
             found = take()
             if found:
                 serve(*found)
-    except Exception:
+    except BaseException:
         traceback.print_exc()
     if _picture is not None:
         return SETTLE_EVERY

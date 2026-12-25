@@ -292,7 +292,7 @@ fn carpet() {
         let at = |level: i64| format!("the carpet at n {n}, ({a}, {b}), level {level}");
         for case in list(&world["levels"]) {
             let level = case[0].as_i64().unwrap();
-            let got = Carpet::level_data(n, &a, &b, level).unwrap_or_else(|| panic!("{}: no data", at(level)));
+            let got = Carpet::level_data(n, &a, &b, level, level).unwrap_or_else(|| panic!("{}: no data", at(level)));
             carpet_level_same(&at(level), &got, case);
             assert_eq!(got.cell, Some(two_to(n + 1 - level)), "{}: cell", at(level));
             assert_eq!(Carpet::cell(n, level), got.cell, "{}: cell", at(level));
@@ -302,7 +302,8 @@ fn carpet() {
         for case in list(&world["rows"]) {
             let (level, corner) = (case[0].as_i64().unwrap(), case[1].as_u64().unwrap() == 1);
             let data =
-                if corner { Carpet::corner_level_data(level) } else { Carpet::level_data(n, &a, &b, level) }.unwrap();
+                if corner { Carpet::corner_level_data(level) } else { Carpet::level_data(n, &a, &b, level, level) }
+                    .unwrap();
             let got = Carpet::level_rows(&data, float(&case[2][0]), float(&case[2][1]));
             rows_same(&mut tally, &format!("{}'s rows (corner: {corner})", at(level)), &got, &case[3]);
             rows += 1;
@@ -359,7 +360,7 @@ fn gasket() {
         let at = |level: i64| format!("the gasket at n {n}, ({i}, {j}), level {level}");
         for case in list(&world["levels"]) {
             let level = case[0].as_i64().unwrap();
-            let got = Gasket::level_data(n, &i, &j, level).unwrap_or_else(|| panic!("{}: no data", at(level)));
+            let got = Gasket::level_data(n, &i, &j, level, level).unwrap_or_else(|| panic!("{}: no data", at(level)));
             gasket_level_same(&at(level), &got, case);
             assert_eq!(got.cell, Some(two_to(n - level)), "{}: cell", at(level));
             assert_eq!(Gasket::cell(n, level), got.cell, "{}: cell", at(level));
@@ -382,8 +383,11 @@ fn gasket() {
         }
         for case in list(&world["rows"]) {
             let (level, corner) = (case[0].as_i64().unwrap(), case[1].as_u64().unwrap() == 1);
-            let data =
-                if corner { Gasket::corner_level_data(level) } else { Gasket::level_data(n, &i, &j, level).unwrap() };
+            let data = if corner {
+                Gasket::corner_level_data(level)
+            } else {
+                Gasket::level_data(n, &i, &j, level, level).unwrap()
+            };
             let got = Gasket::level_rows(&data, float(&case[2][0]), float(&case[2][1]));
             rows_same(&mut tally, &format!("{}'s rows (corner: {corner})", at(level)), &got, &case[3]);
             rows += 1;
@@ -431,11 +435,11 @@ fn refused() {
             (case[0].as_str().unwrap(), case[1].as_i64().unwrap(), case[2].as_u64().unwrap() as usize);
         let (a, b) = &cube[world];
         let answered = match name {
-            "carpet level_data" => Carpet::level_data(3, a, b, level).is_some(),
+            "carpet level_data" => Carpet::level_data(3, a, b, level, level).is_some(),
             "carpet corner_level_data" => Carpet::corner_level_data(level).is_some(),
             "carpet uniform" => Carpet::uniform(3, a, b, level, &extent, 0).is_some(),
             "carpet cuts" => Carpet::cuts(3, a, b, level).is_some(),
-            "gasket level_data" => Gasket::level_data(3, &i, &j, level).is_some(),
+            "gasket level_data" => Gasket::level_data(3, &i, &j, level, level).is_some(),
             "gasket corner_level_data" => Gasket::corner_level_data(level).cell.is_none(),
             "gasket uniform" => Gasket::uniform(3, &i, &j, level, &extent).is_some(),
             "gasket cuts" => Gasket::cuts(3, &i, &j, level) == 0,
@@ -445,8 +449,8 @@ fn refused() {
     }
     // A lattice of no size is no map (the add-on's worlds refuse it)
     assert!(
-        Carpet::level_data(-1, &IBig::ZERO, &IBig::ZERO, 1).is_none()
+        Carpet::level_data(-1, &IBig::ZERO, &IBig::ZERO, 1, 1).is_none()
             && Carpet::cuts(-1, &IBig::ZERO, &IBig::ZERO, 1).is_none()
     );
-    assert!(Gasket::level_data(-1, &IBig::ZERO, &IBig::ZERO, 1).is_none());
+    assert!(Gasket::level_data(-1, &IBig::ZERO, &IBig::ZERO, 1, 1).is_none());
 }

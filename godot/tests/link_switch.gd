@@ -1,9 +1,10 @@
 extends SceneTree
 ## The spectator's link when the pilot changes map within one session (godot --headless --path godot --script
 ## res://tests/link_switch.gd): the states of the map before are gone once the first of the next one's has come in, so
-## the new map is never followed with an old map's state. LINK SWITCH PASS if so (and the backlog thrown away after a
-## stall keeps the newest states; and a link started as another stops, the panel's switch from sending to following
-## or back, has its ports). Not while another flight of this Mac sends or follows: the ports are theirs.
+## the new map is never followed with an old map's state. LINK SWITCH PASS if so (and a second pilot is left alone till
+## the first has gone quiet; and a map's file is known by its whole name, spaces in it or not; and the backlog thrown away
+## after a stall keeps the newest states; and a link started as another stops, the panel's switch from sending to
+## following or back, has its ports). Not while another flight of this Mac sends or follows: the ports are theirs.
 
 var failed := 0
 
@@ -31,9 +32,22 @@ func _init() -> void:
 	for k in range(1, 4):
 		link.take(packet(7, 6 + k, now + 0.1 + k * 0.014, "google_earth.earth.json", "earth-%d" % k), way)
 	check(link.history.size() == 4, "the Earth's states go on being kept")
-	# a new session on the same map: cleared as before
+	# another session while this one's still sending: another pilot's
 	link.take(packet(8, 1, now + 1.0, "google_earth.earth.json", "earth-new"), way)
-	check(link.history.size() == 1, "a new session starts again")
+	check(link.history.size() == 4 and link.state == "earth-3" and link.latest_session == 7, "a second pilot's state is left alone")
+	# and once it's gone quiet: the pilot started again, or the other one, cleared as before
+	for k in range(10):
+		link._process(10.0)
+	check(link.quiet < link.KEPT, "ten long frames of this end's say nothing of the pilot (%.1f s)" % link.quiet)
+	for k in range(30):
+		link._process(0.1)
+	link.take(packet(8, 2, now + 1.1, "google_earth.earth.json", "earth-new"), way)
+	check(link.history.size() == 1 and link.state == "earth-new", "quiet for %.1f s: a new session starts again" % link.KEPT)
+	# a map saved with spaces in its name (from Blender: any name goes), and one that isn't a name of a map's file
+	link.take(packet(8, 3, now + 1.2, "My first map.sphere.json", "mine"), way)
+	check(link.map_file == "My first map.sphere.json" and link.state == "mine", "a map's name with spaces in it (%s)" % link.map_file)
+	link.take(packet(8, 4, now + 1.3, "../../elsewhere/odd.json", "odd"), way)
+	check(link.map_file == "odd.json", "a path is a file of the maps' folder (%s)" % link.map_file)
 	# The socket's buffer: 500 states of 1.5 KB sent while nothing takes them in (a stall) are all there after it on a Mac.
 	# Linux and Windows keep fewer unless the whole system is told to (88 and 92 on GitHub's, 24 December 2026): a second's
 	var listener := PacketPeerUDP.new()

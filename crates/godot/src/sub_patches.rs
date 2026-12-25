@@ -517,7 +517,7 @@ fn norm(a: V3) -> f64 {
 /// How many times smaller a level unit may be where the faces round the foot are squeezed, at most (stretch in tick())
 pub(crate) const STRETCH_MOST: f64 = 4.0;
 /// The near cuts cut again in a tick, as long as this (s) of cutting has gone into them (a new one always, but
-/// where its level's build is drawn: then the level's first cuts as well)
+/// where its level's build is drawn, or on a cells map its patch: then the level's first cuts as well)
 pub(crate) const NEAR_RECUT_BUDGET: f64 = 0.002;
 
 /// A face's frame's narrowest way across a level unit (its rung world's map units): the parallelogram's least height
@@ -1313,7 +1313,11 @@ impl SubPatches {
                     && let Some(cut) = self.near.get(&key)
                 {
                     let held = placed_in(today, &cut.world, cut.levels).map_or(0.0, |(_, s)| s * cut.stray);
-                    stray = stray.max(held);
+                    // (and within the limit, though its stray may be why it's cut again: taken as it is, the level was
+                    // ruled too bent below, its cuts let go and nothing of it drawn that frame, and all of them made
+                    // anew the next, past any budget: 7 to 10 levels gone for a frame in 20 s of diving and climbing on
+                    // the Penrose torus. The code review of 25 December 2026)
+                    stray = stray.max(held.min(limit));
                     self.recut_put_off += 1;
                     continue;
                 }

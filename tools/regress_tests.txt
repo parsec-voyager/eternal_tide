@@ -39,7 +39,8 @@ crossing_parts        | mac   | 120 | @beside @pc --map=res://maps/torus_strapwo
 deselect_check        | mac   | 120 | @beside @pc=slow --map=res://maps/torus_strapwork.json
 deselect_through      | mac   | 300 | @beside @pc=beside --map=res://maps/sphere_cube_sierpinski.sphere.json --maps=mandelbrot.mandelbrot,google_earth.earth --tiles=synthetic
 drone_shift           | mac   | 120 | @beside --map=res://maps/torus_strapwork.json
-fast_at_what_you_see  | mac   | 240 | @beside @pc=beside --map=res://maps/torus_strapwork.json --thrusts=100
+fast_at_what_you_see  | mac   | 240 | @beside @pc=beside --map=res://maps/torus_strapwork.json --thrusts=100 --grid=3
+fast_approach_surface | mac   | 240 | @beside @pc=beside @test=fast_approach --map=res://maps/torus_strapwork.json
 fog_lens_clip         | mac   | 180 | @beside @pc=beside --map=res://maps/torus_strapwork.json
 fog_match             | mac   | 400 | @beside @pc=slow --map=res://maps/torus_strapwork.json
 frames_bend           | mac   | 240 | @beside @pc=beside --map=res://maps/sphere_cube_sierpinski.sphere.json
@@ -47,6 +48,7 @@ frames_far            | mac   | 120 | @beside @pc=beside --map=res://maps/torus_
 frames_glide          | mac   | 200 | --map=res://maps/darb_torus_smooth_frames.json --speed=4 @public=no
 ground_near_edge      | mac   | 120 | @beside @pc --map=res://maps/plane_penrose_frames.json
 grown_view            | mac   | 180 | @beside @pc=beside --map=res://maps/torus_strapwork.json
+floor_in_dives        | mac   | 180 | --map=res://maps/knot_smooth.json --maps=torus_penrose
 level_off             | mac   | 300 | @pc=slow @res=1280x720 --window --map=res://maps/monkey_triangles_smooth.json
 late_pipelines        | mac   | 240 | @pc=slow @res=640x360 --window --map=res://maps/knot_smooth.json
 level_off_knot        | mac   | 300 | @pc=slow @test=level_off @res=1280x720 --window --map=res://maps/knot_smooth.json
@@ -149,8 +151,10 @@ spectator_switch      | mac!  | 60  | @pc=headless @res=1280x720 --window --map=
 link_switch           | mac!  | 60  | @pc=headless @script
 link_stalled          | mac!  | 60  | @pc=headless @script
 link_strangers        | mac!  | 60  | @pc=headless @script
+pilots_followed       | mac!  | 90  | @pc=headless --map=res://maps/torus_strapwork.json --tiles=synthetic
 profile_kept          | mac   | 60  | @pc=headless @script
 profile_whole         | mac   | 60  | @pc=headless @script
+profile_kinds         | mac   | 90  | @pc=headless @script
 scene_places          | mac   | 60  | @pc=headless @script
 profile_two           | mac   | 60  | @pc=headless --map=res://maps/torus_strapwork.json
 follow_refused        | mac   | 200 | @beside @pc=beside @res=1280x720 --window --map=res://maps/torus_strapwork.json --maps=sphere_cube_sierpinski.sphere,sierpinski.fractal,mandelbrot.mandelbrot,res://tests/maps/r6c_configs.scene.json @public=--maps=sphere_cube_sierpinski.sphere,sierpinski.fractal,mandelbrot.mandelbrot
