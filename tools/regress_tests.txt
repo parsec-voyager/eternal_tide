@@ -50,6 +50,7 @@ level_off_knot        | mac   | 300 | @pc=slow @test=level_off @res=1280x720 --w
 nearest_part          | mac   | 300 | @beside @pc=beside --map=res://maps/monkey_triangles_smooth.json --thrusts=100
 piece_size_live       | mac   | 180 | @pc=headless @res=1280x720 --window --map=res://maps/darb_torus_smooth_frames.json
 still_view            | mac   | 180 | @pc=slow --map=res://maps/monkey_triangles_smooth.json --look=20
+start_on_surface      | mac   | 120 | @beside @pc=headless --map=res://maps/plane_penrose_frames.json
 sub_floor_flight      | mac   | 300 | @pc=slow --map=res://maps/darb_torus_frames.json
 reload_map            | mac   | 180 | @pc=beside @res=1280x720 --window --map=res://maps/torus_strapwork.json --autopilot=200 --dive=1
 reload_map_sticks     | mac   | 180 | @pc=beside @test=reload_map @res=1280x720 --window --map=res://maps/darb_torus_smooth_frames.json --autopilot=200 --sticks=0.3,0.2,-0.1,0 --before=12
@@ -59,7 +60,6 @@ xr_yoyo               | mac   | 200 | @res=1280x720 --window --map=res://maps/mo
 # The other map kinds
 earth_synthetic       | mac   | 300 | @beside @pc @res=1280x720 --window --map=res://maps/google_earth.earth.json --tiles=synthetic
 fast_approach         | mac   | 300 | @beside @pc --map=res://maps/google_earth.earth.json --tiles=synthetic
-fractal_flight        | mac   | 300 | @pc --map=res://maps/sierpinski.fractal.json
 mandelbrot_settings   | mac   | 180 | @beside @pc=beside --map=res://maps/mandelbrot.mandelbrot.json
 orbit_height          | mac   | 120 | @pc=beside --map=res://maps/sphere_cube.sphere.json
 rooms_flight          | mac   | 200 | @pc=slow --map=res://maps/rooms.rooms.json
@@ -99,12 +99,14 @@ copies_climb          | mac   | 300 | @pc=beside --map=@made:climb.copies.json
 copies_climb_odd      | mac   | 300 | @pc=beside @test=copies_climb --map=@made:odd.copies.json
 copies_lens_clip      | mac   | 200 | @pc=headless @test=fractal_lens_clip --map=@made:forest.copies.json
 copies_reload         | mac   | 200 | @pc=beside @test=reload_map --map=@made:forest_in.copies.json --autopilot=200 --dive=0.6
-# (the kinds drawn whole, a ray a pixel; the Sierpinski by the old map's own file)
+# (the kinds drawn whole, a ray a pixel; the Sierpinski tetrahedron by a file in the older form, .fractal.json)
 cells_cantor          | mac   | 200 | @pc @test=march_check --map=@made:cantor.copies.json --drone
-cells_sierpinski      | mac   | 200 | @pc @test=march_check --map=@made:sierpinski.copies.json --drone
+cells_sierpinski      | mac   | 200 | @pc @test=march_check --map=res://maps/sierpinski.fractal.json --drone
 cells_flight          | mac   | 300 | @pc @res=480x270 @test=copies_flight --map=@made:cantor.copies.json --loops=3
-cells_flight_tetra    | mac   | 300 | @pc @res=480x270 @test=copies_flight --map=@made:sierpinski.copies.json --loops=3
+cells_flight_tetra    | mac   | 300 | @pc @res=480x270 @test=copies_flight --map=res://maps/sierpinski.fractal.json --loops=3
 cells_climb           | mac   | 300 | @pc=beside @res=480x270 @test=copies_climb --map=@made:cantor.copies.json
+cells_selected        | mac   | 200 | @pc=beside @test=copies_selected --map=@made:cantor.copies.json
+cells_selected_tetra  | mac   | 200 | @pc=beside @test=copies_selected --map=res://maps/sierpinski.fractal.json
 cells_lines           | mac   | 200 | @pc @test=blender_lines --map=@made:cantor.copies.json --none --rounds=1
 cells_reload          | mac   | 200 | @pc=beside @test=reload_map --map=@made:cantor.copies.json --autopilot=200 --dive=0.6
 

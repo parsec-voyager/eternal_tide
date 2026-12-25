@@ -627,6 +627,17 @@ Mac (24 December, without these shallow ones), 32 heights a second, frames a sec
 16 slow dives. The ten-minute soak beside main's: SOAK FAIL both, 57 and 96 frames over 60 ms, memory level. Its longest
 were rung cuts near the top (seven of its long frames, to 148 ms), which these mend: ten minutes in the cloud (with
 pull request 49's mend on too), seconds with over 15 ms of them 59 to 1. To do: the shallow ones on the Mac.
+Another part of it was never the map's: the headset's HUD text (25 December). A new profile has the Engine Stats on, as
+these test dives do, and their some 30 lines were wrapped and drawn in one frame, ten times a second, and in every frame
+a stick moved a gimbal's dot: in the logs of 24 December's dives the slow frames have 6 to 8 ms between the scripts' end
+and the drawing's start, where that was done, for some 0.5 to 1 ms in five of the user's own flights. Now each line is
+kept while it's the same, and the text laid out a piece a frame and shown whole (`xr_screen.gd`; nine to ten times a
+second as before, though no longer oftener as a stick moves). In the cloud, with a Penrose dive's stats and the sticks
+still: the most a frame spends on it 2.0 to 0.6 ms (the headset takes about 3 times as long); with a stick moving 2.0
+ms every frame to 0.4, and 0.37 to 0.2 with the stats off. The picture the same to the pixel in 24 moments of a dive.
+Not known: how many of the dives' missed frames (11 to 13 a second on the Penrose maps) were the text's. All the
+figures above have it in them. To do in the headset, 4 minutes (old, new and no stats by turns in one dive):
+`xr_text.gd` in the project's files, headset-text/.
 Left on the main thread before that: the floor's exact rung and near cuts (15%), placing its supertiles (10.6%), the
 frames (12%), the giant levels' tint answers worked out exactly (3.75%), Godot's own drawing (some 45%).
 The user's Darb torus flight of 15 December (smooth, frames; 64 frames a second, the least 27, the longest 146 ms):
@@ -970,9 +981,11 @@ flights show them, in this order (those that draw less or change the look only a
 - The Penrose monkey's GPU at its slow seconds, 13 to 15 ms: its near cuts 1.6 ms; the floor's look (matcap) a
   corner, not a fragment, ~1 ms before 72b406b (changes the shading a little: the user's eye first); Piece Size
   coarser in the headset (the user's call).
-- The frames' level nodes moved through the RenderingServer, not as Godot's nodes: moving them each frame is ~2 ms of
-  the headset's main thread where a dive is CPU-bound (frozen for a test: the Penrose plane's 16x dive 47 to 52-60
-  frames a second; ~270 chunks moved a frame there, 135 on the smooth Darb torus). Godot's separate render thread
+- The frames' level nodes moved through the RenderingServer, not as Godot's nodes: set aside (25 December). It was ~2 ms
+  of the headset's main thread where a dive is CPU-bound (frozen for a test: the Penrose plane's 16x dive 47 to 52-60
+  frames a second), with ~270 chunks moved a frame there and 135 on the smooth Darb torus. With one group of pieces a
+  kind and level (`--frames-grid=1`) 30 and 16 are: in the cloud 0.35 ms a frame of placing and moving them to 0.07 on
+  the plane, 0.19 to 0.05 on the torus, so 0.3 ms at the most is left in the headset. Godot's separate render thread
   doesn't run on the Quest (Godot 4.7).
 Tools: `tests/xr_gpu.gd` (held segments: floor, frames, plain surfaces, supertiles, near cuts hidden),
 `ovrgpuprofiler` traces, flight logs' per-second GPU means, `tests/xr_loops.gd --light --probe/--only/--hud-off`
@@ -1350,10 +1363,9 @@ Each frame's work that needn't be, the headset first (to measure before and afte
   uniform only when it changed: the sphere's and the Mandelbrot's.)
 - The giants' levels walked three times a tick, 2,000 and more deep down (`frames/giants.rs`).
 
-- The headset's HUD puts its shapes and texts together and hashes them every frame to find them unchanged (`xr.gd`,
-  `redraw_screen()`); Engine Stats' text is put together every frame it's shown though drawn ten times a second
-  (`main.gd`, the readout); a sphere map at every auto resolution step draws one frame at full resolution
-  (`sphere/passes.rs`'s `run()`). Each mended on a branch, 22 December, waiting for a look in the headset.
+- A sphere map at every auto resolution step draws one frame at full resolution (`sphere/passes.rs`'s `run()`). Mended on
+  a branch, 22 December, waiting for a look in the headset. (That branch's other half, the headset's HUD and Engine
+  Stats put together only when they're drawn, is in since 25 December: `xr_screen.gd`.)
 - The headset's figures for what's done of these (22 December: the sphere, planet, Earth, fractal, scene and
   Mandelbrot maps, the controllers' list; timed in a cloud container alone, the pictures the same): the frame's CPU
   before and after on `sphere_ico_sierpinski_planet` and `sierpinski`.
@@ -1451,28 +1463,34 @@ is some 4 ms of the headset's GPU and a draw call 3 to 4 microseconds.
   fewer on `ico_triangles` (all drawn: 1.31 to 1.09 million) and 18% fewer on the plane, and the corners the GPU
   works out are 57, 47 (the monkey) and 53% fewer. The picture is the same: at a held moment on five maps, 12 views
   each drawn with the old meshes and the new in one process, the edge pixels that differ are a fifth or less of those
-  that turning the view a thousandth of a degree changes (on the Mac a thirtieth). **To do:** the headset's GPU time at
-  the held moments.
+  that turning the view a thousandth of a degree changes (on the Mac a thirtieth).
 - Built: the beams' faces turned away from the eye left out by the GPU (`frames/inside.rs`), 0.5 ms of 15.4 in the
   headset on 4 December. Both sides are still drawn where one sees the inside: from under the surface (pieces cut at
   the ground), of a level with an eye inside one of its beams (0 levels at the held moments, 2 a frame in a 16x dive
   on `plane_penrose_frames`), of posts (open at the bottom, seen past a body's edge) and of the giant levels. The
   picture is the same (`tests/frames_inside.gd`): along four of the user's flights, ahead, behind and to both sides,
-  a third of the pictures from inside a beam, what differs is edge pixels; the Mac's run is clean. **To do:** the
-  headset's GPU time (`--frames-both` for the before).
-- Next, fewer chunks: since only the pieces in the view are sent (`frames/view.rs`), a level's 3 x 3 chunks no longer
-  save triangles, and one chunk (`--frames-grid=1`) takes the draw calls above to 20, 35 and 28 and the nodes moved
-  each frame to a ninth. It sends more: 84 kB a frame for 34 with the view turning 100 degrees a second, 332 for 275
-  in a dive at 16x on `plane_penrose_frames`. The picture is the same (`monkey_smooth` at 36 s, 6 runs: one chunk and
-  nine differ by no more than two runs with nine). To measure in the headset with that switch, no build needed; if it's
-  faster there, `GRID` in `frames.rs` becomes 1.
+  a third of the pictures from inside a beam, what differs is edge pixels; the Mac's run is clean. `--frames-both` for
+  the before.
+- Both in the headset (24 December, 3935470, held still at 72 frames a second): 10.9 ms of GPU for 11.8 on
+  `ico_triangles` and 10.0 for 10.8 on `monkey_smooth`, while drawing 0.59 to 0.62 of full resolution for 0.50 and 0.53
+  to 0.54 for 0.50.
+- Built: a level's pieces of a kind and detail in one chunk, not 3 x 3 (`GRID` in `frames.rs`): since only the pieces
+  in the view are sent (`frames/view.rs`), the nine no longer saved triangles. In the headset (25 December, b8289ac,
+  held still at 72 frames a second, three measures each, `ico_triangles` then `monkey_smooth`): 55 draw calls for 215
+  and 52 for 290, the drawing's processor time 0.39 ms for 0.67 and 0.42 for 0.63, drawn at 1.00 of full resolution
+  for 0.93 and 0.87 for 0.79. The picture is the same to the pixel (four maps held, 24 views each). It sends more, in
+  the cloud: 290 kB a frame for 241 in a dive at 16x on `plane_penrose_frames`, some 100 for 35 with the view turning
+  100 degrees a second (one frame in twenty 350 to 430 for 90 to 150), by the headset's figures for the floor's
+  indices 0.1 ms on the mean and half a ms in those few, for the 0.6 to 0.8 ms of its GPU (the draw calls') and 0.2 to
+  0.3 of its processor saved in every frame. **To do:** a dive and a turn timed in the headset, with `--frames-grid=3`
+  for the before; then the grid itself can go (`instances()`, `Bins`, the switch).
 - Designed, not built: far beams from a mesh without the sides that can't face the eye, the instance mirrored so the
-  eye is always on the drawn side. Some 0.4 to 0.6 ms more, only with one chunk a level (else the draw calls it adds
-  take it back) and only 50 to 60% of the beams qualify; less once the GPU drops the faces turned away.
+  eye is always on the drawn side. Some 0.4 to 0.6 ms more, and only 50 to 60% of the beams qualify; less once the GPU
+  drops the faces turned away.
 - Settled, don't retry: leaving out pieces hidden by the body (0 to 9% of them), smaller chunks.
 
 Origin: the cut in two since c6b5832 (8 December, the beams' bend), on every map; found by the count above.
-Last checked: 2026-12-24, on 6672e11, in the cloud (software drawing: counts and pictures, no frame rates).
+Last checked: 2026-12-25, on b07295b, in the cloud (software drawing: counts and pictures, no frame rates).
 
 ### [ ] View Reach on by default; the icosahedron Sierpinski sphere at 72
 
@@ -1730,30 +1748,31 @@ Last checked: 24 December.
   in a tuft in place of 34 and smaller trees in the tufts (a quarter to a third; that changes the look).
 - Nothing in a tree moves or changes shape as the drone comes nearer, only new twigs come in: flown at made-up trees
   step by step, everything drawn before is still there, where it was.
-- The two old maps, Cantor Cubes and Sierpinski, are on it too (`copies/cells.rs`, `copies_cells.gdshaderinc`;
-  the same map files: [docs/maps.md](docs/maps.md)), to be flown beside today's before the old code goes. They have
-  no solid at any size, only finer dust, so a cube is whole while it's under 6 pixels wide, and then its gaps come in
-  where they are. All cubes that small would be 3 million triangles; drawn is a piece 1/20 as big as it's far, and
-  each pixel's ray goes on through the lattice inside it. All round the drone, over 1,000 places at the headset's
-  pixels: 71,000 triangles typically and 95,000 at most for the cubes (411,000 and 579,000 today), 83,000 and 106,000
-  for the Sierpinski. The picture and the engine's rays agree for 99.98% of the pixels or more, at the start, a
-  hundred pieces up and in each eye of the stand-in headset, and a view 1e65 times closer is the same however it was
-  reached. The user's pick from films, 24 December: specks of 6 pixels (blocks of 20 with today's bold cubes were the
-  other). The panel's Outlines and Cavity do nothing on them: a line is as wide as the specks, and each gap just coming
-  in was a black dot.
-- What they cost is the pixels' work. On the user's M1 at 2752x1676, 24 December, where today's maps take 8.3 ms a frame
+- The two old maps, Cantor Cubes and Sierpinski, are on it too (`copies/cells.rs`, `copies_cells.gdshaderinc`; the same
+  map files: [docs/maps.md](docs/maps.md)). They have no solid at any size, only finer dust, so a cube is whole while
+  it's under 6 pixels wide, and then its gaps come in where they are. All cubes that small would be 3 million triangles;
+  drawn is a piece 1/20 as big as it's far, and each pixel's ray goes on through the lattice inside it. All round the
+  drone, over 1,000 places at the headset's pixels: 71,000 triangles typically and 95,000 at most for the cubes (411,000
+  and 579,000 before), 83,000 and 106,000 for the Sierpinski. The picture and the engine's rays agree for 99.98% of the
+  pixels or more, at the start, a hundred pieces up and in each eye of the stand-in headset, and a view 1e65 times
+  closer is the same however it was reached. The user's pick from films, 24 December: specks of 6 pixels (blocks of 20
+  with the old bold cubes were the other). The panel's Outlines and Cavity do nothing on them: a line is as wide as the
+  specks, and each gap just coming in was a black dot.
+- What they cost is the pixels' work. On the user's M1 at 2752x1676, 24 December, where the old maps take 8.3 ms a frame
   or less, the cubes took 20.7 and the Sierpinski 10.9. Brought down, the picture the same: each pixel worked out once
   (Godot's screen renderer draws all that's solid twice, its depth first; these are drawn as what may be seen through
   is), a ray crossing the widest gap it's in in one step (10.5 with both), the cubes' gaps looked up as the bits of one
   number and the panel's lines, which find nothing to draw there, no longer looked for (8.6), and the fog worked out at
-  the pieces' corners. With all of it the cubes take 8.38 and the Sierpinski 8.34, today's 8.33 and 8.34, and a view with
-  nothing in it 8.33 (what the screen holds a frame at). In the headset
-  (release 0.34.0, 24 December) the Sierpinski is right in each eye and holds 72 frames a second, its GPU at 7.9 ms of
-  the 13.9 (6.0 with blocks of 20 pixels, 5.9 today's). The cubes' shader wasn't made there: 30 varyings, where the
-  headset takes 28 and a Mac 31. It has 26 now, and is to be looked at there again.
-- Selected again when it's some nine times bigger than it's far from the nearest speck, the drone is held off that
-  one by its floor and is at the next at once, its size jumping (random controls, 24 December; today's maps have no
-  floor). A flight that starts ten of its sizes off doesn't come there.
+  the pieces' corners. With all of it the cubes take 8.38 and the Sierpinski 8.34, the old ones 8.33 and 8.34, and a
+  view with nothing in it 8.33 (what the screen holds a frame at). In the headset (25 December, b8289ac, held still)
+  both are right in each eye and hold 72 frames a second, the GPU at 10.4 ms of the 13.9 for the cubes (10.3 the old
+  map, 8.0 with blocks of 20 pixels) and 6.3 for the Sierpinski (6.9 and 5.4).
+- They took the old maps' place on 25 December (the user: "Replace them"): a `.fractal.json` is flown as a copies map,
+  and the start menu's The Pyramid and Cantor Cubes are these. Left: a dive of each timed in the headset, then
+  `ErFractal` and what only it uses of the engine's `fractal.rs` deleted, with its vectors and their recorder.
+- Selected again when the drone was some nine times bigger than it was far from the nearest speck, it was held off that
+  one by its floor and was at the next at once, its size jumping, or growing by itself at rest (random controls, 24
+  December). Dust has no floor now, as the old maps had none (`tests/copies_selected.gd`).
 - A start picked at random beside the home branch was inside another tree's branch in 1 of 20 to 1 of 75 endless trees
   tried. Its distance doesn't tell (a wall's is the same from both sides, and stop at surface then holds the drone
   in), so the engine is asked whether it's inside (`Flown::inside()`), and the map's loading warns of it.
@@ -1920,11 +1939,6 @@ watch for: in the headset the farthest room looks only 12 m away with 20 m rooms
 ## 6. Blender on the Rust engine
 
 Godot already calls the engine; this makes Blender call it too, so each feature is written once.
-
-### [ ] An object that moves over the drone, over 100 fps
-
-On a frame with no step in it (a Blender scene over 100 fps), the selected object is drawn over the drone for that
-frame: its move waits for the next step. The add-on's old flight did the same.
 
 ### [~] Each Python module deleted once its Rust version has flown
 

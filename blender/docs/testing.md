@@ -51,11 +51,16 @@ bug counts as fixed, the test gaps) are in [the game's](../../docs/testing.md); 
   `tools/checks/subdivision_check.py` (the engine's smooth surfaces against Blender's own), and for a change meant to
   draw the same, both versions' flights.
 - **Draw handlers, timers or draw order:** the real operator in a UI Blender (below): frame stepping hides them.
-- **Which views the HUD is in, or Add Drone:** `tools/checks/hud_view.py` (a few seconds; in the CI too).
+- **Which views the HUD is in, or Add Drone:** `tools/checks/hud_view.py`, and for Add Drone on a map that has a drone
+  `tools/checks/drone_again.py` (a few seconds each; in the CI too).
+- **How a flight starts and ends, Record, or anything undo touches while flying:** `tools/checks/recorded_flight.py`
+  (4 s; in the CI too).
 - **Auto scale or the zoom control:** `tools/checks/zoom_release.py` (about a minute).
 - **Tile Selected Object, or how a floor and its levels are placed:** `tools/checks/new_map_floor.py` (10 s; in the CI
   too).
 - **Lens Clip:** `tools/checks/lens_clip_end.py` (a few seconds).
+- **Stop at surface, or what a flight does after Blender has evaluated a frame:** `tools/checks/moved_over.py` (a few
+  seconds; in the CI too).
 - **Drivers, or anything a build or edit script writes into maps' drivers:** `tools/checks/drivers_valid.py` on the
   maps, with the add-on and with `--factory-startup` (a driver that errors once is switched off for the session).
 - **How Tile Selected Object lays a shape out (layout.py):** `tools/checks/tile_shapes.py` (about 20 s).
@@ -255,3 +260,8 @@ What the Blender harness missed, and the plug (one line each, from October to De
   from the map, until then -> `tools/checks/new_map_floor.py`.
 - 12-23 Lens Clip was never held with its object past the clip end: the clip start went past it and nothing was drawn ->
   `tools/checks/lens_clip_end.py`.
+- 12-25 Add Drone was only ever pressed before a map was made: pressed again it deleted the camera the map's level
+  drivers read, which Blender then didn't run, and the file was saved so (found by a code review) ->
+  `tools/checks/drone_again.py`.
+- 12-25 `target_moves` measured the drone against where its object had been a frame before, as the core does: the object
+  was drawn over the drone in every frame of its move -> `tools/checks/moved_over.py`, against the frame as it's drawn.

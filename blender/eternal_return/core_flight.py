@@ -30,9 +30,12 @@ their detail, the surface out of sight), its Scene then made as a scene's with t
 
 A Drone moved by anything else rides with it: its parent (an animated object, a bone, a vertex), or a hand. Before each
 tick and frame, the core's drone is carried by however the Drone object has moved since it was last put on the rig
-(CoreDrone.ride()), so the core flies in the world and the parent's moves come on top. With Record on, the recording is
-one the add-on's physics replays (physics.Recording): the core's own inputs of each frame, trimmed so that those
-physics, a step a frame, turn and move as the core's drone did, and the rest in the Drone object's keyed transform
+(CoreDrone.ride()), so the core flies in the world and the parent's moves come on top. The selected object moves too, by
+its animation or a hand, and Blender works out where to only after the core has flown the frame, which is drawn with the
+object there: where that took it over the drone, the frame shows the drone taken along, on the side it was on
+(flight.stay_beside(), CoreDrone.stay_beside()), and the core's next step stops it there itself. With Record on, the
+recording is one the add-on's physics replays (physics.Recording): the core's own inputs of each frame, trimmed so that
+those physics, a step a frame, turn and move as the core's drone did, and the rest in the Drone object's keyed transform
 (CoreDrone.record()).
 
 The core's pose (its camera's place, the drone's turn, the physics' frame's turn and the drone's scale: world units, a
@@ -47,7 +50,7 @@ import math
 
 import bpy
 import numpy as np
-from mathutils import Matrix, Vector
+from mathutils import Euler, Matrix, Vector
 
 from . import endless
 from . import flight_settings
@@ -261,6 +264,22 @@ class Surroundings:
             return fractal.crossing(selected, Vector(a), Vector(b))
         return self.features.mesh_crossing(selected, a, b)
 
+    def passed(self, a, b):
+        """Whether from a to b (world units) is through the surface stop at surface keeps the drone on its side of:
+        crossing()'s, or with auto scale's Mesh setting off and its Split Axes on one axis alone, the plane through the
+        object's origin that it measures to then (the core's own rule: stop_at_surface(), features.rs)"""
+        if np.array_equal(a, b):
+            return False
+        settings = self.features.get_split_axes_settings()
+        if (self.anchored is not None or bpy.context.scene.control_settings.auto_scale_mesh or settings is None
+                or sum(settings[0]) != 1 or not isinstance(self.selected, bpy.types.Object)):
+            return self.crossing(a, b) is not None
+        axes, rotation = settings
+        normal = np.array(Euler(rotation).to_matrix(), dtype=np.float64)[:, axes.index(True)]
+        origin = np.array(self.selected.matrix_world.translation, dtype=np.float64)
+        before, after = (float(normal @ (np.asarray(p) - origin)) for p in (a, b))
+        return before > 0.0 >= after or before < 0.0 <= after
+
     def tiles_floor(self):
         """Whether the selection is an Earth of 3D tiles with a floor over their ground (sphere.floor_of()) that keeps
         the drone off it, with auto scale on"""
@@ -314,6 +333,10 @@ class CoreDrone:
         # The selected object and its world matrix at the last frame (follow_selection())
         self.selection = None
         self.error_said = None
+        # How far off the core's pose the drone is shown (world units), beside the selected object that moved over it
+        # since the core's last step (stay_beside()), and whether the world is being moved under it (world_moved())
+        self.aside = (0.0, 0.0, 0.0)
+        self.moving_world = False
 
         # The drone as the rig has it: the Drone object's turn is the physics' frame, the triangle's state on it the
         # rest of the drone's turn (as the last flight left it, or the flight harness's rest). From
@@ -477,6 +500,7 @@ class CoreDrone:
         """A frame of dt seconds flown by the controller's raw axes, the selection measured through surroundings; with
         surface, a map whose world loops selected, held at hold's limits where the add-on can't loop it (flight());
         controls, by name, are what the add-on holds a control at in the stick's place (0: at rest)"""
+        self.aside = (0.0, 0.0, 0.0)
         scene = self.flight(surface, hold, wrap_pivot(surroundings))
         self.follow_selection(surroundings.selected)
         self.drone.frame(scene, [float(a) for a in axes], controls or {}, dt, surroundings)
@@ -493,6 +517,30 @@ class CoreDrone:
         start = self.drone.surface_start
         if start is not None:
             self.drone.surface_start = tuple((now[1] @ np.linalg.inv(was[1]) @ np.array((*start, 1.0)))[:3].tolist())
+
+    def stay_beside(self, drone_obj, surroundings):
+        """The scene evaluated since the core flew: where that moved the selected object over the drone, or a drone that
+        rides on something through the object, the drone is shown on the side of its surface it was on, where the object
+        took it along to, until the core's next step stops it there itself. Only shown there: its flight is the same.
+        Without this, every frame of such a move had the camera inside the object, by a frame's move, or by all those
+        since the last step where a frame is too short for one (a scene over 100 fps)."""
+        if self.moving_world or self.drone.surface_start is None:
+            return
+        rides = drone_obj.parent is not None
+        if rides:
+            self.ride(drone_obj)
+        self.follow_selection(surroundings.selected)
+        # (surface_start is where the last step ended, taken along with the object since)
+        start, shown = np.array(self.drone.surface_start), np.array([float(x) for x in self.shown["position"]])
+        moved, aside = start - self.drone.pose[0], (0.0, 0.0, 0.0)
+        if moved.any() or rides:
+            # The pose shown is up to a step behind the last step's end, and as far behind it on the object; but a ride
+            # the core has stopped is shown coming from where it went, past the surface: then the step's end itself
+            taken = start if surroundings.passed(start, shown + moved) else shown + moved
+            aside = tuple((taken - shown).tolist()) if surroundings.passed(taken, shown) else aside
+        if aside != self.aside:
+            self.aside = aside
+            self.write(drone_obj, self.drone_camera)
 
     def placed(self, drone_obj):
         """The Drone object's world matrix as of now, in float64 from its own location, rotation and scale in its
@@ -533,6 +581,8 @@ class CoreDrone:
             return
         move, s = now @ np.linalg.inv(self.put), now_size / before_size
         self.put, self.put_space = now, self.space
+        # (the rig isn't where write() put it any more: taken back to the same place, it's written again)
+        self.written = None
         turn = Matrix((move[:3, :3] / s).tolist()).to_quaternion()
         self.drone.carry(tuple(turn), s, tuple(move[:3, 3].tolist()))
         self.shown = json.loads(self.drone.state())
@@ -619,7 +669,9 @@ class CoreDrone:
             # Its parent moved with the world, which is no ride: evaluated now, for write() to put the Drone in its
             # space
             self.ride(drone_obj)
+            self.moving_world = True
             bpy.context.view_layer.update()
+            self.moving_world = False
             self.put_space = parent_space(drone_obj)
         self.relabel(1.0, tuple(-x for x in shift))
         if self.selection is not None:
@@ -643,6 +695,7 @@ class CoreDrone:
         state = self.shown
         floats = lambda key: tuple(float(v) for v in state[key])
         position, turn, frame = floats("position"), floats("orientation"), floats("frame")
+        position = tuple(x + aside for x, aside in zip(position, self.aside))
         s, camera_scale = float(state["scale"]), float(state["camera_scale"])
         clip, velocity = floats("clip"), floats("velocity")
         # (The camera's turn on the drone too: a Camera Tilt change at rest moves nothing of the drone's, but the

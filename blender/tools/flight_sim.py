@@ -523,11 +523,6 @@ def make_operator(m, events, clock, snap, click_select=None, moved=None, out=Non
     return Fly()
 
 
-def frame_step_handler(m):
-    """The add-on's frame change handler that flies each frame"""
-    return m.fly_frame
-
-
 def start_flight(m, op, clock, keep_state=False):
     """What ER_OT_Fly.execute() does (with flight.FlightFeatures.prepare_flight() and start_flight()), minus SDL,
     sound, playback and the timer. The drone starts at rest, upright at the Drone object's origin, unless keep_state
@@ -563,9 +558,7 @@ def start_flight(m, op, clock, keep_state=False):
     background = importlib.import_module(m.__package__ + ".background")
     if hasattr(background, "hold_heap"):
         background.hold_heap(True)
-    frame_handler = frame_step_handler(m)
-    if frame_handler not in bpy.app.handlers.frame_change_pre:
-        bpy.app.handlers.frame_change_pre.append(frame_handler)
+    m.set_flight_handlers(True)
     # The add-on's own handlers, the flown copy's only: endless fractals' eyes follow the camera once a frame
     if hasattr(getattr(m, "fractal", None), "follow_eyes"):
         for handler in [h for h in bpy.app.handlers.frame_change_pre if getattr(h, "__name__", "") == "follow_eyes"]:

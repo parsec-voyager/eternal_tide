@@ -20,8 +20,8 @@ the open file; "look", a picture of the 3D view; "read", one expression's value.
 - One undo step a change, named "<agent>: <what it does>". A change that fails is taken back whole. Changes wait while
   the user flies, plays the timeline, renders, is in the middle of an operator (moving something) or in another mode
   than Object Mode.
-- Some of what the user does changes the file with no undo step of its own (a flight, the timeline played, Reset Scale,
-  Add Drone): the next step's undo would take that back too. So a change after one first keeps the file as it is, in a
+- Some of what the user does changes the file with no undo step of its own (the timeline played, Reset Scale, Add
+  Drone): the next step's undo would take that back too. So a change after one first keeps the file as it is, in a
   step named BEFORE. When that's needed: on_update().
 - Saving, opening files, undoing and flying are the user's: a change that calls their operators is refused (REFUSED).
   It's a guard against slips, not a fence: the code is run as any script in Blender's own text editor is.
