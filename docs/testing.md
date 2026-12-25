@@ -695,6 +695,9 @@ the pilot's real dive speed, Godot's own errors), each time plugged only for tha
 - 12-25 nothing stopped the game in the middle of a save, or saved with the disk full: the pilot's file was emptied first
   and written then, so either lost every setting, silently (found by a code review) -> `profile_whole.gd` has the system
   stop both, by a shell that lets the game write no file past a size (`ulimit -f`), and starts it on a cut file.
+- 12-25 no two copies of the game had been open at once on one settings' file: each saved all of them as it had found
+  them, and so undid what had been changed in the other (found by a code review) -> `profile_two.gd` opens a second copy
+  between two changes of its own.
 - 12-24 `xr_shape_sky.gd` held every view to the display's rate at its start: the headset had the app at 90 Hz for its
   first half second, so four views at 72 were told slow (most likely: the rate it read was never said) -> it's read at
   each view, and said.
