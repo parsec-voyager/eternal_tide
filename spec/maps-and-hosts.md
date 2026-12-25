@@ -307,7 +307,8 @@ copies' `id`s tell which piece that is. Without one of them, the flight starts o
 
 A run's `--tiles=<source>` takes another source in place of the map's. `synthetic` and `synthetic-globe` are made-up
 tilesets for tests (`crates/earth/src/synthetic.rs`: a patch of terrain 2 degrees across about the start; with
-`-globe`, the whole planet at sea level under it), so a test makes no request to Google.
+`-globe`, the whole planet at sea level under it), so a test makes no request to Google. A test (`--test=`) of a map of
+Google's tiles asks for them only with `--tiles=google`: without a `--tiles=` it has none.
 
 The `earth` table becomes a settings group `earth` (`tiles_error`, `tiles_motion`, `tiles_scale_by`, `tiles_valley`,
 `tiles_floor`, `tiles_base`: `ErEarth::apply_earth`).

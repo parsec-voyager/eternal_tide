@@ -8,7 +8,7 @@ use eternal_return_earth::geo::{Globe, RADIUS, V3, across, add, ecef, length, su
 use eternal_return_earth::loader::Loader;
 use eternal_return_earth::shape::Shape;
 use eternal_return_earth::synthetic::{height, write, write_globe};
-use eternal_return_earth::tileset::{Limits, Tileset, View};
+use eternal_return_earth::tileset::{GOOGLE, Limits, Tileset, View};
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Write};
 use std::net::{TcpListener, TcpStream};
@@ -259,6 +259,10 @@ struct Asked {
     refuse: usize,
     /// Tiles aren't answered while this is on
     hold: bool,
+    /// The root's answered this much later, and cut short in the middle so many times, or is no tileset's
+    root_waits: Duration,
+    root_cut: usize,
+    root_unreadable: bool,
 }
 
 /// A folder served over HTTP on this machine as Google's tiles are: each request for its root (tileset.json) starts a
@@ -297,6 +301,7 @@ fn answer(mut stream: TcpStream, folder: &Path, asked: &Mutex<Asked>) {
         }
         let target = line.split_whitespace().nth(1).unwrap_or("/").trim_start_matches('/').to_string();
         let (file, query) = target.split_once('?').unwrap_or((target.as_str(), ""));
+        let mut cut = false;
         let mut body = std::fs::read(folder.join(file)).ok();
         {
             let mut asked = asked.lock().unwrap();
@@ -309,6 +314,12 @@ fn answer(mut stream: TcpStream, folder: &Path, asked: &Mutex<Asked>) {
                     let text = text.replace(".glb\"", &format!(".glb?session={session}\""));
                     text.replace(".json\"", &format!(".json?session={session}\"")).into_bytes()
                 });
+                cut = asked.root_cut > 0;
+                asked.root_cut -= cut as usize;
+                body = body.map(|b| if asked.root_unreadable { b"another format".to_vec() } else { b });
+                let wait = asked.root_waits;
+                drop(asked);
+                std::thread::sleep(wait);
             } else {
                 let session = query.split('&').find_map(|p| p.strip_prefix("session=")).unwrap_or("none");
                 *asked.sessions.entry(session.to_string()).or_default() += 1;
@@ -329,7 +340,8 @@ fn answer(mut stream: TcpStream, folder: &Path, asked: &Mutex<Asked>) {
             None => ("404 Not Found", Vec::new()),
         };
         let head = format!("HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: keep-alive\r\n\r\n", body.len());
-        if stream.write_all(head.as_bytes()).and_then(|_| stream.write_all(&body)).is_err() {
+        let sent = if cut { &body[..body.len() / 2] } else { &body[..] };
+        if stream.write_all(head.as_bytes()).and_then(|_| stream.write_all(sent)).is_err() || cut {
             return;
         }
     }
@@ -371,6 +383,67 @@ fn a_session_a_run() {
     assert_eq!(asked.files.get("tileset.json"), Some(&2), "no new session once forgotten: {:?}", asked.files);
     assert!(asked.sessions.get("2").is_some_and(|n| *n > 0), "the tiles not in the new session: {:?}", asked.sessions);
     std::fs::remove_dir_all(&folder).ok();
+}
+
+/// A root is a session its asker pays for: three maps in a row before the first one's root is in wait for that one, and one
+/// cut short isn't asked for twice at once, nor one that can't be read every few seconds
+#[test]
+fn a_root_on_its_way_is_waited_for() {
+    let folder = std::env::temp_dir().join(format!("eternal_return_earth_waited_{}", std::process::id()));
+    write(&folder, FOCUS, SPAN, 2).unwrap();
+    let (port, asked) = serve(folder.clone());
+    let root = format!("http://127.0.0.1:{port}/tileset.json");
+    let roots = || asked.lock().unwrap().files.get("tileset.json").copied().unwrap_or_default();
+    let limits = Limits { workers: 4, decoders: 2, in_flight: 8, memory: 100_000_000 };
+    let high = ecef(FOCUS.0.to_radians(), FOCUS.1.to_radians(), 300_000.0);
+    let down = view(high, times(up_and_height(high).0, -1.0), 16.0);
+    let fly = |tiles: &mut Tileset, seconds: f64| {
+        let started = Instant::now();
+        while started.elapsed().as_secs_f64() < seconds {
+            tiles.take_results(&mut || true, &mut |_, _| {});
+            tiles.selection(&down, 0.0, false);
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    };
+    asked.lock().unwrap().root_waits = Duration::from_millis(400);
+    for _ in 0..2 {
+        let mut passed = Tileset::new(&root, None, limits, Form::default());
+        passed.selection(&down, 0.0, false);
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    settle(&mut Tileset::new(&root, None, limits, Form::default()), &down, 0.0);
+    assert_eq!(roots(), 1, "a session for each map passed through");
+    // Cut short: asked for again only when its wait (2 s) is over
+    let forget = || Loader::new(None, 0, 0, Form::default()).forget_session(&root);
+    forget();
+    *asked.lock().unwrap() = Asked { root_cut: 1, ..Asked::default() };
+    let mut cut = Tileset::new(&root, None, limits, Form::default());
+    fly(&mut cut, 1.0);
+    assert_eq!(roots(), 1, "a root cut short asked for twice at once ({:?})", cut.error_message);
+    settle(&mut cut, &down, 0.0);
+    assert_eq!(roots(), 2);
+    // Whole, and nothing that can be read: not asked for again after those 2 s
+    forget();
+    *asked.lock().unwrap() = Asked { root_unreadable: true, ..Asked::default() };
+    let mut unreadable = Tileset::new(&root, None, limits, Form::default());
+    fly(&mut unreadable, 3.0);
+    assert_eq!(roots(), 1, "a root that can't be read asked for again ({:?})", unreadable.error_message);
+    assert!(unreadable.error_message.is_some());
+    std::fs::remove_dir_all(&folder).ok();
+}
+
+/// Google isn't asked for its tiles without a key. (Nor by this test: a loader with no fetchers asks nobody)
+#[test]
+fn nothing_asked_without_a_key() {
+    let limits = Limits { workers: 0, decoders: 0, in_flight: 8, memory: 100_000_000 };
+    let high = ecef(FOCUS.0.to_radians(), FOCUS.1.to_radians(), 300_000.0);
+    let down = view(high, times(up_and_height(high).0, -1.0), 16.0);
+    for (key, on_its_way) in [(None, 0), (Some("a-made-up-key"), 1)] {
+        let mut tiles = Tileset::new(GOOGLE, key.map(String::from), limits, Form::default());
+        tiles.selection(&down, 0.0, false);
+        assert_eq!(tiles.requests(), (0, on_its_way), "key: {key:?}");
+        assert_eq!(tiles.error_message.is_some(), key.is_none());
+    }
 }
 
 /// A tile the server refuses once is asked for again when its wait is over, with the view held still: the view

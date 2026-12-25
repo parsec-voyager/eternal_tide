@@ -4,7 +4,7 @@ extends Node
 ## held HOLD s: every second the map's stats ("XR EARTH"), and once it has settled (or the hold's nearly over) a
 ## picture ("XR SHOT earth_<name>"); the Quest's own VrApi lines in logcat give the frame rate for each second. With
 ## --dive=<s>, then a descent from the last place, full throttle, that long. Then XR EARTH DONE. A billed request each
-## run (Google's root): run it sparingly.
+## run (Google's root; tools/quest_earth.sh asks for it with --tiles=google): run it sparingly.
 
 const Args := preload("res://args.gd")
 ## The longest --near may take to grow the drone, a wait of the machine's own frames (s)
