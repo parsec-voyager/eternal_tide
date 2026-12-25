@@ -167,7 +167,8 @@ impl Flown {
                     }
                     last = Some(found);
                 }
-                reach = Some(REACH * there).filter(|reach| reach.is_finite());
+                // (a search that came to its limit doesn't tell how far the surface is: from as far as it may be)
+                reach = Some(REACH * there).filter(|reach| reach.is_finite() && !found.limited);
             }
             let reach = reach.unwrap_or_else(|| near::within(&self.rules, &self.place, p));
             *near = Some(Near::new(&self.rules, &self.place, p, reach));
