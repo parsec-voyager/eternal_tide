@@ -45,49 +45,50 @@ pub struct Shell {
     pub at: V3,
     pub turn: [[f64; 3]; 3],
     pub scale: f64,
+    pub cells: Cells,
 }
 
 /// The sponge about a camera, in the view's units
 #[derive(Clone, Debug)]
 pub struct View {
     pub shells: Vec<Shell>,
-    pub cells: Cells,
 }
 
-/// The cubes about the camera's as big as the biggest ball's first, 3 a side: which of the levels before cut each out. A
-/// space so big that no ball starts before it was cut has its walls' color by them, the same from anywhere in the view.
+/// The cubes about the camera's as big as a ball's first, 3 a side, which hold all of the ball (or the whole and all about
+/// it, for a ball that starts at the whole: it may be far bigger): which of the levels before cut each out. A space cut before its ball starts has its walls' color by them. Told by where a point lies across such
+/// a cube, a float32 has the wall right before the camera's eyes on either side of its face: the cube may be a hundred
+/// thousand times as big as the wall is far, and a pixel of it a millionth of that. So a cube's faces are kept by how
+/// far they are from the camera.
 #[derive(Clone, Debug)]
 pub struct Cells {
-    /// The camera's place across its own (0 to 1 each way), and how many cubes a view unit is
-    pub at: V3,
-    pub scale: f64,
+    /// How far the middle one goes down and up each axis from the camera (view units)
+    pub down: V3,
+    pub up: V3,
     /// By x, then y, then z (None: not cut, sponge down to there)
-    pub cut: Vec<Option<i64>>,
+    pub cut: [Option<i64>; 27],
+}
+
+/// Of the cubes as big as the whole about one of them, by which one it is, all but the whole are off it
+fn whole_cut(camera: V3) -> [Option<i64>; 27] {
+    std::array::from_fn(|k| (0..3).any(|a| camera[a] + beside(k)[a] as f64 != 0.0).then_some(0))
+}
+
+/// Those a third as big about the third of its cube the camera is in: the middle one and its faces' 6 are cut out at that
+/// level
+fn thirds_cut(cut: &[Option<i64>; 27], camera: [i64; 3], level: i64) -> [Option<i64>; 27] {
+    std::array::from_fn(|k| {
+        let third: [i64; 3] = std::array::from_fn(|a| camera[a] + beside(k)[a]);
+        let of = third.iter().fold(0, |at, t| 3 * at + t.div_euclid(3) + 1);
+        let middles = third.iter().filter(|t| t.rem_euclid(3) == 1).count();
+        cut[of as usize].or((middles >= 2).then_some(level))
+    })
 }
 
 impl Cells {
-    /// The cubes about the one the camera is in at some level, by which cube of that size it is
-    fn whole(camera: V3) -> Cells {
-        let cut = (0..27).map(|k| (0..3).any(|a| camera[a] + beside(k)[a] as f64 != 0.0).then_some(0)).collect();
-        Cells { at: [0.0; 3], scale: 0.0, cut }
-    }
-
-    /// Those a third as big about the third of its cube the camera is in: the middle one and its faces' 6 are cut out at
-    /// that level
-    fn thirds(&self, camera: [i64; 3], level: i64) -> Vec<Option<i64>> {
-        let third = |k: usize| {
-            let third: [i64; 3] = std::array::from_fn(|a| camera[a] + beside(k)[a]);
-            let of = third.iter().fold(0, |at, t| 3 * at + t.div_euclid(3) + 1);
-            let middles = third.iter().filter(|t| t.rem_euclid(3) == 1).count();
-            self.cut[of as usize].or((middles >= 2).then_some(level))
-        };
-        (0..27).map(third).collect()
-    }
-
     /// The level that cut out the cube the view point p is in
     fn cut<T: Real>(&self, p: [T; 3]) -> Option<i64> {
-        let at = [0, 1, 2].map(|a| (self.at[a] + self.scale * p[a].float()).floor().clamp(-1.0, 1.0) as i64);
-        self.cut[at.iter().fold(0, |k, a| 3 * k + a + 1) as usize]
+        let at = [0, 1, 2].map(|a| 1 + (p[a] > T::of(self.up[a])) as usize - (p[a] < T::of(-self.down[a])) as usize);
+        self.cut[at.iter().fold(0, |k, a| 3 * k + a)]
     }
 }
 
@@ -221,7 +222,7 @@ impl View {
                 whole
             })
         };
-        let mut cells = Cells::whole(whole(&mut across, 1).map(|x| to_float(&x, 0)));
+        let mut cut = whole_cut([0.0; 3]);
         while shells.len() < SHELLS {
             let at: V3 = std::array::from_fn(|k| to_float(&y[k], place.bits));
             let (now, turn_now) = (scale.float(), turn);
@@ -244,19 +245,23 @@ impl View {
                 if k == shells.len() && (SCALE as f64 * now * radius > ROOM || mirrors[k].len() > MOST_MIRRORS) {
                     let mut mirrors = std::mem::take(&mut mirrors[k]);
                     mirrors.truncate(held);
-                    shells.push(Shell { radius, mirrors, level, at, turn: turn_now, scale: now });
+                    // (this level's cubes are 2 of its units a side)
+                    let part = |x: &IBig| 2.0 * to_float(x, place.bits) * unit;
+                    let up = across.each_ref().map(|x| part(&(&one - x)));
+                    let cells = Cells { down: across.each_ref().map(part), up, cut };
+                    shells.push(Shell { radius, mirrors, level, at, turn: turn_now, scale: now, cells });
                 }
             }
             scale = scale.times(SCALE as f64);
-            level += 1;
-            if shells.is_empty() {
-                let third = whole(&mut across, SCALE).map(|x| to_float(&x, 0) as i64);
-                cells.cut = cells.thirds(third, level);
+            if level == 0 {
+                // (about the whole till here, about the camera's own from now on)
+                cut = whole_cut(whole(&mut across, 1).map(|x| to_float(&x, 0)));
             }
+            level += 1;
+            let third = whole(&mut across, SCALE).map(|x| to_float(&x, 0) as i64);
+            cut = thirds_cut(&cut, third, level);
         }
-        cells.at = std::array::from_fn(|k| to_float(&across[k], place.bits));
-        cells.scale = 0.5 * shells[0].scale;
-        View { shells, cells }
+        View { shells }
     }
 
     /// The view in numbers a shader's float32 holds, with room to fold and square them: in a space many decades bigger
@@ -267,6 +272,9 @@ impl View {
         for shell in &mut view.shells {
             shell.scale = shell.scale.max(1e-18);
             shell.at = shell.at.map(|x| x.clamp(-1e6, 1e6));
+            for ends in [&mut shell.cells.down, &mut shell.cells.up] {
+                *ends = ends.map(|far| far.min(1e18));
+            }
         }
         view
     }
@@ -274,7 +282,7 @@ impl View {
     /// No more than the distance from the view point p to the sponge (view units; under 0 inside a cube too small to
     /// tell from solid), told down to cubes finest across their half
     pub fn distance<T: Real>(&self, p: [T; 3], finest: f64) -> T {
-        self.shells[self.shell(p)].told(p, finest).0
+        self.shells[self.shell(p)].told(p, finest)
     }
 
     /// How far the view point p is from the sponge and the way there (view units; None: in a cube too small to tell
@@ -333,17 +341,10 @@ impl View {
         shell_of(self.shells[0].radius, length(p.map(T::float)))
     }
 
-    /// The level that cut the space p is in, the first whose cube p is outside of: the color of the wall there. Told by
-    /// the smallest ball that starts before it, or by the cubes about the camera's (None: p is inside every cube down to
-    /// finest)
+    /// The level that cut the space p is in, the first whose cube p is outside of: the color of the wall there (None: p is
+    /// inside every cube down to finest)
     pub fn cut<T: Real>(&self, p: [T; 3], finest: f64) -> Option<i64> {
-        for shell in self.shells[..=self.shell(p)].iter().rev() {
-            match shell.told(p, finest).1 {
-                Some(level) if level == shell.level => continue,
-                told => return told,
-            }
-        }
-        self.cells.cut(p).or(Some(self.shells[0].level))
+        self.shells[self.shell(p)].cut(p, finest)
     }
 }
 
@@ -368,7 +369,8 @@ fn from_cube<T: Real>(y: [T; 3]) -> T {
 }
 
 impl Shell {
-    pub fn told<T: Real>(&self, mut p: [T; 3], finest: f64) -> (T, Option<i64>) {
+    /// A point as it lies in the cube the ball starts in
+    fn placed<T: Real>(&self, mut p: [T; 3]) -> [T; 3] {
         for &(normal, away) in &self.mirrors {
             let normal = real3::<T>(normal);
             let side = dot(normal, p) + T::of(away);
@@ -378,23 +380,43 @@ impl Shell {
             }
         }
         let scale = T::of(self.scale);
-        let mut y = plus(real3(self.at), turned(self.turn, p).map(|x| x * scale));
+        plus(real3(self.at), turned(self.turn, p).map(|x| x * scale))
+    }
+
+    fn told<T: Real>(&self, p: [T; 3], finest: f64) -> T {
+        let mut y = self.placed(p);
         // (a level's cube half across, in view units)
         let mut half = T::of(1.0 / self.scale);
         let third = T::of(1.0 / 3.0);
-        let mut cut = None;
-        let mut far = from_cube(y);
-        for level in 0..MOST_LEVELS {
-            if cut.is_none() && far > T::of(0.0) {
-                cut = Some(self.level + level as i64);
-            }
+        for _ in 0..MOST_LEVELS {
             if half < T::of(finest) {
                 break;
             }
             y = folded(y);
             half = half * third;
-            far = from_cube(y);
         }
-        (far * half, cut)
+        from_cube(y) * half
+    }
+
+    fn cut<T: Real>(&self, p: [T; 3], finest: f64) -> Option<i64> {
+        let before = self.cells.cut(p);
+        if before.is_some() {
+            return before;
+        }
+        // (in the cube, then, whatever a rounding says)
+        let one = T::of(1.0);
+        let mut y = self.placed(p).map(|x| x.most(-one).least(one));
+        let mut half = T::of(1.0 / self.scale);
+        for level in 1..MOST_LEVELS {
+            if half < T::of(finest) {
+                break;
+            }
+            y = folded(y);
+            half = half * T::of(1.0 / 3.0);
+            if from_cube(y) > T::of(0.0) {
+                return Some(self.level + level as i64);
+            }
+        }
+        None
     }
 }
