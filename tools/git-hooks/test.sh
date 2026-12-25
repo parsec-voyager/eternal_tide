@@ -149,6 +149,15 @@ print "k = $key" >> both.txt; git commit -qam known; push TODO_CHECKED=1 PRIVATE
 git checkout -q -B late HEAD~1; print -l late {1..9} > both.txt; git commit -qam late
 git merge -q --no-ff -m merged origin/main > /dev/null; push TODO_CHECKED=1
 check "a merge isn't refused for a line the remote's branch has already, in a file both changed" pass "$out" $rc
+branch() { out=$(git push -q origin HEAD:refs/heads/early 2>&1); rc=$? }
+git checkout -q -B early known~2; print early > early.txt; git add early.txt; git commit -qm early; branch
+git merge -q --no-ff -m "main brought in" origin/main > /dev/null; branch
+check "a branch pushed before, main merged into it, isn't refused for a line that's out on main already" pass "$out" $rc
+git merge-base --is-ancestor known origin/early || { print "FAIL  ... with main's line in it"; failed+=1 }
+print "k = $key" > early.txt; git commit -qam leak; branch
+check "... but it is for one of its own" refused "$out" $rc
+shows "early.txt: k = $key"
+[[ $out != *"both.txt"* ]] || { print "FAIL  ... and for that alone: $out"; failed+=1 }
 unfetched() {  # another clone moves the branch `shared` on, unfetched here; then this clone's push is forced over it
   rm -rf $tmp/other; git clone -q $tmp/game.git $tmp/other 2>/dev/null
   (cd $tmp/other; git config user.name t; git config user.email t@users.noreply.github.com; print $RANDOM$RANDOM > other.txt
