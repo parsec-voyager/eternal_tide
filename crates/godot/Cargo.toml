@@ -4,7 +4,7 @@ description = "Godot host for the Eternal Tide engine (gdext): a surface map's f
 version.workspace = true
 license.workspace = true
 edition.workspace = true
-rust-version = "1.94"
+rust-version.workspace = true
 publish = false
 
 [lib]

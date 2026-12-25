@@ -78,6 +78,11 @@ pub(crate) use util::*;
 use warmer::{WARM_AHEAD, WarmJob, Warmer};
 use workers::{Asked, Job, Workers};
 
+/// The Rust code this library is built from (build.rs), to be read in the file: tools/game_copy.sh looks it up there before
+/// it puts the library into a game for others.
+#[unsafe(no_mangle)]
+pub static BUILT_FROM: &str = concat!("eternal_tide_code=", env!("ETERNAL_TIDE_CODE"), ";");
+
 struct EternalReturn;
 
 #[gdextension]
@@ -2242,5 +2247,26 @@ impl ErSurfaceMap {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    /// The name of the code in the library (build.rs) is the one the build scripts work out for the checkout
+    #[test]
+    fn the_scripts_know_this_code_by_the_same_name() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let said = std::process::Command::new("bash")
+            .args(["-c", "source tools/game_copy.sh && code_name"])
+            .current_dir(root)
+            .output()
+            .unwrap();
+        let name = String::from_utf8_lossy(&said.stdout).trim().to_string();
+        assert_eq!(
+            super::BUILT_FROM,
+            format!("eternal_tide_code={name};"),
+            "{}",
+            String::from_utf8_lossy(&said.stderr)
+        );
     }
 }
