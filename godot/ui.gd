@@ -204,6 +204,9 @@ const SAVE_AFTER := 0.5
 ## Where they couldn't be saved it's tried again this many s on, and the panel says so
 const SAVE_AGAIN := 10.0
 const NOT_SAVED := "Your settings couldn't be saved. Is the disk full?"
+## What's kept among the app's settings that no page of the panel has: the map to open on, and whether the lesson has been
+## flown
+const UNLISTED := {"last_map": "", "lesson_done": false}
 ## A radio's settings changed with none connected are kept under no name ("") till one is, then under its (take_up())
 const NO_DEVICE := "No radio connected: kept for the one you plug in"
 var panel: PanelContainer
@@ -272,10 +275,7 @@ func _ready() -> void:
 		saved = saved if taken_over else own
 	first_start = first_start and not borrowed
 	if saved != null:
-		profile["settings"] = saved.get("settings", {})
-		profile["maps"] = saved.get("maps", {})
-		profile["devices"] = saved.get("devices", {})
-		profile["app"] = saved.get("app", {})
+		profile = fitting(saved)
 	saved_as = profile.duplicate(true)
 	if taken_over:
 		for entry in layout.get("app", []):
@@ -328,6 +328,52 @@ func read_whole(path: String) -> Variant:
 	if FileAccess.file_exists(path) and json.parse(FileAccess.get_file_as_string(path)) == OK and json.data is Dictionary:
 		return json.data
 	return null
+
+
+## What the game can use of the settings in a file: groups that are groups, and in them each setting that's of its kind.
+## One that isn't (a file edited by hand, or a later version's, where it has become something else) is as if it had never
+## been changed. Its line in the file stays as it is, till the setting's changed here (lay_changes()). (Till 25 December
+## 2026 one such value could stop the game at its start)
+func fitting(saved: Dictionary) -> Dictionary:
+	var out := {"settings": fitting_groups(saved.get("settings")), "maps": {}, "devices": {}, "app": {}}
+	if saved.get("app") is Dictionary:
+		out["app"] = fitting_values("app", saved["app"])
+	for kept in ["maps", "devices"]:
+		if saved.get(kept) is Dictionary:
+			for name in saved[kept]:
+				if saved[kept][name] is Dictionary:
+					out[kept][name] = fitting_groups(saved[kept][name])
+	return out
+
+
+func fitting_groups(saved: Variant) -> Dictionary:
+	var out := {}
+	if saved is Dictionary:
+		for group in saved:
+			if saved[group] is Dictionary:
+				out[group] = fitting_values(group, saved[group])
+	return out
+
+
+func fitting_values(group: String, saved: Dictionary) -> Dictionary:
+	var out := {}
+	for id in saved:
+		# (one the schema doesn't know, an older or a later version's, is asked by nobody but the two of UNLISTED)
+		var like = UNLISTED.get(id) if group == "app" and UNLISTED.has(id) else schema.get(group, NONE).get(id, NONE).get("default")
+		if like == null or alike(saved[id], like):
+			out[id] = saved[id]
+		else:
+			print("a setting left out, not of its kind: %s.%s" % [group, id])
+	return out
+
+
+## Whether two of JSON's values are of one kind, a list's in as many numbers
+static func alike(a: Variant, b: Variant) -> bool:
+	if b is float or b is int:
+		return (a is float or a is int) and is_finite(a)
+	if b is Array and a is Array:
+		return a.size() == b.size() and range(a.size()).all(func(k: int) -> bool: return alike(a[k], b[k]))
+	return typeof(a) == typeof(b)
 
 
 func load_schema() -> Dictionary:
