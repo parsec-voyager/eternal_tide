@@ -10,7 +10,8 @@
 # copies map or a Mandelbrot floor made again, renamed, copied), tools/checks/drone_again.py (a map after a second Add Drone),
 # tools/checks/recorded_flight.py (recordings and undo),
 # tools/checks/flight_life.py (every way a flight ends, or can't start), tools/checks/moved_over.py (the selected
-# object moved over the drone) and tools/checks/same_start.py (the game's maps flown as the game flies them). Then what
+# object moved over the drone), tools/checks/curve_surface.py (curves and texts measured as the meshes they make) and
+# tools/checks/same_start.py (the game's maps flown as the game flies them). Then what
 # the exporters write for the game: tools/checks/scene_export.py (a scene of any objects), tools/checks/map_size.py (a
 # map scaled after it was made) and tools/checks/earth_key.py (no key in an exported Earth map). Then the map-making
 # scripts: tools/checks/planet_again.py (a planet made again) and tools/checks/rebuilt_map.py (the user's changes to a
@@ -159,6 +160,11 @@ jobs:
 
       - name: The selected object moved over the drone
         run: python3 tools/checks/moved_over.py "$RUNNER_TEMP/profile"
+
+      - name: Curves, texts and metaballs flown at as the meshes they make
+        run: |
+          export BLENDER_USER_RESOURCES="$RUNNER_TEMP/profile"
+          "$BLENDER" -b --python-exit-code 1 --python tools/checks/curve_surface.py
 
       - name: The game's maps flown as the game flies them, in every flight mode
         run: |
