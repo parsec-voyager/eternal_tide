@@ -29,7 +29,8 @@ releases beside it (tags `vX.Y.Z`, the add-on's wheels) are another matter: AGEN
    ```
 
    It takes the engine's libraries from that run, makes the four files, looks into each for the maps named and no others,
-   the licenses and no key, flies the Mac's on every map, and makes the draft.
+   the licenses and no key, flies the Mac's on every map, by the autopilot and as a player does (from the start menu, by
+   keys and a radio's sticks: `godot/tests/flown_by_hand.gd`), and makes the draft.
 4. The files tried as a stranger would, from the draft's page: the Mac's downloaded with a browser, so macOS blocks it, and
    allowed as `docs/playing.txt` says; the Quest's put on (`adb install`), beside the daily app.
 5. On the user's yes: `gh release edit game-vX.Y.Z --draft=false`. The tag is made then, on the commit the files are from.

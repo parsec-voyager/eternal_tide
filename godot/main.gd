@@ -1112,6 +1112,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		leave_lesson()
 	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE and not busy() and camera.flies():
 		menu.open()
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE and not busy() and menu.alone():
+		menu.open("following")
 	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE and busy() and xr != null:
 		# (what's open is in a picture of its own for the headset, where the window's keys don't go)
 		menu_button()
