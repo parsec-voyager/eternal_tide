@@ -65,14 +65,25 @@ def children(obj, kind):
     return kept
 
 
+def in_view(obj):
+    """Whether a sphere or surface map is there to be flown: its object is in view, or something that's drawn of it.
+    One that's hidden (H, the eye or the screen in the Outliner) or out of the view layer is as if it weren't in the
+    scene. (Its object alone may be hidden, for its axes: what's drawn of the map isn't then.)"""
+    return obj.visible_get() or any(child.visible_get() for kind in KINDS for child in children(obj, kind))
+
+
 def make(obj, name, kind):
-    """A new mesh object of a kind for the map: a child of its object, in its collections. Clicking it in flight
-    selects the map (scaling_target)."""
+    """A new mesh object of a kind for the map: a child of its object, in its collections, hidden if the map is.
+    Clicking it in flight selects the map (scaling_target)."""
     mine = children(obj, kind)
+    hidden = not in_view(obj)
     child = bpy.data.objects.new(name, bpy.data.meshes.new(name))
     for collection in obj.users_collection:
         collection.objects.link(child)
     child.parent = obj
+    if hidden and child.visible_get():
+        child.hide_viewport = obj.hide_viewport
+        child.hide_set(obj.hide_get())
     child[kind] = obj.name
     child["scaling_target"] = obj
     mine.append(child)

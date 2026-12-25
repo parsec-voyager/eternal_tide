@@ -414,10 +414,10 @@ _floor = None        # the Floor drawing (its shaders and reference orbit), for 
 
 
 def floor_object(scene):
-    """The scene's Mandelbrot floor object, or None"""
+    """The scene's Mandelbrot floor object, or None: hidden or out of the view layer, it's as if it weren't there"""
     name = scene.get(SCENE_KEY) if scene else None
     obj = scene.objects.get(name) if name else None
-    return obj if obj is not None and CENTER in obj else None
+    return obj if obj is not None and CENTER in obj and obj.visible_get() else None
 
 
 def mapping_of(obj):

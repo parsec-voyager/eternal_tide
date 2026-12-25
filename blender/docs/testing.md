@@ -61,6 +61,7 @@ bug counts as fixed, the test gaps) are in [the game's](../../docs/testing.md); 
   too).
 - **What a map is made of (`map_objects.py`), or how the add-on finds, renames, removes or repairs it:**
   `tools/checks/map_life.py` (25 s; in the CI too).
+- **Which maps a flight flies, draws or clicks:** `tools/checks/hidden_map.py` (25 s; in the CI too).
 - **Lens Clip:** `tools/checks/lens_clip_end.py` (a few seconds).
 - **Stop at surface, or what a flight does after Blender has evaluated a frame:** `tools/checks/moved_over.py` (a few
   seconds; in the CI too).
@@ -282,6 +283,8 @@ What the Blender harness missed, and the plug (one line each, from October to De
   a code review) -> `tools/checks/map_life.py`.
 - 12-25 nobody looked at what a file with a map in it weighs: 30 MB after a dive, nearly all of it what's drawn, which
   each flight's start draws again anyway (found by a code review) -> `tools/checks/map_life.py`.
+- 12-25 every map flown past was one in view: a hidden one pulled the drone back to it every few meters (found by a
+  code review) -> `tools/checks/hidden_map.py`.
 - 12-25 only shapes with no scale, or a plain one, were ever tiled: a mirrored object's map was inside out, its frames
   standing into the shape (found by a code review) -> `tools/checks/tile_shapes.py`.
 - 12-25 Merge Parts was only ever tried on straight cubes and text: nearly any curved or turned shape was refused, and
