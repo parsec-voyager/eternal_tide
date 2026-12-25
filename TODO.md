@@ -627,6 +627,17 @@ Mac (24 December, without these shallow ones), 32 heights a second, frames a sec
 16 slow dives. The ten-minute soak beside main's: SOAK FAIL both, 57 and 96 frames over 60 ms, memory level. Its longest
 were rung cuts near the top (seven of its long frames, to 148 ms), which these mend: ten minutes in the cloud (with
 pull request 49's mend on too), seconds with over 15 ms of them 59 to 1. To do: the shallow ones on the Mac.
+Another part of it was never the map's: the headset's HUD text (25 December). A new profile has the Engine Stats on, as
+these test dives do, and their some 30 lines were wrapped and drawn in one frame, ten times a second, and in every frame
+a stick moved a gimbal's dot: in the logs of 24 December's dives the slow frames have 6 to 8 ms between the scripts' end
+and the drawing's start, where that was done, for some 0.5 to 1 ms in five of the user's own flights. Now each line is
+kept while it's the same, and the text laid out a piece a frame and shown whole (`xr_screen.gd`; nine to ten times a
+second as before, though no longer oftener as a stick moves). In the cloud, with a Penrose dive's stats and the sticks
+still: the most a frame spends on it 2.0 to 0.6 ms (the headset takes about 3 times as long); with a stick moving 2.0
+ms every frame to 0.4, and 0.37 to 0.2 with the stats off. The picture the same to the pixel in 24 moments of a dive.
+Not known: how many of the dives' missed frames (11 to 13 a second on the Penrose maps) were the text's. All the
+figures above have it in them. To do in the headset, 4 minutes (old, new and no stats by turns in one dive):
+`xr_text.gd` in the project's files, headset-text/.
 Left on the main thread before that: the floor's exact rung and near cuts (15%), placing its supertiles (10.6%), the
 frames (12%), the giant levels' tint answers worked out exactly (3.75%), Godot's own drawing (some 45%).
 The user's Darb torus flight of 15 December (smooth, frames; 64 frames a second, the least 27, the longest 146 ms):
@@ -970,9 +981,11 @@ flights show them, in this order (those that draw less or change the look only a
 - The Penrose monkey's GPU at its slow seconds, 13 to 15 ms: its near cuts 1.6 ms; the floor's look (matcap) a
   corner, not a fragment, ~1 ms before 72b406b (changes the shading a little: the user's eye first); Piece Size
   coarser in the headset (the user's call).
-- The frames' level nodes moved through the RenderingServer, not as Godot's nodes: moving them each frame is ~2 ms of
-  the headset's main thread where a dive is CPU-bound (frozen for a test: the Penrose plane's 16x dive 47 to 52-60
-  frames a second; ~270 chunks moved a frame there, 135 on the smooth Darb torus). Godot's separate render thread
+- The frames' level nodes moved through the RenderingServer, not as Godot's nodes: set aside (25 December). It was ~2 ms
+  of the headset's main thread where a dive is CPU-bound (frozen for a test: the Penrose plane's 16x dive 47 to 52-60
+  frames a second), with ~270 chunks moved a frame there and 135 on the smooth Darb torus. With one group of pieces a
+  kind and level (`--frames-grid=1`) 30 and 16 are: in the cloud 0.35 ms a frame of placing and moving them to 0.07 on
+  the plane, 0.19 to 0.05 on the torus, so 0.3 ms at the most is left in the headset. Godot's separate render thread
   doesn't run on the Quest (Godot 4.7).
 Tools: `tests/xr_gpu.gd` (held segments: floor, frames, plain surfaces, supertiles, near cuts hidden),
 `ovrgpuprofiler` traces, flight logs' per-second GPU means, `tests/xr_loops.gd --light --probe/--only/--hud-off`
@@ -1361,10 +1374,9 @@ Each frame's work that needn't be, the headset first (to measure before and afte
   uniform only when it changed: the sphere's and the Mandelbrot's.)
 - The giants' levels walked three times a tick, 2,000 and more deep down (`frames/giants.rs`).
 
-- The headset's HUD puts its shapes and texts together and hashes them every frame to find them unchanged (`xr.gd`,
-  `redraw_screen()`); Engine Stats' text is put together every frame it's shown though drawn ten times a second
-  (`main.gd`, the readout); a sphere map at every auto resolution step draws one frame at full resolution
-  (`sphere/passes.rs`'s `run()`). Each mended on a branch, 22 December, waiting for a look in the headset.
+- A sphere map at every auto resolution step draws one frame at full resolution (`sphere/passes.rs`'s `run()`). Mended on
+  a branch, 22 December, waiting for a look in the headset. (That branch's other half, the headset's HUD and Engine
+  Stats put together only when they're drawn, is in since 25 December: `xr_screen.gd`.)
 - The headset's figures for what's done of these (22 December: the sphere, planet, Earth, fractal, scene and
   Mandelbrot maps, the controllers' list; timed in a cloud container alone, the pictures the same): the frame's CPU
   before and after on `sphere_ico_sierpinski_planet` and `sierpinski`.

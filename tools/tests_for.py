@@ -82,7 +82,7 @@ SCRIPTS = {
     "ui.gd ui_layout.json": INTERFACE + [
         "attribution_wrap", "camera_scale", "click_what_you_see", "deselect_*", "follow_refused", "mandelbrot_settings",
         "paused_*", "piece_size_live", "spectator_*", "thumbnail"],
-    "xr.gd": INTERFACE,
+    "xr.gd xr_screen.gd": INTERFACE,
 }
 # What the headset's tests go through that not every test does: a change to one of these flies them all, and so does one
 # that flies every other test. (Their pictures are of where things are in each eye, not of how a map is drawn)

@@ -190,7 +190,7 @@ var frame_tick := {}
 ## to 57 ms with 1.5 to 3.4 ms of scripts and 2 to 9 ms of the GPU's, and nothing to say whose the rest was). A frame
 ## here runs from its scripts' start to the next frame's (frame_took, ms): its scripts, then
 ##   frame_between  from their end to the drawing's start: Godot's deferred calls, the canvases drawn again (the
-##                  headset's HUD text: xr.gd's wrapped() was 9 ms of it), the nodes freed;
+##                  headset's HUD text was 6 to 9 ms of it, till xr_screen.gd), the nodes freed;
 ##   frame_draw     the renderer's whole turn (RenderingServer's frame_pre_draw to frame_post_draw: the headset's frame
 ##                  begun, the scene's update, the viewports drawn, the frame handed to the GPU and to the headset);
 ##   frame_wait     from the drawing done to the next frame's scripts: Godot's loop round again, the headset's wait
@@ -1313,10 +1313,14 @@ func _process(delta: float) -> void:
 	show_readout()
 
 
-## The text lines: the map's name, the controller and what the map says of itself
+## The text lines on the screen. (In the headset they aren't seen: xr.gd draws them, and asks for them as often as it does)
 func show_readout() -> void:
-	if not text_shown:
-		return
+	if text_shown and xr == null:
+		readout.text = engine_stats()
+
+
+## The Engine Stats: the map's name, the controller and what the map says of itself
+func engine_stats() -> String:
 	var pads := Pads.connected()
 	var line := "no controller"
 	if not pads.is_empty():
@@ -1328,7 +1332,7 @@ func show_readout() -> void:
 			line += "\n%s on axis %d" % [stick, map.stick_axis(stick)] if stick == "throttle" else ", %s on %d" % [stick, map.stick_axis(stick)]
 	# (and how much of its resolution the view is drawn at, while that isn't all of it)
 	var drawn := "" if resolution == null or resolution.share == 1.0 else "\nresolution %d%%" % roundi(100.0 * resolution.share)
-	readout.text = "%s   (N: next map, F1: hide these lines)\n%s\n%s%s" % [ui.name_of(map_path), line, map.stats(), drawn]
+	return "%s   (N: next map, F1: hide these lines)\n%s\n%s%s" % [ui.name_of(map_path), line, map.stats(), drawn]
 
 
 ## What goes on for a map just loaded while the flight's paused (held_frame()), after the map's tick as main's own frame is

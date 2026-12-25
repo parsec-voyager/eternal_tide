@@ -125,6 +125,10 @@ log buffer: `adb logcat -G 16M`.
   kernel counting; cpu-clock is unsupported); report on the device (`--tids <Godot's thread> --children --sort
   symbol`); the APK's `.so` has symbols. `tests/xr_loops.gd --probe` splits the main thread's frame by groups of
   `_process` callbacks; `--hud-off` and `--only=nothing` isolate the HUD (1 to 1.5 ms) and drawing the map.
+- **The Engine Stats are in every test's figures:** a test's fresh profile shows them, as a new player's does, where the
+  user's own may not. Till 25 December 2026 they took some 6 ms of the headset's frame ten times a second, and in every
+  frame a stick moved. Before a dive's missed frames are laid to the map, fly one with `--hud-off`, and look at the
+  flight log's `between_ms`. A frame's work that needn't all be done at once is spread (`xr_screen.gd`'s `lay()`).
 - In the flight logs, "the app's work" (TIME_PROCESS) includes the wait for the compositor's next frame (40 to 55 ms
   there means GPU-throttled, not CPU), and Godot's TIME_PROCESS monitor is the last second's maximum, not a frame's.
   The logs have per-second means (`gpu_ms`, `render_ms`, `tick_ms`).
