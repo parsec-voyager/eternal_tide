@@ -55,6 +55,12 @@ def applies(workflow, changed):
     return any(found and not found[0].startswith("!") for found in last)
 
 
+def passed_name():
+    """What a group that passed with the newest commit's files is remembered by."""
+    said = subprocess.run(["tools/group.sh", "name", "HEAD"], capture_output=True, text=True, check=True)
+    return said.stdout.strip()
+
+
 HEADSETS = tests_for.headset()
 HEADSET = {"name": "linux-x64, the headset's", "system": "linux-x64", "slow": "", "part": "", "headset": "1"}
 
@@ -96,7 +102,7 @@ def main():
         tests = tests_for.since("HEAD^1", "HEAD")
         shared = shared_by("linux-x64", tests)
         systems = systems if release else ["linux-x64"] if tests else []
-    elif event == "push" and git("ls-remote", "origin", "refs/passed/" + git("rev-parse", "HEAD^{tree}").strip()):
+    elif event == "push" and git("ls-remote", "origin", passed_name()):
         systems, release, rust = [], "", ""
     else:
         shared = machines("windows-x64", 3) + machines("linux-x64", 3) + machines("linux-x64", 2, slow=True) + [HEADSET]

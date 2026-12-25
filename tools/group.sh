@@ -15,6 +15,8 @@
 #   join <pull request> ...   GitHub's part: they're joined onto this checkout's commit, a commit for each. Here it's a
 #          way to a checkout with all of them in.
 #   passed <the commit before them>   GitHub's too: remembers what passed, so that main doesn't run it again.
+#   name <commit>   the name it's remembered by: refs/passed/ and a number for the commit's files, but for notes (*.md),
+#          which nothing here reads. So a note merged in between makes no difference.
 #
 # A group that fails: the tests that failed are named in the run. Begin one with each half, `-t` with those names, and
 # halve again the half that fails. The whole of the other tests having passed on the whole group, a half that passes
@@ -29,6 +31,9 @@ what=${1:-}
 url=$(git remote get-url origin)
 repo=$(sed -E 's#^.*github\.com[:/]##; s#\.git$##' <<< "$url")
 api() { gh api "repos/$repo/$1" "${@:2}"; }
+
+# By the files, not the commit: merged in their order, main has these very files after each of them
+name() { echo "refs/passed/$(git ls-tree -r --full-tree "$1" | grep -v '\.md$' | git hash-object --stdin)"; }
 
 # In the checkout it's run in: each pull request's changes as one commit, its message `<title> (#<number>)` and the
 # commit it was at
@@ -84,21 +89,23 @@ case $what in
     join "$@"
     ;;
   passed)
-    # By the files, not the commit: merged in this order, main has these very files after each of them. What the name
-    # points to is only main's newest files under today's date: a joined commit has the workflows as main had them when
-    # the group began, and GitHub refuses a run's push of any that aren't as main has them now. (-f: a group that begins
-    # as one before it did has the same files, so the same name)
+    # Only the name counts. What it points to is main's newest files under today's date: a joined commit has the
+    # workflows as main had them when the group began, and GitHub refuses a run's push of any that aren't as main has
+    # them now. (-f: a group that begins as one before it did has the same files, so the same name)
     git fetch -q origin main
     note=$(GIT_AUTHOR_NAME=group GIT_AUTHOR_EMAIL=group@localhost GIT_COMMITTER_NAME=group \
       GIT_COMMITTER_EMAIL=group@localhost git commit-tree -p FETCH_HEAD -m "passed in a group" "FETCH_HEAD^{tree}")
     for commit in $(git rev-list "${1:?the commit before them}..HEAD"); do
-      git push -qf origin "$note:refs/passed/$(git rev-parse "$commit^{tree}")"
+      git push -qf origin "$note:$(name "$commit")"
     done
     # (what's a month old goes: the names, and with them the commits that nothing else has)
     git fetch -q origin 'refs/passed/*:refs/passed/*' 'refs/groups/*:refs/groups/*'
     old=$(git for-each-ref --format='%(committerdate:unix) %(refname)' refs/passed refs/groups |
       awk -v before="$(($(date +%s) - 30 * 86400))" '$1 < before { print $2 }')
     [ -z "$old" ] || git push -q --delete origin $old
+    ;;
+  name)
+    name "${1:?a commit}"
     ;;
   counts)
     run=${1:?the run\'s number} number=${2:?the pull request\'s}
